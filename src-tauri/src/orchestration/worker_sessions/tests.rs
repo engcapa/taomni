@@ -61,7 +61,6 @@ impl Fixture {
     }
 
     fn with_plan(target: Value, password: &str, action: Option<&str>) -> Self {
-        let source: catalog::Target = serde_json::from_value(target.clone()).unwrap();
         // Match a private profile even on hosts with a group-writable umask.
         let temp = crate::orchestration::store::snapshot::temporary(
             &std::env::temp_dir(),
@@ -70,6 +69,17 @@ impl Fixture {
         .unwrap();
         let vault = Arc::new(Vault::open(&temp.path().join("vault.db")).unwrap());
         vault.init("unit-only-vault-key").unwrap();
+        Self::in_profile(target, password, action, temp, vault)
+    }
+
+    fn in_profile(
+        target: Value,
+        password: &str,
+        action: Option<&str>,
+        temp: TempDir,
+        vault: Arc<Vault>,
+    ) -> Self {
+        let source: catalog::Target = serde_json::from_value(target.clone()).unwrap();
         if source.engine == Engine::Hbase {
             if !password.is_empty() {
                 vault

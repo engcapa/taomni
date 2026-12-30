@@ -1,0 +1,625 @@
+id: TC-AGENT-180
+title: Approve a second factor only for the original SSH comparison
+description: Review one enrolled host, a separate personal sign-in decision and blocked browser actions. Only the independent
+  signed Linux gate can submit a factor. The browser supplies an inert prompt and refuses authentication.
+modes:
+- browser
+covers:
+- F-WS-6
+fixtures:
+- reset_db
+tags:
+- p0
+- agents
+- regression
+timeout_sec: 200
+steps:
+- open: ${cfg.app.base_url}/?fleetFixture=ssh-session&sshAuth=catalog
+- vault_first_run: qa-agent-180
+- wait_for: '[data-testid="welcome-panel"]'
+- click: '[data-testid="home-open-agents"]'
+- wait_for: '[data-testid="fleet-task-item-T-141"]'
+- press:
+    selector: '[data-testid="fleet-task-item-T-141"]'
+    key: Enter
+- wait_for: '[data-testid="fleet-db-session"]'
+- assert_text:
+    selector: '[data-testid="fleet-db-session"]'
+    contains: SSH project revision
+- assert_text:
+    selector: '[data-testid="fleet-db-history"]'
+    contains: restricted account
+- assert_enabled: '[data-testid="fleet-db-list"]'
+- click: '[data-testid="fleet-db-list"]'
+- select_option:
+    selector: '[data-testid="fleet-db-target"]'
+    value: aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+- assert_text:
+    selector: '[data-testid="fleet-db-selection"]'
+    contains: release_reader@release.invalid:22
+- assert_text:
+    selector: '[data-testid="fleet-ssh-auth-required"]'
+    contains: separate request
+- click: '[data-testid="fleet-db-route-manual"]'
+- fill:
+    selector: '[data-testid="fleet-db-route-manual-url"]'
+    value: socks5h://localhost:1080
+- assert_enabled: '[data-testid="fleet-db-review"]'
+- click: '[data-testid="fleet-db-review"]'
+- assert_focus_on: '[data-testid="confirm-dialog-cancel"]'
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: trusted channel
+- click: '[data-testid="confirm-dialog-confirm"]'
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: socks5h://localhost:1080
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: After the saved password
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+- press:
+    selector: '[data-testid="confirm-dialog-cancel"]'
+    key: Escape
+- assert_text:
+    selector: '[data-testid="fleet-db-notice"]'
+    contains: No connection was opened
+- assert_focus_on: '[data-testid="fleet-db-review"]'
+- assert_not_visible: '[data-testid="fleet-ssh-auth-review"]'
+- open: ${cfg.app.base_url}/?fleetFixture=ssh-session&sshAuth=challenge
+- wait_for: '[data-testid="welcome-panel"]'
+- click: '[data-testid="home-open-agents"]'
+- wait_for: '[data-testid="fleet-task-item-T-141"]'
+- press:
+    selector: '[data-testid="fleet-task-item-T-141"]'
+    key: Enter
+- wait_for: '[data-testid="fleet-db-session"]'
+- assert_text:
+    selector: '[data-testid="fleet-db-session"]'
+    contains: SSH project revision
+- assert_text:
+    selector: '[data-testid="fleet-db-history"]'
+    contains: waiting for your approval
+- assert_text:
+    selector: '[data-testid="fleet-ssh-authentication"]'
+    contains: never receives a code
+- assert_enabled: '[data-testid="fleet-ssh-auth-review"]'
+- press:
+    selector: '[data-testid="fleet-ssh-auth-review"]'
+    key: Enter
+- assert_focus_on: '[data-testid="confirm-dialog-cancel"]'
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: release_reader@release.invalid:22
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: SHA256:AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: 0.1.4
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: Claude Code
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: T-141
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: /srv/taomni/example
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: disp-141
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: 75297fda-5fdc-4f39-9cd9-03e839d3d028
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: ac101fea-569e-4724-9c9b-0183a2ae4c62
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: Expires at
+- assert_disabled: '[data-testid="fleet-ssh-auth-review"]'
+- press:
+    selector: '[data-testid="confirm-dialog-cancel"]'
+    key: Escape
+- assert_text:
+    selector: '[data-testid="fleet-db-notice"]'
+    contains: Could not verify
+- assert_not_visible: '[data-testid="fleet-ssh-auth-review"]'
+- assert_focus_on: '[data-testid="fleet-db-refresh"]'
+- open: ${cfg.app.base_url}/?fleetFixture=ssh-session&sshAuth=challenge
+- wait_for: '[data-testid="welcome-panel"]'
+- click: '[data-testid="home-open-agents"]'
+- wait_for: '[data-testid="fleet-task-item-T-141"]'
+- press:
+    selector: '[data-testid="fleet-task-item-T-141"]'
+    key: Enter
+- wait_for: '[data-testid="fleet-db-session"]'
+- assert_text:
+    selector: '[data-testid="fleet-db-session"]'
+    contains: SSH project revision
+- assert_text:
+    selector: '[data-testid="fleet-db-history"]'
+    contains: waiting for your approval
+- assert_text:
+    selector: '[data-testid="fleet-ssh-authentication"]'
+    contains: never receives a code
+- assert_enabled: '[data-testid="fleet-ssh-auth-review"]'
+- press:
+    selector: '[data-testid="fleet-ssh-auth-review"]'
+    key: Enter
+- assert_focus_on: '[data-testid="confirm-dialog-cancel"]'
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: release_reader@release.invalid:22
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: SHA256:AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: 0.1.4
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: Claude Code
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: T-141
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: /srv/taomni/example
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: disp-141
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: 75297fda-5fdc-4f39-9cd9-03e839d3d028
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: ac101fea-569e-4724-9c9b-0183a2ae4c62
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: Expires at
+- assert_disabled: '[data-testid="fleet-ssh-auth-review"]'
+- click: '[data-testid="confirm-dialog-confirm"]'
+- assert_text:
+    selector: '[data-testid="fleet-db-notice"]'
+    contains: No matching receipt
+- assert_not_visible: '[data-testid="fleet-ssh-auth-review"]'
+- assert_focus_on: '[data-testid="fleet-db-refresh"]'
+- click: '[data-testid="fleet-db-refresh"]'
+- assert_text:
+    selector: '[data-testid="fleet-db-history"]'
+    contains: waiting for your approval
+- assert_enabled: '[data-testid="fleet-ssh-auth-review"]'
+- open: ${cfg.app.base_url}/?fleetFixture=ssh-session&sshAuth=changed
+- wait_for: '[data-testid="welcome-panel"]'
+- click: '[data-testid="home-open-agents"]'
+- wait_for: '[data-testid="fleet-task-item-T-141"]'
+- press:
+    selector: '[data-testid="fleet-task-item-T-141"]'
+    key: Enter
+- wait_for: '[data-testid="fleet-db-session"]'
+- assert_text:
+    selector: '[data-testid="fleet-db-session"]'
+    contains: SSH project revision
+- assert_enabled: '[data-testid="fleet-ssh-auth-review"]'
+- click: '[data-testid="fleet-ssh-auth-review"]'
+- assert_text:
+    selector: '[data-testid="fleet-ssh-auth-error"]'
+    contains: Could not verify
+- assert_not_visible: '[data-testid="confirm-dialog-message"]'
+- assert_disabled: '[data-testid="fleet-ssh-auth-review"]'
+- assert_enabled: '[data-testid="fleet-db-cancel"]'
+- open: ${cfg.app.base_url}/?fleetFixture=ssh-session&sshAuth=submitted
+- wait_for: '[data-testid="welcome-panel"]'
+- click: '[data-testid="home-open-agents"]'
+- wait_for: '[data-testid="fleet-task-item-T-141"]'
+- press:
+    selector: '[data-testid="fleet-task-item-T-141"]'
+    key: Enter
+- wait_for: '[data-testid="fleet-db-session"]'
+- assert_text:
+    selector: '[data-testid="fleet-db-session"]'
+    contains: SSH project revision
+- assert_text:
+    selector: '[data-testid="fleet-db-history"]'
+    contains: Waiting for SSH
+- assert_not_visible: '[data-testid="fleet-ssh-auth-review"]'
+- assert_enabled: '[data-testid="fleet-db-cancel"]'
+- assert_no_runtime_errors: null
+verification:
+  review: reviewed
+  requirements:
+  - id: R1
+    requirement: Independently check host-key changes and the initial connection before a separate personal challenge.
+    ui_standard:
+    - UI-BTN-01
+    - UI-KEY-01
+    - UI-I18N-01
+    - UI-A11Y-01
+    - UI-A11Y-02
+    - UI-PAT-06
+    - UI-BTN-03
+    - UI-BTN-04
+    - UI-FOC-02
+    - UI-DLG-04
+    - UI-DLG-06
+    - UI-DLG-07
+    - UI-SEL-01
+    - UI-INP-01
+    - UI-INP-02
+    actions:
+    - 1
+    - 2
+    - 4
+    - 6
+    - 11
+    - 12
+    - 15
+    - 16
+    - 18
+    - 21
+    - 25
+    checkpoints:
+    - step: 3
+      expectation: The isolated profile is ready.
+    - step: 5
+      expectation: Show the dedicated read-only SSH task.
+    - step: 7
+      expectation: Show the main window owner session.
+    - step: 8
+      expectation: Do not grant a terminal or a file transfer.
+    - step: 9
+      expectation: Retain the previous denial without sensitive details.
+    - step: 10
+      expectation: A new target can be selected.
+    - step: 13
+      expectation: The selected server is visible.
+    - step: 14
+      expectation: Before the connection show the distinct second decision.
+    - step: 17
+      expectation: An explicit valid route permits review.
+    - step: 19
+      expectation: The former incident requires acknowledgement.
+    - step: 20
+      expectation: A changed host is a separate decision.
+    - step: 22
+      expectation: This exact route must remain visible.
+    - step: 23
+      expectation: This approves only the initial connection.
+    - step: 24
+      expectation: Do not change the comparison.
+    - step: 26
+      expectation: The initial decision cannot cause a second factor.
+    - step: 27
+      expectation: Return to the control that initiated review.
+    - step: 28
+      expectation: Only a live second challenge enables an answer.
+    results:
+    - 3
+    - 5
+    - 7
+    - 8
+    - 9
+    - 10
+    - 13
+    - 14
+    - 17
+    - 19
+    - 20
+    - 22
+    - 23
+    - 24
+    - 26
+    - 27
+    - 28
+  - id: R2
+    requirement: Open the separate, non-editable challenge and cancel from the keyboard.
+    ui_standard:
+    - UI-BTN-01
+    - UI-KEY-01
+    - UI-I18N-01
+    - UI-A11Y-01
+    - UI-A11Y-02
+    - UI-PAT-06
+    - UI-BTN-03
+    - UI-BTN-04
+    - UI-FOC-02
+    - UI-DLG-04
+    - UI-DLG-06
+    - UI-DLG-07
+    actions:
+    - 29
+    - 31
+    - 33
+    - 39
+    - 53
+    checkpoints:
+    - step: 30
+      expectation: The isolated profile is ready.
+    - step: 32
+      expectation: Show the dedicated read-only SSH task.
+    - step: 34
+      expectation: Show the main window owner session.
+    - step: 35
+      expectation: Do not grant a terminal or a file transfer.
+    - step: 36
+      expectation: A challenge is separate from an accepted factor.
+    - step: 37
+      expectation: The worker cannot request or see a verification code.
+    - step: 38
+      expectation: The owner may inspect the request.
+    - step: 40
+      expectation: The safer action gets initial focus.
+    - step: 41
+      expectation: Show the exact account and host.
+    - step: 42
+      expectation: Check the complete host fingerprint.
+    - step: 43
+      expectation: Identify the required signed authenticator.
+    - step: 44
+      expectation: Name the original worker.
+    - step: 45
+      expectation: Name the original task.
+    - step: 46
+      expectation: Identify the project.
+    - step: 47
+      expectation: Show the original revision.
+    - step: 48
+      expectation: Bind the same dispatch.
+    - step: 49
+      expectation: Show the original active operation.
+    - step: 50
+      expectation: Distinguish the actual authentication round.
+    - step: 51
+      expectation: Explain the deadline.
+    - step: 52
+      expectation: The underlying request cannot be repeated.
+    - step: 54
+      expectation: The browser cannot attest native withdrawal.
+    - step: 55
+      expectation: Do not keep the earlier approval on screen.
+    - step: 56
+      expectation: Return to the owner history after withdrawal.
+    results:
+    - 30
+    - 32
+    - 34
+    - 35
+    - 36
+    - 37
+    - 38
+    - 40
+    - 41
+    - 42
+    - 43
+    - 44
+    - 45
+    - 46
+    - 47
+    - 48
+    - 49
+    - 50
+    - 51
+    - 52
+    - 54
+    - 55
+    - 56
+  - id: R3
+    requirement: Send a decision and withhold further approvals after a missing native receipt.
+    ui_standard:
+    - UI-BTN-01
+    - UI-KEY-01
+    - UI-I18N-01
+    - UI-A11Y-01
+    - UI-A11Y-02
+    - UI-PAT-06
+    - UI-BTN-03
+    - UI-BTN-04
+    - UI-FOC-02
+    - UI-DLG-04
+    - UI-DLG-06
+    - UI-DLG-07
+    actions:
+    - 57
+    - 59
+    - 61
+    - 67
+    - 81
+    - 85
+    checkpoints:
+    - step: 58
+      expectation: The isolated profile is ready.
+    - step: 60
+      expectation: Show the dedicated read-only SSH task.
+    - step: 62
+      expectation: Show the main window owner session.
+    - step: 63
+      expectation: Do not grant a terminal or a file transfer.
+    - step: 64
+      expectation: A challenge is separate from an accepted factor.
+    - step: 65
+      expectation: The worker cannot request or see a verification code.
+    - step: 66
+      expectation: The owner may inspect the request.
+    - step: 68
+      expectation: The safer action gets initial focus.
+    - step: 69
+      expectation: Show the exact account and host.
+    - step: 70
+      expectation: Check the complete host fingerprint.
+    - step: 71
+      expectation: Identify the required signed authenticator.
+    - step: 72
+      expectation: Name the original worker.
+    - step: 73
+      expectation: Name the original task.
+    - step: 74
+      expectation: Identify the project.
+    - step: 75
+      expectation: Show the original revision.
+    - step: 76
+      expectation: Bind the same dispatch.
+    - step: 77
+      expectation: Show the original active operation.
+    - step: 78
+      expectation: Distinguish the actual authentication round.
+    - step: 79
+      expectation: Explain the deadline.
+    - step: 80
+      expectation: The underlying request cannot be repeated.
+    - step: 82
+      expectation: Explicitly distinguish an unconfirmed submission.
+    - step: 83
+      expectation: There is no resend after an uncertain result.
+    - step: 84
+      expectation: Focus the status check.
+    - step: 86
+      expectation: Only the next deliberate refresh may restore the pending example.
+    - step: 87
+      expectation: A new review is required.
+    results:
+    - 58
+    - 60
+    - 62
+    - 63
+    - 64
+    - 65
+    - 66
+    - 68
+    - 69
+    - 70
+    - 71
+    - 72
+    - 73
+    - 74
+    - 75
+    - 76
+    - 77
+    - 78
+    - 79
+    - 80
+    - 82
+    - 83
+    - 84
+    - 86
+    - 87
+  - id: R4
+    requirement: Reject a changed account and distinguish submission from successful SSH authentication.
+    ui_standard:
+    - UI-BTN-01
+    - UI-KEY-01
+    - UI-I18N-01
+    - UI-A11Y-01
+    - UI-A11Y-02
+    - UI-PAT-06
+    - UI-BTN-03
+    - UI-BTN-04
+    - UI-FOC-02
+    - UI-DLG-04
+    - UI-DLG-06
+    - UI-DLG-07
+    actions:
+    - 88
+    - 90
+    - 92
+    - 96
+    - 101
+    - 103
+    - 105
+    checkpoints:
+    - step: 89
+      expectation: The isolated profile is ready.
+    - step: 91
+      expectation: Show the dedicated read-only SSH task.
+    - step: 93
+      expectation: Show the main window owner session.
+    - step: 94
+      expectation: Do not grant a terminal or a file transfer.
+    - step: 95
+      expectation: The operator can ask for a review.
+    - step: 97
+      expectation: The example has a different account under the same reference.
+    - step: 98
+      expectation: Never present a substituted principal for approval.
+    - step: 99
+      expectation: Do not keep offering an invalid request.
+    - step: 100
+      expectation: The parent operation can still be stopped.
+    - step: 102
+      expectation: The isolated profile is ready.
+    - step: 104
+      expectation: Show the dedicated read-only SSH task.
+    - step: 106
+      expectation: Show the main window owner session.
+    - step: 107
+      expectation: Do not grant a terminal or a file transfer.
+    - step: 108
+      expectation: Submission must not imply successful sign-in.
+    - step: 109
+      expectation: No second decision until the next independent operation.
+    - step: 110
+      expectation: A pending server reply remains cancellable.
+    - step: 111
+      expectation: No runtime error on any reviewed, denied or cancelled path.
+    results:
+    - 89
+    - 91
+    - 93
+    - 94
+    - 95
+    - 97
+    - 98
+    - 99
+    - 100
+    - 102
+    - 104
+    - 106
+    - 107
+    - 108
+    - 109
+    - 110
+    - 111
+  visual:
+  - method: manual
+    check: Inspect the original main-window decision and return focus
+    reason: Check wrapping of host keys, challenge and operation IDs, project revision, recipient and deadline in both languages,
+      themes and font-size endpoints. Test Tab, Enter, Escape, repeated keys, IME in the proxy field, main-window ownership,
+      hidden-window withdrawal and focus after expiry. Verify platform keys and native controls separately.
+  native:
+  - method: external
+    check: Verify the scoped signed MFA operation on disposable Linux
+    reason: Require the signed MFA 0.1.4 package, same-source QA trust harness and ssh-mfa-receipt.json with denial before
+      approval, cancellation, one accepted answer, one retrieval and matching runner and artifact hashes. Inspect the loopback
+      service, Vault lease, original broker and operation audit. Verify no OTP, secret, raw prompt or URI in reports, errors,
+      logs, history or worker output.
+  - method: external
+    check: Verify an independent SSH server and the actual desktop on isolated profiles
+    reason: Use an approved nonproduction password plus one no-echo TOTP challenge on a pinned host. Check the same host key,
+      principal, account, task, lease, deadline, proxy, original Git comparison and one result. Reject changed keys or hints,
+      multiple prompts, revoked credentials, wrong routing, vault lock, stale subscriptions, expired or interrupted requests,
+      host withdrawal and duplicate approval. Recheck terminal controls and verify no retry or autofill.
+ui_standard:
+- UI-A11Y-01
+- UI-A11Y-02
+- UI-BTN-01
+- UI-BTN-03
+- UI-BTN-04
+- UI-DLG-04
+- UI-DLG-06
+- UI-DLG-07
+- UI-FOC-02
+- UI-I18N-01
+- UI-INP-01
+- UI-INP-02
+- UI-KEY-01
+- UI-PAT-06
+- UI-SEL-01

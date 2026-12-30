@@ -187,6 +187,32 @@ impl Access {
         })
     }
 
+    #[cfg(target_os = "linux")]
+    pub(super) fn authentication_context(&self, target: &str, review: &str) -> String {
+        use sha2::{Digest, Sha256};
+        hex::encode(Sha256::digest(
+            serde_json::json!([
+                "taomni.ssh.authentication.v1",
+                self.generation,
+                self.vault,
+                self.dispatch,
+                self.epoch,
+                self.task,
+                self.run,
+                self.principal,
+                self.grant,
+                self.lease,
+                self.revision,
+                self.agent,
+                self.deadline,
+                self.scope.policy(),
+                target,
+                review
+            ])
+            .to_string(),
+        ))
+    }
+
     pub(super) fn verify(
         &self,
         owner: &OrchestrationService,

@@ -239,6 +239,11 @@ impl Target {
                     && !matches!(self.principal.as_str(), "root" | "admin" | "administrator")
                     && self.principal.len() <= 32
                     && self.ssh.as_ref().is_some_and(|pin| pin.valid(self.engine))
+                    && self.authenticator_id().is_none_or(|id| {
+                        id != self.credential_id
+                            && id != self.session_id
+                            && self.account_label().len() <= 256
+                    })
             }
             Engine::Hbase => self.hbase.as_ref().is_some_and(|p| p.valid(self)),
             Engine::Redis => {
@@ -318,6 +323,18 @@ impl Target {
         ))
     }
 
+    pub(super) fn authenticator_id(&self) -> Option<&str> {
+        Some(&self.ssh.as_ref()?.authenticator.as_ref()?.account_id)
+    }
+
+    pub(super) fn account_label(&self) -> String {
+        if self.host.contains(':') {
+            format!("{}@[{}]:{}", self.principal, self.host, self.port)
+        } else {
+            format!("{}@{}:{}", self.principal, self.host, self.port)
+        }
+    }
+
     pub(super) fn preview(&self) -> Value {
         if let Some(pin) = &self.object {
             return pin.preview(self);
@@ -327,8 +344,12 @@ impl Target {
                 return json!({"id":self.id,"targetRef":self.digest(),"engine":self.engine,"environment":self.environment,
                     "host":self.host,"port":self.port,"principal":self.principal,"ssh":pin,"classification":self.classification});
             }
+            let mut ssh = json!(pin);
+            if let Some(auth) = &pin.authenticator {
+                ssh["authenticator"] = json!(auth.scheme);
+            }
             return json!({"id":self.id,"targetRef":self.digest(),"engine":self.engine,"environment":self.environment,
-                "host":self.host,"port":self.port,"principal":self.principal,"ssh":pin});
+                "host":self.host,"port":self.port,"principal":self.principal,"ssh":ssh});
         }
         if let Some(pin) = &self.hbase {
             return pin.preview(self);
@@ -447,9 +468,21 @@ pub(super) fn parse(raw: &str) -> Result<Vec<Target>> {
         if !target.valid() || !ids.insert(&target.id) {
             return Err(unavailable());
         }
-        // An ordinary public text needs a dedicated session, account
-        // and credential even if other SFTP entries only return equality.
-        if target.scope() == Scope::SftpPublicText
+        // Public text and MFA each need a dedicated account. Never offer
+        // a parallel password-only catalog path for the enrolled principal.
+        if let Some(id) = target.authenticator_id()
+            && rows.iter().any(|other| {
+                other.id != target.id
+                    && (other.authenticator_id() == Some(id)
+                        || other.session_id == id
+                        || other.credential_id == id
+                        || other.authenticator_id() == Some(&target.credential_id)
+                        || other.authenticator_id() == Some(&target.session_id))
+            })
+        {
+            return Err(unavailable());
+        }
+        if (target.scope() == Scope::SftpPublicText || target.authenticator_id().is_some())
             && rows.iter().any(|other| {
                 other.id != target.id
                     && (other.session_id == target.session_id

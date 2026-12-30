@@ -4739,6 +4739,10 @@
 - `[data-testid="fleet-sftp-release-times"]` — display [optional] — F-WS-6.fleet-sftp-release-times
 - `[data-testid="fleet-sftp-text-consent"]` — interactive [optional] — F-WS-6.fleet-sftp-text-consent
 - `[data-testid="fleet-sftp-text-times"]` — display [optional] — F-WS-6.fleet-sftp-text-times
+- `[data-testid="fleet-ssh-auth-required"]` — display [optional] — F-WS-6.fleet-ssh-auth-required
+- `[data-testid="fleet-ssh-authentication"]` — display [optional] — F-WS-6.fleet-ssh-authentication
+- `[data-testid="fleet-ssh-auth-review"]` — interactive [optional] — F-WS-6.fleet-ssh-auth-review
+- `[data-testid="fleet-ssh-auth-error"]` — display [optional] — F-WS-6.fleet-ssh-auth-error
 - `[data-testid="fleet-sftp-text-review"]` — display [optional] — F-WS-6.fleet-sftp-text-review
 - `[data-testid="fleet-sftp-text-open"]` — interactive [optional] — F-WS-6.fleet-sftp-text-open
 - `[data-testid="fleet-sftp-text-notice"]` — display [optional] — F-WS-6.fleet-sftp-text-notice

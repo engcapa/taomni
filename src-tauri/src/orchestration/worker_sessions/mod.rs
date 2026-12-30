@@ -15,6 +15,8 @@ use tokio_util::sync::CancellationToken;
 use uuid::Uuid;
 
 mod access;
+#[cfg(target_os = "linux")]
+pub(crate) mod authentication;
 mod catalog;
 #[cfg(target_os = "linux")]
 mod chat;
@@ -208,6 +210,8 @@ struct Operation {
     expires: i64,
     stop: CancellationToken,
     data: Mutex<Option<Projection>>,
+    #[cfg(target_os = "linux")]
+    authentication: authentication::Slot,
 }
 
 impl Manager {
@@ -331,6 +335,8 @@ impl Operation {
             expires,
             stop: CancellationToken::new(),
             data: Mutex::default(),
+            #[cfg(target_os = "linux")]
+            authentication: authentication::Slot::default(),
         }))
     }
 
@@ -396,6 +402,8 @@ impl Operation {
                 if matches!(review.access.scope.command(),COMMAND|STORAGE|NOTES|LOCAL_CHAT|WEB|WORKBOOK){
                     review.resource.response(&self.id,&projection)?;
                 }
+                #[cfg(target_os = "linux")]
+                self.authentication.check_delivery(self, s, false)?;
                 if let Some(trust)=review.resource.trust(){
                     // Verify the exact projection before clearing any prior identity hold.
                     if review.access.scope==Scope::SftpPublicText {

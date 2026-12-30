@@ -6,6 +6,8 @@ mod key_provider;
 mod paths;
 mod screen_scan;
 mod snapshot;
+#[cfg(target_os = "linux")]
+mod ssh_authentication;
 mod store;
 
 use std::{collections::BTreeSet, io, sync::Arc, time::Duration};
@@ -27,6 +29,7 @@ pub fn host_config() -> HostConfig {
         commands: [
             "mfa_list",
             "mfa_codes",
+            "mfa_ssh_totp_v1",
             "mfa_inspect",
             "mfa_add",
             "mfa_update",

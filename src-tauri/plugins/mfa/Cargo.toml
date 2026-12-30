@@ -1,6 +1,6 @@
 [package]
 name = "taomni-plugin-mfa"
-version = "0.1.3"
+version = "0.1.4"
 edition = "2024"
 rust-version = "1.94"
 publish = false
@@ -15,6 +15,9 @@ quircs = "0.10.3"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 zeroize = "1"
+
+[target.'cfg(target_os = "linux")'.dependencies]
+taomni-mfa-api = { path = "../../crates/taomni-mfa-api", features = ["ssh-authentication"] }
 
 [dev-dependencies]
 png = "0.18"

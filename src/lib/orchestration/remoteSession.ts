@@ -15,9 +15,9 @@ interface Endpoint {
   mysql?: never;
 }
 
-interface Project extends Endpoint {
+export interface Project extends Endpoint {
   engine: "ssh";
-  ssh: { root: string; hostKeySha256: string; expectedRevision: string };
+  ssh: { root: string; hostKeySha256: string; expectedRevision: string; authenticator?: "totp-v1" };
 }
 interface File extends Endpoint {
   engine: "sftp";
@@ -54,6 +54,7 @@ export function isPublicRelease(target: RemoteTarget): target is Publication {
 const api = operationApi("orchestration_remote_session");
 export const cancelRemote = api.cancel;
 export const decideRemote = api.decide;
+export const readRevisionHistory = (binding: OperationBinding) => readDatabaseHistory(binding, api.request, "authentication");
 export const readPublicTextHistory = (binding: OperationBinding) => readDatabaseHistory(binding, api.request, true);
 export const readRemoteHistory = (binding: OperationBinding) => readDatabaseHistory(binding, api.request);
 
@@ -75,7 +76,9 @@ function validTarget(t: RemoteTarget, action: DatabaseAction) {
     || t.ssh.hostKeySha256 === "SHA256:" + "A".repeat(43)) return false;
   if (t.engine === "ssh" && action === sshRevisionAction) {
     const { root, expectedRevision } = t.ssh;
-    if (!fields(t.ssh, 3) || typeof root !== "string" || root.length > 512 || !root.startsWith("/srv/taomni/")) return false;
+    const enrolled = Object.hasOwn(t.ssh, "authenticator");
+    if (enrolled && t.ssh.authenticator !== "totp-v1") return false;
+    if (!fields(t.ssh, enrolled ? 4 : 3) || typeof root !== "string" || root.length > 512 || !root.startsWith("/srv/taomni/")) return false;
     const parts = root.slice("/srv/taomni/".length).split("/");
     return parts.length <= 8 && parts.every(validComponent) && validDigest(expectedRevision, true);
   }
@@ -100,11 +103,17 @@ function validTarget(t: RemoteTarget, action: DatabaseAction) {
     && Number.isInteger(t.ssh.bytes) && t.ssh.bytes >= 1 && t.ssh.bytes <= 8 * 1024 * 1024;
 }
 
+export function enrolledTarget(t: RemoteTarget): t is Project {
+  return validTarget(t, sshRevisionAction) && t.engine === "ssh" && t.ssh.authenticator === "totp-v1";
+}
+
 export async function readRemoteCatalog(binding: OperationBinding, action: DatabaseAction) {
   const data = await api.request<{ status: string; targets: RemoteTarget[]; route: DatabaseRoute }>(binding, { type: "list" }, 3);
   const { targets, route } = data;
   if (data.status !== "catalog" || !Array.isArray(targets) || targets.length < 1 || targets.length > 32
     || !targets.every((target) => validTarget(target, action))
+    || targets.some((item) => enrolledTarget(item) && targets.some((other) => item !== other
+      && item.host.toLowerCase() === other.host.toLowerCase() && item.port === other.port && item.principal === other.principal))
     || ((action === sftpReleaseAction || action === sftpTextAction)
       && new Set(targets.map((row) => JSON.stringify([row.host, row.port, row.principal]))).size !== targets.length)
     || new Set(targets.map((row) => row.targetRef)).size !== targets.length

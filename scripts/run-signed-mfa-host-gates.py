@@ -16,7 +16,7 @@ def digest(path):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--evidence", type=Path, required=True)
-    parser.add_argument("--suite", choices=("installed", "legacy-migration", "legacy-mail"), default="installed")
+    parser.add_argument("--suite", choices=("installed", "legacy-migration", "legacy-mail", "ssh-broker"), default="installed")
     args = parser.parse_args()
     if os.environ.get("GITHUB_ACTIONS") != "true":
         parser.error("Actual host processes run only on GitHub; locally compile with --no-run")
@@ -51,6 +51,13 @@ def main():
         selected, evidence_name = "plugin::signed_mfa_host_tests", "installed-mfa"
         expected_tests = 3
         listing_name = "selected-tests.txt"
+    elif args.suite == "ssh-broker":
+        if package["platform"] != "linux-x86_64" or package["version"] != "0.1.4":
+            raise SystemExit("Expected the reviewed Linux MFA broker package")
+        selected = "orchestration::worker_sessions::tests::ssh_flows::signed_authentication::orchestration_native_signed_ssh_mfa"
+        evidence_name = "ssh-mfa"
+        expected_tests = 1
+        listing_name = "ssh-mfa-selected-tests.txt"
     elif args.suite == "legacy-migration":
         selected, evidence_name = "plugin::migration_commit::tests::signed_legacy_mfa_", "legacy-mfa-migration"
         expected_tests = 11
@@ -62,6 +69,8 @@ def main():
     listing = subprocess.check_output([str(executable), selected, "--ignored", "--list"], text=True)
     (root / listing_name).write_text(listing, encoding="utf-8")
     count = sum(line.endswith(": test") for line in listing.splitlines())
+    if args.suite == "ssh-broker" and f"{selected}: test" not in listing.splitlines():
+        raise SystemExit("The signed SSH authentication test was not compiled")
     assert count == expected_tests, f"Expected {expected_tests} actual {args.suite} gates, got {count}"
     receipt = {
         "schema": f"taomni.signed-{slug}-legacy-migration.v1"
@@ -101,6 +110,14 @@ def main():
     receipt.update({"exitCode": exit_code, "allSelectedPassed": passed})
     if args.suite == "installed":
         receipt["fixtureKeyRejectionVerified"] = passed
+    elif args.suite == "ssh-broker":
+        markers = ["denied-before-approval", "withdrawn", "server-accepted-once", "read-once"]
+        passed = passed and all(output.count(f"SSH-MFA {marker}!") == 1 for marker in markers)
+        receipt.update({
+            "schema": "taomni.signed-mfa-ssh.v1", "productFacade": "worker-session",
+            "allSelectedPassed": passed, "loopbackOnly": True, "server": "russh",
+            "observations": [marker for marker in markers if output.count(f"SSH-MFA {marker}!") == 1],
+        })
     else:
         receipt["legacyProfileSeed"] = "synthetic-v0.5-style"
     (root / f"{evidence_name}-receipt.json").write_text(json.dumps(receipt, indent=2) + "\n", encoding="utf-8")

@@ -103,6 +103,10 @@ impl OrchestrationService {
                 approval.access.worker(actor)?;
                 let mut data=op.data.lock().map_err(|_|denied())?;
                 if op.stop.is_cancelled()||op.expires<=now_ms(){return Err(denied());}
+                #[cfg(target_os="linux")]
+                if data.is_some() {
+                    op.authentication.check_delivery(&op,s,true)?;
+                }
                 if list || get {
                     let ready=match data.as_ref(){
                         #[cfg(target_os="linux")]

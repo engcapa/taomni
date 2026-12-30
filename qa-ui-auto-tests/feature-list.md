@@ -19768,6 +19768,22 @@ controls:
   selector: '[data-testid="fleet-sftp-text-times"]'
   kind: display
   optional: true
+- id: fleet-ssh-auth-required
+  selector: '[data-testid="fleet-ssh-auth-required"]'
+  kind: display
+  optional: true
+- id: fleet-ssh-authentication
+  selector: '[data-testid="fleet-ssh-authentication"]'
+  kind: display
+  optional: true
+- id: fleet-ssh-auth-review
+  selector: '[data-testid="fleet-ssh-auth-review"]'
+  kind: interactive
+  optional: true
+- id: fleet-ssh-auth-error
+  selector: '[data-testid="fleet-ssh-auth-error"]'
+  kind: display
+  optional: true
 - id: fleet-sftp-text-review
   selector: '[data-testid="fleet-sftp-text-review"]'
   kind: display
@@ -21388,6 +21404,8 @@ R145–R146 由 `TC-AGENT-039` 核对 Windows 批量迁移提示，`TC-AGENT-013
 R217–R220 `TC-AGENT-013`、`TC-AGENT-036` 分别登记私有快照替换、中断回滚、原 WAL 保留和冻结历史。完整归档、三端重启与 Windows 句柄需要相同版本的原生回执。
 
 R190–R193 `TC-AGENT-013` 关联实际驻留续租和更换登录的配套 CLI 用例。`TC-AGENT-050`、`TC-AGENT-051`、`TC-AGENT-061` 分别要求独立核对双受众、原审批期限和终端撤权。
+
+R746–R750 的 TC-AGENT-180 覆盖主窗口 SSH 二次认证独立批准、键盘撤回、目标变化、等待和回执不确定。签名 MFA 与环回 SSH 需要独立托管运行，真实受控服务端另验。
 
 R741–R745 的 TC-AGENT-179 覆盖原始暂存与磁盘版本不一致时的清理保护、Unix 主窗口独立只读核对、历史见证、分项数量、撤回、过期和证据失效。真实 Git 与原始进程退出需匹配托管证据。
 

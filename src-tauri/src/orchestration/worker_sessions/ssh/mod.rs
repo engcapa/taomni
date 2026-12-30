@@ -17,6 +17,8 @@ use std::{
 };
 use tokio_util::sync::CancellationToken;
 
+#[cfg(target_os = "linux")]
+mod challenge;
 mod pin;
 #[cfg(target_os = "linux")]
 pub(super) mod public_text;
@@ -136,7 +138,11 @@ async fn exchange(review: &Arc<Review>) -> Result<Projection> {
         checked: checked.clone(),
     };
     let config = Arc::new(client::Config {
-        inactivity_timeout: Some(Duration::from_secs(8)),
+        inactivity_timeout: Some(Duration::from_secs(if pin.authenticator.is_some() {
+            45
+        } else {
+            8
+        })),
         channel_buffer_size: 8,
         window_size: 256 * 1024,
         ..Default::default()
@@ -162,8 +168,17 @@ async fn exchange(review: &Arc<Review>) -> Result<Projection> {
         .authenticate_password(target.principal.clone(), std::mem::take(&mut *secret))
         .await
         .map_err(|_| Permissions)?;
-    if !auth.success() {
+    if pin.authenticator.is_some() {
+        #[cfg(target_os = "linux")]
+        challenge::complete(&mut session, review, &checked, auth).await?;
+        #[cfg(not(target_os = "linux"))]
         return Err(Permissions);
+    } else if !auth.success() {
+        return Err(Permissions);
+    }
+    current(review).await?;
+    if !checked.load(Ordering::Acquire) {
+        return Err(Revoked);
     }
     let channel = session
         .channel_open_session()
@@ -193,9 +208,14 @@ pub(super) async fn read(review: Arc<Review>, stop: CancellationToken) -> Result
     if stop.is_cancelled() {
         return Err(Cancelled);
     }
+    let seconds = if review.remote()?.source.target.authenticator_id().is_some() {
+        60
+    } else {
+        30
+    };
     tokio::select! {
         biased;
         _=stop.cancelled()=>Err(Unconfirmed),
-        outcome=tokio::time::timeout(Duration::from_secs(30),exchange(&review))=>outcome.map_err(|_|Unconfirmed)?,
+        outcome=tokio::time::timeout(Duration::from_secs(seconds),exchange(&review))=>outcome.map_err(|_|Unconfirmed)?,
     }
 }

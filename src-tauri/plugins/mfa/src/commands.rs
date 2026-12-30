@@ -18,6 +18,8 @@ use taomni_plugin_sdk::Operation;
 pub(super) enum Command {
     List,
     Codes(Option<Vec<String>>),
+    #[cfg(target_os = "linux")]
+    SshTotp(Box<taomni_mfa_api::ssh_authentication::Request>),
     Inspect(Vec<MfaAccountInput>),
     Add(Vec<MfaAccountInput>, bool),
     Update(String, MfaAccountPatch),
@@ -96,6 +98,14 @@ pub(super) fn parse(method: &str, params: Option<Value>) -> Result<Command, RpcE
             Command::List
         }
         "mfa_codes" => Command::Codes(decode::<Codes>(params)?.ids),
+        #[cfg(target_os = "linux")]
+        "mfa_ssh_totp_v1" => {
+            let request: taomni_mfa_api::ssh_authentication::Request = decode(params)?;
+            if !request.valid_at(taomni_mfa_engine::now_ms()) {
+                return Err(RpcError::from_code(ErrorCode::InvalidParams));
+            }
+            Command::SshTotp(Box::new(request))
+        }
         "mfa_inspect" => Command::Inspect(decode::<Inputs>(params)?.inputs),
         "mfa_add" => {
             let args: Add = decode(params)?;
@@ -169,6 +179,15 @@ fn execute(
             ids.as_deref(),
             taomni_mfa_engine::now_ms(),
         )?),
+        #[cfg(target_os = "linux")]
+        Command::SshTotp(request) => {
+            return super::ssh_authentication::answer(
+                conn,
+                key,
+                *request,
+                taomni_mfa_engine::now_ms(),
+            );
+        }
         Command::Inspect(inputs) => serde_json::to_value(operations::inspect(conn, key, &inputs)?),
         Command::Add(inputs, skip) => {
             serde_json::to_value(operations::add(conn, key, &inputs, skip)?)

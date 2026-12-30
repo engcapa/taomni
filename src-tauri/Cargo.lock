@@ -11728,7 +11728,10 @@ version = "0.1.0"
 dependencies = [
  "aes-gcm 0.10.3",
  "rusqlite",
+ "rustls 0.23.44",
  "serde",
+ "serde_json",
+ "uuid",
  "zeroize",
 ]
 
@@ -11819,13 +11822,14 @@ dependencies = [
 
 [[package]]
 name = "taomni-plugin-mfa"
-version = "0.1.3"
+version = "0.1.4"
 dependencies = [
  "png 0.18.1",
  "quircs",
  "rusqlite",
  "serde",
  "serde_json",
+ "taomni-mfa-api",
  "taomni-mfa-engine",
  "taomni-plugin-api",
  "taomni-plugin-sdk",

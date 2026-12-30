@@ -621,9 +621,9 @@ pub fn execute_media_and_mfa_action(
                     "orch.error.mfaBindingMissing",
                 ));
             }
-            // No target-bound native authentication connector is currently
-            // registered. Never consume an arbitrary caller-provided round
-            // or return a synthetic authorization receipt.
+            // Only the dedicated primary-window endpoint can answer a live
+            // SSH round. Arbitrary domain callers cannot create or consume
+            // a challenge by supplying these two identifiers.
             Err(OrchestrationError::new(
                 ErrorCode::ToolUnavailable,
                 false,

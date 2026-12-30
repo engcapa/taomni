@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { FleetSshAuthentication } from "./FleetSshAuthentication";
 import { FleetSftpTextReview } from "./FleetSftpTextReview";
 import { startPublicText, textStatus } from "../../lib/orchestration/sftpPublicText";
 import { useHbaseReader } from "./useHbaseReader";
@@ -6,10 +7,10 @@ import { confirmAppDialog } from "../../lib/appDialogs";
 import { useLocale, useT } from "../../lib/i18n";
 import {
   bindHbaseReader, cancelDatabase, databaseStates, databaseTask, decideDatabase, liveRecord, readDatabaseCatalog, readDatabaseHistory,
-  reviewDatabase, validDatabaseRoute, pgIndexesAction, mysqlIndexesAction, databaseOptions, hbaseAction, redisAction, selectedDatabase, objectAction, objectFieldsAction, objectListAction, remoteAction, sftpReleaseAction, sftpTextAction, type DatabaseRecord, type DatabaseRoute, type DatabaseTarget,
+  reviewDatabase, validDatabaseRoute, pgIndexesAction, mysqlIndexesAction, sshRevisionAction, databaseOptions, hbaseAction, redisAction, selectedDatabase, objectAction, objectFieldsAction, objectListAction, remoteAction, sftpReleaseAction, sftpTextAction, type DatabaseRecord, type DatabaseRoute, type DatabaseTarget,
 } from "../../lib/orchestration/databaseSession";
 import {
-  cancelRemote, decideRemote, isPublicRelease, readRemoteCatalog, readRemoteHistory, remoteStatus, reviewRemote,
+  cancelRemote, decideRemote, isPublicRelease, readRemoteCatalog, readRemoteHistory, readRevisionHistory, remoteStatus, reviewRemote,
   startRelease, isPublicText, readPublicTextHistory, type RemoteTarget,
 } from "../../lib/orchestration/remoteSession";
 import {
@@ -97,7 +98,7 @@ function Picker({ targets, selected, onChange }: {
 export function FleetDatabaseSession(props: Props) {
   const action = selectedDatabase(props.task.requestedScope);
   const release = action === sftpReleaseAction || action === sftpTextAction;
-  const owner = useOrchestrationStore((s) => release ? s.subscriptionId : null);
+  const owner = useOrchestrationStore((s) => release || action === sshRevisionAction ? s.subscriptionId : null);
   const unlocked = useVaultStore((s) => !release || (s.state === "unlocked" && !s.transitionPending && !s.requiresUnlock));
   if (release && (!owner || !unlocked)) return null;
   return <SessionPanel key={owner} {...props} releaseOwner={owner} />;
@@ -114,7 +115,7 @@ function SessionPanel({ generation, task, epoch, readOnly, releaseOwner }: Props
   const [history, setHistory] = useState<DatabaseRecord[]>();
   const [busy, setBusy] = useState<"list" | "read" | "cancel" | "refresh">();
   const reader = useHbaseReader();
-  const [notice, setNotice] = useState<"invalid" | "dismissed" | "readerBound" | "readerUnknown">();
+  const [notice, setNotice] = useState<"authUnknown" | "invalid" | "dismissed" | "readerBound" | "readerUnknown">();
   const [revision, setRevision] = useState(0);
   const mounted = useRef(false);
   const operation = useRef(0);
@@ -126,6 +127,8 @@ function SessionPanel({ generation, task, epoch, readOnly, releaseOwner }: Props
   const redis = redisAction(action);
   const hbase = action === hbaseAction;
   const remote = remoteAction(action);
+  const revisionCheck = action === sshRevisionAction;
+  const ownerReady = useVaultStore((s) => revisionCheck && !!releaseOwner && s.state === "unlocked" && !s.transitionPending && !s.requiresUnlock);
   const release = action === sftpReleaseAction;
   const text = action === sftpTextAction;
   const publication = release || text;
@@ -134,10 +137,11 @@ function SessionPanel({ generation, task, epoch, readOnly, releaseOwner }: Props
   const readingFields = action === objectFieldsAction;
   const describeFields = (fields: ObjectField[]) => fields.map((col) =>
     col.name + " · " + t(col.kind === "boolean" ? "orchestration.objectFieldBoolean" : "orchestration.objectFieldInteger")).join("\n");
-  const readHistory = text ? readPublicTextHistory : storage ? readStorageHistory : remote ? readRemoteHistory : readDatabaseHistory;
+  const readHistory = revisionCheck ? readRevisionHistory : text ? readPublicTextHistory : storage ? readStorageHistory : remote ? readRemoteHistory : readDatabaseHistory;
   const binding = { generation, taskId: task.id, dispatchId: task.activeDispatchId ?? null };
   const runnable = !readOnly && task.state === "running" && !!binding.dispatchId && task.dispatchState === "active";
   const target = targets.find((row) => row.targetRef === selected);
+  const enrolled = target?.engine === "ssh" && !!target.ssh.authenticator;
   const published = release && target && "ssh" in target && isPublicRelease(target) ? target : undefined;
   const bulletin = text && target && "ssh" in target && isPublicText(target) ? target : undefined;
   const publicTarget = published ?? bulletin;
@@ -146,7 +150,7 @@ function SessionPanel({ generation, task, epoch, readOnly, releaseOwner }: Props
     root: new Date(stamp.rootModifiedSeconds * 1000).toISOString(),
     file: new Date(stamp.fileModifiedSeconds * 1000).toISOString(),
   };
-  const canDisclose = !publication || (!!publicTarget && publicTarget.targetRef === publicConsent);
+  const canDisclose = enrolled ? ownerReady : !publication || (!!publicTarget && publicTarget.targetRef === publicConsent);
   const indexes = target && !("object" in target) && !("ssh" in target) && target.engine !== "hbase" && !target.redis
     ? target.mysqlIndexes?.map(({ name, keyParts }) => t("orchestration.mysqlIndexWidth", { name, keyParts }))
       ?? target.indexes : undefined;
@@ -155,7 +159,8 @@ function SessionPanel({ generation, task, epoch, readOnly, releaseOwner }: Props
   const live = (write = false) => {
     const fleet = useOrchestrationStore.getState();
     const vault = useVaultStore.getState();
-    if (publication && (!releaseOwner || releaseOwner !== fleet.subscriptionId || vault.state !== "unlocked")) return false;
+    if (revisionCheck && releaseOwner !== fleet.subscriptionId) return false;
+    if ((publication || (write && enrolled)) && (!releaseOwner || releaseOwner !== fleet.subscriptionId || vault.state !== "unlocked")) return false;
     const now = fleet.tasks.find((item) => item.id === task.id);
     return mounted.current && fleet.connected && fleet.windowLabel === "main" && fleet.generation === generation
       && epoch === vault.securityEpoch && !vault.transitionPending && !vault.requiresUnlock && vault.state !== "locked"
@@ -294,7 +299,8 @@ function SessionPanel({ generation, task, epoch, readOnly, releaseOwner }: Props
           });
           if (acknowledged && live(true) && Date.now() < ticket.expiresAtMs) {
             ok = await confirmAppDialog({
-              signal: controller.signal, title: t("orchestration.dbReview"), message,
+              signal: controller.signal, title: t("orchestration.dbReview"),
+              message: enrolled ? message + "\n\n" + t("orchestration.sshAuthNecessary") : message,
               confirmLabel: t(text ? "orchestration.sftpTextConfirm" : release ? "orchestration.sftpReleaseConfirm" : remote || storage ? "orchestration.remoteConfirm" : "orchestration.dbConfirm"), danger: true,
             });
           }
@@ -348,7 +354,7 @@ function SessionPanel({ generation, task, epoch, readOnly, releaseOwner }: Props
     button?.focus({ preventScroll: true });
   }, [busy, hbase, publication, notice, revision]);
 
-  const uncertain = notice === "invalid" || notice === "readerUnknown";
+  const uncertain = notice === "authUnknown" || notice === "invalid" || notice === "readerUnknown";
   return <section data-testid="fleet-db-session" className="space-y-2 rounded border border-[var(--taomni-card-border)] p-3 text-xs">
     {reader.dialog}
     <h4 className="font-semibold">{t(action ? databaseOptions[action].title : "orchestration.dbTitle")}</h4>
@@ -370,7 +376,7 @@ function SessionPanel({ generation, task, epoch, readOnly, releaseOwner }: Props
           onClick={() => void act("cancel")}>{t(active.state === "ready" || active.textPhase ? "orchestration.dbWithdraw" : "orchestration.dbStop")}</Button>}
     </div>
     {notice && <p role={uncertain ? "alert" : "status"} data-testid="fleet-db-notice">
-      {t(notice === "readerBound" ? "orchestration.hbaseBound" : notice === "readerUnknown"
+      {t(notice === "authUnknown" ? "orchestration.sshAuthUnknown" : notice === "readerBound" ? "orchestration.hbaseBound" : notice === "readerUnknown"
         ? "orchestration.hbaseUnknown" : publication && notice === "dismissed" ? "orchestration.sftpReleaseDismissed"
         : text && notice === "invalid" ? "orchestration.sftpTextUnknown"
         : notice === "invalid" ? "orchestration.dbInvalid" : "orchestration.dbDismissed")}
@@ -404,6 +410,7 @@ function SessionPanel({ generation, task, epoch, readOnly, releaseOwner }: Props
             <dt>{t(target.engine === "ssh" ? "orchestration.remoteGitExpected" : "orchestration.remoteFileExpected")}</dt>
             <dd data-testid="fleet-remote-pin" className="font-mono">{target.engine === "ssh" ? target.ssh.expectedRevision
               : t("orchestration.remoteFilePin", { bytes: target.ssh.bytes, digest: target.ssh.fileSha256 })}</dd>
+            {enrolled && <dd data-testid="fleet-ssh-auth-required">{t("orchestration.sshAuthNecessary")}</dd>}
             {publicTimes && <>
               <dt>{t("orchestration.sftpReleaseSnapshot")}</dt>
               <dd data-testid={text ? "fleet-sftp-text-times" : "fleet-sftp-release-times"}>{t("orchestration.sftpReleaseTimes", publicTimes)}</dd>
@@ -440,6 +447,18 @@ function SessionPanel({ generation, task, epoch, readOnly, releaseOwner }: Props
           busy={busy === "read"} onClick={() => void act("read")}>{t("orchestration.dbReview")}</Button>
       </>}
     </fieldset>}
+    {revisionCheck && ownerReady && releaseOwner && runnable && !busy && !uncertain && active?.authentication === "awaitingAuthentication" &&
+      <FleetSshAuthentication key={JSON.stringify([active.operationId, active.dispatchId, active.expiresAtMs, epoch])}
+        record={active} binding={binding} agent={task.agentId} owner={releaseOwner}
+        current={() => live(true) && !pending.current} withdraw={() => void act("cancel")}
+        refresh={(lost) => {
+          operation.current++;
+          clear();
+          setHistory(undefined);
+          setNotice(lost ? "authUnknown" : undefined);
+          setRevision((n) => n + 1);
+          refresh.current?.focus();
+        }} />}
     {text && runnable && active?.textPhase === "awaitingText" && !busy &&
       <FleetSftpTextReview key={JSON.stringify([active.operationId, active.dispatchId, active.expiresAtMs])}
         record={active} binding={binding} agent={task.agentId} current={() => live(true) && !pending.current}
@@ -457,6 +476,9 @@ function SessionPanel({ generation, task, epoch, readOnly, releaseOwner }: Props
       {history?.map((item) => <li key={item.operationId} className="break-words">
         <span className="text-[var(--taomni-text-muted)]">{new Date(item.updatedAtMs).toLocaleString(locale)}</span>
         <p role={item === active ? "status" : undefined}>{t(storage ? storageStatus(item.state, listing, readingFields) : text ? textStatus(item) ?? remoteStatus(item.state)
+          : item.authentication === "awaitingAuthentication" ? "orchestration.sshAuthWaiting"
+          : item.authentication === "authenticating" ? "orchestration.sshAuthSubmitting"
+          : revisionCheck && item.state === "permissions" ? "orchestration.sshAuthPermissions"
           : remote ? remoteStatus(item.state, release) : redis && item.state === "reading" ? "orchestration.redisReading" : redis && item.state === "failed" ? "orchestration.redisFailed"
           : hbase && item.state === "permissions" ? "orchestration.hbasePermissions"
           : hbase && item.state === "reading" ? "orchestration.hbaseReading"

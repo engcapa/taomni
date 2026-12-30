@@ -196,6 +196,14 @@ async fn r178_remote_rejects_changed_configuration_cross_kind_credentials_and_ca
     assert!(f.remote_review().is_err());
 }
 
+#[cfg(target_os = "linux")]
+#[path = "ssh_authentication_flows.rs"]
+mod authentication_flows;
+
+#[cfg(all(target_os = "linux", feature = "qa-release-trust-gates"))]
+#[path = "ssh_authentication_hosted.rs"]
+mod signed_authentication;
+
 #[path = "ssh_hosted.rs"]
 mod hosted;
 

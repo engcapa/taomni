@@ -221,6 +221,12 @@ jobs:
           TAOMNI_SIGNED_MFA_PACKAGE_DIR: signed-module-package
           TAOMNI_SIGNED_MFA_SOURCE_SHA: ${{ needs.source.outputs.sha }}
         run: python scripts/run-signed-mfa-host-gates.py --evidence modular-mfa-install
+      - name: Verify the SSH broker with the matching signed authenticator on Linux
+        if: ${{ !inputs.network_only && inputs.module == 'mfa' && matrix.platform == 'linux-x86_64' && needs.source.outputs.sha == github.sha }}
+        env:
+          TAOMNI_SIGNED_MFA_PACKAGE_DIR: signed-module-package
+          TAOMNI_SIGNED_MFA_SOURCE_SHA: ${{ needs.source.outputs.sha }}
+        run: python scripts/run-signed-mfa-host-gates.py --evidence modular-mfa-install --suite ssh-broker
       - name: Migrate an encrypted legacy fixture and recover an interrupted activation
         if: ${{ !inputs.network_only && inputs.module == 'mfa' }}
         env:

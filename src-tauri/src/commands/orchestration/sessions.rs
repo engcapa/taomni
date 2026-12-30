@@ -37,16 +37,39 @@ pub(crate) async fn orchestration_storage_session(
         .map_err(|_| "orch.error.sessionReadUnavailable".into())
 }
 
+#[derive(serde::Deserialize)]
+#[serde(untagged)]
+pub(crate) enum RemoteEndpoint {
+    #[cfg(target_os = "linux")]
+    Authentication(crate::orchestration::worker_sessions::authentication::Request),
+    Session(crate::orchestration::worker_sessions::Request),
+}
+
 #[tauri::command]
 pub(crate) async fn orchestration_remote_session(
     window: WebviewWindow,
     state: State<'_, AppState>,
-    request: crate::orchestration::worker_sessions::Request,
+    request: RemoteEndpoint,
 ) -> Result<serde_json::Value, String> {
+    use crate::orchestration::worker_sessions as sessions;
     let owner = state.core.orchestration.service().clone();
-    crate::orchestration::worker_sessions::execute_remote(owner, window.label(), request)
-        .await
-        .map_err(|_| "orch.error.sessionReadUnavailable".into())
+    match request {
+        RemoteEndpoint::Session(request) => {
+            sessions::execute_remote(owner, window.label(), request).await
+        }
+        #[cfg(target_os = "linux")]
+        RemoteEndpoint::Authentication(request) => {
+            sessions::authentication::execute(
+                owner,
+                window.label(),
+                state.plugins.clone(),
+                state.core.paths.data.clone(),
+                request,
+            )
+            .await
+        }
+    }
+    .map_err(|_| "orch.error.sessionReadUnavailable".into())
 }
 
 // The two requests have disjoint, closed envelopes. Only this desktop

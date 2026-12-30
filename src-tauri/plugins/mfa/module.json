@@ -3,7 +3,7 @@
   "slug": "mfa",
   "name": "MFA Authenticator",
   "description": "Manage two-factor authentication accounts and generate time-based and counter-based one-time codes.",
-  "version": "0.1.3",
+  "version": "0.1.4",
   "coreApiVersion": "1",
   "kind": "auth",
   "status": "stable",
@@ -11,7 +11,7 @@
   "entry": { "host": "taomni-plugin-mfa", "frontend": "frontend/index.js", "protocol": 1 },
   "tabs": [],
   "commands": [
-    "mfa_list", "mfa_codes", "mfa_inspect", "mfa_add", "mfa_update",
+    "mfa_list", "mfa_codes", "mfa_ssh_totp_v1", "mfa_inspect", "mfa_add", "mfa_update",
     "mfa_delete", "mfa_reorder", "mfa_hotp_next", "mfa_mark_used",
     "mfa_set_prefs", "mfa_export_uri", "mfa_reset_store", "mfa_initialize_empty", "mfa_scan_screen_codes",
     "backup/prepare", "backup/snapshot", "backup/release"

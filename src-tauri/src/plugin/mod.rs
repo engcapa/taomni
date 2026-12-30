@@ -6,6 +6,8 @@
 
 mod dispatch;
 pub(crate) use dispatch::agent_mail;
+#[cfg(target_os = "linux")]
+pub(crate) use dispatch::agent_mfa;
 pub(crate) use dispatch::agent_voice;
 pub mod download;
 mod frontend;
@@ -698,3 +700,17 @@ mod tests;
 
 #[cfg(all(test, feature = "qa-release-trust-gates"))]
 mod signed_mfa_host_tests;
+
+#[cfg(all(test, feature = "qa-release-trust-gates", target_os = "linux"))]
+pub(crate) fn signed_authentication_profile(
+    profile: tempfile::TempDir,
+) -> test_services::VaultHarness {
+    let package = signed_mfa_host_tests::support::InstalledMfa::verified_package();
+    let state = test_services::VaultHarness::open(profile);
+    state.initialize();
+    let record = state.registry.install_verified(&package).unwrap();
+    assert!(record.reason.is_none());
+    assert_eq!(&record.manifest, package.manifest());
+    state.registry.set_enabled("mfa", true).unwrap();
+    state
+}

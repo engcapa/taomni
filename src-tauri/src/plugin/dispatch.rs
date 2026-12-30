@@ -9,6 +9,8 @@ use taomni_plugin_api::{ErrorCode, RequestId};
 use taomni_plugin_services::{OperationKind, OperationPermit};
 
 pub(crate) mod agent_mail;
+#[cfg(target_os = "linux")]
+pub(crate) mod agent_mfa;
 pub(crate) mod agent_voice;
 
 #[derive(Debug)]
@@ -103,6 +105,14 @@ impl PluginRegistry {
         request_id: &str,
         caller_cancelled: impl Fn() -> bool,
     ) -> Result<Value, PluginError> {
+        // The desktop broker alone constructs the short-lived recipient.
+        // Reject generic invocation before starting a host or admitting a key.
+        if slug == "mfa" && command == taomni_mfa_api::SSH_TOTP_METHOD {
+            return Err(PluginError::CommandDenied {
+                slug: slug.into(),
+                command: command.into(),
+            });
+        }
         if caller_cancelled() {
             return Err(cancelled());
         }

@@ -14,6 +14,12 @@ pub(in crate::orchestration) fn recover(conn: &rusqlite::Connection, now: i64) -
             SELECT operation_id FROM worker_session_receipts WHERE state IN ('reading','cancelling','ready'))", []
     ).map_err(|e|store_err("close interrupted session audit records",e))?;
     conn.execute(
+        "UPDATE audit_log SET decision='interrupted'
+         WHERE policy='mfa.authorize_authentication' AND decision='approved'
+           AND operation_id IN (SELECT 'mfa.authorize_authentication.' || operation_id
+             FROM worker_session_receipts WHERE action='terminal.run' AND state IN ('reading','cancelling'))", []
+    ).map_err(|e|store_err("retire interrupted SSH authorizations",e))?;
+    conn.execute(
         "UPDATE worker_session_receipts SET state=CASE WHEN state='ready' THEN 'revoked' ELSE 'interrupted' END,
             updated_at=?1 WHERE state IN ('reading','cancelling','ready')",
         [now]
@@ -87,6 +93,16 @@ impl Operation {
             .map_err(|_| denied())?;
         if changed != 1 {
             return Err(denied());
+        }
+        if access.scope == super::Scope::SshRevision && !matches!(state, "ready" | "consumed") {
+            s.conn
+                .execute(
+                    "UPDATE audit_log SET decision='interrupted'
+                 WHERE operation_id='mfa.authorize_authentication.' || ?1 AND actor='desktop:main'
+                   AND policy='mfa.authorize_authentication' AND decision='approved'",
+                    [&self.id],
+                )
+                .map_err(|e| store_err("retire interrupted SSH authorization", e))?;
         }
         if classified {
             s.conn
@@ -165,6 +181,12 @@ pub(super) fn matching_history<const N: usize>(
         .prepare(
             "SELECT r.operation_id,r.dispatch_id,CASE
                 WHEN r.state='failed' THEN COALESCE(f.reason,'failed')
+                WHEN r.state='reading' AND r.action='terminal.run' THEN COALESCE((
+                    SELECT MAX(a.result) FROM audit_log a WHERE a.operation_id=r.operation_id
+                     AND a.actor='desktop:main' AND a.policy='worker.session.ssh.revision.v1'
+                     AND a.decision='confirmed' AND a.created_at=r.started_at
+                     AND a.result IN ('awaitingAuthentication','authenticating') HAVING COUNT(*)=1
+                ),r.state)
                 WHEN r.state='reading' AND r.action='sftp.read_public_text' THEN COALESCE((
                     SELECT MAX(a.result) FROM audit_log a WHERE a.operation_id=r.operation_id
                      AND a.actor='desktop:main' AND a.policy='worker.session.sftp.public-text.v1'

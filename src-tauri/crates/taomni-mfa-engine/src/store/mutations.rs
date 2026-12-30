@@ -136,7 +136,8 @@ pub(crate) fn advance_hotp_sealed(
 pub fn mark_used(conn: &Connection, id: &str) -> Result<Option<MfaAccount>, String> {
     let changed = conn
         .execute(
-            "UPDATE mfa_accounts SET use_count = use_count + 1, last_used_at = ?2 WHERE id = ?1",
+            "UPDATE mfa_accounts SET use_count = use_count + 1,
+             last_used_at = MAX(COALESCE(last_used_at, ?2), ?2) WHERE id = ?1",
             params![id, now_ms()],
         )
         .map_err(sql_err)?;

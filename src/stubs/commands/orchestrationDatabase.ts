@@ -162,6 +162,40 @@ function publicTextExample(mode: string, binding: { generation: string; taskId: 
   throw new Error("Use the original native owner session");
 }
 
+// Browser-only decision surfaces. Never imitate a successful login, a
+// server response, an accepted factor or a worker result.
+export function authenticationTarget() {
+  const base = remoteTarget(false);
+  return { ...base, engine: "ssh", ssh: { ...base.ssh, authenticator: "totp-v1" } } as const;
+}
+
+let authenticationDeadline = 0;
+let authenticationMode = "";
+function authenticationExample(mode: string, binding: { generation: string; taskId: string; dispatchId: string },
+  command: { type: string; operationId?: string }, subscriptionId?: string) {
+  if (mode !== authenticationMode || authenticationDeadline <= Date.now()) {
+    authenticationDeadline = Date.now() + 85000;
+    authenticationMode = mode;
+  }
+  const operationId = "75297fda-5fdc-4f39-9cd9-03e839d3d028";
+  const roundId = "ac101fea-569e-4724-9c9b-0183a2ae4c62";
+  if (command.type === "history") return { ...binding, status: "history", items: [{
+    operationId, dispatchId: binding.dispatchId, state: mode === "submitted" ? "authenticating" : "awaitingAuthentication",
+    startedAtMs: authenticationDeadline - 90000, updatedAtMs: authenticationDeadline - 85000, expiresAtMs: authenticationDeadline,
+  }] };
+  if (mode !== "submitted" && command.type === "reviewAuthentication" && command.operationId === operationId && subscriptionId) {
+    const target = authenticationTarget();
+    return {
+      ...binding, subscriptionId, status: "authenticationReview", operationId, roundId,
+      target: mode === "changed" ? { ...target, principal: "other_account" } : target,
+      agentId: "Claude Code", route: { mode: "direct" }, view: crypto.randomUUID(),
+      method: "keyboard-interactive", moduleVersion: "0.1.4",
+      expiresAtMs: Math.min(authenticationDeadline, Date.now() + 27000),
+    };
+  }
+  throw new Error("A real SSH authentication challenge is required");
+}
+
 export function remoteFixture(args: Record<string, unknown>, generation: string) {
   const request = args.request as { taskId: string; dispatchId: string; generation: string;
     command: { type: string; review?: string; route?: unknown; targetRef?: string } };
@@ -171,8 +205,12 @@ export function remoteFixture(args: Record<string, unknown>, generation: string)
     || (!sftp && (taskId !== "T-141" || dispatchId !== "disp-141")) || generation !== request.generation) throw new Error();
   const selection = new URLSearchParams(window.location.search).get("publicRelease");
   const text = sftp && selection === null ? new URLSearchParams(window.location.search).get("publicText") : null;
-  const target = text !== null ? publicTextTarget() : sftp && selection !== null ? publicReleaseTarget() : remoteTarget(sftp);
+  const auth = !sftp ? new URLSearchParams(window.location.search).get("sshAuth") : null;
+  const target = auth ? authenticationTarget() : text !== null ? publicTextTarget() : sftp && selection !== null ? publicReleaseTarget() : remoteTarget(sftp);
   const binding = { generation, taskId, dispatchId };
+  if (auth && ["challenge", "changed", "submitted"].includes(auth) && command.type !== "list") {
+    return authenticationExample(auth, binding, command, (request as { subscriptionId?: string }).subscriptionId);
+  }
   if (text && ["sample", "mismatch", "checking"].includes(text) && command.type !== "list") {
     return publicTextExample(text, binding, command);
   }

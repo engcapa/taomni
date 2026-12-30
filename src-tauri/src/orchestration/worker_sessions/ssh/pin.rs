@@ -29,6 +29,25 @@ pub(in crate::orchestration::worker_sessions) struct Pin {
         deserialize_with = "publication"
     )]
     pub public_text: Option<Publication>,
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "authenticator"
+    )]
+    pub authenticator: Option<Authenticator>,
+}
+
+#[derive(Serialize, Deserialize, Clone, PartialEq, Eq)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub(in crate::orchestration::worker_sessions) struct Authenticator {
+    pub scheme: String,
+    pub account_id: String,
+}
+
+fn authenticator<'de, D: serde::Deserializer<'de>>(
+    d: D,
+) -> Result<Option<Authenticator>, D::Error> {
+    Authenticator::deserialize(d).map(Some)
 }
 
 fn component(name: &str) -> bool {
@@ -62,6 +81,18 @@ impl Pin {
                             && STANDARD_NO_PAD.encode(&v) == s
                     })
             })
+        {
+            return false;
+        }
+        if let Some(auth) = &self.authenticator
+            && (!cfg!(target_os = "linux")
+                || engine != Engine::Ssh
+                || auth.scheme != "totp-v1"
+                || !uuid::Uuid::parse_str(&auth.account_id).is_ok_and(|id| {
+                    id.get_version_num() == 4
+                        && id.get_variant() == uuid::Variant::RFC4122
+                        && id.to_string() == auth.account_id
+                }))
         {
             return false;
         }

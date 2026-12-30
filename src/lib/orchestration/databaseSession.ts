@@ -219,6 +219,7 @@ export interface DatabaseRecord {
   dispatchId: string;
   state: keyof typeof databaseStates;
   textPhase?: "awaitingText" | "checkingText";
+  authentication?: "awaitingAuthentication" | "authenticating";
   startedAtMs: number;
   updatedAtMs: number;
   expiresAtMs: number;
@@ -346,16 +347,22 @@ function recordValid(r: DatabaseRecord) {
 const { request, decide: decideDatabase, cancel: cancelDatabase } = operationApi("orchestration_database_session");
 export { decideDatabase, cancelDatabase };
 
-type RawRecord = Omit<DatabaseRecord, "state" | "textPhase"> & {
-  state: DatabaseRecord["state"] | NonNullable<DatabaseRecord["textPhase"]>;
+type RawRecord = Omit<DatabaseRecord, "state" | "textPhase" | "authentication"> & {
+  state: DatabaseRecord["state"] | NonNullable<DatabaseRecord["textPhase"] | DatabaseRecord["authentication"]>;
 };
 
-function parseRecord(row: RawRecord, allowText: boolean): DatabaseRecord {
+function parseRecord(row: RawRecord, extra: boolean | "authentication"): DatabaseRecord {
   if (!fields(row, 6)) throw new Error();
   const state = row.state;
+  if (state === "awaitingAuthentication" || state === "authenticating") {
+    const record: DatabaseRecord = { ...row, state: "reading" };
+    if (extra !== "authentication" || !recordValid(record) || record.updatedAtMs < record.startedAtMs
+      || record.updatedAtMs >= record.expiresAtMs) throw new Error();
+    return { ...record, authentication: state };
+  }
   if (state === "awaitingText" || state === "checkingText") {
     const record: DatabaseRecord = { ...row, state: "reading" };
-    if (!allowText || !recordValid(record)) throw new Error();
+    if (extra !== true || !recordValid(record)) throw new Error();
     return { ...record, textPhase: state };
   }
   const record = { ...row, state };
@@ -363,10 +370,10 @@ function parseRecord(row: RawRecord, allowText: boolean): DatabaseRecord {
   return record;
 }
 
-export async function readDatabaseHistory(binding: DatabaseBinding, endpoint = request, allowText = false) {
+export async function readDatabaseHistory(binding: DatabaseBinding, endpoint = request, extra: boolean | "authentication" = false) {
   const reply = await endpoint<{ status: string; items: RawRecord[] }>(binding, { type: "history" }, 2);
   if (reply.status !== "history" || !Array.isArray(reply.items) || reply.items.length > 20) throw new Error();
-  const items = reply.items.map((row) => parseRecord(row, allowText));
+  const items = reply.items.map((row) => parseRecord(row, extra));
   if (new Set(items.map((r) => r.operationId)).size !== items.length
     || items.filter((r) => r.dispatchId === binding.dispatchId && liveRecord(r)).length > 1) throw new Error();
   return items;

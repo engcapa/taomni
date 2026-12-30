@@ -7,6 +7,7 @@ description = "MFA wire types and read-only migration validation"
 license = "MIT"
 
 [features]
+ssh-authentication = ["dep:rustls", "dep:serde_json", "dep:uuid", "dep:zeroize"]
 legacy-snapshot = ["dep:aes-gcm", "dep:rusqlite", "dep:zeroize"]
 
 [dependencies]
@@ -14,3 +15,8 @@ aes-gcm = { version = "0.10", optional = true }
 rusqlite = { version = "0.40", features = ["bundled"], optional = true }
 serde = { version = "1", features = ["derive"] }
 zeroize = { version = "1", optional = true }
+
+[target.'cfg(target_os = "linux")'.dependencies]
+rustls = { version = "0.23.44", default-features = false, features = ["std", "aws_lc_rs"], optional = true }
+serde_json = { version = "1", optional = true }
+uuid = { version = "1", optional = true }
