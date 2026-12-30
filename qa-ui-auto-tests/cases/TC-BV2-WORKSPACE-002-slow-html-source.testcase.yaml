@@ -48,7 +48,7 @@ steps:
 - click: '[data-testid="code-workspace-tree-dir"][data-path="Documents"] [data-testid="code-workspace-tree-dir-arrow"]'
 - linux_workspace_html_read: hold
 - dblclick: '[data-testid="code-workspace-tree-file"][data-path="Documents/page.html"]'
-- wait_for: '[data-testid="code-workspace-editor-tab-strip"] [data-editor-tab-key$="/page.html"][data-active="true"]'
+- wait_for: '[data-testid="code-workspace-tab"][data-active-editor-key$="/page.html"][data-open-resource-count="1"] [data-testid="workspace-editor-title"][title="Documents/page.html"]'
 - linux_workspace_html_read: pending
 - dblclick: '[data-testid="code-workspace-tree-file"][data-path="Documents/notes.txt"]'
 - wait_for: '[data-testid="code-workspace-editor-tab-strip"] [data-editor-tab-key$="/notes.txt"][data-active="true"]'
@@ -76,7 +76,7 @@ verification:
     actions: [3, 4, 6, 9, 10, 11, 12, 14, 15, 16, 19]
     checkpoints:
     - {step: 8, expectation: The empty workspace starts without language services.}
-    - {step: 17, expectation: The pending HTML document already has an active tab.}
+    - {step: 17, expectation: The only open resource is the selected HTML document and its title is visible.}
     - {step: 18, expectation: The kernel reported a conflicting open and its Tauri read is pending.}
     - {step: 20, expectation: Notes became the active document.}
     - {step: 22, expectation: The first notes line is visible while HTML is held.}
