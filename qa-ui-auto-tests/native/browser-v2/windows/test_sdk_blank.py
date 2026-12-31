@@ -11,6 +11,18 @@ from sdk_blank import check_images, installation_comparison, run
 
 
 class SdkBlankTests(unittest.TestCase):
+    def test_original_sdk_comparisons_require_separate_approvals(self):
+        with patch("sdk_blank.build") as build:
+            for mode in ("registered-deny", "install-profile", "install-osr", "install-workbench"):
+                with self.assertRaises(ValueError):
+                    run(Path(), candidate.VERSION, mode=mode)
+            for mode in ("install-profile", "install-osr", "install-workbench", "host-window"):
+                with self.assertRaises(ValueError):
+                    run(Path(), candidate.VERSION, mode=mode, installation_rx=True)
+            with self.assertRaises(ValueError):
+                run(Path(), candidate.VERSION, mode="deny", installation_rx=True, approved_empty_dirs=True)
+            build.assert_not_called()
+
     def test_installation_comparison_refuses_the_other_sdk_before_build(self):
         with patch("sdk_blank.build") as build, self.assertRaisesRegex(ValueError, "requires CEF 158"):
             run(Path(), candidate.COMPARISON, installation_rx=True)

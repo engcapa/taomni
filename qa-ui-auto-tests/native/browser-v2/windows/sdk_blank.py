@@ -24,6 +24,7 @@ from package_qa import (
     make_package, verify_installed_bytes,
 )
 from runtime_tree import copy_runtime, inventory
+from probe_modes import ISOLATED_WINDOW, OSR
 from source_evidence import SOURCE_TYPES, compare_sources
 
 
@@ -110,7 +111,7 @@ def installation_comparison(package, runtime: Path, entries: dict) -> dict:
             "capability": "lpacChromeInstallFiles", "readerRx": readers}
 
 
-def observe(package, output: Path, sources, *, installation_rx: bool) -> None:
+def observe(package, output: Path, sources, *, installation_rx: bool, mode: str) -> None:
     from engine import (
         authorize_runtime, check_history, copy_logs, engine_receipt, observed_access,
         profile_observation, run_control, seed_profile,
@@ -126,7 +127,7 @@ def observe(package, output: Path, sources, *, installation_rx: bool) -> None:
     cwd = package.directory.parents[3] / ("run-" + secrets.token_hex(8))
     cwd.mkdir()
     evidence = output / "sdk-observation"
-    with engine_receipt(evidence, "deny", package.digest, sources) as record:
+    with engine_receipt(evidence, mode, package.digest, sources) as record:
         record.update({"purpose": "sdk-blank-only", "releaseEligible": False, "cef": package.proof["cef"]})
         record["originalImages"] = original_images(runtime)
         if installation_rx:
@@ -142,11 +143,17 @@ def observe(package, output: Path, sources, *, installation_rx: bool) -> None:
             access = record["networkCodeAccess"] = observed_access(runtime, sid)
             require(all(all(entry.values()) for entry in access.values()), "missing network code RX")
         seed_profile(cwd)
+        if mode in {ISOLATED_WINDOW, OSR}:
+            from network_directory import check_directory, prepare_directory
+            prepare_directory(cwd, runtime)
         check_tree(runtime, entries)
 
         def collect():
             copy_logs(cwd, runtime, evidence, package.root)
             record["networkProfile"] = profile_observation(cwd, runtime)
+            if mode in {ISOLATED_WINDOW, OSR}:
+                check_directory(cwd, runtime)
+                record["startupDirectoryIntact"] = True
             if installation_rx:
                 check_permissions(runtime, public_files(package), applied=True)
                 check_tree(runtime, entries)
@@ -166,8 +173,13 @@ def observe(package, output: Path, sources, *, installation_rx: bool) -> None:
         record.update({"phase": "sdk-blank-only", "passed": True})
 
 
-def run(cache: Path, version: str, *, installation_rx: bool = False) -> None:
+def run(cache: Path, version: str, *, installation_rx: bool = False,
+        mode: str = "deny", approved_empty_dirs: bool = False) -> None:
     require(not installation_rx or version == VERSION, "installation comparison requires CEF 158")
+    require(mode in {"deny", "registered-deny", ISOLATED_WINDOW, OSR}, "unsupported SDK control")
+    require(mode == "deny" or installation_rx, "comparison requires a single approved installation copy")
+    require((mode in {ISOLATED_WINDOW, OSR}) == approved_empty_dirs,
+            "separate approval required for the two empty startup directories")
     WORK.mkdir(exist_ok=True, parents=True)
     require(WORK.resolve() == WORK, "linked QA root")
     output = WORK / ("sdk-blank-" + secrets.token_hex(8))
@@ -189,7 +201,7 @@ def run(cache: Path, version: str, *, installation_rx: bool = False) -> None:
                 cleanup["removed"] = True
 
             with guarded_cleanup("SDK observation and uninstall", uninstall):
-                observe(package, output, sources, installation_rx=installation_rx)
+                observe(package, output, sources, installation_rx=installation_rx, mode=mode)
     finally:
         cleanup["cleaned"] = root is not None and not os.path.lexists(root)
         (output / "cleanup.json").write_text(json.dumps(cleanup, indent=2), "utf-8")
@@ -201,6 +213,11 @@ if __name__ == "__main__":
     parser.add_argument("--cef", choices=["158", "156"], required=True)
     parser.add_argument("--approved-single-copy-installation-rx", action="store_true",
                         help="Requires separate operator approval for one disposable CEF 158 copy")
+    parser.add_argument("--comparison", choices=["deny", "registered-deny", ISOLATED_WINDOW, OSR],
+                        default="deny", help="Always stops before fixture release")
+    parser.add_argument("--approved-empty-startup-rx", action="store_true",
+                        help="Requires separate approval for per-run SID RX on two empty directories")
     args = parser.parse_args()
     run(args.cache.resolve(strict=True), VERSION if args.cef == "158" else COMPARISON,
-        installation_rx=args.approved_single_copy_installation_rx)
+        installation_rx=args.approved_single_copy_installation_rx, mode=args.comparison,
+        approved_empty_dirs=args.approved_empty_startup_rx)

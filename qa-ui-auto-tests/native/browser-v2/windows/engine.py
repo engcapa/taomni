@@ -203,6 +203,7 @@ def exercise(job: Job, pipe: LocalPipe, runtime: Path, output: Path, mode: str,
     events = record["events"]
     topology = Topology(job, runtime, record, mode.startswith("host-"))
     action = mode.removeprefix("host-")
+    sdk_blank = record.get("purpose") == "sdk-blank-only"
     hwnd = 0
     phase = record["phase"] = "starting"
     ping_sent = None
@@ -225,6 +226,7 @@ def exercise(job: Job, pipe: LocalPipe, runtime: Path, output: Path, mode: str,
         print(event, events[-1]["ms"], flush=True)
 
     def send(command, event=None):
+        require(not sdk_blank, "original SDK controls cannot issue commands")
         sent = check_time(started, record)
         pipe.command(command)
         observed = check_time(started, record, heartbeat=sent if command == b"H" else None, written=command)
@@ -318,7 +320,7 @@ def exercise(job: Job, pipe: LocalPipe, runtime: Path, output: Path, mode: str,
             record["mapped"] = loaded_libraries(topology.browser_pid, runtime)
             census("blank")
             check_time(started, record)
-            if action in {"deny", "registered-deny"}:
+            if sdk_blank or action in {"deny", "registered-deny"}:
                 require("loaded" not in seen and "script-ready" not in seen, "early fixture release")
                 job.terminate()
                 mark("denied-before-fixture")
