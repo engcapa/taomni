@@ -35,9 +35,10 @@ const time = (n: number) => new Date(n).toISOString();
 export function FleetRestrictedRenewal({ subset, voluntary, generation, source, prior, evidence, turns, live, close, onRenewed }: Props) {
   const t = useT();
   const [depth, setDepth] = useState("");
-  const [interval, setIntervalMode] = useState<"strict" | "retained" | "rejoined">("strict");
+  const [interval, setIntervalMode] = useState<"strict" | "retained" | "rejoined" | "repeated">("strict");
   const retained = interval === "retained";
   const rejoined = interval === "rejoined";
+  const repeated = interval === "repeated";
   const [omitted, setOmitted] = useState<string[]>([]);
   const [leaving, setLeaving] = useState<string[]>([]);
   const [amount, setAmount] = useState("");
@@ -80,7 +81,7 @@ export function FleetRestrictedRenewal({ subset, voluntary, generation, source, 
     && (allowExtra || !extras.length));
   const maxReductions = interval !== "strict" ? 6 : 7 - evidence.accounts.length;
   const validDepth = (interval === "strict" && !depth)
-    || (readmit === "group" && /^[2-6]$/.test(depth) && Number(depth) <= maxReductions);
+    || (readmit === "group" && (repeated ? /^[4-6]$/ : /^[2-6]$/).test(depth) && Number(depth) <= maxReductions);
   const valid = validDepth && (!readmit || mayReadmit) && selectionReady && !!limitNano && resetAtMs > Date.now() && resetAtMs <= until;
   const deadline = Math.min(until, offer?.expiresAtMs ?? progress?.expiresAtMs ?? Infinity,
     offer?.validUntilMs ?? Infinity, !draft && Number.isSafeInteger(resetAtMs) ? resetAtMs : Infinity);
@@ -153,7 +154,8 @@ export function FleetRestrictedRenewal({ subset, voluntary, generation, source, 
       : readmit === "unused" ? { readmitUnused: true as const } : {};
     const selected = { ...source, ...returning, terms: { limitNano, resetAtMs }, turns, evidence,
       ...(readmit === "group" && depth
-        ? rejoined ? { rejoinedPeriods: Number(depth) }
+        ? repeated ? { repeatedPeriods: Number(depth) }
+          : rejoined ? { rejoinedPeriods: Number(depth) }
           : retained ? { reviewedPeriods: Number(depth) } : { reductions: Number(depth) }
         : {}),
       ...(subset ? { exitingAccounts } : {}),
@@ -417,11 +419,16 @@ export function FleetRestrictedRenewal({ subset, voluntary, generation, source, 
           onChange={(e) => { setIntervalMode(e.target.checked ? "rejoined" : "strict"); setDepth(""); }} />
         <span>{t("orchestration.limitedRejoinedChoice")}</span>
       </label>}
+      {readmit === "group" && evidence.accounts.length > 1 && <label className="flex min-h-6 items-start gap-2">
+        <input type="checkbox" className="taomni-checkbox" data-testid="fleet-return-repeated" checked={repeated}
+          onChange={(e) => { setIntervalMode(e.target.checked ? "repeated" : "strict"); setDepth(""); }} />
+        <span>{t("orchestration.limitedRepeatedChoice")}</span>
+      </label>}
       {readmit === "group" && <label className="block">
-        {t(rejoined ? "orchestration.limitedRejoinedDepth" : retained ? "orchestration.limitedPeriodDepth" : "orchestration.limitedReductionDepth", { max: maxReductions })}
+        {t(repeated ? "orchestration.limitedRepeatedDepth" : rejoined ? "orchestration.limitedRejoinedDepth" : retained ? "orchestration.limitedPeriodDepth" : "orchestration.limitedReductionDepth", { max: maxReductions })}
         <input data-testid="fleet-return-depth" inputMode="numeric" className="taomni-input w-full"
           autoComplete="off" spellCheck={false} aria-invalid={!validDepth} value={depth} onChange={(e) => setDepth(e.target.value)} />
-        {!validDepth && <span role="alert">{t(interval !== "strict" ? "orchestration.limitedPeriodInvalid"
+        {!validDepth && <span role="alert">{t(repeated ? "orchestration.limitedRepeatedInvalid" : interval !== "strict" ? "orchestration.limitedPeriodInvalid"
           : "orchestration.limitedReductionInvalid", { max: maxReductions })}</span>}
       </label>}
       <p data-testid="fleet-limited-hint">{t("orchestration.limitedHint", { time: time(until) })}</p>

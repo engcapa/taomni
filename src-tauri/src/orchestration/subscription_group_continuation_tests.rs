@@ -148,6 +148,9 @@ impl Payer {
             2 => ("turn-2", 204),
             3 => ("turn-3", 304),
             4 => ("turn-4", 404),
+            5 => ("turn-5", 504),
+            6 => ("turn-6", 604),
+            7 => ("turn-7", 704),
             _ => panic!("unexpected signed billing period"),
         };
         let native = format!("{}-{turn}", self.session);

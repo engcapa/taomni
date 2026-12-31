@@ -4,21 +4,24 @@ type Dates = { closedAtMs: number; approvedAtMs: number };
 type Reentry = { accountAlias: string; leftStepsBack: number };
 type Membership = Dates & { before: number; after: number; rejoined?: Reentry[] };
 export type ReductionPoint = Dates & { stepsBack: number; periods?: Membership[] };
-export type ReturnDepth = { reductions?: number; reviewedPeriods?: number; rejoinedPeriods?: number };
+export type ReturnDepth = { reductions?: number; reviewedPeriods?: number; rejoinedPeriods?: number; repeatedPeriods?: number };
 
 export function validDepth(selection: ReturnDepth & { readmitGroup?: true }, active: number) {
   const strict = Object.hasOwn(selection, "reductions");
   const window = Object.hasOwn(selection, "reviewedPeriods");
   const rejoined = Object.hasOwn(selection, "rejoinedPeriods");
-  if (Number(strict) + Number(window) + Number(rejoined) > 1) return false;
-  if (!strict && !window && !rejoined) return true;
-  if (rejoined && (active < 2 || active > 5)) return false;
-  const count = strict ? selection.reductions : window ? selection.reviewedPeriods : selection.rejoinedPeriods;
+  const repeated = Object.hasOwn(selection, "repeatedPeriods");
+  if (Number(strict) + Number(window) + Number(rejoined) + Number(repeated) > 1) return false;
+  if (!strict && !window && !rejoined && !repeated) return true;
+  if ((rejoined || repeated) && (active < 2 || active > 5)) return false;
+  const count = strict ? selection.reductions : window ? selection.reviewedPeriods
+    : repeated ? selection.repeatedPeriods : selection.rejoinedPeriods;
   return selection.readmitGroup === true && typeof count === "number" && Number.isInteger(count)
-    && count >= 2 && count <= (strict ? 7 - active : 6);
+    && count >= (repeated ? 4 : 2) && count <= (strict ? 7 - active : 6);
 }
 
-export function depthFields({ reductions, reviewedPeriods, rejoinedPeriods }: ReturnDepth) {
+export function depthFields({ reductions, reviewedPeriods, rejoinedPeriods, repeatedPeriods }: ReturnDepth) {
+  if (repeatedPeriods) return { repeatedPeriods };
   if (rejoinedPeriods) return { rejoinedPeriods };
   if (reviewedPeriods) return { reviewedPeriods };
   return reductions ? { reductions } : {};
@@ -53,16 +56,18 @@ export function validReturnHistory(
   points: readonly ReductionPoint[],
   activeAliases: readonly string[] = [],
 ) {
-  const depth = mode.reductions ?? mode.reviewedPeriods ?? mode.rejoinedPeriods;
+  const depth = mode.reductions ?? mode.reviewedPeriods ?? mode.rejoinedPeriods ?? mode.repeatedPeriods;
   if (!depth) return points.length === 0;
   if (!validDepth({ ...mode, readmitGroup: true }, current)
     || points.length < 2 || points.length + current > 7) return false;
-  const rejoined = mode.rejoinedPeriods !== undefined;
+  const repeated = mode.repeatedPeriods !== undefined;
+  const rejoined = mode.rejoinedPeriods !== undefined || repeated;
   const retained = mode.reviewedPeriods !== undefined || rejoined;
   const active = new Set(activeAliases);
-  if (rejoined && (active.size !== current || activeAliases.length !== current)) return false;
+  if ((rejoined || repeated) && (active.size !== current || activeAliases.length !== current)) return false;
   const left = new Map<number, number>();
-  const returned = new Set<string>();
+  const returned = new Map<string, number>();
+  let sawRepeated = false;
   const periods = points[0]?.periods;
   if (retained && (!Array.isArray(periods) || periods.length !== depth)) return false;
   for (const point of points) {
@@ -87,9 +92,16 @@ export function validReturnHistory(
         let prior = "";
         for (const member of additions) {
           if (!fields(member, 2) || !active.has(member.accountAlias) || member.accountAlias <= prior
-            || returned.has(member.accountAlias) || !Number.isInteger(member.leftStepsBack)
+            || !Number.isInteger(member.leftStepsBack)
             || member.leftStepsBack <= index + 1 || member.leftStepsBack > depth) return false;
-          returned.add(member.accountAlias);
+          const laterExit = returned.get(member.accountAlias);
+          if (laterExit !== undefined) {
+            // We are walking backwards. A second return must occur before
+            // the departure already bound to the more recent return.
+            if (!repeated || index + 1 <= laterExit) return false;
+            sawRepeated = true;
+          }
+          returned.set(member.accountAlias, member.leftStepsBack);
           left.set(member.leftStepsBack, 1 + (left.get(member.leftStepsBack) ?? 0));
           prior = member.accountAlias;
         }
@@ -109,5 +121,5 @@ export function validReturnHistory(
     after = before;
   }
   if (after !== current + points.length) return false;
-  return rejoined ? returned.size > 0 : retained === sawSame;
+  return rejoined ? returned.size > 0 && repeated === sawRepeated : retained === sawSame;
 }

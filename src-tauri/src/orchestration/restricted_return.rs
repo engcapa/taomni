@@ -158,11 +158,11 @@ impl OriginalFunding {
             group_digest: hash(&json!(grant).to_string()),
             members: grant.members.clone(),
         };
-        let mut returns = Reentries::new(&current);
+        let mut returns = Reentries::new(&current, true);
         let mut found = false;
         for steps_back in 1..=6 {
             let (prior, removed, added) = current.predecessor(s, true, true)?;
-            for original in returns.observe(added, removed, steps_back, prior.previous)? {
+            for original in returns.observe_charge(added, removed, steps_back, prior.previous)? {
                 if original.key == key || original.scope == scope {
                     if original.key != key || original.scope != scope || original.end < grant.next {
                         return Ok(false);
@@ -200,14 +200,22 @@ impl OriginalFunding {
             {
                 count
             }
-            Readmission::Series(_) | Readmission::Window(_) | Readmission::Rejoined(_) => {
+            Readmission::Repeated(count)
+                if (4..=6).contains(&count) && (2..=5).contains(&self.members.len()) =>
+            {
+                count
+            }
+            Readmission::Series(_)
+            | Readmission::Window(_)
+            | Readmission::Rejoined(_)
+            | Readmission::Repeated(_) => {
                 return Err(reset_required());
             }
             _ => 1,
         };
-        let rejoined = matches!(mode, Readmission::Rejoined(_));
+        let rejoined = matches!(mode, Readmission::Rejoined(_) | Readmission::Repeated(_));
         let interval = rejoined || matches!(mode, Readmission::Window(_));
-        let mut returns = Reentries::new(self);
+        let mut returns = Reentries::new(self, matches!(mode, Readmission::Repeated(_)));
         let mut periods = Vec::new();
         let mut evidence = Vec::new();
         let mut result = Vec::new();
@@ -314,6 +322,7 @@ impl OriginalFunding {
                 Readmission::Series(_) => "taomni.restricted.readmit-series.v1",
                 Readmission::Window(_) => "taomni.restricted.readmit-window.v1",
                 Readmission::Rejoined(_) => "taomni.restricted.readmit-rejoined.v1",
+                Readmission::Repeated(_) => "taomni.restricted.readmit-repeated.v1",
                 _ => return Err(reset_required()),
             };
             if kind == Retirement::Inactive {
@@ -329,7 +338,9 @@ impl OriginalFunding {
                 Some(candidate.end),
             );
             record.source_review = match mode {
-                Readmission::Window(depth) | Readmission::Rejoined(depth) => {
+                Readmission::Window(depth)
+                | Readmission::Rejoined(depth)
+                | Readmission::Repeated(depth) => {
                     record.reduction = Some(row.point);
                     hash(
                         &json!([

@@ -25,6 +25,9 @@ impl ReturningGroup {
         let valid = match mode {
             Readmission::Single(_) => candidates.len() == 1,
             Readmission::Group => (2..=6).contains(&candidates.len()),
+            Readmission::Repeated(count) => {
+                (4..=6).contains(&count) && (2..=5).contains(&candidates.len())
+            }
             Readmission::Window(count) | Readmission::Rejoined(count) => {
                 (2..=6).contains(&count) && (2..=6).contains(&candidates.len())
             }
@@ -144,6 +147,13 @@ impl ReturningGroup {
         }
     }
 
+    pub(super) fn repeated_periods(&self) -> Option<usize> {
+        match self.mode {
+            Some(Readmission::Repeated(count)) => Some(count),
+            _ => None,
+        }
+    }
+
     pub(super) fn parent_review(&self) -> Option<&str> {
         self.choice.as_ref().map(|c| c.parent.as_str())
     }
@@ -165,7 +175,8 @@ impl ReturningGroup {
                     Readmission::Group
                     | Readmission::Series(_)
                     | Readmission::Window(_)
-                    | Readmission::Rejoined(_),
+                    | Readmission::Rejoined(_)
+                    | Readmission::Repeated(_),
                 ),
                 None,
                 Some(aliases),
@@ -190,7 +201,8 @@ impl ReturningGroup {
                 Readmission::Group
                 | Readmission::Series(_)
                 | Readmission::Window(_)
-                | Readmission::Rejoined(_),
+                | Readmission::Rejoined(_)
+                | Readmission::Repeated(_),
             ) => {
                 result["readmittedAccounts"] = json!(self.aliases());
                 if let Some(depth) = self.reductions() {
@@ -198,6 +210,9 @@ impl ReturningGroup {
                 }
                 if let Some(count) = self.reviewed_periods() {
                     result["reviewedPeriods"] = json!(count);
+                }
+                if let Some(count) = self.repeated_periods() {
+                    result["repeatedPeriods"] = json!(count);
                 }
                 if let Some(count) = self.rejoined_periods() {
                     result["rejoinedPeriods"] = json!(count);

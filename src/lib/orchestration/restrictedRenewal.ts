@@ -181,7 +181,7 @@ function permitted(source: Rebuild, value: RestrictedReview) {
   let combined = source.turns + prior;
   let previous = "";
   const history: ReductionPoint[] = [];
-  const periods = !!(source.reductions || source.reviewedPeriods || source.rejoinedPeriods);
+  const periods = !!(source.reductions || source.reviewedPeriods || source.rejoinedPeriods || source.repeatedPeriods);
   for (const row of returning ? value.consents.slice(source.evidence.accounts.length) : []) {
     if (!row || (row.type !== "readmit" && row.type !== "readmitInactive")
       || (!source.readmitGroup && (row.type === "readmitInactive") !== !!source.readmitInactive)
@@ -377,7 +377,8 @@ export async function confirmRestricted<T>(generation: string, source: Rebuild, 
   });
   if (!fields(r, (source.evidence.expiredRoster ? 15 : mixed ? 14 : retireExpiredPayers ? 13 : source.exitingAccounts || retireInactive || retireUnused || retireLapsed ? 12 : previousAccounts ? 11 : previousFunding ? 10 : 9)
     + Number(!!source.voluntaryPayers) + Number(!!source.evidence.endedPayers) + Number(!!source.evidence.exhaustedPayers) + Number(names.length > 0)
-    + Number(!!groupReview) + Number(!!source.reductions || !!source.reviewedPeriods || !!source.rejoinedPeriods))
+    + Number(!!groupReview) + Object.keys(depthFields(source)).length)
+    || Object.hasOwn(r, "repeatedPeriods") !== !!source.repeatedPeriods || r.repeatedPeriods !== source.repeatedPeriods
     || Object.hasOwn(r, "rejoinedPeriods") !== !!source.rejoinedPeriods || r.rejoinedPeriods !== source.rejoinedPeriods
     || Object.hasOwn(r, "reviewedPeriods") !== !!source.reviewedPeriods || r.reviewedPeriods !== source.reviewedPeriods
     || Object.hasOwn(r, "reductions") !== !!source.reductions || r.reductions !== source.reductions

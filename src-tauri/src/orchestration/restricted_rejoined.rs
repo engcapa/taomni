@@ -11,14 +11,16 @@ struct Gap {
 
 pub(super) struct Reentries {
     active: BTreeSet<String>,
-    gaps: BTreeMap<String, Gap>,
+    gaps: BTreeMap<String, Vec<Gap>>,
+    repeated: bool,
 }
 
 impl Reentries {
-    pub(super) fn new(group: &OriginalFunding) -> Self {
+    pub(super) fn new(group: &OriginalFunding, repeated: bool) -> Self {
         Self {
             active: group.members.iter().map(|m| m.key.clone()).collect(),
             gaps: BTreeMap::new(),
+            repeated,
         }
     }
 
@@ -36,17 +38,23 @@ impl Reentries {
             return Err(reset_required());
         }
         for member in added {
-            if !self.active.contains(&member.key) || self.gaps.contains_key(&member.key) {
+            if !self.active.contains(&member.key) {
                 return Err(reset_required());
             }
-            self.gaps.insert(
-                member.key.clone(),
-                Gap {
-                    restored: member,
-                    joined: steps_back,
-                    left: None,
-                },
-            );
+            // Going backwards, a second return has to precede the exit
+            // already matched to the most recent return of this same key.
+            // Do not broaden an ordinary one-absence review.
+            let episodes = self.gaps.entry(member.key.clone()).or_default();
+            if let Some(later) = episodes.last()
+                && (!self.repeated || later.left.is_none_or(|left| steps_back <= left))
+            {
+                return Err(reset_required());
+            }
+            episodes.push(Gap {
+                restored: member,
+                joined: steps_back,
+                left: None,
+            });
         }
         let mut missing = Vec::new();
         for mut member in removed {
@@ -54,7 +62,11 @@ impl Reentries {
                 missing.push(member);
                 continue;
             }
-            let gap = self.gaps.get_mut(&member.key).ok_or_else(reset_required)?;
+            let gap = self
+                .gaps
+                .get_mut(&member.key)
+                .and_then(|gaps| gaps.last_mut())
+                .ok_or_else(reset_required)?;
             if gap.left.is_some() || steps_back <= gap.joined {
                 return Err(reset_required());
             }
@@ -71,8 +83,29 @@ impl Reentries {
         Ok(missing)
     }
 
+    /// Attribution walks back from the grant of one particular charge. A
+    /// different contributor may be absent in that intermediate grant even
+    /// though they have since returned. Their first proven departure makes
+    /// them eligible for earlier gap matching, never for a new allocation.
+    /// The ordinary offer path still only recognizes current contributors.
+    pub(super) fn observe_charge(
+        &mut self,
+        added: Vec<Member>,
+        removed: Vec<Member>,
+        steps_back: usize,
+        paid_close: i64,
+    ) -> Result<Vec<Member>> {
+        let departed = self.observe(added, removed, steps_back, paid_close)?;
+        self.active
+            .extend(departed.iter().map(|member| member.key.clone()));
+        if self.active.len() > 7 {
+            return Err(reset_required());
+        }
+        Ok(departed)
+    }
+
     pub(super) fn complete(&self) -> bool {
-        self.gaps.values().all(|gap| gap.left.is_some())
+        self.gaps.values().flatten().all(|gap| gap.left.is_some())
     }
 
     pub(super) fn describe(
@@ -82,7 +115,8 @@ impl Reentries {
         now: i64,
         periods: &mut [MembershipStep],
     ) -> Result<()> {
-        if self.gaps.is_empty() || !self.complete() {
+        let has_repeat = self.gaps.values().any(|entries| entries.len() > 1);
+        if self.gaps.is_empty() || !self.complete() || has_repeat != self.repeated {
             return Err(reset_required());
         }
         let keys = self
@@ -92,17 +126,19 @@ impl Reentries {
             .collect::<BTreeSet<_>>();
         let mut proofs = witnesses(s, run, &keys, now)?;
         let mut names = BTreeSet::new();
-        for (key, gap) in &self.gaps {
+        for (key, episodes) in &self.gaps {
             let (identity, _) = proofs.remove(key).ok_or_else(reset_required)?;
             let account_alias = identity.account_alias(s.generation());
             if !names.insert(account_alias.clone()) {
                 return Err(reset_required());
             }
-            let step = periods.get_mut(gap.joined - 1).ok_or_else(reset_required)?;
-            step.rejoined.get_or_insert_with(Vec::new).push(Reentry {
-                account_alias,
-                left_steps_back: gap.left.ok_or_else(reset_required)?,
-            });
+            for gap in episodes {
+                let step = periods.get_mut(gap.joined - 1).ok_or_else(reset_required)?;
+                step.rejoined.get_or_insert_with(Vec::new).push(Reentry {
+                    account_alias: account_alias.clone(),
+                    left_steps_back: gap.left.ok_or_else(reset_required)?,
+                });
+            }
         }
         for period in periods {
             if let Some(ref mut accounts) = period.rejoined {

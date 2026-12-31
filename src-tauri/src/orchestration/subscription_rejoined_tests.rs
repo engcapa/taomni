@@ -1,6 +1,9 @@
 //! A and B contribute to the first close. B, C and D leave after
 //! the next period. B alone is approved to return and pays again.
 use super::*;
+
+#[path = "subscription_repeated_tests.rs"]
+mod repeated;
 use crate::orchestration::budget_cycles::restricted::Readmission;
 
 const RESTORED: &str = "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc";
