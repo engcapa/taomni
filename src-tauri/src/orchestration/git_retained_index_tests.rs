@@ -1,5 +1,5 @@
-//! Format vectors constructed from literal bytes. No Git, user profile
-//! or system services are involved.
+//! Local format vectors use literal bytes. A separate ignored hosted test
+//! checks the same boundaries against Git in a disposable repository.
 use super::*;
 
 const V1: &str = "94f3610c08588440112ed977376f26a8fba169b0";
@@ -223,4 +223,211 @@ fn r741_directional_changes_are_counted_once_even_when_both_mode_and_content_cha
             disk_only: 2
         }
     );
+}
+
+// Use literal offsets measured from the start of DIRC. Recompute the
+// outer trailer even for negative vectors to exercise the inner checks.
+fn indexed(mut raw: Vec<u8>, extensions: &[(&[u8; 4], &[u8])]) -> Vec<u8> {
+    let mut meta = (raw.len() as u32).to_be_bytes().to_vec();
+    let mut headers = Vec::new();
+    for (tag, payload) in extensions {
+        headers.extend_from_slice(&tag[..]);
+        headers.extend_from_slice(&(payload.len() as u32).to_be_bytes());
+        raw = add(raw, tag, payload);
+    }
+    meta.extend_from_slice(&Sha1::digest(headers));
+    add(raw, b"EOIE", &meta)
+}
+
+fn blocks(numbers: &[u32]) -> Vec<u8> {
+    numbers.iter().flat_map(|v| v.to_be_bytes()).collect()
+}
+
+#[test]
+fn r1571_parallel_tables_do_not_change_the_reconstructed_stage_or_original_version() {
+    assert_eq!(nested().len(), 228);
+    let offsets = blocks(&[1, 12, 2, 156, 1]);
+    let tree = cache();
+    for sections in [
+        vec![],
+        vec![(b"TREE", tree.as_slice())],
+        vec![(b"IEOT", offsets.as_slice())],
+        vec![(b"IEOT", offsets.as_slice()), (b"TREE", tree.as_slice())],
+    ] {
+        let bytes = indexed(nested(), &sections);
+        assert_eq!(get(bytes.clone()).unwrap().tree, PARENT);
+        let mut extended = bytes;
+        extended[7] = 3;
+        assert!(get(extended.clone()).is_err());
+        assert_eq!(
+            parse_v3(&finish(extended), &mut || true).unwrap().tree,
+            PARENT
+        );
+    }
+    let empty = get(indexed(records(&[]), &[])).unwrap();
+    assert_eq!(empty.tree, "4b825dc642cb6eb9a060e54bf8d69288fbee4904");
+}
+
+#[test]
+fn r1572_rejects_untrusted_boundaries_gaps_partial_totals_and_nonterminal_markers() {
+    for values in [
+        &[0, 12, 3][..],
+        &[2, 12, 3],
+        &[1],
+        &[1, 12],
+        &[1, 13, 3],
+        &[1, 12, 0],
+        &[1, 12, 2],
+        &[1, 12, 4],
+        &[1, 12, u32::MAX],
+        &[1, 12, 1, 156, 2],
+        &[1, 12, 2, 84, 1],
+        &[1, 12, 1, 12, 2],
+        &[1, 12, 2, 157, 1],
+        &[1, 12, 2, 156, u32::MAX],
+        &[1, 12, 3, 228, 1],
+    ] {
+        assert!(
+            get(indexed(nested(), &[(b"IEOT", &blocks(values))])).is_err(),
+            "{values:?}"
+        );
+    }
+    let offsets = blocks(&[1, 12, 1, 84, 2]);
+    assert!(get(add(nested(), b"IEOT", &offsets)).is_err());
+    for tag in [b"IEOT", b"TREE", b"EOIE", b"link", b"REUC", b"UNTR"] {
+        assert!(get(indexed(nested(), &[(b"IEOT", &offsets), (tag, &offsets)])).is_err());
+    }
+    let valid = indexed(nested(), &[(b"IEOT", &offsets), (b"TREE", &cache())]);
+    for offset in [
+        valid.len() - 24,
+        valid.len() - 20,
+        valid.len() - 1,
+        228 + 8 + offsets.len() + 13,
+    ] {
+        let mut wrong = valid.clone();
+        wrong[offset] ^= 1;
+        assert!(get(wrong).is_err());
+    }
+    assert!(get(add(valid.clone(), b"TREE", &cache())).is_err());
+    assert!(get(add(valid.clone(), b"EOIE", &valid[valid.len() - 24..])).is_err());
+    for remove in 1..=31 {
+        assert!(get(valid[..valid.len() - remove].to_vec()).is_err());
+    }
+}
+
+fn compressed_pair(reset: bool) -> Vec<u8> {
+    let source = nested();
+    let mut raw = b"DIRC\0\0\0\x04\0\0\0\x02".to_vec();
+    raw.extend_from_slice(&source[12..74]);
+    raw.extend_from_slice(b"\0a.c\0");
+    assert_eq!(raw.len(), 79);
+    raw.extend_from_slice(&source[84..146]);
+    if reset {
+        raw.extend_from_slice(b"\x03a/x\0");
+    } else {
+        raw.extend_from_slice(b"\x02/x\0");
+    }
+    raw
+}
+
+#[test]
+fn r1573_v4_each_block_must_start_with_a_complete_independent_name() {
+    let single = blocks(&[1, 12, 2]);
+    let split = blocks(&[1, 12, 1, 79, 1]);
+    let expected = parse_v4(&finish(compressed_pair(false)), &mut || true).unwrap();
+    for reset in [false, true] {
+        for table in [&single, &split] {
+            let data = finish(indexed(compressed_pair(reset), &[(b"IEOT", table)]));
+            let result = parse_v4(&data, &mut || true);
+            if !reset && table == &split {
+                assert!(result.is_err());
+            } else {
+                let parsed = result.unwrap();
+                assert_eq!(parsed.entries, expected.entries);
+                assert_eq!(parsed.tree, expected.tree);
+            }
+        }
+    }
+}
+
+#[test]
+fn r1574_interrupting_the_offset_walk_never_yields_a_partial_index() {
+    let sections = blocks(&[1, 12, 1, 84, 1, 156, 1]);
+    let raw = finish(indexed(
+        nested(),
+        &[(b"IEOT", &sections), (b"TREE", &cache())],
+    ));
+    let mut visits = 0;
+    parse(&raw, &mut || {
+        visits += 1;
+        true
+    })
+    .unwrap();
+    assert!(visits >= 9);
+    for interrupt in 1..=visits {
+        let mut step = 0;
+        assert!(matches!(
+            parse(&raw, &mut || {
+                step += 1;
+                step != interrupt
+            }),
+            Err(Issue::Interrupted)
+        ));
+    }
+}
+
+#[cfg(target_os = "linux")]
+#[test]
+#[ignore = "Hosted Linux only. Require real Git-generated IEOT and EOIE extensions"]
+fn orchestration_native_git_parallel_index_preserves_offsets_and_tree_identity() {
+    use crate::orchestration::worktree_mgr::WorktreeManager;
+    use std::fs;
+
+    assert_eq!(std::env::var("GITHUB_ACTIONS").as_deref(), Ok("true"));
+    assert_eq!(std::env::var("RUNNER_OS").as_deref(), Ok("Linux"));
+    for version in [2, 3, 4] {
+        let tmp = tempfile::tempdir().unwrap();
+        let root = tmp.path().canonicalize().unwrap();
+        let git = |args: &[&str]| WorktreeManager::run_safe_git(&root, args).unwrap();
+        git(&["init", "-q", "-b", "main", "--object-format=sha1"]);
+        git(&[
+            "config",
+            "index.version",
+            if version == 4 { "4" } else { "2" },
+        ]);
+        git(&["config", "index.threads", "2"]);
+        git(&["config", "index.recordOffsetTable", "true"]);
+        git(&["config", "index.recordEndOfIndexEntries", "true"]);
+        for n in 0..16 {
+            fs::write(
+                root.join(format!("chapter-{n:02}.txt")),
+                format!("public {n}"),
+            )
+            .unwrap();
+        }
+        git(&["add", "--", "."]);
+        if version == 3 {
+            git(&["update-index", "--skip-worktree", "--", "chapter-00.txt"]);
+        }
+        let expected = git(&["write-tree"]);
+        git(&["update-index", "--force-write-index"]);
+        let index = root.join(".git/index");
+        let image = fs::read(&index).unwrap();
+        assert_eq!(number(&image[4..8]).unwrap(), version);
+        let end = image.len() - 52;
+        assert_eq!(&image[end..end + 4], b"EOIE");
+        let offset = number(&image[end + 8..end + 12]).unwrap();
+        assert_eq!(&image[offset..offset + 4], b"IEOT");
+        assert!(number(&image[offset + 4..offset + 8]).unwrap() >= 20);
+        let stage = decode(&image, version, &mut || true).unwrap();
+        assert_eq!(stage.entries.len(), 16);
+        assert_eq!(stage.tree, expected);
+        assert!(matches!(
+            decode(&image, version, &mut || false),
+            Err(Issue::Interrupted)
+        ));
+        assert_eq!(fs::read(&index).unwrap(), image);
+        assert!(!index.with_extension("lock").exists());
+        println!("Verified original parallel Git v{version} offsets and tree");
+    }
 }

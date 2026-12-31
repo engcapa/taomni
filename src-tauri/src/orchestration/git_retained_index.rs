@@ -12,6 +12,8 @@ mod conflicts;
 pub(super) use conflicts::Unmerged;
 #[path = "git_retained_extended.rs"]
 mod extended;
+#[path = "git_retained_offsets.rs"]
+mod offsets;
 
 pub(super) type Rows = BTreeMap<String, (u32, tree::Oid)>;
 pub(in crate::orchestration) const MAX_INDEX_BYTES: usize = 128 * 1024;
@@ -213,10 +215,12 @@ fn decode(bytes: &[u8], version: usize, check: &mut impl FnMut() -> bool) -> Res
     let mut data = &body[12..];
     let mut entries = Rows::new();
     let mut extended = extended_word.then(extended::Flags::default);
+    let mut boundaries = Vec::with_capacity(n);
     for _ in 0..n {
         if !check() {
             return Err(Issue::Interrupted);
         }
+        let offset = body.len() - data.len();
         let record = take(&mut data, 62)?;
         let mode = number(&record[24..28])? as u32;
         let oid: tree::Oid = record[40..60].try_into().map_err(|_| Issue::Unsupported)?;
@@ -241,11 +245,11 @@ fn decode(bytes: &[u8], version: usize, check: &mut impl FnMut() -> bool) -> Res
         } else {
             None
         };
-        let path = if version == 4 {
+        let (path, independent) = if version == 4 {
             let previous = entries
                 .last_key_value()
                 .map_or("", |(path, _)| path.as_str());
-            compressed::path(previous, size, &mut data)?
+            compressed::entry(previous, size, &mut data)?
         } else {
             let plain =
                 std::str::from_utf8(take(&mut data, size)?).map_err(|_| Issue::Unsupported)?;
@@ -254,8 +258,9 @@ fn decode(bytes: &[u8], version: usize, check: &mut impl FnMut() -> bool) -> Res
             if take(&mut data, padding)?.iter().any(|v| *v != 0) {
                 return Err(Issue::Unsupported);
             }
-            plain.to_owned()
+            (plain.to_owned(), true)
         };
+        boundaries.push((offset, independent));
         if entries
             .last_key_value()
             .is_some_and(|(p, _)| p.as_bytes() >= path.as_bytes())
@@ -274,19 +279,7 @@ fn decode(bytes: &[u8], version: usize, check: &mut impl FnMut() -> bool) -> Res
     if let Some(flags) = &extended {
         flags.invalidate(&mut tree)?;
     }
-    if !data.is_empty() {
-        if take(&mut data, 4)? != b"TREE" {
-            return Err(Issue::Unsupported);
-        }
-        let size = number(take(&mut data, 4)?)?;
-        if size != data.len() || !token(&mut data, 0, 0)?.is_empty() {
-            return Err(Issue::Unsupported);
-        }
-        tree.validate(&mut data, false)?;
-        if !data.is_empty() {
-            return Err(Issue::Unsupported);
-        }
-    }
+    offsets::validate(data, body.len() - data.len(), &boundaries, &tree, check)?;
     if !check() {
         return Err(Issue::Interrupted);
     }

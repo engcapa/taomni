@@ -705,6 +705,9 @@ verification:
       Exercise Tab, Space, Escape, native focus return, IME and keyboard selection. Verify macOS menu shortcuts and window
       controls separately.
   native:
+  - check: Read an original DIRC v2 stage with a final EOIE and a matching entry offset table. Preserve every original byte and refuse incomplete block coverage.
+    method: external
+    reason: The renderer cannot prove the original Git files, offsets, repository identity, cancellation or absence of writes.
   - check: Protect original staged objects and file contents with real Git under a matching disposable hosted Linux build
     method: external
     reason: Require orchestration_native_staging_protects_unpublished_versions_before_removal_and_after_restart and orchestration_native_staging_preserves_existing_eligible_single_version_cleanup.

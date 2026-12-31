@@ -729,6 +729,9 @@ verification:
       window, including the current range, disabled controls, focus return and one active modal. Verify native key and menu
       handling separately.
   native:
+  - check: Use a real DIRC v4 index with multiple blocks. Reject an IEOT boundary that borrows bytes from the previous compressed name.
+    method: external
+    reason: The renderer cannot prove the original Git files, offsets, repository identity, cancellation or absence of writes.
   - check: Verify Git-generated compressed entries and retained data before and after restart
     method: external
     reason: Run orchestration_native_git_v4_prefixes_stay_bound_to_the_original_quarantined_attempt and orchestration_native_git_v4_mixed_entries_preserve_staged_disk_and_placeholder_distinctions

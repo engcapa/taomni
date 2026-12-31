@@ -21,6 +21,12 @@ fn strip_count(raw: &mut &[u8]) -> Result<usize> {
 }
 
 pub(super) fn path(previous: &str, size: usize, raw: &mut &[u8]) -> Result<String> {
+    entry(previous, size, raw).map(|(name, _)| name)
+}
+
+// An offset table may only point to a name that can be decoded
+// independently, without borrowing bytes from the preceding block.
+pub(super) fn entry(previous: &str, size: usize, raw: &mut &[u8]) -> Result<(String, bool)> {
     if !(1..=4094).contains(&size) || previous.len() > 4094 {
         return Err(Issue::Unsupported);
     }
@@ -46,7 +52,10 @@ pub(super) fn path(previous: &str, size: usize, raw: &mut &[u8]) -> Result<Strin
     // appending the suffix. Version 4 has no alignment padding.
     name.extend_from_slice(&previous.as_bytes()[..retained]);
     name.extend_from_slice(append);
-    String::from_utf8(name).map_err(|_| Issue::Unsupported)
+    Ok((
+        String::from_utf8(name).map_err(|_| Issue::Unsupported)?,
+        retained == 0,
+    ))
 }
 
 impl Parsed {

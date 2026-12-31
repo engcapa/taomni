@@ -757,6 +757,9 @@ verification:
       narrow surfaces and both font-size endpoints. Verify only plain text, tab order, Space, Escape, IME composition, independent
       checkboxes, cancel focus and focus return. Confirm OS key delivery and native window controls separately.
   native:
+  - check: Check the original sealed index before and after a private stage recovery. A changed table or end marker must withdraw approval even if the tree has not changed.
+    method: external
+    reason: The renderer cannot prove the original Git files, offsets, repository identity, cancellation or absence of writes.
   - check: Recover a real loose Git blob through the production checkpoint, quarantine, owner recovery and restart paths
     method: external
     reason: On hosted Linux run orchestration_native_stage_copy_v2_preserves_the_independent_working_file, orchestration_native_stage_copy_v3_recovers_the_single_staged_version_without_the_disk_file

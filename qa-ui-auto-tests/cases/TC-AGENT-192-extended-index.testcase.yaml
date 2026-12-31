@@ -760,6 +760,9 @@ verification:
       endpoints, keyboard focus and visible busy, disabled and error feedback. Verify Tab, Space, Enter, Escape, pointer and
       IME cannot duplicate a decision. Verify native key and menu delivery separately.
   native:
+  - check: Use a DIRC v3 index with an extended entry, IEOT and EOIE. Retain the original flags. Reject an offset that points inside a record.
+    method: external
+    reason: The renderer cannot prove the original Git files, offsets, repository identity, cancellation or absence of writes.
   - check: Protect real versions hidden by the Git index and preserve the original checkout before and after restart
     method: external
     reason: Require the hosted Linux orchestration_native_git_v3_hidden_copies_stay_quarantined_and_verifiable and orchestration_native_git_v3_intent_placeholders_do_not_become_staged_blobs.
