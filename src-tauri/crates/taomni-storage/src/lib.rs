@@ -5,3 +5,10 @@ mod provider;
 pub use objects::{Access, ObjectStore};
 pub use provider::*;
 pub mod feishu;
+
+mod catalog;
+mod crypto;
+mod versions;
+pub use catalog::{Catalog, Change, Protection, Version, normalize_path};
+pub use crypto::SpaceKey;
+pub use versions::{Mutation, VersionedStore};

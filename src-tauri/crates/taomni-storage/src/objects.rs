@@ -44,6 +44,13 @@ impl ObjectStore {
         })
     }
 
+    pub(crate) fn require_write(&self) -> Result<()> {
+        if self.access == Access::Append {
+            Ok(())
+        } else {
+            Err(Error::Permission)
+        }
+    }
     pub fn read_only(&self) -> Self {
         Self {
             access: Access::Read,
