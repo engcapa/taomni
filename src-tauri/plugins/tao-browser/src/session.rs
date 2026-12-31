@@ -7,6 +7,7 @@ use std::{
     time::{Duration, Instant},
 };
 use uuid::Uuid;
+pub mod driver;
 mod packets;
 
 const MAX_EVENT: usize = 28 + 4 * 4096 * 4096;
@@ -52,6 +53,9 @@ fn invalid() -> io::Error {
 
 impl<W: Write> Session<W> {
     pub fn start(writer: W, principal: Owner, now: Instant) -> io::Result<Self> {
+        if principal.host.is_nil() || principal.identity.is_nil() || principal.generation == 0 {
+            return Err(invalid());
+        }
         let mut session = Self {
             writer,
             nonce: Uuid::new_v4(),
@@ -186,7 +190,7 @@ impl<W: Write> Session<W> {
         result
     }
 
-    fn dispatch(&mut self, data: Vec<u8>, now: Instant) -> io::Result<Event> {
+    fn dispatch(&mut self, mut data: Vec<u8>, now: Instant) -> io::Result<Event> {
         if !(5..=MAX_EVENT + 4).contains(&data.len()) {
             return Err(invalid());
         }
@@ -228,7 +232,9 @@ impl<W: Write> Session<W> {
                 }
                 [b'T', b'B', 1, 1..=4, ..] if binding.opened && body.len() >= 28 => {
                     binding.packets.event(body)?;
-                    Ok(Event::Page(owner, body.to_vec()))
+                    // Reuse the incoming allocation for large BGRA frames.
+                    data.drain(..4);
+                    Ok(Event::Page(owner, data))
                 }
                 _ => Err(invalid()),
             }
