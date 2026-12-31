@@ -765,6 +765,12 @@ verification:
       Escape, loaded and busy states, disabled controls and focus return. Keep the selected side visible at confirmation.
       Record native OS key and menu behavior separately.
   native:
+  - check: Verify parallel Git indexes with unmerged stages
+    method: external
+    reason: On hosted Linux require orchestration_native_git_parallel_conflicts_match_all_issued_stages for v2, v3 and v4.
+      Compare each mode, stage, path and object to git ls-files --stage in a disposable repository. Check IEOT offsets
+      and the final EOIE, cancellation and unchanged index bytes. Reject a borrowed v4 prefix at a block boundary.
+      Before recovery replace the index with the same stages in another block arrangement. Refuse the old approval and preserve all copies.
   - check: Exercise actual Git v2, v3 and v4 at the original publication boundaries and re-open each exact private copy
     method: external
     reason: On authorized Linux runners run orchestration_native_conflict_copy_preserves_the_three_original_sides_in_git_v2_and_v3

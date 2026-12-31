@@ -20,6 +20,7 @@ fn strip_count(raw: &mut &[u8]) -> Result<usize> {
     Ok(((high + 1) << 7) + usize::from(tail))
 }
 
+#[cfg(test)]
 pub(super) fn path(previous: &str, size: usize, raw: &mut &[u8]) -> Result<String> {
     entry(previous, size, raw).map(|(name, _)| name)
 }

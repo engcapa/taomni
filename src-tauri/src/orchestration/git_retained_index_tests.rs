@@ -227,7 +227,7 @@ fn r741_directional_changes_are_counted_once_even_when_both_mode_and_content_cha
 
 // Use literal offsets measured from the start of DIRC. Recompute the
 // outer trailer even for negative vectors to exercise the inner checks.
-fn indexed(mut raw: Vec<u8>, extensions: &[(&[u8; 4], &[u8])]) -> Vec<u8> {
+pub(super) fn indexed(mut raw: Vec<u8>, extensions: &[(&[u8; 4], &[u8])]) -> Vec<u8> {
     let mut meta = (raw.len() as u32).to_be_bytes().to_vec();
     let mut headers = Vec::new();
     for (tag, payload) in extensions {
@@ -239,7 +239,7 @@ fn indexed(mut raw: Vec<u8>, extensions: &[(&[u8; 4], &[u8])]) -> Vec<u8> {
     add(raw, b"EOIE", &meta)
 }
 
-fn blocks(numbers: &[u32]) -> Vec<u8> {
+pub(super) fn blocks(numbers: &[u32]) -> Vec<u8> {
     numbers.iter().flat_map(|v| v.to_be_bytes()).collect()
 }
 

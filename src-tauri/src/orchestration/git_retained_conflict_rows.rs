@@ -20,26 +20,28 @@ fn parse_path(
     previous: &str,
     extra: bool,
     data: &mut &[u8],
-) -> Result<String> {
+) -> Result<(String, bool)> {
     if format == 4 {
         // Strip zero bytes, append the empty suffix. Only ordered,
         // nonzero stages of this exact path may use the repeated name.
         if data.starts_with(&[0, 0]) && !previous.is_empty() && size == previous.len() {
             take(data, 2)?;
-            return Ok(previous.to_owned());
+            return Ok((previous.to_owned(), false));
         }
-        let path = compressed::path(previous, size, data)?;
-        if previous == path {
+        let (path, independent) = compressed::entry(previous, size, data)?;
+        // In a block, another stage uses the empty suffix above. At
+        // a restart it must spell out the whole path, never part of it.
+        if previous == path && !independent {
             return Err(Issue::Unsupported);
         }
-        return Ok(path);
+        return Ok((path, independent));
     }
     let name = std::str::from_utf8(take(data, size)?).map_err(|_| Issue::Unsupported)?;
     let base = if extra { 64 } else { 62 };
     if take(data, 8 - (base + size) % 8)?.iter().any(|v| *v != 0) {
         return Err(Issue::Unsupported);
     }
-    Ok(name.to_owned())
+    Ok((name.to_owned(), true))
 }
 
 impl Unmerged {
@@ -63,10 +65,12 @@ impl Unmerged {
         let mut files = BTreeMap::<String, Stages>::new();
         let mut flags = extended::Flags::default();
         let mut last = 0;
+        let mut boundaries = Vec::with_capacity(records);
         for _ in 0..records {
             if !check() {
                 return Err(Issue::Interrupted);
             }
+            let offset = body.len() - data.len();
             let row = take(&mut data, 62)?;
             let mode = number(&row[24..28])? as u32;
             let oid: tree::Oid = row[40..60].try_into().map_err(|_| Issue::Unsupported)?;
@@ -89,7 +93,12 @@ impl Unmerged {
                 None
             };
             let previous = files.last_key_value().map_or("", |(k, _)| k.as_str());
-            let path = parse_path(format, len, previous, extra, &mut data)?;
+            let (path, independent) = parse_path(format, len, previous, extra, &mut data)?;
+            boundaries.push(offsets::Boundary {
+                offset,
+                independent,
+                needs_block_start: format == 4 && previous == path && independent,
+            });
             if previous > path.as_str() || (previous == path && (last == 0 || stage <= last)) {
                 return Err(Issue::Conflict);
             }
@@ -125,23 +134,27 @@ impl Unmerged {
             files,
             flags,
         };
-        parsed.validate_extension(data)?;
+        parsed.validate_extension(data, body.len() - data.len(), &boundaries, check)?;
         if !check() {
             return Err(Issue::Interrupted);
         }
         Ok(parsed)
     }
 
-    fn validate_extension(&self, mut data: &[u8]) -> Result<()> {
+    fn validate_extension(
+        &self,
+        data: &[u8],
+        end_of_entries: usize,
+        boundaries: &[offsets::Boundary],
+        check: &mut impl FnMut() -> bool,
+    ) -> Result<()> {
         names(self.files.keys(), MAX_ENTRIES)?;
         if data.is_empty() {
-            return Ok(());
-        }
-        if take(&mut data, 4)? != b"TREE"
-            || number(take(&mut data, 4)?)? != data.len()
-            || !token(&mut data, 0, 0)?.is_empty()
-        {
-            return Err(Issue::Unsupported);
+            return if boundaries.iter().any(|entry| entry.needs_block_start) {
+                Err(Issue::Unsupported)
+            } else {
+                Ok(())
+            };
         }
         // Use a representative solely for shape. Every ancestor of an
         // unresolved entry is invalidated before checking cache records.
@@ -166,11 +179,7 @@ impl Unmerged {
                 part = rest;
             }
         }
-        cache.validate(&mut data, false)?;
-        if !data.is_empty() {
-            return Err(Issue::Unsupported);
-        }
-        Ok(())
+        offsets::validate(data, end_of_entries, boundaries, &cache, check)
     }
 
     pub(in super::super) fn semantic(&self) -> Result<String> {

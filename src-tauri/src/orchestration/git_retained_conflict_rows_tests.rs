@@ -1,4 +1,5 @@
 //! Synthetic byte vectors. No process, repository or privileged setup.
+use super::super::tests::{blocks, indexed};
 use super::*;
 
 const PLAIN: u32 = 0o100644;
@@ -273,4 +274,184 @@ fn r866_bounds_every_index_and_cancels_before_returning_any_partial_groups() {
         Err(Issue::Identity)
     ));
     assert!(get(vec![0; MAX_INDEX_BYTES]).is_err());
+}
+
+#[test]
+fn r1626_offsets_count_stage_records_without_changing_group_identity() {
+    let rows = [stage(1), stage(2), ("z", 0, EXEC, 5, 0)];
+    for version in [2, 3, 4] {
+        let raw = packed(version, &rows);
+        let end = if version == 4 { 144 } else { 156 };
+        let entries = blocks(&[1, 12, 2, end, 1]);
+        let original = get(raw.clone()).unwrap();
+        let tree = b"\0-1 0\n";
+        for extended in [
+            indexed(raw.clone(), &[]),
+            indexed(raw.clone(), &[(b"TREE", tree)]),
+            indexed(raw.clone(), &[(b"IEOT", &entries)]),
+            indexed(raw.clone(), &[(b"IEOT", &entries), (b"TREE", tree)]),
+        ] {
+            let parsed = get(extended.clone()).unwrap();
+            assert_eq!(
+                (parsed.format, parsed.records, parsed.groups),
+                (version, 3, 1)
+            );
+            assert_eq!(parsed.files, original.files);
+            assert_eq!(parsed.semantic().unwrap(), original.semantic().unwrap());
+            assert!(decode(&sealed(extended), version as usize, &mut || true).is_err());
+        }
+        for bad in [
+            [1, 12, 1, end, 1],
+            [1, 12, 2, end + 1, 1],
+            [1, 12, 2, end, 2],
+        ] {
+            assert!(get(indexed(raw.clone(), &[(b"IEOT", &blocks(&bad))])).is_err());
+        }
+    }
+}
+
+#[test]
+fn r1627_repeated_v4_stages_can_restart_only_at_a_complete_block_boundary() {
+    let raw = packed(4, &[stage(2), stage(3)]);
+    let split = blocks(&[1, 12, 1, 80, 1]);
+    assert_eq!(raw.len(), 144);
+    assert!(get(indexed(raw.clone(), &[(b"IEOT", &split)])).is_err());
+    let mut reset = raw[..142].to_vec();
+    reset.extend_from_slice(b"\x04test\0");
+    assert!(get(reset.clone()).is_err());
+    assert!(get(indexed(reset.clone(), &[])).is_err());
+    assert!(get(indexed(reset.clone(), &[(b"IEOT", &blocks(&[1, 12, 2]))])).is_err());
+    assert!(get(attach(reset.clone(), b"IEOT", &split)).is_err());
+    let value = get(indexed(reset.clone(), &[(b"IEOT", &split)])).unwrap();
+    assert_eq!(value.files, get(raw.clone()).unwrap().files);
+    let mut partial = raw[..142].to_vec();
+    partial.extend_from_slice(b"\x02st\0");
+    assert!(get(indexed(partial, &[(b"IEOT", &split)])).is_err());
+    // Same name does not excuse duplicate or unordered stage numbers.
+    for word in [0x0004_u16, 0x1004, 0x2004] {
+        reset[140..142].copy_from_slice(&word.to_be_bytes());
+        assert!(get(indexed(reset.clone(), &[(b"IEOT", &split)])).is_err());
+    }
+}
+
+#[test]
+fn r1628_unmerged_cache_and_extension_trailers_remain_independently_checked() {
+    let raw = packed(2, &[stage(1), stage(3)]);
+    let split = blocks(&[1, 12, 1, 84, 1]);
+    let tree = b"\0-1 0\n";
+    let valid = indexed(raw.clone(), &[(b"IEOT", &split), (b"TREE", tree)]);
+    assert_eq!(get(valid.clone()).unwrap().groups, 1);
+    let mut forged = b"\x001 0\n".to_vec();
+    forged.extend_from_slice(&[1; 20]);
+    assert!(
+        get(indexed(
+            raw.clone(),
+            &[(b"IEOT", &split), (b"TREE", &forged)]
+        ))
+        .is_err()
+    );
+    assert!(get(indexed(raw.clone(), &[(b"TREE", tree), (b"IEOT", &split)])).is_err());
+    assert!(get(indexed(raw, &[(b"IEOT", &split), (b"REUC", b"")])).is_err());
+    for pos in [valid.len() - 24, valid.len() - 1] {
+        let mut copy = valid.clone();
+        copy[pos] ^= 1;
+        assert!(matches!(get(copy), Err(Issue::Identity)));
+    }
+    assert!(get(attach(valid, b"TREE", tree)).is_err());
+}
+
+#[test]
+fn r1629_cancelling_each_extension_or_block_discards_all_conflict_stages() {
+    let raw = packed(3, &[stage(1), stage(2), stage(3)]);
+    let offsets = blocks(&[1, 12, 2, 156, 1]);
+    let data = sealed(indexed(raw, &[(b"IEOT", &offsets), (b"TREE", b"\0-1 0\n")]));
+    let mut checks = 0;
+    Unmerged::parse(&data, &mut || {
+        checks += 1;
+        true
+    })
+    .unwrap();
+    assert!(checks >= 9);
+    for n in 1..=checks {
+        let mut pos = 0;
+        assert!(matches!(
+            Unmerged::parse(&data, &mut || {
+                pos += 1;
+                pos != n
+            }),
+            Err(Issue::Interrupted)
+        ));
+    }
+}
+
+#[test]
+#[ignore = "Hosted Linux only. Require real Git conflict stages with IEOT and EOIE"]
+fn orchestration_native_git_parallel_conflicts_match_all_issued_stages() {
+    use crate::orchestration::worktree_mgr::WorktreeManager;
+    use std::fs;
+    assert_eq!(std::env::var("GITHUB_ACTIONS").as_deref(), Ok("true"));
+    assert_eq!(std::env::var("RUNNER_OS").as_deref(), Ok("Linux"));
+    for version in [2_u8, 3, 4] {
+        let tmp = tempfile::tempdir().unwrap();
+        let root = tmp.path().canonicalize().unwrap();
+        let git = |args: &[&str]| WorktreeManager::run_safe_git(&root, args).unwrap();
+        git(&["init", "-q", "-b", "main", "--object-format=sha1"]);
+        git(&[
+            "config",
+            "index.version",
+            if version == 4 { "4" } else { "2" },
+        ]);
+        git(&["config", "index.threads", "2"]);
+        git(&["config", "index.recordOffsetTable", "true"]);
+        git(&["config", "index.recordEndOfIndexEntries", "true"]);
+        fs::write(root.join("ordinary.txt"), b"unchanged\n").unwrap();
+        let tree = |side: &str| {
+            for n in 0..16 {
+                fs::write(
+                    root.join(format!("entry-{n:02}.txt")),
+                    format!("{side} {n}\n"),
+                )
+                .unwrap();
+            }
+            git(&["add", "--", "."]);
+            git(&["write-tree"])
+        };
+        let base = tree("base");
+        let incoming = tree("incoming");
+        let current = tree("current");
+        git(&["read-tree", "-i", "-m", &base, &current, &incoming]);
+        if version == 3 {
+            git(&["update-index", "--skip-worktree", "--", "ordinary.txt"]);
+        }
+        git(&["update-index", "--force-write-index"]);
+        let path = root.join(".git/index");
+        let original = fs::read(&path).unwrap();
+        let marker = original.len() - 52;
+        assert_eq!(&original[marker..marker + 4], b"EOIE");
+        let offset = number(&original[marker + 8..marker + 12]).unwrap();
+        assert_eq!(&original[offset..offset + 4], b"IEOT");
+        assert!(number(&original[offset + 4..offset + 8]).unwrap() >= 20);
+        let value = Unmerged::parse(&original, &mut || true).unwrap();
+        assert_eq!(
+            (value.format, value.groups, value.records),
+            (version, 16, 49)
+        );
+        let mut actual = Vec::new();
+        for (name, slots) in &value.files {
+            for (stage, item) in slots.iter().enumerate() {
+                if let Some((mode, oid)) = item {
+                    actual.push(format!("{mode:06o} {} {stage}\t{name}", hex::encode(oid)));
+                }
+            }
+        }
+        assert_eq!(actual.join("\n"), git(&["ls-files", "--stage"]));
+        assert!(matches!(
+            Unmerged::parse(&original, &mut || false),
+            Err(Issue::Interrupted)
+        ));
+        assert_eq!(original, fs::read(&path).unwrap());
+        println!(
+            "Verified parallel conflict v{version} with all 49 stage records and original bytes"
+        );
+    }
 }

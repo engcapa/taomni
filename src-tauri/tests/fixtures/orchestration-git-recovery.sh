@@ -35,6 +35,11 @@ grep -F 'test result: ok. 2 passed; 0 failed; 0 ignored' ../evidence/checkout-st
 for outcome in ordinary hidden missing mixed intent withdrawn; do
   test "$(grep -Fc "Verified Git v4 staging $outcome" ../evidence/checkout-staging-v4.log)" -eq 1
 done
+timeout 5m cargo test --locked --lib orchestration_native_git_parallel_conflicts_ -- --ignored --nocapture --test-threads=1 2>&1 | tee ../evidence/checkout-conflict-parallel.log
+grep -F 'test result: ok. 1 passed; 0 failed; 0 ignored' ../evidence/checkout-conflict-parallel.log
+for version in 2 3 4; do
+  test "$(grep -Fc "Verified parallel conflict v$version with all 49 stage records and original bytes" ../evidence/checkout-conflict-parallel.log)" -eq 1
+done
 timeout 5m cargo test --locked --lib orchestration_native_git_parallel_index_ -- --ignored --nocapture --test-threads=1 2>&1 | tee ../evidence/checkout-staging-parallel.log
 grep -F 'test result: ok. 1 passed; 0 failed; 0 ignored' ../evidence/checkout-staging-parallel.log
 for version in 2 3 4; do

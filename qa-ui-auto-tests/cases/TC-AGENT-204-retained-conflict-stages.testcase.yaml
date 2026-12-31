@@ -710,6 +710,12 @@ verification:
       Tab, Shift+Tab, Escape, Space, Enter and IME without duplicate operations or dismissal during composition. Check OS
       keyboard and application menu delivery independently.
   native:
+  - check: Verify parallel Git indexes with unmerged stages
+    method: external
+    reason: On hosted Linux require orchestration_native_git_parallel_conflicts_match_all_issued_stages for v2, v3 and v4.
+      Compare each mode, stage, path and object to git ls-files --stage in a disposable repository. Check IEOT offsets
+      and the final EOIE, cancellation and unchanged index bytes. Reject a borrowed v4 prefix at a block boundary.
+      Keep all roles and missing sides distinct. Check the exact original bytes after closing the comparison.
   - check: Require real unmerged local Git indexes and the original publication and cleanup chain
     method: external
     reason: On isolated hosted Linux run orchestration_native_conflict_index_handles_real_read_tree_and_deleted_sides_in_v2_and_v3

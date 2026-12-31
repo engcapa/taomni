@@ -3,11 +3,15 @@
 //! the sequentially validated records, then compare the complete table.
 use super::{Cache, Digest, Issue, Result, Sha1, number, take, token};
 
-fn table(
-    mut payload: &[u8],
-    entries: &[(usize, bool)],
-    check: &mut impl FnMut() -> bool,
-) -> Result<()> {
+// Unmerged paths may occur in several consecutive stage records. A
+// fully repeated v4 name is canonical only at a declared block start.
+pub(super) struct Boundary {
+    pub(super) offset: usize,
+    pub(super) independent: bool,
+    pub(super) needs_block_start: bool,
+}
+
+fn table(mut payload: &[u8], entries: &[Boundary], check: &mut impl FnMut() -> bool) -> Result<()> {
     if number(take(&mut payload, 4)?)? != 1
         || payload.is_empty()
         || !payload.len().is_multiple_of(8)
@@ -15,20 +19,28 @@ fn table(
     {
         return Err(Issue::Unsupported);
     }
-    let mut next = 0;
+    let mut next = 0_usize;
     while !payload.is_empty() {
         if !check() {
             return Err(Issue::Interrupted);
         }
         let offset = number(take(&mut payload, 4)?)?;
         let count = number(take(&mut payload, 4)?)?;
-        if count == 0 || entries.get(next) != Some(&(offset, true)) {
+        let start = entries.get(next).ok_or(Issue::Unsupported)?;
+        if count == 0 || start.offset != offset || !start.independent {
             return Err(Issue::Unsupported);
         }
-        next = next
+        let end = next
             .checked_add(count)
             .filter(|&end| end <= entries.len())
             .ok_or(Issue::Unsupported)?;
+        if entries[next + 1..end]
+            .iter()
+            .any(|entry| entry.needs_block_start)
+        {
+            return Err(Issue::Unsupported);
+        }
+        next = end;
     }
     if next != entries.len() {
         return Err(Issue::Unsupported);
@@ -39,10 +51,11 @@ fn table(
 pub(super) fn validate(
     mut data: &[u8],
     end_of_entries: usize,
-    entries: &[(usize, bool)],
+    entries: &[Boundary],
     tree: &Cache,
     check: &mut impl FnMut() -> bool,
 ) -> Result<()> {
+    let requires_table = entries.iter().any(|entry| entry.needs_block_start);
     let mut headers = Sha1::new();
     let mut has_table = false;
     let mut has_tree = false;
@@ -68,7 +81,7 @@ pub(super) fn validate(
                 }
                 has_tree = true;
             }
-            b"EOIE" if data.is_empty() && size == 24 => {
+            b"EOIE" if data.is_empty() && size == 24 && (!requires_table || has_table) => {
                 // The end marker covers only the preceding extension
                 // signatures and sizes. The index trailer covers all bytes.
                 if number(&payload[..4])? != end_of_entries
@@ -84,7 +97,7 @@ pub(super) fn validate(
     }
     // A legacy index may end at the entries or its single TREE cache.
     // For a new offset table require the independently checked end marker.
-    if has_table {
+    if has_table || requires_table {
         return Err(Issue::Unsupported);
     }
     Ok(())

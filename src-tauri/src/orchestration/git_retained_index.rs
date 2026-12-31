@@ -260,7 +260,11 @@ fn decode(bytes: &[u8], version: usize, check: &mut impl FnMut() -> bool) -> Res
             }
             (plain.to_owned(), true)
         };
-        boundaries.push((offset, independent));
+        boundaries.push(offsets::Boundary {
+            offset,
+            independent,
+            needs_block_start: false,
+        });
         if entries
             .last_key_value()
             .is_some_and(|(p, _)| p.as_bytes() >= path.as_bytes())

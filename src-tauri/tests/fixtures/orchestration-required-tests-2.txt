@@ -371,6 +371,10 @@ orchestration::git_branch_read::retained::index::compressed::tests::r826_v4_refu
 orchestration::git_branch_read::retained::index::compressed::tests::r826_v4_rejects_unordered_aliased_unsafe_and_unsupported_records_after_expansion
 orchestration::git_branch_read::retained::index::compressed::tests::r826_v4_tree_cache_and_hash_are_checked_independently_and_old_readers_stay_closed
 orchestration::git_branch_read::retained::index::compressed::tests::r826_v4_uses_git_offset_widths_and_full_path_lengths_without_padding
+orchestration::git_branch_read::retained::index::conflicts::tests::r1626_offsets_count_stage_records_without_changing_group_identity
+orchestration::git_branch_read::retained::index::conflicts::tests::r1627_repeated_v4_stages_can_restart_only_at_a_complete_block_boundary
+orchestration::git_branch_read::retained::index::conflicts::tests::r1628_unmerged_cache_and_extension_trailers_remain_independently_checked
+orchestration::git_branch_read::retained::index::conflicts::tests::r1629_cancelling_each_extension_or_block_discards_all_conflict_stages
 orchestration::git_branch_read::retained::index::conflicts::tests::r866_all_three_index_versions_keep_stage_roles_missing_sides_and_disk_absence_separate
 orchestration::git_branch_read::retained::index::conflicts::tests::r866_bounds_every_index_and_cancels_before_returning_any_partial_groups
 orchestration::git_branch_read::retained::index::conflicts::tests::r866_compressed_duplicate_paths_require_the_exact_zero_strip_and_empty_suffix

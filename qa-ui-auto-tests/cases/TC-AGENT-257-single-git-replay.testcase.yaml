@@ -684,6 +684,12 @@ verification:
     method: manual
     reason: Verify English and Chinese, both themes, both font endpoints, IME, keyboard traversal, original window and focus restoration.
   native:
+  - check: Verify parallel Git indexes with unmerged stages
+    method: external
+    reason: On hosted Linux require orchestration_native_git_parallel_conflicts_match_all_issued_stages for v2, v3 and v4.
+      Compare each mode, stage, path and object to git ls-files --stage in a disposable repository. Check IEOT offsets
+      and the final EOIE, cancellation and unchanged index bytes. Reject a borrowed v4 prefix at a block boundary.
+      Keep the original replay marker, source proof and per-stage approval mandatory. Reject a replacement with a new block table.
   - check: Real single cherry-pick and revert in separate Git worktrees
     method: external
     reason: Verify CHERRY_PICK_HEAD and REVERT_HEAD against the original publication on Linux. Preserve all four groups and three
