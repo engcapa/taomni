@@ -595,6 +595,9 @@ verification:
       themes and font-size endpoints. Test Tab, Enter, Escape, repeated keys, IME in the proxy field, main-window ownership,
       hidden-window withdrawal and focus after expiry. Verify platform keys and native controls separately.
   native:
+  - check: Preserve the original MFA round through status checks and block credential reuse
+    method: external
+    reason: On the matching Linux SSH fixture observe the original reading operation while the main user is deciding and while the factor is submitted. Confirm no repeated password exchange or early revision delivery. Require the same live connection and original subscription for the answer and verify stale and revoked approvals are rejected. Never record codes, prompts or credentials.
   - check: Withdraw the original revision decision before the challenge and after the first authentication step. Check the separate authentication receipt and original operation.
     method: external
     reason: Check on a restricted hosted Linux connection with the matching desktop, CLI, task, audit and Vault session.

@@ -293,6 +293,8 @@ struct Operation {
     #[cfg(target_os = "linux")]
     authentication: authentication::Slot,
     #[cfg(target_os = "linux")]
+    text_recheck: std::sync::OnceLock<ssh::public_text::Authorization>,
+    #[cfg(target_os = "linux")]
     navigation: header_navigation::Slot,
 }
 
@@ -457,6 +459,8 @@ impl Operation {
             #[cfg(target_os = "linux")]
             authentication: authentication::Slot::default(),
             #[cfg(target_os = "linux")]
+            text_recheck: std::sync::OnceLock::new(),
+            #[cfg(target_os = "linux")]
             navigation: header_navigation::Slot::default(),
         }))
     }
@@ -552,8 +556,8 @@ impl Operation {
         {
             let owner = self.approval.owner.upgrade().ok_or_else(denied)?;
             let store = owner.store_guard()?;
-            let ready = self.data.lock().map_err(|_| denied())?.is_some();
-            self.verify_bound_receipt(&store, ready)?;
+            let data = self.data.lock().map_err(|_| denied())?;
+            self.verify_observed_receipt(&store, data.as_ref())?;
         }
         Ok(())
     }

@@ -146,7 +146,7 @@ impl OrchestrationService {
                 approval.access.worker(actor)?;
                 let mut data=op.data.lock().map_err(|_|denied())?;
                 if op.stop.is_cancelled()||op.expires<=now_ms(){return Err(denied());}
-                op.verify_bound_receipt(s,data.is_some())?;
+                op.verify_observed_receipt(s,data.as_ref())?;
                 #[cfg(target_os="linux")]
                 if data.is_some() {
                     op.authentication.check_delivery(&op,s,true)?;

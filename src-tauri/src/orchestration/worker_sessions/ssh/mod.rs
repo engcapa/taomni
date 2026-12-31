@@ -125,6 +125,9 @@ pub(super) fn reading_id(review: &Review) -> super::Result<String> {
     }
     review.check()?;
     let store = owner.store_guard()?;
+    if op.data.lock().map_err(|_| super::denied())?.is_some() {
+        return Err(super::denied());
+    }
     op.verify_bound_receipt(&store, false)?;
     Ok(op.id.clone())
 }

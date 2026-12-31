@@ -26,7 +26,8 @@ pub(super) fn phase(
         "SELECT EXISTS(SELECT 1 FROM worker_session_receipts r JOIN audit_log a USING(operation_id)
          WHERE r.operation_id=?1 AND r.generation=?2 AND r.task_id=?3 AND r.dispatch_id=?4
            AND r.epoch=?5 AND r.action=?6 AND r.target_digest=?7 AND r.state=?8
-           AND r.expires_at=?9 AND r.started_at<=?10 AND r.expires_at>?10
+           AND r.expires_at=?9 AND r.started_at<=r.updated_at AND r.updated_at<=?10
+           AND r.expires_at-r.started_at<=90000 AND r.expires_at>?10
            AND a.actor='desktop:main' AND a.policy=?11 AND a.decision='confirmed'
            AND a.result=?12 AND a.created_at=r.started_at
            AND (SELECT count(*) FROM audit_log WHERE operation_id=r.operation_id)=1
@@ -110,6 +111,37 @@ pub(super) fn accepted(op: &Operation, s: &OrchestrationStore, proof: &Proof) ->
 }
 
 impl Slot {
+    pub(in crate::orchestration::worker_sessions) fn pending(
+        &self,
+        op: &Operation,
+        store: &OrchestrationStore,
+    ) -> Result<bool> {
+        let slot = self.0.lock().map_err(|_| denied())?;
+        match &*slot {
+            State::Waiting { round, sender, .. }
+                if round.current(now_ms()) && !sender.is_closed() =>
+            {
+                phase(op, store, PENDING, None)?;
+            }
+            State::Submitted(proof) if proof.round.current(now_ms()) => {
+                op.approval
+                    .owner
+                    .upgrade()
+                    .ok_or_else(denied)?
+                    .with_owner_subscription(&proof.subscription, || Ok(()))?;
+                phase(op, store, SUBMITTING, Some(proof))?;
+            }
+            State::Initial => return Ok(false),
+            State::Verified(_) => {
+                drop(slot);
+                self.check_delivery(op, store, false)?;
+                return Ok(false);
+            }
+            _ => return Err(denied()),
+        }
+        Ok(true)
+    }
+
     pub(in crate::orchestration::worker_sessions) fn check_delivery(
         &self,
         op: &Operation,

@@ -3,6 +3,27 @@
 use super::{Operation, OrchestrationStore, Result, Scope, denied, now_ms};
 
 impl Operation {
+    // Status and the cancellation watchdog observe the whole lifecycle.
+    // A valid intermediate approval is never a permit to log in or publish.
+    pub(super) fn verify_observed_receipt(
+        &self,
+        store: &OrchestrationStore,
+        data: Option<&super::Projection>,
+    ) -> Result<()> {
+        #[cfg(target_os = "linux")]
+        match self.approval.access.scope {
+            Scope::SshRevision if data.is_none() => {
+                if self.authentication.pending(self, store)? {
+                    return Ok(());
+                }
+                return self.verify_receipt_pair(store, false);
+            }
+            Scope::SftpPublicText => return self.observe_text(store, data),
+            _ => {}
+        }
+        self.verify_bound_receipt(store, data.is_some())
+    }
+
     pub(super) fn verify_bound_receipt(
         &self,
         store: &OrchestrationStore,
@@ -27,6 +48,15 @@ impl Operation {
         if access.scope.worktree_selection() {
             review.selected()?.operation(&self.id)?;
             return self.verify_receipt_pair(store, ready);
+        }
+        #[cfg(target_os = "linux")]
+        if !ready {
+            if access.scope == Scope::SftpPublicText {
+                return self.verify_text_read(store);
+            }
+            if access.scope == Scope::SshRevision && self.authentication.pending(self, store)? {
+                return Err(denied());
+            }
         }
         if access.scope == Scope::PublicDirectory || access.scope.remote_comparison() {
             return self.verify_receipt_pair(store, ready);

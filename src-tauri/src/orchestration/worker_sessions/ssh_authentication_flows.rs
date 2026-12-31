@@ -381,3 +381,35 @@ async fn r746_reopening_the_main_window_never_inherits_an_earlier_factor_decisio
         assert!(op.publish(Projection::RevisionMatch(true)).is_err());
     }
 }
+
+#[tokio::test]
+async fn r1586_factor_wait_allows_status_but_never_reopens_a_credential_read() {
+    for submit in [false, true] {
+        let f = fixture();
+        let (op, _key, _waiting, view) = begin(&f);
+        if submit {
+            apply(&f, consent(&f, &view)).unwrap();
+        }
+        let status = json!({"action":"session.get","operationId":op.id});
+        assert_eq!(f.invoke(status.clone()).result.unwrap()["state"], "reading");
+        op.ensure_current().unwrap();
+        assert!(ssh::reading_id(&op.approval).is_err());
+        assert!(op.publish(Projection::RevisionMatch(true)).is_err());
+        assert_eq!(
+            f.owner
+                .store_guard()
+                .unwrap()
+                .conn
+                .execute(
+                    "UPDATE audit_log SET result='reading' WHERE operation_id=?1",
+                    [&op.id]
+                )
+                .unwrap(),
+            1
+        );
+        assert!(op.ensure_current().is_err());
+        assert!(ssh::reading_id(&op.approval).is_err());
+        assert!(!f.invoke(status).ok);
+        assert!(!f.invoke(read(&op)).ok);
+    }
+}

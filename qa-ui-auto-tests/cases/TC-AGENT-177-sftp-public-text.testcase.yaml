@@ -717,6 +717,9 @@ verification:
       both themes and locales, font-size endpoints, keyboard traversal, Space, Escape, return focus and IME during proxy edits.
       Check AppKit and native shortcut delivery separately.
   native:
+  - check: Keep session status readable across the text review without granting a new credential exchange
+    method: external
+    reason: On the matching Linux QA host observe only reading while the body is held and after the second decision. Do not reopen the connection before that exact decision is taken. Remove or alter its receipt during the independent read and confirm that neither the text nor a ready response is delivered. Verify unchanged text can be collected once with both approvals.
   - check: Withdraw a public text operation between metadata and content reads. No text may be claimed or transferred.
     method: external
     reason: Check on a restricted hosted Linux connection with the matching desktop, CLI, task, audit and Vault session.

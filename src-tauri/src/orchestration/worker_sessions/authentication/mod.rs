@@ -183,6 +183,23 @@ pub(super) struct Answer {
 }
 
 impl Answer {
+    // Once submitted the primary audit is no longer in the reading phase.
+    // Only this exact challenge can validate an answer for this connection.
+    pub(super) async fn recheck(&self) -> std::result::Result<(), Failure> {
+        let op = self.op.clone();
+        let proof = self.proof.clone();
+        tokio::task::spawn_blocking(move || {
+            if !Arc::ptr_eq(&resolve(&op.approval)?, &op) {
+                return Err(denied());
+            }
+            op.approval.check()?;
+            current(&op, &proof)
+        })
+        .await
+        .map_err(|_| Failure::Revoked)?
+        .map_err(|_| Failure::Revoked)
+    }
+
     pub(super) fn fresh(&self) -> bool {
         let now = now_ms();
         self.proof.round.current(now)

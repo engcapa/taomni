@@ -107,7 +107,8 @@ impl Operation {
             "SELECT EXISTS(SELECT 1 FROM worker_session_receipts r JOIN audit_log a USING(operation_id)
              WHERE r.operation_id=?1 AND r.generation=?2 AND r.task_id=?3 AND r.dispatch_id=?4
                 AND r.epoch=?5 AND r.action=?6 AND r.target_digest=?7 AND r.state=?8
-                AND r.expires_at=?9 AND r.started_at<=?10 AND r.expires_at>?10
+                AND r.expires_at=?9 AND r.started_at<=r.updated_at AND r.updated_at<=?10
+                AND r.expires_at-r.started_at<=90000 AND r.expires_at>?10
                 AND a.actor='desktop:main' AND a.policy=?11 AND a.decision='confirmed'
                 AND a.result=?12 AND a.created_at=r.started_at
                 AND (SELECT COUNT(*) FROM audit_log WHERE operation_id=?1)=1
@@ -146,6 +147,41 @@ impl Operation {
         Ok(())
     }
 
+    // After taking the first body, only its validated, one-time decision
+    // remains with the operation. The second connection must prove it again.
+    pub(super) fn verify_text_read(&self, s: &OrchestrationStore) -> Result<()> {
+        if let Some(auth) = self.text_recheck.get() {
+            self.input(s, CHECKING)?;
+            self.authorized(s, auth)
+        } else {
+            self.input(s, "reading")
+        }
+    }
+
+    pub(super) fn observe_text(
+        &self,
+        s: &OrchestrationStore,
+        data: Option<&Projection>,
+    ) -> Result<()> {
+        let Some(value) = data else {
+            return self.verify_text_read(s);
+        };
+        let Projection::PublicText(text) = value else {
+            return Err(denied());
+        };
+        if !text.belongs_to(&self.approval) {
+            return Err(denied());
+        }
+        if self.text_recheck.get().is_some() {
+            return self.public_text_current(s, value, true);
+        }
+        if text.held_for(&self.id) {
+            return self.input(s, PREVIEW);
+        }
+        self.input(s, CHECKING)?;
+        self.authorized(s, text.authorization(&self.id, false).ok_or_else(denied)?)
+    }
+
     pub(super) fn public_text_current(
         &self,
         s: &OrchestrationStore,
@@ -159,7 +195,11 @@ impl Operation {
         if !text.belongs_to(&self.approval) {
             return Err(denied());
         }
-        self.authorized(s, text.authorization(&self.id, true).ok_or_else(denied)?)
+        let auth = text.authorization(&self.id, true).ok_or_else(denied)?;
+        if self.text_recheck.get() != Some(auth) {
+            return Err(denied());
+        }
+        self.authorized(s, auth)
     }
 
     pub(super) fn hold_public_text(&self, projection: Projection) -> Result<()> {
@@ -203,6 +243,9 @@ impl Operation {
             };
             self.input(&s, CHECKING)?;
             self.authorized(&s, authorized)?;
+            self.text_recheck
+                .set(authorized.clone())
+                .map_err(|_| denied())?;
             let Some(Projection::PublicText(item)) = data.take() else {
                 return Err(denied());
             };

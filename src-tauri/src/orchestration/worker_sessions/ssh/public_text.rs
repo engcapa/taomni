@@ -94,6 +94,7 @@ async fn consume(
     Ok(Zeroizing::new(text.to_owned()))
 }
 
+#[derive(Clone, PartialEq, Eq)]
 pub(in crate::orchestration::worker_sessions) struct Authorization {
     pub(in crate::orchestration::worker_sessions) proof: String,
     pub(in crate::orchestration::worker_sessions) at: i64,
@@ -261,6 +262,10 @@ impl Text {
             authorization: Authorization { proof, at },
         };
         self.authorization(op, false).ok_or_else(sessions::denied)
+    }
+
+    pub(in crate::orchestration::worker_sessions) fn held_for(&self, op: &str) -> bool {
+        matches!(&self.state, Stage::Held { operation, .. } if operation == op)
     }
 
     pub(in crate::orchestration::worker_sessions) fn authorization(

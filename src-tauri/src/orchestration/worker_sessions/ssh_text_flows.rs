@@ -469,3 +469,37 @@ async fn r731_a_pinned_public_body_cannot_echo_the_private_session_or_actual_vau
         assert_eq!(history(&f), "failed");
     }
 }
+
+#[tokio::test]
+async fn r1587_status_does_not_grant_a_second_read_or_release_a_held_body() {
+    let f = fixture();
+    let (op, view) = stage(&f).await;
+    op.ensure_current().unwrap();
+    assert!(ssh::reading_id(&op.approval).is_err());
+    f.remote_request(handoff(&view)).unwrap();
+    op.ensure_current().unwrap();
+    assert!(ssh::reading_id(&op.approval).is_err());
+    let held = op.take_authorized_text().unwrap().unwrap();
+    status(&f, &op, "reading");
+    assert_eq!(ssh::reading_id(&op.approval).unwrap(), op.id);
+    assert!(!f.invoke(read(&op)).ok);
+    let fresh = held
+        .checked(&op.id, &op.approval, capture(&op, 400).await)
+        .unwrap();
+    assert_eq!(
+        f.owner
+            .store_guard()
+            .unwrap()
+            .conn
+            .execute(
+                "DELETE FROM audit_log WHERE policy='worker.session.sftp.text.handoff.v1'",
+                []
+            )
+            .unwrap(),
+        1
+    );
+    assert!(ssh::reading_id(&op.approval).is_err());
+    assert!(op.ensure_current().is_err());
+    assert!(op.publish(fresh).is_err());
+    assert!(!f.invoke(read(&op)).ok);
+}

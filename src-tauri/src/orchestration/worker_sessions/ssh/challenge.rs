@@ -51,7 +51,7 @@ pub(super) async fn complete(
         return Err(Permissions);
     }
     let mut answer = super::super::authentication::respond(review.clone(), checked.clone()).await?;
-    current(review).await?;
+    answer.recheck().await?;
     if !answer.fresh() || !checked.load(Ordering::Acquire) {
         return Err(Revoked);
     }
