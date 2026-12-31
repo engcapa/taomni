@@ -2,6 +2,9 @@
 //! personal ceilings. All non-paying identities retain independent proofs.
 use super::*;
 
+#[path = "subscription_return_choice_tests.rs"]
+mod choice;
+
 fn mixed(count: usize) -> Joint {
     let f = with_payers(true, count);
     let d = &f.d;

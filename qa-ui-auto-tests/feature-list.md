@@ -17315,6 +17315,42 @@ controls:
   selector: '[data-testid="fleet-limited-hint"]'
   kind: display
   optional: true
+- id: fleet-omit-return-1
+  selector: '[data-testid="fleet-omit-return-1"]'
+  kind: interactive
+  optional: true
+- id: fleet-omit-return-2
+  selector: '[data-testid="fleet-omit-return-2"]'
+  kind: interactive
+  optional: true
+- id: fleet-omit-return-3
+  selector: '[data-testid="fleet-omit-return-3"]'
+  kind: interactive
+  optional: true
+- id: fleet-omit-return-4
+  selector: '[data-testid="fleet-omit-return-4"]'
+  kind: interactive
+  optional: true
+- id: fleet-omit-return-5
+  selector: '[data-testid="fleet-omit-return-5"]'
+  kind: interactive
+  optional: true
+- id: fleet-omit-return-6
+  selector: '[data-testid="fleet-omit-return-6"]'
+  kind: interactive
+  optional: true
+- id: fleet-check-returns
+  selector: '[data-testid="fleet-check-returns"]'
+  kind: interactive
+  optional: true
+- id: fleet-return-capacity
+  selector: '[data-testid="fleet-return-capacity"]'
+  kind: display
+  optional: true
+- id: fleet-omitted-returns
+  selector: '[data-testid="fleet-omitted-returns"]'
+  kind: display
+  optional: true
 - id: fleet-limited-readmit-group
   selector: '[data-testid="fleet-limited-readmit-group"]'
   kind: interactive
@@ -25447,6 +25483,8 @@ R217–R220 `TC-AGENT-013`、`TC-AGENT-036` 分别登记私有快照替换、中
 R190–R193 `TC-AGENT-013` 关联实际驻留续租和更换登录的配套 CLI 用例。`TC-AGENT-050`、`TC-AGENT-051`、`TC-AGENT-061` 分别要求独立核对双受众、原审批期限和终端撤权。
 
 R815 的 TC-AGENT-035 R12 要求暂停归档来源的计划后首次读取即显示原限额、已付、预留与未知金额。
+
+R1286–R1290 的 TC-AGENT-288 核对部分回归、旧确认撤销、剩余余额相差一纳美元、重查、取消及缺失回执。真实账单、权限撤销和事务回滚另验。
 
 R1281–R1285 的 TC-AGENT-287 验证 ACP 失联记录与当前计数分开、槽位保留、暂停控制和切换任务时清空历史。Linux 真进程、成对 CLI、数据库重开、Vault 和多窗口需独立托管验收。
 

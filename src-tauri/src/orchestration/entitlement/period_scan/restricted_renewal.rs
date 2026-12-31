@@ -365,7 +365,7 @@ impl Offer {
         view["validUntilMs"] = json!(self.until);
     }
 
-    fn commit(self, owner: &OrchestrationService, lease: &Lease) -> Result<Value> {
+    fn replay(&self, owner: &OrchestrationService, lease: &Lease) -> Result<Self> {
         let mut scan = Batch::review(owner, lease, self.intent.clone(), self.predecessor.clone())?;
         if !scan.valid_total() {
             return Err(changed());
@@ -376,13 +376,14 @@ impl Offer {
             }
         }
         let snapshot = scan.verify(owner, lease, &self.intent)?;
-        let fresh = Self::prepare(
+        let mut fresh = Self::prepare(
             owner,
             lease,
             self.intent.clone(),
             self.terms.clone(),
             &snapshot,
         )?;
+        self.reapply_selection(&mut fresh)?;
         if fresh.review != self.review
             || self.predecessor != fresh.predecessor
             || self.members != fresh.members
@@ -395,6 +396,11 @@ impl Offer {
         {
             return Err(changed());
         }
+        Ok(fresh)
+    }
+
+    fn commit(self, owner: &OrchestrationService, lease: &Lease) -> Result<Value> {
+        let fresh = self.replay(owner, lease)?;
         owner.commit_admitted(COMMAND, lease.epoch, |s| {
             lease.check(owner)?;
             let now = now_ms();
@@ -516,6 +522,13 @@ pub(in crate::orchestration::billing_receipts::entitlement) fn execute(
                 return Err(changed());
             }
             return Ok(json!({"status":"cancelled","ticket":ticket}));
+        }
+        Operation::NarrowReadmission {
+            ticket,
+            review,
+            readmitted_accounts,
+        } => {
+            return returning::narrow(owner, epoch, ticket, review, readmitted_accounts);
         }
         Operation::Confirm { ticket, .. } => {
             let (lease, Phase::Review(offer)) = queue.take(

@@ -4029,6 +4029,15 @@
 - `[data-testid="fleet-limited-amount"]` — interactive [optional] — F-WS-6.fleet-limited-amount
 - `[data-testid="fleet-limited-end"]` — interactive [optional] — F-WS-6.fleet-limited-end
 - `[data-testid="fleet-limited-hint"]` — display [optional] — F-WS-6.fleet-limited-hint
+- `[data-testid="fleet-omit-return-1"]` — interactive [optional] — F-WS-6.fleet-omit-return-1
+- `[data-testid="fleet-omit-return-2"]` — interactive [optional] — F-WS-6.fleet-omit-return-2
+- `[data-testid="fleet-omit-return-3"]` — interactive [optional] — F-WS-6.fleet-omit-return-3
+- `[data-testid="fleet-omit-return-4"]` — interactive [optional] — F-WS-6.fleet-omit-return-4
+- `[data-testid="fleet-omit-return-5"]` — interactive [optional] — F-WS-6.fleet-omit-return-5
+- `[data-testid="fleet-omit-return-6"]` — interactive [optional] — F-WS-6.fleet-omit-return-6
+- `[data-testid="fleet-check-returns"]` — interactive [optional] — F-WS-6.fleet-check-returns
+- `[data-testid="fleet-return-capacity"]` — display [optional] — F-WS-6.fleet-return-capacity
+- `[data-testid="fleet-omitted-returns"]` — display [optional] — F-WS-6.fleet-omitted-returns
 - `[data-testid="fleet-limited-readmit-group"]` — interactive [optional] — F-WS-6.fleet-limited-readmit-group
 - `[data-testid="fleet-limited-readmit-paid"]` — interactive [optional] — F-WS-6.fleet-limited-readmit-paid
 - `[data-testid="fleet-limited-readmit"]` — interactive [optional] — F-WS-6.fleet-limited-readmit

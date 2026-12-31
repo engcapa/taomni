@@ -22,6 +22,7 @@ type Selection = { exitingAccounts?: string[]; voluntaryPayers?: string[]; combi
 export type Rebuild = IndependentTarget & Selection & { readmitUnused?: true; readmitInactive?: true; readmitGroup?: true; terms: Terms; evidence: IndependentEvidence; turns: number };
 export type RestrictedReview = PeriodProgress & Selection & {
   review: string; terms: Terms; validUntilMs: number; consents: Consent[];
+  parent?: { review: string; consents: Consent[] };
 };
 type Page = PeriodProgress & Omit<IndependentTarget, "runId"> & {
   status: string; target: { runId: string }; terms: Terms; limit: number;
@@ -31,6 +32,7 @@ type Receipt<T> = Selection & Pick<RestrictedReview, "review" | "terms" | "ticke
   exhaustedPayers?: IndependentEvidence["exhaustedPayers"];
   readmittedAccount?: string;
   readmittedAccounts?: string[];
+  groupReview?: string;
   retireExpiredPayers?: true; retireLapsed?: true; retireInactive?: true; retireUnused?: true; previousFunding?: string; previousAccounts?: number;
   status: "applied"; operationId: string; scopeKey: string; renewalReview: string; budget: T;
 };
@@ -264,8 +266,70 @@ export async function inspectRestricted(generation: string, source: Rebuild, pre
     ...voluntary, ...(exits ? { exitingAccounts: [...exits] } : {}), ...(mixed ? { combinedExit: true } : {}) } };
 }
 
+export function returningAliases(offer: RestrictedReview) {
+  return offer.consents.flatMap((row) => row.type === "readmit" || row.type === "readmitInactive"
+    ? [row.original.accountAlias] : []);
+}
+
+// Reuse the original rows, including every retained payer. A renderer may
+// request fewer returning accounts but never supply new balances or terms.
+function selectedRows(offer: RestrictedReview, names: string[]) {
+  return offer.consents.filter((row) => (row.type !== "readmit" && row.type !== "readmitInactive")
+    || names.includes(row.original.accountAlias));
+}
+
+export function returnCapacity(offer: RestrictedReview, names: string[]) {
+  return selectedRows(offer, names).reduce((sum, row) => {
+    switch (row.type) {
+      case "continue": case "carry": return sum + BigInt(row.remainingNano);
+      case "readmitInactive": return sum + BigInt(row.original.earlier.remainingNano);
+      case "readmit": return sum + BigInt(row.original.limitNano);
+      default: throw new Error();
+    }
+  }, 0n);
+}
+
+function mayNarrow(source: Rebuild, offer: RestrictedReview, names: string[]) {
+  if (!source.readmitGroup || Object.hasOwn(offer, "parent") || !permitted(source, offer)
+    || !Array.isArray(names) || !names.length) return false;
+  const original = returningAliases(offer);
+  return names.length < original.length && identical(original.filter((key) => names.includes(key)), names)
+    && returnCapacity(offer, names) >= BigInt(offer.terms.limitNano);
+}
+
+function approvedReview(source: Rebuild, offer: RestrictedReview) {
+  if (!Object.hasOwn(offer, "parent")) return permitted(source, offer);
+  const { parent, ...current } = offer;
+  if (!parent || !fields(parent, 2) || !digest(parent.review) || !Array.isArray(parent.consents)
+    || !digest(current.review) || current.review === parent.review || current.review === source.evidence.previousFunding
+    || !Array.isArray(current.consents) || current.consents.some((row) => !row)) return false;
+  const full = { ...current, review: parent.review, consents: parent.consents };
+  const names = returningAliases(current);
+  return mayNarrow(source, full, names) && identical(selectedRows(full, names), current.consents)
+    && !full.consents.some((c) => c.reference === current.review || ("original" in c && c.original.sourceReview === current.review));
+}
+
+export async function narrowRestricted(generation: string, source: Rebuild, offer: RestrictedReview, names: string[]): Promise<RestrictedReview> {
+  if (!generation || !validSource(source) || !mayNarrow(source, offer, names)) throw new Error();
+  const selected = [...names];
+  const reply = await request<{
+    status: string; ticket: string; review: string; groupReview: string;
+    readmittedAccounts: string[]; terms: Terms; consents: Consent[]; validUntilMs: number;
+  }>(generation, {
+    type: "narrowReadmission", ticket: offer.ticket, review: offer.review, readmittedAccounts: selected,
+  });
+  if (!fields(reply, 8) || reply.status !== "narrowed" || reply.ticket !== offer.ticket
+    || reply.groupReview !== offer.review || !identical(reply.readmittedAccounts, selected)
+    || !same(reply.terms, offer.terms) || reply.validUntilMs !== offer.validUntilMs
+    || !identical(reply.consents, selectedRows(offer, selected))) throw new Error();
+  const reduced = { ...offer, review: reply.review, consents: reply.consents,
+    parent: { review: offer.review, consents: offer.consents } };
+  if (!validSource(source) || !approvedReview(source, reduced)) throw new Error();
+  return reduced;
+}
+
 export async function confirmRestricted<T>(generation: string, source: Rebuild, offer: RestrictedReview) {
-  if (!generation || !validSource(source) || !permitted(source, offer)) throw new Error();
+  if (!generation || !validSource(source) || !approvedReview(source, offer)) throw new Error();
   const { ticket, terms, review, consents } = offer;
   const { scopeKey, renewalReview } = source;
   const previousFunding = source.evidence.previousFunding;
@@ -275,14 +339,16 @@ export async function confirmRestricted<T>(generation: string, source: Rebuild, 
   const retireInactive = !!source.evidence.inactiveAccounts;
   const retireUnused = !!source.evidence.unusedAccounts;
   const mixed = !!source.exitingAccounts && (retireLapsed || retireInactive || retireUnused);
-  const names = consents.flatMap((c) => c.type === "readmit" || c.type === "readmitInactive" ? [c.original.accountAlias] : []);
-  const readmitted = names.length === 1 ? names[0] : undefined;
+  const names = returningAliases(offer);
+  const readmitted = !source.readmitGroup && names.length === 1 ? names[0] : undefined;
+  const groupReview = offer.parent?.review;
   const group = source.readmitGroup ? names : undefined;
   const r = await request<Receipt<T>>(generation, {
     type: "confirm", ticket, terms, review, consents, scopeKey, renewalReview, confirmed: true, restrictDispatch: true,
     ...(previousFunding ? { previousFunding } : {}),
     ...(readmitted ? { readmittedAccount: readmitted } : {}),
     ...(group ? { readmittedAccounts: group } : {}),
+    ...(groupReview ? { groupReview } : {}),
     ...(previousAccounts ? { previousAccounts } : {}),
     ...(source.exitingAccounts ? { exitingAccounts: source.exitingAccounts } : {}),
     ...(source.voluntaryPayers ? { voluntaryPayers: source.voluntaryPayers } : {}),
@@ -294,7 +360,9 @@ export async function confirmRestricted<T>(generation: string, source: Rebuild, 
     ...(source.evidence.endedPayers ? { endedPayers: source.evidence.endedPayers } : {}),
   });
   if (!fields(r, (source.evidence.expiredRoster ? 15 : mixed ? 14 : retireExpiredPayers ? 13 : source.exitingAccounts || retireInactive || retireUnused || retireLapsed ? 12 : previousAccounts ? 11 : previousFunding ? 10 : 9)
-    + Number(!!source.voluntaryPayers) + Number(!!source.evidence.endedPayers) + Number(!!source.evidence.exhaustedPayers) + Number(names.length > 0))
+    + Number(!!source.voluntaryPayers) + Number(!!source.evidence.endedPayers) + Number(!!source.evidence.exhaustedPayers) + Number(names.length > 0)
+    + Number(!!groupReview))
+    || Object.hasOwn(r, "groupReview") !== !!groupReview || r.groupReview !== groupReview
     || Object.hasOwn(r, "readmittedAccounts") !== !!group || !identical(r.readmittedAccounts, group)
     || Object.hasOwn(r, "readmittedAccount") !== !!readmitted || r.readmittedAccount !== readmitted
     || Object.hasOwn(r, "exhaustedPayers") !== !!source.evidence.exhaustedPayers

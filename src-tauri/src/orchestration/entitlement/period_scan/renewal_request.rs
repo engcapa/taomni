@@ -127,6 +127,11 @@ pub(in crate::orchestration::billing_receipts::entitlement) enum Operation {
         exiting_accounts: Vec<String>,
         terms: Terms,
     },
+    NarrowReadmission {
+        ticket: String,
+        review: String,
+        readmitted_accounts: Vec<String>,
+    },
     Advance {
         ticket: String,
         checked: usize,
@@ -164,6 +169,8 @@ pub(in crate::orchestration::billing_receipts::entitlement) enum Operation {
         readmitted_account: Option<String>,
         #[serde(default, deserialize_with = "present_exits")]
         readmitted_accounts: Option<Vec<String>>,
+        #[serde(default, deserialize_with = "present_review")]
+        group_review: Option<String>,
         consents: Vec<Consent>,
         confirmed: bool,
         restrict_dispatch: bool,
@@ -355,6 +362,7 @@ impl Offer {
             combined_exit,
             readmitted_account,
             readmitted_accounts,
+            group_review,
             ..
         } = op
         else {
@@ -364,6 +372,7 @@ impl Offer {
         let retire = previous.and_then(Previous::retirement);
         self.returning
             .confirms(readmitted_account.as_ref(), readmitted_accounts.as_deref())
+            && self.returning.parent_review() == group_review.as_deref()
             && retire.is_some() == !self.unused.is_empty()
             && previous_funding.as_ref() == previous.map(|p| &p.review)
             && *previous_accounts == previous.and_then(Previous::group)

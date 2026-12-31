@@ -1,5 +1,5 @@
-//! The operator chooses the last reduction, never a list of new payers.
-//! A group is an all-or-nothing, ordered suffix of the existing consents.
+//! Recover candidates only from the last verified reduction. A second
+//! review may omit specific candidates but cannot add or reorder members.
 use super::{Consent, Lease, Member, Result, Retirement, Snapshot, Terms, Value, changed, json};
 use crate::orchestration::{
     budget_cycles::restricted::{OriginalFunding, Readmission, Returning},
@@ -11,6 +11,7 @@ use std::collections::BTreeSet;
 pub(super) struct ReturningGroup {
     mode: Option<Readmission>,
     items: Vec<Returning>,
+    choice: Option<Choice>,
 }
 
 impl ReturningGroup {
@@ -57,6 +58,7 @@ impl ReturningGroup {
             })?;
         Ok(Self {
             mode: Some(mode),
+            choice: None,
             items: candidates,
         })
     }
@@ -100,15 +102,29 @@ impl ReturningGroup {
     }
 
     pub(super) fn include(&self, members: &mut Vec<Member>, scopes: &mut Vec<String>) {
-        for (_, member, scope) in &self.items {
+        for (record, member, scope) in &self.items {
+            if !self.chosen(&record.account_alias) {
+                continue;
+            }
             members.push(member.clone());
             scopes.push(scope.clone());
         }
     }
 
+    fn chosen(&self, alias: &str) -> bool {
+        self.choice
+            .as_ref()
+            .is_none_or(|c| c.aliases.iter().any(|k| k == alias))
+    }
+
+    pub(super) fn parent_review(&self) -> Option<&str> {
+        self.choice.as_ref().map(|c| c.parent.as_str())
+    }
+
     fn aliases(&self) -> Vec<&str> {
         self.items
             .iter()
+            .filter(|(record, _, _)| self.chosen(&record.account_alias))
             .map(|(record, _, _)| record.account_alias.as_str())
             .collect()
     }
@@ -127,6 +143,9 @@ impl ReturningGroup {
     }
 
     pub(super) fn receipt(&self, result: &mut Value) {
+        if let Some(original) = self.parent_review() {
+            result["groupReview"] = json!(original);
+        }
         match self.mode {
             Some(Readmission::Single(_)) => {
                 result["readmittedAccount"] = json!(self.items[0].0.account_alias)
@@ -135,4 +154,109 @@ impl ReturningGroup {
             None => {}
         }
     }
+}
+
+#[derive(PartialEq, Eq)]
+struct Choice {
+    parent: String,
+    aliases: Vec<String>,
+}
+
+impl super::Offer {
+    fn restrict_returns(&mut self, parent: &str, aliases: &[String]) -> Result<()> {
+        let now = super::now_ms();
+        if self.returning.choice.is_some()
+            || self.returning.mode != Some(Readmission::Group)
+            || self.review != parent
+            || now >= self.until
+            || aliases.is_empty()
+            || aliases.len() >= self.returning.items.len()
+        {
+            return Err(changed());
+        }
+
+        // Iterating the original ordered evidence rejects substitutions,
+        // duplicates and permutations without repairing the submitted choice.
+        let mut wanted = aliases.iter().peekable();
+        let mut total = self.members.iter().try_fold(0u128, |sum, payer| {
+            sum.checked_add(payer.capacity()?).ok_or_else(changed)
+        })?;
+        for (record, member, _) in &self.returning.items {
+            if wanted
+                .next_if(|alias| *alias == &record.account_alias)
+                .is_some()
+            {
+                total = total.checked_add(member.capacity()?).ok_or_else(changed)?;
+            }
+        }
+        if wanted.next().is_some() || total < self.terms.check(now)? {
+            return Err(changed());
+        }
+
+        // Retain *all* candidates as evidence for the next replay and both
+        // transactional rechecks. Only selected contributors may grant funds.
+        self.consents.retain(|consent| match consent {
+            Consent::Readmit { original, .. } | Consent::ReadmitInactive { original, .. } => {
+                aliases.contains(&original.account_alias)
+            }
+            _ => true,
+        });
+        if self.consents.len() != self.members.len() + aliases.len() {
+            return Err(changed());
+        }
+        self.returning.choice = Some(Choice {
+            parent: parent.into(),
+            aliases: aliases.to_vec(),
+        });
+        self.review = hex::encode(super::fingerprint(&json!([
+            "taomni.restricted.return-subset.v1",
+            parent,
+            aliases,
+            self.terms,
+            self.consents
+        ])));
+        Ok(())
+    }
+
+    pub(super) fn reapply_selection(&self, fresh: &mut Self) -> Result<()> {
+        if let Some(choice) = &self.returning.choice {
+            fresh.restrict_returns(&choice.parent, &choice.aliases)?;
+        }
+        Ok(())
+    }
+}
+
+pub(super) fn narrow(
+    owner: &super::OrchestrationService,
+    epoch: u64,
+    ticket: &str,
+    review: &str,
+    aliases: &[String],
+) -> Result<Value> {
+    use super::Phase;
+    let queue = &owner.period_scans.restricted;
+    let (lease, Phase::Review(offer)) = queue.take(ticket, epoch, |phase| {
+        matches!(phase, Phase::Review(o) if o.review == review
+            && o.returning.choice.is_none() && o.returning.mode == Some(Readmission::Group))
+    })?
+    else {
+        return Err(changed());
+    };
+    let result = (|| {
+        let mut fresh = offer.replay(owner, &lease)?;
+        fresh.restrict_returns(review, aliases)?;
+        lease.check(owner)?;
+        let reply = json!({
+            "status":"narrowed","ticket":ticket,"groupReview":review,
+            "review":fresh.review,"readmittedAccounts":aliases,
+            "validUntilMs":fresh.until,"terms":fresh.terms,"consents":fresh.consents
+        });
+        let _guard = owner.authority_guard(super::COMMAND, epoch)?;
+        queue.publish(&lease, Phase::Review(Box::new(fresh)))?;
+        Ok(reply)
+    })();
+    if result.is_err() {
+        queue.remove(&lease.id, epoch);
+    }
+    result
 }
