@@ -22,6 +22,7 @@ const failures = {
   inventory: ["orchestration.restartInventory", "orchestration.restartInventoryHelp"],
   saved: ["orchestration.restartSaved", "orchestration.restartSavedHelp"],
   legacy: ["orchestration.restartLegacy", "orchestration.restartLegacyHelp"],
+  rotation: ["orchestration.restartRotation", "orchestration.restartRotationHelp"],
   changed: ["orchestration.restartChanged", "orchestration.restartChangedHelp"],
 } as const;
 

@@ -168,6 +168,7 @@ it("withdraws every permission template while reviewing any restart failure and 
     ["inventory", "Never rename, renumber or fill a gap"],
     ["saved", "Never rebuild a missing copy from live data"],
     ["legacy", "An older journal can lack a digest"],
+    ["rotation", "The old primary must move first"],
     ["changed", "Some changes may already have taken effect"],
   ]) {
     chooseIssue(key);
@@ -188,6 +189,10 @@ it("withdraws every permission template while reviewing any restart failure and 
   chooseIssue("inventory");
   expect(guide()).not.toHaveTextContent("taomni-cli");
   act(() => setLocale("zh-CN"));
+  chooseIssue("rotation");
+  expect(guide()).toHaveTextContent("旧主库应最先移出，新主库应最后发布");
+  expect(guide()).not.toHaveTextContent("taomni-cli");
+  chooseIssue("inventory");
   expect(guide()).toHaveTextContent("按日志顺序核对每个角色和位置");
   fireEvent.keyDown(problem, { key: "Escape", keyCode: 229 });
   expect(problem).toHaveValue("inventory");

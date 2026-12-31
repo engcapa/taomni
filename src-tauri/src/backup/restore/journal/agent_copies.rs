@@ -20,6 +20,10 @@ pub(super) fn save_commit_record(
     commit_record::preserve(root, intent, journal)
 }
 
+#[path = "rotation_evidence.rs"]
+mod rotation_evidence;
+pub(super) use rotation_evidence::RotationEvidence;
+
 const ERROR: &str = "Agent recovery set changed. Recovery files retained.";
 type Result<T> = std::result::Result<T, String>;
 

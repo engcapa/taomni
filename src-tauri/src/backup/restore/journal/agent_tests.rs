@@ -12,6 +12,9 @@ mod journal_member;
 #[path = "previous_rotation_tests.rs"]
 mod previous_rotation;
 
+#[path = "rotation_evidence_tests.rs"]
+mod rotation_evidence;
+
 #[path = "restart_evidence_tests.rs"]
 mod restart_evidence;
 

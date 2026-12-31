@@ -34,12 +34,18 @@ pub(super) fn recover(root: &Path) -> Result<(), String> {
     let copies = layout
         .map(|layout| SavedSet::capture(root, &journal, layout))
         .transpose()?;
+    // A committed journal has no rollback. It can still move an older
+    // compatibility backup and publish up to four numbered Agent files.
+    let rotation = agent_copies::RotationEvidence::capture(root, &journal)?;
     // The original control may have been replaced while large saved
     // members were streamed. Never substitute the current path's bytes.
     Stamp::check_optional(&intent_path, intent.as_ref())?;
     old.recheck(&journal_path)?;
     if let Some(ref set) = copies {
         set.check(&journal.entries)?;
+    }
+    if let Some(ref rotation) = rotation {
+        rotation.check()?;
     }
     let next = inputs.checked(|| {
         crate::runtime::generation::recover_restore(root, journal.profile_generation.as_ref())
@@ -55,6 +61,9 @@ pub(super) fn recover(root: &Path) -> Result<(), String> {
         }
         Stamp::check_optional(&intent_path, intent.as_ref())?;
         old.recheck(&journal_path)?;
+        if let Some(ref rotation) = rotation {
+            rotation.check()?;
+        }
         inputs.checked(|| control::write_json(&journal_path, &journal))?;
         let published = Stamp::capture(&journal_path)?;
         published.verify_serialized(&journal)?;
@@ -65,7 +74,13 @@ pub(super) fn recover(root: &Path) -> Result<(), String> {
     if let Some(copies) = copies {
         rollback_checked(root, &journal, &inputs, &copies)?;
     } else {
+        if let Some(ref rotation) = rotation {
+            rotation.check()?;
+        }
         agent_copies::finish(root, &journal)?;
+        if let Some(ref rotation) = rotation {
+            rotation.check_published(root, &journal)?;
+        }
     }
     // Consume only the two exact controls resolved above. Neither a
     // later appearance nor the loss of an observed control grants cleanup.

@@ -11,6 +11,11 @@ backup::restore::journal::agent_tests::restart_evidence::r1531_original_holes_ex
 backup::restore::journal::agent_tests::restart_evidence::r1531_original_unbound_plugin_journal_changes_nothing_until_repair_then_rotates_once
 backup::restore::journal::agent_tests::restart_evidence::r1531_same_bytes_at_replaced_control_and_saved_names_do_not_preserve_original_identity
 backup::restore::journal::agent_tests::restart_evidence::r1531_unnumbered_legacy_keeps_digestless_previous_data_and_unread_absent_placeholders
+backup::restore::journal::agent_tests::rotation_evidence::r1556_a_first_rotation_has_no_retired_primary_or_inferred_sidecars
+backup::restore::journal::agent_tests::rotation_evidence::r1556_committed_corruption_does_not_rebind_the_generation_or_create_an_archive
+backup::restore::journal::agent_tests::rotation_evidence::r1556_each_commit_interruption_is_resumable_in_the_original_producer_order
+backup::restore::journal::agent_tests::rotation_evidence::r1556_pin_the_three_families_and_absences_through_publication
+backup::restore::journal::agent_tests::rotation_evidence::r1556_valid_bytes_cannot_authorize_a_skipped_move_or_premature_publication
 backup::restore::journal::input_gate::tests::r1521_each_checkpoint_revalidates_the_same_original_before_continuing
 backup::restore::journal::input_gate::tests::r1521_failed_guard_cannot_advance_recovery_or_hide_the_original_failure
 backup::restore::journal::input_gate::tests::r1521_first_restore_keeps_four_explicit_absences_and_sparse_prior_slots_in_order
