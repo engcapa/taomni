@@ -25,7 +25,7 @@ impl ReturningGroup {
         let valid = match mode {
             Readmission::Single(_) => candidates.len() == 1,
             Readmission::Group => (2..=6).contains(&candidates.len()),
-            Readmission::Window(count) => {
+            Readmission::Window(count) | Readmission::Rejoined(count) => {
                 (2..=6).contains(&count) && (2..=6).contains(&candidates.len())
             }
             Readmission::Series(count) => {
@@ -137,6 +137,13 @@ impl ReturningGroup {
         }
     }
 
+    pub(super) fn rejoined_periods(&self) -> Option<usize> {
+        match self.mode {
+            Some(Readmission::Rejoined(count)) => Some(count),
+            _ => None,
+        }
+    }
+
     pub(super) fn parent_review(&self) -> Option<&str> {
         self.choice.as_ref().map(|c| c.parent.as_str())
     }
@@ -154,7 +161,12 @@ impl ReturningGroup {
             (None, None, None) => self.items.is_empty(),
             (Some(Readmission::Single(_)), Some(alias), None) => self.aliases() == [alias.as_str()],
             (
-                Some(Readmission::Group | Readmission::Series(_) | Readmission::Window(_)),
+                Some(
+                    Readmission::Group
+                    | Readmission::Series(_)
+                    | Readmission::Window(_)
+                    | Readmission::Rejoined(_),
+                ),
                 None,
                 Some(aliases),
             ) => self
@@ -174,13 +186,21 @@ impl ReturningGroup {
             Some(Readmission::Single(_)) => {
                 result["readmittedAccount"] = json!(self.items[0].0.account_alias)
             }
-            Some(Readmission::Group | Readmission::Series(_) | Readmission::Window(_)) => {
+            Some(
+                Readmission::Group
+                | Readmission::Series(_)
+                | Readmission::Window(_)
+                | Readmission::Rejoined(_),
+            ) => {
                 result["readmittedAccounts"] = json!(self.aliases());
                 if let Some(depth) = self.reductions() {
                     result["reductions"] = json!(depth);
                 }
                 if let Some(count) = self.reviewed_periods() {
                     result["reviewedPeriods"] = json!(count);
+                }
+                if let Some(count) = self.rejoined_periods() {
+                    result["rejoinedPeriods"] = json!(count);
                 }
             }
             None => {}

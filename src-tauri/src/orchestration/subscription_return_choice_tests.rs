@@ -2,6 +2,8 @@
 //! supplied by the renderer may substitute for the original signed evidence.
 use super::*;
 
+#[path = "subscription_rejoined_tests.rs"]
+mod rejoined;
 #[path = "subscription_return_series_tests.rs"]
 mod series;
 

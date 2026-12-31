@@ -76,6 +76,31 @@ struct MembershipStep {
     approved_at_ms: i64,
     before: usize,
     after: usize,
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "present_reentries"
+    )]
+    rejoined: Option<Vec<Reentry>>,
+}
+
+#[derive(Clone, Deserialize, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct Reentry {
+    account_alias: String,
+    left_steps_back: usize,
+}
+
+fn present_reentries<'de, D: serde::Deserializer<'de>>(
+    d: D,
+) -> std::result::Result<Option<Vec<Reentry>>, D::Error> {
+    let members = Vec::<Reentry>::deserialize(d)?;
+    if !(1..=4).contains(&members.len()) {
+        return Err(serde::de::Error::custom(
+            "expected one to four returning payers",
+        ));
+    }
+    Ok(Some(members))
 }
 
 fn present_periods<'de, D: serde::Deserializer<'de>>(

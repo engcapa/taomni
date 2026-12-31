@@ -242,7 +242,7 @@ export function personalLimitFixture(op: Record<string, unknown>) {
 }
 
 type FullReturn = { retained: bigint; consents: unknown[] };
-let limited: { retainedHistory?: boolean; series?: boolean; full?: FullReturn; returnPayer?: "paid" | "unused" | "all"; exitingAccounts?: string[]; voluntaryPayers?: string[]; group: boolean; header: Header; terms: { limitNano: string; resetAtMs: number } } | undefined;
+let limited: { rejoinedHistory?: boolean; retainedHistory?: boolean; series?: boolean; full?: FullReturn; returnPayer?: "paid" | "unused" | "all"; exitingAccounts?: string[]; voluntaryPayers?: string[]; group: boolean; header: Header; terms: { limitNano: string; resetAtMs: number } } | undefined;
 
 // Model the review only. A signed rollover or managed dispatch requires
 // the real writer and is deliberately unavailable to a browser example.
@@ -258,6 +258,9 @@ export function restrictedFixture(op: Record<string, unknown>, run: Budget, acco
   const returnPayer = op.type === "readmitGroup" ? "all"
     : op.type === "readmitInactive" ? "paid" : op.type === "readmitUnused" ? "unused" : undefined;
   const query = new URLSearchParams(location.search);
+  if (Object.hasOwn(op, "rejoinedPeriods") && (returnPayer !== "all" || op.rejoinedPeriods !== 2
+    || Object.hasOwn(op, "reductions") || Object.hasOwn(op, "reviewedPeriods") || op.previousAccounts !== 2
+    || !query.has("partialReturn"))) throw new Error();
   if (Object.hasOwn(op, "reviewedPeriods") && (returnPayer !== "all" || op.reviewedPeriods !== 2
     || Object.hasOwn(op, "reductions") || !query.has("unchangedGroup"))) throw new Error();
   if (Object.hasOwn(op, "reductions") && (returnPayer !== "all" || op.reductions !== 2 || !query.has("previousCuts"))) throw new Error();
@@ -291,12 +294,13 @@ export function restrictedFixture(op: Record<string, unknown>, run: Budget, acco
         : !["1".repeat(16), "e".repeat(16)].includes(entries[0])))) throw new Error();
     const selected = subset ? { exitingAccounts: (entries as string[]).slice(),
       ...(extra ? { voluntaryPayers: (extra as string[]).slice() } : {}) } : {};
-    limited = { ...selected, retainedHistory: op.reviewedPeriods === 2, series: op.reductions === 2, returnPayer, group: op.type === "recheckGroup" || subset || mixed()
+    limited = { ...selected, rejoinedHistory: op.rejoinedPeriods === 2,
+      retainedHistory: op.reviewedPeriods === 2, series: op.reductions === 2, returnPayer, group: op.type === "recheckGroup" || subset || mixed()
       || (returnPayer !== undefined && op.previousAccounts === 2), header, terms };
     return { ...header, terms, ...selected, ...(combined ? { combinedExit: true } : {}), status: "scanning" };
   }
   if (!limited || op.ticket !== limited.header.ticket) throw new Error();
-  const { header, terms, group, series, retainedHistory, full, exitingAccounts, voluntaryPayers, returnPayer: limitedReturn } = limited;
+  const { header, terms, group, series, retainedHistory, rejoinedHistory, full, exitingAccounts, voluntaryPayers, returnPayer: limitedReturn } = limited;
   limited = undefined;
   if (op.type === "cancel") return { status: "cancelled", ticket: header.ticket };
   const end = Date.UTC(2098, 6, 1);
@@ -314,7 +318,15 @@ export function restrictedFixture(op: Record<string, unknown>, run: Budget, acco
   const paid = new URLSearchParams(window.location.search).has("paidLimit");
   const earlier = paid && header.turns === 1 && new URLSearchParams(window.location.search).has("earlierPaid");
   const after = group ? 2 : 1;
-  const history = retainedHistory ? { reduction: {
+  const view = evidence(header, account, "restricted", group);
+  const history = rejoinedHistory ? { reduction: {
+    stepsBack: 2, closedAtMs: Date.UTC(2019, 10, 1), approvedAtMs: Date.UTC(2019, 10, 2),
+    periods: [
+      { closedAtMs: Date.UTC(2019, 11, 1), approvedAtMs: Date.UTC(2019, 11, 2), before: 1, after: 2,
+        rejoined: [{ accountAlias: view.accounts[1].accountAlias, leftStepsBack: 2 }] },
+      { closedAtMs: Date.UTC(2019, 10, 1), approvedAtMs: Date.UTC(2019, 10, 2), before: 4, after: 1 },
+    ],
+  } } : retainedHistory ? { reduction: {
     stepsBack: 1, closedAtMs: Date.UTC(2019, 11, 1), approvedAtMs: Date.UTC(2019, 11, 2),
     periods: [
       { closedAtMs: Date.UTC(2019, 11, 1), approvedAtMs: Date.UTC(2019, 11, 2), before: after + 2, after },
@@ -347,7 +359,6 @@ export function restrictedFixture(op: Record<string, unknown>, run: Budget, acco
     throw new Error("The retained payer cannot cover this total");
   }
   limited = { group, header, terms, exitingAccounts, voluntaryPayers, returnPayer: limitedReturn };
-  const view = evidence(header, account, "restricted", group);
   const leaving = view.lapsedAccounts ?? view.inactiveAccounts ?? view.unusedAccounts;
   if (leaving && !mixed()) return { ...header, terms, ...view, status: "review", review: "8".repeat(64),
     validUntilMs: end, consents: [

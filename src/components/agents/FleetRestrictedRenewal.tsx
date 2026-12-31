@@ -35,7 +35,9 @@ const time = (n: number) => new Date(n).toISOString();
 export function FleetRestrictedRenewal({ subset, voluntary, generation, source, prior, evidence, turns, live, close, onRenewed }: Props) {
   const t = useT();
   const [depth, setDepth] = useState("");
-  const [retained, setRetained] = useState(false);
+  const [interval, setIntervalMode] = useState<"strict" | "retained" | "rejoined">("strict");
+  const retained = interval === "retained";
+  const rejoined = interval === "rejoined";
   const [omitted, setOmitted] = useState<string[]>([]);
   const [leaving, setLeaving] = useState<string[]>([]);
   const [amount, setAmount] = useState("");
@@ -76,8 +78,8 @@ export function FleetRestrictedRenewal({ subset, voluntary, generation, source, 
   const selectionReady = (!subset && !mandatory.length) || (subset && !!evidence.payerHistory
     && exitingAccounts.length > 0 && exitingAccounts.length < evidence.accounts.length && allSelected
     && (allowExtra || !extras.length));
-  const maxReductions = retained ? 6 : 7 - evidence.accounts.length;
-  const validDepth = (!retained && !depth)
+  const maxReductions = interval !== "strict" ? 6 : 7 - evidence.accounts.length;
+  const validDepth = (interval === "strict" && !depth)
     || (readmit === "group" && /^[2-6]$/.test(depth) && Number(depth) <= maxReductions);
   const valid = validDepth && (!readmit || mayReadmit) && selectionReady && !!limitNano && resetAtMs > Date.now() && resetAtMs <= until;
   const deadline = Math.min(until, offer?.expiresAtMs ?? progress?.expiresAtMs ?? Infinity,
@@ -151,7 +153,8 @@ export function FleetRestrictedRenewal({ subset, voluntary, generation, source, 
       : readmit === "unused" ? { readmitUnused: true as const } : {};
     const selected = { ...source, ...returning, terms: { limitNano, resetAtMs }, turns, evidence,
       ...(readmit === "group" && depth
-        ? retained ? { reviewedPeriods: Number(depth) } : { reductions: Number(depth) }
+        ? rejoined ? { rejoinedPeriods: Number(depth) }
+          : retained ? { reviewedPeriods: Number(depth) } : { reductions: Number(depth) }
         : {}),
       ...(subset ? { exitingAccounts } : {}),
       ...(optional.length ? { voluntaryPayers: optional } : {}) };
@@ -289,9 +292,13 @@ export function FleetRestrictedRenewal({ subset, voluntary, generation, source, 
   const timeline = offer?.consents.flatMap((item) =>
     item.type === "readmit" || item.type === "readmitInactive" ? [item.original.reduction?.periods] : [])[0];
   const series = timeline ? timeline.map((step, index) =>
-    t(step.after === step.before ? "orchestration.limitedPeriodSame" : "orchestration.limitedPeriodChange", {
+    t(step.rejoined ? "orchestration.limitedRejoinedChange"
+      : step.after === step.before ? "orchestration.limitedPeriodSame" : "orchestration.limitedPeriodChange", {
       step: index + 1, close: time(step.closedAtMs), approved: time(step.approvedAtMs),
       before: step.before, after: step.after,
+      accounts: step.rejoined?.map((row) => t("orchestration.limitedRejoinedMember", {
+        name: row.accountAlias, step: row.leftStepsBack,
+      })).join(", ") ?? "",
     })).join(" ") : review?.selected.reductions ? t("orchestration.limitedReductionSummary", {
     count: review.selected.reductions,
   }) : "";
@@ -395,21 +402,26 @@ export function FleetRestrictedRenewal({ subset, voluntary, generation, source, 
           disabled={!!readmit && readmit !== "group"} checked={readmit === "group"}
           onChange={(e) => {
             setDepth("");
-            setRetained(false);
+            setIntervalMode("strict");
             setReadmit(e.target.checked ? "group" : undefined);
           }} />
         <span>{t("orchestration.limitedReadmitGroup")}</span>
       </label>}
       {readmit === "group" && <label className="flex min-h-6 items-start gap-2">
         <input type="checkbox" className="taomni-checkbox" data-testid="fleet-return-retained" checked={retained}
-          onChange={(e) => { setRetained(e.target.checked); setDepth(""); }} />
+          onChange={(e) => { setIntervalMode(e.target.checked ? "retained" : "strict"); setDepth(""); }} />
         <span>{t("orchestration.limitedPeriodChoice")}</span>
       </label>}
+      {readmit === "group" && evidence.accounts.length > 1 && <label className="flex min-h-6 items-start gap-2">
+        <input type="checkbox" className="taomni-checkbox" data-testid="fleet-return-rejoined" checked={rejoined}
+          onChange={(e) => { setIntervalMode(e.target.checked ? "rejoined" : "strict"); setDepth(""); }} />
+        <span>{t("orchestration.limitedRejoinedChoice")}</span>
+      </label>}
       {readmit === "group" && <label className="block">
-        {t(retained ? "orchestration.limitedPeriodDepth" : "orchestration.limitedReductionDepth", { max: maxReductions })}
+        {t(rejoined ? "orchestration.limitedRejoinedDepth" : retained ? "orchestration.limitedPeriodDepth" : "orchestration.limitedReductionDepth", { max: maxReductions })}
         <input data-testid="fleet-return-depth" inputMode="numeric" className="taomni-input w-full"
           autoComplete="off" spellCheck={false} aria-invalid={!validDepth} value={depth} onChange={(e) => setDepth(e.target.value)} />
-        {!validDepth && <span role="alert">{t(retained ? "orchestration.limitedPeriodInvalid"
+        {!validDepth && <span role="alert">{t(interval !== "strict" ? "orchestration.limitedPeriodInvalid"
           : "orchestration.limitedReductionInvalid", { max: maxReductions })}</span>}
       </label>}
       <p data-testid="fleet-limited-hint">{t("orchestration.limitedHint", { time: time(until) })}</p>
@@ -456,7 +468,7 @@ export function FleetRestrictedRenewal({ subset, voluntary, generation, source, 
         {t("orchestration.limitedApply")}
       </Button>
     </>}
-    {stage.step === "failed" && <p role="alert" data-testid="fleet-limited-error">{t(retained ? "orchestration.limitedPeriodFailed" : readmit === "group"
+    {stage.step === "failed" && <p role="alert" data-testid="fleet-limited-error">{t(interval !== "strict" ? "orchestration.limitedPeriodFailed" : readmit === "group"
       ? "orchestration.limitedReadmitGroupFailed" : readmit ? "orchestration.limitedReadmitFailed" : "orchestration.limitedFailed")}</p>}
     {stage.step === "expired" && <p role="alert">{t("orchestration.directExpired")}</p>}
     <Button ref={back} data-testid="fleet-limited-close" disabled={writing.current}

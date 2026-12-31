@@ -17429,6 +17429,10 @@ controls:
   selector: '[data-testid="fleet-return-series"]'
   kind: display
   optional: true
+- id: fleet-return-rejoined
+  selector: '[data-testid="fleet-return-rejoined"]'
+  kind: interactive
+  optional: true
 - id: fleet-return-retained
   selector: '[data-testid="fleet-return-retained"]'
   kind: interactive
@@ -26045,6 +26049,8 @@ R217–R220 `TC-AGENT-013`、`TC-AGENT-036` 分别登记私有快照替换、中
 R190–R193 `TC-AGENT-013` 关联实际驻留续租和更换登录的配套 CLI 用例。`TC-AGENT-050`、`TC-AGENT-051`、`TC-AGENT-061` 分别要求独立核对双受众、原审批期限和终端撤权。
 
 R815 的 TC-AGENT-035 R12 要求暂停归档来源的计划后首次读取即显示原限额、已付、预留与未知金额。
+
+R1406–R1410 的 TC-AGENT-312 核对部分出资人回归后的连续审批、原付款、在册成员、剩余金额和取消。真实多期账本和实际权限仍需托管。
 
 R1401–R1405 的 TC-AGENT-311 复核 Windows 轮换中断后的两代备份，检查四组计数、未移走的旧文件、仅有旧备份以及部分发布的新附属文件。测试单份保护、收回确认与焦点返回。真实 NTFS、离线 CLI 和重启须独立取证。
 

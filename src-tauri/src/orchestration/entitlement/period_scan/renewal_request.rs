@@ -70,6 +70,8 @@ pub(in crate::orchestration::billing_receipts::entitlement) enum Operation {
         reductions: Option<usize>,
         #[serde(default, deserialize_with = "present_reductions")]
         reviewed_periods: Option<usize>,
+        #[serde(default, deserialize_with = "present_reductions")]
+        rejoined_periods: Option<usize>,
         run_id: String,
         scope_key: String,
         renewal_review: String,
@@ -179,6 +181,8 @@ pub(in crate::orchestration::billing_receipts::entitlement) enum Operation {
         reductions: Option<usize>,
         #[serde(default, deserialize_with = "present_reductions")]
         reviewed_periods: Option<usize>,
+        #[serde(default, deserialize_with = "present_reductions")]
+        rejoined_periods: Option<usize>,
         consents: Vec<Consent>,
         confirmed: bool,
         restrict_dispatch: bool,
@@ -342,6 +346,7 @@ impl Operation {
                 previous.readmit = Some(match self {
                     Operation::ReadmitGroup {
                         reductions: Some(count),
+                        rejoined_periods: None,
                         reviewed_periods: None,
                         ..
                     } if (2..=6).contains(count) && *count + *previous_accounts <= 7 => {
@@ -349,6 +354,7 @@ impl Operation {
                     }
                     Operation::ReadmitGroup {
                         reductions: None,
+                        rejoined_periods: None,
                         reviewed_periods: Some(count),
                         ..
                     } if *previous_accounts < 6 && (2..=6).contains(count) => {
@@ -356,9 +362,18 @@ impl Operation {
                     }
                     Operation::ReadmitGroup {
                         reductions: None,
+                        rejoined_periods: None,
                         reviewed_periods: None,
                         ..
                     } if *previous_accounts < 6 => Readmission::Group,
+                    Operation::ReadmitGroup {
+                        reductions: None,
+                        reviewed_periods: None,
+                        rejoined_periods: Some(count),
+                        ..
+                    } if (2..=5).contains(previous_accounts) && (2..=6).contains(count) => {
+                        Readmission::Rejoined(*count)
+                    }
                     Operation::ReadmitInactive { .. } => Readmission::Single(Retirement::Inactive),
                     Operation::ReadmitUnused { .. } => Readmission::Single(Retirement::Unused),
                     _ => return Err(super::invalid()),
@@ -403,6 +418,7 @@ impl Offer {
             group_review,
             reductions,
             reviewed_periods,
+            rejoined_periods,
             ..
         } = op
         else {
@@ -415,6 +431,7 @@ impl Offer {
             && self.returning.parent_review() == group_review.as_deref()
             && self.returning.reductions() == *reductions
             && self.returning.reviewed_periods() == *reviewed_periods
+            && self.returning.rejoined_periods() == *rejoined_periods
             && retire.is_some() == !self.unused.is_empty()
             && previous_funding.as_ref() == previous.map(|p| &p.review)
             && *previous_accounts == previous.and_then(Previous::group)

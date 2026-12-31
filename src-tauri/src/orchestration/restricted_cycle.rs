@@ -32,11 +32,15 @@ pub(in crate::orchestration) enum Readmission {
     Group,
     Series(usize),
     Window(usize),
+    Rejoined(usize),
 }
 
 impl Readmission {
     pub(in crate::orchestration) fn grouped(self) -> bool {
-        matches!(self, Self::Group | Self::Series(_) | Self::Window(_))
+        matches!(
+            self,
+            Self::Group | Self::Series(_) | Self::Window(_) | Self::Rejoined(_)
+        )
     }
 }
 

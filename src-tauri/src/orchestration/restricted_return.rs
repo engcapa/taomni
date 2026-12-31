@@ -1,7 +1,11 @@
-//! Rebuild the exact accounts removed by adjacent decisions. Only an explicit
-//! interval review accepts an intervening period with unchanged membership.
+//! Rebuild the accounts removed by adjacent approvals. A separate interval
+//! review may cross an unchanged roster or an explicitly verified readmission.
 use super::*;
 use crate::orchestration::budget_cycles::restricted::{Readmission, Returning};
+
+#[path = "restricted_rejoined.rs"]
+mod rejoined;
+use rejoined::Reentries;
 
 struct Departed {
     member: Member,
@@ -73,15 +77,11 @@ impl OriginalFunding {
         &self,
         s: &OrchestrationStore,
         allow_retained: bool,
-    ) -> Result<(Self, Vec<Member>)> {
+        allow_return: bool,
+    ) -> Result<(Self, Vec<Member>, Vec<Member>)> {
         let change = self.reduction(s)?;
         let grant: Funding = serde_json::from_str(&change.prior).map_err(|_| reset_required())?;
-        let departed = grant
-            .members
-            .len()
-            .checked_sub(self.members.len())
-            .ok_or_else(reset_required)?;
-        if (departed == 0 && !allow_retained)
+        if (!allow_retained && grant.members.len() <= self.members.len())
             || grant.members.len() > 7
             || grant.amount != change.limit
             || grant.validate(
@@ -98,14 +98,18 @@ impl OriginalFunding {
         }
         grant.verify(s, change.at)?;
         let mut remaining = grant.members.clone();
+        let mut added = Vec::new();
         // Verify continuity by proof, even if the display order changed.
         // The current turn and each earlier opening are verified separately
         // by the ordinary paying-member checks before and inside the close.
         for member in &self.members {
-            let index = remaining
-                .iter()
-                .position(|seen| seen.key == member.key)
-                .ok_or_else(reset_required)?;
+            let Some(index) = remaining.iter().position(|seen| seen.key == member.key) else {
+                if !allow_return {
+                    return Err(reset_required());
+                }
+                added.push(member.clone());
+                continue;
+            };
             let original = remaining.remove(index);
             // A grant may retain a never-used ceiling. The signed terms and
             // complete identity must match, including the absence of payment
@@ -124,7 +128,7 @@ impl OriginalFunding {
             group_digest: hash(&change.prior),
             members: grant.members,
         };
-        Ok((prior, remaining))
+        Ok((prior, remaining, added))
     }
 
     /// Prove that a different payer's later charge was made after this
@@ -154,16 +158,24 @@ impl OriginalFunding {
             group_digest: hash(&json!(grant).to_string()),
             members: grant.members.clone(),
         };
-        for _ in 0..6 {
-            let (prior, removed) = current.predecessor(s, true)?;
-            for original in removed {
+        let mut returns = Reentries::new(&current);
+        let mut found = false;
+        for steps_back in 1..=6 {
+            let (prior, removed, added) = current.predecessor(s, true, true)?;
+            for original in returns.observe(added, removed, steps_back, prior.previous)? {
                 if original.key == key || original.scope == scope {
                     if original.key != key || original.scope != scope || original.end < grant.next {
                         return Ok(false);
                     }
+                    if found {
+                        return Ok(false);
+                    }
                     original.same(s, account)?;
-                    return Ok(true);
+                    found = true;
                 }
+            }
+            if found && returns.complete() {
+                return Ok(true);
             }
             current = prior;
         }
@@ -174,6 +186,7 @@ impl OriginalFunding {
         &self,
         s: &OrchestrationStore,
         mode: Readmission,
+        now: i64,
     ) -> Result<(Vec<Departed>, Option<String>)> {
         let depth = match mode {
             Readmission::Series(count)
@@ -182,23 +195,34 @@ impl OriginalFunding {
                 count
             }
             Readmission::Window(count) if (2..=6).contains(&count) => count,
-            Readmission::Series(_) | Readmission::Window(_) => return Err(reset_required()),
+            Readmission::Rejoined(count)
+                if (2..=6).contains(&count) && (2..=5).contains(&self.members.len()) =>
+            {
+                count
+            }
+            Readmission::Series(_) | Readmission::Window(_) | Readmission::Rejoined(_) => {
+                return Err(reset_required());
+            }
             _ => 1,
         };
-        let interval = matches!(mode, Readmission::Window(_));
+        let rejoined = matches!(mode, Readmission::Rejoined(_));
+        let interval = rejoined || matches!(mode, Readmission::Window(_));
+        let mut returns = Reentries::new(self);
         let mut periods = Vec::new();
         let mut evidence = Vec::new();
         let mut result = Vec::new();
         let mut predecessor = None;
         for steps_back in 1..=depth {
             let current = predecessor.as_ref().unwrap_or(self);
-            let (prior, removed) = current.predecessor(s, interval)?;
+            let (prior, removed, added) = current.predecessor(s, interval, rejoined)?;
+            let removed = returns.observe(added, removed, steps_back, prior.previous)?;
             if interval {
                 periods.push(MembershipStep {
                     closed_at_ms: current.previous,
                     approved_at_ms: current.approved,
                     before: prior.members.len(),
                     after: current.members.len(),
+                    rejoined: None,
                 });
                 // Bind even an approval where nobody left. A subsequent
                 // subset selection must carry the complete original chain.
@@ -233,7 +257,10 @@ impl OriginalFunding {
             return Err(reset_required());
         }
         let chain = if interval {
-            if !periods.iter().any(|step| step.before == step.after) {
+            if rejoined {
+                let run = self.scope.strip_prefix("run:").ok_or_else(reset_required)?;
+                returns.describe(s, run, now, &mut periods)?;
+            } else if !periods.iter().any(|step| step.before == step.after) {
                 return Err(reset_required());
             }
             for row in &mut result {
@@ -256,7 +283,7 @@ impl OriginalFunding {
             return Err(reset_required());
         }
         let run = self.scope.strip_prefix("run:").ok_or_else(reset_required)?;
-        let (departed, chain) = self.candidates(s, mode)?;
+        let (departed, chain) = self.candidates(s, mode, now)?;
         let count = departed.len();
         let keys = departed
             .iter()
@@ -286,6 +313,7 @@ impl OriginalFunding {
                 Readmission::Group => "taomni.restricted.readmit-group.v1",
                 Readmission::Series(_) => "taomni.restricted.readmit-series.v1",
                 Readmission::Window(_) => "taomni.restricted.readmit-window.v1",
+                Readmission::Rejoined(_) => "taomni.restricted.readmit-rejoined.v1",
                 _ => return Err(reset_required()),
             };
             if kind == Retirement::Inactive {
@@ -301,7 +329,7 @@ impl OriginalFunding {
                 Some(candidate.end),
             );
             record.source_review = match mode {
-                Readmission::Window(depth) => {
+                Readmission::Window(depth) | Readmission::Rejoined(depth) => {
                     record.reduction = Some(row.point);
                     hash(
                         &json!([
