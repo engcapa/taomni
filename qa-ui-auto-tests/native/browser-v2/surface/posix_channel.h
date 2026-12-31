@@ -85,18 +85,35 @@ class Link final {
   }
 
   static bool Publish(const void* pixels) {
-    int fd = open("view.bgra", O_WRONLY | O_CREAT | O_EXCL | O_CLOEXEC | O_NOFOLLOW, 0600);
+    int fd = openat(directory_, "view.bgra", O_WRONLY | O_CREAT | O_EXCL | O_CLOEXEC | O_NOFOLLOW, 0600);
     if (fd < 0) return false;
     constexpr size_t size = 800 * 500 * 4;
-    const auto count = write(fd, pixels, size);
-    return close(fd) == 0 && count == static_cast<ssize_t>(size);
+    size_t total = 0;
+    while (total < size) {
+      const auto count = write(fd, static_cast<const char*>(pixels) + total, size - total);
+      if (count < 0 && errno == EINTR) continue;
+      if (count <= 0) break;
+      total += static_cast<size_t>(count);
+    }
+    return close(fd) == 0 && total == size;
+  }
+
+  static bool BindOutput() {
+    if (directory_ != -1) return false;
+    directory_ = open(".", O_RDONLY | O_DIRECTORY | O_CLOEXEC | O_NOFOLLOW);
+    struct stat dir{};
+    return directory_ >= 0 && !fstat(directory_, &dir) && S_ISDIR(dir.st_mode) &&
+           dir.st_uid == getuid() && (dir.st_mode & 0777) == 0700;
   }
 
   ~Link() {
     if (fd_ >= 0) close(fd_);
+    if (directory_ >= 0) close(directory_);
+    directory_ = -1;
   }
 
  private:
+  inline static int directory_ = -1;
   pid_t parent_ = 0;
   int fd_ = -1;
   size_t used_ = 0;

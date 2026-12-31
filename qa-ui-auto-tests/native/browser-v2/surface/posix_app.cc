@@ -78,6 +78,10 @@ class App final : public CefApp,
     args->AppendSwitchWithValue("use-gl", "angle");
 #endif
 #ifdef __APPLE__
+    args->AppendSwitch("disable-notifications");
+    const auto disabled = args->GetSwitchValue("disable-features").ToString();
+    args->AppendSwitchWithValue("disable-features",
+        disabled.empty() ? "NativeNotifications" : disabled + ",NativeNotifications");
     args->AppendSwitchWithValue("use-angle", "metal");
 #else
     const auto disabled = args->GetSwitchValue("disable-features").ToString();
@@ -149,7 +153,9 @@ class App final : public CefApp,
     CefWindowInfo window;
     window.SetAsWindowless({});
     window.runtime_style = CEF_RUNTIME_STYLE_ALLOY;
-    if (!CefBrowserHost::CreateBrowser(window, this, "about:blank", CefBrowserSettings(),
+    CefBrowserSettings settings;
+    settings.background_color = CefColorSetARGB(255, 255, 255, 255);
+    if (!CefBrowserHost::CreateBrowser(window, this, "about:blank", settings,
                                        nullptr, nullptr)) CefQuitMessageLoop();
   }
 
@@ -193,8 +199,17 @@ class App final : public CefApp,
     if (painted_ || !loaded_ || type != PET_VIEW || !pixels || width != 800 || height != 500) return;
     const auto* data = static_cast<const uint32_t*>(pixels);
     if (std::all_of(data, data + width * height, [](uint32_t p) { return p == 0xffffffffU; })) {
-      painted_ = Link::Publish(pixels) && link_.Send("blank");
+      if (!Link::Publish(pixels)) {
+        link_.Send("publish-error");
+        return Stop(false);
+      }
+      painted_ = link_.Send("blank");
       if (!painted_) Stop(false);
+#ifdef TAO_BLANK_ONLY
+    } else if (!nonwhite_) {
+      nonwhite_ = true;
+      link_.Send("nonwhite");
+#endif
     }
   }
 
@@ -249,7 +264,7 @@ class App final : public CefApp,
   CefRefPtr<Workbench> workbench_;
   bool loaded_ = false, painted_ = false, acknowledged_ = false;
 #ifdef TAO_BLANK_ONLY
-  bool reported_ = false;
+  bool reported_ = false, nonwhite_ = false;
 #endif
   bool stopping_ = false, valid_ = false, completed_ = false;
 
@@ -260,7 +275,7 @@ class App final : public CefApp,
 int RunSurface(CefMainArgs& args) {
   qa::surface::Link link;
   char root[PATH_MAX]{};
-  if (!link.Open() || !getcwd(root, sizeof(root)) || mkdir("profile", 0700) ||
+  if (!link.Open() || !qa::surface::Link::BindOutput() || !getcwd(root, sizeof(root)) || mkdir("profile", 0700) ||
       !link.Send("bootstrap " CEF_VERSION)) return 80;
   CefSettings settings;
   settings.command_line_args_disabled = true;

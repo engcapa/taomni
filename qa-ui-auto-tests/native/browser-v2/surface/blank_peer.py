@@ -41,10 +41,10 @@ def handshake(stream, root, version, report):
                 report["refusedServiceKey"] = int(line.split()[1])
                 stage = "refused"
                 continue
-            elif stage == "starting" and (line in {"created", "loaded-blank"} or
+            elif stage == "starting" and (line in {"created", "loaded-blank", "nonwhite"} or
                     re.fullmatch(r"view-size \d{1,6} \d{1,6}", line)):
                 require(line not in events, "duplicate page event")
-            elif re.fullmatch(r"renderer-exit \d{1,3} -?\d{1,10}|load-error -?\d{1,10}", line):
+            elif line == "publish-error" or re.fullmatch(r"renderer-exit \d{1,3} -?\d{1,10}|load-error -?\d{1,10}", line):
                 events.append(line)
                 raise ValueError("renderer or navigation failed")
             elif line in {"launch renderer", "launch gpu", "launch storage", "launch network",
