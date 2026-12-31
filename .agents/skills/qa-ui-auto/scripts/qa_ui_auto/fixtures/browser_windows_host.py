@@ -24,6 +24,8 @@ REQUIRED = (
     "integration::relay::application_proxy_handshake_and_hostname_survive_the_control_pipe_and_stop_on_close",
     "job::tests::cef_paths_round_trip_without_loss_or_device_names",
     "job::tests::only_the_enrolled_live_child_can_receive_an_approval",
+    "job::tests::reject_unsigned_image_before_preparing_or_starting_a_process",
+    "job::trust::tests::verify_inbox_signature_offline_and_reject_wrong_handle_or_unsigned_image",
     "tests::native_binding_requires_the_sdk_generation_and_cannot_be_replaced",
     "tests::approve_only_sends_the_local_ephemeral_ticket_and_never_the_upstream",
 )

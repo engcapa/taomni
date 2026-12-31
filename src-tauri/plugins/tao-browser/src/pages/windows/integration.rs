@@ -162,11 +162,10 @@ impl Supervisor for Fixture {
         }
         let work = tempfile::tempdir()?;
         let path = work.path().canonicalize()?;
-        let file = File::open(std::env::current_exe()?)?;
         let mut channels = job
-            .launch(&file, &path)
+            .launch_test_peer(&path)
             .expect("enroll suspended test process");
-        assert!(job.launch(&file, &path).is_err());
+        assert!(job.launch_test_peer(&path).is_err());
         assert!(job.exit_code().is_err());
         assert!(Job::new()?.verify_pipe(&channels.control).is_err());
         let attempt = self.launches.fetch_add(1, Ordering::AcqRel);
