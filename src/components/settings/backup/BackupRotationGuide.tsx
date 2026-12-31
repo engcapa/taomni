@@ -2,6 +2,7 @@
 // offline command. No pathname, approval, file or clipboard is read.
 import { useState } from "react";
 import { useT } from "../../../lib/i18n";
+import { BackupRotatingCopies } from "./BackupRotatingCopies";
 
 export function BackupRotationGuide() {
   const t = useT();
@@ -28,6 +29,7 @@ export function BackupRotationGuide() {
           }}>
           <option value="">{t("orchestration.journalChoose")}</option>
           <option value="eligible">{t("orchestration.journalEligible")}</option>
+          <option value="copies">{t("orchestration.rotatingCopies")}</option>
           <option value="blocked">{t("orchestration.rotationBlocked")}</option>
           <option value="changed">{t("orchestration.journalChanged")}</option>
           <option value="incomplete">{t("orchestration.journalIncomplete")}</option>
@@ -58,7 +60,8 @@ export function BackupRotationGuide() {
           </label>
         </>
       )}
-      {result && (!eligible || exact) && (
+      {result === "copies" && <BackupRotatingCopies />}
+      {result && result !== "copies" && (!eligible || exact) && (
         <div data-testid="backup-rotation-next" className="space-y-2" role="status">
           {eligible && <p className="select-text break-all">{t("orchestration.rotationApprove", { steps })}</p>}
           {result === "blocked" && <p className="text-ui-warning">{t("orchestration.rotationBlockedHelp")}</p>}

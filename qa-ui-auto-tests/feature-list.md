@@ -14439,6 +14439,38 @@ controls:
   selector: '[data-testid="backup-published-next"]'
   kind: display
   optional: true
+- id: backup-rotation-copies
+  selector: '[data-testid="backup-rotation-copies"]'
+  kind: display
+  optional: true
+- id: backup-rotation-preview
+  selector: '[data-testid="backup-rotation-preview"]'
+  kind: display
+  optional: true
+- id: backup-rotation-position
+  selector: '[data-testid="backup-rotation-position"]'
+  kind: display
+  optional: true
+- id: backup-rotation-moved
+  selector: '[data-testid="backup-rotation-moved"]'
+  kind: interactive
+  optional: true
+- id: backup-rotation-left
+  selector: '[data-testid="backup-rotation-left"]'
+  kind: interactive
+  optional: true
+- id: backup-rotation-published
+  selector: '[data-testid="backup-rotation-published"]'
+  kind: interactive
+  optional: true
+- id: backup-rotation-pending
+  selector: '[data-testid="backup-rotation-pending"]'
+  kind: interactive
+  optional: true
+- id: backup-rotation-intent
+  selector: '[data-testid="backup-rotation-intent"]'
+  kind: interactive
+  optional: true
 - id: backup-rotation-guide
   selector: '[data-testid="backup-rotation-guide"]'
   kind: display
@@ -26013,6 +26045,8 @@ R217–R220 `TC-AGENT-013`、`TC-AGENT-036` 分别登记私有快照替换、中
 R190–R193 `TC-AGENT-013` 关联实际驻留续租和更换登录的配套 CLI 用例。`TC-AGENT-050`、`TC-AGENT-051`、`TC-AGENT-061` 分别要求独立核对双受众、原审批期限和终端撤权。
 
 R815 的 TC-AGENT-035 R12 要求暂停归档来源的计划后首次读取即显示原限额、已付、预留与未知金额。
+
+R1401–R1405 的 TC-AGENT-311 复核 Windows 轮换中断后的两代备份，检查四组计数、未移走的旧文件、仅有旧备份以及部分发布的新附属文件。测试单份保护、收回确认与焦点返回。真实 NTFS、离线 CLI 和重启须独立取证。
 
 R1396–R1400 的 TC-AGENT-310 覆盖个人设备日历逐日忙闲统计。本人选择原账户、固定 UTC 偏移下连续 1–7 天及每日时段，复核后同意一次，拒绝末日错配，验证 0.1.62 旧入口。签名 Mail 0.1.63、真实宿主重开、锁定和升级后历史未决写入另验。保留 TC-AGENT-146，不向 Worker、模型或外部披露。
 

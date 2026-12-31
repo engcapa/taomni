@@ -1,3 +1,4 @@
+import { rotatingCopiesEN, rotatingCopiesZHCN } from "./orchestrationRotatingCopies";
 import { publishedCopiesEN, publishedCopiesZHCN } from "./orchestrationPublishedCopies";
 import { closedRestoreEN, closedRestoreZHCN } from "./orchestrationClosedRestore";
 import { stagedCopiesEN, stagedCopiesZHCN } from "./orchestrationStagedCopies";
@@ -12,6 +13,7 @@ import { taskNoticeEN, taskNoticeZHCN } from "./orchestrationTaskNotice";
 import { wordTableEN, wordTableZHCN } from "./orchestrationWordTable";
 
 export const safetyEN = {
+  ...rotatingCopiesEN,
   ...publishedCopiesEN,
   ...closedRestoreEN,
   ...stagedCopiesEN,
@@ -376,6 +378,7 @@ export const safetyEN = {
 };
 
 export const safetyZHCN: typeof safetyEN = {
+  ...rotatingCopiesZHCN,
   ...publishedCopiesZHCN,
   ...closedRestoreZHCN,
   ...stagedCopiesZHCN,

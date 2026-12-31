@@ -34,50 +34,73 @@ impl CopyMember {
 // This is the verified rotation order. A previous family is optional.
 // A published primary must exist. Its sidecars were published first.
 pub(crate) fn complete(rows: &[CopyMember], old: &[&str], published: &[&str]) -> bool {
-    if old.len() > MEMBERS.len()
-        || published.len() > MEMBERS.len()
-        || rows.len() != old.len() + published.len()
-        || old.first().is_some_and(|v| *v != MEMBERS[0])
-        || published.last().copied() != Some(MEMBERS[0])
+    ordered(old, false) && ordered(published, true) && layout(rows, old, published)
+}
+
+fn ordered(names: &[&str], reverse: bool) -> bool {
+    if names.len() > MEMBERS.len() {
+        return false;
+    }
+    let selected = MEMBERS.into_iter().filter(|name| names.contains(name));
+    if reverse {
+        names.last().copied() == Some(MEMBERS[0]) && selected.rev().eq(names.iter().copied())
+    } else {
+        names.first().is_none_or(|n| *n == MEMBERS[0]) && selected.eq(names.iter().copied())
+    }
+}
+
+fn layout(rows: &[CopyMember], previous: &[&str], rolling: &[&str]) -> bool {
+    let mut budget = LIMIT;
+    let expected = previous
+        .iter()
+        .map(|name| (CopyFamily::Previous, *name))
+        .chain(rolling.iter().map(|name| (CopyFamily::Rolling, *name)));
+    rows.len() == previous.len() + rolling.len()
+        && rows.iter().zip(expected).all(|(row, (family, name))| {
+            if !row.matches(family, name) || (name == MEMBERS[0] && row.bytes == 0) {
+                return false;
+            }
+            let Some(remaining) = budget.checked_sub(row.bytes) else {
+                return false;
+            };
+            budget = remaining;
+            true
+        })
+}
+
+// The move prefix and publish prefix never coexist in the rolling folder.
+// Before the last move, the visible suffix is old, in forward order.
+// Afterwards only the new reverse prefix is visible. The new primary is
+// necessarily still pending. Validate both whole lists, including holes.
+pub(crate) fn rotation_matches(
+    rows: &[CopyMember],
+    progress: &super::progress::RotationProgress,
+    numbered: usize,
+    guarded: usize,
+) -> bool {
+    let super::progress::RotationProgress {
+        moved,
+        remaining_old,
+        published,
+        pending_publish,
+    } = progress;
+    if progress.completed_steps() == 0
+        || progress.total_steps() > 2 * MEMBERS.len()
+        || pending_publish.is_empty()
+        || published.len() + pending_publish.len() != numbered
+        || guarded > 8
+        || (!remaining_old.is_empty() && !published.is_empty())
     {
         return false;
     }
-    let mut budget = LIMIT;
-    let expected = MEMBERS
-        .into_iter()
-        .filter(|n| old.contains(n))
-        .map(|name| (CopyFamily::Previous, name))
-        .chain(
-            MEMBERS
-                .into_iter()
-                .rev()
-                .filter(|n| published.contains(n))
-                .map(|name| (CopyFamily::Rolling, name)),
-        )
-        .collect::<Vec<_>>();
-    expected.len() == rows.len()
-        && rows
-            .iter()
-            .zip(expected)
-            .enumerate()
-            .all(|(i, (row, (family, name)))| {
-                let declared = if i < old.len() {
-                    old[i]
-                } else {
-                    published[i - old.len()]
-                };
-                if !row.matches(family, name)
-                    || name != declared
-                    || (name == MEMBERS[0] && row.bytes == 0)
-                {
-                    return false;
-                }
-                let Some(remaining) = budget.checked_sub(row.bytes) else {
-                    return false;
-                };
-                budget = remaining;
-                true
-            })
+    let old = [moved.as_slice(), remaining_old].concat();
+    let new = [published.as_slice(), pending_publish].concat();
+    let visible = if remaining_old.is_empty() {
+        published
+    } else {
+        remaining_old
+    };
+    ordered(&old, false) && ordered(&new, true) && layout(rows, moved, visible)
 }
 
 pub(crate) fn publication_matches(
@@ -137,6 +160,65 @@ mod tests {
             bytes: 24,
             shared_read: true,
         }
+    }
+
+    #[test]
+    fn r1401_partial_copies_cover_old_suffix_gap_and_new_reverse_prefix_exclusively() {
+        use super::super::progress::RotationProgress;
+        let [main, wal, shm, log] = MEMBERS;
+        let prior = |name| member(CopyFamily::Previous, name);
+        let rolling = |name| member(CopyFamily::Rolling, name);
+        let mut p = RotationProgress {
+            moved: vec![main],
+            remaining_old: vec![wal, log],
+            published: vec![],
+            pending_publish: vec![shm, wal, main],
+        };
+        let old = [prior(main), rolling(wal), rolling(log)];
+        assert!(rotation_matches(&old, &p, 3, 8));
+        assert!(!rotation_matches(&old, &p, 2, 8));
+        assert!(!rotation_matches(&old, &p, 3, 9));
+        let mut wrong = old;
+        wrong[1].family = CopyFamily::Previous;
+        assert!(!rotation_matches(&wrong, &p, 3, 1));
+        wrong = old;
+        wrong[0].bytes = 0;
+        assert!(!rotation_matches(&wrong, &p, 3, 1));
+        wrong[0].bytes = LIMIT;
+        assert!(!rotation_matches(&wrong, &p, 3, 1));
+        p.published.push(p.pending_publish.remove(0));
+        assert!(!rotation_matches(&old, &p, 3, 1));
+        p.pending_publish.insert(0, p.published.pop().unwrap());
+        p.moved.append(&mut p.remaining_old);
+        let moved = [prior(main), prior(wal), prior(log)];
+        assert!(rotation_matches(&moved, &p, 3, 0));
+        assert!(!rotation_matches(&old, &p, 3, 0));
+        p.published.push(p.pending_publish.remove(0));
+        let mixed = [prior(main), prior(wal), prior(log), rolling(shm)];
+        assert!(rotation_matches(&mixed, &p, 3, 2));
+        p.published.push(p.pending_publish.remove(0));
+        let both = [
+            prior(main),
+            prior(wal),
+            prior(log),
+            rolling(shm),
+            rolling(wal),
+        ];
+        assert!(rotation_matches(&both, &p, 3, 2));
+        let expected = protected(&both, rolling(wal)).unwrap();
+        assert!(!expected[4].shared_read && expected[1].shared_read);
+        p.moved.clear();
+        assert!(rotation_matches(&both[3..], &p, 3, 2));
+        p.published.swap(0, 1);
+        assert!(!rotation_matches(&[rolling(wal), rolling(shm)], &p, 3, 2));
+        p.published = vec![shm, shm];
+        assert!(!rotation_matches(&[rolling(shm), rolling(shm)], &p, 3, 2));
+        p.published = vec![shm, wal];
+        p.pending_publish.clear();
+        assert!(!rotation_matches(&both[3..], &p, 2, 2));
+        p.published.clear();
+        p.pending_publish = vec![main];
+        assert!(!rotation_matches(&[], &p, 1, 0));
     }
 
     #[test]

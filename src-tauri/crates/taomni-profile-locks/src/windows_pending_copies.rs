@@ -16,10 +16,15 @@ pub struct CopiesReview {
 fn files(journal: &Journal) -> io::Result<Vec<CopyMember>> {
     let prior = journal.previous.as_ref().ok_or_else(unsafe_object)?;
     let chain = journal.progress.as_ref().ok_or_else(unsafe_object)?;
+    let visible = if chain.remaining_old.is_empty() {
+        &chain.published
+    } else {
+        &chain.remaining_old
+    };
     let mut rows = Vec::new();
     for (family, directory, names) in [
         (CopyFamily::Previous, prior, &chain.moved),
-        (CopyFamily::Rolling, &journal.rolling, &chain.published),
+        (CopyFamily::Rolling, &journal.rolling, visible),
     ] {
         for &name in names {
             let file = directory
@@ -35,7 +40,21 @@ fn files(journal: &Journal) -> io::Result<Vec<CopyMember>> {
             });
         }
     }
-    if !complete(&rows, &chain.moved, &chain.published) {
+    let valid = if journal.published_companions.is_none() {
+        let view = journal.review()?;
+        journal.staging.is_some()
+            && crate::committed_journal::staged_copies::rotation_matches(
+                &rows,
+                chain,
+                view.members.len(),
+                view.guarded_files,
+            )
+    } else {
+        chain.remaining_old.is_empty()
+            && chain.pending_publish.is_empty()
+            && complete(&rows, &chain.moved, &chain.published)
+    };
+    if !valid {
         return Err(unsafe_object());
     }
     Ok(rows)
@@ -67,6 +86,38 @@ pub fn review_pending_copies(
             guard.remaining(layout)
         },
     )
+}
+
+/// Only the exact interrupted move/publication prefix under both original
+/// private records. The old suffix and new prefix have different authority.
+/// Never advance the rotation or infer an unrecorded file.
+pub fn review_rotating_copies(
+    path: &Path,
+    selected: Option<&CopyMember>,
+    confirm: impl FnOnce(&CopiesReview, &RotationProgress, &[u8]) -> bool,
+) -> io::Result<Option<(CopiesReview, RotationProgress)>> {
+    let journal = Journal::pin(path, Stage::Partial, Inspection::Copies)?;
+    let progress = journal.progress.clone().ok_or_else(unsafe_object)?;
+    let mut stable = b"taomni.agent.rotating.copies.v1\0".to_vec();
+    progress.bind(&mut stable);
+    let result = protect(
+        journal,
+        0,
+        stable,
+        selected,
+        |view, proof| confirm(view, &progress, proof),
+        |current, _| {
+            if current.staging.is_none()
+                || current.published_companions.is_some()
+                || current.progress.as_ref() != Some(&progress)
+                || current.verify_bytes()?.is_some()
+            {
+                return Err(unsafe_object());
+            }
+            Ok(Vec::new())
+        },
+    )?;
+    Ok(result.map(|view| (view, progress)))
 }
 
 /// Both original private control files, all numbered files, and the original

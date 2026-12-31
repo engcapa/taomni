@@ -126,3 +126,145 @@ fn windows_cli_requires_the_original_journal_and_same_rotation_step_for_each_pri
     preview(3);
     assert_eq!(retained(), before);
 }
+
+#[test]
+#[ignore = "Hosted Windows only. Protect a copied sidecar before the next primary is published"]
+fn windows_cli_rotating_copy_pins_the_only_sidecar_without_authorizing_primary_or_numbered_files() {
+    use std::{path::PathBuf, process::Command};
+    assert_eq!(std::env::var("GITHUB_ACTIONS").as_deref(), Ok("true"));
+    let profile =
+        Disposable(std::env::temp_dir().join(format!("taomni-ordinal-{}", uuid::Uuid::new_v4())));
+    let root = &profile.0;
+    create_sqlite_directory(root).unwrap();
+    let saved = prepare(root);
+    create_sqlite_directory(&saved.join("previous-agent")).unwrap();
+    let rolling = root.join("backups/pre_restore_safety_copy");
+    let name = "orchestration.db-wal";
+    let wal = rolling.join(name);
+    let bytes = fs::read(saved.join("0")).unwrap();
+    let peek = |status| {
+        scoped(
+            root,
+            ("--agent-rotating-copies", ""),
+            None,
+            &[],
+            None,
+            status,
+        )
+    };
+    let apply = |flags: &[&str], token: &str, status| {
+        scoped(
+            root,
+            ("--agent-protect-rotating-copy", ""),
+            None,
+            flags,
+            Some(token),
+            status,
+        )
+    };
+    peek(3);
+    write_private_atomic(&wal, &bytes, false).unwrap();
+    let ordinal = scoped(root, ("--agent-rotating-members", ""), None, &[], None, 0);
+    let tool = PathBuf::from(std::env::var_os("SystemRoot").unwrap()).join("System32/icacls.exe");
+    assert!(
+        Command::new(tool)
+            .arg(&wal)
+            .args(["/grant:r", "*S-1-1-0:R"])
+            .output()
+            .unwrap()
+            .status
+            .success()
+    );
+    let retained = || {
+        [
+            root.join(JOURNAL),
+            root.join(INTENT),
+            root.join(DB),
+            saved.join("0"),
+            saved.join("3"),
+            root.join(".pending_restore/databases/orchestration.db"),
+            wal.clone(),
+        ]
+        .map(|p| fs::read(p).unwrap())
+    };
+    let before = retained();
+    scoped(root, ("--agent-published-copies", ""), None, &[], None, 3);
+    let first = peek(0);
+    assert_eq!(first["scope"], "rotating-copy");
+    assert_eq!(first["intentMatched"], true);
+    let current = &first["current"];
+    assert_eq!(current["remainingCopyChanges"], 1);
+    assert_eq!(current["movedFiles"], 0);
+    assert_eq!(current["remainingOldFiles"], 0);
+    assert_eq!(current["publishedFiles"], 1);
+    assert_eq!(current["pendingFiles"], 1);
+    assert_eq!(current["published"], json!([name]));
+    assert_eq!(current["pendingPublish"], json!([DB]));
+    assert_eq!(current["remainingChanges"], 2);
+    assert!(current["members"][0]["review"].is_null());
+    let row = &current["copies"][0];
+    let token = row["review"].as_str().unwrap();
+    let mut flags = [
+        ID,
+        "--moved-files",
+        "0",
+        "--remaining-old",
+        "0",
+        "--published-files",
+        "1",
+        "--pending-files",
+        "1",
+        "--verified-original-intent",
+        "--family",
+        "rolling",
+        "--agent-file",
+        name,
+        "--bytes",
+        row["bytes"].as_str().unwrap(),
+        "--verified-both-families",
+        "--verified-all-members",
+        "--verified-original-journal",
+        "--verified-read-only-history",
+    ];
+    apply(
+        &flags,
+        ordinal["current"]["members"][0]["review"].as_str().unwrap(),
+        4,
+    );
+    flags[8] = "0";
+    apply(&flags, token, 2);
+    flags[8] = "2";
+    apply(&flags, token, 4);
+    flags[8] = "1";
+    flags[13] = DB;
+    apply(&flags, token, 2);
+    flags[13] = name;
+    let held = fs::File::open(&wal).unwrap();
+    apply(&flags, token, 3);
+    drop(held);
+    assert!(read_private(&wal, 64).is_err());
+    assert_eq!(retained(), before);
+    let done = apply(&flags, token, 0);
+    assert_eq!(done["applied"], true);
+    assert_eq!(done["current"]["remainingCopyChanges"], 0);
+    assert!(done["current"]["copies"][0]["review"].is_null());
+    for field in [
+        "rotationChanged",
+        "journalChanged",
+        "numberedChanged",
+        "stagedChanged",
+        "restoreAuthorized",
+        "filesMoved",
+        "filesRemoved",
+    ] {
+        assert_eq!(done[field], false);
+    }
+    apply(&flags, token, 4);
+    assert_eq!(read_private(&wal, 64).unwrap(), bytes);
+    assert_eq!(peek(0)["current"]["remainingChanges"], 2);
+    assert!(read_private(&saved.join("0"), 64).is_err());
+    assert!(!rolling.join(DB).exists());
+    assert_eq!(retained(), before);
+    fs::remove_file(root.join(INTENT)).unwrap();
+    peek(3);
+}

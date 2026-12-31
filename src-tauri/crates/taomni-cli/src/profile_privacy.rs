@@ -68,6 +68,8 @@ pub(super) fn run(args: &[String]) -> ExitCode {
         matches!(
             s.as_str(),
             "--staged-copies"
+                | "--agent-rotating-copies"
+                | "--agent-protect-rotating-copy"
                 | "--agent-published-copies"
                 | "--agent-protect-published-copy"
                 | "--protect-staged-copy"

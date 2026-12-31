@@ -89,6 +89,8 @@ fn completed(args: &[String]) -> Option<(Records<'_>, [u8; 32])> {
 
 #[path = "profile_published_copies.rs"]
 mod published;
+#[path = "profile_rotating_copies.rs"]
+mod rotating;
 
 fn selection(args: &[String], write: bool) -> Option<(&str, Option<Selection<'_>>)> {
     let (profile, selected) = if write {
@@ -190,6 +192,12 @@ fn ticket(action: &Action<'_>, family: &str, name: &str, size: u64, proof: &[u8]
 }
 
 pub(super) fn run(args: &[String]) -> ExitCode {
+    if args
+        .first()
+        .is_some_and(|v| matches!(v.as_str(), rotating::INSPECT | rotating::APPLY))
+    {
+        return rotating::run(args);
+    }
     if args
         .first()
         .is_some_and(|v| matches!(v.as_str(), published::INSPECT | published::APPLY))
