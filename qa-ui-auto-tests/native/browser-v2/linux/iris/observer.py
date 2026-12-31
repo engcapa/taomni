@@ -221,13 +221,27 @@ def run(report, version, forward):
                 blank_peer.cleanup(child, report)
             report["remainingAfterCleanup"] = len(sandbox.processes())
             errors.seek(0)
-            data = errors.read(512 * 1024)
+            limit = 512 * 1024
+            data = errors.read(limit + 1)
+            require(len(data) <= limit, "truncated browser diagnostic")
             sys.stderr.buffer.write(data)
+            log = WORK / "cef.log"
+            if log.exists():
+                with os.fdopen(os.open(log, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK), "rb") as source:
+                    meta = os.fstat(source.fileno())
+                    require(stat.S_ISREG(meta.st_mode) and meta.st_uid == os.getuid() and meta.st_nlink == 1,
+                            "invalid CEF log")
+                    extra = source.read(limit + 1)
+                    require(len(extra) <= limit and os.path.samestat(meta, log.lstat()), "truncated CEF log")
+                    if extra and extra != data:
+                        sys.stderr.buffer.write(extra)
+                        data += b"\n" + extra
             report["errorSites"] = blank_peer.diagnostic_sites(data)
             require(not any(v in data.lower() for v in
                             (b"gpu process exited", b"fatal:", b"crashing", b"llvmpipe", b"swrast",
-                             b"swiftshader", b"called with multiple threads", b"egl_not_initialized")),
-                    "GPU failure, thread conflict or software fallback")
+                             b"swiftshader", b"called with multiple threads", b"egl_not_initialized",
+                             b"error:net/disk_cache/", b"unable to create cache")),
+                    "GPU, sandbox, fallback or cache failure")
             require(not report["forcedCleanup"] and not report["remainingAfterCleanup"], "incomplete exit")
 
 

@@ -211,6 +211,13 @@ int RunSurface(CefMainArgs& args) {
   char root[PATH_MAX]{};
   if (!link.Open() || !qa::surface::Link::BindOutput() || !getcwd(root, sizeof(root)) || mkdir("profile", 0700) ||
       !link.Send("bootstrap " CEF_VERSION)) return 80;
+  // The network broker can write only below these fresh leaf directories.
+  // Fail on any pre-existing entry, including a link in the private profile.
+  for (const char* directory : {"profile/Default", "profile/Default/Cache",
+                                "profile/Default/Cache/Cache_Data", "profile/Default/Shared Dictionary",
+                                "profile/Default/Shared Dictionary/cache"}) {
+    if (mkdir(directory, 0700) != 0) return 80;
+  }
   CefSettings settings;
   settings.command_line_args_disabled = true;
   settings.windowless_rendering_enabled = true;

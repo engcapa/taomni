@@ -79,7 +79,7 @@ def resolve(sample, browser, floor, startup):
         guard, inner = service_view.chain(rows, role, browser, floor, hardware=True)
         service, broker = broker_scope.pair(rows, role, browser, floor, guarded=True, hardware=True)
         service_view.clean(broker, floor)
-        require(service is inner and min(broker["filters"], inner["filters"]) >= floor + 2,
+        require(service is inner and inner["filters"] >= floor + 2 and broker["filters"] >= floor + 3,
                 "missing independent service filter")
         for row, suffix in ((guard, "guardian"), (broker, "broker")):
             require(row["role"] == "unknown" and row["pid"] not in labels, "duplicate child identity")
