@@ -113,6 +113,12 @@ def mac_image(root, sdk):
     # The independent one-use signature covers the entire staged bundle.
     libraries = sorted((framework / "Versions/A/Libraries").glob("*.dylib"))
     for path in [*libraries, framework, *sorted(frameworks.glob("*.app")), app]:
+        if path.suffix == ".app":
+            # Chromium validates the running process with an XML serialization
+            # of NSBundle's cached dictionary. Seal those exact bytes, including
+            # Apple's current DOCTYPE, instead of CMake's template spelling.
+            subprocess.run(["/usr/bin/plutil", "-convert", "xml1", path / "Contents/Info.plist"],
+                           check=True, timeout=10)
         subprocess.run(["codesign", "--force", "--sign", "-", "--timestamp=none", path], check=True)
     subprocess.run(["codesign", "--verify", "--deep", "--strict", app], check=True)
     inventory(tree, sdk)

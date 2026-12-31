@@ -122,6 +122,7 @@ def session(work, binary, stage, probe, build, bridge, result, out):
             result["fatal"] = [error for error in ("FATAL:", "Check failed", "uncaught exception",
                                 "Teardown watchdog expired", "Terminating app") if error.encode() in logs]
         owner.exits.verify(result["events"])
+        require(not result["errorSites"], "Chromium emitted runtime errors")
         require(not result["fatal"] and not result["forcedTermination"] and result["groupReaped"]
                 and result["exitBeforeCleanup"] == 0 and not result["remainingPids"],
                 "incomplete shutdown")

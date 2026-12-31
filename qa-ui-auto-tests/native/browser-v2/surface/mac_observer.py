@@ -110,11 +110,26 @@ class MacOwner:
         # heartbeat. An intent is not a substitute for an observed PID.
         expected = Counter(e[7:] for e in self.report["events"] if e.startswith("launch "))
         limit = time.monotonic() + 1
+        seen = set()
         while True:
             rows = self.commands()
             for pid, args in rows.items():
+                # macOS runs a short enrollment status query at bootstrap.
+                # It must have exited before the first full census at blank.
+                if "blank" not in self.report["events"] and args in {
+                        b"/usr/bin/profiles status -type enrollment", b"(profiles)"}:
+                    self.report.setdefault("enrollmentQueries", {})[pid] = args.decode("ascii")
+                    continue
+                seen.add(pid)
                 helper = self.exits.helpers.get(pid)
-                if not helper or "initial" in helper:
+                if not helper:
+                    # ps may observe a fork before its exec has installed argv.
+                    # Every such PID still needs a full sample before returning.
+                    self.report.setdefault("pendingExec", {})[pid] = {
+                        "argvBytes": len(args), "parentImage": args == os.fsencode(self.binary)}
+                    continue
+                require("missedExit" not in helper, "untracked process in CEF group")
+                if "initial" in helper:
                     continue
                 role = helper["role"]
                 require(options_valid(args, role), "invalid Helper arguments")
@@ -127,13 +142,17 @@ class MacOwner:
                     helper["initial"] = row
                     self.identities[pid] = row["birthUs"]
             observed = Counter(h["role"] for h in self.exits.helpers.values() if "initial" in h)
-            if expected <= observed:
-                return
+            if expected <= observed and seen <= self.identities.keys() and rows.keys() <= self.identities.keys():
+                return rows
+            require(seen <= self.identities.keys() | rows.keys(), "untracked process in CEF group")
             require(time.monotonic() < limit, "missing sandboxed Helper launch")
             time.sleep(.01)
 
     def observe(self):
-        rows = self.commands()
+        # A new tab can fork a renderer between a heartbeat being queued
+        # and its launch notification being read. Observe it now and still
+        # reconcile every launch and exit at shutdown.
+        rows = self.subscribe()
         samples = [self.sample(self.browser_pid, "browser")]
         record = {"ms": self.ms(), "processes": samples}
         self.report["census"].append(record)

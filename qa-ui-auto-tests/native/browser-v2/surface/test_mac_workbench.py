@@ -4,13 +4,55 @@ import tempfile
 import unittest
 from unittest.mock import Mock, patch
 
-from hosted_blank import manifest
+from hosted_blank import mac_image, manifest
 from mac_exit import HelperExits
-from mac_observer import RecordedSocket, options_valid, validate_sample
+from mac_observer import MacOwner, RecordedSocket, options_valid, validate_sample
 from mac_workbench import verify
 
 
 class MacWorkbenchTests(unittest.TestCase):
+    @patch("hosted_blank.inventory")
+    @patch("hosted_blank.subprocess.run")
+    def test_each_app_uses_foundation_xml_before_signing(self, run, inventory):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            (root / "surface/taomni_cef_qa.app/Contents/Frameworks/Helper.app").mkdir(parents=True)
+            _, binary = mac_image(root, "macosx64")
+            app = binary.parents[2]
+            commands = [call.args[0] for call in run.call_args_list]
+            for bundle in (app, app / "Contents/Frameworks/Helper.app"):
+                index, = [i for i, command in enumerate(commands)
+                          if "--sign" in command and command[-1] == bundle]
+                self.assertEqual(commands[index - 1], [
+                    "/usr/bin/plutil", "-convert", "xml1", bundle / "Contents/Info.plist"])
+
+    def test_heartbeat_observes_fork_before_its_launch_record(self):
+        owner = Mock(report={"events": []}, identities={}, binary=Path("/qa"))
+        helper = {"role": "renderer"}
+        owner.exits.helpers = {42: helper}
+        rows = {42: b"taomni_cef_qa Helper --type=renderer"}
+        owner.commands.return_value = rows
+        active = dict(probe=0, sandbox=1, writeDenied=1, birthUs=12, internet=0)
+        owner.sample.side_effect = [{**active, "sandbox": 0}, active]
+        self.assertEqual(MacOwner.subscribe(owner), rows)
+        self.assertEqual(helper["initial"], active)
+        self.assertEqual(owner.identities, {42: 12})
+        owner.commands.side_effect = [{43: b"unknown"}, {}]
+        with self.assertRaisesRegex(ValueError, "untracked"):
+            MacOwner.subscribe(owner)
+
+    def test_enrollment_query_must_finish_before_blank(self):
+        owner = Mock(report={"events": []}, identities={}, binary=Path("/qa"))
+        owner.exits.helpers = {}
+        query = {43: b"/usr/bin/profiles status -type enrollment"}
+        owner.commands.side_effect = [query, {43: b"(profiles)"}, {}]
+        self.assertEqual(MacOwner.subscribe(owner), {})
+        self.assertIn(43, owner.report["enrollmentQueries"])
+        owner.report["events"].append("blank")
+        owner.commands.side_effect = [query, {}]
+        with self.assertRaisesRegex(ValueError, "untracked"):
+            MacOwner.subscribe(owner)
+
     def test_incremental_sdk_copy_cannot_sign_recursively_linked_framework(self):
         with tempfile.TemporaryDirectory() as temp:
             tree = Path(temp).resolve()
