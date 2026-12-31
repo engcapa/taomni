@@ -1,0 +1,139 @@
+use super::*;
+use crate::Session;
+use std::time::Duration;
+use tungstenite::{Message, client::IntoClientRequest};
+
+struct CountStarts(AtomicBool);
+
+impl Platform for CountStarts {
+    fn current(&self, _: Uuid) -> bool {
+        true
+    }
+    fn route(&self, _: &Network) -> Result<&'static str, RpcError> {
+        Ok("direct")
+    }
+    fn start(
+        &self,
+        _: &Owner,
+        _: &url::Url,
+        _: &Network,
+        _: bool,
+    ) -> io::Result<(Driver, Box<dyn EngineLease>)> {
+        self.0.store(true, Ordering::Release);
+        Err(io::ErrorKind::NotConnected.into())
+    }
+}
+
+#[test]
+fn loopback_requires_both_proofs_and_revokes_pending_streams() {
+    for action in ["forged", "revoked", "paired"] {
+        let root = tempfile::tempdir().unwrap();
+        let mut session = Session::open(&root.path().canonicalize().unwrap()).unwrap();
+        let platform = Arc::new(CountStarts(AtomicBool::new(false)));
+        session.pages.platform = Some(platform.clone());
+        let data = request(&session);
+        let ticket = session
+            .handle("browser/openPage", data.clone(), || Ok(()))
+            .unwrap();
+        assert!(session.handle("browser/openPage", data, || Ok(())).is_err());
+        let host = format!("127.0.0.1:{}", ticket["port"]);
+        let mut upgrade = format!("ws://{host}/page").into_client_request().unwrap();
+        upgrade
+            .headers_mut()
+            .insert("origin", "tauri://localhost".parse().unwrap());
+        let stream = std::net::TcpStream::connect(&host).unwrap();
+        stream
+            .set_read_timeout(Some(Duration::from_secs(3)))
+            .unwrap();
+        let (mut client, _) = tungstenite::client(upgrade, stream).unwrap();
+        assert_eq!(
+            client.read().unwrap().into_text().unwrap().as_str(),
+            ticket["serverProof"]
+        );
+        assert!(!platform.0.load(Ordering::Acquire));
+        if action == "revoked" {
+            session.pages.revoke();
+        } else {
+            let token = if action == "forged" {
+                Uuid::new_v4().to_string()
+            } else {
+                ticket["token"].as_str().unwrap().to_string()
+            };
+            client.send(Message::text(token)).unwrap();
+        }
+        assert!(client.read().is_err());
+        session.pages.revoke();
+        assert_eq!(platform.0.load(Ordering::Acquire), action == "paired");
+        assert!(std::net::TcpStream::connect(&host).is_err());
+    }
+}
+
+fn request(session: &Session) -> Value {
+    json!({
+        "owner": {
+            "hostInstance":session.host_instance, "routeRevision":session.revision,
+            "windowInstance":Uuid::new_v4().to_string(),"surfaceId":Uuid::new_v4().to_string(),
+            "identityId":session.settings.profile.default_id,"generation":session.pages.generation.to_string()
+        },
+        "address":"https://example.org/","ephemeral":false,"tabId":"work/1"
+    })
+}
+
+#[test]
+fn rejects_stale_admission_and_keeps_qualified_engine_mandatory() {
+    let root = tempfile::tempdir().unwrap();
+    let mut s = Session::open(&root.path().canonicalize().unwrap()).unwrap();
+    let valid = request(&s);
+    let err = s
+        .handle("browser/openPage", valid.clone(), || Ok(()))
+        .unwrap_err();
+    assert_eq!(err.message, "G-CEF-01");
+    for field in [
+        "generation",
+        "hostInstance",
+        "identityId",
+        "windowInstance",
+        "surfaceId",
+        "routeRevision",
+    ] {
+        let mut invalid = valid.clone();
+        invalid["owner"][field] = match field {
+            "windowInstance" | "surfaceId" => json!(Uuid::nil().to_string()),
+            "routeRevision" => json!(1),
+            _ => json!(Uuid::new_v4().to_string()),
+        };
+        assert!(
+            serde_json::from_value::<Request>(invalid)
+                .unwrap()
+                .resolve(&s)
+                .is_err()
+        );
+    }
+    for (field, value) in [
+        ("address", json!("file:///secret")),
+        ("address", json!("example.org")),
+        ("ephemeral", json!(true)),
+        ("tabId", json!("")),
+        ("policy", json!("direct")),
+    ] {
+        let mut invalid = valid.clone();
+        invalid[field] = value;
+        assert!(s.handle("browser/openPage", invalid, || Ok(())).is_err());
+    }
+    assert!(s.pages.workers.is_empty());
+}
+
+#[test]
+fn private_context_is_unique_and_never_inherits_persistent_identity() {
+    let root = tempfile::tempdir().unwrap();
+    let s = Session::open(&root.path().canonicalize().unwrap()).unwrap();
+    let mut valid = request(&s);
+    valid["ephemeral"] = json!(true);
+    valid["owner"]["identityId"] = json!("private");
+    let input = serde_json::from_value::<Request>(valid).unwrap();
+    let first = input.resolve(&s).unwrap();
+    let second = input.resolve(&s).unwrap();
+    assert_ne!(first.owner.identity, second.owner.identity);
+    assert!(first.ephemeral && matches!(first.network, Network::Direct));
+    assert_eq!(first.owner.generation, s.pages.generation);
+}

@@ -217,7 +217,7 @@ fn handoff_is_one_shot_bounded_and_does_not_reroute_after_removal() {
 fn surface() -> (Surface, Owner, Document) {
     let owner = Owner {
         host: Uuid::new_v4(),
-        generation: 1,
+        generation: Uuid::new_v4(),
         window: Uuid::new_v4(),
         surface: Uuid::new_v4(),
         identity: Uuid::new_v4(),

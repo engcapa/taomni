@@ -369,6 +369,10 @@ fn browser_control_only(manifest: &ModuleManifest) -> bool {
     {
         return true;
     }
+    // Support the signed control-only revision as well as the version
+    // with Core-only page admission. Neither gets network permission.
+    let mut commands = manifest.commands.clone();
+    commands.remove("browser/openPage");
     manifest.status == crate::plugin::PluginStatus::Provisional
         && manifest.data_schema_version == 1
         && manifest.document.is_none()
@@ -378,7 +382,7 @@ fn browser_control_only(manifest: &ModuleManifest) -> bool {
         && manifest.backup_paths == ["plugins/tao-browser/data/preferences.json"]
         && manifest.snapshot == crate::plugin::SnapshotMode::File
         && manifest.permissions == ["fs.dataDir".to_owned()].into()
-        && manifest.commands
+        && commands
             == [
                 "browser/state",
                 "browser/edit",
@@ -403,6 +407,9 @@ fn browser_candidate_rejects_extra_commands_permissions_and_backup_paths() {
     let manifest: ModuleManifest =
         serde_json::from_str(include_str!("../../../plugins/tao-browser/module.json")).unwrap();
     assert!(browser_control_only(&manifest));
+    let mut previous = manifest.clone();
+    assert!(previous.commands.remove("browser/openPage"));
+    assert!(browser_control_only(&previous));
     let mut changed = manifest.clone();
     changed.permissions.insert("network.egress".into());
     assert!(!browser_control_only(&changed));

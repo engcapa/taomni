@@ -11,7 +11,7 @@ use uuid::Uuid;
 #[derive(Debug, PartialEq, Eq, Clone)]
 pub struct Owner {
     pub host: Uuid,
-    pub generation: u64,
+    pub generation: Uuid,
     pub window: Uuid,
     pub surface: Uuid,
     pub identity: Uuid,

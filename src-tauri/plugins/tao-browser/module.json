@@ -11,7 +11,7 @@
   "platforms": ["windows-x86_64", "darwin-aarch64", "darwin-x86_64", "linux-x86_64"],
   "entry": { "host": "taomni-plugin-tao-browser", "frontend": "frontend/index.js", "protocol": 1 },
   "tabs": [{ "kind": "tao-browser", "title": "Tao Browser" }],
-  "commands": ["browser/state", "browser/edit", "browser/resolve", "links/open", "links/claim"],
+  "commands": ["browser/state", "browser/edit", "browser/resolve", "browser/openPage", "links/open", "links/claim"],
   "permissions": ["fs.dataDir"],
   "dataDir": "plugins/tao-browser",
   "dataSchemaVersion": 1,

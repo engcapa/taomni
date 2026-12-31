@@ -11905,6 +11905,7 @@ dependencies = [
  "taomni-plugin-api",
  "taomni-plugin-sdk",
  "tempfile",
+ "tungstenite",
  "url",
  "uuid",
  "windows-sys 0.61.2",

@@ -53,7 +53,7 @@ fn invalid() -> io::Error {
 
 impl<W: Write> Session<W> {
     pub fn start(writer: W, principal: Owner, now: Instant) -> io::Result<Self> {
-        if principal.host.is_nil() || principal.identity.is_nil() || principal.generation == 0 {
+        if principal.host.is_nil() || principal.identity.is_nil() || principal.generation.is_nil() {
             return Err(invalid());
         }
         let mut session = Self {

@@ -66,7 +66,7 @@ fn route_revision_and_origin_only_status_are_enforced_before_delivery() {
 pub(super) fn owner() -> Owner {
     Owner {
         host: Uuid::new_v4(),
-        generation: 3,
+        generation: Uuid::new_v4(),
         window: Uuid::new_v4(),
         surface: Uuid::new_v4(),
         identity: Uuid::new_v4(),
@@ -144,7 +144,7 @@ fn handshake_truncation_timeout_and_shutdown_are_terminal() {
     missing.host = Uuid::nil();
     assert!(Session::start(vec![], missing, now).is_err());
     let mut missing = a.clone();
-    missing.generation = 0;
+    missing.generation = Uuid::nil();
     assert!(Session::start(vec![], missing, now).is_err());
     let mut bad = Session::start(vec![], a.clone(), now).unwrap();
     assert!(bad.accept(reply(0, b"H"), now).is_err());

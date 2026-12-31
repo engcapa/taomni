@@ -4,6 +4,7 @@ pub mod browsing;
 pub mod downloads;
 pub mod egress;
 mod links;
+mod pages;
 mod profile;
 pub mod runtime;
 pub mod session;
@@ -24,10 +25,11 @@ use taomni_plugin_api::{ErrorCode, RpcError};
 use taomni_plugin_sdk::{HostConfig, Operation, PluginHandler};
 use uuid::Uuid;
 
-const METHODS: [&str; 5] = [
+const METHODS: [&str; 6] = [
     "browser/state",
     "browser/edit",
     "browser/resolve",
+    "browser/openPage",
     "links/open",
     "links/claim",
 ];
@@ -57,13 +59,19 @@ struct Session {
     settings: Settings,
     store: Store,
     inbox: links::Inbox,
+    pages: pages::Pages,
 }
 impl Session {
+    #[cfg(test)]
     fn open(root: &std::path::Path) -> io::Result<Self> {
+        Self::leased(root, Uuid::new_v4())
+    }
+    fn leased(root: &std::path::Path, generation: Uuid) -> io::Result<Self> {
         let (store, settings) = Store::open(root)?;
         Ok(Self {
             store,
             inbox: links::Inbox::default(),
+            pages: pages::Pages::blocked(generation),
             settings,
             host_instance: Uuid::new_v4().to_string(),
             revision: 0,
@@ -76,9 +84,11 @@ impl Session {
         Ok(())
     }
     fn state(&self) -> Value {
+        let ready = self.pages.ready();
         json!({"hostInstance": self.host_instance, "revision":self.revision,
             "version":env!("CARGO_PKG_VERSION"),"settings":self.settings,
-            "engine":"blocked","reason":"G-CEF-01","agent":false})
+            "engine":if ready {"ready"} else {"blocked"},
+            "reason":if ready {None} else {Some("G-CEF-01")},"agent":false})
     }
     fn handle(
         &mut self,
@@ -90,6 +100,11 @@ impl Session {
         let reject = |reason| RpcError::new(ErrorCode::InvalidParams, reason);
         match method {
             "browser/state" if params.is_null() || params == json!({}) => Ok(self.state()),
+            "browser/openPage" => pages::Pages::open(
+                self,
+                serde_json::from_value(params).map_err(invalid)?,
+                check,
+            ),
             "links/open" => {
                 check()?;
                 self.inbox
@@ -107,6 +122,7 @@ impl Session {
                 next.edit(&change.identity_id, change.edit)
                     .map_err(reject)?;
                 self.store.save(&next, check)?;
+                self.pages.revoke();
                 self.settings = next;
                 self.revision += 1;
                 Ok(self.state())
@@ -127,10 +143,24 @@ impl Session {
                         .resolve(&r.input, r.identity_id.as_deref(), None)
                         .map_err(reject)?
                 };
+                let network = if r.ephemeral {
+                    &taomni_browser_routing::portable::Network::Direct
+                } else {
+                    &self
+                        .settings
+                        .profile
+                        .identities
+                        .iter()
+                        .find(|item| item.id == id && item.enabled)
+                        .ok_or_else(|| reject("unknown-identity"))?
+                        .preferences
+                        .network
+                };
+                let route = self.pages.route(network)?;
                 check()?;
                 Ok(
                     json!({"identityId":id,"address":url.as_str(),"origin":url.origin().ascii_serialization(),
-                    "effective":"blocked","reason":"G-CEF-01"}),
+                    "effective":route,"reason":(route == "blocked").then_some("G-CEF-01")}),
                 )
             }
             _ => Err(RpcError::from_code(ErrorCode::MethodNotFound)),
@@ -169,8 +199,11 @@ pub fn serve_stdio() -> io::Result<()> {
         },
         |storage| {
             let lease = storage.ok_or_else(|| io::Error::other("browser-profile-required"))?;
-            Ok(Arc::new(Handler(Mutex::new(Session::open(
+            let generation =
+                Uuid::parse_str(lease.context().generation.as_str()).map_err(io::Error::other)?;
+            Ok(Arc::new(Handler(Mutex::new(Session::leased(
                 lease.root().path(),
+                generation,
             )?))))
         },
     )
