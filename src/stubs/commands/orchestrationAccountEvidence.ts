@@ -61,6 +61,14 @@ export function accountEvidenceFixture(request: Record<string, unknown>, sample:
     if (claude && (creation === "split" || creation === "invalid")) {
       items[0].gatewayUsage.messagesCache = { ttl5mTokens: 8, ttl1hTokens: creation === "split" ? 4 : 5 };
     }
+    const service = query.get("responsesService");
+    if (request.provider === "codex" && (service === "partial" || service === "mixed" || service === "invalid")) {
+      items[0].gatewayUsage.responsesService = {
+        default: service === "mixed" ? 1 : 0, flex: 0, scale: 0,
+        priority: service === "partial" ? 0 : 1, fast: service === "invalid" ? 2 : 0,
+        ultrafast: 0, auto: service === "partial" ? 1 : 0,
+      };
+    }
     const writes = query.get("responsesCache");
     if (!claude && request.provider === "codex" && writes) {
       items[0].gatewayUsage.responsesCache = writes === "unknown"

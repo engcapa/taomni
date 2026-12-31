@@ -518,3 +518,63 @@ it("R1331 rejects extra reports, missing fields, overcounts, foreign profiles an
   await ready("evidence-error");
   expect(absent("evidence-list")).toBeNull();
 });
+
+it("R1451 keeps the reported Responses tiers separate from the original usage and clears them on lock", async () => {
+  await cacheEvidence("split&responsesService=mixed");
+  click("evidence-active");
+  const profile = await ready("response-service");
+  expect(profile).toHaveTextContent("Default 1 · Flex 0 · Scale 0");
+  expect(profile).toHaveTextContent("Priority 1 · Fast 0 · Ultrafast 0");
+  expect(profile).toHaveTextContent("Auto 0 · Unreported 0");
+  expect(item("response-cache")).toHaveTextContent("23 tokens written to cache");
+  expect(item("evidence-list")).toHaveTextContent("Input tokens · 83 · Output tokens · 11");
+  act(() => setLocale("zh-CN"));
+  expect(profile).toHaveTextContent("按服务档位统计响应 · 默认 1 · 灵活 0 · 规模 0");
+  expect(profile).toHaveTextContent("优先 1 · 快速 0 · 超快速 0");
+  expect(profile).toHaveTextContent("自动 0 · 未报告 0。仅凭这些次数无法确定实际扣费。");
+  act(() => vault.setState({ state: "locked" }));
+  await waitFor(() => expect(absent("response-service")).toBeNull());
+  expect(absent("evidence-list")).toBeNull();
+});
+
+it("R1451 shows auto and missing separately without treating either as default service", async () => {
+  await cacheEvidence("split&responsesService=partial");
+  click("evidence-active");
+  const profile = await ready("response-service");
+  expect(profile).toHaveTextContent("Default 0 · Flex 0 · Scale 0");
+  expect(profile).toHaveTextContent("Auto 1 · Unreported 1");
+  expect(absent("message-profile")).toBeNull();
+  fireEvent.change(item("provider"), { target: { value: "claude-code" } });
+  await waitFor(() => expect(absent("response-service")).toBeNull());
+});
+
+it("R1451 rejects foreign and inconsistent tier counts and can reload the authenticated account", async () => {
+  const valid = { default: 0, flex: 1, scale: 0, priority: 0, fast: 1, ultrafast: 0, auto: 0 };
+  await open("account-limits", "1&responseUsage=1");
+  const patchService = (service: unknown) => {
+    invoke.mockImplementationOnce(async (cmd, args) => {
+      const page = await invokeOrchestration<AccountPage>(cmd, args);
+      Object.assign(page.items[0].gatewayUsage!, { responsesService: service });
+      return page;
+    });
+  };
+  patchService(valid);
+  click("evidence-active");
+  await ready("evidence-error");
+  expect(absent("evidence-list")).toBeNull();
+  fireEvent.change(item("provider"), { target: { value: "codex" } });
+  click("read");
+  await ready("evidence-active");
+  for (const bad of [
+    null, undefined, { ...valid, accountAlias: "other" }, { ...valid, priority: 1 }, { ...valid, default: -1 },
+    { ...valid, flex: "1" }, { ...valid, fast: 0.5 }, { ...valid, auto: undefined }, { ...valid, flex: 0, fast: 0 },
+  ]) {
+    patchService(bad);
+    click("evidence-active");
+    await ready("evidence-error");
+    expect(absent("evidence-list")).toBeNull();
+  }
+  patchService(valid);
+  click("evidence-active");
+  expect(await ready("response-service")).toHaveTextContent("Priority 0 · Fast 1 · Ultrafast 0");
+});

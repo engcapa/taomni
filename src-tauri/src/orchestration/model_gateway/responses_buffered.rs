@@ -21,6 +21,7 @@ struct Response<'a> {
     status: String,
     created_at: u64,
     completed_at: Option<u64>,
+    service_tier: Option<measurement::ResponseTier>,
     error: Option<IgnoredAny>,
     incomplete_details: Option<IgnoredAny>,
     background: Option<bool>,
@@ -272,5 +273,7 @@ pub(in crate::orchestration::model_gateway) fn complete(
     drop(all);
     let response: Response<'_> = serde_json::from_slice(raw).map_err(|_| denied())?;
     let bytes = response.project(&manifest.model, limit)?;
-    streamed::buffered(&bytes, &manifest.model, secret)
+    let (bytes, reading) = streamed::buffered(&bytes, &manifest.model, secret)?;
+    let reading = reading.with_buffered_tier(&response.id, response.service_tier)?;
+    Ok((bytes, reading))
 }

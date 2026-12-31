@@ -1,6 +1,6 @@
 //! Observe the upstream response before it reaches the CLI. Never feed
 //! these numbers into the log scanner or the signed settlement ledger.
-//! Only numeric counters and a provider-scoped identity digest survive.
+//! Keep numeric counters, reviewed service codes and a provider-scoped identity digest.
 mod messages;
 
 use super::{Result, contract::digest, denied, review::Challenge};
@@ -71,9 +71,43 @@ struct Report {
     speed: Option<messages::Speed>,
 }
 
+// Preserve the upstream response value. A project may choose a service
+// or downgrade a request. A requested speed is never an observation.
+// These discriminants are part of the v42 immutable response ledger.
+#[derive(Clone, Copy, Debug, Deserialize, PartialEq, Eq)]
+#[serde(try_from = "String")]
+#[repr(u8)]
+pub(super) enum ResponseTier {
+    Default = 1,
+    Flex = 2,
+    Scale = 3,
+    Priority = 4,
+    Fast = 5,
+    Ultrafast = 6,
+    Auto = 7,
+}
+
+impl TryFrom<String> for ResponseTier {
+    type Error = &'static str;
+
+    fn try_from(value: String) -> std::result::Result<Self, Self::Error> {
+        match value.as_str() {
+            "default" => Ok(Self::Default),
+            "flex" => Ok(Self::Flex),
+            "scale" => Ok(Self::Scale),
+            "priority" => Ok(Self::Priority),
+            "fast" => Ok(Self::Fast),
+            "ultrafast" => Ok(Self::Ultrafast),
+            "auto" => Ok(Self::Auto),
+            _ => Err("unknown Responses service tier"),
+        }
+    }
+}
+
 #[derive(Deserialize)]
 struct Message {
     id: String,
+    service_tier: Option<ResponseTier>,
     usage: Option<Report>,
 }
 
@@ -100,6 +134,7 @@ pub(super) struct Reading {
     provider: &'static str,
     counts: Option<Counts>,
     writes: Option<WriteDetails>,
+    response_tier: Option<ResponseTier>,
     creation: Option<Creation>,
     tier: Option<messages::Tier>,
     speed: Option<messages::Speed>,
@@ -123,6 +158,9 @@ impl Reading {
     }
 
     fn messages(msg: Message) -> Result<Self> {
+        if msg.service_tier.is_some() {
+            return Err(denied());
+        }
         let creation = msg.usage.as_ref().and_then(|report| report.cache_creation);
         let tier = msg.usage.as_ref().and_then(|r| r.service_tier);
         let speed = msg.usage.as_ref().and_then(|r| r.speed);
@@ -131,6 +169,7 @@ impl Reading {
             creation,
             tier,
             speed,
+            response_tier: None,
             provider: "claude-code",
             response: response("claude-code", &msg.id)?,
             counts,
@@ -151,6 +190,7 @@ impl Reading {
             creation: None,
             tier: None,
             speed: None,
+            response_tier: None,
             provider,
             response: response(provider, id)?,
             counts: Some(counts),
@@ -168,11 +208,30 @@ impl Reading {
             creation: None,
             tier: None,
             speed: None,
+            response_tier: msg.service_tier.filter(|_| counts.is_some()),
             provider: "codex",
             response: response("codex", &msg.id)?,
             counts,
             writes,
         })
+    }
+
+    // A buffered response is projected to a local stream without copying
+    // service metadata to the worker. Attach it to that same reading once.
+    pub(super) fn with_buffered_tier(
+        mut self,
+        id: &str,
+        tier: Option<ResponseTier>,
+    ) -> Result<Self> {
+        if self.provider != "codex"
+            || self.response_tier.is_some()
+            || self.counts.is_none()
+            || self.response != response("codex", id)?
+        {
+            return Err(denied());
+        }
+        self.response_tier = tier;
+        Ok(self)
     }
 }
 
@@ -407,8 +466,8 @@ impl Binding {
                     provider,response_ref,input_tokens,output_tokens,cache_read,reasoning,
                     cache_write,claude_writes_5m,claude_writes_1h,
                     codex_writes,codex_writes_30m,codex_writes_12h,
-                    claude_thinking,claude_service_tier,claude_speed)
-                 VALUES(?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13,?14,?15,?16,?17,?18,?19)",
+                    claude_thinking,claude_service_tier,claude_speed,codex_service_tier)
+                 VALUES(?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13,?14,?15,?16,?17,?18,?19,?20)",
                 params![
                     operation, self.dispatch, self.epoch, store.generation(), self.provider, value.response,
                     input, output, read, reasoning.filter(|_| self.provider == "codex"),
@@ -420,7 +479,8 @@ impl Binding {
                     value.writes.map(|v| v.ttl_12h_tokens),
                     reasoning.filter(|_| self.provider == "claude-code"),
                     value.tier.map(|tier| tier as u8),
-                    value.speed.map(|speed| speed as u8)
+                    value.speed.map(|speed| speed as u8),
+                    value.response_tier.map(|tier| tier as u8)
                 ],
             ),
             "deepseek" => store.conn.execute(

@@ -21,6 +21,16 @@ type MessagesProfile = {
   fastSpeed: number;
 };
 
+type ResponsesService = {
+  default: number;
+  flex: number;
+  scale: number;
+  priority: number;
+  fast: number;
+  ultrafast: number;
+  auto: number;
+};
+
 type GatewayUsage = {
   requests: number;
   measured: number;
@@ -28,6 +38,7 @@ type GatewayUsage = {
   outputTokens: number | null;
   cacheRead: number | null;
   cacheWrite: number | null;
+  responsesService?: ResponsesService;
   messagesProfile?: MessagesProfile;
   messagesCache?: { ttl5mTokens: number; ttl1hTokens: number };
   responsesCache?: { tokens: number; ttl30mTokens: number | null; ttl12hTokens: number | null };
@@ -89,15 +100,27 @@ function validProfile(value: GatewayUsage) {
     && ((value.reasoning !== null) === (thinkingReports === value.requests));
 }
 
+function validResponsesService(value: GatewayUsage) {
+  const service = value.responsesService;
+  if (!service || !fields(service, 7)) return false;
+  const { default: standard, flex, scale, priority, fast, ultrafast, auto } = service;
+  const reports = [standard, flex, scale, priority, fast, ultrafast, auto];
+  if (!reports.every(count)) return false;
+  const total = reports.reduce((sum, current) => sum + current, 0);
+  return total > 0 && total <= value.measured;
+}
+
 function validUsage(value: GatewayUsage, provider: Provider) {
   if (!value) return false;
   const profiled = Object.hasOwn(value, "messagesProfile");
+  const tiered = Object.hasOwn(value, "responsesService");
+  if (tiered && (provider !== "codex" || !validResponsesService(value))) return false;
   const created = Object.hasOwn(value, "messagesCache");
   const written = Object.hasOwn(value, "responsesCache");
   if (created && (provider !== "claude-code" || value.measured !== value.requests || value.cacheWrite === null)) return false;
   if (written && (provider !== "codex" || value.measured !== value.requests || value.cacheWrite !== null)) return false;
   if (profiled && (provider !== "claude-code" || !validProfile(value))) return false;
-  if (!fields(value, (created || written ? 8 : 7) + Number(profiled)) || !count(value.requests) || value.requests < 1 || value.requests > 16
+  if (!fields(value, 7 + Number(created) + Number(written) + Number(profiled) + Number(tiered)) || !count(value.requests) || value.requests < 1 || value.requests > 16
     || !count(value.measured) || value.measured > value.requests) return false;
   const { requests, measured, inputTokens: input, outputTokens: output, cacheRead, cacheWrite, reasoning } = value;
   if ((provider === "google-gemini" || provider === "deepseek") && (requests !== 1 || measured !== 1)) return false;

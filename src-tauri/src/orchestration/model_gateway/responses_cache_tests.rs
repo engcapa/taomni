@@ -8,12 +8,20 @@ fn split(minutes: u32, hours: u32) -> Value {
 }
 
 async fn deliver_response(f: &Fixture, id: &str, details: Value) -> bool {
+    deliver_with_tier(f, id, details, None).await
+}
+
+async fn deliver_with_tier(f: &Fixture, id: &str, details: Value, tier: Option<&str>) -> bool {
     let (send, mut output) = open_projection(f, responses_tests::projected()).await;
     let mut events = responses_tests::events();
     events[0]["response"]["id"] = json!(id);
     events[2]["response"]["id"] = json!(id);
     events[2]["response"]["usage"] = json!({"input_tokens":100,"input_tokens_details":details,
         "output_tokens":11,"output_tokens_details":{"reasoning_tokens":4},"total_tokens":111});
+    if let Some(tier) = tier {
+        events[0]["response"]["service_tier"] = json!("priority");
+        events[2]["response"]["service_tier"] = json!(tier);
+    }
     let bytes: Vec<u8> = events.into_iter().flat_map(frame).collect();
     send.send(bytes.into()).await.unwrap();
     drop(send);
@@ -110,5 +118,39 @@ fn r981_failure_to_record_a_write_measurement_keeps_the_effect_unknown_and_the_p
             assert_eq!(usage(&f),original);
             assert!(review::request(f.state.clone(),responses_tests::projected()).is_err());
         }
+    })
+}
+
+#[test]
+fn r1451_only_the_final_tier_reaches_the_original_account_and_absent_reports_stay_absent() {
+    runtime().block_on(async {
+        let (f, _) = fixture_for(
+            &std::env::current_exe().unwrap(),
+            None,
+            responses_tests::config(),
+        )
+        .await;
+        assert!(deliver_with_tier(&f, "resp_private_tier", split(0, 3), Some("default")).await);
+        let service =
+            json!({"default":1,"flex":0,"scale":0,"priority":0,"fast":0,"ultrafast":0,"auto":0});
+        assert_eq!(usage(&f)["responsesService"], service);
+        assert!(deliver_response(&f, "resp_private_unspecified", split(4, 0)).await);
+        let measured = usage(&f);
+        assert_eq!(measured["requests"], 2);
+        assert_eq!(measured["measured"], 2);
+        assert_eq!(measured["responsesService"], service);
+        assert_eq!(measured["responsesCache"]["tokens"], 7);
+        assert_eq!(observations(&f), 2);
+        assert!(account_page(&f, "side").is_err());
+        let s = f.owner.store_guard().unwrap();
+        let codes = s
+            .conn
+            .prepare("SELECT codex_service_tier FROM model_response_usage ORDER BY seq")
+            .unwrap()
+            .query_map([], |row| row.get::<_, Option<i32>>(0))
+            .unwrap()
+            .collect::<rusqlite::Result<Vec<_>>>()
+            .unwrap();
+        assert_eq!(codes, vec![Some(1), None]);
     })
 }

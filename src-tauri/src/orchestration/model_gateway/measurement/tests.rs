@@ -434,3 +434,89 @@ fn r1331_messages_reject_wrong_provider_details_duplicate_counters_and_delta_rec
         );
     }
 }
+
+fn response_tier_result(fields: &str) -> Result<Reading> {
+    let mut capture = Capture::default();
+    let raw = r#"{"type":"response.completed","response":{"id":"resp_tier",
+        "usage":{"input_tokens":20,"output_tokens":3,"total_tokens":23},FIELDS}}"#;
+    capture.observe("response.completed", &raw.replace("FIELDS", fields))?;
+    capture.finish()
+}
+
+#[test]
+fn r1451_invalid_or_duplicate_response_tiers_do_not_hide_in_ignored_metadata() {
+    for field in [
+        r#""service_tier":"priority","service_tier":"default""#,
+        r#""service_tier":null,"service_tier":"scale""#,
+        r#""service_tier":"Priority""#,
+        r#""service_tier":"default ""#,
+        r#""service_tier":1"#,
+        r#""service_tier":{"default":true}"#,
+        r#""service_tier":{"priority":null}"#,
+        r#""service_tier":"not-a-reviewed-service""#,
+    ] {
+        assert!(response_tier_result(field).is_err(), "{field}");
+    }
+}
+
+#[test]
+fn r1451_only_measured_final_responses_preserve_the_exact_observed_tier() {
+    for (index, tier) in [
+        "default",
+        "flex",
+        "scale",
+        "priority",
+        "fast",
+        "ultrafast",
+        "auto",
+    ]
+    .iter()
+    .enumerate()
+    {
+        let reading = response_tier_result(&format!(r#""service_tier":"{tier}""#)).unwrap();
+        assert_eq!(reading.response_tier.unwrap() as usize, index + 1);
+        assert_eq!(reading.counts.unwrap().input, 20);
+        assert!(reading.tier.is_none());
+    }
+    assert!(
+        response_tier_result(r#""service_tier":null"#)
+            .unwrap()
+            .response_tier
+            .is_none()
+    );
+    let mut capture = Capture::default();
+    capture
+        .observe(
+            "response.created",
+            r#"{"type":"response.created","response":{"id":"resp_1","service_tier":"priority"}}"#,
+        )
+        .unwrap();
+    capture
+        .observe(
+            "response.completed",
+            r#"{"type":"response.completed","response":{"id":"resp_1","service_tier":"default"}}"#,
+        )
+        .unwrap();
+    let reading = capture.finish().unwrap();
+    assert!(reading.counts.is_none());
+    assert!(reading.response_tier.is_none());
+    assert!(Reading::single(br#"{"id":"msg","service_tier":"default","usage":{"input_tokens":1,"output_tokens":0}}"#).is_err());
+}
+
+#[test]
+fn r1451_buffered_service_cannot_be_reattached_or_moved_to_another_response() {
+    let tier = Some(ResponseTier::Priority);
+    let sample = || response_tier_result(r#""service_tier":null"#).unwrap();
+    assert!(sample().with_buffered_tier("resp_another", tier).is_err());
+    let reviewed = sample().with_buffered_tier("resp_tier", tier).unwrap();
+    assert_eq!(reviewed.response_tier, tier);
+    assert!(
+        reviewed
+            .with_buffered_tier("resp_tier", Some(ResponseTier::Default))
+            .is_err()
+    );
+    let claude =
+        Reading::single(br#"{"id":"resp_tier","usage":{"input_tokens":1,"output_tokens":0}}"#)
+            .unwrap();
+    assert!(claude.with_buffered_tier("resp_tier", tier).is_err());
+}

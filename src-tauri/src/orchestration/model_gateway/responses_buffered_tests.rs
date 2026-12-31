@@ -394,3 +394,60 @@ async fn r991_revoked_or_malformed_complete_response_has_no_delivery_partial_usa
         assert_eq!(row, ("unknown".to_owned(), 0));
     }
 }
+
+#[test]
+fn r1451_buffered_service_duplicates_and_unrecognized_tiers_fail_before_projection() {
+    let manifest = signed();
+    let request = projected();
+    let raw = completed().to_string();
+    for field in [
+        r#""service_tier":"fast","service_tier":"priority""#,
+        r#""service_tier":null,"service_tier":"default""#,
+        r#""service_tier":"premium""#,
+        r#""service_tier":{"auto":null}"#,
+    ] {
+        let bad = format!("{{{field},{}", &raw[1..]);
+        assert!(
+            complete(&manifest, &request, bad.as_bytes(), KEY).is_err(),
+            "{bad}"
+        );
+    }
+}
+
+#[tokio::test]
+async fn r1451_buffered_service_reaches_account_evidence_without_copying_metadata_to_the_worker() {
+    let (f, _) = fixture_for(&std::env::current_exe().unwrap(), None, config()).await;
+    let (registration, answer) = review::request(f.state.clone(), projected()).unwrap();
+    let mut allow = f.approve(&f.call("main", Value::Null).unwrap());
+    allow["approveBufferedResponse"] = json!(true);
+    assert_eq!(f.call("main", allow).unwrap()["status"], "accepted");
+    let permit = answer.await.unwrap();
+    let receipt = access::Receipt::issue(&registration.challenge, &permit).unwrap();
+    let mut upstream = completed();
+    upstream["service_tier"] = json!("flex");
+    let reply = relay::complete_buffered(
+        &registration.challenge,
+        &permit,
+        receipt,
+        upstream.to_string().as_bytes(),
+    )
+    .unwrap();
+    drop(registration);
+    let page = delivery_tests::account_page(&f, "main").unwrap();
+    let usage = &page["items"][0]["gatewayUsage"];
+    assert_eq!(page["items"][0]["records"], 0);
+    assert_eq!(
+        usage["responsesService"],
+        json!({"default":0,"flex":1,"scale":0,"priority":0,
+        "fast":0,"ultrafast":0,"auto":0})
+    );
+    assert_eq!(usage["inputTokens"], 100);
+    assert_eq!(usage["outputTokens"], 11);
+    assert!(!page.to_string().contains("resp_completed_once"));
+    let bytes = axum::body::to_bytes(reply.into_body(), MAX_BYTES)
+        .await
+        .unwrap();
+    assert!(!String::from_utf8_lossy(&bytes).contains("service_tier"));
+    let events = frames(&bytes);
+    assert_eq!(events.last().unwrap()["type"], "response.completed");
+}

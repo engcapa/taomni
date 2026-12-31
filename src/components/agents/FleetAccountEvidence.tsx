@@ -35,12 +35,25 @@ function MessagesProfile({ usage }: { usage: NonNullable<AccountTurn["gatewayUsa
   </div>;
 }
 
+function ResponsesService({ usage }: { usage: NonNullable<AccountTurn["gatewayUsage"]> }) {
+  const t = useT();
+  if (!usage.responsesService) return null;
+  const { default: standard, flex, scale, priority, fast, ultrafast, auto } = usage.responsesService;
+  const missing = usage.requests - standard - flex - scale - priority - fast - ultrafast - auto;
+  return <div className="space-y-1" data-testid="fleet-login-response-service">
+    <p>{t("orchestration.responsesService", { standard, flex, scale })}</p>
+    <p>{t("orchestration.responsesSpeeds", { priority, fast, ultrafast })}</p>
+    <p>{t("orchestration.responsesUnknown", { auto, missing })}</p>
+  </div>;
+}
+
 function GatewayCounts({ usage }: { usage: NonNullable<AccountTurn["gatewayUsage"]> }) {
   const t = useT();
   const { requests, measured, inputTokens, outputTokens, cacheRead, cacheWrite, messagesCache, responsesCache, reasoning } = usage;
   return <div className="space-y-1 border-l-2 border-[var(--taomni-card-border)] pl-2">
     <p>{t("orchestration.gatewayCoverage", { measured, requests })}</p>
     <MessagesProfile usage={usage} />
+    <ResponsesService usage={usage} />
     {inputTokens === null || outputTokens === null
       ? <p className="text-[var(--taomni-warning-text)]">{t("orchestration.gatewayMissing")}</p>
       : <>

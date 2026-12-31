@@ -1,5 +1,8 @@
 export const limitEN = {
   gatewayNote: "These counts come from completed gateway responses. Local logs may cover the same requests. Counts do not change budget holds or signed charges.",
+  responsesService: "Responses by service tier · Default {standard} · Flex {flex} · Scale {scale}",
+  responsesSpeeds: "Priority {priority} · Fast {fast} · Ultrafast {ultrafast}",
+  responsesUnknown: "Auto {auto} · Unreported {missing}. These counts alone do not establish a charge.",
   gatewayCoverage: "Responses reporting token usage · {measured} of {requests} recorded",
   gatewayMissing: "Some usage is missing. Totals are unavailable for this turn.",
   gatewayTotal: "Input tokens · {input} · Output tokens · {output}",
@@ -42,6 +45,9 @@ export const limitEN = {
 
 export const limitZHCN: typeof limitEN = {
   gatewayNote: "以下用量来自网关收到的完整响应。本机日志可能包含同一请求，请勿重复相加。查看用量不改变预算冻结或签名账单金额。",
+  responsesService: "按服务档位统计响应 · 默认 {standard} · 灵活 {flex} · 规模 {scale}",
+  responsesSpeeds: "优先 {priority} · 快速 {fast} · 超快速 {ultrafast}",
+  responsesUnknown: "自动 {auto} · 未报告 {missing}。仅凭这些次数无法确定实际扣费。",
   gatewayCoverage: "已记录 {requests} 次响应，其中 {measured} 次报告了词元用量",
   gatewayMissing: "部分响应用量缺失，无法显示本回合合计。",
   gatewayTotal: "输入词元 · {input} · 输出词元 · {output}",

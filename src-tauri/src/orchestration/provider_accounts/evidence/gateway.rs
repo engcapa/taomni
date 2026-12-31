@@ -82,7 +82,7 @@ pub(super) fn read(
                AND length(m.response_ref)=64 AND m.response_ref NOT GLOB '*[^0-9a-f]*'
                AND (m.provider IN ('google-gemini','deepseek') OR cm.operation_id IS NOT NULL),0),
            cm.codex_writes, cm.codex_writes_30m, cm.codex_writes_12h, cm.claude_writes_5m, cm.claude_writes_1h,
-           cm.claude_thinking, cm.claude_service_tier, cm.claude_speed
+           cm.claude_thinking, cm.claude_service_tier, cm.claude_speed, cm.codex_service_tier
          FROM (
             SELECT seq,operation_id,dispatch_id,epoch,profile_generation,provider,response_ref,
                 input_tokens,output_tokens,cache_read,cache_write,reasoning FROM all_model_response_usage
@@ -116,6 +116,7 @@ pub(super) fn read(
     let mut five_minutes = Total::default();
     let mut one_hour = Total::default();
     let mut profile = MessagesProfile::default();
+    let mut tiers = [0_u32; 7];
     let mut requests = 0;
     while let Some(row) = results.next().map_err(|_| invalid())? {
         if requests >= 16 || !row.get::<_, bool>(5).map_err(|_| invalid())? {
@@ -167,6 +168,13 @@ pub(super) fn read(
         cache_write.add(write);
         reasoning.add(reason.or(thinking));
         profile.add(thinking, tier, speed)?;
+        if let Some(code) = field(14)? {
+            if identity.provider != "codex" || i.is_none() || o.is_none() {
+                return Err(invalid());
+            }
+            let index = code.checked_sub(1).ok_or_else(invalid)? as usize;
+            *tiers.get_mut(index).ok_or_else(invalid)? += 1;
+        }
         writes.add(new);
         short.add(minutes);
         long.add(hours);
@@ -193,5 +201,13 @@ pub(super) fn read(
         evidence["messagesCache"] = json!({"ttl5mTokens":five, "ttl1hTokens":hour});
     }
     profile.project(&mut evidence);
+    if tiers.iter().any(|count| *count != 0) {
+        // Keep priority, fast and the unresolved auto value separate.
+        // Missing reports do not contribute to the default bucket.
+        evidence["responsesService"] = json!({
+            "default": tiers[0], "flex": tiers[1], "scale": tiers[2],
+            "priority": tiers[3], "fast": tiers[4], "ultrafast": tiers[5], "auto": tiers[6],
+        });
+    }
     Ok(Some(evidence))
 }
