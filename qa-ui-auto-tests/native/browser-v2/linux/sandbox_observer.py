@@ -69,6 +69,26 @@ def classify(argv: list[str], executable: str) -> tuple[str, str]:
 
 
 MAX_COMMAND_BYTES = 128 * 1024
+# posix_app.cc sets this exact offline rule. Chromium flattens argv in
+# the process title, while its wait-only guardian retains NUL boundaries.
+OFFLINE_RULE = "--host-resolver-rules=MAP * ~NOTFOUND"
+
+
+def checked_arguments(fields: list[str], title: bool) -> list[str]:
+    args = fields[0].split() if title else fields
+    indices = [i for i, arg in enumerate(args)
+               if arg.lstrip("-").partition("=")[0] == "host-resolver-rules"]
+    if indices:
+        require(len(indices) == 1, "ambiguous-resolver")
+        index = indices[0]
+        if title:
+            require(args[index:index + 3] == OFFLINE_RULE.split()
+                    and (" " + OFFLINE_RULE) in fields[0], "unexpected-resolver")
+            args[index:index + 3] = [OFFLINE_RULE]
+        require(args[index] == OFFLINE_RULE and
+                (index + 1 == len(args) or args[index + 1].startswith("-")), "unexpected-resolver")
+    require(all(" " not in field or field == OFFLINE_RULE for field in args), "ambiguous-cmdline")
+    return args
 
 
 def unsafe_switches(argv: list[str]) -> list[str]:
@@ -116,11 +136,10 @@ def describe_arguments(raw: bytes, executable: str | None = None) -> dict:
     if " " in fields[0]:
         require(len(fields) == 1 and not fields[0].startswith(" "), "mixed-cmdline")
         form = "title"
-        argv = fields[0].split()
+        argv = checked_arguments(fields, True)
     else:
         form = "argv"
-        argv = fields
-        require(all(" " not in field for field in fields), "ambiguous-cmdline")
+        argv = checked_arguments(fields, False)
     require(0 < len(argv) <= 1024, "argument-count")
     option_names = unsafe_switches(argv)
     program = argv[0]

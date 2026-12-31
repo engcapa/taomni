@@ -51,6 +51,18 @@ class Titles(unittest.TestCase):
                     raw = separator.join([CLIENT, *args.split()])
                     self.assertEqual(observer.describe_arguments(raw, observer.CLIENT)["role"], "unknown")
 
+    def test_offline_resolver_is_one_argument_in_both_kernel_forms(self):
+        rule = b"--host-resolver-rules=MAP * ~NOTFOUND"
+        for sep in (b" ", b"\0"):
+            raw = sep.join([CLIENT, *OPTIONS, rule])
+            row = observer.describe_arguments(raw, observer.CLIENT)
+            self.assertEqual(row["argumentCount"], 6)
+            self.assertEqual(row["role"], "network")
+            self.assertNotIn("NOTFOUND", str(row))
+            for bad in (rule + b" extra", rule.replace(b"*", b"example"), rule + sep + rule):
+                with self.assertRaises(ValueError):
+                    observer.describe_arguments(sep.join([CLIENT, *OPTIONS, bad]), observer.CLIENT)
+
     def test_mixed_malformed_or_oversized_titles_fail_closed(self):
         for raw in (b"", b"\0", b"\xFF", CLIENT + b" --type=zygote\0--debug",
                     CLIENT + b"\0\0--type=renderer", CLIENT + b"\n--type=renderer",

@@ -10,7 +10,7 @@ import offline_traffic
 import role_namespaces
 import service_scope
 import thread_evidence
-from sandbox_observer import CLIENT, MAX_COMMAND_BYTES, PROC, processes, require
+from sandbox_observer import CLIENT, MAX_COMMAND_BYTES, PROC, checked_arguments, processes, require
 
 
 SERVICES = ("gpu-process", "network")
@@ -87,10 +87,15 @@ def same_arguments(guard: bytes, service: bytes, argc: int) -> bool:
             and 0 < len(guard) <= MAX_COMMAND_BYTES and 0 < len(service) <= MAX_COMMAND_BYTES):
         return False
     before = guard.rstrip(b"\0").split(b"\0")
-    after = service.rstrip(b"\0").split(b" ")
-    return (len(before) == len(after) == argc and before[0] in (CLIENT.encode(), b"/proc/self/exe")
-            and after[0] == CLIENT.encode() and before[1:] == after[1:]
-            and all(v and not any(c <= 32 or c == 127 for c in v) for v in before))
+    # Compare the entire title to the independently delimited guardian
+    # argv. Never split an opaque value into invented option boundaries.
+    try:
+        args = checked_arguments([v.decode("ascii") for v in before], False)
+    except ValueError:
+        return False
+    return (len(args) == argc and before[0] in (CLIENT.encode(), b"/proc/self/exe")
+            and all(arg and arg.isprintable() for arg in args)
+            and service.rstrip(b"\0") == b" ".join([CLIENT.encode(), *before[1:]]))
 
 
 def raw(entry: Path) -> bytes:
