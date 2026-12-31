@@ -16,7 +16,10 @@ class InputProof(unittest.TestCase):
             for name in ("public.pem", "iris_preflight", "llvm"):
                 (root / name).write_bytes(name.encode())
                 (root / name).chmod(0o600)
-            with patch.object(binding, "LLVM", root / "llvm"):
+            with (patch.object(binding, "LLVM", root / "llvm"),
+                  patch.object(binding, "DISPATCH", (root / "graphics",))):
+                (root / "graphics").write_bytes(b"driver")
+                (root / "graphics").chmod(0o600)
                 payload = binding.expected(root, "a" * 40, "b" * 64, dict.fromkeys(binding.DRIVER, "c" * 64))
                 pin = binding.create(root, payload)
                 def verify(source="a" * 40, tree="b" * 64):
@@ -27,7 +30,7 @@ class InputProof(unittest.TestCase):
                 for change in ({"source": "b" * 40}, {"tree": "c" * 64}):
                     with self.assertRaises(ValueError):
                         verify(**change)
-                for name in ("public.pem", "iris_preflight", "llvm", "iris-proof/public.pem",
+                for name in ("public.pem", "iris_preflight", "llvm", "graphics", "iris-proof/public.pem",
                              "iris-proof/inputs.json", "iris-proof/inputs.sig"):
                     path = root / name
                     original = path.read_bytes()

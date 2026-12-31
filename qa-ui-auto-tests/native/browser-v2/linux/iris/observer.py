@@ -107,6 +107,7 @@ def exchange(stream, child, baseline, channels, report, version, forward):
         require(verify_images(service_broker) == sample["driverImages"] == expected
                 and all(not r["otherExecutableFiles"] for r in sample["roles"] if r not in (gpu, service_broker)),
                 "unaccounted executable image")
+        role_proof.mappings(sample, inputs["dispatch"])
         point = linux_graphics.fixed_sample(sample["roles"])
         require(point.driver == "i915" and point.render_minor == 128, "unconfirmed GPU device")
         sample["drm"] = asdict(point)
@@ -240,6 +241,9 @@ def run(report, version, forward):
                         sys.stderr.buffer.write(extra)
                         data += b"\n" + extra
             report["errorSites"] = blank_peer.diagnostic_sites(data)
+            require(all(b":ERROR:" not in line or b":ERROR:dbus/bus.cc:405]" in line
+                        or b":ERROR:dbus/object_proxy.cc:572]" in line for line in data.splitlines()),
+                    "unexpected CEF diagnostic")
             require(not any(v in data.lower() for v in
                             (b"gpu process exited", b"fatal:", b"crashing", b"llvmpipe", b"swrast",
                              b"swiftshader", b"called with multiple threads", b"egl_not_initialized",

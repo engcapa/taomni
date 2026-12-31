@@ -7,6 +7,8 @@ here=$(cd "$(dirname "$0")" && pwd)
 root=$(mktemp -d)
 trap 'rm -rf -- "$root"' EXIT
 g++ -std=c++20 -Wall -Wextra -Werror -O2 -pthread "$here/test_broker_lock.cc" -o "$root/check"
+# Reserve a high-numbered duplicate only inside this disposable test.
+if (( $(ulimit -Sn) < 4097 )); then ulimit -Sn 4097; fi
 for role in gpu network; do
   profile="$root/$role/profile/Default"
   mkdir -p "$profile/Cache/Cache_Data" "$profile/Shared Dictionary/cache"

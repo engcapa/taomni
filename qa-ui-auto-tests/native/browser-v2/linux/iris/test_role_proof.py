@@ -65,7 +65,7 @@ class Roles(unittest.TestCase):
         driver = {"libgallium-25.2.8.so": "g", "libEGL_mesa.so.0.0.0": "e"}
         snap = dict(driverImages=driver, verifiedServicePeers=["gpu-process", "network"],
                     blockers=["zygote:seccomp"], gaps=[], zygoteRetired=True, drm={"engine_ns": 10})
-        data = dict(exit=0, handshake=True, unchanged=True, remainingBeforeCleanup=0,
+        data = dict(exit=0, errorSites=[], handshake=True, unchanged=True, remainingBeforeCleanup=0,
                     remainingAfterCleanup=0, exitBeforeCleanup=0, forcedCleanup=False,
                     documentReleased=False, releaseEligible=False, seatClosed=True, windowClosed=True,
                     nativeFrame={"sha256": "a"}, frameSha256="a", engineDeltaNs=3,
@@ -74,7 +74,8 @@ class Roles(unittest.TestCase):
                     sealed=snap, firstPaint=snap | dict(drm={"engine_ns": 12}),
                     firstFrameDeltaNs=2, frameOrder=[1, 2, 3, 4, 5])
         matrix.check(data)
-        for change in (dict(firstFrameDeltaNs=0), dict(firstFrameDeltaNs=3),
+        for change in (dict(failure="failed"), dict(frameWithheld=True), dict(rejectedAt="paint-held"),
+                       dict(errorSites=["gpu_process_host.cc:1042"]), dict(firstFrameDeltaNs=0), dict(firstFrameDeltaNs=3),
                        dict(frameOrder=[1, 2, 3, 5, 4]), dict(frameOrder=[1, 2, 3, 3, 4]),
                        dict(firstPaint=snap), dict(sealed=snap | dict(zygoteRetired=False)),
                        dict(firstPaint=data["before"])):

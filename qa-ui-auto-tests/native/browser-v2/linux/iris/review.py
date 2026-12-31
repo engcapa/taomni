@@ -77,6 +77,7 @@ def review(report, mode, index, source, tree):
             fixed_zygote.retired(sample, pid, floor, original)
         require(role_proof.resolve(sample, pid, floor, not after) == sample["verifiedRoles"]
                 == before["verifiedRoles"], "incomplete or changed role evidence")
+        role_proof.mappings(sample, report["dispatch"])
         gpu, = [row for row in rows if row["role"] == "gpu-process"]
         point = linux_graphics.Graphics(**sample["drm"])
         require((point.pid, point.start) == (gpu["pid"], gpu["start"])
@@ -92,7 +93,8 @@ def review(report, mode, index, source, tree):
                 elapsedMs=report["elapsedMs"], ordinaryVeto=report["samples"][-1]["blockers"])
 
 
-def audit(folder, proof, source, pin):
+def audit(folder, proof, source, pin, receipt_pin):
+    require(matrix.transcript(folder) == receipt_pin, "unexpected QA batch")
     tree = signed_tree(proof)
     inputs = matrix.binding.verify(proof, pin, source, tree)
     ready = json.loads((folder / "preflight.json").read_bytes())
@@ -105,7 +107,7 @@ def audit(folder, proof, source, pin):
             data = path.read_bytes()
             record = json.loads(data)
             require(record["bindingSha256"] == pin and record["driver"] == inputs["driver"]
-                    and record["preflight"] == ready
+                    and record["preflight"] == ready and record["dispatch"] == inputs["dispatch"]
                     and record["before"]["driverImages"]["libLLVM.so.1"] == inputs["llvm"],
                     "signed driver mismatch")
             result = review(record, mode, index, source, tree)
@@ -113,9 +115,11 @@ def audit(folder, proof, source, pin):
             items.append(result)
     require(all(len({i[key] for i in items}) == 9 for key in ("browserStart", "client", "serverStart")),
             "reused browser, GPU client or display")
-    return dict(source=source, bindingSha256=pin, version=matrix.hosted_blank.VERSION, treeSha256=tree, runs=items,
+    require(matrix.transcript(folder) == receipt_pin, "changed QA batch")
+    return dict(source=source, bindingSha256=pin, receiptSha256=receipt_pin, version=matrix.hosted_blank.VERSION,
+                treeSha256=tree, runs=items,
                 releaseEligible=False, documentReleased=False)
 
 
 if __name__ == "__main__":
-    print(json.dumps(audit(Path(sys.argv[1]), Path(sys.argv[2]), sys.argv[3], sys.argv[4]), indent=2))
+    print(json.dumps(audit(Path(sys.argv[1]), Path(sys.argv[2]), sys.argv[3], sys.argv[4], sys.argv[5]), indent=2))

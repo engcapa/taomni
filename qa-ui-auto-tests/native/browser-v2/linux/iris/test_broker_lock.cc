@@ -16,6 +16,8 @@ int main(int argc, char**) {
   struct stat info{};
   require(device >= 0 && !fstat(device, &info) && S_ISCHR(info.st_mode) &&
           major(info.st_rdev) == 226 && minor(info.st_rdev) == 128, 11);
+  const int high = fcntl(device, F_DUPFD_CLOEXEC, 4096);
+  require(high >= 4096, 34);
   const int profile = open("/tmp/private", O_CREAT | O_EXCL | O_WRONLY, 0600);
   require(profile >= 0 && !close(profile), 12);
   int pipe[2]{};
@@ -26,6 +28,7 @@ int main(int argc, char**) {
   require(pid >= 0, 15);
   if (!pid) {
     require(fcntl(device, F_GETFD) == -1 && errno == EBADF, 20);
+    require(fcntl(high, F_GETFD) == -1 && errno == EBADF, 35);
     require(open(node, O_RDWR) == -1 && errno == EACCES, 21);
     require(open("/tmp/private", O_RDONLY) == -1 && errno == EACCES, 22);
     require(open("/tmp/write", O_CREAT | O_WRONLY, 0600) == -1 && errno == EACCES, 23);
@@ -51,6 +54,6 @@ int main(int argc, char**) {
   if (WEXITSTATUS(status)) return WEXITSTATUS(status);
   char reply = 0;
   require(read(pipe[0], &reply, 1) == 1 && reply == 'Y', 41);
-  require(!fstat(device, &info) && open("/tmp/private", O_RDONLY) >= 0, 42);
+  require(!fstat(device, &info) && !fstat(high, &info) && open("/tmp/private", O_RDONLY) >= 0, 42);
   require(syscall(SYS_unshare, CLONE_NEWUSER) == -1 && errno == EPERM, 43);
 }

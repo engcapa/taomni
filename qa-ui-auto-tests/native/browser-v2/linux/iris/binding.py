@@ -14,6 +14,9 @@ from sandbox_observer import require
 
 
 LLVM = Path("/usr/lib/llvm-18/lib/libLLVM.so.1")
+DISPATCH = tuple(Path("/usr/lib/x86_64-linux-gnu") / name for name in
+                 ("libGL.so.1.7.0", "libEGL.so.1.1.0", "libGLX.so.0.0.0",
+                  "libGLdispatch.so.0.0.0", "libgbm.so.1.0.0", "libdrm.so.2.125.0"))
 HASH = re.compile(r"[0-9a-f]{64}")
 DRIVER = {"libgallium-25.2.8.so", "libEGL_mesa.so.0.0.0", "libgbm.so.1", "mesa.json"}
 
@@ -32,9 +35,9 @@ def digest(path):
 def expected(root, source, tree, driver):
     require(set(driver) == DRIVER and all(HASH.fullmatch(value) for value in driver.values())
             and re.fullmatch("[0-9a-f]{40}", source) and HASH.fullmatch(tree), "incomplete input binding")
-    return dict(scope="linux-iris-blank-v2", source=source, treeSha256=tree, driver=driver,
+    return dict(scope="linux-iris-blank-v3", source=source, treeSha256=tree, driver=driver,
                 signer=digest(root / "public.pem"), preflight=digest(root / "iris_preflight"),
-                llvm=digest(LLVM))
+                llvm=digest(LLVM), dispatch={p.name: digest(p) for p in DISPATCH})
 
 
 def openssl(*args, data=None):

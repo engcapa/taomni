@@ -92,10 +92,13 @@ def driver_manifest(driver):
 
 def check(report):
     require(report["exit"] == 0, "observer rejected run, inspect the matching log")
-    require(report["handshake"] and report["unchanged"] and
+    require(not ({"failure", "frameWithheld", "rejectedAt", "observerError"} & report.keys())
+            and set(report["errorSites"]) <= {"bus.cc:405", "object_proxy.cc:572"},
+            "contradictory outcome or CEF error")
+    require(report["handshake"] is report["unchanged"] is True and
             report["remainingBeforeCleanup"] == report["remainingAfterCleanup"] == report["exitBeforeCleanup"] == 0
             and report["forcedCleanup"] is False and report["documentReleased"] is False
-            and report["releaseEligible"] is False and report["seatClosed"] and report["windowClosed"]
+            and report["releaseEligible"] is False and report["seatClosed"] is report["windowClosed"] is True
             and report["nativeFrame"]["sha256"] == report["frameSha256"] and report["engineDeltaNs"] > 0
             and report["events"][-2:] == ["closed", "shutdown"] and len(report["samples"]) == 3,
             "missing work, frame or exit")
@@ -115,6 +118,15 @@ def check(report):
     require("zygote:sys-admin" in report["before"]["blockers"]
             and all(s["zygoteRetired"] is True and "zygote:sys-admin" not in s["blockers"] for s in protected),
             "incomplete retirement")
+
+
+def transcript(folder):
+    """Pin the exact outcome files separately from the pre-launch signature."""
+    expected = {"preflight.json"} | {f"{mode}-{run}.{suffix}" for mode in MODES
+                                     for run in (1, 2, 3) for suffix in ("json", "log")}
+    require({p.name for p in folder.iterdir()} == expected, "incorrect batch contents")
+    files = {name: binding.digest(folder / name) for name in sorted(expected)}
+    return hashlib.sha256(json.dumps(files, sort_keys=True, separators=(",", ":")).encode()).hexdigest()
 
 
 def receive(cmd, send, log, report):
@@ -170,7 +182,7 @@ def main():
         for attempt in range(1, 4):
             name = f"{mode}-{attempt}"
             report = dict(source=source, version=hosted_blank.VERSION, treeSha256=digest, driver=driver,
-                          bindingSha256=args.pin, preflight=ready,
+                          bindingSha256=args.pin, preflight=ready, dispatch=inputs["dispatch"],
                           mode=mode, attempt=attempt, diagnosticPassed=False, releaseEligible=False,
                           documentReleased=False, adapter="8086:1912", node=str(NODE), ozone="headless")
             start = time.monotonic()
@@ -195,7 +207,9 @@ def main():
                 report["elapsedMs"] = round((time.monotonic() - start) * 1000)
                 (args.output / (name + ".json")).write_text(json.dumps(report, indent=2) + "\n")
                 print(name, report["diagnosticPassed"], report.get("firstFrameDeltaNs"),
-                      report.get("engineDeltaNs"), report.get("failure"), flush=True)
+                      report.get("engineDeltaNs"), report.get("failure"), file=sys.stderr, flush=True)
+    if not failures:
+        print(transcript(args.output))
     return int(bool(failures))
 
 

@@ -73,7 +73,11 @@ inline void confine() {
   const int saved = errno;
   if (getpid() <= 1 || getppid() != 1 || prctl(PR_GET_NO_NEW_PRIVS, 0, 0, 0, 0) != 1 ||
       prctl(PR_GET_SECCOMP, 0, 0, 0, 0) != SECCOMP_MODE_FILTER) _exit(134);
-  for (int fd = 0; fd < 4096; ++fd) {
+  // This bounded QA service has no legitimate high-numbered broker
+  // descriptors. Landlock does not revoke a previously opened device.
+  constexpr unsigned limit = 4096;
+  if (syscall(SYS_close_range, limit, ~0U, 0U) != 0) _exit(135);
+  for (unsigned fd = 0; fd < limit; ++fd) {
     struct stat info{};
     if (fstat(fd, &info)) {
       if (errno != EBADF) _exit(134);

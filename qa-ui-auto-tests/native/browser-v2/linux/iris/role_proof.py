@@ -11,6 +11,7 @@ import time
 
 import broker_scope
 import control_channels
+import mapped_system
 import offline_traffic
 import role_namespaces
 import sandbox_observer as sandbox
@@ -90,6 +91,31 @@ def resolve(sample, browser, floor, startup):
         row_policy(row, label, startup)
         result.append([row["pid"], row["start"], label])
     return result
+
+
+def mappings(sample, dispatch):
+    """Keep rejected paths in the raw census. Only three verified extra
+    images may exist, only in the GPU and its forked broker. Reuse the
+    ordinary system image checks for all remaining executable mappings.
+    """
+    labels = {pid: role for pid, _start, role in sample["verifiedRoles"]}
+    files = sample["systemFiles"]
+    require(dispatch and all(files[name]["sha256"] == digest for name, digest in dispatch.items()),
+            "wrong GL or DRM library")
+    mapped_system.check_inventory(sample, {})
+    for row in sample["roles"]:
+        names = row["systemImages"]
+        require(dispatch.keys() <= set(names) and not any(
+            tag in name.lower() for name in names for tag in
+            ("swiftshader", "swrast", "lavapipe", "llvmpipe", "libvulkan_lvp")), "incorrect graphics stack")
+        if labels[row["pid"]] in ("gpu-process", "gpu-process-broker"):
+            require(type(row["otherExecutableFiles"]) is int and row["otherExecutableFiles"] == 3
+                    and row["rejectedImageClasses"] == {"outside-system": 2, "other-system": 1}
+                    and set(sample["driverImages"]) ==
+                    {"libLLVM.so.1", "libgallium-25.2.8.so", "libEGL_mesa.so.0.0.0"}, "unverified driver mapping")
+        else:
+            require(type(row["otherExecutableFiles"]) is int and row["otherExecutableFiles"] == 0
+                    and "rejectedImageClasses" not in row, "unexpected executable file")
 
 
 def live_storage(rows):
