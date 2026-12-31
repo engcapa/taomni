@@ -9,7 +9,9 @@
 #include <climits>
 #include <string_view>
 
-#ifndef __APPLE__
+#ifdef __APPLE__
+bool MacQuitRequested();
+#else
 #include "../linux/network_policy.h"
 #endif
 
@@ -221,6 +223,9 @@ class App final : public CefApp,
     if (closed_) return CefQuitMessageLoop();
 #endif
     if (stopping_) return;
+#ifdef __APPLE__
+    if (MacQuitRequested()) return Stop(false);
+#endif
     Command command{};
     const auto op = link_.Poll(command);
     if (Clock::now() - heartbeat_ >= std::chrono::seconds(10)) return Stop(false);

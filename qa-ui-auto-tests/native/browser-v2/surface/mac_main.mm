@@ -7,11 +7,31 @@
 
 int RunSurface(CefMainArgs& args);
 
+namespace {
+bool quit_requested = false;
+}
+
+bool MacQuitRequested() { return quit_requested; }
+
+@interface TaomniQaDelegate : NSObject <NSApplicationDelegate>
+@end
+
+@implementation TaomniQaDelegate
+- (BOOL)applicationShouldTerminateAfterLastWindowClosed:(NSApplication*)sender {
+  return NO;
+}
+@end
+
 @interface TaomniQaApplication : NSApplication <CefAppProtocol>
 @property(nonatomic, assign, getter=isHandlingSendEvent) BOOL handlingSendEvent;
 @end
 
 @implementation TaomniQaApplication
+- (void)terminate:(id)sender {
+  // Keep AppKit from directly exiting between OnBeforeClose and CefShutdown.
+  // The UI thread polls this together with the private control channel.
+  quit_requested = true;
+}
 - (void)sendEvent:(NSEvent*)event {
   CefScopedSendingEvent scope;
   [super sendEvent:event];
@@ -19,14 +39,22 @@ int RunSurface(CefMainArgs& args);
 @end
 
 int main(int argc, char** argv) {
+  if (argc != 1) return 71;
+  CefScopedLibraryLoader loader;
+  if (!loader.LoadInMain()) return 72;
   @autoreleasepool {
-    if (argc != 1) return 71;
-    CefScopedLibraryLoader loader;
-    if (!loader.LoadInMain()) return 72;
     [TaomniQaApplication sharedApplication];
-    if (![NSApp conformsToProtocol:@protocol(CefAppProtocol)]) return 73;
+    if (![NSApp isKindOfClass:[TaomniQaApplication class]] ||
+        ![NSApp conformsToProtocol:@protocol(CefAppProtocol)]) return 73;
+    TaomniQaDelegate* delegate = [[TaomniQaDelegate alloc] init];
+    NSApp.delegate = delegate;
     [NSApp setActivationPolicy:NSApplicationActivationPolicyProhibited];
     CefMainArgs args(argc, argv);
-    return RunSurface(args);
+    const int result = RunSurface(args);
+    NSApp.delegate = nil;
+#if !__has_feature(objc_arc)
+    [delegate release];
+#endif
+    return result;
   }
 }
