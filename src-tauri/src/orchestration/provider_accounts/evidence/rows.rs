@@ -24,11 +24,13 @@ fn original(
     let identity: Identity = serde_json::from_str(&raw).map_err(|_| invalid())?;
     // An ordinary ACP task can share this display name. Only the original
     // approved API plan can attribute its single turn to a Google login.
-    let matches_provider = if identity.provider == "google-gemini" {
-        agent == "ACP · Gemini"
+    let matches_provider = if let Some(expected) =
+        crate::orchestration::provider_label::owner_agent(&identity.provider)
+    {
+        agent == expected
             && epoch == 1
             && key.turn == "turn-1"
-            && s.reviewed_gemini(None, Some(&key.dispatch))?
+            && s.reviewed_owner_model(&identity.provider, None, Some(&key.dispatch))?
     } else {
         supervisor_actors::resolve_provider_model(&agent, None)
             .is_ok_and(|m| m.provider_instance == identity.provider)

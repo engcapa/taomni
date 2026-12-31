@@ -319,7 +319,7 @@ pub(crate) fn execute(
             if answer.key.is_some() || answer.route.is_some() {
                 return Err(denied());
             }
-            if challenge.state.manifest.gemini() {
+            if challenge.state.manifest.owner_turn() {
                 let p = owner.model_reviews.0.lock().map_err(|_| denied())?;
                 if p.replies.contains_key(&dispatch) {
                     return Err(denied());

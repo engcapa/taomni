@@ -1,3 +1,4 @@
+import { deepSeekCapability } from "../../lib/orchestration/deepSeekReview";
 import { invoke } from "@tauri-apps/api/core";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { confirmAppDialog } from "../../lib/appDialogs";
@@ -19,13 +20,15 @@ export function FleetProviderAccounts({ disabled }: { disabled: boolean }) {
   const { generation, connected, capabilities, windowLabel, subscriptionId } = useOrchestrationStore();
   const epoch = useVaultStore((state) => state.securityEpoch);
   const locked = useVaultStore((s) => s.state === "locked" || s.requiresUnlock || s.transitionPending);
+  const deepSeek = useVaultStore((s) => s.state === "unlocked") && !!subscriptionId
+    && capabilities.includes("model.review") && capabilities.includes(deepSeekCapability);
   if (locked || !connected || windowLabel !== "main" || !generation || !capabilities.includes("provider.accounts")) return null;
-  return <AccountSettings key={JSON.stringify([generation, epoch, subscriptionId, capabilities.includes("model.gemini"),
+  return <AccountSettings key={JSON.stringify([generation, epoch, subscriptionId, deepSeek, capabilities.includes("model.gemini"),
     capabilities.includes("provider.nextWindow"), capabilities.includes("provider.windowSeries")])}
-    generation={generation} disabled={disabled} />;
+    generation={generation} disabled={disabled} deepSeek={deepSeek} />;
 }
 
-function AccountSettings({ generation, disabled }: { generation: string; disabled: boolean }) {
+function AccountSettings({ generation, disabled, deepSeek }: { generation: string; disabled: boolean; deepSeek: boolean }) {
   const t = useT();
   const gemini = useOrchestrationStore((s) => s.capabilities.includes("model.gemini"));
   const evidence = useOrchestrationStore((s) => s.capabilities.includes("provider.accountEvidence"));
@@ -87,6 +90,8 @@ function AccountSettings({ generation, disabled }: { generation: string; disable
     return active.current && !disabled && !document.hidden && !controller.signal.aborted
       && state.connected && state.generation === generation && state.windowLabel === "main"
       && state.capabilities.includes("provider.accounts")
+      && (provider !== "deepseek" || (state.subscriptionId === subscription && !!subscription && deepSeek
+        && state.capabilities.includes(deepSeekCapability) && state.capabilities.includes("model.review") && vault.state === "unlocked"))
       && (provider !== "google-gemini" || state.capabilities.includes("model.gemini"))
       && vault.securityEpoch === sourceEpoch && vault.state !== "locked" && !vault.requiresUnlock && !vault.transitionPending;
   }
@@ -126,19 +131,20 @@ function AccountSettings({ generation, disabled }: { generation: string; disable
     decision.current = controller;
     try {
       const confirmed = await confirmAppDialog({
-        signal: provider === "google-gemini" ? controller.signal : undefined,
+        signal: provider === "google-gemini" || provider === "deepseek" ? controller.signal : undefined,
         title: t("orchestration.loginChange"),
         message: t("orchestration.loginDecision", { provider, target: describe(chosen) }),
         confirmLabel: t("orchestration.loginChange"),
         danger: true,
       });
-      if (!confirmed || controller.signal.aborted || !active.current) return;
+      if (!confirmed || controller.signal.aborted || !active.current
+        || (provider === "deepseek" && !accountLive(controller))) return;
       setBusy("select");
       reset();
       const reply = await invoke<Catalog>("orchestration_provider_accounts", {
         request: { generation, provider, activate: { slotRef: chosen.slotRef, review: report.review, confirmed } },
       });
-      if (!active.current) return;
+      if (!active.current || (provider === "deepseek" && !accountLive(controller))) return;
       if (matches(reply, generation, provider) && report.review !== reply.review && !reply.requiresSelection && !reply.rotation
         && reply.items.some((item) => item.active && sameIdentity(chosen, item))) {
         setReport(reply);
@@ -270,12 +276,13 @@ function AccountSettings({ generation, disabled }: { generation: string; disable
     try {
       const time = new Date(at).toLocaleString();
       const confirmed = await confirmAppDialog({
-        signal: provider === "google-gemini" ? controller.signal : undefined,
+        signal: provider === "google-gemini" || provider === "deepseek" ? controller.signal : undefined,
         title, confirmLabel: title, danger: true,
         message: next ? t("orchestration.loginScheduleDecision", { target: describe(next), provider, time })
           : t("orchestration.loginCancelDecision", { provider, time, alias: plan!.accountAlias, version: plan!.credentialGeneration }),
       });
-      if (!confirmed || controller.signal.aborted || !active.current) return;
+      if (!confirmed || controller.signal.aborted || !active.current
+        || (provider === "deepseek" && !accountLive(controller))) return;
       setBusy("select");
       reset();
       if (next && at <= Date.now()) { setStatus("failed"); return; }
@@ -283,7 +290,7 @@ function AccountSettings({ generation, disabled }: { generation: string; disable
       const reply = await invoke<Catalog>("orchestration_provider_accounts", {
         request: { generation, provider, rotate: { action, review: report.review, confirmed } },
       });
-      if (!active.current) return;
+      if (!active.current || (provider === "deepseek" && !accountLive(controller))) return;
       if (!rotationApplied(report, reply, next)) { setStatus("unknown"); return; }
       setReport(reply);
       setStatus(next ? "planned" : "cancelled");
@@ -304,15 +311,18 @@ function AccountSettings({ generation, disabled }: { generation: string; disable
       <select className="taomni-input w-full" data-testid="fleet-login-provider" value={provider}
         onChange={(e) => {
           const value = e.target.value;
-          if (pending.current || !(value === "claude-code" || value === "codex" || (value === "google-gemini" && gemini))) return;
+          if (pending.current || !(value === "claude-code" || value === "codex" || (value === "google-gemini" && gemini)
+            || (value === "deepseek" && deepSeek))) return;
           reset();
           setProvider(value);
         }}>
         <option value="claude-code">Claude Code</option>
         <option value="codex">Codex</option>
+        {deepSeek && <option value="deepseek">DeepSeek API</option>}
         {gemini && <option value="google-gemini">Gemini API</option>}
       </select>
     </label>
+    {provider === "deepseek" && <p data-testid="fleet-deepseek-account">{t("orchestration.deepSeekAccount")}</p>}
     {provider === "google-gemini" && <p data-testid="fleet-gemini-account">{t("orchestration.geminiAccount")}</p>}
     <Button ref={read} data-testid="fleet-login-read" busy={busy === "list"} onClick={() => void refresh()}>
       {t("orchestration.loginRead")}

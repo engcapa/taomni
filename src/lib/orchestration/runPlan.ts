@@ -1,3 +1,4 @@
+import { deepSeekAgent, safeDeepSeekText } from "./deepSeekReview";
 import { geminiAgent, safeGeminiText } from "./geminiReview";
 import { canPlanLocal, debugStep, chat, includeGraph, selectedDirectory, publicArchive, publicWordTable, workbookDifferences, publicCells, publicProfile, publicProfiles, publicDirectory, documentOutline, followChapter, canPlanNotes, type NoteAction } from "./localPlan";
 import { canPlanJob, type WorkspaceAction } from "./workspaceJob";
@@ -56,6 +57,9 @@ interface Context {
 
 export function planScope(input: RunPlan, context: Context): string[] | null {
   const { leadAgent, acpPeerRef, ptyPeerRef, allowWrite, requestModel } = input;
+  if (leadAgent.trim().toLowerCase() === deepSeekAgent.toLowerCase()
+    && (leadAgent !== deepSeekAgent || !requestModel || input.continuationOf
+      || !safeDeepSeekText(input.objective.trim(), 16384))) return null;
   const { windowLabel, capabilities, ptyPresets, acpV2Peer } = context;
   const atomic = capabilities.includes("run.plan");
   if (!canPlanPeer(leadAgent, acpPeerRef, atomic, windowLabel, acpV2Peer)

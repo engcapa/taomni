@@ -2,6 +2,7 @@ import { loginSeriesEN, loginSeriesZHCN } from "./orchestrationLoginSeries";
 import { devProfilesEN, devProfilesZHCN } from "./orchestrationDevProfiles";
 import { subCoordinatorEN, subCoordinatorZHCN } from "./orchestrationSubCoordinator";
 import { acpOutputEN, acpOutputZHCN } from "./orchestrationAcpOutput";
+import { deepSeekEN, deepSeekZHCN } from "./orchestrationDeepSeek";
 import { geminiEN, geminiZHCN } from "./orchestrationGemini";
 import { webEN, webZHCN } from "./orchestrationDocument";
 import { offlineEN, offlineZHCN } from "./orchestrationLocalChat";
@@ -53,6 +54,7 @@ export const automationEN = {
   ...devProfilesEN,
   ...subCoordinatorEN,
   ...acpOutputEN,
+  ...deepSeekEN,
   ...geminiEN,
   ...calendarEN,
   ...safetyEN,
@@ -379,6 +381,7 @@ export const automationZHCN = {
   ...devProfilesZHCN,
   ...subCoordinatorZHCN,
   ...acpOutputZHCN,
+  ...deepSeekZHCN,
   ...geminiZHCN,
   ...calendarZHCN,
   ...safetyZHCN,

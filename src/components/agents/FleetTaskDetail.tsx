@@ -1,3 +1,4 @@
+import { deepSeekAgent } from "../../lib/orchestration/deepSeekReview";
 import { FleetHandoff } from "./FleetHandoff";
 import { FleetWorktreeRecovery } from "./FleetWorktreeRecovery";
 import { useWorktreeInput } from "./FleetWorktreeInput";
@@ -173,8 +174,11 @@ export function FleetTaskDetail({
   const needsPtyReview = terminal && (!ptyPlan || ptyTarget !== ptyPlan);
   const hasBroker = useOrchestrationStore((s) => canReviewModel(task?.agentId, s.capabilities));
   const requestsModel = task?.requestedScope?.includes("model.request");
-  const modelPlan = connected && !locked && hasBroker && label === "main" && task && requestsModel
-    ? JSON.stringify([generation, epoch, task.runId, task.id, task.revision, task.agentId]) : null;
+  const apiOwner = useOrchestrationStore((s) => task?.agentId === deepSeekAgent ? s.subscriptionId : undefined);
+  const unlockedForModel = useVaultStore((s) => task?.agentId !== deepSeekAgent || (s.state === "unlocked" && !!apiOwner));
+  const modelPlan = connected && !locked && unlockedForModel && hasBroker && label === "main" && task && requestsModel
+    ? JSON.stringify([generation, epoch, task.runId, task.id, task.revision, task.agentId, apiOwner]) : null;
+  useEffect(() => { setModelTarget(null); }, [modelPlan]);
   const directoryUnverified = useOrchestrationStore((s) => s.error === "orch.error.directoryReceiptMissing");
   const canList = useOrchestrationStore((s) => s.capabilities.includes("fs.list"));
   const directoryPlan = !directoryUnverified && !locked && connected && canList && label === "main" && task?.requestedScope?.includes("fs.list")
@@ -479,6 +483,7 @@ export function FleetTaskDetail({
             {t("orchestration.modelPlanApprove")}
             {task.agentId === "Codex" && t("orchestration.modelResponses")}
             {task.agentId === "ACP · Gemini" && t("orchestration.geminiPlan")}
+            {task.agentId === deepSeekAgent && t("orchestration.deepSeekPlan")}
           </label>}
           {branches.control}
           {directoryPlan && <label className="flex min-h-6 items-center gap-2">

@@ -50,16 +50,20 @@ impl Reply {
                    AND EXISTS(SELECT 1 FROM reservation_turn_links link WHERE link.dispatch_id=d.id
                        AND link.reservation_turn_id='turn-1' AND link.native_turn_id='acp-3'),
                     d.slot_held=1 AND ss.foreground_state='running'
-             FROM effects e JOIN gemini_response_usage m ON m.operation_id=e.operation_id
+             FROM effects e JOIN (
+               SELECT operation_id,dispatch_id,epoch,profile_generation,provider FROM gemini_response_usage
+               UNION ALL
+               SELECT operation_id,dispatch_id,epoch,profile_generation,provider FROM deepseek_response_usage
+             ) m ON m.operation_id=e.operation_id
              JOIN dispatches d ON d.id=m.dispatch_id AND d.epoch=m.epoch
              JOIN sessions ss ON ss.id='sess-'||d.id AND ss.dispatch_id=d.id AND ss.context_generation=d.epoch
              WHERE d.id=?1 AND e.dispatch_id=d.id AND e.task_id=?2 AND e.run_id=?3
                AND e.operation_id=?4 AND e.request_id=?5 AND e.target_ref=?6
                AND e.state='confirmed' AND e.kind='model.request'
-               AND m.provider='google-gemini' AND m.profile_generation=?7 AND ss.native_session_ref=?8
+               AND m.provider=?9 AND ss.provider=?9 AND d.agent_id=?10 AND m.profile_generation=?7 AND ss.native_session_ref=?8
                AND NOT EXISTS(SELECT 1 FROM effects x WHERE x.task_id=e.task_id
                    AND x.kind='model.request' AND x.operation_id!=e.operation_id)",
-            params![b.dispatch,b.task,b.run,self.operation,self.request,b.manifest.model,s.generation(),input.session],
+            params![b.dispatch,b.task,b.run,self.operation,self.request,b.manifest.model,s.generation(),input.session,b.manifest.provider(),b.manifest.agent()],
             |r|Ok((r.get(0)?,r.get(1)?))
         ).map_err(|_|denied())?;
         if !idle && !running {
@@ -110,7 +114,7 @@ pub(in crate::orchestration::model_gateway) fn save_gemini(
     let state = &challenge.state;
     let owner = state.owner()?;
     let input = challenge.access.gemini_input.as_ref().ok_or_else(denied)?;
-    if !state.manifest.gemini()
+    if !state.manifest.owner_turn()
         || challenge.request.local_session.as_ref() != Some(&input.session)
         || challenge.abort.is_cancelled()
         || text.is_empty()
@@ -124,7 +128,11 @@ pub(in crate::orchestration::model_gateway) fn save_gemini(
         .map_or(expires, |pair| pair.expires.min(expires));
     let review = digest(
         json!([
-            "taomni.gemini.owner.v1",
+            if state.manifest.deepseek() {
+                "taomni.deepseek.owner.v1"
+            } else {
+                "taomni.gemini.owner.v1"
+            },
             owner.instance_id(),
             state.epoch,
             challenge.review,
@@ -208,18 +216,21 @@ pub(super) fn read(
     {
         return Err(denied());
     }
+    let manifest = &reply.state.manifest;
     if !idle {
         return Ok(Some(
-            json!({"status":"awaitingGeminiIdle","operationId":reply.operation}),
+            json!({"status": if manifest.deepseek() {"awaitingDeepSeekIdle"} else {"awaitingGeminiIdle"},"operationId":reply.operation}),
         ));
     }
     let mut result = json!({
-        "status":"geminiResult","operationId":reply.operation,"review":reply.review,
+        "status": if manifest.deepseek() {"deepSeekResult"} else {"geminiResult"},"operationId":reply.operation,"review":reply.review,
         "taskId":reply.state.task,"revision":reply.revision()?,
-        "provider":"google-gemini","model":reply.state.manifest.model,
+        "provider":manifest.provider(),"model":manifest.model,
         "accountAlias":reply.access.account,"text":reply.text.as_str(),"expiresAtMs":reply.expires
     });
-    if let Some(offer) = super::dialog::offer(&store, &reply.origin())? {
+    if manifest.gemini()
+        && let Some(offer) = super::dialog::offer(&store, &reply.origin())?
+    {
         result["dialog"] = offer;
     }
     Ok(Some(result))
@@ -251,7 +262,11 @@ pub(super) fn finish(
             return Err(denied());
         }
         let now = now_ms();
+        let deepseek = reply.state.manifest.deepseek();
         let draft = if let Some(next) = &report.next {
+            if deepseek {
+                return Err(denied());
+            }
             let (context, draft) = super::dialog::prepare(s, &reply.origin(), next)?;
             retained = Some(context);
             Some(draft)
@@ -268,7 +283,15 @@ pub(super) fn finish(
                 } else {
                     WorkerOutcome::Failed
                 },
-                evidence_refs: vec![format!("gemini-review:{}", reply.operation)],
+                evidence_refs: vec![format!(
+                    "{}:{}",
+                    if deepseek {
+                        "deepseek-review"
+                    } else {
+                        "gemini-review"
+                    },
+                    reply.operation
+                )],
             },
             now,
         )?;
@@ -276,7 +299,11 @@ pub(super) fn finish(
             Some(&reply.state.run),
             dispatch,
             reply.access.epoch,
-            "model.gemini_reviewed",
+            if deepseek {
+                "model.deepseek_reviewed"
+            } else {
+                "model.gemini_reviewed"
+            },
             &json!({"operationId":reply.operation,"accepted":report.accepted}),
             now,
         )

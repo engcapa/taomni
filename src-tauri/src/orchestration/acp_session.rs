@@ -76,14 +76,14 @@ impl AcpActor {
     // before reviewing egress. No v1 turn is acknowledged until a valid
     // prompt response arrives on this connection.
     #[cfg(target_os = "linux")]
-    pub(in crate::orchestration) fn publish_gemini_session(&self) {
+    pub(in crate::orchestration) fn publish_owner_session(&self, provider: &'static str) {
         emit_acp(
             &self.shared,
             &self.events_tx,
             self.attempt_epoch,
             self.context_generation,
             AdapterEvent::Initialized {
-                provider: "google-gemini".into(),
+                provider: provider.into(),
                 version: env!("CARGO_PKG_VERSION").into(),
             },
         );

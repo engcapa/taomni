@@ -132,7 +132,7 @@ impl Drop for Fixture {
 
 fn install_test_authority() {
     let signer = SigningKey::from_bytes(&[31; 32]);
-    let pins=[PROVIDER,"codex","google-gemini"].map(|id|json!({
+    let pins=[PROVIDER,"codex","google-gemini","deepseek"].map(|id|json!({
         "provider":id,"issuer":"fixture","keyId":"test","publicKeyHex":hex::encode(signer.verifying_key().as_bytes()),
         "minimumGeneration":1,"revoked":false,"revokedInstances":[],"canGuaranteeRequestCharge":true
     }));
@@ -185,6 +185,8 @@ async fn fixture_for(
         )
     ) {
         "google-gemini"
+    } else if document["protocol"] == "taomni.deepseek.chat.v1" {
+        "deepseek"
     } else if document["protocol"] == "taomni.responses.v1"
         || document["protocol"] == "taomni.responses.json.v1"
     {
@@ -209,7 +211,7 @@ async fn fixture_for(
     if bounded {
         assert_eq!(
             list["items"][0]["ceiling"],
-            if manifest.gemini() || manifest.buffered() {
+            if manifest.owner_turn() || manifest.buffered() {
                 json!({"requestNanoUsd":"20","requests":1,"totalNanoUsd":"20"})
             } else {
                 json!({"requestNanoUsd":"10","requests":2,"totalNanoUsd":"20"})
@@ -533,6 +535,9 @@ mod limit_tests;
 
 #[path = "delivery_tests.rs"]
 mod delivery_tests;
+
+#[path = "deepseek_owner_tests.rs"]
+mod deepseek_owner;
 
 #[path = "gemini/tests.rs"]
 mod gemini;

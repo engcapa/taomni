@@ -214,53 +214,79 @@ async fn run(codex: bool, buffered: bool) {
 #[test]
 #[ignore = "hosted Linux only, requires the paired CLI and unprivileged namespaces"]
 fn orchestration_native_reviewed_gemini_denial() {
-    reject_gemini(false, false);
+    reject_owner(ReviewCase::Gemini);
 }
 
 #[test]
 #[ignore = "hosted Linux only, requires the paired CLI and unprivileged namespaces"]
 fn orchestration_native_reviewed_gemini_stream_denial() {
-    reject_gemini(true, false);
+    reject_owner(ReviewCase::GeminiStream);
 }
 
 #[test]
 #[ignore = "hosted Linux only, requires the paired CLI and unprivileged namespaces"]
 fn orchestration_native_reviewed_gemini_context_denial() {
-    reject_gemini(false, true);
+    reject_owner(ReviewCase::GeminiDialog);
 }
 
 #[test]
 #[ignore = "hosted Linux only, requires the paired CLI and unprivileged namespaces"]
 fn orchestration_native_withdrawn_gemini_dialog_denial() {
-    reject_case(false, true, true);
+    reject_owner(ReviewCase::Withdrawn);
 }
 
-fn reject_gemini(stream: bool, dialog: bool) {
-    reject_case(stream, dialog, false)
+#[test]
+#[ignore = "hosted Linux only, requires the paired CLI and unprivileged namespaces"]
+fn orchestration_native_reviewed_deepseek_denial() {
+    reject_owner(ReviewCase::DeepSeek);
 }
 
-fn reject_case(stream: bool, dialog: bool, withdrawn: bool) {
+#[derive(Clone, Copy, PartialEq)]
+enum ReviewCase {
+    Gemini,
+    GeminiStream,
+    GeminiDialog,
+    Withdrawn,
+    DeepSeek,
+}
+
+fn reject_owner(case: ReviewCase) {
     tokio::runtime::Builder::new_current_thread()
         .enable_all()
         .on_thread_start(install_test_authority)
         .build()
         .unwrap()
         .block_on(async {
-            tokio::time::timeout(
-                Duration::from_secs(60),
-                deny_gemini(stream, dialog, withdrawn),
-            )
-            .await
-            .unwrap()
+            tokio::time::timeout(Duration::from_secs(60), deny_owner(case))
+                .await
+                .unwrap()
         });
 }
 
-async fn deny_gemini(stream: bool, dialog: bool, withdrawn: bool) {
+async fn deny_owner(case: ReviewCase) {
     use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
     let cli = PathBuf::from(std::env::var_os("TAOMNI_QA_CLI").unwrap())
         .canonicalize()
         .unwrap();
-    let mut spec = super::gemini::config();
+    let deepseek = case == ReviewCase::DeepSeek;
+    let stream = case == ReviewCase::GeminiStream;
+    let dialog = matches!(case, ReviewCase::GeminiDialog | ReviewCase::Withdrawn);
+    let withdrawn = case == ReviewCase::Withdrawn;
+    let (mut spec, provider, agent, peer) = if deepseek {
+        (
+            super::deepseek_owner::config(),
+            "deepseek",
+            "DeepSeek API",
+            "taomni-deepseek",
+        )
+    } else {
+        (
+            super::gemini::config(),
+            "google-gemini",
+            "ACP · Gemini",
+            "taomni-gemini",
+        )
+    };
     if stream {
         spec["protocol"] = json!("taomni.gemini.stream.v1");
     }
@@ -308,7 +334,7 @@ async fn deny_gemini(stream: bool, dialog: bool, withdrawn: bool) {
             "1",
             "--setenv",
             "TAOMNI_AGENT_ID",
-            "ACP · Gemini",
+            agent,
             "--chdir",
             "/home/worker",
         ]);
@@ -343,7 +369,7 @@ async fn deny_gemini(stream: bool, dialog: bool, withdrawn: bool) {
         .unwrap();
     let init: Value = serde_json::from_str(&lines.next_line().await.unwrap().unwrap()).unwrap();
     assert_eq!(init["id"], 1);
-    assert_eq!(init["result"]["agentInfo"]["name"], "taomni-gemini");
+    assert_eq!(init["result"]["agentInfo"]["name"], peer);
     input
         .write_all(
             frame(
@@ -379,7 +405,7 @@ async fn deny_gemini(stream: bool, dialog: bool, withdrawn: bool) {
         assert_eq!(v["status"], "idle");
         tokio::time::sleep(Duration::from_millis(40)).await;
     };
-    assert_eq!(view["provider"], "google-gemini");
+    assert_eq!(view["provider"], provider);
     assert_eq!(view["endpoint"], state.manifest.endpoint());
     assert_eq!(view["responseStream"], stream);
     assert_eq!(view["verifiedBytes"], 0);
@@ -392,7 +418,19 @@ async fn deny_gemini(stream: bool, dialog: bool, withdrawn: bool) {
     );
     assert!(!view.to_string().contains(sid));
     let body: Value = serde_json::from_str(view["body"].as_str().unwrap()).unwrap();
-    if withdrawn {
+    if deepseek {
+        assert_eq!(
+            view["endpoint"],
+            "https://api.deepseek.com/chat/completions"
+        );
+        assert_eq!(view["ceiling"]["requests"], 1);
+        assert!(view.get("contextReview").is_none());
+        assert_eq!(
+            body,
+            json!({"model":"deepseek-flash","max_tokens":256,"stream":false,
+              "thinking":{"type":"disabled"},"messages":[{"role":"user","content":"review"}]})
+        );
+    } else if withdrawn {
         assert!(view.get("contextReview").is_none());
         assert!(!view.to_string().contains(prior.unwrap()));
         assert_eq!(
@@ -433,6 +471,13 @@ async fn deny_gemini(stream: bool, dialog: bool, withdrawn: bool) {
     assert!(!dir.exists());
     assert_eq!(f.call("main", Value::Null).unwrap()["status"], "idle");
     let s = f.owner.store_guard().unwrap();
+    let deepseek_usage: u32 = s
+        .conn
+        .query_row("SELECT count(*) FROM deepseek_response_usage", [], |r| {
+            r.get(0)
+        })
+        .unwrap();
+    assert_eq!(deepseek_usage, 0);
     for table in ["effects", "gemini_response_usage"] {
         assert_eq!(
             s.conn

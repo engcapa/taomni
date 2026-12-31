@@ -328,7 +328,12 @@ impl OrchestrationStore {
     }
 
     #[cfg(target_os = "linux")]
-    fn gemini_login(&self, existing: Option<&str>, now: i64) -> Result<Option<Login>> {
+    fn owner_login(
+        &self,
+        provider: &str,
+        existing: Option<&str>,
+        now: i64,
+    ) -> Result<Option<Login>> {
         let profile = self
             .conn
             .path()
@@ -336,7 +341,7 @@ impl OrchestrationStore {
             .filter(|p| p.file_name() == Some("orchestration.db".as_ref()))
             .and_then(|p| p.parent())
             .ok_or_else(invalid)?;
-        super::provider_accounts::login_for(self, profile, "google-gemini", existing, now)
+        super::provider_accounts::login_for(self, profile, provider, existing, now)
     }
 
     #[cfg(target_os = "linux")]
@@ -500,6 +505,10 @@ impl OrchestrationStore {
             super::pty_catalog::check(self, task, agent)?;
             return Ok(());
         }
+        if agent == "DeepSeek API" && (!managed || !needs_broker || resumed || assignment.is_some())
+        {
+            return Err(invalid());
+        }
         #[cfg(target_os = "linux")]
         if agent == "ACP · Gemini" {
             super::model_gateway::check_gemini_plan(
@@ -537,15 +546,20 @@ impl OrchestrationStore {
             ));
         }
         #[cfg(target_os = "linux")]
-        let login = if agent == "ACP · Gemini" && needs_broker {
+        let login = if let Some(provider) = super::provider_label::owner_provider(agent)
+            && needs_broker
+        {
             let run_id: String = self
                 .conn
                 .query_row("SELECT run_id FROM tasks WHERE id=?1", [task], |r| r.get(0))
                 .map_err(|_| invalid())?;
-            if resumed || !automation.is_empty() || !self.reviewed_gemini(Some(&run_id), None)? {
+            if resumed
+                || !automation.is_empty()
+                || !self.reviewed_owner_model(provider, Some(&run_id), None)?
+            {
                 return Err(invalid());
             }
-            self.gemini_login(None, now)?
+            self.owner_login(provider, None, now)?
         } else {
             self.verified_login(agent, resumed.then_some(dispatch), now)?
         };

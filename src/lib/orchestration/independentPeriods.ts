@@ -124,7 +124,7 @@ function validDepartures(view: IndependentEvidence, reset: number, turns: number
     if (lapsed !== Object.hasOwn(row, "lapsed")
       || (lapsed && row.lapsed !== (row.resetAtMs <= view.asOfMs))) return false;
     if (row.lapsed) ended = true;
-    if (!fields(row, 6 + Number(history) + Number(lapsed)) || !["claude-code", "codex", "google-gemini"].includes(row.provider)
+    if (!fields(row, 6 + Number(history) + Number(lapsed)) || !["claude-code", "codex", "google-gemini", "deepseek"].includes(row.provider)
       || typeof row.accountAlias !== "string" || !/^[0-9a-f]{16}$/.test(row.accountAlias) || row.accountAlias <= previous
       || typeof row.issuerAlias !== "string" || !/^[0-9a-f]{16}$/.test(row.issuerAlias)
       || typeof row.limitNano !== "string" || !/^[1-9][0-9]{0,17}$/.test(row.limitNano)

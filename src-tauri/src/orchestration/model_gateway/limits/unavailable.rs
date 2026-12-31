@@ -19,7 +19,7 @@ impl Notice {
 fn recognized(source: &str, status: u16) -> bool {
     match source {
         "messages" => matches!(status, 503 | 529),
-        "responses" | "generateContent" => status == 503,
+        "responses" | "generateContent" | "chatCompletions" => status == 503,
         _ => false,
     }
 }

@@ -110,7 +110,28 @@ pub(super) fn parse<'a>(raw: &'a str, explicit: Option<&'a str>) -> Result<Targe
     })
 }
 
+/// These are personal API plans. Neither a PTY label nor a generic ACP
+/// name is sufficient to select a signed gateway or a paid identity.
+pub(super) fn owner_provider(agent: &str) -> Option<&'static str> {
+    match agent {
+        "ACP · Gemini" => Some("google-gemini"),
+        "DeepSeek API" => Some("deepseek"),
+        _ => None,
+    }
+}
+
+pub(super) fn owner_agent(provider: &str) -> Option<&'static str> {
+    match provider {
+        "google-gemini" => Some("ACP · Gemini"),
+        "deepseek" => Some("DeepSeek API"),
+        _ => None,
+    }
+}
+
 pub(super) fn canonical(raw: &str) -> String {
+    if raw.trim().eq_ignore_ascii_case("DeepSeek API") {
+        return "deepseek".into();
+    }
     match parse(raw, None) {
         Ok(target) => target.route.provider().to_owned(),
         Err(_) if raw.trim().eq_ignore_ascii_case("openai-codex") => "codex".into(),

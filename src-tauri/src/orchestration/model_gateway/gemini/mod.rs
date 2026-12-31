@@ -27,7 +27,7 @@ pub(in crate::orchestration) fn launch(
     incompatible: bool,
     env: &[(String, String)],
 ) -> Result<Option<String>> {
-    if agent != "ACP · Gemini"
+    if !matches!(agent, "ACP · Gemini" | "DeepSeek API")
         || !super::reserved_slot(billing_admission::launch_slot(id)?.as_deref())
     {
         return Ok(None);
@@ -75,6 +75,9 @@ pub(super) fn plain(s: &str, limit: usize) -> bool {
 }
 
 pub(super) fn canonical(manifest: &Manifest, text: &str) -> Result<String> {
+    if manifest.deepseek() {
+        return super::deepseek::canonical(manifest, text);
+    }
     if !manifest.gemini() || !plain(text, 16 * 1024) {
         return Err(denied());
     }
@@ -131,7 +134,7 @@ pub(super) fn in_foreground(s: &OrchestrationStore, bound: &Bound) -> Result<boo
 // Detect a changed owner, body, scope or revision at every dispatch check.
 // Only the user's own objective is eligible, never a generated launch brief.
 pub(super) fn objective(bound: &Bound, s: &OrchestrationStore, epoch: i64) -> Result<Input> {
-    if epoch != 1 || !bound.manifest.gemini() {
+    if epoch != 1 || !bound.manifest.owner_turn() {
         return Err(denied());
     }
     let (text,session,revision):(String,String,i64)=s.conn.query_row(
@@ -141,11 +144,11 @@ pub(super) fn objective(bound: &Bound, s: &OrchestrationStore, epoch: i64) -> Re
          JOIN billing_identities b ON b.dispatch_id=d.id AND b.native_session_ref=ss.native_session_ref
            AND b.profile_generation=?4 AND b.identity_json=p.identity_json
          WHERE t.id=?1 AND r.id=?2 AND d.id=?3 AND d.task_id=t.id AND d.epoch=1 AND d.state='active'
-           AND d.submission='accepted' AND ss.provider='google-gemini' AND ss.submission='accepted'
+           AND d.submission='accepted' AND ss.provider=?5 AND ss.submission='accepted'
            AND ss.liveness='live' AND ss.foreground_state IN ('running','idle')
            AND json_extract(p.identity_json,'$.provider')=ss.provider
            AND NOT EXISTS (SELECT 1 FROM sessions x WHERE x.dispatch_id=d.id AND x.id!=ss.id)
-           AND d.environment_id='local' AND d.agent_id=t.agent_id AND t.agent_id='ACP · Gemini'
+           AND d.environment_id='local' AND d.agent_id=t.agent_id AND t.agent_id=?6
            AND r.lead_agent=t.agent_id AND t.role='worker' AND t.parent_task_id IS NULL AND t.state='running'
            AND t.attempt_count=1 AND r.state='active' AND d.fenced_at IS NULL
            AND json_array_length(t.requested_scope_json)=2
@@ -154,7 +157,7 @@ pub(super) fn objective(bound: &Bound, s: &OrchestrationStore, epoch: i64) -> Re
            AND json_extract(t.spec_json,'$.objective')=r.objective
            AND json_extract(t.spec_json,'$.phase')='analyze'
            AND NOT EXISTS(SELECT 1 FROM tasks x WHERE x.run_id=t.run_id AND x.id!=t.id)",
-        params![bound.task,bound.run,bound.dispatch,s.generation()],|r|Ok((r.get(0)?,r.get(1)?,r.get(2)?))
+        params![bound.task,bound.run,bound.dispatch,s.generation(),bound.manifest.provider(),bound.manifest.agent()],|r|Ok((r.get(0)?,r.get(1)?,r.get(2)?))
     ).map_err(|_|denied())?;
     Ok(Input {
         digest: digest(canonical(&bound.manifest, &text)?.as_bytes()),
@@ -165,7 +168,7 @@ pub(super) fn objective(bound: &Bound, s: &OrchestrationStore, epoch: i64) -> Re
 }
 
 pub(super) fn matches_request(manifest: &Manifest, req: &Projection, pin: Option<&Input>) -> bool {
-    match (manifest.gemini(), pin, &req.local_session) {
+    match (manifest.owner_turn(), pin, &req.local_session) {
         (true, Some(expected), Some(session)) => {
             req.stream == manifest.gemini_stream()
                 && req.beta.is_none()

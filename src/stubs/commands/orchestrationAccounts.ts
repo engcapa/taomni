@@ -1,3 +1,4 @@
+import { deepSeekAccount, deepSeekView } from "./orchestrationDeepSeek";
 import { catalogFixture } from "./catalogFixture";
 import { ptyCaptureSample } from "./orchestrationPtyCapture";
 import { geminiPlanPreview } from "./orchestrationGeminiPlan";
@@ -14,6 +15,7 @@ export function accountCommand(args: Record<string, unknown>, generation: string
 export function accountFixture(args: Record<string, unknown>, generation: string) {
   const request = args.request as Record<string, unknown> | undefined;
   const mode = new URLSearchParams(window.location.search).get("fleetFixture");
+  if (mode === "deepseek-review" || mode === "deepseek-result") return deepSeekAccount(request, generation);
   if ((mode === "gemini-review" || mode === "gemini-result") && request?.generation === generation
     && request.provider === "google-gemini" && Object.keys(request).length === 2) {
     const quota = new URLSearchParams(location.search).get("googleLimit");
@@ -275,10 +277,14 @@ export function acpFixture(args: Record<string, unknown>, generation: string) {
 
 
 export function streamFixture(args: Record<string, unknown>, generation: string, state: {
-  streamRead?: number; geminiExpires?: number;
+  streamRead?: number; geminiExpires?: number; deepSeekExpires?: number;
 }) {
   const request = args.request as Record<string, unknown> | undefined;
   const mode = new URLSearchParams(window.location.search).get("fleetFixture");
+  if (mode === "deepseek-review" || mode === "deepseek-result") {
+    state.deepSeekExpires ??= Date.now() + 300_000;
+    return deepSeekView(request, generation, mode === "deepseek-result", state.deepSeekExpires);
+  }
   if (mode === "gemini-plan") return geminiPlanPreview(request, generation);
   if (mode === "gemini-review" || mode === "gemini-result") {
     // No account, credentials, approval receipt or network operation in a browser.

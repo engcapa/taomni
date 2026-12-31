@@ -80,10 +80,16 @@ pub(super) fn read(
                AND e.state='confirmed' AND e.kind='model.request' AND e.dispatch_id=m.dispatch_id
                AND d.task_id=e.task_id AND d.environment_id='local' AND p.verified_at_ms BETWEEN 0 AND e.created_at
                AND length(m.response_ref)=64 AND m.response_ref NOT GLOB '*[^0-9a-f]*'
-               AND (m.provider='google-gemini' OR cm.operation_id IS NOT NULL),0),
+               AND (m.provider IN ('google-gemini','deepseek') OR cm.operation_id IS NOT NULL),0),
            cm.codex_writes, cm.codex_writes_30m, cm.codex_writes_12h, cm.claude_writes_5m, cm.claude_writes_1h,
            cm.claude_thinking, cm.claude_service_tier, cm.claude_speed
-         FROM all_model_response_usage m LEFT JOIN model_response_usage cm
+         FROM (
+            SELECT seq,operation_id,dispatch_id,epoch,profile_generation,provider,response_ref,
+                input_tokens,output_tokens,cache_read,cache_write,reasoning FROM all_model_response_usage
+            UNION ALL
+            SELECT seq,operation_id,dispatch_id,epoch,profile_generation,provider,response_ref,
+                input_tokens,output_tokens,cache_read,NULL,NULL FROM deepseek_response_usage
+         ) m LEFT JOIN model_response_usage cm
             ON cm.operation_id=m.operation_id AND cm.provider=m.provider AND cm.seq=m.seq
          LEFT JOIN effects e ON e.operation_id=m.operation_id
          LEFT JOIN dispatch_billing_pins p ON p.dispatch_id=m.dispatch_id AND p.epoch=m.epoch
@@ -121,7 +127,13 @@ pub(super) fn read(
         let (new, minutes, hours) = (field(6)?, field(7)?, field(8)?);
         let (five, hour) = (field(9)?, field(10)?);
         let (thinking, tier, speed) = (field(11)?, field(12)?, field(13)?);
-        if thinking > o
+        if (identity.provider == "deepseek"
+            && (requests != 1
+                || epoch != 1
+                || !i.is_some_and(|n| (1..=393216).contains(&n))
+                || !o.is_some_and(|n| (1..=8192).contains(&n))
+                || read.is_none()))
+            || thinking > o
             || ((thinking.is_some() || tier.is_some() || speed.is_some())
                 && (identity.provider != "claude-code" || i.is_none()))
             || five.is_some() != hour.is_some()

@@ -92,7 +92,7 @@ fn login_seed(
     provider: &str,
     slot: Option<&str>,
 ) -> Result<Option<(PathBuf, FileIdentity)>, OrchestrationError> {
-    if provider == "google-gemini" {
+    if super::provider_label::owner_agent(provider).is_some() {
         // This provider accepts only signed gateway manifests. It never
         // reads a legacy seed or writes an API key to a worker home.
         if !super::model_gateway::reserved_slot(slot) {
@@ -344,7 +344,7 @@ pub(super) fn prepare_bound(
     if !valid_dispatch_id(ctx.dispatch)
         || !matches!(
             ctx.provider,
-            "claude-code" | "codex" | "acp" | "google-gemini"
+            "claude-code" | "codex" | "acp" | "google-gemini" | "deepseek"
         )
     {
         return Err(unavailable());
@@ -357,7 +357,7 @@ pub(super) fn prepare_bound(
         return Err(unavailable());
     }
     let login_slot = super::billing_admission::launch_slot(ctx.dispatch)?;
-    if ctx.provider == "google-gemini"
+    if super::provider_label::owner_agent(ctx.provider).is_some()
         && (!ctx.read_only
             || ctx.resume
             || !super::model_gateway::reserved_slot(login_slot.as_deref())

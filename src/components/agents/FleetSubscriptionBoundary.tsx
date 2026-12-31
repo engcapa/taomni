@@ -143,7 +143,7 @@ export function useSubscriptionBoundary({ runId, trigger, generation, epoch, bud
   const select = useRef<HTMLInputElement>(null);
   const scopeKey = budget?.scopeKey;
   const renewalReview = budget?.renewalReview;
-  const scope = scopeKey?.match(/^acct:([a-zA-Z0-9._:-]{1,128})\|src:(claude-code|codex|google-gemini)\|env:local\|run:([^|]+)\|reset:[^|]+$/);
+  const scope = scopeKey?.match(/^acct:([a-zA-Z0-9._:-]{1,128})\|src:(claude-code|codex|google-gemini|deepseek)\|env:local\|run:([^|]+)\|reset:[^|]+$/);
   const byTurn = invoices && (direct ? validTrigger(direct, scopeKey)
     : billingIdentifier(runId) && (scopeKey === "run:" + runId || scopeKey === "trigger:cron-" + runId));
   const shared = byTurn && groups;

@@ -149,6 +149,8 @@ pub(crate) enum ResolvedAdapter {
     Acp,
     AcpV2,
     #[cfg(target_os = "linux")]
+    OwnerOnly,
+    #[cfg(target_os = "linux")]
     Pty,
 }
 impl ResolvedAdapter {
@@ -164,6 +166,8 @@ impl ResolvedAdapter {
             Self::Acp => acp.unwrap_or("gemini"),
             #[cfg(target_os = "linux")]
             Self::Pty => return Err(super::pty_catalog::denied()),
+            #[cfg(target_os = "linux")]
+            Self::OwnerOnly => return Err(super::provider_private::unavailable()),
             // V2 requires an explicit host-selected executable. Never
             // discover one from an agent name or fall back to Gemini v1.
             Self::AcpV2 => acp
@@ -209,6 +213,16 @@ pub(crate) fn resolve_provider_model(
         return Ok(ResolvedProviderModel {
             adapter: ResolvedAdapter::Pty,
             provider_instance: "pty",
+            model: None,
+        });
+    }
+    // This exact plan has no public CLI or general ACP fallback. The
+    // supervisor below requires the attested, paired private bridge.
+    #[cfg(target_os = "linux")]
+    if agent_id == "DeepSeek API" && explicit_model.is_none() {
+        return Ok(ResolvedProviderModel {
+            adapter: ResolvedAdapter::OwnerOnly,
+            provider_instance: "deepseek",
             model: None,
         });
     }
@@ -396,7 +410,9 @@ pub(crate) async fn spawn_and_submit_actor(
             )? {
                 return Ok((
                     ResolvedProviderModel {
-                        provider_instance: "google-gemini",
+                        adapter: ResolvedAdapter::Acp,
+                        provider_instance: super::provider_label::owner_provider(agent_id)
+                            .ok_or_else(super::provider_private::unavailable)?,
                         ..resolved
                     },
                     Some(paired),
@@ -446,6 +462,8 @@ pub(crate) async fn spawn_and_submit_actor(
     match resolved.adapter {
         #[cfg(target_os = "linux")]
         ResolvedAdapter::Pty => Err(super::pty_catalog::denied().into()),
+        #[cfg(target_os = "linux")]
+        ResolvedAdapter::OwnerOnly => Err(super::provider_private::unavailable().into()),
         ResolvedAdapter::Codex => {
             let cwd_str = cwd.to_string_lossy().into_owned();
             let plan = build_codex_launch_plan(
@@ -535,8 +553,8 @@ pub(crate) async fn spawn_and_submit_actor(
                 ));
             }
             #[cfg(target_os = "linux")]
-            if resolved.provider_instance == "google-gemini" {
-                a.publish_gemini_session();
+            if super::provider_label::owner_agent(resolved.provider_instance).is_some() {
+                a.publish_owner_session(resolved.provider_instance);
             }
             if let Err(err) = a.submit_initial_prompt(claim, prompt).await {
                 return Err(ActorLaunchFailure::stopped(

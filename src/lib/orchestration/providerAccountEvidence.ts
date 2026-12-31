@@ -100,12 +100,16 @@ function validUsage(value: GatewayUsage, provider: Provider) {
   if (!fields(value, (created || written ? 8 : 7) + Number(profiled)) || !count(value.requests) || value.requests < 1 || value.requests > 16
     || !count(value.measured) || value.measured > value.requests) return false;
   const { requests, measured, inputTokens: input, outputTokens: output, cacheRead, cacheWrite, reasoning } = value;
-  if (provider === "google-gemini" && (requests !== 1 || measured !== 1)) return false;
+  if ((provider === "google-gemini" || provider === "deepseek") && (requests !== 1 || measured !== 1)) return false;
   if (measured !== requests) return [input, output, cacheRead, cacheWrite, reasoning].every((n) => n === null);
   const within = (n: number | null, max: number): n is number =>
     typeof n === "number" && Number.isSafeInteger(n) && n >= 0 && n <= max;
   if (!within(input, requests * 0xffff_ffff) || !within(output, requests * 65536)
     || (cacheRead !== null && !within(cacheRead, input))) return false;
+  if (provider === "deepseek") {
+    return input > 0 && input <= 393216 && output > 0 && output <= 8192
+      && cacheRead !== null && cacheWrite === null && reasoning === null;
+  }
   if (provider === "google-gemini") {
     return input > 0 && output > 0 && output <= 8192 && input + output <= 0xffff_ffff
       && cacheWrite === null && (reasoning === null || within(reasoning, output - 1));

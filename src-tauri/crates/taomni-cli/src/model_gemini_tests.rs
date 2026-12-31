@@ -21,7 +21,8 @@ fn drive(raw: &str, accept: bool) -> (bool, Vec<Value>, Vec<Value>) {
     let mut calls = Vec::new();
     let mut out = Vec::new();
     let mut input = io::Cursor::new(raw.as_bytes());
-    let done = serve(&mut input, &mut out, MODEL, 2048, "/work", SID, |body| {
+    let plan = Plan::checked("google-gemini", MODEL, "2048", &["--acp".into()]).unwrap();
+    let done = serve(&mut input, &mut out, &plan, "/work", SID, |body| {
         calls.push(body.clone());
         accept
     })
@@ -177,5 +178,65 @@ fn r601_the_local_provider_socket_must_acknowledge_the_complete_bounded_reply() 
         "a".repeat(8193),
     ] {
         assert!(!acknowledged(packet.as_bytes()));
+    }
+}
+
+#[test]
+fn r1376_chat_bridge_cannot_select_a_different_model_service_or_limit() {
+    let args = ["--acp".to_string()];
+    for model in ["deepseek-flash", "deepseek-v4-pro"] {
+        let plan = Plan::checked("deepseek", model, "8192", &args).unwrap();
+        assert_eq!(plan.path, "/v1/taomni/deepseek");
+        assert_eq!(plan.agent, "DeepSeek API");
+        assert!(Plan::checked("google-gemini", model, "1", &args).is_none());
+        assert!(Plan::checked("deepseek-coder", model, "1", &args).is_none());
+        assert!(
+            Plan::checked("deepseek", model, "1", &["--acp".into(), "--load".into()]).is_none()
+        );
+        for bad in ["01", "0", "8193", "-1", "1.5"] {
+            assert!(Plan::checked("deepseek", model, bad, &args).is_none());
+        }
+    }
+    for bad in [
+        "gemini-reviewed",
+        "DeepSeek API",
+        "deepseek-chat",
+        "deepseek-flash/other",
+        "deepseek-v4-pro\n",
+    ] {
+        assert!(Plan::checked("deepseek", bad, "8192", &args).is_none());
+    }
+}
+
+#[test]
+fn r1376_private_chat_peer_submits_the_single_question_but_never_the_answer() {
+    let plan = Plan::checked("deepseek", "deepseek-flash", "120", &["--acp".into()]).unwrap();
+    for accept in [false, true] {
+        let mut out = Vec::new();
+        let mut input = io::Cursor::new(lines(packets()).into_bytes());
+        let mut calls = 0;
+        let result = serve(&mut input, &mut out, &plan, "/work", SID, |request| {
+            calls += 1;
+            assert_eq!(
+                *request,
+                json!({"model":"deepseek-flash","maxOutputTokens":120,"sessionId":SID,
+                "text":"How many days are in a week?"})
+            );
+            accept
+        });
+        assert_eq!(calls, 1);
+        assert_eq!(result.is_some(), accept);
+        let replies = String::from_utf8(out)
+            .unwrap()
+            .lines()
+            .map(|line| serde_json::from_str::<Value>(line).unwrap())
+            .collect::<Vec<_>>();
+        assert_eq!(replies.len(), 3);
+        assert_eq!(replies[0]["result"]["agentInfo"]["name"], "taomni-deepseek");
+        assert_eq!(replies[1]["result"], json!({"sessionId":SID}));
+        assert_eq!(
+            replies[2]["result"],
+            json!({"stopReason":if accept {"end_turn"}else{"error"}})
+        );
     }
 }

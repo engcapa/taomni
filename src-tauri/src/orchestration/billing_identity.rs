@@ -89,7 +89,7 @@ impl Identity {
     pub(super) fn can_guarantee_charge(&self) -> Result<bool, OrchestrationError> {
         Ok(matches!(
             self.provider.as_str(),
-            "claude-code" | "codex" | "google-gemini"
+            "claude-code" | "codex" | "google-gemini" | "deepseek"
         ) && self.authority()?.can_guarantee_request_charge)
     }
 
@@ -104,7 +104,7 @@ impl Identity {
     fn authority(&self) -> Result<Issuer, OrchestrationError> {
         if !matches!(
             self.provider.as_str(),
-            "codex" | "claude-code" | "google-gemini"
+            "codex" | "claude-code" | "google-gemini" | "deepseek"
         ) || ![
             &self.issuer,
             &self.key_id,

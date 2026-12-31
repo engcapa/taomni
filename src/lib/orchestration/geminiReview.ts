@@ -1,5 +1,6 @@
 import { safeModelText as safeGeminiText } from "./plainModelText";
 import type { ModelTarget, ModelTicket } from "./modelReview";
+import type { DeepSeekResult } from "./deepSeekReview";
 
 export const geminiAgent = "ACP · Gemini";
 export const geminiProvider = "google-gemini";
@@ -80,25 +81,30 @@ export function validGeminiResult(result: GeminiResult, target: ModelTarget): bo
     && safeGeminiText(result.text, 32768);
 }
 
-export function geminiDecision(result: GeminiResult, accepted: boolean) {
+type OwnerAnswer = GeminiResult | DeepSeekResult;
+
+export function ownerDecision(result: OwnerAnswer, accepted: boolean) {
   const { operationId, taskId, revision, review } = result;
   return { operationId, taskId, revision, review, accepted, confirmed: true };
 }
 
-export function geminiReceipt(reply: unknown, result: GeminiResult, accepted: boolean) {
+export function ownerReceipt(reply: unknown, result: OwnerAnswer, accepted: boolean) {
   return keys(reply, ["generation", "dispatchId", "operationId", "review", "status", "taskId", "outcome"])
     && reply.generation === result.generation && reply.dispatchId === result.dispatchId
     && reply.operationId === result.operationId && reply.taskId === result.taskId && reply.review === result.review
     && reply.status === "reportAccepted" && reply.outcome === (accepted ? "succeeded" : "failed");
 }
 
-export function sameGeminiResult(a: GeminiResult, b: GeminiResult) {
-  return a.review === b.review && a.operationId === b.operationId && a.model === b.model
+export function sameOwnerAnswer(a: OwnerAnswer, b: OwnerAnswer) {
+  return a.status === b.status && a.provider === b.provider
+    && a.review === b.review && a.operationId === b.operationId && a.model === b.model
     && a.accountAlias === b.accountAlias && a.text === b.text && a.expiresAtMs === b.expiresAtMs
     && a.revision === b.revision && a.taskId === b.taskId && a.generation === b.generation
     && a.dispatchId === b.dispatchId && a.dialog?.review === b.dialog?.review
     && a.dialog?.prompt === b.dialog?.prompt && a.dialog?.limitNano === b.dialog?.limitNano;
 }
+
+export { ownerDecision as geminiDecision, ownerReceipt as geminiReceipt, sameOwnerAnswer as sameGeminiResult };
 
 export function validNextQuestion(value: string, answer: GeminiResult) {
   return !!answer.dialog && value !== answer.text && value === value.trim() && safeGeminiText(value, 4096)
@@ -110,7 +116,7 @@ export function nextPlan(result: GeminiResult, question: string) {
   if (!validNextQuestion(question, result) || !result.dialog || Date.now() >= result.expiresAtMs) throw new Error();
   const { review, limitNano } = result.dialog;
   return {
-    ...geminiDecision(result, true),
+    ...ownerDecision(result, true),
     next: { review, limitNano, question, approveLimit: true, sharePair: true, createPlan: true },
   };
 }
@@ -118,7 +124,7 @@ export function nextPlan(result: GeminiResult, question: string) {
 export function nextReceipt(raw: unknown, result: GeminiResult, question: string) {
   if (!result.dialog || !keys(raw, ["generation", "dispatchId", "operationId", "review", "status", "taskId", "outcome", "next"])) return null;
   const { next, ...prior } = raw;
-  if (!geminiReceipt(prior, result, true) || !keys(next, ["status", "review", "contextReview", "runId", "taskId", "question", "expiresAtMs", "limitNano"])
+  if (!ownerReceipt(prior, result, true) || !keys(next, ["status", "review", "contextReview", "runId", "taskId", "question", "expiresAtMs", "limitNano"])
     || next.status !== "planned" || next.review !== result.dialog.review || next.limitNano !== result.dialog.limitNano
     || typeof next.contextReview !== "string" || !/^[0-9a-f]{64}$/.test(next.contextReview)
     || [result.review, result.dialog.review].includes(next.contextReview)

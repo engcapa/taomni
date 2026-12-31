@@ -255,12 +255,13 @@ pub(super) fn connect(f: &Fixture, sid: &str) {
     let state = &f.state;
     f.owner.commit(|s|{
         let now=now_ms();
-        let login=accounts::login_for(s,f.root.path(),GOOGLE,Some(&state.dispatch),now)?.unwrap();
-        s.bind_billing_identity(&state.dispatch,GOOGLE,sid,Some(&login.identity),now)?;
+        let provider = state.manifest.provider();
+        let login=accounts::login_for(s,f.root.path(),provider,Some(&state.dispatch),now)?.unwrap();
+        s.bind_billing_identity(&state.dispatch,provider,sid,Some(&login.identity),now)?;
         s.conn.execute("INSERT INTO sessions(id,dispatch_id,provider,version,profile_ref,native_session_ref,
                  workspace_identity,context_generation,submission,resume_strategy,foreground_state,liveness,updated_at)
-               VALUES('sess-'||?1,?1,'google-gemini','live','default',?2,'worktree',1,'accepted',
-                 'resume_or_resident','running','live',?3)",params![state.dispatch,sid,now]).unwrap();
+               VALUES('sess-'||?1,?1,?4,'live','default',?2,'worktree',1,'accepted',
+                 'resume_or_resident','running','live',?3)",params![state.dispatch,sid,now,provider]).unwrap();
         Ok(())
     }).unwrap();
 }
@@ -283,12 +284,12 @@ async fn bound() -> Fixture {
     f
 }
 
-fn report(view: &Value, accepted: bool) -> Value {
+pub(super) fn report(view: &Value, accepted: bool) -> Value {
     json!({"operationId":view["operationId"],"taskId":view["taskId"],"review":view["review"],
         "revision":view["revision"],"accepted":accepted,"confirmed":true})
 }
 
-fn finish(f: &Fixture, window: &str, report: Value) -> Result<Value> {
+pub(super) fn finish(f: &Fixture, window: &str, report: Value) -> Result<Value> {
     execute(
         &f.owner,
         window,
@@ -300,7 +301,7 @@ fn finish(f: &Fixture, window: &str, report: Value) -> Result<Value> {
     )
 }
 
-fn idle(f: &Fixture) {
+pub(super) fn idle(f: &Fixture) {
     f.owner
         .commit(|s| {
             let now = now_ms();

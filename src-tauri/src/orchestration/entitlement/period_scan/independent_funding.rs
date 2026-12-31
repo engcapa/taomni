@@ -165,6 +165,7 @@ impl Contributions {
             "codex" => "Codex",
             "claude-code" => "Claude Code",
             "google-gemini" => "ACP · Gemini",
+            "deepseek" => "DeepSeek API",
             _ => return Ok(("ambiguous", None)),
         };
         // Reuse the dispatcher's conservative source/run/environment filter

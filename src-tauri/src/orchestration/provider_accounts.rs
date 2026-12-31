@@ -346,7 +346,7 @@ pub(crate) fn execute(
         || service.generation() != req.generation
         || !matches!(
             req.provider.as_str(),
-            "claude-code" | "codex" | "google-gemini"
+            "claude-code" | "codex" | "google-gemini" | "deepseek"
         )
     {
         return Err(invalid());

@@ -328,7 +328,7 @@ pub(in crate::orchestration) fn due(store: &OrchestrationStore, now: i64) -> Res
     else {
         return Ok(());
     };
-    for provider in ["claude-code", "codex", "google-gemini"] {
+    for provider in ["claude-code", "codex", "google-gemini", "deepseek"] {
         let ready: bool = store
             .conn
             .query_row(

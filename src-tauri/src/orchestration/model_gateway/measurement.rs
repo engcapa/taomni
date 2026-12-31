@@ -139,12 +139,20 @@ impl Reading {
     }
 
     pub(super) fn gemini(id: &str, counts: Counts) -> Result<Self> {
+        Self::owner_turn("google-gemini", id, counts)
+    }
+
+    pub(super) fn deepseek(id: &str, counts: Counts) -> Result<Self> {
+        Self::owner_turn("deepseek", id, counts)
+    }
+
+    fn owner_turn(provider: &'static str, id: &str, counts: Counts) -> Result<Self> {
         Ok(Self {
             creation: None,
             tier: None,
             speed: None,
-            provider: "google-gemini",
-            response: response("google-gemini", id)?,
+            provider,
+            response: response(provider, id)?,
             counts: Some(counts),
             writes: None,
         })
@@ -413,6 +421,15 @@ impl Binding {
                     reasoning.filter(|_| self.provider == "claude-code"),
                     value.tier.map(|tier| tier as u8),
                     value.speed.map(|speed| speed as u8)
+                ],
+            ),
+            "deepseek" => store.conn.execute(
+                "INSERT INTO deepseek_response_usage(operation_id,dispatch_id,epoch,profile_generation,
+                    provider,response_ref,input_tokens,output_tokens,cache_read)
+                 VALUES(?1,?2,?3,?4,?5,?6,?7,?8,?9)",
+                params![
+                    operation, self.dispatch, self.epoch, store.generation(), self.provider, value.response,
+                    input, output, read
                 ],
             ),
             "google-gemini" => store.conn.execute(

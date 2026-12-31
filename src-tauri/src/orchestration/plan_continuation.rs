@@ -148,9 +148,10 @@ pub(super) fn create(
         .filter(|s| super::plans::is_optional_plan_scope(s))
         .cloned()
         .collect();
-    let gemini =
-        input.lead_agent == "ACP · Gemini" && optional_scope.iter().any(|v| v == "model.request");
-    if (gemini || optional_scope.iter().any(|v| v == "git.list_branches"))
+    let owner_model = crate::orchestration::provider_label::owner_provider(&input.lead_agent)
+        .is_some()
+        && optional_scope.iter().any(|v| v == "model.request");
+    if (owner_model || optional_scope.iter().any(|v| v == "git.list_branches"))
         && (origin.is_some()
             || principal.audience != "taomni.orchestration.desktop"
             || principal.device_id.as_deref() != Some("local-desktop"))

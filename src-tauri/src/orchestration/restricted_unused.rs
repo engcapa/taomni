@@ -213,6 +213,7 @@ impl Member {
             "claude-code" => "Claude Code",
             "codex" => "Codex",
             "google-gemini" => "ACP · Gemini",
+            "deepseek" => "DeepSeek API",
             _ => return Err(reset_required()),
         };
         let applicable: Vec<_> = s

@@ -156,14 +156,18 @@ pub(super) fn upstream(
                 "application/json"
             },
         );
-    } else if manifest.responses() {
-        super::responses::buffered::request_limit(manifest, projection)?;
+    } else if manifest.deepseek() || manifest.responses() {
+        if manifest.deepseek() {
+            super::deepseek::check(manifest, projection, secret)?;
+        } else {
+            super::responses::buffered::request_limit(manifest, projection)?;
+        }
         let auth = zeroize::Zeroizing::new(format!("Bearer {secret}"));
         let mut key = HeaderValue::from_str(&auth).map_err(|_| denied())?;
         key.set_sensitive(true);
         builder = builder.header("authorization", key).header(
             "accept",
-            if manifest.buffered() {
+            if manifest.deepseek() || manifest.buffered() {
                 "application/json"
             } else {
                 "text/event-stream"
@@ -242,6 +246,11 @@ async fn forward(registration: Registration, permit: Arc<Permit>) -> Result<Resp
     if response.status() == StatusCode::TOO_MANY_REQUESTS {
         if manifest.gemini() {
             google_limit(&mut receipt, &mut response).await?;
+        } else if manifest.deepseek() {
+            // A throttle is an account-scoped hold. Never classify another
+            // service's error envelope or retry automatically.
+            let signal = super::limits::signal::Signal::read(response.headers(), false, now_ms());
+            receipt.limited(&signal)?;
         } else {
             record_limit(&mut receipt, &mut response, manifest.responses()).await?;
         }
@@ -259,7 +268,9 @@ async fn forward(registration: Registration, permit: Arc<Permit>) -> Result<Resp
         }
         return Err(denied());
     }
-    let max_body = if manifest.buffered() {
+    let max_body = if manifest.deepseek() {
+        super::deepseek::MAX_BYTES
+    } else if manifest.buffered() {
         super::responses::buffered::MAX_BYTES as u64
     } else {
         MAX_RESPONSE
@@ -316,8 +327,12 @@ async fn forward(registration: Registration, permit: Arc<Permit>) -> Result<Resp
     if manifest.responses() {
         return Err(denied());
     }
-    if manifest.gemini() {
-        let completed = super::gemini::response(&body, manifest, &permit.key)?;
+    if manifest.owner_turn() {
+        let completed = if manifest.deepseek() {
+            super::deepseek::response(&body, manifest, &permit.key)?
+        } else {
+            super::gemini::response(&body, manifest, &permit.key)?
+        };
         return complete_gemini(challenge, &permit, receipt, completed);
     }
     let checked = super::streamed::Messages::from_request(&challenge.request.body)?.single(

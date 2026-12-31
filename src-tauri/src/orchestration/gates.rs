@@ -37,6 +37,7 @@ pub(crate) fn is_main_only_event(event: &OrchestrationEvent) -> bool {
             | "model.dispatched"
             | "model.receipt"
             | "model.gemini_reviewed"
+            | "model.deepseek_reviewed"
             | "dispatch.acp_text_reviewed"
     ) || (event.event_type.starts_with("approval.") && event.projection["desktopOnly"] == true)
 }
@@ -485,6 +486,8 @@ impl OrchestrationStore {
                             "delegate.settledLeaf".to_owned(),
                             #[cfg(target_os = "linux")]
                             "delegate.closedBranch".to_owned(),
+                            #[cfg(target_os = "linux")]
+                            "model.deepseekChat".to_owned(),
                             #[cfg(target_os = "linux")]
                             "model.geminiDialog".to_owned(),
                             #[cfg(target_os = "linux")]

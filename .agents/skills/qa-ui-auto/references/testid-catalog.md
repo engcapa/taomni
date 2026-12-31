@@ -4438,6 +4438,12 @@
 - `[data-testid="fleet-model-availability"]` — display [optional] — F-WS-6.fleet-model-availability
 - `[data-testid="fleet-model-progress"]` — display [optional] — F-WS-6.fleet-model-progress
 - `[data-testid="fleet-model-stale"]` — display [optional] — F-WS-6.fleet-model-stale
+- `[data-testid="fleet-deepseek-plan"]` — display [optional] — F-WS-6.fleet-deepseek-plan
+- `[data-testid="fleet-deepseek-help"]` — display [optional] — F-WS-6.fleet-deepseek-help
+- `[data-testid="fleet-deepseek-account"]` — display [optional] — F-WS-6.fleet-deepseek-account
+- `[data-testid="fleet-deepseek-answer"]` — display [optional] — F-WS-6.fleet-deepseek-answer
+- `[data-testid="fleet-deepseek-accept"]` — interactive [optional] — F-WS-6.fleet-deepseek-accept
+- `[data-testid="fleet-deepseek-fail"]` — interactive [optional] — F-WS-6.fleet-deepseek-fail
 - `[data-testid="fleet-gemini-help"]` — display [optional] — F-WS-6.fleet-gemini-help
 - `[data-testid="fleet-gemini-followup"]` — display [optional] — F-WS-6.fleet-gemini-followup
 - `[data-testid="fleet-gemini-prompt"]` — display [optional] — F-WS-6.fleet-gemini-prompt

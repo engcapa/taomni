@@ -149,9 +149,10 @@ export function subscriptionFixture(
   const health = remote && new URLSearchParams(window.location.search).has("publicHealth");
   const sftpText = remote && !sftpRelease && new URLSearchParams(window.location.search).has("publicText");
   const databaseReview = hbaseFlags || oracle || sqlserver || presto || trino || starrocks || clickhouse || panwei || maria || stats || foreignKey || setMembers || hashFlags || hbase || fixture === "postgres-session" || pgIndexes || mysqlIndexes || mysql || redis || counters || remote || storage;
+  const deepSeek = fixture === "deepseek-review" || fixture === "deepseek-result";
   const gemini = fixture === "gemini-review" || fixture === "gemini-result";
   const responsesReview = fixture === "responses-review";
-  const modelReview = gemini || responsesReview || fixture === "model-stream" || fixture === "account-limits" || fixture === "model-review" || fixture === "model-exercise";
+  const modelReview = deepSeek || gemini || responsesReview || fixture === "model-stream" || fixture === "account-limits" || fixture === "model-review" || fixture === "model-exercise";
   if (fixture === "profile-review" || fixture === "writer-busy") {
     throw new Error(JSON.stringify({
       code: "RUNTIME_UNAVAILABLE",
@@ -253,6 +254,7 @@ export function subscriptionFixture(
     ...(approvalDelivery || ptyExit ? { windowLabel: "main" } : {}),
     ...(fixture === "acp-background" ? { windowLabel: "main", capabilities: ["acp.cancel"] } : {}),
     ...(modelReview ? { windowLabel: "main", capabilities: ["run.plan", "run.tools", "model.review", "document.proposals",
+      ...(deepSeek ? ["model.deepseekChat", "provider.accounts"] : []),
       ...(gemini ? ["model.gemini", "provider.accounts",
         ...(new URLSearchParams(location.search).get("geminiDialog") === "1" ? ["model.geminiDialog"] : [])] : []),
       ...(fixture === "account-limits" ? ["provider.accounts", ...evidence] : []), ...(responsesReview ? ["model.responses",
@@ -341,8 +343,8 @@ export function subscriptionFixture(
             : mysql ? "db.mysql.describe" : pgIndexes ? "db.postgres.indexes" : "db.postgres.describe"],
       } : {}),
       ...(modelReview && task.id === "T-141"
-        ? { agentId: gemini ? "ACP · Gemini" : responsesReview ? "Codex" : "Claude Code",
-            ...(gemini ? { revision: "4" } : {}),
+        ? { agentId: deepSeek ? "DeepSeek API" : gemini ? "ACP · Gemini" : responsesReview ? "Codex" : "Claude Code",
+            ...(deepSeek || gemini ? { revision: "4" } : {}),
             dispatchState: "active" as const, requestedScope: ["worktree:read", "model.request"] } : {}),
       ...(branches && task.id === "T-141" ? { dispatchState: "active" as const,
         requestedScope: ["worktree:read", "git.list_branches"] } : {}),
@@ -351,7 +353,7 @@ export function subscriptionFixture(
       ...(fixture === "frozen-run" && task.id === "T-141"
         ? { state: "failed" as const, dispatchState: "fenced" as const, failureReason: "EXIT_UNVERIFIED" } : {}),
       slotHeld: (task.state === "running" || ((navigateHeaders || discoverHeaders || publicArchive || publicWord || sessionDirectory || stats || maria || panwei || clickhouse || starrocks || trino || presto || sqlserver || oracle || hbaseFlags || objectPaths) && task.id === "T-142"))
-        && !(fixture === "gemini-result" && task.id === "T-141"),
+        && !((fixture === "gemini-result" || fixture === "deepseek-result") && task.id === "T-141"),
       ...(output && task.id === "T-141" ? {
         agentId: "acp-v2", requestedScope: ["worktree:read"], acpOutputPeerRef: textPeer,
         planOnly: false, revision: "4", dispatchState: "active" as const, slotHeld: false,

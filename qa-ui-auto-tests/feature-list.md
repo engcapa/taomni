@@ -18909,6 +18909,30 @@ controls:
   selector: '[data-testid="fleet-model-stale"]'
   kind: display
   optional: true
+- id: fleet-deepseek-plan
+  selector: '[data-testid="fleet-deepseek-plan"]'
+  kind: display
+  optional: true
+- id: fleet-deepseek-help
+  selector: '[data-testid="fleet-deepseek-help"]'
+  kind: display
+  optional: true
+- id: fleet-deepseek-account
+  selector: '[data-testid="fleet-deepseek-account"]'
+  kind: display
+  optional: true
+- id: fleet-deepseek-answer
+  selector: '[data-testid="fleet-deepseek-answer"]'
+  kind: display
+  optional: true
+- id: fleet-deepseek-accept
+  selector: '[data-testid="fleet-deepseek-accept"]'
+  kind: interactive
+  optional: true
+- id: fleet-deepseek-fail
+  selector: '[data-testid="fleet-deepseek-fail"]'
+  kind: interactive
+  optional: true
 - id: fleet-gemini-help
   selector: '[data-testid="fleet-gemini-help"]'
   kind: display
@@ -25833,6 +25857,8 @@ R217–R220 `TC-AGENT-013`、`TC-AGENT-036` 分别登记私有快照替换、中
 R190–R193 `TC-AGENT-013` 关联实际驻留续租和更换登录的配套 CLI 用例。`TC-AGENT-050`、`TC-AGENT-051`、`TC-AGENT-061` 分别要求独立核对双受众、原审批期限和终端撤权。
 
 R815 的 TC-AGENT-035 R12 要求暂停归档来源的计划后首次读取即显示原限额、已付、预留与未知金额。
+
+R1376–R1380 的 TC-AGENT-306 通过主窗口核对独立 DeepSeek API 账户、纯文本计划、单次费用上限、丢失回执、确认撤回和按键焦点。浏览器不提供真实密钥或成功回执。需另验 Linux 配对 CLI、拒绝、真实服务、计量和签名结算。
 
 R1371–R1375 的 TC-AGENT-305 区分 Codex 单响应与累计量，核对缓存读写、推理、归属未定和价格缺失。拒绝过期页面后重试并用键盘切换时间范围。真实导入、撤权、断点与核销另验。
 

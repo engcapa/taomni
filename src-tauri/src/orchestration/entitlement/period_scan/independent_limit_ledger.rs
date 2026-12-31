@@ -56,6 +56,7 @@ fn matching(s: &OrchestrationStore, run: &str, identity: &Identity) -> Result<Ve
         "codex" => "Codex",
         "claude-code" => "Claude Code",
         "google-gemini" => "ACP · Gemini",
+        "deepseek" => "DeepSeek API",
         _ => return Err(invalid()),
     };
     Ok(s.matching_budget_scopes(Some(run), agent, "local", None)?

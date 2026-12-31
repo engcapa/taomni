@@ -356,11 +356,11 @@ fn sandbox(
         &root,
         read_only,
     )?;
-    if provider == "google-gemini"
+    if let Some(expected) = super::provider_label::owner_agent(provider)
         && (broker.is_none()
             || acp.is_some()
             || resident.is_some()
-            || get("TAOMNI_AGENT_ID")? != "ACP · Gemini"
+            || get("TAOMNI_AGENT_ID")? != expected
             || cli.as_ref() != Some(&program))
     {
         return Err(denied());

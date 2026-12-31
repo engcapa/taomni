@@ -309,12 +309,18 @@ impl Accumulator {
             || bill.reservation_turn_id != turn.turn
             || bill.revision != revision
             || bill.issued_at_ms > now
-            || !if bill.identity.provider == "google-gemini" {
-                agent == "ACP · Gemini"
+            || !if let Some(expected) =
+                crate::orchestration::provider_label::owner_agent(&bill.identity.provider)
+            {
+                agent == expected
                     && origin.lead == agent
                     && origin.trigger.is_none()
                     && turn.run.is_some()
-                    && s.reviewed_gemini(turn.run.as_deref(), Some(&turn.dispatch))?
+                    && s.reviewed_owner_model(
+                        &bill.identity.provider,
+                        turn.run.as_deref(),
+                        Some(&turn.dispatch),
+                    )?
             } else {
                 resolve_provider_model(agent, None)
                     .is_ok_and(|m| m.provider_instance == bill.identity.provider)

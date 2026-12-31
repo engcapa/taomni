@@ -15,12 +15,12 @@ impl OrchestrationStore {
         let agent = match provider {
             "codex" => "Codex",
             "claude-code" => "Claude Code",
-            "google-gemini"
+            "google-gemini" | "deepseek"
                 if epoch == 1
                     && expected.is_some()
-                    && self.reviewed_gemini(None, Some(dispatch))? =>
+                    && self.reviewed_owner_model(provider, None, Some(dispatch))? =>
             {
-                "ACP · Gemini"
+                crate::orchestration::provider_label::owner_agent(provider).ok_or_else(invalid)?
             }
             _ => return Err(invalid()),
         };
@@ -65,8 +65,8 @@ impl OrchestrationStore {
         if !exact {
             return Err(invalid());
         }
-        let active = if provider == "google-gemini" {
-            self.gemini_login(Some(dispatch), now)?
+        let active = if crate::orchestration::provider_label::owner_agent(provider).is_some() {
+            self.owner_login(provider, Some(dispatch), now)?
         } else {
             self.verified_login(agent, Some(dispatch), now)?
         }

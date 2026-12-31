@@ -128,11 +128,12 @@ pub(super) fn attest(
     {
         return Err(changed());
     }
-    let lead = if entry.lead == "ACP · Gemini"
-        && statement.identity.provider == "google-gemini"
-        && s.reviewed_gemini(Some(run), Some(dispatch))?
+    let lead = if let Some(provider) =
+        crate::orchestration::provider_label::owner_provider(&entry.lead)
+        && statement.identity.provider == provider
+        && s.reviewed_owner_model(provider, Some(run), Some(dispatch))?
     {
-        "google-gemini"
+        provider
     } else {
         let lead = resolve_provider_model(&entry.lead, None).map_err(|_| changed())?;
         // Report only the canonical, supported lead family. An arbitrary model

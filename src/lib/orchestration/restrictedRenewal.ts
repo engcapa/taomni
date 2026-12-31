@@ -195,7 +195,7 @@ function permitted(source: Rebuild, value: RestrictedReview) {
       || original.accountAlias <= previous
       || !/^[0-9a-f]{16}$/.test(original.accountAlias) || typeof original.issuerAlias !== "string"
       || !/^[0-9a-f]{16}$/.test(original.issuerAlias) || source.evidence.accounts.some((a) => a.accountAlias === original.accountAlias)
-      || !["claude-code", "codex", "google-gemini"].includes(original.provider)
+      || !["claude-code", "codex", "google-gemini", "deepseek"].includes(original.provider)
       || !nano(original.limitNano) || !future(original.resetAtMs) || original.resetAtMs < source.terms.resetAtMs
       || !digest(original.sourceReview) || original.sourceReview === source.evidence.previousFunding
       || original.sourceReview === row.reference || original.sourceReview === value.review

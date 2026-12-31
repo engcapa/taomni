@@ -340,6 +340,7 @@ pub(super) fn mint_dispatch_grant(
                 THEN CASE t.agent_id
                     WHEN 'Claude Code' THEN '["local:workspace","model:anthropic"]'
                     WHEN 'Codex' THEN '["local:workspace","model:openai"]'
+                    WHEN 'DeepSeek API' THEN '["local:workspace","model:deepseek"]'
                     WHEN 'ACP · Gemini' THEN '["local:workspace","model:google-gemini"]'
                     ELSE '[]' END
                 WHEN json_array_length(t.requested_scope_json)=2

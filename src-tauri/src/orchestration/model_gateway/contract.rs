@@ -31,6 +31,8 @@ enum Protocol {
     GeminiDialog,
     #[serde(rename = "taomni.gemini.dialog.stream.v1")]
     GeminiDialogStream,
+    #[serde(rename = "taomni.deepseek.chat.v1")]
+    DeepSeek,
 }
 const MAX_TOOL_COUNT: usize = 128;
 
@@ -62,6 +64,7 @@ impl Manifest {
         let value: Self = serde_json::from_slice(bytes).map_err(|_| denied())?;
         let prefix = match value.protocol {
             Protocol::Messages => "claude-",
+            Protocol::DeepSeek => "deepseek-",
             Protocol::Responses | Protocol::ResponsesJson => "gpt-",
             Protocol::Gemini
             | Protocol::GeminiStream
@@ -69,8 +72,9 @@ impl Manifest {
             | Protocol::GeminiDialogStream => "gemini-",
         };
         if provider != value.provider()
+            || (value.deepseek() && !super::deepseek::model(&value.model))
             || (value.buffered() && (value.max_requests != 1 || value.max_output_tokens > 8192))
-            || ((value.dialog() || value.buffered())
+            || ((value.dialog() || value.buffered() || value.deepseek())
                 && !value
                     .all_in_request_nano_usd
                     .as_deref()
@@ -80,7 +84,7 @@ impl Manifest {
                             && !price.is_empty()
                             && price.bytes().all(|b| b.is_ascii_digit())
                     }))
-            || (value.gemini()
+            || (value.owner_turn()
                 && (value.max_requests != 1
                     || value.max_output_tokens > 8192
                     || value.cli_sha256 != value.worker_sha256
@@ -117,6 +121,14 @@ impl Manifest {
         )
     }
 
+    pub(super) fn deepseek(&self) -> bool {
+        self.protocol == Protocol::DeepSeek
+    }
+
+    pub(super) fn owner_turn(&self) -> bool {
+        self.gemini() || self.deepseek()
+    }
+
     pub(super) fn dialog(&self) -> bool {
         matches!(
             self.protocol,
@@ -142,6 +154,7 @@ impl Manifest {
     pub(super) fn provider(&self) -> &'static str {
         match self.protocol {
             Protocol::Messages => "claude-code",
+            Protocol::DeepSeek => "deepseek",
             Protocol::Responses | Protocol::ResponsesJson => "codex",
             Protocol::Gemini
             | Protocol::GeminiStream
@@ -153,6 +166,7 @@ impl Manifest {
     pub(super) fn agent(&self) -> &'static str {
         match self.protocol {
             Protocol::Messages => "Claude Code",
+            Protocol::DeepSeek => "DeepSeek API",
             Protocol::Responses | Protocol::ResponsesJson => "Codex",
             Protocol::Gemini
             | Protocol::GeminiStream
@@ -164,6 +178,7 @@ impl Manifest {
     pub(super) fn endpoint(&self) -> String {
         match self.protocol {
             Protocol::Messages => "https://api.anthropic.com/v1/messages".into(),
+            Protocol::DeepSeek => super::deepseek::ENDPOINT.into(),
             Protocol::Responses | Protocol::ResponsesJson => {
                 "https://api.openai.com/v1/responses".into()
             }
@@ -181,6 +196,7 @@ impl Manifest {
     pub(super) fn destination(&self) -> &'static str {
         match self.protocol {
             Protocol::Messages => "model:anthropic",
+            Protocol::DeepSeek => "model:deepseek",
             Protocol::Responses | Protocol::ResponsesJson => "model:openai",
             Protocol::Gemini
             | Protocol::GeminiStream
@@ -194,7 +210,9 @@ impl Manifest {
     pub(in crate::orchestration) fn rotation_scope(&self) -> String {
         digest(
             serde_json::json!([
-                if self.buffered() {
+                if self.deepseek() {
+                    "taomni.model.deepseek-chat-rotation.v1"
+                } else if self.buffered() {
                     "taomni.model.responses-json-rotation.v1"
                 } else if self.dialog() {
                     "taomni.model.dialog-rotation.v1"
@@ -234,7 +252,7 @@ impl Manifest {
     }
 
     pub(super) fn matches_executables(&self, cli: &Path, worker: &Path) -> Result<()> {
-        if (self.gemini() && cli != worker)
+        if (self.owner_turn() && cli != worker)
             || fingerprint(cli)? != self.cli_sha256
             || fingerprint(worker)? != self.worker_sha256
         {
@@ -330,8 +348,14 @@ pub(super) fn project(
     {
         return Err(denied());
     }
-    if manifest.gemini() {
-        if uri.path_and_query().map(|p| p.as_str()) != Some("/v1/taomni/gemini")
+    if manifest.owner_turn() {
+        let path = if manifest.deepseek() {
+            super::deepseek::LOCAL
+        } else {
+            "/v1/taomni/gemini"
+        };
+        if uri.path_and_query().map(|p| p.as_str()) != Some(path)
+            || headers.get_all("host").iter().count() != 1
             || headers.keys().any(|k| {
                 !matches!(
                     k.as_str(),

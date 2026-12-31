@@ -238,8 +238,8 @@ pub(super) fn run(args: &[String]) -> ExitCode {
     if !mounted() || !verified_worker(expected) {
         return fail;
     }
-    if provider == "google-gemini" {
-        return gemini::run(model, limit, args);
+    if matches!(provider.as_str(), "google-gemini" | "deepseek") {
+        return gemini::run(provider, model, limit, args);
     }
     let Ok(listener) = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)) else {
         return fail;

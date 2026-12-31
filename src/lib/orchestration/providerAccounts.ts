@@ -125,6 +125,8 @@ export function matches(report: Catalog, generation: string, provider: Provider)
   const known = new Set<string>();
   let active = 0;
   for (const item of report.items) {
+    if (provider === "deepseek" && (!item?.modelBroker || item.ceiling?.requests !== 1
+      || Object.keys(item.ceiling).length !== 3)) return false;
     if (provider === "google-gemini" && (!item?.modelBroker || (item.ceiling && item.ceiling.requests !== 1))) return false;
     if (!item || !validLimit(item.limit, provider, item.modelBroker) || !validCeiling(item.ceiling) || (item.ceiling && !item.modelBroker)
       || (item.modelBroker !== undefined && typeof item.modelBroker !== "boolean") || !digest(item.slotRef) || known.has(item.slotRef) || typeof item.active !== "boolean"

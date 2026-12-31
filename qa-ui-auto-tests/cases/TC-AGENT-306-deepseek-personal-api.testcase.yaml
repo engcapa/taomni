@@ -1,0 +1,485 @@
+id: TC-AGENT-306
+title: Review one DeepSeek API question using the original signed personal account
+description: Exercise the paired text-only plan, bounded preview, inert answer and a lost owner report. Browser fixtures expose
+  no key field, live provider or successful native receipt.
+modes:
+- browser
+covers:
+- F-WS-6
+fixtures:
+- reset_db
+tags:
+- p0
+- agents
+- regression
+timeout_sec: 240
+steps:
+- open: ${cfg.app.base_url}/?fleetFixture=deepseek-review
+- vault_setup_from_settings: qa-agent-306
+- wait_for: '[data-testid="welcome-panel"]'
+- click: '[data-testid="home-open-agents"]'
+- wait_for: '[data-testid="fleet-task-item-T-141"]'
+- press:
+    selector: '[data-testid="fleet-task-item-T-141"]'
+    key: Enter
+- wait_for: '[data-testid="fleet-model-review"]'
+- assert_text:
+    selector: '[data-testid="fleet-deepseek-help"]'
+    contains: just the objective and model settings
+- assert_text:
+    selector: '[data-testid="fleet-deepseek-help"]'
+    contains: within five minutes
+- press:
+    selector: '[data-testid="fleet-model-read"]'
+    key: Enter
+- assert_text:
+    selector: '[data-testid="fleet-model-target"]'
+    contains: https://api.deepseek.com/chat/completions
+- assert_text:
+    selector: '[data-testid="fleet-model-target"]'
+    contains: eeeeeeeeeeeeeeee
+- assert_text:
+    selector: '[data-testid="fleet-model-target"]'
+    contains: USD 0.03
+- assert_text:
+    selector: '[data-testid="fleet-model-body"]'
+    contains: Disposable API objective
+- assert_text:
+    selector: '[data-testid="fleet-model-body"]'
+    contains: '"thinking":{"type":"disabled"}'
+- assert_text:
+    selector: '[data-testid="fleet-model-body"]'
+    contains: '"max_tokens":256'
+- assert_text:
+    selector: '[data-testid="fleet-model-body"]'
+    contains: '"stream":false'
+- assert_text:
+    selector: '[data-testid="fleet-model-body"]'
+    contains: '"model":"deepseek-flash"'
+- assert_not_visible: '[data-testid="fleet-model-key"]'
+- assert_not_visible: '[data-testid="fleet-model-allow"]'
+- assert_not_visible: '[data-testid="fleet-deepseek-answer"]'
+- click: '[data-testid="fleet-model-cancel"]'
+- assert_text:
+    selector: '[data-testid="fleet-model-status"]'
+    contains: No verified receipt
+- assert_not_visible: '[data-testid="fleet-model-body"]'
+- click: '[data-testid="fleet-model-read"]'
+- assert_text:
+    selector: '[data-testid="fleet-model-body"]'
+    contains: Disposable API objective
+- click: '[data-testid="fleet-settings-btn"]'
+- wait_for: '[data-testid="fleet-login-provider"]'
+- select_option:
+    selector: '[data-testid="fleet-login-provider"]'
+    value: deepseek
+- assert_text:
+    selector: '[data-testid="fleet-deepseek-account"]'
+    contains: signed DeepSeek API account
+- click: '[data-testid="fleet-login-read"]'
+- wait_for: '[data-testid="fleet-login-active"]'
+- assert_text:
+    selector: '[data-testid="fleet-login-active"]'
+    contains: eeeeeeeeeeeeeeee
+- assert_text:
+    selector: '[data-testid="fleet-login-active"]'
+    contains: USD 0.03
+- assert_text:
+    selector: '[data-testid="fleet-deepseek-account"]'
+    contains: separate login
+- assert_no_runtime_errors: null
+- open: ${cfg.app.base_url}/?fleetFixture=deepseek-result
+- wait_for: '[data-testid="welcome-panel"]'
+- click: '[data-testid="home-open-agents"]'
+- wait_for: '[data-testid="fleet-task-item-T-141"]'
+- press:
+    selector: '[data-testid="fleet-task-item-T-141"]'
+    key: Enter
+- wait_for: '[data-testid="fleet-model-review"]'
+- click: '[data-testid="fleet-model-read"]'
+- assert_text:
+    selector: '[data-testid="fleet-model-status"]'
+    contains: Read the answer
+- assert_text:
+    selector: '[data-testid="fleet-deepseek-answer"]'
+    contains: Disposable answer. <strong>Plain text only</strong>
+- assert_text:
+    selector: '[data-testid="fleet-model-review"]'
+    contains: held in memory
+- assert_not_visible: '[data-testid="fleet-model-key"]'
+- assert_not_visible: '[data-testid="fleet-model-allow"]'
+- assert_not_visible: '[data-testid="fleet-gemini-prepare"]'
+- click: '[data-testid="fleet-deepseek-accept"]'
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: T-141
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: deepseek-flash
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: eeeeeeeeeeeeeeee
+- assert_focus_on: '[data-testid="confirm-dialog-cancel"]'
+- press:
+    selector: '[data-testid="confirm-dialog-cancel"]'
+    key: Escape
+- assert_not_visible: '[data-testid="confirm-dialog-confirm"]'
+- assert_focus_on: '[data-testid="fleet-deepseek-accept"]'
+- assert_text:
+    selector: '[data-testid="fleet-deepseek-answer"]'
+    contains: Disposable answer
+- press:
+    selector: '[data-testid="fleet-deepseek-fail"]'
+    key: Enter
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: cannot reverse a request
+- click: '[data-testid="confirm-dialog-confirm"]'
+- assert_text:
+    selector: '[data-testid="fleet-model-status"]'
+    contains: could not be verified
+- assert_not_visible: '[data-testid="fleet-deepseek-answer"]'
+- assert_not_visible: '[data-testid="fleet-deepseek-fail"]'
+- click: '[data-testid="fleet-model-read"]'
+- assert_text:
+    selector: '[data-testid="fleet-deepseek-answer"]'
+    contains: Disposable answer
+- click: '[data-testid="agents-dispatch-open"]'
+- wait_for: '[data-testid="fleet-new-run-modal"]'
+- fill:
+    selector: '[data-testid="fleet-new-run-project"]'
+    value: sample
+- select_option:
+    selector: '[data-testid="fleet-new-run-agent"]'
+    value: DeepSeek API
+- fill:
+    selector: '[data-testid="fleet-new-run-objective"]'
+    value: sk-synthetic-rejected
+- press:
+    selector: '[data-testid="fleet-request-model"]'
+    key: Space
+- assert_text:
+    selector: '[data-testid="fleet-deepseek-plan"]'
+    contains: the paired Taomni CLI
+- assert_disabled: '[data-testid="fleet-new-run-submit"]'
+- fill:
+    selector: '[data-testid="fleet-new-run-objective"]'
+    value: Compare two public facts
+- assert_text:
+    selector: '[data-testid="fleet-plan-scope"]'
+    contains: model.request
+- assert_disabled: '[data-testid="fleet-new-run-scope"]'
+- assert_not_visible: '[data-testid="fleet-request-document-edit"]'
+- assert_enabled: '[data-testid="fleet-new-run-submit"]'
+- click: '[data-testid="fleet-new-run-submit"]'
+- wait_for: '[data-testid="fleet-approve-model"]:not(:checked)'
+- assert_disabled: '[data-testid="fleet-plan-approve"]'
+- click: '[data-testid="fleet-approve-model"]'
+- assert_enabled: '[data-testid="fleet-plan-approve"]'
+- click: '[data-testid="fleet-approve-model"]'
+- assert_disabled: '[data-testid="fleet-plan-approve"]'
+- click: '[data-testid="fleet-plan-cancel"]'
+- assert_not_visible: '[data-testid="fleet-approve-model"]'
+- assert_no_runtime_errors: null
+verification:
+  review: reviewed
+  requirements:
+  - id: R1
+    requirement: Review the endpoint, approved body, spending cap and denial without accepting any browser key.
+    ui_standard:
+    - UI-BTN-01
+    - UI-KEY-01
+    - UI-I18N-01
+    - UI-A11Y-01
+    - UI-A11Y-02
+    - UI-PAT-06
+    - UI-BTN-04
+    - UI-INP-04
+    actions:
+    - 1
+    - 2
+    - 4
+    - 6
+    - 10
+    - 22
+    - 25
+    checkpoints:
+    - step: 3
+      expectation: The original desktop is ready.
+    - step: 5
+      expectation: The intended task is listed.
+    - step: 7
+      expectation: The original task offers personal review.
+    - step: 8
+      expectation: The dedicated path discloses its exact outbound scope.
+    - step: 9
+      expectation: The answer is time limited.
+    - step: 11
+      expectation: Show the fixed endpoint and approved model.
+    - step: 12
+      expectation: Show the original account alias.
+    - step: 13
+      expectation: Display the issuer’s request cap.
+    - step: 14
+      expectation: The entire literal objective can be read.
+    - step: 15
+      expectation: The reviewed request disables reasoning mode.
+    - step: 16
+      expectation: The signed output limit is visible.
+    - step: 17
+      expectation: The review specifies one buffered response.
+    - step: 18
+      expectation: The body identifies the same allowed model.
+    - step: 19
+      expectation: A browser preview never asks for a real key.
+    - step: 20
+      expectation: The external send action is unavailable in preview.
+    - step: 21
+      expectation: Pending approval is independent of any answer.
+    - step: 23
+      expectation: A missing native denial receipt is not fabricated.
+    - step: 24
+      expectation: Discard the reviewed body.
+    - step: 26
+      expectation: A new read is still possible.
+    results:
+    - 3
+    - 5
+    - 7
+    - 8
+    - 9
+    - 11
+    - 12
+    - 13
+    - 14
+    - 15
+    - 16
+    - 17
+    - 18
+    - 19
+    - 20
+    - 21
+    - 23
+    - 24
+    - 26
+  - id: R2
+    requirement: Check the independent account namespace, one signed request and active alias before changing screens.
+    ui_standard:
+    - UI-BTN-01
+    - UI-KEY-01
+    - UI-I18N-01
+    - UI-A11Y-01
+    - UI-A11Y-02
+    - UI-PAT-06
+    - UI-SEL-01
+    - UI-BTN-04
+    actions:
+    - 27
+    - 29
+    - 31
+    checkpoints:
+    - step: 28
+      expectation: The account controls are available in this main window.
+    - step: 30
+      expectation: General ACP sessions are excluded.
+    - step: 32
+      expectation: The selected provider has returned the current account.
+    - step: 33
+      expectation: The alias matches the previewed account.
+    - step: 34
+      expectation: The signed total is USD 0.03.
+    - step: 35
+      expectation: The API does not reuse credentials from the terminal preset.
+    - step: 36
+      expectation: Account inspection caused no UI errors.
+    results:
+    - 28
+    - 30
+    - 32
+    - 33
+    - 34
+    - 35
+    - 36
+  - id: R3
+    requirement: Read the answer as text, return focus on Escape and reconcile a lost decision by re-reading only.
+    ui_standard:
+    - UI-BTN-01
+    - UI-KEY-01
+    - UI-I18N-01
+    - UI-A11Y-01
+    - UI-A11Y-02
+    - UI-PAT-06
+    - UI-DLG-06
+    - UI-BTN-04
+    actions:
+    - 37
+    - 39
+    - 41
+    - 43
+    - 50
+    - 55
+    - 59
+    - 61
+    - 65
+    checkpoints:
+    - step: 38
+      expectation: The original desktop is ready.
+    - step: 40
+      expectation: The intended task is listed.
+    - step: 42
+      expectation: The original task offers personal review.
+    - step: 44
+      expectation: Task status has not been asserted yet.
+    - step: 45
+      expectation: The answer is inert text, including markup.
+    - step: 46
+      expectation: A local deadline is explained.
+    - step: 47
+      expectation: This stage has no API key field.
+    - step: 48
+      expectation: Reviewing an answer cannot submit another request.
+    - step: 49
+      expectation: There is no previous exchange to authorize for this provider.
+    - step: 51
+      expectation: Verify the original task.
+    - step: 52
+      expectation: Verify the same model.
+    - step: 53
+      expectation: Verify the exact signed account alias.
+    - step: 54
+      expectation: The safe choice receives initial focus.
+    - step: 56
+      expectation: The original confirmation closes.
+    - step: 57
+      expectation: Focus returns to the initiating control.
+    - step: 58
+      expectation: The original decision remains available after cancellation.
+    - step: 60
+      expectation: Failure does not reverse charges.
+    - step: 62
+      expectation: An unavailable native report retains an unknown result.
+    - step: 63
+      expectation: Clear unverified text.
+    - step: 64
+      expectation: Never resubmit on a lost confirmation.
+    - step: 66
+      expectation: The user can request a new view of the still-live sample.
+    results:
+    - 38
+    - 40
+    - 42
+    - 44
+    - 45
+    - 46
+    - 47
+    - 48
+    - 49
+    - 51
+    - 52
+    - 53
+    - 54
+    - 56
+    - 57
+    - 58
+    - 60
+    - 62
+    - 63
+    - 64
+    - 66
+  - id: R4
+    requirement: Require separate permission for a single question, refuse hidden inputs and keep the plan cancellable.
+    ui_standard:
+    - UI-BTN-01
+    - UI-KEY-01
+    - UI-I18N-01
+    - UI-A11Y-01
+    - UI-A11Y-02
+    - UI-PAT-06
+    - UI-INP-01
+    - UI-CHK-01
+    - UI-CHK-03
+    - UI-SEL-01
+    actions:
+    - 67
+    - 69
+    - 70
+    - 71
+    - 72
+    - 75
+    - 80
+    - 83
+    - 85
+    - 87
+    checkpoints:
+    - step: 68
+      expectation: The owner can create a fresh plan.
+    - step: 73
+      expectation: The plan is clearly distinguished from ordinary ACP.
+    - step: 74
+      expectation: Credential-like task content is refused.
+    - step: 76
+      expectation: One external action requires consent.
+    - step: 77
+      expectation: Workspace writes are unavailable.
+    - step: 78
+      expectation: Document edits cannot be combined with the API question.
+    - step: 79
+      expectation: A plain text objective qualifies.
+    - step: 81
+      expectation: The model decision starts unchecked.
+    - step: 82
+      expectation: A model review cannot fall back to general ACP.
+    - step: 84
+      expectation: Explicit consent is reversible.
+    - step: 86
+      expectation: Withdrawing the decision disables approval.
+    - step: 88
+      expectation: The cancelled plan cannot submit a model request.
+    - step: 89
+      expectation: The complete renderer flow has no runtime errors.
+    results:
+    - 68
+    - 73
+    - 74
+    - 76
+    - 77
+    - 78
+    - 79
+    - 81
+    - 82
+    - 84
+    - 86
+    - 88
+    - 89
+  visual:
+  - check: Inspect text rendering, price, account selector, lock and focus return at both font endpoints, in both languages and
+      themes.
+    method: manual
+    reason: At minimum and maximum font sizes in both themes, inspect keyboard reachability, literal markup, long text, IME input,
+      modal ownership and focus return after Escape. Check a Vault lock while each modal is open.
+  native:
+  - check: Run the paired CLI with the Linux sandbox and deny the reviewed operation
+    method: external
+    reason: Use a matching isolated QA release and CLI. Verify ACP handshake, local socket, the original prompt and cap, no network
+      access, no worker credentials, closed session, no effects, no counts or leaks, original-window confirmation, keyboard, IME,
+      lock and late decisions.
+  - check: Validate real delivery, provider limits and settlement
+    method: external
+    reason: With separate authorization, use a dedicated signed account, one small public question, a verified key and invoice
+      issuer. Verify Settings, custom and direct routes, no fallback after a proxy failure, consent, cancellation, non-streaming
+      response, cache split, no automatic retry, the idle gate, expiry, account replacement, original charge and absence of raw
+      secrets or answers from evidence.
+ui_standard:
+- UI-A11Y-01
+- UI-A11Y-02
+- UI-BTN-01
+- UI-BTN-04
+- UI-CHK-01
+- UI-CHK-03
+- UI-DLG-06
+- UI-I18N-01
+- UI-INP-01
+- UI-INP-04
+- UI-KEY-01
+- UI-PAT-06
+- UI-SEL-01

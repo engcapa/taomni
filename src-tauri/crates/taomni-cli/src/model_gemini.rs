@@ -1,4 +1,4 @@
-//! One text-only ACP v1 turn for the explicitly selected Gemini API plan.
+//! One text-only ACP v1 turn for the explicitly selected, signed API plan.
 //! No checkout reads, host credentials, tools or external destination.
 //! The response stays in Core for the owner. Only an acknowledgement
 //! travels back through this private socket.
@@ -137,15 +137,50 @@ fn acknowledged(raw: &[u8]) -> bool {
     length && mime
 }
 
-fn transmit(message: &Value) -> bool {
-    fn send(message: &Value) -> io::Result<bool> {
+struct Plan<'a> {
+    agent: &'static str,
+    peer: &'static str,
+    path: &'static str,
+    model: &'a str,
+    max: u64,
+}
+
+impl<'a> Plan<'a> {
+    fn checked(provider: &str, model: &'a str, limit: &str, args: &[String]) -> Option<Self> {
+        match provider {
+            "google-gemini" => Some(Self {
+                agent: "ACP · Gemini",
+                peer: "taomni-gemini",
+                path: "/v1/taomni/gemini",
+                model,
+                max: arguments(model, limit, args)?,
+            }),
+            "deepseek"
+                if matches!(model, "deepseek-flash" | "deepseek-v4-pro") && args == ["--acp"] =>
+            {
+                let max = limit.parse::<u64>().ok()?;
+                ((1..=8192).contains(&max) && limit == max.to_string()).then_some(Self {
+                    agent: "DeepSeek API",
+                    peer: "taomni-deepseek",
+                    path: "/v1/taomni/deepseek",
+                    model,
+                    max,
+                })
+            }
+            _ => None,
+        }
+    }
+}
+
+fn transmit(path: &'static str, message: &Value) -> bool {
+    fn send(path: &str, message: &Value) -> io::Result<bool> {
         let mut peer = UnixStream::connect(SOCKET)?;
         peer.set_read_timeout(Some(IDLE))?;
         peer.set_write_timeout(Some(IDLE))?;
         let data = message.to_string();
         write!(
             peer,
-            "POST /v1/taomni/gemini HTTP/1.1\r\nHost: localhost\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",
+            "POST {path} HTTP/1.1\r\nHost: localhost\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",
             data.len(),
             data
         )?;
@@ -154,14 +189,13 @@ fn transmit(message: &Value) -> bool {
         peer.take(8193).read_to_end(&mut reply)?;
         Ok(acknowledged(&reply))
     }
-    send(message).unwrap_or(false)
+    send(path, message).unwrap_or(false)
 }
 
 fn serve(
     input: &mut impl BufRead,
     out: &mut impl Write,
-    model: &str,
-    max: u64,
+    plan: &Plan<'_>,
     cwd: &str,
     session: &str,
     forward: impl FnOnce(&Value) -> bool,
@@ -178,7 +212,7 @@ fn serve(
         out,
         1,
         json!({"protocolVersion":1,"authMethods":[],
-        "agentInfo":{"name":"taomni-gemini","version":env!("CARGO_PKG_VERSION")},
+        "agentInfo":{"name":plan.peer,"version":env!("CARGO_PKG_VERSION")},
         "agentCapabilities":{"loadSession":false}}),
     )?;
     let new: New = read(input, 2, "session/new")?;
@@ -196,7 +230,7 @@ fn serve(
     {
         return None;
     }
-    let body = json!({"model":model,"maxOutputTokens":max,"sessionId":session,"text":prompt.text});
+    let body = json!({"model":plan.model,"maxOutputTokens":plan.max,"sessionId":session,"text":prompt.text});
     if !forward(&body) {
         answer(out, 3, json!({"stopReason":"error"}))?;
         return None;
@@ -212,12 +246,12 @@ fn serve(
     }
 }
 
-pub(super) fn run(model: &str, limit: &str, args: &[String]) -> ExitCode {
+pub(super) fn run(provider: &str, model: &str, limit: &str, args: &[String]) -> ExitCode {
     let failed = ExitCode::from(5);
-    let Some(max) = arguments(model, limit, args) else {
+    let Some(plan) = Plan::checked(provider, model, limit, args) else {
         return failed;
     };
-    if std::env::var("TAOMNI_AGENT_ID").as_deref() != Ok("ACP · Gemini")
+    if std::env::var("TAOMNI_AGENT_ID").as_deref() != Ok(plan.agent)
         || std::env::var("TAOMNI_WORKTREE_READ_ONLY").as_deref() != Ok("1")
     {
         return failed;
@@ -231,11 +265,10 @@ pub(super) fn run(model: &str, limit: &str, args: &[String]) -> ExitCode {
     if serve(
         &mut io::stdin().lock(),
         &mut io::stdout().lock(),
-        model,
-        max,
+        &plan,
         path,
         &Uuid::new_v4().to_string(),
-        transmit,
+        |message| transmit(plan.path, message),
     )
     .is_some()
     {

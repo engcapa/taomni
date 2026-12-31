@@ -5,7 +5,7 @@ export interface ProviderLimit {
   revision: string;
   phase: "waiting" | "review" | "armed" | "checking" | "reading";
   cause: "unknown" | "quota" | "rate" | "resourceQuota";
-  source: "messages" | "responses" | "generateContent";
+  source: "messages" | "responses" | "generateContent" | "chatCompletions";
   observedAtMs: number;
   retryAtMs: number | null;
   outage?: { status: 503 | 529; seenAtMs: number };
@@ -16,7 +16,8 @@ export function validLimit(value: ProviderLimit | null | undefined, provider: st
   if (value === undefined || value === null) return true;
   const outage = value.outage;
   if (!broker || !billingProvider(provider) || !fields(value, outage === undefined ? 7 : 8) || !uuid(value.revision)
-    || value.source !== (provider === "codex" ? "responses" : provider === "google-gemini" ? "generateContent" : "messages")
+    || value.source !== (provider === "codex" ? "responses" : provider === "google-gemini" ? "generateContent"
+      : provider === "deepseek" ? "chatCompletions" : "messages")
     || (provider === "google-gemini"
       ? !["unknown", "resourceQuota"].includes(value.cause)
       : !["unknown", "quota", "rate"].includes(value.cause) || value.phase === "reading")

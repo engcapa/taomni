@@ -1,5 +1,7 @@
 //! Each upgrade keeps its original transaction, so a failed later step
 //! cannot advertise a schema newer than the last successful commit.
+#[path = "deepseek_usage.rs"]
+mod deepseek_usage;
 #[path = "limited_cycle.rs"]
 mod limited_cycle;
 #[path = "messages_cache.rs"]
@@ -54,5 +56,9 @@ pub(super) fn migrate(conn: &Connection, version: i32) -> Result<(), String> {
     if version < 39 {
         usage_messages::migrate(conn)?;
     }
-    worker_receipts::migrate(conn, version)
+    worker_receipts::migrate(conn, version)?;
+    if version < 41 {
+        deepseek_usage::migrate(conn)?;
+    }
+    Ok(())
 }

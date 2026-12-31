@@ -154,7 +154,7 @@ impl Bound {
         };
         let reservation = budget(store, &self.dispatch, &turn, now, required)?;
         Ok(Access {
-            gemini_input: if self.manifest.gemini() {
+            gemini_input: if self.manifest.owner_turn() {
                 Some(super::gemini::objective(self, store, epoch)?)
             } else {
                 None
@@ -177,7 +177,7 @@ impl Bound {
 }
 
 pub(super) fn check_count(store: &OrchestrationStore, state: &Bound) -> Result<()> {
-    if state.manifest.gemini() && !super::gemini::in_foreground(store, state)? {
+    if state.manifest.owner_turn() && !super::gemini::in_foreground(store, state)? {
         return Err(denied());
     }
 

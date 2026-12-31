@@ -163,6 +163,7 @@ impl Scope {
             "claude-code" => "messages",
             "codex" => "responses",
             "google-gemini" => "generateContent",
+            "deepseek" => "chatCompletions",
             _ => return Err(denied()),
         };
         Ok(Self {

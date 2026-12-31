@@ -1,3 +1,4 @@
+import { deepSeekAgent, safeDeepSeekText } from "../../lib/orchestration/deepSeekReview";
 import { peerDescription, workspaceAvailable, workspacePeer } from "../../lib/orchestration/acpPeer";
 import { canPlanLocal, debugSeries, debugStep, chat, includeGraph, selectedDirectory, publicArchive, publicWordTable, workbookDifferences, publicCells, publicProfile, publicProfiles, publicDirectory, documentOutline, followChapter, isNote, localTitles, localActions, type LocalAction } from "../../lib/orchestration/localPlan";
 import {
@@ -56,10 +57,16 @@ export function FleetNewRunModal({ onClose, onSubmit, restoredObjective }: Fleet
     && workspaceAvailable(acpV2Peer, capabilities) ? acpV2Peer : null;
   const presets = subscriptionId && !locked && connected && restoredObjective === undefined && capabilities.includes("run.plan")
     && windowLabel === "main" ? ptyPresets : [];
+  const deepSeek = leadAgent === deepSeekAgent;
+  const unlocked = useVaultStore((s) => s.state === "unlocked" && !s.requiresUnlock && !s.transitionPending);
+  const offerDeepSeek = unlocked && connected && windowLabel === "main" && !!subscriptionId
+    && restoredObjective === undefined && capabilities.includes("run.plan") && capabilities.includes("run.tools")
+    && canReviewModel(deepSeekAgent, capabilities);
   const terminal = leadAgent.startsWith("pty:");
   const findPreset = (agent: string) => presets.find((p) => "pty:" + p.id === agent);
   const preset = findPreset(leadAgent);
   const selection = (agent: string) => {
+    if (agent === deepSeekAgent) return offerDeepSeek ? JSON.stringify([generation, vaultEpoch, subscriptionId]) : undefined;
     const target = agent === "acp-v2" ? peer : findPreset(agent);
     return target ? JSON.stringify([generation, vaultEpoch, target, agent.startsWith("pty:") ? subscriptionId : null]) : undefined;
   };
@@ -68,11 +75,11 @@ export function FleetNewRunModal({ onClose, onSubmit, restoredObjective }: Fleet
   const textOnly = v2 && !!peer?.isolation;
   const offlineLabel = workspacePeer(peer)
     ? "orchestration.acpWorkspaceReadOnly" : "orchestration.acpTextOnly";
-  const stale = (terminal || v2) && (!binding || pinned !== binding);
+  const stale = (terminal || v2 || deepSeek) && (!binding || pinned !== binding);
   useEffect(() => { if (stale) setPinned(undefined); }, [stale]);
   const [submitting, setSubmitting] = useState(false);
   const program = usePtyProgramCheck(stale ? undefined : preset, submitting);
-  const canRequestRedis = !builtIn && !terminal && !textOnly && windowLabel === "main" && capabilities.includes("run.plan") && capabilities.includes("run.tools");
+  const canRequestRedis = !deepSeek && !builtIn && !terminal && !textOnly && windowLabel === "main" && capabilities.includes("run.plan") && capabilities.includes("run.tools");
   const canList = canRequestRedis && capabilities.includes("fs.list");
   const directoryPlan = canList && !locked && connected ? JSON.stringify([generation, vaultEpoch, leadAgent]) : undefined;
   const directory = !!directoryPlan && listSelection === directoryPlan;
@@ -83,11 +90,12 @@ export function FleetNewRunModal({ onClose, onSubmit, restoredObjective }: Fleet
     ? JSON.stringify([generation, vaultEpoch, leadAgent, projectId.trim(), baseRef.trim()]) : undefined;
   const branches = !!branchPlan && branchSelection === branchPlan;
   useEffect(() => { if (!branches) setBranchSelection(undefined); }, [branches, branchPlan]);
-  const canRequestModel = canRequestRedis && canReviewModel(leadAgent, capabilities)
-    && (leadAgent !== geminiAgent || restoredObjective === undefined);
+  const canRequestModel = deepSeek ? offerDeepSeek && !stale : canRequestRedis
+    && canReviewModel(leadAgent, capabilities) && (leadAgent !== geminiAgent || restoredObjective === undefined);
   const selectedModel = canRequestModel && modelReview;
   const gemini = selectedModel && leadAgent === geminiAgent;
-  const invalidText = gemini && !safeGeminiText(objective.trim(), 16384);
+  const invalidText = deepSeek ? !safeDeepSeekText(objective.trim(), 16384)
+    : gemini && !safeGeminiText(objective.trim(), 16384);
   const dbBinding = JSON.stringify([generation, vaultEpoch, leadAgent, binding]);
   const canRequestDatabase = (action: DatabaseAction) => canRequestRedis && connected && !locked && !stale
     && restoredObjective === undefined && canPlanDatabase(leadAgent, capabilities, action);
@@ -100,17 +108,17 @@ export function FleetNewRunModal({ onClose, onSubmit, restoredObjective }: Fleet
   const delegation = useDelegateDraft(leadAgent,
     !textOnly && connected && !locked && !stale && restoredObjective === undefined && windowLabel === "main" && canDelegate(leadAgent, capabilities),
     write || redis || sqlite || docx || documentEdit || selectedModel || fileStat || directory || branches || database || !!jobDraft);
-  const exclusive = textOnly || selectedModel || delegation.selected || database || !!jobDraft || branches;
+  const exclusive = deepSeek || textOnly || selectedModel || delegation.selected || database || !!jobDraft || branches;
   const canPropose = canRequestRedis && capabilities.includes("document.proposals");
   const canInspect = capabilities.includes("local.inspect");
   const trimmedProject = projectId.trim();
-  const valid = connected && !locked && !invalidText && (!modelReview || selectedModel) && (!dbDraft || database) && (!jobDraft || !!job) && delegation.valid && !stale && (!terminal || (!program.blocked && validPrompt(objective))) && !!objective.trim() && !!trimmedProject && !!baseRef.trim() &&
+  const valid = connected && (!deepSeek || selectedModel) && !locked && !invalidText && (!modelReview || selectedModel) && (!dbDraft || database) && (!jobDraft || !!job) && delegation.valid && !stale && (!terminal || (!program.blocked && validPrompt(objective))) && !!objective.trim() && !!trimmedProject && !!baseRef.trim() &&
     (!builtIn || (canInspect && trimmedProject.startsWith("/")));
 
   const chooseAgent = (agent: string) => {
     setLeadAgent(agent);
     setPinned(selection(agent));
-    if (agent.startsWith("pty:") || (agent === "acp-v2" && peer?.isolation)) setWrite(false);
+    if (agent === deepSeekAgent || agent.startsWith("pty:") || (agent === "acp-v2" && peer?.isolation)) setWrite(false);
     delegation.reset();
     setDbDraft(undefined);
     setJobDraft(undefined);
@@ -125,6 +133,7 @@ export function FleetNewRunModal({ onClose, onSubmit, restoredObjective }: Fleet
   };
   const agentOptions = [
     ...LEAD_AGENTS.filter((name) => name !== "Taomni Built-in" || canInspect).map((name) => ({ value: name, label: name, disabled: false })),
+    ...(offerDeepSeek || deepSeek ? [{ value: deepSeekAgent, label: deepSeekAgent, disabled: !offerDeepSeek }] : []),
     ...(peer || v2 ? [{ value: "acp-v2", label: "ACP v2", disabled: !peer }] : []),
     ...presets.map((p) => ({ value: "pty:" + p.id, label: "PTY · " + p.name + " · " + p.version, disabled: false })),
     ...(terminal && !preset ? [{ value: leadAgent, label: "PTY", disabled: true }] : []),
@@ -289,6 +298,9 @@ export function FleetNewRunModal({ onClose, onSubmit, restoredObjective }: Fleet
           {t("orchestration.modelPlan")}
         </label>}
         {selectedModel && <p>{t("orchestration.modelPlanDetail")}</p>}
+        {deepSeek && <p data-testid="fleet-deepseek-plan" role={stale ? "alert" : "status"}>
+          {t(stale ? "orchestration.deepSeekStale" : "orchestration.deepSeekPlan")}
+        </p>}
         {gemini && <p data-testid="fleet-gemini-plan">{t("orchestration.geminiPlan")}</p>}
         {invalidText && <p role="alert">{t("orchestration.geminiTextInvalid")}</p>}
         {selectedModel && leadAgent === "Codex" && <p>{t("orchestration.modelResponses")}</p>}
