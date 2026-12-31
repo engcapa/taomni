@@ -281,3 +281,40 @@ it("shows only one Codex response after rejecting a stale source and never bills
   expect(screen.queryByText("gpt-5-codex")).toBeNull();
   expect(id("cache-lifetimes")).toHaveTextContent("Unknown duration 0");
 });
+
+it("explains Codex baselines and conflicts separately, then clears both on a source change", async () => {
+  window.history.replaceState({}, "", "/?fleetFixture=usage-calendar&codexUsage=counters");
+  render(<AgentsPlatformView />);
+  fireEvent.click(await screen.findByTestId("fleet-tab-usage"));
+  await screen.findByTestId("usage-calendar-window");
+  select("codex_jsonl");
+  await screen.findByTestId("usage-calendar-error");
+  expect(screen.queryByTestId("usage-counter-gaps")).toBeNull();
+  fireEvent.click(id("calendar-retry"));
+  const gaps = await screen.findByTestId("usage-counter-gaps");
+  expect(gaps).toHaveTextContent("Unallocated baselines 1 · Counter conflicts 1");
+  expect(gaps).toHaveTextContent("excluded from tokens and costs");
+  expect(id("week")).toHaveTextContent("110");
+  expect(id("meter-evidence")).toHaveTextContent("Ambiguous records 1");
+  expect(id("total-usd")).toHaveTextContent("—");
+  act(() => setLocale("zh-CN"));
+  expect(gaps).toHaveTextContent("未分配基线 1 条 · 计数冲突 1 条");
+  select("claude_jsonl");
+  await screen.findByText("claude-sonnet-4");
+  expect(screen.queryByTestId("usage-counter-gaps")).toBeNull();
+});
+
+it("requires consistent counter evidence within the source, record, link and cost totals", () => {
+  window.history.replaceState({}, "", "/?fleetFixture=usage-calendar&codexUsage=counters");
+  const params = { ...query, source: "codex_jsonl", generation: "g", dispatchAttribution: true };
+  const report = calendarFixture(params, { calendarRead: true });
+  expect(verifiedUsage(report, params)).toBe(true);
+  expect(verifiedUsage({ ...report, codexBaselines: undefined, codexConflicts: undefined }, params)).toBe(true);
+  for (const bad of [
+    { codexBaselines: undefined }, { codexConflicts: undefined }, { codexBaselines: null },
+    { codexBaselines: -1 }, { codexConflicts: 0.5 }, { codexConflicts: 2 }, { codexBaselines: 2 },
+    { estimatedRecords: 2 }, { reportedRecords: 2 }, { ambiguousCount: 0 },
+    { dispatchAttribution: { ...report.dispatchAttribution!, linkedRecords: 2, unassignedRecords: 1 } },
+  ]) expect(verifiedUsage({ ...report, ...bad } as typeof report, params)).toBe(false);
+  expect(verifiedUsage({ ...calendarFixture(query, {}), codexBaselines: 1, codexConflicts: 0 }, query)).toBe(false);
+});

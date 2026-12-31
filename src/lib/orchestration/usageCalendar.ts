@@ -128,7 +128,18 @@ function verify(report: UsageSummaryReport, query: Query) {
   // Neither can contribute to known estimates, even when the stored amount is zero.
   const serviceGaps = report.messagesPriceGapRecords;
   if (serviceGaps !== undefined && !count(serviceGaps)) return false;
-  const missing = (serviceGaps ?? 0) + (report.cacheWritePriceGapRecords ?? 0);
+  const { codexBaselines: base, codexConflicts: conflicts } = report;
+  if (base !== undefined || conflicts !== undefined) {
+    if (!count(base) || !count(conflicts) || conflicts > report.ambiguousCount) return false;
+    const excluded = base + conflicts;
+    const codex = bySource.find((row) => row.source === "codex_jsonl");
+    const attribution = report.dispatchAttribution;
+    if (excluded > (codex?.records ?? 0) || (excluded === codex?.records && codex.totalTokens !== 0)
+      || excluded + (report.reportedRecords ?? 0) > records
+      || (attribution && excluded > attribution.unassignedRecords + attribution.disputedRecords)) return false;
+  }
+  const missing = (serviceGaps ?? 0) + (report.cacheWritePriceGapRecords ?? 0)
+    + (base ?? 0) + (conflicts ?? 0);
   const counters = [report.estimatedRecords, report.reportedRecords, report.fallbackRecords,
     report.ambiguousCount, report.advisorRecordCount, report.pricingGapCount];
   if (!count(records) || !count(report.totalTokens) || sourceTokens !== report.totalTokens

@@ -6,6 +6,7 @@ use crate::orchestration::{
     directory_identity::directory_id,
     json_fields,
     local_document::file_identity,
+    usage_codex::Channels,
     usage_ledger::cache_write::Basis,
     usage_scan_io::{ScanLine, open_log, read_line, single_link},
     usage_scanner::{CodexCumulativeCursor, parse_claude_jsonl_entry, parse_codex_jsonl_entry},
@@ -186,6 +187,7 @@ impl Scan<'_> {
         loop {
             let begin = offset;
             let mut records = Vec::new();
+            let mut first_total = None;
             let mut next_report = report.clone();
             let mut finished = false;
             for _ in 0..BATCH_LINES {
@@ -210,6 +212,7 @@ impl Scan<'_> {
                 state.line_no = state.line_no.checked_add(1).ok_or_else(stale)?;
                 if oversized {
                     // The reader deliberately discarded this entire line.
+                    state.interrupted = true;
                     next_report.malformed_lines_skipped += 1;
                     tail = boundary(&mut open_log(&self.root.path, path).map_err(io)?, offset)?;
                 } else {
@@ -246,11 +249,28 @@ impl Scan<'_> {
                                 })
                             };
                             if let Some(rows) = parsed {
+                                if generation > 1
+                                    && state.line_no == 1
+                                    && val.get("type").and_then(Value::as_str)
+                                        == Some("token_count")
+                                    && val.get("session_id").and_then(Value::as_str).is_some()
+                                    && val.get("thread_id").is_none()
+                                    && val.get("response_id").is_none()
+                                    && val.get("timestamp_ms").and_then(Value::as_i64).is_some()
+                                    && val["info"].get("last_token_usage").is_none()
+                                {
+                                    // A legacy recording may restart with one total
+                                    // for a new session. Keep the ordinary zero baseline
+                                    // unless the writer verifies the old boundary too.
+                                    first_total =
+                                        Channels::parse(&val["info"]["total_token_usage"]);
+                                }
                                 records.extend(rows);
                             } else {
                                 next_report.malformed_lines_skipped += 1;
                             }
                         } else {
+                            state.interrupted = true;
                             next_report.malformed_lines_skipped += 1;
                         }
                     }
@@ -297,6 +317,7 @@ impl Scan<'_> {
                     file: &fid,
                     expected: original.as_ref(),
                     next: &next,
+                    first_total,
                     inputs: &records,
                     bytes: offset - begin,
                 },

@@ -25007,6 +25007,10 @@ controls:
   selector: '[data-testid="usage-messages-coverage"]'
   kind: display
   optional: true
+- id: usage-counter-gaps
+  selector: '[data-testid="usage-counter-gaps"]'
+  kind: display
+  optional: true
 - id: usage-meter-evidence
   selector: '[data-testid="usage-meter-evidence"]'
   kind: display
@@ -25857,6 +25861,8 @@ R217–R220 `TC-AGENT-013`、`TC-AGENT-036` 分别登记私有快照替换、中
 R190–R193 `TC-AGENT-013` 关联实际驻留续租和更换登录的配套 CLI 用例。`TC-AGENT-050`、`TC-AGENT-051`、`TC-AGENT-061` 分别要求独立核对双受众、原审批期限和终端撤权。
 
 R815 的 TC-AGENT-035 R12 要求暂停归档来源的计划后首次读取即显示原限额、已付、预留与未知金额。
+
+R1381–R1385 的 TC-AGENT-307 比较 Codex 累计快照的未分配基线、冲突与有效增量。换源失败后检查重新获取、时间范围、计数和费用。目录续扫及核销独立验证。
 
 R1376–R1380 的 TC-AGENT-306 通过主窗口核对独立 DeepSeek API 账户、纯文本计划、单次费用上限、丢失回执、确认撤回和按键焦点。浏览器不提供真实密钥或成功回执。需另验 Linux 配对 CLI、拒绝、真实服务、计量和签名结算。
 

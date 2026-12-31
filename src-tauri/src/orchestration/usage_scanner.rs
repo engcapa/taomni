@@ -24,6 +24,14 @@ pub struct ScanReport {
 pub(super) struct CodexCumulativeCursor {
     last_input: u64,
     last_cached: u64,
+    #[serde(default)]
+    last_written: u64,
+    #[serde(default)]
+    counter_session: Option<String>,
+    #[serde(default)]
+    interrupted: bool,
+    #[serde(default)]
+    latest_delta: Option<[u64; 5]>,
     last_output: u64,
     last_reasoning: u64,
     initialized: bool,
@@ -33,6 +41,13 @@ pub(super) struct CodexCumulativeCursor {
     pub(super) boundary: Option<String>,
     #[serde(default)]
     history: super::usage_codex::History,
+}
+
+impl CodexCumulativeCursor {
+    pub(super) fn complete_counter(&self) -> Option<&str> {
+        (self.initialized && !self.interrupted && self.line_no > 0 && self.boundary.is_some())
+            .then_some(self.counter_session.as_deref())?
+    }
 }
 
 /// Direct caller used by offline unit fixtures. The desktop service routes
@@ -192,6 +207,9 @@ pub(super) fn parse_claude_jsonl_entry(
     Some(out)
 }
 
+#[path = "usage_codex_snapshots.rs"]
+mod snapshots;
+
 /// Parse one Codex JSONL record (matching T3 Code `codexUsage.ts` T6):
 /// - Suppresses copied fork history (`copied_from_fork == true`).
 /// - Prefers explicit `response_id` request entries.
@@ -244,79 +262,19 @@ pub(super) fn parse_codex_jsonl_entry(
         )?]);
     }
 
-    // Case 2: cumulative token_count snapshot.
     if val.get("type").and_then(Value::as_str) == Some("token_count") {
-        let Some(total) = val.pointer("/info/total_token_usage") else {
-            return Some(Vec::new());
+        let sample = snapshots::Sample {
+            account: account_scope,
+            file: file_id,
+            generation,
+            line_no,
+            fallback_ts,
         };
-        let t_in = total
-            .get("input_tokens")
-            .and_then(Value::as_u64)
-            .unwrap_or(0);
-        let t_cr = total
-            .get("cached_input_tokens")
-            .and_then(Value::as_u64)
-            .unwrap_or(0);
-        let t_out = total
-            .get("output_tokens")
-            .and_then(Value::as_u64)
-            .unwrap_or(0);
-        let t_reas = total
-            .get("reasoning_output_tokens")
-            .and_then(Value::as_u64)
-            .unwrap_or(0);
-
-        let (d_in, d_cr, d_out, d_reas, quality) = if !cur.initialized {
-            cur.initialized = true;
-            cur.last_input = t_in;
-            cur.last_cached = t_cr;
-            cur.last_output = t_out;
-            cur.last_reasoning = t_reas;
-            (t_in, t_cr, t_out, t_reas, "confirmed")
-        } else if t_in < cur.last_input || t_out < cur.last_output {
-            // Counter reset / negative delta -> mark ambiguous rather than dropping or double-counting.
-            cur.last_input = t_in;
-            cur.last_cached = t_cr;
-            cur.last_output = t_out;
-            cur.last_reasoning = t_reas;
-            (t_in, t_cr, t_out, t_reas, "ambiguous")
-        } else {
-            let di = t_in - cur.last_input;
-            let dc = t_cr.saturating_sub(cur.last_cached);
-            let do_ = t_out - cur.last_output;
-            let dr = t_reas.saturating_sub(cur.last_reasoning);
-            cur.last_input = t_in;
-            cur.last_cached = t_cr;
-            cur.last_output = t_out;
-            cur.last_reasoning = t_reas;
-            if di == 0 && do_ == 0 {
-                return Some(Vec::new());
-            }
-            (di, dc, do_, dr, "confirmed")
-        };
-
-        return Some(vec![CanonicalUsageInput {
-            record_key: format!("codex-cum:{account_scope}:{file_id}:g{generation}:{line_no}"),
-            source_kind: "codex_jsonl".into(),
-            provider_instance: "codex".into(),
-            account_scope: account_scope.to_string(),
-            model,
-            session_id,
-            turn_id: None,
-            request_id: None,
-            dispatch_id: None,
-            category: "primary".into(),
-            non_cached_input: d_in.saturating_sub(d_cr),
-            cache_read: d_cr,
-            cache_write_5m: 0,
-            cache_write_1h: 0,
-            output: d_out,
-            reasoning: d_reas,
-            usage_quality: quality.into(),
-            reported_cost_nano: None,
-            observed_at_ms,
-            correction_reason: (quality == "ambiguous").then(|| "cumulative_reset".into()),
-        }]);
+        let result = sample.flat(cur, val);
+        if result.is_none() {
+            cur.interrupted = true;
+        }
+        return result;
     }
     Some(Vec::new())
 }

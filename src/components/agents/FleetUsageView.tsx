@@ -85,6 +85,7 @@ export function FleetUsageView({ tasks }: FleetUsageViewProps) {
     const scaled = (cost + 50_000n) / 100_000n;
     return `${scaled / 10_000n}.${String(scaled % 10_000n).padStart(4, "0")}`;
   };
+  const excludedCounters = (usageSummary?.codexBaselines ?? 0) + (usageSummary?.codexConflicts ?? 0);
   const hasRecords = !!usageSummary?.byModel.some((m) => m.records > 0);
   const attribution = reviewEpoch !== null && attributionEpoch === reviewEpoch && connected && !failed && !usageLoading
     && usageSummary?.calendar && usageSummary.dispatchAttribution?.generation === generation
@@ -220,6 +221,13 @@ export function FleetUsageView({ tasks }: FleetUsageViewProps) {
           reasoning: usageSummary.totalReasoning.toLocaleString(),
           ambiguous: usageSummary.ambiguousCount,
         })}</p>
+        {excludedCounters > 0 && (
+          <p data-testid="usage-counter-gaps" className="text-[var(--taomni-warning-text)]">
+            {t("orchestration.usageCounterGaps", {
+              base: usageSummary.codexBaselines ?? 0, conflicts: usageSummary.codexConflicts ?? 0,
+            })}
+          </p>
+        )}
         <FleetMessagesCoverage report={usageSummary} />
         <p data-testid="usage-cache-lifetimes">
           {usageSummary.totalCacheWriteUnclassified == null || usageSummary.cacheWriteConflictRecords == null
@@ -252,9 +260,9 @@ export function FleetUsageView({ tasks }: FleetUsageViewProps) {
             tokens: attribution.unassignedTokens.toLocaleString() })}</p>
           <p>{t("orchestration.usageDisputed", { count: attribution.disputedRecords,
             tokens: attribution.disputedTokens.toLocaleString() })}</p>
-          {(attribution.unassignedRecords > 0 || attribution.disputedRecords > 0) && (
+          {(attribution.unassignedRecords > excludedCounters || attribution.disputedRecords > 0) && (
             <div data-testid="usage-dispatch-warning" className="text-[var(--taomni-warning-text)]">
-              {attribution.unassignedRecords > 0 && <p>{t("orchestration.usagePendingExplanation")}</p>}
+              {attribution.unassignedRecords > excludedCounters && <p>{t("orchestration.usagePendingExplanation")}</p>}
               {attribution.disputedRecords > 0 && <p>{t("orchestration.usageDisputeExplanation")}</p>}
             </div>
           )}

@@ -98,6 +98,11 @@ impl OrchestrationStore {
         turn: Option<&str>,
         previous: Option<&(Option<String>, Option<String>)>,
     ) -> Result<Option<String>> {
+        // Anonymous counter boundaries never prove a task, even when
+        // a historical session currently has exactly one eligible owner.
+        if matches!(input.usage_quality.as_str(), "ambiguous" | "unallocated") {
+            return Ok(None);
+        }
         let lookup = |rid: Option<&str>, tid: Option<&str>, owner: Option<&str>| {
             self.usage_matches(
                 &input.provider_instance,
@@ -171,7 +176,9 @@ impl OrchestrationStore {
     // hold, but exclude it from the account's meter and settlement. On the
     // usual unshared session, the outer index lookup skips the CTE entirely.
     pub(in crate::orchestration) fn disputed_usage_sql() -> String {
-        format!("CASE WHEN u.dispatch_id IS NULL OR trim(u.session_id)='' THEN 0
+        format!("CASE WHEN u.dispatch_id IS NULL THEN 0
+            WHEN u.source_kind='codex_jsonl' AND u.usage_quality IN ('ambiguous','unallocated') THEN 1
+            WHEN trim(u.session_id)='' THEN 0
             WHEN EXISTS(SELECT 1 FROM sessions x WHERE x.provider=u.provider_instance
               AND x.profile_ref=u.account_scope AND x.native_session_ref=u.session_id
               AND x.dispatch_id!=u.dispatch_id)

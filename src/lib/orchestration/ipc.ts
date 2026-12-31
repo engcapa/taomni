@@ -352,6 +352,8 @@ export interface UsageSummaryReport {
   knownReportedDisplayUsd: string;
   pricingGapCount: number;
   ambiguousCount: number;
+  codexBaselines?: number;
+  codexConflicts?: number;
   advisorRecordCount: number;
   dailyBuckets: UsageDailyBucket[];
   byModel: UsageModelBreakdown[];

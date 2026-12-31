@@ -4,7 +4,9 @@
 use super::*;
 use crate::orchestration::{
     scheduler::store_err,
+    usage_codex::Channels,
     usage_ledger::{CanonicalUsageInput, messages::Measurement},
+    usage_scanner::CodexCumulativeCursor,
 };
 use rusqlite::{OptionalExtension, params};
 
@@ -22,6 +24,7 @@ pub(super) struct Batch<'a> {
     pub file: &'a str,
     pub expected: Option<&'a Cursor>,
     pub next: &'a Cursor,
+    pub first_total: Option<Channels>,
     pub inputs: &'a [(CanonicalUsageInput, Measurement)],
     pub bytes: u64,
 }
@@ -54,6 +57,79 @@ impl Cursor {
 }
 
 impl Batch<'_> {
+    // Check under the same transaction as the cursor CAS. Never infer
+    // a new origin from a generation, a new timestamp, or an unseen ID
+    // on its own. A legacy path cursor is not a file-identity witness.
+    fn restarted(&self, s: &OrchestrationStore) -> Result<Option<CanonicalUsageInput>> {
+        let (Some(total), Some(old), Some((input, _))) =
+            (self.first_total, self.expected, self.inputs.first())
+        else {
+            return Ok(None);
+        };
+        let key = |generation, line| {
+            format!(
+                "codex-cum:{}:{}:g{generation}:{line}",
+                self.scope, self.file
+            )
+        };
+        if old.generation.checked_add(1) != Some(self.next.generation)
+            || old.offset <= 0
+            || old.updated >= input.observed_at_ms
+            || self.next.updated < input.observed_at_ms
+            || input.correction_reason.as_deref() != Some("cumulative_baseline")
+            || input.usage_quality != "unallocated"
+            || input.record_key != key(self.next.generation, 1usize)
+            || input.session_id == self.file
+            || total == Channels::default()
+        {
+            return Ok(None);
+        }
+        let Some(state) = old
+            .cumulative
+            .as_deref()
+            .and_then(|raw| serde_json::from_str::<CodexCumulativeCursor>(raw).ok())
+        else {
+            return Ok(None);
+        };
+        let Some(prior) = state.complete_counter() else {
+            return Ok(None);
+        };
+        if prior == self.file || prior == input.session_id {
+            return Ok(None);
+        }
+        let new_session: bool = s
+            .conn
+            .query_row(
+                "SELECT EXISTS(SELECT 1 FROM usage_records
+               WHERE record_key=?1 AND account_scope=?2 AND session_id=?3
+               AND provider_instance='codex' AND source_kind='codex_jsonl'
+               AND usage_quality='confirmed' AND observed_at_ms<=?4)
+             AND NOT EXISTS(SELECT 1 FROM usage_records
+               WHERE account_scope=?2 AND session_id=?5 AND provider_instance='codex')",
+                params![
+                    key(old.generation, state.line_no),
+                    self.scope,
+                    prior,
+                    old.updated,
+                    input.session_id
+                ],
+                |r| r.get(0),
+            )
+            .map_err(|e| store_err("check rotated usage session", e))?;
+        if !new_session {
+            return Ok(None);
+        }
+        let mut next = input.clone();
+        next.non_cached_input = total.input;
+        next.cache_read = total.read;
+        next.cache_write_5m = total.write;
+        next.output = total.output;
+        next.reasoning = total.reasoning;
+        next.usage_quality = "confirmed".into();
+        next.correction_reason = None;
+        Ok(Some(next))
+    }
+
     pub fn commit(&self, s: &mut OrchestrationStore) -> Result<()> {
         if s.conn.is_autocommit() {
             return s.atomic(|s| self.commit(s));
@@ -64,7 +140,13 @@ impl Batch<'_> {
         {
             return Err(stale());
         }
-        for (input, basis) in self.inputs {
+        let restarted = self.restarted(s)?;
+        for (index, (input, basis)) in self.inputs.iter().enumerate() {
+            let input = if index == 0 {
+                restarted.as_ref().unwrap_or(input)
+            } else {
+                input
+            };
             s.upsert_measured_usage(input, *basis, self.next.updated)?;
         }
         s.conn.execute(

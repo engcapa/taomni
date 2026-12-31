@@ -103,7 +103,7 @@ pub(super) struct History {
     context: Option<(String, String)>,
 }
 
-fn id(value: &Value) -> Option<&str> {
+pub(super) fn id(value: &Value) -> Option<&str> {
     let s = value.as_str()?;
     (!s.is_empty()
         && s.len() <= 256
@@ -112,7 +112,7 @@ fn id(value: &Value) -> Option<&str> {
     .then_some(s)
 }
 
-fn model_name(value: &Value) -> Option<&str> {
+pub(super) fn model_name(value: &Value) -> Option<&str> {
     let s = value.as_str()?;
     (!s.is_empty()
         && s.len() <= 256

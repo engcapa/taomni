@@ -120,6 +120,7 @@ export function calendarFixture(params: Record<string, unknown>, state: { calend
   const invalid = attribution && requested === "claude_jsonl" && !malformedCalendarSeen.has(state)
     && new URLSearchParams(window.location.search).get("attribution") === "bad";
   if (invalid) malformedCalendarSeen.add(state);
+  const codex = new URLSearchParams(location.search).get("codexUsage");
   return {
     ...(source === "claude_jsonl" ? { messagesCoverage: {
       standardTier: 0, priorityTier: 1, batchTier: 0, tierConflicts: mixed ? 1 : 0,
@@ -157,28 +158,30 @@ export function calendarFixture(params: Record<string, unknown>, state: { calend
       estimatedNanoUsd: nano, estimatedDisplayUsd: usd, pricingGaps: priced ? 0 : 1,
     }],
     bySource: empty ? [] : [{ source, records, totalTokens: 47900 }],
-    ...(requested === "codex_jsonl" && new URLSearchParams(location.search).get("codexUsage") === "response"
-      ? codexResponseFixture(iso(now), attribution ? String(params.generation) : null) : {}),
+    ...(requested === "codex_jsonl" && (codex === "response" || codex === "counters")
+      ? codexResponseFixture(iso(now), attribution ? String(params.generation) : null, codex === "counters") : {}),
   };
 }
 
 // One confirmed response. Cache reads and writes consume input, and the
 // reasoning count already belongs to the ten output tokens.
-function codexResponseFixture(date: string, generation: string | null): Partial<UsageSummaryReport> {
+function codexResponseFixture(date: string, generation: string | null, gaps: boolean): Partial<UsageSummaryReport> {
+  const records = gaps ? 3 : 1;
   return {
+    ...(gaps ? { codexBaselines: 1, codexConflicts: 1, ambiguousCount: 1 } : {}),
     totalNonCachedInput: 0, totalCacheRead: 40, totalCacheWrite: 60, totalCacheWriteUnclassified: 60,
-    totalOutput: 10, totalReasoning: 5, totalTokens: 110, pricingGapCount: 1,
+    totalOutput: 10, totalReasoning: 5, totalTokens: 110, pricingGapCount: records,
     dailyBuckets: [{
       date, nonCachedInput: 0, cacheRead: 40, cacheWrite: 60,
       output: 10, reasoning: 5, totalTokens: 110, estimatedNanoUsd: "0",
     }],
     byModel: [{
-      model: "gpt-5-codex", records: 1, totalTokens: 110,
-      estimatedNanoUsd: "0", estimatedDisplayUsd: "0.0000", pricingGaps: 1,
+      model: "gpt-5-codex", records, totalTokens: 110,
+      estimatedNanoUsd: "0", estimatedDisplayUsd: "0.0000", pricingGaps: records,
     }],
-    bySource: [{ source: "codex_jsonl", records: 1, totalTokens: 110 }],
+    bySource: [{ source: "codex_jsonl", records, totalTokens: 110 }],
     ...(generation ? { dispatchAttribution: {
-      generation, linkedRecords: 0, linkedTokens: 0, unassignedRecords: 1, unassignedTokens: 110,
+      generation, linkedRecords: 0, linkedTokens: 0, unassignedRecords: records, unassignedTokens: 110,
       disputedRecords: 0, disputedTokens: 0,
     } } : {}),
   };

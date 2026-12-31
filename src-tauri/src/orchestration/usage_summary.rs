@@ -86,6 +86,10 @@ pub struct UsageSummaryReport {
     pub known_reported_display_usd: String,
     pub pricing_gap_count: usize,
     pub ambiguous_count: usize,
+    #[serde(default)]
+    pub codex_baselines: usize,
+    #[serde(default)]
+    pub codex_conflicts: usize,
     pub advisor_record_count: usize,
     pub daily_buckets: Vec<Value>,
     pub by_model: Vec<Value>,
@@ -248,6 +252,8 @@ impl OrchestrationStore {
         let mut cache_write_price_gap_records = 0usize;
         let mut messages_price_gap_records = 0usize;
         let mut ambiguous_count = 0usize;
+        let mut codex_baselines = 0usize;
+        let mut codex_conflicts = 0usize;
         let mut advisor_count = 0usize;
 
         let mut daily: BTreeMap<String, ([u64; 6], u128)> = BTreeMap::new();
@@ -306,6 +312,17 @@ impl OrchestrationStore {
                 evidence,
                 profile,
             ) = row.map_err(|e| store_err("read usage counters", e))?;
+            // Legacy counter resets retained the entire second total. Keep
+            // that row for audit but project no tokens, cost or valid link.
+            let excluded =
+                source == "codex_jsonl" && matches!(u_qual.as_str(), "ambiguous" | "unallocated");
+            codex_baselines += usize::from(excluded && u_qual == "unallocated");
+            codex_conflicts += usize::from(excluded && u_qual == "ambiguous");
+            let (nc_in, cr, cw5, cw1h, out_t, reas) = if excluded {
+                (0, 0, 0, 0, 0, 0)
+            } else {
+                (nc_in, cr, cw5, cw1h, out_t, reas)
+            };
             let reas = messages.record(profile, &source, out_t, reas)?;
             let cw = sum(cw5, cw1h)?;
             // Reasoning is already included in output.
@@ -335,16 +352,19 @@ impl OrchestrationStore {
             if cat == "advisor" {
                 advisor_count += 1;
             }
-            let reference = version.as_deref().and_then(|version| {
-                self.reference_cost_at(
-                    version,
-                    pricing_window,
-                    &model,
-                    ts,
-                    [nc_in, cr, cw5, cw1h, out_t, reas],
-                    Measurement { basis, profile },
-                )
-            });
+            let reference = version
+                .as_deref()
+                .filter(|_| !excluded)
+                .and_then(|version| {
+                    self.reference_cost_at(
+                        version,
+                        pricing_window,
+                        &model,
+                        ts,
+                        [nc_in, cr, cw5, cw1h, out_t, reas],
+                        Measurement { basis, profile },
+                    )
+                });
             let missing_lifetime = matches!(reference, Some(ReferenceCost::RequiresLifetime));
             let missing_service = matches!(reference, Some(ReferenceCost::RequiresService));
             cache_write_price_gap_records += usize::from(missing_lifetime);
@@ -354,17 +374,18 @@ impl OrchestrationStore {
             // Operator estimates stay explicitly unverified. An amount
             // contradicting a trusted historic reference is never known.
             let estimate = amount(est.as_deref())?.filter(|v| {
-                !missing_lifetime
+                !excluded
+                    && !missing_lifetime
                     && !missing_service
                     && (priced || matches!(p_qual.as_str(), "unverified_price" | "stale_price"))
                     && reference.is_none_or(|r| *v == r)
             });
-            let reported = amount(rep.as_deref())?;
+            let reported = amount(rep.as_deref())?.filter(|_| !excluded);
             let pricing_gap = !priced || estimate.is_none() || estimate != reference;
             pricing_gap_count += usize::from(pricing_gap);
             estimated_records += usize::from(estimate.is_some());
             reported_records += usize::from(reported.is_some());
-            fallback_records += usize::from(p_qual == "estimated_fallback");
+            fallback_records += usize::from(!excluded && p_qual == "estimated_fallback");
             let est_val = estimate.unwrap_or(0);
             est_nano_sum = est_nano_sum.checked_add(est_val).ok_or_else(invalid)?;
             rep_nano_sum = rep_nano_sum
@@ -420,6 +441,8 @@ impl OrchestrationStore {
             cache_write_price_gap_records,
             messages_price_gap_records,
             ambiguous_count,
+            codex_baselines,
+            codex_conflicts,
             advisor_record_count: advisor_count,
             daily_buckets: daily
                 .into_iter()

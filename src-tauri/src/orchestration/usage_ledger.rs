@@ -324,7 +324,8 @@ impl OrchestrationStore {
                 .as_deref()
                 .and_then(|v| self.pricing_snapshot_for_observation(v, prior.window)),
             None => Some(self.latest_pricing_snapshot()),
-        };
+        }
+        .filter(|_| !matches!(quality.as_str(), "ambiguous" | "unallocated"));
         let observed_at = prior_pricing
             .as_ref()
             .map_or(input.observed_at_ms, |prior| prior.observed);

@@ -443,3 +443,6 @@ fn r381_pending_reconciliation_advances_across_unresolved_pages_and_only_targets
     s.reconcile_all_settled_dispatch_budgets(102).unwrap();
     assert_eq!(summary(&s, None), report);
 }
+
+#[path = "usage_counter_ledger_tests.rs"]
+mod counters;

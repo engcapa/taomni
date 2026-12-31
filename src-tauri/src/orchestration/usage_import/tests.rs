@@ -355,6 +355,7 @@ fn r154_a_lost_job_is_interrupted_and_stale_batches_cannot_overwrite_a_later_cur
                 file: &file,
                 expected: Some(&known),
                 next: &newer,
+                first_total: None,
                 inputs: &[],
                 bytes: 0,
             };
