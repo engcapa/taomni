@@ -134,10 +134,16 @@ it("withdraws details on Escape outside IME and restores focus without closing s
   close.focus();
   fireEvent.keyDown(close, { key: "Escape", isComposing: true });
   fireEvent.keyDown(close, { key: "Escape", keyCode: 229 });
+  fireEvent.keyDown(close, { key: "Escape", repeat: true });
+  fireEvent.keyDown(close, { key: "Escape", shiftKey: true });
+  fireEvent.keyDown(close, { key: "Escape", metaKey: true });
+  fireEvent.keyDown(close, { key: "Escape", altKey: true });
+  fireEvent.keyDown(close, { key: "Escape", ctrlKey: true });
   expect(item("evidence-list")).toBeVisible();
   fireEvent.keyDown(close, { key: "Escape" });
   expect(absent("evidence-list")).toBeNull();
   expect(item("evidence-active")).toHaveFocus();
+  fireEvent.keyDown(item("evidence-active"), { key: "Escape", repeat: true });
   expect(item("read")).toBeEnabled();
   expect(queries()).toHaveLength(2);
 });

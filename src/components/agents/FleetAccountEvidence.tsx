@@ -185,6 +185,9 @@ export function FleetAccountEvidence({ catalog, current, candidate }: Props) {
   const unlocked = useVaultStore((s) => s.state === "unlocked");
   const [view, setView] = useState<View>();
   const serial = useRef(0);
+  const pending = useRef(false);
+  const ownerVersion = useRef(0);
+  const [version, setVersion] = useState(0);
   const owner = useRef<HTMLButtonElement>(null);
   const other = useRef<HTMLButtonElement>(null);
   const close = useRef<HTMLButtonElement>(null);
@@ -192,7 +195,43 @@ export function FleetAccountEvidence({ catalog, current, candidate }: Props) {
   const busy = view?.state === "loading";
   const page = view?.state === "ready" ? view.page : undefined;
 
-  useLayoutEffect(() => () => { serial.current++; }, []);
+  function available() {
+    const user = useVaultStore.getState();
+    const fleet = useOrchestrationStore.getState();
+    return !document.hidden && fleet.settingsOpen && fleet.connected && fleet.generation === catalog.generation
+      && !!subscription && fleet.subscriptionId === subscription && (user.state === "unlocked") === unlocked
+      && fleet.windowLabel === "main" && fleet.capabilities.includes("provider.accounts")
+      && fleet.capabilities.includes("provider.accountEvidence") && user.securityEpoch === epoch
+      && !user.transitionPending && !user.requiresUnlock && user.state !== "locked";
+  }
+
+  // A brief withdrawal may not unmount this panel. Invalidate both the
+  // in-flight request and handlers from the old render before accepting more.
+  useLayoutEffect(() => {
+    let granted = true;
+    const check = () => {
+      const next = available();
+      if (granted && !next) {
+        serial.current++;
+        pending.current = false;
+        restore.current = null;
+        setVersion(++ownerVersion.current);
+        setView(undefined);
+      }
+      granted = next;
+    };
+    const stopFleet = useOrchestrationStore.subscribe(check);
+    const stopVault = useVaultStore.subscribe(check);
+    document.addEventListener("visibilitychange", check);
+    check();
+    return () => {
+      serial.current++;
+      pending.current = false;
+      stopFleet();
+      stopVault();
+      document.removeEventListener("visibilitychange", check);
+    };
+  }, [catalog.generation, epoch, subscription, unlocked]);
   useLayoutEffect(() => {
     const next = view ? close.current : restore.current;
     if (next?.isConnected && next.ownerDocument.activeElement === next.ownerDocument.body) {
@@ -201,23 +240,16 @@ export function FleetAccountEvidence({ catalog, current, candidate }: Props) {
   }, [view]);
 
   function dismiss() {
+    pending.current = false;
     serial.current++;
     setView(undefined);
   }
 
   async function load(target: Identity, previous?: AccountPage) {
-    if (busy) return;
+    if (busy || pending.current || version !== ownerVersion.current || !available()) return;
+    pending.current = true;
     const ticket = ++serial.current;
-    const live = () => {
-      const user = useVaultStore.getState();
-      const fleet = useOrchestrationStore.getState();
-      return ticket === serial.current && fleet.connected && fleet.generation === catalog.generation
-        && !!subscription && fleet.subscriptionId === subscription && (user.state === "unlocked") === unlocked
-        && fleet.windowLabel === "main" && fleet.capabilities.includes("provider.accounts")
-        && fleet.capabilities.includes("provider.accountEvidence") && user.securityEpoch === epoch
-        && !user.transitionPending && !user.requiresUnlock && user.state !== "locked";
-    };
-    if (!live()) return;
+    const live = () => ticket === serial.current && version === ownerVersion.current && available();
     restore.current = target === current ? owner.current : other.current;
     setView({ target, state: "loading" });
     try {
@@ -226,14 +258,24 @@ export function FleetAccountEvidence({ catalog, current, candidate }: Props) {
       if (live()) setView({ target, state: "ready", page: result });
     } catch {
       if (live()) setView({ target, state: "error" });
+    } finally {
+      if (ticket === serial.current) pending.current = false;
     }
   }
 
   return <section className="space-y-2" data-testid="fleet-login-evidence" onKeyDown={(event) => {
-    if (!view || event.key !== "Escape" || event.repeat || event.nativeEvent.isComposing || event.keyCode === 229) return;
-    event.preventDefault();
-    event.stopPropagation();
-    dismiss();
+    if (event.key !== "Escape" || event.defaultPrevented || event.nativeEvent.isComposing
+      || event.keyCode === 229 || !event.currentTarget.contains(document.activeElement)) return;
+    // Do not pass a held or modified Escape to the surrounding Settings modal.
+    if (event.repeat || event.altKey || event.metaKey || event.ctrlKey || event.shiftKey) {
+      event.stopPropagation();
+      return;
+    }
+    if (view) {
+      event.preventDefault();
+      event.stopPropagation();
+      dismiss();
+    }
   }}>
     <p className="text-[var(--taomni-text-muted)]">{t("orchestration.evidenceHelp")}</p>
     <div className="flex flex-wrap gap-2">

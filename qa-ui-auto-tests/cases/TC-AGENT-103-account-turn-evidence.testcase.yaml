@@ -551,6 +551,11 @@ verification:
     reason: Verify English and Simplified Chinese, light and dark themes, font-size endpoints and narrow settings windows.
       Check that labels, original currency, the USD settlement and the held amount remain distinct, with usable focus indicators.
   native:
+  - check: Invalidate a short-lived change of the account evidence permission
+    method: external
+    reason: In the isolated main window, withdraw and restore access while a page loads and between pages. Repeat with
+      visibility and subscription changes. Require no late details or old cursor, no duplicate read on one double click
+      and no selection or billing change. Withdrawing the view by Escape must leave Settings open and respect IME.
   - check: Require the original dispatch HOME at account attribution
     method: external
     reason: Retain the same login and billing revision. Swap two disposable HOME directories, then exchange the matching
