@@ -7,24 +7,28 @@ import {
 import { useOrchestrationStore } from "../../stores/orchestrationStore";
 import { useVaultStore } from "../../stores/vaultStore";
 import { Button } from "../ui/Button";
+import { useUsageOwner } from "./useUsageOwner";
 import { BatchDetails } from "./FleetBillingBatch";
 
 type Job = "open" | "status" | "review" | "apply" | "stop";
 type Result = "back" | "stopped" | "expired" | "failed" | "uncertain" | Awaited<ReturnType<typeof applyDelivery>>;
 interface Props extends DeliveryTarget {
+  owned: () => boolean;
   onExit: (result: Result) => void;
 }
 
-export function FleetBillingDelivery({ generation, source, onExit }: Props) {
+export function FleetBillingDelivery({ generation, source, owned, onExit }: Props) {
   const t = useT();
   const [target] = useState(() => ({ generation, source }));
   const epoch = useVaultStore((s) => s.securityEpoch);
   const subscription = useOrchestrationStore((s) => s.subscriptionId);
   const [slot, setSlot] = useState<DeliveryWindow>();
   const [preview, setPreview] = useState<DeliveryReview>();
-  const canRequest = useOrchestrationStore((s) => s.capabilities.includes("billing.deliveryPickup"));
+  const pickup = useUsageOwner(generation, epoch, "billing.deliveryPickup");
+  const canRequest = !!pickup.key;
   const [options, setOptions] = useState<"pending" | "enabled" | "off" | "error">(canRequest ? "pending" : "off");
-  const [automatic, setAutomatic] = useState(false);
+  const [pickupKey, setPickupKey] = useState<string | null>(null);
+  const automatic = !!pickupKey;
   const [armed, setArmed] = useState(false);
   const [consent, setConsent] = useState(false);
   const [job, setJob] = useState<Job>();
@@ -39,8 +43,8 @@ export function FleetBillingDelivery({ generation, source, onExit }: Props) {
   function live(version: number) {
     const vault = useVaultStore.getState();
     const owner = useOrchestrationStore.getState();
-    if ((automatic || current.current?.pickup) && !owner.capabilities.includes("billing.deliveryPickup")) return false;
-    return active.current && version === serial.current && epoch === vault.securityEpoch
+    if ((automatic || current.current?.pickup) && (pickupKey !== pickup.key || !pickup.current())) return false;
+    return owned() && active.current && version === serial.current && epoch === vault.securityEpoch
       && vault.state !== "locked" && !vault.transitionPending && !vault.requiresUnlock
       && owner.subscriptionId === subscription && owner.windowLabel === "main" && owner.connected
       && owner.generation === generation && ["usage-ledger", "billing.inbox", "billing.delivery"]
@@ -71,20 +75,25 @@ export function FleetBillingDelivery({ generation, source, onExit }: Props) {
   }, []);
 
   useLayoutEffect(() => {
-    if (automatic && !canRequest) exit("failed");
-  }, [automatic, canRequest]);
+    if (!pickupKey || pickupKey === pickup.key) return;
+    if (pending.current === "apply") {
+      current.current = null;
+      exit("uncertain");
+    } else exit("failed");
+  }, [pickupKey, pickup.key]);
 
-  useEffect(() => {
-    if (!canRequest) return;
+  useLayoutEffect(() => {
+    setOptions(canRequest ? "pending" : "off");
+    if (!canRequest || !active.current || !pickup.current()) return;
     const version = serial.current;
     let ended = false;
     void pickupAvailable(target).then((enabled) => {
-      if (!ended && live(version)) setOptions(enabled ? "enabled" : "off");
+      if (!ended && pickup.current() && live(version)) setOptions(enabled ? "enabled" : "off");
     }).catch(() => {
-      if (!ended && live(version)) setOptions("error");
+      if (!ended && pickup.current() && live(version)) setOptions("error");
     });
     return () => { ended = true; };
-  }, [canRequest]);
+  }, [pickup.key]);
 
   useLayoutEffect(() => {
     const node = back.current;
@@ -180,7 +189,8 @@ export function FleetBillingDelivery({ generation, source, onExit }: Props) {
       {options === "enabled" && canRequest && <label className="flex min-h-6 items-center gap-2">
         <input data-testid="usage-delivery-auto" className="taomni-checkbox" type="checkbox"
           disabled={!!job} checked={automatic} onChange={(event) => {
-            setAutomatic(event.target.checked);
+            if (!pickup.current()) return;
+            setPickupKey(event.target.checked ? pickup.key : null);
             setArmed(false);
           }} />
         {t("orchestration.pickupConsent")}

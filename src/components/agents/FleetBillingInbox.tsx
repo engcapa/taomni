@@ -6,6 +6,7 @@ import { useOrchestrationStore } from "../../stores/orchestrationStore";
 import { useVaultStore } from "../../stores/vaultStore";
 import { ThemedSelect } from "../ThemedSelect";
 import { Button } from "../ui/Button";
+import { useUsageOwner } from "./useUsageOwner";
 import { FleetBillingDelivery } from "./FleetBillingDelivery";
 import { BatchDetails } from "./FleetBillingBatch";
 
@@ -15,6 +16,7 @@ type Feedback = "inboxWaiting" | "batchCancelled" | "batchExpired" | "inboxFaile
 
 interface Props {
   generation: string;
+  owned: () => boolean;
   onClose: () => void;
 }
 
@@ -50,11 +52,12 @@ function Checkpoint({ source }: { source: Source }) {
   </div>;
 }
 
-export function FleetBillingInbox({ generation, onClose }: Props) {
+export function FleetBillingInbox({ generation, owned, onClose }: Props) {
   const t = useT();
   const epoch = useVaultStore((s) => s.securityEpoch);
-  const delivery = useOrchestrationStore((s) => s.capabilities.includes("billing.delivery"));
-  const [receiving, setReceiving] = useState(false);
+  const channel = useUsageOwner(generation, epoch, "billing.delivery");
+  const delivery = !!channel.key;
+  const [receiving, setReceiving] = useState<string | null>(null);
   const deliveryButton = useRef<HTMLButtonElement>(null);
   const restoreDelivery = useRef(false);
   const [sources, setSources] = useState<Source[]>();
@@ -77,7 +80,7 @@ export function FleetBillingInbox({ generation, onClose }: Props) {
   function live(ticket: number) {
     const vault = useVaultStore.getState();
     const owner = useOrchestrationStore.getState();
-    return active.current && revision.current === ticket && vault.securityEpoch === epoch && !vault.transitionPending
+    return owned() && active.current && revision.current === ticket && vault.securityEpoch === epoch && !vault.transitionPending
       && !vault.requiresUnlock && vault.state !== "locked" && owner.connected && owner.windowLabel === "main"
       && owner.generation === generation && owner.capabilities.includes("billing.inbox") && owner.capabilities.includes("usage-ledger");
   }
@@ -95,8 +98,8 @@ export function FleetBillingInbox({ generation, onClose }: Props) {
     };
   }, []);
   useLayoutEffect(() => {
-    if (receiving && !delivery) {
-      setReceiving(false);
+    if (receiving && receiving !== channel.key) {
+      setReceiving(null);
       setNotice("deliveryFailed");
       return;
     }
@@ -108,7 +111,7 @@ export function FleetBillingInbox({ generation, onClose }: Props) {
     }
     const node = view ? cancel.current : review.current ?? close.current;
     if (node?.isConnected && node.ownerDocument.activeElement === node.ownerDocument.body) node.focus({ preventScroll: true });
-  }, [busy, view, notice, receiving, delivery]);
+  }, [busy, view, notice, receiving, channel.key]);
 
   useEffect(() => {
     if (!view) return;
@@ -189,9 +192,11 @@ export function FleetBillingInbox({ generation, onClose }: Props) {
     }
   }
 
-  if (receiving && delivery && target) return <FleetBillingDelivery generation={generation} source={target} onExit={(result) => {
+  if (receiving && receiving === channel.key && target) return <FleetBillingDelivery generation={generation}
+    source={target} owned={channel.current} onExit={(result) => {
+    if (!channel.current()) return;
     restoreDelivery.current = true;
-    setReceiving(false);
+    setReceiving(null);
     if (typeof result !== "string") {
       setSaved(result.summary);
       setSources((rows) => rows?.map((row) => row.sourceRef === target.sourceRef ? result.next : row));
@@ -241,7 +246,12 @@ export function FleetBillingInbox({ generation, onClose }: Props) {
           onClick={() => void perform("sources")}>{t("orchestration.inboxRefresh")}</Button>
         {target && delivery && <Button key="delivery" ref={deliveryButton} data-testid="usage-inbox-delivery"
           disabled={!!busy || Number(target.sequence) === Number.MAX_SAFE_INTEGER}
-          onClick={() => { setNotice(undefined); setSaved(undefined); setReceiving(true); }}>
+          onClick={() => {
+            if (!channel.current()) return;
+            setNotice(undefined);
+            setSaved(undefined);
+            setReceiving(channel.key);
+          }}>
           {t("orchestration.issuerDeliveryTitle")}
         </Button>}
         {target && <Button key="review" ref={review} variant="primary" data-testid="usage-inbox-review" disabled={!!busy} busy={busy === "review"}

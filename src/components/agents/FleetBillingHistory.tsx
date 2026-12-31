@@ -97,7 +97,13 @@ function BillingRow({ item }: { item: Charge }) {
 
 // Mounted only for the current main window, profile and Vault epoch. Import
 // unmounts the reader so a pending page cannot restore a superseded revision.
-export function FleetBillingHistory({ generation, settlement }: { generation: string; settlement: boolean }) {
+interface HistoryProps {
+  generation: string;
+  settlement: boolean;
+  owned: () => boolean;
+}
+
+export function FleetBillingHistory({ generation, settlement, owned }: HistoryProps) {
   const t = useT();
   const [page, setPage] = useState<Page>();
   const [state, setState] = useState<"idle" | "busy" | "loaded" | "failed">("idle");
@@ -119,7 +125,7 @@ export function FleetBillingHistory({ generation, settlement }: { generation: st
   }, [paging, busy]);
 
   async function load(cursor: Cursor | null) {
-    if (pending.current || !active.current) return;
+    if (pending.current || !active.current || !owned()) return;
     pending.current = true;
     setPaging(cursor !== null);
     setPage(undefined);
@@ -128,7 +134,7 @@ export function FleetBillingHistory({ generation, settlement }: { generation: st
       const result = await invoke<Page>("orchestration_billing_history", {
         generation, cursor, ...(settlement ? { review: "settlementV1" } : {}),
       });
-      if (!active.current) return;
+      if (!active.current || !owned()) return;
       if (!matches(result, generation, cursor, settlement)) {
         setState("failed");
         return;
@@ -137,7 +143,7 @@ export function FleetBillingHistory({ generation, settlement }: { generation: st
       setPage(result);
       setState("loaded");
     } catch {
-      if (active.current) setState("failed");
+      if (active.current && owned()) setState("failed");
     } finally {
       pending.current = false;
     }

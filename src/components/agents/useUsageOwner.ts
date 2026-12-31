@@ -2,14 +2,23 @@ import { useLayoutEffect, useReducer, useRef } from "react";
 import { useOrchestrationStore as fleet } from "../../stores/orchestrationStore";
 import { useVaultStore as vault } from "../../stores/vaultStore";
 
-type Grant = "billing.subscription" | "billing.subscriptionInbox" | "billing.comparisonScan";
+const prerequisites = {
+  "billing.subscription": [],
+  "billing.subscriptionInbox": ["billing.subscription"],
+  "billing.comparisonScan": ["billing.subscription"],
+  "billing.settlement": [],
+  "billing.inbox": [],
+  "billing.delivery": ["billing.inbox"],
+  "billing.deliveryPickup": ["billing.inbox", "billing.delivery"],
+} as const;
+type Grant = keyof typeof prerequisites;
 
 function subscription(generation: string, epoch: number, grant?: Grant) {
   const state = fleet.getState();
   const user = vault.getState();
   return !document.hidden && state.page === "usage" && !state.settingsOpen && !state.newRunOpen
     && state.connected && state.windowLabel === "main" && !!generation && state.generation === generation
-    && (!grant || (state.capabilities.includes("billing.subscription") && state.capabilities.includes(grant)))
+    && (!grant || (state.capabilities.includes(grant) && prerequisites[grant].every((name) => state.capabilities.includes(name))))
     && state.capabilities.includes("usage-ledger") && user.securityEpoch === epoch
     && user.state === "unlocked" && !user.transitionPending && !user.requiresUnlock
     ? state.subscriptionId : null;

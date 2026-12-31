@@ -415,6 +415,11 @@ verification:
     method: manual
     reason: Review retained screenshot in current window and theme.
   native:
+  - check: Verify transient withdrawal of the original ledger authority
+    method: external
+    reason: In the isolated unlocked main window, briefly hide the window, change tabs, replace its subscription
+      or remove settlement access during a page read. Require no stale conversions or history cursor and no switch of
+      review mode in flight. Reopen with a fresh request under the current grant.
   - check: Match the original managed dispatch and its HOME before any reuse or retirement
     method: external
     reason: On the matching isolated Linux release, replace the directory or either private parent between turns. Repeat

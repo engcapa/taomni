@@ -9,7 +9,7 @@ import { useVaultStore } from "../../stores/vaultStore";
 import { Button } from "../ui/Button";
 import { usd } from "./budgetPeriod";
 
-type Props = { generation: string; onClose: () => void };
+type Props = { generation: string; owned: () => boolean; onClose: () => void };
 type Progress = "review" | "apply" | "dismiss";
 type Notice = "batchReviewFailed" | "batchCancelled" | "batchDiscardFailed" | "batchExpired" | "batchUncertain";
 
@@ -56,7 +56,7 @@ export function BatchDetails({ summary, applied }: { summary: BatchSummary; appl
   </section>;
 }
 
-export function FleetBillingBatch({ generation, onClose }: Props) {
+export function FleetBillingBatch({ generation, owned, onClose }: Props) {
   const t = useT();
   const { locale } = useLocale();
   const [raw, setRaw] = useState("");
@@ -68,6 +68,7 @@ export function FleetBillingBatch({ generation, onClose }: Props) {
   const epoch = useVaultStore((s) => s.securityEpoch);
   const active = useRef(false);
   const operation = useRef<Progress | null>(null);
+  const outstanding = useRef<Review | null>(null);
   const field = useRef<HTMLTextAreaElement>(null);
   const cancel = useRef<HTMLButtonElement>(null);
   const close = useRef<HTMLButtonElement>(null);
@@ -79,7 +80,7 @@ export function FleetBillingBatch({ generation, onClose }: Props) {
   function live() {
     const vault = useVaultStore.getState();
     const owner = useOrchestrationStore.getState();
-    return active.current && vault.securityEpoch === epoch && !vault.transitionPending
+    return owned() && active.current && vault.securityEpoch === epoch && !vault.transitionPending
       && !vault.requiresUnlock && vault.state !== "locked" && owner.connected
       && owner.windowLabel === "main" && owner.generation === generation && owner.capabilities.includes("usage-ledger");
   }
@@ -87,7 +88,11 @@ export function FleetBillingBatch({ generation, onClose }: Props) {
   useLayoutEffect(() => {
     active.current = true;
     field.current?.focus();
-    return () => { active.current = false; };
+    return () => {
+      active.current = false;
+      if (outstanding.current && !operation.current) void dismissBillingBatch(outstanding.current).catch(() => {});
+      outstanding.current = null;
+    };
   }, []);
   useLayoutEffect(() => {
     if (busy) return;
@@ -103,6 +108,7 @@ export function FleetBillingBatch({ generation, onClose }: Props) {
       focus.current = "input";
       setReview(undefined);
       setAgreed(false);
+      outstanding.current = null;
       setNotice("batchExpired");
     }, Math.max(0, review.expiresAtMs - Date.now()));
     return () => clearTimeout(timer);
@@ -118,6 +124,7 @@ export function FleetBillingBatch({ generation, onClose }: Props) {
   async function perform(action: Progress) {
     if (operation.current || !live() || !input || (action === "review") === !!review || (action === "apply" && !agreed)) return;
     operation.current = action;
+    if (action === "apply" || action === "dismiss") outstanding.current = null;
     setBusy(action);
     setNotice(undefined);
     setAgreed(false);
@@ -125,7 +132,11 @@ export function FleetBillingBatch({ generation, onClose }: Props) {
     try {
       if (action === "review") {
         const proposal = await reviewBillingBatch(input);
-        if (!live()) return;
+        if (!live()) {
+          void dismissBillingBatch(proposal).catch(() => {});
+          return;
+        }
+        outstanding.current = proposal;
         focus.current = "cancel";
         setReview(proposal);
       } else if (review && action === "dismiss") {
@@ -143,7 +154,9 @@ export function FleetBillingBatch({ generation, onClose }: Props) {
     } finally {
       operation.current = null;
       if (live()) {
-        if (action !== "review") setReview(undefined);
+        if (action !== "review") {
+          setReview(undefined);
+        }
         setBusy(undefined);
       }
     }

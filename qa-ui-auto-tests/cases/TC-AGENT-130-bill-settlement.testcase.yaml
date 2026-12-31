@@ -324,6 +324,11 @@ verification:
     reason: Check expanded dates, long numbers, screen reader output, both themes, font endpoints, IME, Enter, Escape and native
       menu routing in the main window.
   native:
+  - check: Verify transient withdrawal of the original ledger authority
+    method: external
+    reason: In the isolated unlocked main window, briefly hide the window, change tabs, replace its subscription
+      or remove settlement access during a page read. Require no stale conversions or history cursor and no switch of
+      review mode in flight. Reopen with a fresh request under the current grant.
   - check: Real signed invoices and USD settlements
     method: external
     reason: Use the same trusted QA installer and disposable primary profile. Retain redacted records of original ratio, UTC time,

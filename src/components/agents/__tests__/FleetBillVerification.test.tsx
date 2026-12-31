@@ -22,6 +22,8 @@ beforeEach(() => {
   setLocale("en");
   resetOrchestrationStub();
   fleet.setState(fleet.getInitialState(), true);
+  fleet.setState({ page: "usage", subscriptionId: "first" });
+  vault.setState({ ...vault.getInitialState(), state: "unlocked" }, true);
   fleet.setState({ capabilities: ["usage-ledger"], connected: true, windowLabel: "main", generation });
   invoke.mockReset().mockImplementation(invokeOrchestration);
 });

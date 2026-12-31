@@ -261,6 +261,12 @@ verification:
     reason: Check digest wrapping, narrow layouts, both languages and themes, both font endpoints, keyboard navigation, focus and
       IME.
   native:
+  - check: Verify transient withdrawal of the original ledger authority
+    method: external
+    reason: In the isolated unlocked main window, briefly hide the window, change tabs, replace its subscription
+      or revoke delivery, pickup or inbox permission immediately before approval. Restore access within the same turn.
+      Close only the original uncommitted slot and dismiss only its unused review. Do not apply a page or repeat a
+      request on a late reply. Keep an independent private file action available when only delivery is withdrawn.
   - check: Private issuer delivery and ordered reconciliation
     method: external
     reason: Require isolated native QA builds for Linux, Windows and macOS. Verify owner-only file handles, hard-link denial, replaced

@@ -188,6 +188,11 @@ verification:
     method: manual
     reason: Check IME, Enter and Escape, focus return, narrow layouts, English and Chinese, both themes and font endpoints.
   native:
+  - check: Verify transient withdrawal of the original ledger authority
+    method: external
+    reason: In the isolated unlocked main window, briefly hide the window, change tabs, replace its subscription
+      or remove settlement access during a page read. Require no stale conversions or history cursor and no switch of
+      review mode in flight. Reopen with a fresh request under the current grant.
   - check: Correlate a signed statement with its original request
     method: external
     reason: On a matching QA build verify original amount, USD budget, coverage, ceiling breach, Vault lock and corrected revision.

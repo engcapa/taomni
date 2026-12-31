@@ -1,8 +1,9 @@
 import { billingCurrency, billingIdentifier } from "../../lib/orchestration/billingTerms";
-import { useOrchestrationStore } from "../../stores/orchestrationStore";
+import { useVaultStore } from "../../stores/vaultStore";
+import { useUsageOwner } from "./useUsageOwner";
 import { FleetBillingInbox } from "./FleetBillingInbox";
 import { FleetBillingBatch } from "./FleetBillingBatch";
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useLayoutEffect, useRef, useState } from "react";
 import { useT } from "../../lib/i18n";
 import { orchestrationRequest } from "../../lib/orchestration/ipc";
 import { validBilledCeiling, type BilledCeiling } from "../../lib/orchestration/chargeCeiling";
@@ -43,12 +44,34 @@ function expectedReceipt(input: string): Omit<Receipt, "held"> | "unsupported" |
   }
 }
 
+type Panel = "batch" | "inbox" | undefined;
+
 export function FleetBillingImport({ generation }: { generation: string }) {
+  const epoch = useVaultStore((s) => s.securityEpoch);
+  const owner = useUsageOwner(generation, epoch);
+  const [panel, setPanel] = useState<Panel>();
+  useLayoutEffect(() => {
+    if (!owner.key) setPanel(undefined);
+  }, [owner.key]);
+  // A subscription replacement can retain the selected tool, but never its
+  // pasted text, selected source, approval, delivery or historical page.
+  return owner.key ? <BillingPanel key={owner.key} generation={generation} epoch={epoch}
+    owned={owner.current} panel={panel} setPanel={setPanel} /> : null;
+}
+
+interface PanelProps {
+  generation: string;
+  epoch: number;
+  owned: () => boolean;
+  panel: Panel;
+  setPanel: (value: Panel) => void;
+}
+
+function BillingPanel({ generation, epoch, owned, panel, setPanel }: PanelProps) {
   const t = useT();
-  const settlement = useOrchestrationStore((s) => s.capabilities.includes("billing.settlement"));
-  const subscription = useOrchestrationStore((s) => s.subscriptionId);
-  const inboxEnabled = useOrchestrationStore((s) => s.capabilities.includes("billing.inbox"));
-  const [panel, setPanel] = useState<"batch" | "inbox">();
+  const history = useUsageOwner(generation, epoch, "billing.settlement");
+  const inbox = useUsageOwner(generation, epoch, "billing.inbox");
+  const inboxEnabled = !!inbox.key;
   const startBatch = useRef<HTMLButtonElement>(null);
   const startInbox = useRef<HTMLButtonElement>(null);
   const returning = useRef<typeof panel>(undefined);
@@ -72,12 +95,12 @@ export function FleetBillingImport({ generation }: { generation: string }) {
   const expected = parsed === "unsupported" ? undefined : parsed;
   const busy = state === "pending";
   const invalid = (!!statement && !expected) || state === "failed";
-  useEffect(() => {
+  useLayoutEffect(() => {
     active.current = true;
     return () => { active.current = false; };
   }, []);
   async function submit() {
-    if (!expected || pending.current) return;
+    if (!expected || pending.current || !active.current || !owned() || panel) return;
     pending.current = true;
     setState("pending");
     setBreach(false);
@@ -85,7 +108,7 @@ export function FleetBillingImport({ generation }: { generation: string }) {
       const id = crypto.randomUUID();
       const reply = await orchestrationRequest<Receipt>("usage.billing_import", { statement }, id);
       const result = reply.result;
-      if (!active.current) return;
+      if (!active.current || !owned()) return;
       if (reply.ok !== true || reply.requestId !== id || reply.error !== undefined || reply.next !== undefined
         || typeof result?.held !== "boolean" || !receiptFields(result) || result.receiptId !== expected.receiptId
         || result.revision !== expected.revision || result.dispatchId !== expected.dispatchId
@@ -99,13 +122,14 @@ export function FleetBillingImport({ generation }: { generation: string }) {
       setStatement("");
       setState(result.held ? "held" : "settled");
     } catch {
-      if (active.current) setState("failed");
+      if (active.current && owned()) setState("failed");
     } finally {
       pending.current = false;
     }
   }
-  if (panel === "batch") return <FleetBillingBatch generation={generation} onClose={close} />;
-  if (panel === "inbox" && inboxEnabled) return <FleetBillingInbox key={JSON.stringify(subscription)} generation={generation} onClose={close} />;
+  if (panel === "batch") return <FleetBillingBatch generation={generation} owned={owned} onClose={close} />;
+  if (panel === "inbox" && inboxEnabled) return <FleetBillingInbox key={inbox.key} generation={generation}
+    owned={inbox.current} onClose={close} />;
   return <div className="space-y-1 text-xs">
     <div className="flex flex-wrap items-end gap-2">
       <label className="min-w-0 flex-1">{t("orchestration.billingStatement")}
@@ -114,8 +138,9 @@ export function FleetBillingImport({ generation }: { generation: string }) {
           disabled={busy} value={statement}
           onChange={(e) => { setBreach(false); setStatement(e.target.value); setState("idle"); }}
           onKeyDown={(e) => {
-            if (e.nativeEvent.isComposing || e.keyCode === 229) return;
-            if (e.key === "Enter" && !e.repeat) { e.preventDefault(); void submit(); }
+            if (e.defaultPrevented || e.nativeEvent.isComposing || e.keyCode === 229 || e.repeat
+              || e.ctrlKey || e.metaKey || e.shiftKey || e.altKey) return;
+            if (e.key === "Enter") { e.preventDefault(); void submit(); }
             if (e.key === "Escape" && statement) { e.stopPropagation(); setStatement(""); setState("idle"); }
           }} />
       </label>
@@ -130,14 +155,15 @@ export function FleetBillingImport({ generation }: { generation: string }) {
     </p>
     {breach && <p role="alert">{t("orchestration.billBreach")}</p>}
     <Button ref={startBatch} data-testid="usage-batch-open" disabled={busy || !!statement}
-      onClick={() => { setState("idle"); setBreach(false); setPanel("batch"); }}>
+      onClick={() => { if (owned()) { setState("idle"); setBreach(false); setPanel("batch"); } }}>
       {t("orchestration.batchOpen")}
     </Button>
     {inboxEnabled && <Button ref={startInbox} data-testid="usage-inbox-open" disabled={busy || !!statement}
-      onClick={() => { setState("idle"); setBreach(false); setPanel("inbox"); }}>
+      onClick={() => { if (inbox.current()) { setState("idle"); setBreach(false); setPanel("inbox"); } }}>
       {t("orchestration.inboxOpen")}
     </Button>}
     {!!statement && <p>{t("orchestration.batchClear")}</p>}
-    {!busy && <FleetBillingHistory key={settlement ? "settlement" : "legacy"} generation={generation} settlement={settlement} />}
+    {!busy && <FleetBillingHistory key={history.key || "legacy"} generation={generation}
+      settlement={!!history.key} owned={history.key ? history.current : owned} />}
   </div>;
 }

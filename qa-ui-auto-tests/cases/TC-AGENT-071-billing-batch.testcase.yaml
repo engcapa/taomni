@@ -110,6 +110,19 @@ steps:
 - assert_focus_on: '[data-testid="usage-batch-open"]'
 - assert_enabled: '[data-testid="usage-billing-history"]'
 - assert_no_runtime_errors: null
+- fill:
+    selector: '[data-testid="usage-billing-statement"]'
+    value: discarded-example
+- assert_disabled: '[data-testid="usage-batch-open"]'
+- click: '[data-testid="fleet-tab-feed"]'
+- assert_not_visible: '[data-testid="usage-billing-statement"]'
+- click: '[data-testid="fleet-tab-usage"]'
+- wait_for: '[data-testid="usage-billing-statement"]'
+- assert_enabled: '[data-testid="usage-batch-open"]'
+- assert_disabled: '[data-testid="usage-billing-import"]'
+- assert_not_visible: '[data-testid="usage-billing-page"]'
+- assert_not_visible: '[data-testid="usage-batch-summary"]'
+- assert_no_runtime_errors: null
 verification:
   review: reviewed
   requirements:
@@ -263,6 +276,40 @@ verification:
     - 48
     - 49
     - 50
+  - id: R4
+    requirement: Discard the private draft on leaving Usage and never submit it when returning.
+    ui_standard:
+    - UI-BTN-01
+    actions:
+    - 51
+    - 53
+    - 55
+    results:
+    - 52
+    - 54
+    - 56
+    - 57
+    - 58
+    - 59
+    - 60
+    - 61
+    checkpoints:
+    - step: 52
+      expectation: The unsubmitted example blocks a competing batch.
+    - step: 54
+      expectation: The previous input is gone.
+    - step: 56
+      expectation: Returning presents a new input.
+    - step: 57
+      expectation: No earlier draft blocks batch entry.
+    - step: 58
+      expectation: No import is armed.
+    - step: 59
+      expectation: The last ledger page is absent.
+    - step: 60
+      expectation: The previous preview is absent.
+    - step: 61
+      expectation: The renderer has no runtime errors.
   visual:
   - check: Batch amounts, shortcuts and focus
     method: manual
@@ -270,6 +317,11 @@ verification:
       a newline and Command+Return on macOS or Control+Enter elsewhere requests only one review. Confirm no application menu accelerator
       dispatch, IME does not submit or clear while composing, and focus returns after discard and close.
   native:
+  - check: Verify transient withdrawal of the original ledger authority
+    method: external
+    reason: In the isolated unlocked main window, briefly hide the window, change tabs, replace its subscription
+      or withdraw ledger access during review and immediately before applying. Verify that an unused review is
+      dismissed, a pending decision is never retried and no statement, amount or signed draft returns on its own.
   - check: Primary writer, permissions, signed revisions and rollback
     method: external
     reason: Use disposable signed, same-account invoices from two real isolated dispatches. Check subscriptions, external currency

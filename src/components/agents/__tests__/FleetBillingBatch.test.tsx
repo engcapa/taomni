@@ -39,8 +39,9 @@ beforeEach(() => {
   window.history.replaceState({}, "", "/?fleetFixture=usage-pricing");
   setLocale("en");
   fleet.setState(fleet.getInitialState(), true);
+  fleet.setState({ page: "usage", subscriptionId: "first" });
+  vault.setState({ ...vault.getInitialState(), state: "unlocked" }, true);
   fleet.setState({ capabilities: ["usage-ledger"], connected: true, windowLabel: "main", generation });
-  vault.setState(vault.getInitialState(), true);
   resetOrchestrationStub();
   invoke.mockReset().mockImplementation(invokeOrchestration);
 });

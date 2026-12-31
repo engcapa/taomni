@@ -1,6 +1,7 @@
 import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { getLocale, setLocale } from "../../../lib/i18n";
+import { useVaultStore as vault } from "../../../stores/vaultStore";
 import { useOrchestrationStore as fleet } from "../../../stores/orchestrationStore";
 import { invokeOrchestration, resetOrchestrationStub } from "../../../stubs/commands/orchestration";
 import { AgentsPlatformView } from "../AgentsPlatformView";
@@ -104,6 +105,11 @@ describe("Fleet usage pricing evidence", () => {
 });
 
 describe("Signed turn statement import", () => {
+  beforeEach(() => {
+    fleet.setState({ page: "usage", generation: "browser-stub-gen-1", subscriptionId: "first" });
+    vault.setState({ ...vault.getInitialState(), state: "unlocked" }, true);
+  });
+  afterEach(() => vault.setState(vault.getInitialState(), true));
   const payload = { receiptId: "test", revision: 2, totalNano: "30", dispatchId: "d1" };
   const statement = JSON.stringify({ payload: JSON.stringify(payload), signatureHex: "a".repeat(128) });
 

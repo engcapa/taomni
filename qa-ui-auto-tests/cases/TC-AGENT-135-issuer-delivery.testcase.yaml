@@ -622,6 +622,12 @@ verification:
     reason: Check both themes, minimum and maximum text sizes, code wrapping, keyboard access, native Escape delivery, IME composition,
       AppKit menus and focus restoration in both languages.
   native:
+  - check: Verify transient withdrawal of the original ledger authority
+    method: external
+    reason: In the isolated unlocked main window, briefly hide the window, change tabs, replace its subscription
+      or revoke delivery, pickup or inbox permission immediately before approval. Restore access within the same turn.
+      Close only the original uncommitted slot and dismiss only its unused review. Do not apply a page or repeat a
+      request on a late reply. Keep an independent private file action available when only delivery is withdrawn.
   - check: Private delivery and audit
     method: external
     reason: Require matching native builds, isolated profiles and the local CLI on Linux, Windows and both Mac architectures. Verify

@@ -30,8 +30,9 @@ beforeEach(() => {
   window.history.replaceState({}, "", fixture);
   setLocale("en");
   fleet.setState(fleet.getInitialState(), true);
+  fleet.setState({ page: "usage", subscriptionId: "first" });
+  vault.setState({ ...vault.getInitialState(), state: "unlocked" }, true);
   fleet.setState({ capabilities, connected: true, windowLabel: "main", generation, subscriptionId: "first" });
-  vault.setState(vault.getInitialState(), true);
   resetOrchestrationStub();
   invoke.mockReset().mockImplementation(invokeOrchestration);
 });
