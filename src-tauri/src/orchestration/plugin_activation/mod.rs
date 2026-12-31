@@ -1,7 +1,13 @@
-//! TASK-23: an owner may enable exactly one existing, disabled, signed
-//! document renderer. Never a domain dispatch, plugin command or worker route.
+//! The main owner may enable a signed renderer. Disabling an unused Image
+//! renderer requires a different purpose, consent and exclusive startup.
+mod purpose;
+use purpose::Intent;
 mod audit;
 mod consent;
+#[cfg(all(test, feature = "qa-release-trust-gates"))]
+mod deactivation_hosted;
+#[cfg(test)]
+mod deactivation_tests;
 #[cfg(all(test, feature = "qa-release-trust-gates"))]
 mod hosted;
 mod session;
@@ -16,7 +22,7 @@ use super::{
 };
 use crate::plugin::{
     PluginRegistry,
-    owner_activation::{PERMISSION, Proof, Target},
+    owner_activation::{Eligibility, PERMISSION, Proof, Publication, Target},
 };
 use audit::Decision;
 pub(super) use consent::Pending;
@@ -61,6 +67,9 @@ enum Action {
     Review {},
     Cancel {},
     Enable { approval: Approval },
+    ReviewDisable {},
+    CancelDisable {},
+    Disable { approval: consent::DisableApproval },
 }
 
 #[derive(Deserialize)]
@@ -101,7 +110,7 @@ impl Client {
             .inspect_owner_activation(target, || self.live());
         self.window.check_document()?;
         let proof = match checked {
-            Ok(proof) if review && !proof.enabled() => proof,
+            Ok(proof) if review && self.owner.intent.before() == proof.enabled() => proof,
             other => {
                 return self.owned(|p| {
                     if review {
@@ -117,6 +126,20 @@ impl Client {
                 });
             }
         };
+        if self.owner.intent == Intent::DisableImage {
+            let status = match self.registry.image_disable_eligibility() {
+                Eligibility::Available => None,
+                Eligibility::ExclusiveRequired => Some("exclusiveRequired"),
+                Eligibility::AlreadyUsed => Some("alreadyUsed"),
+                Eligibility::Busy => Some("busy"),
+            };
+            if let Some(status) = status {
+                return self.owned(|p| {
+                    p.end_check(&self.owner)?;
+                    Ok(self.response(json!({"status":status})))
+                });
+            }
+        }
         self.record(Decision::Reviewed, Some(&proof))?;
         self.owned(|p| {
             let ticket = Ticket::new(self.owner.clone(), proof)?;
@@ -136,13 +159,13 @@ impl Client {
         self.record(Decision::Cancelled, None)?;
         self.owned(|p| {
             p.discard(&self.owner);
-            Ok(self.response(json!({"status":"cancelled"})))
+            Ok(self.response(json!({"status": self.owner.intent.cancelled()})))
         })
     }
 
-    fn enable(&self, approval: Approval) -> Result<Value> {
+    fn submit(&self, approval: Approval) -> Result<Value> {
         let ticket = self.owned(|p| p.claim(&self.owner, &approval))?;
-        let result = self.enable_claimed(&ticket);
+        let result = self.apply_claimed(&ticket);
         let _ = self.owned(|p| {
             p.discard(&self.owner);
             Ok(())
@@ -150,36 +173,57 @@ impl Client {
         result
     }
 
-    fn enable_claimed(&self, ticket: &Ticket) -> Result<Value> {
+    fn apply_claimed(&self, ticket: &Ticket) -> Result<Value> {
         self.record(Decision::Approved, Some(&ticket.proof))?;
         self.window.check_document()?;
         let mut attempted = false;
-        let changed = self.registry.enable_owner_activation(
-            &ticket.proof,
-            || ticket.live() && self.live(),
-            || self.window.check_document().is_ok(),
-            |publication| {
-                // Only the prepared atomic transition is authorized here.
-                // Neither the verifier nor a SQLite transaction runs inside it.
-                let result = self.owned(|pending| {
-                    pending.submitting(&self.owner, ticket)?;
-                    self.window.publish(self.owner.renderer, || {
-                        attempted = true;
-                        publication.commit().map_err(|_| denied())
-                    })
+        let mut published = false;
+        let live = || ticket.live() && self.live();
+        let original = || self.window.check_document().is_ok();
+        let publish = |publication: Publication<'_>| {
+            let result = self.owned(|pending| {
+                pending.submitting(&self.owner, ticket)?;
+                self.window.publish(self.owner.renderer, || {
+                    attempted = true;
+                    let record = publication.commit().map_err(|_| denied())?;
+                    published = true;
+                    Ok(record)
+                })
+            });
+            result.map_err(|_| crate::plugin::owner_activation::denied())
+        };
+        let changed = match self.owner.intent {
+            Intent::Enable => {
+                self.registry
+                    .enable_owner_activation(&ticket.proof, live, original, publish)
+            }
+            Intent::DisableImage => {
+                self.registry
+                    .disable_owner_image(&ticket.proof, live, original, publish)
+            }
+        };
+        // Lifecycle locking is over. Drain only after publication, including
+        // when the subsequent identity check could not confirm the outcome.
+        let drained = self.owner.intent != Intent::DisableImage
+            || !published
+            || self
+                .service
+                .on_plugin_disable_or_upgrade(self.owner.binding.module.slug(), now_ms())
+                .is_ok_and(|report| {
+                    report.data_preserved && report.plugin_slug == self.owner.binding.module.slug()
                 });
-                result.map_err(|_| crate::plugin::owner_activation::denied())
-            },
-        );
         if attempted {
             self.window.invalidate(self.owner.binding.module);
         }
         let checked = changed.and_then(|_| {
+            if !drained || !published {
+                return Err(crate::plugin::owner_activation::denied());
+            }
             self.registry
                 .inspect_owner_activation(self.owner.binding.module, || self.live())
         });
         let fresh = match checked {
-            Ok(proof) if ticket.proof.observed_enabled(&proof) => proof,
+            Ok(proof) if self.owner.intent.observed(&ticket.proof, &proof) => proof,
             _ => {
                 // Approval is never reusable, even if the state rename was
                 // durable and the subsequent verification failed.
@@ -189,19 +233,27 @@ impl Client {
         };
         self.record(Decision::Observed, Some(&fresh))?;
         self.window.check_document()?;
-        self.owned(
-            |_| Ok(self.response(json!({"status":"activated","package":projection(&fresh)}))),
-        )
+        self.owned(|_| {
+            Ok(self.response(
+                json!({"status":self.owner.intent.observed_status(),"package":projection(&fresh)}),
+            ))
+        })
     }
 
     fn run(&self, command: Action) -> Result<Value> {
+        if self.owner.intent != command.intent()
+            || !self.owner.intent.supports(self.owner.binding.module)
+        {
+            return Err(denied());
+        }
         self.window.check_document()?;
         self.owned(|_| Ok(()))?;
         match command {
             Action::Inspect {} => self.inspect(false),
-            Action::Review {} => self.inspect(true),
-            Action::Cancel {} => self.cancel(),
-            Action::Enable { approval } => self.enable(approval),
+            Action::Review {} | Action::ReviewDisable {} => self.inspect(true),
+            Action::Cancel {} | Action::CancelDisable {} => self.cancel(),
+            Action::Enable { approval } => self.submit(approval),
+            Action::Disable { approval } => self.submit(approval.into_approval()),
         }
     }
 }
@@ -238,7 +290,11 @@ pub(crate) fn capture(
     }
     let app = window.app_handle().clone();
     let renderer = crate::webview_recovery::output_generation(&app, "main").ok_or_else(denied)?;
-    let owner = Owner::capture(&service, window.label(), renderer, request.binding)?;
+    let mut owner = Owner::capture(&service, window.label(), renderer, request.binding)?;
+    owner.intent = request.command.intent();
+    if !owner.intent.supports(owner.binding.module) {
+        return Err(denied());
+    }
     Ok(Call(
         Client {
             service,

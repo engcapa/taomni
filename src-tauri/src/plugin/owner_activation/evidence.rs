@@ -48,6 +48,20 @@ impl<'de> Visitor<'de> for Unique {
 }
 
 pub(super) fn preferences(bytes: &[u8], target: Target) -> Result<(bool, Vec<u8>)> {
+    set_preference(bytes, target, true)
+}
+
+// next is the complete, unambiguous canonical preferences map from an
+// explicitly enabled source. A disabled or missing source is never extended.
+pub(super) fn image_disabled(next: &[u8]) -> Result<Vec<u8>> {
+    let (enabled, bytes) = set_preference(next, Target::Image, false)?;
+    if !enabled {
+        return Err(denied());
+    }
+    Ok(bytes)
+}
+
+fn set_preference(bytes: &[u8], target: Target, enabled: bool) -> Result<(bool, Vec<u8>)> {
     if bytes.len() as u64 > MAX_PREFERENCES {
         return Err(denied());
     }
@@ -55,7 +69,7 @@ pub(super) fn preferences(bytes: &[u8], target: Target) -> Result<(bool, Vec<u8>
     let mut values = decode.deserialize_map(Unique)?;
     decode.end()?;
     let previous = values
-        .insert(target.slug().to_owned(), true)
+        .insert(target.slug().to_owned(), enabled)
         .ok_or_else(denied)?;
     let next = serde_json::to_vec_pretty(&values)?;
     if next.len() as u64 > MAX_PREFERENCES {

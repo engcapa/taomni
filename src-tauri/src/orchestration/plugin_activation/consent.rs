@@ -17,6 +17,24 @@ pub(super) struct Approval {
     confirmed: bool,
 }
 
+/// Never accepted by the existing enable wire type. Even a false checkbox
+/// consumes a correctly addressed review and cannot be retried with it.
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields, rename_all = "camelCase")]
+pub(super) struct DisableApproval {
+    evidence: Approval,
+    exclusive_session: bool,
+    preserve_data: bool,
+}
+
+impl DisableApproval {
+    pub(super) fn into_approval(self) -> Approval {
+        let mut evidence = self.evidence;
+        evidence.confirmed &= self.exclusive_session && self.preserve_data;
+        evidence
+    }
+}
+
 pub(super) struct Ticket {
     owner: Owner,
     pub proof: Proof,
@@ -27,7 +45,10 @@ pub(super) struct Ticket {
 
 impl Ticket {
     pub(super) fn new(owner: Owner, proof: Proof) -> Result<Self> {
-        if owner.binding.module != proof.target() || proof.enabled() {
+        if owner.binding.module != proof.target()
+            || owner.intent.before() != proof.enabled()
+            || !owner.intent.supports(proof.target())
+        {
             return Err(denied());
         }
         Ok(Self {
@@ -50,7 +71,7 @@ impl Ticket {
     }
 
     pub(super) fn view(&self) -> Value {
-        json!({"status":"review","package":projection(&self.proof),
+        json!({"status":self.owner.intent.review(),"package":projection(&self.proof),
             "confirmation":self.confirmation,"expiresAtMs":self.expires()})
     }
 

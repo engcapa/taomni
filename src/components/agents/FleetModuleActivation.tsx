@@ -2,6 +2,7 @@ import { listen } from "@tauri-apps/api/event";
 import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { getLocale, useT } from "../../lib/i18n";
 import {
+  cancelImageDisable, disableImage, imageReviewCapability, reviewImageDisable, type DisableReview,
   cancelModuleReview, enableModule, inspectModule, moduleActivationCapability, modulesForActivation,
   nextActivation, reviewModule, sameModule, targetAllowed,
   type ActivationBinding, type ActivationTarget, type ModuleEvidence, type ModuleReview,
@@ -30,15 +31,28 @@ const labels = {
   unconfirmed: "orchestration.moduleActivationUnconfirmed",
   cancelLost: "orchestration.moduleActivationCancelLost",
   observer: "orchestration.moduleActivationObserver",
+  alreadyUsed: "orchestration.moduleDisableUsed",
+  exclusiveRequired: "orchestration.moduleDisableExclusive",
+  busy: "orchestration.moduleDisableBusy",
+  disableCancelled: "orchestration.moduleDisableCancelled",
+  disableCancelLost: "orchestration.moduleDisableCancelLost",
+  disableUnconfirmed: "orchestration.moduleDisableUnconfirmed",
+  deactivated: "orchestration.moduleDisableVerified",
 } as const;
 
 type Status = keyof typeof labels;
-type Owner = { generation: string; subscriptionId: string; epoch: number };
+type Owner = { generation: string; subscriptionId: string; epoch: number; imageReview: boolean };
 interface Pending {
   binding: ActivationBinding;
+  disabling: boolean;
   step: "checking" | "reviewing" | "waiting" | "submitting" | "cancelling";
   timer?: ReturnType<typeof setTimeout>;
 }
+const imageCapability = (s: ReturnType<typeof fleet.getState>) => s.capabilities.includes(imageReviewCapability);
+function withdrawReview(work: Pending) {
+  return work.disabling ? cancelImageDisable(work.binding) : cancelModuleReview(work.binding);
+}
+
 const subscriber = (s: ReturnType<typeof fleet.getState>) => s.connected && !s.loading && s.page === "feed"
   && !s.settingsOpen && !s.newRunOpen && s.windowLabel === "main" && s.capabilities.includes(moduleActivationCapability)
   ? s.subscriptionId : null;
@@ -48,6 +62,7 @@ const security = (s: ReturnType<typeof vault.getState>) =>
 function current(owner: Owner) {
   const store = fleet.getState();
   return subscriber(store) === owner.subscriptionId && store.generation === owner.generation
+    && imageCapability(store) === owner.imageReview
     && security(vault.getState()) === owner.epoch;
 }
 
@@ -55,23 +70,27 @@ export function FleetModuleActivation() {
   const generation = fleet((s) => s.generation);
   const subscriptionId = fleet(subscriber);
   const epoch = vault(security);
+  const imageReview = fleet(imageCapability);
   if (!generation || !subscriptionId || epoch === null) return null;
-  return <ModulePanel key={JSON.stringify([generation, subscriptionId, epoch])}
-    generation={generation} subscriptionId={subscriptionId} epoch={epoch} />;
+  return <ModulePanel key={JSON.stringify([generation, subscriptionId, epoch, imageReview])}
+    generation={generation} subscriptionId={subscriptionId} epoch={epoch} imageReview={imageReview} />;
 }
 
-function ModulePanel({ generation, subscriptionId, epoch }: Owner) {
-  const owner = { generation, subscriptionId, epoch };
+function ModulePanel({ generation, subscriptionId, epoch, imageReview }: Owner) {
+  const owner = { generation, subscriptionId, epoch, imageReview };
   const t = useT();
   const panel = useId();
   const scope = useId();
   const consent = useId();
+  const scopeDisable = useId();
   const [open, setOpen] = useState(false);
   const [tracking, setTracking] = useState<boolean | null>(isTauriRuntime() ? null : true);
   const [module, setModule] = useState<ActivationTarget | "">("");
   const [status, setStatus] = useState<Status>("ready");
   const [evidence, setEvidence] = useState<ModuleEvidence>();
-  const [review, setReview] = useState<ModuleReview>();
+  const [review, setReview] = useState<ModuleReview | DisableReview>();
+  const [disabling, setDisabling] = useState(false);
+  const [exclusive, setExclusive] = useState(false);
   const [confirmed, setConfirmed] = useState(false);
   const selected = useRef<ActivationTarget | "">("");
   const active = useRef<Pending | null>(null);
@@ -81,6 +100,7 @@ function ModulePanel({ generation, subscriptionId, epoch }: Owner) {
   const select = useRef<HTMLSelectElement>(null);
   const check = useRef<HTMLButtonElement>(null);
   const prepare = useRef<HTMLButtonElement>(null);
+  const prepareDisable = useRef<HTMLButtonElement>(null);
   const cancel = useRef<HTMLButtonElement>(null);
   const historical = useRef(false);
 
@@ -89,21 +109,24 @@ function ModulePanel({ generation, subscriptionId, epoch }: Owner) {
     active.current = null;
     clearTimeout(previous?.timer);
     if (previous && (previous.step === "waiting" || previous.step === "reviewing")) {
-      void cancelModuleReview(previous.binding).catch(() => undefined);
+      void withdrawReview(previous).catch(() => undefined);
     }
   }, []);
 
   const reset = useCallback((next: Status, saved?: ModuleEvidence) => {
     detach();
-    historical.current = next === "unconfirmed" || next === "activated";
+    historical.current = next === "unconfirmed" || next === "activated"
+      || next === "disableUnconfirmed" || next === "deactivated";
+    setDisabling(false);
     setEvidence(saved);
+    setExclusive(false);
     setConfirmed(false);
     setReview(undefined);
     setStatus(next);
   }, [detach]);
 
   useLayoutEffect(() => {
-    const ownerNow = { generation, subscriptionId, epoch };
+    const ownerNow = { generation, subscriptionId, epoch, imageReview };
     const revoke = () => {
       if (current(ownerNow)) return;
       reset("ready");
@@ -114,7 +137,7 @@ function ModulePanel({ generation, subscriptionId, epoch }: Owner) {
     const stopFleet = fleet.subscribe(revoke);
     const stopVault = vault.subscribe(revoke);
     return () => { stopFleet(); stopVault(); detach(); };
-  }, [generation, subscriptionId, epoch, reset, detach]);
+  }, [generation, subscriptionId, epoch, imageReview, reset, detach]);
 
   useEffect(() => {
     if (!open) return;
@@ -147,7 +170,7 @@ function ModulePanel({ generation, subscriptionId, epoch }: Owner) {
     const moved = () => { focusNext.current = false; };
     const hidden = () => {
       if (!document.hidden) return;
-      if (active.current?.step === "submitting") reset("unconfirmed");
+      if (active.current?.step === "submitting") reset(active.current.disabling ? "disableUnconfirmed" : "unconfirmed");
       else if (!historical.current) reset("interrupted");
     };
     document.addEventListener("focusin", moved, true);
@@ -160,13 +183,15 @@ function ModulePanel({ generation, subscriptionId, epoch }: Owner) {
     };
   }, [open, reset]);
 
+  const canReviewImage = imageReview && module === "taoffice-image";
   const busy = status === "submitting" || status === "checking" || status === "reviewing" || status === "cancelling";
   useLayoutEffect(() => {
     if (!open || !focusNext.current || busy) return;
     focusNext.current = false;
-    const dest = status === "waiting" ? cancel : status === "disabled" ? prepare : !module ? select : check;
+    const dest = status === "waiting" ? cancel : status === "disabled" ? prepare
+      : status === "enabled" && canReviewImage ? prepareDisable : !module ? select : check;
     dest.current?.focus();
-  }, [open, status, busy, module]);
+  }, [open, status, busy, module, canReviewImage]);
 
   function usable(work: Pending) {
     return active.current === work && current(owner) && tracking === true && open;
@@ -182,24 +207,30 @@ function ModulePanel({ generation, subscriptionId, epoch }: Owner) {
     }, Math.max(0, delay));
   }
 
-  async function inspect(preview: boolean) {
+  async function inspect(action: "inspect" | "enable" | "disable") {
+    const preview = action !== "inspect";
+    const disable = action === "disable";
     if (!module || !open || active.current || !tracking || !current(owner)) return;
-    if (preview && (!evidence || status !== "disabled")) return;
+    if (preview && (!evidence || status !== (disable ? "enabled" : "disabled"))) return;
+    if (disable && !canReviewImage) return;
     let binding: ActivationBinding;
     try { binding = nextActivation(generation, subscriptionId, module); }
     catch { reset("unavailable"); return; }
-    const work: Pending = { binding, step: preview ? "reviewing" : "checking" };
+    const work: Pending = { binding, disabling: disable, step: preview ? "reviewing" : "checking" };
+    setDisabling(disable);
     active.current = work;
     historical.current = false;
     focusNext.current = true;
     setStatus(work.step);
     setEvidence(undefined);
+    setExclusive(false);
     setConfirmed(false);
     expire(work, 30_000, "unavailable");
     try {
-      const result = await (preview ? reviewModule(binding) : inspectModule(binding));
+      const result = await (disable ? reviewImageDisable(binding)
+        : preview ? reviewModule(binding) : inspectModule(binding));
       if (!usable(work)) return;
-      if (result.status === "review") {
+      if (result.status === "review" || result.status === "reviewDisable") {
         if (!evidence || !sameModule(result.package, evidence)) { reset("changed"); return; }
         work.step = "waiting";
         setStatus("waiting");
@@ -210,7 +241,7 @@ function ModulePanel({ generation, subscriptionId, epoch }: Owner) {
       }
       clearTimeout(work.timer);
       active.current = null;
-      if (result.status === "unavailable") reset("unavailable");
+      if (!("package" in result)) reset(result.status);
       else if (preview) reset("changed");
       else reset(result.status, result.package);
     } catch {
@@ -222,39 +253,53 @@ function ModulePanel({ generation, subscriptionId, epoch }: Owner) {
     const previous = active.current;
     if (!previous || !usable(previous) || (previous.step !== "waiting" && previous.step !== "reviewing")) return;
     clearTimeout(previous.timer);
-    const work: Pending = { binding: previous.binding, step: "cancelling" };
+    const work: Pending = { binding: previous.binding, disabling: previous.disabling, step: "cancelling" };
     active.current = work;
     focusNext.current = true;
     setStatus("cancelling");
     setReview(undefined);
+    setExclusive(false);
     setConfirmed(false);
     setEvidence(undefined);
-    expire(work, 5_000, "cancelLost");
+    const failed = work.disabling ? "disableCancelLost" : "cancelLost";
+    expire(work, 5_000, failed);
     try {
-      await cancelModuleReview(work.binding);
-      if (usable(work)) reset("cancelled");
+      await withdrawReview(work);
+      if (usable(work)) reset(work.disabling ? "disableCancelled" : "cancelled");
     } catch {
-      if (usable(work)) reset("cancelLost");
+      if (usable(work)) reset(failed);
     }
   }
 
-  async function submit() {
+  async function submit(intent: "review" | "reviewDisable") {
     const work = active.current;
     if (!work || work.step !== "waiting" || !usable(work) || !review || !confirmed) return;
+    if (review.status !== intent || work.disabling !== (intent === "reviewDisable")) return;
+    if (work.disabling && (!canReviewImage || !exclusive)) return;
     if (review.expiresAtMs <= Date.now()) { reset("expired"); return; }
     work.step = "submitting";
     focusNext.current = true;
     setStatus("submitting");
-    expire(work, 30_000, "unconfirmed");
+    const failed = work.disabling ? "disableUnconfirmed" : "unconfirmed";
+    expire(work, 30_000, failed);
     try {
-      const result = await enableModule(work.binding, review, confirmed);
-      if (usable(work)) reset("activated", result.package);
+      const result = review.status === "reviewDisable"
+        ? await disableImage(work.binding, review, exclusive, confirmed)
+        : await enableModule(work.binding, review, confirmed);
+      if (usable(work)) reset(result.status, result.package);
     } catch {
-      if (usable(work)) reset("unconfirmed");
+      if (usable(work)) reset(failed);
     }
   }
 
   const target = module ? modulesForActivation[module] : undefined;
+  const statusLabel = disabling && status === "reviewing" ? "orchestration.moduleDisableReviewing"
+    : disabling && status === "waiting" ? "orchestration.moduleDisableWaiting"
+    : disabling && status === "submitting" ? "orchestration.moduleDisableSubmitting"
+    : canReviewImage && status === "enabled" ? "orchestration.moduleDisableEnabled"
+    : imageReview && status === "ready" ? "orchestration.moduleReviewReady"
+    : imageReview && status === "unavailable" ? "orchestration.moduleReviewUnavailable"
+    : labels[status];
   return (
     <section ref={area} data-testid="fleet-module" aria-label={t("orchestration.moduleActivationTitle")}
       onKeyDown={(e) => {
@@ -276,12 +321,15 @@ function ModulePanel({ generation, subscriptionId, epoch }: Owner) {
           setOpen(!open);
           if (open) toggle.current?.focus();
         }}>
-        {t(open ? "orchestration.moduleActivationClose" : "orchestration.moduleActivationOpen")}
+        {t(open ? "orchestration.moduleActivationClose"
+          : imageReview ? "orchestration.moduleReviewBoth" : "orchestration.moduleActivationOpen")}
       </Button>
       <div id={panel} hidden={!open}>
         {open && <div className="space-y-2 pb-2">
           {!isTauriRuntime() && <p data-testid="fleet-module-example">{t("orchestration.moduleActivationExample")}</p>}
-          <p id={scope} data-testid="fleet-module-scope">{t("orchestration.moduleActivationScope")}</p>
+          <p id={scope} data-testid="fleet-module-scope">
+            {t(imageReview ? "orchestration.moduleReviewScope" : "orchestration.moduleActivationScope")}
+          </p>
           <div className="flex flex-wrap items-end gap-2">
             <label className="grid min-w-0 gap-1">{t("orchestration.moduleActivationTarget")}
               <select ref={select} className="taomni-input" data-testid="fleet-module-target"
@@ -298,17 +346,25 @@ function ModulePanel({ generation, subscriptionId, epoch }: Owner) {
               </select>
             </label>
             <Button ref={check} busy={status === "checking"} data-testid="fleet-module-check"
-              disabled={busy || !!review || !module || !tracking} onClick={() => void inspect(false)}>
+              disabled={busy || !!review || !module || !tracking} onClick={() => void inspect("inspect")}>
               {t("orchestration.moduleActivationCheck")}
             </Button>
-            <Button ref={prepare} busy={status === "reviewing"} data-testid="fleet-module-review"
-              disabled={status !== "disabled" || !tracking} onClick={() => void inspect(true)}>
+            <Button ref={prepare} busy={!disabling && status === "reviewing"} data-testid="fleet-module-review"
+              disabled={status !== "disabled" || !tracking} onClick={() => void inspect("enable")}>
               {t("orchestration.moduleActivationReview")}
             </Button>
+            {canReviewImage && <Button ref={prepareDisable} busy={disabling && status === "reviewing"}
+              disabled={status !== "enabled" || !tracking} data-testid="fleet-module-disable-review"
+              onClick={() => void inspect("disable")}>
+              {t("orchestration.moduleDisableReview")}
+            </Button>}
           </div>
           <p role="status" data-outcome={status} aria-live="polite" aria-atomic="true" data-testid="fleet-module-status">
-            {t(labels[status])}
+            {t(statusLabel)}
           </p>
+          {canReviewImage && <p id={scopeDisable} data-testid="fleet-module-disable-scope" className="break-words">
+            {t("orchestration.moduleDisableScope")}
+          </p>}
           {evidence && target && <div className="space-y-1 rounded border border-[var(--taomni-card-border)] p-2">
             <p className="break-all font-medium" data-testid="fleet-module-identity">
               {t("orchestration.moduleActivationIdentity", { id: evidence.moduleId, version: evidence.version })}
@@ -317,26 +373,45 @@ function ModulePanel({ generation, subscriptionId, epoch }: Owner) {
             <code className="block break-all" data-testid="fleet-module-digest">{evidence.archiveSha256}</code>
             <p id={consent} data-testid="fleet-module-permission">{t("orchestration.moduleActivationPermission")}</p>
             <p data-testid="fleet-module-detail">
-              {t(module === "taoffice-pdf" ? "orchestration.moduleActivationPdf" : "orchestration.moduleActivationImage")}
+              {t(disabling || status === "deactivated" ? "orchestration.moduleDisableEffect"
+                : module === "taoffice-pdf" ? "orchestration.moduleActivationPdf" : "orchestration.moduleActivationImage")}
             </p>
           </div>}
           {review && target && <>
             <p data-testid="fleet-module-deadline">
               {t("orchestration.moduleActivationUntil", { time: new Date(review.expiresAtMs).toLocaleString(getLocale()) })}
             </p>
-            <label className="flex min-h-6 items-start gap-2">
+            {review.status === "reviewDisable" ? <>
+              <label className="flex min-h-6 items-start gap-2">
+                <input type="checkbox" className="taomni-checkbox" data-testid="fleet-module-disable-session"
+                  checked={exclusive} disabled={busy} aria-describedby={scopeDisable}
+                  onChange={(e) => setExclusive(e.currentTarget.checked)} />
+                <span>{t("orchestration.moduleDisableSession")}</span>
+              </label>
+              <label className="flex min-h-6 items-start gap-2">
+                <input type="checkbox" className="taomni-checkbox" data-testid="fleet-module-disable-data"
+                  checked={confirmed} disabled={busy} aria-describedby={consent}
+                  onChange={(e) => setConfirmed(e.currentTarget.checked)} />
+                <span>{t("orchestration.moduleDisableConsent", { name: target.name, version: target.version })}</span>
+              </label>
+            </> : <label className="flex min-h-6 items-start gap-2">
               <input type="checkbox" className="taomni-checkbox" data-testid="fleet-module-confirm" checked={confirmed}
                 aria-describedby={consent} disabled={busy} onChange={(e) => setConfirmed(e.currentTarget.checked)} />
               <span>{t("orchestration.moduleActivationConsent", { name: target.name, version: target.version })}</span>
-            </label>
+            </label>}
           </>}
           {(review || status === "reviewing" || status === "cancelling") && <div className="flex flex-wrap gap-2">
             <Button ref={cancel} busy={status === "cancelling"} disabled={status === "submitting"}
               data-testid="fleet-module-cancel" onClick={() => void withdraw()}>
               {t("orchestration.moduleActivationCancel")}
             </Button>
-            {review && <Button busy={status === "submitting"} disabled={busy || !confirmed}
-              data-testid="fleet-module-enable" onClick={() => void submit()}>
+            {review?.status === "reviewDisable" && <Button busy={status === "submitting"}
+              disabled={busy || !confirmed || !exclusive} data-testid="fleet-module-disable"
+              onClick={() => void submit("reviewDisable")}>
+              {t("orchestration.moduleDisableAllow")}
+            </Button>}
+            {review?.status === "review" && <Button busy={status === "submitting"} disabled={busy || !confirmed}
+              data-testid="fleet-module-enable" onClick={() => void submit("review")}>
               {t("orchestration.moduleActivationAllow")}
             </Button>}
           </div>}

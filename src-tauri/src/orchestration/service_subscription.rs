@@ -172,6 +172,9 @@ impl OrchestrationService {
             snapshot.capabilities.push("plugin.calculatorRates".into());
             if crate::plugin::current_platform() != "unsupported" {
                 snapshot.capabilities.push("plugin.ownerActivation".into());
+                // Advertises the review protocol only. The native launch mode,
+                // renderer activity and data lease are checked independently.
+                snapshot.capabilities.push("plugin.ownerImageReview".into());
             }
             #[cfg(all(target_os = "linux", target_arch = "x86_64"))]
             snapshot.capabilities.push("provider.clineAcpProbe".into());

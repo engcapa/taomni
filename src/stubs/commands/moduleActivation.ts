@@ -2,7 +2,7 @@
 // plugin command or persistent module setting can be accessed here.
 import type { OrchestrationSubscriptionSnapshot } from "../../lib/orchestration/ipc";
 import type {
-  ActivationBinding, ActivationTarget, ModuleEvidence, ModuleReview,
+  ActivationBinding, ActivationTarget, DisableReview, ModuleEvidence, ModuleReview,
 } from "../../lib/orchestration/moduleActivation";
 import { loadStubVault } from "./vault";
 
@@ -12,7 +12,7 @@ interface Example {
   subscriptionId: string;
   enabled: Set<ActivationTarget>;
   seen: Set<string>;
-  pending?: { key: string; review: ModuleReview };
+  pending?: { key: string; review: ModuleReview | DisableReview };
   release?: () => void;
 }
 let sample: Example | undefined;
@@ -21,11 +21,12 @@ export function subscribeModuleExample(root: Root, snapshot: OrchestrationSubscr
   sample?.release?.();
   snapshot.subscriptionId = "sub-" + crypto.randomUUID().replaceAll("-", "");
   snapshot.windowLabel = "main";
-  snapshot.capabilities = ["plugin.ownerActivation"];
+  const image = new URLSearchParams(window.location.search).has("imageReview");
+  snapshot.capabilities = image ? ["plugin.ownerActivation", "plugin.ownerImageReview"] : ["plugin.ownerActivation"];
   snapshot.approvals = [];
   snapshot.questions = [];
   sample = { root, subscriptionId: snapshot.subscriptionId,
-    enabled: sample?.root === root ? sample.enabled : new Set(), seen: new Set() };
+    enabled: sample?.root === root ? sample.enabled : new Set<ActivationTarget>(image ? ["taoffice-image"] : []), seen: new Set() };
 }
 
 function evidence(module: ActivationTarget): ModuleEvidence {
@@ -37,9 +38,19 @@ function evidence(module: ActivationTarget): ModuleEvidence {
   };
 }
 
+type Approval = ModuleEvidence & { confirmed: boolean; confirmation: string };
+
+function accepted(proof: Approval | undefined, review: DisableReview | ModuleReview) {
+  return proof?.confirmed === true && proof.confirmation === review.confirmation
+    && review.package.archiveSha256 === proof.archiveSha256 && review.package.moduleId === proof.moduleId
+    && review.package.version === proof.version && review.package.permission === proof.permission;
+}
+
 interface ExampleRequest {
   binding: ActivationBinding;
-  command: { type: string; approval?: ModuleEvidence & { confirmed: boolean; confirmation: string } };
+  command: { type: string; approval?: Approval | {
+    evidence: Approval; exclusiveSession: boolean; preserveData: boolean;
+  } };
 }
 
 export async function moduleActivationExample(args?: Record<string, unknown>): Promise<unknown> {
@@ -57,8 +68,46 @@ export async function moduleActivationExample(args?: Record<string, unknown>): P
   const item = evidence(module);
   const now = Date.now();
   if (session.pending && session.pending.review.expiresAtMs <= now) delete session.pending;
+  if (command.type === "reviewDisable" || command.type === "cancelDisable" || command.type === "disable") {
+    const example = options.get("imageReview");
+    if (module !== "taoffice-image" || example === null) throw new Error();
+    if (command.type === "cancelDisable") {
+      if (session.pending?.key === key && session.pending.review.status === "reviewDisable") {
+        delete session.pending;
+        session.release?.();
+        delete session.release;
+      }
+      if (example === "cancel-lost") throw new Error();
+      return { binding, result: { status: "cancelledDisable" } };
+    }
+    if (!session.enabled.has(module)) throw new Error();
+    if (command.type === "reviewDisable") {
+      if (session.pending || session.seen.has(key)) throw new Error();
+      session.seen.add(key);
+      if (["exclusiveRequired", "alreadyUsed", "busy"].includes(example)) {
+        return { binding, result: { status: example } };
+      }
+      if (example === "disabled") return { binding, result: { status: "disabled", package: item } };
+      if (example === "changed") item.archiveSha256 = "e".repeat(64);
+      const review: DisableReview = { status: "reviewDisable", confirmation: crypto.randomUUID(),
+        package: item, expiresAtMs: now + 60_000 };
+      session.pending = { key, review };
+      if (example === "pending") await new Promise<void>((release) => { session.release = release; });
+      return { binding, result: review };
+    }
+    if (session.pending?.key !== key || session.pending.review.status !== "reviewDisable") throw new Error();
+    const { approval } = command;
+    const { review } = session.pending;
+    delete session.pending;
+    if (!approval || !("evidence" in approval) || approval.exclusiveSession !== true
+      || approval.preserveData !== true || !accepted(approval.evidence, review) || example === "blocked") throw new Error();
+    session.enabled.delete(module);
+    if (example === "lost") throw new Error();
+    if (example === "mismatch") item.archiveSha256 = "e".repeat(64);
+    return { binding, result: { status: "deactivated", package: item } };
+  }
   if (command.type === "cancel") {
-    if (session.pending?.key === key) {
+    if (session.pending?.key === key && session.pending.review.status === "review") {
       delete session.pending;
       session.release?.();
       delete session.release;
@@ -85,9 +134,8 @@ export async function moduleActivationExample(args?: Record<string, unknown>): P
   const { approval } = command;
   const { review } = session.pending;
   delete session.pending;
-  if (!approval || !approval.confirmed || approval.confirmation !== review.confirmation
-    || item.archiveSha256 !== approval.archiveSha256 || item.moduleId !== approval.moduleId
-    || item.version !== approval.version || item.permission !== approval.permission || mode === "blocked") throw new Error();
+  if (!approval || "evidence" in approval || review.status !== "review" || !accepted(approval, review)
+    || item.archiveSha256 !== approval.archiveSha256 || mode === "blocked") throw new Error();
   session.enabled.add(module);
   if (mode === "lost") throw new Error();
   if (mode === "mismatch") item.archiveSha256 = "f".repeat(64);

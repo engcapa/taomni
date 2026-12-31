@@ -212,6 +212,15 @@ impl Drop for Descriptor {
     }
 }
 
+/// Both handles must still identify the same single-link, non-reparse disk file.
+pub(crate) fn same_lock_file(original: &File, current: &File) -> bool {
+    let (Ok(a), Ok(b)) = (file_info(original, false), file_info(current, false)) else {
+        return false;
+    };
+    let id = |info: FileInformation| (info.volume_serial_number, info.index_high, info.index_low);
+    a.volume_serial_number != 0 && (a.index_low != 0 || a.index_high != 0) && id(a) == id(b)
+}
+
 fn file_info(file: &File, directory: bool) -> io::Result<FileInformation> {
     if unsafe { GetFileType(file.as_raw_handle()) } != FILE_TYPE_DISK {
         return Err(unsafe_object());

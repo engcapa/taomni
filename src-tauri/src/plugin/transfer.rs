@@ -74,6 +74,9 @@ fn require_transfer_access(
                 && version.is_none_or(|expected| record.manifest.version == expected)
         })
         .ok_or("revoked: Module has no current binary transfer access")?;
+    // This can outlive the lifecycle guard. Do not let an owner review
+    // race a binary transfer, even before the token is registered.
+    registry.note_image_access(slug);
     let dir = transfer_dir(registry, &record.manifest.slug);
     prepare_dir(&dir)?;
     Ok(dir)
@@ -426,6 +429,12 @@ pub(crate) fn release_token(slug: &str, token: &str) {
     if let Some(lease) = removed {
         lease.remove_files();
     }
+}
+
+pub(super) fn transfer_idle(slug: &str) -> bool {
+    TRANSFERS
+        .try_lock()
+        .is_ok_and(|map| !map.values().any(|lease| lease.slug == slug))
 }
 
 /// Remove all active transfer leases and stale transfer files for a stopped plugin.

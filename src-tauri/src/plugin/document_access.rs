@@ -34,6 +34,7 @@ impl PluginRegistry {
         {
             return Err("revoked: Module operations are suspended".into());
         }
+        self.note_image_access(slug);
         let record = self
             .get(slug)
             .filter(|record| {

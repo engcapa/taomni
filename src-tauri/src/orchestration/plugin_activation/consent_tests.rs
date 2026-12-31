@@ -9,6 +9,7 @@ fn owner() -> Owner {
             module: Target::Image,
         },
         epoch: 13,
+        intent: Intent::Enable,
         renderer: 9,
     }
 }

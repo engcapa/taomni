@@ -21,8 +21,11 @@ impl VaultHarness {
     }
 
     pub(crate) fn open(root: tempfile::TempDir) -> Self {
-        let profile =
-            Arc::new(ProfileRuntimeLeases::acquire(root.path(), StartupMode::Desktop).unwrap());
+        Self::open_mode(root, StartupMode::Desktop)
+    }
+
+    pub(crate) fn open_mode(root: tempfile::TempDir, mode: StartupMode) -> Self {
+        let profile = Arc::new(ProfileRuntimeLeases::acquire(root.path(), mode).unwrap());
         let vault = Arc::new(Vault::open(&root.path().join("vault.db")).unwrap());
         let services =
             Arc::new(PluginCoreServices::new(root.path(), vault.clone(), profile).unwrap());

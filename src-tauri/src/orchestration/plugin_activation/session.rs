@@ -5,6 +5,7 @@ use super::*;
 #[derive(Clone, PartialEq, Eq)]
 pub(super) struct Owner {
     pub binding: Binding,
+    pub intent: Intent,
     pub epoch: u64,
     pub renderer: u64,
 }
@@ -35,6 +36,7 @@ impl Owner {
         service.with_owner_subscription(&binding.subscription_id, || Ok(()))?;
         Ok(Self {
             binding,
+            intent: Intent::Enable,
             epoch,
             renderer,
         })

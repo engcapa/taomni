@@ -1,5 +1,8 @@
-//! Opt-in renderer activation. Existing Settings behavior does not grant
-//! approval here. Install, rollback, disable and host commands are absent.
+//! Owner-only signed renderer decisions. A separate exclusive desktop may
+//! disable one unused Image renderer. Never installs or issues host commands.
+mod deactivation;
+pub(crate) use deactivation::Eligibility;
+use deactivation::IdleImage;
 mod evidence;
 mod target;
 #[cfg(test)]
@@ -118,12 +121,18 @@ pub(crate) struct Publication<'a> {
     permit: &'a CoreOperationPermit,
     destination: PathBuf,
     staged: NamedTempFile,
+    idle: Option<&'a IdleImage<'a>>,
 }
 
 impl Publication<'_> {
     pub(crate) fn commit(self) -> Result<PluginRecord> {
         self.permit
             .with_current(|| {
+                // The image reader cannot pass enabled_record while the
+                // transition owns the write gate. Recheck leases at rename.
+                if let Some(guard) = &self.idle {
+                    guard.ensure_current()?;
+                }
                 self.transition.publish(|| {
                     self.staged
                         .persist(&self.destination)
@@ -257,11 +266,37 @@ impl PluginRegistry {
         recheck_document: impl FnOnce() -> bool,
         authorize: impl FnOnce(Publication<'_>) -> Result<PluginRecord>,
     ) -> Result<PluginRecord> {
-        if original.enabled {
+        self.change_owner_state(original, true, live, recheck_document, authorize)
+    }
+
+    pub(crate) fn disable_owner_image(
+        &self,
+        original: &Proof,
+        live: impl Fn() -> bool,
+        recheck_document: impl FnOnce() -> bool,
+        authorize: impl FnOnce(Publication<'_>) -> Result<PluginRecord>,
+    ) -> Result<PluginRecord> {
+        self.change_owner_state(original, false, live, recheck_document, authorize)
+    }
+
+    fn change_owner_state(
+        &self,
+        original: &Proof,
+        enable: bool,
+        live: impl Fn() -> bool,
+        recheck_document: impl FnOnce() -> bool,
+        authorize: impl FnOnce(Publication<'_>) -> Result<PluginRecord>,
+    ) -> Result<PluginRecord> {
+        if enable == original.enabled || !enable && original.target != Target::Image {
             return Err(denied());
         }
         let checked = self.checked_activation(original.target, &live)?;
-        if !original.authorizes(&checked.proof) || !recheck_document() || !live() {
+        let matches = if enable {
+            original.authorizes(&checked.proof)
+        } else {
+            original.authorizes_disable(&checked.proof)
+        };
+        if !matches || !recheck_document() || !live() {
             return Err(denied());
         }
         let permit = self
@@ -271,35 +306,54 @@ impl PluginRegistry {
             )
             .map_err(|_| denied())?;
         let current = self.owner_module_locked(original.target)?;
-        if current.registration.enabled || current.registration.preference != original.preference {
+        if current.registration.enabled != original.enabled
+            || current.registration.preference != original.preference
+        {
             return Err(denied());
         }
+        // Keep the data lease through persistence and read-back. A hostless
+        // idle module has nothing to stop. Invoking stop_host here would
+        // incorrectly delete stale transfer files as a side effect.
+        let idle = if enable {
+            None
+        } else {
+            Some(IdleImage::claim(self)?)
+        };
+        let next = if enable {
+            current.registration.next.clone()
+        } else {
+            evidence::image_disabled(&current.registration.next)?
+        };
         // Only an unpredictable, private, same-directory file is prepared.
         // Never follow state.json.tmp or replay another caller's pending file.
         let mut staged = NamedTempFile::new_in(self.root())?;
-        staged.write_all(&current.registration.next)?;
+        staged.write_all(&next)?;
         staged.as_file_mut().sync_all()?;
         self.final_activation_check(&current, &checked)?;
         if !live() {
             return Err(denied());
         }
-        evidence::matches_stage(&staged, &current.registration.next)?;
+        evidence::matches_stage(&staged, &next)?;
         let publication = Publication {
             transition: self.enabled_transition(
                 &checked.record,
-                true,
-                Some((current.directory.clone(), checked.trust)),
+                enable,
+                enable.then_some((current.directory.clone(), checked.trust)),
             )?,
             permit: &permit,
             destination: self.state_path(),
             staged,
+            idle: idle.as_ref(),
         };
         let record = authorize(publication)?;
-        if !original.target.matches(&record, true) {
+        if let Some(guard) = &idle {
+            guard.ensure_current()?;
+        }
+        if !original.target.matches(&record, enable) {
             return Err(denied());
         }
         let persisted = evidence::registration(self, original.target, &current.original)?;
-        if !persisted.enabled
+        if persisted.enabled != enable
             || persisted.next != current.registration.next
             || persisted.layout != original.layout
             || persisted.preference == original.preference

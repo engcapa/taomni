@@ -10,6 +10,9 @@ use crate::{
 };
 use std::sync::Arc;
 #[cfg(test)]
+#[path = "exclusive_module_tests.rs"]
+mod exclusive_module_tests;
+#[cfg(test)]
 mod tests;
 
 pub(crate) struct BootstrappedApplication {
@@ -17,11 +20,23 @@ pub(crate) struct BootstrappedApplication {
     pub(crate) runtime: ApplicationRuntime,
 }
 
+// Only the native desktop launch may opt into this mode. It neither
+// selects a module nor approves a change. Other launches stay shared.
+fn desktop_mode(mut args: impl Iterator<Item = std::ffi::OsString>) -> StartupMode {
+    if args.next().as_deref() == Some(std::ffi::OsStr::new("--exclusive-module-review"))
+        && args.next().is_none()
+    {
+        StartupMode::ExclusiveModuleReview
+    } else {
+        StartupMode::Desktop
+    }
+}
+
 pub(crate) fn desktop(
     app: &tauri::AppHandle,
 ) -> Result<BootstrappedApplication, ProfileStartupError> {
     let paths = ProfilePaths::desktop(app)?;
-    bootstrap(paths, StartupMode::Desktop, None, true)
+    bootstrap(paths, desktop_mode(std::env::args_os().skip(1)), None, true)
 }
 
 pub(crate) fn bootstrap(

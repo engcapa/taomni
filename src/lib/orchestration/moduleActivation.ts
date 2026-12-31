@@ -2,6 +2,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { fields, time, uuid } from "./workerOperation";
 
 export const moduleActivationCapability = "plugin.ownerActivation";
+export const imageReviewCapability = "plugin.ownerImageReview";
 export const moduleActivationCommand = "plugin_owner_activation";
 export const modulePermission = "fs.readUserFile";
 
@@ -38,9 +39,18 @@ export interface ModuleReview {
 
 export type ModuleReading = { status: "enabled" | "disabled"; package: ModuleEvidence } | { status: "unavailable" };
 type Applied = { status: "activated"; package: ModuleEvidence };
-type Reply = ModuleReading | ModuleReview | Applied | { status: "cancelled" };
+export type DisableReview = Omit<ModuleReview, "status"> & { status: "reviewDisable" };
+type Refusal = { status: "exclusiveRequired" | "alreadyUsed" | "busy" };
+type Deactivated = { status: "deactivated"; package: ModuleEvidence };
+type Reply = ModuleReading | ModuleReview | Applied | { status: "cancelled" }
+  | DisableReview | Refusal | Deactivated | { status: "cancelledDisable" };
 
-type Command = { type: "inspect" | "review" | "cancel" }
+type Command = { type: "inspect" | "review" | "cancel" | "reviewDisable" | "cancelDisable" }
+  | { type: "disable"; approval: {
+    evidence: ModuleEvidence & { confirmation: string; confirmed: true };
+    exclusiveSession: true;
+    preserveData: true;
+  } }
   | { type: "enable"; approval: ModuleEvidence & { confirmation: string; confirmed: true } };
 
 export function nextActivation(generation: string, subscriptionId: string, module: ActivationTarget): ActivationBinding {
@@ -74,10 +84,11 @@ export function sameModule(left: ModuleEvidence, right: ModuleEvidence) {
 
 async function request(binding: ActivationBinding, command: Command): Promise<Reply> {
   if (!valid(binding)) throw new Error();
+  const owner = { ...binding };
   const reply = await invoke<{ binding: ActivationBinding; result: Reply }>(moduleActivationCommand, {
     request: { binding: { ...binding }, command },
   });
-  if (!fields(reply, 2) || !exactBinding(binding, reply.binding)) throw new Error();
+  if (!fields(reply, 2) || !exactBinding(owner, reply.binding) || !exactBinding(owner, binding)) throw new Error();
   return reply.result;
 }
 
@@ -88,9 +99,11 @@ function reading(binding: ActivationBinding, reply: Reply): ModuleReading {
   throw new Error();
 }
 
-function reviewValid(binding: ActivationBinding, reply: ModuleReview) {
+function reviewValid(
+  binding: ActivationBinding, reply: ModuleReview | DisableReview, purpose: "review" | "reviewDisable" = "review",
+) {
   const now = Date.now();
-  return fields(reply, 4) && reply.status === "review" && uuid(reply.confirmation)
+  return fields(reply, 4) && reply.status === purpose && uuid(reply.confirmation)
     && time(reply.expiresAtMs) && reply.expiresAtMs > now && reply.expiresAtMs <= now + 60_000
     && reviewed(binding, reply.package);
 }
@@ -119,5 +132,45 @@ export async function enableModule(binding: ActivationBinding, review: ModuleRev
   });
   if (!fields(reply, 2) || reply.status !== "activated" || !reviewed(binding, reply.package)
     || !sameModule(reply.package, review.package)) throw new Error();
+  return reply;
+}
+
+function requireImage(binding: ActivationBinding) {
+  if (!valid(binding) || binding.module !== "taoffice-image") throw new Error();
+}
+
+export async function reviewImageDisable(binding: ActivationBinding): Promise<DisableReview | Refusal | ModuleReading> {
+  requireImage(binding);
+  const reply = await request(binding, { type: "reviewDisable" });
+  if (reply.status === "reviewDisable" && reviewValid(binding, reply, "reviewDisable")) return reply;
+  if ((reply.status === "exclusiveRequired" || reply.status === "alreadyUsed" || reply.status === "busy")
+    && fields(reply, 1)) return reply;
+  if (reply.status === "disabled" || reply.status === "unavailable") return reading(binding, reply);
+  throw new Error();
+}
+
+export async function cancelImageDisable(binding: ActivationBinding) {
+  requireImage(binding);
+  const reply = await request(binding, { type: "cancelDisable" });
+  if (!fields(reply, 1) || reply.status !== "cancelledDisable") throw new Error();
+}
+
+export async function disableImage(
+  binding: ActivationBinding, review: DisableReview, exclusiveSession: boolean, preserveData: boolean,
+): Promise<Deactivated> {
+  requireImage(binding);
+  if (exclusiveSession !== true || preserveData !== true || !reviewValid(binding, review, "reviewDisable")) {
+    throw new Error();
+  }
+  const expected = { ...review.package };
+  const reply = await request(binding, {
+    type: "disable",
+    approval: {
+      evidence: { ...expected, confirmation: review.confirmation, confirmed: true },
+      exclusiveSession, preserveData,
+    },
+  });
+  if (!fields(reply, 2) || reply.status !== "deactivated" || !reviewed(binding, reply.package)
+    || !sameModule(expected, reply.package)) throw new Error();
   return reply;
 }

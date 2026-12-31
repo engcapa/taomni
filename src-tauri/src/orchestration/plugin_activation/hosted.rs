@@ -11,7 +11,7 @@ use std::{
     path::{Path, PathBuf},
 };
 
-fn artifact(target: Target) -> VerifiedPackage {
+pub(super) fn artifact(target: Target) -> VerifiedPackage {
     let var = match target {
         Target::Image => "TAOMNI_SIGNED_IMAGE_PACKAGE_DIR",
         Target::Pdf => "TAOMNI_SIGNED_PDF_PACKAGE_DIR",

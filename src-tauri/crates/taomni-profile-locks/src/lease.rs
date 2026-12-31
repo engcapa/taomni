@@ -2,6 +2,8 @@ use std::fs::{File, TryLockError};
 
 use crate::{LeaseError, LeaseKind, PluginSlug, ProfileRoot, WaitControl};
 
+mod identity;
+
 struct FileLease(File);
 
 impl FileLease {

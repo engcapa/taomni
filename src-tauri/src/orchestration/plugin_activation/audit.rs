@@ -15,11 +15,12 @@ pub(super) enum Decision {
 }
 
 impl Decision {
-    fn wire(self) -> &'static str {
+    fn wire(self, intent: Intent) -> &'static str {
         match self {
             Self::Reviewed => "reviewed",
             Self::Cancelled => "cancelled-before-approval",
             Self::Approved => "approved-once",
+            Self::Observed if intent == Intent::DisableImage => "verified-disabled",
             Self::Observed => "verified-enabled",
             Self::Unconfirmed => "outcome-unconfirmed",
         }
@@ -48,18 +49,20 @@ fn append(
     let target = owner.binding.module;
     let id = operation(owner);
     let policy = format!(
-        "person-only.module.enable.v1/{}@{}",
+        "person-only.module.{}.v1/{}@{}",
+        owner.intent.policy(),
         target.slug(),
         target.version()
     );
-    if store.generation() != owner.binding.generation || now <= 0 {
+    if !owner.intent.supports(target) || store.generation() != owner.binding.generation || now <= 0
+    {
         return Err(denied());
     }
     let result = match proof {
         Some(s)
             if d != Decision::Cancelled
                 && target == s.target()
-                && s.enabled() == (d == Decision::Observed) =>
+                && s.enabled() == (owner.intent.before() ^ (d == Decision::Observed)) =>
         {
             s.archive()
         }
@@ -91,10 +94,16 @@ fn append(
     }
     let admissible = match d {
         Decision::Reviewed => previous.is_empty(),
-        Decision::Cancelled => previous.is_empty() || previous == [Decision::Reviewed.wire()],
-        Decision::Approved => previous == [Decision::Reviewed.wire()],
+        Decision::Cancelled => {
+            previous.is_empty() || previous == [Decision::Reviewed.wire(owner.intent)]
+        }
+        Decision::Approved => previous == [Decision::Reviewed.wire(owner.intent)],
         Decision::Observed | Decision::Unconfirmed => {
-            previous == [Decision::Reviewed.wire(), Decision::Approved.wire()]
+            previous
+                == [
+                    Decision::Reviewed.wire(owner.intent),
+                    Decision::Approved.wire(owner.intent),
+                ]
         }
     };
     if !admissible {
@@ -105,7 +114,7 @@ fn append(
         .execute(
             "INSERT INTO audit_log(operation_id, actor, policy, decision, result, created_at)
          VALUES (?1, 'desktop-human', ?2, ?3, ?4, ?5)",
-            params![id, policy, d.wire(), result, now],
+            params![id, policy, d.wire(owner.intent), result, now],
         )
         .map_err(|_| denied())?;
     if count == 1 { Ok(()) } else { Err(denied()) }

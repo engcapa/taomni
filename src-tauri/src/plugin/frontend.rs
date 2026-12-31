@@ -199,6 +199,9 @@ impl PluginRegistry {
                 "frontend version is no longer active; reopen the module".into(),
             ));
         }
+        // Mark before returning a package or releasing the lifecycle gate.
+        // A partially delivered ESM entry may outlive its tab or a registry scan.
+        self.note_image_access(slug);
         let directory = self.active_directory(slug)?;
         let trust = self
             .frontend_trust

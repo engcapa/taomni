@@ -9,6 +9,7 @@ use crate::plugin::{migration::export::MfaMaintenanceError, migration_commit};
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum StartupMode {
     Desktop,
+    ExclusiveModuleReview,
     Headless,
 }
 
@@ -29,6 +30,7 @@ impl From<String> for ProfileStartupError {
 /// Preserve the installed profile's existing desktop/shared, headless/exclusive lock.
 pub(crate) enum ModeLease {
     Desktop { _lease: LegacyDesktopLease },
+    ExclusiveModuleReview { lease: LegacyUpgradeLease },
     Headless { _lease: LegacyUpgradeLease },
 }
 
@@ -39,6 +41,8 @@ impl ModeLease {
             StartupMode::Desktop => {
                 LegacyDesktopLease::try_acquire(&profile).map(|_lease| Self::Desktop { _lease })
             }
+            StartupMode::ExclusiveModuleReview => LegacyUpgradeLease::try_acquire(&profile)
+                .map(|lease| Self::ExclusiveModuleReview { lease }),
             StartupMode::Headless => {
                 LegacyUpgradeLease::try_acquire(&profile).map(|_lease| Self::Headless { _lease })
             }
@@ -64,6 +68,12 @@ pub(crate) struct ProfileRuntimeLeases {
     _mode: ModeLease,
 }
 impl ProfileRuntimeLeases {
+    // This is the final lease acquired after startup recovery. Never upgrade,
+    // downgrade or drop the lock while a desktop or any of its services is live.
+    pub(crate) fn exclusive_module_review(&self, root: &ProfileRoot) -> bool {
+        matches!(&self._mode, ModeLease::ExclusiveModuleReview { lease } if lease.is_current_for(root))
+    }
+
     pub(crate) fn acquire(data: &Path, mode: StartupMode) -> Result<Self, ProfileStartupError> {
         use crate::plugin::migration_mail_provision as mail_upgrade;
 

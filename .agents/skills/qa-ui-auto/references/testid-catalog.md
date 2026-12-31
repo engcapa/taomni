@@ -5214,6 +5214,8 @@
 - `[data-testid="fleet-module-target"]` — interactive [optional] — F-WS-6.fleet-module-target
 - `[data-testid="fleet-module-check"]` — interactive [optional] — F-WS-6.fleet-module-check
 - `[data-testid="fleet-module-review"]` — interactive [optional] — F-WS-6.fleet-module-review
+- `[data-testid="fleet-module-disable-review"]` — interactive [optional] — F-WS-6.fleet-module-disable-review
+- `[data-testid="fleet-module-disable-scope"]` — display [optional] — F-WS-6.fleet-module-disable-scope
 - `[data-testid="fleet-module-status"]` — display [optional] — F-WS-6.fleet-module-status
 - `[data-testid="fleet-module-identity"]` — display [optional] — F-WS-6.fleet-module-identity
 - `[data-testid="fleet-module-digest"]` — display [optional] — F-WS-6.fleet-module-digest
@@ -5221,6 +5223,9 @@
 - `[data-testid="fleet-module-detail"]` — display [optional] — F-WS-6.fleet-module-detail
 - `[data-testid="fleet-module-deadline"]` — display [optional] — F-WS-6.fleet-module-deadline
 - `[data-testid="fleet-module-confirm"]` — interactive [optional] — F-WS-6.fleet-module-confirm
+- `[data-testid="fleet-module-disable-session"]` — interactive [optional] — F-WS-6.fleet-module-disable-session
+- `[data-testid="fleet-module-disable-data"]` — interactive [optional] — F-WS-6.fleet-module-disable-data
+- `[data-testid="fleet-module-disable"]` — interactive [optional] — F-WS-6.fleet-module-disable
 - `[data-testid="fleet-module-cancel"]` — interactive [optional] — F-WS-6.fleet-module-cancel
 - `[data-testid="fleet-module-enable"]` — interactive [optional] — F-WS-6.fleet-module-enable
 - `[data-testid="fleet-rate-toggle"]` — interactive [optional] — F-WS-6.fleet-rate-toggle
