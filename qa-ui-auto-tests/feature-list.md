@@ -17315,6 +17315,10 @@ controls:
   selector: '[data-testid="fleet-limited-hint"]'
   kind: display
   optional: true
+- id: fleet-limited-readmit
+  selector: '[data-testid="fleet-limited-readmit"]'
+  kind: interactive
+  optional: true
 - id: fleet-limited-review
   selector: '[data-testid="fleet-limited-review"]'
   kind: interactive
@@ -25223,6 +25227,8 @@ R217–R220 `TC-AGENT-013`、`TC-AGENT-036` 分别登记私有快照替换、中
 R190–R193 `TC-AGENT-013` 关联实际驻留续租和更换登录的配套 CLI 用例。`TC-AGENT-050`、`TC-AGENT-051`、`TC-AGENT-061` 分别要求独立核对双受众、原审批期限和终端撤权。
 
 R815 的 TC-AGENT-035 R12 要求暂停归档来源的计划后首次读取即显示原限额、已付、预留与未知金额。
+
+R1226–R1230 的 TC-AGENT-276 核对重新加入的一户未用限额、原付款人余额、相差一纳美元、逐项同意失效、取消和缺失回执。真实签发、跨期写入与重新派发待托管。
 
 R1221–R1225 的 TC-AGENT-275 核对 Claude 5 分钟和 1 小时缓存写入。保留旧总数，拒绝拆分不符、跨提供方显示和重复累计。真实账单和升级回执另验。
 

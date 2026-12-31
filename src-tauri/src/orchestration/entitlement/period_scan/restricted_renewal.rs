@@ -50,6 +50,7 @@ pub(in super::super::super) struct Offer {
     predecessor: Option<Previous>,
     until: i64,
     unused: Vec<Unused>,
+    returning: Option<(Unused, Member, String)>,
     ended: Option<Vec<String>>,
     exhausted: Vec<Value>,
     members: Vec<Member>,
@@ -277,6 +278,37 @@ impl Offer {
         } else {
             Vec::new()
         };
+        let returning = if predecessor.as_ref().is_some_and(|p| p.readmit) {
+            let candidate = original.as_ref().ok_or_else(changed)?.readmit(&s, now)?;
+            let (record, member, scope) = &candidate;
+            if !unused.is_empty()
+                || !exhausted.is_empty()
+                || scopes.contains(scope)
+                || rows
+                    .iter()
+                    .any(|row| row["accountAlias"] == record.account_alias)
+                || members.iter().any(|m| m.paid_summary().is_none())
+            {
+                return Err(changed());
+            }
+            total = total.checked_add(member.capacity()?).ok_or_else(invalid)?;
+            until = until.min(record.reset_at_ms);
+            let reference = hex::encode(fingerprint(&json!([
+                "taomni.restricted.consent.readmit.v1",
+                lease.id,
+                snapshot.proof,
+                record,
+                member,
+                terms
+            ])));
+            consents.push(Consent::Readmit {
+                original: record.clone(),
+                reference,
+            });
+            Some(candidate)
+        } else {
+            None
+        };
         if members.is_empty()
             || (members.len() == rows.len()) != predecessor.is_some()
             || limit > total
@@ -316,6 +348,7 @@ impl Offer {
             ended,
             exhausted,
             unused,
+            returning,
             members,
             scopes,
             consents,
@@ -360,6 +393,7 @@ impl Offer {
             || self.predecessor != fresh.predecessor
             || self.members != fresh.members
             || self.unused != fresh.unused
+            || self.returning != fresh.returning
             || self.ended != fresh.ended
             || self.exhausted != fresh.exhausted
             || self.scopes != fresh.scopes
@@ -394,7 +428,14 @@ impl Offer {
                     return Err(changed());
                 }
             }
-            let (approved_members, approved_scopes)=fresh.retained()?;
+            let (mut approved_members, mut approved_scopes)=fresh.retained()?;
+            if let Some(candidate) = &fresh.returning {
+                if &original.as_ref().ok_or_else(changed)?.readmit(s,now)? != candidate {
+                    return Err(changed());
+                }
+                approved_members.push(candidate.1.clone());
+                approved_scopes.push(candidate.2.clone());
+            }
             let human = AuthenticatedPrincipal::desktop_human("main", now);
             let funding = Funding::new(
                 s,
@@ -429,6 +470,11 @@ impl Offer {
                 && original.as_ref().ok_or_else(changed)?.retiring(s,&fresh.scopes,&fresh.members,fresh.retirement()?,now,paid_expiry)?!=fresh.unused {
                 return Err(changed());
             }
+            if let Some(candidate) = &fresh.returning {
+                if &original.as_ref().ok_or_else(changed)?.readmit(s,now_ms())? != candidate {
+                    return Err(changed());
+                }
+            }
             let current = run_budget::status(s, scope)?;
             lease.check(owner)?;
             if now_ms() >= fresh.terms.reset_at_ms
@@ -450,6 +496,9 @@ impl Offer {
                     Retirement::Lapsed => "retireLapsed",
                 };
                 receipt[flag] = json!(true);
+            }
+            if let Some((record,_,_)) = &fresh.returning {
+                receipt["readmittedAccount"] = json!(record.account_alias);
             }
             if !fresh.exhausted.is_empty() {
                 receipt["exhaustedPayers"] = json!(fresh.exhausted);
@@ -562,6 +611,13 @@ pub(in crate::orchestration::billing_receipts::entitlement) fn execute(
             terms,
             ..
         }
+        | Operation::ReadmitUnused {
+            run_id,
+            scope_key,
+            renewal_review,
+            terms,
+            ..
+        }
         | Operation::RecheckGroup {
             run_id,
             scope_key,
@@ -611,6 +667,19 @@ pub(in crate::orchestration::billing_receipts::entitlement) fn execute(
         terms.check(now_ms())?;
         if !batch.valid_total() {
             return Err(changed());
+        }
+        // The account count and prior grant identify a readmission. Do not
+        // issue even a scanning ticket for a different group. Full membership
+        // and account evidence are checked again at review and at settlement.
+        if batch.job.checked == 0
+            && let Some(prior) = batch.predecessor.as_ref().filter(|p| p.readmit)
+        {
+            let store = owner.store_guard()?;
+            lease.check(owner)?;
+            if Stamp::current(&store)? != batch.job.initial {
+                return Err(changed());
+            }
+            prior.read(&store, &batch.job.intent.scope, batch.job.reset, now_ms())?;
         }
         if batch.job.checked < batch.job.total {
             let mut view = batch.job.response("scanning", Some(&lease));

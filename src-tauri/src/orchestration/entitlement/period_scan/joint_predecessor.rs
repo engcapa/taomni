@@ -17,6 +17,7 @@ pub(super) struct Previous {
     // Read-only discovery computes the absent class from the original
     // member evidence. The second, independent scan must name that class.
     expired_roster: bool,
+    pub(super) readmit: bool,
 }
 
 pub(in crate::orchestration::billing_receipts::entitlement) use crate::orchestration::budget_cycles::restricted::Retirement;
@@ -60,6 +61,7 @@ impl Previous {
             paid_expiry: false,
             signed_ends: false,
             expired_roster: false,
+            readmit: false,
         })
     }
 

@@ -9,6 +9,9 @@ use serde::{Deserialize, Serialize};
 use serde_json::json;
 use std::collections::{BTreeMap, BTreeSet};
 
+#[path = "restricted_return.rs"]
+mod returning;
+
 #[derive(Clone, Copy, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub(in crate::orchestration) enum Retirement {
@@ -328,6 +331,8 @@ impl OriginalFunding {
             scope: self.scope.clone(),
             previous: self.previous,
             closing: self.closing,
+            approved: self.approved,
+            group_digest: self.group_digest.clone(),
             members: self
                 .members
                 .iter()

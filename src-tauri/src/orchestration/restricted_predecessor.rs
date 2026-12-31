@@ -15,6 +15,8 @@ pub(in crate::orchestration) struct OriginalFunding {
     scope: String,
     previous: i64,
     closing: i64,
+    approved: i64,
+    group_digest: String,
     members: Vec<Member>,
 }
 
@@ -95,6 +97,8 @@ impl OriginalFunding {
             scope: scope.to_owned(),
             previous: old.previous,
             closing,
+            approved: old.at,
+            group_digest: hash(&old.raw),
             members: grant.members,
         })
     }

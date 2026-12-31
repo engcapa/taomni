@@ -2,6 +2,9 @@
 //! witness and no observed usage. Missing payment alone is not evidence.
 use super::*;
 
+#[path = "subscription_readmit_tests.rs"]
+mod readmit;
+
 fn one_unspent() -> Joint {
     let f = joint(false);
     let n=f.d.owner.store_guard().unwrap().conn.execute(

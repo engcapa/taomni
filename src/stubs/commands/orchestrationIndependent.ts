@@ -241,7 +241,7 @@ export function personalLimitFixture(op: Record<string, unknown>) {
     validUntilMs: Date.UTC(2099, 0, 1), review: "9".repeat(64) };
 }
 
-let limited: { exitingAccounts?: string[]; voluntaryPayers?: string[]; group: boolean; header: Header; terms: { limitNano: string; resetAtMs: number } } | undefined;
+let limited: { returnPayer?: boolean; exitingAccounts?: string[]; voluntaryPayers?: string[]; group: boolean; header: Header; terms: { limitNano: string; resetAtMs: number } } | undefined;
 
 // Model the review only. A signed rollover or managed dispatch requires
 // the real writer and is deliberately unavailable to a browser example.
@@ -254,7 +254,11 @@ export function restrictedFixture(op: Record<string, unknown>, run: Budget, acco
   const retiring = combined || op.type === "recheckUnused" || op.type === "recheckInactive" || op.type === "recheckLapsed";
   if (!combined && retiring && op.type !== retirement()) throw new Error();
   const expired = roster || op.type === "recheckExpiredPayers";
-  if (expired || op.type === "begin" || op.type === "recheck" || op.type === "recheckGroup" || op.type === "recheckSubset" || retiring) {
+  const returnPayer = op.type === "readmitUnused";
+  if (returnPayer && (!new URLSearchParams(location.search).has("returnPayer") || !run.restrictedFunding
+    || op.previousFunding !== run.restrictedFunding.review || op.previousAccounts !== run.restrictedFunding.accounts
+    || op.exitingAccounts !== undefined || op.voluntaryPayers !== undefined)) throw new Error();
+  if (returnPayer || expired || op.type === "begin" || op.type === "recheck" || op.type === "recheckGroup" || op.type === "recheckSubset" || retiring) {
     if (endedPayers() !== (op.includeEndedSubscriptions === true)) throw new Error();
     if (roster !== expiredRoster() || retiring !== new URLSearchParams(location.search).has("unusedLimit")) throw new Error();
     const subset = expired || combined || op.type === "recheckSubset";
@@ -267,7 +271,7 @@ export function restrictedFixture(op: Record<string, unknown>, run: Budget, acco
       || run.carryReview || account.carryReview) throw new Error();
     const terms = op.terms as { limitNano: string; resetAtMs: number };
     const header = { scopeKey: run.scopeKey, target: { runId: op.runId }, renewalReview: run.renewalReview,
-      resetAtMs: run.resetAtMs, checked: 0, turns: op.type === "recheck" || (retiring && !mixed()) ? 1 : threePayers() ? 3 : 2, limit: 1024, ticket: crypto.randomUUID(),
+      resetAtMs: run.resetAtMs, checked: 0, turns: op.type === "recheck" || (returnPayer && op.previousAccounts === 1) || (retiring && !mixed()) ? 1 : threePayers() ? 3 : 2, limit: 1024, ticket: crypto.randomUUID(),
       expiresAtMs: Date.now() + 299_000 };
     const entries = op.exitingAccounts;
     if (exhaustedPayers() && (!subset || !Array.isArray(entries) || !entries.includes("e".repeat(16)))) throw new Error();
@@ -279,18 +283,24 @@ export function restrictedFixture(op: Record<string, unknown>, run: Budget, acco
         : !["1".repeat(16), "e".repeat(16)].includes(entries[0])))) throw new Error();
     const selected = subset ? { exitingAccounts: (entries as string[]).slice(),
       ...(extra ? { voluntaryPayers: (extra as string[]).slice() } : {}) } : {};
-    limited = { ...selected, group: op.type === "recheckGroup" || subset || mixed(), header, terms };
+    limited = { ...selected, returnPayer, group: op.type === "recheckGroup" || subset || mixed()
+      || (returnPayer && op.previousAccounts === 2), header, terms };
     return { ...header, terms, ...selected, ...(combined ? { combinedExit: true } : {}), status: "scanning" };
   }
   if (!limited || op.ticket !== limited.header.ticket) throw new Error();
-  const { header, terms, group, exitingAccounts, voluntaryPayers } = limited;
+  const { header, terms, group, exitingAccounts, voluntaryPayers, returnPayer: limitedReturn } = limited;
   limited = undefined;
   if (op.type === "cancel") return { status: "cancelled", ticket: header.ticket };
   const end = Date.UTC(2098, 6, 1);
   const paid = new URLSearchParams(window.location.search).has("paidLimit");
   const earlier = paid && header.turns === 1 && new URLSearchParams(window.location.search).has("earlierPaid");
+  const extraPayer = limitedReturn ? [{ type: "readmit", reference: "a".repeat(64), original: {
+    accountAlias: "7".repeat(16), issuerAlias: "2".repeat(16), provider: "claude-code",
+    limitNano: "4000000001", resetAtMs: end, sourceReview: "c".repeat(64),
+  } }] : [];
+  const retained = group ? 5000000002n : earlier ? 2000000001n : paid ? 3000000001n : 4000000001n;
   if (op.type !== "advance" || op.checked !== 0 || header.checked !== 0
-    || !/^[1-9]\d{0,17}$/.test(terms.limitNano) || BigInt(terms.limitNano) > (group ? 5000000002n : earlier ? 2000000001n : paid ? 3000000001n : 4000000001n)
+    || !/^[1-9]\d{0,17}$/.test(terms.limitNano) || BigInt(terms.limitNano) > retained + (limitedReturn ? 4000000001n : 0n)
     || terms.resetAtMs > end) throw new Error("Native approval required");
   header.checked = header.turns;
   const capacity = threePayers() && !voluntaryPayers ? 5000000002n
@@ -298,7 +308,7 @@ export function restrictedFixture(op: Record<string, unknown>, run: Budget, acco
   if (exitingAccounts && BigInt(terms.limitNano) > capacity) {
     throw new Error("The retained payer cannot cover this total");
   }
-  limited = { group, header, terms, exitingAccounts, voluntaryPayers };
+  limited = { group, header, terms, exitingAccounts, voluntaryPayers, returnPayer: limitedReturn };
   const view = evidence(header, account, "restricted", group);
   const leaving = view.lapsedAccounts ?? view.inactiveAccounts ?? view.unusedAccounts;
   if (leaving && !mixed()) return { ...header, terms, ...view, status: "review", review: "8".repeat(64),
@@ -320,5 +330,6 @@ export function restrictedFixture(op: Record<string, unknown>, run: Budget, acco
         remainingNano: "2000000001", turns: 1, resetAtMs: end } : paid ? { type: "continue", limitNano: "4000000001",
         settledNano: "1000000000", remainingNano: "3000000001", turns: 1, resetAtMs: end }
         : { type: "include", limitNano: "4000000001", resetAtMs: end }) })),
+    ...extraPayer,
     ...(leaving ? [{ type: departure(), original: leaving[0], reference: "a".repeat(64) }] : [])] };
 }

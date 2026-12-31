@@ -48,6 +48,14 @@ pub(in crate::orchestration::billing_receipts::entitlement) enum Operation {
         previous_accounts: usize,
         terms: Terms,
     },
+    ReadmitUnused {
+        run_id: String,
+        scope_key: String,
+        renewal_review: String,
+        previous_funding: String,
+        previous_accounts: usize,
+        terms: Terms,
+    },
     RecheckGroup {
         run_id: String,
         scope_key: String,
@@ -135,6 +143,8 @@ pub(in crate::orchestration::billing_receipts::entitlement) enum Operation {
         retire_expired_payers: Option<bool>,
         #[serde(default, deserialize_with = "explicit_retirement")]
         combined_exit: Option<bool>,
+        #[serde(default, deserialize_with = "present_review")]
+        readmitted_account: Option<String>,
         consents: Vec<Consent>,
         confirmed: bool,
         restrict_dispatch: bool,
@@ -261,6 +271,21 @@ impl Operation {
                 previous_funding,
                 *previous_accounts,
             )?),
+            Operation::ReadmitUnused {
+                previous_funding,
+                previous_accounts,
+                ..
+            } => {
+                if !(1..=6).contains(previous_accounts) {
+                    return Err(super::invalid());
+                }
+                let mut previous = Previous::confirmed(
+                    previous_funding,
+                    (*previous_accounts > 1).then_some(*previous_accounts),
+                )?;
+                previous.readmit = true;
+                Some(previous)
+            }
             Operation::RecheckGroup {
                 previous_funding,
                 previous_accounts,
@@ -294,6 +319,7 @@ impl Offer {
             retire_lapsed,
             retire_expired_payers,
             combined_exit,
+            readmitted_account,
             ..
         } = op
         else {
@@ -301,7 +327,8 @@ impl Offer {
         };
         let previous = self.predecessor.as_ref();
         let retire = previous.and_then(Previous::retirement);
-        retire.is_some() == !self.unused.is_empty()
+        readmitted_account.as_ref() == self.returning.as_ref().map(|(r, _, _)| &r.account_alias)
+            && retire.is_some() == !self.unused.is_empty()
             && previous_funding.as_ref() == previous.map(|p| &p.review)
             && *previous_accounts == previous.and_then(Previous::group)
             && *retire_unused == (retire == Some(Retirement::Unused)).then_some(true)
