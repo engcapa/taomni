@@ -230,20 +230,20 @@ impl Scan<'_> {
                                     self.now,
                                 )
                             } else {
-                                Some(
-                                    parse_codex_jsonl_entry(
-                                        &val,
-                                        self.account,
-                                        &fid,
-                                        generation,
-                                        state.line_no,
-                                        &mut state,
-                                        self.now,
-                                    )
-                                    .into_iter()
-                                    .map(|input| (input, Basis::Total.into()))
-                                    .collect(),
+                                parse_codex_jsonl_entry(
+                                    &val,
+                                    self.account,
+                                    &fid,
+                                    generation,
+                                    state.line_no,
+                                    &mut state,
+                                    self.now,
                                 )
+                                .map(|rows| {
+                                    rows.into_iter()
+                                        .map(|input| (input, Basis::Total.into()))
+                                        .collect()
+                                })
                             };
                             if let Some(rows) = parsed {
                                 records.extend(rows);

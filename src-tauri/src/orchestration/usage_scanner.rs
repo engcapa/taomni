@@ -31,6 +31,8 @@ pub(super) struct CodexCumulativeCursor {
     pub(super) line_no: usize,
     #[serde(default)]
     pub(super) boundary: Option<String>,
+    #[serde(default)]
+    history: super::usage_codex::History,
 }
 
 /// Direct caller used by offline unit fixtures. The desktop service routes
@@ -203,13 +205,18 @@ pub(super) fn parse_codex_jsonl_entry(
     line_no: usize,
     cur: &mut CodexCumulativeCursor,
     fallback_ts: i64,
-) -> Vec<CanonicalUsageInput> {
+) -> Option<Vec<CanonicalUsageInput>> {
+    if matches!(
+        val.get("type").and_then(Value::as_str),
+        Some("session_meta" | "turn_context" | "token_usage_record")
+    ) {
+        return cur.history.ingest(val, account_scope);
+    }
     if val
         .get("copied_from_fork")
-        .and_then(Value::as_bool)
-        .unwrap_or(false)
+        .map_or(Some(false), Value::as_bool)?
     {
-        return vec![];
+        return Some(Vec::new());
     }
     let session_id = val
         .get("session_id")
@@ -227,50 +234,20 @@ pub(super) fn parse_codex_jsonl_entry(
         .and_then(Value::as_i64)
         .unwrap_or(fallback_ts);
 
-    // Case 1: explicit response_id request record.
-    if let Some(resp_id) = val.get("response_id").and_then(Value::as_str) {
-        let u = val.get("usage").unwrap_or(val);
-        let input = u.get("input_tokens").and_then(Value::as_u64).unwrap_or(0);
-        let cached = u
-            .get("cached_input_tokens")
-            .and_then(Value::as_u64)
-            .unwrap_or(0);
-        let output = u.get("output_tokens").and_then(Value::as_u64).unwrap_or(0);
-        let reasoning = u
-            .get("reasoning_output_tokens")
-            .and_then(Value::as_u64)
-            .unwrap_or(0);
-        return vec![CanonicalUsageInput {
-            record_key: format!("codex:{account_scope}:{session_id}:{resp_id}"),
-            source_kind: "codex_jsonl".into(),
-            provider_instance: "codex".into(),
-            account_scope: account_scope.to_string(),
-            model,
-            session_id,
-            turn_id: val
-                .get("turn_id")
-                .and_then(Value::as_str)
-                .map(ToOwned::to_owned),
-            request_id: Some(resp_id.to_string()),
-            dispatch_id: None,
-            category: "primary".into(),
-            non_cached_input: input.saturating_sub(cached),
-            cache_read: cached,
-            cache_write_5m: 0,
-            cache_write_1h: 0,
-            output,
-            reasoning,
-            usage_quality: "confirmed".into(),
-            reported_cost_nano: None,
+    if val.get("response_id").is_some() {
+        return Some(vec![super::usage_codex::explicit(
+            val,
+            account_scope,
+            &session_id,
+            &model,
             observed_at_ms,
-            correction_reason: None,
-        }];
+        )?]);
     }
 
     // Case 2: cumulative token_count snapshot.
     if val.get("type").and_then(Value::as_str) == Some("token_count") {
         let Some(total) = val.pointer("/info/total_token_usage") else {
-            return vec![];
+            return Some(Vec::new());
         };
         let t_in = total
             .get("input_tokens")
@@ -313,12 +290,12 @@ pub(super) fn parse_codex_jsonl_entry(
             cur.last_output = t_out;
             cur.last_reasoning = t_reas;
             if di == 0 && do_ == 0 {
-                return vec![];
+                return Some(Vec::new());
             }
             (di, dc, do_, dr, "confirmed")
         };
 
-        return vec![CanonicalUsageInput {
+        return Some(vec![CanonicalUsageInput {
             record_key: format!("codex-cum:{account_scope}:{file_id}:g{generation}:{line_no}"),
             source_kind: "codex_jsonl".into(),
             provider_instance: "codex".into(),
@@ -339,9 +316,9 @@ pub(super) fn parse_codex_jsonl_entry(
             reported_cost_nano: None,
             observed_at_ms,
             correction_reason: (quality == "ambiguous").then(|| "cumulative_reset".into()),
-        }];
+        }]);
     }
-    vec![]
+    Some(Vec::new())
 }
 
 #[cfg(test)]

@@ -251,3 +251,33 @@ it("rejects an inflated, already estimated or doubly classified service gap", ()
   expect(verifiedUsage({ ...gap, estimatedRecords: 1 }, request)).toBe(false);
   expect(verifiedUsage({ ...gap, pricingGapCount: 0 }, request)).toBe(false);
 });
+
+it("shows only one Codex response after rejecting a stale source and never bills reasoning twice", async () => {
+  window.history.replaceState({}, "", "/?fleetFixture=usage-calendar&codexUsage=response");
+  render(<AgentsPlatformView />);
+  fireEvent.click(await screen.findByTestId("fleet-tab-usage"));
+  await screen.findByTestId("usage-calendar-window");
+  select("codex_jsonl");
+  expect(await screen.findByTestId("usage-calendar-error")).toHaveTextContent("could not be verified");
+  expect(screen.queryByText("gpt-5-codex")).toBeNull();
+  expect(screen.queryByText("claude-sonnet-4")).toBeNull();
+  fireEvent.click(id("calendar-retry"));
+  await screen.findByText("gpt-5-codex");
+  expect(id("week")).toHaveTextContent("110");
+  expect(within(id("input-tokens")).getByText("0")).toBeInTheDocument();
+  expect(within(id("cached-tokens")).getByText("40")).toBeInTheDocument();
+  expect(within(id("cache-write")).getByText("60")).toBeInTheDocument();
+  expect(within(id("output-tokens")).getByText("10")).toBeInTheDocument();
+  expect(id("cache-lifetimes")).toHaveTextContent("Unknown duration 60");
+  expect(id("meter-evidence")).toHaveTextContent("Reasoning included in output 5");
+  expect(screen.queryByTestId("usage-messages-coverage")).toBeNull();
+  expect(id("total-usd")).toHaveTextContent("—");
+  fireEvent.click(id("range-92d"));
+  await waitFor(() => expect(sent().at(-1).params).toEqual({ ...query, source: "codex_jsonl", calendarDays: 92 }));
+  await screen.findByText("gpt-5-codex");
+  expect(id("week")).toHaveTextContent("110");
+  select("claude_jsonl");
+  await screen.findByText("claude-sonnet-4");
+  expect(screen.queryByText("gpt-5-codex")).toBeNull();
+  expect(id("cache-lifetimes")).toHaveTextContent("Unknown duration 0");
+});

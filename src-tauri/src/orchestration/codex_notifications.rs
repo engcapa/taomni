@@ -73,26 +73,9 @@ pub(super) fn handle_codex_notification(
                 .pointer("/tokenUsage/last")
                 .or_else(|| params.get("usage"))
             {
-                let input = u
-                    .get("inputTokens")
-                    .or_else(|| u.get("input_tokens"))
-                    .and_then(Value::as_u64)
-                    .unwrap_or(0);
-                let cached = u
-                    .get("cachedInputTokens")
-                    .or_else(|| u.get("cached_input_tokens"))
-                    .and_then(Value::as_u64)
-                    .unwrap_or(0);
-                let output = u
-                    .get("outputTokens")
-                    .or_else(|| u.get("output_tokens"))
-                    .and_then(Value::as_u64)
-                    .unwrap_or(0);
-                let reasoning = u
-                    .get("reasoningOutputTokens")
-                    .or_else(|| u.get("reasoning_output_tokens"))
-                    .and_then(Value::as_u64)
-                    .unwrap_or(0);
+                let Some(usage) = crate::orchestration::usage_codex::Channels::parse(u) else {
+                    return;
+                };
                 let provider_request_id = params
                     .get("responseId")
                     .or_else(|| params.get("response_id"))
@@ -122,11 +105,11 @@ pub(super) fn handle_codex_notification(
                     epoch,
                     gen_id,
                     AdapterEvent::UsageObserved {
-                        input: input.saturating_sub(cached),
-                        cache_read: cached,
-                        cache_write: 0,
-                        output,
-                        reasoning,
+                        input: usage.input,
+                        cache_read: usage.read,
+                        cache_write: usage.write,
+                        output: usage.output,
+                        reasoning: usage.reasoning,
                         model,
                         provider_request_id,
                         provider_message_id: None,

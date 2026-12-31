@@ -214,6 +214,7 @@ mod supervisor_launch;
 mod supervisor_lease;
 pub mod supervisor_loop;
 pub mod usage;
+mod usage_codex;
 pub(crate) mod usage_import;
 pub mod usage_ledger;
 mod usage_pricing_cmd;

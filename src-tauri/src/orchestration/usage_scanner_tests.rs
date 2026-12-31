@@ -221,3 +221,183 @@ fn cr17_persists_codex_line_no_across_incremental_scans_rotation_and_reconciles_
         .unwrap();
     assert_eq!(rt_remaining, 0);
 }
+
+fn rollout(thread: &str, response: &str) -> serde_json::Value {
+    serde_json::json!({"timestamp":"2026-01-01T00:00:00Z","type":"token_usage_record",
+        "payload":{"thread_id":thread,"session_id":"process","turn_id":"turn","response_id":response,
+            "model":"gpt-5-codex","usage":{"input_tokens":100,"cached_input_tokens":40,
+                "cache_write_input_tokens":60,"output_tokens":10,"reasoning_output_tokens":5,"total_tokens":110},
+            "turn_token_usage":{"input_tokens":2000,"output_tokens":300},
+            "thread_token_usage":{"input_tokens":8000,"output_tokens":900}}})
+}
+
+const ROLLOUT_NOW: i64 = 1_767_225_605_000;
+fn scan_rollouts(
+    store: &mut OrchestrationStore,
+    path: &std::path::Path,
+    scope: &str,
+) -> ScanReport {
+    scan_authorized_directory(
+        store,
+        path,
+        scope,
+        "auto",
+        &AtomicBool::new(false),
+        ROLLOUT_NOW,
+    )
+    .unwrap()
+}
+
+#[test]
+fn r1371_incremental_context_includes_only_model_and_ids_even_with_partial_response() {
+    let dir = tempfile::tempdir().unwrap();
+    let log = dir.path().join("rollout.jsonl");
+    let mut store = OrchestrationStore::open_in_memory("gen-usage").unwrap();
+    let mut entry = rollout("thread", "resp_1");
+    entry["payload"]["model"] = Value::Null;
+    let raw = entry.to_string();
+    let context = serde_json::json!({"type":"turn_context","payload":{"turn_id":"turn","model":"gpt-5-codex",
+        "cwd":"/private","instructions":"private","tools":[{"name":"private"}]}});
+    std::fs::write(
+        &log,
+        format!(
+            "{}\n{}\n{}",
+            r#"{"type":"session_meta","payload":{"id":"thread"}}"#,
+            context,
+            &raw[..120]
+        ),
+    )
+    .unwrap();
+    let first = scan_rollouts(&mut store, dir.path(), "acct");
+    assert_eq!(
+        (first.partial_lines_deferred, first.records_upserted),
+        (1, 0)
+    );
+    let cursor: String = store
+        .conn
+        .query_row(
+            "SELECT last_cumulative_json FROM usage_scan_cursors",
+            [],
+            |r| r.get(0),
+        )
+        .unwrap();
+    assert!(cursor.contains("gpt-5-codex"));
+    assert!(!cursor.contains("private"));
+    let mut file = std::fs::OpenOptions::new().append(true).open(&log).unwrap();
+    writeln!(file, "{}", &raw[120..]).unwrap();
+    drop(file);
+    let second = scan_rollouts(&mut store, dir.path(), "acct");
+    assert_eq!(
+        (
+            second.partial_lines_deferred,
+            second.records_upserted,
+            second.malformed_lines_skipped
+        ),
+        (0, 1, 0)
+    );
+    assert_eq!(
+        scan_rollouts(&mut store, dir.path(), "acct").records_upserted,
+        0
+    );
+    let summary = store
+        .query_usage_summary(None, None, None, 0, ROLLOUT_NOW)
+        .unwrap();
+    assert_eq!(summary.total_tokens, 110);
+    assert_eq!(summary.total_reasoning, 5);
+    assert_eq!(summary.total_non_cached_input, 0);
+    assert_eq!(summary.total_cache_read, 40);
+    assert_eq!(summary.total_cache_write_unclassified, 60);
+    assert_eq!(summary.total_cache_write_one_hour, 0);
+}
+
+#[test]
+fn r1371_live_then_confirmed_and_duplicate_files_reconcile_within_one_account_only() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut store = OrchestrationStore::open_in_memory("gen-usage").unwrap();
+    let entry = rollout("thread", "resp_1");
+    let mut provisional = parse_codex_jsonl_entry(
+        &entry,
+        "acct",
+        "file",
+        1,
+        1,
+        &mut Default::default(),
+        ROLLOUT_NOW,
+    )
+    .unwrap()
+    .remove(0);
+    provisional.source_kind = "realtime_provisional".into();
+    provisional.usage_quality = "provisional".into();
+    provisional.record_key = "rt:dispatch:resp_1".into();
+    provisional.dispatch_id = Some("dispatch".into());
+    store
+        .upsert_canonical_usage(&provisional, ROLLOUT_NOW)
+        .unwrap();
+    for name in ["primary.jsonl", "copy.jsonl"] {
+        std::fs::write(dir.path().join(name), format!("{entry}\n")).unwrap();
+    }
+    assert_eq!(
+        scan_rollouts(&mut store, dir.path(), "acct").malformed_lines_skipped,
+        0
+    );
+    let counts:(i64,i64)=store.conn.query_row(
+        "SELECT COUNT(*),SUM(source_kind='codex_jsonl' AND usage_quality='confirmed' AND dispatch_id='dispatch'
+        AND turn_id='turn' AND session_id='thread' AND request_id='resp_1') FROM usage_records",[],
+        |r|Ok((r.get(0)?,r.get(1)?))).unwrap();
+    assert_eq!(counts, (1, 1));
+    assert_eq!(
+        store
+            .query_usage_summary(None, None, None, 0, ROLLOUT_NOW)
+            .unwrap()
+            .total_tokens,
+        110
+    );
+    scan_rollouts(&mut store, dir.path(), "other");
+    assert_eq!(
+        store
+            .query_usage_summary(None, None, None, 0, ROLLOUT_NOW)
+            .unwrap()
+            .total_tokens,
+        220
+    );
+    let assigned:i64=store.conn.query_row("SELECT COUNT(*) FROM usage_records WHERE account_scope='other' AND dispatch_id IS NOT NULL",[],|r|r.get(0)).unwrap();
+    assert_eq!(assigned, 0);
+}
+
+#[test]
+fn r1371_bad_response_does_not_poison_later_rows_or_promote_a_fork_parent() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut store = OrchestrationStore::open_in_memory("gen-usage").unwrap();
+    let mut wrong = rollout("child", "bad");
+    wrong["payload"]["usage"]["cached_input_tokens"] = serde_json::json!(101);
+    let mut bad_id = rollout("child", "bad");
+    bad_id["payload"]["response_id"] = Value::Null;
+    let meta = serde_json::json!({"type":"session_meta","payload":{"id":"child","forked_from_id":"original"}});
+    std::fs::write(
+        dir.path().join("fork.jsonl"),
+        format!(
+            "{meta}\n{}\n{wrong}\n{bad_id}\n{}\n{}\n",
+            rollout("original", "copied"),
+            rollout("child", "resp_1"),
+            rollout("child", "resp_2")
+        ),
+    )
+    .unwrap();
+    let report = scan_rollouts(&mut store, dir.path(), "acct");
+    assert_eq!(
+        (report.records_upserted, report.malformed_lines_skipped),
+        (2, 2)
+    );
+    let report = scan_rollouts(&mut store, dir.path(), "acct");
+    assert_eq!(
+        (report.records_upserted, report.malformed_lines_skipped),
+        (0, 0)
+    );
+    assert_eq!(
+        store
+            .query_usage_summary(None, None, None, 0, ROLLOUT_NOW)
+            .unwrap()
+            .total_tokens,
+        220
+    );
+}

@@ -157,5 +157,29 @@ export function calendarFixture(params: Record<string, unknown>, state: { calend
       estimatedNanoUsd: nano, estimatedDisplayUsd: usd, pricingGaps: priced ? 0 : 1,
     }],
     bySource: empty ? [] : [{ source, records, totalTokens: 47900 }],
+    ...(requested === "codex_jsonl" && new URLSearchParams(location.search).get("codexUsage") === "response"
+      ? codexResponseFixture(iso(now), attribution ? String(params.generation) : null) : {}),
+  };
+}
+
+// One confirmed response. Cache reads and writes consume input, and the
+// reasoning count already belongs to the ten output tokens.
+function codexResponseFixture(date: string, generation: string | null): Partial<UsageSummaryReport> {
+  return {
+    totalNonCachedInput: 0, totalCacheRead: 40, totalCacheWrite: 60, totalCacheWriteUnclassified: 60,
+    totalOutput: 10, totalReasoning: 5, totalTokens: 110, pricingGapCount: 1,
+    dailyBuckets: [{
+      date, nonCachedInput: 0, cacheRead: 40, cacheWrite: 60,
+      output: 10, reasoning: 5, totalTokens: 110, estimatedNanoUsd: "0",
+    }],
+    byModel: [{
+      model: "gpt-5-codex", records: 1, totalTokens: 110,
+      estimatedNanoUsd: "0", estimatedDisplayUsd: "0.0000", pricingGaps: 1,
+    }],
+    bySource: [{ source: "codex_jsonl", records: 1, totalTokens: 110 }],
+    ...(generation ? { dispatchAttribution: {
+      generation, linkedRecords: 0, linkedTokens: 0, unassignedRecords: 1, unassignedTokens: 110,
+      disputedRecords: 0, disputedTokens: 0,
+    } } : {}),
   };
 }
