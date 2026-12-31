@@ -2,7 +2,7 @@
 
 2026-12-31 · TASK-02A / 02B · **G-CEF-01 BLOCKED**
 
-本轮在 `dccc8375f` 基础上开发。系统报告 Windows 11 专业版 x64 build 26300，AMD Radeon Graphics。记录只覆盖本地编译、单测和静态检查。未启动 CEF、安装或签名插件、改变证书信任或执行原生用例。没有 Windows 10、实际显卡、系统输入或网页访问的通过结论。
+本轮在 `dccc8375f` 基础上开发。系统报告 Windows 11 专业版 x64 build 26300，AMD Radeon Graphics。最初的 SDK 构建仅覆盖本地编译、单测和静态检查。后续经授权进行[签名离屏对照](#2026-12-31-首轮签名和空白帧对照)和[离线工作台验证](embedded-surface.md#windows-签名工作台的首次完整离线运行)。Windows 10、系统级输入和实际联网仍未验收。
 
 ## SDK 和构建
 
@@ -91,3 +91,44 @@ python "$windows/candidate.py" $cache --cef 156 --compile-only
 第 24 组直接 D3D11 的空白对照关闭了 Graphite，516 毫秒时仍出现第二次 GPU 启动。`ee8ec7ba1` 的[签名工作台](embedded-surface.md#windows-签名工作台的首次完整离线运行)在标准容器和 D3D11On12 下首次完整通过。随后在同一提交第 25 组重建独立 SDK 安装包，使用相同图形配置。第一次冷启动在 500 毫秒再次请求 GPU，初始进程以 0xC0000409 退出，控制器终止该组。已校验安装文件、清理进程、恢复容器并卸载。通过与失败分别保留。直接 D3D11 的诊断栈不能替代本次调用栈，跨包稳定性仍未通过。
 
 默认关闭的 Windows 正式引擎保留直接 D3D11 和 LPAC 默认值。仅 158 可由原生启动方在显式标准容器实验中选择 D3D11On12。标准容器要求独立的图形验证回调，校验目标后端并拒绝重复启动。只有收到网络服务应答且监管方确认 GPU 后才能绑定会话，运行期间持续检查。Windows 视图使用不透明白色背景。此代码走引擎链接与单元检查，工作台 QA 启动的仍是隔离探针。
+
+### 两条 ANGLE 路径的异常位置
+
+在同一台 Windows 11 主机上，使用 [CEF 158 对应的 DLL 与发布符号](windows-network-startup.md#定位崩溃) 复核两次 SDK 诊断。第 17 组使用当时的直接 D3D11 配置，第 26 组使用 D3D11On12。每次仅观察本次 Job 中的 GPU 子进程。异常观察器会影响时序，两个样本都不计入启动或签名验收。
+
+| 组 | ANGLE 创建设备时的调用路径 | engine.json SHA-256 |
+| --- | --- | --- |
+| 17 | `libcef+0x78ca36` → `d3d11.dll` → `amdxx64.dll+0xb5df6` | `b1cf76047c852aa49cd0a1e68915e9dcda161efb814eaf63a725757b6abff516` |
+| 26 | `libcef+0x78cfad` → `libcef+0x6027f6c` → `d3d12.dll` → `D3D12Core.dll` → `amdxc64.dll+0x1bdaa1` | `31d11fe0e8e4b66a35eb039275a9124ffa94ce2ff0e3097621da0b19b4d070f9` |
+
+两个栈都经过 [Renderer11::initializeD3DDevice](https://github.com/google/angle/blob/5325970247c108762b103c803fda46d81ce23c67/src/libANGLE/renderer/d3d/d3d11/Renderer11.cpp#L962-L973)。第 26 组还经过 [callD3D11On12CreateDevice](https://github.com/google/angle/blob/5325970247c108762b103c803fda46d81ce23c67/src/libANGLE/renderer/d3d/d3d11/Renderer11.cpp#L815-L841)。两条路径进入同一版本的 `amdihk64.dll` 后，连续六个栈帧的偏移相同，最终在 `+0x15510` 以 `0xC0000409`、参数 5 快速失败。本机该文件的描述为 Radeon Settings: Host Service。第 26 组在 422 毫秒请求启动 GPU，641 毫秒再次请求，未取得首帧。容器和运行目录均已清理。
+
+这些记录解释了为何更换图形后端仍可能在首帧前退出。参数 5 表示无效参数类别，无法据此识别具体输入或责任方。第 25 组没有采集异常栈，不能仅凭退出码断言三组原因相同。本机保留 `qa-ui-auto-report/_local/bv2-windows-radeon-symbols.log`，SHA-256 为 `313784dbf2752190aed5df21fd8a1653b0311820213f337a557ab6324f42a322`。
+
+### 隔离目录长度对照
+
+在本机对原版 SDK 的 `network-ac-osr` 做额外诊断。使用 Windows 已存在的短文件名，逐一确认 8 个环境变量在改写前后解析为相同的本次私有目录。路径长度从 122–135 缩短到 68–78 个字符。没有更改可执行文件路径、用户数据目录参数、沙箱、访问权限或系统短文件名配置。该包装脚本仅用于定位，未加入产品或签名验收流程。
+
+| 组及冷启动 | 结果 | engine.json SHA-256 |
+| --- | --- | --- |
+| 27-1 | 609 毫秒首帧，5 次应答，6 个进程正常退出 | `49ba2e573c39f493aaab3b704370c98f64af7f28267e9a7de3b542cb88759abe` |
+| 27-2 | 594 毫秒首帧，5 次应答，6 个进程正常退出 | `5579defd7022a2d6b66d5590be541cfd44be44492cf0f4056990cbadc12ac581` |
+| 27-3 | 547 毫秒再次请求启动 GPU，无首帧 | `3875661144e6f81ea239f803cae37e942b3afb104626c619f44921b83297b872` |
+| 28-1 | 独立安装，531 毫秒再次请求启动 GPU，无首帧 | `d2ea771d4572a479901c7f5a91f53ef20d4a266e6deb01d764de28fa5c9c546d` |
+
+两个失败样本中初始 GPU 进程均以 `0xC0000409` 退出。控制器在第 28 组首次失败后停止，未执行原计划的后两个样本。两组已退出并卸载，容器状态已恢复。缩短这些环境变量中的路径未能消除间歇性退出，保留原有目录配置。
+
+### 两条 Direct3D 路径的独立硬件对照
+
+在 VS 2022 x64 开发环境中，从仓库根目录运行下列 [CTest](../../qa-ui-auto-tests/native/browser-v2/graphics/CMakeLists.txt)。默认只构建原有 D3D11 检查。显式启用第二项后，另一个程序使用 [D3D11On12CreateDevice](https://learn.microsoft.com/en-us/windows/win32/api/d3d11on12/nf-d3d11on12-d3d11on12createdevice) 和直接命令队列。程序核对 D3D12 设备实际选择的适配器、互操作接口、纹理像素与设备状态，不允许软件适配器。两个进程串行执行，均不启动 CEF。
+
+```powershell
+$out = "qa-ui-auto-report/_local/bv2-dual-device"
+cmake -S qa-ui-auto-tests/native/browser-v2/graphics -B $out -G "Visual Studio 17 2022" -A x64 -DTAO_CHECK_D3D11_ON_12=ON
+cmake --build $out --config Release
+ctest --test-dir $out -C Release --no-tests=error --output-on-failure -V
+```
+
+本机默认配置 1 项通过，双后端配置 2 项通过。已复核默认程序的导入表不含 D3D12。随后使用 [Windows QA 私有环境](../../qa-ui-auto-tests/native/browser-v2/windows/startup_policy.py) 的独立目录，逐次交换两个程序的执行顺序，各启动 8 次。16 次均返回 0，功能级别 11.1，分别读回 800 × 500 红、白两帧，每帧核对 400000 个像素。16 次均在读回后看到本进程已加载 `amdihk64.dll`。本机记录 `qa-ui-auto-report/_local/bv2-dual-private.log` 的 SHA-256 为 `6380a46428cb93dbb959fac636df6a91f5220709099354a02554940571fbd839`。
+
+这说明本机能独立完成两种图形路径的绘制。该对照未使用 ANGLE、Chromium GPU 沙箱或工作台，不能判定 CEF 的稳定性。仅加载该模块也不足以复现崩溃。
