@@ -611,3 +611,35 @@ X11 软件合成对照需要首先连接显示服务器。OSR 仅用 headless Oz
 窗口尺寸来自 Taomni 主窗。未证明网页显示、输入、普通 GPU 路径或站点隔离。回执中 `fixtureReleased` 与 `sandboxGatePassed` 均为 false。保留前两次拒绝记录，不将本轮的安装器与早前的 SDK 联合复核混用。
 
 Browser 工作区补测 `linux-r123-ws/run-20261230-231245-979274057` 的 TC-WS-070 通过，性能阈值未改动。
+
+### 2026-12-31 · Intel HD 530 上的 CEF 158 隔离空白页复测
+
+基线 `5247079b8`，最终观察器 `a74063122`。Linux x86_64，内核
+6.14.0-37-generic，X11，Mesa 25.2.8，i915。通过代理取得的 Linux minimal
+归档为 339,832,832 字节，归档和 libcef.so 的 SHA-256 均匹配 distribution.py。
+在本机使用独立 QA 空白页测试程序，未运行产品桌面或完整 TC-BV2-011。
+每次启动使用全新目录、私有 procfs、隔离网络和只读运行树。三份运行树分别
+用临时 QA 密钥签名并复核，未放行文档。以下为原始 JSON 的 SHA-256。
+
+| 回执 | SHA-256 | 结果 |
+| --- | --- | --- |
+| baseline.json | `0aa097be0ead723964de56df2cda464735284d127933e6a27cedc23b65a832d0` | 原始观察器报告宿主机有设备，但隔离环境未挂入节点。第二次 GPU 启动请求触发拒绝，清理后退出码 -9。 |
+| cpu-roles.json | `54335c4d3557509702b8f024dff6881d6630ccbf05590f91cc16bcc7a3f15fb0` | CPU 权限对照，网络守护进程三次读取参数均失败。 |
+| cpu-final.json | `c362eec7accca771df37b007dda2181472c3bbc451d596397ab6e3c1ab8a1571` | CPU 权限对照，12、13、13 个进程，首轮进程表有变化。三次心跳后正常关闭，退出码 0，清理前无残留。 |
+| mesa-final.json | `f709235892c64bac7b41a74eac55e320770538480d0dc0587e2b6a31659dddff` | 原签名 ANGLE GL，无法打开默认 X 显示。 |
+| mesa-surface-final.json | `1465c83cb61c10dc0a606e8210b6b32f8ac0120c144a995f4b5ecd072501437c` | 临时独立签名的 GL-EGL 对照，指定 surfaceless 和 iris，无法获取系统 EGL 显示。未改默认驱动。 |
+
+固定离线 DNS 参数 `--host-resolver-rules=MAP * ~NOTFOUND` 在守护进程中是一个
+参数。现在按原始 NUL 边界核对，并逐字比较子进程标题。CPU 对照三轮均能核对
+两个守护进程的 pidfd、派生关系和独立服务命名空间。两组 broker 候选均与各自
+服务共享命名空间，顺序包套接字分属父子两端。仍不能证明 broker 身份。
+三轮均确认 zygote 的嵌套关系。init 无能力，工作进程保留 CAP_SYS_ADMIN，
+两者都只有一层附加过滤。保留原有拒绝条件。两份硬件复测的失败现场也见到
+该能力，但缺少完整的 renderer 证据。
+
+两次硬件复测均挂入 renderD128 和该设备的只读 sysfs 信息，未传递宿主桌面
+凭据。无窗口客户端使用 headless Ozone。两次均在首帧前收到重复 GPU 启动请求，
+清理前各有 10 个进程，强制清理后均为 0。未取得三次连续的同一 DRM 客户端
+渲染时间增量。CPU 空白帧不计入硬件结果。X11、XWayland 和 Wayland 各三轮
+桌面冷启动与正常退出均未执行。此次只改 Linux QA 观察与回归测试，未改变产品
+工作流或 TC-BV2-011 准入要求。
