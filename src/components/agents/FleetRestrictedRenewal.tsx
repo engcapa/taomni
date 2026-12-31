@@ -174,7 +174,9 @@ export function FleetRestrictedRenewal({ subset, voluntary, generation, source, 
       for (;;) {
         const page = await inspectRestricted(generation, selected, cursor);
         if (!current(id)) {
-          void cancelRestricted(generation, page.progress.ticket).catch(() => {});
+          // Cleanup owns the cursor's ticket. Only a late first page
+          // can introduce a ticket that was unknown when we left.
+          if (!cursor) void cancelRestricted(generation, page.progress.ticket).catch(() => {});
           return;
         }
         ticket.current = page.progress.ticket;
@@ -214,10 +216,8 @@ export function FleetRestrictedRenewal({ subset, voluntary, generation, source, 
     setStage({ step: "scanning", progress: offer });
     try {
       const reduced = await narrowRestricted(generation, review.selected, offer, names);
-      if (!current(id)) {
-        void cancelRestricted(generation, reduced.ticket).catch(() => {});
-        return;
-      }
+      // Narrowing preserves the original ticket already owned by revoke().
+      if (!current(id)) return;
       setStage({ ...review, offer: reduced });
     } catch {
       if (current(id)) {

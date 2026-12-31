@@ -324,3 +324,32 @@ it("rechecks the Vault epoch before transmitting the replacement", async () => {
   absent("direct-done");
   expect(calls().at(-1).type).toBe("cancel");
 });
+
+it.each(["begin", "advance"])("releases a stale %s ticket exactly once across relock and delayed delivery", async (hold) => {
+  await entry();
+  let release!: () => void;
+  const gate = new Promise<void>((resolve) => { release = resolve; });
+  let received = "";
+  invoke.mockImplementation(async (cmd, args) => {
+    const reply = await invokeOrchestration(cmd, args);
+    const action = args?.request?.action;
+    if (action?.type === "independentLimit" && action.operation.type === hold) {
+      received = (reply as { result: { ticket: string } }).result.ticket;
+      await gate;
+    }
+    return reply;
+  });
+  click("direct-open-2");
+  edit("direct-amount", "2.5");
+  edit("direct-date", deadline);
+  click("direct-check");
+  await waitFor(() => expect(received).toBeTruthy());
+  act(() => {
+    vault.setState({ transitionPending: true });
+    vault.setState({ transitionPending: false });
+  });
+  await act(async () => release());
+  expect(calls().filter((op) => op.type === "cancel")).toEqual([{ type: "cancel", ticket: received }]);
+  absent("direct-terms");
+  expect(writes()).toHaveLength(0);
+});

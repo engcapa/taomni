@@ -710,6 +710,11 @@ verification:
     reason: Verify a separate unused-policy withdrawal and audit. Repeat after a same-value edit, a reservation, signed correction,
       Vault change, lost acknowledgement, snapshot restore and competing actor. No other budget, settled charge, warning or provider
       credential may be removed.
+  - check: Release the personal review on an interrupted permission or Vault change
+    method: external
+    reason: In the original main window withdraw the grant and restore it before the next paint during the first page,
+      the next page and the owner dialog. Retain a redacted ticket trace and verify one cancellation request per pending
+      ticket, no second page after withdrawal and no limit change. An unrelated grant must preserve the intended selection.
 ui_standard:
 - UI-A11Y-01
 - UI-A11Y-02

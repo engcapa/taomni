@@ -179,7 +179,7 @@ it("never opens a policy on an internal gap, an ambiguous issuer, duplicate poli
 });
 
 it("keeps changed evidence or stale authoritative account status out of the account page", async () => {
-  for (const mode of ["changed", "stale"]) {
+  for (const mode of ["changed", "stale", "earlier"]) {
     await open(mode);
     await choose();
     await ready("independent-error");
@@ -212,6 +212,109 @@ it("hides the entry outside the main window and clears choices on a Vault or own
   expect(absent("account-period-scope")).toBeNull();
   act(() => vault.setState({ state: "unlocked" }));
   expect(absent("independent-destination")).toBeNull();
+  expect(writes()).toHaveLength(0);
+});
+
+it.each([accountKey, target.scopeKey])("rejects an earlier request's otherwise exact %s readback", async (stale) => {
+  await open();
+  const reads: string[] = [];
+  invoke.mockImplementation(async (cmd, args) => {
+    const reply = await invokeOrchestration(cmd, args);
+    if (args?.request?.command !== "budget.status") return reply;
+    const key = args.request.params.scopeKey;
+    reads.push(key);
+    return key === stale ? { ...reply as object, requestId: "earlier" } : reply;
+  });
+  await choose();
+  await waitFor(() => expect(absent("independent-error") || absent("independent-destination")).toBeTruthy());
+  expect(absent("independent-destination")).toBeNull();
+  expect(el("independent-error")).toBeVisible();
+  expect(reads).toEqual(stale === accountKey ? [accountKey] : [accountKey, target.scopeKey]);
+  expect(el("budget-target")).toHaveValue("run");
+  expect(writes()).toHaveLength(0);
+});
+
+function interrupt(reason: string) {
+  const { capabilities, subscriptionId, runs, tasks } = fleet.getState();
+  if (reason === "Vault") {
+    vault.setState({ transitionPending: true });
+    vault.setState({ transitionPending: false });
+  } else if (reason === "subscription") {
+    fleet.setState({ subscriptionId: "other" });
+    fleet.setState({ subscriptionId });
+  } else if (reason === "visibility") {
+    const hidden = vi.spyOn(document, "hidden", "get").mockReturnValue(true);
+    document.dispatchEvent(new Event("visibilitychange"));
+    hidden.mockRestore();
+    document.dispatchEvent(new Event("visibilitychange"));
+  } else if (reason === "task") {
+    fleet.setState({ tasks: [...tasks, ...tasks] });
+    fleet.setState({ tasks });
+  } else if (reason === "run") {
+    fleet.setState({ runs: [...runs, ...runs] });
+    fleet.setState({ runs });
+  } else {
+    expect(capabilities).toContain(reason);
+    fleet.setState({ capabilities: capabilities.filter((cap) => cap !== reason) });
+    fleet.setState({ capabilities });
+  }
+}
+
+const interruptions = ["Vault", "subscription", "visibility", "task", "run", "run.tools", "billing.independentPeriods"];
+it.each(interruptions)("retires a selected account on transient loss of %s before another click", async (reason) => {
+  await open();
+  click("independent-read");
+  fireEvent.click(await ready("independent-choice-2"));
+  const old = el("independent-open");
+  const ticket = actions().at(-1).ticket;
+  act(() => {
+    interrupt(reason);
+    old.click();
+  });
+  expect(actions().filter((op) => op.type === "select")).toHaveLength(0);
+  expect(actions().filter((op) => op.type === "cancel")).toEqual([{ type: "cancel", ticket }]);
+  expect(absent("independent-result")).toBeNull();
+  expect(absent("independent-destination")).toBeNull();
+  expect(writes()).toHaveLength(0);
+  await choose();
+  await ready("independent-destination");
+});
+
+it("requires the independent grant to survive an in-flight read and the subsequent account form", async () => {
+  await open();
+  let release!: () => void;
+  const gate = new Promise<void>((resolve) => { release = resolve; });
+  const reads: string[] = [];
+  invoke.mockImplementation(async (cmd, args) => {
+    if (args?.request?.command === "budget.status") {
+      reads.push(args.request.params.scopeKey);
+      if (args.request.params.scopeKey === accountKey) await gate;
+    }
+    return invokeOrchestration(cmd, args);
+  });
+  await choose();
+  await waitFor(() => expect(reads).toEqual([accountKey]));
+  act(() => interrupt("billing.independentPeriods"));
+  await act(async () => release());
+  expect(reads).toEqual([accountKey]);
+  expect(absent("independent-destination")).toBeNull();
+  await choose();
+  await ready("independent-destination");
+  change("limit", "4");
+  act(() => interrupt("billing.accountRollover"));
+  expect(el("budget-target")).toHaveValue("run");
+  expect(el("limit")).toHaveValue("");
+  expect(absent("independent-destination")).toBeNull();
+  expect(writes()).toHaveLength(0);
+});
+
+it("keeps the selected account through unrelated changes and grant reordering", async () => {
+  await open();
+  click("independent-read");
+  fireEvent.click(await ready("independent-choice-2"));
+  act(() => fleet.setState({ capabilities: [...fleet.getState().capabilities].reverse().concat("other") }));
+  click("independent-open");
+  await ready("independent-destination");
   expect(writes()).toHaveLength(0);
 });
 
@@ -288,4 +391,30 @@ it("offers no partial output on malformed, absent or over-limit histories", asyn
     cleanup();
     fleet.setState(fleet.getInitialState(), true);
   }
+});
+
+it.each(["begin", "advance"])("releases a stale %s ticket exactly once across relock and delayed delivery", async (hold) => {
+  await open();
+  let release!: () => void;
+  const gate = new Promise<void>((resolve) => { release = resolve; });
+  let received = "";
+  invoke.mockImplementation(async (cmd, args) => {
+    const reply = await invokeOrchestration(cmd, args);
+    const action = args?.request?.action;
+    if (action?.type === "independentPeriods" && action.operation.type === hold) {
+      received = (reply as { result: { ticket: string } }).result.ticket;
+      await gate;
+    }
+    return reply;
+  });
+  click("independent-read");
+  await waitFor(() => expect(received).toBeTruthy());
+  act(() => {
+    vault.setState({ transitionPending: true });
+    vault.setState({ transitionPending: false });
+  });
+  await act(async () => release());
+  expect(actions().filter((op) => op.type === "cancel")).toEqual([{ type: "cancel", ticket: received }]);
+  expect(absent("independent-result")).toBeNull();
+  expect(writes()).toHaveLength(0);
 });

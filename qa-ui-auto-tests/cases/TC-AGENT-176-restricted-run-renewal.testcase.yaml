@@ -621,6 +621,11 @@ verification:
     method: external
     reason: Check rollback after audit rejection, unknown responses, actor recovery, shared financing, generation changes and restored
       backups. Block dispatch until verified, retain old usage and separately verify actual metering with authorized fixtures.
+  - check: Retire a reviewed funding group even after immediate reauthorization
+    method: external
+    reason: Revoke and restore the original joint permission before the next render during the owner dialog. Try the old
+      confirmation in that turn. Check that no funding operation is issued and any unused ticket is released once,
+      including delayed first and subsequent pages. Read the original budget and compare its settlement and membership.
 ui_standard:
 - UI-A11Y-01
 - UI-A11Y-02

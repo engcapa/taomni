@@ -223,6 +223,21 @@ it.each(["window", "subscription", "lock", "capability", "hidden"])("withdraws t
   expect(calls().at(-1)?.type).toBe("cancel");
 });
 
+it("retires the joint decision if renewal permission returns before the next render", async () => {
+  await approveGroup();
+  const old = confirm();
+  const { capabilities } = fleet.getState();
+  await act(async () => {
+    fleet.setState({ capabilities: capabilities.filter((cap) => cap !== "billing.restrictedGroup") });
+    fleet.setState({ capabilities });
+    old.click();
+  });
+  expect(writes()).toHaveLength(0);
+  absent("limited-apply");
+  absent("independent-result");
+  expect(calls().at(-1)?.type).toBe("cancel");
+});
+
 it("does not offer a restricted renewal for an unresolved charge", async () => {
   await entry("restricted", true);
   absent("limited-open");
@@ -596,4 +611,33 @@ it.each(["missing", "wrong", "reduced"])("blocks a %s group receipt even with th
   expect(await ready("tools-error")).toHaveTextContent("could not be verified");
   absent("limited-active");
   expect(writes()).toHaveLength(1);
+});
+
+it.each(["begin", "advance"])("releases a stale %s ticket exactly once across relock and delayed delivery", async (hold) => {
+  await entry();
+  let release!: () => void;
+  const gate = new Promise<void>((resolve) => { release = resolve; });
+  let received = "";
+  invoke.mockImplementation(async (cmd, args) => {
+    const reply = await invokeOrchestration(cmd, args);
+    const action = args?.request?.action;
+    if (action?.type === "restrictedRenewal" && action.operation.type === hold) {
+      received = (reply as { result: { ticket: string } }).result.ticket;
+      await gate;
+    }
+    return reply;
+  });
+  click("limited-open");
+  edit("limited-amount", "3.000000001");
+  edit("limited-end", deadline);
+  click("limited-review");
+  await waitFor(() => expect(received).toBeTruthy());
+  act(() => {
+    vault.setState({ transitionPending: true });
+    vault.setState({ transitionPending: false });
+  });
+  await act(async () => release());
+  expect(calls().filter((op) => op.type === "cancel")).toEqual([{ type: "cancel", ticket: received }]);
+  absent("limited-summary");
+  expect(writes()).toHaveLength(0);
 });

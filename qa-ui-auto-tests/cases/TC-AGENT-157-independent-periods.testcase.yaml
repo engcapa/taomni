@@ -243,6 +243,26 @@ steps:
 - click: '[data-testid="fleet-tools-close"]'
 - assert_focus_on: '[data-testid="fleet-run-tools"]'
 - assert_no_runtime_errors: null
+- open: ${cfg.app.base_url}/?fleetFixture=budget-renewal&signedCycle=sources-mismatch&periodWindows=1&localPeriod=1&accountPeriod=1&independentPeriods=earlier
+- click: '[data-testid="home-open-agents"]'
+- click: '[data-testid="fleet-task-item-T-141"]'
+- click: '[data-testid="fleet-run-tools"]'
+- click: '[data-testid="fleet-budget-read"]'
+- click: '[data-testid="fleet-independent-read"]'
+- wait_for: '[data-testid="fleet-independent-result"]'
+- assert_not_visible: '[data-testid="fleet-independent-choice-1"]'
+- assert_disabled: '[data-testid="fleet-independent-open"]'
+- press:
+    selector: '[data-testid="fleet-independent-choice-2"]'
+    key: Space
+- assert_enabled: '[data-testid="fleet-independent-open"]'
+- click: '[data-testid="fleet-independent-open"]'
+- wait_for: '[data-testid="fleet-independent-error"]'
+- assert_not_visible: '[data-testid="fleet-independent-open"]'
+- assert_not_visible: '[data-testid="fleet-independent-destination"]'
+- click: '[data-testid="fleet-tools-close"]'
+- assert_focus_on: '[data-testid="fleet-run-tools"]'
+- assert_no_runtime_errors: null
 verification:
   review: reviewed
   requirements:
@@ -749,6 +769,61 @@ verification:
     - 172
     - 174
     - 175
+  - id: R9
+    requirement: Reject a correct account snapshot attached to an earlier request.
+    ui_standard:
+    - UI-BTN-01
+    - UI-BTN-03
+    - UI-BTN-04
+    - UI-DLG-04
+    - UI-DLG-06
+    - UI-I18N-01
+    - UI-KEY-01
+    - UI-A11Y-01
+    - UI-A11Y-02
+    - UI-FOC-02
+    - UI-PAT-06
+    - UI-CHK-01
+    - UI-CHK-03
+    actions:
+    - 176
+    - 177
+    - 178
+    - 179
+    - 180
+    - 181
+    - 185
+    - 187
+    - 191
+    checkpoints:
+    - step: 182
+      expectation: Use a complete initial statement history.
+    - step: 183
+      expectation: An ended report never presents a renewal choice.
+    - step: 184
+      expectation: No default account is selected.
+    - step: 186
+      expectation: Only the current, uniquely funded account can be rechecked.
+    - step: 188
+      expectation: Reject the mismatched request even when the account, review and reset time all agree.
+    - step: 189
+      expectation: No account handoff can be chosen.
+    - step: 190
+      expectation: The source budget stays in place.
+    - step: 192
+      expectation: Restore focus to the run tools opener.
+    - step: 193
+      expectation: No runtime error occurred in the workflow.
+    results:
+    - 182
+    - 183
+    - 184
+    - 186
+    - 188
+    - 189
+    - 190
+    - 192
+    - 193
   visual:
   - check: Main-window navigation, separate account consent and precise UTC boundaries
     method: manual
@@ -769,6 +844,12 @@ verification:
       after restart, ledger update during paging and separate holder consent. Confirm the subsequent account receipt by reading
       the account and the run. Verify that a new dispatch still respects the original expired run ceiling and all pending
       holds. No provider renewal, transfer of credit or external action is authorized by this browser case.
+  - check: Check both readbacks and transient withdrawal
+    method: external
+    reason: Hold the account response, revoke and restore the subscription or account rollover capability before repaint.
+      Confirm the run is not read again and the old selection cannot open a policy. Repeat during the subsequent run read.
+      Check each request ID separately, including an earlier run receipt with unchanged amounts. Review again from scratch.
+      Revoke during the destination form and verify that its amount and consent disappear.
 ui_standard:
 - UI-A11Y-01
 - UI-A11Y-02

@@ -123,7 +123,9 @@ export function FleetIndependentLimit({ generation, account, source, turns, live
       for (;;) {
         const page = await reviewLimit(generation, request, cursor);
         if (!current(id)) {
-          void cancelLimit(generation, page.progress.ticket).catch(() => {});
+          // Cleanup owns the cursor's ticket. Only a late first page
+          // can introduce a ticket that was unknown when we left.
+          if (!cursor) void cancelLimit(generation, page.progress.ticket).catch(() => {});
           return;
         }
         ticket.current = page.progress.ticket;

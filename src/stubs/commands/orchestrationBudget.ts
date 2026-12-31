@@ -443,7 +443,7 @@ export function handleBudgetRenewalFixture(command: string, params: Record<strin
           settledNano: "1750000000", increaseNano: "750000000" } },
         renewalReview: "5".repeat(64) });
     }
-    return { ok: true, requestId, result };
+    return { ok: true, requestId: params.scopeKey === accountKey && independentMode() === "earlier" ? "earlier" : requestId, result };
   }
 
   // Model only the explicit renewal wire, not ordinary policy writes or any
