@@ -1696,6 +1696,7 @@ cases:
 - TC-BV2-WIN-001
 - TC-BV2-012
 - TC-BV2-018
+- TC-BV2-021
 - TC-BV2-SETTINGS-STATE-001
 - TC-BV2-027
 - TC-BV2-AGENT-OFF-001
@@ -1724,6 +1725,7 @@ cases:
 - TC-BROWSER-017
 - TC-UIC-DLG-core-html-preference-reset
 - TC-UIC-DLG-browser-local-proxy
+- TC-UIC-DLG-bv2-proxy-editor
 - TC-UIC-041-core-proxy-editing
 - TC-UIC-DLG-core-html-external-link
 - TC-UIC-DLG-core-web-link-reset

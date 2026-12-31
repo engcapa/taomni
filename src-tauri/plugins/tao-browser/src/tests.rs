@@ -501,3 +501,36 @@ fn original_response_cannot_resume_or_publish_before_verification() {
     ready.publish(&root.join("out"), |_| Ok(())).unwrap();
     assert_eq!(fs::read(root.join("out")).unwrap(), b"original");
 }
+
+#[test]
+fn resetting_an_identity_only_forgets_its_own_proxy_and_cannot_restore_a_stale_draft() {
+    let (dir, mut session) = setup();
+    apply(
+        &mut session,
+        json!({"action":"saveProxy","kind":"http","host":"original.test","port":8080}),
+    );
+    apply(&mut session, json!({"action":"create","name":"Other"}));
+    let other = session.settings.profile.identities[1].id.clone();
+    let mut change_other = change(
+        &session,
+        json!({"action":"saveProxy","kind":"http","host":"other.test","port":8081}),
+    );
+    change_other["identityId"] = json!(other);
+    session
+        .handle("browser/edit", change_other, || Ok(()))
+        .unwrap();
+    let stale = change(&session, json!({"action":"network","mode":"custom"}));
+    apply(&mut session, json!({"action":"resetNetwork"}));
+    assert!(session.handle("browser/edit", stale, || Ok(())).is_err());
+    let reopened = Session::open(&dir.path().canonicalize().unwrap()).unwrap();
+    let main = &reopened.settings.profile.default_id;
+    assert_eq!(reopened.state()["settings"]["custom"][main], Value::Null);
+    assert_eq!(
+        reopened.state()["settings"]["custom"][other]["host"],
+        "other.test"
+    );
+    assert!(matches!(
+        reopened.settings.profile.identities[0].preferences.network,
+        Network::Direct
+    ));
+}

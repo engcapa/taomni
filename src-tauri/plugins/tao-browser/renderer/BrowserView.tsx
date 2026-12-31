@@ -70,7 +70,7 @@ export default function BrowserView({ api, active, settingsSection }: {
               consumed={(failed) => { setExpired(failed); setInbox((queue) => queue.slice(1)); }} />
           </div>)}
       </div>}
-      {group !== "pages" && <section>
+      {active && group !== "pages" && <section>
         <Settings {...panel} group={group} key={[group, panel.identity.id, panel.state.revision].join("/")} />
       </section>}
     </fieldset>}

@@ -54,6 +54,7 @@ pub(crate) enum Edit {
     Network {
         mode: Mode,
     },
+    ResetNetwork,
     SaveProxy {
         kind: ProxyKind,
         host: String,
@@ -240,6 +241,10 @@ impl Settings {
                     Mode::App => Network::Application,
                     Mode::Custom => self.custom.get(id).cloned().unwrap_or(Network::Reconfigure),
                 }
+            }
+            Edit::ResetNetwork => {
+                self.custom.remove(id);
+                i.preferences.network = Network::Direct;
             }
             Edit::SaveProxy { kind, host, port } => {
                 let route = manual(kind, &host, port)?;

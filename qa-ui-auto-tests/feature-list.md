@@ -21866,6 +21866,24 @@ controls:
   - id: bv2-private
     selector: '[data-testid="bv2-private"]'
     kind: interactive
+  - id: bv2-proxy-edit
+    selector: '[data-testid="bv2-proxy-edit"]'
+    kind: interactive
+  - id: bv2-proxy-host
+    selector: '[data-testid="bv2-proxy-host"]'
+    kind: interactive
+  - id: bv2-proxy-port
+    selector: '[data-testid="bv2-proxy-port"]'
+    kind: interactive
+  - id: bv2-proxy-save
+    selector: '[data-testid="bv2-proxy-save"]'
+    kind: interactive
+  - id: bv2-proxy-cancel
+    selector: '[data-testid="bv2-proxy-cancel"]'
+    kind: interactive
+  - id: bv2-proxy-reset
+    selector: '[data-testid="bv2-proxy-reset"]'
+    kind: interactive
   - id: bv2-proxy-mode
     selector: '[data-testid="bv2-proxy-mode"]'
     kind: interactive
@@ -21884,6 +21902,12 @@ controls:
   - id: web-link-dialog-plugin
     selector: '[data-testid="web-link-dialog-plugin"]'
     kind: interactive
+  - id: bv2-proxy-editor
+    selector: '[data-testid="bv2-proxy-editor"]'
+    kind: display
+  - id: bv2-proxy-editor-modal
+    selector: '[data-testid="bv2-proxy-editor"][role="dialog"][aria-modal="true"]'
+    kind: display
   - id: bv2-control
     selector: '[data-testid="bv2-control"]'
     kind: display
@@ -23746,6 +23770,7 @@ TC-BROWSER-063 checks six remaining Browser groups, one offline HTML entry under
 TC-BV2-012 (F-BROWSER-1, F-Modules-1) pairs a signed offline surface in the QA workspace. Check invalid pairing, document address restrictions, visible canvas pixels, tab ownership and focus return on exit.
 
 TC-BV2-018 (F-BROWSER-1, F-Modules-1) checks the optional browser control renderer, direct identity defaults, private drafts, settings discovery and disable recovery without running CEF.
+TC-BV2-021 and TC-UIC-DLG-bv2-proxy-editor cover the identity proxy editor, draft preservation, local reset, keyboard focus and direct-mode confirmation. Native route activation is still blocked.
 
 TC-BV2-WIN-001 (F-BROWSER-1, F-Modules-1) pairs a Windows Core-only restart with separately signed CEF OSR evidence. Require the isolated LPAC startup directory, one network and GPU process, D3D11 selection, the blank and document buffers, and a changed frame after a fixed CEF click and key. OS input and workbench embedding remain separate checks.
 

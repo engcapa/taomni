@@ -3,7 +3,8 @@ import { Button } from "../../../crates/taomni-plugin-api/frontend/ui/Button";
 import { ConfirmDialog } from "../../../crates/taomni-plugin-api/frontend/ui/ConfirmDialog";
 import { ThemedSelect } from "../../../crates/taomni-plugin-api/frontend/ui/ThemedSelect";
 import { Downloads } from "./Downloads";
-import type { Panel, Proxy, Selector, Startup, Translate } from "./control";
+import { Network } from "./Network";
+import type { Panel, Selector, Startup, Translate } from "./control";
 
 export function groups(t: Translate) {
   return {
@@ -101,42 +102,6 @@ function Identities(props: Panel) {
         ]} />
     </label>
     <Rules {...props} />
-  </>;
-}
-
-function Network({ identity, state, save, t }: Panel) {
-  const route = identity.preferences.network;
-  const saved = state.settings.custom[identity.id];
-  const mode = route.mode === "direct" ? "none" : route.mode === "application" ? "app" : "custom";
-  const [kind, setKind] = useState<Proxy["kind"]>(saved?.kind ?? "http");
-  const [host, setHost] = useState(saved?.host ?? "");
-  const [port, setPort] = useState(saved?.port.toString() ?? "");
-  return <>
-    <ThemedSelect<"none" | "app" | "custom"> testId="bv2-proxy-mode" label={t("Saved route", "已保存出口")}
-      value={mode} onChange={(next) => void save({ action: "network", mode: next })} options={[
-        { value: "none", label: t("Direct", "直连") },
-        { value: "app", label: t("Follow application proxy", "跟随应用代理") },
-        { value: "custom", label: t("Independent proxy", "独立代理") },
-      ]} />
-    {mode === "custom" && <>
-      {route.mode === "reconfigure" && <p role="status">{t("Unconfigured. Connections blocked.", "未配置，已阻止连接。")}</p>}
-      <div className="tb-row">
-        <ThemedSelect label={t("Protocol", "类型")} value={kind} onChange={setKind} options={[
-          { value: "http", label: "HTTP CONNECT" }, { value: "socks5", label: "SOCKS5" },
-        ]} />
-        <label>{t("Host", "主机")}<input value={host} onChange={(e) => setHost(e.target.value)} /></label>
-        <label>{t("Port", "端口")}<input value={port} inputMode="numeric" maxLength={5} onChange={(e) => setPort(e.target.value)} /></label>
-      </div>
-      <div className="tb-row">
-        <Button disabled={!host.trim() || !/^[0-9]+$/.test(port) || +port < 1 || +port > 65535}
-          onClick={() => void save({ action: "saveProxy", kind, host, port: +port })}>{t("Save proxy", "保存代理")}</Button>
-        <Button onClick={() => {
-          setHost(saved?.host ?? ""); setPort(saved?.port.toString() ?? ""); setKind(saved?.kind ?? "http");
-        }}>{t("Reset draft", "撤销编辑")}</Button>
-      </div>
-    </>}
-    <p>{t("Connections and proxy tests are blocked until verification. No direct fallback.",
-      "安全验收前，联网与代理测试均已阻止。代理失败不会回退直连。")}</p>
   </>;
 }
 

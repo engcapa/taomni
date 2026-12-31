@@ -103,3 +103,34 @@ it("closes a late page if its tab was switched during native open", async () => 
   expect(field.value).toBe("");
   expect(screen.queryByRole("alert")).toBeNull();
 });
+
+it("keeps a canceled proxy draft, surfaces save failure and confirms private direct mode", async () => {
+  const current = state();
+  current.settings.profile.identities[0].preferences.network = { mode: "reconfigure" };
+  const invoke = vi.fn().mockResolvedValueOnce(current).mockRejectedValueOnce(Error("browser-write-failed"));
+  const api = { invoke };
+  const view = render(<BrowserView active api={api} />);
+  fireEvent.click(await screen.findByTestId("bv2-private"));
+  expect(screen.getByTestId("confirm-dialog-message").textContent).toContain("directly");
+  fireEvent.click(screen.getByTestId("confirm-dialog-cancel"));
+  expect(screen.queryByText(/Private ·/)).toBeNull();
+  fireEvent.click(screen.getByTestId("bv2-browser-network"));
+  fireEvent.click(screen.getByTestId("bv2-proxy-edit"));
+  const host = screen.getByTestId("bv2-proxy-host") as HTMLInputElement;
+  expect(document.activeElement).toBe(host);
+  fireEvent.change(host, { target: { value: "proxy.test" } });
+  fireEvent.change(screen.getByTestId("bv2-proxy-port"), { target: { value: "65536" } });
+  expect((screen.getByTestId("bv2-proxy-save") as HTMLButtonElement).disabled).toBe(true);
+  fireEvent.change(screen.getByTestId("bv2-proxy-port"), { target: { value: "8080" } });
+  fireEvent.click(screen.getByTestId("bv2-proxy-cancel"));
+  fireEvent.click(screen.getByTestId("confirm-dialog-cancel"));
+  expect(host.value).toBe("proxy.test");
+  fireEvent.click(screen.getByTestId("bv2-proxy-save"));
+  expect(await screen.findByText(/Review the draft/)).toBeTruthy();
+  expect(host.value).toBe("proxy.test");
+  expect(invoke.mock.calls[1][1]).toMatchObject({ identityId: "main", revision: 4, edit: {
+    action: "saveProxy", kind: "http", host: "proxy.test", port: 8080,
+  } });
+  view.rerender(<BrowserView active={false} api={api} />);
+  expect(screen.queryByTestId("bv2-proxy-editor")).toBeNull();
+});

@@ -58,6 +58,10 @@ export function browserControlPreview(command: string, payload: unknown, values:
       item.preferences.network = edit.mode === "custom" ? state.settings.custom[item.id] ?? { mode: "reconfigure" } :
         { mode: edit.mode === "app" ? "application" : "direct" };
       break;
+    case "resetNetwork":
+      delete state.settings.custom[item.id];
+      item.preferences.network = { mode: "direct" };
+      break;
     case "saveProxy":
       item.preferences.network = { mode: "manual", kind: edit.kind, host: edit.host, port: edit.port };
       state.settings.custom[item.id] = item.preferences.network;

@@ -1,4 +1,5 @@
 import { useEffect, useId, useRef, useState, type KeyboardEvent } from "react";
+import { ConfirmDialog } from "../../../crates/taomni-plugin-api/frontend/ui/ConfirmDialog";
 import { Button } from "../../../crates/taomni-plugin-api/frontend/ui/Button";
 import { SectionTabs, sectionTab } from "../../../crates/taomni-plugin-api/frontend/ui/SectionTabs";
 import type { Api, Panel, Preview, Destination } from "./control";
@@ -12,6 +13,8 @@ export function Workbench({ api, active, t, identity, state, save, busy, destina
 }) {
   const [tabs, setTabs] = useState<Tab[]>([{ id: 0, draft: "" }]);
   const [selected, select] = useState(0);
+  const [privateRevision, setPrivateRevision] = useState<number>();
+  useEffect(() => { setPrivateRevision(undefined); }, [active, state.revision]);
   const [resolving, setResolving] = useState(false);
   const sequence = useRef(0);
   const workspace = useId();
@@ -168,11 +171,20 @@ export function Workbench({ api, active, t, identity, state, save, busy, destina
         </Button>)}
       </SectionTabs>
       <Button disabled={tabs.length >= 32} onClick={() => add()} data-testid="bv2-new-tab">{t("New tab", "新标签页")}</Button>
-      <Button disabled={tabs.length >= 32} onClick={() => add(true)} data-testid="bv2-private">
+      <Button disabled={tabs.length >= 32} onClick={() => {
+        if (identity.preferences.network.mode === "direct") add(true);
+        else setPrivateRevision(state.revision);
+      }} data-testid="bv2-private">
         {t("Private tab · Direct", "无痕标签 · 直连")}
       </Button>
       <Button onClick={close}>{t("Close tab", "关闭标签")}</Button>
     </div>
+    {privateRevision === state.revision && <ConfirmDialog title={t("Open a private tab?", "新建无痕标签？")}
+      message={t("The new tab will connect directly. It will start blank without this identity’s proxy.",
+        "新标签将使用直连，不继承当前身份的代理或网址。")}
+      cancelLabel={t("Cancel", "取消")} confirmLabel={t("Open blank tab", "打开空白标签")}
+      onCancel={() => setPrivateRevision(undefined)}
+      onConfirm={() => { setPrivateRevision(undefined); add(true); }} />}
     <div className="tb-row">
       <input ref={input} aria-label={t("Address or search", "地址或搜索词")} data-testid="bv2-address"
         autoComplete="off" spellCheck={false} maxLength={8192} value={current.draft}

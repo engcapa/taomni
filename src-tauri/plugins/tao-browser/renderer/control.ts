@@ -38,7 +38,7 @@ export type State = {
 export type Edit =
   | { action: "create" | "rename"; name: string }
   | { action: "enable" | "showCompleted"; enabled: boolean }
-  | { action: "remove" | "setDefault" | "clearBookmarks" }
+  | { action: "remove" | "setDefault" | "clearBookmarks" | "resetNetwork" }
   | { action: "startup"; mode: Startup }
   | { action: "search"; template: string }
   | { action: "network"; mode: "none" | "app" | "custom" }

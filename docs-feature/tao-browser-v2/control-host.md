@@ -37,4 +37,6 @@
 
 [TC-BV2-018](../../qa-ui-auto-tests/cases/TC-BV2-018-settings-plugin.testcase.yaml) 覆盖默认关闭时的渲染器入口、设置和标签。UI-INP-02、UI-TAB-02、UI-TAB-05、UI-FOC-02、UI-FBK-04 对应步骤见用例。页面工作区聚焦时，Windows 和 Linux 使用 Ctrl+L/T/W，macOS 使用 Command+L/T/W，分别选中地址、新建标签、关闭标签。组词中不触发。尚无操作系统菜单加速键送达证据。
 
+[TC-BV2-021](../../qa-ui-auto-tests/cases/TC-BV2-021-proxy-editor.testcase.yaml) 和 TC-UIC-DLG-bv2-proxy-editor 覆盖独立代理草稿、确认、重置范围与焦点循环。普通身份选择代理后，切入默认直连的无痕标签需要再次确认。此操作不复制地址、代理配置或凭据。未接入 Vault 时不提供口令编辑。
+
 TC-BV2-012 与 TC-BV2-WIN-001 需要独立签名的 surface 和 Windows 运行环境。尚未执行托管 QA、真实下载、签名安装或跨进程测试。后续验收须按任务卡补足原生及失败恢复用例。
