@@ -124,3 +124,33 @@ it.each(["subscription", "preset", "lock", "permission", "window", "switch", "di
     if (reason !== "switch") expect(submit()).toBeDisabled();
   },
 );
+
+it("explains the launch checks before optional verification and keeps permission separate", async () => {
+  const submitPlan = enter();
+  const notice = screen.getByTestId("fleet-pty-program");
+  expect(notice).toHaveTextContent("verified read-only copies");
+  expect(notice).toHaveTextContent("private terminal cannot be opened");
+  expect(notice).toHaveTextContent("launch stops");
+  expect(invoke).not.toHaveBeenCalled();
+  fireEvent.click(check());
+  await waitFor(() => expect(status()).toHaveTextContent("Both files matched"));
+  expect(notice).toHaveTextContent("verified read-only copies");
+  expect(status()).toHaveTextContent("still need to be tested");
+  expect(submitPlan).not.toHaveBeenCalled();
+  set("agent", "Claude Code");
+  expect(screen.queryByText(/verified read-only copies/)).toBeNull();
+});
+
+it("retains the Chinese launch warning on a failed companion lookup", async () => {
+  setLocale("zh-CN");
+  invoke.mockResolvedValueOnce({ ...response, status: "cliMismatch" });
+  const submitPlan = enter();
+  fireEvent.click(check());
+  await waitFor(() => expect(status()).toHaveTextContent("无法核验配套 CLI"));
+  const notice = screen.getByTestId("fleet-pty-program");
+  expect(notice).toHaveTextContent("只读副本");
+  expect(notice).toHaveTextContent("无法打开专用终端");
+  expect(notice).toHaveTextContent("检查文件后重试");
+  expect(submit()).toBeDisabled();
+  expect(submitPlan).not.toHaveBeenCalled();
+});

@@ -1,0 +1,325 @@
+id: TC-AGENT-281
+title: Explain Linux private terminal launch requirements and withhold unchecked access
+description: Review launch conditions with both a match and a failure. Browser results are disposable and cannot establish OS isolation.
+modes:
+- browser
+covers:
+- F-WS-6
+fixtures:
+- reset_db
+tags:
+- p0
+- agents
+- regression
+timeout_sec: 180
+steps:
+- open: ${cfg.app.base_url}/?fleetFixture=pty-review&program=
+- vault_first_run: qa-agent-281
+- wait_for: '[data-testid="welcome-panel"]'
+- click: '[data-testid="home-open-agents"]'
+- wait_for: '[data-testid="fleet-task-item-T-141"]'
+- click: '[data-testid="agents-dispatch-open"]'
+- wait_for: '[data-testid="fleet-new-run-modal"]'
+- assert_not_visible: '[data-testid="fleet-pty-program-check"]'
+- fill:
+    selector: '[data-testid="fleet-new-run-project"]'
+    value: example
+- fill:
+    selector: '[data-testid="fleet-new-run-objective"]'
+    value: Explain the public example
+- select_option:
+    selector: '[data-testid="fleet-new-run-agent"]'
+    value: pty:aider
+- assert_text:
+    selector: '[data-testid="fleet-pty-program"]'
+    contains: without running them
+- assert_text:
+    selector: '[data-testid="fleet-pty-program"]'
+    contains: again at launch
+- assert_not_visible: '[data-testid="fleet-pty-program-status"]'
+- assert_disabled: '[data-testid="fleet-new-run-scope"]'
+- assert_enabled: '[data-testid="fleet-new-run-submit"]'
+- assert_text:
+    selector: '[data-testid="fleet-pty-program"]'
+    contains: verified read-only copies
+- assert_text:
+    selector: '[data-testid="fleet-pty-program"]'
+    contains: private terminal cannot be opened
+- assert_text:
+    selector: '[data-testid="fleet-pty-program"]'
+    contains: Check the files and try again
+- press:
+    selector: '[data-testid="fleet-pty-program-check"]'
+    key: Enter
+- assert_text:
+    selector: '[data-testid="fleet-pty-program-status"]'
+    contains: Both files matched
+- assert_text:
+    selector: '[data-testid="fleet-pty-program-status"]'
+    contains: still need to be tested
+- assert_text:
+    selector: '[data-testid="fleet-pty-program"]'
+    contains: launch stops
+- assert_focus_on: '[data-testid="fleet-pty-program-check"]'
+- press:
+    selector: '[data-testid="fleet-new-run-submit"]'
+    key: Enter
+- wait_for: '[data-testid="fleet-approve-pty"]'
+- assert_disabled: '[data-testid="fleet-plan-approve"]'
+- press:
+    selector: '[data-testid="fleet-plan-cancel"]'
+    key: Enter
+- assert_not_visible: '[data-testid="fleet-approve-pty"]'
+- assert_no_runtime_errors: null
+- open: ${cfg.app.base_url}/?fleetFixture=pty-review&program=cliMismatch
+- click: '[data-testid="home-open-agents"]'
+- wait_for: '[data-testid="fleet-task-item-T-141"]'
+- click: '[data-testid="agents-dispatch-open"]'
+- wait_for: '[data-testid="fleet-new-run-modal"]'
+- assert_not_visible: '[data-testid="fleet-pty-program-check"]'
+- fill:
+    selector: '[data-testid="fleet-new-run-project"]'
+    value: example
+- fill:
+    selector: '[data-testid="fleet-new-run-objective"]'
+    value: Explain the public example
+- select_option:
+    selector: '[data-testid="fleet-new-run-agent"]'
+    value: pty:aider
+- assert_text:
+    selector: '[data-testid="fleet-pty-program"]'
+    contains: without running them
+- assert_text:
+    selector: '[data-testid="fleet-pty-program"]'
+    contains: again at launch
+- assert_not_visible: '[data-testid="fleet-pty-program-status"]'
+- assert_disabled: '[data-testid="fleet-new-run-scope"]'
+- assert_enabled: '[data-testid="fleet-new-run-submit"]'
+- assert_text:
+    selector: '[data-testid="fleet-pty-program"]'
+    contains: verified read-only copies
+- assert_text:
+    selector: '[data-testid="fleet-pty-program"]'
+    contains: private terminal cannot be opened
+- assert_text:
+    selector: '[data-testid="fleet-pty-program"]'
+    contains: Check the files and try again
+- press:
+    selector: '[data-testid="fleet-pty-program-check"]'
+    key: Enter
+- assert_text:
+    selector: '[data-testid="fleet-pty-program-status"]'
+    contains: companion CLI
+- assert_text:
+    selector: '[data-testid="fleet-pty-program"]'
+    contains: verified read-only copies
+- assert_disabled: '[data-testid="fleet-new-run-submit"]'
+- press:
+    selector: '[data-testid="fleet-pty-program-check"]'
+    key: Space
+- assert_text:
+    selector: '[data-testid="fleet-pty-program-status"]'
+    contains: then retry
+- assert_focus_on: '[data-testid="fleet-pty-program-check"]'
+- select_option:
+    selector: '[data-testid="fleet-new-run-agent"]'
+    value: Claude Code
+- assert_not_visible: '[data-testid="fleet-pty-program"]'
+- select_option:
+    selector: '[data-testid="fleet-new-run-agent"]'
+    value: pty:aider
+- assert_not_visible: '[data-testid="fleet-pty-program-status"]'
+- assert_text:
+    selector: '[data-testid="fleet-pty-program"]'
+    contains: launch stops
+- press:
+    selector: '[data-testid="fleet-pty-program-check"]'
+    key: Escape
+- assert_not_visible: '[data-testid="fleet-new-run-modal"]'
+- assert_not_visible: '[data-testid="fleet-approve-pty"]'
+- assert_no_runtime_errors: null
+verification:
+  review: reviewed
+  requirements:
+  - id: R1
+    requirement: A configured Linux terminal requires both verified images and an exclusive terminal. Checking does not give permission.
+    ui_standard: &id001
+    - UI-BTN-01
+    - UI-BTN-04
+    - UI-DLG-06
+    - UI-KEY-01
+    - UI-SEL-01
+    - UI-INP-01
+    - UI-A11Y-01
+    - UI-A11Y-02
+    - UI-I18N-01
+    - UI-PAT-06
+    actions:
+    - 1
+    - 2
+    - 4
+    - 6
+    - 9
+    - 10
+    - 11
+    - 20
+    - 25
+    - 28
+    checkpoints:
+    - step: 3
+      expectation: Open the isolated main window.
+    - step: 5
+      expectation: Wait for the owner subscription.
+    - step: 7
+      expectation: Start a new draft.
+    - step: 8
+      expectation: No terminal inspection is available for a standard provider.
+    - step: 12
+      expectation: No action will start either executable.
+    - step: 13
+      expectation: A prior check cannot replace the launch checks.
+    - step: 14
+      expectation: Choosing a terminal reads no program.
+    - step: 15
+      expectation: Terminal mode stays read only.
+    - step: 16
+      expectation: The existing plan is still available.
+    - step: 17
+      expectation: Both programs need approved launch images.
+    - step: 18
+      expectation: Unavailability must stop launch.
+    - step: 19
+      expectation: Show recovery advice before the user decides.
+    - step: 21
+      expectation: Render the previous match separately.
+    - step: 22
+      expectation: No process receipt is synthesized.
+    - step: 23
+      expectation: Keep the launch requirement after the match.
+    - step: 24
+      expectation: Return keyboard focus after checking.
+    - step: 26
+      expectation: Open the original, separate owner decision.
+    - step: 27
+      expectation: Matching images cannot grant launch authority.
+    - step: 29
+      expectation: Do not approve or dispatch after dismissal.
+    - step: 30
+      expectation: No renderer exceptions.
+    results:
+    - 3
+    - 5
+    - 7
+    - 8
+    - 12
+    - 13
+    - 14
+    - 15
+    - 16
+    - 17
+    - 18
+    - 19
+    - 21
+    - 22
+    - 23
+    - 24
+    - 26
+    - 27
+    - 29
+    - 30
+  - id: R2
+    requirement: A failed companion check retains the original target, explains recovery and prevents dispatch.
+    ui_standard: *id001
+    actions:
+    - 31
+    - 32
+    - 34
+    - 37
+    - 38
+    - 39
+    - 48
+    - 52
+    - 55
+    - 57
+    - 60
+    checkpoints:
+    - step: 33
+      expectation: Wait for the owner subscription.
+    - step: 35
+      expectation: Start a new draft.
+    - step: 36
+      expectation: No terminal inspection is available for a standard provider.
+    - step: 40
+      expectation: No action will start either executable.
+    - step: 41
+      expectation: A prior check cannot replace the launch checks.
+    - step: 42
+      expectation: Choosing a terminal reads no program.
+    - step: 43
+      expectation: Terminal mode stays read only.
+    - step: 44
+      expectation: The existing plan is still available.
+    - step: 45
+      expectation: Both programs need approved launch images.
+    - step: 46
+      expectation: Unavailability must stop launch.
+    - step: 47
+      expectation: Show recovery advice before the user decides.
+    - step: 49
+      expectation: Point to the affected program.
+    - step: 50
+      expectation: Keep the launch notice after failure.
+    - step: 51
+      expectation: A failed draft cannot be submitted.
+    - step: 53
+      expectation: The check remains recoverable.
+    - step: 54
+      expectation: The keyboard action stays in the main window.
+    - step: 56
+      expectation: Clear these requirements when leaving the terminal provider.
+    - step: 58
+      expectation: Do not reuse a prior result.
+    - step: 59
+      expectation: Restore the requirements without starting an inspection.
+    - step: 61
+      expectation: Close the draft from the keyboard.
+    - step: 62
+      expectation: The failure issued no approval.
+    - step: 63
+      expectation: No renderer exceptions.
+    results:
+    - 33
+    - 35
+    - 36
+    - 40
+    - 41
+    - 42
+    - 43
+    - 44
+    - 45
+    - 46
+    - 47
+    - 49
+    - 50
+    - 51
+    - 53
+    - 54
+    - 56
+    - 58
+    - 59
+    - 61
+    - 62
+    - 63
+  visual:
+  - check: Read the complete warning and recovery actions in both locales
+    method: manual
+    reason: Use both themes and font endpoints. Check focus, nontruncated text, keyboard confirmation, cancellation and IME. Keep
+      Control signals in the actual terminal.
+  native:
+  - check: Linux launch uses sealed copies and the matching private terminal
+    method: external
+    reason: Use the matching CLI and a disposable profile. Replace or hard-link each original, revoke the approval or lock the
+      Vault during preparation. Verify no dispatch, input or success on refusal. Verify both read-only image mounts, the same peer
+      on all streams, no inherited image descriptors, two distinct reviewed lines, exit and interrupted recovery. Verify isolation
+      and compatibility for each installed preset independently.
+ui_standard: *id001

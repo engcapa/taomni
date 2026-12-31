@@ -3,13 +3,14 @@
 use super::{COMMAND, OrchestrationService, Request, Result, denied, execute, pty_catalog};
 use crate::orchestration::{
     OrchestrationClient,
-    model_gateway::{fingerprint_while, same_program},
+    model_gateway::{fingerprint_matching, same_program},
     supervisor::OrchestrationSupervisor,
     supervisor_actors::managed_cli,
 };
 use serde::Deserialize;
 use serde_json::{Value, json};
 use std::{
+    os::unix::fs::MetadataExt,
     path::Path,
     sync::Arc,
     time::{Duration, Instant},
@@ -141,6 +142,9 @@ fn compare(
     let Some(cli) = cli else {
         return "cliMismatch";
     };
+    if cli == worker {
+        return "cliMismatch";
+    }
     let Ok((digest, other)) = fingerprint_outside(cli, profile, &current) else {
         return "cliMismatch";
     };
@@ -163,7 +167,7 @@ fn fingerprint_outside(
     if path.starts_with(profile) {
         return Err(denied());
     }
-    fingerprint_while(path, current)
+    fingerprint_matching(path, current, |file| file.nlink() == 1)
 }
 
 #[cfg(test)]

@@ -7,6 +7,18 @@ const WORKER: &str = r#"#!/usr/bin/python3
 import os, sys
 assert all(os.isatty(i) for i in (0,1,2))
 assert os.tcgetpgrp(0) == os.getpgrp()
+assert len({(os.fstat(i).st_dev, os.fstat(i).st_ino, os.fstat(i).st_rdev) for i in (0,1,2)}) == 1
+for image in ("/run/taomni/check", "/run/taomni/provider"):
+    assert (os.stat(image).st_mode & 0o7777) == 0o500
+    assert os.statvfs(image).f_flag & os.ST_RDONLY
+    assert not os.access(image, os.W_OK)
+for entry in os.listdir("/proc/self/fd"):
+    try:
+        target=os.readlink("/proc/self/fd/"+entry)
+    except FileNotFoundError:
+        continue
+    assert "offline-program" not in target
+
 assert os.environ["HOME"] == "/home/worker"
 assert not any(key.startswith("TAOMNI_") for key in os.environ)
 assert not os.path.exists("/run/taomni/model.sock")
@@ -35,10 +47,18 @@ print("follow-up-received",flush=True)
 #[test]
 #[ignore = "Requires disposable Linux runner, devpts, user namespaces and paired CLI"]
 fn orchestration_native_pty_dispatch_reads_reviews_and_exits_without_host_lease() {
-    let cli = PathBuf::from(std::env::var_os("TAOMNI_QA_CLI").unwrap())
+    let built = PathBuf::from(std::env::var_os("TAOMNI_QA_CLI").unwrap())
         .canonicalize()
         .unwrap();
     let tmp = tempfile::tempdir().unwrap();
+    // Cargo can hard-link target/debug to deps. Exercise a private install
+    // with the exact bytes of this job’s companion, never an alternate CLI.
+    let original = fingerprint(&built).unwrap();
+    let cli = tmp.path().canonicalize().unwrap().join("taomni-cli");
+    fs::copy(&built, &cli).unwrap();
+    fs::set_permissions(&cli, fs::Permissions::from_mode(0o700)).unwrap();
+    assert_eq!(fingerprint(&cli).unwrap(), original);
+    assert_eq!(fingerprint(&built).unwrap(), original);
     let program = tmp.path().canonicalize().unwrap().join("fixture");
     fs::write(&program, WORKER).unwrap();
     fs::set_permissions(&program, fs::Permissions::from_mode(0o700)).unwrap();
@@ -71,7 +91,7 @@ fn orchestration_native_pty_dispatch_reads_reviews_and_exits_without_host_lease(
             ("TAOMNI_CLI_BIN".into(),cli.to_string_lossy().into_owned()),
         ];
         let (actor,_rx)=launch_admission::scope(owner.clone(),owner.vault_epoch(),async{
-            Actor::start(&claim,AGENT,&root,&profile,&vars)
+            Actor::start(&claim,AGENT,&root,&profile,&vars).await
         }).await.unwrap();
         let call=|answer:Value|execute(&owner,"main",owner.vault_epoch(),serde_json::from_value(
             json!({"generation":"g","taskId":claim.task_id,"dispatchId":claim.dispatch_id,"answer":answer})
@@ -205,6 +225,10 @@ fn check_before_dispatch(program: &Path, cli: &Path) {
     assert_eq!(status["status"], "matched");
     assert!(!status.to_string().contains(profile.to_str().unwrap()));
     assert!(owner.pty_sessions.active.lock().unwrap().is_empty());
+    let alias = program.with_extension("alias");
+    fs::hard_link(program, &alias).unwrap();
+    assert_eq!(verify().unwrap()["status"], "workerMismatch");
+    fs::remove_file(alias).unwrap();
     fs::write(program, b"untrusted").unwrap();
     assert_eq!(verify().unwrap()["status"], "workerMismatch");
     fs::write(program, WORKER).unwrap();

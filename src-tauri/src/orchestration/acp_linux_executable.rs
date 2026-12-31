@@ -1,7 +1,10 @@
 //! Read each of the two approved binaries once from a regular file. Neither
 //! host pathname is bound into the guest. The same descriptors that have
 //! been hashed and sealed are inherited by the namespace launcher.
-use super::{Result, unavailable};
+use crate::orchestration::{contract::OrchestrationError, provider_private::unavailable};
+use tokio::process::Command;
+
+type Result<T> = std::result::Result<T, OrchestrationError>;
 use sha2::{Digest, Sha256};
 use std::{
     fs::{File, Metadata, OpenOptions},
@@ -13,10 +16,11 @@ use std::{
     path::Path,
 };
 
-const MAXIMUM: u64 = 256 * 1024 * 1024;
+const ACP_LIMIT: u64 = 256 * 1024 * 1024;
+const PTY_LIMIT: u64 = 1024 * 1024 * 1024;
 
 #[derive(PartialEq, Eq)]
-pub(super) struct Identity {
+pub(in crate::orchestration) struct Identity {
     device: u64,
     inode: u64,
     bytes: u64,
@@ -26,7 +30,7 @@ pub(super) struct Identity {
 impl Identity {
     fn read(m: Metadata) -> Result<Self> {
         if !m.is_file()
-            || !(1..=MAXIMUM).contains(&m.len())
+            || !(1..=PTY_LIMIT).contains(&m.len())
             || m.mode() & 0o6022 != 0
             || m.mode() & 0o111 == 0
             || m.nlink() != 1
@@ -42,7 +46,7 @@ impl Identity {
         })
     }
 
-    pub(super) fn current(&self, path: &Path) -> bool {
+    pub(in crate::orchestration) fn current(&self, path: &Path) -> bool {
         path.is_absolute()
             && path.canonicalize().is_ok_and(|current| current == path)
             && path
@@ -51,12 +55,69 @@ impl Identity {
     }
 }
 
-pub(super) struct Copy {
-    pub file: File,
-    pub source: Identity,
+pub(in crate::orchestration) struct Copy {
+    file: File,
+    source: Identity,
 }
 
-pub(super) fn capture(path: &Path, expected: &str, live: &dyn Fn() -> bool) -> Result<Copy> {
+impl Copy {
+    // The closure owns the file through spawn, including all error paths.
+    // CLOEXEC remains set in the parent and in unrelated launches.
+    pub(in crate::orchestration) fn mount(
+        self,
+        command: &mut Command,
+        guest: &'static str,
+    ) -> Identity {
+        let Self { file, source } = self;
+        command
+            .args(["--perms", "0500", "--ro-bind-data"])
+            .arg(file.as_raw_fd().to_string())
+            .arg(guest);
+        // SAFETY: in the child, only use fcntl on the inherited descriptor.
+        // No locks, allocations, pathname lookups or changes to the parent.
+        unsafe {
+            command.pre_exec(move || {
+                if libc::fcntl(file.as_raw_fd(), libc::F_SETFD, 0) != 0 {
+                    return Err(std::io::Error::last_os_error());
+                }
+                Ok(())
+            });
+        }
+        source
+    }
+
+    #[cfg(test)]
+    pub(in crate::orchestration) fn contents(&self) -> &File {
+        &self.file
+    }
+
+    pub(in crate::orchestration) fn current(&self, path: &Path) -> bool {
+        self.source.current(path)
+    }
+}
+
+pub(in crate::orchestration) fn capture(
+    path: &Path,
+    expected: &str,
+    live: &dyn Fn() -> bool,
+) -> Result<Copy> {
+    capture_bounded(path, expected, live, ACP_LIMIT)
+}
+
+pub(in crate::orchestration) fn capture_pty(
+    path: &Path,
+    expected: &str,
+    live: &dyn Fn() -> bool,
+) -> Result<Copy> {
+    capture_bounded(path, expected, live, PTY_LIMIT)
+}
+
+fn capture_bounded(
+    path: &Path,
+    expected: &str,
+    live: &dyn Fn() -> bool,
+    maximum: u64,
+) -> Result<Copy> {
     if !live() || !path.is_absolute() || path.canonicalize().map_err(|_| unavailable())? != path {
         return Err(unavailable());
     }
@@ -66,7 +127,7 @@ pub(super) fn capture(path: &Path, expected: &str, live: &dyn Fn() -> bool) -> R
         .open(path)
         .map_err(|_| unavailable())?;
     let source = Identity::read(input.metadata().map_err(|_| unavailable())?)?;
-    if !source.current(path) {
+    if source.bytes > maximum || !source.current(path) {
         return Err(unavailable());
     }
     // SAFETY: memfd_create copies the constant C string and returns a fresh
@@ -86,7 +147,6 @@ pub(super) fn capture(path: &Path, expected: &str, live: &dyn Fn() -> bool) -> R
     }
     let mut remaining = source.bytes;
     let mut block = [0; 64 * 1024];
-    let mut hash = Sha256::new();
     while remaining > 0 {
         if !live() {
             return Err(unavailable());
@@ -95,17 +155,40 @@ pub(super) fn capture(path: &Path, expected: &str, live: &dyn Fn() -> bool) -> R
         if read == 0 || read as u64 > remaining {
             return Err(unavailable());
         }
-        hash.update(&block[..read]);
         file.write_all(&block[..read]).map_err(|_| unavailable())?;
         remaining -= read as u64;
     }
     let seals = libc::F_SEAL_WRITE | libc::F_SEAL_SEAL | libc::F_SEAL_SHRINK | libc::F_SEAL_GROW;
+    if !live() || unsafe { libc::fcntl(file.as_raw_fd(), libc::F_ADD_SEALS, seals) } != 0 {
+        return Err(unavailable());
+    }
+    let actual = unsafe { libc::fcntl(file.as_raw_fd(), libc::F_GET_SEALS) };
+    if actual < 0
+        || actual & seals != seals
+        || file.metadata().map_err(|_| unavailable())?.len() != source.bytes
+    {
+        return Err(unavailable());
+    }
+    // Verify the immutable file supplied to bwrap, including its length.
+    // The digest of the input stream alone would not attest to that file.
+    file.rewind().map_err(|_| unavailable())?;
+    let mut hash = Sha256::new();
+    remaining = source.bytes;
+    while remaining > 0 {
+        if !live() {
+            return Err(unavailable());
+        }
+        let read = file.read(&mut block).map_err(|_| unavailable())?;
+        if read == 0 || read as u64 > remaining {
+            return Err(unavailable());
+        }
+        hash.update(&block[..read]);
+        remaining -= read as u64;
+    }
     if !live()
         || hex::encode(hash.finalize()) != expected
         || !source.current(path)
         || Identity::read(input.metadata().map_err(|_| unavailable())?)? != source
-        || unsafe { libc::fcntl(file.as_raw_fd(), libc::F_ADD_SEALS, seals) } != 0
-        || unsafe { libc::fcntl(file.as_raw_fd(), libc::F_GET_SEALS) } != seals
     {
         return Err(unavailable());
     }

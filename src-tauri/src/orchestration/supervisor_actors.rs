@@ -540,7 +540,8 @@ pub(crate) async fn spawn_and_submit_actor(
             &cwd,
             &config.worktree_base_dir,
             &extra_env,
-        )?;
+        )
+        .await?;
         return Ok((WorkerActor::Pty(actor), rx, resolved));
     }
     let binary = binary.ok_or_else(super::pty_catalog::denied)?;

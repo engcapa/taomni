@@ -324,3 +324,31 @@ fn r1121_replacing_the_worker_with_identical_bytes_while_checking_cli_invalidate
     assert_eq!(result["status"], "workerMismatch");
     assert_eq!(f.run().unwrap()["status"], "matched");
 }
+
+#[test]
+fn r1251_the_optional_check_does_not_offer_aliased_files_as_launchable() {
+    let f = Fixture::new();
+    for path in [&f.worker, &f.cli] {
+        let alias = path.with_extension("alias");
+        fs::hard_link(path, &alias).unwrap();
+        let status = if *path == f.worker {
+            "workerMismatch"
+        } else {
+            "cliMismatch"
+        };
+        assert_eq!(f.run().unwrap()["status"], status);
+        fs::remove_file(&alias).unwrap();
+        assert_eq!(f.run().unwrap()["status"], "matched");
+    }
+    let mut same = pty_catalog::target("pty:aider").unwrap();
+    same.cli_sha256 = same.worker_sha256.clone();
+    assert_eq!(
+        compare(
+            &same,
+            f.runtime.service.data_dir().unwrap(),
+            Some(&f.worker),
+            || Ok(())
+        ),
+        "cliMismatch"
+    );
+}

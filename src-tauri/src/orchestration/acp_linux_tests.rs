@@ -1,5 +1,6 @@
 use super::*;
 use sha2::{Digest, Sha256};
+use std::os::fd::AsRawFd;
 use std::{
     cell::Cell,
     fs::{self, Permissions},
@@ -22,15 +23,15 @@ fn r941_either_program_replacement_invalidates_the_original_but_cannot_edit_its_
     let bytes = b"version 1";
     for name in ["peer", "cli"] {
         let (path, hash) = sample(&dir, name, bytes);
-        let mut sealed = capture(&path, &hash, &|| true).unwrap();
-        assert!(sealed.source.current(&path));
-        assert!(sealed.file.write_all(b"replace").is_err());
+        let sealed = capture(&path, &hash, &|| true).unwrap();
+        assert!(sealed.current(&path));
+        assert!(sealed.contents().write_all(b"replace").is_err());
         let (other, _) = sample(&dir, "other", bytes);
         fs::rename(other, &path).unwrap();
-        assert!(!sealed.source.current(&path));
+        assert!(!sealed.current(&path));
         fs::write(path, b"version 2").unwrap();
         let mut copy = Vec::new();
-        sealed.file.read_to_end(&mut copy).unwrap();
+        sealed.contents().read_to_end(&mut copy).unwrap();
         assert_eq!(copy, bytes);
     }
 }
@@ -69,7 +70,12 @@ fn r941_linux_text_command_has_no_profile_worktree_cli_lease_network_broker_or_u
         cli: capture(&one, &a, &|| true).unwrap(),
         worker: capture(&two, &b, &|| true).unwrap(),
     };
-    let planned = pair.command(&b);
+    let mounted = [
+        (pair.cli.contents().as_raw_fd(), CLI),
+        (pair.worker.contents().as_raw_fd(), WORKER),
+    ];
+    let (planned, original) = pair.command(&b);
+    assert!(original.cli.current(&one) && original.worker.current(&two));
     let cmd = planned.as_std();
     assert_eq!(cmd.get_program(), linux_sandbox::BWRAP);
     assert_eq!(cmd.get_current_dir(), Some(Path::new("/")));
@@ -87,13 +93,13 @@ fn r941_linux_text_command_has_no_profile_worktree_cli_lease_network_broker_or_u
         assert!(args.contains(&flag), "{flag}");
     }
     assert_eq!(args.iter().filter(|s| **s == "--ro-bind-data").count(), 2);
-    for (file, name) in [(&pair.cli.file, CLI), (&pair.worker.file, WORKER)] {
+    for (fd, name) in mounted {
         assert!(args.windows(5).any(|a| a
             == [
                 "--perms",
                 "0500",
                 "--ro-bind-data",
-                file.as_raw_fd().to_string().as_str(),
+                fd.to_string().as_str(),
                 name
             ]));
     }

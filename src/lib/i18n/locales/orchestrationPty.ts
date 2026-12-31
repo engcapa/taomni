@@ -1,6 +1,7 @@
 export const ptyEN = {
   ptyProgramCheck: "Check program and CLI",
   ptyProgramNote: "Compare the local files with the configured fingerprints without running them. The host checks them again at launch.",
+  ptyProgramLaunch: "Linux starts both programs from verified read-only copies. If a file changes during preparation or the private terminal cannot be opened, launch stops. Check the files and try again.",
   ptyProgramReading: "Checking both files…",
   ptyProgramMatched: "Both files matched at the last check. Program compatibility and isolation still need to be tested.",
   ptyProgramWorker: "Could not verify the terminal program. Check the installed file, access permissions and configured fingerprint, then retry.",
@@ -73,6 +74,7 @@ export const ptyEN = {
 export const ptyZHCN: typeof ptyEN = {
   ptyProgramCheck: "检查程序和 CLI",
   ptyProgramNote: "只读取本地文件，与配置的指纹对照。检查不会启动程序，实际启动时还会重新核验。",
+  ptyProgramLaunch: "Linux 只从核验过的只读副本启动这两个程序。准备期间文件有变化，或无法打开专用终端时，将停止启动。请检查文件后重试。",
   ptyProgramReading: "正在检查两个文件…",
   ptyProgramMatched: "上次检查时两个文件均匹配。程序兼容性和隔离效果仍需实际验证。",
   ptyProgramWorker: "无法核验终端程序。请检查安装文件、访问权限和配置的指纹，然后重试。",

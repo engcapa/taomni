@@ -16,14 +16,12 @@ use crate::orchestration::{
     scheduler::ClaimedDispatch,
     service::OrchestrationService,
 };
-use std::{io, os::fd::AsRawFd, path::Path, process::Stdio, sync::atomic::Ordering};
+use std::{io, path::Path, process::Stdio, sync::atomic::Ordering};
 use tokio::process::Command;
 
-#[path = "acp_linux_executable.rs"]
-mod executable;
 #[path = "acp_linux_workspace.rs"]
 mod workspace;
-use executable::{Copy, Identity, capture};
+use linux_sandbox::executable::{Copy, Identity, capture};
 
 type Result<T> = std::result::Result<T, OrchestrationError>;
 const CLI: &str = "/run/taomni/cli";
@@ -58,9 +56,7 @@ pub(in crate::orchestration::acp_actor) struct Text {
 }
 
 impl Pair {
-    fn command(&self, digest: &str) -> Command {
-        let cli = self.cli.file.as_raw_fd();
-        let worker = self.worker.file.as_raw_fd();
+    fn command(self, digest: &str) -> (Command, Original) {
         let mut cmd = Command::new(linux_sandbox::BWRAP);
         cmd.env_clear()
             .current_dir("/")
@@ -68,11 +64,10 @@ impl Pair {
             .kill_on_drop(true)
             .args(linux_sandbox::inference_args())
             .args(["--dir", "/home/worker", "--dir", "/run/taomni"]);
-        for (fd, target) in [(cli, CLI), (worker, WORKER)] {
-            cmd.args(["--perms", "0500", "--ro-bind-data"])
-                .arg(fd.to_string())
-                .arg(target);
-        }
+        let original = Original {
+            cli: self.cli.mount(&mut cmd, CLI),
+            worker: self.worker.mount(&mut cmd, WORKER),
+        };
         cmd.args([
             "--remount-ro",
             "/",
@@ -100,15 +95,9 @@ impl Pair {
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .stderr(Stdio::null());
-        // SAFETY: the pair stays alive until spawn returns. Only the child
-        // changes the close-on-exec flags and its own resource limits.
+        // SAFETY: only the child changes its own resource limits.
         unsafe {
             cmd.pre_exec(move || {
-                if libc::fcntl(cli, libc::F_SETFD, 0) != 0
-                    || libc::fcntl(worker, libc::F_SETFD, 0) != 0
-                {
-                    return Err(io::Error::last_os_error());
-                }
                 for (kind, cap) in [
                     (libc::RLIMIT_CORE, 0),
                     (libc::RLIMIT_CPU, 120),
@@ -127,7 +116,7 @@ impl Pair {
                 Ok(())
             });
         }
-        cmd
+        (cmd, original)
     }
 }
 
@@ -163,19 +152,15 @@ pub(super) async fn open(plan: &AcpLaunchPlan, pin: &Pin) -> Result<Transport> {
     })
     .await
     .map_err(|_| unavailable())??;
-    let mut command = PreparedCommand::isolated_process(pair.command(&pin.worker_sha256));
-    let original = Original {
-        cli: pair.cli.source,
-        worker: pair.worker.source,
-    };
+    let (cmd, original) = pair.command(&pin.worker_sha256);
+    let mut command = PreparedCommand::isolated_process(cmd);
     verify()?;
     if !original.current(&binding) {
         return Err(unavailable());
     }
     let mut session =
         ActorProcess::spawn(&mut command, &plan.extra_env).map_err(|_| unavailable())?;
-    drop(pair.cli.file);
-    drop(pair.worker.file);
+    drop(command);
     let (Some(stdin), Some(stdout)) = (session.stdin.take(), session.stdout.take()) else {
         session.terminate_now();
         return Err(unavailable());

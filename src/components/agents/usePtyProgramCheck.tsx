@@ -89,6 +89,7 @@ export function usePtyProgramCheck(preset: PtyPreset | undefined, submitting: bo
     blocked: !!status && status !== "matched",
     control: key && <div className="space-y-1" data-testid="fleet-pty-program">
       <p>{t("orchestration.ptyProgramNote")}</p>
+      <p>{t("orchestration.ptyProgramLaunch")}</p>
       <Button ref={action} disabled={submitting} busy={status === "checking"} data-testid="fleet-pty-program-check"
         onClick={() => void verify()}>{t("orchestration.ptyProgramCheck")}</Button>
       {status && <p data-testid="fleet-pty-program-status"

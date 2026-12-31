@@ -25,6 +25,7 @@ use tokio_util::sync::CancellationToken;
 
 mod access;
 pub(in crate::orchestration) mod exit_record;
+mod images;
 mod input;
 pub(super) use input::ApprovedInput;
 mod program;
@@ -155,7 +156,7 @@ pub(crate) struct Actor {
 type Receiver = broadcast::Receiver<AdapterEventEnvelope>;
 
 impl Actor {
-    pub(super) fn start(
+    pub(super) async fn start(
         claim: &ClaimedDispatch,
         agent: &str,
         root: &Path,
@@ -197,9 +198,10 @@ impl Actor {
         }
         let cli = Path::new(get("TAOMNI_CLI_BIN")?);
         let preset = pty_catalog::target(agent)?;
-        let (master, slave) = terminal::pair()?;
-        let mut command = terminal::command(&preset, cli, root, profile, slave)?;
-        let grant = {
+        if !images::eligible(cli, &preset, root, profile) {
+            return Err(denied());
+        }
+        let grant_at_launch = || {
             let store = owner.store_guard()?;
             pty_catalog::check(&store, &claim.task_id, agent)?;
             super::grant_lineage::dispatch_binding(
@@ -207,8 +209,15 @@ impl Actor {
                 &claim.run_id,
                 &claim.dispatch_id,
                 now_ms(),
-            )?
+            )
         };
+        let grant = grant_at_launch()?;
+        let programs = images::Programs::prepare(cli, &preset, service.clone(), vault).await?;
+        if !images::eligible(cli, &preset, root, profile) || grant_at_launch()? != grant {
+            return Err(denied());
+        }
+        let (master, slave) = terminal::pair()?;
+        let (mut command, sources) = terminal::command(&preset, programs, root, slave)?;
         let screen = screen::Screen::for_session(preset.capture());
         let session = Arc::new(Session {
             service,
@@ -230,6 +239,11 @@ impl Actor {
             stop: CancellationToken::new(),
             retiring: AtomicBool::new(false),
         });
+        if !sources.current(cli, &session.preset)
+            || pty_catalog::target(agent)?.binding() != session.preset.binding()
+        {
+            return Err(denied());
+        }
         {
             let _guard = owner.authority_guard(COMMAND, vault)?;
             owner.pty_sessions.register(&session)?;

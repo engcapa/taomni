@@ -3,6 +3,10 @@
 use std::ffi::OsString;
 use std::path::Path;
 
+// Both offline transports pass executable bytes through the same boundary.
+#[path = "acp_linux_executable.rs"]
+pub(super) mod executable;
+
 pub(super) const BWRAP: &str = "/usr/bin/bwrap";
 const SYSTEM_READ_ROOTS: &[&str] = &[
     "/usr",
