@@ -40,6 +40,17 @@ class Titles(unittest.TestCase):
             with self.subTest(raw=raw):
                 self.assertEqual(observer.describe_arguments(raw, observer.CLIENT)["role"], "unknown")
 
+    def test_conflicting_role_and_sandbox_switches_are_never_role_evidence(self):
+        for args in (b"--type=zygote -type=renderer", b"--type=renderer --service-sandbox-type=none",
+                     b"--type=gpu-process --utility-sub-type=network.mojom.NetworkService",
+                     b"--type=utility --utility-sub-type=network.mojom.NetworkService"
+                     b" --service-sandbox-type=network -service-sandbox-type=none",
+                     b"--type=zygote -- --type=renderer", b"-- --type=zygote"):
+            for separator in (b" ", b"\0"):
+                with self.subTest(args=args, separator=separator):
+                    raw = separator.join([CLIENT, *args.split()])
+                    self.assertEqual(observer.describe_arguments(raw, observer.CLIENT)["role"], "unknown")
+
     def test_mixed_malformed_or_oversized_titles_fail_closed(self):
         for raw in (b"", b"\0", b"\xFF", CLIENT + b" --type=zygote\0--debug",
                     CLIENT + b"\0\0--type=renderer", CLIENT + b"\n--type=renderer",

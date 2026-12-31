@@ -48,6 +48,17 @@ class Scope(unittest.TestCase):
                 self.assertFalse(admit(live))
                 self.assertTrue({"invalid-pid-scope", "changed-namespace"}.intersection(review(archived)))
 
+    def test_one_privileged_zygote_sample_vetoes_live_and_replayed_admission(self):
+        for index in range(3):
+            live, archived = pending(True), complete(True)
+            for report in (live, archived):
+                worker = next(r for r in report["samples"][index]["roles"] if r["role"] == "zygote")
+                worker.update(capable=True, capabilitySet="sys-admin")
+                worker["threads"]["privileged"] = 1
+            self.assertFalse(admit(live))
+            self.assertTrue({"zygote:sys-admin", "zygote:unsafe", "zygote:thread-privileges"}
+                            <= set(review(archived)))
+
     def test_one_depth_and_at_most_one_init_per_pid_namespace(self):
         first, second = [r for r in complete()["samples"][0]["roles"] if r["role"] == "zygote"]
         second["namespaceGroups"]["pid"] = first["namespaceGroups"]["pid"]

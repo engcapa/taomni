@@ -45,7 +45,14 @@ def classify(argv: list[str], executable: str) -> tuple[str, str]:
         values = [arg[len(prefix):] for arg in argv if arg.startswith(prefix)]
         return values[0] if len(values) == 1 else "ambiguous" if values else ""
 
+    # Chromium accepts single-dash switches and stops parsing at "--".
+    # Only canonical, unambiguous child identities are evidence here.
+    keys = {arg.partition("=")[0] for arg in argv}
+    if "--" in argv or keys & {"-type", "-utility-sub-type", "-service-sandbox-type"}:
+        return "unknown", ""
     kind = option("--type=")
+    if kind != "utility" and keys & {"--utility-sub-type", "--service-sandbox-type"}:
+        return "unknown", ""
     if executable == HOST and not argv:
         return "supervisor", ""
     if executable != CLIENT:
@@ -256,6 +263,9 @@ def blockers(records: list[dict], baseline: dict, topology: str) -> list[str]:
         if not (row["uidMatches"] and row["gidMatches"] and row["imageKnown"]
                 and row["mappedExpectedCef"] and row["noNewPrivileges"]):
             reasons.add(role + ":identity-or-privileges")
+        if role == "zygote" and row.get("capabilitySet") == "sys-admin":
+            # A nested user namespace limits scope, but does not drop bit 21.
+            reasons.add("zygote:sys-admin")
         if row["capable"] or row["unsafeOption"] or row["loaderOverride"]:
             reasons.add(role + ":unsafe")
         if role == "supervisor" or role == "browser":

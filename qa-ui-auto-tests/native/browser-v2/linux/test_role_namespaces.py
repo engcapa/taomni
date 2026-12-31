@@ -76,7 +76,7 @@ class ServiceNamespaces(unittest.TestCase):
 
     def test_churn_aliases_and_missing_evidence_prevent_the_send_and_replay(self):
         for host in (True, False):
-            for name in ("user", "net"):
+            for name in ("user", "net", "pid"):
                 for problem in ("alias", "changed", "missing", "zero", "boolean"):
                     for make in (pending, complete):
                         result = make(host)
