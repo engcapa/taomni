@@ -26,3 +26,9 @@
 - 标签切换递增序号，隐藏和失焦释放 CEF 焦点。旧帧只能释放对应的单帧缓冲，不能覆盖新标签。内容可点击、滚动、提交普通文字和中文组词结果。当前只接受 BMP 字符，未验证候选窗位置、物理键盘、跨屏 DPI 和系统级输入。计时从监督端发送前到 WebView 确认，不能当作输入至屏幕显示延迟。
 - UI-INP-02/06/07、UI-TAB-02/05、UI-FOC-02、UI-SRF-01。地址栏 Enter 提交，Esc 撤销，组词期间不触发提交。标签栏使用方向键和 Home/End。焦点在验证面板内时 Ctrl 或 Command 配合 L、T、W 操作当前面板，Ctrl+Tab 循环。未注册系统菜单加速键。需独立检查 AppKit 菜单和工作台全局快捷键冲突。没有新增 §9 例外。
 - `surface/sdk.py` 按每个平台的归档长度和 SHA-256 校验已下载的 CEF 158.0.7 minimal SDK。macOS 两份摘要在本地下载且与[上游索引](https://cef-builds.spotifycdn.com/index.json)的文件大小与 SHA-1 匹配后记录。交叉编译只覆盖 C++ 翻译单元。不得将其计为已链接、签名、安装、启动、已显示或通过 G-CEF-01。
+
+### Linux 与 macOS 的原生构建检查
+
+手动运行 QA UI Auto Platforms 时，`browser_posix_build=true` 会另外启动 Linux x64、macOS ARM64 和 macOS Intel 三个独立任务。该选项默认关闭，不改变所选用例、签名模块或定时任务。三个任务只读检出同一来源，各自核对处理器和 SDK，编译插件页面对象、链接 QA 程序，运行不依赖 CEF 进程的管道和命令测试。macOS 还检查 Framework、主程序和五个 Helper 的可执行文件。任务不导入证书，不启动 CEF，不上传 SDK 或应用包。
+
+分别核对每个 `browser-build-*` 产物中的 `build.json`，包括提交、镜像、平台、SDK 摘要、已完成步骤、可执行文件摘要及 `passed`。用例汇总只描述所选用例。构建通过仍须单独完成运行时验签、沙箱、画面和输入验收。
