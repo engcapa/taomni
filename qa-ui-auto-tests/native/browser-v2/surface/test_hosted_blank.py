@@ -48,7 +48,10 @@ class BlankTests(unittest.TestCase):
                                        b"created\nloaded-blank\nview-size 800 500\nblank\n",
                                        *[b"heartbeat\n"] * 3, b"closed\nshutdown\n"]
         record = {}
-        handshake(self.stream, self.root, "v", record)
+        audit = Mock(return_value={"blockers":["zygote:seccomp"]})
+        handshake(self.stream, self.root, "v", record, audit)
+        audit.assert_called_once_with()
+        self.assertEqual(record["sandbox"]["blockers"], ["zygote:seccomp"])
         self.assertEqual(record["whitePixels"], 400000)
         self.assertEqual([c.args[0] for c in self.stream.sendall.call_args_list],
                          [b"H" + bytes(12)] * 3 + [b"Q" + bytes(12)])

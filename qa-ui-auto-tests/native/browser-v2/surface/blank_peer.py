@@ -18,7 +18,7 @@ def require(condition, stage):
         raise ValueError(stage)
 
 
-def handshake(stream, root, version, report):
+def handshake(stream, root, version, report, snapshot=None):
     deadline = time.monotonic() + 25
     events = report["events"] = []
     buffer = bytearray()
@@ -66,6 +66,8 @@ def handshake(stream, root, version, report):
                         "missing or invalid first paint")
                 frame.unlink()
                 report["whitePixels"] = 400000
+                if snapshot:
+                    report["sandbox"] = snapshot()
                 stage = "heartbeat"
                 stream.sendall(b"H" + bytes(12))
             elif line == "heartbeat" and stage == "heartbeat":
@@ -124,12 +126,34 @@ def diagnostic_sites(data):
     return list(dict.fromkeys((name + b":" + line).decode("ascii") for name, line in sites))[:24]
 
 
-def observe(binary, root, version, report):
+def observer(controller, peer):
+    # Imports are exclusively from the read-only observer mount and stdlib.
+    sys.path.insert(0, "/observer")
+    import control_channels
+    import sandbox_observer
+    baseline = sandbox_observer.environment()
+    channels = control_channels.pair(controller, peer)
+
+    def snapshot():
+        sample = sandbox_observer.observe(baseline, channels, "direct")
+        # Preserve the old observer's conservative driver rule separately
+        # from the CPU / hardware graphics result. No policy waiver here.
+        return {"baselineFilters": baseline["filters"],
+                "processCount": sample["processCount"], "blockers": sample["blockers"],
+                "roles": sample["roles"], "gaps": sample["gaps"]}
+    return snapshot
+
+
+def observe(binary, root, version, report, *, linux_observer=False):
     require(not list(root.iterdir()) and root.stat().st_mode & 0o777 == 0o700, "dirty profile")
     controller, peer = socket.socketpair()
     with controller, peer, tempfile.TemporaryFile(dir=root) as errors:
         env = {"PATH": "/usr/bin:/bin", "HOME": str(root), "TMPDIR": str(root),
                "TAOMNI_CEF_QA_CHANNEL": str(peer.fileno())}
+        snapshot = None
+        if linux_observer:
+            snapshot = observer(controller, peer)
+            env.pop("PATH")
         child = subprocess.Popen([binary], cwd=root, env=env, start_new_session=True,
                                  stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
                                  stderr=errors, pass_fds=(peer.fileno(),),
@@ -137,7 +161,7 @@ def observe(binary, root, version, report):
         peer.close()
         report["spawned"] = True
         try:
-            handshake(controller, root, version, report)
+            handshake(controller, root, version, report, snapshot)
             require(child.wait(timeout=5) == 0, "nonzero exit")
             controller.settimeout(1)
             require(controller.recv(1) == b"", "extra events")
@@ -166,7 +190,8 @@ if __name__ == "__main__":
         require(sys.platform == "linux" and os.getuid() != 0 and len(sys.argv) == 2
                 and Path("/proc/1/exe").readlink().name == "bwrap"
                 and set(socket.if_nameindex()) == {(1, "lo")}, "missing offline boundary")
-        observe(Path("/opt/taomni-cef-qa/taomni_cef_qa"), Path("/work"), sys.argv[1], result)
+        observe(Path("/opt/taomni-cef-qa/taomni_cef_qa"), Path("/work"), sys.argv[1], result,
+                linux_observer=True)
         result["ok"] = True
     finally:
         print(json.dumps(result), flush=True)

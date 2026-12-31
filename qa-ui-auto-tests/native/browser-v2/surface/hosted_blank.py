@@ -149,6 +149,12 @@ def linux_observe(tree, work, result):
                "--symlink", "usr/lib64", "/lib64", "--proc", "/proc", "--dev", "/dev",
                "--tmpfs", "/tmp", "--dir", "/opt", "--ro-bind", tree, "/opt/taomni-cef-qa",
                "--ro-bind", probe, "/peer.py", "--bind", work, "/work", "--chdir", "/work"]
+    command.extend(["--dir", "/observer"])
+    for name in ("sandbox_observer", "control_channels", "mapped_system", "thread_evidence",
+                 "role_namespaces", "offline_traffic"):
+        source = probe.parent.parent / "linux" / (name + ".py")
+        require(source.is_file() and not source.is_symlink(), "missing observer input")
+        command.extend(["--ro-bind", source, "/observer/" + source.name])
     for path in ["/etc/fonts", "/etc/ld.so.cache", "/etc/localtime", "/etc/machine-id"]:
         if Path(path).exists():
             command.extend(["--ro-bind", path, path])
