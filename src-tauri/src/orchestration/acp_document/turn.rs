@@ -20,6 +20,7 @@ use std::{
 use zeroize::Zeroizing;
 
 mod batch;
+mod table;
 use batch::{ApprovalSet, Part};
 mod transfer;
 pub(in crate::orchestration) use transfer::{Delivery, Received};
@@ -29,6 +30,25 @@ const COMMAND: &str = "orchestration_acp_background";
 pub(in crate::orchestration) const SOURCE_TYPES: &[&str] =
     &["rs", "py", "ts", "tsx", "js", "go", "c", "h", "cpp"];
 pub(in crate::orchestration) const PROSE_TYPES: &[&str] = &["txt", "md"];
+
+pub(in crate::orchestration) const TABLE_TYPES: &[&str] = &["csv"];
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Kind {
+    Prose,
+    Sources,
+    Tables,
+}
+
+impl Kind {
+    fn extensions(self) -> &'static [&'static str] {
+        match self {
+            Self::Prose => PROSE_TYPES,
+            Self::Sources => SOURCE_TYPES,
+            Self::Tables => TABLE_TYPES,
+        }
+    }
+}
 
 fn source_marker<'de, D: serde::Deserializer<'de>>(
     d: D,
@@ -58,11 +78,30 @@ pub(in crate::orchestration) struct Known {
         deserialize_with = "source_marker"
     )]
     sources: Option<bool>,
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "source_marker"
+    )]
+    tables: Option<bool>,
 }
 
 impl Known {
     pub(in crate::orchestration) fn has_sources(&self) -> bool {
         self.sources == Some(true)
+    }
+
+    pub(in crate::orchestration) fn has_tables(&self) -> bool {
+        self.tables == Some(true)
+    }
+
+    fn kind(&self) -> Result<Kind> {
+        match (self.has_sources(), self.has_tables(), self.files) {
+            (false, false, _) => Ok(Kind::Prose),
+            (true, false, Some(_)) => Ok(Kind::Sources),
+            (false, true, Some(_)) => Ok(Kind::Tables),
+            _ => Err(denied()),
+        }
     }
 }
 
@@ -260,7 +299,7 @@ impl Permit {
     ) -> Result<Preview> {
         let (source, text) = self.select(owner, path, PROSE_TYPES)?;
         let bytes = text.len();
-        Ok(self.preview(vec![Part { source, bytes }], vec![text], bytes, false))
+        Ok(self.preview(vec![Part { source, bytes }], vec![text], bytes, Kind::Prose))
     }
 
     fn select(
@@ -278,7 +317,8 @@ impl Permit {
             return Err(denied());
         }
         let profile = owner.data_dir().ok_or_else(denied)?;
-        let (file, text) = Source::capture_bounded(self.root(), profile, path, self.vault, LIMIT)?;
+        let (file, text) =
+            Source::capture_bounded(self.root(), profile, path, self.vault, LIMIT, extensions)?;
         if file.root_id != self.root_id
             || text.len() > LIMIT
             || !ordinary(&text)
@@ -303,14 +343,15 @@ impl Permit {
         parts: Vec<Part>,
         texts: Vec<Zeroizing<String>>,
         bytes: usize,
-        sources: bool,
+        kind: Kind,
     ) -> Preview {
         let known = Known {
             turn: self.next,
             release: hex::encode(Sha256::digest(uuid::Uuid::new_v4().as_bytes())),
             bytes,
             files: (parts.len() > 1).then_some(parts.len()),
-            sources: sources.then_some(true),
+            sources: (kind == Kind::Sources).then_some(true),
+            tables: (kind == Kind::Tables).then_some(true),
         };
         Preview {
             record: Record {

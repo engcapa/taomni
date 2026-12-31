@@ -101,6 +101,7 @@ pub(super) fn offline_capabilities(peer: Option<&Value>) -> impl Iterator<Item =
                     "acp.workspaceSnapshot",
                     "acp.turnWorkspace",
                     "acp.turnSources",
+                    "acp.turnTables",
                     "acp.linuxWorkspace",
                 ])
                 .into_iter()
@@ -462,13 +463,14 @@ mod tests {
         let private: Vec<_> = offline_capabilities(Some(&grouped.preview())).collect();
         assert_eq!(
             private.len(),
-            if cfg!(target_os = "linux") { 10 } else { 0 }
+            if cfg!(target_os = "linux") { 11 } else { 0 }
         );
         for cap in [
             "acp.linuxWorkspace",
             "acp.workspaceSnapshot",
             "acp.turnWorkspace",
             "acp.turnSources",
+            "acp.turnTables",
             "acp.turnDocumentSeries",
         ] {
             assert_eq!(

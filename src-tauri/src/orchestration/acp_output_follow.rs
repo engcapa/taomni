@@ -431,6 +431,19 @@ impl Source<'_> {
                     original,
                     approval,
                 },
+            )
+            | (
+                Some(initial),
+                Action::FollowTurnTables {
+                    review,
+                    text,
+                    confirmed: true,
+                    use_original: true,
+                    reviewed_tables: true,
+                    original,
+                    approval,
+                    ..
+                },
             ) if self.pin.workspace_snapshot() && &initial.evidence == original => {
                 (review, text, approval.selection(&previous, true)?)
             }
@@ -440,7 +453,18 @@ impl Source<'_> {
         // with no fresh material. Never accept a legacy decision in that case.
         let sources = previous.iter().any(|item| item.has_sources())
             || extra.as_ref().is_some_and(|(added, _)| added.has_sources());
-        if sources != matches!(&request.action, Action::FollowTurnSources { .. })
+        let tables = previous.iter().any(|item| item.has_tables())
+            || extra.as_ref().is_some_and(|(added, _)| added.has_tables());
+        let reviewed_sources = matches!(
+            &request.action,
+            Action::FollowTurnSources { .. }
+                | Action::FollowTurnTables {
+                    reviewed_sources: true,
+                    ..
+                }
+        );
+        if sources != reviewed_sources
+            || tables != matches!(&request.action, Action::FollowTurnTables { .. })
             || s.conn.is_autocommit()
             || !valid(text)
             || answer.parts.is_empty()

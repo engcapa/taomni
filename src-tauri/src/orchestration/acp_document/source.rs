@@ -42,7 +42,7 @@ fn input(root: &Path, selected: &Path) -> Result<picker_input::Input> {
     picker_input::input(root, selected).map_err(|_| denied())
 }
 
-fn relative(root: &Path, selected: &Path) -> Result<String> {
+fn relative(root: &Path, selected: &Path, types: &[&str]) -> Result<String> {
     let relative = selected.strip_prefix(root).map_err(|_| denied())?;
     let mut parts = Vec::new();
     for part in relative.components() {
@@ -57,7 +57,7 @@ fn relative(root: &Path, selected: &Path) -> Result<String> {
         || sensitive_name(&name)
         || !name
             .rsplit_once('.')
-            .is_some_and(|(_, ext)| TYPES.contains(&ext))
+            .is_some_and(|(_, ext)| types.contains(&ext))
         || restricted(&name, &EphemeralSecretFilter::new(0, vec![]))
     {
         return Err(denied());
@@ -84,7 +84,7 @@ impl Source {
         selected: &Path,
         epoch: u64,
     ) -> Result<(Self, Zeroizing<String>)> {
-        Self::capture_bounded(root, profile, selected, epoch, LIMIT)
+        Self::capture_bounded(root, profile, selected, epoch, LIMIT, TYPES)
     }
 
     pub(super) fn capture_bounded(
@@ -93,12 +93,13 @@ impl Source {
         selected: &Path,
         epoch: u64,
         limit: usize,
+        types: &[&str],
     ) -> Result<(Self, Zeroizing<String>)> {
         if !(1..=LIMIT).contains(&limit) {
             return Err(denied());
         }
         validate_root(root, profile)?;
-        let name = relative(&normalized(root)?, &normalized(selected)?)?;
+        let name = relative(&normalized(root)?, &normalized(selected)?, types)?;
         let path = root.join(&name);
         let root_id = directory_id(root).map_err(|_| denied())?;
         let opened = input(root, &path)?;
@@ -150,8 +151,25 @@ impl Source {
         epoch: u64,
         limit: usize,
     ) -> Result<Zeroizing<String>> {
-        let (latest, text) =
-            Self::capture_bounded(root, profile, &root.join(&self.relative), epoch, limit)?;
+        self.read_types(root, profile, epoch, limit, TYPES)
+    }
+
+    pub(super) fn read_types(
+        &self,
+        root: &Path,
+        profile: &Path,
+        epoch: u64,
+        limit: usize,
+        types: &[&str],
+    ) -> Result<Zeroizing<String>> {
+        let (latest, text) = Self::capture_bounded(
+            root,
+            profile,
+            &root.join(&self.relative),
+            epoch,
+            limit,
+            types,
+        )?;
         if self != &latest {
             return Err(stale());
         }

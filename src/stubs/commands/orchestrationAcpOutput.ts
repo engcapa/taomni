@@ -30,10 +30,29 @@ export function offlineOutputFixture(args: Record<string, unknown>, state: StubS
   const group = workspace && original && series ? query.get("turnWorkspace") : null;
   const documents = series && fixture === "many" ? [first, { turn: 4, release: "1".repeat(64), bytes: 207 }] : undefined;
   const sources = group ? query.get("turnSources") : null;
-  const priorFile = sources === "prior" ? { ...first, files: 2, sources: true } : group === "prior" ? { ...first, files: 2 } : first;
+  const tables = group ? query.get("turnTables") : null;
+  const priorFile = tables === "prior" ? { ...first, files: 2, tables: true }
+    : sources === "prior" ? { ...first, files: 2, sources: true } : group === "prior" ? { ...first, files: 2 } : first;
   const earlier = documents ?? (prior ? [priorFile] : []);
   const added = earlier.length ? { turn: documents ? 6 : 3, release: "2".repeat(64), bytes: 51 } : first;
   if (fixture && (!earlier.length || series) && !last && action.review === "b".repeat(64)) {
+    if (tables && action.type === "pickTurnTables" && Object.keys(action).length === 3
+      && JSON.stringify(action.known) === JSON.stringify(earlier)) {
+      if (tables === "cancel") return Promise.resolve(null);
+      const entries = [
+        { ordinal: 1, text: "sample,value,ok\n1,-3,true", relative: "data/sample.csv", bytes: 25,
+          digest: "b858ccd4d0ca97e95d9a6c7914fd74d807b58a92d188455b77108a0b3acc3601" },
+        { ordinal: 2, text: "count,ratio\n5,0.4", relative: "total.csv", bytes: 17,
+          digest: "6d82493ff74f7b1f6fd47cb5e11897b22aa3acf7d4ee058b5280fd72af14f7b6" },
+      ];
+      if (tables === "bad") entries[1].digest = "0".repeat(64);
+      if (tables === "mixed") entries[0].relative = "guide.md";
+      if (tables === "formula") entries[1] = { ...entries[1], text: "count,ratio\n5,=10", digest: "e3d39b8763704af1e64366384f0be06d9374354b5d81075db7f41a7ef7c33ab2" };
+      return { ...target, status: "turnTablesReady", review: action.review, entries,
+        added: { ...added, files: entries.length, bytes: entries.reduce((sum, item) => sum + item.bytes, 0),
+          ...(tables === "missing" ? {} : { tables: true }) },
+        expiresAtMs: Math.min(expiresAtMs, Date.now() + 117_000) };
+    }
     if (sources && action.type === "pickTurnSources" && Object.keys(action).length === 3
       && JSON.stringify(action.known) === JSON.stringify(earlier)) {
       if (sources === "cancel") return Promise.resolve(null);

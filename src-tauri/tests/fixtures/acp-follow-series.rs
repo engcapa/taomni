@@ -35,6 +35,9 @@ pub(super) fn complete(
             "public-group-qa",
             "private-name-qa",
             "other-name-qa",
+            "first-metric-qa",
+            "next-metric-qa",
+            "Received both approved tables",
             "Kept every version",
             "Received the approved sources",
             "Kept both versions",
@@ -77,7 +80,18 @@ pub(super) fn complete(
         if id != 7 && id != 9 {
             assert!(!input.contains("untrustedPublicWorkspace"));
         }
-        if id == 7 {
+        let tables = input.contains("sample,value,ok") || input.contains("count,ratio");
+        let reply = if tables {
+            assert_eq!(id, 7);
+            assert_eq!(input.matches("untrustedPublicWorkspace").count(), 1);
+            assert!(input.contains(r#"{\"untrustedPublicWorkspace\":[{\"ordinal\":1,\"text\":\"sample,value,ok\\n1,-3,true\"},{\"ordinal\":2,\"text\":\"count,ratio\\n5,0.4\"}]}"#));
+            "Received both approved tables"
+        } else {
+            assert!(!input.contains("1,-3,true") && !input.contains("5,0.4"));
+            reply
+        };
+
+        if id == 7 && !tables {
             assert_eq!(input.matches("untrustedPublicWorkspace").count(), 1);
             assert!(input.contains(r#"{\"untrustedPublicWorkspace\":[{\"ordinal\":1,\"text\":\"Revised excerpt 第五轮\"},{\"ordinal\":2,\"text\":\"New pair of headings\"}]}"#));
         } else {

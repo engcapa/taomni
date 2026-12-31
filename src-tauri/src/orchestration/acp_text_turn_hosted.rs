@@ -12,7 +12,7 @@ const NEXT: &str = "New independent excerpt 第三轮";
 async fn orchestration_native_offline_turn_file_flows_only_to_the_original_program() {
     let pin = Pin::configured().unwrap();
     assert!(!pin.workspace_snapshot());
-    trial(&pin.name, true, false, Some(true), true, true).await;
+    trial(&pin.name, true, false, Some(true), true, true, false).await;
 }
 
 #[tokio::test]
@@ -20,7 +20,9 @@ async fn orchestration_native_offline_turn_file_flows_only_to_the_original_progr
 async fn orchestration_native_offline_turn_file_keeps_the_original_snapshot_unchanged() {
     let pin = Pin::configured().unwrap();
     assert!(pin.workspace_snapshot());
-    trial(&pin.name, true, false, Some(true), true, true).await;
+    for tables in [false, true] {
+        trial(&pin.name, true, false, Some(true), true, true, tables).await;
+    }
 }
 
 pub(super) fn selected(
@@ -90,6 +92,10 @@ pub(super) fn assert_private(owner: &OrchestrationService, view: &Value, preview
         SOURCE_TWO,
         SOURCE_BODY,
         HEADER_BODY,
+        TABLE_ONE,
+        TABLE_TWO,
+        "sample,value,ok",
+        "count,ratio",
     ] {
         assert!(!answer.contains(term) && !data.contains(term));
     }
@@ -170,6 +176,17 @@ pub(super) fn submit<E: std::fmt::Debug>(
         assert!(review("main", action.clone()).is_err());
         action["reviewedSources"] = json!(true);
     }
+    if materials.iter().any(|entry| entry.get("tables").is_some()) {
+        assert!(review("main", action.clone()).is_err());
+        action["type"] = json!("followTurnTables");
+        action["reviewedSources"] = json!(epoch < 7);
+        action["reviewedTables"] = json!(true);
+        assert!(review("main", action.clone()).is_err());
+        action["reviewedSources"] = json!(epoch >= 7);
+        let mut refused = action.clone();
+        refused["reviewedTables"] = json!(false);
+        assert!(review("main", refused).is_err());
+    }
     assert!(review("detached", action.clone()).is_err());
     let queued = review("main", action.clone()).unwrap();
     assert_eq!(queued["status"], "followQueued");
@@ -202,8 +219,17 @@ const SOURCE_TWO: &str = "other-name-qa.h";
 const SOURCE_BODY: &str = "pub const SIZE: u32 = 23;";
 const HEADER_BODY: &str = "#define SIZE 23";
 
-fn samples(sources: bool) -> [(&'static str, &'static str); 2] {
-    if sources {
+const TABLE_ONE: &str = "first-metric-qa.csv";
+const TABLE_TWO: &str = "next-metric-qa.csv";
+
+fn samples(sources: bool, tables: bool) -> [(&'static str, &'static str); 2] {
+    assert!(!(sources && tables));
+    if tables {
+        [
+            (TABLE_ONE, "sample,value,ok\n1,-3,true"),
+            (TABLE_TWO, "count,ratio\n5,0.4"),
+        ]
+    } else if sources {
         [(SOURCE_ONE, SOURCE_BODY), (SOURCE_TWO, HEADER_BODY)]
     } else {
         [
@@ -219,13 +245,16 @@ pub(super) fn workspace(
     project: &Path,
     view: &Value,
     sources: bool,
+    tables: bool,
 ) -> Value {
-    let [(name1, body1), (name2, body2)] = samples(sources);
+    let [(name1, body1), (name2, body2)] = samples(sources, tables);
     let first = project.join(name1);
     let second = project.join(name2);
     std::fs::write(&first, body1).unwrap();
     std::fs::write(&second, body2).unwrap();
-    let action = if sources {
+    let action = if tables {
+        "pickTurnTables"
+    } else if sources {
         "pickTurnSources"
     } else {
         "pickTurnWorkspace"
@@ -249,6 +278,7 @@ pub(super) fn workspace(
     assert!(choose("main", true).unwrap().is_null());
     let preview = choose("main", false).unwrap();
     assert_eq!(preview["added"]["turn"], if sources { 7 } else { 5 });
+    assert_eq!(preview["added"].get("tables").is_some(), tables);
     assert_eq!(preview["added"].get("sources").is_some(), sources);
     assert_eq!(preview["added"]["files"], 2);
     assert_eq!(preview["entries"][0]["text"], body1);
@@ -256,8 +286,8 @@ pub(super) fn workspace(
     preview
 }
 
-pub(super) fn retire(project: &Path, sources: bool) {
-    for (name, _) in samples(sources) {
+pub(super) fn retire(project: &Path, sources: bool, tables: bool) {
+    for (name, _) in samples(sources, tables) {
         std::fs::remove_file(project.join(name)).unwrap();
     }
 }

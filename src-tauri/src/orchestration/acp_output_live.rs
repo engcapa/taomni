@@ -33,12 +33,14 @@ pub(crate) fn execute(
     let runtime = client.active_supervisor().ok_or_else(denied)?;
     if matches!(
         request.action,
-        Action::PickTurnWorkspace { .. } | Action::PickTurnSources { .. }
+        Action::PickTurnWorkspace { .. }
+            | Action::PickTurnSources { .. }
+            | Action::PickTurnTables { .. }
     ) {
-        let types = if matches!(request.action, Action::PickTurnSources { .. }) {
-            turn::SOURCE_TYPES
-        } else {
-            turn::PROSE_TYPES
+        let types = match request.action {
+            Action::PickTurnSources { .. } => turn::SOURCE_TYPES,
+            Action::PickTurnTables { .. } => turn::TABLE_TYPES,
+            _ => turn::PROSE_TYPES,
         };
         pick_workspace_live(owner, &runtime, window.label(), request, |root| {
             window
@@ -106,9 +108,10 @@ pub(in crate::orchestration::acp_actor) fn pick_workspace_live(
     request: Request,
     choose: impl FnOnce(&Path) -> Result<Option<Vec<PathBuf>>>,
 ) -> Result<Value> {
-    let sources = match &request.action {
-        Action::PickTurnWorkspace { .. } => false,
-        Action::PickTurnSources { .. } => true,
+    let capture = match &request.action {
+        Action::PickTurnWorkspace { .. } => turn::Permit::capture_workspace,
+        Action::PickTurnSources { .. } => turn::Permit::capture_sources,
+        Action::PickTurnTables { .. } => turn::Permit::capture_tables,
         _ => return Err(denied()),
     };
     pick_checked(
@@ -117,13 +120,7 @@ pub(in crate::orchestration::acp_actor) fn pick_workspace_live(
         window,
         request,
         choose,
-        |original, paths| {
-            if sources {
-                original.capture_sources(owner, &paths)
-            } else {
-                original.capture_workspace(owner, &paths)
-            }
-        },
+        |original, paths| capture(original, owner, &paths),
     )
 }
 
@@ -279,7 +276,8 @@ pub(in crate::orchestration::acp_actor) fn execute_live(
             Action::PickTurnFile { .. }
             | Action::PickFollowingFile { .. }
             | Action::PickTurnWorkspace { .. }
-            | Action::PickTurnSources { .. } => return Err(denied()),
+            | Action::PickTurnSources { .. }
+            | Action::PickTurnTables { .. } => return Err(denied()),
             Action::DismissTurnFile { release, .. } => {
                 let store = owner.store_guard()?;
                 let bound = v2
@@ -293,7 +291,8 @@ pub(in crate::orchestration::acp_actor) fn execute_live(
             | Action::FollowContext { .. }
             | Action::FollowTurnFile { .. }
             | Action::FollowTurnWorkspace { .. }
-            | Action::FollowTurnSources { .. } => {
+            | Action::FollowTurnSources { .. }
+            | Action::FollowTurnTables { .. } => {
                 let (receipt, pending) = owner.commit_admitted(COMMAND, vault, |store| {
                     check()?;
                     let approved = v2

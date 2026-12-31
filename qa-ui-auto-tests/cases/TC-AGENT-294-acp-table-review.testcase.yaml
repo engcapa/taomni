@@ -1,0 +1,671 @@
+id: TC-AGENT-294
+title: Review fixed public CSV measurements on the original offline ACP workspace
+description: Review each table and its original bytes, retain independent approval for earlier code, and reject a formula even
+  when the file digest matches.
+modes:
+- browser
+covers:
+- F-WS-6
+fixtures:
+- reset_db
+tags:
+- p0
+- agents
+- regression
+timeout_sec: 240
+steps:
+- open: ${cfg.app.base_url}/?fleetFixture=acp-linux-workspace&workspace=1&original=1&follow=1&turnSeries=1&output=1&turnFile=pick&turnWorkspace=choose&turnTables=pick
+- vault_first_run: qa-agent-294
+- wait_for: '[data-testid="welcome-panel"]'
+- click: '[data-testid="home-open-agents"]'
+- wait_for: '[data-testid="fleet-task-item-T-141"]'
+- press:
+    selector: '[data-testid="fleet-task-item-T-141"]'
+    key: Enter
+- wait_for: '[data-testid="fleet-output-read"]'
+- press:
+    selector: '[data-testid="fleet-output-read"]'
+    key: Enter
+- assert_text:
+    selector: '[data-testid="fleet-output-text"]'
+    contains: Two public entries matched.
+- assert_text:
+    selector: '[data-testid="fleet-turn-table-hint"]'
+    contains: 2–8
+- assert_text:
+    selector: '[data-testid="fleet-turn-table-hint"]'
+    contains: 16 KiB
+- assert_text:
+    selector: '[data-testid="fleet-turn-table-hint"]'
+    contains: 128 data rows
+- assert_text:
+    selector: '[data-testid="fleet-turn-table-hint"]'
+    contains: No quotes
+- assert_enabled: '[data-testid="fleet-turn-batch-pick"]'
+- press:
+    selector: '[data-testid="fleet-turn-table-pick"]'
+    key: Enter
+- wait_for: '[data-testid="fleet-turn-batch-contents"]'
+- assert_focus_on: '[data-testid="fleet-turn-batch-contents"]'
+- assert_text:
+    selector: '[data-testid="fleet-turn-batch-summary"]'
+    contains: 2 public tables (42 bytes)
+- assert_text:
+    selector: '[data-testid="fleet-turn-batch-contents"]'
+    contains: data/sample.csv
+- assert_text:
+    selector: '[data-testid="fleet-turn-batch-contents"]'
+    contains: sample,value,ok
+- assert_text:
+    selector: '[data-testid="fleet-turn-batch-contents"]'
+    contains: 1,-3,true
+- assert_text:
+    selector: '[data-testid="fleet-turn-batch-contents"]'
+    contains: b858ccd4d0ca97e95d9a6c7914fd74d807b58a92d188455b77108a0b3acc3601
+- assert_text:
+    selector: '[data-testid="fleet-turn-batch-contents"]'
+    contains: total.csv
+- assert_text:
+    selector: '[data-testid="fleet-turn-batch-contents"]'
+    contains: count,ratio
+- assert_text:
+    selector: '[data-testid="fleet-turn-batch-contents"]'
+    contains: 5,0.4
+- assert_text:
+    selector: '[data-testid="fleet-turn-batch-contents"]'
+    contains: 6d82493ff74f7b1f6fd47cb5e11897b22aa3acf7d4ee058b5280fd72af14f7b6
+- fill:
+    selector: '[data-testid="fleet-follow-text"]'
+    value: Compare both measurements
+- assert_disabled: '[data-testid="fleet-turn-table-consent"]'
+- press:
+    selector: '[data-testid="fleet-turn-batch-approve-1"]'
+    key: Space
+- assert_disabled: '[data-testid="fleet-turn-file-agree"]'
+- press:
+    selector: '[data-testid="fleet-turn-batch-approve-2"]'
+    key: Space
+- press:
+    selector: '[data-testid="fleet-turn-file-agree"]'
+    key: Space
+- press:
+    selector: '[data-testid="fleet-follow-reuse"]'
+    key: Space
+- press:
+    selector: '[data-testid="fleet-follow-consent"]'
+    key: Space
+- assert_disabled: '[data-testid="fleet-follow-review"]'
+- press:
+    selector: '[data-testid="fleet-turn-table-consent"]'
+    key: Space
+- assert_enabled: '[data-testid="fleet-follow-review"]'
+- fill:
+    selector: '[data-testid="fleet-follow-text"]'
+    value: Check both public inputs
+- assert_disabled: '[data-testid="fleet-follow-review"]'
+- fill:
+    selector: '[data-testid="fleet-follow-text"]'
+    value: Compare both public measurements
+- assert_disabled: '[data-testid="fleet-turn-table-consent"]'
+- press:
+    selector: '[data-testid="fleet-turn-batch-approve-1"]'
+    key: Space
+- assert_disabled: '[data-testid="fleet-turn-file-agree"]'
+- press:
+    selector: '[data-testid="fleet-turn-batch-approve-2"]'
+    key: Space
+- press:
+    selector: '[data-testid="fleet-turn-file-agree"]'
+    key: Space
+- press:
+    selector: '[data-testid="fleet-follow-reuse"]'
+    key: Space
+- press:
+    selector: '[data-testid="fleet-follow-consent"]'
+    key: Space
+- assert_disabled: '[data-testid="fleet-follow-review"]'
+- press:
+    selector: '[data-testid="fleet-turn-table-consent"]'
+    key: Space
+- assert_enabled: '[data-testid="fleet-follow-review"]'
+- press:
+    selector: '[data-testid="fleet-follow-review"]'
+    key: Enter
+- wait_for: '[data-testid="confirm-dialog-confirm"]'
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: all table values are public
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: data/sample.csv
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: total.csv
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: 1,-3,true
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: 5,0.4
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: Compare both public measurements
+- press:
+    selector: '[data-testid="confirm-dialog-confirm"]'
+    key: Escape
+- assert_focus_on: '[data-testid="fleet-follow-review"]'
+- assert_not_visible: '[data-testid="fleet-output-status"]'
+- press:
+    selector: '[data-testid="fleet-follow-review"]'
+    key: Enter
+- wait_for: '[data-testid="confirm-dialog-confirm"]'
+- press:
+    selector: '[data-testid="confirm-dialog-confirm"]'
+    key: Enter
+- assert_text:
+    selector: '[data-testid="fleet-output-status"]'
+    contains: File delivery could not be verified
+- assert_not_visible: '[data-testid="fleet-turn-batch-contents"]'
+- assert_not_visible: '[data-testid="fleet-follow-review"]'
+- assert_no_runtime_errors: null
+- open: ${cfg.app.base_url}/?fleetFixture=acp-macos&workspace=1&original=1&follow=1&turnSeries=1&output=1&turnFile=known&turnWorkspace=choose&turnTables=prior
+- click: '[data-testid="home-open-agents"]'
+- wait_for: '[data-testid="fleet-task-item-T-141"]'
+- press:
+    selector: '[data-testid="fleet-task-item-T-141"]'
+    key: Enter
+- wait_for: '[data-testid="fleet-output-read"]'
+- press:
+    selector: '[data-testid="fleet-output-read"]'
+    key: Enter
+- assert_text:
+    selector: '[data-testid="fleet-output-text"]'
+    contains: Two public entries matched.
+- assert_text:
+    selector: '[data-testid="fleet-turn-file-prior"]'
+    contains: 2 public CSV tables
+- fill:
+    selector: '[data-testid="fleet-follow-text"]'
+    value: Review prior figures
+- press:
+    selector: '[data-testid="fleet-turn-file-agree"]'
+    key: Space
+- press:
+    selector: '[data-testid="fleet-follow-reuse"]'
+    key: Space
+- press:
+    selector: '[data-testid="fleet-follow-consent"]'
+    key: Space
+- assert_disabled: '[data-testid="fleet-follow-review"]'
+- press:
+    selector: '[data-testid="fleet-turn-table-consent"]'
+    key: Space
+- press:
+    selector: '[data-testid="fleet-follow-review"]'
+    key: Enter
+- wait_for: '[data-testid="confirm-dialog-confirm"]'
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: The program may still retain those values.
+- press:
+    selector: '[data-testid="confirm-dialog-confirm"]'
+    key: Escape
+- press:
+    selector: '[data-testid="fleet-turn-table-pick"]'
+    key: Enter
+- wait_for: '[data-testid="fleet-turn-batch-contents"]'
+- assert_disabled: '[data-testid="fleet-turn-table-consent"]'
+- press:
+    selector: '[data-testid="fleet-turn-batch-remove"]'
+    key: Enter
+- assert_text:
+    selector: '[data-testid="fleet-turn-file-status"]'
+    contains: The group was removed
+- assert_focus_on: '[data-testid="fleet-turn-table-pick"]'
+- assert_not_visible: '[data-testid="fleet-turn-batch-contents"]'
+- assert_text:
+    selector: '[data-testid="fleet-turn-file-prior"]'
+    contains: 2 public CSV tables
+- assert_no_runtime_errors: null
+- open: ${cfg.app.base_url}/?fleetFixture=acp-macos&workspace=1&original=1&follow=1&turnSeries=1&output=1&turnFile=known&turnWorkspace=choose&turnSources=prior&turnTables=pick
+- click: '[data-testid="home-open-agents"]'
+- wait_for: '[data-testid="fleet-task-item-T-141"]'
+- press:
+    selector: '[data-testid="fleet-task-item-T-141"]'
+    key: Enter
+- wait_for: '[data-testid="fleet-output-read"]'
+- press:
+    selector: '[data-testid="fleet-output-read"]'
+    key: Enter
+- assert_text:
+    selector: '[data-testid="fleet-output-text"]'
+    contains: Two public entries matched.
+- assert_text:
+    selector: '[data-testid="fleet-turn-file-prior"]'
+    contains: 2 public source files
+- press:
+    selector: '[data-testid="fleet-turn-table-pick"]'
+    key: Enter
+- wait_for: '[data-testid="fleet-turn-batch-contents"]'
+- fill:
+    selector: '[data-testid="fleet-follow-text"]'
+    value: Compare the previous code to the current tables
+- press:
+    selector: '[data-testid="fleet-turn-batch-approve-1"]'
+    key: Space
+- press:
+    selector: '[data-testid="fleet-turn-batch-approve-2"]'
+    key: Space
+- press:
+    selector: '[data-testid="fleet-turn-file-agree"]'
+    key: Space
+- press:
+    selector: '[data-testid="fleet-turn-file-retain"]'
+    key: Space
+- press:
+    selector: '[data-testid="fleet-follow-reuse"]'
+    key: Space
+- press:
+    selector: '[data-testid="fleet-follow-consent"]'
+    key: Space
+- press:
+    selector: '[data-testid="fleet-turn-table-consent"]'
+    key: Space
+- assert_disabled: '[data-testid="fleet-follow-review"]'
+- press:
+    selector: '[data-testid="fleet-turn-source-consent"]'
+    key: Space
+- assert_enabled: '[data-testid="fleet-follow-review"]'
+- press:
+    selector: '[data-testid="fleet-turn-table-consent"]'
+    key: Space
+- assert_disabled: '[data-testid="fleet-follow-review"]'
+- press:
+    selector: '[data-testid="fleet-turn-table-consent"]'
+    key: Space
+- press:
+    selector: '[data-testid="fleet-follow-review"]'
+    key: Enter
+- wait_for: '[data-testid="confirm-dialog-confirm"]'
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: No execution permission is granted.
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: all table values are public
+- press:
+    selector: '[data-testid="confirm-dialog-confirm"]'
+    key: Escape
+- assert_focus_on: '[data-testid="fleet-follow-review"]'
+- assert_no_runtime_errors: null
+verification:
+  review: reviewed
+  requirements:
+  - id: R1
+    requirement: Verify each numeric table and isolate the final approval in the original window.
+    ui_standard:
+    - UI-A11Y-01
+    - UI-A11Y-02
+    - UI-BTN-01
+    - UI-BTN-04
+    - UI-CHK-01
+    - UI-CHK-03
+    - UI-DLG-04
+    - UI-DLG-06
+    - UI-DLG-07
+    - UI-FOC-02
+    - UI-I18N-01
+    - UI-INP-01
+    - UI-INP-02
+    - UI-INP-06
+    - UI-INP-07
+    - UI-KEY-01
+    - UI-PAT-06
+    actions:
+    - 1
+    - 2
+    - 4
+    - 6
+    - 8
+    - 15
+    - 27
+    - 29
+    - 31
+    - 32
+    - 33
+    - 34
+    - 36
+    - 38
+    - 40
+    - 42
+    - 44
+    - 45
+    - 46
+    - 47
+    - 49
+    - 51
+    - 59
+    - 62
+    - 64
+    checkpoints:
+    - step: 3
+      expectation: The isolated owner profile has loaded.
+    - step: 5
+      expectation: Inspect the original dispatcher.
+    - step: 7
+      expectation: This workspace has a private local answer.
+    - step: 9
+      expectation: Read the approved answer before the next question.
+    - step: 10
+      expectation: State the public format and its limits.
+    - step: 11
+      expectation: State the public format and its limits.
+    - step: 12
+      expectation: State the public format and its limits.
+    - step: 13
+      expectation: State the public format and its limits.
+    - step: 14
+      expectation: A prose group has a different permission.
+    - step: 16
+      expectation: Read the entire table group.
+    - step: 17
+      expectation: Focus moves to the review.
+    - step: 18
+      expectation: Check exact byte counts.
+    - step: 19
+      expectation: Check the original heading, values, name and digest.
+    - step: 20
+      expectation: Check the original heading, values, name and digest.
+    - step: 21
+      expectation: Check the original heading, values, name and digest.
+    - step: 22
+      expectation: Check the original heading, values, name and digest.
+    - step: 23
+      expectation: Check the original heading, values, name and digest.
+    - step: 24
+      expectation: Check the original heading, values, name and digest.
+    - step: 25
+      expectation: Check the original heading, values, name and digest.
+    - step: 26
+      expectation: Check the original heading, values, name and digest.
+    - step: 28
+      expectation: Require complete individual review.
+    - step: 30
+      expectation: No partial approval.
+    - step: 35
+      expectation: The original and question cannot replace table review.
+    - step: 37
+      expectation: All versions have independent approval.
+    - step: 39
+      expectation: Change of question clears the original decisions.
+    - step: 41
+      expectation: Require complete individual review.
+    - step: 43
+      expectation: No partial approval.
+    - step: 48
+      expectation: The original and question cannot replace table review.
+    - step: 50
+      expectation: All versions have independent approval.
+    - step: 52
+      expectation: The current window owns the review.
+    - step: 53
+      expectation: Check names, body, consent and exact question.
+    - step: 54
+      expectation: Check names, body, consent and exact question.
+    - step: 55
+      expectation: Check names, body, consent and exact question.
+    - step: 56
+      expectation: Check names, body, consent and exact question.
+    - step: 57
+      expectation: Check names, body, consent and exact question.
+    - step: 58
+      expectation: Check names, body, consent and exact question.
+    - step: 60
+      expectation: Return to the same question.
+    - step: 61
+      expectation: Cancellation did not start a transfer.
+    - step: 63
+      expectation: A second decision is necessary.
+    - step: 65
+      expectation: Reject a missing native receipt.
+    - step: 66
+      expectation: Discard table text after an uncertain transfer.
+    - step: 67
+      expectation: Never retry automatically.
+    - step: 68
+      expectation: There are no renderer errors.
+    results:
+    - 3
+    - 5
+    - 7
+    - 9
+    - 10
+    - 11
+    - 12
+    - 13
+    - 14
+    - 16
+    - 17
+    - 18
+    - 19
+    - 20
+    - 21
+    - 22
+    - 23
+    - 24
+    - 25
+    - 26
+    - 28
+    - 30
+    - 35
+    - 37
+    - 39
+    - 41
+    - 43
+    - 48
+    - 50
+    - 52
+    - 53
+    - 54
+    - 55
+    - 56
+    - 57
+    - 58
+    - 60
+    - 61
+    - 63
+    - 65
+    - 66
+    - 67
+    - 68
+  - id: R2
+    requirement: Review a previously shared table group without picking it again.
+    ui_standard:
+    - UI-A11Y-01
+    - UI-A11Y-02
+    - UI-BTN-01
+    - UI-BTN-04
+    - UI-CHK-01
+    - UI-CHK-03
+    - UI-DLG-04
+    - UI-DLG-06
+    - UI-DLG-07
+    - UI-FOC-02
+    - UI-I18N-01
+    - UI-INP-01
+    - UI-INP-02
+    - UI-INP-06
+    - UI-INP-07
+    - UI-KEY-01
+    - UI-PAT-06
+    actions:
+    - 69
+    - 70
+    - 72
+    - 74
+    - 77
+    - 78
+    - 79
+    - 80
+    - 82
+    - 83
+    - 86
+    - 87
+    - 90
+    checkpoints:
+    - step: 71
+      expectation: Inspect the original dispatcher.
+    - step: 73
+      expectation: This workspace has a private local answer.
+    - step: 75
+      expectation: Read the approved answer before the next question.
+    - step: 76
+      expectation: Earlier tables remain in scope.
+    - step: 81
+      expectation: A prior table requires a fresh decision.
+    - step: 84
+      expectation: Read the retained scope.
+    - step: 85
+      expectation: The original transfer cannot be undone.
+    - step: 88
+      expectation: A new review cannot inherit older decisions.
+    - step: 89
+      expectation: Review every entry again.
+    - step: 91
+      expectation: Dismiss the unsent group.
+    - step: 92
+      expectation: Return to the exact picker.
+    - step: 93
+      expectation: Release the unsubmitted bytes.
+    - step: 94
+      expectation: Discarding a preview does not erase previous disclosures.
+    - step: 95
+      expectation: There are no renderer errors.
+    results:
+    - 71
+    - 73
+    - 75
+    - 76
+    - 81
+    - 84
+    - 85
+    - 88
+    - 89
+    - 91
+    - 92
+    - 93
+    - 94
+    - 95
+  - id: R3
+    requirement: Require independent approval for prior source code and new tabular data.
+    ui_standard:
+    - UI-A11Y-01
+    - UI-A11Y-02
+    - UI-BTN-01
+    - UI-BTN-04
+    - UI-CHK-01
+    - UI-CHK-03
+    - UI-DLG-04
+    - UI-DLG-06
+    - UI-DLG-07
+    - UI-FOC-02
+    - UI-I18N-01
+    - UI-INP-01
+    - UI-INP-02
+    - UI-INP-06
+    - UI-INP-07
+    - UI-KEY-01
+    - UI-PAT-06
+    actions:
+    - 96
+    - 97
+    - 99
+    - 101
+    - 104
+    - 106
+    - 107
+    - 108
+    - 109
+    - 110
+    - 111
+    - 112
+    - 113
+    - 115
+    - 117
+    - 119
+    - 120
+    - 124
+    checkpoints:
+    - step: 98
+      expectation: Inspect the original dispatcher.
+    - step: 100
+      expectation: This workspace has a private local answer.
+    - step: 102
+      expectation: Read the approved answer before the next question.
+    - step: 103
+      expectation: Previous code remains visible in the scope.
+    - step: 105
+      expectation: The new table has its own approval.
+    - step: 114
+      expectation: Checking the tables cannot authorize code.
+    - step: 116
+      expectation: Both disclosures have separate approval.
+    - step: 118
+      expectation: Withdrawing one decision prevents submission.
+    - step: 121
+      expectation: Inspect both scopes.
+    - step: 122
+      expectation: Keep the earlier code decision explicit.
+    - step: 123
+      expectation: Keep the table decision explicit.
+    - step: 125
+      expectation: Cancel without submitting.
+    - step: 126
+      expectation: There are no renderer errors.
+    results:
+    - 98
+    - 100
+    - 102
+    - 103
+    - 105
+    - 114
+    - 116
+    - 118
+    - 121
+    - 122
+    - 123
+    - 125
+    - 126
+  visual:
+  - check: Check each table, original name, full digest and the original program in both languages.
+    method: manual
+    reason: Use both themes, font endpoints, a narrow pane, keyboard completion, IME, focus return and actual dialog ownership.
+  native:
+  - check: Verify the original approved tables on Windows LPAC, macOS WASI and Linux offline workspace actors
+    method: external
+    reason: Require orchestration_native_offline_turn_file_keeps_the_original_snapshot_unchanged. Observe two eight-turn trials,
+      one with plain excerpts and one with two CSVs in turn five. Delete each pair locally. Verify the later source decision also
+      requires CSV consent and no previous bytes return.
+  - check: Use the real main window and native picker
+    method: external
+    reason: Check visibility after a lock, detached refusal, changed file, hard link, rerouted ancestor, wrong type, unsupported
+      heading and an attempt after a revoked lease. Verify the same process, separate charges and the final cleanup without logging
+      file contents.
+ui_standard:
+- UI-A11Y-01
+- UI-A11Y-02
+- UI-BTN-01
+- UI-BTN-04
+- UI-CHK-01
+- UI-CHK-03
+- UI-DLG-04
+- UI-DLG-06
+- UI-DLG-07
+- UI-FOC-02
+- UI-I18N-01
+- UI-INP-01
+- UI-INP-02
+- UI-INP-06
+- UI-INP-07
+- UI-KEY-01
+- UI-PAT-06

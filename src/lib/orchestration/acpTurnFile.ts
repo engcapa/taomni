@@ -1,5 +1,6 @@
 import { invoke } from "@tauri-apps/api/core";
 import { addedInput, knownFiles, validOutput, validFollowUp, type AddedInput, type OfflineAnswer } from "./acpOutput";
+import { validTurnTable } from "./acpTurnTable";
 import { safeModelText } from "./plainModelText";
 
 const command = "orchestration_acp_background";
@@ -45,13 +46,17 @@ export function canSelectSources(capabilities: string[]) {
   return canSelectWorkspace(capabilities) && capabilities.includes("acp.turnSources");
 }
 
+export function canSelectTables(capabilities: string[]) {
+  return canSelectWorkspace(capabilities) && capabilities.includes("acp.turnTables");
+}
+
 function active(answer: OfflineAnswer, series: boolean) {
   return validOutput(answer, answer) && answer.conversation?.canFollow === true && (series || knownFiles(answer).length === 0)
     && answer.conversation.turn < 8 && answer.expiresAtMs > Date.now();
 }
 
-function relative(path: unknown, sources = false): path is string {
-  const formats = sources ? /\.(rs|py|ts|tsx|js|go|c|h|cpp)$/ : /\.(txt|md)$/;
+function relative(path: unknown, sources = false, tables = false): path is string {
+  const formats = tables ? /\.csv$/ : sources ? /\.(rs|py|ts|tsx|js|go|c|h|cpp)$/ : /\.(txt|md)$/;
   if (!safeModelText(path, 512) || !formats.test(path) || /[\\:*?"<>|\p{Cc}\p{Cf}]/u.test(path)) return false;
   const parts = path.split("/");
   return parts.length <= 16 && parts.every((part) => part && part === part.trim()
@@ -125,12 +130,13 @@ function approvals(preview: Selection, prior: AddedInput[], answer: OfflineAnswe
 }
 
 export function turnAction(answer: OfflineAnswer, text: string, preview?: Selection, series = false, workspace = false,
-  reviewedSources = false) {
+  reviewedSources = false, reviewedTables = false) {
   const original = answer.conversation?.original;
   const prior = knownFiles(answer);
   if (!validOutput(answer, answer) || !answer.conversation?.canFollow || !validFollowUp(text) || answer.expiresAtMs <= Date.now()) throw new Error();
   const sources = !!preview?.added.sources || prior.some((item) => item.sources);
-  if (reviewedSources !== sources) throw new Error();
+  const tables = !!preview?.added.tables || prior.some((item) => item.tables);
+  if (reviewedSources !== sources || reviewedTables !== tables) throw new Error();
   if (preview || prior.length) {
     if (!series && (prior.length > 1 || (preview && prior.length))) throw new Error();
     if (preview && (!active(answer, series) || preview.expiresAtMs <= Date.now()
@@ -143,8 +149,9 @@ export function turnAction(answer: OfflineAnswer, text: string, preview?: Select
       ? approvals(preview, prior, answer)
       : prior.length > 1 ? { kind: "reuseAll", known: prior, confirmed: true }
         : { kind: "reuse", added: prior[0], confirmed: true };
-    return { type: sources ? "followTurnSources" : grouped ? "followTurnWorkspace" : "followTurnFile",
-      ...(sources ? { reviewedSources: true } : {}), review: answer.review, text, confirmed: true, useOriginal: !!original,
+    return { type: tables ? "followTurnTables" : sources ? "followTurnSources" : grouped ? "followTurnWorkspace" : "followTurnFile",
+      ...(tables ? { reviewedTables: true, reviewedSources: sources } : sources ? { reviewedSources: true } : {}),
+      review: answer.review, text, confirmed: true, useOriginal: !!original,
       ...(original ? { original } : {}), approval };
   }
   return original
@@ -157,9 +164,10 @@ function exactFields(value: unknown, names: string[]): value is Record<string, u
     && Object.keys(value).length === names.length && names.every((name) => Object.hasOwn(value, name));
 }
 
-async function verifyExcerpt(raw: unknown, ordinal: number, sources: boolean): Promise<Excerpt> {
+async function verifyExcerpt(raw: unknown, ordinal: number, sources: boolean, tables: boolean): Promise<Excerpt> {
   if (!exactFields(raw, ["ordinal", "digest", "relative", "text", "bytes"]) || raw.ordinal !== ordinal
-    || !relative(raw.relative, sources) || !safeText(raw.text) || typeof raw.digest !== "string"
+    || !relative(raw.relative, sources, tables) || !safeText(raw.text) || (tables && !validTurnTable(raw.text))
+    || typeof raw.digest !== "string"
     || !/^[0-9a-f]{64}$/.test(raw.digest)) throw new Error();
   const { relative: name, text, digest, bytes } = raw;
   const data = encoder.encode(text);
@@ -169,28 +177,30 @@ async function verifyExcerpt(raw: unknown, ordinal: number, sources: boolean): P
   return Object.freeze({ relative: name, text, digest, ordinal, bytes: data.byteLength });
 }
 
-export async function pickTurnWorkspace(answer: OfflineAnswer, sources = false): Promise<TurnWorkspace | null> {
+export async function pickTurnWorkspace(answer: OfflineAnswer, sources = false, tables = false): Promise<TurnWorkspace | null> {
   const original = answer.conversation?.original;
-  if (original?.kind !== "snapshot" || !active(answer, true)) throw new Error();
+  if ((sources && tables) || original?.kind !== "snapshot" || !active(answer, true)) throw new Error();
   const scope = target(answer);
   const known = knownFiles(answer);
   const reply = await invoke<unknown>(command, {
-    request: { ...scope, action: { type: sources ? "pickTurnSources" : "pickTurnWorkspace", review: answer.review, known } },
+    request: { ...scope, action: {
+      type: tables ? "pickTurnTables" : sources ? "pickTurnSources" : "pickTurnWorkspace", review: answer.review, known,
+    } },
   });
   if (reply === null) return null;
   if (!exactFields(reply, [...Object.keys(scope), "status", "review", "entries", "added", "expiresAtMs"])
     || !Object.entries(scope).every(([key, value]) => reply[key] === value)
-    || reply.status !== (sources ? "turnSourcesReady" : "turnWorkspaceReady") || reply.review !== answer.review) throw new Error();
+    || reply.status !== (tables ? "turnTablesReady" : sources ? "turnSourcesReady" : "turnWorkspaceReady") || reply.review !== answer.review) throw new Error();
   const { entries, added, expiresAtMs } = reply;
   const next = answer.conversation!.turn + 1;
   if (!addedInput(added, next) || added.turn !== next || !added.files || added.release === original.release
     || added.release === answer.review || known.some((entry) => entry.release === added.release)) throw new Error();
   const pinned = Object.freeze({ ...added });
   try {
-    if (!!pinned.sources !== sources || !Array.isArray(entries) || entries.length !== pinned.files
+    if (!!pinned.sources !== sources || !!pinned.tables !== tables || !Array.isArray(entries) || entries.length !== pinned.files
       || typeof expiresAtMs !== "number" || !Number.isSafeInteger(expiresAtMs)
       || expiresAtMs <= Date.now() || expiresAtMs > Math.min(answer.expiresAtMs, Date.now() + 120_000)) throw new Error();
-    const verified = await Promise.all(Array.from(entries, (entry, i) => verifyExcerpt(entry, i + 1, sources)));
+    const verified = await Promise.all(Array.from(entries, (entry, i) => verifyExcerpt(entry, i + 1, sources, tables)));
     const names = new Set(verified.map((entry) => entry.relative.toLowerCase()));
     if (names.size !== verified.length || verified.reduce((sum, entry) => sum + entry.bytes, 0) !== pinned.bytes
       || expiresAtMs <= Date.now() || !active(answer, true)) throw new Error();

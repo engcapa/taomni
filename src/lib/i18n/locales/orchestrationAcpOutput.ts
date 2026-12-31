@@ -1,4 +1,10 @@
 export const acpOutputEN = {
+  turnTablesPick: "Choose public CSV tables",
+  turnTablesHint: "Select 2–8 public .csv files from this project. Each may contain up to 4 KiB and 128 data rows, with 16 KiB total. Use 2–16 distinct headings from x, y, z, sample, count, value, min, max, mean, total, ratio, ok, valid or c1–c16. Each column must contain only plain decimals or only true and false. No quotes, spaces, formulas or private measurements.",
+  turnTablesSummary: "Review all {count} public tables ({bytes} bytes). The offline program will receive the numbered contents without file names or paths.",
+  turnTablesPrior: "Turn {turn} shared {files} public CSV tables ({bytes} bytes). The program may still retain those values.",
+  turnTablesConsent: "I verified that all table values are public and approve their use in this question.",
+  turnTablesRefused: "Table review failed. Check headings, column types, sizes and file access, then select the complete set again.",
   turnSourcesHint: "Choose 2 to 8 public source files from this project. Use .rs, .py, .ts, .tsx, .js, .go, .c, .h or .cpp files only. Limits are 4,096 UTF-8 bytes per file and 16,384 in total.",
   turnSourcesPick: "Choose public source files",
   turnSourcesSummary: "Review the full text of all {count} source files ({bytes} bytes). Only numbered text goes to the existing program. The original snapshot stays unchanged.",
@@ -72,6 +78,12 @@ export const acpOutputEN = {
 };
 
 export const acpOutputZHCN: typeof acpOutputEN = {
+  turnTablesPick: "选择公开 CSV 表格",
+  turnTablesHint: "从本项目选 2 至 8 个公开 .csv 文件。每份最多 4 KiB、128 行数据，合计最多 16 KiB。请从 x、y、z、sample、count、value、min、max、mean、total、ratio、ok、valid 或 c1 至 c16 中选用 2 至 16 个不同列名。每列只填普通十进制数或只填 true 和 false。不能含引号、空格、公式或私密数据。",
+  turnTablesSummary: "请核对全部 {count} 份公开表格，共 {bytes} 字节。离线程序仅接收编号和内容，收不到文件名或路径。",
+  turnTablesPrior: "第 {turn} 轮共享了 {files} 份公开 CSV 表格，共 {bytes} 字节。程序可能仍保留这些数据。",
+  turnTablesConsent: "我已核实全部表格数据均为公开信息，同意本次提问使用这些数据。",
+  turnTablesRefused: "表格核对失败。请检查列名、列类型、大小和读取权限，然后重新选择全部文件。",
   turnSourcesHint: "从本项目选择 2 至 8 个公开源码文件，仅限 .rs、.py、.ts、.tsx、.js、.go、.c、.h 或 .cpp。每份 UTF-8 文本最多 4,096 字节，合计最多 16,384 字节。",
   turnSourcesPick: "选择公开源码文件",
   turnSourcesSummary: "请核对全部 {count} 份源码的完整文本，共 {bytes} 字节。原程序仅收到带序号的文本，初始快照保持不变。",

@@ -1,3 +1,12 @@
+orchestration::acp_actor::text_binding::tests::output::follow_tests::turn_file::series::workspace::tables::r1316_all_tables_and_their_original_marker_order_and_budget_are_mandatory
+orchestration::acp_actor::text_binding::tests::output::follow_tests::turn_file::series::workspace::tables::r1316_each_table_guard_rejects_late_changes_before_writing_the_frame
+orchestration::acp_actor::text_binding::tests::output::follow_tests::turn_file::series::workspace::tables::r1316_only_numbered_table_bytes_reach_the_rotated_lease_and_reuse_needs_consent
+orchestration::acp_actor::text_binding::tests::output::follow_tests::turn_file::series::workspace::tables::r1316_original_table_history_and_new_source_need_both_explicit_decisions
+orchestration::acp_actor::text_binding::tests::output::follow_tests::turn_file::series::workspace::tables::r1316_table_cannot_be_substituted_or_approved_after_replacement
+orchestration::acp_actor::text_binding::tests::output::follow_tests::turn_file::series::workspace::tables::r1316_table_picker_is_separate_from_source_prose_and_original_file_access
+orchestration::acp_document::turn::table::tests::r1316_table_accepts_consistent_finite_columns_with_original_line_endings
+orchestration::acp_document::turn::table::tests::r1316_table_rejects_private_headings_formula_text_and_ambiguous_numbers
+orchestration::acp_document::turn::table::tests::r1316_table_rejects_ragged_rows_mixed_endings_and_type_drift
 orchestration::billing_receipts::tests::entitlement_tests::boundary_tests::scope_tests::trigger_tests::scan_tests::source_tests::window_tests::rollover_tests::independent::limit_tests::restricted::paid::predecessor::joint::inactive::readmit::group::choice::series::r1306_altering_an_older_unselected_member_during_commit_rolls_back_the_entire_grant
 orchestration::billing_receipts::tests::entitlement_tests::boundary_tests::scope_tests::trigger_tests::scan_tests::source_tests::window_tests::rollover_tests::independent::limit_tests::restricted::paid::predecessor::joint::inactive::readmit::group::choice::series::r1306_an_owner_cannot_change_the_reviewed_number_of_reductions_or_swap_the_dates
 orchestration::billing_receipts::tests::entitlement_tests::boundary_tests::scope_tests::trigger_tests::scan_tests::source_tests::window_tests::rollover_tests::independent::limit_tests::restricted::paid::predecessor::joint::inactive::readmit::group::choice::series::r1306_explicit_nulls_invalid_depth_and_other_modes_do_not_enable_historical_members

@@ -20396,6 +20396,18 @@ controls:
   selector: '[data-testid="fleet-turn-source-consent"]'
   kind: interactive
   optional: true
+- id: fleet-turn-table-hint
+  selector: '[data-testid="fleet-turn-table-hint"]'
+  kind: display
+  optional: true
+- id: fleet-turn-table-pick
+  selector: '[data-testid="fleet-turn-table-pick"]'
+  kind: interactive
+  optional: true
+- id: fleet-turn-table-consent
+  selector: '[data-testid="fleet-turn-table-consent"]'
+  kind: interactive
+  optional: true
 - id: fleet-turn-batch-pick
   selector: '[data-testid="fleet-turn-batch-pick"]'
   kind: interactive
@@ -25555,6 +25567,8 @@ R217–R220 `TC-AGENT-013`、`TC-AGENT-036` 分别登记私有快照替换、中
 R190–R193 `TC-AGENT-013` 关联实际驻留续租和更换登录的配套 CLI 用例。`TC-AGENT-050`、`TC-AGENT-051`、`TC-AGENT-061` 分别要求独立核对双受众、原审批期限和终端撤权。
 
 R815 的 TC-AGENT-035 R12 要求暂停归档来源的计划后首次读取即显示原限额、已付、预留与未知金额。
+
+R1316–R1320 的 TC-AGENT-294 核对公开 CSV 限制、独立批准、已发源码、原始回执和撤销。三端实际选择、进程内两次八轮对话、重验与清理待托管。
 
 R1311–R1315 的 TC-AGENT-293 区分统一价格和需时长明细的价格缺口，核对未知成本、原始记录提示、键盘切换、错误及恢复。签名价表、历史窗口和真实预算结算另验。
 

@@ -1,0 +1,401 @@
+id: TC-AGENT-CSV-01
+title: Reject incomplete public CSV input and restore selection focus
+description: Check a formula with a matching digest, a forged digest, mixed formats, missing scope, cancellation and a legacy host.
+modes:
+- browser
+covers:
+- F-WS-6
+fixtures:
+- reset_db
+tags:
+- p0
+- agents
+- regression
+timeout_sec: 240
+steps:
+- open: ${cfg.app.base_url}/?fleetFixture=acp-text&workspace=1&original=1&follow=1&turnSeries=1&output=1&turnFile=pick&turnWorkspace=choose&turnTables=formula
+- vault_first_run: qa-agent-csv-01
+- wait_for: '[data-testid="welcome-panel"]'
+- click: '[data-testid="home-open-agents"]'
+- wait_for: '[data-testid="fleet-task-item-T-141"]'
+- press:
+    selector: '[data-testid="fleet-task-item-T-141"]'
+    key: Enter
+- wait_for: '[data-testid="fleet-output-read"]'
+- press:
+    selector: '[data-testid="fleet-output-read"]'
+    key: Enter
+- assert_text:
+    selector: '[data-testid="fleet-output-text"]'
+    contains: Two public entries matched.
+- press:
+    selector: '[data-testid="fleet-turn-table-pick"]'
+    key: Enter
+- assert_text:
+    selector: '[data-testid="fleet-turn-file-status"]'
+    contains: Table review failed
+- assert_not_visible: '[data-testid="fleet-turn-table-consent"]'
+- assert_not_visible: '[data-testid="fleet-turn-batch-contents"]'
+- assert_focus_on: '[data-testid="fleet-turn-table-pick"]'
+- assert_no_runtime_errors: null
+- open: ${cfg.app.base_url}/?fleetFixture=acp-text&workspace=1&original=1&follow=1&turnSeries=1&output=1&turnFile=pick&turnWorkspace=choose&turnTables=bad
+- click: '[data-testid="home-open-agents"]'
+- wait_for: '[data-testid="fleet-task-item-T-141"]'
+- press:
+    selector: '[data-testid="fleet-task-item-T-141"]'
+    key: Enter
+- wait_for: '[data-testid="fleet-output-read"]'
+- press:
+    selector: '[data-testid="fleet-output-read"]'
+    key: Enter
+- assert_text:
+    selector: '[data-testid="fleet-output-text"]'
+    contains: Two public entries matched.
+- press:
+    selector: '[data-testid="fleet-turn-table-pick"]'
+    key: Enter
+- assert_text:
+    selector: '[data-testid="fleet-turn-file-status"]'
+    contains: Table review failed
+- assert_not_visible: '[data-testid="fleet-turn-table-consent"]'
+- assert_not_visible: '[data-testid="fleet-turn-batch-contents"]'
+- assert_focus_on: '[data-testid="fleet-turn-table-pick"]'
+- assert_no_runtime_errors: null
+- open: ${cfg.app.base_url}/?fleetFixture=acp-text&workspace=1&original=1&follow=1&turnSeries=1&output=1&turnFile=pick&turnWorkspace=choose&turnTables=mixed
+- click: '[data-testid="home-open-agents"]'
+- wait_for: '[data-testid="fleet-task-item-T-141"]'
+- press:
+    selector: '[data-testid="fleet-task-item-T-141"]'
+    key: Enter
+- wait_for: '[data-testid="fleet-output-read"]'
+- press:
+    selector: '[data-testid="fleet-output-read"]'
+    key: Enter
+- assert_text:
+    selector: '[data-testid="fleet-output-text"]'
+    contains: Two public entries matched.
+- press:
+    selector: '[data-testid="fleet-turn-table-pick"]'
+    key: Enter
+- assert_text:
+    selector: '[data-testid="fleet-turn-file-status"]'
+    contains: Table review failed
+- assert_not_visible: '[data-testid="fleet-turn-table-consent"]'
+- assert_not_visible: '[data-testid="fleet-turn-batch-contents"]'
+- assert_focus_on: '[data-testid="fleet-turn-table-pick"]'
+- assert_no_runtime_errors: null
+- open: ${cfg.app.base_url}/?fleetFixture=acp-text&workspace=1&original=1&follow=1&turnSeries=1&output=1&turnFile=pick&turnWorkspace=choose&turnTables=missing
+- click: '[data-testid="home-open-agents"]'
+- wait_for: '[data-testid="fleet-task-item-T-141"]'
+- press:
+    selector: '[data-testid="fleet-task-item-T-141"]'
+    key: Enter
+- wait_for: '[data-testid="fleet-output-read"]'
+- press:
+    selector: '[data-testid="fleet-output-read"]'
+    key: Enter
+- assert_text:
+    selector: '[data-testid="fleet-output-text"]'
+    contains: Two public entries matched.
+- press:
+    selector: '[data-testid="fleet-turn-table-pick"]'
+    key: Enter
+- assert_text:
+    selector: '[data-testid="fleet-turn-file-status"]'
+    contains: Table review failed
+- assert_not_visible: '[data-testid="fleet-turn-table-consent"]'
+- assert_not_visible: '[data-testid="fleet-turn-batch-contents"]'
+- assert_focus_on: '[data-testid="fleet-turn-table-pick"]'
+- assert_no_runtime_errors: null
+- open: ${cfg.app.base_url}/?fleetFixture=acp-text&workspace=1&original=1&follow=1&turnSeries=1&output=1&turnFile=pick&turnWorkspace=choose&turnTables=cancel
+- click: '[data-testid="home-open-agents"]'
+- wait_for: '[data-testid="fleet-task-item-T-141"]'
+- press:
+    selector: '[data-testid="fleet-task-item-T-141"]'
+    key: Enter
+- wait_for: '[data-testid="fleet-output-read"]'
+- press:
+    selector: '[data-testid="fleet-output-read"]'
+    key: Enter
+- assert_text:
+    selector: '[data-testid="fleet-output-text"]'
+    contains: Two public entries matched.
+- press:
+    selector: '[data-testid="fleet-turn-table-pick"]'
+    key: Enter
+- assert_text:
+    selector: '[data-testid="fleet-turn-file-status"]'
+    contains: Selection cancelled
+- assert_not_visible: '[data-testid="fleet-turn-table-consent"]'
+- assert_not_visible: '[data-testid="fleet-turn-batch-contents"]'
+- assert_focus_on: '[data-testid="fleet-turn-table-pick"]'
+- assert_no_runtime_errors: null
+- open: ${cfg.app.base_url}/?fleetFixture=acp-linux-workspace&workspace=1&original=1&follow=1&turnSeries=1&output=1&turnFile=pick&turnWorkspace=choose
+- click: '[data-testid="home-open-agents"]'
+- wait_for: '[data-testid="fleet-task-item-T-141"]'
+- press:
+    selector: '[data-testid="fleet-task-item-T-141"]'
+    key: Enter
+- wait_for: '[data-testid="fleet-output-read"]'
+- press:
+    selector: '[data-testid="fleet-output-read"]'
+    key: Enter
+- assert_text:
+    selector: '[data-testid="fleet-output-text"]'
+    contains: Two public entries matched.
+- assert_not_visible: '[data-testid="fleet-turn-table-pick"]'
+- assert_enabled: '[data-testid="fleet-turn-batch-pick"]'
+- assert_no_runtime_errors: null
+verification:
+  review: reviewed
+  requirements:
+  - id: R1
+    requirement: Reject invalid data, formula content, mixed formats and cancellation before disclosure.
+    ui_standard:
+    - UI-A11Y-01
+    - UI-A11Y-02
+    - UI-BTN-01
+    - UI-BTN-04
+    - UI-CHK-01
+    - UI-CHK-03
+    - UI-DLG-04
+    - UI-DLG-06
+    - UI-DLG-07
+    - UI-FOC-02
+    - UI-I18N-01
+    - UI-INP-01
+    - UI-INP-02
+    - UI-INP-06
+    - UI-INP-07
+    - UI-KEY-01
+    - UI-PAT-06
+    actions:
+    - 1
+    - 2
+    - 4
+    - 6
+    - 8
+    - 10
+    - 16
+    - 17
+    - 19
+    - 21
+    - 23
+    - 29
+    - 30
+    - 32
+    - 34
+    - 36
+    - 42
+    - 43
+    - 45
+    - 47
+    - 49
+    - 55
+    - 56
+    - 58
+    - 60
+    - 62
+    checkpoints:
+    - step: 3
+      expectation: The isolated owner profile has loaded.
+    - step: 5
+      expectation: Inspect the original dispatcher.
+    - step: 7
+      expectation: This workspace has a private local answer.
+    - step: 9
+      expectation: Read the approved answer before the next question.
+    - step: 11
+      expectation: Do not reveal file contents on failure.
+    - step: 12
+      expectation: Failed selection cannot be approved.
+    - step: 13
+      expectation: Withhold all partial results.
+    - step: 14
+      expectation: Return focus to the CSV picker.
+    - step: 15
+      expectation: There are no renderer errors.
+    - step: 18
+      expectation: Inspect the original dispatcher.
+    - step: 20
+      expectation: This workspace has a private local answer.
+    - step: 22
+      expectation: Read the approved answer before the next question.
+    - step: 24
+      expectation: Do not reveal file contents on failure.
+    - step: 25
+      expectation: Failed selection cannot be approved.
+    - step: 26
+      expectation: Withhold all partial results.
+    - step: 27
+      expectation: Return focus to the CSV picker.
+    - step: 28
+      expectation: There are no renderer errors.
+    - step: 31
+      expectation: Inspect the original dispatcher.
+    - step: 33
+      expectation: This workspace has a private local answer.
+    - step: 35
+      expectation: Read the approved answer before the next question.
+    - step: 37
+      expectation: Do not reveal file contents on failure.
+    - step: 38
+      expectation: Failed selection cannot be approved.
+    - step: 39
+      expectation: Withhold all partial results.
+    - step: 40
+      expectation: Return focus to the CSV picker.
+    - step: 41
+      expectation: There are no renderer errors.
+    - step: 44
+      expectation: Inspect the original dispatcher.
+    - step: 46
+      expectation: This workspace has a private local answer.
+    - step: 48
+      expectation: Read the approved answer before the next question.
+    - step: 50
+      expectation: Do not reveal file contents on failure.
+    - step: 51
+      expectation: Failed selection cannot be approved.
+    - step: 52
+      expectation: Withhold all partial results.
+    - step: 53
+      expectation: Return focus to the CSV picker.
+    - step: 54
+      expectation: There are no renderer errors.
+    - step: 57
+      expectation: Inspect the original dispatcher.
+    - step: 59
+      expectation: This workspace has a private local answer.
+    - step: 61
+      expectation: Read the approved answer before the next question.
+    - step: 63
+      expectation: Do not reveal file contents on failure.
+    - step: 64
+      expectation: Failed selection cannot be approved.
+    - step: 65
+      expectation: Withhold all partial results.
+    - step: 66
+      expectation: Return focus to the CSV picker.
+    - step: 67
+      expectation: There are no renderer errors.
+    results:
+    - 3
+    - 5
+    - 7
+    - 9
+    - 11
+    - 12
+    - 13
+    - 14
+    - 15
+    - 18
+    - 20
+    - 22
+    - 24
+    - 25
+    - 26
+    - 27
+    - 28
+    - 31
+    - 33
+    - 35
+    - 37
+    - 38
+    - 39
+    - 40
+    - 41
+    - 44
+    - 46
+    - 48
+    - 50
+    - 51
+    - 52
+    - 53
+    - 54
+    - 57
+    - 59
+    - 61
+    - 63
+    - 64
+    - 65
+    - 66
+    - 67
+  - id: R2
+    requirement: A workspace without the table capability keeps the original text flow.
+    ui_standard:
+    - UI-A11Y-01
+    - UI-A11Y-02
+    - UI-BTN-01
+    - UI-BTN-04
+    - UI-CHK-01
+    - UI-CHK-03
+    - UI-DLG-04
+    - UI-DLG-06
+    - UI-DLG-07
+    - UI-FOC-02
+    - UI-I18N-01
+    - UI-INP-01
+    - UI-INP-02
+    - UI-INP-06
+    - UI-INP-07
+    - UI-KEY-01
+    - UI-PAT-06
+    actions:
+    - 68
+    - 69
+    - 71
+    - 73
+    checkpoints:
+    - step: 70
+      expectation: Inspect the original dispatcher.
+    - step: 72
+      expectation: This workspace has a private local answer.
+    - step: 74
+      expectation: Read the approved answer before the next question.
+    - step: 75
+      expectation: No implicit permission on a legacy host.
+    - step: 76
+      expectation: The ordinary text group remains available.
+    - step: 77
+      expectation: There are no renderer errors.
+    results:
+    - 70
+    - 72
+    - 74
+    - 75
+    - 76
+    - 77
+  visual:
+  - check: Check each table, original name, full digest and the original program in both languages.
+    method: manual
+    reason: Use both themes, font endpoints, a narrow pane, keyboard completion, IME, focus return and actual dialog ownership.
+  native:
+  - check: Verify the original approved tables on Windows LPAC, macOS WASI and Linux offline workspace actors
+    method: external
+    reason: Require orchestration_native_offline_turn_file_keeps_the_original_snapshot_unchanged. Observe two eight-turn trials,
+      one with plain excerpts and one with two CSVs in turn five. Delete each pair locally. Verify the later source decision also
+      requires CSV consent and no previous bytes return.
+  - check: Use the real main window and native picker
+    method: external
+    reason: Check visibility after a lock, detached refusal, changed file, hard link, rerouted ancestor, wrong type, unsupported
+      heading and an attempt after a revoked lease. Verify the same process, separate charges and the final cleanup without logging
+      file contents.
+ui_standard:
+- UI-A11Y-01
+- UI-A11Y-02
+- UI-BTN-01
+- UI-BTN-04
+- UI-CHK-01
+- UI-CHK-03
+- UI-DLG-04
+- UI-DLG-06
+- UI-DLG-07
+- UI-FOC-02
+- UI-I18N-01
+- UI-INP-01
+- UI-INP-02
+- UI-INP-06
+- UI-INP-07
+- UI-KEY-01
+- UI-PAT-06

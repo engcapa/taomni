@@ -1,8 +1,8 @@
 //! Immutable, numbered public excerpts for a later question on a workspace
 //! transport. Never overwrite the initial preopened resource or send paths.
 use super::{
-    Deserialize, Known, OrchestrationService, Permit, Preview, Record, Result, Sha256, Source,
-    Value, Zeroizing, denied, json, stale,
+    Deserialize, Kind, Known, OrchestrationService, Permit, Preview, Record, Result, Sha256,
+    Source, Value, Zeroizing, denied, json, stale,
 };
 use serde::{Deserializer, Serialize, de};
 use sha2::Digest;
@@ -87,7 +87,7 @@ impl Permit {
         owner: &OrchestrationService,
         paths: &[PathBuf],
     ) -> Result<Preview> {
-        self.capture_group(owner, paths, false)
+        self.capture_group(owner, paths, Kind::Prose)
     }
 
     pub(in crate::orchestration) fn capture_sources(
@@ -95,14 +95,22 @@ impl Permit {
         owner: &OrchestrationService,
         paths: &[PathBuf],
     ) -> Result<Preview> {
-        self.capture_group(owner, paths, true)
+        self.capture_group(owner, paths, Kind::Sources)
+    }
+
+    pub(in crate::orchestration) fn capture_tables(
+        &self,
+        owner: &OrchestrationService,
+        paths: &[PathBuf],
+    ) -> Result<Preview> {
+        self.capture_group(owner, paths, Kind::Tables)
     }
 
     fn capture_group(
         &self,
         owner: &OrchestrationService,
         paths: &[PathBuf],
-        sources: bool,
+        kind: Kind,
     ) -> Result<Preview> {
         if !self.workspace || !(2..=MAX_FILES).contains(&paths.len()) {
             return Err(denied());
@@ -113,12 +121,10 @@ impl Permit {
         let mut texts = Vec::new();
         let mut bytes = 0usize;
         for path in paths {
-            let formats = if sources {
-                super::SOURCE_TYPES
-            } else {
-                super::PROSE_TYPES
-            };
-            let (file, text) = self.select(owner, path, formats)?;
+            let (file, text) = self.select(owner, path, kind.extensions())?;
+            if kind == Kind::Tables && !super::table::valid(&text) {
+                return Err(denied());
+            }
             bytes = bytes.checked_add(text.len()).ok_or_else(denied)?;
             if bytes > MAX_TOTAL
                 || !ids.insert(file.identity.clone())
@@ -135,7 +141,7 @@ impl Permit {
         // Check the escaped payload as well as the plain sizes before
         // offering it. Headers, session and question need separate room.
         workspace_block(&texts)?;
-        Ok(self.preview(parts, texts, bytes, sources))
+        Ok(self.preview(parts, texts, bytes, kind))
     }
 }
 
@@ -194,17 +200,19 @@ impl Record {
         let profile = owner.data_dir().ok_or_else(denied)?;
         let mut texts = Vec::new();
         let mut bytes = 0usize;
+        let kind = self.known.kind()?;
         for part in &self.parts {
             if !self.scope.valid(owner) {
                 return Err(stale());
             }
-            let text = part.source.read_bounded(
+            let text = part.source.read_types(
                 self.scope.root(),
                 profile,
                 self.scope.vault,
                 super::LIMIT,
+                kind.extensions(),
             )?;
-            if text.len() != part.bytes {
+            if text.len() != part.bytes || (kind == Kind::Tables && !super::table::valid(&text)) {
                 return Err(stale());
             }
             bytes = bytes.checked_add(text.len()).ok_or_else(stale)?;
@@ -222,7 +230,9 @@ impl Record {
             v["relative"] = json!(one.source.relative);
             v["text"] = json!(text.as_str());
         } else {
-            v["status"] = json!(if self.known.has_sources() {
+            v["status"] = json!(if self.known.has_tables() {
+                "turnTablesReady"
+            } else if self.known.has_sources() {
                 "turnSourcesReady"
             } else {
                 "turnWorkspaceReady"
