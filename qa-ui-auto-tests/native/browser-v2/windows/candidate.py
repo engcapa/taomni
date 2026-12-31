@@ -157,12 +157,16 @@ def identity(path: Path) -> dict:
     return {"bytes": path.stat().st_size, "sha256": file_digest(path)}
 
 
-def compile_client(sdk: Path, build: Path) -> tuple[Path, Path]:
+def compile_client(sdk: Path, build: Path, *, link_version: str | None = None) -> tuple[Path, Path]:
     log = build.parent / "compile.log"
+    link_flags = []
+    if link_version is not None:
+        require(link_version in WINDOWS_SDK, "unverified link SDK")
+        link_flags = ["-DTAO_CHECK_ENGINE_LINK=ON", f"-DTAO_CEF_API={link_version.split('.')[0]}00"]
     commands = [
         ["cmake", "-G", "Ninja", "-S", str(PROJECT), "-B", str(build), f"-DCEF_ROOT={sdk}",
          "-DCMAKE_BUILD_TYPE=Release", "-DUSE_SANDBOX=ON", "-DUSE_INSTALLER=OFF",
-         "-DUSE_ATL=OFF", "-DCMAKE_CXX_COMPILER=cl.exe", "-DCMAKE_C_COMPILER=cl.exe"],
+         "-DUSE_ATL=OFF", "-DCMAKE_CXX_COMPILER=cl.exe", "-DCMAKE_C_COMPILER=cl.exe", *link_flags],
         ["cmake", "--build", str(build), "--parallel", "12"],
         ["ctest", "--test-dir", str(build), "--output-on-failure", "--no-tests=error"],
     ]
@@ -238,7 +242,7 @@ def compile_only(cache: Path, version: str) -> None:
         sdk, runtime = work / "sdk", work / "runtime"
         kit, payload = extract(cache, sdk, runtime, version=version)
         try:
-            client, host = compile_client(sdk, work / "build")
+            client, host = compile_client(sdk, work / "build", link_version=version)
         finally:
             if (work / "compile.log").is_file():
                 print((work / "compile.log").read_text("utf-8", errors="replace")[-5000:])
@@ -246,6 +250,7 @@ def compile_only(cache: Path, version: str) -> None:
         check_tree(runtime, payload)
         print(json.dumps({"cef": version, "distributionSha256": WINDOWS_SDK[version].digest,
                           "client": identity(client), "host": identity(host), "signed": False,
+                          "engineLink": identity(work / "build" / "tao_engine_check.dll"),
                           "engineStarted": False}))
 
 

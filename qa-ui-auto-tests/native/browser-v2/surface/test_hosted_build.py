@@ -4,12 +4,12 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
-from hosted_build import HOSTS, PAGE, PINS, fetch, inventory
+from hosted_build import HOSTS, SURFACE, PINS, fetch, inventory
 
 
 class HostedBuildTests(unittest.TestCase):
     def test_verified_sdk_for_every_host(self):
-        self.assertTrue((PAGE / "engine.cc").is_file())
+        self.assertTrue((SURFACE / "engine_link.cc").is_file())
         self.assertEqual(set(HOSTS), set(PINS))
         with patch("hosted_build.subprocess.run") as run, patch("hosted_build.extract") as extract:
             for sdk in PINS:

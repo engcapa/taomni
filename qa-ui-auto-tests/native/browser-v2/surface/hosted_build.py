@@ -14,7 +14,6 @@ from urllib.parse import quote
 from sdk import VERSION, PINS, extract
 
 SURFACE = Path(__file__).resolve().parent
-PAGE = SURFACE.parents[3] / "src-tauri/plugins/tao-browser/native"
 HOSTS = {
     "linux64": ("Linux", "x86_64"),
     "macosarm64": ("Darwin", "arm64"),
@@ -92,9 +91,12 @@ def main(sdk: str):
             flags = [f"-DCEF_ROOT={cef}"]
             if sdk != "linux64":
                 flags.append(f"-DCMAKE_OSX_ARCHITECTURES={platform.machine()}")
-            build(PAGE, root / "page", flags)
-            record["completed"].append("tao_browser_page")
-            build(SURFACE, root / "surface", [*flags, "-DUSE_SANDBOX=ON"], "surface_commands")
+            build(SURFACE, root / "surface", [*flags, "-DUSE_SANDBOX=ON", "-DTAO_CHECK_ENGINE_LINK=ON"],
+                  "surface_commands")
+            library = "libtao_engine_check.so" if sdk == "linux64" else "libtao_engine_check.dylib"
+            with (root / "surface" / library).open("rb") as source:
+                record["engineLinkSha256"] = hashlib.file_digest(source, "sha256").hexdigest()
+            record["completed"].extend(["tao_browser_page", "tao_engine_check"])
             record["completed"].append("surface_commands")
             record["executables"] = inventory(root / "surface", sdk)
         record["passed"] = True
