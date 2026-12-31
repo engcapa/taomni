@@ -1,5 +1,6 @@
 // The main window approves an ordered projection of logical ZIP names.
 // No source path, destination, extraction selector or file body can be sent.
+import { sensitive } from "./publicDisclosureNames";
 import { current, officeWorkerApi } from "./officeWorkerApi";
 import type { Audience } from "./publicWorkbook";
 import { fields, uuid } from "./workerOperation";
@@ -24,8 +25,6 @@ export interface ArchiveDisclosure extends ChosenArchive {
   memberNumbers: number[];
   entries: Member[];
 }
-
-const sensitive = /credential|accesskey|private|token|secret|bearer|pass(?:word|code|phrase|wd)|auth|cookie|vault|api[_-]?key|ssh|otp|session|wallet|recovery|kubeconfig|netrc|shadow|id_(?:rsa|ecdsa|ed25519)|[0-9]{8}/i;
 
 function stem(value: string) {
   return /^[A-Za-z0-9](?:[A-Za-z0-9_-]{0,18}[A-Za-z0-9])?$/.test(value)

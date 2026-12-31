@@ -57,6 +57,8 @@ mod presto;
 #[cfg(target_os = "linux")]
 mod reader_http;
 mod relation_stats;
+#[cfg(target_os = "linux")]
+mod selected_list;
 mod selection_approval;
 mod sqlserver;
 mod starrocks;
@@ -110,6 +112,7 @@ pub(super) const PUBLIC_PROFILES: &str = "session.read_public_profiles";
 pub(super) const PUBLIC_DIRECTORY: &str = "session.read_public_directory";
 pub(super) const WORD_TABLE: &str = "viewer.read_public_docx_table";
 pub(super) const ARCHIVE_MEMBERS: &str = "archive.list_public";
+pub(super) const SELECTED_LIST: &str = "fs.list_selected";
 pub(super) const CELL_DIFFERENCES: &str = "viewer.compare_public_xlsx";
 pub(super) const CELLS: &str = "viewer.read_public_xlsx";
 pub(crate) const NOTES: &str = "orchestration_note_session";
@@ -203,6 +206,7 @@ pub(super) fn configured(action: &str) -> bool {
                 | Scope::WordTable
                 | Scope::ArchiveMembers
                 | Scope::PublicProfile
+                | Scope::SelectedList
                 | Scope::PublicProfiles
                 | Scope::PublicDirectory
         )
@@ -342,7 +346,8 @@ impl Manager {
         if review.indexing() {
             return Err(denied());
         }
-        if review.access.scope.command() != endpoint
+        if review.access.scope == Scope::SelectedList
+            || review.access.scope.command() != endpoint
             || review.access.task != task
             || review.access.vault != vault
             || review.token != token
@@ -418,7 +423,10 @@ impl Operation {
             expires.min(now.saturating_add(tunnel::TTL_MS))
         } else if matches!(
             review.access.scope,
-            Scope::PublicProfile | Scope::PublicProfiles | Scope::PublicDirectory
+            Scope::PublicProfile
+                | Scope::PublicProfiles
+                | Scope::PublicDirectory
+                | Scope::SelectedList
         ) {
             expires.min(review.expires)
         } else if let Resource::Workbook(book) = &review.resource {
@@ -461,6 +469,14 @@ impl Operation {
                         });
                     }
                     if let Resource::Workbook(input) = &review.resource {
+                        return owner.with_owner_subscription(input.subscriber(), || {
+                            self.open(s)?;
+                            owner.worker_sessions.reserve(self.clone())
+                        });
+                    }
+                    #[cfg(target_os = "linux")]
+                    if review.access.scope == Scope::SelectedList {
+                        let input = review.selected()?;
                         return owner.with_owner_subscription(input.subscriber(), || {
                             self.open(s)?;
                             owner.worker_sessions.reserve(self.clone())
@@ -518,7 +534,7 @@ impl Operation {
         if scope.bound_selection()
             || matches!(
                 scope,
-                Scope::TunnelHealth | Scope::Debug | Scope::PublicDirectory
+                Scope::TunnelHealth | Scope::Debug | Scope::PublicDirectory | Scope::SelectedList
             )
         {
             let owner = self.approval.owner.upgrade().ok_or_else(denied)?;
@@ -549,6 +565,10 @@ impl Operation {
                 }
                 #[cfg(target_os="linux")]
                 if let Projection::Web(snapshot)=&projection && snapshot.review!=review.token {return Err(denied());}
+                #[cfg(target_os="linux")]
+                if review.access.scope==Scope::SelectedList {
+                    return self.publish_selected(&owner, s, &mut data, projection);
+                }
                 #[cfg(target_os="linux")]
                 if review.access.scope==Scope::Debug {
                     review.debug_bound(&self.id,&projection)?;
@@ -675,7 +695,7 @@ impl Operation {
             Err(Failure::Revoked)
                 if matches!(
                     self.approval.access.scope,
-                    Scope::SftpPublicText | Scope::TunnelHealth
+                    Scope::SftpPublicText | Scope::TunnelHealth | Scope::SelectedList
                 ) && now_ms() >= self.expires =>
             {
                 "expired"

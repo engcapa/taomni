@@ -41,6 +41,7 @@ mod release;
 use language::{DEFINITION, REFERENCES, RENAME};
 mod archive_members;
 mod differences;
+mod selected_list;
 mod word_table;
 mod workbook;
 use workbook::CELLS;
@@ -190,6 +191,13 @@ pub(super) fn parse(
         }
         ("ssh-revision", Some(id)) => json!({"action":REVISION,"operationId":id}),
         ("notes-search", Some(id)) => json!({"action":NOTE_SEARCH,"operationId":id}),
+        ("directory-names", Some(id))
+            if seen.contains("--json")
+                && !seen.contains("--retry-request")
+                && differences::id(id) =>
+        {
+            json!({"action":selected_list::ACTION,"operationId":id})
+        }
         ("archive-members", Some(id))
             if seen.contains("--json")
                 && !seen.contains("--retry-request")
@@ -321,6 +329,7 @@ pub(super) fn expected(params: &Value) -> Option<Value> {
                 | differences::ACTION
                 | word_table::ACTION
                 | archive_members::ACTION
+                | selected_list::ACTION
                 | NOTE_READ
                 | NOTE_SEARCH
                 | CHAT
@@ -379,6 +388,7 @@ pub(super) fn valid(expected: &Value, response: &Value, request_id: &str) -> boo
         Some(differences::ACTION) => differences::valid(expected, body),
         Some(word_table::ACTION) => word_table::valid(expected, body),
         Some(archive_members::ACTION) => archive_members::valid(expected, body),
+        Some(selected_list::ACTION) => selected_list::valid(expected, body),
         Some(NOTE_READ | NOTE_SEARCH) => notes::valid(expected, body),
         Some(debug::ACTION) if expected.get("view").is_some() => debug_steps::valid(expected, body),
         Some(debug::ACTION) => debug::valid(expected, body),

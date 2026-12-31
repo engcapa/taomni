@@ -30,6 +30,7 @@ pub(crate) fn supports(command: &str) -> bool {
             | "workbook-differences"
             | "word-table-cells"
             | "archive-members"
+            | "directory-names"
             | "notes-search"
             | "notes-read"
             | "ssh-revision"

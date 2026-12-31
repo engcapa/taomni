@@ -14,6 +14,8 @@ pub(crate) mod limit;
 #[cfg(unix)]
 #[path = "file_list.rs"]
 mod listing;
+#[cfg(target_os = "linux")]
+pub(super) use listing::selected_image;
 
 #[cfg(not(unix))]
 pub(super) fn read(

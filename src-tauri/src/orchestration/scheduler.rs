@@ -251,7 +251,7 @@ impl OrchestrationStore {
         if params
             .requested_scope
             .iter()
-            .any(|s| s == super::file_stat::LIST)
+            .any(|s| s == super::file_stat::LIST || s == super::worker_sessions::SELECTED_LIST)
         {
             return Err(OrchestrationError::new(
                 ErrorCode::ScopeDenied,

@@ -3,7 +3,7 @@
 // The panel reads authoritative status separately. Never infer a grant,
 // a debugger result or a change of task state from a notification.
 import type { OrchestrationResponse, OrchestrationRun, OrchestrationTask } from "./ipc";
-import { canApproveLocal, debugStep, headerNavigation, headerRename, localAction, publicArchive, publicDirectory, publicWordTable } from "./localPlan";
+import { canApproveLocal, debugStep, headerNavigation, headerRename, localAction, selectedDirectory, publicArchive, publicDirectory, publicWordTable } from "./localPlan";
 import { databaseTask, hbaseFlagsAction, objectPathsAction, selectedDatabase } from "./databaseSession";
 import { fields, time, uuid } from "./workerOperation";
 
@@ -65,8 +65,8 @@ export function debugEventCursor(
   const action = database === hbaseFlagsAction || database === objectPathsAction ? database : localAction(task?.requestedScope);
   const selection = action === hbaseFlagsAction || action === objectPathsAction;
   const preview = action === "lsp.rename";
-  if (!selection && !preview && action !== publicDirectory && action !== publicArchive && action !== publicWordTable && action !== debugStep && action !== "lsp.definition" && action !== "lsp.references") return;
-  const headerJob = !selection && action !== debugStep && action !== publicArchive && action !== publicWordTable && action !== publicDirectory;
+  if (!selection && !preview && action !== publicDirectory && action !== selectedDirectory && action !== publicArchive && action !== publicWordTable && action !== debugStep && action !== "lsp.definition" && action !== "lsp.references") return;
+  const headerJob = !selection && action !== debugStep && action !== selectedDirectory && action !== publicArchive && action !== publicWordTable && action !== publicDirectory;
   if (headerJob && !snapshot.capabilities.includes(preview ? headerRename : headerNavigation)) return;
   if (selected.length !== 1 || !task || task.planOnly || task.state !== "running" || task.dispatchState !== "active"
     || task.slotHeld !== true || !task.activeDispatchId || !task.runId || task.operationId

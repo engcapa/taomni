@@ -44,6 +44,10 @@ enum Command {
         query: String,
     },
     #[cfg(target_os = "linux")]
+    SelectedList {
+        selection: selected_list::Request,
+    },
+    #[cfg(target_os = "linux")]
     PublicHeader {
         pair: header_handoff::Request,
     },
@@ -495,6 +499,10 @@ impl Request {
                 )?
             }
             #[cfg(target_os = "linux")]
+            Command::SelectedList { selection } => {
+                selection.apply(owner, endpoint, task, dispatch, vault)?
+            }
+            #[cfg(target_os = "linux")]
             Command::PublicRename {
                 preview_only,
                 preview,
@@ -715,6 +723,7 @@ impl Request {
                             | Scope::WordTable
                             | Scope::ArchiveMembers
                             | Scope::Debug
+                            | Scope::SelectedList
                     )
                     || op.id != operation_id
                     || op.approval.access.task != *task

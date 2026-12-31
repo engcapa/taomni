@@ -23644,6 +23644,90 @@ controls:
   selector: '[data-testid="fleet-request-workbook"]'
   kind: interactive
   optional: true
+- id: fleet-selected-list-scope
+  selector: '[data-testid="fleet-selected-list-scope"]'
+  kind: display
+  optional: true
+- id: fleet-selected-list-folder
+  selector: '[data-testid="fleet-selected-list-folder"]'
+  kind: interactive
+  optional: true
+- id: fleet-selected-list-invalid
+  selector: '[data-testid="fleet-selected-list-invalid"]'
+  kind: display
+  optional: true
+- id: fleet-selected-list-kind
+  selector: '[data-testid="fleet-selected-list-kind"]'
+  kind: interactive
+  optional: true
+- id: fleet-selected-list-max
+  selector: '[data-testid="fleet-selected-list-max"]'
+  kind: interactive
+  optional: true
+- id: fleet-selected-list-clamped
+  selector: '[data-testid="fleet-selected-list-clamped"]'
+  kind: display
+  optional: true
+- id: fleet-selected-list-refresh
+  selector: '[data-testid="fleet-selected-list-refresh"]'
+  kind: interactive
+  optional: true
+- id: fleet-selected-list-revoke
+  selector: '[data-testid="fleet-selected-list-revoke"]'
+  kind: interactive
+  optional: true
+- id: fleet-selected-list-cancel
+  selector: '[data-testid="fleet-selected-list-cancel"]'
+  kind: interactive
+  optional: true
+- id: fleet-selected-list-inspect
+  selector: '[data-testid="fleet-selected-list-inspect"]'
+  kind: interactive
+  optional: true
+- id: fleet-selected-list-recipient
+  selector: '[data-testid="fleet-selected-list-recipient"]'
+  kind: display
+  optional: true
+- id: fleet-selected-list-summary
+  selector: '[data-testid="fleet-selected-list-summary"]'
+  kind: display
+  optional: true
+- id: fleet-selected-list-deadline
+  selector: '[data-testid="fleet-selected-list-deadline"]'
+  kind: display
+  optional: true
+- id: fleet-selected-list-names
+  selector: '[data-testid="fleet-selected-list-names"]'
+  kind: display
+  optional: true
+- id: fleet-selected-list-public
+  selector: '[data-testid="fleet-selected-list-public"]'
+  kind: interactive
+  optional: true
+- id: fleet-selected-list-once
+  selector: '[data-testid="fleet-selected-list-once"]'
+  kind: interactive
+  optional: true
+- id: fleet-selected-list-discard
+  selector: '[data-testid="fleet-selected-list-discard"]'
+  kind: interactive
+  optional: true
+- id: fleet-selected-list-allow
+  selector: '[data-testid="fleet-selected-list-allow"]'
+  kind: interactive
+  optional: true
+- id: fleet-selected-list-progress
+  selector: '[data-testid="fleet-selected-list-progress"]'
+  kind: display
+  optional: true
+- id: fleet-selected-list-notice
+  selector: '[data-testid="fleet-selected-list-notice"]'
+  kind: display
+  optional: true
+- id: fleet-selected-list-history
+  selector: '[data-testid="fleet-selected-list-history"]'
+  kind: display
+  optional: true
 - id: fleet-request-job
   selector: '[data-testid="fleet-request-job"]'
   kind: interactive
@@ -25227,6 +25311,8 @@ R217–R220 `TC-AGENT-013`、`TC-AGENT-036` 分别登记私有快照替换、中
 R190–R193 `TC-AGENT-013` 关联实际驻留续租和更换登录的配套 CLI 用例。`TC-AGENT-050`、`TC-AGENT-051`、`TC-AGENT-061` 分别要求独立核对双受众、原审批期限和终端撤权。
 
 R815 的 TC-AGENT-035 R12 要求暂停归档来源的计划后首次读取即显示原限额、已付、预留与未知金额。
+
+R1236–R1240 的 TC-AGENT-278 和 TC-AGENT-DIRECTORY-02 覆盖 Linux 原派发单次公开名称清单。主窗口先指定工作树根或已知直接子目录、可见类型和数量上限，核对完整清单后双项确认。浏览器另验撤回、拒绝、迟到、过期、回执不确定和已领取状态。Linux 托管单独核对真实目录身份、租约、主窗口、Vault 和一次性 CLI 交付。保留 TC-AGENT-228、TC-AGENT-DIRECTORY-01 与原 ZIP 用例。
 
 R1231–R1235 的 TC-AGENT-277 核对 Windows 旧配置只读预览、目录范围与重新确认提示。保持写入冲突和恢复入口。NTFS 句柄、原件核验和 CLI 的实际行为须另在隔离 Windows 上取证。
 

@@ -88,6 +88,7 @@ pub(super) enum Scope {
     WorkbookDifferences,
     WordTable,
     ArchiveMembers,
+    SelectedList,
     PublicProfile,
     PublicProfiles,
     PublicDirectory,
@@ -143,7 +144,12 @@ impl Scope {
         self.language()
             || matches!(
                 self,
-                Self::Build | Self::Test | Self::ProjectBuild | Self::ProjectTest | Self::Debug
+                Self::Build
+                    | Self::Test
+                    | Self::ProjectBuild
+                    | Self::ProjectTest
+                    | Self::Debug
+                    | Self::SelectedList
             )
     }
     pub(super) fn command(self) -> &'static str {
@@ -200,6 +206,7 @@ impl Scope {
             super::CELLS => Some(Self::Workbook),
             super::WORD_TABLE => Some(Self::WordTable),
             super::ARCHIVE_MEMBERS => Some(Self::ArchiveMembers),
+            super::SELECTED_LIST => Some(Self::SelectedList),
             super::CELL_DIFFERENCES => Some(Self::WorkbookDifferences),
             super::NOTE_READ => Some(Self::NoteRead),
             super::NOTE_SEARCH => Some(Self::NoteSearch),
@@ -262,6 +269,7 @@ impl Scope {
             Self::Workbook => super::CELLS,
             Self::WordTable => super::WORD_TABLE,
             Self::ArchiveMembers => super::ARCHIVE_MEMBERS,
+            Self::SelectedList => super::SELECTED_LIST,
             Self::WorkbookDifferences => super::CELL_DIFFERENCES,
             Self::NoteRead => super::NOTE_READ,
             Self::NoteSearch => super::NOTE_SEARCH,
@@ -313,6 +321,7 @@ impl Scope {
             Self::Workbook => "local:public-workbook",
             Self::WordTable => "local:public-word-table",
             Self::ArchiveMembers => "local:public-archive",
+            Self::SelectedList => "local:selected-directory",
             Self::WorkbookDifferences => "local:public-workbook-differences",
             Self::NoteRead | Self::NoteSearch => "local:notes",
             Self::Build | Self::Test | Self::ProjectBuild | Self::ProjectTest => "local:execution",
@@ -364,6 +373,7 @@ impl Scope {
             Self::Workbook => "worker.workbook.cells.v1",
             Self::WordTable => "worker.word-table.cells.v1",
             Self::ArchiveMembers => "worker.archive.members.v1",
+            Self::SelectedList => "worker.directory.selected.v1",
             Self::WorkbookDifferences => "worker.workbook.differences.v1",
             Self::NoteRead => "worker.notes.read.v1",
             Self::NoteSearch => "worker.notes.search.v1",
@@ -416,6 +426,10 @@ pub(super) async fn read(
     match review.access.scope {
         #[cfg(target_os = "linux")]
         Scope::Chat => super::chat::run(review, stop).await,
+        #[cfg(target_os = "linux")]
+        Scope::SelectedList => super::selected_list::read(review, stop).await,
+        #[cfg(not(target_os = "linux"))]
+        Scope::SelectedList => Err(Failure::Revoked),
         #[cfg(target_os = "linux")]
         Scope::Debug => super::workspace::debug::run(review, stop).await,
         #[cfg(not(target_os = "linux"))]

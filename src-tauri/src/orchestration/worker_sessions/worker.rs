@@ -54,6 +54,7 @@ pub(in crate::orchestration) fn matches_request(request: &OrchestrationRequest) 
                     | CELL_DIFFERENCES
                     | WORD_TABLE
                     | ARCHIVE_MEMBERS
+                    | SELECTED_LIST
                     | NOTE_READ
                     | NOTE_SEARCH
                     | workspace::BUILD
@@ -182,6 +183,17 @@ impl OrchestrationService {
                     op.public_text_current(s,output,true)?;
                 }
                 #[cfg(target_os="linux")]
+                if access.scope==Scope::SelectedList {
+                    let input=approval.selected()?;
+                    let result=self.with_owner_subscription(input.subscriber(),||{
+                        let answer=approval.resource.response(&op.id,output)?;
+                        let seq=op.transition(s,"consumed")?;
+                        Ok((seq,answer))
+                    })?;
+                    data.take();
+                    return Ok(result);
+                }
+                #[cfg(target_os="linux")]
                 if access.scope==Scope::Debug {
                     approval.debug_bound(&op.id,output)?;
                     let plan=approval.debug_sample()?;
@@ -250,6 +262,10 @@ impl OrchestrationService {
         if !list && !get && !page {
             op.cancel();
             self.worker_sessions.release(&op);
+        }
+        #[cfg(target_os = "linux")]
+        if access.scope == Scope::SelectedList {
+            return op.release_selected(self, actor, request, response, !list && !get);
         }
         #[cfg(target_os = "linux")]
         if access.scope == Scope::PublicDirectory {

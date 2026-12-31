@@ -5,7 +5,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 pub(super) const ACTION: &str = "archive.list_public";
 
-fn permitted(text: &str) -> bool {
+pub(super) fn permitted(text: &str) -> bool {
     ![
         "passcode",
         "credential",

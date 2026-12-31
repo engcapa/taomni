@@ -23,7 +23,7 @@ pub(super) struct Access {
     grant: String,
     lease: [u8; 32],
     principal: String,
-    revision: i64,
+    pub(super) revision: i64,
     pub(super) agent: String,
 }
 
@@ -185,6 +185,29 @@ impl Access {
             revision,
             agent,
         })
+    }
+
+    #[cfg(target_os = "linux")]
+    pub(super) fn selected_binding(&self, descriptor: &serde_json::Value) -> String {
+        use sha2::{Digest, Sha256};
+        let value = serde_json::json!([
+            "taomni.directory.selection.v1",
+            self.scope.policy(),
+            self.generation,
+            self.run,
+            self.task,
+            self.dispatch,
+            self.vault,
+            self.epoch,
+            self.principal,
+            self.agent,
+            self.revision,
+            self.lease,
+            self.grant,
+            self.deadline,
+            descriptor
+        ]);
+        hex::encode(Sha256::digest(value.to_string().as_bytes()))
     }
 
     #[cfg(target_os = "linux")]

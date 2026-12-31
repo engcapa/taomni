@@ -150,6 +150,30 @@ impl Observation<'_> {
     }
 }
 
+// Share the descriptor walk and original name filter, never a listing grant.
+#[cfg(target_os = "linux")]
+pub(in crate::orchestration) fn selected_image(
+    root: &std::path::Path,
+    path: &str,
+    vault_epoch: u64,
+) -> Result<([u8; 32], Vec<(String, bool)>)> {
+    if !acceptable(path, vault_epoch) {
+        return Err(denied());
+    }
+    let filter = EphemeralSecretFilter::new(vault_epoch, vec![]);
+    let deadline = Instant::now() + Duration::from_millis(750);
+    let snapshot = ScopedRoot::new_exact_unix(root)
+        .map_err(|_| denied())?
+        .directory_snapshot_exact_unix(path, |name| safe(name, &filter), deadline)
+        .ok_or_else(denied)?;
+    let rows = snapshot
+        .entries
+        .into_iter()
+        .map(|entry| (entry.name, entry.directory))
+        .collect();
+    Ok((snapshot.revision, rows))
+}
+
 fn observe(
     store: &OrchestrationStore,
     caller: &AuthenticatedPrincipal,

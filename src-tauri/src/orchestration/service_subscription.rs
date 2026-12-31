@@ -155,6 +155,8 @@ impl OrchestrationService {
             drop(subs);
             self.plugin_rates.unsubscribe(id);
             self.cline_probe.unsubscribe(id);
+            #[cfg(target_os = "linux")]
+            self.worker_sessions.unsubscribe_selected(id);
             true
         } else {
             false
@@ -170,6 +172,8 @@ impl OrchestrationService {
         if removed {
             self.plugin_rates.unsubscribe(subscription_id);
             self.cline_probe.unsubscribe(subscription_id);
+            #[cfg(target_os = "linux")]
+            self.worker_sessions.unsubscribe_selected(subscription_id);
         }
         removed
     }

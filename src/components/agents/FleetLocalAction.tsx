@@ -2,7 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useT } from "../../lib/i18n";
 import type { OrchestrationTask } from "../../lib/orchestration/ipc";
 import {
-  canApproveLocal, debugStep, chat, publicArchive, publicWordTable, workbookDifferences, publicCells, publicProfile, publicProfiles, publicDirectory, documentOutline, followChapter, isNote, localAction, localTitles, noteRead, type LocalAction, type NoteAction,
+  canApproveLocal, debugStep, chat, selectedDirectory, publicArchive, publicWordTable, workbookDifferences, publicCells, publicProfile, publicProfiles, publicDirectory, documentOutline, followChapter, isNote, localAction, localTitles, noteRead, type LocalAction, type NoteAction,
 } from "../../lib/orchestration/localPlan";
 import {
   decideNote, liveNote, noteHistory, noteStates, previewNotes, revokeNote, validNoteQuery,
@@ -15,6 +15,7 @@ import { useDeadline } from "./FleetApproval";
 import { FleetSessionDirectory } from "./FleetSessionDirectory";
 import { FleetPublicProfiles } from "./FleetPublicProfiles";
 import { FleetPublicProfile } from "./FleetPublicProfile";
+import { FleetSelectedDirectory } from "./FleetSelectedDirectory";
 import { FleetPublicArchive } from "./FleetPublicArchive";
 import { FleetPublicWordTable } from "./FleetPublicWordTable";
 import { FleetWorkbookDifferences } from "./FleetWorkbookDifferences";
@@ -37,6 +38,7 @@ export function FleetLocalAction({ action, ...props }: Props & { action: LocalAc
   if (action === publicProfiles) return <FleetPublicProfiles {...props} />;
   if (action === debugStep) return <FleetDebugStep {...props} />;
   if (action === publicProfile) return <FleetPublicProfile {...props} />;
+  if (action === selectedDirectory) return <FleetSelectedDirectory {...props} />;
   if (action === publicArchive) return <FleetPublicArchive {...props} />;
   if (action === publicWordTable) return <FleetPublicWordTable {...props} />;
   if (action === workbookDifferences) return <FleetWorkbookDifferences {...props} />;

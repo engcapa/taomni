@@ -1,5 +1,5 @@
 import { peerDescription, workspaceAvailable, workspacePeer } from "../../lib/orchestration/acpPeer";
-import { canPlanLocal, debugSeries, debugStep, chat, publicArchive, publicWordTable, workbookDifferences, publicCells, publicProfile, publicProfiles, publicDirectory, documentOutline, followChapter, isNote, localTitles, localActions, type LocalAction } from "../../lib/orchestration/localPlan";
+import { canPlanLocal, debugSeries, debugStep, chat, selectedDirectory, publicArchive, publicWordTable, workbookDifferences, publicCells, publicProfile, publicProfiles, publicDirectory, documentOutline, followChapter, isNote, localTitles, localActions, type LocalAction } from "../../lib/orchestration/localPlan";
 import {
   healthAction, canPlanDatabase, databaseAction, databaseActions, databaseOptions, mariaAction, panweiAction, clickhouseAction, starrocksAction, trinoAction, prestoAction, sqlserverAction, oracleAction, pgStatsAction, pgForeignKeyAction, pgIndexesAction, mysqlIndexesAction, mysqlAction, objectAction, sftpReleaseAction, sftpTextAction, objectFieldsAction, objectPathsAction, objectListAction, redisAction, remoteAction,
   redisKeysAction, redisFlagAction, redisCountersAction, redisHashAction, redisSetAction, hbaseAction, hbaseFlagsAction, type DatabaseAction,
@@ -305,7 +305,7 @@ export function FleetNewRunModal({ onClose, onSubmit, restoredObjective }: Fleet
           </label>
         )}
         {!workbookRequested && (otherJobs.length > 0 || jobDraft) && <label className="block">
-          {t(jobOptions.includes(publicArchive) || jobOptions.includes(publicWordTable) || jobOptions.includes(workbookDifferences) || jobOptions.includes(publicProfile) || jobOptions.includes(publicProfiles) || jobOptions.includes(publicDirectory)
+          {t(jobOptions.includes(selectedDirectory) || jobOptions.includes(publicArchive) || jobOptions.includes(publicWordTable) || jobOptions.includes(workbookDifferences) || jobOptions.includes(publicProfile) || jobOptions.includes(publicProfiles) || jobOptions.includes(publicDirectory)
             || jobOptions.some(isNote) || jobOptions.includes(chat) || jobOptions.includes(documentOutline) || jobOptions.includes(followChapter) ? "orchestration.localPlan" : "orchestration.jobPlan")}
           <select className="taomni-input w-full" data-testid="fleet-request-job"
             disabled={submitting || branches || !!dbDraft || delegation.selected || selectedModel || write || redis || sqlite || docx || fileStat || directory || documentEdit}
@@ -326,6 +326,7 @@ export function FleetNewRunModal({ onClose, onSubmit, restoredObjective }: Fleet
           : job === debugStep && capabilities.includes(debugSeries) ? "orchestration.stepsPlan"
           : job === debugStep ? "orchestration.debugPlan"
           : job === publicProfile ? "orchestration.publicProfilePlanHint"
+          : job === selectedDirectory ? "orchestration.selectedListPlan"
           : job === publicArchive ? "orchestration.archivePlanHint"
           : job === publicWordTable ? "orchestration.workerWordPlanHint"
           : job === workbookDifferences ? "orchestration.diffBookPlanHint"

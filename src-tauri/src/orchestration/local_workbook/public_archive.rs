@@ -26,7 +26,7 @@ impl Drop for PublicArchive {
     }
 }
 
-fn permitted_projection(text: &str) -> bool {
+pub(in crate::orchestration) fn permitted_projection(text: &str) -> bool {
     ![
         "passcode",
         "credential",

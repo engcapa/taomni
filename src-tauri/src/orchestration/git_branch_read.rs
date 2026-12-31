@@ -415,6 +415,20 @@ pub(super) fn read_head(target: &Target) -> Result<String, OrchestrationError> {
     Ok(first.head)
 }
 
+/// The selected-directory reader requires the live owned branch to be
+/// at its original base. It compares snapshots bracketing every enumeration
+/// and again before delivery, without disclosing the linked checkout.
+#[cfg(target_os = "linux")]
+pub(super) fn selected_directory_head(target: &Target) -> Result<[u8; 32], OrchestrationError> {
+    use sha2::{Digest, Sha256};
+    let head = snapshot(target).map_err(|_| inconsistent())?;
+    if head.head != target.base {
+        return Err(inconsistent());
+    }
+    let bytes = serde_json::to_vec(&head).map_err(|_| inconsistent())?;
+    Ok(Sha256::digest(bytes).into())
+}
+
 #[cfg(all(test, unix))]
 #[path = "git_branch_read_tests.rs"]
 mod tests;

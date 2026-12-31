@@ -1,0 +1,602 @@
+id: TC-AGENT-DIRECTORY-02
+title: Resolve delayed, rejected and uncertain worktree list decisions
+description: Use isolated renderer data to exercise the independent plan, explicit limits, complete private preview, cancellation,
+  uncertain receipts and withdrawal. Actual descriptor identity and CLI delivery need separate Linux evidence.
+modes:
+- browser
+covers:
+- F-WS-6
+fixtures:
+- reset_db
+tags:
+- p0
+- agents
+- regression
+timeout_sec: 300
+steps:
+- open: ${cfg.app.base_url}/?fleetFixture=selected-directory&listDelay=1
+- wait_for: '[data-testid="welcome-panel"]'
+- click: '[data-testid="language-switcher"]'
+- click: '[data-testid="language-option-en"]'
+- click: '[data-testid="ribbon-settings"]'
+- fill:
+    selector: '[data-testid="settings-search-input"]'
+    value: vault
+- wait_for: '[data-testid="vault-init-button"]'
+- click: '[data-testid="vault-init-button"]'
+- wait_for: '[data-testid="vault-setup-dialog"]'
+- vault_first_run: qa-agent-278
+- wait_for: '[data-testid="vault-lock-button"]'
+- click: '[data-testid="nav-mode-home"]'
+- click: '[data-testid="home-open-agents"]'
+- wait_for: '[data-testid="fleet-task-item-T-141"]'
+- click: '[data-testid="fleet-task-item-T-141"]'
+- wait_for: '[data-testid="fleet-selected-list-folder"]:enabled'
+- fill:
+    selector: '[data-testid="fleet-selected-list-folder"]'
+    value: manual
+- select_option:
+    selector: '[data-testid="fleet-selected-list-kind"]'
+    value: regular-file
+- fill:
+    selector: '[data-testid="fleet-selected-list-max"]'
+    value: '2'
+- click: '[data-testid="fleet-selected-list-inspect"]'
+- wait_for: '[data-testid="fleet-selected-list-cancel"]'
+- assert_attribute:
+    selector: '[data-testid="fleet-selected-list-inspect"]'
+    name: aria-busy
+    equals: 'true'
+- assert_disabled: '[data-testid="fleet-selected-list-folder"]'
+- assert_text:
+    selector: '[data-testid="fleet-selected-list-progress"]'
+    contains: Checking the worktree
+- click: '[data-testid="fleet-selected-list-cancel"]'
+- assert_focus_on: '[data-testid="fleet-selected-list-folder"]'
+- assert_not_visible: '[data-testid="fleet-selected-list-names"]'
+- assert_text:
+    selector: '[data-testid="fleet-selected-list-history"]'
+    contains: No deliveries
+- assert_no_runtime_errors: null
+- open: ${cfg.app.base_url}/?fleetFixture=selected-directory&listSplit=1
+- click: '[data-testid="home-open-agents"]'
+- wait_for: '[data-testid="fleet-task-item-T-141"]'
+- click: '[data-testid="fleet-task-item-T-141"]'
+- wait_for: '[data-testid="fleet-selected-list-folder"]:enabled'
+- fill:
+    selector: '[data-testid="fleet-selected-list-folder"]'
+    value: manual
+- select_option:
+    selector: '[data-testid="fleet-selected-list-kind"]'
+    value: regular-file
+- fill:
+    selector: '[data-testid="fleet-selected-list-max"]'
+    value: '2'
+- click: '[data-testid="fleet-selected-list-inspect"]'
+- assert_text:
+    selector: '[data-testid="fleet-selected-list-notice"]'
+    contains: Could not verify a complete list
+- assert_text:
+    selector: '[data-testid="fleet-selected-list-notice"]'
+    contains: sensitive combination
+- assert_not_visible: '[data-testid="fleet-selected-list-names"]'
+- assert_not_visible: '[data-testid="fleet-selected-list-allow"]'
+- assert_focus_on: '[data-testid="fleet-selected-list-folder"]'
+- assert_text:
+    selector: '[data-testid="fleet-selected-list-history"]'
+    contains: No deliveries
+- assert_no_runtime_errors: null
+- open: ${cfg.app.base_url}/?fleetFixture=selected-directory&listCorrupt=1
+- click: '[data-testid="home-open-agents"]'
+- wait_for: '[data-testid="fleet-task-item-T-141"]'
+- click: '[data-testid="fleet-task-item-T-141"]'
+- wait_for: '[data-testid="fleet-selected-list-folder"]:enabled'
+- fill:
+    selector: '[data-testid="fleet-selected-list-folder"]'
+    value: manual
+- select_option:
+    selector: '[data-testid="fleet-selected-list-kind"]'
+    value: regular-file
+- fill:
+    selector: '[data-testid="fleet-selected-list-max"]'
+    value: '2'
+- click: '[data-testid="fleet-selected-list-inspect"]'
+- assert_text:
+    selector: '[data-testid="fleet-selected-list-notice"]'
+    contains: Could not verify a complete list
+- assert_text:
+    selector: '[data-testid="fleet-selected-list-notice"]'
+    contains: sensitive combination
+- assert_not_visible: '[data-testid="fleet-selected-list-names"]'
+- assert_not_visible: '[data-testid="fleet-selected-list-allow"]'
+- assert_focus_on: '[data-testid="fleet-selected-list-folder"]'
+- assert_text:
+    selector: '[data-testid="fleet-selected-list-history"]'
+    contains: No deliveries
+- assert_no_runtime_errors: null
+- open: ${cfg.app.base_url}/?fleetFixture=selected-directory&listBrief=1
+- click: '[data-testid="home-open-agents"]'
+- wait_for: '[data-testid="fleet-task-item-T-141"]'
+- click: '[data-testid="fleet-task-item-T-141"]'
+- wait_for: '[data-testid="fleet-selected-list-folder"]:enabled'
+- fill:
+    selector: '[data-testid="fleet-selected-list-folder"]'
+    value: manual
+- select_option:
+    selector: '[data-testid="fleet-selected-list-kind"]'
+    value: regular-file
+- fill:
+    selector: '[data-testid="fleet-selected-list-max"]'
+    value: '2'
+- click: '[data-testid="fleet-selected-list-inspect"]'
+- wait_for: '[data-testid="fleet-selected-list-names"]'
+- click: '[data-testid="fleet-selected-list-public"]'
+- wait_for: '[data-testid="fleet-selected-list-notice"]'
+- assert_text:
+    selector: '[data-testid="fleet-selected-list-notice"]'
+    contains: Review expired
+- assert_not_visible: '[data-testid="fleet-selected-list-names"]'
+- assert_not_visible: '[data-testid="fleet-selected-list-once"]'
+- assert_focus_on: '[data-testid="fleet-selected-list-folder"]'
+- open: ${cfg.app.base_url}/?fleetFixture=selected-directory&listChanged=1
+- click: '[data-testid="home-open-agents"]'
+- wait_for: '[data-testid="fleet-task-item-T-141"]'
+- click: '[data-testid="fleet-task-item-T-141"]'
+- wait_for: '[data-testid="fleet-selected-list-folder"]:enabled'
+- fill:
+    selector: '[data-testid="fleet-selected-list-folder"]'
+    value: manual
+- select_option:
+    selector: '[data-testid="fleet-selected-list-kind"]'
+    value: regular-file
+- fill:
+    selector: '[data-testid="fleet-selected-list-max"]'
+    value: '2'
+- click: '[data-testid="fleet-selected-list-inspect"]'
+- wait_for: '[data-testid="fleet-selected-list-names"]'
+- click: '[data-testid="fleet-selected-list-public"]'
+- click: '[data-testid="fleet-selected-list-once"]'
+- click: '[data-testid="fleet-selected-list-allow"]'
+- assert_text:
+    selector: '[data-testid="fleet-selected-list-notice"]'
+    contains: Delivery is uncertain
+- assert_not_visible: '[data-testid="fleet-selected-list-names"]'
+- click: '[data-testid="fleet-selected-list-refresh"]'
+- assert_text:
+    selector: '[data-testid="fleet-selected-list-history"]'
+    contains: No deliveries
+- assert_not_visible: '[data-testid="fleet-selected-list-revoke"]'
+- assert_no_runtime_errors: null
+- open: ${cfg.app.base_url}/?fleetFixture=selected-directory&listLost=1&listCancelLost=1
+- click: '[data-testid="home-open-agents"]'
+- wait_for: '[data-testid="fleet-task-item-T-141"]'
+- click: '[data-testid="fleet-task-item-T-141"]'
+- wait_for: '[data-testid="fleet-selected-list-folder"]:enabled'
+- fill:
+    selector: '[data-testid="fleet-selected-list-folder"]'
+    value: manual
+- select_option:
+    selector: '[data-testid="fleet-selected-list-kind"]'
+    value: regular-file
+- fill:
+    selector: '[data-testid="fleet-selected-list-max"]'
+    value: '2'
+- click: '[data-testid="fleet-selected-list-inspect"]'
+- wait_for: '[data-testid="fleet-selected-list-names"]'
+- click: '[data-testid="fleet-selected-list-public"]'
+- click: '[data-testid="fleet-selected-list-once"]'
+- click: '[data-testid="fleet-selected-list-allow"]'
+- assert_text:
+    selector: '[data-testid="fleet-selected-list-notice"]'
+    contains: Delivery is uncertain
+- assert_not_visible: '[data-testid="fleet-selected-list-history"]'
+- assert_disabled: '[data-testid="fleet-selected-list-folder"]'
+- assert_focus_on: '[data-testid="fleet-selected-list-refresh"]'
+- click: '[data-testid="fleet-selected-list-refresh"]'
+- wait_for: '[data-testid="fleet-selected-list-revoke"]'
+- assert_text:
+    selector: '[data-testid="fleet-selected-list-history"]'
+    contains: Waiting for the original Worker
+- click: '[data-testid="fleet-selected-list-revoke"]'
+- assert_text:
+    selector: '[data-testid="fleet-selected-list-notice"]'
+    contains: Delivery is uncertain
+- click: '[data-testid="fleet-selected-list-refresh"]'
+- assert_text:
+    selector: '[data-testid="fleet-selected-list-history"]'
+    contains: Uncollected list revoked
+- assert_count:
+    selector: '[data-testid="fleet-selected-list-history"] li'
+    equal: 1
+- assert_no_runtime_errors: null
+- open: ${cfg.app.base_url}/?fleetFixture=selected-directory&listConsumed=1
+- click: '[data-testid="home-open-agents"]'
+- wait_for: '[data-testid="fleet-task-item-T-141"]'
+- click: '[data-testid="fleet-task-item-T-141"]'
+- wait_for: '[data-testid="fleet-selected-list-folder"]:enabled'
+- fill:
+    selector: '[data-testid="fleet-selected-list-folder"]'
+    value: manual
+- select_option:
+    selector: '[data-testid="fleet-selected-list-kind"]'
+    value: regular-file
+- fill:
+    selector: '[data-testid="fleet-selected-list-max"]'
+    value: '2'
+- click: '[data-testid="fleet-selected-list-inspect"]'
+- wait_for: '[data-testid="fleet-selected-list-names"]'
+- click: '[data-testid="fleet-selected-list-public"]'
+- click: '[data-testid="fleet-selected-list-once"]'
+- click: '[data-testid="fleet-selected-list-allow"]'
+- assert_text:
+    selector: '[data-testid="fleet-selected-list-history"]'
+    contains: Collection recorded
+- assert_text:
+    selector: '[data-testid="fleet-selected-list-history"]'
+    contains: cannot be replayed
+- assert_not_visible: '[data-testid="fleet-selected-list-revoke"]'
+- assert_not_visible: '[data-testid="fleet-selected-list-names"]'
+- assert_disabled: '[data-testid="fleet-selected-list-inspect"]'
+- assert_no_runtime_errors: null
+ui_standard:
+- UI-A11Y-03
+- UI-BTN-01
+- UI-BTN-03
+- UI-BTN-04
+- UI-CHK-01
+- UI-FOC-02
+- UI-I18N-01
+- UI-INP-06
+- UI-PAT-06
+verification:
+  review: reviewed
+  requirements:
+  - id: R1
+    requirement: Discard an in-flight inspection and reject a late response without granting the Worker any names.
+    ui_standard:
+    - UI-BTN-04
+    - UI-A11Y-03
+    - UI-FOC-02
+    - UI-INP-06
+    actions:
+    - 1
+    - 3
+    - 4
+    - 5
+    - 6
+    - 8
+    - 10
+    - 12
+    - 13
+    - 15
+    - 17
+    - 18
+    - 19
+    - 20
+    - 25
+    checkpoints:
+    - step: 2
+      expectation: The isolated desktop opens the welcome panel.
+    - step: 7
+      expectation: The test Vault has no existing owner.
+    - step: 9
+      expectation: The disposable first-run dialog is visible.
+    - step: 11
+      expectation: The Vault is unlocked.
+    - step: 14
+      expectation: The synthetic Worker is listed.
+    - step: 16
+      expectation: The active Worker and original owner are available.
+    - step: 21
+      expectation: The owner can cancel while verification is pending.
+    - step: 22
+      expectation: The busy button cannot repeat the request.
+    - step: 23
+      expectation: The pending review cannot change its folder.
+    - step: 24
+      expectation: Progress is local to the selected task.
+    - step: 26
+      expectation: Keyboard focus is on the folder action.
+    - step: 27
+      expectation: The names surface is absent.
+    - step: 28
+      expectation: Cancelling inspection does not create a Worker receipt.
+    - step: 29
+      expectation: No unhandled renderer errors occurred.
+    results:
+    - 2
+    - 7
+    - 9
+    - 11
+    - 14
+    - 16
+    - 21
+    - 22
+    - 23
+    - 24
+    - 26
+    - 27
+    - 28
+    - 29
+  - id: R2
+    requirement: Do not display unsafe or combined sensitive names. A composition of individually ordinary stems is still
+      a blocked inventory.
+    ui_standard:
+    - UI-PAT-06
+    - UI-BTN-03
+    - UI-A11Y-03
+    - UI-FOC-02
+    actions:
+    - 30
+    - 31
+    - 33
+    - 35
+    - 36
+    - 37
+    - 38
+    - 46
+    - 47
+    - 49
+    - 51
+    - 52
+    - 53
+    - 54
+    checkpoints:
+    - step: 32
+      expectation: The synthetic Worker is listed.
+    - step: 34
+      expectation: The active Worker and original owner are available.
+    - step: 39
+      expectation: Invalid inventories fail as a single selection.
+    - step: 40
+      expectation: The owner can identify the cause without rendering any name.
+    - step: 41
+      expectation: The names surface is absent.
+    - step: 42
+      expectation: The allow surface is absent.
+    - step: 43
+      expectation: Keyboard focus is on the folder action.
+    - step: 44
+      expectation: The Worker received no approval.
+    - step: 45
+      expectation: No unhandled renderer errors occurred.
+    - step: 48
+      expectation: The synthetic Worker is listed.
+    - step: 50
+      expectation: The active Worker and original owner are available.
+    - step: 55
+      expectation: Invalid inventories fail as a single selection.
+    - step: 56
+      expectation: The owner can identify the cause without rendering any name.
+    - step: 57
+      expectation: The names surface is absent.
+    - step: 58
+      expectation: The allow surface is absent.
+    - step: 59
+      expectation: Keyboard focus is on the folder action.
+    - step: 60
+      expectation: The Worker received no approval.
+    - step: 61
+      expectation: No unhandled renderer errors occurred.
+    results:
+    - 32
+    - 34
+    - 39
+    - 40
+    - 41
+    - 42
+    - 43
+    - 44
+    - 45
+    - 48
+    - 50
+    - 55
+    - 56
+    - 57
+    - 58
+    - 59
+    - 60
+    - 61
+  - id: R3
+    requirement: Retire an expired review with no implied consent, and deny a changed folder at final confirmation.
+    ui_standard:
+    - UI-BTN-01
+    - UI-CHK-01
+    - UI-A11Y-03
+    - UI-FOC-02
+    actions:
+    - 62
+    - 63
+    - 65
+    - 67
+    - 68
+    - 69
+    - 70
+    - 72
+    - 78
+    - 79
+    - 81
+    - 83
+    - 84
+    - 85
+    - 86
+    - 88
+    - 89
+    - 90
+    - 93
+    checkpoints:
+    - step: 64
+      expectation: The synthetic Worker is listed.
+    - step: 66
+      expectation: The active Worker and original owner are available.
+    - step: 71
+      expectation: A complete private list is displayed.
+    - step: 73
+      expectation: The owner review reaches its short fixture deadline.
+    - step: 74
+      expectation: The grant cannot outlive the original timer.
+    - step: 75
+      expectation: The names surface is absent.
+    - step: 76
+      expectation: The once surface is absent.
+    - step: 77
+      expectation: Keyboard focus is on the folder action.
+    - step: 80
+      expectation: The synthetic Worker is listed.
+    - step: 82
+      expectation: The active Worker and original owner are available.
+    - step: 87
+      expectation: A complete private list is displayed.
+    - step: 91
+      expectation: A changed directory causes no optimistic ready entry.
+    - step: 92
+      expectation: The names surface is absent.
+    - step: 94
+      expectation: Only an authoritative read can show that no result was published.
+    - step: 95
+      expectation: The revoke surface is absent.
+    - step: 96
+      expectation: No unhandled renderer errors occurred.
+    results:
+    - 64
+    - 66
+    - 71
+    - 73
+    - 74
+    - 75
+    - 76
+    - 77
+    - 80
+    - 82
+    - 87
+    - 91
+    - 92
+    - 94
+    - 95
+    - 96
+  - id: R4
+    requirement: Withhold an uncertain start until explicit readback. Never infer success, automatically retry or issue a
+      second approval.
+    ui_standard:
+    - UI-BTN-03
+    - UI-BTN-04
+    - UI-A11Y-03
+    - UI-FOC-02
+    actions:
+    - 97
+    - 98
+    - 100
+    - 102
+    - 103
+    - 104
+    - 105
+    - 107
+    - 108
+    - 109
+    - 114
+    - 117
+    - 119
+    checkpoints:
+    - step: 99
+      expectation: The synthetic Worker is listed.
+    - step: 101
+      expectation: The active Worker and original owner are available.
+    - step: 106
+      expectation: A complete private list is displayed.
+    - step: 110
+      expectation: A lost start has no synthetic success receipt.
+    - step: 111
+      expectation: The history surface is absent.
+    - step: 112
+      expectation: Reading the original history is required.
+    - step: 113
+      expectation: Keyboard focus is on the refresh action.
+    - step: 115
+      expectation: The ready operation is recovered without starting a new one.
+    - step: 116
+      expectation: Only the original operation is ready.
+    - step: 118
+      expectation: A lost withdrawal also requires original history.
+    - step: 120
+      expectation: Reading the immutable choice resolves the lost response.
+    - step: 121
+      expectation: No duplicate operation was created.
+    - step: 122
+      expectation: No unhandled renderer errors occurred.
+    results:
+    - 99
+    - 101
+    - 106
+    - 110
+    - 111
+    - 112
+    - 113
+    - 115
+    - 116
+    - 118
+    - 120
+    - 121
+    - 122
+  - id: R5
+    requirement: Do not offer withdrawal for an operation already recorded as consumed. Never claim a second delivery.
+    ui_standard:
+    - UI-BTN-01
+    - UI-A11Y-03
+    - UI-I18N-01
+    actions:
+    - 123
+    - 124
+    - 126
+    - 128
+    - 129
+    - 130
+    - 131
+    - 133
+    - 134
+    - 135
+    checkpoints:
+    - step: 125
+      expectation: The synthetic Worker is listed.
+    - step: 127
+      expectation: The active Worker and original owner are available.
+    - step: 132
+      expectation: A complete private list is displayed.
+    - step: 136
+      expectation: The receipt now explicitly records collection.
+    - step: 137
+      expectation: The original operation cannot be reused.
+    - step: 138
+      expectation: The revoke surface is absent.
+    - step: 139
+      expectation: The names surface is absent.
+    - step: 140
+      expectation: A separate decision requires fresh inputs.
+    - step: 141
+      expectation: No unhandled renderer errors occurred.
+    results:
+    - 125
+    - 127
+    - 132
+    - 136
+    - 137
+    - 138
+    - 139
+    - 140
+    - 141
+  visual:
+  - check: Review keyboard focus and complete names in the existing task card
+    method: manual
+    reason: Inspect English and Chinese, light and dark themes and font-size endpoints at 10 and 18 px. Review wrapping of
+      96-character names, Tab and Space order, Enter and Escape with and without IME composition, visible busy states, focus
+      return and inline validation.
+  native:
+  - check: Verify the Linux-only approved worktree and original CLI
+    method: external
+    reason: Run orchestration_native_selected_directory_releases_only_the_approved_names_once in the matching isolated Linux
+      build over UDS. Check exact permission scope, directory and root replacement, withdrawal, loss of the original subscription
+      and a single status-only receipt. Keep real credentials, external services and user worktrees out of the fixture.
+  - check: Verify real desktop ownership and cleanup
+    method: external
+    reason: In isolated com.taomni.app.qa on Linux verify main-window IPC, 60-second expiry, Vault lock, slot loss, branch
+      changes and interrupted recovery. Verify that Windows and macOS do not advertise the new capability. Preserve existing
+      Unix listing cases. Separate IME and native window evidence from WebView input. No OS shortcut or menu is added.

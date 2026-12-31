@@ -23,6 +23,8 @@ pub(super) enum Resource {
     #[cfg(target_os = "linux")]
     Workspace(Box<workspace::Input>),
     #[cfg(target_os = "linux")]
+    SelectedList(Box<selected_list::Input>),
+    #[cfg(target_os = "linux")]
     Debug(Box<workspace::debug::Plan>),
 }
 
@@ -59,6 +61,7 @@ impl Resource {
             | Self::Web(_)
             | Self::Workspace(_)
             | Self::Debug(_)
+            | Self::SelectedList(_)
             | Self::PublicProfile(_) => None,
         }
     }
@@ -140,6 +143,8 @@ impl Resource {
             Self::Workspace(input) => input.digest(),
             #[cfg(target_os = "linux")]
             Self::Debug(plan) => plan.digest(),
+            #[cfg(target_os = "linux")]
+            Self::SelectedList(input) => input.digest(),
         }
     }
 
@@ -158,6 +163,8 @@ impl Resource {
             Self::Workspace(input) => input.recipe.scope(),
             #[cfg(target_os = "linux")]
             Self::Debug(_) => Scope::Debug,
+            #[cfg(target_os = "linux")]
+            Self::SelectedList(_) => Scope::SelectedList,
         }
     }
 
@@ -175,6 +182,10 @@ impl Resource {
             (Self::Workspace(input), Projection::Language(answer)) => answer.response(input, id),
             #[cfg(target_os = "linux")]
             (Self::Debug(plan), Projection::Debug(answer)) => plan.response(id, answer),
+            #[cfg(target_os = "linux")]
+            (Self::SelectedList(input), Projection::SelectedList(proof)) => {
+                input.response(id, proof)
+            }
             #[cfg(target_os = "linux")]
             (Self::Chat(input), Projection::Chat(answer)) => input.response(id, answer),
             #[cfg(target_os = "linux")]
@@ -207,6 +218,8 @@ impl Resource {
             Self::Workspace(input) => input.check(),
             #[cfg(target_os = "linux")]
             Self::Debug(plan) => plan.check(),
+            #[cfg(target_os = "linux")]
+            Self::SelectedList(input) => input.check(),
         }
     }
 
@@ -231,6 +244,8 @@ impl Resource {
             }
             #[cfg(target_os = "linux")]
             Self::Debug(plan) => plan.opened(id),
+            #[cfg(target_os = "linux")]
+            Self::SelectedList(input) => input.opened(id),
             #[cfg(target_os = "linux")]
             Self::Workspace(input) => {
                 s.conn
@@ -278,6 +293,10 @@ impl Review {
     ) -> Result<()> {
         self.access.verify(owner, s)?;
         #[cfg(target_os = "linux")]
+        if let Resource::SelectedList(input) = &self.resource {
+            input.verify(owner, s, &self.access)?;
+        }
+        #[cfg(target_os = "linux")]
         if let Resource::Debug(plan) = &self.resource {
             plan.verify_owner(owner)?;
         }
@@ -318,6 +337,7 @@ impl Review {
             | Resource::Web(_)
             | Resource::Workspace(_)
             | Resource::Debug(_)
+            | Resource::SelectedList(_)
             | Resource::PublicProfile(_) => Err(Failure::Revoked),
         }
     }
@@ -346,6 +366,11 @@ impl Review {
             }
             #[cfg(target_os = "linux")]
             Resource::Web(input) => input.while_current(action),
+            #[cfg(target_os = "linux")]
+            Resource::SelectedList(input) => {
+                input.check()?;
+                action()
+            }
             #[cfg(target_os = "linux")]
             Resource::Debug(plan) => {
                 plan.recheck()?;
@@ -412,6 +437,8 @@ impl Review {
             Resource::Workspace(input) => view["target"] = input.preview(),
             #[cfg(target_os = "linux")]
             Resource::Debug(plan) => view["target"] = plan.preview(),
+            #[cfg(target_os = "linux")]
+            Resource::SelectedList(_) => return Value::Null,
         }
         view
     }

@@ -16,6 +16,7 @@ export const publicDirectory = "session.read_public_directory";
 export const publicProfiles = "session.read_public_profiles";
 export const publicProfile = "session.read_public_profile";
 export const publicWordTable = "viewer.read_public_docx_table";
+export const selectedDirectory = "fs.list_selected";
 export const publicArchive = "archive.list_public";
 export const workbookDifferences = "viewer.compare_public_xlsx";
 export const publicCells = "viewer.read_public_xlsx";
@@ -23,7 +24,7 @@ export const noteRead = "notes.read";
 export const noteSearch = "notes.search";
 export type NoteAction = typeof noteRead | typeof noteSearch;
 export const localActions = [build, test, projectBuild, projectTest, ...languageActions, debugStep, noteSearch, noteRead, chat, documentOutline, followChapter,
-  publicCells, publicArchive, publicWordTable, workbookDifferences, publicProfile, publicProfiles, publicDirectory] as const;
+  publicCells, selectedDirectory, publicArchive, publicWordTable, workbookDifferences, publicProfile, publicProfiles, publicDirectory] as const;
 export type LocalAction = typeof localActions[number];
 
 export const localTitles = {
@@ -32,6 +33,7 @@ export const localTitles = {
   [publicDirectory]: "orchestration.sessionDirectoryTitle",
   [publicProfiles]: "orchestration.publicProfilesTitle",
   [publicWordTable]: "orchestration.workerWordTitle",
+  [selectedDirectory]: "orchestration.selectedListTitle",
   [publicArchive]: "orchestration.archiveTitle",
   [workbookDifferences]: "orchestration.diffBookTitle",
   [publicCells]: "orchestration.publicCellsTitle",
@@ -54,6 +56,7 @@ export const localApprovals = {
   [publicDirectory]: "orchestration.sessionDirectoryPlanApprove",
   [publicProfiles]: "orchestration.publicProfilesPlanApprove",
   [publicWordTable]: "orchestration.workerWordPlanApprove",
+  [selectedDirectory]: "orchestration.selectedListApprove",
   [publicArchive]: "orchestration.archivePlanApprove",
   [workbookDifferences]: "orchestration.diffBookPlanApprove",
   [publicCells]: "orchestration.publicCellsPlanApprove",
@@ -84,7 +87,7 @@ export function localCapabilities(
 ) {
   const list = jobCapabilities(raw.filter((item) => item !== debugStep && item !== debugSeries && !isNote(item) && item !== "personal.mail"
     && item !== followChapter && item !== documentOutline && item !== chat && item !== "personal.draft"
-    && item !== publicArchive && item !== publicWordTable && item !== publicCells && item !== workbookDifferences && item !== publicProfile && item !== publicProfiles
+    && item !== selectedDirectory && item !== publicArchive && item !== publicWordTable && item !== publicCells && item !== workbookDifferences && item !== publicProfile && item !== publicProfiles
     && item !== publicDirectory && item !== "viewer.ownerWorkbook"
     && item !== "viewer.ownerWordTable"
     && item !== "voice.ownerTranscribe" && item !== "lsp.publicHeader" && item !== "lsp.publicHeaders" && item !== headerNavigation
@@ -126,6 +129,7 @@ export function localCapabilities(
   if (label === "main" && settings.publicProfiles === true) list.push(publicProfiles);
   if (label === "main" && settings.publicProfile === true) list.push(publicProfile);
   if (label === "main" && settings.publicWordTable === true) list.push(publicWordTable);
+  if (label === "main" && settings.selectedDirectory === true) list.push(selectedDirectory);
   if (label === "main" && settings.publicArchive === true) list.push(publicArchive);
   if (label === "main" && settings.workbookDifferences === true) list.push(workbookDifferences);
   if (label === "main" && settings.publicWorkbook === true) list.push(publicCells);
@@ -140,7 +144,7 @@ export function canPlanNotes(agent: string, capabilities: string[], action: Note
 
 export function canPlanLocal(agent: string, capabilities: string[], action: LocalAction) {
   if (action === debugStep || action === publicProfile || action === publicProfiles || action === publicDirectory
-    || action === publicArchive || action === publicWordTable
+    || action === selectedDirectory || action === publicArchive || action === publicWordTable
     || action === workbookDifferences || action === publicCells || action === chat || action === documentOutline || action === followChapter) return capabilities.includes("run.plan") && capabilities.includes(action)
     && ["Codex", "Claude Code", "ACP · Gemini", "acp-v2"].includes(agent);
   return isNote(action) ? canPlanNotes(agent, capabilities, action) : canPlanJob(agent, capabilities, action);
@@ -148,7 +152,7 @@ export function canPlanLocal(agent: string, capabilities: string[], action: Loca
 
 export function canApproveLocal(task: OrchestrationTask, capabilities: string[], action: LocalAction) {
   if (action !== debugStep && action !== publicProfile && action !== publicProfiles && action !== publicDirectory
-    && action !== publicArchive && action !== publicWordTable
+    && action !== selectedDirectory && action !== publicArchive && action !== publicWordTable
     && action !== workbookDifferences && action !== publicCells && action !== followChapter && action !== documentOutline && action !== chat && !isNote(action)) return canApproveJob(task, capabilities, action);
   return !task.parentTaskId && canPlanLocal(task.agentId, capabilities, action)
     && task.requestedScope?.length === 2 && task.requestedScope.includes(action)
