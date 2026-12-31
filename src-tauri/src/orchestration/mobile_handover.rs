@@ -96,12 +96,18 @@ impl OrchestrationStore {
         &self,
         id: &str,
         run: &str,
+        decision: &str,
     ) -> Result<Option<String>, String> {
+        let direction = match decision {
+            "accepted" | "rejected" => "desktop",
+            "withdraw" => "mobile",
+            _ => return Ok(None),
+        };
         self.conn
             .query_row(
                 "SELECT device FROM mobile_handovers WHERE id=?1 AND run_id=?2 AND generation=?3
-             AND direction='desktop'",
-                params![id, run, self.generation()],
+             AND direction=?4",
+                params![id, run, self.generation(), direction],
                 |r| r.get(0),
             )
             .optional()
@@ -177,7 +183,49 @@ impl OrchestrationStore {
         }
         let id = p["id"].as_str().ok_or_else(stale)?;
         let state = p["decision"].as_str().ok_or_else(stale)?;
+        if state == "withdraw" {
+            let device = p["deviceId"]
+                .as_str()
+                .filter(|s| !s.is_empty())
+                .ok_or_else(stale)?;
+            if p.as_object().is_none_or(|params| params.len() != 6) {
+                return Err(stale());
+            }
+            return self.withdraw_phone_offer(run, id, target, device, epoch, now);
+        }
         self.decide_handover(run, id, target, state, "desktop", None, epoch, now)
+    }
+
+    /// The caller holds the host device lock and the writer transaction. The
+    /// phone's answer and a withdrawal therefore cannot both win. Withdrawing
+    /// a view grant must work even after its local directory has disappeared.
+    fn withdraw_phone_offer(
+        &mut self,
+        run: &str,
+        id: &str,
+        target: &str,
+        device: &str,
+        epoch: i64,
+        now: i64,
+    ) -> Result<(u64, Value, Option<&'static str>, String), OrchestrationError> {
+        let count = self
+            .conn
+            .execute(
+                "UPDATE mobile_handovers SET state='revoked'
+             WHERE id=?1 AND run_id=?2 AND generation=?3 AND direction='mobile'
+               AND device=?4 AND device_epoch=?5 AND target=?6 AND state='pending'
+               AND created<=?7 AND expires>?7",
+                params![id, run, self.generation(), device, epoch, target, now],
+            )
+            .map_err(|_| stale())?;
+        if count != 1 {
+            return Err(stale());
+        }
+        let result = json!({"id":id,"runId":run,"state":"revoked","direction":"mobile"});
+        let seq = self
+            .append_event(Some(run), id, 2, "mobile.handover.decided", &result, now)
+            .map_err(|_| stale())?;
+        Ok((seq, result, None, id.to_owned()))
     }
 
     pub(crate) fn decide_phone_handover(
@@ -259,3 +307,7 @@ impl OrchestrationStore {
         Ok((seq, result, None, id.into()))
     }
 }
+
+#[cfg(test)]
+#[path = "mobile_withdraw_tests.rs"]
+mod withdrawal_tests;

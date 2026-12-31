@@ -74,10 +74,9 @@ pub async fn orchestration_request(
                     return stale();
                 }
                 Some(device.to_owned())
-            } else if matches!(
-                request.params["decision"].as_str(),
-                Some("accepted" | "rejected")
-            ) {
+            } else if let Some(decision @ ("accepted" | "rejected" | "withdraw")) =
+                request.params["decision"].as_str()
+            {
                 let (Some(id), Some(run)) = (
                     request.params["id"].as_str(),
                     request.params["runId"].as_str(),
@@ -85,7 +84,7 @@ pub async fn orchestration_request(
                     return stale();
                 };
                 service
-                    .with_store(|store| store.mobile_handover_device(id, run))
+                    .with_store(|store| store.mobile_handover_device(id, run, decision))
                     .ok()
                     .flatten()
             } else {

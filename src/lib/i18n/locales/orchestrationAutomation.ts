@@ -36,6 +36,16 @@ import { ptyEN, ptyZHCN } from "./orchestrationPty";
 import { handoffEN, handoffZHCN } from "./orchestrationHandoff";
 
 export const automationEN = {
+  phonePending: "Waiting for the phone to respond",
+  phoneRevoked: "Revoked",
+  phoneAccepted: "Accepted",
+  phoneDeclined: "Declined",
+  phoneExpired: "Expired",
+  phoneUnconfirmed: "Status unknown",
+  phoneChanged: "The invitation could not be confirmed. Refresh to check the current response before trying again.",
+  phoneRefresh: "Refresh phones and invitation",
+  phoneWithdraw: "Withdraw phone invitation",
+  phoneWithdrawn: "Phone invitation withdrawn.",
   ...handoffEN,
   ...limitEN,
   ...loginSeriesEN,
@@ -350,6 +360,16 @@ export const automationEN = {
 };
 
 export const automationZHCN = {
+  phonePending: "等待手机答复",
+  phoneRevoked: "已撤销",
+  phoneAccepted: "已接受",
+  phoneDeclined: "已拒绝",
+  phoneExpired: "已过期",
+  phoneUnconfirmed: "状态未知",
+  phoneChanged: "未能确认接续邀请的状态。请先刷新并核对最新答复，再决定是否重试。",
+  phoneRefresh: "刷新手机和邀请",
+  phoneWithdraw: "撤回手机接续邀请",
+  phoneWithdrawn: "已撤回手机接续邀请。",
   ...handoffZHCN,
   ...limitZHCN,
   ...loginSeriesZHCN,

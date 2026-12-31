@@ -36,6 +36,7 @@ import { workerFixture } from "./orchestrationWorker";
 import { acpControlFixture, accountCommand, isolationFixture, streamFixture, ptyFixture } from "./orchestrationAccounts";
 import { wslFixture } from "./orchestrationWsl";
 import { createSeedState, type StubState } from "./orchestrationSeed";
+import { phoneInvitationFixture } from "./orchestrationPhoneInvitation";
 import { handoffFixture } from "./orchestrationHandoff";
 import { prChecksFixture, refreshFixture, resetPrChecksFixture } from "./orchestrationPrChecks";
 import { branchesFixture } from "./orchestrationBranches";
@@ -525,6 +526,10 @@ export async function invokeOrchestration<T>(cmd: string, args: Record<string, u
     if (command === "domain.execute" && params.action === "git.list_branches") return branchesFixture(params, requestId) as T;
     if (command === "domain.execute" && params.action === "fs.list") return directoryFixture(params, requestId, state) as T;
     if (command === "run.retention") return retentionFixture(params, requestId, state.generation) as T;
+    if (command === "handover.decide") {
+      const phone = phoneInvitationFixture(state, params, requestId);
+      if (phone) return phone as unknown as T;
+    }
     const budgetFixture = handleBudgetRenewalFixture(command, params, requestId);
     if (budgetFixture) return budgetFixture as unknown as T;
 

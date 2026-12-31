@@ -1,0 +1,274 @@
+id: TC-AGENT-272
+title: Withdraw one pending phone invitation without reversing a phone answer
+description: Simulated paired devices in a disposable main window check entry, pending, withdrawal and already answered states.
+  Device authorization and atomic host decisions require separate native evidence.
+modes:
+- browser
+covers:
+- F-WS-6
+fixtures:
+- reset_db
+tags:
+- p0
+- agents
+- regression
+timeout_sec: 180
+steps:
+- open: ${cfg.app.base_url}/?fleetFixture=run-tools&phoneOffer=review
+- vault_first_run: qa-agent-272
+- wait_for: '[data-testid="welcome-panel"]'
+- click: '[data-testid="home-open-agents"]'
+- wait_for: '[data-testid="fleet-task-item-T-141"]'
+- click: '[data-testid="fleet-task-item-T-141"]'
+- click: '[data-testid="fleet-run-tools"]'
+- wait_for: '[data-testid="fleet-transfer-device"]'
+- assert_text:
+    selector: '[data-testid="fleet-transfer-device"]'
+    contains: QA paired phone
+- assert_disabled: '[data-testid="fleet-transfer-offer"]'
+- assert_not_visible: '[data-testid="fleet-transfer-withdraw"]'
+- select_option:
+    selector: '[data-testid="fleet-transfer-device"]'
+    value: preview-trusted-phone
+- assert_enabled: '[data-testid="fleet-transfer-offer"]'
+- press:
+    selector: '[data-testid="fleet-transfer-offer"]'
+    key: Enter
+- wait_for: '[data-testid="fleet-transfer-withdraw"]'
+- assert_text:
+    selector: '[data-testid="fleet-transfer-receipt"]'
+    contains: Waiting for the phone to respond
+- assert_disabled: '[data-testid="fleet-transfer-offer"]'
+- assert_disabled: '[data-testid="fleet-transfer-device"]'
+- assert_enabled: '[data-testid="fleet-transfer-withdraw"]'
+- press:
+    selector: '[data-testid="fleet-transfer-withdraw"]'
+    key: Enter
+- assert_text:
+    selector: '[data-testid="fleet-transfer-receipt"]'
+    contains: Revoked
+- assert_text:
+    selector: '[data-testid="fleet-tools-result"]'
+    contains: Phone invitation withdrawn.
+- assert_focus_on: '[data-testid="fleet-transfer-receipt"]'
+- assert_not_visible: '[data-testid="fleet-transfer-withdraw"]'
+- assert_disabled: '[data-testid="fleet-transfer-offer"]'
+- screenshot: tc-agent-272-revoked.png
+- assert_enabled: '[data-testid="fleet-transfer-refresh"]'
+- click: '[data-testid="fleet-transfer-refresh"]'
+- assert_text:
+    selector: '[data-testid="fleet-transfer-receipt"]'
+    contains: Revoked
+- assert_disabled: '[data-testid="fleet-transfer-offer"]'
+- open: ${cfg.app.base_url}/?fleetFixture=run-tools&phoneOffer=answered
+- wait_for: '[data-testid="welcome-panel"]'
+- click: '[data-testid="home-open-agents"]'
+- wait_for: '[data-testid="fleet-task-item-T-141"]'
+- click: '[data-testid="fleet-task-item-T-141"]'
+- click: '[data-testid="fleet-run-tools"]'
+- wait_for: '[data-testid="fleet-transfer-device"]'
+- assert_text:
+    selector: '[data-testid="fleet-transfer-device"]'
+    contains: QA paired phone
+- assert_disabled: '[data-testid="fleet-transfer-offer"]'
+- assert_not_visible: '[data-testid="fleet-transfer-withdraw"]'
+- select_option:
+    selector: '[data-testid="fleet-transfer-device"]'
+    value: preview-trusted-phone
+- assert_enabled: '[data-testid="fleet-transfer-offer"]'
+- press:
+    selector: '[data-testid="fleet-transfer-offer"]'
+    key: Enter
+- wait_for: '[data-testid="fleet-transfer-withdraw"]'
+- assert_text:
+    selector: '[data-testid="fleet-transfer-receipt"]'
+    contains: Waiting for the phone to respond
+- assert_disabled: '[data-testid="fleet-transfer-offer"]'
+- assert_disabled: '[data-testid="fleet-transfer-device"]'
+- assert_enabled: '[data-testid="fleet-transfer-withdraw"]'
+- click: '[data-testid="fleet-transfer-withdraw"]'
+- assert_text:
+    selector: '[data-testid="fleet-tools-error"]'
+    contains: The invitation could not be confirmed
+- assert_enabled: '[data-testid="fleet-transfer-refresh"]'
+- click: '[data-testid="fleet-transfer-refresh"]'
+- assert_text:
+    selector: '[data-testid="fleet-transfer-receipt"]'
+    contains: Accepted
+- assert_not_visible: '[data-testid="fleet-tools-error"]'
+- assert_not_visible: '[data-testid="fleet-transfer-withdraw"]'
+- assert_disabled: '[data-testid="fleet-transfer-offer"]'
+- screenshot: tc-agent-272-answered.png
+- assert_no_runtime_errors: null
+verification:
+  review: reviewed
+  requirements:
+  - id: R1
+    requirement: The main window can revoke a specific pending offer without starting a new transfer.
+    ui_standard: &id001
+    - UI-BTN-01
+    - UI-BTN-03
+    - UI-SEL-01
+    - UI-KEY-01
+    - UI-FOC-02
+    - UI-A11Y-01
+    - UI-A11Y-02
+    - UI-I18N-01
+    - UI-PAT-06
+    actions:
+    - 1
+    - 2
+    - 4
+    - 6
+    - 7
+    - 12
+    - 14
+    - 20
+    - 26
+    - 28
+    checkpoints:
+    - step: 3
+      expectation: An isolated profile is active.
+    - step: 5
+      expectation: The original owner subscription is active.
+    - step: 8
+      expectation: The owner can inspect authorized recipients.
+    - step: 9
+      expectation: The phone with both permissions is available.
+    - step: 10
+      expectation: No device is selected by default.
+    - step: 11
+      expectation: A new panel cannot revoke an unrelated invitation.
+    - step: 13
+      expectation: Only a chosen paired device is eligible.
+    - step: 15
+      expectation: Only a pending invitation can be withdrawn.
+    - step: 16
+      expectation: The owner has not received an answer.
+    - step: 17
+      expectation: A duplicate offer is not available.
+    - step: 18
+      expectation: A pending offer cannot move to another recipient.
+    - step: 19
+      expectation: The original outgoing offer can be withdrawn.
+    - step: 21
+      expectation: The current record shows that the pending invitation ended.
+    - step: 22
+      expectation: The owner receives confirmation only for a matching response.
+    - step: 23
+      expectation: The receipt takes focus when the action disappears.
+    - step: 24
+      expectation: The original operation is spent.
+    - step: 25
+      expectation: The original choice is cleared.
+    - step: 27
+      expectation: The owner may check the saved response.
+    - step: 29
+      expectation: Refreshing keeps the answer with this invitation.
+    - step: 30
+      expectation: A refresh never selects another recipient automatically.
+    results:
+    - 3
+    - 5
+    - 8
+    - 9
+    - 10
+    - 11
+    - 13
+    - 15
+    - 16
+    - 17
+    - 18
+    - 19
+    - 21
+    - 22
+    - 23
+    - 24
+    - 25
+    - 27
+    - 29
+    - 30
+  - id: R2
+    requirement: If the phone answered first, the desktop must not report that the owner revoked it.
+    ui_standard: *id001
+    actions:
+    - 31
+    - 33
+    - 35
+    - 36
+    - 41
+    - 43
+    - 49
+    - 52
+    - 57
+    checkpoints:
+    - step: 32
+      expectation: An isolated profile is active.
+    - step: 34
+      expectation: The original owner subscription is active.
+    - step: 37
+      expectation: The owner can inspect authorized recipients.
+    - step: 38
+      expectation: The phone with both permissions is available.
+    - step: 39
+      expectation: No device is selected by default.
+    - step: 40
+      expectation: A new panel cannot revoke an unrelated invitation.
+    - step: 42
+      expectation: Only a chosen paired device is eligible.
+    - step: 44
+      expectation: Only a pending invitation can be withdrawn.
+    - step: 45
+      expectation: The owner has not received an answer.
+    - step: 46
+      expectation: A duplicate offer is not available.
+    - step: 47
+      expectation: A pending offer cannot move to another recipient.
+    - step: 48
+      expectation: The original outgoing offer can be withdrawn.
+    - step: 50
+      expectation: The host refused a stale withdrawal.
+    - step: 51
+      expectation: The next action reads the latest response.
+    - step: 53
+      expectation: The original phone answer remains authoritative.
+    - step: 54
+      expectation: Refreshing clears the earlier stale-invitation warning.
+    - step: 55
+      expectation: The answered invitation cannot be withdrawn.
+    - step: 56
+      expectation: The user has not approved a new recipient.
+    - step: 58
+      expectation: Both ownership races leave the original task usable.
+    results:
+    - 32
+    - 34
+    - 37
+    - 38
+    - 39
+    - 40
+    - 42
+    - 44
+    - 45
+    - 46
+    - 47
+    - 48
+    - 50
+    - 51
+    - 53
+    - 54
+    - 55
+    - 56
+    - 58
+  visual:
+  - check: Invitation status, recipient list and focus after withdrawal
+    method: manual
+    reason: Inspect both themes, font-size endpoints, English and Chinese, keyboard selection and IME. Check the shared selector
+      with more than eleven phones. Focus remains in the owner window.
+  native:
+  - check: Device permission, Vault and SQLite decision order
+    method: external
+    reason: Require a matched QA desktop and disposable phone plus an authorized workspace. Confirm both decision orders, revocation
+      and re-pairing, expiry, Vault lock and restart. Verify one durable redacted event, no duplicate action and no access to another
+      workspace or device.
+ui_standard: *id001

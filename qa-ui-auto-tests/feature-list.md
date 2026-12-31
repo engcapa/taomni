@@ -17081,6 +17081,18 @@ controls:
 - id: fleet-transfer-device
   selector: '[data-testid="fleet-transfer-device"]'
   kind: interactive
+- id: fleet-transfer-withdraw
+  selector: '[data-testid="fleet-transfer-withdraw"]'
+  kind: interactive
+  optional: true
+- id: fleet-transfer-refresh
+  selector: '[data-testid="fleet-transfer-refresh"]'
+  kind: interactive
+  optional: true
+- id: fleet-transfer-receipt
+  selector: '[data-testid="fleet-transfer-receipt"]'
+  kind: display
+  optional: true
 - id: fleet-transfer-offer
   selector: '[data-testid="fleet-transfer-offer"]'
   kind: interactive
@@ -25142,6 +25154,8 @@ R217–R220 `TC-AGENT-013`、`TC-AGENT-036` 分别登记私有快照替换、中
 R190–R193 `TC-AGENT-013` 关联实际驻留续租和更换登录的配套 CLI 用例。`TC-AGENT-050`、`TC-AGENT-051`、`TC-AGENT-061` 分别要求独立核对双受众、原审批期限和终端撤权。
 
 R815 的 TC-AGENT-035 R12 要求暂停归档来源的计划后首次读取即显示原限额、已付、预留与未知金额。
+
+R1206–R1210 的 TC-AGENT-272 检查主窗口撤回一份待接收的手机邀请。保留手机先答复的状态，刷新不能另发邀请。设备锁、原生授权和实际事务须独立验收。
 
 R1201–R1205 的 TC-AGENT-271 覆盖 macOS 应用与 CLI、摘要比对、临时只读路径和重新检查。原生文件、DMG、更新包、签名及 Gatekeeper 另验。
 

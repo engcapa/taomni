@@ -7,7 +7,8 @@ import { nanoUsd } from "../../lib/orchestration/nanoUsd";
 import { FleetBudgetHistory } from "./FleetBudgetHistory";
 import { useEffect, useRef, useState } from "react";
 import { useT } from "../../lib/i18n";
-import { mobileListStatus, orchestrationRequest, type MobilePairedDevice, type OrchestrationRun, type OrchestrationTask } from "../../lib/orchestration/ipc";
+import { FleetMobileOffer } from "./FleetMobileOffer";
+import { orchestrationRequest, type OrchestrationRun, type OrchestrationTask } from "../../lib/orchestration/ipc";
 import { useOrchestrationStore } from "../../stores/orchestrationStore";
 import { Button } from "../ui/Button";
 import { Modal } from "../ui/Modal";
@@ -32,7 +33,7 @@ export { nanoUsd };
 const field = "w-full rounded border border-[var(--taomni-card-border)] bg-[var(--taomni-bg)] p-2 text-[var(--taomni-text)]";
 export function FleetRunTools({ run, task, onClose }: Props) {
   const t = useT();
-  const { generation, connected, tasks, windowLabel, refresh, capabilities } = useOrchestrationStore();
+  const { generation, subscriptionId, connected, tasks, windowLabel, refresh, capabilities } = useOrchestrationStore();
   const [amount, setAmount] = useState("");
   const [turn, setTurn] = useState("");
   const [turnMode, setTurnMode] = useState("strict");
@@ -48,9 +49,6 @@ export function FleetRunTools({ run, task, onClose }: Props) {
   const [grant, setGrant] = useState<GrantStatus>();
   const [grantRefresh, setGrantRefresh] = useState(0);
   const grantLookup = useRef(0);
-  const [devices, setDevices] = useState<MobilePairedDevice[]>([]);
-  const [offerDevice, setOfferDevice] = useState("");
-  const [deviceLoadFailed, setDeviceLoadFailed] = useState(false);
   const [delivery, setDelivery] = useState<Delivery>();
   const [deliveryTitle, setDeliveryTitle] = useState("");
   const title = deliveryTitle.trim();
@@ -150,17 +148,6 @@ export function FleetRunTools({ run, task, onClose }: Props) {
   const branchKey = JSON.stringify([generation, runId, run.state, task.id, task.activeDispatchId, task.dispatchState]);
   const canGrant = task.requestedScope?.includes("redis.info_readonly");
   useEffect(() => {
-    let active = true;
-    if (windowLabel === "main" && connected) {
-      void mobileListStatus().then((status) => {
-        if (!active) return;
-        setDevices(status.devices.filter((device) => device.capabilities?.observe && device.capabilities.operate));
-        setDeviceLoadFailed(false);
-      }).catch(() => { if (active) setDeviceLoadFailed(true); });
-    }
-    return () => { active = false; };
-  }, [generation, windowLabel, connected]);
-  useEffect(() => {
     const lookup = ++grantLookup.current;
     if (windowLabel !== "main" || !connected || !task.activeDispatchId || task.dispatchState !== "active" || !session.trim()) {
       setGrant(undefined);
@@ -220,6 +207,7 @@ export function FleetRunTools({ run, task, onClose }: Props) {
           : params.action === "git.branch" && (key === "orch.error.branchIdentityChanged" || key === "orch.error.worktreeNotBound")
             ? t("orchestration.branchReadChanged")
           : params.action === "git.branch" && key === "orch.error.branchReadUnsupported" ? t("orchestration.branchReadUnsupported")
+          : key === "orch.error.handoverStale" ? t("orchestration.phoneChanged")
           : key ?? t("orchestration.readFailure"));
         return;
       }
@@ -232,7 +220,7 @@ export function FleetRunTools({ run, task, onClose }: Props) {
           setError(t("orchestration.historyChanged"));
           return;
         }
-        setError(t(command === "checkpoint.capture" ? "orchestration.checkpointUnknown" : command === "budget.set" && params.renewExpectedResetAtMs !== undefined
+        setError(t(command === "handover.decide" ? "orchestration.phoneChanged" : command === "checkpoint.capture" ? "orchestration.checkpointUnknown" : command === "budget.set" && params.renewExpectedResetAtMs !== undefined
           ? "orchestration.budgetRenewalUnconfirmed" : "orchestration.readFailure"));
       }
     } finally {
@@ -492,23 +480,10 @@ export function FleetRunTools({ run, task, onClose }: Props) {
             {t(grantStatusUnknown ? "orchestration.refresh" : grantPending ? "orchestration.revokeVersion" : "orchestration.grantVersion")}
           </Button>
         </div>}
-        {windowLabel === "main" && <div className="space-y-1">
-          <label className="block">{t("orchestration.offerDevice")}
-            <select className="taomni-input w-full" data-testid="fleet-transfer-device" value={offerDevice}
-              onChange={(e) => setOfferDevice(e.target.value)}>
-              <option value="">{t("orchestration.chooseDevice")}</option>
-              {devices.map((device) => <option key={device.id} value={device.id}>{device.label}</option>)}
-            </select>
-          </label>
-          {deviceLoadFailed && <p role="alert">{t("orchestration.readFailure")}</p>}
-          <Button data-testid="fleet-transfer-offer" disabled={!devices.some((device) => device.id === offerDevice) || run.mobileHandover?.state === "pending"}
-            onClick={() => void submit<{ id: string }>("handover.decide", {
-              decision: "offer", deviceId: offerDevice, runId, targetDir: repoRoot,
-            }, (r) => receipt(r.id))}>{t("orchestration.offerTransfer")}</Button>
-          {run.mobileHandover?.direction === "mobile" && <p role="status">
-            {t("orchestration.mobileTransferReceipt", { id: run.mobileHandover.id, state: run.mobileHandover.state })}
-          </p>}
-        </div>}
+        {windowLabel === "main" && connected && !locked && capabilities.includes("run.tools") && <FleetMobileOffer
+          key={JSON.stringify([generation, epoch, runId, repoRoot, task.id, run.state])}
+          generation={generation} subscriptionId={subscriptionId} epoch={epoch} run={run} busy={busy} submit={submit}
+          clearProblem={() => setError((value) => value === t("orchestration.phoneChanged") ? "" : value)} />}
         {windowLabel === "main" && connected && !locked && <FleetCheckpoint
           key={JSON.stringify([generation, epoch, runId, repoRoot, task.id, task.revision, run.state])}
           generation={generation} epoch={epoch} runId={runId} repoRoot={repoRoot} taskId={task.id} busy={busy} submit={submit} />}

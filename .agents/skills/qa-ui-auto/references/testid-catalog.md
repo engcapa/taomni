@@ -3965,6 +3965,9 @@
 - `[data-testid="fleet-transfer-accept"]` — interactive — F-WS-6.fleet-transfer-accept
 - `[data-testid="fleet-transfer-reject"]` — interactive — F-WS-6.fleet-transfer-reject
 - `[data-testid="fleet-transfer-device"]` — interactive — F-WS-6.fleet-transfer-device
+- `[data-testid="fleet-transfer-withdraw"]` — interactive [optional] — F-WS-6.fleet-transfer-withdraw
+- `[data-testid="fleet-transfer-refresh"]` — interactive [optional] — F-WS-6.fleet-transfer-refresh
+- `[data-testid="fleet-transfer-receipt"]` — display [optional] — F-WS-6.fleet-transfer-receipt
 - `[data-testid="fleet-transfer-offer"]` — interactive — F-WS-6.fleet-transfer-offer
 - `[data-testid="fleet-turn-limit"]` — interactive — F-WS-6.fleet-turn-limit
 - `[data-testid="fleet-turn-mode"]` — interactive — F-WS-6.fleet-turn-mode
