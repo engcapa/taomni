@@ -53,6 +53,26 @@ class MacWorkbenchTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "untracked"):
             MacOwner.subscribe(owner)
 
+    def test_only_kernel_confirmed_renderer_retirement_can_restart_a_census(self):
+        owner = Mock(report={})
+        renderer = dict(role="renderer", initial={"birthUs": 12}, waitStatus=0)
+        owner.exits.helpers = {10: renderer}
+        row = dict(internet=0, probe=1)
+        zombie = b"(taomni_cef_qa Helper (Renderer))"
+        for code in (None, -9, 1):
+            renderer["returncode"] = code
+            with self.assertRaisesRegex(ValueError, "unconfirmed"):
+                MacOwner.confirm_retirement(owner, 10, zombie, row)
+        renderer["returncode"] = 0
+        for argv, sample in [(b"--type=renderer --no-sandbox", row), (zombie, {**row, "internet": 1})]:
+            with self.assertRaisesRegex(ValueError, "invalid live"):
+                MacOwner.confirm_retirement(owner, 10, argv, sample)
+        MacOwner.confirm_retirement(owner, 10, zombie, row)
+        self.assertEqual(owner.report["retirements"][0]["pid"], 10)
+        owner.census.side_effect = [None, "complete"]
+        self.assertEqual(MacOwner.observe(owner), "complete")
+        self.assertEqual(owner.census.call_count, 2)
+
     def test_incremental_sdk_copy_cannot_sign_recursively_linked_framework(self):
         with tempfile.TemporaryDirectory() as temp:
             tree = Path(temp).resolve()

@@ -6,6 +6,7 @@ import ctypes
 import hashlib
 import os
 from pathlib import Path
+import signal
 import subprocess
 import time
 
@@ -148,20 +149,44 @@ class MacOwner:
             require(time.monotonic() < limit, "missing sandboxed Helper launch")
             time.sleep(.01)
 
+    def confirm_retirement(self, pid, command, row):
+        # Chromium may retire a renderer on navigation. A zombie has no
+        # executable argv and proc_pidinfo can race the kernel's exit event.
+        helper = self.exits.helpers[pid]
+        require(helper["role"] == "renderer" and "initial" in helper and not row["internet"]
+                and (options_valid(command, "renderer") or not command
+                     or (command.startswith(b"(") and command.endswith(b")") and b"--" not in command)),
+                "invalid live Helper arguments or socket")
+        self.exits.collect(.05)
+        require(helper.get("returncode") in (0, -signal.SIGTERM), "unconfirmed renderer retirement")
+        self.report.setdefault("retirements", []).append({
+            "pid": pid, "ms": self.ms(), "probe": row["probe"], "waitStatus": helper["waitStatus"]})
+
     def observe(self):
+        limit = time.monotonic() + 1
+        while True:
+            result = self.census()
+            if result is not None:
+                return result
+            require(time.monotonic() < limit, "renderer was not reaped")
+            time.sleep(.01)
+
+    def census(self):
         # A new tab can fork a renderer between a heartbeat being queued
         # and its launch notification being read. Observe it now and still
         # reconcile every launch and exit at shutdown.
         rows = self.subscribe()
         samples = [self.sample(self.browser_pid, "browser")]
         record = {"ms": self.ms(), "processes": samples}
-        self.report["census"].append(record)
         helpers = self.exits.helpers
         for pid, command in rows.items():
             require(pid in helpers and "initial" in helpers[pid], "unexpected process in CEF group")
             role = helpers[pid]["role"]
-            require(options_valid(command, role), "invalid live Helper arguments")
-            samples.append(self.sample(pid, role))
+            row = self.sample(pid, role)
+            if row["probe"] or not options_valid(command, role):
+                self.confirm_retirement(pid, command, row)
+                return None  # Require a new, complete sample for this heartbeat.
+            samples.append(row)
             if role == "gpu":
                 record["metal"] = sample_intel(pid, command)
                 helpers[pid]["metal"] = record["metal"]
@@ -174,6 +199,7 @@ class MacOwner:
                 "missing or duplicate service")
         record["hardware"] = verified_intel(self.metal, helpers)
         require(record["hardware"], "no signed Intel ANGLE Metal work")
+        self.report["census"].append(record)
         return Census(self.platform, self.browser_pid, self.runtime_digest, "metal",
                       frozenset(roles), (), record["hardware"],
                       all(row["internet"] == 0 for row in samples), len(rows) + 1 == len(samples))

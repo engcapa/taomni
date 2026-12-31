@@ -64,12 +64,15 @@ class HelperExits:
             if role == "gpu" and self.gpu_sample:
                 self.helpers[pid]["metal"] = self.gpu_sample(pid, command)
 
+    def collect(self, timeout=0):
+        for event in self.queue.control([], max(1, len(self.helpers)), timeout):
+            if event.fflags & NOTE_EXITSTATUS:
+                self.helpers[event.ident].update(
+                    waitStatus=event.data, returncode=os.waitstatus_to_exitcode(event.data))
+
     def finish(self):
         try:
-            for event in self.queue.control([], max(1, len(self.helpers)), 0):
-                if event.fflags & NOTE_EXITSTATUS:
-                    self.helpers[event.ident].update(
-                        waitStatus=event.data, returncode=os.waitstatus_to_exitcode(event.data))
+            self.collect()
         finally:
             self.queue.close()
 
