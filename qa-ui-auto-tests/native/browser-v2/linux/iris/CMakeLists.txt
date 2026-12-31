@@ -9,3 +9,20 @@ add_subdirectory("${surface}" surface)
 set_property(TARGET taomni_cef_qa PROPERTY SOURCES
              "${surface}/linux_main.cc" "${surface}/linux_fixed_app.cc")
 target_compile_definitions(taomni_cef_qa PRIVATE TAO_LINUX_FIXED_TREE=1 TAO_LINUX_IRIS=1)
+
+# The QA2 host cannot authenticate the fixed hardware protocol.
+set_property(TARGET taomni_cef_host_qa PROPERTY SOURCES "${CMAKE_CURRENT_SOURCE_DIR}/host.cc")
+target_compile_definitions(taomni_cef_host_qa PRIVATE TAO_LINUX_IRIS=1)
+target_compile_options(taomni_cef_host_qa PRIVATE -Wall -Wextra -Werror)
+
+# CEF-free check of the exact EGL backend before any browser is launched.
+add_executable(iris_preflight preflight.cc)
+target_compile_features(iris_preflight PRIVATE cxx_std_20)
+target_compile_options(iris_preflight PRIVATE -Wall -Wextra -Werror)
+target_link_libraries(iris_preflight PRIVATE EGL)
+
+enable_testing()
+add_executable(iris_relay_test test_relay.cc)
+target_compile_features(iris_relay_test PRIVATE cxx_std_20)
+target_compile_options(iris_relay_test PRIVATE -Wall -Wextra -Werror)
+add_test(NAME iris_relay_test COMMAND iris_relay_test)
