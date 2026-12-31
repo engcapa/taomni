@@ -150,7 +150,7 @@ def run_fixture(package: Package, output: Path, action: str, name: str, marker: 
     return round(time.monotonic() - started, 3)
 
 
-def verify_active(package: Package) -> None:
+def verify_installed_bytes(package: Package) -> None:
     directory = package.directory
     require(directory.resolve() == directory and package.root.resolve() == package.root,
             "installed path traverses a link")
@@ -168,6 +168,11 @@ def verify_active(package: Package) -> None:
                                        for name, entry in package.proof["inventory"].items()})
     check_bootstrap(directory / "runtime" / EXE)
     check_bootstrap(directory / "runtime" / HOST)
+
+
+def verify_active(package: Package) -> None:
+    verify_installed_bytes(package)
+    directory = package.directory
     signing = package.proof["signing"]
     require(authenticode(directory / "runtime", signing["certificateSha256"]) == signing,
             "installed image signatures differ from the signed manifest")

@@ -203,7 +203,7 @@ def authenticode(runtime: Path, pin: str | None = None, *, trusted: bool = False
     return observation
 
 
-def sign_payload(runtime: Path, payload: dict, client: Path, host: Path) -> tuple[dict, dict]:
+def stage_payload(runtime: Path, payload: dict, client: Path, host: Path) -> dict:
     check_tree(runtime, payload)
     payload = dict(payload)
     for path, name in ((client, CLIENT), (host, HOST)):
@@ -215,6 +215,11 @@ def sign_payload(runtime: Path, payload: dict, client: Path, host: Path) -> tupl
     check_bootstrap(runtime / HOST)
     check_tree(runtime, payload)
     check_bootstrap(runtime / EXE)
+    return payload
+
+
+def sign_payload(runtime: Path, payload: dict, client: Path, host: Path) -> tuple[dict, dict]:
+    payload = stage_payload(runtime, payload, client, host)
     proof = authenticode(runtime)
     signed = {name: identity(runtime / name) if name in QA_IMAGES else original
               for name, original in payload.items()}
@@ -296,6 +301,8 @@ def read_candidate(candidate: Path, expected: str) -> dict:
     require(hashlib.sha256(raw).hexdigest() == expected, "unexpected build receipt")
     record = json.loads(raw)
     require(record["platform"] == "windows-x86_64", "unexpected distribution")
+    require("purpose" not in record and isinstance(record.get("signing"), dict),
+            "a signed candidate receipt is required")
     distribution(record)
     root = candidate / "payload"
     check_tree(root, record["inventory"])
