@@ -18,12 +18,13 @@ def require(condition, stage):
         raise ValueError(stage)
 
 
-def handshake(stream, root, version, report, snapshot=None):
+def handshake(stream, root, version, report, snapshot=None, helpers=None):
     deadline = time.monotonic() + 25
     events = report["events"] = []
     buffer = bytearray()
     stage = "bootstrap"
     pongs = 0
+    loop_end = None
     while stage != "finished":
         remaining = deadline - time.monotonic()
         require(remaining > 0, "timeout")
@@ -66,6 +67,8 @@ def handshake(stream, root, version, report, snapshot=None):
                         "missing or invalid first paint")
                 frame.unlink()
                 report["whitePixels"] = 400000
+                if helpers:
+                    helpers.snapshot()
                 if snapshot:
                     report["sandbox"] = snapshot()
                 stage = "heartbeat"
@@ -81,8 +84,12 @@ def handshake(stream, root, version, report, snapshot=None):
             elif line == "closed" and stage == "closing":
                 stage = "shutdown"
             elif line == "loop-ended" and stage == "shutdown" and sys.platform == "darwin":
-                require("loop-ended" not in events, "duplicate shutdown signal")
+                require(loop_end is None, "duplicate shutdown signal")
+                loop_end = time.monotonic()
             elif line == "shutdown" and stage == "shutdown":
+                if sys.platform == "darwin":
+                    require(loop_end is not None, "missing loop end")
+                    report["shutdownMs"] = round((time.monotonic() - loop_end) * 1000)
                 stage = "finished"
             else:
                 raise ValueError("unexpected control event")
@@ -100,20 +107,22 @@ def arm_linux():
         os._exit(119)
 
 
-def cleanup(child):
+def cleanup(child, report):
+    if sys.platform == "darwin":
+        from mac_exit import wait_empty
+        report["forcedTermination"] = False
+        if child.returncode is not None and wait_empty(child.pid, report):
+            return True
+        report["forcedTermination"] = True
     # The owned process group is separate from the Python controller and CI.
     try:
         os.killpg(child.pid, signal.SIGKILL)
     except (ProcessLookupError, PermissionError):
         pass
     child.wait(timeout=5)
+    if sys.platform == "darwin":
+        return wait_empty(child.pid, report)
     for _ in range(50):
-        if sys.platform == "darwin":
-            groups = subprocess.check_output(["/bin/ps", "-axo", "pgid="], timeout=2)
-            if str(child.pid).encode() not in groups.split():
-                return True
-            time.sleep(.05)
-            continue
         try:
             os.killpg(child.pid, 0)
         except ProcessLookupError:
@@ -162,8 +171,12 @@ def observe(binary, root, version, report, *, linux_observer=False):
                                  preexec_fn=arm_linux if sys.platform == "linux" else None)
         peer.close()
         report["spawned"] = True
+        helpers = None
         try:
-            handshake(controller, root, version, report, snapshot)
+            if sys.platform == "darwin":
+                from mac_exit import HelperExits
+                helpers = HelperExits(child.pid, report)
+            handshake(controller, root, version, report, snapshot, helpers)
             require(child.wait(timeout=5) == 0, "nonzero exit")
             controller.settimeout(1)
             require(controller.recv(1) == b"", "extra events")
@@ -173,7 +186,11 @@ def observe(binary, root, version, report, *, linux_observer=False):
             except subprocess.TimeoutExpired:
                 pass
             report["exitBeforeCleanup"] = child.poll()
-            report["groupReaped"] = cleanup(child)
+            try:
+                report["groupReaped"] = cleanup(child, report)
+            finally:
+                if helpers:
+                    helpers.finish()
             report["exitAfterCleanup"] = child.returncode
             errors.seek(0)
             data = errors.read(262144)
@@ -185,9 +202,12 @@ def observe(binary, root, version, report, *, linux_observer=False):
             report["errors"] = [category for category in (
                 "NSInvalidArgumentException", "NSInternalInconsistencyException",
                 "NSRangeException", "NSGenericException", "uncaught exception",
-                "Check failed", "Terminating app", "EXC_BAD_ACCESS",
+                "Check failed", "Terminating app", "EXC_BAD_ACCESS", "Teardown watchdog expired",
             ) if category.encode() in data]
         require(report["groupReaped"], "unreaped child")
+        require(not report.get("forcedTermination"), "forced process group cleanup")
+        if helpers:
+            helpers.verify(report["events"])
 
 
 if __name__ == "__main__":

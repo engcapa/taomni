@@ -4,7 +4,7 @@ from tempfile import TemporaryDirectory
 import unittest
 from unittest.mock import Mock, patch
 
-from blank_peer import diagnostic_sites, handshake, observe
+from blank_peer import cleanup, diagnostic_sites, handshake, observe
 from hosted_blank import identify_service, manifest, service_key, sign
 
 
@@ -43,6 +43,7 @@ class BlankTests(unittest.TestCase):
         self.frame.write_bytes(b"\xff" * 1600000)
         self.stream = Mock()
 
+    @patch("blank_peer.sys.platform", "linux")
     def test_blank_heartbeat_and_shutdown_never_send_documents(self):
         self.stream.recv.side_effect = [b"boot", b"strap v\nlaunch gpu\nlaunch network\nlaunch renderer\n",
                                        b"created\nloaded-blank\nview-size 800 500\nblank\n",
@@ -77,3 +78,111 @@ class BlankTests(unittest.TestCase):
         with patch("hosted_blank.subprocess.run", side_effect=OSError()), self.assertRaises(OSError):
             sign(self.root, image)
         self.assertFalse(key.exists())
+
+    @patch("blank_peer.sys.platform", "darwin")
+    @patch("blank_peer.subprocess.check_output", return_value=b"  1 0 1 system\n 42 1 42 other\n")
+    @patch("blank_peer.os.killpg", create=True)
+    def test_mac_does_not_signal_an_empty_group(self, killpg, ps):
+        child = Mock(pid=919, returncode=0)
+        report = {}
+        self.assertTrue(cleanup(child, report))
+        killpg.assert_not_called()
+        self.assertFalse(report["forcedTermination"])
+        self.assertEqual(report["remainingPids"], [])
+
+    @patch("blank_peer.sys.platform", "darwin")
+    @patch("blank_peer.subprocess.check_output", side_effect=[b"  919 42 919 browser\n", b""])
+    @patch("blank_peer.os.killpg", create=True)
+    def test_mac_timeout_still_reaps_and_reports_forced_termination(self, killpg, ps):
+        import signal
+        child = Mock(pid=919, returncode=None)
+        report = {}
+        self.assertTrue(cleanup(child, report))
+        killpg.assert_called_once_with(919, signal.SIGKILL)
+        self.assertTrue(report["forcedTermination"])
+
+    def test_lost_shutdown_receipt_cannot_pass(self):
+        self.stream.recv.side_effect = [
+            b"bootstrap v\nlaunch gpu\nlaunch network\nlaunch renderer\n",
+            b"created\nloaded-blank\nview-size 800 500\nblank\n",
+            b"heartbeat\nheartbeat\nheartbeat\nclosed\nloop-ended\n", b"",
+        ]
+        with patch("blank_peer.sys.platform", "darwin"), self.assertRaisesRegex(ValueError, "channel closed early"):
+            handshake(self.stream, self.root, "v", {})
+
+    @patch("blank_peer.sys.platform", "darwin")
+    @patch("blank_peer.time.sleep")
+    def test_mac_shutdown_requires_loop_end_once(self, sleep):
+        for tail, error in [(b"shutdown\n", "missing loop end"),
+                            (b"loop-ended\nloop-ended\nshutdown\n", "duplicate shutdown"),
+                            (b"loop-ended\nshutdown\n", None)]:
+            self.frame.write_bytes(b"\xff" * 1600000)
+            self.stream.recv.side_effect = [
+                b"bootstrap v\nlaunch gpu\nlaunch network\nlaunch renderer\n",
+                b"created\nloaded-blank\nview-size 800 500\nblank\n",
+                b"heartbeat\nheartbeat\nheartbeat\nclosed\n" + tail,
+            ]
+            report = {}
+            if error:
+                with self.assertRaisesRegex(ValueError, error):
+                    handshake(self.stream, self.root, "v", report)
+            else:
+                handshake(self.stream, self.root, "v", report)
+                self.assertGreaterEqual(report["shutdownMs"], 0)
+
+    @patch("mac_exit.select.kqueue", create=True)
+    def test_helper_exit_does_not_replace_browser_status(self, kqueue):
+        from mac_exit import HelperExits, NOTE_EXITSTATUS
+        report = {"exitBeforeCleanup": 2}
+        helpers = HelperExits(123, report)
+        helpers.helpers[124] = {"role": "renderer"}
+        kqueue.return_value.control.return_value = [Mock(ident=124, data=0, fflags=NOTE_EXITSTATUS)]
+        helpers.finish()
+        helpers.verify(["launch renderer"])
+        self.assertEqual(report["helpers"][124]["returncode"], 0)
+        self.assertEqual(report["exitBeforeCleanup"], 2)
+        with self.assertRaisesRegex(ValueError, "incomplete Helper"):
+            helpers.verify(["launch renderer", "launch gpu"])
+        for code in (2, -9, None):
+            helpers.helpers[124]["returncode"] = code
+            with self.assertRaisesRegex(ValueError, "abnormal Helper"):
+                helpers.verify(["launch renderer"])
+
+    @patch("hosted_blank.sys.platform", "darwin")
+    @patch.dict("os.environ", GITHUB_ACTIONS="true", QA_BLANK="1", QA_MAC_SHUTDOWN="1")
+    @patch("hosted_blank.os.getuid", return_value=501, create=True)
+    @patch("hosted_blank.subprocess.run")
+    @patch("hosted_blank.mac_postflight")
+    @patch("hosted_blank.observe")
+    @patch("hosted_blank.sign")
+    @patch("hosted_blank.mac_image")
+    def test_shutdown_series_checks_each_fresh_profile_and_stops_on_failure(
+            self, image, signature, observe, postflight, codesign, uid):
+        import hashlib
+        from hosted_blank import run
+
+        tree = self.root / "image"
+        tree.mkdir()
+        binary = tree / "test.app/Contents/MacOS/test"
+        binary.parent.mkdir(parents=True)
+        binary.write_bytes(b"test")
+        image.return_value = tree, binary
+        signature.return_value = hashlib.sha256(manifest(tree)).hexdigest()
+        for fail in (False, True):
+            root = self.root / str(fail)
+            root.mkdir()
+            record = {"cefLaunched": False}
+            observe.reset_mock()
+            codesign.reset_mock()
+            observe.side_effect = [None, ValueError("nonzero exit") if fail else None, None]
+            if fail:
+                with self.assertRaisesRegex(ValueError, "nonzero exit"):
+                    run(root, None, "macosarm64", record)
+            else:
+                run(root, None, "macosarm64", record)
+            count = 2 if fail else 3
+            self.assertEqual(len(record["blankRuns"]), count)
+            self.assertEqual(len({call.args[1] for call in observe.call_args_list}), count)
+            self.assertEqual(codesign.call_count, count)
+            for item in record["blankRuns"]:
+                self.assertTrue(item["postflightCodeSignature"] and item["unchanged"])

@@ -170,26 +170,33 @@ def linux_observe(tree, work, result):
 def run(root, cef, sdk, record):
     require(os.environ.get("GITHUB_ACTIONS") == "true" and os.environ.get("QA_BLANK") == "1"
             and os.getuid() != 0, "explicit hosted blank only")
-    work = root / "work"
-    work.mkdir(mode=0o700)
-    result = record["blank"] = {"releaseEligible": False, "documentReleased": False,
-                                 "signer": "disposable-qa", "spawned": False}
+    repeat = os.environ.get("QA_MAC_SHUTDOWN") == "1"
+    require(not repeat or sys.platform == "darwin", "macOS shutdown only")
     if sdk == "linux64":
-        tree = linux_image(root, cef)
+        tree, binary = linux_image(root, cef), None
     else:
         tree, binary = mac_image(root, sdk)
-    result["treeSha256"] = sign(root, tree)
-    try:
-        if sys.platform == "linux":
-            linux_observe(tree, work, result)
+    digest = sign(root, tree)
+    for index in range(3 if repeat else 1):
+        result = {"releaseEligible": False, "documentReleased": False,
+                  "signer": "disposable-qa", "spawned": False, "treeSha256": digest}
+        if repeat:
+            record.setdefault("blankRuns", []).append(result)
         else:
-            observe(binary, work, VERSION, result)
-    finally:
-        record["cefLaunched"] = result["spawned"]
-        result["unchanged"] = False
-        if sys.platform == "darwin":
-            mac_postflight(binary, result)
-            subprocess.run(["codesign", "--verify", "--deep", "--strict", binary.parents[2]], check=True)
-            result["postflightCodeSignature"] = True
-        result["unchanged"] = hashlib.sha256(manifest(tree, result)).hexdigest() == result["treeSha256"]
-    require(result["unchanged"], "candidate changed")
+            record["blank"] = result
+        work = root / (f"work-{index}" if repeat else "work")
+        work.mkdir(mode=0o700)
+        try:
+            if sys.platform == "linux":
+                linux_observe(tree, work, result)
+            else:
+                observe(binary, work, VERSION, result)
+        finally:
+            record["cefLaunched"] = record.get("cefLaunched", False) or result["spawned"]
+            result["unchanged"] = False
+            if sys.platform == "darwin":
+                mac_postflight(binary, result)
+                subprocess.run(["codesign", "--verify", "--deep", "--strict", binary.parents[2]], check=True)
+                result["postflightCodeSignature"] = True
+            result["unchanged"] = hashlib.sha256(manifest(tree, result)).hexdigest() == digest
+        require(result["unchanged"], "candidate changed")
