@@ -1,4 +1,5 @@
 import { invoke } from "@tauri-apps/api/core";
+import { fields } from "./workerOperation";
 
 export interface ArchiveTarget {
   runId: string;
@@ -13,7 +14,7 @@ export interface ArtifactItem {
   dirty: boolean;
 }
 
-export interface ArtifactPage {
+export interface ArtifactPage extends ArchiveTarget {
   status: "list";
   items: ArtifactItem[];
   more: boolean;
@@ -23,7 +24,7 @@ export interface ArtifactPage {
 }
 
 export type Decision = "remove" | "register" | "recordAbsence";
-export interface ArtifactReview extends ArtifactItem {
+export interface ArtifactReview extends ArtifactItem, ArchiveTarget {
   status: "review";
   decision: Decision;
   reference: string;
@@ -67,22 +68,23 @@ function validItem(row: ArtifactItem) {
 
 export async function listArtifacts(target: ArchiveTarget, page?: ArtifactPage) {
   const after = page?.items.at(-1)?.worktreeId;
-  if (page && (!page.more || !after)) throw new Error();
+  if (page && (!fields(page, 8) || page.runId !== target.runId || page.generation !== target.generation
+    || !page.more || !after || !validId(after))) throw new Error();
   const data = await request<ArtifactPage>(target, { type: "list", ...(after && { after }) });
-  if (data.status !== "list" || !Array.isArray(data.items) || data.items.length > 10 || data.backupsChanged !== false
+  if (!fields(data, 8) || data.status !== "list" || !Array.isArray(data.items) || data.items.length > 10 || data.backupsChanged !== false
     || !time(data.archivedAtMs) || !Number.isInteger(data.contentDays) || data.contentDays < 30 || data.contentDays > 3650
     || typeof data.more !== "boolean" || (data.more && data.items.length !== 10)
     || (page && (page.archivedAtMs !== data.archivedAtMs || page.contentDays !== data.contentDays))) throw new Error();
   let previous = after || "";
   for (const item of data.items) {
-    if (!validItem(item) || item.worktreeId <= previous) throw new Error();
+    if (!fields(item, 5) || !validItem(item) || item.worktreeId <= previous) throw new Error();
     previous = item.worktreeId;
   }
   return data;
 }
 
 function validReview(row: ArtifactReview) {
-  return validItem(row) && row.status === "review" && Object.hasOwn(decisionStatus, row.decision)
+  return fields(row, 15) && validItem(row) && row.status === "review" && Object.hasOwn(decisionStatus, row.decision)
     && typeof row.decision === "string" && row.backupsChanged === false && token(row.review)
     && time(row.expiresAtMs) && row.expiresAtMs > Date.now() && row.expiresAtMs <= Date.now() + 60_000
     && safePath(row.repoRoot) && row.reference === "refs/taomni/artifacts/" + row.taskId + "/" + row.worktreeId.slice(3)
@@ -91,26 +93,30 @@ function validReview(row: ArtifactReview) {
 }
 
 export async function inspectArtifact(target: ArchiveTarget, item: ArtifactItem) {
-  if (!validItem(item)) throw new Error();
+  if (!fields(item, 5) || !validItem(item)) throw new Error();
   const row = await request<ArtifactReview | Refusal>(target, { type: "inspect", worktreeId: item.worktreeId });
   if (row.worktreeId !== item.worktreeId) throw new Error();
-  if (row.status === "protected" || row.status === "unverified") return row.status;
+  if (row.status === "protected" || row.status === "unverified") {
+    if (!fields(row, 4)) throw new Error();
+    return row.status;
+  }
   if (row.status !== "review" || !validReview(row) || row.taskId !== item.taskId
     || row.preservedAtMs !== item.preservedAtMs || row.dirty !== item.dirty || row.pending !== item.pending) throw new Error();
   return row;
 }
 
 export async function dismissArtifact(target: ArchiveTarget, review: string) {
+  if (!token(review)) throw new Error();
   const reply = await request<{ review: string; status: string }>(target, { type: "dismiss", review });
-  if (reply.status !== "dismissed" || reply.review !== review) throw new Error();
+  if (!fields(reply, 4) || reply.status !== "dismissed" || reply.review !== review) throw new Error();
 }
 
 export async function applyRetirement(target: ArchiveTarget, row: ArtifactReview) {
-  if (!validReview(row)) throw new Error();
+  if (!validReview(row) || row.runId !== target.runId || row.generation !== target.generation) throw new Error();
   const reply = await request<Receipt>(target, {
     type: "apply", worktreeId: row.worktreeId, decision: row.decision, review: row.review, confirmed: true,
   });
-  if (reply.status !== decisionStatus[row.decision] || reply.review !== row.review || !token(reply.operationId)
+  if (!fields(reply, 9) || reply.status !== decisionStatus[row.decision] || reply.review !== row.review || !token(reply.operationId)
     || reply.worktreeId !== row.worktreeId || reply.reference !== row.reference || reply.treeOid !== row.treeOid
     || reply.backupsChanged !== false) throw new Error();
   return reply.status;

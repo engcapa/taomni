@@ -122,6 +122,13 @@ it("checks the original Run, snapshot, copy identity and exact result including 
     invoke.mockResolvedValueOnce({ ...page, ...patch });
     await expect(readUndoCopies(binding)).rejects.toThrow();
   }
+  const count = commands().length;
+  for (const change of [{ runId: "other" }, { generation: "old" }, { path: "private" },
+    { items: [page.items[0], ...page.items] }, { expiresAtMs: Number.NaN }, { expiresAtMs: Date.now() + 100000 }]) {
+    await expect(readUndoCopies(binding, { ...page, ...change })).rejects.toThrow();
+    await expect(retireCopy(binding, { ...page, ...change }, page.items[0].id)).rejects.toThrow();
+  }
+  expect(commands()).toHaveLength(count);
   const receipt = { ...binding, previewId: page.previewId, operationId: "875ea09e-0f5f-420a-988b-e6d92649d248" };
   for (const row of page.items.slice(3)) {
     await expect(retireCopy(binding, page, row.id)).rejects.toThrow();

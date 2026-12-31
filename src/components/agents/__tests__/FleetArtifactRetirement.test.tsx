@@ -25,6 +25,7 @@ const select = (index: number) => fireEvent.change(id("choice"), { target: {
 } });
 
 beforeEach(() => {
+  vault.setState({ ...vault.getInitialState(), state: "unlocked" }, true);
   window.history.replaceState({}, "", "/?fleetFixture=archived-run&artifacts=1");
   setLocale("en");
   fleet.setState(fleet.getInitialState(), true);
@@ -109,6 +110,7 @@ it("requires a valid current page and matching review before exposing any server
   const row = page.items[0];
   const review = await inspectArtifact(binding, row);
   for (const delta of [
+    { extra: "private" }, { items: [{ ...row, raw: "unexpected" }, ...page.items.slice(1)] },
     { items: [row, row] }, { more: true, items: [] }, { runId: "other" }, { contentDays: 29 },
     { backupsChanged: true }, { items: [{ ...row, worktreeId: "wt-../other" }] },
   ]) {
@@ -118,7 +120,7 @@ it("requires a valid current page and matching review before exposing any server
   expect(typeof review).toBe("object");
   const view = review as ArtifactReview;
   for (const delta of [
-    { reference: "refs/heads/main" }, { reference: view.reference + "/nested" }, { treeOid: "0".repeat(40) },
+    { privateNote: "extra" }, { reference: "refs/heads/main" }, { reference: view.reference + "/nested" }, { treeOid: "0".repeat(40) },
     { worktreeId: "wt-other" }, { taskId: "other" }, { repoRoot: "relative/path" }, { repoRoot: "/root\nother" },
     { decision: "recordAbsence" }, { expiresAtMs: 1 }, { expiresAtMs: Date.now() + 1_000_000 },
     { pending: true }, { dirty: false }, { preservedAtMs: row.preservedAtMs + 1 }, { generation: "replaced" },
@@ -132,10 +134,11 @@ it("rejects cross-action receipts, expired reviews and a changed tree without cl
   const page = await listArtifacts(binding);
   for (const [index, status] of ["removed", "absenceRecorded", "registered"].entries()) {
     const view = await inspectArtifact(binding, page.items[index]) as ArtifactReview;
-    const receipt = { ...view, status, operationId: "10000000-0000-4000-8000-000000000001" };
+    const { reference, treeOid, worktreeId, review } = view;
+    const receipt = { ...binding, status, reference, treeOid, worktreeId, review, backupsChanged: false, operationId: "10000000-0000-4000-8000-000000000001" };
     for (const delta of [
       { review: "other" }, { status: index === 0 ? "registered" : "removed" }, { operationId: "unknown" },
-      { treeOid: "b".repeat(40) }, { backupsChanged: true }, { reference: "other" }, { runId: "foreign" },
+      { repoRoot: "/private" }, { treeOid: "b".repeat(40) }, { backupsChanged: true }, { reference: "other" }, { runId: "foreign" },
     ]) {
       invoke.mockResolvedValueOnce({ ...receipt, ...delta });
       await expect(applyRetirement(binding, view)).rejects.toThrow();
@@ -143,6 +146,8 @@ it("rejects cross-action receipts, expired reviews and a changed tree without cl
     invoke.mockResolvedValueOnce(receipt);
     await expect(applyRetirement(binding, view)).resolves.toBe(status);
     const n = commands().length;
+    await expect(applyRetirement({ ...binding, runId: "other" }, view)).rejects.toThrow();
+    await expect(applyRetirement({ ...binding, generation: "other" }, view)).rejects.toThrow();
     await expect(applyRetirement(binding, { ...view, expiresAtMs: 1 })).rejects.toThrow();
     expect(commands()).toHaveLength(n);
   }

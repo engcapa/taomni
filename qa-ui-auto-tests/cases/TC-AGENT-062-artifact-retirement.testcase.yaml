@@ -120,6 +120,13 @@ steps:
 - assert_disabled: '[data-testid="fleet-artifact-check"]'
 - click: '[data-testid="fleet-artifact-cancel"]'
 - assert_not_visible: '[data-testid="fleet-artifact-modal"]'
+- click: '[data-testid="fleet-tab-usage"]'
+- assert_not_visible: '[data-testid="fleet-artifact-open"]'
+- click: '[data-testid="fleet-tab-feed"]'
+- click: '[data-testid="fleet-artifact-open"]'
+- assert_disabled: '[data-testid="fleet-artifact-check"]'
+- click: '[data-testid="fleet-artifact-cancel"]'
+- assert_not_visible: '[data-testid="fleet-artifact-modal"]'
 - assert_no_runtime_errors: null
 verification:
   review: reviewed
@@ -279,6 +286,10 @@ verification:
     - 57
     - 60
     - 62
+    - 64
+    - 66
+    - 67
+    - 69
     checkpoints:
     - step: 55
       expectation: A fresh review starts without consent.
@@ -290,7 +301,13 @@ verification:
       expectation: Recovery requires selection and review again.
     - step: 63
       expectation: The archive remains usable after a refusal.
-    - step: 64
+    - step: 65
+      expectation: The Git artifact action is absent outside the archived run.
+    - step: 68
+      expectation: Returning to the feed does not reuse an earlier selection.
+    - step: 70
+      expectation: Dismissing the fresh review leaves no private details open.
+    - step: 71
       expectation: No runtime errors in list, review, recovery or cancellation.
     results:
     - 55
@@ -298,13 +315,21 @@ verification:
     - 59
     - 61
     - 63
-    - 64
+    - 65
+    - 68
+    - 70
+    - 71
   visual:
   - check: Review of one archived tree
     method: manual
     reason: Check keyboard focus and Escape, path wrapping, both locales and themes, minimum and maximum font sizes and window-local
       modal ownership.
   native:
+  - check: Preserve the original Git artifact across owner changes
+    method: external
+    reason: On a disposable profile select a single entry, then hide the window or revoke its permission during review.
+      Confirm the earlier action cannot be submitted after access returns. Compare the actual object and receipt before
+      and after a late page response, including the case where the original run was replaced.
   - check: Real Git conditional retirement
     method: external
     reason: Use disposable archives only. Check publication, registration, exact ref lock, repository and object replacement, dependent

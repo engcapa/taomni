@@ -95,6 +95,13 @@ steps:
 - assert_disabled: '[data-testid="fleet-retention-apply"]'
 - click: '[data-testid="fleet-retention-cancel"]'
 - assert_not_visible: '[data-testid="fleet-retention-modal"]'
+- click: '[data-testid="fleet-tab-usage"]'
+- assert_not_visible: '[data-testid="fleet-undo-expiry"]'
+- click: '[data-testid="fleet-tab-feed"]'
+- click: '[data-testid="fleet-undo-expiry"]'
+- assert_disabled: '[data-testid="fleet-copy-confirm"]'
+- click: '[data-testid="fleet-copy-cancel"]'
+- assert_not_visible: '[data-testid="fleet-copy-modal"]'
 - assert_no_runtime_errors: null
 verification:
   review: reviewed
@@ -216,6 +223,10 @@ verification:
     - 46
     - 48
     - 51
+    - 53
+    - 55
+    - 56
+    - 58
     checkpoints:
     - step: 37
       expectation: Reopen a fresh preview.
@@ -235,7 +246,13 @@ verification:
       expectation: The other retention approval has not been inherited.
     - step: 52
       expectation: The ordinary archive decision can also be dismissed.
-    - step: 53
+    - step: 54
+      expectation: The private copy action is absent outside the archived run.
+    - step: 57
+      expectation: Returning to the feed does not reuse an earlier selection.
+    - step: 59
+      expectation: Dismissing the fresh review leaves no private details open.
+    - step: 60
       expectation: No runtime errors.
     results:
     - 37
@@ -247,13 +264,21 @@ verification:
     - 49
     - 50
     - 52
-    - 53
+    - 54
+    - 57
+    - 59
+    - 60
   visual:
   - check: State, copy identity and consequence
     method: manual
     reason: Check both themes, font endpoints, locales, long identifiers, scrolling, Escape, keyboard completion, IME and focus
       return.
   native:
+  - check: Preserve the original private copy across owner changes
+    method: external
+    reason: On a disposable profile select a single entry, then hide the window or revoke its permission during review.
+      Confirm the earlier action cannot be submitted after access returns. Compare the actual object and receipt before
+      and after a late page response, including the case where the original run was replaced.
   - check: Unix writer and private copy interruption
     method: external
     reason: Use disposable profiles with the same QA build. Require orchestration_native_private_copy_interruption_needs_new_consent.

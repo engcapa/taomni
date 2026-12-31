@@ -48,16 +48,21 @@ function valid(row: UndoCopy) {
   return row.bytes === null;
 }
 
-export async function readUndoCopies(binding: Binding, before?: UndoPage) {
-  if (before && (!before.more || !uuid(before.previewId) || before.expiresAtMs <= Date.now())) throw new Error();
-  const command = before ? { type: "next", previewId: before.previewId } : { type: "preview" };
-  const page = await call<UndoPage>(binding, command, 6);
-  if (page.status !== "preview" || !uuid(page.previewId) || !time(page.expiresAtMs) || page.expiresAtMs <= Date.now()
+function validPage(binding: Binding, page: UndoPage) {
+  if (!fields(page, 8) || page.runId !== binding.runId || page.generation !== binding.generation
+    || page.status !== "preview" || !uuid(page.previewId) || !time(page.expiresAtMs) || page.expiresAtMs <= Date.now()
     || page.expiresAtMs > Date.now() + 60000 || !Number.isInteger(page.contentDays) || page.contentDays < 30 || page.contentDays > 3650
     || typeof page.more !== "boolean" || !Array.isArray(page.items) || page.items.length > 10
     || (page.more && page.items.length !== 10) || !page.items.every(valid)
-    || page.items.some((item, i) => i > 0 && page.items[i - 1].id >= item.id)
-    || (before && (before.previewId === page.previewId || page.contentDays !== before.contentDays
+    || page.items.some((item, i) => i > 0 && page.items[i - 1].id >= item.id)) return false;
+  return true;
+}
+
+export async function readUndoCopies(binding: Binding, before?: UndoPage) {
+  if (before && (!before.more || !validPage(binding, before))) throw new Error();
+  const command = before ? { type: "next", previewId: before.previewId } : { type: "preview" };
+  const page = await call<UndoPage>(binding, command, 6);
+  if (!validPage(binding, page) || (before && (before.previewId === page.previewId || page.contentDays !== before.contentDays
       || page.items.some((item) => item.id <= before.items[before.items.length - 1].id)))) throw new Error();
   return page;
 }
@@ -69,9 +74,9 @@ export async function dismissCopies(binding: Binding, previewId: string) {
 }
 
 export async function retireCopy(binding: Binding, page: UndoPage, id: string) {
+  if (!validPage(binding, page)) throw new Error();
   const row = page.items.find((item) => item.id === id);
-  if (page.runId !== binding.runId || page.generation !== binding.generation || !uuid(page.previewId)
-    || page.expiresAtMs <= Date.now() || !row || !valid(row) || !selectable(row)) throw new Error();
+  if (!row || !selectable(row)) throw new Error();
   const receipt = await call<{ previewId: string; status: string; id: string; operationId: string }>(
     binding, { type: "apply", previewId: page.previewId, id, confirmed: true }, 4);
   if (receipt.previewId !== page.previewId || receipt.id !== id || !uuid(receipt.operationId)

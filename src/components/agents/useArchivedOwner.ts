@@ -7,12 +7,15 @@ export interface ArchiveOwner {
   generation: string;
 }
 
-function identity({ runId, generation }: ArchiveOwner) {
+type Permission = { epoch: number; capability: "artifact.retirement" | "document.expiry" };
+
+function identity({ runId, generation }: ArchiveOwner, permission?: Permission) {
   const state = fleet.getState();
   const user = vault.getState();
   if (document.hidden || user.state !== "unlocked" || user.transitionPending || user.requiresUnlock
     || !generation || generation !== state.generation || !state.connected || !state.subscriptionId
     || state.page !== "feed" || state.windowLabel !== "main" || !state.selectedTaskId) return null;
+  if (permission && (user.securityEpoch !== permission.epoch || !state.capabilities.includes(permission.capability))) return null;
   const runs = state.runs.filter((row) => row.id === runId);
   const tasks = state.tasks.filter((row) => row.id === state.selectedTaskId);
   const run = runs[0];
@@ -22,15 +25,15 @@ function identity({ runId, generation }: ArchiveOwner) {
     run.policyVersion, task.id, task.createdAtMs, task.revision]);
 }
 
-export function useArchivedOwner(target: ArchiveOwner) {
+export function useArchivedOwner(target: ArchiveOwner, permission?: Permission) {
   const serial = useRef(0);
   const [, redraw] = useReducer((n: number) => n + 1, 0);
-  const binding = identity(target);
+  const binding = identity(target, permission);
   const revision = serial.current;
   useLayoutEffect(() => {
     let previous = binding;
     function check() {
-      const next = identity(target);
+      const next = identity(target, permission);
       if (next === previous) return;
       previous = next;
       serial.current++;
@@ -45,9 +48,9 @@ export function useArchivedOwner(target: ArchiveOwner) {
       offVault();
       document.removeEventListener("visibilitychange", check);
     };
-  }, [target.runId, target.generation]);
+  }, [target.runId, target.generation, permission?.epoch, permission?.capability]);
   return {
     key: binding && JSON.stringify([target.generation, target.runId, revision]),
-    current: () => !!binding && revision === serial.current && binding === identity(target),
+    current: () => !!binding && revision === serial.current && binding === identity(target, permission),
   };
 }

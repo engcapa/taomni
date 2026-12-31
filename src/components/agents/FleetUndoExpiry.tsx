@@ -1,8 +1,7 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useT } from "../../lib/i18n";
 import { dismissCopies, expiryStates, readUndoCopies, retireCopy, selectable, type UndoPage } from "../../lib/orchestration/documentExpiry";
-import { useOrchestrationStore } from "../../stores/orchestrationStore";
-import { useVaultStore } from "../../stores/vaultStore";
+import { useArchivedOwner } from "./useArchivedOwner";
 import { Button } from "../ui/Button";
 import { Modal } from "../ui/Modal";
 
@@ -12,7 +11,12 @@ interface Props {
   epoch: number;
 }
 
-export function FleetUndoExpiry({ runId, generation, epoch }: Props) {
+export function FleetUndoExpiry({ epoch, ...target }: Props) {
+  const owner = useArchivedOwner(target, { epoch, capability: "document.expiry" });
+  return owner.key ? <Expiry key={owner.key} {...target} owned={owner.current} /> : null;
+}
+
+function Expiry({ runId, generation, owned }: Omit<Props, "epoch"> & { owned: () => boolean }) {
   const t = useT();
   const [page, setPage] = useState<UndoPage>();
   const [selection, setSelection] = useState("");
@@ -27,15 +31,10 @@ export function FleetUndoExpiry({ runId, generation, epoch }: Props) {
   const binding = { runId, generation };
 
   function current() {
-    const fleet = useOrchestrationStore.getState();
-    const vault = useVaultStore.getState();
-    return active.current && fleet.windowLabel === "main" && fleet.generation === generation && fleet.connected
-      && fleet.capabilities.includes("document.expiry") && !vault.requiresUnlock && vault.state !== "locked"
-      && !vault.transitionPending && vault.securityEpoch === epoch
-      && fleet.runs.some((run) => run.id === runId && run.state === "archived");
+    return active.current && owned();
   }
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     active.current = true;
     return () => { active.current = false; };
   }, []);

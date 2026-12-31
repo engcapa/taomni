@@ -1,11 +1,10 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useT } from "../../lib/i18n";
 import {
   applyRetirement, dismissArtifact, inspectArtifact, listArtifacts,
   type ArchiveTarget, type ArtifactPage, type ArtifactReview,
 } from "../../lib/orchestration/artifactRetirement";
-import { useOrchestrationStore } from "../../stores/orchestrationStore";
-import { useVaultStore } from "../../stores/vaultStore";
+import { useArchivedOwner } from "./useArchivedOwner";
 import { Button } from "../ui/Button";
 import { Modal } from "../ui/Modal";
 import { useDeadline } from "./FleetApproval";
@@ -29,6 +28,11 @@ const messages = {
 type Step = "open" | "next" | "inspect" | "back" | "close" | "apply";
 
 export function FleetArtifactRetirement({ epoch, ...target }: ArchiveTarget & { epoch: number }) {
+  const owner = useArchivedOwner(target, { epoch, capability: "artifact.retirement" });
+  return owner.key ? <Retirement key={owner.key} target={target} owned={owner.current} /> : null;
+}
+
+function Retirement({ target, owned }: { target: ArchiveTarget; owned: () => boolean }) {
   const t = useT();
   const [page, setPage] = useState<ArtifactPage>();
   const [ticket, setTicket] = useState<ArtifactReview>();
@@ -43,14 +47,10 @@ export function FleetArtifactRetirement({ epoch, ...target }: ArchiveTarget & { 
   const expired = useDeadline(ticket?.expiresAtMs);
   const selected = page?.items.find((item) => item.worktreeId === chosen);
   function current() {
-    const fleet = useOrchestrationStore.getState();
-    const vault = useVaultStore.getState();
-    return active.current && fleet.generation === target.generation && fleet.connected && fleet.windowLabel === "main"
-      && vault.securityEpoch === epoch && !vault.transitionPending && !vault.requiresUnlock && vault.state !== "locked"
-      && fleet.capabilities.includes("artifact.retirement")
-      && fleet.runs.some((r) => r.id === target.runId && r.state === "archived");
+    return active.current && owned();
   }
-  useEffect(() => {
+
+  useLayoutEffect(() => {
     active.current = true;
     return () => { active.current = false; };
   }, []);
