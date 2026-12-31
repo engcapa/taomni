@@ -196,3 +196,131 @@ fn r981_responses_reject_cache_overflow_misplaced_detail_and_ambiguous_lifetimes
         );
     }
 }
+
+fn creation(short: u32, long: u32) -> Value {
+    json!({"ephemeral_5m_input_tokens":short,"ephemeral_1h_input_tokens":long})
+}
+
+fn split_start() -> Capture {
+    let mut capture = Capture::default();
+    capture
+        .observe(
+            "message_start",
+            &json!({"type":"message_start","message":{"id":"m1",
+        "usage":{"input_tokens":25,"cache_creation_input_tokens":10,
+        "cache_creation":creation(7,3),"cache_read_input_tokens":45,"output_tokens":1}}})
+            .to_string(),
+        )
+        .unwrap();
+    capture
+}
+
+#[test]
+fn r1221_claude_single_and_stream_keep_both_lifetimes_inside_the_once_counted_total() {
+    for (short, long) in [(7, 3), (8, 3), (7, 4)] {
+        let mut c = split_start();
+        let detail = creation(short, long);
+        let change = json!({"cache_creation_input_tokens":short+long,"cache_creation":detail,"output_tokens":11});
+        delta(&mut c, change.clone()).unwrap();
+        delta(&mut c, change).unwrap();
+        delta(&mut c, json!({"output_tokens":15})).unwrap();
+        let stream = c.finish().unwrap();
+        let value = json!({"id":"m1","usage":{"input_tokens":25,"cache_creation_input_tokens":short+long,
+            "cache_creation":detail,"cache_read_input_tokens":45,"output_tokens":15}});
+        let single = Reading::single(&serde_json::to_vec(&value).unwrap()).unwrap();
+        assert_eq!(stream.response, single.response);
+        assert_eq!(stream.counts, single.counts);
+        assert_eq!(stream.counts.unwrap().input, 70 + short + long);
+        assert_eq!(stream.creation, single.creation);
+        assert_eq!(
+            stream.creation,
+            Some(Creation {
+                ephemeral_5m_input_tokens: short,
+                ephemeral_1h_input_tokens: long,
+            })
+        );
+        assert!(stream.writes.is_none());
+    }
+}
+
+#[test]
+fn r1221_claude_preserves_missing_lifetimes_across_larger_totals_and_initial_samples() {
+    let sample = split_start().finish().unwrap();
+    assert!(sample.counts.is_none() && sample.creation.is_none());
+    let mut changed = split_start();
+    delta(
+        &mut changed,
+        json!({"cache_creation_input_tokens":14,"output_tokens":12}),
+    )
+    .unwrap();
+    let usage = changed.finish().unwrap();
+    assert_eq!(usage.counts.unwrap().cache_write, Some(14));
+    assert!(usage.creation.is_none());
+    let mut resumed = split_start();
+    delta(
+        &mut resumed,
+        json!({"cache_creation_input_tokens":14,"output_tokens":12}),
+    )
+    .unwrap();
+    delta(
+        &mut resumed,
+        json!({"cache_creation_input_tokens":14,"cache_creation":creation(9,5),"output_tokens":12}),
+    )
+    .unwrap();
+    assert_eq!(
+        resumed
+            .finish()
+            .unwrap()
+            .creation
+            .unwrap()
+            .ephemeral_1h_input_tokens,
+        5
+    );
+    let mut unknown = claude();
+    delta(
+        &mut unknown,
+        json!({"cache_creation":null,"output_tokens":2}),
+    )
+    .unwrap();
+    assert!(unknown.finish().unwrap().creation.is_none());
+}
+
+#[test]
+fn r1221_claude_invalid_mixed_or_rolled_back_splits_cannot_replace_a_valid_sample() {
+    for invalid in [
+        json!({"cache_creation":creation(7,3)}),
+        json!({"cache_creation_input_tokens":10,"cache_creation":creation(7,4)}),
+        json!({"cache_creation_input_tokens":11,"cache_creation":creation(6,5)}),
+        json!({"cache_creation_input_tokens":11,"cache_creation":creation(9,2)}),
+        json!({"cache_creation_input_tokens":11,"cache_creation":{"ephemeral_1h_input_tokens":11}}),
+        json!({"cache_creation_input_tokens":11,"cache_creation":{"ephemeral_1h_input_tokens":11,
+            "ephemeral_5m_input_tokens":0,"extra":0}}),
+        json!({"cache_creation_input_tokens":u32::MAX,"cache_creation":creation(u32::MAX,1)}),
+    ] {
+        assert!(delta(&mut split_start(), invalid).is_err());
+    }
+    let mut changed = split_start();
+    delta(
+        &mut changed,
+        json!({"cache_creation_input_tokens":14,"output_tokens":12}),
+    )
+    .unwrap();
+    assert!(
+        delta(
+            &mut changed,
+            json!({"cache_creation_input_tokens":14,"cache_creation":creation(12,2)})
+        )
+        .is_err()
+    );
+    for invalid in [
+        br#"{"id":"m","usage":{"input_tokens":2,"output_tokens":1,"cache_creation_input_tokens":3,
+             "cache_creation":{"ephemeral_5m_input_tokens":0,"ephemeral_5m_input_tokens":3,"ephemeral_1h_input_tokens":0}}}"#.as_slice(),
+        br#"{"id":"m","usage":{"input_tokens":2,"output_tokens":1,"cache_creation_input_tokens":3,
+             "cache_creation":null,"cache_creation":{"ephemeral_5m_input_tokens":3,"ephemeral_1h_input_tokens":0}}}"#,
+        br#"{"id":"m","usage":{"input_tokens":2,"output_tokens":1,"cache_creation_input_tokens":4,
+             "cache_creation":{"ephemeral_5m_input_tokens":3,"ephemeral_1h_input_tokens":0}}}"#,
+    ] {
+        assert!(Reading::single(invalid).is_err());
+    }
+    assert!(codex(json!({"input_tokens":10,"output_tokens":4,"total_tokens":14,"cache_creation":creation(1,2)})).is_err());
+}

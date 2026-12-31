@@ -19,7 +19,7 @@ const statusKeys = {
 
 function GatewayCounts({ usage }: { usage: NonNullable<AccountTurn["gatewayUsage"]> }) {
   const t = useT();
-  const { requests, measured, inputTokens, outputTokens, cacheRead, cacheWrite, responsesCache, reasoning } = usage;
+  const { requests, measured, inputTokens, outputTokens, cacheRead, cacheWrite, messagesCache, responsesCache, reasoning } = usage;
   return <div className="space-y-1 border-l-2 border-[var(--taomni-card-border)] pl-2">
     <p>{t("orchestration.gatewayCoverage", { measured, requests })}</p>
     {inputTokens === null || outputTokens === null
@@ -27,7 +27,12 @@ function GatewayCounts({ usage }: { usage: NonNullable<AccountTurn["gatewayUsage
       : <>
         <p>{t("orchestration.gatewayTotal", { input: inputTokens, output: outputTokens })}</p>
         {cacheRead !== null && <p>{t("orchestration.gatewayRead", { count: cacheRead })}</p>}
-        {cacheWrite !== null && <p>{t("orchestration.gatewayWrite", { count: cacheWrite })}</p>}
+        {cacheWrite !== null && <div data-testid="fleet-login-message-cache" className="space-y-1">
+          <p>{t("orchestration.gatewayWrite", { count: cacheWrite })}</p>
+          <p>{messagesCache
+            ? t("orchestration.messagesLifetime", { short: messagesCache.ttl5mTokens, long: messagesCache.ttl1hTokens })
+            : t("orchestration.messagesLifetimeMissing")}</p>
+        </div>}
         {responsesCache && <div className="space-y-1" data-testid="fleet-login-response-cache">
           <p>{t("orchestration.gatewayWrite", { count: responsesCache.tokens })}</p>
           <p>{responsesCache.ttl30mTokens === null || responsesCache.ttl12hTokens === null

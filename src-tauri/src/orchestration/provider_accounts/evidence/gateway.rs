@@ -44,7 +44,7 @@ pub(super) fn read(
                AND d.task_id=e.task_id AND d.environment_id='local' AND p.verified_at_ms BETWEEN 0 AND e.created_at
                AND length(m.response_ref)=64 AND m.response_ref NOT GLOB '*[^0-9a-f]*'
                AND (m.provider='google-gemini' OR cm.operation_id IS NOT NULL),0),
-           cm.codex_writes, cm.codex_writes_30m, cm.codex_writes_12h
+           cm.codex_writes, cm.codex_writes_30m, cm.codex_writes_12h, cm.claude_writes_5m, cm.claude_writes_1h
          FROM all_model_response_usage m LEFT JOIN model_response_usage cm
             ON cm.operation_id=m.operation_id AND cm.provider=m.provider AND cm.seq=m.seq
          LEFT JOIN effects e ON e.operation_id=m.operation_id
@@ -69,6 +69,8 @@ pub(super) fn read(
     let mut writes = Total::default();
     let mut short = Total::default();
     let mut long = Total::default();
+    let mut five_minutes = Total::default();
+    let mut one_hour = Total::default();
     let mut requests = 0;
     while let Some(row) = results.next().map_err(|_| invalid())? {
         if requests >= 16 || !row.get::<_, bool>(5).map_err(|_| invalid())? {
@@ -78,7 +80,12 @@ pub(super) fn read(
         let field = |n: usize| row.get::<_, Option<u32>>(n).map_err(|_| invalid());
         let (i, o, read, write, reason) = (field(0)?, field(1)?, field(2)?, field(3)?, field(4)?);
         let (new, minutes, hours) = (field(6)?, field(7)?, field(8)?);
-        if new.is_some() && (identity.provider != "codex" || i.is_none())
+        let (five, hour) = (field(9)?, field(10)?);
+        if five.is_some() != hour.is_some()
+            || five.zip(hour).is_some_and(|(a, b)| {
+                identity.provider != "claude-code" || write.is_none() || a.checked_add(b) != write
+            })
+            || new.is_some() && (identity.provider != "codex" || i.is_none())
             || minutes.is_some() != hours.is_some()
             || minutes
                 .zip(hours)
@@ -107,6 +114,8 @@ pub(super) fn read(
         writes.add(new);
         short.add(minutes);
         long.add(hours);
+        five_minutes.add(five);
+        one_hour.add(hour);
     }
     if requests == 0 {
         return Ok(None);
@@ -122,6 +131,10 @@ pub(super) fn read(
     if let Some(tokens) = writes.complete(requests) {
         evidence["responsesCache"] = json!({"tokens":tokens, "ttl30mTokens":short.complete(requests),
             "ttl12hTokens":long.complete(requests)});
+    }
+    if let (Some(five), Some(hour)) = (five_minutes.complete(requests), one_hour.complete(requests))
+    {
+        evidence["messagesCache"] = json!({"ttl5mTokens":five, "ttl1hTokens":hour});
     }
     Ok(Some(evidence))
 }

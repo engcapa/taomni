@@ -18915,6 +18915,10 @@ controls:
   selector: '[data-testid="fleet-login-select"]'
   kind: interactive
   optional: true
+- id: fleet-login-message-cache
+  selector: '[data-testid="fleet-login-message-cache"]'
+  kind: display
+  optional: true
 - id: fleet-login-response-cache
   selector: '[data-testid="fleet-login-response-cache"]'
   kind: display
@@ -25219,6 +25223,8 @@ R217–R220 `TC-AGENT-013`、`TC-AGENT-036` 分别登记私有快照替换、中
 R190–R193 `TC-AGENT-013` 关联实际驻留续租和更换登录的配套 CLI 用例。`TC-AGENT-050`、`TC-AGENT-051`、`TC-AGENT-061` 分别要求独立核对双受众、原审批期限和终端撤权。
 
 R815 的 TC-AGENT-035 R12 要求暂停归档来源的计划后首次读取即显示原限额、已付、预留与未知金额。
+
+R1221–R1225 的 TC-AGENT-275 核对 Claude 5 分钟和 1 小时缓存写入。保留旧总数，拒绝拆分不符、跨提供方显示和重复累计。真实账单和升级回执另验。
 
 R1216–R1220 的 TC-AGENT-274 覆盖主窗口在批准 Gemini 追问前核对分享范围，撤回上轮问答并另建仅含本次问题的计划。逐项确认取消、另建与独立上限，保留原审批和外发复核。浏览器核对原文、切换、撤销确认、二次复读变更、回执不确定、独立问题和普通计划。Linux 原生单独核验登录修订、主窗口权限、事务回滚、到期、锁定、真实配对命令行与隔离拒绝。真实服务和账单需要另行授权。
 

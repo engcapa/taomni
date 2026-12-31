@@ -19,6 +19,7 @@ type GatewayUsage = {
   outputTokens: number | null;
   cacheRead: number | null;
   cacheWrite: number | null;
+  messagesCache?: { ttl5mTokens: number; ttl1hTokens: number };
   responsesCache?: { tokens: number; ttl30mTokens: number | null; ttl12hTokens: number | null };
   reasoning: number | null;
 };
@@ -68,9 +69,11 @@ function charge(bill: Invoice, row: AccountTurn) {
 
 function validUsage(value: GatewayUsage, provider: Provider) {
   if (!value) return false;
+  const created = Object.hasOwn(value, "messagesCache");
   const written = Object.hasOwn(value, "responsesCache");
+  if (created && (provider !== "claude-code" || value.measured !== value.requests || value.cacheWrite === null)) return false;
   if (written && (provider !== "codex" || value.measured !== value.requests || value.cacheWrite !== null)) return false;
-  if (!fields(value, written ? 8 : 7) || !count(value.requests) || value.requests < 1 || value.requests > 16
+  if (!fields(value, created || written ? 8 : 7) || !count(value.requests) || value.requests < 1 || value.requests > 16
     || !count(value.measured) || value.measured > value.requests) return false;
   const { requests, measured, inputTokens: input, outputTokens: output, cacheRead, cacheWrite, reasoning } = value;
   if (provider === "google-gemini" && (requests !== 1 || measured !== 1)) return false;
@@ -84,7 +87,11 @@ function validUsage(value: GatewayUsage, provider: Provider) {
       && cacheWrite === null && (reasoning === null || within(reasoning, output - 1));
   }
   if (provider === "claude-code") {
-    return reasoning === null && (cacheWrite === null || within(cacheWrite, input - (cacheRead ?? 0)));
+    if (reasoning !== null || (cacheWrite !== null && !within(cacheWrite, input - (cacheRead ?? 0)))) return false;
+    if (!created) return true;
+    const split = value.messagesCache;
+    return !!split && fields(split, 2) && cacheWrite !== null && within(split.ttl5mTokens, cacheWrite)
+      && within(split.ttl1hTokens, cacheWrite) && split.ttl5mTokens + split.ttl1hTokens === cacheWrite;
   }
   if (written) {
     const writes = value.responsesCache;

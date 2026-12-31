@@ -367,5 +367,7 @@ fn r406_responses_finish_the_same_gateway_proof_without_adding_reasoning_twice()
     });
 }
 
+#[path = "messages_cache_tests.rs"]
+mod creation;
 #[path = "responses_cache_tests.rs"]
 mod writes;

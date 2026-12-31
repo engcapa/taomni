@@ -45,6 +45,16 @@ pub(super) fn migrate(conn: &Connection) -> Result<(), String> {
         "SELECT NOT EXISTS(SELECT 1 FROM model_response_usage WHERE
            codex_writes IS NOT NULL OR codex_writes_30m IS NOT NULL OR codex_writes_12h IS NOT NULL)",
         [],|r|r.get(0)).map_err(|e|format!("schema v35 response evidence: {e}"))?;
+    verify_immutable(&tx, 35)?;
+    if !fresh || !COLUMNS.iter().all(|(_, sql)| ddl.contains(sql)) {
+        return Err("schema v35 incompatible response cache evidence".into());
+    }
+    tx.pragma_update(None, "user_version", 35)
+        .map_err(|e| e.to_string())?;
+    tx.commit().map_err(|e| e.to_string())
+}
+
+pub(super) fn verify_immutable(conn: &Connection, version: i32) -> Result<(), String> {
     // Let SQLite canonicalize the original v31 definitions. A trigger
     // that only has the expected name or error text is insufficient.
     let reference = Connection::open_in_memory().map_err(|e| e.to_string())?;
@@ -52,23 +62,18 @@ pub(super) fn migrate(conn: &Connection) -> Result<(), String> {
     let guard = |db: &Connection, name: &str| {
         db.query_row(
         "SELECT sql FROM sqlite_schema WHERE type='trigger' AND tbl_name='model_response_usage' AND name=?1",
-        [name],|r|r.get::<_,String>(0)).map_err(|e|format!("schema v35 {name}: {e}"))
+        [name],|r|r.get::<_,String>(0)).map_err(|e|format!("schema v{version} {name}: {e}"))
     };
     for name in [
         "guard_model_response_usage",
         "seal_model_response_usage",
         "retain_model_response_usage",
     ] {
-        if guard(&tx, name)? != guard(&reference, name)? {
-            return Err(format!("schema v35 incompatible {name}"));
+        if guard(conn, name)? != guard(&reference, name)? {
+            return Err(format!("schema v{version} incompatible {name}"));
         }
     }
-    if !fresh || !COLUMNS.iter().all(|(_, sql)| ddl.contains(sql)) {
-        return Err("schema v35 incompatible response cache evidence".into());
-    }
-    tx.pragma_update(None, "user_version", 35)
-        .map_err(|e| e.to_string())?;
-    tx.commit().map_err(|e| e.to_string())
+    Ok(())
 }
 
 #[cfg(test)]

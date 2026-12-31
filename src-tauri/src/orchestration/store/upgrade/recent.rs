@@ -2,6 +2,8 @@
 //! cannot advertise a schema newer than the last successful commit.
 #[path = "limited_cycle.rs"]
 mod limited_cycle;
+#[path = "messages_cache.rs"]
+mod messages_cache;
 #[path = "responses_cache.rs"]
 mod responses_cache;
 use super::model_usage;
@@ -31,6 +33,9 @@ pub(super) fn migrate(conn: &Connection, version: i32) -> Result<(), String> {
     }
     if version < 35 {
         responses_cache::migrate(conn)?;
+    }
+    if version < 36 {
+        messages_cache::migrate(conn)?;
     }
     Ok(())
 }

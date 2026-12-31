@@ -30,12 +30,36 @@ struct Detail {
     reasoning_tokens: Option<u32>,
 }
 
+#[derive(Clone, Copy, Debug, Deserialize, PartialEq, Eq)]
+#[serde(deny_unknown_fields)]
+struct Creation {
+    ephemeral_5m_input_tokens: u32,
+    ephemeral_1h_input_tokens: u32,
+}
+
+impl Creation {
+    fn check(self, total: Option<u32>, prior: Option<Self>) -> Result<()> {
+        let short = self.ephemeral_5m_input_tokens;
+        let long = self.ephemeral_1h_input_tokens;
+        if total.is_none()
+            || short.checked_add(long) != total
+            || prior.is_some_and(|p| {
+                short < p.ephemeral_5m_input_tokens || long < p.ephemeral_1h_input_tokens
+            })
+        {
+            return Err(denied());
+        }
+        Ok(())
+    }
+}
+
 #[derive(Deserialize, Default)]
 struct Report {
     input_tokens: Option<u32>,
     output_tokens: Option<u32>,
     cache_read_input_tokens: Option<u32>,
     cache_creation_input_tokens: Option<u32>,
+    cache_creation: Option<Creation>,
     total_tokens: Option<u32>,
     input_tokens_details: Option<Detail>,
     output_tokens_details: Option<Detail>,
@@ -70,6 +94,7 @@ pub(super) struct Reading {
     provider: &'static str,
     counts: Option<Counts>,
     writes: Option<WriteDetails>,
+    creation: Option<Creation>,
 }
 
 fn response(provider: &str, id: &str) -> Result<String> {
@@ -86,8 +111,14 @@ fn response(provider: &str, id: &str) -> Result<String> {
 impl Reading {
     pub(super) fn single(bytes: &[u8]) -> Result<Self> {
         let msg: Message = serde_json::from_slice(bytes).map_err(|_| denied())?;
+        Self::messages(msg)
+    }
+
+    fn messages(msg: Message) -> Result<Self> {
+        let creation = msg.usage.as_ref().and_then(|report| report.cache_creation);
         let counts = msg.usage.map(Report::messages).transpose()?;
         Ok(Self {
+            creation,
             provider: "claude-code",
             response: response("claude-code", &msg.id)?,
             counts,
@@ -97,6 +128,7 @@ impl Reading {
 
     pub(super) fn gemini(id: &str, counts: Counts) -> Result<Self> {
         Ok(Self {
+            creation: None,
             provider: "google-gemini",
             response: response("google-gemini", id)?,
             counts: Some(counts),
@@ -111,6 +143,7 @@ impl Reading {
             .and_then(|r| r.input_tokens_details.as_ref()?.cache_write_tokens_details);
         let counts = msg.usage.map(Report::responses).transpose()?;
         Ok(Self {
+            creation: None,
             provider: "codex",
             response: response("codex", &msg.id)?,
             counts,
@@ -151,6 +184,9 @@ pub(super) fn responses_usage(raw: &str, max_output: u64) -> Result<Value> {
 
 impl Report {
     fn messages(self) -> Result<Counts> {
+        if let Some(detail) = self.cache_creation {
+            detail.check(self.cache_creation_input_tokens, None)?;
+        }
         if self.input_tokens_details.is_some()
             || self.output_tokens_details.is_some()
             || self.total_tokens.is_some()
@@ -181,6 +217,7 @@ impl Report {
         if self.total_tokens.ok_or_else(denied)? != input.checked_add(output).ok_or_else(denied)?
             || self.cache_read_input_tokens.is_some()
             || self.cache_creation_input_tokens.is_some()
+            || self.cache_creation.is_some()
             || i.reasoning_tokens.is_some()
             || o.cached_tokens.is_some()
             || o.cache_write_tokens.is_some()
@@ -210,6 +247,7 @@ impl Report {
 #[derive(Default)]
 pub(super) struct Capture {
     start: Option<Message>,
+    last_creation: Option<Creation>,
     final_output: bool,
     completed: Option<Reading>,
 }
@@ -243,7 +281,14 @@ impl Capture {
             "message_start"
                 if self.start.is_none() && frame.usage.is_none() && frame.response.is_none() =>
             {
-                self.start = Some(frame.message.ok_or_else(denied)?);
+                let message = frame.message.ok_or_else(denied)?;
+                if let Some(usage) = &message.usage
+                    && let Some(detail) = usage.cache_creation
+                {
+                    detail.check(usage.cache_creation_input_tokens, None)?;
+                    self.last_creation = Some(detail);
+                }
+                self.start = Some(message);
             }
             "message_delta" if frame.message.is_none() && frame.response.is_none() => {
                 let msg = self.start.as_mut().ok_or_else(denied)?;
@@ -262,6 +307,17 @@ impl Capture {
                     &mut report.cache_read_input_tokens,
                     change.cache_read_input_tokens,
                 )?;
+                if let Some(detail) = change.cache_creation {
+                    detail.check(change.cache_creation_input_tokens, self.last_creation)?;
+                    self.last_creation = Some(detail);
+                    report.cache_creation = Some(detail);
+                } else if change.cache_creation_input_tokens.is_some()
+                    && change.cache_creation_input_tokens != report.cache_creation_input_tokens
+                {
+                    // A larger cumulative total cannot inherit an earlier
+                    // breakdown. Keep the last sample only as a lower bound.
+                    report.cache_creation = None;
+                }
                 cumulative(
                     &mut report.cache_creation_input_tokens,
                     change.cache_creation_input_tokens,
@@ -281,19 +337,13 @@ impl Capture {
 
     pub(super) fn finish(self) -> Result<Reading> {
         match (self.start, self.completed) {
-            (Some(msg), None) => {
-                let counts = if self.final_output {
-                    Some(msg.usage.ok_or_else(denied)?.messages()?)
-                } else {
-                    // An initial sample alone never proves the final total.
-                    None
-                };
-                Ok(Reading {
-                    provider: "claude-code",
-                    response: response("claude-code", &msg.id)?,
-                    counts,
-                    writes: None,
-                })
+            (Some(mut msg), None) => {
+                // An initial sample alone never proves a final total or
+                // a cache split, even when the initial counters were zero.
+                if !self.final_output {
+                    msg.usage = None;
+                }
+                Reading::messages(msg)
             }
             (None, Some(reading)) => Ok(reading),
             _ => Err(denied()),
@@ -352,32 +402,43 @@ impl Binding {
             return Ok(());
         };
         let counts = value.counts.as_ref();
-        let table = if self.provider == "google-gemini" {
-            "gemini_response_usage"
-        } else {
-            "model_response_usage"
-        };
-        // The v31 cache_write column belongs to Messages only. A
-        // Responses write and its optional lifetime split are part of the
-        // same insert as the response identity and input measurement.
-        let changed=if self.provider=="codex" {
-            store.conn.execute(
-                "INSERT INTO model_response_usage(operation_id,dispatch_id,epoch,profile_generation,provider,response_ref,
-                  input_tokens,output_tokens,cache_read,reasoning,codex_writes,codex_writes_30m,codex_writes_12h)
-                  VALUES(?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13)",
-                params![operation,self.dispatch,self.epoch,store.generation(),self.provider,value.response,
-                    counts.map(|v|v.input),counts.map(|v|v.output),counts.and_then(|v|v.cache_read),
-                    counts.and_then(|v|v.reasoning),counts.and_then(|v|v.cache_write),
-                    value.writes.map(|w|w.ttl_30m_tokens),value.writes.map(|w|w.ttl_12h_tokens)]
-            )
-        } else {store.conn.execute(
-            &format!("INSERT INTO {table}(operation_id,dispatch_id,epoch,profile_generation,provider,response_ref,
-                input_tokens,output_tokens,cache_read,cache_write,reasoning)
-             VALUES(?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11)"),
-            params![operation,self.dispatch,self.epoch,store.generation(),self.provider,value.response,
-              counts.map(|v|v.input),counts.map(|v|v.output),counts.and_then(|v|v.cache_read),
-              counts.and_then(|v|v.cache_write),counts.and_then(|v|v.reasoning)]
-        )}.map_err(|_|denied())?;
+        let input = counts.map(|v| v.input);
+        let output = counts.map(|v| v.output);
+        let read = counts.and_then(|v| v.cache_read);
+        let write = counts.and_then(|v| v.cache_write);
+        let reasoning = counts.and_then(|v| v.reasoning);
+        // v31 cache_write is specific to Messages. Each lifetime pair
+        // belongs to the same insert as its own total and response ID.
+        let changed = match self.provider {
+            "claude-code" | "codex" => store.conn.execute(
+                "INSERT INTO model_response_usage(operation_id,dispatch_id,epoch,profile_generation,
+                    provider,response_ref,input_tokens,output_tokens,cache_read,reasoning,
+                    cache_write,claude_writes_5m,claude_writes_1h,
+                    codex_writes,codex_writes_30m,codex_writes_12h)
+                 VALUES(?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13,?14,?15,?16)",
+                params![
+                    operation, self.dispatch, self.epoch, store.generation(), self.provider, value.response,
+                    input, output, read, reasoning,
+                    write.filter(|_| self.provider == "claude-code"),
+                    value.creation.map(|v| v.ephemeral_5m_input_tokens),
+                    value.creation.map(|v| v.ephemeral_1h_input_tokens),
+                    write.filter(|_| self.provider == "codex"),
+                    value.writes.map(|v| v.ttl_30m_tokens),
+                    value.writes.map(|v| v.ttl_12h_tokens)
+                ],
+            ),
+            "google-gemini" => store.conn.execute(
+                "INSERT INTO gemini_response_usage(operation_id,dispatch_id,epoch,profile_generation,
+                    provider,response_ref,input_tokens,output_tokens,cache_read,cache_write,reasoning)
+                 VALUES(?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11)",
+                params![
+                    operation, self.dispatch, self.epoch, store.generation(), self.provider, value.response,
+                    input, output, read, write, reasoning
+                ],
+            ),
+            _ => return Err(denied()),
+        }
+        .map_err(|_| denied())?;
         if changed != 1 {
             return Err(denied());
         }

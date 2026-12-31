@@ -48,6 +48,10 @@ export function accountEvidenceFixture(request: Record<string, unknown>, sample:
       requests: 2, measured: 2, inputTokens: 83, outputTokens: 11, cacheRead: usage === "invalid" ? 84 : 60,
       cacheWrite: claude ? 12 : null, reasoning: claude ? null : 4,
     };
+    const creation = query.get("messagesCache");
+    if (claude && (creation === "split" || creation === "invalid")) {
+      items[0].gatewayUsage.messagesCache = { ttl5mTokens: 8, ttl1hTokens: creation === "split" ? 4 : 5 };
+    }
     const writes = query.get("responsesCache");
     if (!claude && request.provider === "codex" && writes) {
       items[0].gatewayUsage.responsesCache = writes === "unknown"

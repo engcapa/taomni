@@ -387,3 +387,69 @@ it("R981 rejects incomplete counts, mismatched subtotals, overflow and foreign c
   await ready("evidence-error");
   expect(absent("evidence-list")).toBeNull();
 });
+
+it("R1221 keeps both Messages durations inside the input total and removes them on Vault lock", async () => {
+  await open("account-limits", "1&responseUsage=1&messagesCache=split");
+  click("evidence-active");
+  const details = await ready("message-cache");
+  expect(details).toHaveTextContent("12 tokens written to cache");
+  expect(details).toHaveTextContent("5 minutes 8 · 1 hour 4");
+  expect(details).toHaveTextContent("Already included in the input total");
+  expect(item("evidence-list")).toHaveTextContent("Input tokens · 83 · Output tokens · 11");
+  expect(item("evidence-list")).toHaveTextContent("Signed settlement USD 0.125");
+  expect(absent("response-cache")).toBeNull();
+  act(() => setLocale("zh-CN"));
+  expect(details).toHaveTextContent("5 分钟 8 · 1 小时 4");
+  expect(details).toHaveTextContent("写入量已包含在输入总量中");
+  act(() => vault.setState({ state: "locked" }));
+  await waitFor(() => expect(absent("message-cache")).toBeNull());
+  expect(queries().every((row) => !row.activate && !row.rotate && !row.recheck)).toBe(true);
+});
+
+it("R1221 distinguishes older Messages totals from a measured zero for the one-hour duration", async () => {
+  await open("account-limits", "1&responseUsage=1");
+  click("evidence-active");
+  expect(await ready("message-cache")).toHaveTextContent("Only the total writes are available");
+  expect(item("message-cache")).not.toHaveTextContent("1 hour 0");
+  invoke.mockImplementationOnce(async (cmd, args) => {
+    const page = await invokeOrchestration<AccountPage>(cmd, args);
+    page.items[0].gatewayUsage!.messagesCache = { ttl5mTokens: 12, ttl1hTokens: 0 };
+    return page;
+  });
+  click("evidence-active");
+  await waitFor(() => expect(item("message-cache")).toHaveTextContent("5 minutes 12 · 1 hour 0"));
+  click("evidence-next");
+  await ready("evidence-list");
+  expect(absent("message-cache")).toBeNull();
+});
+
+it("R1221 rejects partial, unbalanced and foreign cache-creation evidence before displaying the page", async () => {
+  await open("account-limits", "1&responseUsage=1");
+  const valid = { ttl5mTokens: 10, ttl1hTokens: 2 };
+  for (const patch of [
+    { messagesCache: null }, { messagesCache: { ttl1hTokens: 12 } }, { messagesCache: { ...valid, ttl1hTokens: null } },
+    { messagesCache: { ...valid, ttl1hTokens: 3 } }, { messagesCache: { ...valid, unknown: 0 } },
+    { messagesCache: { ttl5mTokens: 13, ttl1hTokens: -1 } }, { messagesCache: { ttl5mTokens: 0.5, ttl1hTokens: 11.5 } },
+    { messagesCache: valid, cacheWrite: null }, { messagesCache: valid, measured: 1 },
+  ]) {
+    invoke.mockImplementationOnce(async (cmd, args) => {
+      const page = await invokeOrchestration<AccountPage>(cmd, args);
+      Object.assign(page.items[0].gatewayUsage!, patch);
+      return page;
+    });
+    click("evidence-active");
+    await ready("evidence-error");
+    expect(absent("evidence-list")).toBeNull();
+  }
+  fireEvent.change(item("provider"), { target: { value: "codex" } });
+  click("read");
+  await ready("evidence-active");
+  invoke.mockImplementationOnce(async (cmd, args) => {
+    const page = await invokeOrchestration<AccountPage>(cmd, args);
+    page.items[0].gatewayUsage!.messagesCache = valid;
+    return page;
+  });
+  click("evidence-active");
+  await ready("evidence-error");
+  expect(absent("evidence-list")).toBeNull();
+});
