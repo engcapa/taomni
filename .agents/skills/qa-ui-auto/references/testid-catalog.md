@@ -4020,6 +4020,9 @@
 - `[data-testid="fleet-inactive-exclusion"]` — display [optional] — F-WS-6.fleet-inactive-exclusion
 - `[data-testid="fleet-unused-check"]` — interactive [optional] — F-WS-6.fleet-unused-check
 - `[data-testid="fleet-unused-evidence"]` — display [optional] — F-WS-6.fleet-unused-evidence
+- `[data-testid="fleet-exhausted-payers"]` — display [optional] — F-WS-6.fleet-exhausted-payers
+- `[data-testid="fleet-exhausted-notice"]` — display [optional] — F-WS-6.fleet-exhausted-notice
+- `[data-testid="fleet-exhausted-summary"]` — display [optional] — F-WS-6.fleet-exhausted-summary
 - `[data-testid="fleet-limited-recheck"]` — interactive [optional] — F-WS-6.fleet-limited-recheck
 - `[data-testid="fleet-limited-open"]` — interactive [optional] — F-WS-6.fleet-limited-open
 - `[data-testid="fleet-limited-editor"]` — display [optional] — F-WS-6.fleet-limited-editor

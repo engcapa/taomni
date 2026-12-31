@@ -283,6 +283,8 @@ pub(super) fn current_member(
     }
     if let Some(original) = predecessor {
         original.verify_member(s, entry.scope(), &member)?;
+    } else {
+        member.capacity()?;
     }
     let scope = entry.scope().to_owned();
     Ok((member, entry.amount, entry.reset, scope))

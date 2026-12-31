@@ -51,6 +51,7 @@ pub(in super::super::super) struct Offer {
     until: i64,
     unused: Vec<Unused>,
     ended: Option<Vec<String>>,
+    exhausted: Vec<Value>,
     members: Vec<Member>,
     scopes: Vec<String>,
     consents: Vec<Consent>,
@@ -121,6 +122,7 @@ impl Offer {
         let mut members = Vec::new();
         let mut scopes = Vec::new();
         let mut consents = Vec::new();
+        let mut exhausted = Vec::new();
         let mut total = 0u128;
         for row in rows {
             let account_alias = row["accountAlias"].as_str().ok_or_else(changed)?.to_owned();
@@ -156,22 +158,30 @@ impl Offer {
                 paid_expiry,
                 closed,
             )?;
-            let available = member.capacity()?;
+            let available = member.closing_balance()?;
             let leaving = predecessor
                 .as_ref()
                 .is_some_and(|p| p.leaving(&account_alias));
+            if available == 0 {
+                if !leaving || member.paid_summary().is_none() {
+                    return Err(changed());
+                }
+                exhausted.push(json!({
+                    "accountAlias": account_alias, "limitNano": limit_nano, "resetAtMs": reset_at_ms
+                }));
+            }
             if !leaving {
                 total = total.checked_add(available).ok_or_else(invalid)?;
             }
             let forced = predecessor
                 .as_ref()
                 .is_some_and(|p| p.forced(&account_alias));
-            if paid_expiry && forced != (reset_at_ms <= now) {
+            if paid_expiry && forced != (reset_at_ms <= now || available == 0) {
                 return Err(changed());
             }
-            // A voluntary exit must still be voluntary at the instant of
-            // confirmation. Do not let an intervening expiry change its class.
-            if !forced {
+            // A spent policy may also be expired. A still live boundary
+            // must not elapse unnoticed between inspection and approval.
+            if reset_at_ms > now {
                 until = until.min(reset_at_ms);
             }
             let decision = if let Some((settled_nano, turns)) = member.paid_summary() {
@@ -234,6 +244,10 @@ impl Offer {
             consents.push(decision);
             scopes.push(account_scope);
             members.push(member);
+        }
+        if view.get("exhaustedPayers") != (!exhausted.is_empty()).then(|| json!(exhausted)).as_ref()
+        {
+            return Err(changed());
         }
         let unused = if let Some(kind) = predecessor.as_ref().and_then(Previous::retirement) {
             let unused = original.as_ref().ok_or_else(changed)?.retiring(
@@ -300,6 +314,7 @@ impl Offer {
             predecessor,
             until,
             ended,
+            exhausted,
             unused,
             members,
             scopes,
@@ -346,6 +361,7 @@ impl Offer {
             || self.members != fresh.members
             || self.unused != fresh.unused
             || self.ended != fresh.ended
+            || self.exhausted != fresh.exhausted
             || self.scopes != fresh.scopes
             || self.consents != fresh.consents
         {
@@ -434,6 +450,9 @@ impl Offer {
                     Retirement::Lapsed => "retireLapsed",
                 };
                 receipt[flag] = json!(true);
+            }
+            if !fresh.exhausted.is_empty() {
+                receipt["exhaustedPayers"] = json!(fresh.exhausted);
             }
             if let Some(ended)=fresh.ended {receipt["endedPayers"]=json!(ended);}
             if let Some(previous) = fresh.predecessor {

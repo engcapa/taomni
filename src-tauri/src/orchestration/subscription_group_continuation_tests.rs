@@ -5,6 +5,8 @@ use crate::orchestration::budget_cycles::restricted::OriginalFunding;
 
 #[path = "subscription_ended_payer_tests.rs"]
 mod ended_payers;
+#[path = "subscription_exhausted_tests.rs"]
+mod exhausted;
 #[path = "subscription_expired_payer_tests.rs"]
 mod expired_payers;
 #[path = "subscription_expired_roster_tests.rs"]
@@ -30,6 +32,7 @@ struct Payer {
     session: String,
     end: i64,
     personal_end: Option<i64>,
+    personal_amount: usize,
     agent: &'static str,
 }
 
@@ -49,6 +52,7 @@ impl Payer {
             session: if other { "session-b" } else { "session-a" }.to_owned(),
             end,
             personal_end: None,
+            personal_amount: 250,
             agent: if other { "Codex" } else { "Claude Code" },
         }
     }
@@ -82,6 +86,7 @@ impl Payer {
         ));
         let participant = json!({"accountAlias":self.alias(),"provider":self.identity.provider,
                 "issuerAlias":&issuer[..16],"planId":"monthly","revision":"1","endMs":self.end});
+        let amount = self.personal_amount.to_string();
         let id = issue_test_limit(
             s,
             run,
@@ -89,9 +94,10 @@ impl Payer {
             &participant,
             self.reset(),
             101,
+            &amount,
         )?;
         s.pin_login_witness(&self.identity, &"a".repeat(64), 101)?;
-        Member::bind(s, &self.identity, run, self.reset(), "250", &id)
+        Member::bind(s, &self.identity, run, self.reset(), &amount, &id)
     }
 
     fn dispatch(&self, s: &mut OrchestrationStore, run: &str) -> Result<(), OrchestrationError> {
@@ -147,16 +153,17 @@ impl Payer {
         bill["meteredAtMs"] = json!(at + 1);
         bill["issuedAtMs"] = json!(at + 4);
         let credit = 17 - cost;
+        let estimate = Some(20.min((self.personal_amount / number) as u128));
         bill["subscription"] = json!({"planId":"monthly","coveredNano":credit.to_string()});
         bill["totalNano"] = json!(cost.to_string());
         d.owner
             .commit(|s| {
-                s.reserve_budget_turn(&cap, &self.dispatch, turn, Some(20), true, at)?;
+                s.reserve_budget_turn(&cap, &self.dispatch, turn, estimate, true, at)?;
                 with_test_claim(
                     &self.dispatch,
                     self.identity.clone(),
                     "a".repeat(64),
-                    || s.reserve_budget_turn(&d.scope, &self.dispatch, turn, Some(20), true, at),
+                    || s.reserve_budget_turn(&d.scope, &self.dispatch, turn, estimate, true, at),
                 )?;
                 s.record_reservation_request_link(
                     &self.dispatch,
@@ -211,6 +218,16 @@ fn source_periods(
     boundaries: &[(usize, i64)],
     personal: &[(usize, i64)],
 ) -> Joint {
+    source_with_amounts(second, count, boundaries, personal, &[])
+}
+
+fn source_with_amounts(
+    second: bool,
+    count: usize,
+    boundaries: &[(usize, i64)],
+    personal: &[(usize, i64)],
+    amounts: &[(usize, usize)],
+) -> Joint {
     let f = Fixture::new();
     authorize("codex", "other");
     let folder = tempfile::tempdir().unwrap();
@@ -235,6 +252,9 @@ fn source_periods(
     }
     for &(index, reset) in boundaries {
         payers[index].end = reset + 60_000;
+    }
+    for &(index, amount) in amounts {
+        payers[index].personal_amount = amount;
     }
     for &(index, reset) in personal {
         payers[index].personal_end = Some(reset);

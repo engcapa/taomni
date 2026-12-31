@@ -52,7 +52,7 @@ fn seed_paid(turns: usize, restricted: bool) -> (Data, String) {
                 run = actual.to_owned();
                 scope = format!("run:{actual}");
                 s.set_budget_policy(&scope, 50000, Some(200), 101).unwrap();
-                issue_test_limit(s, actual, identity, &participant, reset, 101).unwrap();
+                issue_test_limit(s, actual, identity, &participant, reset, 101, "250").unwrap();
             });
             s.fence_stopped_actor(&id, Some(epoch), &exit(true), 106)?;
             Ok(id)

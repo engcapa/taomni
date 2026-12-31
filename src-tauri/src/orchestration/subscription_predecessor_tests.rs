@@ -33,7 +33,7 @@ pub(super) fn first_cycle(
     let scope = format!("run:{run}");
     s.set_budget_policy(&scope, 200, Some(102), 101)?;
     s.set_budget_policy(SCOPE, 100, Some(200), 101)?;
-    let operation = issue_test_limit(s, &run, identity.clone(), participant, end, 101)?;
+    let operation = issue_test_limit(s, &run, identity.clone(), participant, end, 101, "250")?;
     s.pin_login_witness(&identity, &"a".repeat(64), 101)?;
     let member = Member::bind(s, &identity, &run, end, "250", &operation)?;
     let previous = Funding::new(

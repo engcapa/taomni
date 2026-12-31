@@ -202,10 +202,11 @@ pub(in crate::orchestration::billing_receipts) fn issue_test_limit(
     period: &Value,
     reset: i64,
     issued: i64,
+    amount: &str,
 ) -> Result<String> {
     let who: Participant = serde_json::from_value(period.clone()).map_err(|_| invalid())?;
     let create = Change::Set {
-        limit_nano: "250".to_owned(),
+        limit_nano: amount.to_owned(),
         reset_at_ms: reset,
     };
     Entry::inspect(s, run, identity, &who, &create, issued)?.apply(s, &who, &create, issued)

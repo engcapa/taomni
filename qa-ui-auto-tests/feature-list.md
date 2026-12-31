@@ -17279,6 +17279,18 @@ controls:
   selector: '[data-testid="fleet-unused-evidence"]'
   kind: display
   optional: true
+- id: fleet-exhausted-payers
+  selector: '[data-testid="fleet-exhausted-payers"]'
+  kind: display
+  optional: true
+- id: fleet-exhausted-notice
+  selector: '[data-testid="fleet-exhausted-notice"]'
+  kind: display
+  optional: true
+- id: fleet-exhausted-summary
+  selector: '[data-testid="fleet-exhausted-summary"]'
+  kind: display
+  optional: true
 - id: fleet-limited-recheck
   selector: '[data-testid="fleet-limited-recheck"]'
   kind: interactive
@@ -25154,6 +25166,8 @@ R217–R220 `TC-AGENT-013`、`TC-AGENT-036` 分别登记私有快照替换、中
 R190–R193 `TC-AGENT-013` 关联实际驻留续租和更换登录的配套 CLI 用例。`TC-AGENT-050`、`TC-AGENT-051`、`TC-AGENT-061` 分别要求独立核对双受众、原审批期限和终端撤权。
 
 R815 的 TC-AGENT-035 R12 要求暂停归档来源的计划后首次读取即显示原限额、已付、预留与未知金额。
+
+R1211–R1215 的 TC-AGENT-273 复核已用完的个人限额，保留原付款、排除零余额、逐户确认，覆盖差一纳美元、同时到期、撤销与缺失回执。原始签发和实际持久化仍待托管。
 
 R1206–R1210 的 TC-AGENT-272 检查主窗口撤回一份待接收的手机邀请。保留手机先答复的状态，刷新不能另发邀请。设备锁、原生授权和实际事务须独立验收。
 

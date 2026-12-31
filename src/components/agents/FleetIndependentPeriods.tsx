@@ -2,7 +2,7 @@ import { useLayoutEffect, useRef, useState } from "react";
 import { useT } from "../../lib/i18n";
 import { orchestrationRequest } from "../../lib/orchestration/ipc";
 import {
-  cancelIndependent, departures, inspectIndependent, originalPayers, type Retirement, type IndependentAccount, type IndependentChoice,
+  cancelIndependent, departures, inspectIndependent, liveSpentEnds, originalPayers, type Retirement, type IndependentAccount, type IndependentChoice,
   type IndependentEvidence, type IndependentRoute, type IndependentTarget,
 } from "../../lib/orchestration/independentPeriods";
 import { PERIOD_LIMIT, type PeriodProgress } from "../../lib/orchestration/periodScan";
@@ -83,6 +83,13 @@ function History({ evidence, selected, onChoose, onLimit }: {
   const t = useT();
   const leaving = departures(evidence);
   return <div className="space-y-2 tabular-nums" data-testid="fleet-independent-result">
+    {evidence.exhaustedPayers && <div data-testid="fleet-exhausted-payers" role="status" className="space-y-1">
+      {evidence.exhaustedPayers.map((payer) => <p key={payer.accountAlias}>
+        {t("orchestration.exhaustedPayer", {
+          account: payer.accountAlias, amount: usd(payer.limitNano), end: utc(payer.resetAtMs),
+        })}
+      </p>)}
+    </div>}
     {evidence.expiredPayers ? <div data-testid="fleet-expired-payers" className="space-y-1">
       <p role="status">{t(evidence.expiredRoster ? "orchestration.expiredRosterVerified" : "orchestration.paidExpiryVerified", {
         paid: evidence.accounts.length, count: evidence.expiredPayers.length, review: evidence.previousFunding!,
@@ -162,7 +169,8 @@ function deadline(state?: State) {
     ? state.evidence.accounts.filter((a) => a.current).map((a) => a.reports.at(-1)!.endMs)
     : state.choice ? [state.choice.account.reports.at(-1)!.endMs] : [];
   const unused = state.phase === "compared" ? departures(state.evidence)?.filter((a) => !a.lapsed).map((a) => a.resetAtMs) : undefined;
-  return Math.min(state.progress.expiresAtMs, ...ends, ...(unused ?? []));
+  const spent = state.phase === "compared" ? liveSpentEnds(state.evidence) : [];
+  return Math.min(state.progress.expiresAtMs, ...ends, ...spent, ...(unused ?? []));
 }
 
 function permitsExpiredRoster(caps: readonly string[]) {
@@ -202,6 +210,7 @@ export function FleetIndependentPeriods(props: Props) {
   const canRetire = fleet((s) => s.capabilities.includes("billing.restrictedUnused"));
   const canExclude = fleet((s) => s.capabilities.includes("billing.restrictedInactive"));
   const voluntary = fleet((s) => s.capabilities.includes("billing.restrictedVoluntaryPayers"));
+  const canCloseSpent = fleet((s) => s.capabilities.includes("billing.restrictedExhaustedPayers"));
   const canCheckEnded = fleet((s) => s.capabilities.includes("billing.restrictedEndedPayers"));
   const canCheckExpiry = fleet((s) => s.capabilities.includes("billing.restrictedExpiredPayers"));
   const canCheckRoster = fleet((s) => permitsExpiredRoster(s.capabilities));
@@ -214,13 +223,14 @@ export function FleetIndependentPeriods(props: Props) {
   const eligible = permitsRebuild && continues && prior && (prior.accounts === 1 || count !== undefined)
     && prior.resetAtMs === target.resetAtMs && !props.budget.carryReview
     && !props.budget.actorRecoveryRequired && !props.budget.previousPeriodUnresolved ? prior.review : undefined;
-  const origin = eligible && JSON.stringify([eligible, count, count && subsets, count && canRetire, count && canExclude, count && canExpire, count && canCheckExpiry, count && mixed, count && canCheckRoster, count && voluntary, count && canCheckEnded]);
+  const origin = eligible && JSON.stringify([eligible, count, count && subsets, count && canRetire, count && canExclude, count && canExpire, count && canCheckExpiry, count && mixed, count && canCheckRoster, count && voluntary, count && canCheckEnded, count && canCloseSpent]);
   const allowsRebuild = permitsRebuild && details && (!details.subset || (subsets && (!departures(details.evidence) || mixed)))
     && eligibleForRebuild(details.evidence)
     && (!details.evidence.previousFunding || (details.evidence.previousFunding === eligible
       && originalPayers(details.evidence) === count && (!details.evidence.unusedAccounts || canRetire)
       && (!details.evidence.inactiveAccounts || canExclude)
       && (!details.evidence.expiredPayers || (subsets && canCheckExpiry))
+      && (!details.evidence.exhaustedPayers || (subsets && canCloseSpent))
       && (!details.evidence.endedPayers || (canCheckEnded && ended))
       && (!details.evidence.expiredRoster || canCheckRoster)
       && (!details.evidence.lapsedAccounts || canExpire)));
@@ -309,6 +319,8 @@ export function FleetIndependentPeriods(props: Props) {
         }
         ticket.current = reply.progress.ticket;
         if (reply.status === "compared") {
+          if (reply.evidence.exhaustedPayers
+            && (!canCloseSpent || !fleet.getState().capabilities.includes("billing.restrictedExhaustedPayers"))) throw new Error();
           if (!reply.evidence.accounts.some((row) => row.reference)) ticket.current = null;
           setState({ phase: "compared", progress: reply.progress, evidence: reply.evidence });
           return;
@@ -354,6 +366,7 @@ export function FleetIndependentPeriods(props: Props) {
           && (!details.evidence.inactiveAccounts || fleet.getState().capabilities.includes("billing.restrictedInactive"))
           && (!details.evidence.expiredPayers || fleet.getState().capabilities.includes("billing.restrictedExpiredPayers"))
           && (!voluntary || !details.evidence.expiredPayers || fleet.getState().capabilities.includes("billing.restrictedVoluntaryPayers"))
+          && (!details.evidence.exhaustedPayers || fleet.getState().capabilities.includes("billing.restrictedExhaustedPayers"))
           && (!details.evidence.endedPayers || fleet.getState().capabilities.includes("billing.restrictedEndedPayers"))
           && (!details.evidence.expiredRoster || permitsExpiredRoster(fleet.getState().capabilities))
           && (!details.evidence.lapsedAccounts || fleet.getState().capabilities.includes("billing.restrictedLapsed"))}
@@ -425,7 +438,7 @@ export function FleetIndependentPeriods(props: Props) {
           setState({ ...details, selected: undefined, limitAccount: row.accountAlias });
         } : undefined}
         onChoose={(selected) => setState({ ...details, selected })} />
-      {allowsRebuild && !details.evidence.expiredPayers && <Button data-testid="fleet-limited-open" onClick={() => {
+      {allowsRebuild && !details.evidence.expiredPayers && !details.evidence.exhaustedPayers && <Button data-testid="fleet-limited-open" onClick={() => {
         if (!live(props) || !fleet.getState().capabilities.includes("billing.restrictedRenewal")) return;
         release();
         setState({ ...details, selected: undefined, rebuild: true });
@@ -435,16 +448,18 @@ export function FleetIndependentPeriods(props: Props) {
         && mixed && subsets && <Button data-testid="fleet-limited-mixed" onClick={() => {
           const available = fleet.getState().capabilities;
           if (!live(props) || !available.includes("billing.restrictedMixed") || !available.includes("billing.restrictedSubset")
+            || (details.evidence.exhaustedPayers && !available.includes("billing.restrictedExhaustedPayers"))
             || (details.evidence.expiredRoster && !permitsExpiredRoster(available))) return;
           release();
           setState({ ...details, selected: undefined, rebuild: true, subset: true });
         }}>{t(details.evidence.expiredRoster ? "orchestration.expiredRosterNext" : "orchestration.mixedNext")}</Button>}
       {allowsRebuild && details.evidence.payerHistory && !departures(details.evidence) && subsets && <Button data-testid="fleet-limited-subset" onClick={() => {
         if (!live(props) || !fleet.getState().capabilities.includes("billing.restrictedSubset")
+          || (details.evidence.exhaustedPayers && !fleet.getState().capabilities.includes("billing.restrictedExhaustedPayers"))
           || (details.evidence.expiredPayers && !fleet.getState().capabilities.includes("billing.restrictedExpiredPayers"))) return;
         release();
         setState({ ...details, selected: undefined, rebuild: true, subset: true });
-      }}>{t(details.evidence.expiredPayers ? "orchestration.paidExpiryNext" : "orchestration.limitedSubset")}</Button>}
+      }}>{t(details.evidence.exhaustedPayers ? "orchestration.exhaustedNext" : details.evidence.expiredPayers ? "orchestration.paidExpiryNext" : "orchestration.limitedSubset")}</Button>}
       {details.evidence.accounts.some((row) => row.reference) && <Button data-testid="fleet-independent-open"
         disabled={!choice} onClick={() => void check(undefined, choice)}>{t("orchestration.independentOpen")}</Button>}
     </>}

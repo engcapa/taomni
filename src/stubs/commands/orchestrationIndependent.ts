@@ -22,6 +22,7 @@ const elapsed = (header: Header, alias: string) => ({
   }),
 });
 const mixed = () => new URLSearchParams(location.search).has("mixedExits");
+const exhaustedPayers = () => new URLSearchParams(location.search).has("exhaustedPayers");
 const endedPayers = () => paidExpiry() && new URLSearchParams(location.search).has("endedPayers");
 const voluntary = () => paidExpiry() && new URLSearchParams(location.search).has("voluntaryPayers");
 export const threePayers = () => (mixed() || voluntary()) && new URLSearchParams(location.search).has("thirdPayer");
@@ -95,6 +96,8 @@ function evidence(header: Header, account: Budget, mode: string, group = false):
       ? { inactiveAccounts: [{ ...retiring, earlier: { settledNano: "1500000000", remainingNano: "2500000001", turns: 2, periods: 1 } }] }
       : { unusedAccounts: [retiring] };
     return { accounts: payers, ...idle, gap, ambiguous, frozen, allCurrent: !endedPayers(), previousFunding: "6".repeat(64),
+      ...(exhaustedPayers() ? { exhaustedPayers: [{ accountAlias: payers[1].accountAlias,
+        limitNano: "2000000000", resetAtMs: paidExpiry() ? header.resetAtMs : Date.UTC(2098, 6, 1) }] } : {}),
       ...(endedPayers() ? { endedPayers: [payers[1].accountAlias] } : {}),
       ...(expiredRoster() ? { expiredRoster: true as const } : {}),
       ...(paidExpiry() ? { expiredPayers: [{ accountAlias: payers[1].accountAlias, resetAtMs: header.resetAtMs }] } : {}),
@@ -267,6 +270,7 @@ export function restrictedFixture(op: Record<string, unknown>, run: Budget, acco
       resetAtMs: run.resetAtMs, checked: 0, turns: op.type === "recheck" || (retiring && !mixed()) ? 1 : threePayers() ? 3 : 2, limit: 1024, ticket: crypto.randomUUID(),
       expiresAtMs: Date.now() + 299_000 };
     const entries = op.exitingAccounts;
+    if (exhaustedPayers() && (!subset || !Array.isArray(entries) || !entries.includes("e".repeat(16)))) throw new Error();
     const extra = op.voluntaryPayers;
     if (extra !== undefined && (!voluntary() || !threePayers() || !Array.isArray(extra) || extra.length !== 1
       || !["1".repeat(16), "f".repeat(16)].includes(extra[0]))) throw new Error();
@@ -308,9 +312,9 @@ export function restrictedFixture(op: Record<string, unknown>, run: Budget, acco
     ...(exitingAccounts && leaving ? { combinedExit: true } : {}),
     ...(voluntaryPayers ? { voluntaryPayers } : {}),
     consents: [...view.accounts.map((a, i) => ({ accountAlias: a.accountAlias, reference: String(i).repeat(64),
-      ...(exitingAccounts?.includes(a.accountAlias) ? { type: "leave", limitNano: "4000000001",
+      ...(exitingAccounts?.includes(a.accountAlias) ? { type: "leave", limitNano: i === 1 && exhaustedPayers() ? "2000000000" : "4000000001",
         settledNano: "1000000000", earlierNano: i === 0 ? "0" : "1000000000", earlierPeriods: i ? 1 : 0, earlierTurns: i ? 2 : 0,
-        remainingNano: i === 0 ? "3000000001" : "2000000001", turns: 1, resetAtMs: paidExpiry() && i === 1 ? header.resetAtMs : end }
+        remainingNano: i === 0 ? "3000000001" : i === 1 && exhaustedPayers() ? "0" : "2000000001", turns: 1, resetAtMs: paidExpiry() && i === 1 ? header.resetAtMs : end }
         : !a.current ? { type: "exclude" } : earlier || (group && i > 0) ? { type: "carry", limitNano: "4000000001",
         settledNano: "1000000000", earlierNano: "1000000000", earlierPeriods: 1, earlierTurns: 2,
         remainingNano: "2000000001", turns: 1, resetAtMs: end } : paid ? { type: "continue", limitNano: "4000000001",

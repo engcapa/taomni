@@ -1,6 +1,6 @@
 import { invoke } from "@tauri-apps/api/core";
 import { billingIdentifier } from "./billingTerms";
-import { departures, originalPayers, validIndependentEvidence, type UnusedAccount, type IndependentEvidence, type IndependentTarget } from "./independentPeriods";
+import { departures, originalPayers, requiredExits, validIndependentEvidence, type UnusedAccount, type IndependentEvidence, type IndependentTarget } from "./independentPeriods";
 import { checkedProgress, PERIOD_LIMIT, samePeriodTarget, type PeriodProgress } from "./periodScan";
 import { fields, uuid } from "./workerOperation";
 
@@ -26,6 +26,7 @@ type Page = PeriodProgress & Omit<IndependentTarget, "runId"> & {
 };
 type Receipt<T> = Selection & Pick<RestrictedReview, "review" | "terms" | "ticket" | "consents"> & {
   endedPayers?: string[];
+  exhaustedPayers?: IndependentEvidence["exhaustedPayers"];
   retireExpiredPayers?: true; retireLapsed?: true; retireInactive?: true; retireUnused?: true; previousFunding?: string; previousAccounts?: number;
   status: "applied"; operationId: string; scopeKey: string; renewalReview: string; budget: T;
 };
@@ -50,10 +51,11 @@ export function eligibleForRebuild(e: IndependentEvidence) {
 
 function validSelection(s: Rebuild) {
   const exits = s.exitingAccounts;
-  const mandatory = s.evidence.expiredPayers?.map((p) => p.accountAlias);
-  if (Object.hasOwn(s, "voluntaryPayers") && (!mandatory || !Array.isArray(s.voluntaryPayers) || !s.voluntaryPayers.length)) return false;
-  if (mandatory && (!Array.isArray(exits) || !identical(exits.filter((id) => mandatory.includes(id)), mandatory)
-    || !identical(exits.filter((id) => !mandatory.includes(id)), s.voluntaryPayers ?? []))) return false;
+  const mandatory = requiredExits(s.evidence);
+  if (mandatory.length && (!Array.isArray(exits) || !mandatory.every((id) => exits.includes(id)))) return false;
+  if (Object.hasOwn(s, "voluntaryPayers") && (!s.evidence.expiredPayers
+    || !Array.isArray(s.voluntaryPayers) || !s.voluntaryPayers.length)) return false;
+  if (s.evidence.expiredPayers && !identical(exits?.filter((id) => !mandatory.includes(id)), s.voluntaryPayers ?? [])) return false;
   if (!Object.hasOwn(s, "exitingAccounts")) return true;
   if (!s.evidence.payerHistory || !Array.isArray(exits) || !exits.length || exits.length >= s.evidence.accounts.length) return false;
   const sorted = s.evidence.accounts.map((a) => a.accountAlias).filter((alias) => exits.includes(alias));
@@ -108,6 +110,8 @@ function permitted(source: Rebuild, value: RestrictedReview) {
     if (source.evidence.previousFunding && row.type !== (exiting ? "leave" : usage ? "carry" : "continue")) return false;
     if ((row.type !== "include" && row.type !== "continue" && row.type !== "carry" && row.type !== "leave") || !nano(row.limitNano)
       || row.resetAtMs > account.reports.at(-1)!.endMs) return false;
+    const spent = source.evidence.exhaustedPayers?.find((item) => item.accountAlias === row.accountAlias);
+    if (spent && (row.type !== "leave" || row.limitNano !== spent.limitNano || row.resetAtMs !== spent.resetAtMs)) return false;
     const elapsed = source.evidence.expiredPayers?.find((item) => item.accountAlias === row.accountAlias);
     if (elapsed) {
       if (!exiting || row.resetAtMs !== elapsed.resetAtMs || row.resetAtMs > Date.now()) return false;
@@ -126,7 +130,8 @@ function permitted(source: Rebuild, value: RestrictedReview) {
       || row.earlierTurns !== usage.turns || row.earlierPeriods !== usage.periods)) return false;
     if (row.type === "leave" && (row.earlierNano !== (usage?.settledNano ?? "0")
       || row.earlierTurns !== (usage?.turns ?? 0) || row.earlierPeriods !== (usage?.periods ?? 0))) return false;
-    if (!fields(row, usage || exiting ? 11 : 8) || !nano(row.settledNano) || !nano(row.remainingNano)
+    if (!fields(row, usage || exiting ? 11 : 8) || !nano(row.settledNano)
+      || (spent ? row.remainingNano !== "0" : !nano(row.remainingNano))
       || BigInt(usage?.settledNano ?? 0) + BigInt(row.settledNano) + BigInt(row.remainingNano) !== BigInt(row.limitNano)
       || !Number.isSafeInteger(row.turns) || row.turns < 1 || row.turns > source.turns
       || windows.length !== 1 || row.turns !== windows[0].turns || windows[0].held
@@ -189,7 +194,9 @@ export async function inspectRestricted(generation: string, source: Rebuild, pre
     || r.turns < (prior ? 1 : 2) || !same(r.terms, terms)) throw new Error();
   const progress = checkedProgress(r, previous);
   if (r.status === "scanning" && r.checked < r.turns && fields(r, (mixed ? 13 : exits ? 12 : 11) + extra)) return { progress };
-  if (!previous || r.status !== "review" || !fields(r, (evidence.expiredRoster ? 28 : mixed ? 26 : evidence.expiredPayers ? 25 : exits || departures(evidence) ? 24 : group ? 23 : prior ? 22 : 21) + Number(!!evidence.priorUsage) + extra + Number(!!evidence.endedPayers))
+  if (!previous || r.status !== "review" || !fields(r, (evidence.expiredRoster ? 28 : mixed ? 26 : evidence.expiredPayers ? 25 : exits || departures(evidence) ? 24 : group ? 23 : prior ? 22 : 21) + Number(!!evidence.priorUsage) + extra + Number(!!evidence.endedPayers)
+    + Number(!!evidence.exhaustedPayers))
+    || !identical(evidence.exhaustedPayers, r.exhaustedPayers)
     || !identical(evidence.endedPayers, r.endedPayers)
     || !identical(evidence.inactiveAccounts, r.inactiveAccounts)
     || !identical(evidence.lapsedAccounts, r.lapsedAccounts)
@@ -228,7 +235,9 @@ export async function confirmRestricted<T>(generation: string, source: Rebuild, 
     ...(source.evidence.endedPayers ? { endedPayers: source.evidence.endedPayers } : {}),
   });
   if (!fields(r, (source.evidence.expiredRoster ? 15 : mixed ? 14 : retireExpiredPayers ? 13 : source.exitingAccounts || retireInactive || retireUnused || retireLapsed ? 12 : previousAccounts ? 11 : previousFunding ? 10 : 9)
-    + Number(!!source.voluntaryPayers) + Number(!!source.evidence.endedPayers))
+    + Number(!!source.voluntaryPayers) + Number(!!source.evidence.endedPayers) + Number(!!source.evidence.exhaustedPayers))
+    || Object.hasOwn(r, "exhaustedPayers") !== !!source.evidence.exhaustedPayers
+    || !identical(r.exhaustedPayers, source.evidence.exhaustedPayers)
     || Object.hasOwn(r, "endedPayers") !== !!source.evidence.endedPayers
     || !identical(r.endedPayers, source.evidence.endedPayers)
     || Object.hasOwn(r, "retireExpiredPayers") !== retireExpiredPayers || (retireExpiredPayers && r.retireExpiredPayers !== true)

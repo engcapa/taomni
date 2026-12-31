@@ -182,7 +182,7 @@ impl Member {
         if turns == 0
             || original.is_some_and(|(expected, _, _)| expected.len() != turns)
             || total == 0
-            || total >= amount(&self.limit)?
+            || total > amount(&self.limit)?
         {
             return Err(reset_required());
         }
@@ -255,6 +255,10 @@ impl Member {
                 return Err(reset_required());
             }
             previous.earlier = prior.history_before(*period)?;
+        } else if previous.totals()?.0 == amount(&self.limit)? {
+            // Only the original restricted group can account for a zero
+            // balance at closing. It cannot create a first grant.
+            return Err(reset_required());
         }
         self.opening = Some(previous);
         self.recheck_opening(s, account, run_scope, closing, true)
@@ -272,7 +276,9 @@ impl Member {
             return Ok(());
         };
         let (used, turns) = opening.totals()?;
-        if used >= amount(&self.limit)?
+        let limit = amount(&self.limit)?;
+        if used > limit
+            || (!activating && used == limit)
             || !opening.exact(&self.paid(s, account, run_scope, closing, None)?)
         {
             return Err(reset_required());
@@ -310,7 +316,7 @@ impl Member {
                 || b.limit_nano != self.limit
                 || b.total_committed_nano != used.to_string()
                 || b.settled_nano != used.to_string()
-                || b.blocked
+                || b.blocked != (used == limit)
                 || b.historical_settled_nano != "0"
                 || b.late_settled_carry_nano != "0"
                 || b.reserved_nano != "0"
@@ -322,16 +328,23 @@ impl Member {
         Ok(())
     }
 
-    pub(in crate::orchestration) fn capacity(&self) -> Result<u128> {
+    // A consumed ceiling is valid evidence of a completed debit. It is
+    // never eligible as a member of the next grant, even for one unit.
+    pub(in crate::orchestration) fn closing_balance(&self) -> Result<u128> {
         let limit = amount(&self.limit)?;
         let Some(opening) = &self.opening else {
             return Ok(limit);
         };
         let (used, _) = opening.totals()?;
-        limit
-            .checked_sub(used)
-            .filter(|left| *left > 0)
-            .ok_or_else(reset_required)
+        limit.checked_sub(used).ok_or_else(reset_required)
+    }
+
+    pub(in crate::orchestration) fn capacity(&self) -> Result<u128> {
+        let left = self.closing_balance()?;
+        if left == 0 {
+            return Err(reset_required());
+        }
+        Ok(left)
     }
 
     fn history_before(&self, previous: i64) -> Result<Vec<Earlier>> {

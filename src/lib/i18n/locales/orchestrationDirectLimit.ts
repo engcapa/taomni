@@ -1,4 +1,9 @@
 export const directLimitEN = {
+  exhaustedPayer: "Account {account} has used its full USD {amount} personal limit for the period ending {end}. Confirm its exit to renew with other payers.",
+  exhaustedNext: "Review accounts with no balance left",
+  exhaustedChoose: "Confirm each account with an exhausted or expired limit. Keep at least one payer with funds.",
+  exhaustedExit: "Remove {provider} account {account} with issuer {issuer}. Its personal budget is fully spent.",
+  exhaustedLeave: "Remove {provider} account {account} with issuer {issuer}. All USD {amount} for the period ending {end} was used. Previous payments were USD {prior} over {periods} periods and {priorTurns} turns. This period settled USD {settled} over {turns} turns. No balance carries forward.",
   expiredRosterCheck: "Check expired payers and accounts with no payment this period",
   expiredRosterVerified: "{paid} accounts paid this period. Personal limits expired for {count} of them. Review those exits and every account without a payment. Previous approval {review}",
   expiredRosterNext: "Review both groups before renewing",
@@ -99,6 +104,11 @@ export const directLimitEN = {
 };
 
 export const directLimitZHCN: typeof directLimitEN = {
+  exhaustedPayer: "账户 {account} 已用完截至 {end} 的个人限额 {amount} 美元。确认该账户退出后，其他账户可继续出资。",
+  exhaustedNext: "核对额度已用完的账户",
+  exhaustedChoose: "请逐户确认退出所有额度已用完或已到期的账户，并至少保留一个有余额的账户。",
+  exhaustedExit: "移除个人额度已用完的 {provider} 账户 {account}，签发方 {issuer}。",
+  exhaustedLeave: "移除 {provider} 账户 {account}，签发方 {issuer}。截至 {end} 的个人限额 {amount} 美元已全部用完。此前 {periods} 期共 {priorTurns} 回合已付 {prior} 美元，本期 {turns} 回合已付 {settled} 美元。没有余额可用于下一期。",
   expiredRosterCheck: "同时核对限额已到期的付款户与本期未付款户",
   expiredRosterVerified: "本期有 {paid} 个账户付款，其中 {count} 个账户的个人限额已到期。请复核到期付款户的退出及每个未付款户。上次批准 {review}",
   expiredRosterNext: "核对两组账户后续订",

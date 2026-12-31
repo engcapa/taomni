@@ -267,6 +267,7 @@ export function subscriptionFixture(
           ...(new URLSearchParams(location.search).get("independentPeriods") === "restricted"
             ? ["billing.independentLimit", "billing.restrictedRenewal", "billing.restrictedContinuation",
               ...(new URLSearchParams(location.search).get("continuation") === "group" ? ["billing.restrictedGroup", "billing.restrictedSubset", "billing.restrictedUnused", "billing.restrictedInactive", "billing.restrictedMixed", "billing.restrictedLapsed", "billing.restrictedExpiredPayers",
+                ...(new URLSearchParams(location.search).has("exhaustedPayers") ? ["billing.restrictedExhaustedPayers"] : []),
                 ...(new URLSearchParams(location.search).has("endedPayers") ? ["billing.restrictedEndedPayers"] : []),
                 ...(new URLSearchParams(location.search).has("voluntaryPayers") ? ["billing.restrictedVoluntaryPayers"] : []),
                 ...(new URLSearchParams(location.search).has("expiredRoster") ? ["billing.restrictedExpiredRoster"] : [])] : [])] : []),

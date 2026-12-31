@@ -273,6 +273,8 @@ impl Previous {
         }
         let source = self.read(s, &format!("run:{run_id}"), reset, now)?;
         let mut expired = Vec::new();
+        let mut exhausted = Vec::new();
+        let mut can_continue = false;
         let mut ended = Vec::new();
         let mut history = Vec::new();
         let mut scopes = Vec::new();
@@ -285,7 +287,7 @@ impl Previous {
                 return Err(changed());
             }
             let alias = row["accountAlias"].as_str().ok_or_else(changed)?;
-            let (member, _, end, scope) = limits::current_member(
+            let (member, limit, end, scope) = limits::current_member(
                 s,
                 run_id,
                 reset,
@@ -296,6 +298,18 @@ impl Previous {
                 self.paid_expiry,
                 self.signed_ends,
             )?;
+            let spent = member.closing_balance()? == 0;
+            if spent {
+                if self.group().is_none()
+                    || member.paid_summary().is_none()
+                    || (self.exits.is_some() && !self.leaving(alias))
+                {
+                    return Err(changed());
+                }
+                exhausted.push(json!({"accountAlias":alias,"limitNano":limit,"resetAtMs":end}));
+            } else if end > now && !self.leaving(alias) {
+                can_continue = true;
+            }
             if row["state"] == "ended" {
                 if end > now {
                     return Err(changed());
@@ -306,7 +320,7 @@ impl Previous {
                 if end <= now {
                     expired.push(json!({"accountAlias":alias,"resetAtMs":end}));
                 }
-                if self.exits.is_some() && self.forced(alias) != (end <= now) {
+                if self.exits.is_some() && self.forced(alias) != (end <= now || spent) {
                     return Err(changed());
                 }
             }
@@ -325,6 +339,12 @@ impl Previous {
             } else if let Some(earlier) = prior {
                 view["priorUsage"] = earlier;
             }
+        }
+        if !can_continue {
+            return Err(changed());
+        }
+        if !exhausted.is_empty() {
+            view["exhaustedPayers"] = json!(exhausted);
         }
         if self.paid_expiry {
             if expired.is_empty()

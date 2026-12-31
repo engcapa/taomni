@@ -22,7 +22,7 @@ fn expired(gap: bool, extra: bool) -> (Data, String) {
     let identity: Identity = serde_json::from_value(d.f.identity()).unwrap();
     let original_id = d
         .owner
-        .commit(|s| issue_test_limit(s, &d.run, identity, &original, 300, 260))
+        .commit(|s| issue_test_limit(s, &d.run, identity, &original, 300, 260, "250"))
         .unwrap();
     assert_eq!(counts(&d), (1, 1, 1));
     let mut next = d.next.clone();
