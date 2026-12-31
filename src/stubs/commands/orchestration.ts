@@ -24,6 +24,7 @@ import { publicArchiveFixture } from "./orchestrationPublicArchive";
 import { publicWordFixture } from "./orchestrationPublicWord";
 import { workbookDifferenceFixture } from "./orchestrationWorkbookDifferences";
 import { publicWorkbookFixture } from "./orchestrationPublicWorkbook";
+import { taskNoticeFixture } from "./orchestrationTaskNotice";
 import { workbookFixture } from "./orchestrationWorkbook";
 import { personalFixture } from "./orchestrationPersonal";
 import { indexFixture } from "./orchestrationIndex";
@@ -82,6 +83,7 @@ export async function invokeOrchestration<T>(cmd: string, args: Record<string, u
     return (offlineOutputFixture(args, state) ?? acpControlFixture(args, state.generation)) as T;
   }
   if (cmd === "orchestration_model_artifacts") return modelFilesFixture(args, state.generation) as T;
+  if (cmd === "orchestration_local_notice") return taskNoticeFixture(args, state) as T;
   if (cmd === "orchestration_local_ocr") return ocrFixture(args, state) as T;
   if (cmd === "orchestration_local_voice") return voiceFixture(args, state) as T;
   if (cmd === "orchestration_browser_session" && (args.request as { profile?: { type?: string } })?.profile?.type === "shareDirectory") {

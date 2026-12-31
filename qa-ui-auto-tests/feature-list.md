@@ -18485,6 +18485,62 @@ controls:
 - id: fleet-feed-list
   selector: '[data-testid="fleet-feed-list"]'
   kind: display
+- id: fleet-notice
+  selector: '[data-testid="fleet-notice"]'
+  kind: display
+  optional: true
+- id: fleet-notice-check
+  selector: '[data-testid="fleet-notice-check"]'
+  kind: interactive
+  optional: true
+- id: fleet-notice-target
+  selector: '[data-testid="fleet-notice-target"]'
+  kind: display
+  optional: true
+- id: fleet-notice-result
+  selector: '[data-testid="fleet-notice-result"]'
+  kind: display
+  optional: true
+- id: fleet-notice-record
+  selector: '[data-testid="fleet-notice-record"]'
+  kind: display
+  optional: true
+- id: fleet-notice-caution
+  selector: '[data-testid="fleet-notice-caution"]'
+  kind: display
+  optional: true
+- id: fleet-notice-language
+  selector: '[data-testid="fleet-notice-language"]'
+  kind: interactive
+  optional: true
+- id: fleet-notice-review
+  selector: '[data-testid="fleet-notice-review"]'
+  kind: interactive
+  optional: true
+- id: fleet-notice-title
+  selector: '[data-testid="fleet-notice-title"]'
+  kind: display
+  optional: true
+- id: fleet-notice-body
+  selector: '[data-testid="fleet-notice-body"]'
+  kind: display
+  optional: true
+- id: fleet-notice-deadline
+  selector: '[data-testid="fleet-notice-deadline"]'
+  kind: display
+  optional: true
+- id: fleet-notice-confirm
+  selector: '[data-testid="fleet-notice-confirm"]'
+  kind: interactive
+  optional: true
+- id: fleet-notice-cancel
+  selector: '[data-testid="fleet-notice-cancel"]'
+  kind: interactive
+  optional: true
+- id: fleet-notice-submit
+  selector: '[data-testid="fleet-notice-submit"]'
+  kind: interactive
+  optional: true
 - id: fleet-task-detail
   selector: '[data-testid="fleet-task-detail"]'
   kind: display
@@ -25483,6 +25539,8 @@ R217–R220 `TC-AGENT-013`、`TC-AGENT-036` 分别登记私有快照替换、中
 R190–R193 `TC-AGENT-013` 关联实际驻留续租和更换登录的配套 CLI 用例。`TC-AGENT-050`、`TC-AGENT-051`、`TC-AGENT-061` 分别要求独立核对双受众、原审批期限和终端撤权。
 
 R815 的 TC-AGENT-035 R12 要求暂停归档来源的计划后首次读取即显示原限额、已付、预留与未知金额。
+
+R1296–R1300 的 TC-AGENT-290 和 TC-AGENT-NOTICE-01 核对 Linux 原主窗口的单次任务状态桌面通知。本人选择原任务，核对固定文案与语言，再单独同意。验证取消、换任务、限速、拒绝、未知结果、回执丢失及重新读取。系统服务受理不代表已显示或送达。原 notification.send 仍只排队本机事件。浏览器只用合成记录，不触发系统通知。真实 Linux 桌面、IPC、原订阅、保险库、守护服务与重启需独立托管证据。
 
 R1291–R1295 的 TC-AGENT-289 区分空闲登录期的其他会话领取次数为零、其他账户的派发与恢复两次、以及遗漏原凭据。检验撤销和重新确认。真实账户切换、跨会话归属、旧轮次代替与写入回滚另需托管测试。
 

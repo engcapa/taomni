@@ -112,7 +112,16 @@ fn effect_fields(action: &str) -> Option<&'static [&'static str]> {
         ]),
         "archive.extract" => Some(&["extractedFiles", "totalBytes", "destDir"]),
         "backup.trigger" => Some(&["action", "backupId", "bytes", "sha256"]),
-        "notification.send" => Some(&["sent", "windowCount", "notificationId", "eventSeq"]),
+        "notification.send" => Some(&[
+            "sent",
+            "windowCount",
+            "notificationId",
+            "eventSeq",
+            "channel",
+            "eventQueued",
+            "systemRequested",
+            "deliveryConfirmed",
+        ]),
         "clipboard.write_text" => Some(&["written", "bytes", "sanitized"]),
         "delegate.task" => Some(&["taskId", "state", "effectiveActions", "seq"]),
         "server.start" | "server.status" | "server.stop" => Some(&["serverId", "running"]),
@@ -148,13 +157,46 @@ pub(super) fn release(binding: &str, stored: Value) -> Result<Value, Orchestrati
         return Err(unauthorized());
     }
     let value = stored.get("result").filter(|v| v.is_object()).cloned();
-    value.ok_or_else(|| {
+    let mut reply = value.ok_or_else(|| {
         OrchestrationError::new(
             ErrorCode::Conflict,
             false,
             "orch.error.domainReadReplayRequiresNewRequest",
         )
-    })
+    })?;
+    // Only the original local event receipt has these fields. Preserve
+    // its legacy sent bit without reinterpreting it as desktop delivery.
+    if reply.get("notificationId").is_some() || reply.get("sent").is_some() {
+        let event = reply["notificationId"]
+            .as_str()
+            .and_then(|s| s.strip_prefix("notif-"));
+        let seq = reply["eventSeq"].as_str();
+        let count = reply["windowCount"].as_u64();
+        if reply["sent"] != true
+            || !event.is_some_and(|id| {
+                uuid::Uuid::parse_str(id)
+                    .is_ok_and(|v| v.get_version_num() == 4 && v.simple().to_string() == id)
+            })
+            || !seq.is_some_and(|s| s.parse::<u64>().is_ok_and(|n| n > 0 && s == n.to_string()))
+            || !count.is_some_and(|n| {
+                n > 0 && n <= super::domain_exec::DEFAULT_NOTIFICATION_LIMIT as u64
+            })
+        {
+            return Err(unauthorized());
+        }
+        let mut expected = json!({"notificationId":reply["notificationId"],"sent":true,
+            "windowCount":count,"eventSeq":seq});
+        if reply.get("receiptRedacted").is_some() {
+            expected["receiptRedacted"] = json!(true);
+        }
+        let legacy = reply == expected;
+        super::domain_exec::mark_local_event(&mut expected);
+        if !legacy && reply != expected {
+            return Err(unauthorized());
+        }
+        reply = expected;
+    }
+    Ok(reply)
 }
 
 /// Last authority check for results carrying a live attempt's domain data.
@@ -308,6 +350,12 @@ mod tests {
         let cached = repeat.result.unwrap();
         assert_eq!(cached["notificationId"], original["notificationId"]);
         assert_eq!(cached["sent"], true);
+        for result in [&original, &cached] {
+            assert_eq!(result["channel"], "localEvent");
+            assert_eq!(result["eventQueued"], true);
+            assert_eq!(result["systemRequested"], false);
+            assert_eq!(result["deliveryConfirmed"], false);
+        }
         assert!(cached.get("body").is_none());
         service.commit(|s| {
             let (read_receipt,notify_receipt): (String,String)=s.conn.query_row(

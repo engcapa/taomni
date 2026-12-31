@@ -84,7 +84,7 @@ pub struct OrchestrationService {
     live_plugin_registry: Mutex<Option<Arc<crate::plugin::PluginRegistry>>>,
     ssh_transport: Mutex<Arc<dyn super::p3_ssh_transport::SshRemoteTransport>>,
     external_mcp_addr: Mutex<Option<std::net::SocketAddr>>,
-    notification_limiter: Arc<super::domain_exec::NotificationRateLimiter>,
+    pub(super) notification_limiter: Arc<super::domain_exec::NotificationRateLimiter>,
     events_tx: broadcast::Sender<OrchestrationEvent>,
     subscriptions: Mutex<HashMap<String, SubscriptionHandle>>,
 }
@@ -502,6 +502,7 @@ impl OrchestrationService {
         self.wsl_inventory.revoke();
         self.local_ocr.revoke();
         self.local_voice.revoke();
+        self.notification_limiter.owner.revoke();
         self.local_workbook.revoke();
         self.history_groups.revoke();
         self.cline_probe.revoke();
@@ -654,6 +655,7 @@ impl OrchestrationService {
         self.wsl_inventory.revoke();
         self.local_ocr.revoke();
         self.local_voice.revoke();
+        self.notification_limiter.owner.revoke();
         self.local_workbook.revoke();
         self.history_groups.revoke();
         self.cline_probe.revoke();

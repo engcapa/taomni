@@ -117,6 +117,7 @@ impl OrchestrationService {
             snapshot.capabilities.push("fs.limitListing".into());
             #[cfg(target_os = "linux")]
             {
+                snapshot.capabilities.push("notification.taskStatus".into());
                 snapshot.capabilities.push("notes.ownerWrite".into());
                 snapshot.capabilities.push("notes.ownerVersion".into());
                 snapshot.capabilities.push("notes.ownerHistory".into());
@@ -154,6 +155,7 @@ impl OrchestrationService {
             subs.remove(id);
             drop(subs);
             self.plugin_rates.unsubscribe(id);
+            self.notification_limiter.owner.unsubscribe(id);
             self.cline_probe.unsubscribe(id);
             #[cfg(target_os = "linux")]
             self.worker_sessions.unsubscribe_selected(id);
@@ -171,6 +173,7 @@ impl OrchestrationService {
             .unwrap_or(false);
         if removed {
             self.plugin_rates.unsubscribe(subscription_id);
+            self.notification_limiter.owner.unsubscribe(subscription_id);
             self.cline_probe.unsubscribe(subscription_id);
             #[cfg(target_os = "linux")]
             self.worker_sessions.unsubscribe_selected(subscription_id);

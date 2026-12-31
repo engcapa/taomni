@@ -7,6 +7,7 @@ import { canApproveLocal, debugSeries, debugStep, localAction, localApprovals } 
 import { FleetLocalAction } from "./FleetLocalAction";
 import { databaseTask, databaseOptions, selectedDatabase, objectAction, remoteAction } from "../../lib/orchestration/databaseSession";
 import { FleetDatabaseSession } from "./FleetDatabaseSession";
+import { FleetTaskNotice } from "./FleetTaskNotice";
 import { FleetSqliteReceipts } from "./FleetSqliteReceipts";
 import { useBranchApproval } from "./FleetBranchPlan";
 import { useDelegateReview } from "./FleetDelegatePlan";
@@ -319,6 +320,8 @@ export function FleetTaskDetail({
           )}
         </div>
       </div>
+
+      {!readOnly && !locked && label === "main" && <FleetTaskNotice task={task} />}
 
       {frozen && <p role="status" className="text-xs text-[var(--taomni-warning-text)]">
         {t("orchestration.restoredRunFrozen")}

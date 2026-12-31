@@ -7,6 +7,7 @@ import { selectedListEN, selectedListZHCN } from "./orchestrationSelectedList";
 import { includeGraphEN, includeGraphZHCN } from "./orchestrationIncludeGraph";
 import { archiveEN, archiveZHCN } from "./orchestrationArchive";
 import { workbookDifferencesEN, workbookDifferencesZHCN } from "./orchestrationWorkbookDifferences";
+import { taskNoticeEN, taskNoticeZHCN } from "./orchestrationTaskNotice";
 import { wordTableEN, wordTableZHCN } from "./orchestrationWordTable";
 
 export const safetyEN = {
@@ -19,6 +20,7 @@ export const safetyEN = {
   ...includeGraphEN,
   ...archiveEN,
   ...workbookDifferencesEN,
+  ...taskNoticeEN,
   ...wordTableEN,
   stageGroupPhase: "Several staged databases allow read access",
   stageGroupScope: "For a direct Windows restore with the original committed Agent journal, no restore_intent.json and two or three remaining staged primaries. This guide never opens files. The offline CLI can only make one selected primary private per decision.",
@@ -381,6 +383,7 @@ export const safetyZHCN: typeof safetyEN = {
   ...includeGraphZHCN,
   ...archiveZHCN,
   ...workbookDifferencesZHCN,
+  ...taskNoticeZHCN,
   ...wordTableZHCN,
   stageGroupPhase: "多份暂存主库存在只读共享",
   stageGroupScope: "仅适用于 Windows 直接还原，原 Agent 日志已提交，restore_intent.json 已移除，且剩余两到三份原暂存主库。说明页不会打开文件。离线 CLI 每次只能将选中的一份主库收紧为私有。",

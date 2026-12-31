@@ -339,6 +339,19 @@ pub(super) fn dispatch_has_public_code_egress(
                         .permitted_labels
                         .contains(&SensitivityLabel::Confidential);
             }
+            // A fixed task status may only target this owner's desktop.
+            // This action is not available through domain.execute or a lease.
+            if action == super::local_notice::ACTION {
+                let owner =
+                    AuthenticatedPrincipal::desktop_human("main", principal.authenticated_at_ms);
+                return !cfg!(target_os = "linux")
+                    || principal != &owner
+                    || grant.actions.len() != 1
+                    || grant.permitted_destinations.len() != 1
+                    || !grant.permitted_destinations.contains("local:desktop")
+                    || grant.permitted_labels.len() != 1
+                    || !grant.permitted_labels.contains(&SensitivityLabel::Internal);
+            }
             // Device-only removal is never an ordinary dispatch grant.
             if action == "calendar.local.remove" {
                 return !is_desktop_human(principal)

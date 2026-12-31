@@ -1,0 +1,755 @@
+id: TC-AGENT-290
+title: Review and submit one fixed task status to a desktop service
+description: Use the original task detail in the main window. Browser samples exercise the renderer and issue no system notification.
+  The Linux backend and desktop require separate authorized evidence.
+modes:
+- browser
+covers:
+- F-WS-6
+fixtures:
+- reset_db
+tags:
+- p0
+- agents
+- regression
+timeout_sec: 300
+steps:
+- open: ${cfg.app.base_url}/?fleetFixture=task-notice&outcome=normal
+- wait_for: '[data-testid="welcome-panel"]'
+- click: '[data-testid="language-switcher"]'
+- click: '[data-testid="language-option-en"]'
+- click: '[data-testid="ribbon-settings"]'
+- fill:
+    selector: '[data-testid="settings-search-input"]'
+    value: vault
+- wait_for: '[data-testid="vault-init-button"]'
+- click: '[data-testid="vault-init-button"]'
+- wait_for: '[data-testid="vault-setup-dialog"]'
+- vault_first_run: qa-agent-notice
+- wait_for: '[data-testid="vault-lock-button"]'
+- click: '[data-testid="nav-mode-home"]'
+- click: '[data-testid="home-open-agents"]'
+- wait_for: '[data-testid="fleet-task-item-T-141"]'
+- click: '[data-testid="fleet-task-item-T-141"]'
+- wait_for: '[data-testid="fleet-notice-check"]:enabled'
+- assert_text:
+    selector: '[data-testid="fleet-notice"]'
+    contains: Desktop notification
+- assert_not_visible: '[data-testid="fleet-notice-language"]'
+- assert_not_visible: '[data-testid="fleet-notice-submit"]'
+- assert_not_visible: '[data-testid="fleet-notice-record"]'
+- click: '[data-testid="fleet-task-item-T-143"]'
+- assert_not_visible: '[data-testid="fleet-notice"]'
+- click: '[data-testid="fleet-task-item-T-141"]'
+- click: '[data-testid="fleet-notice-check"]'
+- wait_for: '[data-testid="fleet-notice-language"]:enabled'
+- assert_disabled: '[data-testid="fleet-notice-review"]'
+- assert_focus_on: '[data-testid="fleet-notice-language"]'
+- assert_attribute:
+    selector: '[data-testid="fleet-notice-result"]'
+    name: role
+    equals: status
+- assert_attribute:
+    selector: '[data-testid="fleet-notice-result"]'
+    name: aria-live
+    equals: polite
+- assert_text:
+    selector: '[data-testid="fleet-notice-target"]'
+    contains: Attempt 1 completed
+- assert_text:
+    selector: '[data-testid="fleet-notice-result"]'
+    contains: No submission is on record
+- assert_text:
+    selector: '[data-testid="fleet-notice-caution"]'
+    contains: lock screen
+- assert_text:
+    selector: '[data-testid="fleet-notice-caution"]'
+    contains: no task name or content
+- assert_no_runtime_errors: null
+- select_option:
+    selector: '[data-testid="fleet-notice-language"]'
+    value: zh-CN
+- click: '[data-testid="fleet-notice-review"]'
+- wait_for: '[data-testid="fleet-notice-cancel"]:enabled'
+- assert_focus_on: '[data-testid="fleet-notice-cancel"]'
+- assert_text_equals:
+    selector: '[data-testid="fleet-notice-title"]'
+    equals: Taomni
+- assert_text_equals:
+    selector: '[data-testid="fleet-notice-body"]'
+    equals: 一项任务已完成。
+- assert_text:
+    selector: '[data-testid="fleet-notice-deadline"]'
+    contains: Select the checkbox
+- assert_not_visible: '[data-testid="fleet-notice-check"]'
+- wait_for: '[data-testid="fleet-notice-confirm"]:not(:checked)'
+- assert_disabled: '[data-testid="fleet-notice-submit"]'
+- click: '[data-testid="fleet-notice-confirm"]'
+- wait_for: '[data-testid="fleet-notice-submit"]:enabled'
+- click: '[data-testid="fleet-notice-confirm"]'
+- assert_disabled: '[data-testid="fleet-notice-submit"]'
+- click: '[data-testid="fleet-notice-cancel"]'
+- assert_text:
+    selector: '[data-testid="fleet-notice-result"]'
+    contains: Review cancelled
+- assert_focus_on: '[data-testid="fleet-notice-check"]'
+- assert_not_visible: '[data-testid="fleet-notice-record"]'
+- assert_not_visible: '[data-testid="fleet-notice-body"]'
+- click: '[data-testid="fleet-notice-check"]'
+- wait_for: '[data-testid="fleet-notice-language"]:enabled'
+- assert_disabled: '[data-testid="fleet-notice-review"]'
+- select_option:
+    selector: '[data-testid="fleet-notice-language"]'
+    value: en
+- click: '[data-testid="fleet-notice-review"]'
+- wait_for: '[data-testid="fleet-notice-cancel"]:enabled'
+- wait_for: '[data-testid="fleet-notice-confirm"]:not(:checked)'
+- assert_disabled: '[data-testid="fleet-notice-submit"]'
+- assert_text_equals:
+    selector: '[data-testid="fleet-notice-title"]'
+    equals: Taomni
+- assert_text_equals:
+    selector: '[data-testid="fleet-notice-body"]'
+    equals: A task completed.
+- assert_text:
+    selector: '[data-testid="fleet-notice-deadline"]'
+    contains: Select the checkbox
+- assert_not_visible: '[data-testid="fleet-notice-check"]'
+- click: '[data-testid="fleet-notice-confirm"]'
+- click: '[data-testid="fleet-task-item-T-142"]'
+- wait_for: '[data-testid="fleet-notice-check"]:enabled'
+- assert_not_visible: '[data-testid="fleet-notice-body"]'
+- assert_not_visible: '[data-testid="fleet-notice-confirm"]'
+- assert_not_visible: '[data-testid="fleet-notice-submit"]'
+- click: '[data-testid="fleet-notice-check"]'
+- wait_for: '[data-testid="fleet-notice-language"]:enabled'
+- assert_disabled: '[data-testid="fleet-notice-review"]'
+- select_option:
+    selector: '[data-testid="fleet-notice-language"]'
+    value: en
+- click: '[data-testid="fleet-notice-review"]'
+- wait_for: '[data-testid="fleet-notice-cancel"]:enabled'
+- wait_for: '[data-testid="fleet-notice-confirm"]:not(:checked)'
+- assert_disabled: '[data-testid="fleet-notice-submit"]'
+- assert_text:
+    selector: '[data-testid="fleet-notice-target"]'
+    contains: Attempt 1 failed
+- assert_text_equals:
+    selector: '[data-testid="fleet-notice-title"]'
+    equals: Taomni
+- assert_text_equals:
+    selector: '[data-testid="fleet-notice-body"]'
+    equals: A task failed.
+- assert_text:
+    selector: '[data-testid="fleet-notice-deadline"]'
+    contains: Select the checkbox
+- assert_not_visible: '[data-testid="fleet-notice-check"]'
+- click: '[data-testid="fleet-notice-cancel"]'
+- assert_text:
+    selector: '[data-testid="fleet-notice-result"]'
+    contains: Nothing was submitted
+- assert_no_runtime_errors: null
+- click: '[data-testid="fleet-task-item-T-141"]'
+- wait_for: '[data-testid="fleet-notice-check"]:enabled'
+- press:
+    selector: '[data-testid="fleet-notice-check"]'
+    key: Enter
+- wait_for: '[data-testid="fleet-notice-language"]:enabled'
+- assert_focus_on: '[data-testid="fleet-notice-language"]'
+- press:
+    selector: '[data-testid="fleet-notice-language"]'
+    key: End
+- wait_for: '[data-testid="fleet-notice-review"]:enabled'
+- press:
+    selector: '[data-testid="fleet-notice-language"]'
+    key: Tab
+- assert_focus_on: '[data-testid="fleet-notice-review"]'
+- press:
+    selector: '[data-testid="fleet-notice-review"]'
+    key: Enter
+- wait_for: '[data-testid="fleet-notice-cancel"]:enabled'
+- assert_focus_on: '[data-testid="fleet-notice-cancel"]'
+- assert_text_equals:
+    selector: '[data-testid="fleet-notice-title"]'
+    equals: Taomni
+- assert_text_equals:
+    selector: '[data-testid="fleet-notice-body"]'
+    equals: 一项任务已完成。
+- assert_text:
+    selector: '[data-testid="fleet-notice-deadline"]'
+    contains: Select the checkbox
+- assert_not_visible: '[data-testid="fleet-notice-check"]'
+- press:
+    selector: '[data-testid="fleet-notice-cancel"]'
+    key: Escape
+- assert_text:
+    selector: '[data-testid="fleet-notice-result"]'
+    contains: Review cancelled
+- assert_focus_on: '[data-testid="fleet-notice-check"]'
+- press:
+    selector: '[data-testid="fleet-notice-check"]'
+    key: Enter
+- wait_for: '[data-testid="fleet-notice-language"]:enabled'
+- assert_disabled: '[data-testid="fleet-notice-review"]'
+- press:
+    selector: '[data-testid="fleet-notice-language"]'
+    key: ArrowDown
+- wait_for: '[data-testid="fleet-notice-review"]:enabled'
+- press:
+    selector: '[data-testid="fleet-notice-language"]'
+    key: Tab
+- press:
+    selector: '[data-testid="fleet-notice-review"]'
+    key: Enter
+- wait_for: '[data-testid="fleet-notice-cancel"]:enabled'
+- assert_text_equals:
+    selector: '[data-testid="fleet-notice-title"]'
+    equals: Taomni
+- assert_text_equals:
+    selector: '[data-testid="fleet-notice-body"]'
+    equals: A task completed.
+- assert_text:
+    selector: '[data-testid="fleet-notice-deadline"]'
+    contains: Select the checkbox
+- assert_not_visible: '[data-testid="fleet-notice-check"]'
+- press:
+    selector: '[data-testid="fleet-notice-cancel"]'
+    key: Shift+Tab
+- assert_focus_on: '[data-testid="fleet-notice-confirm"]'
+- press:
+    selector: '[data-testid="fleet-notice-confirm"]'
+    key: Space
+- wait_for: '[data-testid="fleet-notice-confirm"]:checked'
+- press:
+    selector: '[data-testid="fleet-notice-confirm"]'
+    key: Tab
+- assert_focus_on: '[data-testid="fleet-notice-cancel"]'
+- press:
+    selector: '[data-testid="fleet-notice-cancel"]'
+    key: Tab
+- assert_focus_on: '[data-testid="fleet-notice-submit"]'
+- press:
+    selector: '[data-testid="fleet-notice-submit"]'
+    key: Enter
+- assert_text:
+    selector: '[data-testid="fleet-notice-result"]'
+    contains: The desktop service accepted the request
+- assert_text:
+    selector: '[data-testid="fleet-notice-result"]'
+    contains: Display and delivery are unconfirmed
+- assert_text:
+    selector: '[data-testid="fleet-notice-result"]'
+    contains: cannot be submitted again
+- assert_text:
+    selector: '[data-testid="fleet-notice-record"]'
+    contains: Taomni · A task completed.
+- assert_focus_on: '[data-testid="fleet-notice-check"]'
+- wait_for: '[data-testid="fleet-notice-check"]:enabled'
+- assert_not_visible: '[data-testid="fleet-notice-review"]'
+- assert_not_visible: '[data-testid="fleet-notice-submit"]'
+- assert_not_visible: '[data-testid="fleet-notice-language"]'
+- assert_not_visible: '[data-testid="fleet-notice-confirm"]'
+- assert_no_runtime_errors: null
+- click: '[data-testid="fleet-task-item-T-142"]'
+- click: '[data-testid="fleet-notice-check"]'
+- wait_for: '[data-testid="fleet-notice-language"]:enabled'
+- assert_disabled: '[data-testid="fleet-notice-review"]'
+- assert_text:
+    selector: '[data-testid="fleet-notice-target"]'
+    contains: Attempt 1 failed
+- assert_not_visible: '[data-testid="fleet-notice-record"]'
+- click: '[data-testid="fleet-task-item-T-141"]'
+- click: '[data-testid="fleet-notice-check"]'
+- assert_text:
+    selector: '[data-testid="fleet-notice-result"]'
+    contains: accepted the request
+- wait_for: '[data-testid="fleet-notice-check"]:enabled'
+- assert_not_visible: '[data-testid="fleet-notice-review"]'
+- assert_not_visible: '[data-testid="fleet-notice-submit"]'
+- assert_not_visible: '[data-testid="fleet-notice-language"]'
+- assert_not_visible: '[data-testid="fleet-notice-confirm"]'
+- assert_text:
+    selector: '[data-testid="fleet-notice-record"]'
+    contains: A task completed.
+- assert_no_runtime_errors: null
+ui_standard:
+- UI-A11Y-01
+- UI-A11Y-02
+- UI-A11Y-03
+- UI-A11Y-04
+- UI-BTN-01
+- UI-BTN-02
+- UI-BTN-03
+- UI-BTN-06
+- UI-CHK-01
+- UI-CHK-02
+- UI-CHK-03
+- UI-CHK-05
+- UI-FOC-01
+- UI-FOC-02
+- UI-FOC-03
+- UI-I18N-01
+- UI-I18N-03
+- UI-KEY-01
+- UI-KEY-06
+- UI-PAT-06
+- UI-PAT-15
+- UI-SEL-01
+verification:
+  review: reviewed
+  requirements:
+  - id: R1
+    requirement: Open only the selected completed task. Explicitly check the local record and read the privacy boundary without
+      a default language or submission.
+    ui_standard:
+    - UI-PAT-06
+    - UI-BTN-01
+    - UI-BTN-03
+    - UI-SEL-01
+    - UI-FOC-02
+    - UI-A11Y-01
+    - UI-A11Y-02
+    - UI-A11Y-03
+    - UI-I18N-01
+    - UI-I18N-03
+    actions:
+    - 1
+    - 3
+    - 4
+    - 5
+    - 6
+    - 8
+    - 10
+    - 12
+    - 13
+    - 15
+    - 21
+    - 23
+    - 24
+    checkpoints:
+    - step: 2
+      expectation: The isolated desktop opens the welcome panel.
+    - step: 7
+      expectation: The synthetic profile is new.
+    - step: 9
+      expectation: First-run setup belongs to this window.
+    - step: 11
+      expectation: The test Vault is unlocked.
+    - step: 14
+      expectation: The original completed task is listed.
+    - step: 16
+      expectation: The main window can explicitly check this attempt.
+    - step: 17
+      expectation: The control is inline in task detail.
+    - step: 18
+      expectation: The language surface is absent.
+    - step: 19
+      expectation: The submit surface is absent.
+    - step: 20
+      expectation: The record surface is absent.
+    - step: 22
+      expectation: The active Worker has no terminal notification action.
+    - step: 25
+      expectation: A local check allows a new review for this exact attempt.
+    - step: 26
+      expectation: A language must be selected.
+    - step: 27
+      expectation: Keyboard focus is on the language action.
+    - step: 28
+      expectation: The local outcome uses a status region.
+    - step: 29
+      expectation: The screen reader receives a polite update.
+    - step: 30
+      expectation: The check is for the selected task attempt.
+    - step: 31
+      expectation: No existing submission is shown for this example.
+    - step: 32
+      expectation: The possible lock screen disclosure is visible before review.
+    - step: 33
+      expectation: The application discloses only a status.
+    - step: 34
+      expectation: No unhandled renderer errors occurred.
+    results:
+    - 2
+    - 7
+    - 9
+    - 11
+    - 14
+    - 16
+    - 17
+    - 18
+    - 19
+    - 20
+    - 22
+    - 25
+    - 26
+    - 27
+    - 28
+    - 29
+    - 30
+    - 31
+    - 32
+    - 33
+    - 34
+  - id: R2
+    requirement: Review one translated message, clear consent, cancel the exact review and require a fresh language choice.
+      Switching to another task never transfers approval.
+    ui_standard:
+    - UI-PAT-06
+    - UI-SEL-01
+    - UI-CHK-01
+    - UI-CHK-02
+    - UI-CHK-03
+    - UI-CHK-05
+    - UI-BTN-03
+    - UI-BTN-06
+    - UI-FOC-02
+    - UI-A11Y-04
+    - UI-I18N-01
+    actions:
+    - 35
+    - 36
+    - 45
+    - 47
+    - 49
+    - 54
+    - 57
+    - 58
+    - 66
+    - 67
+    - 72
+    - 75
+    - 76
+    - 85
+    checkpoints:
+    - step: 37
+      expectation: Cancellation is available.
+    - step: 38
+      expectation: Keyboard focus is on the cancel action.
+    - step: 39
+      expectation: Only the fixed application title is shown.
+    - step: 40
+      expectation: Only the exact chosen language and terminal state appear.
+    - step: 41
+      expectation: The deadline and condition for submission are explicit.
+    - step: 42
+      expectation: The check surface is absent.
+    - step: 43
+      expectation: The confirm choice is not checked.
+    - step: 44
+      expectation: Viewing is insufficient consent.
+    - step: 46
+      expectation: This exact message is eligible.
+    - step: 48
+      expectation: Clearing consent immediately prevents submission.
+    - step: 50
+      expectation: No request was submitted.
+    - step: 51
+      expectation: Keyboard focus is on the check action.
+    - step: 52
+      expectation: The record surface is absent.
+    - step: 53
+      expectation: The body surface is absent.
+    - step: 55
+      expectation: A local check allows a new review for this exact attempt.
+    - step: 56
+      expectation: A language must be selected.
+    - step: 59
+      expectation: The owner can cancel before submission.
+    - step: 60
+      expectation: The confirm choice is not checked.
+    - step: 61
+      expectation: The original owner must explicitly agree.
+    - step: 62
+      expectation: Only the fixed application title is shown.
+    - step: 63
+      expectation: Only the exact chosen language and terminal state appear.
+    - step: 64
+      expectation: The deadline and condition for submission are explicit.
+    - step: 65
+      expectation: The check surface is absent.
+    - step: 68
+      expectation: A different task starts without the old consent.
+    - step: 69
+      expectation: The body surface is absent.
+    - step: 70
+      expectation: The confirm surface is absent.
+    - step: 71
+      expectation: The submit surface is absent.
+    - step: 73
+      expectation: A local check allows a new review for this exact attempt.
+    - step: 74
+      expectation: A language must be selected.
+    - step: 77
+      expectation: The owner can cancel before submission.
+    - step: 78
+      expectation: The confirm choice is not checked.
+    - step: 79
+      expectation: The original owner must explicitly agree.
+    - step: 80
+      expectation: This task has a different terminal state.
+    - step: 81
+      expectation: Only the fixed application title is shown.
+    - step: 82
+      expectation: Only the exact chosen language and terminal state appear.
+    - step: 83
+      expectation: The deadline and condition for submission are explicit.
+    - step: 84
+      expectation: The check surface is absent.
+    - step: 86
+      expectation: The failed state remains private.
+    - step: 87
+      expectation: No unhandled renderer errors occurred.
+    results:
+    - 37
+    - 38
+    - 39
+    - 40
+    - 41
+    - 42
+    - 43
+    - 44
+    - 46
+    - 48
+    - 50
+    - 51
+    - 52
+    - 53
+    - 55
+    - 56
+    - 59
+    - 60
+    - 61
+    - 62
+    - 63
+    - 64
+    - 65
+    - 68
+    - 69
+    - 70
+    - 71
+    - 73
+    - 74
+    - 77
+    - 78
+    - 79
+    - 80
+    - 81
+    - 82
+    - 83
+    - 84
+    - 86
+    - 87
+  - id: R3
+    requirement: Use only focused keyboard controls for the new review. Cancel using Escape, then submit one independent notice
+      and review the unconfirmed delivery status.
+    ui_standard:
+    - UI-PAT-15
+    - UI-KEY-01
+    - UI-KEY-06
+    - UI-FOC-01
+    - UI-FOC-02
+    - UI-FOC-03
+    - UI-CHK-02
+    - UI-CHK-05
+    - UI-BTN-02
+    - UI-BTN-03
+    - UI-BTN-06
+    - UI-A11Y-01
+    - UI-A11Y-03
+    - UI-A11Y-04
+    actions:
+    - 88
+    - 90
+    - 93
+    - 95
+    - 97
+    - 104
+    - 107
+    - 110
+    - 112
+    - 113
+    - 119
+    - 121
+    - 123
+    - 125
+    - 127
+    checkpoints:
+    - step: 89
+      expectation: The original task is independently available.
+    - step: 91
+      expectation: Keyboard activation checks only the local record.
+    - step: 92
+      expectation: Keyboard focus is on the language action.
+    - step: 94
+      expectation: The last available message language has been selected.
+    - step: 96
+      expectation: Keyboard focus is on the review action.
+    - step: 98
+      expectation: Review can be dismissed before approval.
+    - step: 99
+      expectation: Keyboard focus is on the cancel action.
+    - step: 100
+      expectation: Only the fixed application title is shown.
+    - step: 101
+      expectation: Only the exact chosen language and terminal state appear.
+    - step: 102
+      expectation: The deadline and condition for submission are explicit.
+    - step: 103
+      expectation: The check surface is absent.
+    - step: 105
+      expectation: Escape cancels only this review.
+    - step: 106
+      expectation: Keyboard focus is on the check action.
+    - step: 108
+      expectation: A new check produces a new selection.
+    - step: 109
+      expectation: Prior choices are gone.
+    - step: 111
+      expectation: The first message language is available.
+    - step: 114
+      expectation: The owner can abandon the fixed English message.
+    - step: 115
+      expectation: Only the fixed application title is shown.
+    - step: 116
+      expectation: Only the exact chosen language and terminal state appear.
+    - step: 117
+      expectation: The deadline and condition for submission are explicit.
+    - step: 118
+      expectation: The check surface is absent.
+    - step: 120
+      expectation: Keyboard focus is on the confirm action.
+    - step: 122
+      expectation: The confirm choice is checked.
+    - step: 124
+      expectation: Keyboard focus is on the cancel action.
+    - step: 126
+      expectation: Keyboard focus is on the submit action.
+    - step: 128
+      expectation: The synthetic service explicitly accepted.
+    - step: 129
+      expectation: A successful IPC cannot prove delivery.
+    - step: 130
+      expectation: The attempt cannot be reused.
+    - step: 131
+      expectation: The fixed message is available for readback.
+    - step: 132
+      expectation: Keyboard focus is on the check action.
+    - step: 133
+      expectation: Only local readback remains available.
+    - step: 134
+      expectation: The review surface is absent.
+    - step: 135
+      expectation: The submit surface is absent.
+    - step: 136
+      expectation: The language surface is absent.
+    - step: 137
+      expectation: The confirm surface is absent.
+    - step: 138
+      expectation: No unhandled renderer errors occurred.
+    results:
+    - 89
+    - 91
+    - 92
+    - 94
+    - 96
+    - 98
+    - 99
+    - 100
+    - 101
+    - 102
+    - 103
+    - 105
+    - 106
+    - 108
+    - 109
+    - 111
+    - 114
+    - 115
+    - 116
+    - 117
+    - 118
+    - 120
+    - 122
+    - 124
+    - 126
+    - 128
+    - 129
+    - 130
+    - 131
+    - 132
+    - 133
+    - 134
+    - 135
+    - 136
+    - 137
+    - 138
+  - id: R4
+    requirement: Read the original outcome after changing selection. Keep the second task independently selectable without
+      a reused decision.
+    ui_standard:
+    - UI-PAT-06
+    - UI-FOC-02
+    - UI-A11Y-03
+    - UI-BTN-03
+    - UI-I18N-03
+    actions:
+    - 139
+    - 140
+    - 145
+    - 146
+    checkpoints:
+    - step: 141
+      expectation: A local check allows a new review for this exact attempt.
+    - step: 142
+      expectation: A language must be selected.
+    - step: 143
+      expectation: The other attempt is still available.
+    - step: 144
+      expectation: The record surface is absent.
+    - step: 147
+      expectation: The recorded outcome remains on the original task.
+    - step: 148
+      expectation: Only local readback remains available.
+    - step: 149
+      expectation: The review surface is absent.
+    - step: 150
+      expectation: The submit surface is absent.
+    - step: 151
+      expectation: The language surface is absent.
+    - step: 152
+      expectation: The confirm surface is absent.
+    - step: 153
+      expectation: The task switch did not substitute a different status.
+    - step: 154
+      expectation: No unhandled renderer errors occurred.
+    results:
+    - 141
+    - 142
+    - 143
+    - 144
+    - 147
+    - 148
+    - 149
+    - 150
+    - 151
+    - 152
+    - 153
+    - 154
+  visual:
+  - check: Inspect the task notice at both font-size endpoints
+    method: manual
+    reason: Verify English and Chinese, both light and dark themes at 10 and 18 px. Check wrapping of the lock screen warning,
+      exact translated text, keyboard focus, IME, inactive controls, the busy state and the original result.
+  native:
+  - check: Verify the original owner and daemon acceptance on Linux
+    method: external
+    reason: Only after explicit authorization, on an isolated com.taomni.app.qa desktop with forwarding disabled, run orchestration_native_owner_task_notice_confirms_only_daemon_acceptance.
+      Separately capture the real main WebView and Vault, daemon rejection, unavailable owner, service replacement, timeouts,
+      restart and the permanent attempt fence. No other task data may appear. Record observed display separately from API
+      acceptance.
+  - check: Distinguish native OS keys from renderer events and check ownership
+    method: external
+    reason: Check Tab, Shift+Tab, Enter, Escape and Space on Linux. Escape cancels only an active review with focus inside
+      and no IME, modifiers or repeat. No menu accelerators are added. Verify the Linux capability is absent on Windows and
+      macOS and in detached windows. Test keyboard and IME on those operating systems with the renderer sample only.

@@ -103,6 +103,7 @@ pub(crate) mod live_reads;
 mod local;
 mod local_archive;
 mod local_document;
+pub(crate) mod local_notice;
 pub(crate) mod local_ocr;
 pub(crate) mod local_voice;
 pub(crate) mod local_workbook;

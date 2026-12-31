@@ -79,6 +79,9 @@ impl DomainExecutionContext {
 /// Sliding-window per-dispatch notification rate limiter (TASK-17c).
 #[derive(Default)]
 pub struct NotificationRateLimiter {
+    // Fixed desktop status requests have separate one-use reviews and a durable
+    // profile-wide limit. Generic notification.send can only append a bus event.
+    pub(super) owner: super::local_notice::Manager,
     windows: Mutex<HashMap<String, VecDeque<i64>>>,
 }
 
@@ -102,6 +105,17 @@ impl NotificationRateLimiter {
         q.push_back(now_ms);
         Ok(q.len())
     }
+}
+
+/// The historical "sent" bit acknowledges the local event only. It may be
+/// assigned after append_event, or when releasing the same committed receipt.
+/// No desktop service is contacted by notification.send.
+pub(super) fn mark_local_event(reply: &mut Value) {
+    reply["sent"] = json!(true);
+    reply["eventQueued"] = json!(true);
+    reply["channel"] = json!("localEvent");
+    reply["systemRequested"] = json!(false);
+    reply["deliveryConfirmed"] = json!(false);
 }
 
 /// TASK-17a: Fixed-session SSH exec / terminal / SFTP gate ensuring session isolation & cancellation.
@@ -270,7 +284,6 @@ pub fn execute_utility_domain_action(
             let title = filter.redact(params["title"].as_str().unwrap_or("Taomni"));
             let body = filter.redact(params["body"].as_str().unwrap_or(""));
             Ok(json!({
-                "sent": true,
                 "windowCount": count,
                 "title": title,
                 "body": body
@@ -491,6 +504,19 @@ mod tests {
         )
         .unwrap();
         assert!(!search.to_string().contains("tok_live_abc987"));
+        let prepared = execute_utility_domain_action(
+            &ctx,
+            "notification.send",
+            &json!({"title":"t","body":"b"}),
+            &[],
+            &NotificationRateLimiter::default(),
+            &filter,
+            &cursors,
+            1_000,
+        )
+        .unwrap();
+        assert!(prepared.get("sent").is_none());
+        assert!(prepared.get("eventQueued").is_none());
         // Notification rate-limits after 6 sends within 60s.
         for i in 0..DEFAULT_NOTIFICATION_LIMIT {
             assert!(

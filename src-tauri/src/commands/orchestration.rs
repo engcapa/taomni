@@ -8,6 +8,7 @@ use crate::orchestration::store::now_ms;
 use crate::state::AppState;
 use tauri::{Emitter, State, WebviewWindow};
 
+mod notice;
 mod sessions;
 mod workbook;
 
@@ -726,6 +727,7 @@ pub(super) fn handles(command: &str) -> bool {
             | "orchestration_storage_session"
             | "orchestration_history_search"
             | "orchestration_personal_mail"
+            | "orchestration_local_notice"
             | "orchestration_local_ocr"
             | "orchestration_local_voice"
             | "orchestration_local_workbook"
@@ -766,6 +768,7 @@ pub(super) fn handle(invoke: tauri::ipc::Invoke<tauri::Wry>) -> bool {
         crate::commands::orchestration::sessions::orchestration_storage_session,
         crate::commands::orchestration::orchestration_history_search,
         crate::commands::orchestration::orchestration_personal_mail,
+        crate::commands::orchestration::notice::orchestration_local_notice,
         crate::commands::orchestration::orchestration_local_ocr,
         crate::commands::orchestration::orchestration_local_voice,
         crate::commands::orchestration::workbook::orchestration_local_workbook,

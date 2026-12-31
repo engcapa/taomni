@@ -120,6 +120,21 @@ impl OrchestrationStore {
                     "CREATE INDEX IF NOT EXISTS directory_access_history ON events(entity_id,generation,run_id,seq)
                      WHERE event_type='approval.directory_access'", []
                 ).map_err(|e|super::scheduler::store_err("index directory access decisions",e))?;
+                #[cfg(target_os = "linux")]
+                store.conn.execute(
+                    "CREATE INDEX IF NOT EXISTS owner_task_notice_limit ON audit_log(created_at)
+                     WHERE policy='notice.task.status.v1' AND decision='attempt'", []
+                ).map_err(|e|super::scheduler::store_err("index owner notice attempts",e))?;
+                #[cfg(target_os = "linux")]
+                store.conn.execute(
+                    "CREATE INDEX IF NOT EXISTS owner_task_notice_settlement ON events(entity_id,event_type,generation,seq)
+                     WHERE event_type IN ('dispatch.claimed','dispatch.settled')", []
+                ).map_err(|e|super::scheduler::store_err("index owner notice settlements",e))?;
+                #[cfg(target_os = "linux")]
+                store.conn.execute(
+                    "CREATE INDEX IF NOT EXISTS owner_task_notice_unresolved ON effects(dispatch_id)
+                     WHERE state NOT IN ('confirmed','failed')", []
+                ).map_err(|e|super::scheduler::store_err("index unfinished notice effects",e))?;
                 store.conn.execute(
                     "CREATE INDEX IF NOT EXISTS worktree_observation_receipt ON audit_log(operation_id)", []
                 ).map_err(|e|super::scheduler::store_err("index checkout observation receipts",e))?;

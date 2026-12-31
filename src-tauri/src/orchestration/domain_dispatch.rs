@@ -607,7 +607,7 @@ pub(super) fn execute_domain_command(
                 &cursors,
                 now,
             )?;
-            // R4-13: Persist & emit a real observable `domain.notification` event on the orchestration bus!
+            // Preserve the original orchestration event. This path cannot send an OS alert.
             let notif_id = format!("notif-{}", uuid::Uuid::new_v4().simple());
             let seq = store
                 .append_event(
@@ -628,6 +628,7 @@ pub(super) fn execute_domain_command(
                 obj.insert("notificationId".into(), json!(notif_id));
                 obj.insert("eventSeq".into(), json!(seq.to_string()));
             }
+            super::domain_exec::mark_local_event(&mut val);
             Ok(val)
         }
         "clipboard.write_text" => {

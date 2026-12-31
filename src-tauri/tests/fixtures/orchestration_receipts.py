@@ -13,6 +13,7 @@ PARTS = (
     REQUIRED,
     REQUIRED.with_name("orchestration-required-tests-2.txt"),
     REQUIRED.with_name("orchestration-required-tests-3.txt"),
+    REQUIRED.with_name("orchestration-required-tests-4.txt"),
 )
 LINUX_CLI = (REQUIRED.with_name("orchestration-required-cli-tests.txt"),)
 NAME = r"[a-zA-Z_0-9]+(?:::[a-zA-Z_0-9]+)+"
