@@ -2,6 +2,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { billingCurrency } from "./billingTerms";
 import { validNano } from "./nanoUsd";
 import type { Catalog, Identity, Provider } from "./providerAccounts";
+import { validWindows, type ReferenceWindow } from "./responsePriceWindows";
 import { fields } from "./workerOperation";
 
 type Invoice = {
@@ -30,8 +31,6 @@ type ResponsesService = {
   ultrafast: number;
   auto: number;
 };
-
-type ReferenceWindow = { requests: number; referenceNanoUsd: string; afterUnusedRefresh?: true };
 
 export type ResponseEstimate = { referenceNanoUsd: string; referenceWindows?: ReferenceWindow[] };
 
@@ -120,23 +119,6 @@ function validResponsesService(service: ResponsesService | undefined, measured: 
   if (!reports.every(count)) return false;
   const total = reports.reduce((sum, current) => sum + current, 0);
   return total > 0 && total <= measured;
-}
-
-function validWindows(parts: ReferenceWindow[] | undefined, requests: number, nano?: string) {
-  if (!validNano(nano) || !Array.isArray(parts) || parts.length < 2
-    || parts.length > requests || parts.length > 16) return false;
-  let covered = 0;
-  let total = 0n;
-  for (const part of parts) {
-    if (!part) return false;
-    const skipped = Object.hasOwn(part, "afterUnusedRefresh");
-    if ((skipped && (covered === 0 || part.afterUnusedRefresh !== true))
-      || !fields(part, skipped ? 3 : 2) || !count(part.requests) || !part.requests
-      || !validNano(part.referenceNanoUsd)) return false;
-    covered += part.requests;
-    total += BigInt(part.referenceNanoUsd);
-  }
-  return covered === requests && total === BigInt(nano);
 }
 
 // A signed rate is bounded by one USD per token. Cached and reasoning

@@ -262,3 +262,77 @@ fn r1549_complete_logs_price_only_the_used_windows_once_after_exit() {
         positions(&f, "settled", Some("1645"));
     })
 }
+
+async fn successor_window(f: &Fixture, source: &TestCatalog) {
+    let cutover = now_ms() + 1;
+    tokio::time::timeout(std::time::Duration::from_secs(2), async {
+        while now_ms() < cutover {
+            tokio::time::sleep(std::time::Duration::from_millis(1)).await;
+        }
+    })
+    .await
+    .unwrap();
+    source.transfer(cutover, 1, 1);
+    f.owner
+        .commit(|s| {
+            source.successor_price(s, &f.state.manifest.model, cutover, 1, 3);
+            Ok(())
+        })
+        .unwrap();
+    assert!(deliver_with_tier(f, NEXT, split(3, 4), Some("default")).await);
+}
+
+#[test]
+fn r1599_issuer_transition_estimate_never_releases_an_unlogged_hold() {
+    runtime().block_on(async {
+        let source = TestCatalog::new();
+        let f = held(&source).await;
+        let before = positions(&f, "reserved", None);
+        successor_window(&f, &source).await;
+        let view = estimate(&f);
+        assert_eq!(
+            view,
+            json!({"referenceNanoUsd":"1645","referenceWindows":[
+                {"requests":1,"referenceNanoUsd":"1311"},
+                {"requests":1,"referenceNanoUsd":"334","afterIssuerChange":true}
+            ]})
+        );
+        assert!(!row(&f).to_string().contains("successor"));
+        stop(&f);
+        refresh(&f);
+        assert_eq!(positions(&f, "unknown", None), before);
+        source.revoke();
+        assert!(estimate(&f).is_null());
+        assert_eq!(positions(&f, "unknown", None), before);
+    })
+}
+
+#[test]
+fn r1599_cross_issuer_budget_waits_for_unique_logs_and_respects_each_report() {
+    runtime().block_on(async {
+        let source = TestCatalog::new();
+        let f = held(&source).await;
+        ingest(&f, FIRST, Some(44));
+        successor_window(&f, &source).await;
+        assert!(estimate(&f).is_null());
+        assert!(amount(&f).is_null());
+        positions(&f, "reserved", None);
+        ingest(&f, NEXT, None);
+        assert_eq!(
+            comparison(&f)["referenceWindows"][1]["afterIssuerChange"],
+            true
+        );
+        assert_eq!(amount(&f), "1645");
+        refresh(&f);
+        positions(&f, "reserved", None);
+        stop(&f);
+        positions(&f, "settled", Some("378"));
+        refresh(&f);
+        positions(&f, "settled", Some("378"));
+        ingest(&f, NEXT, Some(55));
+        positions(&f, "settled", Some("99"));
+        source.revoke();
+        refresh(&f);
+        positions(&f, "settled", Some("99"));
+    })
+}

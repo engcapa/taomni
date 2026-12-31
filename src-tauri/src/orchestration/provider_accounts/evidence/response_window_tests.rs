@@ -240,3 +240,104 @@ fn r1547_limit_includes_unused_windows_and_does_not_truncate_to_endpoints() {
     assert_eq!(last - first, MAX_WINDOWS);
     assert!(separated(first, last).finish(&db, 2).is_none());
 }
+
+fn across(old: i64, new: i64) -> Windows {
+    let mut left = request("earlier", 18, 197);
+    left.pinned_at_dispatch = true;
+    let mut right = request("later", 1, 300);
+    right.version = "signed:successor:1".into();
+    right.pinned_at_dispatch = true;
+    Windows(BTreeMap::from([(old, vec![left]), (new, vec![right])]))
+}
+
+#[test]
+fn r1598_two_pinned_requests_can_cross_only_the_reviewed_issuer_boundary() {
+    let source = TestCatalog::new();
+    let mut db = OrchestrationStore::open_in_memory("change").unwrap();
+    let first = source.publish(&mut db, "model", 100, 18);
+    source.transfer(200, 18, 1);
+    let last = source.successor_price(&mut db, "model", 300, 1, 3);
+    let quote = across(first, last).finish(&db, 2).unwrap();
+    assert_eq!(quote.amounts["earlier"], 168);
+    assert_eq!(quote.amounts["later"], 334);
+    let mut view = json!({});
+    quote.project(&mut view);
+    assert_eq!(
+        view,
+        json!({"referenceNanoUsd":"502","referenceWindows":[
+            {"requests":1,"referenceNanoUsd":"168"},
+            {"requests":1,"referenceNanoUsd":"334","afterIssuerChange":true}
+        ]})
+    );
+    for id in [first, last] {
+        let mut legacy = across(first, last);
+        legacy.0.get_mut(&id).unwrap()[0].pinned_at_dispatch = false;
+        assert!(legacy.finish(&db, 2).is_none());
+    }
+    for field in ["observed", "received"] {
+        let mut crossing = across(first, last);
+        let old = &mut crossing.0.get_mut(&first).unwrap()[0];
+        if field == "received" {
+            old.received = 200;
+        } else {
+            old.observed = 200;
+        }
+        assert!(crossing.finish(&db, 2).is_none());
+    }
+    // A later signed edition cannot fill a missing boundary version,
+    // even if both used windows still verify independently.
+    source.transfer(200, 19, 1);
+    assert!(
+        db.pricing_snapshot_for_observation("signed:fixture:18", Some(first))
+            .unwrap()
+            .is_verified()
+    );
+    assert!(db.latest_pricing_snapshot().is_verified());
+    assert!(across(first, last).finish(&db, 2).is_none());
+    source.transfer(200, 18, 1);
+    let later = source.successor_price(&mut db, "model", 400, 2, 3);
+    let mut direct = across(first, later);
+    direct.0.get_mut(&later).unwrap()[0].version = "signed:successor:2".into();
+    let second = &mut direct.0.get_mut(&later).unwrap()[0];
+    second.sent = 400;
+    second.received = 401;
+    second.observed = 402;
+    db.conn
+        .execute_batch("DROP TRIGGER usage_pricing_window_no_delete;")
+        .unwrap();
+    db.conn
+        .execute("DELETE FROM usage_pricing_windows WHERE id=?1", [last])
+        .unwrap();
+    assert!(direct.finish(&db, 2).is_none());
+}
+
+#[test]
+fn r1598_unused_boundary_editions_contribute_one_transition_and_no_cost() {
+    let source = TestCatalog::new();
+    let mut db = OrchestrationStore::open_in_memory("intermediate").unwrap();
+    let first = source.publish(&mut db, "model", 100, 18);
+    source.transfer(250, 19, 1);
+    source.publish_changed(&mut db, "model", 200, 19, 999);
+    source.successor_price(&mut db, "model", 250, 1, 777);
+    let last = source.successor_price(&mut db, "model", 300, 2, 3);
+    let rows = || {
+        let mut group = across(first, last);
+        group.0.get_mut(&last).unwrap()[0].version = "signed:successor:2".into();
+        group
+    };
+    let mut view = json!({});
+    rows().finish(&db, 2).unwrap().project(&mut view);
+    assert_eq!(
+        view,
+        json!({"referenceNanoUsd":"502","referenceWindows":[
+            {"requests":1,"referenceNanoUsd":"168"},
+            {"requests":1,"referenceNanoUsd":"334","afterUnusedRefresh":true,"afterIssuerChange":true}
+        ]})
+    );
+    source.transfer(250, 19, 2);
+    assert!(rows().finish(&db, 2).is_none());
+    source.transfer(250, 19, 1);
+    assert_eq!(rows().finish(&db, 2).unwrap().nano, 502);
+    source.revoke();
+    assert!(rows().finish(&db, 2).is_none());
+}

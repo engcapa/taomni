@@ -276,6 +276,9 @@ it("rejects incomplete or mismatched window counts, unexpected fields and altere
     [{ ...earlier, afterUnusedRefresh: true }, later], [earlier, { ...later, afterUnusedRefresh: false }],
     [earlier, { ...later, afterUnusedRefresh: "true" }], [earlier, { ...later, afterUnusedRefresh: null }],
     [earlier, { ...later, afterUnusedRefresh: true, issuer: "private" }],
+    [{ ...earlier, afterIssuerChange: true }, later], [earlier, { ...later, afterIssuerChange: null }],
+    [earlier, { ...later, afterIssuerChange: false }], [earlier, { ...later, afterIssuerChange: 1 }],
+    [earlier, { ...later, afterIssuerChange: true, issuer: "private" }],
   ]) {
     patch({ ...priced, referenceWindows });
     openEvidence();
@@ -475,4 +478,23 @@ it.each(["logged", "unlogged"])("explains a verified unused refresh without a ph
   expect(select("unused-refresh")).toHaveTextContent("本回合没有请求使用这些价格");
   provider("claude-code");
   expect(absent("unused-refresh")).toBeNull();
+});
+
+it.each(["logged", "unlogged"])("shows the issuer change once at the new subtotal on the %s path", async (mode) => {
+  if (mode === "logged") await inspect("handover");
+  else await unlogged("handover");
+  openEvidence();
+  const details = await ready(windows);
+  const parts = details.querySelectorAll("li");
+  expect(parts).toHaveLength(2);
+  expect(parts[0]).not.toHaveTextContent("price issuer");
+  expect(parts[1]).toHaveTextContent("The price issuer changed before this window.");
+  expect(parts[1]).toHaveTextContent("USD 0.000000251");
+  expect(screen.queryByTestId("fleet-login-unused-refresh") !== null).toBe(mode === "unlogged");
+  expect(select(mode === "logged" ? budget : estimateId)).toHaveTextContent(
+    mode === "logged" ? "USD 0.000000001 above" : "The budget hold stays in place");
+  act(() => setLocale("zh-CN"));
+  expect(select("issuer-change")).toHaveTextContent("从这个窗口起，价格由新的签发方提供");
+  act(() => vault.setState({ state: "locked" }));
+  expect(absent("issuer-change")).toBeNull();
 });

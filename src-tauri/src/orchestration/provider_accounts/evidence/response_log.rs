@@ -190,7 +190,7 @@ pub(super) fn checkpoint(
     epoch: u64,
 ) -> Result<()> {
     use sha2::Digest;
-    digest.update(b"taomni.account.responses-pricing.v3\0");
+    digest.update(b"taomni.account.responses-pricing.v4\0");
     digest.update(pricing_authority::authority_version());
     // The signed source and each price window are immutable. The model
     // effect can change independently of the recorded gateway counters.

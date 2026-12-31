@@ -19377,6 +19377,9 @@ controls:
 - id: fleet-login-response-estimate
   selector: '[data-testid="fleet-login-response-estimate"]'
   kind: display
+- id: fleet-login-issuer-change
+  selector: '[data-testid="fleet-login-issuer-change"]'
+  kind: display
 - id: fleet-login-unused-refresh
   selector: '[data-testid="fleet-login-unused-refresh"]'
   kind: display
@@ -26476,6 +26479,8 @@ R217–R220 `TC-AGENT-013`、`TC-AGENT-036` 分别登记私有快照替换、中
 R190–R193 `TC-AGENT-013` 关联实际驻留续租和更换登录的配套 CLI 用例。`TC-AGENT-050`、`TC-AGENT-051`、`TC-AGENT-061` 分别要求独立核对双受众、原审批期限和终端撤权。
 
 R815 的 TC-AGENT-035 R12 要求暂停归档来源的计划后首次读取即显示原限额、已付、预留与未知金额。
+
+R1596–R1600 的 TC-AGENT-344 逐段核对 Codex 价格签发方交接、未用刷新、冻结、实际扣款差和换页清除。发行配置与实际供应商签发须独立验证。
 
 R1536–R1540 的 TC-AGENT-338 由主窗选择 Codex 原登录，检查无日志时单独显示冻结与派发价暂估，单窗口零值、双窗口明细、总额差一纳美元整页拒绝、换页与换户清空。真实签发、网关、Vault 和正式日志另验。
 R1531–R1535 的 TC-AGENT-337 在备份设置中选择重启检查失败的类型，检查原控制、编号空位、摘要、旧版和二次中断的说明。撤回权限模板并检查回焦。Windows 原生权限、代次和回滚另验。

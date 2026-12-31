@@ -12,6 +12,10 @@ use ed25519_dalek::{Signature, VerifyingKey};
 use rusqlite::{OptionalExtension, params};
 use serde::Deserialize;
 
+#[path = "pricing_handover.rs"]
+mod policy;
+use policy::Policy;
+
 const PREFIX: &str = "signed:";
 const DOMAIN: &[u8] = b"taomni.pricing.v1\0";
 
@@ -30,16 +34,21 @@ fn invalid() -> OrchestrationError {
     OrchestrationError::new(ErrorCode::InvalidInput, false, "orch.error.invalidPricing")
 }
 
-fn authority() -> Result<Option<Authority>, OrchestrationError> {
+fn authority() -> Result<Option<Policy>, OrchestrationError> {
     #[cfg(test)]
     if let Some(config) = TEST_PIN.with(|slot| slot.borrow().clone()) {
-        return serde_json::from_str(&config)
-            .map(Some)
-            .map_err(|_| invalid());
+        return Policy::parse(&config).map(Some);
     }
     option_env!("TAOMNI_PRICING_AUTHORITY_JSON")
-        .map(|s| serde_json::from_str(s).map_err(|_| invalid()))
+        .map(Policy::parse)
         .transpose()
+}
+
+pub(super) fn handover_matches(left: (&str, i64), right: (&str, i64)) -> bool {
+    authority()
+        .ok()
+        .flatten()
+        .is_some_and(|policy| policy.joins(left, right))
 }
 
 pub(super) fn authority_version() -> [u8; 32] {
@@ -182,9 +191,11 @@ impl OrchestrationStore {
             return self.atomic(|s| s.publish_price_response(endpoint, body, now));
         }
         let config = authority()?;
-        if let Some(pin) = config.filter(|pin| pin.endpoint == endpoint) {
+        // Even an inactive endpoint stays reserved. Do not parse its
+        // reply as an unsigned operator table when its pin stops applying.
+        if let Some(policy) = config.filter(|config| config.owns(endpoint)) {
             let raw = std::str::from_utf8(body).map_err(|_| invalid())?;
-            let m = verify(&pin, raw, endpoint, now)?;
+            let m = policy.verify(raw, endpoint, now)?;
             let version = m.version();
             let last: Option<(i64, String)> = self
                 .conn
@@ -236,7 +247,8 @@ impl OrchestrationStore {
         rates: &[ModelPriceRate],
         fetched: i64,
     ) -> Option<i64> {
-        let pin = authority().ok()??;
+        let policy = authority().ok()??;
+        let pin = policy.pin(fetched);
         let (raw, sequence): (String, i64) = self
             .conn
             .query_row(
@@ -247,7 +259,7 @@ impl OrchestrationStore {
             )
             .optional()
             .ok()??;
-        let m = verify(&pin, &raw, &pin.endpoint, fetched).ok()?;
+        let m = policy.verify(&raw, &pin.endpoint, fetched).ok()?;
         (m.sequence == sequence && m.version() == version && m.rates == rates)
             .then_some(m.valid_until_ms)
     }

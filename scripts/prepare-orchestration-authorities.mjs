@@ -29,6 +29,38 @@ function authority(pin, counter, extras) {
     /^[0-9a-fA-F]{64}$/.test(pin.publicKeyHex) && !/^0+$/.test(pin.publicKeyHex));
 }
 
+function pricePin(pricing) {
+  authority(pricing, "minimumSequence", ["endpoint"]);
+  requireValid(/^[a-zA-Z0-9_-]+$/.test(pricing.issuer));
+  const endpoint = pricing.endpoint;
+  requireValid(typeof endpoint === "string" && /^[!-~]+$/.test(endpoint) &&
+    !/[?#]/.test(endpoint) && URL.canParse(endpoint));
+  const url = new URL(endpoint);
+  requireValid(url.protocol === "https:" && url.href === endpoint &&
+    !url.username && !url.password && url.hostname);
+}
+
+function validatePricing(pricing) {
+  if (pricing === null) return false;
+  if (typeof pricing !== "object" || !Object.hasOwn(pricing, "previous")) {
+    pricePin(pricing);
+    return !pricing.revoked;
+  }
+  exact(pricing, ["previous", "next", "switchAtMs", "previousLastSequence", "nextFirstSequence"]);
+  const { previous, next, switchAtMs, previousLastSequence, nextFirstSequence } = pricing;
+  pricePin(previous);
+  pricePin(next);
+  requireValid(previous.issuer !== next.issuer &&
+    previous.publicKeyHex.toLowerCase() !== next.publicKeyHex.toLowerCase());
+  for (const field of [switchAtMs, previousLastSequence, nextFirstSequence]) {
+    requireValid(Number.isSafeInteger(field) && field > 0);
+  }
+  requireValid(previousLastSequence >= previous.minimumSequence);
+  // A later release may raise the successor's floor and invalidate the
+  // original handover. Never move the boundary to the new floor.
+  return !previous.revoked || !next.revoked;
+}
+
 export function prepare(raw, env) {
   requireValid(!Object.keys(env).some((key) =>
     [pricingEnv, billingEnv].includes(key.toUpperCase())));
@@ -43,16 +75,7 @@ export function prepare(raw, env) {
   requireValid(raw.replaceAll("\r\n", "\n").trim() === JSON.stringify(config, null, 2));
   exact(config, ["pricing", "billing"]);
   const { pricing, billing } = config;
-  if (pricing !== null) {
-    authority(pricing, "minimumSequence", ["endpoint"]);
-    requireValid(/^[a-zA-Z0-9_-]+$/.test(pricing.issuer));
-    const endpoint = pricing.endpoint;
-    requireValid(typeof endpoint === "string" && /^[!-~]+$/.test(endpoint) &&
-      !/[?#]/.test(endpoint) && URL.canParse(endpoint));
-    const url = new URL(endpoint);
-    requireValid(url.protocol === "https:" && url.href === endpoint &&
-      !url.username && !url.password && url.hostname);
-  }
+  const pricingActive = validatePricing(pricing);
   requireValid(Array.isArray(billing));
   const keys = new Set();
   for (const pin of billing) {
@@ -78,7 +101,7 @@ export function prepare(raw, env) {
   const lines = [];
   if (pricing) lines.push(pricingEnv + "=" + JSON.stringify(pricing));
   if (billing.length) lines.push(billingEnv + "=" + JSON.stringify(billing));
-  return { digest, lines, pricingActive: pricing?.revoked === false,
+  return { digest, lines, pricingActive,
     billingActive: billing.filter((pin) => !pin.revoked).length };
 }
 

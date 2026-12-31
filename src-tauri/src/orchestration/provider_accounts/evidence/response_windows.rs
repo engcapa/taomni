@@ -54,13 +54,12 @@ impl Windows {
         // Legacy logs cannot prove the original dispatch window. Keep their
         // adjacent-only rule. Every request crossing unused refreshes must
         // carry its own dispatch-time pin, even when that price is unchanged.
-        if distance + 1 != self.0.len() as i64
-            && self
-                .0
-                .values()
-                .flatten()
-                .any(|request| !request.pinned_at_dispatch)
-        {
+        let all_pinned = self
+            .0
+            .values()
+            .flatten()
+            .all(|request| request.pinned_at_dispatch);
+        if distance + 1 != self.0.len() as i64 && !all_pinned {
             return None;
         }
         let mut quote = Quote::default();
@@ -74,9 +73,10 @@ impl Windows {
             )
             .ok()?;
         let mut previous_start = None;
-        let mut issuer = None;
+        let mut issuer: Option<String> = None;
         let mut sequence = 0;
         let mut after_refresh = false;
+        let mut after_handover = false;
         // The local journal is append-only. Look up each exact ID rather
         // than filtering out unsigned or absent editions in a range query.
         for id in first..=last {
@@ -85,8 +85,6 @@ impl Windows {
                 .ok()?;
             if !pricing_authority::signed(&version)
                 || serial < 1
-                || serial < sequence
-                || issuer.as_ref().is_some_and(|s| s != &source)
                 || previous_start
                     .is_some_and(|prior| start <= prior || start <= quote.observed_through)
             {
@@ -101,6 +99,26 @@ impl Windows {
                 || !snapshot.valid_at(start)
             {
                 return None;
+            }
+            if let Some(prior) = issuer.as_deref() {
+                if prior == source {
+                    if serial < sequence {
+                        return None;
+                    }
+                } else {
+                    // Sequences are issuer-local. Even two adjacent used
+                    // windows require original pins and the exact directed
+                    // boundary pair from the release, in journal order.
+                    if !all_pinned
+                        || !pricing_authority::handover_matches(
+                            (prior, sequence),
+                            (&source, serial),
+                        )
+                    {
+                        return None;
+                    }
+                    after_handover = true;
+                }
             }
             previous_start = Some(start);
             issuer = Some(source);
@@ -137,8 +155,10 @@ impl Windows {
                 count,
                 subtotal,
                 after_refresh,
+                after_handover,
             });
             after_refresh = false;
+            after_handover = false;
         }
         (quote.amounts.len() == expected).then_some(quote)
     }
@@ -184,6 +204,7 @@ pub(super) struct Part {
     count: usize,
     subtotal: u128,
     after_refresh: bool,
+    after_handover: bool,
 }
 
 impl Quote {
@@ -202,6 +223,9 @@ impl Quote {
                         });
                         if part.after_refresh {
                             row["afterUnusedRefresh"] = json!(true);
+                        }
+                        if part.after_handover {
+                            row["afterIssuerChange"] = json!(true);
                         }
                         row
                     })

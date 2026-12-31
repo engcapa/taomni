@@ -295,3 +295,6 @@ fn r1491_reference_can_be_reloaded_only_for_the_original_public_key_and_observat
 
 #[path = "response_price_gap_tests.rs"]
 mod calendar;
+
+#[path = "pricing_handover_tests.rs"]
+mod handover;

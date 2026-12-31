@@ -108,3 +108,53 @@ test("automatic challenge release requires a separate typed issuer permission", 
     assert.throws(() => prepare(pin({ canRequestDelivery: value }), {}));
   }
 });
+
+// Two separately pinned reference feeds. The sequence counter belongs to
+// an issuer and may legitimately restart after the signed handover.
+const handover = {
+  previous: price, next: { ...price, issuer: "successor", keyId: "second", minimumSequence: 1,
+    publicKeyHex: "cd".repeat(32), endpoint: "https://next.example.invalid/prices" },
+  switchAtMs: 2345678, previousLastSequence: 18, nextFirstSequence: 1,
+};
+
+test("a planned price handover binds both feeds, time and boundary editions to the build", () => {
+  const plan = (pricing) => prepare(format({ ...empty, pricing }), {});
+  const expected = plan(handover);
+  assert.equal(expected.pricingActive, true);
+  assert.deepEqual(expected.lines, ["TAOMNI_PRICING_AUTHORITY_JSON=" + JSON.stringify(handover)]);
+  const reversed = { previous: handover.next, next: price };
+  for (const patch of [reversed, { switchAtMs: handover.switchAtMs + 1 },
+    { previousLastSequence: 17 }, { nextFirstSequence: 2 },
+    { previous: { ...price, revoked: true } }, { next: { ...handover.next, minimumSequence: 2 } },
+    { next: { ...handover.next, endpoint: price.endpoint } }]) {
+    const changed = { ...handover, ...patch };
+    assert.notEqual(plan(changed).digest, expected.digest);
+    assert.throws(() => release(format({ ...empty, pricing: changed }), "--build", {
+      ...source, EXPECTED_AUTHORITY_IDENTITY: source.GITHUB_SHA + "-" + expected.digest,
+    }, () => assert.fail("must not write a changed pin")), /Invalid orchestration authority/);
+  }
+  const disabled = plan({ ...handover, previous: { ...price, revoked: true },
+    next: { ...handover.next, revoked: true } });
+  assert.equal(disabled.pricingActive, false);
+  assert.equal(disabled.lines.length, 1);
+});
+
+test("ambiguous authority transfers fail before exporting either anchor", () => {
+  const invalid = (patch) => assert.throws(() => prepare(format({
+    ...empty, pricing: { ...handover, ...patch },
+  }), {}), { message: "Invalid orchestration authority configuration" });
+  for (const field of ["switchAtMs", "previousLastSequence", "nextFirstSequence"]) {
+    for (const bad of [undefined, null, -1, 0, "1", 1.5, Number.MAX_SAFE_INTEGER + 1]) invalid({ [field]: bad });
+  }
+  for (const field of ["previous", "next"]) {
+    for (const bad of [null, [], undefined, { ...handover[field], nested: "private" },
+      { ...handover[field], revoked: "no" }, { ...handover[field], endpoint: "http://localhost/" },
+      { ...handover[field], keyId: "" }, { ...handover[field], issuer: "non:canonical" }]) {
+      invalid({ [field]: bad });
+    }
+  }
+  invalid({ previousLastSequence: 1 });
+  invalid({ next: { ...handover.next, issuer: price.issuer } });
+  invalid({ next: { ...handover.next, publicKeyHex: price.publicKeyHex.toUpperCase() } });
+  invalid({ extra: "unapproved" });
+});
