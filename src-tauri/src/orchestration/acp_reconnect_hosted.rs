@@ -50,6 +50,15 @@ async fn orchestration_native_acp_replays_closed_descendants_before_resuming_liv
     cases(Scenario::TreeHistory).await;
 }
 
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+#[ignore = "Hosted Linux with every former child retired before the original process exits"]
+async fn orchestration_native_acp_verifies_all_retired_children_before_direct_controls() {
+    cases(Scenario::RootHistory).await;
+}
+
+#[path = "acp_reconnect_hosted_tree.rs"]
+mod hosted_tree;
+
 #[derive(Clone, Copy)]
 enum Scenario {
     Foreground,
@@ -57,12 +66,21 @@ enum Scenario {
     History,
     Tree,
     TreeHistory,
+    RootHistory,
 }
 
 async fn cases(mode: Scenario) {
     let background = !matches!(mode, Scenario::Foreground);
-    let tree = matches!(mode, Scenario::Tree | Scenario::TreeHistory);
-    let archive = matches!(mode, Scenario::TreeHistory);
+    let root_only = matches!(mode, Scenario::RootHistory);
+    let archive = root_only || matches!(mode, Scenario::TreeHistory);
+    let tree = archive || matches!(mode, Scenario::Tree);
+    let expected_items = if root_only {
+        2
+    } else if tree {
+        6
+    } else {
+        3
+    };
     assert_eq!(
         acp_peer::Pin::configured()
             .unwrap()
@@ -149,44 +167,7 @@ async fn cases(mode: Scenario) {
                         project_id: project.into(),
                         lead_agent: "acp-v2".into(),
                         base_ref: "main".into(),
-                        objective: if archive {
-                            match (followup, bad_replay) {
-                                (true, true) => "RESIDENT_ARCHIVED_TREE_BACKGROUND_DRIFT",
-                                (true, false) => "RESIDENT_ARCHIVED_TREE_BACKGROUND",
-                                (false, true) => "ARCHIVED_TREE_BACKGROUND_DRIFT",
-                                (false, false) => "ARCHIVED_TREE_BACKGROUND",
-                            }
-                        } else if tree {
-                            match (followup, bad_replay) {
-                                (true, true) => "RESIDENT_TREE_BACKGROUND_DRIFT",
-                                (true, false) => "RESIDENT_TREE_BACKGROUND",
-                                (false, true) => "TREE_BACKGROUND_DRIFT",
-                                (false, false) => "TREE_BACKGROUND",
-                            }
-                        } else if history {
-                            match (followup, bad_replay) {
-                                (true, true) => "RESIDENT_HISTORY_BACKGROUND_DRIFT",
-                                (true, false) => "RESIDENT_HISTORY_BACKGROUND",
-                                (false, true) => "HISTORY_BACKGROUND_DRIFT",
-                                (false, false) => "HISTORY_BACKGROUND",
-                            }
-                        } else if background {
-                            match (followup, bad_replay) {
-                                (true, true) => "RESIDENT_BACKGROUND_DRIFT",
-                                (true, false) => "RESIDENT_BACKGROUND",
-                                (false, true) => "BACKGROUND_DRIFT",
-                                (false, false) => "BACKGROUND",
-                            }
-                        } else if followup && bad_replay {
-                            "RESIDENT_FAIL_REPLAY"
-                        } else if followup {
-                            "RESIDENT_SECOND"
-                        } else if bad_replay {
-                            "FAIL_REPLAY"
-                        } else {
-                            "reconnect"
-                        }
-                        .into(),
+                        objective: mode.objective(followup, bad_replay),
                         policy_ref: None,
                     },
                     now_ms(),
@@ -273,7 +254,12 @@ async fn cases(mode: Scenario) {
             until(|| snapshot()["acpInterruption"] == "available").await;
             assert!(home.join("second").exists());
         }
-        let counts = json!({"reported":true,"terminals":1,"toolCalls":1,"subagents":1,"other":0});
+        let full_tree =
+            json!({"reported":true,"terminals":1,"toolCalls":1,"subagents":1,"other":0});
+        let mut counts = full_tree.clone();
+        if root_only {
+            counts["subagents"] = json!(0);
+        }
         if background {
             fs::write(home.join("hold-background"), "").unwrap();
             if archive {
@@ -284,6 +270,12 @@ async fn cases(mode: Scenario) {
                 assert_eq!(initial["items"].as_array().unwrap().len(), 10);
                 assert!(initial["tree"].is_null());
                 fs::write(home.join("retire-background"), "").unwrap();
+                if root_only {
+                    until(|| snapshot()["acpBackground"] == full_tree).await;
+                    let active = review(Value::Null).await.unwrap();
+                    assert_eq!(active["items"].as_array().unwrap().len(), 6);
+                    fs::write(home.join("retire-children"), "").unwrap();
+                }
             }
             if history {
                 let full =
@@ -302,10 +294,7 @@ async fn cases(mode: Scenario) {
         }
         let prior = review(Value::Null).await.unwrap();
         if background {
-            assert_eq!(
-                prior["items"].as_array().unwrap().len(),
-                if tree { 6 } else { 3 }
-            );
+            assert_eq!(prior["items"].as_array().unwrap().len(), expected_items);
             assert!(prior["tree"].is_null());
             assert!(snapshot()["acpRecoveredTree"].is_null());
             assert_eq!(
@@ -343,7 +332,7 @@ async fn cases(mode: Scenario) {
                 service.store_guard().unwrap().active_slot_count().unwrap(),
                 1
             );
-            let decision = |value: &Value| json!({"review":value["review"],"confirmed":true,"ordinal":if tree {5}else{1}});
+            let decision = |value: &Value| json!({"review":value["review"],"confirmed":true,"ordinal":if tree && !root_only {5}else{1}});
             assert!(review(decision(&prior)).await.is_err());
             let fresh = timeout(Duration::from_secs(5), async {
                 loop {
@@ -386,34 +375,8 @@ async fn cases(mode: Scenario) {
                 assert!(observer.tasks[0]["acpLastBackground"].is_null());
                 drop(stale);
                 assert_eq!(snapshot()["acpRecovery"], "reconnected");
-                assert_eq!(
-                    fresh["items"].as_array().unwrap().len(),
-                    if tree { 6 } else { 3 }
-                );
-                if tree {
-                    let summary = snapshot()["acpRecoveredTree"].clone();
-                    if archive {
-                        let closed = json!({"originalLevels":3,
-                            "total":{"reported":true,"terminals":2,"toolCalls":1,"subagents":1,"other":0},
-                            "root":{"reported":true,"terminals":1,"toolCalls":0,"subagents":0,"other":0}});
-                        assert_eq!(summary["closed"], closed);
-                        assert_eq!(fresh["tree"]["closed"], closed);
-                        assert_eq!(summary["version"], 2);
-                        assert_eq!(fresh["tree"]["version"], 2);
-                    }
-                    assert_eq!(summary["levels"], 2);
-                    assert_eq!(summary["root"], counts);
-                    assert_eq!(
-                        summary["total"],
-                        json!({"reported":true,"terminals":2,"toolCalls":2,"subagents":2,"other":0})
-                    );
-                    assert_eq!(fresh["tree"]["nodes"][3]["parent"], 3);
-                    assert_eq!(fresh["tree"]["nodes"][4]["parent"], 4);
-                    assert_eq!(fresh["items"][4]["kind"], "terminal");
-                } else {
-                    assert!(snapshot()["acpRecoveredTree"].is_null());
-                    assert!(fresh["tree"].is_null());
-                }
+                assert_eq!(fresh["items"].as_array().unwrap().len(), expected_items);
+                mode.verify_tree(&snapshot(), &fresh, &counts);
                 assert_eq!(fresh["items"][0]["kind"], "terminal");
                 assert_eq!(fresh["items"][0]["ordinal"], 1);
                 if history {
@@ -435,7 +398,7 @@ async fn cases(mode: Scenario) {
                     service.store_guard().unwrap().active_slot_count().unwrap(),
                     1
                 );
-                if tree {
+                if tree && !root_only {
                     fs::write(home.join("hold-descendants"), "").unwrap();
                     let branch = timeout(Duration::from_secs(5), async {
                         loop {

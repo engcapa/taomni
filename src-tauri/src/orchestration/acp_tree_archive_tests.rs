@@ -345,3 +345,5 @@ fn r471_history_opt_in_preserves_a_fully_live_tree_with_no_invented_completed_ob
 
 #[path = "acp_tree_archive_rejection_tests.rs"]
 mod rejection;
+#[path = "acp_tree_root_tests.rs"]
+mod root_history;

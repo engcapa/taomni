@@ -1,5 +1,7 @@
 //! Stable count-only receipts. Version one is the unchanged all-live tree.
 //! Version two keeps closed objects separate from all actionable work.
+//! Version three preserves the original hierarchy when the last child
+//! has exited but directly owned tools or terminals still hold the slot.
 use super::AcpActivity;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
@@ -87,13 +89,25 @@ impl AcpTreeSummary {
         let Some(closed) = self.closed else {
             return self.version == 1;
         };
-        if self.version != 2
+        // The live root has no descendants in v3. At least one complete
+        // branch was removed directly from it, and all of those children
+        // must still be accounted for in the original topology.
+        let supported = match self.version {
+            2 => self.levels > 0,
+            3 => {
+                self.levels == 0
+                    && self.root.subagents == 0
+                    && closed.root.subagents > 0
+                    && closed.original_levels > 0
+            }
+            _ => false,
+        };
+        if !supported
             || !closed.total.reported
             || !fits(closed.root, closed.total)
             || closed.root.reported != (size(closed.root) > 0)
             || size(closed.total) == 0
             || size(closed.total) + size(self.total) > 32
-            || self.levels == 0
             || self.levels > closed.original_levels
             || u32::from(closed.original_levels - self.levels) > closed.total.subagents
         {

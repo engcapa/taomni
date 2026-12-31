@@ -35,7 +35,7 @@ export interface AcpTreeArchive {
 }
 
 export interface AcpTreeSummary {
-  version: 1 | 2;
+  version: 1 | 2 | 3;
   closed?: AcpTreeArchive;
   levels: number;
   root: AcpCounts;
@@ -47,7 +47,7 @@ export interface AcpTreeNode extends Omit<AcpItem, "attempted"> {
 }
 
 export interface AcpTreeView {
-  version: 1 | 2;
+  version: 1 | 2 | 3;
   closed?: AcpTreeArchive;
   nodes: AcpTreeNode[];
 }
@@ -94,7 +94,12 @@ export function validTreeSummary(summary: AcpTreeSummary, live: AcpCounts) {
   const { levels, root, total, closed } = summary;
   if (!topology(root, total, levels) || !categories.every((k) => live[k] <= root[k])) return false;
   if (summary.version === 1) return Object.keys(summary).length === 4 && !("closed" in summary);
-  return summary.version === 2 && Object.keys(summary).length === 5 && levels > 0
+  // A retained tree with only direct work still needs every closed
+  // child. It cannot use a flat history or a v2 mixed-tree receipt.
+  const supported = (summary.version === 2 && levels > 0)
+    || (summary.version === 3 && levels === 0 && root.subagents === 0
+      && !!closed?.root && closed.root.subagents > 0 && closed.originalLevels > 0);
+  return supported && Object.keys(summary).length === 5
     && !!closed && Object.keys(closed).length === 3 && validCounts(closed.root, true) && validCounts(closed.total)
     && categories.every((k) => closed.root[k] <= closed.total[k]) && closed.originalLevels >= levels
     && closed.originalLevels - levels <= closed.total.subagents

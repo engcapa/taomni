@@ -218,6 +218,24 @@ export function acpControlFixture(args: Record<string, unknown>, generation: str
     && request?.generation === generation && request.taskId === "T-142" && request.dispatchId === "disp-142"
     && request.answer === undefined && request.foreground === undefined) {
     const treeHistory = params.get("backgroundTreeHistoryResume") === "1";
+    if (treeHistory && params.get("retiredChildren") === "1") {
+      const direct = [
+        { ordinal: 1, kind: "terminal", parent: 0, mode: "ready" },
+        { ordinal: 2, kind: "toolCall", parent: 0, mode: "ready" },
+      ];
+      return { generation, taskId: request.taskId, dispatchId: request.dispatchId, status: "available",
+        review: crypto.randomUUID(), expiresAtMs: Date.now() + 60_000,
+        tree: {
+          version: params.get("badTree") === "1" ? 2 : 3,
+          nodes: direct,
+          closed: {
+            originalLevels: 3, root: { reported: true, terminals: 1, toolCalls: 0, subagents: 1, other: 0 },
+            total: { reported: true, terminals: params.get("badArchive") === "1" ? 2 : 3, toolCalls: 2, subagents: 3, other: 0 },
+          },
+        },
+        items: direct.map(({ ordinal, kind, parent }) => ({ ordinal, kind, parent, attempted: false })),
+      };
+    }
     const nodes = [
       { ordinal: 1, kind: "terminal", parent: 0, mode: "ready" },
       { ordinal: 2, kind: "toolCall", parent: 0, mode: "ready" },

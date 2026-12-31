@@ -1,6 +1,9 @@
 //! One registration binds both the direct and descendant history to the
 //! actual read-only dispatch. Counts never grant a control by themselves.
 use super::*;
+
+#[path = "acp_tree_root_record_tests.rs"]
+mod root_history;
 use crate::orchestration::acp_activity::AcpTreeArchive;
 
 fn combined(with_root: bool) -> AcpTreeSummary {

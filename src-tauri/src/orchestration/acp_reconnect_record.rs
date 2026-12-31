@@ -79,7 +79,12 @@ impl Binding {
                 now,
             )?;
             if let Some(summary) = self.closed_tree {
-                json!(["acp.tree-history.v2", evidence, grant, summary]).to_string()
+                let scope = match summary.version {
+                    2 => "acp.tree-history.v2",
+                    3 => "acp.tree-history.v3",
+                    _ => return Err(stale()),
+                };
+                json!([scope, evidence, grant, summary]).to_string()
             } else {
                 json!(["acp.tree.v1", evidence, grant]).to_string()
             }

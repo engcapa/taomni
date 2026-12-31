@@ -91,9 +91,13 @@ ANCESTRY = [dict(type="subagent", sessionId=NESTED)]
 INNER = [dict(type="terminal", terminalId=DEEP_TERM), dict(type="tool_call", toolCallId=DEEP_TOOL)]
 
 
-def tree_root():
+def direct_items():
     update("terminal_update", terminalId="private-terminal", capabilities=CANCEL)
     update("tool_call_update", toolCallId="private-tool", status="in_progress", capabilities=CANCEL)
+
+
+def tree_root():
+    direct_items()
     update("subagent_update", sessionId=PARENT, capabilities=CANCEL, state=dict(state="running", background=ANCESTRY))
 
 
@@ -192,6 +196,46 @@ def tree_idle(background):
     update("subagent_update", session=PARENT, sessionId=NESTED, state=report)
 
 
+def close_deep_leaves():
+    update("terminal_update", session=NESTED, terminalId=DEEP_TERM, exitStatus=dict(exitCode=0))
+    update("tool_call_update", session=NESTED, toolCallId=DEEP_TOOL, status="completed")
+
+
+def retire_all_children():
+    wait_for(home / "retire-children")
+    close_deep_leaves()
+    tree_idle([])
+    update("state_update", session=PARENT, **EMPTY)
+    update("subagent_update", sessionId=PARENT, state=EMPTY)
+    direct_report()
+
+
+def direct_report():
+    update("state_update", state="idle", stopReason="end_turn", background=[
+        dict(type="terminal", terminalId="private-terminal"),
+        dict(type="tool_call", toolCallId="private-tool"),
+    ])
+
+
+def replay_all_children(drift):
+    # No retired identifier ever appears in a new live list, even when
+    # the owner's terminal and tool are still waiting at the root.
+    direct_items()
+    update("user_message", session=PARENT, messageId="parent-turn")
+    tree_branch(complete=True)
+    update("subagent_update", session=PARENT, sessionId=NESTED, state=EMPTY)
+    update("replay_complete", session=PARENT)
+    update("state_update", session=PARENT, **EMPTY)
+    update("user_message", session=NESTED, messageId="deep-turn")
+    tree_leaves()
+    close_deep_leaves()
+    older_items(resume=True)
+    update("replay_complete", session=NESTED)
+    update("state_update", session=NESTED, **EMPTY)
+    older_child(resume=True, drift=drift)
+    direct_report()
+
+
 def wait_for(path):
     deadline = time.monotonic() + 30
     while not path.exists():
@@ -248,6 +292,9 @@ if not first.exists():
             if archived:
                 (home / "archived").touch(exist_ok=False)
             tree_live(archived=archived)
+            if "ROOT_ARCHIVED_TREE_BACKGROUND" in json.dumps(content):
+                (home / "retired-children").touch(exist_ok=False)
+                retire_all_children()
         else:
             running_background(mixed=mixed)
     wait_for(home / "disconnect")
@@ -268,6 +315,8 @@ if (home / "second").exists():
 mixed = (home / "history").exists()
 tree = (home / "tree").exists()
 archived = (home / "archived").exists()
+direct_only = (home / "retired-children").exists()
+assert not direct_only or (tree and archived and not mixed)
 drift = background.exists() and background.read_text(encoding="utf-8") == "drift"
 if mixed:
     open_history(resume=True)
@@ -277,13 +326,17 @@ if tree:
         update("terminal_update", terminalId=OLD_ROOT, capabilities=CANCEL)
         update("terminal_update", terminalId=OLD_ROOT, exitStatus=dict(exitCode=0))
     tree_root()
+    if direct_only:
+        update("subagent_update", sessionId=PARENT, state=EMPTY)
 update("replay_complete")
 if mixed:
     verify_history_child()
 if identity == "other":
     raise SystemExit(0)
 if background.exists():
-    if tree:
+    if direct_only:
+        replay_all_children(drift)
+    elif tree:
         tree_live(resume=True, drift=drift, archived=archived)
     else:
         running_background(resume=True, drift=drift and not mixed, mixed=mixed)
@@ -296,25 +349,25 @@ if background.exists():
             assert json.loads(line)["method"] == "session/close"
         raise SystemExit(0)
     cancel = receive("terminal/cancel")
-    if tree:
+    if tree and not direct_only:
         assert cancel["params"] == {"sessionId": NESTED, "terminalId": DEEP_TERM}
     else:
         assert cancel["params"] == {"sessionId": "session-qa", "terminalId": "private-terminal"}
     send(id=cancel["id"], result={})
-    if tree:
+    if tree and not direct_only:
         wait_for(home / "hold-descendants")
         tree_idle(INNER)
     wait_for(home / "finish-background")
-    if tree:
-        update("terminal_update", session=NESTED, terminalId=DEEP_TERM, exitStatus=dict(exitCode=0))
-        update("tool_call_update", session=NESTED, toolCallId=DEEP_TOOL, status="completed")
+    if tree and not direct_only:
+        close_deep_leaves()
         tree_idle([])
     update("terminal_update", terminalId="private-terminal", exitStatus=dict(exitCode=0))
     update("tool_call_update", toolCallId="private-tool", status="completed")
     stopped = dict(state="idle", stopReason="end_turn", background=[])
-    root_child = PARENT if tree else "private-child"
-    update("state_update", session=root_child, **stopped)
-    update("subagent_update", sessionId=root_child, state=stopped)
+    if not direct_only:
+        root_child = PARENT if tree else "private-child"
+        update("state_update", session=root_child, **stopped)
+        update("subagent_update", sessionId=root_child, state=stopped)
     update("state_update", **stopped)
 else:
     update("state_update", state="running", background=[])

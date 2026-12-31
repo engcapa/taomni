@@ -101,6 +101,7 @@ export function subscriptionFixture(
   const mixed = backgroundResume && new URLSearchParams(location.search).get("backgroundHistoryResume") === "1";
   const tree = backgroundResume && !mixed && new URLSearchParams(location.search).get("backgroundTreeResume") === "1";
   const treeHistory = tree && new URLSearchParams(location.search).get("backgroundTreeHistoryResume") === "1";
+  const directTree = treeHistory && new URLSearchParams(location.search).get("retiredChildren") === "1";
   const resident = recovery && new URLSearchParams(location.search).get("resident") === "1";
   const link = fixture === "public-link";
   const document = link || fixture === "public-document";
@@ -395,7 +396,7 @@ export function subscriptionFixture(
           activeDispatchId: task.activeDispatchId ?? "disp-143", slotHeld: true, requestedScope: ["worktree:read"],
           acpRecovery: task.id === "T-141" ? "reconnecting" as const : task.id === "T-142" ? "reconnected" as const : "unverified" as const,
           ...(task.id === "T-142" ? backgroundResume
-            ? { acpBackground: { reported: true, terminals: 1, toolCalls: 1, subagents: 1, other: 0 },
+            ? directTree ? directTreeFixture() : { acpBackground: { reported: true, terminals: 1, toolCalls: 1, subagents: 1, other: 0 },
               ...(tree ? { acpRecoveredTree: {
                 version: treeHistory ? 2 as const : 1 as const, levels: 2,
                 ...(treeHistory ? { closed: {
@@ -519,4 +520,18 @@ export function directoryFixture(params: Record<string, unknown>, requestId: str
     action: "fs.list", runId: params.runId, taskId: params.taskId, dispatchId: params.dispatchId, path, offset,
     review, nextOffset: offset === 0 && entries.length > 32 ? 32 : null, entries: entries.slice(offset, offset + 32),
   } };
+}
+
+function directTreeFixture() {
+  const direct = { reported: true, terminals: 1, toolCalls: 1, subagents: 0, other: 0 };
+  return {
+    acpBackground: direct,
+    acpRecoveredTree: {
+      version: 3 as const, levels: 0, root: direct, total: direct,
+      closed: {
+        originalLevels: 3, root: { ...direct, toolCalls: 0, subagents: 1 },
+        total: { ...direct, terminals: 3, toolCalls: 2, subagents: 3 },
+      },
+    },
+  };
 }

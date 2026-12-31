@@ -63,8 +63,8 @@ export function FleetAcpControl({ task }: { task: OrchestrationTask }) {
   const locked = useVaultStore((s) => s.state === "locked" || s.transitionPending || s.requiresUnlock);
   const session = context(task);
   if (task.acpRecoveredHistory !== undefined && !history) return null;
-  if (task.acpRecoveredTree !== undefined && !tree) return null;
-  if (task.acpRecoveredTree?.version === 2 && !mixed) return null;
+  if (task.acpRecoveredTree !== undefined && (!tree || history)) return null;
+  if (task.acpRecoveredTree?.closed && !mixed) return null;
   if (!owner || !peer || locked || !session || !generation || !task.activeDispatchId) return null;
   return <Control key={JSON.stringify([generation, session, epoch, peer])} epoch={epoch} session={session} peer={peer}
     target={{ generation, taskId: task.id, dispatchId: task.activeDispatchId }} />;
@@ -104,8 +104,8 @@ function Control({ target, epoch, session, peer }: Props) {
     const state = useOrchestrationStore.getState();
     const vault = useVaultStore.getState();
     const task = state.tasks.find((row) => row.id === target.taskId);
-    if (task?.acpRecoveredTree?.version === 2 && (!state.acpV2Peer?.backgroundTreeHistoryResume
-      || !state.acpV2Peer.backgroundTreeResume || state.acpV2Peer.backgroundHistoryResume)) return false;
+    if (task?.acpRecoveredTree && (!state.acpV2Peer?.backgroundTreeResume || state.acpV2Peer.backgroundHistoryResume
+      || (task.acpRecoveredTree.closed && !state.acpV2Peer.backgroundTreeHistoryResume))) return false;
     return active.current && vault.state !== "locked" && !vault.transitionPending && !vault.requiresUnlock
       && vault.securityEpoch === epoch && state.generation === target.generation && state.connected
       && state.windowLabel === "main" && state.capabilities.includes("acp.cancel") && state.acpV2Peer?.peerRef === peer

@@ -122,7 +122,10 @@ impl Tree {
         if let Some(record) = &closed {
             let counts = self.validate_archive(source, record, &mut messages)?;
             if initial {
-                summary.version = 2;
+                // Never collapse a formerly nested tree into an unmarked
+                // direct-only recovery. Every removed owner still owes a
+                // message, a barrier and an exact terminal outcome.
+                summary.version = if summary.levels == 0 { 3 } else { 2 };
                 summary.closed = Some(counts);
             }
         }

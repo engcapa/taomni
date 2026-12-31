@@ -157,7 +157,8 @@ impl OrchestrationStore {
                     'dispatch.acp_reconnected','dispatch.acp_reconnect_failed'))
              SELECT id,epoch,seq,projection_json,
                 (SELECT count(*) FROM registrations),
-                (SELECT min(seq) FROM registrations WHERE event_type='dispatch.acp_reconnecting'),
+                (SELECT min(seq) FROM registrations WHERE event_type='dispatch.acp_reconnecting'
+                    AND projection_json='null'),
                 (SELECT min(seq) FROM registrations WHERE event_type='dispatch.acp_reconnected'),
                 (SELECT projection_json FROM registrations WHERE event_type='dispatch.acp_reconnected')
              FROM registrations WHERE event_type=?3 ORDER BY seq DESC LIMIT 1",
