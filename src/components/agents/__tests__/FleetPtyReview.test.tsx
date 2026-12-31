@@ -63,6 +63,7 @@ it("reviews an exact text snapshot and never sends the prompt on Escape or witho
   expect(control("prompt")).toHaveTextContent("Explain the public example");
   expect(control("size")).toHaveTextContent("123 bytes");
   expect(control("size")).toHaveTextContent("Status hints 1");
+  expect(query("shell-hint")).toBeNull();
   expect(query("accept")).toBeNull();
   control("send").focus();
   fireEvent.click(control("send"));
@@ -136,6 +137,55 @@ it("keeps OS write, exit and the human report distinct", async () => {
   await act(async () => { fireEvent.click(screen.getByTestId("confirm-dialog-confirm")); });
   expect(control("status")).toHaveTextContent("Waiting for settlement");
   expect(actions().at(-1)?.[1].request.answer).toEqual({ action: "accept", confirmed: true, review: base.review });
+});
+
+it("keeps the program's command-end signal separate from a supervised exit and clears it on lock", async () => {
+  window.history.replaceState({}, "", "/?fleetFixture=pty-review&shellHint=1");
+  await read();
+  expect(control("shell-hint")).toHaveTextContent("Last recognized shell hint (1) · command ended");
+  expect(control("shell-hint")).toHaveTextContent("cannot confirm readiness for input or process exit");
+  expect(control("status")).toHaveTextContent("Waiting for you");
+  expect(control("status")).toHaveAccessibleDescription(control("shell-hint").textContent ?? "");
+  expect(query("accept")).toBeNull();
+  expect(query("fail")).toBeNull();
+  expect(actions()).toHaveLength(1);
+  expect(JSON.stringify(fleet.getState())).not.toContain("commandEnd");
+  act(() => setLocale("zh-CN"));
+  expect(control("shell-hint")).toHaveTextContent("第 1 条）· 命令结束");
+  expect(control("shell-hint")).toHaveTextContent("未经核实");
+  act(() => vault.setState({ transitionPending: true }));
+  expect(query("shell-hint")).toBeNull();
+  expect(query("send")).toBeNull();
+  expect(actions()).toHaveLength(1);
+});
+
+it("names only fixed phases and drops the prior screen on malformed or overdisclosing hints", async () => {
+  for (const [phase, label] of [
+    ["promptStart", "prompt started"], ["commandStart", "command input started"],
+    ["outputStart", "command output started"], ["commandEnd", "command ended"],
+  ]) {
+    invoke.mockResolvedValueOnce({ ...frame(), hints: 5, shellHint: { phase, ordinal: 2 } });
+    await act(async () => { fireEvent.click(control("read")); });
+    expect(control("shell-hint")).toHaveTextContent("hint (2) · " + label);
+    expect(control("size")).toHaveTextContent("Status hints 5");
+  }
+  const valid = { phase: "outputStart", ordinal: 1 };
+  for (const shellHint of [
+    null, undefined, [], "commandEnd", {}, { ordinal: 1 }, { phase: "commandEnd" },
+    { ...valid, phase: "ready" }, { ...valid, phase: "toString" }, { ...valid, raw: "secret" },
+    { ...valid, exitCode: 0 }, ...[0, -1, 1.5, "1", 2, NaN, Infinity].map((ordinal) => ({ ...valid, ordinal })),
+  ]) {
+    invoke.mockResolvedValueOnce({ ...frame(), shellHint });
+    await act(async () => { fireEvent.click(control("read")); });
+    expect(control("status")).toHaveTextContent("could not be verified");
+    expect(query("shell-hint")).toBeNull();
+    expect(query("tail")).toBeNull();
+    expect(query("send")).toBeNull();
+    expect(query("accept")).toBeNull();
+  }
+  await read();
+  expect(query("shell-hint")).toBeNull();
+  expect(actions().some(([, args]) => args.request.answer)).toBe(false);
 });
 
 it("discards crossed and unsafe views before rendering terminal text", async () => {

@@ -5297,6 +5297,7 @@
 - `[data-testid="fleet-personal-close"]` — interactive [optional] — F-WS-6.fleet-personal-close
 - `[data-testid="fleet-pty-tail"]` — display [optional] — F-WS-6.fleet-pty-tail
 - `[data-testid="fleet-pty-prompt"]` — display [optional] — F-WS-6.fleet-pty-prompt
+- `[data-testid="fleet-pty-shell-hint"]` — display [optional] — F-WS-6.fleet-pty-shell-hint
 - `[data-testid="fleet-pty-size"]` — display [optional] — F-WS-6.fleet-pty-size
 - `[data-testid="fleet-pty-status"]` — display [optional] — F-WS-6.fleet-pty-status
 - `[data-testid="fleet-pty-send"]` — interactive [optional] — F-WS-6.fleet-pty-send

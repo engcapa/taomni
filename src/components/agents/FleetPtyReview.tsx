@@ -17,6 +17,12 @@ const titles = {
   accept: "orchestration.ptyAccept",
   fail: "orchestration.ptyFail",
 } as const;
+const shellLabels = {
+  promptStart: "orchestration.ptyShellPrompt",
+  commandStart: "orchestration.ptyShellCommand",
+  outputStart: "orchestration.ptyShellOutput",
+  commandEnd: "orchestration.ptyShellEnd",
+} as const;
 const labels = {
   waiting: "orchestration.ptyWaiting",
   sending: "orchestration.ptySending",
@@ -53,6 +59,7 @@ function Review({ epoch, ...target }: PtyTarget & { epoch: number }) {
   const dialog = useRef<AbortController | null>(null);
   const reading = useRef<HTMLButtonElement>(null);
   const pending = useRef(false);
+  const shellHintId = useId();
   const expired = useDeadline(frame?.expiresAtMs);
   const { preset, taskId, dispatchId, generation } = target;
   const request = { taskId, dispatchId, generation };
@@ -183,10 +190,17 @@ function Review({ epoch, ...target }: PtyTarget & { epoch: number }) {
       {t("orchestration.ptyRead")}
     </Button>
     {status && <p role={status === "invalid" || status === "unknown" || status === "expired" ? "alert" : "status"}
+      aria-describedby={frame?.shellHint && !expired ? shellHintId : undefined}
       data-testid="fleet-pty-status">{t(labels[status], { code: frame?.exitCode ?? "" })}</p>}
     {frame && !expired && <>
       <p data-testid="fleet-pty-size">{t("orchestration.ptyStats", { bytes: frame.bytes, hints: frame.hints })}
         {frame.truncated && (history || !frame.viewport) && " · " + t("orchestration.ptyTruncated")}</p>
+      {frame.shellHint && <p id={shellHintId} data-testid="fleet-pty-shell-hint">
+        {t("orchestration.ptyShellHint", {
+          ordinal: frame.shellHint.ordinal,
+          phase: t(shellLabels[frame.shellHint.phase]),
+        })}
+      </p>}
       <Output frame={frame} history={history} toggle={() => {
         if (!pending.current) setHistory((show) => !show);
       }} />

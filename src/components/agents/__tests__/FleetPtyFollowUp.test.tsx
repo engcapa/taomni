@@ -104,6 +104,19 @@ it("previews only an exact public line, ignores IME and requires a distinct conf
   expect(query("follow")).toBeNull();
 });
 
+it("requires the same recognized hint on both frames even when all terminal counts match", () => {
+  const original = ptyFixture({ request }, request.generation) as PtyFrame;
+  const preview = ptyFixture({ request: { ...request, propose: proposal } }, request.generation) as PtyFrame;
+  const shellHint = { phase: "outputStart", ordinal: 2 } as const;
+  const proposed = { previous: { ...original, shellHint }, prompt: note };
+  expect(validFrame(proposed.previous, target)).toBe(true);
+  expect(validFrame({ ...preview, shellHint: { ...shellHint } }, target, proposed)).toBe(true);
+  expect(validFrame(preview, target, proposed)).toBe(false);
+  expect(validFrame({ ...preview, shellHint }, target, { previous: original, prompt: note })).toBe(false);
+  expect(validFrame({ ...preview, shellHint: { ...shellHint, ordinal: 1 } }, target, proposed)).toBe(false);
+  expect(validFrame({ ...preview, shellHint: { ...shellHint, phase: "commandEnd" } }, target, proposed)).toBe(false);
+});
+
 it("binds the proposal to the original screen, count, funding, preset and prompt", () => {
   const previous = ptyFixture({ request }, request.generation) as PtyFrame;
   const next = ptyFixture({ request: { ...request, propose: proposal } }, request.generation) as PtyFrame;

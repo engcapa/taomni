@@ -22406,6 +22406,10 @@ controls:
   selector: '[data-testid="fleet-pty-prompt"]'
   kind: display
   optional: true
+- id: fleet-pty-shell-hint
+  selector: '[data-testid="fleet-pty-shell-hint"]'
+  kind: display
+  optional: true
 - id: fleet-pty-size
   selector: '[data-testid="fleet-pty-size"]'
   kind: display
@@ -26281,6 +26285,8 @@ R217–R220 `TC-AGENT-013`、`TC-AGENT-036` 分别登记私有快照替换、中
 R190–R193 `TC-AGENT-013` 关联实际驻留续租和更换登录的配套 CLI 用例。`TC-AGENT-050`、`TC-AGENT-051`、`TC-AGENT-061` 分别要求独立核对双受众、原审批期限和终端撤权。
 
 R815 的 TC-AGENT-035 R12 要求暂停归档来源的计划后首次读取即显示原限额、已付、预留与未知金额。
+
+R1471–R1475 的 TC-AGENT-325 将程序自报的命令结束与监督退出、输入复核分开，检查待输入、回执丢失、失败及成功退出、取消、换任务。真实终端、控制序列分片及各预设兼容性另需托管。
 
 R1466–R1470 的 TC-AGENT-324 覆盖 Linux 主窗口本人复核网络接口统计。浏览器用合成计数核对范围、取消、重新授权、两类管理状态及七类运行状态、变化撤回、超限、不可用与仅回环场景。另需独立授权的 Linux 托管证据核实 sysfs 和零网络调用边界。
 

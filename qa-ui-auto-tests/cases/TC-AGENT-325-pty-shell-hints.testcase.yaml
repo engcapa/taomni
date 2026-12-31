@@ -1,0 +1,281 @@
+id: TC-AGENT-325
+title: Keep terminal shell hints separate from input approval and process exit
+description: A disposable program reports command end even while the supervised dispatch is waiting. Inspect, cancel and change
+  tasks. No process, shell, credential or terminal input is used by this browser fixture.
+modes:
+- browser
+covers:
+- F-WS-6
+fixtures:
+- reset_db
+tags:
+- p0
+- agents
+- regression
+timeout_sec: 100
+steps:
+- open: ${cfg.app.base_url}/?fleetFixture=pty-review&shellHint=1
+- vault_first_run: qa-agent-325
+- wait_for: '[data-testid="welcome-panel"]'
+- click: '[data-testid="home-open-agents"]'
+- wait_for: '[data-testid="fleet-task-item-T-141"]'
+- click: '[data-testid="fleet-task-item-T-141"]'
+- wait_for: '[data-testid="fleet-pty-review"]'
+- assert_not_visible: '[data-testid="fleet-pty-shell-hint"]'
+- assert_not_visible: '[data-testid="fleet-pty-send"]'
+- click: '[data-testid="fleet-pty-read"]'
+- assert_text:
+    selector: '[data-testid="fleet-pty-tail"]'
+    contains: Disposable PTY output
+- assert_text:
+    selector: '[data-testid="fleet-pty-size"]'
+    contains: 123 bytes received · Status hints 1
+- assert_text:
+    selector: '[data-testid="fleet-pty-shell-hint"]'
+    contains: Last recognized shell hint (1) · command ended
+- assert_text:
+    selector: '[data-testid="fleet-pty-shell-hint"]'
+    contains: unverified program signal cannot confirm readiness for input or process exit
+- assert_text:
+    selector: '[data-testid="fleet-pty-status"]'
+    contains: Waiting for you to verify
+- assert_text:
+    selector: '[data-testid="fleet-pty-prompt"]'
+    contains: Explain the public example
+- assert_not_visible: '[data-testid="fleet-pty-accept"]'
+- assert_not_visible: '[data-testid="fleet-pty-fail"]'
+- click: '[data-testid="fleet-pty-send"]'
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: Explain the public example
+- assert_focus_on: '[data-testid="confirm-dialog-cancel"]'
+- press:
+    selector: '[data-testid="confirm-dialog-cancel"]'
+    key: Escape
+- assert_focus_on: '[data-testid="fleet-pty-send"]'
+- assert_text:
+    selector: '[data-testid="fleet-pty-shell-hint"]'
+    contains: command ended
+- click: '[data-testid="fleet-pty-send"]'
+- click: '[data-testid="confirm-dialog-confirm"]'
+- assert_text:
+    selector: '[data-testid="fleet-pty-status"]'
+    contains: Input delivery is uncertain
+- assert_not_visible: '[data-testid="fleet-pty-send"]'
+- assert_not_visible: '[data-testid="fleet-pty-shell-hint"]'
+- click: '[data-testid="fleet-task-item-T-142"]'
+- assert_not_visible: '[data-testid="fleet-pty-shell-hint"]'
+- click: '[data-testid="fleet-pty-read"]'
+- assert_text:
+    selector: '[data-testid="fleet-pty-status"]'
+    contains: exited with code 2
+- assert_text:
+    selector: '[data-testid="fleet-pty-shell-hint"]'
+    contains: command ended
+- assert_disabled: '[data-testid="fleet-pty-accept"]'
+- assert_enabled: '[data-testid="fleet-pty-fail"]'
+- click: '[data-testid="fleet-pty-fail"]'
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: T-142
+- click: '[data-testid="confirm-dialog-cancel"]'
+- assert_not_visible: '[data-testid="fleet-pty-send"]'
+- click: '[data-testid="fleet-task-item-T-143"]'
+- assert_not_visible: '[data-testid="fleet-pty-shell-hint"]'
+- click: '[data-testid="fleet-pty-read"]'
+- assert_text:
+    selector: '[data-testid="fleet-pty-status"]'
+    contains: exited with code 0
+- assert_text:
+    selector: '[data-testid="fleet-pty-shell-hint"]'
+    contains: unverified program signal
+- assert_text:
+    selector: '[data-testid="fleet-pty-tail"]'
+    contains: Disposable analysis
+- assert_enabled: '[data-testid="fleet-pty-accept"]'
+- click: '[data-testid="fleet-pty-accept"]'
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: T-143
+- assert_focus_on: '[data-testid="confirm-dialog-cancel"]'
+- click: '[data-testid="confirm-dialog-cancel"]'
+- assert_focus_on: '[data-testid="fleet-pty-accept"]'
+- assert_no_runtime_errors: null
+verification:
+  review: reviewed
+  requirements:
+  - id: R1
+    requirement: Explain the most recent recognized program signal and keep the original line subject to explicit owner approval.
+    ui_standard:
+    - UI-BTN-01
+    - UI-BTN-04
+    - UI-KEY-01
+    - UI-DLG-06
+    - UI-FOC-02
+    - UI-PAT-06
+    - UI-I18N-01
+    - UI-A11Y-03
+    actions:
+    - 1
+    - 2
+    - 4
+    - 6
+    - 10
+    - 19
+    - 22
+    - 25
+    - 26
+    checkpoints:
+    - step: 3
+      expectation: The disposable desktop opens.
+    - step: 5
+      expectation: The first task is available.
+    - step: 7
+      expectation: The private review is attached to the selected task.
+    - step: 8
+      expectation: No private program metadata is visible before a read.
+    - step: 9
+      expectation: Input is unavailable before the first review.
+    - step: 11
+      expectation: Only the disposable public text appears in the terminal output.
+    - step: 12
+      expectation: The aggregate OSC count remains available separately.
+    - step: 13
+      expectation: A fixed translated phase includes its ordinal in the received hints.
+    - step: 14
+      expectation: The provenance and both limits are explicit.
+    - step: 15
+      expectation: The program cannot report its own supervised exit.
+    - step: 16
+      expectation: The exact one-line prompt is still available for review.
+    - step: 17
+      expectation: No success decision is offered while the process is active.
+    - step: 18
+      expectation: No exit decision is enabled by the command-end signal.
+    - step: 20
+      expectation: A separate confirmation presents the exact original prompt.
+    - step: 21
+      expectation: Cancel receives the initial focus.
+    - step: 23
+      expectation: Escape cancels and returns focus to the original button.
+    - step: 24
+      expectation: Cancellation keeps the reviewed snapshot intact.
+    - step: 27
+      expectation: An unacknowledged input stays uncertain despite the apparent command end.
+    - step: 28
+      expectation: A missing receipt cannot automatically authorize a resend.
+    - step: 29
+      expectation: The discarded screen cannot leak a stale hint after uncertain delivery.
+    results:
+    - 3
+    - 5
+    - 7
+    - 8
+    - 9
+    - 11
+    - 12
+    - 13
+    - 14
+    - 15
+    - 16
+    - 17
+    - 18
+    - 20
+    - 21
+    - 23
+    - 24
+    - 27
+    - 28
+    - 29
+  - id: R2
+    requirement: Honor supervisor evidence independently on failed and successful exits and discard the old signal on navigation.
+    ui_standard:
+    - UI-BTN-01
+    - UI-BTN-04
+    - UI-KEY-01
+    - UI-DLG-06
+    - UI-FOC-02
+    - UI-PAT-06
+    - UI-I18N-01
+    - UI-A11Y-03
+    actions:
+    - 30
+    - 32
+    - 37
+    - 39
+    - 41
+    - 43
+    - 48
+    - 51
+    checkpoints:
+    - step: 31
+      expectation: The second task starts without a private hint.
+    - step: 33
+      expectation: The failed exit code comes from the dispatch snapshot.
+    - step: 34
+      expectation: The same program phrase does not convert a failed exit into success.
+    - step: 35
+      expectation: Reporting success is disabled.
+    - step: 36
+      expectation: The owner may review a failure report.
+    - step: 38
+      expectation: The review names the failed dispatch's task.
+    - step: 40
+      expectation: The completed process cannot accept another line.
+    - step: 42
+      expectation: The new selection clears the previous task's hint.
+    - step: 44
+      expectation: Only the new supervised exit shows zero.
+    - step: 45
+      expectation: The label remains unverified even for exit zero.
+    - step: 46
+      expectation: The new terminal output belongs to the third task.
+    - step: 47
+      expectation: Written input and successful supervised exit allow an owner review.
+    - step: 49
+      expectation: The final result still requires confirmation for the exact task.
+    - step: 50
+      expectation: The initial focus is on cancellation.
+    - step: 52
+      expectation: Cancellation restores focus to the original result control.
+    - step: 53
+      expectation: No unhandled errors occur during reading, cancellation and task changes.
+    results:
+    - 31
+    - 33
+    - 34
+    - 35
+    - 36
+    - 38
+    - 40
+    - 42
+    - 44
+    - 45
+    - 46
+    - 47
+    - 49
+    - 50
+    - 52
+    - 53
+  visual:
+  - check: Review trusted status and untrusted phase together
+    method: manual
+    reason: Verify both themes and font endpoints in English and Chinese. Check long text, the status description, screen reader
+      order, visible keyboard focus and the originating window. Verify IME, macOS application shortcuts and terminal Control
+      signals separately.
+  native:
+  - check: Verify shell control filtering and a real supervised exit on Linux
+    method: external
+    reason: Run orchestration_native_pty_dispatch_reads_reviews_and_exits_without_host_lease on an isolated provisioned runner
+      with the matching CLI. Confirm command end is observed before input, a later clipboard control has no display content
+      or clipboard effect, all writes require fresh review, and cancellation, lock, expiry and process exit revoke access. Inspect
+      private artifacts separately for disclosure. Repeat with each supported real preset.
+ui_standard:
+- UI-BTN-01
+- UI-BTN-04
+- UI-KEY-01
+- UI-DLG-06
+- UI-FOC-02
+- UI-PAT-06
+- UI-I18N-01
+- UI-A11Y-03

@@ -63,7 +63,13 @@ export interface PtyViewport {
   alternate: boolean;
 }
 
+export interface PtyShellHint {
+  phase: "promptStart" | "commandStart" | "outputStart" | "commandEnd";
+  ordinal: number;
+}
+
 export interface PtyFrame extends Base {
+  shellHint?: PtyShellHint;
   viewport?: PtyViewport;
   status: "waiting" | "sending" | "written" | "exited" | "unknown";
   expiresAtMs: number;
@@ -131,11 +137,23 @@ function sameViewport(a?: PtyViewport, b?: PtyViewport) {
     && a.rows.length === b.rows.length && a.rows.every((line, i) => line === b.rows[i]) : a === b;
 }
 
+function validShellHint(view: PtyFrame) {
+  if (!Object.prototype.hasOwnProperty.call(view, "shellHint")) return view.shellHint === undefined;
+  const hint = view.shellHint;
+  if (!hint || typeof hint !== "object" || Array.isArray(hint)) return false;
+  const keys = Object.keys(hint);
+  return keys.length === 2 && keys.includes("phase") && keys.includes("ordinal")
+    && ["promptStart", "commandStart", "outputStart", "commandEnd"].includes(hint.phase)
+    && Number.isSafeInteger(hint.ordinal) && hint.ordinal > 0 && hint.ordinal <= view.hints;
+}
+
 function samePreview(view: PtyFrame, { previous, prompt }: Proposal) {
   return previous.canPropose && view.canSend && view.status === "written"
     && view.prompt === prompt && previous.review !== view.review
     && view.writtenCount === previous.writtenCount && view.turnNano === previous.turnNano
     && view.bytes === previous.bytes && view.hints === previous.hints
+    && view.shellHint?.ordinal === previous.shellHint?.ordinal
+    && view.shellHint?.phase === previous.shellHint?.phase
     && view.truncated === previous.truncated && view.text === previous.text
     && sameViewport(view.viewport, previous.viewport);
 }
@@ -149,7 +167,7 @@ export function validFrame(view: PtyFrame, target: PtyTarget, proposal?: Proposa
     || (view.status === "waiting" && view.writtenCount !== 0)
     || typeof view.text !== "string" || !safe(view.text) || secret.test(view.text) || size(view.text) > 16384
     || !Number.isSafeInteger(view.bytes) || view.bytes < 0 || view.bytes > 16 * 1024 * 1024
-    || !Number.isSafeInteger(view.hints) || view.hints < 0 || view.hints > view.bytes
+    || !Number.isSafeInteger(view.hints) || view.hints < 0 || view.hints > view.bytes || !validShellHint(view)
     || typeof view.truncated !== "boolean" || typeof view.written !== "boolean" || typeof view.canSend !== "boolean"
     || !["waiting", "sending", "written", "exited", "unknown"].includes(view.status)) return false;
   if (view.canSend || view.canPropose) {

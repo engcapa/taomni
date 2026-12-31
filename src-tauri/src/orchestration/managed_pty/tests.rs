@@ -472,6 +472,9 @@ fn planned_for(
 #[path = "exit_tests.rs"]
 mod exit_tests;
 
+#[path = "shell_hint_tests.rs"]
+mod shell_hints;
+
 #[path = "hosted.rs"]
 mod hosted;
 

@@ -93,6 +93,7 @@ impl Panel {
             self.screen.text(),
             self.screen.display.snapshot(),
             self.screen.hints,
+            self.screen.shell_hint,
             self.status(),
             self.delivery == Delivery::Written,
             self.exit,
@@ -150,7 +151,7 @@ impl Panel {
             prompt,
         };
         ticket.review = self.signature(session, access, &ticket);
-        let view = json!({
+        let mut view = json!({
             "status":self.status(),"review":ticket.review,"expiresAtMs":expires,"text":self.screen.text(),
             "viewport":self.screen.display.snapshot(),
             "bytes":self.screen.bytes,"hints":self.screen.hints,"truncated":self.screen.truncated,
@@ -160,6 +161,9 @@ impl Panel {
             "canAccept":self.exit==Some(0)&&self.delivery==Delivery::Written,
             "turnNano":access.turn_nano,
         });
+        if let Some(hint) = self.screen.shell_hint {
+            view["shellHint"] = json!(hint);
+        }
         self.ticket = Some(ticket);
         Ok(view)
     }

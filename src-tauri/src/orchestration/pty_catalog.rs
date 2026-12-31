@@ -62,7 +62,11 @@ pub(super) struct Preset {
     pub worker_sha256: String,
     pub cli_sha256: String,
     // Omission must preserve the digest of existing single-input approvals.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(
+        default,
+        deserialize_with = "input_count",
+        skip_serializing_if = "Option::is_none"
+    )]
     max_inputs: Option<u8>,
     #[serde(
         default,
@@ -70,6 +74,14 @@ pub(super) struct Preset {
         skip_serializing_if = "Option::is_none"
     )]
     capture_bytes: Option<u32>,
+}
+
+// An explicit null is not an omitted field. Otherwise a malformed catalog
+// could produce the very same binding as an approved one-line deployment.
+fn input_count<'de, D: serde::Deserializer<'de>>(
+    d: D,
+) -> std::result::Result<Option<u8>, D::Error> {
+    u8::deserialize(d).map(Some)
 }
 
 // A host must opt in to this precise bound. Omission keeps the original

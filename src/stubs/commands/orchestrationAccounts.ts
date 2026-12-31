@@ -157,6 +157,11 @@ export function ptyViewportFixture() {
   return { rows, columns: 120 as const, cursorRow: 4, cursorColumn: 2, cursorVisible: true, alternate: true };
 }
 
+function shellFixture(follow: boolean) {
+  if (new URLSearchParams(window.location.search).get("shellHint") !== "1") return {};
+  return { shellHint: { phase: follow ? "outputStart" : "commandEnd", ordinal: follow ? 2 : 1 } };
+}
+
 export function ptyFixture(args: Record<string, unknown>, generation: string) {
   const request = args.request as Record<string, unknown> | undefined;
   const fixture = new URLSearchParams(window.location.search).get("fleetFixture");
@@ -186,6 +191,7 @@ export function ptyFixture(args: Record<string, unknown>, generation: string) {
       generation, taskId: request.taskId, dispatchId: request.dispatchId, agentId: "pty:aider",
       peerRef: ptyMultiple.peerRef, maxInputs: ptyMultiple.maxInputs, version: ptyMultiple.version,
       status: "written", review: (proposal ? "e" : "c").repeat(64), text: "First answer ready for review",
+      ...shellFixture(true),
       expiresAtMs: Date.now() + 60000, bytes: 345, hints: 3, truncated: false, written: true, writtenCount: 1,
       canPropose: !proposal, canSend: !!proposal, prompt: proposal?.prompt ?? null, exitCode: null,
       canAccept: false, turnNano: "250000", viewport: ptyViewportFixture(),
@@ -202,6 +208,7 @@ export function ptyFixture(args: Record<string, unknown>, generation: string) {
     generation, taskId: request.taskId, dispatchId: request.dispatchId, agentId: "pty:aider",
     peerRef: ptyPreset.peerRef, maxInputs: 1, writtenCount: written ? 1 : 0, turnNano: null, canPropose: false,
     version: ptyPreset.version, status: exited ? "exited" : "waiting", review: "c".repeat(64),
+    ...shellFixture(false),
     expiresAtMs: Date.now() + 60000, bytes: 123, hints: 1, truncated: false,
     text: written ? "Disposable analysis ready for manual review"
       : exited ? "Fixture stopped without accepting input" : "Disposable PTY output · ready for review",

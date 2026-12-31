@@ -1,8 +1,12 @@
 //! Keep the chronological tail while projecting a filtered terminal view.
 //! Split UTF-8 sequences and split control strings survive read boundaries.
-//! Only completed OSC counts are displayed. Their payloads are discarded.
+//! Display only completed OSC counts and a fixed untrusted phase hint.
+//! Payloads, including any reported status code, never leave the parser.
 use super::{Result, denied, viewport};
 use zeroize::Zeroizing;
+
+#[path = "shell_indicator.rs"]
+mod shell;
 
 const TAIL: usize = 16 * 1024;
 const MAX_BYTES: u64 = 16 * 1024 * 1024;
@@ -32,6 +36,8 @@ pub(super) struct Screen {
     rendered: usize,
     pub truncated: bool,
     pub hints: u64,
+    osc: shell::Parser,
+    pub(super) shell_hint: Option<shell::Hint>,
     pub blocked: bool,
 }
 
@@ -107,6 +113,8 @@ impl Screen {
         self.carry.zeroize();
         self.csi.zeroize();
         self.display = viewport::Display::default();
+        self.osc = shell::Parser::default();
+        self.shell_hint = None;
         self.blocked = true;
     }
 
@@ -258,12 +266,24 @@ impl Screen {
                     _ => SkipCsi,
                 },
                 String { osc, escape } => {
-                    if ch == '\u{9c}' || (osc && ch == '\x07') || (escape && ch == '\\') {
+                    let st = escape && ch == '\\';
+                    // A pending ESC belongs to the payload unless followed
+                    // by a backslash. Never silently discard an extra byte.
+                    if osc && escape && !st {
+                        self.osc.feed('\x1b');
+                    }
+                    if ch == '\u{9c}' || (osc && ch == '\x07') || st {
                         if osc {
                             self.hints += 1;
+                            if let Some(hint) = self.osc.finish(self.hints) {
+                                self.shell_hint = Some(hint);
+                            }
                         }
                         Plain
                     } else {
+                        if osc && ch != '\x1b' {
+                            self.osc.feed(ch);
+                        }
                         String {
                             osc,
                             escape: ch == '\x1b',

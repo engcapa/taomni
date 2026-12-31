@@ -109,6 +109,9 @@ fn orchestration_native_pty_dispatch_reads_reviews_and_exits_without_host_lease(
         let view=read("ready").await;
         assert_eq!(view["status"],"waiting");
         assert_eq!(view["hints"],2);
+        assert_eq!(view["shellHint"],json!({"phase":"commandEnd","ordinal":1}));
+        assert!(view["exitCode"].is_null());
+        assert_eq!(view["canAccept"],false);
         assert_eq!(view["viewport"]["alternate"],true);
         assert_eq!(view["viewport"]["cursorVisible"],false);
         assert_eq!(view["viewport"]["rows"][1],"   ready-for-owner");
