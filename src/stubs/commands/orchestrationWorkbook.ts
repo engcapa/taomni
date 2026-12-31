@@ -3,6 +3,7 @@
 import { parseArea, type Cell, type Command, type Owner, type Review, type Workbook } from "../../lib/orchestration/localWorkbook";
 import { wordTableFixture } from "./orchestrationWordTable";
 import { csvRangeFixture } from "./orchestrationCsvRange";
+import { filePairFixture } from "./orchestrationFilePair";
 
 interface Example {
   file: Workbook;
@@ -32,6 +33,7 @@ export async function workbookFixture(args: Record<string, unknown>, store: { ge
   const format = (args.request as { kind?: string }).kind;
   if (format === "wordTable") return wordTableFixture(args, store);
   if (format === "csv") return csvRangeFixture(args, store);
+  if (format === "filePair") return filePairFixture(args, store);
   if (format !== undefined && format !== "workbook") throw new Error();
   const query = new URLSearchParams(window.location.search);
   const { context, generation, subscriptionId, command } = args.request as Owner & { command: Command };

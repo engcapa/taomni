@@ -674,6 +674,11 @@ jobs:
           timeout 5m cargo test --locked --lib "$scenario" -- --exact --ignored --show-output --test-threads=1 2>&1 | tee "$logfile"
           grep -Fx "test $scenario ... ok" "$logfile"
           grep -E '^test result: ok\. 1 passed; 0 failed; 0 ignored;' "$logfile"
+          scenario="orchestration::local_workbook::pair::tests::orchestration_native_owner_file_pair_rejects_same_stamp_replacements_aliases_and_parent_swaps"
+          logfile="../evidence/owner-file-pair-identity.log"
+          timeout 5m cargo test --locked --lib "$scenario" -- --exact --ignored --show-output --test-threads=1 2>&1 | tee "$logfile"
+          grep -Fx "test $scenario ... ok" "$logfile"
+          grep -E '^test result: ok\. 1 passed; 0 failed; 0 ignored;' "$logfile"
       - name: Verify native controlled execution and cancellation
         working-directory: src-tauri
         run: |

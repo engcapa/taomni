@@ -21,32 +21,35 @@ interface Source {
   epoch: number;
   disabled: boolean;
 }
-interface Flow<F, R> {
-  capability: "viewer.ownerWorkbook" | "viewer.ownerWordTable" | "viewer.ownerCsvRange";
+interface Flow<F, R, Content, Selection extends unknown[]> {
+  capability: "viewer.ownerWorkbook" | "viewer.ownerWordTable" | "viewer.ownerCsvRange" | "fs.ownerFilePair";
   choose: (job: Owner) => Promise<F | null>;
   clear: (job: Owner, review?: string) => Promise<void>;
   check: (job: Owner, file: F, decision?: R, shown?: boolean) => Promise<void>;
-  review: (job: Owner, file: F, index: number, range: string) => Promise<R>;
-  read: (job: Owner, file: F, decision: R, signal: AbortSignal) => Promise<Cell[]>;
+  review: (job: Owner, file: F, ...selection: Selection) => Promise<R>;
+  read: (job: Owner, file: F, decision: R, signal: AbortSignal) => Promise<Content>;
 }
 type Reason = "failed" | "expired" | "cancelled";
 
 // Desktop-only file readers bind every asynchronous continuation and
 // dialog to one main renderer, one Vault epoch and one live subscription.
-export function useOwnerFileReview<F extends FileInfo, R>(
+export function useOwnerFileReview<
+  F extends FileInfo, R, Content = Cell[], Selection extends unknown[] = [index: number, range: string],
+>(
   { generation, subscriptionId, epoch, disabled }: Source,
-  flow: Flow<F, R>,
+  flow: Flow<F, R, Content, Selection>,
   resetFields: () => void,
   confirm: (file: F, decision: R, signal: AbortSignal) => Promise<boolean>,
 ) {
   const [stage, setStage] = useState<Stage>();
   const [file, setFile] = useState<F>();
-  const [output, setOutput] = useState<{ cells: Cell[]; review: R }>();
+  const [output, setOutput] = useState<{ cells: Content; review: R }>();
   const [notice, setNotice] = useState<Reason>();
   const active = useRef<Job<F, R> | undefined>(undefined);
   const open = useRef<HTMLButtonElement>(null);
   const selector = useRef<HTMLSelectElement>(null);
   const field = useRef<HTMLInputElement>(null);
+  const action = useRef<HTMLButtonElement>(null);
   const stop = useRef<HTMLButtonElement>(null);
   const clear = useRef<HTMLButtonElement>(null);
   const back = useRef(false);
@@ -82,7 +85,7 @@ export function useOwnerFileReview<F extends FileInfo, R>(
 
   useLayoutEffect(() => cancel, []);
   useLayoutEffect(() => {
-    if (stage === "input") (selector.current ?? field.current)?.focus();
+    if (stage === "input") (selector.current ?? field.current ?? action.current)?.focus();
     if (stage === "reading") stop.current?.focus();
     if (stage === "visible") clear.current?.focus();
     if (!stage && back.current && !disabled) {
@@ -147,13 +150,13 @@ export function useOwnerFileReview<F extends FileInfo, R>(
     }
   }
 
-  async function review(index: number, range: string) {
+  async function review(...selection: Selection) {
     const job = active.current;
     if (!job || job.stage !== "input" || !job.file || !live(job) || disabled) return;
     const item = job.file;
     try {
       if (!(await pause(job, "checking"))) return;
-      const decision = await flow.review(job, item, index, range);
+      const decision = await flow.review(job, item, ...selection);
       if (!live(job)) return;
       job.receipt = decision;
       job.stage = "review";
@@ -175,5 +178,5 @@ export function useOwnerFileReview<F extends FileInfo, R>(
     }
   }
 
-  return { stage, file, output, notice, open, selector, field, stop, clear, choose, reset, review };
+  return { stage, file, output, notice, open, selector, field, action, stop, clear, choose, reset, review };
 }

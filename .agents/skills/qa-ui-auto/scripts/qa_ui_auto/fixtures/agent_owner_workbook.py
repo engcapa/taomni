@@ -6,6 +6,8 @@ import os
 from pathlib import Path
 from typing import NamedTuple
 
+from . import agent_file_pair
+
 CASE = "TC-AGENT-169"
 DIGEST = "a90c23459760adafb951109ce2d94fa9bd21ab758d6e86e39f2bed7ca6bbee5f"
 WORD_CASE = "TC-AGENT-218"
@@ -37,6 +39,8 @@ SAMPLES = {
 
 
 def setup(ctx):
+    if ctx.case_id == agent_file_pair.CASE:
+        return agent_file_pair.setup(ctx)
     sample = SAMPLES.get(ctx.case_id)
     if not sample:
         raise RuntimeError(f"The private file fixture belongs to {CASE}, {WORD_CASE} and {CSV_CASE}")
@@ -69,6 +73,8 @@ def setup(ctx):
 
 
 def teardown(ctx):
+    if getattr(ctx, "agent_file_pair", None) is not None:
+        return agent_file_pair.teardown(ctx)
     item = getattr(ctx, "agent_workbook_file", None)
     if not item:
         return

@@ -6,6 +6,7 @@ import { FleetLocalVoice } from "./FleetLocalVoice";
 import { FleetWorkbook } from "./FleetWorkbook";
 import { FleetWordTable } from "./FleetWordTable";
 import { FleetCsvRange } from "./FleetCsvRange";
+import { FleetFilePair } from "./FleetFilePair";
 import { FleetWslInventory } from "./FleetWslInventory";
 import { FleetSerialInventory } from "./FleetSerialInventory";
 import { FleetInterfaceSummary } from "./FleetInterfaceSummary";
@@ -180,6 +181,7 @@ export function FleetSettingsModal({ maxConcurrentSlots, onClose, onSave }: Flee
         {connected && main && generation && <FleetWorkbook key={"sheet-" + generation} generation={generation} disabled={saving} />}
         {connected && main && generation && <FleetWordTable key={"word-table-" + generation} generation={generation} disabled={saving} />}
         {connected && main && generation && <FleetCsvRange key={"csv-" + generation} generation={generation} disabled={saving} />}
+        {connected && main && generation && <FleetFilePair key={"files-" + generation} generation={generation} disabled={saving} />}
         {connected && main && generation && <FleetWslInventory key={"wsl-" + generation} generation={generation} disabled={saving} />}
         {connected && main && generation && <FleetSerialInventory key={"serial-" + generation} generation={generation} disabled={saving} />}
         {connected && main && generation && <FleetInterfaceSummary key={"interfaces-" + generation} generation={generation} disabled={saving} />}

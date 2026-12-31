@@ -84,6 +84,10 @@ pub(crate) struct ScopedRegularFileStat {
 
 #[cfg(unix)]
 impl ScopedRegularFileStat {
+    pub(crate) fn same_file_as(&self, other: &Self) -> bool {
+        self.device == other.device && self.inode == other.inode
+    }
+
     pub(crate) fn size_bytes(&self) -> u64 {
         self.size
     }
@@ -97,6 +101,16 @@ impl ScopedRoot {
     /// through a replacement symlink. Every component must be a directory.
     #[cfg(unix)]
     pub(crate) fn new_exact_unix(path: &Path) -> Result<Self, String> {
+        Self::new_checked_exact_unix(path, |_| true)
+    }
+
+    /// A metadata-only owner operation may require local filesystems for
+    /// every pinned directory, starting at the root. No leaf is opened.
+    #[cfg(unix)]
+    pub(crate) fn new_checked_exact_unix(
+        path: &Path,
+        allowed: impl Fn(&File) -> bool,
+    ) -> Result<Self, String> {
         use std::os::unix::{ffi::OsStrExt, fs::OpenOptionsExt};
         let relative = path
             .strip_prefix("/")
@@ -106,6 +120,9 @@ impl ScopedRoot {
             .custom_flags(libc::O_DIRECTORY | libc::O_NOFOLLOW | libc::O_CLOEXEC)
             .open("/")
             .map_err(|error| io_error("open filesystem root", error))?;
+        if !allowed(&directory) {
+            return Err("permission: Disallowed root".into());
+        }
         if relative.as_os_str().is_empty() {
             return Err("permission: Worktree root cannot be the filesystem root".into());
         }
@@ -117,6 +134,9 @@ impl ScopedRoot {
                 .map_err(|_| "permission: Invalid scoped root component")?;
             directory = open_at(&directory, &name, libc::O_RDONLY | libc::O_DIRECTORY, 0)
                 .map_err(|error| io_error("pin scoped root", error))?;
+            if !allowed(&directory) {
+                return Err("permission: Disallowed directory".into());
+            }
         }
         Ok(Self {
             path: path.to_owned(),
@@ -127,6 +147,11 @@ impl ScopedRoot {
     #[cfg(unix)]
     pub(crate) fn is_current_exact_unix(&self) -> Result<bool, String> {
         let current = Self::new_exact_unix(&self.path)?;
+        self.matches_exact_directory_unix(current)
+    }
+
+    #[cfg(unix)]
+    pub(crate) fn matches_exact_directory_unix(&self, current: Self) -> Result<bool, String> {
         let held = self
             .directory
             .try_clone()
@@ -157,6 +182,23 @@ impl ScopedRoot {
         &self,
         leaf: &str,
     ) -> Result<ScopedRegularFileStat, String> {
+        self.inspect_regular_leaf(leaf, false)
+    }
+
+    #[cfg(unix)]
+    pub(crate) fn stat_owned_leaf_exact_unix(
+        &self,
+        leaf: &str,
+    ) -> Result<ScopedRegularFileStat, String> {
+        self.inspect_regular_leaf(leaf, true)
+    }
+
+    #[cfg(unix)]
+    fn inspect_regular_leaf(
+        &self,
+        leaf: &str,
+        require_owner: bool,
+    ) -> Result<ScopedRegularFileStat, String> {
         use std::os::{fd::AsRawFd, unix::fs::MetadataExt};
         let name = std::ffi::CString::new(file_name(leaf)?)
             .map_err(|_| "permission: Invalid resource name")?;
@@ -185,6 +227,11 @@ impl ScopedRoot {
             || stat.st_dev as u64 != parent.dev()
         {
             return Err("permission: Scoped leaf must be a single-link regular file on the parent filesystem".into());
+        }
+        // SAFETY: geteuid only queries our current effective uid.
+        if require_owner && (stat.st_uid != unsafe { libc::geteuid() } || stat.st_mode & 0o022 != 0)
+        {
+            return Err("permission: Owner-controlled leaf required".into());
         }
         Ok(ScopedRegularFileStat {
             device: stat.st_dev as u64,

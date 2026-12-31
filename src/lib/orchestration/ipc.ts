@@ -202,6 +202,7 @@ export interface OrchestrationSubscriptionSnapshot {
     ownerWorkbook?: boolean;
     ownerWordTable?: boolean;
     ownerCsvRange?: boolean;
+    ownerFilePair?: boolean;
     personalVoice?: boolean;
     wslInventory?: boolean;
     serialInventory?: boolean;

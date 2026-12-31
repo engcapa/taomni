@@ -12,6 +12,7 @@ use taomni_plugin_services::{CoreOperationPermit, OperationKind};
 pub(super) const ACTION: &str = "viewer.read_xlsx";
 pub(super) const WORD: &str = "viewer.read_docx_table";
 pub(super) const CSV: &str = "viewer.read_csv_range";
+pub(super) const PAIR: &str = "fs.compare_file_metadata";
 
 impl Format {
     fn action(self) -> &'static str {
@@ -19,6 +20,7 @@ impl Format {
             Self::Workbook => ACTION,
             Self::WordTable => WORD,
             Self::Csv => CSV,
+            Self::FilePair => PAIR,
         }
     }
     fn policy(self) -> &'static str {
@@ -26,13 +28,18 @@ impl Format {
             Self::Workbook => "viewer.owner.workbook.v1",
             Self::WordTable => "viewer.owner.word_table.v1",
             Self::Csv => "viewer.owner.csv_range.v1",
+            Self::FilePair => "fs.owner.file_pair.v1",
         }
     }
 }
 
 fn grant(store: &OrchestrationStore, t: &Ticket) -> Result<()> {
-    let d = t.decision.get().ok_or_else(denied)?;
-    t.target(&d.id)?;
+    if t.kind == Format::FilePair {
+        t.approved_pair()?;
+    } else {
+        let d = t.decision.get().ok_or_else(denied)?;
+        t.target(&d.id)?;
+    }
     let principal = AuthenticatedPrincipal::desktop_human("main", now_ms());
     let scope = GrantScope {
         actions: [t.kind.action().into()].into_iter().collect(),
@@ -84,7 +91,8 @@ pub(super) fn audit(store: &OrchestrationStore, t: &Ticket, at: i64) -> Result<(
 
 pub(super) fn save(store: &OrchestrationStore, t: &Ticket) -> Result<i64> {
     t.expect(READING)?;
-    if t.decision.get().is_none() || t.authorized.get().is_some() || store.conn.is_autocommit() {
+    // grant() independently verifies the exact typed decision.
+    if t.authorized.get().is_some() || store.conn.is_autocommit() {
         return Err(denied());
     }
     grant(store, t)?;

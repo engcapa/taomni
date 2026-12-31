@@ -20966,6 +20966,54 @@ controls:
   selector: '[data-testid="fleet-voice-scope"]'
   kind: display
   optional: true
+- id: fleet-file-pair-scope
+  selector: '[data-testid="fleet-file-pair-scope"]'
+  kind: display
+  optional: true
+- id: fleet-file-pair-choose
+  selector: '[data-testid="fleet-file-pair-choose"]'
+  kind: interactive
+  optional: true
+- id: fleet-file-pair-source
+  selector: '[data-testid="fleet-file-pair-source"]'
+  kind: display
+  optional: true
+- id: fleet-file-pair-review
+  selector: '[data-testid="fleet-file-pair-review"]'
+  kind: interactive
+  optional: true
+- id: fleet-file-pair-stop
+  selector: '[data-testid="fleet-file-pair-stop"]'
+  kind: interactive
+  optional: true
+- id: fleet-file-pair-clear
+  selector: '[data-testid="fleet-file-pair-clear"]'
+  kind: interactive
+  optional: true
+- id: fleet-file-pair-progress
+  selector: '[data-testid="fleet-file-pair-progress"]'
+  kind: display
+  optional: true
+- id: fleet-file-pair-notice
+  selector: '[data-testid="fleet-file-pair-notice"]'
+  kind: display
+  optional: true
+- id: fleet-file-pair-result
+  selector: '[data-testid="fleet-file-pair-result"]'
+  kind: display
+  optional: true
+- id: fleet-file-pair-attributes
+  selector: '[data-testid="fleet-file-pair-attributes"]'
+  kind: display
+  optional: true
+- id: fleet-file-pair-difference
+  selector: '[data-testid="fleet-file-pair-difference"]'
+  kind: display
+  optional: true
+- id: fleet-file-pair-later
+  selector: '[data-testid="fleet-file-pair-later"]'
+  kind: display
+  optional: true
 - id: fleet-csv-scope
   selector: '[data-testid="fleet-csv-scope"]'
   kind: display
@@ -26317,6 +26365,8 @@ R217–R220 `TC-AGENT-013`、`TC-AGENT-036` 分别登记私有快照替换、中
 R190–R193 `TC-AGENT-013` 关联实际驻留续租和更换登录的配套 CLI 用例。`TC-AGENT-050`、`TC-AGENT-051`、`TC-AGENT-061` 分别要求独立核对双受众、原审批期限和终端撤权。
 
 R815 的 TC-AGENT-035 R12 要求暂停归档来源的计划后首次读取即显示原限额、已付、预留与未知金额。
+
+R1496–R1500 的 TC-AGENT-330 让解锁的本人主窗口在同一目录选两份公开名称的普通文件，逐次批准显示精确字节、UTC 毫秒修改时间及差异。覆盖取消、原窗口清除与焦点。原生 QA 只替代系统多选，真实 IPC 和属性复核走 Core。系统选择器、平台属性权限、撤权与替换待隔离托管。Windows 独立 Worker 的工作树授权仍未接通。
 
 R1491–R1495 的 TC-AGENT-329 在原登录的回合明细核对 Codex 签名参考金额、暂不可估算、金额非法、翻页清除、切换和恢复。实际签发、原生登录和账单交叉核对仍须另行托管。
 

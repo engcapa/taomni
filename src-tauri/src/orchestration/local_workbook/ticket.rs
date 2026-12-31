@@ -71,6 +71,7 @@ pub(super) struct Ticket {
     pub phase: AtomicU8,
     pub cancel: CancellationToken,
     pub source: OnceLock<source::Source>,
+    pub pair: OnceLock<pair::Selection>,
     pub decision: OnceLock<OwnerDecision>,
     pub authorized: OnceLock<i64>,
     pub output: Mutex<Option<Vec<viewer::Cell>>>,
@@ -98,6 +99,7 @@ impl Ticket {
             phase: AtomicU8::new(PICKER),
             cancel: CancellationToken::new(),
             source: OnceLock::new(),
+            pair: OnceLock::new(),
             decision: OnceLock::new(),
             authorized: OnceLock::new(),
             output: Mutex::new(None),
@@ -133,8 +135,17 @@ impl Ticket {
             .filter(|f| f.kind == self.kind)
             .ok_or_else(denied)
     }
+    fn has_source(&self) -> bool {
+        if self.kind == Format::FilePair {
+            self.pair.get().is_some()
+                && self.source.get().is_none()
+                && self.decision.get().is_none()
+        } else {
+            self.pair.get().is_none() && self.file().is_ok()
+        }
+    }
     pub fn confirm_format(&self, kind: Format) -> Result<()> {
-        if kind != self.kind || self.file()?.kind != kind {
+        if kind != self.kind || !self.has_source() {
             return Err(denied());
         }
         self.live().then_some(()).ok_or_else(denied)
@@ -244,7 +255,7 @@ impl Manager {
                     && t.epoch == epoch
                     && t.renderer == renderer
                     && t.live()
-                    && t.source.get().is_some()
+                    && t.has_source()
             })
             .cloned()
             .ok_or_else(denied)

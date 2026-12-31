@@ -1,0 +1,696 @@
+id: TC-AGENT-330
+title: Compare the attributes of two local files privately
+description: From a newly unlocked Vault, select two fixed public files, review their names, cancel and then independently
+  approve one attribute comparison. Browser exercises the renderer only. Native replaces the picker with two QA-only files
+  and uses the real Core metadata broker.
+modes:
+- browser
+- native
+covers:
+- F-WS-6
+fixtures:
+- reset_db
+- agent_owner_workbook
+tags:
+- p0
+- agents
+- regression
+- native-boundary
+timeout_sec: 270
+steps:
+- open: ${cfg.app.base_url}/?fleetFixture=owner-file-pair
+- wait_for: '[data-testid="welcome-panel"]'
+- click: '[data-testid="language-switcher"]'
+- click: '[data-testid="language-option-en"]'
+- click: '[data-testid="ribbon-settings"]'
+- fill:
+    selector: '[data-testid="settings-search-input"]'
+    value: vault
+- wait_for: '[data-testid="vault-init-button"]'
+- click: '[data-testid="vault-init-button"]'
+- wait_for: '[data-testid="vault-setup-dialog"]'
+- vault_first_run: qa-agent-330
+- wait_for: '[data-testid="vault-lock-button"]'
+- click: '[data-testid="nav-mode-home"]'
+- click: '[data-testid="home-open-agents"]'
+- wait_for: '[data-testid="fleet-settings-btn"]:enabled'
+- click: '[data-testid="fleet-settings-btn"]'
+- wait_for: '[data-testid="fleet-settings-modal"]'
+- wait_for: '[data-testid="fleet-file-pair-choose"]:enabled'
+- assert_text:
+    selector: '[data-testid="fleet-file-pair-scope"]'
+    contains: Workers, models and plugins receive nothing
+- assert_text:
+    selector: '[data-testid="fleet-file-pair-scope"]'
+    contains: without reading their contents
+- press:
+    selector: '[data-testid="fleet-file-pair-choose"]'
+    key: Space
+- wait_for: '[data-testid="fleet-file-pair-source"]'
+- assert_count:
+    selector: '[data-testid="fleet-file-pair-source"] li'
+    equal: 2
+- assert_text_equals:
+    selector: '[data-testid="fleet-file-pair-source"] li:nth-child(1) bdi'
+    equals: alpha.csv
+- assert_text_equals:
+    selector: '[data-testid="fleet-file-pair-source"] li:nth-child(2) bdi'
+    equals: beta.csv
+- assert_not_visible: '[data-testid="fleet-file-pair-result"]'
+- assert_not_visible: '[data-testid="fleet-file-pair-attributes"]'
+- assert_disabled: '[data-testid="fleet-file-pair-choose"]'
+- assert_focus_on: '[data-testid="fleet-file-pair-review"]'
+- assert_no_runtime_errors: null
+- press:
+    selector: '[data-testid="fleet-file-pair-review"]'
+    key: Enter
+- wait_for: '[data-testid="confirm-dialog-message"]'
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: 1. alpha.csv
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: 2. beta.csv
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: UTC modification time
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: two minutes
+- assert_text:
+    selector: '[data-testid="confirm-dialog-confirm"]'
+    contains: Compare once
+- assert_not_visible: '[data-testid="fleet-file-pair-result"]'
+- assert_not_visible: '[data-testid="fleet-file-pair-attributes"]'
+- assert_focus_on: '[data-testid="confirm-dialog-cancel"]'
+- press:
+    selector: '[data-testid="confirm-dialog-cancel"]'
+    key: Escape
+- assert_text:
+    selector: '[data-testid="fleet-file-pair-notice"]'
+    contains: Comparison cancelled
+- assert_not_visible: '[data-testid="fleet-file-pair-source"]'
+- assert_not_visible: '[data-testid="fleet-file-pair-attributes"]'
+- assert_not_visible: '[data-testid="fleet-file-pair-difference"]'
+- assert_not_visible: '[data-testid="fleet-file-pair-later"]'
+- assert_not_visible: '[data-testid="fleet-file-pair-result"]'
+- assert_focus_on: '[data-testid="fleet-file-pair-choose"]'
+- assert_no_runtime_errors: null
+- click: '[data-testid="fleet-file-pair-choose"]'
+- wait_for: '[data-testid="fleet-file-pair-source"]'
+- assert_count:
+    selector: '[data-testid="fleet-file-pair-source"] li'
+    equal: 2
+- assert_text_equals:
+    selector: '[data-testid="fleet-file-pair-source"] li:nth-child(1) bdi'
+    equals: alpha.csv
+- assert_text_equals:
+    selector: '[data-testid="fleet-file-pair-source"] li:nth-child(2) bdi'
+    equals: beta.csv
+- assert_not_visible: '[data-testid="fleet-file-pair-result"]'
+- assert_not_visible: '[data-testid="fleet-file-pair-attributes"]'
+- assert_disabled: '[data-testid="fleet-file-pair-choose"]'
+- assert_focus_on: '[data-testid="fleet-file-pair-review"]'
+- click: '[data-testid="fleet-file-pair-stop"]'
+- assert_text:
+    selector: '[data-testid="fleet-file-pair-notice"]'
+    contains: Comparison cancelled
+- assert_not_visible: '[data-testid="confirm-dialog-message"]'
+- assert_not_visible: '[data-testid="fleet-file-pair-source"]'
+- assert_not_visible: '[data-testid="fleet-file-pair-attributes"]'
+- assert_not_visible: '[data-testid="fleet-file-pair-difference"]'
+- assert_not_visible: '[data-testid="fleet-file-pair-later"]'
+- assert_not_visible: '[data-testid="fleet-file-pair-result"]'
+- assert_focus_on: '[data-testid="fleet-file-pair-choose"]'
+- assert_no_runtime_errors: null
+- click: '[data-testid="fleet-file-pair-choose"]'
+- wait_for: '[data-testid="fleet-file-pair-source"]'
+- assert_count:
+    selector: '[data-testid="fleet-file-pair-source"] li'
+    equal: 2
+- assert_text_equals:
+    selector: '[data-testid="fleet-file-pair-source"] li:nth-child(1) bdi'
+    equals: alpha.csv
+- assert_text_equals:
+    selector: '[data-testid="fleet-file-pair-source"] li:nth-child(2) bdi'
+    equals: beta.csv
+- assert_not_visible: '[data-testid="fleet-file-pair-result"]'
+- assert_not_visible: '[data-testid="fleet-file-pair-attributes"]'
+- assert_disabled: '[data-testid="fleet-file-pair-choose"]'
+- assert_focus_on: '[data-testid="fleet-file-pair-review"]'
+- click: '[data-testid="fleet-file-pair-review"]'
+- wait_for: '[data-testid="confirm-dialog-message"]'
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: 1. alpha.csv
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: 2. beta.csv
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: UTC modification time
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: two minutes
+- assert_text:
+    selector: '[data-testid="confirm-dialog-confirm"]'
+    contains: Compare once
+- assert_not_visible: '[data-testid="fleet-file-pair-result"]'
+- assert_not_visible: '[data-testid="fleet-file-pair-attributes"]'
+- assert_focus_on: '[data-testid="confirm-dialog-cancel"]'
+- click: '[data-testid="confirm-dialog-confirm"]'
+- wait_for: '[data-testid="fleet-file-pair-attributes"]'
+- assert_focus_on: '[data-testid="fleet-file-pair-clear"]'
+- assert_text:
+    selector: '[data-testid="fleet-file-pair-result"]'
+    contains: Matching attributes cannot prove identical contents
+- assert_count:
+    selector: '[data-testid="fleet-file-pair-attributes"] tbody tr'
+    equal: 2
+- assert_count:
+    selector: '[data-testid="fleet-file-pair-attributes"] tbody td'
+    equal: 4
+- assert_text_equals:
+    selector: '[data-testid="fleet-file-pair-attributes"] tbody tr:nth-child(1) th bdi'
+    equals: alpha.csv
+- assert_text_equals:
+    selector: '[data-testid="fleet-file-pair-attributes"] tbody tr:nth-child(1) td:nth-child(2)'
+    equals: '11'
+- assert_text_equals:
+    selector: '[data-testid="fleet-file-pair-attributes"] tbody tr:nth-child(1) td:nth-child(3)'
+    equals: '2024-01-01T00:00:00.000Z'
+- assert_text_equals:
+    selector: '[data-testid="fleet-file-pair-attributes"] tbody tr:nth-child(2) th bdi'
+    equals: beta.csv
+- assert_text_equals:
+    selector: '[data-testid="fleet-file-pair-attributes"] tbody tr:nth-child(2) td:nth-child(2)'
+    equals: '20'
+- assert_text_equals:
+    selector: '[data-testid="fleet-file-pair-attributes"] tbody tr:nth-child(2) td:nth-child(3)'
+    equals: '2024-01-02T00:00:00.000Z'
+- assert_count:
+    selector: '[data-testid="fleet-file-pair-attributes"] a'
+    equal: 0
+- assert_count:
+    selector: '[data-testid="fleet-file-pair-attributes"] input'
+    equal: 0
+- assert_count:
+    selector: '[data-testid="fleet-file-pair-attributes"] button'
+    equal: 0
+- assert_count:
+    selector: '[data-testid="fleet-file-pair-attributes"] img'
+    equal: 0
+- assert_count:
+    selector: '[data-testid="fleet-file-pair-attributes"] iframe'
+    equal: 0
+- assert_text_equals:
+    selector: '[data-testid="fleet-file-pair-difference"]'
+    equals: beta.csv is larger by 9 bytes.
+- assert_text_equals:
+    selector: '[data-testid="fleet-file-pair-later"]'
+    equals: beta.csv has the later modification time.
+- assert_not_visible: '[data-testid="fleet-file-pair-progress"]'
+- click: '[data-testid="fleet-file-pair-clear"]'
+- assert_not_visible: '[data-testid="fleet-file-pair-source"]'
+- assert_not_visible: '[data-testid="fleet-file-pair-attributes"]'
+- assert_not_visible: '[data-testid="fleet-file-pair-difference"]'
+- assert_not_visible: '[data-testid="fleet-file-pair-later"]'
+- assert_not_visible: '[data-testid="fleet-file-pair-result"]'
+- assert_focus_on: '[data-testid="fleet-file-pair-choose"]'
+- assert_no_runtime_errors: null
+- click: '[data-testid="fleet-file-pair-choose"]'
+- wait_for: '[data-testid="fleet-file-pair-source"]'
+- assert_count:
+    selector: '[data-testid="fleet-file-pair-source"] li'
+    equal: 2
+- assert_text_equals:
+    selector: '[data-testid="fleet-file-pair-source"] li:nth-child(1) bdi'
+    equals: alpha.csv
+- assert_text_equals:
+    selector: '[data-testid="fleet-file-pair-source"] li:nth-child(2) bdi'
+    equals: beta.csv
+- assert_not_visible: '[data-testid="fleet-file-pair-result"]'
+- assert_not_visible: '[data-testid="fleet-file-pair-attributes"]'
+- assert_disabled: '[data-testid="fleet-file-pair-choose"]'
+- assert_focus_on: '[data-testid="fleet-file-pair-review"]'
+- press:
+    selector: '[data-testid="fleet-file-pair-review"]'
+    key: Escape
+- assert_text:
+    selector: '[data-testid="fleet-file-pair-notice"]'
+    contains: Comparison cancelled
+- wait_for: '[data-testid="fleet-settings-modal"]'
+- assert_not_visible: '[data-testid="fleet-file-pair-source"]'
+- assert_not_visible: '[data-testid="fleet-file-pair-attributes"]'
+- assert_not_visible: '[data-testid="fleet-file-pair-difference"]'
+- assert_not_visible: '[data-testid="fleet-file-pair-later"]'
+- assert_not_visible: '[data-testid="fleet-file-pair-result"]'
+- assert_focus_on: '[data-testid="fleet-file-pair-choose"]'
+- assert_no_runtime_errors: null
+ui_standard:
+- UI-A11Y-01
+- UI-A11Y-02
+- UI-A11Y-03
+- UI-BTN-01
+- UI-BTN-03
+- UI-BTN-04
+- UI-CTL-01
+- UI-DLG-04
+- UI-DLG-06
+- UI-DLG-07
+- UI-DLG-09
+- UI-FND-07
+- UI-FOC-02
+- UI-I18N-01
+- UI-I18N-03
+- UI-KEY-01
+verification:
+  review: reviewed
+  requirements:
+  - id: R1
+    requirement: Unlock the test Vault and open Agent settings. Use the keyboard to review the two names and the fixed
+      local scope.
+    ui_standard:
+    - UI-BTN-01
+    - UI-BTN-03
+    - UI-BTN-04
+    - UI-CTL-01
+    - UI-FOC-02
+    - UI-A11Y-01
+    - UI-A11Y-02
+    - UI-KEY-01
+    - UI-I18N-01
+    actions:
+    - 1
+    - 3
+    - 4
+    - 5
+    - 6
+    - 8
+    - 10
+    - 12
+    - 13
+    - 15
+    - 20
+    checkpoints:
+    - step: 2
+      expectation: Home opened the disposable profile.
+    - step: 7
+      expectation: The isolated profile starts without a Vault.
+    - step: 9
+      expectation: The setup prompt belongs to this window.
+    - step: 11
+      expectation: The Vault is unlocked.
+    - step: 14
+      expectation: The current Agent subscription can open settings.
+    - step: 16
+      expectation: Agent settings opened.
+    - step: 17
+      expectation: The private comparison has its own control.
+    - step: 18
+      expectation: The owner-only boundary is explicit.
+    - step: 19
+      expectation: Only attributes are compared.
+    - step: 21
+      expectation: Exactly the selected names are visible.
+    - step: 22
+      expectation: There are two names.
+    - step: 23
+      expectation: The selected name matches row 1.
+    - step: 24
+      expectation: The selected name matches row 2.
+    - step: 25
+      expectation: The result surface is absent.
+    - step: 26
+      expectation: The attributes surface is absent.
+    - step: 27
+      expectation: Changing either file first requires discarding this review.
+    - step: 28
+      expectation: Keyboard focus is on the review action.
+    - step: 29
+      expectation: No unhandled renderer errors occurred.
+    results:
+    - 2
+    - 7
+    - 9
+    - 11
+    - 14
+    - 16
+    - 17
+    - 18
+    - 19
+    - 21
+    - 22
+    - 23
+    - 24
+    - 25
+    - 26
+    - 27
+    - 28
+    - 29
+  - id: R2
+    requirement: Confirm both original names and cancel the pending approval. Close another selection using the stop control.
+    ui_standard:
+    - UI-DLG-04
+    - UI-DLG-06
+    - UI-DLG-07
+    - UI-KEY-01
+    - UI-FOC-02
+    - UI-BTN-01
+    - UI-A11Y-03
+    actions:
+    - 30
+    - 40
+    - 49
+    - 58
+    checkpoints:
+    - step: 31
+      expectation: Only this main window can approve the selected pair.
+    - step: 32
+      expectation: The approval binds 1. alpha.csv.
+    - step: 33
+      expectation: The approval binds 2. beta.csv.
+    - step: 34
+      expectation: The approval binds UTC modification time.
+    - step: 35
+      expectation: The approval binds two minutes.
+    - step: 36
+      expectation: The confirmation is single-use.
+    - step: 37
+      expectation: The result surface is absent.
+    - step: 38
+      expectation: The attributes surface is absent.
+    - step: 39
+      expectation: Cancel starts focused.
+    - step: 41
+      expectation: The original ticket is discarded.
+    - step: 42
+      expectation: The source surface is absent.
+    - step: 43
+      expectation: The attributes surface is absent.
+    - step: 44
+      expectation: The difference surface is absent.
+    - step: 45
+      expectation: The later surface is absent.
+    - step: 46
+      expectation: The result surface is absent.
+    - step: 47
+      expectation: Keyboard focus is on the choose action.
+    - step: 48
+      expectation: No unhandled renderer errors occurred.
+    - step: 50
+      expectation: Exactly the selected names are visible.
+    - step: 51
+      expectation: There are two names.
+    - step: 52
+      expectation: The selected name matches row 1.
+    - step: 53
+      expectation: The selected name matches row 2.
+    - step: 54
+      expectation: The result surface is absent.
+    - step: 55
+      expectation: The attributes surface is absent.
+    - step: 56
+      expectation: Changing either file first requires discarding this review.
+    - step: 57
+      expectation: Keyboard focus is on the review action.
+    - step: 59
+      expectation: The stop control clears both names without an approval.
+    - step: 60
+      expectation: The stop control did not request disclosure.
+    - step: 61
+      expectation: The source surface is absent.
+    - step: 62
+      expectation: The attributes surface is absent.
+    - step: 63
+      expectation: The difference surface is absent.
+    - step: 64
+      expectation: The later surface is absent.
+    - step: 65
+      expectation: The result surface is absent.
+    - step: 66
+      expectation: Keyboard focus is on the choose action.
+    - step: 67
+      expectation: No unhandled renderer errors occurred.
+    results:
+    - 31
+    - 32
+    - 33
+    - 34
+    - 35
+    - 36
+    - 37
+    - 38
+    - 39
+    - 41
+    - 42
+    - 43
+    - 44
+    - 45
+    - 46
+    - 47
+    - 48
+    - 50
+    - 51
+    - 52
+    - 53
+    - 54
+    - 55
+    - 56
+    - 57
+    - 59
+    - 60
+    - 61
+    - 62
+    - 63
+    - 64
+    - 65
+    - 66
+    - 67
+  - id: R3
+    requirement: Approve once and verify the exact byte difference, UTC millisecond timestamps and inert labels in the
+      current window.
+    ui_standard:
+    - UI-FND-07
+    - UI-BTN-01
+    - UI-FOC-02
+    - UI-DLG-09
+    - UI-A11Y-02
+    - UI-I18N-03
+    actions:
+    - 68
+    - 77
+    - 87
+    - 107
+    checkpoints:
+    - step: 69
+      expectation: Exactly the selected names are visible.
+    - step: 70
+      expectation: There are two names.
+    - step: 71
+      expectation: The selected name matches row 1.
+    - step: 72
+      expectation: The selected name matches row 2.
+    - step: 73
+      expectation: The result surface is absent.
+    - step: 74
+      expectation: The attributes surface is absent.
+    - step: 75
+      expectation: Changing either file first requires discarding this review.
+    - step: 76
+      expectation: Keyboard focus is on the review action.
+    - step: 78
+      expectation: Only this main window can approve the selected pair.
+    - step: 79
+      expectation: The approval binds 1. alpha.csv.
+    - step: 80
+      expectation: The approval binds 2. beta.csv.
+    - step: 81
+      expectation: The approval binds UTC modification time.
+    - step: 82
+      expectation: The approval binds two minutes.
+    - step: 83
+      expectation: The confirmation is single-use.
+    - step: 84
+      expectation: The result surface is absent.
+    - step: 85
+      expectation: The attributes surface is absent.
+    - step: 86
+      expectation: Cancel starts focused.
+    - step: 88
+      expectation: Only the approved rows are shown.
+    - step: 89
+      expectation: Keyboard focus is on the clear action.
+    - step: 90
+      expectation: The precision limit is visible.
+    - step: 91
+      expectation: Exactly two rows appear.
+    - step: 92
+      expectation: Only byte counts and modification times appear.
+    - step: 93
+      expectation: The original attribute value for alpha.csv is alpha.csv.
+    - step: 94
+      expectation: The original attribute value for alpha.csv is 11.
+    - step: 95
+      expectation: The original attribute value for alpha.csv is 2024-01-01T00:00:00.000Z.
+    - step: 96
+      expectation: The original attribute value for beta.csv is beta.csv.
+    - step: 97
+      expectation: The original attribute value for beta.csv is 20.
+    - step: 98
+      expectation: The original attribute value for beta.csv is 2024-01-02T00:00:00.000Z.
+    - step: 99
+      expectation: Attributes cannot create a elements.
+    - step: 100
+      expectation: Attributes cannot create input elements.
+    - step: 101
+      expectation: Attributes cannot create button elements.
+    - step: 102
+      expectation: Attributes cannot create img elements.
+    - step: 103
+      expectation: Attributes cannot create iframe elements.
+    - step: 104
+      expectation: The decimal byte difference matches the files.
+    - step: 105
+      expectation: The comparison uses UTC millisecond order.
+    - step: 106
+      expectation: The progress surface is absent.
+    - step: 108
+      expectation: The source surface is absent.
+    - step: 109
+      expectation: The attributes surface is absent.
+    - step: 110
+      expectation: The difference surface is absent.
+    - step: 111
+      expectation: The later surface is absent.
+    - step: 112
+      expectation: The result surface is absent.
+    - step: 113
+      expectation: Keyboard focus is on the choose action.
+    - step: 114
+      expectation: No unhandled renderer errors occurred.
+    results:
+    - 69
+    - 70
+    - 71
+    - 72
+    - 73
+    - 74
+    - 75
+    - 76
+    - 78
+    - 79
+    - 80
+    - 81
+    - 82
+    - 83
+    - 84
+    - 85
+    - 86
+    - 88
+    - 89
+    - 90
+    - 91
+    - 92
+    - 93
+    - 94
+    - 95
+    - 96
+    - 97
+    - 98
+    - 99
+    - 100
+    - 101
+    - 102
+    - 103
+    - 104
+    - 105
+    - 106
+    - 108
+    - 109
+    - 110
+    - 111
+    - 112
+    - 113
+    - 114
+  - id: R4
+    requirement: Start a new original selection, close it with Escape and keep Agent settings open in the same window.
+    ui_standard:
+    - UI-CTL-01
+    - UI-BTN-01
+    - UI-FOC-02
+    - UI-KEY-01
+    actions:
+    - 115
+    - 124
+    checkpoints:
+    - step: 116
+      expectation: Exactly the selected names are visible.
+    - step: 117
+      expectation: There are two names.
+    - step: 118
+      expectation: The selected name matches row 1.
+    - step: 119
+      expectation: The selected name matches row 2.
+    - step: 120
+      expectation: The result surface is absent.
+    - step: 121
+      expectation: The attributes surface is absent.
+    - step: 122
+      expectation: Changing either file first requires discarding this review.
+    - step: 123
+      expectation: Keyboard focus is on the review action.
+    - step: 125
+      expectation: Escape discards the selection.
+    - step: 126
+      expectation: The settings dialog remains open.
+    - step: 127
+      expectation: The source surface is absent.
+    - step: 128
+      expectation: The attributes surface is absent.
+    - step: 129
+      expectation: The difference surface is absent.
+    - step: 130
+      expectation: The later surface is absent.
+    - step: 131
+      expectation: The result surface is absent.
+    - step: 132
+      expectation: Keyboard focus is on the choose action.
+    - step: 133
+      expectation: No unhandled renderer errors occurred.
+    results:
+    - 116
+    - 117
+    - 118
+    - 119
+    - 120
+    - 121
+    - 122
+    - 123
+    - 125
+    - 126
+    - 127
+    - 128
+    - 129
+    - 130
+    - 131
+    - 132
+    - 133
+  visual:
+  - check: Review the typed file comparison, result table and cancellation path in both themes
+    method: manual
+    reason: Check English and Chinese at both font-size endpoints, narrow and wide windows, long names, scrollable UTC
+      timestamps, exact large byte counts, disabled, error, progress and focus states.
+  native:
+  - check: Verify real OS multi-selection and attribute access independently from the two-file QA fixture
+    method: external
+    reason: Use disposable com.taomni.app.qa profiles on Linux, macOS and Windows without the sample folder. Select zero,
+      one, two or three synthetic members and cancel in the system dialog. Verify original names, size, owner-only scope,
+      equal modification times, no data reads, same-stamp replacement, folder swaps, aliases, hard links and reparse refusals.
+      Reject remote drive prefixes and offline placeholders without initiating network activity.
+  - check: Exercise revocation at the original subscription, renderer, Vault, decision, time limit and both source identities
+    method: external
+    reason: Require no stale display or replay on lock, lost claim, close, reload or timeout. Verify sanitized audit and
+      absence of names, paths, attributes and raw bytes from logs, events, backups, Worker and models. Check Tab and Shift+Tab,
+      Enter, Space, Escape and IME without duplicate dispatch. Check macOS AppKit controls and menus independently on
+      both architectures.

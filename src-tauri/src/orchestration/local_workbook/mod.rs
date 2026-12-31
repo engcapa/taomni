@@ -25,6 +25,7 @@ mod access;
 #[cfg(test)]
 mod csv_tests;
 mod format;
+mod pair;
 pub(super) mod public_archive;
 use format::Format;
 pub(super) mod public_projection;
@@ -36,6 +37,10 @@ pub(super) use ticket::Manager;
 use ticket::{Decision, Grid, Job, OwnerDecision, Ticket};
 #[cfg(test)]
 mod tests;
+
+pub(super) fn supports_pair() -> bool {
+    cfg!(any(target_os = "linux", target_os = "macos", windows))
+}
 
 pub(super) fn advertised(owner: &OrchestrationService) -> bool {
     access::registry(owner).is_ok()
@@ -84,6 +89,25 @@ pub(crate) struct Request {
 )]
 enum Command {
     Choose {},
+    ChoosePair {},
+    ReviewPair {
+        review: String,
+    },
+    ComparePair {
+        review: String,
+        decision: String,
+        confirmed: bool,
+        private_only: bool,
+    },
+    RevealPair {
+        review: String,
+        decision: String,
+    },
+    CheckPair {
+        review: String,
+        decision: Option<String>,
+        visible: bool,
+    },
     Review {
         review: String,
         sheet: u32,
@@ -145,6 +169,7 @@ impl Job {
                 Format::Workbook => metadata["sheets"] = json!(file.sheets),
                 Format::WordTable => metadata["tables"] = json!(file.tables),
                 Format::Csv => metadata["layout"] = json!(file.layout.ok_or_else(denied)?),
+                Format::FilePair => return Err(denied()),
             }
             Ok(metadata)
         })
@@ -253,6 +278,7 @@ fn qa_sample(
         Format::Workbook => "agent-owner-workbook/quarterly.xlsx",
         Format::WordTable => "agent-owner-word-table/planning-notes.docx",
         Format::Csv => "agent-owner-csv/orchard.csv",
+        Format::FilePair => return None,
     });
     path.is_file().then_some(Selection::Sample(path))
 }
@@ -267,6 +293,9 @@ fn select(window: &tauri::WebviewWindow, kind: Format) -> Result<Option<Selectio
         crate::resolved_cache_dir,
     ) {
         return Ok(Some(staged));
+    }
+    if kind == Format::FilePair {
+        return Err(denied());
     }
     let ext = kind.extension().trim_start_matches('.');
     window
@@ -321,10 +350,14 @@ pub(crate) async fn execute(
     });
     tokio::task::spawn_blocking(move || {
         let manager = &owner.local_workbook;
-        if matches!(command, Command::Choose {}) {
+        if matches!(command, Command::Choose {} | Command::ChoosePair {}) {
             let _picker = manager.picker.try_lock().map_err(|_| denied())?;
             let job = Job::begin(client, epoch, sub, context, kind)?;
-            let reply = job.chosen(|| select(&window, kind));
+            let reply = if kind == Format::FilePair {
+                job.pair_chosen(|| pair::select(&window))
+            } else {
+                job.chosen(|| select(&window, kind))
+            };
             if !reply.as_ref().is_ok_and(|v| v.get("review").is_some()) {
                 job.discard();
             }
@@ -334,6 +367,10 @@ pub(crate) async fn execute(
             Command::Review { review, .. }
             | Command::ReviewTable { review, .. }
             | Command::ReviewCsv { review, .. }
+            | Command::ReviewPair { review }
+            | Command::ComparePair { review, .. }
+            | Command::RevealPair { review, .. }
+            | Command::CheckPair { review, .. }
             | Command::Read { review, .. }
             | Command::Reveal { review, .. }
             | Command::Check { review } => review,
@@ -347,6 +384,17 @@ pub(crate) async fn execute(
             Command::Review { sheet, range, .. } => job.review(sheet, range),
             Command::ReviewTable { table, range, .. } => job.review(table, range),
             Command::ReviewCsv { range, .. } => job.review(1, range),
+            Command::ReviewPair { .. } => job.review_pair(),
+            Command::ComparePair {
+                decision,
+                confirmed,
+                private_only,
+                ..
+            } => job.compare_pair(&decision, confirmed, private_only),
+            Command::RevealPair { decision, .. } => job.reveal_pair(&decision),
+            Command::CheckPair {
+                decision, visible, ..
+            } => job.check_pair(decision.as_deref(), visible),
             Command::Read {
                 decision,
                 confirmed,

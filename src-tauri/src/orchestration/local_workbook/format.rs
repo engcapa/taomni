@@ -10,6 +10,7 @@ pub(super) enum Format {
     Workbook,
     WordTable,
     Csv,
+    FilePair,
 }
 impl Format {
     pub(super) fn accepts(self, command: &Command) -> Result<()> {
@@ -17,11 +18,16 @@ impl Format {
             Command::Review { .. } => self == Self::Workbook,
             Command::ReviewTable { .. } => self == Self::WordTable,
             Command::ReviewCsv { .. } => self == Self::Csv,
+            Command::ChoosePair {}
+            | Command::ReviewPair { .. }
+            | Command::ComparePair { .. }
+            | Command::RevealPair { .. }
+            | Command::CheckPair { .. } => self == Self::FilePair && supports_pair(),
             Command::Choose {}
             | Command::Read { .. }
             | Command::Reveal { .. }
-            | Command::Check { .. }
-            | Command::Clear { .. } => true,
+            | Command::Check { .. } => self != Self::FilePair,
+            Command::Clear { .. } => true,
         };
         if !compatible {
             return Err(denied());
@@ -34,6 +40,7 @@ impl Format {
             Self::Workbook => ".xlsx",
             Self::WordTable => ".docx",
             Self::Csv => ".csv",
+            Self::FilePair => "", // No single file or content reader.
         }
     }
 
@@ -47,6 +54,7 @@ impl Format {
                 37997,
                 "35c10a4762e536a56fb0c6d031b28ab7a9698b24faaea65600bb83c0b622fef8",
             ),
+            Self::FilePair => (0, ""), // No document sample or content digest.
             Self::Csv => (
                 102,
                 "5cc5014dae3105ab73a9a35499c0317762fa5f0705f73130b06d6e27c220c297",
@@ -59,11 +67,16 @@ impl Format {
             reply["kind"] = json!("wordTable");
         } else if self == Self::Csv {
             reply["kind"] = json!("csv");
+        } else if self == Self::FilePair {
+            reply["kind"] = json!("filePair");
         }
         reply
     }
 
     pub(super) fn check_output(self, cells: &[viewer::Cell], epoch: u64) -> Result<()> {
+        if self == Self::FilePair {
+            return Err(denied());
+        }
         if cells
             .iter()
             .any(|cell| !source::permitted(&cell.value, epoch))

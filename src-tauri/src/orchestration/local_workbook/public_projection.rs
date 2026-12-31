@@ -56,7 +56,7 @@ impl PublicFile {
                 json!({"name":file.name,"bytes":file.size(),"digest":file.digest,"tables":file.tables})
             }
             // No public constructor or upload protocol exists for a CSV ticket.
-            Format::Csv => Value::Null,
+            Format::Csv | Format::FilePair => Value::Null,
         }
     }
     pub fn unchanged(&self) -> Result<()> {

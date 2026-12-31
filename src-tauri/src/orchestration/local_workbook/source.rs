@@ -139,6 +139,7 @@ pub(super) fn unchanged(path: &Path, object: &Object) -> Result<()> {
 fn limit(kind: Format) -> usize {
     match kind {
         Format::Csv => viewer::csv::LIMIT,
+        Format::FilePair => 0,
         Format::WordTable | Format::Workbook => viewer::MAX_FILE,
     }
 }
@@ -160,6 +161,10 @@ impl Source {
         live: &dyn Fn() -> bool,
         kind: Format,
     ) -> Result<Self> {
+        // The metadata-only picker must never enter a byte reader.
+        if kind == Format::FilePair {
+            return Err(denied());
+        }
         let (path, qa) = match input {
             Selection::Native(path) => (path, false),
             Selection::Sample(path) => (path, true),
@@ -181,6 +186,7 @@ impl Source {
             return Err(denied());
         }
         let (sheets, tables, layout) = match kind {
+            Format::FilePair => return Err(denied()),
             Format::Workbook => (
                 viewer::inspect(&bytes, live).map_err(|_| denied())?,
                 Vec::new(),
@@ -236,6 +242,7 @@ impl Source {
 
     pub(super) fn owner_range(&self, index: u32, reference: String) -> Result<OwnerDecision> {
         match self.kind {
+            Format::FilePair => Err(denied()),
             Format::Workbook => self.range(index, reference).map(Into::into),
             Format::Csv => {
                 let area = viewer::Area::parse(&reference).map_err(|_| denied())?;

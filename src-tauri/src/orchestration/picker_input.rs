@@ -123,6 +123,11 @@ pub(super) fn change_time(file: &File) -> Result<i64> {
 }
 
 #[cfg(windows)]
+pub(super) fn metadata_parent_pins(path: &Path) -> Result<Vec<File>> {
+    parents(path, true)
+}
+
+#[cfg(windows)]
 fn parents(path: &Path, require_local: bool) -> Result<Vec<File>> {
     use std::os::windows::fs::{MetadataExt, OpenOptionsExt};
     drive(path)?;
@@ -280,7 +285,7 @@ pub(super) fn local_project_input(
 }
 
 #[cfg(target_os = "macos")]
-fn local(file: &File) -> Result<()> {
+pub(super) fn local(file: &File) -> Result<()> {
     use std::os::fd::AsRawFd;
     let mut fs = std::mem::MaybeUninit::<libc::statfs>::uninit();
     // SAFETY: the descriptor is owned, and only success initializes the output.
