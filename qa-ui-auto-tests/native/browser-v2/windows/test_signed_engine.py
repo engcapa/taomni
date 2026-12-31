@@ -12,6 +12,13 @@ if sys.platform == "win32":
     from signed_engine import HEADER, PIXELS, Stream, verify_routes, EngineControl
 
 
+def authenticated_route():
+    return ["proxy-challenge", "proxy-authenticated", "proxy-http", "http",
+            "proxy-authenticated", "proxy-ws-dns", "ws-rtc-disabled",
+            "proxy-authenticated", "proxy-tls", "https", "proxy-authenticated", "proxy-reject",
+            "rejected-handshake", "proxy-authenticated", "proxy-refused"]
+
+
 class ProtocolScope(unittest.TestCase):
     def test_rejections_are_bounded_and_never_contain_a_user_url(self):
         for request, expected in (
@@ -29,12 +36,14 @@ class ProtocolScope(unittest.TestCase):
         events = [bootstrap(VERSION), "check network", "check gpu", "navigation failed",
                   "navigation failed", "closed", "shutdown", "normal-exit"]
         data = dict(mode=ENGINE_RELAY, cef=VERSION, tls=dict(restored=True, certificateSha256="A" * 64),
-                    origins=["proxy-http", "http", "proxy-tls", "https", "proxy-reject",
-                             "rejected-handshake", "proxy-refused"])
+                    origins=authenticated_route(), relayAnswers=1)
         for change in ({}, {"blockedDestinations": ["CONNECT-search-443"]}):
             with self.assertRaisesRegex(ValueError, "unexpected proxy destinations"):
                 check_routes({**data, **change}, events)
         check_routes({**data, "blockedDestinations": []}, events)
+        for answers in (None, True, 0, 2):
+            with self.assertRaisesRegex(ValueError, "missing native challenge"):
+                check_routes({**data, "blockedDestinations": [], "relayAnswers": answers}, events)
 
     def test_separate_scope_and_authorization_per_installation(self):
         for mode in (ENGINE_DIRECT, ENGINE_RELAY):
@@ -72,9 +81,13 @@ class SignedEngineChecks(unittest.TestCase):
                 Stream().frame(broken)
 
     def test_no_proxy_credit_for_direct_success_or_untrusted_traffic(self):
-        direct = ["http", "rejected-handshake"]
-        relay = ["proxy-http", "http", "proxy-tls", "https", "proxy-reject", "rejected-handshake",
-                 "proxy-refused"]
+        direct = ["http", "ws-rtc-disabled", *("tab-" + str(i) for i in range(2, 21)), "rejected-handshake"]
+        relay = authenticated_route()
+        for field in ("proxy-challenge", "proxy-authenticated", "ws-rtc-disabled", "proxy-ws-dns"):
+            with self.assertRaises(ValueError):
+                verify_routes([item for item in relay if item != field], True)
+        with self.assertRaises(ValueError):
+            verify_routes(direct[:4] + direct[5:], False)
         verify_routes(direct, False)
         verify_routes(relay, True)
         for trace in (direct, relay[::-1], relay[:-1], relay + ["unexpected-http"],

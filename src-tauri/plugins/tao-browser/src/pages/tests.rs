@@ -69,8 +69,7 @@ impl Platform for CountStarts {
         _: &Owner,
         _: &url::Url,
         _: &Network,
-        _: &std::path::Path,
-        _: Option<&std::path::Path>,
+        _: &contexts::Context,
     ) -> io::Result<(Driver, Box<dyn EngineLease>)> {
         self.0.store(true, Ordering::Release);
         Err(io::ErrorKind::NotConnected.into())

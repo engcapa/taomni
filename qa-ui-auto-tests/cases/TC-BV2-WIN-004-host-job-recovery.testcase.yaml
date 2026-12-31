@@ -1,0 +1,47 @@
+id: TC-BV2-WIN-004
+title: Windows browser host reaps an interrupted two-tab session and reopens explicitly
+description: >-
+  V-04. Observe a clean Windows QA Core before and after restart. Exercise the
+  candidate Rust host on this checkout with private temporary storage, real
+  named pipes, WebSockets and child processes from its own unit-test binary.
+  Require a contained child, disconnection of both tabs after abnormal exit,
+  explicit reopen, frame acknowledgement and graceful close. A missing final
+  reply must fail even on exit code zero. Check actual drive-letter process
+  paths and round trips through the Rust relay to controlled, authenticated
+  loopback HTTP and SOCKS5 upstreams. No CEF, certificate trust changes or
+  external destinations. This case cannot qualify a signed browser.
+modes: [native]
+native_platforms: [Windows]
+covers: [F-BROWSER-1, F-Modules-1]
+fixtures: [reset_db, browser_windows_host]
+tags: [p0, browser, modules, lifecycle]
+timeout_sec: 540
+steps:
+- open: ${cfg.app.base_url}
+- wait_for: '[data-testid="status-bar"]'
+- assert_windows_browser_host: startup
+- assert_no_runtime_errors: null
+- native_restart_app: null
+- wait_for: '[data-testid="status-bar"]'
+- assert_windows_browser_host: restart
+- assert_windows_browser_host: jobs
+- assert_no_runtime_errors: null
+verification:
+  review: reviewed
+  requirements:
+  - id: V-04-WIN-HOST
+    requirement: Revoke the lost engine, disconnect both pages and use a new Job only for explicit reopen.
+    actions: [1, 5]
+    checkpoints:
+    - {step: 2, expectation: 'The isolated desktop opens.'}
+    - {step: 3, expectation: 'Identify the QA Core and record the retained marker.'}
+    - {step: 4, expectation: 'No runtime errors before restart.'}
+    - {step: 6, expectation: 'The desktop reopens.'}
+    - {step: 7, expectation: 'A new QA process owns the same binary and retained marker.'}
+    - {step: 8, expectation: 'Require a live enrolled pipe peer, verified drive paths, matching generation, HTTP and SOCKS5 upstream authentication, remote hostname delivery, relay closure, two disconnected tabs, a new Job with a matching frame, final shutdown reply and empty tree. Reject missing replies. Recheck Core ownership and marker.'}
+    - {step: 9, expectation: 'No runtime errors after restart or host loss.'}
+    results: [2, 3, 4, 6, 7, 8, 9]
+  native:
+  - {check: Windows host ownership and exit, method: automated, reason: Run the pinned Rust host tests with local pipes and separately observe QA Core.}
+  visual:
+  - {check: Reopened page, method: automated, reason: Compare the deterministic BGRA payload from the inert test peer.}

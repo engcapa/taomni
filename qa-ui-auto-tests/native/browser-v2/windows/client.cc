@@ -16,6 +16,7 @@
 #include "control.h"
 #if defined(TAO_SIGNED_ENGINE)
 #include "qa_engine.h"
+#include "../../../../src-tauri/plugins/tao-browser/native/windows_renderer.h"
 #endif
 #include "qa_profile.h"
 #include "qa_offscreen.h"
@@ -480,7 +481,11 @@ CEF_BOOTSTRAP_EXPORT int RunWinMain(HINSTANCE instance, LPWSTR, int,
     return 80;
   }
   CefMainArgs args(instance);
+#if defined(TAO_SIGNED_ENGINE)
+  const int code = CefExecuteProcess(args, new tao_browser::WindowsRenderer(), sandbox_info);
+#else
   const int code = CefExecuteProcess(args, nullptr, sandbox_info);
+#endif
   if (code >= 0) {
     return code;
   }

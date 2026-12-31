@@ -99,7 +99,9 @@ def describe(pid: int, handle: int, runtime: Path, control_image: str | None) ->
     item = reviewed_switches(args[1:])
     if short:
         require(item["role"] == "gpu-process", "unexpected short image name")
-        item["gpuDirectoryCharacters"] = len(str(path.parent))
+    if item.get("role") == "gpu-process":
+        item["gpuDirectoryCharacters"] = len(str(path.parent).encode("utf-16-le")) // 2
+        item["gpuDirectoryForm"] = "alias" if short else "canonical"
     if path == runtime / HOST:
         require(len(args) == 1, "unexpected comparison host arguments")
         item["role"] = "host"

@@ -6,6 +6,7 @@
 #include "../surface/qa_surface_command.h"
 
 #include <algorithm>
+#include <array>
 #include <string>
 #include <string_view>
 
@@ -59,6 +60,15 @@ class Control final {
     return pipe_ != INVALID_HANDLE_VALUE &&
            GetNamedPipeServerProcessId(pipe_, &server) && server != 0 &&
            server == ParentPid();
+  }
+
+  // A single parent write contains the GPU approval followed by the route
+  // ticket. Refuse incomplete, unsolicited or coalesced approval messages.
+  bool ReadRelay(std::array<char, 96>& data) const {
+    DWORD bytes = 0;
+    return PeekNamedPipe(pipe_, nullptr, 0, nullptr, &bytes, nullptr) && bytes == data.size() &&
+           ReadFile(pipe_, data.data(), static_cast<DWORD>(data.size()), &bytes, nullptr) &&
+           bytes == data.size();
   }
 
   bool Send(std::string line) const {

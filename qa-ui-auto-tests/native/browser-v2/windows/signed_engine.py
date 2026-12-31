@@ -16,6 +16,7 @@ from probe_modes import ENGINE_MODES, ENGINE_RELAY
 from service_labels import NETWORK
 from startup_policy import check_comparison, check_standard_access
 from win_process import LocalPipe
+from tab_workload import Workload, footprint, verify_tabs
 
 WIDTH, HEIGHT = 800, 500
 PIXELS = WIDTH * HEIGHT * 4
@@ -39,10 +40,10 @@ class Stream:
             del self.data[:4+length]
             yield struct.unpack_from("<I", packet)[0], bytes(packet[4:])
 
-    def frame(self, payload):
+    def frame(self, payload, *, max_view=1):
         require(len(payload) >= HEADER.size, "truncated engine header")
         magic, version, kind, seq, view, width, height, frame = HEADER.unpack_from(payload)
-        require((magic, version) == (b"TB", 1) and seq == self.received + 1 and view in (0, 1),
+        require((magic, version) == (b"TB", 1) and seq == self.received + 1 and view <= max_view,
                 "invalid production surface sequence")
         self.received = seq
         content = payload[HEADER.size:]
@@ -111,6 +112,7 @@ class EngineControl:
         self.hello = b"H" + secrets.token_bytes(16)
         self.seq = 0
         self.last_frame = 0
+        self.tabs = None
         self.phase = "bootstrap"
         self.record["layout"] = "direct"
         self.record["productionFrames"] = {}
@@ -129,7 +131,9 @@ class EngineControl:
         self.command("navigate", address=url, revision=1)
 
     def message(self, surface, packet):
-        if self.phase == "pair":
+        if self.tabs and (surface > 1 or self.phase == "tabs" and not surface):
+            self.tabs.message(surface, packet)
+        elif self.phase == "pair":
             require(surface == 0 and packet == self.hello, "engine pairing failed")
             self.phase = "heartbeat"
             self.send(0, b"P")
@@ -161,7 +165,10 @@ class EngineControl:
             self.census("fixture" if self.phase == "plain" else "secure")
             self.record["productionFrames"][self.phase] = hashlib.sha256(content).hexdigest()
             (self.output / (self.phase + ".bgra")).write_bytes(content)
-            if self.relay and self.phase == "plain":
+            if not self.relay and self.phase == "plain":
+                self.phase = "tabs"
+                self.tabs = Workload(self.record, self.send, self.census, Stream)
+            elif self.relay and self.phase == "plain":
                 self.next_page("secure", f"https://localhost:{self.origins.tls}/secure")
             else:
                 self.next_page("untrusted", f"https://127.0.0.1:{self.origins.reject}/untrusted")
@@ -176,6 +183,8 @@ class EngineControl:
             return
         require(self.phase == ("refused" if self.relay else "dns"), "unexpected navigation failure")
         self.census("beforeShutdown")
+        if self.tabs:
+            self.tabs.report["memory"]["afterInput"] = footprint(self.record["beforeShutdown"])
         verify_routes(self.origins.events, self.relay)
         self.phase = "closing"
         self.send(0, b"Q")
@@ -226,8 +235,24 @@ class EngineControl:
                 require(self.phase == "gpu" and "launch gpu" in seen, "unexpected GPU check")
                 census("gpu")
                 record["mapped"] = loaded_libraries(job.pid, runtime)
-                pipe.acknowledge(b"G")
+                if self.relay:
+                    pipe.approve_relay(self.origins.auth.ticket)
+                else:
+                    pipe.acknowledge(b"G")
                 self.phase = "handshake"
+            elif line.startswith("relay answers "):
+                require(self.relay and "closed" in seen and "shutdown" not in seen and
+                        "relayAnswers" not in record and line[-1:] in "12345" and
+                        line == "relay answers " + line[-1], "invalid relay answer count")
+                record["relayAnswers"] = int(line[-1])
+                seen.add(line)
+                return
+            elif line.startswith("tab closed "):
+                require(self.phase in {"closing", "acknowledged"} and self.tabs is not None,
+                        "unexpected tab shutdown")
+                self.tabs.close(line)
+                seen.add(line)
+                return
             elif line == "navigation failed":
                 self.failed_navigation()
             elif line in {"closed", "shutdown"}:
@@ -252,6 +277,8 @@ class EngineControl:
                     break
                 for surface, packet in self.stream.parse(chunk):
                     self.message(surface, packet)
+            if self.phase == "tabs" and self.tabs.tick():
+                self.next_page("untrusted", f"https://127.0.0.1:{self.origins.reject}/untrusted")
             status = job.exit_status()
             if status is not None:
                 for line in pipe.receive(job.pid):
@@ -262,6 +289,11 @@ class EngineControl:
                         f"unexpected production exit {status:#x} during {self.phase}")
                 job.wait_empty()
                 verify_routes(record["origins"], self.relay)
+                if self.tabs:
+                    verify_tabs(self.tabs.report)
+                if self.relay:
+                    require(record.get("relayAnswers") == record["origins"].count("proxy-challenge"),
+                            "wrong relay answer count")
                 record["events"].append({"event": "normal-exit", "ms": check()})
                 return
             time.sleep(0.003)

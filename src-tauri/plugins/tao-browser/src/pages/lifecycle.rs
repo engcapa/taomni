@@ -51,16 +51,16 @@ impl Write for Engine {
                 self.note("pair");
                 self.emit(0, message)?;
             }
-            (0, [b'O', 1, 0, 0, 0]) => {
-                self.note("open");
-                self.emit(1, b"open")?;
+            (0, [b'O', page @ 1..=2, 0, 0, 0]) => {
+                self.note(if *page == 1 { "open" } else { "open-2" });
+                self.emit(u32::from(*page), b"open")?;
             }
             (0, b"P") => self.emit(0, b"P")?,
             (0, b"Q") => {
                 self.note("shutdown");
                 self.emit(0, b"Q")?;
             }
-            (1, data) => {
+            (1 | 2, data) => {
                 let value: Value = serde_json::from_slice(data)?;
                 let action = value["kind"].as_str().unwrap();
                 self.note(action);
@@ -70,18 +70,18 @@ impl Write for Engine {
                     for field in [4, 8, 12, 16, 20] {
                         frame[field] = 1;
                     }
-                    frame[28..].copy_from_slice(&[8, 16, 32, 255]);
-                    self.emit(1, &frame)?;
+                    frame[28..].copy_from_slice(&[8 * id as u8, 16, 32, 255]);
+                    self.emit(id, &frame)?;
                 } else if action == "close" {
                     let mut close = [0; 28];
                     close[..4].copy_from_slice(b"TB\x01\x03");
                     close[4] = 2;
                     close[8] = 1;
-                    self.emit(1, &close)?;
+                    self.emit(id, &close)?;
                     // The engine's private end notification may arrive after
                     // the surface releases its WebSocket on the close receipt.
                     thread::sleep(Duration::from_millis(150));
-                    self.emit(1, b"end")?;
+                    self.emit(id, b"end")?;
                 }
             }
             _ => return Err(io::ErrorKind::InvalidData.into()),
@@ -97,6 +97,12 @@ struct Backend(Arc<Fixture>);
 impl EngineLease for Backend {
     fn current(&self) -> bool {
         true
+    }
+    fn reserve(&mut self, id: u32, _: &Owner, destination: &url::Url) -> io::Result<()> {
+        assert_eq!(id, 2);
+        assert_eq!(destination.as_str(), "https://second.example.org/");
+        self.0.commands.lock().unwrap().push("reserve-2".into());
+        Ok(())
     }
     fn terminate_and_wait(&mut self) -> io::Result<()> {
         self.0.reaped.store(true, Ordering::Release);
@@ -115,12 +121,14 @@ impl Platform for Backend {
         owner: &Owner,
         destination: &url::Url,
         network: &Network,
-        root: &std::path::Path,
-        cache: Option<&std::path::Path>,
+        context: &contexts::Context,
     ) -> io::Result<(Driver, Box<dyn EngineLease>)> {
         assert_eq!(destination.as_str(), "https://example.org/");
         assert!(matches!(network, Network::Direct));
-        assert_eq!(cache.unwrap(), root.join(owner.identity.to_string()));
+        assert_eq!(
+            context.cache().unwrap(),
+            context.root().join(owner.identity.to_string())
+        );
         let (tx, rx) = mpsc::channel();
         let driver = Driver::attach(
             owner.clone(),
@@ -178,13 +186,101 @@ fn page_receipt_precedes_socket_disposal_and_confirmed_engine_shutdown() {
     let close = socket.read().unwrap().into_data();
     assert_eq!(&close[..4], b"TB\x01\x03");
     drop(socket);
+    assert_reaped(&fixture);
+    assert_eq!(
+        *fixture.commands.lock().unwrap(),
+        ["pair", "open", "visibility", "ack", "close", "shutdown"]
+    );
+}
+
+fn assert_reaped(fixture: &Fixture) {
     let deadline = Instant::now() + Duration::from_secs(4);
     while !fixture.reaped.load(Ordering::Acquire) && Instant::now() < deadline {
         thread::sleep(Duration::from_millis(5));
     }
     assert!(fixture.reaped.load(Ordering::Acquire));
+}
+
+pub(super) type Socket = tungstenite::WebSocket<std::net::TcpStream>;
+
+pub(super) fn attach(session: &mut crate::Session, index: u8) -> Socket {
+    let mut input = super::tests::request(session);
+    if index == 2 {
+        input["address"] = json!("https://second.example.org/");
+        input["tabId"] = json!("work/2");
+    }
+    let ticket = session
+        .handle("browser/openPage", input, || Ok(()))
+        .unwrap();
+    let authority = format!("127.0.0.1:{}", ticket["port"]);
+    let mut request = format!("ws://{authority}/page")
+        .into_client_request()
+        .unwrap();
+    request
+        .headers_mut()
+        .insert("origin", "http://tauri.localhost".parse().unwrap());
+    let peer = std::net::TcpStream::connect(authority).unwrap();
+    peer.set_read_timeout(Some(Duration::from_secs(4))).unwrap();
+    let (mut socket, _) = tungstenite::client(request, peer).unwrap();
     assert_eq!(
-        *fixture.commands.lock().unwrap(),
-        ["pair", "open", "visibility", "ack", "close", "shutdown"]
+        socket.read().unwrap().into_text().unwrap().as_str(),
+        ticket["serverProof"]
     );
+    socket
+        .send(Message::text(ticket["token"].as_str().unwrap()))
+        .unwrap();
+    assert_eq!(socket.read().unwrap(), Message::text("ready"));
+    socket
+}
+
+pub(super) fn command(socket: &mut Socket, message: Value) {
+    socket
+        .send(Message::binary(serde_json::to_vec(&message).unwrap()))
+        .unwrap();
+}
+
+#[test]
+fn two_tabs_share_one_engine_and_release_it_only_after_both_close() {
+    let temp = tempfile::tempdir().unwrap();
+    let mut session = crate::Session::open(&temp.path().canonicalize().unwrap()).unwrap();
+    let fixture = Arc::new(Fixture::default());
+    session.pages.platform = Some(Arc::new(Backend(fixture.clone())));
+    let mut first = attach(&mut session, 1);
+    let mut second = attach(&mut session, 2);
+    for socket in [&mut first, &mut second] {
+        command(
+            socket,
+            json!({"kind":"visibility","sequence":1,"viewport":1,
+                               "visible":true,"width":1,"height":1}),
+        );
+    }
+    // Read in the opposite order to catch a shared queue without ownership checks.
+    for (socket, red) in [(&mut second, 16), (&mut first, 8)] {
+        assert_eq!(
+            &socket.read().unwrap().into_data()[28..],
+            &[red, 16, 32, 255]
+        );
+        command(
+            socket,
+            json!({"kind":"ack","sequence":2,"viewport":1,"frame":1}),
+        );
+    }
+    let close = json!({"kind":"close","sequence":3,"viewport":1,"force":false});
+    command(&mut first, close.clone());
+    assert_eq!(&first.read().unwrap().into_data()[..4], b"TB\x01\x03");
+    drop(first);
+    let deadline = Instant::now() + Duration::from_secs(3);
+    while !session.pages.workers[0].handle.is_finished() && Instant::now() < deadline {
+        thread::sleep(Duration::from_millis(5));
+    }
+    assert!(session.pages.workers[0].handle.is_finished());
+    assert!(!fixture.reaped.load(Ordering::Acquire));
+    command(&mut second, close);
+    assert_eq!(&second.read().unwrap().into_data()[..4], b"TB\x01\x03");
+    drop(second);
+    assert_reaped(&fixture);
+    let calls = fixture.commands.lock().unwrap();
+    assert_eq!(&calls[..4], ["pair", "open", "reserve-2", "open-2"]);
+    assert_eq!(calls.iter().filter(|s| s.as_str() == "shutdown").count(), 1);
+    assert_eq!(calls.last().unwrap(), "shutdown");
 }

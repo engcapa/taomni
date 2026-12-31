@@ -6,7 +6,12 @@ description: >-
   Check token access, live GPU and network identity, page pixels, trusted and
   rejected TLS, denied name resolution, proxy failure without direct recovery,
   no unsolicited proxy requests from engine startup through shutdown, trust
-  restoration and uninstall.
+  restoration and uninstall. Require a compact canonical GPU directory without
+  8.3 alias selection and verified retirement of both execution trees.
+  Match each 407 to a native CEF auth callback. Require authenticated proxy requests, a proxy-only
+  WebSocket hostname and page verification of disabled RTC constructors.
+  In the direct run use 20 pages in one session, measure process memory,
+  and compare 200 alternating pointer and keyboard updates against CEF pixels.
 modes: [native]
 native_platforms: [Windows]
 covers: [F-BROWSER-1, F-Modules-1]
@@ -35,7 +40,7 @@ verification:
     - {step: 4, expectation: 'No errors before restart.'}
     - {step: 6, expectation: 'The desktop reopens.'}
     - {step: 7, expectation: 'A different Core process owns the verified binary and retains the marker.'}
-    - {step: 8, expectation: 'Check both independently signed route receipts, actual page buffers, exact loopback traffic with no startup eligibility, time or search probes, an empty blocked destination list, negative cases, process identities, shutdown and trust cleanup.'}
+    - {step: 8, expectation: 'Check both independently signed route receipts, actual page buffers, exact loopback traffic with no startup eligibility, time or search probes, an empty blocked destination list, negative cases, 407 authentication, WebSocket traffic, RTC restrictions, 20 tabs with 200 input samples, canonical GPU image identity, shutdown, execution tree removal and trust cleanup.'}
     - {step: 9, expectation: 'No errors after restart.'}
     results: [2, 3, 4, 6, 7, 8, 9]
   native:

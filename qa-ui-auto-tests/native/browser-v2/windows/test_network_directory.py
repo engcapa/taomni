@@ -44,6 +44,15 @@ class StartupDirectoryTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "unexpected network startup data"):
             policy.check_directory(self.cwd, self.runtime)
 
+    def test_compact_runtime_must_match_the_same_disposable_profile_owner(self):
+        code = self.cwd.parent / ("g-" + "b" * 12)
+        profile = self.cwd.parent / policy.PROFILE / self.cwd.name
+        profile.mkdir(parents=True)
+        self.assertEqual(policy.directory(profile, code), profile / "network-startup")
+        with self.assertRaisesRegex(ValueError, "owner"):
+            policy.prepare_directory(self.cwd, code)
+        self.calls.assert_not_called()
+
     def test_wrong_owner_or_reused_directory_gets_no_grant(self):
         with self.assertRaisesRegex(ValueError, "owner"):
             policy.prepare_directory(self.cwd, self.runtime.parent)

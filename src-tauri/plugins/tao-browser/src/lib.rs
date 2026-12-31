@@ -5,6 +5,12 @@ pub mod downloads;
 pub mod egress;
 mod links;
 mod pages;
+#[cfg(all(
+    windows,
+    target_arch = "x86_64",
+    any(test, feature = "windows-cef-candidate")
+))]
+pub use pages::windows;
 mod profile;
 pub mod runtime;
 pub mod session;
@@ -186,6 +192,10 @@ impl PluginHandler for Handler {
     }
 }
 pub fn serve_stdio() -> io::Result<()> {
+    serve_with(None)
+}
+
+fn serve_with(platform: Option<Arc<dyn pages::Platform>>) -> io::Result<()> {
     taomni_plugin_sdk::serve_stdio_with(
         HostConfig {
             plugin_id: "taomni-plugin-tao-browser".into(),
@@ -201,10 +211,11 @@ pub fn serve_stdio() -> io::Result<()> {
             let lease = storage.ok_or_else(|| io::Error::other("browser-profile-required"))?;
             let generation =
                 Uuid::parse_str(lease.context().generation.as_str()).map_err(io::Error::other)?;
-            Ok(Arc::new(Handler(Mutex::new(Session::leased(
-                lease.root().path(),
-                generation,
-            )?))))
+            let mut session = Session::leased(lease.root().path(), generation)?;
+            if let Some(platform) = platform {
+                session.pages.bind(platform)?;
+            }
+            Ok(Arc::new(Handler(Mutex::new(session))))
         },
     )
 }

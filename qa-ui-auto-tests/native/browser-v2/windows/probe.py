@@ -13,9 +13,9 @@ import secrets
 import subprocess
 
 from candidate import ROOT, VERSION, WORK, distribution, require
-from probe_modes import INSTALL_MODES, ISOLATED, MODES, STANDARD_SIGNED, WORKBENCH_MODES, validate_modes
+from probe_modes import ENGINE_MODES, INSTALL_MODES, ISOLATED, MODES, STANDARD_SIGNED, WORKBENCH_MODES, validate_modes
 from package_qa import Package, guarded_cleanup, installed, verify_active
-from runtime_tree import materialize, verify_for_launch
+from runtime_tree import materialize, retire_compact, verify_for_launch
 from source_evidence import compare_sources
 
 
@@ -89,9 +89,15 @@ def run(source: Path, expected: str, modes: list[str], *, controller_sha256: str
             receipt["cef"] = distribution(package.proof)
             require(STANDARD_SIGNED.isdisjoint(modes) or receipt["cef"] == VERSION,
                     "standard AppContainer comparisons require CEF 158")
-            runtimes = [materialize(package) for _ in modes]
+            runtimes = [materialize(package, compact=mode in ENGINE_MODES) for mode in modes]
             sources.recheck()
-            with platform_trust(package, runtimes, receipt):
+
+            def retire():
+                if modes[0] in ENGINE_MODES:
+                    retire_compact(package, runtimes[0])
+                    receipt["compactRuntimeRemoved"] = True
+
+            with guarded_cleanup("execution tree cleanup failed", retire), platform_trust(package, runtimes, receipt):
                 for index, (mode, runtime) in enumerate(zip(modes, runtimes, strict=True)):
                     print("Running", mode, flush=True)
                     sources.recheck()
