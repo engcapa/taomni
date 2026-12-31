@@ -21198,6 +21198,22 @@ controls:
   selector: '[data-testid="fleet-serial-names"]'
   kind: display
   optional: true
+- id: fleet-net-scope
+  selector: '[data-testid="fleet-net-scope"]'
+  kind: display
+  optional: true
+- id: fleet-net-status
+  selector: '[data-testid="fleet-net-status"]'
+  kind: display
+  optional: true
+- id: fleet-net-totals
+  selector: '[data-testid="fleet-net-totals"]'
+  kind: display
+  optional: true
+- id: fleet-net-operational
+  selector: '[data-testid="fleet-net-operational"]'
+  kind: display
+  optional: true
 - id: fleet-wsl-scope
   selector: '[data-testid="fleet-wsl-scope"]'
   kind: display
@@ -21296,6 +21312,18 @@ controls:
   optional: true
 - id: fleet-serial-clear
   selector: '[data-testid="fleet-serial-clear"]'
+  kind: interactive
+  optional: true
+- id: fleet-net-review
+  selector: '[data-testid="fleet-net-review"]'
+  kind: interactive
+  optional: true
+- id: fleet-net-stop
+  selector: '[data-testid="fleet-net-stop"]'
+  kind: interactive
+  optional: true
+- id: fleet-net-clear
+  selector: '[data-testid="fleet-net-clear"]'
   kind: interactive
   optional: true
 - id: fleet-wsl-review
@@ -26253,6 +26281,8 @@ R217–R220 `TC-AGENT-013`、`TC-AGENT-036` 分别登记私有快照替换、中
 R190–R193 `TC-AGENT-013` 关联实际驻留续租和更换登录的配套 CLI 用例。`TC-AGENT-050`、`TC-AGENT-051`、`TC-AGENT-061` 分别要求独立核对双受众、原审批期限和终端撤权。
 
 R815 的 TC-AGENT-035 R12 要求暂停归档来源的计划后首次读取即显示原限额、已付、预留与未知金额。
+
+R1466–R1470 的 TC-AGENT-324 覆盖 Linux 主窗口本人复核网络接口统计。浏览器用合成计数核对范围、取消、重新授权、两类管理状态及七类运行状态、变化撤回、超限、不可用与仅回环场景。另需独立授权的 Linux 托管证据核实 sysfs 和零网络调用边界。
 
 R1461–R1465 的 TC-AGENT-323 核对 Windows 轮换开始前的旧滚动备份。区分现用文件原样、依序替换和已经提交，核对原件、收回批准并保留独立编号操作。真实 CLI 和 NTFS 权限仍需托管。
 

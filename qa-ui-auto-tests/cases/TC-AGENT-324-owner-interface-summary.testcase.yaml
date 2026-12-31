@@ -1,0 +1,790 @@
+id: TC-AGENT-324
+title: Review Linux interface counts and operating states in the original main window
+description: Exercise a disposable browser fixture for private counts, consent, cancellation, state changes and loopback-only
+  results. Separate hosted Linux evidence is required for real kernel reads and the absence of network activity.
+modes:
+- browser
+covers:
+- F-WS-6
+fixtures:
+- reset_db
+tags:
+- p0
+- agents
+- regression
+timeout_sec: 260
+steps:
+- open: ${cfg.app.base_url}/?fleetFixture=interface-summary&interfacesWait=1
+- wait_for: '[data-testid="welcome-panel"]'
+- click: '[data-testid="language-switcher"]'
+- click: '[data-testid="language-option-en"]'
+- click: '[data-testid="ribbon-settings"]'
+- fill:
+    selector: '[data-testid="settings-search-input"]'
+    value: vault
+- wait_for: '[data-testid="vault-init-button"]'
+- click: '[data-testid="vault-init-button"]'
+- wait_for: '[data-testid="vault-setup-dialog"]'
+- vault_first_run: qa-agent-324
+- wait_for: '[data-testid="vault-lock-button"]'
+- click: '[data-testid="nav-mode-home"]'
+- wait_for: '[data-testid="home-open-agents"]'
+- click: '[data-testid="home-open-agents"]'
+- wait_for: '[data-testid="fleet-task-item-T-141"]'
+- click: '[data-testid="fleet-settings-btn"]'
+- wait_for: '[data-testid="fleet-settings-modal"]'
+- assert_text:
+    selector: '[data-testid="fleet-net-scope"]'
+    contains: include visible virtual interfaces and exclude loopback
+- assert_text:
+    selector: '[data-testid="fleet-net-scope"]'
+    contains: cannot establish internet access
+- assert_not_visible: '[data-testid="fleet-serial-review"]'
+- assert_not_visible: '[data-testid="fleet-wsl-review"]'
+- wait_for: '[data-testid="fleet-net-review"]:enabled'
+- assert_not_visible: '[data-testid="fleet-net-totals"]'
+- assert_not_visible: '[data-testid="fleet-net-clear"]'
+- assert_not_visible: '[data-testid="fleet-net-stop"]'
+- click: '[data-testid="fleet-net-review"]'
+- wait_for: '[data-testid="confirm-dialog-message"]'
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: 64 interfaces
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: 30 seconds
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: 3 seconds
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: 9 times
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: No network traffic
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: No names or addresses
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: No Worker or model
+- assert_text:
+    selector: '[data-testid="confirm-dialog-confirm"]'
+    contains: Show counts once
+- assert_not_visible: '[data-testid="fleet-net-totals"]'
+- assert_focus_on: '[data-testid="confirm-dialog-cancel"]'
+- press:
+    selector: '[data-testid="confirm-dialog-cancel"]'
+    key: Escape
+- assert_text:
+    selector: '[data-testid="fleet-net-status"]'
+    contains: Review cancelled
+- assert_not_visible: '[data-testid="fleet-net-totals"]'
+- wait_for: '[data-testid="fleet-settings-modal"]'
+- assert_focus_on: '[data-testid="fleet-net-review"]'
+- assert_no_runtime_errors: null
+- press:
+    selector: '[data-testid="fleet-net-review"]'
+    key: Space
+- wait_for: '[data-testid="confirm-dialog-message"]'
+- assert_focus_on: '[data-testid="confirm-dialog-cancel"]'
+- click: '[data-testid="confirm-dialog-confirm"]'
+- assert_not_visible: '[data-testid="confirm-dialog-message"]'
+- wait_for: '[data-testid="fleet-net-stop"]'
+- assert_focus_on: '[data-testid="fleet-net-stop"]'
+- assert_disabled: '[data-testid="fleet-net-review"]'
+- assert_attribute:
+    selector: '[data-testid="fleet-net-review"]'
+    name: aria-busy
+    equals: 'true'
+- assert_not_visible: '[data-testid="fleet-net-totals"]'
+- click: '[data-testid="fleet-net-stop"]'
+- assert_text:
+    selector: '[data-testid="fleet-net-status"]'
+    contains: Review cancelled
+- assert_focus_on: '[data-testid="fleet-net-review"]'
+- assert_not_visible: '[data-testid="fleet-net-stop"]'
+- assert_not_visible: '[data-testid="fleet-net-totals"]'
+- click: '[data-testid="fleet-net-review"]'
+- wait_for: '[data-testid="confirm-dialog-message"]'
+- assert_focus_on: '[data-testid="confirm-dialog-cancel"]'
+- click: '[data-testid="confirm-dialog-confirm"]'
+- assert_not_visible: '[data-testid="confirm-dialog-message"]'
+- assert_text:
+    selector: '[data-testid="fleet-net-totals"]'
+    contains: Private snapshot
+- assert_text:
+    selector: '[data-testid="fleet-net-operational"]'
+    contains: Operational state of enabled interfaces
+- assert_count:
+    selector: '[data-testid="fleet-net-totals"] dd'
+    equal: 9
+- assert_text_equals:
+    selector: '[data-testid="fleet-net-totals"] [data-counter="enabled"] dd'
+    equals: '4'
+- assert_text_equals:
+    selector: '[data-testid="fleet-net-totals"] [data-counter="disabled"] dd'
+    equals: '2'
+- assert_text_equals:
+    selector: '[data-testid="fleet-net-totals"] [data-counter="up"] dd'
+    equals: '2'
+- assert_text_equals:
+    selector: '[data-testid="fleet-net-totals"] [data-counter="down"] dd'
+    equals: '0'
+- assert_text_equals:
+    selector: '[data-testid="fleet-net-totals"] [data-counter="lowerLayerDown"] dd'
+    equals: '1'
+- assert_text_equals:
+    selector: '[data-testid="fleet-net-totals"] [data-counter="dormant"] dd'
+    equals: '0'
+- assert_text_equals:
+    selector: '[data-testid="fleet-net-totals"] [data-counter="testing"] dd'
+    equals: '0'
+- assert_text_equals:
+    selector: '[data-testid="fleet-net-totals"] [data-counter="notPresent"] dd'
+    equals: '0'
+- assert_text_equals:
+    selector: '[data-testid="fleet-net-totals"] [data-counter="unknown"] dd'
+    equals: '1'
+- assert_count:
+    selector: '[data-testid="fleet-net-totals"] :is(a,button,input,iframe)'
+    equal: 0
+- assert_disabled: '[data-testid="fleet-net-review"]'
+- assert_not_visible: '[data-testid="fleet-net-stop"]'
+- assert_focus_on: '[data-testid="fleet-net-clear"]'
+- click: '[data-testid="fleet-net-clear"]'
+- assert_text:
+    selector: '[data-testid="fleet-net-status"]'
+    contains: Counts cleared
+- assert_not_visible: '[data-testid="fleet-net-totals"]'
+- assert_not_visible: '[data-testid="fleet-net-clear"]'
+- assert_focus_on: '[data-testid="fleet-net-review"]'
+- press:
+    selector: '[data-testid="fleet-net-review"]'
+    key: Escape
+- assert_not_visible: '[data-testid="fleet-settings-modal"]'
+- assert_focus_on: '[data-testid="fleet-settings-btn"]'
+- assert_no_runtime_errors: null
+- open: ${cfg.app.base_url}/?fleetFixture=interface-summary&interfacesMode=changed
+- wait_for: '[data-testid="welcome-panel"]'
+- vault_first_run: qa-agent-324
+- wait_for: '[data-testid="home-open-agents"]'
+- click: '[data-testid="home-open-agents"]'
+- wait_for: '[data-testid="fleet-task-item-T-141"]'
+- click: '[data-testid="fleet-settings-btn"]'
+- wait_for: '[data-testid="fleet-net-review"]:enabled'
+- click: '[data-testid="fleet-net-review"]'
+- wait_for: '[data-testid="confirm-dialog-message"]'
+- assert_focus_on: '[data-testid="confirm-dialog-cancel"]'
+- click: '[data-testid="confirm-dialog-confirm"]'
+- assert_not_visible: '[data-testid="confirm-dialog-message"]'
+- assert_text:
+    selector: '[data-testid="fleet-net-totals"]'
+    contains: Private snapshot
+- wait_for: '[data-testid="fleet-net-status"]'
+- assert_text:
+    selector: '[data-testid="fleet-net-status"]'
+    contains: states changed
+- assert_not_visible: '[data-testid="fleet-net-totals"]'
+- assert_not_visible: '[data-testid="fleet-net-clear"]'
+- wait_for: '[data-testid="fleet-net-review"]:enabled'
+- assert_no_runtime_errors: null
+- open: ${cfg.app.base_url}/?fleetFixture=interface-summary&interfacesMode=unavailable
+- wait_for: '[data-testid="welcome-panel"]'
+- vault_first_run: qa-agent-324
+- wait_for: '[data-testid="home-open-agents"]'
+- click: '[data-testid="home-open-agents"]'
+- wait_for: '[data-testid="fleet-task-item-T-141"]'
+- click: '[data-testid="fleet-settings-btn"]'
+- wait_for: '[data-testid="fleet-net-review"]:enabled'
+- click: '[data-testid="fleet-net-review"]'
+- wait_for: '[data-testid="confirm-dialog-message"]'
+- assert_focus_on: '[data-testid="confirm-dialog-cancel"]'
+- click: '[data-testid="confirm-dialog-confirm"]'
+- assert_not_visible: '[data-testid="confirm-dialog-message"]'
+- assert_text:
+    selector: '[data-testid="fleet-net-status"]'
+    contains: Could not verify
+- assert_text:
+    selector: '[data-testid="fleet-net-status"]'
+    contains: sysfs
+- assert_not_visible: '[data-testid="fleet-net-totals"]'
+- wait_for: '[data-testid="fleet-net-review"]:enabled'
+- assert_no_runtime_errors: null
+- open: ${cfg.app.base_url}/?fleetFixture=interface-summary&interfacesMode=limit
+- wait_for: '[data-testid="welcome-panel"]'
+- vault_first_run: qa-agent-324
+- wait_for: '[data-testid="home-open-agents"]'
+- click: '[data-testid="home-open-agents"]'
+- wait_for: '[data-testid="fleet-task-item-T-141"]'
+- click: '[data-testid="fleet-settings-btn"]'
+- wait_for: '[data-testid="fleet-net-review"]:enabled'
+- click: '[data-testid="fleet-net-review"]'
+- wait_for: '[data-testid="confirm-dialog-message"]'
+- assert_focus_on: '[data-testid="confirm-dialog-cancel"]'
+- click: '[data-testid="confirm-dialog-confirm"]'
+- assert_not_visible: '[data-testid="confirm-dialog-message"]'
+- assert_text:
+    selector: '[data-testid="fleet-net-status"]'
+    contains: safety limit
+- assert_not_visible: '[data-testid="fleet-net-totals"]'
+- assert_no_runtime_errors: null
+- open: ${cfg.app.base_url}/?fleetFixture=interface-summary&interfacesMode=empty
+- wait_for: '[data-testid="welcome-panel"]'
+- vault_first_run: qa-agent-324
+- wait_for: '[data-testid="home-open-agents"]'
+- click: '[data-testid="home-open-agents"]'
+- wait_for: '[data-testid="fleet-task-item-T-141"]'
+- click: '[data-testid="fleet-settings-btn"]'
+- wait_for: '[data-testid="fleet-net-review"]:enabled'
+- click: '[data-testid="fleet-net-review"]'
+- wait_for: '[data-testid="confirm-dialog-message"]'
+- assert_focus_on: '[data-testid="confirm-dialog-cancel"]'
+- click: '[data-testid="confirm-dialog-confirm"]'
+- assert_not_visible: '[data-testid="confirm-dialog-message"]'
+- assert_text:
+    selector: '[data-testid="fleet-net-totals"]'
+    contains: Only loopback
+- assert_text_equals:
+    selector: '[data-testid="fleet-net-totals"] [data-counter="enabled"] dd'
+    equals: '0'
+- assert_text_equals:
+    selector: '[data-testid="fleet-net-totals"] [data-counter="disabled"] dd'
+    equals: '0'
+- assert_not_visible: '[data-testid="fleet-net-operational"]'
+- assert_focus_on: '[data-testid="fleet-net-clear"]'
+- press:
+    selector: '[data-testid="fleet-net-clear"]'
+    key: Space
+- assert_not_visible: '[data-testid="fleet-net-totals"]'
+- assert_focus_on: '[data-testid="fleet-net-review"]'
+- press:
+    selector: '[data-testid="fleet-net-review"]'
+    key: Escape
+- assert_not_visible: '[data-testid="fleet-settings-modal"]'
+- assert_focus_on: '[data-testid="fleet-settings-btn"]'
+- assert_no_runtime_errors: null
+ui_standard:
+- UI-A11Y-01
+- UI-A11Y-02
+- UI-A11Y-03
+- UI-BTN-01
+- UI-BTN-03
+- UI-BTN-04
+- UI-BTN-05
+- UI-CTL-01
+- UI-DLG-04
+- UI-DLG-05
+- UI-DLG-06
+- UI-DLG-07
+- UI-DLG-09
+- UI-DLG-11
+- UI-FND-05
+- UI-FND-07
+- UI-FOC-01
+- UI-FOC-02
+- UI-I18N-01
+- UI-I18N-04
+- UI-KEY-01
+verification:
+  review: reviewed
+  requirements:
+  - id: R1
+    requirement: Unlock a new Vault, inspect the restricted local scope and decline just the separate confirmation.
+    ui_standard:
+    - UI-A11Y-01
+    - UI-A11Y-02
+    - UI-BTN-01
+    - UI-BTN-03
+    - UI-CTL-01
+    - UI-DLG-04
+    - UI-DLG-06
+    - UI-DLG-07
+    - UI-DLG-11
+    - UI-FOC-02
+    - UI-KEY-01
+    - UI-I18N-01
+    actions:
+    - 1
+    - 3
+    - 4
+    - 5
+    - 6
+    - 8
+    - 10
+    - 12
+    - 14
+    - 16
+    - 26
+    - 38
+    checkpoints:
+    - step: 2
+      expectation: Home opened the disposable browser profile.
+    - step: 7
+      expectation: This profile starts without a Vault.
+    - step: 9
+      expectation: Vault setup belongs to this window.
+    - step: 11
+      expectation: The Vault is now unlocked.
+    - step: 13
+      expectation: The owner can enter Agents.
+    - step: 15
+      expectation: The original main subscription is connected.
+    - step: 17
+      expectation: Agent settings opened in this window.
+    - step: 18
+      expectation: The non-loopback scope is explicit.
+    - step: 19
+      expectation: No connection verdict is implied.
+    - step: 20
+      expectation: Serial registrations require a separate capability.
+    - step: 21
+      expectation: The Windows inventory remains independently gated.
+    - step: 22
+      expectation: A new decision can be requested.
+    - step: 23
+      expectation: The totals surface is absent.
+    - step: 24
+      expectation: The clear surface is absent.
+    - step: 25
+      expectation: The stop surface is absent.
+    - step: 27
+      expectation: Only the scope is disclosed by the review.
+    - step: 28
+      expectation: The register size has a hard bound.
+    - step: 29
+      expectation: The lifetime starts before approval.
+    - step: 30
+      expectation: The recheck cadence is visible.
+    - step: 31
+      expectation: Checks are bounded.
+    - step: 32
+      expectation: No network target is contacted.
+    - step: 33
+      expectation: No identifying labels are displayed.
+    - step: 34
+      expectation: The result stays in this window.
+    - step: 35
+      expectation: The user can grant only one disclosure.
+    - step: 36
+      expectation: The totals surface is absent.
+    - step: 37
+      expectation: Cancellation has initial focus.
+    - step: 39
+      expectation: Declining shows an explicit result.
+    - step: 40
+      expectation: The totals surface is absent.
+    - step: 41
+      expectation: The original settings dialog stayed open.
+    - step: 42
+      expectation: Keyboard focus is on the review action.
+    - step: 43
+      expectation: No unhandled renderer errors occurred.
+    results:
+    - 2
+    - 7
+    - 9
+    - 11
+    - 13
+    - 15
+    - 17
+    - 18
+    - 19
+    - 20
+    - 21
+    - 22
+    - 23
+    - 24
+    - 25
+    - 27
+    - 28
+    - 29
+    - 30
+    - 31
+    - 32
+    - 33
+    - 34
+    - 35
+    - 36
+    - 37
+    - 39
+    - 40
+    - 41
+    - 42
+    - 43
+  - id: R2
+    requirement: Stop a delayed result, approve a new snapshot, check every subtotal, clear it and return focus.
+    ui_standard:
+    - UI-BTN-04
+    - UI-BTN-05
+    - UI-DLG-05
+    - UI-DLG-06
+    - UI-DLG-09
+    - UI-FOC-01
+    - UI-FOC-02
+    - UI-A11Y-03
+    - UI-FND-05
+    - UI-FND-07
+    - UI-I18N-04
+    actions:
+    - 44
+    - 47
+    - 54
+    - 59
+    - 62
+    - 80
+    - 85
+    checkpoints:
+    - step: 45
+      expectation: Only the scope is disclosed by the review.
+    - step: 46
+      expectation: Cancellation has initial focus.
+    - step: 48
+      expectation: Only the consent layer was dismissed.
+    - step: 49
+      expectation: The pending read can be stopped.
+    - step: 50
+      expectation: Keyboard focus is on the stop action.
+    - step: 51
+      expectation: Parallel review is unavailable.
+    - step: 52
+      expectation: Progress is exposed to assistive technology.
+    - step: 53
+      expectation: The totals surface is absent.
+    - step: 55
+      expectation: A stopped read does not reveal a late result.
+    - step: 56
+      expectation: Keyboard focus is on the review action.
+    - step: 57
+      expectation: The stop surface is absent.
+    - step: 58
+      expectation: The totals surface is absent.
+    - step: 60
+      expectation: Only the scope is disclosed by the review.
+    - step: 61
+      expectation: Cancellation has initial focus.
+    - step: 63
+      expectation: Only the consent layer was dismissed.
+    - step: 64
+      expectation: The time-limited private review is explicit.
+    - step: 65
+      expectation: Only enabled interfaces contribute to this breakdown.
+    - step: 66
+      expectation: Only the nine agreed counts appear.
+    - step: 67
+      expectation: The approved enabled count is exact.
+    - step: 68
+      expectation: The approved disabled count is exact.
+    - step: 69
+      expectation: The approved up count is exact.
+    - step: 70
+      expectation: The approved down count is exact.
+    - step: 71
+      expectation: The approved lowerLayerDown count is exact.
+    - step: 72
+      expectation: The approved dormant count is exact.
+    - step: 73
+      expectation: The approved testing count is exact.
+    - step: 74
+      expectation: The approved notPresent count is exact.
+    - step: 75
+      expectation: The approved unknown count is exact.
+    - step: 76
+      expectation: The counts are inert.
+    - step: 77
+      expectation: A second disclosure cannot start while this result is visible.
+    - step: 78
+      expectation: The stop surface is absent.
+    - step: 79
+      expectation: Keyboard focus is on the clear action.
+    - step: 81
+      expectation: Clearing removes the original disclosure.
+    - step: 82
+      expectation: The totals surface is absent.
+    - step: 83
+      expectation: The clear surface is absent.
+    - step: 84
+      expectation: Keyboard focus is on the review action.
+    - step: 86
+      expectation: A separate Escape closes settings.
+    - step: 87
+      expectation: Focus returned to the settings trigger.
+    - step: 88
+      expectation: No unhandled renderer errors occurred.
+    results:
+    - 45
+    - 46
+    - 48
+    - 49
+    - 50
+    - 51
+    - 52
+    - 53
+    - 55
+    - 56
+    - 57
+    - 58
+    - 60
+    - 61
+    - 63
+    - 64
+    - 65
+    - 66
+    - 67
+    - 68
+    - 69
+    - 70
+    - 71
+    - 72
+    - 73
+    - 74
+    - 75
+    - 76
+    - 77
+    - 78
+    - 79
+    - 81
+    - 82
+    - 83
+    - 84
+    - 86
+    - 87
+    - 88
+  - id: R3
+    requirement: Withhold a changed aggregate at the next comparison without silently substituting a replacement.
+    ui_standard:
+    - UI-BTN-01
+    - UI-DLG-07
+    - UI-FOC-02
+    - UI-A11Y-03
+    - UI-FND-07
+    - UI-I18N-01
+    actions:
+    - 89
+    - 91
+    - 93
+    - 95
+    - 97
+    - 100
+    checkpoints:
+    - step: 90
+      expectation: Home opened the disposable browser profile.
+    - step: 92
+      expectation: The owner can enter Agents.
+    - step: 94
+      expectation: The original main subscription is connected.
+    - step: 96
+      expectation: The original subscription offers a new review.
+    - step: 98
+      expectation: Only the scope is disclosed by the review.
+    - step: 99
+      expectation: Cancellation has initial focus.
+    - step: 101
+      expectation: Only the consent layer was dismissed.
+    - step: 102
+      expectation: The original aggregate is visible.
+    - step: 103
+      expectation: A changed comparison withdraws the original result.
+    - step: 104
+      expectation: A new decision is required.
+    - step: 105
+      expectation: The totals surface is absent.
+    - step: 106
+      expectation: The clear surface is absent.
+    - step: 107
+      expectation: A fresh decision is possible after withdrawal.
+    - step: 108
+      expectation: No unhandled renderer errors occurred.
+    results:
+    - 90
+    - 92
+    - 94
+    - 96
+    - 98
+    - 99
+    - 101
+    - 102
+    - 103
+    - 104
+    - 105
+    - 106
+    - 107
+    - 108
+  - id: R4
+    requirement: Reject an unavailable or over-limit source as a whole and allow another attempt.
+    ui_standard:
+    - UI-BTN-04
+    - UI-DLG-09
+    - UI-A11Y-03
+    - UI-FND-07
+    actions:
+    - 109
+    - 111
+    - 113
+    - 115
+    - 117
+    - 120
+    - 127
+    - 129
+    - 131
+    - 133
+    - 135
+    - 138
+    checkpoints:
+    - step: 110
+      expectation: Home opened the disposable browser profile.
+    - step: 112
+      expectation: The owner can enter Agents.
+    - step: 114
+      expectation: The original main subscription is connected.
+    - step: 116
+      expectation: The original subscription offers a new review.
+    - step: 118
+      expectation: Only the scope is disclosed by the review.
+    - step: 119
+      expectation: Cancellation has initial focus.
+    - step: 121
+      expectation: Only the consent layer was dismissed.
+    - step: 122
+      expectation: Failed verification is visible.
+    - step: 123
+      expectation: The missing prerequisite is identifiable.
+    - step: 124
+      expectation: The totals surface is absent.
+    - step: 125
+      expectation: The review is enabled again after failure.
+    - step: 126
+      expectation: No unhandled renderer errors occurred.
+    - step: 128
+      expectation: Home opened the disposable browser profile.
+    - step: 130
+      expectation: The owner can enter Agents.
+    - step: 132
+      expectation: The original main subscription is connected.
+    - step: 134
+      expectation: The original subscription offers a new review.
+    - step: 136
+      expectation: Only the scope is disclosed by the review.
+    - step: 137
+      expectation: Cancellation has initial focus.
+    - step: 139
+      expectation: Only the consent layer was dismissed.
+    - step: 140
+      expectation: An over-limit source is rejected as a whole.
+    - step: 141
+      expectation: The totals surface is absent.
+    - step: 142
+      expectation: No unhandled renderer errors occurred.
+    results:
+    - 110
+    - 112
+    - 114
+    - 116
+    - 118
+    - 119
+    - 121
+    - 122
+    - 123
+    - 124
+    - 125
+    - 126
+    - 128
+    - 130
+    - 132
+    - 134
+    - 136
+    - 137
+    - 139
+    - 140
+    - 141
+    - 142
+  - id: R5
+    requirement: Identify the successful loopback-only case and clear it with the keyboard.
+    ui_standard:
+    - UI-BTN-01
+    - UI-KEY-01
+    - UI-DLG-05
+    - UI-DLG-07
+    - UI-FOC-02
+    - UI-A11Y-03
+    actions:
+    - 143
+    - 145
+    - 147
+    - 149
+    - 151
+    - 154
+    - 161
+    - 164
+    checkpoints:
+    - step: 144
+      expectation: Home opened the disposable browser profile.
+    - step: 146
+      expectation: The owner can enter Agents.
+    - step: 148
+      expectation: The original main subscription is connected.
+    - step: 150
+      expectation: The original subscription offers a new review.
+    - step: 152
+      expectation: Only the scope is disclosed by the review.
+    - step: 153
+      expectation: Cancellation has initial focus.
+    - step: 155
+      expectation: Only the consent layer was dismissed.
+    - step: 156
+      expectation: A verified zero has a separate description.
+    - step: 157
+      expectation: The approved enabled count is exact.
+    - step: 158
+      expectation: The approved disabled count is exact.
+    - step: 159
+      expectation: The operational surface is absent.
+    - step: 160
+      expectation: Keyboard focus is on the clear action.
+    - step: 162
+      expectation: The totals surface is absent.
+    - step: 163
+      expectation: Keyboard focus is on the review action.
+    - step: 165
+      expectation: A separate Escape closes settings.
+    - step: 166
+      expectation: Focus returned to the settings trigger.
+    - step: 167
+      expectation: No unhandled renderer errors occurred.
+    results:
+    - 144
+    - 146
+    - 148
+    - 150
+    - 152
+    - 153
+    - 155
+    - 156
+    - 157
+    - 158
+    - 159
+    - 160
+    - 162
+    - 163
+    - 165
+    - 166
+    - 167
+  visual:
+  - check: Inspect the private scope, decision, totals and terminal states in both themes
+    method: manual
+    reason: Check English and Chinese at both font-size endpoints. Verify narrow and wide windows, focus rings, stacking,
+      progress, wrapping and the separate operational-state heading. Check that the unknown count stays separate and text
+      is inert.
+  native:
+  - check: Use an authorized disposable com.taomni.app.qa Linux namespace with predeclared aggregate counts
+    method: external
+    reason: Require the dedicated isolated opt-in regression and real window IPC. Check exact counts including virtual,
+      only-loopback and all-disabled fixtures. Trace no registration read on a declined review, no sockets, packets, DNS,
+      address reads, device access or subprocesses. Refuse missing sysfs, duplicates, over-limit and inconsistent sources.
+      Check Windows and macOS never offer this capability.
+  - check: Verify original subscription, Vault, owner loss, expiry and replacement in a controlled hosted environment
+    method: external
+    reason: Use separately prepared isolated fixture changes that preserve counts while replacing an entry. The next comparison
+      clears all values. Hold a confirmation past 30 seconds. Test lost replies, lock, restart and cancellation. Require
+      no replay, sensitive logs, durable result, Worker delivery or backup. Check native Tab, Shift+Tab, Enter, Space,
+      Escape, IME, focus and single dispatch. Check AppKit ownership on both macOS architectures.

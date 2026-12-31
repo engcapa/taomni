@@ -90,6 +90,7 @@ pub mod handoff_rt;
 pub(crate) mod history_index;
 mod host_probe;
 mod https_route;
+mod interface_inventory;
 pub mod ipc;
 mod json_fields;
 mod launch_admission;
@@ -116,6 +117,7 @@ mod mobile_handover;
 pub(crate) mod model_artifacts;
 #[cfg(target_os = "linux")]
 pub(crate) mod model_gateway;
+mod owner_inventory;
 #[cfg(all(test, target_os = "linux"))]
 mod p0a_tests;
 mod p3_dispatch;

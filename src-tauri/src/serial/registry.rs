@@ -2,6 +2,7 @@
 //! Never attach physical USB paths, serial identifiers or device numbers
 //! to a result. These proofs stay inside the native read boundary.
 use super::{Failure, Inventory, LIMIT};
+use crate::kernel_registry::Identity;
 use sha2::{Digest, Sha256};
 use std::collections::BTreeMap;
 
@@ -54,35 +55,9 @@ impl Port {
     }
 }
 
-// Both links must name exactly the same ordinary path below /sys/devices.
-// The two parent segments describe the fixed depth of class/tty and dev/char.
-// Kernel link bytes are validated before using the relative component list.
-pub(super) fn physical<'a>(target: &'a [u8], port: &str) -> Result<&'a str> {
-    if target.len() > 1024 {
-        return Err(Failure::Limit);
-    }
-    let path = std::str::from_utf8(target)
-        .map_err(|_| Failure::Changed)?
-        .strip_prefix("../../")
-        .ok_or(Failure::Changed)?;
-    let components = path.split('/').collect::<Vec<_>>();
-    if !(5..=32).contains(&components.len())
-        || components[0] != "devices"
-        || components[1] == "virtual"
-        || components[components.len() - 2] != "tty"
-        || components.last().copied() != Some(port)
-        || components.iter().any(|part| {
-            part.is_empty()
-                || part.len() > 128
-                || matches!(*part, "." | "..")
-                || !part
-                    .bytes()
-                    .all(|b| b.is_ascii_alphanumeric() || b"._:-@".contains(&b))
-        })
-    {
-        return Err(Failure::Changed);
-    }
-    Ok(path)
+#[cfg(test)]
+fn physical<'a>(target: &'a [u8], port: &str) -> Result<&'a str> {
+    crate::kernel_registry::physical(target, port, crate::kernel_registry::Family::Serial)
 }
 
 pub(super) fn device_number(value: &[u8]) -> Result<(u32, u32)> {
@@ -96,23 +71,6 @@ pub(super) fn device_number(value: &[u8]) -> Result<(u32, u32)> {
         return Err(Failure::Changed);
     }
     Ok((major, number(&raw[separator + 1..], 1048575)?))
-}
-
-#[derive(Clone, Copy, PartialEq, Eq)]
-pub(super) struct Identity {
-    pub fs: u64,
-    pub inode: u64,
-    pub changed: i64,
-    pub nanos: i64,
-}
-
-impl Identity {
-    fn append(self, digest: &mut Sha256) {
-        digest.update(self.fs.to_le_bytes());
-        digest.update(self.inode.to_le_bytes());
-        digest.update(self.changed.to_le_bytes());
-        digest.update(self.nanos.to_le_bytes());
-    }
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]

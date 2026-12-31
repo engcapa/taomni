@@ -11,6 +11,7 @@ import { recoveryEN, recoveryZHCN } from "./orchestrationRecovery";
 import { ocrEN, ocrZHCN } from "./orchestrationOcr";
 import { wslEN, wslZHCN } from "./orchestrationWsl";
 import { serialEN, serialZHCN } from "./orchestrationSerial";
+import { interfacesEN, interfacesZHCN } from "./orchestrationInterfaces";
 import { personalEN, personalZHCN } from "./orchestrationPersonal";
 import { subscriptionEN, subscriptionZHCN } from "./orchestrationSubscription";
 import { costsEN, costsZHCN } from "./orchestrationCosts";
@@ -87,6 +88,7 @@ export const automationEN = {
   ...ocrEN,
   ...wslEN,
   ...serialEN,
+  ...interfacesEN,
   macHelperComplete: "macOS helper checks passed",
   macHelperIncomplete: "macOS helper checks incomplete",
   macHelperProcess: "Signed App Sandbox helper and process group",
@@ -415,6 +417,7 @@ export const automationZHCN = {
   ...ocrZHCN,
   ...wslZHCN,
   ...serialZHCN,
+  ...interfacesZHCN,
   macHelperComplete: "macOS 辅助程序检查通过",
   macHelperIncomplete: "macOS 辅助程序检查未完成",
   macHelperProcess: "签名辅助程序的 App Sandbox 权限与进程组",

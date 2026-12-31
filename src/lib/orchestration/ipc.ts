@@ -205,6 +205,7 @@ export interface OrchestrationSubscriptionSnapshot {
     personalVoice?: boolean;
     wslInventory?: boolean;
     serialInventory?: boolean;
+    interfaceSummary?: boolean;
     sshHealth?: boolean;
     sshRevision?: boolean;
     objectList?: boolean;

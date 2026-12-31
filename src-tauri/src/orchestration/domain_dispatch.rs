@@ -218,6 +218,14 @@ pub(super) fn execute_domain_command(
             host.vault_epoch,
             now,
         ),
+        super::interface_inventory::ACTION => super::interface_inventory::admit(
+            store,
+            principal,
+            &req.params,
+            &grant,
+            host.vault_epoch,
+            now,
+        ),
         super::wsl_inventory::ACTION => super::wsl_inventory::admit(
             store,
             principal,

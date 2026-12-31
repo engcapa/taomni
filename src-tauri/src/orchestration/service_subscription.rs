@@ -8,6 +8,7 @@ pub(super) struct Active {
     handle: SubscriptionHandle,
     activation: crate::orchestration::plugin_activation::Pending,
     serial: crate::orchestration::serial_inventory::Pending,
+    interface: crate::orchestration::interface_inventory::Pending,
 }
 
 fn owner_subscription_lost() -> OrchestrationError {
@@ -90,6 +91,16 @@ impl OrchestrationService {
         ) -> Result<T, OrchestrationError>,
     ) -> Result<T, OrchestrationError> {
         self.with_owner_record(id, |record| action(&mut record.serial))
+    }
+
+    pub(in crate::orchestration) fn with_owner_interface<T>(
+        &self,
+        id: &str,
+        action: impl FnOnce(
+            &mut crate::orchestration::interface_inventory::Pending,
+        ) -> Result<T, OrchestrationError>,
+    ) -> Result<T, OrchestrationError> {
+        self.with_owner_record(id, |record| action(&mut record.interface))
     }
 
     fn with_owner_record<T>(
@@ -196,6 +207,9 @@ impl OrchestrationService {
         snapshot.settings["serialInventory"] = json!(
             crate::orchestration::serial_inventory::advertised(self, &label)
         );
+        snapshot.settings["interfaceSummary"] = json!(
+            crate::orchestration::interface_inventory::advertised(self, &label)
+        );
         if let Ok(mut subs) = self.subscriptions.lock() {
             subs.insert(
                 sub_id.clone(),
@@ -207,6 +221,7 @@ impl OrchestrationService {
                     },
                     activation: Default::default(),
                     serial: Default::default(),
+                    interface: Default::default(),
                 },
             );
         }

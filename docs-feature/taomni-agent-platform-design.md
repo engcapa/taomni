@@ -216,7 +216,7 @@ output_budget: { max_bytes: 65536, max_rows: 200, pagination: capture_cursor }
 | Vault / MFA | **无明文接口**；凭据代理持有连接；`mfa.authorize_authentication` 绑定已验证目标及认证轮次 | `person_only`；严禁向 agent 可读终端流代填密码，锁定时停止签发 |
 | 通知/剪贴板写/备份/本地 LLM | `notify.send`（频率限额）、`clipboard.write_text`（显式确认目标，无读接口）、`backup.status/trigger`（无恢复/删）、`llm.chat`（本地模型） | 备份触发需审批；本地模型下载校验来源与哈希 |
 | 插件系统 | `plugin.list/invoke`、`install/enable/disable` | 安装/启用 `person_only`；仅带 host 插件走 host 通道；仅逐版本、逐命令映射（§5.4） |
-| WSL / 串口 / nettools | Windows x64 的 `wsl.list` 仅核对本人注册名称。Linux 的 `serial.list` 仅核对本人批准的两类 USB 串口登记快照。nettools 尚未接入 | 不启动、不连接设备或提供 Worker 读取权 |
+| WSL / 串口 / nettools | Windows x64 的 `wsl.list` 仅核对本人注册名称。Linux 的 `serial.list` 仅核对本人批准的两类 USB 串口登记快照。Linux 的 `nettools.interface_summary` 仅显示本人授权的非回环接口状态计数，不作连通判断或探测 | 不启动、不连接设备或提供 Worker 读取权 |
 
 ### 5.3 Grant、数据流与审计
 

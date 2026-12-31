@@ -4995,6 +4995,10 @@
 - `[data-testid="fleet-serial-scope"]` — display [optional] — F-WS-6.fleet-serial-scope
 - `[data-testid="fleet-serial-status"]` — display [optional] — F-WS-6.fleet-serial-status
 - `[data-testid="fleet-serial-names"]` — display [optional] — F-WS-6.fleet-serial-names
+- `[data-testid="fleet-net-scope"]` — display [optional] — F-WS-6.fleet-net-scope
+- `[data-testid="fleet-net-status"]` — display [optional] — F-WS-6.fleet-net-status
+- `[data-testid="fleet-net-totals"]` — display [optional] — F-WS-6.fleet-net-totals
+- `[data-testid="fleet-net-operational"]` — display [optional] — F-WS-6.fleet-net-operational
 - `[data-testid="fleet-wsl-scope"]` — display [optional] — F-WS-6.fleet-wsl-scope
 - `[data-testid="fleet-files-view"]` — interactive [optional] — F-WS-6.fleet-files-view
 - `[data-testid="fleet-files-choice"]` — interactive [optional] — F-WS-6.fleet-files-choice
@@ -5020,6 +5024,9 @@
 - `[data-testid="fleet-serial-review"]` — interactive [optional] — F-WS-6.fleet-serial-review
 - `[data-testid="fleet-serial-cancel"]` — interactive [optional] — F-WS-6.fleet-serial-cancel
 - `[data-testid="fleet-serial-clear"]` — interactive [optional] — F-WS-6.fleet-serial-clear
+- `[data-testid="fleet-net-review"]` — interactive [optional] — F-WS-6.fleet-net-review
+- `[data-testid="fleet-net-stop"]` — interactive [optional] — F-WS-6.fleet-net-stop
+- `[data-testid="fleet-net-clear"]` — interactive [optional] — F-WS-6.fleet-net-clear
 - `[data-testid="fleet-wsl-review"]` — interactive [optional] — F-WS-6.fleet-wsl-review
 - `[data-testid="fleet-wsl-cancel"]` — interactive [optional] — F-WS-6.fleet-wsl-cancel
 - `[data-testid="fleet-wsl-clear"]` — interactive [optional] — F-WS-6.fleet-wsl-clear

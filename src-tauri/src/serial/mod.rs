@@ -7,13 +7,7 @@ mod registry;
 
 pub(crate) const LIMIT: usize = 32;
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum Failure {
-    Unavailable,
-    Changed,
-    Limit,
-    Revoked,
-}
+pub(crate) use crate::kernel_registry::Failure;
 
 pub(crate) struct Inventory {
     pub(crate) names: Vec<String>,
