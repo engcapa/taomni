@@ -10,21 +10,19 @@ use std::{
 };
 use uuid::Uuid;
 use zeroize::Zeroizing;
+pub(crate) mod application;
 pub(crate) mod commands;
-pub(crate) mod runtime;
+pub(crate) mod writes;
 const MAX: usize = 128;
 const TTL: Duration = Duration::from_secs(15 * 60);
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
 pub(crate) enum Area {
     Application,
-    Web,
-    LocalHtml,
 }
 #[derive(Clone, PartialEq, Eq)]
 pub(crate) struct Owner {
     pub area: Area,
-    pub identity: String,
     pub generation: String,
     pub window: String,
 }
@@ -99,8 +97,31 @@ pub(crate) struct Planned {
 }
 #[derive(Default)]
 pub(crate) struct Book {
+    application: application::Lifecycle,
     slots: VecDeque<Slot>,
 }
+
+/// Profile-local Core owner of all opaque proxy edit IDs and staged secrets.
+#[derive(Clone, Default)]
+pub(crate) struct BookOwner(Arc<std::sync::Mutex<Book>>);
+
+impl BookOwner {
+    pub(crate) fn lock(&self) -> std::sync::MutexGuard<'_, Book> {
+        self.0.lock().unwrap_or_else(|error| error.into_inner())
+    }
+
+    pub(crate) fn clear(&self) {
+        self.lock().clear();
+    }
+}
+pub(crate) fn state_db<T>(
+    state: &crate::state::AppState,
+    apply: impl FnOnce(&rusqlite::Connection) -> Result<T, String>,
+) -> Result<T, String> {
+    let db = state.core.db.lock().map_err(|_| "database-unavailable")?;
+    apply(&db)
+}
+
 fn error() -> String {
     "proxy-editor-stale".into()
 }
@@ -140,7 +161,7 @@ impl View {
     }
 }
 /// Do not echo malformed/credential-bearing legacy hosts in display metadata.
-fn safe_host(raw: &str) -> Option<String> {
+pub(super) fn safe_host(raw: &str) -> Option<String> {
     let h = raw.trim();
     if h.is_empty() {
         return Some(String::new());

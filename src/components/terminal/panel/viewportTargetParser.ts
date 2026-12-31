@@ -1,4 +1,4 @@
-import { validateWebLinkHref } from "../../../lib/browser/openWebLink";
+import { validateWebLinkHref } from "../../../lib/webLinks/openWebLink";
 import { documentPathKey } from "../../../lib/openFile/pathIdentity";
 import { normalizeLocalStartCwd } from "../../../lib/terminalCwd";
 import type { AppPlatform } from "../../../lib/runtime";

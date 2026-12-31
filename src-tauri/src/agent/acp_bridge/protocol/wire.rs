@@ -126,6 +126,7 @@ pub enum AcpProtocolError {
     InvalidRequestId,
     InvalidInitializeResponse(&'static str),
     InvalidPermissionRequest(&'static str),
+    BrowserUnavailable,
     MissingSessionId,
     MissingPromptStopReason,
 }
@@ -140,6 +141,7 @@ impl fmt::Display for AcpProtocolError {
             Self::InvalidInitializeResponse(detail) => {
                 write!(f, "invalid ACP initialize response: {detail}")
             }
+            Self::BrowserUnavailable => f.write_str(crate::agent::browser_off::UNAVAILABLE),
             Self::InvalidPermissionRequest(detail) => {
                 write!(f, "invalid ACP permission request: {detail}")
             }

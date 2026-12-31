@@ -1,6 +1,6 @@
 id: TC-BROWSER-033
-title: Remote browser opens via its existing authenticated desktop entry and reports isolated storage
-description: AC-12 / V-12. Use the existing run-owned desktop peer and capture only its success and capability receipt. Never borrow personal credentials or an installed browser profile.
+title: The retired desktop browser rejects paired phones without contacting the target
+description: AC-01 and design section 3.2 step 5. Retain the real isolated desktop listener and its controlled site. Old clients receive a fixed refusal with no storage claim or new window. Keep screen capture disabled for the entire case.
 modes: [native]
 native_platforms: [Linux, Windows]
 covers: [F-BROWSER-1, F-MOBILE-1]
@@ -20,29 +20,50 @@ steps:
 - assert_text: {selector: '[data-testid="mobile-settings-status"][data-state="running"][data-listener-change="start-confirmed"][aria-busy="false"]', contains: 'Running · http://127.0.0.1:'}
 - click: '[data-testid="mobile-settings-pair"]'
 - wait_for: '[data-testid="mobile-settings-code"]'
-- mobile_service_probe: desktop-remote
-- assert_file_contains: {path: '${fixture.mobile_desktop_remote_receipt}', contains: '"browser_storage_capability_reported": true'}
+- mobile_service_probe: desktop-browser-retired
+- assert_file_contains: {path: '${fixture.mobile_desktop_remote_receipt}', contains: '"browser_unsupported": true'}
 - assert_file_contains: {path: '${fixture.mobile_desktop_remote_receipt}', contains: '"passed": true'}
+- assert_no_runtime_errors: null
+- assert_json_file:
+    path: mobile-desktop-remote-receipt.json
+    expect:
+      passed: true
+      anonymous_status: 401
+      disabled_status: 410
+      screen_disabled_status: 403
+      retired_input_status: 404
+      storage_capability_absent: true
+      retired_window_absent: true
+      target_document_gets: 0
+      target_loaded_posts: 0
+      target_event_posts: 0
+      target_requests: 0
+      display_count: 0
+      event_count: 0
+- assert_count: {selector: '[data-testid="mobile-settings-screen-capture"]:checked', equal: 0}
 - assert_no_runtime_errors: null
 verification:
   review: reviewed
   requirements:
   - id: V-12
-    requirement: The existing authenticated open returns native storage capability and loads the controlled document through a managed server browser without implicitly enabling screen access.
+    requirement: Reject the retired authenticated operation. Preserve origin and pairing checks and keep the screen off.
     ui_standard: [UI-FBK-04]
     actions: [3, 4, 7, 8, 10, 12]
     checkpoints:
     - {step: 6, expectation: Screen access starts disabled.}
     - {step: 9, expectation: The opted-in local fixture service is running.}
-    - {step: 13, expectation: The native browser returned its storage capability.}
-    - {step: 14, expectation: The independently observed run-owned document loaded in the managed window.}
+    - {step: 13, expectation: The authenticated browser request has a fixed unsupported response.}
+    - {step: 14, expectation: The case-owned listener and desktop both confirm refusal without navigation.}
     - {step: 15, expectation: No runtime errors.}
-    results: [6, 9, 13, 14, 15]
+    - {step: 16, expectation: Anonymous 401 and paired 410 keep the screen blocked at 403. No input reaches a retired target. No storage capability or HTTP contact occurs.}
+    - {step: 17, expectation: Screen consent is still unchecked after the operation.}
+    - {step: 18, expectation: No runtime errors after the final screen check.}
+    results: [6, 9, 13, 14, 15, 16, 17, 18]
   native:
-  - check: Using synthetic accounts on a run-owned site, sign in separately in ordinary and remote windows; close/reopen the remote window and restart the app. Verify distinct visitor state, persistent only when the platform reports support, and verify closing ordinary windows does not remove the remote site state.
-    method: manual
-    reason: Native persistence across app relaunch and macOS system consent require a dedicated desktop scenario. A successful open or a capability value does not establish cookie survival.
+  - check: The run-owned listener returns the exact error. Screen access remains disabled and the controlled HTTP target sees no request.
+    method: automated
+    reason: The receipt covers both endpoints and the independently counted requests. TC-MOBILE-021 repeats the refusal with screen capture enabled and retains ordinary input evidence.
   visual:
-  - check: Remote storage limitations and the separate screen permission are legible in the phone and OS-window views.
-    method: manual
-    reason: Platform window chrome and scaling are not proved by the HTTP receipt.
+  - check: A phone has no remote navigation form or site storage promise.
+    method: automated
+    reason: TC-MOBILE-020 checks the legacy peer at phone dimensions. TC-MOBILE-021 observes the embedded client using the real listener.

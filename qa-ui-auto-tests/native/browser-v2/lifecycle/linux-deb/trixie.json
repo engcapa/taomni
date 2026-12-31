@@ -1,0 +1,50 @@
+{
+  "libgles2_1.7.0-1+b2_amd64.deb": {
+    "sha256": "e12c18aa77939d122ee1dea520ba0440b97dc19200b7396e03dff03a3ece74c1",
+    "size": 17256
+  },
+  "libharfbuzz-icu0_10.2.0-1+deb13u1_amd64.deb": {
+    "sha256": "0b45d951629e98673c0da73b2bcd0886a467d833bb3b7499892a168f247165d2",
+    "size": 15452
+  },
+  "libhidapi-hidraw0_0.14.0-1+b2_amd64.deb": {
+    "sha256": "89c546cb55be403ce63fe668baff2515979100a30fa07e2b97de186b9c07f01e",
+    "size": 12664
+  },
+  "libhyphen0_2.8.8-7+b2_amd64.deb": {
+    "sha256": "fa9dca7b8cf1381fd52800c44a385c5725a78a88bd705f7c39b1046a5293435e",
+    "size": 30664
+  },
+  "libjavascriptcoregtk-4.1-0_2.52.6-1~deb13u1_amd64.deb": {
+    "sha256": "3383ebb3e13f31225c65f41112420be58493a3de112b5993cf5c417cfedc47c8",
+    "size": 7511632
+  },
+  "libmanette-0.2-0_0.2.12-1_amd64.deb": {
+    "sha256": "98841a467692c46fd1870275113235691ebbfe71a3524f6b2a0fa7e9c33c6e56",
+    "size": 43752
+  },
+  "libnftables1_1.1.3-1_amd64.deb": {
+    "sha256": "c7cbee3dce8452ae5c3c4269f6f52e96b896d36a46ea3c490e0e11e8ff359896",
+    "size": 332448
+  },
+  "libwebkit2gtk-4.1-0_2.52.6-1~deb13u1_amd64.deb": {
+    "sha256": "6471d989a61a56a7801e88e420789aa6b0eaba630a9787365bba8b9576b7ba1c",
+    "size": 24163372
+  },
+  "nftables_1.1.3-1_amd64.deb": {
+    "sha256": "2ddfa61baaf3a76e2c499db9e521ba6affb226f85af0b6fef739f346ac5f0c39",
+    "size": 75864
+  },
+  "wmctrl_1.07+git20240228.1105759-1_amd64.deb": {
+    "sha256": "bdc6e8f390bed3b373062e251455bb1edc3d147252744e61d19991a852c21ccf",
+    "size": 22688
+  },
+  "xdg-dbus-proxy_0.1.6-1+deb13u3_amd64.deb": {
+    "sha256": "29bd2f3e1172640ce40289fadfcb632bc3fed33a6bf342c3976b25ad9026da0f",
+    "size": 26060
+  },
+  "xvfb_2%3a21.1.16-1.3+deb13u4_amd64.deb": {
+    "sha256": "893d87bf159b6de077a929fc796a73c39f837d45310b2076e3eeebebb80552b6",
+    "size": 3198660
+  }
+}

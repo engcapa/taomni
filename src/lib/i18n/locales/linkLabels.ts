@@ -1,0 +1,31 @@
+export const linkLabelsEn = {
+  openSystem: "Open in system browser",
+  copyLink: "Copy link",
+  copied: "Link copied",
+  copyFailed: "Could not copy the link.",
+  default: "Default",
+  openFailed: "Could not open the link.",
+  recentUpdateFailed: "The link opened, but the recent session could not be updated.",
+  retry: "Retry",
+  invalidUrl: "This link is not a valid web address.",
+  systemFailed: "Could not open the link in the system browser.",
+  systemNetworkHint: "The system browser uses its own network and sign-in state.",
+  sourceChanged: "The link is no longer available.",
+  defaultSystem: "System browser (default)",
+};
+
+export const linkLabelsZhCN: typeof linkLabelsEn = {
+  openSystem: "在系统浏览器打开",
+  copyLink: "复制链接",
+  copied: "已复制链接",
+  copyFailed: "复制链接失败。",
+  default: "默认",
+  openFailed: "无法打开链接。",
+  recentUpdateFailed: "链接已打开，但无法更新最近连接。",
+  retry: "重试",
+  invalidUrl: "该链接不是有效的网页地址。",
+  systemFailed: "无法在系统浏览器中打开链接。",
+  systemNetworkHint: "系统浏览器使用其自身的网络与登录状态。",
+  sourceChanged: "链接已失效。",
+  defaultSystem: "系统浏览器（默认）",
+};

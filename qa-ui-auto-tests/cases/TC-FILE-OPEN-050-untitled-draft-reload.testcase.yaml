@@ -12,8 +12,16 @@ steps:
 - wait_for: '[data-testid="explorer-tab"][data-active="true"]'
 - click: '[data-testid="explorer-tab-new-notepad"]'
 - fill: {selector: '[data-testid="viewer-editor"] .cm-content', value: "第一行\nUnfiled text"}
-- assert_localstorage: {key: taomni.viewer.drafts.v1, contains: Unfiled text}
-- assert_localstorage: {key: taomni.explorer.tabs.v1, contains: 'untitled:'}
+- eval_readonly:
+    expression: localStorage.getItem("taomni.viewer.drafts.v1")?.includes("Unfiled text")
+    expect_truthy: true
+    timeout_sec: 10
+- eval_readonly:
+    expression: >-
+      JSON.parse(localStorage.getItem("taomni.explorer.tabs.v1"))?.tabs.at(-1)?.fileViewer?.path?.startsWith("untitled:")
+      && JSON.parse(localStorage.getItem("taomni.explorer.tabs.v1")).tabs.at(-1).id === JSON.parse(localStorage.getItem("taomni.explorer.tabs.v1")).activeTabId
+    expect_truthy: true
+    timeout_sec: 10
 - reload_window: null
 - wait_for: '[data-testid="file-viewer"][data-active="true"][data-path^="untitled:"][data-dirty="true"]'
 - assert_items: {selector: '[data-testid="viewer-editor"] .cm-line', equals: [第一行, Unfiled text]}
@@ -86,6 +94,8 @@ verification:
     requirement: An untitled draft resumes silently with the same text and visible unsaved marker across tab switches.
     actions: [2, 4, 5, 8, 13, 14]
     checkpoints:
+    - {step: 6, expectation: The draft journal contains the entered text before reloading.}
+    - {step: 7, expectation: The debounced Explorer snapshot selects the newly created untitled viewer.}
     - {step: 9, expectation: The active untitled document is still dirty.}
     - {step: 10, expectation: Both original lines appear exactly once.}
     - {step: 11, expectation: The active tab shows its unsaved indicator.}
@@ -93,7 +103,7 @@ verification:
     - {step: 15, expectation: Switching away and back leaves the editor free of duplicate notifications.}
     - {step: 16, expectation: The draft still contains both original lines.}
     - {step: 18, expectation: The reload and tab switches raised no runtime errors.}
-    results: [9, 10, 11, 12, 15, 16, 18]
+    results: [6, 7, 9, 10, 11, 12, 15, 16, 18]
   - id: R2
     ui_standard: [UI-FBK-07, UI-TAB-03, UI-DST-05]
     requirement: File > Close prompts before closing the untitled draft in File Explorer; Cancel keeps it open, and Keep draft closes the tab while preserving its unsaved text for startup recovery.

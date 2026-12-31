@@ -1,5 +1,5 @@
 id: TC-BROWSER-071
-title: An invalid development-origin review leaves the same local document and grant unchanged
+title: Core rejects invalid local origin and other retired options without replacing an unsaved report
 modes:
 - native
 covers:
@@ -13,10 +13,9 @@ tags:
 - security
 fixtures:
 - reset_db
+- browser_site
 - file_open_files
-ui_standard:
-- UI-FRM-07
-- UI-FBK-04
+ui_standard: [UI-TAB-03, UI-SRF-01, UI-FBK-04, UI-FRM-07, UI-DST-02, UI-DLG-04, UI-DLG-10]
 timeout_sec: 130
 steps:
 - open: ${cfg.app.base_url}
@@ -41,82 +40,88 @@ steps:
 - click: '[data-testid="explorer-file-row"][data-name="report.html"]'
 - wait_for: '[data-testid="explorer-preview-open"]'
 - click: '[data-testid="explorer-preview-open"]'
-- wait_for: '[data-testid="html-preview"][data-loaded="true"]'
-- click: '[data-testid="html-network-allow"]'
-- wait_for: '[data-testid="html-network-block"]'
-- click: '[data-testid="html-network-scope"] summary'
-- assert_text:
-    selector: '[data-testid="html-network-origin-current"]'
-    contains: No local origin allowed
-- assert_visible: '[data-testid="html-network-origin-input"]'
-- fill:
-    selector: '[data-testid="html-network-origin-input"]'
-    value: not-an-origin
-- click: '[data-testid="html-network-origin-review"]'
-- assert_text:
-    selector: '[data-testid="html-network-scope"] [role="alert"]'
-    contains: Nothing was granted
-- assert_text:
-    selector: '[data-testid="html-network-origin-current"]'
-    contains: No local origin allowed
-- eval_readonly:
-    expression: document.querySelector('[data-testid\u003d"html-network-origin-input"]').value==='not-an-origin'
-    expect_truthy: true
-- click: '[data-testid="html-network-block"]'
-- assert_not_visible: '[data-testid="html-network-scope"]'
+- wait_for: '[data-testid="html-preview"][data-loaded="true"][data-local-path$="report.html"]'
+- record_browser_tabs: {label: initial}
+- assert_text: {selector: '[data-testid="html-network-banner"]', contains: 'Network requests blocked'}
+- assert_text: {selector: '[data-testid="html-network-banner"]', contains: 'Page scripts are disabled'}
+- assert_html_local_assets: explorer
+- assert_count: {selector: '[data-testid="html-network-allow"], [data-testid="html-network-block"], [data-testid="html-network-proxy"], [data-testid="html-network-scope"], [data-testid="html-network-origin-input"], [data-testid="html-network-origin-review"], [data-testid="html-network-origin-current"], [data-testid="html-network-origin-dialog"]', equal: 0}
+- assert_file_open_bytes: {path: '${fixture.file_open_root}/report.html', sha256: '${fixture.file_open_html_sha}'}
+- click: '[data-testid="html-mode-split"]'
+- wait_for: '[data-testid="html-source"] .cm-content'
+- click: '[data-testid="html-source"] .cm-content'
+- press: {selector: '[data-testid="html-source"] .cm-content', key: Control+End, macos_key: Meta+ArrowDown}
+- type: '<!-- not-an-origin -->'
+- wait_for: '[data-testid="html-dirty-banner"]'
+- assert_html_offline_policy: null
+- assert_count: {selector: '[data-testid="html-network-allow"], [data-testid="html-network-block"], [data-testid="html-network-proxy"], [data-testid="html-network-scope"], [data-testid="html-network-origin-input"], [data-testid="html-network-origin-review"], [data-testid="html-network-origin-current"], [data-testid="html-network-origin-dialog"]', equal: 0}
+- assert_text: {selector: '[data-testid="html-source"]', contains: 'not-an-origin'}
+- assert_browser_tabs: {count: 1, kinds: [local], phases: [ready], same_ids_as: initial, same_active_as: initial, active_title_contains: report.html, surface_detached: false}
+- click: '[data-testid="html-document-tab"][data-active="true"] [data-testid="html-document-close"]'
+- wait_for: '[data-testid="browser-close-dialog"]'
+- assert_focus_on: '[data-testid="browser-close-cancel"]'
+- assert_text: {selector: '[data-testid="browser-close-path"]', contains: 'report.html'}
+- click: '[data-testid="browser-close-cancel"]'
+- wait_for: {selector: '[data-testid="browser-close-dialog"]', state: hidden}
+- assert_text: {selector: '[data-testid="html-source"]', contains: 'not-an-origin'}
+- assert_browser_tabs: {count: 1, kinds: [local], phases: [ready], same_ids_as: initial, same_active_as: initial, active_title_contains: report.html, surface_detached: false}
+- assert_html_local_assets: cancelled
+- assert_file_open_bytes: {path: '${fixture.file_open_root}/report.html', sha256: '${fixture.file_open_html_sha}'}
+- click: '[data-testid="html-document-tab"][data-active="true"] [data-testid="html-document-close"]'
+- wait_for: '[data-testid="browser-close-dialog"]'
+- click: '[data-testid="browser-close-discard"]'
+- wait_for: '[data-testid="side-tab-explorer"][aria-pressed="true"]'
+- assert_count: {selector: '[data-testid="html-document-tab"], [data-testid="html-frame"], [data-testid="side-tab-html-preview"], [data-testid="browser-tab"]', equal: 0}
+- assert_file_open_bytes: {path: '${fixture.file_open_root}/report.html', sha256: '${fixture.file_open_html_sha}'}
+- dblclick: '[data-testid="explorer-file-row"][data-name="report.html"]'
+- wait_for: '[data-testid="html-preview"][data-loaded="true"][data-local-path$="report.html"]'
+- assert_html_local_assets: reopened
+- assert_text: {selector: '[data-testid="html-network-banner"]', contains: 'Network requests blocked'}
+- assert_text: {selector: '[data-testid="html-network-banner"]', contains: 'Page scripts are disabled'}
+- assert_count: {selector: '[data-testid="html-network-allow"], [data-testid="html-network-block"], [data-testid="html-network-proxy"], [data-testid="html-network-scope"], [data-testid="html-network-origin-input"], [data-testid="html-network-origin-review"], [data-testid="html-network-origin-current"], [data-testid="html-network-origin-dialog"]', equal: 0}
+- assert_file_open_bytes: {path: '${fixture.file_open_root}/report.html', sha256: '${fixture.file_open_html_sha}'}
 - assert_no_runtime_errors: null
 verification:
   review: reviewed
   requirements:
   - id: V-11
-    requirement: A real native request with an invalid origin is rejected before system confirmation. The draft and active document survive, no
-      grant is created, and the user may block the network.
-    ui_standard:
-    - UI-FRM-07
-    - UI-FBK-04
-    actions:
-    - 4
-    - 7
-    - 8
-    - 9
-    - 11
-    - 13
-    - 15
-    - 17
-    - 20
-    - 21
-    - 25
+    requirement: 'An invalid development origin and the other retired options are refused before any prompt. The draft survives rejection and cancellation. Final close revokes the document and reopening starts offline.'
+    ui_standard: [UI-TAB-03, UI-SRF-01, UI-FBK-04, UI-FRM-07, UI-DST-02, UI-DLG-04, UI-DLG-10]
+    actions: [1, 2, 3, 4, 7, 8, 9, 11, 13, 21, 23, 24, 25, 27, 31, 35, 41, 43, 47]
     checkpoints:
-    - step: 14
-      expectation: The original document loaded.
-    - step: 18
-      expectation: It has no local grant.
-    - step: 22
-      expectation: Core refused the invalid scope.
-    - step: 23
-      expectation: There is still no grant.
-    - step: 24
-      expectation: The exact editable draft survives the refusal.
-    - step: 26
-      expectation: Blocking network closes the control.
-    - step: 27
-      expectation: No runtime errors occurred.
-    results:
-    - 14
-    - 18
-    - 22
-    - 23
-    - 24
-    - 26
-    - 27
+    - {step: 14, expectation: 'The report is loaded.'}
+    - {step: 16, expectation: 'The blocked status is visible in the owning document.'}
+    - {step: 17, expectation: 'The viewer shows that author scripts are disabled.'}
+    - {step: 18, expectation: 'The report paints three local assets with an opaque origin. Only the live control was received.'}
+    - {step: 19, expectation: 'There is no local origin field, proxy, scope, review or allow control.'}
+    - {step: 20, expectation: 'The host or VFS bytes still match the original.'}
+    - {step: 26, expectation: 'The report has an unsaved edit.'}
+    - {step: 27, expectation: 'The real Core schema rejects the invalid origin, network, proxy and script options one by one and preserves the original token, owner and generation.'}
+    - {step: 28, expectation: 'No network editor or grant control appeared.'}
+    - {step: 29, expectation: 'The exact draft remains editable.'}
+    - {step: 30, expectation: 'The selected document remains unique and active.'}
+    - {step: 32, expectation: 'Closing the dirty report requests review.'}
+    - {step: 33, expectation: 'Cancel is initially focused.'}
+    - {step: 34, expectation: 'The review names the original report.'}
+    - {step: 36, expectation: 'Cancellation dismisses the review.'}
+    - {step: 37, expectation: 'The draft is preserved.'}
+    - {step: 38, expectation: 'The original report remains selected.'}
+    - {step: 39, expectation: 'Cancellation did not rotate or replace the preview. The three resource patches remain visible with zero network requests.'}
+    - {step: 40, expectation: 'No write occurred.'}
+    - {step: 42, expectation: 'Closing again requires a fresh review.'}
+    - {step: 44, expectation: 'Discard returns to Explorer.'}
+    - {step: 45, expectation: 'The old tab and frame are gone.'}
+    - {step: 46, expectation: 'The discarded draft was never saved.'}
+    - {step: 48, expectation: 'A new explicit open succeeds.'}
+    - {step: 49, expectation: 'Reopening uses a fresh owner and later generation with the same local resources and zero requests.'}
+    - {step: 50, expectation: 'The network remains blocked.'}
+    - {step: 51, expectation: 'Page scripts remain disabled.'}
+    - {step: 52, expectation: 'No origin or proxy controls were restored.'}
+    - {step: 53, expectation: 'File contents are unchanged.'}
+    - {step: 54, expectation: 'No runtime errors occurred.'}
+    results: [14, 16, 17, 18, 19, 20, 26, 27, 28, 29, 30, 32, 33, 34, 36, 37, 38, 39, 40, 42, 44, 45, 46, 48, 49, 50, 51, 52, 53, 54]
   visual:
-  - check: At narrow width the complete approved origin remains readable and is not confused with project-directory access.
-    method: manual
-    reason: System scale and native overlay need actual rendering.
+  - {check: Access summary and offline status, method: manual, reason: Check at narrow widths that the local resource boundary and blocked policy remain legible.}
   native:
-  - check: Using only run-owned fixtures, review one exact local development origin from the document. Cancel the real prompt and verify no request;
-      approve from the same local desktop window, observe only that origin, revoke and retry. A prior token, different port, moved tab or temporary
-      attachment cannot use the old decision. An unverified name through the configured proxy must not be looked up locally. Do not approve unrelated
-      scopes.
-    method: manual
-    reason: OS-owned confirmation, real egress and in-flight network cancellation require a native controlled environment.
+  - {check: Actual document and loopback listener, method: automated, reason: Match the owning WebView and file digests with the real listener control. All origin and proxy requests beyond the control must be zero.}
+  - {check: Native policy refusal, method: automated, reason: The active isolated main window requires the exact policy-denied error for each unsupported field. A missing command or unrelated rejection fails.}

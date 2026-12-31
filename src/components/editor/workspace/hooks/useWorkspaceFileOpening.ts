@@ -160,10 +160,10 @@ export function useWorkspaceFileOpening(context: UseWorkspaceFileOpeningContext)
       session.setStatusMessage(outcome.detail);
       return { canonicalFileKey: key, groupId: options.groupId ?? "primary", error: outcome.detail };
     }
-    // HTML preview was handed to a browser local tab: report a success sentinel
+    // Core owns the HTML preview: report a success sentinel
     // so tree/recovery callers do not treat it as a failed open or focus a
     // nonexistent editor buffer.
-    if (outcome.kind === "browser") {
+    if (outcome.kind === "html-preview") {
       return { canonicalFileKey: key, groupId: options.groupId ?? "primary", error: null };
     }
     if (outcome.kind !== "opened" && outcome.kind !== "reused") return null;

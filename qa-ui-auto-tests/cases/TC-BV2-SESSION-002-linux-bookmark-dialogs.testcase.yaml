@@ -1,0 +1,120 @@
+id: TC-BV2-SESSION-002
+title: Linux Save preserves the full bookmark on disk and the original link opens once
+description: >-
+  TASK-01E / V-03. Save the same long bookmark used in the Browser round trip.
+  Cancel a real Save request after entering a case-owned path and choose the
+  same fresh path on retry. Read both JSON and CSV from disk, then explicitly
+  open the original through the isolated system receiver. WebKitGTK suppresses
+  file input choosers under WebDriver. A separate driverless Linux check imports
+  these same bytes. Dismiss the first chooser and hold each subsequent
+  chooser open for at least eight seconds. Cancel the JSON preview then
+  import both formats and require two explicit deliveries.
+modes: [native]
+native_platforms: [Linux]
+covers: [F6.6, F-BROWSER-1]
+fixtures: [reset_db, browser_site, file_open_files]
+tags: [p1, session, export, links, native-boundary]
+ui_standard: [UI-FRM-04, UI-FRM-05]
+timeout_sec: 360
+steps:
+- open: ${cfg.app.base_url}
+- vault_first_run: qa-bv2-export-linux
+- click: '[data-testid="side-tab-sessions"]'
+- click: '[data-testid="session-new"]'
+- wait_for: '[data-testid="session-editor"]'
+- click: '[data-testid="session-proto-browser"]'
+- fill: {method: paste, selector: '[data-testid="session-host"]', value: &destination 'https://example.test/manual/chapter-1234567890/chapter-1234567890/chapter-1234567890/chapter-1234567890/chapter-1234567890/chapter-1234567890/chapter-1234567890/chapter-1234567890/chapter-1234567890/chapter-1234567890/chapter-1234567890/chapter-1234567890/chapter-1234567890/chapter-1234567890/chapter-1234567890/chapter-1234567890/chapter-1234567890/chapter-1234567890/chapter-1234567890/chapter-1234567890/chapter-1234567890/chapter-1234567890/chapter-1234567890/chapter-1234567890/chapter-1234567890/chapter-1234567890/chapter-1234567890/end?view=full#last'}
+- assert_attribute: {selector: '[data-testid="session-host"]', name: value, equals: *destination}
+- click: '[data-testid="session-section-bookmark"]'
+- fill: {selector: '[data-testid="session-name"]', value: 'BV2 portable bookmark'}
+- click: '[data-testid="session-save"]'
+- wait_for: '[data-testid="session-tree-item"][data-session-name="BV2 portable bookmark"]'
+- right_click: '[data-testid="session-tree"]'
+- wait_for: '[data-testid="context-menu"]'
+- native_file_dialog: {kind: save, action: cancel, trigger: '[data-testid="context-menu-item-export-taomni-sessions"]', path: '${fixture.file_open_root}/bv2-session.taomni-sessions.json'}
+- assert_system_open: {url: *destination, log: '${fixture.browser_site_system_log}', count: 0, timeout_sec: 3}
+- assert_visible: '[data-testid="session-tree-item"][data-session-name="BV2 portable bookmark"]'
+- right_click: '[data-testid="session-tree"]'
+- wait_for: '[data-testid="context-menu"]'
+- native_file_dialog: {kind: save, action: choose, trigger: '[data-testid="context-menu-item-export-taomni-sessions"]', path: '${fixture.file_open_root}/bv2-session.taomni-sessions.json'}
+- assert_file_contains: {path: '${fixture.file_open_root}/bv2-session.taomni-sessions.json', contains: '"type": "Browser"'}
+- assert_file_contains: {path: '${fixture.file_open_root}/bv2-session.taomni-sessions.json', contains: 'BV2 portable bookmark'}
+- assert_file_contains: {path: '${fixture.file_open_root}/bv2-session.taomni-sessions.json', contains: *destination}
+- right_click: '[data-testid="session-tree"]'
+- wait_for: '[data-testid="context-menu"]'
+- native_file_dialog: {kind: save, action: choose, trigger: '[data-testid="context-menu-item-export-sessions-as-csv"]', path: '${fixture.file_open_root}/bv2-session.csv'}
+- assert_file_contains: {path: '${fixture.file_open_root}/bv2-session.csv', contains: 'Browser'}
+- assert_file_contains: {path: '${fixture.file_open_root}/bv2-session.csv', contains: 'BV2 portable bookmark'}
+- assert_file_contains: {path: '${fixture.file_open_root}/bv2-session.csv', contains: *destination}
+- assert_system_open: {url: *destination, log: '${fixture.browser_site_system_log}', count: 0, timeout_sec: 3}
+- assert_not_visible: '[data-testid="browser-workspace"]'
+- assert_visible: '[data-testid="session-tree-item"][data-session-name="BV2 portable bookmark"]'
+- assert_no_runtime_errors: null
+- screenshot: exported-bookmark.png
+- click: '[data-testid="ribbon-settings"]'
+- wait_for: '[data-testid="settings-panel"]'
+- fill: {selector: '[data-testid="settings-search-input"]', value: web links}
+- wait_for: '[data-search-id="web-links"] [data-testid="web-links-target"]'
+- assert_count: {selector: '[data-testid="web-links-error"], [data-testid="web-links-warning"]', equal: 0}
+- click: '[data-testid="web-links-system"]'
+- wait_for: '[data-testid="web-links-system"]:checked:enabled'
+- click: '[data-testid="side-tab-sessions"]'
+- dblclick: '[data-testid="session-tree-item"][data-session-name="BV2 portable bookmark"]'
+- assert_system_open: {url: *destination, log: '${fixture.browser_site_system_log}', count: 1, timeout_sec: 5}
+- wait: 1.3
+- assert_system_open: {url: *destination, log: '${fixture.browser_site_system_log}', count: 1, timeout_sec: 3}
+- assert_visible: '[data-testid="session-tree-item"][data-session-name="BV2 portable bookmark"]'
+- assert_not_visible: '[data-testid="browser-workspace"]'
+- assert_no_runtime_errors: null
+- activate_app_menu: {submenu: view, item: toggle-quick-connect, macos_action: toggle-quick-connect}
+- wait_for: '[data-testid="qc-recent"][data-session-type="Browser"]'
+- assert_count: {selector: '[data-testid="qc-recent"]', equal: 1}
+- click: '[data-testid="qc-refresh"]'
+- wait_for: '[data-testid="qc-refresh"]:enabled'
+- assert_count: {selector: '[data-testid="qc-recent"]', equal: 1}
+- assert_text_equals: {selector: '[data-testid="qc-recent"][data-session-type="Browser"][title="BV2 portable bookmark (Browser)"]', equals: 'BV2 portable bookmark'}
+- assert_system_open: {url: *destination, log: '${fixture.browser_site_system_log}', count: 1, timeout_sec: 3}
+- assert_no_runtime_errors: null
+verification:
+  review: reviewed
+  requirements:
+  - id: V-03-SAVE
+    requirement: A cancelled Save permits a safe retry and both real exports carry the whole destination.
+    ui_standard: [UI-FRM-04, UI-FRM-05]
+    actions: [4, 6, 7, 9, 10, 11, 13, 15, 18, 20, 24, 26]
+    checkpoints:
+    - {step: 8, expectation: The full URL is visible in the address field.}
+    - {step: 16, expectation: Cancelled Save did not open the address.}
+    - {step: 17, expectation: The session remains available for retry.}
+    - {step: 21, expectation: The same path passed the no-overwrite check and the new JSON contains a Browser record.}
+    - {step: 22, expectation: The original session name is on disk.}
+    - {step: 23, expectation: The entire URL with query and fragment was written to JSON.}
+    - {step: 27, expectation: The CSV retains the session type.}
+    - {step: 28, expectation: The CSV retains the original name.}
+    - {step: 29, expectation: The full destination is also present in the CSV.}
+    - {step: 30, expectation: Neither export dispatched the address.}
+    - {step: 31, expectation: No internal browser appeared.}
+    - {step: 33, expectation: The real Save dialogs completed without runtime errors.}
+    results: [8, 16, 17, 21, 22, 23, 27, 28, 29, 30, 31, 33]
+  - id: V-03-EXPLICIT
+    requirement: Successful export leaves the original bookmark usable for exactly one external handoff.
+    ui_standard: [UI-FRM-04, UI-FRM-05]
+    actions: [35, 37, 40, 42, 43, 50, 53]
+    checkpoints:
+    - {step: 39, expectation: Web link settings load without a fallback or error.}
+    - {step: 44, expectation: The receiver records the complete destination on explicit double-click.}
+    - {step: 46, expectation: There is no late duplicate.}
+    - {step: 47, expectation: The saved bookmark remains visible.}
+    - {step: 48, expectation: No internal browser opened.}
+    - {step: 49, expectation: No runtime error occurred during handoff.}
+    - {step: 52, expectation: 'Only explicit bookmark opens are recent.'}
+    - {step: 55, expectation: 'Refreshing sessions retains exactly the handoffs.'}
+    - {step: 56, expectation: 'Recent entry belongs to BV2 portable bookmark.'}
+    - {step: 57, expectation: 'Refreshing recents did not dispatch any URL.'}
+    - {step: 58, expectation: 'Reviewing the receipts caused no runtime errors.'}
+    results: [39, 44, 46, 47, 48, 49, 52, 55, 56, 57, 58]
+  native:
+  - {check: Two Save formats and system delivery, method: automated, reason: The QA desktop owns the visible native dialogs and the isolated receiver records the handoff.}
+  - {check: Reimport of the saved files, method: external, reason: WebKitGTK skips the OS Open dialog during automation. Verify delayed opening and cancellation in the separate driverless Linux check.}
+  visual:
+  - {check: The original bookmark name remains legible, method: manual, reason: Inspect the retained exported-bookmark screenshot.}

@@ -8,10 +8,7 @@ import type { WorkspaceCommandRegistration } from "../../components/editor/works
 import { buildAppMenuSpec, installAppMenu } from "../../lib/nativeAppMenu";
 import { useWorkspaceCommandRegistry } from "./useWorkspaceCommandRegistry";
 
-const browserExecute = vi.hoisted(() => vi.fn(async () => true));
-vi.mock("../../components/browser/browserCommands", () => ({
-  executeBrowserCommand: browserExecute,
-}));
+import { bindHtmlPreviewCommands } from "../../lib/openFile/htmlPreviewCommands";
 
 vi.mock("../../lib/nativeAppMenu", async (importOriginal) => {
   const actual = await importOriginal<typeof import("../../lib/nativeAppMenu")>();
@@ -20,7 +17,6 @@ vi.mock("../../lib/nativeAppMenu", async (importOriginal) => {
 
 beforeEach(() => {
   localStorage.clear();
-  browserExecute.mockClear();
   useWorkspacePlatformStore.getState().reloadFromStorage();
   useAppStore.setState({ activeSideTab: "workspaces" });
 });
@@ -219,10 +215,11 @@ it("retries a failed installation on the next publication with the same visible 
   }
 });
 
-it("publishes browser menu state and close availability only while Browser is shown", () => {
+it("publishes document close availability only for a focused, actionable offline preview", () => {
   vi.mocked(installAppMenu).mockResolvedValue(undefined);
   vi.mocked(buildAppMenuSpec).mockClear();
-  useAppStore.setState({ activeSideTab: "browser" });
+  useAppStore.setState({ activeSideTab: "html-preview" });
+  const release = bindHtmlPreviewCommands({ close: vi.fn(), select: vi.fn() });
   const { unmount } = renderHook(() => useMainMenuBridge({
     dispatchMenuAction: vi.fn(), nativeMenu: true, activeTabClosable: false,
     importExport: { hasSessions: false } as UseMainMenuBridgeContext["importExport"],
@@ -233,23 +230,22 @@ it("publishes browser menu state and close availability only while Browser is sh
     workspaceCommandRegistrationsRef: { current: {} },
   }));
   expect(buildAppMenuSpec).toHaveBeenLastCalledWith(expect.objectContaining({
-    browserActive: true,
     activeTabClosable: true,
   }));
-  // The browser accelerator menu belongs to the focused main window only.
+  expect(vi.mocked(buildAppMenuSpec).mock.calls.at(-1)?.[0]).not.toHaveProperty("browserActive");
   fireEvent.blur(window);
-  expect(buildAppMenuSpec).toHaveBeenLastCalledWith(expect.objectContaining({ browserActive: false }));
+  expect(buildAppMenuSpec).toHaveBeenLastCalledWith(expect.objectContaining({ activeTabClosable: false }));
   fireEvent.focus(window);
-  expect(buildAppMenuSpec).toHaveBeenLastCalledWith(expect.objectContaining({ browserActive: true }));
+  expect(buildAppMenuSpec).toHaveBeenLastCalledWith(expect.objectContaining({ activeTabClosable: true }));
   act(() => useAppStore.setState({ activeSideTab: "sessions" }));
   expect(buildAppMenuSpec).toHaveBeenLastCalledWith(expect.objectContaining({
-    browserActive: false,
     activeTabClosable: false,
   }));
   unmount();
+  release();
 });
 
-it("routes Cmd+1..9 to browser tabs and leaves Cmd+Shift+T to the browser in Browser mode", () => {
+it("routes Cmd+1..9 to offline documents and shields background sessions from Cmd+Shift+T/N", () => {
   const originalPlatform = window.navigator.platform;
   const originalUserAgent = window.navigator.userAgent;
   Object.defineProperty(window.navigator, "platform", { configurable: true, value: "MacIntel" });
@@ -259,9 +255,11 @@ it("routes Cmd+1..9 to browser tabs and leaves Cmd+Shift+T to the browser in Bro
   });
   const setActiveTab = vi.fn();
   const handleCommand = vi.fn();
+  const select = vi.fn();
+  const release = bindHtmlPreviewCommands({ close: vi.fn(), select });
   try {
     useAppStore.setState({
-      activeSideTab: "browser",
+      activeSideTab: "html-preview",
       tabs: [
         { id: "welcome", type: "welcome", title: "Welcome", closable: false },
         { id: "term-1", type: "terminal", title: "Local", closable: true },
@@ -279,12 +277,12 @@ it("routes Cmd+1..9 to browser tabs and leaves Cmd+Shift+T to the browser in Bro
     }));
 
     fireEvent.keyDown(window, { key: "2", metaKey: true });
-    expect(browserExecute).toHaveBeenLastCalledWith("selectTab:2", { source: "menu" });
+    expect(select).toHaveBeenLastCalledWith(1);
     fireEvent.keyDown(window, { key: "9", metaKey: true });
-    expect(browserExecute).toHaveBeenLastCalledWith("selectTab:0", { source: "menu" });
+    expect(select).toHaveBeenLastCalledWith(-1);
     expect(setActiveTab).not.toHaveBeenCalled();
 
-    // Browser owns Ctrl/Cmd+Shift+T (reopen closed tab), not shell new terminal.
+    // A hidden terminal cannot steal document shortcuts.
     fireEvent.keyDown(window, { key: "T", metaKey: true, shiftKey: true });
     fireEvent.keyDown(window, { key: "N", metaKey: true, shiftKey: true });
     expect(handleCommand).not.toHaveBeenCalled();
@@ -294,6 +292,7 @@ it("routes Cmd+1..9 to browser tabs and leaves Cmd+Shift+T to the browser in Bro
     fireEvent.keyDown(window, { key: "T", metaKey: true, shiftKey: true });
     expect(handleCommand).toHaveBeenCalledWith("new-terminal");
   } finally {
+    release();
     Object.defineProperty(window.navigator, "platform", { configurable: true, value: originalPlatform });
     Object.defineProperty(window.navigator, "userAgent", { configurable: true, value: originalUserAgent });
   }

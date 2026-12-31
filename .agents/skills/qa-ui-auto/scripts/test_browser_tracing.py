@@ -93,7 +93,7 @@ class BrowserCleanupTests(unittest.TestCase):
         self.assertEqual(record["cleanup"]["pages_closed"], 2)
         self.assertEqual(failure["message"], "original")
         self.assertEqual(failure["artifacts"]["html"], "case/error.html")
-        self.assertEqual(failure["artifacts"]["trace"], str(Path("case/trace.zip")))
+        self.assertEqual(failure["artifacts"]["trace"], "case/trace.zip")
 
     def test_other_platforms_and_successful_cases_retain_context_owned_teardown(self):
         for kwargs in (dict(windows=False), dict(failed=False)):

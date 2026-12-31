@@ -115,7 +115,7 @@ export function InstanceView({ instance, sessionId, desktop, onSelect, onOpenDes
       </div>}
       {opening && openProgress?.auth && <ConnectionAuthForm key={openProgress.auth.id} instance={instance} requestId={openProgress.request_id} challenge={openProgress.auth} onCancel={cancelOpen} />}
       <div className="section-heading"><h2>终端会话</h2><div className="heading-actions">
-        {canDesktopControl && onOpenDesktop && <button data-testid="mobile-open-desktop" onClick={onOpenDesktop}>🖥 桌面与浏览器</button>}
+        {canDesktopControl && onOpenDesktop && <button data-testid="mobile-open-desktop" onClick={onOpenDesktop}>🖥 桌面与窗口</button>}
         {canOpen && <button className="primary" data-testid="mobile-open-local" disabled={!!opening} onClick={() => open({ kind: "local" }, "本地终端")}>＋ 本地终端</button>}
         <button data-testid="mobile-refresh" onClick={refresh}>刷新</button>
       </div></div>

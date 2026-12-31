@@ -23,6 +23,8 @@ WINDOW_STATE = """(() => ({
         const window = actor.meta_window;
         return {pid: window.get_pid(), title: window.get_title(),
                 wm_class: window.get_wm_class(),
+                sequence: window.get_stable_sequence(),
+                wayland: window.get_client_type() === imports.gi.Meta.WindowClientType.WAYLAND,
                 normal: window.get_window_type() === imports.gi.Meta.WindowType.NORMAL,
                 focused: window.has_focus(), minimized: window.minimized,
                 user_time: window.get_user_time(),
@@ -197,6 +199,9 @@ def main() -> None:
         window = next(w for w in state["windows"] if w["pid"] == pid and
                       (w.get("normal", True) if title is None else w["title"] == title))
         diagnostics["window"] = window
+        if request["command"] == "report_toplevels":
+            from native_wayland_reports import inventory
+            return inventory(state, pid)
         if request["command"] == "geometry":
             return window
         if request["command"] == "owned_button":
@@ -299,7 +304,7 @@ def main() -> None:
                         value = evaluate("imports.gi.GLib.getenv('DISPLAY')")
                     elif name == "xwayland_authority":
                         value = evaluate("imports.gi.GLib.getenv('XAUTHORITY')")
-                    elif name in {"geometry", "place", "owned_button"}:
+                    elif name in {"geometry", "place", "owned_button", "report_toplevels"}:
                         value = window_command(request, diagnostics)
                     elif name == "capture_grid":
                         from ci_wayland_capture import capture_grid

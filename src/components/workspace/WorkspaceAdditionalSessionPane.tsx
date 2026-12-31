@@ -3,9 +3,9 @@ import MailSessionPane from "../plugins/MailSessionPane";
 import { ObjectStorageBrowser } from "../objectstorage/ObjectStorageBrowser";
 import { ProxyTestTab } from "../../layouts/main/panels";
 import { mailSmtpPasswordRefFromOptions, sessionToMailTabInfo } from "../../layouts/main/mailSession";
-import { browserUrlFromSession } from "../../layouts/main/sessionPolicy";
+import { openBrowserBookmark } from "../../lib/webLinks/savedSession";
 import { sessionToObjectStorageConfig } from "../../lib/objectStorage";
-import { openWebLink } from "../../lib/browser/openWebLink";
+import { openWebLink } from "../../lib/webLinks/openWebLink";
 import { parseSessionOptions } from "../../lib/terminalProfile";
 import { useAppStore } from "../../stores/appStore";
 import { useSessionStore } from "../../stores/sessionStore";
@@ -43,9 +43,12 @@ export function WorkspaceAdditionalSessionPane({ session, tab, visible, password
       {protocol === "Browser" && <div className="flex h-full flex-col items-center justify-center gap-3">
         <span>{session.host}</span>
         <button type="button" data-testid="workspace-open-browser" className="taomni-btn" onClick={() => {
-          const url = browserUrlFromSession(session);
-          if (url) void openWebLink({ href: url, source: "workspace" }).then((result) => {
-            if (!result.ok) useAppStore.getState().setStatusMessage(result.error);
+          void openBrowserBookmark(session, {
+            source: "workspace",
+            lookup: id => useSessionStore.getState().sessions.find(item => item.id === id && item.session_type === "Browser"),
+            openWebLink,
+            setStatusMessage: useAppStore.getState().setStatusMessage,
+            markConnected: useSessionStore.getState().markConnected,
           });
         }}>{t("platform.openInBrowser")}</button>
       </div>}

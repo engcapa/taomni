@@ -2,6 +2,21 @@
 //! isolated QA log, never a URL, host, path, error, or untrusted input.
 const FIXTURE: &str = "https://example.invalid/external";
 
+pub(super) fn receiver_ready(
+    data: Option<&std::ffi::OsStr>,
+    receiver: Option<&std::path::Path>,
+    source: &str,
+    url: &str,
+) -> bool {
+    // TC-BROWSER-008 separately verifies OS acceptance of its fixed,
+    // reserved destination. A recorder can never stand in for that proof.
+    data.is_some_and(|path| !path.is_empty())
+        && match receiver {
+            Some(path) => path.is_absolute(),
+            None => source == "browser-local" && url == FIXTURE,
+        }
+}
+
 pub(super) fn safe_web_target(value: &str) -> bool {
     (value.starts_with("http://") || value.starts_with("https://"))
         && !value.bytes().any(|byte| byte.is_ascii_control())
@@ -54,6 +69,26 @@ fn observed(
 mod tests {
     use super::*;
     use std::cell::RefCell;
+
+    #[test]
+    fn isolated_links_require_a_data_root_and_absolute_qa_receiver() {
+        let root = std::env::temp_dir();
+        let log = root.join("system-links.jsonl");
+        let ordinary = |data, log| receiver_ready(data, log, "markdown", FIXTURE);
+        assert!(ordinary(Some(root.as_os_str()), Some(&log)));
+        assert!(!ordinary(None, Some(&log)));
+        assert!(!ordinary(Some("".as_ref()), Some(&log)));
+        assert!(!ordinary(Some(root.as_os_str()), None));
+        assert!(!ordinary(
+            Some(root.as_os_str()),
+            Some("relative.log".as_ref())
+        ));
+        let offline = |url| receiver_ready(Some(root.as_os_str()), None, "browser-local", url);
+        assert!(offline(FIXTURE));
+        assert!(!offline("https://example.test/from-local"));
+        assert!(!offline("https://example.invalid/external?changed"));
+        assert!(!receiver_ready(None, None, "browser-local", FIXTURE));
+    }
 
     #[test]
     fn require_one_parseable_http_argument_without_rewriting_it() {

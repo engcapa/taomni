@@ -5,10 +5,11 @@ import type { Terminal } from "@xterm/xterm";
 import { openExplorer } from "../../../lib/explorer/openExplorer";
 import { openFile } from "../../../lib/openFile";
 import { writeText } from "../../../lib/clipboard";
-import { openWebLink, type WebLinkTarget } from "../../../lib/browser/openWebLink";
+import { openWebLink, type WebLinkTarget } from "../../../lib/webLinks/openWebLink";
 import { effectiveFileType, parentPath, sftpStat } from "../../../lib/sftp";
 import { revealAndWait } from "../../filebrowser/useFileReveal";
 import { useViewerLabels } from "../../viewer/viewerLabels";
+import { captureTerminalLinkOwner } from "./terminalLinkOwner";
 import type { ViewportTarget } from "./viewportTargetParser";
 
 export interface LinkSnapshot {
@@ -30,6 +31,7 @@ export function useViewportTargets(snapshot: LinkSnapshot, close: () => void) {
   const lock = useRef<AbortController | null>(null);
   const [busy, setBusy] = useState<string>();
   const [links, setLinks] = useState(snapshot.links);
+  const [owner] = useState(() => captureTerminalLinkOwner(snapshot.terminal));
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [status, setStatus] = useState("");
   const retries = useRef(new Map<string, OpenAction>());
@@ -93,7 +95,12 @@ export function useViewportTargets(snapshot: LinkSnapshot, close: () => void) {
       try {
         if (item.kind === "url") {
           const target = action === "internal" || action === "system" ? action : "default";
-          const result = await openWebLink({ href: path, source: "terminal", target });
+          if (!owner.isValid()) return;
+          const result = await openWebLink({
+            href: path, source: "terminal", target, isValid: owner.isValid,
+            signal: owner.signal ? AbortSignal.any([signal, owner.signal]) : signal,
+          });
+          if (!owner.isValid()) return;
           if (!result.ok) throw new Error("link-open-failed");
         } else if (snapshot.reveal) {
           await snapshot.reveal(path, snapshot.cwd, signal);

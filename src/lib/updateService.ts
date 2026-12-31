@@ -8,7 +8,7 @@
  * `check({ target })`. See claudedocs/auto-update-plan.md.
  */
 import { invoke } from "@tauri-apps/api/core";
-import type { Update } from "@tauri-apps/plugin-updater";
+import type { UpdateHandle } from "./updateExitInstaller";
 import { isTauriRuntime, getAppPlatform } from "./runtime";
 
 export interface UpdaterPlatform {
@@ -35,8 +35,8 @@ export interface DownloadProgress {
 
 // One resolved Update per target key (e.g. "darwin-x86_64"). check() resolves
 // to a single platform entry, so we keep them apart and reuse at install time.
-const updateCache = new Map<string, Update>();
-const downloadedCache = new Map<string, Update>();
+const updateCache = new Map<string, UpdateHandle>();
+const downloadedCache = new Map<string, UpdateHandle>();
 const checkGenerations = new Map<string, number>();
 
 export interface DownloadOptions {
@@ -55,7 +55,7 @@ export async function discardDownloadedUpdate(target?: string): Promise<void> {
   if (update) await closeUpdate(update);
 }
 
-async function closeUpdate(update: Update): Promise<void> {
+async function closeUpdate(update: UpdateHandle): Promise<void> {
   try {
     await update.close();
   } catch {
@@ -96,7 +96,7 @@ function devOsToken(): string {
 
 // Core constructs the updater with the selected route, including any Vault
 // credentials. JS receives only the plugin's ordinary opaque update resource.
-async function pluginCheck(target?: string): Promise<Update | null> {
+async function pluginCheck(target?: string): Promise<UpdateHandle | null> {
   if (__TAOMNI_QA_UPDATER__) {
     const result = await invoke<{
       configured: boolean;
@@ -108,8 +108,13 @@ async function pluginCheck(target?: string): Promise<Update | null> {
     }
   }
   const { Update } = await import("@tauri-apps/plugin-updater");
-  const metadata = await invoke<ConstructorParameters<typeof Update>[0] | null>("updater_check", { target });
-  return metadata ? new Update(metadata) : null;
+  type Checked = ConstructorParameters<typeof Update>[0] & { installOnExit: boolean };
+  const metadata = await invoke<Checked | null>("updater_check", { target });
+  if (!metadata) return null;
+  const update = new Update(metadata);
+  if (!metadata.installOnExit) return update;
+  const { exitInstaller } = await import("./updateExitInstaller");
+  return exitInstaller(update);
 }
 
 export async function getUpdaterPlatform(): Promise<UpdaterPlatform> {
@@ -182,7 +187,8 @@ export async function installDownloadedUpdate(
   const update = downloadedCache.get(key);
   if (!update) throw new Error("The downloaded update is no longer available. Download it again.");
   try {
-    await prepareSocksCapForUpgrade(sudoPassword);
+    // An installer that exits runs strict cleanup in the admitted Core worker.
+    if (!update.installOnExit) await prepareSocksCapForUpgrade(sudoPassword);
     await update.install();
   } catch (error) {
     if (!isSocksCapUpgradeAuthorizationRequired(error) && !isSudoAuthenticationError(error)) {
@@ -196,8 +202,8 @@ export async function installDownloadedUpdate(
 }
 
 /**
- * Download the update for `target`, release SocksCap's OS capture state, then
- * install — leaving the app running until the caller decides to relaunch
+ * Download the update for `target` and release capture before writing.
+ * Installers that exit use Core approval. Other platforms can relaunch later
  * (confirmation gate #2). Reuses the Update from a prior checkForUpdate(target)
  * when available.
  *
@@ -272,10 +278,9 @@ export async function downloadAndInstall(
 /** Restart into the freshly installed version (confirmation gate #2). */
 export async function relaunchApp(): Promise<void> {
   if (!isTauriRuntime()) return;
-  // The user can start SocksCap again after installation but before accepting
-  // the relaunch prompt, so teardown once more immediately before exit.
-  await prepareSocksCapForUpgrade();
+  // Core repeats the installation cleanup after approving the document
+  // roster. A cancelled relaunch must leave active capture untouched.
   const { invoke } = await import("@tauri-apps/api/core");
-  const { withRestartApproval } = await import("./browser/restartApproval");
+  const { withRestartApproval } = await import("./openFile/restartApproval");
   await withRestartApproval((id) => id ? invoke("restart_app", { operationId: id }) : invoke("restart_app"));
 }

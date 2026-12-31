@@ -44,6 +44,18 @@ class BrowserForwardProxy:
                 return
         super().handle()
 
+    def handle_one_request(self):
+        # The HTTP server assigns raw_requestline only after readline returns.
+        # A speculative WebView connection can end before its first request
+        # or while waiting for the next one. Errors after the line still fail.
+        self.raw_requestline = None
+        try:
+            return super().handle_one_request()
+        except (ConnectionAbortedError, ConnectionResetError):
+            if self.raw_requestline is not None:
+                raise
+            self.close_connection = True
+
     def _socks5_read(self, size: int) -> bytes:
         data = self.rfile.read(size)
         if len(data) != size:
@@ -85,7 +97,14 @@ class BrowserForwardProxy:
         # bytes or let a client choose the upstream socket or protocol.
         if (self.role == "origin" or self.connected_origin is not None
                 or self.path != urlsplit(self.owner.origin).netloc):
-            self.send_error(403)
+            self.close_connection = True
+            self.owner.record("connect-refused", server=self.role, role="proxy")
+            try:
+                self.send_error(403)
+            except (ConnectionAbortedError, ConnectionResetError, BrokenPipeError):
+                # WebView2 may close as soon as it reads the 403 headers.
+                # Only the denial body is expendable. Never relay or retry.
+                pass
             return
         if not self._allow_fixture_proxy():
             return

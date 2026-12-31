@@ -37,12 +37,48 @@ ROOT = Path(__file__).resolve().parents[4]
 
 class OfficialModuleArtifactTests(unittest.TestCase):
     def test_browser_mail_link_case_requires_the_native_signed_artifact(self):
-        ctx = SimpleNamespace(case_id="TC-BROWSER-012", cfg={"app": {"mode": "native"}})
-        with patch.dict(os.environ, {"QA_SIGNED_MAIL_ROOT": ""}):
-            with self.assertRaisesRegex(RuntimeError, "QA_SIGNED_MAIL_ROOT"):
+        for case_id in ["TC-BROWSER-012", "TC-BV2-LINK-MAIL-001"]:
+            ctx = SimpleNamespace(case_id=case_id, cfg={"app": {"mode": "native"}})
+            with self.subTest(case=case_id), patch.dict(os.environ, {"QA_SIGNED_MAIL_ROOT": ""}):
+                with self.assertRaisesRegex(RuntimeError, "QA_SIGNED_MAIL_ROOT"):
+                    setup_mail(ctx)
+                ctx.cfg["app"]["mode"] = "browser"
+                with self.assertRaisesRegex(RuntimeError, "native package verifier"):
+                    setup_mail(ctx)
+
+    def test_active_mail_link_case_requires_current_source_and_rejects_the_passive_pin(self):
+        from qa_ui_auto import browser_mail
+        from qa_ui_auto.fixtures import module_signed_archive as fixtures
+
+        case_id = "TC-BV2-LINK-MAIL-001"
+        case = load_case(next((ROOT / "qa-ui-auto-tests/cases").glob(case_id + "-*.testcase.yaml")))
+        self.assertIn("module_signed_mail_archive", case.fixtures)
+        self.assertIn("browser_site", case.fixtures)
+        self.assertEqual(list(case.modes), ["native"])
+        self.assertIn("signed-mail", capabilities([case], "native"))
+        manifest = json.loads((ROOT / "src-tauri/plugins/mail/module.json").read_text(encoding="utf-8"))
+        ctx = SimpleNamespace(case_id=case_id, cfg={"app": {"mode": "native"}})
+        source = "c" * 40
+        platform = "windows-x86_64"
+        with tempfile.TemporaryDirectory() as folder, patch.dict(os.environ, {"QA_SIGNED_MAIL_ROOT": folder}), \
+                patch.object(fixtures, "platform_key", return_value=platform), \
+                patch.object(subprocess, "check_output", return_value=source):
+            root = Path(folder).resolve()
+            provenance = root / "provenance.json"
+            provenance.write_text(json.dumps(browser_mail.WINDOWS_RECEIPT), encoding="utf-8")
+            with self.assertRaisesRegex(RuntimeError, "Mail compatibility"):
                 setup_mail(ctx)
-            ctx.cfg["app"]["mode"] = "browser"
-            with self.assertRaisesRegex(RuntimeError, "native package verifier"):
+            # Removing the release label must still fail the ordinary SHA check.
+            old = dict(browser_mail.WINDOWS_RECEIPT, version=manifest["version"])
+            del old["releaseTag"]
+            provenance.write_text(json.dumps(old), encoding="utf-8")
+            with self.assertRaisesRegex(RuntimeError, "source/platform/identity"):
+                setup_mail(ctx)
+            current = dict(old, sourceSha=source)
+            current["archive"] = f"taomni-plugin-mail-{manifest['version']}-{platform}.taomni-plugin"
+            current["signature"] = current["archive"] + ".minisig"
+            provenance.write_text(json.dumps(current), encoding="utf-8")
+            with self.assertRaisesRegex(RuntimeError, "archive/signature"):
                 setup_mail(ctx)
 
     def test_local_retained_restore_preserves_the_actual_module_revision(self):

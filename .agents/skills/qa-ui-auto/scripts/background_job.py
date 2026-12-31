@@ -25,6 +25,7 @@ import shlex
 import signal
 import subprocess
 import sys
+import tempfile
 import time
 from pathlib import Path
 
@@ -146,15 +147,23 @@ def _start_posix(wrapper: Path, env: dict[str, str], pidfile: Path) -> int:
         except BaseException:
             os._exit(127)
     os.waitpid(pid, 0)
-    deadline = time.time() + 5
-    while time.time() < deadline:
+    return _await_posix_pid(pidfile)
+
+
+def _await_posix_pid(pidfile: Path) -> int:
+    # The shell creates the redirection before echo writes its line. Under
+    # build load an empty file can remain visible across a scheduling slice.
+    deadline = time.monotonic() + 5
+    while time.monotonic() < deadline:
         try:
-            report = pidfile.read_text(encoding="utf-8")
+            value = pidfile.read_text(encoding="ascii")
         except FileNotFoundError:
-            report = ""
-        # The shell creates the file before echo writes the complete line.
-        if report.endswith("\n") and report.strip().isdigit() and int(report) > 1:
-            return int(report)
+            value = ""
+        if value.endswith("\n"):
+            number = value[:-1]
+            if not number.isdecimal() or int(number) <= 1:
+                raise SystemExit("background_job: invalid wrapper process ID")
+            return int(number)
         time.sleep(0.05)
     raise SystemExit("background_job: detached wrapper did not report its pid")
 
@@ -173,6 +182,15 @@ def _pid_alive(pid: int) -> bool:
             return bool(ok) and code.value == STILL_ACTIVE
         finally:
             kernel32.CloseHandle(handle)
+    if sys.platform == "linux":
+        # The cloud PID namespace may leave detached shells unreaped. kill(0)
+        # succeeds on such a shell even though its final exit status is ready.
+        try:
+            stat = Path(f"/proc/{pid}/stat").read_bytes()
+            if stat.rsplit(b")", 1)[1].split()[0] in (b"Z", b"X"):
+                return False
+        except (OSError, IndexError):
+            pass  # An unreadable stat file does not establish process exit.
     try:
         os.kill(pid, 0)
         return True
@@ -257,10 +275,13 @@ def _cmd_start(args: argparse.Namespace) -> int:
     if os.name == "nt":
         _write_windows_wrapper(wrapper, cwd, env, args.command, log)
         pid = _start_windows(wrapper, cwd)
-        pidfile.write_text(str(pid), encoding="utf-8")
     else:
-        _write_posix_wrapper(wrapper, cwd, args.command, log, pidfile)
-        pid = _start_posix(wrapper, env, pidfile)
+        # A prior run with the same log name cannot answer this launch.
+        with tempfile.TemporaryDirectory(dir=state.parent, prefix=".qa-launch-") as directory:
+            handshake = Path(directory) / "pid"
+            _write_posix_wrapper(wrapper, cwd, args.command, log, handshake)
+            pid = _start_posix(wrapper, env, handshake)
+    pidfile.write_text(str(pid), encoding="utf-8")
     state.write_text(json.dumps({
         "name": args.name,
         "pid": pid,

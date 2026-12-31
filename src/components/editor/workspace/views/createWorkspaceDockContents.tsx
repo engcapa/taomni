@@ -1,3 +1,4 @@
+import { decorationsForFile } from "../documentDecorations";
 import { WORKSPACE_TOOL_ICONS } from "../workspaceToolIcons";
 import { lspJavaModules, type LspWorkspaceEdit } from "../../../../lib/editor/lsp";
 import type { StructuralMatch } from "../../../../lib/editor/structuralSearch";
@@ -231,7 +232,7 @@ export function createWorkspaceDockContents(context: CreateWorkspaceDockContents
         <AnalysisPanel
           files={analysisFiles}
           status={activeLspState?.status ?? null}
-          semanticTokenCount={telemetry.semanticTokensByGroup[activeEditorGroupId]?.length ?? 0}
+          semanticTokenCount={decorationsForFile(telemetry.semanticTokensByGroup[activeEditorGroupId], activeFile).length}
           semanticIndex={semanticIndex.snapshot}
           projectAnalysis={projectAnalysis.snapshot}
           projectAnalysisProbing={projectAnalysis.probing}

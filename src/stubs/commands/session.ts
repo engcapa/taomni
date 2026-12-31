@@ -1,3 +1,4 @@
+import { acceptsConnection } from "../../lib/webLinks/bookmarkTarget";
 import type { SessionConfig, SessionGroup, IpcRunSnapshotRecord, IpcSnapshotEntry } from "../../lib/ipc";
 
 export const SESSION_STORAGE_KEY = "taomni.sessions.v1";
@@ -80,7 +81,7 @@ export async function invokeSession<T>(cmd: string, args?: any): Promise<T> {
       const sessions = loadSessions();
       const now = Math.floor(Date.now() / 1000);
       const idx = sessions.findIndex((s) => s.id === (args?.id as string));
-      if (idx >= 0) {
+      if (idx >= 0 && acceptsConnection(sessions[idx], args?.bookmark)) {
         sessions[idx] = { ...sessions[idx], last_connected_at: now };
         saveSessions(sessions);
         return now as T;

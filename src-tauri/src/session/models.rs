@@ -1,5 +1,14 @@
 use serde::{Deserialize, Serialize};
 
+/// Only the persisted fields identifying a previously dispatched bookmark.
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct BookmarkTarget {
+    pub created_at: i64,
+    pub host: String,
+    pub port: u16,
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct SessionConfig {
     pub id: String,

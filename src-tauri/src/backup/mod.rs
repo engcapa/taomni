@@ -11,6 +11,7 @@ pub mod failure;
 pub mod feishu;
 mod job_lifecycle;
 pub mod jobs;
+pub(crate) mod legacy_browser;
 mod local_jobs;
 mod mail_snapshot;
 pub mod manifest;
@@ -80,13 +81,13 @@ pub async fn backup_inspect(
     app: AppHandle,
     path: String,
     password: Option<String>,
-) -> Result<BackupManifest, String> {
+) -> Result<restore::ArchiveReview, String> {
     tauri::async_runtime::spawn_blocking(move || {
         let coordinator = app.state::<scheduler::BackupCoordinator>();
         let _operation = coordinator.operation.lock().map_err(|e| e.to_string())?;
         let _process_operation = coordination::BackupProcessLock::acquire(&app)?;
         let p = PathBuf::from(path);
-        restore::inspect_archive(&p, password.as_deref())
+        restore::ArchiveReview::inspect(&p, password.as_deref())
     })
     .await
     .map_err(|e| format!("inspect task join error: {e}"))?
@@ -99,6 +100,7 @@ pub async fn backup_stage_restore(
     path: String,
     password: Option<String>,
     vault_password: Option<String>,
+    review_id: Option<String>,
 ) -> Result<StageRestoreResult, String> {
     let vault_password = vault_password.map(zeroize::Zeroizing::new);
     tauri::async_runtime::spawn_blocking(move || {
@@ -111,7 +113,18 @@ pub async fn backup_stage_restore(
             vault_password.as_deref().map(String::as_str),
         )?;
         let p = PathBuf::from(path);
-        restore::stage_restore(&app, &p, password.as_deref())
+        // Older direct restore callers have no preceding interactive review.
+        // Settings binds the exact reviewed inventory to this invocation.
+        if let Some(review_id) = review_id.as_deref() {
+            restore::stage_reviewed_restore_to_dir(
+                &crate::resolved_app_data_dir(&app)?,
+                &p,
+                password.as_deref(),
+                Some(review_id),
+            )
+        } else {
+            restore::stage_restore(&app, &p, password.as_deref())
+        }
     })
     .await
     .map_err(|e| format!("stage restore join error: {e}"))?

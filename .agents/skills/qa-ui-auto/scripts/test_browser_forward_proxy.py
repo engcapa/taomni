@@ -6,10 +6,65 @@ import socket
 from pathlib import Path
 from tempfile import TemporaryDirectory
 import unittest
+from unittest.mock import Mock
 from urllib.parse import urlsplit
 
+from qa_ui_auto.fixtures.browser_forward_proxy import BrowserForwardProxy
 from qa_ui_auto.fixtures.browser_http import BrowserServers
 from qa_ui_auto.fixtures.browser_proxy_auth import ACCOUNT, PASSWORD
+
+
+class DisconnectedRequestTests(unittest.TestCase):
+    def test_peer_reset_is_eof_only_before_the_next_request_line(self):
+        class Reader:
+            def handle_one_request(self):
+                if self.command_received:
+                    self.raw_requestline = b"GET / HTTP/1.1"
+                raise self.error
+
+        class Proxy(BrowserForwardProxy, Reader):
+            pass
+
+        for error in [ConnectionResetError(), ConnectionAbortedError(), TimeoutError(), OSError()]:
+            for received in [True, False]:
+                with self.subTest(error=type(error), received=received):
+                    proxy = Proxy()
+                    # A preceding CONNECT must not be confused with this read.
+                    proxy.raw_requestline = b"CONNECT previous"
+                    proxy.command_received, proxy.error = received, error
+                    if received or not isinstance(error, (ConnectionResetError, ConnectionAbortedError)):
+                        with self.assertRaises(type(error)):
+                            proxy.handle_one_request()
+                    else:
+                        proxy.handle_one_request()
+                        self.assertTrue(proxy.close_connection)
+
+
+class RefusedTunnelTests(unittest.TestCase):
+    def refused(self, error):
+        proxy = BrowserForwardProxy()
+        proxy.role = "app"
+        proxy.path = "outside.invalid:443"
+        proxy.owner = Mock(origin="http://127.0.0.1:10999")
+        proxy.send_error = Mock(side_effect=error)
+        proxy.send_response_only = Mock()
+        return proxy
+
+    def test_a_closed_peer_cannot_turn_a_refusal_into_a_tunnel_or_leak_the_target(self):
+        for error in (ConnectionAbortedError(), ConnectionResetError(), BrokenPipeError(), None):
+            with self.subTest(error=type(error)):
+                proxy = self.refused(error)
+                proxy.do_CONNECT()
+                proxy.send_error.assert_called_once_with(403)
+                proxy.owner.record.assert_called_once_with("connect-refused", server="app", role="proxy")
+                proxy.send_response_only.assert_not_called()
+                self.assertTrue(proxy.close_connection)
+                self.assertIsNone(proxy.connected_origin)
+
+    def test_timeout_and_other_write_failures_remain_errors(self):
+        for error in (TimeoutError(), OSError()):
+            with self.subTest(error=type(error)), self.assertRaises(type(error)):
+                self.refused(error).do_CONNECT()
 
 
 class BrowserForwardProxyTests(unittest.TestCase):

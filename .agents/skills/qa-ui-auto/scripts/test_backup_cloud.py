@@ -3,6 +3,7 @@ from pathlib import Path
 from types import SimpleNamespace
 from unittest import TestCase, main
 from unittest.mock import Mock, patch
+import hashlib
 import json
 import tempfile
 import sqlite3
@@ -13,6 +14,7 @@ import zipfile
 from contextlib import closing
 
 from qa_ui_auto.fixtures import backup_cloud
+from qa_ui_auto.fixtures import browser_portable
 from qa_ui_auto.fixtures.backup_snapshot import inspect_selection
 
 
@@ -26,6 +28,77 @@ class BackupCloudFixtureTest(TestCase):
             backup_cloud.setup(ctx)
         self.addCleanup(backup_cloud.teardown, ctx)
         return ctx
+
+    def test_portable_restore_fixture_records_original_archive_and_absent_markers(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            ctx = self.native(root, "TC-BROWSER-049")
+            archive = Path(ctx.values["legacy_archive_path"])
+            self.assertEqual(archive, root / "backups" / "portable-browser.taobak")
+            self.assertEqual(ctx.values["legacy_archive_sha"], hashlib.sha256(archive.read_bytes()).hexdigest())
+            for key, name in (
+                ("restore_intent_path", "restore_intent.json"),
+                ("pending_restore_path", ".pending_restore"),
+                ("restore_journal_path", "restore_journal.json"),
+            ):
+                self.assertEqual(Path(ctx.values[key]), root / name)
+                self.assertFalse(Path(ctx.values[key]).exists())
+            with zipfile.ZipFile(archive) as reader:
+                payload = json.loads(reader.read("browser/portable-v1.json"))
+                self.assertEqual(payload["identities"][0]["bookmarks"][0]["title"], "Portable bookmark")
+                self.assertFalse(payload["historyIncluded"])
+            backup_cloud.teardown(ctx)
+
+    def test_mixed_restore_controls_differ_only_in_the_intended_failure(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            ctx = self.native(root, "TC-BV2-006")
+            values = ctx.values
+            self.assertEqual(hashlib.sha256(Path(values["restored_config"]).read_bytes()).hexdigest(),
+                             values["earlier_sha"])
+            self.assertNotEqual(values["earlier_sha"], values["restored_sha"])
+            for key in ("safety_config", "restore_intent_path", "restore_journal_path",
+                        "pending_restore_path", "browser_plan", "browser_inbox"):
+                self.assertFalse(Path(values[key]).exists())
+            for kind in ("mixed", "history", "damaged"):
+                path = Path(values[f"{kind}_path"])
+                self.assertEqual(path, root / "backups" / f"browser-{kind}.taobak")
+                self.assertEqual(hashlib.sha256(path.read_bytes()).hexdigest(), values[f"{kind}_sha"])
+                with zipfile.ZipFile(path) as reader:
+                    member = browser_portable.MEMBER
+                    other = browser_portable.OTHER
+                    self.assertCountEqual(reader.namelist(), ["manifest.json", member, other, browser_portable.SESSION])
+                    manifest = json.loads(reader.read("manifest.json"))
+                    self.assertFalse(manifest["encrypted"])
+                    if kind == "mixed":
+                        self.assertEqual(manifest, browser_portable.mixed_preview())
+                    self.assertEqual(hashlib.sha256(reader.read(other)).hexdigest(), values["restored_sha"])
+                    for entry in manifest["files"]:
+                        data = reader.read(entry["path"])
+                        self.assertEqual(entry["sizeBytes"], len(data))
+                        self.assertEqual(entry["sha256"] != hashlib.sha256(data).hexdigest(),
+                                         kind == "damaged" and entry["path"] == member)
+                    profile = json.loads(reader.read(member))
+                    self.assertEqual(profile["historyIncluded"], kind == "history")
+                    self.assertEqual("history" in profile["identities"][0], kind == "history")
+                    with closing(sqlite3.connect(":memory:")) as session:
+                        session.deserialize(reader.read(browser_portable.SESSION))
+                        self.assertEqual(session.execute("SELECT * FROM core_document_preferences").fetchall(),
+                                         [(1, 1, 19, 1, "plugin", "migrated", 0)])
+                        self.assertEqual(session.execute("SELECT id FROM browser_bookmarks").fetchall(),
+                                         [("archive-only",)])
+                        self.assertEqual(session.execute(
+                            "SELECT revision,link_target,json_type(local_html,'$.scripts') FROM browser_preferences"
+                        ).fetchall(), [(9, "system", "false")])
+                        self.assertEqual(session.execute("SELECT * FROM browser_download_display").fetchall(),
+                                         [(1, 0)])
+                        self.assertEqual(session.execute(
+                            "SELECT generation,json_type(payload,'$.fileOpenScripts.value') "
+                            "FROM core_document_upgrade_input"
+                        ).fetchall(), [("33333333-3333-4333-8333-333333333333", "false")])
+                        self.assertEqual(session.execute("SELECT value FROM qa_restore_marker").fetchall(),
+                                         [("mixed-restore-data",)])
+            backup_cloud.teardown(ctx)
 
     def test_native_authorization_polls_until_cancelled_without_issuing_tokens(self):
         with tempfile.TemporaryDirectory() as directory:
@@ -102,6 +175,25 @@ class BackupCloudFixtureTest(TestCase):
             backup_cloud.setup(ctx)
             script = context.add_init_script.call_args.args[0]
             self.assertEqual("taomni.qa.backup.failSaves" in script, expected)
+
+    def test_preview_restore_seed_is_limited_to_metadata_and_the_mixed_restore_case(self):
+        for case in ("TC-BV2-RESTORE-001", "TC-BACKUP-SETTINGS-001"):
+            context = Mock()
+            ctx = SimpleNamespace(cfg={"app": {"mode": "browser"}}, case_id=case, values={},
+                                  page=SimpleNamespace(context=context))
+            backup_cloud.setup(ctx)
+            script = context.add_init_script.call_args.args[0]
+            for token in ("taomni.stub.backup.archives.v1", "/preview/backups/browser-mixed.taobak",
+                          "/preview/backups/core.taobak", browser_portable.MEMBER, browser_portable.OTHER):
+                self.assertEqual(token in script, case == "TC-BV2-RESTORE-001")
+            self.assertNotIn("QA Restored Identity", script)
+            self.assertNotIn("taomni.stub.backup.staged", script)
+            if case == "TC-BV2-RESTORE-001":
+                replacement = json.loads(ctx.values["changed_restore_preview"])
+                inventory = replacement["/preview/backups/browser-mixed.taobak"]["manifest"]["files"]
+                self.assertEqual([entry["path"] for entry in inventory], [browser_portable.MEMBER])
+            else:
+                self.assertNotIn("changed_restore_preview", ctx.values)
 
     def test_native_snapshot_observer_uses_an_external_releasable_os_lock(self):
         with tempfile.TemporaryDirectory() as directory:

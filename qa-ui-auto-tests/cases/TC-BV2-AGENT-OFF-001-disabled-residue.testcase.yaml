@@ -1,0 +1,76 @@
+id: TC-BV2-AGENT-OFF-001
+title: Disabled browser residue grants no Agent authority or new Core listener on Windows and Linux
+description: >-
+  TASK-06A and V-11. A stale enabled preference and unsigned inert files
+  produce one disabled placeholder. Invoke a fixed unavailable action through
+  the production Agent execution command. Verify that the application process,
+  windows, listening endpoints, placeholder and all three file digests remain
+  unchanged. Point-in-time snapshots are not a signed plugin lifecycle test.
+modes: [native]
+native_platforms: [Windows, Linux]
+covers: [F-AI-2.4, F-BROWSER-1, F-Modules-1]
+fixtures: [reset_db, browser_site, browser_residue]
+tags: [p0, regression, native, ai, modules, lifecycle, permissions]
+timeout_sec: 165
+ui_standard: [UI-FBK-03, UI-I18N-01, UI-PAT-15, UI-FBK-01, UI-FOC-03]
+steps:
+- open: ${cfg.app.base_url}
+- vault_first_run: qa-bv2-agent
+- wait_for: '[data-testid="status-bar"]'
+- click: '[data-testid="rail-chat-button"]'
+- wait_for: '[data-testid="ai-chat-drawer"]'
+- assert_not_visible: '[data-testid="browser-workspace"]'
+- seed_storage: {key: qa.agentApproval.threadId, value: '"qa-bv2-agent-thread"'}
+- seed_storage: {key: qa.agentApproval.mode, value: '"browser-off"'}
+- assert_browser_residue: before-agent
+- press: Control+Alt+Shift+F9
+- wait_for: '[data-testid="agent-browser-unavailable"][role="alert"]'
+- assert_text: {selector: '[data-testid="agent-browser-unavailable"]', contains: 'Browser control is unavailable to the Agent.'}
+- assert_text: {selector: '[data-testid="agent-browser-unavailable"]', contains: 'You can open the page manually.'}
+- assert_localstorage: {key: qa.agentApproval.lastResult, equals: '{"mode":"browser-off","windowLabel":"main","outcome":"unavailable","before":{"modules":1,"approvals":0},"after":{"modules":1,"approvals":0}}'}
+- assert_count: {selector: '[data-testid="ai-chat-safety-gate"], [data-testid="ai-chat-cc-permission-allow"], [data-testid="ai-chat-acp-permission-card"]', equal: 0}
+- assert_count: {selector: '[data-testid="browser-tab"], [data-testid="browser-window"], [data-testid="web-link-dialog"]', equal: 0}
+- assert_system_open: {url: 'https://example.test/agent-off', log: '${fixture.browser_site_system_log}', count: 0, timeout_sec: 3}
+- screenshot: disabled-agent-response.png
+- press: {selector: '[data-testid="agent-browser-unavailable-close"]', key: Escape}
+- wait_for: {selector: '[data-testid="agent-browser-unavailable"]', state: detached}
+- assert_browser_residue: after-agent
+- assert_json_file: {path: residue-after-agent.json, expect: {passed: true, sameApplication: true, sameWindows: true, sameCoreListeners: true}}
+- assert_visible: '[data-testid="ai-chat-drawer"]'
+- assert_no_runtime_errors: null
+verification:
+  review: reviewed
+  requirements:
+  - id: V-11-RESIDUE-BEFORE
+    requirement: Neither an old enabled flag nor untrusted same-name data may register a usable browser service.
+    ui_standard: [UI-FBK-03, UI-I18N-01, UI-PAT-15]
+    actions: [1, 2, 4, 7, 8, 10]
+    checkpoints:
+    - {step: 3, expectation: 'The application is ready in its isolated profile.'}
+    - {step: 5, expectation: 'The main window is showing the ordinary chat drawer.'}
+    - {step: 6, expectation: 'No Browser workspace is active at entry.'}
+    - {step: 9, expectation: 'A disabled placeholder has no entry, permissions or commands. The verified QA process and its windows are recorded without CEF.'}
+    - {step: 11, expectation: 'The renderer reports the unavailable response as a visible error.'}
+    - {step: 12, expectation: 'The notice describes which capability is unavailable.'}
+    - {step: 13, expectation: 'The next step is actionable without suggesting a permission override.'}
+    - {step: 14, expectation: 'The production Agent refused the fixed request. The one placeholder remains and there are no CC or ACP approvals.'}
+    - {step: 15, expectation: 'An unavailable operation cannot be approved through any existing permission card.'}
+    - {step: 16, expectation: 'No browser tab, separate browser surface or ordinary web-link confirmation opened in the current shell.'}
+    - {step: 17, expectation: 'The controlled system-open receiver recorded no fallback handoff.'}
+    results: [3, 5, 6, 9, 11, 12, 13, 14, 15, 16, 17]
+  - id: V-11-RESIDUE-AFTER
+    requirement: The disabled placeholder, application and open windows must remain unchanged after the action is refused.
+    ui_standard: [UI-FBK-01, UI-FOC-03, UI-PAT-15]
+    actions: [19]
+    checkpoints:
+    - {step: 20, expectation: 'The user can dismiss the notice without closing the chat.'}
+    - {step: 21, expectation: 'The original bytes, disabled placeholder, Core process identity, authorized windows and listening endpoints are unchanged. No CEF image or known child is present.'}
+    - {step: 22, expectation: 'The native observer recorded a successful comparison against the original snapshot.'}
+    - {step: 23, expectation: 'Dismissing the notice keeps the originating chat drawer available.'}
+    - {step: 24, expectation: 'Both refusals were handled without renderer errors.'}
+    results: [20, 21, 22, 23, 24]
+  native:
+  - {check: Untrusted residue and owned Core process, method: automated, reason: The two observations bind the executable digest and live process identity. Each verifies the registered placeholder and retained bytes.}
+  - {check: Signed disabled module and disconnected service, method: external, reason: These states require the real browser host and public Agent platform contract.}
+  visual:
+  - {check: Unavailable state, method: manual, reason: Inspect the main-window error screenshot independently from native ownership evidence.}

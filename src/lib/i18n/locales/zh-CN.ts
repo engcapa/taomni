@@ -1,3 +1,4 @@
+import { applicationProxyZhCN } from "./applicationProxy";
 import { scrollCaptureZh } from "./scrollCapture";
 import { fileSearchZh } from "./fileSearch";
 import { recoveryZh } from "./recovery";
@@ -6,20 +7,16 @@ import type { en } from "./en";
 import { modelInspectorZh } from "./modelInspector";
 import { feishuSettingsZh, mobileSettingsZh } from "./mobileSettings";
 import { moduleFrontendZhCN } from "./moduleFrontend";
-import { browserZhCN, browserMenuZhCN, browserPlatformZhCN, browserSettingsGroupZhCN, browserSidebarZhCN } from "./browser";
+import { localHtmlZhCN } from "./localHtml";
+import { linkLabelsZhCN } from "./linkLabels";
 
 // Use a deep partial to allow gradual translation while still letting the
 // type system flag obvious shape mismatches against the English dictionary.
 type DeepPartial<T> = T extends object ? { [K in keyof T]?: DeepPartial<T[K]> } : T;
 
 export const zhCN: DeepPartial<typeof en> = {
-  ...browserZhCN,
-  browserShellSettings: {
-    saveFailed: "无法保存此设置，已保留上一次确认的值。",
-    proxyTest: "检查代理",
-    proxyStatusLabel: "代理状态",
-    scopeSeparator: "、",
-  },
+  html: localHtmlZhCN,
+  links: linkLabelsZhCN,
   fileSearch: fileSearchZh,
   recovery: recoveryZh,
   plugins: moduleFrontendZhCN,
@@ -468,7 +465,6 @@ export const zhCN: DeepPartial<typeof en> = {
     system: "跟随系统",
   },
   menu: {
-    ...browserMenuZhCN,
     terminal: "终端",
     sessions: "会话",
     view: "视图",
@@ -849,7 +845,6 @@ export const zhCN: DeepPartial<typeof en> = {
     wslDetectFailed: "检测 WSL 发行版失败：{error}",
   },
   platform: {
-    ...browserPlatformZhCN,
     explorerSort: "排序方式",
     explorerAscending: "升序",
     explorerDescending: "降序",
@@ -1037,7 +1032,6 @@ export const zhCN: DeepPartial<typeof en> = {
     splitDown: "向下分屏",
   },
   sidebar: {
-    ...browserSidebarZhCN,
     bookmarks: "书签",
     sessions: "会话",
     user: "用户会话",
@@ -2843,7 +2837,6 @@ export const zhCN: DeepPartial<typeof en> = {
     overdueBadge: "过期",
   },
   settings: {
-    ...browserSettingsGroupZhCN,
     title: "设置",
     subtitle: "应用外观与终端默认设置",
     searchPlaceholder: "搜索设置…",
@@ -2922,29 +2915,7 @@ export const zhCN: DeepPartial<typeof en> = {
     moduleUpgradeMailHint: "Mail 账户会在上方「官方模块」中准备好 Mail 后，于下次重启 Taomni 时自动完成迁移。",
     appThemeTitle: "应用主题",
     appThemeCurrent: "当前外观：{mode}（{resolved}）",
-    appProxyTitle: "应用代理",
-    appProxySubtitle: "让应用自身的出站流量走代理",
-    appProxyEnable: "启用应用代理",
-    appProxyEnableDesc: "开启后，应用的更新检查与下载将通过下方代理。",
-    appProxyModeSession: "使用已保存的代理会话",
-    appProxyModeManual: "手动输入",
-    appProxySessionSelect: "代理会话",
-    appProxySessionPlaceholder: "选择一个代理会话…",
-    appProxySessionNone: "暂无已保存的代理会话，切换到手动输入来添加。",
-    appProxyHost: "代理主机",
-    appProxyPort: "端口",
-    appProxyUsername: "用户名（可选）",
-    appProxyPassword: "密码（可选）",
-    appProxyPasswordStored: "已存入密钥库 — 输入可替换",
-    appProxyPasswordStore: "保存",
-    appProxyPasswordClear: "清除",
-    appProxyTest: "测试",
-    appProxySaved: "已保存",
-    appProxySaveAsSession: "另存为代理会话",
-    appProxySessionSaved: "代理会话已保存",
-    appProxyHostRequired: "请填写代理主机",
-    appProxyVaultLocked: "请先解锁密钥库以保存代理密码。",
-    appProxyUpdaterNote: "提示：HTTP 代理在所有平台都可用于更新；更新器对 SOCKS5 的支持取决于平台。",
+    ...applicationProxyZhCN,
     languageTitle: "应用语言",
     languageCurrent: "当前语言：{label}",
     welcomeHistoryTitle: "启动与欢迎页",

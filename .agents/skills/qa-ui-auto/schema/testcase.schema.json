@@ -162,6 +162,7 @@
           "explorer_files",
           "explorer_open_files",
           "file_open_files",
+          "isolated_html_sftp",
           "html_system_handoff",
           "markdown_quality",
           "markdown_drawio",
@@ -176,6 +177,16 @@
         "browser_limited_process",
         "browser_rejected_tls",
         "browser_module_grant",
+        "browser_core_only",
+        "browser_residue",
+        "browser_cef_linux",
+        "browser_cef_sdk",
+        "browser_cef_windows",
+        "browser_cef_windows_ac",
+        "browser_cef_windows_engine",
+        "browser_cef_surface",
+        "browser_v0613",
+        "browser_pre_v2",
           "file_open_entries",
           "markdown_native",
           "file_open_raster",
@@ -189,6 +200,7 @@
           "workspace_hidden_entries",
           "workspace_slow_lsp",
           "workspace_language_files",
+          "workspace_html_lease",
           "workspace_watch",
           "workspace_large_directory",
           "workspace_home_documents",
@@ -2330,7 +2342,26 @@
                 "slow-started",
                 "cancelled",
                 "external-cancelled",
-                "scripts-off"
+                "scripts-off",
+                "offline-ready",
+                "offline-default",
+                "offline-next",
+                "offline-back",
+                "offline-forward",
+                "offline-custom",
+                "offline-none",
+                "offline-invalid",
+                "offline-security",
+                "offline-slow",
+                "offline-closed",
+                "offline-reopened",
+                "offline-first-button",
+                "offline-second-button",
+                "offline-cancelled",
+                "offline-escaped",
+                "offline-scripts",
+                "offline-preference",
+                "offline-scripts-cancel"
               ]
             }
           }
@@ -2424,6 +2455,10 @@
               "$ref": "#/$defs/selector"
             },
             "remember": {
+              "type": "string",
+              "minLength": 1
+            },
+            "same_path_as": {
               "type": "string",
               "minLength": 1
             },
@@ -2769,6 +2804,15 @@
             "save"
           ]
         },
+        "choose_session_export": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["trigger", "step"],
+          "properties": {
+            "trigger": {"type": "string", "minLength": 1},
+            "step": {"type": "integer", "minimum": 1}
+          }
+        },
         "assert_download": {
           "type": "object",
           "additionalProperties": false,
@@ -3101,7 +3145,8 @@
             "cookie-gateway",
             "host-policy",
             "terminal-query",
-            "desktop-remote"
+            "desktop-remote",
+            "desktop-browser-retired"
           ]
         },
         "mobile_browser_probe": {
@@ -3172,6 +3217,11 @@
         },
         "assert_visible": {
           "$ref": "#/$defs/selector"
+        },
+        "linux_workspace_html_read": {
+          "type": "string",
+          "enum": ["hold", "pending", "release", "settled"],
+          "description": "Linux native workspace_html_lease fixture only. Hold the original HTML file, prove another disk read completes first, then release and verify both real replies without a third read."
         },
         "observe_language_startup": {
           "type": "null",
@@ -3445,6 +3495,54 @@
           },
           "description": "Hosted Linux native only: owned noexec bind fault on one verified installed hello version, fixed real IPC rejection/recovery, unchanged code/data and native writer lease. No YAML paths, commands or registry mutations. Fault cleanup restores the original mount."
         },
+        "assert_html_sftp_reads": {
+          "type": "integer",
+          "enum": [1, 2]
+        },
+        "assert_html_local_assets": {
+          "enum": ["open", "return", "workspace", "before-save", "after-save", "detached", "explorer", "refreshed", "cancelled", "reopened"],
+          "description": "Verify three local resource samples in the active opaque frame. Workspace, transfer and Explorer phases require a live loopback control and zero preview requests. Verify generation and owner transitions after refresh, cancel and final close."
+        },
+        "assert_html_offline_policy": {
+          "type": "null",
+          "description": "Only TC-BROWSER-071 in Native. Check the real selected report refuses retired grant options without changing its generation."
+        },
+        "assert_cancelled_local_grant": {
+          "type": "null",
+          "description": "TC-BV2-005 only. Return an unused report.html grant twice and require grant-unknown before its expiry."
+        },
+        "assert_browser_profile_upgrade": {
+          "enum": ["startup", "restart"],
+          "description": "TC-BV2-UPGRADE-001 and 002 only. Verify retained encrypted history and key, no replay and no browser plugin on the same profile written by the verified previous Windows QA build. The design baseline also requires the original identity directory and no private session."
+        },
+        "prepare_browser_core_route": {
+          "enum": ["hash", "query", "clean"],
+          "description": "TC-BV2-009 only. Stage the fixed legacy detached hash, query or clean route in the same isolated main window before reload_window."
+        },
+        "assert_offline_lifecycle_authority": {
+          "enum": ["main", "detached"],
+          "description": "TC-BV2-OFFLINE-RESTART-001 only. Require distinct main and detached lifecycle denials with a fixed unissued operation and an unchanged dirty report."
+        },
+        "assert_browser_core_only": {
+          "enum": ["startup", "after-hash", "after-query", "after-clean", "finished"],
+          "description": "TC-BV2-009 only. Check the real Home selection and absence of online controls, 48 retired plus 2 transitional route rejections, and Windows or Linux Native QA process ownership and package observations."
+        },
+        "assert_cef_surface": {
+          "enum": ["pair", "notes", "input", "reading", "second", "restored"],
+          "description": "TC-BV2-012 only. Pair a signed offline surface and check the actual workspace canvas and owner."
+        },
+        "assert_windows_cef_prototype": {
+          "enum": ["startup", "restart", "osr", "routes"],
+          "description": "Windows x64 QA Core restart and independently pinned signed OSR input. TC-BV2-WIN-001 requires LPAC. TC-BV2-WIN-002 requires a separate standard AppContainer comparison. TC-BV2-WIN-003 verifies two signed engine routes."
+        },
+        "assert_linux_cef_prototype": {
+          "enum": ["startup", "package", "engine", "restart", "sdk"],
+          "description": "Linux x86_64 Native TC-BV2-010, TC-BV2-011 and TC-BV2-SDK-001 only. Check the real Core separately from the pinned, isolated signed CEF experiments. The engine case requires separate desktop recovery evidence from this QA build. Missing installed mappings fail the ordinary cases. The separate SDK phase checks isolated lifetimes and cold rollback, and cannot establish ordinary engine admission."
+        },
+        "assert_browser_residue": {
+          "enum": ["startup", "restart", "before-agent", "after-agent"],
+          "description": "TC-BV2-001 uses startup and restart. Windows TC-BV2-AGENT-OFF-001 uses before-agent and after-agent. Read the fixed candidate through plugin_list and compare the inert tree. The Agent phases also check the owned Core process and window state."
+        },
         "assert_vnc_key_helper": {
           "enum": [
             "running",
@@ -3512,6 +3610,14 @@
             }
           },
           "description": "Verify installed signed business module version hashes, host and desktop process lineage, writer ownership, and retained module data across updates, rollback, handshake recovery, and uninstall."
+        },
+        "replace_reviewed_backup": {
+          "type": "null",
+          "description": "Change only the separately reviewed mixed QA copy before confirmation in native TC-BV2-006."
+        },
+        "assert_document_policy_restore": {
+          "enum": ["before", "cancelled", "restored", "previewed"],
+          "description": "Read only the fixed isolated Core profile after cancellation, automatic mixed restore and offline preview."
         },
         "assert_signed_mfa_backup": {
           "enum": [
@@ -4265,6 +4371,10 @@
               "type": "number",
               "minimum": 1
             },
+            "activate_wayland": {
+              "type": "boolean",
+              "description": "On native Wayland, explicitly activate the selected window through the owned compositor and recheck its handle and selector."
+            },
             "close_with": {
               "type": "string",
               "minLength": 1
@@ -4340,6 +4450,10 @@
                 "preserve_dirty_drafts": {
                   "const": true,
                   "description": "Explicitly approve the viewer close dialog's Keep draft action before a native cold restart."
+                },
+                "discard_offline_report": {
+                  "enum": ["main", "detached"],
+                  "description": "Only TC-BV2-OFFLINE-RESTART-001 on Windows or Linux X11. Review and discard the known dirty report in its exact original window before the required application confirmation."
                 },
                 "verify_mode_lease": {
                   "const": true,

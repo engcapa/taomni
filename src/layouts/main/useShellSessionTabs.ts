@@ -1,32 +1,30 @@
 import { createdTabFields } from "./sessionCreateIntent";
 import { useCallback } from "react";
-import { openWebLink } from "../../lib/browser/openWebLink";
+import { openWebLink } from "../../lib/webLinks/openWebLink";
 import type { Tab } from "../../types";
 import { type SessionConfig } from "../../lib/ipc";
 import { getSessionTerminalProfile, loadTerminalDefaultProfile } from "../../lib/terminalProfile";
 import { t as tr } from "../../lib/i18n";
-import { browserUrlFromSession, commandTerminalFromSession } from "./sessionPolicy";
+import type { MarkConnected } from "../../lib/webLinks/bookmarkTarget";
+import { openBrowserBookmark } from "../../lib/webLinks/savedSession";
+import { useSessionStore } from "../../stores/sessionStore";
+import { commandTerminalFromSession } from "./sessionPolicy";
 
 
 export interface UseShellSessionTabsContext {
   setStatusMessage: (message: string) => void;
-  markConnected: (id: string) => Promise<void>;
+  markConnected: MarkConnected;
   addTab: (tab: Tab) => void;
 }
 
 export function useShellSessionTabs(context: UseShellSessionTabsContext) {
   const { setStatusMessage, markConnected, addTab } = context;
 
-  const openBrowserSession = useCallback((session: SessionConfig) => {
-    const url = browserUrlFromSession(session);
-    if (!url) {
-      setStatusMessage(tr("status.browserSessionMissing"));
-      return;
-    }
-    void openWebLink({ href: url, source: "legacy-browser-session" }).then((result) => {
-      if (!result.ok) setStatusMessage(result.error);
+  const openBrowserSession = useCallback((session: SessionConfig, transient = false) => {
+    void openBrowserBookmark(session, {
+      source: "legacy-browser-session", openWebLink, setStatusMessage, markConnected, transient,
+      lookup: id => useSessionStore.getState().sessions.find(item => item.id === id && item.session_type === "Browser"),
     });
-    void markConnected(session.id);
   }, [markConnected, setStatusMessage]);
 
   const openSshTab = useCallback((session: SessionConfig, authMethod: string, authData: string | null, mobileOpenRequestId?: string) => {

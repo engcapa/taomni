@@ -17,6 +17,7 @@ members = [
     "crates/taomni-asr-models",
     "crates/taomni-browser-routing",
     "crates/taomni-browser-http1",
+    "crates/taomni-egress-forwarder",
     "crates/taomni-local-voice-api",
     "crates/taomni-capture",
     "crates/taomni-download-gates",
@@ -63,6 +64,7 @@ members = [
     "plugins/sockscap",
     "plugins/sockscap/tools",
     "plugins/sockscap/xray",
+    "plugins/tao-browser",
     "plugins/taoffice-excel",
     "plugins/taoffice-project",
     "plugins/taoffice-video",
@@ -100,6 +102,7 @@ prost-build = "0.14"
 # Plain native windows keep capture range borders lightweight and out of the crop.
 # Tauri 2.12 uses Tao 0.37: older Windows keyboard/IME handling can deadlock
 # on reentrant focus messages during an RDP session switch (tao#1194/#1349).
+# Screenshot surfaces enumerate native windows through Manager::windows.
 tauri = { version = "2.12.0", features = ["protocol-asset", "unstable", "macos-private-api"] }
 # Reuse Tauri's bundled HTML parser to inject the restricted preview bridge
 # before author scripts, without fragile string/regex HTML rewriting.
@@ -114,7 +117,7 @@ serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 taomni-asr-models = { path = "crates/taomni-asr-models" }
 taomni-browser-routing = { path = "crates/taomni-browser-routing" }
-taomni-browser-http1 = { path = "crates/taomni-browser-http1" }
+taomni-egress-forwarder = { path = "crates/taomni-egress-forwarder" }
 taomni-local-voice-api = { path = "crates/taomni-local-voice-api" }
 taomni-local-voice-engine = { path = "plugins/ai-voice-local/engine", optional = true }
 taomni-plugin-api = { path = "crates/taomni-plugin-api" }
@@ -150,7 +153,7 @@ portable-pty = "0.9"
 base64 = "0.22"
 minisign-verify = "0.2.5"
 pdf-extract = "0.10"
-rusqlite = { version = "0.40", features = ["bundled", "hooks"] }
+rusqlite = { version = "0.40", features = ["bundled", "hooks", "serialize"] }
 chrono = "0.4"
 russh = { version = "0.65", features = ["flate2"] }
 russh-sftp = "4"
@@ -198,8 +201,6 @@ jaq-std = "3.0.1"
 jaq-json = "2.0.1"
 rig-core = { version = "=0.38.1", default-features = false, features = ["derive"] }
 urlencoding = "2"
-unicode-normalization = "0.1.25"
-unicode-properties = { version = "0.1.4", default-features = false, features = ["general-category"] }
 url = "2"
 which = "8"
 shellexpand = "3"
@@ -366,6 +367,7 @@ dwrote = "0.11.5"
 # Keep Deflate enabled for signed Windows updater archives until its zip dependency advances.
 zip-updater = { package = "zip", version = "=4.6.1", default-features = false, features = ["deflate-flate2"] }
 taomni-vnc-key-protocol = { path = "crates/taomni-vnc-key-protocol", optional = true }
+# Application WebView recovery and the QA capture bridge use WebView2.
 webview2-com = "=0.39.1"
 winapi = { version = "0.3", features = [
   "fileapi", "commdlg", "shellapi", "winbase", "winuser",
@@ -400,8 +402,6 @@ windows = { version = "0.62", features = [
   "Win32_Security_Cryptography",
   "Win32_System_Threading",
   "Win32_System_JobObjects",
-  "Win32_System_LibraryLoader",
-  "Win32_UI_HiDpi",
   "Win32_UI_Shell",
   "Win32_System_Com",
   "Win32_System_Ole",
@@ -417,23 +417,15 @@ xcap = "0.9.6"
 # this removes the legacy xcap AVCaptureScreenInput conversion from the hot path.
 objc2 = "0.6.4"
 block2 = "0.6.2"
-dispatch2 = "0.3.1"
 objc2-foundation = { version = "0.3.2", features = [
   "block2",
   "NSArray",
   "NSData",
-  "NSDate",
   "NSDictionary",
   "NSError",
-  "NSKeyValueCoding",
-  "NSUUID",
   "NSProcessInfo",
-  "NSRunLoop",
   "NSString",
-  "NSThread",
   "NSURL",
-  "NSURLRequest",
-  "NSURLResponse",
   "NSValue",
 ] }
 objc2-app-kit = { version = "0.3.2", default-features = false, features = [
@@ -447,40 +439,9 @@ objc2-app-kit = { version = "0.3.2", default-features = false, features = [
   "NSWindow",
 ] }
 objc2-core-media = { version = "0.3.2", features = ["CMSampleBuffer", "objc2-core-video"] }
-# Native WKWebView browser adapter (R01). Uses the isolated data store and
-# per-store proxy configurations on macOS 14+; see browser/platform/macos.
-objc2-web-kit = { version = "0.3.2", default-features = false, features = [
-  "std",
-  "objc2-core-foundation",
-  "objc2-app-kit",
-  "block2",
-  "WKBackForwardList",
-  "WKBackForwardListItem",
-  "WKDownload",
-  "WKDownloadDelegate",
-  "WKFindConfiguration",
-  "WKFindResult",
-  "WKFrameInfo",
-  "WKHTTPCookieStore",
-  "WKOpenPanelParameters",
-  "WKNavigation",
-  "WKNavigationAction",
-  "WKNavigationDelegate",
-  "WKNavigationResponse",
-  "WKPreferences",
-  "WKSecurityOrigin",
-  "WKUIDelegate",
-  "WKUserContentController",
-  "WKWebView",
-  "WKWebViewConfiguration",
-  "WKWebpagePreferences",
-  "WKWebsiteDataStore",
-  "WKWindowFeatures",
-] }
 # AudioBufferList/ASBD for the RDPSND ScreenCaptureKit system-audio loopback.
 objc2-core-audio-types = { version = "0.3.2", default-features = false, features = ["std", "CoreAudioBaseTypes"] }
 objc2-core-video = { version = "0.3.2", features = ["CVBase", "CVBuffer", "CVImageBuffer", "CVPixelBuffer", "CVReturn"] }
-objc2-core-foundation = "0.3.2"
 objc2-screen-capture-kit = { version = "0.3.2", default-features = false, features = ["std", "SCShareableContent", "SCStream", "block2", "dispatch2", "objc2-core-graphics", "objc2-core-media"] }
 objc2-video-toolbox = { version = "0.3.2", default-features = false, features = ["std", "block2", "objc2-core-media", "objc2-core-video", "VTBase", "VTCompressionProperties", "VTCompressionSession", "VTErrors", "VTSession"] }
 # Explicit Screen Recording permission preflight/request used by the RDP

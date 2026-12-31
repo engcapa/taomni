@@ -1,0 +1,134 @@
+id: TC-BV2-004
+title: Application and module proxy owners persist independently without opening a browser workspace
+description: >-
+  TASK-01B / V-14 retained-flow addition. Set the real global application proxy
+  using the isolated application fixture while the module store has its own
+  separate custom endpoint. Switch module routes, reload the renderer, and
+  disable/re-enable the application owner. Both independent configurations
+  must survive without selecting the Browser workspace. This is settings
+  persistence and owner separation, not proof of network egress, absence
+  of a native engine process, process restart or Vault failure injection.
+modes: [browser, native]
+covers: [F-BROWSER-1, F-Modules-1]
+fixtures: [reset_db, browser_site]
+tags: [p0, regression, proxy, modules, lifecycle]
+ui_standard: [UI-FRM-04, UI-FBK-04]
+timeout_sec: 180
+steps:
+- open: ${cfg.app.base_url}
+- vault_first_run: qa-bv2-proxy-owner
+- wait_for: '[data-testid="status-bar"]'
+- assert_not_visible: '[data-testid="browser-workspace"]'
+- click: '[data-testid="ribbon-settings"]'
+- wait_for: '[data-testid="settings-panel"]'
+- fill: {selector: '[data-testid="settings-search-input"]', value: application proxy}
+- wait_for: '[data-search-id="app-proxy"][data-search-match="true"] [data-testid="app-proxy-enabled"][aria-checked="false"]'
+- click: '[data-testid="app-proxy-enabled"]'
+- wait_for: '[data-testid="app-proxy-enabled"][aria-checked="true"]'
+- wait_for: '[data-search-id="app-proxy"] input[aria-label="Port"]'
+- fill: {selector: '[data-search-id="app-proxy"] input[aria-label="Port"]', value: '${fixture.browser_site_proxy_app_port}'}
+- press: {selector: '[data-search-id="app-proxy"] input[aria-label="Port"]', key: Tab}
+- wait_for: '[data-testid="app-proxy-write-status"][role="status"][data-state="saved"][data-saved-port="${fixture.browser_site_proxy_app_port}"]'
+- fill: {selector: '[data-search-id="app-proxy"] input[aria-label="Proxy host"]', value: 127.0.0.1}
+- press: {selector: '[data-search-id="app-proxy"] input[aria-label="Proxy host"]', key: Tab}
+- wait_for: '[data-testid="app-proxy-write-status"][role="status"][data-state="saved"]'
+- assert_attribute: {selector: '[data-search-id="app-proxy"] input[aria-label="Proxy host"]', name: value, equals: 127.0.0.1}
+- fill: {selector: '[data-testid="settings-search-input"]', value: module store}
+- wait_for: '[data-testid="module-network-mode"]:has(option[value="app"]:checked)'
+- select_option: {selector: '[data-testid="module-network-mode"]', value: custom}
+- wait_for: '[data-testid="module-network-custom"]'
+- fill: {selector: '[data-testid="module-network-custom"] input[aria-label="Proxy host"]', value: '127.0.0.1'}
+- fill: {selector: '[data-testid="module-network-custom"] input[aria-label="Port"]', value: '${fixture.browser_site_proxy_custom_port}'}
+- fill: {selector: '[data-testid="module-network-custom"] input[aria-label="Username (optional)"]', value: module-owner-fixture}
+- wait_for: '[data-testid="module-network-save-status"][data-state="saved"]'
+- select_option: {selector: '[data-testid="module-network-mode"]', value: none}
+- wait_for: '[data-testid="module-network-save-status"][data-state="saved"]'
+- assert_count: {selector: '[data-testid="module-network-custom"]', equal: 0}
+- fill: {selector: '[data-testid="settings-search-input"]', value: application proxy}
+- wait_for: '[data-search-id="app-proxy"][data-search-match="true"] [data-testid="app-proxy-enabled"][aria-checked="true"]'
+- assert_attribute: {selector: '[data-search-id="app-proxy"] input[aria-label="Port"]', name: value, equals: '${fixture.browser_site_proxy_app_port}'}
+- reload_window: null
+- wait_for: '[data-testid="status-bar"]'
+- assert_not_visible: '[data-testid="browser-workspace"]'
+- click: '[data-testid="ribbon-settings"]'
+- fill: {selector: '[data-testid="settings-search-input"]', value: application proxy}
+- wait_for: '[data-search-id="app-proxy"][data-search-match="true"] [data-testid="app-proxy-enabled"][aria-checked="true"]'
+- assert_attribute: {selector: '[data-search-id="app-proxy"] input[aria-label="Port"]', name: value, equals: '${fixture.browser_site_proxy_app_port}'}
+- assert_attribute: {selector: '[data-search-id="app-proxy"] input[aria-label="Proxy host"]', name: value, equals: 127.0.0.1}
+- click: '[data-testid="app-proxy-enabled"]'
+- wait_for: '[data-testid="app-proxy-enabled"][aria-checked="false"]'
+- wait_for: '[data-testid="app-proxy-write-status"][role="status"][data-state="saved"]'
+- fill: {selector: '[data-testid="settings-search-input"]', value: module store}
+- wait_for: '[data-testid="module-network-mode"]:has(option[value="none"]:checked)'
+- select_option: {selector: '[data-testid="module-network-mode"]', value: custom}
+- wait_for: '[data-testid="module-network-custom"]'
+- assert_attribute: {selector: '[data-testid="module-network-custom"] input[aria-label="Proxy host"]', name: value, equals: 127.0.0.1}
+- assert_attribute: {selector: '[data-testid="module-network-custom"] input[aria-label="Port"]', name: value, equals: '${fixture.browser_site_proxy_custom_port}'}
+- assert_attribute: {selector: '[data-testid="module-network-custom"] input[aria-label="Username (optional)"]', name: value, equals: module-owner-fixture}
+- select_option: {selector: '[data-testid="module-network-mode"]', value: app}
+- wait_for: '[data-testid="module-network-save-status"][data-state="saved"]'
+- assert_count: {selector: '[data-testid="module-network-custom"]', equal: 0}
+- fill: {selector: '[data-testid="settings-search-input"]', value: application proxy}
+- wait_for: '[data-search-id="app-proxy"][data-search-match="true"] [data-testid="app-proxy-enabled"][aria-checked="false"]'
+- click: '[data-testid="app-proxy-enabled"]'
+- wait_for: '[data-testid="app-proxy-enabled"][aria-checked="true"]'
+- assert_attribute: {selector: '[data-search-id="app-proxy"] input[aria-label="Port"]', name: value, equals: '${fixture.browser_site_proxy_app_port}'}
+- assert_attribute: {selector: '[data-search-id="app-proxy"] input[aria-label="Proxy host"]', name: value, equals: 127.0.0.1}
+- click: '[data-testid="app-proxy-enabled"]'
+- wait_for: '[data-testid="app-proxy-enabled"][aria-checked="false"]'
+- wait_for: '[data-testid="app-proxy-write-status"][role="status"][data-state="saved"]'
+- assert_not_visible: '[data-testid="browser-workspace"]'
+- assert_no_runtime_errors: null
+- screenshot: bv2-independent-proxy-owners.png
+verification:
+  review: reviewed
+  requirements:
+  - id: V-14-GLOBAL-OWNER
+    requirement: The global application proxy retains its own endpoint and switch across module edits and renderer reload without selecting the Browser workspace.
+    ui_standard: [UI-FRM-04, UI-FBK-04]
+    actions: [5, 7, 9, 12, 13, 15, 16, 33, 36, 37, 41, 54, 56, 60]
+    checkpoints:
+    - {step: 4, expectation: 'The Browser workspace is not visible before any global proxy edit.'}
+    - {step: 8, expectation: 'A fresh isolated profile has application proxy disabled.'}
+    - {step: 10, expectation: 'The application-owned switch becomes enabled.'}
+    - {step: 14, expectation: 'The saved receipt binds the actual controlled port.'}
+    - {step: 17, expectation: 'The completed host write has a saved receipt.'}
+    - {step: 18, expectation: 'The displayed global proxy host is the isolated loopback endpoint.'}
+    - {step: 35, expectation: 'Reload did not select the old Browser workspace.'}
+    - {step: 38, expectation: 'Reload re-reads the persisted application switch.'}
+    - {step: 39, expectation: 'Reload re-reads the same global port.'}
+    - {step: 40, expectation: 'Reload re-reads the same global host.'}
+    - {step: 42, expectation: 'Disabling the global owner succeeds.'}
+    - {step: 43, expectation: 'The disable has a native-owned successful receipt.'}
+    - {step: 55, expectation: 'Module mode change did not enable the application proxy.'}
+    - {step: 57, expectation: 'The global owner can be explicitly enabled again.'}
+    - {step: 58, expectation: 'Enable restores the original global endpoint, not the module endpoint.'}
+    - {step: 59, expectation: 'Enable restores the original global host.'}
+    - {step: 61, expectation: 'Global proxy is disabled again.'}
+    - {step: 62, expectation: 'Final global disable was acknowledged.'}
+    - {step: 63, expectation: 'No Browser workspace was selected in the entire settings flow.'}
+    - {step: 64, expectation: 'No runtime errors were reported.'}
+    results: [4, 8, 10, 14, 17, 18, 35, 38, 39, 40, 42, 43, 55, 57, 58, 59, 61, 62, 63, 64]
+  - id: V-14-CONSUMER-OWNER
+    requirement: Module custom and direct/application modes persist independently of the global proxy edits and restore exact custom fields.
+    ui_standard: [UI-FRM-04, UI-FBK-04]
+    actions: [19, 21, 23, 24, 25, 27, 30, 44, 46, 51]
+    checkpoints:
+    - {step: 20, expectation: 'Module downloads default to the application route.'}
+    - {step: 26, expectation: 'The independent module configuration is saved.'}
+    - {step: 28, expectation: 'The separate module direct mode is saved.'}
+    - {step: 29, expectation: 'Direct module mode hides the custom editor.'}
+    - {step: 31, expectation: 'Changing module modes did not disable the application proxy.'}
+    - {step: 32, expectation: 'Changing module modes did not replace the global port.'}
+    - {step: 45, expectation: 'Global disable did not change the persisted direct module mode.'}
+    - {step: 48, expectation: 'The custom module host was preserved.'}
+    - {step: 49, expectation: 'The custom module port still belongs to its independent fixture.'}
+    - {step: 50, expectation: 'The independent module username is preserved.'}
+    - {step: 52, expectation: 'The module can return to application mode while the global switch remains disabled.'}
+    - {step: 53, expectation: 'The module editor hides in application mode.'}
+    results: [20, 26, 28, 29, 31, 32, 45, 48, 49, 50, 52, 53]
+  native:
+  - {check: Actual isolated native proxy and module configuration persistence, method: automated, reason: Native mode drives both real Settings owners.}
+  - {check: Actual authenticated egress and process restart, method: external, reason: Separate native route and restart cases must prove those boundaries.}
+  visual:
+  - {check: Global proxy and module settings, method: manual, reason: Review the captured screenshot separately from the executed assertions.}

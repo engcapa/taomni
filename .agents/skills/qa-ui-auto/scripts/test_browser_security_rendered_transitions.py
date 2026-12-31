@@ -29,18 +29,24 @@ class RenderedTransitions(unittest.TestCase):
         self.assertNotIn("sleep", [next(iter(s)) for s in steps])
 
     def test_batch_discard_waits_for_other_tabs_to_leave_before_snapshot(self):
-        data = case("002")
+        self.check_batch_discard(case("002"), "R5")
+        core = next(ROOT.glob("TC-BV2-OFFLINE-CLOSE-001-*.yaml"))
+        self.check_batch_discard(yaml.safe_load(core.read_text(encoding="utf8")), "RETRY-REMAINING")
+
+    def check_batch_discard(self, data, requirement):
         steps = data["steps"]
-        local = '[data-testid="browser-tab"][data-kind="local"]'
+        local = '[data-testid="html-document-tab"][data-kind="local"]'
         count = steps.index({"assert_count": {"selector": local, "equal": 1}},
                             steps.index({"click": '[data-testid="browser-close-discard"]'}))
         self.assertEqual(steps[count - 2:count], [
             {"assert_not_visible": '[data-testid="browser-close-dialog"]'},
             {"wait_for": {"selector": local + ':not([data-active="true"])', "state": "detached"}},
         ])
-        batch = next(r for r in data["verification"]["requirements"] if r["id"] == "R5")
+        batch = next(r for r in data["verification"]["requirements"] if r["id"] == requirement)
         self.assertIn(count + 1, batch["results"])
+        self.assertIn(count + 2, batch["results"])
         self.assertEqual(steps[count + 1], {"assert_visible": '[data-testid="html-dirty-banner"]'})
+        self.assertEqual(steps[count + 2]["assert_file_open_bytes"]["sha256"], "${fixture.file_open_next_sha}")
 
     def test_settings_search_releases_focus_before_the_single_switch_click(self):
         toggle = '[data-testid="app-proxy-enabled"]'
@@ -234,7 +240,9 @@ class RenderedTransitions(unittest.TestCase):
             args = steps[i]["click_in_frame"]
             self.assertEqual(args["selector"], 'a[href="https://example.invalid/external"]')
             self.assertEqual(args["point"], {"x": 200, "y": 107})
-            self.assertEqual(args["windows_point"], {"x": 160, "y": 107})
+            self.assertEqual(args["frame"], '[data-testid="html-frame"]')
+            self.assertEqual(args["macos_point"], {"x": 160, "y": 107})
+            self.assertEqual(args["windows_point"], {"x": 180, "y": 124})
             self.assertEqual(steps[i + 1], {"wait_for": '[data-testid="html-external-dialog"]'})
 
     def test_site_info_waits_for_the_original_committed_origin_before_asserting_it(self):

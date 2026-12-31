@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { Bot, Loader2, Sparkles, Terminal } from "lucide-react";
+import { isAgentBrowserTool, notifyAgentBrowserUnavailable, reportAgentBrowserFailure } from "../../lib/agentBrowserGuard";
 import { ActionCard, type ActionCardDecision } from "./ActionCard";
 import { useT } from "../../lib/i18n";
 
@@ -53,6 +54,10 @@ export function QuickActions({ sessionId, terminalContent, hasError, onExplanati
     try {
       const action = await invoke<PendingAction | null>("agent_plan_tool", { request });
       if (action) {
+        if (isAgentBrowserTool(action.tool)) {
+          notifyAgentBrowserUnavailable();
+          return;
+        }
         // If this tool is session-allowed, execute immediately.
         if (sessionAllowedTools.has(action.tool) || !action.requires_confirmation) {
           await executeAction(action);
@@ -61,7 +66,7 @@ export function QuickActions({ sessionId, terminalContent, hasError, onExplanati
         }
       }
     } catch (e) {
-      console.error("agent_plan_tool failed:", e);
+      if (!reportAgentBrowserFailure(e)) console.error("agent_plan_tool failed:", e);
     } finally {
       setLoading(null);
     }
@@ -71,7 +76,7 @@ export function QuickActions({ sessionId, terminalContent, hasError, onExplanati
     try {
       await invoke("agent_execute_tool", { tool: action.tool, args: action.args });
     } catch (e) {
-      console.error("agent_execute_tool failed:", e);
+      if (!reportAgentBrowserFailure(e)) console.error("agent_execute_tool failed:", e);
     }
     setPendingAction(null);
   };

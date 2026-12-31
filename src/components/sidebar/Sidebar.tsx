@@ -79,9 +79,8 @@ export function Sidebar({
         // Explorer is a rail-only surface (U6): the old side panel duplicated
         // the in-tab navigation tree and was removed.
         return null;
-      case "browser":
-        // Browser is a rail-only surface (design §1): its tabs, address bar
-        // and panels live in the content area, never in a left side panel.
+      case "html-preview":
+        // The document strip and editor live in the main content area.
         return null;
       case "taoffice-mail":
         return <MailSidebar onNewSession={onNewSession} onConnectSession={onConnectSession} onCommand={onCommand} />;

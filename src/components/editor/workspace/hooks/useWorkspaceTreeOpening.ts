@@ -19,7 +19,7 @@ export interface UseWorkspaceTreeOpeningContext {
   editorCommands: ReturnType<typeof useWorkspaceEditorCommands>;
   buffers: ReturnType<typeof useWorkspaceBufferStore>;
   splitLayoutLeaf: ReturnType<typeof useCodeWorkspaceStore.getState>["splitLayoutLeaf"];
-  openFile: (ref: CodeWorkspaceFileRef, options?: { preview?: boolean; groupId?: EditorGroupId; activate?: boolean; restoring?: boolean; isCurrent?: () => boolean; }) => Promise<{ canonicalFileKey: string; groupId: string; error: string | null; } | null>;
+  openFile: (ref: CodeWorkspaceFileRef, options?: { preview?: boolean; groupId?: EditorGroupId; activate?: boolean; restoring?: boolean; isCurrent?: WorkspaceOpenRequest["isCurrent"]; }) => Promise<{ canonicalFileKey: string; groupId: string; error: string | null; } | null>;
   openDocument?: (request: Omit<WorkspaceOpenRequest, "workspaceId" | "workspaceInstanceId"> & { workspaceId?: string }) => Promise<OpenOutcome>;
 }
 
@@ -128,8 +128,8 @@ export function useWorkspaceTreeOpening(context: UseWorkspaceTreeOpeningContext)
           });
           if (outcome.kind === "failed") {
             useAppStore.getState().setStatusMessage(outcome.detail);
-          } else if (outcome.kind === "browser") {
-            // The browser local tab owns focus; no editor buffer exists to grant
+          } else if (outcome.kind === "html-preview") {
+            // The preview document owns focus; no editor buffer exists to grant
             // tree focus to and no pending tree-open intent may be left behind.
             treeFocus.pendingTreeOpenIntentRef.current = null;
           }
@@ -168,8 +168,8 @@ export function useWorkspaceTreeOpening(context: UseWorkspaceTreeOpeningContext)
       preview: options.preview ?? false,
       // Relinquishing focus (for example, to a search input) must not discard
       // a successful read and strand its published loading buffer.
-      isCurrent: () => readScope !== null && readScopeRef.current === readScope
-        && treeFocus.treeOpenRequestIdRef.current === requestId,
+      isCurrent: (phase) => readScope !== null && readScopeRef.current === readScope
+        && (phase === "published" || treeFocus.treeOpenRequestIdRef.current === requestId),
     });
 
     if (treeFocus.pendingTreeOpenIntentRef.current?.requestId !== requestId) {

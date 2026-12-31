@@ -29,7 +29,7 @@ def stop(context: Any, case_dir: Path, report_root: Path, failure: dict | None,
         trace_path = case_dir / "trace.zip"
         context.tracing.stop(**({"path": str(trace_path)} if failure is not None else {}))
         if failure is not None:
-            failure.setdefault("artifacts", {})["trace"] = str(trace_path.relative_to(report_root))
+            failure.setdefault("artifacts", {})["trace"] = trace_path.relative_to(report_root).as_posix()
     except Exception as error:
         # Diagnostic cleanup cannot replace the original product failure.
         if cleanup is not None:

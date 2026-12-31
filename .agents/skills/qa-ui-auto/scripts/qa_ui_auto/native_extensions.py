@@ -61,8 +61,10 @@ def _native_click_in_frame(ctx, args):
         point = args.get("windows_point", point)
     if not isinstance(point, dict) or "x" not in point or "y" not in point:
         raise StepError("click_in_frame: native requires a frame-relative point {x, y}")
-    if platform.system() == "Darwin" and args["frame"] == '[data-testid="html-frame"]':
-        # WebDriver pointer events stop at the opaque frame in WKWebView.
+    if platform.system() in ("Windows", "Darwin") and args["frame"] == '[data-testid="html-frame"]':
+        # After a surface switch WebView2 can expose the previous frame bounds.
+        # Check the target twice and dispatch just one viewport gesture. On
+        # WKWebView the shared helper uses its existing OS pointer path.
         from .html_preview_observation import click_html_point
         return click_html_point(ctx, "native", args["selector"], point["x"], point["y"])
 
@@ -107,6 +109,30 @@ def register(register_verb: RegisterVerb, verbs: dict[str, NativeVerb]) -> None:
     from .restore_relaunch import run_mfa as native_confirm_mfa_upgrade_relaunch
     register_verb("native_confirm_restore_relaunch")(native_confirm_restore_relaunch)
     register_verb("native_confirm_mfa_upgrade_relaunch")(native_confirm_mfa_upgrade_relaunch)
+    @register_verb("assert_html_sftp_reads")
+    def assert_html_sftp_reads(ctx, count):
+        from .fixtures.isolated_html_sftp import assert_reads
+        return assert_reads(ctx, count)
+
+    from .html_asset_observation import observe as observe_local_html
+    register_verb("assert_html_local_assets")(lambda ctx, args: observe_local_html(ctx, args, "native"))
+    from .local_grant_observation import retired_options
+    register_verb("assert_html_offline_policy")(retired_options)
+    from .local_grant_observation import native as assert_cancelled_local_grant
+    register_verb("assert_cancelled_local_grant")(assert_cancelled_local_grant)
+    from .browser_core_only import observe as core_only, prepare_route
+    register_verb("prepare_browser_core_route")(prepare_route)
+    register_verb("assert_browser_core_only")(core_only)
+    from .browser_cef_observation import run as assert_linux_cef_prototype
+    register_verb("assert_linux_cef_prototype")(assert_linux_cef_prototype)
+    from .fixtures.browser_cef_windows import run as assert_windows_cef_prototype
+    register_verb("assert_windows_cef_prototype")(assert_windows_cef_prototype)
+    from .fixtures.browser_cef_surface import run as assert_cef_surface
+    register_verb("assert_cef_surface")(assert_cef_surface)
+    from .browser_residue_observation import run as assert_browser_residue
+    register_verb("assert_browser_residue")(assert_browser_residue)
+    from .browser_upgrade_observation import run as assert_browser_profile_upgrade
+    register_verb("assert_browser_profile_upgrade")(assert_browser_profile_upgrade)
     from .module_signed_observation import run as module_signed_probe
     register_verb("module_signed_probe")(module_signed_probe)
     from .module_execution_observation import run as module_execution_probe
@@ -121,6 +147,9 @@ def register(register_verb: RegisterVerb, verbs: dict[str, NativeVerb]) -> None:
     register_verb("assert_signed_module_lifecycle")(assert_signed_module_lifecycle)
     from .module_mfa_backup_observation import run as assert_signed_mfa_backup
     register_verb("assert_signed_mfa_backup")(assert_signed_mfa_backup)
+    from .document_policy_observation import replace_review_copy, run as assert_document_policy_restore
+    register_verb("assert_document_policy_restore")(assert_document_policy_restore)
+    register_verb("replace_reviewed_backup")(replace_review_copy)
     from .module_sockscap_observation import run as assert_signed_sockscap_host, resource_fixture
     from .sockscap_redirector_observation import run as assert_signed_redirector_bridge
     register_verb("assert_signed_redirector_bridge")(assert_signed_redirector_bridge)

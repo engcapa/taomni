@@ -2,11 +2,12 @@
  * Reader context-menu rows for a link under the pointer.
  *
  * New hosts expose the narrow web-link boundary: HTTP(S) rows mirror the
- * shared "open internal (default) / open system / copy link" menu with a
+ * shared "module options / open system / copy link" menu with a
  * one-time target override. Older hosts without the boundary keep the previous
  * single "Open link in browser" (system) action. Non-web anchors (`mailto:`)
  * always keep the legacy external action.
  */
+import { t } from "../../../../../src/lib/i18n";
 import {
   getMailWebLinkDefaultTarget,
   isMailWebLinkHostAvailable,
@@ -39,25 +40,28 @@ export function buildMailWebLinkMenuRows(args: BuildMailWebLinkMenuRowsArgs): Ma
   const { href, open, copy } = args;
   if (/^https?:/i.test(href) && isMailWebLinkHostAvailable()) {
     const defaultTarget = getMailWebLinkDefaultTarget();
+    const moduleDefault = defaultTarget === "internal" || defaultTarget === "plugin";
+    const options = t("webLinks.pluginMenu");
+    const moduleLabel = options === "webLinks.pluginMenu" ? t("links.openInternal") : options;
     return [
       {
-        label: "Open in built-in browser",
+        label: moduleLabel,
         testId: MAIL_WEB_LINK_TEST_IDS.openInternal,
         role: "menuitemradio",
-        checked: defaultTarget === "internal",
-        detail: defaultTarget === "internal" ? "Default" : undefined,
+        checked: moduleDefault,
+        detail: moduleDefault ? t("links.default") : undefined,
         onClick: () => open(href, "internal"),
       },
       {
-        label: "Open in system browser",
+        label: t("links.openSystem"),
         testId: MAIL_WEB_LINK_TEST_IDS.openSystem,
         role: "menuitemradio",
         checked: defaultTarget === "system",
-        detail: defaultTarget === "system" ? "Default" : undefined,
+        detail: defaultTarget === "system" ? t("links.default") : undefined,
         onClick: () => open(href, "system"),
       },
       {
-        label: "Copy link",
+        label: t("links.copyLink"),
         testId: MAIL_WEB_LINK_TEST_IDS.copyLink,
         onClick: () => copy(href),
       },

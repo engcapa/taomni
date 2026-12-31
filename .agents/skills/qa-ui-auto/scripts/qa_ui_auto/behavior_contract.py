@@ -55,6 +55,8 @@ def is_check(step: dict) -> bool:
         return True  # UI actions plus native completion/context/draft/Stop oracles.
     if verb == "terminal_rendering_probe":
         return True
+    if verb == "linux_workspace_html_read":
+        return args in ("pending", "release", "settled")
     if verb == "measure_workspace_file_open":
         return True
     if verb == "native_menu":

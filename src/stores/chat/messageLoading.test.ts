@@ -1,6 +1,8 @@
 import "../tests/chatStore/harness";
 import { listen, type EventCallback } from "@tauri-apps/api/event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { AGENT_BROWSER_UNAVAILABLE } from "../../lib/agentBrowserGuard";
+import { getLocale, setLocale } from "../../lib/i18n";
 import { useChatStore, type ChatMessage } from "../chatStore";
 import { invokeMock, makeThread } from "../tests/chatStore/harness";
 import type { StreamEvent } from "./model";
@@ -38,6 +40,31 @@ describe("chat transcript loading during native handoff", () => {
   function emit(payload: StreamEvent) {
     onStream({ event: "chat-stream:thread-1", id: 1, payload });
   }
+
+  it.each([
+    ["en", "Browser control is unavailable to the Agent."],
+    ["zh-CN", "Agent 尚不能控制浏览器。"],
+  ] as const)("localizes a refused browser tool round in its original %s transcript", async (locale, expected) => {
+    const previous = getLocale();
+    try {
+      setLocale(locale);
+      invokeMock.mockImplementation(async (command: string) => {
+        if (command !== "chat_stream") throw new Error("Unexpected dispatch");
+        emit({ kind: "user_message", message: user });
+        emit({ kind: "assistant_start", id: assistant.id, thread_id: user.thread_id, created_at: 2 });
+        emit({ kind: "error", id: assistant.id, message: AGENT_BROWSER_UNAVAILABLE });
+      });
+      await useChatStore.getState().sendMessage("thread-1", user.content);
+      const state = useChatStore.getState();
+      expect(state.messages["thread-1"][1].content).toContain(expected);
+      expect(state.messages["thread-1"][1].content).not.toContain("agent-browser-unavailable");
+      expect(state.messages["thread-1"][0]).toEqual(user);
+      expect(state.streamingId["thread-1"]).toBeNull();
+      expect(invokeMock.mock.calls.map(([name]) => name)).toEqual(["chat_stream"]);
+    } finally {
+      setLocale(previous);
+    }
+  });
 
   it("keeps a completed native reply when an earlier empty history read arrives late", async () => {
     const history = deferred<ChatMessage[]>();

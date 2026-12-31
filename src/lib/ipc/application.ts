@@ -1,9 +1,7 @@
 import { invoke } from "@tauri-apps/api/core";
 
-import { browserExitOperationId } from "../openFile/exitDecisions";
-
-export async function exitApp(): Promise<void> {
-  const operationId = browserExitOperationId();
+/** The caller must supply the receipt from its own prepared document exit. */
+export async function exitApp(operationId?: string): Promise<void> {
   return invoke("exit_app", operationId ? { operationId } : {});
 }
 

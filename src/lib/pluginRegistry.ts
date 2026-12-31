@@ -65,6 +65,7 @@ export interface PluginManifest {
   name: string;
   description?: string;
   version: string;
+  minCoreVersion?: string;
   coreApiVersion: string;
   kind: PluginKind;
   document?: DocumentTypes;
@@ -121,9 +122,21 @@ function isSafeRelativePath(value: unknown): value is string {
 }
 
 const MANIFEST_FIELDS = new Set([
-  "id", "slug", "name", "description", "version", "coreApiVersion", "kind", "status", "removalCandidate", "platforms",
+  "id", "slug", "name", "description", "version", "minCoreVersion", "coreApiVersion", "kind", "status", "removalCandidate", "platforms",
   "entry", "tabs", "commands", "permissions", "dataDir", "dataSchemaVersion", "backupPaths", "legacyTables", "vaultFixedKeys", "snapshot", "document",
 ]);
+
+// Match Core's numeric major/minor/patch comparison. Prerelease identifiers
+// do not change the minimum, and the manifest schema excludes build metadata.
+function supportsMinimum(minimum: unknown): boolean {
+  if (typeof minimum !== "string" || !/^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$/.test(minimum)) return false;
+  const parts = (v: string) => v.split(/[-+]/, 1)[0].split(".").map((n) => BigInt(n));
+  const required = parts(minimum);
+  if (required.some((n) => n > 0xffffffffffffffffn)) return false;
+  const current = parts(__APP_VERSION__);
+  const difference = current.findIndex((value, index) => value !== required[index]);
+  return difference === -1 || current[difference] > required[difference];
+}
 
 function asStringArray(value: unknown): value is string[] {
   return Array.isArray(value) && value.every((item) => typeof item === "string" && item.length > 0);
@@ -147,6 +160,9 @@ export function validatePluginManifest(
   if (typeof input.name !== "string" || input.name.trim().length === 0) errors.push("name is required");
   if (input.description !== undefined && typeof input.description !== "string") errors.push("description must be a string");
   if (typeof input.version !== "string" || !VERSION.test(input.version)) errors.push("version must be a semantic version");
+  if (input.minCoreVersion !== undefined && !supportsMinimum(input.minCoreVersion)) {
+    errors.push("minCoreVersion must be a supported core release");
+  }
   const coreApiVersion = typeof input.coreApiVersion === "string" ? input.coreApiVersion : "";
   if (!coreApiVersion) errors.push("coreApiVersion is required");
   if (options.coreApiVersion && coreApiVersion !== options.coreApiVersion) errors.push(`coreApiVersion ${coreApiVersion || "<missing>"} is incompatible`);
@@ -200,6 +216,7 @@ export function validatePluginManifest(
       name: input.name as string,
       ...(typeof input.description === "string" ? { description: input.description } : {}),
       version: input.version as string,
+      ...(typeof input.minCoreVersion === "string" ? { minCoreVersion: input.minCoreVersion } : {}),
       coreApiVersion,
       kind: input.kind as PluginKind,
       ...(input.document === undefined ? {} : { document: input.document as DocumentTypes }),

@@ -1,3 +1,5 @@
+import { detectDetachedRoute } from "../lib/detachedSession";
+
 export type UnlistenFn = () => void;
 
 export interface Event<T> {
@@ -10,7 +12,11 @@ export interface Event<T> {
 export type EventCallback<T> = (event: Event<T>) => void;
 
 const listeners: Map<string, Set<EventCallback<unknown>>> = new Map();
-const BROWSER_CHANNEL_NAME = "taomni-browser-stub-events";
+const POLICY_CHANNEL_NAME = "taomni-core-policy-stub-events";
+
+function isPolicyEvent(event: string): boolean {
+  return event === "core://web-link-policy" || event === "core://document-policy";
+}
 
 function deliver(event: string, payload: unknown, windowLabel: string): void {
   const handlers = listeners.get(event);
@@ -23,54 +29,39 @@ function deliver(event: string, payload: unknown, windowLabel: string): void {
   }
 }
 
-/** Stub window label: `browser-<id>` for preview windows, else `main`. */
 function stubWindowLabel(): string {
   if (typeof location === "undefined") return "main";
-  const hash = location.hash || "";
-  const search = location.search || "";
-  const hashMatch = /^#?browser=([^&#]+)/.exec(hash);
-  if (hashMatch) {
-    try {
-      return `browser-${decodeURIComponent(hashMatch[1])}`;
-    } catch {
-      return "main";
-    }
-  }
-  if (search) {
-    const id = new URLSearchParams(search).get("browser");
-    if (id) return `browser-${id}`;
-  }
-  if (hash.startsWith("#screenshot-pin")) return "screenshot-pin-1";
-  return "main";
+  if (location.hash.startsWith("#screenshot-pin")) return "screenshot-pin-1";
+  const route = detectDetachedRoute();
+  return route ? `${route.kind}-${route.id}` : "main";
 }
 
-let browserChannel: BroadcastChannel | null = null;
+let policyChannel: BroadcastChannel | null = null;
 
-function ensureBrowserChannel(): BroadcastChannel | null {
+function ensurePolicyChannel(): BroadcastChannel | null {
   if (typeof BroadcastChannel === "undefined") return null;
-  if (!browserChannel) {
-    browserChannel = new BroadcastChannel(BROWSER_CHANNEL_NAME);
-    browserChannel.onmessage = (message: MessageEvent) => {
+  if (!policyChannel) {
+    policyChannel = new BroadcastChannel(POLICY_CHANNEL_NAME);
+    policyChannel.onmessage = (message: MessageEvent) => {
       const data = message.data as { target?: string; event?: string; payload?: unknown } | null;
-      if (!data || typeof data.event !== "string") return;
+      if (!data || typeof data.event !== "string" || !isPolicyEvent(data.event)) return;
       const local = stubWindowLabel();
       if (data.target === "*" || data.target === local) {
         deliver(data.event, data.payload, data.target === "*" ? "broadcast" : local);
       }
     };
   }
-  return browserChannel;
+  return policyChannel;
 }
 
 export async function listen<T>(
   event: string,
   callback: EventCallback<T>,
 ): Promise<UnlistenFn> {
-  // Browser preview windows must join the cross-window BroadcastChannel when
-  // they start listening: a detached window that has not emitted anything yet
-  // would otherwise miss targeted `browser://` changes from the main window
-  // (e.g. a link opened into the most recent detached group).
-  if (event.startsWith("browser://")) ensureBrowserChannel();
+  // A detached recipient can listen before its first outgoing event.
+  if (isPolicyEvent(event)) {
+    ensurePolicyChannel();
+  }
   if (!listeners.has(event)) {
     listeners.set(event, new Set());
   }
@@ -97,22 +88,16 @@ export async function emit(event: string, payload?: unknown): Promise<void> {
   deliver(event, payload, "main");
 }
 
-/**
- * Browser-mode targeted delivery. Events under `browser://` are directed to a
- * real or preview window label (`browser-<id>` / `main`, or `*` for
- * broadcasts) through a BroadcastChannel so detached preview windows receive
- * only their own lease/group events. Other events keep the local stub
- * semantics used by existing preview modules.
- */
+/** Only the two Core preference events share a cross-window channel. */
 export async function emitTo(target: string, event: string, payload?: unknown): Promise<void> {
   if (event === "screenshot://pin-tool" && location.hash === "#screenshot-pin-tools" && !document.querySelector('[data-testid="screenshot-pin-window"]')) {
     const { stubPinToolAction } = await import("./tauri-core");
     return stubPinToolAction(payload as { action: string; value?: unknown });
   }
-  if (event.startsWith("browser://")) {
+  if (isPolicyEvent(event)) {
     const local = stubWindowLabel();
     if (target === "*" || target === local) deliver(event, payload, target === "*" ? "broadcast" : local);
-    const channel = ensureBrowserChannel();
+    const channel = ensurePolicyChannel();
     channel?.postMessage({ target, event, payload });
     return;
   }

@@ -20,6 +20,28 @@ describe("LSP intelligence chrome", () => {
     expect(highlights.every((item) => item.kind === null)).toBe(true);
   });
 
+  it("keeps every repeated word in the 704-line plain workspace fixture", () => {
+    const rows = Array.from({ length: 704 }, (_, index) =>
+      "Public text row " + String(index).padStart(4, "0") + ": ordinary document without a language server.\n",
+    );
+    const expected = rows.map((_, line) => ({
+      range: { start: { line, character: 0 }, end: { line, character: 6 } },
+      kind: null,
+    }));
+    expect(fallbackWordHighlights(rows.join(""), { line: 0, character: 0 })).toEqual(expected);
+    expect(fallbackWordHighlights(rows.join(""), { line: 703, character: 5 })).toEqual(expected);
+  });
+
+  it("preserves UTF-16 offsets across skipped lines, CRLF and multiple matches per line", () => {
+    const text = "🚀 $变量 $变量\r\n\r\nno match\n_$变量 $变量2\n$变量";
+    const highlights = fallbackWordHighlights(text, { line: 4, character: 3 });
+    expect(highlights).toEqual([
+      { range: { start: { line: 0, character: 3 }, end: { line: 0, character: 6 } }, kind: null },
+      { range: { start: { line: 0, character: 7 }, end: { line: 0, character: 10 } }, kind: null },
+      { range: { start: { line: 4, character: 0 }, end: { line: 4, character: 3 } }, kind: null },
+    ]);
+  });
+
   it("builds read/write marks and inlay widgets", () => {
     const doc = EditorState.create({ doc: "const value = 1;" }).doc;
     const decorations = buildLspIntelligenceDecorations(

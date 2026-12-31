@@ -1,0 +1,266 @@
+//! Core-only admission. Never construct an engine or open a listener until
+//! the native supervisor holds a qualified platform lease.
+use crate::{profile::Settings, runtime::Owner, session::driver::Driver};
+use serde::Deserialize;
+use serde_json::{Value, json};
+use std::{
+    io,
+    net::{Ipv4Addr, TcpListener},
+    sync::{
+        Arc,
+        atomic::{AtomicBool, Ordering},
+    },
+    thread::{self, JoinHandle},
+};
+use taomni_browser_routing::portable::Network;
+use taomni_plugin_api::{ErrorCode, RpcError};
+use uuid::Uuid;
+
+mod channel;
+mod contexts;
+#[cfg(test)]
+mod lifecycle;
+#[cfg(test)]
+mod tests;
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct Principal {
+    window_instance: String,
+    surface_id: String,
+    host_instance: String,
+    identity_id: String,
+    generation: String,
+    route_revision: u64,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub(super) struct Request {
+    owner: Principal,
+    tab_id: String,
+    address: String,
+    ephemeral: bool,
+}
+
+struct Admission {
+    owner: Owner,
+    destination: url::Url,
+    network: Network,
+    ephemeral: bool,
+}
+
+fn rejected() -> RpcError {
+    RpcError::new(ErrorCode::InvalidParams, "browser-invalid-page")
+}
+
+fn id(value: &str) -> Result<Uuid, RpcError> {
+    Uuid::parse_str(value)
+        .ok()
+        .filter(|x| !x.is_nil() && x.to_string() == value)
+        .ok_or_else(rejected)
+}
+
+impl Request {
+    fn resolve(&self, session: &super::Session) -> Result<Admission, RpcError> {
+        let owner = &self.owner;
+        session.current(&owner.host_instance, owner.route_revision)?;
+        let generation = id(&owner.generation)?;
+        if generation != session.pages.generation
+            || self.tab_id.is_empty()
+            || self.tab_id.len() > 160
+            || self.tab_id.chars().any(char::is_control)
+            || owner.route_revision > i32::MAX as u64
+        {
+            return Err(rejected());
+        }
+        let (identity, network, destination) = if self.ephemeral {
+            if owner.identity_id != "private" {
+                return Err(rejected());
+            }
+            let (_, url) = Settings::default()
+                .resolve(&self.address, None, None)
+                .map_err(|_| rejected())?;
+            // Each independent private page has a new, nonpersistent context.
+            (Uuid::new_v4(), Network::Direct, url)
+        } else {
+            let (chosen, url) = session
+                .settings
+                .resolve(&self.address, Some(&owner.identity_id), None)
+                .map_err(|_| rejected())?;
+            let entry = session
+                .settings
+                .profile
+                .identities
+                .iter()
+                .find(|v| v.enabled && v.id == owner.identity_id && v.id == chosen)
+                .ok_or_else(rejected)?;
+            (id(&chosen)?, entry.preferences.network.clone(), url)
+        };
+        if destination.as_str() != self.address {
+            return Err(rejected());
+        }
+        Ok(Admission {
+            owner: Owner {
+                host: id(&owner.host_instance)?,
+                generation,
+                window: id(&owner.window_instance)?,
+                surface: id(&owner.surface_id)?,
+                identity,
+                route_revision: owner.route_revision,
+            },
+            destination,
+            network,
+            ephemeral: self.ephemeral,
+        })
+    }
+}
+
+// The lease owns the engine process tree and policy context. Revocation
+// interrupts both pipe endpoints before the I/O workers are joined.
+trait EngineLease: Send {
+    fn current(&self) -> bool;
+    fn terminate_and_wait(&mut self) -> io::Result<()>;
+}
+
+trait Platform: Send + Sync {
+    fn current(&self, generation: Uuid) -> bool;
+    fn route(&self, network: &Network) -> Result<&'static str, RpcError>;
+    fn start(
+        &self,
+        owner: &Owner,
+        destination: &url::Url,
+        network: &Network,
+        root_cache: &std::path::Path,
+        identity_cache: Option<&std::path::Path>,
+    ) -> io::Result<(Driver, Box<dyn EngineLease>)>;
+}
+
+struct Worker {
+    surface: Uuid,
+    window: Uuid,
+    tab: String,
+    revoked: Arc<AtomicBool>,
+    handle: JoinHandle<()>,
+}
+
+pub(super) struct Pages {
+    generation: Uuid,
+    platform: Option<Arc<dyn Platform>>,
+    workers: Vec<Worker>,
+    root: Option<Arc<contexts::Root>>,
+}
+
+impl Pages {
+    pub(super) fn blocked(generation: Uuid) -> Self {
+        Self {
+            generation,
+            platform: None,
+            workers: Vec::new(),
+            root: None,
+        }
+    }
+
+    fn qualified(&self) -> Option<&Arc<dyn Platform>> {
+        self.platform
+            .as_ref()
+            .filter(|p| p.current(self.generation))
+    }
+
+    pub(super) fn ready(&self) -> bool {
+        self.qualified().is_some()
+    }
+
+    pub(super) fn route(&self, network: &Network) -> Result<&'static str, RpcError> {
+        match self.qualified() {
+            None => Ok("blocked"),
+            Some(platform) => platform.route(network),
+        }
+    }
+
+    pub(super) fn open(
+        session: &mut super::Session,
+        request: Request,
+        check: impl FnOnce() -> Result<(), RpcError>,
+    ) -> Result<Value, RpcError> {
+        let page = request.resolve(session)?;
+        let this = &mut session.pages;
+        let platform = this
+            .qualified()
+            .cloned()
+            .ok_or_else(|| RpcError::new(ErrorCode::InvalidState, "G-CEF-01"))?;
+        let denied = || RpcError::new(ErrorCode::InvalidState, "browser-page-unavailable");
+        let expected = match page.network {
+            Network::Direct => "direct",
+            Network::Manual { .. } => "proxy",
+            Network::Application => "application",
+            Network::Reconfigure => return Err(denied()),
+        };
+        let route = platform.route(&page.network)?;
+        if !matches!(route, "direct" | "proxy") || expected != "application" && expected != route {
+            return Err(denied());
+        }
+        this.workers.retain(|w| !w.handle.is_finished());
+        let surface = page.owner.surface;
+        let window = page.owner.window;
+        if this.workers.len() >= 32
+            || this
+                .workers
+                .iter()
+                .any(|w| w.surface == surface || w.window == window && w.tab == request.tab_id)
+        {
+            return Err(denied());
+        }
+        check()?;
+        let root = match &this.root {
+            Some(root) => root.clone(),
+            None => {
+                let root = contexts::Root::claim(session.store.data_path(), &page.owner)
+                    .map_err(|_| denied())?;
+                this.root = Some(root.clone());
+                root
+            }
+        };
+        if !page.ephemeral {
+            // A fresh profile's default identity was originally in memory.
+            // Persist its ID before associating any engine data with it.
+            session.store.save(&session.settings, || Ok(()))?;
+        }
+        let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).map_err(|_| denied())?;
+        let port = listener.local_addr().map_err(|_| denied())?.port();
+        let proof = Uuid::new_v4();
+        let token = Uuid::new_v4();
+        let revoked = Arc::new(AtomicBool::new(false));
+        let stop = revoked.clone();
+        let handle = thread::Builder::new()
+            .name("browser-page".into())
+            .spawn(move || {
+                let _ = channel::serve(listener, (proof, token), page, root, platform, &stop);
+            })
+            .map_err(|_| denied())?;
+        this.workers.push(Worker {
+            surface,
+            window,
+            tab: request.tab_id,
+            revoked,
+            handle,
+        });
+        Ok(json!({"surfaceId":surface.to_string(), "port":port,
+            "serverProof":proof.to_string(),"token":token.to_string()}))
+    }
+
+    pub(super) fn revoke(&mut self) {
+        for worker in &self.workers {
+            worker.revoked.store(true, Ordering::Release);
+        }
+        for worker in self.workers.drain(..) {
+            let _ = worker.handle.join();
+        }
+    }
+}
+
+impl Drop for Pages {
+    fn drop(&mut self) {
+        self.revoke();
+    }
+}

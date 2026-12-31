@@ -1,3 +1,4 @@
+import type { DecorationsByGroup } from "../documentDecorations";
 import { startTransition, useCallback, useEffect, useRef, useState } from "react";
 import { type LspDocumentHighlight, type LspDocumentSymbol, type LspInlayHint, type LspPosition, type LspSemanticToken } from "../../../../lib/editor/lsp";
 import { type EditorGroupId } from "../../../../stores/codeWorkspaceStore";
@@ -28,18 +29,9 @@ export function useWorkspaceEditorTelemetry(context: UseWorkspaceEditorTelemetry
   const [viewportRanges] = useState(createWorkspaceViewportRanges);
   const [syncSplitScroll, setSyncSplitScroll] = useState(false);
   const syncScrollOriginGroupIdRef = useRef<EditorGroupId | null>(null);
-  const [highlightsByGroup, setHighlightsByGroupNow] = useWorkspaceDisplayState<Record<EditorGroupId, LspDocumentHighlight[]>>({
-    primary: [],
-    secondary: [],
-  });
-  const [inlayHintsByGroup, setInlayHintsByGroupNow] = useWorkspaceDisplayState<Record<EditorGroupId, LspInlayHint[]>>({
-    primary: [],
-    secondary: [],
-  });
-  const [semanticTokensByGroup, setSemanticTokensByGroupNow] = useWorkspaceDisplayState<Record<EditorGroupId, LspSemanticToken[]>>({
-    primary: [],
-    secondary: [],
-  });
+  const [highlightsByGroup, setHighlightsByGroupNow] = useWorkspaceDisplayState<DecorationsByGroup<LspDocumentHighlight>>({});
+  const [inlayHintsByGroup, setInlayHintsByGroupNow] = useWorkspaceDisplayState<DecorationsByGroup<LspInlayHint>>({});
+  const [semanticTokensByGroup, setSemanticTokensByGroupNow] = useWorkspaceDisplayState<DecorationsByGroup<LspSemanticToken>>({});
   const [breadcrumbSymbolsByGroup, setBreadcrumbSymbolsByGroupNow] = useWorkspaceDisplayState<Record<EditorGroupId, LspDocumentSymbol[]>>({
     primary: [],
     secondary: [],

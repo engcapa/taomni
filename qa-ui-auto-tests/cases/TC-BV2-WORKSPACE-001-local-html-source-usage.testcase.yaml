@@ -1,0 +1,215 @@
+id: TC-BV2-WORKSPACE-001
+title: Keep all plain text usage marks when switching to local HTML source and back
+description: >-
+  TASK-00B. Explicitly associate HTML and plain text with the code workspace.
+  Check the same 704-line report used by TC-WS-070 without changing its frame
+  limits. Require all usage marks in the report, no stale text or stripe highlights in
+  the five-line HTML source, and the complete set after returning to text.
+  On repeated open, wait for the HTML grammar and verify that deferred work
+  has not restored the report's usage highlights or changed the active tab.
+  Check the persisted file, then return to Home and reopen the exact project
+  through the current workspace history. Require a single active HTML source
+  and the original text tab.
+modes: [browser, native]
+covers: [F-WS-2, F25.1, F25.3, F11.2, F-BROWSER-1]
+fixtures: [reset_db, workspace_language_files]
+tags: [p0, regression, workspace-redesign, file-explorer, local]
+ui_standard: [UI-SRF-01, UI-TAB-01]
+timeout_sec: 120
+steps:
+- open: ${cfg.app.base_url}
+- vault_first_run: qa-bv2-workspace
+- seed_storage:
+    key: taomni.fileOpen.preferences.v1
+    value: '{"associations":{"html":"workspace","txt":"workspace","json":"workspace"}}'
+- reload_window: null
+- observe_language_startup: null
+- click: '[data-testid="nav-mode-workspaces"]'
+- wait_for: '[data-testid="code-workspace-tree-empty"]'
+- assert_language_startup:
+    commands:
+      sdk_get_registry:
+        equal: 0
+      sdk_analyze_workspace:
+        equal: 0
+      sdk_resolve_workspace:
+        equal: 0
+      lsp_detect_servers:
+        equal: 0
+      lsp_discover_java_bundles:
+        equal: 0
+      lsp_open_document:
+        equal: 0
+      lsp_document_status:
+        equal: 0
+    quiet_ms: 500
+- click: '[data-testid="workspace-open-session-plus"]'
+- click: '[data-testid="workspace-plus-add-folder"]'
+- fill:
+    selector: '[data-testid="workspace-fs-modal-input"]'
+    value: ${fixture.platform_workspace_root}
+- click: '[data-testid="workspace-fs-modal-confirm"]'
+- wait_for: '[data-testid="code-workspace-tree-root"]'
+- click: '[data-testid="code-workspace-tree-dir"][data-path="Documents"] [data-testid="code-workspace-tree-dir-arrow"]'
+- dblclick: '[data-testid="code-workspace-tree-file"][data-path="Documents/report.txt"]'
+- wait_for: '[data-testid="code-workspace-editor-tab-strip"] [data-editor-tab-key$="/report.txt"][data-active="true"]'
+- wait_for: '[data-testid="code-workspace-editor"] .cm-content > .cm-line:first-child .cm-lsp-usage-text'
+- assert_text_equals: {selector: '[data-testid="code-workspace-editor"] .cm-content > .cm-line:first-child .cm-lsp-usage-text', equals: Public}
+- assert_text: {selector: '[data-testid="code-workspace-editor"] .cm-content', contains: 'Public text row 0000:'}
+- wait_for: '[data-testid="code-workspace-error-stripe-mark"][data-kind="usage"][data-line="704"]'
+- assert_count: {selector: '[data-testid="code-workspace-error-stripe-mark"][data-kind="usage"]', equal: 704}
+- assert_count: {selector: '[data-testid="code-workspace-error-stripe-mark"][data-kind="usage"][data-line="1"]', equal: 1}
+- assert_count: {selector: '[data-testid="code-workspace-error-stripe-mark"][data-kind="usage"][data-line="704"]', equal: 1}
+- screenshot: report-usage-before.png
+- dblclick: '[data-testid="code-workspace-tree-file"][data-path="Documents/page.html"]'
+- wait_for: '[data-testid="code-workspace-editor-tab-strip"] [data-editor-tab-key$="/page.html"][data-active="true"]'
+- wait_for: '[data-testid="code-workspace-editor"] .cm-content > .cm-line:nth-child(5)'
+- assert_text: {selector: '[data-testid="code-workspace-editor"] .cm-content', contains: Ordinary HTML document}
+- assert_count: {selector: '[data-testid="code-workspace-editor"] .cm-content .cm-lsp-usage', equal: 0}
+- assert_count: {selector: '[data-testid="code-workspace-error-stripe-mark"][data-kind="usage"]', equal: 0}
+- assert_count: {selector: '[data-testid="html-frame"], [data-testid="html-preview"], [data-testid="browser-workspace"]', equal: 0}
+- assert_count: {selector: '[data-testid="code-workspace-error-stripe-mark"][data-line="704"]', equal: 0}
+- screenshot: local-html-source.png
+- click: '[data-testid="code-workspace-editor-tab-strip"] [data-editor-tab-key$="/report.txt"] [role="tab"]'
+- wait_for: '[data-testid="code-workspace-editor-tab-strip"] [data-editor-tab-key$="/report.txt"][data-active="true"]'
+- wait_for: '[data-testid="code-workspace-editor"] .cm-content > .cm-line:first-child .cm-lsp-usage-text'
+- assert_text_equals: {selector: '[data-testid="code-workspace-editor"] .cm-content > .cm-line:first-child .cm-lsp-usage-text', equals: Public}
+- assert_text: {selector: '[data-testid="code-workspace-editor"] .cm-content', contains: 'Public text row 0000:'}
+- wait_for: '[data-testid="code-workspace-error-stripe-mark"][data-kind="usage"][data-line="704"]'
+- assert_count: {selector: '[data-testid="code-workspace-error-stripe-mark"][data-kind="usage"]', equal: 704}
+- assert_count: {selector: '[data-testid="code-workspace-error-stripe-mark"][data-kind="usage"][data-line="1"]', equal: 1}
+- assert_count: {selector: '[data-testid="code-workspace-error-stripe-mark"][data-kind="usage"][data-line="704"]', equal: 1}
+- assert_language_startup:
+    commands:
+      sdk_get_registry:
+        equal: 0
+      sdk_analyze_workspace:
+        equal: 0
+      sdk_resolve_workspace:
+        equal: 0
+      lsp_detect_servers:
+        equal: 0
+      lsp_discover_java_bundles:
+        equal: 0
+      lsp_open_document:
+        equal: 0
+      lsp_document_status:
+        equal: 0
+    quiet_ms: 500
+- assert_attribute: {selector: '[data-testid="code-workspace-error-stripe-mark"][data-kind="usage"][data-line="1"]', name: aria-label, equals: 'Line 1: Usage'}
+- assert_attribute: {selector: '[data-testid="code-workspace-error-stripe-mark"][data-kind="usage"][data-line="704"]', name: aria-label, equals: 'Line 704: Usage'}
+- assert_attribute: {selector: '[data-testid="code-workspace-error-stripe-mark"][data-kind="usage"][data-line="704"]', name: title, equals: '704: Usage'}
+- assert_no_runtime_errors: null
+- screenshot: report-usage-after.png
+- dblclick: '[data-testid="code-workspace-tree-file"][data-path="Documents/page.html"]'
+- wait_for: '[data-testid="code-workspace-editor-tab-strip"] [data-editor-tab-key$="/page.html"][data-active="true"]'
+- assert_count: {selector: '[data-testid="code-workspace-editor-tab-strip"] [data-editor-tab-key$="/page.html"]', equal: 1}
+- assert_count: {selector: '[data-testid="code-workspace-editor-tab-strip"] [data-editor-tab-key$="/report.txt"]', equal: 1}
+- wait_for: '[data-testid="code-workspace-editor"] .cm-content > .cm-line:nth-child(5)'
+- assert_text: {selector: '[data-testid="code-workspace-editor"] .cm-content', contains: Ordinary HTML document}
+- assert_count: {selector: '[data-testid="html-frame"], [data-testid="html-preview"], [data-testid="browser-workspace"]', equal: 0}
+- assert_no_runtime_errors: null
+- wait_for: '[data-testid="code-workspace-editor"] .cm-content > .cm-line:nth-child(2) span'
+- assert_text: {selector: '[data-testid="code-workspace-editor"] .cm-content > .cm-line:nth-child(2)', contains: '<html lang="en">'}
+- assert_count: {selector: '[data-testid="code-workspace-editor"] .cm-lsp-usage-text', equal: 0}
+- assert_count: {selector: '[data-testid="code-workspace-error-stripe-mark"][data-kind="usage"]', equal: 0}
+- assert_count: {selector: '[data-testid="code-workspace-editor-tab-strip"] [data-editor-tab-key$="/page.html"][data-active="true"]', equal: 1}
+- assert_no_runtime_errors: null
+- assert_localstorage: {key: taomni.recentWorkspaces.v1, contains: '"path":"Documents/page.html"'}
+- click: '[data-testid="nav-mode-home"]'
+- wait_for: '[data-testid="tao-home-history"]'
+- click: '[data-testid="tao-home-history"]'
+- wait_for: '[data-testid="tao-home-history-tab-workspaces"]'
+- click: '[data-testid="tao-home-history-tab-workspaces"]'
+- wait_for: '[data-testid="tao-home-history-row"][data-workspace-path="${fixture.platform_workspace_root}"]'
+- assert_count: {selector: '[data-testid="tao-home-history-row"][data-workspace-path="${fixture.platform_workspace_root}"]', equal: 1}
+- screenshot: workspace-html-home-history.png
+- click: '[data-testid="tao-home-history-row"][data-workspace-path="${fixture.platform_workspace_root}"]'
+- wait_for: '[data-testid="code-workspace-editor-tab-strip"] [data-editor-tab-key$="/page.html"][data-active="true"]'
+- assert_count: {selector: '[data-testid="code-workspace-editor-tab-strip"] [data-editor-tab-key$="/page.html"]', equal: 1}
+- assert_count: {selector: '[data-testid="code-workspace-editor-tab-strip"] [data-editor-tab-key$="/report.txt"]', equal: 1}
+- assert_text: {selector: '[data-testid="code-workspace-editor"] .cm-content', contains: Ordinary HTML document}
+- assert_count: {selector: '[data-testid="html-frame"], [data-testid="html-preview"], [data-testid="browser-workspace"]', equal: 0}
+- assert_no_runtime_errors: null
+verification:
+  review: reviewed
+  requirements:
+  - id: V-01-PLAIN
+    requirement: A plain report has local word highlights on all 704 lines with no language startup.
+    ui_standard: [UI-SRF-01, UI-TAB-01]
+    actions: [3, 4, 6, 9, 10, 11, 12, 14, 15]
+    checkpoints:
+    - {step: 8, expectation: 'The workspace opens without SDK or LSP calls.'}
+    - {step: 16, expectation: 'The document tab identifies the report as active.'}
+    - {step: 18, expectation: 'Only the exact initial token Public is highlighted.'}
+    - {step: 19, expectation: 'The first row text is intact.'}
+    - {step: 21, expectation: 'All 704 usage marks are present.'}
+    - {step: 22, expectation: 'The first line has one usage mark.'}
+    - {step: 23, expectation: 'The final nonempty line has one usage mark.'}
+    results: [8, 16, 18, 19, 21, 22, 23]
+  - id: V-01-SOURCE
+    requirement: The HTML source belongs to its own document tab and inherits no stale usage mark.
+    ui_standard: [UI-SRF-01, UI-TAB-01]
+    actions: [25]
+    checkpoints:
+    - {step: 26, expectation: 'The selected tab identifies page.html.'}
+    - {step: 28, expectation: 'The ordinary HTML document is shown in the code editor.'}
+    - {step: 29, expectation: 'No text usage from the report decorates the HTML source.'}
+    - {step: 30, expectation: 'The HTML stripe has no inherited usage marks, including its first lines.'}
+    - {step: 31, expectation: 'Neither preview frames nor online Browser surfaces appear.'}
+    - {step: 32, expectation: 'The report marker for row 704 is absent.'}
+    results: [26, 28, 29, 30, 31, 32]
+  - id: V-01-RETURN
+    requirement: Switching back restores the exact active word and all usage markers without external providers.
+    ui_standard: [UI-SRF-01, UI-TAB-01]
+    actions: [34]
+    checkpoints:
+    - {step: 35, expectation: 'The report tab is active again.'}
+    - {step: 37, expectation: 'The initial word is highlighted on return.'}
+    - {step: 38, expectation: 'The first report row has not changed.'}
+    - {step: 40, expectation: 'Exactly 704 usage marks are restored without duplicates.'}
+    - {step: 41, expectation: 'The first mark is still attached to line 1.'}
+    - {step: 42, expectation: 'The last mark is still attached to line 704.'}
+    - {step: 43, expectation: 'No language server or SDK discovery started.'}
+    - {step: 44, expectation: 'The accessible name identifies the first line and the usage kind.'}
+    - {step: 45, expectation: 'The last accessible name identifies line 704 and the usage kind.'}
+    - {step: 46, expectation: 'The final mark has a current tooltip for line 704.'}
+    - {step: 47, expectation: 'No runtime errors occurred.'}
+    results: [35, 37, 38, 40, 41, 42, 43, 44, 45, 46, 47]
+  - id: V-01-REOPEN
+    requirement: Reopening the same HTML file from the tree reuses the editor tab and keeps the report open.
+    ui_standard: [UI-SRF-01, UI-TAB-01]
+    actions: [49]
+    checkpoints:
+    - {step: 50, expectation: Opening the path again selects page.html.}
+    - {step: 51, expectation: Exactly one HTML source tab exists.}
+    - {step: 52, expectation: The report still has one tab.}
+    - {step: 54, expectation: The HTML document still contains its source text.}
+    - {step: 55, expectation: Opening source cannot launch a browser or a preview.}
+    - {step: 56, expectation: The repeated open emitted no runtime errors.}
+    - {step: 57, expectation: Deferred syntax highlighting reaches the second HTML line.}
+    - {step: 58, expectation: That line belongs to the original HTML file.}
+    - {step: 59, expectation: No usage text from the report appears after the grammar applies.}
+    - {step: 60, expectation: No delayed report marks appear on the HTML stripe.}
+    - {step: 61, expectation: The HTML tab stays selected after pending work.}
+    - {step: 62, expectation: The later work reported no runtime errors.}
+    results: [50, 51, 52, 54, 55, 56, 57, 58, 59, 60, 61, 62]
+  - id: V-01-HOME
+    requirement: Home must pick up the current workspace and restore the selected source with its sibling tab intact.
+    ui_standard: [UI-SRF-01, UI-TAB-01]
+    actions: [64, 66, 68, 72]
+    checkpoints:
+    - {step: 63, expectation: Workspace history persisted the relative path of the reopened HTML file.}
+    - {step: 70, expectation: Home has exactly one matching workspace after foregrounding.}
+    - {step: 73, expectation: Reopening the matching history item focuses the HTML source.}
+    - {step: 74, expectation: A single HTML source tab is retained.}
+    - {step: 75, expectation: The report remains open once.}
+    - {step: 76, expectation: The original HTML source is readable.}
+    - {step: 77, expectation: Neither a preview nor an online surface was created.}
+    - {step: 78, expectation: Home and workspace activation produced no runtime errors.}
+    results: [63, 70, 73, 74, 75, 76, 77, 78]
+  native:
+  - {check: Native reads and WebView usage markers, method: automated, reason: Only the packaged desktop can read the actual workspace files.}
+  visual:
+  - {check: Workspace history on return, method: manual, reason: Inspect the saved Home frame for a readable project row.}
+  - {check: Active file and usage stripe, method: manual, reason: Compare both report frames and the HTML source frame for readability and selected tab.}

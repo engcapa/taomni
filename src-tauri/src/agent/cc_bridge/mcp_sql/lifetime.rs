@@ -17,12 +17,26 @@ pub struct SqlHandler {
     pub(super) tool_router: ToolRouter<Self>,
 }
 
+#[cfg(test)]
+#[test]
+fn browser_off_excludes_control_from_the_registered_tool_catalog() {
+    let routes = crate::agent::browser_off::scoped_routes(SqlHandler::tool_router());
+    assert!(routes.has_route("list_tables"));
+    assert!(routes.has_route("permission_prompt"));
+    assert!(
+        routes
+            .list_all()
+            .iter()
+            .all(|tool| !crate::agent::browser_off::reserved(&tool.name))
+    );
+}
+
 impl SqlHandler {
     pub fn new(app: AppHandle, tokens: TokenMap) -> Self {
         Self {
             app,
             tokens,
-            tool_router: Self::tool_router(),
+            tool_router: crate::agent::browser_off::scoped_routes(Self::tool_router()),
         }
     }
 

@@ -135,7 +135,7 @@ export function recentWorkspaceName(
 
 export function recentWorkspaceFromTab(
   tab: Tab | undefined,
-  context: CodeWorkspaceContext | undefined,
+  context: Pick<CodeWorkspaceContext, "roots" | "looseFiles" | "activeFile"> | undefined,
   now: number,
 ): RecentWorkspace | null {
   if (!tab?.codeWorkspace) return null;

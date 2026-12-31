@@ -10,6 +10,8 @@ interface ModalProps {
   testId: string;
   initialFocus: string;
   returnFocus?: HTMLElement | null;
+  /** A registered child document hosting the original trusted React tree. */
+  portalHost?: HTMLElement;
   closeLabel?: string;
   size?: "default" | "wide" | "complex";
   dismissOnBackdrop?: boolean;
@@ -22,7 +24,7 @@ interface ModalProps {
 
 // Native modal dialogs make the rest of the document inert and participate in
 // the WebView's top layer, including when opened from a detached window.
-export function Modal({ title, testId, initialFocus, returnFocus, closeLabel, size, dismissOnBackdrop, onCancel, children, footer, role = "dialog", tone }: ModalProps) {
+export function Modal({ title, testId, initialFocus, returnFocus, portalHost, closeLabel, size, dismissOnBackdrop, onCancel, children, footer, role = "dialog", tone }: ModalProps) {
   const titleId = useId();
   const bodyId = useId();
   return createPortal(
@@ -38,6 +40,6 @@ export function Modal({ title, testId, initialFocus, returnFocus, closeLabel, si
       <div id={bodyId} className="taomni-modal-body">{children}</div>
       <div className="taomni-modal-footer">{footer}</div>
     </ModalSurface>,
-    document.body,
+    portalHost ?? document.body,
   );
 }

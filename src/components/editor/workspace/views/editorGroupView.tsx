@@ -1,3 +1,4 @@
+import { decorationsForFile, type DecorationsByGroup } from "../documentDecorations";
 import { type CSSProperties } from "react";
 import { type GitBlameLine } from "../../../../lib/git";
 import { type LspCompletionResolveResult, type LspCompletionResult, type LspDiagnostic, type LspDocumentSymbol, type LspDocumentHighlight, type LspInlayHint, type LspSemanticToken, type LspLocation, type LspPosition, type LspRange } from "../../../../lib/editor/lsp";
@@ -88,9 +89,9 @@ export interface RenderEditorGroupContext {
   parameterPopup: ParameterDisplayState;
   tabPolicy: WorkspaceTabPolicyV3;
   mruFileKeysRef: import("react").RefObject<string[]>;
-  highlightsByGroup: Record<string, LspDocumentHighlight[]>;
-  inlayHintsByGroup: Record<string, LspInlayHint[]>;
-  semanticTokensByGroup: Record<string, LspSemanticToken[]>;
+  highlightsByGroup: DecorationsByGroup<LspDocumentHighlight>;
+  inlayHintsByGroup: DecorationsByGroup<LspInlayHint>;
+  semanticTokensByGroup: DecorationsByGroup<LspSemanticToken>;
   gitLineChangesByFile: Record<string, import("../gitEditorChrome").GitLineChange[]>;
   showGitHeadDiff: (key: string) => void;
   activeKey: string | null;
@@ -379,9 +380,9 @@ export function createRenderEditorGroup(controllerContext: RenderEditorGroupCont
         activeWorkspaceEntry={groupWorkspaceEntry}
         activeMarkdownMode={groupMarkdownMode}
         activeDiagnostics={groupDiagnostics}
-        activeHighlights={controllerContext.highlightsByGroup[groupId] ?? []}
-        activeInlayHints={controllerContext.inlayHintsByGroup[groupId] ?? []}
-        activeSemanticTokens={controllerContext.semanticTokensByGroup[groupId] ?? []}
+        activeHighlights={decorationsForFile(controllerContext.highlightsByGroup[groupId], groupFile)}
+        activeInlayHints={decorationsForFile(controllerContext.inlayHintsByGroup[groupId], groupFile)}
+        activeSemanticTokens={decorationsForFile(controllerContext.semanticTokensByGroup[groupId], groupFile)}
         activeGitChanges={groupFile ? controllerContext.gitLineChangesByFile[groupFile.key] ?? [] : []}
         onShowGitDiff={controllerContext.showGitHeadDiff}
         activeRunGutterTargets={groupFile && groupFile.key === controllerContext.activeKey ? controllerContext.activeRunGutterTargets : EMPTY_RUN_GUTTER}

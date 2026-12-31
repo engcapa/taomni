@@ -6,6 +6,7 @@ import { DEFAULT_TERMINAL_PROFILE } from "../../../lib/terminalProfile";
 import { useAppStore } from "../../../stores/appStore";
 import { useSessionStore } from "../../../stores/sessionStore";
 import { MainLayout } from "../../MainLayout";
+import { AppDialogProvider } from "../../../lib/appDialogs";
 import { controlBarMock, makeSessionWithProfile, sidebarMock, terminalLifecycle } from "./harness";
 
 export function registerMainLayoutLifecycle3Cases() {
@@ -395,8 +396,6 @@ export function registerMainLayoutLifecycle3Cases() {
   });
 
   it("opens Browser saved sessions through the unified web-link target", async () => {
-    render(<MainLayout />);
-
     const browserSession: SessionConfig = {
       id: "browser-1",
       name: "Docs",
@@ -412,22 +411,35 @@ export function registerMainLayoutLifecycle3Cases() {
       last_connected_at: null,
       sort_order: 0,
     };
-    useSessionStore.setState({ sessions: [browserSession], groups: [] });
+    vi.mocked(listSessions).mockResolvedValue([browserSession]);
+    render(<AppDialogProvider><MainLayout /></AppDialogProvider>);
+    await waitFor(() => expect(useSessionStore.getState().sessions).toContainEqual(browserSession));
+    expect(markSessionConnected).not.toHaveBeenCalled();
 
     await act(async () => {
       sidebarMock.props.at(-1)?.onConnectSession?.(browserSession);
     });
 
     await waitFor(() => {
-      expect(tauriInvoke).toHaveBeenCalledWith("browser_request_open", {
+      expect(tauriInvoke).toHaveBeenCalledWith("core_web_link", {
         request: expect.objectContaining({
-          source: "legacy-browser-session",
-          resource: { kind: "web", url: "https://docs.example.test:8443/" },
+          op: "prepare", source: "legacy-browser-session", target: "default",
+          href: "https://docs.example.test:8443/",
         }),
       });
     });
+    expect(await screen.findByTestId("web-link-dialog-url")).toHaveTextContent("https://docs.example.test:8443/");
+    expect(markSessionConnected).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByTestId("web-link-dialog-confirm"));
+    await waitFor(() => expect(tauriInvoke).toHaveBeenCalledWith("core_web_link", {
+      request: { op: "decide", token: "a".repeat(32), action: "system" },
+    }));
+    expect(tauriInvoke).not.toHaveBeenCalledWith("browser_request_open", expect.anything());
     expect(tauriInvoke).not.toHaveBeenCalledWith("open_external_url", expect.anything());
-    await waitFor(() => expect(markSessionConnected).toHaveBeenCalledWith("browser-1"));
+    await waitFor(() => expect(markSessionConnected).toHaveBeenCalledWith("browser-1", {
+      host: "docs.example.test", port: 8443, created_at: 0,
+    }));
+    expect(markSessionConnected).toHaveBeenCalledTimes(1);
     expect(useAppStore.getState().tabs.some((tab) => tab.type === "placeholder")).toBe(false);
   });
 

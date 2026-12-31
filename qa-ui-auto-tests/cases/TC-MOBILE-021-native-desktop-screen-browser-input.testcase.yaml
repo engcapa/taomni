@@ -1,20 +1,20 @@
 id: TC-MOBILE-021
-title: Native mobile listener gates screen capture, opens server browser, and delivers OS input
+title: Paired phones retain separate screen and window control after remote navigation is retired
 covers: [F-MOBILE-1]
 tags: [p0, mobile, desktop-remote, native-boundary]
 modes: [native]
+ui_standard: [UI-FBK-04, UI-FRM-04]
 native_platforms:
 - Linux
 - Windows
-fixtures: [reset_db, mobile_service]
+fixtures: [reset_db, mobile_service, mobile_browser_target]
 timeout_sec: 180
 description: >-
-  Launch packaged native Taomni with isolated settings/DB, confirm remote screen capture starts
-  disabled in Settings and HTTP GET /api/v1/desktop/screen returns 403, open a local HTTP target
-  page in the managed Tauri server browser window (tauri:mobile-remote-browser), enable screen
-  capture via the real Settings checkbox and verify PNG capture, send OS keyboard input to the
-  managed browser window and verify DOM keystroke/Enter/Backspace receipt, drive the real embedded
-  Mobile Web bundle at phone dimensions, and confirm Settings persistence across tab reopen.
+  Use the installed QA application and isolated data. Require HTTP 410 for remote
+  navigation both before and after screen opt-in. Observe trusted text, Enter and
+  Backspace in the original application's unsaved multi-line field. Decode real PNGs
+  without retaining the desktop. Deliver another edit through the embedded Mobile Web
+  client and confirm the screen choice persists while the input draft does not.
 steps:
 - open: ${cfg.app.base_url}
 - vault_first_run: qa-mobile-desktop-master
@@ -43,42 +43,63 @@ steps:
     path: mobile-desktop-remote-receipt.json
     expect:
       passed: true
+      anonymous_status: 401
+      disabled_status: 410
+      screen_disabled_status: 403
+      retired_input_status: 404
+      storage_capability_absent: true
+      retired_window_absent: true
+      target_document_gets: 0
+      target_loaded_posts: 0
+      target_event_posts: 0
+      target_requests: 0
+      enabled_status: 410
+      embedded_phone_delivered: true
+      enter_count: 2
+      backspace_count: 2
+      trusted_input_events: {min: 4}
       display_count: {min: 1}
       window_count: {min: 1}
       event_count: {min: 1}
-- assert_file_contains: {path: '${fixture.mobile_desktop_remote_receipt}', contains: '"browser_storage_capability_reported": true'}
+- assert_file_contains: {path: '${fixture.mobile_desktop_remote_receipt}', contains: '"browser_unsupported": true'}
+- wait_for: '[data-testid="mobile-settings-allowed-hosts"]:enabled'
+- assert_count: {selector: '[data-testid="mobile-settings-allowed-hosts"]:enabled:placeholder-shown', equal: 1}
+- assert_no_runtime_errors: null
 
 verification:
   review: reviewed
   requirements:
   - id: R1
-    requirement: Screen capture opt-in defaults off, blocks unpermitted capture, unlocks real PNG capture, server browser window, OS window input, and embedded mobile web view, and persists enabled setting.
+    requirement: Window input works before screen opt-in. The explicit screen choice survives reopening Settings and unsaved input does not.
+    ui_standard: [UI-FBK-04, UI-FRM-04]
     actions: [3, 4, 8, 9, 11, 13, 15, 16, 17]
     checkpoints:
     - {step: 7, expectation: Screen capture setting starts unchecked by default.}
     - {step: 10, expectation: Native mobile HTTP listener reports Running.}
-    - {step: 13, expectation: 'Native oracle verifies 403 gate when off, external Tauri browser URL load, real PNG screen capture after clicking opt-in checkbox, real OS text/Enter/Backspace keystrokes arriving in the browser DOM, and embedded Mobile Web DesktopView driving input.'}
-    - {step: 14, expectation: Sanitized receipt records all desktop-remote checks passing.}
+    - {step: 13, expectation: Real HTTP refusal preserves independent OS text and key input. The original control observes the edited text and trusted key events before and after screen opt-in.}
+    - {step: 14, expectation: The sanitized mobile probe completed in this case.}
     - {step: 19, expectation: Screen capture checkbox remains checked after closing and reopening Settings.}
     - {step: 20, expectation: No native WebView runtime errors occurred.}
-    results: [7, 10, 13, 14, 19, 20]
+    - {step: 25, expectation: The input draft is empty on reopening the settings panel.}
+    - {step: 26, expectation: Reloaded controls produced no runtime errors.}
+    results: [7, 10, 13, 14, 19, 20, 25, 26]
   - id: R2
-    requirement: Retained native evidence identifies actual display enumeration, managed windows and independently received OS input rather than only a success marker.
+    requirement: The original native receiver records actual display enumeration and trusted edits from the paired client and the embedded phone.
     actions: [13]
     checkpoints:
-    - {step: 22, expectation: "The native receipt has at least one real display, one host window and one independently received event, with passed true."}
+    - {step: 22, expectation: The receipt verifies the expected HTTP statuses and zero target requests plus two Enter and two Backspace events in the original window.}
     results: [22]
   - id: V-12
-    requirement: The existing authenticated browser-open operation reports the dedicated native store capability without making a promise about a site's login policy.
+    requirement: An obsolete browser request cannot create a window or advertise storage even with screen sharing on.
     actions: [13]
     checkpoints:
-    - {step: 23, expectation: A successful real open returned an explicit native persistence capability.}
+    - {step: 23, expectation: Both attempts returned the fixed unsupported result.}
     results: [23]
   visual:
-  - check: Settings toggle and phone DesktopView screenshots cleanly show opt-in and captured screen at 390x844.
+  - check: The phone shows a decoded screen image and fits within 390 by 844 pixels.
     method: automated
-    reason: Embedded Mobile Web phone screenshot and overflow assertion plus sample PNG artifact inspect rendered UI; independent HTTP keystroke events own delivery verification.
+    reason: Check the original image dimensions and layout before masking desktop pixels and names in the retained screenshot.
   native:
-  - check: Real Tauri IPC opt-in persistence, shared core OS screen capture, managed WebviewWindow browser creation, and enigo OS window activation/keyboard synthesis on Linux X11 and Windows.
+  - check: Validate Settings opt-in, PNG decoding, refusal of remote browsing and ordinary OS activation and input.
     method: automated
-    reason: Executes inside packaged Tauri with real OS display/input stack; macOS TCC blocks headless Screen Recording/Accessibility prompts in hosted CI and is covered by platform notes and unit tests.
+    reason: The native probe uses the running QA listener and checks trusted events plus exact text. It never saves the host-list draft.

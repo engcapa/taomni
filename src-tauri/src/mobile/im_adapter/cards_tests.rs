@@ -584,11 +584,13 @@ fn desktop_remote_cards_bind_image_key_and_callback_actions() {
     assert!(raw.contains("img_v2_qa_key"), "{raw}");
     assert!(!raw.contains(cards::SCREEN_IMAGE_PLACEHOLDER), "{raw}");
 
+    assert!(!raw.contains("浏览器") && !raw.contains("打开网页"));
+    assert!(raw.contains("窗口输入"));
     let win_card = cards::windows(
         &cfg,
         &[DesktopWindow {
-            id: "tauri:mobile-remote-browser".into(),
-            title: "Taomni Browser".into(),
+            id: "tauri:main".into(),
+            title: "Taomni Editor".into(),
             app_name: "Taomni".into(),
             pid: 12,
             x: 0,
@@ -597,11 +599,11 @@ fn desktop_remote_cards_bind_image_key_and_callback_actions() {
             height: 600,
             minimized: false,
             focused: true,
-            kind: "tauri_browser".into(),
+            kind: "tauri".into(),
         }],
         Some("oc_allowed"),
     );
-    assert!(win_card.to_string().contains("Taomni Browser"));
+    assert!(win_card.to_string().contains("Taomni Editor"));
     assert!(win_card.to_string().contains("/#/desktop"));
 
     assert_eq!(

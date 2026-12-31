@@ -10,7 +10,7 @@ import {
   stageRestore,
   type BackupCustomOptions,
   type BackupEntryInfo,
-  type BackupManifest,
+  type BackupInspection,
   type BackupPolicy,
   type BackupResult,
   type BackupScope,
@@ -36,11 +36,12 @@ interface BackupStore {
     targetPath?: string;
     password?: string;
   }) => Promise<BackupResult>;
-  inspectArchive: (path: string, password?: string) => Promise<BackupManifest>;
+  inspectArchive: (path: string, password?: string) => Promise<BackupInspection>;
   performStageRestore: (
     path: string,
     password?: string,
     vaultPassword?: string,
+    reviewId?: string,
   ) => Promise<StageRestoreResult>;
   deleteBackup: (fileName: string) => Promise<void>;
   clearError: () => void;
@@ -116,14 +117,15 @@ export const useBackupStore = create<BackupStore>((set, get) => ({
     return inspectBackup(path, password);
   },
 
-  performStageRestore: async (path, password, vaultPassword) => {
+  performStageRestore: async (path, password, vaultPassword, reviewId) => {
+    if (get().restoring) throw new Error("BACKUP_RESTORE_BUSY");
     set({ restoring: true, error: null });
     try {
-      const res = await stageRestore(path, password, vaultPassword);
-      return res;
+      return await stageRestore(path, password, vaultPassword, reviewId);
     } catch (e) {
-      const msg = e instanceof Error ? e.message : String(e);
-      set({ error: msg });
+      // A reviewed dialog owns its errors. A late failure must never replace
+      // the next review's state or duplicate a credential alert on the panel.
+      if (reviewId === undefined) set({ error: e instanceof Error ? e.message : String(e) });
       throw e;
     } finally {
       set({ restoring: false });

@@ -1,5 +1,6 @@
 import { useRef, useState } from "react";
 import type { AppProxyConfig } from "../../lib/ipc";
+import { isApplicationEditor } from "./appProxyChange";
 
 type Status = { state: "saving" } | { state: "saved"; port?: number } | null;
 
@@ -20,7 +21,7 @@ export function useAppProxyWriteReceipt() {
   }
   function finish(ticket: number | null, view?: AppProxyConfig) {
     if (ticket === null || ticket !== version.current) return;
-    if (view?.projectionVersion !== 1 || view.area !== "application" || !view.editId) {
+    if (!isApplicationEditor(view)) {
       setStatus(null);
       return;
     }

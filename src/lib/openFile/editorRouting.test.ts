@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   canSwitchEditorToCode,
   clampTextLocation,
+  captureGroupOpenScope,
   clearWorkspaceOpenSequences,
   isGroupOpenSequenceCurrent,
   nextGroupOpenSequence,
@@ -95,11 +96,18 @@ describe("editorRouting — §2.1 & §3.2 table-driven resolution", () => {
   it("tracks per-group monotonic request sequences independently", () => {
     clearWorkspaceOpenSequences("ws-seq");
     const s1 = nextGroupOpenSequence("ws-seq", "primary");
+    const earlier = captureGroupOpenScope("ws-seq", "primary");
     const s2 = nextGroupOpenSequence("ws-seq", "primary");
+    expect(earlier()).toBe(true);
     const sOther = nextGroupOpenSequence("ws-seq", "secondary");
     expect(isGroupOpenSequenceCurrent("ws-seq", "primary", s1)).toBe(false);
     expect(isGroupOpenSequenceCurrent("ws-seq", "primary", s2)).toBe(true);
     expect(isGroupOpenSequenceCurrent("ws-seq", "secondary", sOther)).toBe(true);
+    clearWorkspaceOpenSequences("ws-seq");
+    expect(earlier()).toBe(false);
+    nextGroupOpenSequence("ws-seq", "primary");
+    expect(earlier()).toBe(false);
+    expect(captureGroupOpenScope("ws-seq", "primary")()).toBe(true);
     clearWorkspaceOpenSequences("ws-seq");
   });
 });

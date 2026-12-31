@@ -85,11 +85,14 @@ pub(super) fn verified_archive_with_context(
     let mut names = std::collections::HashSet::new();
     let mut total = 0u64;
     for entry in &manifest.files {
-        destination(Path::new("."), &manifest, &entry.path)?;
-        if entry.path == "browser/portable-v1.json"
-            && entry.size_bytes > taomni_browser_routing::portable::MAX_BYTES as u64
-        {
-            return Err("browser-backup-size".into());
+        if entry.path == super::legacy_browser::MEMBER {
+            // Recognize only the exact historical member. It is still
+            // authenticated below, but has no writable Core destination.
+            if entry.size_bytes > taomni_browser_routing::portable::MAX_BYTES as u64 {
+                return Err("browser-backup-size".into());
+            }
+        } else {
+            destination(Path::new("."), &manifest, &entry.path)?;
         }
         if !names.insert(entry.path.to_lowercase()) {
             return Err("Duplicate backup entry".into());
@@ -130,7 +133,7 @@ pub(super) fn verified_archive_with_context(
         let mut hash = Sha256::new();
         let mut buffer = [0u8; 65536];
         let mut header = Vec::with_capacity(16);
-        let mut browser_payload = (name == "browser/portable-v1.json").then(Vec::new);
+        let mut browser_payload = (name == super::legacy_browser::MEMBER).then(Vec::new);
         let mut length = 0u64;
         loop {
             context.check()?;
@@ -155,10 +158,7 @@ pub(super) fn verified_archive_with_context(
             return Err(format!("Checksum mismatch for {name}"));
         }
         if let Some(bytes) = browser_payload {
-            let portable = crate::browser::portable_backup::parse(&bytes)?;
-            if portable.history_included && !manifest.encrypted {
-                return Err("Unprotected browser history is not accepted".into());
-            }
+            crate::backup::legacy_browser::validate_payload(&bytes, manifest.encrypted)?;
         }
         if let Some(kind) = plugin_entries.get(&name) {
             let declared_db = *kind == PluginDataFileKind::Sqlite;

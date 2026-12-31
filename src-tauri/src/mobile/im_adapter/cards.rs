@@ -569,7 +569,7 @@ pub fn screen(
     }
     elements.push(json!({
         "tag": "note",
-        "elements": [label("浏览器 <网址> 在服务端打开网页；窗口输入 <序号/id/标题> <文本> 向指定窗口输入。")]
+        "elements": [label("使用窗口输入 <序号/id/标题> <文本> 向指定窗口发送文本。")]
     }));
     checked(updatable_card("Taomni 桌面屏幕", elements))
 }
@@ -627,35 +627,4 @@ pub fn windows(config: &Config, list: &[DesktopWindow], p2p_chat: Option<&str>) 
         "elements": [label("用法：窗口输入 <序号/id/标题> <文本>；窗口回车 <目标> <文本>；窗口按键 <目标> <按键>。")]
     }));
     checked(updatable_card("Taomni 桌面窗口", elements))
-}
-
-/// Confirmation card when opening a URL in the server browser while screen viewing is off.
-pub fn browser_opened(
-    config: &Config,
-    url: &str,
-    window_id: &str,
-    p2p_chat: Option<&str>,
-) -> Value {
-    let mut elements = vec![div(&format!(
-        "已在 Taomni 服务端浏览器打开：\n{url}\n窗口：{window_id}\n\n当前未开启查看屏幕；在桌面 Taomni「设置 → 移动服务」勾选允许查看当前屏幕后即可在此查看网页截图与刷新。"
-    ))];
-    if let Some(chat) = p2p_chat {
-        let mut buttons = vec![
-            callback(
-                "查看屏幕",
-                "primary",
-                json!({"action":"screen","p2p_chat_id":chat}),
-            ),
-            callback(
-                "窗口列表",
-                "default",
-                json!({"action":"windows","p2p_chat_id":chat}),
-            ),
-        ];
-        if let Some(link_url) = desktop_link(config) {
-            buttons.push(open_button(&link_url));
-        }
-        elements.extend(row(buttons));
-    }
-    checked(updatable_card("Taomni 服务端浏览器", elements))
 }

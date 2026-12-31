@@ -9,8 +9,9 @@ import { mailStubSeed, invokeMail } from "./commands/mail";
 import { type InvokeOptions } from "./commands/runtime";
 import { loadStubVault, invokeVault } from "./commands/vault";
 import { invokeApplication } from "./commands/application";
-import { globalProxyPreview } from "./commands/browserStubGlobalProxy";
-import { invokeBrowser } from "./commands/browser";
+import { AGENT_BROWSER_UNAVAILABLE, isAgentBrowserTool } from "../lib/agentBrowserGuard";
+import { globalProxyPreview } from "./commands/applicationProxy";
+import { recordExternalOpen } from "./externalOpens";
 import { invokeTerminal } from "./commands/terminal";
 import { invokeWorkspace } from "./commands/workspace";
 import { invokeSession } from "./commands/session";
@@ -18,6 +19,7 @@ import { invokeFiles } from "./commands/files";
 import { invokeExplorer } from "./commands/explorer";
 import { invokeNotepad } from "./commands/notepad";
 import { invokeViewer } from "./commands/viewer";
+import { cancelOfflineGrant } from "./commands/viewerLocalHtml";
 import { invokeSdk } from "./commands/sdk";
 import { invokeLsp } from "./commands/lsp";
 import { invokeRemoteDesktop } from "./commands/remoteDesktop";
@@ -30,6 +32,8 @@ import { invokeNotes } from "./commands/notes";
 import { invokeScreenshot } from "./commands/screenshot";
 import { invokePlugin } from "./commands/plugin";
 import { backupRestoreStub } from "./backupRestoreStub";
+import { webLinkStub } from "./webLinkStub";
+import { documentPolicyStub } from "./documentPolicyStub";
 
 const stubCommandRegistry = new CommandRegistry();
 
@@ -74,8 +78,21 @@ const NOTEPAD_VIEWER_COMMANDS = new Set([
 ]);
 
 export async function invoke<T>(cmd: string, args?: any, options?: InvokeOptions): Promise<T> {
-  if(cmd==="get_app_proxy_config"||cmd==="save_app_proxy_config"||cmd.startsWith("proxy_editor_"))return globalProxyPreview(cmd,args??{}) as T;
-  if (cmd.startsWith("browser_") || cmd === "open_external_url") return await invokeBrowser<T>(cmd, (args ?? {}) as Record<string, unknown>);
+  if (cmd === "agent_execute_tool" && isAgentBrowserTool(args?.tool)) throw new Error(AGENT_BROWSER_UNAVAILABLE);
+  if (cmd === "core_web_link") return webLinkStub(args?.request) as T;
+  if (cmd === "core_document_policy") return documentPolicyStub(args?.request) as T;
+  if (cmd === "get_app_proxy_config" || cmd === "save_app_proxy_config" || cmd.startsWith("proxy_editor_")) {
+    return globalProxyPreview(cmd, args ?? {}) as T;
+  }
+  if (cmd === "viewer_local_html_cancel_grant") {
+    cancelOfflineGrant(String(args?.grantId ?? ""));
+    return undefined as T;
+  }
+  if (cmd === "open_external_url") {
+    if (typeof args?.url === "string" && args.url) recordExternalOpen(args.url);
+    return undefined as T;
+  }
+  if (cmd.startsWith("browser_")) throw new Error(`Command ${cmd} not found`);
   if (cmd === "backup_inspect" || cmd === "backup_stage_restore") return backupRestoreStub(cmd, args ?? {}) as T;
   if (cmd.startsWith("plugin_")) return await invokePlugin<T>(cmd, args);
   // Issue #869: the bridge re-reads its pending approvals on mount. Browser
@@ -101,7 +118,7 @@ export async function invoke<T>(cmd: string, args?: any, options?: InvokeOptions
     localStorage.setItem("taomni.backup.policy", JSON.stringify((args as { policy: unknown }).policy));
     return undefined as T;
   }
-  if (cmd === "backup_list_history") return [] as T;
+  if (cmd === "backup_list_history" || cmd === "backup_delete_item") return backupRestoreStub(cmd, args ?? {}) as T;
   if (cmd === "backup_get_default_dir") return "/preview/backups" as T;
   if (cmd.startsWith("backup_settings_") || ["backup_target_set_password", "backup_run_manual"].includes(cmd) || cmd.startsWith("backup_remote_") || cmd.startsWith("backup_feishu_")) {
     return await (await import("./remoteBackupStub")).remoteBackupStub(cmd, args) as T;

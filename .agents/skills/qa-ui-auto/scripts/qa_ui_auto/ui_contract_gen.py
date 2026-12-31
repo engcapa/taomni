@@ -8,6 +8,11 @@ from pathlib import Path
 
 import yaml
 
+if __package__:
+    from . import browser_dialog_retention
+else:
+    import browser_dialog_retention
+
 REGISTRY = Path("qa-ui-auto-tests/fixtures/ui-contract-registry.yaml")
 CASES = Path("qa-ui-auto-tests/cases")
 PREFIX = "TC-UIC-DLG-"
@@ -53,18 +58,21 @@ def dialog_case(entry: dict) -> dict:
     })
     initial = selector("initial") if "initial" in entry else first
     focused = step("assert_focus_on", initial)
+    target = "initial action" if "after_cancel" in entry else "editing field"
     requirement("open", "The entry opens a labelled modal within the viewport and focuses its first control." if initial == first
-                else "The entry opens a labelled modal within the viewport and focuses its editing field.",
+                else f"The entry opens a labelled modal within the viewport and focuses its {target}.",
                 ["UI-DLG-03", "UI-DLG-06"], [opening],
                 [(title, "The modal references the expected title."), (geometry, "All edges fit the viewport."),
                  (focused, "The initial control has focus." if initial != first else "The first control has focus.")])
+    browser_dialog_retention.review_check(entry, opening, step, requirement)
     if initial != first:
         navigation = entry.get("to_first")
         if not navigation or any(key not in ("Tab", "Shift+Tab") for key in navigation):
             raise ValueError(f"{slug} must give the keyboard path from initial focus to its first control")
         actions = [step("press", key) for key in navigation]
         edge = step("assert_focus_on", first)
-        requirement("first-control", "The first control is reachable from the initial editing field.",
+        position = "initial action" if "after_cancel" in entry else "initial editing field"
+        requirement("first-control", f"The first control is reachable from the {position}.",
                     ["UI-DLG-04"], actions, [(edge, "Focus reaches the leading control.")])
 
     back = step("press", "Shift+Tab")
@@ -85,6 +93,7 @@ def dialog_case(entry: dict) -> dict:
                 ["UI-DLG-04", "UI-DLG-07"], [back, forward, close],
                 [(end, "Reverse Tab reaches the last action."), (start, "Forward Tab returns to the first control."),
                  (gone, "The form is closed."), (returned, "The logical opener has focus.")])
+    browser_dialog_retention.cancellation_checks(entry, close, step, requirement)
     step("assert_no_runtime_errors", None)
     return {
         "id": PREFIX + slug, "title": entry["title"], "covers": entry["covers"],
@@ -104,7 +113,12 @@ def dialog_case(entry: dict) -> dict:
 
 
 def sync(registry: Path, cases: Path, check: bool) -> list[str]:
-    entries = yaml.safe_load(registry.read_text(encoding="utf-8"))["dialogs"]
+    data = yaml.safe_load(registry.read_text(encoding="utf-8"))
+    if registry.name == REGISTRY.name or "retired_browser" in data:
+        failures = browser_dialog_retention.verify(registry, data, dialog_case)
+        if failures:
+            return failures
+    entries = data["dialogs"]
     expected = {}
     for entry in entries:
         case = dialog_case(entry)
@@ -119,7 +133,7 @@ def sync(registry: Path, cases: Path, check: bool) -> list[str]:
         if check:
             errors.append(f"Regenerate {path}")
         else:
-            path.write_text(content, encoding="utf-8")
+            path.write_text(content, encoding="utf-8", newline="\n")
     errors.extend(f"Remove unregistered case {path}" for path in sorted(cases.glob(PREFIX + "*.testcase.yaml"))
                   if path not in expected)
     return errors

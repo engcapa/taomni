@@ -9,6 +9,9 @@ import { AppDialogProvider } from "../../lib/appDialogs";
 import type { FileViewerTabInfo } from "../../types";
 import { guardViewerClose, trackModuleDocumentDraft } from "../../lib/openFile/closeGuard";
 import { viewerReadText, viewerStat, viewerWriteText } from "../../lib/viewer";
+import * as viewerApi from "../../lib/viewer";
+import * as runtime from "../../lib/runtime";
+import { offlineHtml } from "../../lib/openFile/offlineHtml";
 vi.mock("../../lib/viewer", async (original) => ({ ...await original<typeof import("../../lib/viewer")>(), viewerStat: vi.fn(), viewerReadText: vi.fn(), viewerWriteText: vi.fn() }));
 const backups = vi.hoisted(() => new Map<string, { entry: { id: string; docId: string; path: string | null; name: string; encoding: string; bom: boolean; eol: string; savedHash: string; updatedAt: number; size: number }; content: string }[]>());
 vi.mock("../../lib/notepad/ipc", () => {
@@ -36,6 +39,26 @@ vi.mock("../../lib/notepad/ipc", () => {
 });
 import { notepadBackupWrite } from "../../lib/notepad/ipc";
 const path = "/viewer.txt";
+it("does not release the last source view while an offline preview still owns its temporary file", async () => {
+  const source = { path: "/temp/copy.htm", source: "remote-temp" as const, readOnlyReason: "copy", kind: "text" as const };
+  const snapshot = vi.spyOn(offlineHtml, "getSnapshot").mockReturnValue({
+    documents: [], activeId: "ref", order: ["ref"], pending: [{
+      ...source, id: "ref", generation: 3, name: "copy.htm",
+    }],
+  });
+  const release = vi.spyOn(useDocumentStore.getState(), "release");
+  try {
+    const mounted = render(<ViewerShell viewer={source} />);
+    await screen.findByTestId("viewer-readonly");
+    mounted.unmount();
+    await Promise.resolve();
+    expect(release).not.toHaveBeenCalledWith(source.path);
+    expect(useDocumentStore.getState().documents[source.path]).toBeDefined();
+  } finally {
+    snapshot.mockRestore();
+    release.mockRestore();
+  }
+});
 const viewer = { path, kind: "text" as const };
 const addViewerTab = (fileViewer: FileViewerTabInfo = viewer) => useAppStore.setState({
   tabs: [{ id: "viewer", type: "file-viewer", fileViewer, title: fileViewer.path, closable: true }], activeTabId: "viewer",
@@ -57,6 +80,45 @@ beforeEach(() => {
 });
 afterEach(async () => { cleanup(); await Promise.resolve(); vi.restoreAllMocks(); });
 describe("shared viewer lifecycle and close guard", () => {
+  it("holds each native temporary HTML source until its own unmount and closes a late hold", async () => {
+    vi.spyOn(runtime, "isTauriRuntime").mockReturnValue(true);
+    const stale = vi.fn().mockResolvedValue(undefined);
+    const current = vi.fn().mockResolvedValue(undefined);
+    let finish!: (resource: { close: typeof stale }) => void;
+    const retain = vi.spyOn(viewerApi, "viewerRetainTempHtml")
+      .mockImplementationOnce(() => new Promise(resolve => { finish = resolve; }))
+      .mockResolvedValueOnce({ close: current });
+    const temp = { ...viewer, path: "/temp/one.htm", source: "remote-temp" as const, readOnlyReason: "copy" };
+    const next = { ...temp, path: "/temp/two.HTML" };
+    const view = render(<ViewerShell viewer={temp} />);
+    expect(retain).toHaveBeenCalledExactlyOnceWith(temp.path);
+    expect(viewerReadText).not.toHaveBeenCalled();
+    expect(screen.queryByTestId("viewer-editor")).toBeNull();
+    view.rerender(<ViewerShell viewer={next} />);
+    await screen.findByTestId("viewer-readonly");
+    expect(retain).toHaveBeenLastCalledWith(next.path);
+    await act(async () => { finish({ close: stale }); });
+    expect(stale).toHaveBeenCalledTimes(1);
+    expect(current).not.toHaveBeenCalled();
+    expect(vi.mocked(viewerReadText).mock.calls.map(([file]) => file)).toEqual([next.path]);
+    view.unmount();
+    await waitFor(() => expect(current).toHaveBeenCalledTimes(1));
+  });
+
+  it("keeps a refused temporary registration out of the reader and leaves local HTML source independent", async () => {
+    vi.spyOn(runtime, "isTauriRuntime").mockReturnValue(true);
+    const retain = vi.spyOn(viewerApi, "viewerRetainTempHtml").mockRejectedValue(new Error("unregistered"));
+    const temp = { ...viewer, path: "/temp/missing.htm", source: "remote-temp" as const, readOnlyReason: "copy" };
+    const view = render(<ViewerShell viewer={temp} />);
+    expect(await screen.findByRole("alert")).not.toHaveTextContent("unregistered");
+    expect(viewerReadText).not.toHaveBeenCalled();
+    const local = { ...viewer, path: "/docs/local.html", source: "local" as const };
+    view.rerender(<ViewerShell viewer={local} />);
+    await screen.findByTestId("viewer-editor");
+    expect(retain).toHaveBeenCalledTimes(1);
+    expect(vi.mocked(viewerReadText).mock.calls.map(([file]) => file)).toEqual([local.path]);
+  });
+
   it("survives StrictMode replay and preserves document while another host remains", async () => {
     const mounted = render(<StrictMode><ViewerShell viewer={viewer} /><ViewerShell viewer={viewer} active={false} /></StrictMode>);
     await waitFor(() => expect(screen.getAllByTestId("viewer-editor")).toHaveLength(2));

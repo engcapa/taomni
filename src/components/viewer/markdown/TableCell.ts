@@ -1,5 +1,5 @@
 import type { EditorView } from "@codemirror/view";
-import { isMailtoHref, isWebLinkHref, openWebLink } from "../../../lib/browser/openWebLink";
+import { isMailtoHref, isWebLinkHref, openWebLink } from "../../../lib/webLinks/openWebLink";
 import { openExternalUrl } from "../../../lib/sftp";
 import { enhanceMarkdown, markdownFragment } from "./markdownRender";
 import type { MarkdownWidgetContext, WidgetEdit } from "./markdownWidgetContext";

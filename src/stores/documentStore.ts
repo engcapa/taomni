@@ -1,4 +1,5 @@
 import { create } from "zustand";
+import { hasEditorHold, holdDocumentEdits } from "./documentEditHold";
 import { classifyFile } from "../lib/openFile/classifyFile";
 import { documentPathKey, isUntitledKey } from "../lib/openFile/pathIdentity";
 import {
@@ -41,6 +42,7 @@ interface DocumentState {
   edit: (path: string, content: string) => void;
   configure: (path: string, options: { encoding?: string; eol?: ViewerEol; bom?: boolean }) => void;
   setEditorReadOnly: (path: string, readOnly: boolean) => void;
+  holdEditor: (path: string) => () => void;
   applyRestoredBackup: (path: string, backup: { content: string; encoding?: string; bom?: boolean; eol?: ViewerEol; savedHash?: string }) => void;
   dismissRecoveryNotice: (path: string) => void;
   rekey: (oldPath: string, newPath: string, ack: ViewerWriteAck, options?: { encoding?: string; bom?: boolean; eol?: ViewerEol; content?: string; preserveDirty?: boolean; skipBackupSync?: boolean }) => void;
@@ -57,7 +59,7 @@ interface DocumentState {
    */
   discardIfVersion: (path: string, editVersion: number) => boolean;
   readChunk: (path: string, offset: number) => Promise<void>;
-  release: (path: string) => void;
+  release: (path: string, options?: { temporaryOwner: "native" }) => void;
   flushDrafts: () => void;
   /** Preserve unsaved buffers before closing. Untitled, oversized and
    * unstorable buffers use native snapshots. Rejects if recovery fails. */
@@ -271,9 +273,13 @@ export const useDocumentStore = create<DocumentState>((set, get) => {
     },
     setEditorReadOnly(path, readOnly) {
       update(path, (document) => {
+        if (hasEditorHold(document)) return document;
         if (document.readOnlyReason) return { ...document, readOnly: true };
         return { ...document, readOnly };
       });
+    },
+    holdEditor(path) {
+      return holdDocumentEdits(change => update(path, change));
     },
     applyRestoredBackup(path, backup) {
       const key = documentPathKey(path);
@@ -511,7 +517,7 @@ export const useDocumentStore = create<DocumentState>((set, get) => {
         if (generations.get(current.key) === generation) update(path, (document) => ({ ...document, loading: false, error: message(error) }));
       }
     },
-    release(path) {
+    release(path, options) {
       const key = documentPathKey(path);
       generations.set(key, (generations.get(key) ?? 0) + 1);
       get().flushDrafts();
@@ -520,7 +526,7 @@ export const useDocumentStore = create<DocumentState>((set, get) => {
       checking.delete(key);
       const current = get().documents[key];
       if (current) lastReleased.set(key, { revision: current.revision, dirty: current.dirty });
-      if (current?.readOnlyReason) void viewerReleaseTemp(path).catch(() => {});
+      if (current?.readOnlyReason && options?.temporaryOwner !== "native") void viewerReleaseTemp(path).catch(() => {});
       // Closing a clean document removes its recovery snapshot so a later
       // external change cannot be shadowed by stale backup content; releasing
       // any document clears in-memory timers, queued writes, and fingerprints.

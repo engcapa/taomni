@@ -1,0 +1,55 @@
+// Linux x86-64 QA only. A pre-CEF parent keeps one pidfd and can wait
+// only for its own new PID namespace's init. No general launch interface.
+#pragma once
+
+#include <cstddef>
+#include <cstdint>
+#include <linux/audit.h>
+#include <linux/filter.h>
+#include <linux/seccomp.h>
+#include <sys/prctl.h>
+#include <sys/syscall.h>
+#include <unistd.h>
+
+#if !defined(__x86_64__) || defined(__ILP32__)
+#error "The QA service guard requires the Linux x86-64 ABI"
+#endif
+
+namespace qa::scope {
+constexpr int kProcess = 3;
+constexpr int kStart = 4;
+
+// Acknowledge a single byte on an anonymous pipe after the filter is
+// installed. close(4) makes this permission permanently unusable. No
+// syscall in this list can subsequently create or obtain a descriptor.
+inline bool filter(pid_t child) {
+  if (child <= 1 || prctl(PR_GET_NO_NEW_PRIVS, 0, 0, 0, 0) != 1) return false;
+  constexpr auto kill = SECCOMP_RET_KILL_PROCESS;
+  constexpr auto allow = SECCOMP_RET_ALLOW;
+  sock_filter rules[] = {
+      BPF_STMT(BPF_LD | BPF_W | BPF_ABS, offsetof(seccomp_data, arch)),
+      BPF_JUMP(BPF_JMP | BPF_JEQ | BPF_K, AUDIT_ARCH_X86_64, 1, 0),
+      BPF_STMT(BPF_RET | BPF_K, kill),
+      BPF_STMT(BPF_LD | BPF_W | BPF_ABS, offsetof(seccomp_data, nr)),
+      BPF_JUMP(BPF_JMP | BPF_JEQ | BPF_K, SYS_exit_group, 0, 1),
+      BPF_STMT(BPF_RET | BPF_K, allow),
+      BPF_JUMP(BPF_JMP | BPF_JEQ | BPF_K, SYS_wait4, 0, 4),
+      BPF_STMT(BPF_LD | BPF_W | BPF_ABS, offsetof(seccomp_data, args[0])),
+      BPF_JUMP(BPF_JMP | BPF_JEQ | BPF_K, static_cast<std::uint32_t>(child), 0, 1),
+      BPF_STMT(BPF_RET | BPF_K, allow),
+      BPF_STMT(BPF_RET | BPF_K, kill),
+      BPF_JUMP(BPF_JMP | BPF_JEQ | BPF_K, SYS_close, 5, 0),
+      BPF_JUMP(BPF_JMP | BPF_JEQ | BPF_K, SYS_write, 0, 7),
+      BPF_STMT(BPF_LD | BPF_W | BPF_ABS, offsetof(seccomp_data, args[2]) + 4),
+      BPF_JUMP(BPF_JMP | BPF_JEQ | BPF_K, 0, 0, 5),
+      BPF_STMT(BPF_LD | BPF_W | BPF_ABS, offsetof(seccomp_data, args[2])),
+      BPF_JUMP(BPF_JMP | BPF_JEQ | BPF_K, 1, 0, 3),
+      BPF_STMT(BPF_LD | BPF_W | BPF_ABS, offsetof(seccomp_data, args[0])),
+      BPF_JUMP(BPF_JMP | BPF_JEQ | BPF_K, kStart, 0, 1),
+      BPF_STMT(BPF_RET | BPF_K, allow),
+      BPF_STMT(BPF_RET | BPF_K, kill),
+  };
+  sock_fprog program{static_cast<unsigned short>(sizeof(rules) / sizeof(*rules)), rules};
+  return syscall(SYS_seccomp, SECCOMP_SET_MODE_FILTER, SECCOMP_FILTER_FLAG_TSYNC, &program) == 0;
+}
+}  // namespace qa::scope

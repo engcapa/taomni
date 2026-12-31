@@ -1,5 +1,7 @@
 import { workspaceDurableCodeDefinition } from "../lib/workspaceFileTarget";
 import type { WorkspacePlatformState } from "./workspacePlatformStore";
+import { enqueuePendingLocalHtml, type PendingLocalHtmlRef } from "../lib/openFile/localHtmlRecovery";
+import { hasLegacyWorkspaceViewer, hideDeferredWorkspacePreviews, migrateLocalViewerTabs } from "./legacyWorkspaceViewers";
 
 export const PLATFORM_WORKSPACES_STORAGE_KEY = "taomni.platformWorkspaces.v1";
 type Metadata = Pick<WorkspacePlatformState, "workspaces" | "activeWorkspaceId" | "createdNodes">;
@@ -7,9 +9,28 @@ type Metadata = Pick<WorkspacePlatformState, "workspaces" | "activeWorkspaceId" 
 let pending: Metadata | null = null;
 let timer: number | null = null;
 let observedStorage: string | null = null;
+let deferredPreviews: PendingLocalHtmlRef[] = [];
 
 export function observeWorkspacePlatformStorage(raw: string | null): void {
   observedStorage = raw;
+  deferredPreviews = [];
+}
+
+function backupWorkspaceViewers(raw: string): boolean {
+  const key = PLATFORM_WORKSPACES_STORAGE_KEY + ".beforeMixedEditors";
+  try {
+    if (!localStorage.getItem(key)) localStorage.setItem(key, raw);
+    return !!localStorage.getItem(key);
+  } catch { return false; }
+}
+
+export function recoverWorkspaceViewers(workspaces: Metadata["workspaces"], raw: string): Metadata["workspaces"] {
+  if (!workspaces.some(hasLegacyWorkspaceViewer)) return workspaces;
+  const deferred = deferredPreviews;
+  const restored = backupWorkspaceViewers(raw) ? workspaces.map(migrateLocalViewerTabs) : workspaces;
+  // The normal conversion kept its input intact wherever storage failed.
+  // Only remove retired previews in memory, keeping all other hosts usable.
+  return restored.map((workspace) => hideDeferredWorkspacePreviews(workspace, deferred));
 }
 
 /** Explicit reloads replace local state, including any queued older snapshot. */
@@ -29,7 +50,17 @@ function flushWorkspacePlatformPersistence(): void {
   try {
     // Another window/import may have replaced storage since our last read.
     // Never overwrite it with an older queued snapshot during page teardown.
-    if (window.localStorage.getItem(PLATFORM_WORKSPACES_STORAGE_KEY) !== observedStorage) return;
+    const original = observedStorage;
+    if (window.localStorage.getItem(PLATFORM_WORKSPACES_STORAGE_KEY) !== original) return;
+    const deferred = deferredPreviews;
+    if (deferred.length) {
+      if (!original || !backupWorkspaceViewers(original) || !enqueuePendingLocalHtml(deferred)) return;
+      // A pending-list notification can synchronously load another profile
+      // or queue a newer set of tabs. Respect both before touching metadata.
+      if (deferredPreviews !== deferred || localStorage.getItem(PLATFORM_WORKSPACES_STORAGE_KEY) !== original) return;
+      deferredPreviews = [];
+      if (pending) return;
+    }
     const serialized = JSON.stringify({
       version: 1,
       workspaces: snapshot.workspaces.map((workspace) => {

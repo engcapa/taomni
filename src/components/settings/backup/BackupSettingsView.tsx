@@ -29,6 +29,6 @@ export function BackupSettingsView(props: BackupSettingsViewProps) {
       <button type="button" className="rounded border border-theme-border px-3 py-2 text-xs text-theme-text" onClick={props.handleSelectRestoreFile}>{t("backupSettings.chooseFile")}</button>
     </section>
     <BackupLocalHistory {...props} />
-    {props.restoreModalOpen && <BackupRestoreDialog key={props.archiveName} {...props} />}
+    {props.restore && <BackupRestoreDialog key={props.restore.review.id} {...props.restore} />}
   </div>;
 }

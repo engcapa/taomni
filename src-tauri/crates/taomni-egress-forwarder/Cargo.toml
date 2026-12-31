@@ -1,0 +1,17 @@
+[package]
+name = "taomni-egress-forwarder"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.94"
+publish = false
+license = "MIT"
+description = "Bounded loopback forwarder for explicitly resolved Taomni egress routes"
+
+[dependencies]
+base64 = "0.22"
+taomni-browser-http1 = { path = "../taomni-browser-http1" }
+taomni-browser-routing = { path = "../taomni-browser-routing" }
+tokio = { version = "1", features = ["io-util", "macros", "net", "rt", "sync", "time"] }
+url = "2"
+uuid = { version = "1", features = ["v4"] }
+zeroize = { version = "1", features = ["zeroize_derive"] }

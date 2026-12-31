@@ -1,4 +1,6 @@
 import * as React from "react";
+import { receiveBrowserLinks } from "./webLinks/browserHandoff";
+import { browserPages } from "./browserPage";
 import * as jsxRuntime from "react/jsx-runtime";
 import { createPortal, flushSync } from "react-dom";
 import { create, createStore, useStore } from "zustand";
@@ -30,6 +32,8 @@ export interface PluginFrontendApi {
   calculatorRateUpdates?: boolean;
   /** Signed modules can request an ordinary GET link, never inspect browser data. */
   openBrowserLink?: (url: string) => Promise<void>;
+  receiveBrowserLinks?: typeof receiveBrowserLinks;
+  openPage?: ReturnType<typeof browserPages>;
   invoke: <T = unknown>(command: string, payload?: unknown, options?: { signal?: AbortSignal }) => Promise<T>;
   deferCleanup?: (command: string, payload?: unknown) => () => void;
   transfer?: PluginBinaryTransfer;
@@ -68,6 +72,7 @@ const TRANSFER_CHUNK_BYTES = 4 * 1024 * 1024;
 
 /** Each mounted tab owns cancellation; callbacks from an old activation fail closed. */
 export function createPluginFrontendApi(slug: string, isCurrent: () => boolean): PluginFrontendApi {
+  const linkLifetime = new AbortController();
   const requests = new Map<string, () => void>();
   const cleanups = new Set<() => void>();
   const transfers = new Set<string>();
@@ -113,13 +118,20 @@ export function createPluginFrontendApi(slug: string, isCurrent: () => boolean):
   return {
     native,
     calculatorRateUpdates: slug === "calculator",
+    ...(slug === "tao-browser" ? {
+      receiveBrowserLinks,
+      ...(native ? { openPage: browserPages(linkLifetime.signal, isCurrent) } : {}),
+    } : {}),
     openBrowserLink: async (url) => {
       if (disposed || !isCurrent()) throw new DOMException("Module activation changed", "AbortError");
-      const {browserRequestOpen,nextBrowserRequestId}=await import("./ipc/browser");
-      const {applyBrowserOpenDisposition}=await import("./browser/openBrowser");
+      const { openWebLink } = await import("./webLinks/openWebLink");
       if (disposed || !isCurrent()) throw new DOMException("Module activation changed", "AbortError");
-      const result=await browserRequestOpen({requestId:nextBrowserRequestId("plugin-link"),source:"signed-module",resource:{kind:"web",url}},{moduleId:`taomni-plugin-${slug}`});
-      if(!disposed&&isCurrent())applyBrowserOpenDisposition(result);
+      const result = await openWebLink({
+        href: url, source: "signed-module", moduleId: `taomni-plugin-${slug}`,
+        isValid: () => !disposed && isCurrent(), signal: linkLifetime.signal,
+      });
+      if (disposed || !isCurrent()) throw new DOMException("Module activation changed", "AbortError");
+      if (!result.ok) throw new Error(result.code);
     },
     transfer,
     invoke: async <T,>(command: string, payload?: unknown, options?: { signal?: AbortSignal }): Promise<T> => {
@@ -157,6 +169,7 @@ export function createPluginFrontendApi(slug: string, isCurrent: () => boolean):
     dispose: () => {
       if (disposed) return;
       disposed = true;
+      linkLifetime.abort();
       for (const abort of requests.values()) abort();
       requests.clear();
       for (const release of cleanups) release();

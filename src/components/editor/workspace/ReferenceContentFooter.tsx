@@ -6,7 +6,7 @@ import {
   webLinkAnchorFromSelection,
   webLinkAnchorFromTarget,
   webLinkMenuPointForAnchor,
-} from "../../../lib/browser/openWebLink";
+} from "../../../lib/webLinks/openWebLink";
 import {
   openExternalDocumentation,
   referenceHrefFromEventTarget,

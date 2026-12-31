@@ -371,14 +371,18 @@ def probe_page(origin: str, nonce: str) -> str:
     )
 
 
-def simple_page(path: str, nonce: str) -> str:
+def simple_page(path: str, nonce: str, *, upgrade: bool = False) -> str:
     title, heading, testid = PAGES[path]
     icon = path.lstrip("/")
+    storage = ""
+    if upgrade and path in ("/one", "/three"):
+        from .browser_upgrade_linux import storage_script
+        storage = storage_script(path, nonce)
     return (
         f'<!doctype html><html><head><meta charset="utf-8"><title>{title}</title>'
         f'<style>{STYLE}</style></head><body data-testid="{testid}" data-nonce="{nonce}">'
         f'<h1 data-testid="browser-site-heading">{heading}</h1>{_icon(icon)}'
-        f'<p style="position:fixed;left:16px;top:90px">Controlled page {path}.</p></body></html>'
+        f'<p style="position:fixed;left:16px;top:90px">Controlled page {path}.</p>{storage}</body></html>'
     )
 
 

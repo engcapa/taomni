@@ -83,6 +83,7 @@ requires_plugin:
   TC-CALC-005: calculator
   TC-CALC-006: calculator
   TC-FILE-OPEN-049: mail
+  TC-BV2-OFFLINE-MAIL-001: mail
   TC-MODULES-102: mfa
   TC-TAOFFICE-033: taoffice-pdf
   TC-TAOFFICE-034: taoffice-pdf
@@ -246,6 +247,30 @@ requires_plugin:
 # the strict report would count as failures. Export the variables locally (or
 # in a dedicated job) to select and execute these cases.
 opt_in:
+  browser_cef_surface:
+    env: [TAOMNI_QA_CEF_SURFACE]
+    reason: Requires a supervised signed offline CEF surface and a private single-use pairing file outside reports.
+  browser_cef_windows:
+    env: [TAOMNI_QA_CEF_WINDOWS]
+    reason: Requires an independently authorized signed Windows CEF OSR run with matching source, controller and frame evidence.
+  browser_cef_windows_ac:
+    env: [TAOMNI_QA_CEF_WINDOWS_AC]
+    reason: Requires a separate signed Windows CEF 158 OSR comparison using a verified standard AppContainer.
+  browser_cef_windows_engine:
+    env: [TAOMNI_QA_CEF_WINDOWS_ENGINE]
+    reason: Requires independently supervised signed CEF 158 direct and proxy engine receipts on isolated Windows.
+  browser_cef_sdk:
+    env: [TAOMNI_QA_CEF_SDK]
+    reason: Requires matching signed Linux x86_64 SDK and cold-switch evidence for the current QA release. Neither control qualifies the ordinary engine.
+  browser_cef_linux:
+    env: [TAOMNI_QA_CEF_LINUX]
+    reason: Requires pinned Linux x86_64 signed CEF QA runs matching the current sources, an isolated X11 QA release and private Linux mounts. TC-BV2-011 also binds both desktop recoveries to that release.
+  browser_pre_v2:
+    env: [TAOMNI_QA_BROWSER_PRE_V2]
+    reason: Requires a clean 36fd55db9 checkout with its verified QA release and private windows on Windows or Linux X11. Linux needs bwrap and an isolated loopback-only network.
+  browser_v0613:
+    env: [TAOMNI_QA_BROWSER_V0613]
+    reason: Requires a clean v0.6.13 checkout with its verified QA release on Windows or Linux X11. Linux needs bwrap and an isolated loopback-only network.
   taoffice_craft:
     env: [TAOFFICE_CRAFT_ARCHIVES]
     reason: The signed module must be built with the pinned local Craft web release.
@@ -265,8 +290,8 @@ cases:
 - TC-SURFACE-003
 - TC-SURFACE-004
 - TC-UIC-DLG-terminal-links
-- TC-UIC-DLG-browser-identity
-- TC-UIC-DLG-browser-retire-identity
+- TC-UIC-DLG-core-quick-link
+- TC-UIC-DLG-core-html-draft-close
 - TC-PANELS-001
 - TC-PANELS-002
 - TC-GIT-WORKTREES-001
@@ -1637,6 +1662,66 @@ cases:
 - TC-BROWSER-076
 - TC-BROWSER-077
 - TC-BROWSER-078
+- TC-BV2-001
+- TC-BV2-002
+- TC-BV2-003
+- TC-BV2-RESTART-MFA-001
+- TC-BV2-004
+- TC-BV2-APP-PROXY-001
+- TC-BV2-APP-PROXY-002
+- TC-BV2-APP-PROXY-003
+- TC-BV2-005
+- TC-BV2-006
+- TC-BV2-RESTORE-001
+- TC-BV2-OFFLINE-001
+- TC-BV2-OFFLINE-CLOSE-001
+- TC-BV2-OFFLINE-RETURN-001
+- TC-BV2-OFFLINE-EXIT-001
+- TC-BV2-OFFLINE-EXPLORER-001
+- TC-BV2-OFFLINE-FILE-001
+- TC-BV2-OFFLINE-LOCK-001
+- TC-BV2-OFFLINE-LOCK-002
+- TC-BV2-OFFLINE-MAIN-001
+- TC-BV2-OFFLINE-NAV-001
+- TC-BV2-OFFLINE-PASTE-001
+- TC-BV2-OFFLINE-PICK-001
+- TC-BV2-OFFLINE-PICK-002
+- TC-BV2-OFFLINE-MAIL-001
+- TC-BV2-OFFLINE-MAIL-002
+- TC-BV2-OFFLINE-MAIL-003
+- TC-BV2-OFFLINE-SFTP-001
+- TC-BV2-OFFLINE-TEMP-001
+- TC-BV2-OFFLINE-TEMP-002
+- TC-BV2-OFFLINE-RESTART-001
+- TC-BV2-007
+- TC-BV2-008
+- TC-BV2-009
+- TC-BV2-010
+- TC-BV2-011
+- TC-BV2-SDK-001
+- TC-BV2-WIN-001
+- TC-BV2-WIN-002
+- TC-BV2-WIN-003
+- TC-BV2-012
+- TC-BV2-018
+- TC-BV2-021
+- TC-BV2-SETTINGS-STATE-001
+- TC-BV2-027
+- TC-BV2-AGENT-OFF-001
+- TC-BV2-LINK-001
+- TC-BV2-LINK-MARKDOWN-001
+- TC-BV2-LINK-TERMINAL-001
+- TC-BV2-LINK-STATE-001
+- TC-BV2-LINK-MAIL-001
+- TC-BV2-DRAFT-001
+- TC-BV2-DRAFT-002
+- TC-BV2-SESSION-001
+- TC-BV2-SESSION-002
+- TC-BV2-TRANSFER-001
+- TC-BV2-UPGRADE-001
+- TC-BV2-UPGRADE-002
+- TC-BV2-WORKSPACE-001
+- TC-BV2-WORKSPACE-002
 - TC-BROWSER-033
 - TC-TERM-LINKS-002
 - TC-TERM-LINKS-003
@@ -1646,7 +1731,9 @@ cases:
 - TC-SESSION-CREATE-001
 - TC-SESSION-CREATE-002
 - TC-BROWSER-017
-- TC-UIC-DLG-browser-data-clear
+- TC-UIC-DLG-core-html-preference-reset
 - TC-UIC-DLG-browser-local-proxy
-- TC-UIC-DLG-browser-proxy
-- TC-UIC-DLG-browser-search-template
+- TC-UIC-DLG-bv2-proxy-editor
+- TC-UIC-041-core-proxy-editing
+- TC-UIC-DLG-core-html-external-link
+- TC-UIC-DLG-core-web-link-reset

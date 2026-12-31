@@ -22,10 +22,12 @@ from .steps import StepError
 
 TABS_JS = r"""
 (() => {
-  const strip = document.querySelector('[data-testid="browser-tab-strip"]');
-  const detached = document.querySelector('[data-testid="browser-window"]');
-  const workspace = document.querySelector('[data-testid="browser-workspace"]');
-  const rows = Array.from(document.querySelectorAll('[data-testid="browser-tab"]'));
+  const strip = document.querySelector('[data-testid="browser-tab-strip"], [data-testid="html-document-tabs"]');
+  const detached = document.querySelector('[data-testid="browser-window"], [data-testid="html-preview-window"]');
+  const workspace = document.querySelector('[data-testid="browser-workspace"], [data-testid="html-document-workspace"]');
+  // Keep both surfaces in DOM order. Falling back to just one of them could
+  // hide a duplicate owner when a migration accidentally mounts both.
+  const rows = Array.from(document.querySelectorAll('[data-testid="browser-tab"], [data-testid="html-document-tab"]'));
   return {
     surface: {
       detached: !!detached,
@@ -35,7 +37,7 @@ TABS_JS = r"""
       workspaceStatus: workspace ? (workspace.getAttribute('data-status') || '') : '',
     },
     tabs: rows.map((el, index) => {
-      const titleEl = el.querySelector('[data-testid="browser-tab-title"]');
+      const titleEl = el.querySelector('[data-testid="browser-tab-title"], [data-testid="html-document-title"]');
       const dataset = {};
       for (const [key, value] of Object.entries(el.dataset || {})) {
         dataset[key] = value == null ? '' : String(value);

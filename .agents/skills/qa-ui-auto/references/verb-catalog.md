@@ -109,9 +109,22 @@ activation is still sent exactly once and all original frame budgets apply.
 | `goto` | same as `open` | Alias. |
 | `reload_window` | `null` or `{ready_selector}` | Browser/native: reload the current document and retain application storage. Supply the owning route’s selector for a detached window. Use this for store recovery; native `open` only acknowledges the already-launched app. This does not restart the OS process. |
 | `module_execution_probe` | `{phase: block\|rejected\|restore\|recovered}` | GitHub Linux native only, with `module_signed_archive,module_execution`. `block`/`restore` apply/remove an owned noexec bind mount on exactly the installed hello version; teardown removes any remaining fixture mount. Observations require the actual kernel flag, stable permission-denied IPC/advice, unchanged signed bytes/active version/data, and successful real-host reads/writes plus writer lease after recovery. YAML selects no paths or commands. It does not establish deb/rpm/AppImage installed-location compatibility. |
+| `assert_html_sftp_reads` | `1`, `2` | Native TC-BV2-OFFLINE-SFTP-001 only. Check the exact number of opens and complete read ranges reported by the case's in-memory SFTP endpoint. No external SSH host is needed. |
+| `assert_html_local_assets` | `open`, `return`, `workspace`, `before-save`, `after-save`, `detached`, `explorer`, `refreshed`, `cancelled`, `reopened` | TC-BV2-OFFLINE-NAV-001, TC-BV2-005, TC-BV2-TRANSFER-001, TC-BROWSER-070/071 and TC-FILE-OPEN-005 only. Verify opaque frame geometry and actual CSS, PNG and SVG pixels in the owning WebView. The workspace and Explorer reports require one live loopback control and zero preview requests. Saving or refreshing advances the same owner. Cancellation keeps its generation. Reopening after close requires a new owner and later generation. Never read the opaque document or log a capability URL. |
+| `assert_html_offline_policy` | null | TC-BROWSER-071 Native only. Verify that the selected, unmodified report rejects four retired grant fields through real Core IPC. Check the same tab, generation, path and preview remain current. Only verdicts leave the WebView. |
+| `assert_cancelled_local_grant` | null | TC-BV2-005 only. Issue two distinct Core workspace grants for the fixture report, cancel each twice and check the exact stale-owner rejection before expiry. The retired issuer and open commands are independently rejected by TC-BV2-009. No supplied commands, paths or tokens. Both modes verify Core offline cancellation, denied extra authority, wrong instance/request, replay, stable reuse, reload rotation, stale close rejection, revocation of grants predating reload or close, fresh reopening and final cleanup. Native uses the actual main window IPC and token root. Browser also drives the typed owner and checks the VFS report, embedded CSS and PNG, offline CSP, replacement and cleanup. The WebView returns only boolean outcomes. |
+| `assert_browser_profile_upgrade` | `startup` or `restart` | Windows and Linux X11 Native TC-BV2-UPGRADE-001/002 only. Linux needs an isolated loopback-only network, bwrap and WebKitWebDriver. A private PID namespace contains each writer. The two pre-V2 pages must prove independent writable local storage on their shared origin. Require an independent clean QA Release from TAOMNI_QA_BROWSER_V0613 or TAOMNI_QA_BROWSER_PRE_V2. The writer saves document choices, edits a draft and visits the controlled origin. The latter also opens and releases a real private session. On first candidate startup require staged evidence only and inspect the new ZIP, manifest and SQLite hot copy for excluded legacy rows, staged evidence and the portable member. The first restart must commit revision 1. The second must preserve the explicit Core change at revision 2. Check distinct driver-owned processes, ordinary identity and private cleanup, history, key, requests, plugin absence, WebView2 or WebKitGTK processes, mapped images and descendant samples. The three candidate records are `upgrade-startup.json`, `upgrade-restart.json` and `upgrade-restart-2.json`. No caller supplies a path, URL or script. |
+| `prepare_browser_core_route` | `hash`, `query`, then `clean` | TC-BV2-009 with `reset_db`, `browser_core_only` and `browser_site` in that order. Stage one fixed retired detached URL in the current QA main window before `reload_window`. The old activeSideTab was transient, so the case models it as stale history metadata. Only Browser carries an inert previous preview group. The case cannot choose a URL, window ID, script or data directory. |
+| `assert_browser_core_only` | `startup`, `after-hash`, `after-query`, `after-clean`, `finished` | TC-BV2-009, Browser and Windows/Linux Native. Check a fresh Home document, no online surface and a silent loopback receiver. Require the reviewed 48 handlers and two handoff handlers to be absent from registration before fixed empty IPC attempts can run. At startup and finish require exact command-not-found responses for a control and all 50 names. Native additionally checks the QA source and binary identity, isolated marker, application resources, owned windows, mapped images and process tree at observation times. Receipts in `core-only-*.json` cannot rule out transient child processes. |
+| `assert_cef_surface` | Native `pair`, `notes`, `input`, `reading`, `second`, `restored` | TC-BV2-012 only. Consume a one-time pairing code from the isolated runner. Check the active tab, committed alias and actual canvas pixels including typed text. |
+| `assert_windows_cef_prototype` | Windows x64 Native `startup`, `restart`, `osr` | TC-BV2-WIN-001 uses `reset_db`, `browser_cef_windows` and `TAOMNI_QA_CEF_WINDOWS`. Check the Core owner and retained marker across restart. Reconcile one externally authorized signed OSR launch, three independent pixel buffers, CEF input and teardown. |
+| `assert_linux_cef_prototype` | Linux x86_64 Native `startup`, `restart`, then `package` (TC-BV2-010) or `engine` (TC-BV2-011). | Requires `reset_db`, `browser_cef_linux` and `TAOMNI_QA_CEF_LINUX`. Binds the actual isolated app, mapped WebKitGTK images and retained marker across a real restart. Reconciles the independently recorded signed Linux experiments against the current installer and observer sources. Package runs fresh volume controls. Engine requires separate matrix and desktop pins, the current QA binary, both reopenings and complete private service checks. Missing X11 mappings fail either case. TC-BV2-SDK-001 instead uses `reset_db`, `browser_cef_sdk`, `TAOMNI_QA_CEF_SDK` and final phase `sdk` to verify an explicit same-window open after normal closure, both isolated SDK recoveries and a separate signed cold switch against this release. Blank sessions never replace admission, display or supervision evidence. No program or URL comes from the case. |
+| `assert_browser_residue` | `startup` or `restart` for Native TC-BV2-001. Windows and Linux Native TC-BV2-AGENT-OFF-001 accepts only `before-agent` and `after-agent`. | The two Agent phases also bind the isolated executable, compare its TCP listeners and check for unexpected windows, mapped CEF images or owned CEF children. The snapshots cannot exclude a transient process. The browser_residue fixture creates inert files in an empty, isolated QA module directory. A fixed read-only plugin_list call must return a disabled, entry-free placeholder for tao-browser. Check the original three file digests and the exact directory tree. Save residue-before.json and one redacted receipt per phase. This case does not install a legacy release. |
 | `assert_vnc_key_helper` | `running` or `disabled` | GitHub Windows native, `TC-MODULES-055` with `module_signed_vnc_archive`. Match the installed host and helper to the signed package and check the core, host and helper ancestry in the Win32 process table. After disable, require both children to exit and the original core to stay alive. Save process identities and hashes in `vnc-key-helper-*.json`. |
 | `assert_signed_mfa_lifecycle` | Phase from the schema | Native `TC-MODULES-103`. Observe the installed signed version, process lineage and replacement, writer lease, and the original account and counter in the module SQLite store. Writes `signed-mfa-lifecycle.jsonl`. |
 | `assert_signed_module_lifecycle` | `{slug, phase}` | Native `TC-MODULES-107`–`115`. Observe signed module versions, desktop and host process identities, writer leases, and retained data across updates, handshake recovery, rollback, and uninstall. The remote desktop cases also record VNC connections, RDP certificate pins, or server listener and daemon state. Writes `signed-<slug>-lifecycle.jsonl`. |
+| `replace_reviewed_backup` | `null` | Native TC-BV2-006. Verify the dialog shows the case-owned mixed copy and the exact filename has been entered. Check both source digests, then atomically replace only that disposable copy with an identity-only ZIP. No path, SQL or script argument is accepted. |
+| `assert_document_policy_restore` | `before`, `cancelled`, `restored`, `previewed` | Native TC-BV2-006. Compare the profile generation, staged evidence, SQLite policy, unrelated sentinel and original archive digests. `replace_reviewed_backup` records `before-replace` internally. Standalone verification must preserve the current profile and session without staging. Only mixed restore may advance the generation. Reject any Browser import or raw bookmark. Record the five observations in `core-document-restore.jsonl`. No caller-supplied paths or SQL. |
 | `assert_signed_mfa_backup` | Phase from the schema (`initial`, `archive`, `ready`, `restored`, `reopened`) | Native `TC-MODULES-104/105/106`. Verify signed MFA package hashes, writer lease, live host ownership, v2 ZIP pairing (`databases/vault.db` + `plugins/mfa/data/mfa.db` without legacy `mfa.db`), automatic relaunch process replacement, retained locator/bytes, and restored HOTP continuity. Writes `signed-mfa-backup.jsonl`. |
 | `assert_signed_mail_host` | `idle`, `folder-tree`, `folder-changes`, `running`, `imap-search`, `imap-flags`, `imap-source`, `imap-delivery`, `pop3-delivery`, `pop3-sync`, `pop3-saved`, `pop3-reopened`, `pop3-retained`, `archive-published`, `archive-cleaned`, `cache-cleared`, `outbox-queued`, `outbox-retained`, `outbox-sent`, `responses`, `contact-saved`, `contact-retained`, `contact-deleted`, `attachment-saved`, `attachment-reopened`, `disabled`, or `{phase: imap-prefetch, subject_prefix, count}` | GitHub native, Mail cases with `module_signed_mail_archive`. Match the installed host to its signed package and record the Mail writer lease. The POP3 phases verify UIDLs and original bytes in the module database during sync and after disable. The archive phases verify the signed commands for scan state, publication, cleanup and cache clearing. The `imap-account-created` and `imap-account-synced` phases verify the receipt and module database for a newly saved account, and verify sync leaves a single live copy. The Outbox checks the same SQLite draft through module disable and delivery. Address-book phases trace the same contact UID in the module database through disable, reopen and deletion. The attachment phases verify module-owned bytes and the IMAP fetch count across two viewer opens. The responses phase matches the two SMTP envelopes and message bodies to the selected invitation and IMAP receipt request. The prefetch assertion adds the matching fixture requests over one IMAP connection to `signed-mail-*.json`. |
 | `assert_signed_redirector_bridge` | `pending` or `disabled` | Hosted macOS native. Observe the installed signed host and bridge, upstream launcher, both private sockets, journal and writer lease while the original desktop stays open. |
@@ -134,8 +147,10 @@ activation is still sent exactly once and all original frame budgets apply.
 | `browser_confirm_generic_leave` | `switch` or `close` | Windows and macOS require a single generic warning for this browser_site loopback origin and the declared intent. Linux probes beforeunload directly. |
 | `browser_complete_route` | `custom` or `app` | Native only. For the two registered TC-BROWSER-006 edits, WebView2 requires its controlled rebuild review. macOS WKWebView must show one source-bound rebuild review for the original live view and requested mode; act only on that exact app presentation. WebKitGTK applies a complete live route without a destructive warning. A missing required review, unexpected warning, stale dialog, or unsettled preference fails. Subsequent original fixture traffic is a separate requirement. |
 | `native_restart_app` | `null`, `{macos_browser_exit_count: N}` for exactly N controlled origins on macOS, `{expect_exit_confirmation: {title, message, confirm_label}}`, `{preserve_dirty_drafts: true}`, `{expect_generic_browser_leave: true}` for controlled Windows/macOS browser_site exit warnings, or `{verify_mode_lease: true}` | Native only. Uses the production window close path, waits for normal application/storage shutdown and released driver ports, then restarts the run-owned QA application with the same isolated profile. Does not reset fixtures/reseed storage, delete tabs, reload or use kill as successful shutdown. `null` preserves existing behavior: any confirmation fails. `expect_exit_confirmation` requires one newly opened visible dialog matching the exact title, message and confirm-button label, with one visible enabled confirm button, then calls `session.click` once on `[data-testid="confirm-dialog"] [data-testid="confirm-dialog-confirm"]`. `preserve_dirty_drafts` explicitly approves one visible `[data-testid="viewer-close-dialog"]` by clicking its `[data-testid="viewer-close-keep-draft"]` action, preserving recovery drafts without writing disk bytes. Missing, pre-existing, mismatched, intercepted or additional prompts fail; uncertain input is never replayed or replaced by a synthetic click. `native-application-restarts.jsonl` retains expected/observed dialog, click attempt/request/error, verified closure, normal shutdown and before/after session ids (macOS has a constant protocol id and requires a different owned process PID instead). `verify_mode_lease` is used by TC-MODULES-009. Between desktop sessions it starts the headless entry on the run-owned profile, verifies that a competing desktop exits with the mode lease error, and retains `headless-mode-lease.json`. The original case deadline remains active; WebView input is not physical OS pointer proof. |
+| `assert_offline_lifecycle_authority` | `main` or `detached` | TC-BV2-OFFLINE-RESTART-001 only on Windows, Linux X11 or a private GNOME Wayland Native desktop. Require a real dirty report. On Linux the initial main document can have the exact URL `tauri://localhost` without a trailing slash. Still require the top window, the expected label and the same active dirty tab before each IPC. Send a fixed invalid operation to exit, restart and MFA restart. Require stale approval in main. Also pass an unissued download ID to the exit installer and require resource refusal. The detached editor must receive owner denial for all four calls. Verify the same draft, owner and source digest and save only the outcomes. |
+| `native_restart_app` with `discard_offline_report` | `{discard_offline_report: main\|detached, expect_exit_confirmation: {title, message, confirm_label}}` | TC-BV2-OFFLINE-RESTART-001 only on Windows, Linux X11 or a private GNOME Wayland Native desktop. Check the unique dirty fixture report, expected original window, tab ID and draft marker. Require a new single-document exit dialog and click its enabled Discard changes action once. Verify retained recovery data at the final application confirmation, normal app and WebView2 root exits on Windows and the new session. X11 requires two unique matches between the main client bounds and the verified application. On Wayland require the job-owned Mutter desktop without X11, the same profile, stable native window identities, process identities, main title, client size, focus and hit-tested close control twice before clicking the main titlebar once. On both Linux paths wait for the app and its WebKit storage processes before relaunch. No free-form path or action is accepted. |
 | `wait` | seconds (number or `"3s"`) | Hard sleep; use sparingly. |
-| `switch_window` | `{selector, timeout_sec?, close_with?}` | Browser/native. Enumerates real app-created pages/WebViews and selects the one containing the CSS selector. Optional `close_with` clicks a control once in the source window and requires that window to disappear before selecting the target; a native `no such window` response is accepted only with this observed closure. Never creates a synthetic window or replays an uncertain click. |
+| `switch_window` | `{selector, timeout_sec?, close_with?, activate_wayland?}` | Browser/native. Enumerates real app-created pages/WebViews and selects the one containing the CSS selector. On native Wayland only, optional `activate_wayland: true` brings the selected window to the foreground through the private Mutter broker and rechecks its handle and selector. Use only for a deliberate user switch. Never use it to prove automatic focus. Optional `close_with` clicks a control once in the source window and requires that window to disappear before selecting the target; a native `no such window` response is accepted only with this observed closure. Never creates a synthetic window or replays an uncertain click. |
 | `wait_for` | selector string **or** `{selector, timeout_sec?, state?}` | `state` ∈ `attached/detached/visible/hidden`, default `visible`. |
 
 `wait_for.timeout_sec` supports 0.5–300 seconds for observable long-running work (for example PDF performance baselines); it never resets or extends the case wall-clock budget.
@@ -207,7 +222,7 @@ activation is still sent exactly once and all original frame budgets apply.
 | Verb | Args | Notes |
 |------|------|-------|
 | `assert_visible` | selector | Browser/native. Waits for a nonzero layout box and visible CSS visibility; attachment alone is insufficient. |
-| `assert_file_open_bytes` | `{path?\|selector?, remember?, equals?\|sha256?\|absent?, timeout_sec?}` | Browser/native. Requires `file_open_files`; exact UTF-8/SHA256/absence read-only oracle confined to its root or a DOM-observed controlled viewer temp. `remember` retains that observed path for post-close absence. Browser reads IndexedDB VFS; native independently reads host bytes, never viewer IPC. Retains file-open-byte-observations.jsonl. |
+| `assert_file_open_bytes` | `{path?\|selector?, remember?, same_path_as?, equals?\|sha256?\|absent?, timeout_sec?}` | Browser/native. Requires `file_open_files`; exact UTF-8/SHA256/absence read-only oracle confined to its root or a DOM-observed controlled viewer temp. `remember` retains that observed path for post-close absence. `same_path_as` requires a fresh selector observation matching an earlier label before comparing live bytes. Browser reads IndexedDB VFS; native independently reads host bytes, never viewer IPC. Retains file-open-byte-observations.jsonl. |
 | `replace_preview_file_fixture` | `{file, copy_from}` | Browser only. Replaces an existing file with the exact bytes of another file seeded by `file_open_files` in the same VFS fixture. Models a separate write while an editor holds the original revision. |
 | `assert_craft_ribbon` | `wordcraft\|gridcraft\|deckcraft` | Browser only. Clicks live ribbon tabs, opens File via the compact menu and checks the default New and Open requests at the sandbox boundary. |
 | `assert_wordcraft_view` | `editor\|file\|view-tab\|layout-tab\|home-tab\|review-tab\|reading\|landscape` | Browser only. Reads the active sandboxed WordCraft view and page geometry after input. |
@@ -232,6 +247,7 @@ activation is still sent exactly once and all original frame budgets apply.
 | `click_deckcraft_gallery` | `{kind: transition\|animation\|layout\|shape, target}` | Browser only. Clicks a visible DeckCraft ribbon gallery item (transition, animation, slide layout, or shape tool) and confirms the UI state changed. |
 | `drag_deckcraft_slide` | `{from_x_pt, from_y_pt, to_x_pt, to_y_pt}` | Browser only. Drags across the active DeckCraft slide in slide points using Playwright mouse events. |
 | `choose_deckcraft_file` | `{path}` | Browser only. Presses Enter on the active DeckCraft file-pick command and supplies the local file to Playwright's browser file chooser. |
+| `choose_session_export` | `{trigger, step}` | Browser only. Click a session import menu entry and give the real chooser the verified CSV or Taomni JSON download from the specified earlier `assert_download` step in the same case. Reject missing or changed bytes. |
 | `assert_download` | `{trigger, filename, contains?: string[], artifact?: export kind, office?: {xml?, attributes?, slide_count?, slides?}}` | Browser only. Clicks the real export control once, waits for an actual Playwright download, retains the file, asserts filename/nonempty/required bytes and records SHA256. `office` applies the XML and slide checks from `assert_office_package` to the downloaded bytes. Optional `artifact` checks include PDF/Word media quality, the edited Visio PDF page and editable diagrams.net geometry. |
 | `assert_no_runtime_errors` | `null` | Browser/native, all platforms. Fails on uncaught exceptions, unhandled promise rejections, the production React root error diagnostic or `[data-testid="app-crash"]`. Ordinary console warnings and handled service errors remain diagnostic. Browser observations span the case including reloads; native observes the current document, so place a checkpoint before and after reload/navigation. Missing monitoring fails. Saves raw observations in `runtime-errors.jsonl` before asserting, including failures. Does not establish OS process survival by itself; retain functional postconditions and native lifecycle assertions. |
 | `assert_not_visible` | selector | Browser/native. Waits until hidden or absent, including mounted nodes with `display:none` or `visibility:hidden`. Use `wait_for` with `state: detached` when DOM removal is required. |
@@ -283,6 +299,10 @@ sends one actual OS Ctrl+V (Linux/Windows) or Cmd+V (macOS) to the exact QA
 executable. Uses X11/Mutter/Win32 input/System Events; permissions/ambiguous
 ownership fail, with no synthetic ClipboardEvent fallback. Seed the real OS
 clipboard with `host_clipboard` first and assert content/disk afterwards.
+On X11 when the window manager explicitly lacks `_NET_CLIENT_LIST_STACKING`,
+only an already active managed window is eligible. Check its XID, PID and
+exact QA executable again after keyboard focus. A missing or ambiguous
+foreground window, malformed list or change of owner aborts input.
 
 `native_copy: {selector}` uses the same focused window and delivers Ctrl+C
 or Cmd+C. Pair it with `native_paste` to verify a system clipboard round trip.
@@ -315,12 +335,15 @@ AXWebArea/CoreGraphics OS click is used; accessibility/screen permissions and
 ambiguous ownership fail with no synthetic fallback. Other native platforms use
 W3C input; browser uses Playwright mouse. No parent handler or state mutation.
 
-`click_in_frame: {frame, selector, point?, macos_point?}` delivers one trusted pointer click
+`click_in_frame: {frame, selector, point?, macos_point?, windows_point?}` delivers one trusted pointer click
 into a cross-origin local-HTML frame. Browser mode uses Playwright's frame
 locator. Native uses the fixture-known frame-relative `point` because the
 host cannot read an opaque frame. On macOS use `macos_point` when supplied for WebKit font metrics. For the local HTML frame, verify
 its sandbox, geometry and hit target before dispatching one CoreGraphics
-click in the QA application's WebArea. Other native targets use W3C input.
+click in the QA application's WebArea. Windows uses `windows_point` when supplied,
+checks the same sandbox, source and visible hit point twice, and sends one W3C
+viewport gesture. The receipt omits the private source URL. Other native targets
+use W3C input. In every mode require an observable postcondition after the click.
 
 `assert_regular_store_continuity: record|compare` (TC-BROWSER-010, native) samples
 only the application's one reset regular identity directory before and after normal
@@ -417,7 +440,9 @@ periodic/stream/WebSocket stop checks. Browser mode rejects this verb.
 {label?, count?, kinds?, phases?, phase_counts?, kind_counts?, active_index?,
 active_kind?, active_title_contains?, unique_ids?, same_ids_as?,
 preserve_ids_from?, same_active_as?, surface_detached?, timeout_sec?}` observe
-the active window's browser chrome tab set in both modes
+the active window's combined browser and offline HTML document tabs in both modes.
+The observer includes every `browser-tab` and `html-document-tab` in DOM order,
+so simultaneous owners remain visible during migration. It records both surfaces
 (`browser-tab-snapshots.jsonl`: ordered `data-tab-id`, `kind`, `phase`, active,
 pinned, title and raw `data-*` attributes). `same_ids_as` requires the exact
 previous ID order; `preserve_ids_from` requires an earlier snapshot's IDs to
@@ -428,16 +453,35 @@ origin-request or OS-input proof, and the preceding `switch_window` selects
 which window is observed.
 
 `assert_browser_requests: {path?|url_contains?, count|at_least|at_most,
-timeout_sec?}` is cross-mode: browser reads the stub's request projection
-(`window.__taomniBrowserQa.requests`), native reads controlled-origin requests.
-It is a projection/count check, never proof of real identity, proxy attribution
-or OS timing.
+timeout_sec?}` reads controlled-origin requests in Native. TC-BV2-008
+in Browser compares actual request attempts from its Playwright context
+against the loopback listener. A fixed HEAD control must reach both before
+the file workflow and after every observation. Any document traffic, lost
+context, missing control or changed listener evidence fails. Historical
+online cases retain the old `window.__taomniBrowserQa.requests` projection
+on the reference build. These checks do not verify a native identity,
+proxy attribution or OS timing.
 
 `assert_file_absent: {path, timeout_sec?}` / `assert_file_not_contains:
 {path, contains, timeout_sec?}` are host-file negative assertions. Browser mode
 confines `path` to the run's report root (fixture logs/markers); native reads
 the real fixture path. `assert_file_not_contains` tolerates an existing file
 whose body lacks the marker. Neither proves a native disk effect by itself.
+
+`assert_html_network: {state: offline-<phase>}` requires the current
+`html_network_test` and the registered phase order. Both cases use ready
+before the Explorer directory is opened. The runner records the five control
+GETs and any earlier app-proxy CONNECT refusals on port 443. Any event after
+that marker fails the observation, including a refused tunnel. TC-FILE-OPEN-009 uses
+default, next, back, forward, custom, none, invalid, security, slow, closed
+and reopened. TC-FILE-OPEN-010 uses default, first-button, second-button,
+cancelled, escaped, scripts, preference, scripts-cancel and closed. Each
+observation verifies the isolated listener controls, file digests, author
+script inactivity, local document generation, external dispatch counters
+and zero preview requests for at least 1100 ms. Native runs also sample
+three rendered blocks in a WebView-only screenshot and require a real
+file boundary. No test grants the retired network permission. The saved
+`html-offline-<phase>.json` excludes preview URLs and bearer tokens.
 
 `assert_html_network: {state: blocked|app|custom|none|invalid|slow-started|cancelled|external-cancelled|scripts-off}`
 reads independent loopback origin/proxy logs and passively observed transport/
@@ -700,6 +744,15 @@ logs request payloads or replays input. Native language observations also retain
 file-read callback times in `fileReads`, separate from SDK/LSP invocation counts;
 file contents are excluded. These passive diagnostics do not change any budget.
 
+`linux_workspace_html_read: hold|pending|release|settled` is Linux Native only, with
+`workspace_html_lease` and the existing forwarding observer. It accepts no file name.
+A private helper takes a temporary kernel lease on the single report-owned
+`Documents/page.html`. After a real open attempt, `pending` requires both a
+kernel notification and a pending Tauri read. `release` requires that the next
+read succeeded while the first was still held. `settled` requires both original
+callbacks, no duplicate read and the unchanged original file. Teardown closes
+the helper on failure. Missing leases or transport evidence fail the case.
+
 `observe_language_startup: null` installs a forwarding-only observer. Browser
 observation wraps the stub registry's invoke method. Native observation keeps
 Tauri's read-only invoke unchanged, forwards the original custom-protocol fetch
@@ -791,13 +844,19 @@ Native only (Linux/Windows/macOS): `{folder?: INBOX, size_delta?: 0, empty_newes
 
 ### `mobile_service_probe` (native)
 
-`mobile_service_probe: desktop-remote` (TC-MOBILE-021, Linux/Windows) pairs
-against the real isolated listener, confirms screen capture returns 403 until
-enabled via Settings, opens a local HTTP target page in the managed Tauri
-browser window (`tauri:mobile-remote-browser`), clicks the Settings screen
-capture opt-in, verifies PNG captures, delivers OS text/Enter/Backspace input
-into the target window DOM, and drives the embedded Mobile Web `#/desktop` view
-at phone dimensions.
+`mobile_service_probe: desktop-browser-retired` (TC-BROWSER-033) uses the isolated
+listener with screen capture still off. An anonymous request must return 401.
+The paired POST returns the exact HTTP 410 error without a window or storage
+capability. A stale input ID returns 404, the screen stays blocked, and the
+controlled target must see zero requests throughout the observation.
+
+`mobile_service_probe: desktop-remote` (TC-MOBILE-021) also checks the retired
+endpoint after opt-in. Before opt-in it verifies OS text, Enter and Backspace
+in the isolated Settings draft without saving. After opt-in it decodes two
+PNGs in memory and drives the embedded Mobile Web phone view. A passive
+listener checks trusted input events and exact edits at the same destination.
+The receipt stores counts only. Phone screenshots mask desktop contents,
+pairing data and window names.
 
 `mobile_service_probe: terminal-query` (TC-MOBILE-018, Linux/Windows/macOS)
 starts a harmless raw Node TUI through normal desktop terminal input. Its resize

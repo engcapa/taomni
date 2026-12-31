@@ -1,3 +1,4 @@
+import { decorationsForFile, type DecorationsByGroup } from "../documentDecorations";
 import { act, cleanup, renderHook } from "@testing-library/react";
 import { useState } from "react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
@@ -37,9 +38,9 @@ function mountHighlights() {
   const renders = vi.fn();
   const rendered = renderHook(({ position }) => {
     renders();
-    const [highlights, setHighlightsByGroup] = useState<Record<string, LspDocumentHighlight[]>>({ primary: [] });
+    const [highlights, setHighlightsByGroup] = useState<DecorationsByGroup<LspDocumentHighlight>>({});
     useEditorSemanticDecorations({ ...context, setHighlightsByGroup, cursorPositions: { primary: position } });
-    return highlights.primary;
+    return decorationsForFile(highlights.primary, context.activeFile);
   }, { initialProps: { position: { line: 0, character: 0 } } });
   renders.mockClear();
   return { ...rendered, renders };
@@ -92,4 +93,27 @@ it("refreshes inlay hints for the latest viewport and drops a superseded respons
   unmount();
   await act(async () => vi.advanceTimersByTime(650));
   expect(lspInlayHints).toHaveBeenCalledTimes(2);
+});
+
+it("never projects the report into HTML while the new idle result is pending", () => {
+  const context = decorationContext();
+  const first = { ...context.activeFile!, text: "Public\nPublic", openInstanceId: 1 };
+  const second = { ...first, key: "page", text: "<html>\n<body>", openInstanceId: 2 };
+  const { result, rerender } = renderHook(({ file }) => {
+    context.occurrenceActiveFileKeyRef.current = file.key;
+    context.openFilesRef.current = { [file.key]: file };
+    const [groups, setHighlightsByGroup] = useState<DecorationsByGroup<LspDocumentHighlight>>({});
+    useEditorSemanticDecorations({
+      ...context, activeFile: file, setHighlightsByGroup, cursorPositions: { primary: { line: 0, character: 1 } },
+    });
+    return decorationsForFile(groups.primary, file);
+  }, { initialProps: { file: first } });
+  act(() => vi.advanceTimersByTime(500));
+  expect(result.current).toHaveLength(2);
+  rerender({ file: second });
+  expect(result.current).toEqual([]);
+  rerender({ file: { ...first, openInstanceId: 3 } });
+  expect(result.current).toEqual([]);
+  act(() => vi.advanceTimersByTime(500));
+  expect(result.current).toHaveLength(2);
 });

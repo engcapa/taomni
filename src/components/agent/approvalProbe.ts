@@ -20,7 +20,7 @@
  *
  * - `threadId` (seeded by the case): thread to attribute the prompt to.
  * - `mode` (seeded by the case): `own` | `fallback` | `stale` | `foreign` |
- *   `duplicate` | `resolved` | `acp` | `acp-dismiss` | `tool` (desktop only:
+ *   `duplicate` | `resolved` | `acp` | `acp-dismiss` | `browser-off` | `tool` (desktop only:
  *   dispatches a real terminal side effect to the window that owns the terminal).
  * - `lastResult` (written by the probe): probe outcome, `{decision, delivery,
  *   windowLabel, ...}`; a resolved native decision therefore proves the real
@@ -29,6 +29,7 @@
  *   `duplicate` and `resolved`.
  */
 import { invoke } from "@tauri-apps/api/core";
+import { runBrowserOffProbe } from "./browserOffProbe";
 import { emit } from "@tauri-apps/api/event";
 import { isTauriRuntime } from "../../lib/runtime";
 import { currentWindowLabel } from "../../lib/windowLabel";
@@ -67,6 +68,7 @@ export type ApprovalProbeMode =
   | "resolved"
   | "acp"
   | "acp-dismiss"
+  | "browser-off"
   | "tool";
 
 interface StoredPrompt {
@@ -269,6 +271,11 @@ export async function runApprovalProbe(): Promise<void> {
   const mode = probeMode();
   const threadId = probeThread();
   try {
+    if (mode === "browser-off") {
+      const result = await runBrowserOffProbe();
+      writeJson(APPROVAL_PROBE_RESULT_KEY, { mode, windowLabel: currentWindowLabel(), ...result });
+      return;
+    }
     if (!hasDesktopBackend()) {
       await runBrowserProbe(mode, threadId);
       writeJson(APPROVAL_PROBE_RESULT_KEY, {

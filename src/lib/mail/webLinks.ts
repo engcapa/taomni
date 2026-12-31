@@ -18,10 +18,13 @@ import {
   copyWebLink,
   getDefaultLinkTarget,
   openWebLink,
-} from "../browser/openWebLink";
+  primeWebLinkTarget,
+} from "../webLinks/openWebLink";
+import type { LinkPreference } from "../webLinks/client";
 
 export type MailWebLinkTarget = "default" | "internal" | "system";
 export type MailWebLinkSource = "mail" | string;
+type MailLinkPreference = LinkPreference | "internal";
 
 export interface MailWebLinkResult {
   ok: boolean;
@@ -45,7 +48,7 @@ export interface MailWebLinkHostService {
     target?: MailWebLinkTarget,
     requestId?: string,
   ) => Promise<MailWebLinkResult>;
-  getMailWebLinkDefaultTarget: () => "internal" | "system";
+  getMailWebLinkDefaultTarget: () => MailLinkPreference;
   isMailWebLinkHostAvailable: () => boolean;
   copyMailWebLink?: (href: string) => Promise<MailWebLinkCopyResult>;
 }
@@ -110,17 +113,18 @@ export async function openMailWebLink(
 }
 
 /** Default target for menu labels; old hosts have no preference boundary → system. */
-export function getMailWebLinkDefaultTarget(): "internal" | "system" {
+export function getMailWebLinkDefaultTarget(): MailLinkPreference {
   const service = hostWebLinks();
   if (!service || typeof service.getMailWebLinkDefaultTarget !== "function") return "system";
   try {
-    return service.getMailWebLinkDefaultTarget() === "internal" ? "internal" : "system";
+    const target = service.getMailWebLinkDefaultTarget();
+    return target === "internal" || target === "plugin" || target === "system" ? target : "ask";
   } catch {
-    return "system";
+    return "ask";
   }
 }
 
-/** Whether the host can open links in the built-in browser (one-time override). */
+/** Whether the host accepts a one-time request through its link service. */
 export function isMailWebLinkHostAvailable(): boolean {
   const service = hostWebLinks();
   if (!service) return false;
@@ -152,21 +156,23 @@ export async function copyMailWebLink(href: string): Promise<MailWebLinkCopyResu
 /** Host callback: route a user-activated mail link through the unified dispatcher. */
 export async function openMailWebLinkViaHost(
   href: string,
-  source: MailWebLinkSource = "mail",
+  _source: MailWebLinkSource = "mail",
   target: MailWebLinkTarget = "default",
   requestId?: string,
 ): Promise<MailWebLinkResult> {
   const result = await openWebLink({
     href,
-    source: source || "mail",
+    // The host binds its own identity regardless of a renderer's label.
+    source: "mail",
     moduleId: "taomni-plugin-mail",
     target,
     requestId,
   });
   if (result.ok) {
+    if ("handled" in result) return { ok: true };
     return {
       ok: true,
-      target: result.target,
+      target: result.target === "system" ? "system" : "internal",
       ...(result.deduplicated ? { deduplicated: true } : {}),
     };
   }
@@ -175,13 +181,14 @@ export async function openMailWebLinkViaHost(
     error: result.error,
     code: result.code,
     retryable: result.retryable,
-    ...(result.target ? { target: result.target } : {}),
+    ...(result.target ? { target: result.target === "system" ? "system" : "internal" } : {}),
     ...(result.deduplicated ? { deduplicated: true } : {}),
   };
 }
 
 /** Host callback: current committed target for mail link menu labels. */
-export function getMailWebLinkDefaultTargetViaHost(): "internal" | "system" {
+export function getMailWebLinkDefaultTargetViaHost(): LinkPreference {
+  primeWebLinkTarget();
   return getDefaultLinkTarget();
 }
 

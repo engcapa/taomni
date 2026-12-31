@@ -206,11 +206,6 @@ pub(crate) fn emit_to_window_or_broadcast<B: EventBus + ?Sized>(
 /// window instead of falling back to a broadcast — and nobody would see it.
 fn forget_window_routes(app: &tauri::AppHandle, label: &str, title: &str) {
     let state = app.state::<crate::state::AppState>();
-    // Narrow browser cache cleanup for any caller window (including detached
-    // plugin windows whose deterministic label may be recreated later).
-    for service in state.core.browser.all_services() {
-        service.invalidate_open_request_caller(label);
-    }
     state.core.agent.pending_approvals.window_closed(
         app,
         &state.core.agent.thread_windows,
@@ -342,6 +337,55 @@ mod tests {
                 .push((event.to_string(), payload));
             true
         }
+    }
+
+    #[test]
+    fn browser_off_notice_has_no_request_body_or_fallback_to_another_window() {
+        use crate::agent::browser_off::notify_owner;
+        let bus = FakeBus::with_windows(&["main", "terminal-A"]);
+        let windows = ThreadWindows::new();
+        notify_owner(&bus, &windows, "unknown");
+        windows.record("private-thread", "terminal-A");
+        notify_owner(&bus, &windows, "private-thread");
+        bus.fail_targeted.store(true, Ordering::SeqCst);
+        notify_owner(&bus, &windows, "private-thread");
+        bus.fail_targeted.store(false, Ordering::SeqCst);
+        windows.forget_label("terminal-A");
+        notify_owner(&bus, &windows, "private-thread");
+        windows.record("private-thread", "gone");
+        notify_owner(&bus, &windows, "private-thread");
+        assert!(bus.broadcasts.borrow().is_empty());
+        let target = bus.targeted.borrow();
+        assert_eq!(target.len(), 1);
+        assert_eq!(target[0].0, "terminal-A");
+        assert_eq!(target[0].1, "agent-browser-unavailable");
+        assert_eq!(target[0].2, json!({"windowLabel": "terminal-A"}));
+    }
+
+    #[test]
+    fn browser_off_approval_cannot_be_displayed_resolved_or_replayed_on_reattach() {
+        use crate::windowing::pending_approvals::{ApprovalId, PendingApprovals};
+        let approvals = PendingApprovals::default();
+        let bus = FakeBus::with_windows(&["main", "terminal-A"]);
+        let windows = ThreadWindows::new();
+        windows.record("thread-1", "terminal-A");
+        approvals.publish(
+            &bus,
+            &windows,
+            ApprovalId::Cc("old-approval".into()),
+            "thread-1",
+            json!({ "threadId": "thread-1", "callId": "old-approval", "tool": "browser.read",
+                "args": {"url":"private-page", "legacyPermission":"allow-session"} }),
+        );
+        assert!(
+            approvals
+                .replay("terminal-A", "agent-cc-permission")
+                .is_empty()
+        );
+        approvals.window_closed(&bus, &windows, "terminal-A", "Build session");
+        assert!(approvals.replay("main", "agent-cc-permission").is_empty());
+        assert!(approvals.take_cc("old-approval", "main").is_err());
+        assert!(bus.targeted.borrow().is_empty() && bus.broadcasts.borrow().is_empty());
     }
 
     #[test]

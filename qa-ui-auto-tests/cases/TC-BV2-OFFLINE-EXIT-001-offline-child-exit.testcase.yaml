@@ -1,0 +1,160 @@
+id: TC-BV2-OFFLINE-EXIT-001
+title: Detached offline HTML exit decisions survive a later application veto
+description: >-
+  TASK-01A and TASK-01C. Edit a report with a closable Explorer tab in main.
+  Cancel one document decision. Discard provisionally and refuse the later
+  application confirmation. Edit the same report again and require a new
+  decision. Never accept a real application shutdown in this case.
+modes: [native]
+native_platforms: [Windows, Linux]
+covers: [F-BROWSER-1, F-FILEOPEN-1, F-EXPLORER-1, F-Confirm-1]
+fixtures: [reset_db, file_open_files]
+tags: [p0, regression, local, lifecycle, window]
+ui_standard: [UI-DLG-04, UI-DLG-10, UI-DST-02, UI-TAB-03, UI-WIN-02]
+timeout_sec: 240
+steps:
+- open: ${cfg.app.base_url}
+- vault_first_run: bv2-offline-exit
+- seed_storage: {key: taomni.browser.localHtmlPending.v1, value: '[{"docKey":"old-report","path":"${fixture.file_open_root}/report.html","name":"report.html","origin":"viewer-tabs","source":"local","addedAt":1,"allowNetwork":true,"token":"retired"}]'}
+- reload_window: null
+- click: '[data-testid="side-tab-explorer"]'
+- wait_for: '[data-testid="explorer-tab-new-home"]'
+- click: '[data-testid="explorer-tab-new-home"]'
+- wait_for: '[data-testid="explorer-tab"][data-active="true"]'
+- click: '[data-testid="side-tab-html-preview"]'
+- wait_for: '[data-testid="html-pending-card"]'
+- assert_count: {selector: '[data-testid="html-frame"]', equal: 0}
+- click: '[data-testid="html-pending-open"]'
+- wait_for: '[data-testid="html-document-workspace"]'
+- wait_for: '[data-testid="html-preview"][data-loaded="true"]'
+- record_browser_tabs: {label: original}
+- click: '[data-testid="html-detach-group"]'
+- switch_window: {selector: '[data-testid="html-preview-window"]', timeout_sec: 30}
+- wait_for: '[data-testid="html-needs-open"]'
+- click: '[data-testid="html-needs-open-open"]'
+- wait_for: '[data-testid="html-preview"][data-loaded="true"]'
+- assert_browser_tabs: {count: 1, same_ids_as: original, active_kind: local, unique_ids: true, surface_detached: true}
+- click: '[data-testid="html-mode-split"]'
+- wait_for: '[data-testid="html-source"] .cm-content'
+- click: '[data-testid="html-source"] .cm-content'
+- press: {selector: '[data-testid="html-source"] .cm-content', key: Control+End}
+- type: '<!-- BV2_EXIT_UNSAVED -->'
+- wait_for: '[data-testid="html-dirty-banner"]'
+- switch_window: {selector: '[data-testid="sidebar-rail"]', timeout_sec: 30}
+- click: '[data-testid="app-main-menu"]'
+- click: '[data-testid="context-menu-item-exit"]'
+- switch_window: {selector: '[data-testid="html-preview-window"]', timeout_sec: 30}
+- wait_for: '[data-testid="browser-close-dialog"]'
+- assert_attribute: {selector: '[data-testid="browser-close-meta"]', name: data-intent, equals: exit}
+- assert_text: {selector: '[data-testid="browser-close-path"]', contains: report.html}
+- assert_focus_on: '[data-testid="browser-close-cancel"]'
+- screenshot: offline-application-exit.png
+- press: {selector: '[data-testid="browser-close-cancel"]', key: Escape}
+- wait_for: {selector: '[data-testid="browser-close-dialog"]', state: hidden}
+- assert_localstorage: {key: taomni.viewer.drafts.v1, contains: BV2_EXIT_UNSAVED}
+- assert_visible: '[data-testid="html-dirty-banner"]'
+- assert_text: {selector: '[data-testid="html-source"]', contains: BV2_EXIT_UNSAVED}
+- assert_file_open_bytes: {path: '${fixture.file_open_root}/report.html', sha256: '${fixture.file_open_html_sha}'}
+- assert_browser_tabs: {same_ids_as: original, same_active_as: original, phases: [ready], unique_ids: true}
+- switch_window: {selector: '[data-testid="sidebar-rail"]', timeout_sec: 30}
+- click: '[data-testid="app-main-menu"]'
+- click: '[data-testid="context-menu-item-exit"]'
+- switch_window: {selector: '[data-testid="html-preview-window"]', timeout_sec: 30}
+- wait_for: '[data-testid="browser-close-dialog"]'
+- assert_attribute: {selector: '[data-testid="browser-close-meta"]', name: data-intent, equals: exit}
+- assert_text: {selector: '[data-testid="browser-close-path"]', contains: report.html}
+- assert_focus_on: '[data-testid="browser-close-cancel"]'
+- click: '[data-testid="browser-close-discard"]'
+- switch_window: {selector: '[data-testid="sidebar-rail"]', timeout_sec: 30}
+- wait_for: '[data-testid="confirm-dialog"]'
+- assert_text: {selector: '[data-testid="confirm-dialog-message"]', contains: Exit Taomni}
+- assert_localstorage: {key: taomni.viewer.drafts.v1, contains: BV2_EXIT_UNSAVED}
+- click: '[data-testid="confirm-dialog-cancel"]'
+- wait_for: {selector: '[data-testid="confirm-dialog"]', state: hidden}
+- switch_window: {selector: '[data-testid="html-preview-window"]', timeout_sec: 30}
+- assert_localstorage: {key: taomni.viewer.drafts.v1, contains: BV2_EXIT_UNSAVED}
+- assert_visible: '[data-testid="html-dirty-banner"]'
+- assert_text: {selector: '[data-testid="html-source"]', contains: BV2_EXIT_UNSAVED}
+- assert_file_open_bytes: {path: '${fixture.file_open_root}/report.html', sha256: '${fixture.file_open_html_sha}'}
+- assert_browser_tabs: {same_ids_as: original, same_active_as: original, phases: [ready], unique_ids: true}
+- click: '[data-testid="html-source"] .cm-content'
+- press: {selector: '[data-testid="html-source"] .cm-content', key: Control+End}
+- type: '<!-- BV2_NEW_EDIT -->'
+- assert_text: {selector: '[data-testid="html-source"]', contains: BV2_NEW_EDIT}
+- switch_window: {selector: '[data-testid="sidebar-rail"]', timeout_sec: 30}
+- click: '[data-testid="app-main-menu"]'
+- click: '[data-testid="context-menu-item-exit"]'
+- switch_window: {selector: '[data-testid="html-preview-window"]', timeout_sec: 30}
+- wait_for: '[data-testid="browser-close-dialog"]'
+- assert_attribute: {selector: '[data-testid="browser-close-meta"]', name: data-intent, equals: exit}
+- assert_text: {selector: '[data-testid="browser-close-path"]', contains: report.html}
+- assert_focus_on: '[data-testid="browser-close-cancel"]'
+- press: {selector: '[data-testid="browser-close-cancel"]', key: Escape}
+- wait_for: {selector: '[data-testid="browser-close-dialog"]', state: hidden}
+- assert_localstorage: {key: taomni.viewer.drafts.v1, contains: BV2_EXIT_UNSAVED}
+- assert_visible: '[data-testid="html-dirty-banner"]'
+- assert_text: {selector: '[data-testid="html-source"]', contains: BV2_EXIT_UNSAVED}
+- assert_file_open_bytes: {path: '${fixture.file_open_root}/report.html', sha256: '${fixture.file_open_html_sha}'}
+- assert_browser_tabs: {same_ids_as: original, same_active_as: original, phases: [ready], unique_ids: true}
+- assert_text: {selector: '[data-testid="html-source"]', contains: BV2_NEW_EDIT}
+- assert_no_runtime_errors: null
+- click: '[data-testid="window-close"]'
+- wait_for: '[data-testid="browser-close-dialog"]'
+- assert_attribute: {selector: '[data-testid="browser-close-meta"]', name: data-intent, equals: close}
+- switch_window: {selector: '[data-testid="sidebar-rail"]', close_with: '[data-testid="browser-close-discard"]', timeout_sec: 30}
+- assert_count: {selector: '[data-testid="html-document-tab"], [data-testid="html-frame"]', equal: 0}
+- assert_no_runtime_errors: null
+verification:
+  review: reviewed
+  requirements:
+  - id: V-03-ABORT
+    requirement: Only the original editor reviews its draft and a cancellation prevents an exit.
+    ui_standard: [UI-DLG-04, UI-DLG-10, UI-DST-02, UI-TAB-03, UI-WIN-02]
+    actions: [3, 4, 5, 7, 9, 12, 16, 17, 19, 22, 24, 25, 26, 28, 29, 30, 31, 37]
+    checkpoints:
+    - {step: 11, expectation: 'Loading a recovery reference creates no preview frame.'}
+    - {step: 14, expectation: 'The explicitly opened report loads in the offline workspace.'}
+    - {step: 21, expectation: 'The report is in its intended window.'}
+    - {step: 33, expectation: 'The source owner reviews the application exit.'}
+    - {step: 34, expectation: 'The decision belongs to the report.'}
+    - {step: 35, expectation: 'Cancel is the safe initial decision.'}
+    - {step: 39, expectation: 'The recoverable draft remains in storage until the whole exit commits.'}
+    - {step: 40, expectation: 'The preview still marks the unsaved document.'}
+    - {step: 41, expectation: 'The draft survives in its original editor.'}
+    - {step: 42, expectation: 'The physical source is unchanged.'}
+    - {step: 43, expectation: 'The original owner and selection are unchanged.'}
+    results: [11, 14, 21, 33, 34, 35, 39, 40, 41, 42, 43]
+  - id: V-03-DISCARD
+    requirement: Discard is deferred until all owners and the application have approved the same exit.
+    ui_standard: [UI-DLG-04, UI-DLG-10, UI-DST-02, UI-TAB-03, UI-WIN-02]
+    actions: [44, 45, 46, 47, 52, 53, 57, 59, 65, 66, 67, 69, 70, 71, 72, 77, 86, 89]
+    checkpoints:
+    - {step: 49, expectation: 'The source owner reviews the application exit.'}
+    - {step: 50, expectation: 'The decision belongs to the report.'}
+    - {step: 51, expectation: 'Cancel is the safe initial decision.'}
+    - {step: 55, expectation: 'The application still has a separate decision.'}
+    - {step: 56, expectation: 'The pending application confirmation has not pruned the recovery draft.'}
+    - {step: 60, expectation: 'The recoverable draft remains in storage until the whole exit commits.'}
+    - {step: 61, expectation: 'The preview still marks the unsaved document.'}
+    - {step: 62, expectation: 'The draft survives in its original editor.'}
+    - {step: 63, expectation: 'The physical source is unchanged.'}
+    - {step: 64, expectation: 'The original owner and selection are unchanged.'}
+    - {step: 68, expectation: 'The editor becomes writable again.'}
+    - {step: 74, expectation: 'The source owner reviews the application exit.'}
+    - {step: 75, expectation: 'The decision belongs to the report.'}
+    - {step: 76, expectation: 'Cancel is the safe initial decision.'}
+    - {step: 79, expectation: 'The recoverable draft remains in storage until the whole exit commits.'}
+    - {step: 80, expectation: 'The preview still marks the unsaved document.'}
+    - {step: 81, expectation: 'The draft survives in its original editor.'}
+    - {step: 82, expectation: 'The physical source is unchanged.'}
+    - {step: 83, expectation: 'The original owner and selection are unchanged.'}
+    - {step: 84, expectation: 'The second revision needs its own approval.'}
+    - {step: 85, expectation: 'The editor has no runtime error.'}
+    - {step: 88, expectation: 'After cancellation the child can still close locally.'}
+    - {step: 90, expectation: 'Closing the recipient did not duplicate the document.'}
+    - {step: 91, expectation: 'The initiating window also stayed healthy.'}
+    results: [49, 50, 51, 55, 56, 60, 61, 62, 63, 64, 68, 74, 75, 76, 79, 80, 81, 82, 83, 84, 85, 88, 90, 91]
+  native:
+  - {check: Window and source ownership, method: automated, reason: Exercise the real application exit menu and the editor in its original WebView. Compare the report digest after each refusal.}
+  visual:
+  - {check: Application exit review, method: manual, reason: Inspect the review dialog over the dirty source.}

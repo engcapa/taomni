@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef } from "react";
-import { isMailtoHref, openWebLink } from "../../../../lib/browser/openWebLink";
+import { isMailtoHref, openWebLink } from "../../../../lib/webLinks/openWebLink";
 import { openExternalUrl } from "../../../../lib/sftp";
 import { markdownDirectory } from "../../../../lib/markdownAssets";
 import { markdownTarget, parseMarkdownHref, requestMarkdownJump } from "../../../../lib/markdownLinks";

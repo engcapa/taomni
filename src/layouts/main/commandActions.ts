@@ -9,8 +9,7 @@ import { useAppStore } from "../../stores/appStore";
 import { useWorkspacePlatformStore } from "../../stores/workspacePlatformStore";
 import { activeExplorerTab, useExplorerStore } from "../../stores/explorerStore";
 import { openExplorer } from "../../lib/explorer/openExplorer";
-import { executeBrowserCommand } from "../../components/browser/browserCommands";
-import { openBrowserHome } from "../../lib/browser/openBrowser";
+import { htmlPreviewCommands } from "../../lib/openFile/htmlPreviewCommands";
 import { parseQuickConnectInput } from "../../lib/quickConnect";
 import { type SessionConfig } from "../../lib/ipc";
 import { type TerminalProfile } from "../../lib/terminalProfile";
@@ -23,7 +22,7 @@ import { COMMAND_TERMINAL_SESSION_TYPES } from "./sessionPolicy";
 
 export interface HandleQuickConnectContext {
   openLocalTab: (title?: string, sessionId?: string, terminalProfile?: TerminalProfile, localShell?: LocalShellSelection, initialCwd?: string, chatTabId?: string) => Promise<LocalLaunchOutcome>;
-  openBrowserSession: (session: SessionConfig) => void;
+  openBrowserSession: (session: SessionConfig, transient?: boolean) => void;
   openMailTab: (session: SessionConfig, password?: string, smtpPassword?: string) => void;
   openCommandTerminalTab: (session: SessionConfig) => void;
   openVncTab: (session: SessionConfig, password?: string) => void;
@@ -45,7 +44,7 @@ export function createHandleQuickConnect(controllerContext: HandleQuickConnectCo
       if (session.session_type === "LocalShell") {
         controllerContext.openLocalTab(session.name);
       } else if (session.session_type === "Browser") {
-        controllerContext.openBrowserSession(session);
+        controllerContext.openBrowserSession(session, parsed.transient);
       } else if (session.session_type === "Mail") {
         controllerContext.openMailTab(session, parsed.authData ?? undefined);
       } else if (COMMAND_TERMINAL_SESSION_TYPES.has(session.session_type)) {
@@ -117,16 +116,6 @@ export interface HandleCommandContext {
 
 export function createHandleCommand(controllerContext: HandleCommandContext): (command: AppCommand) => void {
   return (command: AppCommand) => {
-    const runBrowserCommand = (browserCommand: string, source: string) => {
-      void executeBrowserCommand(browserCommand, { source }).catch((error) => {
-        controllerContext.setStatusMessage(error instanceof Error ? error.message : String(error));
-      });
-    };
-    const openBrowser = (source: string) => {
-      void openBrowserHome(source).catch((error) => {
-        controllerContext.setStatusMessage(error instanceof Error ? error.message : String(error));
-      });
-    };
     switch (command) {
       case "new-session":
         controllerContext.handleNewSession();
@@ -140,10 +129,8 @@ export function createHandleCommand(controllerContext: HandleCommandContext): (c
       case "close-active": {
         const app = useAppStore.getState();
         const mode = app.activeSideTab;
-        if (mode === "browser") {
-          // Browser tabs belong to the browser group, never to background
-          // Sessions tabs; closing the last page shows the local new tab.
-          runBrowserCommand("closeTab", "close-active");
+        if (mode === "html-preview") {
+          htmlPreviewCommands()?.close();
           break;
         }
         if (mode === "workspaces") {
@@ -184,16 +171,13 @@ export function createHandleCommand(controllerContext: HandleCommandContext): (c
         controllerContext.toggleXServer();
         break;
       case "zoom-in":
-        if (useAppStore.getState().activeSideTab === "browser") runBrowserCommand("zoomIn", "menu");
-        else zoomFromMenu("in");
+        zoomFromMenu("in");
         break;
       case "zoom-out":
-        if (useAppStore.getState().activeSideTab === "browser") runBrowserCommand("zoomOut", "menu");
-        else zoomFromMenu("out");
+        zoomFromMenu("out");
         break;
       case "zoom-reset":
-        if (useAppStore.getState().activeSideTab === "browser") runBrowserCommand("zoomReset", "menu");
-        else zoomFromMenu("reset");
+        zoomFromMenu("reset");
         break;
       case "view":
         controllerContext.toggleSidebar();
@@ -268,9 +252,6 @@ export function createHandleCommand(controllerContext: HandleCommandContext): (c
       case "calculator":
         void openCalculatorTab(controllerContext.t("menu.calculator"))
           .catch((error) => controllerContext.setStatusMessage(String(error)));
-        break;
-      case "browser":
-        openBrowser("menu");
         break;
       case "help":
         controllerContext.setShowAbout(true);

@@ -165,3 +165,106 @@ it("activates a ready dirty buffer immediately without rereading or discarding i
   expect(ui().openFiles[key]).toBe(buffer);
   expect(fs.workspaceReadFile).not.toHaveBeenCalled();
 });
+
+it.each(["ready", "loading", "error", "cancelled"] as const)(
+  "commits metadata once immediately before the first %s group publication",
+  async (mode) => {
+    const h = harness();
+    const key = fileKey(ref("page.html"));
+    let finish!: () => void;
+    fs.workspaceReadFile.mockImplementationOnce(() => new Promise((resolve, reject) => {
+      finish = () => mode === "error" ? reject(new Error("denied")) : resolve(diskFile("page.html"));
+    }));
+    let current = true;
+    const beforeGroupPublish = vi.fn(() => ({
+      order: [...ui().openOrder],
+      loading: ui().openFiles[key]?.loading,
+      failed: Boolean(ui().openFiles[key]?.error),
+    }));
+    const pending = h.open(ref("page.html"), { isCurrent: () => current, beforeGroupPublish });
+    await vi.advanceTimersByTimeAsync(79);
+    expect(beforeGroupPublish).not.toHaveBeenCalled();
+    if (mode === "cancelled") current = false;
+    if (mode === "loading") await vi.advanceTimersByTimeAsync(1);
+    finish();
+    await pending;
+    h.unsubscribe();
+    expect(beforeGroupPublish).toHaveBeenCalledTimes(mode === "cancelled" ? 0 : 1);
+    if (mode !== "cancelled") {
+      expect(beforeGroupPublish.mock.results[0]?.value).toEqual({
+        order: [], loading: mode === "loading", failed: mode === "error",
+      });
+    }
+    expect(ui().openOrder).toEqual(mode === "cancelled" ? [] : [key]);
+  },
+);
+
+it.each(["success", "failure"] as const)("finishes a published background read on %s without reactivation", async (outcome) => {
+  const h = harness();
+  const activated = vi.fn();
+  Object.assign(h.context, { onActivateFile: activated });
+  let finish!: () => void;
+  fs.workspaceReadFile.mockImplementationOnce(() => new Promise((resolve, reject) => {
+    finish = () => outcome === "success" ? resolve(diskFile("page.html")) : reject(new Error("lost file"));
+  }));
+  let current = true;
+  const pending = h.open(ref("page.html"), { isCurrent: () => current, canFinishPublishedRead: () => true });
+  await vi.advanceTimersByTimeAsync(80);
+  const key = fileKey(ref("page.html"));
+  const instance = ui().openFiles[key].openInstanceId;
+  expect(instance).toBeDefined();
+  current = false;
+  fs.workspaceReadFile.mockResolvedValueOnce(diskFile("notes.txt"));
+  await h.open(ref("notes.txt"));
+  expect(ui().openFiles[fileKey(ref("notes.txt"))].openInstanceId).toEqual(expect.any(Number));
+  finish();
+  expect(await pending).toBeNull();
+  h.unsubscribe();
+  expect(ui().openFiles[key]).toMatchObject({
+    openInstanceId: instance, loading: false,
+    ...(outcome === "failure" ? { error: "lost file" } : { error: null, text: "Public page.html" }),
+  });
+  expect(ui().activeKey).toBe(fileKey(ref("notes.txt")));
+  expect(activated).toHaveBeenCalledExactlyOnceWith(ref("notes.txt"));
+  expect(h.context.setStatusMessage).toHaveBeenCalledTimes(1);
+});
+
+it.each(["close", "replace", "draft", "revoke"] as const)("cannot finish a slow read after %s", async (change) => {
+  const h = harness();
+  let complete!: () => void;
+  fs.workspaceReadFile.mockImplementationOnce(() => new Promise((resolve) => {
+    complete = () => resolve(diskFile("page.html"));
+  }));
+  const pending = h.open(ref("page.html"), { canFinishPublishedRead: () => change !== "revoke" });
+  await vi.advanceTimersByTimeAsync(80);
+  const key = fileKey(ref("page.html"));
+  if (change === "close") {
+    h.context.updateEditorGroup("primary", (group) => ({ ...group, openOrder: [], activeKey: null }));
+  } else if (change !== "revoke") {
+    h.context.setOpenFiles((current) => ({
+      ...current,
+      [key]: { ...current[key], text: "newer", loading: change === "replace", dirty: change === "draft" },
+    }));
+  }
+  const preserved = ui().openFiles[key];
+  complete();
+  expect(await pending).toBeNull();
+  h.unsubscribe();
+  expect(ui().openFiles[key]).toBe(preserved);
+  expect(h.context.setStatusMessage).not.toHaveBeenCalled();
+});
+
+it("distinguishes two quick opens of the same unchanged HTML source", async () => {
+  const h = harness();
+  const key = fileKey(ref("page.html"));
+  fs.workspaceReadFile.mockResolvedValue(diskFile("page.html"));
+  await h.open(ref("page.html"));
+  const first = ui().openFiles[key].openInstanceId;
+  expect(first).toEqual(expect.any(Number));
+  h.context.updateEditorGroup("primary", (group) => ({ ...group, openOrder: [], activeKey: null }));
+  h.context.setOpenFiles({});
+  await h.open(ref("page.html"));
+  h.unsubscribe();
+  expect(ui().openFiles[key].openInstanceId).not.toBe(first);
+  expect(ui().openFiles[key].text).toBe("Public page.html");
+});

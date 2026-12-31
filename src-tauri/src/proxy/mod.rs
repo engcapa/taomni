@@ -10,9 +10,10 @@
 //! resolves the proxy (looking up the referenced session and decrypting the
 //! vault-stored password as needed) and hands back a [`ResolvedProxy`]. Other
 //! outbound modules (updater, LLM, search, model downloader, …) build their
-//! HTTP client with [`ResolvedProxy::apply_to`] / [`ResolvedProxy::to_url`]
+//! HTTP client with [`ResolvedProxy::to_url`] and an explicit route
 //! rather than re-implementing proxy plumbing.
 
+mod application_change;
 pub(crate) mod editor;
 
 use serde::{Deserialize, Serialize};
@@ -78,13 +79,6 @@ impl Default for AppProxyConfig {
 }
 
 impl AppProxyConfig {
-    pub fn load(path: &PathBuf) -> Self {
-        std::fs::read_to_string(path)
-            .ok()
-            .and_then(|s| serde_json::from_str(&s).ok())
-            .unwrap_or_default()
-    }
-
     /// Missing configuration means disabled; unreadable/invalid configuration is an error.
     pub fn load_strict(path: &PathBuf) -> Result<Self, String> {
         match std::fs::read(path) {
@@ -96,12 +90,7 @@ impl AppProxyConfig {
     }
 
     pub fn save(&self, path: &PathBuf) -> std::io::Result<()> {
-        if let Some(parent) = path.parent() {
-            std::fs::create_dir_all(parent)?;
-        }
-        let json = serde_json::to_string_pretty(self)
-            .map_err(|e| std::io::Error::new(std::io::ErrorKind::Other, e))?;
-        std::fs::write(path, json)
+        application_change::save_atomically(path, self)
     }
 }
 
@@ -155,80 +144,22 @@ impl ResolvedProxy {
         };
         format!("{}://{}{}:{}", scheme, auth, self.host, self.port)
     }
-
-    /// Generic reuse hook: attach this proxy to a `reqwest::ClientBuilder`.
-    /// SOCKS5 requires the reqwest `socks` feature (enabled in Cargo.toml). A
-    /// malformed URL leaves the builder unchanged (direct connection).
-    pub fn apply_to(&self, builder: reqwest::ClientBuilder) -> reqwest::ClientBuilder {
-        match reqwest::Proxy::all(self.to_url()) {
-            Ok(proxy) => builder.proxy(proxy),
-            Err(_) => builder,
-        }
-    }
 }
 
-/// Resolve a password reference into plaintext. An empty value means "no
-/// password". A `vault:<id>` ref is decrypted; if the vault is locked or the
-/// entry is missing we degrade to an empty password (and log) rather than
-/// failing the whole resolution — a startup updater check must not hard-fail
-/// just because the vault hasn't been unlocked yet.
-fn resolve_password_with_vault(vault: &Vault, password_ref: &str) -> String {
-    if password_ref.is_empty() {
-        return String::new();
-    }
-    match vault.resolve(password_ref) {
-        Ok(Some(plain)) => (*plain).clone(),
-        // Not a vault ref (shouldn't happen — we only store refs — but treat
-        // the raw value as the password for robustness).
-        Ok(None) => password_ref.to_string(),
-        Err(e) => {
-            tracing::warn!("app proxy: could not resolve password ref: {e}");
-            String::new()
-        }
-    }
-}
-
-fn resolve_password(state: &AppState, password_ref: &str) -> String {
-    resolve_password_with_vault(&state.core.vault, password_ref)
-}
-
-/// Load the persisted config and resolve it into a concrete [`ResolvedProxy`],
-/// or `None` when the proxy is disabled / unconfigured. This is the one entry
-/// point other modules call.
+/// Resolve the application route without silently degrading invalid storage,
+/// missing sessions or inaccessible credentials to a direct connection.
 pub fn resolve_default(state: &AppState) -> Result<Option<ResolvedProxy>, String> {
-    let config = AppProxyConfig::load(&default_app_proxy_path());
+    let config = AppProxyConfig::load_strict(&default_app_proxy_path())?;
     resolve(state, &config)
 }
 
-/// Resolve an explicit config (used by [`resolve_default`] and tests).
+/// Only an explicitly disabled configuration can resolve to direct mode.
+/// Manual and direct selections do not require a session database.
 pub fn resolve(state: &AppState, config: &AppProxyConfig) -> Result<Option<ResolvedProxy>, String> {
-    if !config.enabled {
-        return Ok(None);
+    if config.enabled && config.mode == "session" {
+        return resolve_session_proxy(state, &config.session_id);
     }
-
-    if config.mode == "session" {
-        let id = config.session_id.trim();
-        if id.is_empty() {
-            return Ok(None);
-        }
-        return resolve_session_proxy(state, id);
-    }
-
-    // Manual mode.
-    if config.host.trim().is_empty() {
-        return Ok(None);
-    }
-    Ok(Some(ResolvedProxy {
-        kind: if config.kind == "socks5" {
-            "socks5".into()
-        } else {
-            "http".into()
-        },
-        host: config.host.trim().to_string(),
-        port: config.port,
-        username: config.username.trim().to_string(),
-        password: resolve_password(state, &config.password_ref),
-    }))
+    resolve_strict_with_db(config, None, Some(&state.core.vault))
 }
 
 /// Resolve a saved `SessionType::Proxy` session into a concrete proxy. This is
@@ -240,7 +171,7 @@ pub fn resolve_session_proxy(
 ) -> Result<Option<ResolvedProxy>, String> {
     let id = session_id.trim();
     if id.is_empty() {
-        return Ok(None);
+        return Err("Proxy session is required".into());
     }
     let db = state
         .core
@@ -258,42 +189,38 @@ pub fn resolve_session_proxy_with_db(
     vault: &Vault,
     session_id: &str,
 ) -> Result<Option<ResolvedProxy>, String> {
-    let id = session_id.trim();
-    if id.is_empty() {
-        return Ok(None);
-    }
-    let config = session_proxy_config(db, id)?;
-    Ok(Some(ResolvedProxy {
-        kind: config.kind,
-        host: config.host,
-        port: config.port,
-        username: config.username,
-        password: resolve_password_with_vault(vault, &config.password_ref),
-    }))
+    let config = AppProxyConfig {
+        enabled: true,
+        mode: "session".into(),
+        session_id: session_id.to_owned(),
+        ..Default::default()
+    };
+    resolve_strict_with_db(&config, Some(db), Some(vault))
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct SessionOptions {
+    #[serde(default = "default_kind")]
+    proxy_kind: String,
+    #[serde(default)]
+    password_ref: String,
 }
 
 fn session_proxy_config(db: &rusqlite::Connection, id: &str) -> Result<AppProxyConfig, String> {
-    let session = crate::session::db::get_session(db, id)
-        .map_err(|e| format!("proxy session not found: {e}"))?;
+    let session = crate::session::db::get_session(db, id).map_err(|_| "Proxy session not found")?;
     if session.session_type != crate::session::models::SessionType::Proxy {
         return Err("Invalid proxy session type".into());
     }
-    let opts: serde_json::Value = serde_json::from_str(&session.options_json).unwrap_or_default();
+    let opts: SessionOptions = serde_json::from_str(&session.options_json)
+        .map_err(|_| "Invalid proxy session configuration")?;
     Ok(AppProxyConfig {
         enabled: true,
-        kind: opts
-            .get("proxyKind")
-            .and_then(|v| v.as_str())
-            .unwrap_or("http")
-            .into(),
+        kind: opts.proxy_kind,
         host: session.host,
         port: session.port,
         username: session.username.unwrap_or_default(),
-        password_ref: opts
-            .get("passwordRef")
-            .and_then(|v| v.as_str())
-            .unwrap_or("")
-            .into(),
+        password_ref: opts.password_ref,
         ..Default::default()
     })
 }
@@ -323,7 +250,7 @@ pub fn resolve_strict_with_db(
         }
         _ => return Err("Proxy mode is invalid".into()),
     };
-    if config.host.trim().is_empty()
+    if editor::safe_host(&config.host).is_none_or(|host| host.is_empty())
         || config.port == 0
         || !matches!(config.kind.as_str(), "http" | "socks5")
     {
@@ -359,53 +286,30 @@ pub async fn get_app_proxy_config(
     window: tauri::WebviewWindow,
     state: State<'_, AppState>,
 ) -> Result<editor::View, String> {
-    if !crate::browser::commands::control_shell_label(window.label())
-        || !crate::browser::commands::local_origin_allowed(&app, &window)
-    {
-        return Err("proxy-editor-owner".into());
-    }
-    state.core.browser.sync_generation();
-    editor::runtime::state_db(&state, |db| {
-        editor::runtime::project(
-            &state.core.browser,
-            db,
-            window.label(),
-            editor::Area::Application,
-        )
+    let caller = editor::commands::owner(&app, &window)?;
+    editor::state_db(&state, |db| {
+        editor::application::Application::from_state(&state, db).project(caller)
     })
 }
 #[tauri::command]
 pub async fn save_app_proxy_config(
     config: editor::Edit,
-    approval_token: Option<String>,
     app: tauri::AppHandle,
     window: tauri::WebviewWindow,
     state: State<'_, AppState>,
 ) -> Result<editor::View, String> {
-    if !crate::browser::commands::main_shell_allowed(&app, &window) {
+    if !crate::windowing::origin::main_shell_allowed(&app, &window) {
         return Err("proxy-editor-owner".into());
     }
-    state.core.browser.sync_generation();
-    editor::runtime::state_db(&state, |db| {
-        let rt = &state.core.browser;
-        let area = editor::Area::Application;
-        let guard = rt.proxy_transition();
-        let p =
-            rt.with_editor_locked("main", db, area, true, |b, o, c, _| b.plan(&o, c, &config))?;
-        let mut writes = editor::runtime::Writes::prepare(&state.core.vault, p.secret)?;
-        let changed = rt.save_proxy_locked(
-            "main",
-            db,
-            &p.config,
-            &default_app_proxy_path(),
-            approval_token.as_deref(),
-        )?;
-        writes.keep();
-        drop(guard);
-        if changed {
-            rt.on_app_proxy_changed(db, &state.core.vault, &app)
-        }
-        editor::runtime::project(rt, db, "main", area)
+    // Keep Vault lock and unlock outside the staged publication/rollback.
+    let _transition = state.core.vault_transition.lock().await;
+    let caller = editor::commands::owner(&app, &window)?;
+    editor::state_db(&state, |db| {
+        let application = editor::application::Application::from_state(&state, db);
+        let proposal = application.propose(caller, &config)?;
+        application
+            .commit(caller, &config, &proposal)
+            .map(|saved| saved.view)
     })
 }
 
@@ -417,7 +321,7 @@ pub async fn get_app_proxy_url(
     window: tauri::WebviewWindow,
     state: State<'_, AppState>,
 ) -> Result<Option<String>, String> {
-    if !crate::browser::commands::main_shell_allowed(&app, &window) {
+    if !crate::windowing::origin::main_shell_allowed(&app, &window) {
         return Err("Application proxy access denied".into());
     }
     let config = AppProxyConfig::load_strict(&default_app_proxy_path())?;
@@ -440,6 +344,9 @@ fn display_proxy_url(proxy: &ResolvedProxy) -> Result<String, String> {
     endpoint.set_fragment(None);
     Ok(endpoint.to_string())
 }
+
+#[cfg(test)]
+mod route_tests;
 
 #[cfg(test)]
 mod tests {

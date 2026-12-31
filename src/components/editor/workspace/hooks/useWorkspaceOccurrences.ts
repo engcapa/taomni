@@ -1,3 +1,4 @@
+import { clearDecorations } from "../documentDecorations";
 import { useCallback } from "react";
 import { type LspDocumentDescriptor, type LspLocation } from "../../../../lib/editor/lsp";
 import { type OpenFileState } from "../codeWorkspaceModel";
@@ -92,10 +93,7 @@ export function useWorkspaceOccurrences(context: UseWorkspaceOccurrencesContext)
     if (!session) return false;
     telemetry.setOccurrenceSession(null);
     telemetry.occurrenceSessionRef.current = null;
-    telemetry.setHighlightsByGroupNow((current) => ({
-      ...current,
-      [activeEditorGroupId]: [],
-    }));
+    telemetry.setHighlightsByGroupNow(clearDecorations(activeEditorGroupId));
     setStatusMessage("Occurrence highlights cleared");
     return true;
   }, [activeEditorGroupId, setStatusMessage]);

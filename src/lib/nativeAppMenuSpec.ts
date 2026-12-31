@@ -15,8 +15,7 @@ export type MenuActionId =
   | "edit-undo"
   | "edit-redo"
   | "edit-select-all"
-  | `workspace-command:${string}`
-  | `browser:${string}`;
+  | `workspace-command:${string}`;
 
 /** Predefined (OS-provided) menu item kinds we use. */
 export type PredefinedKind =
@@ -75,8 +74,6 @@ export interface BuildAppMenuParams {
   quickConnectVisible: boolean;
   /** Commands contributed by the active Code Workspace tab. */
   workspaceCommands?: WorkspaceCommandMenuItem[];
-  /** Whether the main window currently shows the browser surface. */
-  browserActive?: boolean;
   /** Translation function (defaults to the module-level `t`). */
   t?: (key: string, vars?: Record<string, string | number>) => string;
 }

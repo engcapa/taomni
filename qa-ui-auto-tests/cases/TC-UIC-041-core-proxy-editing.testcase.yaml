@@ -1,0 +1,131 @@
+id: TC-UIC-041-core-proxy-editing
+title: Application proxy drafts cancel in place and module downloads keep their own route
+description: >-
+  Verify the actual Core inline editors after removing the old identity proxy form.
+  Save a case-owned loopback endpoint. Type invalid host and port drafts, cancel
+  without changing the endpoint, then change the independent module download mode.
+  Reopen Settings and check both persisted values. Do not send a connection test,
+  open a website or create a credential.
+covers: [F-BROWSER-1, F-Modules-1]
+modes: [browser, native]
+fixtures: [reset_db, browser_site]
+tags: [ui-contract, keyboard, settings, proxy, core-only]
+timeout_sec: 165
+ui_standard: [UI-FRM-04, UI-FRM-05, UI-FBK-04, UI-KEY-02, UI-FOC-03, UI-PLAT-02, UI-A11Y-01, UI-TAB-03]
+steps:
+- open: ${cfg.app.base_url}
+- vault_first_run: qa-uic-proxy-editing
+- wait_for: '[data-testid="status-bar"]'
+- click: '[data-testid="ribbon-settings"]'
+- wait_for: '[data-testid="settings-panel"]'
+- fill: {selector: '[data-testid="settings-search-input"]', value: proxy}
+- wait_for: '[data-search-id="module-store"][data-search-match="true"] [data-testid="module-network-mode"]:has(option[value="app"]:checked)'
+- wait_for: '[data-testid="app-proxy-enabled"][aria-checked="false"]'
+- press: {selector: '[data-testid="app-proxy-enabled"]', key: Enter}
+- wait_for: '[data-testid="app-proxy-write-status"][role="status"][data-state="saved"]'
+- fill: {selector: '[data-testid="app-proxy-host"]', value: '127.0.0.1'}
+- press: {selector: '[data-testid="app-proxy-host"]', key: Tab}
+- wait_for: '[data-testid="app-proxy-write-status"][role="status"][data-state="saved"]'
+- fill: {selector: '[data-testid="app-proxy-port"]', value: '${fixture.browser_site_proxy_app_port}'}
+- press: {selector: '[data-testid="app-proxy-port"]', key: Enter}
+- wait_for: '[data-testid="app-proxy-write-status"][role="status"][data-state="saved"][data-saved-port="${fixture.browser_site_proxy_app_port}"]'
+- assert_attribute: {selector: '[data-testid="app-proxy-host"]', name: value, equals: '127.0.0.1'}
+- assert_count: {selector: '[data-testid="browser-settings-panel"]', equal: 0}
+- press: {selector: '[data-testid="app-proxy-host"]', key: Control+a, macos_key: Meta+a}
+- type: 'invalid host'
+- wait_for: '[data-testid="app-proxy-host-error"][role="alert"]'
+- assert_attribute: {selector: '[data-testid="app-proxy-host"]', name: aria-invalid, equals: 'true'}
+- assert_not_visible: '[data-testid="app-proxy-write-status"]'
+- screenshot: proxy-invalid-host.png
+- press: {selector: '[data-testid="app-proxy-host"]', key: Escape}
+- assert_focus_on: '[data-testid="app-proxy-host"]'
+- assert_not_visible: '[data-testid="app-proxy-host-error"][role="alert"]'
+- assert_attribute: {selector: '[data-testid="app-proxy-host"]', name: value, equals: '127.0.0.1'}
+- press: {selector: '[data-testid="app-proxy-port"]', key: Control+a, macos_key: Meta+a}
+- type: '65536'
+- wait_for: '[data-testid="app-proxy-port-error"][role="alert"]'
+- assert_attribute: {selector: '[data-testid="app-proxy-port"]', name: aria-invalid, equals: 'true'}
+- assert_not_visible: '[data-testid="app-proxy-write-status"]'
+- screenshot: proxy-invalid-port.png
+- press: {selector: '[data-testid="app-proxy-port"]', key: Escape}
+- assert_focus_on: '[data-testid="app-proxy-port"]'
+- assert_not_visible: '[data-testid="app-proxy-port-error"][role="alert"]'
+- assert_attribute: {selector: '[data-testid="app-proxy-port"]', name: value, equals: '${fixture.browser_site_proxy_app_port}'}
+- select_option: {selector: '[data-testid="module-network-mode"]', value: none}
+- wait_for: '[data-testid="module-network-save-status"][data-state="saved"]'
+- assert_attribute: {selector: '[data-testid="module-network-mode"]', name: value, equals: none}
+- assert_attribute: {selector: '[data-testid="app-proxy-enabled"]', name: aria-checked, equals: 'true'}
+- click: '[data-testid="tab-item"][data-tab-type="settings"] [data-testid="tab-close"]'
+- wait_for: {selector: '[data-testid="settings-panel"]', state: detached}
+- click: '[data-testid="ribbon-settings"]'
+- fill: {selector: '[data-testid="settings-search-input"]', value: proxy}
+- wait_for: '[data-testid="app-proxy-enabled"][aria-checked="true"]'
+- assert_attribute: {selector: '[data-testid="app-proxy-host"]', name: value, equals: '127.0.0.1'}
+- assert_attribute: {selector: '[data-testid="app-proxy-port"]', name: value, equals: '${fixture.browser_site_proxy_app_port}'}
+- wait_for: '[data-testid="module-network-mode"]'
+- assert_attribute: {selector: '[data-testid="module-network-mode"]', name: value, equals: none}
+- press: {selector: '[data-testid="app-proxy-enabled"]', key: Space}
+- wait_for: '[data-testid="app-proxy-write-status"][role="status"][data-state="saved"]'
+- assert_attribute: {selector: '[data-testid="app-proxy-enabled"]', name: aria-checked, equals: 'false'}
+- select_option: {selector: '[data-testid="module-network-mode"]', value: app}
+- wait_for: '[data-testid="module-network-save-status"][data-state="saved"]'
+- assert_attribute: {selector: '[data-testid="module-network-mode"]', name: value, equals: app}
+- assert_no_runtime_errors: null
+verification:
+  review: reviewed
+  requirements:
+  - id: APPLICATION-SAVE
+    requirement: "A complete endpoint receives a Core save receipt. The download and application controls remain distinct."
+    ui_standard: [UI-FRM-04, UI-FRM-05, UI-FBK-04, UI-KEY-02]
+    actions: [1, 2, 4, 6, 9, 11, 12, 14, 15]
+    checkpoints:
+    - {step: 7, expectation: "The module download selector starts on the application route."}
+    - {step: 8, expectation: "The global application proxy starts disabled."}
+    - {step: 10, expectation: "Core confirms the keyboard toggle."}
+    - {step: 13, expectation: "Leaving the completed host field commits it."}
+    - {step: 16, expectation: "The confirmed port is exactly the loopback fixture port."}
+    - {step: 17, expectation: "The host is still the loopback address."}
+    - {step: 18, expectation: "The Core editor does not mount the removed identity settings."}
+    results: [7, 8, 10, 13, 16, 17, 18]
+  - id: VALIDATION-CANCEL
+    requirement: "Escape discards only the unfinished field, clears its local warning and keeps focus in the same editor."
+    ui_standard: [UI-FRM-04, UI-FBK-04, UI-FOC-03, UI-KEY-02, UI-PLAT-02, UI-A11Y-01]
+    actions: [19, 20, 25, 29, 30, 35]
+    checkpoints:
+    - {step: 21, expectation: "The invalid host is described by an inline alert."}
+    - {step: 22, expectation: "The host indicates a live invalid draft."}
+    - {step: 23, expectation: "An older receipt does not certify the invalid host."}
+    - {step: 26, expectation: "Cancelling the draft retains host focus."}
+    - {step: 27, expectation: "The host error is cleared after cancellation."}
+    - {step: 28, expectation: "Escape restores the committed host."}
+    - {step: 31, expectation: "The invalid port is described by an inline alert."}
+    - {step: 32, expectation: "The port indicates a live invalid draft."}
+    - {step: 33, expectation: "An older receipt does not certify the invalid port."}
+    - {step: 36, expectation: "Cancelling the draft retains port focus."}
+    - {step: 37, expectation: "The port error is cleared after cancellation."}
+    - {step: 38, expectation: "Escape restores the committed port."}
+    results: [21, 22, 23, 26, 27, 28, 31, 32, 33, 36, 37, 38]
+  - id: SEPARATE-OWNERS
+    requirement: "The module route can change independently and both owners recover their committed values when Settings reopens."
+    ui_standard: [UI-FRM-04, UI-FBK-04, UI-KEY-02, UI-TAB-03]
+    actions: [39, 43, 45, 46, 52, 55]
+    checkpoints:
+    - {step: 40, expectation: "The module download setting is persisted."}
+    - {step: 41, expectation: "Only the module selector switched to Direct."}
+    - {step: 42, expectation: "The application proxy remains enabled."}
+    - {step: 44, expectation: "The original editor is unmounted before readback."}
+    - {step: 47, expectation: "The application route opens enabled again."}
+    - {step: 48, expectation: "The invalid host did not enter storage."}
+    - {step: 49, expectation: "The invalid port did not enter storage."}
+    - {step: 51, expectation: "The separate Direct route survived reopening."}
+    - {step: 53, expectation: "Core confirms the final switch-off."}
+    - {step: 54, expectation: "The application proxy is disabled."}
+    - {step: 56, expectation: "The original module mode is saved again."}
+    - {step: 57, expectation: "Module downloads return to application routing."}
+    - {step: 58, expectation: "Both editors remained functional throughout."}
+    results: [40, 41, 42, 44, 47, 48, 49, 51, 53, 54, 56, 57, 58]
+  native:
+  - {check: Application and module settings boundary, method: automated, reason: Native verifies real save receipts and reads both settings from the same fresh QA profile after reopening.}
+  - {check: Network transport and credentials, method: external, reason: Run dedicated native proxy routing and Vault scenarios for transport and credential behavior.}
+  visual:
+  - {check: Inline host and port validation, method: manual, reason: Inspect the retained screenshots for legibility and focus indication.}

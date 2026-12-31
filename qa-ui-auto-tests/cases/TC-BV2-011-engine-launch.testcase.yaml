@@ -1,0 +1,162 @@
+id: TC-BV2-011
+title: Require a signed, sandboxed Linux CEF launch with independent markup and shutdown evidence
+description: >-
+  TASK-02B / V-04. Start the real isolated Core twice without a browser module.
+  Match the current installer and observer inputs against separate signed QA
+  experiments. Require both topologies, three display paths, the actual fixture pixels and JS marker, clean exit and every supervision control. Missing sandbox proof or a withheld fixture is a failure.
+  Require one protected zygote launch, the expected Linux process tree, isolated
+  GPU and network services, and unchanged namespace groups in every sample.
+  Cross-check namespace membership with kernel PID depth and namespace init
+  identity. For each private user namespace, require a single non-root
+  mapping of the caller's UID and GID in both directions and deny setgroups.
+  Reject missing or unreadable mappings. Separately compare two inert
+  children created in new PID namespaces against a late unshare. Require
+  the outer observer to verify actual parents, credentials and distinct
+  namespaces. Check owner exit, forced loss and death before registration.
+  The supplemental filter on the generic zygote must restrict administrative
+  operations and creation of non-Unix sockets. Verify inheritance and local
+  IPC in an inert control. Exclude it from Chromium's independent filter
+  count for the zygote, renderer and storage. Keep the capability veto.
+  This calibration never authorizes a CEF process.
+  For windowless entries also reject a new executable, opaque clone
+  requests and unexpected namespace combinations. Require ordinary
+  thread creation, Unix communication and the private PID 1 fork to
+  work with the same additional filter. Preserve the capability veto.
+  In a separate offline desktop run, link the verified QA desktop library
+  with the Linux plugin containment adapter. Match the visible application's
+  PID to kernel credentials and bind the supervised launcher by pidfd.
+  Verify both executable identities, the watchdog and three protected
+  heartbeats. On normal close require the main window to remain available.
+  Forcibly terminate the desktop in a second run. Require all tracked
+  descendants to exit and an unrelated process to survive. Do not count
+  any blank-only control as a fixture launch or a workbench surface.
+  Bind the small host and client to distinct software-compositor challenges.
+  Refuse an ordinary acknowledgement and mixed scopes. In desktop controls
+  only, verify the exact browser's group stop and resumption around each
+  descriptor snapshot. Reject paused observations for page admission and
+  performance measurements. Keep the original heartbeat and session limits.
+  On the isolated engine display require a white 800 by 500 pixel frame,
+  the same browser identity in each sample and an exact image replay.
+  Record isolated GPU and network service socket observations separately.
+  Require a unique child, stable private group and distinct unnamed
+  sequenced-packet endpoints for the split observation. Reject duplicate
+  and extra endpoints. Never infer a role or authorize a request from it.
+  For the two private PID experiments refuse older challenges. First run
+  the inert owner, guardian and service failure controls. Require the
+  guardian's only fd to point to the live service, which must be PID 1 in
+  a different namespace. Check user and network separation and reaping.
+  A guardian cannot count as a GPU sample or an ordinary launch.
+  Verify the original and titled arguments against both live images.
+  Kill only the authenticated entry after the blank observation. Require
+  signal exit, channel loss, a reaped group and a surviving desktop.
+  Reopen once with a new start time, rechecked activation and fresh state.
+  Repeat all observations and close normally. Reject a reused receipt.
+  Reject all retained capabilities and any premature exit, including
+  a zombie whose termination signal or exit status cannot be read.
+  Check a positive loopback transfer outside the engine, then require zero
+  observed traffic before admission, within each role sample and at shutdown.
+  Calibrate both role policies on two inert executables. Reject unlabelled
+  evidence and incorrect role assignments before installing the package.
+  Require both reviewed EGL and GL system images in each observed client
+  process and neither in the small host. Reconcile size, hash and file identity.
+  Restrict CPU rendering to the two offline QA documents. Require exactly
+  one ANGLE and SwiftShader selection on each GPU process and both packaged
+  Vulkan images in its mappings. Require exactly one fatal sandbox failure
+  option set to yes in each live GPU process. Reject missing options and
+  aliases. Neither stock-order blank comparison can authorize the document
+  or stand in for any of the six signed runs. Separate the ANGLE comparison
+  from the software compositor comparison. The latter requires a distinct
+  handshake and read-only marker. Keep the mandatory GPU child and its
+  fatal sandbox option. On this diagnostic path only, accept a single
+  inherited GL selection on the exact network service under the network
+  sandbox. Refuse other utility types, GPU arguments on a utility, repeated
+  options, and the same GL override on the ordinary path. Record live
+  filters and restarts separately from launch approval.
+  Reject mixed envelopes, mismatched handshakes and a single diagnostic
+  among the six.
+  Distinguish a GPU sandbox start with existing threads from a display
+  or driver initialization error. Any observed sandbox thread failure
+  vetoes the document even without a subsequent process exit message.
+  Reject unsafe fallback, sandbox exceptions,
+  WebGL and WebGPU overrides, and any GPU initialization exit even if the
+  parent never logged its exit code.
+  Verify the Alloy request context binding and the refusal state in every
+  authenticated heartbeat. Use only the first three acknowledgements to
+  reconstruct permission to navigate. Require a separate complete fourth
+  acknowledgement after navigation to accept the final evidence.
+  Check the read-only local host table, files-only resolver, and empty
+  desktop extension directory at entry and after cleanup for every control.
+  For a private Weston observation, use a one-way controller-only socket.
+  Reconcile the entire live prefix with compositor and output frame hashes,
+  authenticated owner identity, geometry, monotonic time and message order.
+  Reject stale, mismatched and altered frames and any observer endpoint in
+  the supervised process tree. Live white frames alone cannot authorize
+  loading the document or substitute for a Wayland fixture and shutdown.
+  Require two distinct matrix and desktop receipt digests, independent QA
+  signers and the same installer and source inputs. Match the desktop release
+  and source digests to the Core under test. Keep missing mapping evidence
+  as a failure even when all desktop processes exited as expected.
+  Do not substitute the SDK-only supervisor archive, its blank image or a
+  successful host handshake for the ordinary matrix or desktop receipt.
+  Keep windowless OnPaint and the observed X window as distinct evidence.
+  A white BGRA buffer cannot prove a visible protected document.
+  Keep the CPU SDK child free of display sockets and credentials.
+  Keep the private XWayland server and desktop in separate IPC namespaces.
+  Require RENDER and reject advertised MIT-SHM before declaring it ready.
+  Verify the private XWayland or native Wayland desktop separately at
+  start, after frame delivery and after close. Reject changed window
+  ownership, replayed surface observations and mixed display protocols.
+  Never accept the desktop toplevel as the CEF document surface.
+  Wait for the compositor and load completion before requesting the
+  retained software redraw. An early callback cannot publish a frame.
+  Bind the CPU compositor and ANGLE to separate builds and mutually
+  exclusive mounts. Reject crossed service arguments and rendering modes.
+  Keep activation and signature rechecks in the isolated SDK comparison.
+  The production verifier must still reject its disposable signing key.
+  After SDK loss, require every tracked process to exit and the data lock to
+  be released before one explicit reopen on the same profile and desktop.
+  Reject an old frame receipt, a repeated host or any unrequested restart.
+  In a separate operation stop only the pinned CEF process. Require its
+  signalled exit and closed control socket, loss of SDK heartbeats, full
+  group cleanup and one new same-window launch. Do not substitute host loss.
+  Require four operations and six launches for the SDK v5 observation.
+  Recheck the original driver mode at service startup. Even a confirmed
+  nested zygote namespace must preserve the capability and filter vetoes.
+  Raw prototype observations are a pinned prerequisite. Replaying them does not
+  start a new CEF process or qualify a platform for release.
+modes: [native]
+native_platforms: [Linux]
+covers: [F-BROWSER-1, F-Modules-1]
+fixtures: [reset_db, browser_cef_linux]
+tags: [p0, modules, browser, lifecycle]
+timeout_sec: 600
+steps:
+- open: ${cfg.app.base_url}
+- wait_for: '[data-testid="status-bar"]'
+- assert_linux_cef_prototype: startup
+- assert_no_runtime_errors: null
+- native_restart_app: null
+- wait_for: '[data-testid="status-bar"]'
+- assert_linux_cef_prototype: restart
+- assert_no_runtime_errors: null
+- assert_linux_cef_prototype: engine
+verification:
+  review: reviewed
+  requirements:
+  - id: V-04-ENGINE
+    requirement: Both entries must deliver the controlled document under verified isolation and stop cleanly without affecting Core.
+    actions: [1, 5]
+    checkpoints:
+    - {step: 2, expectation: 'The Core-only QA application starts.'}
+    - {step: 3, expectation: 'The verified process maps WebKitGTK and has its live children. No CEF or plugin directory is present and the opaque legacy marker is intact.'}
+    - {step: 4, expectation: 'Initial launch has no runtime errors.'}
+    - {step: 6, expectation: 'Core reaches its normal shell after an actual restart.'}
+    - {step: 7, expectation: 'A new owner runs the same verified image. The module is absent and the retained bytes remain unchanged.'}
+    - {step: 8, expectation: 'The restarted renderer has no runtime errors.'}
+    - {step: 9, expectation: 'The same Core still owns its window. Both pinned receipts match. This build proves eight guarded blank sessions including two reopenings. All six ordinary launch observations prove role isolation, the protected process tree, stable namespace groups, admission, script, pixels and shutdown. Every interruption control passed. All authenticated heartbeats confirm a bound request handler without a refusal. The positive transfer was visible. Signed runs have complete, zero traffic counters.'}
+    results: [2, 3, 4, 6, 7, 8, 9]
+  native:
+  - {check: Live Core independence, method: automated, reason: Check the exact Linux image and children across a real application restart.}
+  - {check: Signed prototype, method: external, reason: Matching raw Linux prototype run receipts are required. This case verifies their digests and decisions.}
+  visual:
+  - {check: Core-only process and prototype evidence, method: not-applicable, reason: No renderer control changes. Prototype imagery is verified from the independent run.}

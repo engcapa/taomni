@@ -74,7 +74,7 @@ use zeroize::Zeroizing;
 use crate::module_lock::ModuleLock;
 use crate::state::AppState;
 
-pub(crate) use recovery_service::{ModuleCleanup, publish_recovery_status};
+pub(crate) use recovery_service::{ModuleCleanup, prepare_for_relaunch, publish_recovery_status};
 
 /* ---------------------------- runtime handle ---------------------------- */
 

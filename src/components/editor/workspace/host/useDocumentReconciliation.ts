@@ -52,18 +52,19 @@ export function useDocumentReconciliation(context: UseDocumentReconciliationCont
     }
   };
 
-  // Echo revisions and controlled snapshots belong to one document, even
-  // when its pane reuses the same EditorView for the next tab.
-  const previousFileKeyRef = useRef(fileKey);
+  // A loading pane joins the owner on first readiness. Its initial disk
+  // text is a snapshot, not an external edit to a sibling's newer buffer.
+  // Restart the echo sequence on a new lease even if the key is unchanged.
+  const previousLease = useRef({ fileKey, transactionOwner });
   useEffect(() => {
-    if (previousFileKeyRef.current === fileKey) return;
-    previousFileKeyRef.current = fileKey;
+    const previous = previousLease.current;
+    if (previous.fileKey === fileKey && previous.transactionOwner === transactionOwner) return;
+    previousLease.current = { fileKey, transactionOwner };
     pendingLocalDocumentEchoesRef.current = [];
     lastLocalDocumentRevisionRef.current = documentRevision;
     lastPropDocumentTextRef.current = doc;
     lastDocumentTextRef.current = viewRef.current?.state.doc.toString() ?? doc;
-  }, [fileKey]);
-
+  }, [fileKey, transactionOwner]);
 
   useEffect(() => {
     const owner = transactionOwner;

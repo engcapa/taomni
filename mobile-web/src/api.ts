@@ -50,15 +50,6 @@ export interface DesktopWindow {
 }
 export interface DesktopWindowsResponse { windows: DesktopWindow[]; screen_capture_enabled: boolean }
 export interface WindowInputResponse { ok: boolean; window_id: string; title: string }
-export interface BrowserOpenResponse {
-  /** Older hosts cannot attest that a separate native store is available. */
-  persistent_sites?: boolean;
-  ok: boolean;
-  url: string;
-  window_id: string;
-  title: string;
-  screen_capture_enabled: boolean;
-}
 export interface Confirmation { id: string; tool: string; supported: boolean }
 export interface Detail extends Session { holder?: string; confirmations?: Confirmation[]; context_notice?: string; tools?: { id: string; name: string; status: string }[] }
 export interface Changes { changes: { path: string; change_kind: string; diff_available: boolean }[]; truncated?: boolean }
@@ -148,8 +139,7 @@ export function errorText(error: unknown): string {
     invalid_window_key: "不支持的窗口按键名称，请检查后重试。",
     empty_window_input: "请先输入要发送的文本，或选择要发送的按键。",
     input_too_large: "窗口输入内容过长，请分段发送。",
-    invalid_browser_url: "请输入有效的 http:// 或 https:// 网址，或域名/localhost 地址。",
-    desktop_browser_open_failed: "在服务端打开浏览器窗口失败，请重试。",
+    desktop_browser_unsupported: "已停止支持远程打开网页。",
   } as Record<string, string>)[code] || `操作失败（${code}），请重试。`;
 }
 const STORAGE = "taomni.mobile.instances.v1";

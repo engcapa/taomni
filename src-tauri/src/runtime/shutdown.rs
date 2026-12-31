@@ -1,32 +1,45 @@
 //! Shared graceful preparation and idempotent final teardown.
-use super::ApplicationRuntime;
+use super::{ApplicationRuntime, document_lifecycle};
 use crate::state::AppState;
 use tauri::Manager;
 
 pub(crate) enum ExitAction {
     Quit(Option<String>),
     Restart(Option<String>),
+    InstallUpdate(
+        std::sync::Arc<crate::update::exit_install::ExitInstall>,
+        Option<String>,
+    ),
     UpgradeMfa(super::mfa_restart::MfaRestart, Option<String>),
 }
 
 pub(crate) async fn request(app: tauri::AppHandle, action: ExitAction) -> Result<(), String> {
     let quiet = std::sync::Mutex::new(None);
     let restarting = !matches!(&action, ExitAction::Quit(_));
+    let relaunch = matches!(
+        &action,
+        ExitAction::Restart(_) | ExitAction::InstallUpdate(_, _)
+    );
     let approval = match &action {
-        ExitAction::Quit(id) | ExitAction::Restart(id) | ExitAction::UpgradeMfa(_, id) => {
-            id.clone()
-        }
+        ExitAction::Quit(id)
+        | ExitAction::Restart(id)
+        | ExitAction::InstallUpdate(_, id)
+        | ExitAction::UpgradeMfa(_, id) => id.clone(),
     };
-    if approval.is_none() {
-        app.state::<AppState>()
-            .core
-            .browser
-            .ensure_unguarded_safe()?;
-    }
+    document_lifecycle::require_approval(&app, approval.as_deref())?;
     let (completion, finished) = tokio::sync::oneshot::channel();
     app.state::<crate::app_exit::ExitGate>()
         .run(
             async {
+                // Run strict capture cleanup only after admission. The user
+                // can re-enable capture between installation and relaunch.
+                if relaunch {
+                    crate::sockscap::prepare_for_relaunch(
+                        app.clone(),
+                        app.state::<AppState>(),
+                        approval.as_deref(),
+                    ).await?;
+                }
                 // Backup needs live stores/services. No permanent stop until all
                 // fallible cleanup has succeeded, so a refused exit can be retried.
                 crate::backup::scheduler::prepare_exit(&app, restarting).await;
@@ -38,45 +51,30 @@ pub(crate) async fn request(app: tauri::AppHandle, action: ExitAction) -> Result
                 let guard = tauri::async_runtime::spawn_blocking(move || plugins.quiesce())
                     .await.map_err(|error| error.to_string())?
                     .map_err(|error| error.to_string())?;
-                let state = app.state::<AppState>();
-                if let Some(operation) = approval.as_deref() {
-                    state.core.browser.recheck_exit(operation).await?;
-                }
-                state.core.browser.prepare_for_exit(&app, approval.as_deref())?;
-                *quiet.lock().expect("exit quiescence poisoned") = Some(guard);
+                let documents = document_lifecycle::prepare(&app, approval.as_deref()).await?;
+                *quiet.lock().expect("exit quiescence poisoned") = Some((guard, documents));
                 Ok(())
             },
             || {
                 // Commit owns teardown independently of the caller's IPC future.
                 // A renderer reload/cancellation cannot reset a partly stopped app.
                 let app = app.clone();
-                let guard = quiet.lock().expect("exit quiescence poisoned").take();
+                let (guard, documents) = quiet
+                    .lock()
+                    .expect("exit quiescence poisoned")
+                    .take()
+                    .expect("exit committed without prepared document owners");
                 tauri::async_runtime::spawn(async move {
                     let _guard = guard;
-                    // Bind to the live site engine while the approved original views still exist.
-                    // An aborted teardown drops and unregisters these passive observations.
-                    let sites = app.state::<AppState>().core.browser.observe_regular_user_exit(&app);
-                    if let Err(error) = app.state::<ApplicationRuntime>()
-                        .shutdown(&app.state::<AppState>())
+                    if let Err(error) = documents
+                        .finish(app.state::<ApplicationRuntime>().shutdown(&app.state::<AppState>()))
                         .await
                     {
                         tracing::warn!(%error, "Application remains open after unconfirmed plugin teardown");
-                        app.state::<AppState>().core.browser.resume_after_refused_exit();
                         app.state::<crate::app_exit::ExitGate>().refuse_teardown();
                         let _ = completion.send(Err(error));
                         return;
                     }
-                    // Last fallible cleanup succeeded: let every window apply
-                    // and acknowledge finalized browser discards before any
-                    // window or native view is destroyed.
-                    let finalized = app.state::<AppState>().core.browser.finalize_actors();
-                    let deadline = tokio::time::Instant::now() + std::time::Duration::from_millis(2500);
-                    while finalized.iter().any(|(s, id)| s.exit_finalize_pending(id)) && tokio::time::Instant::now() < deadline {
-                        tokio::time::sleep(std::time::Duration::from_millis(20)).await;
-                    }
-                    for (s, id) in finalized { let pending = s.exit_finalize_pending_windows(&id); if !pending.is_empty() { tracing::warn!(pending_windows = pending.len(), "Browser final receipts timed out after confirmed teardown"); } }
-                    app.state::<AppState>().core.browser.shutdown(&app);
-                    sites.finish(&app).await;
                     crate::webview_recovery::closing_all(&app);
                     app.state::<crate::app_exit::ExitGate>()
                         .allow_platform_exit();
@@ -88,6 +86,21 @@ pub(crate) async fn request(app: tauri::AppHandle, action: ExitAction) -> Result
                         ExitAction::Restart(_) => {
                             let _ = completion.send(Ok(()));
                             app.restart();
+                        }
+                        ExitAction::InstallUpdate(pending, _) => {
+                            let result = tauri::async_runtime::spawn_blocking(move || {
+                                pending.install_after_shutdown()
+                            }).await;
+                            if matches!(result, Ok(Ok(()))) {
+                                let _ = completion.send(Ok(()));
+                                app.exit(0);
+                            } else {
+                                // Teardown is committed. Returning to a stopped UI
+                                // would leave all document and service owners closed.
+                                tracing::error!("Signed installer handoff failed after shutdown");
+                                let _ = completion.send(Err("Update handoff failed".into()));
+                                app.restart();
+                            }
                         }
                         ExitAction::UpgradeMfa(handoff, _) => match handoff.approve() {
                             Ok(approval) => {
@@ -146,7 +159,7 @@ pub(crate) fn final_exit(app: &tauri::AppHandle) {
         app.try_state::<ApplicationRuntime>(),
         app.try_state::<AppState>(),
     ) {
-        state.core.browser.shutdown(app);
+        document_lifecycle::shutdown(&state);
         if let Err(error) = tauri::async_runtime::block_on(runtime.shutdown(&state)) {
             tracing::warn!(%error, "Final plugin termination was not confirmed");
         }

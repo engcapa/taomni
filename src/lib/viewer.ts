@@ -1,4 +1,4 @@
-import { invoke } from "@tauri-apps/api/core";
+import { invoke, Resource } from "@tauri-apps/api/core";
 import { isTauriRuntime } from "./runtime";
 import type { FileKind } from "./openFile/classifyFile";
 
@@ -87,7 +87,11 @@ export function viewerWriteText(options: { path: string; content: string; encodi
 export function viewerSavePastedImage(options: { docPath: string; dir: string; fileName: string; bytes: number[] }): Promise<{ path: string; relativePath: string }> {
   return invoke("viewer_save_pasted_image", options);
 }
-export function viewerCreateTemp(fileName: string, bytes: number[] | Uint8Array): Promise<ViewerTemp> {
+export function viewerCreateTemp(fileName: string, bytes: number[] | Uint8Array, purpose?: "mail-attachment"): Promise<ViewerTemp> {
+  if (purpose) {
+    if (bytes.length || !/\.html?$/i.test(fileName)) return Promise.reject(new Error("Invalid attachment destination"));
+    return invoke("viewer_create_temp", { fileName, bytes: [], purpose });
+  }
   if (bytes instanceof Uint8Array && isTauriRuntime()) {
     return invoke("viewer_document_temp_binary", bytes, { headers: { "x-document-name": encodeURIComponent(fileName) } });
   }
@@ -95,6 +99,12 @@ export function viewerCreateTemp(fileName: string, bytes: number[] | Uint8Array)
 }
 export function viewerReleaseTemp(path: string): Promise<void> {
   return invoke("viewer_release_temp", { path });
+}
+
+/** The resource ID belongs to this WebView. An editor can only retain a
+ * previously registered copy. This command never opens or creates a file. */
+export async function viewerRetainTempHtml(path: string): Promise<Pick<Resource, "close">> {
+  return new Resource(await invoke<number>("viewer_retain_temp_html", { path }));
 }
 
 export function normalizeViewerText(text: string): string {

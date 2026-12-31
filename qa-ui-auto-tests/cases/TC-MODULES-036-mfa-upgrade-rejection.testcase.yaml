@@ -3,7 +3,8 @@ title: MFA upgrade rejects an untrusted package and preserves the original accou
 description: >-
   Create a Vault and MFA account, request migration with an untrusted local
   archive, and confirm the rejection keeps Settings open and the candidate
-  available. Return to MFA and read the original HOTP code. Browser exercises
+  available. Cross Home and Sessions, then find the original singleton MFA
+  tab in Tools and read its unchanged HOTP code. Browser exercises
   the preview's explicit refusal. Native exercises the actual signature check.
 covers: [F-Modules-1, F-MFA-1]
 tags: [modules, mfa, upgrade, p0]
@@ -51,6 +52,9 @@ steps:
 - assert_text_equals: {selector: '[data-testid="module-upgrade-candidates"] li', equals: mfa}
 - click: '[data-testid="nav-mode-home"]'
 - click: '[data-testid="side-tab-sessions"]'
+- click: '[data-testid="side-tab-tools"]'
+- wait_for: '[data-testid="sidebar-tools-panel"]'
+- assert_count: {selector: '[data-testid="tab-item"][data-tab-type="mfa"]', equal: 1}
 - click: '[data-testid="tab-item"][data-tab-type="mfa"]'
 - assert_visible: '[data-testid="mfa-account-row"][data-issuer="Upgrade MFA"]'
 - assert_text_equals: {selector: '[data-testid="mfa-account-code"]', equals: 755 224}
@@ -71,13 +75,14 @@ verification:
     results: [32, 33, 34, 36, 38]
   - id: R2
     requirement: The original account and HOTP value stay accessible after failure.
-    actions: [5, 9, 11, 17, 39, 40, 41]
+    actions: [5, 9, 11, 17, 39, 40, 41, 44]
     checkpoints:
     - {step: 18, expectation: The original HOTP value is present before migration.}
-    - {step: 42, expectation: The original account is still present.}
-    - {step: 43, expectation: The original HOTP value is unchanged.}
-    - {step: 44, expectation: No unhandled error occurred.}
-    results: [42, 43, 44]
+    - {step: 43, expectation: Tools exposes exactly one MFA tab without opening a new account view.}
+    - {step: 45, expectation: The original account is still present.}
+    - {step: 46, expectation: The original HOTP value is unchanged.}
+    - {step: 47, expectation: No unhandled error occurred.}
+    results: [43, 45, 46, 47]
   visual:
   - check: The signature error and remaining candidate are visible on their respective controls.
     method: automated

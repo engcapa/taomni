@@ -66,11 +66,11 @@ steps:
 - click: '[data-testid="plugin-tab-detach"]'
 - switch_window: {selector: '[data-testid="plugin-detached-window"]'}
 - wait_for: '[data-testid="hello-plugin-values"]'
-- assert_text: {selector: '[data-testid="hello-plugin-values"]', contains: native module message}
+- assert_text: {selector: '[data-testid="plugin-detached-window"] [data-testid="plugin-tab-panel"][data-plugin-slug="hello-plugin"][data-plugin-kind="hello-plugin"] [data-testid="hello-plugin-values"]', contains: native module message}
 - fill: {selector: '[data-testid="hello-plugin-value"]', value: detached module message}
 - click: '[data-testid="hello-plugin-save"]'
 - wait_for: '[data-testid="hello-plugin-entry"]:nth-child(2)'
-- assert_text: {selector: '[data-testid="hello-plugin-values"]', contains: detached module message}
+- assert_text: {selector: '[data-testid="plugin-detached-window"] [data-testid="plugin-tab-panel"][data-plugin-slug="hello-plugin"][data-plugin-kind="hello-plugin"] [data-testid="hello-plugin-values"]', contains: detached module message}
 - switch_window: {selector: '[data-testid="status-bar"]'}
 - click: '[data-testid="ribbon-settings"]'
 - wait_for: '[data-testid="module-action-disable-hello-plugin"]'
@@ -84,7 +84,7 @@ steps:
 - wait_for: '[data-testid="module-action-open-hello-plugin-hello-plugin"]'
 - switch_window: {selector: '[data-testid="plugin-detached-window"]'}
 - wait_for: '[data-testid="hello-plugin-values"]'
-- assert_text: {selector: '[data-testid="hello-plugin-values"]', contains: detached module message}
+- assert_text: {selector: '[data-testid="plugin-detached-window"] [data-testid="plugin-tab-panel"][data-plugin-slug="hello-plugin"][data-plugin-kind="hello-plugin"] [data-testid="hello-plugin-values"]', contains: detached module message}
 - assert_no_runtime_errors: null
 - switch_window:
     selector: '[data-testid="status-bar"]'
@@ -157,11 +157,11 @@ verification:
     requirement: A separate WebView initializes the same SDK and follows native disable/enable notifications, then returns exactly one tab.
     actions: [47, 48, 51, 52, 55, 58, 60, 63, 64, 66, 70]
     checkpoints:
-    - {step: 50, expectation: A real detached WebView loads the module and reads the original native data.}
-    - {step: 54, expectation: The detached module saves a second value through native IPC.}
+    - {step: 50, expectation: The detached WebView exposes the signed slug and tab kind and reads the original native data.}
+    - {step: 54, expectation: The same declared module and tab kind save a second value through native IPC.}
     - {step: 61, expectation: Disabling from the main WebView replaces the detached component with a disabled placeholder.}
     - {step: 62, expectation: The detached module component is actually unmounted.}
-    - {step: 68, expectation: Enabling from the main WebView restores the detached component and its second native value.}
+    - {step: 68, expectation: Re-enabling restores the same declared slug and tab kind with its second native value.}
     - {step: 69, expectation: No unhandled runtime errors occurred in the detached WebView.}
     - {step: 72, expectation: Reattach closes the real source WebView and produces exactly one main-window tab.}
     - {step: 73, expectation: Both values remain present after reattach.}

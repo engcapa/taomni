@@ -22,7 +22,7 @@ export const mobileSettingsEn = {
   allowOpenSessions: "Allow paired phones and the Feishu adapter to open saved sessions and create local terminals",
   openSessionsHint: "Opens in this computer's desktop window using saved credentials, proxies and jump hosts. Missing connection credentials can be entered on the phone for this connection only; saved sessions are not modified. The vault master password must only be entered on this computer. Desktop mode only; not supported in headless mode. Feishu requests cannot answer desktop prompts, so finish any authentication on this computer. Turning this off blocks requests not yet accepted; connections already accepted by the desktop continue running.",
   allowScreenCapture: "Allow paired phones and the Feishu adapter to view the current desktop screen",
-  screenCaptureHint: "Disabled by default. Capturing and refreshing the current desktop screen (including pages opened in the server browser) only succeeds when enabled. Screen capture, window input and server browser opening require desktop mode (not supported in headless mode).",
+  screenCaptureHint: "Off by default. Enable this to let paired devices view and refresh the current screen. Window input is independent of screen sharing. Both require the desktop app.",
   running: "Running · {address}",
   stopped: "Disabled · No listening port",
   networkWarning: "LAN HTTP connections are unencrypted and transmit credentials and content. Use HTTPS over the internet. Enter a LAN address reachable from your phone or your own HTTPS endpoint; 0.0.0.0 and 127.0.0.1 are not remote phone addresses.",
@@ -100,7 +100,7 @@ export const mobileSettingsZh: typeof mobileSettingsEn = {
   allowOpenSessions: "允许已配对手机和飞书适配器打开已保存会话、新建本地终端",
   openSessionsHint: "在本机桌面窗口中打开，复用已保存的凭据、代理和跳板机；缺少的连接凭据可在手机填写，仅用于本次连接，不修改已保存的会话。保险库主密码仅在本机输入。仅在桌面运行时可用，headless 不支持。飞书无法回答桌面认证提示，需要认证时请在本机完成。关闭此开关阻止尚未受理的请求；桌面已受理的连接继续运行。",
   allowScreenCapture: "允许已配对手机和飞书适配器查看当前电脑屏幕",
-  screenCaptureHint: "默认关闭。仅在开启后，远程设备才可查看并刷新当前桌面屏幕（含服务端浏览器打开的网页）。屏幕查看、向窗口发送输入与打开服务端浏览器仅在桌面运行时可用（headless 不支持）。",
+  screenCaptureHint: "默认关闭。开启后，已配对的设备可查看并刷新当前屏幕。向指定窗口发送输入不受此开关控制。两项功能都需要桌面应用运行。",
   running: "运行中 · {address}",
   stopped: "已关闭 · 无监听端口",
   networkWarning: "局域网 HTTP 为明文连接，会传输凭据和内容；互联网请配置 HTTPS。手机请使用可到达的局域网地址或自备 HTTPS endpoint；0.0.0.0 与 127.0.0.1 不能作为远程手机地址。",
@@ -181,7 +181,7 @@ export const feishuSettingsEn = {
   saved: "Settings saved. The secret is never returned.",
   status: "{state} · Delivered {delivered} · Failed {failed} · Rejected {rejected} · Duplicates {duplicates} · Reconnects {reconnects}",
   states: { stopped: "Stopped", connecting: "Connecting", connected: "Connected", reconnecting: "Reconnecting" },
-  commands: "Send /taomni help for commands. Terminals: term (follow output), input (auto-refreshes card), key, saved, open, new. Desktop: screen (view/refresh screen once enabled above), windows, wininput, winsend, winkey, browser (open URL on server). Agent: list, show, send, stop, approve, reject. Sensitive queries and remote desktop controls need a bound private chat.",
+  commands: "Send /taomni help for commands. Use term, input, key, saved, open and new for terminals. Use screen for enabled screen sharing and windows, wininput, winsend and winkey for window control. Agent commands include list, show, send, stop, approve and reject. Sensitive queries and desktop control require a bound private chat.",
   vaultReason: "Unlock the credential vault to save or use Feishu credentials",
 };
 
@@ -210,6 +210,6 @@ export const feishuSettingsZh: typeof feishuSettingsEn = {
   saved: "设置已保存，密钥不会回传。",
   status: "{state} · 已送达 {delivered} · 发送失败 {failed} · 拒绝 {rejected} · 重复 {duplicates} · 重连 {reconnects}",
   states: { stopped: "已停止", connecting: "连接中", connected: "已连接", reconnecting: "重连中" },
-  commands: "发送 /taomni help 查看命令。终端：term（跟随输出）、input（自动刷新展示）、key、saved、open、new；桌面：screen（开启后查看/刷新屏幕）、windows、wininput、winsend、winkey、browser（服务端打开网页）；Agent：list、show、send、stop、approve、reject。终端、屏幕、窗口输入与服务端浏览器指令仅限已绑定私聊。",
+  commands: "发送 /taomni help 查看命令。终端支持 term、input、key、saved、open、new。开启屏幕查看后可用 screen 查看和刷新屏幕。窗口控制支持 windows、wininput、winsend、winkey。Agent 支持 list、show、send、stop、approve、reject。终端、屏幕和窗口控制仅限已绑定私聊。",
   vaultReason: "保存或使用飞书凭据需要解锁凭据库",
 };

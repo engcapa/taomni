@@ -21,42 +21,91 @@ fn desktop_policy_defaults_off_and_persists_explicitly() {
     assert!(!reloaded.screen_allowed());
 }
 
-#[test]
-fn browser_url_normalization_accepts_http_https_and_rejects_unsafe_schemes() {
+#[tokio::test]
+async fn retired_browser_returns_gone_without_opening_even_with_screen_enabled() {
+    use serde_json::{Value, json};
+
+    let fixture = Fixture::new().await;
+    let mobile = &fixture.state.legacy.mobile;
+    let driver = Arc::new(MockDesktopDriver::new());
+    mobile.desktop.set_test_driver(Some(driver.clone()));
+    mobile.desktop_available.store(true, Ordering::Relaxed);
+    let (_, token) = fixture.pair().await;
+    let url = format!("{}/api/v1/desktop/browser", fixture.endpoint);
+    let post = || {
+        fixture
+            .client
+            .post(&url)
+            .header("Origin", "https://mobile.example")
+    };
+    let anonymous = post().body("not json").send().await.unwrap();
+    assert_eq!(anonymous.status(), 401);
     assert_eq!(
-        normalize_browser_url("example.com/path").unwrap().as_str(),
-        "https://example.com/path"
+        anonymous.json::<Value>().await.unwrap(),
+        json!({"error": "unauthorized"})
     );
+    let forbidden = fixture
+        .client
+        .post(&url)
+        .header("Origin", "https://unpaired.invalid")
+        .bearer_auth(&token)
+        .body("not json")
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(forbidden.status(), 403);
     assert_eq!(
-        normalize_browser_url("127.0.0.1:8080/page")
-            .unwrap()
-            .as_str(),
-        "http://127.0.0.1:8080/page"
-    );
-    assert_eq!(
-        normalize_browser_url("  http://localhost:3000/a?b=1 ")
-            .unwrap()
-            .as_str(),
-        "http://localhost:3000/a?b=1"
+        forbidden.json::<Value>().await.unwrap(),
+        json!({"error": "origin_denied"})
     );
 
-    for bad in [
-        "",
-        "   ",
-        "javascript:alert(1)",
-        "file:///etc/passwd",
-        "data:text/html,hi",
-        "tauri://localhost",
-        "ftp://example.com",
-        "https://user:pass@example.com",
-        "http://bad url.com",
-    ] {
-        assert_eq!(
-            normalize_browser_url(bad).unwrap_err(),
-            "invalid_browser_url",
-            "{bad:?}"
-        );
+    let data = mobile.profile_data.lock().unwrap().clone().unwrap();
+    for allowed in [false, true, false] {
+        mobile.desktop.set_screen_allowed(&data, allowed).unwrap();
+        let before = fixture.get(&token, "/desktop/windows").await;
+        for address in [
+            "example.com/path",
+            "127.0.0.1:8080/page",
+            "  http://localhost:3000/a?b=1 ",
+            "127.0.0.1:4321/demo",
+            "http://localhost:1980/",
+            "",
+            "   ",
+            "javascript:alert(1)",
+            "file:///etc/passwd",
+            "data:text/html,hi",
+            "tauri://localhost",
+            "ftp://example.com",
+            "https://user:pass@example.com",
+            "http://bad url.com",
+            "https://example.com/?private=sentinel",
+        ] {
+            let response = post()
+                .bearer_auth(&token)
+                .json(&json!({"url": address}))
+                .send()
+                .await
+                .unwrap();
+            assert_eq!(response.status(), 410, "{address:?}");
+            assert_eq!(
+                response.json::<Value>().await.unwrap(),
+                json!({"error":"desktop_browser_unsupported"})
+            );
+        }
+        for body in ["", "{", "oops", "{}"] {
+            let response = post().bearer_auth(&token).body(body).send().await.unwrap();
+            assert_eq!(response.status(), 410);
+            assert_eq!(
+                response.json::<Value>().await.unwrap(),
+                json!({"error":"desktop_browser_unsupported"})
+            );
+        }
+        assert_eq!(fixture.get(&token, "/desktop/windows").await, before);
+        assert_eq!(mobile.desktop.screen_allowed(), allowed);
+        assert!(driver.sent_inputs.lock().unwrap().is_empty());
+        assert!(!data.join("browser/remote-sessions").exists());
     }
+    fixture.finish().await;
 }
 
 #[test]
@@ -118,9 +167,49 @@ fn window_input_validation_and_resolution_enforce_bounds() {
             kind: "desktop".into(),
         },
     ];
+    for selector in [
+        "tauri:mobile-remote-browser",
+        "mobile-remote-browser",
+        "MOBILE-REMOTE-BROWSER",
+    ] {
+        assert_eq!(
+            resolve_window(&list, selector).unwrap_err(),
+            "window_not_found"
+        );
+    }
+    let mut duplicate = list[0].clone();
+    duplicate.id = "win:655".into();
+    duplicate.kind = "desktop".into();
+    let mut same_title = duplicate.clone();
+    same_title.id = "win:656".into();
+    same_title.pid += 1;
+    let items = windows::ordinary_windows(vec![
+        list[0].clone(),
+        duplicate,
+        same_title.clone(),
+        list[1].clone(),
+    ]);
+    assert_eq!(items, [same_title, list[1].clone()]);
+    let mut renamed = list[1].clone();
+    renamed.title = "Old win:13 and tauri:closed".into();
+    for stale in ["win:13", "tauri:closed"] {
+        assert_eq!(
+            resolve_window(std::slice::from_ref(&renamed), stale).unwrap_err(),
+            "window_not_found"
+        );
+    }
     assert_eq!(resolve_window(&list, "win:42").unwrap().id, "win:42");
     assert_eq!(resolve_window(&list, "42").unwrap().id, "win:42");
-    assert_eq!(resolve_window(&list, "2").unwrap().id, "win:42");
+    let mut ordinary = list[0].clone();
+    ordinary.id = "tauri:main".into();
+    ordinary.title = "Taomni QA".into();
+    let visible = windows::ordinary_windows(vec![ordinary, list[1].clone()]);
+    assert_eq!(resolve_window(&visible, "2").unwrap().id, "win:42");
+    assert_eq!(resolve_window(&list, "1").unwrap().id, "win:42");
+    assert_eq!(
+        resolve_window(&list, "Taomni").unwrap_err(),
+        "window_not_found"
+    );
     assert_eq!(resolve_window(&list, "Notes").unwrap().id, "win:42");
     assert_eq!(
         resolve_window(&list, "missing").unwrap_err(),
@@ -166,25 +255,17 @@ async fn headless_runtime_blocks_screen_without_opt_in_then_reports_desktop_requ
         "desktop_required"
     );
     assert_eq!(list_windows(&core).await.unwrap_err(), "desktop_required");
-    assert_eq!(
-        open_browser(&core, "https://example.com")
-            .await
-            .unwrap_err(),
-        "desktop_required"
-    );
     f.finish().await;
 }
 
 struct MockDesktopDriver {
     sent_inputs: Mutex<Vec<(String, String, Option<String>, bool)>>,
-    opened_urls: Mutex<Vec<String>>,
 }
 
 impl MockDesktopDriver {
     fn new() -> Self {
         Self {
             sent_inputs: Mutex::new(Vec::new()),
-            opened_urls: Mutex::new(Vec::new()),
         }
     }
 }
@@ -216,8 +297,8 @@ impl TestDesktopDriver for MockDesktopDriver {
 
     fn list_windows(&self) -> Result<Vec<DesktopWindow>, String> {
         Ok(vec![DesktopWindow {
-            id: "tauri:mobile-remote-browser".into(),
-            title: "Taomni Browser - http://127.0.0.1:4321".into(),
+            id: "tauri:main".into(),
+            title: "Taomni QA Editor".into(),
             app_name: "Taomni".into(),
             pid: 99,
             x: 0,
@@ -226,7 +307,7 @@ impl TestDesktopDriver for MockDesktopDriver {
             height: 760,
             minimized: false,
             focused: true,
-            kind: "tauri_browser".into(),
+            kind: "tauri".into(),
         }])
     }
 
@@ -236,7 +317,7 @@ impl TestDesktopDriver for MockDesktopDriver {
         input: &WindowInputRequest,
     ) -> Result<WindowInputResult, String> {
         let _ = validate_window_input(input)?;
-        if window_id != "tauri:mobile-remote-browser" {
+        if window_id != "tauri:main" {
             return Err("window_not_found".into());
         }
         self.sent_inputs.lock().unwrap().push((
@@ -248,18 +329,7 @@ impl TestDesktopDriver for MockDesktopDriver {
         Ok(WindowInputResult {
             ok: true,
             window_id: window_id.into(),
-            title: "Taomni Browser - http://127.0.0.1:4321".into(),
-        })
-    }
-
-    fn open_browser(&self, url: &url::Url) -> Result<BrowserOpenResult, String> {
-        self.opened_urls.lock().unwrap().push(url.to_string());
-        Ok(BrowserOpenResult {
-            ok: true,
-            persistent_sites: false,
-            url: url.to_string(),
-            window_id: "tauri:mobile-remote-browser".into(),
-            title: format!("Taomni Browser - {url}"),
+            title: "Taomni QA Editor".into(),
         })
     }
 }
@@ -329,60 +399,31 @@ async fn http_desktop_endpoints_enforce_screen_opt_in_and_proxy_controls() {
 
     let windows = f.get(&token, "/desktop/windows").await;
     assert_eq!(windows["screen_capture_enabled"], true);
-    assert_eq!(windows["windows"][0]["id"], "tauri:mobile-remote-browser");
+    assert_eq!(windows["windows"][0]["id"], "tauri:main");
 
-    let bad_url = f
+    let old = f
         .client
-        .post(format!("{}/api/v1/desktop/browser", f.endpoint))
+        .post(format!(
+            "{}/api/v1/desktop/windows/tauri%3Amobile-remote-browser/input",
+            f.endpoint
+        ))
         .header("Origin", origin)
         .bearer_auth(&token)
-        .json(&json!({ "url": "javascript:alert(1)" }))
+        .json(&json!({"text":"must not be redirected"}))
         .send()
         .await
         .unwrap();
-    assert_eq!(bad_url.status(), 400);
+    assert_eq!(old.status(), 404);
     assert_eq!(
-        bad_url.json::<Value>().await.unwrap()["error"],
-        "invalid_browser_url"
+        old.json::<Value>().await.unwrap(),
+        json!({"error":"window_not_found"})
     );
-
-    // Paired owner input is still an explicit navigation, never permission
-    // to access one of the application's protected local endpoints.
-    let reserved = f
-        .client
-        .post(format!("{}/api/v1/desktop/browser", f.endpoint))
-        .header("Origin", origin)
-        .bearer_auth(&token)
-        .json(&json!({"url":"http://localhost:1980/"}))
-        .send()
-        .await
-        .unwrap();
-    assert_eq!(reserved.status(), 400);
-    assert_eq!(
-        reserved.json::<Value>().await.unwrap()["error"],
-        "invalid_browser_url"
-    );
-
-    let opened = f
-        .client
-        .post(format!("{}/api/v1/desktop/browser", f.endpoint))
-        .header("Origin", origin)
-        .bearer_auth(&token)
-        .json(&json!({ "url": "127.0.0.1:4321/demo" }))
-        .send()
-        .await
-        .unwrap()
-        .json::<Value>()
-        .await
-        .unwrap();
-    assert_eq!(opened["ok"], true);
-    assert_eq!(opened["url"], "http://127.0.0.1:4321/demo");
-    assert_eq!(opened["window_id"], "tauri:mobile-remote-browser");
+    assert!(driver.sent_inputs.lock().unwrap().is_empty());
 
     let input_ok = f
         .client
         .post(format!(
-            "{}/api/v1/desktop/windows/tauri%3Amobile-remote-browser/input",
+            "{}/api/v1/desktop/windows/tauri%3Amain/input",
             f.endpoint
         ))
         .header("Origin", origin)
@@ -397,16 +438,7 @@ async fn http_desktop_endpoints_enforce_screen_opt_in_and_proxy_controls() {
     assert_eq!(input_ok["ok"], true);
     assert_eq!(
         driver.sent_inputs.lock().unwrap().as_slice(),
-        &[(
-            "tauri:mobile-remote-browser".into(),
-            "hello window".into(),
-            None,
-            true
-        )]
-    );
-    assert_eq!(
-        driver.opened_urls.lock().unwrap().as_slice(),
-        &["http://127.0.0.1:4321/demo"]
+        &[("tauri:main".into(), "hello window".into(), None, true)]
     );
     f.finish().await;
 }

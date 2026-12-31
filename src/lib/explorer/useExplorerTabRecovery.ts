@@ -2,7 +2,8 @@ import { useEffect } from "react";
 import { activeDocumentWorkspace } from "../../stores/app/tabSurface";
 import { useAppStore } from "../../stores/appStore";
 import { useExplorerStore } from "../../stores/explorerStore";
-import { EXPLORER_RESTORE_EVENT, EXPLORER_RESTORE_KEY, EXPLORER_TABS_KEY, readExplorerRestoreEnabled, readExplorerTabSnapshot, writeExplorerTabSnapshot } from "./tabRecovery";
+import { EXPLORER_RESTORE_EVENT, EXPLORER_RESTORE_KEY, EXPLORER_TABS_KEY, prepareExplorerTabRecovery, readExplorerRestoreEnabled, writeExplorerTabSnapshot } from "./tabRecovery";
+import { enqueuePendingLocalHtml } from "../openFile/localHtmlRecovery";
 
 const restoredDocuments = new WeakSet<Document>();
 
@@ -31,11 +32,14 @@ function migrateMainTabs(): void {
 
 export function useExplorerTabRecovery(): void {
   useEffect(() => {
+    let observedPreference = rawPreference();
+    const recovery = prepareExplorerTabRecovery();
+    let { observed, pending } = recovery;
     if (!restoredDocuments.has(document)) {
       restoredDocuments.add(document);
       const initial = useAppStore.getState();
       const explorer = useExplorerStore.getState();
-      const snapshot = readExplorerTabSnapshot();
+      const { snapshot } = recovery;
       if (readExplorerRestoreEnabled() && !explorer.tabs.some((tab) => tab.type === "file-browser")) {
         const ids = new Set(explorer.tabs.map((tab) => tab.id));
         const recovered = snapshot.tabs.filter((tab) => !ids.has(tab.id));
@@ -61,8 +65,6 @@ export function useExplorerTabRecovery(): void {
     }
 
     let timer: ReturnType<typeof setTimeout> | null = null;
-    let observed = rawSnapshot();
-    let observedPreference = rawPreference();
     let externallyReplaced = false;
     const flush = () => {
       if (timer !== null) clearTimeout(timer);
@@ -70,6 +72,16 @@ export function useExplorerTabRecovery(): void {
       if (externallyReplaced || rawSnapshot() !== observed || rawPreference() !== observedPreference) {
         externallyReplaced = true;
         return;
+      }
+      // The immediate flush, teardown and later retries must all preserve the
+      // old record while the pending list cannot be committed.
+      if (pending.length) {
+        if (!enqueuePendingLocalHtml(pending)) return;
+        pending = [];
+        if (rawSnapshot() !== observed || rawPreference() !== observedPreference) {
+          externallyReplaced = true;
+          return;
+        }
       }
       const explorer = useExplorerStore.getState();
       const app = useAppStore.getState();
@@ -98,7 +110,9 @@ export function useExplorerTabRecovery(): void {
       }
     });
     const preferenceChanged = () => {
-      observed = rawSnapshot();
+      const next = prepareExplorerTabRecovery();
+      observed = next.observed;
+      pending = next.pending;
       observedPreference = rawPreference();
       externallyReplaced = false;
       flush();

@@ -1,0 +1,146 @@
+id: TC-BV2-APP-PROXY-001
+title: Application proxy rejects unreadable storage and stale drafts before a keyboard retry
+description: >-
+  TASK-01B and V-14. The browser preview holds an invalid configuration, then
+  a valid endpoint and finally a newer independent edit. Settings must require
+  a deliberate retry, preserve the latest stored value and recover keyboard
+  focus without opening the Browser workspace or disclosing the invalid host.
+  A username draft must not reach preview storage until the keyboard edit is
+  committed. Cancel leaves the previous record untouched.
+modes: [browser]
+covers: [F-BROWSER-1]
+fixtures: [reset_db]
+tags: [p0, regression, proxy, lifecycle, keyboard]
+timeout_sec: 150
+ui_standard: [UI-FBK-03, UI-FBK-04, UI-FOC-03, UI-PAT-15, UI-I18N-01, UI-FRM-04, UI-KEY-01, UI-KEY-04]
+steps:
+- open: ${cfg.app.base_url}
+- vault_first_run: qa-bv2-app-proxy
+- wait_for: '[data-testid="status-bar"]'
+- seed_storage: {key: taomni.preview.application-proxy.v1, value: '{"enabled":"invalid","host":"invalid-preview.example"}'}
+- click: '[data-testid="ribbon-settings"]'
+- wait_for: '[data-testid="settings-panel"]'
+- fill: {selector: '[data-testid="settings-search-input"]', value: proxy}
+- wait_for: '[data-testid="app-proxy-unavailable"][role="alert"]'
+- assert_text: {selector: '[data-testid="app-proxy-unavailable"]', contains: 'Could not read application proxy settings.'}
+- assert_count: {selector: '[data-testid="app-proxy-enabled"], [data-testid="app-proxy-password"]', equal: 0}
+- assert_localstorage: {key: taomni.preview.application-proxy.v1, equals: '{"enabled":"invalid","host":"invalid-preview.example"}'}
+- screenshot: proxy-unavailable.png
+- seed_storage: {key: taomni.preview.application-proxy.v1, value: '{"enabled":false,"mode":"manual","kind":"http","host":"127.0.0.1","port":41731,"username":"","password_ref":"","session_id":""}'}
+- press: {selector: '[data-testid="app-proxy-retry"]', key: Enter}
+- wait_for: '[data-testid="app-proxy-enabled"][aria-checked="false"]'
+- assert_focus_on: '[data-testid="app-proxy-enabled"]'
+- assert_count: {selector: '[data-testid="app-proxy-unavailable"]', equal: 0}
+- press: {selector: '[data-testid="app-proxy-enabled"]', key: Space}
+- wait_for: '[data-testid="app-proxy-write-status"][role="status"][data-state="saved"][data-saved-port="41731"]'
+- assert_localstorage: {key: taomni.preview.application-proxy.v1, equals: '{"enabled":true,"mode":"manual","kind":"http","host":"127.0.0.1","port":41731,"username":"","password_ref":"","session_id":""}'}
+- press: {selector: '[data-testid="app-proxy-test"]', key: Enter}
+- wait_for: '[data-testid="app-proxy-feedback"][role="alert"]'
+- assert_text: {selector: '[data-testid="app-proxy-feedback"]', contains: 'Proxy test failed.'}
+- assert_localstorage: {key: taomni.preview.application-proxy.v1, equals: '{"enabled":true,"mode":"manual","kind":"http","host":"127.0.0.1","port":41731,"username":"","password_ref":"","session_id":""}'}
+- assert_no_runtime_errors: null
+- seed_storage: {key: taomni.preview.application-proxy.v1, value: '{"enabled":true,"mode":"manual","kind":"http","host":"127.0.0.1","port":41738,"username":"","password_ref":"","session_id":""}'}
+- press: {selector: '[data-testid="app-proxy-enabled"]', key: Space}
+- wait_for: '[data-testid="app-proxy-feedback"][role="alert"][data-reason="changed"]'
+- assert_localstorage: {key: taomni.preview.application-proxy.v1, equals: '{"enabled":true,"mode":"manual","kind":"http","host":"127.0.0.1","port":41738,"username":"","password_ref":"","session_id":""}'}
+- assert_attribute: {selector: '[data-testid="app-proxy-enabled"]', name: aria-checked, equals: 'true'}
+- assert_attribute: {selector: '[data-testid="app-proxy-port"]', name: value, equals: '41738'}
+- assert_count: {selector: '[data-testid="app-proxy-write-status"][data-state="saved"]', equal: 0}
+- screenshot: proxy-stale-rejected.png
+- press: {selector: '[data-testid="app-proxy-enabled"]', key: Space}
+- wait_for: '[data-testid="app-proxy-write-status"][role="status"][data-state="saved"]'
+- assert_localstorage: {key: taomni.preview.application-proxy.v1, equals: '{"enabled":false,"mode":"manual","kind":"http","host":"127.0.0.1","port":41738,"username":"","password_ref":"","session_id":""}'}
+- assert_not_visible: '[data-testid="browser-workspace"]'
+- assert_no_runtime_errors: null
+- press: {selector: '[data-testid="app-proxy-enabled"]', key: Space}
+- wait_for: '[data-testid="app-proxy-write-status"][role="status"][data-state="saved"][data-saved-port="41738"]'
+- wait_for: '[data-testid="app-proxy-username"]'
+- fill: {selector: '[data-testid="app-proxy-username"]', value: qa-abandon}
+- assert_attribute: {selector: '[data-testid="app-proxy-username"]', name: value, equals: qa-abandon}
+- assert_count: {selector: '[data-testid="app-proxy-write-status"]', equal: 0}
+- assert_localstorage: {key: taomni.preview.application-proxy.v1, equals: '{"enabled":true,"mode":"manual","kind":"http","host":"127.0.0.1","port":41738,"username":"","password_ref":"","session_id":""}'}
+- press: {selector: '[data-testid="app-proxy-username"]', key: Escape}
+- assert_focus_on: '[data-testid="app-proxy-username"]'
+- assert_attribute: {selector: '[data-testid="app-proxy-username"]', name: value, equals: ''}
+- assert_localstorage: {key: taomni.preview.application-proxy.v1, equals: '{"enabled":true,"mode":"manual","kind":"http","host":"127.0.0.1","port":41738,"username":"","password_ref":"","session_id":""}'}
+- fill: {selector: '[data-testid="app-proxy-username"]', value: qa-keep}
+- press: {selector: '[data-testid="app-proxy-username"]', key: End}
+- press: {selector: '[data-testid="app-proxy-username"]', key: x}
+- assert_attribute: {selector: '[data-testid="app-proxy-username"]', name: value, equals: qa-keepx}
+- assert_count: {selector: '[data-testid="proxy-credential-status"]', equal: 0}
+- assert_localstorage: {key: taomni.preview.application-proxy.v1, equals: '{"enabled":true,"mode":"manual","kind":"http","host":"127.0.0.1","port":41738,"username":"","password_ref":"","session_id":""}'}
+- press: {selector: '[data-testid="app-proxy-username"]', key: Enter}
+- wait_for: '[data-testid="proxy-credential-status"][data-has-username="true"][data-has-password="false"]'
+- wait_for: '[data-testid="app-proxy-write-status"][role="status"][data-state="saved"]'
+- assert_attribute: {selector: '[data-testid="app-proxy-username"]', name: value, equals: ''}
+- assert_focus_on: '[data-testid="app-proxy-username"]'
+- assert_localstorage: {key: taomni.preview.application-proxy.v1, equals: '{"enabled":true,"mode":"manual","kind":"http","host":"127.0.0.1","port":41738,"username":"preview-configured-user","password_ref":"","session_id":""}'}
+- assert_not_visible: '[data-testid="browser-workspace"]'
+- assert_no_runtime_errors: null
+verification:
+  review: reviewed
+  requirements:
+  - id: V-14-PROXY-READ-RECOVERY
+    requirement: An unreadable application setting must remain unchanged until a fresh read succeeds.
+    ui_standard: [UI-FBK-03, UI-FBK-04, UI-FOC-03, UI-PAT-15, UI-I18N-01]
+    actions: [1, 2, 4, 5, 7, 13, 14, 18, 21]
+    checkpoints:
+    - {step: 3, expectation: 'The fresh shell is ready.'}
+    - {step: 6, expectation: 'Settings opens in the main window.'}
+    - {step: 8, expectation: 'An invalid stored configuration produces an alert.'}
+    - {step: 9, expectation: 'The localized alert describes the failed operation.'}
+    - {step: 10, expectation: 'No editable controls or optimistic disabled toggle are presented.'}
+    - {step: 11, expectation: 'The invalid configuration remains byte-for-byte unchanged.'}
+    - {step: 15, expectation: 'The fresh projection starts disabled.'}
+    - {step: 16, expectation: 'Keyboard focus returns to the recovered setting.'}
+    - {step: 17, expectation: 'The alert clears after a successful read.'}
+    - {step: 19, expectation: 'The keyboard toggle waits for a valid save receipt.'}
+    - {step: 20, expectation: 'The complete persisted endpoint excludes edit IDs and approval tokens.'}
+    - {step: 22, expectation: 'Browser preview refuses a real transport test.'}
+    - {step: 23, expectation: 'A localized message replaces raw transport details.'}
+    - {step: 24, expectation: 'The unavailable probe leaves the acknowledged settings unchanged.'}
+    - {step: 25, expectation: 'The failed read and recovery caused no runtime errors.'}
+    results: [3, 6, 8, 9, 10, 11, 15, 16, 17, 19, 20, 22, 23, 24, 25]
+  - id: V-14-PROXY-STALE
+    requirement: A draft from the previous endpoint must not overwrite an independent edit.
+    ui_standard: [UI-FBK-03, UI-FBK-04, UI-FRM-04, UI-PAT-15]
+    actions: [26, 27, 34]
+    checkpoints:
+    - {step: 28, expectation: 'The stale edit is refused with actionable feedback.'}
+    - {step: 29, expectation: 'The attempted change did not overwrite the independently updated endpoint.'}
+    - {step: 30, expectation: 'The optimistic toggle rolled back to the active value.'}
+    - {step: 31, expectation: 'The editor reloads the current endpoint before another save.'}
+    - {step: 32, expectation: 'A rejected save cannot leave a success receipt.'}
+    - {step: 35, expectation: 'An explicit retry receives its own save receipt.'}
+    - {step: 36, expectation: 'Only the new switch value changes, preserving the newer port.'}
+    - {step: 37, expectation: 'The Browser workspace remains absent.'}
+    - {step: 38, expectation: 'The stale rejection and retry completed without runtime errors.'}
+    results: [28, 29, 30, 31, 32, 35, 36, 37, 38]
+  - id: V-14-PROXY-USERNAME-DRAFT
+    requirement: Edit a replacement with keyboard focus retained, cancel locally and explicitly commit a complete value without storing raw input in browser preview.
+    ui_standard: [UI-FRM-04, UI-FBK-04, UI-FOC-03, UI-KEY-01, UI-KEY-04, UI-PAT-15]
+    actions: [39, 42, 46, 50, 51, 52, 56]
+    checkpoints:
+    - {step: 40, expectation: 'The same manual endpoint is active after re-enabling.'}
+    - {step: 41, expectation: 'The manual username control is available.'}
+    - {step: 43, expectation: 'The field still contains the new text.'}
+    - {step: 44, expectation: 'The previous save receipt is hidden while drafting.'}
+    - {step: 45, expectation: 'The first draft has not reached storage.'}
+    - {step: 47, expectation: 'Escape remains local to the input.'}
+    - {step: 48, expectation: 'Cancelling clears the replacement.'}
+    - {step: 49, expectation: 'Cancelling does not update the endpoint.'}
+    - {step: 53, expectation: 'Typing a second segment keeps the full draft.'}
+    - {step: 54, expectation: 'No prefix is reported as a configured credential.'}
+    - {step: 55, expectation: 'Storage remains unchanged until Enter.'}
+    - {step: 57, expectation: 'The projection reports only a configured username.'}
+    - {step: 58, expectation: 'The new save completes.'}
+    - {step: 59, expectation: 'Committed text is hidden.'}
+    - {step: 60, expectation: 'Enter keeps keyboard focus in the same editor.'}
+    - {step: 61, expectation: 'Only the preview sentinel was saved alongside the original endpoint.'}
+    - {step: 62, expectation: 'The retired workspace was never started.'}
+    - {step: 63, expectation: 'No runtime error occurred.'}
+    results: [40, 41, 43, 44, 45, 47, 48, 49, 53, 54, 55, 57, 58, 59, 60, 61, 62, 63]
+  native:
+  - {check: Real file and Vault transaction, method: external, reason: TC-BV2-APP-PROXY-002 covers the native restart and lock path. Rust tests cover replacement failure and rollback.}
+  visual:
+  - {check: Read failure and stale draft, method: manual, reason: Inspect the two screenshots for localized text and wrapped controls.}

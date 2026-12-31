@@ -1,3 +1,6 @@
+import json
+from pathlib import Path
+from tempfile import TemporaryDirectory
 import unittest
 from unittest.mock import Mock, call, patch
 
@@ -39,13 +42,48 @@ class BrowserInputTests(unittest.TestCase):
     @patch("platform.system", return_value="Windows")
     @patch("native_pointer.click_viewport_point")
     def test_windows_opaque_frame_uses_the_fixture_relative_link_position(self, click, _):
-        ctx = Mock()
-        ctx.session.execute.return_value = dict(x=43, y=155, width=700, height=350)
-        _native_click_in_frame(ctx, {
-            "frame": '[data-testid="html-frame"]', "selector": "a",
-            "point": {"x": 210, "y": 120}, "windows_point": {"x": 160, "y": 107},
-        })
-        click.assert_called_once_with(ctx.session, 203, 262)
+        with TemporaryDirectory() as directory:
+            ctx = Mock(case_dir=Path(directory))
+            ctx.session.execute.return_value = dict(x=203, y=262, hit=True, sandbox="allow-scripts",
+                                                    src="private-preview", viewport=dict(width=900, height=570))
+            _native_click_in_frame(ctx, {
+                "frame": '[data-testid="html-frame"]', "selector": "a",
+                "point": {"x": 210, "y": 120}, "windows_point": {"x": 160, "y": 107},
+            })
+            self.assertEqual(ctx.session.execute.call_count, 2)
+            for invocation in ctx.session.execute.call_args_list:
+                expression = invocation.args[0]
+                self.assertIn("r.left+160*r.width/frame.offsetWidth", expression)
+                self.assertIn("r.top+107*r.height/frame.offsetHeight", expression)
+                self.assertIn("elementFromPoint", expression)
+            click.assert_called_once_with(ctx.session, 203, 262)
+            data = (ctx.case_dir / "html-preview-observations.jsonl").read_text(encoding="utf8")
+            self.assertNotIn("private-preview", data)
+            self.assertTrue(json.loads(data)["dispatched"])
+
+    @patch("platform.system", return_value="Windows")
+    @patch("native_pointer.click_viewport_point")
+    def test_html_frame_is_rechecked_and_hit_tested_before_windows_input(self, click, _):
+        point = dict(x=203, y=262, width=700, height=350, hit=True, sandbox="allow-scripts",
+                     src="private-preview", viewport=dict(width=900, height=570))
+        for second, reason in [
+            (dict(point, hit=False), "frame changed"),
+            (dict(point, src="different-preview"), "frame changed"),
+            (dict(point, x=208), "geometry is unstable"),
+            (dict(point, sandbox=""), "frame changed"),
+        ]:
+            with self.subTest(change=reason), TemporaryDirectory() as directory:
+                ctx = Mock(case_dir=Path(directory))
+                ctx.session.execute.side_effect = [point, second]
+                with self.assertRaisesRegex(StepError, reason):
+                    _native_click_in_frame(ctx, {
+                        "frame": '[data-testid="html-frame"]', "selector": "a#external-public",
+                        "point": {"x": 160, "y": 107},
+                    })
+                click.assert_not_called()
+                data = (ctx.case_dir / "html-preview-observations.jsonl").read_text(encoding="utf8")
+                self.assertNotIn("private-preview", data)
+                self.assertFalse(json.loads(data)["dispatched"])
 
     def test_only_single_controlled_prompt_is_accepted(self):
         site = "http://127.0.0.1:9000"

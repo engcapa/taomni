@@ -1,6 +1,7 @@
 import type { CodeWorkspaceFileRef } from "../../types";
 import { classifyFile, isDelimitedFile, type FileKind } from "./classifyFile";
 import { documentProvider } from "./documentProvider";
+import type { PreviewOpenSuccess } from "./localHtml";
 
 export type DocumentProviderInfo = NonNullable<ReturnType<typeof documentProvider>>;
 
@@ -49,12 +50,14 @@ export interface WorkspaceOpenRequest {
   readOnlyReason?: string;
   source?: "local" | "remote-temp" | "mail-attachment";
   signal?: AbortSignal;
-  isCurrent?: () => boolean;
+  /** After first display, a changed selection need not cancel an owned disk read. */
+  isCurrent?: (phase?: "published") => boolean;
 }
 
 export type OpenOutcome =
   | { kind: "opened" | "reused"; docKey: string; viewId: string; groupId: string }
-  | { kind: "browser"; docKey: string; tabId: string; reference: string; disposition?: "opened" | "focused" | "queued" }
+  | ({ kind: "html-preview"; docKey: string; recentPath?: string }
+    & Pick<PreviewOpenSuccess, "ownerId" | "previewRef" | "disposition">)
   | { kind: "cancelled" | "stale" }
   | { kind: "failed"; code: string; detail: string; retryable: boolean };
 
@@ -356,7 +359,10 @@ export function resolveEditor(input: EditorResolutionInput): EditorResolution {
 // ---------------------------------------------------------------------------
 
 const workspaceOpeners = new Map<string, WorkspaceDocumentOpener>();
-const groupSequences = new Map<string, number>();
+const groupSequences = new Map<string, { latest: number }>();
+// Clearing a workspace must never make an earlier in-flight open current
+// again, even if the replacement uses the same instance and group IDs.
+let nextOpenSequence = 0;
 let workspaceAvailabilityCheck: WorkspaceAvailabilityCheck | null = null;
 let fallbackWorkspaceOpener: WorkspaceDocumentOpener | null = null;
 
@@ -366,8 +372,10 @@ function groupSeqKey(workspaceInstanceId: string, groupId: string): string {
 
 export function nextGroupOpenSequence(workspaceInstanceId: string, groupId: string): number {
   const key = groupSeqKey(workspaceInstanceId, groupId);
-  const next = (groupSequences.get(key) ?? 0) + 1;
-  groupSequences.set(key, next);
+  const next = ++nextOpenSequence;
+  const scope = groupSequences.get(key);
+  if (scope) scope.latest = next;
+  else groupSequences.set(key, { latest: next });
   return next;
 }
 
@@ -376,7 +384,14 @@ export function isGroupOpenSequenceCurrent(
   groupId: string,
   sequence: number,
 ): boolean {
-  return groupSequences.get(groupSeqKey(workspaceInstanceId, groupId)) === sequence;
+  return groupSequences.get(groupSeqKey(workspaceInstanceId, groupId))?.latest === sequence;
+}
+
+/** Keep supersession distinct from closing and rebuilding the same workspace. */
+export function captureGroupOpenScope(workspaceInstanceId: string, groupId: string): () => boolean {
+  const key = groupSeqKey(workspaceInstanceId, groupId);
+  const scope = groupSequences.get(key);
+  return () => !!scope && groupSequences.get(key) === scope;
 }
 
 export function clearWorkspaceOpenSequences(workspaceInstanceId: string): void {

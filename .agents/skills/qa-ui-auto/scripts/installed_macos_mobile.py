@@ -8,7 +8,8 @@ from PIL import Image
 from installed_macos_store import compile_driver, controls, installed_macos_desktop
 from modular_bundle_inventory import digest, write_json
 from qa_ui_auto.fixtures.module_legacy_mfa import PASSWORD
-from qa_ui_auto.mobile_desktop_remote import _start_target_server, _wait_state
+from qa_ui_auto import mobile_desktop_checks as checks
+from qa_ui_auto.mobile_desktop_remote import _start_target_server
 from qa_ui_auto.mobile_wire import http
 
 
@@ -36,12 +37,13 @@ def observe_mobile(executable, work, evidence, source):
             controls(driver, owner, executable, "mobile-opt-in", folder)
             server, lock, state = _start_target_server()
             try:
-                status, _, opened = http(endpoint, "/desktop/browser", token, {
-                    "url": f"http://127.0.0.1:{server.server_port}/",
-                }, origin=endpoint)
-                if status != 200 or opened.get("window_id") != "tauri:mobile-remote-browser":
-                    raise RuntimeError(f"Mobile could not open the target browser (HTTP {status})")
-                _wait_state(lock, state, lambda s: s["loaded"] > 0, "Target page did not load")
+                target = f"http://127.0.0.1:{server.server_port}/"
+                checks.authentication_checks(endpoint, target, record)
+                checks.refuse(endpoint, token, target, record, enabled=True)
+                main = checks.window_checks(endpoint, token, record, enabled=True)
+                if main["pid"] != owner.pid:
+                    raise RuntimeError("Mobile returned a different application window")
+                checks.check_retired_input(endpoint, token, record)
                 status, _, screen = http(endpoint, "/desktop/screen", token, origin=endpoint)
                 if status != 200 or screen.get("mime") != "image/png" or not screen.get("displays"):
                     raise RuntimeError(f"Mobile could not capture the screen (HTTP {status})")
@@ -53,19 +55,15 @@ def observe_mobile(executable, work, evidence, source):
                 (folder / "mobile-screen.png").write_bytes(pixels)
                 record.update(screenSha256=digest(folder / "mobile-screen.png"), width=screen["width"],
                               height=screen["height"], displayCount=len(screen["displays"]))
-                text = "QA_DESK_77"
-                status, _, sent = http(endpoint, "/desktop/windows/tauri%3Amobile-remote-browser/input", token,
-                                       {"text": text, "submit": True}, origin=endpoint)
-                if status != 200 or not sent.get("ok"):
-                    raise RuntimeError(f"Mobile could not send window input (HTTP {status})")
-                def received(snapshot):
-                    events = snapshot["events"]
-                    return any(e.get("type") == "input" and e.get("value") == text for e in events) and any(
-                        e.get("type") == "keydown" and e.get("key") == "Enter" and e.get("value") == text
-                        for e in events
-                    )
-                observation = _wait_state(lock, state, received, "Target did not receive typed text and Enter")
-                record["targetEvents"] = observation["events"]
+                # Use the existing isolated application's unsaved multi-line
+                # field instead of opening another browser or a URL.
+                controls(driver, owner, executable, "mobile-input-ready", folder)
+                checks.send(endpoint, token, {"text": "QA_DESK_77", "submit": True})
+                result = controls(driver, owner, executable, "mobile-input-received", folder)
+                if result.get("confirmation") != "exact-text-and-newline":
+                    raise RuntimeError("Mobile input did not reach the selected application field")
+                record["inputEvidence"] = result["confirmation"]
+                checks.no_navigation(lock, state, record)
             finally:
                 server.shutdown()
                 server.server_close()

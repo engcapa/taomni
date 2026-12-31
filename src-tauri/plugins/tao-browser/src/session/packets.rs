@@ -1,0 +1,205 @@
+//! Validate surface ordering before forwarding either direction. The CEF
+//! policy callbacks still authorize each resource, including redirects.
+use super::invalid;
+use crate::profile::web;
+use serde::Deserialize;
+use std::io;
+
+#[derive(Default)]
+pub(super) struct Packets {
+    sent: u32,
+    received: u32,
+    viewport: u32,
+    dimensions: Option<(u32, u32)>,
+    last_frame: u32,
+    pending: Option<u32>,
+    focused: bool,
+    ended: bool,
+}
+
+#[derive(Deserialize)]
+struct Command {
+    sequence: u32,
+    viewport: u32,
+    #[serde(flatten)]
+    action: Action,
+}
+
+#[derive(Deserialize)]
+#[serde(tag = "kind", rename_all = "camelCase", deny_unknown_fields)]
+enum Action {
+    Visibility {
+        visible: bool,
+        width: u32,
+        height: u32,
+    },
+    Ack {
+        frame: u32,
+    },
+    Close {
+        #[serde(rename = "force")]
+        _force: bool,
+    },
+    Navigate {
+        revision: u64,
+        address: String,
+    },
+    Focus {
+        focused: bool,
+    },
+    Key {
+        #[serde(rename = "keyCode")]
+        key_code: u8,
+        modifiers: u8,
+        #[serde(rename = "code")]
+        _code: String,
+        #[serde(rename = "down")]
+        _down: bool,
+    },
+    Ime {
+        text: String,
+        #[serde(rename = "commit")]
+        _commit: bool,
+    },
+    Pointer {
+        action: String,
+        x: u32,
+        y: u32,
+        button: u8,
+    },
+    Wheel {
+        x: u32,
+        y: u32,
+        dx: i32,
+        dy: i32,
+    },
+    Command {
+        action: String,
+        text: Option<String>,
+    },
+}
+
+const LIMIT: u32 = i32::MAX as u32;
+
+impl Packets {
+    pub(super) fn command(&mut self, bytes: &[u8], revision: u64) -> io::Result<()> {
+        let message: Command = serde_json::from_slice(bytes).map_err(|_| invalid())?;
+        if self.ended || self.sent >= LIMIT || message.sequence != self.sent + 1 {
+            return Err(invalid());
+        }
+        match message.action {
+            Action::Visibility {
+                visible,
+                width,
+                height,
+            } => {
+                if self.viewport >= LIMIT
+                    || message.viewport != self.viewport + 1
+                    || !(1..=4096).contains(&width)
+                    || !(1..=4096).contains(&height)
+                {
+                    return Err(invalid());
+                }
+                self.focused &= visible;
+                self.dimensions = visible.then_some((width, height));
+                self.viewport = message.viewport;
+            }
+            _ if message.viewport != self.viewport => return Err(invalid()),
+            Action::Ack { frame } if self.pending == Some(frame) => self.pending = None,
+            Action::Close { .. } => {}
+            _ if self.dimensions.is_none() => return Err(invalid()),
+            Action::Navigate {
+                revision: current,
+                address,
+            } if revision <= u64::from(LIMIT) && current == revision => {
+                web(&address).map_err(|_| invalid())?;
+            }
+            Action::Focus { focused } => self.focused = focused,
+            Action::Key {
+                key_code,
+                modifiers,
+                ..
+            } if self.focused && key_code != 0 && modifiers <= 15 => {}
+            Action::Ime { text, .. } if self.focused && text.encode_utf16().count() <= 8192 => {}
+            Action::Pointer {
+                action,
+                x,
+                y,
+                button,
+            } if self.inside(x, y)
+                && button <= 2
+                && matches!(action.as_str(), "down" | "up" | "move") => {}
+            Action::Wheel { x, y, dx, dy }
+                if self.inside(x, y)
+                    && dx.unsigned_abs() <= 65536
+                    && dy.unsigned_abs() <= 65536 => {}
+            Action::Command { action, text } => match (action.as_str(), text) {
+                ("back" | "forward" | "reload" | "stop" | "endFind", None) => {}
+                ("find", Some(query))
+                    if !query.is_empty() && query.encode_utf16().count() <= 1024 => {}
+                _ => return Err(invalid()),
+            },
+            _ => return Err(invalid()),
+        }
+        self.sent = message.sequence;
+        Ok(())
+    }
+
+    fn inside(&self, x: u32, y: u32) -> bool {
+        self.dimensions
+            .is_some_and(|(width, height)| x < width && y < height)
+    }
+
+    pub(super) fn event(&mut self, bytes: &[u8]) -> io::Result<()> {
+        if self.ended || bytes.len() < 28 || !bytes.starts_with(b"TB\x01") {
+            return Err(invalid());
+        }
+        let field =
+            |offset: usize| u32::from_le_bytes(bytes[offset..offset + 4].try_into().unwrap());
+        let seq = field(4);
+        let viewport = field(8);
+        let (width, height) = (field(12), field(16));
+        let frame = field(20);
+        let payload = &bytes[28..];
+        if self.received.checked_add(1) != Some(seq) || viewport > self.viewport || field(24) != 0 {
+            return Err(invalid());
+        }
+        match bytes[3] {
+            1 => {
+                // A late paint from an old viewport must still be acknowledged
+                // by the renderer. It will never be displayed in the new view.
+                if viewport == 0
+                    || self.pending.is_some()
+                    || frame <= self.last_frame
+                    || frame > LIMIT
+                    || !(1..=4096).contains(&width)
+                    || !(1..=4096).contains(&height)
+                    || payload.len() != (width * height * 4) as usize
+                    || (viewport == self.viewport && self.dimensions != Some((width, height)))
+                {
+                    return Err(invalid());
+                }
+                self.pending = Some(frame);
+                self.last_frame = frame;
+            }
+            2 if frame == 0 && height == 0 && width <= 7 && payload.len() <= 8192 => {
+                if !payload.is_empty() {
+                    let origin = std::str::from_utf8(payload).map_err(|_| invalid())?;
+                    let canonical = web(origin)
+                        .map_err(|_| invalid())?
+                        .origin()
+                        .ascii_serialization();
+                    if origin != canonical && origin.strip_suffix('/') != Some(canonical.as_str()) {
+                        return Err(invalid());
+                    }
+                }
+            }
+            3 | 4 if frame == 0 && height == 0 && width == 0 && payload.is_empty() => {
+                self.ended = bytes[3] == 3;
+            }
+            _ => return Err(invalid()),
+        }
+        self.received = seq;
+        Ok(())
+    }
+}

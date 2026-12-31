@@ -54,6 +54,22 @@ def setup(ctx: Any) -> None:
             script = "if (!sessionStorage.getItem('qa.backup.policy.seeded')) { localStorage.setItem('taomni.backup.policy', " + json.dumps(json.dumps(policy)) + "); sessionStorage.setItem('qa.backup.policy.seeded','1'); }" + script
         if ctx.case_id == "TC-BACKUP-CANCEL-001":
             script = "localStorage.setItem('taomni.qa.backup.cancelDelayMs','10000');" + script
+        if ctx.case_id == "TC-BV2-RESTORE-001":
+            from .browser_portable import mixed_preview
+            mixed = mixed_preview()
+            other = {**mixed, "files": [mixed["files"][1]]}
+            previews = {
+                "/preview/backups/browser-mixed.taobak": {"manifest": mixed, "encrypted": False},
+                "/preview/backups/core.taobak": {"manifest": other, "encrypted": False},
+            }
+            standalone = {**mixed, "files": [mixed["files"][0]]}
+            ctx.values["changed_restore_preview"] = json.dumps({
+                **previews,
+                "/preview/backups/browser-mixed.taobak": {"manifest": standalone, "encrypted": False},
+            })
+            script += ("if (!sessionStorage.getItem('qa.backup.previews')) { "
+                       "localStorage.setItem('taomni.stub.backup.archives.v1', " + json.dumps(json.dumps(previews)) + "); "
+                       "sessionStorage.setItem('qa.backup.previews','1'); }")
         ctx.page.context.add_init_script(script)
         return
     root = isolated_data_root(ctx) / "backup-control"
@@ -76,9 +92,19 @@ def setup(ctx: Any) -> None:
         ctx._backup_browser_route = route
     root.mkdir(parents=True, exist_ok=True)
     ctx.values.update(backup_policy_path=str(root.parent / "backup_policy.json"), backup_control_path=str(root / "config.json"))
+    if ctx.case_id == "TC-BV2-006":
+        from .browser_portable import seed_mixed
+        ctx.values.update(seed_mixed(root.parent))
     if ctx.case_id == "TC-BROWSER-049":
         from .browser_portable import seed
-        seed(root.parent)
+        archive = seed(root.parent)
+        ctx.values.update(
+            legacy_archive_path=str(archive),
+            legacy_archive_sha=hashlib.sha256(archive.read_bytes()).hexdigest(),
+            restore_intent_path=str(root.parent / "restore_intent.json"),
+            pending_restore_path=str(root.parent / ".pending_restore"),
+            restore_journal_path=str(root.parent / "restore_journal.json"),
+        )
     if ctx.case_id == "TC-BACKUP-COMPAT-001":
         import shutil
         samples = Path(__file__).resolve().parents[6] / "src-tauri/tests/fixtures/backup"

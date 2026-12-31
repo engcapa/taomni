@@ -66,6 +66,6 @@ export function AppProxyHostField({ host, testId, embedded, persist }: Props) {
       }}
     />
     {(invalid || reverted) && <span id={errorId} role="alert" data-testid="app-proxy-host-error"
-      className="text-ui-small">{t("browserSettings.proxyHostInvalid")}</span>}
+      className="text-ui-small">{t("settings.appProxyHostInvalid")}</span>}
   </div>;
 }

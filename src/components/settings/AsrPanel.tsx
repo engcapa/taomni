@@ -7,7 +7,7 @@ import {
   isWebLinkMenuKeyEvent,
   openWebLink,
   useWebLinkMenu,
-} from "../../lib/browser/openWebLink";
+} from "../../lib/webLinks/openWebLink";
 import { writeText } from "../../lib/clipboard";
 import { AppProxyPanel } from "./AppProxyPanel";
 import { useAiStore, type AsrConfig } from "../../stores/aiStore";

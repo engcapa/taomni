@@ -1,60 +1,49 @@
-//! Published backup entry, registered browser partitions, and restart-time privacy.
+//! Historical Core databases remain readable. Restore completion must never
+//! open, clear or repair a retired browser identity or publish an inbox.
 use rusqlite::Connection;
 use tempfile::tempdir;
 
 #[test]
-fn browser_data_follows_main_db_backup_but_private_and_sites_stay_out() {
+fn historical_main_database_round_trips_without_touching_existing_private_data() {
     use crate::backup::engine::{StagedFile, pack_staged_archive};
+    use crate::backup::manifest::file_sha256;
     use crate::backup::restore::{apply_pending_restore, inspect_archive, stage_restore_to_dir};
-    use crate::browser::model::BrowserPreferences;
-    use crate::browser::{checkpoint, history, paths as browser_paths, preferences, store};
+    use std::fs;
 
     let dir = tempdir().unwrap();
-    let app_data = dir.path().to_path_buf();
-    let db_path = app_data.join("taomni.db");
-    {
-        let conn = Connection::open(&db_path).unwrap();
-        store::init_tables(&conn).unwrap();
-        let mut prefs = BrowserPreferences::default();
-        prefs.link_target = "system".into();
-        preferences::write_preferences(&conn, 0, &prefs).unwrap();
-        store::add_bookmark(&conn, "Docs", "https://example.org/docs").unwrap();
+    let root = dir.path();
+    let db_path = root.join("taomni.db");
+    let legacy = root.join("historical.db");
+    Connection::open(&legacy).unwrap().execute_batch(
+        "CREATE TABLE browser_preferences(id INTEGER PRIMARY KEY, schema_version INTEGER,
+            revision INTEGER, link_target TEXT, local_html TEXT);
+         INSERT INTO browser_preferences VALUES(1,1,4,'system','{\"scripts\":false}');
+         CREATE TABLE browser_bookmarks(id TEXT PRIMARY KEY, title TEXT, url TEXT, created_at INTEGER);
+         INSERT INTO browser_bookmarks VALUES('old','Docs','https://example.org/docs',1);
+         CREATE TABLE retained(value TEXT);
+         INSERT INTO retained VALUES('unrelated session data');",
+    ).unwrap();
+    let original = file_sha256(&legacy).unwrap();
+    let sentinels = [
+        "browser/identities/directory.json",
+        "browser/private/browsing.sqlite",
+        "browser/private/key",
+        "browser/sites/profile-1/cookies",
+        "browser/identities/a/private/browsing.sqlite",
+        "browser/identities/a/sites/profile-1/cookies",
+        ".browser-restore-v1.json",
+        ".browser-restore-plan-v1.json",
+    ];
+    for name in sentinels {
+        let path = root.join(name);
+        fs::create_dir_all(path.parent().unwrap()).unwrap();
+        fs::write(path, format!("unreadable historical format: {name}")).unwrap();
     }
-    let base = crate::runtime::paths::ProfilePaths::isolated(&app_data);
-    let directory = crate::browser::identity::directory::load_or_create(&base).unwrap();
-    let profile_paths =
-        crate::browser::identity::storage::scoped_paths(&base, &directory.default_id).unwrap();
-    let legacy_site = browser_paths::sites_dir(&base, "unregistered-legacy");
-    std::fs::create_dir_all(&legacy_site).unwrap();
-    std::fs::write(legacy_site.join("keep"), b"untouched legacy fixture").unwrap();
-    {
-        let mut history_store = history::HistoryStore::open(&profile_paths).unwrap();
-        let generation = history_store.history_generation().unwrap();
-        history_store
-            .add_visit(
-                "https://example.org/seen",
-                "Seen",
-                1_800_000_000_000,
-                generation,
-            )
-            .unwrap();
-        history_store
-            .save_pending(&checkpoint::PendingData::new(3, Vec::new(), None))
-            .unwrap();
-    }
-    let sites = browser_paths::sites_dir(&profile_paths, "profile-1");
-    std::fs::create_dir_all(&sites).unwrap();
-    std::fs::write(sites.join("cookies"), b"secret").unwrap();
-
-    // The backup stages only the main database; browser private/site data are
-    // never explicit archive entries.
-    let staged_db = dir.path().join("staged-taomni.db");
-    std::fs::copy(&db_path, &staged_db).unwrap();
-    let archive = dir.path().join("browser-scope.taobak");
+    let archive = root.join("legacy-main.taobak");
     pack_staged_archive(
         &[StagedFile {
             archive_path: "databases/taomni.db".into(),
-            disk_path: staged_db,
+            disk_path: legacy.clone(),
         }],
         "0.6.6",
         "core",
@@ -62,74 +51,103 @@ fn browser_data_follows_main_db_backup_but_private_and_sites_stay_out() {
         &archive,
     )
     .unwrap();
+    let archive_sha = file_sha256(&archive).unwrap();
     let inspected = inspect_archive(&archive, None).unwrap();
-    let names: Vec<&str> = inspected
-        .files
-        .iter()
-        .map(|file| file.path.as_str())
-        .collect();
-    assert_eq!(names, vec!["databases/taomni.db"]);
-    assert!(names.iter().all(|name| !name.starts_with("browser/")));
-
-    // Mutate the live database, restore, and verify bookmarks/preferences came
-    // back with the main database while old restore state was cleared.
-    Connection::open(&db_path)
-        .unwrap()
-        .execute("DELETE FROM browser_bookmarks", [])
-        .unwrap();
-    stage_restore_to_dir(&app_data, &archive, None).unwrap();
-    // A temporarily unreadable identity directory is NOT a successful privacy
-    // cleanup. Preserve the already-committed journal for restart-time retry.
-    let directory_file = crate::browser::identity::storage::directory_path(&base);
-    let saved_directory = std::fs::read(&directory_file).unwrap();
-    std::fs::write(&directory_file, b"temporarily unavailable").unwrap();
-    let error = apply_pending_restore(&app_data).unwrap_err();
-    assert!(error.contains("Browser privacy cleanup"), "{error}");
+    assert_eq!(inspected.files.len(), 1);
+    assert_eq!(inspected.files[0].path, "databases/taomni.db");
     assert!(
-        app_data
-            .join(crate::backup::restore::JOURNAL_FILE)
-            .is_file()
+        stage_restore_to_dir(root, &archive, None)
+            .unwrap()
+            .restart_required
     );
+    apply_pending_restore(root).unwrap();
+    apply_pending_restore(root).unwrap();
+    assert!(!root.join(crate::backup::restore::JOURNAL_FILE).exists());
     assert!(
-        app_data
-            .join(crate::backup::restore::RESTORE_INTENT_FILE)
-            .is_file()
-    );
-    std::fs::write(&directory_file, saved_directory).unwrap();
-    apply_pending_restore(&app_data).unwrap();
-    assert!(!app_data.join(crate::backup::restore::JOURNAL_FILE).exists());
-    assert!(
-        !app_data
+        !root
             .join(crate::backup::restore::RESTORE_INTENT_FILE)
             .exists()
     );
-    assert_eq!(
-        std::fs::read(legacy_site.join("keep")).unwrap(),
-        b"untouched legacy fixture"
-    );
+
     let restored = Connection::open(&db_path).unwrap();
-    assert_eq!(store::list_bookmarks(&restored).unwrap().len(), 1);
+    crate::session::db::init_db(&restored).unwrap();
+    for (query, expected) in [
+        ("SELECT link_target FROM browser_preferences", "system"),
+        (
+            "SELECT url FROM browser_bookmarks",
+            "https://example.org/docs",
+        ),
+        ("SELECT value FROM retained", "unrelated session data"),
+    ] {
+        assert_eq!(
+            restored
+                .query_row(query, [], |row| row.get::<_, String>(0))
+                .unwrap(),
+            expected
+        );
+    }
+    assert_eq!(file_sha256(&legacy).unwrap(), original);
+    assert_eq!(file_sha256(&archive).unwrap(), archive_sha);
+    for name in sentinels {
+        assert_eq!(
+            fs::read_to_string(root.join(name)).unwrap(),
+            format!("unreadable historical format: {name}")
+        );
+    }
+}
+
+#[test]
+fn committed_journal_finishes_once_without_retrying_retired_browser_cleanup() {
+    use crate::backup::restore::{
+        JOURNAL_FILE, PENDING_RESTORE_DIR, RESTORE_INTENT_FILE, apply_pending_restore,
+    };
+    use std::fs;
+
+    let dir = tempdir().unwrap();
+    let root = dir.path();
+    let identity = root.join("browser/identities/directory.json");
+    fs::create_dir_all(identity.parent().unwrap()).unwrap();
+    fs::write(&identity, b"unsupported directory").unwrap();
+    fs::write(root.join("tunnels.json"), b"already applied").unwrap();
+    fs::create_dir(root.join(PENDING_RESTORE_DIR)).unwrap();
+    fs::write(root.join(RESTORE_INTENT_FILE), b"obsolete intent").unwrap();
+    fs::write(
+        root.join(JOURNAL_FILE),
+        br#"{"entries":[],"committed":true}"#,
+    )
+    .unwrap();
+    apply_pending_restore(root).unwrap();
+    let generation = crate::runtime::generation::current(root).unwrap();
+    apply_pending_restore(root).unwrap();
     assert_eq!(
-        preferences::read_preferences(&restored)
-            .unwrap()
-            .link_target,
-        "system"
+        generation,
+        crate::runtime::generation::current(root).unwrap()
     );
-    let mut history_store = history::HistoryStore::open(&profile_paths).unwrap();
-    assert!(matches!(
-        history_store.load_pending().unwrap(),
-        checkpoint::PendingLookup::Ok(None)
-    ));
-    assert!(history_store.site_clear_pending());
-    // Old local history/site files are not deleted by restore; site data is
-    // cleared through the retryable marker on the next browser open.
-    assert!(sites.exists());
-    let old_visit_still_local: i64 = history_store
-        .read_history(None, None, None, None, 1_800_000_000_000)
-        .unwrap()
-        .entries
-        .len() as i64;
-    assert_eq!(old_visit_still_local, 1);
+    assert_eq!(fs::read(identity).unwrap(), b"unsupported directory");
+    assert_eq!(
+        fs::read(root.join("tunnels.json")).unwrap(),
+        b"already applied"
+    );
+    for name in [JOURNAL_FILE, PENDING_RESTORE_DIR, RESTORE_INTENT_FILE] {
+        assert!(!root.join(name).exists());
+    }
+}
+
+#[test]
+fn old_history_opt_in_is_ignored_without_losing_other_backup_categories() {
+    use crate::backup::range::{BackupCustomOptions, resolve_scope_flags};
+    let parsed: BackupCustomOptions = serde_json::from_str(
+        r#"{"includeBrowserHistory":true,"includeConfigs":true,"includeSessions":true}"#,
+    )
+    .unwrap();
+    assert!(
+        serde_json::to_value(&parsed)
+            .unwrap()
+            .get("includeBrowserHistory")
+            .is_none()
+    );
+    let flags = resolve_scope_flags("custom", Some(parsed));
+    assert!(flags.sessions && flags.configs);
 }
 
 #[test]
@@ -185,8 +203,6 @@ fn restore_rejects_archive_entries_under_browser_private_or_sites() {
         .unwrap();
     assert_eq!(marker, 1);
     // The malicious key never reaches the profile's browser private root.
-    assert!(
-        !crate::browser::paths::key_path(&crate::runtime::paths::ProfilePaths::isolated(&app_data))
-            .exists()
-    );
+    assert!(!app_data.join("browser/private/key").exists());
+    assert!(!app_data.join("browser").exists());
 }

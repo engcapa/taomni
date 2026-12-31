@@ -1,7 +1,15 @@
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+vi.mock("../../lib/openFile/documentPolicy", () => ({
+  documentPreferenceVersion: () => "0",
+  listenDocumentPreference: async () => () => {},
+  prepareDocumentPreference: async () => ({
+    migration: "pending", stored: false, scripts: false, revision: "pending:0", authorScriptsAllowed: false,
+  }),
+}));
 vi.mock("./AppProxyPanel", () => ({ AppProxyPanel: ({ value, onSave }: { value: { host: string }; onSave: (value: object) => Promise<void> }) => <input data-testid="feature-custom-proxy-host" value={value.host} onChange={(event) => { void onSave({ ...value, host: event.target.value }); }} /> }));
 import { setLocale } from "../../lib/i18n";
+import { getAppPlatform } from "../../lib/runtime";
 import { FILE_OPEN_PREFERENCES_KEY, resetFileOpenPreferences, useFileOpenPreferences } from "../../lib/openFile/preferences";
 import { clearPendingSettingsSection, consumePendingSettingsSection } from "../../lib/settingsNavigation";
 import { FileOpenSettings } from "./FileOpenSettings";
@@ -10,7 +18,7 @@ beforeEach(() => { setLocale("en"); resetFileOpenPreferences(); clearPendingSett
 afterEach(() => cleanup());
 
 describe("global file-opening settings", () => {
-  it("persists handlers, Markdown, editor and HTML preferences immediately and resets", () => {
+  it("persists handlers, Markdown and editor preferences immediately and resets only those controls", () => {
     render(<FileOpenSettings />);
     fireEvent.click(screen.getByTestId("file-open-default-system"));
     fireEvent.change(screen.getByTestId("file-open-association-svg"), { target: { value: "workspace" } });
@@ -56,28 +64,32 @@ describe("global file-opening settings", () => {
     expect(screen.getByTestId("file-open-association-text")).toHaveValue("mixed");
   });
 
-  it("moves local HTML policy out of file associations and links to Settings → Browser → Local HTML", () => {
+  it("shows the offline document preference inline without requesting a browser identity or changing proxies", async () => {
     localStorage.setItem("taomni.appProxy", "unchanged");
     render(<FileOpenSettings />);
-    // The old script/network/proxy controls now live under Browser settings.
+    // The legacy network and identity settings stay absent.
     expect(screen.queryByTestId("file-open-html-scripts")).toBeNull();
     expect(screen.queryByTestId("file-open-html-network")).toBeNull();
     expect(screen.queryByTestId("html-preview-proxy-mode")).toBeNull();
     expect(screen.queryByTestId("feature-custom-proxy-host")).toBeNull();
-    // File association for local HTML files stays, now labelled as the built-in browser.
     expect(screen.getByTestId("file-open-association-html")).toBeInTheDocument();
-    expect(screen.getByRole("option", { name: /Built-in browser \(local file\)/ })).toBeInTheDocument();
-    fireEvent.click(screen.getByTestId("file-open-local-html-settings"));
-    expect(consumePendingSettingsSection()).toEqual({ id: "browser-local-html", presetId: null });
+    expect(screen.getByRole("option", { name: /Offline HTML document/ })).toBeInTheDocument();
+    expect(await screen.findByTestId("local-document-scripts")).toHaveAttribute("aria-checked", "false");
+    expect(screen.getByTestId("file-open-local-html-settings")).toHaveTextContent("Remote images");
+    expect(screen.queryByTestId("browser-local-html-proxy-mode")).toBeNull();
+    expect(consumePendingSettingsSection()).toBeNull();
     expect(localStorage.getItem("taomni.appProxy")).toBe("unchanged");
   });
   it("uses the reviewed Chinese prototype labels", () => {
     setLocale("zh-CN");
     render(<FileOpenSettings />);
     expect(screen.getByRole("heading", { name: "文件与打开方式" })).toBeInTheDocument();
-    expect(screen.getByText("Ctrl/⌘ + 双击 取另一种")).toBeInTheDocument();
+    const gesture = getAppPlatform() === "macos" ? "⌘双击" : "Ctrl+双击";
+    expect(screen.getByRole("radiogroup", { name: "双击文件时" }))
+      .toHaveAccessibleDescription(`${gesture} 使用另一种打开方式`);
+    expect(screen.getByTestId("file-open-alternative-hint")).not.toHaveTextContent("Ctrl/⌘");
     expect(screen.getByRole("heading", { name: "本地 HTML" })).toBeInTheDocument();
-    expect(screen.getByTestId("file-open-local-html-settings")).toHaveTextContent("打开浏览器本地 HTML 设置");
-    expect(screen.getByRole("option", { name: /内置浏览器（本地文件）/ })).toBeInTheDocument();
+    expect(screen.getByTestId("file-open-local-html-settings")).toHaveTextContent("本地 HTML 在独立文档中离线打开");
+    expect(screen.getByRole("option", { name: /离线 HTML 文档/ })).toBeInTheDocument();
   });
 });

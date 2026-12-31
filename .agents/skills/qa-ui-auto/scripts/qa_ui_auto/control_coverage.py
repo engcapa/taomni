@@ -254,7 +254,7 @@ def _touches_for_case(case) -> list[Touch]:  # case: TestCase
             continue
         if verb == "mobile_service_probe" and args == "desktop-remote":
             interacted = (
-                "mobile-settings-screen-capture", "mobile-settings-pair",
+                "mobile-settings-screen-capture", "mobile-settings-pair", "mobile-settings-allowed-hosts",
                 "mobile-first-instance", "mobile-endpoint", "mobile-label",
                 "mobile-pair-code", "mobile-pair-submit", "mobile-open-desktop",
                 "mobile-desktop-refresh", "mobile-window-select",
@@ -278,7 +278,7 @@ def _touches_for_case(case) -> list[Touch]:  # case: TestCase
         if verb == "html_preview_click":
             out.append(Touch(case_id=case.id, selector='[data-testid="html-frame"]', kind="interactive"))
             continue
-        if verb == "assert_download" and isinstance(args, dict):
+        if verb in {"assert_download", "choose_session_export"} and isinstance(args, dict):
             # This artifact assertion clicks its trigger exactly once before
             # observing the real download; the action must retain attribution.
             trigger = args.get("trigger")

@@ -530,7 +530,12 @@ pub fn install(window: &WebviewWindow) {
                     CloseChoice::Keep => {},
                     CloseChoice::Exit => {
                         tauri::async_runtime::spawn(async move {
-                            if let Err(error) = crate::exit_app(app.clone(), None).await {
+                            // The recovery dialog is native and can outlive the shell WebView.
+                            // It still goes through the same document and shutdown checks.
+                            if let Err(error) = crate::runtime::shutdown::request(
+                                app.clone(),
+                                crate::runtime::shutdown::ExitAction::Quit(None),
+                            ).await {
                                 app.dialog().message(format!("安全退出未完成，应用与后台任务仍保留。\n{error}\n请核对网络清理错误，再使用窗口关闭按钮重试。"))
                                     .title("Taomni 未退出").show(|_| {});
                             }

@@ -288,6 +288,47 @@ fn terminal_grammar_keeps_verbatim_input_text() {
     assert!(resolve_saved(&saved, "缺失").is_err());
 }
 
+#[tokio::test]
+async fn retired_browser_aliases_discard_the_address_before_bound_private_dispatch() {
+    use super::commands;
+    let f = Fixture::new().await;
+    let core = Core::Headless(f.state.clone());
+    let cfg = config();
+    assert!(!commands::HELP.contains("browser"));
+    assert!(!commands::HELP.contains("浏览器"));
+    for (index, alias) in ["browser", "BrOwSeR", "浏览器", "打开网页", "网页"]
+        .into_iter()
+        .enumerate()
+    {
+        let cmd = format!("/taomni {alias} https://example.com/path?private=sentinel more input");
+        let parsed = commands::parse(&cmd, true).unwrap();
+        assert_eq!(parsed.command, "browser");
+        assert!(parsed.after_action.is_empty() && parsed.after_target.is_empty());
+        let payload = event(&format!("old-browser-{index}"), &cmd);
+        let req = actions::authorize(&cfg, &payload).unwrap().unwrap();
+        assert_eq!(req.command, "browser");
+        assert!(req.raw_action.is_empty() && req.raw_target.is_empty());
+        let reply = actions::execute_request(&core, &cfg, &req).await.text();
+        assert_eq!(reply, "已停止支持远程打开网页。");
+        let mut stranger = payload;
+        stranger["event"]["sender"]["sender_id"]["open_id"] = json!("ou_other");
+        assert!(actions::authorize(&cfg, &stranger).is_err());
+        let group = actions::request(&parsed.command, false);
+        assert!(
+            actions::execute_request(&core, &cfg, &group)
+                .await
+                .text()
+                .contains("仅允许已绑定的私聊")
+        );
+    }
+    assert_eq!(normalize("网页 https://example.com", false), None);
+    assert_eq!(
+        normalize("窗口输入 win:9 browser test", true).as_deref(),
+        Some("wininput win:9 browser test")
+    );
+    f.finish().await;
+}
+
 #[test]
 fn desktop_remote_commands_parse_aliases_and_group_prefix_rules() {
     use super::commands::parse;
@@ -301,7 +342,7 @@ fn desktop_remote_commands_parse_aliases_and_group_prefix_rules() {
         ("窗口输入 1234 hello world", "wininput 1234 hello world"),
         ("窗口回车 win:1 ls -la", "winsend win:1 ls -la"),
         ("窗口按键 win:1 f5", "winkey win:1 f5"),
-        ("浏览器 https://example.com", "browser https://example.com"),
+        ("浏览器 https://example.com", "browser"),
     ] {
         assert_eq!(normalize(text, true).as_deref(), Some(expected), "{text:?}");
         assert_eq!(

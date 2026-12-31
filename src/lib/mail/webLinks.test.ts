@@ -18,8 +18,8 @@ const mocks = vi.hoisted(() => ({
 }));
 
 vi.mock("@tauri-apps/plugin-shell", () => ({ open: mocks.shellOpen }));
-vi.mock("../browser/openWebLink", async (original) => {
-  const actual = await original<typeof import("../browser/openWebLink")>();
+vi.mock("../webLinks/openWebLink", async (original) => {
+  const actual = await original<typeof import("../webLinks/openWebLink")>();
   return { ...actual, openWebLink: mocks.openWebLink };
 });
 
@@ -143,7 +143,7 @@ describe("mail web link host implementation", () => {
   });
 
   it("exposes the current default target and availability to the host boundary", () => {
-    expect(getMailWebLinkDefaultTargetViaHost()).toBe("internal");
+    expect(getMailWebLinkDefaultTargetViaHost()).toBe("ask");
     expect(isMailWebLinkHostAvailableViaHost()).toBe(true);
   });
 });

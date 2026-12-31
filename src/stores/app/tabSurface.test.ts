@@ -4,26 +4,17 @@ import { useAppStore } from "../appStore";
 import { useExplorerStore } from "../explorerStore";
 import { activeViewerCommands } from "../../lib/openFile/viewerCommands";
 import { createHandleCommand } from "../../layouts/main/commandActions";
+import { bindHtmlPreviewCommands } from "../../lib/openFile/htmlPreviewCommands";
 import type { Tab } from "../../types";
 
-const browserMocks = vi.hoisted(() => ({
-  executeBrowserCommand: vi.fn(async () => true),
-  openBrowserHome: vi.fn(async () => ({ operationId: "op-1", disposition: "opened" as const })),
+const menuMocks = vi.hoisted(() => ({
   zoomFromMenu: vi.fn(),
 }));
-vi.mock("../../components/browser/browserCommands", () => ({
-  executeBrowserCommand: browserMocks.executeBrowserCommand,
-}));
-vi.mock("../../lib/browser/openBrowser", () => ({
-  openBrowserHome: browserMocks.openBrowserHome,
-}));
-vi.mock("../../lib/pageZoom", () => ({ zoomFromMenu: browserMocks.zoomFromMenu }));
+vi.mock("../../lib/pageZoom", () => ({ zoomFromMenu: menuMocks.zoomFromMenu }));
 
 describe("TASK-21 tab surface ownership, media workspaces, and singleton placeholders", () => {
   beforeEach(() => {
-    browserMocks.executeBrowserCommand.mockClear();
-    browserMocks.openBrowserHome.mockClear();
-    browserMocks.zoomFromMenu.mockClear();
+    menuMocks.zoomFromMenu.mockClear();
     useExplorerStore.setState({ tabs: [], activeTabId: null, activeDocumentTabs: {} });
     useAppStore.setState({
       activeSideTab: "sessions",
@@ -121,7 +112,7 @@ describe("TASK-21 tab surface ownership, media workspaces, and singleton placeho
     expect(removeTab).toHaveBeenCalledWith("term-1");
   });
 
-  it("enters Browser rail-only while keeping the background Sessions tab and sidebar preference", () => {
+  it("enters offline HTML rail-only while keeping the background Sessions tab and sidebar preference", () => {
     useAppStore.setState({
       activeSideTab: "sessions",
       sidebarCollapsed: false,
@@ -133,15 +124,15 @@ describe("TASK-21 tab surface ownership, media workspaces, and singleton placeho
       activeTabId: "term-1",
       sidebarCollapsedByGroup: { "code-workspace": true, terminal: true, other: false },
     });
-    useAppStore.getState().setActiveSideTab("browser");
+    useAppStore.getState().setActiveSideTab("html-preview");
     expect(useAppStore.getState()).toMatchObject({
-      activeSideTab: "browser",
+      activeSideTab: "html-preview",
       activeTabId: "term-1",
       sidebarCollapsed: true,
       sessionsSidebarCollapsed: false,
       lastSurfaceTabs: { sessions: "term-1" },
     });
-    // Nothing in Browser mode may overwrite the remembered Sessions preference.
+    // Nothing in offline HTML mode may overwrite the remembered Sessions preference.
     useAppStore.getState().toggleSidebar();
     expect(useAppStore.getState().sidebarCollapsed).toBe(false);
     expect(useAppStore.getState().sessionsSidebarCollapsed).toBe(false);
@@ -156,7 +147,7 @@ describe("TASK-21 tab surface ownership, media workspaces, and singleton placeho
     });
   });
 
-  it("keeps the expanded Sessions sidebar width preference across a Browser round trip", () => {
+  it("keeps the expanded Sessions sidebar width preference across a offline HTML round trip", () => {
     useAppStore.setState({
       activeSideTab: "sessions",
       sidebarCollapsed: false,
@@ -167,16 +158,53 @@ describe("TASK-21 tab surface ownership, media workspaces, and singleton placeho
       activeTabId: "term-1",
       mergeToolWindowRail: false,
     });
-    useAppStore.getState().setActiveSideTab("browser");
+    useAppStore.getState().setActiveSideTab("html-preview");
     useAppStore.getState().setActiveSideTab("sessions");
     expect(useAppStore.getState().sidebarCollapsed).toBe(false);
     expect(useAppStore.getState().activeTabId).toBe("term-1");
   });
 
-  it("routes close-active and zoom commands to the browser without touching background sessions", () => {
+  it("records the last real surface and preserves the original session across HTML selections", () => {
+    useAppStore.setState({
+      activeTabId: "shell", tabs: [{ id: "shell", type: "terminal", title: "Shell", closable: true }],
+      activeSideTab: "sessions", sidebarCollapsed: false,
+    });
+    const select = useAppStore.getState().setActiveSideTab;
+    select("html-preview");
+    select("html-preview");
+    expect(useAppStore.getState()).toMatchObject({
+      htmlReturnTab: "sessions", activeTabId: "shell", sidebarCollapsed: true, sessionsSidebarCollapsed: false,
+    });
+    select("explorer");
+    select("html-preview");
+    expect(useAppStore.getState()).toMatchObject({ htmlReturnTab: "explorer", activeTabId: "shell" });
+    select("sessions");
+    expect(useAppStore.getState()).toMatchObject({ activeTabId: "shell", sidebarCollapsed: false });
+  });
+
+  it("never forwards offline menu close to a hidden session", () => {
+    const removeTab = vi.fn();
+    const previous = vi.fn();
+    const close = vi.fn();
+    const first = bindHtmlPreviewCommands({ close: previous, select: vi.fn() });
+    const second = bindHtmlPreviewCommands({ close, select: vi.fn() });
+    first();
+    useAppStore.getState().setActiveSideTab("html-preview");
+    const handle = createHandleCommand({
+      removeTab, tabsRef: { current: useAppStore.getState().tabs },
+    } as unknown as Parameters<typeof createHandleCommand>[0]);
+    handle("close-active");
+    second();
+    handle("close-active");
+    expect(previous).not.toHaveBeenCalled();
+    expect(close).toHaveBeenCalledTimes(1);
+    expect(removeTab).not.toHaveBeenCalled();
+  });
+
+  it("routes zoom via the focused viewer without closing a hidden background session", () => {
     const removeTab = vi.fn();
     useAppStore.setState({
-      activeSideTab: "browser",
+      activeSideTab: "html-preview",
       activeTabId: "term-1",
       tabs: [
         { id: "welcome", type: "welcome", title: "Welcome", closable: false },
@@ -191,19 +219,14 @@ describe("TASK-21 tab surface ownership, media workspaces, and singleton placeho
 
     handle("close-active");
     expect(removeTab).not.toHaveBeenCalled();
-    expect(browserMocks.executeBrowserCommand).toHaveBeenCalledWith("closeTab", { source: "close-active" });
 
     handle("zoom-in");
-    expect(browserMocks.executeBrowserCommand).toHaveBeenLastCalledWith("zoomIn", { source: "menu" });
     handle("zoom-out");
-    expect(browserMocks.executeBrowserCommand).toHaveBeenLastCalledWith("zoomOut", { source: "menu" });
     handle("zoom-reset");
-    expect(browserMocks.executeBrowserCommand).toHaveBeenLastCalledWith("zoomReset", { source: "menu" });
-    expect(browserMocks.zoomFromMenu).not.toHaveBeenCalled();
 
-    // Leaving Browser restores the shell zoom path.
+    expect(menuMocks.zoomFromMenu.mock.calls).toEqual([["in"], ["out"], ["reset"]]);
     useAppStore.setState({ activeSideTab: "sessions" });
     handle("zoom-in");
-    expect(browserMocks.zoomFromMenu).toHaveBeenCalledWith("in");
+    expect(menuMocks.zoomFromMenu).toHaveBeenCalledWith("in");
   });
 });

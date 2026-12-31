@@ -76,7 +76,11 @@ fn display_proxy(proxy: &ResolvedProxy) -> String {
 fn resolve_app_proxy(
     state: &AppState,
 ) -> (bool, Option<String>, Option<String>, Option<ResolvedProxy>) {
-    let config = AppProxyConfig::load(&crate::proxy::default_app_proxy_path());
+    let config = match AppProxyConfig::load_strict(&crate::proxy::default_app_proxy_path()) {
+        Ok(config) => config,
+        // An unreadable route is never an instruction to use direct mode.
+        Err(error) => return (true, None, Some(error), None),
+    };
     if !config.enabled {
         return (false, None, None, None);
     }
@@ -151,9 +155,7 @@ pub(super) fn resolve_proxy(
                     "Application proxy cannot be used: {error}. Configure Settings → Application Proxy or choose another proxy mode."
                 ));
             }
-            let Some(resolved) = resolved else {
-                return Ok((None, None));
-            };
+            let resolved = resolved.ok_or("Application proxy is unavailable")?;
             let url = resolved.to_url();
             Ok((Some(url.clone()), Some(url)))
         }

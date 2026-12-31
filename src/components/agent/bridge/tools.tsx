@@ -9,6 +9,7 @@ import { LARGE_UPLOAD_THRESHOLD_BYTES, fmtBytes } from "./formatting";
 import { asString } from "./arguments";
 import { uploadLocalPaths, buildSftpUploadPlans, formatUploadSummary } from "./uploadPlanning";
 import { ensureSftpSession, showSftpUploadNotification, isDirectory, uniqueLocalPath, showSftpDownloadNotification } from "./sftpSession";
+import { rejectAgentBrowserDispatch } from "../../../lib/agentBrowserGuard";
 import { reportAgentToolStatus } from "./toolCards";
 import { runTrackedSftpUpload, makeTransferProgressReporter, runTrackedSftpDownload } from "./transfers";
 
@@ -171,6 +172,7 @@ export async function executeTool(dispatch: ToolDispatch): Promise<void> {
   let output = "";
   const args = dispatch.args ?? {};
   try {
+    rejectAgentBrowserDispatch(dispatch.tool);
     switch (dispatch.tool) {
       case "run_in_terminal": {
         // `session_id` here is the thread's bound terminal *tabId* (what

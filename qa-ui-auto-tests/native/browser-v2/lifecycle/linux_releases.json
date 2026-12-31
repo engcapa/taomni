@@ -1,0 +1,110 @@
+{
+  "v0.6.13": {
+    "assets": {
+      "Taomni-0.6.13-1.x86_64.rpm": {
+        "sha256": "c684194f9b30150edba980824637cde704dcc0610a795368cf8a478c8172a15c",
+        "size": 36708840
+      },
+      "Taomni-0.6.13-1.x86_64.rpm.sig": {
+        "sha256": "7de5b229eae6f8efef853c9378d281f2bec729b13819126dcff550d9902a6962",
+        "size": 436
+      },
+      "Taomni_0.6.13_amd64.AppImage": {
+        "sha256": "c2a0ecedfd2d15cfd5a74dc893556b60e2f213d7f0481c2c710723b47519c87c",
+        "size": 96127672
+      },
+      "Taomni_0.6.13_amd64.AppImage.sig": {
+        "sha256": "18ebe735f93d3465507bfb8cafaf873cff207e498f14a0739ba826fd2a79f4d0",
+        "size": 440
+      },
+      "Taomni_0.6.13_amd64.deb": {
+        "sha256": "3ea26f4925a24799037d45a5fd0b80bae8c8206d1bc57c954a7268e467d34a79",
+        "size": 36708114
+      },
+      "Taomni_0.6.13_amd64.deb.sig": {
+        "sha256": "b5977e13d81ad18a904d4b1640217059c9b9017a4e0d03a3560267d6e8c0f24a",
+        "size": 432
+      },
+      "latest.json": {
+        "sha256": "e6cc085888b0faa64652039578d8f4515f411031b46202b0e17db0d627fb371a",
+        "size": 7694
+      },
+      "modules.json": {
+        "sha256": "c2454a5a7c42eebf133397d81c0abb8aaeff15a528969c05fc363d267514c91b",
+        "size": 66531
+      },
+      "modules.json.minisig": {
+        "sha256": "cc6dfd5346d0c3226e63a2b5c4ea8890d72304b6e6cd1c6297a406b5261098b1",
+        "size": 288
+      }
+    },
+    "payloads": {
+      "AppImage": {
+        "entries": 547,
+        "sha256": "0fab9cc3e8069a28da8f1449f444aae16b5dc918768d08ec1ae4a10ce07fe92b"
+      },
+      "deb": {
+        "entries": 25,
+        "sha256": "ac66a57781c071937f22b644336b93ad42bd4088e5cdaa2c3900c5d203c91a8e"
+      },
+      "rpm": {
+        "entries": 8,
+        "sha256": "46aee21c12ff2fcd66d5c67c753b942a794146bc0711b720d5236e06d780d3e0"
+      }
+    }
+  },
+  "v0.6.14": {
+    "assets": {
+      "Taomni-0.6.14-1.x86_64.rpm": {
+        "sha256": "63eb7e5aa91400b1ac4fba5c207ea0b81b072eda7ebd10e03f92cd4315cfd082",
+        "size": 37750177
+      },
+      "Taomni-0.6.14-1.x86_64.rpm.sig": {
+        "sha256": "de87ade8276c46fbaf18e4241b48ebf2b74fa3e2ee2c842658886b5742976ef2",
+        "size": 436
+      },
+      "Taomni_0.6.14_amd64.AppImage": {
+        "sha256": "a161d27c1bd08e97ee43c38160310a699ee50117282cced0a4514842a932a9b3",
+        "size": 96897720
+      },
+      "Taomni_0.6.14_amd64.AppImage.sig": {
+        "sha256": "2da108ce3e61dbcf87e4f232624a6f7ba6055b62e28b9c63ca195a7efc812950",
+        "size": 440
+      },
+      "Taomni_0.6.14_amd64.deb": {
+        "sha256": "e832ccf56d8481ca53a789a406b5dadadb71c559dccc0e2728bb4fcd503087e2",
+        "size": 37748790
+      },
+      "Taomni_0.6.14_amd64.deb.sig": {
+        "sha256": "accc803d507be45380f18ee680a761dfaec5a1d5995d6c2f773e4029f0f92a18",
+        "size": 432
+      },
+      "latest.json": {
+        "sha256": "de57e958aedbf77d10a9e6afdebffc673757b746ccf835140e1568ac16a5c3e4",
+        "size": 7659
+      },
+      "modules.json": {
+        "sha256": "c2454a5a7c42eebf133397d81c0abb8aaeff15a528969c05fc363d267514c91b",
+        "size": 66531
+      },
+      "modules.json.minisig": {
+        "sha256": "cc6dfd5346d0c3226e63a2b5c4ea8890d72304b6e6cd1c6297a406b5261098b1",
+        "size": 288
+      }
+    },
+    "payloads": {
+      "AppImage": {
+        "entries": 547,
+        "sha256": "1a056b766f08e81dedd8cbd6a234a81d1766b90821133bfccdabde130a1e17e4"
+      },
+      "deb": {
+        "entries": 25,
+        "sha256": "e9640218b5c02f38cc5ea6ef8c9726625c6100e488ea727d22eda0e77d094631"
+      },
+      "rpm": {
+        "entries": 8,
+        "sha256": "6310c873cdc3203feb392a84d3b1bf65e3f226ce81cd1d5ad8d5c0a641af09ad"
+      }
+    }
+  }
+}

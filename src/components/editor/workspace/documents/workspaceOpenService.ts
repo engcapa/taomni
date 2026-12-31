@@ -3,6 +3,7 @@ import { explorerCanonicalPath } from "../../../../lib/explorer";
 import { classifyFile, fileExtension } from "../../../../lib/openFile/classifyFile";
 import { workspaceDocumentSessions } from "../../../../lib/openFile/documentSessions";
 import {
+  captureGroupOpenScope,
   isGroupOpenSequenceCurrent,
   nextGroupOpenSequence,
   resolveEditor,
@@ -33,7 +34,7 @@ import {
 } from "../codeWorkspaceModel";
 import { findLeafNode, getAllLeafNodes } from "../recursiveLayoutTree";
 import type { WorkspaceTabPolicyV3 } from "../workspaceTabPolicy";
-import { openLocalHtml } from "../../../../lib/browser/openLocalHtml";
+import { openOfflineHtml } from "../../../../lib/openFile/offlineHtml";
 
 export interface WorkspaceCodeFileOpener {
   openCodeFile: (
@@ -44,6 +45,10 @@ export interface WorkspaceCodeFileOpener {
       activate?: boolean;
       restoring?: boolean;
       isCurrent?: () => boolean;
+      /** Commit the first document claim in the same turn as its ready, loading or error tab. */
+      beforeGroupPublish?: () => void;
+      /** An already visible read may finish without winning selection again. */
+      canFinishPublishedRead?: () => boolean;
     },
   ) => Promise<{ canonicalFileKey: string; groupId: string; error: string | null } | null>;
   revealCodeLocation?: (fileKeyValue: string, location: Extract<Location, { kind: "text" }>, focus: boolean) => void;
@@ -210,15 +215,13 @@ export function createWorkspaceDocumentOpener(
     }
 
     const restoring = request.origin === "restore";
-    // Sequence allocation must happen before the async canonical-path probe so
-    // a slower open cannot overwrite a newer tab in the same group. An HTML
-    // candidate may still resolve to the browser (no group tab), so it defers
-    // allocation until the editor resolution is known.
-    const htmlCandidate = classifyFile(resolvedTarget.rawPath) === "html";
-    const probeGroupId = htmlCandidate ? null : resolveTargetGroupId(request.workspaceInstanceId, request.groupId);
-    const probeSequence = probeGroupId && !restoring
-      ? nextGroupOpenSequence(request.workspaceInstanceId, probeGroupId)
+    // Reserve the user's selection before resolving the path. This reads
+    // the target group without creating an editor or claiming a document.
+    const initialGroupId = resolveTargetGroupId(request.workspaceInstanceId, request.groupId);
+    const sequence = !restoring
+      ? nextGroupOpenSequence(request.workspaceInstanceId, initialGroupId)
       : null;
+    const liveReadScope = sequence === null ? null : captureGroupOpenScope(request.workspaceInstanceId, initialGroupId);
     // Probe validity before creating any workspace instance or layout entry:
     // an HTML open must never leave a half-initialised workspace behind.
     const isRequestCurrent = (): boolean => {
@@ -226,8 +229,8 @@ export function createWorkspaceDocumentOpener(
       if (request.workspaceId && !useWorkspacePlatformStore.getState().getWorkspace(request.workspaceId)) {
         return false;
       }
-      if (probeGroupId && probeSequence !== null
-        && !isGroupOpenSequenceCurrent(request.workspaceInstanceId, probeGroupId, probeSequence)) return false;
+      if (sequence !== null
+        && !isGroupOpenSequenceCurrent(request.workspaceInstanceId, initialGroupId, sequence)) return false;
       return request.isCurrent?.() !== false;
     };
 
@@ -286,28 +289,29 @@ export function createWorkspaceDocumentOpener(
       fileKind: classifyFile(canonicalPath),
     });
 
-    // HTML preview is delegated to the browser's single local-open transaction
-    // before any workspace entry, split, claim or activation is written.
-    // Restored legacy HTML entries only become pending references at migration
-    // time; a restore request never auto-opens or runs author scripts.
+    // A restore only publishes a pending reference. Explicit opens share
+    // Core's document owner before any editor, split or session is claimed.
     if (resolved.editor === "html") {
       if (restoring) return { kind: "stale" };
-      const outcome = await openLocalHtml({
+      const source = request.source ?? existingByDoc?.source ?? "local";
+      const readOnlyReason = resolved.readOnlyReason ?? request.readOnlyReason;
+      const outcome = await openOfflineHtml({
         documentKey: docKey,
         path: canonicalPath,
         originalPath: resolvedTarget.rawPath,
-        source: request.source ?? "local",
-        readOnlyReason: resolved.readOnlyReason ?? request.readOnlyReason,
+        source,
+        readOnlyReason,
         workspaceId: request.workspaceId,
         signal: request.signal,
         stillCurrent: isRequestCurrent,
       });
       if (outcome.kind === "opened" || outcome.kind === "reused") {
         return {
-          kind: "browser",
+          kind: "html-preview",
           docKey,
-          tabId: outcome.tabId,
-          reference: outcome.reference,
+          ownerId: outcome.ownerId,
+          previewRef: outcome.previewRef,
+          recentPath: !readOnlyReason && outcome.source === "local" ? outcome.path : undefined,
           disposition: outcome.disposition,
         };
       }
@@ -319,13 +323,10 @@ export function createWorkspaceDocumentOpener(
 
     const store = useCodeWorkspaceStore.getState();
     store.ensureInstance(request.workspaceInstanceId);
-    const initialGroupId = probeGroupId ?? resolveTargetGroupId(request.workspaceInstanceId, request.groupId);
-    const sequence = restoring ? null : probeSequence ?? nextGroupOpenSequence(request.workspaceInstanceId, initialGroupId);
     const isStillValid = (): boolean => {
       if (!isRequestCurrent()) return false;
       const current = useCodeWorkspaceStore.getState().byInstanceId[request.workspaceInstanceId];
-      if (!current || !findLeafNode(current.layoutTreeV2, initialGroupId)) return false;
-      return sequence === null || isGroupOpenSequenceCurrent(request.workspaceInstanceId, initialGroupId, sequence);
+      return !!current && !!findLeafNode(current.layoutTreeV2, initialGroupId);
     };
     if (!isStillValid()) {
       return request.signal?.aborted ? { kind: "cancelled" } : { kind: "stale" };
@@ -391,16 +392,26 @@ export function createWorkspaceDocumentOpener(
         : existingByDoc?.pendingLocation,
     };
     const switchingToCode = resolved.editor === "code" && existingByDoc && existingByDoc.editor !== "code" && adapter;
-    if (!switchingToCode) useCodeWorkspaceStore.getState().upsertWorkspaceEntry(request.workspaceInstanceId, entry);
-
-    const session = workspaceDocumentSessions.claim({
-      docKey,
-      path: canonicalPath,
-      editor: resolved.editor,
-      providerSlug: resolved.providerSlug,
-      readOnlyReason: resolved.readOnlyReason,
-    });
-    if (!switchingToCode) session.setEditor(resolved.editor, resolved.providerSlug);
+    // A read can be superseded before its first tab exists. An eager claim
+    // would force later HTML opens into Code even after the read was cancelled.
+    const firstCodeRead = resolved.editor === "code" && adapter && !existingByDoc && !existingSession;
+    let published = false;
+    let claimed: ReturnType<typeof workspaceDocumentSessions.get>;
+    const publishEntry = () => {
+      if (published) return;
+      published = true;
+      useCodeWorkspaceStore.getState().upsertWorkspaceEntry(request.workspaceInstanceId, entry);
+      const session = workspaceDocumentSessions.claim({
+        docKey,
+        path: canonicalPath,
+        editor: resolved.editor,
+        providerSlug: resolved.providerSlug,
+        readOnlyReason: resolved.readOnlyReason,
+      });
+      session.setEditor(resolved.editor, resolved.providerSlug);
+      claimed = session;
+    };
+    if (!switchingToCode && !firstCodeRead) publishEntry();
 
     // Foreground opens activate the workspace unless restoring in background.
     if (request.origin !== "restore" && request.workspaceId) {
@@ -414,20 +425,46 @@ export function createWorkspaceDocumentOpener(
     }
 
     if (resolved.editor === "code" && adapter?.openCodeFile) {
+      const canPublish = () => {
+        if (!isStillValid()) return false;
+        if (!firstCodeRead || published) return true;
+        const live = selectCodeWorkspaceUi(useCodeWorkspaceStore.getState(), request.workspaceInstanceId);
+        const incumbent = live.workspaceEntries[entryKey];
+        const owner = workspaceDocumentSessions.get(docKey)?.getSnapshot();
+        return !!findLeafNode(live.layoutTreeV2, targetGroupId)
+          && (!incumbent || (incumbent.docKey === docKey && incumbent.editor === "code"
+            && incumbent.source === entry.source && incumbent.readOnlyReason === entry.readOnlyReason))
+          && (!owner || (owner.editor === "code" && !owner.dirty
+            && owner.readOnlyReason === entry.readOnlyReason));
+      };
       const codeResult = await adapter.openCodeFile(ref, {
         groupId: targetGroupId,
         preview: request.preview ?? false,
         activate: request.origin !== "restore",
         restoring: request.origin === "restore",
-        isCurrent: isStillValid,
+        isCurrent: canPublish,
+        beforeGroupPublish: firstCodeRead ? publishEntry : undefined,
+        canFinishPublishedRead: () => {
+          if (!claimed) return isStillValid();
+          if (request.signal?.aborted || request.isCurrent?.("published") === false) return false;
+          if (liveReadScope && !liveReadScope()) return false;
+          if (request.workspaceId && !useWorkspacePlatformStore.getState().getWorkspace(request.workspaceId)) return false;
+          const live = useCodeWorkspaceStore.getState().byInstanceId[request.workspaceInstanceId];
+          const tab = live?.workspaceEntries[entryKey];
+          const session = workspaceDocumentSessions.get(docKey);
+          if (!live || !tab || session !== claimed || !live.editorGroups[targetGroupId]?.openOrder.includes(entryKey)) return false;
+          const owner = session.getSnapshot();
+          return tab.docKey === docKey && tab.viewIdByGroup?.[targetGroupId] === viewId
+            && tab.editor === "code" && tab.source === entry.source && tab.readOnlyReason === entry.readOnlyReason
+            && owner.editor === "code" && !owner.dirty && owner.readOnlyReason === entry.readOnlyReason;
+        },
       });
       if (!codeResult) {
         return request.signal?.aborted ? { kind: "cancelled" } : { kind: "stale" };
       }
-      if (switchingToCode && !codeResult.error) {
-        if (!isStillValid()) return { kind: "stale" };
-        useCodeWorkspaceStore.getState().upsertWorkspaceEntry(request.workspaceInstanceId, entry);
-        session.setEditor(resolved.editor, resolved.providerSlug);
+      if (!published && (firstCodeRead || !codeResult.error)) {
+        if (!canPublish()) return request.signal?.aborted ? { kind: "cancelled" } : { kind: "stale" };
+        publishEntry();
       }
       if (!codeResult.error && isStillValid() && request.location?.kind === "text") {
         adapter.revealCodeLocation?.(codeResult.canonicalFileKey, request.location, request.origin !== "restore");

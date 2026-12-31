@@ -9,10 +9,11 @@
 //! The frontend handoff layer
 //! (`src/lib/detachedSession.ts` + `DetachedSessionWindow` / tool-window
 //! routes) is the source of truth for which `kind` strings are valid.
-//! Supported kinds: sftp, rdp, vnc, terminal, database, notes, plugin,
-//! browser. Anything else lands in the catch-all error branch below.
+//! Supported kinds: sftp, rdp, vnc, terminal, database, notes and plugin.
+//! Offline HTML windows use a separate reservation and never enter this route.
 
 pub(crate) mod live_window;
+pub(crate) mod origin;
 pub(crate) mod pending_approvals;
 pub(crate) mod thread_delivery;
 
@@ -28,9 +29,6 @@ fn default_size(kind: &str) -> (f64, f64, f64, f64) {
         "terminal" => (1024.0, 680.0, 640.0, 360.0),
         "database" => (1280.0, 820.0, 780.0, 480.0),
         "notes" => (260.0, 320.0, 220.0, 220.0),
-        // Contract §2: detached browser window defaults to 1100×720 with a
-        // 640×360 minimum (the same values the catch-all used, kept explicit).
-        "browser" => (1100.0, 720.0, 640.0, 360.0),
         // SFTP keeps its historical default so existing user layouts
         // don't shift after the migration.
         "sftp" => (1200.0, 760.0, 720.0, 420.0),
@@ -48,17 +46,13 @@ fn label_for(kind: &str, session_id: &str) -> String {
 
 fn validate_kind(kind: &str) -> Result<(), String> {
     match kind {
-        "sftp" | "rdp" | "vnc" | "terminal" | "database" | "notes" | "plugin" | "browser" => Ok(()),
+        "sftp" | "rdp" | "vnc" | "terminal" | "database" | "notes" | "plugin" => Ok(()),
         other => Err(format!("unsupported detached window kind: {}", other)),
     }
 }
 
-/// Window title for a detached window. Browser windows always use the fixed
-/// title「浏览器」(contract §2); the caller-supplied title is ignored.
+/// Window title for an admitted detached session.
 fn resolved_title(kind: &str, session_id: &str, title: Option<String>) -> String {
-    if kind == "browser" {
-        return "浏览器".to_string();
-    }
     title.unwrap_or_else(|| match kind {
         "sftp" => format!("SFTP — {}", session_id),
         "rdp" => format!("RDP — {}", session_id),
@@ -79,8 +73,10 @@ fn resolved_title(kind: &str, session_id: &str, title: Option<String>) -> String
 #[tauri::command]
 pub async fn open_detached_window(
     app_handle: AppHandle,
+    sender: WebviewWindow,
     kind: String,
     session_id: String,
+    link_tab: Option<crate::links::detached::LinkTab>,
     title: Option<String>,
     x: Option<f64>,
     y: Option<f64>,
@@ -88,8 +84,14 @@ pub async fn open_detached_window(
     height: Option<f64>,
 ) -> Result<(), String> {
     validate_kind(&kind)?;
+    if let Some(tab) = &link_tab {
+        tab.check_opener(&app_handle, &sender, &kind, &session_id)?;
+    }
     let label = label_for(&kind, &session_id);
     if let Some(existing) = app_handle.get_webview_window(&label) {
+        if let Some(tab) = &link_tab {
+            tab.check_existing(&existing)?;
+        }
         if kind == "notes" {
             let _ = existing.set_always_on_top(true);
             let _ = existing.set_background_color(Some(Color(0, 0, 0, 0)));
@@ -143,25 +145,6 @@ pub async fn open_detached_window(
         builder
     };
 
-    // Browser windows follow the same chrome contract as Core's own
-    // `browser/windowing.rs`: borderless custom titlebar on Windows/Linux,
-    // native traffic lights with an overlay titlebar on macOS. The trusted
-    // shell window itself must not mint new Tauri windows (remote pages render
-    // in native WebKit views and are admitted by the driver, not Tauri).
-    let builder = if kind == "browser" {
-        #[cfg(target_os = "macos")]
-        let builder = builder
-            .decorations(true)
-            .title_bar_style(tauri::TitleBarStyle::Overlay)
-            .hidden_title(true);
-        #[cfg(not(target_os = "macos"))]
-        let builder = builder.decorations(false);
-        let builder = crate::qa_driver::configure(&app_handle, builder);
-        builder.on_new_window(|_url, _features| tauri::webview::NewWindowResponse::Deny)
-    } else {
-        builder
-    };
-
     // Keep the SFTP-precedent platform tweak: on Windows we let the
     // webview's HTML5 dragstart/over/drop events fire normally. Linux
     // and macOS keep Tauri file-drop enabled because it provides
@@ -172,6 +155,9 @@ pub async fn open_detached_window(
     let window = builder
         .build()
         .map_err(|e| format!("failed to open detached window: {}", e))?;
+    if let Some(tab) = link_tab {
+        window.resources_table().add(tab);
+    }
     crate::webview_recovery::install(&window);
     // Drop this window's approval/terminal routing as soon as it is destroyed,
     // so a later event broadcasts instead of being delivered into the void.
@@ -196,8 +182,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn detached_sizes_keep_existing_kinds_and_add_browser() {
-        assert_eq!(default_size("browser"), (1100.0, 720.0, 640.0, 360.0));
+    fn detached_sizes_keep_existing_kinds() {
         assert_eq!(default_size("rdp"), (1280.0, 800.0, 800.0, 480.0));
         assert_eq!(default_size("vnc"), (1280.0, 800.0, 800.0, 480.0));
         assert_eq!(default_size("terminal"), (1024.0, 680.0, 640.0, 360.0));
@@ -208,24 +193,26 @@ mod tests {
     }
 
     #[test]
-    fn detached_kind_validation_allows_browser_without_widening_other_kinds() {
+    fn detached_kind_validation_rejects_retired_browser_and_reserved_preview_routes() {
         for kind in [
-            "sftp", "rdp", "vnc", "terminal", "database", "notes", "plugin", "browser",
+            "sftp", "rdp", "vnc", "terminal", "database", "notes", "plugin",
         ] {
             assert!(validate_kind(kind).is_ok(), "{kind}");
         }
-        for kind in ["browser-window", "browser_", "unknown", ""] {
+        for kind in [
+            "browser",
+            "browser-window",
+            "browser_",
+            "html-preview",
+            "unknown",
+            "",
+        ] {
             assert!(validate_kind(kind).is_err(), "{kind}");
         }
     }
 
     #[test]
-    fn browser_title_is_fixed_and_other_titles_are_preserved() {
-        assert_eq!(
-            resolved_title("browser", "abc-123", Some("caller title".into())),
-            "浏览器"
-        );
-        assert_eq!(resolved_title("browser", "abc-123", None), "浏览器");
+    fn detached_session_titles_are_preserved() {
         assert_eq!(
             resolved_title("terminal", "s1", Some("custom".into())),
             "custom"
@@ -236,11 +223,8 @@ mod tests {
     }
 
     #[test]
-    fn label_and_route_rules_match_the_browser_contract() {
-        assert_eq!(
-            label_for("browser", "7b0c9a1e-2f3d"),
-            "browser-7b0c9a1e-2f3d"
-        );
+    fn label_and_route_rules_preserve_detached_sessions() {
+        assert_eq!(label_for("plugin", "7b0c9a1e-2f3d"), "plugin-7b0c9a1e-2f3d");
         assert_eq!(label_for("sftp", "sess_1"), "sftp-sess-1");
     }
 }

@@ -17,12 +17,10 @@ function mount(beforeSave?: () => Promise<void>) {
   ipc.mockImplementation(async (cmd: string, args?: { config?: AppProxyConfig }) => {
     if (cmd === "get_app_proxy_config") return persisted;
     if (cmd === "proxy_editor_options") return [];
-    if (cmd === "browser_app_proxy_preflight") {
+    if (cmd === "save_app_proxy_config") {
+      expect(args).not.toHaveProperty("approvalToken");
       const port = args!.config!.port;
       if (!Number.isInteger(port) || port < 1 || port > 65535) throw Error("Invalid port");
-      return { token: "qa-approval", items: [], rebuildViews: [], state: "clear", platformLeaveSupported: true };
-    }
-    if (cmd === "save_app_proxy_config") {
       await beforeSave?.();
       if (args!.config!.editId !== persisted.editId) throw Error("proxy-editor-stale");
       persisted = { ...persisted, ...args!.config!, editId: `qa-revision-${++revision}` };
@@ -47,7 +45,7 @@ it("a real clear followed by individual number input events never routes through
   expect(s.ports("save_app_proxy_config")).toEqual([]);
   fireEvent.blur(field);
   await waitFor(() => expect(s.ports("save_app_proxy_config")).toEqual([53641]));
-  expect(s.ports("browser_app_proxy_preflight")).toEqual([53641]);
+  expect(s.ports("browser_app_proxy_preflight")).toEqual([]);
   s.unmount();
   render(<AppProxyPanel testIdPrefix="verify-reopened" />);
   expect(await screen.findByTestId("verify-reopened-port")).toHaveValue(53641);
@@ -65,10 +63,10 @@ it("Escape abandons an unfinished or invalid edit; Enter commits a valid whole p
   fireEvent.keyDown(field, { key: "Enter" });
   fireEvent.blur(field);
   await waitFor(() => expect(s.ports("save_app_proxy_config")).toEqual([4430]));
-  expect(s.ports("browser_app_proxy_preflight")).toEqual([4430]);
+  expect(s.ports("browser_app_proxy_preflight")).toEqual([]);
 });
 
-it("an already approved host save may rotate the edit token while a human is still typing the port", async () => {
+it("an in-flight host save may rotate the edit token while a human is still typing the port", async () => {
   let release!: () => void;
   const gate = new Promise<void>((resolve) => { release = resolve; });
   const s = mount(() => gate);
@@ -89,7 +87,7 @@ it("an already approved host save may rotate the edit token while a human is sti
   expect(saved[1][1].config.editId).toBe("qa-revision-1");
 });
 
-it("an out-of-range blur reports the error without even preflighting a route", async () => {
+it("an out-of-range blur reports the error without requesting a route change", async () => {
   const s = mount();
   const field = await screen.findByTestId("port-regression-port");
   fireEvent.input(field, { target: { value: "65536" } });
@@ -115,7 +113,8 @@ it("an editor rejected as stale discards contemporaneous typing, never applying 
   expect(freshField).toHaveValue(3128);
   expect(screen.getByRole("alert")).toHaveTextContent("Check the settings");
   fireEvent.blur(freshField);
-  expect(s.ports("browser_app_proxy_preflight")).toEqual([3128]);
+  expect(s.ports("save_app_proxy_config")).toEqual([3128]);
+  expect(s.ports("browser_app_proxy_preflight")).toEqual([]);
 });
 
 it("never calls an optimistic port saved; the current authoritative write, not a timer, produces the receipt", async () => {
@@ -139,7 +138,7 @@ it("never calls an optimistic port saved; the current authoritative write, not a
   expect(screen.queryByTestId("app-proxy-write-status")).toBeNull();
 });
 
-it("a late approved save cannot certify a second unfinished port draft", async () => {
+it("a late confirmed save cannot certify a second unfinished port draft", async () => {
   let resolve!: () => void;
   const gate = new Promise<void>(r => { resolve = r; });
   const s = mount(() => gate);

@@ -1,9 +1,8 @@
 //! Auto-update support helpers.
 //!
 //! The heavy lifting (download, minisign verification, install) is done by
-//! `tauri-plugin-updater`. This module only exposes the small piece the plugin
-//! can't answer on its own: *which* platform artifacts the user may install on
-//! this machine.
+//! `tauri-plugin-updater`. Core selects the allowed artifact and proxy.
+//! An installer that exits must go through the document exit gate.
 //!
 //! The updater looks up `latest.json`'s `platforms` map with a key of the form
 //! `{os}-{arch}` (e.g. `darwin-aarch64`). By default it uses the running
@@ -15,12 +14,15 @@
 
 use serde::Serialize;
 
+pub(crate) mod exit_install;
+
 #[cfg(all(target_os = "macos", debug_assertions))]
 mod qa;
 
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct QaUpdateMetadata {
+    install_on_exit: bool,
     rid: tauri::ResourceId,
     current_version: String,
     version: String,
@@ -75,7 +77,7 @@ pub async fn updater_check(
     use tauri::Manager;
     use tauri_plugin_updater::UpdaterExt;
 
-    if !crate::browser::commands::main_shell_allowed(&app, &window) {
+    if !crate::windowing::origin::main_shell_allowed(&app, &window) {
         return Err("Updater access denied".into());
     }
     let target = explicit_target(target, &updater_platform())?;
@@ -108,6 +110,7 @@ pub async fn updater_check(
         return Ok(None);
     };
     Ok(Some(QaUpdateMetadata {
+        install_on_exit: exit_install::requires_exit(),
         current_version: update.current_version.clone(),
         version: update.version.clone(),
         body: update.body.clone(),

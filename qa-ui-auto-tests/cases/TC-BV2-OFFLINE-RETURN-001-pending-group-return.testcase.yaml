@@ -1,0 +1,446 @@
+id: TC-BV2-OFFLINE-RETURN-001
+title: Offline windows close pending documents and return a reviewed group without activating files
+description: >-
+  TASK-01A, TASK-01C and TASK-01G. Begin with the actual Explorer preview.
+  Close an unopened detached report, then reopen explicitly in main and move
+  the inactive report away from the live adjacent editor. Open the report
+  in the child and return its reference to main. Cancel a later two-file move
+  after choosing a provisional discard. Check both editors before committing
+  a fresh move and returning the ordered pair. Each file requires its own
+  explicit open. TC-BROWSER-004 and TC-BROWSER-017 retain the online groups,
+  pinned drafts, simultaneous windows and original request-count checks.
+modes: [native]
+native_platforms: [Linux, Windows]
+covers: [F-BROWSER-1, F-FILEOPEN-1, F-EXPLORER-1, F-Confirm-1]
+tags: [p0, regression, local, window, transfer, lifecycle, core-only]
+fixtures: [reset_db, file_open_files]
+timeout_sec: 450
+ui_standard: [UI-TAB-03, UI-WIN-02, UI-BTN-09, UI-MNU-08, UI-DLG-04, UI-DLG-06, UI-DLG-07, UI-FBK-04, UI-SRF-01]
+steps:
+- open: ${cfg.app.base_url}
+- vault_first_run: core-html-return
+- click: '[data-testid="side-tab-explorer"]'
+- wait_for: '[data-testid="explorer-platform-view"]'
+- wait_for: '[data-testid="explorer-tab"][data-active="true"]'
+- press: {selector: '[data-testid="explorer-tab"][data-active="true"]', key: Control+l, macos_key: Meta+l}
+- fill: {selector: '[data-testid="explorer-address"]', value: '${fixture.file_open_root}'}
+- press: {selector: '[data-testid="explorer-address"]', key: Enter}
+- wait_for: '[data-testid="explorer-file-row"][data-name="report.html"]'
+- click: '[data-testid="explorer-file-row"][data-name="report.html"]'
+- wait_for: '[data-testid="explorer-preview-open"]'
+- click: '[data-testid="explorer-preview-open"]'
+- wait_for: '[data-testid="html-document-workspace"]'
+- wait_for: '[data-testid="html-preview"][data-loaded="true"]'
+- assert_count: {selector: '[data-testid="html-document-tab"][data-kind="local"]', equal: 1}
+- record_browser_tabs: {label: local-main}
+- assert_count: {selector: '[data-testid="side-tab-browser"], [data-testid="browser-workspace"], [data-testid="browser-address"], [data-testid="browser-tab"]', equal: 0}
+- assert_browser_tabs: {unique_ids: true, count: 1, same_ids_as: local-main, active_title_contains: report.html, phases: [ready], kinds: [local], surface_detached: false}
+- click: '[data-testid="html-detach-group"]'
+- switch_window: {selector: '[data-testid="html-preview-window"]', timeout_sec: 60}
+- wait_for: '[data-testid="html-needs-open"]'
+- assert_browser_tabs: {count: 1, same_ids_as: local-main, kinds: [local], phases: [pending], surface_detached: true, active_title_contains: report.html}
+- assert_count: {selector: '[data-testid="html-frame"]', equal: 0}
+- assert_file_open_bytes: {path: '${fixture.file_open_root}/report.html', sha256: '${fixture.file_open_html_sha}'}
+- switch_window: {selector: '[data-testid="sidebar-rail"]', timeout_sec: 60}
+- assert_count: {selector: '[data-testid="html-document-tab"], [data-testid="html-frame"], [data-testid="side-tab-html-preview"], [data-testid="browser-tab"]', equal: 0}
+- wait_for: '[data-testid="side-tab-explorer"][aria-pressed="true"]'
+- assert_count: {selector: '[data-testid="html-frame"], [data-testid="html-document-tab"], [data-testid="side-tab-html-preview"], [data-testid="html-pending-card"]', equal: 0}
+- assert_count: {selector: '[data-testid="side-tab-browser"], [data-testid="browser-workspace"], [data-testid="browser-address"], [data-testid="browser-tab"]', equal: 0}
+- click: '[data-testid="side-tab-sessions"]'
+- wait_for: '[data-testid="side-tab-sessions"][aria-pressed="true"]'
+- click: '[data-testid="side-tab-explorer"]'
+- wait_for: '[data-testid="explorer-file-row"][data-name="report.html"]'
+- switch_window: {selector: '[data-testid="html-preview-window"]', timeout_sec: 60}
+- wait_for: '[data-testid="html-needs-open"]'
+- assert_browser_tabs: {count: 1, same_ids_as: local-main, same_active_as: local-main, kinds: [local], phases: [pending], surface_detached: true}
+- assert_count: {selector: '[data-testid="html-frame"]', equal: 0}
+- assert_file_open_bytes: {path: '${fixture.file_open_root}/report.html', sha256: '${fixture.file_open_html_sha}'}
+- assert_text: {selector: '[data-testid="html-needs-open-path"]', contains: report.html}
+- assert_count: {selector: '[data-testid="html-frame"], [data-testid="html-source"]', equal: 0}
+- screenshot: pending-child-before-close.png
+- assert_no_runtime_errors: null
+- switch_window: {selector: '[data-testid="sidebar-rail"]', close_with: '[data-testid="window-close"]', timeout_sec: 60}
+- wait_for: '[data-testid="side-tab-explorer"][aria-pressed="true"]'
+- assert_count: {selector: '[data-testid="browser-tab"][data-kind="local"], [data-testid="html-document-tab"], [data-testid="side-tab-html-preview"]', equal: 0}
+- assert_file_open_bytes: {path: '${fixture.file_open_root}/report.html', sha256: '${fixture.file_open_html_sha}'}
+- assert_no_runtime_errors: null
+- assert_count: {selector: '[data-testid="html-frame"], [data-testid="html-document-tab"], [data-testid="side-tab-html-preview"], [data-testid="html-pending-card"]', equal: 0}
+- assert_count: {selector: '[data-testid="side-tab-browser"], [data-testid="browser-workspace"], [data-testid="browser-address"], [data-testid="browser-tab"]', equal: 0}
+- wait_for: '[data-testid="explorer-file-row"][data-name="report.html"]'
+- click: '[data-testid="explorer-file-row"][data-name="report.html"]'
+- wait_for: '[data-testid="explorer-preview-open"]'
+- click: '[data-testid="explorer-preview-open"]'
+- wait_for: '[data-testid="html-document-workspace"]'
+- wait_for: '[data-testid="html-preview"][data-loaded="true"]'
+- assert_count: {selector: '[data-testid="html-document-tab"][data-kind="local"]', equal: 1}
+- record_browser_tabs: {label: local-group}
+- assert_browser_tabs: {label: local-group, count: 1, active_title_contains: report.html, phases: [ready], kinds: [local], surface_detached: false}
+- click: '[data-testid="side-tab-explorer"]'
+- wait_for: '[data-testid="explorer-file-row"][data-name="next.html"]'
+- dblclick: '[data-testid="explorer-file-row"][data-name="next.html"]'
+- wait_for: '[data-testid="html-preview"][data-loaded="true"][data-local-path$="next.html"]'
+- record_browser_tabs: {label: local-pair}
+- assert_browser_tabs: {count: 2, kinds: [local, local], active_index: 1, active_title_contains: next.html, preserve_ids_from: local-group, unique_ids: true, surface_detached: false}
+- right_click: '[data-testid="html-document-tab"][data-active="false"]'
+- wait_for: '[data-testid="html-tab-menu-detach"]'
+- click: '[data-testid="html-tab-menu-detach"]'
+- switch_window: {selector: '[data-testid="html-preview-window"]', timeout_sec: 60}
+- wait_for: '[data-testid="html-document-tab"][data-kind="local"]'
+- assert_count: {selector: '[data-testid="html-document-tab"]', equal: 1}
+- assert_count: {selector: '[data-testid="html-document-tab"][data-kind="local"]', equal: 1}
+- wait_for: '[data-testid="html-needs-open"]'
+- assert_browser_tabs: {count: 1, kinds: [local], phases: [pending], same_ids_as: local-group, same_active_as: local-group, active_title_contains: report.html, surface_detached: true}
+- assert_count: {selector: '[data-testid="html-frame"], [data-testid="html-source"]', equal: 0}
+- switch_window: {selector: '[data-testid="sidebar-rail"]', timeout_sec: 20}
+- wait_for: '[data-testid="html-preview"][data-loaded="true"][data-local-path$="next.html"]'
+- record_browser_tabs: {label: next-retained}
+- assert_browser_tabs: {count: 1, same_active_as: local-pair, active_title_contains: next.html, surface_detached: false}
+- assert_file_open_bytes: {path: '${fixture.file_open_root}/next.html', sha256: '${fixture.file_open_next_sha}'}
+- assert_file_open_bytes: {path: '${fixture.file_open_root}/report.html', sha256: '${fixture.file_open_html_sha}'}
+- assert_count: {selector: '[data-testid="side-tab-browser"], [data-testid="browser-workspace"], [data-testid="browser-address"], [data-testid="browser-tab"]', equal: 0}
+- switch_window: {selector: '[data-testid="html-preview-window"]', timeout_sec: 60}
+- wait_for: '[data-testid="html-needs-open"]'
+- assert_text: {selector: '[data-testid="html-needs-open-path"]', contains: report.html}
+- assert_file_open_bytes: {path: '${fixture.file_open_root}/report.html', sha256: '${fixture.file_open_html_sha}'}
+- click: '[data-testid="html-needs-open-open"]'
+- wait_for: '[data-testid="html-preview"][data-loaded="true"]'
+- assert_text: {selector: '[data-testid="html-network-banner"]', contains: Network requests blocked, timeout_sec: 10}
+- assert_browser_tabs: {unique_ids: true, count: 1, same_ids_as: local-group, active_title_contains: report.html, kinds: [local], phases: [ready], surface_detached: true}
+- assert_count: {selector: '[data-testid="side-tab-browser"], [data-testid="browser-workspace"], [data-testid="browser-address"], [data-testid="browser-tab"]', equal: 0}
+- assert_no_runtime_errors: null
+- switch_window: {selector: '[data-testid="sidebar-rail"]', close_with: '[data-testid="html-return-to-main"]', timeout_sec: 60}
+- wait_for: '[data-testid="html-document-workspace"]'
+- assert_count: {selector: '[data-testid="html-document-tab"]', equal: 2}
+- assert_count: {selector: '[data-testid="html-document-tab"][data-kind="local"]', equal: 2}
+- assert_text: {selector: '[data-testid="html-document-tab"][data-active="true"] [data-testid="html-document-title"]', contains: report.html}
+- assert_browser_tabs: {count: 2, phases: [ready, pending], kinds: [local, local], active_index: 1, same_active_as: local-group, active_title_contains: report.html, preserve_ids_from: next-retained, unique_ids: true, surface_detached: false}
+- assert_text: {selector: '[data-testid="html-needs-open-path"]', contains: report.html}
+- assert_count: {selector: '[data-testid="html-frame"], [data-testid="html-source"]', equal: 0}
+- right_click: '[data-testid="html-document-tab"][data-active="false"]'
+- click: '[data-testid="html-tab-menu-close"]'
+- assert_browser_tabs: {count: 1, kinds: [local], phases: [pending], same_ids_as: local-group, same_active_as: local-group, active_title_contains: report.html, surface_detached: false}
+- assert_file_open_bytes: {path: '${fixture.file_open_root}/next.html', sha256: '${fixture.file_open_next_sha}'}
+- assert_file_open_bytes: {path: '${fixture.file_open_root}/report.html', sha256: '${fixture.file_open_html_sha}'}
+- assert_no_runtime_errors: null
+- record_browser_tabs: {label: r3-start}
+- assert_browser_tabs: {label: r3-start, count: 1, same_ids_as: local-group, kinds: [local], active_kind: local, phases: [pending], unique_ids: true, surface_detached: false}
+- click: '[data-testid="side-tab-explorer"]'
+- wait_for: '[data-testid="explorer-platform-view"]'
+- wait_for: '[data-testid="explorer-file-row"][data-name="report.html"]'
+- click: '[data-testid="explorer-file-row"][data-name="report.html"]'
+- wait_for: '[data-testid="explorer-preview-open"]'
+- click: '[data-testid="explorer-preview-open"]'
+- wait_for: '[data-testid="html-document-workspace"]'
+- wait_for: '[data-testid="html-preview"][data-loaded="true"]'
+- assert_count: {selector: '[data-testid="html-document-tab"][data-kind="local"]', equal: 1}
+- click: '[data-testid="side-tab-explorer"]'
+- wait_for: '[data-testid="explorer-platform-view"]'
+- wait_for: '[data-testid="explorer-file-row"][data-name="batch.html"]'
+- click: '[data-testid="explorer-file-row"][data-name="batch.html"]'
+- wait_for: '[data-testid="explorer-preview-open"]'
+- click: '[data-testid="explorer-preview-open"]'
+- wait_for: '[data-testid="html-document-workspace"]'
+- wait_for: '[data-testid="html-preview"][data-loaded="true"]'
+- assert_count: {selector: '[data-testid="html-document-tab"][data-kind="local"]', equal: 2}
+- record_browser_tabs: {label: r3-files}
+- assert_browser_tabs: {label: r3-files, count: 2, kinds: [local, local], phases: [ready, ready], preserve_ids_from: r3-start, active_index: 1, active_kind: local, unique_ids: true, surface_detached: false}
+- click: '[data-testid="html-document-tab"]:nth-child(1) button[role="tab"]'
+- wait_for: '[data-testid="html-preview"][data-loaded="true"]'
+- click: '[data-testid="html-mode-split"]'
+- wait_for: '[data-testid="html-source"] [data-testid="viewer-editor"] .cm-content'
+- click: '[data-testid="html-source"] .cm-content'
+- press: {selector: '[data-testid="html-source"] .cm-content', key: Control+End, macos_key: Meta+End}
+- type: <!-- S01_XFER_REPORT -->
+- wait_for: '[data-testid="html-dirty-banner"]'
+- click: '[data-testid="html-document-tab"]:nth-child(2) button[role="tab"]'
+- wait_for: '[data-testid="html-preview"][data-loaded="true"]'
+- click: '[data-testid="html-mode-split"]'
+- wait_for: '[data-testid="html-source"] [data-testid="viewer-editor"] .cm-content'
+- click: '[data-testid="html-source"] .cm-content'
+- press: {selector: '[data-testid="html-source"] .cm-content', key: Control+End, macos_key: Meta+End}
+- type: <!-- S01_XFER_BATCH -->
+- wait_for: '[data-testid="html-dirty-banner"]'
+- assert_file_open_bytes: {path: '${fixture.file_open_root}/report.html', sha256: '${fixture.file_open_html_sha}'}
+- assert_file_open_bytes: {path: '${fixture.file_open_root}/batch.html', sha256: '${fixture.file_open_batch_sha}'}
+- assert_count: {selector: '[data-testid="html-document-tab"][data-dirty="true"]', equal: 2}
+- click: '[data-testid="html-detach-group"]'
+- wait_for: '[data-testid="browser-close-dialog"]'
+- assert_focus_on: '[data-testid="browser-close-cancel"]'
+- assert_attribute: {selector: '[data-testid="browser-close-meta"]', name: data-intent, equals: transfer}
+- assert_attribute: {selector: '[data-testid="browser-close-meta"]', name: data-total, equals: '2'}
+- assert_text: {selector: '[data-testid="browser-close-path"]', contains: report.html}
+- assert_attribute: {selector: '[data-testid="browser-close-meta"]', name: data-index, equals: '0'}
+- click: '[data-testid="browser-close-discard"]'
+- assert_text: {selector: '[data-testid="browser-close-path"]', contains: batch.html, timeout_sec: 10}
+- assert_attribute: {selector: '[data-testid="browser-close-meta"]', name: data-index, equals: '1'}
+- assert_focus_on: '[data-testid="browser-close-cancel"]'
+- screenshot: transfer-second-review.png
+- click: '[data-testid="browser-close-cancel"]'
+- assert_not_visible: '[data-testid="browser-close-dialog"]'
+- assert_browser_tabs: {count: 2, kinds: [local, local], phases: [ready, ready], same_ids_as: r3-files, same_active_as: r3-files, active_title_contains: batch.html, surface_detached: false}
+- assert_count: {selector: '[data-testid="html-document-tab"][data-kind="local"]', equal: 2}
+- assert_count: {selector: '[data-testid="browser-window"], [data-testid="html-preview-window"]', equal: 0}
+- assert_file_open_bytes: {path: '${fixture.file_open_root}/report.html', sha256: '${fixture.file_open_html_sha}'}
+- assert_file_open_bytes: {path: '${fixture.file_open_root}/batch.html', sha256: '${fixture.file_open_batch_sha}'}
+- click: '[data-testid="html-document-tab"]:nth-child(1) button[role="tab"]'
+- wait_for: '[data-testid="html-preview"][data-loaded="true"]'
+- click: '[data-testid="html-mode-split"]'
+- wait_for: '[data-testid="html-source"] [data-testid="viewer-editor"] .cm-content'
+- assert_visible: '[data-testid="html-dirty-banner"]'
+- assert_text: {selector: '[data-testid="html-source"]', contains: S01_XFER_REPORT, timeout_sec: 8}
+- assert_file_open_bytes: {path: '${fixture.file_open_root}/report.html', sha256: '${fixture.file_open_html_sha}'}
+- click: '[data-testid="html-document-tab"]:nth-child(2) button[role="tab"]'
+- wait_for: '[data-testid="html-preview"][data-loaded="true"]'
+- click: '[data-testid="html-mode-split"]'
+- wait_for: '[data-testid="html-source"] [data-testid="viewer-editor"] .cm-content'
+- assert_visible: '[data-testid="html-dirty-banner"]'
+- assert_text: {selector: '[data-testid="html-source"]', contains: S01_XFER_BATCH, timeout_sec: 8}
+- assert_file_open_bytes: {path: '${fixture.file_open_root}/batch.html', sha256: '${fixture.file_open_batch_sha}'}
+- assert_count: {selector: '[data-testid="html-document-tab"][data-dirty="true"]', equal: 2}
+- assert_count: {selector: '[data-testid="browser-close-dialog"], [data-testid="html-document-error"]', equal: 0}
+- assert_no_runtime_errors: null
+- click: '[data-testid="side-tab-explorer"]'
+- wait_for: '[data-testid="explorer-platform-view"]'
+- wait_for: '[data-testid="explorer-file-row"][data-name="batch.html"]'
+- click: '[data-testid="side-tab-html-preview"]'
+- wait_for: '[data-testid="html-preview"][data-loaded="true"][data-local-path$="batch.html"]'
+- assert_browser_tabs: {count: 2, kinds: [local, local], phases: [ready, ready], same_ids_as: r3-files, same_active_as: r3-files, active_title_contains: batch.html, surface_detached: false}
+- click: '[data-testid="html-detach-group"]'
+- wait_for: '[data-testid="browser-close-dialog"]'
+- assert_text: {selector: '[data-testid="browser-close-path"]', contains: report.html}
+- assert_attribute: {selector: '[data-testid="browser-close-meta"]', name: data-intent, equals: 'transfer'}
+- assert_attribute: {selector: '[data-testid="browser-close-meta"]', name: data-total, equals: '2'}
+- assert_attribute: {selector: '[data-testid="browser-close-meta"]', name: data-index, equals: '0'}
+- assert_focus_on: '[data-testid="browser-close-cancel"]'
+- click: '[data-testid="browser-close-discard"]'
+- assert_text: {selector: '[data-testid="browser-close-path"]', contains: batch.html, timeout_sec: 10}
+- assert_attribute: {selector: '[data-testid="browser-close-meta"]', name: data-index, equals: '1'}
+- assert_focus_on: '[data-testid="browser-close-cancel"]'
+- click: '[data-testid="browser-close-discard"]'
+- switch_window: {selector: '[data-testid="html-preview-window"]', timeout_sec: 60}
+- wait_for: '[data-testid="html-needs-open"]'
+- assert_browser_tabs: {count: 2, kinds: [local, local], phases: [pending, pending], same_ids_as: r3-files, same_active_as: r3-files, active_title_contains: batch.html, surface_detached: true}
+- assert_count: {selector: '[data-testid="html-frame"], [data-testid="html-source"]', equal: 0}
+- assert_count: {selector: '[data-testid="browser-tab"], [data-testid="browser-address"]', equal: 0}
+- assert_text: {selector: '[data-testid="html-needs-open-path"]', contains: batch.html}
+- assert_count: {selector: '[data-testid="html-document-tab"][data-dirty="true"]', equal: 0}
+- screenshot: pending-pair-child.png
+- switch_window: {selector: '[data-testid="sidebar-rail"]', timeout_sec: 60}
+- wait_for: '[data-testid="side-tab-explorer"][aria-pressed="true"]'
+- assert_count: {selector: '[data-testid="html-document-tab"], [data-testid="html-frame"], [data-testid="side-tab-html-preview"]', equal: 0}
+- assert_count: {selector: '[data-testid="html-frame"], [data-testid="html-document-tab"], [data-testid="side-tab-html-preview"], [data-testid="html-pending-card"]', equal: 0}
+- assert_file_open_bytes: {path: '${fixture.file_open_root}/report.html', sha256: '${fixture.file_open_html_sha}'}
+- assert_file_open_bytes: {path: '${fixture.file_open_root}/batch.html', sha256: '${fixture.file_open_batch_sha}'}
+- switch_window: {selector: '[data-testid="html-preview-window"]', timeout_sec: 60}
+- assert_browser_tabs: {count: 2, kinds: [local, local], phases: [pending, pending], same_ids_as: r3-files, same_active_as: r3-files, active_title_contains: batch.html, surface_detached: true}
+- assert_count: {selector: '[data-testid="html-frame"], [data-testid="html-source"]', equal: 0}
+- assert_no_runtime_errors: null
+- switch_window: {selector: '[data-testid="sidebar-rail"]', close_with: '[data-testid="html-return-to-main"]', timeout_sec: 60}
+- wait_for: '[data-testid="html-needs-open"]'
+- assert_browser_tabs: {count: 2, kinds: [local, local], phases: [pending, pending], same_ids_as: r3-files, same_active_as: r3-files, active_title_contains: batch.html, surface_detached: false}
+- assert_count: {selector: '[data-testid="html-frame"], [data-testid="html-source"]', equal: 0}
+- eval_readonly: {expression: '!(localStorage.getItem("taomni.viewer.drafts.v1") || "").includes("S01_XFER_")', expect_truthy: true}
+- assert_file_open_bytes: {path: '${fixture.file_open_root}/report.html', sha256: '${fixture.file_open_html_sha}'}
+- assert_file_open_bytes: {path: '${fixture.file_open_root}/batch.html', sha256: '${fixture.file_open_batch_sha}'}
+- assert_text: {selector: '[data-testid="html-needs-open-path"]', contains: batch.html}
+- assert_count: {selector: '[data-testid="html-document-tab"][data-dirty="true"]', equal: 0}
+- assert_count: {selector: '[data-testid="browser-close-dialog"], [data-testid="html-document-error"]', equal: 0}
+- screenshot: pending-pair-main.png
+- click: '[data-testid="html-needs-open-open"]'
+- wait_for: '[data-testid="html-preview"][data-loaded="true"][data-local-path$="batch.html"]'
+- assert_browser_tabs: {unique_ids: true, label: second-reopened, count: 2, kinds: [local, local], phases: [pending, ready], same_ids_as: r3-files, active_index: 1, active_title_contains: batch.html, surface_detached: false}
+- assert_count: {selector: '[data-testid="html-document-tab"][data-dirty="true"]', equal: 0}
+- click: '[data-testid="html-document-tab"]:nth-child(1) button[role="tab"]'
+- wait_for: '[data-testid="html-needs-open"]'
+- assert_text: {selector: '[data-testid="html-needs-open-path"]', contains: report.html}
+- assert_count: {selector: '[data-testid="html-frame"], [data-testid="html-source"]', equal: 0}
+- assert_browser_tabs: {unique_ids: true, label: first-selected, count: 2, kinds: [local, local], phases: [pending, ready], same_ids_as: r3-files, active_index: 0, active_title_contains: report.html, surface_detached: false}
+- click: '[data-testid="html-needs-open-open"]'
+- wait_for: '[data-testid="html-preview"][data-loaded="true"][data-local-path$="report.html"]'
+- assert_browser_tabs: {unique_ids: true, label: two-reopened, count: 2, kinds: [local, local], phases: [ready, ready], same_ids_as: r3-files, active_index: 0, active_title_contains: report.html, surface_detached: false}
+- assert_count: {selector: '[data-testid="html-document-tab"][data-dirty="true"]', equal: 0}
+- assert_file_open_bytes: {path: '${fixture.file_open_root}/report.html', sha256: '${fixture.file_open_html_sha}'}
+- assert_file_open_bytes: {path: '${fixture.file_open_root}/batch.html', sha256: '${fixture.file_open_batch_sha}'}
+- assert_count: {selector: '[data-testid="side-tab-browser"], [data-testid="browser-workspace"], [data-testid="browser-address"], [data-testid="browser-tab"]', equal: 0}
+- assert_count: {selector: '[data-testid="browser-close-dialog"], [data-testid="html-document-error"]', equal: 0}
+- assert_no_runtime_errors: null
+verification:
+  review: reviewed
+  requirements:
+  - id: PENDING-CLOSE
+    requirement: "Closing an unopened child leaves no main copy or implicit reopen. The exact local ID and file remain unchanged while the child is pending."
+    ui_standard: [UI-TAB-03, UI-WIN-02, UI-BTN-09]
+    actions: [1, 2, 3, 6, 7, 8, 10, 12, 19, 20, 25, 30, 32, 34, 43]
+    checkpoints:
+    - {step: 15, expectation: "The report is open as the only independent local document."}
+    - {step: 17, expectation: "The offline workflow has no online sidebar, browser workspace, address bar or web tab."}
+    - {step: 18, expectation: "A single ready main document precedes the move."}
+    - {step: 21, expectation: "The local child waits for explicit activation."}
+    - {step: 22, expectation: "The original report ID belongs to the child."}
+    - {step: 23, expectation: "Moving starts no document frame."}
+    - {step: 24, expectation: "The source bytes are intact."}
+    - {step: 26, expectation: "No document is duplicated in main."}
+    - {step: 27, expectation: "Main returns to the Explorer that opened the file."}
+    - {step: 28, expectation: "No document, preview or pending recovery card is mounted in main."}
+    - {step: 29, expectation: "The offline workflow has no online sidebar, browser workspace, address bar or web tab."}
+    - {step: 31, expectation: "The main window still accepts a separate navigation."}
+    - {step: 35, expectation: "Returning to the detached window still requires an explicit open."}
+    - {step: 36, expectation: "The original pending local document survives in its own child."}
+    - {step: 37, expectation: "No automatic document load occurred."}
+    - {step: 38, expectation: "The main-window round trip leaves the original file intact."}
+    - {step: 39, expectation: "The pending reference identifies report.html."}
+    - {step: 40, expectation: "No content is mounted before an explicit open."}
+    - {step: 42, expectation: "The local child remained healthy."}
+    - {step: 44, expectation: "Main returns to the Explorer that opened the file."}
+    - {step: 45, expectation: "No local page returned."}
+    - {step: 46, expectation: "The local file bytes are unchanged."}
+    - {step: 47, expectation: "No runtime errors occurred."}
+    - {step: 48, expectation: "No document, preview or pending recovery card is mounted in main."}
+    - {step: 49, expectation: "The offline workflow has no online sidebar, browser workspace, address bar or web tab."}
+    results: [15, 17, 18, 21, 22, 23, 24, 26, 27, 28, 29, 31, 35, 36, 37, 38, 39, 40, 42, 44, 45, 46, 47, 48, 49]
+  - id: INACTIVE-DETACH
+    requirement: "A deliberate new open after child close creates one main report. Move that inactive report by itself. The adjacent file stays ready with the same active ID in main."
+    ui_standard: [UI-TAB-03, UI-WIN-02, UI-BTN-09, UI-MNU-08]
+    actions: [51, 53, 59, 61, 65, 67, 68, 75, 82, 86]
+    checkpoints:
+    - {step: 56, expectation: "One local document is ready in the main window."}
+    - {step: 58, expectation: "The independent report is the only local tab."}
+    - {step: 64, expectation: "The adjacent file is active before moving the inactive report."}
+    - {step: 70, expectation: "The single-tab detached window owns exactly one tab."}
+    - {step: 71, expectation: "The moved single tab is the local HTML tab."}
+    - {step: 72, expectation: "The single moved local tab asks for a fresh open."}
+    - {step: 73, expectation: "The detached reference has exactly the original report ID."}
+    - {step: 74, expectation: "The pending move does not mount a frame."}
+    - {step: 76, expectation: "The adjacent editor remains ready in main."}
+    - {step: 78, expectation: "The main editor keeps its original active identity."}
+    - {step: 79, expectation: "The retained file still matches its fixture digest."}
+    - {step: 80, expectation: "The report matches its original source bytes."}
+    - {step: 81, expectation: "The offline workflow has no online sidebar, browser workspace, address bar or web tab."}
+    - {step: 83, expectation: "After switching back, the original report still requires an explicit open."}
+    - {step: 84, expectation: "The pending reference identifies report.html."}
+    - {step: 85, expectation: "The moved local tab did not modify the file."}
+    - {step: 87, expectation: "Explicitly reopening the moved local HTML shows its preview again."}
+    - {step: 88, expectation: "The explicitly reopened document retains the blocked network policy."}
+    - {step: 89, expectation: "The explicit open loads only the original inactive report in the child."}
+    - {step: 90, expectation: "The offline workflow has no online sidebar, browser workspace, address bar or web tab."}
+    - {step: 91, expectation: "Both windows remain healthy after the single-document move."}
+    results: [56, 58, 64, 70, 71, 72, 73, 74, 76, 78, 79, 80, 81, 83, 84, 85, 87, 88, 89, 90, 91]
+  - id: RETURN-ONE
+    requirement: "Returning the ready child appends its pending reference beside the still-live editor. Closing that inactive neighbor keeps the pending report and both source files unchanged."
+    ui_standard: [UI-TAB-03, UI-WIN-02, UI-BTN-09, UI-MNU-08]
+    actions: [92, 100, 101]
+    checkpoints:
+    - {step: 94, expectation: "The main document strip now contains the original pair."}
+    - {step: 95, expectation: "Both are local references."}
+    - {step: 96, expectation: "The moved report is active."}
+    - {step: 97, expectation: "The existing document remains live. The returned report is pending and selected."}
+    - {step: 98, expectation: "The pending reference identifies report.html."}
+    - {step: 99, expectation: "No content is mounted before an explicit open."}
+    - {step: 102, expectation: "Closing the adjacent inactive document keeps the returned report pending."}
+    - {step: 103, expectation: "The adjacent file was never modified."}
+    - {step: 104, expectation: "Transfer and reattach cycles leave the local HTML file unchanged."}
+    - {step: 105, expectation: "Transfer cycles leave runtime errors empty."}
+    - {step: 107, expectation: "The original report remains pending after the adjacent file closes."}
+    results: [94, 95, 96, 97, 98, 99, 102, 103, 104, 105, 107]
+  - id: PROVISIONAL-DISCARD
+    requirement: "A transfer with two dirty documents must review both in order. Cancelling the second preserves the exact unsaved text, active ID, ordered pair and source bytes."
+    ui_standard: [UI-TAB-03, UI-DLG-04, UI-DLG-06, UI-DLG-07, UI-FBK-04, UI-WIN-02]
+    actions: [108, 111, 113, 117, 120, 122, 128, 130, 132, 133, 134, 136, 138, 140, 141, 142, 147, 154, 159, 166, 168, 173, 175]
+    checkpoints:
+    - {step: 116, expectation: "Reopening report.html keeps exactly one local tab."}
+    - {step: 125, expectation: "Opening batch.html creates a second local tab."}
+    - {step: 127, expectation: "The original report and second file have distinct ready IDs, with the latter active."}
+    - {step: 135, expectation: "Editing report.html marks it dirty."}
+    - {step: 143, expectation: "Editing batch.html marks it dirty."}
+    - {step: 144, expectation: "The report draft edit leaves disk bytes unchanged."}
+    - {step: 145, expectation: "The batch draft edit leaves disk bytes unchanged."}
+    - {step: 146, expectation: "Both files have distinct dirty indicators."}
+    - {step: 148, expectation: "Moving the group with two dirty local tabs opens the transfer preflight."}
+    - {step: 149, expectation: "The transfer preflight focuses Cancel initially."}
+    - {step: 150, expectation: "The transfer dialog metadata marks a transfer intent."}
+    - {step: 151, expectation: "The transfer dialog reports two dirty documents."}
+    - {step: 152, expectation: "The first transfer prompt names report.html."}
+    - {step: 153, expectation: "The report is the first decision."}
+    - {step: 155, expectation: "After Discard on report.html the prompt advances to batch.html."}
+    - {step: 156, expectation: "The current document is the second item in the group."}
+    - {step: 157, expectation: "The second item restores focus to Cancel."}
+    - {step: 160, expectation: "Cancelling the batch transfer closes the dialog."}
+    - {step: 161, expectation: "Cancel keeps the same pair and selected file."}
+    - {step: 162, expectation: "Cancelling the batch transfer keeps both local tabs."}
+    - {step: 163, expectation: "No new local or browser window is mounted in main."}
+    - {step: 164, expectation: "Cancelling the batch transfer leaves report.html bytes unchanged."}
+    - {step: 165, expectation: "Cancelling the batch transfer leaves batch.html bytes unchanged."}
+    - {step: 170, expectation: "The earlier Discard intent did not clear report.html's dirty state."}
+    - {step: 171, expectation: "report.html still contains its draft edit after the batch cancel."}
+    - {step: 172, expectation: "report.html on disk is still unchanged."}
+    - {step: 177, expectation: "batch.html kept its unsaved draft after the batch cancel."}
+    - {step: 178, expectation: "batch.html still contains its draft edit after the batch cancel."}
+    - {step: 179, expectation: "batch.html on disk is still unchanged."}
+    - {step: 180, expectation: "The first provisional discard and the second cancellation preserve both editors."}
+    - {step: 181, expectation: "No review or ownership error remains."}
+    - {step: 182, expectation: "Reviewing both retained drafts raises no runtime errors."}
+    results: [116, 125, 127, 135, 143, 144, 145, 146, 148, 149, 150, 151, 152, 153, 155, 156, 157, 160, 161, 162, 163, 164, 165, 170, 171, 172, 177, 178, 179, 180, 181, 182]
+  - id: RETRY-GROUP
+    requirement: "A fresh transfer rechecks both dirty files and commits the discards only after final approval. The original ordered IDs move as pending references and leave no main copy."
+    ui_standard: [UI-TAB-03, UI-DLG-04, UI-DLG-06, UI-DLG-07, UI-FBK-04, UI-WIN-02]
+    actions: [183, 186, 189, 196, 200, 201, 209, 215]
+    checkpoints:
+    - {step: 188, expectation: "Both dirty documents are still in main."}
+    - {step: 190, expectation: "The retried transfer opens the shared preflight."}
+    - {step: 191, expectation: "The first retried transfer prompt names report.html."}
+    - {step: 192, expectation: "The repeated review is scoped to moving this group."}
+    - {step: 193, expectation: "Both decisions are required again."}
+    - {step: 194, expectation: "The fresh review starts over at the report."}
+    - {step: 195, expectation: "The retry starts on Cancel."}
+    - {step: 197, expectation: "Discarding the first document advances the transfer prompt to batch.html."}
+    - {step: 198, expectation: "The current document is the second item in the group."}
+    - {step: 199, expectation: "The second item restores focus to Cancel."}
+    - {step: 203, expectation: "The detached document group holds both ordered IDs as pending references."}
+    - {step: 204, expectation: "Neither file reloads implicitly."}
+    - {step: 205, expectation: "The document child contains no web tab."}
+    - {step: 206, expectation: "The pending reference identifies batch.html."}
+    - {step: 207, expectation: "No transferred file inherited a discarded draft."}
+    - {step: 210, expectation: "Main returns to the Explorer that opened the file."}
+    - {step: 211, expectation: "The document group is no longer in main."}
+    - {step: 212, expectation: "No document, preview or pending recovery card is mounted in main."}
+    - {step: 213, expectation: "Moving the group leaves report.html bytes unchanged on disk."}
+    - {step: 214, expectation: "Moving the group leaves batch.html bytes unchanged on disk."}
+    - {step: 216, expectation: "The detached group still has its two pending IDs and original active batch document."}
+    - {step: 217, expectation: "No content is mounted before an explicit open."}
+    - {step: 218, expectation: "The group remains healthy before the explicit return."}
+    results: [188, 190, 191, 192, 193, 194, 195, 197, 198, 199, 203, 204, 205, 206, 207, 210, 211, 212, 213, 214, 216, 217, 218]
+  - id: RETURN-PAIR
+    requirement: "Return both pending references in order. Explicitly opening only the second file cannot open the first. Each separate activation retains both original IDs and unchanged source files."
+    ui_standard: [UI-TAB-03, UI-WIN-02, UI-BTN-09, UI-SRF-01]
+    actions: [219, 230, 234, 239]
+    checkpoints:
+    - {step: 221, expectation: "Both pending references return in order with the same active document."}
+    - {step: 222, expectation: "Neither report auto-opens in main."}
+    - {step: 223, expectation: "The committed discard retired both drafts."}
+    - {step: 224, expectation: "Reattach leaves report.html bytes unchanged on disk."}
+    - {step: 225, expectation: "Reattach leaves batch.html bytes unchanged on disk."}
+    - {step: 226, expectation: "The pending reference identifies batch.html."}
+    - {step: 227, expectation: "No transferred file inherited a discarded draft."}
+    - {step: 228, expectation: "No review or ownership error remains."}
+    - {step: 231, expectation: "Only the explicitly opened batch document has loaded."}
+    - {step: 232, expectation: "The report remains pending while the original batch document is ready."}
+    - {step: 233, expectation: "No transferred file inherited a discarded draft."}
+    - {step: 235, expectation: "Selecting the pending report still requires a separate explicit action."}
+    - {step: 236, expectation: "The pending reference identifies report.html."}
+    - {step: 237, expectation: "No content is mounted before an explicit open."}
+    - {step: 238, expectation: "Only selection changes before explicit approval."}
+    - {step: 240, expectation: "Explicitly opening the first document loads the original report."}
+    - {step: 241, expectation: "The same ordered pair is now ready with the report active."}
+    - {step: 242, expectation: "No transferred file inherited a discarded draft."}
+    - {step: 243, expectation: "The report matches its original source bytes."}
+    - {step: 244, expectation: "The second file matches its original source bytes."}
+    - {step: 245, expectation: "The offline workflow has no online sidebar, browser workspace, address bar or web tab."}
+    - {step: 246, expectation: "No review or ownership error remains."}
+    - {step: 247, expectation: "The completed local review, transfer and explicit reopening leave no runtime errors."}
+    results: [221, 222, 223, 224, 225, 226, 227, 228, 231, 232, 233, 235, 236, 237, 238, 240, 241, 242, 243, 244, 245, 246, 247]
+  native:
+  - {check: Window and tab ownership, method: automated, reason: Switch between native windows. Compare ordered IDs and active document IDs in main and the child. Pending references must keep all frames and editors unmounted.}
+  - {check: Draft and disk isolation, method: automated, reason: Inspect each unsaved source after cancellation. Compare both host file digests before and after transfer and after individual reopen actions.}
+  - {check: Signed online tabs and windows, method: external, reason: TC-BROWSER-004 and TC-BROWSER-017 retain all online group and navigation checks. A local window alone cannot cover concurrent online activity.}
+  visual:
+  - {check: Detached references and review order, method: manual, reason: Check the pending document name and explicit open action plus both document labels after the group returns.}

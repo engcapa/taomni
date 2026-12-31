@@ -4,8 +4,10 @@ use super::paths::{display, file_name, io_error};
 use super::{HARD_BYTES, TempFile};
 use std::collections::HashMap;
 use std::io::Write;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::{Arc, LazyLock, Mutex, OnceLock};
+
+pub(super) mod mail;
 
 /// Cleanup hooks run before owned temp dirs are removed. Feature owners such
 /// as the local HTML browser register here so their resource sessions and
@@ -28,11 +30,85 @@ pub(crate) fn register_shutdown_hook(hook: impl Fn() + Send + Sync + 'static) ->
 pub(super) struct OwnedTemp {
     directory: tempfile::TempDir,
     path: PathBuf,
+    canonical: PathBuf,
 }
 
-fn registry() -> &'static Mutex<HashMap<String, Arc<OwnedTemp>>> {
-    static REGISTRY: OnceLock<Mutex<HashMap<String, Arc<OwnedTemp>>>> = OnceLock::new();
+impl OwnedTemp {
+    fn registered_path(&self, path: &Path) -> bool {
+        self.path == path
+            || self.canonical == path
+            || display(&self.path) == path.to_string_lossy()
+            || display(&self.canonical) == path.to_string_lossy()
+    }
+}
+
+struct Registration {
+    artifact: Arc<OwnedTemp>,
+    viewers: usize,
+    release_requested: bool,
+    mail: Option<mail::DeliveryState>,
+}
+
+fn registry() -> &'static Mutex<HashMap<String, Registration>> {
+    static REGISTRY: OnceLock<Mutex<HashMap<String, Registration>>> = OnceLock::new();
     REGISTRY.get_or_init(Default::default)
+}
+
+/// A viewer keeps the registration itself live, including the single-file
+/// permission check on refresh. An archive worker only leases the bytes.
+/// An explicit token revocation invalidates both current and pending viewers.
+pub(crate) struct TempViewer {
+    token: String,
+    owns_cleanup: bool,
+}
+
+impl TempViewer {
+    /// Only a committed document takes over cleanup from its creator.
+    pub(super) fn adopt(&mut self) {
+        self.owns_cleanup = true;
+    }
+}
+
+impl Drop for TempViewer {
+    fn drop(&mut self) {
+        let mut entries = registry().lock().unwrap_or_else(|error| error.into_inner());
+        let Some(entry) = entries.get_mut(&self.token) else {
+            return;
+        };
+        entry.viewers -= 1;
+        entry.release_requested |= self.owns_cleanup;
+        if entry.viewers == 0 && entry.release_requested {
+            let removed = entries.remove(&self.token);
+            drop(entries);
+            // The final TempDir, possibly still leased by an archive worker,
+            // must never perform file I/O while the registry is locked.
+            drop(removed);
+        }
+    }
+}
+
+pub(crate) fn retain_temp_viewer(path: &Path) -> Result<TempViewer, String> {
+    // Match the allocator's displayed name or the canonical name already
+    // verified by Core. An IPC request cannot make us resolve another path.
+    let mut entries = registry().lock().unwrap_or_else(|error| error.into_inner());
+    let (token, entry) = entries
+        .iter_mut()
+        .find(|(_, entry)| entry.artifact.registered_path(path))
+        .ok_or("permission: Path is not an owned viewer temp copy")?;
+    if matches!(
+        entry.mail,
+        Some(mail::DeliveryState::Reserved | mail::DeliveryState::Writing)
+    ) {
+        return Err("permission: Attachment download in progress".into());
+    }
+    entry.viewers = entry
+        .viewers
+        .checked_add(1)
+        .ok_or("permission: Too many viewers for this temporary file")?;
+    Ok(TempViewer {
+        token: token.clone(),
+        owns_cleanup: false,
+    })
 }
 
 pub(crate) fn create_temp(file_name_input: &str, bytes: &[u8]) -> Result<TempFile, String> {
@@ -43,6 +119,15 @@ pub(crate) fn create_temp_with_limit(
     file_name_input: &str,
     bytes: &[u8],
     limit: u64,
+) -> Result<TempFile, String> {
+    register(file_name_input, bytes, limit, None)
+}
+
+fn register(
+    file_name_input: &str,
+    bytes: &[u8],
+    limit: u64,
+    mail: Option<mail::DeliveryState>,
 ) -> Result<TempFile, String> {
     let file_name = file_name(file_name_input)?;
     if bytes.len() as u64 > limit {
@@ -61,6 +146,9 @@ pub(crate) fn create_temp_with_limit(
     file.write_all(bytes)
         .and_then(|()| file.sync_all())
         .map_err(|error| io_error("write viewer temp file", error))?;
+    let canonical = path
+        .canonicalize()
+        .map_err(|error| io_error("resolve viewer temp file", error))?;
     let token = uuid::Uuid::new_v4().simple().to_string();
     let result = TempFile {
         path: display(&path),
@@ -69,7 +157,19 @@ pub(crate) fn create_temp_with_limit(
     registry()
         .lock()
         .unwrap_or_else(|error| error.into_inner())
-        .insert(token, Arc::new(OwnedTemp { directory, path }));
+        .insert(
+            token,
+            Registration {
+                artifact: Arc::new(OwnedTemp {
+                    directory,
+                    path,
+                    canonical,
+                }),
+                viewers: 0,
+                release_requested: false,
+                mail,
+            },
+        );
     Ok(result)
 }
 
@@ -105,8 +205,8 @@ pub(super) fn lease(path: &std::path::Path) -> Option<Arc<OwnedTemp>> {
         .lock()
         .unwrap_or_else(|error| error.into_inner())
         .values()
-        .find(|artifact| matches_owned_path(&artifact.path, path, canonical.as_ref(), false))
-        .cloned()
+        .find(|entry| matches_owned_path(&entry.artifact.path, path, canonical.as_ref(), false))
+        .map(|entry| Arc::clone(&entry.artifact))
 }
 
 fn close(artifact: Arc<OwnedTemp>) -> Result<(), String> {
@@ -124,7 +224,7 @@ pub(crate) fn is_owned_temp(path: &std::path::Path) -> bool {
     let candidates = registry().lock().unwrap_or_else(|error| error.into_inner());
     candidates
         .values()
-        .any(|artifact| matches_owned_path(&artifact.path, path, canonical.as_ref(), true))
+        .any(|entry| matches_owned_path(&entry.artifact.path, path, canonical.as_ref(), true))
 }
 
 pub(crate) fn release_temp(path: &str) -> Result<(), String> {
@@ -133,10 +233,18 @@ pub(crate) fn release_temp(path: &str) -> Result<(), String> {
     let mut owned = registry().lock().unwrap_or_else(|error| error.into_inner());
     let token = owned
         .iter()
-        .find(|(_, value)| matches_owned_path(&value.path, candidate, canonical.as_ref(), false))
+        .find(|(_, entry)| {
+            matches_owned_path(&entry.artifact.path, candidate, canonical.as_ref(), false)
+        })
         .map(|(token, _)| token.clone());
     if let Some(token) = token {
-        let artifact = owned.remove(&token).unwrap();
+        let entry = owned.get_mut(&token).unwrap();
+        if entry.viewers != 0 {
+            entry.release_requested = true;
+            return Ok(());
+        }
+        let artifact = owned.remove(&token).unwrap().artifact;
+        drop(owned);
         close(artifact)
     } else {
         Err("permission: Path is not an owned viewer temp copy".into())
@@ -149,7 +257,7 @@ pub(crate) fn release_temp_token(token: &str) -> Result<(), String> {
         .unwrap_or_else(|error| error.into_inner())
         .remove(token);
     match artifact {
-        Some(artifact) => close(artifact),
+        Some(entry) => close(entry.artifact),
         None => Err("permission: Unknown viewer temp token".into()),
     }
 }
@@ -165,9 +273,8 @@ pub(crate) fn shutdown() {
         hook();
     }
     super::archive::jobs::cancel_all();
-    registry()
-        .lock()
-        .unwrap_or_else(|error| error.into_inner())
-        .clear();
+    let removed =
+        std::mem::take(&mut *registry().lock().unwrap_or_else(|error| error.into_inner()));
+    drop(removed);
     super::media_stream::clear();
 }

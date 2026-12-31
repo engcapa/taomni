@@ -167,7 +167,8 @@ export function ModuleStorePanel({
   };
 
   return (
-    <section data-testid="module-store-panel" className="mb-5 rounded-md border border-[var(--taomni-divider)] bg-[var(--taomni-panel-bg)] p-3">
+    <section data-testid="module-store-panel" tabIndex={-1} aria-label={t("settings.moduleStoreTitle")}
+      className="mb-5 scroll-mt-20 rounded-md border border-[var(--taomni-divider)] bg-[var(--taomni-panel-bg)] p-3 focus-visible:keyboard-outline">
       <div className="mb-3 flex flex-wrap items-start gap-2">
         <Package className="mt-0.5 h-4 w-4 shrink-0 text-[var(--taomni-accent)]" />
         <div className="min-w-0 flex-1">

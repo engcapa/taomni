@@ -1,6 +1,5 @@
-//! Shared strict-proxy HTTP(S) helpers. Markdown images and local HTML
-//! previews never let a WebView connect directly; the HTML preview transport
-//! lives in `browser::local::transport` and reuses these builders.
+//! Core HTTP(S) helpers for Markdown images. Local HTML is offline and
+//! never calls this transport.
 use crate::proxy::{AppProxyConfig, ResolvedProxy};
 use crate::state::AppState;
 use std::time::Duration;

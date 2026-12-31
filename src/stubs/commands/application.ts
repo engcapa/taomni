@@ -1,3 +1,4 @@
+import { isDetachedKind } from "../../lib/detachedSession";
 import { goStubCatalog } from "../opencodeGoStub";
 import { inspectorStub, inspectorCheckStub } from "../modelInspectorStub";
 import { type InvokeArgs } from "./runtime";
@@ -70,8 +71,6 @@ export async function invokeApplication<T>(cmd: string, args?: any): Promise<T> 
     }
 
     case "exit_app": {
-      const { finalizeStubExitOnExitApp } = await import("./browserStubExit");
-      finalizeStubExitOnExitApp();
       window.close();
       return undefined as T;
     }
@@ -110,14 +109,8 @@ export async function invokeApplication<T>(cmd: string, args?: any): Promise<T> 
       const width = (args?.width as number | undefined) ?? 1200;
       const height = (args?.height as number | undefined) ?? 760;
       const url = new URL(window.location.href);
-      if (kind === "browser") {
-        // Browser preview windows use the query route `?browser=<uuid>`; the
-        // detached window derives its `browser-<uuid>` label from it.
-        for (const key of Array.from(url.searchParams.keys())) url.searchParams.delete(key);
-        url.searchParams.set("browser", sessionId);
-      } else {
-        url.searchParams.set(kind, sessionId);
-      }
+      if (!isDetachedKind(kind)) throw new Error("Unsupported detached window kind");
+      url.searchParams.set(kind, sessionId);
       url.hash = "";
       const features = `width=${width},height=${height},resizable=yes,scrollbars=yes`;
       const handle = window.open(

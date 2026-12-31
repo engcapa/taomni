@@ -22,7 +22,9 @@ import { openDocumentWorkspace } from "./openDocumentWorkspace";
 import { documentProvider } from "./documentProvider";
 import { isProjectXml } from "./projectXml";
 import { workspaceEditorInstanceId } from "../workspaceRuntimeIdentity";
-import { openLocalHtml } from "../browser/openLocalHtml";
+import type { OpenLocalHtmlRequest } from "./localHtml";
+import { openOfflineHtml } from "./offlineHtml";
+import { mailHtmlFailureLabel } from "./localHtmlMailError";
 import {
   hasWorkspaceDocumentOpener,
   openWorkspaceDocument,
@@ -244,11 +246,11 @@ export function openFile(target: OpenFileTarget | string, request: OpenFileOptio
         if (outcome.kind === "failed") {
           throw new Error(outcome.detail);
         }
-        if (outcome.kind === "browser") {
-          if (!input.readOnlyReason && input.source !== "remote-temp" && input.source !== "mail-attachment") {
-            useRecentFilesStore.getState().recordRecent(input.path);
+        if (outcome.kind === "html-preview") {
+          if (outcome.recentPath && !input.readOnlyReason && (!input.source || input.source === "local")) {
+            useRecentFilesStore.getState().recordRecent(outcome.recentPath);
           }
-          return outcome.reference;
+          return outcome.previewRef;
         }
         if (outcome.kind !== "opened" && outcome.kind !== "reused") {
           return undefined;
@@ -310,31 +312,50 @@ export function openFile(target: OpenFileTarget | string, request: OpenFileOptio
         source: input.source ?? "local",
       }, basename(path));
     }
-    // Every in-app HTML preview entry goes to a browser local tab
-    // (html-migration §1). Source/Notepad, Code Workspace and system-app
-    // intents keep their own chains; no HTML viewer tab is created here.
-    const openHtmlInBrowser = async (): Promise<string | void> => {
-      const outcome = await openLocalHtml({
+    // One Core transaction resolves existing owners and creates new previews.
+    // Mail retains its separate signed review.
+    const openHtmlPreview = async (): Promise<string | void> => {
+      if (options.context === "restore") return;
+      const workspaceId = options.workspaceId;
+      const current = () => (!workspaceId || !!useWorkspacePlatformStore.getState().getWorkspace(workspaceId))
+        && options.stillCurrent?.() !== false;
+      const selection: OpenLocalHtmlRequest = {
         documentKey: key,
         path,
         originalPath: input.path,
         source: input.source ?? "local",
         readOnlyReason,
-        workspaceId: options.workspaceId,
-        stillCurrent: options.stillCurrent,
-      });
+        workspaceId,
+        stillCurrent: current,
+      };
+      const outcome = await openOfflineHtml(selection);
+      // Selecting the preview can deactivate its source (for example a ZIP).
+      // Once the owner accepts a temporary copy, only final close may release
+      // it. The caller needs this receipt even when focus has already moved.
+      if (selection.source === "remote-temp" && (outcome.kind === "opened" || outcome.kind === "reused")) {
+        return outcome.previewRef;
+      }
+      if (selection.source === "mail-attachment") {
+        const label = !current() || outcome.kind === "cancelled" || outcome.kind === "stale"
+          ? "html.mailNotOpened" : outcome.kind === "failed" && mailHtmlFailureLabel(outcome);
+        if (label) {
+          const { t } = await import("../i18n");
+          throw new Error(t(label));
+        }
+      }
+      if (!current()) return;
       if (outcome.kind === "failed") throw new Error(outcome.detail);
       if (outcome.kind !== "opened" && outcome.kind !== "reused") return undefined;
       if (!readOnlyReason && input.source !== "remote-temp" && input.source !== "mail-attachment") {
         useRecentFilesStore.getState().recordRecent(outcome.path || path);
       }
-      return outcome.reference;
+      return outcome.previewRef;
     };
     if (kind === "html" && !explicitNotepad && (!options.editor || options.editor === "html" || options.editor === "code")) {
-      if (mode === "taomni") return openHtmlInBrowser();
+      if (mode === "taomni") return openHtmlPreview();
       if (mode === "workspace") {
         const hasDraft = Boolean(useDocumentStore.getState().documents[key]?.dirty || readViewerDrafts()[key]);
-        if (readOnlyReason && !hasDraft) return openHtmlInBrowser();
+        if (readOnlyReason && !hasDraft) return openHtmlPreview();
         if (hasDraft) {
           // Never discard an unsaved HTML source draft to open the code editor:
           // keep editing the draft in Notepad/source mode.

@@ -3,7 +3,7 @@ import { normalizeNetworkSettings } from "../networkSettings";
 import { normalizeGroupPath } from "../sessionPaths";
 import { parseSessionOptions } from "../terminalProfile";
 import { type SessionImportOptions, type SessionImportResult, MAX_SESSIONS, type SessionExportResult, MAX_NAME_LENGTH, MAX_HOST_LENGTH, DEFAULT_PORTS, type SessionImportSecret, MAX_PATH_LENGTH, MAX_OPTION_LENGTH } from "./model";
-import { assertImportSize, resolveNow, finalizeImportResult, sanitizeSessionType, cleanText, sanitizePort, optionalCleanText, relativeFolderPath, slugify, uniqueWarnings, combineImportFolder, importedSession, privateKeyAuth, optionString, privateKeyPath } from "./shared";
+import { cleanSessionHost, assertImportSize, resolveNow, finalizeImportResult, sanitizeSessionType, cleanText, sanitizePort, optionalCleanText, relativeFolderPath, slugify, uniqueWarnings, combineImportFolder, importedSession, privateKeyAuth, optionString, privateKeyPath } from "./shared";
 
 
 export const CSV_SESSION_HEADERS = [
@@ -102,7 +102,7 @@ export function serializeCsvSessions(
     rows.push([
       cleanText(session.name, MAX_NAME_LENGTH),
       sessionType,
-      cleanText(session.host, MAX_HOST_LENGTH),
+      cleanSessionHost(sessionType, session.host),
       String(sanitizePort(session.port, DEFAULT_PORTS[sessionType] ?? 0)),
       optionalCleanText(session.username, MAX_NAME_LENGTH) ?? "",
       authMethodToCsv(session.auth_method),
@@ -171,7 +171,9 @@ export function csvRowToSession(
   const sessionType = sanitizeSessionType(typeValue, warnings);
   if (!sessionType) return null;
 
-  const host = cleanText(get(["host", "hostname", "ip", "address"], 2), MAX_HOST_LENGTH);
+  // importedSession applies the protocol-specific length check before saving.
+  const rawHost = get(["host", "hostname", "ip", "address"], 2);
+  const host = cleanSessionHost(sessionType, rawHost);
   if (sessionType !== "LocalShell" && sessionType !== "Serial" && !host) {
     warnings.push("Skipped a CSV row because host is empty.");
     return null;

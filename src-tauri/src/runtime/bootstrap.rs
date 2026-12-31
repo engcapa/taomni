@@ -33,6 +33,7 @@ pub(crate) fn bootstrap(
     // The previous bundle identifier can be moved only before opening locks in
     // the replacement directory. An occupied profile already has lock files.
     crate::migrate::migrate_app_data_dir(&paths.data);
+    crate::viewer::local_html_policy::transition::before_startup(&paths);
     let leases = Arc::new(ProfileRuntimeLeases::acquire(&paths.data, mode)?);
     if migrate_default_roots {
         crate::migrate::migrate_default_roots();
@@ -92,6 +93,9 @@ fn construct(
                 &paths.data,
             ))
             .with_module_cleanup(core.document_edits.clone())
+            .with_module_cleanup(crate::viewer::local_html::owner::mail::MailCleanup::new(
+                &core.local_html,
+            ))
             .with_module_cleanup(crate::mail::archive::ModuleCleanup::new(
                 &legacy.mail.mail_archive,
             )),

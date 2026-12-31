@@ -1,12 +1,11 @@
 import { useEffect, useRef, type InputHTMLAttributes } from "react";
 import { useT } from "../../../lib/i18n";
-import type { BackupCustomOptions } from "../../../lib/backup";
 import { rangeOptions, type BackupRange } from "../../../lib/backupSettings";
 
 export const backupInput = "w-full rounded border border-theme-border bg-theme-bg p-2 text-xs text-theme-text";
 export const backupButton = "rounded border border-theme-border px-3 py-1.5 text-xs text-theme-text hover:border-accent disabled:opacity-50";
-type Key = keyof BackupCustomOptions;
-const fields: Key[] = ["includeSessions", "includeNotes", "includeVault", "includeMfa", "includePlugins", "includeConfigs", "includeBrowserHistory", "includeServerCertificates", "includeLocalHistory"];
+type Key = keyof ReturnType<typeof rangeOptions>;
+const fields: Key[] = ["includeSessions", "includeNotes", "includeVault", "includeMfa", "includePlugins", "includeConfigs", "includeServerCertificates", "includeLocalHistory"];
 const mailFields: Key[] = ["includeMail", "includeMailOriginals", "includeMailAttachments"];
 
 function CategoryCheckbox({ mixed = false, ...props }: InputHTMLAttributes<HTMLInputElement> & { mixed?: boolean }) {
@@ -30,8 +29,6 @@ export function BackupRangeEditor({ value, onChange, id = "backup-global", disab
   const change = (keys: Key[], checked: boolean) => {
     const next = { ...options };
     keys.forEach((key) => { next[key] = checked; });
-    if (keys.includes("includeConfigs") && !checked) next.includeBrowserHistory = false;
-    if (next.includeBrowserHistory) next.includeConfigs = true;
     if (next.includeMfa || next.includePlugins) next.includeVault = true;
     if (next.includeMailOriginals || next.includeMailAttachments) next.includeMail = true;
     onChange({ scope: "custom", customOptions: next });

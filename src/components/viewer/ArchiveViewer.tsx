@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { selectFolderPath } from "../../lib/ipc";
 import { classifyFile, openFile } from "../../lib/openFile";
 import { archiveExtraction, archiveExtractionActive, listArchive, previewArchiveEntry, type ArchiveEntry } from "../../lib/openFile/archive";
@@ -12,7 +12,7 @@ import { useArchiveCompression } from "./ArchiveCompression";
 import "./archiveViewer.css";
 
 const PAGE_SIZE = 100;
-const previews = new Set(["text", "source", "markdown", "image", "svg", "pdf", "document"]);
+const previews = new Set(["text", "source", "markdown", "image", "svg", "pdf", "document", "html"]);
 
 export function ArchiveViewer({ viewer, active = true, workspaceId, host }: {
   viewer: FileViewerTabInfo; active?: boolean; workspaceId?: string; host?: "explorer";
@@ -39,6 +39,16 @@ export function ArchiveViewer({ viewer, active = true, workspaceId, host }: {
   const extractionBlocked = working || !extraction.ready || extracting || job?.canResume || !!extraction.pending;
   const busy = useRef(false);
   const alive = useRef(true);
+  const previewScope = useRef<AbortSignal | null>(null);
+  useLayoutEffect(() => {
+    if (!active) return;
+    const controller = new AbortController();
+    previewScope.current = controller.signal;
+    return () => {
+      controller.abort();
+      previewScope.current = null;
+    };
+  }, [active, path, revision]);
   useEffect(() => {
     alive.current = true;
     return () => { alive.current = false; };
@@ -71,15 +81,26 @@ export function ArchiveViewer({ viewer, active = true, workspaceId, host }: {
     });
   }
   function preview(entry: ArchiveEntry) {
+    const html = classifyFile(entry.name) === "html";
+    const scope = previewScope.current;
+    if (html && !scope) return;
     void run(async () => {
       const temp = await previewArchiveEntry(path, entry);
       try {
-        if (alive.current) {
-          await openFile({ path: temp.path, source: "remote-temp", readOnlyReason: label("压缩包内只读副本", "Read-only archive entry") },
-            { context: "archive-preview", mode: "taomni", workspaceId, host });
-          return;
+        if (alive.current && (!html || !scope?.aborted)) {
+          const opened = await openFile(
+            { path: temp.path, source: "remote-temp", readOnlyReason: label("压缩包内只读副本", "Read-only archive entry") },
+            { context: "archive-preview", mode: "taomni", workspaceId, host,
+              ...(html ? { editor: "html", stillCurrent: () => !scope?.aborted } : {}) },
+          );
+          // An unclaimed HTML selection returns no reference. Keep only
+          // copies that have actually reached the preview owner.
+          if (!html || opened) return;
         }
-      } catch (reason) { await viewerReleaseTemp(temp.path); throw reason; }
+      } catch (reason) {
+        await viewerReleaseTemp(temp.path).catch(() => undefined);
+        throw reason;
+      }
       await viewerReleaseTemp(temp.path);
     });
   }

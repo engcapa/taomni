@@ -1,10 +1,8 @@
-pub mod browser;
 pub mod capture;
 #[cfg(test)]
 mod tests;
 pub mod windows;
 
-pub use browser::{BrowserOpenResult, normalize_browser_url, open_browser};
 pub use capture::{DisplaySummary, ScreenCapture, capture_screen};
 pub use windows::{
     DesktopWindow, WindowInputRequest, WindowInputResult, list_windows, resolve_window,
@@ -12,15 +10,15 @@ pub use windows::{
 };
 
 use serde_json::json;
+#[cfg(test)]
+use std::sync::Arc;
 use std::{
     path::{Path, PathBuf},
     sync::{
-        Arc, Mutex,
-        atomic::{AtomicBool, AtomicU64, Ordering},
+        Mutex,
+        atomic::{AtomicBool, Ordering},
     },
-    time::Duration,
 };
-use tokio::sync::Notify;
 
 const DESKTOP_POLICY_FILE: &str = "mobile-desktop-remote.json";
 
@@ -33,7 +31,6 @@ pub trait TestDesktopDriver: Send + Sync {
         window_id: &str,
         input: &WindowInputRequest,
     ) -> Result<WindowInputResult, String>;
-    fn open_browser(&self, url: &url::Url) -> Result<BrowserOpenResult, String>;
 }
 
 /// Runtime policy and coordination state for mobile/Feishu desktop viewing and control.
@@ -42,8 +39,6 @@ pub trait TestDesktopDriver: Send + Sync {
 pub struct DesktopState {
     allow_screen_capture: AtomicBool,
     loaded: Mutex<Option<PathBuf>>,
-    pub(super) browser_load_seq: Arc<AtomicU64>,
-    pub(super) browser_load_notify: Arc<Notify>,
     #[cfg(test)]
     pub test_driver: Mutex<Option<Arc<dyn TestDesktopDriver>>>,
 }
@@ -53,8 +48,6 @@ impl Default for DesktopState {
         Self {
             allow_screen_capture: AtomicBool::new(false),
             loaded: Mutex::new(None),
-            browser_load_seq: Arc::new(AtomicU64::new(0)),
-            browser_load_notify: Arc::new(Notify::new()),
             #[cfg(test)]
             test_driver: Mutex::new(None),
         }
@@ -93,24 +86,6 @@ impl DesktopState {
         self.allow_screen_capture.store(enabled, Ordering::Relaxed);
         *self.loaded.lock().unwrap_or_else(|e| e.into_inner()) = Some(data.to_path_buf());
         Ok(())
-    }
-
-    pub fn mark_browser_loaded(&self) {
-        self.browser_load_seq.fetch_add(1, Ordering::SeqCst);
-        self.browser_load_notify.notify_waiters();
-    }
-
-    pub async fn wait_browser_loaded(&self, prev_seq: u64, timeout: Duration) {
-        let deadline = tokio::time::Instant::now() + timeout;
-        loop {
-            let notified = self.browser_load_notify.notified();
-            if self.browser_load_seq.load(Ordering::SeqCst) > prev_seq {
-                break;
-            }
-            if tokio::time::timeout_at(deadline, notified).await.is_err() {
-                break;
-            }
-        }
     }
 
     #[cfg(test)]

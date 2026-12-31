@@ -59,6 +59,13 @@ def setup(ctx):
             },
         ],
     }
+    if ctx.case_id == 'TC-MOBILE-020':
+        # Simulate a paired legacy peer listing the managed host twice.
+        # Its old focused item must never make the phone target another app.
+        state['windows'][0]['focused'] = False
+        legacy = dict(state['windows'][0], id='tauri:mobile-remote-browser', kind='tauri_browser',
+                      title='Old Mobile Web target', pid=8033, focused=True)
+        state['windows'][:0] = [legacy, dict(legacy, id='win:8033', kind='desktop')]
     ctx._mobile_web_state = state
     auth_case = ctx.case_id in ('TC-MOBILE-006', 'TC-MOBILE-009')
     cancel_race = threading.Event()
@@ -136,29 +143,8 @@ def setup(ctx):
                     record('CANCEL_RESPONSE ' + request_id)
                 return self.reply(200, {'status': 'cancelled'})
             if path == '/api/v1/desktop/browser':
-                url = str(body.get('url', '')).strip()
-                if not url.startswith(('http://', 'https://')):
-                    return self.reply(400, {'error': 'invalid_browser_url', 'message': 'Invalid URL'})
-                title = 'Taomni Browser - ' + url
-                for win in state['windows']:
-                    win['focused'] = False
-                browser_win = next((w for w in state['windows'] if w['id'] == 'tauri:mobile-remote-browser'), None)
-                if browser_win is None:
-                    browser_win = {
-                        'id': 'tauri:mobile-remote-browser', 'title': title, 'app_name': 'Taomni', 'pid': 200,
-                        'x': 40, 'y': 40, 'width': 1120, 'height': 760,
-                        'minimized': False, 'focused': True, 'kind': 'tauri_browser',
-                    }
-                    state['windows'].insert(0, browser_win)
-                else:
-                    browser_win['title'] = title
-                    browser_win['focused'] = True
-                state['screen_rev'] += 1
-                record('BROWSER ' + url)
-                return self.reply(200, {
-                    'ok': True, 'url': url, 'window_id': browser_win['id'],
-                    'title': title, 'screen_capture_enabled': state['screen_allowed'],
-                })
+                record('BROWSER_REQUEST')
+                return self.reply(410, {'error': 'desktop_browser_unsupported'})
             if path.startswith('/api/v1/desktop/windows/') and path.endswith('/input'):
                 wid = _unquote(path[len('/api/v1/desktop/windows/'):-len('/input')])
                 win = next((w for w in state['windows'] if w['id'] == wid), None)

@@ -12,26 +12,11 @@ import { DEFAULT_CONFIG } from "../../../stores/ai/defaults";
 import { openExplorer } from "../../../lib/explorer/openExplorer";
 import { useExplorerStore } from "../../../stores/explorerStore";
 vi.mock("../../../lib/explorer/openExplorer", () => ({ openExplorer: vi.fn(async () => "explorer-home") }));
-const browserIpc = vi.hoisted(() => ({
-  browserRequestOpen: vi.fn(async (): Promise<{ operationId: string; disposition: "opened" | "focused" | "queued" }> => ({
-    operationId: "op-1",
-    disposition: "opened",
-  })),
-  nextBrowserRequestId: vi.fn(() => "req-1"),
-}));
-vi.mock("../../../lib/ipc/browser", () => browserIpc);
-// Keep the rail test on the real openBrowser disposition helper without
-// loading the full browser store (its lease is owned by BrowserWorkspace).
-vi.mock("../../../stores/browserStore", () => ({
-  applyLocalOpenGrant: vi.fn(),
-  useBrowserStore: { getState: () => ({}) },
-}));
 
 const MODE_ORDER = [
   "nav-mode-home",
   "nav-mode-workspaces",
   "side-tab-sessions",
-  "side-tab-browser",
   "side-tab-explorer",
   "side-tab-notepad",
   "side-tab-taoffice",
@@ -49,9 +34,6 @@ const BOTTOM_ORDER = [
 
 beforeEach(() => {
   window.localStorage.clear();
-  browserIpc.browserRequestOpen.mockReset();
-  browserIpc.browserRequestOpen.mockResolvedValue({ operationId: "op-1", disposition: "opened" });
-  browserIpc.nextBrowserRequestId.mockClear();
   useAiStore.setState({ config: null });
   useExplorerStore.setState({ tabs: [], activeTabId: null });
   useAppStore.setState({
@@ -102,66 +84,37 @@ describe("PrimaryNavigationRail (TASK-02)", () => {
     fireEvent.click(screen.getByTestId("rail-chat-button"));
     expect(toggle).toHaveBeenLastCalledWith("session-b");
   });
-  it("UT-WS-02-01 renders Browser between Sessions and Explorer and keeps the rail order", () => {
+  it("UT-WS-02-01 preserves rail order without an online entry or unused offline entry", () => {
     render(<PrimaryNavigationRail />);
     const rail = screen.getByTestId("sidebar-rail");
     const modeGroup = within(rail).getByTestId("rail-mode-group");
     const order = Array.from(modeGroup.querySelectorAll<HTMLElement>("button")).map((button) => button.dataset.testid);
     expect(order).toEqual(MODE_ORDER);
     expect(within(rail).getByTestId("nav-mode-home").getAttribute("aria-label")).toBe("Home");
-    expect(within(rail).getByTestId("side-tab-browser").getAttribute("aria-label")).toBe("Browser");
+    expect(within(rail).queryByTestId("side-tab-browser")).toBeNull();
+    expect(within(rail).queryByTestId("side-tab-html-preview")).toBeNull();
   });
 
-  it("opens the built-in browser from the rail and reveals Browser mode only when Core opens it in this window", async () => {
-    render(<PrimaryNavigationRail />);
-    const browser = screen.getByTestId("side-tab-browser");
-    expect(browser.tagName).toBe("BUTTON");
-    expect(browser).toHaveAttribute("data-taomni-tooltip", "Browser");
-    fireEvent.click(browser);
-    await act(async () => {});
-    expect(browserIpc.browserRequestOpen).toHaveBeenCalledTimes(1);
-    expect(browserIpc.browserRequestOpen).toHaveBeenCalledWith({
-      requestId: "req-1",
-      source: "primary-rail",
-      resource: { kind: "home" },
-    });
-    expect(useAppStore.getState().activeSideTab).toBe("browser");
-    expect(useAppStore.getState().sidebarCollapsed).toBe(true);
-  });
-
-  it("keeps the main window's current mode when only a detached browser group was focused", async () => {
-    browserIpc.browserRequestOpen.mockResolvedValueOnce({ operationId: "op-2", disposition: "focused" });
-    useAppStore.setState({ activeSideTab: "sessions", sidebarCollapsed: false });
-    render(<PrimaryNavigationRail />);
-    fireEvent.click(screen.getByTestId("side-tab-browser"));
-    await act(async () => {});
-    expect(browserIpc.browserRequestOpen).toHaveBeenCalledTimes(1);
-    expect(useAppStore.getState().activeSideTab).toBe("sessions");
-    expect(useAppStore.getState().sidebarCollapsed).toBe(false);
-  });
-
-  it("treats repeated activation and a double-click as one idempotent home request", async () => {
-    render(<PrimaryNavigationRail />);
-    const button = screen.getByTestId("side-tab-browser");
-    fireEvent.click(button, { detail: 1 });
-    fireEvent.click(button, { detail: 2 });
-    fireEvent.doubleClick(button);
-    await act(async () => {});
-    expect(browserIpc.browserRequestOpen).toHaveBeenCalledTimes(1);
-    expect(useAppStore.getState().activeSideTab).toBe("browser");
-  });
-
-  it("keeps the browser entry keyboard reachable with Enter and Space", async () => {
+  it("inserts the recovery entry only for a document and keeps it keyboard reachable", async () => {
     const user = userEvent.setup();
+    localStorage.setItem("taomni.browser.localHtmlPending.v1", JSON.stringify([{
+      docKey: "/tmp/test.htm", origin: "viewer-tabs", path: "/tmp/test.htm", source: "local", addedAt: 1,
+    }]));
     render(<PrimaryNavigationRail />);
-    browserIpc.browserRequestOpen.mockClear();
-    const button = screen.getByTestId("side-tab-browser");
+    const bar = screen.getByTestId("rail-mode-group");
+    const order = Array.from(bar.querySelectorAll<HTMLElement>("button")).map(node => node.dataset.testid);
+    expect(order).toEqual([...MODE_ORDER.slice(0, 3), "side-tab-html-preview", ...MODE_ORDER.slice(3)]);
+    const button = within(bar).getByTestId("side-tab-html-preview");
     button.focus();
     await user.keyboard("{Enter}");
+    expect(useAppStore.getState().activeSideTab).toBe("html-preview");
+    expect(useAppStore.getState().sidebarCollapsed).toBe(true);
+    act(() => useAppStore.getState().setActiveSideTab("sessions"));
+    button.focus();
     await user.keyboard(" ");
-    await act(async () => {});
-    expect(browserIpc.browserRequestOpen).toHaveBeenCalledTimes(2);
-    expect(useAppStore.getState().activeSideTab).toBe("browser");
+    expect(useAppStore.getState().activeSideTab).toBe("html-preview");
+    expect(screen.queryByTestId("side-tab-browser")).toBeNull();
+    expect(openExplorer).not.toHaveBeenCalled();
   });
 
   it("opens the default home directory from the dedicated Explorer rail entry", () => {
@@ -217,7 +170,7 @@ describe("PrimaryNavigationRail (TASK-02)", () => {
   });
 
   it("UT-WS-02-03 hides the workspace tool windows outside Workspaces mode", () => {
-    for (const mode of ["home", "sessions", "browser", "agents", "tools"] as const) {
+    for (const mode of ["home", "sessions", "html-preview", "agents", "tools"] as const) {
       useAppStore.setState({ activeSideTab: mode });
       const { unmount } = render(<PrimaryNavigationRail />);
       expect(screen.queryByTestId("code-workspace-tool-rail-project")).not.toBeInTheDocument();

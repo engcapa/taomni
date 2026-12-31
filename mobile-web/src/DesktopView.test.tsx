@@ -23,6 +23,7 @@ const sampleScreen = (revision = 1) => ({
   image_b64: btoa(`png-rev-${revision}`),
 });
 
+
 beforeEach(() => { mock.request.mockReset(); });
 afterEach(cleanup);
 
@@ -57,85 +58,133 @@ it("blocks screen image behind settings opt-in and displays live screen once ena
   expect(screen.getByTestId("mobile-screen-meta")).toHaveTextContent("Built-in");
 });
 
-it("opens server browser URL, selects opened browser window, and sends window input + shortcut keys", async () => {
+const editor = {
+  id: "win:1", title: "Editor", app_name: "Code", pid: 10,
+  x: 0, y: 0, width: 600, height: 400, minimized: false, focused: false, kind: "desktop",
+};
+const legacy = {
+  ...editor, id: "tauri:mobile-remote-browser", title: "Retired online view", pid: 20,
+  focused: true, kind: "tauri_browser",
+};
+
+it("removes navigation and requires a deliberate target when an old server focuses its browser", async () => {
   let screenSeq = 0;
-  let browserOpened = false;
   const inputs: { path: string; body: unknown }[] = [];
   mock.request.mockImplementation(async (_inst, path: string, body?: unknown) => {
-    if (path.startsWith("/desktop/screen")) {
-      return sampleScreen(++screenSeq);
-    }
+    if (path.startsWith("/desktop/screen")) return sampleScreen(++screenSeq);
     if (path === "/desktop/windows") {
-      const base = [{
-        id: "win:1", title: "Editor", app_name: "Code", pid: 10,
-        x: 0, y: 0, width: 600, height: 400, minimized: false, focused: false, kind: "desktop",
-      }];
-      return {
-        windows: browserOpened
-          ? [{
-              id: "tauri:mobile-remote-browser",
-              title: "Taomni Browser - http://127.0.0.1:3000",
-              app_name: "Taomni",
-              pid: 20,
-              x: 0,
-              y: 0,
-              width: 1120,
-              height: 760,
-              minimized: false,
-              focused: true,
-              kind: "tauri_browser",
-            }, ...base]
-          : base,
-        screen_capture_enabled: true,
-      };
+      return { windows: [legacy, { ...legacy, id: "win:8", kind: "desktop" }, editor], screen_capture_enabled: true };
     }
-    if (path === "/desktop/browser") {
-      browserOpened = true;
-      const url = (body as { url: string }).url;
-      return {
-        ok: true,
-        url,
-        window_id: "tauri:mobile-remote-browser",
-        title: `Taomni Browser - ${url}`,
-        screen_capture_enabled: true,
-      };
-    }
-    if (path.startsWith("/desktop/windows/") && path.endsWith("/input")) {
+    if (path === "/desktop/windows/win%3A1/input") {
       inputs.push({ path, body });
-      return {
-        ok: true,
-        window_id: "tauri:mobile-remote-browser",
-        title: "Taomni Browser - http://127.0.0.1:3000",
-      };
+      return { ok: true, window_id: editor.id, title: editor.title };
     }
     throw new Error(`unexpected path: ${path}`);
   });
 
   render(<DesktopView instance={instance} initialScreenEnabled />);
   await screen.findByTestId("mobile-screen-image");
-
-  fireEvent.change(screen.getByTestId("mobile-browser-url"), { target: { value: "http://127.0.0.1:3000" } });
-  fireEvent.click(screen.getByTestId("mobile-browser-open"));
-  expect(await screen.findByTestId("mobile-browser-status")).toHaveTextContent("http://127.0.0.1:3000");
-  expect(screen.getByTestId("mobile-browser-storage")).toHaveAttribute("data-state","unknown");
-
-  await waitFor(() => {
-    expect(screen.getByTestId("mobile-window-select")).toHaveValue("tauri:mobile-remote-browser");
-  });
-
+  const select = await screen.findByTestId("mobile-window-select");
+  for (const id of ["card", "url", "open", "status", "storage", "error"]) {
+    expect(screen.queryByTestId(`mobile-browser-${id}`)).not.toBeInTheDocument();
+  }
+  expect(screen.queryByText(/Retired online view|服务端浏览器/)).toBeNull();
+  expect(select).toHaveValue("");
+  expect(screen.getByTestId("mobile-window-send")).toBeDisabled();
+  expect(screen.getByTestId("mobile-window-key-f5")).toBeDisabled();
+  expect(screen.getAllByTestId("mobile-window-item")).toHaveLength(1);
+  fireEvent.change(select, { target: { value: editor.id } });
   fireEvent.change(screen.getByTestId("mobile-window-input"), { target: { value: "search query" } });
   fireEvent.click(screen.getByTestId("mobile-window-send"));
   expect(await screen.findByTestId("mobile-window-result")).toHaveTextContent("已发送文本");
   expect(inputs[0]).toEqual({
-    path: "/desktop/windows/tauri%3Amobile-remote-browser/input",
+    path: "/desktop/windows/win%3A1/input",
     body: { text: "search query", submit: true },
   });
-
   fireEvent.click(screen.getByTestId("mobile-window-key-f5"));
   expect(await screen.findByTestId("mobile-window-result")).toHaveTextContent("f5");
   expect(inputs[1]).toEqual({
-    path: "/desktop/windows/tauri%3Amobile-remote-browser/input",
+    path: "/desktop/windows/win%3A1/input",
     body: { text: "", key: "f5", submit: false },
   });
   expect(screenSeq).toBeGreaterThanOrEqual(3);
+  expect(mock.request.mock.calls.some(([, path]) => path === "/desktop/browser")).toBe(false);
+});
+
+it("does not silently retarget a draft after a refresh or a reused window ID", async () => {
+  let windows = [editor];
+  const requests: string[] = [];
+  mock.request.mockImplementation(async (_inst, path: string) => {
+    if (path === "/desktop/windows") return { windows, screen_capture_enabled: false };
+    if (path.endsWith("/input")) {
+      requests.push(path);
+      return { ok: true, window_id: "win:999", title: "Wrong window" };
+    }
+    throw new ApiError("screen_capture_disabled");
+  });
+  render(<DesktopView instance={instance} />);
+  const select = await screen.findByTestId("mobile-window-select");
+  expect(select).toHaveValue(editor.id);
+  const field = screen.getByTestId("mobile-window-input");
+  fireEvent.change(field, { target: { value: "unsent" } });
+  windows = [{ ...editor, pid: 99, title: "Replacement" }];
+  fireEvent.click(screen.getByTestId("mobile-windows-refresh"));
+  await waitFor(() => expect(select).toHaveValue(""));
+  expect(field).toHaveValue("unsent");
+  expect(screen.getByTestId("mobile-window-send")).toBeDisabled();
+  expect(requests).toEqual([]);
+  fireEvent.click(screen.getByTestId("mobile-window-item"));
+  fireEvent.click(screen.getByTestId("mobile-window-send"));
+  await screen.findByTestId("mobile-window-error");
+  expect(screen.queryByTestId("mobile-window-result")).toBeNull();
+  expect(field).toHaveValue("unsent");
+  expect(requests).toEqual(["/desktop/windows/win%3A1/input"]);
+  windows = [legacy];
+  fireEvent.click(screen.getByTestId("mobile-windows-refresh"));
+  await screen.findByTestId("mobile-windows-empty");
+  expect(screen.getByTestId("mobile-window-key-enter")).toBeDisabled();
+  windows = [{ ...editor, id: "win:wrapper", focused: true }];
+  fireEvent.click(screen.getByTestId("mobile-windows-refresh"));
+  expect(await screen.findByTestId("mobile-window-select")).toHaveValue("");
+  expect(field).toHaveValue("unsent");
+});
+
+it("keeps edits made in flight and ignores a completed input from a previous paired device", async () => {
+  let complete: (value: unknown) => void = () => {};
+  let sent: AbortSignal | undefined;
+  let captures = 0;
+  mock.request.mockImplementation(async (current, path: string, _payload, signal: AbortSignal) => {
+    if (path.startsWith("/desktop/screen")) {
+      if (current.id === instance.id) captures++;
+      return sampleScreen();
+    }
+    if (path === "/desktop/windows") return { windows: [editor], screen_capture_enabled: true };
+    if (path === "/desktop/windows/win%3A1/input") {
+      sent = signal;
+      return new Promise(resolve => { complete = resolve; });
+    }
+    throw new Error("Unexpected request");
+  });
+  const view = render(<DesktopView instance={instance} />);
+  const field = screen.getByTestId("mobile-window-input");
+  const send = screen.getByTestId("mobile-window-send");
+  await waitFor(() => expect(send).toBeEnabled());
+  fireEvent.change(field, { target: { value: "original" } });
+  fireEvent.click(send);
+  expect(send).toBeDisabled();
+  expect(screen.getByTestId("mobile-window-select")).toBeDisabled();
+  fireEvent.change(field, { target: { value: "next edit" } });
+  complete({ ok: true, window_id: editor.id, title: editor.title });
+  await waitFor(() => expect(send).toBeEnabled());
+  expect(field).toHaveValue("next edit");
+  fireEvent.click(send);
+  expect(sent?.aborted).toBe(false);
+  const before = captures;
+  view.rerender(<DesktopView instance={{ ...instance, id: "other", deviceId: "other-client" }} />);
+  expect(sent?.aborted).toBe(true);
+  complete({ ok: true, window_id: editor.id, title: editor.title });
+  await screen.findByTestId("mobile-window-select");
+  expect(screen.getByTestId("mobile-window-input")).toHaveValue("");
+  expect(screen.queryByTestId("mobile-window-result")).toBeNull();
+  expect(captures).toBe(before);
 });

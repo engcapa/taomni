@@ -1,0 +1,141 @@
+id: TC-BV2-TRANSFER-001
+title: Opening the same HTML from the main workspace activates its detached owner with a fresh grant
+description: >-
+  TASK-01C. Move a local workspace report to a real detached window. Check that the
+  transferred reference has no active frame. Open the report again from the main
+  project tree, without clicking the detached reopen button. Only the original
+  detached owner may display the document. Close it and verify a fresh main open.
+modes: [native]
+native_platforms: [Linux, Windows]
+covers: [F-BROWSER-1, F-FILEOPEN-1, F-EXPLORER-1]
+fixtures: [reset_db, browser_site, file_open_files]
+tags: [p0, regression, local, workspace, window, transfer]
+ui_standard: [UI-TAB-03, UI-WIN-02, UI-SRF-01, UI-BTN-07, UI-BTN-09]
+timeout_sec: 240
+steps:
+- open: ${cfg.app.base_url}
+- vault_first_run: qa-bv2-handoff
+- seed_storage: {key: taomni.platformWorkspaces.v1, value: '${fixture.file_open_workspace}'}
+- seed_storage: {key: taomni.fileOpen.preferences.v1, value: '{"htmlScripts":true,"htmlNetwork":"block"}'}
+- reload_window: null
+- click: '[data-testid="side-tab-sessions"]'
+- click: '[data-testid="nav-mode-workspaces"]'
+- wait_for: '[data-testid="code-workspace-tree"]'
+- click: '[data-testid="code-workspace-tree-view-selector"]'
+- click: '[data-testid="code-workspace-tree-view-project"]'
+- wait_for: '[data-testid="code-workspace-tree-file"][data-path="report.html"]'
+- right_click: '[data-testid="code-workspace-tree-file"][data-path="report.html"]'
+- click: '[data-testid="code-workspace-tree-open-taomni"]'
+- wait_for: '[data-testid="html-preview"][data-loaded="true"]'
+- record_browser_tabs: {label: main-owner}
+- assert_browser_tabs: {label: main-owner, kind_counts: {local: 1}, active_kind: local, surface_detached: false, unique_ids: true}
+- click: '[data-testid="html-detach-group"]'
+- switch_window: {selector: '[data-testid="html-preview-window"]', timeout_sec: 60}
+- wait_for: '[data-testid="html-needs-open"]'
+- assert_count: {selector: '[data-testid="html-frame"]', equal: 0}
+- record_browser_tabs: {label: detached-before}
+- assert_browser_tabs: {label: detached-before, same_ids_as: main-owner, kind_counts: {local: 1}, active_kind: local, surface_detached: true, unique_ids: true}
+- switch_window: {selector: '[data-testid="sidebar-rail"]', timeout_sec: 30}
+- click: '[data-testid="side-tab-sessions"]'
+- click: '[data-testid="nav-mode-workspaces"]'
+- wait_for: '[data-testid="code-workspace-tree-file"][data-path="report.html"]'
+- right_click: '[data-testid="code-workspace-tree-file"][data-path="report.html"]'
+- click: '[data-testid="code-workspace-tree-open-taomni"]'
+- switch_window: {selector: '[data-testid="html-preview-window"]', timeout_sec: 30}
+- wait_for: {selector: '[data-testid="html-preview"][data-loaded="true"]', timeout_sec: 20}
+- record_browser_tabs: {label: detached-after}
+- assert_browser_tabs: {label: detached-after, same_ids_as: main-owner, kind_counts: {local: 1}, active_kind: local, surface_detached: true, unique_ids: true}
+- assert_attribute: {selector: '[data-testid="html-frame"]', name: sandbox, equals: allow-scripts}
+- assert_text: {selector: '[data-testid="html-network-banner"]', contains: Network requests blocked}
+- click: '[data-testid="html-console-toggle"]'
+- assert_html_local_assets: detached
+- assert_file_open_bytes: {path: '${fixture.file_open_root}/report.html', sha256: '${fixture.file_open_html_sha}'}
+- assert_no_runtime_errors: null
+- assert_computed_style: {selector: '[data-testid="html-toolbar"]', property: display, equals: flex}
+- assert_computed_style: {selector: '[data-testid="html-network-banner"]', property: display, equals: flex}
+- assert_computed_style: {selector: '[data-testid="html-console-toggle"]', property: height, equals: 26px}
+- assert_attribute: {selector: '[data-testid="html-device-desktop"][role="radio"]', name: aria-checked, equals: 'true'}
+- press: {selector: '[data-testid="html-device-desktop"]', key: ArrowRight}
+- assert_focus_on: '[data-testid="html-device-tablet"]'
+- assert_attribute: {selector: '[data-testid="html-stage"]', name: data-device, equals: tablet}
+- press: {selector: '[data-testid="html-device-tablet"]', key: ArrowLeft}
+- assert_focus_on: '[data-testid="html-device-desktop"]'
+- assert_attribute: {selector: '[data-testid="html-stage"]', name: data-device, equals: desktop}
+- press: {selector: '[data-testid="html-mode-preview"]', key: ArrowRight}
+- wait_for: '[data-testid="html-source"] [data-testid="viewer-editor"] .cm-content'
+- press: {selector: '[data-testid="html-mode-split"]', key: ArrowLeft}
+- assert_attribute: {selector: '[data-testid="html-mode-preview"][role="radio"]', name: aria-checked, equals: 'true'}
+- screenshot: bv2-detached-grant.png
+- assert_no_runtime_errors: null
+- switch_window: {selector: '[data-testid="sidebar-rail"]', close_with: '[data-testid="window-close"]', timeout_sec: 30}
+- click: '[data-testid="nav-mode-home"]'
+- wait_for: '[data-testid="welcome-panel"]'
+- assert_count: {selector: '[data-testid="html-document-tab"], [data-testid="browser-tab"][data-kind="local"]', equal: 0}
+- assert_count: {selector: '[data-testid="side-tab-browser"]', equal: 0}
+- assert_attribute: {selector: '[data-testid="nav-mode-home"]', name: aria-pressed, equals: 'true'}
+- click: '[data-testid="side-tab-sessions"]'
+- click: '[data-testid="nav-mode-workspaces"]'
+- wait_for: '[data-testid="code-workspace-tree-file"][data-path="report.html"]'
+- right_click: '[data-testid="code-workspace-tree-file"][data-path="report.html"]'
+- click: '[data-testid="code-workspace-tree-open-taomni"]'
+- wait_for: '[data-testid="html-preview"][data-loaded="true"]'
+- record_browser_tabs: {label: new-main}
+- assert_browser_tabs: {label: new-main, kind_counts: {local: 1}, active_kind: local, surface_detached: false, unique_ids: true}
+- assert_file_open_bytes: {path: '${fixture.file_open_root}/report.html', sha256: '${fixture.file_open_html_sha}'}
+- assert_no_runtime_errors: null
+verification:
+  review: reviewed
+  requirements:
+  - id: V-02-HANDOFF
+    requirement: A new main-window open routes only to the original detached owner and keeps the document isolated.
+    ui_standard: [UI-TAB-03, UI-WIN-02, UI-SRF-01]
+    actions: [3, 4, 5, 7, 10, 12, 13, 17, 18, 23, 24, 25, 27, 28, 29, 35]
+    checkpoints:
+    - {step: 14, expectation: 'The first main-window preview loads.'}
+    - {step: 16, expectation: 'The main group has a single local owner.'}
+    - {step: 19, expectation: 'The child requires an explicit open.'}
+    - {step: 20, expectation: 'No frame survived the transfer.'}
+    - {step: 22, expectation: 'The child owns the same tab IDs.'}
+    - {step: 30, expectation: 'The explicit workspace open loads in the child.'}
+    - {step: 32, expectation: 'The child reuses the exact original tab set.'}
+    - {step: 33, expectation: 'Only sandboxed scripts are allowed.'}
+    - {step: 34, expectation: 'Network requests remain blocked.'}
+    - {step: 36, expectation: 'The detached owner paints CSS, PNG and SVG with no preview request at the controlled origin.'}
+    - {step: 37, expectation: 'The original report bytes have not changed.'}
+    - {step: 38, expectation: 'The detached window reports no runtime errors.'}
+    results: [14, 16, 19, 20, 22, 30, 32, 33, 34, 36, 37, 38]
+  - id: V-02-DETACHED-CONTROLS
+    requirement: The detached viewer loads shared control styles and keyboard navigation without opening a separate file viewer.
+    ui_standard: [UI-SRF-01, UI-BTN-07, UI-BTN-09]
+    actions: [28, 29, 35, 43, 46, 49, 51]
+    checkpoints:
+    - {step: 39, expectation: 'The toolbar has its flex layout before split mode loads an editor.'}
+    - {step: 40, expectation: 'The notice and network action are laid out separately.'}
+    - {step: 41, expectation: 'The console action has the shared viewer icon button height.'}
+    - {step: 42, expectation: 'Desktop starts as the selected device radio.'}
+    - {step: 44, expectation: 'Right arrow moves focus to Tablet.'}
+    - {step: 45, expectation: 'The document changes to tablet mode.'}
+    - {step: 47, expectation: 'Left arrow returns focus to Desktop.'}
+    - {step: 48, expectation: 'The desktop presentation is restored.'}
+    - {step: 50, expectation: 'Right arrow displays the source editor beside the existing preview.'}
+    - {step: 52, expectation: 'Left arrow restores the selected preview radio.'}
+    results: [39, 40, 41, 42, 44, 45, 47, 48, 50, 52]
+  - id: V-01-RECOVER
+    requirement: 'Closing the recipient leaves no main copy and a new explicit workspace open succeeds.'
+    ui_standard: [UI-TAB-03, UI-WIN-02]
+    actions: [55, 56, 61, 62, 64, 65]
+    checkpoints:
+    - {step: 54, expectation: 'No runtime errors occurred in the detached document after switching modes.'}
+    - {step: 57, expectation: 'The main window has a working Home panel.'}
+    - {step: 58, expectation: 'No duplicate local owner appeared in main.'}
+    - {step: 59, expectation: 'Closing the detached document never creates an online rail entry.'}
+    - {step: 60, expectation: 'The original main window still responds to a deliberate selection.'}
+    - {step: 66, expectation: 'The report can be opened again.'}
+    - {step: 68, expectation: 'The new local owner belongs to main.'}
+    - {step: 69, expectation: 'The original bytes remain unchanged.'}
+    - {step: 70, expectation: 'No runtime errors occurred after closing the recipient.'}
+    results: [54, 57, 58, 59, 60, 66, 68, 69, 70]
+  native:
+  - {check: Native owner and resource lifetime, method: automated, reason: The close control is dispatched once. WebDriver must observe the original window disappear before selecting main and reopening from the workspace. Verify local rendering and the disk digest.}
+  visual:
+  - {check: Detached report, method: manual, reason: Inspect the detached preview screenshot.}

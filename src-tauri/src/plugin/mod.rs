@@ -7,6 +7,7 @@
 mod dispatch;
 pub mod download;
 mod frontend;
+pub(crate) use frontend::MailActor;
 pub mod host;
 pub mod install;
 mod installation;

@@ -36,7 +36,7 @@ class NativeReceiptHandoff(unittest.TestCase):
                 with self.assertRaisesRegex(KeyError, "fixture value not set"):
                     consumer(case, ctx)
                 # Unit-only synthetic data, never a hosted receipt.
-                receipt = {"passed": True, "browser_storage_capability_reported": True}
+                receipt = {"passed": True, "browser_unsupported": True}
                 _finish_receipt(ctx, receipt)
                 self.assertEqual(owner.values, {KEY: str((root / FILENAME).resolve())})
                 consumer(case, ctx)

@@ -1,30 +1,87 @@
-import {invoke} from "@tauri-apps/api/core";
-import type {AppProxyConfig} from "./proxy";
-export type ProxyArea="application"|"web"|"local-html";
-export interface SafeProxyFields{
- projectionVersion?:1;area?:ProxyArea;editId?:string;hasUsername?:boolean;hasPassword?:boolean;hasSession?:boolean;
- activeEndpoint?:{host:string;port:number;kind:string;needsPassword:boolean};
- usernameChange?:string;passwordChange?:string;sessionChange?:string;
+import { invoke } from "@tauri-apps/api/core";
+import type { AppProxyConfig } from "./proxy";
+
+export type ProxyArea = "application";
+export interface SafeProxyFields {
+  projectionVersion?: 1;
+  area?: ProxyArea;
+  editId?: string;
+  hasUsername?: boolean;
+  hasPassword?: boolean;
+  hasSession?: boolean;
+  activeEndpoint?: { host: string; port: number; kind: string; needsPassword: boolean };
+  usernameChange?: string;
+  passwordChange?: string;
+  sessionChange?: string;
 }
-export interface ProxyChoice{id:string;name:string;host:string;port:number}
-/** Compatibility fields are always blank for native protected views. Only the
- * opaque edit object below is sent back; those blanks never erase a secret. */
-export function decodeProxy(c:AppProxyConfig):AppProxyConfig{
- if(c.projectionVersion===1)return {projectionVersion:1,area:c.area,editId:c.editId,enabled:c.enabled,mode:c.mode,kind:c.kind,host:c.host,port:c.port,hasUsername:c.hasUsername,hasPassword:c.hasPassword,hasSession:c.hasSession,...(c.activeEndpoint?{activeEndpoint:{host:c.activeEndpoint.host,port:c.activeEndpoint.port,kind:c.activeEndpoint.kind,needsPassword:c.activeEndpoint.needsPassword}}:{}),username:"",password_ref:"",session_id:""};
- // Legacy native builds cannot issue an owner-bound editor. Do not expose
- // their storage representation or enable writes using foreign IDs.
- return {projectionVersion:1,enabled:Boolean(c.enabled),mode:c.mode,kind:c.kind,host:"",port:c.port,
-  hasUsername:Boolean(c.username),hasPassword:Boolean(c.password_ref),hasSession:Boolean(c.session_id),username:"",password_ref:"",session_id:""};
+
+export interface ProxyChoice {
+  id: string;
+  name: string;
+  host: string;
+  port: number;
 }
-export function proxyEdit(c:AppProxyConfig){
- if(c.projectionVersion!==1)return {keep:true};
- if(!c.editId)return {keep:true};
- return {editId:c.editId,enabled:c.enabled,mode:c.mode,kind:c.kind,host:c.host,port:c.port,
- ...(c.usernameChange===undefined?{}:{usernameChange:c.usernameChange}),...(c.passwordChange===undefined?{}:{passwordChange:c.passwordChange}),
- ...(c.sessionChange===undefined?{}:{sessionChange:c.sessionChange})};
+
+/** Storage keys stay in Core. Empty compatibility fields must never clear
+ * an existing secret when the user changes an unrelated setting. */
+export function decodeProxy(config: AppProxyConfig): AppProxyConfig {
+  const fields = { username: "", password_ref: "", session_id: "" };
+  const { enabled, mode, kind, port } = config;
+  if (config.projectionVersion !== 1 || config.area !== "application") {
+    // A legacy or foreign response supplies no endpoint or edit authority.
+    return {
+      projectionVersion: 1, enabled: Boolean(enabled), mode, kind, host: "", port,
+      hasUsername: Boolean(config.username), hasPassword: Boolean(config.password_ref),
+      hasSession: Boolean(config.session_id), ...fields,
+    };
+  }
+  const { activeEndpoint, editId, hasUsername, hasPassword, hasSession } = config;
+  return {
+    projectionVersion: 1, area: config.area, editId, enabled, mode, kind, host: config.host,
+    port, hasUsername, hasPassword, hasSession, ...fields,
+    ...(activeEndpoint ? { activeEndpoint: {
+      host: activeEndpoint.host, port: activeEndpoint.port, kind: activeEndpoint.kind,
+      needsPassword: activeEndpoint.needsPassword,
+    } } : {}),
+  };
 }
-export const proxyChoices=(c:AppProxyConfig)=>invoke<ProxyChoice[]>("proxy_editor_options",{area:c.area,editId:c.editId});
-export const stageProxyPassword=(c:AppProxyConfig,password:string)=>invoke<string>("proxy_editor_stage",{area:c.area,editId:c.editId,password});
-export const discardProxyPassword=(c:AppProxyConfig,change:string)=>invoke<void>("proxy_editor_discard",{area:c.area,editId:c.editId,change});
-export const testOwnedProxy=(c:AppProxyConfig)=>invoke<string>("proxy_editor_test",{area:c.area,edit:proxyEdit(c)});
-export const saveOwnedProxySession=(c:AppProxyConfig)=>invoke<string>("proxy_editor_save_session",{area:c.area,edit:proxyEdit(c)});
+
+function editor(config: AppProxyConfig) {
+  const { area, editId } = config;
+  if (config.projectionVersion !== 1 || area !== "application" ||
+      typeof editId !== "string" || !editId.trim()) {
+    throw new Error("proxy-editor-stale");
+  }
+  return { area, editId };
+}
+
+export function proxyEdit(config: AppProxyConfig) {
+  const { editId } = editor(config);
+  const { enabled, mode, kind, host, port, usernameChange, passwordChange, sessionChange } = config;
+  return {
+    editId, enabled, mode, kind, host, port,
+    ...(usernameChange === undefined ? {} : { usernameChange }),
+    ...(passwordChange === undefined ? {} : { passwordChange }),
+    ...(sessionChange === undefined ? {} : { sessionChange }),
+  };
+}
+
+export async function proxyChoices(config: AppProxyConfig) {
+  return invoke<ProxyChoice[]>("proxy_editor_options", editor(config));
+}
+
+export async function stageProxyPassword(config: AppProxyConfig, password: string) {
+  return invoke<string>("proxy_editor_stage", { ...editor(config), password });
+}
+
+export async function discardProxyPassword(config: AppProxyConfig, change: string) {
+  return invoke<void>("proxy_editor_discard", { ...editor(config), change });
+}
+
+export async function testOwnedProxy(config: AppProxyConfig) {
+  return invoke<string>("proxy_editor_test", { area: config.area, edit: proxyEdit(config) });
+}
+
+export async function saveOwnedProxySession(config: AppProxyConfig) {
+  return invoke<string>("proxy_editor_save_session", { area: config.area, edit: proxyEdit(config) });
+}

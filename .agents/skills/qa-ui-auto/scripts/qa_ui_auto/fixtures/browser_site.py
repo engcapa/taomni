@@ -58,6 +58,8 @@ def _setup(ctx):
                                           hold_slow=native and ctx.case_id == "TC-BROWSER-002",
                                           observe_store=native and ctx.case_id == "TC-BROWSER-010" and "reset_db" in getattr(ctx, "fixtures", ()))
     ctx.browser_site_servers = servers
+    servers.linux_upgrade = (native and platform.system() == "Linux"
+                             and ctx.case_id == "TC-BV2-UPGRADE-002" and "browser_pre_v2" in fixtures)
     if native:
         browser_route_origin.configure_origin(ctx, servers)
         if platform.system() == "Windows" and ctx.case_id == "TC-BROWSER-052":
@@ -158,6 +160,10 @@ def _setup(ctx):
                 scenario,
             )
 
+    if not native and ctx.case_id == "TC-BV2-008":
+        from ..offline_request_history import setup as observe_offline_settings
+        observe_offline_settings(ctx)
+
     manifest = {
         "schema": "qa.browser-site.v2",
         "mode": "native" if native else "browser",
@@ -235,6 +241,9 @@ def _setup(ctx):
 
 
 def teardown(ctx):
+    traffic = getattr(ctx, "offline_policy_traffic", None)
+    if traffic is not None:
+        traffic.close()
     gtk_link_observation.disarm(ctx)
     windows_handoff_observation.disarm(ctx)
     browser_route_origin.restore_origin(ctx)

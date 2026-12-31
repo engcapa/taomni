@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import { scheduleAfterEditorPaint } from "./scheduleAfterEditorPaint";
+import { scheduleAfterEditorPaint, scheduleEditorMount } from "./scheduleAfterEditorPaint";
 
 const frames = new Map<number, FrameRequestCallback>();
 const cancel = new Set<() => void>();
@@ -100,4 +100,71 @@ it("keeps another pane's task after cancellation and a throwing task", () => {
   vi.advanceTimersByTime(0);
   expect(cancelled).not.toHaveBeenCalled();
   expect(complete).toHaveBeenCalledOnce();
+});
+
+it("mounts new panes before older optional work and keeps order within each queue", () => {
+  const events: string[] = [];
+  schedule(() => events.push("projection"));
+  schedule(() => events.push("discovery"));
+  paint();
+  cancel.add(scheduleEditorMount(() => events.push("html")));
+  cancel.add(scheduleEditorMount(() => events.push("text")));
+  paint();
+  vi.advanceTimersByTime(0);
+  expect(events).toEqual([]);
+  for (const name of ["html", "text", "projection", "discovery"]) {
+    const previous = [...events];
+    paint();
+    vi.advanceTimersByTime(0);
+    expect(events).toEqual([...previous, name]);
+  }
+  expect(frames.size).toBe(0);
+});
+
+it("defers a selected background timer when a mount arrives before it runs", () => {
+  const work = vi.fn(), mount = vi.fn();
+  schedule(work);
+  paint(); paint();
+  cancel.add(scheduleEditorMount(mount));
+  vi.advanceTimersByTime(0);
+  expect(work).not.toHaveBeenCalled();
+  paint(); paint();
+  vi.advanceTimersByTime(0);
+  expect(mount).toHaveBeenCalledOnce();
+  expect(work).not.toHaveBeenCalled();
+  paint();
+  vi.advanceTimersByTime(0);
+  expect(work).toHaveBeenCalledOnce();
+});
+
+it("honors a revoked editor port between paint and dispatch", () => {
+  const work = vi.fn();
+  let ready = true;
+  schedule(work, () => ready);
+  paint(); paint();
+  ready = false;
+  vi.advanceTimersByTime(0);
+  expect(work).not.toHaveBeenCalled();
+  ready = true;
+  paint();
+  vi.advanceTimersByTime(0);
+  expect(work).not.toHaveBeenCalled();
+  paint();
+  vi.advanceTimersByTime(0);
+  expect(work).toHaveBeenCalledOnce();
+});
+
+it("resumes a waiting projection when a pending mount is cancelled", () => {
+  const work = vi.fn(), mount = vi.fn();
+  schedule(work);
+  const dispose = scheduleEditorMount(mount);
+  cancel.add(dispose);
+  paint(); paint();
+  dispose();
+  vi.advanceTimersByTime(0);
+  paint(); paint();
+  vi.advanceTimersByTime(0);
+  expect(mount).not.toHaveBeenCalled();
+  expect(work).toHaveBeenCalledOnce();
+  expect(frames.size).toBe(0);
 });

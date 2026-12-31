@@ -51,6 +51,7 @@ mod update;
 mod vault;
 mod viewer;
 mod viewer_document_edit;
+mod viewer_local_html;
 mod vnc;
 mod voice;
 mod webview_recovery;
@@ -65,9 +66,6 @@ mod wsl;
 
 pub(crate) fn handle(invoke: tauri::ipc::Invoke<tauri::Wry>) -> bool {
     match invoke.message.command() {
-        command if crate::browser::commands::handles(command) => {
-            crate::browser::commands::handle(invoke)
-        }
         command if mobile::handles(command) => mobile::handle(invoke),
         "recovery_get" | "recovery_update" | "recovery_ready" | "frontend_error_report" => {
             webview_recovery::handle(invoke)
@@ -177,6 +175,7 @@ pub(crate) fn handle(invoke: tauri::ipc::Invoke<tauri::Wry>) -> bool {
         | "sdk_remove_workspace_binding"
         | "sdk_analyze_workspace"
         | "sdk_resolve_workspace" => sdk::handle(invoke),
+        "viewer_local_html" => viewer_local_html::handle(invoke),
         command if viewer::handles(command) => viewer::handle(invoke),
         command if viewer_document_edit::handles(command) => viewer_document_edit::handle(invoke),
         command if notepad::handles(command) => notepad::handle(invoke),
@@ -645,7 +644,11 @@ pub(crate) fn handle(invoke: tauri::ipc::Invoke<tauri::Wry>) -> bool {
         | "voice_stop_capture"
         | "voice_stop_stream"
         | "voice_stop_and_transcribe" => voice::handle(invoke),
-        "updater_platform" | "qa_updater_check" | "updater_check" => update::handle(invoke),
+        "updater_platform"
+        | "qa_updater_check"
+        | "updater_check"
+        | "updater_download_for_exit"
+        | "updater_install_on_exit" => update::handle(invoke),
         "get_app_proxy_config"
         | "save_app_proxy_config"
         | "get_app_proxy_url"

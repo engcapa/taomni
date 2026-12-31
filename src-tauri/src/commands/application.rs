@@ -8,7 +8,12 @@ pub(super) fn handle(invoke: tauri::ipc::Invoke<tauri::Wry>) -> bool {
 }
 
 #[tauri::command]
-async fn restart_app(app: tauri::AppHandle, operation_id: Option<String>) -> Result<(), String> {
+async fn restart_app(
+    app: tauri::AppHandle,
+    window: tauri::WebviewWindow,
+    operation_id: Option<String>,
+) -> Result<(), String> {
+    crate::windowing::origin::require_lifecycle_owner(&app, &window)?;
     crate::runtime::shutdown::request(
         app,
         crate::runtime::shutdown::ExitAction::Restart(operation_id),

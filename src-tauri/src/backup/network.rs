@@ -8,7 +8,9 @@ use std::time::Duration;
 pub fn client(state: &AppState, settings: &NetworkConfig) -> Result<reqwest::Client, String> {
     let config = match settings.mode.as_str() {
         "none" => None,
-        "app" => Some(AppProxyConfig::load(&proxy::default_app_proxy_path())),
+        "app" => Some(AppProxyConfig::load_strict(
+            &proxy::default_app_proxy_path(),
+        )?),
         "custom" => Some(AppProxyConfig {
             enabled: true,
             ..settings.custom.clone()

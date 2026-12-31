@@ -48,8 +48,9 @@ export async function getAppProxyConfig(): Promise<AppProxyConfig> {
   return decodeProxy(await invoke<AppProxyConfig>("get_app_proxy_config"));
 }
 
-export async function saveAppProxyConfig(config: AppProxyConfig, approvalToken?: string): Promise<AppProxyConfig|undefined> {
-  const wire=proxyEdit(config);const saved=await invoke<AppProxyConfig|undefined>("save_app_proxy_config", approvalToken ? { config:wire, approvalToken } : { config:wire });return saved?decodeProxy(saved):undefined;
+export async function saveAppProxyConfig(config: AppProxyConfig): Promise<AppProxyConfig | undefined> {
+  const saved = await invoke<AppProxyConfig | undefined>("save_app_proxy_config", { config: proxyEdit(config) });
+  return saved ? decodeProxy(saved) : undefined;
 }
 
 /** Display-only proxy endpoint (never authenticated); null for direct mode. */
