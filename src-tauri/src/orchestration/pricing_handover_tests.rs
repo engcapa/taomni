@@ -196,3 +196,144 @@ fn r1597_reopen_caps_old_windows_and_independently_rechecks_revocation_and_floor
     assert_eq!((prior(), later()), (Some(168), None));
     assert!(!handover_matches(("fixture", 18), ("successor", 1)));
 }
+
+fn scheduled_key(name: &str) -> SigningKey {
+    SigningKey::from_bytes(
+        &[match name {
+            "third" => 71,
+            "fourth" => 73,
+            _ => panic!("test issuer"),
+        }; 32],
+    )
+}
+
+impl TestCatalog {
+    pub(in crate::orchestration) fn schedule(&self) -> Value {
+        let first = self.transfer(200, 18, 1);
+        let extra = |name: &str| {
+            json!({
+                "issuer":name,"keyId":name,"endpoint":SOURCE,"minimumSequence":1,"revoked":false,
+                "publicKeyHex":hex::encode(scheduled_key(name).verifying_key().as_bytes())
+            })
+        };
+        let schedule = json!({
+            "issuers":[first["previous"],first["next"],extra("third"),extra("fourth")],
+            "changes":[
+                {"switchAtMs":200,"previousLastSequence":18,"nextFirstSequence":1},
+                {"switchAtMs":250,"previousLastSequence":1,"nextFirstSequence":7},
+                {"switchAtMs":300,"previousLastSequence":7,"nextFirstSequence":5}
+            ]
+        });
+        pin(&schedule);
+        schedule
+    }
+
+    pub(in crate::orchestration) fn apply_schedule(&self, settings: &Value) {
+        pin(settings);
+    }
+
+    pub(in crate::orchestration) fn scheduled_price(
+        &self,
+        s: &mut OrchestrationStore,
+        name: &str,
+        at: i64,
+        seq: u32,
+        price: u64,
+    ) -> Option<i64> {
+        let mut body = catalog("model", at, seq);
+        body["issuer"] = json!(name);
+        body["keyId"] = json!(name);
+        body["rates"][0]["pricingVersion"] = json!(format!("signed:{name}:{seq}"));
+        body["rates"][0]["responsesByService"][0]["inputNanoPerToken"] = json!(price);
+        let payload = body.to_string();
+        let signature = scheduled_key(name).sign(&[DOMAIN, payload.as_bytes()].concat());
+        let raw = serde_json::to_vec(
+            &json!({"payload":payload,"signatureHex":hex::encode(signature.to_bytes())}),
+        )
+        .unwrap();
+        s.publish_price_response(SOURCE, &raw, at).ok()?;
+        s.latest_pricing_snapshot().window_id
+    }
+}
+
+#[test]
+fn r1636_a_release_requires_unique_issuers_and_exact_ordered_boundaries() {
+    let f = TestCatalog::new();
+    let policy = f.schedule();
+    assert!(handover_matches(("fixture", 18), ("successor", 1)));
+    assert!(handover_matches(("successor", 1), ("third", 7)));
+    assert!(handover_matches(("third", 7), ("fourth", 5)));
+    assert!(!handover_matches(("fixture", 18), ("third", 7)));
+    assert!(!handover_matches(("third", 7), ("successor", 1)));
+    let mut short = policy.clone();
+    for count in (1..=3).rev() {
+        short["issuers"].as_array_mut().unwrap().truncate(count);
+        short["changes"].as_array_mut().unwrap().truncate(count - 1);
+        pin(&short);
+        assert_eq!(authority().is_ok(), count == 3);
+    }
+    for (path, value) in [
+        ("/issuers/3/issuer", json!("fixture")),
+        (
+            "/issuers/2/publicKeyHex",
+            json!(
+                policy["issuers"][0]["publicKeyHex"]
+                    .as_str()
+                    .unwrap()
+                    .to_uppercase()
+            ),
+        ),
+        ("/changes/2/switchAtMs", json!(250)),
+        ("/changes/2/previousLastSequence", json!(6)),
+        ("/changes/1/switchAtMs", json!(199)),
+        ("/changes/1/nextFirstSequence", json!(0)),
+        ("/changes/2/nextFirstSequence", json!("5")),
+        ("/changes", json!([])),
+        ("/issuers/2", Value::Null),
+    ] {
+        let mut altered = policy.clone();
+        *altered.pointer_mut(path).unwrap() = value;
+        pin(&altered);
+        assert!(authority().is_err(), "{path}");
+    }
+    let mut altered = policy.clone();
+    altered["changes"][1]["endpoint"] = json!(NEXT_SOURCE);
+    pin(&altered);
+    assert!(authority().is_err());
+}
+
+#[test]
+fn r1637_each_middle_price_has_an_exact_issuer_counter_and_exclusive_end() {
+    let f = TestCatalog::new();
+    let policy = f.schedule();
+    let mut db = OrchestrationStore::open_in_memory("cutovers").unwrap();
+    f.publish(&mut db, "model", 100, 18);
+    f.successor_price(&mut db, "model", 200, 1, 2);
+    assert!(
+        db.publish_price_response(
+            NEXT_SOURCE,
+            &successor_body("model", 230, 2, 4, NEXT_SOURCE),
+            230
+        )
+        .is_err()
+    );
+    for (at, seq) in [(249, 7), (250, 6), (250, 8), (300, 7)] {
+        assert_eq!(f.scheduled_price(&mut db, "third", at, seq, 3), None);
+    }
+    let third = f.scheduled_price(&mut db, "third", 250, 7, 3).unwrap();
+    assert_eq!(f.scheduled_price(&mut db, "fourth", 300, 4, 4), None);
+    let fourth = f.scheduled_price(&mut db, "fourth", 300, 5, 4).unwrap();
+    let price = |id, version, at| {
+        db.pricing_snapshot_for_observation(version, Some(id))?
+            .reference_rate_at("model", at)?
+            .response_nano(counts(1))
+    };
+    assert_eq!(price(third, "signed:third:7", 299), Some(334));
+    assert_eq!(price(third, "signed:third:7", 300), None);
+    let mut raised = policy;
+    raised["issuers"][3]["minimumSequence"] = json!(6);
+    pin(&raised);
+    assert_eq!(price(fourth, "signed:fourth:5", 300), None);
+    assert_eq!(price(third, "signed:third:7", 299), Some(334));
+    assert!(!handover_matches(("third", 7), ("fourth", 5)));
+}

@@ -76,7 +76,7 @@ impl Windows {
         let mut issuer: Option<String> = None;
         let mut sequence = 0;
         let mut after_refresh = false;
-        let mut after_handover = false;
+        let mut changes = 0_u8;
         // The local journal is append-only. Look up each exact ID rather
         // than filtering out unsigned or absent editions in a range query.
         for id in first..=last {
@@ -117,7 +117,7 @@ impl Windows {
                     {
                         return None;
                     }
-                    after_handover = true;
+                    changes = changes.checked_add(1)?;
                 }
             }
             previous_start = Some(start);
@@ -155,10 +155,10 @@ impl Windows {
                 count,
                 subtotal,
                 after_refresh,
-                after_handover,
+                changes,
             });
             after_refresh = false;
-            after_handover = false;
+            changes = 0;
         }
         (quote.amounts.len() == expected).then_some(quote)
     }
@@ -204,7 +204,7 @@ pub(super) struct Part {
     count: usize,
     subtotal: u128,
     after_refresh: bool,
-    after_handover: bool,
+    changes: u8,
 }
 
 impl Quote {
@@ -213,6 +213,14 @@ impl Quote {
         // Preserve the original single-window shape. Expose neither price
         // identifiers nor times, log rows or private response identifiers.
         if self.parts.len() > 1 {
+            // Keep the one-change wire format. With multiple transfers,
+            // count each boundary exactly once on the next used window.
+            let multiple = self
+                .parts
+                .iter()
+                .map(|part| usize::from(part.changes))
+                .sum::<usize>()
+                > 1;
             view["referenceWindows"] = Value::Array(
                 self.parts
                     .iter()
@@ -224,7 +232,9 @@ impl Quote {
                         if part.after_refresh {
                             row["afterUnusedRefresh"] = json!(true);
                         }
-                        if part.after_handover {
+                        if part.changes > 0 && multiple {
+                            row["issuerChanges"] = json!(part.changes);
+                        } else if part.changes > 0 {
                             row["afterIssuerChange"] = json!(true);
                         }
                         row

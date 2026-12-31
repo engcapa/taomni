@@ -158,3 +158,56 @@ test("ambiguous authority transfers fail before exporting either anchor", () => 
   invalid({ next: { ...handover.next, publicKeyHex: price.publicKeyHex.toUpperCase() } });
   invalid({ extra: "unapproved" });
 });
+
+function schedule() {
+  return {
+    issuers: [price, handover.next,
+      { ...price, issuer: "third", publicKeyHex: "23".repeat(32) },
+      { ...price, issuer: "fourth", publicKeyHex: "45".repeat(32) }],
+    changes: [
+      { switchAtMs: 100, previousLastSequence: 10, nextFirstSequence: 7 },
+      { switchAtMs: 200, previousLastSequence: 7, nextFirstSequence: 12 },
+      { switchAtMs: 300, previousLastSequence: 15, nextFirstSequence: 1 },
+    ],
+  };
+}
+
+test("an ordered price schedule preserves every explicit cutover and revocation", () => {
+  const config = schedule();
+  for (const count of [4, 3]) {
+    config.issuers.length = count;
+    config.changes.length = count - 1;
+    const run = () => prepare(format({ ...empty, pricing: config }), {});
+    assert.equal(run().pricingActive, true);
+    assert.deepEqual(run().lines, ["TAOMNI_PRICING_AUTHORITY_JSON=" + JSON.stringify(config)]);
+    const before = run().digest;
+    config.issuers = config.issuers.map(pin => ({ ...pin, revoked: true }));
+    assert.equal(run().pricingActive, false);
+    assert.notEqual(run().digest, before);
+    config.issuers[1].revoked = false;
+  }
+});
+
+test("a price schedule rejects gaps, reused trust, reversed counters and unapproved data", () => {
+  for (const change of [
+    s => s.issuers.splice(2),
+    s => { s.issuers.push({ ...price, issuer: "fifth", publicKeyHex: "67".repeat(32) });
+      s.changes.push({ ...s.changes[2], switchAtMs: 400 }); },
+    s => { s.issuers.splice(2); s.changes.splice(1); },
+    s => s.changes.splice(0, 1),
+    s => { s.issuers[3].issuer = price.issuer; },
+    s => { s.issuers[2].publicKeyHex = price.publicKeyHex.toUpperCase(); },
+    s => { s.changes[1].switchAtMs = 100; },
+    s => { s.changes[2].switchAtMs = 150; },
+    s => { s.changes[1].previousLastSequence = 6; },
+    s => { s.changes[2].nextFirstSequence = 2.5; },
+    s => { s.changes[2].extra = true; },
+    s => { s.previous = price; },
+    s => { s.issuers[1] = null; },
+  ]) {
+    const config = JSON.parse(JSON.stringify(schedule()));
+    change(config);
+    assert.throws(() => prepare(format({ ...empty, pricing: config }), {}),
+      { message: "Invalid orchestration authority configuration" });
+  }
+});

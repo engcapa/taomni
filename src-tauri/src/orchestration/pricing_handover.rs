@@ -1,4 +1,4 @@
-//! A release may pin one transfer of price authority. The local clock
+//! A release may pin up to three changes of price authority. The local clock
 //! selects a feed at publication. Historical reads use the immutable
 //! window start and the current release's floors and revocations.
 use super::{Authority, Manifest, OrchestrationError, invalid, validated_endpoint, verify};
@@ -8,19 +8,42 @@ const MAX_SAFE: i64 = 9_007_199_254_740_991;
 
 #[derive(Deserialize)]
 #[serde(untagged)]
-pub(super) enum Policy {
+enum Release {
     Single(Authority),
     Transfer(Transfer),
+    Chain(Chain),
 }
 
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub(super) struct Transfer {
+struct Transfer {
     previous: Authority,
     next: Authority,
     switch_at_ms: i64,
     previous_last_sequence: i64,
     next_first_sequence: i64,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct Change {
+    switch_at_ms: i64,
+    previous_last_sequence: i64,
+    next_first_sequence: i64,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Chain {
+    issuers: Vec<Authority>,
+    changes: Vec<Change>,
+}
+
+// Normalize all release formats before checking any window. Only adjacent
+// entries can be joined, even if a later issuer shares a feed endpoint.
+pub(super) struct Policy {
+    issuers: Vec<Authority>,
+    changes: Vec<Change>,
 }
 
 fn valid_pin(pin: &Authority) -> bool {
@@ -46,38 +69,69 @@ impl Policy {
         if config.len() > 32_768 {
             return Err(invalid());
         }
-        let policy: Self = serde_json::from_str(config).map_err(|_| invalid())?;
-        let valid = match &policy {
-            Self::Single(pin) => valid_pin(pin),
-            Self::Transfer(t) => {
-                valid_pin(&t.previous)
-                    && valid_pin(&t.next)
-                    && t.previous.issuer != t.next.issuer
-                    && !t
-                        .previous
-                        .public_key_hex
-                        .eq_ignore_ascii_case(&t.next.public_key_hex)
-                    && (1..=MAX_SAFE).contains(&t.switch_at_ms)
-                    && (t.previous.minimum_sequence..=MAX_SAFE).contains(&t.previous_last_sequence)
-                    && (1..=MAX_SAFE).contains(&t.next_first_sequence)
+        let release: Release = serde_json::from_str(config).map_err(|_| invalid())?;
+        let policy = match release {
+            Release::Single(pin) => Self {
+                issuers: vec![pin],
+                changes: vec![],
+            },
+            Release::Transfer(t) => Self {
+                issuers: vec![t.previous, t.next],
+                changes: vec![Change {
+                    switch_at_ms: t.switch_at_ms,
+                    previous_last_sequence: t.previous_last_sequence,
+                    next_first_sequence: t.next_first_sequence,
+                }],
+            },
+            Release::Chain(c) => {
+                if !(3..=4).contains(&c.issuers.len()) || c.issuers.len() != c.changes.len() + 1 {
+                    return Err(invalid());
+                }
+                Self {
+                    issuers: c.issuers,
+                    changes: c.changes,
+                }
             }
         };
-        valid.then_some(policy).ok_or_else(invalid)
+        for (index, pin) in policy.issuers.iter().enumerate() {
+            if !valid_pin(pin)
+                || policy.issuers[..index].iter().any(|earlier| {
+                    earlier.issuer == pin.issuer
+                        || earlier
+                            .public_key_hex
+                            .eq_ignore_ascii_case(&pin.public_key_hex)
+                })
+            {
+                return Err(invalid());
+            }
+        }
+        let (mut time, mut first) = (0_i64, 1_i64);
+        for (pin, change) in policy.issuers.iter().zip(&policy.changes) {
+            if change.switch_at_ms <= time
+                || change.switch_at_ms > MAX_SAFE
+                || !(first.max(pin.minimum_sequence)..=MAX_SAFE)
+                    .contains(&change.previous_last_sequence)
+                || !(1..=MAX_SAFE).contains(&change.next_first_sequence)
+            {
+                return Err(invalid());
+            }
+            time = change.switch_at_ms;
+            first = change.next_first_sequence;
+        }
+        Ok(policy)
     }
 
     pub(super) fn owns(&self, endpoint: &str) -> bool {
-        match self {
-            Self::Single(pin) => pin.endpoint == endpoint,
-            Self::Transfer(t) => t.previous.endpoint == endpoint || t.next.endpoint == endpoint,
-        }
+        self.issuers.iter().any(|pin| pin.endpoint == endpoint)
+    }
+
+    fn active(&self, at: i64) -> usize {
+        self.changes
+            .partition_point(|change| change.switch_at_ms <= at)
     }
 
     pub(super) fn pin(&self, at: i64) -> &Authority {
-        match self {
-            Self::Single(pin) => pin,
-            Self::Transfer(t) if at < t.switch_at_ms => &t.previous,
-            Self::Transfer(t) => &t.next,
-        }
+        &self.issuers[self.active(at)]
     }
 
     pub(super) fn verify(
@@ -86,32 +140,34 @@ impl Policy {
         endpoint: &str,
         at: i64,
     ) -> Result<Manifest, OrchestrationError> {
-        let mut m = verify(self.pin(at), raw, endpoint, at)?;
-        if let Self::Transfer(t) = self {
-            if at < t.switch_at_ms {
-                if m.sequence > t.previous_last_sequence {
-                    return Err(invalid());
-                }
-                // Cap even an old, longer-lived receipt written before an
-                // upgrade. A request may never straddle the transfer.
-                m.valid_until_ms = m.valid_until_ms.min(t.switch_at_ms);
-            } else if m.sequence < t.next_first_sequence {
+        let index = self.active(at);
+        let mut m = verify(&self.issuers[index], raw, endpoint, at)?;
+        if index != 0 && m.sequence < self.changes[index - 1].next_first_sequence {
+            return Err(invalid());
+        }
+        if let Some(end) = self.changes.get(index) {
+            if m.sequence > end.previous_last_sequence {
                 return Err(invalid());
             }
+            // Old receipts may have been published before this transfer
+            // was scheduled. No request may span either end of the window.
+            m.valid_until_ms = m.valid_until_ms.min(end.switch_at_ms);
         }
         Ok(m)
     }
 
-    // Both snapshots must also pass independent receipt checks. A change
-    // of issuer cannot be inferred from two generally trusted prices.
     pub(super) fn joins(&self, left: (&str, i64), right: (&str, i64)) -> bool {
-        let Self::Transfer(t) = self else {
-            return false;
-        };
-        !t.previous.revoked
-            && !t.next.revoked
-            && left == (t.previous.issuer.as_str(), t.previous_last_sequence)
-            && right == (t.next.issuer.as_str(), t.next_first_sequence)
-            && right.1 >= t.next.minimum_sequence
+        self.issuers
+            .windows(2)
+            .zip(&self.changes)
+            .any(|(pair, change)| {
+                let previous = &pair[0];
+                let next = &pair[1];
+                !previous.revoked
+                    && !next.revoked
+                    && left == (previous.issuer.as_str(), change.previous_last_sequence)
+                    && right == (next.issuer.as_str(), change.next_first_sequence)
+                    && right.1 >= next.minimum_sequence
+            })
     }
 }

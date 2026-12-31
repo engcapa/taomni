@@ -75,8 +75,10 @@ function PriceWindows({ parts }: { parts: ResponseEstimate["referenceWindows"] }
           {part.afterUnusedRefresh && <p data-testid="fleet-login-unused-refresh">
             {t("orchestration.responseUnusedRefresh")}
           </p>}
-          {part.afterIssuerChange && <p data-testid="fleet-login-issuer-change">
-            {t("orchestration.responseIssuerChange")}
+          {(part.afterIssuerChange || part.issuerChanges !== undefined) && <p data-testid="fleet-login-issuer-change">
+            {part.issuerChanges && part.issuerChanges > 1
+              ? t("orchestration.responseIssuerChanges", { count: part.issuerChanges })
+              : t("orchestration.responseIssuerChange")}
           </p>}
           {t("orchestration.responseWindowPart", {
             count: part.requests, amount: decimal(part.referenceNanoUsd),

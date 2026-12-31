@@ -42,23 +42,41 @@ function pricePin(pricing) {
 
 function validatePricing(pricing) {
   if (pricing === null) return false;
-  if (typeof pricing !== "object" || !Object.hasOwn(pricing, "previous")) {
-    pricePin(pricing);
-    return !pricing.revoked;
+  requireValid(typeof pricing === "object");
+  let issuers;
+  let changes;
+  if (Object.hasOwn(pricing, "issuers")) {
+    exact(pricing, ["issuers", "changes"]);
+    ({ issuers, changes } = pricing);
+    requireValid(Array.isArray(issuers) && issuers.length >= 3 && issuers.length <= 4 &&
+      Array.isArray(changes) && changes.length === issuers.length - 1);
+  } else if (Object.hasOwn(pricing, "previous")) {
+    exact(pricing, ["previous", "next", "switchAtMs", "previousLastSequence", "nextFirstSequence"]);
+    const { previous, next, ...boundary } = pricing;
+    issuers = [previous, next];
+    changes = [boundary];
+  } else {
+    issuers = [pricing];
+    changes = [];
   }
-  exact(pricing, ["previous", "next", "switchAtMs", "previousLastSequence", "nextFirstSequence"]);
-  const { previous, next, switchAtMs, previousLastSequence, nextFirstSequence } = pricing;
-  pricePin(previous);
-  pricePin(next);
-  requireValid(previous.issuer !== next.issuer &&
-    previous.publicKeyHex.toLowerCase() !== next.publicKeyHex.toLowerCase());
-  for (const field of [switchAtMs, previousLastSequence, nextFirstSequence]) {
-    requireValid(Number.isSafeInteger(field) && field > 0);
+  issuers.forEach(pricePin);
+  requireValid(new Set(issuers.map(pin => pin.issuer)).size === issuers.length &&
+    new Set(issuers.map(pin => pin.publicKeyHex.toLowerCase())).size === issuers.length);
+  let time = 0;
+  let first = 1;
+  for (const [i, change] of changes.entries()) {
+    exact(change, ["switchAtMs", "previousLastSequence", "nextFirstSequence"]);
+    const { switchAtMs, previousLastSequence, nextFirstSequence } = change;
+    for (const field of [switchAtMs, previousLastSequence, nextFirstSequence]) {
+      requireValid(Number.isSafeInteger(field) && field > 0);
+    }
+    requireValid(switchAtMs > time && previousLastSequence >= Math.max(first, issuers[i].minimumSequence));
+    time = switchAtMs;
+    first = nextFirstSequence;
   }
-  requireValid(previousLastSequence >= previous.minimumSequence);
-  // A later release may raise the successor's floor and invalidate the
-  // original handover. Never move the boundary to the new floor.
-  return !previous.revoked || !next.revoked;
+  // A release can raise the next floor to invalidate a transition.
+  // Never shift the original boundary to the new minimum.
+  return issuers.some(pin => !pin.revoked);
 }
 
 export function prepare(raw, env) {

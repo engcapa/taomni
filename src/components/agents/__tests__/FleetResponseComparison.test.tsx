@@ -480,21 +480,20 @@ it.each(["logged", "unlogged"])("explains a verified unused refresh without a ph
   expect(absent("unused-refresh")).toBeNull();
 });
 
-it.each(["logged", "unlogged"])("shows the issuer change once at the new subtotal on the %s path", async (mode) => {
-  if (mode === "logged") await inspect("handover");
-  else await unlogged("handover");
+it.each(["logged", "unlogged", "logged chain", "unlogged chain"])("shows the issuer history for %s", async (mode) => {
+  const chain = mode.endsWith(" chain");
+  const logged = mode.startsWith("logged");
+  await (logged ? inspect : unlogged)(chain ? "chain" : "handover");
   openEvidence();
-  const details = await ready(windows);
-  const parts = details.querySelectorAll("li");
+  const parts = (await ready(windows)).querySelectorAll("li");
   expect(parts).toHaveLength(2);
   expect(parts[0]).not.toHaveTextContent("price issuer");
-  expect(parts[1]).toHaveTextContent("The price issuer changed before this window.");
+  expect(parts[1]).toHaveTextContent(chain ? "2 changes of price issuer" : "The price issuer changed before this window.");
   expect(parts[1]).toHaveTextContent("USD 0.000000251");
-  expect(screen.queryByTestId("fleet-login-unused-refresh") !== null).toBe(mode === "unlogged");
-  expect(select(mode === "logged" ? budget : estimateId)).toHaveTextContent(
-    mode === "logged" ? "USD 0.000000001 above" : "The budget hold stays in place");
+  expect(screen.queryByTestId("fleet-login-unused-refresh") !== null).toBe(!logged || chain);
+  expect(select(logged ? budget : estimateId)).toHaveTextContent(logged ? "USD 0.000000001 above" : "The budget hold stays in place");
   act(() => setLocale("zh-CN"));
-  expect(select("issuer-change")).toHaveTextContent("从这个窗口起，价格由新的签发方提供");
+  expect(select("issuer-change")).toHaveTextContent(chain ? "签发方发生了 2 次变更" : "从这个窗口起，价格由新的签发方提供");
   act(() => vault.setState({ state: "locked" }));
   expect(absent("issuer-change")).toBeNull();
 });

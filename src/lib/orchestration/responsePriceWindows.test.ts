@@ -20,7 +20,7 @@ it("checks one handover on any later window independently of unused refreshes an
   expect(validWindows([first, { ...last, ...change, requests: 15 }], 16, amount)).toBe(true);
 });
 
-it("refuses two transitions, changed wire types, duplicate or missing counts and extra issuer information", () => {
+it("refuses repeated legacy markers, changed wire types, duplicate or missing counts and extra issuer information", () => {
   const transferred = { ...empty, ...change };
   for (const parts of [
     [{ ...first, ...change }, empty, last],
@@ -35,4 +35,22 @@ it("refuses two transitions, changed wire types, duplicate or missing counts and
     expect(validWindows(parts as ReferenceWindow[], 3, amount)).toBe(false);
   }
   expect(validWindows([first, { ...last, ...change, requests: 16 }], 17, amount)).toBe(false);
+});
+
+it("counts multiple changes only in a complete, consistently encoded breakdown", () => {
+  const middle = { ...empty, issuerChanges: 1 };
+  const end = { ...last, issuerChanges: 1 };
+  expect(validWindows([first, middle, end], 3, amount)).toBe(true);
+  expect(validWindows([first, middle, { ...end, ...skip, issuerChanges: 2 }], 3, amount)).toBe(true);
+  expect(validWindows([first, { ...end, ...skip, issuerChanges: 3 }], 2, amount)).toBe(true);
+  for (const rows of [
+    [{ ...first, issuerChanges: 1 }, middle, last],
+    [first, middle, last],
+    [first, middle, { ...end, ...change }],
+    [first, { ...empty, ...change }, end],
+    [first, { ...middle, issuerChanges: 2 }, end],
+    [first, { ...middle, ...skip, issuerChanges: 3 }, end],
+    ...[false, 0, -1, 1.5, 4, "2", null, undefined].map((issuerChanges) =>
+      [first, { ...middle, ...skip, issuerChanges }, end]),
+  ]) expect(validWindows(rows as ReferenceWindow[], 3, amount)).toBe(false);
 });

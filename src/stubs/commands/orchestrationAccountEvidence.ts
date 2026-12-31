@@ -71,7 +71,7 @@ export function accountEvidenceFixture(request: Record<string, unknown>, sample:
     }
     const estimate = query.get("responseEstimate");
     if (request.provider === "codex" && (estimate === "single" || estimate === "windows" || estimate === "unused"
-      || estimate === "handover" || estimate === "invalid")) {
+      || estimate === "handover" || estimate === "chain" || estimate === "invalid")) {
       items[0].invoice = null;
       items[0].gatewayUsage.responsesEstimate = estimate === "single" ? { referenceNanoUsd: "0" } : {
         referenceNanoUsd: "1562", referenceWindows: [
@@ -80,6 +80,7 @@ export function accountEvidenceFixture(request: Record<string, unknown>, sample:
             requests: 1, referenceNanoUsd: estimate === "invalid" ? "250" : "251",
             ...(estimate === "unused" || estimate === "handover" ? { afterUnusedRefresh: true as const } : {}),
             ...(estimate === "handover" ? { afterIssuerChange: true as const } : {}),
+            ...(estimate === "chain" ? { afterUnusedRefresh: true as const, issuerChanges: 2 } : {}),
           },
         ],
       };
@@ -98,7 +99,7 @@ export function accountEvidenceFixture(request: Record<string, unknown>, sample:
       };
     }
     const windows = comparison === "windows" || comparison === "unused" || comparison === "handover"
-      || comparison === "badWindows";
+      || comparison === "chain" || comparison === "badWindows";
     const debit = comparison === "higher" || windows ? "1312" : comparison === "equal" ? "1311" : comparison === "lower" ? "0" : null;
     if (request.provider === "codex" && (debit !== null
       || comparison === "priced" || comparison === "unpriced" || comparison === "badPrice")) {
@@ -118,6 +119,7 @@ export function accountEvidenceFixture(request: Record<string, unknown>, sample:
             requests: 1, referenceNanoUsd: comparison === "badWindows" ? "250" : "251",
             ...(comparison === "unused" ? { afterUnusedRefresh: true as const } : {}),
             ...(comparison === "handover" ? { afterIssuerChange: true as const } : {}),
+            ...(comparison === "chain" ? { afterUnusedRefresh: true as const, issuerChanges: 2 } : {}),
           },
         ] } : {}),
       };

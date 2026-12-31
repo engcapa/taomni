@@ -341,3 +341,103 @@ fn r1598_unused_boundary_editions_contribute_one_transition_and_no_cost() {
     source.revoke();
     assert!(rows().finish(&db, 2).is_none());
 }
+
+fn scheduled_turn(include_middle: bool, [a, b, c, d]: [i64; 4]) -> Windows {
+    let mut result = across(a, d);
+    result.0.get_mut(&d).unwrap()[0].version = "signed:fourth:5".into();
+    if include_middle {
+        for (id, key, version, at) in [
+            (b, "middle", "signed:successor:1", 200),
+            (c, "other", "signed:third:7", 250),
+        ] {
+            let mut observed = request(key, 1, at);
+            observed.version = version.into();
+            observed.pinned_at_dispatch = true;
+            result.0.insert(id, vec![observed]);
+        }
+    }
+    result
+}
+
+fn editions(source: &TestCatalog, db: &mut OrchestrationStore) -> [i64; 4] {
+    [
+        source.publish(db, "model", 100, 18),
+        source.successor_price(db, "model", 200, 1, 2),
+        source.scheduled_price(db, "third", 250, 7, 3).unwrap(),
+        source.scheduled_price(db, "fourth", 300, 5, 4).unwrap(),
+    ]
+}
+
+#[test]
+fn r1638_all_transfers_are_counted_once_without_pricing_unused_receipts() {
+    let source = TestCatalog::new();
+    source.schedule();
+    let mut db = OrchestrationStore::open_in_memory("schedule").unwrap();
+    let ids = editions(&source, &mut db);
+    let mut page = json!({});
+    scheduled_turn(true, ids)
+        .finish(&db, 4)
+        .unwrap()
+        .project(&mut page);
+    assert_eq!(
+        page,
+        json!({"referenceNanoUsd":"1170","referenceWindows":[
+            {"requests":1,"referenceNanoUsd":"168"},
+            {"requests":1,"referenceNanoUsd":"251","issuerChanges":1},
+            {"requests":1,"referenceNanoUsd":"334","issuerChanges":1},
+            {"requests":1,"referenceNanoUsd":"417","issuerChanges":1}
+        ]})
+    );
+    scheduled_turn(false, ids)
+        .finish(&db, 2)
+        .unwrap()
+        .project(&mut page);
+    assert_eq!(
+        page,
+        json!({"referenceNanoUsd":"585","referenceWindows":[
+            {"requests":1,"referenceNanoUsd":"168"},
+            {"requests":1,"referenceNanoUsd":"417","afterUnusedRefresh":true,"issuerChanges":3}
+        ]})
+    );
+    let mut mixed = scheduled_turn(true, ids);
+    mixed.0.remove(&ids[1]);
+    mixed.finish(&db, 3).unwrap().project(&mut page);
+    assert_eq!(page["referenceWindows"][1]["issuerChanges"], 2);
+    assert_eq!(page["referenceWindows"][2]["issuerChanges"], 1);
+    assert_eq!(page["referenceNanoUsd"], "919");
+}
+
+#[test]
+fn r1639_reopening_cannot_skip_a_revoked_changed_or_missing_middle_authority() {
+    let source = TestCatalog::new();
+    let config = source.schedule();
+    let temp = tempfile::tempdir().unwrap();
+    let path = temp.path().join("rates.sqlite");
+    let mut db = OrchestrationStore::open(&path, "schedule").unwrap();
+    let ids = editions(&source, &mut db);
+    drop(db);
+    let db = OrchestrationStore::open(&path, "schedule").unwrap();
+    let quote = || scheduled_turn(false, ids).finish(&db, 2);
+    assert_eq!(quote().unwrap().nano, 585);
+    for middle in [1, 2] {
+        let mut revoked = config.clone();
+        revoked["issuers"][middle]["revoked"] = json!(true);
+        source.apply_schedule(&revoked);
+        assert!(quote().is_none());
+    }
+    let mut changed = config.clone();
+    changed["changes"][1]["previousLastSequence"] = json!(2);
+    source.apply_schedule(&changed);
+    assert!(quote().is_none());
+    source.apply_schedule(&config);
+    for id in ids {
+        let mut turn = scheduled_turn(true, ids);
+        turn.0.get_mut(&id).unwrap()[0].pinned_at_dispatch = false;
+        assert!(turn.finish(&db, 4).is_none());
+    }
+    assert_eq!(quote().unwrap().nano, 585);
+    db.conn
+        .execute("DELETE FROM usage_pricing_windows WHERE id=?1", [ids[1]])
+        .unwrap();
+    assert!(quote().is_none());
+}
