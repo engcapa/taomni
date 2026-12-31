@@ -551,6 +551,9 @@ verification:
     reason: Verify English and Simplified Chinese, light and dark themes, font-size endpoints and narrow settings windows.
       Check that labels, original currency, the USD settlement and the held amount remain distinct, with usable focus indicators.
   native:
+  - check: Account evidence requires one stable active binding and login revision
+    method: external
+    reason: On the matching Linux build change the binding or replace an equal-length credential during a read. No turn may be attributed using a partial or changed snapshot. Include empty, exactly 1 MiB and longer seed files. A size check alone must never validate an unsigned login. Do not collect file contents.
   - check: Check protected Linux account-slot ownership and consume the read-only evidence operation
     method: external
     reason: Use an isolated primary QA writer with two provisioned identities at the same provider, a same-account successor,

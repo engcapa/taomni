@@ -9,7 +9,6 @@ use super::provider_private::{
 use serde::{Deserialize, Serialize};
 use std::os::unix::fs::{DirBuilderExt, MetadataExt};
 use std::path::{Path, PathBuf};
-use zeroize::Zeroizing;
 
 const MAX_CREDENTIAL_BYTES: u64 = 1024 * 1024;
 
@@ -136,35 +135,9 @@ fn login_seed(
     Ok(Some((seed, identity)))
 }
 
-fn read_seed(
-    path: &Path,
-    identity: &FileIdentity,
-) -> Result<Zeroizing<Vec<u8>>, OrchestrationError> {
-    use std::{io::Read, os::unix::fs::OpenOptionsExt};
-    let file = std::fs::OpenOptions::new()
-        .read(true)
-        .custom_flags(libc::O_NOFOLLOW | libc::O_NONBLOCK)
-        .open(path)
-        .map_err(|_| unavailable())?;
-    let m = file.metadata().map_err(|_| unavailable())?;
-    if !m.is_file()
-        || m.nlink() != 1
-        || m.uid() != unsafe { libc::geteuid() }
-        || m.mode() & 0o077 != 0
-        || m.dev() != identity.dev
-        || m.ino() != identity.ino
-    {
-        return Err(unavailable());
-    }
-    let mut bytes = Zeroizing::new(Vec::new());
-    file.take(MAX_CREDENTIAL_BYTES + 1)
-        .read_to_end(&mut bytes)
-        .map_err(|_| unavailable())?;
-    if bytes.len() as u64 != identity.bytes || file_identity(path)? != *identity {
-        return Err(unavailable());
-    }
-    Ok(bytes)
-}
+#[path = "provider_home_read.rs"]
+mod snapshot;
+use snapshot::{read_binding, read_seed};
 
 pub(super) struct SignedLogin {
     pub login: super::billing_admission::Login,
@@ -297,10 +270,7 @@ pub(super) fn current_billing_identity(
         Err(_) => return Err(unavailable()),
     }
     private_directory(&dir)?;
-    private_file(&path)?;
-    let active: HomeBinding =
-        serde_json::from_slice(&std::fs::read(path).map_err(|_| unavailable())?)
-            .map_err(|_| unavailable())?;
+    let active = read_binding(&path)?;
     if active.billing.is_none() {
         return Ok(None);
     }
@@ -425,10 +395,7 @@ pub(super) fn prepare_bound(
         for path in [&homes, &bindings, &home] {
             private_directory(path).map_err(|_| missing_context())?;
         }
-        private_file(&binding).map_err(|_| missing_context())?;
-        let actual: HomeBinding =
-            serde_json::from_slice(&std::fs::read(&binding).map_err(|_| missing_context())?)
-                .map_err(|_| missing_context())?;
+        let actual = read_binding(&binding).map_err(|_| missing_context())?;
         if actual != expected {
             return Err(missing_context());
         }
@@ -466,10 +433,11 @@ pub(super) fn prepare_bound(
             ensure_private_directory(&dir)?;
             write_private_file(&dir.join(name), bytes.as_slice())?;
         }
-        write_private_file(
-            &binding,
-            &serde_json::to_vec(&expected).map_err(|_| unavailable())?,
-        )
+        let encoded = serde_json::to_vec(&expected).map_err(|_| unavailable())?;
+        if encoded.len() > snapshot::MAX_BINDING_BYTES {
+            return Err(unavailable());
+        }
+        write_private_file(&binding, &encoded)
     })();
     if initialized.is_err() {
         // The directory was created by this invocation, before any process was
@@ -502,10 +470,7 @@ pub(super) fn remove_terminal_home(
         // resumable context, or copy the known credential/config directories.
         if binding.symlink_metadata().is_ok() {
             private_directory(&bindings)?;
-            private_file(&binding)?;
-            let owner: HomeBinding =
-                serde_json::from_slice(&std::fs::read(&binding).map_err(|_| unavailable())?)
-                    .map_err(|_| unavailable())?;
+            let owner = read_binding(&binding)?;
             // Do not let a transcript collision or an unavailable archive
             // keep the known credential copy around. Never follow a replaced
             // credential parent outside this dispatch.

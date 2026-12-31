@@ -754,6 +754,9 @@ verification:
       byte-safe private references, high precision original currency amounts, keyboard order, visible focus, pending cancellation,
       IME and Vault transitions. Verify that non-Linux native windows retain only supported scopes.
   native:
+  - check: Recheck the scheduled login and original dispatch while the files are changing
+    method: external
+    reason: On Linux exercise the accepted original pair, rotate the login before publication and restore the authorized pair for an independent retry. Verify no replacement receives the prior dispatch or charges. Cover binding growth above 64 KiB, refusal of links and private ownership changes without recording credential values.
   - check: Use the original scheduled successor on a disposable Linux profile and matching binaries
     method: external
     reason: Run native_agent_cross_project_login_rotation_rechecks_the_original_private_documents. Retain source and binary

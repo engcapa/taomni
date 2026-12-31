@@ -415,6 +415,9 @@ verification:
     method: manual
     reason: Review retained screenshot in current window and theme.
   native:
+  - check: Original Linux provider HOME must still belong to the dispatch
+    method: external
+    reason: Use a disposable managed launch and original binding. Resume the same session with an unchanged private file. Exchange that file or exceed 65536 bytes and confirm no process starts and the old context is retained. After proven process exit, check that a rejected binding cannot redirect or remove a different HOME. Retain only redacted outcome, build and lifecycle evidence.
   - check: R87 session ownership and R88 explicit ACP version selection
     method: external
     reason: On an isolated Linux runner change only the private HOME credential before session association and reject attribution. Compare an explicitly configured absolute ACP v2 executable with a missing path and a v1 response. Require two real turns, cancel, reconnect and process exit receipts. Never admit the preview alias.
