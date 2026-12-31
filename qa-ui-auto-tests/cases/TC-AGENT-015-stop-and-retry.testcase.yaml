@@ -128,6 +128,30 @@ steps:
 - assert_disabled: '[data-testid="fleet-retention-apply"]'
 - click: '[data-testid="fleet-retention-cancel"]'
 - assert_not_visible: '[data-testid="fleet-retention-status"]'
+- click: '[data-testid="fleet-retention-preview"]'
+- assert_text:
+    selector: '[data-testid="fleet-retention-impact"]'
+    contains: 'Eligible items: 1'
+- select_option:
+    selector: '[data-testid="fleet-retention-mode"]'
+    value: annual
+- assert_disabled: '[data-testid="fleet-retention-apply"]'
+- click: '[data-testid="fleet-retention-confirm"]'
+- assert_enabled: '[data-testid="fleet-retention-apply"]'
+- click: '[data-testid="fleet-retention-apply"]'
+- assert_text:
+    selector: '[data-testid="fleet-retention-status"]'
+    contains: Retention policy saved
+- click: '[data-testid="fleet-retention-preview"]'
+- assert_text:
+    selector: '[data-testid="fleet-retention-modal"]'
+    contains: Audit 365 days, usage 365 days, content 365 days
+- assert_text:
+    selector: '[data-testid="fleet-retention-impact"]'
+    contains: 'Eligible items: 0'
+- assert_disabled: '[data-testid="fleet-retention-confirm"]'
+- click: '[data-testid="fleet-retention-cancel"]'
+- assert_not_visible: '[data-testid="fleet-retention-modal"]'
 - assert_no_runtime_errors: null
 verification:
   review: reviewed
@@ -237,16 +261,35 @@ verification:
     - {step: 90, expectation: The retained artifact is shown.}
     - {step: 91, expectation: Deletion is disabled without confirmation.}
     - {step: 93, expectation: No success receipt is displayed on cancel.}
-    - {step: 94, expectation: No runtime errors occurred.}
-    results: [88, 89, 90, 91, 93, 94]
+    results: [88, 89, 90, 91, 93]
+  - id: R7
+    requirement: Verify the separate profile-wide policy decision, its receipt and a fresh archive preview.
+    ui_standard: [UI-BTN-01, UI-BTN-04, UI-SEL-01, UI-CHK-01, UI-DLG-04]
+    actions: [94, 96, 98, 100, 102, 106]
+    checkpoints:
+    - {step: 95, expectation: The cancelled transcript remained eligible.}
+    - {step: 97, expectation: Changing the retention period requires a fresh decision.}
+    - {step: 99, expectation: Explicit consent enables the policy change.}
+    - {step: 101, expectation: The profile setting was saved without a deletion receipt.}
+    - {step: 103, expectation: The new policy covers all three categories.}
+    - {step: 104, expectation: The previous transcript no longer qualifies for expiry.}
+    - {step: 105, expectation: An empty batch cannot be confirmed.}
+    - {step: 107, expectation: The archive review is closed.}
+    - {step: 108, expectation: No runtime errors occurred.}
+    results: [95, 97, 99, 101, 103, 104, 105, 107, 108]
   visual:
   - check: Layout, contrast and clipping
     method: manual
     reason: Review the retained screenshot in the selected window and theme.
   native:
+  - check: Owner changes during profile retention review
+    method: external
+    reason: On a disposable archived run, hide the window or revoke the Vault after inspection. Verify old confirmations
+      are dismissed. Interrupt delivery of a submitted receipt and compare the new preview with the actual retained rows,
+      managed transcript and usage cursor before confirming any outcome.
   - check: Managed transcript identity, interrupted staging, cursor retirement and protected files
     method: external
-    reason: Requires a hosted Linux Core run with disposable provider archives and a matching schema v21. Verify changed files and links are preserved.
+    reason: Requires a hosted Linux Core run with disposable provider archives and the matching ORCHESTRATION_SCHEMA_VERSION (currently 43). Verify changed files and links are preserved.
   - check: Only the retired linked checkout may be removed
     method: external
     reason: Record a settled owner, an unrelated offline checkout, branch or content drift, missing owner and an interruption after durable intent. Check the preserved tree OID, the offline registration and refusal to repeat a pending deletion.

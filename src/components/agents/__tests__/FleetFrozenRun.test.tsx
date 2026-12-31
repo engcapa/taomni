@@ -1,6 +1,7 @@
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import type { OrchestrationSubscriptionSnapshot } from "../../../lib/orchestration/ipc";
+import { useVaultStore as vault } from "../../../stores/vaultStore";
 import { useOrchestrationStore as fleet } from "../../../stores/orchestrationStore";
 import { invokeOrchestration, resetOrchestrationStub } from "../../../stubs/commands/orchestration";
 import { AgentsPlatformView } from "../AgentsPlatformView";
@@ -11,12 +12,14 @@ vi.mock("@tauri-apps/api/core", () => ({ invoke }));
 vi.mock("@tauri-apps/api/event", () => ({ listen: vi.fn(async () => () => undefined) }));
 
 beforeEach(() => {
+  vault.setState({ ...vault.getInitialState(), state: "unlocked" }, true);
   resetOrchestrationStub();
   fleet.setState(fleet.getInitialState(), true);
   invoke.mockReset().mockImplementation(invokeOrchestration);
 });
 afterEach(() => {
   cleanup();
+  vault.setState(vault.getInitialState(), true);
   window.history.replaceState({}, "", "/");
 });
 

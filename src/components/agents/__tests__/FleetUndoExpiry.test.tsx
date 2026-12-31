@@ -21,6 +21,7 @@ const endpoint = "orchestration_document_expiry";
 const commands = () => invoke.mock.calls.filter(([cmd]) => cmd === endpoint).map(([, args]) => args.request.command);
 
 beforeEach(() => {
+  vault.setState({ ...vault.getInitialState(), state: "unlocked" }, true);
   window.history.replaceState({}, "", "/?fleetFixture=archived-run&undoCopies=1");
   setLocale("en");
   fleet.setState(fleet.getInitialState(), true);

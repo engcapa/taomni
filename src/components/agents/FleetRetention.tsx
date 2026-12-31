@@ -1,46 +1,21 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useT } from "../../lib/i18n";
 import { orchestrationRequest } from "../../lib/orchestration/ipc";
 import { Button } from "../ui/Button";
 import { Modal } from "../ui/Modal";
 
-type Policy = { auditDays: number; usageDays: number; contentDays: number };
-type Preview = {
-  runId: string;
-  policy: Policy;
-  previewId: string;
-  expiresAtMs: number;
-  items: { id: string; kind: "audit" | "usage" | "message" | "snapshot" | "history" }[];
-  protectedWorktrees: { id: string; artifactRef: string | null }[];
-  protectedSnapshots: number;
-  protectedUsage: number;
-  unverifiedHistory: number;
-  index: "transient";
-  backupsChanged: false;
-  more: boolean;
-};
-type Receipt = { runId: string; mode: "policy" | "apply"; expired: number; policy?: Policy };
-type Props = { runId: string; generation: string };
+import {
+  annual, defaults, kinds, validPreview, validReceipt, type RetentionPreview as Preview, type RetentionReceipt as Receipt,
+} from "../../lib/orchestration/runRetention";
+import { useArchivedOwner, type ArchiveOwner } from "./useArchivedOwner";
 
-const defaults = { auditDays: 90, usageDays: 92, contentDays: 30 };
-const annual = { auditDays: 365, usageDays: 365, contentDays: 365 };
-const kinds = { audit: "retentionAudit", usage: "retentionUsage", message: "retentionMessage", snapshot: "retentionSnapshot", history: "retentionHistory" } as const;
-
-function validPreview(view: Preview | undefined, runId: string): view is Preview {
-  const count = (n: number) => Number.isSafeInteger(n) && n >= 0;
-  return view?.runId === runId && view.backupsChanged === false && view.index === "transient" && typeof view.more === "boolean"
-    && typeof view.previewId === "string" && !!view.previewId && count(view.expiresAtMs) && view.expiresAtMs > Date.now()
-    && count(view.protectedSnapshots) && count(view.protectedUsage) && count(view.unverifiedHistory)
-    && Array.isArray(view.items) && view.items.length <= 100
-    && view.items.every((item) => Object.hasOwn(kinds, item.kind) && /^[0-9a-f]{64}$/.test(item.id))
-    && (!view.items.some((item) => item.kind === "history") || view.items.length === 1)
-    && Array.isArray(view.protectedWorktrees) && view.protectedWorktrees.length <= 100
-    && view.protectedWorktrees.every((item) => typeof item.id === "string" && (item.artifactRef === null || typeof item.artifactRef === "string"))
-    && (Object.keys(defaults) as (keyof Policy)[]).every((key) => count(view.policy[key])
-      && view.policy[key] >= defaults[key] && view.policy[key] <= 3650);
+export function FleetRetention(target: ArchiveOwner) {
+  const owner = useArchivedOwner(target);
+  if (!owner.key) return null;
+  return <Review {...target} key={owner.key} current={owner.current} />;
 }
 
-export function FleetRetention({ runId, generation }: Props) {
+function Review({ runId, generation, current }: ArchiveOwner & { current: () => boolean }) {
   const t = useT();
   const [view, setView] = useState<Preview>();
   const [mode, setMode] = useState("apply");
@@ -49,7 +24,8 @@ export function FleetRetention({ runId, generation }: Props) {
   const [note, setNote] = useState("");
   const pending = useRef(false);
   const live = useRef(false);
-  useEffect(() => {
+  const owned = () => live.current && current();
+  useLayoutEffect(() => {
     live.current = true;
     return () => { live.current = false; };
   }, []);
@@ -64,43 +40,42 @@ export function FleetRetention({ runId, generation }: Props) {
   }, [view, busy, t]);
 
   async function dispatch(review: boolean) {
-    if (pending.current || (!review && (!view || !confirmed))) return;
+    if (!owned() || pending.current || (review && view) || (!review && (!view || !confirmed))) return;
+    let submitted = false;
     pending.current = true;
     setBusy(true);
     setNote("");
     setConfirmed(false);
     try {
+      const requestId = "retention-" + crypto.randomUUID();
       if (review) {
-        const { ok, result } = await orchestrationRequest<Preview>("run.retention", { runId, generation, mode: "preview" });
-        if (!live.current) return;
-        if (!ok || !validPreview(result, runId)) throw new Error();
+        const reply = await orchestrationRequest<Preview>("run.retention", { runId, generation, mode: "preview" }, requestId);
+        if (!owned()) return;
+        if (reply?.ok !== true || reply.requestId !== requestId || !validPreview(reply.result, runId)) throw new Error();
         setMode("apply");
-        setView(result);
+        setView(reply.result);
         return;
       }
-      if (!view || view.expiresAtMs <= Date.now()) throw new Error();
-      const policy = mode === "annual" ? annual : defaults;
-      const action = mode === "apply" ? "apply" : "policy";
-      const { ok, result } = await orchestrationRequest<Receipt>("run.retention", {
-        runId, generation, mode: action, previewId: view.previewId, confirm: true,
-        ...(action === "policy" ? { policy } : {}),
-      });
-      if (!live.current) return;
-      if (!ok || result?.mode !== action || result.runId !== runId
-        || result.expired !== (action === "apply" ? view.items.length : 0)
-        || (action === "policy" && (Object.keys(policy) as (keyof Policy)[]).some((key) => result.policy?.[key] !== policy[key]))) {
-        throw new Error();
-      }
+      if (!validPreview(view, runId) || !["apply", "annual", "default"].includes(mode)
+        || (mode === "apply" && !view.items.length)) throw new Error();
+      const policy = mode === "annual" ? annual : mode === "default" ? defaults : undefined;
+      submitted = true;
+      const reply = await orchestrationRequest<Receipt>("run.retention", {
+        runId, generation, mode: policy ? "policy" : "apply", previewId: view.previewId, confirm: true,
+        ...(policy ? { policy } : {}),
+      }, requestId);
+      if (!owned()) return;
+      if (reply?.ok !== true || reply.requestId !== requestId || !validReceipt(reply.result, view, policy)) throw new Error();
       setView(undefined);
-      setNote(action === "apply" ? t("orchestration.retentionDone", { count: result.expired }) : t("orchestration.retentionSaved"));
+      setNote(policy ? t("orchestration.retentionSaved") : t("orchestration.retentionDone", { count: view.items.length }));
     } catch {
-      if (live.current) {
+      if (owned()) {
         setView(undefined);
-        setNote(t("orchestration.retentionFailed"));
+        setNote(t(submitted ? "orchestration.retentionUnknown" : "orchestration.retentionFailed"));
       }
     } finally {
       pending.current = false;
-      if (live.current) setBusy(false);
+      if (owned()) setBusy(false);
     }
   }
 
