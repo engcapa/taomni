@@ -19,10 +19,19 @@ use taomni_egress_forwarder::Route;
 use taomni_plugin_api::{ErrorCode, RpcError};
 use url::Url;
 use uuid::Uuid;
+mod installed;
 mod job;
+pub use installed::serve_installed;
 pub use job::{Channels, Job};
 
+#[cfg_attr(test, track_caller)]
 fn failed() -> io::Error {
+    #[cfg(test)]
+    return io::Error::other(format!(
+        "windows-browser-admission at {}",
+        std::panic::Location::caller()
+    ));
+    #[cfg(not(test))]
     io::Error::other("windows-browser-admission")
 }
 
@@ -31,6 +40,12 @@ fn failed() -> io::Error {
 pub trait Supervisor: Send + Sync {
     fn current(&self, generation: Uuid) -> bool;
     fn application(&self) -> AppPolicy<'_>;
+    fn permits(&self, _network: &Network) -> bool {
+        true
+    }
+    fn egress(&self, route: &Route<'_>, _destination: &Url) -> io::Result<Egress> {
+        Egress::start(route).map_err(|_| failed())
+    }
     /// Only return after admission of the pinned 158 browser, D3D11 GPU,
     /// storage and isolated standard AppContainer network process. Leave
     /// the browser waiting for the final G reply. No URL travels on argv.
@@ -81,7 +96,11 @@ impl EngineLease for Lease {
     }
     fn terminate_and_wait(&mut self) -> io::Result<()> {
         self.job.finish()?;
-        self.observer.verify_exit(self.job.exit_code()?)
+        self.observer.verify_exit(self.job.exit_code()?)?;
+        if matches!(&self.egress, Egress::Relay(proxy) if proxy.denied_origin()) {
+            return Err(io::Error::other("browser-unexpected-egress"));
+        }
+        Ok(())
     }
 }
 
@@ -129,6 +148,9 @@ impl Platform for Windows {
     }
 
     fn route(&self, network: &Network) -> Result<&'static str, RpcError> {
+        if !self.0.permits(network) {
+            return Err(RpcError::from_code(ErrorCode::PermissionDenied));
+        }
         match egress::resolve(network, || self.0.application()) {
             Ok(Route::Direct) => Ok("direct"),
             Ok(Route::Proxy { .. }) => Ok("proxy"),
@@ -145,7 +167,8 @@ impl Platform for Windows {
     ) -> io::Result<(Driver, Box<dyn EngineLease>)> {
         let root_cache = context.root();
         let identity_cache = context.cache();
-        if !self.current(owner.generation)
+        if !self.0.permits(network)
+            || !self.current(owner.generation)
             || crate::profile::web(destination.as_str()).is_err()
             || !root_cache.is_absolute()
             || identity_cache
@@ -156,7 +179,7 @@ impl Platform for Windows {
         let root_cache = job::local_name(root_cache)?;
         let identity_cache = identity_cache.map(job::local_name).transpose()?;
         let route = egress::resolve(network, || self.0.application()).map_err(|_| failed())?;
-        let egress = Egress::start(&route).map_err(|_| failed())?;
+        let egress = self.0.egress(&route, destination)?;
         let relay_port = match &egress {
             Egress::Direct => None,
             Egress::Relay(forwarder) => Some(forwarder.addr().port()),

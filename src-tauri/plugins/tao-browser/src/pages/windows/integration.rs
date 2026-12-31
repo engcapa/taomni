@@ -237,17 +237,19 @@ fn process_loss_disconnects_both_pages_and_only_explicit_reopen_gets_a_fresh_job
         .unwrap();
     let mut first = attach(&mut session, 1);
     let mut second = attach(&mut session, 2);
+    let marker = session.store.data_path().join(".cef-owner");
+    assert!(marker.is_file());
     visible(&mut second);
     wait_stopped(&mut session, false);
     assert!(first.read().is_err());
     assert!(second.read().is_err());
     assert_eq!(fixture.launches.load(Ordering::Acquire), 1);
     assert_eq!(*fixture.exits.lock().unwrap(), [73]);
+    assert!(!marker.exists());
     close_after_paint(&mut session, true);
     assert_eq!(fixture.launches.load(Ordering::Acquire), 2);
     assert_eq!(*fixture.exits.lock().unwrap(), [73, 0]);
-    let marker = session.store.data_path().join(".cef-owner");
-    assert!(marker.is_file());
+    assert!(!marker.exists());
     drop(session);
     assert!(!marker.exists());
 }

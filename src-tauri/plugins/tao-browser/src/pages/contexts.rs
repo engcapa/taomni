@@ -10,7 +10,7 @@ use std::{
     io::{self, Write},
     path::{Path, PathBuf},
     sync::{
-        Arc,
+        Arc, Weak,
         atomic::{AtomicBool, Ordering},
     },
 };
@@ -77,6 +77,25 @@ fn directory(parent: &Path, name: &str) -> io::Result<PathBuf> {
     Ok(path)
 }
 
+// The idle SDK host may be terminated without unwinding. Only page workers
+// should keep the owner marker alive. A dead weak reference by itself is
+// never proof that the previous engine was reaped.
+pub(super) struct Ticket {
+    root: Weak<Root>,
+    released: Arc<AtomicBool>,
+}
+
+impl Ticket {
+    pub(super) fn available(&self) -> bool {
+        self.root.upgrade().is_some_and(|root| root.available())
+            || self.released.load(Ordering::Acquire)
+    }
+
+    pub(super) fn active(&self) -> Option<Arc<Root>> {
+        self.root.upgrade()
+    }
+}
+
 pub(super) struct Root {
     parent: PathBuf,
     path: PathBuf,
@@ -86,6 +105,7 @@ pub(super) struct Root {
     host: Uuid,
     generation: Uuid,
     uncertain: AtomicBool,
+    released: Arc<AtomicBool>,
     pub(super) pool: Arc<super::connected::Pool>,
 }
 
@@ -121,8 +141,16 @@ impl Root {
             host: owner.host,
             generation: owner.generation,
             uncertain: AtomicBool::new(false),
+            released: Arc::default(),
             pool: Arc::default(),
         }))
+    }
+
+    pub(super) fn ticket(self: &Arc<Self>) -> Ticket {
+        Ticket {
+            root: Arc::downgrade(self),
+            released: self.released.clone(),
+        }
     }
 
     fn marker_intact(&self) -> bool {
@@ -166,8 +194,11 @@ impl Root {
 
 impl Drop for Root {
     fn drop(&mut self) {
-        if !self.uncertain.load(Ordering::Acquire) && self.marker_intact() {
-            let _ = fs::remove_file(&self.marker);
+        if !self.uncertain.load(Ordering::Acquire)
+            && self.marker_intact()
+            && fs::remove_file(&self.marker).is_ok()
+        {
+            self.released.store(true, Ordering::Release);
         }
     }
 }
