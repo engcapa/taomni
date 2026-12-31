@@ -3,6 +3,7 @@
 //! path, executes a formula or sends the package to an extension.
 mod book;
 mod cells;
+pub(crate) mod csv;
 mod package;
 pub(crate) use package::inventory::checked_inventory;
 #[cfg(test)]

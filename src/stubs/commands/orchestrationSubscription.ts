@@ -189,7 +189,8 @@ export function subscriptionFixture(
     && (t.state === "running" || ((approvalDelivery || navigateHeaders || discoverHeaders || publicScores) && t.id === "T-142"))).length;
   const snapshot: OrchestrationSubscriptionSnapshot = {
     subscriptionId: `sub-browser-${Date.now()}`,
-    ...(fixture === "personal-mail" || fixture === "personal-ocr" || fixture === "private-voice" || fixture === "owner-workbook" || fixture === "owner-word-table" || fixture === "wsl-list" ? { windowLabel: "main" } : {}),
+    ...(fixture === "personal-mail" || fixture === "personal-ocr" || fixture === "private-voice" || fixture === "owner-workbook" || fixture === "owner-word-table"
+      || fixture === "owner-csv" || fixture === "wsl-list" ? { windowLabel: "main" } : {}),
     // Explicit browser-only renderer fixture. It does not simulate actual
     // provider dispatch or mobile authority.
     ...((recovery || job || databaseReview || fixture === "history-index" || fixture === "checkpoint-quota" || fixture === "run-tools" || fixture === "frozen-run" || fixture === "acp-peer" || textOnly || ptyReview)
@@ -449,6 +450,7 @@ export function subscriptionFixture(
       personalRegion: fixture === "personal-ocr",
       ownerWorkbook: fixture === "owner-workbook",
       ownerWordTable: fixture === "owner-word-table",
+      ownerCsvRange: fixture === "owner-csv",
       personalVoice: fixture === "private-voice",
       wslInventory: fixture === "wsl-list",
       ...(debug ? { debugCStep: true, debugCSteps: new URLSearchParams(location.search).get("series") === "1" } : language ? { publicHeader: new URLSearchParams(window.location.search).get("header") === "1",

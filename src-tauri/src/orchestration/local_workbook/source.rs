@@ -73,10 +73,20 @@ pub(super) struct Source {
     pub kind: Format,
     pub sheets: Vec<viewer::Sheet>,
     pub tables: Vec<viewer::word::Table>,
+    pub layout: Option<viewer::csv::Layout>,
 }
 
 pub(super) type Snapshot = (Object, Zeroizing<Vec<u8>>, String);
 pub(super) fn observe(profile: &Path, path: &Path, live: &dyn Fn() -> bool) -> Result<Snapshot> {
+    observe_bounded(profile, path, live, viewer::MAX_FILE)
+}
+
+fn observe_bounded(
+    profile: &Path,
+    path: &Path,
+    live: &dyn Fn() -> bool,
+    limit: usize,
+) -> Result<Snapshot> {
     let root = path.parent().ok_or_else(denied)?;
     picker_input::validate_root(root, profile).map_err(|_| denied())?;
     let fold = |p: &Path| -> Result<PathBuf> {
@@ -92,6 +102,9 @@ pub(super) fn observe(profile: &Path, path: &Path, live: &dyn Fn() -> bool) -> R
     }
     let input = picker_input::input(root, path).map_err(|_| denied())?;
     let before = stamp(root, &input.file)?;
+    if before.size > limit as u64 {
+        return Err(denied());
+    }
     let mut reader = &input.file;
     let mut raw = Zeroizing::new(vec![0u8; before.size as usize]);
     for chunk in raw.chunks_mut(32768) {
@@ -121,6 +134,13 @@ pub(super) fn unchanged(path: &Path, object: &Object) -> Result<()> {
         return Err(denied());
     }
     Ok(())
+}
+
+fn limit(kind: Format) -> usize {
+    match kind {
+        Format::Csv => viewer::csv::LIMIT,
+        Format::WordTable | Format::Workbook => viewer::MAX_FILE,
+    }
 }
 
 impl Source {
@@ -156,18 +176,25 @@ impl Source {
         {
             return Err(denied());
         }
-        let (object, bytes, digest) = observe(profile, &path, live)?;
+        let (object, bytes, digest) = observe_bounded(profile, &path, live, limit(kind))?;
         if qa && (object.size, digest.as_str()) != kind.sample() {
             return Err(denied());
         }
-        let (sheets, tables) = match kind {
+        let (sheets, tables, layout) = match kind {
             Format::Workbook => (
                 viewer::inspect(&bytes, live).map_err(|_| denied())?,
                 Vec::new(),
+                None,
             ),
             Format::WordTable => (
                 Vec::new(),
                 viewer::word::inspect(&bytes, live).map_err(|_| denied())?,
+                None,
+            ),
+            Format::Csv => (
+                Vec::new(),
+                Vec::new(),
+                Some(viewer::csv::inspect(&bytes, live).map_err(|_| denied())?),
             ),
         };
         if sheets.iter().any(|sheet| !permitted(&sheet.name, epoch)) {
@@ -181,6 +208,7 @@ impl Source {
             kind,
             sheets,
             tables,
+            layout,
         })
     }
 
@@ -199,7 +227,7 @@ impl Source {
         profile: &Path,
         live: &dyn Fn() -> bool,
     ) -> Result<Zeroizing<Vec<u8>>> {
-        let (actual, bytes, digest) = observe(profile, &self.path, live)?;
+        let (actual, bytes, digest) = observe_bounded(profile, &self.path, live, limit(self.kind))?;
         if actual != self.object || digest != self.digest {
             return Err(denied());
         }
@@ -209,6 +237,19 @@ impl Source {
     pub(super) fn owner_range(&self, index: u32, reference: String) -> Result<OwnerDecision> {
         match self.kind {
             Format::Workbook => self.range(index, reference).map(Into::into),
+            Format::Csv => {
+                let area = viewer::Area::parse(&reference).map_err(|_| denied())?;
+                let layout = self
+                    .layout
+                    .filter(|l| index == 1 && l.fits(area))
+                    .ok_or_else(denied)?;
+                Ok(OwnerDecision {
+                    id: fresh(),
+                    grid: Grid::Csv(layout),
+                    area,
+                    reference,
+                })
+            }
             Format::WordTable => {
                 let area = viewer::Area::parse(&reference).map_err(|_| denied())?;
                 let table = self
@@ -231,6 +272,9 @@ impl Source {
         viewer::Area::parse(&d.reference).is_ok_and(|area| area == d.area)
             && match (&d.grid, self.kind) {
                 (Grid::Worksheet(sheet), Format::Workbook) => self.sheets.contains(sheet),
+                (Grid::Csv(layout), Format::Csv) => {
+                    self.layout == Some(*layout) && layout.fits(d.area)
+                }
                 (Grid::WordTable(table), Format::WordTable) => {
                     self.tables.contains(table) && table.fits(d.area)
                 }

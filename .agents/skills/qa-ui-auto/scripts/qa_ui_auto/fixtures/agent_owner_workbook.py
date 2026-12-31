@@ -10,6 +10,15 @@ CASE = "TC-AGENT-169"
 DIGEST = "a90c23459760adafb951109ce2d94fa9bd21ab758d6e86e39f2bed7ca6bbee5f"
 WORD_CASE = "TC-AGENT-218"
 WORD_DIGEST = "35c10a4762e536a56fb0c6d031b28ab7a9698b24faaea65600bb83c0b622fef8"
+CSV_CASE = "TC-AGENT-316"
+CSV_DIGEST = "5cc5014dae3105ab73a9a35499c0317762fa5f0705f73130b06d6e27c220c297"
+# Encode explicit CRLF and a single leading UTF-8 BOM on every platform.
+CSV_DATA = (
+    '\ufeffRegion,Plan,Count,Flag\r\n'
+    'North,"Red, blue",07,\r\n'
+    'South,"Say ""Hi""",南方,OK\r\n'
+    'West,Orchard,43,Beta\r\n'
+).encode("utf-8")
 
 
 class Sample(NamedTuple):
@@ -23,15 +32,19 @@ class Sample(NamedTuple):
 SAMPLES = {
     CASE: Sample("agent-owner-workbook", "quarterly.xlsx", 7115, DIGEST, "agent_workbook_digest"),
     WORD_CASE: Sample("agent-owner-word-table", "planning-notes.docx", 37997, WORD_DIGEST, "agent_word_table_digest"),
+    CSV_CASE: Sample("agent-owner-csv", "orchard.csv", 102, CSV_DIGEST, "agent_csv_digest"),
 }
 
 
 def setup(ctx):
     sample = SAMPLES.get(ctx.case_id)
     if not sample:
-        raise RuntimeError(f"The private file fixture belongs to {CASE} and {WORD_CASE}")
-    source = Path(__file__).resolve().parents[6] / "qa-ui-auto-tests/fixtures/taoffice" / sample.filename
-    data = source.read_bytes()
+        raise RuntimeError(f"The private file fixture belongs to {CASE}, {WORD_CASE} and {CSV_CASE}")
+    if ctx.case_id == CSV_CASE:
+        data = CSV_DATA
+    else:
+        source = Path(__file__).resolve().parents[6] / "qa-ui-auto-tests/fixtures/taoffice" / sample.filename
+        data = source.read_bytes()
     if len(data) != sample.size or hashlib.sha256(data).hexdigest() != sample.digest:
         raise RuntimeError("Unexpected private file fixture")
     ctx.values[sample.key] = sample.digest
@@ -45,19 +58,24 @@ def setup(ctx):
              if "NEWMOB_CACHE_DIR" in isolation else Path(isolation["XDG_CACHE_HOME"]))
     folder = cache / sample.folder
     folder.mkdir(mode=0o700, parents=True, exist_ok=False)
+    if folder.resolve() != folder:
+        raise RuntimeError("Unexpected redirected private fixture directory")
+    started_folder = folder.stat()
     path = folder / sample.filename
     flags = os.O_CREAT | os.O_EXCL | os.O_WRONLY | getattr(os, "O_BINARY", 0)
     with os.fdopen(os.open(path, flags, 0o600), "wb") as f:
         f.write(data)
-    ctx.agent_workbook_file = (path, path.stat(), sample)
+    ctx.agent_workbook_file = (path, path.stat(), sample, started_folder)
 
 
 def teardown(ctx):
     item = getattr(ctx, "agent_workbook_file", None)
     if not item:
         return
-    path, started, sample = item
+    path, started, sample, started_folder = item
     if (SAMPLES.get(ctx.case_id) != sample or path.is_symlink() or path.parent.is_symlink()
+            or path.resolve() != path or not os.path.samestat(path.parent.stat(), started_folder)
+            or list(path.parent.iterdir()) != [path]
             or not os.path.samestat(path.stat(), started) or path.stat().st_nlink != 1
             or path.stat().st_size != sample.size or hashlib.sha256(path.read_bytes()).hexdigest() != sample.digest):
         raise RuntimeError("The original private file did not survive unchanged")

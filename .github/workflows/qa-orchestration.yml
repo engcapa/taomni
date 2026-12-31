@@ -600,7 +600,7 @@ jobs:
           cargo test --locked --lib native_agent_restore_completes_the_reviewed_tree_after_losing_only_the_intent -- --ignored --test-threads=1 2>&1 | tee ../evidence/agent-resume-restore.log
           grep -F 'native_agent_restore_completes_the_reviewed_tree_after_losing_only_the_intent ... ok' ../evidence/agent-resume-restore.log
           grep -F 'test result: ok. 1 passed; 0 failed; 0 ignored' ../evidence/agent-resume-restore.log
-          cargo test --locked --lib -- orchestration r291_ r306_ r391_ r396_ r491_ r516_ r546_ r566_ r576_ r596_ r661_ r836_ r626_ r651_ r681_ r691_ r706_ r711_ r746_ r756_ r786_ r816_ r876_ r911_ r936_ r961_ r1051_ r1136_ r1141_ r1146_ r1186_ r1231_ r1321_ r1326_ r1401_ --test-threads=1 --show-output \
+          cargo test --locked --lib -- orchestration r291_ r306_ r391_ r396_ r491_ r516_ r546_ r566_ r576_ r596_ r661_ r836_ r626_ r651_ r681_ r691_ r706_ r711_ r746_ r756_ r786_ r816_ r876_ r911_ r936_ r961_ r1051_ r1136_ r1141_ r1146_ r1186_ r1231_ r1321_ r1326_ r1401_ r1426_ --test-threads=1 --show-output \
             2>&1 | tee ../evidence/unit-regressions.log
           python tests/fixtures/test_orchestration_receipts.py
           python tests/fixtures/orchestration_receipts.py ../evidence/unit-regressions.log
@@ -660,12 +660,17 @@ jobs:
             grep -F "test $scenario ... ok" "$logfile"
             grep -E 'test result: ok\. 1 passed; 0 failed; 0 ignored' "$logfile"
           done
-      - name: Recheck DOCX table file identity after link and parent changes
+      - name: Recheck DOCX and CSV file identity after link and parent changes
         working-directory: src-tauri
         run: |
           set -eo pipefail
           scenario="orchestration::local_workbook::word_tests::orchestration_native_word_table_rejects_aliases_and_same_content_parent_replacement"
           logfile="../evidence/word-table-identity.log"
+          timeout 5m cargo test --locked --lib "$scenario" -- --exact --ignored --show-output --test-threads=1 2>&1 | tee "$logfile"
+          grep -Fx "test $scenario ... ok" "$logfile"
+          grep -E '^test result: ok\. 1 passed; 0 failed; 0 ignored;' "$logfile"
+          scenario="orchestration::local_workbook::csv_tests::orchestration_native_owner_csv_rejects_aliases_replacements_and_unselected_edits"
+          logfile="../evidence/csv-owner-identity.log"
           timeout 5m cargo test --locked --lib "$scenario" -- --exact --ignored --show-output --test-threads=1 2>&1 | tee "$logfile"
           grep -Fx "test $scenario ... ok" "$logfile"
           grep -E '^test result: ok\. 1 passed; 0 failed; 0 ignored;' "$logfile"

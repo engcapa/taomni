@@ -22,7 +22,7 @@ interface Source {
   disabled: boolean;
 }
 interface Flow<F, R> {
-  capability: "viewer.ownerWorkbook" | "viewer.ownerWordTable";
+  capability: "viewer.ownerWorkbook" | "viewer.ownerWordTable" | "viewer.ownerCsvRange";
   choose: (job: Owner) => Promise<F | null>;
   clear: (job: Owner, review?: string) => Promise<void>;
   check: (job: Owner, file: F, decision?: R, shown?: boolean) => Promise<void>;
@@ -31,7 +31,7 @@ interface Flow<F, R> {
 }
 type Reason = "failed" | "expired" | "cancelled";
 
-// Both desktop-only file readers bind every asynchronous continuation and
+// Desktop-only file readers bind every asynchronous continuation and
 // dialog to one main renderer, one Vault epoch and one live subscription.
 export function useOwnerFileReview<F extends FileInfo, R>(
   { generation, subscriptionId, epoch, disabled }: Source,
@@ -82,7 +82,7 @@ export function useOwnerFileReview<F extends FileInfo, R>(
 
   useLayoutEffect(() => cancel, []);
   useLayoutEffect(() => {
-    if (stage === "input") selector.current?.focus();
+    if (stage === "input") (selector.current ?? field.current)?.focus();
     if (stage === "reading") stop.current?.focus();
     if (stage === "visible") clear.current?.focus();
     if (!stage && back.current && !disabled) {

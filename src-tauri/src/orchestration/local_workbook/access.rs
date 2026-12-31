@@ -11,18 +11,21 @@ use taomni_plugin_services::{CoreOperationPermit, OperationKind};
 
 pub(super) const ACTION: &str = "viewer.read_xlsx";
 pub(super) const WORD: &str = "viewer.read_docx_table";
+pub(super) const CSV: &str = "viewer.read_csv_range";
 
 impl Format {
     fn action(self) -> &'static str {
         match self {
             Self::Workbook => ACTION,
             Self::WordTable => WORD,
+            Self::Csv => CSV,
         }
     }
     fn policy(self) -> &'static str {
         match self {
             Self::Workbook => "viewer.owner.workbook.v1",
             Self::WordTable => "viewer.owner.word_table.v1",
+            Self::Csv => "viewer.owner.csv_range.v1",
         }
     }
 }

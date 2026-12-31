@@ -201,6 +201,7 @@ export interface OrchestrationSubscriptionSnapshot {
     personalRegion?: boolean;
     ownerWorkbook?: boolean;
     ownerWordTable?: boolean;
+    ownerCsvRange?: boolean;
     personalVoice?: boolean;
     wslInventory?: boolean;
     sshHealth?: boolean;

@@ -327,6 +327,7 @@ pub(super) fn dispatch_has_public_code_egress(
                     | "voice.transcribe"
                     | "viewer.read_xlsx"
                     | "viewer.read_docx_table"
+                    | "viewer.read_csv_range"
             ) {
                 let owner =
                     AuthenticatedPrincipal::desktop_human("main", principal.authenticated_at_ms);

@@ -22,6 +22,8 @@ use tokio_util::sync::CancellationToken;
 use uuid::Uuid;
 
 mod access;
+#[cfg(test)]
+mod csv_tests;
 mod format;
 pub(super) mod public_archive;
 use format::Format;
@@ -92,6 +94,10 @@ enum Command {
         table: u32,
         range: String,
     },
+    ReviewCsv {
+        review: String,
+        range: String,
+    },
     Read {
         review: String,
         decision: String,
@@ -138,6 +144,7 @@ impl Job {
             match t.kind {
                 Format::Workbook => metadata["sheets"] = json!(file.sheets),
                 Format::WordTable => metadata["tables"] = json!(file.tables),
+                Format::Csv => metadata["layout"] = json!(file.layout.ok_or_else(denied)?),
             }
             Ok(metadata)
         })
@@ -245,6 +252,7 @@ fn qa_sample(
     let path = cache()?.join(match kind {
         Format::Workbook => "agent-owner-workbook/quarterly.xlsx",
         Format::WordTable => "agent-owner-word-table/planning-notes.docx",
+        Format::Csv => "agent-owner-csv/orchard.csv",
     });
     path.is_file().then_some(Selection::Sample(path))
 }
@@ -325,6 +333,7 @@ pub(crate) async fn execute(
         let id = match &command {
             Command::Review { review, .. }
             | Command::ReviewTable { review, .. }
+            | Command::ReviewCsv { review, .. }
             | Command::Read { review, .. }
             | Command::Reveal { review, .. }
             | Command::Check { review } => review,
@@ -337,6 +346,7 @@ pub(crate) async fn execute(
         let reply = match command {
             Command::Review { sheet, range, .. } => job.review(sheet, range),
             Command::ReviewTable { table, range, .. } => job.review(table, range),
+            Command::ReviewCsv { range, .. } => job.review(1, range),
             Command::Read {
                 decision,
                 confirmed,

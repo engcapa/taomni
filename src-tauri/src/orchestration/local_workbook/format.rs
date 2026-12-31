@@ -9,14 +9,21 @@ pub(super) enum Format {
     #[default]
     Workbook,
     WordTable,
+    Csv,
 }
 impl Format {
     pub(super) fn accepts(self, command: &Command) -> Result<()> {
-        if matches!(
-            (self, command),
-            (Self::Workbook, Command::ReviewTable { .. })
-                | (Self::WordTable, Command::Review { .. })
-        ) {
+        let compatible = match command {
+            Command::Review { .. } => self == Self::Workbook,
+            Command::ReviewTable { .. } => self == Self::WordTable,
+            Command::ReviewCsv { .. } => self == Self::Csv,
+            Command::Choose {}
+            | Command::Read { .. }
+            | Command::Reveal { .. }
+            | Command::Check { .. }
+            | Command::Clear { .. } => true,
+        };
+        if !compatible {
             return Err(denied());
         }
         Ok(())
@@ -26,6 +33,7 @@ impl Format {
         match self {
             Self::Workbook => ".xlsx",
             Self::WordTable => ".docx",
+            Self::Csv => ".csv",
         }
     }
 
@@ -39,12 +47,18 @@ impl Format {
                 37997,
                 "35c10a4762e536a56fb0c6d031b28ab7a9698b24faaea65600bb83c0b622fef8",
             ),
+            Self::Csv => (
+                102,
+                "5cc5014dae3105ab73a9a35499c0317762fa5f0705f73130b06d6e27c220c297",
+            ),
         }
     }
 
     pub(super) fn mark(self, mut reply: Value) -> Value {
         if self == Self::WordTable {
             reply["kind"] = json!("wordTable");
+        } else if self == Self::Csv {
+            reply["kind"] = json!("csv");
         }
         reply
     }
@@ -56,7 +70,10 @@ impl Format {
         {
             return Err(denied());
         }
-        if self == Self::WordTable {
+        if self == Self::Csv {
+            check_csv(cells)?;
+        }
+        if matches!(self, Self::WordTable | Self::Csv) {
             // Plain text only. Check whole runs and neighboring cells after
             // removing whitespace so split credentials cannot pass by halves.
             let mut previous = Zeroizing::new(String::new());
@@ -87,4 +104,39 @@ impl Format {
         }
         Ok(())
     }
+}
+
+// Check all approved fragments together to catch multi-cell markers even
+// when interleaved with blank cells. Never retain the combined string.
+fn check_csv(cells: &[viewer::Cell]) -> Result<()> {
+    use std::sync::LazyLock;
+    static PRIVATE: LazyLock<regex::Regex> = LazyLock::new(|| {
+        regex::Regex::new(
+            r"(?i)(?:api|private|access)key|pass(?:word|phrase|code)|credential|token|bearer|secret|密码|验证码|口令|密钥|令牌|[0-9]{8}|_x[0-9a-f]{4}_",
+        ).expect("constant CSV exclusions")
+    });
+    let mut joined = Zeroizing::new(String::with_capacity(16384));
+    for cell in cells {
+        if !viewer::csv::literal(&cell.value)
+            || !matches!(
+                (cell.kind, cell.value.is_empty()),
+                (viewer::Kind::Text, false) | (viewer::Kind::Blank, true)
+            )
+            || joined.len() + cell.value.len() > 16384
+        {
+            return Err(denied());
+        }
+        joined.extend(
+            cell.value
+                .chars()
+                .filter(|c| !matches!(*c, ' ' | '-' | '_')),
+        );
+        if PRIVATE.is_match(&cell.value) {
+            return Err(denied());
+        }
+    }
+    if PRIVATE.is_match(&joined) {
+        return Err(denied());
+    }
+    Ok(())
 }

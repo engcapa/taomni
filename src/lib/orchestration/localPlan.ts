@@ -93,6 +93,7 @@ export function localCapabilities(
     && item !== includeGraph && item !== selectedDirectory && item !== publicArchive && item !== publicWordTable && item !== publicCells && item !== workbookDifferences && item !== publicProfile && item !== publicProfiles
     && item !== publicDirectory && item !== "viewer.ownerWorkbook"
     && item !== "viewer.ownerWordTable"
+    && item !== "viewer.ownerCsvRange"
     && item !== "voice.ownerTranscribe" && item !== "lsp.publicHeader" && item !== "lsp.publicHeaders" && item !== headerNavigation
     && item !== headerDiscovery && item !== headerRename
     && item !== "personal.calendar" && item !== "wsl.list" && item !== "ocr.recognize"
@@ -114,6 +115,7 @@ export function localCapabilities(
     && list.includes("lsp.publicHeaders") && list.includes("lsp.publicHeader")) list.push(headerDiscovery);
   if (label === "main" && settings.ownerWorkbook === true) list.push("viewer.ownerWorkbook");
   if (label === "main" && settings.ownerWordTable === true) list.push("viewer.ownerWordTable");
+  if (label === "main" && settings.ownerCsvRange === true) list.push("viewer.ownerCsvRange");
   if (label === "main" && settings.personalVoice === true) list.push("voice.ownerTranscribe");
   if (label === "main" && settings.personalOcr === true) {
     list.push("ocr.recognize");

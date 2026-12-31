@@ -11,6 +11,7 @@ import { archiveEN, archiveZHCN } from "./orchestrationArchive";
 import { workbookDifferencesEN, workbookDifferencesZHCN } from "./orchestrationWorkbookDifferences";
 import { taskNoticeEN, taskNoticeZHCN } from "./orchestrationTaskNotice";
 import { wordTableEN, wordTableZHCN } from "./orchestrationWordTable";
+import { csvRangeEN, csvRangeZHCN } from "./orchestrationCsvRange";
 
 export const safetyEN = {
   ...rotatingCopiesEN,
@@ -26,6 +27,7 @@ export const safetyEN = {
   ...workbookDifferencesEN,
   ...taskNoticeEN,
   ...wordTableEN,
+  ...csvRangeEN,
   stageGroupPhase: "Several staged databases allow read access",
   stageGroupScope: "For a direct Windows restore with the original committed Agent journal, no restore_intent.json and two or three remaining staged primaries. This guide never opens files. The offline CLI can only make one selected primary private per decision.",
   stageGroupStop: "Close all instances and preserve the originals. Stop for any unexpected change, unexplained removal, writable or unknown history, or sharing outside the listed primaries. Do not rebuild a missing file or derive evidence from current files.",
@@ -391,6 +393,7 @@ export const safetyZHCN: typeof safetyEN = {
   ...workbookDifferencesZHCN,
   ...taskNoticeZHCN,
   ...wordTableZHCN,
+  ...csvRangeZHCN,
   stageGroupPhase: "多份暂存主库存在只读共享",
   stageGroupScope: "仅适用于 Windows 直接还原，原 Agent 日志已提交，restore_intent.json 已移除，且剩余两到三份原暂存主库。说明页不会打开文件。离线 CLI 每次只能将选中的一份主库收紧为私有。",
   stageGroupStop: "关闭所有实例并保留原件。若有意外变动、移除原因不明、曾允许他人写入、权限历史不明，或所列主库之外有共享，请停止。请勿重建缺失文件或用现场文件补造记录。",

@@ -1,0 +1,714 @@
+id: TC-AGENT-316
+title: Read one CSV rectangle privately in the main window
+description: Choose the digest-pinned orchard.csv sample with an unlocked Vault. Verify the source-only stage, exact A1
+  selection, explicit private release, cancellation and clearing. Native uses the isolated QA picker replacement with
+  real Core file checks and IPC. Browser exercises renderer behavior only.
+modes:
+- browser
+- native
+covers:
+- F-WS-6
+fixtures:
+- reset_db
+- agent_owner_workbook
+tags:
+- p0
+- agents
+- regression
+- native-boundary
+timeout_sec: 270
+steps:
+- open: ${cfg.app.base_url}/?fleetFixture=owner-csv
+- wait_for: '[data-testid="welcome-panel"]'
+- click: '[data-testid="language-switcher"]'
+- click: '[data-testid="language-option-en"]'
+- click: '[data-testid="ribbon-settings"]'
+- fill:
+    selector: '[data-testid="settings-search-input"]'
+    value: vault
+- wait_for: '[data-testid="vault-init-button"]'
+- click: '[data-testid="vault-init-button"]'
+- wait_for: '[data-testid="vault-setup-dialog"]'
+- vault_first_run: qa-agent-316
+- wait_for: '[data-testid="vault-lock-button"]'
+- click: '[data-testid="nav-mode-home"]'
+- click: '[data-testid="home-open-agents"]'
+- wait_for: '[data-testid="fleet-settings-btn"]:enabled'
+- click: '[data-testid="fleet-settings-btn"]'
+- wait_for: '[data-testid="fleet-settings-modal"]'
+- wait_for: '[data-testid="fleet-csv-choose"]:enabled'
+- assert_text:
+    selector: '[data-testid="fleet-csv-scope"]'
+    contains: Workers, models and plugins receive nothing
+- press:
+    selector: '[data-testid="fleet-csv-choose"]'
+    key: Space
+- wait_for: '[data-testid="fleet-csv-source"]'
+- assert_text_equals:
+    selector: '[data-testid="fleet-csv-source"] p:first-child'
+    equals: orchard.csv · 102 bytes · SHA-256 ${fixture.agent_csv_digest}
+- assert_text_equals:
+    selector: '[data-testid="fleet-csv-layout"]'
+    equals: 4 rows × 4 columns · UTF-8 with BOM · CRLF
+- assert_not_visible: '[data-testid="fleet-csv-result"]'
+- assert_not_visible: '[data-testid="fleet-csv-cells"]'
+- assert_disabled: '[data-testid="fleet-csv-choose"]'
+- assert_disabled: '[data-testid="fleet-csv-review"]'
+- assert_focus_on: '[data-testid="fleet-csv-range"]'
+- assert_attribute:
+    selector: '[data-testid="fleet-csv-range"]'
+    name: aria-required
+    equals: 'true'
+- assert_no_runtime_errors: null
+- fill:
+    selector: '[data-testid="fleet-csv-range"]'
+    value: A1:E4
+- press:
+    selector: '[data-testid="fleet-csv-range"]'
+    key: Enter
+- assert_text:
+    selector: '[data-testid="fleet-csv-invalid"]'
+    contains: inside this CSV
+- assert_attribute:
+    selector: '[data-testid="fleet-csv-range"]'
+    name: aria-invalid
+    equals: 'true'
+- assert_focus_on: '[data-testid="fleet-csv-range"]'
+- assert_not_visible: '[data-testid="confirm-dialog-message"]'
+- fill:
+    selector: '[data-testid="fleet-csv-range"]'
+    value: b2
+- click: '[data-testid="fleet-csv-review"]'
+- wait_for: '[data-testid="fleet-csv-invalid"]'
+- assert_focus_on: '[data-testid="fleet-csv-range"]'
+- fill:
+    selector: '[data-testid="fleet-csv-range"]'
+    value: B2:D3
+- assert_not_visible: '[data-testid="fleet-csv-invalid"]'
+- press:
+    selector: '[data-testid="fleet-csv-range"]'
+    key: Enter
+- wait_for: '[data-testid="confirm-dialog-message"]'
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: orchard.csv · 102 bytes
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: ${fixture.agent_csv_digest}
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: 4 rows × 4 columns · UTF-8 with BOM · CRLF
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: Range B2:D3 · 6 cells including blanks
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: Row 1 includes any headings
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: Numbers and leading zeroes stay as text
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: two-minute limit
+- assert_text:
+    selector: '[data-testid="confirm-dialog-confirm"]'
+    contains: Read this CSV range once
+- assert_not_visible: '[data-testid="fleet-csv-cells"]'
+- assert_focus_on: '[data-testid="confirm-dialog-cancel"]'
+- press:
+    selector: '[data-testid="confirm-dialog-cancel"]'
+    key: Escape
+- assert_text:
+    selector: '[data-testid="fleet-csv-notice"]'
+    contains: CSV review cancelled
+- assert_not_visible: '[data-testid="fleet-csv-source"]'
+- assert_not_visible: '[data-testid="fleet-csv-cells"]'
+- assert_not_visible: '[data-testid="fleet-csv-progress"]'
+- assert_focus_on: '[data-testid="fleet-csv-choose"]'
+- assert_no_runtime_errors: null
+- click: '[data-testid="fleet-csv-choose"]'
+- wait_for: '[data-testid="fleet-csv-source"]'
+- assert_focus_on: '[data-testid="fleet-csv-range"]'
+- assert_disabled: '[data-testid="fleet-csv-review"]'
+- fill:
+    selector: '[data-testid="fleet-csv-range"]'
+    value: B2:D3
+- click: '[data-testid="fleet-csv-review"]'
+- wait_for: '[data-testid="confirm-dialog-message"]'
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: 'Range B2:D3 · '
+- assert_not_visible: '[data-testid="fleet-csv-result"]'
+- click: '[data-testid="confirm-dialog-confirm"]'
+- wait_for: '[data-testid="fleet-csv-cells"]'
+- assert_focus_on: '[data-testid="fleet-csv-clear"]'
+- assert_text:
+    selector: '[data-testid="fleet-csv-result"]'
+    contains: untrusted text
+- assert_text:
+    selector: '[data-testid="fleet-csv-cells"]'
+    contains: CSV cells B2:D3
+- assert_count:
+    selector: '[data-testid="fleet-csv-cells"] tbody tr'
+    equal: 2
+- assert_count:
+    selector: '[data-testid="fleet-csv-cells"] td'
+    equal: 6
+- assert_text_equals:
+    selector: '[data-testid="fleet-csv-cells"] td[data-address="B2"]'
+    equals: Red, blue
+- assert_text_equals:
+    selector: '[data-testid="fleet-csv-cells"] td[data-address="C2"]'
+    equals: '07'
+- assert_text_equals:
+    selector: '[data-testid="fleet-csv-cells"] td[data-address="D2"]'
+    equals: Blank
+- assert_text_equals:
+    selector: '[data-testid="fleet-csv-cells"] td[data-address="B3"]'
+    equals: Say "Hi"
+- assert_text_equals:
+    selector: '[data-testid="fleet-csv-cells"] td[data-address="C3"]'
+    equals: 南方
+- assert_text_equals:
+    selector: '[data-testid="fleet-csv-cells"] td[data-address="D3"]'
+    equals: OK
+- assert_count:
+    selector: '[data-testid="fleet-csv-cells"] a'
+    equal: 0
+- assert_count:
+    selector: '[data-testid="fleet-csv-cells"] button'
+    equal: 0
+- assert_count:
+    selector: '[data-testid="fleet-csv-cells"] input'
+    equal: 0
+- assert_count:
+    selector: '[data-testid="fleet-csv-cells"] img'
+    equal: 0
+- assert_count:
+    selector: '[data-testid="fleet-csv-cells"] iframe'
+    equal: 0
+- assert_not_visible: '[data-testid="fleet-csv-progress"]'
+- click: '[data-testid="fleet-csv-clear"]'
+- assert_not_visible: '[data-testid="fleet-csv-source"]'
+- assert_not_visible: '[data-testid="fleet-csv-cells"]'
+- assert_not_visible: '[data-testid="fleet-csv-progress"]'
+- assert_focus_on: '[data-testid="fleet-csv-choose"]'
+- assert_no_runtime_errors: null
+- click: '[data-testid="fleet-csv-choose"]'
+- wait_for: '[data-testid="fleet-csv-source"]'
+- assert_focus_on: '[data-testid="fleet-csv-range"]'
+- assert_disabled: '[data-testid="fleet-csv-review"]'
+- fill:
+    selector: '[data-testid="fleet-csv-range"]'
+    value: A1
+- click: '[data-testid="fleet-csv-review"]'
+- wait_for: '[data-testid="confirm-dialog-message"]'
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: 'Range A1 · '
+- assert_not_visible: '[data-testid="fleet-csv-result"]'
+- click: '[data-testid="confirm-dialog-confirm"]'
+- wait_for: '[data-testid="fleet-csv-cells"]'
+- assert_focus_on: '[data-testid="fleet-csv-clear"]'
+- assert_count:
+    selector: '[data-testid="fleet-csv-cells"] td'
+    equal: 1
+- assert_text_equals:
+    selector: '[data-testid="fleet-csv-cells"] td[data-address="A1"]'
+    equals: Region
+- press:
+    selector: '[data-testid="fleet-csv-clear"]'
+    key: Space
+- assert_not_visible: '[data-testid="fleet-csv-source"]'
+- assert_not_visible: '[data-testid="fleet-csv-cells"]'
+- assert_not_visible: '[data-testid="fleet-csv-progress"]'
+- assert_focus_on: '[data-testid="fleet-csv-choose"]'
+- click: '[data-testid="fleet-csv-choose"]'
+- wait_for: '[data-testid="fleet-csv-source"]'
+- assert_focus_on: '[data-testid="fleet-csv-range"]'
+- assert_disabled: '[data-testid="fleet-csv-review"]'
+- fill:
+    selector: '[data-testid="fleet-csv-range"]'
+    value: D4
+- click: '[data-testid="fleet-csv-stop"]'
+- assert_text:
+    selector: '[data-testid="fleet-csv-notice"]'
+    contains: CSV review cancelled
+- assert_not_visible: '[data-testid="confirm-dialog-message"]'
+- assert_not_visible: '[data-testid="fleet-csv-source"]'
+- assert_not_visible: '[data-testid="fleet-csv-cells"]'
+- assert_not_visible: '[data-testid="fleet-csv-progress"]'
+- assert_focus_on: '[data-testid="fleet-csv-choose"]'
+- click: '[data-testid="fleet-csv-choose"]'
+- wait_for: '[data-testid="fleet-csv-source"]'
+- assert_focus_on: '[data-testid="fleet-csv-range"]'
+- assert_disabled: '[data-testid="fleet-csv-review"]'
+- fill:
+    selector: '[data-testid="fleet-csv-range"]'
+    value: B3
+- press:
+    selector: '[data-testid="fleet-csv-range"]'
+    key: Escape
+- assert_text:
+    selector: '[data-testid="fleet-csv-notice"]'
+    contains: CSV review cancelled
+- wait_for: '[data-testid="fleet-settings-modal"]'
+- assert_not_visible: '[data-testid="fleet-csv-source"]'
+- assert_not_visible: '[data-testid="fleet-csv-cells"]'
+- assert_not_visible: '[data-testid="fleet-csv-progress"]'
+- assert_focus_on: '[data-testid="fleet-csv-choose"]'
+- assert_no_runtime_errors: null
+ui_standard:
+- UI-A11Y-01
+- UI-A11Y-02
+- UI-A11Y-03
+- UI-BTN-01
+- UI-BTN-03
+- UI-BTN-04
+- UI-CTL-01
+- UI-DLG-04
+- UI-DLG-06
+- UI-DLG-07
+- UI-DLG-09
+- UI-FND-07
+- UI-FOC-02
+- UI-FRM-01
+- UI-FRM-02
+- UI-FRM-03
+- UI-I18N-01
+- UI-I18N-03
+- UI-INP-01
+- UI-INP-02
+- UI-INP-06
+- UI-INP-07
+- UI-INP-09
+- UI-KEY-01
+verification:
+  review: reviewed
+  requirements:
+  - id: R1
+    requirement: Use a fresh Vault and open the main settings. Show the pinned file identity and dimensions without any
+      CSV values.
+    ui_standard:
+    - UI-BTN-01
+    - UI-BTN-03
+    - UI-BTN-04
+    - UI-CTL-01
+    - UI-FOC-02
+    - UI-A11Y-01
+    - UI-A11Y-02
+    - UI-KEY-01
+    - UI-I18N-01
+    actions:
+    - 1
+    - 3
+    - 4
+    - 5
+    - 6
+    - 8
+    - 10
+    - 12
+    - 13
+    - 15
+    - 19
+    checkpoints:
+    - step: 2
+      expectation: Home opened the disposable profile.
+    - step: 7
+      expectation: This isolated profile starts without a Vault.
+    - step: 9
+      expectation: The setup prompt belongs to the same window.
+    - step: 11
+      expectation: The Vault is now unlocked.
+    - step: 14
+      expectation: The current Agent subscription can open its settings.
+    - step: 16
+      expectation: Agent settings opened.
+    - step: 17
+      expectation: The owner CSV operation has its own control.
+    - step: 18
+      expectation: The local visibility boundary is explicit.
+    - step: 20
+      expectation: Metadata is available.
+    - step: 21
+      expectation: The source only shows the approved name, size and fixture digest.
+    - step: 22
+      expectation: BOM and physical record format are stated.
+    - step: 23
+      expectation: The result surface is absent.
+    - step: 24
+      expectation: The cells surface is absent.
+    - step: 25
+      expectation: File changes require cancellation first.
+    - step: 26
+      expectation: The first range must be typed explicitly.
+    - step: 27
+      expectation: Keyboard focus is on the range action.
+    - step: 28
+      expectation: The range is mandatory.
+    - step: 29
+      expectation: No unhandled renderer errors occurred.
+    results:
+    - 2
+    - 7
+    - 9
+    - 11
+    - 14
+    - 16
+    - 17
+    - 18
+    - 20
+    - 21
+    - 22
+    - 23
+    - 24
+    - 25
+    - 26
+    - 27
+    - 28
+    - 29
+  - id: R2
+    requirement: Reject out-of-bounds and noncanonical ranges before asking. Cancel the private decision using the keyboard.
+    ui_standard:
+    - UI-FRM-01
+    - UI-FRM-02
+    - UI-FRM-03
+    - UI-INP-01
+    - UI-INP-02
+    - UI-INP-06
+    - UI-INP-07
+    - UI-INP-09
+    - UI-DLG-04
+    - UI-DLG-06
+    - UI-DLG-07
+    - UI-KEY-01
+    - UI-FOC-02
+    - UI-A11Y-03
+    actions:
+    - 30
+    - 31
+    - 36
+    - 37
+    - 40
+    - 42
+    - 54
+    checkpoints:
+    - step: 32
+      expectation: The error identifies the grid boundary.
+    - step: 33
+      expectation: The field exposes the error.
+    - step: 34
+      expectation: Keyboard focus is on the range action.
+    - step: 35
+      expectation: An invalid range has no decision.
+    - step: 38
+      expectation: Lowercase input requires correction.
+    - step: 39
+      expectation: Keyboard focus is on the range action.
+    - step: 41
+      expectation: The invalid surface is absent.
+    - step: 43
+      expectation: The current main window asks for one explicit decision.
+    - step: 44
+      expectation: The decision includes orchard.csv · 102 bytes.
+    - step: 45
+      expectation: The decision includes the original digest.
+    - step: 46
+      expectation: The decision includes 4 rows × 4 columns · UTF-8 with BOM · CRLF.
+    - step: 47
+      expectation: The decision includes Range B2:D3 · 6 cells including blanks.
+    - step: 48
+      expectation: The decision includes Row 1 includes any headings.
+    - step: 49
+      expectation: The decision includes Numbers and leading zeroes stay as text.
+    - step: 50
+      expectation: The decision includes two-minute limit.
+    - step: 51
+      expectation: The action permits one read.
+    - step: 52
+      expectation: The cells surface is absent.
+    - step: 53
+      expectation: Cancel starts focused.
+    - step: 55
+      expectation: The original ticket is discarded.
+    - step: 56
+      expectation: The source surface is absent.
+    - step: 57
+      expectation: The cells surface is absent.
+    - step: 58
+      expectation: The progress surface is absent.
+    - step: 59
+      expectation: Keyboard focus is on the choose action.
+    - step: 60
+      expectation: No unhandled renderer errors occurred.
+    results:
+    - 32
+    - 33
+    - 34
+    - 35
+    - 38
+    - 39
+    - 41
+    - 43
+    - 44
+    - 45
+    - 46
+    - 47
+    - 48
+    - 49
+    - 50
+    - 51
+    - 52
+    - 53
+    - 55
+    - 56
+    - 57
+    - 58
+    - 59
+    - 60
+  - id: R3
+    requirement: Approve six inert text positions. Verify real row and column addresses, blank fields, escaping, zeroes
+      and no links.
+    ui_standard:
+    - UI-FND-07
+    - UI-BTN-01
+    - UI-FOC-02
+    - UI-DLG-09
+    - UI-A11Y-02
+    - UI-I18N-03
+    actions:
+    - 61
+    - 65
+    - 66
+    - 70
+    - 89
+    checkpoints:
+    - step: 62
+      expectation: The next selection has its own identity.
+    - step: 63
+      expectation: Keyboard focus is on the range action.
+    - step: 64
+      expectation: A fresh range is required.
+    - step: 67
+      expectation: The owner must approve this file and these cells again.
+    - step: 68
+      expectation: The dialog binds the new rectangle.
+    - step: 69
+      expectation: The result surface is absent.
+    - step: 71
+      expectation: Only the selected rectangle appears.
+    - step: 72
+      expectation: Keyboard focus is on the clear action.
+    - step: 73
+      expectation: The private output is labeled as untrusted.
+    - step: 74
+      expectation: The result states the exact area.
+    - step: 75
+      expectation: The range spans two records.
+    - step: 76
+      expectation: No unselected values are present.
+    - step: 77
+      expectation: The exact approved value is at B2.
+    - step: 78
+      expectation: The exact approved value is at C2.
+    - step: 79
+      expectation: The exact approved value is at D2.
+    - step: 80
+      expectation: The exact approved value is at B3.
+    - step: 81
+      expectation: The exact approved value is at C3.
+    - step: 82
+      expectation: The exact approved value is at D3.
+    - step: 83
+      expectation: CSV values cannot create a elements.
+    - step: 84
+      expectation: CSV values cannot create button elements.
+    - step: 85
+      expectation: CSV values cannot create input elements.
+    - step: 86
+      expectation: CSV values cannot create img elements.
+    - step: 87
+      expectation: CSV values cannot create iframe elements.
+    - step: 88
+      expectation: The progress surface is absent.
+    - step: 90
+      expectation: The source surface is absent.
+    - step: 91
+      expectation: The cells surface is absent.
+    - step: 92
+      expectation: The progress surface is absent.
+    - step: 93
+      expectation: Keyboard focus is on the choose action.
+    - step: 94
+      expectation: No unhandled renderer errors occurred.
+    results:
+    - 62
+    - 63
+    - 64
+    - 67
+    - 68
+    - 69
+    - 71
+    - 72
+    - 73
+    - 74
+    - 75
+    - 76
+    - 77
+    - 78
+    - 79
+    - 80
+    - 81
+    - 82
+    - 83
+    - 84
+    - 85
+    - 86
+    - 87
+    - 88
+    - 90
+    - 91
+    - 92
+    - 93
+    - 94
+  - id: R4
+    requirement: Approve a new single A1 heading. Discard additional attempts using the stop button and Escape in the
+      field.
+    ui_standard:
+    - UI-FRM-01
+    - UI-DLG-04
+    - UI-BTN-01
+    - UI-KEY-01
+    - UI-FOC-02
+    - UI-CTL-01
+    actions:
+    - 95
+    - 99
+    - 100
+    - 104
+    - 109
+    - 114
+    - 118
+    - 119
+    - 126
+    - 130
+    - 131
+    checkpoints:
+    - step: 96
+      expectation: The next selection has its own identity.
+    - step: 97
+      expectation: Keyboard focus is on the range action.
+    - step: 98
+      expectation: A fresh range is required.
+    - step: 101
+      expectation: The owner must approve this file and these cells again.
+    - step: 102
+      expectation: The dialog binds the new rectangle.
+    - step: 103
+      expectation: The result surface is absent.
+    - step: 105
+      expectation: Only the selected rectangle appears.
+    - step: 106
+      expectation: Keyboard focus is on the clear action.
+    - step: 107
+      expectation: The heading is row 1 and is the only selected field.
+    - step: 108
+      expectation: The exact approved value is at A1.
+    - step: 110
+      expectation: The source surface is absent.
+    - step: 111
+      expectation: The cells surface is absent.
+    - step: 112
+      expectation: The progress surface is absent.
+    - step: 113
+      expectation: Keyboard focus is on the choose action.
+    - step: 115
+      expectation: The next selection has its own identity.
+    - step: 116
+      expectation: Keyboard focus is on the range action.
+    - step: 117
+      expectation: A fresh range is required.
+    - step: 120
+      expectation: No further disclosure followed cancellation.
+    - step: 121
+      expectation: The stop button did not request disclosure.
+    - step: 122
+      expectation: The source surface is absent.
+    - step: 123
+      expectation: The cells surface is absent.
+    - step: 124
+      expectation: The progress surface is absent.
+    - step: 125
+      expectation: Keyboard focus is on the choose action.
+    - step: 127
+      expectation: The next selection has its own identity.
+    - step: 128
+      expectation: Keyboard focus is on the range action.
+    - step: 129
+      expectation: A fresh range is required.
+    - step: 132
+      expectation: Escape discards only the selection.
+    - step: 133
+      expectation: Settings remains open in the original main window.
+    - step: 134
+      expectation: The source surface is absent.
+    - step: 135
+      expectation: The cells surface is absent.
+    - step: 136
+      expectation: The progress surface is absent.
+    - step: 137
+      expectation: Keyboard focus is on the choose action.
+    - step: 138
+      expectation: No unhandled renderer errors occurred.
+    results:
+    - 96
+    - 97
+    - 98
+    - 101
+    - 102
+    - 103
+    - 105
+    - 106
+    - 107
+    - 108
+    - 110
+    - 111
+    - 112
+    - 113
+    - 115
+    - 116
+    - 117
+    - 120
+    - 121
+    - 122
+    - 123
+    - 124
+    - 125
+    - 127
+    - 128
+    - 129
+    - 132
+    - 133
+    - 134
+    - 135
+    - 136
+    - 137
+    - 138
+  visual:
+  - check: Inspect the range field, dimensions and output grid in both themes
+    method: manual
+    reason: Check English and Chinese at both font-size endpoints in wide and narrow windows. Confirm focus rings, disabled,
+      error and progress states, wrapping, row and column alignment, clearly labeled blank cells and scrolling.
+  native:
+  - check: Verify the real system chooser and private file ownership independently of the pinned QA sample
+    method: external
+    reason: Use a fresh isolated com.taomni.app.qa release profile on Linux, macOS and Windows without the sample. Choose
+      and cancel the system picker. Verify selection against UTF-8 files with LF and CRLF, optional BOM, quoted fields
+      and empty final fields. Reject formula and link text, mixed line endings, aliases, changed parents, on-disk replacement
+      of unselected cells and unsafe sizes. Test the manual picker and real file boundary separately.
+  - check: Revoke the original subscription, Vault, file and approval, including while reveal is pending
+    method: external
+    reason: Verify no stale display after controller loss, lock, reload, timeout or unknown delivery. Compare original
+      bytes, sanitized audit and startup behavior. No content in the clipboard, log, events, backup, Worker or external
+      service. Test Tab and Shift+Tab, Enter, Space, Escape and IME composition with no duplicate or terminal shortcuts.
+      Confirm macOS AppKit menus and window controls using both architectures. Use disposable non-personal data only.

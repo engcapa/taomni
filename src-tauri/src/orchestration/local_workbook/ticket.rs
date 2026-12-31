@@ -14,6 +14,7 @@ pub(super) struct Decision {
 pub(super) enum Grid {
     Worksheet(viewer::Sheet),
     WordTable(viewer::word::Table),
+    Csv(viewer::csv::Layout),
 }
 
 pub(super) struct OwnerDecision {
@@ -39,6 +40,7 @@ impl OwnerDecision {
         match &self.grid {
             Grid::Worksheet(sheet) => reply["sheet"] = json!(sheet),
             Grid::WordTable(table) => reply["table"] = json!(table),
+            Grid::Csv(layout) => reply["layout"] = json!(layout),
         }
         reply
     }
@@ -50,6 +52,7 @@ impl OwnerDecision {
         match &self.grid {
             Grid::Worksheet(sheet) => viewer::project(bytes, sheet, self.area, live),
             Grid::WordTable(table) => viewer::word::project(bytes, *table, self.area, live),
+            Grid::Csv(layout) => viewer::csv::project(bytes, *layout, self.area, live),
         }
         .map_err(|_| denied())
     }

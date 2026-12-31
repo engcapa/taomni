@@ -2,6 +2,7 @@
 // renderer are consulted. The native case exercises the checked-in workbook.
 import { parseArea, type Cell, type Command, type Owner, type Review, type Workbook } from "../../lib/orchestration/localWorkbook";
 import { wordTableFixture } from "./orchestrationWordTable";
+import { csvRangeFixture } from "./orchestrationCsvRange";
 
 interface Example {
   file: Workbook;
@@ -30,6 +31,7 @@ function cells(item: Review) {
 export async function workbookFixture(args: Record<string, unknown>, store: { generation: string }) {
   const format = (args.request as { kind?: string }).kind;
   if (format === "wordTable") return wordTableFixture(args, store);
+  if (format === "csv") return csvRangeFixture(args, store);
   if (format !== undefined && format !== "workbook") throw new Error();
   const query = new URLSearchParams(window.location.search);
   const { context, generation, subscriptionId, command } = args.request as Owner & { command: Command };

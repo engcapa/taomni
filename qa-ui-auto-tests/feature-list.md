@@ -20882,6 +20882,58 @@ controls:
   selector: '[data-testid="fleet-voice-scope"]'
   kind: display
   optional: true
+- id: fleet-csv-scope
+  selector: '[data-testid="fleet-csv-scope"]'
+  kind: display
+  optional: true
+- id: fleet-csv-choose
+  selector: '[data-testid="fleet-csv-choose"]'
+  kind: interactive
+  optional: true
+- id: fleet-csv-source
+  selector: '[data-testid="fleet-csv-source"]'
+  kind: display
+  optional: true
+- id: fleet-csv-layout
+  selector: '[data-testid="fleet-csv-layout"]'
+  kind: display
+  optional: true
+- id: fleet-csv-range
+  selector: '[data-testid="fleet-csv-range"]'
+  kind: interactive
+  optional: true
+- id: fleet-csv-invalid
+  selector: '[data-testid="fleet-csv-invalid"]'
+  kind: display
+  optional: true
+- id: fleet-csv-review
+  selector: '[data-testid="fleet-csv-review"]'
+  kind: interactive
+  optional: true
+- id: fleet-csv-stop
+  selector: '[data-testid="fleet-csv-stop"]'
+  kind: interactive
+  optional: true
+- id: fleet-csv-clear
+  selector: '[data-testid="fleet-csv-clear"]'
+  kind: interactive
+  optional: true
+- id: fleet-csv-progress
+  selector: '[data-testid="fleet-csv-progress"]'
+  kind: display
+  optional: true
+- id: fleet-csv-notice
+  selector: '[data-testid="fleet-csv-notice"]'
+  kind: display
+  optional: true
+- id: fleet-csv-result
+  selector: '[data-testid="fleet-csv-result"]'
+  kind: display
+  optional: true
+- id: fleet-csv-cells
+  selector: '[data-testid="fleet-csv-cells"]'
+  kind: display
+  optional: true
 - id: fleet-word-scope
   selector: '[data-testid="fleet-word-scope"]'
   kind: display
@@ -26105,6 +26157,8 @@ R217–R220 `TC-AGENT-013`、`TC-AGENT-036` 分别登记私有快照替换、中
 R190–R193 `TC-AGENT-013` 关联实际驻留续租和更换登录的配套 CLI 用例。`TC-AGENT-050`、`TC-AGENT-051`、`TC-AGENT-061` 分别要求独立核对双受众、原审批期限和终端撤权。
 
 R815 的 TC-AGENT-035 R12 要求暂停归档来源的计划后首次读取即显示原限额、已付、预留与未知金额。
+
+R1426–R1430 的 TC-AGENT-316 核对本人主窗口按 A1 区域私读 CSV。覆盖单一 BOM、CRLF、空字段、转义引号、前导零、标题行、私有确认与取消。原生 QA 只替代选取对话框，文件读取与票据走 Core。系统选择器、真实身份变化和撤销待独立托管。
 
 R1421–R1425 的 TC-AGENT-315 覆盖本人按方向、位置和原始决定读取保留副本、保护已编辑草稿、取消、双向历史取舍、新更新和普通笔记独立读回。
 
