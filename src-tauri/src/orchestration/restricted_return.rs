@@ -1,4 +1,4 @@
-//! Readmit one unspent personal limit after an intervening, fully paid
+//! Readmit one unspent or previously debited personal limit after an intervening
 //! period. Only the immediate, audited reduction can identify the candidate.
 use super::*;
 
@@ -64,6 +64,7 @@ impl OriginalFunding {
         &self,
         s: &OrchestrationStore,
         now: i64,
+        kind: Retirement,
     ) -> Result<(Unused, Member, String)> {
         if !(1..=6).contains(&self.members.len()) || self.closing > now {
             return Err(reset_required());
@@ -97,16 +98,23 @@ impl OriginalFunding {
                 .ok_or_else(reset_required)?;
             member.follows(&remaining.remove(index), change.previous)?;
         }
-        let candidate = remaining.pop().ok_or_else(reset_required)?;
-        if candidate.opening.is_some() || candidate.end <= now {
+        let mut candidate = remaining.pop().ok_or_else(reset_required)?;
+        if candidate.end <= now {
             return Err(reset_required());
         }
+        let domain = match kind {
+            Retirement::Unused if candidate.opening.is_none() => "taomni.restricted.readmit.v1",
+            Retirement::Inactive => {
+                candidate.restore_inactive(change.previous)?;
+                "taomni.restricted.readmit-inactive.v1"
+            }
+            _ => return Err(reset_required()),
+        };
         let keys = BTreeSet::from([candidate.key.as_str()]);
         let (identity, evidence) = witnesses(s, run, &keys, now)?
             .remove(&candidate.key)
             .ok_or_else(reset_required)?;
-        let mut record =
-            candidate.unused(s, self, &identity, &evidence, Retirement::Unused, now)?;
+        let mut record = candidate.unused(s, self, &identity, &evidence, kind, now)?;
         let scope = build_budget_scope_key(
             &identity.account,
             &identity.provider,
@@ -116,7 +124,7 @@ impl OriginalFunding {
         );
         record.source_review = hash(
             &json!([
-                "taomni.restricted.readmit.v1",
+                domain,
                 self.group_digest,
                 hash(&change.prior),
                 change.at,

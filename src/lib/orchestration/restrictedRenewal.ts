@@ -1,6 +1,6 @@
 import { invoke } from "@tauri-apps/api/core";
 import { billingIdentifier } from "./billingTerms";
-import { departures, originalPayers, requiredExits, validIndependentEvidence, type UnusedAccount, type IndependentEvidence, type IndependentTarget } from "./independentPeriods";
+import { departures, originalPayers, requiredExits, validIndependentEvidence, validPriorBalance, type UnusedAccount, type IndependentEvidence, type IndependentTarget } from "./independentPeriods";
 import { checkedProgress, PERIOD_LIMIT, samePeriodTarget, type PeriodProgress } from "./periodScan";
 import { fields, uuid } from "./workerOperation";
 
@@ -11,6 +11,7 @@ type AccountUse = {
   type: "carry" | "leave"; earlierNano: string; earlierTurns: number; earlierPeriods: number;
 });
 type Consent = { type: "readmit"; original: UnusedAccount; reference: string }
+  | { type: "readmitInactive"; original: UnusedAccount & { earlier: NonNullable<UnusedAccount["earlier"]> }; reference: string }
   | { type: "unused"; original: UnusedAccount; reference: string }
   | { type: "lapsed"; original: UnusedAccount; reference: string }
   | { type: "inactive"; original: UnusedAccount; reference: string }
@@ -18,7 +19,7 @@ type Consent = { type: "readmit"; original: UnusedAccount; reference: string }
   { type: "exclude" } | (Terms & ({ type: "include" } | AccountUse))
 );
 type Selection = { exitingAccounts?: string[]; voluntaryPayers?: string[]; combinedExit?: true };
-export type Rebuild = IndependentTarget & Selection & { readmitUnused?: true; terms: Terms; evidence: IndependentEvidence; turns: number };
+export type Rebuild = IndependentTarget & Selection & { readmitUnused?: true; readmitInactive?: true; terms: Terms; evidence: IndependentEvidence; turns: number };
 export type RestrictedReview = PeriodProgress & Selection & {
   review: string; terms: Terms; validUntilMs: number; consents: Consent[];
 };
@@ -57,8 +58,11 @@ export function canReviewReadmission(e: IndependentEvidence) {
 }
 
 function validSelection(s: Rebuild) {
-  if (Object.hasOwn(s, "readmitUnused") && (s.readmitUnused !== true || !canReviewReadmission(s.evidence)
-    || Object.hasOwn(s, "exitingAccounts") || Object.hasOwn(s, "voluntaryPayers"))) return false;
+  const unused = Object.hasOwn(s, "readmitUnused");
+  const inactive = Object.hasOwn(s, "readmitInactive");
+  if ((unused || inactive) && (unused === inactive || (unused ? s.readmitUnused : s.readmitInactive) !== true
+    || !canReviewReadmission(s.evidence) || Object.hasOwn(s, "exitingAccounts")
+    || Object.hasOwn(s, "voluntaryPayers") || Object.hasOwn(s, "combinedExit"))) return false;
   const exits = s.exitingAccounts;
   const mandatory = requiredExits(s.evidence);
   if (mandatory.length && (!Array.isArray(exits) || !mandatory.every((id) => exits.includes(id)))) return false;
@@ -101,13 +105,13 @@ function permitted(source: Rebuild, value: RestrictedReview) {
   if (!sameSelection(source, value) || !uuid(value.ticket) || !digest(value.review) || value.review === source.evidence.previousFunding || !same(value.terms, source.terms)
     || !future(value.validUntilMs) || !future(value.expiresAtMs)
     || !Array.isArray(value.consents) || value.consents.length !== source.evidence.accounts.length + (departures(source.evidence)?.length ?? 0)
-      + Number(!!source.readmitUnused)) return false;
+      + Number(!!source.readmitUnused || !!source.readmitInactive)) return false;
   let total = 0n;
   let earliest = Infinity;
   const references = new Set<string>();
   for (const [i, account] of source.evidence.accounts.entries()) {
     const row = value.consents[i];
-    if (!row || row.type === "readmit" || row.type === "unused" || row.type === "inactive" || row.type === "lapsed" || row.accountAlias !== account.accountAlias || !digest(row.reference)
+    if (!row || row.type === "readmit" || row.type === "readmitInactive" || row.type === "unused" || row.type === "inactive" || row.type === "lapsed" || row.accountAlias !== account.accountAlias || !digest(row.reference)
       || references.has(row.reference)) return false;
     references.add(row.reference);
     if (!account.current && !source.evidence.endedPayers?.includes(account.accountAlias)) {
@@ -161,12 +165,14 @@ function permitted(source: Rebuild, value: RestrictedReview) {
     references.add(row.reference);
     if (!original.lapsed) earliest = Math.min(earliest, original.resetAtMs);
   }
-  if (source.readmitUnused) {
+  if (source.readmitUnused || source.readmitInactive) {
     const row = value.consents.at(-1);
-    if (!row || row.type !== "readmit" || !fields(row, 3) || !digest(row.reference)
+    if (!row || (row.type !== "readmit" && row.type !== "readmitInactive")
+      || (row.type === "readmitInactive") !== !!source.readmitInactive || !fields(row, 3) || !digest(row.reference)
       || row.reference === value.review || references.has(row.reference)) return false;
     const original = row.original;
-    if (!original || !fields(original, 6) || typeof original.accountAlias !== "string"
+    if (!original || !fields(original, source.readmitInactive ? 7 : 6)
+      || Object.hasOwn(original, "earlier") !== !!source.readmitInactive || typeof original.accountAlias !== "string"
       || !/^[0-9a-f]{16}$/.test(original.accountAlias) || typeof original.issuerAlias !== "string"
       || !/^[0-9a-f]{16}$/.test(original.issuerAlias) || source.evidence.accounts.some((a) => a.accountAlias === original.accountAlias)
       || !["claude-code", "codex", "google-gemini"].includes(original.provider)
@@ -174,7 +180,14 @@ function permitted(source: Rebuild, value: RestrictedReview) {
       || !digest(original.sourceReview) || original.sourceReview === source.evidence.previousFunding
       || original.sourceReview === row.reference || references.has(original.sourceReview)) return false;
     earliest = Math.min(earliest, original.resetAtMs);
-    total += BigInt(original.limitNano);
+    if (source.readmitInactive) {
+      const { payerHistory, priorUsage } = source.evidence;
+      const prior = payerHistory?.reduce((sum, row) => sum + (row.earlier?.turns ?? 0), 0) ?? priorUsage?.turns ?? 0;
+      if (!original.earlier || !validPriorBalance(original, source.turns + prior)) return false;
+      total += BigInt(original.earlier.remainingNano);
+    } else {
+      total += BigInt(original.limitNano);
+    }
   }
   return value.validUntilMs === earliest && total >= BigInt(source.terms.limitNano);
 }
@@ -205,7 +218,8 @@ export async function inspectRestricted(generation: string, source: Rebuild, pre
   const mixed = !!(exits && departures(evidence));
   const r = await request<Page & IndependentEvidence & RestrictedReview>(generation, previous
     ? { type: "advance", ticket: previous.ticket, checked: previous.checked }
-    : source.readmitUnused ? { type: "readmitUnused", runId, scopeKey, renewalReview, terms, previousFunding: prior,
+    : source.readmitUnused || source.readmitInactive ? {
+      type: source.readmitInactive ? "readmitInactive" : "readmitUnused", runId, scopeKey, renewalReview, terms, previousFunding: prior,
       previousAccounts: evidence.accounts.length }
     : mixed ? { type: evidence.expiredRoster ? "recheckExpiredRoster" : "recheckMixed", runId, scopeKey, renewalReview, terms, previousFunding: prior,
       previousAccounts: group, exitingAccounts: exits, ...voluntary, ...ended, retire: evidence.lapsedAccounts ? "lapsed" : evidence.inactiveAccounts ? "inactive" : "unused" }
@@ -249,7 +263,7 @@ export async function confirmRestricted<T>(generation: string, source: Rebuild, 
   const retireUnused = !!source.evidence.unusedAccounts;
   const mixed = !!source.exitingAccounts && (retireLapsed || retireInactive || retireUnused);
   const last = consents.at(-1);
-  const readmitted = last?.type === "readmit" ? last.original.accountAlias : undefined;
+  const readmitted = last?.type === "readmit" || last?.type === "readmitInactive" ? last.original.accountAlias : undefined;
   const r = await request<Receipt<T>>(generation, {
     type: "confirm", ticket, terms, review, consents, scopeKey, renewalReview, confirmed: true, restrictDispatch: true,
     ...(previousFunding ? { previousFunding } : {}),

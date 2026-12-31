@@ -56,6 +56,14 @@ pub(in crate::orchestration::billing_receipts::entitlement) enum Operation {
         previous_accounts: usize,
         terms: Terms,
     },
+    ReadmitInactive {
+        run_id: String,
+        scope_key: String,
+        renewal_review: String,
+        previous_funding: String,
+        previous_accounts: usize,
+        terms: Terms,
+    },
     RecheckGroup {
         run_id: String,
         scope_key: String,
@@ -275,6 +283,11 @@ impl Operation {
                 previous_funding,
                 previous_accounts,
                 ..
+            }
+            | Operation::ReadmitInactive {
+                previous_funding,
+                previous_accounts,
+                ..
             } => {
                 if !(1..=6).contains(previous_accounts) {
                     return Err(super::invalid());
@@ -283,7 +296,10 @@ impl Operation {
                     previous_funding,
                     (*previous_accounts > 1).then_some(*previous_accounts),
                 )?;
-                previous.readmit = true;
+                previous.readmit = Some(match self {
+                    Operation::ReadmitInactive { .. } => Retirement::Inactive,
+                    _ => Retirement::Unused,
+                });
                 Some(previous)
             }
             Operation::RecheckGroup {

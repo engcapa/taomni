@@ -19,6 +19,24 @@ pub(super) struct Opening {
     digest: String,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     earlier: Vec<Earlier>,
+    // A returning payer did not contribute at the immediately preceding close.
+    // Keep the original settlement boundary until a new paid turn is recorded.
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "paid_close"
+    )]
+    last_paid_close: Option<i64>,
+}
+
+fn paid_close<'de, D: serde::Deserializer<'de>>(
+    d: D,
+) -> std::result::Result<Option<i64>, D::Error> {
+    let close = i64::deserialize(d)?;
+    if close <= 0 {
+        return Err(serde::de::Error::custom("invalid paid close"));
+    }
+    Ok(Some(close))
 }
 
 #[derive(Serialize, Deserialize, Clone, PartialEq, Eq)]
@@ -70,12 +88,24 @@ impl Opening {
         Ok((total, turns))
     }
 
+    fn settlement_close(&self, previous: i64) -> Result<i64> {
+        let close = self.last_paid_close.unwrap_or(previous);
+        if close <= 0
+            || self.last_paid_close.is_some_and(|paid| paid >= previous)
+            || self
+                .earlier
+                .last()
+                .is_some_and(|entry| entry.closing >= close)
+        {
+            return Err(reset_required());
+        }
+        Ok(close)
+    }
+
     fn prior(&self, closing: i64) -> Result<Vec<Earlier>> {
         self.totals()?;
-        if self.earlier.len() + 1 >= MAX_PERIODS
-            || closing <= 0
-            || self.earlier.last().is_some_and(|p| p.closing >= closing)
-        {
+        let closing = self.settlement_close(closing)?;
+        if self.earlier.len() + 1 >= MAX_PERIODS {
             return Err(reset_required());
         }
         let mut earlier = self.earlier.clone();
@@ -191,6 +221,7 @@ impl Member {
             turns,
             digest: hex::encode(digest.finalize()),
             earlier: Vec::new(),
+            last_paid_close: None,
         })
     }
 
@@ -264,6 +295,23 @@ impl Member {
         self.recheck_opening(s, account, run_scope, closing, true)
     }
 
+    pub(super) fn restore_inactive(&mut self, paid: i64) -> Result<()> {
+        self.capacity()?;
+        let opening = self.opening.as_mut().ok_or_else(reset_required)?;
+        if opening.last_paid_close.is_some() {
+            return Err(reset_required());
+        }
+        opening.last_paid_close = Some(opening.settlement_close(paid)?);
+        Ok(())
+    }
+
+    pub(super) fn check_paid_close(&self, previous: i64) -> Result<()> {
+        if let Some(opening) = &self.opening {
+            opening.settlement_close(previous)?;
+        }
+        Ok(())
+    }
+
     pub(in crate::orchestration) fn recheck_opening(
         &self,
         s: &OrchestrationStore,
@@ -275,6 +323,7 @@ impl Member {
         let Some(opening) = &self.opening else {
             return Ok(());
         };
+        let closing = opening.settlement_close(closing)?;
         let (used, turns) = opening.totals()?;
         let limit = amount(&self.limit)?;
         if used > limit
@@ -359,7 +408,7 @@ impl Member {
         let Some(opening) = self.opening.as_ref() else {
             return Err(reset_required());
         };
-        if opening.earlier != prior.history_before(previous)? {
+        if opening.last_paid_close.is_some() || opening.earlier != prior.history_before(previous)? {
             return Err(reset_required());
         }
         let mut initial = self.clone();
@@ -441,6 +490,36 @@ mod tests {
             turns: 1,
             digest: "b".repeat(64),
             earlier: vec![],
+            last_paid_close: None,
+        }
+    }
+
+    #[test]
+    fn r1246_returning_payment_retains_its_actual_close_across_the_next_paid_period() {
+        let mut o = billed();
+        o.earlier.push(earlier(100));
+        o.last_paid_close = Some(200);
+        let json = json!(o);
+        assert_eq!(json["lastPaidClose"], 200);
+        let decoded: Opening = serde_json::from_value(json).unwrap();
+        assert!(decoded == o);
+        assert_eq!(decoded.settlement_close(400).unwrap(), 200);
+        let prior = decoded.prior(400).unwrap();
+        assert_eq!(prior.len(), 2);
+        assert_eq!(prior[1].closing, 200);
+        assert_eq!(prior[1].settled, "2");
+        assert!(decoded.prior(200).is_err());
+        assert!(decoded.prior(150).is_err());
+        o.last_paid_close = Some(100);
+        assert!(o.prior(400).is_err());
+    }
+
+    #[test]
+    fn r1246_explicit_null_zero_text_or_negative_paid_close_is_not_an_absent_anchor() {
+        for bad in [json!(null), json!(0), json!(-1), json!("200"), json!(true)] {
+            let mut raw = json!(billed());
+            raw["lastPaidClose"] = bad;
+            assert!(serde_json::from_value::<Opening>(raw).is_err());
         }
     }
 

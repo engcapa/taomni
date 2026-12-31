@@ -4029,6 +4029,7 @@
 - `[data-testid="fleet-limited-amount"]` — interactive [optional] — F-WS-6.fleet-limited-amount
 - `[data-testid="fleet-limited-end"]` — interactive [optional] — F-WS-6.fleet-limited-end
 - `[data-testid="fleet-limited-hint"]` — display [optional] — F-WS-6.fleet-limited-hint
+- `[data-testid="fleet-limited-readmit-paid"]` — interactive [optional] — F-WS-6.fleet-limited-readmit-paid
 - `[data-testid="fleet-limited-readmit"]` — interactive [optional] — F-WS-6.fleet-limited-readmit
 - `[data-testid="fleet-limited-review"]` — interactive [optional] — F-WS-6.fleet-limited-review
 - `[data-testid="fleet-limited-progress"]` — display [optional] — F-WS-6.fleet-limited-progress

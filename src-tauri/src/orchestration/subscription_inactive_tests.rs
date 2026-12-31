@@ -2,6 +2,9 @@
 //! closing turn. Its original personal opening must still balance.
 use super::*;
 
+#[path = "subscription_resume_paid_tests.rs"]
+mod readmit;
+
 fn inactive() -> Joint {
     let mut f = joint(true);
     f.advance_members(false);

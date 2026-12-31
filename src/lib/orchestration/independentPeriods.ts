@@ -96,6 +96,18 @@ export function originalPayers(e: IndependentEvidence) {
   return e.payerHistory ? e.payerHistory.length + (departures(e)?.length ?? 0) : undefined;
 }
 
+// The original policy must already have passed its canonical limit checks.
+export function validPriorBalance(row: UnusedAccount, turns: number) {
+  const past = row.earlier;
+  if (!past || !fields(past, 4)
+    || !Number.isSafeInteger(past.turns) || !Number.isSafeInteger(past.periods)
+    || past.periods < 1 || past.periods > 32 || past.turns < past.periods || past.turns + turns > PERIOD_LIMIT
+    || typeof past.settledNano !== "string" || !/^[1-9][0-9]{0,17}$/.test(past.settledNano)
+    || typeof past.remainingNano !== "string" || !/^[1-9][0-9]{0,17}$/.test(past.remainingNano)
+    || BigInt(past.settledNano) + BigInt(past.remainingNano) !== BigInt(row.limitNano)) return false;
+  return true;
+}
+
 function validDepartures(view: IndependentEvidence, reset: number, turns: number) {
   const lapsed = Object.hasOwn(view, "lapsedAccounts");
   let ended = false;
@@ -121,12 +133,7 @@ function validDepartures(view: IndependentEvidence, reset: number, turns: number
       || row.sourceReview === view.previousFunding || names.has(row.accountAlias) || proofs.has(row.sourceReview)) return false;
     if (history) {
       const past = row.earlier;
-      if ((!lapsed && !view.inactiveAccounts) || !past || !fields(past, 4)
-        || !Number.isSafeInteger(past.turns) || !Number.isSafeInteger(past.periods)
-        || past.periods < 1 || past.periods > 32 || past.turns < past.periods || past.turns + turns > PERIOD_LIMIT
-        || typeof past.settledNano !== "string" || !/^[1-9][0-9]{0,17}$/.test(past.settledNano)
-        || typeof past.remainingNano !== "string" || !/^[1-9][0-9]{0,17}$/.test(past.remainingNano)
-        || BigInt(past.settledNano) + BigInt(past.remainingNano) !== BigInt(row.limitNano)) return false;
+      if ((!lapsed && !view.inactiveAccounts) || !past || !validPriorBalance(row, turns)) return false;
       turns += past.turns;
       paid = true;
     }

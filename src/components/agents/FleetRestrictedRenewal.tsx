@@ -39,7 +39,7 @@ export function FleetRestrictedRenewal({ subset, voluntary, generation, source, 
   const [stage, setStage] = useState<Stage>({ step: "input" });
   const [checked, setChecked] = useState<string[]>([]);
   const [agree, setAgree] = useState(false);
-  const [readmit, setReadmit] = useState(false);
+  const [readmit, setReadmit] = useState<"unused" | "inactive">();
   const mayReadmit = !subset && !voluntary && canReviewReadmission(evidence);
   const first = useRef<HTMLInputElement>(null);
   const back = useRef<HTMLButtonElement>(null);
@@ -137,7 +137,10 @@ export function FleetRestrictedRenewal({ subset, voluntary, generation, source, 
       || (evidence.previousFunding && (prior.restrictedFunding?.review !== evidence.previousFunding
         || prior.restrictedFunding.accounts !== (originalPayers(evidence) ?? evidence.accounts.length)))
       || (from ? stage.step !== "paused" || ticket.current !== from.ticket : !draft)) return;
-    const selected = { ...source, ...(readmit ? { readmitUnused: true as const } : {}), terms: { limitNano, resetAtMs }, turns, evidence, ...(subset ? { exitingAccounts } : {}),
+    const returning = readmit === "inactive" ? { readmitInactive: true as const }
+      : readmit === "unused" ? { readmitUnused: true as const } : {};
+    const selected = { ...source, ...returning, terms: { limitNano, resetAtMs }, turns, evidence,
+      ...(subset ? { exitingAccounts } : {}),
       ...(optional.length ? { voluntaryPayers: optional } : {}) };
     const id = ++sequence.current;
     started.current = true;
@@ -174,6 +177,15 @@ export function FleetRestrictedRenewal({ subset, voluntary, generation, source, 
 
   function decision(proposal: RestrictedReview) {
     return proposal.consents.map((item, i) => {
+      if (item.type === "readmitInactive") {
+        const a = item.original;
+        const paid = a.earlier;
+        return t("orchestration.limitedReadmitPaidDetails", {
+          account: a.accountAlias, issuer: a.issuerAlias, provider: a.provider, amount: usd(a.limitNano),
+          settled: usd(paid.settledNano), remaining: usd(paid.remainingNano), end: time(a.resetAtMs),
+          periods: String(paid.periods), turns: String(paid.turns),
+        });
+      }
       if (item.type === "readmit") {
         const a = item.original;
         return t("orchestration.limitedReadmitDetails", {
@@ -310,8 +322,15 @@ export function FleetRestrictedRenewal({ subset, voluntary, generation, source, 
       </fieldset>}
       {mayReadmit && <label className="flex items-start gap-2">
         <input type="checkbox" className="taomni-checkbox" data-testid="fleet-limited-readmit"
-          checked={readmit} onChange={(e) => setReadmit(e.target.checked)} />
+          disabled={readmit === "inactive"} checked={readmit === "unused"}
+          onChange={(e) => setReadmit(e.target.checked ? "unused" : undefined)} />
         <span>{t("orchestration.limitedReadmit")}</span>
+      </label>}
+      {mayReadmit && <label className="flex items-start gap-2">
+        <input type="checkbox" className="taomni-checkbox" data-testid="fleet-limited-readmit-paid"
+          disabled={readmit === "unused"} checked={readmit === "inactive"}
+          onChange={(e) => setReadmit(e.target.checked ? "inactive" : undefined)} />
+        <span>{t("orchestration.limitedReadmitPaid")}</span>
       </label>}
       <p data-testid="fleet-limited-hint">{t("orchestration.limitedHint", { time: time(until) })}</p>
       <Button disabled={!valid || expired} data-testid="fleet-limited-review"

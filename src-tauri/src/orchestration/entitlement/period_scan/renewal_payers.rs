@@ -53,6 +53,10 @@ pub(in crate::orchestration::billing_receipts::entitlement) enum Consent {
         original: super::Unused,
         reference: String,
     },
+    ReadmitInactive {
+        original: super::Unused,
+        reference: String,
+    },
     Unused {
         original: super::Unused,
         reference: String,
@@ -72,6 +76,41 @@ pub(in crate::orchestration::billing_receipts::entitlement) enum Consent {
 }
 
 impl Consent {
+    pub(super) fn readmit(
+        kind: Retirement,
+        record: &super::Unused,
+        member: &Member,
+        lease: &super::Lease,
+        snapshot: &super::Snapshot,
+        terms: &super::Terms,
+    ) -> Result<Self> {
+        let domain = match kind {
+            Retirement::Unused => "taomni.restricted.consent.readmit.v1",
+            Retirement::Inactive => "taomni.restricted.consent.readmit-inactive.v1",
+            Retirement::Lapsed => return Err(changed()),
+        };
+        let original = record.clone();
+        let reference = hex::encode(super::fingerprint(&serde_json::json!([
+            domain,
+            lease.id,
+            snapshot.proof,
+            record,
+            member,
+            terms
+        ])));
+        match kind {
+            Retirement::Unused => Ok(Self::Readmit {
+                original,
+                reference,
+            }),
+            Retirement::Inactive => Ok(Self::ReadmitInactive {
+                original,
+                reference,
+            }),
+            Retirement::Lapsed => Err(changed()),
+        }
+    }
+
     pub(super) fn retire(
         kind: Retirement,
         original: super::Unused,

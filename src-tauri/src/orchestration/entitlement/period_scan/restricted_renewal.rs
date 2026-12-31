@@ -278,8 +278,11 @@ impl Offer {
         } else {
             Vec::new()
         };
-        let returning = if predecessor.as_ref().is_some_and(|p| p.readmit) {
-            let candidate = original.as_ref().ok_or_else(changed)?.readmit(&s, now)?;
+        let returning = if let Some(kind) = predecessor.as_ref().and_then(|p| p.readmit) {
+            let candidate = original
+                .as_ref()
+                .ok_or_else(changed)?
+                .readmit(&s, now, kind)?;
             let (record, member, scope) = &candidate;
             if !unused.is_empty()
                 || !exhausted.is_empty()
@@ -291,20 +294,19 @@ impl Offer {
             {
                 return Err(changed());
             }
+            members
+                .iter()
+                .try_fold(member.billed_turns()?, |count, current| {
+                    count
+                        .checked_add(current.billed_turns()?)
+                        .filter(|turns| *turns <= 1024)
+                        .ok_or_else(changed)
+                })?;
             total = total.checked_add(member.capacity()?).ok_or_else(invalid)?;
             until = until.min(record.reset_at_ms);
-            let reference = hex::encode(fingerprint(&json!([
-                "taomni.restricted.consent.readmit.v1",
-                lease.id,
-                snapshot.proof,
-                record,
-                member,
-                terms
-            ])));
-            consents.push(Consent::Readmit {
-                original: record.clone(),
-                reference,
-            });
+            consents.push(Consent::readmit(
+                kind, record, member, lease, snapshot, &terms,
+            )?);
             Some(candidate)
         } else {
             None
@@ -354,6 +356,13 @@ impl Offer {
             consents,
             review,
         })
+    }
+
+    fn readmission(&self) -> Result<Retirement> {
+        self.predecessor
+            .as_ref()
+            .and_then(|p| p.readmit)
+            .ok_or_else(changed)
     }
 
     fn retirement(&self) -> Result<Retirement> {
@@ -430,7 +439,7 @@ impl Offer {
             }
             let (mut approved_members, mut approved_scopes)=fresh.retained()?;
             if let Some(candidate) = &fresh.returning {
-                if &original.as_ref().ok_or_else(changed)?.readmit(s,now)? != candidate {
+                if &original.as_ref().ok_or_else(changed)?.readmit(s,now,fresh.readmission()?)? != candidate {
                     return Err(changed());
                 }
                 approved_members.push(candidate.1.clone());
@@ -471,7 +480,7 @@ impl Offer {
                 return Err(changed());
             }
             if let Some(candidate) = &fresh.returning {
-                if &original.as_ref().ok_or_else(changed)?.readmit(s,now_ms())? != candidate {
+                if &original.as_ref().ok_or_else(changed)?.readmit(s,now_ms(),fresh.readmission()?)? != candidate {
                     return Err(changed());
                 }
             }
@@ -618,6 +627,13 @@ pub(in crate::orchestration::billing_receipts::entitlement) fn execute(
             terms,
             ..
         }
+        | Operation::ReadmitInactive {
+            run_id,
+            scope_key,
+            renewal_review,
+            terms,
+            ..
+        }
         | Operation::RecheckGroup {
             run_id,
             scope_key,
@@ -672,7 +688,7 @@ pub(in crate::orchestration::billing_receipts::entitlement) fn execute(
         // issue even a scanning ticket for a different group. Full membership
         // and account evidence are checked again at review and at settlement.
         if batch.job.checked == 0
-            && let Some(prior) = batch.predecessor.as_ref().filter(|p| p.readmit)
+            && let Some(prior) = batch.predecessor.as_ref().filter(|p| p.readmit.is_some())
         {
             let store = owner.store_guard()?;
             lease.check(owner)?;

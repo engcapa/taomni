@@ -135,10 +135,15 @@ impl Payer {
     }
 
     fn settle(&self, d: &Data, cost: usize, next: bool) {
-        let (turn, at, number) = if next {
-            ("turn-2", 204, 2)
-        } else {
-            ("turn-1", 104, 1)
+        self.settle_period(d, cost, if next { 2 } else { 1 });
+    }
+
+    fn settle_period(&self, d: &Data, cost: usize, number: usize) {
+        let (turn, at) = match number {
+            1 => ("turn-1", 104),
+            2 => ("turn-2", 204),
+            3 => ("turn-3", 304),
+            _ => panic!("unexpected signed billing period"),
         };
         let native = format!("{}-{turn}", self.session);
         let receipt = format!("invoice-{native}");

@@ -195,7 +195,13 @@ impl Funding {
         {
             return Err(reset_required());
         }
+        let mut turns = 0usize;
         for member in &self.members {
+            member.check_paid_close(previous)?;
+            turns = turns
+                .checked_add(member.billed_turns()?)
+                .filter(|count| *count <= 1024)
+                .ok_or_else(reset_required)?;
             if member.end < next || !keys.insert(&member.key) || !scopes.insert(&member.scope) {
                 return Err(reset_required());
             }

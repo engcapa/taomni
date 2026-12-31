@@ -1,0 +1,772 @@
+id: TC-AGENT-280
+title: Re-admit a former payer without refunding its historical debit
+description: Require the current payer and one former paid limit, individual approval, a separate aggregate decision, cancellation
+  and a matching receipt.
+modes:
+- browser
+covers:
+- F-WS-6
+fixtures:
+- reset_db
+tags:
+- p0
+- agents
+- regression
+timeout_sec: 210
+steps:
+- open: ${cfg.app.base_url}/?fleetFixture=budget-renewal&signedCycle=sources-mismatch&periodWindows=1&localPeriod=1&accountPeriod=1&independentPeriods=restricted&paidLimit=1&continuation=1&returnPayer=paid
+- vault_first_run: qa-agent-280
+- wait_for: '[data-testid="welcome-panel"]'
+- click: '[data-testid="home-open-agents"]'
+- wait_for: '[data-testid="fleet-task-item-T-141"]'
+- click: '[data-testid="fleet-task-item-T-141"]'
+- click: '[data-testid="fleet-run-tools"]'
+- wait_for: '[data-testid="fleet-budget-read"]'
+- click: '[data-testid="fleet-budget-read"]'
+- wait_for: '[data-testid="fleet-independent-read"]'
+- click: '[data-testid="fleet-independent-read"]'
+- wait_for: '[data-testid="fleet-independent-result"]'
+- assert_text:
+    selector: '[data-testid="fleet-independent-result"]'
+    contains: The latest verified period has ended
+- assert_not_visible: '[data-testid="fleet-direct-open-1"]'
+- press:
+    selector: '[data-testid="fleet-limited-recheck"]'
+    key: Enter
+- wait_for: '[data-testid="fleet-limited-open"]'
+- assert_text:
+    selector: '[data-testid="fleet-independent-result"]'
+    contains: The same account funded the last restricted period
+- assert_not_visible: '[data-testid="fleet-direct-open-1"]'
+- press:
+    selector: '[data-testid="fleet-limited-open"]'
+    key: Enter
+- wait_for: '[data-testid="fleet-limited-editor"]'
+- assert_focus_on: '[data-testid="fleet-limited-amount"]'
+- wait_for: '[data-testid="fleet-limited-readmit"]'
+- assert_text:
+    selector: '[data-testid="fleet-limited-editor"]'
+    contains: Only its remaining balance can fund the next period
+- fill:
+    selector: '[data-testid="fleet-limited-amount"]'
+    value: '5.500000003'
+- fill:
+    selector: '[data-testid="fleet-limited-end"]'
+    value: 2098-01-01T12:00
+- assert_enabled: '[data-testid="fleet-limited-readmit-paid"]'
+- press:
+    selector: '[data-testid="fleet-limited-readmit"]'
+    key: Space
+- assert_disabled: '[data-testid="fleet-limited-readmit-paid"]'
+- press:
+    selector: '[data-testid="fleet-limited-readmit"]'
+    key: Space
+- assert_enabled: '[data-testid="fleet-limited-readmit-paid"]'
+- press:
+    selector: '[data-testid="fleet-limited-readmit-paid"]'
+    key: Space
+- assert_disabled: '[data-testid="fleet-limited-readmit"]'
+- assert_enabled: '[data-testid="fleet-limited-review"]'
+- press:
+    selector: '[data-testid="fleet-limited-review"]'
+    key: Enter
+- wait_for: '[data-testid="fleet-limited-error"]'
+- assert_text:
+    selector: '[data-testid="fleet-limited-error"]'
+    contains: last two approvals
+- assert_not_visible: '[data-testid="fleet-limited-apply"]'
+- press:
+    selector: '[data-testid="fleet-limited-close"]'
+    key: Enter
+- assert_focus_on: '[data-testid="fleet-limited-recheck"]'
+- assert_no_runtime_errors: null
+- press:
+    selector: '[data-testid="fleet-limited-recheck"]'
+    key: Enter
+- wait_for: '[data-testid="fleet-limited-open"]'
+- assert_text:
+    selector: '[data-testid="fleet-independent-result"]'
+    contains: The same account funded the last restricted period
+- assert_not_visible: '[data-testid="fleet-direct-open-1"]'
+- press:
+    selector: '[data-testid="fleet-limited-open"]'
+    key: Enter
+- wait_for: '[data-testid="fleet-limited-editor"]'
+- assert_focus_on: '[data-testid="fleet-limited-amount"]'
+- wait_for: '[data-testid="fleet-limited-readmit"]'
+- assert_text:
+    selector: '[data-testid="fleet-limited-editor"]'
+    contains: Only its remaining balance can fund the next period
+- fill:
+    selector: '[data-testid="fleet-limited-amount"]'
+    value: '5.500000002'
+- fill:
+    selector: '[data-testid="fleet-limited-end"]'
+    value: 2098-01-01T12:00
+- assert_enabled: '[data-testid="fleet-limited-readmit-paid"]'
+- press:
+    selector: '[data-testid="fleet-limited-readmit"]'
+    key: Space
+- assert_disabled: '[data-testid="fleet-limited-readmit-paid"]'
+- press:
+    selector: '[data-testid="fleet-limited-readmit"]'
+    key: Space
+- assert_enabled: '[data-testid="fleet-limited-readmit-paid"]'
+- press:
+    selector: '[data-testid="fleet-limited-readmit-paid"]'
+    key: Space
+- assert_disabled: '[data-testid="fleet-limited-readmit"]'
+- assert_enabled: '[data-testid="fleet-limited-review"]'
+- press:
+    selector: '[data-testid="fleet-limited-review"]'
+    key: Enter
+- wait_for: '[data-testid="fleet-limited-summary"]'
+- assert_text:
+    selector: '[data-testid="fleet-limited-summary"]'
+    contains: USD 5.500000002
+- assert_text:
+    selector: '[data-testid="fleet-limited-editor"]'
+    contains: Only USD 3.000000001 remains
+- assert_text:
+    selector: '[data-testid="fleet-limited-editor"]'
+    contains: '7777777777777777'
+- assert_text:
+    selector: '[data-testid="fleet-limited-editor"]'
+    contains: 2 periods and 3 turns used USD 1.5 of its USD 4.000000001
+- assert_text:
+    selector: '[data-testid="fleet-limited-editor"]'
+    contains: Only USD 2.500000001 remains
+- assert_text:
+    selector: '[data-testid="fleet-limited-editor"]'
+    contains: No earlier payment is refunded or transferred
+- assert_focus_on: '[data-testid="fleet-limited-member-1"]'
+- press:
+    selector: '[data-testid="fleet-limited-member-1"]'
+    key: Space
+- assert_disabled: '[data-testid="fleet-limited-agree"]'
+- press:
+    selector: '[data-testid="fleet-limited-member-2"]'
+    key: Space
+- press:
+    selector: '[data-testid="fleet-limited-agree"]'
+    key: Space
+- assert_enabled: '[data-testid="fleet-limited-apply"]'
+- press:
+    selector: '[data-testid="fleet-limited-member-2"]'
+    key: Space
+- assert_disabled: '[data-testid="fleet-limited-apply"]'
+- press:
+    selector: '[data-testid="fleet-limited-member-2"]'
+    key: Space
+- assert_disabled: '[data-testid="fleet-limited-apply"]'
+- press:
+    selector: '[data-testid="fleet-limited-agree"]'
+    key: Space
+- press:
+    selector: '[data-testid="fleet-limited-apply"]'
+    key: Enter
+- wait_for: '[data-testid="confirm-dialog-message"]'
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: '5.500000002'
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: '7777777777777777'
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: '6666666666666666666666666666666666666666666666666666666666666666'
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: used USD 1.5
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: '4.000000001'
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: '2.500000001'
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: this period only
+- assert_focus_on: '[data-testid="confirm-dialog-cancel"]'
+- press:
+    selector: '[data-testid="confirm-dialog-cancel"]'
+    key: Escape
+- assert_focus_on: '[data-testid="fleet-limited-apply"]'
+- assert_not_visible: '[data-testid="fleet-limited-active"]'
+- press:
+    selector: '[data-testid="fleet-limited-close"]'
+    key: Enter
+- assert_focus_on: '[data-testid="fleet-limited-recheck"]'
+- assert_no_runtime_errors: null
+- press:
+    selector: '[data-testid="fleet-limited-recheck"]'
+    key: Enter
+- wait_for: '[data-testid="fleet-limited-open"]'
+- assert_text:
+    selector: '[data-testid="fleet-independent-result"]'
+    contains: The same account funded the last restricted period
+- assert_not_visible: '[data-testid="fleet-direct-open-1"]'
+- press:
+    selector: '[data-testid="fleet-limited-open"]'
+    key: Enter
+- wait_for: '[data-testid="fleet-limited-editor"]'
+- assert_focus_on: '[data-testid="fleet-limited-amount"]'
+- wait_for: '[data-testid="fleet-limited-readmit"]'
+- assert_text:
+    selector: '[data-testid="fleet-limited-editor"]'
+    contains: Only its remaining balance can fund the next period
+- fill:
+    selector: '[data-testid="fleet-limited-amount"]'
+    value: '5.500000002'
+- fill:
+    selector: '[data-testid="fleet-limited-end"]'
+    value: 2098-01-01T12:00
+- assert_enabled: '[data-testid="fleet-limited-readmit-paid"]'
+- press:
+    selector: '[data-testid="fleet-limited-readmit"]'
+    key: Space
+- assert_disabled: '[data-testid="fleet-limited-readmit-paid"]'
+- press:
+    selector: '[data-testid="fleet-limited-readmit"]'
+    key: Space
+- assert_enabled: '[data-testid="fleet-limited-readmit-paid"]'
+- press:
+    selector: '[data-testid="fleet-limited-readmit-paid"]'
+    key: Space
+- assert_disabled: '[data-testid="fleet-limited-readmit"]'
+- assert_enabled: '[data-testid="fleet-limited-review"]'
+- press:
+    selector: '[data-testid="fleet-limited-review"]'
+    key: Enter
+- wait_for: '[data-testid="fleet-limited-summary"]'
+- assert_text:
+    selector: '[data-testid="fleet-limited-summary"]'
+    contains: USD 5.500000002
+- assert_text:
+    selector: '[data-testid="fleet-limited-editor"]'
+    contains: Only USD 3.000000001 remains
+- assert_text:
+    selector: '[data-testid="fleet-limited-editor"]'
+    contains: '7777777777777777'
+- assert_text:
+    selector: '[data-testid="fleet-limited-editor"]'
+    contains: 2 periods and 3 turns used USD 1.5 of its USD 4.000000001
+- assert_text:
+    selector: '[data-testid="fleet-limited-editor"]'
+    contains: Only USD 2.500000001 remains
+- assert_text:
+    selector: '[data-testid="fleet-limited-editor"]'
+    contains: No earlier payment is refunded or transferred
+- assert_focus_on: '[data-testid="fleet-limited-member-1"]'
+- press:
+    selector: '[data-testid="fleet-limited-member-1"]'
+    key: Space
+- assert_disabled: '[data-testid="fleet-limited-agree"]'
+- press:
+    selector: '[data-testid="fleet-limited-member-2"]'
+    key: Space
+- press:
+    selector: '[data-testid="fleet-limited-agree"]'
+    key: Space
+- assert_enabled: '[data-testid="fleet-limited-apply"]'
+- press:
+    selector: '[data-testid="fleet-limited-member-2"]'
+    key: Space
+- assert_disabled: '[data-testid="fleet-limited-apply"]'
+- press:
+    selector: '[data-testid="fleet-limited-member-2"]'
+    key: Space
+- assert_disabled: '[data-testid="fleet-limited-apply"]'
+- press:
+    selector: '[data-testid="fleet-limited-agree"]'
+    key: Space
+- press:
+    selector: '[data-testid="fleet-limited-apply"]'
+    key: Enter
+- wait_for: '[data-testid="confirm-dialog-message"]'
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: '5.500000002'
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: '7777777777777777'
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: '6666666666666666666666666666666666666666666666666666666666666666'
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: used USD 1.5
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: '4.000000001'
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: '2.500000001'
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: this period only
+- assert_focus_on: '[data-testid="confirm-dialog-cancel"]'
+- press:
+    selector: '[data-testid="confirm-dialog-confirm"]'
+    key: Enter
+- wait_for: '[data-testid="fleet-tools-error"]'
+- assert_text:
+    selector: '[data-testid="fleet-tools-error"]'
+    contains: could not be verified
+- assert_not_visible: '[data-testid="fleet-limited-active"]'
+- assert_not_visible: '[data-testid="fleet-limited-apply"]'
+- assert_focus_on: '[data-testid="fleet-budget-read"]'
+- assert_no_runtime_errors: null
+verification:
+  review: reviewed
+  requirements:
+  - id: R1
+    requirement: A returning member cannot contribute one nanodollar beyond its own remaining balance.
+    ui_standard:
+    - UI-BTN-01
+    - UI-KEY-01
+    - UI-I18N-01
+    - UI-A11Y-01
+    - UI-A11Y-02
+    - UI-PAT-06
+    - UI-BTN-04
+    - UI-FOC-02
+    - UI-INP-01
+    - UI-INP-02
+    - UI-INP-06
+    - UI-INP-07
+    - UI-CHK-01
+    - UI-CHK-03
+    - UI-DLG-04
+    - UI-DLG-06
+    - UI-DLG-07
+    actions:
+    - 1
+    - 2
+    - 4
+    - 6
+    - 7
+    - 9
+    - 11
+    - 15
+    - 19
+    - 24
+    - 25
+    - 27
+    - 29
+    - 31
+    - 34
+    - 38
+    checkpoints:
+    - step: 3
+      expectation: The isolated profile has loaded.
+    - step: 5
+      expectation: The original task is available.
+    - step: 8
+      expectation: The original run has its own budget.
+    - step: 10
+      expectation: Disjoint periods may be inspected separately.
+    - step: 12
+      expectation: The comparison covers both participants.
+    - step: 13
+      expectation: The expired participant is separately labelled.
+    - step: 14
+      expectation: An expired participant cannot create or remove a new ceiling.
+    - step: 16
+      expectation: Recheck the payer from the last restricted grant.
+    - step: 17
+      expectation: Keep the paid account separate from the returning one.
+    - step: 18
+      expectation: Do not allow the original policy to be overwritten.
+    - step: 20
+      expectation: Open the budget editor for this run.
+    - step: 21
+      expectation: Begin with a new amount.
+    - step: 22
+      expectation: Provide an explicit choice to look up a former payer.
+    - step: 23
+      expectation: State the conditions before review.
+    - step: 26
+      expectation: Let the owner choose the correct kind of payment history.
+    - step: 28
+      expectation: An unused limit must not also be a previously charged limit.
+    - step: 30
+      expectation: Release the other choice before reviewing paid history.
+    - step: 32
+      expectation: Never request both forms of readmission.
+    - step: 33
+      expectation: Allow a read-only check with all terms present.
+    - step: 35
+      expectation: Reject the excess at review time.
+    - step: 36
+      expectation: Explain the evidence required to retry.
+    - step: 37
+      expectation: No incomplete decision can be submitted.
+    - step: 39
+      expectation: Return to the original payer comparison.
+    - step: 40
+      expectation: Do not expose the refused review.
+    results:
+    - 3
+    - 5
+    - 8
+    - 10
+    - 12
+    - 13
+    - 14
+    - 16
+    - 17
+    - 18
+    - 20
+    - 21
+    - 22
+    - 23
+    - 26
+    - 28
+    - 30
+    - 32
+    - 33
+    - 35
+    - 36
+    - 37
+    - 39
+    - 40
+  - id: R2
+    requirement: Recheck the retained member and the one eligible former member without making a persistent decision.
+    ui_standard:
+    - UI-BTN-01
+    - UI-KEY-01
+    - UI-I18N-01
+    - UI-A11Y-01
+    - UI-A11Y-02
+    - UI-PAT-06
+    - UI-BTN-04
+    - UI-FOC-02
+    - UI-INP-01
+    - UI-INP-02
+    - UI-INP-06
+    - UI-INP-07
+    - UI-CHK-01
+    - UI-CHK-03
+    - UI-DLG-04
+    - UI-DLG-06
+    - UI-DLG-07
+    actions:
+    - 41
+    - 45
+    - 50
+    - 51
+    - 53
+    - 55
+    - 57
+    - 60
+    - 69
+    - 71
+    - 72
+    - 74
+    - 76
+    - 78
+    - 79
+    - 89
+    - 92
+    checkpoints:
+    - step: 42
+      expectation: Recheck the payer from the last restricted grant.
+    - step: 43
+      expectation: Keep the paid account separate from the returning one.
+    - step: 44
+      expectation: Do not allow the original policy to be overwritten.
+    - step: 46
+      expectation: Open the budget editor for this run.
+    - step: 47
+      expectation: Begin with a new amount.
+    - step: 48
+      expectation: Provide an explicit choice to look up a former payer.
+    - step: 49
+      expectation: State the conditions before review.
+    - step: 52
+      expectation: Let the owner choose the correct kind of payment history.
+    - step: 54
+      expectation: An unused limit must not also be a previously charged limit.
+    - step: 56
+      expectation: Release the other choice before reviewing paid history.
+    - step: 58
+      expectation: Never request both forms of readmission.
+    - step: 59
+      expectation: Allow a read-only check with all terms present.
+    - step: 61
+      expectation: Show the exact amount and deadline.
+    - step: 62
+      expectation: Do not round away the last nanodollar.
+    - step: 63
+      expectation: The current payer keeps its own original debits.
+    - step: 64
+      expectation: Name the former payer separately.
+    - step: 65
+      expectation: Keep the original ceiling and signed charges visible.
+    - step: 66
+      expectation: Restore only the remaining amount.
+    - step: 67
+      expectation: Protect the prior ledger rows.
+    - step: 68
+      expectation: Start with the paid member.
+    - step: 70
+      expectation: Do not infer consent for the added payer.
+    - step: 73
+      expectation: The aggregate is a third explicit choice.
+    - step: 75
+      expectation: Cancelling one consent also revokes the aggregate decision.
+    - step: 77
+      expectation: Do not restore an earlier aggregate decision.
+    - step: 80
+      expectation: Review all participants before approval.
+    - step: 81
+      expectation: Keep the original approval and the added account visible in the window.
+    - step: 82
+      expectation: Keep the original approval and the added account visible in the window.
+    - step: 83
+      expectation: Keep the original approval and the added account visible in the window.
+    - step: 84
+      expectation: Keep the original approval and the added account visible in the window.
+    - step: 85
+      expectation: Keep the original approval and the added account visible in the window.
+    - step: 86
+      expectation: Keep the original approval and the added account visible in the window.
+    - step: 87
+      expectation: Keep the original approval and the added account visible in the window.
+    - step: 88
+      expectation: Start with safe cancellation.
+    - step: 90
+      expectation: Restore the original action in this window.
+    - step: 91
+      expectation: Cancelling leaves the original grant unchanged.
+    - step: 93
+      expectation: Recover the original reader.
+    - step: 94
+      expectation: All review controls remain usable.
+    results:
+    - 42
+    - 43
+    - 44
+    - 46
+    - 47
+    - 48
+    - 49
+    - 52
+    - 54
+    - 56
+    - 58
+    - 59
+    - 61
+    - 62
+    - 63
+    - 64
+    - 65
+    - 66
+    - 67
+    - 68
+    - 70
+    - 73
+    - 75
+    - 77
+    - 80
+    - 81
+    - 82
+    - 83
+    - 84
+    - 85
+    - 86
+    - 87
+    - 88
+    - 90
+    - 91
+    - 93
+    - 94
+  - id: R3
+    requirement: Require a real, matching two-member receipt. A browser review cannot authorize another dispatch.
+    ui_standard:
+    - UI-BTN-01
+    - UI-KEY-01
+    - UI-I18N-01
+    - UI-A11Y-01
+    - UI-A11Y-02
+    - UI-PAT-06
+    - UI-BTN-04
+    - UI-FOC-02
+    - UI-INP-01
+    - UI-INP-02
+    - UI-INP-06
+    - UI-INP-07
+    - UI-CHK-01
+    - UI-CHK-03
+    - UI-DLG-04
+    - UI-DLG-06
+    - UI-DLG-07
+    actions:
+    - 95
+    - 99
+    - 104
+    - 105
+    - 107
+    - 109
+    - 111
+    - 114
+    - 123
+    - 125
+    - 126
+    - 128
+    - 130
+    - 132
+    - 133
+    - 143
+    checkpoints:
+    - step: 96
+      expectation: Recheck the payer from the last restricted grant.
+    - step: 97
+      expectation: Keep the paid account separate from the returning one.
+    - step: 98
+      expectation: Do not allow the original policy to be overwritten.
+    - step: 100
+      expectation: Open the budget editor for this run.
+    - step: 101
+      expectation: Begin with a new amount.
+    - step: 102
+      expectation: Provide an explicit choice to look up a former payer.
+    - step: 103
+      expectation: State the conditions before review.
+    - step: 106
+      expectation: Let the owner choose the correct kind of payment history.
+    - step: 108
+      expectation: An unused limit must not also be a previously charged limit.
+    - step: 110
+      expectation: Release the other choice before reviewing paid history.
+    - step: 112
+      expectation: Never request both forms of readmission.
+    - step: 113
+      expectation: Allow a read-only check with all terms present.
+    - step: 115
+      expectation: Show the exact amount and deadline.
+    - step: 116
+      expectation: Do not round away the last nanodollar.
+    - step: 117
+      expectation: The current payer keeps its own original debits.
+    - step: 118
+      expectation: Name the former payer separately.
+    - step: 119
+      expectation: Keep the original ceiling and signed charges visible.
+    - step: 120
+      expectation: Restore only the remaining amount.
+    - step: 121
+      expectation: Protect the prior ledger rows.
+    - step: 122
+      expectation: Start with the paid member.
+    - step: 124
+      expectation: Do not infer consent for the added payer.
+    - step: 127
+      expectation: The aggregate is a third explicit choice.
+    - step: 129
+      expectation: Cancelling one consent also revokes the aggregate decision.
+    - step: 131
+      expectation: Do not restore an earlier aggregate decision.
+    - step: 134
+      expectation: Review all participants before approval.
+    - step: 135
+      expectation: Keep the original approval and the added account visible in the window.
+    - step: 136
+      expectation: Keep the original approval and the added account visible in the window.
+    - step: 137
+      expectation: Keep the original approval and the added account visible in the window.
+    - step: 138
+      expectation: Keep the original approval and the added account visible in the window.
+    - step: 139
+      expectation: Keep the original approval and the added account visible in the window.
+    - step: 140
+      expectation: Keep the original approval and the added account visible in the window.
+    - step: 141
+      expectation: Keep the original approval and the added account visible in the window.
+    - step: 142
+      expectation: Start with safe cancellation.
+    - step: 144
+      expectation: Require a new read after an uncertain response.
+    - step: 145
+      expectation: Do not present an incomplete commit as renewed.
+    - step: 146
+      expectation: An unverifiable grant is not active.
+    - step: 147
+      expectation: Do not allow automatic replay.
+    - step: 148
+      expectation: Allow the owner to read the actual budget again.
+    - step: 149
+      expectation: Keep the error in the owner window.
+    results:
+    - 96
+    - 97
+    - 98
+    - 100
+    - 101
+    - 102
+    - 103
+    - 106
+    - 108
+    - 110
+    - 112
+    - 113
+    - 115
+    - 116
+    - 117
+    - 118
+    - 119
+    - 120
+    - 121
+    - 122
+    - 124
+    - 127
+    - 129
+    - 131
+    - 134
+    - 135
+    - 136
+    - 137
+    - 138
+    - 139
+    - 140
+    - 141
+    - 142
+    - 144
+    - 145
+    - 146
+    - 147
+    - 148
+    - 149
+  visual:
+  - check: Compare sole and group payers and the added personal limit in both languages with exact decimals.
+    method: manual
+    reason: Verify keyboard, IME input, original focus after Escape, both themes, font-size endpoints and main window ownership.
+  native:
+  - check: Verify original identity evidence, new funding authority and ledger rollback.
+    method: external
+    reason: Use a disposable local run with two signed accounts. Record two paid members, remove one after an idle close and settle
+      the next period with the other. Re-admit exactly that former member. Verify the original paid date, unchanged paired charges,
+      available balance, new ceiling and rejection of excess reservations after restart.
+  - check: Verify original identity evidence, new funding authority and ledger rollback.
+    method: external
+    reason: Replace the login, withdraw a pin, block the policy, lock the Vault and mutate a charge during review in separate runs.
+      Require one failure without a grant, audit pair, orphan hold or replay.
+ui_standard:
+- UI-A11Y-01
+- UI-A11Y-02
+- UI-BTN-01
+- UI-BTN-04
+- UI-CHK-01
+- UI-CHK-03
+- UI-DLG-04
+- UI-DLG-06
+- UI-DLG-07
+- UI-FOC-02
+- UI-I18N-01
+- UI-INP-01
+- UI-INP-02
+- UI-INP-06
+- UI-INP-07
+- UI-KEY-01
+- UI-PAT-06
