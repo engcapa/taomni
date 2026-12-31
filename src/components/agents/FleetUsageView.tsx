@@ -3,6 +3,7 @@ import { FleetCostReport } from "./FleetCostReport";
 import { FleetUsageRange } from "./FleetUsageRange";
 import { ledgerWeek } from "../../lib/orchestration/usageCalendar";
 import { useEffect } from "react";
+import { mayReviewAttribution, showingUsage } from "../../stores/usageLedgerContext";
 import { mayRefreshPricing } from "../../stores/usagePricingActions";
 import { PricingNotice } from "./FleetPricingRoute";
 import { FleetSubscriptionBalance } from "./FleetSubscriptionBalance";
@@ -39,18 +40,19 @@ export function FleetUsageView({ tasks }: FleetUsageViewProps) {
   const fetchUsageSummary = useOrchestrationStore((s) => s.fetchUsageSummary);
   const refreshUsagePricing = useOrchestrationStore((s) => s.refreshUsagePricing);
   const hasLedgerCapability = capabilities.includes("usage-ledger");
-  const reviewEpoch = capabilities.includes("usage.calendar") && capabilities.includes("usage.dispatchAttribution")
-    && main && !locked ? epoch : null;
+  const revision = useOrchestrationStore((s) => s.usageReviewRevision);
+  const visible = useOrchestrationStore(showingUsage);
+  const reviewEpoch = useOrchestrationStore(mayReviewAttribution) ? epoch : null;
   function updatePrices() {
     if (pricingBusy || !pricingAllowed || usageLoading) return;
     void refreshUsagePricing(undefined, pricingRevision);
   }
 
   useEffect(() => {
-    if (hasLedgerCapability && connected) {
-      void fetchUsageSummary();
+    if (hasLedgerCapability && connected && visible) {
+      void fetchUsageSummary(undefined, undefined, revision);
     }
-  }, [hasLedgerCapability, connected, fetchUsageSummary, reviewEpoch]);
+  }, [hasLedgerCapability, connected, fetchUsageSummary, revision, visible]);
 
   const byAgent = new Map<string, { tasks: number; tokens: number; cost: bigint; unknown: boolean; metered: boolean }>();
   let totalInput = 0;
@@ -135,13 +137,13 @@ export function FleetUsageView({ tasks }: FleetUsageViewProps) {
         </h2>
         <div className="flex flex-wrap items-center gap-2">
           <FleetUsageRange range={usageRange} disabled={!connected}
-            onChoose={(range) => void fetchUsageSummary(range, usageSource)} />
+            onChoose={(range) => void fetchUsageSummary(range, usageSource, revision)} />
           <select
             aria-label={t("orchestration.usageSourceAll")}
             data-testid="usage-source-filter"
             disabled={!connected}
             value={usageSource}
-            onChange={(e) => void fetchUsageSummary(usageRange, e.target.value)}
+            onChange={(e) => void fetchUsageSummary(usageRange, e.target.value, revision)}
             className="rounded border border-[var(--taomni-card-border)] bg-[var(--taomni-panel-bg)] px-2 py-1 text-xs text-[var(--taomni-text)]"
           >
             <option value="all">{t("orchestration.usageSourceAll")}</option>
@@ -194,7 +196,7 @@ export function FleetUsageView({ tasks }: FleetUsageViewProps) {
       {failed && useLedger && <div role="alert" className="flex flex-wrap items-center gap-2 text-ui-small">
         <span data-testid="usage-calendar-error">{t("orchestration.usageRangeError")}</span>
         <Button data-testid="usage-calendar-retry" disabled={!connected} busy={usageLoading}
-          onClick={() => void fetchUsageSummary()}>{t("orchestration.usageReload")}</Button>
+          onClick={() => void fetchUsageSummary(undefined, undefined, revision)}>{t("orchestration.usageReload")}</Button>
       </div>}
       {usageSummary?.calendar && <p data-testid="usage-calendar-window" className="text-ui-small">
         {t("orchestration.usageCalendar", { start: usageSummary.calendar.startDate ?? t("orchestration.usageRangeAll"),

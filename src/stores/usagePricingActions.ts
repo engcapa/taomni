@@ -1,6 +1,6 @@
 import { orchestrationRequest } from "../lib/orchestration/ipc";
 import { pricingParams, pricingResult, type PricingRoute } from "../lib/orchestration/pricingRoute";
-import { useVaultStore as vault } from "./vaultStore";
+import { observeLedger, unlockedLedger, type LedgerContext, type WatchLedger } from "./usageLedgerContext";
 
 type Result = "idle" | "pending" | "updated" | "retained" | "unconfirmed" | "superseded";
 interface PricingState {
@@ -12,64 +12,32 @@ export interface UsagePricingActions extends PricingState {
   refreshUsagePricing: (route?: PricingRoute, revision?: number) => Promise<boolean>;
 }
 
-interface State extends PricingState {
-  connected: boolean;
-  generation: string;
-  subscriptionId: string | null;
-  windowLabel: string;
-  capabilities: string[];
-  settingsOpen: boolean;
-  newRunOpen: boolean;
-  page: string;
+interface State extends PricingState, LedgerContext {
   fetchUsageSummary: () => Promise<unknown>;
 }
-
-const ledger = (s: State) => s.capabilities.includes("usage-ledger");
 
 export function dropLegacyPricingDraft() {
   // Never deserialize the old, unsubmitted addresses.
   try { window.localStorage.removeItem("taomni.fleet.pricingRoute"); } catch { /* storage unavailable */ }
 }
 
-export function mayRefreshPricing(state: State) {
-  const user = vault.getState();
-  return state.connected && state.windowLabel === "main" && !!state.generation && !!state.subscriptionId
-    && ledger(state) && !state.newRunOpen && (state.settingsOpen || state.page === "usage")
-    && typeof document !== "undefined" && !document.hidden
-    && user.state === "unlocked" && !user.requiresUnlock && !user.transitionPending;
+export function mayRefreshPricing(state: LedgerContext) {
+  return unlockedLedger(state) && (state.settingsOpen || state.page === "usage");
 }
 
 export function usagePricingActions(
   set: (change: Partial<PricingState>) => void,
   get: () => State,
-  subscribe: (listener: (current: State, prior: State) => void) => () => void,
+  subscribe: WatchLedger,
 ): UsagePricingActions {
   let version = 0;
-  // React can coalesce closing and reopening the same settings panel.
-  // Observe loss at the store boundary, even while a refresh is in flight.
   function invalidate() {
     ++version;
     set({ pricingRevision: get().pricingRevision + 1, pricingStatus: "idle" });
   }
-  const stopStore = subscribe((next, prior) => {
-    if (next.connected !== prior.connected || next.generation !== prior.generation
-      || next.windowLabel !== prior.windowLabel || next.subscriptionId !== prior.subscriptionId
-      || next.page !== prior.page || next.settingsOpen !== prior.settingsOpen || next.newRunOpen !== prior.newRunOpen
-      || ledger(next) !== ledger(prior)) invalidate();
-  });
-  const stopVault = vault.subscribe((next, prior) => {
-    if (next.securityEpoch !== prior.securityEpoch || next.state !== prior.state
-      || next.transitionPending !== prior.transitionPending || next.requiresUnlock !== prior.requiresUnlock) invalidate();
-  });
-  if (typeof document !== "undefined") {
-    document.addEventListener("visibilitychange", invalidate);
-    dropLegacyPricingDraft();
-  }
-  import.meta.hot?.dispose(() => {
-    stopStore();
-    stopVault();
-    if (typeof document !== "undefined") document.removeEventListener("visibilitychange", invalidate);
-  });
+  const unsubscribe = observeLedger(subscribe, invalidate, ["usage-ledger"]);
+  if (typeof document !== "undefined") dropLegacyPricingDraft();
+  import.meta.hot?.dispose(unsubscribe);
 
   return {
     pricingRevision: 0,

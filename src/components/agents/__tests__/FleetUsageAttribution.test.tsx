@@ -17,6 +17,7 @@ const previousVault = vault.getState();
 const query = { timezoneName: Intl.DateTimeFormat().resolvedOptions().timeZone, calendarDays: 7 };
 const privateQuery = { ...query, dispatchAttribution: true, generation: "g" };
 const capabilities = ["usage-ledger", "usage.calendar", "usage.dispatchAttribution"];
+const active = { connected: true, generation: "g", page: "usage" as const, windowLabel: "main", subscriptionId: "source", capabilities };
 const evidence = "usage-dispatch-attribution";
 const warning = "usage-dispatch-warning";
 const get = (name: string) => screen.getByTestId(name);
@@ -34,7 +35,7 @@ beforeEach(() => {
   window.history.replaceState({}, "", "/?fleetFixture=usage-calendar&attribution=bad");
   resetOrchestrationStub();
   fleet.setState(fleet.getInitialState(), true);
-  vault.setState({ state: "empty", transitionPending: false, requiresUnlock: false, securityEpoch: 12 });
+  vault.setState({ state: "unlocked", transitionPending: false, requiresUnlock: false, securityEpoch: 12 });
   setLocale("en");
   invoke.mockReset().mockImplementation(invokeOrchestration);
 });
@@ -119,7 +120,7 @@ it("requires a matching generation, six safe counters and exact token and record
 });
 
 it.each(["epoch", "lock", "window", "capability", "calendar"])("drops an in-flight summary after a change in %s", async (what) => {
-  fleet.setState({ connected: true, generation: "g", capabilities });
+  fleet.setState(active);
   let complete!: (value: unknown) => void;
   invoke.mockImplementationOnce(() => new Promise((resolve) => { complete = resolve; }));
   const request = fleet.getState().fetchUsageSummary();
@@ -152,7 +153,7 @@ it("keeps the ordinary calendar readable while locked and requires a new authori
 });
 
 it("forgets an accepted private total even if no Usage view is mounted", async () => {
-  fleet.setState({ connected: true, generation: "g", capabilities });
+  fleet.setState(active);
   const load = async () => {
     invoke.mockImplementationOnce(async (_name, { request }) => ({
       ok: true, requestId: request.requestId, result: calendarFixture(privateQuery, {}),
@@ -179,4 +180,94 @@ it("rejects unsolicited dispatch details even on a legacy summary request", asyn
   expect(await fleet.getState().fetchUsageSummary()).toBeNull();
   expect(fleet.getState().usageSummary).toBeNull();
   expect(fleet.getState().usageFailed).toBe(true);
+});
+
+function transition(reason: string) {
+  if (reason === "hidden") {
+    const hidden = vi.spyOn(document, "hidden", "get").mockReturnValue(true);
+    document.dispatchEvent(new Event("visibilitychange"));
+    hidden.mockRestore();
+    document.dispatchEvent(new Event("visibilitychange"));
+  } else if (reason === "vault") {
+    vault.setState({ transitionPending: true });
+    vault.setState({ transitionPending: false });
+  } else {
+    const state = fleet.getState();
+    if (reason === "ledger" || reason === "calendar" || reason === "dispatchAttribution") {
+      const key = reason === "ledger" ? "usage-ledger" : "usage." + reason;
+      fleet.setState({ capabilities: capabilities.filter((name) => name !== key) });
+    } else if (reason === "window") fleet.setState({ windowLabel: "detached" });
+    else if (reason === "subscription") fleet.setState({ subscriptionId: "alternate" });
+    else if (reason === "tab") fleet.setState({ page: "feed" });
+    else if (reason === "settings") fleet.setState({ settingsOpen: true });
+    else fleet.setState({ newRunOpen: true });
+    fleet.setState({ capabilities, page: "usage", settingsOpen: false, newRunOpen: false,
+      subscriptionId: state.subscriptionId, windowLabel: "main" });
+  }
+}
+
+for (const reason of ["vault", "hidden", "window", "subscription", "tab", "settings", "new run",
+  "ledger", "calendar", "dispatchAttribution"]) {
+  it("forgets accepted dispatch evidence after transient " + reason + " loss without a mounted view", async () => {
+    fleet.setState(active);
+    invoke.mockImplementationOnce(async (_, { request }) => ({
+      ok: true, requestId: request.requestId, result: calendarFixture(privateQuery, {}),
+    }));
+    expect((await fleet.getState().fetchUsageSummary())?.dispatchAttribution).toBeDefined();
+    transition(reason);
+    expect(fleet.getState().usageSummary).toBeNull();
+    expect(fleet.getState().usageAttributionEpoch).toBeNull();
+    expect(sent()).toHaveLength(1);
+  });
+
+  it("ignores a delayed dispatch reply after transient " + reason + " loss", async () => {
+    fleet.setState(active);
+    let finish!: () => void;
+    invoke.mockImplementationOnce((_, { request }) => new Promise((resolve) => {
+      finish = () => resolve({ ok: true, requestId: request.requestId, result: calendarFixture(privateQuery, {}) });
+    }));
+    const pending = fleet.getState().fetchUsageSummary();
+    expect(sent()[0].params).toEqual(privateQuery);
+    transition(reason);
+    finish();
+    expect(await pending).toBeNull();
+    expect(fleet.getState().usageLoading).toBe(false);
+    expect(fleet.getState().usageSummary).toBeNull();
+    expect(sent()).toHaveLength(1);
+  });
+}
+
+it.each(["empty", "settings", "missing subscription", "different tab", "detached"])(
+  "keeps a general calendar without dispatch evidence under %s", async (reason) => {
+    fleet.setState(active);
+    if (reason === "empty") vault.setState({ state: "empty" });
+    if (reason === "settings") fleet.setState({ settingsOpen: true });
+    if (reason === "missing subscription") fleet.setState({ subscriptionId: null });
+    if (reason === "different tab") fleet.setState({ page: "feed" });
+    if (reason === "detached") fleet.setState({ windowLabel: "reader" });
+    invoke.mockImplementationOnce(async (_, { request }) => ({
+      ok: true, requestId: request.requestId, result: calendarFixture(query, {}),
+    }));
+    expect((await fleet.getState().fetchUsageSummary())?.calendar).toBeDefined();
+    expect(sent()[0].params).toEqual(query);
+    expect(fleet.getState().usageAttributionEpoch).toBeNull();
+  },
+);
+
+it("clears the previous projection on hiding and requests a fresh review only once visible", async () => {
+  await open();
+  const count = sent().length;
+  const hidden = vi.spyOn(document, "hidden", "get").mockReturnValue(true);
+  try {
+    act(() => { document.dispatchEvent(new Event("visibilitychange")); });
+    expect(screen.queryByTestId(evidence)).toBeNull();
+    expect(fleet.getState().usageSummary).toBeNull();
+    expect(sent()).toHaveLength(count);
+  } finally {
+    hidden.mockRestore();
+    act(() => { document.dispatchEvent(new Event("visibilitychange")); });
+  }
+  await screen.findByTestId(evidence);
+  expect(sent()).toHaveLength(count + 1);
+  expect(sent().at(-1).params.dispatchAttribution).toBe(true);
 });

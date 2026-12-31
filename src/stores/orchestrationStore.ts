@@ -734,7 +734,7 @@ export const useOrchestrationStore = create<OrchestrationUiState>((set, get, api
     return true;
   },
 
-  ...usageSummaryActions(set, get),
+  ...usageSummaryActions(set, get, api.subscribe),
   ...usagePricingActions(set, get, api.subscribe),
   ...usageImportActions(set, get, api.subscribe),
 }));

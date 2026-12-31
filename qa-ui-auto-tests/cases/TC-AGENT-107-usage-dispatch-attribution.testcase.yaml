@@ -132,6 +132,24 @@ steps:
     selector: '[data-testid="usage-week"]'
     contains: 47,900
 - assert_no_runtime_errors: null
+- click: '[data-testid="fleet-settings-btn"]'
+- wait_for: '[data-testid="fleet-settings-modal"]'
+- assert_not_visible: '[data-testid="usage-dispatch-attribution"]'
+- assert_not_visible: '[data-testid="usage-dispatch-warning"]'
+- press: Escape
+- assert_not_visible: '[data-testid="fleet-settings-modal"]'
+- wait_for: '[data-testid="usage-dispatch-attribution"]'
+- assert_text:
+    selector: '[data-testid="usage-week"]'
+    contains: '47,900'
+- click: '[data-testid="fleet-tab-feed"]'
+- assert_not_visible: '[data-testid="usage-dispatch-attribution"]'
+- click: '[data-testid="fleet-tab-usage"]'
+- wait_for: '[data-testid="usage-dispatch-attribution"]'
+- assert_text:
+    selector: '[data-testid="usage-dispatch-warning"]'
+    contains: 'hold the affected budget for review'
+- assert_no_runtime_errors: null
 verification:
   review: reviewed
   requirements:
@@ -322,6 +340,32 @@ verification:
     - 54
     - 55
     - 56
+  - id: R5
+    requirement: Remove dispatch detail when Settings or Feed replaces Usage. Request fresh detail on return.
+    ui_standard: [UI-KEY-01, UI-PAT-09, UI-BTN-01]
+    actions: [57, 61, 65, 67]
+    checkpoints:
+    - step: 58
+      expectation: Settings is open.
+    - step: 59
+      expectation: The dispatch breakdown is absent.
+    - step: 60
+      expectation: No earlier dispatch warning remains.
+    - step: 62
+      expectation: Escape closes Settings.
+    - step: 63
+      expectation: Usage renders a new breakdown.
+    - step: 64
+      expectation: The same range and source still have the original total.
+    - step: 66
+      expectation: The Feed has no dispatch projection.
+    - step: 68
+      expectation: Returning to Usage restores access to the breakdown.
+    - step: 69
+      expectation: Unresolved dispatch evidence still requires review.
+    - step: 70
+      expectation: No uncaught renderer or promise errors occurred.
+    results: [58, 59, 60, 62, 63, 64, 66, 68, 69, 70]
   visual:
   - check: Compare the three counts and their separate explanations
     method: manual
@@ -329,6 +373,13 @@ verification:
       that each amount stays with its label and the warning and focus outline remain legible. Confirm that the live region
       is announced after a change and does not steal focus.
   native:
+  - check: Confirm private summary revocation without losing general calendar access
+    method: external
+    reason: In the approved isolated main window, delay a named calendar response and briefly hide the window,
+      change the subscription, switch tabs or remove ledger, calendar or dispatch access. The original reply must not
+      populate the new view or trigger a downgraded retry. Check that a locked or uninitialized Vault and detached
+      window can show general totals only. After unlock, require a new authorized request for the selected range and source.
+      Retain redacted evidence without task, account or provider identifiers.
   - check: Validate per-account dispatch ownership with two isolated test logins
     method: external
     reason: Use two provisioned test accounts from one provider with an identical operator label and native session. Match
@@ -357,7 +408,9 @@ ui_standard:
 - UI-BTN-09
 - UI-I18N-01
 - UI-I18N-04
+- UI-KEY-01
 - UI-KEY-06
 - UI-PAT-06
+- UI-PAT-09
 - UI-PAT-15
 - UI-SEL-01

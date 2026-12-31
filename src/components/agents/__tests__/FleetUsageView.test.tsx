@@ -56,7 +56,7 @@ function nativeSummary(byModel: unknown[], pricingGapCount: number) {
 }
 
 function renderSummary(response: ReturnType<typeof nativeSummary>) {
-  fleet.setState({ connected: true, capabilities: ["usage-ledger"] });
+  fleet.setState({ page: "usage", connected: true, capabilities: ["usage-ledger"] });
   invoke.mockResolvedValueOnce(response);
   render(<FleetUsageView tasks={[]} />);
 }
