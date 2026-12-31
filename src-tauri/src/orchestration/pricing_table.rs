@@ -333,12 +333,13 @@ pub(super) enum ReferenceCost {
     Amount(u128),
     RequiresLifetime,
     RequiresService,
+    RequiresResponse,
 }
 impl ReferenceCost {
     pub(super) fn amount(self) -> Option<u128> {
         match self {
             Self::Amount(n) => Some(n),
-            Self::RequiresLifetime | Self::RequiresService => None,
+            Self::RequiresLifetime | Self::RequiresService | Self::RequiresResponse => None,
         }
     }
 }
@@ -597,6 +598,9 @@ impl OrchestrationStore {
         let snapshot = self.pricing_snapshot_for_observation(version, window_id)?;
         let rate = snapshot.reference_rate_at(model, observed_at)?;
         let Measurement { basis, profile } = usage.into();
+        if rate.responses_by_service.is_some() {
+            return Some(ReferenceCost::RequiresResponse);
+        }
         let Some(rate) = rate.for_service(profile) else {
             return Some(ReferenceCost::RequiresService);
         };

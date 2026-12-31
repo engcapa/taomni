@@ -195,7 +195,7 @@ fn r1491_per_service_prices_are_not_available_to_unsigned_flat_or_messages_consu
             [0; 6],
             Basis::Total
         ),
-        Some(ReferenceCost::RequiresService)
+        Some(ReferenceCost::RequiresResponse)
     ));
 }
 
@@ -258,3 +258,6 @@ fn r1491_reference_can_be_reloaded_only_for_the_original_public_key_and_observat
     f.revoke();
     assert_eq!(lookup(&s, 200), None);
 }
+
+#[path = "response_price_gap_tests.rs"]
+mod calendar;

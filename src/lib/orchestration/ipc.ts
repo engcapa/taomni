@@ -342,6 +342,7 @@ export interface UsageSummaryReport {
   cacheWriteConflictRecords?: number;
   cacheWritePriceGapRecords?: number;
   messagesPriceGapRecords?: number;
+  responsesPriceGapRecords?: number;
   timezoneOffsetMinutes: number;
   pricingVersion: string;
   pricingStale: boolean;

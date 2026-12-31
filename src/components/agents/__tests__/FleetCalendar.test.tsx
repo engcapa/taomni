@@ -354,3 +354,49 @@ it("does not accept a billed, linked or unbounded anonymous increment", () => {
       linkedTokens: 110, unassignedTokens: 0 } },
   ]) expect(verifiedUsage({ ...report, ...bad }, params)).toBe(false);
 });
+
+it("keeps the response price gap on its original Codex filter and clears it on stale or unrelated pages", async () => {
+  window.history.replaceState({}, "", "/?fleetFixture=usage-calendar&servicePrice=responses");
+  render(<AgentsPlatformView />);
+  fireEvent.click(await screen.findByTestId("fleet-tab-usage"));
+  await screen.findByTestId("usage-calendar-window");
+  select("codex_jsonl");
+  await screen.findByTestId("usage-calendar-error");
+  expect(screen.queryByTestId("usage-response-price-gap")).toBeNull();
+  fireEvent.click(id("calendar-retry"));
+  const gap = await screen.findByTestId("usage-response-price-gap");
+  expect(gap).toHaveTextContent("Codex log records without a verified response price · 1");
+  expect(gap).toHaveTextContent("Open the original account turn");
+  expect(id("cache-lifetimes")).toHaveTextContent("Unknown duration 3,800");
+  expect(screen.queryByTestId("usage-service-price-gap")).toBeNull();
+  expect(screen.queryByTestId("usage-cache-price-gap")).toBeNull();
+  expect(id("total-usd")).toHaveTextContent("—");
+  act(() => setLocale("zh-CN"));
+  expect(gap).toHaveTextContent("请打开原账户的回合明细");
+  select("realtime_provisional");
+  await screen.findByTestId("usage-cache-price-gap");
+  expect(screen.queryByTestId("usage-response-price-gap")).toBeNull();
+  select("all");
+  await waitFor(() => expect(id("total-usd")).toHaveTextContent("$0.6400"));
+  expect(screen.queryByTestId("usage-response-price-gap")).toBeNull();
+});
+
+it("checks response gaps against the filtered source, exclusions, known prices and other gap categories", () => {
+  window.history.replaceState({}, "", "/?fleetFixture=usage-calendar&servicePrice=responses");
+  const request = { ...query, source: "codex_jsonl" };
+  const report = calendarFixture(request, { calendarRead: true });
+  expect(verifiedUsage(report, request)).toBe(true);
+  expect(verifiedUsage({ ...report, responsesPriceGapRecords: undefined }, request)).toBe(true);
+  for (const responsesPriceGapRecords of [null, "1", -1, 0.5, 2, Number.NaN]) {
+    expect(verifiedUsage({ ...report, responsesPriceGapRecords } as typeof report, request)).toBe(false);
+  }
+  for (const change of [
+    { estimatedRecords: 1 }, { cacheWritePriceGapRecords: 1 }, { messagesPriceGapRecords: 1 },
+    { codexBaselines: 0, codexConflicts: 0, codexSnapshots: 1 },
+  ]) {
+    expect(verifiedUsage({ ...report, ...change }, request)).toBe(false);
+  }
+  const other = { ...query, source: "realtime_provisional" };
+  const realtime = calendarFixture(other, {});
+  expect(verifiedUsage({ ...realtime, cacheWritePriceGapRecords: 0, responsesPriceGapRecords: 1 }, other)).toBe(false);
+});

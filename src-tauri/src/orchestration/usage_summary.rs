@@ -69,6 +69,8 @@ pub struct UsageSummaryReport {
     pub cache_write_price_gap_records: usize,
     #[serde(default)]
     pub messages_price_gap_records: usize,
+    #[serde(default)]
+    pub responses_price_gap_records: usize,
     pub timezone_offset_minutes: i32,
     pub pricing_version: String,
     pub pricing_stale: bool,
@@ -270,6 +272,7 @@ impl OrchestrationStore {
         let mut pricing_gap_count = 0usize;
         let mut cache_write_price_gap_records = 0usize;
         let mut messages_price_gap_records = 0usize;
+        let mut responses_price_gap_records = 0usize;
         let mut ambiguous_count = 0usize;
         let mut codex_baselines = 0usize;
         let mut codex_conflicts = 0usize;
@@ -391,6 +394,8 @@ impl OrchestrationStore {
             let missing_service = matches!(reference, Some(ReferenceCost::RequiresService));
             cache_write_price_gap_records += usize::from(missing_lifetime);
             messages_price_gap_records += usize::from(missing_service);
+            let missing_response = matches!(reference, Some(ReferenceCost::RequiresResponse));
+            responses_price_gap_records += usize::from(missing_response && source == "codex_jsonl");
             let reference = reference.and_then(|cost| cost.amount());
             let priced = matches!(p_qual.as_str(), "priced" | "estimated_fallback");
             // Operator estimates stay explicitly unverified. An amount
@@ -400,6 +405,7 @@ impl OrchestrationStore {
                     && !snapshot
                     && !missing_lifetime
                     && !missing_service
+                    && !missing_response
                     && (priced || matches!(p_qual.as_str(), "unverified_price" | "stale_price"))
                     && reference.is_none_or(|r| *v == r)
             });
@@ -464,6 +470,7 @@ impl OrchestrationStore {
             pricing_gap_count,
             cache_write_price_gap_records,
             messages_price_gap_records,
+            responses_price_gap_records,
             ambiguous_count,
             codex_baselines,
             codex_conflicts,

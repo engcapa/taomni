@@ -25491,6 +25491,10 @@ controls:
   selector: '[data-testid="usage-dispatch-warning"]'
   kind: display
   optional: true
+- id: usage-response-price-gap
+  selector: '[data-testid="usage-response-price-gap"]'
+  kind: display
+  optional: true
 - id: usage-service-price-gap
   selector: '[data-testid="usage-service-price-gap"]'
   kind: display
@@ -26365,6 +26369,8 @@ R217–R220 `TC-AGENT-013`、`TC-AGENT-036` 分别登记私有快照替换、中
 R190–R193 `TC-AGENT-013` 关联实际驻留续租和更换登录的配套 CLI 用例。`TC-AGENT-050`、`TC-AGENT-051`、`TC-AGENT-061` 分别要求独立核对双受众、原审批期限和终端撤权。
 
 R815 的 TC-AGENT-035 R12 要求暂停归档来源的计划后首次读取即显示原限额、已付、预留与未知金额。
+
+R1501–R1505 的 TC-AGENT-331 在 Codex 筛选下单列响应价格缺口。区分缓存时长、Messages 速度及未知金额，拒绝过期回执，检查键盘换期、重试和切换清屏。原始日志和签发方待托管。
 
 R1496–R1500 的 TC-AGENT-330 让解锁的本人主窗口在同一目录选两份公开名称的普通文件，逐次批准显示精确字节、UTC 毫秒修改时间及差异。覆盖取消、原窗口清除与焦点。原生 QA 只替代系统多选，真实 IPC 和属性复核走 Core。系统选择器、平台属性权限、撤权与替换待隔离托管。Windows 独立 Worker 的工作树授权仍未接通。
 

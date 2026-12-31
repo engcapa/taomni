@@ -245,6 +245,11 @@ export function FleetUsageView({ tasks }: FleetUsageViewProps) {
               conflicts: usageSummary.cacheWriteConflictRecords.toLocaleString(),
             })}
         </p>
+        {!!usageSummary.responsesPriceGapRecords && (
+          <p data-testid="usage-response-price-gap">
+            {t("orchestration.usageResponsePriceGap", { count: usageSummary.responsesPriceGapRecords })}
+          </p>
+        )}
         {!!usageSummary.messagesPriceGapRecords && (
           <p data-testid="usage-service-price-gap">
             {t("orchestration.usageServicePriceGap", { count: usageSummary.messagesPriceGapRecords })}
