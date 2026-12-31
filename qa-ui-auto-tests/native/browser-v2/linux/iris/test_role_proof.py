@@ -43,6 +43,29 @@ class Roles(unittest.TestCase):
                 with self.subTest(role=role, keys=change.keys()), self.assertRaises(ValueError):
                     proof.row_policy(row | change, role, False)
 
+    @patch.object(proof.sandbox, "identity", return_value=(4, 2, "S"))
+    @patch.object(proof.control_channels, "descriptors")
+    def test_only_verified_broker_channel_and_null_streams_may_remain(self, descriptors, _identity):
+        rows = [dict(pid=pid, start=4, parent=2, brokerHint="broker", fdCount=4) for pid in (7, 9)]
+        good = [(str(number), "/dev/null") for number in range(3)] + [("6", "socket:[99]")]
+        descriptors.return_value = good
+        self.assertEqual(proof.broker_descriptors(rows), [7, 9])
+        for change in [good + [("9", "/proc")], good[1:], good[:-1] + [("7", "/dev/dri/renderD128")],
+                       [("0", "/work/cef.log")] + good[1:], good[:2] + [("2", "socket:[98]"), good[-1]]]:
+            descriptors.return_value = change
+            with self.assertRaises(ValueError):
+                proof.broker_descriptors(rows)
+        descriptors.return_value = good
+        with self.assertRaises(ValueError):
+            proof.broker_descriptors(rows[:1])
+        extended = [row | dict(fdCount=5) for row in rows]
+        descriptors.return_value = good + [("9", "/dev/null")]
+        self.assertEqual(proof.broker_descriptors(extended), [7, 9])
+        for unexpected in ("/proc", "/work/cef.log", "/dev/dri/renderD128", "socket:[42]"):
+            descriptors.return_value = good + [("9", unexpected)]
+            with self.assertRaises(ValueError):
+                proof.broker_descriptors(extended)
+
     @patch.object(proof.time, "sleep")
     def test_deferred_renderer_may_arrive_but_no_replacements(self, _sleep):
         complete = {i: (i*3, 2, "S") for i in range(3, 16)}

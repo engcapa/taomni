@@ -99,6 +99,7 @@ def exchange(stream, child, baseline, channels, report, version, forward):
         else:
             report[stage] = sample
         peers.check(sample, child.pid, floor, hardware=True)
+        sample["isolatedBrokerFds"] = role_proof.broker_descriptors(sample["roles"])
         role_proof.live_storage(sample["roles"])
         sample["verifiedRoles"] = role_proof.resolve(sample, child.pid, floor, not retired)
         sample["verifiedServicePeers"] = ["gpu-process", "network"]

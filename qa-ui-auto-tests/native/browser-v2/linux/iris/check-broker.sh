@@ -19,5 +19,5 @@ for role in gpu network; do
     --ro-bind /usr /usr --symlink usr/lib /lib --symlink usr/lib64 /lib64 \
     --proc /proc --dev /dev --tmpfs /tmp --dev-bind /dev/dri/renderD128 /dev/dri/renderD128 \
     --bind "$root/$role" /work --ro-bind "$root/check" /check /check "${args[@]}"
-  echo "$role broker denied device, private files, creation of processes and signalling"
+  echo "$role broker denied inherited resources, procfs files, metadata changes, new sockets, forks and signals"
 done

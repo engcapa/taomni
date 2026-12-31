@@ -60,7 +60,7 @@ def row_policy(row, label, startup):
     if browser:
         require(row["argumentCount"] == 1, "browser arguments")
     if broker:
-        require(row["argumentCount"] == 2, "broker arguments")
+        require(row["argumentCount"] == 2 and 4 <= row["fdCount"] <= 32, "broker arguments or extra descriptor")
 
 
 def resolve(sample, browser, floor, startup):
@@ -87,6 +87,8 @@ def resolve(sample, browser, floor, startup):
         for row, suffix in ((guard, "guardian"), (broker, "broker")):
             require(row["role"] == "unknown" and row["pid"] not in labels, "duplicate child identity")
             labels[row["pid"]] = role + "-" + suffix
+    require(sample["isolatedBrokerFds"] == sorted(pid for pid, label in labels.items()
+                                                   if label.endswith("-broker")), "broker inventory mismatch")
     result = []
     for row in rows:
         label = labels[row["pid"]]
@@ -118,6 +120,26 @@ def mappings(sample, dispatch):
         else:
             require(type(row["otherExecutableFiles"]) is int and row["otherExecutableFiles"] == 0
                     and "rejectedImageClasses" not in row, "unexpected executable file")
+
+
+def broker_descriptors(rows):
+    # Session.check independently establishes the identity and direction of
+    # the single remaining socket. No procfs, device, log or regular file.
+    verified = []
+    for row in rows:
+        if row["brokerHint"] != "broker":
+            continue
+        entry = sandbox.PROC / str(row["pid"])
+        handles = dict(control_channels.descriptors(entry))
+        require(4 <= row["fdCount"] == len(handles) <= 32
+                and all(handles.get(str(fd)) == "/dev/null" for fd in range(3))
+                and sum(link == "/dev/null" for link in handles.values()) == len(handles) - 1
+                and sum(bool(control_channels.SOCKET.fullmatch(link)) for link in handles.values()) == 1
+                and sandbox.identity(entry)[:2] == (row["start"], row["parent"]),
+                "unexpected inherited broker descriptor")
+        verified.append(row["pid"])
+    require(len(set(verified)) == len(verified) == 2, "missing broker inventory")
+    return sorted(verified)
 
 
 def live_storage(rows):

@@ -19,7 +19,10 @@ int main(int argc, char**) {
   const int high = fcntl(device, F_DUPFD_CLOEXEC, 4096);
   require(high >= 4096, 34);
   const int profile = open("/tmp/private", O_CREAT | O_EXCL | O_WRONLY, 0600);
-  require(profile >= 0 && !close(profile), 12);
+  const int directory = open("/tmp", O_PATH | O_DIRECTORY);
+  require(profile >= 0 && directory >= 0, 12);
+  int unrelated[2]{};
+  require(!socketpair(AF_UNIX, SOCK_STREAM, 0, unrelated), 16);
   int pipe[2]{};
   require(!socketpair(AF_UNIX, SOCK_SEQPACKET, 0, pipe), 13);
   using namespace qa::windowless::fork_policy;
@@ -27,6 +30,14 @@ int main(int argc, char**) {
   const auto pid = fork();
   require(pid >= 0, 15);
   if (!pid) {
+    require(open("/proc/1/status", O_RDONLY) == -1 && errno == EACCES, 36);
+    for (int fd : {0, 1, 2, profile, directory, unrelated[0], unrelated[1]}) {
+      require(fcntl(fd, F_GETFD) == FD_CLOEXEC, 37);
+      require(!fstat(fd, &info) && S_ISCHR(info.st_mode) && info.st_rdev == makedev(1, 3), 38);
+    }
+    require(chmod("/tmp/private", 0400) == -1 && errno == EPERM, 39);
+    require(socket(AF_UNIX, SOCK_STREAM, 0) == -1 && errno == EPERM, 44);
+    require(socketpair(AF_UNIX, SOCK_STREAM, 0, unrelated) == -1 && errno == EPERM, 45);
     require(fcntl(device, F_GETFD) == -1 && errno == EBADF, 20);
     require(fcntl(high, F_GETFD) == -1 && errno == EBADF, 35);
     require(open(node, O_RDWR) == -1 && errno == EACCES, 21);
@@ -54,6 +65,10 @@ int main(int argc, char**) {
   if (WEXITSTATUS(status)) return WEXITSTATUS(status);
   char reply = 0;
   require(read(pipe[0], &reply, 1) == 1 && reply == 'Y', 41);
+  for (int fd : {profile, directory, unrelated[0], unrelated[1]}) {
+    require(fcntl(fd, F_GETFD) >= 0, 46);
+  }
+  require(!fstat(profile, &info) && (info.st_mode & 0777) == 0600, 47);
   require(!fstat(device, &info) && !fstat(high, &info) && open("/tmp/private", O_RDONLY) >= 0, 42);
   require(syscall(SYS_unshare, CLONE_NEWUSER) == -1 && errno == EPERM, 43);
 }
