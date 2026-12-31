@@ -119,3 +119,37 @@ Windows Native 用例 `TC-BV2-WIN-004` 在隔离的 Core 重启前后核验应�
 | QA release | `95f5a085c1b9746f9c7adaa626e8afb29e26489f47bdb852c91d5e89ead793dd` |
 | `summary.json` | `1df5dab103ba1271d2ad759477e6f5487531672953554c4ac69ecaa87c3d108d` |
 | `runner_receipt.json` | `12fbf9249c1210abd17ba20d2059854c9a2dcdf80dd399fb89f3c6c7672dcdf0` |
+
+## 启动前的 Windows 信任核验
+
+在 `246aa59e3` 上增加了一个反例。单独调用候选启动器时，未签名的测试程序也能启动。此前启动器依赖监管器交付已验证文件。首次失败记录在 `bv2-negative21.log`。默认插件没有接入这个入口。
+
+`9dc9b6214` 在创建工作目录内容、管道和子进程前增加 [WinVerifyTrust](https://learn.microsoft.com/en-us/windows/win32/api/wintrust/nf-wintrust-winverifytrust) 复核。打开文件时禁止其他进程写入或替换。比对文件句柄与磁盘路径，要求卷和文件编号相同。使用 [WTD_UI_NONE 和 WTD_CACHE_ONLY_URL_RETRIEVAL](https://learn.microsoft.com/en-us/windows/win32/api/wintrust/ns-wintrust-wintrust_data)，仅接受零返回值。核验失败直接拒绝启动。只有测试构建能通过专用函数启动当前测试程序。该函数不接收可执行文件路径。
+
+独立只读对照使用此前 `candidate-09ef43eb4f1cad49` 中的三个文件，先核对 `build.json`、大小与 SHA-256，再以当前 `trust.rs` 和同一文件身份检查读取样本，结束后重新核对摘要。没有执行任何样本、引入新证书或修改信任。证书已移除的两个 QA 映像均返回 `CERT_E_UNTRUSTEDROOT`，微软签名的原始 DLL 返回成功。
+
+| 样本 | WinVerifyTrust | SHA-256 |
+| --- | --- | --- |
+| `taomni_cef_qa.exe` | `0x800B0109` | `43284d68abd21ccd6baad598c300a2721ea5159527e45d1b736a47dc85a77d6a` |
+| `taomni_cef_host_qa.exe` | `0x800B0109` | `65a54a2b2c50723c93cc6e3b4b5d58e63d648a0ceb36f58506a2909f63c1051c` |
+| `d3dcompiler_47.dll` | `0x00000000` | `f5c95e919b4ffa1ac71049cd45b9f986d2965e6888395ca2806337985334fa56` |
+
+本机 `qa-ui-auto-report/_local/bv2-trust21.log` 的 SHA-256 为 `5ea7a52e74300787c4f3177f6f00f11709a44897adabd5208c7d970fa399859b`。独立对照没有运行 CEF。启动前的检查只验证现有 Windows 信任，不能签发安装许可。签名安装程序仍须独立核验模块签名、允许的发布者和运行文件清单。沙箱准入及 HTTPS 校验仍需各自的证据。
+
+更新后的 `TC-BV2-WIN-004` 要求十项宿主检查全部通过。新增两项要求受信系统文件通过、路径与句柄不匹配时拒绝，以及正常启动入口对未签名测试程序精确返回 `TRUST_E_NOSIGNATURE`，工作目录保持空白且没有创建进程。Windows 宿主测试共 12 项，含两个测试入口，连续 30 轮全部通过。日志 `bv2-stretch21.log` 的 SHA-256 为 `083437b3d1fb7b07145b879afd016c4b45487227e4d192c0b0fd473a00ad84ba`。
+
+本机对 `windows-2025` 的 Native release 计划单独选择 `TC-BV2-WIN-004` 时无缺口。点名选择 `TC-BV2-WIN-001`、`TC-BV2-WIN-002`、`TC-BV2-WIN-003` 和 `TC-BV2-012` 时，缺少相应条件，计划退出码为 2。本次未触发 GitHub Windows 工作流。
+
+### 新版 Windows QA release 回执
+
+在 `9dc9b6214d526d8c1eea044c95c9604dbcde47a9` 上重跑前表七个用例，目录为 `qa-ui-auto-report/w21/run-20261231-215028-693547900`。一次串行执行 232.69 秒，7 个用例共 468 步，全部通过，无跳过。`host-jobs.json` 的十个指定检查全部通过。升级前、首次启动和两次重启的请求数仍各为 3 和 6，摘要各自一致。复核计划的两个分片、应用身份、源码、用例、执行器与 128 份记录的大小和 SHA-256，均匹配。
+
+| 证据 | SHA-256 |
+| --- | --- |
+| 源码 | `1266fc4293dc3ea6f6622f28b3c937da1be83a4772bdd7ad47f0119c536f3575` |
+| 执行器 | `0a9453e8ca85e199d755ce4283121a85f1c05144a45eb5b5ce48d53dafb7dd21` |
+| QA release | `9b3dc299211207495f649ca7ff1fc3898f47429cdf27743dd6f369e9d6302c55` |
+| `summary.json` | `dadc34d5e7a22409b8d19e9a1da2f4d35e3ce0dae2745d7e6da56c6a73c19b0c` |
+| `runner_receipt.json` | `ccf78ca8ccd88cc0ab8421678c92ccaff99bc9a8cbd635a7f7bf3dce2547059d` |
+
+本轮复测没有运行 CEF。重新复核 `2bb11de84` 的签名引擎与控制器源码清单，两条生命周期回执均报告一致。正式受信的安装版本和工作台联网链路仍需联合验收。
