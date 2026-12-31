@@ -39,6 +39,17 @@ int main() {
   }
   using tao_browser::WindowsNetworkPolicy;
   using tao_browser::WindowsNetworkSandbox;
+  std::string disabled = "Other";
+  if (!WindowsNetworkPolicy::DisableSearchPreconnect("", disabled) ||
+      !WindowsNetworkPolicy::DisableSearchPreconnect("", disabled) ||
+      disabled != "Other,PreconnectToSearch" ||
+      WindowsNetworkPolicy::DisableSearchPreconnect("PreconnectToSearch", disabled) ||
+      WindowsNetworkPolicy::DisableSearchPreconnect("PreconnectToSearch:mode/1", disabled)) return 23;
+  disabled = "NotPreconnectToSearch";
+  if (WindowsNetworkPolicy::DisableSearchPreconnect("", disabled)) return 24;
+  disabled.clear();
+  if (!WindowsNetworkPolicy::DisableSearchPreconnect("Other", disabled) ||
+      disabled != "PreconnectToSearch") return 25;
   WindowsNetworkPolicy strict;
   std::string features = "Other";
   if (strict.Launched() || strict.Standard() ||

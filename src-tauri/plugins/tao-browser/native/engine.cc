@@ -82,9 +82,11 @@ class Engine final : public CefApp, public CefBrowserProcessHandler, public CefT
     if (!SafeFlags(args)) std::_Exit(73);
 #ifdef _WIN32
     auto enabled = args->GetSwitchValue("enable-features").ToString();
-    if (!network_.Configure(CEF_API_VERSION, enabled,
-                            args->GetSwitchValue("disable-features").ToString())) std::_Exit(74);
+    auto disabled = args->GetSwitchValue("disable-features").ToString();
+    if (!network_.Configure(CEF_API_VERSION, enabled, disabled) ||
+        !WindowsNetworkPolicy::DisableSearchPreconnect(enabled, disabled)) std::_Exit(74);
     args->AppendSwitchWithValue("enable-features", enabled);
+    args->AppendSwitchWithValue("disable-features", disabled);
     if (network_.Standard()) {
       if (args->HasSwitch("use-gl") || args->HasSwitch("use-angle") ||
           args->HasSwitch("disable-gpu") || args->HasSwitch("disable-gpu-compositing")) std::_Exit(74);

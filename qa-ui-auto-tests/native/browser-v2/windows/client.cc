@@ -138,11 +138,13 @@ class Client final : public CefApp,
       // Request Chromium's isolated network service as well as seeding
       // the profile preference. The supervisor still checks its real token.
       auto features = args->GetSwitchValue("enable-features").ToString();
-      if (!network_.Configure(CEF_API_VERSION, features,
-                              args->GetSwitchValue("disable-features").ToString())) {
+      auto disabled = args->GetSwitchValue("disable-features").ToString();
+      if (!network_.Configure(CEF_API_VERSION, features, disabled) ||
+          !tao_browser::WindowsNetworkPolicy::DisableSearchPreconnect(features, disabled)) {
         std::_Exit(74);
       }
       args->AppendSwitchWithValue("enable-features", features);
+      args->AppendSwitchWithValue("disable-features", disabled);
       if (offscreen_ || network_check_) {
         args->AppendSwitchWithValue("use-gl", "angle");
         args->AppendSwitchWithValue("use-angle", d3d11_on_12_ ? "d3d11on12" : "d3d11");

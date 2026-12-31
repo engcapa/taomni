@@ -53,6 +53,19 @@ class WindowsNetworkPolicy {
     return true;
   }
 
+  // The keyed service can preconnect before the private request context
+  // receives its preferences. Block this at process initialization as well.
+  static bool DisableSearchPreconnect(std::string_view enabled, std::string& disabled) {
+    constexpr std::string_view name = "PreconnectToSearch";
+    if (enabled.find(name) != std::string_view::npos) return false;
+    if (disabled.find(name) != std::string::npos) {
+      return ("," + disabled + ",").find(",PreconnectToSearch,") != std::string::npos;
+    }
+    if (!disabled.empty()) disabled += ',';
+    disabled += name;
+    return true;
+  }
+
   bool Standard() const {
     return requested_ == WindowsNetworkSandbox::StandardAppContainer;
   }
