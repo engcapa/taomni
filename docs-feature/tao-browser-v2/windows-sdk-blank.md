@@ -1,5 +1,7 @@
 # Windows 原始 SDK 空白页对照
 
+后续的 [NetworkService 启动记录](windows-network-startup.md) 追踪了 LPAC 的 COM 初始化失败，另列标准 AppContainer 的隔离对照。两种令牌的验收结论独立。
+
 2026-12-31 在 Windows x64 的隔离目录中，对照 CEF 158.0.7 和 156.0.35。两份 minimal SDK 都经过锁定长度、摘要和版本检查。应用 DLL 和小型宿主根据当前代码重新编译。bootstrap 和配套程序保留原始未签名状态，检查 Microsoft 的 d3dcompiler_47.dll 签名。没有重写已签名的程序，也没有导入证书。
 
 | 检查 | 158.0.7 | 156.0.35 |

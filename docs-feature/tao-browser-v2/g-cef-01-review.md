@@ -6,6 +6,8 @@
 
 ## Evidence scope
 
+2026-12-31 · [Windows NetworkService investigation](windows-network-startup.md) identified a COM startup failure under LPAC on build 26300. One opt-in CEF 158 standard AppContainer SDK run returned five local resolver replies and exited cleanly without creating a window. Two windowed trials lost a GPU process before the first census. It cannot satisfy the signed LPAC, OSR or browsing requirements.
+
 2026-12-31 · [Isolated blank lifecycle and sandbox observations](hosted-blank-dec31.md) now include Linux CPU rendering and macOS first-paint evidence. The Linux role and privilege checks still block admission. No document was released.
 
 2026-12-31 · [Native build receipts](#native-link-receipts) cover the CEF 158 QA surface and the disabled product engine on Linux x64 and both macOS architectures. Windows x64 also linked against CEF 156. No runtime decision changed.

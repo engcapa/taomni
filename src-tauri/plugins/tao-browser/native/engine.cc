@@ -1,5 +1,8 @@
 #include "engine.h"
 #include "child_policy.h"
+#ifdef _WIN32
+#include "windows_readiness.h"
+#endif
 #include "include/cef_task.h"
 #include <cstdlib>
 #include <utility>
@@ -19,7 +22,32 @@ bool SafeFlags(CefRefPtr<CefCommandLine> args) {
   return true;
 }
 
-#ifndef _WIN32
+#ifdef _WIN32
+class NetworkProbe final : public CefResolveCallback, public CefTask {
+ public:
+  explicit NetworkProbe(WindowsReadiness::Done done) : result_(std::move(done)) {}
+
+  void Start(CefRefPtr<CefRequestContext> context) {
+    if (!context || !CefPostDelayedTask(TID_UI, this, WindowsReadiness::kLimit.count())) {
+      return result_.Fail();
+    }
+    // A numeric literal exercises the network IPC without DNS, a socket
+    // or navigation. Use only the lease's independently verified context.
+    context->ResolveHost("https://127.0.0.1", this);
+  }
+
+  void OnResolveCompleted(cef_errorcode_t result, const std::vector<CefString>& ips) override {
+    result_.Reply(result == ERR_NONE, ips.size(), ips.size() == 1 ? ips.front().ToString() : "");
+  }
+
+  void Execute() override { result_.Fail(); }
+  void Cancel() { result_.Cancel(); }
+
+ private:
+  WindowsReadiness result_;
+  IMPLEMENT_REFCOUNTING(NetworkProbe);
+};
+#else
 void RequireFeatures(CefRefPtr<CefCommandLine> args) {
   auto enabled = args->GetSwitchValue("enable-features").ToString();
   const auto disabled = args->GetSwitchValue("disable-features").ToString();
@@ -55,7 +83,10 @@ class Engine final : public CefApp, public CefBrowserProcessHandler, public CefT
     if (!network_.Configure(CEF_API_VERSION, enabled,
                             args->GetSwitchValue("disable-features").ToString())) std::_Exit(74);
     args->AppendSwitchWithValue("enable-features", enabled);
-    if (network_.DeferBestEffort()) args->AppendSwitch("disable-best-effort-tasks");
+    if (network_.DeferBestEffort()) {
+      args->AppendSwitch("disable-best-effort-tasks");
+      args->AppendSwitch("disable-gpu-early-init");
+    }
     args->AppendSwitch("disable-extensions");
     args->AppendSwitch("disable-component-extensions-with-background-pages");
     args->AppendSwitch("disable-default-apps");
@@ -109,19 +140,16 @@ class Engine final : public CefApp, public CefBrowserProcessHandler, public CefT
     context_owner_ = Context::Create(std::move(route), {}, [this](std::shared_ptr<Context> context) {
       if (!Current() || !context) return CefQuitMessageLoop();
       context_ = std::move(context);
-      session_ = Session::Bind([this](uint32_t id, Session::Reservation& page) {
-        if (!Current() || !context_->Verified() ||
-            !lease_.take(id, page.services, page.destination, page.revision_current) ||
-            !page.services.current) return false;
-        page.context = context_;
-        page.services.current = [active = std::move(page.services.current),
-                                 route = lease_.route.current, qualified = lease_.qualified] {
-          return qualified() && route() && active();
-        };
-        return true;
-      });
-      if (!session_) return CefQuitMessageLoop();
-      Execute();
+#ifdef _WIN32
+      if (lease_.network == WindowsNetworkSandbox::StandardAppContainer) {
+        probe_ = new NetworkProbe([this](bool ready) {
+          if (!ready || !Current() || !context_->Verified()) return CefQuitMessageLoop();
+          BindSession();
+        });
+        return probe_->Start(context_->Verified());
+      }
+#endif
+      BindSession();
     });
     if (!context_owner_) CefQuitMessageLoop();
   }
@@ -137,6 +165,10 @@ class Engine final : public CefApp, public CefBrowserProcessHandler, public CefT
   }
 
   bool Release() {
+#ifdef _WIN32
+    if (probe_) probe_->Cancel();
+    probe_ = nullptr;
+#endif
     session_.reset();
     context_.reset();
     context_owner_ = nullptr;
@@ -144,10 +176,27 @@ class Engine final : public CefApp, public CefBrowserProcessHandler, public CefT
   }
 
  private:
+  void BindSession() {
+    session_ = Session::Bind([this](uint32_t id, Session::Reservation& page) {
+      if (!Current() || !context_->Verified() ||
+          !lease_.take(id, page.services, page.destination, page.revision_current) ||
+          !page.services.current) return false;
+      page.context = context_;
+      page.services.current = [active = std::move(page.services.current),
+                               route = lease_.route.current, qualified = lease_.qualified] {
+        return qualified() && route() && active();
+      };
+      return true;
+    });
+    if (!session_) return CefQuitMessageLoop();
+    Execute();
+  }
+
   bool Current() const { return lease_.qualified() && lease_.route.current(); }
   EngineLease lease_;
 #ifdef _WIN32
   WindowsNetworkPolicy network_{lease_.network};
+  CefRefPtr<NetworkProbe> probe_;
 #endif
   CefRefPtr<CefRequestContext> context_owner_;
   std::shared_ptr<Context> context_;
