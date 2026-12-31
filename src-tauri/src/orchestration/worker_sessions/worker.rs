@@ -53,6 +53,7 @@ pub(in crate::orchestration) fn matches_request(request: &OrchestrationRequest) 
                     | CELLS
                     | CELL_DIFFERENCES
                     | WORD_TABLE
+                    | ARCHIVE_MEMBERS
                     | NOTE_READ
                     | NOTE_SEARCH
                     | workspace::BUILD
@@ -193,7 +194,7 @@ impl OrchestrationService {
                     data.take();
                     return Ok(consumed);
                 }
-                if access.scope==Scope::WordTable {
+                if matches!(access.scope,Scope::WordTable|Scope::ArchiveMembers) {
                     let Resource::Workbook(plan)=&approval.resource else{return Err(denied())};
                     let consumed=self.with_owner_subscription(plan.subscriber(),||{
                         let answer=approval.resource.response(&op.id,output)?;
@@ -290,7 +291,7 @@ impl OrchestrationService {
             }
             return self.with_owner_subscription(grant.subscriber(), || Ok(response));
         }
-        if access.scope == Scope::WordTable {
+        if matches!(access.scope, Scope::WordTable | Scope::ArchiveMembers) {
             let Resource::Workbook(input) = &approval.resource else {
                 return Err(denied());
             };

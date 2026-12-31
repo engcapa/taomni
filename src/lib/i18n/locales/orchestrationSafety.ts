@@ -3,6 +3,7 @@ import { stagedCopiesEN, stagedCopiesZHCN } from "./orchestrationStagedCopies";
 import { stagedOrdinalEN, stagedOrdinalZHCN } from "./orchestrationStagedOrdinal";
 import { sessionDirectoryEN, sessionDirectoryZHCN } from "./orchestrationSessionDirectory";
 import { workerWordEN, workerWordZHCN } from "./orchestrationWorkerWord";
+import { archiveEN, archiveZHCN } from "./orchestrationArchive";
 import { workbookDifferencesEN, workbookDifferencesZHCN } from "./orchestrationWorkbookDifferences";
 import { wordTableEN, wordTableZHCN } from "./orchestrationWordTable";
 
@@ -12,6 +13,7 @@ export const safetyEN = {
   ...stagedOrdinalEN,
   ...sessionDirectoryEN,
   ...workerWordEN,
+  ...archiveEN,
   ...workbookDifferencesEN,
   ...wordTableEN,
   stageGroupPhase: "Several staged databases allow read access",
@@ -371,6 +373,7 @@ export const safetyZHCN: typeof safetyEN = {
   ...stagedOrdinalZHCN,
   ...sessionDirectoryZHCN,
   ...workerWordZHCN,
+  ...archiveZHCN,
   ...workbookDifferencesZHCN,
   ...wordTableZHCN,
   stageGroupPhase: "多份暂存主库存在只读共享",

@@ -109,6 +109,7 @@ pub(super) const PUBLIC_PROFILE: &str = "session.read_public_profile";
 pub(super) const PUBLIC_PROFILES: &str = "session.read_public_profiles";
 pub(super) const PUBLIC_DIRECTORY: &str = "session.read_public_directory";
 pub(super) const WORD_TABLE: &str = "viewer.read_public_docx_table";
+pub(super) const ARCHIVE_MEMBERS: &str = "archive.list_public";
 pub(super) const CELL_DIFFERENCES: &str = "viewer.compare_public_xlsx";
 pub(super) const CELLS: &str = "viewer.read_public_xlsx";
 pub(crate) const NOTES: &str = "orchestration_note_session";
@@ -200,6 +201,7 @@ pub(super) fn configured(action: &str) -> bool {
             Scope::Workbook
                 | Scope::WorkbookDifferences
                 | Scope::WordTable
+                | Scope::ArchiveMembers
                 | Scope::PublicProfile
                 | Scope::PublicProfiles
                 | Scope::PublicDirectory
@@ -364,6 +366,7 @@ impl Manager {
                     | Scope::Workbook
                     | Scope::WorkbookDifferences
                     | Scope::WordTable
+                    | Scope::ArchiveMembers
                     | Scope::PublicProfile
                     | Scope::PublicProfiles
                     | Scope::PublicDirectory

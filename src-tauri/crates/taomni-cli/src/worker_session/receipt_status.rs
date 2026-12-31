@@ -61,6 +61,7 @@ pub(super) fn status(item: &Value) -> bool {
                     | CELLS
                     | differences::ACTION
                     | word_table::ACTION
+                    | archive_members::ACTION
                     | NOTE_READ
                     | NOTE_SEARCH
                     | CHAT

@@ -1,7 +1,10 @@
 //! Only the main subscriber that opened this chooser may make the
 //! decision. A dismissed or late picker cannot replace a new review.
 use super::*;
+use crate::orchestration::local_workbook::public_archive::PublicArchive;
 use std::collections::VecDeque;
+mod inventory;
+
 const SELECT: Duration = Duration::from_secs(120);
 const PREVIEW: Duration = Duration::from_secs(60);
 
@@ -9,6 +12,7 @@ pub(super) enum Preview {
     Single(Rectangle),
     Compared(differences::Comparison),
     WordTable(word::Approval),
+    ArchiveMembers(archive::Approval),
 }
 
 pub(super) struct Offer {
@@ -27,6 +31,7 @@ pub(super) struct Pending {
     pub gate: Mutex<()>,
     pub access: Access,
     pub selection: OnceLock<PublicFile>,
+    pub archive: OnceLock<PublicArchive>,
     pub offer: OnceLock<Offer>,
     pub id: String,
     pub subscription: String,
@@ -165,6 +170,7 @@ impl Pending {
             gate: Mutex::new(()),
             cancel: CancellationToken::new(),
             selection: OnceLock::new(),
+            archive: OnceLock::new(),
             offer: OnceLock::new(),
         });
         if owner
@@ -259,6 +265,7 @@ impl Pending {
         self.publish(owner, false, || Ok(()))?;
         let root = owner.data_dir().ok_or_else(denied)?;
         let file = match self.access.scope {
+            Scope::ArchiveMembers => return self.choose_archive(owner, root, path),
             Scope::WordTable => {
                 PublicFile::word_table(root, path, self.access.vault, &|| self.live())?
             }
@@ -393,13 +400,17 @@ impl Pending {
         if id != offered.map(|o| o.id.as_str()) {
             return Err(denied());
         }
-        let file = self.selection.get().ok_or_else(denied)?;
-        file.unchanged()?;
-        if matches!(
-            self.access.scope,
-            Scope::WorkbookDifferences | Scope::WordTable
-        ) {
-            file.recheck(&|| self.live())?;
+        if self.access.scope == Scope::ArchiveMembers {
+            return self.check_archive(owner, id);
+        } else {
+            let file = self.selection.get().ok_or_else(denied)?;
+            file.unchanged()?;
+            if matches!(
+                self.access.scope,
+                Scope::WorkbookDifferences | Scope::WordTable
+            ) {
+                file.recheck(&|| self.live())?;
+            }
         }
         self.publish(owner, false, || {
             Ok(json!({"status":"current","review":self.id,"proposal":id,
@@ -419,6 +430,12 @@ impl Pending {
             .filter(|o| o.id == proposal && o.live())
             .ok_or_else(denied)?;
         match &target.projection {
+            Preview::ArchiveMembers(proof) if self.access.scope == Scope::ArchiveMembers => {
+                proof.verify(self, &|| self.live() && target.live())?;
+                if !proof.accepts(projection_digest) {
+                    return Err(denied());
+                }
+            }
             Preview::WordTable(proof) if self.access.scope == Scope::WordTable => {
                 if !proof.accepts(projection_digest) {
                     return Err(denied());
@@ -469,7 +486,12 @@ impl Pending {
             }
             _ => return Err(denied()),
         }
-        self.publish(owner, true, || Ok(()))?;
+        self.publish(owner, true, || {
+            if self.access.scope == Scope::ArchiveMembers {
+                self.archive.get().ok_or_else(denied)?.unchanged()?;
+            }
+            Ok(())
+        })?;
         let approved = Arc::new(Review {
             owner: Arc::downgrade(owner),
             gate: Mutex::new(()),

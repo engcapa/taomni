@@ -19,7 +19,7 @@ type Envelope = OperationBinding & {
 type Command = { type: string; [key: string]: unknown };
 
 
-export function officeWorkerApi(purpose: "differences" | "publicWordTable") {
+export function officeWorkerApi(purpose: "publicArchive" | "differences" | "publicWordTable") {
   const endpoint = "orchestration_workbook_session";
   async function send<T>(b: Audience, command: Command, extra: number) {
     const { generation, taskId, dispatchId, subscriptionId, context } = b;

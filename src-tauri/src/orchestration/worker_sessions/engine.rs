@@ -87,6 +87,7 @@ pub(super) enum Scope {
     Workbook,
     WorkbookDifferences,
     WordTable,
+    ArchiveMembers,
     PublicProfile,
     PublicProfiles,
     PublicDirectory,
@@ -159,7 +160,7 @@ impl Scope {
             super::LOCAL_CHAT
         } else if matches!(
             self,
-            Self::Workbook | Self::WorkbookDifferences | Self::WordTable
+            Self::Workbook | Self::WorkbookDifferences | Self::WordTable | Self::ArchiveMembers
         ) {
             super::WORKBOOK
         } else if self.notes() {
@@ -198,6 +199,7 @@ impl Scope {
             super::PUBLIC_DIRECTORY => Some(Self::PublicDirectory),
             super::CELLS => Some(Self::Workbook),
             super::WORD_TABLE => Some(Self::WordTable),
+            super::ARCHIVE_MEMBERS => Some(Self::ArchiveMembers),
             super::CELL_DIFFERENCES => Some(Self::WorkbookDifferences),
             super::NOTE_READ => Some(Self::NoteRead),
             super::NOTE_SEARCH => Some(Self::NoteSearch),
@@ -259,6 +261,7 @@ impl Scope {
             Self::PublicDirectory => super::PUBLIC_DIRECTORY,
             Self::Workbook => super::CELLS,
             Self::WordTable => super::WORD_TABLE,
+            Self::ArchiveMembers => super::ARCHIVE_MEMBERS,
             Self::WorkbookDifferences => super::CELL_DIFFERENCES,
             Self::NoteRead => super::NOTE_READ,
             Self::NoteSearch => super::NOTE_SEARCH,
@@ -309,6 +312,7 @@ impl Scope {
             Self::PublicDirectory => "local:public-session-directory",
             Self::Workbook => "local:public-workbook",
             Self::WordTable => "local:public-word-table",
+            Self::ArchiveMembers => "local:public-archive",
             Self::WorkbookDifferences => "local:public-workbook-differences",
             Self::NoteRead | Self::NoteSearch => "local:notes",
             Self::Build | Self::Test | Self::ProjectBuild | Self::ProjectTest => "local:execution",
@@ -359,6 +363,7 @@ impl Scope {
             Self::PublicDirectory => "worker.session.public-directory.v1",
             Self::Workbook => "worker.workbook.cells.v1",
             Self::WordTable => "worker.word-table.cells.v1",
+            Self::ArchiveMembers => "worker.archive.members.v1",
             Self::WorkbookDifferences => "worker.workbook.differences.v1",
             Self::NoteRead => "worker.notes.read.v1",
             Self::NoteSearch => "worker.notes.search.v1",
@@ -455,7 +460,7 @@ pub(super) async fn read(
         Scope::TunnelHealth | Scope::SshRevision | Scope::SftpVerify => {
             super::ssh::read(review, stop).await
         }
-        Scope::Workbook | Scope::WorkbookDifferences | Scope::WordTable => {
+        Scope::Workbook | Scope::WorkbookDifferences | Scope::WordTable | Scope::ArchiveMembers => {
             super::workbook::read(review, stop).await
         }
         Scope::NoteRead | Scope::NoteSearch => super::notes::read(review, stop).await,

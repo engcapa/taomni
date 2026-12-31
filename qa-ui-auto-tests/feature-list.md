@@ -22948,6 +22948,122 @@ controls:
   selector: '[data-testid="fleet-compare-book-values"]'
   kind: display
   optional: true
+- id: fleet-archive-members
+  selector: '[data-testid="fleet-archive-members"]'
+  kind: display
+  optional: true
+- id: fleet-archive-scope
+  selector: '[data-testid="fleet-archive-scope"]'
+  kind: display
+  optional: true
+- id: fleet-archive-choose
+  selector: '[data-testid="fleet-archive-choose"]'
+  kind: interactive
+  optional: true
+- id: fleet-archive-refresh
+  selector: '[data-testid="fleet-archive-refresh"]'
+  kind: interactive
+  optional: true
+- id: fleet-archive-revoke
+  selector: '[data-testid="fleet-archive-revoke"]'
+  kind: interactive
+  optional: true
+- id: fleet-archive-source
+  selector: '[data-testid="fleet-archive-source"]'
+  kind: display
+  optional: true
+- id: fleet-archive-item-1
+  selector: '[data-testid="fleet-archive-item-1"]'
+  kind: interactive
+  optional: true
+- id: fleet-archive-item-2
+  selector: '[data-testid="fleet-archive-item-2"]'
+  kind: interactive
+  optional: true
+- id: fleet-archive-item-3
+  selector: '[data-testid="fleet-archive-item-3"]'
+  kind: interactive
+  optional: true
+- id: fleet-archive-item-4
+  selector: '[data-testid="fleet-archive-item-4"]'
+  kind: interactive
+  optional: true
+- id: fleet-archive-item-5
+  selector: '[data-testid="fleet-archive-item-5"]'
+  kind: interactive
+  optional: true
+- id: fleet-archive-item-6
+  selector: '[data-testid="fleet-archive-item-6"]'
+  kind: interactive
+  optional: true
+- id: fleet-archive-item-7
+  selector: '[data-testid="fleet-archive-item-7"]'
+  kind: interactive
+  optional: true
+- id: fleet-archive-item-8
+  selector: '[data-testid="fleet-archive-item-8"]'
+  kind: interactive
+  optional: true
+- id: fleet-archive-prev
+  selector: '[data-testid="fleet-archive-prev"]'
+  kind: interactive
+  optional: true
+- id: fleet-archive-page
+  selector: '[data-testid="fleet-archive-page"]'
+  kind: display
+  optional: true
+- id: fleet-archive-next
+  selector: '[data-testid="fleet-archive-next"]'
+  kind: interactive
+  optional: true
+- id: fleet-archive-count
+  selector: '[data-testid="fleet-archive-count"]'
+  kind: display
+  optional: true
+- id: fleet-archive-invalid
+  selector: '[data-testid="fleet-archive-invalid"]'
+  kind: display
+  optional: true
+- id: fleet-archive-recipient
+  selector: '[data-testid="fleet-archive-recipient"]'
+  kind: display
+  optional: true
+- id: fleet-archive-deadline
+  selector: '[data-testid="fleet-archive-deadline"]'
+  kind: display
+  optional: true
+- id: fleet-archive-content
+  selector: '[data-testid="fleet-archive-content"]'
+  kind: interactive
+  optional: true
+- id: fleet-archive-recipient-check
+  selector: '[data-testid="fleet-archive-recipient-check"]'
+  kind: interactive
+  optional: true
+- id: fleet-archive-discard
+  selector: '[data-testid="fleet-archive-discard"]'
+  kind: interactive
+  optional: true
+- id: fleet-archive-preview
+  selector: '[data-testid="fleet-archive-preview"]'
+  kind: interactive
+  optional: true
+- id: fleet-archive-allow
+  selector: '[data-testid="fleet-archive-allow"]'
+  kind: interactive
+  optional: true
+- id: fleet-archive-progress
+  selector: '[data-testid="fleet-archive-progress"]'
+  kind: display
+  optional: true
+- id: fleet-archive-notice
+  selector: '[data-testid="fleet-archive-notice"]'
+  kind: display
+  optional: true
+- id: fleet-archive-history
+  selector: '[data-testid="fleet-archive-history"]'
+  kind: display
+  optional: true
 - id: fleet-word-public-scope
   selector: '[data-testid="fleet-word-public-scope"]'
   kind: display
@@ -24852,6 +24968,8 @@ R190–R193 `TC-AGENT-013` 关联实际驻留续租和更换登录的配套 CLI 
 R815 的 TC-AGENT-035 R12 要求暂停归档来源的计划后首次读取即显示原限额、已付、预留与未知金额。
 
 R1171–R1175 的 TC-AGENT-265 复核 Linux CLI 执行限制、权限与对象变化提示，不可用路径不可复制或安装，仍可独立移除已核实归属的旧快捷命令。实际挂载和权限另验。
+
+R1166–R1170 的 TC-AGENT-264 验证 Linux 主窗口单独批准后，原 Worker 一次领取指定 ZIP 条目的公开相对名称和大小。TC-AGENT-ARCHIVE-01 覆盖取消、换人、过期、未选择项变化、回执不明和撤回，TC-AGENT-ARCHIVE-02 覆盖 64 项分页、16 项上限和敏感组合。系统选择器、真实进程、原文件替换、权限、重启与备份另验。
 
 R1161–R1165 的 TC-AGENT-263 覆盖主窗口比较随包 CLI 的公开单行输出、版本差异、结构拒绝、去除旧结果与焦点恢复。真实 CLI、安装与签名按平台另验。
 

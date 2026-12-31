@@ -103,6 +103,7 @@ export function subscriptionFixture(
   const sessionDirectory = fixture === "session-directory";
   const profileNames = fixture === "public-profiles";
   const profileName = fixture === "public-profile";
+  const publicArchive = fixture === "public-archive";
   const publicWord = fixture === "public-word-table";
   const compareBook = fixture === "workbook-differences";
   const publicBook = fixture === "public-workbook";
@@ -112,7 +113,7 @@ export function subscriptionFixture(
   const debug = fixture === "debug-step";
   const language = fixture === "language-job";
   const projectJob = fixture === "workspace-job" && !!new URLSearchParams(location.search).get("projectInputs");
-  const job = debug || fixture === "workspace-job" || sessionDirectory || profileNames || profileName || publicWord || compareBook || publicBook || notes || localChat || document || language;
+  const job = debug || fixture === "workspace-job" || sessionDirectory || profileNames || profileName || publicArchive || publicWord || compareBook || publicBook || notes || localChat || document || language;
   const pgIndexes = fixture === "postgres-indexes";
   const foreignKey = fixture === "postgres-foreign-key";
   const stats = fixture === "postgres-stats";
@@ -297,6 +298,7 @@ export function subscriptionFixture(
           : sessionDirectory ? "session.read_public_directory"
           : profileNames ? "session.read_public_profiles"
           : profileName ? "session.read_public_profile"
+          : publicArchive ? "archive.list_public"
           : publicWord ? "viewer.read_public_docx_table"
           : compareBook ? "viewer.compare_public_xlsx"
           : publicBook ? "viewer.read_public_xlsx"
@@ -327,7 +329,7 @@ export function subscriptionFixture(
         ? { dispatchState: "active" as const, requestedScope: [...(task.requestedScope ?? []), "redis.info_readonly", "viewer.read_docx", "fs.stat", "document.edit", ...(directory ? ["fs.list"] : [])] } : {}),
       ...(fixture === "frozen-run" && task.id === "T-141"
         ? { state: "failed" as const, dispatchState: "fenced" as const, failureReason: "EXIT_UNVERIFIED" } : {}),
-      slotHeld: (task.state === "running" || ((navigateHeaders || discoverHeaders || publicWord || sessionDirectory || stats || maria || panwei || clickhouse || starrocks || trino || presto || sqlserver || oracle || hbaseFlags || objectPaths) && task.id === "T-142"))
+      slotHeld: (task.state === "running" || ((navigateHeaders || discoverHeaders || publicArchive || publicWord || sessionDirectory || stats || maria || panwei || clickhouse || starrocks || trino || presto || sqlserver || oracle || hbaseFlags || objectPaths) && task.id === "T-142"))
         && !(fixture === "gemini-result" && task.id === "T-141"),
       ...(output && task.id === "T-141" ? {
         agentId: "acp-v2", requestedScope: ["worktree:read"], acpOutputPeerRef: textPeer,
@@ -420,6 +422,7 @@ export function subscriptionFixture(
         : sessionDirectory ? { publicProfile: true, publicProfiles: true, publicDirectory: true }
         : profileNames ? { publicProfile: true, publicProfiles: true }
         : profileName ? { publicProfile: true }
+        : publicArchive ? { publicArchive: true, publicWordTable: true, publicWorkbook: true }
         : publicWord ? { publicWordTable: true, publicWorkbook: true, workbookDifferences: true }
         : compareBook ? { publicWorkbook: true, workbookDifferences: true }
         : publicBook ? { publicWorkbook: true }

@@ -20,6 +20,7 @@ import { voiceFixture } from "./orchestrationVoice";
 import { sessionDirectoryFixture } from "./orchestrationSessionDirectory";
 import { publicProfilesFixture } from "./orchestrationPublicProfiles";
 import { publicProfileFixture } from "./orchestrationPublicProfile";
+import { publicArchiveFixture } from "./orchestrationPublicArchive";
 import { publicWordFixture } from "./orchestrationPublicWord";
 import { workbookDifferenceFixture } from "./orchestrationWorkbookDifferences";
 import { publicWorkbookFixture } from "./orchestrationPublicWorkbook";
@@ -87,6 +88,9 @@ export async function invokeOrchestration<T>(cmd: string, args: Record<string, u
   }
   if (cmd === "orchestration_browser_session" && (args.request as { profile?: { type?: string } })?.profile?.type === "share") {
     return publicProfileFixture(args, state) as T;
+  }
+  if (cmd === "orchestration_workbook_session" && (args.request as { purpose?: string })?.purpose === "publicArchive") {
+    return publicArchiveFixture(args, state) as T;
   }
   if (cmd === "orchestration_workbook_session" && (args.request as { purpose?: string })?.purpose === "publicWordTable") {
     return publicWordFixture(args, state) as T;

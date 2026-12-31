@@ -176,6 +176,7 @@ export interface OrchestrationSubscriptionSnapshot {
     publicProfiles?: boolean;
     publicDirectory?: boolean;
     publicWordTable?: boolean;
+    publicArchive?: boolean;
     workbookDifferences?: boolean;
     publicWorkbook?: boolean;
     publicNotes?: boolean;

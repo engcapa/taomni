@@ -1,0 +1,623 @@
+id: TC-AGENT-ARCHIVE-01
+title: Discard unverified ZIP reviews and reconcile lost delivery decisions
+description: Check the original subscription and dispatch across task switches, picker cancellation, unselected member changes,
+  expiry and lost receipts.
+modes:
+- browser
+covers:
+- F-WS-6
+fixtures:
+- reset_db
+tags:
+- p0
+- agents
+- regression
+timeout_sec: 300
+steps:
+- open: ${cfg.app.base_url}/?fleetFixture=public-archive
+- wait_for: '[data-testid="welcome-panel"]'
+- click: '[data-testid="language-switcher"]'
+- click: '[data-testid="language-option-en"]'
+- click: '[data-testid="ribbon-settings"]'
+- fill:
+    selector: '[data-testid="settings-search-input"]'
+    value: vault
+- wait_for: '[data-testid="vault-init-button"]'
+- click: '[data-testid="vault-init-button"]'
+- wait_for: '[data-testid="vault-setup-dialog"]'
+- vault_first_run: qa-agent-archive-01
+- wait_for: '[data-testid="vault-lock-button"]'
+- click: '[data-testid="nav-mode-home"]'
+- click: '[data-testid="home-open-agents"]'
+- wait_for: '[data-testid="fleet-task-item-T-141"]'
+- click: '[data-testid="fleet-task-item-T-141"]'
+- wait_for: '[data-testid="fleet-archive-choose"]:enabled'
+- click: '[data-testid="fleet-archive-choose"]'
+- wait_for: '[data-testid="fleet-archive-source"]'
+- click: '[data-testid="fleet-archive-item-3"]'
+- click: '[data-testid="fleet-archive-item-1"]'
+- assert_text:
+    selector: '[data-testid="fleet-archive-count"]'
+    contains: 2 of 16 selected
+- click: '[data-testid="fleet-archive-preview"]'
+- wait_for: '[data-testid="fleet-archive-recipient"]'
+- click: '[data-testid="fleet-archive-content"]'
+- click: '[data-testid="fleet-task-item-T-142"]'
+- wait_for: '[data-testid="fleet-archive-choose"]:enabled'
+- assert_not_visible: '[data-testid="fleet-archive-members"]'
+- click: '[data-testid="fleet-archive-choose"]'
+- wait_for: '[data-testid="fleet-archive-source"]'
+- click: '[data-testid="fleet-archive-item-3"]'
+- click: '[data-testid="fleet-archive-item-1"]'
+- assert_text:
+    selector: '[data-testid="fleet-archive-count"]'
+    contains: 2 of 16 selected
+- click: '[data-testid="fleet-archive-preview"]'
+- wait_for: '[data-testid="fleet-archive-recipient"]'
+- assert_text:
+    selector: '[data-testid="fleet-archive-recipient"]'
+    contains: Codex
+- assert_disabled: '[data-testid="fleet-archive-allow"]'
+- click: '[data-testid="fleet-archive-discard"]'
+- assert_text:
+    selector: '[data-testid="fleet-archive-notice"]'
+    contains: Selection discarded
+- open: ${cfg.app.base_url}/?fleetFixture=public-archive&archiveCancel=1
+- click: '[data-testid="home-open-agents"]'
+- wait_for: '[data-testid="fleet-task-item-T-141"]'
+- click: '[data-testid="fleet-task-item-T-141"]'
+- wait_for: '[data-testid="fleet-archive-choose"]:enabled'
+- click: '[data-testid="fleet-archive-choose"]'
+- assert_text:
+    selector: '[data-testid="fleet-archive-notice"]'
+    contains: Selection discarded
+- assert_not_visible: '[data-testid="fleet-archive-source"]'
+- open: ${cfg.app.base_url}/?fleetFixture=public-archive&archiveDelay=1
+- click: '[data-testid="home-open-agents"]'
+- wait_for: '[data-testid="fleet-task-item-T-141"]'
+- click: '[data-testid="fleet-task-item-T-141"]'
+- wait_for: '[data-testid="fleet-archive-choose"]:enabled'
+- click: '[data-testid="fleet-archive-choose"]'
+- wait_for: '[data-testid="fleet-archive-source"]'
+- click: '[data-testid="fleet-archive-item-3"]'
+- click: '[data-testid="fleet-archive-item-1"]'
+- assert_text:
+    selector: '[data-testid="fleet-archive-count"]'
+    contains: 2 of 16 selected
+- click: '[data-testid="fleet-archive-preview"]'
+- wait_for: '[data-testid="fleet-archive-progress"]'
+- assert_disabled: '[data-testid="fleet-archive-preview"]'
+- click: '[data-testid="fleet-archive-discard"]'
+- assert_text:
+    selector: '[data-testid="fleet-archive-notice"]'
+    contains: Selection discarded
+- assert_not_visible: '[data-testid="fleet-archive-members"]'
+- assert_no_runtime_errors: null
+- open: ${cfg.app.base_url}/?fleetFixture=public-archive&archiveUnsafe=1
+- click: '[data-testid="home-open-agents"]'
+- wait_for: '[data-testid="fleet-task-item-T-141"]'
+- click: '[data-testid="fleet-task-item-T-141"]'
+- wait_for: '[data-testid="fleet-archive-choose"]:enabled'
+- click: '[data-testid="fleet-archive-choose"]'
+- assert_text:
+    selector: '[data-testid="fleet-archive-notice"]'
+    contains: Cannot verify this ZIP
+- assert_not_visible: '[data-testid="fleet-archive-source"]'
+- open: ${cfg.app.base_url}/?fleetFixture=public-archive&archiveCorrupt=1
+- click: '[data-testid="home-open-agents"]'
+- wait_for: '[data-testid="fleet-task-item-T-141"]'
+- click: '[data-testid="fleet-task-item-T-141"]'
+- wait_for: '[data-testid="fleet-archive-choose"]:enabled'
+- click: '[data-testid="fleet-archive-choose"]'
+- wait_for: '[data-testid="fleet-archive-source"]'
+- click: '[data-testid="fleet-archive-item-3"]'
+- click: '[data-testid="fleet-archive-item-1"]'
+- assert_text:
+    selector: '[data-testid="fleet-archive-count"]'
+    contains: 2 of 16 selected
+- click: '[data-testid="fleet-archive-preview"]'
+- assert_text:
+    selector: '[data-testid="fleet-archive-notice"]'
+    contains: Cannot verify this ZIP
+- assert_not_visible: '[data-testid="fleet-archive-members"]'
+- open: ${cfg.app.base_url}/?fleetFixture=public-archive&archiveChanged=1
+- click: '[data-testid="home-open-agents"]'
+- wait_for: '[data-testid="fleet-task-item-T-141"]'
+- click: '[data-testid="fleet-task-item-T-141"]'
+- wait_for: '[data-testid="fleet-archive-choose"]:enabled'
+- click: '[data-testid="fleet-archive-choose"]'
+- wait_for: '[data-testid="fleet-archive-source"]'
+- click: '[data-testid="fleet-archive-item-3"]'
+- click: '[data-testid="fleet-archive-item-1"]'
+- assert_text:
+    selector: '[data-testid="fleet-archive-count"]'
+    contains: 2 of 16 selected
+- click: '[data-testid="fleet-archive-preview"]'
+- wait_for: '[data-testid="fleet-archive-recipient"]'
+- wait_for: '[data-testid="fleet-archive-notice"]'
+- assert_text:
+    selector: '[data-testid="fleet-archive-notice"]'
+    contains: Cannot verify this ZIP
+- assert_not_visible: '[data-testid="fleet-archive-allow"]'
+- open: ${cfg.app.base_url}/?fleetFixture=public-archive&archiveShort=1
+- click: '[data-testid="home-open-agents"]'
+- wait_for: '[data-testid="fleet-task-item-T-141"]'
+- click: '[data-testid="fleet-task-item-T-141"]'
+- wait_for: '[data-testid="fleet-archive-choose"]:enabled'
+- click: '[data-testid="fleet-archive-choose"]'
+- wait_for: '[data-testid="fleet-archive-source"]'
+- click: '[data-testid="fleet-archive-item-3"]'
+- click: '[data-testid="fleet-archive-item-1"]'
+- assert_text:
+    selector: '[data-testid="fleet-archive-count"]'
+    contains: 2 of 16 selected
+- click: '[data-testid="fleet-archive-preview"]'
+- wait_for: '[data-testid="fleet-archive-recipient"]'
+- wait_for: '[data-testid="fleet-archive-notice"]'
+- assert_text:
+    selector: '[data-testid="fleet-archive-notice"]'
+    contains: The review ended
+- assert_not_visible: '[data-testid="fleet-archive-members"]'
+- assert_no_runtime_errors: null
+- open: ${cfg.app.base_url}/?fleetFixture=public-archive&archiveLost=1&archiveRevokeLost=1
+- click: '[data-testid="home-open-agents"]'
+- wait_for: '[data-testid="fleet-task-item-T-141"]'
+- click: '[data-testid="fleet-task-item-T-141"]'
+- wait_for: '[data-testid="fleet-archive-choose"]:enabled'
+- click: '[data-testid="fleet-archive-choose"]'
+- wait_for: '[data-testid="fleet-archive-source"]'
+- click: '[data-testid="fleet-archive-item-3"]'
+- click: '[data-testid="fleet-archive-item-1"]'
+- assert_text:
+    selector: '[data-testid="fleet-archive-count"]'
+    contains: 2 of 16 selected
+- click: '[data-testid="fleet-archive-preview"]'
+- wait_for: '[data-testid="fleet-archive-recipient"]'
+- click: '[data-testid="fleet-archive-content"]'
+- assert_disabled: '[data-testid="fleet-archive-allow"]'
+- click: '[data-testid="fleet-archive-recipient-check"]'
+- click: '[data-testid="fleet-archive-allow"]'
+- wait_for: '[data-testid="fleet-archive-notice"]'
+- assert_text:
+    selector: '[data-testid="fleet-archive-notice"]'
+    contains: The result is uncertain
+- assert_disabled: '[data-testid="fleet-archive-choose"]'
+- click: '[data-testid="fleet-archive-refresh"]'
+- wait_for: '[data-testid="fleet-archive-revoke"]'
+- click: '[data-testid="fleet-archive-revoke"]'
+- wait_for: '[data-testid="fleet-archive-notice"]'
+- assert_text:
+    selector: '[data-testid="fleet-archive-notice"]'
+    contains: The result is uncertain
+- click: '[data-testid="fleet-archive-refresh"]'
+- assert_text:
+    selector: '[data-testid="fleet-archive-history"]'
+    contains: Access ended before release
+- open: ${cfg.app.base_url}/?fleetFixture=public-archive&archiveConsumed=1
+- click: '[data-testid="home-open-agents"]'
+- wait_for: '[data-testid="fleet-task-item-T-141"]'
+- click: '[data-testid="fleet-task-item-T-141"]'
+- wait_for: '[data-testid="fleet-archive-choose"]:enabled'
+- click: '[data-testid="fleet-archive-choose"]'
+- wait_for: '[data-testid="fleet-archive-source"]'
+- click: '[data-testid="fleet-archive-item-3"]'
+- click: '[data-testid="fleet-archive-item-1"]'
+- assert_text:
+    selector: '[data-testid="fleet-archive-count"]'
+    contains: 2 of 16 selected
+- click: '[data-testid="fleet-archive-preview"]'
+- wait_for: '[data-testid="fleet-archive-recipient"]'
+- click: '[data-testid="fleet-archive-content"]'
+- assert_disabled: '[data-testid="fleet-archive-allow"]'
+- click: '[data-testid="fleet-archive-recipient-check"]'
+- click: '[data-testid="fleet-archive-allow"]'
+- assert_text:
+    selector: '[data-testid="fleet-archive-history"]'
+    contains: Claim recorded
+- assert_not_visible: '[data-testid="fleet-archive-revoke"]'
+- assert_not_visible: '[data-testid="fleet-archive-members"]'
+- assert_no_runtime_errors: null
+verification:
+  review: reviewed
+  requirements:
+  - id: R1
+    requirement: Retire the previous task, reject borrowed consent and cancel an in-progress review.
+    ui_standard:
+    - UI-A11Y-02
+    - UI-A11Y-03
+    - UI-FOC-02
+    - UI-BTN-03
+    - UI-BTN-04
+    - UI-I18N-01
+    - UI-KEY-01
+    - UI-CHK-01
+    - UI-CHK-02
+    - UI-INP-06
+    actions:
+    - 1
+    - 3
+    - 4
+    - 5
+    - 6
+    - 8
+    - 10
+    - 12
+    - 13
+    - 15
+    - 17
+    - 19
+    - 20
+    - 22
+    - 24
+    - 25
+    - 28
+    - 30
+    - 31
+    - 33
+    - 37
+    - 39
+    - 40
+    - 42
+    - 44
+    - 47
+    - 48
+    - 50
+    - 52
+    - 54
+    - 55
+    - 57
+    - 60
+    checkpoints:
+    - step: 2
+      expectation: The isolated profile is ready.
+    - step: 7
+      expectation: The empty QA profile can start the Vault.
+    - step: 9
+      expectation: The existing Vault setup opens.
+    - step: 11
+      expectation: The QA Vault is unlocked.
+    - step: 14
+      expectation: The public ZIP task is available.
+    - step: 16
+      expectation: The active Worker can receive one new review.
+    - step: 18
+      expectation: The picker target is present.
+    - step: 21
+      expectation: Two entries are eligible for review.
+    - step: 23
+      expectation: The Worker identity and ordered projection are visible.
+    - step: 26
+      expectation: The active Worker can receive one new review.
+    - step: 27
+      expectation: The previous selection did not migrate to the new task.
+    - step: 29
+      expectation: The picker target is present.
+    - step: 32
+      expectation: Two entries are eligible for review.
+    - step: 34
+      expectation: The Worker identity and ordered projection are visible.
+    - step: 35
+      expectation: The new Worker must be checked independently.
+    - step: 36
+      expectation: Prior consent was cleared.
+    - step: 38
+      expectation: This review ended without delivery.
+    - step: 41
+      expectation: The public ZIP task is available.
+    - step: 43
+      expectation: The active Worker can receive one new review.
+    - step: 45
+      expectation: The chooser was cancelled.
+    - step: 46
+      expectation: No archive details were retained.
+    - step: 49
+      expectation: The public ZIP task is available.
+    - step: 51
+      expectation: The active Worker can receive one new review.
+    - step: 53
+      expectation: The picker target is present.
+    - step: 56
+      expectation: Two entries are eligible for review.
+    - step: 58
+      expectation: The review is pending.
+    - step: 59
+      expectation: The request is single-flight.
+    - step: 61
+      expectation: Cancelling the review suppresses any late reply.
+    - step: 62
+      expectation: No late selection is displayed.
+    - step: 63
+      expectation: No runtime errors or unhandled stale replies.
+    results:
+    - 2
+    - 7
+    - 9
+    - 11
+    - 14
+    - 16
+    - 18
+    - 21
+    - 23
+    - 26
+    - 27
+    - 29
+    - 32
+    - 34
+    - 35
+    - 36
+    - 38
+    - 41
+    - 43
+    - 45
+    - 46
+    - 49
+    - 51
+    - 53
+    - 56
+    - 58
+    - 59
+    - 61
+    - 62
+    - 63
+  - id: R2
+    requirement: Reject a malformed inventory, a changed unselected member and a stale approval.
+    ui_standard:
+    - UI-A11Y-02
+    - UI-A11Y-03
+    - UI-FOC-02
+    - UI-BTN-03
+    - UI-BTN-04
+    - UI-I18N-01
+    - UI-KEY-01
+    - UI-CHK-02
+    - UI-CHK-05
+    actions:
+    - 64
+    - 65
+    - 67
+    - 69
+    - 72
+    - 73
+    - 75
+    - 77
+    - 79
+    - 80
+    - 82
+    - 85
+    - 86
+    - 88
+    - 90
+    - 92
+    - 93
+    - 95
+    - 100
+    - 101
+    - 103
+    - 105
+    - 107
+    - 108
+    - 110
+    checkpoints:
+    - step: 66
+      expectation: The public ZIP task is available.
+    - step: 68
+      expectation: The active Worker can receive one new review.
+    - step: 70
+      expectation: An unsafe relative name prevents publication of the entire list.
+    - step: 71
+      expectation: The unsafe source is withheld.
+    - step: 74
+      expectation: The public ZIP task is available.
+    - step: 76
+      expectation: The active Worker can receive one new review.
+    - step: 78
+      expectation: The picker target is present.
+    - step: 81
+      expectation: Two entries are eligible for review.
+    - step: 83
+      expectation: A changed unselected size invalidates the owner projection.
+    - step: 84
+      expectation: The entire disclosure was dropped.
+    - step: 87
+      expectation: The public ZIP task is available.
+    - step: 89
+      expectation: The active Worker can receive one new review.
+    - step: 91
+      expectation: The picker target is present.
+    - step: 94
+      expectation: Two entries are eligible for review.
+    - step: 96
+      expectation: The Worker identity and ordered projection are visible.
+    - step: 97
+      expectation: The original inventory changed during a recheck.
+    - step: 98
+      expectation: The changed source cannot keep consent.
+    - step: 99
+      expectation: The decision is no longer available.
+    - step: 102
+      expectation: The public ZIP task is available.
+    - step: 104
+      expectation: The active Worker can receive one new review.
+    - step: 106
+      expectation: The picker target is present.
+    - step: 109
+      expectation: Two entries are eligible for review.
+    - step: 111
+      expectation: The Worker identity and ordered projection are visible.
+    - step: 112
+      expectation: The bounded review expires.
+    - step: 113
+      expectation: A fresh selection is required.
+    - step: 114
+      expectation: The expired entries disappeared.
+    - step: 115
+      expectation: No runtime errors or unhandled stale replies.
+    results:
+    - 66
+    - 68
+    - 70
+    - 71
+    - 74
+    - 76
+    - 78
+    - 81
+    - 83
+    - 84
+    - 87
+    - 89
+    - 91
+    - 94
+    - 96
+    - 97
+    - 98
+    - 99
+    - 102
+    - 104
+    - 106
+    - 109
+    - 111
+    - 112
+    - 113
+    - 114
+    - 115
+  - id: R3
+    requirement: Resolve unknown authorization and withdrawal by readback and distinguish an irreversible claim.
+    ui_standard:
+    - UI-A11Y-02
+    - UI-A11Y-03
+    - UI-FOC-02
+    - UI-BTN-03
+    - UI-BTN-04
+    - UI-I18N-01
+    - UI-KEY-01
+    - UI-CHK-01
+    - UI-CHK-02
+    - UI-CHK-03
+    actions:
+    - 116
+    - 117
+    - 119
+    - 121
+    - 123
+    - 124
+    - 126
+    - 128
+    - 130
+    - 131
+    - 135
+    - 137
+    - 140
+    - 142
+    - 143
+    - 145
+    - 147
+    - 149
+    - 150
+    - 152
+    - 154
+    - 156
+    - 157
+    checkpoints:
+    - step: 118
+      expectation: The public ZIP task is available.
+    - step: 120
+      expectation: The active Worker can receive one new review.
+    - step: 122
+      expectation: The picker target is present.
+    - step: 125
+      expectation: Two entries are eligible for review.
+    - step: 127
+      expectation: The Worker identity and ordered projection are visible.
+    - step: 129
+      expectation: Names and sizes alone do not establish recipient consent.
+    - step: 132
+      expectation: The start acknowledgement was lost.
+    - step: 133
+      expectation: An explicit readback is required.
+    - step: 134
+      expectation: Repeating the original approval is blocked.
+    - step: 136
+      expectation: History resolves the pending operation.
+    - step: 138
+      expectation: The withdrawal acknowledgement was lost.
+    - step: 139
+      expectation: Withdrawal requires readback too.
+    - step: 141
+      expectation: The authoritative history shows the final state.
+    - step: 144
+      expectation: The public ZIP task is available.
+    - step: 146
+      expectation: The active Worker can receive one new review.
+    - step: 148
+      expectation: The picker target is present.
+    - step: 151
+      expectation: Two entries are eligible for review.
+    - step: 153
+      expectation: The Worker identity and ordered projection are visible.
+    - step: 155
+      expectation: Names and sizes alone do not establish recipient consent.
+    - step: 158
+      expectation: The list was already collected.
+    - step: 159
+      expectation: A consumed list cannot be recalled.
+    - step: 160
+      expectation: History cannot expose the original names.
+    - step: 161
+      expectation: No runtime errors or unhandled stale replies.
+    results:
+    - 118
+    - 120
+    - 122
+    - 125
+    - 127
+    - 129
+    - 132
+    - 133
+    - 134
+    - 136
+    - 138
+    - 139
+    - 141
+    - 144
+    - 146
+    - 148
+    - 151
+    - 153
+    - 155
+    - 158
+    - 159
+    - 160
+    - 161
+  visual:
+  - check: Check the existing plan and inline owner panel in English and Chinese
+    method: manual
+    reason: Use both themes and font-size endpoints of 10 and 18 px. Check narrow detail widths, digest and name wrapping,
+      24 px targets and labels. Use Tab, Shift+Tab, arrows, Space, Enter, Escape and IME. Check focus after cancellation,
+      readback and approval. No new dialog or accelerator.
+  native:
+  - check: Verify real native selection and continued owner authority
+    method: external
+    reason: Use an isolated signed com.taomni.app.qa Linux build and disposable public files. Exercise the actual ZIP chooser
+      cancellation and selection in main. Confirm the original picker source, row order, two separate acknowledgements, expiry,
+      changes to an unselected member, same-name replacements and rejection of links or hidden entries. Test visibility, detached
+      windows, IME, Vault lock and owner loss independently. Verify no public capability on macOS or Windows.
+  - check: Claim through the real original Worker and verify storage after interruption
+    method: external
+    reason: Run orchestration_native_archive_members_only_deliver_the_reviewed_names_once on Linux with the matching companion
+      CLI, isolated local socket and disposable public fixture. Record exact build, runner, source SHA and sanitized test
+      receipts for all branches. Inspect real preview, changed grants, revocation, lost replies, expiry, interrupted reader,
+      backup and restart. Confirm only the approved relative names and uncompressed sizes are returned once. Never archive
+      source values, paths or credentials. The transport fixture cannot verify the OS dialog.
+ui_standard:
+- UI-A11Y-02
+- UI-A11Y-03
+- UI-BTN-03
+- UI-BTN-04
+- UI-CHK-01
+- UI-CHK-02
+- UI-CHK-03
+- UI-CHK-05
+- UI-FOC-02
+- UI-I18N-01
+- UI-INP-06
+- UI-KEY-01

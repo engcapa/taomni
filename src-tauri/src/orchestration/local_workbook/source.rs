@@ -55,11 +55,11 @@ fn change_time(file: &File) -> Result<i64> {
 }
 
 #[derive(PartialEq, Eq)]
-struct Object {
+pub(super) struct Object {
     parent: String,
     file: String,
     modified: SystemTime,
-    size: u64,
+    pub(super) size: u64,
     #[cfg(unix)]
     changed: (i64, i64),
     #[cfg(windows)]
@@ -117,8 +117,8 @@ pub(super) struct Source {
     pub tables: Vec<viewer::word::Table>,
 }
 
-type Snapshot = (Object, Zeroizing<Vec<u8>>, String);
-fn observe(profile: &Path, path: &Path, live: &dyn Fn() -> bool) -> Result<Snapshot> {
+pub(super) type Snapshot = (Object, Zeroizing<Vec<u8>>, String);
+pub(super) fn observe(profile: &Path, path: &Path, live: &dyn Fn() -> bool) -> Result<Snapshot> {
     let root = path.parent().ok_or_else(denied)?;
     picker_input::validate_root(root, profile).map_err(|_| denied())?;
     let fold = |p: &Path| -> Result<PathBuf> {
@@ -154,6 +154,15 @@ fn observe(profile: &Path, path: &Path, live: &dyn Fn() -> bool) -> Result<Snaps
         return Err(denied());
     }
     Ok((before, raw, digest))
+}
+
+pub(super) fn unchanged(path: &Path, object: &Object) -> Result<()> {
+    let root = path.parent().ok_or_else(denied)?;
+    let live = picker_input::input(root, path).map_err(|_| denied())?;
+    if &stamp(root, &live.file)? != object {
+        return Err(denied());
+    }
+    Ok(())
 }
 
 impl Source {
@@ -220,12 +229,7 @@ impl Source {
     // Use the same descriptor checks after a full reread, immediately
     // before publishing or claiming a separately reviewed public range.
     pub(super) fn same_object(&self) -> Result<()> {
-        let root = self.path.parent().ok_or_else(denied)?;
-        let live = picker_input::input(root, &self.path).map_err(|_| denied())?;
-        if stamp(root, &live.file)? != self.object {
-            return Err(denied());
-        }
-        Ok(())
+        unchanged(&self.path, &self.object)
     }
 
     pub(super) fn size(&self) -> u64 {

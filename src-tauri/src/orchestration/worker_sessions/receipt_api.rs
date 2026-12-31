@@ -713,6 +713,7 @@ impl Request {
                             | Scope::TunnelHealth
                             | Scope::WorkbookDifferences
                             | Scope::WordTable
+                            | Scope::ArchiveMembers
                             | Scope::Debug
                     )
                     || op.id != operation_id

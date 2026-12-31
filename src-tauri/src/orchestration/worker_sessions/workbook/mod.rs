@@ -6,6 +6,7 @@ use crate::orchestration::local_workbook::public_projection::{PublicFile, Rectan
 use serde::Deserialize;
 use std::{path::PathBuf, sync::OnceLock, time::Instant};
 
+mod archive;
 mod control;
 mod differences;
 mod input;
@@ -22,12 +23,15 @@ enum Purpose {
     Cells,
     Differences,
     WordTable,
+    ArchiveMembers,
 }
 impl TryFrom<String> for Purpose {
     type Error = &'static str;
     fn try_from(value: String) -> std::result::Result<Self, Self::Error> {
         if value == "differences" {
             Ok(Self::Differences)
+        } else if value == "publicArchive" {
+            Ok(Self::ArchiveMembers)
         } else if value == "publicWordTable" {
             Ok(Self::WordTable)
         } else {
@@ -41,6 +45,7 @@ impl Purpose {
             Self::Cells => Scope::Workbook,
             Self::Differences => Scope::WorkbookDifferences,
             Self::WordTable => Scope::WordTable,
+            Self::ArchiveMembers => Scope::ArchiveMembers,
         }
     }
 }
@@ -75,6 +80,18 @@ enum Command {
         review: String,
         sheet: u32,
         range: String,
+    },
+    ReviewArchiveMembers {
+        review: String,
+        member_numbers: Vec<u32>,
+    },
+    StartArchiveMembers {
+        review: String,
+        proposal: String,
+        projection_digest: String,
+        confirmed: bool,
+        acknowledge_public_names: bool,
+        acknowledge_recipient: bool,
     },
     ReviewPublicTable {
         review: String,
@@ -160,11 +177,14 @@ pub(crate) async fn execute(
     let renderer = Renderer::Main(app, version);
     let vault = owner.capture_request_epoch(WORKBOOK)?;
     let word = matches!(request.purpose, Purpose::WordTable);
+    let archive = matches!(request.purpose, Purpose::ArchiveMembers);
     tokio::task::spawn_blocking(move || {
         request.apply(&owner, vault, renderer, || {
             // No application-supplied path and no private-picker fixture.
             let picker = window.dialog().file().set_parent(&window);
-            let picker = if word {
+            let picker = if archive {
+                picker.add_filter("ZIP", &["zip"])
+            } else if word {
                 picker.add_filter("DOCX", &["docx"])
             } else {
                 picker.add_filter("XLSX", &["xlsx"])
@@ -217,6 +237,7 @@ impl Request {
         reply["purpose"] = json!(match purpose {
             Purpose::Differences => "differences",
             Purpose::WordTable => "publicWordTable",
+            Purpose::ArchiveMembers => "publicArchive",
             Purpose::Cells => return Err(denied()),
         });
         reply["subscriptionId"] = json!(sub);
@@ -245,7 +266,10 @@ impl Request {
                 dispatch,
                 review.as_deref(),
             );
-            if matches!(scope, Scope::WorkbookDifferences | Scope::WordTable) {
+            if matches!(
+                scope,
+                Scope::WorkbookDifferences | Scope::WordTable | Scope::ArchiveMembers
+            ) {
                 return Ok(
                     json!({"status":"dismissed","context":self.context,"generation":self.generation,
                     "taskId":self.task_id,"dispatchId":self.dispatch_id,"review":review}),
@@ -266,7 +290,10 @@ impl Request {
             } else {
                 None
             };
-            if matches!(scope, Scope::WorkbookDifferences | Scope::WordTable) {
+            if matches!(
+                scope,
+                Scope::WorkbookDifferences | Scope::WordTable | Scope::ArchiveMembers
+            ) {
                 let mut result = control::control(owner, &self, vault, cancel.as_deref())?;
                 result["generation"] = json!(self.generation);
                 result["context"] = json!(self.context);
@@ -315,6 +342,8 @@ impl Request {
                 | Command::Compare { review, .. }
                 | Command::StartComparison { review, .. }
                 | Command::ReviewPublicTable { review, .. }
+                | Command::ReviewArchiveMembers { review, .. }
+                | Command::StartArchiveMembers { review, .. }
                 | Command::StartPublicTable { review, .. }
                 | Command::Start { review, .. } => review,
                 _ => return Err(denied()),
@@ -324,6 +353,21 @@ impl Request {
             let result = match self.command {
                 Command::Review { sheet, range, .. } if scope == Scope::Workbook => {
                     item.review(owner, sheet, range)
+                }
+                Command::ReviewArchiveMembers { member_numbers, .. }
+                    if scope == Scope::ArchiveMembers =>
+                {
+                    item.review_archive(owner, member_numbers)
+                }
+                Command::StartArchiveMembers {
+                    proposal,
+                    projection_digest,
+                    confirmed: true,
+                    acknowledge_public_names: true,
+                    acknowledge_recipient: true,
+                    ..
+                } if scope == Scope::ArchiveMembers => {
+                    item.start(owner, &proposal, &projection_digest)
                 }
                 Command::ReviewPublicTable { table, range, .. } if scope == Scope::WordTable => {
                     item.review_table(owner, table, range)

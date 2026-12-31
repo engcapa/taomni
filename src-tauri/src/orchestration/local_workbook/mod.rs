@@ -23,6 +23,7 @@ use uuid::Uuid;
 
 mod access;
 mod format;
+pub(super) mod public_archive;
 use format::Format;
 pub(super) mod public_projection;
 mod source;

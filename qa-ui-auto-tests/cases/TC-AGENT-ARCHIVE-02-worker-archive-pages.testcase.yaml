@@ -1,0 +1,447 @@
+id: TC-AGENT-ARCHIVE-02
+title: Review nonadjacent ZIP entries across all eight inventory pages
+description: Exercise all page-local checkbox positions, preserve original ordinals under navigation, enforce selection limits
+  and reject unsafe name combinations.
+modes:
+- browser
+covers:
+- F-WS-6
+fixtures:
+- reset_db
+tags:
+- p0
+- agents
+- regression
+timeout_sec: 300
+steps:
+- open: ${cfg.app.base_url}/?fleetFixture=public-archive&archiveMany=1
+- wait_for: '[data-testid="welcome-panel"]'
+- click: '[data-testid="language-switcher"]'
+- click: '[data-testid="language-option-en"]'
+- click: '[data-testid="ribbon-settings"]'
+- fill:
+    selector: '[data-testid="settings-search-input"]'
+    value: vault
+- wait_for: '[data-testid="vault-init-button"]'
+- click: '[data-testid="vault-init-button"]'
+- wait_for: '[data-testid="vault-setup-dialog"]'
+- vault_first_run: qa-agent-archive-02
+- wait_for: '[data-testid="vault-lock-button"]'
+- click: '[data-testid="nav-mode-home"]'
+- click: '[data-testid="home-open-agents"]'
+- wait_for: '[data-testid="fleet-task-item-T-141"]'
+- click: '[data-testid="fleet-task-item-T-141"]'
+- wait_for: '[data-testid="fleet-archive-choose"]:enabled'
+- click: '[data-testid="fleet-archive-choose"]'
+- wait_for: '[data-testid="fleet-archive-source"]'
+- assert_text:
+    selector: '[data-testid="fleet-archive-members"]'
+    contains: 64 entries
+- assert_count:
+    selector: '[data-testid="fleet-archive-members"] tbody tr'
+    equal: 8
+- assert_disabled: '[data-testid="fleet-archive-prev"]'
+- click: '[data-testid="fleet-archive-item-1"]'
+- click: '[data-testid="fleet-archive-item-2"]'
+- click: '[data-testid="fleet-archive-item-3"]'
+- click: '[data-testid="fleet-archive-item-4"]'
+- click: '[data-testid="fleet-archive-item-5"]'
+- click: '[data-testid="fleet-archive-item-6"]'
+- click: '[data-testid="fleet-archive-item-7"]'
+- click: '[data-testid="fleet-archive-item-8"]'
+- assert_text:
+    selector: '[data-testid="fleet-archive-count"]'
+    contains: 8 of 16 selected
+- click: '[data-testid="fleet-archive-next"]'
+- assert_text:
+    selector: '[data-testid="fleet-archive-page"]'
+    contains: Page 2 of 8
+- assert_focus_on: '[data-testid="fleet-archive-item-1"]'
+- click: '[data-testid="fleet-archive-item-1"]'
+- click: '[data-testid="fleet-archive-item-2"]'
+- click: '[data-testid="fleet-archive-item-3"]'
+- click: '[data-testid="fleet-archive-item-4"]'
+- click: '[data-testid="fleet-archive-item-5"]'
+- click: '[data-testid="fleet-archive-item-6"]'
+- click: '[data-testid="fleet-archive-item-7"]'
+- click: '[data-testid="fleet-archive-item-8"]'
+- assert_text:
+    selector: '[data-testid="fleet-archive-count"]'
+    contains: 16 of 16 selected
+- click: '[data-testid="fleet-archive-next"]'
+- assert_disabled: '[data-testid="fleet-archive-item-1"]'
+- click: '[data-testid="fleet-archive-prev"]'
+- click: '[data-testid="fleet-archive-item-8"]'
+- assert_text:
+    selector: '[data-testid="fleet-archive-count"]'
+    contains: 15 of 16 selected
+- assert_no_runtime_errors: null
+- click: '[data-testid="fleet-archive-next"]'
+- assert_text:
+    selector: '[data-testid="fleet-archive-page"]'
+    contains: Page 3 of 8
+- click: '[data-testid="fleet-archive-next"]'
+- assert_text:
+    selector: '[data-testid="fleet-archive-page"]'
+    contains: Page 4 of 8
+- click: '[data-testid="fleet-archive-next"]'
+- assert_text:
+    selector: '[data-testid="fleet-archive-page"]'
+    contains: Page 5 of 8
+- click: '[data-testid="fleet-archive-next"]'
+- assert_text:
+    selector: '[data-testid="fleet-archive-page"]'
+    contains: Page 6 of 8
+- click: '[data-testid="fleet-archive-next"]'
+- assert_text:
+    selector: '[data-testid="fleet-archive-page"]'
+    contains: Page 7 of 8
+- click: '[data-testid="fleet-archive-next"]'
+- assert_text:
+    selector: '[data-testid="fleet-archive-page"]'
+    contains: Page 8 of 8
+- assert_disabled: '[data-testid="fleet-archive-next"]'
+- click: '[data-testid="fleet-archive-item-8"]'
+- assert_text:
+    selector: '[data-testid="fleet-archive-count"]'
+    contains: 16 of 16 selected
+- click: '[data-testid="fleet-archive-preview"]'
+- wait_for: '[data-testid="fleet-archive-recipient"]'
+- assert_count:
+    selector: '[data-testid="fleet-archive-members"] tbody tr'
+    equal: 16
+- assert_text:
+    selector: '[data-testid="fleet-archive-members"] tbody tr:nth-child(1) th'
+    contains: file01.md
+- assert_text:
+    selector: '[data-testid="fleet-archive-members"] tbody tr:nth-child(1) td'
+    contains: '2'
+- assert_text:
+    selector: '[data-testid="fleet-archive-members"] tbody tr:nth-child(15) th'
+    contains: file15.md
+- assert_text:
+    selector: '[data-testid="fleet-archive-members"] tbody tr:nth-child(15) td'
+    contains: '2'
+- assert_text:
+    selector: '[data-testid="fleet-archive-members"] tbody tr:nth-child(16) th'
+    contains: file64.md
+- assert_text:
+    selector: '[data-testid="fleet-archive-members"] tbody tr:nth-child(16) td'
+    contains: '2'
+- click: '[data-testid="fleet-archive-discard"]'
+- assert_not_visible: '[data-testid="fleet-archive-members"]'
+- assert_no_runtime_errors: null
+- open: ${cfg.app.base_url}/?fleetFixture=public-archive&archiveSplit=1
+- click: '[data-testid="home-open-agents"]'
+- wait_for: '[data-testid="fleet-task-item-T-141"]'
+- click: '[data-testid="fleet-task-item-T-141"]'
+- wait_for: '[data-testid="fleet-archive-choose"]:enabled'
+- click: '[data-testid="fleet-archive-choose"]'
+- wait_for: '[data-testid="fleet-archive-item-1"]'
+- click: '[data-testid="fleet-archive-item-1"]'
+- click: '[data-testid="fleet-archive-item-2"]'
+- click: '[data-testid="fleet-archive-preview"]'
+- assert_text:
+    selector: '[data-testid="fleet-archive-invalid"]'
+    contains: may reveal sensitive information
+- assert_focus_on: '[data-testid="fleet-archive-item-1"]'
+- click: '[data-testid="fleet-archive-item-2"]'
+- assert_not_visible: '[data-testid="fleet-archive-invalid"]'
+- click: '[data-testid="fleet-archive-preview"]'
+- wait_for: '[data-testid="fleet-archive-recipient"]'
+- assert_count:
+    selector: '[data-testid="fleet-archive-members"] tbody tr'
+    equal: 1
+- assert_text:
+    selector: '[data-testid="fleet-archive-members"] tbody tr:nth-child(1) th'
+    contains: pass.md
+- assert_text:
+    selector: '[data-testid="fleet-archive-members"] tbody tr:nth-child(1) td'
+    contains: '2'
+- click: '[data-testid="fleet-archive-discard"]'
+- wait_for: '[data-testid="fleet-archive-choose"]:enabled'
+- assert_no_runtime_errors: null
+verification:
+  review: reviewed
+  requirements:
+  - id: R1
+    requirement: Select two complete pages and enforce the maximum on a third page.
+    ui_standard:
+    - UI-CHK-01
+    - UI-CHK-02
+    - UI-CHK-03
+    - UI-KEY-01
+    - UI-BTN-01
+    - UI-BTN-03
+    - UI-FOC-02
+    - UI-PAT-06
+    - UI-PAT-11
+    - UI-CHK-05
+    - UI-A11Y-01
+    - UI-A11Y-02
+    actions:
+    - 1
+    - 3
+    - 4
+    - 5
+    - 6
+    - 8
+    - 10
+    - 12
+    - 13
+    - 15
+    - 17
+    - 22
+    - 23
+    - 24
+    - 25
+    - 26
+    - 27
+    - 28
+    - 29
+    - 31
+    - 34
+    - 35
+    - 36
+    - 37
+    - 38
+    - 39
+    - 40
+    - 41
+    - 43
+    - 45
+    - 46
+    checkpoints:
+    - step: 2
+      expectation: The isolated profile is ready.
+    - step: 7
+      expectation: The empty QA profile can start the Vault.
+    - step: 9
+      expectation: The existing Vault setup opens.
+    - step: 11
+      expectation: The QA Vault is unlocked.
+    - step: 14
+      expectation: The public ZIP task is available.
+    - step: 16
+      expectation: The active Worker can receive one new review.
+    - step: 18
+      expectation: The complete archive has been inspected.
+    - step: 19
+      expectation: The count is for all entries.
+    - step: 20
+      expectation: The inventory or preview has exactly the intended rows.
+    - step: 21
+      expectation: The first page has no predecessor.
+    - step: 30
+      expectation: All eight first-page controls were used.
+    - step: 32
+      expectation: The second page preserves original order.
+    - step: 33
+      expectation: Focus moves into the selected page.
+    - step: 42
+      expectation: The selection reached its explicit limit.
+    - step: 44
+      expectation: Unselected entries cannot be added over the limit.
+    - step: 47
+      expectation: The last selected row of page two was removed.
+    - step: 48
+      expectation: No runtime errors or unhandled stale replies.
+    results:
+    - 2
+    - 7
+    - 9
+    - 11
+    - 14
+    - 16
+    - 18
+    - 19
+    - 20
+    - 21
+    - 30
+    - 32
+    - 33
+    - 42
+    - 44
+    - 47
+    - 48
+  - id: R2
+    requirement: Review the last item, keeping exact ordinals across page boundaries.
+    ui_standard:
+    - UI-CHK-01
+    - UI-CHK-02
+    - UI-CHK-03
+    - UI-KEY-01
+    - UI-BTN-01
+    - UI-BTN-03
+    - UI-FOC-02
+    - UI-PAT-06
+    - UI-PAT-11
+    - UI-A11Y-02
+    actions:
+    - 49
+    - 51
+    - 53
+    - 55
+    - 57
+    - 59
+    - 62
+    - 64
+    - 73
+    checkpoints:
+    - step: 50
+      expectation: The destination page is visible.
+    - step: 52
+      expectation: The destination page is visible.
+    - step: 54
+      expectation: The destination page is visible.
+    - step: 56
+      expectation: The destination page is visible.
+    - step: 58
+      expectation: The destination page is visible.
+    - step: 60
+      expectation: The destination page is visible.
+    - step: 61
+      expectation: The final page has no successor.
+    - step: 63
+      expectation: The last entry fills the freed slot.
+    - step: 65
+      expectation: The Worker is explicitly named.
+    - step: 66
+      expectation: The inventory or preview has exactly the intended rows.
+    - step: 67
+      expectation: The logical name and exact size stay together.
+    - step: 68
+      expectation: The logical name and exact size stay together.
+    - step: 69
+      expectation: The logical name and exact size stay together.
+    - step: 70
+      expectation: The logical name and exact size stay together.
+    - step: 71
+      expectation: The logical name and exact size stay together.
+    - step: 72
+      expectation: The logical name and exact size stay together.
+    - step: 74
+      expectation: Discard clears the whole projection.
+    - step: 75
+      expectation: No runtime errors or unhandled stale replies.
+    results:
+    - 50
+    - 52
+    - 54
+    - 56
+    - 58
+    - 60
+    - 61
+    - 63
+    - 65
+    - 66
+    - 67
+    - 68
+    - 69
+    - 70
+    - 71
+    - 72
+    - 74
+    - 75
+  - id: R3
+    requirement: Refuse a sensitive text combination and recover by changing the explicit subset.
+    ui_standard:
+    - UI-CHK-01
+    - UI-CHK-02
+    - UI-CHK-03
+    - UI-KEY-01
+    - UI-BTN-01
+    - UI-BTN-03
+    - UI-FOC-02
+    - UI-PAT-06
+    - UI-FRM-01
+    - UI-FRM-02
+    - UI-FRM-03
+    - UI-CHK-05
+    - UI-I18N-01
+    actions:
+    - 76
+    - 77
+    - 79
+    - 81
+    - 83
+    - 84
+    - 85
+    - 88
+    - 90
+    - 95
+    checkpoints:
+    - step: 78
+      expectation: The public ZIP task is available.
+    - step: 80
+      expectation: The active Worker can receive one new review.
+    - step: 82
+      expectation: Both individual names are syntactically ordinary.
+    - step: 86
+      expectation: Their combined names are withheld.
+    - step: 87
+      expectation: The first control regains focus for correction.
+    - step: 89
+      expectation: A corrected choice clears the warning.
+    - step: 91
+      expectation: The remaining name can be reviewed alone.
+    - step: 92
+      expectation: The inventory or preview has exactly the intended rows.
+    - step: 93
+      expectation: The logical name and exact size stay together.
+    - step: 94
+      expectation: The logical name and exact size stay together.
+    - step: 96
+      expectation: The active Worker can receive one new review.
+    - step: 97
+      expectation: No runtime errors or unhandled stale replies.
+    results:
+    - 78
+    - 80
+    - 82
+    - 86
+    - 87
+    - 89
+    - 91
+    - 92
+    - 93
+    - 94
+    - 96
+    - 97
+  visual:
+  - check: Check the existing plan and inline owner panel in English and Chinese
+    method: manual
+    reason: Use both themes and font-size endpoints of 10 and 18 px. Check narrow detail widths, digest and name wrapping,
+      24 px targets and labels. Use Tab, Shift+Tab, arrows, Space, Enter, Escape and IME. Check focus after cancellation,
+      readback and approval. No new dialog or accelerator.
+  native:
+  - check: Verify real native selection and continued owner authority
+    method: external
+    reason: Use an isolated signed com.taomni.app.qa Linux build and disposable public files. Exercise the actual ZIP chooser
+      cancellation and selection in main. Confirm the original picker source, row order, two separate acknowledgements, expiry,
+      changes to an unselected member, same-name replacements and rejection of links or hidden entries. Test visibility, detached
+      windows, IME, Vault lock and owner loss independently. Verify no public capability on macOS or Windows.
+  - check: Claim through the real original Worker and verify storage after interruption
+    method: external
+    reason: Run orchestration_native_archive_members_only_deliver_the_reviewed_names_once on Linux with the matching companion
+      CLI, isolated local socket and disposable public fixture. Record exact build, runner, source SHA and sanitized test
+      receipts for all branches. Inspect real preview, changed grants, revocation, lost replies, expiry, interrupted reader,
+      backup and restart. Confirm only the approved relative names and uncompressed sizes are returned once. Never archive
+      source values, paths or credentials. The transport fixture cannot verify the OS dialog.
+ui_standard:
+- UI-A11Y-01
+- UI-A11Y-02
+- UI-BTN-01
+- UI-BTN-03
+- UI-CHK-01
+- UI-CHK-02
+- UI-CHK-03
+- UI-CHK-05
+- UI-FOC-02
+- UI-FRM-01
+- UI-FRM-02
+- UI-FRM-03
+- UI-I18N-01
+- UI-KEY-01
+- UI-PAT-06
+- UI-PAT-11

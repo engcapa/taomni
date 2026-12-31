@@ -9,7 +9,10 @@ pub(super) fn control(
     cancellation: Option<&str>,
 ) -> Result<Value> {
     let scope = request.purpose.scope();
-    if !matches!(scope, Scope::WorkbookDifferences | Scope::WordTable) {
+    if !matches!(
+        scope,
+        Scope::WorkbookDifferences | Scope::WordTable | Scope::ArchiveMembers
+    ) {
         return Err(denied());
     }
     let sub = &request.subscription_id;

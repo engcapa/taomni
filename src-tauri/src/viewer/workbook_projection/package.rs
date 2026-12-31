@@ -8,11 +8,13 @@ use std::{
 };
 
 const MAX_MEMBERS: usize = 64;
+pub(super) mod inventory;
 struct Header {
     name: String,
     size: usize,
     compressed: usize,
     offset: usize,
+    central: usize,
 }
 fn slice(raw: &[u8], p: usize, n: usize) -> Result<&[u8]> {
     raw.get(p..p.checked_add(n).ok_or(Unsupported)?)
@@ -26,7 +28,7 @@ fn long(raw: &[u8], p: usize) -> Result<usize> {
     Ok(u32::from_le_bytes(slice(raw, p, 4)?.try_into().map_err(|_| Unsupported)?) as usize)
 }
 
-fn index(raw: &[u8], supported: fn(&str) -> bool) -> Result<Vec<Header>> {
+fn index(raw: &[u8], supported: fn(&str) -> bool, minimum: usize) -> Result<Vec<Header>> {
     ensure((22..=MAX_FILE).contains(&raw.len()))?;
     let end = raw.len() - 22;
     let dir = &raw[end..];
@@ -36,7 +38,7 @@ fn index(raw: &[u8], supported: fn(&str) -> bool) -> Result<Vec<Header>> {
         dir.starts_with(b"PK\x05\x06")
             && long(dir, 4)? == 0
             && short(dir, 8)? == count
-            && (5..=MAX_MEMBERS).contains(&count)
+            && (minimum..=MAX_MEMBERS).contains(&count)
             && short(dir, 20)? == 0
             && start.checked_add(long(dir, 12)?) == Some(end),
     )?;
@@ -78,6 +80,7 @@ fn index(raw: &[u8], supported: fn(&str) -> bool) -> Result<Vec<Header>> {
             size,
             compressed,
             offset,
+            central: pos,
         });
         pos += 46 + n;
     }
@@ -108,7 +111,7 @@ pub(super) fn open_for(
     supported: fn(&str) -> bool,
 ) -> Result<Parts> {
     ensure(live())?;
-    let headers = index(raw, supported)?;
+    let headers = index(raw, supported, 5)?;
     let mut archive = zip::ZipArchive::new(Cursor::new(raw)).map_err(|_| Unsupported)?;
     ensure(archive.len() == headers.len())?;
     let mut parts = Parts::new();

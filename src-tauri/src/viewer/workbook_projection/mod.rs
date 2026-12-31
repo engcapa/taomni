@@ -4,6 +4,7 @@
 mod book;
 mod cells;
 mod package;
+pub(crate) use package::inventory::checked_inventory;
 #[cfg(test)]
 mod tests;
 pub(crate) mod word;

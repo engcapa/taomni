@@ -60,6 +60,9 @@ impl Input {
                 commitment(&original, &salt, rectangle)?
             }
             (Preview::WordTable(proof), Scope::WordTable) => proof.commitment(&original, &salt)?,
+            (Preview::ArchiveMembers(proof), Scope::ArchiveMembers) => {
+                proof.commitment(&original, &salt)?
+            }
             (Preview::Compared(compared), Scope::WorkbookDifferences) => {
                 compared.commitment(&original, &salt)?
             }
@@ -85,7 +88,10 @@ impl Input {
         self.original.access.scope
     }
     pub(in crate::orchestration::worker_sessions) fn deadline(&self) -> i64 {
-        if matches!(self.scope(), Scope::WorkbookDifferences | Scope::WordTable) {
+        if matches!(
+            self.scope(),
+            Scope::WorkbookDifferences | Scope::WordTable | Scope::ArchiveMembers
+        ) {
             return self
                 .offer()
                 .map_or(0, |offer| offer.expires.min(self.original.expires));
@@ -97,10 +103,15 @@ impl Input {
     }
     pub(in crate::orchestration::worker_sessions) fn check(&self) -> Result<()> {
         if !self.original.live()
-            || (matches!(self.scope(), Scope::WorkbookDifferences | Scope::WordTable)
-                && !self.offer()?.live())
+            || (matches!(
+                self.scope(),
+                Scope::WorkbookDifferences | Scope::WordTable | Scope::ArchiveMembers
+            ) && !self.offer()?.live())
         {
             return Err(denied());
+        }
+        if self.scope() == Scope::ArchiveMembers {
+            return self.original.archive.get().ok_or_else(denied)?.unchanged();
         }
         self.file()?.unchanged()
     }
@@ -111,7 +122,15 @@ impl Input {
         // The bounded reread precedes the writer. verify() and response()
         // also compare metadata and file identity during the short commit.
         self.check()?;
-        self.file()?.recheck(&|| self.original.live())?;
+        if self.scope() == Scope::ArchiveMembers {
+            self.original
+                .archive
+                .get()
+                .ok_or_else(denied)?
+                .recheck(&|| self.original.live())?;
+        } else {
+            self.file()?.recheck(&|| self.original.live())?;
+        }
         action()
     }
     pub(in crate::orchestration::worker_sessions) fn opened(
@@ -151,7 +170,10 @@ impl Input {
         if access != &p.access
             || !matches!(
                 access.scope,
-                Scope::Workbook | Scope::WorkbookDifferences | Scope::WordTable
+                Scope::Workbook
+                    | Scope::WorkbookDifferences
+                    | Scope::WordTable
+                    | Scope::ArchiveMembers
             )
         {
             return Err(denied());
@@ -165,7 +187,7 @@ impl Input {
             }
             return owner.with_owner_subscription(&p.subscription, || Ok(()));
         };
-        if access.scope == Scope::WordTable {
+        if matches!(access.scope, Scope::WordTable | Scope::ArchiveMembers) {
             owner.with_owner_subscription(&p.subscription, || Ok(()))?;
         }
         if !(receipt.created..receipt.expires).contains(&now_ms()) {
@@ -199,6 +221,15 @@ impl Input {
             return Err(denied());
         }
         match (&self.offer()?.projection, self.scope(), projection) {
+            (
+                Preview::ArchiveMembers(proof),
+                Scope::ArchiveMembers,
+                Projection::ArchiveMembers(hash),
+            ) if hash == &self.digest
+                && proof.commitment(&self.original, &self.salt)? == self.digest =>
+            {
+                proof.response(&self.original, id)
+            }
             (Preview::WordTable(proof), Scope::WordTable, Projection::WordTable(cells))
                 if proof.commitment(&self.original, &self.salt)? == self.digest =>
             {
@@ -225,6 +256,13 @@ impl Input {
 
     fn project(&self, offer: &Offer, live: &dyn Fn() -> bool) -> Result<Projection> {
         match (&offer.projection, self.scope()) {
+            (Preview::ArchiveMembers(proof), Scope::ArchiveMembers) => {
+                proof.verify(&self.original, live)?;
+                if proof.commitment(&self.original, &self.salt)? != self.digest {
+                    return Err(denied());
+                }
+                Ok(Projection::ArchiveMembers(self.digest))
+            }
             (Preview::WordTable(proof), Scope::WordTable) => {
                 let observed = proof.read(&self.original, live)?;
                 if proof.commitment(&self.original, &self.salt)? != self.digest {
@@ -274,8 +312,10 @@ pub(in crate::orchestration::worker_sessions) async fn read(
         let live = || {
             !stop.is_cancelled()
                 && input.original.live()
-                && (!matches!(input.scope(), Scope::WorkbookDifferences | Scope::WordTable)
-                    || offer.live())
+                && (!matches!(
+                    input.scope(),
+                    Scope::WorkbookDifferences | Scope::WordTable | Scope::ArchiveMembers
+                ) || offer.live())
         };
         let checked = input.project(offer, &live).map_err(|_| {
             if stop.is_cancelled() {
