@@ -99,10 +99,6 @@ on:
         description: Reuse Cargo dependency archives from the trusted default branch (true/false)
         type: string
         default: 'true'
-      browser_posix_build:
-        description: Also compile CEF 158 on Linux and macOS and test local pipes, without launching CEF
-        type: boolean
-        default: false
   workflow_call:
     inputs:
       scope: {type: string, default: smoke}
@@ -232,39 +228,6 @@ jobs:
           name: zmodem-receipt-${{ matrix.platform }}-${{ github.run_id }}-${{ github.run_attempt }}
           path: zmodem-receipt/zmodem-receipt-${{ matrix.platform }}.json
           if-no-files-found: warn
-          retention-days: 14
-
-  browser-posix-build:
-    if: github.event_name == 'workflow_dispatch' && inputs.browser_posix_build
-    name: Browser native build (${{ matrix.sdk }})
-    runs-on: ${{ matrix.os }}
-    timeout-minutes: 35
-    permissions:
-      contents: read
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - {os: ubuntu-24.04, sdk: linux64}
-          - {os: macos-26, sdk: macosarm64}
-          - {os: macos-15-intel, sdk: macosx64}
-    steps:
-      - *qa-source-checkout
-      - uses: actions/setup-python@v5
-        with:
-          python-version: '3.12'
-      - if: runner.os == 'Linux'
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y libx11-dev libegl-dev libgl-dev
-      - name: Check pipes, verify SDK and link the isolated QA surface
-        run: python qa-ui-auto-tests/native/browser-v2/surface/hosted_build.py "${{ matrix.sdk }}"
-      - if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: browser-build-${{ matrix.sdk }}-${{ github.run_id }}-${{ github.run_attempt }}
-          path: ${{ runner.temp }}/browser-build-results/*.json
-          if-no-files-found: error
           retention-days: 14
 
   sftp-contracts:

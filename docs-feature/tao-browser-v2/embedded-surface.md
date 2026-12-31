@@ -29,6 +29,6 @@
 
 ### Linux 与 macOS 的原生构建检查
 
-手动运行 QA UI Auto Platforms 时，`browser_posix_build=true` 会另外启动 Linux x64、macOS ARM64 和 macOS Intel 三个独立任务。该选项默认关闭，不改变所选用例、签名模块或定时任务。三个任务只读检出同一来源，各自核对处理器和 SDK，编译插件页面对象、链接 QA 程序，运行不依赖 CEF 进程的管道和命令测试。macOS 还检查 Framework、主程序和五个 Helper 的可执行文件。任务不导入证书，不启动 CEF，不上传 SDK 或应用包。
+手动运行 Native QA Smoke 时，`browser_posix_build=true` 只启动 Linux x64、macOS ARM64 和 macOS Intel 三个独立任务。该选项默认关闭，普通手动执行和定时任务仍运行原有的冒烟测试。三个任务只读检出同一来源，各自核对处理器和 SDK，编译插件页面对象、链接 QA 程序，运行不依赖 CEF 进程的管道和命令测试。macOS 还检查 Framework、主程序和五个 Helper 的可执行文件。任务不导入证书，不启动 CEF，不上传 SDK 或应用包。
 
-分别核对每个 `browser-build-*` 产物中的 `build.json`，包括提交、镜像、平台、SDK 摘要、已完成步骤、可执行文件摘要及 `passed`。用例汇总只描述所选用例。构建通过仍须单独完成运行时验签、沙箱、画面和输入验收。
+分别核对每个 `browser-build-*` 产物中的 `build.json`，包括提交、镜像、平台、SDK 摘要、已完成步骤、可执行文件摘要及 `passed`。构建通过仍须单独完成运行时验签、沙箱、画面和输入验收。
