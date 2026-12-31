@@ -6,6 +6,7 @@ pub mod egress;
 mod links;
 mod profile;
 pub mod runtime;
+pub mod session;
 mod store;
 #[cfg(test)]
 mod tests;
