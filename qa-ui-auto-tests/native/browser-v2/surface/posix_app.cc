@@ -85,6 +85,9 @@ class App final : public CefApp,
     const auto disabled = args->GetSwitchValue("disable-features").ToString();
     std::string restricted = disabled.empty() ? "NativeNotifications" : disabled + ",NativeNotifications";
 #ifdef TAO_BLANK_ONLY
+    // The disposable about:blank profile has no login keychain or user
+    // to answer a Keychain prompt during Chromium's async initialization.
+    args->AppendSwitch("use-mock-keychain");
     // This disposable QA app has no in-place updater. Avoid an external
     // hard link to its executable. Code signatures are still mandatory.
     restricted += ",MacAppCodeSignClone";
