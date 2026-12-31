@@ -77,13 +77,29 @@ class MacWorkbenchTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as temp:
             tree = Path(temp).resolve()
             (tree / "Versions/A/Libraries").mkdir(parents=True)
-            (tree / "Versions/Current").symlink_to("A")
-            (tree / "Libraries").symlink_to("Versions/A/Libraries")
+            try:
+                (tree / "Versions/Current").symlink_to("A", target_is_directory=True)
+            except OSError as error:
+                if getattr(error, "winerror", None) == 1314:
+                    self.skipTest("real framework symlinks require POSIX or Windows developer mode")
+                raise
+            (tree / "Libraries").symlink_to("Versions/A/Libraries", target_is_directory=True)
             self.assertIn(b"Versions/A/Libraries", manifest(tree))
             # BSD ln -sf A Current follows Current the second time.
-            (tree / "Versions/A/A").symlink_to("A")
+            (tree / "Versions/A/A").symlink_to("A", target_is_directory=True)
             with self.assertRaises((OSError, RuntimeError)):
                 manifest(tree)
+
+    def test_manifest_propagates_a_loop_error_before_signing(self):
+        # Exercise the strict resolution contract even on hosts unable to
+        # construct the real macOS framework links above.
+        with tempfile.TemporaryDirectory() as temp:
+            tree = Path(temp).resolve()
+            (tree / "Current").mkdir()
+            with patch.object(Path, "resolve", side_effect=RuntimeError("loop")) as resolve:
+                with self.assertRaisesRegex(RuntimeError, "loop"):
+                    manifest(tree)
+                resolve.assert_called_once_with(strict=True)
 
     def test_changed_manifest_is_rejected_before_launch(self):
         with tempfile.TemporaryDirectory() as temp:
