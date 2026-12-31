@@ -6,11 +6,11 @@
 
 ## 验收边界
 
-这是 [§9 工作包](../central-storage-design.md) 的实施交接。全部用例 **待执行**。已核对现有用例及代码入口，尚无新功能运行证据。本次只交付设计，不新增可执行 YAML，不修改产品或测试代码。
+这是 [§9 工作包](../central-storage-design.md) 的完整验收计划。第一期已实现统一存储层、飞书适配与普通文件入口。当前覆盖范围见[实施说明](implementation-status.md)，真实租户检查单列在[飞书联调步骤](feishu-validation.md)。
 
 **公共准备**　使用独立的 `com.taomni.app.qa` 测试配置 A、B、C，不共用本机数据目录、系统凭据项或 Vault 密码。A、B 使用同一测试远端位置，C 初始为空。另建无权读取的独立位置 D。只用合成文件、合成便签、公开 OTP 测试向量和临时账号。保留同一测试服务的状态，让 A 和 B 分别打开并串行交替执行，模拟两台设备离线并发编辑。真正同时写入的交错顺序在双副本协议测试中控制。两机实测使用独立测试环境。
 
-**用例登记**　下文 `TC-SYNC-001` 至 `TC-SYNC-010`、`F-SYNC-1`、`F-STORAGE-1`、`sync-*`、`storage-*` 控件和 `sync_pair` 夹具均为计划新增，尚不能执行。实施时按对应 ID 在 [cases](../../qa-ui-auto-tests/cases/) 创建用例，在 [feature-list](../../qa-ui-auto-tests/feature-list.md) 登记覆盖项，更新 [policy](../../qa-ui-auto-tests/ci/policy.yaml)、[dependencies](../../qa-ui-auto-tests/ci/dependencies.yaml) 与 testid 目录。TASK-05 负责设置、可见状态和 stub，TASK-06 负责多 profile、故障注入与签名包夹具。每个工作包交付自己的单测和用户流程断言。
+**用例登记**　`F-STORAGE-1` 已登记。`TC-SYNC-008` 覆盖独立代理，`TC-SYNC-009` 覆盖普通文件版本，`TC-STORAGE-001` 覆盖加入与退出。两个 `TC-UIC-DLG-storage-…` 用例覆盖创建和加入弹窗。下文同编号条目包含更多目标场景，尚需原生或实盘补证。`F-SYNC-1` 和数据集相关夹具仍待后续工作包接入。
 
 ## AC-01 / V-01　飞书连接可复用，备份与机器人保持独立
 
