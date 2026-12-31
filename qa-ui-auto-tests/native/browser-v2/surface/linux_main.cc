@@ -17,7 +17,7 @@ Entry Classify(int argc, char** argv) {
   std::string_view role, sandbox, service, angle, gl, fatal;
   for (int i = 1; i < argc; ++i) {
     const std::string_view value(argv[i]);
-#ifdef TAO_LINUX_CPU_BLANK
+#ifdef TAO_CPU_BLANK
     if (value == "--use-gl=disabled") {
       if (!gl.empty()) return Entry::Denied;
       gl = "disabled";
@@ -54,7 +54,7 @@ Entry Classify(int argc, char** argv) {
       fatal.empty()) return Entry::Network;
   if (!service.empty() || !sandbox.empty()) return Entry::Denied;
   if (role == "zygote" && fatal.empty()) return Entry::Zygote;
-#ifdef TAO_LINUX_CPU_BLANK
+#ifdef TAO_CPU_BLANK
   if (role == "gpu-process" && gl == "disabled" && angle.empty() && fatal == "yes") return Entry::Gpu;
 #else
   if (role == "gpu-process" && gl == "angle" && angle == "gl" && fatal == "yes") return Entry::Gpu;

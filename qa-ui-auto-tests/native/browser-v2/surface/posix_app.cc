@@ -71,7 +71,7 @@ class App final : public CefApp,
       args->AppendSwitch(flag);
     }
     args->AppendSwitchWithValue("host-resolver-rules", "MAP * ~NOTFOUND");
-#ifdef TAO_LINUX_CPU_BLANK
+#ifdef TAO_CPU_BLANK
     args->AppendSwitchWithValue("use-gl", "disabled");
     args->AppendSwitch("disable-gpu-compositing");
     args->AppendSwitch("disable-gpu-rasterization");
@@ -88,7 +88,9 @@ class App final : public CefApp,
     restricted += ",MacAppCodeSignClone";
 #endif
     args->AppendSwitchWithValue("disable-features", restricted);
+#ifndef TAO_CPU_BLANK
     args->AppendSwitchWithValue("use-angle", "metal");
+#endif
 #else
     const auto disabled = args->GetSwitchValue("disable-features").ToString();
     const auto enabled = args->GetSwitchValue("enable-features").ToString();
@@ -101,7 +103,7 @@ class App final : public CefApp,
     args->AppendSwitch("gpu-sandbox-start-early");
     args->AppendSwitchWithValue("gpu-sandbox-failures-fatal", "yes");
     args->AppendSwitchWithValue("ozone-platform", "headless");
-#ifndef TAO_LINUX_CPU_BLANK
+#ifndef TAO_CPU_BLANK
     args->AppendSwitchWithValue("use-angle", "gl");
 #endif
 #endif

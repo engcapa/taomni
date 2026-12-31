@@ -15,6 +15,10 @@ on:
         description: Limit an explicit blank diagnostic to the two macOS architectures
         type: boolean
         default: false
+      browser_blank_intel_cpu:
+        description: Run just the isolated macOS Intel CPU blank comparison (requires browser_posix_blank)
+        type: boolean
+        default: false
   schedule:
     - cron: '30 18 * * *'
 
@@ -22,7 +26,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: native-qa-${{ github.ref }}
+  group: native-qa-${{ github.ref }}${{ inputs.browser_posix_blank && !inputs.browser_posix_build && inputs.browser_blank_intel_cpu && '-intel-cpu' || '' }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
@@ -36,8 +40,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        sdk: ${{ fromJSON(inputs.browser_posix_blank && !inputs.browser_posix_build && inputs.browser_blank_macos_only && '["macosarm64","macosx64"]' || '["linux64","macosarm64","macosx64"]') }}
-        variant: ${{ fromJSON(inputs.browser_posix_blank && !inputs.browser_posix_build && !inputs.browser_blank_macos_only && '["","-cpu"]' || '[""]') }}
+        sdk: ${{ fromJSON(inputs.browser_posix_blank && !inputs.browser_posix_build && (inputs.browser_blank_intel_cpu && '["macosx64"]' || inputs.browser_blank_macos_only && '["macosarm64","macosx64"]') || '["linux64","macosarm64","macosx64"]') }}
+        variant: ${{ fromJSON(inputs.browser_posix_blank && !inputs.browser_posix_build && (inputs.browser_blank_intel_cpu && '["-cpu-intel"]' || !inputs.browser_blank_macos_only && '["","-cpu"]') || '[""]') }}
         exclude:
           - {sdk: macosarm64, variant: "-cpu"}
           - {sdk: macosx64, variant: "-cpu"}
@@ -56,7 +60,7 @@ jobs:
       - name: Check pipes, verify SDK and link the isolated QA surface
         env:
           QA_BLANK: ${{ inputs.browser_posix_blank && !inputs.browser_posix_build && '1' || '0' }}
-          QA_CPU: ${{ matrix.variant == '-cpu' && '1' || '0' }}
+          QA_CPU: ${{ startsWith(matrix.variant, '-cpu') && '1' || '0' }}
         run: |
           python -m unittest discover -s qa-ui-auto-tests/native/browser-v2/surface -p test_hosted_build.py -v
           python -m unittest discover -s qa-ui-auto-tests/native/browser-v2/surface -p test_hosted_blank.py -v
