@@ -4608,6 +4608,7 @@
 - `[data-testid="fleet-stage-copy-next"]` — interactive [optional] — F-WS-6.fleet-stage-copy-next
 - `[data-testid="fleet-conflict-open"]` — interactive [optional] — F-WS-6.fleet-conflict-open
 - `[data-testid="fleet-conflict-error"]` — display [optional] — F-WS-6.fleet-conflict-error
+- `[data-testid="fleet-conflict-heads"]` — display [optional] — F-WS-6.fleet-conflict-heads
 - `[data-testid="fleet-conflict-dialog"]` — display [optional] — F-WS-6.fleet-conflict-dialog
 - `[data-testid="fleet-conflict-dialog-cancel"]` — interactive [optional] — F-WS-6.fleet-conflict-dialog-cancel
 - `[data-testid="fleet-conflict-dialog-confirm"]` — interactive [optional] — F-WS-6.fleet-conflict-dialog-confirm

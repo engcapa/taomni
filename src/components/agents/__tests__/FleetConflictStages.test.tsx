@@ -296,3 +296,34 @@ it("refuses an operation change before exposing any staged entry or reusing the 
   expect(actions().map((a) => a.type)).toEqual(["inspect", "compare", "dismiss", "inspect"]);
   expect(actions()[2]).toEqual({ type: "dismiss", review: actions()[1].review });
 });
+
+it.each(["multiMerge", "multiMergeAuto"])("shows the ordered %s count without assigning branches to stages", async (mode) => {
+  await open("&retainedConflicts=1&replayMarker=" + mode);
+  await inspect();
+  expect(id("heads")).toHaveTextContent("Incoming heads · 3");
+  expect(id("heads")).toHaveTextContent("cannot identify which incoming branch");
+  expect(id("origin").textContent?.includes("AUTO_MERGE")).toBe(mode.endsWith("Auto"));
+  expect(id("dialog-confirm")).toBeDisabled();
+  act(() => setLocale("zh-CN"));
+  expect(id("heads")).toHaveTextContent("合并目标 · 3 个");
+  expect(id("origin")).toHaveTextContent("原始顺序");
+  await click("consent");
+  await click("dialog-confirm");
+  expect(id("entries")).toHaveTextContent("阶段存在，工作文件缺失");
+  expect(id("heads")).toHaveTextContent("合并目标 · 3 个");
+  expect(actions().map((a) => a.type)).toEqual(["inspect", "compare"]);
+  await click("dialog-cancel");
+  expect(id("open")).toHaveFocus();
+});
+
+it("discards the complete report and all votes if one incoming head disappears", async () => {
+  await open("&retainedConflicts=1&replayMarker=multiMerge&mergeChanged=1");
+  await compare();
+  expect(id("error")).toHaveTextContent("could not be verified");
+  expect(query("entries")).toBeNull();
+  await click("open");
+  await inspect();
+  expect(id("consent")).not.toBeChecked();
+  expect(actions().map((a) => a.type)).toEqual(["inspect", "compare", "dismiss", "inspect"]);
+  expect(actions()[2].review).toBe(actions()[1].review);
+});

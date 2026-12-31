@@ -14,6 +14,8 @@ import { useCheckoutReview, type CheckoutReviewProps } from "./useCheckoutReview
 const modeNames = {
   index: "orchestration.conflictIndex",
   merge: "orchestration.conflictMerge",
+  multiMerge: "orchestration.conflictMulti",
+  multiMergeAuto: "orchestration.conflictMultiAuto",
   autoMerge: "orchestration.conflictAuto",
   cherryPick: "orchestration.conflictPick",
   cherryPickAuto: "orchestration.conflictPickAuto",
@@ -117,7 +119,7 @@ function Summary({ report, disabled }: { report: ConflictReport; disabled: boole
 
 function Source({ view }: { view: ConflictInspection }) {
   const t = useT();
-  const { groups, blobs, records, format, mode } = view.indexScope.conflicts;
+  const { groups, blobs, records, format, mode, heads } = view.indexScope.conflicts;
   return <>
     <div className="select-text space-y-1 break-all" data-testid="fleet-conflict-source">
       <p>{view.taskId} · {view.worktreeId} · {view.dispatchId}</p>
@@ -130,6 +132,9 @@ function Source({ view }: { view: ConflictInspection }) {
     <div data-testid="fleet-conflict-origin" className="space-y-1">
       <p className="font-semibold">{t("orchestration.conflictScope", { format, records, groups, blobs })}</p>
       <p>{t(modeNames[mode])}</p>
+      {heads !== undefined && <p data-testid="fleet-conflict-heads" className="font-medium">
+        {t("orchestration.conflictHeadCount", { count: heads })}
+      </p>}
       <p>{t("orchestration.conflictOrigin", { date: date(view.checkpointAtMs) })}</p>
     </div>
   </>;

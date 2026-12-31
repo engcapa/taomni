@@ -19,7 +19,8 @@ export interface ConflictScope {
     records: number;
     groups: number;
     blobs: number;
-    mode: "index" | "merge" | "autoMerge" | "cherryPick" | "cherryPickAuto" | "revert" | "revertAuto";
+    heads?: number;
+    mode: "index" | "merge" | "autoMerge" | "multiMerge" | "multiMergeAuto" | "cherryPick" | "cherryPickAuto" | "revert" | "revertAuto";
   };
 }
 
@@ -65,12 +66,15 @@ const validDifference = (v: string) => v === "unchanged" || v === "contentOnly" 
   || v === "contentAndMode" || v === "indexOnly";
 
 function validScope(scope: ConflictScope) {
-  if (!fields(scope, 4) || !fields(scope.conflicts, 5)
+  if (!fields(scope, 4) || !scope.conflicts
     || scope.hold !== "unresolved" || scope.recorded !== true || scope.limitBytes !== 131072) return false;
-  const { format, records, groups, blobs, mode } = scope.conflicts;
+  const { format, records, groups, blobs, mode, heads } = scope.conflicts;
+  const multiple = mode === "multiMerge" || mode === "multiMergeAuto";
+  if (!fields(scope.conflicts, multiple ? 6 : 5)
+    || (multiple ? typeof heads !== "number" || !range(heads, 2, 8) : "heads" in scope.conflicts)) return false;
   return (format === 2 || format === 3 || format === 4) && range(records, 2, 128)
     && range(groups, 1, Math.floor(records / 2)) && range(blobs, 1, Math.min(records, 3 * groups))
-    && (mode === "index" || mode === "merge" || mode === "autoMerge"
+    && (multiple || mode === "index" || mode === "merge" || mode === "autoMerge"
       || mode === "cherryPick" || mode === "cherryPickAuto" || mode === "revert" || mode === "revertAuto");
 }
 
@@ -78,7 +82,7 @@ function sameScope(scope: ConflictScope, original: ConflictScope) {
   const next = scope?.conflicts;
   const prior = original.conflicts;
   return validScope(scope) && next.format === prior.format && next.records === prior.records
-    && next.groups === prior.groups && next.blobs === prior.blobs && next.mode === prior.mode;
+    && next.groups === prior.groups && next.blobs === prior.blobs && next.mode === prior.mode && next.heads === prior.heads;
 }
 
 function validateEntries(report: ConflictReport) {

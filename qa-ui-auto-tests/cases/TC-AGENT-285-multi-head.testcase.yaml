@@ -1,0 +1,486 @@
+id: TC-AGENT-285
+title: Review all incoming merge heads without assigning an index stage to a branch
+description: Check the incoming count and optional merge tree. A different count cancels the original review without returning
+  partial rows.
+modes:
+- browser
+covers:
+- F-WS-6
+fixtures:
+- reset_db
+tags:
+- p0
+- agents
+- regression
+timeout_sec: 230
+steps:
+- open: ${cfg.app.base_url}/?fleetFixture=archived-run&artifacts=1&cleanup=1&retained=1&retainedTree=1&retainedIndex=1&retainedIndexV3=1&retainedIndexV4=1&retainedConflicts=1&stageRecovery=1&replayMarker=multiMerge
+- vault_first_run: qa-agent-285
+- wait_for: '[data-testid="welcome-panel"]'
+- click: '[data-testid="language-switcher"]'
+- click: '[data-testid="language-option-en"]'
+- click: '[data-testid="home-open-agents"]'
+- wait_for: '[data-testid="fleet-task-item-T-143"]'
+- click: '[data-testid="fleet-task-item-T-143"]'
+- press:
+    selector: '[data-testid="fleet-conflict-open"]'
+    key: Enter
+- assert_focus_on: '[data-testid="fleet-conflict-dialog-cancel"]'
+- assert_disabled: '[data-testid="fleet-conflict-inspect"]'
+- assert_disabled: '[data-testid="fleet-stage-copy-open"]'
+- select_option:
+    selector: '[data-testid="fleet-conflict-choice"]'
+    value: wt-d-05
+- press:
+    selector: '[data-testid="fleet-conflict-inspect"]'
+    key: Enter
+- assert_focus_on: '[data-testid="fleet-conflict-dialog-cancel"]'
+- assert_disabled: '[data-testid="fleet-conflict-dialog-confirm"]'
+- assert_not_visible: '[data-testid="fleet-conflict-entries"]'
+- assert_text:
+    selector: '[data-testid="fleet-conflict-source"]'
+    contains: T-145
+- assert_text:
+    selector: '[data-testid="fleet-conflict-origin"]'
+    contains: all incoming merge heads were recorded in order
+- assert_text:
+    selector: '[data-testid="fleet-conflict-heads"]'
+    contains: Incoming heads · 3
+- assert_text:
+    selector: '[data-testid="fleet-conflict-heads"]'
+    contains: A stage cannot identify which incoming branch supplied it
+- press:
+    selector: '[data-testid="fleet-conflict-consent"]'
+    key: Space
+- assert_enabled: '[data-testid="fleet-conflict-dialog-confirm"]'
+- press:
+    selector: '[data-testid="fleet-conflict-dialog-confirm"]'
+    key: Enter
+- assert_text:
+    selector: '[data-testid="fleet-conflict-entries"]'
+    contains: All three stages
+- assert_text:
+    selector: '[data-testid="fleet-conflict-entries"]'
+    contains: Ours is absent
+- assert_text:
+    selector: '[data-testid="fleet-conflict-entries"]'
+    contains: Theirs is absent
+- assert_text:
+    selector: '[data-testid="fleet-conflict-preserve"]'
+    contains: no resolution or permission to clean up
+- assert_not_visible: '[data-testid="fleet-conflict-dialog-confirm"]'
+- assert_focus_on: '[data-testid="fleet-conflict-dialog-cancel"]'
+- press:
+    selector: '[data-testid="fleet-conflict-dialog-cancel"]'
+    key: Escape
+- assert_focus_on: '[data-testid="fleet-conflict-open"]'
+- assert_no_runtime_errors: null
+- open: ${cfg.app.base_url}/?fleetFixture=archived-run&artifacts=1&cleanup=1&retained=1&retainedTree=1&retainedIndex=1&retainedIndexV3=1&retainedIndexV4=1&retainedConflicts=1&stageRecovery=1&replayMarker=multiMergeAuto
+- click: '[data-testid="home-open-agents"]'
+- wait_for: '[data-testid="fleet-task-item-T-143"]'
+- click: '[data-testid="fleet-task-item-T-143"]'
+- press:
+    selector: '[data-testid="fleet-conflict-open"]'
+    key: Enter
+- assert_focus_on: '[data-testid="fleet-conflict-dialog-cancel"]'
+- assert_disabled: '[data-testid="fleet-conflict-inspect"]'
+- assert_disabled: '[data-testid="fleet-stage-copy-open"]'
+- select_option:
+    selector: '[data-testid="fleet-conflict-choice"]'
+    value: wt-d-05
+- press:
+    selector: '[data-testid="fleet-conflict-inspect"]'
+    key: Enter
+- assert_focus_on: '[data-testid="fleet-conflict-dialog-cancel"]'
+- assert_disabled: '[data-testid="fleet-conflict-dialog-confirm"]'
+- assert_not_visible: '[data-testid="fleet-conflict-entries"]'
+- assert_text:
+    selector: '[data-testid="fleet-conflict-source"]'
+    contains: T-145
+- assert_text:
+    selector: '[data-testid="fleet-conflict-origin"]'
+    contains: AUTO_MERGE tree
+- assert_text:
+    selector: '[data-testid="fleet-conflict-heads"]'
+    contains: Incoming heads · 3
+- assert_text:
+    selector: '[data-testid="fleet-conflict-heads"]'
+    contains: A stage cannot identify which incoming branch supplied it
+- press:
+    selector: '[data-testid="fleet-conflict-consent"]'
+    key: Space
+- assert_enabled: '[data-testid="fleet-conflict-dialog-confirm"]'
+- press:
+    selector: '[data-testid="fleet-conflict-dialog-confirm"]'
+    key: Enter
+- assert_text:
+    selector: '[data-testid="fleet-conflict-entries"]'
+    contains: All three stages
+- assert_text:
+    selector: '[data-testid="fleet-conflict-entries"]'
+    contains: Ours is absent
+- assert_text:
+    selector: '[data-testid="fleet-conflict-entries"]'
+    contains: Theirs is absent
+- assert_text:
+    selector: '[data-testid="fleet-conflict-preserve"]'
+    contains: no resolution or permission to clean up
+- assert_not_visible: '[data-testid="fleet-conflict-dialog-confirm"]'
+- assert_focus_on: '[data-testid="fleet-conflict-dialog-cancel"]'
+- press:
+    selector: '[data-testid="fleet-conflict-dialog-cancel"]'
+    key: Escape
+- assert_focus_on: '[data-testid="fleet-conflict-open"]'
+- assert_no_runtime_errors: null
+- open: ${cfg.app.base_url}/?fleetFixture=archived-run&artifacts=1&cleanup=1&retained=1&retainedTree=1&retainedIndex=1&retainedIndexV3=1&retainedIndexV4=1&retainedConflicts=1&stageRecovery=1&replayMarker=multiMerge&mergeChanged=1
+- click: '[data-testid="home-open-agents"]'
+- wait_for: '[data-testid="fleet-task-item-T-143"]'
+- click: '[data-testid="fleet-task-item-T-143"]'
+- press:
+    selector: '[data-testid="fleet-conflict-open"]'
+    key: Enter
+- assert_focus_on: '[data-testid="fleet-conflict-dialog-cancel"]'
+- assert_disabled: '[data-testid="fleet-conflict-inspect"]'
+- assert_disabled: '[data-testid="fleet-stage-copy-open"]'
+- select_option:
+    selector: '[data-testid="fleet-conflict-choice"]'
+    value: wt-d-05
+- press:
+    selector: '[data-testid="fleet-conflict-inspect"]'
+    key: Enter
+- assert_focus_on: '[data-testid="fleet-conflict-dialog-cancel"]'
+- assert_disabled: '[data-testid="fleet-conflict-dialog-confirm"]'
+- assert_not_visible: '[data-testid="fleet-conflict-entries"]'
+- assert_text:
+    selector: '[data-testid="fleet-conflict-source"]'
+    contains: T-145
+- assert_text:
+    selector: '[data-testid="fleet-conflict-origin"]'
+    contains: all incoming merge heads were recorded in order
+- assert_text:
+    selector: '[data-testid="fleet-conflict-heads"]'
+    contains: Incoming heads · 3
+- assert_text:
+    selector: '[data-testid="fleet-conflict-heads"]'
+    contains: A stage cannot identify which incoming branch supplied it
+- press:
+    selector: '[data-testid="fleet-conflict-consent"]'
+    key: Space
+- assert_enabled: '[data-testid="fleet-conflict-dialog-confirm"]'
+- press:
+    selector: '[data-testid="fleet-conflict-dialog-confirm"]'
+    key: Enter
+- assert_text:
+    selector: '[data-testid="fleet-conflict-error"]'
+    contains: could not be verified
+- assert_not_visible: '[data-testid="fleet-conflict-entries"]'
+- assert_not_visible: '[data-testid="fleet-conflict-dialog"]'
+- press:
+    selector: '[data-testid="fleet-conflict-open"]'
+    key: Enter
+- assert_disabled: '[data-testid="fleet-conflict-inspect"]'
+- press:
+    selector: '[data-testid="fleet-conflict-dialog-cancel"]'
+    key: Enter
+- assert_no_runtime_errors: null
+verification:
+  review: reviewed
+  requirements:
+  - id: R1
+    requirement: Inspect an ordered multi-head merge with and without the optional AUTO_MERGE tree.
+    ui_standard:
+    - UI-A11Y-01
+    - UI-A11Y-02
+    - UI-BTN-01
+    - UI-BTN-03
+    - UI-BTN-04
+    - UI-CHK-01
+    - UI-CHK-02
+    - UI-CHK-03
+    - UI-CHK-05
+    - UI-DLG-01
+    - UI-DLG-02
+    - UI-DLG-03
+    - UI-DLG-04
+    - UI-DLG-05
+    - UI-DLG-06
+    - UI-DLG-07
+    - UI-FOC-02
+    - UI-I18N-01
+    - UI-KEY-01
+    - UI-PAT-06
+    - UI-SEL-01
+    actions:
+    - 1
+    - 2
+    - 4
+    - 5
+    - 6
+    - 8
+    - 9
+    - 13
+    - 14
+    - 22
+    - 24
+    - 31
+    - 34
+    - 35
+    - 37
+    - 38
+    - 42
+    - 43
+    - 51
+    - 53
+    - 60
+    checkpoints:
+    - step: 3
+      expectation: Open the isolated profile.
+    - step: 7
+      expectation: Select the archived task.
+    - step: 10
+      expectation: Keep keyboard focus on the expected control in the original window.
+    - step: 11
+      expectation: Select a checkout explicitly.
+    - step: 12
+      expectation: Do not share comparison consent with copying.
+    - step: 15
+      expectation: Keep keyboard focus on the expected control in the original window.
+    - step: 16
+      expectation: No previous approval applies.
+    - step: 17
+      expectation: No entries are shown before approval.
+    - step: 18
+      expectation: Verify the chosen checkout.
+    - step: 19
+      expectation: Identify exactly which tree evidence was recorded.
+    - step: 20
+      expectation: Verify the original number of incoming heads.
+    - step: 21
+      expectation: Avoid attributing the third stage to a specific branch.
+    - step: 23
+      expectation: Consent allows one comparison.
+    - step: 25
+      expectation: The three-stage group is available.
+    - step: 26
+      expectation: Preserve the missing stage.
+    - step: 27
+      expectation: Do not reconstruct a deleted side.
+    - step: 28
+      expectation: Keep the checkout quarantined.
+    - step: 29
+      expectation: No write or second approval is available.
+    - step: 30
+      expectation: Keep keyboard focus on the expected control in the original window.
+    - step: 32
+      expectation: Keep keyboard focus on the expected control in the original window.
+    - step: 33
+      expectation: No renderer exceptions.
+    - step: 36
+      expectation: Select the archived task.
+    - step: 39
+      expectation: Keep keyboard focus on the expected control in the original window.
+    - step: 40
+      expectation: Select a checkout explicitly.
+    - step: 41
+      expectation: Do not share comparison consent with copying.
+    - step: 44
+      expectation: Keep keyboard focus on the expected control in the original window.
+    - step: 45
+      expectation: No previous approval applies.
+    - step: 46
+      expectation: No entries are shown before approval.
+    - step: 47
+      expectation: Verify the chosen checkout.
+    - step: 48
+      expectation: Identify exactly which tree evidence was recorded.
+    - step: 49
+      expectation: Verify the original number of incoming heads.
+    - step: 50
+      expectation: Avoid attributing the third stage to a specific branch.
+    - step: 52
+      expectation: Consent allows one comparison.
+    - step: 54
+      expectation: The three-stage group is available.
+    - step: 55
+      expectation: Preserve the missing stage.
+    - step: 56
+      expectation: Do not reconstruct a deleted side.
+    - step: 57
+      expectation: Keep the checkout quarantined.
+    - step: 58
+      expectation: No write or second approval is available.
+    - step: 59
+      expectation: Keep keyboard focus on the expected control in the original window.
+    - step: 61
+      expectation: Keep keyboard focus on the expected control in the original window.
+    - step: 62
+      expectation: No renderer exceptions.
+    results:
+    - 3
+    - 7
+    - 10
+    - 11
+    - 12
+    - 15
+    - 16
+    - 17
+    - 18
+    - 19
+    - 20
+    - 21
+    - 23
+    - 25
+    - 26
+    - 27
+    - 28
+    - 29
+    - 30
+    - 32
+    - 33
+    - 36
+    - 39
+    - 40
+    - 41
+    - 44
+    - 45
+    - 46
+    - 47
+    - 48
+    - 49
+    - 50
+    - 52
+    - 54
+    - 55
+    - 56
+    - 57
+    - 58
+    - 59
+    - 61
+    - 62
+  - id: R2
+    requirement: A changed head count must discard the whole review.
+    ui_standard:
+    - UI-A11Y-01
+    - UI-A11Y-02
+    - UI-BTN-01
+    - UI-BTN-03
+    - UI-BTN-04
+    - UI-CHK-01
+    - UI-CHK-02
+    - UI-CHK-03
+    - UI-CHK-05
+    - UI-DLG-01
+    - UI-DLG-02
+    - UI-DLG-03
+    - UI-DLG-04
+    - UI-DLG-05
+    - UI-DLG-06
+    - UI-DLG-07
+    - UI-FOC-02
+    - UI-I18N-01
+    - UI-KEY-01
+    - UI-PAT-06
+    - UI-SEL-01
+    actions:
+    - 63
+    - 64
+    - 66
+    - 67
+    - 71
+    - 72
+    - 80
+    - 82
+    - 86
+    - 88
+    checkpoints:
+    - step: 65
+      expectation: Select the archived task.
+    - step: 68
+      expectation: Keep keyboard focus on the expected control in the original window.
+    - step: 69
+      expectation: Select a checkout explicitly.
+    - step: 70
+      expectation: Do not share comparison consent with copying.
+    - step: 73
+      expectation: Keep keyboard focus on the expected control in the original window.
+    - step: 74
+      expectation: No previous approval applies.
+    - step: 75
+      expectation: No entries are shown before approval.
+    - step: 76
+      expectation: Verify the chosen checkout.
+    - step: 77
+      expectation: Identify exactly which tree evidence was recorded.
+    - step: 78
+      expectation: Verify the original number of incoming heads.
+    - step: 79
+      expectation: Avoid attributing the third stage to a specific branch.
+    - step: 81
+      expectation: Consent allows one comparison.
+    - step: 83
+      expectation: A changed count cannot finish the original request.
+    - step: 84
+      expectation: No partial stage data survives.
+    - step: 85
+      expectation: The obsolete decision has ended.
+    - step: 87
+      expectation: A fresh selection and consent are required.
+    - step: 89
+      expectation: No renderer exceptions.
+    results:
+    - 65
+    - 68
+    - 69
+    - 70
+    - 73
+    - 74
+    - 75
+    - 76
+    - 77
+    - 78
+    - 79
+    - 81
+    - 83
+    - 84
+    - 85
+    - 87
+    - 89
+  visual:
+  - check: Operation names, checked status and group labels
+    method: manual
+    reason: Verify English and Chinese, both themes, both font endpoints, IME, keyboard traversal, original window and focus restoration.
+  native:
+  - check: Use an isolated Git worktree with two incoming commits and a conflict in the final merge.
+    method: external
+    reason: Require orchestration_native_git_multi_head_review_retains_the_ordered_heads_and_every_index_side with the matching
+      Linux binary. Check the original marker order, all stages and three separate one-use approvals. Preserve worktree and repository
+      bytes. Replacing the marker must refuse a second read and copy.
+  - check: Confirm authority and bounded read-only behavior in the actual desktop
+    method: external
+    reason: Use disposable com.taomni.app.qa profiles on Linux and macOS. Require an actual supervised Worker exit, Vault epoch,
+      same original main subscription, archive ownership, local-only tickets and unchanged index, markers, objects and files. Reject
+      links, unverified originals, lock races, partial stages, unknown extensions, wrong owners and changed approvals. Cancel in
+      progress, test expiry, another window, detached backup and restart. On Windows confirm absence. Bind evidence to source SHA,
+      case digest, build identity and runner. Keep paths, object IDs and contents out of saved evidence.
+ui_standard:
+- UI-A11Y-01
+- UI-A11Y-02
+- UI-BTN-01
+- UI-BTN-03
+- UI-BTN-04
+- UI-CHK-01
+- UI-CHK-02
+- UI-CHK-03
+- UI-CHK-05
+- UI-DLG-01
+- UI-DLG-02
+- UI-DLG-03
+- UI-DLG-04
+- UI-DLG-05
+- UI-DLG-06
+- UI-DLG-07
+- UI-FOC-02
+- UI-I18N-01
+- UI-KEY-01
+- UI-PAT-06
+- UI-SEL-01

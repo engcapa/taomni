@@ -171,3 +171,22 @@ it.each(["cherryPick", "cherryPickAuto", "revert", "revertAuto"])(
     }
   },
 );
+
+it.each(["multiMerge", "multiMergeAuto"])("ties the %s consent to a bounded incoming count and operation", async (mode) => {
+  window.history.replaceState({}, "", query + "&replayMarker=" + mode);
+  const report = await sample();
+  const { indexScope } = report;
+  const { conflicts } = indexScope;
+  expect(conflicts).toMatchObject({ mode, heads: 3 });
+  for (const patch of [
+    { mode: "merge" }, { mode: mode === "multiMerge" ? "multiMergeAuto" : "multiMerge" },
+    { commits: [] }, { heads: 1 }, { heads: 2 }, { heads: 4 }, { heads: 9 },
+    { heads: 3.1 }, { heads: "3" }, { heads: null }, { heads: undefined },
+  ]) await refused(report, { indexScope: { ...indexScope, conflicts: { ...conflicts, ...patch } } });
+  const { view, row } = await source();
+  const { heads: _, ...absent } = conflicts;
+  for (const change of [absent, { ...conflicts, heads: 9 }, { ...conflicts, heads: 1 }, { ...conflicts, mode: "index" }]) {
+    invoke.mockResolvedValueOnce({ ...view, subscriptionId, indexScope: { ...indexScope, conflicts: change } });
+    await expect(inspectConflicts(target, row, subscriptionId)).rejects.toThrow();
+  }
+});

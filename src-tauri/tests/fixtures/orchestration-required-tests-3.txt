@@ -72,8 +72,16 @@ orchestration::billing_receipts::tests::provider_account_tests::rotation::upcomi
 orchestration::billing_receipts::tests::provider_account_tests::rotation::upcoming::sequence::r1081_seven_contiguous_successors_preserve_one_ordered_claim_history_and_a_hard_boundary
 orchestration::budget_cycles::restricted::opening::tests::r1246_explicit_null_zero_text_or_negative_paid_close_is_not_an_absent_anchor
 orchestration::budget_cycles::restricted::opening::tests::r1246_returning_payment_retains_its_actual_close_across_the_next_paid_period
+orchestration::checkpoint_publication::artifacts::cleanup::tests::retained_tests::tree::staging::conflicts::copies::multi_head_copies::r1271_each_public_stage_requires_its_own_consent_and_never_exports_the_marker_list
+orchestration::checkpoint_publication::artifacts::cleanup::tests::retained_tests::tree::staging::conflicts::copies::multi_head_copies::r1271_removing_one_head_after_review_preserves_the_source_and_creates_no_copy
 orchestration::checkpoint_publication::artifacts::cleanup::tests::retained_tests::tree::staging::conflicts::copies::replay_copies::r1131_separate_public_copy_reviews_preserve_both_replay_operations_and_all_source_bytes
 orchestration::checkpoint_publication::artifacts::cleanup::tests::retained_tests::tree::staging::conflicts::copies::replay_copies::r1131_switching_the_replay_marker_after_plaintext_review_forbids_the_private_write
+orchestration::checkpoint_publication::artifacts::cleanup::tests::retained_tests::tree::staging::conflicts::multi_head::r1271_a_mixed_operation_or_one_role_shared_with_a_merge_blob_or_tree_refuses_all_heads
+orchestration::checkpoint_publication::artifacts::cleanup::tests::retained_tests::tree::staging::conflicts::multi_head::r1271_a_typed_non_commit_in_the_middle_cannot_return_any_anonymous_row
+orchestration::checkpoint_publication::artifacts::cleanup::tests::retained_tests::tree::staging::conflicts::multi_head::r1271_malformed_duplicate_repeated_original_and_surplus_heads_never_bind_a_publication
+orchestration::checkpoint_publication::artifacts::cleanup::tests::retained_tests::tree::staging::conflicts::multi_head::r1271_missing_or_reordered_head_after_review_blocks_the_complete_comparison
+orchestration::checkpoint_publication::artifacts::cleanup::tests::retained_tests::tree::staging::conflicts::multi_head::r1271_ordered_incoming_heads_only_publish_their_count_and_existing_unmerged_stages
+orchestration::checkpoint_publication::artifacts::cleanup::tests::retained_tests::tree::staging::conflicts::multi_head::r1271_reordered_or_removed_incoming_heads_invalidate_both_publication_boundaries
 orchestration::checkpoint_publication::artifacts::cleanup::tests::retained_tests::tree::staging::conflicts::replay::r1131_all_recorded_pick_and_revert_modes_compare_the_original_stages_without_replaying_git
 orchestration::checkpoint_publication::artifacts::cleanup::tests::retained_tests::tree::staging::conflicts::replay::r1131_cleanup_guard_detects_operation_metadata_even_with_an_ordinary_v2_index
 orchestration::checkpoint_publication::artifacts::cleanup::tests::retained_tests::tree::staging::conflicts::replay::r1131_legacy_stationary_witness_cannot_be_promoted_by_a_later_unmerged_operation

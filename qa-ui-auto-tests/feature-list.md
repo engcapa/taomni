@@ -19562,6 +19562,10 @@ controls:
   selector: '[data-testid="fleet-conflict-error"]'
   kind: display
   optional: true
+- id: fleet-conflict-heads
+  selector: '[data-testid="fleet-conflict-heads"]'
+  kind: display
+  optional: true
 - id: fleet-conflict-dialog
   selector: '[data-testid="fleet-conflict-dialog"]'
   kind: display
@@ -25431,6 +25435,8 @@ R217–R220 `TC-AGENT-013`、`TC-AGENT-036` 分别登记私有快照替换、中
 R190–R193 `TC-AGENT-013` 关联实际驻留续租和更换登录的配套 CLI 用例。`TC-AGENT-050`、`TC-AGENT-051`、`TC-AGENT-061` 分别要求独立核对双受众、原审批期限和终端撤权。
 
 R815 的 TC-AGENT-035 R12 要求暂停归档来源的计划后首次读取即显示原限额、已付、预留与未知金额。
+
+R1271–R1275 的 TC-AGENT-285 核对多头合并目标数和自动合并树、原始索引阶段、同意后数量变化及焦点返回。另需真实合并、逐侧私有保全与替换拒绝。
 
 R1266–R1270 的 TC-AGENT-284 和 TC-AGENT-GRAPH-01 核对 Linux 原派发多份公开 C++ 入口的共用依赖。主窗口先指定原工作树的 2–4 份入口和头文件上限，逐个批准，复核带编号的直接引用与受影响入口，再单独允许原 Worker 领取一次。浏览器另验撤回、过期、伪造投影及不确定回执。真实 Linux 任务、文件身份和 CLI 单次领取另需托管核验。保留原有单入口导航、目录复核及权限拒绝场景。
 

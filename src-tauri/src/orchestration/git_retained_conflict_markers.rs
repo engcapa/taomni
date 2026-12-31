@@ -1,4 +1,4 @@
-//! Retained evidence for a stationary index, a single merge, or one
+//! Retained evidence for a stationary index, a bounded merge, or one
 //! cherry-pick/revert marker. Never read messages, follow refs or resume Git.
 use super::*;
 use std::collections::BTreeSet;
@@ -9,10 +9,18 @@ pub(super) enum Mode {
     Index,
     Merge,
     AutoMerge,
+    MultiMerge,
+    MultiMergeAuto,
     CherryPick,
     CherryPickAuto,
     Revert,
     RevertAuto,
+}
+
+impl Mode {
+    pub(super) fn multiple(self) -> bool {
+        matches!(self, Self::MultiMerge | Self::MultiMergeAuto)
+    }
 }
 
 const ORIGINAL_MARKERS: usize = 5;
@@ -86,6 +94,7 @@ fn files(probe: &Probe) -> Result<Vec<Option<Stamp>>> {
                     > match name {
                         "MERGE_MSG" => 512 * 1024,
                         "MERGE_MODE" => 64,
+                        "MERGE_HEAD" => (41 * MAX_INCOMING) as u64,
                         _ => 41,
                     })
         {
@@ -113,6 +122,26 @@ fn parse_id(text: &str) -> Result<tree::Oid> {
     let mut value = [0; 20];
     hex::decode_to_slice(text, &mut value).map_err(|_| Issue::Unsupported)?;
     Ok(value)
+}
+
+// MERGE_HEAD is ordered. Keep the complete order in the evidence, but
+// never infer which incoming head supplied any one of the three stages.
+fn merge_heads(probe: &Probe, original: tree::Oid) -> Result<Vec<tree::Oid>> {
+    let lines = read(&probe.local, Path::new("MERGE_HEAD"), 41 * MAX_INCOMING)
+        .map_err(|_| Issue::Linkage)?;
+    let mut ids = vec![original];
+    for line in lines
+        .strip_suffix('\n')
+        .ok_or(Issue::Unsupported)?
+        .split('\n')
+    {
+        let id = parse_id(line)?;
+        if ids.contains(&id) {
+            return Err(Issue::Identity);
+        }
+        ids.push(id);
+    }
+    Ok(ids)
 }
 
 impl State {
@@ -218,16 +247,20 @@ impl State {
                 return Err(Issue::Partial);
             }
             let from = read_id(probe, "ORIG_HEAD")?;
-            let other = read_id(probe, "MERGE_HEAD")?;
-            if hex::encode(from) != anchor.head || from == other {
+            if hex::encode(from) != anchor.head {
                 return Err(Issue::Identity);
             }
-            state.commits = vec![from, other];
-            state.mode = Mode::Merge;
-            if seen.contains("AUTO_MERGE") {
-                state.auto = Some(read_id(probe, "AUTO_MERGE")?);
-                state.mode = Mode::AutoMerge;
-            }
+            state.commits = merge_heads(probe, from)?;
+            state.auto = seen
+                .contains("AUTO_MERGE")
+                .then(|| read_id(probe, "AUTO_MERGE"))
+                .transpose()?;
+            state.mode = match (state.commits.len() > 2, state.auto.is_some()) {
+                (false, false) => Mode::Merge,
+                (false, true) => Mode::AutoMerge,
+                (true, false) => Mode::MultiMerge,
+                (true, true) => Mode::MultiMergeAuto,
+            };
         } else if seen.iter().any(|v| *v != "ORIG_HEAD") {
             return Err(Issue::Partial);
         }

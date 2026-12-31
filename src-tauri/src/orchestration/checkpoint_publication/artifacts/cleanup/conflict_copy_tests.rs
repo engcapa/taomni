@@ -456,5 +456,8 @@ pub(super) fn hosted_replaced(f: &Fixture, sub: &str) {
 #[path = "conflict_copy_reconcile.rs"]
 mod receipt;
 
+#[path = "multi_head_copy_tests.rs"]
+mod multi_head_copies;
+
 #[path = "replay_copy_tests.rs"]
 mod replay_copies;

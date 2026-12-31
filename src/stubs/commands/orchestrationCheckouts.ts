@@ -448,10 +448,11 @@ function conflictFixture(target: ArchiveTarget & { subscriptionId: string }, act
     entries[1] = { position: 2, role: "unmerged", base: "absent", ours: "contentOnly", theirs: "contentOnly" };
   }
   const mark = new URLSearchParams(location.search).get("replayMarker");
-  const mode = mark === "cherryPick" || mark === "cherryPickAuto" || mark === "revert" || mark === "revertAuto"
+  const collective = mark === "multiMerge" || mark === "multiMergeAuto";
+  const mode = collective || mark === "cherryPick" || mark === "cherryPickAuto" || mark === "revert" || mark === "revertAuto"
     ? mark : n === 11 ? "index" : n === 9 ? "merge" : "autoMerge";
   const indexScope: ConflictScope = { recorded: true, limitBytes: 131072, hold: "unresolved", conflicts: {
-    format, records: 12, groups: 4, blobs: 7, mode,
+    format, records: 12, groups: 4, blobs: 7, mode, ...(collective ? { heads: 3 } : {}),
   } };
   const shared = { ...target, worktreeId, gitLocked: !recoverable, quarantined: true, checkpointAtMs: 1699999990000,
     gitStatusChecked: false, previousAtMs: null, indexScope };
@@ -476,6 +477,7 @@ function conflictFixture(target: ArchiveTarget & { subscriptionId: string }, act
   if (n === 7) return protect("identity");
   if (n === 8) return protect("unsupported");
   const flags = new URLSearchParams(location.search);
+  if (collective && flags.has("mergeChanged")) indexScope.conflicts.heads = 2;
   if (flags.has("replayChanged")) indexScope.conflicts.mode = mode === "revert" ? "cherryPick" : "revert";
   if (flags.has("conflictsLost")) throw new Error();
   if (flags.has("conflictsUnsafe")) Object.assign(entries[0], { path: "withheld.txt" });

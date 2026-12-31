@@ -6,6 +6,8 @@ use serde_json::{Value, json};
 mod markers;
 use markers::{Mode, State};
 
+// Keep marker parsing, object checks and the durable review under one bound.
+pub(super) const MAX_INCOMING: usize = 8;
 pub(super) const DOMAIN: &str = "retained.conflict.site.v1";
 
 #[derive(Serialize, Deserialize, Clone, PartialEq, Eq)]
@@ -15,6 +17,8 @@ pub(super) struct Origin {
     groups: usize,
     blobs: usize,
     mode: Mode,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    heads: Option<usize>,
     publication: Option<String>,
     // Keep the original 512-byte canonical settings limit. The two numbers
     // are the redacted path position and the presence mask for stages 1..3.
@@ -56,7 +60,12 @@ impl Origin {
     }
 
     pub(super) fn valid(&self) -> bool {
-        (2..=MAX_ENTRIES).contains(&self.records)
+        let complete = match self.heads {
+            Some(n) => self.mode.multiple() && (2..=MAX_INCOMING).contains(&n),
+            None => !self.mode.multiple(),
+        };
+        complete
+            && (2..=MAX_ENTRIES).contains(&self.records)
             && (1..=self.records / 2).contains(&self.groups)
             && (1..=self.records).contains(&self.blobs)
             && self.blobs <= 3 * self.groups
@@ -119,10 +128,12 @@ impl IndexWitness {
             Some(Format::Dirc3) => 3,
             Some(Format::Dirc4) => 4,
         };
-        Some(
-            json!({"format":format,"records":origin.records,"groups":origin.groups,
-            "blobs":origin.blobs,"mode":origin.mode}),
-        )
+        let mut scope = json!({"format":format,"records":origin.records,"groups":origin.groups,
+            "blobs":origin.blobs,"mode":origin.mode});
+        if let Some(count) = origin.heads {
+            scope["heads"] = json!(count);
+        }
+        Some(scope)
     }
 }
 
@@ -170,6 +181,7 @@ impl Image {
                 groups: files.groups,
                 blobs: ids.len(),
                 mode: markers.mode,
+                heads: markers.mode.multiple().then(|| markers.commits.len() - 1),
                 publication: None,
                 sides: None,
                 pending: None,

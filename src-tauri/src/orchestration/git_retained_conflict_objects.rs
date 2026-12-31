@@ -59,7 +59,10 @@ impl Objects {
         auto: Option<tree::Oid>,
         check: &mut impl FnMut() -> bool,
     ) -> Result<Self> {
-        if blobs.is_empty() || blobs.len() > MAX_ENTRIES || commits.len() > 2 {
+        if blobs.is_empty()
+            || blobs.len() > MAX_ENTRIES
+            || commits.len() > 1 + super::super::conflicts::MAX_INCOMING
+        {
             return Err(Issue::Limit);
         }
         let mut kinds = BTreeMap::new();

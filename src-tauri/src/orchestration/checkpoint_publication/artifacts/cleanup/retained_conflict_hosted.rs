@@ -41,7 +41,19 @@ impl Replay {
 }
 
 fn fixture(version: u8, merge: bool, public: bool, reconcile: bool, replay: Option<Replay>) {
+    exercise_merge(version, merge, public, reconcile, replay, false);
+}
+
+fn exercise_merge(
+    version: u8,
+    merge: bool,
+    public: bool,
+    reconcile: bool,
+    replay: Option<Replay>,
+    multiple: bool,
+) {
     assert!(!merge || replay.is_none());
+    assert!(!multiple || merge);
     assert_eq!(std::env::var("GITHUB_ACTIONS").as_deref(), Ok("true"));
     assert_eq!(std::env::var("RUNNER_OS").as_deref(), Ok("Linux"));
     let tmp = tempfile::tempdir().unwrap();
@@ -81,6 +93,15 @@ fn fixture(version: u8, merge: bool, public: bool, reconcile: bool, replay: Opti
         fs::write(root.join(name), original).unwrap();
     }
     let start = commit("common");
+    let extra = multiple.then(|| {
+        // Keep the first merge clean. An octopus can leave conflicts in
+        // its final input but refuses a conflict before the last input.
+        git(&["checkout", "-qb", "independent"]);
+        fs::write(root.join("ordinary.txt"), "independent change\n").unwrap();
+        let id = commit("independent");
+        git(&["checkout", "-q", "main"]);
+        id
+    });
     git(&["checkout", "-qb", "other"]);
     fs::write(root.join("add.txt"), "other addition\n").unwrap();
     fs::write(root.join(guide), "other guide\n").unwrap();
@@ -139,6 +160,8 @@ fn fixture(version: u8, merge: bool, public: bool, reconcile: bool, replay: Opti
         assert!(admin.join("MERGE_MSG").is_file());
         assert!(!admin.join("sequencer").exists());
         assert!(!admin.join("MERGE_HEAD").exists());
+    } else if let Some(first) = &extra {
+        multi::start(&checkout, &admin, first, &other, &head);
     } else if merge {
         assert!(
             WorktreeManager::run_safe_git(&checkout, &["merge", "--no-commit", "--no-ff", "other"])
@@ -313,6 +336,13 @@ fn fixture(version: u8, merge: bool, public: bool, reconcile: bool, replay: Opti
         scope["mode"],
         if let Some(kind) = replay {
             kind.mode(admin.join("AUTO_MERGE").exists())
+        } else if multiple {
+            assert_eq!(scope["heads"], 2);
+            if admin.join("AUTO_MERGE").exists() {
+                "multiMergeAuto"
+            } else {
+                "multiMerge"
+            }
         } else if !merge {
             "index"
         } else if admin.join("AUTO_MERGE").exists() {
@@ -350,7 +380,15 @@ fn fixture(version: u8, merge: bool, public: bool, reconcile: bool, replay: Opti
         assert_eq!(linked(&["rev-parse", "HEAD"]), wt.base_commit);
         marker
     } else if merge {
-        admin.join("MERGE_HEAD")
+        let marker = admin.join("MERGE_HEAD");
+        if let Some(first) = &extra {
+            assert_eq!(
+                fs::read_to_string(&marker).unwrap(),
+                format!("{first}\n{other}\n")
+            );
+            assert_eq!(linked(&["rev-parse", "HEAD"]), wt.base_commit);
+        }
+        marker
     } else {
         object
     };
@@ -376,6 +414,10 @@ fn fixture(version: u8, merge: bool, public: bool, reconcile: bool, replay: Opti
             println!(
                 "Verified Git v{version} {} conflict comparison, three private sides and replacement refusal",
                 kind.name()
+            );
+        } else if multiple {
+            println!(
+                "Verified Git v{version} two incoming heads, three private sides and replacement refusal"
             );
         } else {
             println!("Verified Git v{version} conflict copies merge={merge} without mutation");
@@ -430,3 +472,6 @@ fn orchestration_native_git_replay_checks_a_single_cherry_pick_and_preserves_eve
 fn orchestration_native_git_replay_checks_a_single_revert_and_preserves_every_stage() {
     fixture(4, false, true, false, Some(Replay::Undo));
 }
+
+#[path = "multi_head_hosted.rs"]
+mod multi;
