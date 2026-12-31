@@ -1,4 +1,4 @@
-"""Observe the isolated macOS blank probe without becoming the Helpers' parent."""
+"""Observe isolated macOS CEF processes without becoming the Helpers' parent."""
 from collections import Counter
 import os
 import re
@@ -37,10 +37,14 @@ class HelperExits:
         self.queue = select.kqueue()
         report.update(controllerPid=os.getpid(), browserPid=browser)
 
-    def snapshot(self):
-        for pid, command in processes(self.browser, roles=True):
+    def snapshot(self, rows=None):
+        if rows is None:
+            rows = processes(self.browser, roles=True)
+        for pid, command in rows:
             if pid == self.browser or b"taomni_cef_qa Helper" not in command:
                 continue
+            if pid in self.helpers:
+                continue  # Keep the original one-shot kqueue registration.
             match = re.search(rb"--type=([a-z-]+)", command)
             role = match[1].decode() if match else "unknown"
             if role == "gpu-process":
@@ -60,12 +64,15 @@ class HelperExits:
             if role == "gpu" and self.gpu_sample:
                 self.helpers[pid]["metal"] = self.gpu_sample(pid, command)
 
+    def collect(self, timeout=0):
+        for event in self.queue.control([], max(1, len(self.helpers)), timeout):
+            if event.fflags & NOTE_EXITSTATUS:
+                self.helpers[event.ident].update(
+                    waitStatus=event.data, returncode=os.waitstatus_to_exitcode(event.data))
+
     def finish(self):
         try:
-            for event in self.queue.control([], max(1, len(self.helpers)), 0):
-                if event.fflags & NOTE_EXITSTATUS:
-                    self.helpers[event.ident].update(
-                        waitStatus=event.data, returncode=os.waitstatus_to_exitcode(event.data))
+            self.collect()
         finally:
             self.queue.close()
 

@@ -35,6 +35,13 @@ if(APPLE)
     MACOSX_BUNDLE_GUI_IDENTIFIER "com.taomni.app.qa.cefsurface"
     MACOSX_BUNDLE_BUNDLE_NAME "${CEF_TARGET}"
     RUNTIME_OUTPUT_DIRECTORY "${CEF_TARGET_OUT_DIR}")
+  # The SDK uses ln -sf for directory aliases. On a relink BSD ln follows
+  # existing aliases and writes broken links inside Versions/A. Recreate
+  # just the generated framework before the SDK copies the pinned bytes.
+  add_custom_command(TARGET ${CEF_TARGET} PRE_LINK
+    COMMAND "${CMAKE_COMMAND}" -E rm -rf
+      "$<TARGET_BUNDLE_DIR:${CEF_TARGET}>/Contents/Frameworks/Chromium Embedded Framework.framework"
+    VERBATIM)
   COPY_MAC_FRAMEWORK("${CEF_TARGET}" "${CEF_BINARY_DIR}" "${CEF_APP}")
   foreach(row IN LISTS CEF_HELPER_APP_SUFFIXES)
     string(REPLACE ":" ";" parts "${row}")

@@ -84,7 +84,7 @@ class Engine final : public CefApp, public CefBrowserProcessHandler, public CefT
     auto enabled = args->GetSwitchValue("enable-features").ToString();
     auto disabled = args->GetSwitchValue("disable-features").ToString();
     if (!network_.Configure(CEF_API_VERSION, enabled, disabled) ||
-        !WindowsNetworkPolicy::DisableSearchPreconnect(enabled, disabled)) std::_Exit(74);
+        !WindowsNetworkPolicy::DisableBackgroundTraffic(enabled, disabled)) std::_Exit(74);
     args->AppendSwitchWithValue("enable-features", enabled);
     args->AppendSwitchWithValue("disable-features", disabled);
     if (network_.Standard()) {

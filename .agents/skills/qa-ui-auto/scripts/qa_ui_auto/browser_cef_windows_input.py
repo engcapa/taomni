@@ -37,21 +37,34 @@ const x = rect.left + rect.width / 2, y = rect.top + rect.height / 2;
 if (document.elementFromPoint(x,y) !== node) return null;
 if (!node.qaWatch) {
   const watch = node.qaWatch = {clicks:0, started:0, committed:0, correct:false, keys:0,
-                                updates:0, untrustedEnds:0, events:[]};
+      updates:0, trustedUpdate:false, trustedInput:false, ends:0, endTrusted:null, events:[]};
   const observer = new AbortController();
+  const expected = "\u4f60\u597d";
   const observe = e => {
     if (e.target !== node) return;
-    if (!e.isTrusted) {
-      if (e.type === "compositionend") watch.untrustedEnds++;
+    // Blink queues compositionend with EventDispatcher::DispatchScopedEvent.
+    // Use the underlying trusted update and insertion as the input proof.
+    // The end notification must still match the exact text and occur once.
+    if (e.type === "compositionend") {
+      watch.ends++;
+      watch.endTrusted = e.isTrusted;
+      watch.correct = e.data === expected;
+      if (watch.started === 1 && watch.trustedUpdate && watch.trustedInput && watch.correct)
+        watch.committed++;
+    } else if (!e.isTrusted) {
       return;
     }
     if (e.type === "click" && e.detail === 1) watch.clicks++;
     if (e.type === "keydown") watch.keys++;
     if (e.type === "compositionstart") watch.started++;
-    if (e.type === "compositionupdate") watch.updates++;
-    if (e.type === "compositionend") {
-      watch.committed++;
-      watch.correct = e.data === "\u4f60\u597d";
+    if (e.type === "compositionupdate") {
+      watch.updates++;
+      watch.trustedUpdate = watch.started === 1 && !watch.ends && e.data === expected;
+      watch.trustedInput = false;
+    }
+    if (e.type === "input" && !watch.ends) {
+      watch.trustedInput = watch.trustedUpdate && e.isComposing &&
+        e.inputType === "insertCompositionText" && e.data === expected && node.value === expected;
     }
     if (watch.events.length < 40)
       watch.events.push([e.type, e.inputType ?? "", e.data?.length ?? 0, !!e.isComposing]);
@@ -190,7 +203,8 @@ def run(ctx):
         key(32, composing=True)
         receipt["committed"] = wait_for(
             lambda d: d["started"] == d["committed"] == 1 and d["correct"]
-            and d["updates"] > 0 and d["untrustedEnds"] == 0
+            and d["updates"] > 0 and d["ends"] == 1 and d["keys"] == 7
+            and d["trustedUpdate"] and d["trustedInput"]
             and d["color"] == [109, 228, 171, 255], "no exact x + Chinese result in CEF")
         select(target, available[0x409])
         for _ in range(3):
