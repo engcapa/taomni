@@ -181,6 +181,7 @@ export function FleetAcpTurnFile({ selection, valid }: {
   const { preview, prior, busy, status } = selection;
   return <div className="min-w-0 space-y-2" data-testid="fleet-turn-file">
     {(!prior || selection.series) && !preview && <>
+      <p data-testid="fleet-turn-file-location">{t("orchestration.acpLocalLocation")}</p>
       <p>{t(selection.series ? "orchestration.turnSeriesHint" : "orchestration.turnFileHint")}</p>
       <Button ref={selection.button} variant="ghost" busy={busy} data-testid="fleet-turn-file-pick"
         onClick={() => void selection.choose()}>{t("orchestration.turnFilePick")}</Button>

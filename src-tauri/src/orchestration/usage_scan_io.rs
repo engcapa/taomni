@@ -6,6 +6,16 @@ use std::path::Path;
 use std::sync::atomic::{AtomicBool, Ordering};
 
 pub(super) fn open_log(root: &Path, path: &Path) -> io::Result<File> {
+    open_with_parents(root, path, |_| Ok(()))
+}
+
+// ACP binds the directory objects traversed by these exact descriptors.
+// Transcript scans keep their original behavior and collect no identities.
+pub(super) fn open_with_parents(
+    root: &Path,
+    path: &Path,
+    visit: impl FnMut(&File) -> io::Result<()>,
+) -> io::Result<File> {
     let relative = path.strip_prefix(root).map_err(io::Error::other)?;
     if path.canonicalize()? != path {
         return Err(io::Error::other("linked log path"));
@@ -15,12 +25,14 @@ pub(super) fn open_log(root: &Path, path: &Path) -> io::Result<File> {
         use std::os::fd::{AsRawFd, FromRawFd};
         use std::os::unix::ffi::OsStrExt;
         use std::os::unix::fs::OpenOptionsExt;
+        let mut visit = visit;
         let mut current = std::fs::OpenOptions::new()
             .read(true)
             .custom_flags(libc::O_DIRECTORY | libc::O_NOFOLLOW | libc::O_CLOEXEC)
             .open(root)?;
         let mut components = relative.components().peekable();
         while let Some(std::path::Component::Normal(component)) = components.next() {
+            visit(&current)?;
             let name = std::ffi::CString::new(component.as_bytes())?;
             let flags = libc::O_RDONLY
                 | libc::O_NOFOLLOW
@@ -43,7 +55,7 @@ pub(super) fn open_log(root: &Path, path: &Path) -> io::Result<File> {
     };
     #[cfg(not(unix))]
     let file = {
-        let _ = relative;
+        let _ = (relative, visit);
         File::open(path)?
     };
     let meta = file.metadata()?;

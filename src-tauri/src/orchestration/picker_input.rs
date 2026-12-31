@@ -123,7 +123,7 @@ pub(super) fn change_time(file: &File) -> Result<i64> {
 }
 
 #[cfg(windows)]
-fn parents(path: &Path) -> Result<Vec<File>> {
+fn parents(path: &Path, require_local: bool) -> Result<Vec<File>> {
     use std::os::windows::fs::{MetadataExt, OpenOptionsExt};
     drive(path)?;
     let mut pins = Vec::new();
@@ -134,13 +134,22 @@ fn parents(path: &Path) -> Result<Vec<File>> {
         .rev()
         .skip(1)
     {
+        let mut flags = 0x0200_0000 | 0x0020_0000; // BACKUP_SEMANTICS | OPEN_REPARSE_POINT
+        if require_local {
+            let meta = dir.symlink_metadata().map_err(|_| denied())?;
+            if !local_folder(meta.file_attributes()) {
+                return Err(denied());
+            }
+            flags |= 0x0010_0000; // OPEN_NO_RECALL
+        }
         let handle = std::fs::OpenOptions::new()
             .access_mode(0x80) // FILE_READ_ATTRIBUTES
             .share_mode(3) // no FILE_SHARE_DELETE
-            .custom_flags(0x0200_0000 | 0x0020_0000) // BACKUP_SEMANTICS | OPEN_REPARSE_POINT
+            .custom_flags(flags)
             .open(dir)
             .map_err(|_| denied())?;
-        if handle.metadata().map_err(|_| denied())?.file_attributes() & 0x410 != 0x10 {
+        let attributes = handle.metadata().map_err(|_| denied())?.file_attributes();
+        if attributes & 0x410 != 0x10 || (require_local && !local_folder(attributes)) {
             return Err(denied());
         }
         pins.push(handle);
@@ -158,8 +167,17 @@ pub(super) fn pinned_input(
     selected: &Path,
     local_only: Option<fn(u64, u32) -> bool>,
 ) -> Result<Input> {
+    pinned(selected, local_only, false)
+}
+
+#[cfg(windows)]
+fn pinned(
+    selected: &Path,
+    local_only: Option<fn(u64, u32) -> bool>,
+    require_local: bool,
+) -> Result<Input> {
     use std::os::windows::fs::{MetadataExt, OpenOptionsExt};
-    let pins = parents(selected.parent().ok_or_else(denied)?)?;
+    let pins = parents(selected.parent().ok_or_else(denied)?, require_local)?;
     let mut flags = 0x0020_0000; // FILE_FLAG_OPEN_REPARSE_POINT
     if let Some(eligible) = local_only {
         let meta = selected.symlink_metadata().map_err(|_| denied())?;
@@ -188,6 +206,77 @@ pub(super) fn input(root: &Path, selected: &Path) -> Result<Input> {
     #[cfg(target_os = "macos")]
     local(&file)?;
     Ok(Input { file })
+}
+
+// Keep ACP private path evidence separate from the ordinary picker.
+// Do not publish these identities to the renderer or an external program.
+#[cfg(any(windows, test))]
+pub(super) fn local_folder(attributes: u32) -> bool {
+    // DIRECTORY without REPARSE_POINT, OFFLINE, RECALL_ON_OPEN or RECALL_ON_DATA_ACCESS.
+    attributes & (0x10 | 0x400 | 0x1000 | 0x40000 | 0x400000) == 0x10
+}
+
+#[cfg(windows)]
+pub(super) fn local_project_input(
+    root: &Path,
+    selected: &Path,
+    eligible: fn(u64, u32) -> bool,
+) -> Result<(Input, Vec<String>)> {
+    let relative = selected.strip_prefix(root).map_err(|_| denied())?;
+    let count = relative.components().count();
+    if count == 0
+        || !relative
+            .components()
+            .all(|c| matches!(c, Component::Normal(_)))
+    {
+        return Err(denied());
+    }
+    let input = pinned(selected, Some(eligible), true)?;
+    // Strip the drive ancestors before the approved project. A single
+    // relative filename has exactly one retained parent, the root itself.
+    let offset = input._parents.len().checked_sub(count).ok_or_else(denied)?;
+    let lineage = input._parents[offset..]
+        .iter()
+        .map(|file| super::directory_identity::directory_handle_id(file).map_err(|_| denied()))
+        .collect::<Result<Vec<_>>>()?;
+    Ok((input, lineage))
+}
+
+#[cfg(unix)]
+pub(super) fn local_project_input(
+    root: &Path,
+    selected: &Path,
+    _eligible: fn(u64, u32) -> bool,
+) -> Result<(Input, Vec<String>)> {
+    let mut lineage = Vec::new();
+    let file = super::usage_scan_io::open_with_parents(root, selected, |folder| {
+        project_volume(folder)
+            .map_err(|_| std::io::Error::from(std::io::ErrorKind::PermissionDenied))?;
+        lineage.push(super::directory_identity::directory_handle_id(folder)?);
+        Ok(())
+    })
+    .map_err(|_| denied())?;
+    project_volume(&file)?;
+    Ok((Input { file }, lineage))
+}
+
+#[cfg(unix)]
+fn project_volume(file: &File) -> Result<()> {
+    #[cfg(target_os = "macos")]
+    return local(file);
+    #[cfg(target_os = "linux")]
+    return local_descriptor(file);
+    #[cfg(not(any(target_os = "macos", target_os = "linux")))]
+    Err(denied())
+}
+
+#[cfg(not(any(unix, windows)))]
+pub(super) fn local_project_input(
+    _: &Path,
+    _: &Path,
+    _: fn(u64, u32) -> bool,
+) -> Result<(Input, Vec<String>)> {
+    Err(denied())
 }
 
 #[cfg(target_os = "macos")]
@@ -232,7 +321,7 @@ pub(super) fn validate_root(root: &Path, profile: &Path) -> Result<()> {
         return Err(denied());
     }
     #[cfg(windows)]
-    let _pins = parents(root)?;
+    let _pins = parents(root, false)?;
     let actual = root.canonicalize().map_err(|_| denied())?;
     let private = profile.canonicalize().map_err(|_| denied())?;
     let fold = |path: &Path| -> Result<PathBuf> {

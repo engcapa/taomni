@@ -20367,6 +20367,10 @@ controls:
 - id: fleet-task-retry
   selector: '[data-testid="fleet-task-retry"]'
   kind: interactive
+- id: fleet-acp-file-location
+  selector: '[data-testid="fleet-acp-file-location"]'
+  kind: display
+  optional: true
 - id: fleet-acp-file-choose
   selector: '[data-testid="fleet-acp-file-choose"]'
   kind: interactive
@@ -20512,6 +20516,10 @@ controls:
   optional: true
 - id: fleet-turn-file
   selector: '[data-testid="fleet-turn-file"]'
+  kind: display
+  optional: true
+- id: fleet-turn-file-location
+  selector: '[data-testid="fleet-turn-file-location"]'
   kind: display
   optional: true
 - id: fleet-turn-file-pick
@@ -26157,6 +26165,8 @@ R217–R220 `TC-AGENT-013`、`TC-AGENT-036` 分别登记私有快照替换、中
 R190–R193 `TC-AGENT-013` 关联实际驻留续租和更换登录的配套 CLI 用例。`TC-AGENT-050`、`TC-AGENT-051`、`TC-AGENT-061` 分别要求独立核对双受众、原审批期限和终端撤权。
 
 R815 的 TC-AGENT-035 R12 要求暂停归档来源的计划后首次读取即显示原限额、已付、预留与未知金额。
+
+R1431–R1435 的 TC-AGENT-317 在首次和原会话追问选择文件前说明本机存储和目录替换，退出整组后恢复提示。原生逐层目录、文件与交付边界另验。
 
 R1426–R1430 的 TC-AGENT-316 核对本人主窗口按 A1 区域私读 CSV。覆盖单一 BOM、CRLF、空字段、转义引号、前导零、标题行、私有确认与取消。原生 QA 只替代选取对话框，文件读取与票据走 Core。系统选择器、真实身份变化和撤销待独立托管。
 

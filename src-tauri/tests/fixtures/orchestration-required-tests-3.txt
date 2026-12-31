@@ -20,6 +20,14 @@ orchestration::acp_actor::v2::recovery::tree_tests::mixed_history::root_history:
 orchestration::acp_actor::v2::recovery::tree_tests::mixed_history::root_history::r1411_closed_tree_outcomes_and_owners_cannot_be_reassigned_after_disconnect
 orchestration::acp_actor::v2::recovery::tree_tests::mixed_history::root_history::r1411_replay_cannot_omit_an_archived_frame_or_the_new_direct_permissions
 orchestration::acp_actor::v2::recovery::tree_tests::mixed_history::root_history::r1411_the_last_retired_child_still_requires_the_whole_original_tree
+orchestration::acp_document::lineage_tests::r1431_recall_offline_and_reparse_entries_cannot_be_loaded_as_local_files_or_parents
+orchestration::acp_document::lineage_tests::r1431_rewritten_original_bytes_and_modified_time_are_not_a_fresh_consent
+orchestration::acp_document::lineage_tests::r1431_substituting_an_ancestor_without_replacing_the_selected_file_revokes_disclosure
+orchestration::acp_document::lineage_tests::r1431_unrelated_project_updates_do_not_change_the_reviewed_file
+orchestration::acp_document::lineage_tests::r1431_walk_binds_root_then_every_directory_on_the_way_to_the_open_descriptor
+orchestration::acp_document::tests::workspace_tests::linux::lineage::r1431_a_partial_linux_release_never_finishes_after_ancestor_replacement
+orchestration::acp_document::tests::workspace_tests::linux::lineage::r1431_all_three_offline_modes_refuse_a_stale_selection_before_approval
+orchestration::acp_document::tests::workspace_tests::linux::lineage::r1431_replacing_an_intermediate_directory_invalidates_a_queued_workspace_before_publication
 orchestration::billing_receipts::tests::entitlement_tests::boundary_tests::scope_tests::trigger_tests::scan_tests::source_tests::window_tests::rollover_tests::independent::limit_tests::restricted::paid::predecessor::joint::ended_payers::r1111_a_legacy_or_wrong_ended_list_cannot_confirm_a_real_closed_charge
 orchestration::billing_receipts::tests::entitlement_tests::boundary_tests::scope_tests::trigger_tests::scan_tests::source_tests::window_tests::rollover_tests::independent::limit_tests::restricted::paid::predecessor::joint::ended_payers::r1111_an_inflight_change_to_an_already_closed_charge_rolls_back_the_entire_period
 orchestration::billing_receipts::tests::entitlement_tests::boundary_tests::scope_tests::trigger_tests::scan_tests::source_tests::window_tests::rollover_tests::independent::limit_tests::restricted::paid::predecessor::joint::ended_payers::r1111_closed_personal_and_issuer_periods_require_both_signed_debits_and_never_grant_new_capacity

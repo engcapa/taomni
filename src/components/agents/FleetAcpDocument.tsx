@@ -140,6 +140,7 @@ export function useAcpDocument(
 
   const control = target ? <section className="space-y-2"
     aria-label={t(workspace ? "orchestration.acpWorkspaceSection" : "orchestration.acpFileSection")}>
+    <p data-testid="fleet-acp-file-location">{t("orchestration.acpLocalLocation")}</p>
     {inline ? <p data-testid="fleet-acp-workspace-inline">{t("orchestration.acpLinuxWorkspaceHint")}</p>
       : memory ? <p data-testid="fleet-acp-workspace-memory">{t("orchestration.acpMacWorkspaceHint")}</p>
       : <p>{t(workspace ? "orchestration.acpWorkspaceHint" : "orchestration.acpFileHint")}</p>}

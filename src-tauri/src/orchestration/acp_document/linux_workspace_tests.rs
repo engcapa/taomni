@@ -2,6 +2,9 @@
 //! subsequent write admission against disposable local sources.
 use super::*;
 
+#[path = "lineage_release_tests.rs"]
+mod lineage;
+
 const LINUX: &str = "linux-bwrap-workspace-v1";
 
 fn setup_linux() -> Test {

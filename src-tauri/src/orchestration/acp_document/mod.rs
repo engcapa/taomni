@@ -3,6 +3,8 @@
 //! No original workspace path or handle is delivered to the worker.
 mod context;
 pub(in crate::orchestration) use context::{Evidence, Original};
+#[cfg(test)]
+mod lineage_tests;
 mod release;
 mod source;
 #[cfg(any(windows, target_os = "macos", target_os = "linux", test))]

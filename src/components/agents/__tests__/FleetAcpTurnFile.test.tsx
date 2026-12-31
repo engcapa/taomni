@@ -100,7 +100,9 @@ async function confirm(original = false) {
 it("keeps all text and paths local to the review and withdraws a discarded selection", async () => {
   await open();
   expect(calls("pickTurnFile")).toHaveLength(0);
+  expect(el("fleet-turn-file-location")).toHaveTextContent("Choose files stored locally");
   await select();
+  expect(screen.queryByTestId("fleet-turn-file-location")).toBeNull();
   expect(calls("pickTurnFile")).toEqual([{ ...target, action: { type: "pickTurnFile", review } }]);
   expect(el(agree)).toBeDisabled();
   await confirm();

@@ -98,6 +98,7 @@ it("binds a distinct Windows mode and accepts neither active replay nor incompat
 it("requires a decision per file and a separate temporary-copy confirmation without sending paths or texts", async () => {
   const { target } = await open();
   expect(button()).toBeEnabled();
+  expect(file("location")).toHaveTextContent("folder on its path is replaced");
   file("choose").focus();
   const panel = await choose();
   expect(requests()).toEqual([target]);
@@ -149,6 +150,7 @@ it("does not display a partial set and supports a fresh selection, withdrawal an
   await choose();
   check("row-2");
   act(() => setLocale("zh-CN"));
+  expect(file("location")).toHaveTextContent("重新选择文件并核对正文");
   expect(ws("count")).toHaveTextContent("已复核 1 / 2 个文件");
   expect(file("remove")).toHaveTextContent("移除所选文件");
   file("remove").focus();

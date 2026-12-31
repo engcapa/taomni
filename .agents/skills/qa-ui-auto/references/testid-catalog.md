@@ -4795,6 +4795,7 @@
 - `[data-testid="fleet-retention-status"]` — display [optional] — F-WS-6.fleet-retention-status
 - `[data-testid="fleet-retention-modal"]` — display [optional] — F-WS-6.fleet-retention-modal
 - `[data-testid="fleet-task-retry"]` — interactive — F-WS-6.fleet-task-retry
+- `[data-testid="fleet-acp-file-location"]` — display [optional] — F-WS-6.fleet-acp-file-location
 - `[data-testid="fleet-acp-file-choose"]` — interactive [optional] — F-WS-6.fleet-acp-file-choose
 - `[data-testid="fleet-acp-file-remove"]` — interactive [optional] — F-WS-6.fleet-acp-file-remove
 - `[data-testid="fleet-acp-file-error"]` — display [optional] — F-WS-6.fleet-acp-file-error
@@ -4833,6 +4834,7 @@
 - `[data-testid="fleet-sub-reload"]` — interactive [optional] — F-WS-6.fleet-sub-reload
 - `[data-testid="fleet-follow-original"]` — display [optional] — F-WS-6.fleet-follow-original
 - `[data-testid="fleet-turn-file"]` — display [optional] — F-WS-6.fleet-turn-file
+- `[data-testid="fleet-turn-file-location"]` — display [optional] — F-WS-6.fleet-turn-file-location
 - `[data-testid="fleet-turn-file-pick"]` — interactive [optional] — F-WS-6.fleet-turn-file-pick
 - `[data-testid="fleet-turn-file-status"]` — display [optional] — F-WS-6.fleet-turn-file-status
 - `[data-testid="fleet-turn-file-name"]` — display [optional] — F-WS-6.fleet-turn-file-name

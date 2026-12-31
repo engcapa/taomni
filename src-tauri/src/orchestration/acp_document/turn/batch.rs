@@ -172,11 +172,10 @@ impl Record {
     pub(super) fn binding(&self) -> [u8; 32] {
         let stamp = if let [item] = self.parts.as_slice() {
             json!([
-                "taomni.acp.added-public-text.v1",
+                "taomni.acp.added-public-text.v2",
                 self.known,
                 item.source.digest,
-                item.source.identity,
-                item.source.root_id,
+                item.source.evidence(),
                 self.scope.lease,
                 self.scope.prior
             ])
@@ -184,17 +183,10 @@ impl Record {
             let parts = self
                 .parts
                 .iter()
-                .map(|item| {
-                    json!([
-                        item.source.digest,
-                        item.source.identity,
-                        item.source.root_id,
-                        item.bytes
-                    ])
-                })
+                .map(|item| json!([item.source.digest, item.source.evidence(), item.bytes]))
                 .collect::<Vec<_>>();
             json!([
-                "taomni.acp.added-public-workspace.v1",
+                "taomni.acp.added-public-workspace.v2",
                 self.known,
                 parts,
                 self.scope.lease,
