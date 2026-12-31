@@ -179,6 +179,7 @@ impl Feishu {
 
     /// Explicit user action. Never re-create a missing root for an old binding.
     pub async fn create_folder(&self, name: &str, ctx: &Context) -> Result<Folder> {
+        ctx.check_append()?;
         validate_key(name)?;
         if self.folders(ctx).await?.iter().any(|f| f.name == name) {
             return Err(Error::NameConflict);
@@ -240,6 +241,7 @@ impl StorageProvider for Feishu {
         if self.root.is_empty() {
             return Err(Error::Permission);
         }
+        ctx.check_append()?;
         validate_key(key)?;
         let response = self.upload_file(key, upload, None, ctx).await?;
         Ok(ObjectRef {

@@ -193,9 +193,8 @@ impl ObjectStore {
     }
 
     pub async fn append(&self, key: &str, upload: &Upload<'_>, ctx: &Context) -> Result<()> {
-        if self.access != Access::Append {
-            return Err(Error::Permission);
-        }
+        self.require_write()?;
+        ctx.check_append()?;
         let physical = self.physical(key)?;
         let expected = upload.fingerprint;
         match self.reconcile(key, expected, ctx).await {

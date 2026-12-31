@@ -56,3 +56,30 @@ async fn bounded_enumeration_and_cancellation() {
     ctx.cancel.cancel();
     assert_eq!(store.list("", &ctx).await, Err(Error::Cancelled));
 }
+
+#[tokio::test]
+async fn never_downgrade_atomic_requests_and_drop_io_at_the_deadline() {
+    let remote = Arc::new(Memory::default());
+    let root = tempfile::tempdir().unwrap();
+    let store = remote.bind(Uuid::new_v4(), root.path()).await;
+    let mut ctx = Context::default();
+    ctx.guard = WriteGuard::RequireAtomic;
+    let upload = Upload {
+        path: root.path(),
+        operation: Uuid::new_v4(),
+        fingerprint: Fingerprint::of_bytes(b""),
+    };
+    assert_eq!(
+        store.append("x", &upload, &ctx).await,
+        Err(Error::Unsupported)
+    );
+    assert!(remote.files.lock().unwrap().is_empty());
+    let ctx = ctx.with_deadline(tokio::time::Instant::now() + std::time::Duration::from_millis(5));
+    assert_eq!(
+        ctx.run(std::future::pending::<()>()).await,
+        Err(Error::Timeout)
+    );
+    assert_eq!(store.list("", &ctx).await, Err(Error::Timeout));
+    ctx.cancel.cancel();
+    assert_eq!(ctx.check(), Err(Error::Cancelled));
+}

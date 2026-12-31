@@ -262,3 +262,59 @@ async fn simultaneous_commits_form_two_heads_until_explicit_resolution() {
     assert_eq!(merged.history(first.object_id, 0, 10).len(), 4);
     assert_eq!(merged.heads(first.object_id), [resolution.id]);
 }
+
+#[tokio::test]
+async fn reject_reused_operations_and_missing_payloads_during_fresh_rebuild() {
+    let remote = Arc::new(Memory::default());
+    let root = tempfile::tempdir().unwrap();
+    let key = SpaceKey::generate().unwrap();
+    let id = key.namespace();
+    let code = key.recovery_code();
+    let ctx = Context::default();
+    let space = VersionedStore::create(
+        remote.bind(id, root.path()).await,
+        key,
+        Protection::Encrypted,
+        Uuid::new_v4(),
+        &ctx,
+    )
+    .await
+    .unwrap();
+    let source = root.path().join("input");
+    fs::write(&source, b"content").unwrap();
+    let mut req = Mutation::create("Reports/Readme".into());
+    let v = space
+        .stage(&Catalog::default(), req.clone(), Some(&source), &ctx)
+        .await
+        .unwrap();
+    space.publish(v.id, &ctx).await.unwrap();
+    let base = space.catalog(&ctx).await.unwrap();
+    assert_eq!(base.operation(v.id).unwrap().object_id, v.object_id);
+    req.object = Uuid::new_v4();
+    req.path = "other".into();
+    assert!(matches!(
+        space.stage(&base, req.clone(), Some(&source), &ctx).await,
+        Err(Error::Stale)
+    ));
+    req.operation = Uuid::new_v4();
+    req.path = "reports/README".into();
+    assert!(matches!(
+        space.stage(&base, req, Some(&source), &ctx).await,
+        Err(Error::NameConflict)
+    ));
+    let missing = remote.files.lock().unwrap().remove(1);
+    let other = VersionedStore::open(
+        remote.bind(id, &root.path().join("new")).await,
+        SpaceKey::parse(&code).unwrap(),
+        Uuid::new_v4(),
+        &ctx,
+    )
+    .await
+    .unwrap();
+    assert!(matches!(other.catalog(&ctx).await, Err(Error::Incomplete)));
+    remote.files.lock().unwrap().push(missing);
+    assert_eq!(
+        other.catalog(&ctx).await.unwrap().heads(v.object_id),
+        vec![v.id]
+    );
+}

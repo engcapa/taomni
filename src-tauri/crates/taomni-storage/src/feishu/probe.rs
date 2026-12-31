@@ -20,6 +20,7 @@ impl Feishu {
         if self.root.is_empty() {
             return Err(Error::Permission);
         }
+        ctx.check_append()?;
         let operation = Uuid::new_v4();
         let key = format!("taomni-probe-{}.bin", operation.simple());
         let path = scratch(&self.work)?;

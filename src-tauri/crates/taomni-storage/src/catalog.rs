@@ -143,6 +143,11 @@ impl Catalog {
         Ok(index)
     }
 
+    /// Operation IDs are unique across a space, including different objects.
+    pub fn operation(&self, id: Uuid) -> Option<&Version> {
+        self.versions.get(&id)
+    }
+
     pub fn objects(&self) -> impl Iterator<Item = Uuid> + '_ {
         self.heads.keys().copied()
     }
@@ -185,11 +190,11 @@ impl Catalog {
             .collect()
     }
     pub fn lookup(&self, path: &str) -> Result<Uuid> {
-        let path = normalize_path(path)?;
+        let path = normalize_path(path)?.to_lowercase();
         let mut matches = self.heads.iter().filter(|(_, heads)| {
             heads.iter().any(|id| {
                 let v = &self.versions[id];
-                !v.deleted() && v.path == path
+                !v.deleted() && v.path.to_lowercase() == path
             })
         });
         let (&id, _) = matches.next().ok_or(Error::Missing)?;

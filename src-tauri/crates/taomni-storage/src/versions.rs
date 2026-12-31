@@ -184,7 +184,13 @@ impl VersionedStore {
         }
         let mut records = Vec::new();
         let mut keys = BTreeSet::new();
-        for object in self.objects.scan("rev-", ctx).await? {
+        let entries = self.objects.scan("", ctx).await?;
+        let payloads: BTreeSet<_> = entries
+            .iter()
+            .filter(|r| r.key.starts_with("data-"))
+            .map(|r| r.key.as_str())
+            .collect();
+        for object in entries.iter().filter(|r| r.key.starts_with("rev-")) {
             let name = object.key.strip_prefix("rev-").ok_or(Error::Integrity)?;
             let (op, digest) = name.split_once('-').ok_or(Error::Integrity)?;
             let op = Uuid::parse_str(op).map_err(|_| Error::Integrity)?;
@@ -206,7 +212,7 @@ impl VersionedStore {
                 bytes
             } else {
                 let temp = scratch(&self.objects.work)?;
-                let hash = self.objects.fetch(&object, &temp, MAX_RECORD, ctx).await?;
+                let hash = self.objects.fetch(object, &temp, MAX_RECORD, ctx).await?;
                 if hex::encode(hash.sha256) != digest {
                     return Err(Error::Integrity);
                 }
@@ -220,6 +226,11 @@ impl VersionedStore {
             let record: Version = self.key.open(&op.to_string(), &bytes)?;
             if record.id != op {
                 return Err(Error::Integrity);
+            }
+            if let Some(content) = &record.content
+                && !payloads.contains(content.key.as_str())
+            {
+                return Err(Error::Incomplete);
             }
             if !path.try_exists()? {
                 let _ = persist(&path, &bytes);
@@ -294,15 +305,15 @@ impl VersionedStore {
         source: Option<&Path>,
         ctx: &Context,
     ) -> Result<Version> {
-        ctx.check()?;
         self.objects.require_write()?;
+        ctx.check_append()?;
         change.parents.sort();
         if change.operation.is_nil() || change.object.is_nil() || change.parents.len() > 1024 {
             return Err(Error::Invalid);
         }
         let op = change.operation;
         let path = normalize_path(&change.path)?;
-        if self.local(op, "pending").try_exists()? || base.get(change.object, op).is_ok() {
+        if self.local(op, "pending").try_exists()? || base.operation(op).is_some() {
             return Err(Error::Stale);
         }
         let mut version = Version {
@@ -368,9 +379,10 @@ impl VersionedStore {
     /// never last-writer-wins replacement. A retry uses the same encrypted bytes.
     pub async fn publish(&self, op: Uuid, ctx: &Context) -> Result<Version> {
         self.objects.require_write()?;
+        ctx.check_append()?;
         let (version, bytes) = self.read_pending(op)?;
         let catalog = self.catalog(ctx).await?;
-        if let Ok(committed) = catalog.get(version.object_id, op) {
+        if let Some(committed) = catalog.operation(op) {
             if *committed != version {
                 return Err(Error::Ambiguous);
             }

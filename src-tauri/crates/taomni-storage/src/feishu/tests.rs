@@ -436,3 +436,93 @@ async fn two_independent_workspaces_rebuild_and_restore_versions_via_drive_http(
     }
     assert_eq!(credentials.0.load(Ordering::SeqCst), 1);
 }
+
+#[tokio::test]
+async fn browse_personal_drive_filter_files_and_create_only_an_explicit_unique_folder() {
+    let count = Arc::new(AtomicUsize::new(0));
+    let app = Router::new()
+        .route("/files", get(|Query(q): Query<Params>| async move {
+            assert_eq!(q["folder_token"], "");
+            if q["page_token"].is_empty() {
+                ok(json!({"files":[{"type":"file","name":"ignored","token":"blob"}],
+                    "has_more":true,"page_token":"next"}))
+            } else {
+                assert_eq!(q["page_token"], "next");
+                ok(json!({"files":[{"type":"folder","name":"existing","token":"dir"}],"has_more":false}))
+            }
+        }))
+        .route("/files/create_folder", post(|State(writes): State<Arc<AtomicUsize>>, axum::Json(body): Json| async move {
+            assert_eq!(body, json!({"name":"new","folder_token":""}));
+            writes.fetch_add(1, Ordering::SeqCst);
+            ok(json!({"token":"created"}))
+        }))
+        .with_state(count.clone());
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let (mut drive, _, _dir, _) = setup().await;
+    let client = Arc::get_mut(&mut drive).unwrap();
+    client.root.clear();
+    client.base = format!("http://{}", listener.local_addr().unwrap());
+    tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
+    let ctx = Context::default();
+    let folders = drive.folders(&ctx).await.unwrap();
+    assert_eq!(folders.len(), 1);
+    assert_eq!(folders[0].token, "dir");
+    assert!(matches!(
+        drive.list("", None, &ctx).await,
+        Err(Error::Permission)
+    ));
+    assert!(matches!(
+        drive.create_folder("existing", &ctx).await,
+        Err(Error::NameConflict)
+    ));
+    assert!(matches!(
+        drive.create_folder("../invalid", &ctx).await,
+        Err(Error::Invalid)
+    ));
+    assert_eq!(count.load(Ordering::SeqCst), 0);
+    assert_eq!(
+        drive.create_folder("new", &ctx).await.unwrap().token,
+        "created"
+    );
+    assert_eq!(count.load(Ordering::SeqCst), 1);
+}
+
+#[tokio::test]
+async fn rate_limits_are_cancellable_and_permission_and_quota_failures_do_not_retry() {
+    let calls = Arc::new(AtomicUsize::new(0));
+    let app = Router::new()
+        .route(
+            "/files",
+            get(|State(count): State<Arc<AtomicUsize>>| async move {
+                let status = match count.fetch_add(1, Ordering::SeqCst) {
+                    0 => StatusCode::FORBIDDEN,
+                    1 => StatusCode::INSUFFICIENT_STORAGE,
+                    _ => StatusCode::TOO_MANY_REQUESTS,
+                };
+                (
+                    status,
+                    [("retry-after", "120")],
+                    axum::Json(json!({"code":1})),
+                )
+            }),
+        )
+        .with_state(calls.clone());
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let (mut drive, _, _dir, _) = setup().await;
+    Arc::get_mut(&mut drive).unwrap().base = format!("http://{}", listener.local_addr().unwrap());
+    tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
+    for error in [Error::Permission, Error::Quota] {
+        assert_eq!(drive.folders(&Context::default()).await.err(), Some(error));
+    }
+    let cancel = tokio_util::sync::CancellationToken::new();
+    let ctx = Context::new(cancel.clone(), move |phase, _, _| {
+        if phase == "retrying" {
+            cancel.cancel();
+        }
+    });
+    let result = tokio::time::timeout(std::time::Duration::from_secs(2), drive.folders(&ctx))
+        .await
+        .unwrap();
+    assert_eq!(result.err(), Some(Error::Cancelled));
+    assert_eq!(calls.load(Ordering::SeqCst), 3);
+}

@@ -17,6 +17,8 @@ pub type Result<T> = std::result::Result<T, Error>;
 pub enum Error {
     #[error("CANCELLED")]
     Cancelled,
+    #[error("TIMEOUT")]
+    Timeout,
     #[error("INVALID_INPUT")]
     Invalid,
     #[error("UNSUPPORTED")]
@@ -85,10 +87,22 @@ impl Capabilities {
     }
 }
 
+/// Physical object atomicity never implies a conditional logical commit.
+#[derive(Clone, Copy, Default, PartialEq, Eq)]
+pub enum WriteGuard {
+    #[default]
+    PreserveBranches,
+    RequireAtomic,
+}
+
+type Progress = dyn Fn(&'static str, u64, Option<u64>) + Send + Sync;
+
 #[derive(Clone)]
 pub struct Context {
     pub cancel: CancellationToken,
-    progress: Arc<dyn Fn(&'static str, u64, Option<u64>) + Send + Sync>,
+    progress: Arc<Progress>,
+    deadline: Option<tokio::time::Instant>,
+    pub guard: WriteGuard,
 }
 
 impl Default for Context {
@@ -105,12 +119,32 @@ impl Context {
         Self {
             cancel,
             progress: Arc::new(report),
+            deadline: None,
+            guard: WriteGuard::default(),
         }
+    }
+
+    pub fn with_deadline(mut self, deadline: tokio::time::Instant) -> Self {
+        self.deadline = Some(deadline);
+        self
+    }
+
+    pub(crate) fn check_append(&self) -> Result<()> {
+        self.check()?;
+        if self.guard == WriteGuard::RequireAtomic {
+            return Err(Error::Unsupported);
+        }
+        Ok(())
     }
 
     pub fn check(&self) -> Result<()> {
         if self.cancel.is_cancelled() {
             Err(Error::Cancelled)
+        } else if self
+            .deadline
+            .is_some_and(|at| at <= tokio::time::Instant::now())
+        {
+            Err(Error::Timeout)
         } else {
             Ok(())
         }
@@ -121,7 +155,19 @@ impl Context {
     }
 
     pub async fn run<T>(&self, future: impl Future<Output = T>) -> Result<T> {
-        tokio::select! {biased; _=self.cancel.cancelled()=>Err(Error::Cancelled), v=future=>Ok(v)}
+        self.check()?;
+        let deadline = async {
+            match self.deadline {
+                Some(at) => tokio::time::sleep_until(at).await,
+                None => std::future::pending().await,
+            }
+        };
+        tokio::select! {
+            biased;
+            _ = self.cancel.cancelled() => Err(Error::Cancelled),
+            _ = deadline => Err(Error::Timeout),
+            value = future => Ok(value),
+        }
     }
 }
 
