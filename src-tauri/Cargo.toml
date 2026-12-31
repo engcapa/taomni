@@ -49,6 +49,7 @@ members = [
     "crates/taomni-pty",
     "crates/taomni-local-servers-engine",
     "crates/taomni-sqlite-snapshot",
+    "crates/taomni-storage",
     "crates/taomni-vnc-api",
     "crates/taomni-vnc-engine",
     "crates/taomni-vnc-key-protocol",
@@ -124,6 +125,7 @@ taomni-plugin-api = { path = "crates/taomni-plugin-api" }
 taomni-plugin-services = { path = "crates/taomni-plugin-services" }
 taomni-plugin-stream = { path = "crates/taomni-plugin-stream" }
 taomni-profile-locks = { path = "crates/taomni-profile-locks" }
+taomni-storage = { path = "crates/taomni-storage" }
 taomni-redirector = { path = "crates/taomni-redirector" }
 taomni-sqlite-snapshot = { path = "crates/taomni-sqlite-snapshot" }
 taomni-capture = { path = "crates/taomni-capture" }
