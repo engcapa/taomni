@@ -1,0 +1,763 @@
+id: TC-AGENT-270
+title: Review a one-time offline Cline ACP session and separate its exit evidence
+description: Exercise the existing Agent catalog with explicit browser examples. Separate configuration, planning, authentication,
+  cancellation and process exit from any provider dispatch.
+modes:
+- browser
+covers:
+- F-WS-6
+fixtures:
+- reset_db
+tags:
+- p0
+- agents
+- regression
+timeout_sec: 210
+steps:
+- open: ${cfg.app.base_url}/?fleetFixture=cline-acp&cline=ok
+- wait_for: '[data-testid="welcome-panel"]'
+- click: '[data-testid="language-switcher"]'
+- click: '[data-testid="language-option-en"]'
+- click: '[data-testid="ribbon-settings"]'
+- fill:
+    selector: '[data-testid="settings-search-input"]'
+    value: vault
+- wait_for: '[data-testid="vault-init-button"]'
+- click: '[data-testid="vault-init-button"]'
+- wait_for: '[data-testid="vault-setup-dialog"]'
+- vault_first_run: qa-cline-check
+- wait_for: '[data-testid="vault-lock-button"]'
+- click: '[data-testid="nav-mode-home"]'
+- click: '[data-testid="home-open-agents"]'
+- wait_for: '[data-testid="fleet-task-item-T-141"]'
+- click: '[data-testid="agents-dispatch-open"]'
+- wait_for: '[data-testid="fleet-new-run-modal"]'
+- click: '[data-testid="fleet-catalog-check"]'
+- wait_for: '[data-testid="fleet-cline-check"]:enabled'
+- assert_text:
+    selector: '[data-testid="fleet-cline-policy"]'
+    contains: No login, network, project, prompt or model access
+- assert_text:
+    selector: '[data-testid="fleet-catalog"]'
+    contains: Not dispatchable
+- assert_not_visible: '[data-testid="fleet-cline-open"]'
+- assert_text:
+    selector: '[data-testid="fleet-cline-example"]'
+    contains: Browser example
+- press:
+    selector: '[data-testid="fleet-cline-check"]'
+    key: Enter
+- wait_for: '[data-testid="fleet-cline-review"]'
+- assert_focus_on: '[data-testid="fleet-cline-cancel"]'
+- assert_text:
+    selector: '[data-testid="fleet-cline-review"]'
+    contains: '@cline/cli-linux-x64 3.0.65'
+- assert_text:
+    selector: '[data-testid="fleet-cline-digest"]'
+    contains: 5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a
+- assert_text:
+    selector: '[data-testid="fleet-cline-status"]'
+    contains: 90 seconds
+- assert_text:
+    selector: '[data-testid="fleet-cline-open"]'
+    contains: Allow one offline session
+- press:
+    selector: '[data-testid="fleet-cline-plan"]'
+    key: Space
+- assert_text:
+    selector: '[data-testid="fleet-cline-open"]'
+    contains: and plan check
+- press:
+    selector: '[data-testid="fleet-cline-cancel"]'
+    key: Enter
+- wait_for: '[data-testid="fleet-cline-check"]:enabled'
+- assert_text:
+    selector: '[data-testid="fleet-cline-status"]'
+    contains: No session was started
+- assert_focus_on: '[data-testid="fleet-cline-check"]'
+- assert_not_visible: '[data-testid="fleet-cline-open"]'
+- press:
+    selector: '[data-testid="fleet-cline-check"]'
+    key: Enter
+- wait_for: '[data-testid="fleet-cline-review"]'
+- assert_text:
+    selector: '[data-testid="fleet-cline-open"]'
+    contains: Allow one offline session
+- press:
+    selector: '[data-testid="fleet-cline-open"]'
+    key: Enter
+- wait_for: '[data-testid="fleet-cline-exit"]'
+- assert_text:
+    selector: '[data-testid="fleet-cline-mode"]'
+    contains: not requested
+- assert_text:
+    selector: '[data-testid="fleet-cline-load"]'
+    contains: No session was reloaded
+- assert_text:
+    selector: '[data-testid="fleet-cline-exit"]'
+    contains: exited normally
+- assert_focus_on: '[data-testid="fleet-cline-check"]'
+- press:
+    selector: '[data-testid="fleet-cline-check"]'
+    key: Enter
+- wait_for: '[data-testid="fleet-cline-review"]'
+- click: '[data-testid="fleet-cline-plan"]'
+- press:
+    selector: '[data-testid="fleet-cline-open"]'
+    key: Enter
+- wait_for: '[data-testid="fleet-cline-exit"]'
+- assert_text:
+    selector: '[data-testid="fleet-cline-mode"]'
+    contains: confirmed plan mode
+- assert_text:
+    selector: '[data-testid="fleet-cline-status"]'
+    contains: Model access remains disabled
+- assert_no_runtime_errors: null
+- open: ${cfg.app.base_url}/?fleetFixture=cline-acp&cline=ack
+- wait_for: '[data-testid="home-open-agents"]'
+- click: '[data-testid="home-open-agents"]'
+- wait_for: '[data-testid="fleet-task-item-T-141"]'
+- click: '[data-testid="agents-dispatch-open"]'
+- wait_for: '[data-testid="fleet-new-run-modal"]'
+- click: '[data-testid="fleet-catalog-check"]'
+- wait_for: '[data-testid="fleet-cline-check"]:enabled'
+- press:
+    selector: '[data-testid="fleet-cline-check"]'
+    key: Enter
+- wait_for: '[data-testid="fleet-cline-review"]'
+- press:
+    selector: '[data-testid="fleet-cline-plan"]'
+    key: Space
+- press:
+    selector: '[data-testid="fleet-cline-open"]'
+    key: Enter
+- wait_for: '[data-testid="fleet-cline-exit"]'
+- assert_text:
+    selector: '[data-testid="fleet-cline-mode"]'
+    contains: active mode was not confirmed
+- assert_no_runtime_errors: null
+- open: ${cfg.app.base_url}/?fleetFixture=cline-acp&cline=cancel
+- wait_for: '[data-testid="home-open-agents"]'
+- click: '[data-testid="home-open-agents"]'
+- wait_for: '[data-testid="fleet-task-item-T-141"]'
+- click: '[data-testid="agents-dispatch-open"]'
+- wait_for: '[data-testid="fleet-new-run-modal"]'
+- click: '[data-testid="fleet-catalog-check"]'
+- wait_for: '[data-testid="fleet-cline-check"]:enabled'
+- press:
+    selector: '[data-testid="fleet-cline-check"]'
+    key: Enter
+- wait_for: '[data-testid="fleet-cline-review"]'
+- click: '[data-testid="fleet-cline-open"]'
+- assert_disabled: '[data-testid="fleet-cline-open"]'
+- assert_attribute:
+    selector: '[data-testid="fleet-cline-open"]'
+    name: aria-busy
+    equals: 'true'
+- assert_disabled: '[data-testid="fleet-cline-check"]'
+- click: '[data-testid="fleet-cline-cancel"]'
+- wait_for: '[data-testid="fleet-cline-exit"]'
+- assert_text:
+    selector: '[data-testid="fleet-cline-status"]'
+    contains: check was cancelled
+- assert_text:
+    selector: '[data-testid="fleet-cline-exit"]'
+    contains: exited normally
+- assert_not_visible: '[data-testid="fleet-cline-mode"]'
+- assert_no_runtime_errors: null
+- open: ${cfg.app.base_url}/?fleetFixture=cline-acp&cline=auth
+- wait_for: '[data-testid="home-open-agents"]'
+- click: '[data-testid="home-open-agents"]'
+- wait_for: '[data-testid="fleet-task-item-T-141"]'
+- click: '[data-testid="agents-dispatch-open"]'
+- wait_for: '[data-testid="fleet-new-run-modal"]'
+- click: '[data-testid="fleet-catalog-check"]'
+- wait_for: '[data-testid="fleet-cline-check"]:enabled'
+- press:
+    selector: '[data-testid="fleet-cline-check"]'
+    key: Enter
+- wait_for: '[data-testid="fleet-cline-review"]'
+- press:
+    selector: '[data-testid="fleet-cline-open"]'
+    key: Enter
+- wait_for: '[data-testid="fleet-cline-exit"]'
+- assert_text:
+    selector: '[data-testid="fleet-cline-status"]'
+    contains: No login was attempted
+- assert_text:
+    selector: '[data-testid="fleet-cline-load"]'
+    contains: not advertised
+- assert_not_visible: '[data-testid="fleet-cline-mode"]'
+- assert_no_runtime_errors: null
+- open: ${cfg.app.base_url}/?fleetFixture=cline-acp&cline=stale
+- wait_for: '[data-testid="home-open-agents"]'
+- click: '[data-testid="home-open-agents"]'
+- wait_for: '[data-testid="fleet-task-item-T-141"]'
+- click: '[data-testid="agents-dispatch-open"]'
+- wait_for: '[data-testid="fleet-new-run-modal"]'
+- click: '[data-testid="fleet-catalog-check"]'
+- wait_for: '[data-testid="fleet-cline-check"]:enabled'
+- press:
+    selector: '[data-testid="fleet-cline-check"]'
+    key: Enter
+- wait_for: '[data-testid="fleet-cline-review"]'
+- click: '[data-testid="fleet-cline-open"]'
+- wait_for: '[data-testid="fleet-cline-check"]:enabled'
+- assert_text:
+    selector: '[data-testid="fleet-cline-status"]'
+    contains: No matching receipt
+- assert_not_visible: '[data-testid="fleet-cline-exit"]'
+- assert_not_visible: '[data-testid="fleet-cline-mode"]'
+- assert_no_runtime_errors: null
+- open: ${cfg.app.base_url}/?fleetFixture=cline-acp&cline=isolation
+- wait_for: '[data-testid="home-open-agents"]'
+- click: '[data-testid="home-open-agents"]'
+- wait_for: '[data-testid="fleet-task-item-T-141"]'
+- click: '[data-testid="agents-dispatch-open"]'
+- wait_for: '[data-testid="fleet-new-run-modal"]'
+- click: '[data-testid="fleet-catalog-check"]'
+- wait_for: '[data-testid="fleet-cline-check"]:enabled'
+- press:
+    selector: '[data-testid="fleet-cline-check"]'
+    key: Enter
+- wait_for: '[data-testid="fleet-cline-review"]'
+- assert_text:
+    selector: '[data-testid="fleet-cline-probe"]'
+    contains: Isolation could not be verified
+- assert_disabled: '[data-testid="fleet-cline-plan"]'
+- assert_disabled: '[data-testid="fleet-cline-open"]'
+- click: '[data-testid="fleet-cline-cancel"]'
+- wait_for: '[data-testid="fleet-cline-check"]:enabled'
+- assert_no_runtime_errors: null
+- open: ${cfg.app.base_url}/?fleetFixture=cline-acp&cline=unknown
+- wait_for: '[data-testid="home-open-agents"]'
+- click: '[data-testid="home-open-agents"]'
+- wait_for: '[data-testid="fleet-task-item-T-141"]'
+- click: '[data-testid="agents-dispatch-open"]'
+- wait_for: '[data-testid="fleet-new-run-modal"]'
+- click: '[data-testid="fleet-catalog-check"]'
+- wait_for: '[data-testid="fleet-cline-check"]:enabled'
+- press:
+    selector: '[data-testid="fleet-cline-check"]'
+    key: Enter
+- wait_for: '[data-testid="fleet-cline-review"]'
+- press:
+    selector: '[data-testid="fleet-cline-open"]'
+    key: Enter
+- wait_for: '[data-testid="fleet-cline-exit"]'
+- assert_text:
+    selector: '[data-testid="fleet-cline-exit"]'
+    contains: No verified exit
+- assert_disabled: '[data-testid="fleet-cline-check"]'
+- assert_not_visible: '[data-testid="fleet-cline-mode"]'
+- click: '[data-testid="fleet-catalog-check"]'
+- assert_not_visible: '[data-testid="fleet-cline-probe"]'
+- click: '[data-testid="fleet-catalog-check"]'
+- wait_for: '[data-testid="fleet-cline-check"]:enabled'
+- press:
+    selector: '[data-testid="fleet-cline-check"]'
+    key: Enter
+- assert_text:
+    selector: '[data-testid="fleet-cline-status"]'
+    contains: Further checks are blocked
+- assert_not_visible: '[data-testid="fleet-cline-open"]'
+- press:
+    selector: '[data-testid="fleet-catalog-check"]'
+    key: Enter
+- assert_not_visible: '[data-testid="fleet-cline-probe"]'
+- assert_focus_on: '[data-testid="fleet-catalog-check"]'
+- assert_disabled: '[data-testid="fleet-new-run-submit"]'
+- assert_no_runtime_errors: null
+verification:
+  review: reviewed
+  requirements:
+  - id: R1
+    requirement: The unlocked main catalog explains what the independent check can do before approval.
+    ui_standard:
+    - UI-CTL-01
+    - UI-BTN-01
+    - UI-FOC-02
+    - UI-PAT-06
+    - UI-I18N-01
+    - UI-A11Y-01
+    actions:
+    - 1
+    - 3
+    - 4
+    - 5
+    - 6
+    - 8
+    - 10
+    - 12
+    - 13
+    - 15
+    - 17
+    checkpoints:
+    - step: 2
+      expectation: The isolated launch has reached the welcome screen.
+    - step: 7
+      expectation: The disposable Vault can be initialized.
+    - step: 9
+      expectation: The first-use dialog is visible.
+    - step: 11
+      expectation: The Vault is unlocked.
+    - step: 14
+      expectation: The original desktop opened Agents.
+    - step: 16
+      expectation: The standard new-run dialog is open.
+    - step: 18
+      expectation: The Cline review belongs to this live main window.
+    - step: 19
+      expectation: The approved offline boundary is visible before inspection.
+    - step: 20
+      expectation: The catalog does not turn the candidate into an enabled agent.
+    - step: 21
+      expectation: The open surface is absent.
+    - step: 22
+      expectation: The example cannot be mistaken for native evidence.
+    results:
+    - 2
+    - 7
+    - 9
+    - 11
+    - 14
+    - 16
+    - 18
+    - 19
+    - 20
+    - 21
+    - 22
+  - id: R2
+    requirement: Review an exact release and digest, check the separate plan opt-in and discard the first approval.
+    ui_standard:
+    - UI-CHK-01
+    - UI-CHK-02
+    - UI-CHK-03
+    - UI-KEY-06
+    - UI-FOC-02
+    - UI-A11Y-02
+    actions:
+    - 23
+    - 30
+    - 32
+    checkpoints:
+    - step: 24
+      expectation: The separately configured executable is available for inspection.
+    - step: 25
+      expectation: Keyboard focus is on the cancel action.
+    - step: 26
+      expectation: The approved package and release are explicit.
+    - step: 27
+      expectation: The complete digest is available for comparison.
+    - step: 28
+      expectation: The review has a short lifetime.
+    - step: 29
+      expectation: The initial action does not include a mode switch.
+    - step: 31
+      expectation: Choosing the checkbox changes the consent text.
+    - step: 33
+      expectation: The cancelled review was released.
+    - step: 34
+      expectation: A discarded approval is distinct from a cancelled process.
+    - step: 35
+      expectation: Keyboard focus is on the check action.
+    - step: 36
+      expectation: The open surface is absent.
+    results:
+    - 24
+    - 25
+    - 26
+    - 27
+    - 28
+    - 29
+    - 31
+    - 33
+    - 34
+    - 35
+    - 36
+  - id: R3
+    requirement: Each fresh consent covers only this session and its chosen mode action.
+    ui_standard:
+    - UI-BTN-02
+    - UI-BTN-04
+    - UI-CHK-01
+    - UI-CHK-03
+    - UI-FOC-02
+    - UI-A11Y-03
+    actions:
+    - 37
+    - 40
+    - 46
+    - 48
+    - 49
+    checkpoints:
+    - step: 38
+      expectation: The separately configured executable is available for inspection.
+    - step: 39
+      expectation: Plan opt-in did not survive dismissal.
+    - step: 41
+      expectation: The response from this operation includes its separate process outcome.
+    - step: 42
+      expectation: A plain approval does not try to change modes.
+    - step: 43
+      expectation: The advertised capability did not reload another session.
+    - step: 44
+      expectation: The example has a separate exit result.
+    - step: 45
+      expectation: Keyboard focus is on the check action.
+    - step: 47
+      expectation: The separately configured executable is available for inspection.
+    - step: 50
+      expectation: The response from this operation includes its separate process outcome.
+    - step: 51
+      expectation: The example received both the response and the matching event.
+    - step: 52
+      expectation: The session result cannot authorize a model request.
+    - step: 53
+      expectation: No unhandled renderer errors occurred.
+    results:
+    - 38
+    - 39
+    - 41
+    - 42
+    - 43
+    - 44
+    - 45
+    - 47
+    - 50
+    - 51
+    - 52
+    - 53
+  - id: R4
+    requirement: Withhold mode confirmation when only an acknowledgement was received.
+    ui_standard:
+    - UI-BTN-04
+    - UI-CHK-01
+    - UI-KEY-06
+    - UI-A11Y-03
+    actions:
+    - 54
+    - 56
+    - 58
+    - 60
+    - 62
+    - 64
+    - 65
+    checkpoints:
+    - step: 55
+      expectation: The disposable home window is ready.
+    - step: 57
+      expectation: The original desktop opened Agents.
+    - step: 59
+      expectation: The standard new-run dialog is open.
+    - step: 61
+      expectation: The Cline review belongs to this live main window.
+    - step: 63
+      expectation: The separately configured executable is available for inspection.
+    - step: 66
+      expectation: The response from this operation includes its separate process outcome.
+    - step: 67
+      expectation: The acknowledgement does not imply a confirmed mode.
+    - step: 68
+      expectation: No unhandled renderer errors occurred.
+    results:
+    - 55
+    - 57
+    - 59
+    - 61
+    - 63
+    - 66
+    - 67
+    - 68
+  - id: R5
+    requirement: Cancel a running operation and wait for its independent final receipt.
+    ui_standard:
+    - UI-BTN-03
+    - UI-BTN-04
+    - UI-FBK-04
+    - UI-FOC-02
+    - UI-A11Y-03
+    actions:
+    - 69
+    - 71
+    - 73
+    - 75
+    - 77
+    - 79
+    - 83
+    checkpoints:
+    - step: 70
+      expectation: The disposable home window is ready.
+    - step: 72
+      expectation: The original desktop opened Agents.
+    - step: 74
+      expectation: The standard new-run dialog is open.
+    - step: 76
+      expectation: The Cline review belongs to this live main window.
+    - step: 78
+      expectation: The separately configured executable is available for inspection.
+    - step: 80
+      expectation: The approved request is not repeatable while running.
+    - step: 81
+      expectation: The original approval button shows that the operation is in progress.
+    - step: 82
+      expectation: No parallel inspection is accepted while a session is open.
+    - step: 84
+      expectation: Cancellation waited for the pending operation to report its exit.
+    - step: 85
+      expectation: Cancellation is visible independently of process exit.
+    - step: 86
+      expectation: The original request reported its final state.
+    - step: 87
+      expectation: The mode surface is absent.
+    - step: 88
+      expectation: No unhandled renderer errors occurred.
+    results:
+    - 70
+    - 72
+    - 74
+    - 76
+    - 78
+    - 80
+    - 81
+    - 82
+    - 84
+    - 85
+    - 86
+    - 87
+    - 88
+  - id: R6
+    requirement: Require separate authentication and withhold stale program receipts.
+    ui_standard:
+    - UI-FBK-03
+    - UI-BTN-04
+    - UI-A11Y-03
+    actions:
+    - 89
+    - 91
+    - 93
+    - 95
+    - 97
+    - 99
+    - 105
+    - 107
+    - 109
+    - 111
+    - 113
+    - 115
+    checkpoints:
+    - step: 90
+      expectation: The disposable home window is ready.
+    - step: 92
+      expectation: The original desktop opened Agents.
+    - step: 94
+      expectation: The standard new-run dialog is open.
+    - step: 96
+      expectation: The Cline review belongs to this live main window.
+    - step: 98
+      expectation: The separately configured executable is available for inspection.
+    - step: 100
+      expectation: The response from this operation includes its separate process outcome.
+    - step: 101
+      expectation: A request for authentication cannot start a login.
+    - step: 102
+      expectation: The peer did not advertise load support.
+    - step: 103
+      expectation: The mode surface is absent.
+    - step: 104
+      expectation: No unhandled renderer errors occurred.
+    - step: 106
+      expectation: The disposable home window is ready.
+    - step: 108
+      expectation: The original desktop opened Agents.
+    - step: 110
+      expectation: The standard new-run dialog is open.
+    - step: 112
+      expectation: The Cline review belongs to this live main window.
+    - step: 114
+      expectation: The separately configured executable is available for inspection.
+    - step: 116
+      expectation: The rejected receipt does not leave the original action busy.
+    - step: 117
+      expectation: A different target cannot publish session evidence.
+    - step: 118
+      expectation: The exit surface is absent.
+    - step: 119
+      expectation: The mode surface is absent.
+    - step: 120
+      expectation: No unhandled renderer errors occurred.
+    results:
+    - 90
+    - 92
+    - 94
+    - 96
+    - 98
+    - 100
+    - 101
+    - 102
+    - 103
+    - 104
+    - 106
+    - 108
+    - 110
+    - 112
+    - 114
+    - 116
+    - 117
+    - 118
+    - 119
+    - 120
+  - id: R7
+    requirement: Show why unavailable isolation prevents any active session.
+    ui_standard:
+    - UI-CHK-05
+    - UI-BTN-04
+    - UI-FBK-03
+    actions:
+    - 121
+    - 123
+    - 125
+    - 127
+    - 129
+    - 134
+    checkpoints:
+    - step: 122
+      expectation: The disposable home window is ready.
+    - step: 124
+      expectation: The original desktop opened Agents.
+    - step: 126
+      expectation: The standard new-run dialog is open.
+    - step: 128
+      expectation: The Cline review belongs to this live main window.
+    - step: 130
+      expectation: The separately configured executable is available for inspection.
+    - step: 131
+      expectation: Host isolation is checked independently of the file digest.
+    - step: 132
+      expectation: Mode selection is unavailable.
+    - step: 133
+      expectation: No process may be started on incomplete host evidence.
+    - step: 135
+      expectation: A read-only review can still be discarded.
+    - step: 136
+      expectation: No unhandled renderer errors occurred.
+    results:
+    - 122
+    - 124
+    - 126
+    - 128
+    - 130
+    - 131
+    - 132
+    - 133
+    - 135
+    - 136
+  - id: R8
+    requirement: An unknown exit blocks repeated checks, including after reopening the catalog.
+    ui_standard:
+    - UI-BTN-04
+    - UI-FBK-03
+    - UI-KEY-01
+    - UI-KEY-06
+    - UI-A11Y-03
+    actions:
+    - 137
+    - 139
+    - 141
+    - 143
+    - 145
+    - 147
+    - 152
+    - 154
+    - 156
+    - 159
+    checkpoints:
+    - step: 138
+      expectation: The disposable home window is ready.
+    - step: 140
+      expectation: The original desktop opened Agents.
+    - step: 142
+      expectation: The standard new-run dialog is open.
+    - step: 144
+      expectation: The Cline review belongs to this live main window.
+    - step: 146
+      expectation: The separately configured executable is available for inspection.
+    - step: 148
+      expectation: The response from this operation includes its separate process outcome.
+    - step: 149
+      expectation: A missing exit proof is explicit.
+    - step: 150
+      expectation: The current session is fenced.
+    - step: 151
+      expectation: The mode surface is absent.
+    - step: 153
+      expectation: The probe surface is absent.
+    - step: 155
+      expectation: Reopening the renderer does not reuse any prior approval.
+    - step: 157
+      expectation: The original unknown exit still fences new sessions.
+    - step: 158
+      expectation: The open surface is absent.
+    - step: 160
+      expectation: The probe surface is absent.
+    - step: 161
+      expectation: Focus remains on the capability control.
+    - step: 162
+      expectation: No valid run or plan has been created.
+    - step: 163
+      expectation: No unhandled renderer errors occurred.
+    results:
+    - 138
+    - 140
+    - 142
+    - 144
+    - 146
+    - 148
+    - 149
+    - 150
+    - 151
+    - 153
+    - 155
+    - 157
+    - 158
+    - 160
+    - 161
+    - 162
+    - 163
+  visual:
+  - check: Inspect the inline approval within an existing dialog
+    method: manual
+    reason: Review English and Chinese, both themes and the 10 and 18 px font-size endpoints. Verify digest wrapping, visible
+      focus, Tab order, Enter, Space and IME preedit in adjacent fields. No new shortcut or menu accelerator is added. Check
+      that held Enter never approves the next action.
+  native:
+  - check: Check an unconfigured real application separately in TC-AGENT-CLINE-01
+    method: external
+    reason: Renderer examples alone cannot verify namespace controls, process output, installed applications or signatures.
+  - check: Measure the pinned real process independently
+    method: external
+    reason: Use a trusted Linux x64 runner with a private native copy of Cline 3.0.65 and an independent digest. Confirm the
+      original binary and exact ACP identity, no home, project, network or credential access, session/new with no MCP servers
+      and a clean exit. Change the file or lock Vault during the exchange. Verify cancellation, unknown exit quarantine and
+      no prompt or model call. Require separate OS and WebView evidence. Verify the new operation stays absent on macOS and
+      Windows.
+ui_standard:
+- UI-A11Y-01
+- UI-A11Y-02
+- UI-A11Y-03
+- UI-BTN-01
+- UI-BTN-02
+- UI-BTN-03
+- UI-BTN-04
+- UI-CHK-01
+- UI-CHK-02
+- UI-CHK-03
+- UI-CHK-05
+- UI-CTL-01
+- UI-FBK-03
+- UI-FBK-04
+- UI-FOC-02
+- UI-I18N-01
+- UI-KEY-01
+- UI-KEY-06
+- UI-PAT-06

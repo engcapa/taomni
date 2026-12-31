@@ -16837,6 +16837,58 @@ controls:
 - id: fleet-automation-close
   selector: '[data-testid="fleet-automation-close"]'
   kind: interactive
+- id: fleet-cline-probe
+  selector: '[data-testid="fleet-cline-probe"]'
+  kind: display
+  optional: true
+- id: fleet-cline-example
+  selector: '[data-testid="fleet-cline-example"]'
+  kind: display
+  optional: true
+- id: fleet-cline-policy
+  selector: '[data-testid="fleet-cline-policy"]'
+  kind: display
+  optional: true
+- id: fleet-cline-check
+  selector: '[data-testid="fleet-cline-check"]'
+  kind: interactive
+  optional: true
+- id: fleet-cline-review
+  selector: '[data-testid="fleet-cline-review"]'
+  kind: display
+  optional: true
+- id: fleet-cline-digest
+  selector: '[data-testid="fleet-cline-digest"]'
+  kind: display
+  optional: true
+- id: fleet-cline-plan
+  selector: '[data-testid="fleet-cline-plan"]'
+  kind: interactive
+  optional: true
+- id: fleet-cline-open
+  selector: '[data-testid="fleet-cline-open"]'
+  kind: interactive
+  optional: true
+- id: fleet-cline-cancel
+  selector: '[data-testid="fleet-cline-cancel"]'
+  kind: interactive
+  optional: true
+- id: fleet-cline-status
+  selector: '[data-testid="fleet-cline-status"]'
+  kind: display
+  optional: true
+- id: fleet-cline-mode
+  selector: '[data-testid="fleet-cline-mode"]'
+  kind: display
+  optional: true
+- id: fleet-cline-load
+  selector: '[data-testid="fleet-cline-load"]'
+  kind: display
+  optional: true
+- id: fleet-cline-exit
+  selector: '[data-testid="fleet-cline-exit"]'
+  kind: display
+  optional: true
 - id: fleet-catalog-check
   selector: '[data-testid="fleet-catalog-check"]'
   kind: interactive
@@ -25090,6 +25142,8 @@ R217–R220 `TC-AGENT-013`、`TC-AGENT-036` 分别登记私有快照替换、中
 R190–R193 `TC-AGENT-013` 关联实际驻留续租和更换登录的配套 CLI 用例。`TC-AGENT-050`、`TC-AGENT-051`、`TC-AGENT-061` 分别要求独立核对双受众、原审批期限和终端撤权。
 
 R815 的 TC-AGENT-035 R12 要求暂停归档来源的计划后首次读取即显示原限额、已付、预留与未知金额。
+
+R1196–R1200 的 TC-AGENT-270 与 TC-AGENT-CLINE-01 覆盖新建运行中的 Cline 离线检查。浏览器核对部署摘要、单次临时会话、计划模式选择、取消、认证拒绝、过期回执和退出不明。Linux x64 原生用例在未登记原生副本时核对拒绝，不依赖本机安装。另需独立可信环境验证 Cline 3.0.65 的真实 ACP 身份、空白会话与进程退出。无模型访问或新增派发权限。
 
 R1191–R1195 的 TC-AGENT-269 覆盖 Windows 安装包 CLI 摘要比对、拒绝错包、独立移除旧快捷命令和重新检查。真实文件句柄、NSIS、MSI 和 Authenticode 状态须另验。
 

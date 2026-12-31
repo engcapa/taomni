@@ -5,6 +5,7 @@ import { validIsolation, type IsolationReport } from "../../lib/orchestration/is
 import { useVaultStore } from "../../stores/vaultStore";
 import { useOrchestrationStore } from "../../stores/orchestrationStore";
 import { Button } from "../ui/Button";
+import { FleetClineProbe } from "./FleetClineProbe";
 
 type Level = "supported" | "unsupported" | "unverified";
 interface Agent {
@@ -17,7 +18,7 @@ interface Agent {
 }
 export function FleetAgentCapabilities({ selected }: { selected: string }) {
   const t = useT();
-  const { generation, connected, windowLabel } = useOrchestrationStore();
+  const { generation, connected, windowLabel, subscriptionId } = useOrchestrationStore();
   const epoch = useVaultStore((s) => s.securityEpoch);
   const locked = useVaultStore((s) => s.requiresUnlock || s.transitionPending || s.state === "locked");
   const [busy, setBusy] = useState(false);
@@ -38,7 +39,7 @@ export function FleetAgentCapabilities({ selected }: { selected: string }) {
     setReport(undefined);
     setError("");
     return () => { version.current++; };
-  }, [generation, connected, windowLabel, epoch, locked]);
+  }, [generation, connected, windowLabel, subscriptionId, epoch, locked]);
   const level = (value: Level) => value === "supported" ? t("orchestration.supported")
     : value === "unsupported" ? t("orchestration.unsupported") : t("orchestration.unverified");
   // Never turn a protocol-support flag, including an old Core's response,
@@ -60,7 +61,8 @@ export function FleetAgentCapabilities({ selected }: { selected: string }) {
       const state = useOrchestrationStore.getState();
       const vault = useVaultStore.getState();
       return version.current === ticket && state.connected && state.generation === generation
-        && state.windowLabel === windowLabel && !vault.requiresUnlock && !vault.transitionPending
+        && state.windowLabel === windowLabel && state.subscriptionId === subscriptionId
+        && !vault.requiresUnlock && !vault.transitionPending
         && vault.state !== "locked" && vault.securityEpoch === epoch;
     };
     setAgents([]);
@@ -118,6 +120,10 @@ export function FleetAgentCapabilities({ selected }: { selected: string }) {
           </div>)}
         </dl>
       </section>}
+      {probe?.platform === "linux-x86_64" && agents.some((agent) => agent.id === "cline"
+        && agent.transport === "pty" && agent.executionBoundary === "not_dispatchable") &&
+        <FleetClineProbe key={selected} isolated={probe.filesystemSandbox === "supported"
+          && probe.networkIsolation === "supported"} />}
       {agents.length > 0 && <ul tabIndex={0} aria-label={t("orchestration.checkCatalog")}
         className="max-h-40 overflow-y-auto rounded border border-[var(--taomni-card-border)]">
         {agents.map((agent) => <li key={agent.id} aria-current={agent.name === selected || undefined}

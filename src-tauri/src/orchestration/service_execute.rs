@@ -144,6 +144,9 @@ impl OrchestrationService {
                 }
             }
         }
+        if request.requests_cline_probe() {
+            return orch::cline_probe::execute(self, principal, request, request_epoch);
+        }
         if request.command == "platform.probe"
             && orch::host_probe::eligible(principal)
             && self.is_primary_writer()

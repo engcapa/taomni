@@ -127,6 +127,8 @@ impl OrchestrationService {
         {
             snapshot.capabilities.push("history.compare".into());
             snapshot.capabilities.push("plugin.calculatorRates".into());
+            #[cfg(all(target_os = "linux", target_arch = "x86_64"))]
+            snapshot.capabilities.push("provider.clineAcpProbe".into());
         }
         #[cfg(unix)]
         if label == "main" && self.is_primary_writer() && !self.read_only && !self.is_vault_locked()
@@ -173,6 +175,7 @@ impl OrchestrationService {
             subs.remove(id);
             drop(subs);
             self.plugin_rates.unsubscribe(id);
+            self.cline_probe.unsubscribe(id);
             true
         } else {
             false
@@ -187,6 +190,7 @@ impl OrchestrationService {
             .unwrap_or(false);
         if removed {
             self.plugin_rates.unsubscribe(subscription_id);
+            self.cline_probe.unsubscribe(subscription_id);
         }
         removed
     }

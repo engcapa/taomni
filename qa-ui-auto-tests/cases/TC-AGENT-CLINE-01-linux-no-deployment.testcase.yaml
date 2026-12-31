@@ -1,0 +1,231 @@
+id: TC-AGENT-CLINE-01
+title: Refuse unconfigured Cline on the Linux desktop
+description: Use a clean Linux x64 QA profile without TAOMNI_ORCH_CLINE_ACP. Exercise real IPC without installing, discovering
+  or launching any Cline executable.
+modes:
+- native
+covers:
+- F-WS-6
+fixtures:
+- reset_db
+tags:
+- p0
+- agents
+- regression
+- native-boundary
+timeout_sec: 210
+steps:
+- open: ${cfg.app.base_url}
+- wait_for: '[data-testid="welcome-panel"]'
+- click: '[data-testid="language-switcher"]'
+- click: '[data-testid="language-option-en"]'
+- click: '[data-testid="ribbon-settings"]'
+- fill:
+    selector: '[data-testid="settings-search-input"]'
+    value: vault
+- wait_for: '[data-testid="vault-init-button"]'
+- click: '[data-testid="vault-init-button"]'
+- wait_for: '[data-testid="vault-setup-dialog"]'
+- vault_first_run: qa-cline-check
+- wait_for: '[data-testid="vault-lock-button"]'
+- click: '[data-testid="nav-mode-home"]'
+- click: '[data-testid="home-open-agents"]'
+- wait_for: '[data-testid="agents-platform-view"]'
+- click: '[data-testid="agents-dispatch-open"]'
+- wait_for: '[data-testid="fleet-new-run-modal"]'
+- click: '[data-testid="fleet-catalog-check"]'
+- wait_for: '[data-testid="fleet-cline-check"]:enabled'
+- assert_text:
+    selector: '[data-testid="fleet-cline-policy"]'
+    contains: No login, network, project, prompt or model access
+- assert_text:
+    selector: '[data-testid="fleet-catalog"]'
+    contains: Not dispatchable
+- assert_not_visible: '[data-testid="fleet-cline-open"]'
+- assert_not_visible: '[data-testid="fleet-cline-example"]'
+- press:
+    selector: '[data-testid="fleet-cline-check"]'
+    key: Enter
+- wait_for: '[data-testid="fleet-cline-check"]:enabled'
+- assert_text:
+    selector: '[data-testid="fleet-cline-status"]'
+    contains: No approved Cline copy is configured
+- assert_text:
+    selector: '[data-testid="fleet-cline-status"]'
+    contains: TAOMNI_ORCH_CLINE_ACP
+- assert_focus_on: '[data-testid="fleet-cline-check"]'
+- assert_not_visible: '[data-testid="fleet-cline-review"]'
+- assert_not_visible: '[data-testid="fleet-cline-open"]'
+- assert_not_visible: '[data-testid="fleet-cline-exit"]'
+- press:
+    selector: '[data-testid="fleet-cline-check"]'
+    key: Space
+- wait_for: '[data-testid="fleet-cline-check"]:enabled'
+- assert_text:
+    selector: '[data-testid="fleet-cline-status"]'
+    contains: No approved Cline copy is configured
+- assert_not_visible: '[data-testid="fleet-cline-open"]'
+- press:
+    selector: '[data-testid="fleet-catalog-check"]'
+    key: Enter
+- assert_not_visible: '[data-testid="fleet-cline-probe"]'
+- assert_focus_on: '[data-testid="fleet-catalog-check"]'
+- assert_disabled: '[data-testid="fleet-new-run-submit"]'
+- assert_no_runtime_errors: null
+verification:
+  review: reviewed
+  requirements:
+  - id: R1
+    requirement: The unlocked main catalog explains what the independent check can do before approval.
+    ui_standard:
+    - UI-CTL-01
+    - UI-BTN-01
+    - UI-FOC-02
+    - UI-PAT-06
+    - UI-I18N-01
+    - UI-A11Y-01
+    actions:
+    - 1
+    - 3
+    - 4
+    - 5
+    - 6
+    - 8
+    - 10
+    - 12
+    - 13
+    - 15
+    - 17
+    checkpoints:
+    - step: 2
+      expectation: The isolated launch has reached the welcome screen.
+    - step: 7
+      expectation: The disposable Vault can be initialized.
+    - step: 9
+      expectation: The first-use dialog is visible.
+    - step: 11
+      expectation: The Vault is unlocked.
+    - step: 14
+      expectation: The original desktop opened Agents.
+    - step: 16
+      expectation: The standard new-run dialog is open.
+    - step: 18
+      expectation: The Cline review belongs to this live main window.
+    - step: 19
+      expectation: The approved offline boundary is visible before inspection.
+    - step: 20
+      expectation: The catalog does not turn the candidate into an enabled agent.
+    - step: 21
+      expectation: The open surface is absent.
+    - step: 22
+      expectation: The example surface is absent.
+    results:
+    - 2
+    - 7
+    - 9
+    - 11
+    - 14
+    - 16
+    - 18
+    - 19
+    - 20
+    - 21
+    - 22
+  - id: R2
+    requirement: Missing deployment configuration must not fall back to a wrapper or any application on PATH.
+    ui_standard:
+    - UI-FBK-03
+    - UI-BTN-04
+    - UI-KEY-06
+    - UI-FOC-02
+    - UI-A11Y-03
+    actions:
+    - 23
+    checkpoints:
+    - step: 24
+      expectation: The non-launching inspection finished.
+    - step: 25
+      expectation: No deployment pin was inferred.
+    - step: 26
+      expectation: The next deployment action is explained.
+    - step: 27
+      expectation: Keyboard focus is on the check action.
+    - step: 28
+      expectation: The review surface is absent.
+    - step: 29
+      expectation: The open surface is absent.
+    - step: 30
+      expectation: The exit surface is absent.
+    results:
+    - 24
+    - 25
+    - 26
+    - 27
+    - 28
+    - 29
+    - 30
+  - id: R3
+    requirement: A retry and a close cannot silently approve a session or alter the empty plan.
+    ui_standard:
+    - UI-FOC-02
+    - UI-BTN-04
+    - UI-KEY-01
+    - UI-KEY-06
+    actions:
+    - 31
+    - 35
+    checkpoints:
+    - step: 32
+      expectation: The second inspection also returned.
+    - step: 33
+      expectation: The missing pin remains a refusal.
+    - step: 34
+      expectation: The open surface is absent.
+    - step: 36
+      expectation: The probe surface is absent.
+    - step: 37
+      expectation: Focus remains on the capability control.
+    - step: 38
+      expectation: No valid run or plan has been created.
+    - step: 39
+      expectation: No unhandled renderer errors occurred.
+    results:
+    - 32
+    - 33
+    - 34
+    - 36
+    - 37
+    - 38
+    - 39
+  visual:
+  - check: Inspect the inline approval within an existing dialog
+    method: manual
+    reason: Review English and Chinese, both themes and the 10 and 18 px font-size endpoints. Verify digest wrapping, visible
+      focus, Tab order, Enter, Space and IME preedit in adjacent fields. No new shortcut or menu accelerator is added. Check
+      that held Enter never approves the next action.
+  native:
+  - check: Verify that the real desktop refuses to infer a trust pin from PATH
+    method: automated
+    reason: Use the reset com.taomni.app.qa Linux x64 profile without TAOMNI_ORCH_CLINE_ACP. No installed Cline, npm, login
+      or external package is required.
+  - check: Measure the pinned real process independently
+    method: external
+    reason: Use a trusted Linux x64 runner with a private native copy of Cline 3.0.65 and an independent digest. Confirm the
+      original binary and exact ACP identity, no home, project, network or credential access, session/new with no MCP servers
+      and a clean exit. Change the file or lock Vault during the exchange. Verify cancellation, unknown exit quarantine and
+      no prompt or model call. Require separate OS and WebView evidence. Verify the new operation stays absent on macOS and
+      Windows.
+native_platforms:
+- Linux
+ui_standard:
+- UI-A11Y-01
+- UI-A11Y-03
+- UI-BTN-01
+- UI-BTN-04
+- UI-CTL-01
+- UI-FBK-03
+- UI-FOC-02
+- UI-I18N-01
+- UI-KEY-01
+- UI-KEY-06
+- UI-PAT-06

@@ -45,6 +45,7 @@ pub(crate) mod cli_history;
 pub mod cli_install;
 #[cfg(all(test, target_os = "linux"))]
 mod cli_test;
+mod cline_probe;
 pub mod codex_actor;
 mod command_authority;
 pub mod contract;

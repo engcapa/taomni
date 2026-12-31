@@ -30,6 +30,7 @@ import { indexFixture } from "./orchestrationIndex";
 import { checkpointFixture } from "./orchestrationCheckpoint";
 import { artifactFixture } from "./orchestrationArtifacts";
 import { resetCheckoutFixture } from "./orchestrationCheckouts";
+import { clineProbeExample, resetClineProbe, withClineProbe } from "./orchestrationClineProbe";
 import { undoExpiryFixture } from "./orchestrationExpiry";
 import { workerFixture } from "./orchestrationWorker";
 import { acpControlFixture, accountCommand, isolationFixture, streamFixture, ptyFixture } from "./orchestrationAccounts";
@@ -54,6 +55,7 @@ export function resetOrchestrationStub(): void {
   resetBudgetRenewalFixture();
   resetRetentionFixture();
   resetCheckoutFixture();
+  resetClineProbe();
   resetCliFixture();
   resetModelFiles();
 }
@@ -73,7 +75,7 @@ export async function invokeOrchestration<T>(cmd: string, args: Record<string, u
     } as T;
   }
   if (cmd === "orchestration_subscribe") {
-    return subscriptionFixture(state, SAMPLE_DIFF_LINES) as T;
+    return withClineProbe(subscriptionFixture(state, SAMPLE_DIFF_LINES)) as T;
   }
   if (cmd === "orchestration_acp_background") {
     return (offlineOutputFixture(args, state) ?? acpControlFixture(args, state.generation)) as T;
@@ -137,6 +139,8 @@ export async function invokeOrchestration<T>(cmd: string, args: Record<string, u
     const now = Date.now();
     if (command === "pr.watch" && params.mode === "checks") return prChecksFixture(params, requestId) as T;
     if (command === "pr.watch" && params.mode === "manual") return refreshFixture(params, requestId) as T;
+    const cline = clineProbeExample(command, params, requestId, state.seq);
+    if (cline) return cline as T;
     const isolation = isolationFixture(command, requestId);
     if (isolation) return isolation as T;
     const automationFixture = handleAutomationFixture(command, params, requestId);

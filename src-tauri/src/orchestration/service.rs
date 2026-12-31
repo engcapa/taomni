@@ -51,6 +51,7 @@ pub struct OrchestrationService {
     pub(super) local_voice: super::local_voice::Manager,
     pub(super) local_workbook: super::local_workbook::Manager,
     pub(super) history_groups: super::history_index::Groups,
+    pub(super) cline_probe: super::cline_probe::Manager,
     pub(super) wsl_inventory: super::wsl_inventory::Manager,
     pub(super) subscription_review: Mutex<Option<super::billing_receipts::entitlement::Ticket>>,
     pub(super) period_scans: super::billing_receipts::entitlement::boundary::period_scan::Manager,
@@ -119,6 +120,7 @@ impl OrchestrationService {
             local_voice: Default::default(),
             local_workbook: Default::default(),
             history_groups: Default::default(),
+            cline_probe: Default::default(),
             wsl_inventory: Default::default(),
             leases: Default::default(),
             store: Mutex::new(store),
@@ -182,6 +184,7 @@ impl OrchestrationService {
             local_voice: Default::default(),
             local_workbook: Default::default(),
             history_groups: Default::default(),
+            cline_probe: Default::default(),
             wsl_inventory: Default::default(),
             leases: Default::default(),
             store: Mutex::new(store),
@@ -242,6 +245,7 @@ impl OrchestrationService {
             local_voice: Default::default(),
             local_workbook: Default::default(),
             history_groups: Default::default(),
+            cline_probe: Default::default(),
             wsl_inventory: Default::default(),
             leases: Default::default(),
             store: Mutex::new(store),
@@ -498,6 +502,7 @@ impl OrchestrationService {
         self.local_voice.revoke();
         self.local_workbook.revoke();
         self.history_groups.revoke();
+        self.cline_probe.revoke();
         if let Ok(mut review) = self.subscription_review.lock() {
             *review = None;
         }
@@ -649,6 +654,7 @@ impl OrchestrationService {
         self.local_voice.revoke();
         self.local_workbook.revoke();
         self.history_groups.revoke();
+        self.cline_probe.revoke();
         if let Ok(mut review) = self.subscription_review.lock() {
             *review = None;
         }

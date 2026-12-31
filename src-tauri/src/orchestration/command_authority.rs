@@ -3,6 +3,10 @@ use super::contract::{ErrorCode, OrchestrationError};
 use super::service::OrchestrationService;
 
 impl super::contract::OrchestrationRequest {
+    pub(super) fn requests_cline_probe(&self) -> bool {
+        self.command == "platform.probe" && self.params.get("clineAcp").is_some()
+    }
+
     pub(super) fn requests_usage_attribution(&self) -> bool {
         self.command == "usage.summary" && self.params.get("dispatchAttribution").is_some()
     }
@@ -17,7 +21,9 @@ impl super::contract::OrchestrationRequest {
     /// dispatch unchanged, including normal status during emergency stops.
     /// Paging a private ledger needs the original unlocked primary writer.
     pub(crate) fn authority_key(&self) -> &str {
-        if self.requests_usage_attribution() {
+        if self.requests_cline_probe() {
+            super::cline_probe::AUTHORITY
+        } else if self.requests_usage_attribution() {
             "usage.review_attribution"
         } else if self.requests_budget_history() {
             "budget.review_history"

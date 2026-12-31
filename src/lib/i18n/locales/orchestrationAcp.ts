@@ -1,4 +1,7 @@
+import { clineProbeEN, clineProbeZHCN } from "./orchestrationClineProbe";
+
 export const acpEN = {
+  ...clineProbeEN,
   claudeResidentTitle: "Claude Code · Approval delivery",
   claudeResidentNote: "Replies go only to the original process and accepted turn. Check task output for tool results. A withdrawn request cannot be reopened.",
   codexResidentTitle: "Codex · Approval delivery",
@@ -94,6 +97,7 @@ export const acpEN = {
 };
 
 export const acpZHCN: typeof acpEN = {
+  ...clineProbeZHCN,
   claudeResidentTitle: "Claude Code · 审批交付",
   claudeResidentNote: "只有原始进程已接收的当前回合可收到回复。工具执行结果请查看任务输出。已撤回的请求不能重新开启。",
   codexResidentTitle: "Codex · 审批交付",
