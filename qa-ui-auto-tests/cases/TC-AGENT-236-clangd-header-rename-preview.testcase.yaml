@@ -16,7 +16,7 @@ tags:
 timeout_sec: 300
 steps:
 - open: ${cfg.app.base_url}/?fleetFixture=language-job&renameHeaders=1&renamePartialSingle=1
-- vault_first_run: qa-agent-236
+- vault_setup_from_settings: qa-agent-236
 - wait_for: '[data-testid="welcome-panel"]'
 - click: '[data-testid="home-open-agents"]'
 - wait_for: '[data-testid="fleet-task-item-T-141"]'

@@ -18,7 +18,7 @@ tags:
 timeout_sec: 310
 steps:
 - open: ${cfg.app.base_url}/?fleetFixture=note-owner&versions=1&versionHistory=1&versionRedo=1
-- vault_first_run: qa-agent-206
+- vault_setup_from_settings: qa-agent-206
 - wait_for: '[data-testid="welcome-panel"]'
 - click: '[data-testid="language-switcher"]'
 - click: '[data-testid="language-option-en"]'

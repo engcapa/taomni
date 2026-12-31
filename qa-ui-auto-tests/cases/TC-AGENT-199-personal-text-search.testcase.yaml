@@ -15,7 +15,7 @@ tags:
 timeout_sec: 230
 steps:
 - open: ${cfg.app.base_url}/?fleetFixture=personal-mail&textSearch=sample
-- vault_first_run: qa-agent-199
+- vault_setup_from_settings: qa-agent-199
 - wait_for: '[data-testid="welcome-panel"]'
 - click: '[data-testid="home-open-agents"]'
 - wait_for: '[data-testid="fleet-personal-open"]'

@@ -14,7 +14,7 @@ tags:
 timeout_sec: 150
 steps:
 - open: ${cfg.app.base_url}/?fleetFixture=local-chat
-- vault_first_run: qa-agent-104
+- vault_setup_from_settings: qa-agent-104
 - wait_for: '[data-testid="welcome-panel"]'
 - click: '[data-testid="home-open-agents"]'
 - wait_for: '[data-testid="fleet-task-item-T-141"]'

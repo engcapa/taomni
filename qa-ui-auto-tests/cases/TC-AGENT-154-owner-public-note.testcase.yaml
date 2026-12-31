@@ -19,7 +19,7 @@ tags:
 timeout_sec: 210
 steps:
 - open: ${cfg.app.base_url}/?fleetFixture=note-owner
-- vault_first_run: qa-agent-154
+- vault_setup_from_settings: qa-agent-154
 - wait_for: '[data-testid="welcome-panel"]'
 - click: '[data-testid="home-open-agents"]'
 - wait_for: '[data-testid="fleet-note-owner-open"]'

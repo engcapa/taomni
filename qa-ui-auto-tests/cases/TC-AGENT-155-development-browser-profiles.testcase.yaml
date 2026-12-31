@@ -15,7 +15,7 @@ tags:
 timeout_sec: 160
 steps:
 - open: ${cfg.app.base_url}/?fleetFixture=dev-profiles
-- vault_first_run: qa-agent-155
+- vault_setup_from_settings: qa-agent-155
 - wait_for: '[data-testid="welcome-panel"]'
 - click: '[data-testid="home-open-agents"]'
 - wait_for: '[data-testid="fleet-dev-open"]'

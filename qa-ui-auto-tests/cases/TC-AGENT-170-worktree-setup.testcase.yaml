@@ -15,7 +15,7 @@ tags:
 timeout_sec: 190
 steps:
 - open: ${cfg.app.base_url}/?fleetFixture=worktree-input&generator=1
-- vault_first_run: qa-agent-170
+- vault_setup_from_settings: qa-agent-170
 - wait_for: '[data-testid="welcome-panel"]'
 - click: '[data-testid="home-open-agents"]'
 - wait_for: '[data-testid="fleet-task-item-T-141"]'

@@ -15,7 +15,7 @@ tags:
 timeout_sec: 150
 steps:
 - open: ${cfg.app.base_url}/?fleetFixture=archived-run&artifacts=1&cleanup=1&retained=1
-- vault_first_run: qa-agent-127
+- vault_setup_from_settings: qa-agent-127
 - wait_for: '[data-testid="welcome-panel"]'
 - click: '[data-testid="home-open-agents"]'
 - wait_for: '[data-testid="fleet-task-item-T-143"]'

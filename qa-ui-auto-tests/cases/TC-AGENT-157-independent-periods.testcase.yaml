@@ -15,7 +15,7 @@ tags:
 timeout_sec: 240
 steps:
 - open: ${cfg.app.base_url}/?fleetFixture=budget-renewal&signedCycle=sources-mismatch&periodWindows=1&localPeriod=1&accountPeriod=1&independentPeriods=1
-- vault_first_run: qa-agent-157
+- vault_setup_from_settings: qa-agent-157
 - wait_for: '[data-testid="welcome-panel"]'
 - click: '[data-testid="home-open-agents"]'
 - wait_for: '[data-testid="fleet-task-item-T-141"]'

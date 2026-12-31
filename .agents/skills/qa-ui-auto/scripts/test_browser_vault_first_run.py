@@ -4,7 +4,7 @@ import unittest
 from unittest.mock import Mock
 
 from qa_ui_auto.steps import StepError
-from qa_ui_auto.steps.app_specific import step_vault_first_run
+from qa_ui_auto.steps.app_specific import step_vault_first_run, step_vault_setup_from_settings
 
 
 class BrowserVaultFirstRunTests(unittest.TestCase):
@@ -53,6 +53,59 @@ class BrowserVaultFirstRunTests(unittest.TestCase):
         nodes["welcome-panel"].first.is_visible.return_value = False
         with self.assertRaisesRegex(StepError, "neither vault dialog nor welcome-panel"):
             step_vault_first_run(ctx, "qa-password")
+
+    def settings_context(self, **options):
+        ctx, nodes = self.context(ready=True, **options)
+        for name in ("ribbon-settings", "settings-search-input", "vault-init-button", "vault-lock-button", "nav-mode-home"):
+            nodes[name] = Mock()
+        return ctx, nodes
+
+    def test_settings_setup_uses_the_master_password_dialog_and_checks_lock_action(self):
+        ctx, nodes = self.settings_context()
+
+        def start(**kwargs):
+            nodes["vault-setup-dialog"].count.return_value = 1
+            nodes["vault-setup-dialog"].first.is_visible.return_value = True
+
+        nodes["vault-init-button"].click.side_effect = start
+        step_vault_setup_from_settings(ctx, "qa-password")
+        nodes["ribbon-settings"].click.assert_called_once_with()
+        nodes["settings-search-input"].fill.assert_called_once_with("vault")
+        nodes["vault-init-button"].click.assert_called_once()
+        nodes["vault-setup-dialog"].wait_for.assert_any_call(state="visible", timeout=10_000)
+        nodes["vault-setup-dialog"].wait_for.assert_any_call(state="hidden", timeout=30_000)
+        fields = nodes["vault-setup-dialog"].locator.return_value
+        self.assertEqual([c.args for c in fields.fill.call_args_list], [("qa-password",)] * 2)
+        fields.click.assert_called_once_with()
+        nodes["vault-lock-button"].wait_for.assert_called_once_with(state="visible", timeout=10_000)
+        nodes["vault-lock-button"].click.assert_not_called()
+        nodes["nav-mode-home"].click.assert_called_once_with()
+        self.assertEqual(nodes["welcome-panel"].wait_for.call_count, 2)
+
+    def test_settings_setup_does_not_enter_a_password_into_a_locked_profile(self):
+        ctx, nodes = self.settings_context(locked=True)
+        with self.assertRaisesRegex(StepError, "locked profile"):
+            step_vault_setup_from_settings(ctx, "qa-password")
+        nodes["ribbon-settings"].click.assert_not_called()
+        nodes["vault-unlock-dialog"].locator.assert_not_called()
+
+    def test_settings_setup_requires_both_the_dialog_and_the_unlocked_result(self):
+        for missing in ("vault-setup-dialog", "vault-lock-button"):
+            with self.subTest(missing=missing):
+                ctx, nodes = self.settings_context(setup=True)
+                nodes[missing].wait_for.side_effect = TimeoutError(missing)
+                with self.assertRaisesRegex(TimeoutError, missing):
+                    step_vault_setup_from_settings(ctx, "qa-password")
+                nodes["nav-mode-home"].click.assert_not_called()
+
+    def test_settings_setup_checks_the_argument_without_touching_the_page_in_dry_run(self):
+        ctx, _ = self.settings_context()
+        ctx.dry_run = True
+        for invalid in ("", "short", None, 12345678):
+            with self.assertRaisesRegex(StepError, "disposable QA password"):
+                step_vault_setup_from_settings(ctx, invalid)
+        step_vault_setup_from_settings(ctx, "qa-password")
+        ctx.page.locator.assert_not_called()
 
     def test_dry_run_does_not_touch_the_page(self):
         ctx, _ = self.context()

@@ -361,6 +361,32 @@ def step_vault_first_run(ctx: StepContext, args: Any) -> None:
     setup.wait_for(state="hidden", timeout=30_000)
 
 
+@verb("vault_setup_from_settings")
+def step_vault_setup_from_settings(ctx: StepContext, args: Any) -> None:
+    """Initialize a fresh browser profile for a workflow requiring an unlocked Vault."""
+    if not isinstance(args, str) or len(args) < 8:
+        raise StepError("vault_setup_from_settings: expected a disposable QA password of at least 8 characters")
+    if ctx.dry_run:
+        return
+    page = ctx.page  # type: ignore[attr-defined]
+
+    def control(name: str):
+        return page.locator(f"[data-testid='{name}']")
+
+    control("welcome-panel").wait_for(state="visible", timeout=20_000)
+    locked = control("vault-unlock-dialog")
+    if locked.count() and locked.first.is_visible():
+        raise StepError("vault_setup_from_settings: expected an empty Vault, found a locked profile")
+    control("ribbon-settings").click()
+    control("settings-search-input").fill("vault")
+    control("vault-init-button").click(timeout=10_000)
+    control("vault-setup-dialog").wait_for(state="visible", timeout=10_000)
+    step_vault_first_run(ctx, args)
+    control("vault-lock-button").wait_for(state="visible", timeout=10_000)
+    control("nav-mode-home").click()
+    control("welcome-panel").wait_for(state="visible", timeout=10_000)
+
+
 @verb("servers_multi_instance_probe")
 def step_servers_multi_instance_probe(ctx: StepContext, args: Any) -> None:
     """Verify Local servers cross-page singleton lock and unload recovery in browser mode."""

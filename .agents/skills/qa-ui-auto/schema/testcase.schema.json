@@ -355,6 +355,18 @@
     }
   },
   "$defs": {
+    "selector_arg": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "selector"
+      ],
+      "properties": {
+        "selector": {
+          "$ref": "#/$defs/selector"
+        }
+      }
+    },
     "module_probe_arg": {
       "type": "object",
       "additionalProperties": false,
@@ -875,28 +887,10 @@
           }
         },
         "native_copy": {
-          "type": "object",
-          "additionalProperties": false,
-          "required": [
-            "selector"
-          ],
-          "properties": {
-            "selector": {
-              "$ref": "#/$defs/selector"
-            }
-          }
+          "$ref": "#/$defs/selector_arg"
         },
         "native_paste": {
-          "type": "object",
-          "additionalProperties": false,
-          "required": [
-            "selector"
-          ],
-          "properties": {
-            "selector": {
-              "$ref": "#/$defs/selector"
-            }
-          }
+          "$ref": "#/$defs/selector_arg"
         },
         "assert_markdown_artifact": {
           "type": "object",
@@ -3307,16 +3301,7 @@
           "$ref": "#/$defs/send_text_via_label_arg"
         },
         "screenshot_reference": {
-          "type": "object",
-          "additionalProperties": false,
-          "required": [
-            "selector"
-          ],
-          "properties": {
-            "selector": {
-              "$ref": "#/$defs/selector"
-            }
-          }
+          "$ref": "#/$defs/selector_arg"
         },
         "assert_screenshot_mask": {
           "type": "object",
@@ -4296,6 +4281,11 @@
             }
           ],
           "description": "Reload the current WebView, preserve its storage, and wait for its new document. Set ready_selector when a specific route must mount."
+        },
+        "vault_setup_from_settings": {
+          "type": "string",
+          "minLength": 8,
+          "description": "Browser only. Initialize an empty disposable Vault through Settings and verify the unlocked state before returning Home."
         },
         "vault_first_run": {
           "type": "string",

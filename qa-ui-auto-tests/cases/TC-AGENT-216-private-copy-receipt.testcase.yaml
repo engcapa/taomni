@@ -16,7 +16,7 @@ tags:
 timeout_sec: 260
 steps:
 - open: ${cfg.app.base_url}/?fleetFixture=archived-run&artifacts=1&cleanup=1&retained=1&retainedTree=1&retainedIndex=1&stageRecovery=1&retainedConflicts=1&conflictRecovery=1&stagePending=1&copyReconciliation=1
-- vault_first_run: qa-agent-216
+- vault_setup_from_settings: qa-agent-216
 - wait_for: '[data-testid="welcome-panel"]'
 - click: '[data-testid="language-switcher"]'
 - click: '[data-testid="language-option-en"]'
