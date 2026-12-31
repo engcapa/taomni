@@ -27,13 +27,13 @@ export function FleetReturningAccounts({ offer, omitted, change, review }: Props
       {t("orchestration.limitedOmitReturn", { provider: row.provider, account: row.accountAlias,
         issuer: row.issuerAlias, amount: usd(row.earlier?.remainingNano ?? row.limitNano) })}
     </label>)}
-    {omitted.length > 0 && <>
-      <p role="status" data-testid="fleet-return-capacity">
-        {t("orchestration.limitedChosenCapacity", { amount: usd(available.toString()) })}
-        {!enough && <> {t("orchestration.limitedChooseMore")}</>}
-      </p>
-      <Button data-testid="fleet-check-returns" disabled={!enough}
-        onClick={() => review(selected)}>{t("orchestration.limitedCheckReturns")}</Button>
-    </>}
+    <p role="status" data-testid="fleet-return-capacity">
+      {t(omitted.length ? "orchestration.limitedChosenCapacity" : "orchestration.limitedFullCapacity", {
+        amount: usd(available.toString()),
+      })}
+      {!enough && <> {t("orchestration.limitedChooseMore")}</>}
+    </p>
+    {omitted.length > 0 && <Button data-testid="fleet-check-returns" disabled={!enough}
+      onClick={() => review(selected)}>{t("orchestration.limitedCheckReturns")}</Button>}
   </fieldset>;
 }

@@ -205,17 +205,25 @@ impl OriginalFunding {
             {
                 count
             }
+            Readmission::Absent(count)
+                if (3..=6).contains(&count) && (1..=6).contains(&self.members.len()) =>
+            {
+                count
+            }
             Readmission::Series(_)
             | Readmission::Window(_)
             | Readmission::Rejoined(_)
-            | Readmission::Repeated(_) => {
+            | Readmission::Repeated(_)
+            | Readmission::Absent(_) => {
                 return Err(reset_required());
             }
             _ => 1,
         };
-        let rejoined = matches!(mode, Readmission::Rejoined(_) | Readmission::Repeated(_));
+        let absent = matches!(mode, Readmission::Absent(_));
+        let rejoined =
+            absent || matches!(mode, Readmission::Rejoined(_) | Readmission::Repeated(_));
         let interval = rejoined || matches!(mode, Readmission::Window(_));
-        let mut returns = Reentries::new(self, matches!(mode, Readmission::Repeated(_)));
+        let mut returns = Reentries::for_review(self, mode);
         let mut periods = Vec::new();
         let mut evidence = Vec::new();
         let mut result = Vec::new();
@@ -231,6 +239,7 @@ impl OriginalFunding {
                     before: prior.members.len(),
                     after: current.members.len(),
                     rejoined: None,
+                    past_returns: None,
                 });
                 // Bind even an approval where nobody left. A subsequent
                 // subset selection must carry the complete original chain.
@@ -259,7 +268,8 @@ impl OriginalFunding {
             predecessor = Some(prior);
         }
         if result.len() + self.members.len() > 7
-            || (mode.grouped() && result.len() < 2)
+            || result.is_empty()
+            || (mode.grouped() && !absent && result.len() < 2)
             || (!mode.grouped() && result.len() != 1)
         {
             return Err(reset_required());
@@ -272,6 +282,9 @@ impl OriginalFunding {
                 return Err(reset_required());
             }
             for row in &mut result {
+                if absent {
+                    returns.restore_candidate(&mut row.member, row.paid_close)?;
+                }
                 row.point.periods = Some(periods.clone());
             }
             Some(hash(&json!(evidence).to_string()))
@@ -323,9 +336,10 @@ impl OriginalFunding {
                 Readmission::Window(_) => "taomni.restricted.readmit-window.v1",
                 Readmission::Rejoined(_) => "taomni.restricted.readmit-rejoined.v1",
                 Readmission::Repeated(_) => "taomni.restricted.readmit-repeated.v1",
+                Readmission::Absent(_) => "taomni.restricted.readmit-absent.v1",
                 _ => return Err(reset_required()),
             };
-            if kind == Retirement::Inactive {
+            if kind == Retirement::Inactive && !matches!(mode, Readmission::Absent(_)) {
                 candidate.restore_inactive(row.paid_close)?;
             }
             let (identity, evidence) = proofs.remove(&candidate.key).ok_or_else(reset_required)?;
@@ -340,7 +354,8 @@ impl OriginalFunding {
             record.source_review = match mode {
                 Readmission::Window(depth)
                 | Readmission::Rejoined(depth)
-                | Readmission::Repeated(depth) => {
+                | Readmission::Repeated(depth)
+                | Readmission::Absent(depth) => {
                     record.reduction = Some(row.point);
                     hash(
                         &json!([

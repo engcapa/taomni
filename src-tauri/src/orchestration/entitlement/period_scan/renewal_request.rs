@@ -74,6 +74,8 @@ pub(in crate::orchestration::billing_receipts::entitlement) enum Operation {
         rejoined_periods: Option<usize>,
         #[serde(default, deserialize_with = "present_reductions")]
         repeated_periods: Option<usize>,
+        #[serde(default, deserialize_with = "present_absent_periods")]
+        absent_periods: Option<usize>,
         run_id: String,
         scope_key: String,
         renewal_review: String,
@@ -187,6 +189,8 @@ pub(in crate::orchestration::billing_receipts::entitlement) enum Operation {
         rejoined_periods: Option<usize>,
         #[serde(default, deserialize_with = "present_reductions")]
         repeated_periods: Option<usize>,
+        #[serde(default, deserialize_with = "present_absent_periods")]
+        absent_periods: Option<usize>,
         consents: Vec<Consent>,
         confirmed: bool,
         restrict_dispatch: bool,
@@ -223,6 +227,18 @@ fn present_reductions<'de, D: serde::Deserializer<'de>>(
     if !(2..=6).contains(&count) {
         return Err(serde::de::Error::custom(
             "expected two to six consecutive decisions",
+        ));
+    }
+    Ok(Some(count))
+}
+
+fn present_absent_periods<'de, D: serde::Deserializer<'de>>(
+    d: D,
+) -> std::result::Result<Option<usize>, D::Error> {
+    let count = usize::deserialize(d)?;
+    if !(3..=6).contains(&count) {
+        return Err(serde::de::Error::custom(
+            "expected three to six renewal approvals",
         ));
     }
     Ok(Some(count))
@@ -351,6 +367,7 @@ impl Operation {
                     Operation::ReadmitGroup {
                         reductions: Some(count),
                         rejoined_periods: None,
+                        absent_periods: None,
                         repeated_periods: None,
                         reviewed_periods: None,
                         ..
@@ -360,6 +377,7 @@ impl Operation {
                     Operation::ReadmitGroup {
                         reductions: None,
                         rejoined_periods: None,
+                        absent_periods: None,
                         repeated_periods: None,
                         reviewed_periods: Some(count),
                         ..
@@ -369,6 +387,7 @@ impl Operation {
                     Operation::ReadmitGroup {
                         reductions: None,
                         rejoined_periods: None,
+                        absent_periods: None,
                         repeated_periods: None,
                         reviewed_periods: None,
                         ..
@@ -377,6 +396,7 @@ impl Operation {
                         reductions: None,
                         reviewed_periods: None,
                         rejoined_periods: Some(count),
+                        absent_periods: None,
                         repeated_periods: None,
                         ..
                     } if (2..=5).contains(previous_accounts) && (2..=6).contains(count) => {
@@ -386,10 +406,21 @@ impl Operation {
                         reductions: None,
                         reviewed_periods: None,
                         rejoined_periods: None,
+                        absent_periods: None,
                         repeated_periods: Some(count),
                         ..
                     } if (2..=5).contains(previous_accounts) && (4..=6).contains(count) => {
                         Readmission::Repeated(*count)
+                    }
+                    Operation::ReadmitGroup {
+                        reductions: None,
+                        reviewed_periods: None,
+                        rejoined_periods: None,
+                        repeated_periods: None,
+                        absent_periods: Some(count),
+                        ..
+                    } if (1..=6).contains(previous_accounts) && (3..=6).contains(count) => {
+                        Readmission::Absent(*count)
                     }
                     Operation::ReadmitInactive { .. } => Readmission::Single(Retirement::Inactive),
                     Operation::ReadmitUnused { .. } => Readmission::Single(Retirement::Unused),
@@ -437,6 +468,7 @@ impl Offer {
             reviewed_periods,
             rejoined_periods,
             repeated_periods,
+            absent_periods,
             ..
         } = op
         else {
@@ -451,6 +483,7 @@ impl Offer {
             && self.returning.reviewed_periods() == *reviewed_periods
             && self.returning.rejoined_periods() == *rejoined_periods
             && self.returning.repeated_periods() == *repeated_periods
+            && self.returning.absent_periods() == *absent_periods
             && retire.is_some() == !self.unused.is_empty()
             && previous_funding.as_ref() == previous.map(|p| &p.review)
             && *previous_accounts == previous.and_then(Previous::group)

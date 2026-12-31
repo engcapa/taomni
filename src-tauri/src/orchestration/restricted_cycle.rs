@@ -34,13 +34,21 @@ pub(in crate::orchestration) enum Readmission {
     Window(usize),
     Rejoined(usize),
     Repeated(usize),
+    // At least one previous return must belong to someone still absent.
+    // A distinct request and receipt may include a single missing person.
+    Absent(usize),
 }
 
 impl Readmission {
     pub(in crate::orchestration) fn grouped(self) -> bool {
         matches!(
             self,
-            Self::Group | Self::Series(_) | Self::Window(_) | Self::Rejoined(_) | Self::Repeated(_)
+            Self::Group
+                | Self::Series(_)
+                | Self::Window(_)
+                | Self::Rejoined(_)
+                | Self::Repeated(_)
+                | Self::Absent(_)
         )
     }
 }

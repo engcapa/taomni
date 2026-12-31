@@ -1,12 +1,14 @@
 import { useLayoutEffect, useRef, useState } from "react";
 import { confirmAppDialog } from "../../lib/appDialogs";
 import { useT } from "../../lib/i18n";
+import { describePriorReturns } from "./returnTimeline";
 import { retiringMember, retirementSummary } from "./retiringMembers";
 import { departures, liveSpentEnds, originalPayers, requiredExits, type IndependentEvidence, type IndependentTarget } from "../../lib/orchestration/independentPeriods";
 import { nanoUsd } from "../../lib/orchestration/nanoUsd";
 import type { PeriodProgress } from "../../lib/orchestration/periodScan";
 import {
-  canReviewReadmission, cancelRestricted, confirmRestricted, inspectRestricted, narrowRestricted, type Rebuild, type RestrictedReview,
+  canReviewReadmission, cancelRestricted, confirmRestricted, inspectRestricted, narrowRestricted, returningAliases,
+  type Rebuild, type RestrictedReview,
 } from "../../lib/orchestration/restrictedRenewal";
 import { FleetReturningAccounts } from "./FleetReturningAccounts";
 import { Button } from "../ui/Button";
@@ -35,10 +37,11 @@ const time = (n: number) => new Date(n).toISOString();
 export function FleetRestrictedRenewal({ subset, voluntary, generation, source, prior, evidence, turns, live, close, onRenewed }: Props) {
   const t = useT();
   const [depth, setDepth] = useState("");
-  const [interval, setIntervalMode] = useState<"strict" | "retained" | "rejoined" | "repeated">("strict");
+  const [interval, setIntervalMode] = useState<"strict" | "retained" | "rejoined" | "repeated" | "absent">("strict");
   const retained = interval === "retained";
   const rejoined = interval === "rejoined";
   const repeated = interval === "repeated";
+  const absent = interval === "absent";
   const [omitted, setOmitted] = useState<string[]>([]);
   const [leaving, setLeaving] = useState<string[]>([]);
   const [amount, setAmount] = useState("");
@@ -81,12 +84,12 @@ export function FleetRestrictedRenewal({ subset, voluntary, generation, source, 
     && (allowExtra || !extras.length));
   const maxReductions = interval !== "strict" ? 6 : 7 - evidence.accounts.length;
   const validDepth = (interval === "strict" && !depth)
-    || (readmit === "group" && (repeated ? /^[4-6]$/ : /^[2-6]$/).test(depth) && Number(depth) <= maxReductions);
+    || (readmit === "group" && (absent ? /^[3-6]$/ : repeated ? /^[4-6]$/ : /^[2-6]$/).test(depth) && Number(depth) <= maxReductions);
   const valid = validDepth && (!readmit || mayReadmit) && selectionReady && !!limitNano && resetAtMs > Date.now() && resetAtMs <= until;
   const deadline = Math.min(until, offer?.expiresAtMs ?? progress?.expiresAtMs ?? Infinity,
     offer?.validUntilMs ?? Infinity, !draft && Number.isSafeInteger(resetAtMs) ? resetAtMs : Infinity);
   const expired = useDeadline(deadline);
-  const choosing = !!review?.selected.readmitGroup && !offer?.parent;
+  const choosing = !!review?.selected.readmitGroup && !!offer && !offer.parent && returningAliases(offer).length > 1;
   const ready = !choosing || omitted.length === 0;
   const approved = ready && agree && offer && offer.consents.every((row) => checked.includes(row.reference));
 
@@ -154,7 +157,8 @@ export function FleetRestrictedRenewal({ subset, voluntary, generation, source, 
       : readmit === "unused" ? { readmitUnused: true as const } : {};
     const selected = { ...source, ...returning, terms: { limitNano, resetAtMs }, turns, evidence,
       ...(readmit === "group" && depth
-        ? repeated ? { repeatedPeriods: Number(depth) }
+        ? absent ? { absentPeriods: Number(depth) }
+          : repeated ? { repeatedPeriods: Number(depth) }
           : rejoined ? { rejoinedPeriods: Number(depth) }
           : retained ? { reviewedPeriods: Number(depth) } : { reductions: Number(depth) }
         : {}),
@@ -291,19 +295,7 @@ export function FleetRestrictedRenewal({ subset, voluntary, generation, source, 
   const optionalSummary = optional.length ? t("orchestration.paidVoluntarySummary", {
     count: optional.length, accounts: optional.join(", "),
   }) : "";
-  const timeline = offer?.consents.flatMap((item) =>
-    item.type === "readmit" || item.type === "readmitInactive" ? [item.original.reduction?.periods] : [])[0];
-  const series = timeline ? timeline.map((step, index) =>
-    t(step.rejoined ? "orchestration.limitedRejoinedChange"
-      : step.after === step.before ? "orchestration.limitedPeriodSame" : "orchestration.limitedPeriodChange", {
-      step: index + 1, close: time(step.closedAtMs), approved: time(step.approvedAtMs),
-      before: step.before, after: step.after,
-      accounts: step.rejoined?.map((row) => t("orchestration.limitedRejoinedMember", {
-        name: row.accountAlias, step: row.leftStepsBack,
-      })).join(", ") ?? "",
-    })).join(" ") : review?.selected.reductions ? t("orchestration.limitedReductionSummary", {
-    count: review.selected.reductions,
-  }) : "";
+  const series = describePriorReturns(t, review?.selected, offer);
   const omittedSummary = offer?.parent
     ? t("orchestration.limitedOmitted", { accounts: omitted.join(", ") }) : "";
   const summary = offer ? t("orchestration.limitedTotal", {
@@ -401,7 +393,7 @@ export function FleetRestrictedRenewal({ subset, voluntary, generation, source, 
       </label>}
       {mayReadmit && evidence.accounts.length <= 5 && <label className="flex items-start gap-2">
         <input type="checkbox" className="taomni-checkbox" data-testid="fleet-limited-readmit-group"
-          disabled={!!readmit && readmit !== "group"} checked={readmit === "group"}
+          disabled={!!readmit && (readmit !== "group" || absent)} checked={readmit === "group" && !absent}
           onChange={(e) => {
             setDepth("");
             setIntervalMode("strict");
@@ -409,26 +401,39 @@ export function FleetRestrictedRenewal({ subset, voluntary, generation, source, 
           }} />
         <span>{t("orchestration.limitedReadmitGroup")}</span>
       </label>}
-      {readmit === "group" && <label className="flex min-h-6 items-start gap-2">
+      {mayReadmit && <label className="flex min-h-6 items-start gap-2">
+        <input type="checkbox" className="taomni-checkbox" data-testid="fleet-return-absent"
+          disabled={!!readmit && !absent} checked={absent}
+          onChange={(e) => {
+            setDepth("");
+            setIntervalMode(e.target.checked ? "absent" : "strict");
+            setReadmit(e.target.checked ? "group" : undefined);
+          }} />
+        <span>{t("orchestration.limitedAbsentChoice")}</span>
+      </label>}
+      {readmit === "group" && !absent && <label className="flex min-h-6 items-start gap-2">
         <input type="checkbox" className="taomni-checkbox" data-testid="fleet-return-retained" checked={retained}
           onChange={(e) => { setIntervalMode(e.target.checked ? "retained" : "strict"); setDepth(""); }} />
         <span>{t("orchestration.limitedPeriodChoice")}</span>
       </label>}
-      {readmit === "group" && evidence.accounts.length > 1 && <label className="flex min-h-6 items-start gap-2">
+      {readmit === "group" && !absent && evidence.accounts.length > 1 && <label className="flex min-h-6 items-start gap-2">
         <input type="checkbox" className="taomni-checkbox" data-testid="fleet-return-rejoined" checked={rejoined}
           onChange={(e) => { setIntervalMode(e.target.checked ? "rejoined" : "strict"); setDepth(""); }} />
         <span>{t("orchestration.limitedRejoinedChoice")}</span>
       </label>}
-      {readmit === "group" && evidence.accounts.length > 1 && <label className="flex min-h-6 items-start gap-2">
+      {readmit === "group" && !absent && evidence.accounts.length > 1 && <label className="flex min-h-6 items-start gap-2">
         <input type="checkbox" className="taomni-checkbox" data-testid="fleet-return-repeated" checked={repeated}
           onChange={(e) => { setIntervalMode(e.target.checked ? "repeated" : "strict"); setDepth(""); }} />
         <span>{t("orchestration.limitedRepeatedChoice")}</span>
       </label>}
       {readmit === "group" && <label className="block">
-        {t(repeated ? "orchestration.limitedRepeatedDepth" : rejoined ? "orchestration.limitedRejoinedDepth" : retained ? "orchestration.limitedPeriodDepth" : "orchestration.limitedReductionDepth", { max: maxReductions })}
+        {t(absent ? "orchestration.limitedAbsentDepth" : repeated ? "orchestration.limitedRepeatedDepth"
+          : rejoined ? "orchestration.limitedRejoinedDepth" : retained ? "orchestration.limitedPeriodDepth"
+          : "orchestration.limitedReductionDepth", { max: maxReductions })}
         <input data-testid="fleet-return-depth" inputMode="numeric" className="taomni-input w-full"
           autoComplete="off" spellCheck={false} aria-invalid={!validDepth} value={depth} onChange={(e) => setDepth(e.target.value)} />
-        {!validDepth && <span role="alert">{t(repeated ? "orchestration.limitedRepeatedInvalid" : interval !== "strict" ? "orchestration.limitedPeriodInvalid"
+        {!validDepth && <span role="alert">{t(absent ? "orchestration.limitedAbsentInvalid"
+          : repeated ? "orchestration.limitedRepeatedInvalid" : interval !== "strict" ? "orchestration.limitedPeriodInvalid"
           : "orchestration.limitedReductionInvalid", { max: maxReductions })}</span>}
       </label>}
       <p data-testid="fleet-limited-hint">{t("orchestration.limitedHint", { time: time(until) })}</p>

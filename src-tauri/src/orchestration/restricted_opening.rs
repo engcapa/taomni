@@ -305,6 +305,23 @@ impl Member {
         Ok(())
     }
 
+    /// Only the full departure / return history may reuse a carried debit.
+    /// The caller must still match the earlier return to an older departure
+    /// of this same member, down to the exact recorded payment boundary.
+    pub(super) fn restore_from_history(&mut self, paid: i64) -> Result<bool> {
+        if self
+            .opening
+            .as_ref()
+            .is_some_and(|old| old.last_paid_close.is_some())
+        {
+            self.capacity()?;
+            self.check_paid_close(paid)?;
+            return Ok(true);
+        }
+        self.restore_inactive(paid)?;
+        Ok(false)
+    }
+
     pub(super) fn check_paid_close(&self, previous: i64) -> Result<()> {
         if let Some(opening) = &self.opening {
             opening.settlement_close(previous)?;

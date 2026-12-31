@@ -2,6 +2,8 @@
 //! the next period. B alone is approved to return and pays again.
 use super::*;
 
+#[path = "subscription_absent_returns_tests.rs"]
+mod absent;
 #[path = "subscription_repeated_tests.rs"]
 mod repeated;
 use crate::orchestration::budget_cycles::restricted::Readmission;

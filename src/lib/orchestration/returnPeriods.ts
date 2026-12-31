@@ -2,16 +2,25 @@ import { fields } from "./workerOperation";
 
 type Dates = { closedAtMs: number; approvedAtMs: number };
 type Reentry = { accountAlias: string; leftStepsBack: number };
-type Membership = Dates & { before: number; after: number; rejoined?: Reentry[] };
+type PastReturn = Reentry & { latestExit?: number };
+type Membership = Dates & { before: number; after: number; rejoined?: Reentry[]; pastReturns?: PastReturn[] };
 export type ReductionPoint = Dates & { stepsBack: number; periods?: Membership[] };
-export type ReturnDepth = { reductions?: number; reviewedPeriods?: number; rejoinedPeriods?: number; repeatedPeriods?: number };
+export type ReturnDepth = {
+  reductions?: number; reviewedPeriods?: number; rejoinedPeriods?: number; repeatedPeriods?: number; absentPeriods?: number;
+};
 
 export function validDepth(selection: ReturnDepth & { readmitGroup?: true }, active: number) {
   const strict = Object.hasOwn(selection, "reductions");
   const window = Object.hasOwn(selection, "reviewedPeriods");
   const rejoined = Object.hasOwn(selection, "rejoinedPeriods");
   const repeated = Object.hasOwn(selection, "repeatedPeriods");
-  if (Number(strict) + Number(window) + Number(rejoined) + Number(repeated) > 1) return false;
+  const absent = Object.hasOwn(selection, "absentPeriods");
+  if (Number(strict) + Number(window) + Number(rejoined) + Number(repeated) + Number(absent) > 1) return false;
+  if (absent) {
+    const depth = selection.absentPeriods;
+    return selection.readmitGroup === true && Number.isInteger(active) && active >= 1 && active <= 6
+      && typeof depth === "number" && Number.isInteger(depth) && depth >= 3 && depth <= 6;
+  }
   if (!strict && !window && !rejoined && !repeated) return true;
   if ((rejoined || repeated) && (active < 2 || active > 5)) return false;
   const count = strict ? selection.reductions : window ? selection.reviewedPeriods
@@ -20,7 +29,8 @@ export function validDepth(selection: ReturnDepth & { readmitGroup?: true }, act
     && count >= (repeated ? 4 : 2) && count <= (strict ? 7 - active : 6);
 }
 
-export function depthFields({ reductions, reviewedPeriods, rejoinedPeriods, repeatedPeriods }: ReturnDepth) {
+export function depthFields({ reductions, reviewedPeriods, rejoinedPeriods, repeatedPeriods, absentPeriods }: ReturnDepth) {
+  if (absentPeriods) return { absentPeriods };
   if (repeatedPeriods) return { repeatedPeriods };
   if (rejoinedPeriods) return { rejoinedPeriods };
   if (reviewedPeriods) return { reviewedPeriods };
@@ -47,6 +57,79 @@ function samePeriod(a: Membership, b: Membership) {
   });
 }
 
+// The renderer receives aliases only after Core has authenticated the whole
+// group. Walk from today's roster, adding each missing member at their latest
+// departure. Earlier gaps may only refer to an alias then in that roster.
+function validAbsentHistory(
+  depth: number,
+  closing: number,
+  current: number,
+  points: readonly ReductionPoint[],
+  active: readonly string[],
+  missing: readonly string[],
+) {
+  const members = new Set(active);
+  const periods = points[0]?.periods;
+  if (members.size !== current || active.length !== current || !points.length
+    || missing.length !== points.length || current + points.length > 7
+    || ![...active, ...missing].every((alias) => typeof alias === "string" && /^[0-9a-f]{16}$/.test(alias))
+    || !Array.isArray(periods) || periods.length !== depth) return false;
+  const latest = new Map<string, number>();
+  const exits: string[][] = Array.from({ length: depth + 1 }, () => []);
+  for (const [index, point] of points.entries()) {
+    const name = missing[index];
+    if (!fields(point, 4) || !Number.isInteger(point.stepsBack) || point.stepsBack < 1 || point.stepsBack > depth
+      || members.has(name) || (index > 0 && name <= missing[index - 1])
+      || !periods[point.stepsBack - 1] || !sameDates(point, periods[point.stepsBack - 1])
+      || !Array.isArray(point.periods) || point.periods.length !== depth) return false;
+    latest.set(name, point.stepsBack);
+    exits[point.stepsBack].push(name);
+  }
+  let found = false;
+  for (let n = 1; n <= depth; n++) {
+    const step = periods[n - 1];
+    if (!step || !validDates(step, closing) || step.after !== members.size || Object.hasOwn(step, "rejoined")) return false;
+    const returns = step.pastReturns;
+    if (Object.hasOwn(step, "pastReturns")) {
+      if (exits[n].length || !Array.isArray(returns) || !returns.length || returns.length >= members.size) return false;
+      let previous = "";
+      for (const row of returns) {
+        if (!row || row.accountAlias <= previous || !members.delete(row.accountAlias)
+          || !Number.isInteger(row.leftStepsBack) || row.leftStepsBack <= n || row.leftStepsBack > depth) return false;
+        const last = latest.get(row.accountAlias);
+        if (!fields(row, last === undefined ? 2 : 3) || Object.hasOwn(row, "latestExit") !== (last !== undefined)
+          || row.latestExit !== last || (last !== undefined && last >= n)) return false;
+        if (last !== undefined) found = true;
+        exits[row.leftStepsBack].push(row.accountAlias);
+        previous = row.accountAlias;
+      }
+    } else {
+      for (const name of exits[n]) {
+        if (members.has(name)) return false;
+        members.add(name);
+      }
+    }
+    if (step.before !== members.size || !points.every((point) => samePastPeriod(point.periods![n - 1], step))) return false;
+    closing = step.closedAtMs;
+  }
+  return found && members.size === current + points.length;
+}
+
+function samePastPeriod(a: Membership, b: Membership) {
+  const rows = b.pastReturns;
+  if (!fields(a, rows ? 5 : 4) || !sameDates(a, b) || a.before !== b.before || a.after !== b.after
+    || Object.hasOwn(a, "pastReturns") !== !!rows) return false;
+  if (!rows) return true;
+  const other = a.pastReturns;
+  return Array.isArray(other) && rows.length === other.length && rows.every((entry, index) => {
+    const row = other[index];
+    return fields(row, entry.latestExit === undefined ? 2 : 3)
+      && Object.hasOwn(row, "latestExit") === Object.hasOwn(entry, "latestExit")
+      && entry.accountAlias === row.accountAlias && entry.leftStepsBack === row.leftStepsBack
+      && entry.latestExit === row.latestExit;
+  });
+}
+
 // Validate the complete offer before allowing the owner to select a subset.
 // Every omitted member must still be represented in the original history.
 export function validReturnHistory(
@@ -55,7 +138,12 @@ export function validReturnHistory(
   current: number,
   points: readonly ReductionPoint[],
   activeAliases: readonly string[] = [],
+  missingAliases: readonly string[] = [],
 ) {
+  if (Object.hasOwn(mode, "absentPeriods")) {
+    return validDepth({ ...mode, readmitGroup: true }, current) && mode.absentPeriods !== undefined
+      && validAbsentHistory(mode.absentPeriods, closing, current, points, activeAliases, missingAliases);
+  }
   const depth = mode.reductions ?? mode.reviewedPeriods ?? mode.rejoinedPeriods ?? mode.repeatedPeriods;
   if (!depth) return points.length === 0;
   if (!validDepth({ ...mode, readmitGroup: true }, current)

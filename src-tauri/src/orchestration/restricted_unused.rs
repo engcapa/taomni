@@ -82,6 +82,14 @@ struct MembershipStep {
         deserialize_with = "present_reentries"
     )]
     rejoined: Option<Vec<Reentry>>,
+    // Separate projection. A current-only client must never treat a
+    // formerly readmitted candidate as a current contributor.
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "present_past_returns"
+    )]
+    past_returns: Option<Vec<PastReturn>>,
 }
 
 #[derive(Clone, Deserialize, Serialize, PartialEq, Eq)]
@@ -89,6 +97,50 @@ struct MembershipStep {
 struct Reentry {
     account_alias: String,
     left_steps_back: usize,
+}
+
+#[derive(Clone, Deserialize, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct PastReturn {
+    account_alias: String,
+    left_steps_back: usize,
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "present_latest_exit"
+    )]
+    latest_exit: Option<usize>,
+}
+
+fn present_latest_exit<'de, D: serde::Deserializer<'de>>(
+    d: D,
+) -> std::result::Result<Option<usize>, D::Error> {
+    let step = usize::deserialize(d)?;
+    if !(1..=4).contains(&step) {
+        return Err(serde::de::Error::custom(
+            "invalid last departure in six renewals",
+        ));
+    }
+    Ok(Some(step))
+}
+
+fn present_past_returns<'de, D: serde::Deserializer<'de>>(
+    d: D,
+) -> std::result::Result<Option<Vec<PastReturn>>, D::Error> {
+    let entries = Vec::<PastReturn>::deserialize(d)?;
+    if !(1..=6).contains(&entries.len())
+        || entries.iter().any(|e| {
+            !(2..=6).contains(&e.left_steps_back)
+                || e.latest_exit
+                    .is_some_and(|last| last + 1 >= e.left_steps_back)
+        })
+        || entries
+            .windows(2)
+            .any(|pair| pair[0].account_alias >= pair[1].account_alias)
+    {
+        return Err(serde::de::Error::custom("invalid ordered payer returns"));
+    }
+    Ok(Some(entries))
 }
 
 fn present_reentries<'de, D: serde::Deserializer<'de>>(

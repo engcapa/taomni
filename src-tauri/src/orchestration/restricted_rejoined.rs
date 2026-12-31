@@ -7,12 +7,17 @@ struct Gap {
     restored: Member,
     joined: usize,
     left: Option<usize>,
+    inherited: bool,
 }
 
 pub(super) struct Reentries {
     active: BTreeSet<String>,
     gaps: BTreeMap<String, Vec<Gap>>,
     repeated: bool,
+    // The first removal seen on a backwards walk is today's only
+    // candidate. Earlier removals must close a matching historical gap.
+    latest: BTreeMap<String, usize>,
+    absent: bool,
 }
 
 impl Reentries {
@@ -21,12 +26,21 @@ impl Reentries {
             active: group.members.iter().map(|m| m.key.clone()).collect(),
             gaps: BTreeMap::new(),
             repeated,
+            latest: BTreeMap::new(),
+            absent: false,
         }
     }
 
+    pub(super) fn for_review(group: &OriginalFunding, mode: Readmission) -> Self {
+        let absent = matches!(mode, Readmission::Absent(_));
+        let mut state = Self::new(group, absent || matches!(mode, Readmission::Repeated(_)));
+        state.absent = absent;
+        state
+    }
+
     /// A change can restore known accounts or remove members, never swap them.
-    /// Only contributors still in the current group may have been readmitted.
-    /// Repeated disappearance of a single contributor requires its own review.
+    /// Older choices still require current membership. The separate history
+    /// also accepts a proven, strictly later departure in this same window.
     pub(super) fn observe(
         &mut self,
         added: Vec<Member>,
@@ -34,11 +48,28 @@ impl Reentries {
         steps_back: usize,
         paid_close: i64,
     ) -> Result<Vec<Member>> {
+        self.observe_history(added, removed, steps_back, paid_close, self.absent)
+    }
+
+    fn observe_history(
+        &mut self,
+        added: Vec<Member>,
+        removed: Vec<Member>,
+        steps_back: usize,
+        paid_close: i64,
+        check_inherited: bool,
+    ) -> Result<Vec<Member>> {
         if !added.is_empty() && !removed.is_empty() {
             return Err(reset_required());
         }
         for member in added {
-            if !self.active.contains(&member.key) {
+            if !self.active.contains(&member.key)
+                && (!self.absent
+                    || self
+                        .latest
+                        .get(&member.key)
+                        .is_none_or(|exit| *exit >= steps_back))
+            {
                 return Err(reset_required());
             }
             // Going backwards, a second return has to precede the exit
@@ -54,11 +85,15 @@ impl Reentries {
                 restored: member,
                 joined: steps_back,
                 left: None,
+                inherited: false,
             });
         }
         let mut missing = Vec::new();
         for mut member in removed {
-            if !self.active.contains(&member.key) {
+            if !self.active.contains(&member.key) && !self.latest.contains_key(&member.key) {
+                if self.absent {
+                    self.latest.insert(member.key.clone(), steps_back);
+                }
                 missing.push(member);
                 continue;
             }
@@ -71,7 +106,11 @@ impl Reentries {
                 return Err(reset_required());
             }
             if member.opening.is_some() {
-                member.restore_inactive(paid_close)?;
+                if check_inherited {
+                    gap.inherited = member.restore_from_history(paid_close)?;
+                } else {
+                    member.restore_inactive(paid_close)?;
+                }
             }
             // Member equality covers the original verified login, its account
             // policy, signed ceiling and the entire opening payment ancestry.
@@ -95,7 +134,10 @@ impl Reentries {
         steps_back: usize,
         paid_close: i64,
     ) -> Result<Vec<Member>> {
-        let departed = self.observe(added, removed, steps_back, paid_close)?;
+        // A matched gap may carry an earlier debit through a return with
+        // no intervening payment. complete() still requires its original
+        // non-carried exit. This path cannot propose any future member.
+        let departed = self.observe_history(added, removed, steps_back, paid_close, true)?;
         self.active
             .extend(departed.iter().map(|member| member.key.clone()));
         if self.active.len() > 7 {
@@ -105,7 +147,22 @@ impl Reentries {
     }
 
     pub(super) fn complete(&self) -> bool {
-        self.gaps.values().flatten().all(|gap| gap.left.is_some())
+        self.gaps.values().all(|episodes| {
+            episodes.iter().all(|gap| gap.left.is_some())
+                && episodes.last().is_some_and(|oldest| !oldest.inherited)
+        })
+    }
+
+    pub(super) fn restore_candidate(&self, candidate: &mut Member, paid_close: i64) -> Result<()> {
+        // The latest departure can itself carry an opening from the last
+        // return. The intervening paid ancestry is checked by predecessor().
+        if candidate.opening.is_some()
+            && candidate.restore_from_history(paid_close)?
+            && !self.gaps.contains_key(&candidate.key)
+        {
+            return Err(reset_required());
+        }
+        Ok(())
     }
 
     pub(super) fn describe(
@@ -116,7 +173,12 @@ impl Reentries {
         periods: &mut [MembershipStep],
     ) -> Result<()> {
         let has_repeat = self.gaps.values().any(|entries| entries.len() > 1);
-        if self.gaps.is_empty() || !self.complete() || has_repeat != self.repeated {
+        let missing_returned = self.gaps.keys().any(|key| self.latest.contains_key(key));
+        if self.gaps.is_empty()
+            || !self.complete()
+            || (self.absent && !missing_returned)
+            || (!self.absent && has_repeat != self.repeated)
+        {
             return Err(reset_required());
         }
         let keys = self
@@ -134,13 +196,30 @@ impl Reentries {
             }
             for gap in episodes {
                 let step = periods.get_mut(gap.joined - 1).ok_or_else(reset_required)?;
-                step.rejoined.get_or_insert_with(Vec::new).push(Reentry {
-                    account_alias: account_alias.clone(),
-                    left_steps_back: gap.left.ok_or_else(reset_required)?,
-                });
+                let left_steps_back = gap.left.ok_or_else(reset_required)?;
+                if self.absent {
+                    step.past_returns
+                        .get_or_insert_with(Vec::new)
+                        .push(PastReturn {
+                            account_alias: account_alias.clone(),
+                            left_steps_back,
+                            latest_exit: self.latest.get(key).copied(),
+                        });
+                } else {
+                    step.rejoined.get_or_insert_with(Vec::new).push(Reentry {
+                        account_alias: account_alias.clone(),
+                        left_steps_back,
+                    });
+                }
             }
         }
         for period in periods {
+            if let Some(ref mut accounts) = period.past_returns {
+                if !self.absent || period.before + accounts.len() != period.after {
+                    return Err(reset_required());
+                }
+                accounts.sort_by(|a, b| a.account_alias.cmp(&b.account_alias));
+            }
             if let Some(ref mut accounts) = period.rejoined {
                 if period.before + accounts.len() != period.after {
                     return Err(reset_required());
