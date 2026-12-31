@@ -60,6 +60,9 @@ def review(report, mode, index, source, tree):
             and report["whitePixels"] == 400000 and frame["sha256"] == WHITE, "wrong frame or display")
     before = report["before"]
     role_proof.startup_tree(report, before["roles"])
+    polls = report["rosterPolls"]
+    require(len(polls) == 6 and all(type(n) is int and (9 if i == 0 else 3) <= n <= 40
+                                   for i, n in enumerate(polls)), "missing readiness evidence")
     floor = report["baselineFilters"]
     browser, = [r for r in before["roles"] if r["role"] == "browser"]
     pid = browser["pid"]

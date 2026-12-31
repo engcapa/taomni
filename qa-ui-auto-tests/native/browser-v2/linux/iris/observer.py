@@ -92,6 +92,7 @@ def exchange(stream, child, baseline, channels, report, version, forward):
 
     def census(stage):
         retired = stage != "before"
+        report.setdefault("rosterPolls", []).append(role_proof.settle(report["startupTree"], not retired))
         sample = sandbox.observe(baseline, channels, "direct", membership, retired=retired)
         if stage == "resize":
             report["samples"].append(sample)

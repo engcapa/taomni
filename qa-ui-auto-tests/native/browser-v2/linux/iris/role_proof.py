@@ -7,6 +7,8 @@ Never interpret an opaque title as a kernel-verified broker identity.
 from __future__ import annotations
 
 from collections import Counter
+from itertools import islice
+import os
 import time
 
 import broker_scope
@@ -152,6 +154,38 @@ def await_tree(read, report):
         seen = current
         time.sleep(.08)
     raise ValueError("incomplete startup process tree")
+
+
+def roster(tree):
+    """Read only membership for scheduling. Never substitute this for a role census."""
+    live = sandbox.processes()
+    require(sorted([pid, *v[:2]] for pid, v in live.items()) == tree
+            and all(v[2] not in ("Z", "X") for v in live.values()), "changed tree while settling")
+    result = []
+    for pid, _, _ in tree:
+        for kind, limit in (("task", thread_evidence.LIMIT), ("fd", control_channels.MAX_HANDLES)):
+            with os.scandir(sandbox.PROC / str(pid) / kind) as entries:
+                names = sorted(item.name for item in islice(entries, limit + 1))
+            require(0 < len(names) <= limit and all(name.isdecimal() for name in names), "invalid roster")
+            result.append(names)
+    return result
+
+
+def settle(tree, startup):
+    # The first internal paint can precede GPU worker creation. Watch the
+    # task/fd rosters before starting ONE full observation. Never retry a
+    # failed lookup, replace a rejected census, or pause a running process.
+    required = 9 if startup else 3
+    previous = None
+    consecutive = 0
+    for count in range(1, 41):
+        current = roster(tree)
+        consecutive = consecutive + 1 if current == previous else 1
+        if consecutive == required:
+            return count
+        previous = current
+        time.sleep(.05)
+    raise ValueError("unstable task or descriptor roster")
 
 
 def startup_tree(report, rows):

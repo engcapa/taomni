@@ -61,6 +61,21 @@ class Roles(unittest.TestCase):
         with self.assertRaises(ValueError):
             proof.startup_tree(data | dict(startupCounts=[12, 11, 13]), rows)
 
+    @patch.object(proof.time, "sleep")
+    def test_wait_for_deferred_threads_before_one_census(self, _sleep):
+        with patch.object(proof, "roster", side_effect=[1, 1, 2] + [3] * 9):
+            self.assertEqual(proof.settle([], True), 12)
+        with patch.object(proof, "roster", side_effect=[1, 2, 2, 2]):
+            self.assertEqual(proof.settle([], False), 4)
+        with patch.object(proof, "roster", side_effect=range(40)), self.assertRaises(ValueError):
+            proof.settle([], False)
+        with patch.object(proof, "roster", side_effect=[1, FileNotFoundError(), 1, 1]) as roster:
+            with self.assertRaises(FileNotFoundError):
+                proof.settle([], False)
+            self.assertEqual(roster.call_count, 2)
+        with patch.object(proof.sandbox, "processes", return_value={3: (9, 2, "S")}), self.assertRaises(ValueError):
+            proof.roster([[3, 8, 2]])
+
     def test_first_frame_needs_its_own_work_and_completed_retirement(self):
         driver = {"libgallium-25.2.8.so": "g", "libEGL_mesa.so.0.0.0": "e"}
         snap = dict(driverImages=driver, verifiedServicePeers=["gpu-process", "network"],
