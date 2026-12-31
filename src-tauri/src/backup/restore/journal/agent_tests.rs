@@ -12,6 +12,9 @@ mod journal_member;
 #[path = "previous_rotation_tests.rs"]
 mod previous_rotation;
 
+#[path = "restart_evidence_tests.rs"]
+mod restart_evidence;
+
 fn root() -> (tempfile::TempDir, PathBuf) {
     let temp = tempfile::tempdir().unwrap();
     let path = temp.path().canonicalize().unwrap().join("private");

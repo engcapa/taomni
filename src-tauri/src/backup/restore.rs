@@ -19,6 +19,15 @@ use tauri::AppHandle;
 pub const RESTORE_INTENT_FILE: &str = "restore_intent.json";
 pub const PENDING_RESTORE_DIR: &str = ".pending_restore";
 
+// A failed metadata lookup or a dangling link is evidence of a possible
+// pending restore. The exclusive owner must resolve it before normal use.
+pub(super) fn has_pending_control(root: &Path) -> bool {
+    [JOURNAL_FILE, RESTORE_INTENT_FILE].into_iter().any(|name| {
+        let result = root.join(name).symlink_metadata();
+        !matches!(result, Err(error) if error.kind() == std::io::ErrorKind::NotFound)
+    })
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct StageRestoreResult {
@@ -75,7 +84,7 @@ fn stage_verified<G>(
     }
     super::plugins::check_restore_dependencies(app_data, &manifest)?;
     let plugin_entries = super::plugins::contracts::validate_manifest(&manifest)?;
-    if app_data.join(RESTORE_INTENT_FILE).exists() || app_data.join(JOURNAL_FILE).exists() {
+    if has_pending_control(app_data) {
         if agent::included(&manifest) {
             return Err("AGENT_RESTORE_ALREADY_PENDING".into());
         }

@@ -19,6 +19,7 @@ pub(super) struct Observed {
     pub model: String,
     pub sent: i64,
     pub received: i64,
+    pub pinned: Option<i64>,
 }
 
 #[derive(Default)]
@@ -106,6 +107,15 @@ pub(super) fn services(tiers: [u32; 7]) -> Value {
     })
 }
 
+pub(super) fn pending(
+    store: &OrchestrationStore,
+    key: &Key,
+    observations: &[Observed],
+    now: i64,
+) -> Option<Value> {
+    windows::Windows::estimate(store, &key.dispatch, observations, now)
+}
+
 pub(super) fn project(
     store: &OrchestrationStore,
     key: &Key,
@@ -180,7 +190,7 @@ pub(super) fn checkpoint(
     epoch: u64,
 ) -> Result<()> {
     use sha2::Digest;
-    digest.update(b"taomni.account.responses-pricing.v2\0");
+    digest.update(b"taomni.account.responses-pricing.v3\0");
     digest.update(pricing_authority::authority_version());
     // The signed source and each price window are immutable. The model
     // effect can change independently of the recorded gateway counters.
@@ -188,7 +198,7 @@ pub(super) fn checkpoint(
         .conn
         .prepare_cached(
             "SELECT json_array(m.seq,e.target_ref,e.created_at,e.updated_at,e.state,e.kind,
-            e.task_id,e.dispatch_id)
+            e.task_id,e.dispatch_id,m.codex_pricing_window_id)
          FROM model_response_usage m LEFT JOIN effects e ON e.operation_id=m.operation_id
          WHERE m.dispatch_id=?1 AND m.provider='codex' ORDER BY m.seq",
         )

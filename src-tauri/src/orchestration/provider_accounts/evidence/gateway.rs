@@ -68,6 +68,13 @@ impl MessagesProfile {
     }
 }
 
+#[derive(Clone, Copy)]
+pub(super) enum Basis {
+    CountsOnly,
+    ConfirmedLogs,
+    Unlogged { now: i64 },
+}
+
 pub(super) struct Review {
     pub view: Value,
     pub quote: Option<response_log::Quote>,
@@ -77,7 +84,7 @@ pub(super) fn read(
     s: &OrchestrationStore,
     key: &Key,
     identity: &Identity,
-    compare_log: bool,
+    basis: Basis,
 ) -> Result<Option<Review>> {
     let Some(epoch) = epoch(&key.turn) else {
         return Ok(None);
@@ -91,7 +98,8 @@ pub(super) fn read(
                AND length(m.response_ref)=64 AND m.response_ref NOT GLOB '*[^0-9a-f]*'
                AND (m.provider IN ('google-gemini','deepseek') OR cm.operation_id IS NOT NULL),0),
            cm.codex_writes, cm.codex_writes_30m, cm.codex_writes_12h, cm.claude_writes_5m, cm.claude_writes_1h,
-           cm.claude_thinking, cm.claude_service_tier, cm.claude_speed, cm.codex_service_tier,m.response_ref, e.target_ref,e.created_at,e.updated_at
+           cm.claude_thinking, cm.claude_service_tier, cm.claude_speed, cm.codex_service_tier,m.response_ref, e.target_ref,e.created_at,e.updated_at,
+           cm.codex_pricing_window_id
          FROM (
             SELECT seq,operation_id,dispatch_id,epoch,profile_generation,provider,response_ref,
                 input_tokens,output_tokens,cache_read,cache_write,reasoning FROM all_model_response_usage
@@ -185,7 +193,7 @@ pub(super) fn read(
             let index = code.checked_sub(1).ok_or_else(invalid)? as usize;
             *tiers.get_mut(index).ok_or_else(invalid)? += 1;
         }
-        if compare_log && identity.provider == "codex" {
+        if !matches!(basis, Basis::CountsOnly) && identity.provider == "codex" {
             observations.push(response_log::Observed {
                 reference: row.get(15).map_err(|_| invalid())?,
                 input: i,
@@ -198,6 +206,7 @@ pub(super) fn read(
                 model: row.get(16).map_err(|_| invalid())?,
                 sent: row.get(17).map_err(|_| invalid())?,
                 received: row.get(18).map_err(|_| invalid())?,
+                pinned: row.get("codex_pricing_window_id").map_err(|_| invalid())?,
             });
         }
         writes.add(new);
@@ -231,10 +240,18 @@ pub(super) fn read(
         // Missing reports do not contribute to the default bucket.
         evidence["responsesService"] = response_log::services(tiers);
     }
-    let quote = if observations.is_empty() {
-        None
-    } else {
-        response_log::project(s, key, &observations, &mut evidence)?
+    let quote = match basis {
+        Basis::ConfirmedLogs if !observations.is_empty() => {
+            response_log::project(s, key, &observations, &mut evidence)?
+        }
+        Basis::Unlogged { now } if !observations.is_empty() => {
+            if let Some(amount) = response_log::pending(s, key, &observations, now) {
+                evidence["responsesEstimate"] = amount;
+            }
+            // Only the independent log path can return chargeable keys.
+            None
+        }
+        _ => None,
     };
     Ok(Some(Review {
         view: evidence,

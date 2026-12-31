@@ -54,7 +54,9 @@ impl OrchestrationStore {
         if unassigned || !(1..=16).contains(&records) {
             return None;
         }
-        let quote = gateway::read(self, &key, &original, true).ok()??.quote?;
+        let quote = gateway::read(self, &key, &original, gateway::Basis::ConfirmedLogs)
+            .ok()??
+            .quote?;
         if quote.observed_through > now || quote.amounts.len() != records as usize {
             return None;
         }

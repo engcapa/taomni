@@ -118,3 +118,13 @@ grep -F 'test result: ok. 1 passed; 0 failed; 0 ignored' ../evidence/windows-fir
 timeout 5m cargo test --locked -p taomni-cli --test windows_uncommitted_inputs first::windows_cli_first_input_needs_explicit_original_absence_and_a_fresh_per_role_consent -- --exact --ignored --test-threads=1 2>&1 | tee ../evidence/windows-first-input-5.log
 grep -Fx 'test first::windows_cli_first_input_needs_explicit_original_absence_and_a_fresh_per_role_consent ... ok' ../evidence/windows-first-input-5.log
 grep -F 'test result: ok. 1 passed; 0 failed; 0 ignored' ../evidence/windows-first-input-5.log
+
+timeout 5m cargo test --locked --lib backup::restore::journal::agent_tests::journal_member::restart::native_agent_before_rebinding_every_numbered_copy_needs_its_original_bytes -- --exact --ignored --test-threads=1 2>&1 | tee ../evidence/windows-restart-evidence-1.log
+grep -Fx 'test backup::restore::journal::agent_tests::journal_member::restart::native_agent_before_rebinding_every_numbered_copy_needs_its_original_bytes ... ok' ../evidence/windows-restart-evidence-1.log
+grep -F 'test result: ok. 1 passed; 0 failed; 0 ignored' ../evidence/windows-restart-evidence-1.log
+timeout 5m cargo test --locked --lib backup::restore::journal::agent_tests::journal_member::restart::native_agent_rollback_inventory_and_private_controls_block_restart_without_cleanup -- --exact --ignored --test-threads=1 2>&1 | tee ../evidence/windows-restart-evidence-2.log
+grep -Fx 'test backup::restore::journal::agent_tests::journal_member::restart::native_agent_rollback_inventory_and_private_controls_block_restart_without_cleanup ... ok' ../evidence/windows-restart-evidence-2.log
+grep -F 'test result: ok. 1 passed; 0 failed; 0 ignored' ../evidence/windows-restart-evidence-2.log
+timeout 5m cargo test --locked -p taomni-profile-locks --lib windows_private_files::tests::journal_member_tests::restart::native_restart_identity_requires_the_same_exact_private_name_object_and_parent -- --exact --ignored --test-threads=1 2>&1 | tee ../evidence/windows-restart-evidence-3.log
+grep -Fx 'test windows_private_files::tests::journal_member_tests::restart::native_restart_identity_requires_the_same_exact_private_name_object_and_parent ... ok' ../evidence/windows-restart-evidence-3.log
+grep -F 'test result: ok. 1 passed; 0 failed; 0 ignored' ../evidence/windows-restart-evidence-3.log

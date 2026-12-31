@@ -78,3 +78,10 @@ grep -Fx 'test committed_journal::inputs::tests::first::r1521_four_recorded_role
 grep -Fx 'test committed_journal::inputs::tests::first::r1521_lost_primary_or_lost_entire_prior_family_cannot_switch_to_empty_review ... ok' ../evidence/first-input-rules.log
 grep -Fx 'test committed_journal::inputs::tests::first::r1521_occupied_originally_empty_role_is_rejected_for_every_precommit_phase ... ok' ../evidence/first-input-rules.log
 grep -F 'test result: ok. 7 passed; 0 failed; 0 ignored' ../evidence/first-input-rules.log
+
+cargo test --locked --lib -- --exact backup::coordination::tests::restart_waits_for_the_existing_reader_before_applying_a_pending_restore backup::generation_tests::legacy_journal_rollback_never_restores_the_previous_profile_generation backup::plugins::restore_tests::missing_or_damaged_safety_copy_never_deletes_readable_uncommitted_data backup::plugins::restore_tests::uncommitted_modular_journal_recovers_old_data_and_keeps_new_generation --test-threads=1 2>&1 | tee ../evidence/restart-evidence-compatibility.log
+grep -Fx 'test backup::coordination::tests::restart_waits_for_the_existing_reader_before_applying_a_pending_restore ... ok' ../evidence/restart-evidence-compatibility.log
+grep -Fx 'test backup::generation_tests::legacy_journal_rollback_never_restores_the_previous_profile_generation ... ok' ../evidence/restart-evidence-compatibility.log
+grep -Fx 'test backup::plugins::restore_tests::missing_or_damaged_safety_copy_never_deletes_readable_uncommitted_data ... ok' ../evidence/restart-evidence-compatibility.log
+grep -Fx 'test backup::plugins::restore_tests::uncommitted_modular_journal_recovers_old_data_and_keeps_new_generation ... ok' ../evidence/restart-evidence-compatibility.log
+grep -F 'test result: ok. 4 passed; 0 failed; 0 ignored' ../evidence/restart-evidence-compatibility.log

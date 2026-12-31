@@ -5,6 +5,9 @@ use super::{Observed, OrchestrationStore, Quote, ResponseCounts, Value, json, pr
 use rusqlite::params;
 use std::collections::BTreeMap;
 
+#[path = "response_unlogged.rs"]
+mod unlogged;
+
 const LIMIT: usize = 16;
 
 struct Request {
@@ -129,6 +132,7 @@ impl Request {
         if model != measured.model
             || !pricing_authority::signed(&version)
             || window <= 0
+            || measured.pinned.is_some_and(|original| original != window)
             || measured.sent < 0
             || measured.received < measured.sent
             || observed < measured.sent

@@ -440,6 +440,9 @@ fn run_until(mismatched_generation: bool, has_prior: bool, after_compatibility: 
     assert!(review_committed_agent_member(&profile, None, |_, _| panic!("no journal")).is_err());
 }
 
+#[path = "restart_member_tests.rs"]
+mod restart;
+
 #[path = "first_input_tests.rs"]
 mod first_input;
 #[path = "uncommitted_member_tests.rs"]

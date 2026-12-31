@@ -249,7 +249,19 @@ pub(super) fn project(
         "settledNano":position.settled.filter(|_|status=="settled").map(|n|n.to_string()),
         "invoice":charge
     });
-    if let Some(usage) = super::gateway::read(s, key, &identity, bound && records > 0)? {
+    let basis = if bound && records > 0 {
+        super::gateway::Basis::ConfirmedLogs
+    } else if bound
+        && records == 0
+        && !unassigned
+        && item["invoice"].is_null()
+        && matches!(status, "reserved" | "unknown")
+    {
+        super::gateway::Basis::Unlogged { now }
+    } else {
+        super::gateway::Basis::CountsOnly
+    };
+    if let Some(usage) = super::gateway::read(s, key, &identity, basis)? {
         item["gatewayUsage"] = usage.view;
     }
     Ok(item)

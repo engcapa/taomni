@@ -457,6 +457,10 @@ fn missing_or_damaged_safety_copy_never_deletes_readable_uncommitted_data() {
     for damaged in [false, true] {
         let dir = tempfile::tempdir().unwrap();
         let root = taomni_profile_locks::ProfileRoot::prepare(dir.path()).unwrap();
+        // A journal already bound to this generation must retain it on
+        // failure and after repair. The original unbound case is covered
+        // separately and advances only once it is actually recoverable.
+        let bound = crate::runtime::generation::current(root.path()).unwrap();
         let data = root.path().join("plugins/hello/data/value");
         let safety = root.path().join("backups/safety");
         write(&data, b"last readable data");
@@ -465,14 +469,17 @@ fn missing_or_damaged_safety_copy_never_deletes_readable_uncommitted_data() {
         }
         let journal = root.path().join(super::super::restore::JOURNAL_FILE);
         super::super::control::write_json(&journal, &serde_json::json!({
-            "committed": false, "plugin_owners": ["hello"],
+            "committed": false, "plugin_owners": ["hello"], "profile_generation":bound,
             "entries": [{"path": data, "saved": safety, "existed": true,
                          "saved_sha256": super::super::manifest::bytes_sha256(b"old original data")}]
         })).unwrap();
+        let original = fs::read(&journal).unwrap();
         assert!(restore::apply_pending_restore(root.path()).is_err());
+        assert_eq!(fs::read(&journal).unwrap(), original);
         assert_eq!(fs::read(&data).unwrap(), b"last readable data");
         assert!(journal.exists());
         let generation = crate::runtime::generation::current(root.path()).unwrap();
+        assert_eq!(generation, bound);
         write(&safety, b"old original data");
         restore::apply_pending_restore(root.path()).unwrap();
         assert_eq!(fs::read(data).unwrap(), b"old original data");

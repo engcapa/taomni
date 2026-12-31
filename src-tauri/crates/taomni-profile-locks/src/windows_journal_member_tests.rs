@@ -297,6 +297,9 @@ fn native_committed_journal_permissions_pin_the_full_set_before_changing_one_fil
     }
 }
 
+#[path = "windows_restart_identity_tests.rs"]
+mod restart;
+
 #[path = "windows_uncommitted_input_tests.rs"]
 mod input_tests;
 #[path = "windows_original_copy_tests.rs"]

@@ -221,7 +221,7 @@ impl Receipt {
         let digest = challenge.review.as_str();
         let owner = state.owner()?;
         permit.route.check()?;
-        owner.commit_admitted(super::COMMAND, state.epoch, |store| {
+        let binding = owner.commit_admitted(super::COMMAND, state.epoch, |store| {
             if &state.access(store)? != access || Choice::saved(store)? != challenge.default_route {
                 return Err(denied());
             }
@@ -259,7 +259,7 @@ impl Receipt {
                     now,
                 )
                 .map_err(|e| store_msg_err(&e))?;
-            Ok(())
+            Ok(binding.at_dispatch(store, &state.manifest.model, now))
         })?;
         Ok(Self {
             owner,

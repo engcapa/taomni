@@ -58,8 +58,7 @@ impl ProfileLease {
 }
 
 fn restore_pending(app_data: &Path) -> bool {
-    app_data.join(super::restore::RESTORE_INTENT_FILE).exists()
-        || app_data.join(super::restore::JOURNAL_FILE).exists()
+    super::restore::has_pending_control(app_data)
 }
 
 fn shared_error(error: LeaseError) -> String {

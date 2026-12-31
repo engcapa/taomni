@@ -30,7 +30,7 @@ pub(super) fn checked_path(name: &str) -> Result<(), String> {
     Ok(())
 }
 
-fn valid_mail_object_path(name: &str) -> bool {
+pub(super) fn valid_mail_object_path(name: &str) -> bool {
     let parts: Vec<_> = name.split('/').collect();
     parts.len() == 5
         && parts[0] == "mail-cache"
@@ -45,7 +45,7 @@ fn valid_mail_object_path(name: &str) -> bool {
                     .all(|b| b.is_ascii_hexdigit() && !b.is_ascii_uppercase())
         })
 }
-fn valid_mail_attachment_path(name: &str) -> bool {
+pub(super) fn valid_mail_attachment_path(name: &str) -> bool {
     let parts: Vec<_> = name.split('/').collect();
     parts.len() == 5
         && parts[0] == "mail-cache"

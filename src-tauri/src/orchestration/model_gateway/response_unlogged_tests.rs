@@ -1,0 +1,185 @@
+//! Isolated gateway body, real response journal and in-memory price
+//! verification. No worker or provider connection is required.
+use super::*;
+
+async fn prepared(source: &TestCatalog) -> Fixture {
+    let (f, _) = fixture_for(
+        &std::env::current_exe().unwrap(),
+        None,
+        responses_tests::config(),
+    )
+    .await;
+    install(&f, source);
+    f
+}
+
+async fn held(source: &TestCatalog) -> Fixture {
+    let f = prepared(source).await;
+    assert!(deliver_with_tier(&f, FIRST, split(3, 4), Some("flex")).await);
+    bind(&f);
+    f
+}
+
+fn estimate(f: &Fixture) -> Value {
+    let view = row(f);
+    for hidden in [
+        "signed:fixture",
+        "codex_pricing_window_id",
+        "windowId",
+        "operationId",
+    ] {
+        assert!(!view.to_string().contains(hidden));
+    }
+    view["gatewayUsage"]["responsesEstimate"].clone()
+}
+
+fn pin(f: &Fixture) -> Option<i64> {
+    f.owner
+        .store_guard()
+        .unwrap()
+        .conn
+        .query_row(
+            "SELECT codex_pricing_window_id FROM model_response_usage ORDER BY seq LIMIT 1",
+            [],
+            |row| row.get(0),
+        )
+        .unwrap()
+}
+
+fn replace_catalog(f: &Fixture, source: &TestCatalog) -> i64 {
+    f.owner
+        .commit(|s| Ok(source.publish_changed(s, &f.state.manifest.model, now_ms(), 2, 2)))
+        .unwrap()
+}
+
+#[test]
+fn r1536_original_meter_is_a_separate_estimate_and_cannot_release_or_debit_a_hold() {
+    runtime().block_on(async {
+        let source = TestCatalog::new();
+        let f = held(&source).await;
+        let prior = positions(&f, "reserved", None);
+        assert!(pin(&f).is_some());
+        assert_eq!(estimate(&f), json!({"referenceNanoUsd":"1311"}));
+        let view = row(&f);
+        assert_eq!(view["records"], 0);
+        assert!(view["invoice"].is_null());
+        assert!(view["gatewayUsage"].get("responsesComparison").is_none());
+        assert_eq!(positions(&f, "reserved", None), prior);
+        stop(&f);
+        let retained = positions(&f, "unknown", None);
+        assert_eq!(estimate(&f), json!({"referenceNanoUsd":"1311"}));
+        refresh(&f);
+        assert_eq!(positions(&f, "unknown", None), retained);
+        ingest(&f, FIRST, None);
+        assert!(estimate(&f).is_null());
+        assert_eq!(amount(&f), "1311");
+        positions(&f, "settled", Some("1311"));
+    })
+}
+
+#[test]
+fn r1536_dispatch_chooses_the_window_even_if_prices_change_before_the_first_byte() {
+    runtime().block_on(async{
+        let source=TestCatalog::new();
+        let f=prepared(&source).await;
+        let original=f.owner.store_guard().unwrap().latest_pricing_snapshot().window_id.unwrap();
+        let (send,mut output)=open_projection(&f,responses_tests::projected()).await;
+        assert_ne!(replace_catalog(&f,&source),original);
+        let mut frames=responses_tests::events();
+        frames[0]["response"]["id"]=json!(FIRST);
+        frames[2]["response"]["id"]=json!(FIRST);
+        frames[2]["response"]["usage"]=json!({"input_tokens":100,"input_tokens_details":split(3,4),
+            "output_tokens":11,"output_tokens_details":{"reasoning_tokens":4},"total_tokens":111});
+        frames[0]["response"]["service_tier"]=json!("priority");
+        frames[2]["response"]["service_tier"]=json!("flex");
+        send.send(frames.into_iter().flat_map(frame).collect::<Vec<_>>().into()).await.unwrap();
+        drop(send);
+        while let Some(chunk)=output.next().await {chunk.unwrap();}
+        bind(&f);
+        assert_eq!(pin(&f),Some(original));
+        assert_eq!(estimate(&f),json!({"referenceNanoUsd":"1311"}));
+        source.revoke();
+        assert!(estimate(&f).is_null());
+    })
+}
+
+#[test]
+fn r1536_a_catalog_imported_after_the_request_does_not_backfill_any_price() {
+    runtime().block_on(async {
+        let source = TestCatalog::new();
+        let f = start().await;
+        bind(&f);
+        assert!(pin(&f).is_none());
+        install(&f, &source);
+        assert!(pin(&f).is_none());
+        assert!(estimate(&f).is_null());
+        assert!(deliver_with_tier(&f, NEXT, split(3, 4), Some("default")).await);
+        assert!(estimate(&f).is_null());
+        stop(&f);
+        positions(&f, "unknown", None);
+    })
+}
+
+#[test]
+fn r1536_incomplete_meter_or_another_unresolved_effect_never_yields_a_partial_amount() {
+    runtime().block_on(async{
+        let source=TestCatalog::new();
+        let f=held(&source).await;
+        assert!(deliver_with_tier(&f,NEXT,split(3,4),None).await);
+        assert!(estimate(&f).is_null());
+        let other=held(&source).await;
+        assert!(estimate(&other).is_object());
+        change(&other,"INSERT INTO effects(operation_id,run_id,task_id,dispatch_id,request_id,kind,
+             target_ref,state,created_at,updated_at)
+             SELECT 'more',run_id,task_id,dispatch_id,'other',kind,target_ref,state,created_at,updated_at
+             FROM effects WHERE kind='model.request'");
+        assert!(estimate(&other).is_null());
+    })
+}
+
+#[test]
+fn r1536_later_log_bound_to_a_different_refresh_cannot_charge_the_request_at_that_price() {
+    runtime().block_on(async {
+        let source = TestCatalog::new();
+        let f = held(&source).await;
+        let original = pin(&f).unwrap();
+        assert_ne!(replace_catalog(&f, &source), original);
+        stop(&f);
+        ingest(&f, FIRST, None);
+        assert!(estimate(&f).is_null());
+        assert_eq!(comparison(&f)["agree"], 1);
+        assert!(amount(&f).is_null());
+        positions(&f, "unknown", None);
+    })
+}
+
+#[test]
+fn r1536_each_fully_measured_request_has_its_own_actual_tier_and_window() {
+    runtime().block_on(async {
+        let source = TestCatalog::new();
+        let f = held(&source).await;
+        let observed = now_ms();
+        tokio::time::timeout(std::time::Duration::from_secs(2), async {
+            while now_ms() <= observed {
+                tokio::time::sleep(std::time::Duration::from_millis(1)).await;
+            }
+        })
+        .await
+        .unwrap();
+        replace_catalog(&f, &source);
+        assert!(deliver_with_tier(&f, NEXT, split(3, 4), Some("default")).await);
+        assert_eq!(
+            estimate(&f),
+            json!({"referenceNanoUsd":"1562","referenceWindows":[
+                {"requests":1,"referenceNanoUsd":"1311"},{"requests":1,"referenceNanoUsd":"251"}
+            ]})
+        );
+        // One late independent row neither proves both nor justifies using
+        // gateway-only pricing in place of the now-incomplete comparison.
+        ingest(&f, NEXT, None);
+        assert!(estimate(&f).is_null());
+        assert!(amount(&f).is_null());
+        stop(&f);
+        positions(&f, "unknown", None);
+    })
+}

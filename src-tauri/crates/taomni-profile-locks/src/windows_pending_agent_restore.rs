@@ -23,6 +23,9 @@ pub use inputs::{review_first_inputs, review_uncommitted_inputs};
 #[path = "windows_rollback_inputs.rs"]
 mod rollback;
 pub use rollback::RollbackInputs;
+#[path = "windows_restart_identity.rs"]
+mod restart_source;
+pub use restart_source::restart_identity;
 #[path = "windows_pending_group.rs"]
 mod group;
 #[path = "windows_pending_ordinal.rs"]

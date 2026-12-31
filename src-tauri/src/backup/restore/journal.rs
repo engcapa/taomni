@@ -5,6 +5,10 @@ mod agent_tests;
 mod input_gate;
 #[cfg(any(windows, test))]
 mod pending_stage;
+mod restart;
+mod rollback_copies;
+mod rollback_layout;
+mod source;
 
 use super::super::{manifest::file_sha256, plugins};
 use super::agent;
@@ -77,32 +81,19 @@ fn recovery_root(app_data: &Path, journal: &RestoreJournal) -> Result<Option<Dir
 
 fn rollback(app_data: &Path, journal: &RestoreJournal) -> Result<(), String> {
     let inputs = input_gate::Guard::pin(app_data, journal)?;
-    rollback_checked(app_data, journal, &inputs)
+    let layout = rollback_layout::Layout::validate(app_data, journal)?;
+    let copies = rollback_copies::SavedSet::capture(app_data, journal, layout)?;
+    rollback_checked(app_data, journal, &inputs, &copies)
 }
 
 fn rollback_checked(
     app_data: &Path,
     journal: &RestoreJournal,
     inputs: &input_gate::Guard,
+    copies: &rollback_copies::SavedSet,
 ) -> Result<(), String> {
     let agent_root = recovery_root(app_data, journal)?;
-    // Recovery must not destroy the last readable new file before discovering
-    // a missing/damaged safety copy. Old journals have no digest; still verify
-    // their saved files can be opened before making any recovery changes.
-    for entry in journal.entries.iter().filter(|entry| entry.existed) {
-        no_symlink_ancestors(&entry.saved)?;
-        if agent::member(app_data, &entry.path) {
-            agent::verify_saved(&entry.saved)?;
-        }
-        let saved =
-            crate::plugin::data_contract::open_regular(&entry.saved).map_err(|e| e.to_string())?;
-        drop(saved);
-        if let Some(expected) = &entry.saved_sha256 {
-            if file_sha256(&entry.saved).map_err(|e| e.to_string())? != *expected {
-                return Err("Restore safety copy changed; recovery files retained".into());
-            }
-        }
-    }
+    copies.check(&journal.entries)?;
     inputs.verify()?;
     // Delete every new file before recreating old directory/file shapes.
     for entry in &journal.entries {
@@ -114,19 +105,9 @@ fn rollback_checked(
     inputs.verify()?;
 
     plugins::restore::prune_empty_data(app_data, &journal.plugin_owners)?;
-    for entry in &journal.entries {
+    for (index, entry) in journal.entries.iter().enumerate() {
         if entry.existed {
-            if agent::member(app_data, &entry.path) {
-                agent::publish(
-                    &entry.saved,
-                    &entry.path,
-                    entry.saved_sha256.as_deref(),
-                    None,
-                    false,
-                )?;
-            } else {
-                replace_file(&entry.saved, &entry.path)?;
-            }
+            copies.restore(app_data, index, entry)?;
         } else if entry.path.exists() {
             std::fs::remove_file(&entry.path).map_err(|e| e.to_string())?;
         }
@@ -161,52 +142,14 @@ pub fn apply_pending_restore(app_data: &Path) -> Result<(), String> {
     let intent_path = app_data.join(RESTORE_INTENT_FILE);
     let journal_path = app_data.join(JOURNAL_FILE);
     let pending = app_data.join(PENDING_RESTORE_DIR);
-    if journal_path.exists() {
-        let mut journal: RestoreJournal =
-            serde_json::from_slice(&std::fs::read(&journal_path).map_err(|e| e.to_string())?)
-                .map_err(|_| "Invalid restore journal")?;
-        let _agent_root = recovery_root(app_data, &journal)?;
-        let _plugin_leases = plugins::restore::owner_leases(app_data, &journal.plugin_owners)?;
-        let _mail_locks = lock_mail_restore(
-            app_data,
-            journal.entries.iter().map(|entry| entry.path.clone()),
-        )?;
-        // Never rebind a blocked Windows rollback or rotation to a new generation
-        // before independent offline verification of its original journal.
-        #[cfg(windows)]
-        agent_copies::check_numbered_permissions(app_data, &journal)?;
-        #[cfg(windows)]
-        pending_stage::preflight(app_data, &journal)?;
-        let inputs = input_gate::Guard::pin(app_data, &journal)?;
-        journal.profile_generation = Some(inputs.checked(|| {
-            crate::runtime::generation::recover_restore(
-                app_data,
-                journal.profile_generation.as_ref(),
-            )
-        })?);
-        inputs.checked(|| super::super::control::write_json(&journal_path, &journal))?;
-        if !journal.committed {
-            rollback_checked(app_data, &journal, &inputs)?;
-        } else {
-            agent_copies::finish(app_data, &journal)?;
-        }
-        inputs.verify()?;
-        if intent_path.exists() {
-            std::fs::remove_file(&intent_path).map_err(|e| e.to_string())?;
-        }
-        inputs.checked(|| std::fs::remove_file(&journal_path).map_err(|e| e.to_string()))?;
-        if inputs.release() && pending.exists() {
-            std::fs::remove_dir_all(&pending).map_err(|e| e.to_string())?;
-        }
-        crate::browser::service::on_profile_restored(app_data);
+    if source::present(&journal_path)? {
+        return restart::recover(app_data);
+    }
+    if !source::present(&intent_path)? {
         return Ok(());
     }
-    if !intent_path.exists() {
-        return Ok(());
-    }
-    let intent: RestoreIntent =
-        serde_json::from_slice(&std::fs::read(&intent_path).map_err(|e| e.to_string())?)
-            .map_err(|_| "Invalid restore intent")?;
+    let (intent, intent_stamp) =
+        source::document::<RestoreIntent>(&intent_path, "Invalid restore intent")?;
     #[cfg(windows)]
     if agent::included(&intent.manifest) {
         // Preserve an existing intent and avoid starting a journal or
@@ -378,8 +321,14 @@ pub fn apply_pending_restore(app_data: &Path) -> Result<(), String> {
     if agent_root.is_some() {
         super::resume::check_staging_permissions(app_data, &intent.manifest, true)?;
     }
+    intent_stamp.recheck(&intent_path)?;
+    if source::present(&journal_path)? {
+        return Err("A different restore journal appeared. Recovery files retained.".into());
+    }
     journal.profile_generation = Some(crate::runtime::generation::begin_restore(app_data)?);
     super::super::control::write_json(&journal_path, &journal)?;
+    let original = source::Stamp::capture(&journal_path)?;
+    original.verify_serialized(&journal)?;
     #[cfg(all(windows, test))]
     if agent_copies::INTERRUPT_UNCOMMITTED.with(|stop| stop.replace(false)) {
         return Err("Hosted interruption before file replacement".into());
@@ -451,6 +400,10 @@ pub fn apply_pending_restore(app_data: &Path) -> Result<(), String> {
     if interrupted {
         return Err("Hosted interruption after the first file replacement".into());
     }
+    // A competing control must not inherit this transaction's authority
+    // to roll back, publish a commit or discard the original instruction.
+    original.recheck(&journal_path)?;
+    intent_stamp.recheck(&intent_path)?;
     if let Err(error) = apply {
         rollback(app_data, &journal).map_err(|e| {
             format!("Restore failed ({error}); rollback also failed ({e}); recovery files retained")
@@ -459,6 +412,8 @@ pub fn apply_pending_restore(app_data: &Path) -> Result<(), String> {
     }
     journal.committed = true;
     super::super::control::write_json(&journal_path, &journal)?;
+    let published = source::Stamp::capture(&journal_path)?;
+    published.verify_serialized(&journal)?;
     agent_copies::finish(app_data, &journal)?;
     // Retain the historical safety-copy location for existing users and tooling.
     super::super::policy::create_local_directory(&legacy, true).map_err(|e| e.to_string())?;
@@ -480,6 +435,7 @@ pub fn apply_pending_restore(app_data: &Path) -> Result<(), String> {
     } else {
         None
     };
+    intent_stamp.recheck(&intent_path)?;
     std::fs::remove_file(&intent_path).map_err(|e| e.to_string())?;
     #[cfg(all(windows, test))]
     if agent_copies::INTERRUPT_AFTER_INTENT.with(|stop| stop.replace(false)) {
@@ -500,6 +456,7 @@ pub fn apply_pending_restore(app_data: &Path) -> Result<(), String> {
     if agent_copies::INTERRUPT_AFTER_CLEANUP.with(|stop| stop.replace(false)) {
         return Err("Hosted interruption after intent and staging cleanup".into());
     }
+    published.recheck(&journal_path)?;
     std::fs::remove_file(&journal_path).map_err(|e| e.to_string())?;
     // Old restore sets, pending prompts and site data belong to the previous
     // profile generation; never reopen old pages or reuse old logins.

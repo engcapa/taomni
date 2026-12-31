@@ -2,10 +2,9 @@
 //! these numbers into the log scanner or the signed settlement ledger.
 //! Keep numeric counters, reviewed service codes and a provider-scoped identity digest.
 mod messages;
+mod persistence;
 
 use super::{Result, contract::digest, denied, review::Challenge};
-use crate::orchestration::store::OrchestrationStore;
-use rusqlite::params;
 use serde::Deserialize;
 use serde_json::{Value, json};
 
@@ -407,6 +406,7 @@ pub(super) struct Binding {
     dispatch: String,
     provider: &'static str,
     max_output: u64,
+    pricing_window: Option<i64>,
     reading: Option<Reading>,
 }
 
@@ -430,6 +430,7 @@ impl Binding {
             dispatch: challenge.state.dispatch.clone(),
             provider: manifest.provider(),
             max_output,
+            pricing_window: None,
             reading: None,
         })
     }
@@ -445,68 +446,6 @@ impl Binding {
             return Err(denied());
         }
         self.reading = Some(reading);
-        Ok(())
-    }
-
-    pub(super) fn record(&self, store: &OrchestrationStore, operation: &str) -> Result<()> {
-        let Some(value) = &self.reading else {
-            return Ok(());
-        };
-        let counts = value.counts.as_ref();
-        let input = counts.map(|v| v.input);
-        let output = counts.map(|v| v.output);
-        let read = counts.and_then(|v| v.cache_read);
-        let write = counts.and_then(|v| v.cache_write);
-        let reasoning = counts.and_then(|v| v.reasoning);
-        // v31 cache_write is specific to Messages. Each lifetime pair
-        // belongs to the same insert as its own total and response ID.
-        let changed = match self.provider {
-            "claude-code" | "codex" => store.conn.execute(
-                "INSERT INTO model_response_usage(operation_id,dispatch_id,epoch,profile_generation,
-                    provider,response_ref,input_tokens,output_tokens,cache_read,reasoning,
-                    cache_write,claude_writes_5m,claude_writes_1h,
-                    codex_writes,codex_writes_30m,codex_writes_12h,
-                    claude_thinking,claude_service_tier,claude_speed,codex_service_tier)
-                 VALUES(?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13,?14,?15,?16,?17,?18,?19,?20)",
-                params![
-                    operation, self.dispatch, self.epoch, store.generation(), self.provider, value.response,
-                    input, output, read, reasoning.filter(|_| self.provider == "codex"),
-                    write.filter(|_| self.provider == "claude-code"),
-                    value.creation.map(|v| v.ephemeral_5m_input_tokens),
-                    value.creation.map(|v| v.ephemeral_1h_input_tokens),
-                    write.filter(|_| self.provider == "codex"),
-                    value.writes.map(|v| v.ttl_30m_tokens),
-                    value.writes.map(|v| v.ttl_12h_tokens),
-                    reasoning.filter(|_| self.provider == "claude-code"),
-                    value.tier.map(|tier| tier as u8),
-                    value.speed.map(|speed| speed as u8),
-                    value.response_tier.map(|tier| tier as u8)
-                ],
-            ),
-            "deepseek" => store.conn.execute(
-                "INSERT INTO deepseek_response_usage(operation_id,dispatch_id,epoch,profile_generation,
-                    provider,response_ref,input_tokens,output_tokens,cache_read)
-                 VALUES(?1,?2,?3,?4,?5,?6,?7,?8,?9)",
-                params![
-                    operation, self.dispatch, self.epoch, store.generation(), self.provider, value.response,
-                    input, output, read
-                ],
-            ),
-            "google-gemini" => store.conn.execute(
-                "INSERT INTO gemini_response_usage(operation_id,dispatch_id,epoch,profile_generation,
-                    provider,response_ref,input_tokens,output_tokens,cache_read,cache_write,reasoning)
-                 VALUES(?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11)",
-                params![
-                    operation, self.dispatch, self.epoch, store.generation(), self.provider, value.response,
-                    input, output, read, write, reasoning
-                ],
-            ),
-            _ => return Err(denied()),
-        }
-        .map_err(|_| denied())?;
-        if changed != 1 {
-            return Err(denied());
-        }
         Ok(())
     }
 }

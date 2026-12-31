@@ -10,6 +10,8 @@ mod messages_cache;
 mod messages_profile;
 #[path = "response_tier.rs"]
 mod response_tier;
+#[path = "response_window.rs"]
+mod response_window;
 #[path = "responses_cache.rs"]
 mod responses_cache;
 #[path = "usage_cache_basis.rs"]
@@ -64,6 +66,9 @@ pub(super) fn migrate(conn: &Connection, version: i32) -> Result<(), String> {
     }
     if version < 42 {
         response_tier::migrate(conn)?;
+    }
+    if version < 43 {
+        response_window::migrate(conn)?;
     }
     Ok(())
 }
