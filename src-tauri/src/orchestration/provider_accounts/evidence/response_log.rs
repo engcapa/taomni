@@ -1,10 +1,11 @@
 //! Compare one immutable gateway response with at most one attributed
 //! request record. A signed reference is independent of all debits.
 use super::{Key, OrchestrationStore, Result, Value, hash, invalid, json, params, rows};
-use crate::orchestration::{
-    pricing_authority, pricing_table::PricingSnapshot, usage::ResponseCounts, usage_codex,
-};
-use std::{cell::OnceCell, collections::BTreeMap};
+use crate::orchestration::{pricing_authority, usage::ResponseCounts, usage_codex};
+use std::collections::BTreeMap;
+
+#[path = "response_windows.rs"]
+mod windows;
 
 pub(super) struct Observed {
     pub reference: String,
@@ -24,6 +25,8 @@ pub(super) struct Observed {
 pub(super) struct Quote {
     pub amounts: BTreeMap<String, u128>,
     pub observed_through: i64,
+    nano: u128,
+    parts: Vec<windows::Part>,
 }
 
 #[derive(Default)]
@@ -32,18 +35,11 @@ struct Summary {
     different: u32,
     partial: u32,
     services: [u32; 7],
-    snapshot: OnceCell<Option<PricingSnapshot>>,
-    quote: Quote,
-    nano: u128,
+    windows: windows::Windows,
 }
 
 impl Summary {
-    fn compare(
-        &mut self,
-        store: &OrchestrationStore,
-        measured: &Observed,
-        logged: &rusqlite::Row<'_>,
-    ) -> Result<()> {
+    fn compare(&mut self, measured: &Observed, logged: &rusqlite::Row<'_>) -> Result<()> {
         // A Codex log stores ordinary input separately, with the aggregate
         // write count in the first legacy column. Gateway input includes
         // reads and writes. Reasoning is a subset of output on both sides.
@@ -96,64 +92,10 @@ impl Summary {
                     output,
                     lifetimes: measured.lifetimes,
                 };
-                if let Some(nano) = measured.reference_cost(store, logged, counts, &self.snapshot) {
-                    self.nano = self.nano.checked_add(nano).ok_or_else(invalid)?;
-                    let key = logged.get::<_, String>(10).map_err(|_| invalid())?;
-                    if self.quote.amounts.insert(key, nano).is_some() {
-                        return Err(invalid());
-                    }
-                    self.quote.observed_through = self
-                        .quote
-                        .observed_through
-                        .max(logged.get::<_, i64>(9).map_err(|_| invalid())?)
-                        .max(measured.received);
-                }
+                self.windows.record(measured, logged, counts);
             }
         }
         Ok(())
-    }
-}
-
-impl Observed {
-    // No matching by prefix, case folding, current/latest price or stored
-    // estimate. All three times must lie in this exact signed window.
-    fn reference_cost(
-        &self,
-        store: &OrchestrationStore,
-        log: &rusqlite::Row<'_>,
-        counts: ResponseCounts,
-        current: &OnceCell<Option<PricingSnapshot>>,
-    ) -> Option<u128> {
-        let model: String = log.get(6).ok()?;
-        let version: String = log.get(7).ok()?;
-        let window: i64 = log.get(8).ok()?;
-        let observed: i64 = log.get(9).ok()?;
-        if model != self.model
-            || !pricing_authority::signed(&version)
-            || window <= 0
-            || self.sent < 0
-            || self.received < self.sent
-            || observed < self.sent
-        {
-            return None;
-        }
-        // Verify at most one bounded signed catalog per turn. Do not mix
-        // two original windows into a single estimate, even for equal prices.
-        let snapshot = current
-            .get_or_init(|| store.pricing_snapshot_for_observation(&version, Some(window)))
-            .as_ref()?;
-        if snapshot.version != version
-            || snapshot.window_id != Some(window)
-            || !snapshot.valid_at(self.sent)
-            || !snapshot.valid_at(self.received)
-        {
-            return None;
-        }
-        let rate = snapshot.reference_rate_at(&model, observed)?;
-        if rate.model_id != model {
-            return None;
-        }
-        rate.response_nano(counts)
     }
 }
 
@@ -202,7 +144,7 @@ pub(super) fn project(
             .iter()
             .find(|entry| entry.reference == reference)
         {
-            summary.compare(store, found, log)?;
+            summary.compare(found, log)?;
         }
     }
     let matched = summary.agree + summary.different + summary.partial;
@@ -217,12 +159,12 @@ pub(super) fn project(
             counts["service"] = services(summary.services);
         }
         // Never present a sum over a partial or disputed turn.
-        let complete = summary.quote.amounts.len() == observations.len();
-        if complete {
-            counts["referenceNanoUsd"] = json!(summary.nano.to_string());
+        let quote = summary.windows.finish(store, observations.len());
+        if let Some(prices) = &quote {
+            prices.project(&mut counts);
         }
         view["responsesComparison"] = counts;
-        return Ok(complete.then_some(summary.quote));
+        return Ok(quote);
     }
     Ok(None)
 }
@@ -238,7 +180,7 @@ pub(super) fn checkpoint(
     epoch: u64,
 ) -> Result<()> {
     use sha2::Digest;
-    digest.update(b"taomni.account.responses-pricing.v1\0");
+    digest.update(b"taomni.account.responses-pricing.v2\0");
     digest.update(pricing_authority::authority_version());
     // The signed source and each price window are immutable. The model
     // effect can change independently of the recorded gateway counters.

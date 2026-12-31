@@ -210,6 +210,9 @@ orchestration::model_gateway::tests::delivery_tests::writes::log_checks::referen
 orchestration::model_gateway::tests::delivery_tests::writes::log_checks::reference::budget::r1506_late_log_releases_only_the_original_turn_and_revocation_restores_its_floor
 orchestration::model_gateway::tests::delivery_tests::writes::log_checks::reference::budget::r1506_mixed_reports_replace_only_matching_prices_without_adding_the_gateway_total
 orchestration::model_gateway::tests::delivery_tests::writes::log_checks::reference::budget::r1506_only_confirmed_exit_can_apply_the_signed_estimate_and_a_late_report_supersedes_it
+orchestration::model_gateway::tests::delivery_tests::writes::log_checks::reference::budget::windows::r1526_log_at_the_handoff_cannot_reuse_an_older_rate_or_reduce_the_existing_hold
+orchestration::model_gateway::tests::delivery_tests::writes::log_checks::reference::budget::windows::r1526_measured_amounts_override_only_their_original_rows_after_a_refresh
+orchestration::model_gateway::tests::delivery_tests::writes::log_checks::reference::budget::windows::r1526_price_both_signed_windows_once_before_and_after_supervised_stop
 orchestration::model_gateway::tests::delivery_tests::writes::log_checks::reference::r1491_auto_missing_or_unknown_lifetime_stays_unpriced_with_a_valid_catalog
 orchestration::model_gateway::tests::delivery_tests::writes::log_checks::reference::r1491_confirmed_counters_and_signed_actual_tier_give_only_a_reference_in_the_owner_view
 orchestration::model_gateway::tests::delivery_tests::writes::log_checks::reference::r1491_exact_model_observation_and_original_window_are_required_even_for_an_equal_log
@@ -262,6 +265,11 @@ orchestration::pricing_authority::tests::responses::r1491_lifetime_prices_reject
 orchestration::pricing_authority::tests::responses::r1491_per_service_prices_are_not_available_to_unsigned_flat_or_messages_consumers
 orchestration::pricing_authority::tests::responses::r1491_reference_can_be_reloaded_only_for_the_original_public_key_and_observation_window
 orchestration::pricing_authority::tests::responses::r1491_signed_responses_require_a_declared_service_and_complete_exclusive_rates
+orchestration::provider_accounts::evidence::response_log::windows::tests::r1526_bounded_window_count_and_missing_evidence_never_yield_an_empty_quote
+orchestration::provider_accounts::evidence::response_log::windows::tests::r1526_every_timestamp_and_version_must_belong_to_exactly_its_recorded_window
+orchestration::provider_accounts::evidence::response_log::windows::tests::r1526_missing_intervening_editions_and_revoked_receipts_cannot_support_a_subtotal
+orchestration::provider_accounts::evidence::response_log::windows::tests::r1526_same_catalog_can_refresh_without_merging_windows_and_a_single_window_keeps_its_shape
+orchestration::provider_accounts::evidence::response_log::windows::tests::r1526_use_each_original_signed_rate_in_order_even_when_the_older_one_has_not_expired
 orchestration::provider_label::tests::r1336_conservative_source_matching_includes_retired_and_composite_ceilings
 orchestration::provider_label::tests::r1336_legacy_ceiling_aliases_stay_restrictive_without_becoming_usage_aliases
 orchestration::provider_label::tests::r1336_malformed_models_and_partial_family_names_cannot_become_launch_options

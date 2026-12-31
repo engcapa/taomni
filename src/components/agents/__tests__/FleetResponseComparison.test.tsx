@@ -241,3 +241,72 @@ it("preserves the exact one-nano difference above Number.MAX_SAFE_INTEGER and dr
   expect(absent(budget)).toBeNull();
   expect(absent(reference)).toBeNull();
 });
+
+const windows = "response-windows";
+const earlier = { requests: 1, referenceNanoUsd: "1060" };
+const later = { requests: 1, referenceNanoUsd: "251" };
+
+it("shows the chronological signed windows without replacing the original debit or displaying private keys", async () => {
+  await inspect("windows");
+  openEvidence();
+  const details = await ready(windows);
+  expect(details).toHaveTextContent("2 signed price windows");
+  expect(details.querySelectorAll("li")).toHaveLength(2);
+  expect(details.querySelectorAll("li")[0]).toHaveTextContent("USD 0.00000106");
+  expect(details.querySelectorAll("li")[1]).toHaveTextContent("USD 0.000000251");
+  expect(select(reference)).toHaveTextContent("USD 0.000001311");
+  expect(select(budget)).toHaveTextContent("USD 0.000000001 above");
+  expect(details.textContent).not.toContain("signed:");
+  act(() => setLocale("zh-CN"));
+  expect(details).toHaveTextContent("2 个签名价格窗口");
+  expect(details).toHaveTextContent("0.000000251 美元");
+  provider("claude-code");
+  expect(absent(windows)).toBeNull();
+  expect(absent(reference)).toBeNull();
+});
+
+it("rejects incomplete or mismatched window counts, unexpected fields and altered subtotals before rendering the page", async () => {
+  await inspect("priced");
+  for (const referenceWindows of [
+    undefined, null, {}, [], [earlier], [earlier, later, later], [earlier, null],
+    [earlier, { ...later, requests: 0 }], [earlier, { ...later, requests: 1.5 }],
+    [earlier, { ...later, requests: 2 }], [earlier, { ...later, requests: "1" }],
+    [earlier, { ...later, referenceNanoUsd: "0251" }], [earlier, { ...later, referenceNanoUsd: "250" }],
+    [earlier, { ...later, referenceNanoUsd: 251 }], [earlier, { ...later, windowId: 3 }],
+  ]) {
+    patch({ ...priced, referenceWindows });
+    openEvidence();
+    await ready("evidence-error");
+    expect(absent("evidence-list")).toBeNull();
+    expect(absent(reference)).toBeNull();
+    expect(absent(windows)).toBeNull();
+  }
+  patch({ agree: 2, different: 0, partial: 0, service: priced.service, referenceWindows: [earlier, later] });
+  openEvidence();
+  await ready("evidence-error");
+  expect(absent(windows)).toBeNull();
+});
+
+it("distinguishes a verified zero subtotal and removes the entire breakdown on Vault lock", async () => {
+  await inspect("priced");
+  patch({ ...priced, referenceWindows: [
+    { requests: 1, referenceNanoUsd: "0" }, { requests: 1, referenceNanoUsd: "1311" },
+  ] });
+  openEvidence();
+  const details = await ready(windows);
+  expect(details.querySelectorAll("li")[0]).toHaveTextContent("USD 0");
+  act(() => vault.setState({ state: "locked" }));
+  await waitFor(() => expect(absent(windows)).toBeNull());
+  expect(absent(reference)).toBeNull();
+});
+
+it("keeps single window quotes unchanged and hides invalid multi-window browser evidence", async () => {
+  await inspect("badWindows");
+  openEvidence();
+  await ready("evidence-error");
+  expect(absent(windows)).toBeNull();
+  patch(priced);
+  openEvidence();
+  await ready(reference);
+  expect(absent(windows)).toBeNull();
+});

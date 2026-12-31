@@ -82,7 +82,8 @@ export function accountEvidenceFixture(request: Record<string, unknown>, sample:
         },
       };
     }
-    const debit = comparison === "higher" ? "1312" : comparison === "equal" ? "1311" : comparison === "lower" ? "0" : null;
+    const windows = comparison === "windows" || comparison === "badWindows";
+    const debit = comparison === "higher" || windows ? "1312" : comparison === "equal" ? "1311" : comparison === "lower" ? "0" : null;
     if (request.provider === "codex" && (debit !== null
       || comparison === "priced" || comparison === "unpriced" || comparison === "badPrice")) {
       if (debit !== null) {
@@ -95,6 +96,10 @@ export function accountEvidenceFixture(request: Record<string, unknown>, sample:
         agree: 2, different: 0, partial: 0,
         service: { default: 1, flex: 0, scale: 0, priority: 1, fast: 0, ultrafast: 0, auto: 0 },
         ...(comparison === "unpriced" ? {} : { referenceNanoUsd: comparison === "badPrice" ? "01" : "1311" }),
+        ...(windows ? { referenceWindows: [
+          { requests: 1, referenceNanoUsd: "1060" },
+          { requests: 1, referenceNanoUsd: comparison === "badWindows" ? "250" : "251" },
+        ] } : {}),
       };
     }
     const writes = query.get("responsesCache");

@@ -81,6 +81,16 @@ function ResponseComparison({ turn, usage }: TurnUsage) {
         ? t("orchestration.responsePriceMissing")
         : t("orchestration.responsePrice", { amount: decimal(comparison.referenceNanoUsd) })}
     </p>}
+    {comparison.referenceWindows && <div data-testid="fleet-login-response-windows">
+      <p>{t("orchestration.responseWindows", { count: comparison.referenceWindows.length })}</p>
+      <ol className="list-decimal ps-5">
+        {comparison.referenceWindows.map((part, index) => (
+          <li key={index}>{t("orchestration.responseWindowPart", {
+            count: part.requests, amount: decimal(part.referenceNanoUsd),
+          })}</li>
+        ))}
+      </ol>
+    </div>}
     {comparison.referenceNanoUsd !== undefined && (
       <ResponseBudget turn={turn} reference={comparison.referenceNanoUsd} />
     )}

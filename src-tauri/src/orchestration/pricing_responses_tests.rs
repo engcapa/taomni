@@ -50,6 +50,40 @@ impl TestCatalog {
         s.latest_pricing_snapshot().window_id.unwrap()
     }
 
+    pub(in crate::orchestration) fn publish_changed(
+        &self,
+        s: &mut OrchestrationStore,
+        model: &str,
+        at: i64,
+        seq: u32,
+        input_nano: u64,
+    ) -> i64 {
+        let mut next = catalog(model, at, seq);
+        next["rates"][0]["responsesByService"][0]["inputNanoPerToken"] = json!(input_nano);
+        s.publish_price_response(SOURCE, &sign(&self.0, next), at)
+            .unwrap();
+        s.latest_pricing_snapshot().window_id.unwrap()
+    }
+
+    pub(in crate::orchestration) fn refresh(
+        &self,
+        s: &mut OrchestrationStore,
+        version: &str,
+        at: i64,
+    ) -> i64 {
+        let raw: String = s
+            .conn
+            .query_row(
+                "SELECT envelope FROM signed_price_receipts WHERE pricing_version=?1",
+                [version],
+                |row| row.get(0),
+            )
+            .unwrap();
+        s.publish_price_response(SOURCE, raw.as_bytes(), at)
+            .unwrap();
+        s.latest_pricing_snapshot().window_id.unwrap()
+    }
+
     pub(in crate::orchestration) fn revoke(&self) {
         self.0.pin(1, true);
     }

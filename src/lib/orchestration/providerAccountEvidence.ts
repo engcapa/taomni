@@ -31,6 +31,8 @@ type ResponsesService = {
   auto: number;
 };
 
+type ReferenceWindow = { requests: number; referenceNanoUsd: string };
+
 type GatewayUsage = {
   requests: number;
   measured: number;
@@ -45,6 +47,7 @@ type GatewayUsage = {
     partial: number;
     service?: ResponsesService;
     referenceNanoUsd?: string;
+    referenceWindows?: ReferenceWindow[];
   };
   messagesProfile?: MessagesProfile;
   messagesCache?: { ttl5mTokens: number; ttl1hTokens: number };
@@ -116,6 +119,19 @@ function validResponsesService(service: ResponsesService | undefined, measured: 
   return total > 0 && total <= measured;
 }
 
+function validWindows(parts: ReferenceWindow[] | undefined, requests: number, nano?: string) {
+  if (!validNano(nano) || !Array.isArray(parts) || parts.length < 2
+    || parts.length > requests || parts.length > 16) return false;
+  let covered = 0;
+  let total = 0n;
+  for (const part of parts) {
+    if (!fields(part, 2) || !count(part.requests) || !part.requests || !validNano(part.referenceNanoUsd)) return false;
+    covered += part.requests;
+    total += BigInt(part.referenceNanoUsd);
+  }
+  return covered === requests && total === BigInt(nano);
+}
+
 function validComparison(usage: GatewayUsage, row: AccountTurn) {
   const result = usage.responsesComparison;
   if (!result || !row.bound || !count(row.records)) return false;
@@ -123,7 +139,9 @@ function validComparison(usage: GatewayUsage, row: AccountTurn) {
   const hasService = Object.hasOwn(result, "service");
   const matched = agree + different + partial;
   const priced = Object.hasOwn(result, "referenceNanoUsd");
-  if (!fields(result, 3 + Number(hasService) + Number(priced)) || ![agree, different, partial].every(count)
+  const split = Object.hasOwn(result, "referenceWindows");
+  if (split && (!priced || !validWindows(result.referenceWindows, agree, result.referenceNanoUsd))) return false;
+  if (!fields(result, 3 + Number(hasService) + Number(priced) + Number(split)) || ![agree, different, partial].every(count)
     || !matched || matched > usage.requests || matched > row.records || agree + different > usage.measured) return false;
   // A complete match must include recorded input, output, cache reads,
   // aggregate writes and reasoning. A partial match cannot be complete.
