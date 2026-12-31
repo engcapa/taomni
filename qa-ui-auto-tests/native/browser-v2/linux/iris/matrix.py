@@ -30,14 +30,14 @@ PCI = Path("/sys/devices/pci0000:00/0000:00:02.0")
 MODULES = {
     "linux": "sandbox_observer control_channels mapped_system thread_evidence role_namespaces offline_traffic service_scope",
     "surface": "blank_peer linux_graphics",
-    "linux/iris": "role_proof",
+    "linux/iris": "role_proof retirement",
     "owner": "zygote_scope service_view broker_scope fixed_zygote broker_peer",
 }
 MODES = ("x11", "xwayland", "wayland")
 # The child reports the inside of the box only. Native presentation,
 # process exit, signed inputs and admission flags belong to the caller.
 OBSERVATIONS = frozenset("""
-    samples events handshake baselineFilters startupCounts startupTree rosterPolls
+    samples events handshake baselineFilters launchesComplete retirement startupCounts startupTree rosterPolls
     before sealed firstPaint frameOrder firstFrameDeltaNs whitePixels frameSha256
     engineDeltaNs exitBeforeCleanup remainingBeforeCleanup forcedCleanup
     remainingAfterCleanup errorSites

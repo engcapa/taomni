@@ -22,6 +22,7 @@ import fixed_zygote
 import linux_graphics
 import role_namespaces
 import role_proof
+import retirement
 import sandbox_observer as sandbox
 from sandbox_observer import require
 
@@ -90,6 +91,15 @@ def exchange(stream, child, baseline, channels, report, version, forward):
         events.append(line)
         return line
 
+    def verify_driver(sample):
+        gpu, = [r for r in sample["roles"] if r["role"] == "gpu-process" and r["pidInit"]]
+        sample["driverImages"] = verify_images(gpu)
+        service_broker, = [r for r in sample["roles"] if r["parent"] == gpu["pid"]]
+        require(verify_images(service_broker) == sample["driverImages"] == expected
+                and all(not r["otherExecutableFiles"] for r in sample["roles"] if r not in (gpu, service_broker)),
+                "unaccounted executable image")
+        role_proof.mappings(sample, inputs["dispatch"])
+
     def census(stage):
         retired = stage != "before"
         report.setdefault("rosterPolls", []).append(role_proof.settle(report["startupTree"], not retired))
@@ -103,13 +113,8 @@ def exchange(stream, child, baseline, channels, report, version, forward):
         role_proof.live_storage(sample["roles"])
         sample["verifiedRoles"] = role_proof.resolve(sample, child.pid, floor, not retired)
         sample["verifiedServicePeers"] = ["gpu-process", "network"]
-        gpu, = [r for r in sample["roles"] if r["role"] == "gpu-process" and r["pidInit"]]
-        sample["driverImages"] = verify_images(gpu)
-        service_broker, = [r for r in sample["roles"] if r["parent"] == gpu["pid"]]
-        require(verify_images(service_broker) == sample["driverImages"] == expected
-                and all(not r["otherExecutableFiles"] for r in sample["roles"] if r not in (gpu, service_broker)),
-                "unaccounted executable image")
-        role_proof.mappings(sample, inputs["dispatch"])
+        if retired:
+            verify_driver(sample)
         point = role_proof.capture_drm(report["startupTree"], sample, linux_graphics.fixed_sample)
         sample["drm"] = asdict(point)
         sample["localProc"] = []
@@ -139,15 +144,25 @@ def exchange(stream, child, baseline, channels, report, version, forward):
                     "unexpected launch or premature paint")
         require(LAUNCHES | {"created", "loaded-blank"} <= set(events)
                 and events.index("created") < events.index("loaded-blank"), "missing launch or load")
+        report["launchesComplete"] = time.monotonic_ns()
         role_proof.await_tree(sandbox.processes, report)
         require(not (WORK / "view.bgra").exists(), "premature frame")
         before = census("before")
         role_proof.startup_tree(report, before["roles"])
         fixed = fixed_zygote.FixedZygote(stack, child.pid, floor, before)
         original = fixed_zygote.generation(before["roles"])
+        issued = time.monotonic_ns()
         fixed.seal()
+        retirement.confirm(fixed, report, issued)
         stream.sendall(b"H" + bytes(12))
         require(read() == "browser-locked", "browser thread group not sealed")
+
+        # Keep the full startup veto, identities and initial DRM counter.
+        # Hash the live GPU and broker images with both zygotes retired.
+        # No authorization until all old and new checks are complete.
+        report["retirement"]["hashStarted"] = time.monotonic_ns()
+        verify_driver(before)
+        report["retirement"]["hashFinished"] = time.monotonic_ns()
 
         def verified(stage):
             current = census(stage)
@@ -162,6 +177,7 @@ def exchange(stream, child, baseline, channels, report, version, forward):
         require(sealed.continues(linux_graphics.Graphics(**before["drm"]))
                 and not (WORK / "view.bgra").exists(), "unverified initial GPU or early frame")
         timing = report["frameOrder"] = [time.monotonic_ns()]
+        retirement.check(report, fixed.before)
         stream.sendall(b"F" + bytes(12))
         timing.append(time.monotonic_ns())
         require(read() == "frame-enabled" and read() == "view-size 800 500" and read() == "blank",

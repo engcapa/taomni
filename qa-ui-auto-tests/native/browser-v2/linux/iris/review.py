@@ -10,6 +10,7 @@ import sys
 import matrix
 sys.path.insert(0, str(matrix.ROOT / "owner"))
 import role_proof
+import retirement
 import fixed_zygote
 import linux_graphics
 import sandbox_observer as sandbox
@@ -57,7 +58,9 @@ def review(report, mode, index, source, tree):
     floor = report["baselineFilters"]
     browser, = [r for r in before["roles"] if r["role"] == "browser"]
     pid = browser["pid"]
-    original = fixed_zygote.generation(zygote_scope.family(before, pid, floor))
+    family = zygote_scope.family(before, pid, floor)
+    retirement.check(report, family)
+    original = fixed_zygote.generation(family)
     points = []
     snapshots = [before, report["sealed"], report["firstPaint"], *report["samples"]]
     role_proof.drm_order(snapshots, report["frameOrder"])
@@ -83,7 +86,10 @@ def review(report, mode, index, source, tree):
             "GPU changed before first frame")
     delta = work(points[2:])
     require(delta == report["engineDeltaNs"], "incorrect render delta")
-    return dict(mode=mode, attempt=index, browserStart=browser["start"], client=points[0].client,
+    return dict(mode=mode, attempt=index,
+                launchToRetirementNs=report["retirement"]["confirmed"] - report["launchesComplete"],
+                retirementNs=report["retirement"]["confirmed"] - report["retirement"]["issued"],
+                browserStart=browser["start"], client=points[0].client,
                 serverStart=seat["peers"]["Xvfb"]["start"], countersNs=[p.engine_ns for p in points],
                 firstFrameNs=report["firstFrameDeltaNs"], measuredNs=delta,
                 elapsedMs=report["elapsedMs"], ordinaryVeto=report["samples"][-1]["blockers"])
