@@ -2,6 +2,7 @@
 #include "../../../../src-tauri/plugins/tao-browser/native/windows_network.h"
 
 #include <string>
+#include "../../../../src-tauri/plugins/tao-browser/native/windows_relay.h"
 
 int main() {
   constexpr auto network = "network.mojom.NetworkService";
@@ -86,5 +87,25 @@ int main() {
       standard.TryRejectMetrics("utility", metrics, "service") ||
       !standard.TryRejectMetrics("utility", metrics, "none") ||
       standard.TryRejectMetrics("utility", metrics, "none")) return 10;
+  tao_browser::WindowsRelay relay;
+  tao_browser::WindowsRelay::Packet ticket{};
+  ticket.fill('a');
+  if (relay.Bind(12345, ticket)) return 11;
+  std::fill(ticket.begin() + 32, ticket.begin() + 64, 'b');
+  std::fill(ticket.begin() + 64, ticket.end(), 'c');
+  if (relay.Bind(80, ticket) || !relay.Bind(12345, ticket) || relay.Bind(12346, ticket)) return 12;
+  const auto realm = "taomni-browser-" + std::string(32, 'a');
+  int calls = 0;
+  const auto answer = [&](std::string_view user, std::string_view secret) {
+    ++calls;
+    return user == std::string(32, 'b') && secret == std::string(32, 'c');
+  };
+  if (relay.Challenge(false, "127.0.0.1", 12345, realm, "Basic", answer) ||
+      relay.Challenge(true, "localhost", 12345, realm, "Basic", answer) ||
+      relay.Challenge(true, "127.0.0.1", 12346, realm, "Basic", answer) ||
+      relay.Challenge(true, "127.0.0.1", 12345, realm + "x", "Basic", answer) ||
+      relay.Challenge(true, "127.0.0.1", 12345, realm, "Digest", answer) || calls ||
+      !relay.Challenge(true, "127.0.0.1", 12345, realm, "bAsIc", answer) || calls != 1)
+    return 13;
   return 0;
 }

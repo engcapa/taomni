@@ -219,6 +219,8 @@ def check_processes(record: dict) -> None:
         stages = ["network", "gpu", "fixture", "beforeShutdown"]
         if record["mode"] == ENGINE_RELAY:
             stages.append("secure")
+        else:
+            stages.extend(["tabs5", "tabs20"])
     elif record["mode"] in OFFSCREEN:
         stages.append("input")
     if record["mode"] in WORKBENCH_MODES:

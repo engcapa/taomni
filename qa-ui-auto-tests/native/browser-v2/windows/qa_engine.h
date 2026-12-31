@@ -3,6 +3,7 @@
 #include "control.h"
 #include "include/cef_task.h"
 #include "../../../../src-tauri/plugins/tao-browser/native/engine.h"
+#include "../../../../src-tauri/plugins/tao-browser/native/windows_relay.h"
 
 #include <algorithm>
 #include <array>
@@ -29,7 +30,17 @@ inline unsigned EnginePort(const wchar_t* key) {
 // original control pipe remains open until RunEngine has returned.
 class Admission final {
  public:
-  explicit Admission(Control& control) : control_(control) {}
+  Admission(Control& control, uint16_t port) : control_(control), port_(port) {}
+
+  bool Answer(const std::string& host, int port, const std::string& realm,
+              const std::string& scheme, CefRefPtr<CefAuthCallback> reply) const {
+    return Current() && graphics_.load() && reply && relay_.Challenge(
+        true, host, port, realm, scheme, [&](std::string_view user, std::string_view password) {
+          if (!Current()) return false;
+          reply->Continue(CefString(std::string(user)), CefString(std::string(password)));
+          return true;
+        });
+  }
 
   bool Current() const { return control_.Connected() && !failed_.load(); }
 
@@ -47,6 +58,12 @@ class Admission final {
         continue;
       }
       if (reply != (graphics ? 'G' : 'N')) break;
+      if (graphics && port_) {
+        tao_browser::WindowsRelay::Packet packet{};
+        const bool bound = control_.ReadRelay(packet) && relay_.Bind(port_, packet);
+        SecureZeroMemory(packet.data(), packet.size());
+        if (!bound) break;
+      }
       admitted = true;
       return true;
     }
@@ -56,6 +73,8 @@ class Admission final {
 
  private:
   Control& control_;
+  const uint16_t port_;
+  tao_browser::WindowsRelay relay_;
   std::atomic<bool> network_{false}, graphics_{false}, failed_{false};
 };
 
@@ -76,7 +95,7 @@ inline int RunSignedEngine(const CefMainArgs& args, void* sandbox, Control& cont
       "https://127.0.0.1:" + std::to_string(rejected) + "/untrusted",
       "http://127.0.0.1:" + std::to_string(http) + "/closed",
       "http://taomni-dns.invalid:" + std::to_string(http) + "/dns"};
-  Admission admission(control);
+  Admission admission(control, static_cast<uint16_t>(proxy));
   EngineLease lease;
   lease.root_cache = root + L"\\profile";
   lease.network_startup = root + L"\\network-startup";
@@ -104,18 +123,29 @@ inline int RunSignedEngine(const CefMainArgs& args, void* sandbox, Control& cont
   };
   lease.take = [&](uint32_t id, Services& services, std::string& url,
                    std::function<bool(uint64_t)>& revision) {
-    if (id != 1 || !admission.Current()) return false;
-    url = pages.front();
+    if (!id || id > (relay ? 1u : 20u) || !admission.Current()) return false;
+    url = id == 1 ? pages.front() :
+          "http://127.0.0.1:" + std::to_string(http) + "/tab/" + std::to_string(id);
     revision = [](uint64_t value) { return value == 1; };
     services.current = [&] { return admission.Current(); };
-    services.request = [&pages](const std::string& target, const std::string& method, bool, bool main) {
-      return main && method == "GET" && std::find(pages.begin(), pages.end(), target) != pages.end();
+    services.request = [&pages, id, initial = url](const std::string& target, const std::string& method,
+                                                   bool, bool main) {
+      if (!main || method != "GET") return false;
+      return id == 1 ? std::find(pages.begin(), pages.end(), target) != pages.end() : target == initial;
     };
+    if (relay) {
+      services.proxy_auth = [&](const std::string& host, int port, const std::string& realm,
+                                const std::string& scheme, CefRefPtr<CefAuthCallback> cb) {
+        return admission.Answer(host, port, realm, scheme, cb);
+      };
+    }
     services.navigation = [](uint64_t, const std::string&, bool, bool, bool) {};
-    services.failure = [&](const std::string& kind) {
-      if (kind != "navigation" || !control.Send("navigation failed")) std::_Exit(95);
+    services.failure = [&, id](const std::string& kind) {
+      if (id != 1 || kind != "navigation" || !control.Send("navigation failed")) std::_Exit(95);
     };
-    services.closed = [&] { if (!control.Send("closed")) std::_Exit(96); };
+    services.closed = [&, id] {
+      if (!control.Send(id == 1 ? "closed" : "tab closed " + std::to_string(id))) std::_Exit(96);
+    };
     return true;
   };
   const int status = RunEngine(args, sandbox, std::move(lease));

@@ -138,6 +138,11 @@ class LocalPipe:
         require(self.connected and not self.ended and value in {b"N", b"G"}, "invalid engine approval")
         self._write(value)
 
+    def approve_relay(self, ticket: bytes) -> None:
+        require(self.connected and not self.ended and len(ticket) == 96
+                and all(c in b"0123456789abcdef" for c in ticket), "invalid route approval")
+        self._write(b"G" + ticket)
+
     def session(self, value: bytes) -> None:
         require(self.connected and not self.ended and 9 <= len(value) < 2056, "invalid engine command")
         self._write(value)

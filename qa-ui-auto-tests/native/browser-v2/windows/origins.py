@@ -14,6 +14,8 @@ import time
 
 from candidate import require
 from package_qa import guarded_cleanup
+from route_fixture import LocalChallenge, document, echo, request
+from tab_workload import TABS, tab_document
 
 
 def server_context():
@@ -88,16 +90,16 @@ class Request(socketserver.BaseRequestHandler):
             pass
 
 
-def headers(peer):
-    data = b""
-    while b"\r\n\r\n" not in data:
-        chunk = peer.recv(4096)
-        if not chunk:
-            raise EOFError
-        data += chunk
-        if len(data) > 16384:
-            raise EOFError
-    return data.split(b"\r\n", 1)[0]
+def headers(peer, events):
+    try:
+        line, auth = request(peer)
+    except ValueError:
+        events.append("unexpected-origin-headers")
+        return b""
+    if auth:
+        events.append("unexpected-origin-auth")
+        return b""
+    return line
 
 
 def respond(peer, color: str):
@@ -144,7 +146,10 @@ class Origins:
             resources.callback(server.close)
             return server.port
 
+        self.auth = LocalChallenge() if relay else None
+        self.ws_host = "taomni-dns.invalid" if relay else "127.0.0.1"
         self.http = listen(self.plain)
+        self.ws = listen(lambda peer: echo(peer, self.ws_host, self.ws, self.http, self.events))
         self.tls = listen(lambda sock: self.handshake(sock, True))
         self.reject = listen(lambda sock: self.handshake(sock, False))
         self.proxy = listen(self.forward) if relay else 0
@@ -154,12 +159,18 @@ class Origins:
         return {"TAOMNI_CEF_QA_" + key: str(port) for key, port in ports.items() if port}
 
     def plain(self, peer):
-        line = headers(peer)
+        line = headers(peer, self.events)
+        if not self.relay:
+            for index in range(2, TABS + 1):
+                if line == f"GET /tab/{index} HTTP/1.1".encode():
+                    self.events.append("tab-" + str(index))
+                    tab_document(peer, index)
+                    return
         if line != b"GET /plain HTTP/1.1":
             self.events.append("unexpected-http")
             return
         self.events.append("http")
-        respond(peer, "153953")
+        document(peer, self.ws_host, self.ws)
 
     def handshake(self, peer, trusted):
         from OpenSSL import SSL
@@ -175,7 +186,7 @@ class Origins:
         tls.set_accept_state()
         try:
             tls.do_handshake()
-            line = headers(tls)
+            line = headers(tls, self.events)
             if not trusted or line != b"GET /secure HTTP/1.1":
                 self.events.append("unexpected-https")
                 return
@@ -189,8 +200,23 @@ class Origins:
     def forward(self, peer):
         # Closed vocabulary. Never resolve a name or connect to a destination
         # supplied by the client, including for CONNECT.
-        line = headers(peer)
+        try:
+            line, auth = request(peer)
+        except ValueError:
+            self.events.append("unexpected-proxy-headers")
+            return
         address = f"http://127.0.0.1:{self.http}"
+        websocket = f"CONNECT {self.ws_host}:{self.ws} HTTP/1.1".encode()
+        if line not in {websocket, f"GET {address}/plain HTTP/1.1".encode(),
+                        f"GET {address}/closed HTTP/1.1".encode(),
+                        f"CONNECT localhost:{self.tls} HTTP/1.1".encode(),
+                        f"CONNECT 127.0.0.1:{self.reject} HTTP/1.1".encode()}:
+            if len(self.denied) < 32:
+                self.denied.append(blocked_target(line))
+            self.events.append("unexpected-proxy")
+            return
+        if not self.auth.accepts(peer, auth, self.events):
+            return
         if line == f"GET {address}/closed HTTP/1.1".encode():
             self.events.append("proxy-refused")
             return
@@ -206,10 +232,7 @@ class Origins:
         elif line == f"CONNECT 127.0.0.1:{self.reject} HTTP/1.1".encode():
             port, label = self.reject, "proxy-reject"
         else:
-            if len(self.denied) < 32:
-                self.denied.append(blocked_target(line))
-            self.events.append("unexpected-proxy")
-            return
+            port, label = self.ws, "proxy-ws-dns"
         self.events.append(label)
         with socket.create_connection(("127.0.0.1", port), timeout=3) as remote:
             peer.sendall(b"HTTP/1.1 200 Connection Established\r\n\r\n")
