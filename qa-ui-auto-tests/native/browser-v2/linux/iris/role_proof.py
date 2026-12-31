@@ -13,6 +13,7 @@ import time
 
 import broker_scope
 import control_channels
+import iris_session
 import mapped_system
 import offline_traffic
 import role_namespaces
@@ -28,8 +29,9 @@ CORE = ["libcef.so", "taomni_cef_qa"]
 GPU = ["libcef.so", "libvulkan.so.1", "taomni_cef_qa"]
 
 
-def row_policy(row, label, startup):
-    browser = label == "browser"
+def row_policy(row, label, startup, topology="direct"):
+    browser = label in ("browser", "supervisor")
+    images = ["taomni_cef_host_qa"] if label == "supervisor" else GPU if label == "gpu-process" else CORE
     worker = startup and label == "zygote" and row["pidInit"] is False
     guardian = label.endswith("-guardian")
     broker = label.endswith("-broker")
@@ -39,8 +41,8 @@ def row_policy(row, label, startup):
             and all(row[field] is True for field in
                     ("uidMatches", "gidMatches", "imageKnown", "mappedExpectedCef", "noNewPrivileges"))
             and row["loaderOverride"] is False and row["controlVariable"] is browser
-            and row["runtimeImages"] == (GPU if label == "gpu-process" else CORE)
-            and control_channels.consistent(row, "direct")
+            and row["runtimeImages"] == images
+            and control_channels.consistent(row, topology)
             and offline_traffic.silent(row["traffic"]), "incomplete role credentials or traffic")
     require(role_namespaces.valid(row) and role_namespaces.valid_scope(row)
             and row["identityScope"] == identity and row["privatePid"] is (not (browser or guardian))
@@ -70,12 +72,14 @@ def browser_policy(row, browser, floor, startup):
             and not thread_evidence.validate(row), "missing browser thread protection")
 
 
-def resolve(sample, browser, floor, startup):
+def resolve(sample, browser, floor, startup, topology="direct"):
+    size = iris_session.topology_size(topology)
+    counts = COUNTS + Counter(supervisor=int(topology == "host"))
     rows = sample["roles"]
     require(type(floor) is int and floor >= 0 and not sample["gaps"]
-            and len(rows) == sample["processCount"] == len({r["pid"] for r in rows}) == 13
-            and Counter(r["role"] for r in rows) == COUNTS, "unexpected process census")
-    reasons = sandbox.blockers(rows, {"filters": floor}, "direct", retired=not startup)
+            and len(rows) == sample["processCount"] == len({r["pid"] for r in rows}) == size
+            and Counter(r["role"] for r in rows) == counts, "unexpected process census")
+    reasons = sandbox.blockers(rows, {"filters": floor}, topology, retired=not startup)
     require(reasons == sample["blockers"] and "zygote:seccomp" in reasons
             and ("zygote:sys-admin" in reasons) is startup
             and "invalid-pid-scope" not in reasons, "changed ordinary gate")
@@ -99,7 +103,10 @@ def resolve(sample, browser, floor, startup):
     result = []
     for row in rows:
         label = labels[row["pid"]]
-        row_policy(row, label, startup)
+        row_policy(row, label, startup, topology)
+        if label == "supervisor":
+            require(row["filters"] == floor + 1 and row["seccomp"] == 2 and row["threads"]["total"] == 1
+                    and row["fdCount"] == 5 and root["parent"] == row["pid"], "unexpected supervisor")
         result.append([row["pid"], row["start"], label])
     return result
 
@@ -116,7 +123,11 @@ def mappings(sample, dispatch):
     mapped_system.check_inventory(sample, {})
     for row in sample["roles"]:
         names = row["systemImages"]
-        require(dispatch.keys() <= set(names) and not any(
+        if labels[row["pid"]] == "supervisor":
+            require(not (set(names) & dispatch.keys()), "supervisor loaded graphics libraries")
+        else:
+            require(dispatch.keys() <= set(names), "missing graphics libraries")
+        require(not any(
             tag in name.lower() for name in names for tag in
             ("swiftshader", "swrast", "lavapipe", "llvmpipe", "libvulkan_lvp")), "incorrect graphics stack")
         if labels[row["pid"]] in ("gpu-process", "gpu-process-broker"):
@@ -164,7 +175,8 @@ def live_storage(rows):
             and sandbox.identity(entry)[:2] == (item["start"], item["parent"]), "wrong storage selection")
 
 
-def await_tree(read, report):
+def await_tree(read, report, topology="direct"):
+    size = iris_session.topology_size(topology)
     # No opportunistic retries of a rejected census. Until every launch
     # has materialized, require monotonic growth and stable parentage.
     seen = {}
@@ -174,8 +186,8 @@ def await_tree(read, report):
         live = read()
         require(all(row[2] not in ("X", "Z") for row in live.values()), "exited startup process")
         current = {pid: row[:2] for pid, row in live.items()}
-        require(1 <= len(current) <= 13 and seen.items() <= current.items(), "startup churn")
-        if current == seen and len(current) == 13:
+        require(1 <= len(current) <= size and seen.items() <= current.items(), "startup churn")
+        if current == seen and len(current) == size:
             report["startupTree"] = [[pid, *current[pid]] for pid in sorted(current)]
             return
         if current != seen:
@@ -250,9 +262,9 @@ def drm_order(samples, frame_order):
     require(all(a < b for a, b in zip(timeline, timeline[1:])), "out-of-order GPU measurement")
 
 
-def startup_tree(report, rows):
+def startup_tree(report, rows, topology="direct"):
     counts = report["startupCounts"]
-    require(isinstance(counts, list) and counts and counts[-1] == 13
+    require(isinstance(counts, list) and counts and counts[-1] == iris_session.topology_size(topology)
             and all(type(count) is int and count > 0 for count in counts)
             and sorted(set(counts)) == counts
             and report["startupTree"] == sorted([r["pid"], r["start"], r["parent"]] for r in rows),

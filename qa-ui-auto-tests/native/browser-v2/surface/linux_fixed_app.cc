@@ -7,6 +7,7 @@
 #include "include/cef_version.h"
 #include "posix_channel.h"
 #include "../linux/iris/browser_lock.h"
+#include "../linux/iris/client_link.h"
 #include "../linux/network_policy.h"
 #include "../../../../src-tauri/plugins/tao-browser/native/child_policy.h"
 
@@ -29,7 +30,7 @@ class FixedApp final : public CefApp,
                        public CefRenderHandler,
                        public CefTask {
  public:
-  explicit FixedApp(Link& link) : link_(link) {}
+  explicit FixedApp(iris::ClientLink& link) : link_(link) {}
   CefRefPtr<CefBrowserProcessHandler> GetBrowserProcessHandler() override { return this; }
   CefRefPtr<CefLifeSpanHandler> GetLifeSpanHandler() override { return this; }
   CefRefPtr<CefLoadHandler> GetLoadHandler() override { return this; }
@@ -161,8 +162,7 @@ class FixedApp final : public CefApp,
 
   void Execute() override {
     if (stopping_) return;
-    Command command{};
-    const auto op = link_.Poll(command);
+    const auto op = link_.Poll();
     if (Clock::now() - heartbeat_ >= std::chrono::seconds(10)) return Stop(false);
     // First heartbeat seals the browser after the controller has retired
     // the zygotes. No frame until a fresh full census authorizes F.
@@ -206,7 +206,7 @@ class FixedApp final : public CefApp,
     else CefQuitMessageLoop();
   }
 
-  Link& link_;
+  iris::ClientLink& link_;
   Clock::time_point heartbeat_;
   CefRefPtr<CefBrowser> probe_;
   int width_ = 800, paints_ = 0;
@@ -217,7 +217,8 @@ class FixedApp final : public CefApp,
 }  // namespace qa::surface
 
 int RunSurface(CefMainArgs& args) {
-  qa::surface::Link link;
+  qa::surface::Link output;
+  qa::iris::ClientLink link;
   char root[PATH_MAX]{};
   if (!link.Open() || !qa::surface::Link::BindOutput() || !getcwd(root, sizeof(root)) || mkdir("profile", 0700) ||
       !link.Send("bootstrap " CEF_VERSION)) return 80;

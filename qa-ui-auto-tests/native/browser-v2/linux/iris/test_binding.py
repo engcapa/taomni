@@ -25,6 +25,8 @@ class InputProof(unittest.TestCase):
                 def verify(source="a" * 40, tree="b" * 64):
                     return binding.verify(root, pin, source, tree)
                 self.assertEqual(verify(), payload)
+                with self.assertRaises(ValueError):
+                    binding.verify(root, pin, "a" * 40, "b" * 64, "host")
                 with self.assertRaises(FileExistsError):
                     binding.create(root, payload)
                 for change in ({"source": "b" * 40}, {"tree": "c" * 64}):

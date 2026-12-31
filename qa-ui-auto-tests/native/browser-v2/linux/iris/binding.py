@@ -32,10 +32,10 @@ def digest(path):
         return result
 
 
-def expected(root, source, tree, driver):
-    require(set(driver) == DRIVER and all(HASH.fullmatch(value) for value in driver.values())
+def expected(root, source, tree, driver, topology="direct"):
+    require(topology in ("direct", "host") and set(driver) == DRIVER and all(HASH.fullmatch(value) for value in driver.values())
             and re.fullmatch("[0-9a-f]{40}", source) and HASH.fullmatch(tree), "incomplete input binding")
-    return dict(scope="linux-iris-blank-v5", source=source, treeSha256=tree, driver=driver,
+    return dict(scope="linux-iris-blank-v6", topology=topology, source=source, treeSha256=tree, driver=driver,
                 signer=digest(root / "public.pem"), preflight=digest(root / "iris_preflight"),
                 llvm=digest(LLVM), dispatch={p.name: digest(p) for p in DISPATCH})
 
@@ -65,14 +65,14 @@ def pin(out):
                                   ("public.pem", "inputs.sig", "inputs.json")).encode("ascii")).hexdigest()
 
 
-def verify(root, expected_pin, source, tree):
+def verify(root, expected_pin, source, tree, topology="direct"):
     """A caller-recorded pin also identifies the QA public key. No release trust is implied."""
     out = root / "iris-proof"
     require(HASH.fullmatch(expected_pin) and pin(out) == expected_pin, "unrecognized QA binding")
     data = (out / "inputs.json").read_bytes()
     openssl("dgst", "-sha256", "-verify", out / "public.pem", "-signature", out / "inputs.sig", data=data)
     record = json.loads(data)
-    require(record == expected(root, source, tree, record["driver"])
+    require(record == expected(root, source, tree, record["driver"], topology)
             and digest(root / "public.pem") != digest(out / "public.pem") and pin(out) == expected_pin,
             "mismatched QA input set")
     return record

@@ -124,9 +124,11 @@ class Roles(unittest.TestCase):
 
     def test_first_frame_needs_its_own_work_and_completed_retirement(self):
         driver = {"libgallium-25.2.8.so": "g", "libEGL_mesa.so.0.0.0": "e"}
-        snap = dict(driverImages=driver, verifiedServicePeers=["gpu-process", "network"],
+        snap = dict(roles=[example("browser")], driverImages=driver, verifiedServicePeers=["gpu-process", "network"],
                     blockers=["zygote:seccomp"], gaps=[], zygoteRetired=True, drm={"engine_ns": 10})
-        data = dict(exit=0, errorSites=[], handshake=True, unchanged=True, remainingBeforeCleanup=0,
+        data = dict(topology="direct", control=dict(topology="direct", owner=2, entry=3, browser=3, pairs=1,
+                                                    authenticated=True, exited=True),
+                    exit=0, errorSites=[], handshake=True, unchanged=True, remainingBeforeCleanup=0,
                     remainingAfterCleanup=0, exitBeforeCleanup=0, forcedCleanup=False,
                     documentReleased=False, releaseEligible=False, seatClosed=True, windowClosed=True,
                     nativeFrame={"sha256": "a"}, frameSha256="a", engineDeltaNs=3,

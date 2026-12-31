@@ -20,6 +20,7 @@ ROOT = HERE.parents[1]
 sys.path[:0] = [str(ROOT / "linux"), str(ROOT / "surface")]
 import binding
 import hosted_blank
+import iris_session
 import preflight
 import seat
 from sandbox_observer import require
@@ -30,14 +31,14 @@ PCI = Path("/sys/devices/pci0000:00/0000:00:02.0")
 MODULES = {
     "linux": "sandbox_observer control_channels mapped_system thread_evidence role_namespaces offline_traffic service_scope",
     "surface": "blank_peer linux_graphics",
-    "linux/iris": "role_proof retirement",
+    "linux/iris": "role_proof retirement iris_session",
     "owner": "zygote_scope service_view broker_scope fixed_zygote broker_peer",
 }
 MODES = ("x11", "xwayland", "wayland")
 # The child reports the inside of the box only. Native presentation,
 # process exit, signed inputs and admission flags belong to the caller.
 OBSERVATIONS = frozenset("""
-    samples events handshake baselineFilters launchesComplete retirement startupCounts startupTree rosterPolls
+    samples events handshake control baselineFilters launchesComplete retirement startupCounts startupTree rosterPolls
     before sealed firstPaint frameOrder firstFrameDeltaNs whitePixels frameSha256
     engineDeltaNs exitBeforeCleanup remainingBeforeCleanup forcedCleanup
     remainingAfterCleanup errorSites
@@ -88,16 +89,19 @@ def device_box():
     return cmd
 
 
-def command(tree, driver, work, proof):
+def command(tree, driver, work, proof, topology):
+    iris_session.topology_size(topology)
     cmd = [*device_box(), "--ro-bind", tree, "/opt/taomni-cef-qa",
            "--ro-bind", HERE / "observer.py", "/peer.py",
            "--bind", work, "/work", "--chdir", "/work", "--dir", "/observer",
            "--ro-bind", driver, "/opt/iris",
            "--ro-bind", proof / "iris-proof/inputs.json", "/observer/inputs.json"]
+    if topology == "host":
+        cmd.extend(["--ro-bind", tree / "vk_swiftshader_icd.json", "/opt/taomni-iris-host"])
     for folder, modules in MODULES.items():
         for name in modules.split():
             cmd.extend(["--ro-bind", ROOT / folder / (name + ".py"), "/observer/" + name + ".py"])
-    return [*cmd, "/usr/bin/python3", "-I", "-B", "/peer.py", hosted_blank.VERSION, "forward"]
+    return [*cmd, "/usr/bin/python3", "-I", "-B", "/peer.py", hosted_blank.VERSION, "forward", topology]
 
 
 def verify(root, tree):
@@ -163,6 +167,7 @@ def check(report):
             report["firstPaint"]["drm"]["engine_ns"] - report["sealed"]["drm"]["engine_ns"],
             "no new first-frame work")
     for sample in [report["before"], *protected]:
+        iris_session.verify(report, sample["roles"])
         for name in ("libgallium-25.2.8.so", "libEGL_mesa.so.0.0.0"):
             require(sample["driverImages"][name] == report["driver"][name], "driver changed")
         require(sample["verifiedServicePeers"] == ["gpu-process", "network"] and not sample["gaps"]
@@ -219,13 +224,14 @@ def main():
     for key in ("tree", "proof", "driver", "weston", "output"):
         parser.add_argument("--" + key, type=Path, required=True)
     parser.add_argument("--pin", required=True)
+    parser.add_argument("--topology", choices=("direct", "host"), required=True)
     args = parser.parse_args()
     os.umask(0o077)
     args.output.mkdir(mode=0o700)
     source = revision()
     driver = driver_manifest(args.driver)
     digest = verify(args.proof, args.tree)
-    inputs = binding.verify(args.proof, args.pin, source, digest)
+    inputs = binding.verify(args.proof, args.pin, source, digest, args.topology)
     require(inputs["driver"] == driver, "wrong signed driver")
     ready = preflight.probe(args.proof / "iris_preflight", args.driver, device_box(), seat.ENV)
     (args.output / "preflight.json").write_text(json.dumps(ready, indent=2) + "\n")
@@ -235,22 +241,22 @@ def main():
     for mode in MODES:
         for attempt in range(1, 4):
             name = f"{mode}-{attempt}"
-            report = dict(source=source, version=hosted_blank.VERSION, treeSha256=digest, driver=driver,
+            report = dict(source=source, topology=args.topology, version=hosted_blank.VERSION, treeSha256=digest, driver=driver,
                           bindingSha256=args.pin, preflight=ready, dispatch=inputs["dispatch"],
                           mode=mode, attempt=attempt, diagnosticPassed=False, releaseEligible=False,
                           documentReleased=False, adapter="8086:1912", node=str(NODE), ozone="headless")
             start = time.monotonic()
             try:
                 signal.alarm(90)
-                require(revision() == source and inputs == binding.verify(args.proof, args.pin, source, digest)
+                require(revision() == source and inputs == binding.verify(args.proof, args.pin, source, digest, args.topology)
                         and driver_manifest(args.driver) == driver and verify(args.proof, args.tree) == digest,
                         "changed launch inputs")
                 with (args.output / (name + ".log")).open("xb") as log, tempfile.TemporaryDirectory(
                         prefix="cef158-profile-") as work, seat.display(mode, args.weston, log, report) as send:
-                    receive(command(args.tree, args.driver, work, args.proof), send, log, report)
+                    receive(command(args.tree, args.driver, work, args.proof, args.topology), send, log, report)
                 report["unchanged"] = (verify(args.proof, args.tree) == digest
                                        and driver_manifest(args.driver) == driver and revision() == source
-                                       and inputs == binding.verify(args.proof, args.pin, source, digest))
+                                       and inputs == binding.verify(args.proof, args.pin, source, digest, args.topology))
                 check(report)
                 report["diagnosticPassed"] = True
             except Exception as error:

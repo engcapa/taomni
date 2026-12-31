@@ -39,6 +39,7 @@ def work(points):
 
 def review(report, mode, index, source, tree):
     matrix.check(report)
+    topology = report["topology"]
     require(report["source"] == source and report["treeSha256"] == tree
             and report["version"] == matrix.hosted_blank.VERSION and report["mode"] == mode
             and report["attempt"] == index and report["diagnosticPassed"] is True
@@ -51,7 +52,7 @@ def review(report, mode, index, source, tree):
             and frame["afterPaint"] >= 0 and (frame["width"], frame["height"]) == (800, 500)
             and report["whitePixels"] == 400000 and frame["sha256"] == WHITE, "wrong frame or display")
     before = report["before"]
-    role_proof.startup_tree(report, before["roles"])
+    role_proof.startup_tree(report, before["roles"], topology)
     polls = report["rosterPolls"]
     require(len(polls) == 6 and all(type(n) is int and (9 if i == 0 else 3) <= n <= 40
                                    for i, n in enumerate(polls)), "missing readiness evidence")
@@ -67,14 +68,14 @@ def review(report, mode, index, source, tree):
     for sample in snapshots:
         rows = sample["roles"]
         after = sample is not before
-        require(len(rows) == sample["processCount"] == 13 and not sample["gaps"]
+        require(len(rows) == sample["processCount"] == matrix.iris_session.topology_size(topology) and not sample["gaps"]
                 and fixed_zygote.generation(rows) == fixed_zygote.generation(before["roles"])
                 and sample["systemFiles"] == before["systemFiles"] and sample["driverImages"] == before["driverImages"]
-                and sample["blockers"] == sandbox.blockers(rows, {"filters": floor}, "direct", retired=after),
+                and sample["blockers"] == sandbox.blockers(rows, {"filters": floor}, topology, retired=after),
                 "changed tree or lost veto")
         if after:
             fixed_zygote.retired(sample, pid, floor, original)
-        require(role_proof.resolve(sample, pid, floor, not after) == sample["verifiedRoles"]
+        require(role_proof.resolve(sample, pid, floor, not after, topology) == sample["verifiedRoles"]
                 == before["verifiedRoles"], "incomplete or changed role evidence")
         role_proof.mappings(sample, report["dispatch"])
         gpu, = [row for row in rows if row["role"] == "gpu-process"]
@@ -98,7 +99,8 @@ def review(report, mode, index, source, tree):
 def audit(folder, proof, source, pin, receipt_pin):
     require(matrix.transcript(folder) == receipt_pin, "unexpected QA batch")
     tree = signed_tree(proof)
-    inputs = matrix.binding.verify(proof, pin, source, tree)
+    topology = matrix.decode((proof / "iris-proof/inputs.json").read_bytes())["topology"]
+    inputs = matrix.binding.verify(proof, pin, source, tree, topology)
     ready = matrix.decode((folder / "preflight.json").read_bytes())
     require(ready == dict(profile="isolated", exit=0, singleThread=True, extraThreads=False, cefStarted=False),
             "rejected driver preflight")
@@ -108,7 +110,7 @@ def audit(folder, proof, source, pin, receipt_pin):
             path = folder / f"{mode}-{index}.json"
             data = path.read_bytes()
             record = matrix.decode(data)
-            require(record["bindingSha256"] == pin and record["driver"] == inputs["driver"]
+            require(record["topology"] == topology and record["bindingSha256"] == pin and record["driver"] == inputs["driver"]
                     and record["preflight"] == ready and record["dispatch"] == inputs["dispatch"]
                     and record["before"]["driverImages"]["libLLVM.so.1"] == inputs["llvm"],
                     "signed driver mismatch")
@@ -118,7 +120,7 @@ def audit(folder, proof, source, pin, receipt_pin):
     require(all(len({i[key] for i in items}) == 9 for key in ("browserStart", "client", "serverStart")),
             "reused browser, GPU client or display")
     require(matrix.transcript(folder) == receipt_pin, "changed QA batch")
-    return dict(source=source, bindingSha256=pin, receiptSha256=receipt_pin, version=matrix.hosted_blank.VERSION,
+    return dict(source=source, topology=topology, bindingSha256=pin, receiptSha256=receipt_pin, version=matrix.hosted_blank.VERSION,
                 treeSha256=tree, runs=items,
                 releaseEligible=False, documentReleased=False)
 

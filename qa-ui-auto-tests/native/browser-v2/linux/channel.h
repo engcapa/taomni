@@ -145,6 +145,44 @@ class Channel {
     check(receive(kStartupMs) == (hosted_display ? "host-display-blank" : "accepted"));
   }
 
+#ifdef TAO_LINUX_IRIS
+  // Separate authentication domains for the two Iris layouts. Ordinary
+  // QA2 and software-display acknowledgements cannot start these sessions.
+  void connect_iris(std::string_view role) {
+    check(session_.empty() && (role == "direct" || role == "host" || role == "inner"));
+    const auto mine = challenge();
+    write_packet("QA3/iris/" + std::string(role) + "/" + mine);
+    const auto theirs = parse_challenge(read_packet(kStartupMs), "QA3/owner/" + std::string(role) + "/");
+    check(theirs != mine);
+    session_ = mine + theirs + "/";
+    limit_ = 80;
+    send("iris-ready");
+  }
+
+  // Called only after waitpid. With SO_PASSCRED a zero-length packet
+  // still carries ancillary data. Neither that nor a trailer is EOF.
+  void expect_iris_eof() const {
+    check(!session_.empty() && readable(0));
+    char byte{};
+    iovec payload{&byte, 1};
+    msghdr msg{};
+    msg.msg_iov = &payload;
+    msg.msg_iovlen = 1;
+    check(recvmsg(fd_, &msg, MSG_DONTWAIT) == 0 && !(msg.msg_flags & (MSG_TRUNC | MSG_CTRUNC)));
+  }
+
+  void accept_iris() {
+    check(session_.empty());
+    const auto theirs = parse_challenge(read_packet(kStartupMs), "QA3/iris/inner/");
+    const auto mine = challenge();
+    check(theirs != mine);
+    write_packet("QA3/owner/inner/" + mine);
+    session_ = theirs + mine + "/";
+    limit_ = 80;
+    check(receive(kStartupMs) == "iris-ready");
+  }
+#endif
+
   bool readable(int timeout_ms) const {
     pollfd item{fd_, POLLIN, 0};
     int ready;
@@ -156,7 +194,7 @@ class Channel {
   }
 
   void send(std::string_view message) {
-    check(!session_.empty() && !message.empty() && message.size() <= 24);
+    check(!session_.empty() && !message.empty() && message.size() <= limit_);
     write_packet(session_ + std::to_string(++sent_) + "/" + std::string(message));
   }
 
@@ -165,7 +203,7 @@ class Channel {
     auto header = session_ + std::to_string(++received_) + "/";
     auto packet = read_packet(timeout_ms);
     check(packet.starts_with(header) && packet.size() > header.size() &&
-          packet.size() - header.size() <= 24);
+          packet.size() - header.size() <= limit_);
     return packet.substr(header.size());
   }
 
@@ -200,6 +238,7 @@ class Channel {
   const pid_t peer_;
   std::string session_;
   unsigned received_ = 0;
+  size_t limit_ = 24;
   unsigned sent_ = 0;
 };
 }  // namespace qa

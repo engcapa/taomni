@@ -19,6 +19,7 @@ import blank_peer
 import broker_peer
 import control_channels
 import fixed_zygote
+import iris_session
 import linux_graphics
 import role_namespaces
 import role_proof
@@ -70,7 +71,7 @@ def publish(report, forward):
         require(sys.stdin.buffer.readline(8) == b"mapped\n", "missing native paint")
 
 
-def exchange(stream, child, baseline, channels, report, version, forward):
+def exchange(stream, child, baseline, channels, report, version, forward, topology):
     membership = role_namespaces.Membership()
     peers = broker_peer.Session()
     inputs = json.loads(Path("/observer/inputs.json").read_bytes())
@@ -79,15 +80,13 @@ def exchange(stream, child, baseline, channels, report, version, forward):
     floor = baseline["filters"]
     events = report["events"]
     deadline = time.monotonic() + 30
-    lines = stream.makefile("rb")
+    require(inputs["topology"] == topology, "wrong entry binding")
+    wire = iris_session.Session(stream, child.pid, topology)
 
     def read():
         delay = deadline - time.monotonic()
         require(delay > 0 and len(events) < 64, "event deadline")
-        stream.settimeout(min(8, delay))
-        data = lines.readline(130)
-        require(data.endswith(b"\n") and 1 < len(data) <= 129, "channel closed or invalid event")
-        line = data[:-1].decode("ascii")
+        line = wire.read(min(8, delay))
         events.append(line)
         return line
 
@@ -103,15 +102,17 @@ def exchange(stream, child, baseline, channels, report, version, forward):
     def census(stage):
         retired = stage != "before"
         report.setdefault("rosterPolls", []).append(role_proof.settle(report["startupTree"], not retired))
-        sample = sandbox.observe(baseline, channels, "direct", membership, retired=retired)
+        witness.check()
+        sample = sandbox.observe(baseline, channels, topology, membership, retired=retired)
         if stage == "resize":
             report["samples"].append(sample)
         else:
             report[stage] = sample
-        peers.check(sample, child.pid, floor, hardware=True)
+        iris_session.verify({"topology": topology, "control": report["control"]}, sample["roles"], exited=False)
+        peers.check(sample, browser, floor, hardware=True)
         sample["isolatedBrokerFds"] = role_proof.broker_descriptors(sample["roles"])
         role_proof.live_storage(sample["roles"])
-        sample["verifiedRoles"] = role_proof.resolve(sample, child.pid, floor, not retired)
+        sample["verifiedRoles"] = role_proof.resolve(sample, browser, floor, not retired, topology)
         sample["verifiedServicePeers"] = ["gpu-process", "network"]
         if retired:
             verify_driver(sample)
@@ -133,7 +134,9 @@ def exchange(stream, child, baseline, channels, report, version, forward):
         require(sorted(sample["localProc"]) == ["gpu-process", "network"], "missing local procfs")
         return sample
 
-    with lines, ExitStack() as stack:
+    with ExitStack() as stack:
+        witness = iris_session.Witness(stack, child, topology, channels, report)
+        browser = witness.browser
         require(read() == "bootstrap " + version, "wrong CEF build")
         # Wait for the spare renderer while the view is hidden. No
         # external begin frame has been requested at this point.
@@ -145,16 +148,16 @@ def exchange(stream, child, baseline, channels, report, version, forward):
         require(LAUNCHES | {"created", "loaded-blank"} <= set(events)
                 and events.index("created") < events.index("loaded-blank"), "missing launch or load")
         report["launchesComplete"] = time.monotonic_ns()
-        role_proof.await_tree(sandbox.processes, report)
+        role_proof.await_tree(sandbox.processes, report, topology)
         require(not (WORK / "view.bgra").exists(), "premature frame")
         before = census("before")
-        role_proof.startup_tree(report, before["roles"])
-        fixed = fixed_zygote.FixedZygote(stack, child.pid, floor, before)
+        role_proof.startup_tree(report, before["roles"], topology)
+        fixed = fixed_zygote.FixedZygote(stack, browser, floor, before)
         original = fixed_zygote.generation(before["roles"])
         issued = time.monotonic_ns()
         fixed.seal()
         retirement.confirm(fixed, report, issued)
-        stream.sendall(b"H" + bytes(12))
+        wire.send("H")
         require(read() == "browser-locked", "browser thread group not sealed")
 
         # Keep the full startup veto, identities and initial DRM counter.
@@ -178,7 +181,7 @@ def exchange(stream, child, baseline, channels, report, version, forward):
                 and not (WORK / "view.bgra").exists(), "unverified initial GPU or early frame")
         timing = report["frameOrder"] = [time.monotonic_ns()]
         retirement.check(report, fixed.before)
-        stream.sendall(b"F" + bytes(12))
+        wire.send("F")
         timing.append(time.monotonic_ns())
         require(read() == "frame-enabled" and read() == "view-size 800 500" and read() == "blank",
                 "missing requested paint")
@@ -192,7 +195,7 @@ def exchange(stream, child, baseline, channels, report, version, forward):
 
         points = []
         for width in (832, 800, 832):
-            stream.sendall(b"H" + bytes(12))
+            wire.send("H")
             require(read() == f"paint {width} 500" and read() == "heartbeat", "missing repaint")
             point = verified("resize")
             previous = points[-1] if points else first
@@ -201,28 +204,31 @@ def exchange(stream, child, baseline, channels, report, version, forward):
             points.append(point)
         role_proof.drm_order([before, report["sealed"], report["firstPaint"], *report["samples"]], timing)
         report["engineDeltaNs"] = linux_graphics.measured_work(points)
-        stream.sendall(b"Q" + bytes(12))
-        require(read() == "closed" and read() == "shutdown" and child.wait(timeout=5) == 0
-                and not lines.read(1), "incomplete shutdown")
+        wire.send("Q")
+        require(read() == "closed" and read() == "shutdown", "incomplete shutdown")
+        witness.finish(child, wire)
 
 
-def run(report, version, forward):
+def run(report, version, forward, topology):
     require(os.getuid() and not sandbox.processes() and sandbox.loopback_only()
             and not any(WORK.iterdir()) and WORK.stat().st_mode & 0o777 == 0o700, "isolation")
     baseline = sandbox.environment()
     report["baselineFilters"] = baseline["filters"]
-    controller, peer = socket.socketpair()
+    iris_session.topology_size(topology)
+    controller, peer = socket.socketpair(type=socket.SOCK_SEQPACKET)
     with controller, peer, tempfile.TemporaryFile(dir=WORK) as errors:
+        for end in (controller, peer):
+            end.setsockopt(socket.SOL_SOCKET, socket.SO_PASSCRED, 1)
         channels = control_channels.pair(controller, peer)
         env = {"EGL_PLATFORM": "surfaceless", "MESA_LOADER_DRIVER_OVERRIDE": "iris",
                "__EGL_VENDOR_LIBRARY_FILENAMES": "/opt/iris/mesa.json", "MESA_SHADER_CACHE_DISABLE": "true",
                "HOME": str(WORK), "TMPDIR": str(WORK), "TAOMNI_CEF_QA_CHANNEL": str(peer.fileno())}
-        child = subprocess.Popen([sandbox.CLIENT], cwd=WORK, env=env, start_new_session=True,
+        child = subprocess.Popen([sandbox.HOST if topology == "host" else sandbox.CLIENT], cwd=WORK, env=env, start_new_session=True,
                                  stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
                                  stderr=errors, pass_fds=(peer.fileno(),), preexec_fn=blank_peer.arm_linux)
         peer.close()
         try:
-            exchange(controller, child, baseline, channels, report, version, forward)
+            exchange(controller, child, baseline, channels, report, version, forward, topology)
             report["handshake"] = True
         except Exception as failure:
             report["rejectedAt"] = report["events"][-1] if report["events"] else "startup"
@@ -275,6 +281,6 @@ def run(report, version, forward):
 if __name__ == "__main__":
     record = dict(samples=[], events=[], handshake=False)
     try:
-        run(record, sys.argv[1], sys.argv[2] == "forward")
+        run(record, sys.argv[1], sys.argv[2] == "forward", sys.argv[3])
     finally:
         print(json.dumps(record), flush=True)
