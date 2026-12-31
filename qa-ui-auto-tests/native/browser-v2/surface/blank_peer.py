@@ -50,8 +50,11 @@ def handshake(stream, root, version, report, snapshot=None, helpers=None):
                 raise ValueError("renderer or navigation failed")
             elif line in {"launch renderer", "launch gpu", "launch storage", "launch network",
                           "launch zygote"} and stage in {"starting", "heartbeat"}:
-                require(line not in {"launch gpu", "launch network"} or line not in events,
-                        "repeated child")
+                if line in {"launch gpu", "launch network"} and line in events:
+                    # Record the second intent even when the child exits before
+                    # the census. Only closed role labels reach this branch.
+                    events.append(line)
+                    raise ValueError("repeated child")
             elif line in {"refused switch", "refused unsandboxed", "refused type",
                           "refused network", "refused storage", "refused storage-empty"} or re.fullmatch(
                               r"launch other-[a-z-]{1,20}", line):

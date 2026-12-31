@@ -20,6 +20,20 @@ class BlankTests(unittest.TestCase):
         self.assertEqual(diagnostic_sites(b"[123:ERROR:gpu/a.cc(123)] /private/profile\n"
                                           b"[1:FATAL:app.mm:43] secret"), ["a.cc:123", "app.mm:43"])
 
+    def test_restarted_service_retains_both_intents_and_never_releases(self):
+        for role in ("gpu", "network"):
+            with self.subTest(role=role):
+                intent = "launch " + role
+                self.stream.recv.side_effect = [
+                    f"bootstrap v\n{intent}\nlaunch storage\n".encode(),
+                    f"{intent}\n".encode(),
+                ]
+                record = {}
+                with self.assertRaisesRegex(ValueError, "repeated child"):
+                    handshake(self.stream, self.root, "v", record)
+                self.assertEqual(record["events"], ["bootstrap v", intent, "launch storage", intent])
+                self.stream.sendall.assert_not_called()
+
     def test_rejection_cannot_release_frame(self):
         self.stream.recv.side_effect = [b"bootstrap v\nrefused unsandboxed\nrefused network\n"]
         record = {}
