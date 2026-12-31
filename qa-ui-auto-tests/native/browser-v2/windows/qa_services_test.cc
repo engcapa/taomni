@@ -40,16 +40,21 @@ int main() {
   using tao_browser::WindowsNetworkPolicy;
   using tao_browser::WindowsNetworkSandbox;
   std::string disabled = "Other";
-  if (!WindowsNetworkPolicy::DisableSearchPreconnect("", disabled) ||
-      !WindowsNetworkPolicy::DisableSearchPreconnect("", disabled) ||
-      disabled != "Other,PreconnectToSearch" ||
-      WindowsNetworkPolicy::DisableSearchPreconnect("PreconnectToSearch", disabled) ||
-      WindowsNetworkPolicy::DisableSearchPreconnect("PreconnectToSearch:mode/1", disabled)) return 23;
+  constexpr auto blocked = "PreconnectToSearch,AimEnabled,NetworkTimeServiceQuerying";
+  if (!WindowsNetworkPolicy::DisableBackgroundTraffic("", disabled) ||
+      !WindowsNetworkPolicy::DisableBackgroundTraffic("", disabled) ||
+      disabled != std::string("Other,") + blocked) return 23;
+  for (const auto* flag : {"PreconnectToSearch", "PreconnectToSearch:mode/1", "AimEnabled",
+                           "AimEnabled<Trial", "NetworkTimeServiceQuerying"}) {
+    disabled = "Other";
+    if (WindowsNetworkPolicy::DisableBackgroundTraffic(flag, disabled) || disabled != "Other")
+      return 24;
+  }
   disabled = "NotPreconnectToSearch";
-  if (WindowsNetworkPolicy::DisableSearchPreconnect("", disabled)) return 24;
+  if (WindowsNetworkPolicy::DisableBackgroundTraffic("", disabled)) return 25;
   disabled.clear();
-  if (!WindowsNetworkPolicy::DisableSearchPreconnect("Other", disabled) ||
-      disabled != "PreconnectToSearch") return 25;
+  if (!WindowsNetworkPolicy::DisableBackgroundTraffic("Other", disabled) ||
+      disabled != blocked) return 26;
   WindowsNetworkPolicy strict;
   std::string features = "Other";
   if (strict.Launched() || strict.Standard() ||

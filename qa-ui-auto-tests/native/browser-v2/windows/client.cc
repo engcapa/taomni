@@ -140,7 +140,7 @@ class Client final : public CefApp,
       auto features = args->GetSwitchValue("enable-features").ToString();
       auto disabled = args->GetSwitchValue("disable-features").ToString();
       if (!network_.Configure(CEF_API_VERSION, features, disabled) ||
-          !tao_browser::WindowsNetworkPolicy::DisableSearchPreconnect(features, disabled)) {
+          !tao_browser::WindowsNetworkPolicy::DisableBackgroundTraffic(features, disabled)) {
         std::_Exit(74);
       }
       args->AppendSwitchWithValue("enable-features", features);
