@@ -34,7 +34,7 @@
     <text x="43" y="0" class="b">Tao Notes</text>
     <text x="205" y="0" class="warn">1 条冲突待处理</text>
     <text x="43" y="24" class="small">两个版本均已保留，其他便签已同步</text>
-    
+
     <rect x="430" y="-15" width="90" height="32" rx="3" class="btn"/>
     <text x="475" y="7" text-anchor="middle">比较版本</text>
   </g>
@@ -44,7 +44,7 @@
     <text x="43" y="0" class="b">MFA 验证器</text>
     <text x="205" y="0" class="ok">已同步</text>
     <text x="43" y="24" class="small">仅同步 TOTP，HOTP 保留在本机</text>
-    
+
     <rect x="430" y="-15" width="90" height="32" rx="3" class="btn"/>
     <text x="475" y="7" text-anchor="middle">暂停同步</text>
   </g>

@@ -40,13 +40,18 @@ fn allowed(app: &AppHandle, path: &Path, save: bool) -> Result<()> {
 
 /// File paths are selected in a native dialog. The renderer cannot supply
 /// arbitrary paths to read, upload or overwrite.
-async fn pick(window: &WebviewWindow, name: Option<String>) -> Result<PathBuf> {
+async fn pick(window: &WebviewWindow, name: Option<String>, ctx: &Context) -> Result<PathBuf> {
+    ctx.check()?;
+    ctx.report("choosing", 0, None);
     let window = window.clone();
     tauri::async_runtime::spawn_blocking(move || {
         let dialog = window.dialog().file().set_parent(&window);
         let chosen = match name {
-            None => dialog.blocking_pick_file(),
-            Some(name) => dialog.set_file_name(name).blocking_save_file(),
+            None => dialog.set_title("Select file to open").blocking_pick_file(),
+            Some(name) => dialog
+                .set_title("Save as")
+                .set_file_name(name)
+                .blocking_save_file(),
         };
         chosen
             .ok_or(Error::Cancelled)?
@@ -69,7 +74,7 @@ async fn destination(
         .next()
         .ok_or(Error::Invalid)?
         .to_owned();
-    let target = pick(window, Some(name)).await?;
+    let target = pick(window, Some(name), ctx).await?;
     ctx.check()?;
     super::admit(app, window).map_err(|_| Error::Permission)?;
     allowed(app, &target, true)?;
@@ -129,7 +134,7 @@ pub(super) async fn execute(
             path,
             parents,
         } => {
-            let source = pick(window, None).await?;
+            let source = pick(window, None, ctx).await?;
             ctx.check()?;
             super::admit(app, window).map_err(|_| Error::Permission)?;
             allowed(app, &source, false)?;
