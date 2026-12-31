@@ -1,6 +1,7 @@
 //! Interruptions and adversarial transitions exercise real state guards.
 //! No browser or test server is needed for any of these tests.
 use super::*;
+use crate::orchestration::worker_sessions::tests::test_receipt_corruption::corrupt;
 
 #[tokio::test]
 async fn r1046_directory_cancel_after_one_page_preserves_the_page_receipt_and_stops_selection() {
@@ -220,14 +221,7 @@ async fn r1046_directory_rejects_terminal_or_mutated_operation_and_cannot_cross_
         let (_, op) = ready(&local, &sessions(&local, 3)).await;
         let page = first(&local, &op);
         assert_eq!(
-            local
-                .f
-                .owner
-                .store_guard()
-                .unwrap()
-                .conn
-                .execute(query, [&op])
-                .unwrap(),
+            corrupt(&local.f.owner.store_guard().unwrap().conn, query, [&op]).unwrap(),
             1
         );
         assert!(!local.f.invoke(next(&page)).ok);

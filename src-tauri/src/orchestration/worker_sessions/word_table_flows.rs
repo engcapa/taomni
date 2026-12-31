@@ -343,6 +343,51 @@ async fn r1036_docx_original_worker_receives_exactly_the_public_text_once_after_
     assert_ne!(digest, consent(&view)["projectionDigest"].as_str().unwrap());
     redacted(&serde_json::to_value(db.events_since("g", 0, 500).unwrap()).unwrap());
 }
+fn assert_preserved(doc: &Local, id: &str, expected_state: &str) {
+    let store = doc.f.owner.store_guard().unwrap();
+    let db = &store.conn;
+    for (sql, reason) in [
+        (
+            "INSERT OR REPLACE INTO worker_session_receipts
+            SELECT operation_id,generation,task_id,dispatch_id,epoch,action,target_digest,
+                   'reading',started_at,started_at,expires_at
+            FROM worker_session_receipts WHERE operation_id=?1",
+            "invalid worker session start",
+        ),
+        (
+            "DELETE FROM worker_session_receipts WHERE operation_id=?1",
+            "retain worker session",
+        ),
+    ] {
+        let error = db.execute(sql, [id]).unwrap_err();
+        assert!(error.to_string().contains(reason), "{error}");
+    }
+    let count: i64 = db
+        .query_row(
+            "SELECT count(*) FROM worker_session_receipts r
+        JOIN audit_log a USING(operation_id)
+        WHERE r.operation_id=?1 AND r.state=?2 AND a.policy=?3 AND a.result=r.state",
+            [id, expected_state, POLICY],
+            |r| r.get(0),
+        )
+        .unwrap();
+    assert_eq!(count, 1);
+}
+
+#[tokio::test]
+async fn r1361_original_docx_receipt_and_audit_survive_replacement_before_and_after_claim() {
+    let doc = local();
+    let (_, id) = ready(&doc).await;
+    assert_preserved(&doc, &id, "ready");
+    assert_eq!(claim(&doc, &id).result.unwrap(), expected(&id));
+    assert_preserved(&doc, &id, "consumed");
+    assert!(!claim(&doc, &id).ok);
+    let history = rows(&doc);
+    assert_eq!(history.as_array().unwrap().len(), 1);
+    assert_eq!(history[0]["state"], "consumed");
+    redacted(&history);
+}
+
 #[path = "word_table_hosted.rs"]
 mod hosted;
 #[path = "word_table_lifecycle.rs"]

@@ -2,6 +2,7 @@
 //! current lease and local only-once claim using a public checked-in sample.
 //! The system dialog and app runtime are deliberately separate hosted gates.
 use super::*;
+use crate::orchestration::worker_sessions::tests::test_receipt_corruption::corrupt;
 use std::{
     fs,
     io::{Cursor, Read, Write},
@@ -518,7 +519,7 @@ async fn r701_withdrawal_missing_ambiguous_or_modified_authorization_prevents_cl
         let book=Local::new(CELLS);
         let (_,id)=book.ready().await;
         let old=book.f.owner.worker_sessions.find(book.f.dispatch()).unwrap().unwrap();
-        assert_eq!(book.f.owner.store_guard().unwrap().conn.execute(mutation,[&id]).unwrap(),1);
+        assert_eq!(corrupt(&book.f.owner.store_guard().unwrap().conn, mutation, [&id]).unwrap(),1);
         assert!(old.ensure_current().is_err());
         assert!(!book.read(&id).ok);
     }

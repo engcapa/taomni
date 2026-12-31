@@ -1,5 +1,6 @@
 //! Local revocation and portable recovery never deliver the old flags.
 use super::*;
+use crate::orchestration::worker_sessions::tests::test_receipt_corruption::corrupt;
 
 #[tokio::test]
 async fn r886_set_claim_rechecks_catalog_epoch_secret_session_aba_viewer_and_original_receipt() {
@@ -78,18 +79,17 @@ async fn r886_set_claim_rechecks_catalog_epoch_secret_session_aba_viewer_and_ori
                 assert!(err.to_string().contains("stale worker session"));
                 op.ensure_current().unwrap();
                 let store = f.owner.store_guard().unwrap();
-                let changed = store
-                    .conn
-                    .execute(
-                        "INSERT OR REPLACE INTO worker_session_receipts
+                let changed = corrupt(
+                    &store.conn,
+                    "INSERT OR REPLACE INTO worker_session_receipts
                         (operation_id,generation,task_id,dispatch_id,epoch,action,target_digest,
                          state,started_at,updated_at,expires_at)
                      SELECT operation_id,generation,task_id,dispatch_id,epoch,action,?2,
                          state,started_at,updated_at,expires_at FROM worker_session_receipts
                       WHERE operation_id=?1 AND state='ready' AND target_digest<>?2",
-                        [&op.id, &different],
-                    )
-                    .unwrap();
+                    [&op.id, &different],
+                )
+                .unwrap();
                 assert_eq!(changed, 1);
             }
             "lease" => {

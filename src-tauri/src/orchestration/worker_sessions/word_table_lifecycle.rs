@@ -1,5 +1,6 @@
 //! Proof continuity across chooser races, revocation and interrupted delivery.
 use super::*;
+use crate::orchestration::worker_sessions::tests::test_receipt_corruption::corrupt;
 
 pub(super) fn replace_lease(doc: &Local) {
     let old = &doc.f.lease;
@@ -257,7 +258,7 @@ async fn r1036_docx_stale_duplicated_or_reclassified_receipts_cannot_authorize_c
         let doc=local();
         let (_,id)=ready(&doc).await;
         let op=doc.f.owner.worker_sessions.find(doc.f.dispatch()).unwrap().unwrap();
-        assert_eq!(doc.f.owner.store_guard().unwrap().conn.execute(statement,[&id]).unwrap(),1);
+        assert_eq!(corrupt(&doc.f.owner.store_guard().unwrap().conn, statement, [&id]).unwrap(),1);
         assert!(op.ensure_current().is_err());
         assert!(!claim(&doc,&id).ok);
     }

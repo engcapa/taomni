@@ -66,6 +66,7 @@ async fn orchestration_native_public_docx_only_delivers_the_exact_approved_regio
             redacted(&value);
         }
         assert_eq!(rows(&doc)[0]["state"], "ready");
+        assert_preserved(&doc, &id, "ready");
         match mode {
             "original" | "discarded" => (),
             "cancel" => assert_eq!(
@@ -92,6 +93,7 @@ async fn orchestration_native_public_docx_only_delivers_the_exact_approved_regio
             }
             drop(reply);
             assert_eq!(rows(&doc)[0]["state"], "consumed");
+            assert_preserved(&doc, &id, "consumed");
         } else {
             assert_ne!(code, 0);
             redacted(&reply);

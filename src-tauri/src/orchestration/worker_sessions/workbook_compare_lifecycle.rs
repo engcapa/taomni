@@ -1,6 +1,7 @@
 //! Unknown acknowledgements, rollback, source replacement, lease fencing
 //! and corrupted receipt checks use the same in-process service as the UI.
 use super::*;
+use crate::orchestration::worker_sessions::tests::test_receipt_corruption::corrupt;
 
 pub(super) fn replace_lease(book: &Local) {
     let lease = &book.f.lease;
@@ -212,7 +213,7 @@ async fn r916_comparison_refuses_missing_duplicated_reclassified_or_changed_rece
         // requires the original in-memory identity and unique receipt.
         let db=book.f.owner.store_guard().unwrap();
         assert!(db.conn.execute("UPDATE worker_session_receipts SET expires_at=expires_at+1 WHERE operation_id=?1",[&id]).is_err());
-        assert_eq!(db.conn.execute(statement,[&id]).unwrap(),1);
+        assert_eq!(corrupt(&db.conn, statement, [&id]).unwrap(),1);
         drop(db);
         assert!(op.ensure_current().is_err());
         assert!(!claim(&book,&id).ok);

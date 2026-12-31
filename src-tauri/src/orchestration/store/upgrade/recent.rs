@@ -12,6 +12,8 @@ mod responses_cache;
 mod usage_cache_basis;
 #[path = "usage_messages.rs"]
 mod usage_messages;
+#[path = "worker_receipts.rs"]
+mod worker_receipts;
 use super::model_usage;
 use rusqlite::Connection;
 
@@ -52,5 +54,5 @@ pub(super) fn migrate(conn: &Connection, version: i32) -> Result<(), String> {
     if version < 39 {
         usage_messages::migrate(conn)?;
     }
-    Ok(())
+    worker_receipts::migrate(conn, version)
 }

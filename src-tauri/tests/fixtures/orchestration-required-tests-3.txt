@@ -316,6 +316,14 @@ orchestration::store::upgrade::recent::messages_cache::tests::r1221_messages_upg
 orchestration::store::upgrade::recent::messages_cache::tests::r1221_messages_upgrade_preserves_a_total_only_row_and_rejects_cross_provider_splits
 orchestration::store::upgrade::recent::messages_profile::tests::r1331_historical_messages_do_not_inherit_a_tier_speed_or_thinking_value
 orchestration::store::upgrade::recent::messages_profile::tests::r1331_profile_upgrade_refuses_preloaded_evidence_fake_columns_and_missing_guards
+orchestration::store::upgrade::recent::worker_receipts::tests::r1361_closing_or_reassigning_the_dispatch_cannot_create_a_fresh_read
+orchestration::store::upgrade::recent::worker_receipts::tests::r1361_disabled_access_does_not_block_withdrawal_or_interrupted_recovery
+orchestration::store::upgrade::recent::worker_receipts::tests::r1361_explicit_nonpositive_rowids_cannot_preempt_the_next_implicit_insert
+orchestration::store::upgrade::recent::worker_receipts::tests::r1361_history_survives_reused_keys_explicit_rowid_remaps_and_direct_delete
+orchestration::store::upgrade::recent::worker_receipts::tests::r1361_migration_rolls_back_the_previous_guard_and_rejects_damaged_reopens
+orchestration::store::upgrade::recent::worker_receipts::tests::r1361_new_receipts_require_original_open_time_state_generation_and_plan
+orchestration::store::upgrade::recent::worker_receipts::tests::r1361_same_dispatch_cannot_replace_an_active_row_through_the_partial_index
+orchestration::store::upgrade::recent::worker_receipts::tests::r1361_upgrade_preserves_older_rows_and_cannot_infer_a_new_authorization
 orchestration::usage_ledger::cache_tests::r1301_advisor_lifetimes_never_complete_the_primary_or_change_its_key
 orchestration::usage_ledger::cache_tests::r1301_conflicting_breakdowns_do_not_inflate_cost_or_downgrade_on_replay
 orchestration::usage_ledger::cache_tests::r1301_cursor_retries_partial_evidence_and_skips_ambiguous_lines_once
@@ -592,6 +600,7 @@ orchestration::worker_sessions::tests::workbook_flows::word_table::r1036_docx_or
 orchestration::worker_sessions::tests::workbook_flows::word_table::r1036_docx_owner_and_ordinary_cell_commands_cannot_change_the_public_destination
 orchestration::worker_sessions::tests::workbook_flows::word_table::r1036_docx_public_scope_never_inherits_owner_private_or_workbook_access
 orchestration::worker_sessions::tests::workbook_flows::word_table::r1036_docx_requires_one_existing_table_and_canonical_in_bounds_rectangle
+orchestration::worker_sessions::tests::workbook_flows::word_table::r1361_original_docx_receipt_and_audit_survive_replacement_before_and_after_claim
 orchestration::worker_sessions::trino::catalog::tests::r1106_trino_authority_needs_every_distinct_control_and_unique_observation
 orchestration::worker_sessions::trino::catalog::tests::r1106_trino_column_positions_types_nullability_count_and_response_nonce_are_jointly_required
 orchestration::worker_sessions::trino::catalog::tests::r1106_trino_no_interpolation_of_unvalidated_identifiers_or_unsupported_connectors
