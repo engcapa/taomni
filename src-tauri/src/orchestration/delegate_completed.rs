@@ -7,8 +7,8 @@ use crate::orchestration::{authority::BoundCaller, delegate_authority::status};
 
 pub(super) struct Close {
     pub(super) debit: u128,
-    at: i64,
-    sequence: i64,
+    pub(super) at: i64,
+    pub(super) sequence: i64,
 }
 
 struct Proof {

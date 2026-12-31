@@ -63,6 +63,8 @@ function Assignment({ generation, view, epoch, peer, alternate }: AssignmentProp
   const settledConsent = useRef<HTMLInputElement>(null);
   const [closedOk, setClosedOk] = useState(false);
   const closedConsent = useRef<HTMLInputElement>(null);
+  const [unusedOk, setUnusedOk] = useState(false);
+  const unusedConsent = useRef<HTMLInputElement>(null);
   const [agreed, setAgreed] = useState(false);
   const [result, setResult] = useState<keyof typeof status>();
   const loading = useOrchestrationStore((s) => s.loading);
@@ -78,12 +80,14 @@ function Assignment({ generation, view, epoch, peer, alternate }: AssignmentProp
   const turn = usd(view.turnNano);
   const limit = usd(view.limitNano);
   const siblings = view.siblings;
-  const settled = siblings?.some((row) => row.leaf?.state === "completed");
+  const settled = siblings?.some((row) => row.state === "completed" || row.leaf?.state === "completed");
   const settlement = settled && t("orchestration.branchCharges");
-  const closed = siblings?.some((row) => row.state === "completed");
+  const closed = siblings?.some((row) => row.state === "completed" && !!row.leaf);
+  const unused = siblings?.some((row) => row.unusedAssignment);
+  const unusedReview = unused && t("orchestration.branchUnusedReview");
   const closure = closed && t("orchestration.branchRetired");
   const needsReview = (!!siblings && !reviewed) || (settled && !settledOk) || (closed && !closedOk)
-    || (different && (!choice || !agentOk || !loginOk));
+    || (unused && !unusedOk) || (different && (!choice || !agentOk || !loginOk));
   const target = choice?.targetAgentId ?? view.agentId;
   const routeInfo = choice && t("orchestration.branchRoute", { source: view.agentId, target });
   const loginInfo = choice && t(choice.signedLogin ? "orchestration.branchSigned" : "orchestration.branchUnsigned", { agent: target });
@@ -94,7 +98,8 @@ function Assignment({ generation, view, epoch, peer, alternate }: AssignmentProp
       index: index + 1, id: row.taskId,
       state: row.state === "completed"
         ? t("orchestration.branchClosed", { amount: usd(row.settledNano) }) : state(row.state),
-      leaf: !row.leaf ? t("orchestration.branchUnassigned")
+      leaf: row.unusedAssignment ? t("orchestration.branchUnused")
+        : !row.leaf ? t("orchestration.branchUnassigned")
         : row.leaf.state === "completed"
           ? t("orchestration.branchCompleted", { id: row.leaf.taskId, amount: usd(row.leaf.settledNano) })
           : t("orchestration.branchChild", { id: row.leaf.taskId, state: state(row.leaf.state) }),
@@ -103,7 +108,7 @@ function Assignment({ generation, view, epoch, peer, alternate }: AssignmentProp
   });
   const capacity = siblings && t("orchestration.branchRoom", {
     count: siblings.length,
-    amount: usd((BigInt(view.turnNano) * BigInt(2 + siblings.filter((row) => !row.leaf).length)).toString()),
+    amount: usd((BigInt(view.turnNano) * BigInt(2 + siblings.filter((row) => !row.leaf && !row.unusedAssignment).length)).toString()),
   });
 
   function current(id: number) {
@@ -124,6 +129,7 @@ function Assignment({ generation, view, epoch, peer, alternate }: AssignmentProp
     setReviewed(false);
     setSettledOk(false);
     setClosedOk(false);
+    setUnusedOk(false);
   }
 
   function reset() {
@@ -179,13 +185,14 @@ function Assignment({ generation, view, epoch, peer, alternate }: AssignmentProp
       const question = t("orchestration.subQuestion", { task: view.parentTaskId, agent: target, title, turn, limit });
       const accepted = await confirmAppDialog({
         title: label, confirmLabel: label, danger: true, signal: controller.signal,
-        message: [question, routeInfo, loginInfo, capacity, ...(branches ?? []), settlement, closure].filter(Boolean).join("\n"),
+        message: [question, routeInfo, loginInfo, capacity, ...(branches ?? []), settlement, closure, unusedReview].filter(Boolean).join("\n"),
       });
       if (!accepted || controller.signal.aborted || !current(id) || document.hidden
         || useOrchestrationStore.getState().loading || input.current?.value !== title || !consent.current?.checked
         || (siblings && !rosterConsent.current?.checked)
         || (settled && !settledConsent.current?.checked)
         || (closed && !closedConsent.current?.checked)
+        || (unused && !unusedConsent.current?.checked)
         || different !== !!route.current?.checked
         || (choice && (!agentConsent.current?.checked || !loginConsent.current?.checked))) return;
       const requestId = "task-create-" + crypto.randomUUID();
@@ -272,6 +279,11 @@ function Assignment({ generation, view, epoch, peer, alternate }: AssignmentProp
         <input ref={closedConsent} className="taomni-checkbox" type="checkbox" data-testid="fleet-sub-checked-closed"
           disabled={!valid || loading} checked={closedOk} onChange={(e) => setClosedOk(e.target.checked)} />
         {closure}
+      </label>}
+      {unused && <label className="flex min-h-6 items-center gap-2">
+        <input ref={unusedConsent} className="taomni-checkbox" type="checkbox" data-testid="fleet-sub-checked-unused"
+          disabled={!valid || loading} checked={unusedOk} onChange={(e) => setUnusedOk(e.target.checked)} />
+        {unusedReview}
       </label>}
       {branches && <label className="flex min-h-6 items-center gap-2">
         <input ref={rosterConsent} className="taomni-checkbox" type="checkbox" data-testid="fleet-sub-checked-branches"

@@ -36,6 +36,7 @@ struct Assignment {
     needs_leaf: bool,
     pending: usize,
     closed: bool,
+    unused: bool,
     settled: Option<u128>,
 }
 
@@ -43,7 +44,11 @@ pub(super) struct Roster(Vec<Assignment>);
 
 impl Roster {
     pub(super) fn has_closed(&self) -> bool {
-        self.0.iter().any(|item| item.closed)
+        self.0.iter().any(|item| item.closed && !item.unused)
+    }
+
+    pub(super) fn has_unused(&self) -> bool {
+        self.0.iter().any(|item| item.unused)
     }
 
     pub(super) fn settlement(&self) -> Option<String> {
@@ -300,10 +305,23 @@ fn collect(
         let mut summary =
             json!({"taskId":id,"state":active.state,"leaf":child.as_ref().map(|c|&c.view)});
         let leaf_charge = child.as_ref().and_then(|leaf| leaf.settled);
+        let unused = finished && child.is_none();
+        let slot = super::unused::review(
+            s,
+            &record,
+            active.dispatch.as_deref(),
+            summary["leaf"]["taskId"].as_str(),
+            active.closed.as_ref().map(|c| (c.at, c.sequence)),
+            now,
+        )?;
         let (pending, settled) = if let Some(end) = active.closed.as_ref() {
-            // No missing or unfinished child can be inferred from an
-            // inactive coordinator. Require a positive matching pair.
-            let leaf_cost = leaf_charge.ok_or_else(denied)?;
+            let leaf_cost = if unused {
+                // Only the supervisor's sealed, never-used assignment counts.
+                summary["unusedAssignment"] = json!(true);
+                0
+            } else {
+                leaf_charge.ok_or_else(denied)?
+            };
             summary["settledNano"] = json!(end.debit.to_string());
             (
                 0,
@@ -318,19 +336,23 @@ fn collect(
         if record.alternate.is_some() {
             summary["agentId"] = json!(assigned);
         }
-        let proof = digest(json!([
+        let mut proof = digest(json!([
             record.audit(s.generation()),
             active.stamp,
             child.as_ref().map(|c| &c.stamp)
         ]));
+        if let Some(slot) = slot {
+            proof = digest(json!([proof, slot]));
+        }
         previous.push(id.clone());
         result.push(Assignment {
             id: id.clone(),
             summary,
             proof,
-            needs_leaf: child.is_none(),
+            needs_leaf: child.is_none() && !finished,
             pending,
             closed: finished,
+            unused,
             settled,
         });
     }

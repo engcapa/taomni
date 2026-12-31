@@ -538,7 +538,17 @@ impl OrchestrationSupervisor {
                     s.fence_stopped_actor(dispatch_id, epoch, &proof, now_ms())?;
                     return Ok(false);
                 }
-                s.confirm_stop(dispatch_id, now_ms())?;
+                let now = now_ms();
+                let (_, settled) = s.confirm_stop(dispatch_id, now)?;
+                if fully_preserved {
+                    super::delegate_plan::subplan::unused::retire(
+                        s,
+                        &worker.claim,
+                        &proof,
+                        settled,
+                        now,
+                    )?;
+                }
                 s.settle_terminal_run(&run_id, now_ms())?;
                 Ok(true)
             })?;

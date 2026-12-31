@@ -54,15 +54,17 @@ function coordinatorPreview(task: OrchestrationTask, mode: string | null) {
     targetAgentId: "Claude Code" as const, signedLogin: route === "signed",
   } } : {};
   if (!mode) return { subCoordinator: base, ...other };
-  const closed = mode === "closed";
+  const unused = mode === "unused";
+  const closed = unused || mode === "closed";
   const settled = closed || mode === "settled" || mode === "unclear";
   return { ...other, additionalCoordinator: {
-    ...base, review: "7".repeat(64), committedNano: closed ? "285000004" : settled ? "390000001" : "500000000",
+    ...base, review: "7".repeat(64), committedNano: unused ? "270000003" : closed ? "285000004" : settled ? "390000001" : "500000000",
     limitNano: mode === "short" ? "874999999" : "875000000",
     siblings: [
       { taskId: "task-" + "a".repeat(32),
         ...(closed ? { state: "completed" as const, settledNano: "20000003" } : { state: "running" as const }),
-        leaf: settled ? { taskId: "task-" + "b".repeat(32), state: "completed" as const,
+        ...(unused ? { unusedAssignment: true as const } : {}),
+        leaf: unused ? null : settled ? { taskId: "task-" + "b".repeat(32), state: "completed" as const,
           settledNano: mode === "unclear" ? "unknown" : "15000001" }
           : { taskId: "task-" + "b".repeat(32), state: "ready" as const } },
       { taskId: "task-" + "c".repeat(32), state: "ready" as const, leaf: null,
@@ -248,8 +250,9 @@ export function subscriptionFixture(
       capabilities: ["delegate.plan", "delegate.status", "delegate.subCoordinator", "run.plan",
         ...(["signed", "unsigned", "stale"].includes(new URLSearchParams(location.search).get("alternate") ?? "")
           ? ["delegate.alternateCoordinator"] : []),
-        ...(["settled", "unclear", "closed"].includes(coordinators ?? "") ? ["delegate.settledLeaf"] : []),
-        ...(coordinators === "closed" ? ["delegate.closedBranch"] : []),
+        ...(["settled", "unclear", "closed", "unused"].includes(coordinators ?? "") ? ["delegate.settledLeaf"] : []),
+        ...(coordinators === "closed" || coordinators === "unused" ? ["delegate.closedBranch"] : []),
+        ...(coordinators === "unused" ? ["delegate.unusedAssignment"] : []),
         ...(coordinators && coordinators !== "old" ? ["delegate.additionalCoordinator"] : [])] } : {}),
     ...(fixture === "worktree-input" ? { windowLabel: "main", capabilities: ["worktree.input", "run.plan",
       ...(new URLSearchParams(location.search).has("generator") ? ["worktree.setup"] : [])] } : {}),

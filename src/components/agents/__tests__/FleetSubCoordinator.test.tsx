@@ -537,3 +537,66 @@ it.each(["cost", "capability"])("withdraws a closed coordinator decision on chan
   if (kind === "cost") expect(field("checked-closed")).not.toBeChecked();
   else missing("checked-closed");
 });
+
+async function unusedBranch() {
+  more("unused");
+  await open();
+  expect(field("branches")).toHaveTextContent("No read-only task was assigned before exit");
+  expect(field("branches")).toHaveTextContent("Read-only task not assigned yet");
+  expect(field("budget")).toHaveTextContent("Committed USD 0.270000003");
+  expect(field("room")).toHaveTextContent("Keep USD 0.375 available");
+  missing("checked-closed");
+  expect(field("checked-unused")).toBeDisabled();
+  input(title);
+  for (const name of ["agree", "checked-branches", "checked-settlements", "checked-unused"]) {
+    expect(field("review")).toBeDisabled();
+    click(name);
+  }
+  expect(field("review")).toBeEnabled();
+}
+
+it("shows the retired right and a single charge, then requires a separate one-time acknowledgment", async () => {
+  await unusedBranch();
+  input(title + " new");
+  for (const name of ["checked-unused", "checked-settlements", "checked-branches", "agree"]) {
+    expect(field(name)).not.toBeChecked();
+    click(name);
+  }
+  click("review");
+  const dialog = await screen.findByTestId("confirm-dialog-message");
+  expect(dialog).toHaveTextContent("closed · Settled USD 0.020000003");
+  expect(dialog).toHaveTextContent("No read-only task was assigned before exit");
+  expect(dialog).toHaveTextContent("The unused assignment expired");
+  expect(dialog).not.toHaveTextContent("both charges");
+  const confirm = screen.getByTestId("confirm-dialog-confirm");
+  await act(async () => { fireEvent.click(confirm); fireEvent.click(confirm); });
+  expect(await screen.findByTestId(prefix + "status")).toHaveTextContent("refused");
+  expect(writes()).toHaveLength(1);
+  const op = writes()[0][1].request.params.spec.delegateUnder;
+  expect(op).toMatchObject({ reviewedSettlements: true, reviewedUnusedAssignments: true });
+  expect(op).not.toHaveProperty("reviewedClosedBranches");
+  expect(op.review.siblings[0]).toMatchObject({ state: "completed", leaf: null, unusedAssignment: true });
+});
+
+it.each(["receipt", "capability", "vault"])("withdraws unused-assignment consent after a changed %s", async (change) => {
+  await unusedBranch();
+  click("review");
+  const confirm = await screen.findByTestId("confirm-dialog-confirm");
+  act(() => {
+    const state = fleet.getState();
+    if (change === "vault") vault.setState({ state: "locked", securityEpoch: vault.getState().securityEpoch + 1 });
+    else if (change === "capability") fleet.setState({
+      capabilities: state.capabilities.filter((c) => c !== "delegate.unusedAssignment"),
+    });
+    else fleet.setState({ tasks: state.tasks.map((task) => {
+      if (!task.additionalCoordinator) return task;
+      const copy = structuredClone(task);
+      delete copy.additionalCoordinator!.siblings![0].unusedAssignment;
+      return copy;
+    }) });
+  });
+  await waitFor(() => expect(screen.queryByTestId("confirm-dialog-confirm")).toBeNull());
+  fireEvent.click(confirm);
+  expect(writes()).toHaveLength(0);
+  missing("checked-unused");
+});

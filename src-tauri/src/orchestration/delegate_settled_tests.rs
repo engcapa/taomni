@@ -4,6 +4,8 @@ use super::*;
 
 #[path = "delegate_closed_tests.rs"]
 mod closed;
+#[path = "delegate_unused_tests.rs"]
+mod unused;
 use crate::orchestration::{
     contract::{WorkerDoneParams, WorkerOutcome},
     usage_ledger::CanonicalUsageInput,
@@ -51,7 +53,7 @@ fn charge(f: &Fixture, d: &ClaimedDispatch, cost: u128) {
         .unwrap();
 }
 
-fn finish(f: &Fixture, d: &ClaimedDispatch, succeeded: bool) {
+fn reported(f: &Fixture, d: &ClaimedDispatch, succeeded: bool) {
     f.owner
         .commit(|s| {
             let revision: i64 = s
@@ -80,6 +82,10 @@ fn finish(f: &Fixture, d: &ClaimedDispatch, succeeded: bool) {
         })
         .unwrap();
     assert!(roster(f, "main").is_null());
+}
+
+fn finish(f: &Fixture, d: &ClaimedDispatch, succeeded: bool) {
+    reported(f, d, succeeded);
     f.owner
         .commit(|s| s.confirm_stop(&d.dispatch_id, now_ms()).map(drop))
         .unwrap();

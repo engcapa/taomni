@@ -22,6 +22,8 @@ use sha2::{Digest, Sha256};
 pub(in crate::orchestration) mod alternate;
 #[path = "delegate_siblings.rs"]
 mod siblings;
+#[path = "delegate_unused.rs"]
+pub(in crate::orchestration) mod unused;
 
 const SCOPE: [&str; 2] = ["worktree:read", "delegate.task"];
 const POLICY: &str = "delegate.subCoordinator.v1";
@@ -59,6 +61,7 @@ struct Root {
     view: Value,
     settlement: Option<String>,
     has_closed: bool,
+    has_unused: bool,
     previous: Vec<String>,
 }
 
@@ -132,6 +135,7 @@ fn available(s: &OrchestrationStore, parent: &str, now: i64) -> Result<Root> {
         "limitNano":original.budget.limit_nano,"committedNano":policy.total_committed_nano
     });
     let has_closed = siblings.has_closed();
+    let has_unused = siblings.has_unused();
     let settlement = siblings.settlement();
     let previous = siblings.disclose(&mut view);
     Ok(Root {
@@ -144,6 +148,7 @@ fn available(s: &OrchestrationStore, parent: &str, now: i64) -> Result<Root> {
         view,
         settlement,
         has_closed,
+        has_unused,
         previous,
     })
 }
@@ -192,6 +197,8 @@ struct Record {
     alternate: Option<alternate::Assignment>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     previous: Vec<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    leaf_policy: Option<String>,
     at: i64,
 }
 
@@ -253,6 +260,9 @@ pub(in crate::orchestration) fn create(
     if root.has_closed {
         approved["delegateUnder"]["reviewedClosedBranches"] = json!(true);
     }
+    if root.has_unused {
+        approved["delegateUnder"]["reviewedUnusedAssignments"] = json!(true);
+    }
     if root.settlement.is_some() {
         approved["delegateUnder"]["reviewedSettlements"] = json!(true);
     }
@@ -297,6 +307,7 @@ pub(in crate::orchestration) fn create(
         at: now,
         approval: digest(approved),
         previous: root.previous,
+        leaf_policy: Some(unused::POLICY.into()),
         specification: specification(s, &created.0, parent, alternate.as_ref())?,
         alternate,
     };
@@ -318,6 +329,7 @@ pub(in crate::orchestration) fn create(
             ],
         )
         .map_err(|_| denied())?;
+    unused::issue(s, &record)?;
     verify(s, &created.0, now)?;
     if let Some(expected) = root.settlement {
         siblings::confirm(s, parent, &root.view, &created.0, &expected, now)?;
@@ -370,7 +382,11 @@ fn verified(s: &OrchestrationStore, task: &str, now: i64) -> Result<Record> {
     ).map_err(|_|denied())?;
     let record: Record = serde_json::from_str(&raw).map_err(|_| denied())?;
     check_status(s, &parent)?;
-    if record.child != task
+    if record
+        .leaf_policy
+        .as_deref()
+        .is_some_and(|p| p != unused::POLICY)
+        || record.child != task
         || record.storage_key() != key
         || !siblings::valid_predecessors(&record)
         || record.parent != parent

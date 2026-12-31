@@ -1,0 +1,533 @@
+id: TC-AGENT-319
+title: Verify a coordinator exited without assigning a task before making a new appointment
+description: Review the single charge, confirmed unused assignment, current holds and remaining room. Require separate consent
+  and preserve rejection and recovery without retry.
+modes:
+- browser
+covers:
+- F-WS-6
+fixtures:
+- reset_db
+tags:
+- p0
+- agents
+- regression
+timeout_sec: 220
+steps:
+- open: ${cfg.app.base_url}/?fleetFixture=sub-coordinator&coordinators=unused
+- vault_first_run: qa-agent-319
+- wait_for: '[data-testid="welcome-panel"]'
+- click: '[data-testid="home-open-agents"]'
+- wait_for: '[data-testid="fleet-task-item-T-141"]'
+- click: '[data-testid="fleet-task-item-T-141"]'
+- wait_for: '[data-testid="fleet-task-detail"]'
+- wait_for: '[data-testid="fleet-sub-branches"]'
+- assert_text:
+    selector: '[data-testid="fleet-sub-budget"]'
+    contains: Committed USD 0.270000003
+- assert_text:
+    selector: '[data-testid="fleet-sub-room"]'
+    contains: Keep USD 0.375 available
+- assert_text:
+    selector: '[data-testid="fleet-sub-branches"]'
+    contains: closed · Settled USD 0.020000003
+- assert_text:
+    selector: '[data-testid="fleet-sub-branches"]'
+    contains: task-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+- assert_text:
+    selector: '[data-testid="fleet-sub-branches"]'
+    contains: No read-only task was assigned before exit
+- assert_text:
+    selector: '[data-testid="fleet-sub-branches"]'
+    contains: Read-only task not assigned yet
+- assert_text:
+    selector: '[data-testid="fleet-sub"]'
+    contains: The unused assignment expired
+- assert_disabled: '[data-testid="fleet-sub-checked-unused"]'
+- fill:
+    selector: '[data-testid="fleet-sub-title"]'
+    value: Compare the README sections
+- press:
+    selector: '[data-testid="fleet-sub-agree"]'
+    key: Space
+- press:
+    selector: '[data-testid="fleet-sub-checked-branches"]'
+    key: Space
+- assert_disabled: '[data-testid="fleet-sub-review"]'
+- press:
+    selector: '[data-testid="fleet-sub-checked-settlements"]'
+    key: Space
+- assert_disabled: '[data-testid="fleet-sub-review"]'
+- press:
+    selector: '[data-testid="fleet-sub-checked-unused"]'
+    key: Space
+- assert_enabled: '[data-testid="fleet-sub-review"]'
+- fill:
+    selector: '[data-testid="fleet-sub-title"]'
+    value: Compare the README sections again
+- assert_disabled: '[data-testid="fleet-sub-review"]'
+- press:
+    selector: '[data-testid="fleet-sub-agree"]'
+    key: Space
+- press:
+    selector: '[data-testid="fleet-sub-checked-branches"]'
+    key: Space
+- assert_disabled: '[data-testid="fleet-sub-review"]'
+- press:
+    selector: '[data-testid="fleet-sub-checked-settlements"]'
+    key: Space
+- assert_disabled: '[data-testid="fleet-sub-review"]'
+- press:
+    selector: '[data-testid="fleet-sub-checked-unused"]'
+    key: Space
+- assert_enabled: '[data-testid="fleet-sub-review"]'
+- press:
+    selector: '[data-testid="fleet-sub-clear"]'
+    key: Enter
+- assert_focus_on: '[data-testid="fleet-sub-title"]'
+- assert_disabled: '[data-testid="fleet-sub-checked-unused"]'
+- assert_no_runtime_errors: null
+- fill:
+    selector: '[data-testid="fleet-sub-title"]'
+    value: Compare the README sections
+- press:
+    selector: '[data-testid="fleet-sub-agree"]'
+    key: Space
+- press:
+    selector: '[data-testid="fleet-sub-checked-branches"]'
+    key: Space
+- assert_disabled: '[data-testid="fleet-sub-review"]'
+- press:
+    selector: '[data-testid="fleet-sub-checked-settlements"]'
+    key: Space
+- assert_disabled: '[data-testid="fleet-sub-review"]'
+- press:
+    selector: '[data-testid="fleet-sub-checked-unused"]'
+    key: Space
+- assert_enabled: '[data-testid="fleet-sub-review"]'
+- click: '[data-testid="fleet-task-item-T-142"]'
+- assert_not_visible: '[data-testid="fleet-sub-checked-unused"]'
+- click: '[data-testid="fleet-task-item-T-141"]'
+- wait_for: '[data-testid="fleet-sub-title"]'
+- assert_disabled: '[data-testid="fleet-sub-review"]'
+- assert_no_runtime_errors: null
+- fill:
+    selector: '[data-testid="fleet-sub-title"]'
+    value: Compare the README sections
+- press:
+    selector: '[data-testid="fleet-sub-agree"]'
+    key: Space
+- press:
+    selector: '[data-testid="fleet-sub-checked-branches"]'
+    key: Space
+- assert_disabled: '[data-testid="fleet-sub-review"]'
+- press:
+    selector: '[data-testid="fleet-sub-checked-settlements"]'
+    key: Space
+- assert_disabled: '[data-testid="fleet-sub-review"]'
+- press:
+    selector: '[data-testid="fleet-sub-checked-unused"]'
+    key: Space
+- assert_enabled: '[data-testid="fleet-sub-review"]'
+- press:
+    selector: '[data-testid="fleet-sub-review"]'
+    key: Enter
+- wait_for: '[data-testid="confirm-dialog-confirm"]'
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: Assign Codex under task T-141
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: Compare the README sections
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: No read-only task was assigned before exit
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: Read-only task not assigned yet
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: closed · Settled USD 0.020000003
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: The unused assignment expired and cannot be reused
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: task-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: I checked the settled charges
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: USD 0.375
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: task-cccccccccccccccccccccccccccccccc
+- press:
+    selector: '[data-testid="confirm-dialog-confirm"]'
+    key: Escape
+- assert_focus_on: '[data-testid="fleet-sub-review"]'
+- assert_not_visible: '[data-testid="fleet-sub-status"]'
+- press:
+    selector: '[data-testid="fleet-sub-review"]'
+    key: Enter
+- wait_for: '[data-testid="confirm-dialog-confirm"]'
+- press:
+    selector: '[data-testid="confirm-dialog-confirm"]'
+    key: Enter
+- wait_for: '[data-testid="fleet-sub-status"]'
+- assert_text:
+    selector: '[data-testid="fleet-sub-status"]'
+    contains: refused
+- assert_not_visible: '[data-testid="fleet-sub-checked-unused"]'
+- assert_not_visible: '[data-testid="fleet-sub-review"]'
+- press:
+    selector: '[data-testid="fleet-sub-reload"]'
+    key: Enter
+- wait_for: '[data-testid="fleet-sub-title"]'
+- assert_disabled: '[data-testid="fleet-sub-review"]'
+- assert_no_runtime_errors: null
+- open: ${cfg.app.base_url}/?fleetFixture=sub-coordinator&coordinators=unclear
+- wait_for: '[data-testid="welcome-panel"]'
+- click: '[data-testid="home-open-agents"]'
+- wait_for: '[data-testid="fleet-task-item-T-141"]'
+- click: '[data-testid="fleet-task-item-T-141"]'
+- wait_for: '[data-testid="fleet-task-detail"]'
+- assert_not_visible: '[data-testid="fleet-sub-checked-unused"]'
+- assert_not_visible: '[data-testid="fleet-sub-review"]'
+- assert_no_runtime_errors: null
+verification:
+  review: reviewed
+  requirements:
+  - id: R1
+    requirement: Read the actual cost separately from remaining holds. Changing the objective withdraws all decisions.
+    ui_standard:
+    - UI-A11Y-01
+    - UI-A11Y-02
+    - UI-BTN-01
+    - UI-BTN-04
+    - UI-CHK-01
+    - UI-CHK-03
+    - UI-DLG-04
+    - UI-DLG-06
+    - UI-DLG-07
+    - UI-FOC-02
+    - UI-I18N-01
+    - UI-INP-01
+    - UI-INP-02
+    - UI-INP-06
+    - UI-INP-07
+    - UI-KEY-01
+    - UI-PAT-06
+    actions:
+    - 1
+    - 2
+    - 4
+    - 6
+    - 17
+    - 18
+    - 19
+    - 21
+    - 23
+    - 25
+    - 27
+    - 28
+    - 30
+    - 32
+    - 34
+    checkpoints:
+    - step: 3
+      expectation: The isolated owner profile has loaded.
+    - step: 5
+      expectation: The original coordinator can be inspected.
+    - step: 7
+      expectation: Inspect the actual selected task.
+    - step: 8
+      expectation: The complete assignment list is available.
+    - step: 9
+      expectation: Include two holds and the one confirmed charge.
+    - step: 10
+      expectation: Leave room for the new coordinator and two prospective children only.
+    - step: 11
+      expectation: Identify the prior coordinator and its own debit.
+    - step: 12
+      expectation: Identify the coordinator that never assigned a child.
+    - step: 13
+      expectation: Confirm the original assignment expired unused.
+    - step: 14
+      expectation: A queued coordinator still needs room for a child.
+    - step: 15
+      expectation: Make the expired authorization explicit.
+    - step: 16
+      expectation: Wait for an eligible objective.
+    - step: 20
+      expectation: Task IDs and delegation alone cannot approve a past charge.
+    - step: 22
+      expectation: Acknowledging the charge alone is insufficient.
+    - step: 24
+      expectation: Check the unused assignment separately before the new decision.
+    - step: 26
+      expectation: An edited task must be reviewed again.
+    - step: 29
+      expectation: Task IDs and delegation alone cannot approve a past charge.
+    - step: 31
+      expectation: Acknowledging the charge alone is insufficient.
+    - step: 33
+      expectation: Check the unused assignment separately before the new decision.
+    - step: 35
+      expectation: Restore local editing focus.
+    - step: 36
+      expectation: Clearing the draft removes consent.
+    - step: 37
+      expectation: The task detail remains available without a renderer error.
+    results:
+    - 3
+    - 5
+    - 7
+    - 8
+    - 9
+    - 10
+    - 11
+    - 12
+    - 13
+    - 14
+    - 15
+    - 16
+    - 20
+    - 22
+    - 24
+    - 26
+    - 29
+    - 31
+    - 33
+    - 35
+    - 36
+    - 37
+  - id: R2
+    requirement: The previous authorization must not follow another task.
+    ui_standard:
+    - UI-A11Y-01
+    - UI-A11Y-02
+    - UI-BTN-01
+    - UI-BTN-04
+    - UI-CHK-01
+    - UI-CHK-03
+    - UI-DLG-04
+    - UI-DLG-06
+    - UI-DLG-07
+    - UI-FOC-02
+    - UI-I18N-01
+    - UI-INP-01
+    - UI-INP-02
+    - UI-INP-06
+    - UI-INP-07
+    - UI-KEY-01
+    - UI-PAT-06
+    actions:
+    - 38
+    - 39
+    - 40
+    - 42
+    - 44
+    - 46
+    - 48
+    checkpoints:
+    - step: 41
+      expectation: Task IDs and delegation alone cannot approve a past charge.
+    - step: 43
+      expectation: Acknowledging the charge alone is insufficient.
+    - step: 45
+      expectation: Check the unused assignment separately before the new decision.
+    - step: 47
+      expectation: The second task cannot use the first roster.
+    - step: 49
+      expectation: Read the previous task again.
+    - step: 50
+      expectation: Do not restore a prior review.
+    - step: 51
+      expectation: The task detail remains available without a renderer error.
+    results:
+    - 41
+    - 43
+    - 45
+    - 47
+    - 49
+    - 50
+    - 51
+  - id: R3
+    requirement: Verify the amount in the owner dialog. Cancel once, then refuse the browser request without an automatic retry.
+    ui_standard:
+    - UI-A11Y-01
+    - UI-A11Y-02
+    - UI-BTN-01
+    - UI-BTN-04
+    - UI-CHK-01
+    - UI-CHK-03
+    - UI-DLG-04
+    - UI-DLG-06
+    - UI-DLG-07
+    - UI-FOC-02
+    - UI-I18N-01
+    - UI-INP-01
+    - UI-INP-02
+    - UI-INP-06
+    - UI-INP-07
+    - UI-KEY-01
+    - UI-PAT-06
+    actions:
+    - 52
+    - 53
+    - 54
+    - 56
+    - 58
+    - 60
+    - 72
+    - 75
+    - 77
+    - 82
+    checkpoints:
+    - step: 55
+      expectation: Task IDs and delegation alone cannot approve a past charge.
+    - step: 57
+      expectation: Acknowledging the charge alone is insufficient.
+    - step: 59
+      expectation: Check the unused assignment separately before the new decision.
+    - step: 61
+      expectation: This window owns the last decision.
+    - step: 62
+      expectation: Match the approved roster and budget before submission.
+    - step: 63
+      expectation: Match the approved roster and budget before submission.
+    - step: 64
+      expectation: Match the approved roster and budget before submission.
+    - step: 65
+      expectation: Match the approved roster and budget before submission.
+    - step: 66
+      expectation: Match the approved roster and budget before submission.
+    - step: 67
+      expectation: Match the approved roster and budget before submission.
+    - step: 68
+      expectation: Match the approved roster and budget before submission.
+    - step: 69
+      expectation: Match the approved roster and budget before submission.
+    - step: 70
+      expectation: Match the approved roster and budget before submission.
+    - step: 71
+      expectation: Match the approved roster and budget before submission.
+    - step: 73
+      expectation: Return to the original review after cancellation.
+    - step: 74
+      expectation: The cancelled decision did not create a task.
+    - step: 76
+      expectation: Ask again before issuing the request.
+    - step: 78
+      expectation: Read the explicit failure.
+    - step: 79
+      expectation: No browser fixture can authorize native work.
+    - step: 80
+      expectation: Do not keep the old review.
+    - step: 81
+      expectation: A refusal cannot be automatically retried.
+    - step: 83
+      expectation: The user can request a new review.
+    - step: 84
+      expectation: Prior approval has been discarded.
+    - step: 85
+      expectation: The task detail remains available without a renderer error.
+    results:
+    - 55
+    - 57
+    - 59
+    - 61
+    - 62
+    - 63
+    - 64
+    - 65
+    - 66
+    - 67
+    - 68
+    - 69
+    - 70
+    - 71
+    - 73
+    - 74
+    - 76
+    - 78
+    - 79
+    - 80
+    - 81
+    - 83
+    - 84
+    - 85
+  - id: R4
+    requirement: An unknown charge cannot be displayed as a completed, free assignment.
+    ui_standard:
+    - UI-A11Y-01
+    - UI-A11Y-02
+    - UI-BTN-01
+    - UI-BTN-04
+    - UI-CHK-01
+    - UI-CHK-03
+    - UI-DLG-04
+    - UI-DLG-06
+    - UI-DLG-07
+    - UI-FOC-02
+    - UI-I18N-01
+    - UI-INP-01
+    - UI-INP-02
+    - UI-INP-06
+    - UI-INP-07
+    - UI-KEY-01
+    - UI-PAT-06
+    actions:
+    - 86
+    - 88
+    - 90
+    checkpoints:
+    - step: 87
+      expectation: The isolated owner profile has loaded.
+    - step: 89
+      expectation: The original coordinator can be inspected.
+    - step: 91
+      expectation: Inspect the actual selected task.
+    - step: 92
+      expectation: A malformed charge cannot be accepted.
+    - step: 93
+      expectation: No assignment without verified spending.
+    - step: 94
+      expectation: The task detail remains available without a renderer error.
+    results:
+    - 87
+    - 89
+    - 91
+    - 92
+    - 93
+    - 94
+  visual:
+  - check: Review task IDs, the full charge, room and checkbox labels in both languages
+    method: manual
+    reason: Check keyboard focus, IME, dialog ownership, text wrapping and both themes at the two font limits.
+  native:
+  - check: Prove the active root, original assignment, first dispatch, verified stop and charge.
+    method: external
+    reason: Obtain matching Linux QA desktop and companion evidence. Check the process group exit, no child, one debit, owner and
+      Vault continuity. Expire the original lease. Compare a fully settled pair, a deleted child, an unknown exit, a missing receipt
+      and a substituted dispatch. Capture one new hold, rollback and a real read-only child on a fresh branch.
+ui_standard:
+- UI-A11Y-01
+- UI-A11Y-02
+- UI-BTN-01
+- UI-BTN-04
+- UI-CHK-01
+- UI-CHK-03
+- UI-DLG-04
+- UI-DLG-06
+- UI-DLG-07
+- UI-FOC-02
+- UI-I18N-01
+- UI-INP-01
+- UI-INP-02
+- UI-INP-06
+- UI-INP-07
+- UI-KEY-01
+- UI-PAT-06

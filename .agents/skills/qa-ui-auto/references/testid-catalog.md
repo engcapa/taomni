@@ -4822,6 +4822,7 @@
 - `[data-testid="fleet-sub-title"]` — interactive [optional] — F-WS-6.fleet-sub-title
 - `[data-testid="fleet-sub-room"]` — display [optional] — F-WS-6.fleet-sub-room
 - `[data-testid="fleet-sub-branches"]` — display [optional] — F-WS-6.fleet-sub-branches
+- `[data-testid="fleet-sub-checked-unused"]` — interactive [optional] — F-WS-6.fleet-sub-checked-unused
 - `[data-testid="fleet-sub-checked-closed"]` — interactive [optional] — F-WS-6.fleet-sub-checked-closed
 - `[data-testid="fleet-sub-checked-settlements"]` — interactive [optional] — F-WS-6.fleet-sub-checked-settlements
 - `[data-testid="fleet-sub-checked-branches"]` — interactive [optional] — F-WS-6.fleet-sub-checked-branches

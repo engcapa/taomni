@@ -22,6 +22,7 @@ interface CompletedTask {
 export type CoordinatorBranch = (ExistingTask | CompletedTask) & {
   agentId?: AlternateCoordinator["targetAgentId"];
   leaf: ExistingTask | CompletedTask | null;
+  unusedAssignment?: true;
 };
 
 export interface SubCoordinator {
@@ -64,7 +65,7 @@ function reviewedBranches(root: string, rows: CoordinatorBranch[], agent: string
   const canSettle = capabilities.includes("delegate.settledLeaf");
   if (!Array.isArray(rows) || rows.length < 1 || rows.length > 7) return null;
   const seen = new Set([root]);
-  let leaves = 0;
+  let awaitingChild = 0;
   let completed = 0;
   let charged = 0n;
   function add(entry: NonNullable<CoordinatorBranch["leaf"]>, keys: string[], settled = false) {
@@ -81,13 +82,19 @@ function reviewedBranches(root: string, rows: CoordinatorBranch[], agent: string
     if (different && (!canChange || typeof branch.agentId !== "string" || branch.agentId !== alternateAgent(agent))) return null;
     const keys = ["taskId", "state", "leaf", ...(different ? ["agentId"] : [])];
     if (branch?.state === "completed") {
-      if (!canSettle || !capabilities.includes("delegate.closedBranch") || branch.leaf?.state !== "completed"
-        || !add(branch, [...keys, "settledNano"], true)
+      const unused = Object.hasOwn(branch, "unusedAssignment");
+      if (!canSettle || !capabilities.includes("delegate.closedBranch")
+        || (unused ? branch.unusedAssignment !== true || branch.leaf !== null
+          || !capabilities.includes("delegate.unusedAssignment") : branch.leaf?.state !== "completed")
+        || !add(branch, [...keys, "settledNano", ...(unused ? ["unusedAssignment"] : [])], true)
         || (branch.settledNano !== "0" && !positive(branch.settledNano))) return null;
       charged += BigInt(branch.settledNano);
       completed++;
     } else if (!add(branch, keys)) return null;
-    if (branch.leaf === null) continue;
+    if (branch.leaf === null) {
+      if (branch.state !== "completed") awaitingChild++;
+      continue;
+    }
     if (branch.state === "ready") return null;
     const leaf = branch.leaf;
     if (leaf?.state === "completed") {
@@ -96,9 +103,8 @@ function reviewedBranches(root: string, rows: CoordinatorBranch[], agent: string
       charged += BigInt(leaf.settledNano);
       completed++;
     } else if (!add(leaf, ["taskId", "state"])) return null;
-    leaves++;
   }
-  return { held: BigInt(seen.size - completed), charged, needed: BigInt(2 + rows.length - leaves) };
+  return { held: BigInt(seen.size - completed), charged, needed: BigInt(2 + awaitingChild) };
 }
 
 export function subCoordinatorOffer(task: OrchestrationTask | undefined, capabilities: string[], now = Date.now()) {
@@ -139,8 +145,10 @@ export function coordinatorParameters(view: SubCoordinator, title: string, alter
     requestedScope: ["worktree:read", "delegate.task"],
     spec: { delegateUnder: {
       review: view, confirmed: true, oneReadOnlyChild: true, ...(view.siblings ? { reviewedSiblings: true } : {}),
-      ...(view.siblings?.some((row) => row.leaf?.state === "completed") ? { reviewedSettlements: true } : {}),
-      ...(view.siblings?.some((row) => row.state === "completed") ? { reviewedClosedBranches: true } : {}),
+      ...(view.siblings?.some((row) => row.state === "completed" || row.leaf?.state === "completed")
+        ? { reviewedSettlements: true } : {}),
+      ...(view.siblings?.some((row) => row.state === "completed" && !!row.leaf) ? { reviewedClosedBranches: true } : {}),
+      ...(view.siblings?.some((row) => row.unusedAssignment) ? { reviewedUnusedAssignments: true } : {}),
       ...(alternate ? { alternate, approvedAgent: true, approvedLogin: true } : {}),
     } },
   };

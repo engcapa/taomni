@@ -381,6 +381,9 @@ impl OrchestrationStore {
                         params![result.0, grant],
                     )
                     .map_err(|e| store_err("bind delegation", e))?;
+                super::delegate_plan::subplan::unused::consume(
+                    self, parent, &result.0, grant, now,
+                )?;
             }
             if !self.reserve_dispatch_budget_if_configured(
                 &params.run_id,

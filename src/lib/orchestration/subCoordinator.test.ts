@@ -232,3 +232,39 @@ it("requires a completed, independently priced child on each closed coordinator"
   expect(inspectCompleted({ ...debitPair, committedNano: "173",
     siblings: [{ ...closed, settledNano: "0" }, prior] }, closedCaps)).toBeTruthy();
 });
+
+const unused = { ...closed, leaf: null, unusedAssignment: true as const };
+const expiredSlot = { ...debitPair, siblings: [unused, prior], committedNano: "177", limitNano: "417" };
+const receiptCaps = [...closedCaps, "delegate.unusedAssignment"];
+
+it("charges only the retired coordinator while reserving space for every live unassigned child", () => {
+  expect(inspectCompleted(expiredSlot, receiptCaps)).toEqual(expiredSlot);
+  expect(inspectCompleted({ ...expiredSlot, committedNano: "176" }, receiptCaps)).toBeNull();
+  expect(inspectCompleted({ ...expiredSlot, limitNano: "416" }, receiptCaps)).toBeNull();
+  expect(inspectCompleted({ ...expiredSlot, committedNano: "160", limitNano: "400",
+    siblings: [{ ...unused, settledNano: "0" }, prior] }, receiptCaps)).toBeTruthy();
+  expect(coordinatorParameters(expiredSlot, branchTitle).spec.delegateUnder).toEqual({
+    review: expiredSlot, confirmed: true, oneReadOnlyChild: true, reviewedSiblings: true,
+    reviewedSettlements: true, reviewedUnusedAssignments: true,
+  });
+});
+
+it("requires a distinct receipt and refuses a fabricated or contradictory unused assignment", () => {
+  for (const permission of ["delegate.unusedAssignment", "delegate.closedBranch", "delegate.settledLeaf"]) {
+    expect(inspectCompleted(expiredSlot, receiptCaps.filter((item) => item !== permission))).toBeNull();
+  }
+  for (const row of [
+    { ...closed, leaf: null }, { ...closed, unusedAssignment: true }, { ...unused, state: "ready" },
+    { ...unused, leaf: undefined }, { ...unused, dispatchId: "hidden" }, { ...unused, settledNano: "00" },
+    ...[false, 1, "true", null, undefined].map((unusedAssignment) => ({ ...unused, unusedAssignment })),
+  ]) expect(inspectCompleted({ ...expiredSlot, siblings: [row, prior] }, receiptCaps)).toBeNull();
+});
+
+it("never trades the review of an unused assignment for the review of a completed pair", () => {
+  const both = { ...debitPair, siblings: [closed, { ...unused, taskId: prior.taskId }],
+    committedNano: "127", limitNano: "287" };
+  expect(inspectCompleted(both, receiptCaps)).toEqual(both);
+  expect(coordinatorParameters(both, branchTitle).spec.delegateUnder).toMatchObject({
+    reviewedClosedBranches: true, reviewedUnusedAssignments: true, reviewedSettlements: true,
+  });
+});
