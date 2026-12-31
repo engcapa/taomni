@@ -16,11 +16,18 @@ fn isolates_cache_paths_and_requires_confirmed_release() {
     let root = contexts::Root::claim(data, &owner).unwrap();
     assert!(contexts::Root::claim(data, &owner).is_err());
     let first = root.context(&owner, false).unwrap();
+    assert!(first.admits(&owner, false));
+    assert!(!first.admits(&owner, true));
     let private = root.context(&owner, true).unwrap();
     assert!(private.cache().is_none());
+    assert!(private.admits(&owner, true));
+    assert!(!private.admits(&owner, false));
     assert_eq!(std::fs::read_dir(private.root()).unwrap().count(), 1);
     owner.identity = Uuid::new_v4();
     let second = root.context(&owner, false).unwrap();
+    assert!(!first.admits(&owner, false));
+    assert!(!private.admits(&owner, true));
+    assert!(second.admits(&owner, false));
     assert_ne!(first.cache(), second.cache());
     assert_eq!(first.root(), second.root());
     let mut stale = owner.clone();

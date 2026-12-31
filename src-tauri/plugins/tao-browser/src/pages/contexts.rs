@@ -139,13 +139,15 @@ impl Root {
             .unwrap_or(false)
     }
 
+    pub(super) fn available(&self) -> bool {
+        !self.uncertain.load(Ordering::Acquire) && ordinary(&self.path) && self.marker_intact()
+    }
+
     pub(super) fn context(self: &Arc<Self>, owner: &Owner, private: bool) -> io::Result<Context> {
         if owner.host != self.host
             || owner.generation != self.generation
             || owner.identity.is_nil()
-            || self.uncertain.load(Ordering::Acquire)
-            || !ordinary(&self.path)
-            || !self.marker_intact()
+            || !self.available()
         {
             return Err(denied());
         }
@@ -155,6 +157,7 @@ impl Root {
             Some(directory(&self.path, &owner.identity.to_string())?)
         };
         Ok(Context {
+            identity: owner.identity,
             root: self.clone(),
             cache,
         })
@@ -170,6 +173,7 @@ impl Drop for Root {
 }
 
 pub(crate) struct Context {
+    identity: Uuid,
     root: Arc<Root>,
     cache: Option<PathBuf>,
 }
@@ -180,6 +184,23 @@ impl Context {
     }
     pub(super) fn cache(&self) -> Option<&Path> {
         self.cache.as_deref()
+    }
+    // The first page's pairing may have delayed this connection. Recheck
+    // the root and cache immediately before launch or a new reservation.
+    pub(super) fn admits(&self, owner: &Owner, private: bool) -> bool {
+        self.identity == owner.identity
+            && self.root.host == owner.host
+            && self.root.generation == owner.generation
+            && !owner.identity.is_nil()
+            && self.root.available()
+            && match self.cache() {
+                Some(cache) => {
+                    !private
+                        && cache == self.root().join(owner.identity.to_string())
+                        && ordinary(cache)
+                }
+                None => private,
+            }
     }
     pub(super) fn current(&self) -> bool {
         !self.root.uncertain.load(Ordering::Acquire)

@@ -177,9 +177,9 @@ impl Pages {
     }
 
     fn qualified(&self) -> Option<&Arc<dyn Platform>> {
-        self.platform
-            .as_ref()
-            .filter(|p| p.current(self.generation))
+        self.platform.as_ref().filter(|p| {
+            p.current(self.generation) && self.root.as_ref().is_none_or(|root| root.available())
+        })
     }
 
     pub(super) fn ready(&self) -> bool {

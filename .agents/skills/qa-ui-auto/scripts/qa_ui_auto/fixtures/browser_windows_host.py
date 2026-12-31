@@ -20,6 +20,7 @@ FLOW = ("startup", "restart", "jobs")
 REQUIRED = (
     "integration::process_loss_disconnects_both_pages_and_only_explicit_reopen_gets_a_fresh_job",
     "integration::zero_exit_without_terminal_reply_is_still_a_protocol_failure",
+    "integration::rejected_exit_blocks_later_page_tickets_and_preserves_the_owner_marker",
     "integration::relay::application_proxy_handshake_and_hostname_survive_the_control_pipe_and_stop_on_close",
     "job::tests::cef_paths_round_trip_without_loss_or_device_names",
     "job::tests::only_the_enrolled_live_child_can_receive_an_approval",

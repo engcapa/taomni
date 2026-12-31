@@ -9,7 +9,9 @@ description: >-
   reply must fail even on exit code zero. Check actual drive-letter process
   paths and round trips through the Rust relay to controlled, authenticated
   loopback HTTP and SOCKS5 upstreams. No CEF, certificate trust changes or
-  external destinations. This case cannot qualify a signed browser.
+  external destinations. If the observer cannot confirm exit, require a blocked
+  engine, no new page ticket and a retained profile marker. This case cannot
+  qualify a signed browser.
 modes: [native]
 native_platforms: [Windows]
 covers: [F-BROWSER-1, F-Modules-1]
@@ -38,7 +40,7 @@ verification:
     - {step: 4, expectation: 'No runtime errors before restart.'}
     - {step: 6, expectation: 'The desktop reopens.'}
     - {step: 7, expectation: 'A new QA process owns the same binary and retained marker.'}
-    - {step: 8, expectation: 'Require a live enrolled pipe peer, verified drive paths, matching generation, HTTP and SOCKS5 upstream authentication, remote hostname delivery, relay closure, two disconnected tabs, a new Job with a matching frame, final shutdown reply and empty tree. Reject missing replies. Recheck Core ownership and marker.'}
+    - {step: 8, expectation: 'Require a live enrolled pipe peer, verified drive paths, matching generation, HTTP and SOCKS5 upstream authentication, remote hostname delivery, relay closure, two disconnected tabs, a new Job with a matching frame, final shutdown reply and empty tree. Reject missing replies. Deny new tickets and preserve the profile marker on an unconfirmed exit. Recheck Core ownership and marker.'}
     - {step: 9, expectation: 'No runtime errors after restart or host loss.'}
     results: [2, 3, 4, 6, 7, 8, 9]
   native:

@@ -115,6 +115,7 @@ struct Fixture {
 
 struct Child {
     pid: u32,
+    reject_exit: bool,
     owner: Owner,
     work: tempfile::TempDir,
     exits: Arc<Mutex<Vec<u32>>>,
@@ -134,6 +135,9 @@ impl Observer for Child {
     }
     fn verify_exit(&mut self, exit_code: u32) -> io::Result<()> {
         self.exits.lock().unwrap().push(exit_code);
+        if self.reject_exit {
+            return Err(failed());
+        }
         Ok(())
     }
 }
@@ -175,7 +179,7 @@ impl Supervisor for Fixture {
         } else {
             channels.control.write_all(match attempt {
                 0 => b"X",
-                1 => b"N",
+                1 | 3 => b"N",
                 2 => b"S",
                 _ => panic!("unexpected automatic relaunch"),
             })?;
@@ -183,6 +187,7 @@ impl Supervisor for Fixture {
         Ok(Attached {
             observer: Box::new(Child {
                 pid: channels.pid,
+                reject_exit: attempt == 3,
                 work,
                 owner: req.owner.clone(),
                 exits: self.exits.clone(),
@@ -264,6 +269,37 @@ fn close_after_paint(session: &mut crate::Session, expect_success: bool) {
     assert_eq!(&reopened.read().unwrap().into_data()[..4], b"TB\x01\x03");
     drop(reopened);
     wait_stopped(session, expect_success);
+}
+
+#[test]
+fn rejected_exit_blocks_later_page_tickets_and_preserves_the_owner_marker() {
+    let tmp = tempfile::tempdir().unwrap();
+    let mut session = crate::Session::open(&tmp.path().canonicalize().unwrap()).unwrap();
+    let fixture = Arc::new(Fixture {
+        generation: session.pages.generation,
+        launches: AtomicUsize::new(3),
+        upstream: None,
+        exits: Arc::default(),
+    });
+    session
+        .pages
+        .bind(Arc::new(Windows(fixture.clone())))
+        .unwrap();
+    assert!(session.pages.ready());
+    close_after_paint(&mut session, false);
+    assert_eq!(*fixture.exits.lock().unwrap(), [0]);
+    assert_eq!(session.state()["engine"], "blocked");
+    assert_eq!(session.pages.route(&Network::Direct).unwrap(), "blocked");
+    let request = crate::pages::tests::request(&session);
+    assert!(
+        session
+            .handle("browser/openPage", request, || Ok(()))
+            .is_err()
+    );
+    assert!(session.pages.workers.is_empty());
+    let marker = session.store.data_path().join(".cef-owner");
+    drop(session);
+    assert!(marker.is_file());
 }
 
 #[test]
