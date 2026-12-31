@@ -18918,6 +18918,10 @@ controls:
   selector: '[data-testid="fleet-cli-copy"]'
   kind: interactive
   optional: true
+- id: fleet-cli-execution
+  selector: '[data-testid="fleet-cli-execution"]'
+  kind: display
+  optional: true
 - id: fleet-cli-state
   selector: '[data-testid="fleet-cli-state"]'
   kind: display
@@ -24770,6 +24774,8 @@ R217–R220 `TC-AGENT-013`、`TC-AGENT-036` 分别登记私有快照替换、中
 R190–R193 `TC-AGENT-013` 关联实际驻留续租和更换登录的配套 CLI 用例。`TC-AGENT-050`、`TC-AGENT-051`、`TC-AGENT-061` 分别要求独立核对双受众、原审批期限和终端撤权。
 
 R815 的 TC-AGENT-035 R12 要求暂停归档来源的计划后首次读取即显示原限额、已付、预留与未知金额。
+
+R1171–R1175 的 TC-AGENT-265 复核 Linux CLI 执行限制、权限与对象变化提示，不可用路径不可复制或安装，仍可独立移除已核实归属的旧快捷命令。实际挂载和权限另验。
 
 R1161–R1165 的 TC-AGENT-263 覆盖主窗口比较随包 CLI 的公开单行输出、版本差异、结构拒绝、去除旧结果与焦点恢复。真实 CLI、安装与签名按平台另验。
 

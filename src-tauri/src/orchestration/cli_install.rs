@@ -57,6 +57,18 @@ pub fn resolve_managed_cli_binary(
     })
 }
 
+#[cfg(target_os = "linux")]
+#[path = "cli_linux.rs"]
+mod linux;
+
+/// A discovery result alone is insufficient for releasing a managed path.
+pub(super) fn runnable_cli(exe: &Path) -> Result<CliBinaryResolution, OrchestrationError> {
+    let cli = resolve_managed_cli_binary(exe)?;
+    #[cfg(target_os = "linux")]
+    linux::inspect(&cli.path).map_err(|_| unavailable())?;
+    Ok(cli)
+}
+
 #[path = "cli_shim_files.rs"]
 mod files;
 
@@ -159,6 +171,17 @@ fn inspect(dir: &Path) -> Result<Option<Ownership>, OrchestrationError> {
 }
 
 pub fn install_user_shim(dir: &Path, target: &Path) -> Result<PathBuf, OrchestrationError> {
+    publish_user_shim(dir, target, || true)
+}
+
+fn publish_user_shim(
+    dir: &Path,
+    target: &Path,
+    still_approved: impl Fn() -> bool,
+) -> Result<PathBuf, OrchestrationError> {
+    if !still_approved() {
+        return Err(conflict());
+    }
     let path = dir.join(SHIM);
     if !dir.is_absolute() || target == path || !target.symlink_metadata().is_ok_and(|m| m.is_file())
     {
@@ -180,9 +203,21 @@ pub fn install_user_shim(dir: &Path, target: &Path) -> Result<PathBuf, Orchestra
         script = old.owner.script()?;
     } else {
         let receipt = serde_json::to_vec(&owner).map_err(|_| conflict())?;
+        if !still_approved() {
+            return Err(conflict());
+        }
         files::publish(&dir.join(RECEIPT), &receipt, false)?;
     }
+    if !still_approved() {
+        return Err(conflict());
+    }
     files::publish(&path, script.as_bytes(), true)?;
+    if !still_approved() {
+        // Keep the ownership receipt for explicit repair. Never remove a
+        // different shortcut if the file has changed since publication.
+        files::remove(&path, script.as_bytes())?;
+        return Err(conflict());
+    }
     Ok(path)
 }
 
@@ -234,6 +269,11 @@ impl ExpectedCli {
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct CliReview {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    execution_issue: Option<&'static str>,
+    #[cfg(target_os = "linux")]
+    #[serde(skip)]
+    identity: Option<linux::Identity>,
     compatibility: Option<ExpectedCli>,
     path: Option<PathBuf>,
     shim: PathBuf,
@@ -263,6 +303,9 @@ fn review(
         "{generation:?}/{epoch}/{path:?}/{shim:?}/{id:?}/{state}"
     )));
     CliReview {
+        execution_issue: None,
+        #[cfg(target_os = "linux")]
+        identity: None,
         compatibility: path.as_ref().map(|_| ExpectedCli::release()),
         path,
         shim,
@@ -284,8 +327,14 @@ pub(crate) fn manage(
     let _gate = service.authority_guard(COMMAND, epoch)?;
     let dir = service.data_dir().ok_or_else(unavailable)?.join("cli-bin");
     let exe = std::env::current_exe().map_err(|_| unavailable())?;
-    let cli = resolve_managed_cli_binary(&exe).ok();
-    let snapshot = || review(&dir, cli.as_ref(), service.generation(), epoch);
+    let snapshot = || {
+        let cli = resolve_managed_cli_binary(&exe).ok();
+        #[cfg(target_os = "linux")]
+        if let Some(observed) = linux::observation(&exe, cli.as_ref()) {
+            return linux::review(&dir, cli.as_ref(), service.generation(), epoch, observed);
+        }
+        review(&dir, cli.as_ref(), service.generation(), epoch)
+    };
     let current = snapshot();
     if action == "inspect" && revision.is_none() {
         return Ok(current);
@@ -295,7 +344,16 @@ pub(crate) fn manage(
     }
     match (action, current.state) {
         ("install", "available") => {
-            install_user_shim(&dir, current.path.as_deref().ok_or_else(unavailable)?)?;
+            let target = current.path.as_deref().ok_or_else(unavailable)?;
+            #[cfg(target_os = "linux")]
+            publish_user_shim(&dir, target, || {
+                current
+                    .identity
+                    .as_ref()
+                    .is_some_and(|identity| linux::inspect(target).as_ref() == Ok(identity))
+            })?;
+            #[cfg(not(target_os = "linux"))]
+            install_user_shim(&dir, target)?;
         }
         ("remove", "installed" | "stale") if uninstall_user_shim(&current.shim)? => {}
         _ => return Err(conflict()),

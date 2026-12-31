@@ -46,6 +46,11 @@ orchestration::checkpoint_publication::artifacts::cleanup::tests::retained_tests
 orchestration::checkpoint_publication::artifacts::cleanup::tests::retained_tests::tree::staging::conflicts::replay::r1131_no_rebase_sequence_merge_or_mixed_operation_can_borrow_a_single_marker
 orchestration::checkpoint_publication::artifacts::cleanup::tests::retained_tests::tree::staging::conflicts::replay::r1131_original_publication_cannot_pair_identical_objects_under_opposite_replay_markers
 orchestration::checkpoint_publication::artifacts::cleanup::tests::retained_tests::tree::staging::conflicts::replay::r1131_replacing_any_operation_component_after_inspection_never_returns_partial_rows
+orchestration::cli_install::linux::tests::r1171_linux_cli_checks_both_owners_and_rejects_writable_or_nonordinary_objects
+orchestration::cli_install::linux::tests::r1171_linux_cli_diagnostics_do_not_expose_an_unusable_path_or_enable_comparison
+orchestration::cli_install::linux::tests::r1171_linux_cli_distinguishes_read_only_media_from_a_noexec_mount
+orchestration::cli_install::linux::tests::r1171_linux_cli_requires_mode_and_effective_access_even_if_the_other_check_succeeds
+orchestration::cli_install::linux::tests::r1171_linux_cli_review_revision_changes_with_file_parent_epoch_or_eligibility
 orchestration::cli_install::tests::r1161_expected_release_uses_the_current_schema_version_and_line_order
 orchestration::cli_install::tests::r1161_review_exposes_only_the_expected_public_release_fields_for_a_sibling
 orchestration::file_stat::tests::listing::limit_tests::edges::r986_duplicate_confirms_serialize_and_partial_delivery_rechecks_after_commit

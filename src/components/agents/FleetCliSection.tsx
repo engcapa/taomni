@@ -10,11 +10,31 @@ const labels = {
   installed: "cliInstalled", stale: "cliStale", available: "cliAvailable",
   missing: "cliMissing", foreign: "cliForeign", temporary: "cliTemporary",
 } as const;
-type Review = { compatibility?: unknown; path: string | null; shim: string; state: keyof typeof labels; revision: string };
+const issues = {
+  noExec: "cliNoExec",
+  access: "cliPermission",
+  unsafe: "cliProtection",
+  changed: "cliReplaced",
+  unknown: "cliUnverified",
+} as const;
+
+type Review = {
+  compatibility?: unknown;
+  executionIssue?: keyof typeof issues;
+  path: string | null;
+  shim: string;
+  state: keyof typeof labels;
+  revision: string;
+};
 type Action = "inspect" | "install" | "remove" | "copy";
 
 function valid(value: Review, action: Action): boolean {
-  return !!value && Object.hasOwn(labels, value.state)
+  return !!value && typeof value.state === "string" && Object.hasOwn(labels, value.state)
+    && (value.executionIssue === undefined || (
+      typeof value.executionIssue === "string" && Object.hasOwn(issues, value.executionIssue)
+      && value.path === null && value.compatibility == null
+      && ["missing", "stale", "foreign"].includes(value.state)
+    ))
     && typeof value.shim === "string" && !!value.shim && /^[a-f0-9]{64}$/.test(value.revision)
     && ((typeof value.path === "string" && !!value.path)
       || (value.path === null && ["missing", "foreign", "stale"].includes(value.state)))
@@ -84,7 +104,12 @@ export function FleetCliSection({ generation, disabled }: { generation: string; 
       {review.path && review.compatibility !== undefined && !busy && !disabled && (
         <FleetCliCompatibility key={review.revision} expected={review.compatibility} />
       )}
-      <p role="status" data-testid="fleet-cli-state">{t(`orchestration.${labels[review.state]}`)}</p>
+      {review.executionIssue && <p role="alert" data-testid="fleet-cli-execution">
+        {t(`orchestration.${issues[review.executionIssue]}`)}
+      </p>}
+      {(!review.executionIssue || review.state !== "missing") && (
+        <p role="status" data-testid="fleet-cli-state">{t(`orchestration.${labels[review.state]}`)}</p>
+      )}
       {change && <>
         <p className="select-text" data-testid="fleet-cli-shim">{review.shim}</p>
         <label className="flex min-h-6 items-center gap-2">

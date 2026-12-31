@@ -266,3 +266,76 @@ it.each(["windows", "macos"])("accepts the platform-specific build on %s", async
   expect(pairStatus()).toHaveTextContent("reported build matches");
   expect(change()).toBeDisabled();
 });
+
+const blocked = { ...reply, path: null, compatibility: null, state: "missing", executionIssue: "noExec" };
+
+it.each([
+  ["noExec", "volume prohibits execution (noexec)"],
+  ["access", "account cannot execute"],
+  ["changed", "changed during the check"],
+  ["unsafe", "ownership, file type or write permission"],
+  ["unknown", "could not verify effective access"],
+])("withholds the path, comparison and install on a Linux %s diagnostic", async (executionIssue, message) => {
+  show();
+  invoke.mockResolvedValueOnce({ ...blocked, executionIssue });
+  inspect();
+  expect(await screen.findByTestId("fleet-cli-execution")).toHaveTextContent(message);
+  expect(screen.queryByTestId("fleet-cli-state")).toBeNull();
+  for (const id of ["path", "copy", "pair-input", "change", "consent"]) {
+    expect(screen.queryByTestId("fleet-cli-" + id)).toBeNull();
+  }
+  inspect();
+  await screen.findByTestId("fleet-cli-pair-input");
+  expect(screen.queryByTestId("fleet-cli-execution")).toBeNull();
+  expect(change()).toBeDisabled();
+});
+
+it("allows removal of the obsolete owned entry after an execution denial, with fresh consent", async () => {
+  show();
+  invoke.mockResolvedValueOnce({ ...blocked, state: "stale" });
+  inspect();
+  await screen.findByTestId("fleet-cli-execution");
+  expect(change()).toHaveTextContent("Remove shortcut");
+  expect(change()).toBeDisabled();
+  consent();
+  invoke.mockResolvedValueOnce({ ...blocked, revision: "c".repeat(64) });
+  fireEvent.click(change());
+  expect(await screen.findByTestId("fleet-cli-note")).toHaveTextContent("Shortcut removed");
+  expect(invoke).toHaveBeenCalledWith("orchestration_cli", { action: "remove", revision: reply.revision });
+  expect(screen.getByTestId("fleet-cli-execution")).toHaveTextContent("noexec");
+  expect(screen.queryByTestId("fleet-cli-change")).toBeNull();
+  expect(screen.queryByTestId("fleet-cli-path")).toBeNull();
+});
+
+it("leaves a foreign shortcut untouched and removes previous approval when a later check fails", async () => {
+  show();
+  inspect();
+  await screen.findByTestId("fleet-cli-state");
+  consent();
+  expect(change()).toBeEnabled();
+  invoke.mockResolvedValueOnce({ ...blocked, state: "foreign" });
+  inspect();
+  await screen.findByTestId("fleet-cli-execution");
+  expect(screen.getByTestId("fleet-cli-state")).toBeVisible();
+  expect(screen.queryByTestId("fleet-cli-change")).toBeNull();
+  inspect();
+  await screen.findByTestId("fleet-cli-consent");
+  expect(change()).toBeDisabled();
+});
+
+it.each([
+  { executionIssue: "unexpected" }, { executionIssue: ["noExec"] }, { executionIssue: null },
+  { state: "installed", path: reply.path }, { state: "available", path: reply.path },
+  { path: reply.path }, { compatibility: cliRelease },
+])("rejects contradictory execution replies %o without keeping prior consent", async (extra) => {
+  show();
+  inspect();
+  await screen.findByTestId("fleet-cli-state");
+  consent();
+  invoke.mockResolvedValueOnce({ ...blocked, ...extra });
+  inspect();
+  await screen.findByTestId("fleet-cli-note");
+  for (const id of ["state", "change", "execution", "copy", "consent", "pair-input"]) {
+    expect(screen.queryByTestId("fleet-cli-" + id)).toBeNull();
+  }
+});

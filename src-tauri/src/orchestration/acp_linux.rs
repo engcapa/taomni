@@ -5,7 +5,7 @@ use super::{AcpLaunchPlan, OrchestrationError, Pin, Process, Transport};
 use crate::orchestration::{
     acp_actor::{AcpActor, text_binding::Binding},
     actor_process::ActorProcess,
-    cli_install::resolve_managed_cli_binary,
+    cli_install::runnable_cli,
     controlled_exec::check_linux_isolation,
     launch_admission,
     lease_renewal::source::read_private,
@@ -138,7 +138,7 @@ pub(super) async fn open(plan: &AcpLaunchPlan, pin: &Pin) -> Result<Transport> {
     let (weak, vault) = launch_admission::model_owner()?;
     let owner = weak.upgrade().ok_or_else(unavailable)?;
     let exe = std::env::current_exe().map_err(|_| unavailable())?;
-    let cli = resolve_managed_cli_binary(&exe)?.path;
+    let cli = runnable_cli(&exe)?.path;
     let path = std::env::var("TAOMNI_ORCH_ACP_BIN").map_err(|_| unavailable())?;
     let binding = Binding::new(plan, pin, &cli, Path::new(&path), vault)?;
     let verify = || {

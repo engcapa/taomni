@@ -2,12 +2,25 @@ import type { OrchestrationApproval } from "../../lib/orchestration/ipc";
 
 // Isolated renderer fixture. Never invokes the OS or edits PATH.
 let installed = false;
+let inspected = false;
 export function resetCliFixture() {
   installed = false;
+  inspected = false;
 }
 
 export function cliFixture({ action, revision }: Record<string, unknown>) {
   const expected = () => (installed ? "a" : "b").repeat(64);
+  const readiness = new URLSearchParams(window.location.search).get("cliReadiness");
+  if (action === "inspect" && !inspected && readiness
+    && ["noExec", "access", "unsafe", "changed", "unknown", "stale"].includes(readiness)) {
+    inspected = true;
+    installed = readiness === "stale";
+    return {
+      executionIssue: installed ? "noExec" : readiness,
+      path: null, compatibility: null, shim: "/preview/profile/cli-bin/taomni-cli",
+      state: installed ? "stale" : "missing", revision: expected(),
+    };
+  }
   if (action !== "inspect") {
     if (revision !== expected() || action !== (installed ? "remove" : "install")) throw new Error("Stale review");
     installed = !installed;

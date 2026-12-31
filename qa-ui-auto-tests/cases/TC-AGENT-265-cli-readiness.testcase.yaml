@@ -1,0 +1,549 @@
+id: TC-AGENT-265
+title: Explain an unusable Linux companion without disclosing its path or permitting installation
+description: Simulated Linux diagnostics exercise the main-window controls only. A hosted Linux companion, executable and noexec
+  volumes and exact file receipts are required independently.
+modes:
+- browser
+covers:
+- F-WS-6
+fixtures:
+- reset_db
+tags:
+- p0
+- agents
+- regression
+timeout_sec: 210
+steps:
+- open: ${cfg.app.base_url}/?cliReadiness=noExec
+- vault_first_run: qa-agent-265
+- wait_for: '[data-testid="welcome-panel"]'
+- click: '[data-testid="home-open-agents"]'
+- wait_for: '[data-testid="fleet-task-item-T-141"]'
+- click: '[data-testid="fleet-settings-btn"]'
+- wait_for: '[data-testid="fleet-settings-modal"]'
+- press:
+    selector: '[data-testid="fleet-cli-inspect"]'
+    key: Enter
+- assert_text:
+    selector: '[data-testid="fleet-cli-execution"]'
+    contains: volume prohibits execution (noexec)
+- assert_not_visible: '[data-testid="fleet-cli-path"]'
+- assert_not_visible: '[data-testid="fleet-cli-copy"]'
+- assert_not_visible: '[data-testid="fleet-cli-pair-input"]'
+- assert_not_visible: '[data-testid="fleet-cli-change"]'
+- assert_not_visible: '[data-testid="fleet-cli-consent"]'
+- click: '[data-testid="fleet-cli-inspect"]'
+- assert_text:
+    selector: '[data-testid="fleet-cli-path"]'
+    contains: /preview/app/taomni-cli
+- assert_not_visible: '[data-testid="fleet-cli-execution"]'
+- assert_disabled: '[data-testid="fleet-cli-change"]'
+- click: '[data-testid="fleet-cli-copy"]'
+- assert_text:
+    selector: '[data-testid="fleet-cli-note"]'
+    contains: CLI path copied.
+- assert_disabled: '[data-testid="fleet-cli-change"]'
+- press: Escape
+- assert_focus_on: '[data-testid="fleet-settings-btn"]'
+- assert_no_runtime_errors: null
+- open: ${cfg.app.base_url}/?cliReadiness=access
+- wait_for: '[data-testid="welcome-panel"]'
+- click: '[data-testid="home-open-agents"]'
+- wait_for: '[data-testid="fleet-task-item-T-141"]'
+- click: '[data-testid="fleet-settings-btn"]'
+- wait_for: '[data-testid="fleet-settings-modal"]'
+- press:
+    selector: '[data-testid="fleet-cli-inspect"]'
+    key: Enter
+- assert_text:
+    selector: '[data-testid="fleet-cli-execution"]'
+    contains: account cannot execute
+- assert_not_visible: '[data-testid="fleet-cli-path"]'
+- assert_not_visible: '[data-testid="fleet-cli-copy"]'
+- assert_not_visible: '[data-testid="fleet-cli-pair-input"]'
+- assert_not_visible: '[data-testid="fleet-cli-change"]'
+- assert_not_visible: '[data-testid="fleet-cli-consent"]'
+- click: '[data-testid="fleet-cli-inspect"]'
+- assert_text:
+    selector: '[data-testid="fleet-cli-path"]'
+    contains: /preview/app/taomni-cli
+- assert_not_visible: '[data-testid="fleet-cli-execution"]'
+- assert_disabled: '[data-testid="fleet-cli-change"]'
+- press: Escape
+- assert_focus_on: '[data-testid="fleet-settings-btn"]'
+- assert_no_runtime_errors: null
+- open: ${cfg.app.base_url}/?cliReadiness=unsafe
+- wait_for: '[data-testid="welcome-panel"]'
+- click: '[data-testid="home-open-agents"]'
+- wait_for: '[data-testid="fleet-task-item-T-141"]'
+- click: '[data-testid="fleet-settings-btn"]'
+- wait_for: '[data-testid="fleet-settings-modal"]'
+- press:
+    selector: '[data-testid="fleet-cli-inspect"]'
+    key: Enter
+- assert_text:
+    selector: '[data-testid="fleet-cli-execution"]'
+    contains: ownership, file type or write permission
+- assert_not_visible: '[data-testid="fleet-cli-path"]'
+- assert_not_visible: '[data-testid="fleet-cli-copy"]'
+- assert_not_visible: '[data-testid="fleet-cli-pair-input"]'
+- assert_not_visible: '[data-testid="fleet-cli-change"]'
+- assert_not_visible: '[data-testid="fleet-cli-consent"]'
+- click: '[data-testid="fleet-cli-inspect"]'
+- assert_text:
+    selector: '[data-testid="fleet-cli-path"]'
+    contains: /preview/app/taomni-cli
+- assert_not_visible: '[data-testid="fleet-cli-execution"]'
+- assert_disabled: '[data-testid="fleet-cli-change"]'
+- press: Escape
+- assert_focus_on: '[data-testid="fleet-settings-btn"]'
+- assert_no_runtime_errors: null
+- open: ${cfg.app.base_url}/?cliReadiness=changed
+- wait_for: '[data-testid="welcome-panel"]'
+- click: '[data-testid="home-open-agents"]'
+- wait_for: '[data-testid="fleet-task-item-T-141"]'
+- click: '[data-testid="fleet-settings-btn"]'
+- wait_for: '[data-testid="fleet-settings-modal"]'
+- press:
+    selector: '[data-testid="fleet-cli-inspect"]'
+    key: Enter
+- assert_text:
+    selector: '[data-testid="fleet-cli-execution"]'
+    contains: changed during the check
+- assert_not_visible: '[data-testid="fleet-cli-path"]'
+- assert_not_visible: '[data-testid="fleet-cli-copy"]'
+- assert_not_visible: '[data-testid="fleet-cli-pair-input"]'
+- assert_not_visible: '[data-testid="fleet-cli-change"]'
+- assert_not_visible: '[data-testid="fleet-cli-consent"]'
+- click: '[data-testid="fleet-cli-inspect"]'
+- assert_text:
+    selector: '[data-testid="fleet-cli-path"]'
+    contains: /preview/app/taomni-cli
+- assert_not_visible: '[data-testid="fleet-cli-execution"]'
+- assert_disabled: '[data-testid="fleet-cli-change"]'
+- press: Escape
+- assert_focus_on: '[data-testid="fleet-settings-btn"]'
+- assert_no_runtime_errors: null
+- open: ${cfg.app.base_url}/?cliReadiness=unknown
+- wait_for: '[data-testid="welcome-panel"]'
+- click: '[data-testid="home-open-agents"]'
+- wait_for: '[data-testid="fleet-task-item-T-141"]'
+- click: '[data-testid="fleet-settings-btn"]'
+- wait_for: '[data-testid="fleet-settings-modal"]'
+- press:
+    selector: '[data-testid="fleet-cli-inspect"]'
+    key: Enter
+- assert_text:
+    selector: '[data-testid="fleet-cli-execution"]'
+    contains: could not verify effective access
+- assert_not_visible: '[data-testid="fleet-cli-path"]'
+- assert_not_visible: '[data-testid="fleet-cli-copy"]'
+- assert_not_visible: '[data-testid="fleet-cli-pair-input"]'
+- assert_not_visible: '[data-testid="fleet-cli-change"]'
+- assert_not_visible: '[data-testid="fleet-cli-consent"]'
+- click: '[data-testid="fleet-cli-inspect"]'
+- assert_text:
+    selector: '[data-testid="fleet-cli-path"]'
+    contains: /preview/app/taomni-cli
+- assert_not_visible: '[data-testid="fleet-cli-execution"]'
+- assert_disabled: '[data-testid="fleet-cli-change"]'
+- press: Escape
+- assert_focus_on: '[data-testid="fleet-settings-btn"]'
+- assert_no_runtime_errors: null
+- open: ${cfg.app.base_url}/?cliReadiness=stale
+- wait_for: '[data-testid="welcome-panel"]'
+- click: '[data-testid="home-open-agents"]'
+- wait_for: '[data-testid="fleet-task-item-T-141"]'
+- click: '[data-testid="fleet-settings-btn"]'
+- wait_for: '[data-testid="fleet-settings-modal"]'
+- press:
+    selector: '[data-testid="fleet-cli-inspect"]'
+    key: Enter
+- assert_text:
+    selector: '[data-testid="fleet-cli-execution"]'
+    contains: noexec
+- assert_not_visible: '[data-testid="fleet-cli-path"]'
+- assert_not_visible: '[data-testid="fleet-cli-copy"]'
+- assert_not_visible: '[data-testid="fleet-cli-pair-input"]'
+- assert_text:
+    selector: '[data-testid="fleet-cli-state"]'
+    contains: needs repair
+- assert_text:
+    selector: '[data-testid="fleet-cli-change"]'
+    contains: Remove shortcut
+- assert_disabled: '[data-testid="fleet-cli-change"]'
+- press:
+    selector: '[data-testid="fleet-cli-consent"]'
+    key: Space
+- assert_enabled: '[data-testid="fleet-cli-change"]'
+- click: '[data-testid="fleet-cli-change"]'
+- assert_text:
+    selector: '[data-testid="fleet-cli-note"]'
+    contains: Shortcut removed
+- assert_disabled: '[data-testid="fleet-cli-change"]'
+- press: Escape
+- assert_focus_on: '[data-testid="fleet-settings-btn"]'
+- assert_no_runtime_errors: null
+verification:
+  review: reviewed
+  requirements:
+  - id: R1
+    requirement: Explain the noExec diagnostic and require a fresh inspection after repair.
+    ui_standard: &id001
+    - UI-BTN-01
+    - UI-BTN-03
+    - UI-DLG-04
+    - UI-DLG-06
+    - UI-KEY-01
+    - UI-FOC-02
+    - UI-A11Y-01
+    - UI-A11Y-02
+    - UI-I18N-01
+    - UI-PAT-06
+    - UI-CHK-01
+    - UI-CHK-02
+    actions:
+    - 1
+    - 2
+    - 4
+    - 6
+    - 8
+    - 15
+    - 19
+    - 22
+    checkpoints:
+    - step: 3
+      expectation: An isolated profile is active.
+    - step: 5
+      expectation: The original owner subscription is active.
+    - step: 7
+      expectation: Settings opened in the owner window.
+    - step: 9
+      expectation: The failure identifies a recovery path.
+    - step: 10
+      expectation: No unusable path is disclosed.
+    - step: 11
+      expectation: An unusable program cannot be copied.
+    - step: 12
+      expectation: A user cannot compare an unusable file.
+    - step: 13
+      expectation: Do not offer an unusable shortcut.
+    - step: 14
+      expectation: Old consent cannot transfer to a later check.
+    - step: 16
+      expectation: After the simulated repair, a new check returns a fresh path.
+    - step: 17
+      expectation: The prior diagnostic is no longer current.
+    - step: 18
+      expectation: The user must still opt in to installation.
+    - step: 20
+      expectation: The recovered path can be copied only after the second inspection.
+    - step: 21
+      expectation: Copying is not approval to install.
+    - step: 23
+      expectation: The original settings control regains focus.
+    - step: 24
+      expectation: The diagnostics do not unload the Fleet.
+    results:
+    - 3
+    - 5
+    - 7
+    - 9
+    - 10
+    - 11
+    - 12
+    - 13
+    - 14
+    - 16
+    - 17
+    - 18
+    - 20
+    - 21
+    - 23
+    - 24
+  - id: R2
+    requirement: Explain the access diagnostic and require a fresh inspection after repair.
+    ui_standard: *id001
+    actions:
+    - 25
+    - 27
+    - 29
+    - 31
+    - 38
+    - 42
+    checkpoints:
+    - step: 26
+      expectation: An isolated profile is active.
+    - step: 28
+      expectation: The original owner subscription is active.
+    - step: 30
+      expectation: Settings opened in the owner window.
+    - step: 32
+      expectation: The failure identifies a recovery path.
+    - step: 33
+      expectation: No unusable path is disclosed.
+    - step: 34
+      expectation: An unusable program cannot be copied.
+    - step: 35
+      expectation: A user cannot compare an unusable file.
+    - step: 36
+      expectation: Do not offer an unusable shortcut.
+    - step: 37
+      expectation: Old consent cannot transfer to a later check.
+    - step: 39
+      expectation: After the simulated repair, a new check returns a fresh path.
+    - step: 40
+      expectation: The prior diagnostic is no longer current.
+    - step: 41
+      expectation: The user must still opt in to installation.
+    - step: 43
+      expectation: The original settings control regains focus.
+    - step: 44
+      expectation: The diagnostics do not unload the Fleet.
+    results:
+    - 26
+    - 28
+    - 30
+    - 32
+    - 33
+    - 34
+    - 35
+    - 36
+    - 37
+    - 39
+    - 40
+    - 41
+    - 43
+    - 44
+  - id: R3
+    requirement: Explain the unsafe diagnostic and require a fresh inspection after repair.
+    ui_standard: *id001
+    actions:
+    - 45
+    - 47
+    - 49
+    - 51
+    - 58
+    - 62
+    checkpoints:
+    - step: 46
+      expectation: An isolated profile is active.
+    - step: 48
+      expectation: The original owner subscription is active.
+    - step: 50
+      expectation: Settings opened in the owner window.
+    - step: 52
+      expectation: The failure identifies a recovery path.
+    - step: 53
+      expectation: No unusable path is disclosed.
+    - step: 54
+      expectation: An unusable program cannot be copied.
+    - step: 55
+      expectation: A user cannot compare an unusable file.
+    - step: 56
+      expectation: Do not offer an unusable shortcut.
+    - step: 57
+      expectation: Old consent cannot transfer to a later check.
+    - step: 59
+      expectation: After the simulated repair, a new check returns a fresh path.
+    - step: 60
+      expectation: The prior diagnostic is no longer current.
+    - step: 61
+      expectation: The user must still opt in to installation.
+    - step: 63
+      expectation: The original settings control regains focus.
+    - step: 64
+      expectation: The diagnostics do not unload the Fleet.
+    results:
+    - 46
+    - 48
+    - 50
+    - 52
+    - 53
+    - 54
+    - 55
+    - 56
+    - 57
+    - 59
+    - 60
+    - 61
+    - 63
+    - 64
+  - id: R4
+    requirement: Explain the changed diagnostic and require a fresh inspection after repair.
+    ui_standard: *id001
+    actions:
+    - 65
+    - 67
+    - 69
+    - 71
+    - 78
+    - 82
+    checkpoints:
+    - step: 66
+      expectation: An isolated profile is active.
+    - step: 68
+      expectation: The original owner subscription is active.
+    - step: 70
+      expectation: Settings opened in the owner window.
+    - step: 72
+      expectation: The failure identifies a recovery path.
+    - step: 73
+      expectation: No unusable path is disclosed.
+    - step: 74
+      expectation: An unusable program cannot be copied.
+    - step: 75
+      expectation: A user cannot compare an unusable file.
+    - step: 76
+      expectation: Do not offer an unusable shortcut.
+    - step: 77
+      expectation: Old consent cannot transfer to a later check.
+    - step: 79
+      expectation: After the simulated repair, a new check returns a fresh path.
+    - step: 80
+      expectation: The prior diagnostic is no longer current.
+    - step: 81
+      expectation: The user must still opt in to installation.
+    - step: 83
+      expectation: The original settings control regains focus.
+    - step: 84
+      expectation: The diagnostics do not unload the Fleet.
+    results:
+    - 66
+    - 68
+    - 70
+    - 72
+    - 73
+    - 74
+    - 75
+    - 76
+    - 77
+    - 79
+    - 80
+    - 81
+    - 83
+    - 84
+  - id: R5
+    requirement: Explain the unknown diagnostic and require a fresh inspection after repair.
+    ui_standard: *id001
+    actions:
+    - 85
+    - 87
+    - 89
+    - 91
+    - 98
+    - 102
+    checkpoints:
+    - step: 86
+      expectation: An isolated profile is active.
+    - step: 88
+      expectation: The original owner subscription is active.
+    - step: 90
+      expectation: Settings opened in the owner window.
+    - step: 92
+      expectation: The failure identifies a recovery path.
+    - step: 93
+      expectation: No unusable path is disclosed.
+    - step: 94
+      expectation: An unusable program cannot be copied.
+    - step: 95
+      expectation: A user cannot compare an unusable file.
+    - step: 96
+      expectation: Do not offer an unusable shortcut.
+    - step: 97
+      expectation: Old consent cannot transfer to a later check.
+    - step: 99
+      expectation: After the simulated repair, a new check returns a fresh path.
+    - step: 100
+      expectation: The prior diagnostic is no longer current.
+    - step: 101
+      expectation: The user must still opt in to installation.
+    - step: 103
+      expectation: The original settings control regains focus.
+    - step: 104
+      expectation: The diagnostics do not unload the Fleet.
+    results:
+    - 86
+    - 88
+    - 90
+    - 92
+    - 93
+    - 94
+    - 95
+    - 96
+    - 97
+    - 99
+    - 100
+    - 101
+    - 103
+    - 104
+  - id: R6
+    requirement: A blocked sibling never takes away the right to remove a proven stale shortcut.
+    ui_standard: *id001
+    actions:
+    - 105
+    - 107
+    - 109
+    - 111
+    - 119
+    - 121
+    - 124
+    checkpoints:
+    - step: 106
+      expectation: An isolated profile is active.
+    - step: 108
+      expectation: The original owner subscription is active.
+    - step: 110
+      expectation: Settings opened in the owner window.
+    - step: 112
+      expectation: The restriction on the sibling is still visible.
+    - step: 113
+      expectation: No unusable path is disclosed.
+    - step: 114
+      expectation: An unusable program cannot be copied.
+    - step: 115
+      expectation: A user cannot compare an unusable file.
+    - step: 116
+      expectation: The owner can identify the old shortcut independently.
+    - step: 117
+      expectation: The only permitted mutation is removal.
+    - step: 118
+      expectation: Consent is mandatory.
+    - step: 120
+      expectation: A fresh opt-in enables just the removal.
+    - step: 122
+      expectation: The original registration was removed.
+    - step: 123
+      expectation: Reinstallation needs separate approval.
+    - step: 125
+      expectation: The original settings control regains focus.
+    - step: 126
+      expectation: The diagnostics do not unload the Fleet.
+    results:
+    - 106
+    - 108
+    - 110
+    - 112
+    - 113
+    - 114
+    - 115
+    - 116
+    - 117
+    - 118
+    - 120
+    - 122
+    - 123
+    - 125
+    - 126
+  visual:
+  - check: Settings diagnostic and independent shortcut repair
+    method: manual
+    reason: Verify readable recovery text, remedy wrapping, focus and unavailable controls in English and Chinese, light and dark
+      themes and both font endpoints.
+  native:
+  - check: Actual Linux permissions and noexec mount
+    method: external
+    reason: Run the hosted Linux companion check on a private executable volume and a separate noexec /dev/shm. Verify a same-byte
+      replacement invalidates consent, rollback removes only the owned shortcut, two permissions failures are distinct and a link
+      never authorizes a launch. Check real keyboard dispatch and IME independently.
+ui_standard: *id001

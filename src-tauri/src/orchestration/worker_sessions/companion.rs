@@ -3,7 +3,7 @@
 //! browser never receives the model, network, user's home or workspace.
 use super::{Failure, Resource, Result as Checked, Review, denied};
 use crate::orchestration::{
-    cli_install::resolve_managed_cli_binary,
+    cli_install::runnable_cli,
     controlled_exec::check_linux_isolation,
     linux_sandbox::{self, BWRAP},
     model_gateway::fingerprint,
@@ -83,7 +83,7 @@ impl Program {
             return Self::capture(&path, false);
         }
         let exe = std::env::current_exe().map_err(|_| denied())?;
-        let cli = resolve_managed_cli_binary(&exe)?;
+        let cli = runnable_cli(&exe)?;
         Self::capture(&cli.path, false)
     }
 }

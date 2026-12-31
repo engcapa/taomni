@@ -5,7 +5,7 @@ use super::acp_actor::{AcpActor, AcpLaunchPlan};
 use super::actor_io::{PendingPermission, PermissionDecision, PermissionKey, ProcessExitProof};
 use super::adapters::{AcpProtocolVersion, AdapterEventEnvelope};
 use super::cc_actor::{CcActor, CcLaunchPlan};
-use super::cli_install::resolve_managed_cli_binary;
+use super::cli_install::runnable_cli;
 use super::codex_actor::{CodexActor, CodexLaunchPlan};
 use super::contract::{ErrorCode, OrchestrationError};
 use super::scheduler::ClaimedDispatch;
@@ -137,7 +137,7 @@ pub(super) fn managed_cli(config: &SupervisorConfig) -> Option<PathBuf> {
     config.cli_binary.clone().or_else(|| {
         std::env::current_exe()
             .ok()
-            .and_then(|exe| resolve_managed_cli_binary(&exe).ok())
+            .and_then(|exe| runnable_cli(&exe).ok())
             .map(|r| r.path)
     })
 }

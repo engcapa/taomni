@@ -4447,6 +4447,7 @@
 - `[data-testid="fleet-cli-inspect"]` — interactive [optional] — F-WS-6.fleet-cli-inspect
 - `[data-testid="fleet-cli-path"]` — display [optional] — F-WS-6.fleet-cli-path
 - `[data-testid="fleet-cli-copy"]` — interactive [optional] — F-WS-6.fleet-cli-copy
+- `[data-testid="fleet-cli-execution"]` — display [optional] — F-WS-6.fleet-cli-execution
 - `[data-testid="fleet-cli-state"]` — display [optional] — F-WS-6.fleet-cli-state
 - `[data-testid="fleet-cli-shim"]` — display [optional] — F-WS-6.fleet-cli-shim
 - `[data-testid="fleet-cli-consent"]` — interactive [optional] — F-WS-6.fleet-cli-consent
