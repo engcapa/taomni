@@ -61,6 +61,7 @@ pub struct UsageSummaryReport {
     pub total_cache_write_one_hour: u64,
     pub total_cache_write_unclassified: u64,
     pub cache_write_conflict_records: u64,
+    pub cache_write_price_gap_records: usize,
     pub timezone_offset_minutes: i32,
     pub pricing_version: String,
     pub pricing_stale: bool,
@@ -236,6 +237,7 @@ impl OrchestrationStore {
         let mut est_nano_sum = 0u128;
         let mut rep_nano_sum = 0u128;
         let mut pricing_gap_count = 0usize;
+        let mut cache_write_price_gap_records = 0usize;
         let mut ambiguous_count = 0usize;
         let mut advisor_count = 0usize;
 
@@ -324,13 +326,21 @@ impl OrchestrationStore {
                     &model,
                     ts,
                     [nc_in, cr, cw5, cw1h, out_t, reas],
+                    basis,
                 )
             });
+            let missing_lifetime = matches!(
+                reference,
+                Some(crate::orchestration::pricing_table::ReferenceCost::RequiresLifetime)
+            );
+            cache_write_price_gap_records += usize::from(missing_lifetime);
+            let reference = reference.and_then(|cost| cost.amount());
             let priced = matches!(p_qual.as_str(), "priced" | "estimated_fallback");
             // Operator estimates stay explicitly unverified. An amount
             // contradicting a trusted historic reference is never known.
             let estimate = amount(est.as_deref())?.filter(|v| {
-                (priced || matches!(p_qual.as_str(), "unverified_price" | "stale_price"))
+                !missing_lifetime
+                    && (priced || matches!(p_qual.as_str(), "unverified_price" | "stale_price"))
                     && reference.is_none_or(|r| *v == r)
             });
             let reported = amount(rep.as_deref())?;
@@ -390,6 +400,7 @@ impl OrchestrationStore {
             known_reported_nano_usd: rep_nano_sum.to_string(),
             known_reported_display_usd: format_nano_usd_4dp(rep_nano_sum),
             pricing_gap_count,
+            cache_write_price_gap_records,
             ambiguous_count,
             advisor_record_count: advisor_count,
             daily_buckets: daily

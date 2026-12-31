@@ -5,6 +5,7 @@ use super::budget_store::{invalid_ledger, parse_nano};
 use super::contract::{ErrorCode, OrchestrationError};
 use super::scheduler::store_err;
 use super::store::OrchestrationStore;
+use super::usage_ledger::cache_write::Basis;
 use rusqlite::{OptionalExtension, params};
 
 use std::collections::{BTreeSet, HashMap, HashSet};
@@ -422,7 +423,7 @@ impl OrchestrationStore {
         let disputed = Self::disputed_usage_sql();
         let mut stmt = self.conn.prepare(&format!(
             "SELECT turn_id,request_id,reported_cost_nano,estimated_cost_nano,price_quality,usage_quality,pricing_version,observed_at_ms,model,pricing_window_id,
-                    input_tokens,cache_read_tokens,cache_write_5m_tokens,cache_write_1h_tokens,output_tokens,reasoning_tokens,source_kind,{disputed}
+                    input_tokens,cache_read_tokens,cache_write_5m_tokens,cache_write_1h_tokens,output_tokens,reasoning_tokens,source_kind,{disputed},cache_write_basis
              FROM usage_records u WHERE dispatch_id=?1"
         )).map_err(|e|store_err("read budget usage",e))?;
         let rows = stmt
@@ -448,6 +449,7 @@ impl OrchestrationStore {
                     ],
                     r.get::<_, String>(16)?,
                     r.get::<_, bool>(17)?,
+                    r.get::<_, String>(18)?,
                 ))
             })
             .map_err(|e| store_err("query budget usage", e))?;
@@ -466,6 +468,7 @@ impl OrchestrationStore {
                 counts,
                 source,
                 disputed,
+                basis,
             ) = row.map_err(|e| store_err("decode budget usage", e))?;
             let reported_partial = if quality == "confirmed" && source != "realtime_provisional" {
                 reported.as_deref().and_then(|n| parse_nano(n).ok())
@@ -490,7 +493,9 @@ impl OrchestrationStore {
                         &model,
                         observed_at,
                         counts.map(|n| n as u64),
-                    )
+                        Basis::read(&basis)?,
+                    )?
+                    .amount()
                 });
                 estimated
                     .as_deref()

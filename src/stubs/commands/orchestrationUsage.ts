@@ -134,6 +134,7 @@ export function calendarFixture(params: Record<string, unknown>, state: { calend
     totalCacheWrite: empty ? 0 : 3800, totalCacheWriteOneHour: priced ? 900 : 0,
     totalCacheWriteUnclassified: mixed ? 300 : empty || priced ? 0 : 3800,
     cacheWriteConflictRecords: mixed ? 1 : 0,
+    cacheWritePriceGapRecords: !priced && !empty ? 1 : 0,
     totalOutput: empty ? 0 : 4800, totalReasoning: empty ? 0 : 700, totalTokens: empty ? 0 : 47900,
     estimatedRecords: priced ? records : 0, reportedRecords: priced ? records : 0, fallbackRecords: Number(priced),
     knownEstimatedNanoUsd: nano, knownEstimatedDisplayUsd: usd,

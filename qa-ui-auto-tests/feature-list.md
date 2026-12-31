@@ -24697,6 +24697,10 @@ controls:
   selector: '[data-testid="usage-dispatch-warning"]'
   kind: display
   optional: true
+- id: usage-cache-price-gap
+  selector: '[data-testid="usage-cache-price-gap"]'
+  kind: display
+  optional: true
 - id: usage-cache-lifetimes
   selector: '[data-testid="usage-cache-lifetimes"]'
   kind: display
@@ -25551,6 +25555,8 @@ R217–R220 `TC-AGENT-013`、`TC-AGENT-036` 分别登记私有快照替换、中
 R190–R193 `TC-AGENT-013` 关联实际驻留续租和更换登录的配套 CLI 用例。`TC-AGENT-050`、`TC-AGENT-051`、`TC-AGENT-061` 分别要求独立核对双受众、原审批期限和终端撤权。
 
 R815 的 TC-AGENT-035 R12 要求暂停归档来源的计划后首次读取即显示原限额、已付、预留与未知金额。
+
+R1311–R1315 的 TC-AGENT-293 区分统一价格和需时长明细的价格缺口，核对未知成本、原始记录提示、键盘切换、错误及恢复。签名价表、历史窗口和真实预算结算另验。
 
 R1306–R1310 的 TC-AGENT-292 核对连续多次审批、退出日期、保留原付款历史、较早成员单独回归、取消与错误回执。真实多期账本和实际权限仍需托管。
 

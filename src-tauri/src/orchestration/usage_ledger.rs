@@ -381,9 +381,10 @@ impl OrchestrationStore {
                 "orch.error.invalidPricing",
             ));
         }
-        let estimate = snapshot
-            .as_ref()
-            .and_then(|s| s.estimate(&input.model, counts).map(|est| (s, est)));
+        let estimate = snapshot.as_ref().and_then(|s| {
+            s.estimate(&input.model, counts, writes.basis)
+                .map(|est| (s, est))
+        });
         let (price_quality, est_nano) = match estimate {
             Some((s, est)) => (
                 if prior_quality == Some("stale_price")

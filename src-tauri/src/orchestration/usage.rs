@@ -37,10 +37,25 @@ impl TokenUsage {
     }
 }
 
+/// Both channels are required, including a rate of zero. A tier cannot
+/// fall back to the input price or to a different lifetime.
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct CacheWriteRates {
+    pub five_minute_nano_per_token: u128,
+    pub one_hour_nano_per_token: u128,
+}
+
+fn split_rates<'de, D: serde::Deserializer<'de>>(
+    de: D,
+) -> Result<Option<CacheWriteRates>, D::Error> {
+    CacheWriteRates::deserialize(de).map(Some)
+}
+
 /// Fixed-point pricing rates in nano-USD per token (1 USD = 1_000_000_000 nano-USD;
 /// $1.00 / 1M tokens = 1_000 nano-USD per token). Avoids floating-point drift.
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
-#[serde(rename_all = "camelCase")]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct ModelPriceRate {
     pub model_id: String,
     pub pricing_version: String,
@@ -48,6 +63,12 @@ pub struct ModelPriceRate {
     pub input_nano_per_token: u128,
     pub cache_read_nano_per_token: Option<u128>,
     pub cache_write_nano_per_token: Option<u128>,
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "split_rates"
+    )]
+    pub cache_write_by_lifetime: Option<CacheWriteRates>,
     pub output_nano_per_token: u128,
 }
 
@@ -90,6 +111,14 @@ pub struct UsageRecord {
 /// Compute fixed-point cost; if cache read/write rates are unpublished, estimate using input rate
 /// and explicitly mark `used_cache_fallback = true, cache_savings_known = false` (§8).
 pub fn calculate_cost(tokens: &TokenUsage, rate: &ModelPriceRate) -> Option<CostEstimate> {
+    calculate_with_lifetimes(tokens, rate, None)
+}
+
+pub(super) fn calculate_with_lifetimes(
+    tokens: &TokenUsage,
+    rate: &ModelPriceRate,
+    lifetimes: Option<(u64, u64)>,
+) -> Option<CostEstimate> {
     if rate.currency != "USD" || tokens.cached_input_tokens > tokens.input_tokens {
         return None;
     }
@@ -104,19 +133,34 @@ pub fn calculate_cost(tokens: &TokenUsage, rate: &ModelPriceRate) -> Option<Cost
             rate.input_nano_per_token
         }
     };
-    let cache_write_rate = match rate.cache_write_nano_per_token {
-        Some(r) => r,
-        None => {
-            if tokens.cache_write_tokens > 0 {
-                used_fallback = true;
-            }
-            rate.input_nano_per_token
+    if let Some((short, long)) = lifetimes
+        && short.checked_add(long)? != tokens.cache_write_tokens
+    {
+        return None;
+    }
+    let writes = u128::from(tokens.cache_write_tokens);
+    let cache_cost = match (
+        rate.cache_write_nano_per_token,
+        rate.cache_write_by_lifetime,
+    ) {
+        (Some(_), Some(_)) => return None,
+        (Some(flat), None) => writes.checked_mul(flat)?,
+        (None, Some(_)) if writes == 0 => 0,
+        (None, Some(split)) => {
+            let (short, long) = lifetimes?;
+            u128::from(short)
+                .checked_mul(split.five_minute_nano_per_token)?
+                .checked_add(u128::from(long).checked_mul(split.one_hour_nano_per_token)?)?
+        }
+        (None, None) => {
+            used_fallback |= writes > 0;
+            writes.checked_mul(rate.input_nano_per_token)?
         }
     };
     let total_nano_usd = non_cached
         .checked_mul(rate.input_nano_per_token)?
         .checked_add((tokens.cached_input_tokens as u128).checked_mul(cache_read_rate)?)?
-        .checked_add((tokens.cache_write_tokens as u128).checked_mul(cache_write_rate)?)?
+        .checked_add(cache_cost)?
         .checked_add((tokens.output_tokens as u128).checked_mul(rate.output_nano_per_token)?)?;
     let display_usd = format_nano_usd_4dp(total_nano_usd);
     Some(CostEstimate {
@@ -254,6 +298,7 @@ mod tests {
             input_nano_per_token: 3_000,          // $3 / 1M
             cache_read_nano_per_token: Some(300), // $0.30 / 1M
             cache_write_nano_per_token: Some(3_750),
+            cache_write_by_lifetime: None,
             output_nano_per_token: 15_000, // $15 / 1M
         };
         let usage = TokenUsage {
@@ -274,6 +319,7 @@ mod tests {
         let fallback_rate = ModelPriceRate {
             cache_read_nano_per_token: None,
             cache_write_nano_per_token: None,
+            cache_write_by_lifetime: None,
             ..rate
         };
         let est2 = calculate_cost(&usage, &fallback_rate).unwrap();
@@ -290,6 +336,7 @@ mod tests {
             input_nano_per_token: u128::MAX,
             cache_read_nano_per_token: Some(1),
             cache_write_nano_per_token: Some(1),
+            cache_write_by_lifetime: None,
             output_nano_per_token: 1,
         };
         let tokens = TokenUsage {

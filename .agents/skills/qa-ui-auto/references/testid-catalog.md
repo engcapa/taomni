@@ -5895,6 +5895,7 @@
 - `[data-testid="usage-calendar-error"]` — display [optional] — F-WS-6.usage-calendar-error
 - `[data-testid="usage-dispatch-attribution"]` — display [optional] — F-WS-6.usage-dispatch-attribution
 - `[data-testid="usage-dispatch-warning"]` — display [optional] — F-WS-6.usage-dispatch-warning
+- `[data-testid="usage-cache-price-gap"]` — display [optional] — F-WS-6.usage-cache-price-gap
 - `[data-testid="usage-cache-lifetimes"]` — display [optional] — F-WS-6.usage-cache-lifetimes
 - `[data-testid="usage-meter-evidence"]` — display [optional] — F-WS-6.usage-meter-evidence
 - `[data-testid="usage-week"]` — display — F-WS-6.usage-week

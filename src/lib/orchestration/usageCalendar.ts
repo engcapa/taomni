@@ -88,12 +88,15 @@ function matchesDispatchTotals(value: DispatchAttribution | undefined, query: Qu
 
 function matchesCacheWrites(report: UsageSummaryReport, records: number) {
   const { totalCacheWrite: total, totalCacheWriteOneHour: hour,
-    totalCacheWriteUnclassified: unknown, cacheWriteConflictRecords: conflicts } = report;
+    totalCacheWriteUnclassified: unknown, cacheWriteConflictRecords: conflicts,
+    cacheWritePriceGapRecords: gaps } = report;
   if (!count(total) || !count(hour) || hour > total) return false;
   // Old profiles did not distinguish a total from an explicit five-minute count.
-  if (unknown === undefined && conflicts === undefined) return true;
+  if (unknown === undefined && conflicts === undefined) return gaps === undefined;
   if (!count(unknown) || !count(conflicts) || unknown > total - hour || conflicts > unknown) return false;
-  return Math.max(Number(unknown > 0), conflicts) + Number(total > unknown) <= records;
+  if (gaps !== undefined && (!count(gaps) || gaps > report.pricingGapCount || gaps > unknown
+    || gaps + (report.estimatedRecords ?? 0) > records)) return false;
+  return Math.max(Number(unknown > 0), conflicts, gaps ?? 0) + Number(total > unknown) <= records;
 }
 
 function verify(report: UsageSummaryReport, query: Query) {

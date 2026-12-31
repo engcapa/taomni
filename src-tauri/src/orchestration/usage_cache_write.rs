@@ -12,7 +12,7 @@ pub(in crate::orchestration) enum Basis {
 }
 
 impl Basis {
-    pub(super) fn read(value: &str) -> Option<Self> {
+    pub(in crate::orchestration) fn read(value: &str) -> Option<Self> {
         Some(match value {
             "legacy" => Self::Legacy,
             "total" => Self::Total,
@@ -81,7 +81,11 @@ impl Writes {
         }
     }
 
-    pub(super) fn checked(short: u64, long: u64, basis: Basis) -> Result<Self, OrchestrationError> {
+    pub(in crate::orchestration) fn checked(
+        short: u64,
+        long: u64,
+        basis: Basis,
+    ) -> Result<Self, OrchestrationError> {
         let writes = Self { short, long, basis };
         if short.checked_add(long).is_none_or(|n| n > i64::MAX as u64)
             || (matches!(basis, Basis::Total | Basis::Conflict) && long != 0)

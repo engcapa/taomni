@@ -42,6 +42,7 @@ it("uses one source and time window for the chart, totals and model table, inclu
   expect(id("meter-evidence")).toHaveTextContent("1-hour cache writes 900");
   expect(id("cache-lifetimes")).toHaveTextContent("5-minute cache writes " + (2900).toLocaleString());
   expect(id("cache-lifetimes")).toHaveTextContent("Unknown duration 0");
+  expect(screen.queryByTestId("usage-cache-price-gap")).toBeNull();
   expect(id("meter-evidence")).toHaveTextContent("Reasoning included in output 700");
   expect(id("total-usd")).toHaveTextContent("$0.6400");
   expect(screen.getByText("Provider reported: $0.0000")).toBeInTheDocument();
@@ -65,6 +66,8 @@ it("uses one source and time window for the chart, totals and model table, inclu
   expect(screen.getAllByRole("row")).toHaveLength(1);
   select("realtime_provisional");
   await screen.findByText("acp-example");
+  expect(id("cache-price-gap")).toHaveTextContent("Missing cache durations prevent a cost estimate. Affected records 1");
+  expect(id("cache-price-gap")).toHaveTextContent("Check the original usage breakdown");
   expect(id("total-usd")).toHaveTextContent("—");
   expect(screen.queryByText(/Provider reported:/)).toBeNull();
   expect(screen.queryByText(/Known estimate/)).toBeNull();
@@ -74,12 +77,14 @@ it("uses one source and time window for the chart, totals and model table, inclu
   act(() => setLocale("zh-CN"));
   expect(id("meter-evidence")).toHaveTextContent("输出已含推理 700");
   expect(id("calendar-window")).toHaveTextContent("全部");
+  expect(id("cache-price-gap")).toHaveTextContent("有 1 条记录因缺少缓存写入时长而无法估算费用");
   expect(id("cache-lifetimes")).toHaveTextContent("5 分钟缓存写入 0 · 时长未知 " + (3800).toLocaleString());
 });
 
 it("does not infer a five-minute count from an old report or an incomplete duration projection", () => {
   const report = calendarFixture(query, {});
-  const legacy = { ...report, totalCacheWriteUnclassified: undefined, cacheWriteConflictRecords: undefined };
+  const legacy = { ...report, totalCacheWriteUnclassified: undefined, cacheWriteConflictRecords: undefined,
+    cacheWritePriceGapRecords: undefined };
   expect(verifiedUsage(legacy, query)).toBe(true);
   for (const damaged of [
     { totalCacheWriteUnclassified: undefined }, { cacheWriteConflictRecords: undefined },
@@ -88,6 +93,18 @@ it("does not infer a five-minute count from an old report or an incomplete durat
     { cacheWriteConflictRecords: 1 }, { cacheWriteConflictRecords: -1 },
     { totalCacheWriteOneHour: 0, totalCacheWriteUnclassified: 3800, cacheWriteConflictRecords: 2 },
   ]) expect(verifiedUsage({ ...report, ...damaged }, query)).toBe(false);
+});
+
+it("accepts older duration projections but rejects inflated or inconsistent cost gaps", () => {
+  const request = { ...query, source: "realtime_provisional" };
+  const report = calendarFixture(request, {});
+  expect(verifiedUsage(report, request)).toBe(true);
+  expect(verifiedUsage({ ...report, cacheWritePriceGapRecords: undefined }, request)).toBe(true);
+  for (const damaged of [
+    { cacheWritePriceGapRecords: -1 }, { cacheWritePriceGapRecords: 2 }, { cacheWritePriceGapRecords: 0.5 },
+    { estimatedRecords: 1 }, { totalCacheWriteUnclassified: 0 }, { pricingGapCount: 0 },
+    { totalCacheWriteUnclassified: undefined, cacheWriteConflictRecords: undefined },
+  ]) expect(verifiedUsage({ ...report, ...damaged }, request)).toBe(false);
 });
 
 it("rejects shifted endpoints, duplicated dates, invalid amounts and cross-projection totals", () => {

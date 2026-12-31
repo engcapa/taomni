@@ -1,5 +1,6 @@
 //! Offline authority fixtures. Test keys never enter a production build.
 use super::*;
+use crate::orchestration::usage_ledger::cache_write::Basis;
 use ed25519_dalek::{Signer, SigningKey};
 use serde_json::{Value, json};
 const SOURCE: &str = "https://rates.example.invalid/feed";
@@ -98,11 +99,20 @@ fn r52_signed_reference_bound_to_window_source_version_and_active_key() {
             "model",
             201,
             [1, 0, 0, 0, 1, 0],
+            Basis::Total,
         )
+        .and_then(|cost| cost.amount())
     };
     assert_eq!(price(), Some(28));
     assert_eq!(
-        s.reference_cost_at(&version, None, "model", 201, [1, 0, 0, 0, 1, 0]),
+        s.reference_cost_at(
+            &version,
+            None,
+            "model",
+            201,
+            [1, 0, 0, 0, 1, 0],
+            Basis::Total
+        ),
         None
     );
     f.pin(3, false);
@@ -145,3 +155,6 @@ fn r52_signed_publication_rolls_back_on_receipt_failure() {
         assert_eq!(count, 0);
     }
 }
+
+#[path = "pricing_lifetime_tests.rs"]
+mod lifetimes;

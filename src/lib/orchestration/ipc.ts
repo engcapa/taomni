@@ -333,6 +333,7 @@ export interface UsageSummaryReport {
   totalCacheWriteOneHour?: number;
   totalCacheWriteUnclassified?: number;
   cacheWriteConflictRecords?: number;
+  cacheWritePriceGapRecords?: number;
   timezoneOffsetMinutes: number;
   pricingVersion: string;
   pricingStale: boolean;

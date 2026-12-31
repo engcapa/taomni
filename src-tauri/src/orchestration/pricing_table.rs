@@ -2,7 +2,8 @@
 use super::contract::{ErrorCode, OrchestrationError};
 use super::scheduler::store_err;
 use super::store::OrchestrationStore;
-use super::usage::{CostEstimate, ModelPriceRate, TokenUsage, calculate_cost};
+use super::usage::{CostEstimate, ModelPriceRate, TokenUsage, calculate_with_lifetimes};
+use super::usage_ledger::cache_write::{Basis, Writes};
 use rusqlite::{OptionalExtension, params};
 use std::collections::BTreeSet;
 
@@ -17,6 +18,7 @@ pub fn default_pricing_rates() -> Vec<ModelPriceRate> {
             input_nano_per_token: 3_000,
             cache_read_nano_per_token: Some(300),
             cache_write_nano_per_token: Some(3_750),
+            cache_write_by_lifetime: None,
             output_nano_per_token: 15_000,
         },
         ModelPriceRate {
@@ -26,6 +28,7 @@ pub fn default_pricing_rates() -> Vec<ModelPriceRate> {
             input_nano_per_token: 15_000,
             cache_read_nano_per_token: Some(1_500),
             cache_write_nano_per_token: Some(18_750),
+            cache_write_by_lifetime: None,
             output_nano_per_token: 75_000,
         },
         ModelPriceRate {
@@ -35,6 +38,7 @@ pub fn default_pricing_rates() -> Vec<ModelPriceRate> {
             input_nano_per_token: 1_250,
             cache_read_nano_per_token: Some(125),
             cache_write_nano_per_token: None,
+            cache_write_by_lifetime: None,
             output_nano_per_token: 10_000,
         },
         ModelPriceRate {
@@ -44,6 +48,7 @@ pub fn default_pricing_rates() -> Vec<ModelPriceRate> {
             input_nano_per_token: 1_250,
             cache_read_nano_per_token: Some(310),
             cache_write_nano_per_token: None,
+            cache_write_by_lifetime: None,
             output_nano_per_token: 10_000,
         },
     ]
@@ -83,6 +88,12 @@ pub(super) fn normalize(
             || !identifier(&rate.model_id, 256)
             || rate.currency != "USD"
             || !seen.insert(rate.model_id.to_ascii_lowercase())
+            || rate.cache_write_by_lifetime.is_some_and(|split| {
+                !super::pricing_authority::signed(version)
+                    || rate.cache_write_nano_per_token.is_some()
+                    || split.five_minute_nano_per_token > MAX_NANO_PER_TOKEN
+                    || split.one_hour_nano_per_token > MAX_NANO_PER_TOKEN
+            })
             || [
                 Some(rate.input_nano_per_token),
                 rate.cache_read_nano_per_token,
@@ -114,6 +125,9 @@ pub(super) fn parse_response(body: &[u8]) -> Result<Vec<ModelPriceRate>, Orchest
         return Err(invalid());
     }
     let rows: Vec<ModelPriceRate> = serde_json::from_slice(body).map_err(|_| invalid())?;
+    if rows.iter().any(|row| row.cache_write_by_lifetime.is_some()) {
+        return Err(invalid());
+    }
     normalize(
         rows.first().ok_or_else(invalid)?.pricing_version.as_str(),
         &rows,
@@ -242,7 +256,12 @@ impl PricingSnapshot {
         None
     }
 
-    pub(super) fn estimate(&self, model: &str, counts: [u64; 6]) -> Option<CostEstimate> {
+    pub(super) fn estimate(
+        &self,
+        model: &str,
+        counts: [u64; 6],
+        basis: Basis,
+    ) -> Option<CostEstimate> {
         let lower = model.to_ascii_lowercase();
         let rate = self
             .rates
@@ -255,18 +274,26 @@ impl PricingSnapshot {
                         .is_some_and(|suffix| suffix.starts_with('-'))
             })
             .max_by_key(|r| r.model_id.len())?;
-        cost_from_channels(rate, counts)
+        if rate.cache_write_by_lifetime.is_some() && !self.verified {
+            return None;
+        }
+        cost_from_channels(rate, counts, basis)
     }
 }
 
 /// Canonical storage keeps non-cached, cache read, each cache-write tier,
 /// output and reasoning channels distinct. Unknown/malformed sums are not zero.
-pub(super) fn cost_from_channels(rate: &ModelPriceRate, counts: [u64; 6]) -> Option<CostEstimate> {
+fn cost_from_channels(
+    rate: &ModelPriceRate,
+    counts: [u64; 6],
+    basis: Basis,
+) -> Option<CostEstimate> {
     let [nc_in, c_read, cw_5m, cw_1h, out_tok, reas_tok] = counts;
     if reas_tok > out_tok {
         return None;
     }
-    calculate_cost(
+    let writes = Writes::checked(cw_5m, cw_1h, basis).ok()?;
+    calculate_with_lifetimes(
         &TokenUsage {
             input_tokens: nc_in.checked_add(c_read)?,
             cached_input_tokens: c_read,
@@ -275,7 +302,22 @@ pub(super) fn cost_from_channels(rate: &ModelPriceRate, counts: [u64; 6]) -> Opt
             reasoning_output_tokens: reas_tok,
         },
         rate,
+        (basis == Basis::Reported).then_some((writes.short, writes.long)),
     )
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) enum ReferenceCost {
+    Amount(u128),
+    RequiresLifetime,
+}
+impl ReferenceCost {
+    pub(super) fn amount(self) -> Option<u128> {
+        match self {
+            Self::Amount(n) => Some(n),
+            Self::RequiresLifetime => None,
+        }
+    }
 }
 
 impl OrchestrationStore {
@@ -518,7 +560,8 @@ impl OrchestrationStore {
         model: &str,
         observed_at: i64,
         counts: [u64; 6],
-    ) -> Option<u128> {
+        basis: Basis,
+    ) -> Option<ReferenceCost> {
         // Operator tables can never supply settlement costs, and may be large.
         // Avoid loading/parsing a custom table for every historic ledger row.
         let known_reference =
@@ -530,6 +573,15 @@ impl OrchestrationStore {
         }
         let snapshot = self.pricing_snapshot_for_observation(version, window_id)?;
         let rate = snapshot.reference_rate_at(model, observed_at)?;
-        Some(cost_from_channels(rate, counts)?.total_nano_usd)
+        if rate.cache_write_by_lifetime.is_some()
+            && basis != Basis::Reported
+            && (counts[2] > 0 || counts[3] > 0)
+        {
+            Writes::checked(counts[2], counts[3], basis).ok()?;
+            return Some(ReferenceCost::RequiresLifetime);
+        }
+        Some(ReferenceCost::Amount(
+            cost_from_channels(rate, counts, basis)?.total_nano_usd,
+        ))
     }
 }

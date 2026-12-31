@@ -63,7 +63,23 @@ struct Manifest {
     sequence: i64,
     valid_from_ms: i64,
     valid_until_ms: i64,
+    // Older clients reject this extension before treating a missing flat
+    // rate as permission to reuse the input rate.
+    #[serde(default, deserialize_with = "lifetime_mode")]
+    cache_write_pricing: Option<CacheWritePricing>,
     rates: Vec<ModelPriceRate>,
+}
+
+struct CacheWritePricing;
+
+fn lifetime_mode<'de, D: serde::Deserializer<'de>>(
+    de: D,
+) -> Result<Option<CacheWritePricing>, D::Error> {
+    if String::deserialize(de)? == "perLifetime" {
+        Ok(Some(CacheWritePricing))
+    } else {
+        Err(serde::de::Error::custom("invalid cache write pricing"))
+    }
 }
 
 impl Manifest {
@@ -112,6 +128,11 @@ fn verify(
         || m.valid_from_ms < 0
         || !(m.valid_from_ms..m.valid_until_ms).contains(&at)
         || m.valid_until_ms - m.valid_from_ms > PRICING_TTL_MS
+    {
+        return Err(invalid());
+    }
+    if m.cache_write_pricing.is_some()
+        != m.rates.iter().any(|r| r.cache_write_by_lifetime.is_some())
     {
         return Err(invalid());
     }
