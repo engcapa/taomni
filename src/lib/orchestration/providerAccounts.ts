@@ -118,8 +118,16 @@ function validSeries(report: Catalog, known: Set<string>) {
     && !series.windows.some((row) => known.has(row.slotRef)));
 }
 
+// Inventory reads and direct activation return a fresh inventory only.
+// Rotation and availability decisions each have their own receipt.
+export function catalogOnly(report: Catalog, generation: string, provider: Provider) {
+  return matches(report, generation, provider)
+    && !Object.hasOwn(report, "rotationReceipt") && !Object.hasOwn(report, "recheckReceipt");
+}
+
 export function matches(report: Catalog, generation: string, provider: Provider) {
   if (!report || report.generation !== generation || report.provider !== provider || !digest(report.review)
+    || (Object.hasOwn(report, "rotationReceipt") && Object.hasOwn(report, "recheckReceipt"))
     || typeof report.requiresSelection !== "boolean" || !Number.isInteger(report.unavailable) || report.unavailable < 0
     || !Array.isArray(report.items) || report.items.length + report.unavailable > 33) return false;
   const known = new Set<string>();

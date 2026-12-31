@@ -6,7 +6,7 @@ import { useT } from "../../lib/i18n";
 import { useOrchestrationStore } from "../../stores/orchestrationStore";
 import { useVaultStore } from "../../stores/vaultStore";
 import {
-  matches, nextWindowApplied, recheckApplied, rotationApplied, sameIdentity, seriesApplied,
+  catalogOnly, nextWindowApplied, recheckApplied, rotationApplied, sameIdentity, seriesApplied,
   type Catalog, type Identity, type NextWindow, type Provider,
 } from "../../lib/orchestration/providerAccounts";
 import { FleetAccountEvidence } from "./FleetAccountEvidence";
@@ -16,6 +16,8 @@ import { useDeadline } from "./FleetApproval";
 import { usd } from "./budgetPeriod";
 import { Button } from "../ui/Button";
 
+type AccountAction = "ordinary" | "schedule" | "next" | "series";
+
 export function FleetProviderAccounts({ disabled }: { disabled: boolean }) {
   const { generation, connected, capabilities, windowLabel, subscriptionId } = useOrchestrationStore();
   const epoch = useVaultStore((state) => state.securityEpoch);
@@ -23,7 +25,7 @@ export function FleetProviderAccounts({ disabled }: { disabled: boolean }) {
   const unlocked = useVaultStore((s) => s.state === "unlocked");
   const deepSeek = unlocked && !!subscriptionId
     && capabilities.includes("model.review") && capabilities.includes(deepSeekCapability);
-  if (locked || !connected || windowLabel !== "main" || !generation || !capabilities.includes("provider.accounts")) return null;
+  if (locked || !connected || !subscriptionId || windowLabel !== "main" || !generation || !capabilities.includes("provider.accounts")) return null;
   return <AccountSettings key={JSON.stringify([generation, epoch, subscriptionId, unlocked, deepSeek, capabilities.includes("model.gemini"),
     capabilities.includes("provider.nextWindow"), capabilities.includes("provider.windowSeries")])}
     generation={generation} disabled={disabled} deepSeek={deepSeek} />;
@@ -42,16 +44,11 @@ function AccountSettings({ generation, disabled, deepSeek }: { generation: strin
   const [selected, setSelected] = useState("");
   const [busy, setBusy] = useState<"list" | "select" | "limit">();
   const [status, setStatus] = useState<"changed" | "unknown" | "failed" | "planned" | "cancelled" | "armed" | "withdrawn">();
-  const pending = useRef(false);
-  const decision = useRef<AbortController | null>(null);
+  const pending = useRef<{ controller: AbortController; kind: AccountAction } | null>(null);
   const active = useRef(false);
   const read = useRef<HTMLButtonElement>(null);
-  const nextDecision = useRef<AbortController | null>(null);
   const sourceEpoch = useVaultStore((s) => s.securityEpoch);
-  useEffect(() => {
-    active.current = true;
-    return () => { active.current = false; decision.current?.abort(); };
-  }, []);
+  const unlocked = useVaultStore((s) => s.state === "unlocked");
   useEffect(() => {
     if (status && document.activeElement === document.body) read.current?.focus({ preventScroll: true });
   }, [status]);
@@ -64,38 +61,69 @@ function AccountSettings({ generation, disabled, deepSeek }: { generation: strin
   const due = useDeadline(plan?.atMs);
   const staged = report?.nextWindows?.find((row) => row.slotRef === future);
   const passed = useDeadline(report?.nextWindows?.[0].startsAtMs);
-  useLayoutEffect(() => {
-    const revoke = () => nextDecision.current?.abort();
-    if (passed || disabled) revoke();
-    const hide = () => { if (document.hidden) revoke(); };
-    document.addEventListener("visibilitychange", hide);
-    return () => {
-      document.removeEventListener("visibilitychange", hide);
-      revoke();
-    };
-  }, [disabled, passed]);
-  const checking = useRef<AbortController | null>(null);
-  useLayoutEffect(() => {
-    const cancel = () => { if (document.hidden || disabled) checking.current?.abort(); };
-    cancel();
-    document.addEventListener("visibilitychange", cancel);
-    return () => {
-      document.removeEventListener("visibilitychange", cancel);
-      checking.current?.abort();
-    };
-  }, [disabled]);
-
-  function accountLive(controller: AbortController) {
+  function ownerLive() {
     const state = useOrchestrationStore.getState();
     const vault = useVaultStore.getState();
-    return active.current && !disabled && !document.hidden && !controller.signal.aborted
-      && state.connected && state.generation === generation && state.windowLabel === "main"
-      && state.capabilities.includes("provider.accounts")
-      && (provider !== "deepseek" || (state.subscriptionId === subscription && !!subscription && deepSeek
-        && state.capabilities.includes(deepSeekCapability) && state.capabilities.includes("model.review") && vault.state === "unlocked"))
+    return state.connected && state.generation === generation && state.windowLabel === "main"
+      && !!subscription && state.subscriptionId === subscription && state.capabilities.includes("provider.accounts")
+      && (provider !== "deepseek" || (deepSeek && state.capabilities.includes(deepSeekCapability)
+        && state.capabilities.includes("model.review") && vault.state === "unlocked"))
       && (provider !== "google-gemini" || state.capabilities.includes("model.gemini"))
-      && vault.securityEpoch === sourceEpoch && vault.state !== "locked" && !vault.requiresUnlock && !vault.transitionPending;
+      && vault.securityEpoch === sourceEpoch && (vault.state === "unlocked") === unlocked
+      && vault.state !== "locked" && !vault.requiresUnlock && !vault.transitionPending;
   }
+
+  function accountLive(controller: AbortController) {
+    const operation = pending.current;
+    if (!operation || operation.controller !== controller || controller.signal.aborted
+      || !active.current || disabled || document.hidden || !ownerLive()) return false;
+    const capabilities = useOrchestrationStore.getState().capabilities;
+    return operation.kind === "ordinary" || operation.kind === "schedule" || (capabilities.includes("provider.nextWindow")
+      && (operation.kind !== "series" || capabilities.includes("provider.windowSeries")));
+  }
+
+  // Observe every store transition, even when React batches a revocation
+  // and reconnection into a single render with the same final owner.
+  useLayoutEffect(() => {
+    active.current = true;
+    const check = () => {
+      const controller = pending.current?.controller;
+      if (controller && !accountLive(controller)) controller.abort();
+      if (!ownerLive()) reset();
+    };
+    const stopFleet = useOrchestrationStore.subscribe(check);
+    const stopVault = useVaultStore.subscribe(check);
+    document.addEventListener("visibilitychange", check);
+    return () => {
+      active.current = false;
+      stopFleet();
+      stopVault();
+      document.removeEventListener("visibilitychange", check);
+      pending.current?.controller.abort();
+    };
+  }, [disabled, subscription, provider, generation, deepSeek, sourceEpoch, unlocked]);
+
+  useLayoutEffect(() => {
+    const operation = pending.current;
+    if (!operation) return;
+    if ((expired && operation.kind === "schedule")
+      || (passed && (operation.kind === "next" || operation.kind === "series"))) operation.controller.abort();
+  }, [expired, passed]);
+
+  function begin(kind: AccountAction = "ordinary") {
+    if (pending.current) return;
+    const controller = new AbortController();
+    pending.current = { controller, kind };
+    if (accountLive(controller)) return controller;
+    pending.current = null;
+  }
+
+  function finish(controller: AbortController) {
+    if (pending.current?.controller !== controller) return;
+    pending.current = null;
+    if (active.current) setBusy(undefined);
+  }
+
   const describe = (item: Identity) => t("orchestration.loginIdentity", {
     alias: item.accountAlias, instance: item.instanceAlias, generation: item.credentialGeneration,
   }) + (item.modelBroker ? " · " + t("orchestration.modelAccount") + " · " + (item.ceiling
@@ -109,44 +137,42 @@ function AccountSettings({ generation, disabled, deepSeek }: { generation: strin
     setStatus(undefined);
   };
   async function refresh() {
-    if (pending.current || disabled) return;
-    pending.current = true;
+    const controller = begin();
+    if (!controller) return;
     reset();
     setBusy("list");
     try {
       const reply = await invoke<Catalog>("orchestration_provider_accounts", { request: { generation, provider } });
       if (!active.current) return;
-      if (matches(reply, generation, provider)) setReport(reply);
+      if (accountLive(controller) && catalogOnly(reply, generation, provider)) setReport(reply);
       else setStatus("failed");
     } catch {
       if (active.current) setStatus("failed");
     } finally {
-      pending.current = false;
-      if (active.current) setBusy(undefined);
+      finish(controller);
     }
   }
   async function change() {
-    if (pending.current || disabled || !report || !chosen || chosen.active || plan) return;
-    pending.current = true;
-    const controller = new AbortController();
-    decision.current = controller;
+    if (!report || !chosen || chosen.active || plan) return;
+    const controller = begin();
+    if (!controller) return;
     try {
       const confirmed = await confirmAppDialog({
-        signal: provider === "google-gemini" || provider === "deepseek" ? controller.signal : undefined,
+        signal: controller.signal,
         title: t("orchestration.loginChange"),
         message: t("orchestration.loginDecision", { provider, target: describe(chosen) }),
         confirmLabel: t("orchestration.loginChange"),
         danger: true,
       });
-      if (!confirmed || controller.signal.aborted || !active.current
-        || (provider === "deepseek" && !accountLive(controller))) return;
+      if (!confirmed || !accountLive(controller)) return;
       setBusy("select");
       reset();
       const reply = await invoke<Catalog>("orchestration_provider_accounts", {
         request: { generation, provider, activate: { slotRef: chosen.slotRef, review: report.review, confirmed } },
       });
-      if (!active.current || (provider === "deepseek" && !accountLive(controller))) return;
-      if (matches(reply, generation, provider) && report.review !== reply.review && !reply.requiresSelection && !reply.rotation
+      if (!active.current) return;
+      if (accountLive(controller) && catalogOnly(reply, generation, provider)
+        && report.review !== reply.review && !reply.requiresSelection && !reply.rotation
         && reply.items.some((item) => item.active && sameIdentity(chosen, item))) {
         setReport(reply);
         setStatus("changed");
@@ -156,19 +182,14 @@ function AccountSettings({ generation, disabled, deepSeek }: { generation: strin
     } catch {
       if (active.current) setStatus("unknown");
     } finally {
-      pending.current = false;
-      decision.current = null;
-      if (active.current) setBusy(undefined);
+      finish(controller);
     }
   }
 
   async function recheck(allow: boolean) {
-    if (pending.current || disabled || !report || !current?.limit
-      || current.limit.phase !== (allow ? "review" : "armed")) return;
-    const controller = new AbortController();
-    if (!accountLive(controller)) return;
-    checking.current = controller;
-    pending.current = true;
+    if (!report || !current?.limit || current.limit.phase !== (allow ? "review" : "armed")) return;
+    const controller = begin();
+    if (!controller) return;
     const title = t(allow ? "orchestration.limitAllow" : "orchestration.limitCancel");
     try {
       const confirmed = await confirmAppDialog({
@@ -198,9 +219,7 @@ function AccountSettings({ generation, disabled, deepSeek }: { generation: strin
     } catch {
       if (active.current) { reset(); setStatus("unknown"); }
     } finally {
-      pending.current = false;
-      checking.current = null;
-      if (active.current) setBusy(undefined);
+      finish(controller);
     }
   }
 
@@ -212,18 +231,11 @@ function AccountSettings({ generation, disabled, deepSeek }: { generation: strin
   }
 
   async function scheduleNext(rows?: NextWindow[], cancel = false) {
-    if (!report || !upcoming || pending.current || disabled || document.hidden || (rows && !series)) return;
+    if (!report || !upcoming || (rows && !series)) return;
     const first = rows?.[0] ?? staged;
     if (!first || (cancel ? !rows || !plan?.series : !current || plan || passed)) return;
-    const controller = new AbortController();
-    nextDecision.current = controller;
-    pending.current = true;
-    const usable = () => {
-      const state = useOrchestrationStore.getState();
-      return accountLive(controller) && state.subscriptionId === subscription
-        && state.capabilities.includes("provider.nextWindow")
-        && (!rows || state.capabilities.includes("provider.windowSeries"));
-    };
+    const controller = begin(rows ? "series" : "next");
+    if (!controller) return;
     const title = t(cancel ? "orchestration.loginSeriesCancel" : rows
       ? "orchestration.loginSeriesReview" : "orchestration.loginFutureBook");
     let submitted = false;
@@ -239,7 +251,7 @@ function AccountSettings({ generation, disabled, deepSeek }: { generation: strin
           provider, current: describe(current!), window: windowText(first),
         }),
       });
-      if (!confirmed || !usable() || (!cancel && first.startsAtMs <= Date.now())) return;
+      if (!confirmed || !accountLive(controller) || (!cancel && first.startsAtMs <= Date.now())) return;
       const { slotRef, startsAtMs, expiresAtMs } = first;
       const action = cancel ? { kind: "cancelSeries", windows: rows, approvedAtMs: plan!.series!.approvedAtMs }
         : rows ? { kind: "scheduleSeries", windows: rows } : { kind: "scheduleNext", slotRef, startsAtMs, expiresAtMs };
@@ -250,7 +262,7 @@ function AccountSettings({ generation, disabled, deepSeek }: { generation: strin
         request: { generation, provider, rotate: { action, review: report.review, confirmed } },
       });
       if (!active.current) return;
-      if (!usable() || (!cancel && Date.now() >= startsAtMs)
+      if (!accountLive(controller) || (!cancel && Date.now() >= startsAtMs)
         || !(rows ? seriesApplied(report, reply, rows, cancel) : nextWindowApplied(report, reply, first))) {
         setStatus("unknown");
         return;
@@ -260,30 +272,26 @@ function AccountSettings({ generation, disabled, deepSeek }: { generation: strin
     } catch {
       if (active.current) setStatus(submitted ? "unknown" : "failed");
     } finally {
-      pending.current = false;
-      nextDecision.current = null;
-      if (active.current) setBusy(undefined);
+      finish(controller);
     }
   }
 
   async function rotate(next?: Identity) {
-    if (!report || plan?.series || pending.current || disabled || (next ? !next.rotateAtMs || expired || plan : !plan)) return;
+    if (!report || plan?.series || (next ? !next.rotateAtMs || expired || plan : !plan)) return;
     const at = next?.rotateAtMs ?? plan?.atMs;
     if (!at) return;
     const title = t(next ? "orchestration.loginSchedule" : "orchestration.loginUnschedule");
-    pending.current = true;
-    const controller = new AbortController();
-    decision.current = controller;
+    const controller = begin(next ? "schedule" : "ordinary");
+    if (!controller) return;
     try {
       const time = new Date(at).toLocaleString();
       const confirmed = await confirmAppDialog({
-        signal: provider === "google-gemini" || provider === "deepseek" ? controller.signal : undefined,
+        signal: controller.signal,
         title, confirmLabel: title, danger: true,
         message: next ? t("orchestration.loginScheduleDecision", { target: describe(next), provider, time })
           : t("orchestration.loginCancelDecision", { provider, time, alias: plan!.accountAlias, version: plan!.credentialGeneration }),
       });
-      if (!confirmed || controller.signal.aborted || !active.current
-        || (provider === "deepseek" && !accountLive(controller))) return;
+      if (!confirmed || !accountLive(controller)) return;
       setBusy("select");
       reset();
       if (next && at <= Date.now()) { setStatus("failed"); return; }
@@ -291,16 +299,17 @@ function AccountSettings({ generation, disabled, deepSeek }: { generation: strin
       const reply = await invoke<Catalog>("orchestration_provider_accounts", {
         request: { generation, provider, rotate: { action, review: report.review, confirmed } },
       });
-      if (!active.current || (provider === "deepseek" && !accountLive(controller))) return;
-      if (!rotationApplied(report, reply, next)) { setStatus("unknown"); return; }
+      if (!active.current) return;
+      if (!accountLive(controller) || (next && at <= Date.now()) || !rotationApplied(report, reply, next)) {
+        setStatus("unknown");
+        return;
+      }
       setReport(reply);
       setStatus(next ? "planned" : "cancelled");
     } catch {
       if (active.current) setStatus("unknown");
     } finally {
-      pending.current = false;
-      decision.current = null;
-      if (active.current) setBusy(undefined);
+      finish(controller);
     }
   }
 

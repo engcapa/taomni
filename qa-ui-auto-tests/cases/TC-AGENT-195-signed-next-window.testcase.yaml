@@ -436,6 +436,11 @@ verification:
     reason: On the same build confirm the original selected account, old dispatch pin, one-time switch, backup, restart, cancellation,
       Vault withdrawal and missing or replaced files. Record the original signed validity and scheduler events without recording
       credential data.
+  - check: Owner continuity for the next window
+    method: external
+    reason: Revoke and immediately restore the original subscription or capability while the dialog is open. Check that it closes
+      and there is no write. Hide the window after submission and require an independent read before accepting the result.
+      A reply containing both a rotation and a limit receipt must never confirm the decision.
 ui_standard:
 - UI-A11Y-01
 - UI-A11Y-02

@@ -56,6 +56,27 @@ steps:
     selector: '[data-testid="fleet-login-active"]'
     contains: needs a fresh review
 - assert_not_visible: '[data-testid="fleet-login-choice"]'
+- select_option:
+    selector: '[data-testid="fleet-login-provider"]'
+    value: claude-code
+- click: '[data-testid="fleet-login-read"]'
+- assert_disabled: '[data-testid="fleet-login-select"]'
+- select_option:
+    selector: '[data-testid="fleet-login-choice"]'
+    value: bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb
+- click: '[data-testid="fleet-login-select"]'
+- assert_focus_on: '[data-testid="confirm-dialog-cancel"]'
+- press:
+    selector: '[data-testid="confirm-dialog-cancel"]'
+    key: Escape
+- assert_not_visible: '[data-testid="confirm-dialog-confirm"]'
+- assert_focus_on: '[data-testid="fleet-login-select"]'
+- press: Escape
+- assert_not_visible: '[data-testid="fleet-settings-modal"]'
+- click: '[data-testid="fleet-settings-btn"]'
+- wait_for: '[data-testid="fleet-login-read"]'
+- assert_not_visible: '[data-testid="fleet-login-active"]'
+- assert_not_visible: '[data-testid="confirm-dialog-confirm"]'
 - assert_no_runtime_errors: null
 verification:
   review: reviewed
@@ -87,8 +108,22 @@ verification:
     - {step: 26, expectation: Provider changes clear the old alias.}
     - {step: 28, expectation: A suspended selection requires review.}
     - {step: 29, expectation: No unverified option appears.}
-    - {step: 30, expectation: No runtime errors.}
-    results: [21, 22, 24, 26, 28, 29, 30]
+    results: [21, 22, 24, 26, 28, 29]
+  - id: R3
+    requirement: Dismissing a fresh decision restores the original action. Reopening Settings cannot reuse the last selection or approval.
+    ui_standard: [UI-BTN-01, UI-DLG-06, UI-KEY-01, UI-FOC-02, UI-PAT-06]
+    actions: [30, 31, 33, 34, 36, 39, 41]
+    checkpoints:
+    - {step: 32, expectation: Returning to the original provider does not restore a prior choice.}
+    - {step: 35, expectation: A new personal decision starts on Cancel.}
+    - {step: 37, expectation: The dismissed confirmation is gone.}
+    - {step: 38, expectation: The original action regains focus in Settings.}
+    - {step: 40, expectation: The next Escape closes Settings.}
+    - {step: 42, expectation: The new account panel requires a fresh read.}
+    - {step: 43, expectation: No alias was carried into the new panel.}
+    - {step: 44, expectation: No account decision was resumed.}
+    - {step: 45, expectation: The window remains responsive.}
+    results: [32, 35, 37, 38, 40, 42, 43, 44, 45]
   visual:
   - check: Account aliases and confirmation clarity
     method: manual
@@ -97,4 +132,9 @@ verification:
   - check: Account and session pinning
     method: external
     reason: On a trusted Linux QA build use two signed isolated logins. Check a new reservation, a resident resume, a previously registered trigger and a historical bill after switching. Revoke a proof, rotate its key and restore the profile. Confirm no credential path or raw account is visible in the UI, logs or a detached window.
-ui_standard: [UI-BTN-01, UI-BTN-04, UI-SEL-01, UI-DLG-06, UI-KEY-01, UI-PAT-06, UI-I18N-01]
+  - check: Window and approval continuity at the native account boundary
+    method: external
+    reason: Hide and restore the main window, reconnect the subscription, revoke the account capability and lock the Vault
+      separately during the prompt and the write. Require the original dialog to close, no preapproval write and no automatic replay.
+      After submission compare the uncertain result with a fresh native read. Delay the signed account read, then the activation. Reject any rotation or limit receipt returned to either action.
+ui_standard: [UI-BTN-01, UI-BTN-04, UI-SEL-01, UI-DLG-06, UI-KEY-01, UI-FOC-02, UI-PAT-06, UI-I18N-01]

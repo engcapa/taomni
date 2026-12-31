@@ -112,10 +112,12 @@ it("cannot submit a late decision across Vault transitions or show a stale list"
   await open();
   await inspect();
   await select();
+  const original = screen.getByTestId("confirm-dialog-confirm");
   act(() => vault.setState({ transitionPending: true }));
   expect(screen.queryByTestId("fleet-login")).toBeNull();
+  expect(screen.queryByTestId("confirm-dialog-confirm")).toBeNull();
   act(() => vault.setState({ transitionPending: false, securityEpoch: 2 }));
-  fireEvent.click(screen.getByTestId("confirm-dialog-confirm"));
+  fireEvent.click(original);
   await act(async () => {});
   expect(responses()).toHaveLength(1);
   expect(screen.queryByTestId("fleet-login-active")).toBeNull();
@@ -148,9 +150,8 @@ function previewRotation() {
   const current = accountFixture({ request }, request.generation);
   const plan = accountFixture({ request: { ...request, provider: "codex" } }, request.generation);
   const rotationReceipt = { kind: "schedule", review: current.review, atMs: 4102444800000, slotRef: "b".repeat(64) };
-  return {
-    current, plan: { ...plan, provider: request.provider, review: "e".repeat(64), rotationReceipt },
-  };
+  const snapshot = { ...plan, provider: request.provider, review: "e".repeat(64) };
+  return { current, snapshot, plan: { ...snapshot, rotationReceipt } };
 }
 
 async function schedule() {
@@ -222,19 +223,20 @@ it("rejects crossed identities, mutable billing terms, unavailable replacements 
 });
 
 it("keeps a missing scheduled replacement cancellable and fences the decision on lock", async () => {
-  const { plan } = previewRotation();
+  const { snapshot } = previewRotation();
   await open();
-  invoke.mockResolvedValueOnce({ ...plan, items: [plan.items[0]], unavailable: 1,
-    rotation: { ...plan.rotation, available: false } });
+  invoke.mockResolvedValueOnce({ ...snapshot, items: [snapshot.items[0]], unavailable: 1,
+    rotation: { ...snapshot.rotation, available: false } });
   fireEvent.click(byId("read"));
   expect(await screen.findByTestId("fleet-login-rotation")).toHaveTextContent("Revision 4");
   expect(byId("rotation").parentElement).toHaveTextContent("approved replacement is unavailable");
   act(() => setLocale("zh-CN"));
   expect(byId("unschedule")).toHaveTextContent("取消到期轮换");
   fireEvent.click(byId("unschedule"));
-  await screen.findByTestId("confirm-dialog-confirm");
+  const original = await screen.findByTestId("confirm-dialog-confirm");
   act(() => vault.setState({ transitionPending: true }));
-  fireEvent.click(screen.getByTestId("confirm-dialog-confirm"));
+  expect(screen.queryByTestId("confirm-dialog-confirm")).toBeNull();
+  fireEvent.click(original);
   await act(async () => {});
   expect(responses()).toHaveLength(1);
   expect(screen.queryByTestId("fleet-login")).toBeNull();

@@ -721,6 +721,11 @@ verification:
     reason: Recheck an independently provisioned account. Preserve existing pins, exact windows and main-window consent. Test lock,
       removal, overlapping dates, slot substitution, scheduler delay, cancellation and a later write failing. Keep only safe audit
       and release evidence.
+  - check: Owner continuity for the series
+    method: external
+    reason: Revoke and immediately restore the original subscription or capability while the dialog is open. Check that it closes
+      and there is no write. Hide the window after submission and require an independent read before accepting the result.
+      A reply containing both a rotation and a limit receipt must never confirm the decision.
 ui_standard:
 - UI-A11Y-01
 - UI-A11Y-02
