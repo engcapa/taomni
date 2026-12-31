@@ -4517,6 +4517,7 @@
 - `[data-testid="fleet-login-message-profile"]` — display [optional] — F-WS-6.fleet-login-message-profile
 - `[data-testid="fleet-login-message-cache"]` — display [optional] — F-WS-6.fleet-login-message-cache
 - `[data-testid="fleet-login-response-estimate"]` — display — F-WS-6.fleet-login-response-estimate
+- `[data-testid="fleet-login-unused-refresh"]` — display — F-WS-6.fleet-login-unused-refresh
 - `[data-testid="fleet-login-response-windows"]` — display [optional] — F-WS-6.fleet-login-response-windows
 - `[data-testid="fleet-login-response-budget"]` — display [optional] — F-WS-6.fleet-login-response-budget
 - `[data-testid="fleet-login-response-reference"]` — display [optional] — F-WS-6.fleet-login-response-reference

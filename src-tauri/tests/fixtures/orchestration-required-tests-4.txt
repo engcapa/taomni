@@ -229,6 +229,8 @@ orchestration::model_gateway::tests::delivery_tests::writes::log_checks::referen
 orchestration::model_gateway::tests::delivery_tests::writes::log_checks::reference::budget::unlogged::r1536_incomplete_meter_or_another_unresolved_effect_never_yields_a_partial_amount
 orchestration::model_gateway::tests::delivery_tests::writes::log_checks::reference::budget::unlogged::r1536_later_log_bound_to_a_different_refresh_cannot_charge_the_request_at_that_price
 orchestration::model_gateway::tests::delivery_tests::writes::log_checks::reference::budget::unlogged::r1536_original_meter_is_a_separate_estimate_and_cannot_release_or_debit_a_hold
+orchestration::model_gateway::tests::delivery_tests::writes::log_checks::reference::budget::unlogged::r1548_unlogged_turn_keeps_the_full_hold_across_verified_unused_editions
+orchestration::model_gateway::tests::delivery_tests::writes::log_checks::reference::budget::unlogged::r1549_complete_logs_price_only_the_used_windows_once_after_exit
 orchestration::model_gateway::tests::delivery_tests::writes::log_checks::reference::budget::windows::r1526_log_at_the_handoff_cannot_reuse_an_older_rate_or_reduce_the_existing_hold
 orchestration::model_gateway::tests::delivery_tests::writes::log_checks::reference::budget::windows::r1526_measured_amounts_override_only_their_original_rows_after_a_refresh
 orchestration::model_gateway::tests::delivery_tests::writes::log_checks::reference::budget::windows::r1526_price_both_signed_windows_once_before_and_after_supervised_stop
@@ -289,6 +291,9 @@ orchestration::provider_accounts::evidence::response_log::windows::tests::r1526_
 orchestration::provider_accounts::evidence::response_log::windows::tests::r1526_missing_intervening_editions_and_revoked_receipts_cannot_support_a_subtotal
 orchestration::provider_accounts::evidence::response_log::windows::tests::r1526_same_catalog_can_refresh_without_merging_windows_and_a_single_window_keeps_its_shape
 orchestration::provider_accounts::evidence::response_log::windows::tests::r1526_use_each_original_signed_rate_in_order_even_when_the_older_one_has_not_expired
+orchestration::provider_accounts::evidence::response_log::windows::tests::r1546_original_pins_bridge_only_proven_unused_refreshes_without_charging_them
+orchestration::provider_accounts::evidence::response_log::windows::tests::r1547_limit_includes_unused_windows_and_does_not_truncate_to_endpoints
+orchestration::provider_accounts::evidence::response_log::windows::tests::r1547_reject_ambiguous_unsigned_and_missing_intervening_refreshes
 orchestration::provider_label::tests::r1336_conservative_source_matching_includes_retired_and_composite_ceilings
 orchestration::provider_label::tests::r1336_legacy_ceiling_aliases_stay_restrictive_without_becoming_usage_aliases
 orchestration::provider_label::tests::r1336_malformed_models_and_partial_family_names_cannot_become_launch_options

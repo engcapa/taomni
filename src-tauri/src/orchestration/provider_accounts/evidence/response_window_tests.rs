@@ -4,6 +4,7 @@ use crate::orchestration::pricing_authority::tests::responses::TestCatalog;
 fn request(key: &str, version: u32, at: i64) -> Request {
     Request {
         key: key.into(),
+        pinned_at_dispatch: false,
         version: format!("signed:fixture:{version}"),
         model: "model".into(),
         sent: at,
@@ -130,4 +131,112 @@ fn r1526_bounded_window_count_and_missing_evidence_never_yield_an_empty_quote() 
     let mut rows = pair(a, b);
     rows.0.get_mut(&b).unwrap().push(request("third", 1, 231));
     assert!(rows.finish(&db, 3).is_none());
+}
+
+fn separated(first: i64, last: i64) -> Windows {
+    let mut rows = Windows(BTreeMap::from([
+        (first, vec![request("first", 1, 197)]),
+        (last, vec![request("third", 3, 300)]),
+    ]));
+    for entry in rows.0.values_mut().flatten() {
+        entry.pinned_at_dispatch = true;
+    }
+    rows
+}
+
+#[test]
+fn r1546_original_pins_bridge_only_proven_unused_refreshes_without_charging_them() {
+    let (source, mut db, first, _) = tables();
+    source.refresh(&mut db, "signed:fixture:2", 250);
+    let last = source.publish_changed(&mut db, "model", 300, 3, 3);
+    let quote = separated(first, last).finish(&db, 2).unwrap();
+    assert_eq!(quote.amounts.len(), 2);
+    assert_eq!(quote.amounts["first"], 168);
+    assert_eq!(quote.amounts["third"], 334);
+    let mut view = json!({});
+    quote.project(&mut view);
+    assert_eq!(
+        view,
+        json!({"referenceNanoUsd":"502","referenceWindows":[
+            {"requests":1,"referenceNanoUsd":"168"},
+            {"requests":1,"referenceNanoUsd":"334","afterUnusedRefresh":true}
+        ]})
+    );
+    for window in [first, last] {
+        let mut rows = separated(first, last);
+        rows.0.get_mut(&window).unwrap()[0].pinned_at_dispatch = false;
+        assert!(rows.finish(&db, 2).is_none());
+    }
+    for field in ["received", "observed"] {
+        let mut rows = separated(first, last);
+        let old = &mut rows.0.get_mut(&first).unwrap()[0];
+        if field == "received" {
+            old.received = 200;
+        } else {
+            old.observed = 200;
+        }
+        assert!(rows.finish(&db, 2).is_none());
+    }
+    source.revoke();
+    assert!(separated(first, last).finish(&db, 2).is_none());
+}
+
+#[test]
+fn r1547_reject_ambiguous_unsigned_and_missing_intervening_refreshes() {
+    for damage in ["missing", "unsigned", "overlap", "backwards", "unverified"] {
+        let (source, mut db, first, unused) = tables();
+        let last = source.publish_changed(&mut db, "model", 300, 3, 3);
+        // Corrupt an isolated copy without changing either priced endpoint.
+        db.conn
+            .execute_batch(
+                "DROP TRIGGER usage_pricing_window_no_update;
+            DROP TRIGGER usage_pricing_window_no_delete;",
+            )
+            .unwrap();
+        match damage {
+            "missing" => db
+                .conn
+                .execute("DELETE FROM usage_pricing_windows WHERE id=?1", [unused])
+                .unwrap(),
+            "unsigned" => {
+                db.conn.execute_batch("INSERT INTO usage_pricing_table(pricing_version,fetched_at_ms,stale_after_ms,rates_json)
+                    VALUES('local:unused',200,99999,'[]')").unwrap();
+                db.conn.execute("UPDATE usage_pricing_windows SET pricing_version='local:unused' WHERE id=?1",[unused]).unwrap()
+            }
+            "overlap" => db
+                .conn
+                .execute(
+                    "UPDATE usage_pricing_windows SET fetched_at_ms=300 WHERE id=?1",
+                    [unused],
+                )
+                .unwrap(),
+            "backwards" => db
+                .conn
+                .execute(
+                    "UPDATE usage_pricing_windows SET fetched_at_ms=99 WHERE id=?1",
+                    [unused],
+                )
+                .unwrap(),
+            "unverified" => db
+                .conn
+                .execute(
+                    "UPDATE usage_pricing_windows SET stale_after_ms=200 WHERE id=?1",
+                    [unused],
+                )
+                .unwrap(),
+            _ => unreachable!(),
+        };
+        assert!(separated(first, last).finish(&db, 2).is_none(), "{damage}");
+    }
+}
+
+#[test]
+fn r1547_limit_includes_unused_windows_and_does_not_truncate_to_endpoints() {
+    let (source, mut db, first, _) = tables();
+    for offset in 1..MAX_WINDOWS - 1 {
+        source.refresh(&mut db, "signed:fixture:2", 200 + offset);
+    }
+    let last = source.publish_changed(&mut db, "model", 300, 3, 3);
+    assert_eq!(last - first, MAX_WINDOWS);
+    assert!(separated(first, last).finish(&db, 2).is_none());
 }

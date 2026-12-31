@@ -71,9 +71,14 @@ function PriceWindows({ parts }: { parts: ResponseEstimate["referenceWindows"] }
     <p>{t("orchestration.responseWindows", { count: parts.length })}</p>
     <ol className="list-decimal ps-5">
       {parts.map((part, index) => (
-        <li key={index}>{t("orchestration.responseWindowPart", {
-          count: part.requests, amount: decimal(part.referenceNanoUsd),
-        })}</li>
+        <li key={index}>
+          {part.afterUnusedRefresh && <p data-testid="fleet-login-unused-refresh">
+            {t("orchestration.responseUnusedRefresh")}
+          </p>}
+          {t("orchestration.responseWindowPart", {
+            count: part.requests, amount: decimal(part.referenceNanoUsd),
+          })}
+        </li>
       ))}
     </ol>
   </div>;

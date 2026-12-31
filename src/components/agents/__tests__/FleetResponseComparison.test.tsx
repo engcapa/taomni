@@ -273,6 +273,9 @@ it("rejects incomplete or mismatched window counts, unexpected fields and altere
     [earlier, { ...later, requests: 2 }], [earlier, { ...later, requests: "1" }],
     [earlier, { ...later, referenceNanoUsd: "0251" }], [earlier, { ...later, referenceNanoUsd: "250" }],
     [earlier, { ...later, referenceNanoUsd: 251 }], [earlier, { ...later, windowId: 3 }],
+    [{ ...earlier, afterUnusedRefresh: true }, later], [earlier, { ...later, afterUnusedRefresh: false }],
+    [earlier, { ...later, afterUnusedRefresh: "true" }], [earlier, { ...later, afterUnusedRefresh: null }],
+    [earlier, { ...later, afterUnusedRefresh: true, issuer: "private" }],
   ]) {
     patch({ ...priced, referenceWindows });
     openEvidence();
@@ -447,4 +450,29 @@ it("rejects an unlogged estimate before the Vault has been unlocked", async () =
   openEvidence();
   await ready("evidence-error");
   expect(absent("evidence-list")).toBeNull();
+});
+
+it.each(["logged", "unlogged"])("explains a verified unused refresh without a phantom subtotal on a %s turn", async (mode) => {
+  if (mode === "logged") await inspect("unused");
+  else await unlogged("unused");
+  openEvidence();
+  const details = await ready(windows);
+  const parts = details.querySelectorAll("li");
+  expect(parts).toHaveLength(2);
+  expect(parts[0]).not.toHaveTextContent("No requests from this turn");
+  expect(parts[1]).toHaveTextContent("No requests from this turn used the verified prices");
+  expect(parts[1]).toHaveTextContent("Requests · 1 · USD 0.000000251");
+  if (mode === "logged") {
+    expect(select(reference)).toHaveTextContent("USD 0.000001311");
+    expect(select(budget)).toHaveTextContent("USD 0.000000001 above");
+    expect(absent(estimateId)).toBeNull();
+  } else {
+    expect(select(estimateId)).toHaveTextContent("USD 0.000001562");
+    expect(select(estimateId)).toHaveTextContent("The budget hold stays in place");
+    expect(absent(budget)).toBeNull();
+  }
+  act(() => setLocale("zh-CN"));
+  expect(select("unused-refresh")).toHaveTextContent("本回合没有请求使用这些价格");
+  provider("claude-code");
+  expect(absent("unused-refresh")).toBeNull();
 });

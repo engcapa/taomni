@@ -183,3 +183,82 @@ fn r1536_each_fully_measured_request_has_its_own_actual_tier_and_window() {
         positions(&f, "unknown", None);
     })
 }
+
+async fn unused_edition(f: &Fixture, source: &TestCatalog) {
+    let observed = now_ms();
+    tokio::time::timeout(std::time::Duration::from_secs(2), async {
+        while now_ms() <= observed {
+            tokio::time::sleep(std::time::Duration::from_millis(1)).await;
+        }
+    })
+    .await
+    .unwrap();
+    f.owner
+        .commit(|s| {
+            source.publish_changed(s, &f.state.manifest.model, observed + 1, 2, 999);
+            Ok(())
+        })
+        .unwrap();
+    tokio::time::timeout(std::time::Duration::from_secs(2), async {
+        while now_ms() <= observed + 1 {
+            tokio::time::sleep(std::time::Duration::from_millis(1)).await;
+        }
+    })
+    .await
+    .unwrap();
+    f.owner
+        .commit(|s| {
+            source.publish_changed(s, &f.state.manifest.model, now_ms(), 3, 3);
+            Ok(())
+        })
+        .unwrap();
+    assert!(deliver_with_tier(f, NEXT, split(3, 4), Some("default")).await);
+}
+
+#[test]
+fn r1548_unlogged_turn_keeps_the_full_hold_across_verified_unused_editions() {
+    runtime().block_on(async {
+        let source = TestCatalog::new();
+        let f = held(&source).await;
+        let before = positions(&f, "reserved", None);
+        unused_edition(&f, &source).await;
+        assert_eq!(
+            estimate(&f),
+            json!({"referenceNanoUsd":"1645","referenceWindows":[
+                {"requests":1,"referenceNanoUsd":"1311"},
+                {"requests":1,"referenceNanoUsd":"334","afterUnusedRefresh":true}
+            ]})
+        );
+        assert_eq!(positions(&f, "reserved", None), before);
+        stop(&f);
+        refresh(&f);
+        assert_eq!(positions(&f, "unknown", None), before);
+        source.revoke();
+        assert!(estimate(&f).is_null());
+        assert_eq!(positions(&f, "unknown", None), before);
+    })
+}
+
+#[test]
+fn r1549_complete_logs_price_only_the_used_windows_once_after_exit() {
+    runtime().block_on(async {
+        let source = TestCatalog::new();
+        let f = held(&source).await;
+        ingest(&f, FIRST, None);
+        unused_edition(&f, &source).await;
+        assert!(estimate(&f).is_null());
+        assert!(amount(&f).is_null());
+        ingest(&f, NEXT, None);
+        assert_eq!(amount(&f), "1645");
+        assert_eq!(
+            comparison(&f)["referenceWindows"][1]["afterUnusedRefresh"],
+            true
+        );
+        refresh(&f);
+        positions(&f, "reserved", None);
+        stop(&f);
+        positions(&f, "settled", Some("1645"));
+        refresh(&f);
+        positions(&f, "settled", Some("1645"));
+    })
+}

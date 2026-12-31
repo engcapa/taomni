@@ -84,6 +84,7 @@ impl Request {
         };
         Some(Self {
             key: m.reference.clone(),
+            pinned_at_dispatch: true,
             version,
             model: m.model.clone(),
             sent: m.sent,

@@ -2,16 +2,18 @@
 //! windows. A refresh can overlap a still-valid older price. Never split a
 //! single request at the boundary or select an edition from today's table.
 use super::{Observed, OrchestrationStore, Quote, ResponseCounts, Value, json, pricing_authority};
-use rusqlite::params;
 use std::collections::BTreeMap;
 
 #[path = "response_unlogged.rs"]
 mod unlogged;
 
 const LIMIT: usize = 16;
+// Bound verification work independently of the number of measured responses.
+const MAX_WINDOWS: i64 = 32;
 
 struct Request {
     key: String,
+    pinned_at_dispatch: bool,
     version: String,
     model: String,
     sent: i64,
@@ -37,55 +39,76 @@ impl Windows {
         }
     }
 
-    pub(super) fn finish(self, store: &OrchestrationStore, expected: usize) -> Option<Quote> {
+    pub(super) fn finish(mut self, store: &OrchestrationStore, expected: usize) -> Option<Quote> {
         if !(1..=LIMIT).contains(&expected)
             || self.0.values().map(Vec::len).sum::<usize>() != expected
         {
             return None;
         }
+        let first = *self.0.first_key_value()?.0;
+        let last = *self.0.last_key_value()?.0;
+        let distance = last.checked_sub(first)?;
+        if first <= 0 || distance >= MAX_WINDOWS {
+            return None;
+        }
+        // Legacy logs cannot prove the original dispatch window. Keep their
+        // adjacent-only rule. Every request crossing unused refreshes must
+        // carry its own dispatch-time pin, even when that price is unchanged.
+        if distance + 1 != self.0.len() as i64
+            && self
+                .0
+                .values()
+                .flatten()
+                .any(|request| !request.pinned_at_dispatch)
+        {
+            return None;
+        }
         let mut quote = Quote::default();
-        // IDs are immutable. Read the actual next refresh, including
-        // unsigned or otherwise unused ones. A missing intervening schedule
-        // cannot be reconstructed by comparing the two endpoint prices.
         let mut statement = store
             .conn
             .prepare_cached(
-                "SELECT w.id,w.fetched_at_ms,r.issuer,r.sequence
+                "SELECT w.pricing_version,w.fetched_at_ms,r.issuer,r.sequence
                FROM usage_pricing_windows w
                JOIN signed_price_receipts r ON r.pricing_version=w.pricing_version
-              WHERE w.id=?1 AND w.pricing_version=?2
-                AND (?3 IS NULL OR w.id=(
-                  SELECT id FROM usage_pricing_windows WHERE id>?3 ORDER BY id LIMIT 1))",
+              WHERE w.id=?1",
             )
             .ok()?;
-        let mut previous = None;
+        let mut previous_start = None;
         let mut issuer = None;
         let mut sequence = 0;
-        for (id, requests) in self.0 {
-            let version = &requests.first()?.version;
-            let (window, start, source, serial): (i64, i64, String, i64) = statement
-                .query_row(params![id, version, previous], |r| {
-                    Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?))
-                })
+        let mut after_refresh = false;
+        // The local journal is append-only. Look up each exact ID rather
+        // than filtering out unsigned or absent editions in a range query.
+        for id in first..=last {
+            let (version, start, source, serial): (String, i64, String, i64) = statement
+                .query_row([id], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?)))
                 .ok()?;
-            if serial < 1
+            if !pricing_authority::signed(&version)
+                || serial < 1
                 || serial < sequence
                 || issuer.as_ref().is_some_and(|s| s != &source)
-                || (previous.is_some() && start <= quote.observed_through)
+                || previous_start
+                    .is_some_and(|prior| start <= prior || start <= quote.observed_through)
             {
                 return None;
             }
-            // Only one bounded catalog in memory at a time. Loading a
-            // snapshot independently verifies the current authority, signed
-            // receipt, stored rates, lifetime, version and original fetch.
-            let snapshot = store.pricing_snapshot_for_observation(version, Some(window))?;
-            if snapshot.version != *version
+            // Verify the original receipt, current authority, exact stored
+            // rates and activation interval even for an unused edition.
+            let snapshot = store.pricing_snapshot_for_observation(&version, Some(id))?;
+            if snapshot.version != version
                 || snapshot.window_id != Some(id)
                 || !snapshot.is_verified()
                 || !snapshot.valid_at(start)
             {
                 return None;
             }
+            previous_start = Some(start);
+            issuer = Some(source);
+            sequence = serial;
+            let Some(requests) = self.0.remove(&id) else {
+                after_refresh = true;
+                continue;
+            };
             let mut subtotal = 0_u128;
             let count = requests.len();
             for request in requests {
@@ -110,10 +133,12 @@ impl Windows {
                     .max(request.observed);
             }
             quote.nano = quote.nano.checked_add(subtotal)?;
-            quote.parts.push(Part { count, subtotal });
-            previous = Some(id);
-            issuer = Some(source);
-            sequence = serial;
+            quote.parts.push(Part {
+                count,
+                subtotal,
+                after_refresh,
+            });
+            after_refresh = false;
         }
         (quote.amounts.len() == expected).then_some(quote)
     }
@@ -143,6 +168,7 @@ impl Request {
             window,
             Self {
                 key: log.get(10).ok()?,
+                pinned_at_dispatch: measured.pinned == Some(window),
                 version,
                 model,
                 sent: measured.sent,
@@ -157,6 +183,7 @@ impl Request {
 pub(super) struct Part {
     count: usize,
     subtotal: u128,
+    after_refresh: bool,
 }
 
 impl Quote {
@@ -169,10 +196,14 @@ impl Quote {
                 self.parts
                     .iter()
                     .map(|part| {
-                        json!({
+                        let mut row = json!({
                             "requests":part.count,
                             "referenceNanoUsd":part.subtotal.to_string()
-                        })
+                        });
+                        if part.after_refresh {
+                            row["afterUnusedRefresh"] = json!(true);
+                        }
+                        row
                     })
                     .collect(),
             );

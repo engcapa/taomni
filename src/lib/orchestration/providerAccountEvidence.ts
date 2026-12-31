@@ -31,7 +31,7 @@ type ResponsesService = {
   auto: number;
 };
 
-type ReferenceWindow = { requests: number; referenceNanoUsd: string };
+type ReferenceWindow = { requests: number; referenceNanoUsd: string; afterUnusedRefresh?: true };
 
 export type ResponseEstimate = { referenceNanoUsd: string; referenceWindows?: ReferenceWindow[] };
 
@@ -128,7 +128,11 @@ function validWindows(parts: ReferenceWindow[] | undefined, requests: number, na
   let covered = 0;
   let total = 0n;
   for (const part of parts) {
-    if (!fields(part, 2) || !count(part.requests) || !part.requests || !validNano(part.referenceNanoUsd)) return false;
+    if (!part) return false;
+    const skipped = Object.hasOwn(part, "afterUnusedRefresh");
+    if ((skipped && (covered === 0 || part.afterUnusedRefresh !== true))
+      || !fields(part, skipped ? 3 : 2) || !count(part.requests) || !part.requests
+      || !validNano(part.referenceNanoUsd)) return false;
     covered += part.requests;
     total += BigInt(part.referenceNanoUsd);
   }

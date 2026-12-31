@@ -19377,6 +19377,9 @@ controls:
 - id: fleet-login-response-estimate
   selector: '[data-testid="fleet-login-response-estimate"]'
   kind: display
+- id: fleet-login-unused-refresh
+  selector: '[data-testid="fleet-login-unused-refresh"]'
+  kind: display
 - id: fleet-login-response-windows
   selector: '[data-testid="fleet-login-response-windows"]'
   kind: display
