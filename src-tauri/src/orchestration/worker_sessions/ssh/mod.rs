@@ -108,20 +108,40 @@ async fn accepted(channel: &mut SessionChannel) -> Result<()> {
     }
 }
 
+// The live dispatch, original approval, durable operation and its matching
+// audit must still refer to the same in-flight read at each network boundary.
+pub(super) fn reading_id(review: &Review) -> super::Result<String> {
+    let scope = review.access.scope;
+    if !(scope.remote_comparison() || scope == Scope::SshTree) {
+        return Err(super::denied());
+    }
+    let owner = review.owner.upgrade().ok_or_else(super::denied)?;
+    let op = owner
+        .worker_sessions
+        .find(&review.access.dispatch)?
+        .ok_or_else(super::denied)?;
+    if !std::ptr::eq(review, op.approval.as_ref()) || op.stop.is_cancelled() {
+        return Err(super::denied());
+    }
+    review.check()?;
+    let store = owner.store_guard()?;
+    op.verify_bound_receipt(&store, false)?;
+    Ok(op.id.clone())
+}
+
+fn check_exchange(review: &Review) -> Result<()> {
+    if review.access.scope == Scope::TunnelHealth {
+        review.current_tunnel().map_err(|_| Revoked)
+    } else {
+        reading_id(review).map(|_| ()).map_err(|_| Revoked)
+    }
+}
+
 async fn current(review: &Arc<Review>) -> Result<()> {
     let review = review.clone();
-    tokio::task::spawn_blocking(move || {
-        if review.access.scope == Scope::SshTree {
-            tree::current(&review).map(|_| ())
-        } else if review.access.scope == Scope::TunnelHealth {
-            review.current_tunnel()
-        } else {
-            review.check()
-        }
-    })
-    .await
-    .map_err(|_| Revoked)?
-    .map_err(|_| Revoked)
+    tokio::task::spawn_blocking(move || check_exchange(&review))
+        .await
+        .map_err(|_| Revoked)?
 }
 
 async fn exchange(review: &Arc<Review>) -> Result<Projection> {
@@ -170,13 +190,7 @@ async fn exchange(review: &Arc<Review>) -> Result<Projection> {
     }
     let active = review.clone();
     let mut secret = tokio::task::spawn_blocking(move || {
-        if active.access.scope == Scope::SshTree {
-            tree::current(&active).map_err(|_| Revoked)?;
-        } else if active.access.scope == Scope::TunnelHealth {
-            active.current_tunnel().map_err(|_| Revoked)?;
-        } else {
-            active.check().map_err(|_| Revoked)?;
-        }
+        check_exchange(&active)?;
         active.remote()?.source.credential().map_err(|_| Revoked)
     })
     .await
@@ -218,7 +232,7 @@ async fn exchange(review: &Arc<Review>) -> Result<Projection> {
     let output = match review.access.scope {
         Scope::SshRevision => revision::compare(channel, pin).await?,
         Scope::SshTree => tree::compare(channel, pin, review).await?,
-        Scope::SftpVerify => sftp::compare(channel, pin).await?,
+        Scope::SftpVerify => sftp::compare(channel, pin, review).await?,
         #[cfg(target_os = "linux")]
         Scope::SftpRelease => release::read(channel, pin, review).await?,
         #[cfg(target_os = "linux")]

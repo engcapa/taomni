@@ -683,6 +683,9 @@ verification:
       Tab order, Space on the checkbox, Escape on each dialog and visible return focus. Exercise IME while editing proxy fields.
       Verify actual AppKit focus and shortcut delivery separately.
   native:
+  - check: Stop a release metadata read when the original operation or its audit is no longer current. No release fields may survive.
+    method: external
+    reason: Check on a restricted hosted Linux connection with the matching desktop, CLI, task, audit and Vault session.
   - check: Use a matching hosted Linux instance for an actual transfer
     method: external
     reason: Run orchestration_native_sftp_public_release_uses_one_verified_snapshot in the dedicated --public-release mode

@@ -107,7 +107,11 @@ pub(super) async fn open(mut channel: SessionChannel) -> Result<SftpSession> {
         .map_err(|_| Unconfirmed)
 }
 
-pub(super) async fn compare(channel: SessionChannel, pin: &Pin) -> Result<Projection> {
+pub(super) async fn compare(
+    channel: SessionChannel,
+    pin: &Pin,
+    review: &Arc<Review>,
+) -> Result<Projection> {
     if pin.public_release.is_some()
         || pin.public_text.is_some()
         || !pin.valid(super::super::Engine::Sftp)
@@ -118,12 +122,16 @@ pub(super) async fn compare(channel: SessionChannel, pin: &Pin) -> Result<Projec
     let bytes = pin.bytes.ok_or(Revoked)?;
     let path = format!("/{}", pin.file_name.as_ref().ok_or(Revoked)?);
     let sftp = open(channel).await?;
+    current(review).await?;
     let before = inspect(&sftp, &path).await?;
+    current(review).await?;
     let mut file = sftp.open(path.as_str()).await.map_err(|_| Permissions)?;
     if stamp(&file.metadata().await.map_err(|_| Failed)?)? != before {
         return Err(Revoked);
     }
+    current(review).await?;
     let matches = before.bytes == bytes && verify(&mut file, bytes, expected).await?;
+    current(review).await?;
     if stamp(&file.metadata().await.map_err(|_| Failed)?)? != before
         || inspect(&sftp, &path).await? != before
     {

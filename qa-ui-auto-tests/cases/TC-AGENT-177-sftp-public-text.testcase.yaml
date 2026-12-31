@@ -717,6 +717,9 @@ verification:
       both themes and locales, font-size endpoints, keyboard traversal, Space, Escape, return focus and IME during proxy edits.
       Check AppKit and native shortcut delivery separately.
   native:
+  - check: Withdraw a public text operation between metadata and content reads. No text may be claimed or transferred.
+    method: external
+    reason: Check on a restricted hosted Linux connection with the matching desktop, CLI, task, audit and Vault session.
   - check: Require real transfer evidence from the matching disposable hosted Linux CLI and OpenSSH service
     method: external
     reason: Run orchestration_native_sftp_public_text_requires_two_reads_and_owner_consent with ssh-session.py --public-text. Require

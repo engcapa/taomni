@@ -64,33 +64,6 @@ pub(in crate::orchestration::worker_sessions) fn confirm(
     Ok(Some(reference))
 }
 
-// Verify the exact reading receipt before connecting, releasing credentials,
-// opening the channel, executing Git and accepting the result.
-pub(super) fn current(review: &Review) -> sessions::Result<String> {
-    let owner = review.owner.upgrade().ok_or_else(denied)?;
-    let op = owner
-        .worker_sessions
-        .find(&review.access.dispatch)?
-        .ok_or_else(denied)?;
-    if review.access.scope != Scope::SshTree || !std::ptr::eq(review, op.approval.as_ref()) {
-        return Err(denied());
-    }
-    review.check()?;
-    let store = owner.store_guard()?;
-    if op.stop.is_cancelled()
-        || !review
-            .remote()
-            .map_err(|_| denied())?
-            .selection_grant
-            .as_ref()
-            .is_some_and(|g| g.belongs_to(Scope::SshTree, &op.id))
-    {
-        return Err(denied());
-    }
-    op.verify_bound_receipt(&store, false)?;
-    Ok(op.id.clone())
-}
-
 pub(in crate::orchestration::worker_sessions) struct Comparison {
     ticket: Zeroizing<String>,
     operation: String,
@@ -140,9 +113,12 @@ pub(in crate::orchestration::worker_sessions) fn projection(
     review: &Review,
     same: bool,
 ) -> sessions::Result<Projection> {
+    if review.access.scope != Scope::SshTree {
+        return Err(denied());
+    }
     Ok(Projection::TreeMatch(Comparison {
         ticket: Zeroizing::new(review.token.clone()),
-        operation: current(review)?,
+        operation: super::reading_id(review)?,
         target: review
             .remote()
             .map_err(|_| denied())?

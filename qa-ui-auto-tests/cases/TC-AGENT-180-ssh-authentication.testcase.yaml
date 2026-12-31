@@ -595,6 +595,9 @@ verification:
       themes and font-size endpoints. Test Tab, Enter, Escape, repeated keys, IME in the proxy field, main-window ownership,
       hidden-window withdrawal and focus after expiry. Verify platform keys and native controls separately.
   native:
+  - check: Withdraw the original revision decision before the challenge and after the first authentication step. Check the separate authentication receipt and original operation.
+    method: external
+    reason: Check on a restricted hosted Linux connection with the matching desktop, CLI, task, audit and Vault session.
   - method: external
     check: Verify the scoped signed MFA operation on disposable Linux
     reason: Require the signed MFA 0.1.4 package, same-source QA trust harness and ssh-mfa-receipt.json with denial before

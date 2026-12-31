@@ -305,6 +305,9 @@ verification:
     method: manual
     reason: Check wrapping, keyboard focus, IME composition and visible status changes in the owning window.
   native:
+  - check: Confirm that a revision or SFTP receipt cannot substitute for the tree selection. Check before credential release and at the final claim.
+    method: external
+    reason: Check on a restricted hosted Linux connection with the matching desktop, CLI, task, audit and Vault session.
   - check: Use the isolated Linux OpenSSH fixture and a matching QA desktop and CLI to verify one-use delivery, cancellation,
       key replacement and revocation.
     method: external

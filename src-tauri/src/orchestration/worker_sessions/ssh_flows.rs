@@ -228,6 +228,84 @@ mod tunnel_flows;
 #[path = "tunnel_hosted.rs"]
 mod tunnel_hosted;
 
+#[tokio::test]
+async fn r1566_ssh_and_sftp_reading_requires_the_original_live_confirmation() {
+    for sftp in [false, true] {
+        for cause in ["actor", "policy", "state", "missing", "cancelled"] {
+            let f = remote(sftp);
+            let op = f.remote_operation();
+            assert_eq!(ssh::reading_id(&op.approval).unwrap(), op.id);
+            let change = match cause {
+                "actor" => "UPDATE audit_log SET actor='another-window' WHERE operation_id=?1",
+                "policy" => {
+                    "UPDATE audit_log SET policy='worker.session.ssh.tree.v1' WHERE operation_id=?1"
+                }
+                "state" => "UPDATE audit_log SET result='ready' WHERE operation_id=?1",
+                "missing" => "DELETE FROM audit_log WHERE operation_id=?1",
+                _ => "",
+            };
+            if change.is_empty() {
+                op.cancel();
+            } else {
+                assert_eq!(
+                    f.owner
+                        .store_guard()
+                        .unwrap()
+                        .conn
+                        .execute(change, [&op.id])
+                        .unwrap(),
+                    1
+                );
+            }
+            assert!(ssh::reading_id(&op.approval).is_err(), "{cause}");
+            assert!(op.ensure_current().is_err(), "{cause}");
+            let projection = if sftp {
+                Projection::FileMatch(true)
+            } else {
+                Projection::RevisionMatch(true)
+            };
+            assert!(op.publish(projection).is_err(), "{cause}");
+        }
+    }
+}
+
+#[tokio::test]
+async fn r1567_ready_remote_result_never_reopens_a_login_or_survives_changed_evidence() {
+    for sftp in [false, true] {
+        for alter_target in [false, true] {
+            let f = remote(sftp);
+            let op = f.remote_operation();
+            let action = if sftp { SFTP_VERIFY } else { REVISION };
+            let projection = if sftp {
+                Projection::FileMatch(true)
+            } else {
+                Projection::RevisionMatch(true)
+            };
+            op.publish(projection).unwrap();
+            op.ensure_current().unwrap();
+            assert!(ssh::reading_id(&op.approval).is_err());
+            if alter_target {
+                f.damage_ready_target(&op);
+            } else {
+                assert_eq!(
+                    f.owner
+                        .store_guard()
+                        .unwrap()
+                        .conn
+                        .execute(
+                            "UPDATE audit_log SET result='reading' WHERE operation_id=?1",
+                            [&op.id]
+                        )
+                        .unwrap(),
+                    1
+                );
+            }
+            assert!(op.ensure_current().is_err());
+            assert!(!f.invoke(json!({"action":action,"operationId":op.id})).ok);
+        }
+    }
+}
+
 #[cfg(target_os = "linux")]
 #[path = "ssh_tree_flows.rs"]
 mod tree;

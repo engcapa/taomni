@@ -28,7 +28,7 @@ impl Operation {
             review.selected()?.operation(&self.id)?;
             return self.verify_receipt_pair(store, ready);
         }
-        if access.scope == Scope::PublicDirectory {
+        if access.scope == Scope::PublicDirectory || access.scope.remote_comparison() {
             return self.verify_receipt_pair(store, ready);
         }
         if !access.scope.bound_selection() {

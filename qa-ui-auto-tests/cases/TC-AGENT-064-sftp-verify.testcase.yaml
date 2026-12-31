@@ -240,6 +240,9 @@ verification:
     reason: Check complete fingerprints, wrapped text, both languages, font endpoints, both themes, keyboard focus, dialog stacking,
       IME and Vault transition.
   native:
+  - check: Revoke the SFTP verification receipt before opening, reading and claiming the file. No digest or bytes may be returned.
+    method: external
+    reason: Check on a restricted hosted Linux connection with the matching desktop, CLI, task, audit and Vault session.
   - check: Independent remote worker session
     method: external
     reason: Use disposable OpenSSH with a verified host and restricted role. Verify matching and changed inputs, host-key refusal

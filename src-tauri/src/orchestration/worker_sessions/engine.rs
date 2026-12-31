@@ -116,6 +116,15 @@ pub(super) enum Scope {
 }
 
 impl Scope {
+    // These older SSH and SFTP operations use the original desktop
+    // confirmation and its exact audit row. They do not borrow the separate
+    // one-time grant for a tree or a tunnel.
+    pub(super) fn remote_comparison(self) -> bool {
+        matches!(
+            self,
+            Self::SshRevision | Self::SftpVerify | Self::SftpPublicText | Self::SftpRelease
+        )
+    }
     pub(super) fn bound_selection(self) -> bool {
         self.reviewed_redis()
             || matches!(

@@ -540,6 +540,7 @@ impl Operation {
         self.approval.check()?;
         let scope = self.approval.access.scope;
         if scope.bound_selection()
+            || scope.remote_comparison()
             || matches!(
                 scope,
                 Scope::TunnelHealth
