@@ -1,8 +1,8 @@
 import { expect, it } from "vitest";
-import { validDepth, validReturnHistory, type ReductionPoint } from "./returnPeriods";
+import { validDepth, validReturnHistory, type ReductionPoint, type ReturnDepth } from "./returnPeriods";
 
 const active = ["1".repeat(16), "2".repeat(16)];
-const modes = ["reviewedPeriods", "rejoinedPeriods", "repeatedPeriods"] as const;
+const modes = ["reviewedPeriods", "rejoinedPeriods", "repeatedPeriods"] as const satisfies readonly (keyof ReturnDepth)[];
 type Mode = typeof modes[number];
 
 // Work from the original group of four towards today. The two missing
@@ -27,7 +27,7 @@ function memberHistory(key: Mode, depth: number): ReductionPoint[] {
 
 it.each(modes)("requires an exact matching approval history for %s", (key) => {
   for (const depth of [7, 8]) {
-    const choice = { [key]: depth, readmitGroup: true as const };
+    const choice: Parameters<typeof validDepth>[0] = { [key]: depth, readmitGroup: true };
     const points = memberHistory(key, depth);
     const verify = () => validReturnHistory(choice, 300, 2, points, active);
     expect(validDepth(choice, 2)).toBe(true);
