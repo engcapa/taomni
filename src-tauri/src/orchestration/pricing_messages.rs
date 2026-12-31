@@ -48,6 +48,11 @@ impl ModelPriceRate {
     pub(in crate::orchestration) fn uses_lifetimes(&self) -> bool {
         self.cache_write_by_lifetime.is_some()
             || self
+                .responses_by_service
+                .iter()
+                .flatten()
+                .any(|rate| rate.cache_write_by_lifetime.is_some())
+            || self
                 .messages_by_service
                 .iter()
                 .flatten()
@@ -55,6 +60,9 @@ impl ModelPriceRate {
     }
 
     pub(in crate::orchestration) fn valid_service_rates(&self, signed: bool, max: u128) -> bool {
+        if !self.valid_responses(signed, max) {
+            return false;
+        }
         let Some(rows) = &self.messages_by_service else {
             return true;
         };
@@ -78,6 +86,10 @@ impl ModelPriceRate {
     }
 
     pub(in crate::orchestration) fn for_service(&self, profile: Profile) -> Option<Cow<'_, Self>> {
+        // The log alone cannot prove the actual Responses service tier.
+        if self.responses_by_service.is_some() {
+            return None;
+        }
         let Some(rows) = &self.messages_by_service else {
             // Historical observations and ordinary traffic retain flat prices.
             // They do not authorize pricing a known premium, batch or conflict.
@@ -109,6 +121,7 @@ impl ModelPriceRate {
             cache_write_nano_per_token: row.cache_write_nano_per_token,
             cache_write_by_lifetime: row.cache_write_by_lifetime,
             messages_by_service: None,
+            responses_by_service: None,
         }))
     }
 }

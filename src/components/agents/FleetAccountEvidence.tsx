@@ -59,6 +59,11 @@ function ResponseComparison({ usage }: { usage: NonNullable<AccountTurn["gateway
       standard: service.default, flex: service.flex, scale: service.scale, priority: service.priority,
       fast: service.fast, ultrafast: service.ultrafast, auto: service.auto,
     })}</p>}
+    {agree === usage.requests && <p data-testid="fleet-login-response-reference">
+      {comparison.referenceNanoUsd === undefined
+        ? t("orchestration.responsePriceMissing")
+        : t("orchestration.responsePrice", { amount: decimal(comparison.referenceNanoUsd) })}
+    </p>}
     <p className={different ? "text-[var(--taomni-warning-text)]" : undefined}>
       {t(different ? "orchestration.responsesDisagree" : "orchestration.responsesComparisonLimit")}
     </p>

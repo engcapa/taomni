@@ -82,6 +82,14 @@ export function accountEvidenceFixture(request: Record<string, unknown>, sample:
         },
       };
     }
+    if (request.provider === "codex" && (comparison === "priced" || comparison === "unpriced" || comparison === "badPrice")) {
+      items[0].records = 2;
+      items[0].gatewayUsage.responsesComparison = {
+        agree: 2, different: 0, partial: 0,
+        service: { default: 1, flex: 0, scale: 0, priority: 1, fast: 0, ultrafast: 0, auto: 0 },
+        ...(comparison === "unpriced" ? {} : { referenceNanoUsd: comparison === "badPrice" ? "01" : "1311" }),
+      };
+    }
     const writes = query.get("responsesCache");
     if (!claude && request.provider === "codex" && writes) {
       items[0].gatewayUsage.responsesCache = writes === "unknown"

@@ -133,3 +133,63 @@ it("does not insert a missing service declaration into a consistent pair", async
   expect(view).toHaveTextContent("Same counts 1 · Different 0 · Incomplete 0 · Unpaired 1");
   expect(view).not.toHaveTextContent("Gateway tiers");
 });
+
+const reference = "response-reference";
+const priced = {
+  agree: 2, partial: 0, different: 0,
+  service: { ...service, default: 1 }, referenceNanoUsd: "1311",
+};
+
+it("keeps the exact signed response estimate separate from charges and clears it on Vault lock", async () => {
+  await inspect("priced");
+  openEvidence();
+  const view = await ready(reference);
+  expect(view).toHaveTextContent("USD 0.000001311");
+  expect(view).toHaveTextContent("The budget hold and statement are unchanged");
+  expect(select(comparison)).toHaveTextContent("Same counts 2");
+  act(() => setLocale("zh-CN"));
+  expect(view).toHaveTextContent("0.000001311 美元");
+  expect(view).toHaveTextContent("预算预留和账单均未更改");
+  act(() => vault.setState({ state: "locked" }));
+  await waitFor(() => expect(absent(reference)).toBeNull());
+});
+
+it("distinguishes a verified zero from an unavailable price and drops it on provider change", async () => {
+  await inspect("unpriced");
+  openEvidence();
+  expect(await ready(reference)).toHaveTextContent("No estimate available");
+  expect(select(reference)).not.toHaveTextContent("USD 0");
+  patch({ ...priced, referenceNanoUsd: "0" });
+  openEvidence();
+  await waitFor(() => expect(select(reference)).toHaveTextContent("USD 0."));
+  expect(select(reference)).not.toHaveTextContent("No estimate available");
+  provider("claude-code");
+  await waitFor(() => expect(absent(reference)).toBeNull());
+});
+
+it("rejects a subtotal, incomplete service coverage, malformed money and prices beyond the signed cap", async () => {
+  await inspect("badPrice");
+  openEvidence();
+  await ready("evidence-error");
+  for (const bad of [
+    ...[undefined, null, 1, "00", "-1", "1.3", "1e3", "94000000001"].map((referenceNanoUsd) => ({ ...priced, referenceNanoUsd })),
+    { ...priced, agree: 1, different: 1, service },
+    { ...priced, agree: 1, service }, { ...priced, service },
+    { ...priced, catalogId: "private" }, { ...priced, service: undefined },
+  ]) {
+    patch(bad);
+    openEvidence();
+    await ready("evidence-error");
+    expect(absent(reference)).toBeNull();
+    expect(absent("evidence-list")).toBeNull();
+  }
+  for (const incomplete of [service, { ...service, auto: 1 }]) {
+    patch({ ...priced, service: incomplete }, {}, { responsesService: incomplete });
+    openEvidence();
+    await ready("evidence-error");
+    expect(absent("evidence-list")).toBeNull();
+  }
+  patch({ ...priced, referenceNanoUsd: "94000000000" });
+  openEvidence();
+  expect(await ready(reference)).toHaveTextContent("USD 94.");
+});

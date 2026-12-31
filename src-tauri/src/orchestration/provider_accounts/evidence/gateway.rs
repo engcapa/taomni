@@ -85,7 +85,7 @@ pub(super) fn read(
                AND length(m.response_ref)=64 AND m.response_ref NOT GLOB '*[^0-9a-f]*'
                AND (m.provider IN ('google-gemini','deepseek') OR cm.operation_id IS NOT NULL),0),
            cm.codex_writes, cm.codex_writes_30m, cm.codex_writes_12h, cm.claude_writes_5m, cm.claude_writes_1h,
-           cm.claude_thinking, cm.claude_service_tier, cm.claude_speed, cm.codex_service_tier,m.response_ref
+           cm.claude_thinking, cm.claude_service_tier, cm.claude_speed, cm.codex_service_tier,m.response_ref, e.target_ref,e.created_at,e.updated_at
          FROM (
             SELECT seq,operation_id,dispatch_id,epoch,profile_generation,provider,response_ref,
                 input_tokens,output_tokens,cache_read,cache_write,reasoning FROM all_model_response_usage
@@ -188,6 +188,10 @@ pub(super) fn read(
                 writes: new,
                 reasoning: reason,
                 tier: field(14)?,
+                lifetimes: minutes.zip(hours),
+                model: row.get(16).map_err(|_| invalid())?,
+                sent: row.get(17).map_err(|_| invalid())?,
+                received: row.get(18).map_err(|_| invalid())?,
             });
         }
         writes.add(new);

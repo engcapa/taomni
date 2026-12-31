@@ -230,3 +230,6 @@ fn r1481_unknown_gateway_write_count_does_not_masquerade_as_a_zero_measurement()
         assert!(account_page(&f, "main").is_err());
     })
 }
+
+#[path = "response_reference_tests.rs"]
+mod reference;

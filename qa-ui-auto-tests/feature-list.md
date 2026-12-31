@@ -19289,6 +19289,10 @@ controls:
   selector: '[data-testid="fleet-login-message-cache"]'
   kind: display
   optional: true
+- id: fleet-login-response-reference
+  selector: '[data-testid="fleet-login-response-reference"]'
+  kind: display
+  optional: true
 - id: fleet-login-response-comparison
   selector: '[data-testid="fleet-login-response-comparison"]'
   kind: display
@@ -26313,6 +26317,8 @@ R217–R220 `TC-AGENT-013`、`TC-AGENT-036` 分别登记私有快照替换、中
 R190–R193 `TC-AGENT-013` 关联实际驻留续租和更换登录的配套 CLI 用例。`TC-AGENT-050`、`TC-AGENT-051`、`TC-AGENT-061` 分别要求独立核对双受众、原审批期限和终端撤权。
 
 R815 的 TC-AGENT-035 R12 要求暂停归档来源的计划后首次读取即显示原限额、已付、预留与未知金额。
+
+R1491–R1495 的 TC-AGENT-329 在原登录的回合明细核对 Codex 签名参考金额、暂不可估算、金额非法、翻页清除、切换和恢复。实际签发、原生登录和账单交叉核对仍须另行托管。
 
 R1486–R1490 的 TC-AGENT-328 覆盖本人核对已复归、再次退出且目前缺席的账户，复查相邻五次批准、每户历史余额和在册成员，单独核对缩减后的名单，取消后重新复核，拒绝不明回执并重读原预算。沿用 TC-AGENT-312 和 TC-AGENT-320 完整组金额断言。真实账户、签名账期、原子提交、撤权和重启须单独托管验收。
 

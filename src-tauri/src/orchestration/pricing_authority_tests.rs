@@ -158,3 +158,6 @@ fn r52_signed_publication_rolls_back_on_receipt_failure() {
 
 #[path = "pricing_lifetime_tests.rs"]
 mod lifetimes;
+
+#[path = "pricing_responses_tests.rs"]
+pub(in crate::orchestration) mod responses;

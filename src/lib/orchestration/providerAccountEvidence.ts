@@ -44,6 +44,7 @@ type GatewayUsage = {
     different: number;
     partial: number;
     service?: ResponsesService;
+    referenceNanoUsd?: string;
   };
   messagesProfile?: MessagesProfile;
   messagesCache?: { ttl5mTokens: number; ttl1hTokens: number };
@@ -121,7 +122,8 @@ function validComparison(usage: GatewayUsage, row: AccountTurn) {
   const { agree, different, partial, service } = result;
   const hasService = Object.hasOwn(result, "service");
   const matched = agree + different + partial;
-  if (!fields(result, hasService ? 4 : 3) || ![agree, different, partial].every(count)
+  const priced = Object.hasOwn(result, "referenceNanoUsd");
+  if (!fields(result, 3 + Number(hasService) + Number(priced)) || ![agree, different, partial].every(count)
     || !matched || matched > usage.requests || matched > row.records || agree + different > usage.measured) return false;
   // A complete match must include recorded input, output, cache reads,
   // aggregate writes and reasoning. A partial match cannot be complete.
@@ -129,8 +131,19 @@ function validComparison(usage: GatewayUsage, row: AccountTurn) {
     && usage.responsesCache !== undefined && usage.reasoning !== null;
   if (complete ? partial > 0 : agree === usage.requests) return false;
   const all = usage.responsesService;
-  if (!all) return !hasService;
+  if (!all) return !hasService && !priced;
   if (hasService && !validResponsesService(service, agree)) return false;
+  if (priced) {
+    const { inputTokens, outputTokens } = usage;
+    const amount = result.referenceNanoUsd;
+    // The signed schedule caps each token at one USD. Reasoning and
+    // cached input are subsets, never additional billable channels.
+    if (!validNano(amount) || !hasService || !service || agree !== usage.requests
+      || service.auto > 0 || Object.values(service).reduce((a, b) => a + b, 0) !== agree
+      || inputTokens === null || outputTokens === null
+      || !Number.isSafeInteger(inputTokens) || !Number.isSafeInteger(outputTokens)
+      || BigInt(amount) > (BigInt(inputTokens) + BigInt(outputTokens)) * 1_000_000_000n) return false;
+  }
   let outside = 0;
   for (const name of Object.keys(all) as (keyof ResponsesService)[]) {
     const remainder = all[name] - (service?.[name] ?? 0);

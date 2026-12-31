@@ -1,5 +1,7 @@
 export const limitEN = {
   gatewayNote: "These counts come from completed gateway responses. Local logs may cover the same requests. Counts do not change budget holds or signed charges.",
+  responsePrice: "Signed price estimate for these responses · USD {amount}. The budget hold and statement are unchanged.",
+  responsePriceMissing: "No estimate available. Check the reported tiers, model, cache details and signed prices in effect at the time.",
   responsesCompared: "Gateway responses compared with log records · Same counts {agree} · Different {different} · Incomplete {partial} · Unpaired {unmatched}",
   responsesMatchingService: "Gateway tiers for matching counts · Default {standard} · Flex {flex} · Scale {scale} · Priority {priority} · Fast {fast} · Ultrafast {ultrafast} · Auto {auto}",
   responsesDisagree: "Check the original session and signed statement. A response ID matched, but the token counts differ. No charge was adjusted.",
@@ -52,6 +54,8 @@ export const limitZHCN: typeof limitEN = {
   responsesCompared: "按响应核对网关和日志 · 计数一致 {agree} · 不一致 {different} · 数据不全 {partial} · 未配对 {unmatched}",
   responsesMatchingService: "计数一致的响应所用网关档位 · 默认 {standard} · 灵活 {flex} · 规模 {scale} · 优先 {priority} · 快速 {fast} · 超快速 {ultrafast} · 自动 {auto}",
   responsesDisagree: "同一响应编号的令牌计数不同，请核对原会话和签名账单。未调整费用。",
+  responsePrice: "按签名价表估算这些响应的费用 · {amount} 美元。预算预留和账单均未更改。",
+  responsePriceMissing: "暂时无法估算。请核对实际档位、模型、缓存明细及当时有效的签名价表。",
   responsesComparisonLimit: "仅比较本轮次内编号唯一的响应。计数一致不能证明收费正确。",
   responsesService: "按服务档位统计响应 · 默认 {standard} · 灵活 {flex} · 规模 {scale}",
   responsesSpeeds: "优先 {priority} · 快速 {fast} · 超快速 {ultrafast}",

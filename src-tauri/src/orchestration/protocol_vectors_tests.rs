@@ -293,6 +293,7 @@ fn spike_protocol_vectors_o6_o7_t3_t5_t6_t7_t8_t11_codex_and_acp() {
         cache_write_nano_per_token: Some(0),
         cache_write_by_lifetime: None,
         messages_by_service: None,
+        responses_by_service: None,
         output_nano_per_token: 0,
     };
     let est = calculate_cost(&merged, &zero_rate).unwrap();

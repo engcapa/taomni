@@ -42,6 +42,15 @@ fn authority() -> Result<Option<Authority>, OrchestrationError> {
         .transpose()
 }
 
+pub(super) fn authority_version() -> [u8; 32] {
+    use sha2::{Digest, Sha256};
+    #[cfg(test)]
+    if let Some(config) = TEST_PIN.with(|slot| slot.borrow().clone()) {
+        return Sha256::digest(config).into();
+    }
+    Sha256::digest(option_env!("TAOMNI_PRICING_AUTHORITY_JSON").unwrap_or_default()).into()
+}
+
 #[cfg(test)]
 thread_local! {
     static TEST_PIN: std::cell::RefCell<Option<String>> = const { std::cell::RefCell::new(None) };
@@ -69,6 +78,8 @@ struct Manifest {
     cache_write_pricing: Option<CacheWritePricing>,
     #[serde(default, deserialize_with = "service_mode")]
     messages_pricing: Option<ServicePricing>,
+    #[serde(default, deserialize_with = "service_mode")]
+    responses_pricing: Option<ServicePricing>,
     rates: Vec<ModelPriceRate>,
 }
 
@@ -81,7 +92,7 @@ fn service_mode<'de, D: serde::Deserializer<'de>>(
     if String::deserialize(de)? == "perService" {
         Ok(Some(ServicePricing))
     } else {
-        Err(serde::de::Error::custom("invalid Messages pricing"))
+        Err(serde::de::Error::custom("invalid service pricing"))
     }
 }
 
@@ -146,6 +157,7 @@ fn verify(
     }
     if m.cache_write_pricing.is_some() != m.rates.iter().any(|r| r.uses_lifetimes())
         || m.messages_pricing.is_some() != m.rates.iter().any(|r| r.messages_by_service.is_some())
+        || m.responses_pricing.is_some() != m.rates.iter().any(|r| r.responses_by_service.is_some())
     {
         return Err(invalid());
     }
@@ -243,4 +255,4 @@ impl OrchestrationStore {
 
 #[cfg(test)]
 #[path = "pricing_authority_tests.rs"]
-mod tests;
+pub(super) mod tests;

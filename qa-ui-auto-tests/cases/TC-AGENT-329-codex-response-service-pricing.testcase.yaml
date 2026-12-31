@@ -1,0 +1,447 @@
+id: TC-AGENT-329
+title: Review a Codex service estimate in the original turn
+description: Keep a signed price estimate separate from the provider charge. Check an unavailable estimate, an invalid amount,
+  context changes and recovery.
+modes:
+- browser
+covers:
+- F-WS-6
+fixtures:
+- reset_db
+tags:
+- p0
+- agents
+- regression
+timeout_sec: 245
+steps:
+- open: ${cfg.app.base_url}/?fleetFixture=account-limits&accountEvidence=1&responseUsage=1&responsesCache=split&responsesService=mixed&responseComparison=priced
+- vault_first_run: qa-agent-329
+- &id001
+  wait_for: '[data-testid="welcome-panel"]'
+- &id002
+  click: '[data-testid="home-open-agents"]'
+- &id003
+  wait_for: '[data-testid="fleet-task-item-T-141"]'
+- &id004
+  click: '[data-testid="fleet-task-item-T-141"]'
+- &id005
+  click: '[data-testid="fleet-settings-btn"]'
+- &id006
+  wait_for: '[data-testid="fleet-login-read"]'
+- &id007
+  select_option:
+    selector: '[data-testid="fleet-login-provider"]'
+    value: codex
+- &id008
+  assert_not_visible: '[data-testid="fleet-login-evidence-list"]'
+- &id009
+  click: '[data-testid="fleet-login-read"]'
+- &id010
+  wait_for: '[data-testid="fleet-login-evidence-active"]'
+- assert_not_visible: '[data-testid="fleet-login-response-reference"]'
+- &id011
+  press:
+    selector: '[data-testid="fleet-login-evidence-active"]'
+    key: Space
+- &id012
+  assert_text:
+    selector: '[data-testid="fleet-login-evidence-account"]'
+    contains: codex · Account aaaaaaaaaaaaaaaa
+- &id013
+  assert_text:
+    selector: '[data-testid="fleet-login-evidence-list"]'
+    contains: Output includes 4 reasoning tokens
+- &id014
+  assert_text:
+    selector: '[data-testid="fleet-login-evidence-list"]'
+    contains: Input tokens · 83 · Output tokens · 11
+- assert_text:
+    selector: '[data-testid="fleet-login-meter-note"]'
+    contains: do not change budget holds or signed charges
+- assert_text:
+    selector: '[data-testid="fleet-login-evidence-list"]'
+    contains: Input includes 60 tokens read from cache
+- assert_text:
+    selector: '[data-testid="fleet-login-evidence-list"]'
+    contains: 2 of 3 recorded
+- assert_text:
+    selector: '[data-testid="fleet-login-evidence-list"]'
+    contains: Totals are unavailable for this turn
+- assert_disabled: '[data-testid="fleet-login-select"]'
+- assert_text:
+    selector: '[data-testid="fleet-login-response-cache"]'
+    contains: 23 tokens written to cache
+- assert_text:
+    selector: '[data-testid="fleet-login-response-comparison"]'
+    contains: Same counts 2 · Different 0 · Incomplete 0 · Unpaired 0
+- assert_text:
+    selector: '[data-testid="fleet-login-response-comparison"]'
+    contains: Default 1 · Flex 0 · Scale 0 · Priority 1
+- assert_text:
+    selector: '[data-testid="fleet-login-response-reference"]'
+    contains: Signed price estimate for these responses · USD 0.000001311
+- assert_text:
+    selector: '[data-testid="fleet-login-response-reference"]'
+    contains: The budget hold and statement are unchanged.
+- &id015
+  assert_text:
+    selector: '[data-testid="fleet-login-evidence-list"]'
+    contains: Signed settlement USD 0.125
+- click: '[data-testid="fleet-login-evidence-next"]'
+- assert_text:
+    selector: '[data-testid="fleet-login-evidence-count"]'
+    contains: 9–9 of 9
+- assert_not_visible: '[data-testid="fleet-login-meter-note"]'
+- assert_text:
+    selector: '[data-testid="fleet-login-evidence-list"]'
+    contains: Signed invoice v6
+- assert_not_visible: '[data-testid="fleet-login-response-reference"]'
+- press:
+    selector: '[data-testid="fleet-login-evidence-close"]'
+    key: Escape
+- assert_focus_on: '[data-testid="fleet-login-evidence-active"]'
+- &id016
+  assert_no_runtime_errors: null
+- open: ${cfg.app.base_url}/?fleetFixture=account-limits&accountEvidence=1&responseUsage=1&responsesCache=split&responsesService=mixed&responseComparison=unpriced
+- vault_first_run: qa-agent-329
+- *id001
+- *id002
+- *id003
+- *id004
+- *id005
+- *id006
+- *id007
+- *id008
+- *id009
+- *id010
+- assert_not_visible: '[data-testid="fleet-login-response-reference"]'
+- *id011
+- *id012
+- *id013
+- *id014
+- assert_text:
+    selector: '[data-testid="fleet-login-response-comparison"]'
+    contains: Same counts 2
+- assert_text:
+    selector: '[data-testid="fleet-login-response-reference"]'
+    contains: No estimate available.
+- assert_text:
+    selector: '[data-testid="fleet-login-response-reference"]'
+    contains: Check the reported tiers, model, cache details and signed prices in effect at the time.
+- *id015
+- select_option:
+    selector: '[data-testid="fleet-login-choice"]'
+    value: bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb
+- assert_not_visible: '[data-testid="fleet-login-meter-note"]'
+- assert_not_visible: '[data-testid="fleet-login-response-reference"]'
+- click: '[data-testid="fleet-login-evidence-target"]'
+- assert_text:
+    selector: '[data-testid="fleet-login-evidence-count"]'
+    contains: No locally verified reservations
+- assert_not_visible: '[data-testid="fleet-login-evidence-list"]'
+- *id016
+- open: ${cfg.app.base_url}/?fleetFixture=account-limits&accountEvidence=1&responseUsage=1&responsesCache=split&responsesService=mixed&responseComparison=badPrice
+- vault_first_run: qa-agent-329
+- *id001
+- *id002
+- *id003
+- *id004
+- *id005
+- *id006
+- *id007
+- *id008
+- *id009
+- *id010
+- assert_not_visible: '[data-testid="fleet-login-response-reference"]'
+- *id011
+- assert_text:
+    selector: '[data-testid="fleet-login-evidence-error"]'
+    contains: Refresh signed accounts
+- assert_not_visible: '[data-testid="fleet-login-evidence-list"]'
+- assert_not_visible: '[data-testid="fleet-login-meter-note"]'
+- assert_not_visible: '[data-testid="fleet-login-response-reference"]'
+- click: '[data-testid="fleet-login-evidence-close"]'
+- assert_not_visible: '[data-testid="fleet-login-evidence-error"]'
+- assert_enabled: '[data-testid="fleet-login-read"]'
+- assert_no_runtime_errors: null
+verification:
+  review: reviewed
+  requirements:
+  - id: R1
+    requirement: Use the keyboard to review an exact nine-decimal reference for fully matched responses. Check the actual settlement
+      separately and leave the original page.
+    ui_standard:
+    - UI-A11Y-01
+    - UI-A11Y-02
+    - UI-A11Y-03
+    - UI-BTN-01
+    - UI-BTN-03
+    - UI-BTN-04
+    - UI-FOC-02
+    - UI-I18N-01
+    - UI-I18N-04
+    - UI-KEY-01
+    - UI-PAT-06
+    - UI-SEL-01
+    actions:
+    - 1
+    - 2
+    - 4
+    - 6
+    - 7
+    - 9
+    - 11
+    - 14
+    - 29
+    - 34
+    results:
+    - 3
+    - 5
+    - 8
+    - 10
+    - 12
+    - 13
+    - 15
+    - 16
+    - 17
+    - 18
+    - 19
+    - 20
+    - 21
+    - 22
+    - 23
+    - 24
+    - 25
+    - 26
+    - 27
+    - 28
+    - 30
+    - 31
+    - 32
+    - 33
+    - 35
+    - 36
+    checkpoints:
+    - step: 3
+      expectation: The isolated profile is ready.
+    - step: 5
+      expectation: The Agent inventory is ready.
+    - step: 8
+      expectation: The main window can refresh login slots.
+    - step: 10
+      expectation: Switching providers drops the prior review.
+    - step: 12
+      expectation: The Responses provider has its own active login.
+    - step: 13
+      expectation: Keep previous estimates hidden until the owner opens this login.
+    - step: 15
+      expectation: The account is shown under its new provider only.
+    - step: 16
+      expectation: Reasoning is included in the reported output.
+    - step: 17
+      expectation: Reasoning does not increase output a second time.
+    - step: 18
+      expectation: The report is advisory.
+    - step: 19
+      expectation: Cache hits are part of total input.
+    - step: 20
+      expectation: An incomplete group is distinguished.
+    - step: 21
+      expectation: Missing reports do not contribute an assumed zero.
+    - step: 22
+      expectation: Viewing the evidence does not select another account.
+    - step: 23
+      expectation: The billed input subset is unchanged.
+    - step: 24
+      expectation: Match every gateway response in this turn.
+    - step: 25
+      expectation: Both concrete tiers contribute once.
+    - step: 26
+      expectation: Keep the exact decimal with nine fractional digits.
+    - step: 27
+      expectation: Distinguish an estimate from provider collection.
+    - step: 28
+      expectation: The signed charge is independent of these counters.
+    - step: 30
+      expectation: The next page is independently reviewed.
+    - step: 31
+      expectation: A legacy turn does not inherit the provider counters.
+    - step: 32
+      expectation: Historical invoice evidence remains visible.
+    - step: 33
+      expectation: The next page must not inherit the estimate from the previous page.
+    - step: 35
+      expectation: Dismissal restores keyboard focus.
+    - step: 36
+      expectation: No runtime errors.
+  - id: R2
+    requirement: Show why a complete comparison can lack a reference. Do not substitute a zero or remove the signed charge.
+    ui_standard:
+    - UI-A11Y-01
+    - UI-A11Y-02
+    - UI-A11Y-03
+    - UI-BTN-01
+    - UI-BTN-03
+    - UI-BTN-04
+    - UI-FOC-02
+    - UI-I18N-01
+    - UI-I18N-04
+    - UI-KEY-01
+    - UI-PAT-06
+    - UI-SEL-01
+    actions:
+    - 37
+    - 38
+    - 40
+    - 42
+    - 43
+    - 45
+    - 47
+    - 50
+    - 58
+    - 61
+    results:
+    - 39
+    - 41
+    - 44
+    - 46
+    - 48
+    - 49
+    - 51
+    - 52
+    - 53
+    - 54
+    - 55
+    - 56
+    - 57
+    - 59
+    - 60
+    - 62
+    - 63
+    - 64
+    checkpoints:
+    - step: 39
+      expectation: The isolated profile is ready.
+    - step: 41
+      expectation: The Agent inventory is ready.
+    - step: 44
+      expectation: The main window can refresh login slots.
+    - step: 46
+      expectation: Switching providers drops the prior review.
+    - step: 48
+      expectation: The Responses provider has its own active login.
+    - step: 49
+      expectation: Keep previous estimates hidden until the owner opens this login.
+    - step: 51
+      expectation: The account is shown under its new provider only.
+    - step: 52
+      expectation: Reasoning is included in the reported output.
+    - step: 53
+      expectation: Reasoning does not increase output a second time.
+    - step: 54
+      expectation: The response counts are still available.
+    - step: 55
+      expectation: A rate that cannot be verified is unknown.
+    - step: 56
+      expectation: Tell the user what can prevent an estimate.
+    - step: 57
+      expectation: The signed charge is independent of these counters.
+    - step: 59
+      expectation: The candidate cannot inherit the active account’s counts.
+    - step: 60
+      expectation: Changing the login must clear both the prior price and guidance.
+    - step: 62
+      expectation: An unrelated login has its own empty state.
+    - step: 63
+      expectation: Previous evidence remains hidden.
+    - step: 64
+      expectation: No runtime errors.
+  - id: R3
+    requirement: Reject a response amount with an extra leading zero. Close the error and return to account review.
+    ui_standard:
+    - UI-A11Y-01
+    - UI-A11Y-02
+    - UI-A11Y-03
+    - UI-BTN-01
+    - UI-BTN-03
+    - UI-BTN-04
+    - UI-FOC-02
+    - UI-I18N-01
+    - UI-I18N-04
+    - UI-KEY-01
+    - UI-PAT-06
+    - UI-SEL-01
+    actions:
+    - 65
+    - 66
+    - 68
+    - 70
+    - 71
+    - 73
+    - 75
+    - 78
+    - 83
+    results:
+    - 67
+    - 69
+    - 72
+    - 74
+    - 76
+    - 77
+    - 79
+    - 80
+    - 81
+    - 82
+    - 84
+    - 85
+    - 86
+    checkpoints:
+    - step: 67
+      expectation: The isolated profile is ready.
+    - step: 69
+      expectation: The Agent inventory is ready.
+    - step: 72
+      expectation: The main window can refresh login slots.
+    - step: 74
+      expectation: Switching providers drops the prior review.
+    - step: 76
+      expectation: The Responses provider has its own active login.
+    - step: 77
+      expectation: Keep previous estimates hidden until the owner opens this login.
+    - step: 79
+      expectation: A cache count larger than input invalidates the entire page.
+    - step: 80
+      expectation: No amount is trusted in an inconsistent projection.
+    - step: 81
+      expectation: No stale usage survives the error.
+    - step: 82
+      expectation: Discard the whole page after a malformed reference.
+    - step: 84
+      expectation: A failed review can be dismissed.
+    - step: 85
+      expectation: An independent refresh stays available.
+    - step: 86
+      expectation: No runtime errors.
+  visual:
+  - check: Compare the estimate, posted charge, hold and unavailable price in Chinese and English.
+    method: manual
+    reason: Confirm wrapping at both font endpoints and themes, keyboard completion, Escape focus return and IME-safe dismissal.
+  native:
+  - check: Reconcile the original signed price window with a consented gateway response, imported log and provider statement.
+    method: external
+    reason: Use an isolated QA profile and approved issuer, model, account and session. Confirm cached writes, reasoning, default
+      and flex results, zero price, mixed windows, revocation and stale paging. Compare the persisted charge and budget before
+      and after. Lock the Vault during review and keep private identifiers out of evidence.
+ui_standard:
+- UI-A11Y-01
+- UI-A11Y-02
+- UI-A11Y-03
+- UI-BTN-01
+- UI-BTN-03
+- UI-BTN-04
+- UI-FOC-02
+- UI-I18N-01
+- UI-I18N-04
+- UI-KEY-01
+- UI-PAT-06
+- UI-SEL-01

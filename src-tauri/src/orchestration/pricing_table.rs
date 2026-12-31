@@ -21,6 +21,7 @@ pub fn default_pricing_rates() -> Vec<ModelPriceRate> {
             cache_write_nano_per_token: Some(3_750),
             cache_write_by_lifetime: None,
             messages_by_service: None,
+            responses_by_service: None,
             output_nano_per_token: 15_000,
         },
         ModelPriceRate {
@@ -32,6 +33,7 @@ pub fn default_pricing_rates() -> Vec<ModelPriceRate> {
             cache_write_nano_per_token: Some(18_750),
             cache_write_by_lifetime: None,
             messages_by_service: None,
+            responses_by_service: None,
             output_nano_per_token: 75_000,
         },
         ModelPriceRate {
@@ -43,6 +45,7 @@ pub fn default_pricing_rates() -> Vec<ModelPriceRate> {
             cache_write_nano_per_token: None,
             cache_write_by_lifetime: None,
             messages_by_service: None,
+            responses_by_service: None,
             output_nano_per_token: 10_000,
         },
         ModelPriceRate {
@@ -54,6 +57,7 @@ pub fn default_pricing_rates() -> Vec<ModelPriceRate> {
             cache_write_nano_per_token: None,
             cache_write_by_lifetime: None,
             messages_by_service: None,
+            responses_by_service: None,
             output_nano_per_token: 10_000,
         },
     ]
@@ -136,7 +140,7 @@ pub(super) fn parse_response(body: &[u8]) -> Result<Vec<ModelPriceRate>, Orchest
     let rows: Vec<ModelPriceRate> = serde_json::from_slice(body).map_err(|_| invalid())?;
     if rows
         .iter()
-        .any(|row| row.uses_lifetimes() || row.messages_by_service.is_some())
+        .any(|row| row.uses_lifetimes() || row.per_service())
     {
         return Err(invalid());
     }
@@ -286,12 +290,12 @@ impl PricingSnapshot {
                         .is_some_and(|suffix| suffix.starts_with('-'))
             })
             .max_by_key(|r| r.model_id.len())?;
-        if (rate.uses_lifetimes() || rate.messages_by_service.is_some()) && !self.verified {
+        if (rate.uses_lifetimes() || rate.per_service()) && !self.verified {
             return None;
         }
         let Measurement { basis, profile } = usage.into();
         // A model family prefix is insufficient evidence for a service contract.
-        if rate.messages_by_service.is_some() && !rate.model_id.eq_ignore_ascii_case(model) {
+        if rate.per_service() && !rate.model_id.eq_ignore_ascii_case(model) {
             return None;
         }
         let selected = rate.for_service(profile)?;

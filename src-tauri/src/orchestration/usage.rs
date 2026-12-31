@@ -46,6 +46,10 @@ pub struct CacheWriteRates {
     pub one_hour_nano_per_token: u128,
 }
 
+#[path = "pricing_responses.rs"]
+mod responses;
+pub(super) use responses::ResponseCounts;
+pub use responses::ResponsesRate;
 #[path = "pricing_messages.rs"]
 mod service;
 pub use service::{MessagesRate, ServiceTier, Speed};
@@ -79,6 +83,12 @@ pub struct ModelPriceRate {
         deserialize_with = "service::rows"
     )]
     pub messages_by_service: Option<Vec<MessagesRate>>,
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "responses::present"
+    )]
+    pub responses_by_service: Option<Vec<ResponsesRate>>,
     pub output_nano_per_token: u128,
 }
 
@@ -129,7 +139,7 @@ pub(super) fn calculate_with_lifetimes(
     rate: &ModelPriceRate,
     lifetimes: Option<(u64, u64)>,
 ) -> Option<CostEstimate> {
-    if rate.messages_by_service.is_some()
+    if rate.per_service()
         || rate.currency != "USD"
         || tokens.cached_input_tokens > tokens.input_tokens
     {
@@ -313,6 +323,7 @@ mod tests {
             cache_write_nano_per_token: Some(3_750),
             cache_write_by_lifetime: None,
             messages_by_service: None,
+            responses_by_service: None,
             output_nano_per_token: 15_000, // $15 / 1M
         };
         let usage = TokenUsage {
@@ -335,6 +346,7 @@ mod tests {
             cache_write_nano_per_token: None,
             cache_write_by_lifetime: None,
             messages_by_service: None,
+            responses_by_service: None,
             ..rate
         };
         let est2 = calculate_cost(&usage, &fallback_rate).unwrap();
@@ -353,6 +365,7 @@ mod tests {
             cache_write_nano_per_token: Some(1),
             cache_write_by_lifetime: None,
             messages_by_service: None,
+            responses_by_service: None,
             output_nano_per_token: 1,
         };
         let tokens = TokenUsage {
