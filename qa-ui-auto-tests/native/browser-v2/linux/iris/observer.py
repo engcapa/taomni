@@ -21,6 +21,7 @@ import control_channels
 import fixed_zygote
 import linux_graphics
 import role_namespaces
+import role_proof
 import sandbox_observer as sandbox
 from sandbox_observer import require
 
@@ -86,13 +87,16 @@ def exchange(stream, child, baseline, channels, report, version, forward):
         events.append(line)
         return line
 
-    def census(retired):
+    def census(stage):
+        retired = stage != "before"
         sample = sandbox.observe(baseline, channels, "direct", membership, retired=retired)
-        if retired:
+        if stage == "resize":
             report["samples"].append(sample)
         else:
-            report["before"] = sample
+            report[stage] = sample
         peers.check(sample, child.pid, floor, hardware=True)
+        role_proof.live_storage(sample["roles"])
+        sample["verifiedRoles"] = role_proof.resolve(sample, child.pid, floor, not retired)
         sample["verifiedServicePeers"] = ["gpu-process", "network"]
         gpu, = [r for r in sample["roles"] if r["role"] == "gpu-process" and r["pidInit"]]
         sample["driverImages"] = verify_images(gpu)
@@ -121,29 +125,54 @@ def exchange(stream, child, baseline, channels, report, version, forward):
 
     with lines, ExitStack() as stack:
         require(read() == "bootstrap " + version, "wrong CEF build")
-        while (event := read()) != "blank":
-            require(event in LAUNCHES | {"loaded-blank", "created", "view-size 800 500"}
-                    and (event == "launch renderer" or events.count(event) == 1), "unexpected launch")
-        require(LAUNCHES | {"created", "loaded-blank", "view-size 800 500"} <= set(events),
-                "missing child or paint")
-        publish(report, forward)
-        time.sleep(.65)
-        before = census(False)
+        # Chromium may defer its spare renderer until after the internal
+        # paint. Observe the launch itself, not a guessed startup delay.
+        while "paint-held" not in events or events.count("launch renderer") < 3:
+            event = read()
+            require(event in LAUNCHES | {"loaded-blank", "created", "paint-held"}
+                    and events.count(event) <= (3 if event == "launch renderer" else 1),
+                    "unexpected launch")
+        require(LAUNCHES | {"created", "loaded-blank"} <= set(events)
+                and events.index("created") < events.index("loaded-blank") < events.index("paint-held"),
+                "missing child or internal paint")
+        role_proof.await_tree(sandbox.processes, report)
+        require(not (WORK / "view.bgra").exists(), "premature frame")
+        before = census("before")
+        role_proof.startup_tree(report, before["roles"])
         fixed = fixed_zygote.FixedZygote(stack, child.pid, floor, before)
         original = fixed_zygote.generation(before["roles"])
         fixed.seal()
+
+        def verified(stage):
+            current = census(stage)
+            fixed.verify(current)
+            require(fixed_zygote.generation(current["roles"]) == original
+                    and all(current[k] == before[k] for k in ("localProc", "driverImages", "systemFiles",
+                                                               "verifiedRoles")), "changed process or mapping")
+            current["zygoteRetired"] = True
+            return linux_graphics.Graphics(**current["drm"])
+
+        sealed = verified("sealed")
+        require(sealed.continues(linux_graphics.Graphics(**before["drm"]))
+                and not (WORK / "view.bgra").exists(), "unverified initial GPU or early frame")
+        timing = report["frameOrder"] = [time.monotonic_ns()]
+        stream.sendall(b"F" + bytes(12))
+        timing.append(time.monotonic_ns())
+        require(read() == "view-size 800 500" and read() == "blank", "missing requested paint")
+        timing.append(time.monotonic_ns())
+        first = verified("firstPaint")
+        require(first.continues(sealed) and first.engine_ns > sealed.engine_ns, "no GPU work for first frame")
+        report["firstFrameDeltaNs"] = first.engine_ns - sealed.engine_ns
+        timing.append(time.monotonic_ns())
+        publish(report, forward)
+        timing.append(time.monotonic_ns())
+
         points = []
         for width in (832, 800, 832):
             stream.sendall(b"H" + bytes(12))
             require(read() == f"paint {width} 500" and read() == "heartbeat", "missing repaint")
-            current = census(True)
-            fixed.verify(current)
-            require(fixed_zygote.generation(current["roles"]) == original
-                    and all(current[k] == before[k] for k in ("localProc", "driverImages", "systemFiles")),
-                    "changed process, mapping or monitor")
-            current["zygoteRetired"] = True
-            point = linux_graphics.Graphics(**current["drm"])
-            previous = points[-1] if points else linux_graphics.Graphics(**before["drm"])
+            point = verified("resize")
+            previous = points[-1] if points else first
             require(point.continues(previous) and point.engine_ns > previous.engine_ns,
                     "no new GPU work after resize")
             points.append(point)
@@ -171,8 +200,18 @@ def run(report, version, forward):
         try:
             exchange(controller, child, baseline, channels, report, version, forward)
             report["handshake"] = True
+        except Exception as failure:
+            report["rejectedAt"] = report["events"][-1] if report["events"] else "startup"
+            report["observerError"] = type(failure).__name__
+            # Closing just the command direction requests a failing shutdown.
+            # A rejected client never receives a normal Q acknowledgement.
+            try:
+                controller.shutdown(socket.SHUT_WR)
+            except OSError:
+                pass
+            raise
         finally:
-            for _ in range(50):
+            for _ in range(100 if not report["handshake"] else 50):
                 if child.poll() is not None and not sandbox.processes():
                     break
                 time.sleep(.02)

@@ -1,0 +1,82 @@
+"""Small Linux-only controls for the pre-display role and first-paint checks."""
+from copy import deepcopy
+import unittest
+from unittest.mock import patch
+
+from review import matrix, role_proof as proof
+
+
+def example(label):
+    browser = label == "browser"
+    storage = label == "storage"
+    mode = 0 if browser else 2
+    flags = [] if not storage else ["--use-angle"]
+    return dict(role=label, pid=3, parent=2, start=4, uidMatches=True, gidMatches=True,
+                controlVariable=browser, inheritedControl=browser, inheritedInternal=False,
+                channelsCloseOnExec=True, channelEnds=["entry"] if browser else [], fdCount=5,
+                serviceSandbox="utility" if storage else "", loaderOverride=False, brokerHint="",
+                argumentCount=1 if browser else 12, argumentFormat="argv" if browser else "title",
+                unsafeSwitches=flags, unsafeOption=storage, displayProbeCommand=False,
+                displayNetworkCommand=False, softwareDriverRequested=False, noNewPrivileges=True,
+                imageKnown=True, mappedExpectedCef=True, runtimeImages=proof.CORE.copy(),
+                namespaceGroups=dict(pid=mode, net=mode, user=mode), pidDepth=1 if browser else 3,
+                privatePid=not browser, privateUser=not browser, privateNet=not browser,
+                pidInit=not browser, identityScope="controller" if browser else "single",
+                capabilitySet="none", capable=False, seccomp=mode, filters=mode,
+                traffic=dict.fromkeys(proof.offline_traffic.FIELDS, 0),
+                threads=dict(total=1, observed=1, stable=True, matchedLeader=True,
+                             differentNamespaces=0, privileged=0, filters=[[mode, mode, 1]]))
+
+
+class Roles(unittest.TestCase):
+    def test_no_role_may_publish_after_a_privilege_or_traffic_change(self):
+        for role in ("browser", "storage", "renderer"):
+            row = example(role)
+            proof.row_policy(row, role, False)
+            for change in (dict(capable=True, capabilitySet="sys-admin"), dict(noNewPrivileges=False),
+                           dict(loaderOverride=True), dict(mappedExpectedCef=False),
+                           dict(runtimeImages=proof.CORE + ["libvk_swiftshader.so"]),
+                           dict(traffic=row["traffic"] | {"rxBytes": 1}), dict(traffic=None),
+                           dict(unsafeSwitches=["--no-sandbox"]), dict(unsafeOption=role != "storage"),
+                           dict(serviceSandbox="none"), dict(privateUser=role == "browser"),
+                           dict(threads=row["threads"] | {"stable": False}), dict(inheritedInternal=True)):
+                with self.subTest(role=role, keys=change.keys()), self.assertRaises(ValueError):
+                    proof.row_policy(row | change, role, False)
+
+    @patch.object(proof.time, "sleep")
+    def test_deferred_renderer_may_arrive_but_no_replacements(self, _sleep):
+        complete = {i: (i*3, 2, "S") for i in range(3, 16)}
+        pending = dict(complete)
+        del pending[15]
+        data = {}
+        proof.await_tree(iter([pending, complete, complete]).__next__, data)
+        rows = [dict(pid=i, start=i*3, parent=2) for i in complete]
+        proof.startup_tree(data, rows)
+        self.assertEqual(data["startupCounts"], [12, 13])
+        for replacement in [(900, 2, "S"), (9, 3, "S"), (9, 2, "Z")]:
+            with self.assertRaises(ValueError):
+                proof.await_tree(iter([pending, complete | {3: replacement}]).__next__, {})
+        with self.assertRaises(ValueError):
+            proof.startup_tree(data, rows[1:])
+        with self.assertRaises(ValueError):
+            proof.startup_tree(data | dict(startupCounts=[12, 11, 13]), rows)
+
+    def test_first_frame_needs_its_own_work_and_completed_retirement(self):
+        driver = {"libgallium-25.2.8.so": "g", "libEGL_mesa.so.0.0.0": "e"}
+        snap = dict(driverImages=driver, verifiedServicePeers=["gpu-process", "network"],
+                    blockers=["zygote:seccomp"], gaps=[], zygoteRetired=True, drm={"engine_ns": 10})
+        data = dict(exit=0, handshake=True, unchanged=True, remainingBeforeCleanup=0,
+                    remainingAfterCleanup=0, exitBeforeCleanup=0, forcedCleanup=False,
+                    documentReleased=False, releaseEligible=False, seatClosed=True, windowClosed=True,
+                    nativeFrame={"sha256": "a"}, frameSha256="a", engineDeltaNs=3,
+                    events=["closed", "shutdown"], samples=[snap] * 3, driver=driver,
+                    before=snap | dict(blockers=["zygote:seccomp", "zygote:sys-admin"]),
+                    sealed=snap, firstPaint=snap | dict(drm={"engine_ns": 12}),
+                    firstFrameDeltaNs=2, frameOrder=[1, 2, 3, 4, 5])
+        matrix.check(data)
+        for change in (dict(firstFrameDeltaNs=0), dict(firstFrameDeltaNs=3),
+                       dict(frameOrder=[1, 2, 3, 5, 4]), dict(frameOrder=[1, 2, 3, 3, 4]),
+                       dict(firstPaint=snap), dict(sealed=snap | dict(zygoteRetired=False)),
+                       dict(firstPaint=data["before"])):
+            with self.assertRaises(ValueError):
+                matrix.check(deepcopy(data) | change)

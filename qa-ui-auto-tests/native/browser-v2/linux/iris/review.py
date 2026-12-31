@@ -10,11 +10,10 @@ import sys
 
 import matrix
 sys.path.insert(0, str(matrix.ROOT / "owner"))
-import broker_scope
+import role_proof
 import fixed_zygote
 import linux_graphics
 import sandbox_observer as sandbox
-import service_view
 import zygote_scope
 from sandbox_observer import require
 
@@ -23,7 +22,7 @@ PROFILES = {"x11": {"Xvfb"}, "xwayland": {"Xvfb", "weston", "Xwayland"}, "waylan
 TAIL = ["view-size 800 500", "blank", "paint 832 500", "heartbeat", "paint 800 500", "heartbeat",
         "paint 832 500", "heartbeat", "closed", "shutdown"]
 START = ["launch gpu", "launch network", "launch zygote", "launch storage", "created", "loaded-blank",
-         "launch renderer", "launch renderer", "launch renderer"]
+         "launch renderer", "launch renderer", "launch renderer", "paint-held"]
 
 
 def signed_tree(proof):
@@ -52,7 +51,7 @@ def review(report, mode, index, source, tree):
     events = report["events"]
     require(events[0] == "bootstrap " + report["version"] and events[-len(TAIL):] == TAIL
             and Counter(events[1:-len(TAIL)]) == Counter(START)
-            and events.index("created") < events.index("loaded-blank"), "incomplete events")
+            and events.index("created") < events.index("loaded-blank") < events.index("paint-held"), "incomplete events")
     frame, seat = report["nativeFrame"], report["seat"]
     display = "GdkWaylandDisplay" if mode == "wayland" else "GdkX11Display"
     require(frame["display"] == display and frame["backend"] == seat["backend"] == mode
@@ -60,12 +59,13 @@ def review(report, mode, index, source, tree):
             and frame["afterPaint"] >= 0 and (frame["width"], frame["height"]) == (800, 500)
             and report["whitePixels"] == 400000 and frame["sha256"] == WHITE, "wrong frame or display")
     before = report["before"]
+    role_proof.startup_tree(report, before["roles"])
     floor = report["baselineFilters"]
     browser, = [r for r in before["roles"] if r["role"] == "browser"]
     pid = browser["pid"]
     original = fixed_zygote.generation(zygote_scope.family(before, pid, floor))
     points = []
-    for sample in [before, *report["samples"]]:
+    for sample in [before, report["sealed"], report["firstPaint"], *report["samples"]]:
         rows = sample["roles"]
         after = sample is not before
         require(len(rows) == sample["processCount"] == 13 and not sample["gaps"]
@@ -75,26 +75,21 @@ def review(report, mode, index, source, tree):
                 "changed tree or lost veto")
         if after:
             fixed_zygote.retired(sample, pid, floor, original)
-        identities = set()
-        for role in broker_scope.SERVICES:
-            guard, inner = service_view.chain(rows, role, pid, floor, hardware=True)
-            service, broker = broker_scope.pair(rows, role, pid, floor, guarded=True, hardware=True)
-            service_view.clean(broker, floor)
-            require(service is inner and min(broker["filters"], inner["filters"]) >= floor + 2,
-                    "missing service isolation")
-            identities.update((guard["pid"], broker["pid"]))
-        require(identities == {row["pid"] for row in rows if row["role"] == "unknown"},
-                "unaccounted raw roles")
+        require(role_proof.resolve(sample, pid, floor, not after) == sample["verifiedRoles"]
+                == before["verifiedRoles"], "incomplete or changed role evidence")
         gpu, = [row for row in rows if row["role"] == "gpu-process"]
         point = linux_graphics.Graphics(**sample["drm"])
         require((point.pid, point.start) == (gpu["pid"], gpu["start"])
                 and sorted(sample["localProc"]) == ["gpu-process", "network"], "wrong DRM owner")
         points.append(point)
-    delta = work(points)
+    require(points[1].continues(points[0]) and points[2].continues(points[1]),
+            "GPU changed before first frame")
+    delta = work(points[2:])
     require(delta == report["engineDeltaNs"], "incorrect render delta")
     return dict(mode=mode, attempt=index, browserStart=browser["start"], client=points[0].client,
                 serverStart=seat["peers"]["Xvfb"]["start"], countersNs=[p.engine_ns for p in points],
-                measuredNs=delta, elapsedMs=report["elapsedMs"], ordinaryVeto=report["samples"][-1]["blockers"])
+                firstFrameNs=report["firstFrameDeltaNs"], measuredNs=delta,
+                elapsedMs=report["elapsedMs"], ordinaryVeto=report["samples"][-1]["blockers"])
 
 
 def audit(folder, proof, source):

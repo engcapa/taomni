@@ -27,6 +27,7 @@ PCI = Path("/sys/devices/pci0000:00/0000:00:02.0")
 MODULES = {
     "linux": "sandbox_observer control_channels mapped_system thread_evidence role_namespaces offline_traffic service_scope",
     "surface": "blank_peer linux_graphics",
+    "linux/iris": "role_proof",
     "owner": "zygote_scope service_view broker_scope fixed_zygote broker_peer",
 }
 MODES = ("x11", "xwayland", "wayland")
@@ -85,13 +86,21 @@ def check(report):
             and report["nativeFrame"]["sha256"] == report["frameSha256"] and report["engineDeltaNs"] > 0
             and report["events"][-2:] == ["closed", "shutdown"] and len(report["samples"]) == 3,
             "missing work, frame or exit")
-    for sample in [report["before"], *report["samples"]]:
+    order = report["frameOrder"]
+    require(isinstance(order, list) and len(order) == 5 and all(type(t) is int and t > 0 for t in order)
+            and all(b > a for a, b in zip(order, order[1:])), "premature frame")
+    protected = [report["sealed"], report["firstPaint"], *report["samples"]]
+    require(type(report["firstFrameDeltaNs"]) is int and report["firstFrameDeltaNs"] > 0
+            and report["firstFrameDeltaNs"] ==
+            report["firstPaint"]["drm"]["engine_ns"] - report["sealed"]["drm"]["engine_ns"],
+            "no new first-frame work")
+    for sample in [report["before"], *protected]:
         for name in ("libgallium-25.2.8.so", "libEGL_mesa.so.0.0.0"):
             require(sample["driverImages"][name] == report["driver"][name], "driver changed")
         require(sample["verifiedServicePeers"] == ["gpu-process", "network"] and not sample["gaps"]
                 and "zygote:seccomp" in sample["blockers"], "missing role checks")
     require("zygote:sys-admin" in report["before"]["blockers"]
-            and all(s["zygoteRetired"] and "zygote:sys-admin" not in s["blockers"] for s in report["samples"]),
+            and all(s["zygoteRetired"] is True and "zygote:sys-admin" not in s["blockers"] for s in protected),
             "incomplete retirement")
 
 
