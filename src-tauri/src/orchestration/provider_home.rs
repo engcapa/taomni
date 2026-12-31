@@ -36,7 +36,10 @@ fn file_identity(path: &Path) -> Result<FileIdentity, OrchestrationError> {
 }
 
 #[derive(Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 struct HomeBinding {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    location: Option<location::Location>,
     generation: String,
     provider: String,
     program: PathBuf,
@@ -138,6 +141,12 @@ fn login_seed(
 #[path = "provider_home_read.rs"]
 mod snapshot;
 use snapshot::{read_binding, read_seed};
+#[path = "provider_home_location.rs"]
+mod location;
+use location::{BoundHome, Directories};
+#[path = "provider_home_retire.rs"]
+mod retire;
+pub(super) use retire::remove_terminal_home;
 
 pub(super) struct SignedLogin {
     pub login: super::billing_admission::Login,
@@ -262,20 +271,23 @@ pub(super) fn current_billing_identity(
     if !valid_dispatch_id(dispatch) {
         return Err(unavailable());
     }
-    let dir = profile.join("provider-bindings");
-    let path = dir.join(format!("{dispatch}.json"));
-    match path.symlink_metadata() {
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(None),
-        Ok(_) => {}
-        Err(_) => return Err(unavailable()),
+    let path = profile
+        .join("provider-bindings")
+        .join(format!("{dispatch}.json"));
+    if !location::exists(&path)? {
+        return if location::exists(&profile.join("provider-homes").join(dispatch))? {
+            Err(missing_context())
+        } else {
+            Ok(None)
+        };
     }
-    private_directory(&dir)?;
-    let active = read_binding(&path)?;
-    if active.billing.is_none() {
-        return Ok(None);
-    }
+    let bound = BoundHome::load(profile, dispatch).map_err(|_| missing_context())?;
+    let active = &bound.owner;
     if active.provider != provider || active.generation != generation {
         return Err(missing_context());
+    }
+    if active.billing.is_none() {
+        return Ok(None);
     }
     let (path, revision) =
         login_seed(profile, provider, active.login_slot.as_deref())?.ok_or_else(missing_context)?;
@@ -299,7 +311,8 @@ pub(super) fn current_billing_identity(
     } else {
         verify_home_credential(&homes.join(dispatch), provider, &bytes)?;
     }
-    Ok(active.billing)
+    bound.check().map_err(|_| missing_context())?;
+    Ok(bound.owner.billing)
 }
 
 #[cfg(test)]
@@ -366,7 +379,8 @@ pub(super) fn prepare_bound(
     let billing = verified.map(|(identity, _)| identity);
     super::billing_admission::verify_launch(ctx.dispatch, billing.as_ref())?;
     let tree = ctx.worktree.symlink_metadata().map_err(|_| unavailable())?;
-    let expected = HomeBinding {
+    let mut expected = HomeBinding {
+        location: None,
         generation: ctx.generation.into(),
         provider: ctx.provider.into(),
         program: ctx.program.into(),
@@ -392,11 +406,9 @@ pub(super) fn prepare_bound(
         // Context missing is distinct from a fresh launch. A lost HOME or a
         // changed executable, login identity, worktree or network policy must
         // never create a different session under a previous native session ID.
-        for path in [&homes, &bindings, &home] {
-            private_directory(path).map_err(|_| missing_context())?;
-        }
-        let actual = read_binding(&binding).map_err(|_| missing_context())?;
-        if actual != expected {
+        let bound = BoundHome::load(ctx.profile, ctx.dispatch).map_err(|_| missing_context())?;
+        expected.location = bound.owner.location.clone();
+        if bound.owner != expected {
             return Err(missing_context());
         }
         if broker && ctx.provider == "codex" {
@@ -409,11 +421,12 @@ pub(super) fn prepare_bound(
                 credential.as_ref().ok_or_else(missing_context)?,
             )?;
         }
+        bound.check().map_err(|_| missing_context())?;
         return Ok(home);
     }
     ensure_private_directory(&homes)?;
     ensure_private_directory(&bindings)?;
-    if binding.symlink_metadata().is_ok() {
+    if location::exists(&binding)? {
         return Err(unavailable());
     }
     // Do not reuse a path from a previous generation, even if it is empty.
@@ -421,8 +434,10 @@ pub(super) fn prepare_bound(
         .mode(0o700)
         .create(&home)
         .map_err(|_| unavailable())?;
+    let dirs = Directories::open(ctx.profile, ctx.dispatch)?;
+    expected.location = Some(dirs.location());
     let initialized = (|| {
-        private_directory(&home)?;
+        dirs.check()?;
         if broker && ctx.provider == "codex" {
             // CODEX_HOME must already exist. Never seed auth.json for the broker.
             ensure_private_directory(&home.join(".codex"))?;
@@ -437,99 +452,22 @@ pub(super) fn prepare_bound(
         if encoded.len() > snapshot::MAX_BINDING_BYTES {
             return Err(unavailable());
         }
-        write_private_file(&binding, &encoded)
+        dirs.publish(&encoded)
     })();
     if initialized.is_err() {
         // The directory was created by this invocation, before any process was
         // started. Existing identities and other attempts must remain intact.
-        let _ = std::fs::remove_dir_all(&home);
+        if dirs.check().is_ok() {
+            let _ = std::fs::remove_dir_all(&home);
+        }
         return initialized.map(|()| home);
     }
     Ok(home)
 }
 
-/// Only call after a terminal process-exit proof: a hibernated or unverified
-/// actor still owns its context. No user-supplied path is accepted.
-pub(super) fn remove_terminal_home(
-    profile: &Path,
-    dispatch: &str,
-) -> Result<Vec<PathBuf>, OrchestrationError> {
-    let mut archived = Vec::new();
-    if !valid_dispatch_id(dispatch) {
-        return Err(unavailable());
-    }
-    let homes = profile.join("provider-homes");
-    let bindings = profile.join("provider-bindings");
-    let home = homes.join(dispatch);
-    let binding = bindings.join(format!("{dispatch}.json"));
-    if home.symlink_metadata().is_ok() {
-        private_directory(&homes)?;
-        private_directory(&home)?;
-        // Only the provider-specific transcript directories are retained for
-        // opt-in usage reconciliation. Never keep the writable HOME as a
-        // resumable context, or copy the known credential/config directories.
-        if binding.symlink_metadata().is_ok() {
-            private_directory(&bindings)?;
-            let owner = read_binding(&binding)?;
-            // Do not let a transcript collision or an unavailable archive
-            // keep the known credential copy around. Never follow a replaced
-            // credential parent outside this dispatch.
-            if let Some((dir, name)) = credential_target(&owner.provider) {
-                let parent = home.join(dir);
-                match parent.symlink_metadata() {
-                    Ok(meta)
-                        if meta.is_dir()
-                            && parent.canonicalize().map_err(|_| unavailable())? == parent =>
-                    {
-                        match std::fs::remove_file(parent.join(name)) {
-                            Ok(()) => {}
-                            Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
-                            Err(_) => return Err(unavailable()),
-                        }
-                    }
-                    Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
-                    _ => return Err(unavailable()),
-                }
-            }
-            let paths: &[(&str, &str)] = match owner.provider.as_str() {
-                "claude-code" => &[(".claude/projects", "projects")],
-                "codex" => &[
-                    (".codex/sessions", "sessions"),
-                    (".codex/archived_sessions", "archived_sessions"),
-                ],
-                _ => &[],
-            };
-            for (relative, name) in paths {
-                let source = home.join(relative);
-                match source.symlink_metadata() {
-                    Err(e) if e.kind() == std::io::ErrorKind::NotFound => continue,
-                    Ok(m)
-                        if m.is_dir()
-                            && source.canonicalize().map_err(|_| unavailable())? == source => {}
-                    _ => return Err(unavailable()),
-                }
-                let archive_root = profile.join("provider-history");
-                ensure_private_directory(&archive_root)?;
-                let archive = archive_root.join(dispatch);
-                ensure_private_directory(&archive)?;
-                let target = archive.join(name);
-                if target.symlink_metadata().is_ok() {
-                    return Err(unavailable());
-                }
-                // Rename preserves file identity and thus existing scan cursors.
-                std::fs::rename(source, &target).map_err(|_| unavailable())?;
-                archived.push(target);
-            }
-        }
-        std::fs::remove_dir_all(&home).map_err(|_| unavailable())?;
-    }
-    if binding.symlink_metadata().is_ok() {
-        private_directory(&bindings)?;
-        private_file(&binding)?;
-        std::fs::remove_file(&binding).map_err(|_| unavailable())?;
-    }
-    Ok(archived)
-}
+#[cfg(test)]
+#[path = "provider_home_ownership_tests.rs"]
+mod ownership;
 
 #[cfg(test)]
 mod tests {

@@ -415,6 +415,11 @@ verification:
     method: manual
     reason: Review retained screenshot in current window and theme.
   native:
+  - check: Match the original managed dispatch and its HOME before any reuse or retirement
+    method: external
+    reason: On the matching isolated Linux release, replace the directory or either private parent between turns. Repeat
+      with a legacy binding without a directory identity, a missing binding and a second dispatch. Verify that no substitute
+      is resumed, removed or silently adopted. Use a fresh approved dispatch to recover. Preserve the original data.
   - check: Original Linux provider HOME must still belong to the dispatch
     method: external
     reason: Use a disposable managed launch and original binding. Resume the same session with an unchanged private file. Exchange that file or exceed 65536 bytes and confirm no process starts and the old context is retained. After proven process exit, check that a rejected binding cannot redirect or remove a different HOME. Retain only redacted outcome, build and lifecycle evidence.

@@ -551,6 +551,11 @@ verification:
     reason: Verify English and Simplified Chinese, light and dark themes, font-size endpoints and narrow settings windows.
       Check that labels, original currency, the USD settlement and the held amount remain distinct, with usable focus indicators.
   native:
+  - check: Require the original dispatch HOME at account attribution
+    method: external
+    reason: Retain the same login and billing revision. Swap two disposable HOME directories, then exchange the matching
+      binding files as well. Neither exchange may transfer payment attribution. Verify the original pair independently.
+      Record no credential contents, account identifiers or private paths.
   - check: Account evidence requires one stable active binding and login revision
     method: external
     reason: On the matching Linux build change the binding or replace an equal-length credential during a read. No turn may be attributed using a partial or changed snapshot. Include empty, exactly 1 MiB and longer seed files. A size check alone must never validate an unsigned login. Do not collect file contents.

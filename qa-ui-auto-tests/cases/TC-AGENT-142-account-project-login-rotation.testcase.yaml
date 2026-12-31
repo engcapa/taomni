@@ -754,6 +754,11 @@ verification:
       byte-safe private references, high precision original currency amounts, keyboard order, visible focus, pending cancellation,
       IME and Vault transitions. Verify that non-Linux native windows retain only supported scopes.
   native:
+  - check: Verify both Codex transcript destinations before retirement
+    method: external
+    reason: With real terminal exit proof in a disposable Linux profile, occupy the second archive destination. Both
+      transcript sources must remain and the authorized dispatch credential copy must be gone. The operator seed, other
+      logins and existing history must survive. Check that a fresh review after resolving the collision preserves both logs.
   - check: Recheck the scheduled login and original dispatch while the files are changing
     method: external
     reason: On Linux exercise the accepted original pair, rotate the login before publication and restore the authorized pair for an independent retry. Verify no replacement receives the prior dispatch or charges. Cover binding growth above 64 KiB, refusal of links and private ownership changes without recording credential values.
