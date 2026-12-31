@@ -499,6 +499,8 @@ export async function invokeOrchestration<T>(cmd: string, args: Record<string, u
           modelCount: 4,
           proxyMode,
           directMode: proxyMode === "direct",
+          remoteFetched: !!endpointUrl,
+          preservedTrustedTable: false,
         },
       } as unknown as T;
     }

@@ -37,6 +37,7 @@ import { artifactEN, artifactZHCN } from "./orchestrationArtifacts";
 import { directoryEN, directoryZHCN } from "./orchestrationDirectory";
 import { ptyEN, ptyZHCN } from "./orchestrationPty";
 
+import { pricingEN, pricingZHCN } from "./orchestrationPricing";
 import { handoffEN, handoffZHCN } from "./orchestrationHandoff";
 
 export const automationEN = {
@@ -51,6 +52,7 @@ export const automationEN = {
   phoneWithdraw: "Withdraw phone invitation",
   phoneWithdrawn: "Phone invitation withdrawn.",
   ...handoffEN,
+  ...pricingEN,
   ...limitEN,
   ...loginSeriesEN,
   ...devProfilesEN,
@@ -381,6 +383,7 @@ export const automationZHCN = {
   phoneWithdraw: "撤回手机接续邀请",
   phoneWithdrawn: "已撤回手机接续邀请。",
   ...handoffZHCN,
+  ...pricingZHCN,
   ...limitZHCN,
   ...loginSeriesZHCN,
   ...devProfilesZHCN,

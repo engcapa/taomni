@@ -1,4 +1,5 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { useVaultStore as vault } from "./vaultStore";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { useOrchestrationStore as fleet } from "./orchestrationStore";
 import { usageSummaryFixture } from "../stubs/commands/orchestrationUsage";
 
@@ -13,16 +14,23 @@ function deferred<T>() {
 
 beforeEach(() => {
   fleet.setState(fleet.getInitialState(), true);
-  fleet.setState({ connected: true, generation: "profile-1" });
+  vault.setState({ ...vault.getInitialState(), state: "unlocked" }, true);
+  fleet.setState({ connected: true, generation: "profile-1", windowLabel: "main", subscriptionId: "sub",
+    settingsOpen: true, capabilities: ["usage-ledger"] });
   invoke.mockReset();
 });
+
+afterEach(() => vault.setState(vault.getInitialState(), true));
 
 describe("pricing refresh response ownership", () => {
   it("does not publish an older route's delayed error after a newer refresh", async () => {
     const old = deferred<unknown>();
     invoke
       .mockReturnValueOnce(old.promise)
-      .mockResolvedValueOnce({ ok: true, result: {} })
+      .mockImplementationOnce(async (_, { request }) => ({
+        ok: true, requestId: request.requestId, result: { proxyMode: "direct", directMode: true,
+          modelCount: 1, pricingVersion: "table", remoteFetched: false, preservedTrustedTable: false },
+      }))
       .mockResolvedValueOnce({ ok: true, result: usageSummaryFixture({}) });
     const previous = fleet.getState().refreshUsagePricing({
       proxyMode: "direct", endpointUrl: "https://old.example.test/prices",

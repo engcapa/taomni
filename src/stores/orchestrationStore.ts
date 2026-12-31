@@ -7,6 +7,7 @@ import {
   clearPrivateUsage, invalidateUsageRequests, usageSummaryActions, type UsageSummaryActions,
 } from "./usageSummaryActions";
 import type { UsageScanState } from "../lib/orchestration/usageImport";
+import { usagePricingActions, type UsagePricingActions } from "./usagePricingActions";
 import { usageImportActions, type UsageImportActions } from "./usageImportActions";
 /**
  * Zustand store for Taomni Agent Orchestration Platform (Fleet Feed, Diff Review, Usage).
@@ -49,7 +50,7 @@ export interface DiffAnnotation {
   originalSnippet?: string | null;
 }
 
-export interface OrchestrationUiState extends UsageImportActions, UsageSummaryActions, SlotLimitActions {
+export interface OrchestrationUiState extends UsagePricingActions, UsageImportActions, UsageSummaryActions, SlotLimitActions {
   usageScan: UsageScanState | null;
   syncedAt: number | null;
   capabilities: string[];
@@ -734,5 +735,6 @@ export const useOrchestrationStore = create<OrchestrationUiState>((set, get, api
   },
 
   ...usageSummaryActions(set, get),
+  ...usagePricingActions(set, get, api.subscribe),
   ...usageImportActions(set, get, api.subscribe),
 }));

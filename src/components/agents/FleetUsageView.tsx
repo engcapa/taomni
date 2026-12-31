@@ -2,7 +2,9 @@ import { FleetMessagesCoverage } from "./FleetMessagesCoverage";
 import { FleetCostReport } from "./FleetCostReport";
 import { FleetUsageRange } from "./FleetUsageRange";
 import { ledgerWeek } from "../../lib/orchestration/usageCalendar";
-import { useEffect, useState } from "react";
+import { useEffect } from "react";
+import { mayRefreshPricing } from "../../stores/usagePricingActions";
+import { PricingNotice } from "./FleetPricingRoute";
 import { FleetSubscriptionBalance } from "./FleetSubscriptionBalance";
 import { FleetBillingImport } from "./FleetBillingImport";
 import { observedWeek, usageTokens } from "./usageTokens";
@@ -30,17 +32,18 @@ export function FleetUsageView({ tasks }: FleetUsageViewProps) {
   const usageSource = useOrchestrationStore((s) => s.usageSource);
   const attributionEpoch = useOrchestrationStore((s) => s.usageAttributionEpoch);
   const failed = useOrchestrationStore((s) => s.usageFailed);
-  const [pricingBusy, setPricingBusy] = useState(false);
+  const pricingBusy = useOrchestrationStore((s) => s.pricingStatus === "pending");
+  const pricingRevision = useOrchestrationStore((s) => s.pricingRevision);
+  const pricingAllowed = useOrchestrationStore(mayRefreshPricing);
   const usageLoading = useOrchestrationStore((s) => s.usageLoading);
   const fetchUsageSummary = useOrchestrationStore((s) => s.fetchUsageSummary);
   const refreshUsagePricing = useOrchestrationStore((s) => s.refreshUsagePricing);
   const hasLedgerCapability = capabilities.includes("usage-ledger");
   const reviewEpoch = capabilities.includes("usage.calendar") && capabilities.includes("usage.dispatchAttribution")
     && main && !locked ? epoch : null;
-  async function updatePrices() {
-    if (pricingBusy || !connected || usageLoading) return;
-    setPricingBusy(true);
-    try { await refreshUsagePricing(); } finally { setPricingBusy(false); }
+  function updatePrices() {
+    if (pricingBusy || !pricingAllowed || usageLoading) return;
+    void refreshUsagePricing(undefined, pricingRevision);
   }
 
   useEffect(() => {
@@ -148,7 +151,7 @@ export function FleetUsageView({ tasks }: FleetUsageViewProps) {
           </select>
           <Button
             data-testid="usage-pricing-refresh"
-            disabled={!connected || usageLoading}
+            disabled={!pricingAllowed || usageLoading}
             busy={pricingBusy} onClick={() => void updatePrices()}
             className="inline-flex items-center gap-1 px-2 py-1 text-ui-small"
           >
@@ -178,7 +181,7 @@ export function FleetUsageView({ tasks }: FleetUsageViewProps) {
           </span>
           <Button
             data-testid="usage-pricing-retry"
-            disabled={!connected || usageLoading}
+            disabled={!pricingAllowed || usageLoading}
             busy={pricingBusy} onClick={() => void updatePrices()}
             className="px-2 py-0.5 text-ui-small"
           >
@@ -187,6 +190,7 @@ export function FleetUsageView({ tasks }: FleetUsageViewProps) {
         </div>
       )}
 
+      {pricingAllowed && <PricingNotice />}
       {failed && useLedger && <div role="alert" className="flex flex-wrap items-center gap-2 text-ui-small">
         <span data-testid="usage-calendar-error">{t("orchestration.usageRangeError")}</span>
         <Button data-testid="usage-calendar-retry" disabled={!connected} busy={usageLoading}

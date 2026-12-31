@@ -92,6 +92,30 @@ steps:
     name: value
     equals: /tmp/qa-authorized-logs
 - assert_no_runtime_errors: null
+- assert_not_visible: '[data-testid="fleet-settings-pricing-endpoint"]'
+- assert_not_visible: '[data-testid="fleet-settings-pricing-proxy-url"]'
+- select_option:
+    selector: '[data-testid="fleet-settings-pricing-route"]'
+    value: custom
+- assert_attribute:
+    selector: '[data-testid="fleet-settings-pricing-proxy-url"]'
+    name: value
+    equals: ''
+- assert_attribute:
+    selector: '[data-testid="fleet-settings-pricing-endpoint"]'
+    name: value
+    equals: ''
+- fill:
+    selector: '[data-testid="fleet-settings-pricing-proxy-url"]'
+    value: http://127.0.0.1:7890/?example
+- assert_disabled: '[data-testid="fleet-settings-pricing-refresh"]'
+- select_option:
+    selector: '[data-testid="fleet-settings-pricing-route"]'
+    value: settings
+- fill:
+    selector: '[data-testid="fleet-settings-pricing-endpoint"]'
+    value: https://pricing.example.invalid/fixture.json#example
+- assert_disabled: '[data-testid="fleet-settings-pricing-refresh"]'
 - fill:
     selector: '[data-testid="fleet-settings-pricing-endpoint"]'
     value: https://pricing.example.invalid/fixture.json
@@ -273,97 +297,121 @@ verification:
     - step: 44
       expectation: Reopening does not cause a renderer or promise error.
     results: [39, 42, 43, 44]
+  - id: R9
+    requirement: Reopen on the saved Core route with no browser draft. Require plain service addresses before an explicit change.
+    ui_standard: [UI-SEL-01, UI-INP-01, UI-BTN-01]
+    actions: [40, 47, 50, 52, 53]
+    checkpoints:
+    - step: 45
+      expectation: Reusing the saved route does not request an endpoint.
+    - step: 46
+      expectation: The previous custom proxy field is absent.
+    - step: 48
+      expectation: Switching back to custom starts with an empty proxy.
+    - step: 49
+      expectation: There is no retained endpoint draft.
+    - step: 51
+      expectation: A proxy query prevents submission.
+    - step: 54
+      expectation: An endpoint fragment prevents submission.
+    results: [45, 46, 48, 49, 51, 54]
   - id: R5
     requirement: An explicitly cleared pricing endpoint remains blank and refresh is available again; returning to the ledger retains the selected source and its rows. Rust tests cover immutable price windows, persisted route generations and live authority; the store test covers reordered responses.
     ui_standard: [UI-INP-01, UI-BTN-04]
-    actions: [45, 46, 48, 49, 53]
+    actions: [55, 56, 58, 59, 63]
     checkpoints:
-    - step: 47
-      expectation: Refresh finishes after setting an explicit preview endpoint.
-    - step: 50
-      expectation: Refresh finishes after clearing the endpoint.
-    - step: 51
-      expectation: The cleared input remains blank.
-    - step: 52
-      expectation: No renderer or promise error occurred.
-    - step: 54
-      expectation: Dismissing settings returns to the original ledger.
-    - step: 55
-      expectation: The selected source was retained.
-    - step: 56
-      expectation: The retained source's model remains visible.
     - step: 57
+      expectation: Refresh finishes after setting an explicit preview endpoint.
+    - step: 60
+      expectation: Refresh finishes after clearing the endpoint.
+    - step: 61
+      expectation: The cleared input remains blank.
+    - step: 62
+      expectation: No renderer or promise error occurred.
+    - step: 64
+      expectation: Dismissing settings returns to the original ledger.
+    - step: 65
+      expectation: The selected source was retained.
+    - step: 66
+      expectation: The retained source's model remains visible.
+    - step: 67
       expectation: No renderer or promise error occurred after returning.
-    results: [47, 50, 51, 52, 54, 55, 56, 57]
+    results: [57, 60, 61, 62, 64, 65, 66, 67]
   - id: R6
     requirement: Reject malformed billing statements locally and preserve the distinction between preview refusal and successful native reconciliation.
     ui_standard: [UI-INP-01, UI-INP-02, UI-INP-06, UI-INP-07, UI-INP-09, UI-BTN-01, UI-BTN-04]
-    actions: [59, 62, 64, 66]
+    actions: [69, 72, 74, 76]
     checkpoints:
-    - {step: 58, expectation: Empty input cannot start an import.}
-    - {step: 60, expectation: A format warning states the size limit.}
-    - {step: 61, expectation: An invalid envelope stays disabled.}
-    - {step: 63, expectation: A correctly shaped synthetic envelope can be submitted for verification.}
-    - {step: 65, expectation: The preview refuses this statement without simulating settlement.}
-    - {step: 67, expectation: Clearing the input resets the action.}
-    - {step: 68, expectation: No runtime errors.}
-    results: [58, 60, 61, 63, 65, 67, 68]
+    - {step: 68, expectation: Empty input cannot start an import.}
+    - {step: 70, expectation: A format warning states the size limit.}
+    - {step: 71, expectation: An invalid envelope stays disabled.}
+    - {step: 73, expectation: A correctly shaped synthetic envelope can be submitted for verification.}
+    - {step: 75, expectation: The preview refuses this statement without simulating settlement.}
+    - {step: 77, expectation: Clearing the input resets the action.}
+    - {step: 78, expectation: No runtime errors.}
+    results: [68, 70, 71, 73, 75, 77, 78]
   - id: R7
     requirement: Separate preview subscription credits from original net, USD settlement and usage estimates. Replace pages and dismiss the projection.
     ui_standard: [UI-BTN-01, UI-BTN-04, UI-PAT-06, UI-I18N-01]
-    actions: [69, 76, 79, 81]
+    actions: [79, 86, 89, 91]
     checkpoints:
-    - {step: 70, expectation: Credit has source currency and plan.}
-    - {step: 71, expectation: Source net is displayed separately.}
-    - {step: 72, expectation: USD conversion is distinct.}
-    - {step: 73, expectation: No final settlement is claimed.}
-    - {step: 74, expectation: The contractual limit is separate from the actual USD charge.}
-    - {step: 75, expectation: Past violations remain visible after billing corrections.}
-    - {step: 77, expectation: The final page has no next action.}
-    - {step: 78, expectation: Unavailable signature count stays visible.}
-    - {step: 80, expectation: Refresh returns to the first page.}
-    - {step: 82, expectation: Hiding history removes the projection.}
-    - {step: 83, expectation: No runtime errors.}
-    results: [70, 71, 72, 73, 74, 75, 77, 78, 80, 82, 83]
+    - {step: 80, expectation: Credit has source currency and plan.}
+    - {step: 81, expectation: Source net is displayed separately.}
+    - {step: 82, expectation: USD conversion is distinct.}
+    - {step: 83, expectation: No final settlement is claimed.}
+    - {step: 84, expectation: The contractual limit is separate from the actual USD charge.}
+    - {step: 85, expectation: Past violations remain visible after billing corrections.}
+    - {step: 87, expectation: The final page has no next action.}
+    - {step: 88, expectation: Unavailable signature count stays visible.}
+    - {step: 90, expectation: Refresh returns to the first page.}
+    - {step: 92, expectation: Hiding history removes the projection.}
+    - {step: 93, expectation: No runtime errors.}
+    results: [80, 81, 82, 83, 84, 85, 87, 88, 90, 92, 93]
   - id: R8
     requirement: Discard the private draft on leaving Usage and never submit it when returning.
     ui_standard:
     - UI-BTN-01
     actions:
-    - 84
-    - 86
-    - 88
-    results:
-    - 85
-    - 87
-    - 89
-    - 90
-    - 91
-    - 92
-    - 93
     - 94
+    - 96
+    - 98
+    results:
+    - 95
+    - 97
+    - 99
+    - 100
+    - 101
+    - 102
+    - 103
+    - 104
     checkpoints:
-    - step: 85
+    - step: 95
       expectation: The unsubmitted example blocks a competing batch.
-    - step: 87
+    - step: 97
       expectation: The previous input is gone.
-    - step: 89
+    - step: 99
       expectation: Returning presents a new input.
-    - step: 90
+    - step: 100
       expectation: No earlier draft blocks batch entry.
-    - step: 91
+    - step: 101
       expectation: No import is armed.
-    - step: 92
+    - step: 102
       expectation: The last ledger page is absent.
-    - step: 93
+    - step: 103
       expectation: The previous preview is absent.
-    - step: 94
+    - step: 104
       expectation: The renderer has no runtime errors.
   visual:
   - check: Layout, contrast and clipping
     method: manual
     reason: Review retained screenshot in current window and theme; both themes and UI font-size 10/18 endpoints remain separate visual checks.
   native:
+  - check: Protect changes to the active pricing route and receipt
+    method: external
+    reason: With an isolated profile on each target OS, check retirement of the old browser draft and reopening after
+      lock, subscription replacement, permission withdrawal and a delayed price response. Confirm Core reuses the
+      accepted route on a parameterless retry, clears the endpoint only on explicit edit and never retries directly
+      after proxy failure. Review no URL or native diagnostics in UI errors or retained evidence.
   - check: Verify transient withdrawal of the original ledger authority
     method: external
     reason: In the isolated unlocked main window, briefly hide the window, change tabs, replace its subscription

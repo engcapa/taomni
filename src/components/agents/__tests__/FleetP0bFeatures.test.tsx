@@ -364,7 +364,7 @@ describe("Fleet P0b approval transfer, real diff review, usage ledger, and event
         return true;
       }
       if (cmd === "orchestration_subscribe") {
-        return { ...await snapshot(), capabilities: ["run.plan", "run.approve", "p3.controls"] };
+        return { ...await snapshot(), capabilities: ["run.plan", "run.approve", "p3.controls", "usage-ledger"] };
       }
       return invokeOrchestration(cmd, args);
     });
@@ -391,6 +391,7 @@ describe("Fleet P0b approval transfer, real diff review, usage ledger, and event
 
     // R3-15: Usage refresh button sends empty `{}` params so persisted custom route is never clobbered!
     fireEvent.click(screen.getByTestId("fleet-tab-usage"));
+    await waitFor(() => expect(screen.getByTestId("usage-pricing-refresh")).toBeEnabled());
     fireEvent.click(screen.getByTestId("usage-pricing-refresh"));
     await waitFor(() => expect(requests("usage.pricing_refresh")).toEqual([{}]));
 

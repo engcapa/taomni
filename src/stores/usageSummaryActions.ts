@@ -15,12 +15,6 @@ interface UsageState {
 
 export interface UsageSummaryActions extends UsageState {
   fetchUsageSummary: (range?: UsageRange, source?: string) => Promise<UsageSummaryReport | null>;
-  refreshUsagePricing: (opts?: {
-    proxyMode?: "settings" | "custom" | "direct";
-    proxyUrl?: string;
-    endpointUrl?: string;
-    directMode?: boolean;
-  }) => Promise<boolean>;
 }
 
 interface Context extends UsageSummaryActions {
@@ -31,10 +25,8 @@ interface Context extends UsageSummaryActions {
 }
 
 let usageSummaryVersion = 0;
-let pricingRefreshVersion = 0;
 export function invalidateUsageRequests() {
   ++usageSummaryVersion;
-  ++pricingRefreshVersion;
 }
 
 // Legacy totals may be visible while locked. A dispatch breakdown must
@@ -47,7 +39,7 @@ export function clearPrivateUsage(state: UsageState): Partial<UsageState> {
 export function usageSummaryActions(
   set: (change: Partial<UsageState> & { error?: string | null }) => void,
   get: () => Context,
-): Pick<UsageSummaryActions, "fetchUsageSummary" | "refreshUsagePricing"> {
+): Pick<UsageSummaryActions, "fetchUsageSummary"> {
   const unsubscribe = useVaultStore.subscribe((vault, previous) => {
     if (vault.securityEpoch === previous.securityEpoch && !vault.requiresUnlock
       && vault.state !== "locked" && !vault.transitionPending) return;
@@ -97,35 +89,6 @@ export function usageSummaryActions(
       set({ usageSummary: resp.result, usageLoading: false, usageFailed: false,
         usageAttributionEpoch: attribution ? vault.securityEpoch : null });
       return resp.result;
-    },
-
-    refreshUsagePricing: async (opts) => {
-      const state = get();
-      if (!state.connected) return false;
-      const version = ++pricingRefreshVersion;
-      const isCurrent = () => version === pricingRefreshVersion
-        && state.generation === get().generation && get().connected;
-      // A retry with no options keeps the proxy and endpoint stored by Core.
-      const params: Record<string, unknown> = {};
-      if (opts) {
-        const proxyMode = opts.proxyMode ?? (opts.directMode ? "direct" : "settings");
-        params.proxyMode = proxyMode;
-        params.directMode = proxyMode === "direct";
-        if (proxyMode === "custom" && opts.proxyUrl?.trim()) {
-          params.proxyUrl = opts.proxyUrl.trim();
-        }
-        if (opts.endpointUrl !== undefined) {
-          params.endpointUrl = opts.endpointUrl.trim() || null;
-        }
-      }
-      const resp = await orchestrationRequest("usage.pricing_refresh", params);
-      if (!isCurrent()) return false;
-      if (!resp.ok) {
-        set({ error: resp.error?.messageKey ?? "Pricing refresh failed" });
-        return false;
-      }
-      await get().fetchUsageSummary();
-      return isCurrent();
     },
   };
 }
