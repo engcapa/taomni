@@ -121,6 +121,20 @@ async (names, origin, native) => {
   const send = native ? api.invoke.bind(api) : (await import("/src/stubs/tauri-core.ts")).invoke;
   if (typeof send !== "function" || (!native && /\binvokeBrowser\b/.test(String(send)))) return fail(-1);
   const rejected = [];
+  if (native) {
+    // A syntactically valid private page still needs a live signed host.
+    const request = { tabId: "qa/1", identityId: "private", ephemeral: true,
+      hostInstance: "26ed89a3-6170-4c9e-abd7-d299a25875e9", revision: 0,
+      address: "https://example.invalid/" };
+    for (const page of [request, { ...request, windowInstance: request.hostInstance }]) {
+      try {
+        await send("core_browser_page", { request: page });
+        return fail(-1);
+      } catch (error) {
+        if (error !== "LINK_DENIED") return fail(-1);
+      }
+    }
+  }
   for (const name of names) {
     try {
       await send(name, {});

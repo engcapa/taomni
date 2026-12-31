@@ -113,7 +113,7 @@ fn permitted(label: &str, source: &str, module_id: Option<&str>, registered: Opt
     }
 }
 
-fn live(
+pub(super) fn live(
     app: &AppHandle,
     window: &WebviewWindow,
     state: &AppState,

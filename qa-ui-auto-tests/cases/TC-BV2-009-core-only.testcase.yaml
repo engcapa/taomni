@@ -7,7 +7,8 @@ description: >-
   to a clean address. Exercise Tools, the saved website editor, cancellation,
   and missing-module management. Browser checks the preview dispatcher. Windows and Linux
   Native additionally checks the current QA binary, resource locations, process
-  tree, window list and a retained, synthetic private file.
+  tree, window list and a retained, synthetic private file. Require the dedicated
+  page command to deny both a valid request without a module and forged ownership.
 modes: [browser, native]
 native_platforms: [Windows, Linux]
 covers: [F-BROWSER-1, F-WS-1, F1.2, F1.4, F6.2, F6.3, F-Modules-1]

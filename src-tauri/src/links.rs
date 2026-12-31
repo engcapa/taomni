@@ -4,6 +4,7 @@
 mod browser;
 pub(crate) mod detached;
 pub(crate) mod ipc;
+pub(crate) mod page;
 mod reviews;
 use taomni_egress_forwarder::is_reserved_address;
 use url::Url;

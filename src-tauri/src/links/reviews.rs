@@ -102,6 +102,7 @@ impl Ticket {
 
 #[derive(Default)]
 struct State {
+    page_window: Option<uuid::Uuid>,
     pending: HashMap<String, Ticket>,
     used: HashMap<String, Option<Instant>>,
 }
@@ -127,6 +128,11 @@ pub(super) struct WindowLease {
 }
 
 impl WindowLease {
+    pub fn page_window(&self) -> Result<uuid::Uuid, &'static str> {
+        let mut state = self.ledger.0.lock().map_err(|_| DENIED)?;
+        Ok(*state.page_window.get_or_insert_with(uuid::Uuid::new_v4))
+    }
+
     pub fn acquire(table: &mut ResourceTable) -> Self {
         let tab = super::detached::binding(table);
         for (id, _) in table.names() {
