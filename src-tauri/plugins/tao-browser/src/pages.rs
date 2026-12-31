@@ -17,6 +17,7 @@ use taomni_plugin_api::{ErrorCode, RpcError};
 use uuid::Uuid;
 
 mod channel;
+mod contexts;
 #[cfg(test)]
 mod tests;
 
@@ -128,7 +129,8 @@ trait Platform: Send + Sync {
         owner: &Owner,
         destination: &url::Url,
         network: &Network,
-        ephemeral: bool,
+        root_cache: &std::path::Path,
+        identity_cache: Option<&std::path::Path>,
     ) -> io::Result<(Driver, Box<dyn EngineLease>)>;
 }
 
@@ -144,6 +146,7 @@ pub(super) struct Pages {
     generation: Uuid,
     platform: Option<Arc<dyn Platform>>,
     workers: Vec<Worker>,
+    root: Option<Arc<contexts::Root>>,
 }
 
 impl Pages {
@@ -152,6 +155,7 @@ impl Pages {
             generation,
             platform: None,
             workers: Vec::new(),
+            root: None,
         }
     }
 
@@ -206,6 +210,20 @@ impl Pages {
             return Err(denied());
         }
         check()?;
+        let root = match &this.root {
+            Some(root) => root.clone(),
+            None => {
+                let root = contexts::Root::claim(session.store.data_path(), &page.owner)
+                    .map_err(|_| denied())?;
+                this.root = Some(root.clone());
+                root
+            }
+        };
+        if !page.ephemeral {
+            // A fresh profile's default identity was originally in memory.
+            // Persist its ID before associating any engine data with it.
+            session.store.save(&session.settings, || Ok(()))?;
+        }
         let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).map_err(|_| denied())?;
         let port = listener.local_addr().map_err(|_| denied())?.port();
         let proof = Uuid::new_v4();
@@ -215,7 +233,7 @@ impl Pages {
         let handle = thread::Builder::new()
             .name("browser-page".into())
             .spawn(move || {
-                let _ = channel::serve(listener, proof, token, page, platform, &stop);
+                let _ = channel::serve(listener, (proof, token), page, root, platform, &stop);
             })
             .map_err(|_| denied())?;
         this.workers.push(Worker {

@@ -123,6 +123,7 @@ fn pair(
 }
 
 struct Running {
+    context: super::contexts::Context,
     driver: Option<Driver>,
     lease: Box<dyn EngineLease>,
 }
@@ -133,6 +134,8 @@ impl Drop for Running {
             driver.revoke();
             if self.lease.terminate_and_wait().is_ok() {
                 let _ = driver.join_after_exit();
+            } else {
+                self.context.quarantine();
             }
         }
     }
@@ -140,21 +143,28 @@ impl Drop for Running {
 
 pub(super) fn serve(
     listener: TcpListener,
-    proof: Uuid,
-    token: Uuid,
+    secrets: (Uuid, Uuid),
     page: Admission,
+    root: Arc<super::contexts::Root>,
     platform: Arc<dyn Platform>,
     stop: &AtomicBool,
 ) -> io::Result<()> {
     let owner = &page.owner;
     let live = || !stop.load(Ordering::Acquire) && platform.current(owner.generation);
-    let mut socket = pair(listener, proof, token, live)?;
+    let mut socket = pair(listener, secrets.0, secrets.1, live)?;
+    let context = root.context(owner, page.ephemeral)?;
     if !live() {
         return Err(closed());
     }
-    let (driver, lease) =
-        platform.start(owner, &page.destination, &page.network, page.ephemeral)?;
+    let (driver, lease) = platform.start(
+        owner,
+        &page.destination,
+        &page.network,
+        context.root(),
+        context.cache(),
+    )?;
     let mut engine = Running {
+        context,
         driver: Some(driver),
         lease,
     };
@@ -164,7 +174,8 @@ pub(super) fn serve(
     let mut flushing = None;
     loop {
         let now = Instant::now();
-        if !live() || !engine.lease.current() || !ready && now >= until {
+        if !live() || !engine.context.current() || !engine.lease.current() || !ready && now >= until
+        {
             return Err(closed());
         }
         if let Some(deadline) = flushing {

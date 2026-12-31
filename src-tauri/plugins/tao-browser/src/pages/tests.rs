@@ -3,6 +3,58 @@ use crate::Session;
 use std::time::Duration;
 use tungstenite::{Message, client::IntoClientRequest};
 
+#[test]
+fn isolates_cache_paths_and_requires_confirmed_release() {
+    let dir = tempfile::tempdir().unwrap();
+    let session = Session::open(&dir.path().canonicalize().unwrap()).unwrap();
+    let mut owner = serde_json::from_value::<Request>(request(&session))
+        .unwrap()
+        .resolve(&session)
+        .unwrap()
+        .owner;
+    let data = session.store.data_path();
+    let root = contexts::Root::claim(data, &owner).unwrap();
+    assert!(contexts::Root::claim(data, &owner).is_err());
+    let first = root.context(&owner, false).unwrap();
+    let private = root.context(&owner, true).unwrap();
+    assert!(private.cache().is_none());
+    assert_eq!(std::fs::read_dir(private.root()).unwrap().count(), 1);
+    owner.identity = Uuid::new_v4();
+    let second = root.context(&owner, false).unwrap();
+    assert_ne!(first.cache(), second.cache());
+    assert_eq!(first.root(), second.root());
+    let mut stale = owner.clone();
+    stale.generation = Uuid::new_v4();
+    assert!(root.context(&stale, false).is_err());
+    drop((first, private, second, root));
+    let reopened = contexts::Root::claim(data, &owner).unwrap();
+    let context = reopened.context(&owner, true).unwrap();
+    context.quarantine();
+    assert!(reopened.context(&owner, false).is_err());
+    drop((context, reopened));
+    assert!(data.join(".cef-owner").is_file());
+    assert!(contexts::Root::claim(data, &owner).is_err());
+}
+
+#[test]
+fn rejects_substituted_profile_owner_and_preserves_foreign_marker() {
+    let dir = tempfile::tempdir().unwrap();
+    let session = Session::open(&dir.path().canonicalize().unwrap()).unwrap();
+    let owner = serde_json::from_value::<Request>(request(&session))
+        .unwrap()
+        .resolve(&session)
+        .unwrap()
+        .owner;
+    let data = session.store.data_path();
+    let root = contexts::Root::claim(data, &owner).unwrap();
+    let marker = data.join(".cef-owner");
+    std::fs::rename(&marker, data.join("old")).unwrap();
+    std::fs::write(&marker, Uuid::new_v4().to_string()).unwrap();
+    assert!(root.context(&owner, false).is_err());
+    drop(root);
+    assert!(marker.exists());
+}
+
 struct CountStarts(AtomicBool);
 
 impl Platform for CountStarts {
@@ -17,7 +69,8 @@ impl Platform for CountStarts {
         _: &Owner,
         _: &url::Url,
         _: &Network,
-        _: bool,
+        _: &std::path::Path,
+        _: Option<&std::path::Path>,
     ) -> io::Result<(Driver, Box<dyn EngineLease>)> {
         self.0.store(true, Ordering::Release);
         Err(io::ErrorKind::NotConnected.into())

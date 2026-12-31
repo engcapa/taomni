@@ -1,5 +1,5 @@
 //! The SDK holds the profile and writer leases. Only the portable settings
-//! file is eligible for a file snapshot. No engine profile is under this path.
+//! file is eligible for a file snapshot. Engine storage is excluded.
 use crate::profile::Settings;
 use std::{
     fs::{self, File, Metadata},
@@ -47,6 +47,10 @@ fn invalid() -> io::Error {
 pub(crate) struct Store(PathBuf);
 
 impl Store {
+    pub(crate) fn data_path(&self) -> &Path {
+        &self.0
+    }
+
     pub fn open(root: &Path) -> io::Result<(Self, Settings)> {
         let mut path = root.to_owned();
         for part in ["plugins", "tao-browser", "data"] {
