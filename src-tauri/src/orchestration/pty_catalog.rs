@@ -30,7 +30,7 @@ pub(super) fn valid_prompt(s: &str) -> bool {
     let trimmed = s.trim();
     if trimmed.is_empty()||s!=trimmed||s.len()>1024
         ||s.starts_with(['/','!','-','>','@',':','#'])
-        ||s.chars().any(|c| c.is_control() || matches!(c,'\u{2028}'..='\u{202e}' | '\u{2066}'..='\u{2069}' | '\u{200b}'..='\u{200f}' | '\u{feff}')){
+        ||s.chars().any(|c| c.is_control() || matches!(c,'\u{2028}'..='\u{202e}' | '\u{2060}'..='\u{206f}' | '\u{061c}' | '\u{200b}'..='\u{200f}' | '\u{feff}')){
         return false;
     }
     !sensitive(s)
@@ -153,6 +153,7 @@ fn parse(raw: &str) -> Result<Vec<Preset>> {
             || row.worker_sha256 == row.cli_sha256
             || [&row.worker_sha256, &row.cli_sha256].iter().any(|s| {
                 s.len() != 64
+                    || s.bytes().all(|c| c == b'0')
                     || !s
                         .bytes()
                         .all(|c| c.is_ascii_hexdigit() && !c.is_ascii_uppercase())

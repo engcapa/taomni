@@ -61,6 +61,16 @@ export const catalogPins: ReadonlyMap<string, readonly [string, Transport]> = ne
 ]);
 const knownNames = new Map(Array.from(catalogPins, ([id, [name]]) => [name.toLowerCase(), id]));
 
+// Neither a display label nor an unqualified catalog identifier conveys
+// the separate configuration and binding required for a terminal or preview.
+const passiveLabels = new Set([...catalogPins]
+  .filter(([, [, transport]]) => transport === "pty" || transport === "acp_v2")
+  .flatMap(([id, [name]]) => [id, name.toLowerCase()]));
+
+export function isPassiveAgentLabel(value: string) {
+  return passiveLabels.has(value.trim().normalize("NFKC").toLowerCase());
+}
+
 function parseRow(value: unknown): CatalogEntry | undefined {
   if (!value || typeof value !== "object" || Array.isArray(value)) return;
   const { id, name, tier, transport, support, executionBoundary } = value as Record<string, unknown>;
@@ -79,10 +89,9 @@ function parseRow(value: unknown): CatalogEntry | undefined {
 
   // Older Core builds omit executionBoundary. Interpret known protocol levels
   // conservatively and never promote a preview, a PTY label or an unknown peer.
-  const allowed: Boundary = support !== "supported" ? "not_dispatchable"
+  const allowed: Boundary = !pinned || support !== "supported" ? "not_dispatchable"
     : transport === "builtin" ? "local_inspection" : "managed_prerequisites";
   if (executionBoundary !== undefined && executionBoundary !== allowed && executionBoundary !== "not_dispatchable") return;
-  if (executionBoundary === "managed_prerequisites" && !pinned) return;
   const boundary = executionBoundary === "not_dispatchable" ? executionBoundary : allowed;
   return { id, name, tier, transport, support, executionBoundary: boundary, declaredBoundary: executionBoundary !== undefined };
 }

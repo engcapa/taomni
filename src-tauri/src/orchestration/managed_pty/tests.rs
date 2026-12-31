@@ -58,6 +58,8 @@ fn r119_each_of_the_37_pty_catalog_ids_requires_a_distinct_host_selection() {
     assert!(resolve_provider_model("pty:claude-code", None).is_err());
     for change in [
         json!({"id":"acp-v2-preview"}),
+        json!({"workerSha256":"0".repeat(64)}),
+        json!({"cliSha256":"0".repeat(64)}),
         json!({"args":["-x"]}),
         json!({"executable":"../example"}),
         json!({"version":"1\n2"}),
@@ -99,6 +101,8 @@ fn r119_no_unreviewed_mixed_privileged_or_multiline_terminal_input() {
         "x\ry",
         "x\ny",
         "x\u{202e}y",
+        "x\u{061c}y",
+        "x\u{2064}y",
         "Bearer example",
         "sk-proj-opaque",
     ] {

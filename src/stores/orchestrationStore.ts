@@ -304,10 +304,14 @@ export const useOrchestrationStore = create<OrchestrationUiState>((set, get) => 
       || !get().runs.some((r) => r.id === continuationOf.runId && r.createdAtMs === continuationOf.createdAtMs && r.state === "frozen"))) return false;
     const requestedScope = planScope(input, get());
     if (!requestedScope) return false;
-    if (input.delegateBudget) {
+    const epoch = useVaultStore.getState().securityEpoch;
+    const available = () => {
       const vault = useVaultStore.getState();
-      if (vault.state === "locked" || vault.requiresUnlock || vault.transitionPending) return false;
-    }
+      return vault.securityEpoch === epoch && vault.state !== "locked" && !vault.requiresUnlock && !vault.transitionPending;
+    };
+    if ((input.delegateBudget || ptyPeerRef !== undefined) && !available()) return false;
+    const subscription = get().subscriptionId;
+    const currentTerminal = () => !!get().subscriptionId && get().connected && available() && !!planScope(input, get());
     const runResp = await orchestrationRequest<{ runId: string; taskId?: string; continuedFrom?: string }>(atomic ? "run.plan" : "run.create", {
       ...(atomic ? { requestedScope } : {}),
       ...(acpPeerRef ? { acpPeerRef } : {}),
@@ -320,6 +324,7 @@ export const useOrchestrationStore = create<OrchestrationUiState>((set, get) => 
       leadAgent: leadAgent.trim() || "Claude Code",
     });
     if (generation !== get().generation) return false;
+    if (ptyPeerRef !== undefined && (get().subscriptionId !== subscription || !currentTerminal())) return false;
     if (!runResp.ok || !runResp.result?.runId || (continuationOf && (
       runResp.result.continuedFrom !== continuationOf.runId || runResp.result.runId === continuationOf.runId || !runResp.result.taskId))) {
       set({ error: runResp.error?.messageKey ?? "Failed to create run" });
@@ -328,7 +333,7 @@ export const useOrchestrationStore = create<OrchestrationUiState>((set, get) => 
     const runId = runResp.result.runId;
     if (atomic) {
       await get().refresh();
-      if (generation !== get().generation) return false;
+      if (generation !== get().generation || (ptyPeerRef !== undefined && !currentTerminal())) return false;
       set({ compactDetail: true, selectedTaskId: runResp.result.taskId ?? null, page: "feed", filter: "all", searchQuery: "", newRunOpen: false });
       return true;
     }

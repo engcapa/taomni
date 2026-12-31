@@ -6,7 +6,8 @@ import { canPlanDatabase, objectAction, remoteAction, databaseAction, pgStatsAct
 import { canDelegate, validDelegateBudget, type DelegateBudget } from "./delegatePlan";
 import { canPlanPeer, workspaceAvailable, type AcpPeer } from "./acpPeer";
 import { canReviewModel } from "./modelReview";
-import { validPrompt, type PtyPreset } from "./ptyReview";
+import { isPassiveAgentLabel } from "./agentCatalog";
+import { readPtyPresets, validPrompt, type PtyPreset } from "./ptyReview";
 
 export interface RunPlan {
   continuationOf?: { runId: string; createdAtMs: number; generation: string };
@@ -57,6 +58,7 @@ interface Context {
 
 export function planScope(input: RunPlan, context: Context): string[] | null {
   const { leadAgent, acpPeerRef, ptyPeerRef, allowWrite, requestModel } = input;
+  if (isPassiveAgentLabel(leadAgent)) return null;
   if (leadAgent.trim().toLowerCase() === deepSeekAgent.toLowerCase()
     && (leadAgent !== deepSeekAgent || !requestModel || input.continuationOf
       || !safeDeepSeekText(input.objective.trim(), 16384))) return null;
@@ -163,7 +165,7 @@ export function planScope(input: RunPlan, context: Context): string[] | null {
   }
   if (leadAgent.trim().toLowerCase().startsWith("pty:") || ptyPeerRef !== undefined) {
     if (!main || allowWrite || requestModel || optional.length || input.continuationOf
-      || !validPrompt(input.objective) || !ptyPresets.some((p) =>
+      || !validPrompt(input.objective) || !readPtyPresets(ptyPresets).some((p) =>
         "pty:" + p.id === leadAgent && p.peerRef === ptyPeerRef)) return null;
     return [...requested, "pty.review"];
   }

@@ -1,0 +1,137 @@
+id: TC-AGENT-343
+title: Withdraw the whole PTY list when a managed program is presented as a terminal
+description: A conflicting preset removes local terminal review and launch actions. The managed Codex option still has
+  its original meaning. No terminal is started.
+modes:
+- browser
+covers:
+- F-WS-6
+fixtures:
+- reset_db
+tags:
+- p0
+- agents
+- regression
+timeout_sec: 100
+steps:
+- open: ${cfg.app.base_url}/?fleetFixture=pty-review&mismatchedProgram=1
+- vault_first_run: qa-agent-343
+- wait_for: '[data-testid="welcome-panel"]'
+- click: '[data-testid="home-open-agents"]'
+- wait_for: '[data-testid="fleet-task-item-T-141"]'
+- click: '[data-testid="fleet-task-item-T-141"]'
+- wait_for: '[data-testid="fleet-task-detail"]'
+- assert_not_visible: '[data-testid="fleet-pty-review"]'
+- assert_not_visible: '[data-testid="fleet-pty-read"]'
+- assert_not_visible: '[data-testid="fleet-pty-send"]'
+- &id001
+  assert_no_runtime_errors: null
+- click: '[data-testid="agents-dispatch-open"]'
+- wait_for: '[data-testid="fleet-new-run-modal"]'
+- wait_for: '[data-testid="fleet-new-run-agent"]'
+- assert_count:
+    selector: '[data-testid="fleet-new-run-agent"] option[value^="pty:"]'
+    equal: 0
+- select_option:
+    selector: '[data-testid="fleet-new-run-agent"]'
+    value: Codex
+- assert_text:
+    selector: '[data-testid="fleet-new-run-agent"]'
+    contains: Codex
+- assert_not_visible: '[data-testid="fleet-pty-plan"]'
+- assert_disabled: '[data-testid="fleet-new-run-submit"]'
+- press:
+    selector: '[data-testid="fleet-new-run-objective"]'
+    key: Escape
+- assert_not_visible: '[data-testid="fleet-new-run-modal"]'
+- assert_not_visible: '[data-testid="fleet-approve-pty"]'
+- *id001
+verification:
+  review: reviewed
+  requirements:
+  - id: R1
+    requirement: Select an existing terminal task after a main-window subscription with a conflicting managed name.
+    ui_standard: &id002
+    - UI-A11Y-01
+    - UI-KEY-01
+    - UI-PAT-06
+    - UI-BTN-01
+    - UI-SEL-01
+    - UI-DLG-06
+    - UI-FOC-02
+    - UI-I18N-01
+    actions:
+    - 1
+    - 2
+    - 4
+    - 6
+    results:
+    - 3
+    - 5
+    - 7
+    - 8
+    - 9
+    - 10
+    - 11
+    checkpoints:
+    - step: 3
+      expectation: The desktop is ready.
+    - step: 5
+      expectation: Fleet is connected.
+    - step: 7
+      expectation: The selected task detail is visible.
+    - step: 8
+      expectation: The previous terminal review cannot be reused.
+    - step: 9
+      expectation: The rejected projection cannot read a frame.
+    - step: 10
+      expectation: No terminal request is available.
+    - step: 11
+      expectation: The renderer reports no runtime errors.
+  - id: R2
+    requirement: Check that one malformed program removes all PTY choices while a normal managed choice still works.
+    ui_standard: *id002
+    actions:
+    - 12
+    - 16
+    - 20
+    results:
+    - 13
+    - 14
+    - 15
+    - 17
+    - 18
+    - 19
+    - 21
+    - 22
+    - 23
+    checkpoints:
+    - step: 13
+      expectation: A fresh run can still be planned.
+    - step: 14
+      expectation: The built-in selection control remains accessible.
+    - step: 15
+      expectation: Both the original terminal and the conflicting sibling are absent.
+    - step: 17
+      expectation: The managed Codex choice remains available.
+    - step: 18
+      expectation: A protocol adapter never gets the terminal permission.
+    - step: 19
+      expectation: A name alone cannot submit the plan.
+    - step: 21
+      expectation: Escape dismisses the plan without creating a task.
+    - step: 22
+      expectation: No launch approval was created.
+    - step: 23
+      expectation: The renderer reports no runtime errors.
+  visual:
+  - check: Read both languages in light and dark themes with 10 and 18 px text.
+    method: manual
+    reason: Check wrapping, keyboard focus, IME composition and visible status changes in the owning window.
+  native:
+  - check: Check the exact program, digest, subscription, Vault session and permission for every configured ID, including
+      reload and in-flight revocation.
+    method: external
+    reason: Only independent native runs with a real paired CLI can establish program compatibility, execution isolation,
+      cancellation and exit evidence.
+ui_standard: *id002

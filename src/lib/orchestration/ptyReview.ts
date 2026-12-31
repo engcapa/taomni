@@ -1,3 +1,5 @@
+import { catalogPins } from "./agentCatalog";
+
 export interface PtyPreset {
   id: string;
   name: string;
@@ -25,17 +27,20 @@ export function validPrompt(text: string) {
 export function readPtyPresets(rows: unknown): PtyPreset[] {
   if (!Array.isArray(rows) || rows.length > 37) return [];
   const seen = new Set<string>();
+  const bindings = new Set<string>();
   for (const row of rows) {
-    if (!row || Object.keys(row).length !== 4 + Number(row.maxInputs !== undefined)
+    if (!row || typeof row !== "object" || Array.isArray(row)) return [];
+    const pin = catalogPins.get(row.id);
+    if (pin?.[1] !== "pty" || pin[0] !== row.name
+      || Object.keys(row).length !== 4 + Number(row.maxInputs !== undefined)
       + Number(row.viewport !== undefined) + Number(row.captureBytes !== undefined)
       || (row.captureBytes !== undefined && (row.captureBytes !== 65536 || row.viewport !== true))
       || (row.viewport !== undefined && row.viewport !== true)
       || (row.maxInputs !== undefined && (!Number.isInteger(row.maxInputs) || row.maxInputs < 2 || row.maxInputs > 8))
-      || !digest(row.peerRef) || seen.has(row.id)
-      || typeof row.id !== "string" || !/^[a-z0-9][a-z0-9-]{0,63}$/.test(row.id)
-      || typeof row.name !== "string" || !/^[a-zA-Z0-9 ._-]{1,96}$/.test(row.name)
+      || seen.has(row.id) || !digest(row.peerRef) || /^0+$/.test(row.peerRef) || bindings.has(row.peerRef)
       || typeof row.version !== "string" || !/^[a-zA-Z0-9][a-zA-Z0-9.+_-]{0,95}$/.test(row.version)) return [];
     seen.add(row.id);
+    bindings.add(row.peerRef);
   }
   return rows;
 }

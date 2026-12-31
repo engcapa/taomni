@@ -1,6 +1,7 @@
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { getLocale, setLocale } from "../../../lib/i18n";
+import { catalogPins } from "../../../lib/orchestration/agentCatalog";
 import { validDelegateBudget } from "../../../lib/orchestration/delegatePlan";
 import { useOrchestrationStore as fleet } from "../../../stores/orchestrationStore";
 import { useVaultStore as vault } from "../../../stores/vaultStore";
@@ -166,16 +167,18 @@ it("guards programmatic submissions and refuses a cross-run or partial approval 
 });
 
 it("keeps the preset selector keyboard-accessible when many agents are configured", () => {
-  act(() => fleet.setState({ ptyPresets: Array.from({ length: 12 }, (_, index) => ({
-    name: "Program " + index, version: "1.0", peerRef: index.toString(16).padStart(64, "0"), id: "agent-" + index,
-  })) }));
+  const ptyPresets = [...catalogPins].filter(([, [, transport]]) => transport === "pty").map(([id, [name]], i) => ({
+    id, name, version: "1.0", peerRef: (i + 1).toString(16).padStart(64, "0"),
+  }));
+  expect(ptyPresets).toHaveLength(37);
+  act(() => fleet.setState({ ptyPresets }));
   const agent = control("new-run-agent");
   expect(agent).toHaveAttribute("role", "combobox");
   agent.focus();
   fireEvent.keyDown(agent, { key: "End" });
   expect(agent).toHaveAttribute("aria-expanded", "true");
   fireEvent.keyDown(agent, { key: "Enter" });
-  expect(agent).toHaveAttribute("data-value", "pty:agent-11");
+  expect(agent).toHaveAttribute("data-value", "pty:custom-pty");
   expect(screen.queryByTestId("fleet-request-delegate")).toBeNull();
   expect(control("plan-scope")).toHaveTextContent("pty.review");
 });

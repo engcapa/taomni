@@ -487,7 +487,9 @@ export function subscriptionFixture(
       ...(databaseReview ? { objectPaths, objectFields, objectList: storage, objectSize: storage, objectVerify: storage, sshHealth: health, sshRevision: remote, sshTree, sftpVerify: remote, sftpText, sftpRelease, hbaseFlag: hbase || hbaseFlags, redisHashFlags: hashFlags, redisSetMembers: setMembers, redisPublicScores: publicScores, postgresMetadata: !publicScores && !setMembers && !hashFlags && !hbase && !redis && !counters && !remote && !storage, postgresIndexes: stats || foreignKey || pgIndexes || mysqlIndexes, postgresForeignKey: stats || foreignKey, postgresStats: stats,
         hbaseFlags, oracleMetadata: oracle, sqlserverMetadata: sqlserver, prestoMetadata: presto, trinoMetadata: trino, starrocksMetadata: starrocks, clickhouseMetadata: clickhouse, panweiMetadata: panwei, mariadbMetadata: maria || panwei || clickhouse || starrocks || trino || presto || sqlserver || oracle, mysqlMetadata: maria || mysql || mysqlIndexes, mysqlIndexes: maria || mysqlIndexes,
         redisKeys: redis || counters || hbase, redisFlag: redis || counters || hbase, redisCounters: counters || hbase } : {}),
-      ...(ptyReview ? { ptyPresets: [fixture === "pty-follow" ? multiLine : ptyPreset] } : {}),
+      ...(ptyReview ? { ptyPresets: new URLSearchParams(location.search).has("mismatchedProgram")
+        ? [ptyPreset, { ...ptyPreset, id: "codex", name: "Codex", peerRef: "b".repeat(64) }]
+        : [fixture === "pty-follow" ? multiLine : ptyPreset] } : {}),
       ...(textOnly ? { acpV2Peer: {
         name: linuxWorkspace || linuxText ? "linux-example" : mac ? "wasi-example" : "offline-example", version: "1.0", peerRef: textPeer,
         ...(linuxWorkspace ? { inlineWorkspace: true as const } : {}),

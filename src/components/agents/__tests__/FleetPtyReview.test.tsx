@@ -229,6 +229,39 @@ it("rejects the old prompt after lock, detached ownership or terminal replacemen
   expect(query("review")).toBeNull();
 });
 
+it("removes every terminal action on a mixed catalog and does not expose a partial launch list", async () => {
+  window.history.replaceState({}, "", "/?fleetFixture=pty-review&mismatchedProgram=1");
+  await act(async () => { await fleet.getState().refresh(); });
+  expect(fleet.getState().ptyPresets).toEqual([]);
+  expect(query("review")).toBeNull();
+  fireEvent.click(screen.getByTestId("agents-dispatch-open"));
+  const select = await screen.findByTestId("fleet-new-run-agent");
+  expect(select.querySelector('[value^="pty:"]')).toBeNull();
+  expect(select).toHaveTextContent("Codex");
+  expect(actions()).toHaveLength(0);
+});
+
+it.each(["locked", "transition", "requiresUnlock", "revoked", "epoch", "subscription"])(
+  "rejects a stale PTY plan without selecting its result (%s)", async (reason) => {
+    const first = fleet.getState().selectedTaskId;
+    const run = { projectId: "sample", objective: "public", baseRef: "main", leadAgent: "pty:aider", ptyPeerRef: ptyPreset.peerRef };
+    const late = ["revoked", "epoch", "subscription"].includes(reason);
+    if (reason === "locked") vault.setState({ state: "locked" });
+    if (reason === "transition") vault.setState({ transitionPending: true });
+    if (reason === "requiresUnlock") vault.setState({ requiresUnlock: true });
+    const attempt = vi.fn(async () => {
+      if (reason === "revoked") fleet.setState({ ptyPresets: [] });
+      if (reason === "epoch") vault.setState({ securityEpoch: vault.getState().securityEpoch + 1 });
+      if (reason === "subscription") fleet.setState({ subscriptionId: "next" });
+      return { ok: true, result: { runId: "other", taskId: "wrong" } };
+    });
+    invoke.mockImplementationOnce(attempt);
+    await act(async () => { expect(await fleet.getState().createRunWithTasks(run)).toBe(false); });
+    expect(attempt).toHaveBeenCalledTimes(late ? 1 : 0);
+    expect(fleet.getState().selectedTaskId).toBe(first);
+  },
+);
+
 it("requires a distinct read-only plan, a current preset and explicit permission to launch", async () => {
   fireEvent.click(screen.getByTestId("agents-dispatch-open"));
   await screen.findByTestId("fleet-new-run-modal");
