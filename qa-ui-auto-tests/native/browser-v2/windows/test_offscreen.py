@@ -21,6 +21,7 @@ import review_offscreen
 from startup_policy import NETWORK, observe_comparison, reviewed_switches
 import test_review_lifecycle as archive
 from test_review_lifecycle import observation
+from test_network_stability import access_sample
 
 if sys.platform == "win32":
     from engine import exercise
@@ -65,11 +66,18 @@ class OffscreenChecks(unittest.TestCase):
         record.update(mode=AC_OSR)
         self.assertIn("processes", review_success(record))
         for members in [record["jobTimeline"]["processes"], *(record[k] for k in ("blank", "release", "fixture", "input"))]:
-            members[3].update(lpac=False, packageAccess={
+            members[3].update(lpac=False, directoryAccess=access_sample(), packageAccess={
                 "allApplications": True, "restrictedApplications": True, "lpac": False,
             })
         record["events"].insert(13, {"event": "denied metrics", "ms": 12.5})
         self.assertEqual(review_success(record), [])
+        for phase in ("blank", "release", "fixture", "input"):
+            for key, sample in access_sample().items():
+                for field, value in sample.items():
+                    with self.subTest(phase=phase, key=key, field=field):
+                        broken = deepcopy(record)
+                        broken[phase][3]["directoryAccess"][key][field] = not value
+                        self.assertIn("processes", review_success(broken))
         layered = deepcopy(record)
         layered.update(mode=AC12_OSR)
         self.assertIn("processes", review_success(layered))

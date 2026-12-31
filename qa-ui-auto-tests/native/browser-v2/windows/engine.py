@@ -37,7 +37,7 @@ from loader_install import observes_install_permission
 from network_profile import network_profile
 from runtime_tree import check_tree, inventory, verify_for_launch
 from network_sandbox import authorize_runtime, network_sid, observed_access, profile_observation, seed_profile
-from sandbox_access import token_evidence
+from sandbox_access import directory_access, token_evidence
 from win_process import Job, LocalPipe, close
 
 
@@ -78,6 +78,8 @@ def observe_members(job: Job, runtime: Path, browser_pid: int | None = None,
             token = token_evidence(handle)
             if classification.get("service") == SERVICE and token.get("appContainer"):
                 token["installCapability"] = observes_install_permission(handle)
+                if mode in STANDARD_SIGNED or mode in SDK_OFFSCREEN:
+                    token["directoryAccess"] = directory_access(handle, runtime, cwd)
             result.append({"pid": pid, **classification, "parentPid": parent, "privateSettingsCleared": True,
                            **token, "rssBytes": process.memory_info().rss, "handles": process.num_handles()})
             require(process_status(handle) is None, "exited during CEF census")

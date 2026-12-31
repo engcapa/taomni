@@ -6,7 +6,7 @@ from types import SimpleNamespace
 import unittest
 from unittest.mock import MagicMock, patch
 
-from candidate import VERSION
+from candidate import CLIENT, EXE, VERSION
 from engine_protocol import BOOTSTRAP, check_history, check_sandbox
 from network_stability import check_complete, observe_service
 from probe_modes import SDK_CONTAINER, SDK_DIRECT, SDK_NETWORK, SDK_OSR, SDK_SERVICE, validate_modes
@@ -14,6 +14,15 @@ from service_labels import NETWORK
 
 if sys.platform == "win32":
     from engine import exercise
+
+
+def access_sample():
+    return {
+        **{name: {"read": True, "rx": True, "modify": False}
+           for name in ("installation", EXE, CLIENT, "chrome_elf.dll", "libcef.dll", "startup", "dictionaries")},
+        **{name: {"read": False, "rx": False, "modify": False}
+           for name in ("owner", "profile", "localState")},
+    }
 
 
 def snapshot():
@@ -100,7 +109,7 @@ class NetworkCheckTests(unittest.TestCase):
             if self.record["mode"] == SDK_OSR:
                 gpu.update(angle="d3d11on12")
                 gpu["graphicsModules"].extend(["d3d11on12.dll", "d3d12.dll"])
-            network.update(isolatedStartup=True, lpac=False, packageAccess={
+            network.update(isolatedStartup=True, lpac=False, directoryAccess=access_sample(), packageAccess={
                 "allApplications": True, "restrictedApplications": True, "lpac": False,
             })
             initial = [BOOTSTRAP, "launch gpu", "launch network", "profile-ready",

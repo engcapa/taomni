@@ -132,3 +132,7 @@ ctest --test-dir $out -C Release --no-tests=error --output-on-failure -V
 本机默认配置 1 项通过，双后端配置 2 项通过。已复核默认程序的导入表不含 D3D12。随后使用 [Windows QA 私有环境](../../qa-ui-auto-tests/native/browser-v2/windows/startup_policy.py) 的独立目录，逐次交换两个程序的执行顺序，各启动 8 次。16 次均返回 0，功能级别 11.1，分别读回 800 × 500 红、白两帧，每帧核对 400000 个像素。16 次均在读回后看到本进程已加载 `amdihk64.dll`。本机记录 `qa-ui-auto-report/_local/bv2-dual-private.log` 的 SHA-256 为 `6380a46428cb93dbb959fac636df6a91f5220709099354a02554940571fbd839`。
 
 这说明本机能独立完成两种图形路径的绘制。该对照未使用 ANGLE、Chromium GPU 沙箱或工作台，不能判定 CEF 的稳定性。仅加载该模块也不足以复现崩溃。
+
+### 直接 D3D11 的后续诊断
+
+独立设备程序另做等长目录和加长启动参数两组对照，共 32 次均可画出并读回指定像素。隔离 CEF 158 的第 29 组启用 Chromium 的 GpuInitOptimization 对照，首轮仍记录 GPU 退出 0xC0000409。第 30 组撤销该设置，在 SDK 对照的 GPU 子进程命令行回调中增加一次只允许硬件的设备创建，仍在首帧前以同一代码退出。两组在首次失败时终止，未放行文档，已复核卸载和容器清理。未将两项实验加入候选配置。仅凭这两次退出码无法断言与第 17 组是同一调用位置。
