@@ -330,25 +330,32 @@ impl OrchestrationStore {
         &self,
         task: &str,
     ) -> Result<Option<(&'static str, Option<AcpActivity>)>> {
-        let row:Option<(String,String,bool)>=self.conn.query_row(
+        let row:Option<(String,String,bool,bool)>=self.conn.query_row(
             "SELECT e.event_type, e.projection_json, COALESCE((d.id IS t.active_dispatch_id AND d.state='active' AND d.slot_held=1
-                AND d.fenced_at IS NULL AND a.foreground_state=?3 AND a.liveness='live'),0)
+                AND d.fenced_at IS NULL AND a.foreground_state=?3 AND a.liveness='live'),0),
+                COALESCE(d.fenced_at IS NULL AND (
+                    (d.id=t.active_dispatch_id AND d.state='active' AND d.slot_held=1 AND a.liveness='live'
+                     AND a.foreground_state NOT IN ('disconnected','reconnecting'))
+                    OR (t.active_dispatch_id IS NULL AND d.state='settled' AND d.slot_held=0 AND d.settled_at IS NOT NULL)
+                ),0)
              FROM tasks t JOIN dispatches d ON d.task_id=t.id AND d.attempt_seq=t.attempt_count
              LEFT JOIN sessions a ON a.dispatch_id=d.id AND a.context_generation=d.epoch
                 AND a.id='sess-'||d.id AND a.provider='acp'
              JOIN events e ON e.run_id=t.run_id AND e.entity_id=d.id AND e.revision=d.epoch AND e.generation=?2
              WHERE t.id=?1 AND t.agent_id='acp-v2' AND d.agent_id=t.agent_id AND e.event_type IN (?4,?5,?6)
              ORDER BY e.seq DESC LIMIT 1",
-            params![task,self.generation(),PENDING,ATTEMPT,RESUMED,FAILED],|r|Ok((r.get(0)?,r.get(1)?,r.get(2)?))
+            params![task,self.generation(),PENDING,ATTEMPT,RESUMED,FAILED],|r|Ok((r.get(0)?,r.get(1)?,r.get(2)?,r.get(3)?))
         ).optional().map_err(|_|stale())?;
-        Ok(row.map(|(event, raw, pending)| match event.as_str() {
-            RESUMED => match history::projection(&raw) {
-                Ok(retired) => ("reconnected", retired),
-                Err(_) if self.confirmed_mixed_tree(task, &raw) => ("reconnected", None),
-                Err(_) => ("unverified", None),
-            },
-            ATTEMPT if pending => ("reconnecting", None),
-            _ => ("unverified", None),
-        }))
+        Ok(
+            row.map(|(event, raw, pending, confirmed)| match event.as_str() {
+                RESUMED if confirmed => match history::projection(&raw) {
+                    Ok(retired) => ("reconnected", retired),
+                    Err(_) if self.confirmed_mixed_tree(task, &raw) => ("reconnected", None),
+                    Err(_) => ("unverified", None),
+                },
+                ATTEMPT if pending => ("reconnecting", None),
+                _ => ("unverified", None),
+            }),
+        )
     }
 }

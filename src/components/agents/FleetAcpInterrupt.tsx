@@ -1,7 +1,7 @@
 import { invoke } from "@tauri-apps/api/core";
 import { useLayoutEffect, useRef, useState } from "react";
 import { confirmAppDialog } from "../../lib/appDialogs";
-import { useT } from "../../lib/i18n";
+import { getLocale, useT } from "../../lib/i18n";
 import { interruptReview, interruptSent, type AcpTarget } from "../../lib/orchestration/acpControl";
 import type { OrchestrationTask } from "../../lib/orchestration/ipc";
 import { useOrchestrationStore } from "../../stores/orchestrationStore";
@@ -27,7 +27,7 @@ function NoticeText({ phase }: { phase: Notice }) {
 }
 
 function eligible(task?: OrchestrationTask) {
-  if (!task || (task.acpRecovery !== undefined && task.acpRecovery !== "reconnected")
+  if (!task || disconnected(task) || (task.acpRecovery !== undefined && task.acpRecovery !== "reconnected")
     || task.acpInterruption !== "available" || task.parentTaskId || task.acpBackground
     || task.planOnly || task.dispatchState !== "active" || !task.slotHeld || !task.activeDispatchId
     || task.state !== "running" || !/^acp-v2(?::.+)?$/i.test(task.agentId.trim())
@@ -41,16 +41,52 @@ const recoveryLabels = {
   unverified: "orchestration.acpReconnectUnknown",
 } as const;
 
+function disconnected(task: OrchestrationTask) {
+  return task.dispatchState === "fenced" || task.failureReason === "EXIT_UNVERIFIED";
+}
+
+function lastBackground(task: OrchestrationTask, generation: string) {
+  const record = task.acpLastBackground;
+  if (!record || Object.keys(record).length !== 9 || record.generation !== generation
+    || !task.activeDispatchId || task.activeDispatchId !== record.dispatchId || record.runId !== task.runId
+    || record.taskId !== task.id || record.revision !== task.revision || !/^[1-9][0-9]*$/.test(record.revision)
+    || task.attemptCount !== record.attempt || !Number.isSafeInteger(record.attempt) || record.attempt < 1
+    || task.state !== "failed" || task.failureReason !== "EXIT_UNVERIFIED" || task.dispatchState !== "fenced"
+    || task.parentTaskId || task.slotHeld !== true || task.retryBlocked !== true
+    || task.acpBackground || task.acpRecoveredTree || task.acpRecoveredHistory || task.acpRecovery !== "unverified"
+    || (task.acpInterruption !== undefined && task.acpInterruption !== "unconfirmed")
+    || !Number.isSafeInteger(record.observedAtMs) || !Number.isSafeInteger(record.disconnectedAtMs)
+    || record.observedAtMs <= 0 || record.observedAtMs < task.createdAtMs || record.observedAtMs > record.disconnectedAtMs
+    || record.disconnectedAtMs !== task.updatedAtMs || record.disconnectedAtMs > Date.now()
+    || !record.root || Object.keys(record.root).length !== 5 || record.root.reported !== true) return null;
+  const { terminals, toolCalls, subagents, other } = record.root;
+  const counts = [terminals, toolCalls, subagents, other];
+  if (!counts.every((n) => Number.isSafeInteger(n) && n >= 0 && n <= 1024)
+    || !counts.some((n) => n > 0) || counts.reduce((sum, n) => sum + n, 0) > 1024) return null;
+  return {
+    terminals, toolCalls, subagents, other,
+    observed: new Date(record.observedAtMs).toLocaleString(getLocale()),
+    lost: new Date(record.disconnectedAtMs).toLocaleString(getLocale()),
+  };
+}
+
 export function FleetAcpRecovery({ task }: { task: OrchestrationTask }) {
   const t = useT();
-  const owner = useOrchestrationStore((s) => s.connected && s.windowLabel === "main" && !!s.generation);
+  const generation = useOrchestrationStore((s) => s.connected && s.windowLabel === "main" && s.generation);
   const locked = useVaultStore((s) => s.state === "locked" || s.transitionPending || s.requiresUnlock);
   const phase = task.acpRecovery;
-  if (!owner || locked || task.agentId !== "acp-v2" || task.planOnly || !phase || !Object.hasOwn(recoveryLabels, phase)) return null;
-  const invalid = phase === "reconnecting" && (!task.activeDispatchId || !task.slotHeld || task.dispatchState !== "active");
+  if (!generation || locked || task.agentId !== "acp-v2" || task.planOnly || !phase || !Object.hasOwn(recoveryLabels, phase)) return null;
+  const invalid = disconnected(task)
+    || (phase === "reconnecting" && (!task.activeDispatchId || !task.slotHeld || task.dispatchState !== "active"));
   const checked = invalid ? "unverified" : phase;
-  return <p data-testid="fleet-acp-recovery" className="text-xs"
-    role={checked === "unverified" ? "alert" : "status"}>{t(recoveryLabels[checked])}</p>;
+  const last = lastBackground(task, generation);
+  return <>
+    <p data-testid="fleet-acp-recovery" className="text-xs"
+      role={checked === "unverified" ? "alert" : "status"}>{t(recoveryLabels[checked])}</p>
+    {last && <p data-testid="fleet-acp-last-background" className="break-words text-xs" role="status">
+      {t("orchestration.acpLastBackground", last)}
+    </p>}
+  </>;
 }
 
 export function FleetAcpInterrupt({ task }: { task: OrchestrationTask }) {
@@ -64,6 +100,7 @@ export function FleetAcpInterrupt({ task }: { task: OrchestrationTask }) {
   if (locked || !owner || !generation || !phase || !/^acp-v2(?::.+)?$/i.test(task.agentId.trim())) return null;
   if (phase !== "available") {
     if (!Object.hasOwn(labels, phase)) return null;
+    if (disconnected(task)) return <NoticeText phase="unconfirmed" />;
     if (phase === "stopped" && (task.state !== "cancelled" || task.failureReason !== "INTERRUPTED"
       || task.slotHeld || task.activeDispatchId)) return <NoticeText phase="unconfirmed" />;
     return <NoticeText phase={phase} />;

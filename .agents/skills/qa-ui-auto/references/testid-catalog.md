@@ -5846,6 +5846,7 @@
 - `[data-testid="fleet-acp-resident-recovered"]` — display [optional] — F-WS-6.fleet-acp-resident-recovered
 - `[data-testid="fleet-acp-resident-unknown"]` — display [optional] — F-WS-6.fleet-acp-resident-unknown
 - `[data-testid="fleet-acp-resident-blocked"]` — display [optional] — F-WS-6.fleet-acp-resident-blocked
+- `[data-testid="fleet-acp-last-background"]` — display [optional] — F-WS-6.fleet-acp-last-background
 - `[data-testid="fleet-acp-recovery"]` — display [optional] — F-WS-6.fleet-acp-recovery
 - `[data-testid="fleet-acp-foreground"]` — display [optional] — F-WS-6.fleet-acp-foreground
 - `[data-testid="fleet-acp-interrupt"]` — interactive [optional] — F-WS-6.fleet-acp-interrupt

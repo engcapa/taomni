@@ -13,6 +13,9 @@ mod tree_summary;
 #[cfg(target_os = "linux")]
 pub(super) use tree_summary::{AcpTreeArchive, AcpTreeSummary};
 #[cfg(target_os = "linux")]
+#[path = "acp_fenced.rs"]
+mod fenced;
+#[cfg(target_os = "linux")]
 #[path = "acp_interrupt_log.rs"]
 mod interrupt_log;
 

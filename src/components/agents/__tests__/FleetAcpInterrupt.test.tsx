@@ -223,3 +223,78 @@ it("distinguishes pending, confirmed and unverified original turns without sendi
   expect(screen.queryByTestId("fleet-acp-recovery")).toBeNull();
   expect(calls()).toHaveLength(0);
 });
+
+it("never labels the last reconnect as current after an unverified exit fences the dispatch", async () => {
+  await open();
+  update({ acpRecovery: "reconnected", acpInterruption: undefined });
+  expect(screen.getByTestId("fleet-acp-recovery")).toHaveTextContent("Reconnected");
+  update({ state: "failed", dispatchState: "fenced", failureReason: "EXIT_UNVERIFIED", slotHeld: true, retryBlocked: true });
+  expect(screen.getByTestId("fleet-acp-recovery")).toHaveTextContent("Could not confirm");
+  expect(screen.queryByTestId("fleet-acp-background")).toBeNull();
+  expect(screen.queryByTestId("fleet-acp-interrupt")).toBeNull();
+  expect(calls()).toEqual([]);
+});
+
+it("keeps last counts separate from live work and hides them outside the original unlocked view", async () => {
+  window.history.replaceState({}, "", "/?fleetFixture=acp-recovery&fencedBackground=1");
+  render(<AppDialogProvider><AgentsPlatformView /></AppDialogProvider>);
+  fireEvent.click(await screen.findByTestId("fleet-task-item-T-142"));
+  const last = () => screen.queryByTestId("fleet-acp-last-background");
+  expect(await screen.findByTestId("fleet-acp-last-background")).toHaveTextContent("Last report at");
+  expect(last()).toHaveTextContent("Terminals 2, tool calls 1, child sessions 3, other 0");
+  expect(last()).toHaveTextContent("cannot confirm what is still running");
+  expect(last()).toHaveTextContent("The slot remains reserved");
+  expect(screen.queryByTestId("fleet-acp-inspect")).toBeNull();
+  expect(screen.queryByTestId("fleet-acp-interrupt")).toBeNull();
+  expect(screen.queryByTestId("fleet-acp-background")).toBeNull();
+  expect(screen.getByTestId("fleet-acp-recovery")).toHaveAttribute("role", "alert");
+  act(() => setLocale("zh-CN"));
+  expect(last()).toHaveTextContent("终端 2，工具调用 1，子会话 3，其他 0");
+  for (const flag of [{ requiresUnlock: true }, { transitionPending: true }, { state: "locked" as const }]) {
+    act(() => vault.setState(flag));
+    expect(last()).toBeNull();
+    act(() => vault.setState(vault.getInitialState(), true));
+    expect(last()).toHaveTextContent("执行槽仍保留");
+  }
+  act(() => fleet.setState({ generation: "restored" }));
+  expect(last()).toBeNull();
+  act(() => fleet.setState({ generation: target.generation, windowLabel: "detached" }));
+  expect(last()).toBeNull();
+  expect(calls()).toEqual([]);
+});
+
+it("rejects a historical count from any other attempt, clock, role or unbounded payload", async () => {
+  await open();
+  const current = fleet.getState().tasks.find((item) => item.id === target.taskId)!;
+  const record = { ...target, runId: current.runId, revision: "9", attempt: 2,
+    observedAtMs: 1700000000000, disconnectedAtMs: 1700000001000,
+    root: { reported: true, terminals: 1, toolCalls: 2, subagents: 0, other: 1 },
+  };
+  const base: Partial<OrchestrationTask> = { state: "failed", failureReason: "EXIT_UNVERIFIED",
+    activeDispatchId: target.dispatchId, slotHeld: true, dispatchState: "fenced", retryBlocked: true,
+    acpInterruption: undefined, acpRecovery: "unverified", acpLastBackground: record, revision: "9",
+    attemptCount: 2, createdAtMs: 1600000000000, updatedAtMs: record.disconnectedAtMs,
+  };
+  const last = () => screen.queryByTestId("fleet-acp-last-background");
+  update(base);
+  expect(last()).toHaveTextContent("Terminals 1");
+  for (const patch of [
+    { taskId: "other" }, { runId: "other" }, { generation: "prior" }, { dispatchId: "other" },
+    { revision: "8" }, { attempt: 3 }, { observedAtMs: 0 }, { disconnectedAtMs: record.observedAtMs },
+    { observedAtMs: record.disconnectedAtMs + 1 }, { secret: "private" },
+    ...[{ reported: false }, { terminals: -1 }, { other: 0.5 }, { subagents: 1024 }, { id: "private" }]
+      .map((change) => ({ root: { ...record.root, ...change } })),
+  ]) {
+    update({ acpLastBackground: { ...record, ...patch } });
+    expect(last()).toBeNull();
+  }
+  update(base);
+  for (const patch of [{ retryBlocked: false }, { slotHeld: false }, { dispatchState: "active" },
+    { acpRecovery: "reconnected" }, { acpInterruption: "available" }] as const) {
+    update(patch);
+    expect(last()).toBeNull();
+    update(base);
+    expect(last()).toHaveTextContent("Terminals 1");
+  }
+  expect(calls()).toEqual([]);
+});

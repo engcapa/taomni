@@ -1,6 +1,12 @@
 backup::restore::journal::pending_stage::tests::r1051_any_shared_agent_copy_stops_the_restart_before_rewriting_the_source_record
 backup::restore::journal::pending_stage::tests::r1141_after_cleanup_checks_both_families_before_the_original_journal_can_change
 backup::restore::journal::pending_stage::tests::r1141_final_cleanup_records_use_separate_names_and_never_authorize_a_missing_or_pruned_prefix
+orchestration::acp_actor::reconnect::tests::background::fenced::r1281_aborted_fence_does_not_publish_an_observation_or_switch_roles
+orchestration::acp_actor::reconnect::tests::background::fenced::r1281_clear_or_pending_replay_does_not_archive_a_previous_hold
+orchestration::acp_actor::reconnect::tests::background::fenced::r1281_damaged_evidence_never_falls_back_to_an_older_background_snapshot
+orchestration::acp_actor::reconnect::tests::background::fenced::r1281_fence_overrides_success_without_releasing_or_restoring_controls
+orchestration::acp_actor::reconnect::tests::background::fenced::r1281_missing_optional_receipt_cannot_keep_a_lost_actor_live
+orchestration::acp_actor::reconnect::tests::background::fenced::r1281_reopen_records_only_a_same_generation_observation_and_never_relaunches
 orchestration::acp_actor::text_binding::tests::output::follow_tests::turn_file::series::workspace::sources::r1061_a_prose_preview_cannot_be_relabelled_as_a_source_grant_or_change_the_order
 orchestration::acp_actor::text_binding::tests::output::follow_tests::turn_file::series::workspace::sources::r1061_exact_file_kinds_and_original_workspace_are_required_before_each_picker
 orchestration::acp_actor::text_binding::tests::output::follow_tests::turn_file::series::workspace::sources::r1061_no_legacy_or_incomplete_source_review_can_authorize_a_file_group

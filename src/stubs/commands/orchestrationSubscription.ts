@@ -94,6 +94,7 @@ export function subscriptionFixture(
   const branches = fixture === "run-tools" && ["1", "changed"].includes(new URLSearchParams(window.location.search).get("branches") ?? "");
   const directory = fixture === "run-tools" && new URLSearchParams(window.location.search).get("directory") === "1";
   const recovery = fixture === "acp-recovery";
+  const fencedBackground = recovery && new URLSearchParams(location.search).get("fencedBackground") === "1";
   const backgroundResume = recovery && new URLSearchParams(location.search).get("backgroundResume") === "1";
   const mixed = backgroundResume && new URLSearchParams(location.search).get("backgroundHistoryResume") === "1";
   const tree = backgroundResume && !mixed && new URLSearchParams(location.search).get("backgroundTreeResume") === "1";
@@ -399,6 +400,18 @@ export function subscriptionFixture(
               } } : {}),
               ...(mixed ? { acpRecoveredHistory: { reported: true, terminals: 2, toolCalls: 1, subagents: 1, other: 0 } } : {}) }
             : { acpInterruption: "available" as const } : {}) } : {}),
+      ...(fencedBackground && task.id === "T-142" ? {
+        state: "failed" as const, failureReason: "EXIT_UNVERIFIED", dispatchState: "fenced" as const,
+        activeDispatchId: "disp-142", slotHeld: true, retryBlocked: true, attemptCount: 1,
+        createdAtMs: 1700000000000, updatedAtMs: 1700000410000, revision: "6",
+        acpBackground: null, acpRecoveredHistory: undefined, acpRecoveredTree: undefined,
+        acpInterruption: undefined, acpRecovery: "unverified" as const,
+        acpLastBackground: {
+          generation: state.generation, taskId: task.id, runId: task.runId, dispatchId: "disp-142",
+          revision: "6", attempt: 1, observedAtMs: 1700000400000, disconnectedAtMs: 1700000410000,
+          root: { reported: true, terminals: 2, toolCalls: 1, subagents: 3, other: 0 },
+        },
+      } : {}),
       ...(fixture === "acp-interrupt" && ["T-141", "T-142"].includes(task.id)
         ? { agentId: "acp-v2", state: "running" as const, uiKind: "work" as const, dispatchState: "active" as const, slotHeld: true,
             requestedScope: ["worktree:read"], acpInterruption: task.id === "T-141" ? "available" as const : "requested" as const } : {}),

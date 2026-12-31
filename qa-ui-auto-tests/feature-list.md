@@ -24508,6 +24508,10 @@ controls:
   selector: '[data-testid="fleet-acp-resident-blocked"]'
   kind: display
   optional: true
+- id: fleet-acp-last-background
+  selector: '[data-testid="fleet-acp-last-background"]'
+  kind: display
+  optional: true
 - id: fleet-acp-recovery
   selector: '[data-testid="fleet-acp-recovery"]'
   kind: display
@@ -25443,6 +25447,8 @@ R217–R220 `TC-AGENT-013`、`TC-AGENT-036` 分别登记私有快照替换、中
 R190–R193 `TC-AGENT-013` 关联实际驻留续租和更换登录的配套 CLI 用例。`TC-AGENT-050`、`TC-AGENT-051`、`TC-AGENT-061` 分别要求独立核对双受众、原审批期限和终端撤权。
 
 R815 的 TC-AGENT-035 R12 要求暂停归档来源的计划后首次读取即显示原限额、已付、预留与未知金额。
+
+R1281–R1285 的 TC-AGENT-287 验证 ACP 失联记录与当前计数分开、槽位保留、暂停控制和切换任务时清空历史。Linux 真进程、成对 CLI、数据库重开、Vault 和多窗口需独立托管验收。
 
 R1276–R1280 的 TC-AGENT-286 覆盖 PostgreSQL 列检查失败的独立勾选、仅诊断用途、本人凭据与固定分类分离、键盘撤回、改选和唯一待接收状态。原进程授权、真实读取与收件任务消费另需托管验证。
 

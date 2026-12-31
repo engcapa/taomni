@@ -247,3 +247,6 @@ fn r401_background_deadline_includes_events_waiting_in_the_pump() {
     assert!(timely(eof));
     assert!(!timely(eof - Duration::from_secs(30)));
 }
+
+#[path = "acp_fenced_tests.rs"]
+mod fenced;

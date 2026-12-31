@@ -137,6 +137,20 @@ impl OrchestrationStore {
                 .is_some_and(crate::orchestration::acp_peer::requested)
                 && let Some(id) = task["id"].as_str()
             {
+                if task["dispatchState"] == "fenced" || task["failureReason"] == "EXIT_UNVERIFIED" {
+                    let latest = self.latest_interrupt(id)?;
+                    let history = self.acp_last_background(task);
+                    if latest.is_some() {
+                        task["acpInterruption"] = Value::String("unconfirmed".into());
+                    }
+                    // A fenced dispatch is unverified even if a changed epoch
+                    // prevents joining any of its original recovery events.
+                    task["acpRecovery"] = Value::String("unverified".into());
+                    if let Some(summary) = history {
+                        task["acpLastBackground"] = summary;
+                    }
+                    continue;
+                }
                 let recovery = self.acp_recovery_status(id)?;
                 let held = task["acpBackground"].is_object() && task["slotHeld"] == true;
                 let tree = if held && matches!(recovery, Some(("reconnected", _))) {

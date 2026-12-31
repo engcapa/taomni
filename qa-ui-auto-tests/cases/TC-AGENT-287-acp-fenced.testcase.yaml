@@ -1,0 +1,197 @@
+id: TC-AGENT-287
+title: Separate a lost ACP worker's last report from running work
+description: Read a disconnected worker's original direct counts without enabling cancellation, replay or interruption. A hosted
+  Linux peer and a separately reopened store must establish the lifecycle.
+modes:
+- browser
+covers:
+- F-WS-6
+fixtures:
+- reset_db
+tags:
+- p0
+- agents
+- regression
+timeout_sec: 120
+steps:
+- open: ${cfg.app.base_url}/?fleetFixture=acp-recovery&fencedBackground=1
+- vault_first_run: qa-agent-287
+- wait_for: '[data-testid="welcome-panel"]'
+- click: '[data-testid="home-open-agents"]'
+- wait_for: '[data-testid="fleet-task-item-T-142"]'
+- press:
+    selector: '[data-testid="fleet-task-item-T-142"]'
+    key: Enter
+- assert_focus_on: '[data-testid="fleet-task-item-T-142"]'
+- assert_text:
+    selector: '[data-testid="fleet-acp-recovery"]'
+    contains: Could not confirm the original ACP turn
+- assert_text:
+    selector: '[data-testid="fleet-acp-last-background"]'
+    contains: Last report at
+- assert_text:
+    selector: '[data-testid="fleet-acp-last-background"]'
+    contains: Terminals 2, tool calls 1, child sessions 3, other 0
+- assert_text:
+    selector: '[data-testid="fleet-acp-last-background"]'
+    contains: Contact was lost at
+- assert_text:
+    selector: '[data-testid="fleet-acp-last-background"]'
+    contains: cannot confirm what is still running
+- assert_text:
+    selector: '[data-testid="fleet-acp-last-background"]'
+    contains: The slot remains reserved
+- assert_not_visible: '[data-testid="fleet-acp-background"]'
+- assert_not_visible: '[data-testid="fleet-acp-inspect"]'
+- assert_not_visible: '[data-testid="fleet-acp-interrupt"]'
+- assert_not_visible: '[data-testid="fleet-acp-background-history"]'
+- assert_not_visible: '[data-testid="fleet-acp-background-tree"]'
+- press:
+    selector: '[data-testid="fleet-task-item-T-141"]'
+    key: Enter
+- assert_focus_on: '[data-testid="fleet-task-item-T-141"]'
+- assert_text:
+    selector: '[data-testid="fleet-acp-recovery"]'
+    contains: Checking the original ACP turn
+- assert_not_visible: '[data-testid="fleet-acp-last-background"]'
+- press:
+    selector: '[data-testid="fleet-task-item-T-143"]'
+    key: Enter
+- assert_focus_on: '[data-testid="fleet-task-item-T-143"]'
+- assert_text:
+    selector: '[data-testid="fleet-acp-recovery"]'
+    contains: Could not confirm the original ACP turn
+- assert_not_visible: '[data-testid="fleet-acp-last-background"]'
+- press:
+    selector: '[data-testid="fleet-task-item-T-142"]'
+    key: Enter
+- assert_focus_on: '[data-testid="fleet-task-item-T-142"]'
+- assert_text:
+    selector: '[data-testid="fleet-acp-last-background"]'
+    contains: Terminals 2, tool calls 1, child sessions 3, other 0
+- assert_not_visible: '[data-testid="fleet-acp-inspect"]'
+- assert_no_runtime_errors: null
+verification:
+  review: reviewed
+  requirements:
+  - id: R1
+    requirement: Read the failed attempt and last counts while all worker commands remain unavailable.
+    ui_standard:
+    - UI-BTN-01
+    - UI-KEY-01
+    - UI-I18N-01
+    - UI-A11Y-01
+    - UI-A11Y-02
+    - UI-PAT-06
+    actions:
+    - 1
+    - 2
+    - 4
+    - 6
+    checkpoints:
+    - step: 3
+      expectation: Open the isolated profile.
+    - step: 5
+      expectation: Choose a failed dispatch from the real task feed.
+    - step: 7
+      expectation: Reading history must leave focus on the selected task.
+    - step: 8
+      expectation: A prior reconnection cannot confirm a lost worker.
+    - step: 9
+      expectation: This report is historical.
+    - step: 10
+      expectation: Compare all four categories of direct work.
+    - step: 11
+      expectation: Both observation and loss are visible.
+    - step: 12
+      expectation: The report establishes no current liveness.
+    - step: 13
+      expectation: The unconfirmed exit cannot free capacity.
+    - step: 14
+      expectation: A disconnected worker must have no live controls, live summary or successful replay evidence.
+    - step: 15
+      expectation: A disconnected worker must have no live controls, live summary or successful replay evidence.
+    - step: 16
+      expectation: A disconnected worker must have no live controls, live summary or successful replay evidence.
+    - step: 17
+      expectation: A disconnected worker must have no live controls, live summary or successful replay evidence.
+    - step: 18
+      expectation: A disconnected worker must have no live controls, live summary or successful replay evidence.
+    results:
+    - 3
+    - 5
+    - 7
+    - 8
+    - 9
+    - 10
+    - 11
+    - 12
+    - 13
+    - 14
+    - 15
+    - 16
+    - 17
+    - 18
+  - id: R2
+    requirement: Switch among three attempts without inheriting counts or promoting a reconnect.
+    ui_standard:
+    - UI-BTN-01
+    - UI-KEY-01
+    - UI-I18N-01
+    - UI-A11Y-01
+    - UI-A11Y-02
+    - UI-PAT-06
+    actions:
+    - 19
+    - 23
+    - 27
+    checkpoints:
+    - step: 20
+      expectation: Reading history must leave focus on the selected task.
+    - step: 21
+      expectation: Replay pending stays separate.
+    - step: 22
+      expectation: No history belongs to this task.
+    - step: 24
+      expectation: Reading history must leave focus on the selected task.
+    - step: 25
+      expectation: Other unverified attempts need their own evidence.
+    - step: 26
+      expectation: Missing proof cannot yield zero or borrowed totals.
+    - step: 28
+      expectation: Reading history must leave focus on the selected task.
+    - step: 29
+      expectation: Returning displays only the original observation.
+    - step: 30
+      expectation: Selection does not reattach the actor.
+    - step: 31
+      expectation: No exceptions on selection changes.
+    results:
+    - 20
+    - 21
+    - 22
+    - 24
+    - 25
+    - 26
+    - 28
+    - 29
+    - 30
+    - 31
+  visual:
+  - check: Review both dates, direct counts and uncertainty text in the main window.
+    method: manual
+    reason: Check English and Chinese, keyboard selection with and without IME, focus, both themes, the smallest and largest font
+      and a narrow pane. Vault relock must remove the private view.
+  native:
+  - check: Use the Linux ACP background suite and matching CLI.
+    method: external
+    reason: Require orchestration_native_acp_recovers_only_live_background_entities with the first and follow-up turns. Reopen
+      an isolated store copy after a verified reconnect, retain the slot and only the last direct counts. Reject detached access.
+      The real actor must remain independently usable on the original profile. Verify actual owner loss and Vault relock separately.
+ui_standard:
+- UI-BTN-01
+- UI-KEY-01
+- UI-I18N-01
+- UI-A11Y-01
+- UI-A11Y-02
+- UI-PAT-06

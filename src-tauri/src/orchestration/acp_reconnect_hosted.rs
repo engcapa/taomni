@@ -357,6 +357,35 @@ async fn cases(mode: Scenario) {
             .unwrap();
             if background {
                 assert_eq!(snapshot()["acpBackground"], counts);
+                // Exercise owner loss in a private copy while the real actor
+                // still holds the original slot and can complete normally.
+                let copy = root.join("reopen").join("orchestration.db");
+                service
+                    .store_guard()
+                    .unwrap()
+                    .backup_to_path(&copy)
+                    .unwrap();
+                let stale = OrchestrationStore::open(&copy, "g").unwrap();
+                let fenced = stale
+                    .build_snapshot_for_window("copy".into(), "main", true)
+                    .unwrap();
+                let task = &fenced.tasks[0];
+                assert_eq!(task["id"], id);
+                assert_eq!(task["dispatchState"], "fenced");
+                assert_eq!(task["slotHeld"], true);
+                assert_eq!(task["retryBlocked"], true);
+                assert_eq!(task["acpRecovery"], "unverified");
+                assert_eq!(task["acpLastBackground"]["root"], counts);
+                assert!(task["acpBackground"].is_null());
+                assert!(task["acpRecoveredHistory"].is_null());
+                assert!(task["acpRecoveredTree"].is_null());
+                assert!(!task.to_string().contains("private-"));
+                let observer = stale
+                    .build_snapshot_for_window("observer".into(), "detached", true)
+                    .unwrap();
+                assert!(observer.tasks[0]["acpLastBackground"].is_null());
+                drop(stale);
+                assert_eq!(snapshot()["acpRecovery"], "reconnected");
                 assert_eq!(
                     fresh["items"].as_array().unwrap().len(),
                     if tree { 6 } else { 3 }

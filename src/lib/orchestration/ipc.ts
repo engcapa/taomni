@@ -65,6 +65,17 @@ export interface OrchestrationTask {
   claudeResident?: import("./acpResident").ResidentDelivery;
   acpRecovery?: "reconnecting" | "reconnected" | "unverified";
   acpInterruption?: "available" | "requested" | "sent" | "stopped" | "idle" | "unconfirmed";
+  acpLastBackground?: {
+    generation: string;
+    taskId: string;
+    runId: string;
+    dispatchId: string;
+    attempt: number;
+    revision: string;
+    observedAtMs: number;
+    disconnectedAtMs: number;
+    root: NonNullable<OrchestrationTask["acpBackground"]>;
+  };
   acpRecoveredTree?: import("./acpControl").AcpTreeSummary;
   acpRecoveredHistory?: OrchestrationTask["acpBackground"];
   acpBackground?: {

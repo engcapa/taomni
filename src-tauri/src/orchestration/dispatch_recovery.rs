@@ -38,6 +38,8 @@ impl OrchestrationStore {
         dispatch_id: &str,
         now: i64,
     ) -> Result<u64, OrchestrationError> {
+        #[cfg(target_os = "linux")]
+        let observation = self.acp_before_fence(dispatch_id, now);
         let changed = self
             .conn
             .execute(
@@ -113,15 +115,21 @@ impl OrchestrationStore {
         }
         // Retain budget reservation as `unknown` until manual reconciliation (CR-11).
         self.settle_dispatch_budgets(dispatch_id, "unknown", now)?;
-        self.append_event(
-            None,
-            dispatch_id,
-            1,
-            "dispatch.fenced",
-            &json!({ "dispatchId": dispatch_id, "fencedAt": now }),
-            now,
-        )
-        .map_err(|e| store_msg_err(&e))
+        let seq = self
+            .append_event(
+                None,
+                dispatch_id,
+                1,
+                "dispatch.fenced",
+                &json!({ "dispatchId": dispatch_id, "fencedAt": now }),
+                now,
+            )
+            .map_err(|e| store_msg_err(&e))?;
+        #[cfg(target_os = "linux")]
+        if let Some(before) = observation {
+            self.keep_acp_observation(dispatch_id, now, seq, before);
+        }
+        Ok(seq)
     }
 
     /// Detect expiry or a narrowed/revoked ancestor even when a provider is
