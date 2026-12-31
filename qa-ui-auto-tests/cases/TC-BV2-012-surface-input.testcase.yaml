@@ -39,6 +39,11 @@ steps:
 - click: '[data-testid="cef-qa-close"]'
 - assert_count: {selector: '[data-testid="cef-qa-workbench"] [role="tab"]', equal: 1}
 - assert_cef_surface: restored
+- click: '[data-testid="cef-qa-private"]'
+- wait_for: '[data-testid="cef-qa-workbench"] [role="tab"][aria-selected="true"][data-storage="private"]'
+- wait_for: '[data-testid="cef-qa-surface"]'
+- click: '[data-testid="cef-qa-close"]'
+- wait_for: '[data-testid="cef-qa-workbench"] [role="tab"][aria-selected="true"][data-storage="default"]'
 - click: '[data-testid="cef-qa-exit"]'
 - assert_focus_on: '[data-testid="cef-qa-open"]'
 - assert_no_runtime_errors: null
@@ -62,16 +67,19 @@ verification:
   - id: V-04-OWNER
     requirement: New and restored tabs show their own content and exit returns focus to Home.
     ui_standard: [UI-TAB-02, UI-TAB-05, UI-FOC-02]
-    actions: [20, 22, 24, 26, 29]
+    actions: [20, 22, 24, 26, 29, 32, 34]
     checkpoints:
     - {step: 21, expectation: The second tab paints a fresh notebook.}
     - {step: 23, expectation: Home focuses the first tab.}
     - {step: 25, expectation: End focuses the second tab.}
     - {step: 27, expectation: Only one tab remains.}
     - {step: 28, expectation: The first tab still shows the reading document.}
-    - {step: 30, expectation: Focus returns to the original entry.}
-    - {step: 31, expectation: No renderer errors.}
-    results: [21, 23, 25, 27, 28, 30, 31]
+    - {step: 30, expectation: The active tab reports a verified separate CEF request context.}
+    - {step: 31, expectation: The private content input is available.}
+    - {step: 33, expectation: Closing the private tab restores the regular context.}
+    - {step: 35, expectation: Focus returns to the original entry.}
+    - {step: 36, expectation: No renderer errors.}
+    results: [21, 23, 25, 27, 28, 30, 31, 33, 35, 36]
   native:
   - {check: Signed CEF runtime and sandbox, method: external, reason: The platform controller must independently authorize the release.}
   visual:

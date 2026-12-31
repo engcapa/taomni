@@ -114,7 +114,7 @@ def observe(owner: Owner, child: socket.socket, root: Path, bridge: Exchange):
             elif line == "released" and stage == "releasing":
                 stage = "interactive"
                 bridge.channel.send("ready")
-            elif line.startswith(("view ", "state ")) and stage in {"interactive", "closing"}:
+            elif line.startswith(("view ", "state ", "isolated ")) and stage in {"interactive", "closing"}:
                 bridge.event(line, root)
             elif line == "closed" and stage == "closing":
                 stage = "closed"

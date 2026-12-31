@@ -240,7 +240,7 @@ def exercise(job: Job, pipe: LocalPipe, runtime: Path, output: Path, mode: str,
                 mark(line)
                 seen.add(line)
                 continue
-            if mode == WORKBENCH and phase in {"interactive", "closing"} and line.startswith(("state ", "view ")):
+            if mode == WORKBENCH and phase in {"interactive", "closing"} and line.startswith(("state ", "view ", "isolated ")):
                 bridge.event(line, cwd)
                 continue
             failure = client_error(line, phase)
@@ -297,7 +297,7 @@ def exercise(job: Job, pipe: LocalPipe, runtime: Path, output: Path, mode: str,
             # Drain the already-connected pipe before classifying completion.
             if phase == "closing":
                 for final in pipe.receive(job.pid):
-                    if mode == WORKBENCH and final.startswith(("state ", "view ")):
+                    if mode == WORKBENCH and final.startswith(("state ", "view ", "isolated ")):
                         bridge.event(final, cwd)
                         continue
                     if not topology.event(final, phase, seen):

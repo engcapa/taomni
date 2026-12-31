@@ -100,4 +100,20 @@ describe("paired QA workspace", () => {
     expect(current.send).toHaveBeenLastCalledWith("close");
     expect(current.close).toHaveBeenCalledOnce();
   });
+
+  it("exposes the private surface only after storage isolation and keeps the old tab intact", () => {
+    render(<Workbench active leave={vi.fn()} />);
+    const socket = pair();
+    socket.deliver("state 1 2 2 1");
+    fireEvent.click(screen.getByTestId("cef-qa-private"));
+    expect(screen.queryByTestId("cef-qa-surface")).toBeNull();
+    expect(screen.getAllByRole("tab")[1]).toHaveAttribute("data-storage", "pending");
+    socket.deliver("isolated 2");
+    socket.deliver("state 2 3 1 0");
+    expect(screen.getAllByRole("tab")[1]).toHaveAttribute("data-storage", "private");
+    expect(screen.getByTestId("cef-qa-address")).toHaveValue("taomni.qa/notes");
+    fireEvent.click(screen.getByTestId("cef-qa-close"));
+    expect(screen.getByRole("tab")).toHaveAttribute("data-storage", "default");
+    expect(screen.getByTestId("cef-qa-address")).toHaveValue("taomni.qa/reading");
+  });
 });

@@ -92,7 +92,7 @@ class OffscreenChecks(unittest.TestCase):
         record = fixture()
         record.update(mode=WORKBENCH, workbenchExit=deepcopy(record["input"]),
                       workbench={"frames": 3, "acks": 2, "bytes": 4800000, "peakTabs": 2,
-                                 "tabsOpened": 2, "commands": 8, "ackMs": [12, 18]})
+                                 "tabsOpened": 2, "privateTabs": 1, "commands": 8, "ackMs": [12, 18]})
         record["events"][-3:-3] = [{"event": name, "ms": 16.5} for name in
                                    ("interactive", "launch renderer", "workbench-close")]
         self.assertEqual(review_success(record), [])
@@ -100,7 +100,7 @@ class OffscreenChecks(unittest.TestCase):
             broken = deepcopy(record)
             del broken[key]
             self.assertTrue(review_success(broken))
-        for change in ({"acks": 0}, {"bytes": 0}, {"peakTabs": 9}, {"ackMs": [12]}):
+        for change in ({"acks": 0}, {"bytes": 0}, {"peakTabs": 9}, {"privateTabs": 3}, {"ackMs": [12]}):
             broken = deepcopy(record)
             broken["workbench"].update(change)
             self.assertIn("protocol", review_success(broken))

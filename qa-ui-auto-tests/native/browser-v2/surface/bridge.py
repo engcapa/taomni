@@ -48,7 +48,7 @@ def command(data):
         elif action == "P":
             require(detail)
         else:
-            require(action in "NAXBFRSHVDU" and not detail)
+            require(action in "NJAXBFRSHVDU" and not detail)
     return action, tab, epoch, detail
 
 
@@ -71,11 +71,12 @@ class Exchange:
         self.pending = None
         self.active = self.highest = 0
         self.tabs = set()
+        self.unconfirmed = set()
         self.epoch = 1
         self.hidden = False
         self.closed = False
         self.metrics = {"frames": 0, "bytes": 0, "commands": 0, "tabsOpened": 0,
-                        "peakTabs": 0, "acks": 0, "ackMs": []}
+                        "peakTabs": 0, "acks": 0, "ackMs": [], "privateTabs": 0}
 
     def poll(self, forward):
         try:
@@ -83,7 +84,7 @@ class Exchange:
         except TimeoutError:
             return
         if data == "close":
-            require(self.metrics["acks"] > 0 and not self.closed)
+            require(self.metrics["acks"] > 0 and not self.closed and not self.unconfirmed)
             self.closed = True
             return
         action, tab, epoch, detail = command(data)
@@ -95,14 +96,16 @@ class Exchange:
                 self.metrics["ackMs"].append(round((time.monotonic() - self.posted) * 1000, 2))
         else:
             require(epoch == self.epoch)
-            if action == "N":
+            if action in "NJ":
                 require(tab > self.highest and len(self.tabs) < 8)
+                if action == "J":
+                    self.unconfirmed.add(tab)
                 self.tabs.add(tab)
                 self.highest = tab
                 self.metrics["tabsOpened"] += 1
                 self.metrics["peakTabs"] = max(len(self.tabs), self.metrics["peakTabs"])
             require(tab in self.tabs)
-            if action in "AN":
+            if action in "ANJ":
                 self.active = tab
                 self.epoch += 1
             elif action == "X":
@@ -117,15 +120,24 @@ class Exchange:
         forward(data)
 
     def event(self, line: str, root: Path):
+        if match := re.fullmatch(r"isolated ([1-9][0-9]{0,2})", line):
+            tab = int(match[1])
+            require(tab in self.unconfirmed)
+            self.unconfirmed.remove(tab)
+            self.metrics["privateTabs"] += 1
+            self.channel.send(line)
+            return
         result = re.fullmatch(r"(?:state ([1-9]\d{0,2}) ([1-9]\d{0,8}) ([012]) ([0-7])"
                               r"|view ([1-9]\d{0,2}) ([1-9]\d{0,8}) ([1-9]\d{0,4}))", line, re.ASCII)
         require(result)
         if result[1]:
+            require(int(result[1]) not in self.unconfirmed)
             require(0 < int(result[1]) <= self.highest and int(result[2]) <= self.epoch)
             if not self.closed:
                 self.channel.send(line)
             return
         tab, epoch, seq = map(int, result.groups()[4:])
+        require(tab not in self.unconfirmed)
         require(tab <= self.highest and epoch <= self.epoch and seq <= 65535 and self.pending is None)
         self.pending = (tab, epoch, seq)
         pixels = read_frame(root)

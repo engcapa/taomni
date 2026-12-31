@@ -77,6 +77,23 @@ describe("offline CEF surface", () => {
     expect(update.mock.calls.at(-1)?.[0].active).toBe(9);
   });
 
+  it("blocks private pixels and input until the matching CEF context is confirmed", () => {
+    const { channel, sent, update } = session();
+    channel.open(true);
+    expect(sent.at(-1)?.[0]).toBe("J".charCodeAt(0));
+    channel.input(2, "T", 65);
+    expect(sent).toHaveLength(2);
+    expect(() => channel.receive(frame(2, 3))).toThrow();
+    expect(() => channel.receive("state 2 3 1 0")).toThrow();
+    expect(() => channel.receive("isolated 1")).toThrow();
+    channel.receive("isolated 2");
+    channel.receive("state 2 3 1 0");
+    expect(update.mock.calls.at(-1)?.[0].tabs[1].storage).toBe("private");
+    channel.input(2, "T", 65);
+    expect(sent).toHaveLength(3);
+    expect(() => channel.receive("isolated 2")).toThrow();
+  });
+
   it("rejects a second bootstrap, malformed buffers and future owners", () => {
     const { channel } = session();
     for (const value of ["ready", "state 2 2 1 1", "state 1 2 3 0", new ArrayBuffer(12),

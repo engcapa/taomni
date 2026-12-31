@@ -17,7 +17,7 @@ struct Command {
   bool Valid() const {
     if (tab == 0 || epoch == 0) return false;
     switch (action) {
-      case 'N': case 'A': case 'X': case 'B': case 'F': case 'R':
+      case 'N': case 'J': case 'A': case 'X': case 'B': case 'F': case 'R':
       case 'S': case 'H': case 'V': case 'D': case 'U':
         return !x && !y && !detail;
       case 'G':

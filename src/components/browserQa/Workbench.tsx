@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { flushSync } from "react-dom";
-import { ArrowLeft, ArrowRight, ArrowRightToLine, Plus, RotateCw, Square, X } from "lucide-react";
+import { ArrowLeft, ArrowRight, ArrowRightToLine, EyeOff, Plus, RotateCw, Square, X } from "lucide-react";
 import { useLocale } from "../../lib/i18n";
 import { Button } from "../ui/Button";
 import { IconButton } from "../ui/IconButton";
@@ -11,6 +11,7 @@ import { Surface } from "./Surface";
 const copy = {
   en: {
     name: "Offline browser", pair: "One-time pairing code", connect: "Connect", exit: "Return to Home",
+    privateTab: "New private tab", private: "Private", checking: "Checking storage…",
     error: "Session unavailable. Request a new pairing code from the isolated QA controller.",
     invalid: "Use the port and single-use code provided by the QA controller.",
     offline: "Offline documents only. Enter notes or reading.", notes: "Notebook", reading: "Reading",
@@ -21,6 +22,7 @@ const copy = {
   },
   "zh-CN": {
     name: "离线浏览器", pair: "一次性配对码", connect: "连接", exit: "返回首页",
+    privateTab: "新建无痕标签页", private: "无痕", checking: "正在检查存储隔离…",
     error: "连接不可用。请从隔离验证控制端获取新的配对码。", invalid: "请输入验证控制端提供的端口和一次性配对码。",
     offline: "仅限离线文档。请输入 notes 或 reading。", notes: "笔记", reading: "阅读",
     address: "文档地址", open: "打开文档", add: "新建标签页", close: "关闭标签页",
@@ -130,6 +132,8 @@ export default function Workbench({ active, leave }: { active: boolean; leave: (
             owner.receive(event.data);
             setPhase("ready");
           });
+        } else if (typeof event.data === "string" && event.data.startsWith("isolated ")) {
+          flushSync(() => owner.receive(event.data));
         } else owner.receive(event.data);
       } catch {
         failure();
@@ -192,19 +196,24 @@ export default function Workbench({ active, leave }: { active: boolean; leave: (
       <div className="flex items-center gap-1">
         <SectionTabs aria-label={t.name} className="flex min-w-0 overflow-x-auto">
           {tabs.map(tab => <Button key={tab.id} id={"cef-tab-" + tab.id} {...sectionTab(tab.id === id)}
+            data-storage={tab.storage ?? "default"}
             aria-controls="cef-view" className="taomni-section-tab shrink-0"
             onAuxClick={event => { if (event.button === 1) channel.current?.close(tab.id); }}
             onClick={() => channel.current?.select(tab.id)}>
-            {tab.page === 2 ? t.reading : tab.page ? t.notes : t.loading} {tab.id}
+            {tab.storage === "private" && <><EyeOff size={14} />{t.private} </>}
+            {tab.storage === "pending" ? t.checking : tab.page === 2 ? t.reading : tab.page ? t.notes : t.loading} {tab.id}
           </Button>)}
         </SectionTabs>
         <IconButton data-testid="cef-qa-add" label={t.add} className={icon} data-variant="ghost" disabled={!snapshot.canAdd}
           onClick={() => channel.current?.open()}><Plus size={14} /></IconButton>
+        <IconButton data-testid="cef-qa-private" label={t.privateTab} className={icon} data-variant="ghost" disabled={!snapshot.canAdd}
+          onClick={() => channel.current?.open(true)}><EyeOff size={14} /></IconButton>
         {id > 0 && <IconButton data-testid="cef-qa-close" label={t.close} className={icon} data-variant="ghost"
           onClick={() => channel.current?.close(id)}><X size={14} /></IconButton>}
       </div>
       {!snapshot.canAdd && <p role="status">{t.limit}</p>}
-      {current && channel.current ? <div role="tabpanel" id="cef-view" aria-labelledby={"cef-tab-" + id}>
+      {current?.storage === "pending" ? <p id="cef-view" role="status">{t.checking}</p>
+        : current && channel.current ? <div role="tabpanel" id="cef-view" aria-labelledby={"cef-tab-" + id}>
         <div className="flex items-center gap-1">
           <IconButton label={t.previous} className={icon} data-variant="ghost" disabled={!(current.flags & 1)}
             onClick={() => channel.current?.input(id, "B")}><ArrowLeft size={14} /></IconButton>

@@ -230,6 +230,7 @@
 
 - `[data-testid="cef-qa-open"]` — interactive — F-BROWSER-1.cef-qa-open
 - `[data-testid="cef-qa-add"]` — interactive — F-BROWSER-1.cef-qa-add
+- `[data-testid="cef-qa-private"]` — interactive — F-BROWSER-1.cef-qa-private
 - `[data-testid="cef-qa-close"]` — interactive — F-BROWSER-1.cef-qa-close
 - `#cef-tab-1` — interactive — F-BROWSER-1.cef-qa-tab-first
 - `#cef-tab-2` — interactive — F-BROWSER-1.cef-qa-tab-second

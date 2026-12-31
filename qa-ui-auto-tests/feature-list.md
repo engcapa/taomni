@@ -21831,6 +21831,9 @@ controls:
   - id: cef-qa-add
     selector: '[data-testid="cef-qa-add"]'
     kind: interactive
+  - id: cef-qa-private
+    selector: '[data-testid="cef-qa-private"]'
+    kind: interactive
   - id: cef-qa-close
     selector: '[data-testid="cef-qa-close"]'
     kind: interactive

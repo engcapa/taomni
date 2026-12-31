@@ -1,6 +1,7 @@
 #pragma once
 
 #include "include/cef_client.h"
+#include "include/cef_request_context.h"
 #include "qa_documents.h"
 #include "qa_surface_command.h"
 
@@ -143,22 +144,31 @@ class Workbench final : public CefClient,
     }
     if (cmd.epoch != epoch_) return false;
     auto browser = Find(cmd.tab);
-    if (cmd.action == 'N') {
+    if (cmd.action == 'N' || cmd.action == 'J') {
       if (browser || cmd.tab <= highest_ || tabs_.size() >= 8) return false;
       CefWindowInfo window;
       window.SetAsWindowless({});
       window.runtime_style = CEF_RUNTIME_STYLE_ALLOY;
       CefBrowserSettings settings;
       settings.windowless_frame_rate = 30;
-      browser = CefBrowserHost::CreateBrowserSync(window, this, documents_.Get(1),
-                                                 settings, nullptr, nullptr);
+      const bool isolated = cmd.action == 'J';
+      auto context = isolated ? CefRequestContext::CreateContext(CefRequestContextSettings(), nullptr)
+                              : CefRequestContext::GetGlobalContext();
+      if (!context || !CheckStorage(context, isolated)) return false;
+      // Never send the first document before the actual browser has returned
+      // the requested context. Check all live and asynchronously closing tabs.
+      browser = CefBrowserHost::CreateBrowserSync(window, this, "", settings, nullptr, context);
       if (!browser) return false;
-      tabs_.push_back({cmd.tab, browser, false});
+      auto bound = browser->GetHost()->GetRequestContext();
+      const bool valid = bound && bound->IsSame(context) && CheckStorage(bound, isolated);
+      tabs_.push_back({cmd.tab, browser, false, bound, isolated});
       highest_ = cmd.tab;
+      if (!valid || (isolated && !notify_("isolated " + std::to_string(cmd.tab)))) return false;
+      browser->GetMainFrame()->LoadURL(documents_.Get(1));
     }
     if (!browser) return false;
     auto host = browser->GetHost();
-    if (cmd.action == 'N' || cmd.action == 'A') {
+    if (cmd.action == 'N' || cmd.action == 'J' || cmd.action == 'A') {
       if (active_ && active_ != cmd.tab) Hide(Find(active_)->GetHost());
       active_ = cmd.tab;
       ++epoch_;
@@ -209,12 +219,32 @@ class Workbench final : public CefClient,
     uint8_t id;
     CefRefPtr<CefBrowser> browser;
     bool closing;
+    CefRefPtr<CefRequestContext> context;
+    bool isolated;
   };
+
+  bool CheckStorage(CefRefPtr<CefRequestContext> context, bool isolated) const {
+    auto global = CefRequestContext::GetGlobalContext();
+    if (!global) return false;
+    if (isolated) {
+      if (context->IsGlobal() || !context->GetCachePath().empty() ||
+          context->IsSame(global) || context->IsSharingWith(global)) return false;
+    } else if (!context->IsGlobal() || !context->IsSame(global)) {
+      return false;
+    }
+    for (const auto& tab : tabs_) {
+      if (!isolated && !tab.isolated) continue;
+      if (!tab.context || context->IsSame(tab.context) || context->IsSharingWith(tab.context) ||
+          tab.context->IsSharingWith(context)) return false;
+    }
+    return true;
+  }
 
   // The IO thread only sees immutable data.
   bool Allowed(CefRefPtr<CefFrame> frame, CefRefPtr<CefRequest> request) const {
-    return frame && frame->IsMain() && request && request->GetMethod() == "GET" &&
-           documents_.Page(request->GetURL().ToString()) != 0;
+    if (!frame || !frame->IsMain() || !request || request->GetMethod() != "GET") return false;
+    const auto url = request->GetURL().ToString();
+    return url == "about:blank" || documents_.Page(url) != 0;
   }
 
   CefRefPtr<CefBrowser> Find(uint8_t id) const {

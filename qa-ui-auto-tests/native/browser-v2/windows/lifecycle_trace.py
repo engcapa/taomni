@@ -130,7 +130,8 @@ def check_protocol(record: dict) -> None:
             require(instant < CONTROL_MS and split < start < end and events[end + 1:end + 2] == ["closed"]
                     and all(e in {"heartbeat", "heartbeat-sent"} for e in events[start + 1:end])
                     and all(unsigned(metrics[key], 64) for key in
-                            ("frames", "bytes", "acks", "commands", "tabsOpened", "peakTabs"))
+                            ("frames", "bytes", "acks", "commands", "tabsOpened", "peakTabs", "privateTabs"))
+                    and metrics["privateTabs"] <= metrics["tabsOpened"]
                     and 0 < metrics["acks"] <= metrics["frames"] <= metrics["acks"] + 1
                     and metrics["bytes"] == metrics["frames"] * 1600000
                     and 1 <= metrics["peakTabs"] <= min(8, metrics["tabsOpened"])
