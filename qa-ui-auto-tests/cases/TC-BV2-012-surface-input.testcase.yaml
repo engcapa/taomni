@@ -60,7 +60,7 @@ verification:
     - {step: 2, expectation: QA Home displays the surface entry.}
     - {step: 6, expectation: The malformed code is rejected in the form.}
     - {step: 8, expectation: The paired view appears.}
-    - {step: 9, expectation: 'Verify notebook pixels and address in the first tab. In the Windows OS input run, require the trusted click, x, a single Chinese composition, exact CEF pixels and restored layout.'}
+    - {step: 9, expectation: 'Verify notebook pixels and address in the first tab. In the Windows OS input run, require the trusted click, x, one trusted Chinese composition with updates and an exact commit, matching CEF pixels and restored layout.'}
     - {step: 11, expectation: Clicking the embedded note focuses the content input.}
     - {step: 13, expectation: CEF replaces the placeholder with typed glyphs.}
     - {step: 16, expectation: The external address is rejected inline.}

@@ -108,9 +108,33 @@ def respond(peer, color: str):
                  b"Connection: close\r\nContent-Length: " + str(len(html)).encode() + b"\r\n\r\n" + html)
 
 
+def blocked_target(line):
+    """Describe rejected requests without storing hostnames, paths, headers or payloads."""
+    from urllib.parse import urlsplit
+
+    try:
+        method, destination, version = line.split(b" ")
+        if method not in {b"CONNECT", b"GET", b"POST", b"HEAD"} or version != b"HTTP/1.1":
+            return "invalid-method"
+        target = urlsplit((b"//" if method == b"CONNECT" else b"") + destination)
+        host = (target.hostname or b"").lower()
+        if not host or target.username is not None or target.password is not None:
+            return "invalid-target"
+        category = {
+            b"127.0.0.1": "loopback", b"localhost": "loopback", b"::1": "loopback",
+            b"taomni-dns.invalid": "dns-control",
+            b"www.google.com": "search", b"connectivitycheck.gstatic.com": "connectivity",
+        }.get(host, "other")
+        port = target.port or 80
+        return f"{method.decode('ascii')}-{category}-{port}"
+    except (UnicodeError, ValueError):
+        return "invalid-target"
+
+
 class Origins:
     def __init__(self, resources, record, relay):
         self.events = record["origins"] = []
+        self.denied = record["blockedDestinations"] = []
         self.relay = relay
         self.secure = resources.enter_context(isolated_tls(record)) if relay else None
         self.rejected, _ = server_context()
@@ -182,6 +206,8 @@ class Origins:
         elif line == f"CONNECT 127.0.0.1:{self.reject} HTTP/1.1".encode():
             port, label = self.reject, "proxy-reject"
         else:
+            if len(self.denied) < 32:
+                self.denied.append(blocked_target(line))
             self.events.append("unexpected-proxy")
             return
         self.events.append(label)

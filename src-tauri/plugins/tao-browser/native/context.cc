@@ -13,6 +13,35 @@ static_assert(std::string_view(CEF_COMMIT_HASH) == "89004482e7003e635a6178275ac8
 #endif
 
 namespace tao_browser {
+#if defined(_WIN32) && CEF_API_VERSION == 15800
+namespace {
+// Chromium can preconnect outside a page's resource handler, and can start
+// a captive portal check after a certificate error. Neither operation has
+// a navigation lease. Set these on the private context before its proxy.
+constexpr char kPrediction[] = "net.network_prediction_options";
+constexpr int kNoPreloading = 2;
+constexpr char kAlternateErrors[] = "alternate_error_pages.enabled";
+
+bool BackgroundRequestsDisabled(CefRefPtr<CefRequestContext> context) {
+  auto prediction = context->GetPreference(kPrediction);
+  auto errors = context->GetPreference(kAlternateErrors);
+  return prediction && prediction->GetType() == VTYPE_INT && prediction->GetInt() == kNoPreloading &&
+         errors && errors->GetType() == VTYPE_BOOL && !errors->GetBool();
+}
+
+bool DisableBackgroundRequests(CefRefPtr<CefRequestContext> context) {
+  auto prediction = CefValue::Create();
+  auto errors = CefValue::Create();
+  CefString error;
+  return prediction->SetInt(kNoPreloading) && errors->SetBool(false) &&
+         context->CanSetPreference(kPrediction) && context->CanSetPreference(kAlternateErrors) &&
+         context->SetPreference(kPrediction, prediction, error) &&
+         context->SetPreference(kAlternateErrors, errors, error) &&
+         BackgroundRequestsDisabled(context);
+}
+}  // namespace
+#endif
+
 class Context::Handler final : public CefRequestContextHandler {
  public:
   Handler(Route route, std::vector<CefRefPtr<CefRequestContext>> others, Ready ready)
@@ -34,6 +63,12 @@ class Context::Handler final : public CefRequestContextHandler {
         return;
       }
     }
+#if defined(_WIN32) && CEF_API_VERSION == 15800
+    if (!DisableBackgroundRequests(context)) {
+      ready(nullptr);
+      return;
+    }
+#endif
     auto dict = CefDictionaryValue::Create();
     bool ok = false;
     if (route_.kind == Route::Kind::Direct) {
@@ -84,6 +119,9 @@ CefRefPtr<CefRequestContext> Context::Create(Route route,
 CefRefPtr<CefRequestContext> Context::Verified() const {
   if (!CefCurrentlyOn(TID_UI) || !route_.current() || !context_->CanSetPreference("proxy"))
     return nullptr;
+#if defined(_WIN32) && CEF_API_VERSION == 15800
+  if (!BackgroundRequestsDisabled(context_)) return nullptr;
+#endif
   auto effective = context_->GetPreference("proxy");
   return effective && preference_->IsEqual(effective) ? context_ : nullptr;
 }

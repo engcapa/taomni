@@ -28,7 +28,7 @@ def require(condition, label):
 
 # This only observes trusted events and the signed fixture's CEF pixels.
 # It cannot invoke a DOM click, change field contents or submit input.
-WATCH = """
+WATCH = r"""
 const node = document.querySelector('[data-testid=cef-qa-surface]');
 if (!node || document.querySelector('[role=tab][aria-selected=true]')?.id !== 'cef-tab-1' ||
     document.querySelector('[data-testid=cef-qa-address]')?.value !== 'taomni.qa/notes') return null;
@@ -36,19 +36,30 @@ const rect = node.getBoundingClientRect();
 const x = rect.left + rect.width / 2, y = rect.top + rect.height / 2;
 if (document.elementFromPoint(x,y) !== node) return null;
 if (!node.qaWatch) {
-  const watch = node.qaWatch = {clicks:0, started:0, committed:0, correct:false, keys:0, events:[]};
-  for (const name of ["blur", "compositionstart", "compositionupdate", "compositionend", "input"]) {
-    node.addEventListener(name, e => {
-      if (e.isTrusted && watch.events.length < 40)
-        watch.events.push([name, e.inputType ?? "", e.data?.length ?? 0, !!e.isComposing]);
-    });
-  }
-  node.addEventListener("click", e => { if (e.isTrusted && e.detail === 1) watch.clicks++; });
-  node.addEventListener("keydown", e => { if (e.isTrusted) watch.keys++; });
-  node.addEventListener("compositionstart", e => { if (e.isTrusted) watch.started++; });
-  node.addEventListener("compositionend", e => {
-    if (e.isTrusted) { watch.committed++; watch.correct = e.data === "\u4f60\u597d"; }
-  });
+  const watch = node.qaWatch = {clicks:0, started:0, committed:0, correct:false, keys:0,
+                                updates:0, untrustedEnds:0, events:[]};
+  const observer = new AbortController();
+  const observe = e => {
+    if (e.target !== node) return;
+    if (!e.isTrusted) {
+      if (e.type === "compositionend") watch.untrustedEnds++;
+      return;
+    }
+    if (e.type === "click" && e.detail === 1) watch.clicks++;
+    if (e.type === "keydown") watch.keys++;
+    if (e.type === "compositionstart") watch.started++;
+    if (e.type === "compositionupdate") watch.updates++;
+    if (e.type === "compositionend") {
+      watch.committed++;
+      watch.correct = e.data === "\u4f60\u597d";
+    }
+    if (watch.events.length < 40)
+      watch.events.push([e.type, e.inputType ?? "", e.data?.length ?? 0, !!e.isComposing]);
+    if (e.type === "blur") observer.abort();
+  };
+  for (const name of ["blur", "click", "keydown", "compositionstart", "compositionupdate",
+                      "compositionend", "input"])
+    window.addEventListener(name, observe, {capture:true, signal:observer.signal});
 }
 const canvas = node.parentElement.querySelector("canvas");
 const color = Array.from(canvas.getContext("2d").getImageData(50,90,1,1).data);
@@ -179,6 +190,7 @@ def run(ctx):
         key(32, composing=True)
         receipt["committed"] = wait_for(
             lambda d: d["started"] == d["committed"] == 1 and d["correct"]
+            and d["updates"] > 0 and d["untrustedEnds"] == 0
             and d["color"] == [109, 228, 171, 255], "no exact x + Chinese result in CEF")
         select(target, available[0x409])
         for _ in range(3):

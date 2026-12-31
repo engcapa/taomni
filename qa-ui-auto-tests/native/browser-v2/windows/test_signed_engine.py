@@ -2,7 +2,9 @@
 import sys
 import unittest
 
-from candidate import VERSION
+from candidate import VERSION, bootstrap
+from origins import blocked_target
+from route_proof import check_routes
 from probe_modes import ENGINE_DIRECT, ENGINE_RELAY, validate_modes
 
 if sys.platform == "win32":
@@ -11,6 +13,29 @@ if sys.platform == "win32":
 
 
 class ProtocolScope(unittest.TestCase):
+    def test_rejections_are_bounded_and_never_contain_a_user_url(self):
+        for request, expected in (
+            (b"CONNECT www.google.com:443 HTTP/1.1", "CONNECT-search-443"),
+            (b"GET http://connectivitycheck.gstatic.com/test?secret HTTP/1.1", "GET-connectivity-80"),
+            (b"CONNECT local.invalid:444 HTTP/1.1", "CONNECT-other-444"),
+            (b"GET http://example.invalid:99999/test HTTP/1.1", "invalid-target"),
+            (b"GET http://user:password@example.invalid/ HTTP/1.1", "invalid-target"),
+            (b"GET / HTTP/1.1", "invalid-target"),
+            (b"CONNECT hostname HTTP/2", "invalid-method"),
+        ):
+            self.assertEqual(blocked_target(request), expected)
+
+    def test_hidden_or_missing_denial_log_cannot_pass_offline_review(self):
+        events = [bootstrap(VERSION), "check network", "check gpu", "navigation failed",
+                  "navigation failed", "closed", "shutdown", "normal-exit"]
+        data = dict(mode=ENGINE_RELAY, cef=VERSION, tls=dict(restored=True, certificateSha256="A" * 64),
+                    origins=["proxy-http", "http", "proxy-tls", "https", "proxy-reject",
+                             "rejected-handshake", "proxy-refused"])
+        for change in ({}, {"blockedDestinations": ["CONNECT-search-443"]}):
+            with self.assertRaisesRegex(ValueError, "unexpected proxy destinations"):
+                check_routes({**data, **change}, events)
+        check_routes({**data, "blockedDestinations": []}, events)
+
     def test_separate_scope_and_authorization_per_installation(self):
         for mode in (ENGINE_DIRECT, ENGINE_RELAY):
             validate_modes([mode])
@@ -52,7 +77,8 @@ class SignedEngineChecks(unittest.TestCase):
                  "proxy-refused"]
         verify_routes(direct, False)
         verify_routes(relay, True)
-        for trace in (direct, relay[::-1], relay[:-1], relay + ["unexpected-http"], relay + ["http"]):
+        for trace in (direct, relay[::-1], relay[:-1], relay + ["unexpected-http"],
+                      relay + ["unexpected-proxy"], relay + ["http"]):
             with self.assertRaises(ValueError):
                 verify_routes(trace, True)
         with self.assertRaises(ValueError):

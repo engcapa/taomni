@@ -5,7 +5,7 @@ description: >-
   explicit proxy routes to the same build, controller and current checkout.
   Check token access, live GPU and network identity, page pixels, trusted and
   rejected TLS, denied name resolution, proxy failure without direct recovery,
-  session shutdown, trust restoration and uninstall.
+  zero unsolicited proxy requests, session shutdown, trust restoration and uninstall.
 modes: [native]
 native_platforms: [Windows]
 covers: [F-BROWSER-1, F-Modules-1]
@@ -34,7 +34,7 @@ verification:
     - {step: 4, expectation: 'No errors before restart.'}
     - {step: 6, expectation: 'The desktop reopens.'}
     - {step: 7, expectation: 'A different Core process owns the verified binary and retains the marker.'}
-    - {step: 8, expectation: 'Check both independently signed route receipts, actual page buffers, traffic, negative cases, process identities, shutdown and trust cleanup.'}
+    - {step: 8, expectation: 'Check both independently signed route receipts, actual page buffers, exact loopback traffic, an empty blocked destination list, negative cases, process identities, shutdown and trust cleanup.'}
     - {step: 9, expectation: 'No errors after restart.'}
     results: [2, 3, 4, 6, 7, 8, 9]
   native:

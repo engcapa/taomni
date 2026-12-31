@@ -22,6 +22,7 @@ def check_routes(record, events):
         bootstrap(VERSION), "check network", "check gpu", "navigation failed",
         "navigation failed", "closed", "shutdown", "normal-exit"], "incomplete engine events")
     verify_routes(record["origins"], relay)
+    require(record.get("blockedDestinations") == [], "unexpected proxy destinations")
     if relay:
         require(record["tls"]["restored"] is True
                 and re.fullmatch("[0-9A-F]{64}", record["tls"]["certificateSha256"]),
