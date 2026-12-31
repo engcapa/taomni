@@ -1,5 +1,6 @@
 #import <Cocoa/Cocoa.h>
 
+#include <cstdio>
 #include "include/cef_app.h"
 #include "include/cef_application_mac.h"
 #include "include/wrapper/cef_helpers.h"
@@ -18,6 +19,7 @@ bool MacQuitRequested() { return quit_requested; }
 
 @implementation TaomniQaDelegate
 - (BOOL)applicationShouldTerminateAfterLastWindowClosed:(NSApplication*)sender {
+  std::fprintf(stderr, "TAO_TRACE lastWindowClosed\n");
   return NO;
 }
 @end
@@ -30,6 +32,7 @@ bool MacQuitRequested() { return quit_requested; }
 - (void)terminate:(id)sender {
   // Keep AppKit from directly exiting between OnBeforeClose and CefShutdown.
   // The UI thread polls this together with the private control channel.
+  std::fprintf(stderr, "TAO_TRACE terminate\n");
   quit_requested = true;
 }
 - (void)sendEvent:(NSEvent*)event {
@@ -55,6 +58,7 @@ int main(int argc, char** argv) {
 #if !__has_feature(objc_arc)
     [delegate release];
 #endif
+    std::fprintf(stderr, "TAO_TRACE main return=%d\n", result);
     return result;
   }
 }

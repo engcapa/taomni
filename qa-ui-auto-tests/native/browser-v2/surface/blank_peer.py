@@ -18,7 +18,7 @@ def require(condition, stage):
         raise ValueError(stage)
 
 
-def handshake(stream, root, version, report, snapshot=None):
+def handshake(stream, root, version, report, snapshot=None, trace=None):
     deadline = time.monotonic() + 25
     events = report["events"] = []
     buffer = bytearray()
@@ -87,6 +87,12 @@ def handshake(stream, root, version, report, snapshot=None):
             else:
                 raise ValueError("unexpected control event")
             events.append(line)
+            if trace:
+                report.setdefault('eventMs', []).append(round((time.monotonic() - trace.start) * 1000))
+                if line == 'blank' or line == 'heartbeat':
+                    trace.helpers()
+                if line == 'loop-ended':
+                    trace.sample(stream)
         require(len(buffer) <= 128, "partial event bounds")
     require(not buffer and {"launch gpu", "launch network", "launch renderer",
                            "created", "loaded-blank", "view-size 800 500"} <= set(events),
@@ -162,8 +168,12 @@ def observe(binary, root, version, report, *, linux_observer=False):
                                  preexec_fn=arm_linux if sys.platform == "linux" else None)
         peer.close()
         report["spawned"] = True
+        trace = None
+        if sys.platform == "darwin":
+            from mac_trace import Trace
+            trace = Trace(child, root, report)
         try:
-            handshake(controller, root, version, report, snapshot)
+            handshake(controller, root, version, report, snapshot, trace)
             require(child.wait(timeout=5) == 0, "nonzero exit")
             controller.settimeout(1)
             require(controller.recv(1) == b"", "extra events")
@@ -173,6 +183,8 @@ def observe(binary, root, version, report, *, linux_observer=False):
             except subprocess.TimeoutExpired:
                 pass
             report["exitBeforeCleanup"] = child.poll()
+            if trace:
+                trace.finish()
             report["groupReaped"] = cleanup(child)
             report["exitAfterCleanup"] = child.returncode
             errors.seek(0)
@@ -181,6 +193,7 @@ def observe(binary, root, version, report, *, linux_observer=False):
             if log.is_file() and not log.is_symlink() and log.stat().st_nlink == 1:
                 with log.open("rb") as stream:
                     data += stream.read(262144)
+            report["markers"] = re.findall(r"TAO_TRACE [a-zA-Z0-9= -]+|(?:Teardown|SessionEnding|SIGTERM shutdown) watchdog expired[^\n]{0,96}", data.decode(errors="replace"))
             report["errorSites"] = diagnostic_sites(data)
             report["errors"] = [category for category in (
                 "NSInvalidArgumentException", "NSInternalInconsistencyException",

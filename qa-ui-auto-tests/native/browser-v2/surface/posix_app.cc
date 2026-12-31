@@ -6,6 +6,7 @@
 #include "../../../../src-tauri/plugins/tao-browser/native/child_policy.h"
 
 #include <chrono>
+#include <cstdio>
 #include <climits>
 #include <string_view>
 
@@ -220,7 +221,12 @@ class App final : public CefApp,
 
   void Execute() override {
 #if defined(__APPLE__) && defined(TAO_BLANK_ONLY)
-    if (closed_) return CefQuitMessageLoop();
+    if (closed_) {
+      std::fprintf(stderr, "TAO_TRACE CefQuitMessageLoop enter\n");
+      CefQuitMessageLoop();
+      std::fprintf(stderr, "TAO_TRACE CefQuitMessageLoop return\n");
+      return;
+    }
 #endif
     if (stopping_) return;
 #ifdef __APPLE__
@@ -252,6 +258,7 @@ class App final : public CefApp,
   }
 
   void OnBeforeClose(CefRefPtr<CefBrowser>) override {
+    std::fprintf(stderr, "TAO_TRACE OnBeforeClose id=%d\n", probe_->GetIdentifier());
     probe_ = nullptr;
     completed_ = stopping_ && valid_ && link_.Send("closed");
 #if defined(__APPLE__) && defined(TAO_BLANK_ONLY)
@@ -272,7 +279,10 @@ class App final : public CefApp,
     valid_ = valid;
     auto close = [owner = probe_] { owner->GetHost()->CloseBrowser(true); };
     if (workbench_) workbench_->Shutdown(close);
-    else close();
+    else {
+      std::fprintf(stderr, "TAO_TRACE CloseBrowser id=%d\n", probe_->GetIdentifier());
+      close();
+    }
   }
 
   Link& link_;
@@ -311,6 +321,8 @@ int RunSurface(CefMainArgs& args) {
 #if defined(__APPLE__) && defined(TAO_BLANK_ONLY)
   if (completed) link.Send("loop-ended");
 #endif
+  std::fprintf(stderr, "TAO_TRACE CefShutdown enter\n");
   CefShutdown();
+  std::fprintf(stderr, "TAO_TRACE CefShutdown return\n");
   return completed && link.Send("shutdown") ? 0 : 82;
 }
