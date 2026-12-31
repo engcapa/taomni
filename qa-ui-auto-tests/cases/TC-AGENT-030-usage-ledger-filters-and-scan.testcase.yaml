@@ -406,6 +406,13 @@ verification:
     method: manual
     reason: Review retained screenshot in current window and theme; both themes and UI font-size 10/18 endpoints remain separate visual checks.
   native:
+  - check: Refuse unsafe pricing routes before updating the saved record or beginning a network request
+    method: external
+    reason: In the authorized disposable profile use only synthetic addresses and an isolated endpoint. Submit a custom
+      proxy with a path or user information, a direct route with a proxy, a URL query and an inconsistent direct flag
+      through the supported native request channel. Confirm no connection, revision, pending-request change or raw
+      address in diagnostics. Retry an older invalid stored record and require an explicit valid replacement. Separately
+      verify Settings authentication is resolved on demand and no resolved address enters the saved pricing route.
   - check: Protect changes to the active pricing route and receipt
     method: external
     reason: With an isolated profile on each target OS, check retirement of the old browser draft and reopening after

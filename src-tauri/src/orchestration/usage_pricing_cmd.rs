@@ -10,6 +10,9 @@ use crate::proxy::route_revision::{CurrentSettingsProxyRoute, SettingsProxySnaps
 use rusqlite::OptionalExtension;
 use serde_json::{Value, json};
 
+#[path = "pricing_route_input.rs"]
+mod route_input;
+
 #[derive(Debug, Clone)]
 pub(super) struct ResolvedPricingRoute {
     pub proxy_mode: String,
@@ -108,92 +111,15 @@ pub(super) fn resolve_and_persist_pricing_route(
 
     let saved_route = read_pricing_route(store)?;
 
-    let raw_mode = params
-        .get("proxyMode")
-        .and_then(Value::as_str)
-        .map(str::trim)
-        .filter(|s| !s.is_empty());
-    let direct_flag = params.get("directMode").and_then(Value::as_bool);
-    let saved_mode = saved_route
-        .get("proxyMode")
-        .and_then(Value::as_str)
-        .filter(|s| matches!(*s, "settings" | "custom" | "direct"));
-
-    let proxy_mode = match raw_mode {
-        Some("direct") => "direct",
-        Some("custom") => "custom",
-        Some("settings") => "settings",
-        Some(_) => {
-            return Err(OrchestrationError::new(
-                ErrorCode::InvalidInput,
-                false,
-                "orch.error.invalidProxyMode",
-            ));
-        }
-        None if direct_flag == Some(true) => "direct",
-        None if direct_flag == Some(false) => saved_mode.unwrap_or("settings"),
-        None => saved_mode.unwrap_or("settings"),
-    };
-
-    let custom_proxy: Option<String> = params
-        .get("proxyUrl")
-        .and_then(Value::as_str)
-        .map(str::trim)
-        .filter(|s| !s.is_empty())
-        .map(ToOwned::to_owned)
-        .or_else(|| {
-            if proxy_mode == "custom" {
-                saved_route
-                    .get("proxyUrl")
-                    .and_then(Value::as_str)
-                    .map(str::trim)
-                    .filter(|s| !s.is_empty())
-                    .map(ToOwned::to_owned)
-            } else {
-                None
-            }
-        });
-    // Omission is a retry of the saved route; an explicit null or empty
-    // string clears the endpoint so an invalid legacy route can be repaired.
-    let endpoint: Option<String> = match params.get("endpointUrl") {
-        None => saved_route
-            .get("endpointUrl")
-            .and_then(Value::as_str)
-            .map(str::trim)
-            .filter(|s| !s.is_empty())
-            .map(ToOwned::to_owned),
-        Some(Value::Null) => None,
-        Some(Value::String(url)) => Some(url.trim())
-            .filter(|s| !s.is_empty())
-            .map(ToOwned::to_owned),
-        Some(_) => {
-            return Err(OrchestrationError::new(
-                ErrorCode::InvalidInput,
-                false,
-                "orch.error.invalidPricing",
-            ));
-        }
-    };
-    if let Some(url) = &endpoint {
-        super::pricing_fetch::validated_endpoint(url)?;
-    }
-
+    let route_input::Input {
+        proxy_mode,
+        custom_proxy,
+        endpoint,
+    } = route_input::resolve(params, &saved_route)?;
     let direct = proxy_mode == "direct";
     let effective_proxy: Option<String> = match proxy_mode {
         "direct" => None,
-        "custom" => {
-            let p = custom_proxy.clone().ok_or_else(|| {
-                OrchestrationError::new(
-                    ErrorCode::InvalidInput,
-                    false,
-                    "orch.error.missingCustomProxyUrl",
-                )
-            })?;
-            reqwest::Proxy::all(&p).map_err(|_| {
-                OrchestrationError::new(ErrorCode::InvalidInput, false, "orch.error.invalidProxy")
-            })?;
-            Some(p)
-        }
+        "custom" => custom_proxy.clone(),
         _ => match resolved_settings_proxy {
             Ok(opt) => opt.clone(),
             Err(reason) => {
