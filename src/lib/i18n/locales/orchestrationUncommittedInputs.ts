@@ -1,4 +1,12 @@
 export const uncommittedInputsEN = {
+  inputEmptyPhase: "Before commit · no prior rolling Agent files",
+  inputEmptyScope: "Use this template only for a direct restore with its original private instruction, uncommitted journal, complete staged group and numbered files. The original private rolling folder must still exist. All four Agent slots must have been empty from the start. A missing old file is a reason to stop. Save the instructions before closing Taomni.",
+  inputEmptyProof: "Check scope=first-restore-input, state={state}, committed=false, applied=false, originalRollingAgentSlotsEmpty=true, current.rollingFiles=0 and current.rolling=[]. Require originalsMatched, intentMatched, activeMatched and stagedMatched to be true. Independently verify current.id, every role and each absent slot. Do not switch states to bypass a refusal.",
+  inputEmptyCount: "Original and current rolling Agent file count (current.rollingFiles must be 0)",
+  inputEmptyConsent: "I verified that the original journal recorded four empty Agent slots. They are still empty in the same intact private rolling folder. No old file went missing.",
+  inputEmptyDenied: "Preserve every file. Check the login, handles, locks, direct instruction, journal, staging, numbered files and original rolling folder. Never replace a missing file or directory. Stop if any role changed, a previous writer is possible or history is uncertain.",
+  inputEmptyApplied: "Verify applied=true, inputsAttested=true, noPriorAgentCopyAttested=true and readShared=false for that row alone. Require contentsChanged=false, intentChanged=false, journalChanged=false, rotationChanged=false, rollingChanged=false, numberedChanged=false and restoreAuthorized=false. Inspect again before considering another file.",
+  inputEmptyNext: "With remainingInputChanges=0 and the four original slots still empty, check any numbered files with change=true separately for the same phase. No restore has resumed. Only a normal restart can roll back once all required files are private.",
   inputReviewPhase: "Before commit · active or staged Agent files allow shared reading",
   inputReviewScope: "Use this guide only while the original private instruction and journal still exist. The entire staged group, old rolling backup and numbered copies must still be in place. No file may have moved into previous-agent. This guide shows templates only. Keep the offline instructions before closing Taomni.",
   inputReviewProof: "Require scope=uncommitted-input, state={state}, committed=false and applied=false. Confirm originalsMatched, intentMatched, activeMatched and stagedMatched are true. Check current.id, each original role and all missing slots against independent records. Never choose another state to bypass a refusal.",
@@ -23,6 +31,14 @@ export const uncommittedInputsEN = {
 };
 
 export const uncommittedInputsZHCN: typeof uncommittedInputsEN = {
+  inputEmptyPhase: "还原尚未提交，原先没有滚动 Agent 文件",
+  inputEmptyScope: "此模板仅适用于直接还原。原始私有指令、未提交日志、完整暂存组和编号文件必须仍在。原私有滚动目录须完整保留，四个 Agent 位置从一开始就应为空。若旧文件后来丢失，请停止。关闭 Taomni 前请先留存离线说明。",
+  inputEmptyProof: "核对 scope=first-restore-input、state={state}、committed=false、applied=false、originalRollingAgentSlotsEmpty=true、current.rollingFiles=0 和 current.rolling=[]。确认 originalsMatched、intentMatched、activeMatched、stagedMatched 均为 true。依据独立记录核对 current.id、所有角色与空位。不得改选状态绕过拒绝。",
+  inputEmptyCount: "原始与当前滚动 Agent 文件数（current.rollingFiles 须为 0）",
+  inputEmptyConsent: "我已核对原日志，四个 Agent 位置原本均为空，现仍在同一完整私有滚动目录中为空。没有旧文件丢失。",
+  inputEmptyDenied: "请保留所有文件。核对登录、占用、锁、原始直接指令、日志、暂存组、编号文件和原滚动目录。不得补造缺失的文件或目录。若任何角色有变、他人可能写入过或历史不清，请停止。",
+  inputEmptyApplied: "检查 applied=true、inputsAttested=true、noPriorAgentCopyAttested=true，且仅选定行变成 readShared=false。须确认 contentsChanged=false、intentChanged=false、journalChanged=false、rotationChanged=false、rollingChanged=false、numberedChanged=false 和 restoreAuthorized=false。处理下一项前请重新预览。",
+  inputEmptyNext: "确认 remainingInputChanges=0 且原四个位置仍为空后，按同一阶段单独核对 change=true 的编号文件。还原尚未继续。仅在全部所需文件均为私有后，正常重启才可回滚。",
   inputReviewPhase: "还原尚未提交，现用或暂存 Agent 文件允许共享读取",
   inputReviewScope: "仅适用于原始私有指令和日志仍在、暂存组、旧滚动备份及编号副本均完整的现场。不得有文件已移入 previous-agent。这里仅展示命令模板，请先留存离线说明再关闭 Taomni。",
   inputReviewProof: "核实 scope=uncommitted-input、state={state}、committed=false 和 applied=false。确认 originalsMatched、intentMatched、activeMatched 和 stagedMatched 均为 true。用独立记录核对 current.id、每个原始角色及所有缺席位置。若检查未通过，请勿改选其他状态绕过拒绝。",

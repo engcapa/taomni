@@ -27,6 +27,26 @@ pub struct InputMember {
     pub shared_read: bool,
 }
 
+/// A prior family is identified by all four journal positions, even
+/// when the primary was absent. Never infer the original state from disk.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Prior {
+    Saved,
+    Empty,
+}
+
+pub(crate) fn prior_layout(original: [bool; 4], current: [bool; 4]) -> Option<Prior> {
+    if original != current {
+        None
+    } else if original[0] {
+        Some(Prior::Saved)
+    } else if original == [false; 4] {
+        Some(Prior::Empty)
+    } else {
+        None
+    }
+}
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct InputReview {
     pub phase: InputPhase,
@@ -96,18 +116,37 @@ fn matches_history(plan: &Plan, observed: Option<&ReplacementProgress>) -> bool 
 
 impl InputReview {
     pub(crate) fn consistent(&self, plan: &Plan) -> bool {
+        self.consistent_for(plan, Prior::Saved)
+    }
+    pub(crate) fn consistent_empty(&self, plan: &Plan) -> bool {
+        self.consistent_for(plan, Prior::Empty)
+    }
+
+    fn consistent_for(&self, plan: &Plan, prior: Prior) -> bool {
         let numbered = &self.numbered;
+        let previous = plan.previous.each_ref().map(Option::is_some);
+        let saved_shape = match prior {
+            Prior::Saved => original_matches(
+                &self.rolling,
+                previous,
+                numbered.members.len(),
+                numbered.guarded_files,
+                self.staged_files,
+            ),
+            Prior::Empty => {
+                prior_layout(previous, [false; 4]) == Some(Prior::Empty)
+                    && self.rolling.is_empty()
+                    && (1..=MEMBERS.len()).contains(&numbered.members.len())
+                    && (1..=3).contains(&self.staged_files)
+                    && (self.staged_files - 1..=4 * (self.staged_files - 1))
+                        .contains(&numbered.guarded_files)
+            }
+        };
         if self.staged_files != plan.stage.len()
             || self.phase == InputPhase::Replacing && self.replacement.is_none()
             || self.phase == InputPhase::Unchanged && self.replacement.is_some()
             || self.numbered.id != plan.id
-            || !original_matches(
-                &self.rolling,
-                plan.previous.each_ref().map(Option::is_some),
-                numbered.members.len(),
-                numbered.guarded_files,
-                self.staged_files,
-            )
+            || !saved_shape
             || numbered.members.len() + numbered.guarded_files != plan.numbered.len()
             || !numbered.members.iter().map(|r| (r.ordinal, r.name)).eq(plan
                 .numbered
@@ -172,7 +211,11 @@ impl InputReview {
     }
 
     pub(crate) fn evidence(&self, pinned: &[u8]) -> Vec<u8> {
-        let mut proof = b"taomni.agent.uncommitted-inputs.v1\0".to_vec();
+        let mut proof = if self.rolling.is_empty() {
+            b"taomni.agent.empty-rolling-inputs.v1\0".to_vec()
+        } else {
+            b"taomni.agent.uncommitted-inputs.v1\0".to_vec()
+        };
         proof.push(match self.phase {
             InputPhase::Unchanged => 1,
             InputPhase::Replacing => 2,

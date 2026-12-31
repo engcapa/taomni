@@ -59,6 +59,7 @@ export function BackupJournalGuide() {
               }}>
               <option value="before">{t("orchestration.rotationBefore")}</option>
               <option value="inputs">{t("orchestration.inputReviewPhase")}</option>
+              <option value="firstInputs">{t("orchestration.inputEmptyPhase")}</option>
               <option value="original">{t("orchestration.originalCopyPhase")}</option>
               <option value="partial">{t("orchestration.rotationPartial")}</option>
               <option value="published">{t("orchestration.publicationFinished")}</option>
@@ -81,6 +82,7 @@ export function BackupJournalGuide() {
             : phase === "group" ? "orchestration.stageGroupScope"
             : phase === "tail" ? "orchestration.stageTailScope"
             : phase === "inputs" ? "orchestration.inputReviewScope"
+            : phase === "firstInputs" ? "orchestration.inputEmptyScope"
             : phase === "original" ? "orchestration.originalCopyScope"
             : phase === "replaced" ? "orchestration.replacedScope"
             : phase === "uncommitted" ? "orchestration.uncommittedScope"
@@ -90,6 +92,7 @@ export function BackupJournalGuide() {
           <p>{t("orchestration.journalPreview")}</p>
           {phase === "closed" ? <BackupClosedGuide />
             : phase === "inputs" ? <BackupUncommittedInputs />
+            : phase === "firstInputs" ? <BackupUncommittedInputs key="firstInputs" first />
             : phase === "original" ? <BackupOriginalCopies />
             : phase === "remainder" ? <BackupStagedRemainderGuide />
             : phase === "companion" ? <BackupStagedCompanionGuide />

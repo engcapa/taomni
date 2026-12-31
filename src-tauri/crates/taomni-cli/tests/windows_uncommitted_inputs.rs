@@ -1,6 +1,8 @@
 #![cfg(windows)]
 //! A real CLI, NTFS and a disposable owner. Only the hosted Windows
 //! restore job may invoke this test.
+#[path = "common/first_inputs.rs"]
+mod first;
 #[path = "common/journal_case.rs"]
 mod fixture;
 use fixture::*;

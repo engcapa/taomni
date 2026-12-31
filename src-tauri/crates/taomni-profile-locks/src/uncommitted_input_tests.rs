@@ -1,4 +1,6 @@
 use super::*;
+#[path = "first_input_tests.rs"]
+mod first;
 use crate::committed_journal::{JournalMember, SESSION, Saved, staged_copies::CopyFamily};
 
 fn active(name: &'static str, bytes: u64) -> InputMember {

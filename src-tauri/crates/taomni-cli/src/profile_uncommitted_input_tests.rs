@@ -1,4 +1,6 @@
 use super::*;
+#[path = "profile_first_input_tests.rs"]
+mod first;
 
 const ROOT: &str = r"C:\primary profile";
 const ID: &str = "64460fad-92d8-4873-84d8-374c60719b8d";

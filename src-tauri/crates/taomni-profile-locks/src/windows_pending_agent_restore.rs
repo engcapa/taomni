@@ -19,7 +19,10 @@ pub use copies::{
     BeforeRotation, CopiesReview, OriginalPosition, review_closed_copies, review_original_copies,
     review_pending_copies, review_published_copies, review_rotating_copies,
 };
-pub use inputs::review_uncommitted_inputs;
+pub use inputs::{review_first_inputs, review_uncommitted_inputs};
+#[path = "windows_rollback_inputs.rs"]
+mod rollback;
+pub use rollback::RollbackInputs;
 #[path = "windows_pending_group.rs"]
 mod group;
 #[path = "windows_pending_ordinal.rs"]

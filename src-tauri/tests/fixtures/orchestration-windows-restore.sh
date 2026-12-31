@@ -102,3 +102,19 @@ grep -F 'test result: ok. 1 passed; 0 failed; 0 ignored' ../evidence/windows-unc
 timeout 5m cargo test --locked -p taomni-cli --test windows_uncommitted_inputs windows_cli_uncommitted_input_requires_the_matching_role_and_never_reuses_a_stale_snapshot -- --exact --ignored --test-threads=1 2>&1 | tee ../evidence/windows-uncommitted-input-4.log
 grep -Fx 'test windows_cli_uncommitted_input_requires_the_matching_role_and_never_reuses_a_stale_snapshot ... ok' ../evidence/windows-uncommitted-input-4.log
 grep -F 'test result: ok. 1 passed; 0 failed; 0 ignored' ../evidence/windows-uncommitted-input-4.log
+
+timeout 5m cargo test --locked --lib backup::restore::journal::agent_tests::journal_member::first_input::native_agent_first_input_never_rebinds_unverified_originals_or_cleans_a_shared_stage -- --exact --ignored --test-threads=1 2>&1 | tee ../evidence/windows-first-input-1.log
+grep -Fx 'test backup::restore::journal::agent_tests::journal_member::first_input::native_agent_first_input_never_rebinds_unverified_originals_or_cleans_a_shared_stage ... ok' ../evidence/windows-first-input-1.log
+grep -F 'test result: ok. 1 passed; 0 failed; 0 ignored' ../evidence/windows-first-input-1.log
+timeout 5m cargo test --locked --lib backup::restore::journal::agent_tests::journal_member::first_input::native_agent_first_input_only_the_verified_staged_role_unblocks_a_normal_rollback -- --exact --ignored --test-threads=1 2>&1 | tee ../evidence/windows-first-input-2.log
+grep -Fx 'test backup::restore::journal::agent_tests::journal_member::first_input::native_agent_first_input_only_the_verified_staged_role_unblocks_a_normal_rollback ... ok' ../evidence/windows-first-input-2.log
+grep -F 'test result: ok. 1 passed; 0 failed; 0 ignored' ../evidence/windows-first-input-2.log
+timeout 5m cargo test --locked -p taomni-profile-locks --lib windows_private_files::tests::journal_member_tests::input_tests::first::native_first_inputs_bind_each_active_or_staged_file_without_creating_a_rolling_member -- --exact --ignored --test-threads=1 2>&1 | tee ../evidence/windows-first-input-3.log
+grep -Fx 'test windows_private_files::tests::journal_member_tests::input_tests::first::native_first_inputs_bind_each_active_or_staged_file_without_creating_a_rolling_member ... ok' ../evidence/windows-first-input-3.log
+grep -F 'test result: ok. 1 passed; 0 failed; 0 ignored' ../evidence/windows-first-input-3.log
+timeout 5m cargo test --locked -p taomni-profile-locks --lib windows_private_files::tests::journal_member_tests::input_tests::first::native_first_inputs_never_reconstruct_original_absence_from_a_modified_live_directory -- --exact --ignored --test-threads=1 2>&1 | tee ../evidence/windows-first-input-4.log
+grep -Fx 'test windows_private_files::tests::journal_member_tests::input_tests::first::native_first_inputs_never_reconstruct_original_absence_from_a_modified_live_directory ... ok' ../evidence/windows-first-input-4.log
+grep -F 'test result: ok. 1 passed; 0 failed; 0 ignored' ../evidence/windows-first-input-4.log
+timeout 5m cargo test --locked -p taomni-cli --test windows_uncommitted_inputs first::windows_cli_first_input_needs_explicit_original_absence_and_a_fresh_per_role_consent -- --exact --ignored --test-threads=1 2>&1 | tee ../evidence/windows-first-input-5.log
+grep -Fx 'test first::windows_cli_first_input_needs_explicit_original_absence_and_a_fresh_per_role_consent ... ok' ../evidence/windows-first-input-5.log
+grep -F 'test result: ok. 1 passed; 0 failed; 0 ignored' ../evidence/windows-first-input-5.log

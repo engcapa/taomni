@@ -14535,6 +14535,10 @@ controls:
   selector: '[data-testid="backup-input-journal"]'
   kind: interactive
   optional: true
+- id: backup-input-empty
+  selector: '[data-testid="backup-input-empty"]'
+  kind: interactive
+  optional: true
 - id: backup-input-history
   selector: '[data-testid="backup-input-history"]'
   kind: interactive
@@ -26445,6 +26449,8 @@ R217–R220 `TC-AGENT-013`、`TC-AGENT-036` 分别登记私有快照替换、中
 R190–R193 `TC-AGENT-013` 关联实际驻留续租和更换登录的配套 CLI 用例。`TC-AGENT-050`、`TC-AGENT-051`、`TC-AGENT-061` 分别要求独立核对双受众、原审批期限和终端撤权。
 
 R815 的 TC-AGENT-035 R12 要求暂停归档来源的计划后首次读取即显示原限额、已付、预留与未知金额。
+
+R1521–R1525 的 TC-AGENT-335 覆盖 Windows 未提交原日志中四个滚动 Agent 位置均为空，且当前原目录完整、各位置仍空的现用与暂存逐件保护指南。原本缺席和后来丢失分别核对，显式选择 0 和独立声明，不转用原有滚动主库的批准。浏览器只核对说明与模板。启动、即时回滚、控制清理、NTFS、登录、DACL 与独立命令行须另有托管证据。
 
 R1516–R1520 的 TC-AGENT-334 在主窗口核对 DeepSeek 流式单次申请、用量选项、已检查字节、拒绝和停止后的回执丢失、重新读取及旧模式隔离。浏览器不提供凭据或成功回执。Linux 配对 CLI 独立拒绝、真实服务与费用证据另验。
 

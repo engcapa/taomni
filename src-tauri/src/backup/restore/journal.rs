@@ -2,6 +2,7 @@
 mod agent_copies;
 #[cfg(test)]
 mod agent_tests;
+mod input_gate;
 #[cfg(any(windows, test))]
 mod pending_stage;
 
@@ -58,6 +59,11 @@ fn recovery_root(app_data: &Path, journal: &RestoreJournal) -> Result<Option<Dir
     let guard = Directory::open(app_data)?;
     // Mid-restore, even the primary may be between names. Never silently
     // combine sidecars absent from a legacy journal with a new database.
+    #[cfg(windows)]
+    guard
+        .family(journal.committed)
+        .map_err(|error| input_gate::active(journal, error))?;
+    #[cfg(not(windows))]
     guard.family(journal.committed)?;
     for name in MEMBERS {
         let path = app_data.join(name);
@@ -70,6 +76,15 @@ fn recovery_root(app_data: &Path, journal: &RestoreJournal) -> Result<Option<Dir
 }
 
 fn rollback(app_data: &Path, journal: &RestoreJournal) -> Result<(), String> {
+    let inputs = input_gate::Guard::pin(app_data, journal)?;
+    rollback_checked(app_data, journal, &inputs)
+}
+
+fn rollback_checked(
+    app_data: &Path,
+    journal: &RestoreJournal,
+    inputs: &input_gate::Guard,
+) -> Result<(), String> {
     let agent_root = recovery_root(app_data, journal)?;
     // Recovery must not destroy the last readable new file before discovering
     // a missing/damaged safety copy. Old journals have no digest; still verify
@@ -88,6 +103,7 @@ fn rollback(app_data: &Path, journal: &RestoreJournal) -> Result<(), String> {
             }
         }
     }
+    inputs.verify()?;
     // Delete every new file before recreating old directory/file shapes.
     for entry in &journal.entries {
         no_symlink_ancestors(&entry.path)?;
@@ -95,6 +111,8 @@ fn rollback(app_data: &Path, journal: &RestoreJournal) -> Result<(), String> {
             std::fs::remove_file(&entry.path).map_err(|e| e.to_string())?;
         }
     }
+    inputs.verify()?;
+
     plugins::restore::prune_empty_data(app_data, &journal.plugin_owners)?;
     for entry in &journal.entries {
         if entry.existed {
@@ -116,7 +134,7 @@ fn rollback(app_data: &Path, journal: &RestoreJournal) -> Result<(), String> {
     if let Some(root) = agent_root {
         root.family(true)?;
     }
-    Ok(())
+    inputs.verify()
 }
 
 fn lock_mail_restore(
@@ -159,21 +177,25 @@ pub fn apply_pending_restore(app_data: &Path) -> Result<(), String> {
         agent_copies::check_numbered_permissions(app_data, &journal)?;
         #[cfg(windows)]
         pending_stage::preflight(app_data, &journal)?;
-        journal.profile_generation = Some(crate::runtime::generation::recover_restore(
-            app_data,
-            journal.profile_generation.as_ref(),
-        )?);
-        super::super::control::write_json(&journal_path, &journal)?;
+        let inputs = input_gate::Guard::pin(app_data, &journal)?;
+        journal.profile_generation = Some(inputs.checked(|| {
+            crate::runtime::generation::recover_restore(
+                app_data,
+                journal.profile_generation.as_ref(),
+            )
+        })?);
+        inputs.checked(|| super::super::control::write_json(&journal_path, &journal))?;
         if !journal.committed {
-            rollback(app_data, &journal)?;
+            rollback_checked(app_data, &journal, &inputs)?;
         } else {
             agent_copies::finish(app_data, &journal)?;
         }
+        inputs.verify()?;
         if intent_path.exists() {
             std::fs::remove_file(&intent_path).map_err(|e| e.to_string())?;
         }
-        std::fs::remove_file(&journal_path).map_err(|e| e.to_string())?;
-        if pending.exists() {
+        inputs.checked(|| std::fs::remove_file(&journal_path).map_err(|e| e.to_string()))?;
+        if inputs.release() && pending.exists() {
             std::fs::remove_dir_all(&pending).map_err(|e| e.to_string())?;
         }
         crate::browser::service::on_profile_restored(app_data);

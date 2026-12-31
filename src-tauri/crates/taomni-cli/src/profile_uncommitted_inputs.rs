@@ -9,6 +9,12 @@ use super::{
 
 pub(super) const INSPECT: &str = "--agent-uncommitted-inputs";
 pub(super) const APPLY: &str = "--agent-protect-uncommitted-input";
+pub(super) const FIRST_INSPECT: &str = "--agent-first-inputs";
+pub(super) const FIRST_APPLY: &str = "--agent-protect-first-input";
+
+fn first_mode(command: &str) -> bool {
+    matches!(command, FIRST_INSPECT | FIRST_APPLY)
+}
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 struct Counts {
@@ -65,7 +71,7 @@ fn option(args: &[String]) -> Option<Action<'_>> {
         "replacing" => "replacing",
         _ => return None,
     };
-    if command == INSPECT {
+    if matches!(command.as_str(), INSPECT | FIRST_INSPECT) {
         let (profile, token) = parse(tail)?;
         return (token.is_none() && absolute(profile)).then_some(Action {
             profile,
@@ -76,14 +82,18 @@ fn option(args: &[String]) -> Option<Action<'_>> {
     let [id, tail @ ..] = tail else {
         return None;
     };
-    if command != APPLY || !previous::valid(id) {
+    if !matches!(command.as_str(), APPLY | FIRST_APPLY) || !previous::valid(id) {
         return None;
     }
     let mut tail = tail;
     let counts = Counts {
         active: count(field(&mut tail, "--active-agent-files")?, 1, 4)?,
         staged: count(field(&mut tail, "--staged-files")?, 1, 3)?,
-        rolling: count(field(&mut tail, "--rolling-files")?, 1, 4)?,
+        rolling: if first_mode(command) {
+            count(field(&mut tail, "--rolling-files")?, 0, 0)?
+        } else {
+            count(field(&mut tail, "--rolling-files")?, 1, 4)?
+        },
         numbered: count(field(&mut tail, "--numbered-files")?, 1, 12)?,
         replaced: count(field(&mut tail, "--replaced-primaries")?, 0, 3)?,
         removed: count(field(&mut tail, "--removed-sidecars")?, 0, 9)?,
@@ -113,6 +123,17 @@ fn option(args: &[String]) -> Option<Action<'_>> {
     if intent != "--verified-original-intent" {
         return None;
     }
+    let tail = if first_mode(command) {
+        let [attest, after @ ..] = tail else {
+            return None;
+        };
+        if attest != "--verified-no-prior-agent-copy" {
+            return None;
+        }
+        after
+    } else {
+        tail
+    };
     let mut tail = tail;
     let source = match field(&mut tail, "--source")? {
         "active" => "active",
@@ -167,7 +188,11 @@ fn ticket(
 ) -> String {
     use sha2::{Digest, Sha256};
     let mut h = Sha256::new();
-    h.update(b"taomni.profile-privacy.uncommitted-input.v1\0");
+    if counts.rolling == 0 {
+        h.update(b"taomni.profile-privacy.first-input.v1\0");
+    } else {
+        h.update(b"taomni.profile-privacy.uncommitted-input.v1\0");
+    }
     for text in [action.profile, action.state, id, row.source, row.name] {
         h.update((text.len() as u64).to_le_bytes());
         h.update(text.as_bytes());
@@ -193,7 +218,7 @@ pub(super) fn run(args: &[String]) -> ExitCode {
         #[cfg(not(windows))]
         Some(_) => failure("WINDOWS_REQUIRED", 5),
         #[cfg(windows)]
-        Some(action) => windows::run(action),
+        Some(action) => windows::run(action, first_mode(&args[0])),
     }
 }
 
@@ -203,7 +228,8 @@ mod windows {
     use crate::{emit_json_and_exit, profile_privacy::journal_member};
     use serde_json::{Value, json};
     use taomni_profile_locks::windows_private_files::pending_agent_restore::{
-        InputMember, InputPhase, InputReview, InputSource, review_uncommitted_inputs,
+        InputMember, InputPhase, InputReview, InputSource, review_first_inputs,
+        review_uncommitted_inputs,
     };
 
     fn counts(view: &InputReview) -> Counts {
@@ -271,7 +297,7 @@ mod windows {
         current
     }
 
-    pub(super) fn run(action: Action<'_>) -> ExitCode {
+    pub(super) fn run(action: Action<'_>, first: bool) -> ExitCode {
         let phase = match action.state {
             "unchanged" => InputPhase::Unchanged,
             "replacing" => InputPhase::Replacing,
@@ -292,22 +318,23 @@ mod windows {
         };
         let mut attempted = false;
         let mut preview = None;
-        let operation = review_uncommitted_inputs(
-            std::path::Path::new(action.profile),
-            phase,
-            choice.as_ref(),
-            |view, proof| {
-                let Some(a) = &action.approval else {
-                    preview = Some(display(&action, view, Some(proof)));
-                    return false;
-                };
-                attempted = view.phase == phase
-                    && view.numbered.id == a.id
-                    && counts(view) == a.counts
-                    && a.token == ticket(&action, a.id, a.counts, a.selected, proof);
-                attempted
-            },
-        );
+        let confirm = |view: &InputReview, proof: &[u8]| {
+            let Some(a) = &action.approval else {
+                preview = Some(display(&action, view, Some(proof)));
+                return false;
+            };
+            attempted = view.phase == phase
+                && view.numbered.id == a.id
+                && counts(view) == a.counts
+                && a.token == ticket(&action, a.id, a.counts, a.selected, proof);
+            attempted
+        };
+        let profile = std::path::Path::new(action.profile);
+        let operation = if first {
+            review_first_inputs(profile, phase, choice.as_ref(), confirm)
+        } else {
+            review_uncommitted_inputs(profile, phase, choice.as_ref(), confirm)
+        };
         let (current, applied) = match (operation, preview, choice) {
             (Err(_), _, _) if attempted => return failure("PROTECTION_INCOMPLETE_REVIEW_AGAIN", 6),
             (Err(_), _, _) => return failure("UNCOMMITTED_INPUTS_UNSAFE_OR_BUSY", 3),
@@ -325,18 +352,21 @@ mod windows {
             }
             _ => return failure("PROTECTION_INCOMPLETE_REVIEW_AGAIN", 6),
         };
-        emit_json_and_exit(
-            &json!({
-                "ok":true,"scope":"uncommitted-input","state":action.state,"applied":applied,
-                "current":current,"committed":false,"intentMatched":true,"originalsMatched":true,
-                "activeMatched":true,"stagedMatched":true,"inputsAttested":applied,
-                "membersAttested":applied,"readOnlyHistoryAttested":applied,
-                "rotationChanged":false,"journalChanged":false,"intentChanged":false,
-                "numberedChanged":false,"rollingChanged":false,"contentsChanged":false,
-                "restoreAuthorized":false,"filesMoved":false,"filesRemoved":false,
-            }),
-            0,
-        )
+        let mut result = json!({
+            "ok":true,"scope":"uncommitted-input","state":action.state,"applied":applied,
+            "current":current,"committed":false,"intentMatched":true,"originalsMatched":true,
+            "activeMatched":true,"stagedMatched":true,"inputsAttested":applied,
+            "membersAttested":applied,"readOnlyHistoryAttested":applied,
+            "rotationChanged":false,"journalChanged":false,"intentChanged":false,
+            "numberedChanged":false,"rollingChanged":false,"contentsChanged":false,
+            "restoreAuthorized":false,"filesMoved":false,"filesRemoved":false,
+        });
+        if first {
+            result["scope"] = json!("first-restore-input");
+            result["originalRollingAgentSlotsEmpty"] = json!(true);
+            result["noPriorAgentCopyAttested"] = json!(applied);
+        }
+        emit_json_and_exit(&result, 0)
     }
 }
 

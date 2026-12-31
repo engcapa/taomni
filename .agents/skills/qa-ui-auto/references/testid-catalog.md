@@ -7822,6 +7822,7 @@
 - `[data-testid="backup-input-one"]` — interactive [optional] — F-BACKUP-1.backup-input-one
 - `[data-testid="backup-input-roles"]` — interactive [optional] — F-BACKUP-1.backup-input-roles
 - `[data-testid="backup-input-journal"]` — interactive [optional] — F-BACKUP-1.backup-input-journal
+- `[data-testid="backup-input-empty"]` — interactive [optional] — F-BACKUP-1.backup-input-empty
 - `[data-testid="backup-input-history"]` — interactive [optional] — F-BACKUP-1.backup-input-history
 - `[data-testid="backup-input-apply"]` — display [optional] — F-BACKUP-1.backup-input-apply
 - `[data-testid="backup-original-guide"]` — display [optional] — F-BACKUP-1.backup-original-guide

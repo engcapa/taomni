@@ -42,6 +42,11 @@ fn digest(folder: &Directory, path: &Path) -> Result<Option<String>> {
 }
 
 impl Rotation {
+    #[cfg(windows)]
+    pub(super) fn previous_digests(&self) -> [Option<&str>; 4] {
+        self.previous.each_ref().map(|digest| digest.as_deref())
+    }
+
     pub(super) fn capture(safety: &Path, legacy: &Path, folder: &Directory) -> Result<Self> {
         let directory = safety
             .file_name()
@@ -136,6 +141,9 @@ const BLOCKED: &str = concat!(
 const ROLLBACK_BLOCKED: &str = concat!(
     "Cannot verify a numbered Agent rollback file. The original journal is uncommitted. ",
     "Keep the original instruction, journal, staging and every backup. Close all Taomni instances. ",
+    "If the active or staged Agent files also have read sharing, first review --agent-uncommitted-inputs ",
+    "with the original rolling Agent family, or --agent-first-inputs only with four originally and still ",
+    "empty Agent positions in the intact rolling folder. ",
     "For a complete match with the original active files only, check ",
     "taomni-cli orchestration profile-privacy --agent-uncommitted-members --profile-dir \"<absolute-path>\" --json. ",
     "For active primaries matching a nonempty prefix of the staged manifest instead, check ",

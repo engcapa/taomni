@@ -18,7 +18,16 @@ const guidance = {
   private: "orchestration.inputReviewNext",
 } as const;
 
-export function BackupUncommittedInputs() {
+const emptyGuidance = {
+  ...guidance,
+  blocked: "orchestration.inputEmptyDenied",
+  private: "orchestration.inputEmptyNext",
+  applied: "orchestration.inputEmptyApplied",
+} as const;
+
+type ReviewPhase = { phase: Phase; first: boolean };
+
+export function BackupUncommittedInputs({ first = false }: { first?: boolean }) {
   const t = useT();
   const [value, setValue] = useState("");
   const phase = phases.find((item) => item === value);
@@ -32,20 +41,22 @@ export function BackupUncommittedInputs() {
           <option value="replacing">{t("orchestration.originalCopyReplacing")}</option>
         </select>
       </label>
-      {phase && <Preview key={phase} phase={phase} />}
+      {phase && <Preview key={phase} phase={phase} first={first} />}
     </div>
   );
 }
 
-function Preview({ phase }: { phase: Phase }) {
+function Preview({ phase, first }: ReviewPhase) {
   const t = useT();
   const [result, setResult] = useState("");
+  const advice = first ? emptyGuidance : guidance;
+  const inspect = first ? "--agent-first-inputs" : "--agent-uncommitted-inputs";
   return (
     <>
       <code className="block select-text break-all" data-testid="backup-input-preview">
-        {prefix + "--agent-uncommitted-inputs --input-state " + phase + directory + " --json"}
+        {prefix + inspect + " --input-state " + phase + directory + " --json"}
       </code>
-      <p>{t("orchestration.inputReviewProof", { state: phase })}</p>
+      <p>{t(first ? "orchestration.inputEmptyProof" : "orchestration.inputReviewProof", { state: phase })}</p>
       {phase === "replacing" && <p>{t("orchestration.originalCopyPrefix")}</p>}
       <label className="block">{t("orchestration.journalLabel")}
         <select className="taomni-input w-full" data-testid="backup-input-result"
@@ -59,18 +70,19 @@ function Preview({ phase }: { phase: Phase }) {
           <option value="private">{t("orchestration.inputReviewPrivate")}</option>
         </select>
       </label>
-      {result === "eligible" && <Counts phase={phase} />}
-      {Object.hasOwn(guidance, result) && <p role="status" data-testid="backup-input-next">
-        {t(guidance[result as keyof typeof guidance])}
+      {result === "eligible" && <Counts phase={phase} first={first} />}
+      {Object.hasOwn(advice, result) && <p role="status" data-testid="backup-input-next">
+        {t(advice[result as keyof typeof advice])}
       </p>}
     </>
   );
 }
 
-function Counts({ phase }: { phase: Phase }) {
+function Counts({ phase, first }: ReviewPhase) {
   const t = useT();
   const [counts, setCounts] = useState<number[]>([]);
   const replacing = phase === "replacing";
+  const protect = first ? "--agent-protect-first-input" : "--agent-protect-uncommitted-input";
   const [active = 0, staged = 0, rolling] = counts;
   const replaced = replacing ? counts[3] ?? 0 : 0;
   const removed = replacing ? counts[4] ?? 0 : 0;
@@ -111,8 +123,8 @@ function Counts({ phase }: { phase: Phase }) {
       <label className="block">{t("orchestration.inputReviewStaged")}
         <select data-testid="backup-input-staged" {...field(1, 1, 3)} />
       </label>
-      <label className="block">{t("orchestration.originalCopyRolling")}
-        <select data-testid="backup-input-rolling" {...field(2, 1, 4)} />
+      <label className="block">{t(first ? "orchestration.inputEmptyCount" : "orchestration.originalCopyRolling")}
+        <select data-testid="backup-input-rolling" {...(first ? field(2, 0, 0) : field(2, 1, 4))} />
       </label>
       {replacing && <>
         <label className="block">{t("orchestration.originalCopyReplaced")}
@@ -125,17 +137,17 @@ function Counts({ phase }: { phase: Phase }) {
       <label className="block">{t("orchestration.originalCopyNumbered")}
         <select data-testid="backup-input-numbered" {...field(last, low, high)} />
       </label>
-      {counts.length === last + 1 && <Location key={counts.join("-")} active={active}
-        command={prefix + "--agent-protect-uncommitted-input --input-state " + phase + " <id>"
+      {counts.length === last + 1 && <Location key={counts.join("-")} active={active} first={first}
+        command={prefix + protect + " --input-state " + phase + " <id>"
           + " --active-agent-files " + active + " --staged-files " + staged
           + " --rolling-files " + rolling + " --numbered-files " + numbered
           + " --replaced-primaries " + replaced + " --removed-sidecars " + removed
-          + " --verified-original-intent"} />}
+          + " --verified-original-intent" + (first ? " --verified-no-prior-agent-copy" : "")} />}
     </>
   );
 }
 
-function Location({ active, command }: { active: number; command: string }) {
+function Location({ active, command, first }: { active: number; command: string; first: boolean }) {
   const t = useT();
   const [value, setValue] = useState("");
   const source = sources.find((item) => item === value);
@@ -149,14 +161,14 @@ function Location({ active, command }: { active: number; command: string }) {
           <option value="staged">{t("orchestration.inputReviewStage")}</option>
         </select>
       </label>
-      {source && <FileChoice key={source} source={source} active={active} command={command} />}
+      {source && <FileChoice key={source} source={source} active={active} command={command} first={first} />}
     </>
   );
 }
 
-type Choice = { source: Source; command: string };
+type Choice = { source: Source; command: string; first: boolean };
 
-function FileChoice({ source, active, command }: Choice & { active: number }) {
+function FileChoice({ source, active, command, first }: Choice & { active: number }) {
   const t = useT();
   const [value, setValue] = useState("");
   const options = source === "staged" || active === 1 ? names.slice(0, 1) : names;
@@ -170,12 +182,12 @@ function FileChoice({ source, active, command }: Choice & { active: number }) {
           {options.map((item) => <option key={item} value={item}>{item}</option>)}
         </select>
       </label>
-      {name && <Confirm key={name} name={name} source={source} command={command} />}
+      {name && <Confirm key={name} name={name} source={source} command={command} first={first} />}
     </>
   );
 }
 
-function Confirm({ source, name, command }: Choice & { name: string }) {
+function Confirm({ source, name, command, first }: Choice & { name: string }) {
   const t = useT();
   const [accepted, setAccepted] = useState(0);
 
@@ -204,11 +216,15 @@ function Confirm({ source, name, command }: Choice & { name: string }) {
         <input type="checkbox" data-testid="backup-input-journal" {...step(2)} />
         {t("orchestration.inputReviewJournal")}
       </label>
+      {first && <label className="flex min-h-6 items-start gap-2">
+        <input type="checkbox" data-testid="backup-input-empty" {...step(3)} />
+        {t("orchestration.inputEmptyConsent")}
+      </label>}
       <label className="flex min-h-6 items-start gap-2">
-        <input type="checkbox" data-testid="backup-input-history" {...step(3)} />
+        <input type="checkbox" data-testid="backup-input-history" {...step(first ? 4 : 3)} />
         {t("orchestration.inputReviewHistory")}
       </label>
-      {accepted === 4 && <div className="space-y-2" role="status" data-testid="backup-input-apply">
+      {accepted === (first ? 5 : 4) && <div className="space-y-2" role="status" data-testid="backup-input-apply">
         <p>{t("orchestration.inputReviewCommand")}</p>
         <code className="block select-text break-all">
           {command + " --source " + source + " --agent-file " + name + " --bytes <bytes>"

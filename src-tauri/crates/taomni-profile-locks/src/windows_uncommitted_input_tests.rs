@@ -1,5 +1,7 @@
 //! Real NTFS handles and DACLs. Never run against a user profile.
 use super::*;
+#[path = "windows_first_input_tests.rs"]
+mod first;
 use crate::windows_private_files::pending_agent_restore::{
     BeforeRotation, InputMember, InputPhase, InputReview, InputSource, review_original_copies,
     review_uncommitted_inputs,

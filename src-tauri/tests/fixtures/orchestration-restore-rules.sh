@@ -68,3 +68,13 @@ grep -Fx 'test committed_journal::inputs::tests::r1511_reject_staged_sidecar_for
 grep -Fx 'test committed_journal::inputs::tests::r1511_same_bytes_and_name_do_not_authorize_both_input_locations ... ok' ../evidence/uncommitted-input-rules.log
 grep -Fx 'test committed_journal::inputs::tests::r1511_saved_numbers_guards_and_old_copy_holes_must_all_match ... ok' ../evidence/uncommitted-input-rules.log
 grep -F 'test result: ok. 10 passed; 0 failed; 0 ignored' ../evidence/uncommitted-input-rules.log
+
+cargo test --locked -p taomni-profile-locks --lib r1521_ -- --test-threads=1 2>&1 | tee ../evidence/first-input-rules.log
+grep -Fx 'test committed_journal::inputs::tests::first::r1521_distinct_approval_evidence_covers_each_empty_role_and_pinned_sibling ... ok' ../evidence/first-input-rules.log
+grep -Fx 'test committed_journal::inputs::tests::first::r1521_empty_first_review_changes_only_one_exact_shared_input_per_new_inventory ... ok' ../evidence/first-input-rules.log
+grep -Fx 'test committed_journal::inputs::tests::first::r1521_first_inputs_keep_staged_primary_and_every_saved_guard_bounded ... ok' ../evidence/first-input-rules.log
+grep -Fx 'test committed_journal::inputs::tests::first::r1521_first_inputs_preserve_independent_replacement_order_and_original_hash_rules ... ok' ../evidence/first-input-rules.log
+grep -Fx 'test committed_journal::inputs::tests::first::r1521_four_recorded_roles_match_only_the_exact_observed_sparse_vector ... ok' ../evidence/first-input-rules.log
+grep -Fx 'test committed_journal::inputs::tests::first::r1521_lost_primary_or_lost_entire_prior_family_cannot_switch_to_empty_review ... ok' ../evidence/first-input-rules.log
+grep -Fx 'test committed_journal::inputs::tests::first::r1521_occupied_originally_empty_role_is_rejected_for_every_precommit_phase ... ok' ../evidence/first-input-rules.log
+grep -F 'test result: ok. 7 passed; 0 failed; 0 ignored' ../evidence/first-input-rules.log

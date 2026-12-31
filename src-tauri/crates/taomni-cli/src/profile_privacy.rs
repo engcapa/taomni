@@ -66,10 +66,12 @@ fn failure(code: &str, status: u8) -> ExitCode {
 }
 
 pub(super) fn run(args: &[String]) -> ExitCode {
-    if args
-        .first()
-        .is_some_and(|arg| matches!(arg.as_str(), inputs::INSPECT | inputs::APPLY))
-    {
+    if args.first().is_some_and(|arg| {
+        matches!(
+            arg.as_str(),
+            inputs::INSPECT | inputs::APPLY | inputs::FIRST_INSPECT | inputs::FIRST_APPLY
+        )
+    }) {
         return inputs::run(args);
     }
     if args.first().is_some_and(|s| {
