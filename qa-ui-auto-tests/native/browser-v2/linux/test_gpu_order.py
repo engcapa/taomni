@@ -9,9 +9,10 @@ from control import admit, Link
 from control_review import authorized_release, review
 import probe
 from test_control_admission import pending
-from test_control_review import complete
+from test_control_review import complete, model_zygote
 
 
+@model_zygote
 class OrderComparison(unittest.TestCase):
     def session(self, study, answer, *, display=False):
         reader, writer = socket.socketpair(socket.AF_UNIX, socket.SOCK_SEQPACKET)

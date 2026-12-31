@@ -6,7 +6,7 @@ import unittest
 
 from control import admit
 from control_review import review
-from test_control_review import complete
+from test_control_review import complete, model_zygote
 
 
 def pending(host):
@@ -19,6 +19,7 @@ def pending(host):
     return result
 
 
+@model_zygote
 class Admission(unittest.TestCase):
     def assert_refused(self, data, make):
         if make is pending:

@@ -43,6 +43,7 @@ cmake -G Ninja -S "$base/linux/iris" -B "$work/native" -DCEF_ROOT="$sdk" \
   -DCMAKE_BUILD_TYPE=Release -DUSE_SANDBOX=ON -DTAO_BLANK_ONLY=ON
 cmake --build "$work/native" -j6 --target taomni_cef_qa taomni_cef_host_qa surface_commands iris_preflight iris_relay_test
 chmod 500 "$work/native/iris_preflight"
+bash "$base/linux/iris/check-scope-creation.sh"
 bash "$base/linux/iris/check-broker.sh"
 bash "$base/linux/iris/check-browser.sh"
 ctest --test-dir "$work/native" --output-on-failure
@@ -134,3 +135,15 @@ done
 6. 两个入口各自对三条路径冷启动三轮。任何缺口、线程冲突、软件回退、缓存错误、重复服务、
    缺少 GPU 工作量或强制清理都要保留原始 JSON 和日志。复测使用新目录。
    本诊断不生成 `TAOMNI_QA_CEF_LINUX`，不授权工作台页面、动态导航或产品发布。
+
+## 独立的内核约束对照
+
+`check-scope-creation.sh` 在无 CEF、无显示、无渲染节点的用户命名空间中运行。
+它检查清空能力的进程能否以 Chromium 158 的实际标志创建 PID 命名空间，
+并比较服务创建时与服务过滤器生效后创建子进程的三组命名空间。
+预期该探针观察到 `EPERM` 及普通 fork 的继承行为。探针成功仅说明复现了这些限制，
+不计作浏览器的沙箱验收。正式观察器沿用独立身份、线程、命名空间及流量检查。
+
+对固定版本 `5ff9b21a`，观察器分别记录 QA 入口层和清权层。内核报告的过滤器
+数量不含安装者身份，不能用多出的一层证明 Chromium 已为 zygote 安装独立策略。
+`zygote:unexpected-filter-stack` 表示实际层数与已核对的启动阶段不一致。

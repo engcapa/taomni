@@ -6,7 +6,7 @@ from control_review import review
 import offline_traffic as traffic
 from test_control import no_traffic
 from test_control_admission import pending
-from test_control_review import complete
+from test_control_review import complete, model_zygote
 
 
 HEADER = (b"Inter-|   Receive                                      |  Transmit\n"
@@ -17,6 +17,7 @@ def interface(values=(0,) * 16):
     return b"    lo: " + b"  ".join(str(value).encode() for value in values) + b"\n"
 
 
+@model_zygote
 class OfflineTraffic(unittest.TestCase):
     def test_exact_loopback_identity_and_unsigned_layout(self):
         raw = HEADER + interface()

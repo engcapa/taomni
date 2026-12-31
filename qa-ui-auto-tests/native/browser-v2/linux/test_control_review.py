@@ -6,6 +6,7 @@ import hashlib
 from pathlib import Path
 from tempfile import TemporaryDirectory
 import unittest
+from unittest.mock import patch
 
 from control_diagnostics import summarize
 import launch_evidence
@@ -70,6 +71,23 @@ def complete(host=True):
     }
 
 
+class PinnedZygote(unittest.TestCase):
+    def test_even_a_complete_simulation_cannot_authorize_this_sdk(self):
+        from control import admit
+        from test_control_admission import pending
+        for host in (True, False):
+            self.assertFalse(admit(pending(host)))
+            self.assertIn("zygote:seccomp", review(complete(host)))
+
+
+# Model a future independently attested zygote for unit tests of downstream
+# decisions. Keep their existing positive controls and all refusal assertions.
+# Never use this model in a live launch or in the pinned SDK regression above.
+def model_zygote(test):
+    return patch("sandbox_observer.ZYGOTE_FILTERS", ("qa-entry", "chromium"))(test)
+
+
+@model_zygote
 class Review(unittest.TestCase):
     def test_each_topology_reconciles(self):
         self.assertEqual(review(complete()), [])
