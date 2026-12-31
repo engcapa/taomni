@@ -189,5 +189,7 @@ def run(root, cef, sdk, record):
         result["unchanged"] = False
         if sys.platform == "darwin":
             mac_postflight(binary, result)
+            subprocess.run(["codesign", "--verify", "--deep", "--strict", binary.parents[2]], check=True)
+            result["postflightCodeSignature"] = True
         result["unchanged"] = hashlib.sha256(manifest(tree, result)).hexdigest() == result["treeSha256"]
     require(result["unchanged"], "candidate changed")

@@ -80,6 +80,8 @@ def handshake(stream, root, version, report, snapshot=None):
                     stream.sendall(b"Q" + bytes(12))
             elif line == "closed" and stage == "closing":
                 stage = "shutdown"
+            elif line == "loop-ended" and stage == "shutdown" and sys.platform == "darwin":
+                require("loop-ended" not in events, "duplicate shutdown signal")
             elif line == "shutdown" and stage == "shutdown":
                 stage = "finished"
             else:
@@ -180,6 +182,11 @@ def observe(binary, root, version, report, *, linux_observer=False):
                 with log.open("rb") as stream:
                     data += stream.read(262144)
             report["errorSites"] = diagnostic_sites(data)
+            report["errors"] = [category for category in (
+                "NSInvalidArgumentException", "NSInternalInconsistencyException",
+                "NSRangeException", "NSGenericException", "uncaught exception",
+                "Check failed", "Terminating app", "EXC_BAD_ACCESS",
+            ) if category.encode() in data]
         require(report["groupReaped"], "unreaped child")
 
 

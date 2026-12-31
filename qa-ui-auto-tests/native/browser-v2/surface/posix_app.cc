@@ -81,8 +81,13 @@ class App final : public CefApp,
 #ifdef __APPLE__
     args->AppendSwitch("disable-notifications");
     const auto disabled = args->GetSwitchValue("disable-features").ToString();
-    args->AppendSwitchWithValue("disable-features",
-        disabled.empty() ? "NativeNotifications" : disabled + ",NativeNotifications");
+    std::string restricted = disabled.empty() ? "NativeNotifications" : disabled + ",NativeNotifications";
+#ifdef TAO_BLANK_ONLY
+    // This disposable QA app has no in-place updater. Avoid an external
+    // hard link to its executable. Code signatures are still mandatory.
+    restricted += ",MacAppCodeSignClone";
+#endif
+    args->AppendSwitchWithValue("disable-features", restricted);
     args->AppendSwitchWithValue("use-angle", "metal");
 #else
     const auto disabled = args->GetSwitchValue("disable-features").ToString();
@@ -210,6 +215,9 @@ class App final : public CefApp,
   }
 
   void Execute() override {
+#if defined(__APPLE__) && defined(TAO_BLANK_ONLY)
+    if (closed_) return CefQuitMessageLoop();
+#endif
     if (stopping_) return;
     Command command{};
     const auto op = link_.Poll(command);
@@ -239,6 +247,12 @@ class App final : public CefApp,
   void OnBeforeClose(CefRefPtr<CefBrowser>) override {
     probe_ = nullptr;
     completed_ = stopping_ && valid_ && link_.Send("closed");
+#if defined(__APPLE__) && defined(TAO_BLANK_ONLY)
+    // Unwind the AppKit close callback before ending the browser loop.
+    closed_ = true;
+    if (CefPostTask(TID_UI, this)) return;
+    completed_ = false;
+#endif
     CefQuitMessageLoop();
   }
 
@@ -261,6 +275,9 @@ class App final : public CefApp,
   bool loaded_ = false, painted_ = false, acknowledged_ = false;
 #ifdef TAO_BLANK_ONLY
   bool reported_ = false, nonwhite_ = false;
+#ifdef __APPLE__
+  bool closed_ = false;
+#endif
 #endif
   bool stopping_ = false, valid_ = false, completed_ = false;
 
@@ -284,6 +301,9 @@ int RunSurface(CefMainArgs& args) {
   CefRunMessageLoop();
   const bool completed = app->Complete();
   app = nullptr;
+#if defined(__APPLE__) && defined(TAO_BLANK_ONLY)
+  if (completed) link.Send("loop-ended");
+#endif
   CefShutdown();
   return completed && link.Send("shutdown") ? 0 : 82;
 }

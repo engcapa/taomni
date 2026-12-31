@@ -11,6 +11,10 @@ on:
         description: Run isolated CEF 158 blank diagnostics on Linux and macOS with disposable QA signatures
         type: boolean
         default: false
+      browser_blank_macos_only:
+        description: Limit an explicit blank diagnostic to the two macOS architectures
+        type: boolean
+        default: false
   schedule:
     - cron: '30 18 * * *'
 
@@ -25,22 +29,18 @@ jobs:
   browser-posix-build:
     if: github.event_name == 'workflow_dispatch' && (inputs.browser_posix_build || inputs.browser_posix_blank)
     name: Browser native build (${{ matrix.sdk }}${{ matrix.variant }})
-    runs-on: ${{ matrix.os }}
+    runs-on: ${{ matrix.sdk == 'linux64' && 'ubuntu-22.04' || matrix.sdk == 'macosarm64' && 'macos-26' || 'macos-15-intel' }}
     timeout-minutes: 35
     permissions:
       contents: read
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-22.04, macos-26, macos-15-intel]
-        variant: ${{ fromJSON(inputs.browser_posix_blank && !inputs.browser_posix_build && '["","-cpu"]' || '[""]') }}
+        sdk: ${{ fromJSON(inputs.browser_posix_blank && !inputs.browser_posix_build && inputs.browser_blank_macos_only && '["macosarm64","macosx64"]' || '["linux64","macosarm64","macosx64"]') }}
+        variant: ${{ fromJSON(inputs.browser_posix_blank && !inputs.browser_posix_build && !inputs.browser_blank_macos_only && '["","-cpu"]' || '[""]') }}
         exclude:
-          - {os: macos-26, variant: "-cpu"}
-          - {os: macos-15-intel, variant: "-cpu"}
-        include:
-          - {os: ubuntu-22.04, sdk: linux64}
-          - {os: macos-26, sdk: macosarm64}
-          - {os: macos-15-intel, sdk: macosx64}
+          - {sdk: macosarm64, variant: "-cpu"}
+          - {sdk: macosx64, variant: "-cpu"}
     steps:
       - uses: actions/checkout@v4
         with:
