@@ -91,6 +91,7 @@ class BlankTests(unittest.TestCase):
         self.assertEqual(report["remainingPids"], [])
 
     @patch("blank_peer.sys.platform", "darwin")
+    @patch("blank_peer.signal.SIGKILL", 9, create=True)  # Windows has no POSIX kill signal.
     @patch("blank_peer.subprocess.check_output", side_effect=[b"  919 42 919 browser\n", b""])
     @patch("blank_peer.os.killpg", create=True)
     def test_mac_timeout_still_reaps_and_reports_forced_termination(self, killpg, ps):
