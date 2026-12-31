@@ -16,6 +16,7 @@
 #include "qa_profile.h"
 #include "qa_offscreen.h"
 #include "qa_services.h"
+#include "../surface/qa_workbench.h"
 
 #if !defined(CEF_USE_BOOTSTRAP) || !defined(_M_X64) || \
     !((CEF_API_VERSION == 15800 && CEF_VERSION_MAJOR == 158 && CEF_VERSION_PATCH == 7) || \
@@ -86,8 +87,11 @@ class Client final : public CefApp,
          const std::wstring& root, qa::Surface surface)
       : control_(control), cache_(cache),
         startup_(surface == qa::Surface::Window ? L"" : root + L"\\network-startup") {
-    if (surface == qa::Surface::Offscreen) {
+    if ((surface == qa::Surface::Offscreen || surface == qa::Surface::Workbench)) {
       offscreen_ = new qa::Offscreen(control, root);
+      if (surface == qa::Surface::Workbench) {
+        workbench_root_ = root + L"\\view.bgra";
+      }
     }
   }
 
@@ -265,7 +269,8 @@ class Client final : public CefApp,
     if (closing_ || !browser_) {
       return;
     }
-    const char command = control_.Poll();
+    qa::Command packet{};
+    const char command = control_.Poll(workbench_root_.empty() ? nullptr : &packet);
     if (command == 'H') {
       if (!control_.Send("heartbeat")) {
         Close(false);
@@ -282,6 +287,15 @@ class Client final : public CefApp,
       browser_->GetMainFrame()->LoadURL(fixture_);
     } else if (command == 'I' && offscreen_ && loaded_ && painted_) {
       if (!offscreen_->Input(browser_->GetHost())) Close(false);
+    } else if (command == 'W' && input_ack_ && offscreen_ && offscreen_->Complete()) {
+      if (!workbench_) {
+        browser_->GetHost()->SetFocus(false);
+        browser_->GetHost()->WasHidden(true);
+        workbench_ = new qa::Workbench(
+            [this](const std::string& line) { return control_.Send(line); },
+            [this](const void* pixels) { return qa::StoreFrame(workbench_root_, pixels); });
+      }
+      if (!workbench_->Dispatch(packet)) Close(false);
     } else if (command == 'Q') {
       Close(loaded_ && painted_ && (!offscreen_ || (input_ack_ && offscreen_->Complete())));
     } else if (command != 0) {
@@ -306,7 +320,12 @@ class Client final : public CefApp,
     if (browser_ && !closing_) {
       valid_ = valid;
       closing_ = true;
-      browser_->GetHost()->CloseBrowser(true);
+      if (workbench_) {
+        auto owner = browser_;
+        workbench_->Shutdown([owner] { owner->GetHost()->CloseBrowser(true); });
+      } else {
+        browser_->GetHost()->CloseBrowser(true);
+      }
     }
   }
 
@@ -314,6 +333,8 @@ class Client final : public CefApp,
   const std::wstring cache_;
   const std::wstring startup_;
   CefRefPtr<qa::Offscreen> offscreen_;
+  CefRefPtr<qa::Workbench> workbench_;
+  std::wstring workbench_root_;
   bool input_ack_ = false;
   ULONGLONG last_heartbeat_ = GetTickCount64();
   CefRefPtr<CefBrowser> browser_;
@@ -363,7 +384,7 @@ CEF_BOOTSTRAP_EXPORT int RunWinMain(HINSTANCE instance, LPWSTR, int,
   const auto cache = profile + L"\\Default";
   CefSettings settings;
   settings.command_line_args_disabled = true;
-  settings.windowless_rendering_enabled = surface == qa::Surface::Offscreen;
+  settings.windowless_rendering_enabled = (surface == qa::Surface::Offscreen || surface == qa::Surface::Workbench);
   CefString(&settings.root_cache_path) = profile;
   CefString(&settings.cache_path) = cache;
   CefString(&settings.log_file) = root + L"\\cef.log";

@@ -52,7 +52,7 @@ class ExternalTrustTests(unittest.TestCase):
                 self.assertTrue(self.receipt["platform"]["restored"])
 
     def test_profile_and_offscreen_require_their_own_exact_scope(self):
-        for mode in ("install-profile", "install-osr"):
+        for mode in ("install-profile", "install-osr", "install-workbench"):
             self.receipt["modes"] = [mode]
             for action in ("READY-INSTALL ", "READY-" + mode.upper() + " "):
                 with patch("builtins.input", side_effect=[action + self.pin, self.restored]), \

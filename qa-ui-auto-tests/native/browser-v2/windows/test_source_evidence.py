@@ -103,6 +103,20 @@ class ControllerInputsTests(unittest.TestCase):
             with self.subTest(modes=modes), self.assertRaises(ValueError):
                 probe.validate_modes(modes)
 
+    def test_shared_workbench_files_are_bound_to_the_correct_pin(self):
+        directory = self.project.parent / "surface"
+        directory.mkdir()
+        (directory / "qa_workbench.h").write_bytes(b"compiled")
+        (directory / "bridge.py").write_bytes(b"controller")
+        evidence = self.compare()
+        self.assertEqual(evidence.changes["build"], [{"name": "qa_workbench.h", "change": "added"}])
+        self.assertEqual(evidence.changes["controller"], [{"name": "bridge.py", "change": "added"}])
+        with self.assertRaisesRegex(ValueError, "build input"):
+            evidence.require_pin(evidence.controller_sha256)
+        (self.project / "bridge.py").write_bytes(b"shadow")
+        with self.assertRaisesRegex(ValueError, "ambiguous shared source"):
+            self.compare()
+
     def test_controller_pin_cannot_approve_changed_compilation_or_signing_inputs(self):
         for name in ("candidate.py", "client.cc", "control.h", "CMakeLists.txt",
                      "host.cc", "sign-qa.ps1", "Authenticode.cs", "new.cc"):

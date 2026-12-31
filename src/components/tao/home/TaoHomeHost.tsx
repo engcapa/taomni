@@ -1,6 +1,7 @@
 import { taoText as tr } from "../i18n";
 import { useTaoText } from "../i18n";
-import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { lazy, Suspense, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { Button } from "../../ui/Button";
 import { isTauriRuntime } from "../../../lib/runtime";
 import { taoDefaults, taoProviderOptions } from "../../../stores/ai/taoProviders";
 import { useAiStore } from "../../../stores/aiStore";
@@ -17,6 +18,9 @@ import { redactText } from "../redact";
 import { openSettingsSection } from "../../../lib/settingsNavigation";
 import { createNativeActionPorts } from "../ai-chat/nativeCapabilities";
 import { useThreadHistory } from "./useThreadHistory";
+
+const BrowserQa = typeof __TAOMNI_QA_BROWSER__ !== "undefined" && __TAOMNI_QA_BROWSER__
+  ? lazy(() => import("../../browserQa/Workbench")) : null;
 
 const PROFILE: ChatProfile = {
   modes: [
@@ -35,6 +39,8 @@ export function TaoHomeHost(props: WelcomePanelProps) {
   useTaoText();
   const t = useT();
   const [storageError, setStorageError] = useState("");
+  const [showBrowser, setShowBrowser] = useState(false);
+  const browsing = BrowserQa !== null && showBrowser;
   const controllerRef = useRef<ReturnType<typeof createChatController> | null>(null);
   if (!controllerRef.current) controllerRef.current = createChatController({ backend: deepSeekAppBackend, profile: PROFILE, actionPorts: createNativeActionPorts("tao-action") });
   const controller = controllerRef.current;
@@ -90,12 +96,19 @@ export function TaoHomeHost(props: WelcomePanelProps) {
   const openSettings = () => { openSettingsSection("ai-tao"); props.onOpenSettings?.(); };
   const openAppearance = () => { openSettingsSection("app-theme"); props.onOpenSettings?.(); };
   return <div className="tao-home-host" data-testid="tao-home-host" data-tao-home-host="true">
-    <div className="tao-home-legacy-panel" data-testid="welcome-panel">
+    {BrowserQa && browsing && <Suspense fallback={<div role="status">CEF…</div>}>
+      <BrowserQa active={props.active !== false} leave={() => setShowBrowser(false)} />
+    </Suspense>}
+    <div className="tao-home-legacy-panel" data-testid="welcome-panel"
+      style={browsing ? { display: "none" } : undefined}>
       <TaoAiChat controller={controller} profile={PROFILE}
         disabled={history.loading || !hasTaoKey || !isTauriRuntime() || aiConfig?.deepseek_app?.enabled === false}
-        active={props.active !== false} onOpenSettings={openSettings} onOpenAppearance={openAppearance}
+        active={props.active !== false && !browsing} onOpenSettings={openSettings} onOpenAppearance={openAppearance}
         slots={{
-          headerTrailing: <BindingBar controller={controller} context={state.context} />,
+          headerTrailing: <>
+            {BrowserQa && <Button data-testid="cef-qa-open" onClick={() => setShowBrowser(true)}>CEF QA</Button>}
+            <BindingBar controller={controller} context={state.context} />
+          </>,
           belowHeader: props.restore && <RestoreLastSessionRow restore={props.restore} translate={t} redactNames={demoMode} />,
           emptyState: <>
             {!isTauriRuntime() ? <p data-testid="tao-home-browser-unavailable">{tr("浏览器预览不提供原生 AI 对话，请在桌面应用中使用。")}</p> : null}
@@ -108,7 +121,7 @@ export function TaoHomeHost(props: WelcomePanelProps) {
               demoMode={demoMode} historyLoading={history.loading} historyError={history.error} onRefreshHistory={history.refresh} onDeleteThread={history.loading ? undefined : history.remove} />
           </>,
         }} />
-      {state.ui.searchOpen && props.active !== false ? <SearchPanel controller={controller} contextPorts={contextPorts} onClose={() => controller.setSearchOpen(false)} /> : null}
+      {state.ui.searchOpen && props.active !== false && !browsing ? <SearchPanel controller={controller} contextPorts={contextPorts} onClose={() => controller.setSearchOpen(false)} /> : null}
     </div>
   </div>;
 }

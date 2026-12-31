@@ -4,7 +4,7 @@ from __future__ import annotations
 from pathlib import Path
 
 from candidate import require
-from probe_modes import ISOLATED, OSR
+from probe_modes import ISOLATED, OFFSCREEN
 from service_labels import DIAGNOSTIC_SERVICES, NETWORK
 
 FORBIDDEN = frozenset({
@@ -58,7 +58,7 @@ def observe_comparison(process, args: list[str], member: dict, cwd: Path, mode: 
         require(switches.get("user-data-dir") == str(cwd / "network-startup"),
                 "network service did not use its isolated startup directory")
         member["isolatedStartup"] = True
-    if member["role"] != "gpu-process" or mode != OSR:
+    if member["role"] != "gpu-process" or mode not in OFFSCREEN:
         return
     require({key: switches[key] for key in switches.keys() & GRAPHICS} == D3D,
             "unexpected ANGLE selection")
@@ -83,7 +83,7 @@ def check_comparison(record: dict, census: list[dict]) -> None:
                 and live[0]["pid"] == matches[0]["pid"], "missing or restarted GPU or network service")
         if value == NETWORK:
             require(live[0].get("isolatedStartup") is True, "missing isolated network startup evidence")
-        elif record["mode"] == OSR:
+        elif record["mode"] in OFFSCREEN:
             require(live[0].get("angle") == "d3d11"
                     and live[0].get("graphicsModules") == ["d3d11.dll", "dxgi.dll"],
                     "missing GPU evidence")

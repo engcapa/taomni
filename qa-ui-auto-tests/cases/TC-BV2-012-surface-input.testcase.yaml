@@ -1,0 +1,78 @@
+id: TC-BV2-012
+title: Pair the offline CEF surface in Taomni and preserve the selected document through tab changes
+description: >-
+  TASK-02C / V-04. An external isolated controller pairs the signed CEF candidate to the QA WebView.
+  Assert the visible notebook and reading pixels and tab identity. Platform sandbox and actual OS
+  input evidence are separate from these WebView checks.
+modes: [native]
+fixtures: [reset_db, browser_cef_surface]
+covers: [F-BROWSER-1, F-Modules-1]
+tags: [p0, browser, modules, regression]
+ui_standard: [UI-INP-02, UI-INP-07, UI-TAB-02, UI-TAB-05, UI-FOC-02]
+timeout_sec: 180
+steps:
+- open: ${cfg.app.base_url}
+- wait_for: '[data-testid="cef-qa-open"]'
+- click: '[data-testid="cef-qa-open"]'
+- fill: {selector: '[data-testid="cef-qa-code"]', value: invalid}
+- press: {selector: '[data-testid="cef-qa-code"]', key: Enter}
+- wait_for: '[data-testid="cef-qa-code"][aria-invalid="true"]'
+- assert_cef_surface: pair
+- wait_for: '[data-testid="cef-qa-surface"]'
+- assert_cef_surface: notes
+- click: '[data-testid="cef-qa-surface"]'
+- assert_focus_on: '[data-testid="cef-qa-surface"]'
+- type: Taomni
+- assert_cef_surface: input
+- fill: {selector: '[data-testid="cef-qa-address"]', value: 'https://example.invalid'}
+- press: {selector: '[data-testid="cef-qa-address"]', key: Enter}
+- wait_for: '[data-testid="cef-qa-address"][aria-invalid="true"]'
+- fill: {selector: '[data-testid="cef-qa-address"]', value: reading}
+- press: {selector: '[data-testid="cef-qa-address"]', key: Enter}
+- assert_cef_surface: reading
+- click: '[data-testid="cef-qa-add"]'
+- assert_cef_surface: second
+- press: {selector: '#cef-tab-2', key: Home}
+- assert_focus_on: '#cef-tab-1'
+- press: {selector: '#cef-tab-1', key: End}
+- assert_focus_on: '#cef-tab-2'
+- click: '[data-testid="cef-qa-close"]'
+- assert_count: {selector: '[data-testid="cef-qa-workbench"] [role="tab"]', equal: 1}
+- assert_cef_surface: restored
+- click: '[data-testid="cef-qa-exit"]'
+- assert_focus_on: '[data-testid="cef-qa-open"]'
+- assert_no_runtime_errors: null
+verification:
+  review: reviewed
+  requirements:
+  - id: V-04-PAIR
+    requirement: Reject invalid pairing, allow explicit retry and only open compiled documents.
+    ui_standard: [UI-INP-02, UI-INP-07]
+    actions: [1, 3, 4, 5, 7, 10, 12, 14, 15, 17, 18]
+    checkpoints:
+    - {step: 2, expectation: QA Home displays the surface entry.}
+    - {step: 6, expectation: The malformed code is rejected in the form.}
+    - {step: 8, expectation: The paired view appears.}
+    - {step: 9, expectation: Verify notebook pixels and address in the first tab.}
+    - {step: 11, expectation: Clicking the embedded note focuses the content input.}
+    - {step: 13, expectation: CEF replaces the placeholder with typed glyphs.}
+    - {step: 16, expectation: The external address is rejected inline.}
+    - {step: 19, expectation: Verify the committed reading address and changed pixels.}
+    results: [2, 6, 8, 9, 11, 13, 16, 19]
+  - id: V-04-OWNER
+    requirement: New and restored tabs show their own content and exit returns focus to Home.
+    ui_standard: [UI-TAB-02, UI-TAB-05, UI-FOC-02]
+    actions: [20, 22, 24, 26, 29]
+    checkpoints:
+    - {step: 21, expectation: The second tab paints a fresh notebook.}
+    - {step: 23, expectation: Home focuses the first tab.}
+    - {step: 25, expectation: End focuses the second tab.}
+    - {step: 27, expectation: Only one tab remains.}
+    - {step: 28, expectation: The first tab still shows the reading document.}
+    - {step: 30, expectation: Focus returns to the original entry.}
+    - {step: 31, expectation: No renderer errors.}
+    results: [21, 23, 25, 27, 28, 30, 31]
+  native:
+  - {check: Signed CEF runtime and sandbox, method: external, reason: The platform controller must independently authorize the release.}
+  visual:
+  - {check: Embedded document, method: automated, reason: Read actual canvas dimensions and corner pixels in the active workspace.}

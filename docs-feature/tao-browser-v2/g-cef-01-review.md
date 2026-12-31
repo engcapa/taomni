@@ -6,6 +6,8 @@
 
 ## Evidence scope
 
+2026-12-31 · [Embedded offline surface comparison](embedded-surface.md) adds a QA-only Home entry and shared CEF tabs. Windows has a distinct controller mode. Linux and macOS have C++ entry points and a Unix observer interface. Signed runtime observations, actual desktop pixels, platform input and cleanup remain outstanding. The gate stays blocked.
+
 2026-12-31 · [Windows profile and offscreen comparisons](windows-osr-comparison.md) compile with CEF 158.0.7 and 156.0.35. The signed startup, network sandbox, D3D11 frame and input checks remain unrun. The Windows decision is unchanged.
 
 Linux x86-64 has a [separate local QA record](cef-linux-observations.md) for the pinned distribution and both standalone entries. Linux results cannot close any Windows check.

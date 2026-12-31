@@ -3,6 +3,8 @@
 #include <windows.h>
 #include <tlhelp32.h>
 
+#include "../surface/qa_surface_command.h"
+
 #include <algorithm>
 #include <string>
 #include <string_view>
@@ -55,14 +57,25 @@ class Control final {
                      &bytes, nullptr) && bytes == line.size();
   }
 
-  // Commands are single bytes. A disconnect always closes the window.
-  char Poll() const {
+  // Legacy commands remain one byte. A workbench packet must arrive in full
+  // before its header is consumed. Never block the CEF UI thread for input.
+  char Poll(Command* packet = nullptr) const {
     DWORD bytes = 0;
-    if (!PeekNamedPipe(pipe_, nullptr, 0, nullptr, &bytes, nullptr)) {
+    char prefix = 0;
+    if (!PeekNamedPipe(pipe_, &prefix, 1, nullptr, &bytes, nullptr)) {
       return '!';
     }
     if (!bytes) {
       return '\0';
+    }
+    if (prefix == 'W') {
+      if (!packet) return '!';
+      char raw[sizeof(Command) + 1];
+      if (bytes < sizeof(raw)) return 0;
+      if (!ReadFile(pipe_, raw, sizeof(raw), &bytes, nullptr) ||
+          bytes != sizeof(raw)) return '!';
+      CopyMemory(packet, raw + 1, sizeof(Command));
+      return packet->Valid() ? 'W' : '!';
     }
     char command = 0;
     return ReadFile(pipe_, &command, 1, &bytes, nullptr) && bytes == 1 && command

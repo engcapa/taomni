@@ -4,10 +4,12 @@ from candidate import require
 INSTALL_WINDOW = "install-window"
 ISOLATED_WINDOW = "install-profile"
 OSR = "install-osr"
-ISOLATED = frozenset({ISOLATED_WINDOW, OSR})
+WORKBENCH = "install-workbench"
+OFFSCREEN = frozenset({OSR, WORKBENCH})
+ISOLATED = frozenset({ISOLATED_WINDOW, *OFFSCREEN})
 INSTALL_MODES = {INSTALL_WINDOW, *ISOLATED}
 MODES = ("window", "stop", "deny", "host-window", "host-stop", "host-deny", "host-crash",
-         "registered-deny", INSTALL_WINDOW, ISOLATED_WINDOW, OSR)
+         "registered-deny", INSTALL_WINDOW, ISOLATED_WINDOW, OSR, WORKBENCH)
 
 
 def validate_modes(modes: list[str]) -> None:

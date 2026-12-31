@@ -228,6 +228,16 @@
 
 ## browser (F-BROWSER-1)
 
+- `[data-testid="cef-qa-open"]` — interactive — F-BROWSER-1.cef-qa-open
+- `[data-testid="cef-qa-add"]` — interactive — F-BROWSER-1.cef-qa-add
+- `[data-testid="cef-qa-close"]` — interactive — F-BROWSER-1.cef-qa-close
+- `#cef-tab-1` — interactive — F-BROWSER-1.cef-qa-tab-first
+- `#cef-tab-2` — interactive — F-BROWSER-1.cef-qa-tab-second
+- `[data-testid="cef-qa-workbench"]` — display — F-BROWSER-1.cef-qa-workbench
+- `[data-testid="cef-qa-code"]` — interactive — F-BROWSER-1.cef-qa-code
+- `[data-testid="cef-qa-exit"]` — interactive — F-BROWSER-1.cef-qa-exit
+- `[data-testid="cef-qa-address"]` — interactive — F-BROWSER-1.cef-qa-address
+- `[data-testid="cef-qa-surface"]` — interactive — F-BROWSER-1.cef-qa-surface
 - `[data-search-id="browser-about"]` — display — F-BROWSER-1.browser-security-search-about
 - `[data-search-id="browser-downloads"]` — display — F-BROWSER-1.browser-security-search-downloads
 - `[data-testid="browser-identity-label"]` — display — F-BROWSER-1.browser-identity-label

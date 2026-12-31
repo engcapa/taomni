@@ -1,0 +1,77 @@
+#include "../linux/service_guard.h"
+#include "../windowless/fork_policy.h"
+
+#include "include/cef_app.h"
+#include "include/cef_version.h"
+#include <array>
+
+int RunSurface(CefMainArgs& args);
+
+namespace {
+using qa::roles::Entry;
+
+// Independent hardware comparison. It has its own signed entry point.
+// The existing blank CPU / SwiftShader clients keep their original policies.
+Entry Classify(int argc, char** argv) {
+  if (argc == 1) return Entry::Browser;
+  std::string_view role, sandbox, service, angle, gl, fatal;
+  for (int i = 1; i < argc; ++i) {
+    const std::string_view value(argv[i]);
+    if (value == "--use-angle=gl") {
+      if (!angle.empty()) return Entry::Denied;
+      angle = "gl";
+      continue;
+    }
+    if (!qa::roles::allowed_argument(value) || value.starts_with("-use-angle") ||
+        value.starts_with("--use-angle") || value.starts_with("--disable-gpu-compositing") ||
+        value.starts_with("--disable-gpu-rasterization")) return Entry::Denied;
+    auto pos = value.find('=');
+    auto key = value.substr(0, pos);
+    std::string_view* field = nullptr;
+    if (key == "--type") field = &role;
+    else if (key == "--service-sandbox-type") field = &sandbox;
+    else if (key == "--utility-sub-type") field = &service;
+    else if (key == "--use-gl") field = &gl;
+    else if (key == "--gpu-sandbox-failures-fatal") field = &fatal;
+    else if (key == "-type" || key == "-service-sandbox-type" || key == "-utility-sub-type" ||
+             key == "-use-gl" || key == "-gpu-sandbox-failures-fatal") return Entry::Denied;
+    if (field) {
+      if (!field->empty() || pos == value.npos || pos + 1 == value.size()) return Entry::Denied;
+      *field = value.substr(pos + 1);
+    }
+  }
+  if (role == "utility" && sandbox == "network" && service == "network.mojom.NetworkService" &&
+      fatal.empty()) return Entry::Network;
+  if (!service.empty() || !sandbox.empty()) return Entry::Denied;
+  if (role == "zygote" && fatal.empty()) return Entry::Zygote;
+  if (role == "gpu-process" && gl == "angle" && angle == "gl" && fatal == "yes") return Entry::Gpu;
+  return Entry::Denied;
+}
+}  // namespace
+
+int main(int argc, char** argv) {
+  using namespace qa;
+  try {
+    check(roles::installed_images() && roles::display_scope() == roles::DisplayScope::Ordinary &&
+          !roles::display_marker("/opt/taomni-windowless-blank") &&
+          !roles::display_marker("/opt/taomni-cpu-view-blank"));
+    auto role = Classify(argc, argv);
+    check(role != Entry::Denied);
+    CefMainArgs args(argc, argv);
+    if (role != Entry::Browser) {
+      check(!getenv(kControl));
+      if (role == Entry::Zygote) {
+        check(roles::unprivileged() && roles::single_thread() && windowless::fork_policy::install());
+      } else {
+        check(scope::service() && windowless::fork_policy::install<windowless::fork_policy::Scope::Service>());
+      }
+      const int status = CefExecuteProcess(args, nullptr, nullptr);
+      return status < 0 ? 123 : status;
+    }
+    check(roles::unprivileged() && !getenv("DISPLAY") && !getenv("WAYLAND_DISPLAY") &&
+          !getenv("WAYLAND_SOCKET") && !getenv("XAUTHORITY") && CefExecuteProcess(args, nullptr, nullptr) < 0);
+    return RunSurface(args);
+  } catch (...) {
+    _exit(119);
+  }
+}

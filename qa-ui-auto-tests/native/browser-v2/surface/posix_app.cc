@@ -1,0 +1,192 @@
+#include "include/cef_app.h"
+#include "include/cef_version.h"
+#include "posix_channel.h"
+#include "qa_workbench.h"
+
+#include <chrono>
+#include <climits>
+#include <string_view>
+
+#ifndef __APPLE__
+#include "../linux/network_policy.h"
+#endif
+
+namespace qa::surface {
+static_assert(std::string_view(CEF_COMMIT_HASH) == "89004482e7003e635a6178275ac8c294c1512103");
+static_assert(CEF_API_VERSION == 15800);
+using Clock = std::chrono::steady_clock;
+
+class App final : public CefApp,
+                  public CefBrowserProcessHandler,
+                  public CefClient,
+                  public CefLifeSpanHandler,
+                  public CefLoadHandler,
+                  public CefRenderHandler,
+                  public CefTask {
+ public:
+  explicit App(Link& link) : link_(link) {}
+
+  CefRefPtr<CefBrowserProcessHandler> GetBrowserProcessHandler() override { return this; }
+  CefRefPtr<CefLifeSpanHandler> GetLifeSpanHandler() override { return this; }
+  CefRefPtr<CefLoadHandler> GetLoadHandler() override { return this; }
+  CefRefPtr<CefRenderHandler> GetRenderHandler() override { return this; }
+
+  void OnBeforeCommandLineProcessing(const CefString& type, CefRefPtr<CefCommandLine> args) override {
+    if (!type.empty()) return;
+    for (auto flag : {"disable-background-networking", "disable-component-update",
+                      "no-first-run", "no-proxy-server", "disable-software-rasterizer",
+                      "disable-webgl", "disable-webgl2", "disable-3d-apis"}) {
+      args->AppendSwitch(flag);
+    }
+    args->AppendSwitchWithValue("host-resolver-rules", "MAP * ~NOTFOUND");
+    args->AppendSwitchWithValue("use-gl", "angle");
+#ifdef __APPLE__
+    args->AppendSwitchWithValue("use-angle", "metal");
+#else
+    const auto disabled = args->GetSwitchValue("disable-features").ToString();
+    const auto enabled = args->GetSwitchValue("enable-features").ToString();
+    auto features = network_features(enabled, disabled);
+    auto restricted = without_webgpu(enabled, disabled);
+    if (!features || !restricted) _exit(75);
+    args->AppendSwitchWithValue("enable-features", *features);
+    args->AppendSwitchWithValue("disable-features", *restricted);
+    args->AppendSwitch("no-unsandboxed-zygote");
+    args->AppendSwitch("gpu-sandbox-start-early");
+    args->AppendSwitchWithValue("gpu-sandbox-failures-fatal", "yes");
+    args->AppendSwitchWithValue("ozone-platform", "headless");
+    args->AppendSwitchWithValue("use-angle", "gl");
+#endif
+  }
+
+  void OnBeforeChildProcessLaunch(CefRefPtr<CefCommandLine> args) override {
+    const auto type = args->GetSwitchValue("type");
+    const auto service = args->GetSwitchValue("utility-sub-type");
+    const auto sandbox = args->GetSwitchValue("service-sandbox-type");
+    for (auto flag : {"no-sandbox", "disable-gpu-sandbox", "in-process-gpu", "disable-web-security",
+                      "no-zygote-sandbox", "single-process", "remote-debugging-port", "remote-debugging-pipe"}) {
+      if (args->HasSwitch(flag)) _exit(76);
+    }
+    const char* event = nullptr;
+    if (type == "renderer") event = "launch renderer";
+    if (type == "gpu-process") event = "launch gpu";
+#ifndef __APPLE__
+    if (type == "zygote") event = "launch zygote";
+#endif
+    if (type == "utility" && service == "network.mojom.NetworkService" && sandbox == "network")
+      event = "launch network";
+    if (type == "utility" && service == "storage.mojom.StorageService" && sandbox == "service")
+      event = "launch storage";
+    if (!event || sandbox == "none" || !link_.Send(event)) _exit(77);
+  }
+
+  void OnContextInitialized() override {
+    CefWindowInfo window;
+    window.SetAsWindowless({});
+    window.runtime_style = CEF_RUNTIME_STYLE_ALLOY;
+    if (!CefBrowserHost::CreateBrowser(window, this, "about:blank", CefBrowserSettings(),
+                                       nullptr, nullptr)) CefQuitMessageLoop();
+  }
+
+  void OnAfterCreated(CefRefPtr<CefBrowser> browser) override {
+    probe_ = browser;
+    heartbeat_ = Clock::now();
+    Execute();
+  }
+
+  void GetViewRect(CefRefPtr<CefBrowser>, CefRect& rect) override {
+    rect = CefRect(0, 0, 800, 500);
+  }
+
+  bool GetScreenInfo(CefRefPtr<CefBrowser>, CefScreenInfo& screen) override {
+    screen.device_scale_factor = 1;
+    screen.available_rect = screen.rect = CefRect(0, 0, 800, 500);
+    return true;
+  }
+
+  void OnLoadEnd(CefRefPtr<CefBrowser>, CefRefPtr<CefFrame> frame, int) override {
+    if (frame->IsMain() && frame->GetURL() == "about:blank") {
+      loaded_ = true;
+      probe_->GetHost()->Invalidate(PET_VIEW);
+    }
+  }
+
+  void OnPaint(CefRefPtr<CefBrowser>, PaintElementType type, const RectList&,
+               const void* pixels, int width, int height) override {
+    if (painted_ || !loaded_ || type != PET_VIEW || !pixels || width != 800 || height != 500) return;
+    const auto* data = static_cast<const uint32_t*>(pixels);
+    if (std::all_of(data, data + width * height, [](uint32_t p) { return p == 0xffffffffU; })) {
+      painted_ = Link::Publish(pixels) && link_.Send("blank");
+      if (!painted_) Stop(false);
+    }
+  }
+
+  void Execute() override {
+    if (stopping_) return;
+    Command command{};
+    const auto op = link_.Poll(command);
+    if (Clock::now() - heartbeat_ >= std::chrono::seconds(10)) return Stop(false);
+    if (op == 'H') {
+      heartbeat_ = Clock::now();
+      if (!link_.Send("heartbeat")) return Stop(false);
+      acknowledged_ = painted_;
+    } else if (op == 'F' && acknowledged_ && !workbench_) {
+      probe_->GetHost()->WasHidden(true);
+      workbench_ = new Workbench([this](const std::string& event) { return link_.Send(event); },
+                                 Link::Publish);
+      if (!link_.Send("released")) return Stop(false);
+    } else if (op == 'W' && workbench_) {
+      if (!workbench_->Dispatch(command)) return Stop(false);
+    } else if (op) {
+      return Stop(op == 'Q' && workbench_);
+    }
+    if (!CefPostDelayedTask(TID_UI, this, 10)) Stop(false);
+  }
+
+  void OnBeforeClose(CefRefPtr<CefBrowser>) override {
+    probe_ = nullptr;
+    completed_ = stopping_ && valid_ && link_.Send("closed");
+    CefQuitMessageLoop();
+  }
+
+  bool Complete() const { return completed_; }
+
+ private:
+  void Stop(bool valid) {
+    if (stopping_) return;
+    stopping_ = true;
+    valid_ = valid;
+    auto close = [owner = probe_] { owner->GetHost()->CloseBrowser(true); };
+    if (workbench_) workbench_->Shutdown(close);
+    else close();
+  }
+
+  Link& link_;
+  Clock::time_point heartbeat_;
+  CefRefPtr<CefBrowser> probe_;
+  CefRefPtr<Workbench> workbench_;
+  bool loaded_ = false, painted_ = false, acknowledged_ = false;
+  bool stopping_ = false, valid_ = false, completed_ = false;
+
+  IMPLEMENT_REFCOUNTING(App);
+};
+}  // namespace qa::surface
+
+int RunSurface(CefMainArgs& args) {
+  qa::surface::Link link;
+  char root[PATH_MAX]{};
+  if (!link.Open() || !getcwd(root, sizeof(root)) || mkdir("profile", 0700) ||
+      !link.Send("bootstrap " CEF_VERSION)) return 80;
+  CefSettings settings;
+  settings.command_line_args_disabled = true;
+  settings.windowless_rendering_enabled = true;
+  settings.no_sandbox = false;
+  CefString(&settings.root_cache_path) = std::string(root) + "/profile";
+  CefString(&settings.log_file) = std::string(root) + "/cef.log";
+  CefRefPtr<qa::surface::App> app(new qa::surface::App(link));
+  if (!CefInitialize(args, settings, app.get(), nullptr)) return 81;
+  CefRunMessageLoop();
+  const bool completed = app->Complete();
+  app = nullptr;
+  CefShutdown();
+  return completed && link.Send("shutdown") ? 0 : 82;
+}

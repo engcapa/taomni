@@ -34,6 +34,9 @@ target_link_options(taomni_cef_host_qa PRIVATE /Brepro /guard:cf /DYNAMICBASE /N
 set_property(TARGET taomni_cef_host_qa PROPERTY MSVC_RUNTIME_LIBRARY "MultiThreaded")
 
 enable_testing()
+add_executable(surface_commands ../surface/command_test.cc)
+target_compile_features(surface_commands PRIVATE cxx_std_20)
+add_test(NAME surface_commands COMMAND surface_commands)
 add_executable(taomni_cef_qa_paths qa_profile_test.cc)
 target_compile_features(taomni_cef_qa_paths PRIVATE cxx_std_20)
 target_compile_definitions(taomni_cef_qa_paths PRIVATE UNICODE _UNICODE WIN32_LEAN_AND_MEAN NOMINMAX)

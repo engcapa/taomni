@@ -21805,6 +21805,7 @@ area: browser
 components: [BrowserChrome, BrowserWorkspace, BrowserDetachedWindow, BrowserToolbar, BrowserAddressBar, BrowserTabStrip, BrowserHome, BrowserDownloadsPanel, BrowserBookmarksPanel, BrowserHistoryPanel, BrowserDialogs, BrowserCloseDialog, BrowserNotice, BrowserErrorView, BrowserFindBar, BrowserPanels, LocalHtmlPane, LocalHtmlToolbar, LocalHtmlStage, LocalHtmlConsole, LocalHtmlExternalLinkDialog, LocalHtmlNeedsOpen, LocalHtmlPendingPanel, HtmlThumbnail, BrowserSettingsPanel, BrowserLinkSearchSection, BrowserProxySection, BrowserDataSection, BrowserLocalHtmlSection]
 files:
   - src/components/browser/**
+  - src/components/browserQa/**
   - src/components/browser/local/**
   - src/components/settings/BrowserSettingsPanel.tsx
   - src/components/settings/browser/**
@@ -21824,6 +21825,36 @@ files:
   - src-tauri/src/browser/local/**
   - src-tauri/src/commands/browser.rs
 controls:
+  - id: cef-qa-open
+    selector: '[data-testid="cef-qa-open"]'
+    kind: interactive
+  - id: cef-qa-add
+    selector: '[data-testid="cef-qa-add"]'
+    kind: interactive
+  - id: cef-qa-close
+    selector: '[data-testid="cef-qa-close"]'
+    kind: interactive
+  - id: cef-qa-tab-first
+    selector: '#cef-tab-1'
+    kind: interactive
+  - id: cef-qa-tab-second
+    selector: '#cef-tab-2'
+    kind: interactive
+  - id: cef-qa-workbench
+    selector: '[data-testid="cef-qa-workbench"]'
+    kind: display
+  - id: cef-qa-code
+    selector: '[data-testid="cef-qa-code"]'
+    kind: interactive
+  - id: cef-qa-exit
+    selector: '[data-testid="cef-qa-exit"]'
+    kind: interactive
+  - id: cef-qa-address
+    selector: '[data-testid="cef-qa-address"]'
+    kind: interactive
+  - id: cef-qa-surface
+    selector: '[data-testid="cef-qa-surface"]'
+    kind: interactive
   - id: browser-security-search-about
     selector: '[data-search-id="browser-about"]'
     kind: display
@@ -23625,6 +23656,8 @@ TC-BROWSER-067 uses the installed macOS AppKit Settings action to inspect the ac
 TC-BROWSER-065/066 distinguish a non-authoritative preview from a genuinely limited native Linux environment. The cancel-only oracle never switches off protection or grants consent. The same browser preview also checks that an observed host denial or missing graphical session offers neither consent nor a replay or external handoff; neither negative receipt verifies a functioning native Linux renderer.
 TC-BROWSER-064 covers rejecting an untrusted HTTPS fixture, a fresh GET retry and canceling the original-target system handoff; native and preview evidence are separate.
 TC-BROWSER-063 checks six remaining Browser groups, one offline HTML entry under General, identity creation, scoped download display and capability refresh.
+
+TC-BV2-012 (F-BROWSER-1, F-Modules-1) pairs a signed offline surface in the QA workspace. Check invalid pairing, document address restrictions, visible canvas pixels, tab ownership and focus return on exit.
 
 TC-BV2-WIN-001 (F-BROWSER-1, F-Modules-1) pairs a Windows Core-only restart with separately signed CEF OSR evidence. Require the isolated LPAC startup directory, one network and GPU process, D3D11 selection, the blank and document buffers, and a changed frame after a fixed CEF click and key. OS input and workbench embedding remain separate checks.
 

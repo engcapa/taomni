@@ -108,6 +108,7 @@ from . import browser_limited_process
 from . import browser_rejected_tls
 from . import browser_cef_linux, browser_core_only, browser_module_grant, browser_residue, browser_upgrade
 from . import browser_cef_windows
+from . import browser_cef_surface
 from . import backup_cloud
 from . import credential_store
 from . import path_completion
@@ -266,6 +267,7 @@ REGISTRY: dict[str, Fixture] = {
     "browser_cef_linux": Fixture("browser_cef_linux", browser_cef_linux.setup),
     "browser_cef_sdk": Fixture("browser_cef_sdk", browser_cef_linux.setup),
     "browser_cef_windows": Fixture("browser_cef_windows", browser_cef_windows.setup),
+    "browser_cef_surface": Fixture("browser_cef_surface", browser_cef_surface.setup),
     "browser_core_only": Fixture("browser_core_only", browser_core_only.setup),
     "browser_residue": Fixture("browser_residue", browser_residue.setup),
     "browser_v0613": Fixture("browser_v0613", browser_upgrade.setup),

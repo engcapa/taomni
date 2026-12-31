@@ -12,6 +12,7 @@ from service_labels import NETWORK as SERVICE, UNKNOWN_LAUNCHES
 # Both the live supervisor and archived success checks use the same
 # millisecond precision and exclusive upper limits.
 CONTROL_MS = 25_000
+WORKBENCH_MS = 180_000
 HEARTBEAT_MS = 3_000
 BOOTSTRAP = bootstrap(VERSION)
 LAUNCHES = UNKNOWN_LAUNCHES | {"launch " + role for role in

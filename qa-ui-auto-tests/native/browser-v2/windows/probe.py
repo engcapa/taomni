@@ -13,7 +13,7 @@ import secrets
 import subprocess
 
 from candidate import ROOT, WORK, distribution, require
-from probe_modes import INSTALL_MODES, ISOLATED, MODES, validate_modes
+from probe_modes import INSTALL_MODES, ISOLATED, MODES, WORKBENCH, validate_modes
 from package_qa import Package, guarded_cleanup, installed, verify_active
 from runtime_tree import materialize, verify_for_launch
 from source_evidence import compare_sources
@@ -82,7 +82,16 @@ def run(source: Path, expected: str, modes: list[str], *, controller_sha256: str
                 for index, (mode, runtime) in enumerate(zip(modes, runtimes, strict=True)):
                     print("Running", mode, flush=True)
                     sources.recheck()
-                    run_engine(package, runtime, output / f"{index:02}-{mode}", mode, sources=sources)
+                    if mode == WORKBENCH:
+                        import sys
+                        sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "surface"))
+                        from bridge import paired
+                        print("PAIR-WORKBENCH", flush=True)
+                        with paired("win32", input()) as bridge:
+                            run_engine(package, runtime, output / "00-install-workbench", mode,
+                                       sources=sources, bridge=bridge)
+                    else:
+                        run_engine(package, runtime, output / f"{index:02}-{mode}", mode, sources=sources)
         receipt["passed"] = True
     finally:
         (output / "run.json").write_text(json.dumps(receipt, sort_keys=True, indent=2), "utf-8")

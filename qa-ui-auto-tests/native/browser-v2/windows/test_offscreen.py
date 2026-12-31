@@ -14,7 +14,7 @@ from PIL import Image
 from candidate import COMPARISON, VERSION, WINDOWS_SDK, bootstrap, distribution, notices
 from lifecycle_trace import review_success
 from offscreen_frames import FRAMES, pixels, replay
-from probe_modes import OSR, ISOLATED_WINDOW, validate_modes
+from probe_modes import OSR, ISOLATED_WINDOW, WORKBENCH, validate_modes
 import review_offscreen
 from startup_policy import NETWORK, observe_comparison, reviewed_switches
 import test_review_lifecycle as archive
@@ -82,11 +82,30 @@ class OffscreenChecks(unittest.TestCase):
                 if other != version:
                     with self.assertRaises(ValueError):
                         distribution({"cef": other, "distributionSha256": pin.digest})
-        for mode in (ISOLATED_WINDOW, OSR):
+        for mode in (ISOLATED_WINDOW, OSR, WORKBENCH):
             validate_modes([mode])
             for extra in ("install-window", mode, "window", "host-deny"):
                 with self.assertRaises(ValueError):
                     validate_modes([mode, extra])
+
+    def test_workbench_requires_separate_authority_and_bounded_delivery(self):
+        record = fixture()
+        record.update(mode=WORKBENCH, workbenchExit=deepcopy(record["input"]),
+                      workbench={"frames": 3, "acks": 2, "bytes": 4800000, "peakTabs": 2,
+                                 "tabsOpened": 2, "commands": 8, "ackMs": [12, 18]})
+        record["events"][-3:-3] = [{"event": name, "ms": 16.5} for name in
+                                   ("interactive", "launch renderer", "workbench-close")]
+        self.assertEqual(review_success(record), [])
+        for key in ("workbench", "workbenchExit", "input", "fixture"):
+            broken = deepcopy(record)
+            del broken[key]
+            self.assertTrue(review_success(broken))
+        for change in ({"acks": 0}, {"bytes": 0}, {"peakTabs": 9}, {"ackMs": [12]}):
+            broken = deepcopy(record)
+            broken["workbench"].update(change)
+            self.assertIn("protocol", review_success(broken))
+        record["mode"] = OSR
+        self.assertIn("protocol", review_success(record))
 
     def test_windows_switch_aliases_are_checked_before_classification(self):
         for value in ("-NO-SANDBOX", "/disable-gpu-sandbox", "--Single-Process", "--enable-unsafe-swiftshader",

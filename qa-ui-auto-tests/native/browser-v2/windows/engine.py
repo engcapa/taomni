@@ -15,7 +15,7 @@ import psutil
 
 from candidate import CLIENT, EXE, HOST, VERSION, bootstrap, distribution, require
 from engine_protocol import (
-    BOOTSTRAP, CONTROL_MS, HEARTBEAT_MS, LAUNCHES, check_history, check_sandbox, check_shutdown, fixture_pixels,
+    BOOTSTRAP, CONTROL_MS, WORKBENCH_MS, HEARTBEAT_MS, LAUNCHES, check_history, check_sandbox, check_shutdown, fixture_pixels,
 )
 from engine_receipt import copy_logs, engine_receipt
 from package_qa import guarded_cleanup
@@ -24,7 +24,7 @@ from job_timeline import (
 )
 from topology import Topology, host_receipt
 from service_labels import UNKNOWN_LAUNCHES
-from probe_modes import INSTALL_MODES, ISOLATED, MODES, OSR
+from probe_modes import INSTALL_MODES, ISOLATED, MODES, OFFSCREEN, WORKBENCH
 from network_directory import prepare_directory, check_directory
 from offscreen_frames import receive
 from startup_policy import check_comparison, observe_comparison
@@ -184,7 +184,8 @@ def check_time(started: float, record: dict, *, heartbeat: float | None = None,
     """
     now = time.monotonic()
     elapsed = elapsed_ms(started, now)
-    if elapsed >= CONTROL_MS:
+    interactive = record.get("mode") == WORKBENCH and "workbench" in record
+    if elapsed >= (WORKBENCH_MS if interactive else CONTROL_MS):
         error = "CEF control timeout during " + record["phase"]
     elif heartbeat is not None and elapsed_ms(heartbeat, now) >= HEARTBEAT_MS:
         error = "CEF UI heartbeat did not return"
@@ -196,9 +197,9 @@ def check_time(started: float, record: dict, *, heartbeat: float | None = None,
 
 
 def exercise(job: Job, pipe: LocalPipe, runtime: Path, output: Path, mode: str,
-             record: dict, started: float, cwd: Path | None = None) -> None:
+             record: dict, started: float, cwd: Path | None = None, bridge=None) -> None:
     expected = bootstrap(record.get("cef", VERSION))
-    offscreen = mode == OSR
+    offscreen = mode in OFFSCREEN
     events = record["events"]
     topology = Topology(job, runtime, record, mode.startswith("host-"))
     action = mode.removeprefix("host-")
@@ -239,6 +240,9 @@ def exercise(job: Job, pipe: LocalPipe, runtime: Path, output: Path, mode: str,
                 mark(line)
                 seen.add(line)
                 continue
+            if mode == WORKBENCH and phase in {"interactive", "closing"} and line.startswith(("state ", "view ")):
+                bridge.event(line, cwd)
+                continue
             failure = client_error(line, phase)
             if failure:
                 record["clientError"] = failure
@@ -271,7 +275,7 @@ def exercise(job: Job, pipe: LocalPipe, runtime: Path, output: Path, mode: str,
             elif line == "profile-ready":
                 require(expected in seen and line not in seen and not hwnd, "unexpected CEF profile")
             elif line == "heartbeat":
-                require(ping_sent is not None and phase in {"checking", "loading", "input"}, "unsolicited heartbeat")
+                require(ping_sent is not None and phase in {"checking", "loading", "input", "interactive"}, "unsolicited heartbeat")
                 now = check_time(started, record, heartbeat=ping_sent)
                 record.setdefault("heartbeatMs", []).append(elapsed_ms(ping_sent, now))
                 ping_sent, ping_at = None, now + 1
@@ -293,6 +297,9 @@ def exercise(job: Job, pipe: LocalPipe, runtime: Path, output: Path, mode: str,
             # Drain the already-connected pipe before classifying completion.
             if phase == "closing":
                 for final in pipe.receive(job.pid):
+                    if mode == WORKBENCH and final.startswith(("state ", "view ")):
+                        bridge.event(final, cwd)
+                        continue
                     if not topology.event(final, phase, seen):
                         check_shutdown(final, phase, seen)
                     seen.add(final)
@@ -317,7 +324,7 @@ def exercise(job: Job, pipe: LocalPipe, runtime: Path, output: Path, mode: str,
                 mark("denied-before-fixture")
                 return
             phase = record["phase"] = "checking"
-        if phase in {"checking", "loading", "input"}:
+        if phase in {"checking", "loading", "input", "interactive"}:
             now = check_time(started, record, heartbeat=ping_sent)
             if ping_sent is None and now >= ping_at:
                 ping_sent = send(b"H", "heartbeat-sent")
@@ -362,12 +369,28 @@ def exercise(job: Job, pipe: LocalPipe, runtime: Path, output: Path, mode: str,
                 time.sleep(0.04)
         if phase == "input" and ping_sent is None and {"input-ready", "frame input"} <= seen:
             census("input")
-            send(b"Q")
-            phase = record["phase"] = "closing"
+            check_time(started, record)
+            if mode == WORKBENCH:
+                require(bridge is not None, "missing paired workbench")
+                mark("interactive")
+                record["workbench"] = bridge.metrics
+                phase = record["phase"] = "interactive"
+                bridge.channel.send("ready")
+            else:
+                send(b"Q")
+                phase = record["phase"] = "closing"
+        if phase == "interactive":
+            if not bridge.closed:
+                bridge.poll(pipe.workbench)
+            if bridge.closed and ping_sent is None:
+                census("workbenchExit")
+                mark("workbench-close")
+                send(b"Q")
+                phase = record["phase"] = "closing"
         time.sleep(0.005)
 
 
-def run_control(runtime: Path, output: Path, cwd: Path, record: dict, sources: SourceEvidence) -> float:
+def run_control(runtime: Path, output: Path, cwd: Path, record: dict, sources: SourceEvidence, bridge=None) -> float:
     mode = record["mode"]
     record["phase"] = "prepare-job"
     with LocalPipe() as pipe, Job() as job, network_profile(
@@ -400,7 +423,7 @@ def run_control(runtime: Path, output: Path, cwd: Path, record: dict, sources: S
                 record["pid"] = job.pid
                 with guarded_cleanup("engine and Job stop failed", stop):
                     try:
-                        exercise(job, pipe, runtime, output, mode, record, started, cwd)
+                        exercise(job, pipe, runtime, output, mode, record, started, cwd, bridge)
                     except Exception as primary:
                         try:
                             capture_failure(job, runtime, record, started)
@@ -413,7 +436,7 @@ def run_control(runtime: Path, output: Path, cwd: Path, record: dict, sources: S
     return started
 
 
-def run_engine(package, runtime: Path, output: Path, mode: str, *, sources: SourceEvidence) -> None:
+def run_engine(package, runtime: Path, output: Path, mode: str, *, sources: SourceEvidence, bridge=None) -> None:
     require(mode in MODES, "unsupported engine mode")
     with engine_receipt(output, mode, package.digest, sources) as record:
         install = mode in INSTALL_MODES
@@ -447,7 +470,7 @@ def run_engine(package, runtime: Path, output: Path, mode: str, *, sources: Sour
                 record["networkCodeAccess"] = observed_access(runtime, expected_sid)
                 require(all(all(item.values()) for item in record["networkCodeAccess"].values()),
                         "missing inherited RX on network service files")
-            started = run_control(runtime, output, cwd, record, sources)
+            started = run_control(runtime, output, cwd, record, sources, bridge)
             record["phase"] = "verify-job"
             require(not record["remainingBeforeCleanup"] and not record["remainingAfterCleanup"],
                     "owned processes required unexpected cleanup")

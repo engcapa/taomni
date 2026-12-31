@@ -13,7 +13,7 @@ from pathlib import Path
 import re
 import stat
 
-from candidate import PROJECT, ROOT, distribution, file_digest, relative, require
+from candidate import PROJECT, ROOT, distribution, file_digest, relative, require, source_files
 
 # candidate.build_candidate records the first set. Retain probe.run's original
 # runner map for old readers, including signing scripts used again at reopen.
@@ -126,7 +126,7 @@ def controller_digest(expected: str, runner: dict, verifiers: dict) -> str:
 
 def compare_sources(candidate: Path, expected: str) -> SourceEvidence:
     recorded = recorded_sources(candidate, expected)
-    current = {path.name: current_digest(path) for path in PROJECT.iterdir()
+    current = {path.name: current_digest(path) for path in source_files(PROJECT)
                if path.suffix in SOURCE_TYPES}
     validate_sources(current)
     changes = source_changes(recorded, current)

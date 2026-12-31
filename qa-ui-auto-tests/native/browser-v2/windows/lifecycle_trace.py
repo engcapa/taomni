@@ -10,9 +10,9 @@ import re
 
 from candidate import CLIENT, EXE, QA_IMAGES, VENDOR, VERSION, bootstrap, require
 from engine_protocol import (
-    CONTROL_MS, HEARTBEAT_MS, LAUNCHES, check_history, check_sandbox, check_shutdown,
+    CONTROL_MS, WORKBENCH_MS, HEARTBEAT_MS, LAUNCHES, check_history, check_sandbox, check_shutdown,
 )
-from probe_modes import INSTALL_MODES, ISOLATED, OSR
+from probe_modes import INSTALL_MODES, ISOLATED, OFFSCREEN, WORKBENCH
 from startup_policy import check_comparison
 from receipt_archive import INVALID
 from service_labels import NETWORK, UNKNOWN_LAUNCHES
@@ -48,7 +48,7 @@ def check_window(record: dict) -> None:
                 "invalid supervised browser")
     else:
         require("host" not in record and "browserPid" not in record, "unexpected second principal")
-    if record["mode"] == OSR:
+    if record["mode"] in OFFSCREEN:
         require("window" not in record and record["mapped"] == MAPPED, "wrong offscreen owner")
         return
     window = record["window"]
@@ -61,7 +61,8 @@ def protocol_events(record: dict) -> list[str]:
     events = record["events"]
     require(isinstance(events, list) and events, "missing engine events")
     completed = record["controlElapsedMs"]
-    require(duration(completed) and completed < CONTROL_MS, "missing or expired control lifetime")
+    limit = WORKBENCH_MS if record["mode"] == WORKBENCH else CONTROL_MS
+    require(duration(completed) and completed < limit, "missing or expired control lifetime")
     ordered, seen, launches = [], set(), set()
     previous = 0
     sent_at, replies = None, 0
@@ -72,7 +73,9 @@ def protocol_events(record: dict) -> list[str]:
         previous = elapsed
         if event in LAUNCHES:
             require(bootstrap(record.get("cef", VERSION)) in seen and "visible" not in seen
-                    and "input-sent" not in seen and "denied-before-fixture" not in seen
+                    and ("input-sent" not in seen or (record["mode"] == WORKBENCH
+                         and "interactive" in seen and event == "launch renderer"))
+                    and "denied-before-fixture" not in seen
                     and event not in REJECTED, "invalid launch")
             launches.add(event)
         else:
@@ -100,7 +103,7 @@ def check_protocol(record: dict) -> None:
     prefix = [f"host-child {record['browserPid']}"] if hosted else []
     prefix += [bootstrap(record.get("cef", VERSION)), "profile-ready"]
     events = protocol_events(record)
-    if mode == OSR:
+    if mode in OFFSCREEN:
         prefix.append("offscreen")
         require(events[:3] == prefix and sorted(events[3:5]) == ["blank", "frame blank"],
                 "missing blank paint or document")
@@ -117,8 +120,24 @@ def check_protocol(record: dict) -> None:
     # CEF can report either loading signal first. During loading the supervisor
     # may request another heartbeat before both have arrived or paint succeeds.
     require(events[:3] == ["heartbeat-sent", "heartbeat", "released"], "missing initial acknowledgement")
-    if mode == OSR:
+    if mode in OFFSCREEN:
         split = events.index("input-sent")
+        if mode == WORKBENCH:
+            start = events.index("interactive")
+            end = events.index("workbench-close")
+            instant = next(item["ms"] for item in record["events"] if item["event"] == "interactive")
+            metrics = record["workbench"]
+            require(instant < CONTROL_MS and split < start < end and events[end + 1:end + 2] == ["closed"]
+                    and all(e in {"heartbeat", "heartbeat-sent"} for e in events[start + 1:end])
+                    and all(unsigned(metrics[key], 64) for key in
+                            ("frames", "bytes", "acks", "commands", "tabsOpened", "peakTabs"))
+                    and 0 < metrics["acks"] <= metrics["frames"] <= metrics["acks"] + 1
+                    and metrics["bytes"] == metrics["frames"] * 1600000
+                    and 1 <= metrics["peakTabs"] <= min(8, metrics["tabsOpened"])
+                    and metrics["tabsOpened"] <= min(255, metrics["commands"])
+                    and len(metrics["ackMs"]) == min(512, metrics["acks"])
+                    and all(duration(value) for value in metrics["ackMs"]), "invalid workbench exchange")
+            events = events[:start] + events[end + 1:]
         closing = events.index("closed")
         require(3 < split < closing and events[closing:] == ["closed", "shutdown", "normal-exit"],
                 "incorrect input or close order")
@@ -184,8 +203,10 @@ def check_processes(record: dict) -> None:
     if hosted:
         require(record["host"]["parentPid"] not in by_pid, "unexpected host parent")
     stages = ["blank"] if record["mode"] in DENIED else ["blank", "release", "fixture"]
-    if record["mode"] == OSR:
+    if record["mode"] in OFFSCREEN:
         stages.append("input")
+    if record["mode"] == WORKBENCH:
+        stages.append("workbenchExit")
     for name in stages:
         census = record[name]
         require(isinstance(census, list) and 0 < len(census) <= len(rows), "invalid census")

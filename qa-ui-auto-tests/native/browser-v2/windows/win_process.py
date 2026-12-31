@@ -125,6 +125,13 @@ class LocalPipe:
     def command(self, value: bytes) -> None:
         require(self.connected and not self.ended and value in {b"H", b"F", b"I", b"Q"},
                 "invalid supervisor command")
+        self._write(value)
+
+    def workbench(self, packet: bytes) -> None:
+        require(self.connected and not self.ended and len(packet) == 12, "invalid workbench packet")
+        self._write(b"W" + packet)
+
+    def _write(self, value: bytes) -> None:
         count = DWORD()
         checked(write_pipe(self.handle, value, len(value), c.byref(count), None))
         require(count.value == len(value), "incomplete control command")

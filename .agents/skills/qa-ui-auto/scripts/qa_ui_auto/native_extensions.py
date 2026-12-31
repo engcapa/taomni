@@ -127,6 +127,8 @@ def register(register_verb: RegisterVerb, verbs: dict[str, NativeVerb]) -> None:
     register_verb("assert_linux_cef_prototype")(assert_linux_cef_prototype)
     from .fixtures.browser_cef_windows import run as assert_windows_cef_prototype
     register_verb("assert_windows_cef_prototype")(assert_windows_cef_prototype)
+    from .fixtures.browser_cef_surface import run as assert_cef_surface
+    register_verb("assert_cef_surface")(assert_cef_surface)
     from .browser_residue_observation import run as assert_browser_residue
     register_verb("assert_browser_residue")(assert_browser_residue)
     from .browser_upgrade_observation import run as assert_browser_profile_upgrade

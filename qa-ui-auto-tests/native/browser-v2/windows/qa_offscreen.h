@@ -13,7 +13,7 @@ namespace qa {
 
 // Only the browser process reads this single-use supervisor selector. No paths,
 // URLs, child switches or user data are accepted from the environment.
-enum class Surface { Window, IsolatedWindow, Offscreen, Invalid };
+enum class Surface { Window, IsolatedWindow, Offscreen, Workbench, Invalid };
 
 inline Surface ReadSurface() {
   wchar_t value[24] = {};
@@ -29,6 +29,7 @@ inline Surface ReadSurface() {
   const std::wstring_view mode(value, count);
   if (mode == L"install-profile") return Surface::IsolatedWindow;
   if (mode == L"install-osr") return Surface::Offscreen;
+  if (mode == L"install-workbench") return Surface::Workbench;
   return Surface::Invalid;
 }
 

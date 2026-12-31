@@ -182,6 +182,7 @@
         "browser_cef_linux",
         "browser_cef_sdk",
         "browser_cef_windows",
+        "browser_cef_surface",
         "browser_v0613",
         "browser_pre_v2",
           "file_open_entries",
@@ -3523,6 +3524,10 @@
         "assert_browser_core_only": {
           "enum": ["startup", "after-hash", "after-query", "after-clean", "finished"],
           "description": "TC-BV2-009 only. Check the real Home selection and absence of online controls, 48 retired plus 2 transitional route rejections, and Windows or Linux Native QA process ownership and package observations."
+        },
+        "assert_cef_surface": {
+          "enum": ["pair", "notes", "input", "reading", "second", "restored"],
+          "description": "TC-BV2-012 only. Pair a signed offline surface and check the actual workspace canvas and owner."
         },
         "assert_windows_cef_prototype": {
           "enum": ["startup", "restart", "osr"],

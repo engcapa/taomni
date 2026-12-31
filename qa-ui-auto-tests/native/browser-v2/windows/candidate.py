@@ -244,6 +244,16 @@ def compile_only(cache: Path, version: str) -> None:
                           "engineStarted": False}))
 
 
+def source_files(project: Path):
+    # Keep the source map flat for older readers. Reject a collision instead
+    # of allowing a shared header to hide a change to a Windows source.
+    files = [*project.iterdir(), *(project.parent / "surface").glob("qa_*.h"),
+             *(project.parent / "surface").glob("command_test.cc"),
+             *(project.parent / "surface").glob("bridge*.py")]
+    require(len({p.name.casefold() for p in files}) == len(files), "ambiguous shared source")
+    return files
+
+
 def build_candidate(cache: Path, *, version: str = VERSION) -> Path:
     require(sys.platform == "win32", "Windows SDK and x64 MSVC required")
     WORK.mkdir(exist_ok=True, parents=True)
@@ -270,7 +280,7 @@ def build_candidate(cache: Path, *, version: str = VERSION) -> Path:
         "platform": "windows-x86_64", "cef": version, "distributionSha256": WINDOWS_SDK[version].digest,
         "clientBeforeSigning": build, "hostBeforeSigning": host_build,
         "signing": proof, "inventory": tree,
-        "sources": {path.name: file_digest(path) for path in PROJECT.iterdir()
+        "sources": {path.name: file_digest(path) for path in source_files(PROJECT)
                     if path.is_file() and path.suffix in {".cc", ".h", ".cs", ".ps1", ".txt", ".py"}},
     }
     (candidate / "build.json").write_text(json.dumps(receipt, sort_keys=True, indent=2), "utf-8")
