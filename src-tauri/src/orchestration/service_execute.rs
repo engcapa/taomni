@@ -99,6 +99,7 @@ impl OrchestrationService {
         }
         if self.read_only {
             let mut host_ctx = orch::dispatch_cmd::DispatchHostContext {
+                diagnostic_read: None,
                 period_approval: None,
                 vault_locked: self.is_vault_locked(),
                 vault_epoch: self.vault_epoch(),
@@ -324,6 +325,7 @@ impl OrchestrationService {
             };
         }
         let mut host_ctx = orch::dispatch_cmd::DispatchHostContext {
+            diagnostic_read: None,
             period_approval: None,
             vault_locked: self.is_vault_locked(),
             vault_epoch: request_epoch,
@@ -356,6 +358,8 @@ impl OrchestrationService {
             orch::admission::authorize(store, principal, &request)?;
             verify_live_mutation(self, authority, request_epoch)?;
             host_ctx.vault_locked = self.is_vault_locked();
+            host_ctx.diagnostic_read =
+                orch::worker_sessions::diagnosis::lookup(self, store, principal, &request);
             host_ctx.period_approval = period
                 .and_then(|value| value.admit(self, store))
                 .map(Box::new);

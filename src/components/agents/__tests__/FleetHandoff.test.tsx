@@ -10,6 +10,7 @@ import { AgentsPlatformView } from "../AgentsPlatformView";
 const invoke = vi.hoisted(() => vi.fn());
 vi.mock("@tauri-apps/api/core", () => ({ invoke }));
 vi.mock("@tauri-apps/api/event", () => ({ listen: vi.fn(async () => () => {}) }));
+const originalUrl = window.location.href;
 const originalLocale = getLocale();
 const item = (name: string) => screen.getByTestId("fleet-handoff-" + name);
 const absent = (name: string) => screen.queryByTestId("fleet-handoff-" + name);
@@ -31,6 +32,7 @@ beforeEach(() => {
 
 afterEach(() => {
   cleanup();
+  window.history.replaceState({}, "", originalUrl);
   setLocale(originalLocale);
   vi.restoreAllMocks();
   fleet.setState(fleet.getInitialState(), true);
@@ -248,4 +250,51 @@ it("shows the selected recipient and values in Chinese and supports explicit wit
   press("revoke");
   await waitFor(() => expect(item("notice")).toHaveTextContent("已撤销预览"));
   expect(calls("confirm")[0].deliveryMode).toBe("revoke");
+});
+
+it("shares only the explicitly selected read category while keeping its receipt in the owner preview", async () => {
+  window.history.replaceState({}, "", "/?fleetFixture=read-handoff");
+  await open();
+  expect(absent("field-readIssue")).toBeNull();
+  pick("target", "T-147");
+  pick("purpose", "review");
+  expect(absent("field-readIssue")).toBeNull();
+  pick("purpose", "diagnose");
+  expect(item("field-readIssue")).not.toBeChecked();
+  press("field-readIssue");
+  pick("purpose", "review");
+  expect(item("review")).toBeDisabled();
+  pick("purpose", "diagnose");
+  expect(item("field-readIssue")).not.toBeChecked();
+  press("field-readIssue");
+  press("review");
+  const panel = await screen.findByTestId("fleet-handoff-preview");
+  expect(panel).toHaveFocus();
+  expect(panel).toHaveTextContent("postgresRoute");
+  expect(item("read-origin")).toHaveTextContent("disp-145");
+  expect(item("read-origin")).toHaveTextContent("Only you");
+  expect(calls("prepare")).toEqual([expect.objectContaining({ fields: ["readIssue"], purpose: "diagnose" })]);
+  expect(JSON.stringify(calls("prepare"))).not.toContain("ba7e8d7a");
+  press("approve");
+  await screen.findByTestId("fleet-handoff-confirmed");
+  expect(calls("confirm")).toEqual([expect.objectContaining({ deliveryMode: "native" })]);
+  expect(JSON.stringify(calls("confirm"))).not.toMatch(/sourceRead|postgresRoute|ba7e8d7a/);
+  expect(absent("read-origin")).toBeNull();
+  expect(absent("injected")).toBeNull();
+});
+
+it("retires a diagnostic preview on scope replacement even if the dispatch name has not changed", async () => {
+  window.history.replaceState({}, "", "/?fleetFixture=read-handoff");
+  setLocale("zh-CN");
+  await open();
+  pick("target", "T-147");
+  pick("purpose", "diagnose");
+  press("field-readIssue");
+  press("review");
+  expect(await screen.findByTestId("fleet-handoff-read-origin")).toHaveTextContent("仅本人可见");
+  changeTask("T-145", { requestedScope: ["worktree:read", "db.mysql.describe"] });
+  expect(absent("approve")).toBeNull();
+  expect(absent("read-origin")).toBeNull();
+  expect(absent("field-readIssue")).toBeNull();
+  expect(calls("confirm")).toEqual([]);
 });

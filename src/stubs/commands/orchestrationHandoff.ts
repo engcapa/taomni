@@ -29,20 +29,28 @@ export function handoffFixture(s: StubState, cmd: string, params: Record<string,
     if (!source || !Array.isArray(params.fields)) return fail;
     const selection = handoffSelection(source, target, params.purpose as HandoffPurpose, params.fields as HandoffField[]);
     if (!selection || !matches(params, selection)) return fail;
+    const now = Date.now();
+    const diagnostic = selection.fields.includes("readIssue");
+    if (diagnostic && s.fixtureApplied !== "read-handoff") return fail;
     const examples: Record<HandoffField, HandoffCode> = {
+      readIssue: "postgresRoute",
       operation: source.id === "T-145" ? "database" : "other",
       errorCategory: source.failureReason ? "uncertain" : "noneRecorded",
       durationBucket: "oneToTenMinutes",
       taskState: source.state,
     };
     const selectedItems: HandoffItem[] = selection.fields.map((itemId) => ({
-      itemId, kind: "task_fact", content: examples[itemId], label: "internal", priority: 1,
+      itemId, kind: itemId === "readIssue" ? "read_receipt" : "task_fact", content: examples[itemId], label: "internal", priority: 1,
     }));
     const preview: HandoffPreview = {
       handoffId: "ho-" + token, selection, targetThread: target.id, targetAgent: target.agentId,
       sourceRevision: Number(source.revision), sourceTaskId: source.id, previewHash: token.repeat(2),
       budgetBytes: 256, totalBytes: selectedItems.reduce((sum, row) => sum + row.content.length, 0),
-      omittedRanges: [], selectedItems, deliveryState: "awaiting_confirmation", expiresAtMs: Date.now() + 120_000,
+      omittedRanges: [], selectedItems, deliveryState: "awaiting_confirmation", expiresAtMs: now + (diagnostic ? 75_000 : 120_000),
+      ...(diagnostic ? { sourceRead: {
+        operationId: "ba7e8d7a-5cb1-4a61-b6b3-3bd119daf080", dispatchId: source.activeDispatchId!,
+        startedAtMs: now - 15_000, finishedAtMs: now - 5_000,
+      } } : {}),
     };
     for (const prior of s.handoffs) {
       if (prior.preview.sourceTaskId === source.id && prior.deliveryState === "awaiting_confirmation") {
@@ -62,7 +70,8 @@ export function handoffFixture(s: StubState, cmd: string, params: Record<string,
   if (!source?.handoff || source.handoff.handoffId !== preview.handoffId || preview.expiresAtMs <= Date.now() ||
     !matches(params, handoffDecision(preview, params.deliveryMode)) || target.agentId !== preview.targetAgent) return fail;
   const selection = handoffSelection(source, target, preview.selection.purpose, preview.selection.fields);
-  if (!selection || !matches(selection, preview.selection)) return fail;
+  if (!selection || !matches(selection, preview.selection) ||
+    (preview.sourceRead && preview.sourceRead.dispatchId !== source.activeDispatchId)) return fail;
   const deliveryState = params.deliveryMode === "native" ? "pending" : "rejected";
   const deliveryId = deliveryState === "pending" ? "del-" + token : "";
   entry.deliveryState = deliveryState;

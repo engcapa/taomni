@@ -1,7 +1,7 @@
 import { useLayoutEffect, useRef, useState } from "react";
 import { orchestrationRequest, type OrchestrationTask } from "../../lib/orchestration/ipc";
 import {
-  handoffDecision, handoffFields, handoffSelection, handoffTarget, readHandoffPreview, readHandoffReceipt,
+  handoffDecision, selectableHandoffFields, handoffSelection, handoffTarget, readHandoffPreview, readHandoffReceipt,
   type HandoffField, type HandoffMode, type HandoffPreview, type HandoffPurpose, type HandoffReceipt,
 } from "../../lib/orchestration/taskHandoff";
 import { useOrchestrationStore } from "../../stores/orchestrationStore";
@@ -12,7 +12,7 @@ type Notice = "changed" | "expired" | "rejected" | "unavailable" | "receiptUnkno
 
 export function taskBinding(task: OrchestrationTask) {
   return JSON.stringify([task.runId, task.id, task.revision, task.updatedAtMs, task.state, task.agentId,
-    task.activeDispatchId, task.attemptCount, task.slotHeld, task.dispatchState]);
+    task.activeDispatchId, task.attemptCount, task.slotHeld, task.dispatchState, task.requestedScope]);
 }
 
 export function useTaskHandoff(source: OrchestrationTask, targets: OrchestrationTask[], generation: string, epoch: number) {
@@ -119,7 +119,7 @@ export function useTaskHandoff(source: OrchestrationTask, targets: Orchestration
   function toggle(field: HandoffField) {
     if (!editable || !target || !purpose) return;
     report(null);
-    setFields((old) => handoffFields.filter((item) => field === item ? !old.includes(item) : old.includes(item)));
+    setFields((old) => selectableHandoffFields(source, purpose).filter((item) => field === item ? !old.includes(item) : old.includes(item)));
   }
 
   async function prepare() {
@@ -134,7 +134,7 @@ export function useTaskHandoff(source: OrchestrationTask, targets: Orchestration
     if (flight.current !== id || !valid()) return;
     flight.current = null;
     work(null);
-    const result = readHandoffPreview(response, id, selection, target.agentId, Date.now());
+    const result = readHandoffPreview(response, id, selection, target.agentId, Date.now(), source.activeDispatchId);
     if (!result) return abandon("unavailable");
     const observed = useOrchestrationStore.getState().tasks.find((row) => row.id === source.id)?.handoff;
     if (observed?.handoffId && observed.handoffId !== previousId.current &&

@@ -26,6 +26,7 @@ mod clickhouse;
 mod companion;
 #[cfg(unix)]
 pub(crate) mod dev_profiles;
+pub(in crate::orchestration) mod diagnosis;
 mod engine;
 mod foreign_key;
 mod hbase;
@@ -243,6 +244,7 @@ fn unavailable() -> OrchestrationError {
 
 #[derive(Default)]
 pub(super) struct Manager {
+    diagnosis: diagnosis::Recent,
     #[cfg(target_os = "linux")]
     note_owner: note_owner::Slot,
     #[cfg(unix)]
@@ -296,6 +298,7 @@ impl Manager {
     pub(super) fn revoke(&self) {
         #[cfg(target_os = "linux")]
         self.note_owner.clear();
+        self.diagnosis.clear();
         self.workbook.revoke();
         #[cfg(unix)]
         self.dev_profiles.clear();
@@ -660,11 +663,12 @@ impl Operation {
     }
 
     fn finish(&self, state: &str) {
+        let cancelled = self.stop.is_cancelled();
         self.cancel();
         if let Some(owner) = self.approval.owner.upgrade() {
             // A concurrent consumer may already have committed its final
             // receipt. The SQL guard never allows replacing that decision.
-            let _ = owner.commit(|s| self.transition(s, state));
+            let _ = self.finish_receipt(&owner, state, cancelled);
             owner.worker_sessions.release(self);
         }
     }

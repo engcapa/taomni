@@ -18629,6 +18629,14 @@ controls:
   selector: '[data-testid="fleet-handoff-field-errorCategory"]'
   kind: interactive
   optional: true
+- id: fleet-handoff-field-readIssue
+  selector: '[data-testid="fleet-handoff-field-readIssue"]'
+  kind: interactive
+  optional: true
+- id: fleet-handoff-read-origin
+  selector: '[data-testid="fleet-handoff-read-origin"]'
+  kind: display
+  optional: true
 - id: fleet-handoff-field-taskState
   selector: '[data-testid="fleet-handoff-field-taskState"]'
   kind: interactive
@@ -25435,6 +25443,8 @@ R217–R220 `TC-AGENT-013`、`TC-AGENT-036` 分别登记私有快照替换、中
 R190–R193 `TC-AGENT-013` 关联实际驻留续租和更换登录的配套 CLI 用例。`TC-AGENT-050`、`TC-AGENT-051`、`TC-AGENT-061` 分别要求独立核对双受众、原审批期限和终端撤权。
 
 R815 的 TC-AGENT-035 R12 要求暂停归档来源的计划后首次读取即显示原限额、已付、预留与未知金额。
+
+R1276–R1280 的 TC-AGENT-286 覆盖 PostgreSQL 列检查失败的独立勾选、仅诊断用途、本人凭据与固定分类分离、键盘撤回、改选和唯一待接收状态。原进程授权、真实读取与收件任务消费另需托管验证。
 
 R1271–R1275 的 TC-AGENT-285 核对多头合并目标数和自动合并树、原始索引阶段、同意后数量变化及焦点返回。另需真实合并、逐侧私有保全与替换拒绝。
 

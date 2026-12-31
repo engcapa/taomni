@@ -4,6 +4,7 @@ use super::*;
 use crate::orchestration::{
     contract::{AuthenticatedPrincipal, OrchestrationRequest},
     dispatch_cmd::DispatchHostContext,
+    worker_sessions::diagnosis::Evidence,
 };
 use std::collections::BTreeSet;
 
@@ -62,6 +63,7 @@ fn digest(value: Value) -> String {
 pub(super) struct Owner<'a> {
     pub(super) instance: &'a str,
     pub(super) vault: u64,
+    pub(super) diagnostic_read: Option<&'a Evidence>,
 }
 
 impl<'a> Owner<'a> {
@@ -75,6 +77,7 @@ impl<'a> Owner<'a> {
         Ok(Self {
             instance: &host.instance_id,
             vault: host.vault_epoch,
+            diagnostic_read: host.diagnostic_read.as_ref(),
         })
     }
 
@@ -96,6 +99,7 @@ enum Field {
     DurationBucket,
     ErrorCategory,
     TaskState,
+    ReadIssue,
 }
 
 #[derive(Debug, Serialize, Deserialize)]
@@ -129,7 +133,7 @@ struct Facts {
 }
 
 impl Facts {
-    fn item(&self, field: Field) -> HandoffItem {
+    fn item(&self, field: Field, diagnostic: Option<&Evidence>) -> Result<HandoffItem> {
         let (name, content) = match field {
             Field::Operation => ("operation", self.operation()),
             Field::DurationBucket => (
@@ -153,14 +157,20 @@ impl Facts {
                 },
             ),
             Field::TaskState => ("taskState", self.state.as_str()),
+            Field::ReadIssue => ("readIssue", diagnostic.ok_or_else(changed)?.code),
         };
-        HandoffItem {
+        Ok(HandoffItem {
             item_id: name.into(),
-            kind: "task_fact".into(),
+            kind: if field == Field::ReadIssue {
+                "read_receipt"
+            } else {
+                "task_fact"
+            }
+            .into(),
             label: SensitivityLabel::Internal,
             content: content.into(),
             priority: 1,
-        }
+        })
     }
 
     fn operation(&self) -> &'static str {
@@ -202,12 +212,12 @@ impl Selection {
         created: i64,
         now: i64,
     ) -> Result<Extract> {
-        let expires = created.checked_add(TTL).ok_or_else(changed)?;
+        let mut expires = created.checked_add(TTL).ok_or_else(changed)?;
         if !(created..expires).contains(&now)
             || created <= 0
             || self.source_task_id == self.target_thread
             || !matches!(self.purpose.as_str(), "diagnose" | "review")
-            || !(1..=4).contains(&self.fields.len())
+            || !(1..=5).contains(&self.fields.len())
             || self.fields.windows(2).any(|w| w[0] >= w[1])
         {
             return Err(changed());
@@ -270,10 +280,36 @@ impl Selection {
         {
             return Err(changed());
         }
-        let items = self.fields.iter().map(|f| facts.item(*f)).collect();
-        let proof = json!({"owner":owner.reference(store,subject),"selection":self,"targetAgent":agent,
+        let diagnostic = if self.fields.contains(&Field::ReadIssue) {
+            let read = owner.diagnostic_read.ok_or_else(changed)?;
+            if self.purpose != "diagnose"
+                || read.task != self.source_task_id
+                || read.run != self.run_id
+                || read.revision != revision
+                || facts.state != "running"
+                || now >= read.expires
+                || read.source["finishedAtMs"]
+                    .as_i64()
+                    .is_none_or(|v| v > created)
+            {
+                return Err(changed());
+            }
+            expires = expires.min(read.expires);
+            Some(read)
+        } else {
+            None
+        };
+        let items = self
+            .fields
+            .iter()
+            .map(|field| facts.item(*field, diagnostic))
+            .collect::<Result<Vec<_>>>()?;
+        let mut proof = json!({"owner":owner.reference(store,subject),"selection":self,"targetAgent":agent,
             "sourceState":facts.state,"sourceUpdatedAt":end,
             "targetEpoch":epoch.to_string(),"consumer":consumer.to_string(),"createdAtMs":created,"expiresAtMs":expires});
+        if let Some(read) = diagnostic {
+            proof["sourceRead"] = read.source.clone();
+        }
         Ok(Extract {
             source_revision: u64::try_from(revision).map_err(|_| changed())?,
             items,
@@ -327,6 +363,9 @@ pub(super) fn prepare(
         return Err(changed());
     }
     let mut view = serde_json::to_value(&preview).map_err(|_| changed())?;
+    if let Some(source) = data.proof.get("sourceRead") {
+        view["sourceRead"] = source.clone();
+    }
     view["selection"] = json!(selection);
     view["targetAgent"] = data.proof["targetAgent"].clone();
     view["expiresAtMs"] = data.proof["expiresAtMs"].clone();

@@ -381,6 +381,7 @@ fn r1176_review_is_short_lived_and_never_crosses_a_restarted_host() {
     let deadline = view["expiresAtMs"].as_i64().unwrap();
     let owner = Owner {
         instance: f.svc.instance_id(),
+        diagnostic_read: None,
         vault: f.svc.vault_epoch(),
     };
     let other = Owner {
@@ -488,10 +489,22 @@ fn r1176_duration_and_error_classes_are_bounded_even_with_private_input() {
             failure: Some("PRIVATE: connection string".into()),
             state: "failed".into(),
         };
-        assert_eq!(facts.item(Field::DurationBucket).content, bucket);
-        assert_eq!(facts.item(Field::Operation).content, "database");
-        assert_eq!(facts.item(Field::ErrorCategory).content, "unclassified");
-        assert_eq!(facts.item(Field::TaskState).content, "failed");
+        assert_eq!(
+            facts.item(Field::DurationBucket, None).unwrap().content,
+            bucket
+        );
+        assert_eq!(
+            facts.item(Field::Operation, None).unwrap().content,
+            "database"
+        );
+        assert_eq!(
+            facts.item(Field::ErrorCategory, None).unwrap().content,
+            "unclassified"
+        );
+        assert_eq!(
+            facts.item(Field::TaskState, None).unwrap().content,
+            "failed"
+        );
     }
 }
 

@@ -1,7 +1,17 @@
 import type { OrchestrationResponse, OrchestrationTask } from "./ipc";
 
 export const handoffFields = ["operation", "durationBucket", "errorCategory", "taskState"] as const;
-export type HandoffField = typeof handoffFields[number];
+const diagnosticFields = [...handoffFields, "readIssue"] as const;
+export type HandoffField = typeof diagnosticFields[number];
+
+export function selectableHandoffFields(source: OrchestrationTask, purpose: string): readonly HandoffField[] {
+  const scope = source.requestedScope ?? [];
+  if (purpose !== "diagnose" || source.handoffSource !== true || source.planOnly || source.parentTaskId ||
+    source.state !== "running" || source.dispatchState !== "active" || source.slotHeld !== true ||
+    !source.activeDispatchId || scope.length !== 2 || !scope.includes("worktree:read") ||
+    !scope.includes("db.postgres.describe")) return handoffFields;
+  return diagnosticFields;
+}
 export type HandoffPurpose = "diagnose" | "review";
 export type HandoffMode = "native" | "revoke";
 export type HandoffSelection = {
@@ -16,6 +26,7 @@ export type HandoffSelection = {
 };
 
 const codes = {
+  readIssue: ["postgresRoute", "postgresPermissions"],
   operation: ["workspaceRead", "workspaceChange", "modelRequest", "database", "files", "revisionControl", "connection", "other"],
   durationBucket: ["underMinute", "oneToTenMinutes", "tenToSixtyMinutes", "hourOrLonger"],
   errorCategory: ["noneRecorded", "uncertain", "timeout", "denied", "limit", "unclassified"],
@@ -26,12 +37,20 @@ export type HandoffCode = typeof codes[HandoffField][number];
 export type HandoffItem = {
   itemId: HandoffField;
   content: HandoffCode;
-  kind: "task_fact";
+  kind: "task_fact" | "read_receipt";
   label: "internal";
   priority: 1;
 };
 
+type SourceRead = {
+  operationId: string;
+  dispatchId: string;
+  startedAtMs: number;
+  finishedAtMs: number;
+};
+
 export type HandoffPreview = {
+  sourceRead?: SourceRead;
   handoffId: string;
   selection: HandoffSelection;
   sourceTaskId: string;
@@ -71,10 +90,11 @@ export function handoffTarget(source: OrchestrationTask, row: OrchestrationTask)
 
 export function handoffSelection(source: OrchestrationTask, target: OrchestrationTask,
   purpose: HandoffPurpose, fields: HandoffField[]): HandoffSelection | null {
+  const available = selectableHandoffFields(source, purpose);
   if (!handoffTarget(source, target) || source.handoff?.deliveryState === "pending" ||
     ![source.revision, target.revision].every((v) => /^[1-9]\d*$/.test(v) && Number.isSafeInteger(Number(v))) ||
-    !fields.length || fields.some((field, i) => !handoffFields.includes(field) ||
-      (i > 0 && handoffFields.indexOf(field) <= handoffFields.indexOf(fields[i - 1]))) ||
+    !fields.length || fields.some((field, i) => !available.includes(field) ||
+      (i > 0 && available.indexOf(field) <= available.indexOf(fields[i - 1]))) ||
     (purpose !== "diagnose" && purpose !== "review")) return null;
   return {
     runId: source.runId, sourceTaskId: source.id, sourceRevision: source.revision, targetThread: target.id,
@@ -92,22 +112,33 @@ function selectionMatches(raw: unknown, expected: HandoffSelection) {
 
 function itemMatches(raw: unknown, field: HandoffField): raw is HandoffItem {
   return shape(raw, ["itemId", "kind", "label", "content", "priority"]) &&
-    raw.itemId === field && raw.kind === "task_fact" && raw.label === "internal" && raw.priority === 1 &&
+    raw.itemId === field && raw.kind === (field === "readIssue" ? "read_receipt" : "task_fact") && raw.label === "internal" && raw.priority === 1 &&
     typeof raw.content === "string" && (codes[field] as readonly string[]).includes(raw.content);
 }
 
+function validRead(value: unknown, dispatch: string | null | undefined, expires: number, now: number) {
+  if (!dispatch || !shape(value, ["operationId", "dispatchId", "startedAtMs", "finishedAtMs"]) ||
+    value.dispatchId !== dispatch ||
+    !identifier(value.operationId, /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/)) return false;
+  const { startedAtMs: start, finishedAtMs: end } = value;
+  return typeof start === "number" && Number.isSafeInteger(start) && typeof end === "number" &&
+    Number.isSafeInteger(end) && start > 0 && start <= end && end <= now && expires - start <= 90_000;
+}
+
 export function readHandoffPreview(response: OrchestrationResponse<unknown>, id: string,
-  expected: HandoffSelection, agent: string, now: number): HandoffPreview | null {
+  expected: HandoffSelection, agent: string, now: number, dispatch?: string | null): HandoffPreview | null {
+  const diagnostic = expected.fields.includes("readIssue");
   const p = response.result;
   if (response.requestId !== id || response.ok !== true || response.error != null ||
     !shape(p, ["handoffId", "sourceTaskId", "sourceRevision", "targetThread", "targetAgent",
       "expiresAtMs", "previewHash", "selectedItems", "omittedRanges", "totalBytes", "budgetBytes",
-      "deliveryState", "selection"]) ||
+      "deliveryState", "selection", ...(diagnostic ? ["sourceRead"] : [])]) ||
     !identifier(p.handoffId, /^ho-[a-f0-9]{32}$/) || !identifier(p.previewHash, /^[0-9a-f]{64}$/) ||
     p.sourceTaskId !== expected.sourceTaskId || p.sourceRevision !== Number(expected.sourceRevision) ||
     p.targetThread !== expected.targetThread || p.targetAgent !== agent || !selectionMatches(p.selection, expected) ||
     typeof p.expiresAtMs !== "number" || !Number.isSafeInteger(p.expiresAtMs) ||
     p.expiresAtMs <= now || p.expiresAtMs > now + 120_000 ||
+    (diagnostic && (expected.purpose !== "diagnose" || !validRead(p.sourceRead, dispatch, p.expiresAtMs, now))) ||
     p.deliveryState !== "awaiting_confirmation" || p.budgetBytes !== 256 ||
     !Array.isArray(p.omittedRanges) || p.omittedRanges.length || !Array.isArray(p.selectedItems) ||
     p.selectedItems.length !== expected.fields.length) return null;

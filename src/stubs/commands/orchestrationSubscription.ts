@@ -170,6 +170,14 @@ export function subscriptionFixture(
   }
   if (fixture === "approval-queue") addDocumentReview(state.approvals);
   if (fixture === "history-index") prepareComparisonFixture(state);
+  if (fixture === "read-handoff" && state.fixtureApplied !== fixture) {
+    state.fixtureApplied = fixture;
+    state.tasks = state.tasks.map((task) => task.id === "T-145" ? {
+      ...task, state: "running", dispatchState: "active", slotHeld: true,
+      requestedScope: ["worktree:read", "db.postgres.describe"],
+      summary: "Example PostgreSQL column check for an independent worker.",
+    } : task);
+  }
   const activeSlots = state.tasks.filter((t) => !(ptyExit && ["T-141", "T-142", "T-143"].includes(t.id))
     && !(output && t.id === "T-141")
     && (t.state === "running" || ((approvalDelivery || navigateHeaders || discoverHeaders) && t.id === "T-142"))).length;

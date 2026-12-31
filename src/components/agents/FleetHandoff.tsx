@@ -1,7 +1,7 @@
 import { useLayoutEffect, useRef, useState, type KeyboardEvent } from "react";
 import { useT } from "../../lib/i18n";
 import type { OrchestrationTask } from "../../lib/orchestration/ipc";
-import { handoffFields, handoffTarget } from "../../lib/orchestration/taskHandoff";
+import { selectableHandoffFields, handoffTarget } from "../../lib/orchestration/taskHandoff";
 import { useOrchestrationStore } from "../../stores/orchestrationStore";
 import { useVaultStore } from "../../stores/vaultStore";
 import { ThemedSelect } from "../ThemedSelect";
@@ -49,6 +49,7 @@ function Transfer({ source, targets, generation, epoch }: Props) {
   const [opened, setOpen] = useState(source.uiKind === "handoff" || !!source.handoff);
   const view = useTaskHandoff(source, targets, generation, epoch);
   const { preview, busy, notice, receipt } = view;
+  const available = selectableHandoffFields(source, view.purpose);
   const summary = source.handoff;
   const pending = summary?.deliveryState === "pending" || receipt?.deliveryState === "pending" &&
     !(summary?.handoffId === receipt.handoffId && summary.deliveryState === "injected");
@@ -120,6 +121,12 @@ function Transfer({ source, targets, generation, epoch }: Props) {
               })}</p>
               <p>{text(preview.selection.purpose)} · {preview.selection.targetDispatch === "new"
                 ? t("orchestration.transferNew") : preview.selection.targetDispatch}</p>
+              {preview.sourceRead && <p className="text-[var(--taomni-text-muted)]" data-testid="fleet-handoff-read-origin">
+                {t("orchestration.transferReadOrigin", {
+                  operation: preview.sourceRead.operationId, dispatch: preview.sourceRead.dispatchId,
+                  time: new Date(preview.sourceRead.finishedAtMs).toLocaleString(),
+                })}
+              </p>}
               <dl className="space-y-1">
                 {preview.selectedItems.map((item) => <div className="flex flex-wrap gap-x-2" key={item.itemId}>
                   <dt>{text(item.itemId)}</dt>
@@ -149,7 +156,10 @@ function Transfer({ source, targets, generation, epoch }: Props) {
             <fieldset className="space-y-1" disabled={!view.editable || !view.target || !view.purpose}>
               <legend>{t("orchestration.handoffData")}</legend>
               <p className="text-[var(--taomni-text-muted)]">{t("orchestration.transferInstructions")}</p>
-              {handoffFields.map((field) => <label className="flex min-h-6 items-center gap-2" key={field}>
+              {available.includes("readIssue") && <p className="text-[var(--taomni-text-muted)]">
+                {t("orchestration.transferReadHelp")}
+              </p>}
+              {available.map((field) => <label className="flex min-h-6 items-center gap-2" key={field}>
                 <input type="checkbox" className="taomni-checkbox" data-testid={`fleet-handoff-field-${field}`}
                   checked={view.fields.includes(field)} onChange={() => view.toggle(field)} />
                 {text(field)}

@@ -101,6 +101,7 @@ async fn orchestration_native_postgres_denies_additional_application_grants() {
     wait(&f, &id, "permissions").await;
     assert!(!f.invoke(json!({"action":ACTION,"operationId":id})).ok);
     assert_eq!(f.history()[0]["state"], "permissions");
+    super::diagnosis_tests::consume_failure(&f, &id);
 }
 
 #[tokio::test(flavor = "current_thread")]

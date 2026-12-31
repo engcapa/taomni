@@ -4372,6 +4372,8 @@
 - `[data-testid="fleet-handoff-field-operation"]` — interactive [optional] — F-WS-6.fleet-handoff-field-operation
 - `[data-testid="fleet-handoff-field-durationBucket"]` — interactive [optional] — F-WS-6.fleet-handoff-field-durationBucket
 - `[data-testid="fleet-handoff-field-errorCategory"]` — interactive [optional] — F-WS-6.fleet-handoff-field-errorCategory
+- `[data-testid="fleet-handoff-field-readIssue"]` — interactive [optional] — F-WS-6.fleet-handoff-field-readIssue
+- `[data-testid="fleet-handoff-read-origin"]` — display [optional] — F-WS-6.fleet-handoff-read-origin
 - `[data-testid="fleet-handoff-field-taskState"]` — interactive [optional] — F-WS-6.fleet-handoff-field-taskState
 - `[data-testid="fleet-handoff-preview"]` — display [optional] — F-WS-6.fleet-handoff-preview
 - `[data-testid="fleet-handoff-notice"]` — display [optional] — F-WS-6.fleet-handoff-notice

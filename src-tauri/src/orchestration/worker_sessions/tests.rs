@@ -42,6 +42,9 @@ struct Fixture {
     temp: TempDir,
 }
 
+#[path = "diagnosis_tests.rs"]
+mod diagnosis_tests;
+
 #[path = "test_receipt_corruption.rs"]
 mod test_receipt_corruption;
 

@@ -23,6 +23,7 @@ fn handoff_rt_blocks_injection_and_secrets_enforces_human_confirm_target_lock_an
         .unwrap();
     let owner = review::Owner {
         instance: "unit",
+        diagnostic_read: None,
         vault: 1,
     };
     let filter = EphemeralSecretFilter::new(1, vec!["DB_PASS_PROD_991".into()]);

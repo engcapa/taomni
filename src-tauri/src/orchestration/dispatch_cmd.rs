@@ -12,6 +12,7 @@ use serde_json::{Value, json};
 
 #[derive(Clone)]
 pub(super) struct DispatchHostContext {
+    pub diagnostic_read: Option<super::worker_sessions::diagnosis::Evidence>,
     #[cfg(target_os = "linux")]
     pub worktree_inputs: std::sync::Arc<super::worktree_mgr::inputs::Reviews>,
     pub acp_documents: std::sync::Arc<super::acp_document::Reviews>,
