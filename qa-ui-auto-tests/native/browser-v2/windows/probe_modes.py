@@ -2,13 +2,17 @@
 from candidate import require
 
 INSTALL_WINDOW = "install-window"
+ISOLATED_WINDOW = "install-profile"
+OSR = "install-osr"
+ISOLATED = frozenset({ISOLATED_WINDOW, OSR})
+INSTALL_MODES = {INSTALL_WINDOW, *ISOLATED}
 MODES = ("window", "stop", "deny", "host-window", "host-stop", "host-deny", "host-crash",
-         "registered-deny", INSTALL_WINDOW)
+         "registered-deny", INSTALL_WINDOW, ISOLATED_WINDOW, OSR)
 
 
 def validate_modes(modes: list[str]) -> None:
     require(0 < len(modes) <= 10 and set(modes) <= set(MODES), "invalid modes")
-    require(INSTALL_WINDOW not in modes or modes == [INSTALL_WINDOW],
+    require(INSTALL_MODES.isdisjoint(modes) or len(modes) == 1,
             "the installation comparison requires a single installation copy")
     require("registered-deny" not in modes or modes == ["registered-deny"],
             "the pre-registered control requires a separate deny-only run")

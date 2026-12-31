@@ -1,0 +1,45 @@
+id: TC-BV2-WIN-001
+title: Windows Core stays independent while signed CEF renders a fixed document and processes input
+description: >-
+  TASK-02B / V-04. Compare a Windows x64 Core-only restart with an independently
+  authorized install-osr run. Bind the CEF build, controller, package and
+  engine receipts to the revision under test. Require sandbox and process
+  history checks at blank, release, first paint and input. Reject a service
+  restart, software fallback, wrong frame, unconfirmed shutdown or changed
+  startup directory. The scope is a compiled offline document.
+modes: [native]
+native_platforms: [Windows]
+covers: [F-BROWSER-1, F-Modules-1]
+fixtures: [reset_db, browser_cef_windows]
+tags: [p0, browser, modules, lifecycle]
+timeout_sec: 240
+steps:
+- open: ${cfg.app.base_url}
+- wait_for: '[data-testid="status-bar"]'
+- assert_windows_cef_prototype: startup
+- assert_no_runtime_errors: null
+- native_restart_app: null
+- wait_for: '[data-testid="status-bar"]'
+- assert_windows_cef_prototype: restart
+- assert_windows_cef_prototype: osr
+- assert_no_runtime_errors: null
+verification:
+  review: reviewed
+  requirements:
+  - id: V-04-WIN
+    requirement: Windows QA Core remains independent across restart and the separate signed OSR controller verifies offline input.
+    actions: [1, 5]
+    checkpoints:
+    - {step: 2, expectation: 'The isolated desktop opens.'}
+    - {step: 3, expectation: 'Verify the QA Core, its WebView2 owner and retained data without CEF.'}
+    - {step: 4, expectation: 'Initial startup has no renderer errors.'}
+    - {step: 6, expectation: 'The desktop opens again.'}
+    - {step: 7, expectation: 'A distinct Core process owns the same binary and retained marker.'}
+    - {step: 8, expectation: 'Verify the matching signed run, independent network startup path, LPAC, GPU and service history, three BGRA frames, input acknowledgement, clean close, trust restoration and uninstall.'}
+    - {step: 9, expectation: 'The restarted desktop has no renderer errors.'}
+    results: [2, 3, 4, 6, 7, 8, 9]
+  native:
+  - {check: Core process and profile, method: automated, reason: Inspect the real application on both sides of a restart.}
+  - {check: Signed CEF process tree and frames, method: external, reason: Replay an independently authorized and pinned Windows run.}
+  visual:
+  - {check: Offscreen document, method: automated, reason: Compare actual BGRA buffers before navigation and on both sides of input.}

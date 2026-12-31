@@ -8,11 +8,12 @@ from __future__ import annotations
 import math
 import re
 
-from candidate import CLIENT, EXE, QA_IMAGES, VENDOR, require
+from candidate import CLIENT, EXE, QA_IMAGES, VENDOR, VERSION, bootstrap, require
 from engine_protocol import (
-    BOOTSTRAP, CONTROL_MS, HEARTBEAT_MS, LAUNCHES, check_history, check_sandbox, check_shutdown,
+    CONTROL_MS, HEARTBEAT_MS, LAUNCHES, check_history, check_sandbox, check_shutdown,
 )
-from probe_modes import INSTALL_WINDOW
+from probe_modes import INSTALL_MODES, ISOLATED, OSR
+from startup_policy import check_comparison
 from receipt_archive import INVALID
 from service_labels import NETWORK, UNKNOWN_LAUNCHES
 
@@ -47,6 +48,9 @@ def check_window(record: dict) -> None:
                 "invalid supervised browser")
     else:
         require("host" not in record and "browserPid" not in record, "unexpected second principal")
+    if record["mode"] == OSR:
+        require("window" not in record and record["mapped"] == MAPPED, "wrong offscreen owner")
+        return
     window = record["window"]
     require(window["topLevel"] is True and unsigned(window["ownerPid"]) and window["ownerPid"] == browser
             and unsigned(window["dpi"]) and window["dpi"] and unsigned(window["hwnd"], 64)
@@ -67,7 +71,8 @@ def protocol_events(record: dict) -> list[str]:
                 "invalid event order")
         previous = elapsed
         if event in LAUNCHES:
-            require(BOOTSTRAP in seen and "visible" not in seen and "denied-before-fixture" not in seen
+            require(bootstrap(record.get("cef", VERSION)) in seen and "visible" not in seen
+                    and "input-sent" not in seen and "denied-before-fixture" not in seen
                     and event not in REJECTED, "invalid launch")
             launches.add(event)
         else:
@@ -93,8 +98,15 @@ def check_protocol(record: dict) -> None:
     mode = record["mode"]
     hosted = mode.startswith("host-")
     prefix = [f"host-child {record['browserPid']}"] if hosted else []
-    prefix += [BOOTSTRAP, "profile-ready", f"window {record['window']['hwnd']}", "blank"]
+    prefix += [bootstrap(record.get("cef", VERSION)), "profile-ready"]
     events = protocol_events(record)
+    if mode == OSR:
+        prefix.append("offscreen")
+        require(events[:3] == prefix and sorted(events[3:5]) == ["blank", "frame blank"],
+                "missing blank paint or document")
+        prefix += events[3:5]
+    else:
+        prefix += [f"window {record['window']['hwnd']}", "blank"]
     require(events[:len(prefix)] == prefix, "invalid bootstrap order")
     events = events[len(prefix):]
     if mode in DENIED:
@@ -105,6 +117,17 @@ def check_protocol(record: dict) -> None:
     # CEF can report either loading signal first. During loading the supervisor
     # may request another heartbeat before both have arrived or paint succeeds.
     require(events[:3] == ["heartbeat-sent", "heartbeat", "released"], "missing initial acknowledgement")
+    if mode == OSR:
+        split = events.index("input-sent")
+        closing = events.index("closed")
+        require(3 < split < closing and events[closing:] == ["closed", "shutdown", "normal-exit"],
+                "incorrect input or close order")
+        for section, required in ((events[3:split], ["frame page", "loaded", "script-ready"]),
+                                  (events[split + 1:closing], ["frame input", "input-ready"])):
+            signals = [event for event in section if event not in {"heartbeat", "heartbeat-sent"}]
+            require(sorted(signals) == required and section.count("heartbeat") == section.count("heartbeat-sent"),
+                    "incomplete offscreen interaction")
+        return
     painted = events.index("visible")
     signals = set()
     for event in events[3:painted]:
@@ -134,7 +157,7 @@ def check_token(row: dict, record: dict) -> None:
         access = row["packageAccess"]
         require(access["lpac"] is True and access["restrictedApplications"] is True
                 and access["allApplications"] is False, "inconsistent package group observation")
-        if record["mode"] == INSTALL_WINDOW:
+        if record["mode"] in INSTALL_MODES:
             require(row.get("installCapability") is True and "installCapabilityError" not in row,
                     "missing installation capability")
 
@@ -160,10 +183,14 @@ def check_processes(record: dict) -> None:
     principal_parent = owner if hosted else None
     if hosted:
         require(record["host"]["parentPid"] not in by_pid, "unexpected host parent")
-    for name in (("blank",) if record["mode"] in DENIED else ("blank", "release", "fixture")):
+    stages = ["blank"] if record["mode"] in DENIED else ["blank", "release", "fixture"]
+    if record["mode"] == OSR:
+        stages.append("input")
+    for name in stages:
         census = record[name]
         require(isinstance(census, list) and 0 < len(census) <= len(rows), "invalid census")
         check_sandbox(census, sid)
+        check_comparison(record, census)
         seen = set()
         for member in census:
             check_token(member, record)
@@ -201,6 +228,8 @@ def check_exit(record: dict) -> None:
 
 
 def check_profile(record: dict) -> None:
+    if record["mode"] in ISOLATED:
+        require(record["startupDirectoryIntact"] is True, "network startup directory changed")
     profile = record["networkProfile"]
     require(profile["observed"] is True and profile["requested"] is True
             and profile["defaultCreated"] is True and profile["stateBesideExecutable"] is False
@@ -215,7 +244,7 @@ def check_profile(record: dict) -> None:
     require(all(type(item) is bool for item in after), "invalid final container observation")
     if any(after):
         require(state["removeResult"] == "0x00000000", "unexpected profile removal result")
-    if record["mode"] in {"registered-deny", INSTALL_WINDOW}:
+    if record["mode"] in {*INSTALL_MODES, "registered-deny"}:
         require(record["createResult"] == "0x00000000" and state["beforeProcess"]["registered"] is True
                 and state["beforeProcess"]["folder"] is True, "missing pre-created profile")
     else:
@@ -224,7 +253,7 @@ def check_profile(record: dict) -> None:
 
 def check_access(record: dict) -> None:
     require(record["codeIntact"] is True, "runtime integrity unconfirmed")
-    if record["mode"] == INSTALL_WINDOW:
+    if record["mode"] in INSTALL_MODES:
         access = record["installationAccess"]
         readers = access["readerRx"]
         require("networkCodeAccess" not in record and access["capability"] == "lpacChromeInstallFiles"

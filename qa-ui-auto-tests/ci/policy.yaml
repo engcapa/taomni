@@ -247,6 +247,9 @@ requires_plugin:
 # the strict report would count as failures. Export the variables locally (or
 # in a dedicated job) to select and execute these cases.
 opt_in:
+  browser_cef_windows:
+    env: [TAOMNI_QA_CEF_WINDOWS]
+    reason: Requires an independently authorized signed Windows CEF OSR run with matching source, controller and frame evidence.
   browser_cef_sdk:
     env: [TAOMNI_QA_CEF_SDK]
     reason: Requires matching signed Linux x86_64 SDK and cold-switch evidence for the current QA release. Neither control qualifies the ordinary engine.
@@ -1687,6 +1690,7 @@ cases:
 - TC-BV2-010
 - TC-BV2-011
 - TC-BV2-SDK-001
+- TC-BV2-WIN-001
 - TC-BV2-SETTINGS-STATE-001
 - TC-BV2-027
 - TC-BV2-AGENT-OFF-001

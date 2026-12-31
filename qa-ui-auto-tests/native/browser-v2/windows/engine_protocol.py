@@ -5,15 +5,15 @@ Job history can be reviewed, but cannot recreate the live release census.
 """
 from __future__ import annotations
 
-from candidate import VERSION, require
-from probe_modes import INSTALL_WINDOW
+from candidate import VERSION, bootstrap, require
+from probe_modes import INSTALL_MODES
 from service_labels import NETWORK as SERVICE, UNKNOWN_LAUNCHES
 
 # Both the live supervisor and archived success checks use the same
 # millisecond precision and exclusive upper limits.
 CONTROL_MS = 25_000
 HEARTBEAT_MS = 3_000
-BOOTSTRAP = "bootstrap " + VERSION + " 289b33a8be8a12a3"
+BOOTSTRAP = bootstrap(VERSION)
 LAUNCHES = UNKNOWN_LAUNCHES | {"launch " + role for role in
                               ("renderer", "gpu", "storage", "network", "unverified-network")}
 
@@ -100,7 +100,7 @@ def check_history(record: dict, live: list[dict] | None = None) -> None:
                         and item.get("lpac") is True and "lpacProbeError" not in item
                         and 0 <= item["integrityRid"] <= 4096,
                         "unverified network service in Job history")
-                if record.get("mode") == INSTALL_WINDOW:
+                if record.get("mode") in INSTALL_MODES:
                     require(item.get("installCapability") is True and "installCapabilityError" not in item,
                             "missing installation capability in Job history")
             else:
@@ -111,7 +111,7 @@ def check_history(record: dict, live: list[dict] | None = None) -> None:
     live_pids = {item.get("pid") for item in live}
     require(len(live_pids) == len(live), "duplicate live member in Job census")
     for item in live:
-        if record.get("mode") == INSTALL_WINDOW and item.get("service") == SERVICE:
+        if record.get("mode") in INSTALL_MODES and item.get("service") == SERVICE:
             require(item.get("installCapability") is True, "missing live installation capability")
         observed = by_pid.get(item.get("pid"))
         require(observed is not None and "exitCode" not in observed and "exitNotice" not in observed

@@ -12,7 +12,7 @@ import re
 from cryptography.exceptions import InvalidSignature
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PublicKey
 
-from candidate import EXE, HOST, NEEDED, NOTICES, PIN, QA_IMAGES, VENDOR, VERSION, relative, require
+from candidate import EXE, HOST, NEEDED, QA_IMAGES, VENDOR, distribution, notices, relative, require
 from installation_history import CONTROL_SOURCES
 from receipt_archive import digest
 
@@ -35,8 +35,8 @@ def positive(value) -> bool:
 
 
 def check_build(build: dict, *, supervised: bool) -> int:
-    require(build["platform"] == "windows-x86_64" and build["cef"] == VERSION
-            and build["distributionSha256"] == PIN.digest, "unexpected distribution")
+    require(build["platform"] == "windows-x86_64", "unexpected distribution")
+    expected = notices(distribution(build))
     images = QA_IMAGES if supervised else QA_IMAGES - {HOST}
     signing = build["signing"]
     require(isinstance(signing["qaImages"], list) and set(signing["qaImages"]) == images
@@ -51,7 +51,7 @@ def check_build(build: dict, *, supervised: bool) -> int:
     require(len({key.casefold() for key in entries}) == len(entries), "duplicate runtime file")
     require({name for name in entries if name.lower().endswith((".exe", ".dll"))} == images | {VENDOR}
             and NEEDED | {"v8_context_snapshot.bin", "vk_swiftshader_icd.json"} <= entries.keys()
-            and all(entries[name]["sha256"] == value for name, value in NOTICES.items()),
+            and all(entries[name]["sha256"] == value for name, value in expected.items()),
             "incomplete runtime inventory")
     return sum(item["bytes"] for item in entries.values())
 

@@ -13,7 +13,7 @@ from pathlib import Path
 import re
 import stat
 
-from candidate import PIN, PROJECT, ROOT, VERSION, file_digest, relative, require
+from candidate import PROJECT, ROOT, distribution, file_digest, relative, require
 
 # candidate.build_candidate records the first set. Retain probe.run's original
 # runner map for old readers, including signing scripts used again at reopen.
@@ -65,9 +65,8 @@ def recorded_build(candidate: Path, expected: str) -> dict:
     require(len(data) <= limit and hashlib.sha256(data).hexdigest() == expected,
             "unexpected build receipt")
     record = json.loads(data, object_pairs_hook=unique_object)
-    require(isinstance(record, dict) and record.get("platform") == "windows-x86_64"
-            and record.get("cef") == VERSION and record.get("distributionSha256") == PIN.digest,
-            "unexpected distribution")
+    require(isinstance(record, dict) and record.get("platform") == "windows-x86_64", "unexpected distribution")
+    distribution(record)
     entries = record.get("sources")
     validate_sources(entries)
     return record

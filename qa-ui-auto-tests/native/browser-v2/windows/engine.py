@@ -13,7 +13,7 @@ import time
 from PIL import ImageGrab
 import psutil
 
-from candidate import CLIENT, EXE, HOST, require
+from candidate import CLIENT, EXE, HOST, VERSION, bootstrap, distribution, require
 from engine_protocol import (
     BOOTSTRAP, CONTROL_MS, HEARTBEAT_MS, LAUNCHES, check_history, check_sandbox, check_shutdown, fixture_pixels,
 )
@@ -24,7 +24,10 @@ from job_timeline import (
 )
 from topology import Topology, host_receipt
 from service_labels import UNKNOWN_LAUNCHES
-from probe_modes import INSTALL_WINDOW, MODES
+from probe_modes import INSTALL_MODES, ISOLATED, MODES, OSR
+from network_directory import prepare_directory, check_directory
+from offscreen_frames import receive
+from startup_policy import check_comparison, observe_comparison
 from source_evidence import SourceEvidence
 from installation_copy import authorize_installation_copy, check_permissions, public_files
 from loader_install import observes_install_permission
@@ -57,7 +60,8 @@ def private_environment(cwd: Path, nonce: str) -> dict:
     return env
 
 
-def observe_members(job: Job, runtime: Path, browser_pid: int | None = None) -> list[dict]:
+def observe_members(job: Job, runtime: Path, browser_pid: int | None = None,
+                    *, mode: str = "window", cwd: Path | None = None) -> list[dict]:
     browser_pid = browser_pid or job.pid
     hosted = browser_pid != job.pid
     pids = job.members()
@@ -80,6 +84,9 @@ def observe_members(job: Job, runtime: Path, browser_pid: int | None = None) -> 
             args = process.cmdline()
             require(bool(args), "missing observed command")
             classification = reviewed_switches(args[1:])
+            if mode in ISOLATED:
+                require(cwd is not None, "missing startup directory")
+                observe_comparison(process, args[1:], classification, cwd, mode)
             parent = process.ppid()
             if pid == browser_pid:
                 require(classification["role"] == "browser" and parent == (job.pid if hosted else os.getpid()),
@@ -127,7 +134,7 @@ def frame(hwnd: int, path: Path) -> bool:
 
 
 def client_error(line: str, phase: str) -> dict | None:
-    if line in {"create-error", "heartbeat-expired"}:
+    if line in {"create-error", "heartbeat-expired", "frame-error"}:
         return {"phase": phase, "event": line}
     parsed = re.fullmatch(r"(load-error|renderer-exit|initialize-error|profile-error) (-?[0-9]{1,10})", line)
     if not parsed:
@@ -189,7 +196,9 @@ def check_time(started: float, record: dict, *, heartbeat: float | None = None,
 
 
 def exercise(job: Job, pipe: LocalPipe, runtime: Path, output: Path, mode: str,
-             record: dict, started: float) -> None:
+             record: dict, started: float, cwd: Path | None = None) -> None:
+    expected = bootstrap(record.get("cef", VERSION))
+    offscreen = mode == OSR
     events = record["events"]
     topology = Topology(job, runtime, record, mode.startswith("host-"))
     action = mode.removeprefix("host-")
@@ -197,6 +206,17 @@ def exercise(job: Job, pipe: LocalPipe, runtime: Path, output: Path, mode: str,
     phase = record["phase"] = "starting"
     ping_sent = None
     ping_at = 0.0
+
+    def census(name):
+        if mode in ISOLATED:
+            check_directory(cwd, runtime)
+            members = observe_members(job, runtime, topology.browser_pid, mode=mode, cwd=cwd)
+        else:
+            members = observe_members(job, runtime, topology.browser_pid)
+        record[name] = members
+        check_sandbox(members, record["expectedNetworkSid"])
+        check_history(record, members)
+        check_comparison(record, members)
 
     def mark(event, observed=None):
         now = check_time(started, record) if observed is None else observed
@@ -224,31 +244,45 @@ def exercise(job: Job, pipe: LocalPipe, runtime: Path, output: Path, mode: str,
                 record["clientError"] = failure
                 mark(line)
                 raise ValueError(f"CEF {line} during {phase}")
-            require(line == BOOTSTRAP or re.fullmatch(r"window [1-9][0-9]{0,19}", line)
+            require(line == expected or re.fullmatch(r"window [1-9][0-9]{0,19}", line)
+                    or (offscreen and line in {"offscreen", "frame blank", "frame page", "frame input", "input-ready"})
                     or line in LAUNCHES or line in {"blank", "profile-ready", "heartbeat",
                                                     "loaded", "script-ready", "closed", "shutdown"},
                     "unexpected CEF client event")
             mark(line)
             if line.startswith("bootstrap "):
-                require(len(seen) == int(topology.hosted) and line == BOOTSTRAP, "wrong or repeated bootstrap")
+                require(len(seen) == int(topology.hosted) and line == expected, "wrong or repeated bootstrap")
             elif line in LAUNCHES:
-                require(BOOTSTRAP in seen, "launch before bootstrap")
+                require(expected in seen, "launch before bootstrap")
                 require(line not in UNKNOWN_LAUNCHES, "unreviewed child process")
+                require(line != "launch unverified-network", "unverified service launch in Job history")
+                if line in {"launch network", "launch gpu"}:
+                    require(line not in seen, "restarted GPU or network service")
+            elif line == "offscreen":
+                require("profile-ready" in seen and line not in seen, "unexpected offscreen owner")
+            elif line.startswith("frame "):
+                name = line.split()[1]
+                stage = {"blank": "starting", "page": "loading", "input": "input"}[name]
+                require(phase == stage and "offscreen" in seen and line not in seen,
+                        "unexpected offscreen frame")
+                receive(cwd, output, record, name)
+            elif line == "input-ready":
+                require(phase == "input" and line not in seen, "unexpected input acknowledgement")
             elif line == "profile-ready":
-                require(BOOTSTRAP in seen and line not in seen and not hwnd, "unexpected CEF profile")
+                require(expected in seen and line not in seen and not hwnd, "unexpected CEF profile")
             elif line == "heartbeat":
-                require(ping_sent is not None and phase in {"checking", "loading"}, "unsolicited heartbeat")
+                require(ping_sent is not None and phase in {"checking", "loading", "input"}, "unsolicited heartbeat")
                 now = check_time(started, record, heartbeat=ping_sent)
                 record.setdefault("heartbeatMs", []).append(elapsed_ms(ping_sent, now))
                 ping_sent, ping_at = None, now + 1
             elif line.startswith("window "):
-                require("profile-ready" in seen and not hwnd, "unexpected control window")
+                require(not offscreen and "profile-ready" in seen and not hwnd, "unexpected control window")
                 hwnd = int(line.split()[1])
                 require(hwnd <= 2**64 - 1, "invalid window handle")
             elif line == "blank":
-                require(hwnd and phase == "starting" and line not in seen, "unexpected blank document")
+                require((hwnd or "offscreen" in seen) and phase == "starting" and line not in seen, "unexpected blank document")
             elif line in {"loaded", "script-ready"}:
-                require(phase == "loading", "fixture arrived outside release phase")
+                require(phase == "loading" and line not in seen, "fixture arrived outside release phase")
             elif line in {"closed", "shutdown"}:
                 check_shutdown(line, phase, seen)
             seen.add(line)
@@ -271,12 +305,11 @@ def exercise(job: Job, pipe: LocalPipe, runtime: Path, output: Path, mode: str,
             job.wait_empty()
             mark("normal-exit")
             return
-        if phase == "starting" and hwnd and "blank" in seen and BOOTSTRAP in seen:
-            record["window"] = window_receipt(hwnd, topology.browser_pid)
+        if phase == "starting" and (hwnd or "frame blank" in seen) and "blank" in seen and expected in seen:
+            if not offscreen:
+                record["window"] = window_receipt(hwnd, topology.browser_pid)
             record["mapped"] = loaded_libraries(topology.browser_pid, runtime)
-            record["blank"] = observe_members(job, runtime, topology.browser_pid)
-            check_sandbox(record["blank"], record["expectedNetworkSid"])
-            check_history(record, record["blank"])
+            census("blank")
             check_time(started, record)
             if action in {"deny", "registered-deny"}:
                 require("loaded" not in seen and "script-ready" not in seen, "early fixture release")
@@ -284,25 +317,29 @@ def exercise(job: Job, pipe: LocalPipe, runtime: Path, output: Path, mode: str,
                 mark("denied-before-fixture")
                 return
             phase = record["phase"] = "checking"
-        if phase in {"checking", "loading"}:
+        if phase in {"checking", "loading", "input"}:
             now = check_time(started, record, heartbeat=ping_sent)
             if ping_sent is None and now >= ping_at:
                 ping_sent = send(b"H", "heartbeat-sent")
         if phase == "checking" and ping_sent is None and record.get("heartbeatMs"):
             # No acknowledgement can replace a fresh census before release.
-            record["release"] = observe_members(job, runtime, topology.browser_pid)
-            check_sandbox(record["release"], record["expectedNetworkSid"])
-            check_history(record, record["release"])
+            census("release")
             send(b"F", "released")
             phase = record["phase"] = "loading"
         if phase == "loading" and ping_sent is None and {"loaded", "script-ready"} <= seen:
+            if offscreen:
+                if "frame page" in seen:
+                    census("fixture")
+                    send(b"I", "input-sent")
+                    phase = record["phase"] = "input"
+                else:
+                    time.sleep(0.005)
+                continue
             window_receipt(hwnd, topology.browser_pid)
             check_time(started, record)
             if frame(hwnd, output / "window.png"):
                 mark("visible")
-                record["fixture"] = observe_members(job, runtime, topology.browser_pid)
-                check_sandbox(record["fixture"], record["expectedNetworkSid"])
-                check_history(record, record["fixture"])
+                census("fixture")
                 check_time(started, record)
                 if mode == "host-crash":
                     # Terminate only the small host. Its private kill-on-close
@@ -323,6 +360,10 @@ def exercise(job: Job, pipe: LocalPipe, runtime: Path, output: Path, mode: str,
                 phase = record["phase"] = "closing"
             else:
                 time.sleep(0.04)
+        if phase == "input" and ping_sent is None and {"input-ready", "frame input"} <= seen:
+            census("input")
+            send(b"Q")
+            phase = record["phase"] = "closing"
         time.sleep(0.005)
 
 
@@ -330,7 +371,7 @@ def run_control(runtime: Path, output: Path, cwd: Path, record: dict, sources: S
     mode = record["mode"]
     record["phase"] = "prepare-job"
     with LocalPipe() as pipe, Job() as job, network_profile(
-            runtime, record, precreate=mode in {INSTALL_WINDOW, "registered-deny"}):
+            runtime, record, precreate=mode in {*INSTALL_MODES, "registered-deny"}):
 
         def stop():
             record["remainingBeforeCleanup"] = sorted(job.members())
@@ -346,6 +387,8 @@ def run_control(runtime: Path, output: Path, cwd: Path, record: dict, sources: S
 
         with guarded_cleanup("engine and final Job cleanup failed", confirm_empty):
             environment = private_environment(cwd, pipe.nonce)
+            if mode in ISOLATED:
+                environment["TAOMNI_CEF_QA_SURFACE"] = mode
             record["phase"] = "verify-controller"
             sources.recheck()
             record["phase"] = "observe-job"
@@ -357,7 +400,7 @@ def run_control(runtime: Path, output: Path, cwd: Path, record: dict, sources: S
                 record["pid"] = job.pid
                 with guarded_cleanup("engine and Job stop failed", stop):
                     try:
-                        exercise(job, pipe, runtime, output, mode, record, started)
+                        exercise(job, pipe, runtime, output, mode, record, started, cwd)
                     except Exception as primary:
                         try:
                             capture_failure(job, runtime, record, started)
@@ -373,7 +416,7 @@ def run_control(runtime: Path, output: Path, cwd: Path, record: dict, sources: S
 def run_engine(package, runtime: Path, output: Path, mode: str, *, sources: SourceEvidence) -> None:
     require(mode in MODES, "unsupported engine mode")
     with engine_receipt(output, mode, package.digest, sources) as record:
-        install = mode == INSTALL_WINDOW
+        install = mode in INSTALL_MODES
         if install:
             record["installationAccess"] = authorize_installation_copy(package, runtime)
             expected_sid = network_sid(runtime / EXE)
@@ -382,6 +425,7 @@ def run_engine(package, runtime: Path, output: Path, mode: str, *, sources: Sour
         record["expectedNetworkSid"] = expected_sid
         record["phase"] = "verify-runtime"
         verify_for_launch(package, runtime)
+        record["cef"] = distribution(package.proof)
         record["phase"] = "seed-profile"
         cwd = package.directory.parents[3] / ("run-" + secrets.token_hex(8))
         cwd.mkdir()
@@ -396,6 +440,8 @@ def run_engine(package, runtime: Path, output: Path, mode: str, *, sources: Sour
         with guarded_cleanup("engine and log collection failed", collect), \
                 guarded_cleanup("engine and profile observation failed", observe):
             seed_profile(cwd)
+            if mode in ISOLATED:
+                prepare_directory(cwd, runtime)
             if not install:
                 record["phase"] = "verify-access"
                 record["networkCodeAccess"] = observed_access(runtime, expected_sid)
@@ -416,6 +462,10 @@ def run_engine(package, runtime: Path, output: Path, mode: str, *, sources: Sour
             check_time(started, record)
             record["phase"] = "verify-code"
             check_tree(runtime, inventory(package))
+            if mode in ISOLATED:
+                check_directory(cwd, runtime)
+                record["startupDirectoryIntact"] = True
+                check_comparison(record, record["fixture"])
             if install:
                 check_permissions(runtime, public_files(package), applied=True)
             check_time(started, record)

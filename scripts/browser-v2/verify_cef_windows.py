@@ -149,10 +149,33 @@ def check_binding(role: str, metadata: dict) -> dict:
     return {"lock_entries": len(lock), "license": package["license"]}
 
 
-def check_distribution(role: str, inventory: dict, metadata: dict) -> dict:
-    for name, digest in NOTICES.items():
+# An independent native QA comparison. Never pair this SDK with the default
+# Rust bindings or the 158 signed catalog. There is no automatic fallback.
+COMPARISON = "156.0.35+gee5e2fa+chromium-156.0.8078.149"
+COMPARISON_ROOT = f"cef_binary_{COMPARISON}_windows64_minimal"
+WINDOWS_SDK = {
+    VERSION: PINS["minimal"],
+    COMPARISON: Pin(
+        COMPARISON_ROOT + ".tar.xz", 142917796,
+        "4220c0606d745d0b1e2f0e268dedb98843137e22466efde4e190094d9ea89699",
+        COMPARISON_ROOT + "/", "637c2ca5b4d0ba851a19dd906517ad4373f8eae6",
+    ),
+}
+SANDBOX_HASH = {VERSION: "289b33a8be8a12a3", COMPARISON: "3b66cadf26145637"}
+
+
+def notices(version: str) -> dict:
+    require(version in WINDOWS_SDK, "unknown Windows CEF build")
+    if version == VERSION:
+        return NOTICES
+    return {**NOTICES, "CREDITS.html": "13cbdb584882d6f8a356e46db986f86b660fe1a357e2ab05d4e6a37aec437e69"}
+
+
+def check_distribution(role: str, inventory: dict, metadata: dict, *, version: str = VERSION) -> dict:
+    require(role == "minimal" or (role == "signed" and version == VERSION), "unexpected distribution")
+    for name, digest in notices(version).items():
         require(inventory.get(name, {}).get("sha256") == digest, "required notice mismatch")
-    require(VERSION in metadata["README.txt"].decode(), "distribution version")
+    require(version in metadata["README.txt"].decode(), "distribution version")
     dll = "Release/"
     assets = "Resources/" if role == "minimal" else "Release/"
     for key in ("libcef.dll", "chrome_elf.dll", "v8_context_snapshot.bin"):
@@ -166,9 +189,9 @@ def check_distribution(role: str, inventory: dict, metadata: dict) -> dict:
         require("include/cef_version.h" in inventory and "Release/libcef.lib" in inventory,
                 "missing build inputs")
     else:
-        version = json.loads(metadata["cef_version.json"])
-        require(version["version_full"] == VERSION and version["platform"] == "windows64"
-                and version["abi_hash"] == "289b33a8be8a12a3", "signed distribution identity")
+        signed = json.loads(metadata["cef_version.json"])
+        require(signed["version_full"] == VERSION and signed["platform"] == "windows64"
+                and signed["abi_hash"] == SANDBOX_HASH[VERSION], "signed distribution identity")
         require("catalog.cat" in inventory, "missing catalog")
     return {"executables": bootstraps, "libcef_sha256": inventory[dll + "libcef.dll"]["sha256"]}
 

@@ -8,14 +8,18 @@
 #include "include/cef_sandbox_win.h"
 #include "include/cef_version.h"
 
+#include <atomic>
 #include <cstring>
 #include <string>
 
 #include "control.h"
 #include "qa_profile.h"
+#include "qa_offscreen.h"
 #include "qa_services.h"
 
-#if !defined(CEF_USE_BOOTSTRAP) || !defined(_M_X64) || CEF_API_VERSION != 15800
+#if !defined(CEF_USE_BOOTSTRAP) || !defined(_M_X64) || \
+    !((CEF_API_VERSION == 15800 && CEF_VERSION_MAJOR == 158 && CEF_VERSION_PATCH == 7) || \
+      (CEF_API_VERSION == 15600 && CEF_VERSION_MAJOR == 156 && CEF_VERSION_PATCH == 35))
 #error "Windows CEF QA requires the pinned x64 sandbox bootstrap and stable API"
 #endif
 
@@ -78,8 +82,16 @@ class Client final : public CefApp,
                      public CefRequestHandler,
                      public CefTask {
  public:
-  Client(qa::Control& control, const std::wstring& cache)
-      : control_(control), cache_(cache) {}
+  Client(qa::Control& control, const std::wstring& cache,
+         const std::wstring& root, qa::Surface surface)
+      : control_(control), cache_(cache),
+        startup_(surface == qa::Surface::Window ? L"" : root + L"\\network-startup") {
+    if (surface == qa::Surface::Offscreen) {
+      offscreen_ = new qa::Offscreen(control, root);
+    }
+  }
+
+  CefRefPtr<CefRenderHandler> GetRenderHandler() override { return offscreen_; }
 
   CefRefPtr<CefBrowserProcessHandler> GetBrowserProcessHandler() override {
     return this;
@@ -100,6 +112,11 @@ class Client final : public CefApp,
       }
       features += "NetworkServiceSandbox,WinSboxNetworkServiceSandboxIsLPAC";
       args->AppendSwitchWithValue("enable-features", features);
+      if (offscreen_) {
+        args->AppendSwitchWithValue("use-gl", "angle");
+        args->AppendSwitchWithValue("use-angle", "d3d11");
+        args->AppendSwitch("disable-software-rasterizer");
+      }
       args->AppendSwitch("disable-background-networking");
       args->AppendSwitch("disable-component-update");
       args->AppendSwitch("no-first-run");
@@ -119,6 +136,12 @@ class Client final : public CefApp,
       control_.Send("launch gpu");
     } else if (type == "utility" && service == "network.mojom.NetworkService") {
       const auto sandbox = args->GetSwitchValue("service-sandbox-type");
+      if (!startup_.empty() && sandbox == "network") {
+        // CEF normally propagates the browser's private DIR_USER_DATA.
+        // Only this service gets an empty, read-only startup directory.
+        args->RemoveSwitch("user-data-dir");
+        args->AppendSwitchWithValue("user-data-dir", startup_);
+      }
       control_.Send(sandbox == "network" ? "launch network"
                                          : "launch unverified-network");
     } else if (type == "utility" && service == "storage.mojom.StorageService") {
@@ -150,10 +173,14 @@ class Client final : public CefApp,
       CefQuitMessageLoop();
       return;
     }
-    fixture_ = "data:text/html;base64," +
-               CefBase64Encode(kFixture, sizeof(kFixture) - 1).ToString();
+    const char* page = offscreen_ ? qa::kInputPage : kFixture;
+    fixture_ = "data:text/html;base64," + CefBase64Encode(page, std::strlen(page)).ToString();
     CefWindowInfo window;
-    window.SetAsPopup(nullptr, "Taomni CEF QA");
+    if (offscreen_) {
+      window.SetAsWindowless(nullptr);
+    } else {
+      window.SetAsPopup(nullptr, "Taomni CEF QA");
+    }
     window.runtime_style = CEF_RUNTIME_STYLE_ALLOY;
     window.bounds = CefRect(80, 80, 800, 500);
     CefBrowserSettings settings;
@@ -183,7 +210,7 @@ class Client final : public CefApp,
       CefRefPtr<CefBrowser>, CefRefPtr<CefFrame>, CefRefPtr<CefRequest> request,
       bool, bool download, const CefString&, bool& disable) override {
     const auto url = request->GetURL().ToString();
-    if (download || (url != fixture_ && url != "about:blank")) {
+    if (download || (url != "about:blank" && (!released_ || url != fixture_))) {
       disable = true;
     }
     return nullptr;
@@ -191,8 +218,15 @@ class Client final : public CefApp,
 
   void OnAfterCreated(CefRefPtr<CefBrowser> browser) override {
     browser_ = browser;
-    const auto hwnd = browser->GetHost()->GetWindowHandle();
-    control_.Send("window " + std::to_string(reinterpret_cast<uintptr_t>(hwnd)));
+    if (offscreen_) {
+      if (!browser->GetHost()->IsWindowRenderingDisabled() || !control_.Send("offscreen")) {
+        Close(false);
+        return;
+      }
+    } else {
+      const auto hwnd = browser->GetHost()->GetWindowHandle();
+      control_.Send("window " + std::to_string(reinterpret_cast<uintptr_t>(hwnd)));
+    }
     Execute();
   }
 
@@ -208,7 +242,9 @@ class Client final : public CefApp,
   }
 
   void OnTitleChange(CefRefPtr<CefBrowser>, const CefString& title) override {
-    if (released_ && title == "Taomni QA frame 0") {
+    if (offscreen_ && offscreen_->InputSent() && title == "Taomni QA frame 1") {
+      input_ack_ = control_.Send("input-ready");
+    } else if (released_ && title == "Taomni QA frame 0") {
       painted_ = control_.Send("script-ready");
     }
   }
@@ -240,11 +276,14 @@ class Client final : public CefApp,
       control_.Send("heartbeat-expired");
       Close(false);
       return;
-    } else if (command == 'F' && blank_ && !released_) {
+    } else if (command == 'F' && blank_ && !released_ &&
+               (!offscreen_ || offscreen_->BeginDocument())) {
       released_ = true;
       browser_->GetMainFrame()->LoadURL(fixture_);
+    } else if (command == 'I' && offscreen_ && loaded_ && painted_) {
+      if (!offscreen_->Input(browser_->GetHost())) Close(false);
     } else if (command == 'Q') {
-      Close(loaded_ && painted_);
+      Close(loaded_ && painted_ && (!offscreen_ || (input_ack_ && offscreen_->Complete())));
     } else if (command != 0) {
       Close(false);
     }
@@ -273,11 +312,14 @@ class Client final : public CefApp,
 
   qa::Control& control_;
   const std::wstring cache_;
+  const std::wstring startup_;
+  CefRefPtr<qa::Offscreen> offscreen_;
+  bool input_ack_ = false;
   ULONGLONG last_heartbeat_ = GetTickCount64();
   CefRefPtr<CefBrowser> browser_;
   std::string fixture_;
   bool blank_ = false;
-  bool released_ = false;
+  std::atomic_bool released_{false};
   bool loaded_ = false;
   bool painted_ = false;
   bool closing_ = false;
@@ -310,7 +352,10 @@ CEF_BOOTSTRAP_EXPORT int RunWinMain(HINSTANCE instance, LPWSTR, int,
   }
   command = nullptr;
   const auto root = qa::ReadRunDirectory();
-  if (root.empty()) {
+  const auto surface = qa::ReadSurface();
+  if (root.empty() || surface == qa::Surface::Invalid ||
+      (surface != qa::Surface::Window &&
+       !qa::OrdinaryPath(root + L"\\network-startup", true))) {
     control.Send("profile-error 1");
     return 84;
   }
@@ -318,11 +363,12 @@ CEF_BOOTSTRAP_EXPORT int RunWinMain(HINSTANCE instance, LPWSTR, int,
   const auto cache = profile + L"\\Default";
   CefSettings settings;
   settings.command_line_args_disabled = true;
+  settings.windowless_rendering_enabled = surface == qa::Surface::Offscreen;
   CefString(&settings.root_cache_path) = profile;
   CefString(&settings.cache_path) = cache;
   CefString(&settings.log_file) = root + L"\\cef.log";
   CefString(&settings.locale) = "en-US";
-  CefRefPtr<Client> client(new Client(control, cache));
+  CefRefPtr<Client> client(new Client(control, cache, root, surface));
   if (!CefInitialize(args, settings, client.get(), sandbox_info)) {
     control.Send("initialize-error " + std::to_string(CefGetExitCode()));
     return 82;

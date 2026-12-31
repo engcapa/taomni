@@ -12,8 +12,8 @@ from pathlib import Path
 import secrets
 import subprocess
 
-from candidate import ROOT, WORK, require
-from probe_modes import INSTALL_WINDOW, MODES, validate_modes
+from candidate import ROOT, WORK, distribution, require
+from probe_modes import INSTALL_MODES, ISOLATED, MODES, validate_modes
 from package_qa import Package, guarded_cleanup, installed, verify_active
 from runtime_tree import materialize, verify_for_launch
 from source_evidence import compare_sources
@@ -21,7 +21,8 @@ from source_evidence import compare_sources
 
 @contextmanager
 def platform_trust(package: Package, runtimes: list[Path], record: dict):
-    compare_install = record.get("modes") == [INSTALL_WINDOW]
+    modes = record.get("modes", [])
+    compare_install = not INSTALL_MODES.isdisjoint(modes)
     require(not compare_install or len(runtimes) == 1, "expected a single installation copy")
     pin = package.proof["signing"]["certificateSha256"]
     record["platform"] = {"certificateSha256": pin, "initial": "untrusted",
@@ -38,8 +39,11 @@ def platform_trust(package: Package, runtimes: list[Path], record: dict):
         observation["restored"] = True
 
     with guarded_cleanup("test and platform restoration failed", restore):
-        print("CHECK-INSTALL-TRUST" if compare_install else "CHECK-TRUST", pin, flush=True)
-        prefix = "READY-INSTALL " if compare_install else "READY "
+        scope = "-INSTALL" if compare_install else ""
+        if modes and modes[0] in ISOLATED:
+            scope = "-" + modes[0].upper()
+        print("CHECK" + scope + "-TRUST", pin, flush=True)
+        prefix = "READY" + scope + " "
         require(input() == prefix + pin, "missing authorization for this exact QA leaf and scope")
         for runtime in runtimes:
             verify_for_launch(package, runtime)
@@ -71,6 +75,7 @@ def run(source: Path, expected: str, modes: list[str], *, controller_sha256: str
                 installed(source, expected, output) as package:
             from engine import run_engine
             receipt["archiveSha256"] = package.digest
+            receipt["cef"] = distribution(package.proof)
             runtimes = [materialize(package) for _ in modes]
             sources.recheck()
             with platform_trust(package, runtimes, receipt):

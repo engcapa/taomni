@@ -15,8 +15,9 @@ import time
 
 import psutil
 
-from probe_modes import INSTALL_WINDOW
-from service_labels import DIAGNOSTIC_SERVICES, NETWORK as SERVICE
+from probe_modes import INSTALL_MODES
+from service_labels import NETWORK as SERVICE
+from startup_policy import reviewed_switches
 from candidate import EXE, HOST, require
 from sandbox_access import code_access, token_evidence
 from startup_access import sample_thread
@@ -40,39 +41,10 @@ FOLLOWUP_MS = (1, 4, 10, 20)
 STARTUP_LIMIT_MS = 32
 NETWORK_MS = (3, 8, 14, 20, 26, 32, 40, 55, 75, 110, 155)
 NETWORK_LIMIT_MS = 200
-FORBIDDEN = frozenset({
-    "--no-sandbox", "--disable-gpu-sandbox", "--single-process",
-    "--remote-debugging-port", "--remote-debugging-pipe",
-    "--disable-web-security", "--in-process-gpu",
-})
 
 
 class Association(c.Structure):
     _fields_ = [("key", PTR), ("port", HANDLE)]
-
-
-def reviewed_switches(args: list[str]) -> dict:
-    """Retain only reviewed process classifications, never the command line."""
-    switches = {}
-    for arg in args:
-        if not arg.startswith("--"):
-            continue
-        key, _, value = arg.partition("=")
-        if key in FORBIDDEN:
-            raise ValueError("forbidden switch in observed command")
-        if key in {"--type", "--service-sandbox-type", "--utility-sub-type"}:
-            require(key not in switches, "duplicate process classification")
-            switches[key] = value
-    role = switches.get("--type", "browser")
-    item = {"role": role if role in {"browser", "renderer", "gpu-process", "utility"} else "unknown"}
-    if "--type" in switches and role == "browser":
-        item["role"] = "unknown"
-    if role == "utility":
-        service = switches.get("--utility-sub-type")
-        sandbox = switches.get("--service-sandbox-type", "default")
-        item["service"] = service if service in DIAGNOSTIC_SERVICES else "unknown"
-        item["sandbox"] = sandbox if sandbox in {"default", "service", "network", "none"} else "unknown"
-    return item
 
 
 def error_kind(error: Exception) -> str:
@@ -152,7 +124,7 @@ class JobTimeline:
                  *, control_image: str | None = None):
         require(control_image in {None, "taomni_loader_control.exe"}, "unexpected control image")
         self.control_image = control_image
-        self.observe_install = bool(control_image) or record.get("mode") == INSTALL_WINDOW
+        self.observe_install = bool(control_image) or record.get("mode") in INSTALL_MODES
         self.network_sid = record.get("expectedNetworkSid")
         self.job, self.runtime, self.started = job, runtime, started
         self.pending = {}

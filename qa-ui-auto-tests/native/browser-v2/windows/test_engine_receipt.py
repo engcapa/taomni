@@ -12,6 +12,7 @@ from unittest.mock import DEFAULT, MagicMock, call, patch
 
 if sys.platform == "win32":
     import engine
+    from candidate import PIN, VERSION
 
 
 @unittest.skipUnless(sys.platform == "win32", "Windows supervisor only")
@@ -21,7 +22,8 @@ class FailureReceiptTests(unittest.TestCase):
         self.addCleanup(temporary.cleanup)
         self.root = Path(temporary.name).resolve()
         self.package = SimpleNamespace(directory=self.root / "plugins/qa/versions/current",
-                                       root=self.root, digest="a" * 64)
+                                       root=self.root, digest="a" * 64,
+                                       proof={"cef": VERSION, "distributionSha256": PIN.digest})
         self.output = self.root / "observation"
         self.runtime = self.root / "runtime"
         self.runtime.mkdir()

@@ -23,7 +23,10 @@ ROOT = PROJECT.parents[3]
 WORK = ROOT / "qa-ui-auto-report/_local/bv2-cef-qa"
 sys.path.insert(0, str(ROOT / "qa-ui-auto-tests/native/runbooks"))
 from verify_cef_catalog_windows import check_tree, file_digest, publish_verified
-from verify_cef_windows import NOTICES, PINS, VERSION, check_distribution, inspect, relative, require
+from verify_cef_windows import (
+    COMPARISON, NOTICES, PINS, SANDBOX_HASH, VERSION, WINDOWS_SDK,
+    check_distribution, inspect, notices, relative, require,
+)
 
 PIN = PINS["minimal"]
 EXE = "taomni_cef_qa.exe"
@@ -76,9 +79,21 @@ def runtime_map(files: dict) -> dict[str, str]:
     return mapping
 
 
-def extract(cache: Path, sdk: Path, runtime: Path) -> tuple[dict, dict]:
-    files, metadata = inspect(cache, PIN)
-    check_distribution("minimal", files, metadata)
+def distribution(record: dict) -> str:
+    version = record.get("cef")
+    require(isinstance(version, str) and version in WINDOWS_SDK
+            and record.get("distributionSha256") == WINDOWS_SDK[version].digest, "unexpected distribution")
+    return version
+
+
+def bootstrap(version: str) -> str:
+    return "bootstrap " + version + " " + SANDBOX_HASH[version]
+
+
+def extract(cache: Path, sdk: Path, runtime: Path, *, version: str = VERSION) -> tuple[dict, dict]:
+    pin = WINDOWS_SDK[version]
+    files, metadata = inspect(cache, pin)
+    check_distribution("minimal", files, metadata, version=version)
     mapping = runtime_map(files)
     payload = {dest: files[name] for name, dest in mapping.items()}
     kit = {name: entry for name, entry in files.items()
@@ -87,15 +102,15 @@ def extract(cache: Path, sdk: Path, runtime: Path) -> tuple[dict, dict]:
     runtime.mkdir()
     require(shutil.disk_usage(runtime).free >= 4 * 1024**3,
             "insufficient space for build, package, snapshot, staged tree and proof")
-    with (cache / PIN.filename).open("rb") as source:
-        require(hashlib.file_digest(source, "sha256").hexdigest() == PIN.digest,
+    with (cache / pin.filename).open("rb") as source:
+        require(hashlib.file_digest(source, "sha256").hexdigest() == pin.digest,
                 "archive changed after initial verification")
         source.seek(0)
         with tarfile.open(fileobj=source, mode="r|*") as archive:
             for member in archive:
                 if member.isdir():
                     continue
-                name = relative(member.name, PIN.root)
+                name = relative(member.name, pin.root)
                 require(member.isfile() and not member.issparse() and name in files
                         and member.size == files[name]["bytes"], "unexpected SDK entry")
                 targets = []
@@ -114,6 +129,10 @@ def extract(cache: Path, sdk: Path, runtime: Path) -> tuple[dict, dict]:
                     with targets[0].open("rb") as src, target.open("xb") as out:
                         shutil.copyfileobj(src, out)
     check_tree(sdk, kit)
+    header = (sdk / "include/cef_version.h").read_text("utf-8").splitlines()
+    require(f'#define CEF_VERSION "{version}"' in header
+            and f'#define CEF_SANDBOX_COMPAT_HASH "{SANDBOX_HASH[version]}"' in header,
+            "unexpected SDK bootstrap identity")
     check_tree(runtime, payload)
     return kit, payload
 
@@ -205,7 +224,27 @@ def sign_payload(runtime: Path, payload: dict, client: Path, host: Path) -> tupl
     return signed, proof
 
 
-def build_candidate(cache: Path) -> Path:
+def compile_only(cache: Path, version: str) -> None:
+    """Build and unit-test the wrapper against one archive without signing or launching CEF."""
+    WORK.mkdir(exist_ok=True, parents=True)
+    require(WORK.resolve() == WORK, "linked QA build root")
+    with tempfile.TemporaryDirectory(dir=WORK, prefix="sdk-check-") as directory:
+        work = Path(directory)
+        sdk, runtime = work / "sdk", work / "runtime"
+        kit, payload = extract(cache, sdk, runtime, version=version)
+        try:
+            client, host = compile_client(sdk, work / "build")
+        finally:
+            if (work / "compile.log").is_file():
+                print((work / "compile.log").read_text("utf-8", errors="replace")[-5000:])
+        check_tree(sdk, kit)
+        check_tree(runtime, payload)
+        print(json.dumps({"cef": version, "distributionSha256": WINDOWS_SDK[version].digest,
+                          "client": identity(client), "host": identity(host), "signed": False,
+                          "engineStarted": False}))
+
+
+def build_candidate(cache: Path, *, version: str = VERSION) -> Path:
     require(sys.platform == "win32", "Windows SDK and x64 MSVC required")
     WORK.mkdir(exist_ok=True, parents=True)
     require(WORK.resolve() == WORK, "linked QA build root")
@@ -217,7 +256,7 @@ def build_candidate(cache: Path) -> Path:
     with tempfile.TemporaryDirectory(dir=candidate, prefix="compile-") as tmp:
         work = Path(tmp)
         sdk = work / "sdk"
-        kit, original = extract(cache, sdk, runtime)
+        kit, original = extract(cache, sdk, runtime, version=version)
         client, host = compile_client(sdk, work / "build")
         check_tree(sdk, kit)
         signed, proof = sign_payload(runtime, original, client, host)
@@ -228,7 +267,7 @@ def build_candidate(cache: Path) -> Path:
     publish_verified(stage, target, tree)
     authenticode(target / "runtime", proof["certificateSha256"])
     receipt = {
-        "platform": "windows-x86_64", "cef": VERSION, "distributionSha256": PIN.digest,
+        "platform": "windows-x86_64", "cef": version, "distributionSha256": WINDOWS_SDK[version].digest,
         "clientBeforeSigning": build, "hostBeforeSigning": host_build,
         "signing": proof, "inventory": tree,
         "sources": {path.name: file_digest(path) for path in PROJECT.iterdir()
@@ -246,8 +285,8 @@ def read_candidate(candidate: Path, expected: str) -> dict:
     raw = receipt.read_bytes()
     require(hashlib.sha256(raw).hexdigest() == expected, "unexpected build receipt")
     record = json.loads(raw)
-    require(record["platform"] == "windows-x86_64" and record["cef"] == VERSION
-            and record["distributionSha256"] == PIN.digest, "unexpected distribution")
+    require(record["platform"] == "windows-x86_64", "unexpected distribution")
+    distribution(record)
     root = candidate / "payload"
     check_tree(root, record["inventory"])
     check_bootstrap(root / "runtime" / EXE)
@@ -294,5 +333,13 @@ def check_rejections(candidate: Path, record: dict) -> dict:
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("cache", type=Path)
-    output = build_candidate(parser.parse_args().cache.resolve(strict=True))
-    print(output, file_digest(output / "build.json"))
+    parser.add_argument("--cef", choices=["158", "156"], default="158")
+    parser.add_argument("--compile-only", action="store_true", help=compile_only.__doc__)
+    args = parser.parse_args()
+    version = VERSION if args.cef == "158" else COMPARISON
+    cache = args.cache.resolve(strict=True)
+    if args.compile_only:
+        compile_only(cache, version)
+    else:
+        output = build_candidate(cache, version=version)
+        print(output, file_digest(output / "build.json"))

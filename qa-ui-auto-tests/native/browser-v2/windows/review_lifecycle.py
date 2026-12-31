@@ -16,10 +16,11 @@ import zlib
 
 from PIL import Image
 
-from candidate import QA_IMAGES, VENDOR, require
+from candidate import QA_IMAGES, VENDOR, VERSION, require
+from offscreen_frames import replay
 from engine_protocol import fixture_pixels
 from lifecycle_trace import DENIED, ERROR_FIELDS, REJECTED, review_success, unsigned
-from probe_modes import MODES, validate_modes
+from probe_modes import MODES, OSR, validate_modes
 from receipt_archive import (
     INVALID, MAX_RECEIPT, READ_ERRORS, check_directory, check_package, digest, flag, read_bytes, read_receipt,
 )
@@ -30,7 +31,7 @@ from source_evidence import (
 
 PINS = ("buildReceiptSha256", "controllerSha256", "archiveSha256")
 PHASES = {"runtime-access", "verify-runtime", "seed-profile", "verify-access", "prepare-job",
-          "verify-controller", "observe-job", "launch", "starting", "checking", "loading",
+          "verify-controller", "observe-job", "launch", "starting", "checking", "loading", "input",
           "closing", "cleanup", "verify-job", "verify-profile", "verify-code", "collect-logs", "completed"}
 
 
@@ -57,6 +58,7 @@ def check_sources(candidate: Path, run: dict, build_pin: str, controller_pin: st
             and run["controllerSha256"] == controller_pin and run["sourcesRechecked"] is True,
             "unverified source identity")
     build = recorded_build(candidate, build_pin)
+    require(run.get("cef", VERSION) == build["cef"], "wrong run SDK")
     recorded = build["sources"]
     runner, verifiers = run["runner"], run["verifiers"]
     require(isinstance(runner, dict) and all(Path(name).suffix in RUNNER_TYPES for name in runner)
@@ -146,7 +148,7 @@ def failure_details(record: dict, report: dict) -> None:
         if type(client.get("code")) is int and -(2**31) <= client["code"] < 2**31:
             report["clientError"]["code"] = client["code"]
     late = record.get("lateCommand")
-    if (isinstance(late, dict) and late.get("command") in ("H", "F", "Q")
+    if (isinstance(late, dict) and late.get("command") in ("H", "F", "I", "Q")
             and type(late.get("ms")) in (int, float) and 0 <= late["ms"] < 2**53):
         report["lateCommand"] = {"command": late["command"], "ms": late["ms"]}
     for key in ("exitCode", "childExitCode", "hostError"):
@@ -174,6 +176,8 @@ def review_engine(path: Path, mode: str, run: dict, identities: set[str]) -> dic
     elapsed = record.get("controlElapsedMs")
     if type(elapsed) in (int, float) and 0 <= elapsed < 2**53:
         report["controlElapsedMs"] = elapsed
+    if record.get("cef", VERSION) != run.get("cef", VERSION):
+        issues.append("cefIdentity")
     if record.get("mode") != mode:
         issues.append("modeMismatch")
     if any(not digest(record.get(key)) or record[key] != run.get(key) for key in PINS):
@@ -205,7 +209,13 @@ def review_engine(path: Path, mode: str, run: dict, identities: set[str]) -> dic
                 issues.append("reusedRuntimeIdentity")
             identities.add(sid)
         issues.extend(review_success(record))
-        check_frame(path / "window.png", mode, report)
+        if mode == OSR:
+            try:
+                replay(path, record, report)
+            except READ_ERRORS:
+                issues.append("offscreenFrames")
+        else:
+            check_frame(path / "window.png", mode, report)
     elif report["recordedPassed"] is None:
         issues.append("missingOrInvalidResult")
     return report

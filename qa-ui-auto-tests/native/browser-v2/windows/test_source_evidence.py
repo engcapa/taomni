@@ -185,6 +185,7 @@ class ControllerInputsTests(unittest.TestCase):
                 patch("probe.materialize", return_value=Path("runtime")), \
                 patch("probe.platform_trust") as trust, patch("probe.subprocess.check_output", return_value="head"):
             installed.return_value.__enter__.return_value.digest = "archive"
+            installed.return_value.__enter__.return_value.proof = self.record
             with self.assertRaises(ExceptionGroup) as errors:
                 probe.run(self.candidate, self.expected, ["window", "deny"],
                           controller_sha256=initial.controller_sha256)
@@ -210,6 +211,7 @@ class ControllerInputsTests(unittest.TestCase):
                 patch("probe.materialize", return_value=Path("runtime")), \
                 patch("probe.platform_trust", trust), patch("probe.subprocess.check_output", return_value="head"):
             installed.return_value.__enter__.return_value.digest = "archive"
+            installed.return_value.__enter__.return_value.proof = self.record
             with self.assertRaises(ExceptionGroup) as errors:
                 probe.run(self.candidate, self.expected, ["window"],
                           controller_sha256=initial.controller_sha256)

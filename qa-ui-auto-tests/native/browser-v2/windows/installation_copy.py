@@ -19,7 +19,7 @@ from package_qa import Package
 from runtime_tree import inventory, verify_for_launch
 from sandbox_access import ENGINE_FILES
 
-# The public names in the approved CEF 158.0.7 x64 tree. The package
+# The pinned CEF 158.0.7 and 156.0.35 x64 trees share these public names. The package
 # inventory additionally checks every size and digest after re-signing.
 PUBLIC_NAMES = "d909a15911895e8fd78d09d1fe0839e1a15a1c285545da8b24ee0026aa8165e1"
 

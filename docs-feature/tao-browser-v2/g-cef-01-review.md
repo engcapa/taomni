@@ -6,6 +6,8 @@
 
 ## Evidence scope
 
+2026-12-31 · [Windows profile and offscreen comparisons](windows-osr-comparison.md) compile with CEF 158.0.7 and 156.0.35. The signed startup, network sandbox, D3D11 frame and input checks remain unrun. The Windows decision is unchanged.
+
 Linux x86-64 has a [separate local QA record](cef-linux-observations.md) for the pinned distribution and both standalone entries. Linux results cannot close any Windows check.
 
 Windows 11 Pro x64 build 26300, Ryzen 9 7950X, 16 cores and 32 logical processors. The OS lists an AMD Radeon adapter with driver 32.0.21045.35002 at 1920 × 1080 and a Microsoft Remote Display Adapter with driver 10.0.26100.10068 at 1870 × 982. The active compositor, input path and physical outputs still need per-run identification. The local machine record is `qa-ui-auto-report/_local/bv2-cef-qa/f13c-machine.json`, SHA-256 `76943900009a04c8db24dff89dbd9cdf0f99548fb5ec7177b1048481a7971ee0`.

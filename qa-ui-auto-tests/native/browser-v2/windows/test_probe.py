@@ -51,6 +51,21 @@ class ExternalTrustTests(unittest.TestCase):
                     live.assert_not_called()
                 self.assertTrue(self.receipt["platform"]["restored"])
 
+    def test_profile_and_offscreen_require_their_own_exact_scope(self):
+        for mode in ("install-profile", "install-osr"):
+            self.receipt["modes"] = [mode]
+            for action in ("READY-INSTALL ", "READY-" + mode.upper() + " "):
+                with patch("builtins.input", side_effect=[action + self.pin, self.restored]), \
+                        patch("probe.verify_for_launch") as verify, patch("probe.verify_active"):
+                    if action == "READY-INSTALL ":
+                        with self.assertRaisesRegex(ValueError, "authorization"):
+                            with platform_trust(self.payload, [Path("runtime")], self.receipt):
+                                self.fail("incomplete scope")
+                        verify.assert_not_called()
+                    else:
+                        with platform_trust(self.payload, [Path("runtime")], self.receipt):
+                            verify.assert_called_once()
+
     def test_signals_do_not_replace_platform_checks(self):
         with patch("builtins.input", side_effect=[self.ready, self.restored]), \
                 patch("probe.verify_for_launch") as live, patch("probe.verify_active") as restored:

@@ -8,8 +8,8 @@ import stat
 import tempfile
 
 from candidate import (
-    EXE, HOST, NOTICES, NEEDED, QA_IMAGES, VENDOR, authenticode, check_bootstrap, check_tree,
-    publish_verified, relative, require,
+    EXE, HOST, NEEDED, QA_IMAGES, VENDOR, authenticode, check_bootstrap, check_tree,
+    distribution, notices, publish_verified, relative, require,
 )
 from package_qa import Package, VERSION
 
@@ -27,7 +27,8 @@ def inventory(package: Package) -> dict:
             <= entries.keys(), "missing CEF payload")
     require({name for name in entries if name.lower().endswith((".exe", ".dll"))}
             == QA_IMAGES | {VENDOR}, "unlisted executable")
-    require(all(entries[name]["sha256"] == digest for name, digest in NOTICES.items()),
+    expected = notices(distribution(package.proof))
+    require(all(entries[name]["sha256"] == digest for name, digest in expected.items()),
             "modified CEF notice")
     return entries
 
