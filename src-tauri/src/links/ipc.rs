@@ -58,10 +58,10 @@ fn json_reply(value: impl Serialize) -> Result<Value, &'static str> {
 /// Only the application's own route for this exact label may make a request.
 /// A detached window URL is the same one used by windowing::label_for.
 fn shell_route(label: &str, url: &url::Url) -> bool {
-    // On Linux the first WebKitGTK navigation can serialize the custom
-    // scheme root with no trailing slash. Match the entire URL so this
+    // WKWebView and WebKitGTK can serialize the application root without
+    // a trailing slash on startup. Match the entire URL so this
     // cannot admit a detached route, user info, port, query or fragment.
-    #[cfg(target_os = "linux")]
+    #[cfg(any(target_os = "macos", target_os = "linux"))]
     if url.as_str() == "tauri://localhost" {
         return label == "main";
     }
@@ -121,10 +121,17 @@ fn live(
 ) -> Result<u64, &'static str> {
     let label = window.label();
     let active = app.get_webview_window(label).ok_or(STALE)?;
-    if !lease.live(&active.resources_table())
-        || !local_origin_allowed(app, &active)
-        || !active.url().is_ok_and(|url| shell_route(label, &url))
-    {
+    if !lease.live(&active.resources_table()) || !local_origin_allowed(app, &active) {
+        return Err(STALE);
+    }
+    let document = active.url().map_err(|_| STALE)?;
+    let admitted = shell_route(label, &document);
+    if app.config().identifier == crate::QA_APP_ID && label == "main" {
+        log::info!(target: "taomni::qa::web_links",
+            "main shell bare_root={} admitted={admitted}",
+            document.as_str() == "tauri://localhost");
+    }
+    if !admitted {
         return Err(STALE);
     }
     if label.starts_with("html-preview-") && !state.core.local_html.permits_detached_window(label) {

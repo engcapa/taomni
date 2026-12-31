@@ -1,6 +1,5 @@
 use super::*;
 
-#[cfg(target_os = "linux")]
 #[test]
 fn bare_webkit_root_is_only_the_packaged_main_shell() {
     let root = url::Url::parse("tauri://localhost").unwrap();
@@ -8,7 +7,10 @@ fn bare_webkit_root_is_only_the_packaged_main_shell() {
     assert!(crate::windowing::origin::application_origin_allowed(
         &root, None
     ));
-    assert!(shell_route("main", &root));
+    assert_eq!(
+        shell_route("main", &root),
+        cfg!(any(target_os = "linux", target_os = "macos"))
+    );
     for label in [
         "Main",
         "terminal-one",
@@ -24,6 +26,9 @@ fn bare_webkit_root_is_only_the_packaged_main_shell() {
         "tauri://localhost#",
         "tauri://localhost#terminal=one",
         "tauri://localhost#html-preview=abc",
+        "tauri://localhost#plugin=mail",
+        "tauri://localhost#notes=one",
+        "tauri://localhost?terminal=one",
         "tauri://user@localhost",
         "tauri://localhost:1980",
         "tauri://localhost.invalid",

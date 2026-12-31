@@ -4,7 +4,8 @@ description: >-
   Locate the same Core control using the English and Chinese search terms.
   Select System with the keyboard, reload the shell and verify the stored choice.
   Escape cancels the scoped reset. Confirming it restores Ask and removes the modified count.
-  Require a successful preference read on first navigation and both reloads.
+  Require a successful preference read on first navigation and both reloads,
+  including the packaged WKWebView and WebKitGTK main document.
   A default shown after a denied or failed read cannot satisfy this case.
   No link opens during editing, reload or reset.
 modes: [browser, native]
@@ -19,7 +20,7 @@ steps:
 - click: '[data-testid="ribbon-settings"]'
 - wait_for: '[data-testid="settings-panel"]'
 - fill: {selector: '[data-testid="settings-search-input"]', value: web links}
-- wait_for: '[data-testid="settings-group-general"][data-expanded="true"] [data-search-id="web-links"] [data-testid="web-links-target"]'
+- wait_for: '[data-testid="settings-group-general"][data-expanded="true"] [data-search-id="web-links"] [data-testid="web-links-settings"][aria-busy="false"] [data-testid="web-links-target"]'
 - assert_visible: '[data-testid="web-links-ask"]:checked:enabled'
 - assert_count: {selector: '[data-testid="web-links-error"], [data-testid="web-links-warning"]', equal: 0}
 - assert_not_visible: '[data-testid="web-links-plugin"]'
