@@ -128,6 +128,7 @@ function validRead(value: unknown, dispatch: string | null | undefined, expires:
 export function readHandoffPreview(response: OrchestrationResponse<unknown>, id: string,
   expected: HandoffSelection, agent: string, now: number, dispatch?: string | null): HandoffPreview | null {
   const diagnostic = expected.fields.includes("readIssue");
+  if (!response || typeof response !== "object") return null;
   const p = response.result;
   if (response.requestId !== id || response.ok !== true || response.error != null ||
     !shape(p, ["handoffId", "sourceTaskId", "sourceRevision", "targetThread", "targetAgent",
@@ -161,6 +162,7 @@ export function handoffDecision(p: HandoffPreview, deliveryMode: HandoffMode) {
 
 export function readHandoffReceipt(response: OrchestrationResponse<unknown>, id: string, handoff: string,
   mode: HandoffMode): HandoffReceipt | null {
+  if (!response || typeof response !== "object") return null;
   const p = response.result;
   if (response.requestId !== id || response.ok !== true || response.error != null ||
     !shape(p, ["handoffId", "deliveryState", "deliveryId"]) || p.handoffId !== handoff ||

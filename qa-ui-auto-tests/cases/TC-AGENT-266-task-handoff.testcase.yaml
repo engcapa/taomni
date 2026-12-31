@@ -125,6 +125,16 @@ steps:
 - assert_text:
     selector: '[data-testid="fleet-handoff-preview"]'
     contains: oneToTenMinutes
+- click: '[data-testid="fleet-refresh-btn"]'
+- wait_for: '[data-testid="fleet-handoff-preview"]'
+- assert_text:
+    selector: '[data-testid="fleet-handoff-preview"]'
+    contains: Codex · T-147
+- assert_text:
+    selector: '[data-testid="fleet-handoff-preview"]'
+    contains: oneToTenMinutes
+- assert_enabled: '[data-testid="fleet-handoff-approve"]'
+- assert_not_visible: '[data-testid="fleet-handoff-confirmed"]'
 - press:
     selector: '[data-testid="fleet-handoff-approve"]'
     key: Enter
@@ -313,7 +323,8 @@ verification:
     - 63
     - 70
     - 76
-    - 79
+    - 82
+    - 85
     checkpoints:
     - step: 62
       expectation: At least one explicitly selected field is required.
@@ -330,20 +341,30 @@ verification:
     - step: 69
       expectation: The new preview reflects just the latest duration choice.
     - step: 71
-      expectation: Only a pending delivery is reported.
+      expectation: The same review is visible after the owner refresh.
     - step: 72
-      expectation: The pending recipient remains the selected task.
+      expectation: The original recipient remains bound to this review.
     - step: 73
-      expectation: A receipt identity is visible.
+      expectation: The previously reviewed field still has its selected value.
     - step: 74
-      expectation: The same decision cannot be repeated.
+      expectation: The matching snapshot makes the original decision available again.
     - step: 75
-      expectation: A source cannot claim recipient consumption.
+      expectation: Refreshing did not send a handoff.
     - step: 77
-      expectation: Refreshing does not send a second message.
+      expectation: Only a pending delivery is reported.
     - step: 78
-      expectation: The browser cannot create a recipient acknowledgment.
+      expectation: The pending recipient remains the selected task.
+    - step: 79
+      expectation: A receipt identity is visible.
     - step: 80
+      expectation: The same decision cannot be repeated.
+    - step: 81
+      expectation: A source cannot claim recipient consumption.
+    - step: 83
+      expectation: Refreshing does not send a second message.
+    - step: 84
+      expectation: The browser cannot create a recipient acknowledgment.
+    - step: 86
       expectation: The task feed is healthy after native-style keyboard actions.
     results:
     - 62
@@ -360,7 +381,12 @@ verification:
     - 75
     - 77
     - 78
+    - 79
     - 80
+    - 81
+    - 83
+    - 84
+    - 86
   visual:
   - check: Originating task, recipient, purpose and all selected field values
     method: manual
@@ -372,4 +398,10 @@ verification:
     reason: Require the exact Core binary and a disposable local profile. Verify Vault lock, host restart, different dispatch,
       expiry, mailbox write rollback and one durable delivery. Record a real recipient mail check, acknowledgment and generation-bound
       proof separately. Test native IME, focus and operating-system keys on each host.
+  - check: Compare the active owner, replacement subscription, task pair and review at the actual desktop boundary.
+    method: external
+    reason: In isolated profiles change one field, remove a previously observed review, replace a dispatch or duplicate
+      a task while refreshing. Hide and restore the window, then switch or clear the Vault. Verify that the old decision
+      cannot send. Interrupt after confirmation and check status against the original recipient without resending or
+      acknowledging on the source. Keep every private read identifier out of the delivery.
 ui_standard: *id001

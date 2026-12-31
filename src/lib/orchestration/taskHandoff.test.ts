@@ -18,6 +18,14 @@ function setup() {
 }
 
 describe("task handoff contract", () => {
+  it("withholds the review and decision for an absent IPC envelope", () => {
+    const { selection, preview } = setup();
+    for (const broken of [null, undefined]) {
+      expect(readHandoffPreview(broken as never, "req", selection, "Codex", Date.now())).toBeNull();
+      expect(readHandoffReceipt(broken as never, "req", preview.handoffId, "native")).toBeNull();
+    }
+  });
+
   it("requests only the exact task references and ordered field IDs", () => {
     const { source, target, selection, read, preview } = setup();
     expect(selection).toEqual({

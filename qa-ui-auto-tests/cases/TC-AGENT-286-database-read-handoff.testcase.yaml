@@ -140,6 +140,19 @@ steps:
 - assert_text:
     selector: '[data-testid="fleet-handoff-preview"]'
     contains: postgresRoute
+- click: '[data-testid="fleet-refresh-btn"]'
+- wait_for: '[data-testid="fleet-handoff-preview"]'
+- assert_text:
+    selector: '[data-testid="fleet-handoff-preview"]'
+    contains: Codex · T-147
+- assert_text:
+    selector: '[data-testid="fleet-handoff-preview"]'
+    contains: postgresRoute
+- assert_enabled: '[data-testid="fleet-handoff-approve"]'
+- assert_not_visible: '[data-testid="fleet-handoff-confirmed"]'
+- assert_text:
+    selector: '[data-testid="fleet-handoff-read-origin"]'
+    contains: disp-145
 - press:
     selector: '[data-testid="fleet-handoff-approve"]'
     key: Enter
@@ -346,8 +359,9 @@ verification:
     - 66
     - 68
     - 75
-    - 81
-    - 84
+    - 82
+    - 88
+    - 91
     checkpoints:
     - step: 67
       expectation: At least one explicitly selected field is required.
@@ -364,20 +378,32 @@ verification:
     - step: 74
       expectation: The approved result remains bounded.
     - step: 76
-      expectation: One pending result is visible.
+      expectation: The same review is visible after the owner refresh.
     - step: 77
-      expectation: The destination is the original worker.
+      expectation: The original recipient remains bound to this review.
     - step: 78
-      expectation: The delivery has its own identity.
+      expectation: The previously reviewed field still has its selected value.
     - step: 79
-      expectation: Hide the local operation details after completion.
+      expectation: The matching snapshot makes the original decision available again.
     - step: 80
-      expectation: A second approval is unavailable.
-    - step: 82
-      expectation: Refreshing preserves the pending result.
+      expectation: Refreshing did not send a handoff.
+    - step: 81
+      expectation: The original private read evidence remains visible to its owner.
     - step: 83
-      expectation: The sender cannot claim recipient consumption.
+      expectation: One pending result is visible.
+    - step: 84
+      expectation: The destination is the original worker.
     - step: 85
+      expectation: The delivery has its own identity.
+    - step: 86
+      expectation: Hide the local operation details after completion.
+    - step: 87
+      expectation: A second approval is unavailable.
+    - step: 89
+      expectation: Refreshing preserves the pending result.
+    - step: 90
+      expectation: The sender cannot claim recipient consumption.
+    - step: 92
       expectation: The owner can withdraw, review and submit without a renderer exception.
     results:
     - 67
@@ -392,9 +418,15 @@ verification:
     - 78
     - 79
     - 80
-    - 82
+    - 81
     - 83
+    - 84
     - 85
+    - 86
+    - 87
+    - 89
+    - 90
+    - 92
   visual:
   - check: Read category and private receipt remain visually distinct
     method: manual
@@ -407,4 +439,10 @@ verification:
       separately. Verify one approval and receipt, zero raw results and one consumed mailbox message without operation, target
       or dispatch identifiers from the database read. Check lease rotation, restart, rollback, Vault lock, tighter scope, new operation,
       timeout and cancellation separately.
+  - check: Compare the active owner, replacement subscription, task pair and review at the actual desktop boundary.
+    method: external
+    reason: In isolated profiles change one field, remove a previously observed review, replace a dispatch or duplicate
+      a task while refreshing. Hide and restore the window, then switch or clear the Vault. Verify that the old decision
+      cannot send. Interrupt after confirmation and check status against the original recipient without resending or
+      acknowledging on the source. Keep every private read identifier out of the delivery.
 ui_standard: *id001

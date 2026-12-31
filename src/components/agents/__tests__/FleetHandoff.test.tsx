@@ -298,3 +298,180 @@ it("retires a diagnostic preview on scope replacement even if the dispatch name 
   expect(absent("field-readIssue")).toBeNull();
   expect(calls("confirm")).toEqual([]);
 });
+
+function visibility() {
+  const hidden = vi.spyOn(document, "hidden", "get");
+  return (value: boolean) => {
+    hidden.mockReturnValue(value);
+    document.dispatchEvent(new Event("visibilitychange"));
+  };
+}
+
+it.each(["hidden", "empty", "subscription", "error", "duplicate source", "duplicate target", "duplicate run",
+  "source effect", "dispatch alias", "source authority", "target authority"])(
+  "retires the preview even when %s is restored before the next render", async (reason) => {
+    await open();
+    await preview();
+    const changeVisibility = visibility();
+    const original = fleet.getState();
+    const source = original.tasks.find((t) => t.id === "T-145")!;
+    const target = original.tasks.find((t) => t.id === "T-147")!;
+    const approve = item("approve");
+    act(() => {
+      if (reason === "hidden") { changeVisibility(true); changeVisibility(false); }
+      if (reason === "empty") { vault.setState({ state: "empty" }); vault.setState({ state: "unlocked" }); }
+      if (reason === "subscription") fleet.setState({ subscriptionId: null });
+      if (reason === "error") fleet.setState({ error: "unavailable" });
+      if (reason === "duplicate source") fleet.setState({ tasks: [...original.tasks, source] });
+      if (reason === "duplicate target") fleet.setState({ tasks: [...original.tasks, target] });
+      if (reason === "duplicate run") fleet.setState({ runs: [...original.runs, original.runs.find((r) => r.id === source.runId)!] });
+      const patch = (row: OrchestrationTask, value: Partial<OrchestrationTask>) => {
+        fleet.setState({ tasks: original.tasks.map((t) => t.id === row.id ? { ...t, ...value } : t) });
+      };
+      if (reason === "source effect") patch(source, { operationId: "changed" });
+      if (reason === "dispatch alias") fleet.setState({ tasks: [...original.tasks, { ...target, id: "different", activeDispatchId: source.activeDispatchId }] });
+      if (reason === "source authority") patch(source, { handoffSource: false });
+      if (reason === "target authority") patch(target, { handoffTarget: false });
+      fleet.setState(original);
+      approve.click();
+    });
+    expect(calls("confirm")).toEqual([]);
+    expect(absent("preview")).toBeNull();
+    expect(item("target")).toHaveValue("");
+    expect(item("purpose")).toHaveValue("");
+    expect(item("field-operation")).not.toBeChecked();
+  },
+);
+
+it("withholds a draft for an empty Vault and hides private diagnostic origins until a fresh selection", async () => {
+  window.history.replaceState({}, "", "/?fleetFixture=read-handoff");
+  await open();
+  act(() => vault.setState({ state: "empty" }));
+  expect(absent("card")).toBeNull();
+  act(() => vault.setState({ state: "unlocked" }));
+  await waitFor(() => expect(item("target")).toBeEnabled());
+  pick("target", "T-147");
+  expect(item("target")).toHaveValue("T-147");
+  pick("purpose", "diagnose");
+  press("field-readIssue");
+  press("review");
+  await screen.findByTestId("fleet-handoff-read-origin");
+  const change = visibility();
+  act(() => change(true));
+  expect(absent("read-origin")).toBeNull();
+  expect(absent("card")).toBeNull();
+  act(() => change(false));
+  expect(absent("read-origin")).toBeNull();
+  expect(item("review")).toBeDisabled();
+  expect(calls("confirm")).toEqual([]);
+});
+
+it.each(["fields", "source", "lost", "recipient", "state", "delivery", "omissions"])(
+  "invalidates the same handoff id after the observed %s changes", async (field) => {
+    await open();
+    await preview();
+    await act(async () => { await fleet.getState().refresh(); });
+    expect(item("approve")).toBeEnabled();
+    const original = fleet.getState().tasks.find((t) => t.id === "T-145")!.handoff!;
+    const changed = {
+      ...original,
+      ...(field === "fields" ? { fields: [...original.fields].reverse() } : {}),
+      ...(field === "source" ? { sourceTaskId: "T-146" } : {}),
+      ...(field === "recipient" ? { recipient: "T-146" } : {}),
+      ...(field === "state" ? { deliveryState: "rejected" } : {}),
+      ...(field === "delivery" ? { deliveryId: "premature" } : {}),
+      ...(field === "omissions" ? { omittedCount: 2 } : {}),
+    };
+    changeTask("T-145", { handoff: field === "lost" ? null : changed });
+    expect(absent("approve")).toBeNull();
+    expect(calls("confirm")).toEqual([]);
+  },
+);
+
+it("suspends decisions while refreshing and requires the exact preview from a new subscription", async () => {
+  await open();
+  await preview();
+  act(() => fleet.setState({ loading: true }));
+  expect(item("approve")).toBeDisabled();
+  press("approve");
+  expect(calls("confirm")).toEqual([]);
+  act(() => fleet.setState((s) => ({ loading: false, subscriptionId: "replacement",
+    tasks: s.tasks.map((t) => t.id === "T-145" ? { ...t, handoff: null } : t) })));
+  expect(absent("preview")).toBeNull();
+  expect(calls("confirm")).toEqual([]);
+});
+
+it.each(["prepare", "confirm"])("withdraws a delayed %s on hide and never repeats a possible delivery", async (phase) => {
+  await open();
+  const change = visibility();
+  let release!: () => void;
+  const waiting = new Promise<void>((resolve) => { release = resolve; });
+  let sent = false;
+  invoke.mockImplementation(async (cmd: string, args?: Record<string, unknown>) => {
+    const result = await invokeOrchestration(cmd, args);
+    if ((args?.request as { command?: string })?.command === "handoff." + phase) {
+      sent = true;
+      await waiting;
+    }
+    return result;
+  });
+  choose();
+  press("review");
+  if (phase === "confirm") {
+    await screen.findByTestId("fleet-handoff-preview");
+    press("approve");
+  }
+  await waitFor(() => expect(sent).toBe(true));
+  act(() => { change(true); change(false); });
+  expect(absent("preview")).toBeNull();
+  if (phase === "confirm") expect(item("recheck")).toBeDisabled();
+  await act(async () => { release(); await waiting; });
+  expect(absent("preview")).toBeNull();
+  if (phase === "confirm") {
+    expect(item("notice")).toHaveTextContent("Outcome unknown");
+    expect(absent("review")).toBeNull();
+    press("recheck");
+    await screen.findByTestId("fleet-handoff-confirmed");
+  } else {
+    expect(item("target")).toHaveValue("");
+    expect(item("review")).toBeDisabled();
+  }
+  expect(calls("prepare")).toHaveLength(1);
+  expect(calls("confirm")).toHaveLength(phase === "confirm" ? 1 : 0);
+  expect(calls("ack")).toEqual([]);
+});
+
+it.each(["source", "recipient", "review", "delivery"])(
+  "never treats a mismatched %s as the outcome of this confirmation", async (problem) => {
+    await open();
+    await preview();
+    await act(async () => { await fleet.getState().refresh(); });
+    const initial = fleet.getState().tasks.find((t) => t.id === "T-145")!.handoff!;
+    let release!: () => void;
+    const wait = new Promise<void>((resolve) => { release = resolve; });
+    invoke.mockImplementation(async (cmd: string, args?: Record<string, unknown>) => {
+      const response = await invokeOrchestration(cmd, args);
+      if ((args?.request as { command?: string })?.command === "handoff.confirm") await wait;
+      return response;
+    });
+    press("approve");
+    changeTask("T-145", { handoff: {
+      ...initial, deliveryState: "pending", deliveryId: "del-" + "a".repeat(32),
+      ...(problem === "source" ? { sourceTaskId: "T-146" } : {}),
+      ...(problem === "recipient" ? { recipient: "T-143" } : {}),
+      ...(problem === "review" ? { handoffId: "ho-" + "f".repeat(32) } : {}),
+      ...(problem === "delivery" ? { deliveryId: "private-text" } : {}),
+    } });
+    await act(async () => { release(); await wait; });
+    expect(absent("confirmed")).toBeNull();
+    expect(absent("injected")).toBeNull();
+    expect(absent("review")).toBeNull();
+    expect(item("notice")).toHaveTextContent("Outcome unknown");
+    expect(item("card")).not.toHaveTextContent("private-text");
+    press("recheck");
+    await screen.findByTestId("fleet-handoff-confirmed");
+    expect(item("confirmed")).toHaveTextContent("T-147");
+    expect(calls("confirm")).toHaveLength(1);
+    expect(calls("ack")).toEqual([]);
+  },
+);

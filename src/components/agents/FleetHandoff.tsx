@@ -1,12 +1,13 @@
 import { useLayoutEffect, useRef, useState, type KeyboardEvent } from "react";
 import { useT } from "../../lib/i18n";
 import type { OrchestrationTask } from "../../lib/orchestration/ipc";
-import { selectableHandoffFields, handoffTarget } from "../../lib/orchestration/taskHandoff";
+import { selectableHandoffFields } from "../../lib/orchestration/taskHandoff";
 import { useOrchestrationStore } from "../../stores/orchestrationStore";
 import { useVaultStore } from "../../stores/vaultStore";
 import { ThemedSelect } from "../ThemedSelect";
 import { Button } from "../ui/Button";
-import { taskBinding, useTaskHandoff } from "./useTaskHandoff";
+import { handoffOwner, handoffRecipients, taskBinding } from "./handoffOwner";
+import { useTaskHandoff } from "./useTaskHandoff";
 
 type Props = {
   source: OrchestrationTask;
@@ -50,7 +51,7 @@ function Transfer({ source, targets, generation, epoch }: Props) {
   const view = useTaskHandoff(source, targets, generation, epoch);
   const { preview, busy, notice, receipt } = view;
   const available = selectableHandoffFields(source, view.purpose);
-  const summary = source.handoff;
+  const summary = view.summary;
   const pending = summary?.deliveryState === "pending" || receipt?.deliveryState === "pending" &&
     !(summary?.handoffId === receipt.handoffId && summary.deliveryState === "injected");
   const allow = !busy && !preview && notice !== "receiptUnknown" && !pending;
@@ -82,7 +83,7 @@ function Transfer({ source, targets, generation, epoch }: Props) {
     }
   }
 
-  if (!targets.length && !summary && !opened && !pending) return null;
+  if (!view.visible || (!targets.length && !summary && !opened && !pending)) return null;
   return <div className="space-y-2">
     {!pending && <Button ref={opener} aria-expanded={opened}
       data-testid="fleet-handoff-open" disabled={!!busy || !!preview || notice === "receiptUnknown"}
@@ -99,7 +100,7 @@ function Transfer({ source, targets, generation, epoch }: Props) {
       <p className="text-[var(--taomni-text-muted)]">{t("orchestration.handoffPrivacyNote")}</p>
       {pending ? <div role="status" tabIndex={-1} data-testid="fleet-handoff-confirmed" className="space-y-1">
         <p className="font-medium text-[var(--taomni-info-text)]">{t("orchestration.handoffPendingAck")}</p>
-        <p>{t("orchestration.handoffTarget")} · {summary?.recipient ?? view.targetId}</p>
+        <p>{t("orchestration.handoffTarget")} · {summary?.recipient ?? receipt?.recipient}</p>
         <p className="break-all font-mono">{summary?.deliveryId ?? receipt?.deliveryId}</p>
         <Button disabled={!!busy} data-testid="fleet-handoff-status" onClick={() => void view.refresh()}>
           {t("orchestration.transferRefresh")}
@@ -176,13 +177,12 @@ function Transfer({ source, targets, generation, epoch }: Props) {
 
 export function FleetHandoff({ source }: { source: OrchestrationTask }) {
   const generation = useOrchestrationStore((s) => s.generation);
-  const enabled = useOrchestrationStore((s) => s.connected && s.windowLabel === "main" && s.page === "feed" &&
-    s.selectedTaskId === source.id && s.runs.some((row) => row.id === source.runId && row.state === "active"));
+  const enabled = useOrchestrationStore((s) => handoffOwner(s, source, generation));
   const tasks = useOrchestrationStore((s) => s.tasks);
   const epoch = useVaultStore((s) => s.securityEpoch);
-  const locked = useVaultStore((s) => s.state === "locked" || s.requiresUnlock || s.transitionPending);
-  if (!enabled || !generation || locked || source.handoffSource !== true) return null;
-  const targets = tasks.filter((row) => handoffTarget(source, row));
+  const locked = useVaultStore((s) => s.state !== "unlocked" || s.requiresUnlock || s.transitionPending);
+  if (!enabled || locked) return null;
+  const targets = handoffRecipients(tasks, source);
   return <Transfer key={JSON.stringify([generation, epoch, taskBinding(source)])}
     source={source} targets={targets} generation={generation} epoch={epoch} />;
 }
