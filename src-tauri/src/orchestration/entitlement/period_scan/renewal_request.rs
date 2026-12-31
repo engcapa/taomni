@@ -1,6 +1,7 @@
 //! Typed renewal wire contract. Keep an absent field distinct from an
 //! explicit null, false, or confirmation of a different retirement.
 use super::{Consent, Offer, Previous, Result, Retirement, Terms};
+use crate::orchestration::budget_cycles::restricted::Readmission;
 use serde::Deserialize;
 
 #[derive(Deserialize)]
@@ -57,6 +58,14 @@ pub(in crate::orchestration::billing_receipts::entitlement) enum Operation {
         terms: Terms,
     },
     ReadmitInactive {
+        run_id: String,
+        scope_key: String,
+        renewal_review: String,
+        previous_funding: String,
+        previous_accounts: usize,
+        terms: Terms,
+    },
+    ReadmitGroup {
         run_id: String,
         scope_key: String,
         renewal_review: String,
@@ -153,6 +162,8 @@ pub(in crate::orchestration::billing_receipts::entitlement) enum Operation {
         combined_exit: Option<bool>,
         #[serde(default, deserialize_with = "present_review")]
         readmitted_account: Option<String>,
+        #[serde(default, deserialize_with = "present_exits")]
+        readmitted_accounts: Option<Vec<String>>,
         consents: Vec<Consent>,
         confirmed: bool,
         restrict_dispatch: bool,
@@ -288,6 +299,11 @@ impl Operation {
                 previous_funding,
                 previous_accounts,
                 ..
+            }
+            | Operation::ReadmitGroup {
+                previous_funding,
+                previous_accounts,
+                ..
             } => {
                 if !(1..=6).contains(previous_accounts) {
                     return Err(super::invalid());
@@ -297,8 +313,10 @@ impl Operation {
                     (*previous_accounts > 1).then_some(*previous_accounts),
                 )?;
                 previous.readmit = Some(match self {
-                    Operation::ReadmitInactive { .. } => Retirement::Inactive,
-                    _ => Retirement::Unused,
+                    Operation::ReadmitGroup { .. } if *previous_accounts < 6 => Readmission::Group,
+                    Operation::ReadmitInactive { .. } => Readmission::Single(Retirement::Inactive),
+                    Operation::ReadmitUnused { .. } => Readmission::Single(Retirement::Unused),
+                    _ => return Err(super::invalid()),
                 });
                 Some(previous)
             }
@@ -336,6 +354,7 @@ impl Offer {
             retire_expired_payers,
             combined_exit,
             readmitted_account,
+            readmitted_accounts,
             ..
         } = op
         else {
@@ -343,7 +362,8 @@ impl Offer {
         };
         let previous = self.predecessor.as_ref();
         let retire = previous.and_then(Previous::retirement);
-        readmitted_account.as_ref() == self.returning.as_ref().map(|(r, _, _)| &r.account_alias)
+        self.returning
+            .confirms(readmitted_account.as_ref(), readmitted_accounts.as_deref())
             && retire.is_some() == !self.unused.is_empty()
             && previous_funding.as_ref() == previous.map(|p| &p.review)
             && *previous_accounts == previous.and_then(Previous::group)

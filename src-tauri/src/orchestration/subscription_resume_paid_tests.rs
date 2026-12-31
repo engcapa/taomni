@@ -1,17 +1,22 @@
 //! A paid contributor was removed from the second close. Only the same
 //! identity may request its remaining personal balance after the third.
 use super::*;
+#[path = "subscription_return_group_tests.rs"]
+mod group;
 use crate::orchestration::{budget_cycles::restricted::Retirement, budget_scope};
 
 const REDUCED: &str = "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd";
 
 fn reduced() -> Joint {
-    let mut f = inactive();
+    reduced_from(inactive())
+}
+
+fn reduced_from(mut f: Joint) -> Joint {
     let d = &f.d;
     let payer = &f.payers[0];
     d.owner
         .commit(|s| {
-            let full = OriginalFunding::load(s, &d.scope, 300, NEXT, 2, 301)?;
+            let full = OriginalFunding::load(s, &d.scope, 300, NEXT, f.payers.len(), 301)?;
             let baseline = full.payer(&payer.identity)?;
             let cap = payer.scope(&d.run);
             let id: String = s
@@ -35,8 +40,14 @@ fn reduced() -> Joint {
                 301,
                 false,
             )?;
-            assert_eq!(departed.len(), 1);
-            assert_eq!(departed[0].account_alias, f.payers[1].alias());
+            assert_eq!(departed.len(), f.payers.len() - 1);
+            for payer in f.payers.iter().skip(1) {
+                assert!(
+                    departed
+                        .iter()
+                        .any(|row| row.account_alias == payer.alias())
+                );
+            }
             let next = Funding::new(
                 s,
                 REDUCED.into(),

@@ -1,6 +1,7 @@
-//! Readmit one unspent or previously debited personal limit after an intervening
+//! Readmit all members of the last reduction after an intervening
 //! period. Only the immediate, audited reduction can identify the candidate.
 use super::*;
+use crate::orchestration::budget_cycles::restricted::{Readmission, Returning};
 
 struct Reduction {
     previous: i64,
@@ -60,19 +61,16 @@ impl OriginalFunding {
         Ok(source)
     }
 
-    pub(in crate::orchestration) fn readmit(
-        &self,
-        s: &OrchestrationStore,
-        now: i64,
-        kind: Retirement,
-    ) -> Result<(Unused, Member, String)> {
-        if !(1..=6).contains(&self.members.len()) || self.closing > now {
-            return Err(reset_required());
-        }
-        let run = self.scope.strip_prefix("run:").ok_or_else(reset_required)?;
+    fn previous_reduction(&self, s: &OrchestrationStore) -> Result<(Self, Vec<Member>)> {
         let change = self.reduction(s)?;
         let grant: Funding = serde_json::from_str(&change.prior).map_err(|_| reset_required())?;
-        if grant.members.len() != self.members.len() + 1
+        let departed = grant
+            .members
+            .len()
+            .checked_sub(self.members.len())
+            .ok_or_else(reset_required)?;
+        if departed == 0
+            || grant.members.len() > 7
             || grant.amount != change.limit
             || grant.validate(
                 s,
@@ -87,7 +85,7 @@ impl OriginalFunding {
             return Err(reset_required());
         }
         grant.verify(s, change.at)?;
-        let mut remaining = grant.members;
+        let mut remaining = grant.members.clone();
         // Verify continuity by proof, even if the display order changed.
         // The current turn and each earlier opening are verified separately
         // by the ordinary paying-member checks before and inside the close.
@@ -98,41 +96,136 @@ impl OriginalFunding {
                 .ok_or_else(reset_required)?;
             member.follows(&remaining.remove(index), change.previous)?;
         }
-        let mut candidate = remaining.pop().ok_or_else(reset_required)?;
-        if candidate.end <= now {
+        let prior = Self {
+            scope: self.scope.clone(),
+            previous: change.previous,
+            closing: self.previous,
+            approved: change.at,
+            group_digest: hash(&change.prior),
+            members: grant.members,
+        };
+        Ok((prior, remaining))
+    }
+
+    /// Prove that a different payer's later charge was made after this
+    /// account left. Every intermediate grant must be an audited, strict
+    /// reduction and keep the same paying identities and payment ancestry.
+    pub(in crate::orchestration::budget_cycles::restricted) fn verified_departure(
+        s: &OrchestrationStore,
+        run_scope: &str,
+        grant: &Funding,
+        approved: i64,
+        account: &str,
+        key: &str,
+    ) -> Result<bool> {
+        let scope = hash(account);
+        if grant
+            .members
+            .iter()
+            .any(|m| m.key == key || m.scope == scope)
+        {
+            return Ok(false);
+        }
+        let mut current = Self {
+            scope: run_scope.to_owned(),
+            previous: grant.previous,
+            closing: grant.next,
+            approved,
+            group_digest: hash(&json!(grant).to_string()),
+            members: grant.members.clone(),
+        };
+        for _ in grant.members.len()..7 {
+            let (prior, removed) = current.previous_reduction(s)?;
+            for original in removed {
+                if original.key == key || original.scope == scope {
+                    if original.key != key || original.scope != scope || original.end < grant.next {
+                        return Ok(false);
+                    }
+                    original.same(s, account)?;
+                    return Ok(true);
+                }
+            }
+            current = prior;
+        }
+        Ok(false)
+    }
+
+    pub(in crate::orchestration) fn readmit(
+        &self,
+        s: &OrchestrationStore,
+        now: i64,
+        mode: Readmission,
+    ) -> Result<Vec<Returning>> {
+        if !(1..=6).contains(&self.members.len()) || self.closing > now {
             return Err(reset_required());
         }
-        let domain = match kind {
-            Retirement::Unused if candidate.opening.is_none() => "taomni.restricted.readmit.v1",
-            Retirement::Inactive => {
-                candidate.restore_inactive(change.previous)?;
-                "taomni.restricted.readmit-inactive.v1"
+        let run = self.scope.strip_prefix("run:").ok_or_else(reset_required)?;
+        let (prior, remaining) = self.previous_reduction(s)?;
+        let departed = remaining.len();
+        if !match mode {
+            Readmission::Single(_) => departed == 1,
+            Readmission::Group => (2..=6).contains(&departed),
+        } {
+            return Err(reset_required());
+        }
+        let keys = remaining
+            .iter()
+            .map(|m| m.key.as_str())
+            .collect::<BTreeSet<_>>();
+        let mut proofs = witnesses(s, run, &keys, now)?;
+        let mut restored = Vec::with_capacity(departed);
+        for mut candidate in remaining {
+            if candidate.end <= now {
+                return Err(reset_required());
             }
-            _ => return Err(reset_required()),
-        };
-        let keys = BTreeSet::from([candidate.key.as_str()]);
-        let (identity, evidence) = witnesses(s, run, &keys, now)?
-            .remove(&candidate.key)
-            .ok_or_else(reset_required)?;
-        let mut record = candidate.unused(s, self, &identity, &evidence, kind, now)?;
-        let scope = build_budget_scope_key(
-            &identity.account,
-            &identity.provider,
-            "local",
-            run,
-            Some(candidate.end),
-        );
-        record.source_review = hash(
-            &json!([
-                domain,
-                self.group_digest,
-                hash(&change.prior),
-                change.at,
-                self.approved,
-                record.source_review,
-            ])
-            .to_string(),
-        );
-        Ok((record, candidate, scope))
+            let kind = if candidate.opening.is_some() {
+                Retirement::Inactive
+            } else {
+                Retirement::Unused
+            };
+            let domain = match mode {
+                Readmission::Single(expected) if kind != expected => return Err(reset_required()),
+                Readmission::Single(Retirement::Unused) => "taomni.restricted.readmit.v1",
+                Readmission::Single(Retirement::Inactive) => {
+                    "taomni.restricted.readmit-inactive.v1"
+                }
+                Readmission::Group => "taomni.restricted.readmit-group.v1",
+                _ => return Err(reset_required()),
+            };
+            if kind == Retirement::Inactive {
+                candidate.restore_inactive(prior.previous)?;
+            }
+            let (identity, evidence) = proofs.remove(&candidate.key).ok_or_else(reset_required)?;
+            let mut record = candidate.unused(s, self, &identity, &evidence, kind, now)?;
+            let scope = build_budget_scope_key(
+                &identity.account,
+                &identity.provider,
+                "local",
+                run,
+                Some(candidate.end),
+            );
+            record.source_review = hash(
+                &json!([
+                    domain,
+                    self.group_digest,
+                    prior.group_digest,
+                    prior.approved,
+                    self.approved,
+                    record.source_review,
+                ])
+                .to_string(),
+            );
+            restored.push((record, candidate, scope));
+        }
+        restored.sort_by(|left, right| left.0.account_alias.cmp(&right.0.account_alias));
+        if restored.len() != departed
+            || !proofs.is_empty()
+            || restored
+                .windows(2)
+                .any(|pair| pair[0].0.account_alias == pair[1].0.account_alias)
+        {
+            return Err(reset_required());
+        }
+        Ok(restored)
     }
 }

@@ -24,6 +24,16 @@ pub(in crate::orchestration) use other_account::other_payer;
 mod predecessor;
 pub(in crate::orchestration) use predecessor::{OriginalFunding, Retirement, Unused};
 
+/// Rejoining a whole group requires a different approval from rejoining an
+/// individual. Only the adjacent original funding record supplies members.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(in crate::orchestration) enum Readmission {
+    Single(Retirement),
+    Group,
+}
+
+pub(in crate::orchestration) type Returning = (Unused, Member, String);
+
 type Result<T> = std::result::Result<T, OrchestrationError>;
 fn reset_required() -> OrchestrationError {
     OrchestrationError::new(

@@ -2,6 +2,7 @@
 //! Bind the expected population at the start of each scan. The single
 //! account contract never interprets a group as a one-payer continuation.
 use super::{Funding, Result, changed, invalid, limits};
+use crate::orchestration::budget_cycles::restricted::Readmission;
 use crate::orchestration::{budget_cycles::restricted::OriginalFunding, store::OrchestrationStore};
 use serde_json::{Value, json};
 
@@ -17,7 +18,7 @@ pub(super) struct Previous {
     // Read-only discovery computes the absent class from the original
     // member evidence. The second, independent scan must name that class.
     expired_roster: bool,
-    pub(super) readmit: Option<Retirement>,
+    pub(super) readmit: Option<Readmission>,
 }
 
 pub(in crate::orchestration::billing_receipts::entitlement) use crate::orchestration::budget_cycles::restricted::Retirement;

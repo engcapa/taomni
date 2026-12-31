@@ -1,6 +1,7 @@
 //! A provider-wide actor scan precedes admission, when the account may
 //! still be unknown. A confirmed exit is attributable to a different
-//! member only if every charge has its own original pair in the same grant.
+//! member only if each charge has a matching pair and the original common
+//! grant or a verified sequence of reductions proves account ownership.
 use super::{
     Funding, Identity, OrchestrationStore, Result, billing_admission, billing_identity,
     build_budget_scope_key, hash, reset_required,
@@ -81,7 +82,7 @@ pub(in crate::orchestration) fn other_payer(
         if count > 1024 || verified != Some(true) {
             return Ok(false);
         }
-        let grant = original(s, &run_scope, closing, &limit)?;
+        let (grant, approved) = original(s, &run_scope, closing, &limit)?;
         let Some(payer) = grant.members.iter().find(|m| m.key == key) else {
             return Ok(false);
         };
@@ -89,6 +90,14 @@ pub(in crate::orchestration) fn other_payer(
             .members
             .iter()
             .any(|m| m.key == reviewed_key && m.scope == hash(reviewed))
+            && !super::OriginalFunding::verified_departure(
+                s,
+                &run_scope,
+                &grant,
+                approved,
+                reviewed,
+                reviewed_key,
+            )?
         {
             return Ok(false);
         }
@@ -134,7 +143,7 @@ pub(in crate::orchestration) fn other_payer(
     Ok(count > 0 && covered)
 }
 
-fn original(s: &OrchestrationStore, run: &str, end: i64, limit: &str) -> Result<Funding> {
+fn original(s: &OrchestrationStore, run: &str, end: i64, limit: &str) -> Result<(Funding, i64)> {
     let (encoded,previous,at):(String,i64,i64) = s.conn.query_row(
         "SELECT restricted_funding_json,previous_reset_at_ms,renewed_at_ms FROM budget_cycle_rollovers
          WHERE scope_key=?1 AND next_reset_at_ms=?2 AND restricted_funding_json IS NOT NULL",
@@ -146,5 +155,5 @@ fn original(s: &OrchestrationStore, run: &str, end: i64, limit: &str) -> Result<
         return Err(reset_required());
     }
     grant.verify(s, at)?;
-    Ok(grant)
+    Ok((grant, at))
 }

@@ -17315,6 +17315,10 @@ controls:
   selector: '[data-testid="fleet-limited-hint"]'
   kind: display
   optional: true
+- id: fleet-limited-readmit-group
+  selector: '[data-testid="fleet-limited-readmit-group"]'
+  kind: interactive
+  optional: true
 - id: fleet-limited-readmit-paid
   selector: '[data-testid="fleet-limited-readmit-paid"]'
   kind: interactive
@@ -25315,6 +25319,8 @@ R217–R220 `TC-AGENT-013`、`TC-AGENT-036` 分别登记私有快照替换、中
 R190–R193 `TC-AGENT-013` 关联实际驻留续租和更换登录的配套 CLI 用例。`TC-AGENT-050`、`TC-AGENT-051`、`TC-AGENT-061` 分别要求独立核对双受众、原审批期限和终端撤权。
 
 R815 的 TC-AGENT-035 R12 要求暂停归档来源的计划后首次读取即显示原限额、已付、预留与未知金额。
+
+R1256–R1260 的 TC-AGENT-282 核对上次退出的已付与未用两户同时恢复、逐户扣除已付金额、互斥的历史选择、相差一纳美元、逐项同意失效、取消和缺失回执。真实签发、跨期写入与重新派发待托管。
 
 R1251–R1255 的 TC-AGENT-281 覆盖 Linux 托管终端启动条件、只读副本说明、文件不符时保留提示、焦点与取消。保留 TC-AGENT-048、061、145、255。真实配对终端、隔离挂载、文件替换、输入和退出必须另取原生证据。
 

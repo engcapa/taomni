@@ -39,7 +39,7 @@ export function FleetRestrictedRenewal({ subset, voluntary, generation, source, 
   const [stage, setStage] = useState<Stage>({ step: "input" });
   const [checked, setChecked] = useState<string[]>([]);
   const [agree, setAgree] = useState(false);
-  const [readmit, setReadmit] = useState<"unused" | "inactive">();
+  const [readmit, setReadmit] = useState<"unused" | "inactive" | "group">();
   const mayReadmit = !subset && !voluntary && canReviewReadmission(evidence);
   const first = useRef<HTMLInputElement>(null);
   const back = useRef<HTMLButtonElement>(null);
@@ -137,7 +137,8 @@ export function FleetRestrictedRenewal({ subset, voluntary, generation, source, 
       || (evidence.previousFunding && (prior.restrictedFunding?.review !== evidence.previousFunding
         || prior.restrictedFunding.accounts !== (originalPayers(evidence) ?? evidence.accounts.length)))
       || (from ? stage.step !== "paused" || ticket.current !== from.ticket : !draft)) return;
-    const returning = readmit === "inactive" ? { readmitInactive: true as const }
+    const returning = readmit === "group" ? { readmitGroup: true as const }
+      : readmit === "inactive" ? { readmitInactive: true as const }
       : readmit === "unused" ? { readmitUnused: true as const } : {};
     const selected = { ...source, ...returning, terms: { limitNano, resetAtMs }, turns, evidence,
       ...(subset ? { exitingAccounts } : {}),
@@ -322,15 +323,21 @@ export function FleetRestrictedRenewal({ subset, voluntary, generation, source, 
       </fieldset>}
       {mayReadmit && <label className="flex items-start gap-2">
         <input type="checkbox" className="taomni-checkbox" data-testid="fleet-limited-readmit"
-          disabled={readmit === "inactive"} checked={readmit === "unused"}
+          disabled={!!readmit && readmit !== "unused"} checked={readmit === "unused"}
           onChange={(e) => setReadmit(e.target.checked ? "unused" : undefined)} />
         <span>{t("orchestration.limitedReadmit")}</span>
       </label>}
       {mayReadmit && <label className="flex items-start gap-2">
         <input type="checkbox" className="taomni-checkbox" data-testid="fleet-limited-readmit-paid"
-          disabled={readmit === "unused"} checked={readmit === "inactive"}
+          disabled={!!readmit && readmit !== "inactive"} checked={readmit === "inactive"}
           onChange={(e) => setReadmit(e.target.checked ? "inactive" : undefined)} />
         <span>{t("orchestration.limitedReadmitPaid")}</span>
+      </label>}
+      {mayReadmit && evidence.accounts.length <= 5 && <label className="flex items-start gap-2">
+        <input type="checkbox" className="taomni-checkbox" data-testid="fleet-limited-readmit-group"
+          disabled={!!readmit && readmit !== "group"} checked={readmit === "group"}
+          onChange={(e) => setReadmit(e.target.checked ? "group" : undefined)} />
+        <span>{t("orchestration.limitedReadmitGroup")}</span>
       </label>}
       <p data-testid="fleet-limited-hint">{t("orchestration.limitedHint", { time: time(until) })}</p>
       <Button disabled={!valid || expired} data-testid="fleet-limited-review"
@@ -372,7 +379,8 @@ export function FleetRestrictedRenewal({ subset, voluntary, generation, source, 
         {t("orchestration.limitedApply")}
       </Button>
     </>}
-    {stage.step === "failed" && <p role="alert" data-testid="fleet-limited-error">{t(readmit ? "orchestration.limitedReadmitFailed" : "orchestration.limitedFailed")}</p>}
+    {stage.step === "failed" && <p role="alert" data-testid="fleet-limited-error">{t(readmit === "group"
+      ? "orchestration.limitedReadmitGroupFailed" : readmit ? "orchestration.limitedReadmitFailed" : "orchestration.limitedFailed")}</p>}
     {stage.step === "expired" && <p role="alert">{t("orchestration.directExpired")}</p>}
     <Button ref={back} data-testid="fleet-limited-close" disabled={writing.current}
       onClick={leave}>{t("orchestration.directReturn")}</Button>
