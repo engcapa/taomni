@@ -4,3 +4,4 @@ mod provider;
 
 pub use objects::{Access, ObjectStore};
 pub use provider::*;
+pub mod feishu;
