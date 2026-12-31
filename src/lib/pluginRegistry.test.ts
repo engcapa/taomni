@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { PLUGIN_CORE_API_VERSION, PluginRegistry, validatePluginManifest } from "./pluginRegistry";
+import browserManifest from "../../src-tauri/plugins/tao-browser/module.json";
 
 const manifest = (overrides: Record<string, unknown> = {}) => ({
   id: "taomni-plugin-rdp-client",
@@ -23,6 +24,24 @@ const manifest = (overrides: Record<string, unknown> = {}) => ({
 });
 
 describe("plugin manifest validation", () => {
+  it("keeps the minimum core requirement on the actual browser renderer", () => {
+    const result = validatePluginManifest(browserManifest, { coreApiVersion: PLUGIN_CORE_API_VERSION });
+    expect(result.errors).toEqual([]);
+    expect(result.manifest?.minCoreVersion).toBe(browserManifest.minCoreVersion);
+    expect(result.manifest?.entry.frontend).toBe("frontend/index.js");
+  });
+
+  it("compares numeric core releases independently from the plugin API", () => {
+    for (const minCoreVersion of ["0.0.0", "0.6.9", __APP_VERSION__, "0.6.14-rc.1"]) {
+      expect(validatePluginManifest(manifest({ minCoreVersion })).ok).toBe(true);
+    }
+    for (const minCoreVersion of [null, 1, "later", "1.2", "0.0.1+build", "9999.0.0", "0.0.18446744073709551616"]) {
+      expect(validatePluginManifest(manifest({ minCoreVersion })).errors.join(" ")).toContain("minCoreVersion");
+    }
+    expect(validatePluginManifest(manifest({ minCoreVersion: "0.0.0", coreApiVersion: "2" }),
+      { coreApiVersion: "1" }).ok).toBe(false);
+  });
+
   it("preserves document associations on renderer modules and rejects invalid suffixes", () => {
     const document = { fileKinds: ["excel"], extensions: ["xls", "xlsx"] };
     expect(validatePluginManifest(manifest({ document })).manifest?.document).toEqual(document);
