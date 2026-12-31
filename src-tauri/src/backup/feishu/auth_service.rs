@@ -1,5 +1,9 @@
 //! Owns the authorization task until polling and local cleanup have finished.
-use super::{auth_connect::connect, auth_session::*, device_flow};
+use super::{
+    auth_connect::{AuthorizationTarget, connect},
+    auth_session::*,
+    device_flow,
+};
 use crate::backup::{control, jobs::BackupJobs, model::*};
 use tauri::Manager;
 use tokio_util::sync::CancellationToken;
@@ -9,8 +13,41 @@ pub fn start(
     selection: Option<String>,
     restart_application: bool,
 ) -> Result<AuthorizationSession, String> {
+    start_for(app, Some(target_id), selection, restart_application, None)
+}
+
+pub fn start_storage(
+    app: &tauri::AppHandle,
+    selection: Option<String>,
+    restart_application: bool,
+    proxy: NetworkConfig,
+) -> Result<AuthorizationSession, String> {
+    start_for(app, None, selection, restart_application, Some(proxy))
+}
+
+fn start_for(
+    app: &tauri::AppHandle,
+    backup: Option<&str>,
+    selection: Option<String>,
+    restart_application: bool,
+    proxy: Option<NetworkConfig>,
+) -> Result<AuthorizationSession, String> {
     let owner = crate::backup::jobs::claim(app)?;
-    let target = control::target(app, target_id)?;
+    let target_id = backup.unwrap_or("storage");
+    let target = if let Some(id) = backup {
+        let plan = control::target(app, id)?;
+        AuthorizationTarget {
+            backup_id: Some(plan.id),
+            proxy: plan.proxy,
+            connection_id: plan.connection_id,
+        }
+    } else {
+        AuthorizationTarget {
+            backup_id: None,
+            proxy: proxy.unwrap_or_default(),
+            connection_id: selection.clone(),
+        }
+    };
     let state = app.state::<Authorizations>();
     let mut active = state
         .active

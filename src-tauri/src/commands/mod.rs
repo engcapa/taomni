@@ -42,6 +42,7 @@ mod sdk;
 mod servers;
 mod session;
 mod sockscap;
+mod storage;
 mod structural_search;
 mod tab;
 mod terminal;
@@ -67,6 +68,8 @@ mod wsl;
 pub(crate) fn handle(invoke: tauri::ipc::Invoke<tauri::Wry>) -> bool {
     match invoke.message.command() {
         command if mobile::handles(command) => mobile::handle(invoke),
+        "storage_status" | "storage_connect" | "storage_new_code" | "storage_run"
+        | "storage_cancel" => storage::handle(invoke),
         "recovery_get" | "recovery_update" | "recovery_ready" | "frontend_error_report" => {
             webview_recovery::handle(invoke)
         }

@@ -1,0 +1,238 @@
+//! Bridge to the existing profile keychain, proxy and Feishu refresh lock.
+//! This layer never constructs a backup target or persists an OAuth token.
+use crate::backup::{
+    control,
+    feishu::auth,
+    model::{FeishuConnection, NetworkConfig},
+    network,
+};
+use crate::state::AppState;
+use async_trait::async_trait;
+use serde::{Deserialize, Serialize};
+use std::{path::PathBuf, sync::Arc};
+use taomni_storage::{
+    Access, Context, Error, ObjectStore, Protection, SpaceKey, VersionedStore,
+    feishu::{Authorization, Feishu},
+};
+use tauri::{AppHandle, Manager};
+use uuid::Uuid;
+use zeroize::Zeroizing;
+
+#[derive(Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub(super) struct Binding {
+    pub id: Uuid,
+    pub connection: String,
+    pub app_id: String,
+    pub account_id: String,
+    pub tenant_key: String,
+    pub folder: String,
+    pub protection: Protection,
+}
+
+impl Binding {
+    pub fn check(&self, conn: &FeishuConnection) -> Result<(), String> {
+        if self.connection != conn.id
+            || self.app_id != conn.app_id
+            || self.account_id != conn.account_id
+            || self.tenant_key != conn.tenant_key
+            || self.account_id.is_empty()
+        {
+            return Err("IDENTITY_CHANGED".into());
+        }
+        Ok(())
+    }
+}
+
+#[derive(Default, Serialize, Deserialize)]
+pub(super) struct Settings {
+    pub proxy: NetworkConfig,
+    pub spaces: Vec<Binding>,
+}
+
+pub(super) fn root(app: &AppHandle) -> Result<PathBuf, String> {
+    let dir = control::root(app)?.with_file_name("storage-control");
+    std::fs::create_dir_all(&dir).map_err(|_| "LOCAL_IO")?;
+    if !dir.symlink_metadata().is_ok_and(|m| m.is_dir()) {
+        return Err("LOCAL_IO".into());
+    }
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        std::fs::set_permissions(&dir, std::fs::Permissions::from_mode(0o700))
+            .map_err(|_| "LOCAL_IO")?;
+    }
+    Ok(dir)
+}
+impl Settings {
+    pub fn load(app: &AppHandle) -> Result<Self, String> {
+        match std::fs::read(root(app)?.join("spaces.json")) {
+            Ok(bytes) => serde_json::from_slice(&bytes).map_err(|_| "INTEGRITY".into()),
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(Self::default()),
+            _ => Err("LOCAL_IO".into()),
+        }
+    }
+    pub fn save(&self, app: &AppHandle) -> Result<(), String> {
+        control::write_json(&root(app)?.join("spaces.json"), self).map_err(|_| "LOCAL_IO".into())
+    }
+}
+
+struct SharedAuthorization {
+    app: AppHandle,
+    connection: FeishuConnection,
+    client: reqwest::Client,
+}
+
+#[async_trait]
+impl Authorization for SharedAuthorization {
+    async fn token(
+        &self,
+        rejected: Option<&str>,
+        ctx: &Context,
+    ) -> taomni_storage::Result<Zeroizing<String>> {
+        ctx.check()?;
+        auth::connection_token(
+            &self.app,
+            &self.connection,
+            &self.client,
+            &ctx.cancel,
+            rejected,
+        )
+        .await
+        .map(Zeroizing::new)
+        .map_err(|e| {
+            if ctx.cancel.is_cancelled() {
+                Error::Cancelled
+            } else if crate::backup::failure::classify(&e)
+                == crate::backup::failure::FailureKind::Transient
+            {
+                Error::Network
+            } else {
+                Error::Authorization
+            }
+        })
+    }
+}
+
+pub(super) async fn drive(
+    app: &AppHandle,
+    proxy: &NetworkConfig,
+    conn: &FeishuConnection,
+    folder: &str,
+) -> Result<Arc<Feishu>, String> {
+    let client = network::client(&app.state::<AppState>(), proxy).map_err(|_| "PROXY")?;
+    let auth = SharedAuthorization {
+        app: app.clone(),
+        connection: conn.clone(),
+        client: client.clone(),
+    };
+    let work = root(app)?.join("transfers").join(
+        Uuid::parse_str(&conn.id)
+            .map_err(|_| "AUTH_REQUIRED")?
+            .to_string(),
+    );
+    Feishu::new(client, Arc::new(auth), folder.into(), &work)
+        .await
+        .map(Arc::new)
+        .map_err(|e| e.to_string())
+}
+
+pub(super) async fn objects(
+    app: &AppHandle,
+    drive: Arc<Feishu>,
+    id: Uuid,
+) -> Result<ObjectStore, String> {
+    ObjectStore::bind(drive, id, &root(app)?.join("objects"), Access::Append)
+        .await
+        .map_err(|e| e.to_string())
+}
+
+pub(super) async fn open(
+    app: &AppHandle,
+    drive: Arc<Feishu>,
+    binding: &Binding,
+    writer: Uuid,
+    ctx: &Context,
+) -> Result<VersionedStore, String> {
+    let key = credentials(writer, binding.id, |entry| {
+        let code = Zeroizing::new(entry.get_password().map_err(|_| "KEY_REQUIRED")?);
+        SpaceKey::parse(&code).map_err(|_| "KEY_REQUIRED".into())
+    })
+    .await?;
+    let store = VersionedStore::open(objects(app, drive, binding.id).await?, key, writer, ctx)
+        .await
+        .map_err(|e| e.to_string())?;
+    if store.protection() != binding.protection {
+        return Err("INTEGRITY".into());
+    }
+    Ok(store)
+}
+
+pub(super) async fn credentials<T: Send + 'static>(
+    profile: Uuid,
+    id: Uuid,
+    action: impl FnOnce(keyring::Entry) -> Result<T, String> + Send + 'static,
+) -> Result<T, String> {
+    // Secret Service can create a nested runtime. Run the entire transaction
+    // off the async worker, exactly as the existing credential service does.
+    tauri::async_runtime::spawn_blocking(move || {
+        crate::backup::credentials::with_os_store(move || {
+            let entry = keyring::Entry::new("taomni.storage.v1", &format!("{profile}/{id}"))
+                .map_err(|_| "KEY_REQUIRED")?;
+            action(entry)
+        })
+    })
+    .await
+    .map_err(|_| "KEY_REQUIRED")?
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn reauthorization_requires_same_tenant_user_and_application() {
+        let conn = FeishuConnection {
+            id: "c".into(),
+            app_id: "app".into(),
+            label: "".into(),
+            origin: "".into(),
+            account_id: "user".into(),
+            account_name: "".into(),
+            tenant_key: "t".into(),
+            auth_protocol_version: 1,
+            scope_manifest_version: 1,
+            registration_pending: false,
+        };
+        let b = Binding {
+            id: Uuid::new_v4(),
+            connection: "c".into(),
+            app_id: "app".into(),
+            account_id: "user".into(),
+            tenant_key: "t".into(),
+            folder: "root".into(),
+            protection: Protection::Encrypted,
+        };
+        assert!(b.check(&conn).is_ok());
+        assert!(
+            b.check(&FeishuConnection {
+                tenant_key: "other".into(),
+                ..conn.clone()
+            })
+            .is_err()
+        );
+        assert!(
+            b.check(&FeishuConnection {
+                account_id: "other".into(),
+                ..conn.clone()
+            })
+            .is_err()
+        );
+        assert!(
+            b.check(&FeishuConnection {
+                app_id: "other".into(),
+                ..conn
+            })
+            .is_err()
+        );
+    }
+}

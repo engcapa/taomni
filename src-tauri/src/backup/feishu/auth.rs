@@ -1,10 +1,7 @@
 //! Feishu credentials and refresh. Authorization ownership lives in auth_session.
-pub use super::auth_service::start;
+pub use super::auth_service::{start, start_storage};
 pub use super::auth_session::{Authorizations, cancel, forget, initialize, sessions, terminal};
-use super::{
-    cli_config,
-    device_flow::{self, FlowClient},
-};
+use super::device_flow::{self, FlowClient};
 use crate::backup::{
     control,
     credentials::{self, ConnectionSecrets},
@@ -14,7 +11,7 @@ use std::{
     fs::{File, OpenOptions, TryLockError},
     time::Duration,
 };
-use tauri::{Emitter, Manager};
+use tauri::Emitter;
 use tokio_util::sync::CancellationToken;
 pub fn required_scopes() -> &'static str {
     device_flow::SCOPES
@@ -74,7 +71,15 @@ pub async fn access_token(
     client: &reqwest::Client,
     cancel: &CancellationToken,
 ) -> Result<String, String> {
-    access_token_inner(app, target, client, cancel, None).await
+    access_token_inner(
+        app,
+        target.connection_id.as_deref(),
+        None,
+        client,
+        cancel,
+        None,
+    )
+    .await
 }
 
 pub async fn access_token_after_rejection(
@@ -84,7 +89,15 @@ pub async fn access_token_after_rejection(
     cancel: &CancellationToken,
     rejected: &str,
 ) -> Result<String, String> {
-    access_token_inner(app, target, client, cancel, Some(rejected)).await
+    access_token_inner(
+        app,
+        target.connection_id.as_deref(),
+        None,
+        client,
+        cancel,
+        Some(rejected),
+    )
+    .await
 }
 
 pub async fn require_authorization(
@@ -105,21 +118,45 @@ pub async fn require_authorization(
     Ok(())
 }
 
+pub(crate) async fn connection_token(
+    app: &tauri::AppHandle,
+    expected: &FeishuConnection,
+    client: &reqwest::Client,
+    cancel: &CancellationToken,
+    rejected: Option<&str>,
+) -> Result<String, String> {
+    access_token_inner(
+        app,
+        Some(&expected.id),
+        Some(expected),
+        client,
+        cancel,
+        rejected,
+    )
+    .await
+}
+
 async fn access_token_inner(
     app: &tauri::AppHandle,
-    target: &BackupTarget,
+    id: Option<&str>,
+    expected: Option<&FeishuConnection>,
     client: &reqwest::Client,
     cancel: &CancellationToken,
     rejected: Option<&str>,
 ) -> Result<String, String> {
     use crate::backup::failure::{self, FailureKind};
-    let id = target
-        .connection_id
-        .as_deref()
-        .ok_or("Connect Feishu before using this backup target")?;
+    let id = id.ok_or("Connect Feishu before using this backup target")?;
     let _lock = lock(app, id, cancel).await?;
     let config = control::load(app)?;
     let conn = connection(&config, id)?;
+    if expected.is_some_and(|prior| {
+        prior.app_id != conn.app_id
+            || prior.account_id != conn.account_id
+            || prior.tenant_key != conn.tenant_key
+            || conn.account_id.is_empty()
+    }) {
+        return Err("Feishu identity changed. Reconnect the storage space.".into());
+    }
     let mut stored = credentials::get_connection(&config.device.id, id)?;
     if stored.authorization_required {
         return Err(failure::tagged(

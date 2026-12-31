@@ -52,6 +52,7 @@ mod servers;
 pub mod session;
 pub mod sockscap;
 mod state;
+mod storage;
 mod structural_search;
 mod tab;
 pub mod terminal;
@@ -192,6 +193,7 @@ pub fn run() {
     builder
         .manage(runtime::open_files::OpenFiles::startup())
         .manage(app_exit::ExitGate::default())
+        .manage(storage::StorageJobs::default())
         .manage(webview_recovery::Recovery::default())
         // Auto-update: unconditional (unlike the debug-only log plugin below).
         // `process` provides relaunch() so the user can restart into the new
