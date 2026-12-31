@@ -1,4 +1,4 @@
-use super::{MAX_SIZE, Pin, Provider, Target, listing};
+use super::{MAX_SIZE, Pin, Provider, Target, listing, paths};
 use crate::orchestration::worker_sessions::{
     Failure::{self, *},
     Projection, Review,
@@ -81,6 +81,14 @@ impl Pin {
         } else if self.verify.is_some() {
             let mut action =
                 bucket.get_object(Some(&credentials), self.key.as_deref().ok_or(Revoked)?);
+            if let Some(version) = &self.paths {
+                action
+                    .query_mut()
+                    .insert("versionId", version.version_id.as_str());
+                action
+                    .headers_mut()
+                    .insert("if-match", version.etag.as_str());
+            }
             if let Some(owner) = &self.expected_owner {
                 action.headers_mut().insert(expected, owner.as_str());
             }
@@ -130,6 +138,9 @@ impl Pin {
             .header(header::HOST, host)
             .header(header::CONNECTION, "close")
             .header(header::ACCEPT_ENCODING, "identity");
+        if let Some(version) = &self.paths {
+            builder = builder.header(header::IF_MATCH, version.etag.as_str());
+        }
         let key = self.key.as_deref().unwrap_or_default();
         let path = format!("/{}/{}", self.bucket, key);
         if self.provider == Provider::Azure {
@@ -143,6 +154,10 @@ impl Pin {
                     args.append_pair("marker", marker);
                 }
                 format!("/{}?{}", self.bucket, args.finish())
+            } else if let Some(version) = &self.paths {
+                let mut args = url::form_urlencoded::Serializer::new(String::new());
+                args.append_pair("versionid", &version.version_id);
+                format!("{path}?{}", args.finish())
             } else {
                 path
             };
@@ -164,6 +179,9 @@ impl Pin {
             } else {
                 path
             };
+            if let Some(version) = &self.paths {
+                paths::verify_query(&url, version, self.expected_owner.is_some())?;
+            }
             if url.scheme() != "https"
                 || url.host_str() != Some(t.host.as_str())
                 || url.port_or_known_default() != Some(t.port)
@@ -229,7 +247,11 @@ pub(super) async fn consume(
     body: Body,
 ) -> Result<Projection> {
     check_headers(pin, status, headers)?;
-    if pin.fields.is_some() || pin.list.is_some() || headers.contains_key("transfer-encoding") {
+    if pin.paths.is_some()
+        || pin.fields.is_some()
+        || pin.list.is_some()
+        || headers.contains_key("transfer-encoding")
+    {
         return Err(Failed);
     }
     let raw = one(headers, "content-length")?;
@@ -329,7 +351,7 @@ async fn exchange_once(review: &Review, pages: &mut listing::Pages) -> Result<Re
         .as_ref()
         .filter(|p| p.valid(target))
         .ok_or(Revoked)?;
-    review.check().map_err(|_| Revoked)?;
+    let operation = paths::current(review)?;
     let ssl = tls(pin)?;
     let stream = remote.route.connect(target).await.map_err(|_| Route)?;
     let stream = ssl
@@ -342,7 +364,7 @@ async fn exchange_once(review: &Review, pages: &mut listing::Pages) -> Result<Re
         .handshake::<_, Body>(TokioIo::new(stream))
         .await
         .map_err(|_| Failed)?;
-    review.check().map_err(|_| Revoked)?;
+    paths::current(review)?;
     let request = {
         let _lock = review.gate.lock().map_err(|_| Revoked)?;
         let secret = remote.source.credential().map_err(|_| Revoked)?;
@@ -352,7 +374,7 @@ async fn exchange_once(review: &Review, pages: &mut listing::Pages) -> Result<Re
         let query = pin.list.as_ref().map(|_| pages.query(pin)).transpose()?;
         pin.request_page(target, &secret, query.as_ref())?
     };
-    review.check().map_err(|_| Revoked)?;
+    paths::current(review)?;
     // Drive the HTTP/1 connection in the caller. Cancellation drops every
     // future and the sole socket. No detached sender, redirect or retry.
     let exchange = async {
@@ -369,6 +391,20 @@ async fn exchange_once(review: &Review, pages: &mut listing::Pages) -> Result<Re
             )
             .await
             .map(Reply::Page)
+        } else if pin.paths.is_some() {
+            let operation = operation.as_deref().ok_or(Revoked)?;
+            paths::current(review)?;
+            let values = paths::consume(
+                target,
+                &review.token,
+                operation,
+                parts.status,
+                &parts.headers,
+                Body::new(body),
+            )
+            .await?;
+            paths::current(review)?;
+            Ok(Reply::Complete(values))
         } else if pin.fields.is_some() {
             super::fields::consume(
                 target,

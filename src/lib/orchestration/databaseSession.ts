@@ -20,7 +20,7 @@ export {
   mariaAction, panweiAction, clickhouseAction, starrocksAction, trinoAction, prestoAction, sqlserverAction, oracleAction, mysqlAction,
   hbaseAction, hbaseFlagsAction, redisKeysAction, redisFlagAction, redisCountersAction, redisHashAction,
   redisSetAction, healthAction, sshRevisionAction, sftpTextAction, sftpReleaseAction,
-  sftpVerifyAction, objectListAction, objectSizeAction, objectFieldsAction, objectVerifyAction,
+  sftpVerifyAction, objectListAction, objectSizeAction, objectFieldsAction, objectPathsAction, objectVerifyAction,
   databaseOptions, type DatabaseAction, databaseActions, objectAction, remoteAction,
   redisAction, selectedDatabase, databaseCapabilities, canPlanDatabase,
 } from "./databaseActions";

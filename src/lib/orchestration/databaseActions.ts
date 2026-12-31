@@ -29,6 +29,7 @@ export const sftpReleaseAction = "sftp.read_release";
 export const sftpVerifyAction = "sftp.verify_file";
 export const objectListAction = "storage.list_prefix";
 export const objectSizeAction = "storage.object_size";
+export const objectPathsAction = "storage.read_paths";
 export const objectFieldsAction = "storage.read_fields";
 export const objectVerifyAction = "storage.verify_object";
 export const databaseOptions = {
@@ -43,6 +44,10 @@ export const databaseOptions = {
   [objectFieldsAction]: {
     setting: "objectFields", capability: "storage.fields", id: "object-fields", plan: "orchestration.objectFieldsPlan",
     approve: "orchestration.objectFieldsApprove", title: "orchestration.objectFieldsTitle",
+  },
+  [objectPathsAction]: {
+    setting: "objectPaths", capability: "storage.paths", id: "object-paths", plan: "orchestration.objectPathsPlan",
+    approve: "orchestration.objectPathsApprove", title: "orchestration.objectPathsTitle",
   },
   [objectVerifyAction]: {
     setting: "objectVerify", capability: "storage.verify", id: "object-verify", plan: "orchestration.objectVerifyPlan",
@@ -155,7 +160,7 @@ export const databaseOptions = {
 } as const;
 export type DatabaseAction = keyof typeof databaseOptions;
 export const databaseActions = Object.keys(databaseOptions) as DatabaseAction[];
-export const objectAction = (v: DatabaseAction | undefined) => v === objectListAction || v === objectSizeAction || v === objectVerifyAction || v === objectFieldsAction;
+export const objectAction = (v: DatabaseAction | undefined) => v === objectListAction || v === objectSizeAction || v === objectVerifyAction || v === objectFieldsAction || v === objectPathsAction;
 export const remoteAction = (v: DatabaseAction | undefined) => v === healthAction || v === sshRevisionAction || v === sftpVerifyAction || v === sftpReleaseAction || v === sftpTextAction;
 export const redisAction = (v: DatabaseAction | undefined) => v === redisKeysAction || v === redisFlagAction || v === redisCountersAction || v === redisHashAction || v === redisSetAction;
 
@@ -167,6 +172,7 @@ export function databaseCapabilities(capabilities: string[], window: string | un
   objectList?: boolean;
   objectSize?: boolean;
   objectFields?: boolean;
+  objectPaths?: boolean;
   objectVerify?: boolean;
   sshHealth?: boolean;
   sshRevision?: boolean;

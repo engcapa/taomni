@@ -381,6 +381,7 @@ jobs:
           for outcome in size match mismatch forbidden list list-limited list-forbidden fields fields-changed fields-denied fields-missing fields-duplicate cancel; do
             grep -F "Verified restricted storage $outcome" ../evidence/storage-session.log
           done
+          bash ../.github/scripts/qa-orchestration-storage-paths.sh
           python tests/fixtures/ssh-ready.py 2>&1 | tee ../evidence/ssh-ready.log
           test "$(grep -Fc 'orchestration_native_tunnel_releases_one_public_readiness_value ... ok' ../evidence/ssh-ready.log)" -eq 8
           test "$(grep -Fc 'test result: ok. 1 passed; 0 failed; 0 ignored' ../evidence/ssh-ready.log)" -eq 8

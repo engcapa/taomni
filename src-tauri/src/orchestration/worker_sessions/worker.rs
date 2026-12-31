@@ -44,6 +44,7 @@ pub(in crate::orchestration) fn matches_request(request: &OrchestrationRequest) 
                     | SFTP_TEXT
                     | OBJECT_SIZE
                     | OBJECT_FIELDS
+                    | OBJECT_PATHS
                     | OBJECT_VERIFY
                     | OBJECT_LIST
                     | SNAPSHOT
@@ -214,7 +215,8 @@ impl OrchestrationService {
                     || !presto::bound(approval,output)
                     || !sqlserver::bound(approval,output)
                     || !oracle::bound(approval,output)
-                    || !hbase_flags::bound(approval,output) {
+                    || !hbase_flags::bound(approval,output)
+                    || !objects::paths::bound(approval,output) {
                     return Err(denied());
                 }
                 if access.scope==Scope::PostgresForeignKey &&
@@ -274,7 +276,7 @@ impl OrchestrationService {
         if access.scope == Scope::Debug {
             approval.debug_sample()?.verify_owner(self)?;
         }
-        if access.scope == Scope::HbaseFlags {
+        if matches!(access.scope, Scope::HbaseFlags | Scope::ObjectPaths) {
             // Never release even a ready response to a replacement owner.
             // A consumed result lost at this boundary cannot be replayed.
             let grant = approval

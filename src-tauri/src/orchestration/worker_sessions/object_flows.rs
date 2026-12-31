@@ -287,3 +287,5 @@ async fn r235_prefix_grant_is_separate_consumable_once_and_revoked_on_credential
 
 #[path = "object_fields_flows.rs"]
 mod fields;
+#[path = "object_paths_flows.rs"]
+mod paths;

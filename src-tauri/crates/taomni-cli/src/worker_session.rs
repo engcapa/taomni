@@ -29,6 +29,7 @@ mod language;
 mod listing;
 mod mariadb;
 mod object_fields;
+mod object_paths;
 mod oracle;
 mod panwei;
 mod public_name;
@@ -207,6 +208,7 @@ pub(super) fn parse(
         ("object-list", Some(id)) => json!({"action":OBJECT_LIST,"operationId":id}),
         ("object-size", Some(id)) => json!({"action":OBJECT_SIZE,"operationId":id}),
         ("object-fields", Some(id)) => json!({"action":OBJECT_FIELDS,"operationId":id}),
+        ("object-paths", Some(id)) => object_paths::request(id, &seen).ok_or_else(invalid)?,
         ("object-verify", Some(id)) => json!({"action":OBJECT_VERIFY,"operationId":id}),
         ("sftp-read-text", Some(id))
             if seen.contains("--json") && !seen.contains("--retry-request") =>
@@ -306,6 +308,7 @@ pub(super) fn expected(params: &Value) -> Option<Value> {
                 | OBJECT_SIZE
                 | OBJECT_VERIFY
                 | OBJECT_FIELDS
+                | object_paths::ACTION
                 | CELLS
                 | differences::ACTION
                 | word_table::ACTION
@@ -373,6 +376,7 @@ pub(super) fn valid(expected: &Value, response: &Value, request_id: &str) -> boo
         Some(RELEASE) => release::valid(expected, body),
         Some(PUBLIC_TEXT) => public_text::valid(expected, body),
         Some(OBJECT_FIELDS) => object_fields::valid(expected, body),
+        Some(object_paths::ACTION) => object_paths::valid(expected, body),
         Some(OBJECT_LIST) => listing::valid(expected, body),
         Some(OBJECT_SIZE) => {
             size(body, 3)

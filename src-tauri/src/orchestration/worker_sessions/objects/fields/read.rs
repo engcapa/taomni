@@ -13,7 +13,10 @@ use std::fmt;
 
 struct Selection<'a>(&'a [Column]);
 
-fn parse(kind: Kind, raw: &str) -> Option<i64> {
+pub(in crate::orchestration::worker_sessions::objects) fn parse(
+    kind: Kind,
+    raw: &str,
+) -> Option<i64> {
     match (kind, raw) {
         (Kind::Boolean, "true") => Some(1),
         (Kind::Boolean, "false") => Some(0),
@@ -105,8 +108,24 @@ pub(in crate::orchestration::worker_sessions::objects) async fn consume(
         .as_ref()
         .filter(|p| p.valid(target) && p.fields.is_some())
         .ok_or(Revoked)?;
+    let bytes = verified_bytes(pin, token, status, headers, body).await?;
+    extract(target, token, &bytes)
+}
+
+// Both projections use the same 16 KiB, unencoded and unfragmented object
+// contract. No reader receives bytes until the declared length is exact.
+pub(in crate::orchestration::worker_sessions::objects) async fn verified_bytes(
+    pin: &super::Pin,
+    token: &str,
+    status: StatusCode,
+    headers: &HeaderMap,
+    body: Body,
+) -> Result<Zeroizing<Vec<u8>>, Failure> {
     check_headers(pin, status, headers)?;
     let size = pin.verify.as_ref().ok_or(Revoked)?.bytes;
+    if !(1..=super::MAX_BYTES).contains(&size) {
+        return Err(Revoked);
+    }
     let kind = one(headers, "content-type")?.to_ascii_lowercase();
     let mut media = kind.split(';').map(str::trim);
     if token.is_empty()
@@ -127,7 +146,10 @@ pub(in crate::orchestration::worker_sessions::objects) async fn consume(
         }
         bytes.extend_from_slice(&data);
     }
-    extract(target, token, &bytes)
+    if bytes.len() != size as usize {
+        return Err(Failed);
+    }
+    Ok(bytes)
 }
 
 #[cfg(test)]

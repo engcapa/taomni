@@ -98,6 +98,7 @@ pub(super) enum Scope {
     ObjectSize,
     ObjectVerify,
     ObjectFields,
+    ObjectPaths,
     ObjectList,
     Build,
     Test,
@@ -125,6 +126,7 @@ impl Scope {
                     | Self::SqlserverColumns
                     | Self::OracleColumns
                     | Self::HbaseFlags
+                    | Self::ObjectPaths
             )
     }
     pub(super) fn reviewed_redis(self) -> bool {
@@ -175,7 +177,11 @@ impl Scope {
             super::REMOTE
         } else if matches!(
             self,
-            Self::ObjectSize | Self::ObjectVerify | Self::ObjectList | Self::ObjectFields
+            Self::ObjectSize
+                | Self::ObjectVerify
+                | Self::ObjectList
+                | Self::ObjectFields
+                | Self::ObjectPaths
         ) {
             super::STORAGE
         } else {
@@ -208,6 +214,7 @@ impl Scope {
             super::OBJECT_LIST => Some(Self::ObjectList),
             super::OBJECT_VERIFY => Some(Self::ObjectVerify),
             super::OBJECT_FIELDS => Some(Self::ObjectFields),
+            super::OBJECT_PATHS => Some(Self::ObjectPaths),
             super::ACTION => Some(Self::PostgresColumns),
             super::PG_FOREIGN_KEY => Some(Self::PostgresForeignKey),
             super::PG_STATS => Some(Self::PostgresStats),
@@ -243,6 +250,7 @@ impl Scope {
             Self::ObjectList => super::OBJECT_LIST,
             Self::ObjectVerify => super::OBJECT_VERIFY,
             Self::ObjectFields => super::OBJECT_FIELDS,
+            Self::ObjectPaths => super::OBJECT_PATHS,
             Self::Chat => super::CHAT,
             Self::Web => super::SNAPSHOT,
             Self::Link => super::FOLLOW,
@@ -325,6 +333,7 @@ impl Scope {
             | Self::RedisSetMembers => "session:redis",
             Self::HbaseFlag => "session:hbase",
             Self::HbaseFlags => "session:hbase-flags",
+            Self::ObjectPaths => "session:object-paths",
             Self::SshRevision => "session:ssh",
             Self::TunnelHealth => "session:ssh-ready",
             Self::SftpVerify => "session:sftp",
@@ -341,6 +350,7 @@ impl Scope {
             Self::ObjectList => "worker.session.object.list.v1",
             Self::ObjectVerify => "worker.session.object.verify.v1",
             Self::ObjectFields => "worker.session.object.fields.v1",
+            Self::ObjectPaths => "worker.session.object.paths.v1",
             Self::Chat => "worker.local.chat.v1",
             Self::Web => "worker.browser.document.v1",
             Self::Link => "worker.browser.link.v1",
@@ -419,13 +429,17 @@ pub(super) async fn read(
         #[cfg(target_os = "linux")]
         Scope::Web | Scope::Link => super::web::run(review, stop).await,
         #[cfg(target_os = "linux")]
-        Scope::ObjectSize | Scope::ObjectVerify | Scope::ObjectList | Scope::ObjectFields => {
-            super::objects::read(review, stop).await
-        }
+        Scope::ObjectSize
+        | Scope::ObjectVerify
+        | Scope::ObjectList
+        | Scope::ObjectFields
+        | Scope::ObjectPaths => super::objects::read(review, stop).await,
         #[cfg(not(target_os = "linux"))]
-        Scope::ObjectSize | Scope::ObjectVerify | Scope::ObjectList | Scope::ObjectFields => {
-            Err(Failure::Revoked)
-        }
+        Scope::ObjectSize
+        | Scope::ObjectVerify
+        | Scope::ObjectList
+        | Scope::ObjectFields
+        | Scope::ObjectPaths => Err(Failure::Revoked),
         #[cfg(target_os = "linux")]
         Scope::HbaseFlag => super::hbase::read(review, stop).await,
         #[cfg(not(target_os = "linux"))]

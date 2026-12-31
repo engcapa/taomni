@@ -387,6 +387,7 @@ impl Review {
                         Scope::SqlserverColumns => "sqlserverOwner",
                         Scope::OracleColumns => "oracleOwner",
                         Scope::HbaseFlags => "flagsOwner",
+                        Scope::ObjectPaths => "pathsOwner",
                         _ => return Value::Null,
                     };
                     view[key] = json!(grant.subscriber());

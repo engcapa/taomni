@@ -3,8 +3,9 @@ import {
   cancelDatabase, databaseTask, liveRecord, selectedDatabase, validDatabaseRoute,
   type DatabaseBinding, type DatabaseRecord, type DatabaseRoute, type MariaTarget, type PanweiTarget, type ClickhouseTarget, type StarrocksTarget, type TrinoTarget,
   type PrestoTarget, type SqlserverTarget, type OracleTarget, type HbaseFlagsTarget, type PgStatsTarget,
-  type pgStatsAction, type mariaAction, type panweiAction, type clickhouseAction, type starrocksAction, type trinoAction, type prestoAction, type sqlserverAction, type oracleAction, type hbaseFlagsAction,
+  type objectPathsAction, type pgStatsAction, type mariaAction, type panweiAction, type clickhouseAction, type starrocksAction, type trinoAction, type prestoAction, type sqlserverAction, type oracleAction, type hbaseFlagsAction,
 } from "../../lib/orchestration/databaseSession";
+import type { ObjectPathsTarget } from "../../lib/orchestration/storageSession";
 import { selectionHistory, type Selection, type SelectionTicket } from "../../lib/orchestration/catalogSelection";
 import { useOrchestrationStore as fleet } from "../../stores/orchestrationStore";
 import { useVaultStore as vault } from "../../stores/vaultStore";
@@ -12,9 +13,12 @@ import { active, security, type DisclosureTask } from "./useDisclosureOwner";
 import { useDeadline } from "./FleetApproval";
 
 export type SelectionProps = DisclosureTask & { owner: string };
-type Projection = typeof pgStatsAction | typeof mariaAction | typeof panweiAction | typeof clickhouseAction | typeof starrocksAction | typeof trinoAction | typeof prestoAction | typeof sqlserverAction | typeof oracleAction | typeof hbaseFlagsAction;
+type Projection = typeof objectPathsAction | typeof pgStatsAction | typeof mariaAction | typeof panweiAction | typeof clickhouseAction | typeof starrocksAction | typeof trinoAction | typeof prestoAction | typeof sqlserverAction | typeof oracleAction | typeof hbaseFlagsAction;
 export interface Authority<T> {
   action: Projection;
+  history?(binding: DatabaseBinding): Promise<DatabaseRecord[]>;
+  cancel?(binding: DatabaseBinding, operationId: string): Promise<void>;
+  members?(target: T): readonly string[];
   list(binding: DatabaseBinding): Promise<{ targets: T[]; route: DatabaseRoute }>;
   prepare(scope: Selection<T>): Promise<SelectionTicket>;
   discard(ticket: SelectionTicket): Promise<void>;
@@ -22,6 +26,7 @@ export interface Authority<T> {
   start(scope: Selection<T>, ticket: SelectionTicket, checks: {
     exactAuthority: boolean;
     exactProjection: boolean;
+    approvedNames?: readonly string[];
   }): Promise<string>;
 }
 type Action = "refresh" | "list" | "review" | "bind" | "start" | "cancel";
@@ -47,7 +52,7 @@ export function useSelectionOwner(props: DisclosureTask, action: Projection) {
   return { owner: unlocked ? owner : null, runnable };
 }
 
-export function useCatalogSelection<T extends MariaTarget | PanweiTarget | ClickhouseTarget | StarrocksTarget | TrinoTarget | PrestoTarget | SqlserverTarget | OracleTarget | HbaseFlagsTarget | PgStatsTarget>(props: SelectionProps, api: Authority<T>) {
+export function useCatalogSelection<T extends MariaTarget | PanweiTarget | ClickhouseTarget | StarrocksTarget | TrinoTarget | PrestoTarget | SqlserverTarget | OracleTarget | HbaseFlagsTarget | PgStatsTarget | ObjectPathsTarget>(props: SelectionProps, api: Authority<T>) {
   const { owner, generation, task, epoch } = props;
   const binding = { generation, taskId: task.id, dispatchId: task.activeDispatchId ?? null };
   const [history, setHistory] = useState<DatabaseRecord[]>();
@@ -55,6 +60,11 @@ export function useCatalogSelection<T extends MariaTarget | PanweiTarget | Click
   const [target, setTarget] = useState<T>();
   const [route, setRoute] = useState<DatabaseRoute>({ mode: "settings" });
   const [ticket, setTicket] = useState<SelectionTicket>();
+  const readHistory = api.history ?? selectionHistory;
+  const [approved, setApproved] = useState<ReadonlySet<string>>(() => new Set<string>());
+  const names = target && api.members ? api.members(target) : undefined;
+  const membersReady = !api.members || (!!names?.length && approved.size === names.length
+    && names.every((name) => approved.has(name)));
   const [exactAuthority, checkAuthority] = useState(false);
   const [exactProjection, checkProjection] = useState(false);
   const [focus, setFocus] = useState<Focus>();
@@ -68,7 +78,7 @@ export function useCatalogSelection<T extends MariaTarget | PanweiTarget | Click
   const serial = useRef(0);
   const live = history?.find((item) => item.dispatchId === binding.dispatchId && liveRecord(item));
   const expired = useDeadline(ticket?.expiresAtMs);
-  const ready = !!target && !!ticket && !ticket.needsOracleReader && !ticket.needsFlagsReader && !expired && exactAuthority && exactProjection;
+  const ready = !!target && !!ticket && !ticket.needsOracleReader && !ticket.needsFlagsReader && !expired && exactAuthority && exactProjection && membersReady;
 
   function current(id: number, authorize = false) {
     const now = fleet.getState();
@@ -85,6 +95,7 @@ export function useCatalogSelection<T extends MariaTarget | PanweiTarget | Click
     setCatalog([]);
     setRoute({ mode: "settings" });
     setTarget(undefined);
+    if (api.members) setApproved(new Set<string>());
     checkAuthority(false);
     checkProjection(false);
   }
@@ -133,7 +144,7 @@ export function useCatalogSelection<T extends MariaTarget | PanweiTarget | Click
     async function poll() {
       if (stopped || !current(id)) return;
       try {
-        const items = await selectionHistory(binding);
+        const items = await readHistory(binding);
         if (!stopped && current(id)) setHistory(items);
       } catch {
         if (stopped || !current(id)) return;
@@ -196,13 +207,15 @@ export function useCatalogSelection<T extends MariaTarget | PanweiTarget | Click
       let intended: string | undefined;
       if (kind === "start" && target && ticket) {
         reviewing.current = undefined;
-        intended = await api.start({ binding, owner, target, route }, ticket, { exactAuthority, exactProjection });
+        intended = await api.start({ binding, owner, target, route }, ticket, {
+          exactAuthority, exactProjection, ...(names ? { approvedNames: [...names] } : {}),
+        });
       } else if (kind === "cancel" && live) {
         intended = live.operationId;
-        await cancelDatabase(binding, intended);
+        await (api.cancel ?? cancelDatabase)(binding, intended);
       }
       if (!current(id)) return;
-      const records = await selectionHistory(binding);
+      const records = await readHistory(binding);
       if (!current(id)) return;
       if (intended) {
         const row = records.find((r) => r.operationId === intended && r.dispatchId === binding.dispatchId);
@@ -228,6 +241,17 @@ export function useCatalogSelection<T extends MariaTarget | PanweiTarget | Click
   return {
     history, catalog, target, route, ticket, busy, notice, focus, setFocus, live, ready,
     exactAuthority, checkAuthority, exactProjection, checkProjection, act, readerSaved,
+    approved,
+    approveMember(name: string, checked: boolean) {
+      if (!names?.includes(name) || !ticket || ticket !== reviewing.current || expired || pending.current
+        || !current(serial.current, true)) return;
+      setApproved((old) => {
+        const next = new Set(old);
+        if (checked) next.add(name);
+        else next.delete(name);
+        return next;
+      });
+    },
     dismiss() { close(); },
     select(key: string) {
       if (!pending.current && !ticket && current(serial.current, true)) {

@@ -57,6 +57,7 @@ pub(super) fn status(item: &Value) -> bool {
                     | OBJECT_SIZE
                     | OBJECT_VERIFY
                     | OBJECT_FIELDS
+                    | object_paths::ACTION
                     | CELLS
                     | differences::ACTION
                     | word_table::ACTION

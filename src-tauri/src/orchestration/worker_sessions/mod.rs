@@ -118,6 +118,7 @@ pub(crate) const STORAGE: &str = "orchestration_storage_session";
 pub(super) const OBJECT_SIZE: &str = "storage.object_size";
 pub(super) const OBJECT_LIST: &str = "storage.list_prefix";
 pub(super) const OBJECT_FIELDS: &str = "storage.read_fields";
+pub(super) const OBJECT_PATHS: &str = "storage.read_paths";
 pub(super) const OBJECT_VERIFY: &str = "storage.verify_object";
 pub(crate) const REMOTE: &str = "orchestration_remote_session";
 pub(super) const TUNNEL_HEALTH: &str = "tunnel.read_health";
@@ -564,7 +565,8 @@ impl Operation {
                     || !presto::bound(review,&projection)
                     || !sqlserver::bound(review,&projection)
                     || !oracle::bound(review,&projection)
-                    || !hbase_flags::bound(review,&projection) {
+                    || !hbase_flags::bound(review,&projection)
+                    || !objects::paths::bound(review,&projection) {
                     return Err(denied());
                 }
                 if review.access.scope==Scope::PostgresForeignKey &&

@@ -6,6 +6,7 @@ import { trinoFixture } from "./orchestrationTrino";
 import { prestoFixture } from "./orchestrationPresto";
 import { sqlserverFixture } from "./orchestrationSqlserver";
 import { oracleFixture } from "./orchestrationOracle";
+import { objectPathsFixture } from "./orchestrationObjectPaths";
 import { hbaseFlagsFixture } from "./orchestrationHbaseFlags";
 import { statsFixture } from "./orchestrationPgStats";
 import { foreignKeyFixture } from "./orchestrationForeignKey";
@@ -259,7 +260,10 @@ export function remoteFixture(args: Record<string, unknown>, generation: string)
   throw new Error("A real SSH session is required");
 }
 
-export function storageFixture(args: Record<string, unknown>, generation: string) {
+export function storageFixture(args: Record<string, unknown>, generation: string, lifecycle?: object) {
+  if (lifecycle && new URLSearchParams(window.location.search).get("fleetFixture") === "object-paths") {
+    return objectPathsFixture(args, generation, lifecycle);
+  }
   const request = args.request as { taskId: string; dispatchId: string; generation: string;
     command: { type: string; review?: string; route?: unknown; targetRef?: string } };
   const { taskId, dispatchId, command } = request;

@@ -13,19 +13,19 @@ use zeroize::Zeroizing;
 
 #[cfg(target_os = "linux")]
 mod read;
-#[cfg(target_os = "linux")]
-pub(super) use read::consume;
 #[cfg(all(test, target_os = "linux"))]
 pub(in crate::orchestration::worker_sessions) use read::sample;
+#[cfg(target_os = "linux")]
+pub(super) use read::{consume, parse, verified_bytes};
 #[cfg(all(test, target_os = "linux"))]
 mod tests;
 
-const MAX_BYTES: u64 = 16 * 1024;
-const MAX_SAFE: i64 = 9_007_199_254_740_991;
+pub(super) const MAX_BYTES: u64 = 16 * 1024;
+pub(super) const MAX_SAFE: i64 = 9_007_199_254_740_991;
 
 #[derive(Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
-enum Kind {
+pub(super) enum Kind {
     Integer,
     Boolean,
 }
@@ -42,7 +42,7 @@ pub(super) fn explicit<'de, D: Deserializer<'de>>(d: D) -> Result<Option<Vec<Col
     Vec::<Column>::deserialize(d).map(Some)
 }
 
-fn allowed(name: &str) -> bool {
+pub(super) fn allowed(name: &str) -> bool {
     (1..=32).contains(&name.len())
         && name.as_bytes()[0].is_ascii_lowercase()
         && name
@@ -84,7 +84,8 @@ pub(super) fn valid(pin: &Pin) -> bool {
     let (Some(cols), Some(expected), Some(key)) = (&pin.fields, &pin.verify, &pin.key) else {
         return false;
     };
-    pin.list.is_none()
+    pin.paths.is_none()
+        && pin.list.is_none()
         && (1..=MAX_BYTES).contains(&expected.bytes)
         && super::digest(&expected.sha256)
         && key.ends_with(".json")

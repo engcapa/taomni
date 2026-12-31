@@ -39,6 +39,7 @@ pub(crate) fn supports(command: &str) -> bool {
             | "object-size"
             | "object-verify"
             | "object-fields"
+            | "object-paths"
             | "object-list"
             | "redis-list-keys"
             | "redis-flag"

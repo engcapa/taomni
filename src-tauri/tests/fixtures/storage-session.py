@@ -70,6 +70,10 @@ def run(root, name):
     else:
         raise RuntimeError("TLS MinIO startup timed out")
     mc("mb", "qa/reports")
+    if os.environ.get("TAOMNI_QA_OBJECT_PATHS") == "versioned-loopback":
+        from storage_paths import versioned_cases
+        versioned_cases(mc, certs, ca, port)
+        return
     mc("pipe", "qa/reports/approved/Q1.json", data=b"test")
     mc("pipe", "qa/reports/approved/private.json", data=b"nope")
     for index in range(11):

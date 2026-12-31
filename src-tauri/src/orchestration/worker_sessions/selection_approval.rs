@@ -74,10 +74,12 @@ impl Grant {
     }
 
     pub(super) fn verify(&self, owner: &OrchestrationService) -> Result<()> {
-        // The grouped HBase reader requires the same main subscription
+        // Grouped HBase and versioned object reads require the same subscription
         // through delivery and cancellation. Existing metadata operations
         // retain their reviewed lease across ordinary catalog refreshes.
-        if self.scope == Scope::HbaseFlags || self.operation.get().is_none() {
+        if matches!(self.scope, Scope::HbaseFlags | Scope::ObjectPaths)
+            || self.operation.get().is_none()
+        {
             owner.with_owner_subscription(&self.subscriber, || Ok(()))?;
         }
         Ok(())

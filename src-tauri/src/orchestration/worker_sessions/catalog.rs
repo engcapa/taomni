@@ -390,6 +390,7 @@ impl Target {
                         | Scope::RedisHashFlags
                         | Scope::RedisSetMembers
                         | Scope::HbaseFlags
+                        | Scope::ObjectPaths
                 ) {
                     "public"
                 } else {
@@ -497,6 +498,7 @@ pub(super) fn parse(raw: &str) -> Result<Vec<Target>> {
                         || super::sqlserver::overlaps(target, other)
                         || super::oracle::overlaps(target, other)
                         || super::hbase_flags::overlaps(target, other)
+                        || super::objects::paths::overlaps(target, other)
                         || (other.principal.eq_ignore_ascii_case(&target.principal)
                             && ((other.host.eq_ignore_ascii_case(&target.host)
                                 && other.port == target.port)

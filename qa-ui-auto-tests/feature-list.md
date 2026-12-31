@@ -21600,8 +21600,16 @@ controls:
   selector: '[data-testid="fleet-approve-object-verify"]'
   kind: interactive
   optional: true
+- id: fleet-request-object-paths
+  selector: '[data-testid="fleet-request-object-paths"]'
+  kind: interactive
+  optional: true
 - id: fleet-request-object-fields
   selector: '[data-testid="fleet-request-object-fields"]'
+  kind: interactive
+  optional: true
+- id: fleet-approve-object-paths
+  selector: '[data-testid="fleet-approve-object-paths"]'
   kind: interactive
   optional: true
 - id: fleet-approve-object-fields
@@ -21623,6 +21631,74 @@ controls:
 - id: fleet-storage-list-limits
   selector: '[data-testid="fleet-storage-list-limits"]'
   kind: display
+  optional: true
+- id: fleet-object-paths
+  selector: '[data-testid="fleet-object-paths"]'
+  kind: display
+  optional: true
+- id: fleet-object-paths-identity
+  selector: '[data-testid="fleet-object-paths-identity"]'
+  kind: display
+  optional: true
+- id: fleet-object-paths-order
+  selector: '[data-testid="fleet-object-paths-order"]'
+  kind: display
+  optional: true
+- id: fleet-object-paths-history
+  selector: '[data-testid="fleet-object-paths-history"]'
+  kind: display
+  optional: true
+- id: fleet-object-paths-notice
+  selector: '[data-testid="fleet-object-paths-notice"]'
+  kind: display
+  optional: true
+- id: fleet-object-paths-recipient
+  selector: '[data-testid="fleet-object-paths-recipient"]'
+  kind: display
+  optional: true
+- id: fleet-object-paths-refresh
+  selector: '[data-testid="fleet-object-paths-refresh"]'
+  kind: interactive
+  optional: true
+- id: fleet-object-paths-list
+  selector: '[data-testid="fleet-object-paths-list"]'
+  kind: interactive
+  optional: true
+- id: fleet-object-paths-cancel
+  selector: '[data-testid="fleet-object-paths-cancel"]'
+  kind: interactive
+  optional: true
+- id: fleet-object-paths-role
+  selector: '[data-testid="fleet-object-paths-role"]'
+  kind: interactive
+  optional: true
+- id: fleet-object-paths-projection
+  selector: '[data-testid="fleet-object-paths-projection"]'
+  kind: interactive
+  optional: true
+- id: fleet-object-paths-dismiss
+  selector: '[data-testid="fleet-object-paths-dismiss"]'
+  kind: interactive
+  optional: true
+- id: fleet-object-paths-start
+  selector: '[data-testid="fleet-object-paths-start"]'
+  kind: interactive
+  optional: true
+- id: fleet-object-paths-review
+  selector: '[data-testid="fleet-object-paths-review"]'
+  kind: interactive
+  optional: true
+- id: fleet-object-paths-previous
+  selector: '[data-testid="fleet-object-paths-previous"]'
+  kind: interactive
+  optional: true
+- id: fleet-object-paths-next
+  selector: '[data-testid="fleet-object-paths-next"]'
+  kind: interactive
+  optional: true
+- id: fleet-object-paths-member
+  selector: '[data-testid="fleet-object-paths-member"]'
+  kind: interactive
   optional: true
 - id: fleet-db-session
   selector: '[data-testid="fleet-db-session"]'
@@ -24778,6 +24854,8 @@ R815 的 TC-AGENT-035 R12 要求暂停归档来源的计划后首次读取即显
 R1171–R1175 的 TC-AGENT-265 复核 Linux CLI 执行限制、权限与对象变化提示，不可用路径不可复制或安装，仍可独立移除已核实归属的旧快捷命令。实际挂载和权限另验。
 
 R1161–R1165 的 TC-AGENT-263 覆盖主窗口比较随包 CLI 的公开单行输出、版本差异、结构拒绝、去除旧结果与焦点恢复。真实 CLI、安装与签名按平台另验。
+
+R1156–R1160 的 TC-AGENT-262 覆盖 Linux 主窗口独立申请、逐条复核和撤回指定对象版本的嵌套 JSON 公开值。在 storage.read_paths 下核对原端点、版本、ETag 和摘要，核对每条路径、公开名及类型后另行同意原执行者一次性领取。TC-AGENT-OBJECT-PATHS-01 覆盖身份、版本、来源和接收者替换，TC-AGENT-OBJECT-PATHS-02 覆盖过期、晚到、断线及未知撤回。保留原平面读取、比对、大小与分页。真实 MinIO 版本、AWS、Azure、TLS、权限及原执行者领取另验。
 
 R1151–R1155 的 TC-AGENT-261 覆盖主窗口显示器选择、坐标变动、区域捕获与本地识别的单独确认、取消、失败恢复和清除。TC-MODULES-061 另核对原生选区和签名模块回执。
 

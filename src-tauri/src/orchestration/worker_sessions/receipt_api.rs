@@ -126,6 +126,8 @@ enum Command {
         oracle_owner: Option<String>,
         #[serde(default, deserialize_with = "selection_approval::subscriber")]
         flags_owner: Option<String>,
+        #[serde(default, deserialize_with = "selection_approval::subscriber")]
+        paths_owner: Option<String>,
         target_ref: String,
         route: route::Choice,
     },
@@ -167,6 +169,8 @@ enum Command {
         acknowledge_oracle: Option<oracle::Consent>,
         #[serde(default, deserialize_with = "hbase_flags::consent")]
         acknowledge_flags: Option<hbase_flags::Consent>,
+        #[serde(default, deserialize_with = "objects::paths::consent")]
+        acknowledge_paths: Option<objects::paths::Consent>,
         project_digest: Option<String>,
     },
     Cancel {
@@ -440,6 +444,7 @@ impl Request {
                 sqlserver_owner,
                 oracle_owner,
                 flags_owner,
+                paths_owner,
             } => {
                 if !matches!(endpoint, COMMAND | REMOTE | STORAGE) {
                     return Err(denied());
@@ -461,6 +466,7 @@ impl Request {
                     || (access.scope == Scope::SqlserverColumns) != sqlserver_owner.is_some()
                     || (access.scope == Scope::OracleColumns) != oracle_owner.is_some()
                     || (access.scope == Scope::HbaseFlags) != flags_owner.is_some()
+                    || (access.scope == Scope::ObjectPaths) != paths_owner.is_some()
                 {
                     return Err(denied());
                 }
@@ -483,7 +489,8 @@ impl Request {
                             .or(presto_owner)
                             .or(sqlserver_owner)
                             .or(oracle_owner)
-                            .or(flags_owner),
+                            .or(flags_owner)
+                            .or(paths_owner),
                     )?,
                 )?
             }
@@ -577,6 +584,7 @@ impl Request {
                 acknowledge_sqlserver,
                 acknowledge_oracle,
                 acknowledge_flags,
+                acknowledge_paths,
                 project_digest,
             } => {
                 let approved = take(&review)?;
@@ -625,6 +633,7 @@ impl Request {
                     sqlserver::confirm(owner, &approved, acknowledge_sqlserver.as_ref())?;
                 let oracle = oracle::confirm(owner, &approved, acknowledge_oracle.as_ref())?;
                 let flags = hbase_flags::confirm(owner, &approved, acknowledge_flags.as_ref())?;
+                let paths = objects::paths::confirm(owner, &approved, acknowledge_paths.as_ref())?;
                 let hash_target = redis::hash_approval::confirm(
                     owner,
                     &approved,
@@ -670,6 +679,9 @@ impl Request {
                 }
                 if let Some(reference) = flags {
                     view["flagsTarget"] = json!(reference);
+                }
+                if let Some(reference) = paths {
+                    view["pathsTarget"] = json!(reference);
                 }
                 if let Some(reference) = set_target {
                     view["publicSetTarget"] = json!(reference);
@@ -719,6 +731,13 @@ impl Request {
                     op.transition(s, state)?;
                     Ok(state)
                 })?;
+                // An unread result no longer owns any network I/O. After the
+                // revocation commits, let the owner start another review right
+                // away. A late finish only releases its own operation. Pending
+                // I/O must keep the dispatch until cancellation has settled.
+                if state == "revoked" {
+                    manager.release(&op);
+                }
                 json!({"status":state,"operationId":operation_id})
             }
         };

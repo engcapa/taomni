@@ -20,7 +20,7 @@ export function workerFixture(cmd: string, args: Record<string, unknown>, state:
     case "orchestration_workspace_job": return (args.request as { directoryScope?: unknown })?.directoryScope
       ? directoryLimitFixture(args, state) : (args.request as { input?: unknown })?.input
       ? samplePreview(args, state.generation) : workspaceJobFixture(args, state.generation, state);
-    case "orchestration_storage_session": return storageFixture(args, state.generation);
+    case "orchestration_storage_session": return storageFixture(args, state.generation, state);
     case "orchestration_remote_session": return remoteFixture(args, state.generation);
     case "orchestration_database_session": return (args.request as { sqliteApproval?: unknown })?.sqliteApproval
       ? sqliteOwnerFixture(args, state) : databaseFixture(args, state.generation, state);

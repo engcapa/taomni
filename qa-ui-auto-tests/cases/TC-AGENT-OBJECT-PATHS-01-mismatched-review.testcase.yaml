@@ -1,0 +1,685 @@
+id: TC-AGENT-OBJECT-PATHS-01
+title: Reject a changed object identity, version, recipient, route or mapping
+description: Change one registration or review property per browser fixture. No request is sent to object storage.
+modes:
+- browser
+covers:
+- F-WS-6
+fixtures:
+- reset_db
+tags:
+- p0
+- agents
+- regression
+timeout_sec: 300
+steps:
+- open: ${cfg.app.base_url}/?fleetFixture=object-paths&pathsVersion=1
+- wait_for: '[data-testid="welcome-panel"]'
+- click: '[data-testid="language-switcher"]'
+- click: '[data-testid="language-option-en"]'
+- click: '[data-testid="ribbon-settings"]'
+- fill:
+    selector: '[data-testid="settings-search-input"]'
+    value: vault
+- wait_for: '[data-testid="vault-init-button"]'
+- click: '[data-testid="vault-init-button"]'
+- wait_for: '[data-testid="vault-setup-dialog"]'
+- vault_first_run: qa-agent-262
+- wait_for: '[data-testid="vault-lock-button"]'
+- click: '[data-testid="nav-mode-home"]'
+- click: '[data-testid="home-open-agents"]'
+- wait_for: '[data-testid="fleet-task-item-T-141"]'
+- click: '[data-testid="fleet-task-item-T-141"]'
+- wait_for: '[data-testid="fleet-object-paths-list"]:enabled'
+- click: '[data-testid="fleet-object-paths-list"]'
+- wait_for: '[data-testid="fleet-db-target"]'
+- select_option:
+    selector: '[data-testid="fleet-db-target"]'
+    value: ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff
+- click: '[data-testid="fleet-object-paths-review"]'
+- assert_text:
+    selector: '[data-testid="fleet-object-paths-notice"]'
+    contains: could not be verified
+- assert_not_visible: '[data-testid="fleet-object-paths-start"]'
+- assert_not_visible: '[data-testid="fleet-object-paths-recipient"]'
+- assert_no_runtime_errors: null
+- open: ${cfg.app.base_url}/?fleetFixture=object-paths&pathsTag=1
+- click: '[data-testid="home-open-agents"]'
+- click: '[data-testid="fleet-task-item-T-141"]'
+- wait_for: '[data-testid="fleet-object-paths-list"]:enabled'
+- click: '[data-testid="fleet-object-paths-list"]'
+- wait_for: '[data-testid="fleet-db-target"]'
+- select_option:
+    selector: '[data-testid="fleet-db-target"]'
+    value: ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff
+- click: '[data-testid="fleet-object-paths-review"]'
+- assert_text:
+    selector: '[data-testid="fleet-object-paths-notice"]'
+    contains: could not be verified
+- assert_not_visible: '[data-testid="fleet-object-paths-start"]'
+- assert_not_visible: '[data-testid="fleet-object-paths-recipient"]'
+- assert_no_runtime_errors: null
+- open: ${cfg.app.base_url}/?fleetFixture=object-paths&pathsDigest=1
+- click: '[data-testid="home-open-agents"]'
+- click: '[data-testid="fleet-task-item-T-141"]'
+- wait_for: '[data-testid="fleet-object-paths-list"]:enabled'
+- click: '[data-testid="fleet-object-paths-list"]'
+- wait_for: '[data-testid="fleet-db-target"]'
+- select_option:
+    selector: '[data-testid="fleet-db-target"]'
+    value: ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff
+- click: '[data-testid="fleet-object-paths-review"]'
+- assert_text:
+    selector: '[data-testid="fleet-object-paths-notice"]'
+    contains: could not be verified
+- assert_not_visible: '[data-testid="fleet-object-paths-start"]'
+- assert_not_visible: '[data-testid="fleet-object-paths-recipient"]'
+- assert_no_runtime_errors: null
+- open: ${cfg.app.base_url}/?fleetFixture=object-paths&pathsBytes=1
+- click: '[data-testid="home-open-agents"]'
+- click: '[data-testid="fleet-task-item-T-141"]'
+- wait_for: '[data-testid="fleet-object-paths-list"]:enabled'
+- click: '[data-testid="fleet-object-paths-list"]'
+- wait_for: '[data-testid="fleet-db-target"]'
+- select_option:
+    selector: '[data-testid="fleet-db-target"]'
+    value: ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff
+- click: '[data-testid="fleet-object-paths-review"]'
+- assert_text:
+    selector: '[data-testid="fleet-object-paths-notice"]'
+    contains: could not be verified
+- assert_not_visible: '[data-testid="fleet-object-paths-start"]'
+- assert_not_visible: '[data-testid="fleet-object-paths-recipient"]'
+- assert_no_runtime_errors: null
+- open: ${cfg.app.base_url}/?fleetFixture=object-paths&pathsOwner=1
+- click: '[data-testid="home-open-agents"]'
+- click: '[data-testid="fleet-task-item-T-141"]'
+- wait_for: '[data-testid="fleet-object-paths-list"]:enabled'
+- click: '[data-testid="fleet-object-paths-list"]'
+- wait_for: '[data-testid="fleet-db-target"]'
+- select_option:
+    selector: '[data-testid="fleet-db-target"]'
+    value: ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff
+- click: '[data-testid="fleet-object-paths-review"]'
+- assert_text:
+    selector: '[data-testid="fleet-object-paths-notice"]'
+    contains: could not be verified
+- assert_not_visible: '[data-testid="fleet-object-paths-start"]'
+- assert_not_visible: '[data-testid="fleet-object-paths-recipient"]'
+- assert_no_runtime_errors: null
+- open: ${cfg.app.base_url}/?fleetFixture=object-paths&pathsKey=1
+- click: '[data-testid="home-open-agents"]'
+- click: '[data-testid="fleet-task-item-T-141"]'
+- wait_for: '[data-testid="fleet-object-paths-list"]:enabled'
+- click: '[data-testid="fleet-object-paths-list"]'
+- wait_for: '[data-testid="fleet-db-target"]'
+- select_option:
+    selector: '[data-testid="fleet-db-target"]'
+    value: ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff
+- click: '[data-testid="fleet-object-paths-review"]'
+- assert_text:
+    selector: '[data-testid="fleet-object-paths-notice"]'
+    contains: could not be verified
+- assert_not_visible: '[data-testid="fleet-object-paths-start"]'
+- assert_not_visible: '[data-testid="fleet-object-paths-recipient"]'
+- assert_no_runtime_errors: null
+- open: ${cfg.app.base_url}/?fleetFixture=object-paths&pathsRef=1
+- click: '[data-testid="home-open-agents"]'
+- click: '[data-testid="fleet-task-item-T-141"]'
+- wait_for: '[data-testid="fleet-object-paths-list"]:enabled'
+- click: '[data-testid="fleet-object-paths-list"]'
+- wait_for: '[data-testid="fleet-db-target"]'
+- select_option:
+    selector: '[data-testid="fleet-db-target"]'
+    value: ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff
+- click: '[data-testid="fleet-object-paths-review"]'
+- assert_text:
+    selector: '[data-testid="fleet-object-paths-notice"]'
+    contains: could not be verified
+- assert_not_visible: '[data-testid="fleet-object-paths-start"]'
+- assert_not_visible: '[data-testid="fleet-object-paths-recipient"]'
+- assert_no_runtime_errors: null
+- open: ${cfg.app.base_url}/?fleetFixture=object-paths&pathsName=1
+- click: '[data-testid="home-open-agents"]'
+- click: '[data-testid="fleet-task-item-T-141"]'
+- wait_for: '[data-testid="fleet-object-paths-list"]:enabled'
+- click: '[data-testid="fleet-object-paths-list"]'
+- wait_for: '[data-testid="fleet-db-target"]'
+- select_option:
+    selector: '[data-testid="fleet-db-target"]'
+    value: ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff
+- click: '[data-testid="fleet-object-paths-review"]'
+- assert_text:
+    selector: '[data-testid="fleet-object-paths-notice"]'
+    contains: could not be verified
+- assert_not_visible: '[data-testid="fleet-object-paths-start"]'
+- assert_not_visible: '[data-testid="fleet-object-paths-recipient"]'
+- assert_no_runtime_errors: null
+- open: ${cfg.app.base_url}/?fleetFixture=object-paths&pathsSegments=1
+- click: '[data-testid="home-open-agents"]'
+- click: '[data-testid="fleet-task-item-T-141"]'
+- wait_for: '[data-testid="fleet-object-paths-list"]:enabled'
+- click: '[data-testid="fleet-object-paths-list"]'
+- wait_for: '[data-testid="fleet-db-target"]'
+- select_option:
+    selector: '[data-testid="fleet-db-target"]'
+    value: ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff
+- click: '[data-testid="fleet-object-paths-review"]'
+- assert_text:
+    selector: '[data-testid="fleet-object-paths-notice"]'
+    contains: could not be verified
+- assert_not_visible: '[data-testid="fleet-object-paths-start"]'
+- assert_not_visible: '[data-testid="fleet-object-paths-recipient"]'
+- assert_no_runtime_errors: null
+- open: ${cfg.app.base_url}/?fleetFixture=object-paths&pathsKind=1
+- click: '[data-testid="home-open-agents"]'
+- click: '[data-testid="fleet-task-item-T-141"]'
+- wait_for: '[data-testid="fleet-object-paths-list"]:enabled'
+- click: '[data-testid="fleet-object-paths-list"]'
+- wait_for: '[data-testid="fleet-db-target"]'
+- select_option:
+    selector: '[data-testid="fleet-db-target"]'
+    value: ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff
+- click: '[data-testid="fleet-object-paths-review"]'
+- assert_text:
+    selector: '[data-testid="fleet-object-paths-notice"]'
+    contains: could not be verified
+- assert_not_visible: '[data-testid="fleet-object-paths-start"]'
+- assert_not_visible: '[data-testid="fleet-object-paths-recipient"]'
+- assert_no_runtime_errors: null
+- open: ${cfg.app.base_url}/?fleetFixture=object-paths&pathsOrder=1
+- click: '[data-testid="home-open-agents"]'
+- click: '[data-testid="fleet-task-item-T-141"]'
+- wait_for: '[data-testid="fleet-object-paths-list"]:enabled'
+- click: '[data-testid="fleet-object-paths-list"]'
+- wait_for: '[data-testid="fleet-db-target"]'
+- select_option:
+    selector: '[data-testid="fleet-db-target"]'
+    value: ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff
+- click: '[data-testid="fleet-object-paths-review"]'
+- assert_text:
+    selector: '[data-testid="fleet-object-paths-notice"]'
+    contains: could not be verified
+- assert_not_visible: '[data-testid="fleet-object-paths-start"]'
+- assert_not_visible: '[data-testid="fleet-object-paths-recipient"]'
+- assert_no_runtime_errors: null
+- open: ${cfg.app.base_url}/?fleetFixture=object-paths&pathsCount=1
+- click: '[data-testid="home-open-agents"]'
+- click: '[data-testid="fleet-task-item-T-141"]'
+- wait_for: '[data-testid="fleet-object-paths-list"]:enabled'
+- click: '[data-testid="fleet-object-paths-list"]'
+- wait_for: '[data-testid="fleet-db-target"]'
+- select_option:
+    selector: '[data-testid="fleet-db-target"]'
+    value: ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff
+- click: '[data-testid="fleet-object-paths-review"]'
+- assert_text:
+    selector: '[data-testid="fleet-object-paths-notice"]'
+    contains: could not be verified
+- assert_not_visible: '[data-testid="fleet-object-paths-start"]'
+- assert_not_visible: '[data-testid="fleet-object-paths-recipient"]'
+- assert_no_runtime_errors: null
+- open: ${cfg.app.base_url}/?fleetFixture=object-paths&pathsRoute=1
+- click: '[data-testid="home-open-agents"]'
+- click: '[data-testid="fleet-task-item-T-141"]'
+- wait_for: '[data-testid="fleet-object-paths-list"]:enabled'
+- click: '[data-testid="fleet-object-paths-list"]'
+- wait_for: '[data-testid="fleet-db-target"]'
+- select_option:
+    selector: '[data-testid="fleet-db-target"]'
+    value: ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff
+- click: '[data-testid="fleet-object-paths-review"]'
+- assert_text:
+    selector: '[data-testid="fleet-object-paths-notice"]'
+    contains: could not be verified
+- assert_not_visible: '[data-testid="fleet-object-paths-start"]'
+- assert_not_visible: '[data-testid="fleet-object-paths-recipient"]'
+- assert_no_runtime_errors: null
+- open: ${cfg.app.base_url}/?fleetFixture=object-paths&pathsSubscriber=1
+- click: '[data-testid="home-open-agents"]'
+- click: '[data-testid="fleet-task-item-T-141"]'
+- wait_for: '[data-testid="fleet-object-paths-list"]:enabled'
+- click: '[data-testid="fleet-object-paths-list"]'
+- wait_for: '[data-testid="fleet-db-target"]'
+- select_option:
+    selector: '[data-testid="fleet-db-target"]'
+    value: ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff
+- click: '[data-testid="fleet-object-paths-review"]'
+- assert_text:
+    selector: '[data-testid="fleet-object-paths-notice"]'
+    contains: could not be verified
+- assert_not_visible: '[data-testid="fleet-object-paths-start"]'
+- assert_not_visible: '[data-testid="fleet-object-paths-recipient"]'
+- assert_no_runtime_errors: null
+verification:
+  review: reviewed
+  requirements:
+  - id: R1
+    requirement: Check the original bucket and object identity.
+    ui_standard:
+    - UI-BTN-01
+    - UI-BTN-03
+    - UI-BTN-04
+    - UI-CTL-01
+    - UI-FOC-02
+    - UI-I18N-01
+    - UI-KEY-01
+    - UI-A11Y-01
+    - UI-A11Y-02
+    - UI-SEL-01
+    - UI-INP-06
+    - UI-PAT-06
+    actions:
+    - 1
+    - 3
+    - 4
+    - 5
+    - 6
+    - 8
+    - 10
+    - 12
+    - 13
+    - 15
+    - 17
+    - 19
+    - 20
+    - 25
+    - 26
+    - 27
+    - 29
+    - 31
+    - 32
+    - 37
+    - 38
+    - 39
+    - 41
+    - 43
+    - 44
+    - 49
+    - 50
+    - 51
+    - 53
+    - 55
+    - 56
+    - 61
+    - 62
+    - 63
+    - 65
+    - 67
+    - 68
+    - 73
+    - 74
+    - 75
+    - 77
+    - 79
+    - 80
+    - 85
+    - 86
+    - 87
+    - 89
+    - 91
+    - 92
+    checkpoints:
+    - step: 2
+      expectation: The isolated workspace is ready.
+    - step: 7
+      expectation: Set up the disposable Vault.
+    - step: 9
+      expectation: Complete the ordinary setup.
+    - step: 11
+      expectation: The main owner has unlocked this Vault.
+    - step: 14
+      expectation: The object storage task is present.
+    - step: 16
+      expectation: The original task can choose the versioned object after history loads.
+    - step: 18
+      expectation: Choose a registered object.
+    - step: 21
+      expectation: Reject a changed object version.
+    - step: 22
+      expectation: A changed assignment cannot authorize a read.
+    - step: 23
+      expectation: Never transfer the original decision.
+    - step: 24
+      expectation: No runtime error or unhandled late result.
+    - step: 28
+      expectation: The original task can choose the versioned object after history loads.
+    - step: 30
+      expectation: Choose a registered object.
+    - step: 33
+      expectation: Reject a changed ETag.
+    - step: 34
+      expectation: A changed assignment cannot authorize a read.
+    - step: 35
+      expectation: Never transfer the original decision.
+    - step: 36
+      expectation: No runtime error or unhandled late result.
+    - step: 40
+      expectation: The original task can choose the versioned object after history loads.
+    - step: 42
+      expectation: Choose a registered object.
+    - step: 45
+      expectation: Reject a changed content digest.
+    - step: 46
+      expectation: A changed assignment cannot authorize a read.
+    - step: 47
+      expectation: Never transfer the original decision.
+    - step: 48
+      expectation: No runtime error or unhandled late result.
+    - step: 52
+      expectation: The original task can choose the versioned object after history loads.
+    - step: 54
+      expectation: Choose a registered object.
+    - step: 57
+      expectation: Reject a changed length.
+    - step: 58
+      expectation: A changed assignment cannot authorize a read.
+    - step: 59
+      expectation: Never transfer the original decision.
+    - step: 60
+      expectation: No runtime error or unhandled late result.
+    - step: 64
+      expectation: The original task can choose the versioned object after history loads.
+    - step: 66
+      expectation: Choose a registered object.
+    - step: 69
+      expectation: Reject a changed bucket owner.
+    - step: 70
+      expectation: A changed assignment cannot authorize a read.
+    - step: 71
+      expectation: Never transfer the original decision.
+    - step: 72
+      expectation: No runtime error or unhandled late result.
+    - step: 76
+      expectation: The original task can choose the versioned object after history loads.
+    - step: 78
+      expectation: Choose a registered object.
+    - step: 81
+      expectation: Reject a changed object key.
+    - step: 82
+      expectation: A changed assignment cannot authorize a read.
+    - step: 83
+      expectation: Never transfer the original decision.
+    - step: 84
+      expectation: No runtime error or unhandled late result.
+    - step: 88
+      expectation: The original task can choose the versioned object after history loads.
+    - step: 90
+      expectation: Choose a registered object.
+    - step: 93
+      expectation: Reject a changed target fingerprint.
+    - step: 94
+      expectation: A changed assignment cannot authorize a read.
+    - step: 95
+      expectation: Never transfer the original decision.
+    - step: 96
+      expectation: No runtime error or unhandled late result.
+    results:
+    - 2
+    - 7
+    - 9
+    - 11
+    - 14
+    - 16
+    - 18
+    - 21
+    - 22
+    - 23
+    - 24
+    - 28
+    - 30
+    - 33
+    - 34
+    - 35
+    - 36
+    - 40
+    - 42
+    - 45
+    - 46
+    - 47
+    - 48
+    - 52
+    - 54
+    - 57
+    - 58
+    - 59
+    - 60
+    - 64
+    - 66
+    - 69
+    - 70
+    - 71
+    - 72
+    - 76
+    - 78
+    - 81
+    - 82
+    - 83
+    - 84
+    - 88
+    - 90
+    - 93
+    - 94
+    - 95
+    - 96
+  - id: R2
+    requirement: Reject all changes to paths, recipients and routes.
+    ui_standard:
+    - UI-BTN-01
+    - UI-BTN-03
+    - UI-BTN-04
+    - UI-CTL-01
+    - UI-FOC-02
+    - UI-I18N-01
+    - UI-KEY-01
+    - UI-A11Y-01
+    - UI-A11Y-02
+    - UI-SEL-01
+    - UI-INP-06
+    - UI-PAT-06
+    actions:
+    - 97
+    - 98
+    - 99
+    - 101
+    - 103
+    - 104
+    - 109
+    - 110
+    - 111
+    - 113
+    - 115
+    - 116
+    - 121
+    - 122
+    - 123
+    - 125
+    - 127
+    - 128
+    - 133
+    - 134
+    - 135
+    - 137
+    - 139
+    - 140
+    - 145
+    - 146
+    - 147
+    - 149
+    - 151
+    - 152
+    - 157
+    - 158
+    - 159
+    - 161
+    - 163
+    - 164
+    - 169
+    - 170
+    - 171
+    - 173
+    - 175
+    - 176
+    checkpoints:
+    - step: 100
+      expectation: The original task can choose the versioned object after history loads.
+    - step: 102
+      expectation: Choose a registered object.
+    - step: 105
+      expectation: Reject a changed public alias.
+    - step: 106
+      expectation: A changed assignment cannot authorize a read.
+    - step: 107
+      expectation: Never transfer the original decision.
+    - step: 108
+      expectation: No runtime error or unhandled late result.
+    - step: 112
+      expectation: The original task can choose the versioned object after history loads.
+    - step: 114
+      expectation: Choose a registered object.
+    - step: 117
+      expectation: Reject a changed source path.
+    - step: 118
+      expectation: A changed assignment cannot authorize a read.
+    - step: 119
+      expectation: Never transfer the original decision.
+    - step: 120
+      expectation: No runtime error or unhandled late result.
+    - step: 124
+      expectation: The original task can choose the versioned object after history loads.
+    - step: 126
+      expectation: Choose a registered object.
+    - step: 129
+      expectation: Reject a changed value type.
+    - step: 130
+      expectation: A changed assignment cannot authorize a read.
+    - step: 131
+      expectation: Never transfer the original decision.
+    - step: 132
+      expectation: No runtime error or unhandled late result.
+    - step: 136
+      expectation: The original task can choose the versioned object after history loads.
+    - step: 138
+      expectation: Choose a registered object.
+    - step: 141
+      expectation: Reject a changed order of values.
+    - step: 142
+      expectation: A changed assignment cannot authorize a read.
+    - step: 143
+      expectation: Never transfer the original decision.
+    - step: 144
+      expectation: No runtime error or unhandled late result.
+    - step: 148
+      expectation: The original task can choose the versioned object after history loads.
+    - step: 150
+      expectation: Choose a registered object.
+    - step: 153
+      expectation: Reject a changed number of selected leaves.
+    - step: 154
+      expectation: A changed assignment cannot authorize a read.
+    - step: 155
+      expectation: Never transfer the original decision.
+    - step: 156
+      expectation: No runtime error or unhandled late result.
+    - step: 160
+      expectation: The original task can choose the versioned object after history loads.
+    - step: 162
+      expectation: Choose a registered object.
+    - step: 165
+      expectation: Reject a changed network route.
+    - step: 166
+      expectation: A changed assignment cannot authorize a read.
+    - step: 167
+      expectation: Never transfer the original decision.
+    - step: 168
+      expectation: No runtime error or unhandled late result.
+    - step: 172
+      expectation: The original task can choose the versioned object after history loads.
+    - step: 174
+      expectation: Choose a registered object.
+    - step: 177
+      expectation: Reject a changed owner subscription.
+    - step: 178
+      expectation: A changed assignment cannot authorize a read.
+    - step: 179
+      expectation: Never transfer the original decision.
+    - step: 180
+      expectation: No runtime error or unhandled late result.
+    results:
+    - 100
+    - 102
+    - 105
+    - 106
+    - 107
+    - 108
+    - 112
+    - 114
+    - 117
+    - 118
+    - 119
+    - 120
+    - 124
+    - 126
+    - 129
+    - 130
+    - 131
+    - 132
+    - 136
+    - 138
+    - 141
+    - 142
+    - 143
+    - 144
+    - 148
+    - 150
+    - 153
+    - 154
+    - 155
+    - 156
+    - 160
+    - 162
+    - 165
+    - 166
+    - 167
+    - 168
+    - 172
+    - 174
+    - 177
+    - 178
+    - 179
+    - 180
+  visual:
+  - check: Review the inline nested values panel and existing plan dialog at both font-size endpoints under both themes
+    method: manual
+    reason: Check Chinese and English, 10 and 18 px, 1 and 16 mappings, four-part paths, long versions, text wrapping, 24
+      px targets, disabled and busy reasons, focus return, Tab, Shift+Tab, Space, Escape and IME. Verify keyboard use with
+      13 or more registered objects. No new dialog or global shortcut.
+  native:
+  - check: Verify the dedicated versioned MinIO fixture in a matching isolated Linux QA package
+    method: external
+    reason: Run orchestration_native_storage_versioned_public_paths_are_atomic_and_single_use with the nine isolated cases
+      in docs-feature/taomni-agent-platform/object-version-values.md. Check original and later versions, ETag drift, exact
+      role, body digest, the whole public tree, denied aliases or arrays, timeout and revocation. Browser data does not prove
+      network, role or clipboard behavior. Require separate AWS and Azure receipts before qualification.
+  - check: Check dispatch identity, one-time pickup, vault suspension, restart, OS input and physical focus
+    method: external
+    reason: Use com.taomni.app.qa, the original Linux Worker and disposable targets. Check exact-version GET and If-Match
+      on direct, settings and feature proxy routes. Reject credentials on redirects, an alternate role, object or version,
+      changed authorization, replacement lease and retries. Only public names and typed values may be released once. Verify
+      cancellation, lost receipts, expiry and no post-restart delivery. Check ordered status-only events preserve the owner.
+      Unsubscribe before and after the read. A new owner cannot use an old review or collect any pending values. Check Windows
+      and macOS refusal, IME, keyboard and window ownership separately. Retain matching SHA, build, case and runner evidence
+      without credentials, object material or version IDs.
+ui_standard:
+- UI-A11Y-01
+- UI-A11Y-02
+- UI-BTN-01
+- UI-BTN-03
+- UI-BTN-04
+- UI-CTL-01
+- UI-FOC-02
+- UI-I18N-01
+- UI-INP-06
+- UI-KEY-01
+- UI-PAT-06
+- UI-SEL-01

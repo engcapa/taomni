@@ -60,6 +60,7 @@ fn project_worker_availability(settings: &mut Value, private_main: bool) {
         ("objectList", workers::OBJECT_LIST),
         ("objectVerify", workers::OBJECT_VERIFY),
         ("objectFields", workers::OBJECT_FIELDS),
+        ("objectPaths", workers::OBJECT_PATHS),
         ("sshHealth", workers::TUNNEL_HEALTH),
         ("sshRevision", workers::REVISION),
         ("sftpVerify", workers::SFTP_VERIFY),

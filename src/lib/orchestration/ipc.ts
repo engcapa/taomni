@@ -193,6 +193,7 @@ export interface OrchestrationSubscriptionSnapshot {
     objectList?: boolean;
     objectSize?: boolean;
     objectFields?: boolean;
+    objectPaths?: boolean;
     objectVerify?: boolean;
     sftpVerify?: boolean;
     sftpText?: boolean;

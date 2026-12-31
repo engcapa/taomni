@@ -2,7 +2,7 @@
 //! The user and the host alone choose the target, field set and credential.
 use super::{OBJECT_FIELDS, Value, operation, size};
 
-fn allowed(name: &str) -> bool {
+pub(super) fn allowed(name: &str) -> bool {
     (1..=32).contains(&name.len())
         && name.as_bytes()[0].is_ascii_lowercase()
         && name

@@ -1,7 +1,7 @@
 import { peerDescription, workspaceAvailable, workspacePeer } from "../../lib/orchestration/acpPeer";
 import { canPlanLocal, debugSeries, debugStep, chat, publicWordTable, workbookDifferences, publicCells, publicProfile, publicProfiles, publicDirectory, documentOutline, followChapter, isNote, localTitles, localActions, type LocalAction } from "../../lib/orchestration/localPlan";
 import {
-  healthAction, canPlanDatabase, databaseAction, databaseActions, databaseOptions, mariaAction, panweiAction, clickhouseAction, starrocksAction, trinoAction, prestoAction, sqlserverAction, oracleAction, pgStatsAction, pgForeignKeyAction, pgIndexesAction, mysqlIndexesAction, mysqlAction, objectAction, sftpReleaseAction, sftpTextAction, objectFieldsAction, objectListAction, redisAction, remoteAction,
+  healthAction, canPlanDatabase, databaseAction, databaseActions, databaseOptions, mariaAction, panweiAction, clickhouseAction, starrocksAction, trinoAction, prestoAction, sqlserverAction, oracleAction, pgStatsAction, pgForeignKeyAction, pgIndexesAction, mysqlIndexesAction, mysqlAction, objectAction, sftpReleaseAction, sftpTextAction, objectFieldsAction, objectPathsAction, objectListAction, redisAction, remoteAction,
   redisKeysAction, redisFlagAction, redisCountersAction, redisHashAction, redisSetAction, hbaseAction, hbaseFlagsAction, type DatabaseAction,
 } from "../../lib/orchestration/databaseSession";
 import { useDelegateDraft } from "./FleetDelegatePlan";
@@ -350,7 +350,8 @@ export function FleetNewRunModal({ onClose, onSubmit, restoredObjective }: Fleet
             {t(databaseOptions[action].plan)}
           </label>)}
         {dbDraft && <p role={database ? "status" : "alert"}>{t(database
-          ? dbDraft.action === objectFieldsAction ? "orchestration.objectFieldsHint"
+          ? dbDraft.action === objectPathsAction ? "orchestration.objectPathsHint"
+            : dbDraft.action === objectFieldsAction ? "orchestration.objectFieldsHint"
             : dbDraft.action === objectListAction ? "orchestration.objectListHint"
             : dbDraft.action === healthAction ? "orchestration.healthHint"
             : dbDraft.action === sftpTextAction ? "orchestration.sftpTextHint"

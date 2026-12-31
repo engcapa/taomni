@@ -1,0 +1,404 @@
+id: TC-AGENT-OBJECT-PATHS-02
+title: Reconcile expiry, interruption and unconfirmed versioned object receipts
+description: Use isolated browser replies to exercise late and lost requests, original cancellation and withdrawal, expiry
+  and consumed receipts. No remote storage requests are made.
+modes:
+- browser
+covers:
+- F-WS-6
+fixtures:
+- reset_db
+tags:
+- p0
+- agents
+- regression
+timeout_sec: 300
+steps:
+- open: ${cfg.app.base_url}/?fleetFixture=object-paths&pathsShort=1
+- wait_for: '[data-testid="welcome-panel"]'
+- click: '[data-testid="language-switcher"]'
+- click: '[data-testid="language-option-en"]'
+- click: '[data-testid="ribbon-settings"]'
+- fill:
+    selector: '[data-testid="settings-search-input"]'
+    value: vault
+- wait_for: '[data-testid="vault-init-button"]'
+- click: '[data-testid="vault-init-button"]'
+- wait_for: '[data-testid="vault-setup-dialog"]'
+- vault_first_run: qa-agent-262
+- wait_for: '[data-testid="vault-lock-button"]'
+- click: '[data-testid="nav-mode-home"]'
+- click: '[data-testid="home-open-agents"]'
+- wait_for: '[data-testid="fleet-task-item-T-141"]'
+- click: '[data-testid="fleet-task-item-T-141"]'
+- wait_for: '[data-testid="fleet-object-paths-list"]:enabled'
+- click: '[data-testid="fleet-object-paths-list"]'
+- wait_for: '[data-testid="fleet-db-target"]'
+- select_option:
+    selector: '[data-testid="fleet-db-target"]'
+    value: ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff
+- click: '[data-testid="fleet-object-paths-review"]'
+- wait_for: '[data-testid="fleet-object-paths-recipient"]'
+- wait_for: '[data-testid="fleet-object-paths-notice"]'
+- assert_text:
+    selector: '[data-testid="fleet-object-paths-notice"]'
+    contains: review expired
+- assert_not_visible: '[data-testid="fleet-object-paths-start"]'
+- open: ${cfg.app.base_url}/?fleetFixture=object-paths&pathsDelay=1
+- click: '[data-testid="home-open-agents"]'
+- click: '[data-testid="fleet-task-item-T-141"]'
+- wait_for: '[data-testid="fleet-object-paths-list"]:enabled'
+- click: '[data-testid="fleet-object-paths-list"]'
+- wait_for: '[data-testid="fleet-db-target"]'
+- select_option:
+    selector: '[data-testid="fleet-db-target"]'
+    value: ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff
+- click: '[data-testid="fleet-object-paths-review"]'
+- assert_disabled: '[data-testid="fleet-object-paths-review"]'
+- click: '[data-testid="fleet-object-paths-dismiss"]'
+- assert_text:
+    selector: '[data-testid="fleet-object-paths-notice"]'
+    contains: No object was requested
+- assert_not_visible: '[data-testid="fleet-object-paths-start"]'
+- assert_no_runtime_errors: null
+- open: ${cfg.app.base_url}/?fleetFixture=object-paths&pathsLost=1&pathsReading=1
+- click: '[data-testid="home-open-agents"]'
+- click: '[data-testid="fleet-task-item-T-141"]'
+- wait_for: '[data-testid="fleet-object-paths-list"]:enabled'
+- click: '[data-testid="fleet-object-paths-list"]'
+- wait_for: '[data-testid="fleet-db-target"]'
+- select_option:
+    selector: '[data-testid="fleet-db-target"]'
+    value: ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff
+- click: '[data-testid="fleet-object-paths-review"]'
+- wait_for: '[data-testid="fleet-object-paths-recipient"]'
+- press:
+    selector: '[data-testid="fleet-object-paths-role"]'
+    key: Space
+- press:
+    selector: '[data-testid="fleet-object-paths-projection"]'
+    key: Space
+- click: '[data-testid="fleet-object-paths-member"]'
+- click: '[data-testid="fleet-object-paths-next"]'
+- press:
+    selector: '[data-testid="fleet-object-paths-member"]'
+    key: Space
+- click: '[data-testid="fleet-object-paths-start"]'
+- assert_text:
+    selector: '[data-testid="fleet-object-paths-notice"]'
+    contains: outcome is unknown
+- assert_disabled: '[data-testid="fleet-object-paths-list"]'
+- click: '[data-testid="fleet-object-paths-refresh"]'
+- wait_for: '[data-testid="fleet-object-paths-list"]:enabled'
+- assert_text:
+    selector: '[data-testid="fleet-object-paths-history"]'
+    contains: No values were released
+- click: '[data-testid="fleet-task-item-T-142"]'
+- wait_for: '[data-testid="fleet-object-paths-cancel"]:enabled'
+- assert_text:
+    selector: '[data-testid="fleet-object-paths-cancel"]'
+    contains: Cancel read
+- click: '[data-testid="fleet-object-paths-cancel"]'
+- assert_text:
+    selector: '[data-testid="fleet-object-paths-history"]'
+    contains: No values were released
+- assert_not_visible: '[data-testid="fleet-object-paths-cancel"]'
+- assert_no_runtime_errors: null
+- open: ${cfg.app.base_url}/?fleetFixture=object-paths&pathsHistory=1&pathsCancelLost=1
+- click: '[data-testid="home-open-agents"]'
+- click: '[data-testid="fleet-task-item-T-141"]'
+- assert_text:
+    selector: '[data-testid="fleet-object-paths-notice"]'
+    contains: History is unavailable
+- assert_disabled: '[data-testid="fleet-object-paths-list"]'
+- click: '[data-testid="fleet-object-paths-refresh"]'
+- wait_for: '[data-testid="fleet-object-paths-list"]:enabled'
+- click: '[data-testid="fleet-task-item-T-142"]'
+- assert_text:
+    selector: '[data-testid="fleet-object-paths-notice"]'
+    contains: History is unavailable
+- click: '[data-testid="fleet-object-paths-refresh"]'
+- wait_for: '[data-testid="fleet-object-paths-cancel"]:enabled'
+- click: '[data-testid="fleet-object-paths-cancel"]'
+- assert_text:
+    selector: '[data-testid="fleet-object-paths-notice"]'
+    contains: outcome is unknown
+- assert_not_visible: '[data-testid="fleet-object-paths-cancel"]'
+- click: '[data-testid="fleet-object-paths-refresh"]'
+- assert_text:
+    selector: '[data-testid="fleet-object-paths-history"]'
+    contains: Access ended before release
+- open: ${cfg.app.base_url}/?fleetFixture=object-paths&pathsConsumed=1
+- click: '[data-testid="home-open-agents"]'
+- click: '[data-testid="fleet-task-item-T-142"]'
+- assert_text:
+    selector: '[data-testid="fleet-object-paths-history"]'
+    contains: Delivery to the worker is unconfirmed
+- assert_not_visible: '[data-testid="fleet-object-paths-cancel"]'
+- assert_no_runtime_errors: null
+verification:
+  review: reviewed
+  requirements:
+  - id: R1
+    requirement: Prevent a late reply or expired review from opening a connection.
+    ui_standard:
+    - UI-BTN-01
+    - UI-BTN-03
+    - UI-BTN-04
+    - UI-CTL-01
+    - UI-FOC-02
+    - UI-I18N-01
+    - UI-KEY-01
+    - UI-A11Y-01
+    - UI-A11Y-02
+    - UI-SEL-01
+    - UI-INP-06
+    - UI-PAT-06
+    actions:
+    - 1
+    - 3
+    - 4
+    - 5
+    - 6
+    - 8
+    - 10
+    - 12
+    - 13
+    - 15
+    - 17
+    - 19
+    - 20
+    - 25
+    - 26
+    - 27
+    - 29
+    - 31
+    - 32
+    - 34
+    checkpoints:
+    - step: 2
+      expectation: The isolated workspace is ready.
+    - step: 7
+      expectation: Set up the disposable Vault.
+    - step: 9
+      expectation: Complete the ordinary setup.
+    - step: 11
+      expectation: The main owner has unlocked this Vault.
+    - step: 14
+      expectation: The object storage task is present.
+    - step: 16
+      expectation: The original task can choose the versioned object after history loads.
+    - step: 18
+      expectation: Choose a registered object.
+    - step: 21
+      expectation: Verify the intended recipient before opening storage.
+    - step: 22
+      expectation: Expiry clears the review automatically.
+    - step: 23
+      expectation: Report the expired consent.
+    - step: 24
+      expectation: No obsolete authorization remains.
+    - step: 28
+      expectation: The original task can choose the versioned object after history loads.
+    - step: 30
+      expectation: Choose a registered object.
+    - step: 33
+      expectation: Suppress overlapping requests.
+    - step: 35
+      expectation: Discard the pending choice.
+    - step: 36
+      expectation: A late response cannot enable a release.
+    - step: 37
+      expectation: No runtime error or unhandled late result.
+    results:
+    - 2
+    - 7
+    - 9
+    - 11
+    - 14
+    - 16
+    - 18
+    - 21
+    - 22
+    - 23
+    - 24
+    - 28
+    - 30
+    - 33
+    - 35
+    - 36
+    - 37
+  - id: R2
+    requirement: Reconcile a missing start receipt before any further action. Keep stopped reads distinct from withdrawals.
+    ui_standard:
+    - UI-BTN-01
+    - UI-BTN-03
+    - UI-BTN-04
+    - UI-CTL-01
+    - UI-FOC-02
+    - UI-I18N-01
+    - UI-KEY-01
+    - UI-A11Y-01
+    - UI-A11Y-02
+    - UI-SEL-01
+    - UI-INP-06
+    - UI-CHK-01
+    - UI-CHK-02
+    - UI-CHK-03
+    - UI-CHK-05
+    actions:
+    - 38
+    - 39
+    - 40
+    - 42
+    - 44
+    - 45
+    - 47
+    - 48
+    - 49
+    - 50
+    - 51
+    - 52
+    - 55
+    - 58
+    - 61
+    checkpoints:
+    - step: 41
+      expectation: The original task can choose the versioned object after history loads.
+    - step: 43
+      expectation: Choose a registered object.
+    - step: 46
+      expectation: Verify the intended recipient before opening storage.
+    - step: 53
+      expectation: The outcome is unknown.
+    - step: 54
+      expectation: Read back history before acting.
+    - step: 56
+      expectation: Only an explicit refresh can reconcile the missing receipt.
+    - step: 57
+      expectation: The outcome remains distinct from delivery.
+    - step: 59
+      expectation: Locate the other live request.
+    - step: 60
+      expectation: Cancel only the in-flight request.
+    - step: 62
+      expectation: Do not claim that service cancellation was confirmed.
+    - step: 63
+      expectation: Do not repeat an uncertain cancellation.
+    - step: 64
+      expectation: No runtime error or unhandled late result.
+    results:
+    - 41
+    - 43
+    - 46
+    - 53
+    - 54
+    - 56
+    - 57
+    - 59
+    - 60
+    - 62
+    - 63
+    - 64
+  - id: R3
+    requirement: Handle missing history and a lost withdrawal response. A spent grant cannot be replayed.
+    ui_standard:
+    - UI-BTN-01
+    - UI-BTN-03
+    - UI-BTN-04
+    - UI-CTL-01
+    - UI-FOC-02
+    - UI-I18N-01
+    - UI-KEY-01
+    - UI-A11Y-01
+    - UI-A11Y-02
+    - UI-SEL-01
+    - UI-INP-06
+    - UI-A11Y-03
+    actions:
+    - 65
+    - 66
+    - 67
+    - 70
+    - 72
+    - 74
+    - 76
+    - 79
+    - 81
+    - 82
+    - 83
+    checkpoints:
+    - step: 68
+      expectation: Readback failure is visible.
+    - step: 69
+      expectation: No new read while status is unknown.
+    - step: 71
+      expectation: Authoritative status recovered.
+    - step: 73
+      expectation: Another task has a separate status history.
+    - step: 75
+      expectation: Recheck the active receipt.
+    - step: 77
+      expectation: The withdrawal may have completed.
+    - step: 78
+      expectation: Suppress unverified repetition.
+    - step: 80
+      expectation: Only a fresh status proves revocation.
+    - step: 84
+      expectation: A spent result is not proof of delivery.
+    - step: 85
+      expectation: Never withdraw or collect a consumed result.
+    - step: 86
+      expectation: No runtime error or unhandled late result.
+    results:
+    - 68
+    - 69
+    - 71
+    - 73
+    - 75
+    - 77
+    - 78
+    - 80
+    - 84
+    - 85
+    - 86
+  visual:
+  - check: Review the inline nested values panel and existing plan dialog at both font-size endpoints under both themes
+    method: manual
+    reason: Check Chinese and English, 10 and 18 px, 1 and 16 mappings, four-part paths, long versions, text wrapping, 24
+      px targets, disabled and busy reasons, focus return, Tab, Shift+Tab, Space, Escape and IME. Verify keyboard use with
+      13 or more registered objects. No new dialog or global shortcut.
+  native:
+  - check: Verify the dedicated versioned MinIO fixture in a matching isolated Linux QA package
+    method: external
+    reason: Run orchestration_native_storage_versioned_public_paths_are_atomic_and_single_use with the nine isolated cases
+      in docs-feature/taomni-agent-platform/object-version-values.md. Check original and later versions, ETag drift, exact
+      role, body digest, the whole public tree, denied aliases or arrays, timeout and revocation. Browser data does not prove
+      network, role or clipboard behavior. Require separate AWS and Azure receipts before qualification.
+  - check: Check dispatch identity, one-time pickup, vault suspension, restart, OS input and physical focus
+    method: external
+    reason: Use com.taomni.app.qa, the original Linux Worker and disposable targets. Check exact-version GET and If-Match
+      on direct, settings and feature proxy routes. Reject credentials on redirects, an alternate role, object or version,
+      changed authorization, replacement lease and retries. Only public names and typed values may be released once. Verify
+      cancellation, lost receipts, expiry and no post-restart delivery. Check ordered status-only events preserve the owner.
+      Unsubscribe before and after the read. A new owner cannot use an old review or collect any pending values. Check Windows
+      and macOS refusal, IME, keyboard and window ownership separately. Retain matching SHA, build, case and runner evidence
+      without credentials, object material or version IDs.
+ui_standard:
+- UI-A11Y-01
+- UI-A11Y-02
+- UI-A11Y-03
+- UI-BTN-01
+- UI-BTN-03
+- UI-BTN-04
+- UI-CHK-01
+- UI-CHK-02
+- UI-CHK-03
+- UI-CHK-05
+- UI-CTL-01
+- UI-FOC-02
+- UI-I18N-01
+- UI-INP-06
+- UI-KEY-01
+- UI-PAT-06
+- UI-SEL-01

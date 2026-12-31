@@ -82,7 +82,7 @@ function SelectionPicker({ picker, label, view, children }: {
 type Controls = Record<"panel" | "list" | "refresh" | "cancel" | "notice" | "recipient" | "role"
   | "projection" | "start" | "dismiss" | "review" | "history", string>;
 type Labels = Record<"title" | "hint" | "route" | "release" | "recipient" | "role" | "projection"
-  | "both" | "dismiss", string>;
+  | "both" | "dismiss", string> & { list?: string };
 
 export function CatalogReviewPanel({ task, readOnly, runnable, view, identity, ids, labels, notices, states, enrollment }: {
   task: SelectionProps["task"];
@@ -111,7 +111,7 @@ export function CatalogReviewPanel({ task, readOnly, runnable, view, identity, i
       <Button ref={refresh} data-testid={ids.refresh} disabled={!!busy || opening}
         busy={busy === "refresh"} onClick={() => void act("refresh")}>{t("orchestration.dbRefresh")}</Button>
       <Button ref={list} data-testid={ids.list} disabled={locked || opening || !history || !!live}
-        busy={busy === "list"} onClick={() => void act("list")}>{t("orchestration.dbList")}</Button>
+        busy={busy === "list"} onClick={() => void act("list")}>{t(labels.list ?? "orchestration.dbList")}</Button>
       {live && live.state !== "cancelling" && <Button data-testid={ids.cancel}
         disabled={!!busy || readOnly} busy={busy === "cancel"} onClick={() => void act("cancel")}>
         {t(live.state === "ready" ? "orchestration.dbWithdraw" : "orchestration.dbStop")}

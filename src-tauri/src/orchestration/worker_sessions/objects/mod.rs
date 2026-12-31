@@ -9,6 +9,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
 mod fields;
+pub(super) mod paths;
 pub(super) use fields::Fields;
 mod listing;
 #[cfg(target_os = "linux")]
@@ -76,6 +77,12 @@ pub(super) struct Pin {
         deserialize_with = "fields::explicit"
     )]
     fields: Option<Vec<fields::Column>>,
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "paths::explicit"
+    )]
+    paths: Option<paths::Set>,
 }
 
 fn digest(s: &str) -> bool {
@@ -105,7 +112,9 @@ fn blank(options: &Value, fields: &[&str]) -> bool {
 
 impl Pin {
     pub(super) fn scope(&self) -> Scope {
-        if self.list.is_some() {
+        if self.paths.is_some() {
+            Scope::ObjectPaths
+        } else if self.list.is_some() {
             Scope::ObjectList
         } else if self.fields.is_some() {
             Scope::ObjectFields
@@ -143,6 +152,7 @@ impl Pin {
             || !label(&self.bucket)
             || self.bucket.starts_with("xn--")
             || (self.fields.is_some() && !fields::valid(self))
+            || (self.paths.is_some() && !paths::valid(self))
             || !self.prefix.ends_with('/')
             || !match (&self.key, &self.list) {
                 (Some(key), None) => {
