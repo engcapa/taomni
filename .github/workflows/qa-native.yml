@@ -33,7 +33,7 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - {os: ubuntu-24.04, sdk: linux64}
+          - {os: ubuntu-22.04, sdk: linux64}
           - {os: macos-26, sdk: macosarm64}
           - {os: macos-15-intel, sdk: macosx64}
     steps:
@@ -46,7 +46,8 @@ jobs:
       - if: runner.os == 'Linux'
         run: |
           sudo apt-get update
-          sudo apt-get install -y libx11-dev libegl-dev libgl-dev bubblewrap libnss3 libasound2t64 libgtk-3-0t64
+          sudo apt-get install -y libx11-dev libegl-dev libgl-dev bubblewrap libnss3 libasound2 libgtk-3-0 g++-12
+          echo "CXX=g++-12" >> "$GITHUB_ENV"
       - name: Check pipes, verify SDK and link the isolated QA surface
         env:
           QA_BLANK: ${{ inputs.browser_posix_blank && !inputs.browser_posix_build && '1' || '0' }}

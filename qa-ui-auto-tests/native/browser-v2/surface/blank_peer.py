@@ -92,7 +92,8 @@ def cleanup(child):
 
 def observe(binary, root, version, report):
     require(not list(root.iterdir()) and root.stat().st_mode & 0o777 == 0o700, "dirty profile")
-    with socket.socketpair() as (controller, peer):
+    controller, peer = socket.socketpair()
+    with controller, peer:
         env = {"PATH": "/usr/bin:/bin", "HOME": str(root), "TMPDIR": str(root),
                "TAOMNI_CEF_QA_CHANNEL": str(peer.fileno())}
         child = subprocess.Popen([binary], cwd=root, env=env, start_new_session=True,

@@ -4,11 +4,18 @@ from tempfile import TemporaryDirectory
 import unittest
 from unittest.mock import Mock, patch
 
-from blank_peer import handshake
+from blank_peer import handshake, observe
 from hosted_blank import manifest, sign
 
 
 class BlankTests(unittest.TestCase):
+    @unittest.skipUnless(hasattr(__import__("os"), "getuid"), "POSIX runner")
+    def test_failed_exec_closes_both_endpoints(self):
+        with TemporaryDirectory() as scratch:
+            root = Path(scratch)
+            with patch("blank_peer.subprocess.Popen", side_effect=FileNotFoundError), self.assertRaises(FileNotFoundError):
+                observe(root / "missing", root, "v", {})
+
     def setUp(self):
         tmp = TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
