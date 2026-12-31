@@ -5,6 +5,7 @@ type Reentry = { accountAlias: string; leftStepsBack: number };
 type PastReturn = Reentry & { latestExit?: number };
 type Membership = Dates & { before: number; after: number; rejoined?: Reentry[]; pastReturns?: PastReturn[] };
 export type ReductionPoint = Dates & { stepsBack: number; periods?: Membership[] };
+export const maxAbsentPeriods = 8;
 export type ReturnDepth = {
   reductions?: number; reviewedPeriods?: number; rejoinedPeriods?: number; repeatedPeriods?: number; absentPeriods?: number;
 };
@@ -19,7 +20,7 @@ export function validDepth(selection: ReturnDepth & { readmitGroup?: true }, act
   if (absent) {
     const depth = selection.absentPeriods;
     return selection.readmitGroup === true && Number.isInteger(active) && active >= 1 && active <= 6
-      && typeof depth === "number" && Number.isInteger(depth) && depth >= 3 && depth <= 6;
+      && typeof depth === "number" && Number.isInteger(depth) && depth >= 3 && depth <= maxAbsentPeriods;
   }
   if (!strict && !window && !rejoined && !repeated) return true;
   if ((rejoined || repeated) && (active < 2 || active > 5)) return false;

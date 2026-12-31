@@ -24,8 +24,8 @@ type Rows = { original: { reduction: { stepsBack: number; periods: {
   pastReturns: { accountAlias: string; leftStepsBack: number; latestExit?: number }[];
 }[] } } }[];
 
-async function open(single = false) {
-  await entry("restricted&paidLimit=1&continuation=group&returnPayer=all&absentReturn=" + (single ? "single" : "1"));
+async function open(single = false, extended = false) {
+  await entry("restricted&paidLimit=1&continuation=group&returnPayer=all&absentReturn=" + (extended ? "extended" : single ? "single" : "1"));
   click("limited-recheck");
   await ready("limited-original-group");
   click("limited-open");
@@ -150,6 +150,28 @@ it.each(["exit", "pair", "unknown member", "inconsistent copy"])(
   },
 );
 
+it("keeps all eight periods visible after narrowing and revokes the review on lock", async () => {
+  await open(false, true);
+  edit("return-depth", "7");
+  expect(el("limited-review")).toBeEnabled();
+  edit("return-depth", "8");
+  click("limited-review");
+  const series = await ready("return-series");
+  expect(calls()[0]).toMatchObject({ type: "readmitGroup", previousAccounts: 2, absentPeriods: 8 });
+  expect(series).toHaveTextContent("Reviewed 8 renewals");
+  expect(series).toHaveTextContent("earlier exit at renewal 6, latest exit at renewal 4, still absent");
+  expect(series).toHaveTextContent("earlier exit at renewal 8, currently contributing");
+  click("limited-member-1");
+  click("omit-return-1");
+  click("check-returns");
+  expect(await ready("omitted-returns")).toHaveTextContent(paid);
+  expect(el("limited-member-1")).not.toBeChecked();
+  expect(el("return-series")).toHaveTextContent("earlier exit at renewal 8, latest exit at renewal 4, still absent");
+  await act(async () => { vault.setState({ state: "locked", requiresUnlock: true }); });
+  absent("return-series");
+  expect(writes()).toHaveLength(0);
+});
+
 it("requires a fresh depth for each review mode and explains the distinct exits in Chinese", async () => {
   await open();
   click("return-absent");
@@ -163,7 +185,7 @@ it("requires a fresh depth for each review mode and explains the distinct exits 
   click("return-absent");
   act(() => setLocale("zh-CN"));
   expect(el("return-depth")).toHaveValue("");
-  for (const invalid of ["2", "05", "7", "3.5", "-5"]) {
+  for (const invalid of ["2", "05", "9", "3.5", "-5"]) {
     edit("return-depth", invalid);
     expect(el("limited-review")).toBeDisabled();
     expect(el("return-depth")).toHaveAttribute("aria-invalid", "true");

@@ -25,11 +25,11 @@ function valid(points: ReductionPoint[]) {
   return validReturnHistory(mode, 800, active.length, points, active, missing);
 }
 
-it("requires a distinct 3 to 6 renewal decision and never infers it from an older mode", () => {
-  for (const n of [3, 4, 5, 6]) {
+it("requires a distinct 3 to 8 renewal decision and never infers it from an older mode", () => {
+  for (const n of [3, 4, 5, 6, 7, 8]) {
     for (const current of [1, 2, 6]) expect(validDepth({ ...mode, absentPeriods: n }, current)).toBe(true);
   }
-  for (const n of [0, 2, 3.5, 7, Infinity, NaN]) expect(validDepth({ ...mode, absentPeriods: n }, 1)).toBe(false);
+  for (const n of [0, 2, 3.5, 9, Infinity, NaN]) expect(validDepth({ ...mode, absentPeriods: n }, 1)).toBe(false);
   for (const current of [0, 7, 1.2]) expect(validDepth(mode, current)).toBe(false);
   expect(validDepth({ absentPeriods: 4 }, 1)).toBe(false);
   for (const extra of [{ reductions: 3 }, { repeatedPeriods: 5 }, { reviewedPeriods: 5 }, { rejoinedPeriods: 5 }]) {
@@ -37,6 +37,34 @@ it("requires a distinct 3 to 6 renewal decision and never infers it from an olde
     expect(validReturnHistory(extra, 800, 2, [point(1), point(5)], active, missing)).toBe(false);
   }
   expect(depthFields(mode)).toEqual({ absentPeriods: 5 });
+});
+
+it.each([7, 8])("binds an extended %i-renewal history to all members", (depth) => {
+  for (const key of ["repeatedPeriods", "rejoinedPeriods", "reviewedPeriods", "reductions"]) {
+    expect(validDepth({ readmitGroup: true, [key]: depth }, 2)).toBe(false);
+  }
+  const offset = depth - 5;
+  const rows = [point(1), point(5)];
+  for (const row of rows) {
+    row.stepsBack += offset;
+    for (const step of row.periods!) {
+      for (const entry of step.pastReturns ?? []) {
+        entry.leftStepsBack += offset;
+        if (entry.latestExit !== undefined) entry.latestExit += offset;
+      }
+    }
+    for (let i = 0; i < offset; i++) {
+      const closedAtMs = 800 + 100 * i;
+      row.periods!.unshift({ closedAtMs, approvedAtMs: closedAtMs + 1, before: 2, after: 2 });
+    }
+  }
+  const check = () => validReturnHistory({ absentPeriods: depth }, 1100, 2, rows, active, missing);
+  expect(check()).toBe(true);
+  rows[1].periods![0].closedAtMs--;
+  expect(check()).toBe(false);
+  rows[1].periods![0].closedAtMs++;
+  for (const row of rows) row.periods![depth - 2].pastReturns![0].leftStepsBack++;
+  expect(check()).toBe(false);
 });
 
 it("matches both absences of the same candidate separately from an active return", () => {

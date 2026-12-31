@@ -258,7 +258,7 @@ export function restrictedFixture(op: Record<string, unknown>, run: Budget, acco
   const returnPayer = op.type === "readmitGroup" ? "all"
     : op.type === "readmitInactive" ? "paid" : op.type === "readmitUnused" ? "unused" : undefined;
   const query = new URLSearchParams(location.search);
-  if (Object.hasOwn(op, "absentPeriods") && (returnPayer !== "all" || op.absentPeriods !== 5
+  if (Object.hasOwn(op, "absentPeriods") && (returnPayer !== "all" || op.absentPeriods !== (query.get("absentReturn") === "extended" ? 8 : 5)
     || ["reductions", "reviewedPeriods", "rejoinedPeriods", "repeatedPeriods"].some((key) => Object.hasOwn(op, key))
     || op.previousAccounts !== 2 || !query.has("absentReturn"))) throw new Error();
   if (Object.hasOwn(op, "repeatedPeriods") && (returnPayer !== "all" || op.repeatedPeriods !== 5
@@ -300,7 +300,7 @@ export function restrictedFixture(op: Record<string, unknown>, run: Budget, acco
         : !["1".repeat(16), "e".repeat(16)].includes(entries[0])))) throw new Error();
     const selected = subset ? { exitingAccounts: (entries as string[]).slice(),
       ...(extra ? { voluntaryPayers: (extra as string[]).slice() } : {}) } : {};
-    limited = { ...selected, absentHistory: op.absentPeriods === 5,
+    limited = { ...selected, absentHistory: op.absentPeriods === 5 || op.absentPeriods === 8,
       repeatedHistory: op.repeatedPeriods === 5, rejoinedHistory: op.rejoinedPeriods === 2,
       retainedHistory: op.reviewedPeriods === 2, series: op.reductions === 2, returnPayer, group: op.type === "recheckGroup" || subset || mixed()
       || (returnPayer !== undefined && op.previousAccounts === 2), header, terms };
@@ -332,16 +332,23 @@ export function restrictedFixture(op: Record<string, unknown>, run: Budget, acco
     const prior = (step: number, before: number, after: number) => ({
       closedAtMs: Date.UTC(2019, 12 - step, 1), approvedAtMs: Date.UTC(2019, 12 - step, 2), before, after,
     });
-    const leftAgain = (leftStepsBack: number) => ({ accountAlias: "7".repeat(16), leftStepsBack, latestExit: 1 });
+    const offset = query.get("absentReturn") === "extended" ? 3 : 0;
+    const leftAgain = (step: number) => ({
+      accountAlias: "7".repeat(16), leftStepsBack: step + offset, latestExit: 1 + offset,
+    });
     const periods = [
-      prior(1, 3, 2),
-      { ...prior(2, 2, 3), pastReturns: [leftAgain(3)] },
-      prior(3, 3, 2),
-      { ...prior(4, 1, 3), pastReturns: [leftAgain(5), { accountAlias: view.accounts[1].accountAlias, leftStepsBack: 5 }] },
-      prior(5, sole ? 3 : 4, 1),
+      ...Array.from({ length: offset }, (_, i) => prior(i + 1, 2, 2)),
+      prior(1 + offset, 3, 2),
+      { ...prior(2 + offset, 2, 3), pastReturns: [leftAgain(3)] },
+      prior(3 + offset, 3, 2),
+      { ...prior(4 + offset, 1, 3), pastReturns: [
+        leftAgain(5), { accountAlias: view.accounts[1].accountAlias, leftStepsBack: 5 + offset },
+      ] },
+      prior(5 + offset, sole ? 3 : 4, 1),
     ];
-    const { closedAtMs, approvedAtMs } = periods[latest - 1];
-    return { reduction: { stepsBack: latest, closedAtMs, approvedAtMs, periods } };
+    const stepsBack = latest + offset;
+    const { closedAtMs, approvedAtMs } = periods[stepsBack - 1];
+    return { reduction: { stepsBack, closedAtMs, approvedAtMs, periods } };
   };
   const history = repeatedHistory ? { reduction: {
     stepsBack: 5, closedAtMs: Date.UTC(2019, 7, 1), approvedAtMs: Date.UTC(2019, 7, 2),

@@ -160,7 +160,7 @@ impl OriginalFunding {
         };
         let mut returns = Reentries::new(&current, true);
         let mut found = false;
-        for steps_back in 1..=6 {
+        for steps_back in 1..=MAX_ABSENT_PERIODS {
             let (prior, removed, added) = current.predecessor(s, true, true)?;
             for original in returns.observe_charge(added, removed, steps_back, prior.previous)? {
                 if original.key == key || original.scope == scope {
@@ -206,7 +206,8 @@ impl OriginalFunding {
                 count
             }
             Readmission::Absent(count)
-                if (3..=6).contains(&count) && (1..=6).contains(&self.members.len()) =>
+                if (3..=MAX_ABSENT_PERIODS).contains(&count)
+                    && (1..=6).contains(&self.members.len()) =>
             {
                 count
             }

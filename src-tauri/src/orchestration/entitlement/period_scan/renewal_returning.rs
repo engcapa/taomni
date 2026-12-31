@@ -2,7 +2,7 @@
 //! review may omit specific candidates but cannot add or reorder members.
 use super::{Consent, Lease, Member, Result, Retirement, Snapshot, Terms, Value, changed, json};
 use crate::orchestration::{
-    budget_cycles::restricted::{OriginalFunding, Readmission, Returning},
+    budget_cycles::restricted::{MAX_ABSENT_PERIODS, OriginalFunding, Readmission, Returning},
     store::OrchestrationStore,
 };
 use std::collections::BTreeSet;
@@ -26,7 +26,7 @@ impl ReturningGroup {
             Readmission::Single(_) => candidates.len() == 1,
             Readmission::Group => (2..=6).contains(&candidates.len()),
             Readmission::Absent(count) => {
-                (3..=6).contains(&count) && (1..=6).contains(&candidates.len())
+                (3..=MAX_ABSENT_PERIODS).contains(&count) && (1..=6).contains(&candidates.len())
             }
             Readmission::Repeated(count) => {
                 (4..=6).contains(&count) && (2..=5).contains(&candidates.len())

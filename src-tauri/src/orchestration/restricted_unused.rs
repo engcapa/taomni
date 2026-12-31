@@ -3,6 +3,7 @@
 //! never-used route refuses any past payment. The separate history route
 //! verifies every earlier pair against the immutable opening record.
 use super::*;
+use crate::orchestration::budget_cycles::restricted::MAX_ABSENT_PERIODS;
 use crate::orchestration::{billing_identity, budget_store::build_budget_scope_key};
 use rusqlite::params;
 use serde::{Deserialize, Serialize};
@@ -116,9 +117,9 @@ fn present_latest_exit<'de, D: serde::Deserializer<'de>>(
     d: D,
 ) -> std::result::Result<Option<usize>, D::Error> {
     let step = usize::deserialize(d)?;
-    if !(1..=4).contains(&step) {
+    if !(1..=MAX_ABSENT_PERIODS - 2).contains(&step) {
         return Err(serde::de::Error::custom(
-            "invalid last departure in six renewals",
+            "invalid last departure in a renewal history",
         ));
     }
     Ok(Some(step))
@@ -130,7 +131,7 @@ fn present_past_returns<'de, D: serde::Deserializer<'de>>(
     let entries = Vec::<PastReturn>::deserialize(d)?;
     if !(1..=6).contains(&entries.len())
         || entries.iter().any(|e| {
-            !(2..=6).contains(&e.left_steps_back)
+            !(2..=MAX_ABSENT_PERIODS).contains(&e.left_steps_back)
                 || e.latest_exit
                     .is_some_and(|last| last + 1 >= e.left_steps_back)
         })
@@ -159,8 +160,27 @@ fn present_periods<'de, D: serde::Deserializer<'de>>(
     d: D,
 ) -> std::result::Result<Option<Vec<MembershipStep>>, D::Error> {
     let steps = Vec::<MembershipStep>::deserialize(d)?;
-    if !(2..=6).contains(&steps.len()) {
-        return Err(serde::de::Error::custom("expected two to six periods"));
+    if !(2..=MAX_ABSENT_PERIODS).contains(&steps.len()) {
+        return Err(serde::de::Error::custom("invalid number of renewals"));
+    }
+    let mut missing = false;
+    for (index, step) in steps.iter().enumerate() {
+        if let Some(entries) = &step.past_returns {
+            for member in entries {
+                if member.left_steps_back > steps.len()
+                    || member.left_steps_back <= index + 1
+                    || member.latest_exit.is_some_and(|last| last >= index + 1)
+                {
+                    return Err(serde::de::Error::custom("unbound return or departure"));
+                }
+                missing |= member.latest_exit.is_some();
+            }
+        }
+    }
+    // A longer decision is only valid with evidence that at least one
+    // previously reinstated payer is absent at this close.
+    if steps.len() > 6 && (!missing || steps.iter().any(|step| step.rejoined.is_some())) {
+        return Err(serde::de::Error::custom("missing extended absence history"));
     }
     Ok(Some(steps))
 }

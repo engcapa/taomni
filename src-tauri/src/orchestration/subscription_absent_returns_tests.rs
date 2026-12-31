@@ -15,6 +15,8 @@ fn close(f: &mut Joint, at: i64, previous: usize, costs: &[u128], step: Step) {
         500 => "2222222222222222222222222222222222222222222222222222222222222222",
         600 => "3333333333333333333333333333333333333333333333333333333333333333",
         700 => "4444444444444444444444444444444444444444444444444444444444444444",
+        800 => "5555555555555555555555555555555555555555555555555555555555555555",
+        900 => "6666666666666666666666666666666666666666666666666666666666666666",
         _ => unreachable!(),
     };
     let d = &f.d;
@@ -316,6 +318,81 @@ fn r1486_omitting_the_returned_member_keeps_their_history_on_other_candidates() 
     assert_eq!(receipt["budget"]["historicalSettledNano"], "83");
     assert_eq!(receipt["budget"]["limitNano"], "430");
     assert_eq!(receipt["budget"]["restrictedFunding"]["accounts"], 2);
+}
+
+#[test]
+fn r1551_eight_renewals_bind_oldest_history_once_to_the_original_payers() {
+    for depth in [7, 8] {
+        let mut f = idle_twice();
+        close(&mut f, 800, 1, &[10], Step::Paid);
+        if depth == 8 {
+            close(&mut f, 900, 1, &[10], Step::Paid);
+        }
+        let spent = 83 + 10 * (depth as u128 - 6);
+        let remaining = 1000 - spent;
+        let before = status(&f.d);
+        assert!(inspect(&f.d, absent(&f, remaining + 1, 1, depth)).is_err());
+        let op = approve(&f, remaining, 1, depth);
+        let original_payer = original(&op, &f.payers[1]);
+        assert_eq!(original_payer["earlier"]["remainingNano"], "237");
+        let periods = &original_payer["reduction"]["periods"];
+        assert_eq!(periods.as_array().unwrap().len(), depth);
+        assert_eq!(periods[depth - 1]["closedAtMs"], 200);
+        assert_eq!(
+            periods[depth - 3]["pastReturns"][0]["latestExit"],
+            depth - 5
+        );
+        assert_eq!(
+            periods[depth - 3]["pastReturns"][0]["leftStepsBack"],
+            depth - 1
+        );
+        assert_eq!(status(&f.d), before);
+        let receipt = renewal(&f.d, op.clone()).unwrap();
+        assert_eq!(receipt["absentPeriods"], depth);
+        assert_eq!(
+            receipt["budget"]["historicalSettledNano"],
+            spent.to_string()
+        );
+        assert_eq!(receipt["budget"]["limitNano"], remaining.to_string());
+        assert!(renewal(&f.d, op).is_err());
+    }
+}
+
+#[test]
+fn r1552_no_relabelled_or_truncated_history_can_replace_the_eight_reviewed_closes() {
+    let mut f = idle_twice();
+    close(&mut f, 800, 1, &[10], Step::Paid);
+    close(&mut f, 900, 1, &[10], Step::Paid);
+    let before = status(&f.d);
+    for kind in ["date", "truncated", "depth", "current"] {
+        let mut op = approve(&f, 300, 1, 8);
+        let periods = &mut op["consents"][1]["original"]["reduction"]["periods"];
+        match kind {
+            "date" => periods[7]["approvedAtMs"] = json!(202),
+            "truncated" => {
+                periods.as_array_mut().unwrap().pop();
+            }
+            "depth" => op["absentPeriods"] = json!(7),
+            "current" => op["previousAccounts"] = json!(2),
+            _ => unreachable!(),
+        }
+        assert!(renewal(&f.d, op).is_err(), "{kind}");
+        assert_eq!(status(&f.d), before);
+    }
+    let offer = approve(&f, 380, 1, 8);
+    let reduced = subset(&f, &offer, &[f.payers[1].alias()]);
+    assert_eq!(reduced["absentPeriods"], 8);
+    assert_eq!(
+        original(&reduced, &f.payers[1])["reduction"]["periods"]
+            .as_array()
+            .unwrap()
+            .len(),
+        8
+    );
+    assert_eq!(
+        renewal(&f.d, reduced).unwrap()["budget"]["limitNano"],
+        "380"
+    );
 }
 
 #[path = "subscription_absent_rejections_tests.rs"]

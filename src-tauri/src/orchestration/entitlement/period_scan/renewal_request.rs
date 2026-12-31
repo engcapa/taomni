@@ -1,7 +1,7 @@
 //! Typed renewal wire contract. Keep an absent field distinct from an
 //! explicit null, false, or confirmation of a different retirement.
 use super::{Consent, Offer, Previous, Result, Retirement, Terms};
-use crate::orchestration::budget_cycles::restricted::Readmission;
+use crate::orchestration::budget_cycles::restricted::{MAX_ABSENT_PERIODS, Readmission};
 use serde::Deserialize;
 
 #[derive(Deserialize)]
@@ -236,9 +236,9 @@ fn present_absent_periods<'de, D: serde::Deserializer<'de>>(
     d: D,
 ) -> std::result::Result<Option<usize>, D::Error> {
     let count = usize::deserialize(d)?;
-    if !(3..=6).contains(&count) {
+    if !(3..=MAX_ABSENT_PERIODS).contains(&count) {
         return Err(serde::de::Error::custom(
-            "expected three to six renewal approvals",
+            "expected three to eight renewal approvals",
         ));
     }
     Ok(Some(count))
@@ -419,7 +419,9 @@ impl Operation {
                         repeated_periods: None,
                         absent_periods: Some(count),
                         ..
-                    } if (1..=6).contains(previous_accounts) && (3..=6).contains(count) => {
+                    } if (1..=6).contains(previous_accounts)
+                        && (3..=MAX_ABSENT_PERIODS).contains(count) =>
+                    {
                         Readmission::Absent(*count)
                     }
                     Operation::ReadmitInactive { .. } => Readmission::Single(Retirement::Inactive),

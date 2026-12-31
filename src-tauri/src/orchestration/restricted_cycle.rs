@@ -24,6 +24,10 @@ pub(in crate::orchestration) use other_account::other_payer;
 mod predecessor;
 pub(in crate::orchestration) use predecessor::{OriginalFunding, Retirement, Unused};
 
+// Bound the backwards walk and its per-member consent history together.
+// This does not extend any other type of personal renewal authorization.
+pub(in crate::orchestration) const MAX_ABSENT_PERIODS: usize = 8;
+
 /// Reading a series of reductions and reading an interval with unchanged
 /// membership are separate choices. Neither may extend an immediate review.
 #[derive(Clone, Copy, PartialEq, Eq)]

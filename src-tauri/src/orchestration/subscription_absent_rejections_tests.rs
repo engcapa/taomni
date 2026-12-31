@@ -53,7 +53,7 @@ fn r1486_depth_and_nullable_or_malformed_intervals_fail_at_the_wire() {
     for bad in [
         Value::Null,
         json!(2),
-        json!(7),
+        json!(9),
         json!("3"),
         json!(3.1),
         json!(true),
@@ -96,7 +96,13 @@ fn r1486_each_alias_exit_pair_timestamp_and_historical_debit_is_bound() {
         match n {
             0 => periods[2]["pastReturns"][0]["accountAlias"] = json!(f.payers[0].alias()),
             1 => periods[2]["pastReturns"][0]["accountAlias"] = json!(f.payers[3].alias()),
-            2 => periods[2]["pastReturns"][0]["leftStepsBack"] = json!(3),
+            2 => {
+                // A departure in the return step is now rejected at decode.
+                periods[2]["pastReturns"][0]["leftStepsBack"] = json!(3);
+                malformed_renewal(op);
+                assert_eq!(status(&f.d), before);
+                continue;
+            }
             3 => periods[2]["pastReturns"][0]["latestExit"] = json!(2),
             4 => {
                 periods[2]["pastReturns"][0]

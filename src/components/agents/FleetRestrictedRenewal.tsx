@@ -4,6 +4,7 @@ import { useT } from "../../lib/i18n";
 import { describePriorReturns } from "./returnTimeline";
 import { retiringMember, retirementSummary } from "./retiringMembers";
 import { departures, liveSpentEnds, originalPayers, requiredExits, type IndependentEvidence, type IndependentTarget } from "../../lib/orchestration/independentPeriods";
+import { maxAbsentPeriods } from "../../lib/orchestration/returnPeriods";
 import { nanoUsd } from "../../lib/orchestration/nanoUsd";
 import type { PeriodProgress } from "../../lib/orchestration/periodScan";
 import {
@@ -82,9 +83,10 @@ export function FleetRestrictedRenewal({ subset, voluntary, generation, source, 
   const selectionReady = (!subset && !mandatory.length) || (subset && !!evidence.payerHistory
     && exitingAccounts.length > 0 && exitingAccounts.length < evidence.accounts.length && allSelected
     && (allowExtra || !extras.length));
-  const maxReductions = interval !== "strict" ? 6 : 7 - evidence.accounts.length;
+  const maxReductions = absent ? maxAbsentPeriods : interval !== "strict" ? 6 : 7 - evidence.accounts.length;
   const validDepth = (interval === "strict" && !depth)
-    || (readmit === "group" && (absent ? /^[3-6]$/ : repeated ? /^[4-6]$/ : /^[2-6]$/).test(depth) && Number(depth) <= maxReductions);
+    || (readmit === "group" && /^[2-9]$/.test(depth)
+      && Number(depth) >= (absent ? 3 : repeated ? 4 : 2) && Number(depth) <= maxReductions);
   const valid = validDepth && (!readmit || mayReadmit) && selectionReady && !!limitNano && resetAtMs > Date.now() && resetAtMs <= until;
   const deadline = Math.min(until, offer?.expiresAtMs ?? progress?.expiresAtMs ?? Infinity,
     offer?.validUntilMs ?? Infinity, !draft && Number.isSafeInteger(resetAtMs) ? resetAtMs : Infinity);
