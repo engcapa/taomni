@@ -70,7 +70,7 @@ export function sameRun(a: ComparisonRun | undefined, b: ComparisonRun) {
   return !!a && a.runId === b.runId && a.createdAtMs === b.createdAtMs && a.state === b.state;
 }
 
-function sameIndex(a: HistoryIndex, b: HistoryIndex) {
+export function sameIndex(a: HistoryIndex, b: HistoryIndex) {
   return sameHistoryIndex(a, b) && a.state === b.state && a.indexed === b.indexed && a.excluded === b.excluded;
 }
 
@@ -88,7 +88,7 @@ export function validComparisonSelection(request: ComparisonRequest) {
       && time(run.createdAtMs) && (run.state === "active" || run.state === "settled"));
 }
 
-function verifiedId(hit: HistoryHits, id: string, run: ComparisonRun) {
+export function verifiedId(hit: HistoryHits, id: string, run: ComparisonRun) {
   switch (hit.source) {
     case "objective": return id === run.runId;
     case "tasks": return generated(id, "task-");

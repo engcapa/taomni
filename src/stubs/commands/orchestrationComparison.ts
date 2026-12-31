@@ -1,4 +1,6 @@
 // Synthetic browser-only indexes. Real authorizations are exercised in Core.
+import type { SourceCommand } from "../../lib/orchestration/historySourceGroup";
+import { groupedSources, sourceMode, type GroupSession } from "./orchestrationSourceGroup";
 import type { OrchestrationRun, OrchestrationSubscriptionSnapshot, OrchestrationTask } from "../../lib/orchestration/ipc";
 import {
   comparisonRun, sameRun, type ComparisonCommand, type ComparisonView,
@@ -11,7 +13,7 @@ interface State {
   runs: OrchestrationRun[];
   tasks: OrchestrationTask[];
 }
-interface Session {
+interface Session extends GroupSession {
   subscription: string;
   view?: ComparisonView;
   query?: string;
@@ -20,7 +22,7 @@ interface Session {
   injected?: boolean;
 }
 const states = new WeakMap<State, Session>();
-const mode = () => new URLSearchParams(location.search).get("historyCompare");
+const mode = () => new URLSearchParams(location.search).get("historyCompare") ?? sourceMode();
 const reference = (n: number) => "10000000000040008000" + String(n).padStart(12, "0");
 const name = (n: number) => "run-" + reference(n);
 const indexRef = (n: number) => "bcb56337-7523-439a-81bc-" + String(n).padStart(12, "0");
@@ -29,7 +31,8 @@ export function prepareComparisonFixture(state: State) {
   if (!mode() || state.runs.some((r) => r.id === name(1))) return;
   const first = state.runs.find((r) => r.id === "run-billing-1");
   if (!first) return;
-  state.runs = [1, 2, 3, 4, 5, 6].map((n): OrchestrationRun => ({
+  const numbers = sourceMode() === "many" ? Array.from({ length: 18 }, (_, i) => i + 1) : [1, 2, 3, 4, 5, 6];
+  state.runs = numbers.map((n): OrchestrationRun => ({
     ...first,
     id: name(n),
     projectId: n === 5 ? "different-project" : first.projectId,
@@ -44,6 +47,7 @@ export function prepareComparisonFixture(state: State) {
 export function subscribeComparisonFixture(state: State, snapshot: OrchestrationSubscriptionSnapshot) {
   if (!mode()) return;
   snapshot.capabilities = [...(snapshot.capabilities ?? []), "history.compare"];
+  if (sourceMode()) snapshot.capabilities.push("history.sources");
   states.set(state, { subscription: snapshot.subscriptionId });
 }
 
@@ -78,18 +82,27 @@ function stale(): never {
 }
 
 export async function comparisonFixture(state: State, anchor: OrchestrationRun,
-  rows: Map<string, HistoryIndex[]>, command: ComparisonCommand) {
+  rows: Map<string, HistoryIndex[]>, command: ComparisonCommand | SourceCommand) {
   const current = states.get(state);
   const { context, action } = command;
   if (!current || current.subscription !== command.subscriptionId) stale();
   if (action.type === "clear") {
+    if (current.group?.view.context === context) current.group = undefined;
     if (current.view?.context === context) {
       current.view = undefined;
       current.query = undefined;
     }
     return { context, cleared: true };
   }
+  if (action.type === "previewSources" || action.type === "approveSource" || action.type === "checkSources") {
+    if (action.type === "previewSources") {
+      current.view = undefined;
+      current.query = undefined;
+    }
+    return groupedSources(current, state, anchor, rows, context, action);
+  }
   if (action.type === "preview") {
+    current.group = undefined;
     const { projectId, source, runs } = action.selection;
     if (projectId !== anchor.projectId || runs.length < 2 || runs.length > 4 || runs[0].runId !== anchor.id) stale();
     const members = runs.map((run) => {

@@ -18170,6 +18170,62 @@ controls:
   selector: '[data-testid="fleet-budget-history-latest"]'
   kind: interactive
   optional: true
+- id: fleet-sources-toggle
+  selector: '[data-testid="fleet-sources-toggle"]'
+  kind: interactive
+  optional: true
+- id: fleet-sources-panel
+  selector: '[data-testid="fleet-sources-panel"]'
+  kind: display
+  optional: true
+- id: fleet-sources-order
+  selector: '[data-testid="fleet-sources-order"]'
+  kind: display
+  optional: true
+- id: fleet-sources-peer
+  selector: '[data-testid="fleet-sources-peer"]'
+  kind: interactive
+  optional: true
+- id: fleet-sources-source
+  selector: '[data-testid="fleet-sources-source"]'
+  kind: interactive
+  optional: true
+- id: fleet-sources-add
+  selector: '[data-testid="fleet-sources-add"]'
+  kind: interactive
+  optional: true
+- id: fleet-sources-remove
+  selector: '[data-testid="fleet-sources-remove"]'
+  kind: interactive
+  optional: true
+- id: fleet-sources-query
+  selector: '[data-testid="fleet-sources-query"]'
+  kind: interactive
+  optional: true
+- id: fleet-sources-review
+  selector: '[data-testid="fleet-sources-review"]'
+  kind: display
+  optional: true
+- id: fleet-sources-review-open
+  selector: '[data-testid="fleet-sources-review-open"]'
+  kind: interactive
+  optional: true
+- id: fleet-sources-approve
+  selector: '[data-testid="fleet-sources-approve"]'
+  kind: interactive
+  optional: true
+- id: fleet-sources-clear
+  selector: '[data-testid="fleet-sources-clear"]'
+  kind: interactive
+  optional: true
+- id: fleet-sources-error
+  selector: '[data-testid="fleet-sources-error"]'
+  kind: display
+  optional: true
+- id: fleet-sources-results
+  selector: '[data-testid="fleet-sources-results"]'
+  kind: display
+  optional: true
 - id: fleet-history-compare
   selector: '[data-testid="fleet-history-compare"]'
   kind: display
@@ -25677,6 +25733,8 @@ R217–R220 `TC-AGENT-013`、`TC-AGENT-036` 分别登记私有快照替换、中
 R190–R193 `TC-AGENT-013` 关联实际驻留续租和更换登录的配套 CLI 用例。`TC-AGENT-050`、`TC-AGENT-051`、`TC-AGENT-061` 分别要求独立核对双受众、原审批期限和终端撤权。
 
 R815 的 TC-AGENT-035 R12 要求暂停归档来源的计划后首次读取即显示原限额、已付、预留与未知金额。
+
+R1346–R1350 的 TC-AGENT-300 和 TC-AGENT-SOURCES-01 核对原主窗口从同一项目选择 2–4 次运行的不同已授权索引，逐项确认后只检索一次。保留原同源对照入口。合计最多 20 个公开编号。空组、受限覆盖、选择撤回、乱序、丢回执、锁定与迟到结果均不得借用其他来源的同意。浏览器使用合成索引，真实 FTS5、订阅与权限、重启及备份通过独立托管场景验证。
 
 R1341–R1345 的 TC-AGENT-299 核对 Claude 日志中服务档位、速度和推理量的报告范围。区分缺失与冲突，换源清空，保留时间窗口、费用和归属检查。真实授权、游标、撤权与升级另验。
 

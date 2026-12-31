@@ -4,6 +4,7 @@ import {
   type HistoryCommand, type HistoryContext, type HistoryIndex, type HistorySource,
 } from "../../lib/orchestration/historySearch";
 import type { ComparisonCommand } from "../../lib/orchestration/historyComparison";
+import type { SourceCommand } from "../../lib/orchestration/historySourceGroup";
 import { comparisonFixture, sampleComparisonIndexes } from "./orchestrationComparison";
 
 interface State {
@@ -18,7 +19,7 @@ let sequence = 0;
 
 export async function indexFixture(args: Record<string, unknown>, state: State) {
   const params = new URLSearchParams(window.location.search);
-  const { generation, runId, command } = args.request as HistoryContext & { command: HistoryCommand | ComparisonCommand };
+  const { generation, runId, command } = args.request as HistoryContext & { command: HistoryCommand | ComparisonCommand | SourceCommand };
   const run = state.runs.find((entry) => entry.id === runId);
   if (params.get("fleetFixture") !== "history-index" || !run || generation !== state.generation) {
     throw new Error("orch.error.historyNotGranted");

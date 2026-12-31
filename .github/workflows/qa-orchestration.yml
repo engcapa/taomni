@@ -341,9 +341,7 @@ jobs:
           timeout 5m cargo test --locked --lib orchestration_native_note_history_recovers_only_verified_steps_across_wal_reopen_and_editor_aba -- --ignored --test-threads=1 2>&1 | tee ../evidence/owner-note-history.log
           grep -Fx 'test orchestration::worker_sessions::notes::write::tests::version_tests::history_tests::edges::orchestration_native_note_history_recovers_only_verified_steps_across_wal_reopen_and_editor_aba ... ok' ../evidence/owner-note-history.log
           grep -F 'test result: ok. 1 passed; 0 failed; 0 ignored' ../evidence/owner-note-history.log
-          timeout 5m cargo test --locked --lib orchestration_native_history_compare_restart_refuses_pending_and_visible_tickets -- --ignored --show-output --test-threads=1 2>&1 | tee ../evidence/history-comparison.log
-          grep -Fx 'test orchestration::history_index::tests::groups::hosted::orchestration_native_history_compare_restart_refuses_pending_and_visible_tickets ... ok' ../evidence/history-comparison.log
-          grep -F 'test result: ok. 1 passed; 0 failed; 0 ignored' ../evidence/history-comparison.log
+          bash ../.github/scripts/qa-orchestration-history.sh
           timeout 5m cargo test --locked --lib orchestration_native_note_timeline_reopens_lost_redo_receipts_and_retires_both_directions -- --ignored --test-threads=1 2>&1 | tee ../evidence/owner-note-timeline.log
           grep -Fx 'test orchestration::worker_sessions::notes::write::tests::version_tests::history_tests::timeline::refusals::orchestration_native_note_timeline_reopens_lost_redo_receipts_and_retires_both_directions ... ok' ../evidence/owner-note-timeline.log
           grep -F 'test result: ok. 1 passed; 0 failed; 0 ignored' ../evidence/owner-note-timeline.log

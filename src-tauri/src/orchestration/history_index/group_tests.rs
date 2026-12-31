@@ -331,3 +331,5 @@ async fn r956_approval_is_exact_single_use_and_readback_never_releases_a_second_
 mod hosted;
 #[path = "group_lifecycle.rs"]
 mod lifecycle;
+#[path = "source_groups/mod.rs"]
+mod sources;

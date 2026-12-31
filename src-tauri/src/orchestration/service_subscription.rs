@@ -127,6 +127,7 @@ impl OrchestrationService {
         if label == "main" && self.is_primary_writer() && !self.read_only && !self.is_vault_locked()
         {
             snapshot.capabilities.push("history.compare".into());
+            snapshot.capabilities.push("history.sources".into());
             snapshot.capabilities.push("plugin.calculatorRates".into());
             if crate::plugin::current_platform() != "unsupported" {
                 snapshot.capabilities.push("plugin.ownerActivation".into());
@@ -185,6 +186,7 @@ impl OrchestrationService {
         {
             subs.remove(id);
             drop(subs);
+            self.history_groups.unsubscribe(id);
             self.plugin_rates.unsubscribe(id);
             self.notification_limiter.owner.unsubscribe(id);
             self.cline_probe.unsubscribe(id);
@@ -203,6 +205,7 @@ impl OrchestrationService {
             .map(|mut subs| subs.remove(subscription_id).is_some())
             .unwrap_or(false);
         if removed {
+            self.history_groups.unsubscribe(subscription_id);
             self.plugin_rates.unsubscribe(subscription_id);
             self.notification_limiter.owner.unsubscribe(subscription_id);
             self.cline_probe.unsubscribe(subscription_id);

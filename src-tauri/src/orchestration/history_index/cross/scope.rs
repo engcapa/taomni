@@ -3,6 +3,10 @@
 use super::*;
 use sha2::{Digest, Sha256};
 
+mod sources;
+pub(super) use sources::SourcePlan;
+pub(in crate::orchestration::history_index) use sources::{Projection, SourceSelection};
+
 #[derive(Clone, Deserialize, Serialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub(in crate::orchestration::history_index) struct Run {
@@ -131,6 +135,16 @@ impl Selection {
         caller: &Caller,
         query: Option<&str>,
     ) -> Result<(Vec<Member>, Vec<[i64; 3]>, Vec<Index>)> {
+        self.resolve_each(s, caller, query, |_| self.source)
+    }
+
+    fn resolve_each(
+        &self,
+        s: &OrchestrationStore,
+        caller: &Caller,
+        query: Option<&str>,
+        selected_source: impl Fn(usize) -> Source,
+    ) -> Result<(Vec<Member>, Vec<[i64; 3]>, Vec<Index>)> {
         let filter = EphemeralSecretFilter::new(caller.epoch, vec![]);
         if !(2..=4).contains(&self.runs.len())
             || self.runs[0].run_id != caller.run_id
@@ -152,18 +166,19 @@ impl Selection {
         let mut members = Vec::new();
         let mut grants = Vec::new();
         let mut indexes = Vec::new();
-        for run in &self.runs {
+        for (ordinal, run) in self.runs.iter().enumerate() {
+            let source = selected_source(ordinal);
             live(s, run, &caller.run_id, &self.project_id)?;
             if restricted(&run.run_id, &filter) {
                 return Err(denied());
             }
-            let row = Index::load(s, &run.run_id, self.source)?.ok_or_else(changed)?;
+            let row = Index::load(s, &run.run_id, source)?.ok_or_else(changed)?;
             let proof = authorized(s, &row)?;
             if let Some(text) = query {
                 row.expression(text, &filter)?;
             }
             let index = Snapshot {
-                source: self.source,
+                source,
                 index_ref: row.binding.index_ref.clone(),
                 revision: row.binding.revision,
                 state: row.state.clone(),

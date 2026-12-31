@@ -1,0 +1,601 @@
+id: TC-AGENT-300
+title: Review independent search sources across runs and verify a bounded group of record IDs
+description: Use synthetic indexes for the owner-only Fleet workflow. Each decision covers one source. No Worker, real database
+  or external service receives data.
+modes:
+- browser
+covers:
+- F-WS-6
+fixtures:
+- reset_db
+tags:
+- p0
+- agents
+- regression
+timeout_sec: 240
+steps:
+- open: ${cfg.app.base_url}/?fleetFixture=history-index&historySources=ready
+- vault_first_run: qa-agent-300
+- wait_for: '[data-testid="welcome-panel"]'
+- click: '[data-testid="home-open-agents"]'
+- wait_for: '[data-testid="fleet-task-item-T-141"]'
+- click: '[data-testid="fleet-task-item-T-141"]'
+- click: '[data-testid="fleet-run-tools"]'
+- assert_not_visible: '[data-testid="fleet-sources-toggle"]'
+- click: '[data-testid="fleet-index-open"]'
+- wait_for: '[data-testid="fleet-history-compare"]'
+- assert_attribute:
+    selector: '[data-testid="fleet-sources-toggle"]'
+    name: aria-pressed
+    equals: 'false'
+- click: '[data-testid="fleet-sources-toggle"]'
+- assert_attribute:
+    selector: '[data-testid="fleet-sources-toggle"]'
+    name: aria-pressed
+    equals: 'true'
+- assert_not_visible: '[data-testid="fleet-history-compare"]'
+- assert_text:
+    selector: '[data-testid="fleet-sources-panel"]'
+    contains: Workers receive no access
+- assert_text:
+    selector: '[data-testid="fleet-sources-order"]'
+    contains: run-10000000000040008000000000000001
+- assert_disabled: '[data-testid="fleet-sources-remove"]'
+- select_option:
+    selector: '[data-testid="fleet-sources-peer"]'
+    value: run-10000000000040008000000000000002
+- assert_disabled: '[data-testid="fleet-sources-add"]'
+- select_option:
+    selector: '[data-testid="fleet-sources-source"]'
+    value: events
+- fill:
+    selector: '[data-testid="fleet-sources-query"]'
+    value: one two three four five six seven eight nine
+- assert_text:
+    selector: '[data-testid="fleet-sources-error"]'
+    contains: eight words
+- assert_attribute:
+    selector: '[data-testid="fleet-sources-query"]'
+    name: aria-invalid
+    equals: 'true'
+- fill:
+    selector: '[data-testid="fleet-sources-query"]'
+    value: payment
+- assert_disabled: '[data-testid="fleet-sources-review-open"]'
+- click: '[data-testid="fleet-sources-add"]'
+- select_option:
+    selector: '[data-testid="fleet-sources-peer"]'
+    value: run-10000000000040008000000000000003
+- select_option:
+    selector: '[data-testid="fleet-sources-source"]'
+    value: tasks
+- click: '[data-testid="fleet-sources-add"]'
+- select_option:
+    selector: '[data-testid="fleet-sources-peer"]'
+    value: run-10000000000040008000000000000004
+- select_option:
+    selector: '[data-testid="fleet-sources-source"]'
+    value: sessions
+- click: '[data-testid="fleet-sources-add"]'
+- assert_disabled: '[data-testid="fleet-sources-peer"]'
+- assert_disabled: '[data-testid="fleet-sources-source"]'
+- click: '[data-testid="fleet-sources-remove"]'
+- wait_for: '[data-testid="fleet-sources-peer"]:enabled'
+- select_option:
+    selector: '[data-testid="fleet-sources-peer"]'
+    value: run-10000000000040008000000000000004
+- select_option:
+    selector: '[data-testid="fleet-sources-source"]'
+    value: sessions
+- click: '[data-testid="fleet-sources-add"]'
+- assert_text:
+    selector: '[data-testid="fleet-sources-order"]'
+    contains: run-10000000000040008000000000000004
+- press:
+    selector: '[data-testid="fleet-sources-query"]'
+    key: Enter
+- assert_text:
+    selector: '[data-testid="fleet-sources-review"]'
+    contains: Approved 0 of 4
+- assert_text:
+    selector: '[data-testid="fleet-sources-review"]'
+    contains: Limit reached
+- assert_text:
+    selector: '[data-testid="fleet-sources-review"]'
+    contains: 2 excluded
+- assert_not_visible: '[data-testid="fleet-sources-results"]'
+- click: '[data-testid="fleet-sources-approve"]'
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: Allow source 1 of 4
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: payment
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: run-10000000000040008000000000000001
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: bcb56337-7523-439a-81bc-000000000010
+- click: '[data-testid="confirm-dialog-confirm"]'
+- assert_text:
+    selector: '[data-testid="fleet-sources-review"]'
+    contains: Approved 1 of 4
+- assert_not_visible: '[data-testid="fleet-sources-results"]'
+- click: '[data-testid="fleet-sources-approve"]'
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: Allow source 2 of 4
+- click: '[data-testid="confirm-dialog-cancel"]'
+- assert_not_visible: '[data-testid="fleet-sources-review"]'
+- assert_not_visible: '[data-testid="fleet-sources-results"]'
+- click: '[data-testid="fleet-sources-review-open"]'
+- assert_text:
+    selector: '[data-testid="fleet-sources-review"]'
+    contains: Approved 0 of 4
+- click: '[data-testid="fleet-sources-approve"]'
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: Allow source 1 of 4
+- click: '[data-testid="confirm-dialog-confirm"]'
+- assert_text:
+    selector: '[data-testid="fleet-sources-review"]'
+    contains: Approved 1 of 4
+- assert_not_visible: '[data-testid="fleet-sources-results"]'
+- press:
+    selector: '[data-testid="fleet-sources-approve"]'
+    key: Space
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: Allow source 2 of 4
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: payment
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: run-10000000000040008000000000000002
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: bcb56337-7523-439a-81bc-000000000022
+- click: '[data-testid="confirm-dialog-confirm"]'
+- assert_text:
+    selector: '[data-testid="fleet-sources-review"]'
+    contains: Approved 2 of 4
+- assert_not_visible: '[data-testid="fleet-sources-results"]'
+- click: '[data-testid="fleet-sources-approve"]'
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: Allow source 3 of 4
+- click: '[data-testid="confirm-dialog-confirm"]'
+- assert_text:
+    selector: '[data-testid="fleet-sources-review"]'
+    contains: Approved 3 of 4
+- assert_not_visible: '[data-testid="fleet-sources-results"]'
+- click: '[data-testid="fleet-sources-approve"]'
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: Allow source 4 of 4
+- click: '[data-testid="confirm-dialog-confirm"]'
+- assert_text:
+    selector: '[data-testid="fleet-sources-results"]'
+    contains: 20 record IDs shown across all sources
+- assert_text:
+    selector: '[data-testid="fleet-sources-results"]'
+    contains: Event types · 18 matching records
+- assert_text:
+    selector: '[data-testid="fleet-sources-results"]'
+    contains: No matching records
+- assert_text:
+    selector: '[data-testid="fleet-sources-results"]'
+    contains: more matches
+- assert_text:
+    selector: '[data-testid="fleet-sources-results"]'
+    contains: sess-disp-10000000000040008000000000000004
+- assert_not_visible: '[data-testid="fleet-sources-approve"]'
+- press:
+    selector: '[data-testid="fleet-sources-query"]'
+    key: Escape
+- assert_not_visible: '[data-testid="fleet-sources-results"]'
+- wait_for: '[data-testid="fleet-tools-modal"]'
+- assert_disabled: '[data-testid="fleet-sources-review-open"]'
+- click: '[data-testid="fleet-sources-toggle"]'
+- assert_not_visible: '[data-testid="fleet-sources-panel"]'
+- wait_for: '[data-testid="fleet-history-compare"]'
+- assert_no_runtime_errors: null
+- open: ${cfg.app.base_url}/?fleetFixture=history-index&historySources=missing
+- vault_first_run: qa-agent-300
+- wait_for: '[data-testid="welcome-panel"]'
+- click: '[data-testid="home-open-agents"]'
+- wait_for: '[data-testid="fleet-task-item-T-141"]'
+- click: '[data-testid="fleet-task-item-T-141"]'
+- click: '[data-testid="fleet-run-tools"]'
+- click: '[data-testid="fleet-index-open"]'
+- click: '[data-testid="fleet-sources-toggle"]'
+- select_option:
+    selector: '[data-testid="fleet-sources-peer"]'
+    value: run-10000000000040008000000000000002
+- select_option:
+    selector: '[data-testid="fleet-sources-source"]'
+    value: events
+- click: '[data-testid="fleet-sources-add"]'
+- select_option:
+    selector: '[data-testid="fleet-sources-peer"]'
+    value: run-10000000000040008000000000000004
+- select_option:
+    selector: '[data-testid="fleet-sources-source"]'
+    value: tasks
+- click: '[data-testid="fleet-sources-add"]'
+- fill:
+    selector: '[data-testid="fleet-sources-query"]'
+    value: payment
+- click: '[data-testid="fleet-sources-review-open"]'
+- assert_text:
+    selector: '[data-testid="fleet-sources-error"]'
+    contains: build, finish or refresh
+- assert_not_visible: '[data-testid="fleet-sources-results"]'
+- assert_not_visible: '[data-testid="fleet-sources-approve"]'
+- click: '[data-testid="fleet-sources-remove"]'
+- click: '[data-testid="fleet-sources-review-open"]'
+- assert_text:
+    selector: '[data-testid="fleet-sources-review"]'
+    contains: Approved 0 of 2
+- click: '[data-testid="fleet-sources-clear"]'
+- assert_not_visible: '[data-testid="fleet-sources-review"]'
+- assert_disabled: '[data-testid="fleet-sources-remove"]'
+- assert_no_runtime_errors: null
+ui_standard:
+- UI-A11Y-01
+- UI-A11Y-02
+- UI-A11Y-03
+- UI-A11Y-04
+- UI-BTN-01
+- UI-BTN-02
+- UI-BTN-03
+- UI-BTN-04
+- UI-BTN-05
+- UI-DLG-03
+- UI-DLG-04
+- UI-DLG-06
+- UI-DLG-07
+- UI-DLG-11
+- UI-DLG-12
+- UI-DLG-14
+- UI-FBK-03
+- UI-FOC-01
+- UI-FOC-02
+- UI-FOC-03
+- UI-I18N-01
+- UI-I18N-03
+- UI-INP-01
+- UI-INP-02
+- UI-INP-03
+- UI-INP-06
+- UI-INP-07
+- UI-KEY-01
+- UI-KEY-06
+- UI-SEL-01
+verification:
+  review: reviewed
+  requirements:
+  - id: R1
+    requirement: Explicitly choose a different indexed source in each visible run. Local validation does not start a review.
+    ui_standard:
+    - UI-BTN-01
+    - UI-BTN-02
+    - UI-BTN-03
+    - UI-SEL-01
+    - UI-INP-01
+    - UI-INP-02
+    - UI-INP-03
+    - UI-INP-06
+    - UI-INP-07
+    - UI-I18N-01
+    - UI-A11Y-01
+    - UI-A11Y-02
+    actions:
+    - 1
+    - 2
+    - 4
+    - 6
+    - 7
+    - 9
+    - 12
+    - 18
+    - 20
+    - 21
+    - 24
+    - 26
+    - 27
+    - 28
+    - 29
+    - 30
+    - 31
+    - 32
+    - 35
+    - 37
+    - 38
+    - 39
+    - 41
+    checkpoints:
+    - step: 3
+      expectation: The isolated window is ready.
+    - step: 5
+      expectation: Use the original task.
+    - step: 8
+      expectation: The toggle surface is absent.
+    - step: 10
+      expectation: The existing same-source comparison is still the default.
+    - step: 11
+      expectation: Mixed sources are opt-in.
+    - step: 13
+      expectation: This mode owns the review.
+    - step: 14
+      expectation: The previous group is no longer active.
+    - step: 15
+      expectation: Only the owner can use this search.
+    - step: 16
+      expectation: The managed index is the first source.
+    - step: 17
+      expectation: The original run cannot be removed.
+    - step: 19
+      expectation: A run alone gives no source.
+    - step: 22
+      expectation: The invalid phrase stays local.
+    - step: 23
+      expectation: The error remains linked to the input.
+    - step: 25
+      expectation: A pending pair must be explicitly added first.
+    - step: 33
+      expectation: Four runs reached the maximum.
+    - step: 34
+      expectation: No source can occur twice.
+    - step: 36
+      expectation: The last pair can be chosen again.
+    - step: 40
+      expectation: The last selected run is present.
+    - step: 42
+      expectation: The review has the exact number of individual approvals.
+    - step: 43
+      expectation: A limited index is not presented as complete.
+    - step: 44
+      expectation: Coverage exclusions remain visible.
+    - step: 45
+      expectation: The results surface is absent.
+    results:
+    - 3
+    - 5
+    - 8
+    - 10
+    - 11
+    - 13
+    - 14
+    - 15
+    - 16
+    - 17
+    - 19
+    - 22
+    - 23
+    - 25
+    - 33
+    - 34
+    - 36
+    - 40
+    - 42
+    - 43
+    - 44
+    - 45
+  - id: R2
+    requirement: Approve and cancel in the original window. A fresh review starts with zero approvals and returns only a bounded
+      ordered projection.
+    ui_standard:
+    - UI-DLG-03
+    - UI-DLG-04
+    - UI-DLG-06
+    - UI-DLG-07
+    - UI-DLG-11
+    - UI-DLG-12
+    - UI-DLG-14
+    - UI-KEY-01
+    - UI-KEY-06
+    - UI-FOC-01
+    - UI-FOC-02
+    - UI-FOC-03
+    - UI-A11Y-03
+    - UI-A11Y-04
+    - UI-I18N-03
+    actions:
+    - 46
+    - 51
+    - 54
+    - 56
+    - 59
+    - 61
+    - 63
+    - 66
+    - 71
+    - 74
+    - 76
+    - 79
+    - 81
+    - 88
+    - 92
+    checkpoints:
+    - step: 47
+      expectation: The dialog asks for this source only.
+    - step: 48
+      expectation: The exact words are visible before approval.
+    - step: 49
+      expectation: The original run is named.
+    - step: 50
+      expectation: The target index is bound to the current step.
+    - step: 52
+      expectation: The review has the exact number of individual approvals.
+    - step: 53
+      expectation: The results surface is absent.
+    - step: 55
+      expectation: The dialog asks for this source only.
+    - step: 57
+      expectation: The review surface is absent.
+    - step: 58
+      expectation: The results surface is absent.
+    - step: 60
+      expectation: The review has the exact number of individual approvals.
+    - step: 62
+      expectation: The dialog asks for this source only.
+    - step: 64
+      expectation: The review has the exact number of individual approvals.
+    - step: 65
+      expectation: The results surface is absent.
+    - step: 67
+      expectation: The dialog asks for this source only.
+    - step: 68
+      expectation: The exact words are visible before approval.
+    - step: 69
+      expectation: The original run is named.
+    - step: 70
+      expectation: The target index is bound to the current step.
+    - step: 72
+      expectation: The review has the exact number of individual approvals.
+    - step: 73
+      expectation: The results surface is absent.
+    - step: 75
+      expectation: The dialog asks for this source only.
+    - step: 77
+      expectation: The review has the exact number of individual approvals.
+    - step: 78
+      expectation: The results surface is absent.
+    - step: 80
+      expectation: The dialog asks for this source only.
+    - step: 82
+      expectation: The global cap applies to the entire query.
+    - step: 83
+      expectation: A nonempty peer still receives slots.
+    - step: 84
+      expectation: The empty run remains visible.
+    - step: 85
+      expectation: The overflow indicator describes the correct source.
+    - step: 86
+      expectation: The generated session reference is visible.
+    - step: 87
+      expectation: The approve surface is absent.
+    - step: 89
+      expectation: The results surface is absent.
+    - step: 90
+      expectation: Escape clears the search first.
+    - step: 91
+      expectation: The original sources must be selected afresh.
+    - step: 93
+      expectation: The panel surface is absent.
+    - step: 94
+      expectation: The original comparison can be re-opened.
+    - step: 95
+      expectation: No unhandled renderer errors occurred.
+    results:
+    - 47
+    - 48
+    - 49
+    - 50
+    - 52
+    - 53
+    - 55
+    - 57
+    - 58
+    - 60
+    - 62
+    - 64
+    - 65
+    - 67
+    - 68
+    - 69
+    - 70
+    - 72
+    - 73
+    - 75
+    - 77
+    - 78
+    - 80
+    - 82
+    - 83
+    - 84
+    - 85
+    - 86
+    - 87
+    - 89
+    - 90
+    - 91
+    - 93
+    - 94
+    - 95
+  - id: R3
+    requirement: A missing peer index prevents all approvals. Removing that peer and reviewing a known source recovers safely.
+    ui_standard:
+    - UI-BTN-03
+    - UI-BTN-04
+    - UI-BTN-05
+    - UI-FBK-03
+    - UI-A11Y-03
+    - UI-SEL-01
+    actions:
+    - 96
+    - 97
+    - 99
+    - 101
+    - 102
+    - 103
+    - 104
+    - 105
+    - 106
+    - 107
+    - 108
+    - 109
+    - 110
+    - 111
+    - 112
+    - 116
+    - 117
+    - 119
+    checkpoints:
+    - step: 98
+      expectation: The isolated window is ready.
+    - step: 100
+      expectation: Use the original task.
+    - step: 113
+      expectation: The owner has recovery instructions.
+    - step: 114
+      expectation: The results surface is absent.
+    - step: 115
+      expectation: The approve surface is absent.
+    - step: 118
+      expectation: The review has the exact number of individual approvals.
+    - step: 120
+      expectation: The review surface is absent.
+    - step: 121
+      expectation: The cancelled selection has been removed.
+    - step: 122
+      expectation: No unhandled renderer errors occurred.
+    results:
+    - 98
+    - 100
+    - 113
+    - 114
+    - 115
+    - 118
+    - 120
+    - 121
+    - 122
+  visual:
+  - check: Inspect both font-size endpoints and themes
+    method: manual
+    reason: At 10 and 18 px in English and Chinese, check long run and index IDs, multiline consent, focus, disabled controls,
+      limited coverage, zero matches, overflow and the last source in a narrow window.
+  native:
+  - check: Check the original main window, subscription, Vault and isolated FTS5 indexes
+    method: external
+    reason: Use a matching release QA build with synthetic runs only. Build each source independently. Test different roots,
+      real FTS matches, archive, rebuild, withdrawal, logout, restart and unavailable receipts. Check original IDs, audit
+      rollback and portable backups. Run the isolated history sources restart test separately. Never use user or service data.
+  - check: Verify keyboard routing and window handling on Linux, Windows and macOS
+    method: external
+    reason: Keep IME candidates open during Enter and Escape. Verify Tab, Shift+Tab, Space, Enter, Escape and the native menu
+      boundary. Confirm only the foreground dialog accepts a decision and no key is sent twice. Verify cancellation during
+      late delivery. No new global shortcut.

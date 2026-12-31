@@ -1,7 +1,7 @@
 //! One owner, one ordered comparison, one release. The only durable write
 //! is a minimal approval audit. No cross-run rights are added to the indexes.
 use super::*;
-use scope::{Member, Scope, Selection};
+use scope::{Member, Projection, Scope, Selection, SourcePlan, SourceSelection};
 use std::{
     collections::VecDeque,
     sync::{Mutex, OnceLock},
@@ -33,6 +33,23 @@ pub(super) enum Action {
         review: String,
         members: Vec<Member>,
     },
+    PreviewSources {
+        selection: SourceSelection,
+        query: String,
+    },
+    ApproveSource {
+        review: String,
+        members: Vec<Member>,
+        target: Member,
+        challenge: String,
+        query: String,
+        confirmed: bool,
+    },
+    CheckSources {
+        review: String,
+        members: Vec<Member>,
+        projection: Vec<Projection>,
+    },
     Clear {},
 }
 
@@ -55,6 +72,7 @@ struct Ticket {
     created_ms: i64,
     started: Instant,
     scope: OnceLock<Scope>,
+    sources: OnceLock<SourcePlan>,
 }
 
 impl Ticket {
@@ -65,6 +83,7 @@ impl Ticket {
             created_ms: now_ms(),
             started: Instant::now(),
             scope: OnceLock::new(),
+            sources: OnceLock::new(),
         }
     }
 
@@ -87,6 +106,14 @@ impl Ticket {
     fn apply(&self, s: &OrchestrationStore, action: &Action) -> Result<Value> {
         if s.generation() != self.caller.generation || !self.live() {
             return Err(changed());
+        }
+        if matches!(
+            action,
+            Action::PreviewSources { .. }
+                | Action::ApproveSource { .. }
+                | Action::CheckSources { .. }
+        ) {
+            return self.apply_sources(s, action);
         }
         let results = match action {
             Action::Preview { selection, query } => {
@@ -134,7 +161,7 @@ struct Slot {
 impl Slot {
     fn start(&mut self, caller: &Caller, action: &Action) -> Result<Option<Arc<Ticket>>> {
         match action {
-            Action::Clear {} | Action::Preview { .. } => {
+            Action::Clear {} | Action::Preview { .. } | Action::PreviewSources { .. } => {
                 let key = (caller.subscription_id.clone(), caller.context.clone());
                 let known = self.recent.contains(&key);
                 if !known {
@@ -160,7 +187,10 @@ impl Slot {
                 self.active = Some((ticket.clone(), Phase::Preparing));
                 Ok(Some(ticket))
             }
-            Action::Search { review, .. } | Action::Check { review, .. } => {
+            Action::Search { review, .. }
+            | Action::Check { review, .. }
+            | Action::ApproveSource { review, .. }
+            | Action::CheckSources { review, .. } => {
                 let (ticket, phase) = self.active.as_mut().ok_or_else(changed)?;
                 if ticket.caller != *caller || &ticket.review != review || !ticket.live() {
                     return Err(changed());
@@ -168,8 +198,20 @@ impl Slot {
                 match (*phase, action) {
                     // Consume before queueing for the writer, even on
                     // denial, a lost receipt or a concurrent second click.
-                    (Phase::Ready, Action::Search { .. }) => *phase = Phase::Searching,
-                    (Phase::Visible, Action::Check { .. }) => {}
+                    (Phase::Ready, Action::Search { .. }) if ticket.scope.get().is_some() => {
+                        *phase = Phase::Searching
+                    }
+                    (Phase::Visible, Action::Check { .. }) if ticket.scope.get().is_some() => {}
+                    (Phase::Ready, Action::ApproveSource { challenge, .. })
+                        if ticket
+                            .sources
+                            .get()
+                            .is_some_and(|plan| plan.awaits(challenge)) =>
+                    {
+                        *phase = Phase::Searching
+                    }
+                    (Phase::Visible, Action::CheckSources { .. })
+                        if ticket.sources.get().is_some() => {}
                     _ => return Err(changed()),
                 }
                 Ok(Some(ticket.clone()))
@@ -192,6 +234,17 @@ pub(in crate::orchestration) struct Groups(Mutex<Slot>);
 impl Groups {
     pub(in crate::orchestration) fn revoke(&self) {
         if let Ok(mut slot) = self.0.lock() {
+            slot.active = None;
+        }
+    }
+
+    pub(in crate::orchestration) fn unsubscribe(&self, id: &str) {
+        if let Ok(mut slot) = self.0.lock()
+            && slot
+                .active
+                .as_ref()
+                .is_some_and(|(ticket, _)| ticket.caller.subscription_id == id)
+        {
             slot.active = None;
         }
     }
@@ -240,7 +293,17 @@ fn transact(owner: &OrchestrationService, ticket: &Arc<Ticket>, action: &Action)
                 let mut slot = owner.history_groups.lock()?;
                 let phase = slot.current(ticket)?;
                 *phase = match (*phase, action) {
-                    (Phase::Preparing, Action::Preview { .. }) => Phase::Ready,
+                    (Phase::Preparing, Action::Preview { .. } | Action::PreviewSources { .. }) => {
+                        Phase::Ready
+                    }
+                    (Phase::Searching, Action::ApproveSource { .. }) => {
+                        if ticket.sources.get().ok_or_else(changed)?.released() {
+                            Phase::Visible
+                        } else {
+                            Phase::Ready
+                        }
+                    }
+                    (Phase::Visible, Action::CheckSources { .. }) => Phase::Visible,
                     (Phase::Searching, Action::Search { .. })
                     | (Phase::Visible, Action::Check { .. }) => Phase::Visible,
                     _ => return Err(changed()),

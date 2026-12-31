@@ -9,7 +9,7 @@ import {
 import { useOrchestrationStore } from "../../stores/orchestrationStore";
 import { useVaultStore } from "../../stores/vaultStore";
 import { Button } from "../ui/Button";
-import { FleetHistoryCompare } from "./FleetHistoryCompare";
+import { FleetHistoryModes } from "./FleetHistoryModes";
 
 type Props = HistoryContext & { epoch: number };
 type Action = "status" | "start" | "continue" | "forget" | "query";
@@ -276,7 +276,7 @@ export function FleetHistorySearch({ runId, generation, epoch }: Props) {
         onClick={(e) => void operate("query", e.currentTarget)}>{t("orchestration.indexSubmit")}</Button>
       {results && <Matches results={results} />}
     </fieldset>}
-    {index && searchable(index) && !busy && <FleetHistoryCompare
+    {index && searchable(index) && !busy && <FleetHistoryModes
       generation={generation} epoch={epoch} runId={runId} anchor={index} sourceLabel={t(labels[index.source])} />}
     {error && error !== "orchestration.indexInvalid"
       && <p data-testid="fleet-index-error" role="alert" className="text-[var(--taomni-danger)]">{t(error)}</p>}

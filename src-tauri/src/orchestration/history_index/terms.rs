@@ -253,8 +253,32 @@ impl Index {
         query: &str,
         filter: &EphemeralSecretFilter,
     ) -> Result<Value> {
+        let hits = self.verified_references(s, run, query, filter)?;
+        Ok(self.project(hits))
+    }
+
+    pub(super) fn verified_references(
+        &self,
+        s: &OrchestrationStore,
+        run: &str,
+        query: &str,
+        filter: &EphemeralSecretFilter,
+    ) -> Result<Vec<String>> {
         let hits = self.references(s, query, filter)?;
-        if hits.len() as i64 > self.indexed {
+        self.recheck(s, run, &hits, filter)?;
+        Ok(hits)
+    }
+
+    // Revalidate already disclosed references without re-executing MATCH
+    // or allowing a second release. Include the overflow witness, if any.
+    pub(super) fn recheck(
+        &self,
+        s: &OrchestrationStore,
+        run: &str,
+        hits: &[String],
+        filter: &EphemeralSecretFilter,
+    ) -> Result<()> {
+        if hits.len() > 21 || hits.len() as i64 > self.indexed {
             return Err(changed());
         }
         let id = &self.binding.index_ref;
@@ -269,7 +293,7 @@ impl Index {
              WHERE d.index_ref=?1 AND d.entity=?2 AND length(CAST(f.terms AS BLOB))<=?3",
             )
             .map_err(|_| unavailable())?;
-        for entity in &hits {
+        for entity in hits {
             let public = match self.binding.source {
                 Source::Objective => entity == run,
                 Source::Tasks => generated(entity, "task-"),
@@ -303,7 +327,7 @@ impl Index {
                 return Err(changed());
             }
         }
-        Ok(self.project(hits))
+        Ok(())
     }
 
     fn project(&self, mut hits: Vec<String>) -> Value {
