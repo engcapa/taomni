@@ -133,7 +133,12 @@ fn r1306_an_owner_cannot_change_the_reviewed_number_of_reductions_or_swap_the_da
             }
             _ => wrong["consents"][1]["original"]["reduction"]["stepsBack"] = json!(3),
         }
-        assert!(renewal(&f.d, wrong).is_err(), "mutation {n}");
+        // An approval before the close cannot be decoded.
+        if n == 3 {
+            malformed_renewal(wrong);
+        } else {
+            assert!(renewal(&f.d, wrong).is_err(), "mutation {n}");
+        }
         assert_eq!(status(&f.d), before);
     }
     assert_eq!(renewal(&f.d, exact).unwrap()["status"], "applied");

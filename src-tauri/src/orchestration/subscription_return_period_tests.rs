@@ -130,7 +130,12 @@ fn r1356_same_exit_different_review_cannot_substitute_old_consent() {
                     .remove("periods");
             }
         }
-        assert!(renewal(&f.d, wrong).is_err(), "{mutation}");
+        // The older approval did not reduce the number of payers.
+        if mutation == 6 {
+            malformed_renewal(wrong);
+        } else {
+            assert!(renewal(&f.d, wrong).is_err(), "{mutation}");
+        }
         assert_eq!(status(&f.d), before);
     }
     assert_eq!(renewal(&f.d, exact).unwrap()["reviewedPeriods"], 2);

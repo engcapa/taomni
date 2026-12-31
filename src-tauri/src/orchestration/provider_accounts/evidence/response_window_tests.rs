@@ -436,8 +436,32 @@ fn r1639_reopening_cannot_skip_a_revoked_changed_or_missing_middle_authority() {
         assert!(turn.finish(&db, 4).is_none());
     }
     assert_eq!(quote().unwrap().nano, 585);
+    let erase = || {
+        db.conn
+            .execute("DELETE FROM usage_pricing_windows WHERE id=?1", [ids[1]])
+    };
+    // Normal writes cannot cause this failure. First prove that the
+    // reopened store protects the original. Simulate damage only inside
+    // a savepoint on this disposable database and restore both objects.
+    assert_eq!(
+        erase().unwrap_err().sqlite_error_code(),
+        Some(rusqlite::ErrorCode::ConstraintViolation)
+    );
+    assert_eq!(quote().unwrap().nano, 585);
     db.conn
-        .execute("DELETE FROM usage_pricing_windows WHERE id=?1", [ids[1]])
+        .execute_batch(
+            "SAVEPOINT missing_middle;
+             DROP TRIGGER usage_pricing_window_no_delete;",
+        )
         .unwrap();
+    assert_eq!(erase().unwrap(), 1);
     assert!(quote().is_none());
+    db.conn
+        .execute_batch("ROLLBACK TO missing_middle; RELEASE missing_middle;")
+        .unwrap();
+    assert_eq!(quote().unwrap().nano, 585);
+    assert_eq!(
+        erase().unwrap_err().sqlite_error_code(),
+        Some(rusqlite::ErrorCode::ConstraintViolation)
+    );
 }

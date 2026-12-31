@@ -114,12 +114,6 @@ fn r1406_restore_only_missing_members_after_an_earlier_partial_return() {
     assert!(renewal(&f.d, op).is_err());
 }
 
-fn malformed_renewal(op: Value) {
-    let action = json!({"type":"restrictedRenewal","operation":op});
-    let request = json!({"generation":"generation-a","action":action});
-    assert!(serde_json::from_value::<Request>(request).is_err());
-}
-
 #[test]
 fn r1406_no_implicit_opt_in_or_ambiguous_history_format() {
     let f = rejoined();
@@ -199,13 +193,12 @@ fn r1406_rejoining_payer_identity_dates_and_direction_are_part_of_consent() {
             8 => op["reviewedPeriods"] = json!(2),
             _ => op["rejoinedPeriods"] = json!(3),
         }
-        // Invalid presence or cardinality fails on the wire. The remaining
-        // mutations must reach the consent check and leave the budget intact.
-        if matches!(i, 2 | 3) {
+        // A return needs an earlier departure and must explain the entire increase.
+        if matches!(i, 1..=3 | 5 | 6) {
             malformed_renewal(op);
-            continue;
+        } else {
+            assert!(renewal(&f.d, op).is_err(), "{i}");
         }
-        assert!(renewal(&f.d, op).is_err(), "{i}");
         assert_eq!(status(&f.d), before);
     }
 }

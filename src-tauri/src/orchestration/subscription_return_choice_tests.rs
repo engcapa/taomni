@@ -7,6 +7,12 @@ mod rejoined;
 #[path = "subscription_return_series_tests.rs"]
 mod series;
 
+fn malformed_renewal(op: Value) {
+    let action = json!({"type":"restrictedRenewal","operation":op});
+    let request = json!({"generation":"generation-a","action":action});
+    assert!(serde_json::from_value::<Request>(request).is_err());
+}
+
 fn request(full: &Value, names: Value) -> Value {
     json!({"type":"narrowReadmission","ticket":full["ticket"],"review":full["review"],
         "readmittedAccounts":names})

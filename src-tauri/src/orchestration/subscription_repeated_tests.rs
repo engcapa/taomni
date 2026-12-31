@@ -209,7 +209,12 @@ fn r1446_both_exits_and_returns_are_pinned_on_every_proposed_account() {
             7 => op["rejoinedPeriods"] = json!(5),
             _ => op["repeatedPeriods"] = json!(6),
         }
-        assert!(renewal(&f.d, op).is_err(), "{i}");
+        // Overlapping exits, broken continuity and mismatched exit dates fail on input.
+        if matches!(i, 0 | 1 | 3 | 5) {
+            malformed_renewal(op);
+        } else {
+            assert!(renewal(&f.d, op).is_err(), "{i}");
+        }
         assert_eq!(status(&f.d), before);
     }
 }
