@@ -14,11 +14,12 @@ function heads(records: Revision[]) {
   return records.filter((v) => !parents.has(v.id));
 }
 
-type Action = FileAction | { kind: "list" | "probe" } | { kind: "history"; object: string; offset: number };
+type Action = FileAction | { kind: "list" | "probe" | "pending" } | { kind: "history"; object: string; offset: number };
 
 function file(id: string, action: Action) {
   const records = catalog.get(id);
   if (!records) throw new Error("NOT_FOUND");
+  if (action.kind === "pending") return [];
   if (action.kind === "list") return { heads: heads(records), pending: [] };
   if (action.kind === "history") return { versions: records.filter((v) => v.object === action.object).reverse().slice(action.offset), more: false };
   if (action.kind === "probe") return { sameFile: true, distinctVersions: false, historicalBytes: false, currentUnchanged: true };

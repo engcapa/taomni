@@ -280,6 +280,13 @@ pub(super) async fn connect(
     commit_active(app, &session.id.clone(), cancel, || {
         let changed = !conn.account_id.is_empty()
             && (conn.account_id != user.open_id || conn.tenant_key != user.tenant_key);
+        // Storage reauthorization may share this grant with active backups.
+        // Never reassign the grant or reset unrelated backup folders here.
+        if changed && target.backup_id.is_none() {
+            return Err(
+                "The selected Feishu account changed. Add another connection instead.".into(),
+            );
+        }
         granted.app_id = conn.app_id.clone();
         granted.app_secret = secrets.app_secret.clone();
         granted.generation = secrets.generation + 1;

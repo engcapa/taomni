@@ -153,9 +153,27 @@ impl ObjectStore {
         limit: u64,
         ctx: &Context,
     ) -> Result<(tempfile::TempPath, Fingerprint)> {
+        self.read_visible(key, limit, None, ctx).await
+    }
+
+    async fn read_visible(
+        &self,
+        key: &str,
+        limit: u64,
+        receipt: Option<&str>,
+        ctx: &Context,
+    ) -> Result<(tempfile::TempPath, Fingerprint)> {
         self.physical(key)?;
+        let refs = self.scan(key, ctx).await?;
+        // A previous copy with matching bytes cannot stand in for a newly
+        // acknowledged locator that is still absent from the listing.
+        if let Some(locator) = receipt
+            && !refs.iter().any(|r| r.key == key && r.locator == locator)
+        {
+            return Err(Error::Missing);
+        }
         let mut found: Option<(tempfile::TempPath, Fingerprint)> = None;
-        for object in self.scan(key, ctx).await?.iter().filter(|r| r.key == key) {
+        for object in refs.iter().filter(|r| r.key == key) {
             let tmp = scratch(&self.work)?;
             let hash = self.fetch(object, &tmp, limit, ctx).await?;
             if found.as_ref().is_some_and(|(_, prior)| *prior != hash) {
@@ -188,24 +206,33 @@ impl ObjectStore {
             return Err(Error::Integrity);
         }
         ctx.check()?;
-        match self.provider.append(&physical, upload, ctx).await {
-            Ok(object) if object.key == physical => {
-                let tmp = scratch(&self.work)?;
-                ctx.report("verifying", 0, Some(expected.length));
-                self.provider
-                    .download(&object, &tmp, expected.length, ctx)
-                    .await?;
-                if Fingerprint::of_file(&tmp, ctx).await? != expected {
-                    return Err(Error::Integrity);
-                }
+        let receipt = match self.provider.append(&physical, upload, ctx).await {
+            Ok(object) if object.key == physical && !object.locator.is_empty() => {
+                Some(object.locator)
             }
             Ok(_) => return Err(Error::Integrity),
-            Err(Error::Unknown) => {}
+            Err(Error::Unknown) => None,
             Err(error) => return Err(error),
-        }
-        match self.reconcile(key, expected, ctx).await {
-            Err(Error::Missing) => Err(Error::Unknown),
-            other => other,
+        };
+        // Re-list after a write, including an ambiguous acknowledgement. Wait
+        // briefly for visibility without repeating the write or downloading
+        // every acknowledged payload twice.
+        let mut delays = [250, 750, 1500].into_iter();
+        loop {
+            ctx.report("verifying", 0, Some(expected.length));
+            match self
+                .read_visible(key, expected.length, receipt.as_deref(), ctx)
+                .await
+            {
+                Ok((_, hash)) if hash == expected => return Ok(()),
+                Ok(_) | Err(Error::Limit) => return Err(Error::Integrity),
+                Err(Error::Missing) => {
+                    let millis = delays.next().ok_or(Error::Unknown)?;
+                    ctx.run(tokio::time::sleep(std::time::Duration::from_millis(millis)))
+                        .await?;
+                }
+                Err(e) => return Err(e),
+            }
         }
     }
 }

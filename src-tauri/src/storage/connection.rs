@@ -152,20 +152,19 @@ pub(super) async fn open(
     drive: Arc<Feishu>,
     binding: &Binding,
     writer: Uuid,
-    ctx: &Context,
 ) -> Result<VersionedStore, String> {
     let key = credentials(writer, binding.id, |entry| {
         let code = Zeroizing::new(entry.get_password().map_err(|_| "KEY_REQUIRED")?);
         SpaceKey::parse(&code).map_err(|_| "KEY_REQUIRED".into())
     })
     .await?;
-    let store = VersionedStore::open(objects(app, drive, binding.id).await?, key, writer, ctx)
-        .await
-        .map_err(|e| e.to_string())?;
-    if store.protection() != binding.protection {
-        return Err("INTEGRITY".into());
-    }
-    Ok(store)
+    VersionedStore::from_binding(
+        objects(app, drive, binding.id).await?,
+        key,
+        binding.protection,
+        writer,
+    )
+    .map_err(|e| e.to_string())
 }
 
 pub(super) async fn credentials<T: Send + 'static>(

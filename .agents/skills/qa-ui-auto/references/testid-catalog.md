@@ -5714,6 +5714,7 @@
 - `[data-testid="storage-resolve"]` — interactive — F-STORAGE-1.storage-resolve
 - `[data-testid="storage-restore"]` — interactive — F-STORAGE-1.storage-restore
 - `[data-testid="storage-retry"]` — interactive — F-STORAGE-1.storage-retry
+- `[data-testid="storage-save-draft"]` — interactive — F-STORAGE-1.storage-save-draft
 - `[data-testid="storage-save-as"]` — interactive — F-STORAGE-1.storage-save-as
 - `[data-testid="storage-save-next"]` — interactive — F-STORAGE-1.storage-save-next
 - `[data-testid="storage-space"]` — interactive — F-STORAGE-1.storage-space

@@ -34,9 +34,9 @@ export type FileAction =
   | { kind: "import"; object: string | null; path: string; parents: string[] }
   | { kind: "export"; object: string; version: string }
   | { kind: "update"; object: string; change: Change; path: string; parents: string[] }
-  | { kind: "retry" | "discard"; operation: string }
+  | { kind: "retry" | "discard" | "exportPending"; operation: string }
   | { kind: "leave" };
-type Query = FileAction | { kind: "list" } | { kind: "history"; object: string; offset: number } | { kind: "probe"; multipart: boolean };
+type Query = FileAction | { kind: "list" | "pending" } | { kind: "history"; object: string; offset: number } | { kind: "probe"; multipart: boolean };
 function request<T>(value: Record<string, unknown>) {
   return invoke<T>("storage_run", { request: value });
 }
@@ -51,6 +51,7 @@ export const storage = {
   proxy: (proxy: StorageProxy) => request<void>({ kind: "proxy", proxy }),
   folders: (connection: string, parent: string) => request<Folder[]>({ kind: "folders", connection, parent }),
   bind: (connection: string, folder: string, code: string, create: Protection | null) => request<{ id: string }>({ kind: "bind", connection, folder, code, create }),
+  pending: (id: string) => space<Revision[]>(id, { kind: "pending" }),
   list: (id: string) => space<FileIndex>(id, { kind: "list" }),
   history: (id: string, object: string, offset: number) => space<{ versions: Revision[]; more: boolean }>(id, { kind: "history", object, offset }),
   file: (id: string, action: FileAction) => space<Revision | null>(id, action),

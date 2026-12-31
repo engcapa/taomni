@@ -12,14 +12,23 @@ const stamp = (v: Revision) => new Date(v.created).toLocaleString() + " · " + v
 export function SpaceFiles({ space, serial, run, disabled }: Props) {
   const t = useT();
   const [files, setFiles] = useState<FileIndex>();
+  const [drafts, setDrafts] = useState<Revision[]>([]);
   const [name, setName] = useState("");
   const [history, setHistory] = useState<{ object: string; versions: Revision[]; more: boolean }>();
   const [feedback, setFeedback] = useState("");
   const id = space.id;
   const refresh = useCallback(async () => {
-    const data = await storage.list(id);
-    setFiles(data);
-    setHistory(undefined);
+    try {
+      const data = await storage.list(id);
+      setFiles(data);
+      setDrafts(data.pending);
+    } catch (error) {
+      setFiles(undefined);
+      setDrafts(await storage.pending(id).catch(() => []));
+      throw error;
+    } finally {
+      setHistory(undefined);
+    }
   }, [id]);
 
   useEffect(() => { void run(refresh); }, [serial, refresh, run]);
@@ -28,16 +37,18 @@ export function SpaceFiles({ space, serial, run, disabled }: Props) {
     void run(async () => {
       if (question && !await confirmAppDialog({ message: question, danger: true })) return;
       setFeedback("");
+      const copyOnly = action.kind === "export" || action.kind === "exportPending";
       try {
         await storage.file(id, action);
         setFeedback(t("centralStorage.done"));
         if (action.kind === "import") setName("");
       } catch (error) {
         // A failed transfer can still have an encrypted local revision.
-        if (action.kind !== "export") await refresh().catch(() => undefined);
+        if (!copyOnly) setDrafts(await storage.pending(id).catch(() => drafts));
         throw error;
       }
-      if (action.kind !== "export") await refresh();
+      if (action.kind === "discard") setDrafts(await storage.pending(id));
+      else if (!copyOnly) await refresh();
     });
   }
 
@@ -80,10 +91,11 @@ export function SpaceFiles({ space, serial, run, disabled }: Props) {
     </label>
     <Button data-testid="storage-save-as" variant="primary" disabled={disabled || !files} onClick={() => execute({ kind: "import", object: null, path: name, parents: [] })}>{t("centralStorage.upload")}</Button>
     {feedback && <p role="status">{feedback}</p>}
-    {!!files?.pending.length && <div className="space-y-2 rounded border border-ui-warning-border bg-ui-warning-surface p-2">
+    {!!drafts.length && <div className="space-y-2 rounded border border-ui-warning-border bg-ui-warning-surface p-2">
       <strong>{t("centralStorage.pending")}</strong>
-      {files.pending.map((v) => <div key={v.id} className="flex flex-wrap items-center gap-2">
+      {drafts.map((v) => <div key={v.id} className="flex flex-wrap items-center gap-2">
         <span className="break-all">{v.path} · {stamp(v)}</span>
+        {v.change.kind === "save" && <Button data-testid="storage-save-draft" disabled={disabled} onClick={() => execute({ kind: "exportPending", operation: v.id })}>{t("centralStorage.copy")}</Button>}
         <Button data-testid="storage-retry" disabled={disabled} onClick={() => execute({ kind: "retry", operation: v.id })}>{t("centralStorage.retry")}</Button>
         <Button data-testid="storage-discard" disabled={disabled} onClick={() => execute({ kind: "discard", operation: v.id }, t("centralStorage.discardNote"))}>{t("centralStorage.discard")}</Button>
       </div>)}

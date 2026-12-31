@@ -289,3 +289,150 @@ async fn range_and_invalid_range_never_splice_versions() {
     }
     assert_eq!(s.lock().unwrap().ranges, ["bytes=2-", "bytes=2-"]);
 }
+
+#[tokio::test]
+async fn two_independent_workspaces_rebuild_and_restore_versions_via_drive_http() {
+    use crate::{Catalog, Change, Mutation, Protection, SpaceKey, VersionedStore};
+    use std::fs;
+    let (mut drive, server, dir, credentials) = setup().await;
+    Arc::get_mut(&mut drive).unwrap().small_limit = SMALL_LIMIT;
+    let ctx = Context::default();
+    for protection in [Protection::Encrypted, Protection::Original] {
+        let key = SpaceKey::generate().unwrap();
+        let code = key.recovery_code();
+        let namespace = key.namespace();
+        let first = ObjectStore::bind(
+            drive.clone(),
+            namespace,
+            &dir.path().join("first"),
+            Access::Append,
+        )
+        .await
+        .unwrap();
+        let second = ObjectStore::bind(
+            drive.clone(),
+            namespace,
+            &dir.path().join("second"),
+            Access::Append,
+        )
+        .await
+        .unwrap();
+        let a = VersionedStore::create(first, key, protection, Uuid::new_v4(), &ctx)
+            .await
+            .unwrap();
+        let path = dir.path().join("source");
+        let payload = b"\xef\xbb\xbfhello\0world";
+        fs::write(&path, payload).unwrap();
+        let name = "项目/预算.txt";
+        let first = a
+            .stage(
+                &Catalog::default(),
+                Mutation::create(name.into()),
+                Some(&path),
+                &ctx,
+            )
+            .await
+            .unwrap();
+        server.lock().unwrap().lose_ack = true;
+        a.publish(first.id, &ctx).await.unwrap();
+        let object = first.object_id;
+        let b = VersionedStore::open(
+            second,
+            SpaceKey::parse(&code).unwrap(),
+            Uuid::new_v4(),
+            &ctx,
+        )
+        .await
+        .unwrap();
+        let base = b.catalog(&ctx).await.unwrap();
+        assert_eq!(base.current(object).unwrap().path, name);
+        let mutate = |parent: Uuid, change: Change| Mutation {
+            object,
+            operation: Uuid::new_v4(),
+            parents: vec![parent],
+            path: name.into(),
+            change,
+        };
+        fs::write(&path, b"local draft").unwrap();
+        let draft = a
+            .stage(&base, mutate(first.id, Change::Save), Some(&path), &ctx)
+            .await
+            .unwrap();
+        fs::write(&path, b"remote version").unwrap();
+        let next = b
+            .stage(&base, mutate(first.id, Change::Save), Some(&path), &ctx)
+            .await
+            .unwrap();
+        b.publish(next.id, &ctx).await.unwrap();
+        assert!(matches!(a.publish(draft.id, &ctx).await, Err(Error::Stale)));
+        let frozen = dir.path().join(draft.id.to_string());
+        a.export_pending(draft.id, &frozen, &ctx).await.unwrap();
+        assert_eq!(fs::read(&frozen).unwrap(), b"local draft");
+        assert_eq!(a.pending().unwrap().len(), 1);
+        a.discard(draft.id).unwrap();
+
+        let base = a.catalog(&ctx).await.unwrap();
+        let restore = a
+            .stage(
+                &base,
+                mutate(next.id, Change::Restore { from: first.id }),
+                None,
+                &ctx,
+            )
+            .await
+            .unwrap();
+        a.publish(restore.id, &ctx).await.unwrap();
+        let third = ObjectStore::bind(
+            drive.clone(),
+            namespace,
+            &dir.path().join("third"),
+            Access::Read,
+        )
+        .await
+        .unwrap();
+        let c = VersionedStore::open(third, SpaceKey::parse(&code).unwrap(), Uuid::new_v4(), &ctx)
+            .await
+            .unwrap();
+        let index = c.catalog(&ctx).await.unwrap();
+        assert_eq!(index.history(object, 0, 10).len(), 3);
+        let restored = index.current(object).unwrap();
+        assert_eq!(restored.parents, vec![next.id]);
+        let copy = dir.path().join(restored.id.to_string());
+        c.export(restored, &copy, &ctx).await.unwrap();
+        assert_eq!(fs::read(copy).unwrap(), payload);
+        // A broken disposable cache can be reconstructed from Drive.
+        for entry in fs::read_dir(
+            dir.path()
+                .join("third")
+                .join(namespace.simple().to_string()),
+        )
+        .unwrap()
+        {
+            let path = entry.unwrap().path();
+            if path.extension().is_some_and(|ext| ext == "sealed") {
+                fs::write(path, b"corrupt").unwrap();
+            }
+        }
+        assert_eq!(
+            c.catalog(&ctx).await.unwrap().heads(object),
+            vec![restored.id]
+        );
+        let state = server.lock().unwrap();
+        let prefix = format!("t1-{}-", namespace.simple());
+        let records = state
+            .files
+            .iter()
+            .filter(|(name, _)| name.starts_with(&prefix))
+            .collect::<Vec<_>>();
+        assert_eq!(records.len(), 6); // one descriptor, two payloads, three commits
+        assert_eq!(
+            records.iter().any(|(k, _)| k.contains("预算")),
+            protection == Protection::Original
+        );
+        assert_eq!(
+            records.iter().any(|(_, v)| v[0] == payload),
+            protection == Protection::Original
+        );
+    }
+    assert_eq!(credentials.0.load(Ordering::SeqCst), 1);
+}

@@ -104,3 +104,26 @@ it("keeps the authorization banner with its original storage or backup owner", a
   expect(screen.getAllByTestId("backup-feishu-session")).toHaveLength(1);
   expect(get("connect")).toBeDisabled();
 });
+
+it("keeps a failed upload available for local export and preserves the operation ID", async () => {
+  const draft = {
+    object: "doc", id: "staged", parents: [], path: "my-draft", created: 1, size: 5,
+    change: { kind: "save" as const }, writer: "device", deleted: false,
+  };
+  vi.spyOn(storage, "pending").mockResolvedValue([draft]);
+  const action = vi.spyOn(storage, "file").mockRejectedValueOnce("NETWORK").mockResolvedValue(null);
+  render(<StoragePanel />);
+  await click("connect");
+  await click("browse");
+  await click("create");
+  await click("code-saved");
+  await click("bind");
+  await click("save-as");
+  await screen.findByTestId("storage-save-draft");
+  expect(get("files")).toHaveTextContent("my-draft");
+  expect(get("panel")).toHaveTextContent("Cannot reach Feishu");
+  await click("save-draft");
+  expect(action).toHaveBeenLastCalledWith(expect.any(String), { kind: "exportPending", operation: "staged" });
+  await click("retry");
+  expect(action).toHaveBeenLastCalledWith(expect.any(String), { kind: "retry", operation: "staged" });
+});

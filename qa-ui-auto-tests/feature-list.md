@@ -13780,6 +13780,9 @@ controls:
 - id: storage-retry
   selector: '[data-testid="storage-retry"]'
   kind: interactive
+- id: storage-save-draft
+  selector: '[data-testid="storage-save-draft"]'
+  kind: interactive
 - id: storage-save-as
   selector: '[data-testid="storage-save-as"]'
   kind: interactive

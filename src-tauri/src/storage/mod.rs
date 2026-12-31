@@ -30,9 +30,14 @@ pub(crate) async fn storage_status(app: AppHandle, window: WebviewWindow) -> Res
     let settings = Settings::load(&app)?;
     let config = control::load(&app)?;
     let active = app.state::<StorageJobs>().progress();
-    let connections:Vec<_>=config.connections.iter().map(|c|json!({
-        "id":c.id,"label":c.label,"account":c.account_name,"registered":!c.account_id.is_empty()
-    })).collect();
+    let connections: Vec<_> = config
+        .connections
+        .iter()
+        .map(|c| {
+            json!({"id": c.id, "label": c.label, "account": c.account_name,
+            "registered": !c.account_id.is_empty()})
+        })
+        .collect();
     let spaces: Vec<_> = settings
         .spaces
         .iter()
@@ -105,6 +110,10 @@ pub(crate) enum Request {
 #[serde(tag = "kind", rename_all = "camelCase")]
 pub(crate) enum Action {
     List,
+    Pending,
+    ExportPending {
+        operation: Uuid,
+    },
     History {
         object: Uuid,
         offset: usize,
@@ -273,8 +282,9 @@ pub(crate) async fn storage_run(
             let conn = lookup(&binding.connection)?;
             binding.check(conn)?;
             let drive = connection::drive(&app, &settings.proxy, conn, &binding.folder).await?;
-            let space = connection::open(&app, drive.clone(), binding, writer, ctx).await?;
+            let space = connection::open(&app, drive.clone(), binding, writer).await?;
             if let Action::Probe { multipart } = action {
+                space.catalog(ctx).await.map_err(|e| e.to_string())?;
                 return Ok(json!(
                     drive
                         .probe_versions(multipart, ctx)

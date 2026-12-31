@@ -147,6 +147,31 @@ impl VersionedStore {
         })
     }
 
+    /// Re-open an already paired profile using its expected protection.
+    /// Local draft recovery needs no network. Every catalog read and publish
+    /// still checks the authenticated remote descriptor against this binding.
+    pub fn from_binding(
+        objects: ObjectStore,
+        key: SpaceKey,
+        protection: Protection,
+        writer: Uuid,
+    ) -> Result<Self> {
+        if key.namespace() != objects.namespace() {
+            return Err(Error::Permission);
+        }
+        let descriptor = Descriptor {
+            schema: 1,
+            id: key.id,
+            protection,
+        };
+        Ok(Self {
+            objects,
+            key,
+            descriptor,
+            writer,
+        })
+    }
+
     pub fn protection(&self) -> Protection {
         self.descriptor.protection
     }
@@ -168,16 +193,30 @@ impl VersionedStore {
             }
             let path = self.objects.work.join(format!("{digest}.sealed"));
             let first = keys.insert(digest.to_owned());
-            let bytes = if first && path.try_exists()? && fs::metadata(&path)?.len() <= MAX_RECORD {
-                fs::read(&path)?
+            let cached = if first
+                && fs::symlink_metadata(&path).is_ok_and(|m| m.is_file() && m.len() <= MAX_RECORD)
+            {
+                fs::read(&path)
+                    .ok()
+                    .filter(|b| hex::encode(Fingerprint::of_bytes(b).sha256) == digest)
+            } else {
+                None
+            };
+            let bytes = if let Some(bytes) = cached {
+                bytes
             } else {
                 let temp = scratch(&self.objects.work)?;
-                self.objects.fetch(&object, &temp, MAX_RECORD, ctx).await?;
+                let hash = self.objects.fetch(&object, &temp, MAX_RECORD, ctx).await?;
+                if hex::encode(hash.sha256) != digest {
+                    return Err(Error::Integrity);
+                }
+                // A corrupt, disposable local copy must not prevent recovery
+                // from a freshly authenticated remote record.
+                if first && path.try_exists()? {
+                    let _ = fs::remove_file(&path);
+                }
                 fs::read(temp)?
             };
-            if hex::encode(Fingerprint::of_bytes(&bytes).sha256) != digest {
-                return Err(Error::Integrity);
-            }
             let record: Version = self.key.open(&op.to_string(), &bytes)?;
             if record.id != op {
                 return Err(Error::Integrity);
@@ -388,6 +427,32 @@ impl VersionedStore {
         if actual != content.wire {
             return Err(Error::Integrity);
         }
+        self.write_verified(content, &file, destination, ctx).await
+    }
+
+    /// Save a frozen local draft without fetching the current head. This is
+    /// also available when the base has advanced and publishing is stale.
+    pub async fn export_pending(&self, op: Uuid, destination: &Path, ctx: &Context) -> Result<()> {
+        let (record, _) = self.read_pending(op)?;
+        let content = record
+            .content
+            .as_ref()
+            .filter(|v| v.id == op)
+            .ok_or(Error::Missing)?;
+        let file = self.local(op, "payload");
+        if Fingerprint::of_file(&file, ctx).await? != content.wire {
+            return Err(Error::Integrity);
+        }
+        self.write_verified(content, &file, destination, ctx).await
+    }
+
+    async fn write_verified(
+        &self,
+        content: &Content,
+        file: &Path,
+        destination: &Path,
+        ctx: &Context,
+    ) -> Result<()> {
         let temp = scratch(destination.parent().ok_or(Error::Invalid)?)?;
         let mode = match self.protection() {
             Protection::Encrypted => Transform::Decrypt(content.clear.length),
@@ -395,7 +460,7 @@ impl VersionedStore {
         };
         let clear = self
             .key
-            .transform(content.id, &file, &temp, mode, ctx)
+            .transform(content.id, file, &temp, mode, ctx)
             .await?;
         if clear != content.clear {
             return Err(Error::Integrity);

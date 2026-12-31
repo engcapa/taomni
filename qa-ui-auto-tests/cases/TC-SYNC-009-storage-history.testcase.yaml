@@ -47,6 +47,9 @@ steps:
 - assert_text: {selector: '[data-testid="storage-file"]', contains: 'reports/预算.pdf'}
 - assert_no_runtime_errors: null
 - screenshot: storage-history.png
+- select_option: {selector: '[data-testid="storage-space"]', value: ''}
+- assert_count: {selector: '[data-testid="storage-files"]', equal: 0}
+- assert_no_runtime_errors: null
 verification:
   review: reviewed
   native:
@@ -80,3 +83,10 @@ verification:
     - {step: 37, expectation: The original nested name is retained}
     - {step: 38, expectation: No runtime errors}
     results: [25, 29, 35, 36, 37, 38]
+  - id: R3
+    requirement: Clearing the selected space hides file names and version actions.
+    actions: [40]
+    checkpoints:
+    - {step: 41, expectation: File controls have unmounted}
+    - {step: 42, expectation: No runtime errors after switching away}
+    results: [41, 42]

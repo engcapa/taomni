@@ -57,6 +57,25 @@ async fn pick(window: &WebviewWindow, name: Option<String>) -> Result<PathBuf> {
     .map_err(|_| Error::Local)?
 }
 
+async fn destination(
+    app: &AppHandle,
+    window: &WebviewWindow,
+    record: &Version,
+    ctx: &Context,
+) -> Result<PathBuf> {
+    let name = record
+        .path
+        .rsplit('/')
+        .next()
+        .ok_or(Error::Invalid)?
+        .to_owned();
+    let target = pick(window, Some(name)).await?;
+    ctx.check()?;
+    super::admit(app, window).map_err(|_| Error::Permission)?;
+    allowed(app, &target, true)?;
+    Ok(target)
+}
+
 pub(super) async fn execute(
     app: &AppHandle,
     window: &WebviewWindow,
@@ -65,6 +84,21 @@ pub(super) async fn execute(
     ctx: &Context,
 ) -> Result<Value> {
     match action {
+        Action::Pending => {
+            return Ok(json!(
+                store.pending()?.iter().map(summary).collect::<Vec<_>>()
+            ));
+        }
+        Action::ExportPending { operation } => {
+            let record = store
+                .pending()?
+                .into_iter()
+                .find(|v| v.id == operation)
+                .ok_or(Error::Missing)?;
+            let target = destination(app, window, &record, ctx).await?;
+            store.export_pending(operation, &target, ctx).await?;
+            return Ok(Value::Null);
+        }
         Action::Retry { operation } => return Ok(summary(&store.publish(operation, ctx).await?)),
         Action::Discard { operation } => {
             store.discard(operation)?;
@@ -136,16 +170,7 @@ pub(super) async fn execute(
         ),
         Action::Export { object, version } => {
             let record = catalog.get(object, version)?;
-            let file_name = record
-                .path
-                .rsplit('/')
-                .next()
-                .ok_or(Error::Invalid)?
-                .to_owned();
-            let target = pick(window, Some(file_name)).await?;
-            ctx.check()?;
-            super::admit(app, window).map_err(|_| Error::Permission)?;
-            allowed(app, &target, true)?;
+            let target = destination(app, window, record, ctx).await?;
             store.export(record, &target, ctx).await?;
             return Ok(Value::Null);
         }
