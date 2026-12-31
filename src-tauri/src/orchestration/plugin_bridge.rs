@@ -58,8 +58,26 @@ fn semver_at_least(current: &str, minimum: &str) -> bool {
         .is_some_and(|(a, b)| a >= b)
 }
 
-/// Build the default Core-owned allowlist with explicit permission floors (§5.4 / TASK-23).
+/// Production generic Fleet calls can consider only a reviewed binding.
+/// A floor here is necessary but insufficient. The typed service checks the
+/// exact ID, version, method, operation, manifest and original host again.
 pub fn default_core_plugin_registry() -> CorePluginCommandRegistry {
+    use crate::plugin::agent_rates;
+    let mut reg = CorePluginCommandRegistry::default();
+    reg.register(PluginCommandMapping {
+        plugin_slug: agent_rates::SLUG.into(),
+        min_plugin_version: agent_rates::VERSION.into(),
+        command: agent_rates::COMMAND.into(),
+        required_permission: agent_rates::PERMISSION.into(),
+        requires_native_host: true,
+    });
+    reg
+}
+
+/// Historical synthetic permission tests use fake commands and manifests.
+/// None of these aliases are compiled into the production registry.
+#[cfg(test)]
+fn proposed_permission_fixtures() -> CorePluginCommandRegistry {
     let mut reg = CorePluginCommandRegistry::default();
     for (slug, min_ver, cmd, perm, needs_host) in [
         ("mail", "0.1.0", "mail.search", "network.egress", true),
@@ -120,6 +138,23 @@ pub fn authorize_installed_plugin_command(
             "orch.error.pluginNotInstalled",
         ));
     };
+    if plugin_slug == crate::plugin::agent_rates::SLUG
+        && command == crate::plugin::agent_rates::COMMAND
+        && (record.reason.is_some()
+            || installed
+                .iter()
+                .filter(|r| r.manifest.slug == plugin_slug)
+                .count()
+                != 1
+            || !crate::plugin::agent_rates::supports(&record.manifest))
+    {
+        core_map.set_plugin_enabled(plugin_slug, false);
+        return Err(OrchestrationError::new(
+            ErrorCode::ToolUnavailable,
+            false,
+            "orch.error.pluginRatesUnavailable",
+        ));
+    }
     let enabled = record.state == LifecycleState::Enabled;
     core_map.set_plugin_enabled(plugin_slug, enabled);
     let has_native_host = record.manifest.entry.host.is_some();
@@ -325,7 +360,7 @@ mod tests {
 
     #[test]
     fn plugin_bridge_enforces_permission_floor_rejects_frontend_host_calls_and_drains_on_disable() {
-        let mut map = default_core_plugin_registry();
+        let mut map = proposed_permission_fixtures();
         let caller: BTreeSet<String> = ["network.egress".into(), "document.read".into()]
             .into_iter()
             .collect();

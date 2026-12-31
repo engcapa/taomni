@@ -125,6 +125,7 @@
           "taoffice_signed_visio",
           "taoffice_signed_image",
           "calculator_signed",
+          "calculator_rates_file",
           "module_signed_voice_archive",
           "agent_owner_workbook",
           "local_servers_http",
@@ -354,6 +355,18 @@
     }
   },
   "$defs": {
+    "module_probe_arg": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "phase"
+      ],
+      "properties": {
+        "phase": {
+          "type": "string"
+        }
+      }
+    },
     "evidenceChecks": {
       "type": "array",
       "minItems": 1,
@@ -3359,11 +3372,7 @@
           }
         },
         "module_execution_probe": {
-          "type": "object",
-          "additionalProperties": false,
-          "required": [
-            "phase"
-          ],
+          "$ref": "#/$defs/module_probe_arg",
           "properties": {
             "phase": {
               "enum": [
@@ -3616,11 +3625,7 @@
           "description": "Signed RDP native lifecycle case only. Send 40 clicks to the owned desktop target and record native WebView pointer-to-decoded-frame latency, module identity and the applied p95 limit."
         },
         "module_upgrade_probe": {
-          "type": "object",
-          "additionalProperties": false,
-          "required": [
-            "phase"
-          ],
+          "$ref": "#/$defs/module_probe_arg",
           "properties": {
             "phase": {
               "enum": [
@@ -3639,11 +3644,7 @@
           "description": "Native only: read-only checks of legacy session/config/certificate-pin records, retained chat bytes/sidecars, absent pending module directories and idempotent journal items. TC-MODULES-027 can check after installing the independent signed roster, including MFA. No YAML paths, SQL, commands or product mutations."
         },
         "module_marketplace_probe": {
-          "type": "object",
-          "additionalProperties": false,
-          "required": [
-            "phase"
-          ],
+          "$ref": "#/$defs/module_probe_arg",
           "properties": {
             "phase": {
               "enum": [
@@ -3670,11 +3671,7 @@
           "description": "Native only: fixed official signed loopback feed, independent completed bytes, trusted cache, active pointer and rollback watermark observations. Only source sets a transport preference; no native trust, install or registry state is seeded."
         },
         "module_download_probe": {
-          "type": "object",
-          "additionalProperties": false,
-          "required": [
-            "phase"
-          ],
+          "$ref": "#/$defs/module_probe_arg",
           "properties": {
             "phase": {
               "enum": [
@@ -3692,11 +3689,7 @@
           "description": "Native only: fixed case-owned loopback transfer through production IPC; independent Range/partial/hash/recovery observations. Cancellation and resume use Settings. No YAML-selected URL, paths or bytes."
         },
         "module_restore_probe": {
-          "type": "object",
-          "additionalProperties": false,
-          "required": [
-            "phase"
-          ],
+          "$ref": "#/$defs/module_probe_arg",
           "properties": {
             "phase": {
               "enum": [
@@ -3726,11 +3719,7 @@
           "description": "macOS native only: click the exact restore-confirm button once, observe staged success and original exit=0, validate a different kernel PID/start-time with the same executable and isolated QA environment, then attach to its already running WKWebView bridge. Never launches an application, invokes restore/restart IPC or uses native_restart_app. Saves process/reattachment evidence; Linux/Windows attachment remains unverified."
         },
         "module_live_backup_probe": {
-          "type": "object",
-          "additionalProperties": false,
-          "required": [
-            "phase"
-          ],
+          "$ref": "#/$defs/module_probe_arg",
           "properties": {
             "phase": {
               "enum": [
@@ -3744,12 +3733,20 @@
           },
           "description": "Native only: fixed declared real-host business input and independent live v2 ZIP/WAL/source-byte/writer-lock observations. No YAML-selected commands, paths, contents or registry mutations."
         },
+        "calculator_rates_probe": {
+          "$ref": "#/$defs/module_probe_arg",
+          "properties": {
+            "phase": {
+              "enum": [
+                "seed",
+                "remove"
+              ]
+            }
+          },
+          "description": "Only for signed Calculator in a disposable native QA profile. Create one fixed synthetic cache or verify and remove exactly the original fixture file."
+        },
         "module_backup_probe": {
-          "type": "object",
-          "additionalProperties": false,
-          "required": [
-            "phase"
-          ],
+          "$ref": "#/$defs/module_probe_arg",
           "properties": {
             "phase": {
               "enum": [
@@ -3763,11 +3760,7 @@
           "description": "Native only: fixed inactive hello data input or independent current-job v2 ZIP/SQLite/source-byte observation; no YAML-selected commands, paths or registry mutations."
         },
         "module_signed_probe": {
-          "type": "object",
-          "additionalProperties": false,
-          "required": [
-            "phase"
-          ],
+          "$ref": "#/$defs/module_probe_arg",
           "properties": {
             "phase": {
               "enum": [

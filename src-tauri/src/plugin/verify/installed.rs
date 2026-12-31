@@ -39,6 +39,14 @@ impl InstalledTrust {
         &self.manifest
     }
 
+    /// Compare a fresh authenticated installation with a retained package
+    /// without exposing its private file names or digests to the caller.
+    pub(crate) fn same_payload(&self, other: &Self) -> bool {
+        self.directory == other.directory
+            && self.manifest == other.manifest
+            && self.checksums == other.checksums
+    }
+
     pub(crate) fn contains_file(&self, relative: &str) -> bool {
         self.checksums.contains_key(relative)
     }

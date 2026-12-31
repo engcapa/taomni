@@ -8,6 +8,7 @@ mod dispatch;
 pub(crate) use dispatch::agent_mail;
 #[cfg(target_os = "linux")]
 pub(crate) use dispatch::agent_mfa;
+pub(crate) use dispatch::agent_rates;
 pub(crate) use dispatch::agent_voice;
 pub mod download;
 mod frontend;

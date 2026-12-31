@@ -214,6 +214,14 @@ impl OrchestrationService {
                 Err(err) => OrchestrationResponse::failure(request.request_id, err, None),
             };
         }
+        if orch::plugin_rates::matches_request(&request) {
+            return match orch::plugin_rates::execute(self, principal, &request, request_epoch) {
+                Ok((seq, result)) => {
+                    OrchestrationResponse::success(request.request_id, seq, result, None)
+                }
+                Err(err) => OrchestrationResponse::failure(request.request_id, err, None),
+            };
+        }
         if orch::worker_sessions::matches_request(&request) {
             return match self.worker_session_read(principal, &request, request_epoch) {
                 Ok((seq, result)) => {

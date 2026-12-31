@@ -1,0 +1,658 @@
+id: TC-AGENT-RATES-01
+title: Read the signed Calculator cache without refreshing or changing it
+description: Use the original main window to check the installed Calculator, consent once and discard late output. Use a matching
+  disposable signed Calculator and a fixed synthetic file.
+modes:
+- native
+covers:
+- F-WS-6
+- F-CALC-1
+- F-Modules-1
+fixtures:
+- reset_db
+- calculator_signed
+- calculator_rates_file
+tags:
+- p0
+- agents
+- regression
+- native-boundary
+- calculator
+timeout_sec: 300
+steps:
+- open: ${cfg.app.base_url}
+- wait_for: '[data-testid="welcome-panel"]'
+- click: '[data-testid="language-switcher"]'
+- click: '[data-testid="language-option-en"]'
+- click: '[data-testid="ribbon-settings"]'
+- fill:
+    selector: '[data-testid="settings-search-input"]'
+    value: vault
+- wait_for: '[data-testid="vault-init-button"]'
+- click: '[data-testid="vault-init-button"]'
+- wait_for: '[data-testid="vault-setup-dialog"]'
+- vault_first_run: qa-rates-example
+- wait_for: '[data-testid="vault-lock-button"]'
+- fill:
+    selector: '[data-testid="settings-search-input"]'
+    value: module store
+- wait_for: '[data-testid="module-offline-install"]'
+- fill:
+    selector: '[data-testid="module-offline-archive"]'
+    value: ${fixture.calculator_archive}
+- fill:
+    selector: '[data-testid="module-offline-signature"]'
+    value: ${fixture.calculator_signature}
+- click: '[data-testid="module-offline-submit"]'
+- wait_for:
+    selector: '[data-testid="module-offline-install"][data-phase="completed"]'
+    timeout_sec: 60
+- press:
+    selector: '[data-testid="module-action-enable-calculator"]:enabled'
+    key: Enter
+- wait_for: '[data-testid="module-action-open-calculator-calculator"]'
+- assert_file_absent:
+    path: ${fixture.calculator_rates_path}
+- click: '[data-testid="nav-mode-home"]'
+- click: '[data-testid="home-open-agents"]'
+- wait_for: '[data-testid="fleet-rate-toggle"]:enabled'
+- assert_attribute:
+    selector: '[data-testid="fleet-rate-toggle"]'
+    name: aria-expanded
+    equals: 'false'
+- press:
+    selector: '[data-testid="fleet-rate-toggle"]'
+    key: Enter
+- assert_focus_on: '[data-testid="fleet-rate-verify"]'
+- assert_not_visible: '[data-testid="fleet-rate-example"]'
+- assert_text:
+    selector: '[data-testid="fleet-rate-scope"]'
+    contains: signed Calculator 0.1.1
+- assert_text:
+    selector: '[data-testid="fleet-rate-scope"]'
+    contains: will not fetch rates
+- assert_not_visible: '[data-testid="fleet-rate-review"]'
+- assert_not_visible: '[data-testid="fleet-rate-result"]'
+- press:
+    selector: '[data-testid="fleet-rate-verify"]'
+    key: Space
+- wait_for: '[data-testid="fleet-rate-review"]'
+- assert_focus_on: '[data-testid="fleet-rate-cancel"]'
+- assert_text:
+    selector: '[data-testid="fleet-rate-binding"]'
+    contains: taomni-plugin-calculator
+- assert_text:
+    selector: '[data-testid="fleet-rate-binding"]'
+    contains: 0.1.1
+- assert_text:
+    selector: '[data-testid="fleet-rate-binding"]'
+    contains: calculator/rates/read
+- assert_text:
+    selector: '[data-testid="fleet-rate-binding"]'
+    contains: read_data
+- assert_text:
+    selector: '[data-testid="fleet-rate-binding"]'
+    contains: fs.dataDir
+- assert_text:
+    selector: '[data-testid="fleet-rate-review"]'
+    contains: Workers receive nothing
+- assert_text:
+    selector: '[data-testid="fleet-rate-review"]'
+    contains: Approval expires at
+- assert_not_visible: '[data-testid="fleet-rate-result"]'
+- press:
+    selector: '[data-testid="fleet-rate-cancel"]'
+    key: Enter
+- assert_attribute:
+    selector: '[data-testid="fleet-rate-notice"]'
+    name: data-outcome
+    equals: ratesDiscarded
+- assert_not_visible: '[data-testid="fleet-rate-review"]'
+- assert_not_visible: '[data-testid="fleet-rate-result"]'
+- assert_focus_on: '[data-testid="fleet-rate-verify"]'
+- assert_file_absent:
+    path: ${fixture.calculator_rates_path}
+- press:
+    selector: '[data-testid="fleet-rate-verify"]'
+    key: Space
+- wait_for: '[data-testid="fleet-rate-review"]'
+- assert_focus_on: '[data-testid="fleet-rate-cancel"]'
+- assert_text:
+    selector: '[data-testid="fleet-rate-binding"]'
+    contains: taomni-plugin-calculator
+- assert_text:
+    selector: '[data-testid="fleet-rate-binding"]'
+    contains: 0.1.1
+- assert_text:
+    selector: '[data-testid="fleet-rate-binding"]'
+    contains: calculator/rates/read
+- assert_text:
+    selector: '[data-testid="fleet-rate-binding"]'
+    contains: read_data
+- assert_text:
+    selector: '[data-testid="fleet-rate-binding"]'
+    contains: fs.dataDir
+- assert_text:
+    selector: '[data-testid="fleet-rate-review"]'
+    contains: Workers receive nothing
+- assert_text:
+    selector: '[data-testid="fleet-rate-review"]'
+    contains: Approval expires at
+- assert_not_visible: '[data-testid="fleet-rate-result"]'
+- press:
+    selector: '[data-testid="fleet-rate-confirm"]'
+    key: Enter
+- assert_text_equals:
+    selector: '[data-testid="fleet-rate-result"]'
+    equals: No usable saved cache. Calculator can still use its bundled rates.
+- assert_attribute:
+    selector: '[data-testid="fleet-rate-result"]'
+    name: data-usable
+    equals: 'false'
+- assert_attribute:
+    selector: '[data-testid="fleet-rate-result"]'
+    name: role
+    equals: status
+- assert_not_visible: '[data-testid="fleet-rate-review"]'
+- assert_focus_on: '[data-testid="fleet-rate-clear"]'
+- click: '[data-testid="fleet-rate-clear"]'
+- assert_not_visible: '[data-testid="fleet-rate-result"]'
+- assert_focus_on: '[data-testid="fleet-rate-verify"]'
+- assert_file_absent:
+    path: ${fixture.calculator_rates_path}
+- calculator_rates_probe:
+    phase: seed
+- assert_file_sha256:
+    path: ${fixture.calculator_rates_path}
+    equals: ${fixture.calculator_rates_hash}
+- press:
+    selector: '[data-testid="fleet-rate-verify"]'
+    key: Space
+- wait_for: '[data-testid="fleet-rate-review"]'
+- assert_focus_on: '[data-testid="fleet-rate-cancel"]'
+- assert_text:
+    selector: '[data-testid="fleet-rate-binding"]'
+    contains: taomni-plugin-calculator
+- assert_text:
+    selector: '[data-testid="fleet-rate-binding"]'
+    contains: 0.1.1
+- assert_text:
+    selector: '[data-testid="fleet-rate-binding"]'
+    contains: calculator/rates/read
+- assert_text:
+    selector: '[data-testid="fleet-rate-binding"]'
+    contains: read_data
+- assert_text:
+    selector: '[data-testid="fleet-rate-binding"]'
+    contains: fs.dataDir
+- assert_text:
+    selector: '[data-testid="fleet-rate-review"]'
+    contains: Workers receive nothing
+- assert_text:
+    selector: '[data-testid="fleet-rate-review"]'
+    contains: Approval expires at
+- assert_not_visible: '[data-testid="fleet-rate-result"]'
+- press:
+    selector: '[data-testid="fleet-rate-confirm"]'
+    key: Enter
+- assert_text_equals:
+    selector: '[data-testid="fleet-rate-result"]'
+    equals: Reference date 2026-11-30 · Base EUR · 5 currencies
+- assert_attribute:
+    selector: '[data-testid="fleet-rate-result"]'
+    name: data-usable
+    equals: 'true'
+- assert_attribute:
+    selector: '[data-testid="fleet-rate-result"]'
+    name: role
+    equals: status
+- assert_not_visible: '[data-testid="fleet-rate-review"]'
+- assert_focus_on: '[data-testid="fleet-rate-clear"]'
+- click: '[data-testid="fleet-rate-clear"]'
+- assert_not_visible: '[data-testid="fleet-rate-result"]'
+- assert_focus_on: '[data-testid="fleet-rate-verify"]'
+- assert_file_sha256:
+    path: ${fixture.calculator_rates_path}
+    equals: ${fixture.calculator_rates_hash}
+- calculator_rates_probe:
+    phase: remove
+- assert_file_absent:
+    path: ${fixture.calculator_rates_path}
+- press:
+    selector: '[data-testid="fleet-rate-verify"]'
+    key: Space
+- wait_for: '[data-testid="fleet-rate-review"]'
+- assert_focus_on: '[data-testid="fleet-rate-cancel"]'
+- assert_text:
+    selector: '[data-testid="fleet-rate-binding"]'
+    contains: taomni-plugin-calculator
+- assert_text:
+    selector: '[data-testid="fleet-rate-binding"]'
+    contains: 0.1.1
+- assert_text:
+    selector: '[data-testid="fleet-rate-binding"]'
+    contains: calculator/rates/read
+- assert_text:
+    selector: '[data-testid="fleet-rate-binding"]'
+    contains: read_data
+- assert_text:
+    selector: '[data-testid="fleet-rate-binding"]'
+    contains: fs.dataDir
+- assert_text:
+    selector: '[data-testid="fleet-rate-review"]'
+    contains: Workers receive nothing
+- assert_text:
+    selector: '[data-testid="fleet-rate-review"]'
+    contains: Approval expires at
+- assert_not_visible: '[data-testid="fleet-rate-result"]'
+- press:
+    selector: '[data-testid="fleet-rate-confirm"]'
+    key: Enter
+- assert_text_equals:
+    selector: '[data-testid="fleet-rate-result"]'
+    equals: No usable saved cache. Calculator can still use its bundled rates.
+- assert_attribute:
+    selector: '[data-testid="fleet-rate-result"]'
+    name: data-usable
+    equals: 'false'
+- assert_attribute:
+    selector: '[data-testid="fleet-rate-result"]'
+    name: role
+    equals: status
+- assert_not_visible: '[data-testid="fleet-rate-review"]'
+- assert_focus_on: '[data-testid="fleet-rate-clear"]'
+- click: '[data-testid="fleet-rate-clear"]'
+- assert_not_visible: '[data-testid="fleet-rate-result"]'
+- assert_focus_on: '[data-testid="fleet-rate-verify"]'
+- assert_file_absent:
+    path: ${fixture.calculator_rates_path}
+- click: '[data-testid="fleet-rate-toggle"]'
+- assert_attribute:
+    selector: '[data-testid="fleet-rate-toggle"]'
+    name: aria-expanded
+    equals: 'false'
+- assert_focus_on: '[data-testid="fleet-rate-toggle"]'
+- assert_not_visible: '[data-testid="fleet-rate-scope"]'
+- assert_not_visible: '[data-testid="fleet-rate-result"]'
+- assert_no_runtime_errors: null
+verification:
+  review: reviewed
+  requirements:
+  - id: R1
+    requirement: Open the local cache disclosure only in an unlocked main window and explain its scope.
+    ui_standard:
+    - UI-CTL-01
+    - UI-FOC-02
+    - UI-BTN-02
+    - UI-I18N-01
+    - UI-A11Y-01
+    - UI-A11Y-02
+    actions:
+    - 1
+    - 3
+    - 4
+    - 5
+    - 6
+    - 8
+    - 10
+    - 12
+    - 14
+    - 15
+    - 16
+    - 18
+    - 21
+    - 22
+    - 25
+    checkpoints:
+    - step: 2
+      expectation: The isolated launch has reached the welcome screen.
+    - step: 7
+      expectation: Vault initialization is available in the reset profile.
+    - step: 9
+      expectation: The first-use dialog is visible.
+    - step: 11
+      expectation: Vault is unlocked.
+    - step: 13
+      expectation: The offline install form is available.
+    - step: 17
+      expectation: The signed archive for this platform completed installation.
+    - step: 19
+      expectation: The installed Calculator is enabled.
+    - step: 20
+      expectation: The reset profile has no saved rate file.
+    - step: 23
+      expectation: The original main subscription offers the local operation.
+    - step: 24
+      expectation: No initial approval or cache data is visible.
+    - step: 26
+      expectation: Keyboard focus is on the verify action.
+    - step: 27
+      expectation: The example surface is absent.
+    - step: 28
+      expectation: The required signed module version is visible.
+    - step: 29
+      expectation: The local boundary is explained before verification.
+    - step: 30
+      expectation: The review surface is absent.
+    - step: 31
+      expectation: The result surface is absent.
+    results:
+    - 2
+    - 7
+    - 9
+    - 11
+    - 13
+    - 17
+    - 19
+    - 20
+    - 23
+    - 24
+    - 26
+    - 27
+    - 28
+    - 29
+    - 30
+    - 31
+  - id: R2
+    requirement: Inspect the precise signed operation and cancel before any host cache read.
+    ui_standard:
+    - UI-FOC-02
+    - UI-BTN-04
+    - UI-BTN-05
+    - UI-BTN-06
+    - UI-A11Y-03
+    actions:
+    - 32
+    - 43
+    checkpoints:
+    - step: 33
+      expectation: A new review is available before any separate read.
+    - step: 34
+      expectation: Keyboard focus is on the cancel action.
+    - step: 35
+      expectation: The owner can inspect the module identity.
+    - step: 36
+      expectation: The review identifies the exact version.
+    - step: 37
+      expectation: Only the local cache command is offered.
+    - step: 38
+      expectation: The operation kind is read only.
+    - step: 39
+      expectation: Only the local files permission is in scope.
+    - step: 40
+      expectation: The audience is restricted to this window.
+    - step: 41
+      expectation: The approval deadline is visible.
+    - step: 42
+      expectation: The result surface is absent.
+    - step: 44
+      expectation: The withdrawal acknowledgement is visible.
+    - step: 45
+      expectation: The review surface is absent.
+    - step: 46
+      expectation: The result surface is absent.
+    - step: 47
+      expectation: Keyboard focus is on the verify action.
+    - step: 48
+      expectation: The reset profile has no saved rate file.
+    results:
+    - 33
+    - 34
+    - 35
+    - 36
+    - 37
+    - 38
+    - 39
+    - 40
+    - 41
+    - 42
+    - 44
+    - 45
+    - 46
+    - 47
+    - 48
+  - id: R3
+    requirement: Read a new cache summary once and distinguish missing data from a usable local file.
+    ui_standard:
+    - UI-BTN-01
+    - UI-BTN-04
+    - UI-A11Y-03
+    - UI-FOC-02
+    actions:
+    - 49
+    - 60
+    - 66
+    - 70
+    - 72
+    - 83
+    - 89
+    checkpoints:
+    - step: 50
+      expectation: A new review is available before any separate read.
+    - step: 51
+      expectation: Keyboard focus is on the cancel action.
+    - step: 52
+      expectation: The owner can inspect the module identity.
+    - step: 53
+      expectation: The review identifies the exact version.
+    - step: 54
+      expectation: Only the local cache command is offered.
+    - step: 55
+      expectation: The operation kind is read only.
+    - step: 56
+      expectation: Only the local files permission is in scope.
+    - step: 57
+      expectation: The audience is restricted to this window.
+    - step: 58
+      expectation: The approval deadline is visible.
+    - step: 59
+      expectation: The result surface is absent.
+    - step: 61
+      expectation: The complete summary is projected without a rate, file path or credential.
+    - step: 62
+      expectation: The cache state is explicitly identified.
+    - step: 63
+      expectation: The result is announced without replacing the workbench.
+    - step: 64
+      expectation: The review surface is absent.
+    - step: 65
+      expectation: Keyboard focus is on the clear action.
+    - step: 67
+      expectation: The result surface is absent.
+    - step: 68
+      expectation: Keyboard focus is on the verify action.
+    - step: 69
+      expectation: The reset profile has no saved rate file.
+    - step: 71
+      expectation: The local synthetic file has exactly its original bytes.
+    - step: 73
+      expectation: A new review is available before any separate read.
+    - step: 74
+      expectation: Keyboard focus is on the cancel action.
+    - step: 75
+      expectation: The owner can inspect the module identity.
+    - step: 76
+      expectation: The review identifies the exact version.
+    - step: 77
+      expectation: Only the local cache command is offered.
+    - step: 78
+      expectation: The operation kind is read only.
+    - step: 79
+      expectation: Only the local files permission is in scope.
+    - step: 80
+      expectation: The audience is restricted to this window.
+    - step: 81
+      expectation: The approval deadline is visible.
+    - step: 82
+      expectation: The result surface is absent.
+    - step: 84
+      expectation: The complete summary is projected without a rate, file path or credential.
+    - step: 85
+      expectation: The cache state is explicitly identified.
+    - step: 86
+      expectation: The result is announced without replacing the workbench.
+    - step: 87
+      expectation: The review surface is absent.
+    - step: 88
+      expectation: Keyboard focus is on the clear action.
+    - step: 90
+      expectation: The result surface is absent.
+    - step: 91
+      expectation: Keyboard focus is on the verify action.
+    - step: 92
+      expectation: The local synthetic file has exactly its original bytes.
+    results:
+    - 50
+    - 51
+    - 52
+    - 53
+    - 54
+    - 55
+    - 56
+    - 57
+    - 58
+    - 59
+    - 61
+    - 62
+    - 63
+    - 64
+    - 65
+    - 67
+    - 68
+    - 69
+    - 71
+    - 73
+    - 74
+    - 75
+    - 76
+    - 77
+    - 78
+    - 79
+    - 80
+    - 81
+    - 82
+    - 84
+    - 85
+    - 86
+    - 87
+    - 88
+    - 90
+    - 91
+    - 92
+  - id: R4
+    requirement: Verify and remove only the original fixture, then check the module returns no stale cache.
+    ui_standard:
+    - UI-A11Y-02
+    - UI-BTN-04
+    - UI-FOC-02
+    actions:
+    - 93
+    - 95
+    - 106
+    - 112
+    - 116
+    checkpoints:
+    - step: 94
+      expectation: The reset profile has no saved rate file.
+    - step: 96
+      expectation: A new review is available before any separate read.
+    - step: 97
+      expectation: Keyboard focus is on the cancel action.
+    - step: 98
+      expectation: The owner can inspect the module identity.
+    - step: 99
+      expectation: The review identifies the exact version.
+    - step: 100
+      expectation: Only the local cache command is offered.
+    - step: 101
+      expectation: The operation kind is read only.
+    - step: 102
+      expectation: Only the local files permission is in scope.
+    - step: 103
+      expectation: The audience is restricted to this window.
+    - step: 104
+      expectation: The approval deadline is visible.
+    - step: 105
+      expectation: The result surface is absent.
+    - step: 107
+      expectation: The complete summary is projected without a rate, file path or credential.
+    - step: 108
+      expectation: The cache state is explicitly identified.
+    - step: 109
+      expectation: The result is announced without replacing the workbench.
+    - step: 110
+      expectation: The review surface is absent.
+    - step: 111
+      expectation: Keyboard focus is on the clear action.
+    - step: 113
+      expectation: The result surface is absent.
+    - step: 114
+      expectation: Keyboard focus is on the verify action.
+    - step: 115
+      expectation: The reset profile has no saved rate file.
+    - step: 117
+      expectation: The inline review has closed.
+    - step: 118
+      expectation: Keyboard focus is on the toggle action.
+    - step: 119
+      expectation: The scope surface is absent.
+    - step: 120
+      expectation: The result surface is absent.
+    - step: 121
+      expectation: No renderer or host command error escaped the handled states.
+    results:
+    - 94
+    - 96
+    - 97
+    - 98
+    - 99
+    - 100
+    - 101
+    - 102
+    - 103
+    - 104
+    - 105
+    - 107
+    - 108
+    - 109
+    - 110
+    - 111
+    - 113
+    - 114
+    - 115
+    - 117
+    - 118
+    - 119
+    - 120
+    - 121
+  visual:
+  - check: Review the inline disclosure and keyboard order in both languages
+    method: manual
+    reason: Check both themes, 10 and 18 px font-size endpoints, a narrow feed, wrapping of the command, tab order, Enter,
+      Space, focus after cancellation and delayed completion. Check IME composition in adjacent inputs and confirm that no
+      new shortcut, menu route or dialog was added.
+  native:
+  - check: Read one real synthetic cache with the signed package
+    method: automated
+    reason: Use only the matching signed-calculator artifact. The dedicated probe creates an exclusive fixture in the isolated
+      QA profile after checking an empty cache. Verify the exact digest, the original file identity and cleanup, then read
+      the empty cache again. No refresh or external rate source is requested.
+  - check: Verify the original signed host, identity changes and cancellation
+    method: external
+    reason: On matching Linux, macOS and Windows release packages use only com.taomni.app.qa with disposable data. Verify
+      signature, supported host name and protocol, real IPC, absence of rate downloads and no Worker access. Change the package,
+      disable or restart the host between review and confirmation. Lock Vault, close the original window or replace its subscription
+      during a delayed read. Verify no stale output or reusable permission survives. Capture separate OS input and WebView
+      evidence. A verified-read audit row alone cannot prove delivery.
+ui_standard:
+- UI-A11Y-01
+- UI-A11Y-02
+- UI-A11Y-03
+- UI-BTN-01
+- UI-BTN-02
+- UI-BTN-04
+- UI-BTN-05
+- UI-BTN-06
+- UI-CTL-01
+- UI-FOC-02
+- UI-I18N-01

@@ -99,6 +99,8 @@ def register(register_verb: RegisterVerb, verbs: dict[str, NativeVerb]) -> None:
     register_verb("assert_headless_profile_blocked")(assert_headless_profile_blocked)
     from .module_backup_observation import run as module_backup_probe
     register_verb("module_backup_probe")(module_backup_probe)
+    from .fixtures.calculator_rates import probe as calculator_rates_probe
+    register_verb("calculator_rates_probe")(calculator_rates_probe)
     from .module_live_backup_observation import run as module_live_backup_probe
     register_verb("module_live_backup_probe")(module_live_backup_probe)
     from .module_restore_observation import run as module_restore_probe

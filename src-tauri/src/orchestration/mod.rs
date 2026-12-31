@@ -133,6 +133,7 @@ mod picker_input;
 mod plan_continuation;
 mod plans;
 pub mod plugin_bridge;
+mod plugin_rates;
 pub mod policy;
 mod pr_delivery;
 mod pr_poll;

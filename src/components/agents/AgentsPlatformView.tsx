@@ -5,6 +5,7 @@ import { FleetNoteOwner } from "./FleetNoteOwner";
 import { FleetNoteVersions } from "./FleetNoteVersions";
 import { FleetPersonalMail } from "./FleetPersonalMail";
 import { FleetTransfers } from "./FleetTransfers";
+import { FleetCalculatorRates } from "./FleetCalculatorRates";
 import { useEffect, useState } from "react";
 import { Bot, Coins, ListChecks, Plus, Radio, RefreshCw, Settings } from "lucide-react";
 import { useT } from "../../lib/i18n";
@@ -231,6 +232,7 @@ export function AgentsPlatformView({ docked = false }: { docked?: boolean } = {}
       )}
       {!store.settingsOpen && store.generation && <FleetModelArtifacts generation={store.generation} activity />}
       <FleetTransfers />
+      {store.page === "feed" && !store.settingsOpen && !store.newRunOpen && !automationOpen && <FleetCalculatorRates />}
 
       {store.error && (
         <div

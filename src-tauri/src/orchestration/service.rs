@@ -45,6 +45,7 @@ pub struct OrchestrationService {
     pub(super) pr_reports: super::pr_poll::report::Reports,
     pub(super) cost_reports: super::cost_report::Reports,
     pub(super) personal_mail: super::personal_mail::Manager,
+    pub(super) plugin_rates: super::plugin_rates::Manager,
     pub(super) model_artifacts: super::model_artifacts::Manager,
     pub(super) local_ocr: super::local_ocr::Manager,
     pub(super) local_voice: super::local_voice::Manager,
@@ -112,6 +113,7 @@ impl OrchestrationService {
             pr_reports: Default::default(),
             cost_reports: Default::default(),
             personal_mail: Default::default(),
+            plugin_rates: Default::default(),
             model_artifacts: Default::default(),
             local_ocr: Default::default(),
             local_voice: Default::default(),
@@ -174,6 +176,7 @@ impl OrchestrationService {
             pr_reports: Default::default(),
             cost_reports: Default::default(),
             personal_mail: Default::default(),
+            plugin_rates: Default::default(),
             model_artifacts: Default::default(),
             local_ocr: Default::default(),
             local_voice: Default::default(),
@@ -233,6 +236,7 @@ impl OrchestrationService {
             pr_reports: Default::default(),
             cost_reports: Default::default(),
             personal_mail: Default::default(),
+            plugin_rates: Default::default(),
             model_artifacts: Default::default(),
             local_ocr: Default::default(),
             local_voice: Default::default(),
@@ -378,6 +382,8 @@ impl OrchestrationService {
     pub fn attach_live_plugin_registry(&self, registry: Arc<crate::plugin::PluginRegistry>) {
         if let Ok(mut guard) = self.live_plugin_registry.lock() {
             *guard = Some(registry);
+            drop(guard);
+            self.plugin_rates.revoke();
         }
     }
 
@@ -413,6 +419,9 @@ impl OrchestrationService {
         plugin_slug: &str,
         now: i64,
     ) -> Result<super::plugin_bridge::PluginLifecycleDrainReport, OrchestrationError> {
+        if plugin_slug == crate::plugin::agent_rates::SLUG {
+            self.plugin_rates.revoke();
+        }
         if plugin_slug == taomni_local_voice_api::SLUG {
             self.local_voice.revoke();
         }
@@ -483,6 +492,7 @@ impl OrchestrationService {
         self.billing_receiver.revoke();
         self.personal_mail.revoke();
         self.model_artifacts.revoke();
+        self.plugin_rates.revoke();
         self.wsl_inventory.revoke();
         self.local_ocr.revoke();
         self.local_voice.revoke();
@@ -633,6 +643,7 @@ impl OrchestrationService {
         self.billing_receiver.revoke();
         self.personal_mail.revoke();
         self.model_artifacts.revoke();
+        self.plugin_rates.revoke();
         self.wsl_inventory.revoke();
         self.local_ocr.revoke();
         self.local_voice.revoke();

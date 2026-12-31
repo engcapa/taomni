@@ -10,7 +10,7 @@
 
 use super::approval::OperationPlan;
 use super::automation_loop::poll_github_pr_snapshot;
-use super::automation_rt::{TriggerFireOutcome, TriggerRegistration};
+use super::automation_rt::TriggerFireOutcome;
 use super::contract::{
     AuthenticatedPrincipal, CreateRunParams, CreateTaskParams, ErrorCode,
     ORCHESTRATION_PROTOCOL_V1, OrchestrationRequest,
@@ -316,33 +316,54 @@ fn r3_01_r3_06_r3_12_revision_claimable_live_plugin_registry_cron_task_and_pr_po
     );
 
     // R3-12: `fire_cron_trigger` creates BOTH Run AND an executable ready Task (`planOnly: false`)!
-    svc.commit(|s| {
-        s.register_automation_trigger(
-            &TriggerRegistration {
-                id: "trig-cron-1".into(),
-                kind: "cron".into(),
-                owner: "human:main".into(),
-                project_id: "proj-cron".into(),
-                schedule: "* * * * *".into(),
-                timezone: "UTC".into(),
-                template_objective: "Nightly audit".into(),
-                lead_agent: "Claude Code".into(),
-                base_ref: "main".into(),
-                required_credential_key: None,
+    // Exercise the same cost and ownership contract as trigger registration in the desktop.
+    // A raw schedule with no per-turn estimate is not eligible for unattended dispatch.
+    let scope = "trigger:trig-cron-1";
+    let submit = |command: &str, request_id: &str, params: Value| {
+        let response = svc.execute(
+            &h,
+            OrchestrationRequest {
+                protocol: ORCHESTRATION_PROTOCOL_V1.into(),
+                request_id: request_id.into(),
+                command: command.into(),
+                params,
             },
-            now_ms(),
-        )
-    })
-    .unwrap();
+        );
+        assert!(response.ok, "{response:?}");
+    };
+    submit(
+        "trigger.register",
+        "r3-12-register",
+        json!({
+            "id":"trig-cron-1", "kind":"cron", "projectId":"proj-cron",
+            "schedule":"* * * * *", "timezone":"UTC", "templateObjective":"Nightly audit",
+            "leadAgent":"Claude Code", "baseRef":"main",
+            "budgetScopeKey":scope, "estimatedTurnNano":"10", "turnMode":"reserve"
+        }),
+    );
+    submit(
+        "budget.set",
+        "r3-12-limit",
+        json!({"scopeKey":scope,"limitNano":"100"}),
+    );
     let fired = svc
         .commit(|s| s.fire_cron_trigger("trig-cron-1", 1_700_000_000, false, true, true, now_ms()))
         .unwrap();
-    assert!(matches!(fired, TriggerFireOutcome::CreatedRun { .. }));
+    let TriggerFireOutcome::CreatedRun { run_id } = fired else {
+        panic!("expected an occurrence, got {fired:?}");
+    };
     let claimed = svc.commit(|s| s.claim_next(now_ms())).unwrap();
     assert!(
         claimed.is_some(),
         "R3-12: cron trigger MUST create an executable ready task!"
     );
+
+    let claimed = claimed.unwrap();
+    assert_eq!(claimed.run_id, run_id);
+    assert!(!claimed.resumed);
+    let budget = svc.commit(|s| s.query_budget_status(scope)).unwrap();
+    assert_eq!(budget.reserved_nano, "10");
+    assert_eq!(budget.limit_nano, "100");
 
     // R3-12: `pr.watch` MUST reject caller-supplied `poll` payload with ScopeDenied!
     let bad_pr = svc.execute(

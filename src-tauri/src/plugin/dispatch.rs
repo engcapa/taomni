@@ -11,6 +11,7 @@ use taomni_plugin_services::{OperationKind, OperationPermit};
 pub(crate) mod agent_mail;
 #[cfg(target_os = "linux")]
 pub(crate) mod agent_mfa;
+pub(crate) mod agent_rates;
 pub(crate) mod agent_voice;
 
 #[derive(Debug)]

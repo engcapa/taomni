@@ -21192,6 +21192,58 @@ controls:
   selector: '[data-testid="fleet-note-owner-receipt"]'
   kind: display
   optional: true
+- id: fleet-rate-cache
+  selector: '[data-testid="fleet-rate-cache"]'
+  kind: display
+  optional: true
+- id: fleet-rate-toggle
+  selector: '[data-testid="fleet-rate-toggle"]'
+  kind: interactive
+  optional: true
+- id: fleet-rate-example
+  selector: '[data-testid="fleet-rate-example"]'
+  kind: display
+  optional: true
+- id: fleet-rate-scope
+  selector: '[data-testid="fleet-rate-scope"]'
+  kind: display
+  optional: true
+- id: fleet-rate-review
+  selector: '[data-testid="fleet-rate-review"]'
+  kind: display
+  optional: true
+- id: fleet-rate-binding
+  selector: '[data-testid="fleet-rate-binding"]'
+  kind: display
+  optional: true
+- id: fleet-rate-progress
+  selector: '[data-testid="fleet-rate-progress"]'
+  kind: display
+  optional: true
+- id: fleet-rate-notice
+  selector: '[data-testid="fleet-rate-notice"]'
+  kind: display
+  optional: true
+- id: fleet-rate-result
+  selector: '[data-testid="fleet-rate-result"]'
+  kind: display
+  optional: true
+- id: fleet-rate-cancel
+  selector: '[data-testid="fleet-rate-cancel"]'
+  kind: interactive
+  optional: true
+- id: fleet-rate-clear
+  selector: '[data-testid="fleet-rate-clear"]'
+  kind: interactive
+  optional: true
+- id: fleet-rate-confirm
+  selector: '[data-testid="fleet-rate-confirm"]'
+  kind: interactive
+  optional: true
+- id: fleet-rate-verify
+  selector: '[data-testid="fleet-rate-verify"]'
+  kind: interactive
+  optional: true
 - id: fleet-personal-open
   selector: '[data-testid="fleet-personal-open"]'
   kind: interactive
@@ -25038,6 +25090,8 @@ R217–R220 `TC-AGENT-013`、`TC-AGENT-036` 分别登记私有快照替换、中
 R190–R193 `TC-AGENT-013` 关联实际驻留续租和更换登录的配套 CLI 用例。`TC-AGENT-050`、`TC-AGENT-051`、`TC-AGENT-061` 分别要求独立核对双受众、原审批期限和终端撤权。
 
 R815 的 TC-AGENT-035 R12 要求暂停归档来源的计划后首次读取即显示原限额、已付、预留与未知金额。
+
+R1186–R1190 的 TC-AGENT-268 覆盖本人核验计算器插件、分步批准、取消、缓存不可用、版本变化与重新核验。TC-AGENT-RATES-01 在隔离的 com.taomni.app.qa 中使用匹配源码和平台的签名 Calculator 0.1.1，验证真实空缓存、合成缓存摘要、原件未变和清理后复读。浏览器样例不作签名或真实 IPC 验收。
 
 R1181–R1185 的 TC-AGENT-267 覆盖 Linux 随包 CLI 单独读取摘要、按具体安装包比对、错误和失效撤回。格式对应、真实权限及安装包内容需 Linux 发行回执。
 

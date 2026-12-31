@@ -9,6 +9,7 @@ import type {
   P3ImPolicy,
   P3SshEnvironment,
 } from "../../lib/orchestration/ipc";
+import { calculatorExample, resetCalculatorExample } from "./orchestrationCalculatorRates";
 
 interface P3StubState {
   sshEnvs: P3SshEnvironment[];
@@ -29,6 +30,7 @@ function createInitialP3State(): P3StubState {
 let p3State = createInitialP3State();
 
 export function resetP3StubState(): void {
+  resetCalculatorExample();
   p3State = createInitialP3State();
 }
 
@@ -40,6 +42,10 @@ export function handleP3StubCommand(
   switches: P3FeatureSwitches,
 ): OrchestrationResponse | null {
   const now = Date.now();
+
+  if (command === "domain.execute" && params.action === "plugin.invoke" && params.pluginSlug === "calculator") {
+    return calculatorExample(params, requestId, seq);
+  }
 
   if (command === "ssh.env_list") {
     return {

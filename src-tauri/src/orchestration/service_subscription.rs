@@ -126,6 +126,7 @@ impl OrchestrationService {
         if label == "main" && self.is_primary_writer() && !self.read_only && !self.is_vault_locked()
         {
             snapshot.capabilities.push("history.compare".into());
+            snapshot.capabilities.push("plugin.calculatorRates".into());
         }
         #[cfg(unix)]
         if label == "main" && self.is_primary_writer() && !self.read_only && !self.is_vault_locked()
@@ -170,6 +171,8 @@ impl OrchestrationService {
         };
         if subs.get(id).is_some_and(|s| s.window_label == window) {
             subs.remove(id);
+            drop(subs);
+            self.plugin_rates.unsubscribe(id);
             true
         } else {
             false
@@ -177,10 +180,15 @@ impl OrchestrationService {
     }
 
     pub fn unsubscribe(&self, subscription_id: &str) -> bool {
-        self.subscriptions
+        let removed = self
+            .subscriptions
             .lock()
             .map(|mut subs| subs.remove(subscription_id).is_some())
-            .unwrap_or(false)
+            .unwrap_or(false);
+        if removed {
+            self.plugin_rates.unsubscribe(subscription_id);
+        }
+        removed
     }
 
     pub fn has_subscription(&self, subscription_id: &str) -> bool {
