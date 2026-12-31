@@ -4,6 +4,8 @@
 `/dev/dri/renderD128`，另需 `card1` 对应的 sysfs 元数据。只向 CEF 挂入一个渲染节点。
 工作区和私有资料目录必须分开。不要使用生产浏览器的资料或宿主桌面的授权文件。
 
+[2026 年 12 月 31 日的 Linux 原始失败与复测记录](../../../../../docs-feature/tao-browser-v2/cef-linux-iris-receipts.md)
+
 ## 构建和运行
 
 本地准备以下三个绝对路径。各脚本均不下载依赖。
@@ -20,7 +22,7 @@ xauth、xdpyinfo、dbus-run-session、系统 Python 3.12 的 GTK 3 和 Cairo 绑
 构建需要 CMake、Ninja、C++20、EGL 和 GL 开发包以及 Mesa 的 Meson、LLVM 18、
 Clang、libclc、SPIR-V、libdrm 和 GLVND 等构建依赖。回执还会验证本机
 LLVM 及 GL、EGL、GLX、GLdispatch、GBM、DRM 六个系统库的映射。
-需要 Landlock ABI 3 及以上、openat2、close_range、pidfd 和可用的 seccomp。
+需要 Landlock ABI 3 及以上、openat2、close_range、pidfd、带 TSYNC 的 seccomp 和带 fchmodat2 的 Linux 头文件。
 broker 对照需要能在自己的子进程里把文件描述符软上限提高至 4097。
 其他发行版、GPU、SDK 或驱动版本应单独复核。
 
@@ -40,6 +42,7 @@ cmake -G Ninja -S "$base/linux/iris" -B "$work/native" -DCEF_ROOT="$sdk" \
 cmake --build "$work/native" -j6 --target taomni_cef_qa taomni_cef_host_qa surface_commands iris_preflight
 chmod 500 "$work/native/iris_preflight"
 bash "$base/linux/iris/check-broker.sh"
+bash "$base/linux/iris/check-browser.sh"
 ctest --test-dir "$work/native/surface" --output-on-failure
 PYTHONPATH="$base/surface" /usr/bin/python3 -B - "$work/native" "$sdk" <<'PY'
 from pathlib import Path
@@ -60,6 +63,9 @@ echo "$pin" >"$work/inputs.sha256"
   "$(git rev-parse HEAD)" "$pin" "$(cat "$work/receipts.sha256")" >"$work/review.json"
 ```
 
+当前签名范围为 `linux-iris-blank-v5`。旧批次需用其原有源码回放。
+外层控制器独立记录进程退出码、原生显示回执、签名输入和放行标记。观察器只可提交
+隔离环境内的约定字段。拒绝重复键、非整数计数、缺失或额外字段及越权覆盖。
 分别保管输入摘要、输出摘要和当时的提交号。运行时仅向标准错误输出进度，
 整批通过后才向标准输出写入包含预检、9 份 JSON 和 9 份日志的清单摘要。
 回放时传入原先记录的两个摘要。文件缺失、追加、替换或系统图形库发生变化都会拒绝。
@@ -79,15 +85,27 @@ echo "$pin" >"$work/inputs.sha256"
 2. 等待三次 renderer 启动请求和稳定的 13 个进程，拒绝进程替换。
    每次完整取证前按 50 ms 间隔观察线程和描述符列表，首次须连续 9 次相同，
    后续须连续 3 次相同，最多 40 次。读取时固定 fd 目录。任何正式采样缺失均拒绝，
-   不暂停进程或覆盖失败。
-   768 × 500 的内部预绘制不会交给 GTK。保留第一次采样中 zygote 的
+   不暂停进程或覆盖失败。计算完驱动摘要后，须再次观察到连续 3 次相同的完整清单，
+   才执行一次 DRM 正式读取。各次读取起止时间与回调、原生交付时间严格有序。
+   正式读取中如有描述符关闭，拒绝整轮，禁止重读替代。
+   开启 CEF 外部帧驱动，创建浏览器时即隐藏视图。首次授权前收到任何绘制回调
+   都会使本轮失败。保留第一次采样中 zygote 的
    `CAP_SYS_ADMIN` 拒绝。核对命名空间所有者和进程世代后，通过 pidfd
    通知两个 zygote 永久清权并禁止再建 renderer。附加过滤不计作 Chromium 过滤。
+   第一条 H 命令让浏览器通过 TSYNC 为整个线程组增加过滤层。只允许本机 pthread
+   所需的 clone 标志，禁止 fork、vfork、执行新程序及创建或切换命名空间。
+   只允许 Unix 套接字及本机 libudev 所需的精确 KOBJECT_UEVENT 监听参数。
+   浏览器返回 `browser-locked` 后，再次检查所有线程和进程世代。
 3. 两个守卫用 pidfd 核实。两个 broker 需核对套接字凭据、方向、进程关系、
-   命名空间和额外的 seccomp 层。fork 回调关闭继承的 DRM 描述符并加装
-   Landlock 限制。在只读 procfs 和临时共享内存之外，仅网络 broker 可操作
-   本轮两个临时缓存目录。broker 仍与所属服务共享命名空间。保留所有普通拒绝。
-4. 清权后复核整个进程树，再请求新的 800 × 500 画面。核对同一 GPU 进程、
+   命名空间和额外的 seccomp 层。fork 回调关闭 DRM 描述符及所有编号不小于 4096
+   的描述符，保留 Chromium 即将拆分的 IPC 对。其他槽位用 `/dev/null` 替换，
+   防止重用 Chromium 仍跟踪的编号。每次检查只接受一个经核实的通道和空设备。
+   Landlock 允许在服务私有的只读 procfs 枚举目录，拒绝打开其中的文件读取。
+   两者都可操作临时共享内存，只有网络 broker 可写本轮两个临时缓存目录。
+   额外过滤拒绝新建套接字、修改文件元数据、派生进程和发信号。
+   broker 仍与所属服务共享命名空间。保留所有普通拒绝。
+4. 清权后复核整个进程树，再发 F 命令。收到 `frame-enabled` 后才允许第一帧。
+   第一张 OSR 回调必须交付 800 × 500 的纯白画面。核对同一 GPU 进程、
    唯一 DRM 客户端、驱动映射和严格增加的 i915 渲染计数，随后才交给 GTK。
    此后再依次请求 832、800、832 × 500，每次都要有新回绘和新 GPU 工作量。
    首帧用交付前的计数减清权后的计数，重绘用第三次减第一次。单位均为 ns。
