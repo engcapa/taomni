@@ -17,6 +17,7 @@ const utc = (time: number) => new Date(time).toISOString();
 
 export function FleetLoginRotations({ logins, cycles, currency, reports, approved, allRotations, onChange }: Props) {
   const t = useT();
+  const hasIdle = logins.some((row) => row.localIdle);
   const amount = (nano: string) => currency + " " + usd(nano);
   const periods = (index: number) => {
     if (cycles) {
@@ -33,7 +34,7 @@ export function FleetLoginRotations({ logins, cycles, currency, reports, approve
     });
   };
   return <fieldset data-testid="fleet-account-logins" className="min-w-0 space-y-2">
-    <legend className="font-medium">{t("orchestration.fundedLogins", { count: logins.length })}</legend>
+    <legend className="font-medium">{t(hasIdle ? "orchestration.reviewedLogins" : "orchestration.fundedLogins", { count: logins.length })}</legend>
     {logins.map((record, index) => <label key={record.review} className="flex min-h-6 items-start gap-2">
       <input type="checkbox" className="taomni-checkbox" checked={approved.includes(record.review)}
         data-testid={`fleet-account-login-${index + 1}`}
@@ -64,24 +65,28 @@ export function FleetLoginRotations({ logins, cycles, currency, reports, approve
               remaining: record.seriesApproval.total - record.seriesApproval.position, end: utc(record.expiresAtMs),
             })}
           </span>}
-        <span className="block">
-          {t("orchestration.fundedLoginWindow", {
-            first: utc(record.firstUseMs), last: utc(record.lastEvidenceMs), end: utc(record.expiresAtMs),
-          })}
-        </span>
-        <span className="block">{periods(index)}</span>
-        <span className="block">
-          {t(cycles ? "orchestration.sharedCycleLoginAmounts" : "orchestration.fundedLoginAmounts", {
-            dispatches: record.dispatches, turns: record.turns, reports: record.reports,
-            net: amount(record.netNano), covered: amount(record.coveredNano),
-          })}
-        </span>
+        {record.localIdle ? <span className="block font-medium" data-testid={`fleet-local-idle-${index + 1}`}>
+          {t("orchestration.loginIdleReview", { end: utc(record.expiresAtMs) })}
+        </span> : <>
+          <span className="block">
+            {t("orchestration.fundedLoginWindow", {
+              first: utc(record.firstUseMs), last: utc(record.lastEvidenceMs), end: utc(record.expiresAtMs),
+            })}
+          </span>
+          <span className="block">{periods(index)}</span>
+          <span className="block">
+            {t(cycles ? "orchestration.sharedCycleLoginAmounts" : "orchestration.fundedLoginAmounts", {
+              dispatches: record.dispatches, turns: record.turns, reports: record.reports,
+              net: amount(record.netNano), covered: amount(record.coveredNano),
+            })}
+          </span>
+        </>}
       </span>
     </label>)}
     <label className="flex min-h-6 items-start gap-2">
       <input type="checkbox" className="taomni-checkbox" checked={allRotations} data-testid="fleet-account-logins-consent"
         onChange={(event) => onChange(approved, event.target.checked)} />
-      {t(cycles ? "orchestration.sharedCycleLoginConsent" : "orchestration.fundedLoginConsent")}
+      {t(hasIdle ? "orchestration.loginIdleConsent" : cycles ? "orchestration.sharedCycleLoginConsent" : "orchestration.fundedLoginConsent")}
     </label>
   </fieldset>;
 }

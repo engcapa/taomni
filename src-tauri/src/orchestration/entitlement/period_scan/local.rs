@@ -333,7 +333,14 @@ impl Scan {
             .runs
             .as_ref()
             .and_then(super::Ledger::rotations)
-            .map(|book| book.seal(owner, lease, self.terms.reset_at_ms))
+            .map(|book| {
+                book.seal(
+                    owner,
+                    lease,
+                    self.terms.reset_at_ms,
+                    verified.intent.idle_windows(),
+                )
+            })
             .transpose()?;
         if !account_mode && !reports.asynchronous {
             return Err(changed());

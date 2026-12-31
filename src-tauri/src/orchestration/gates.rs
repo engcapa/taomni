@@ -392,6 +392,8 @@ impl OrchestrationStore {
                 "billing.accountProjectRotations".into(),
                 #[cfg(target_os = "linux")]
                 "billing.accountSharedCycles".into(),
+                #[cfg(target_os = "linux")]
+                "billing.accountIdleWindows".into(),
                 "p3.controls".into(),
                 "run.tools".into(),
                 #[cfg(unix)]

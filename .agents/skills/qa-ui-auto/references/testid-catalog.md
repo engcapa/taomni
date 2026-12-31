@@ -4129,6 +4129,13 @@
 - `[data-testid="fleet-account-cycle-32"]` — interactive [optional] — F-WS-6.fleet-account-cycle-32
 - `[data-testid="fleet-account-login-scope"]` — display [optional] — F-WS-6.fleet-account-login-scope
 - `[data-testid="fleet-login-period-check"]` — interactive [optional] — F-WS-6.fleet-login-period-check
+- `[data-testid="fleet-login-include-idle"]` — interactive [optional] — F-WS-6.fleet-login-include-idle
+- `[data-testid="fleet-local-idle-2"]` — display [optional] — F-WS-6.fleet-local-idle-2
+- `[data-testid="fleet-local-idle-3"]` — display [optional] — F-WS-6.fleet-local-idle-3
+- `[data-testid="fleet-local-idle-4"]` — display [optional] — F-WS-6.fleet-local-idle-4
+- `[data-testid="fleet-local-idle-5"]` — display [optional] — F-WS-6.fleet-local-idle-5
+- `[data-testid="fleet-local-idle-6"]` — display [optional] — F-WS-6.fleet-local-idle-6
+- `[data-testid="fleet-local-idle-7"]` — display [optional] — F-WS-6.fleet-local-idle-7
 - `[data-testid="fleet-account-logins"]` — display [optional] — F-WS-6.fleet-account-logins
 - `[data-testid="fleet-account-logins-consent"]` — interactive [optional] — F-WS-6.fleet-account-logins-consent
 - `[data-testid="fleet-account-login-1"]` — interactive [optional] — F-WS-6.fleet-account-login-1

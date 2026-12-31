@@ -24,7 +24,17 @@ impl Plan {
             ]));
             match &self.series {
                 None => base,
-                Some(series) => hash(&json!(["taomni.provider.series.v1", base, series])),
+                Some(series) => {
+                    let reviewed = hash(&json!(["taomni.provider.series.v1", base, series]));
+                    match &self.proof_location {
+                        None => reviewed,
+                        Some(location) => hash(&json!([
+                            "taomni.provider.series.location.v1",
+                            reviewed,
+                            location
+                        ])),
+                    }
+                }
             }
         })
     }

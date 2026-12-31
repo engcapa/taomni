@@ -1,6 +1,6 @@
 //! An explicit extension of the personal cross-project account check.
-//! Each generation must have its own paid dispatch, signed invoice and
-//! matching balance. A shared cycle never transfers credit between logins.
+//! Each charged generation must have its own paid dispatch, signed invoice
+//! and matching balance. Separately attested idle windows carry no credit.
 #[cfg(target_os = "linux")]
 use super::now_ms;
 use super::{
@@ -237,6 +237,7 @@ impl Book {
         owner: &OrchestrationService,
         lease: &Lease,
         reset: i64,
+        idle: bool,
     ) -> Result<Review> {
         if !self.cycles.is_empty()
             || self.logins.values().any(|v| v.turns == 0 || v.reports == 0)
@@ -256,23 +257,52 @@ impl Book {
             })
             .collect::<Vec<_>>();
         let now = now_ms();
+        let root = owner.data_dir().ok_or_else(invalid)?;
+        let history = if idle {
+            let probe = {
+                let s = owner.store_guard()?;
+                lease.check(owner)?;
+                lineage::Probe::collect(&s, &spans, now)?
+            };
+            probe.open(root, now, || lease.check(owner))?
+        } else {
+            lineage::History::paid(&spans)
+        };
         let chain = {
             let s = owner.store_guard()?;
             lease.check(owner)?;
-            lineage::review(&s, &spans, now)?
+            history.review(&s, now)?
         };
-        let root = owner.data_dir().ok_or_else(invalid)?;
-        let guard = lineage::verify_files(root, &spans, &chain, now, reset, || lease.check(owner))?;
-        let rows=self.logins.iter().zip(&chain.periods).map(|((generation,m),p)|{
-            let mut row=json!({"credentialGeneration":generation.to_string(),
+        let guard = history.verify_files(root, &chain, now, reset, || lease.check(owner))?;
+        let mut rows = Vec::new();
+        for (generation, p) in history.generations().zip(&chain.periods) {
+            let mut row = json!({"credentialGeneration":generation.to_string(),
                 "scheduledAtMs":p.scheduled,"activatedAtMs":p.activated,"expiresAtMs":p.expires,
-                "firstUseMs":m.first,"lastEvidenceMs":m.last,"active":Some(*generation)==self.latest,
-                "dispatches":m.dispatches.len(),"turns":m.turns,"reports":m.reports,
-                "netNano":m.net.to_string(),"coveredNano":m.covered.to_string()});
-            if let Some(start)=p.window_start { row["approvedStartMs"]=json!(start); }
-            if let Some(approval)=&p.approval { row["seriesApproval"]=json!(approval); }
-            row
-        }).collect::<Vec<_>>();
+                "active":Some(generation)==self.latest});
+            let amounts = if let Some(m) = self.logins.get(&generation) {
+                json!({"firstUseMs":m.first,"lastEvidenceMs":m.last,
+                    "dispatches":m.dispatches.len(),"turns":m.turns,"reports":m.reports,
+                    "netNano":m.net.to_string(),"coveredNano":m.covered.to_string()})
+            } else if idle && p.approval.is_some() && p.window_start.is_some() {
+                json!({"localIdle":true, "firstUseMs":null, "lastEvidenceMs":null,
+                    "dispatches":0,"turns":0,"reports":0,"netNano":null,"coveredNano":null})
+            } else {
+                return Err(changed());
+            };
+            row.as_object_mut()
+                .ok_or_else(changed)?
+                .extend(amounts.as_object().ok_or_else(changed)?.clone());
+            if let Some(start) = p.window_start {
+                row["approvedStartMs"] = json!(start);
+            }
+            if let Some(approval) = &p.approval {
+                row["seriesApproval"] = json!(approval);
+            }
+            rows.push(row);
+        }
+        if rows.len() != chain.periods.len() || idle != (rows.len() > self.logins.len()) {
+            return Err(changed());
+        }
         let periods = self
             .history
             .as_ref()
@@ -286,6 +316,7 @@ impl Book {
             gate: Gate {
                 guard,
                 remaining: chain.remaining,
+                idle: idle.then_some((history, chain.digest)),
             },
         })
     }
@@ -296,6 +327,7 @@ impl Book {
         _owner: &OrchestrationService,
         _lease: &Lease,
         _reset: i64,
+        _idle: bool,
     ) -> Result<Review> {
         Err(changed())
     }
@@ -344,7 +376,19 @@ impl Review {
             if let Some(series) = item.get("seriesApproval") {
                 consent["seriesApproval"] = series.clone();
             }
+            if item.get("localIdle") == Some(&Value::Bool(true)) {
+                consent["localIdle"] = json!(true);
+            }
             consents.push(consent);
+        }
+        let idle = self
+            .rows
+            .iter()
+            .filter(|row| row["localIdle"] == true)
+            .count();
+        if idle > 0 {
+            choice["includeIdleWindows"] = json!(true);
+            response["boundary"]["receipt"]["idleWindows"] = json!(idle);
         }
         choice["allRotations"] = json!(true);
         choice["rotationConsents"] = json!(consents);
@@ -365,6 +409,8 @@ pub(super) struct Gate {
     guard: lineage::Guard,
     #[cfg(target_os = "linux")]
     remaining: Option<lineage::Remainder>,
+    #[cfg(target_os = "linux")]
+    idle: Option<(lineage::History, String)>,
 }
 
 impl Gate {
@@ -376,6 +422,11 @@ impl Gate {
         now: i64,
     ) -> bool {
         profile.is_some_and(|p| self.guard.current(p, now))
+            && self.idle.as_ref().is_none_or(|(history, digest)| {
+                history
+                    .review(store, now)
+                    .is_ok_and(|chain| chain.digest == *digest)
+            })
             && self
                 .remaining
                 .as_ref()

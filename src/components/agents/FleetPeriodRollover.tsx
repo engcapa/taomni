@@ -190,7 +190,10 @@ export function usePeriodRollover({
   const rotations = !!projects && support;
   const cycleSupport = fleet((s) => s.capabilities.includes("billing.accountSharedCycles"));
   const cycles = rotations && cycleSupport;
-  const profile = permitted ? JSON.stringify([target, generation, epoch, projects, rotations, cycles]) : "";
+  const idleSupport = fleet((s) => s.capabilities.includes("billing.accountIdleWindows"));
+  const idleAvailable = rotations && idleSupport;
+  const [includeIdle, setIncludeIdle] = useState(false);
+  const profile = permitted ? JSON.stringify([target, generation, epoch, projects, rotations, cycles, idleAvailable]) : "";
   const terms: LocalTerms = { expectedResetAtMs: budget?.resetAtMs ?? 0, resetAtMs, limitNano,
     ...(budget?.carryReview ? { carryReview: budget.carryReview } : {}) };
   const termKey = JSON.stringify(terms);
@@ -199,6 +202,7 @@ export function usePeriodRollover({
   const broad = scope !== "runs";
   const split = scope === "cycles";
   const rotated = split || scope === "rotations";
+  const idle = rotated && idleAvailable && includeIdle;
   const sequence = useRef(0);
   const loading = useRef(false);
   const ticket = useRef<string | null>(null);
@@ -229,6 +233,7 @@ export function usePeriodRollover({
   useLayoutEffect(() => {
     setState(undefined);
     setScope("runs");
+    setIncludeIdle(false);
     resetConsent();
     return release;
   }, [budget, generation, profile]);
@@ -275,6 +280,8 @@ export function usePeriodRollover({
     const acrossProjects = mode !== "runs";
     const sharedPeriods = mode === "cycles";
     const changes = sharedPeriods || mode === "rotations";
+    const reviewIdle = changes && includeIdle;
+    if (reviewIdle && !idleAvailable) return;
     if (!target || !permitted || disabled || loading.current || !validLocalTerms(terms)) return;
     if ((acrossProjects && !projects) || (changes && !rotations) || (sharedPeriods && !cycles)) return;
     if (previous && (scope !== mode || state?.phase !== "paused" || expired || ticket.current !== previous.ticket)) return;
@@ -287,6 +294,7 @@ export function usePeriodRollover({
       const secure = vault.getState();
       const owner = fleet.getState();
       return key === sequence.current && (!sharedPeriods || owner.capabilities.includes("billing.accountSharedCycles"))
+        && (!reviewIdle || owner.capabilities.includes("billing.accountIdleWindows"))
         && (!changes || owner.capabilities.includes("billing.accountProjectRotations"))
         && (!acrossProjects
         || (secure.state === "unlocked" && projects === projectAccess(owner, anchor))) && secure.securityEpoch === epoch && !secure.requiresUnlock
@@ -301,7 +309,7 @@ export function usePeriodRollover({
     setState({ phase: "checking", progress: previous });
     try {
       for (;;) {
-        const reply = await inspectRollover(generation, target, terms, cursor, !!shared, acrossProjects, changes, sharedPeriods);
+        const reply = await inspectRollover(generation, target, terms, cursor, !!shared, acrossProjects, changes, sharedPeriods, reviewIdle);
         if (!live()) {
           if (!cursor && reply.status === "scanning") void cancelPeriod(generation, reply.progress.ticket).catch(() => {});
           return;
@@ -337,7 +345,7 @@ export function usePeriodRollover({
     && (!split || cycles) && split === !!ready.offer.cycleReviews
     && (!rotated || rotations) && rotated === !!ready.offer.logins
     ? localDecision(ready.offer, target, ready.progress, ready.approved, ready.carry,
-      ready.allRuns, ready.allProjects, ready.allRotations, ready.includeSharedCycles) : undefined;
+      ready.allRuns, ready.allProjects, ready.allRotations, ready.includeSharedCycles, idle) : undefined;
 
   const control = permitted && target ? <div className="space-y-2 break-words" onKeyDown={(event) => {
     if (!active || event.key !== "Escape" || event.repeat || event.nativeEvent.isComposing || event.keyCode === 229) return;
@@ -361,6 +369,16 @@ export function usePeriodRollover({
     {cycles && <p className="text-[var(--taomni-text-muted)]" data-testid="fleet-account-cycle-scope">
       {t("orchestration.sharedCyclesHint")}
     </p>}
+    {idleAvailable && <label className="flex min-h-6 items-start gap-2">
+      <input data-testid="fleet-login-include-idle" type="checkbox" className="taomni-checkbox"
+        checked={includeIdle} disabled={disabled || busy} onChange={(event) => {
+          release();
+          setState(undefined);
+          onChange();
+          setIncludeIdle(event.target.checked);
+        }} />
+      <span>{t("orchestration.loginIdleOption")}</span>
+    </label>}
     <div className="flex flex-wrap gap-2">
       <Button data-testid="fleet-local-period-check" ref={read} disabled={disabled || busy || !validLocalTerms(terms)}
         busy={!broad && busy && state?.phase === "checking"} onClick={() => void check()}>
@@ -405,6 +423,7 @@ export function usePeriodRollover({
     const owner = fleet.getState();
     const secure = vault.getState();
     return (!decision.includeSharedCycles || (split && owner.capabilities.includes("billing.accountSharedCycles")))
+      && (!decision.includeIdleWindows || (idle && owner.capabilities.includes("billing.accountIdleWindows")))
       && (!decision.allRotations || (rotated && owner.capabilities.includes("billing.accountProjectRotations")))
       && !!projects && projects === projectAccess(owner, anchor)
       && enabled(owner, generation, false, true, true) && secure.securityEpoch === epoch

@@ -1,7 +1,9 @@
 //! Reauthenticate the original signed credential documents outside the
 //! store and Vault writer guards. Only the current selected seed is opened.
 //! Neither raw documents nor credential material live on an approval.
-use super::{Chain, Result, Span, hash, invalid};
+use super::{Chain, Record, Result, hash, invalid};
+#[cfg(test)]
+use super::{History, Span};
 use crate::orchestration::{
     billing_identity::retired_window,
     provider_accounts::valid_slot,
@@ -136,6 +138,7 @@ fn window_matches(chain: &Chain, index: usize, start: i64) -> bool {
     }
 }
 
+#[cfg(test)]
 pub(in crate::orchestration) fn verify_files(
     profile: &Path,
     spans: &[Span<'_>],
@@ -144,8 +147,19 @@ pub(in crate::orchestration) fn verify_files(
     reset: i64,
     check: impl Fn() -> Result<()>,
 ) -> Result<Guard> {
+    History::paid(spans).verify_files(profile, chain, now, reset, check)
+}
+
+pub(super) fn verify_records(
+    profile: &Path,
+    spans: &[Record],
+    chain: &Chain,
+    now: i64,
+    reset: i64,
+    check: impl Fn() -> Result<()>,
+) -> Result<Guard> {
     check()?;
-    let latest = spans.last().ok_or_else(invalid)?.login;
+    let latest = &spans.last().ok_or_else(invalid)?.login;
     let until = chain.periods.last().ok_or_else(invalid)?.expires;
     if spans.len() != chain.periods.len() || !(now..=until).contains(&reset) {
         return Err(invalid());
@@ -161,13 +175,17 @@ pub(in crate::orchestration) fn verify_files(
     guard.stamp = guard.version()?;
     for (index, (span, period)) in spans.iter().zip(&chain.periods).enumerate() {
         check()?;
-        let e = span.login;
+        let e = &span.login;
         let dir = guard.directory(e.slot.as_deref());
         let (start, end) = retired_window(&dir.join("credential.json"), &e.identity, &e.witness)?;
         // Check the original approval mode, actual use and observations
         // against each retained signed document. No active seed is inferred.
-        if start > span.first
-            || span.last >= end
+        if span
+            .usage
+            .as_ref()
+            .is_some_and(|used| start > used.first || used.last >= end)
+            || (span.usage.is_none()
+                && (period.approval.is_none() || period.window_start != Some(start) || end > now))
             || period.expires != end
             || !window_matches(chain, index, start)
             || chain

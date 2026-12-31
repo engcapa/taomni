@@ -197,3 +197,6 @@ fn r1091_review_does_not_redeem_future_credentials_and_the_next_scheduler_check_
             .current(&svc.store_guard().unwrap(), at + PERIOD)
     );
 }
+
+#[path = "provider_idle_window_tests.rs"]
+mod idle;

@@ -580,6 +580,9 @@ jobs:
           timeout 5m cargo test --locked --lib native_agent_cross_project_login_rotation_rechecks_the_original_private_documents -- --ignored --test-threads=1 2>&1 | tee ../evidence/linux-account-rotations.log
           grep -F 'native_agent_cross_project_login_rotation_rechecks_the_original_private_documents ... ok' ../evidence/linux-account-rotations.log
           grep -F 'test result: ok. 1 passed; 0 failed; 0 ignored' ../evidence/linux-account-rotations.log
+          timeout 5m cargo test --locked --lib native_agent_idle_login_renewal_never_infers_a_charge_or_skips_a_missing_proof -- --ignored --test-threads=1 2>&1 | tee ../evidence/linux-account-idle-period.log
+          grep -F 'native_agent_idle_login_renewal_never_infers_a_charge_or_skips_a_missing_proof ... ok' ../evidence/linux-account-idle-period.log
+          grep -F 'test result: ok. 1 passed; 0 failed; 0 ignored' ../evidence/linux-account-idle-period.log
           timeout 5m cargo test --locked --lib native_agent_account_renewal_preserves_the_remaining_preapproved_login_without_funding_it -- --ignored --test-threads=1 2>&1 | tee ../evidence/linux-account-series-period.log
           grep -F 'native_agent_account_renewal_preserves_the_remaining_preapproved_login_without_funding_it ... ok' ../evidence/linux-account-series-period.log
           grep -F 'test result: ok. 1 passed; 0 failed; 0 ignored' ../evidence/linux-account-series-period.log

@@ -315,6 +315,32 @@ fn credential_document(path: &Path) -> Result<Option<(Credential, String)>, Orch
     )))
 }
 
+// A series locator permits reading only the retained public attestation.
+// This path never opens credential.json or authorizes a new sign-in.
+#[cfg(target_os = "linux")]
+pub(super) fn retired_series_proof(
+    path: &Path,
+    start: i64,
+    end: i64,
+    now: i64,
+) -> Result<(Identity, String), OrchestrationError> {
+    if start < 0 || end <= start || end > now {
+        return Err(invalid());
+    }
+    let (document, digest) = credential_document(path)?.ok_or_else(invalid)?;
+    if document.valid_from_ms != start
+        || document.valid_until_ms != end
+        || document.credential_sha256.len() != 64
+        || !document
+            .credential_sha256
+            .bytes()
+            .all(|b| b.is_ascii_digit() || matches!(b, b'a'..=b'f'))
+    {
+        return Err(invalid());
+    }
+    Ok((document.identity, digest))
+}
+
 // A retired credential is not a login. Verify only the retained signed
 // document and its original digest without opening the previous seed.
 // Its observation window never grants permission to start another worker.

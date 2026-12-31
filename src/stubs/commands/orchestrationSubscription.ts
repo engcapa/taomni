@@ -279,6 +279,7 @@ export function subscriptionFixture(
             ? ["billing.accountProjectsRollover"] : []),
           ...(new URLSearchParams(window.location.search).get("accountPeriod")?.startsWith("runs-projects-rotations")
             ? ["billing.accountProjectRotations"] : []),
+          ...(new URLSearchParams(location.search).has("fleetIdle") ? ["billing.accountIdleWindows"] : []),
           ...(new URLSearchParams(window.location.search).get("accountPeriod")?.startsWith("runs-projects-rotations-cycles")
             ? ["billing.accountSharedCycles"] : []),
           ...(new URLSearchParams(window.location.search).get("accountPeriod") ? ["billing.accountRollover"] : [])] : []),

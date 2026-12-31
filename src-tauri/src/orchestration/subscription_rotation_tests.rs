@@ -230,3 +230,90 @@ fn r586_shared_cycle_pages_are_private_cancellable_and_rejected_after_an_issuer_
     }
     fx::preserved(&d);
 }
+
+#[test]
+fn r1261_idle_period_scope_requires_only_explicit_flags_and_never_accepts_a_path_or_amount() {
+    let (d, _) = fx::data(1, OTHER, "Codex");
+    let mut request = requested(&d);
+    request["type"] = json!("beginAccountIdleWindows");
+    request["includeSharedCycles"] = json!(false);
+    request["includeIdleWindows"] = json!(true);
+    let decode = |operation: Value| {
+        serde_json::from_value::<Request>(json!({
+            "generation":"generation-a","action":{"type":"periodScan","operation":operation}
+        }))
+    };
+    assert!(decode(request.clone()).is_ok());
+    for field in [
+        "allProjects",
+        "allRotations",
+        "includeSharedCycles",
+        "includeIdleWindows",
+    ] {
+        let mut missing = request.clone();
+        missing.as_object_mut().unwrap().remove(field);
+        assert!(decode(missing).is_err());
+        if field != "includeSharedCycles" {
+            let mut disabled = request.clone();
+            disabled[field] = json!(false);
+            assert!(op(&d, disabled).is_err());
+        }
+    }
+    for field in [
+        "localIdle",
+        "idleWindows",
+        "proofLocation",
+        "slot",
+        "path",
+        "credentialGeneration",
+        "netNano",
+    ] {
+        let mut mixed = request.clone();
+        mixed[field] = json!("unknown");
+        assert!(decode(mixed).is_err());
+    }
+    for field in [
+        "beginAccountProjectRotations",
+        "beginAccountSharedCycles",
+        "beginAccountProjects",
+    ] {
+        let mut mixed = request.clone();
+        mixed["type"] = json!(field);
+        assert!(decode(mixed).is_err());
+    }
+    let mut old = fx::approved(&d, &fx::preview(&d));
+    old["subscriptionBoundary"]["includeIdleWindows"] = json!(true);
+    assert!(!d.send("main", "budget.set", old).ok);
+    fx::preserved(&d);
+}
+
+#[test]
+fn r1261_idle_period_scan_retains_the_owner_and_can_be_cancelled_in_either_layout() {
+    let (d, _) = fx::data(130, OTHER, "Codex");
+    for shared in [true, false] {
+        let mut request = requested(&d);
+        request["type"] = json!("beginAccountIdleWindows");
+        request["includeIdleWindows"] = json!(true);
+        request["includeSharedCycles"] = json!(shared);
+        #[cfg(not(target_os = "linux"))]
+        assert!(op(&d, request).is_err());
+        #[cfg(target_os = "linux")]
+        {
+            let first = op(&d, request).unwrap();
+            let next = step(&d, &first).unwrap();
+            for reply in [&first, &next] {
+                assert_eq!(reply["includeIdleWindows"], true);
+                assert_eq!(reply["allRotations"], true);
+                assert_eq!(reply["allProjects"], true);
+                assert_eq!(reply.get("includeSharedCycles").is_some(), shared);
+                assert!(reply.get("boundary").is_none());
+            }
+            assert_eq!(
+                op(&d, json!({"type":"cancel","ticket":next["ticket"]})).unwrap()["status"],
+                "cancelled"
+            );
+            assert!(step(&d, &next).is_err());
+        }
+        fx::preserved(&d);
+    }
+}

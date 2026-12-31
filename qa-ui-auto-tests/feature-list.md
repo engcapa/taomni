@@ -17710,6 +17710,34 @@ controls:
   selector: '[data-testid="fleet-login-period-check"]'
   kind: interactive
   optional: true
+- id: fleet-login-include-idle
+  selector: '[data-testid="fleet-login-include-idle"]'
+  kind: interactive
+  optional: true
+- id: fleet-local-idle-2
+  selector: '[data-testid="fleet-local-idle-2"]'
+  kind: display
+  optional: true
+- id: fleet-local-idle-3
+  selector: '[data-testid="fleet-local-idle-3"]'
+  kind: display
+  optional: true
+- id: fleet-local-idle-4
+  selector: '[data-testid="fleet-local-idle-4"]'
+  kind: display
+  optional: true
+- id: fleet-local-idle-5
+  selector: '[data-testid="fleet-local-idle-5"]'
+  kind: display
+  optional: true
+- id: fleet-local-idle-6
+  selector: '[data-testid="fleet-local-idle-6"]'
+  kind: display
+  optional: true
+- id: fleet-local-idle-7
+  selector: '[data-testid="fleet-local-idle-7"]'
+  kind: display
+  optional: true
 - id: fleet-account-logins
   selector: '[data-testid="fleet-account-logins"]'
   kind: display
@@ -25319,6 +25347,8 @@ R217–R220 `TC-AGENT-013`、`TC-AGENT-036` 分别登记私有快照替换、中
 R190–R193 `TC-AGENT-013` 关联实际驻留续租和更换登录的配套 CLI 用例。`TC-AGENT-050`、`TC-AGENT-051`、`TC-AGENT-061` 分别要求独立核对双受众、原审批期限和终端撤权。
 
 R815 的 TC-AGENT-035 R12 要求暂停归档来源的计划后首次读取即显示原限额、已付、预留与未知金额。
+
+R1261–R1265 的 TC-AGENT-283 检查两次已付款登录之间获批但无本地活动的登录期，逐代同意、撤销重查及两类账期金额。真实换代、原件丢失和写前复核另验。
 
 R1256–R1260 的 TC-AGENT-282 核对上次退出的已付与未用两户同时恢复、逐户扣除已付金额、互斥的历史选择、相差一纳美元、逐项同意失效、取消和缺失回执。真实签发、跨期写入与重新派发待托管。
 

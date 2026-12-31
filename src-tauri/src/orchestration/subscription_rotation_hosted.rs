@@ -154,6 +154,9 @@ fn after(at: i64) {
 
 fn consent(item: &Value) -> Value {
     let mut approval = json!({"confirmed":true,"review":item["review"],"credentialGeneration":item["credentialGeneration"]});
+    if item["localIdle"] == true {
+        approval["localIdle"] = json!(true);
+    }
     if let Some(start) = item.get("approvedStartMs") {
         approval["approvedStartMs"] = start.clone();
     }
@@ -196,6 +199,9 @@ fn decide(d: &Data, reset: i64) -> Value {
         Value::Array(logins.iter().map(consent).collect());
     approval
 }
+
+#[path = "subscription_idle_hosted.rs"]
+mod idle;
 
 #[path = "subscription_shared_hosted.rs"]
 mod shared;

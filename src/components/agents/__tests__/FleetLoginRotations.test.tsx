@@ -334,6 +334,7 @@ it("validates the ordered generation and exact amounts, dates and distinct appro
   if (complete.status !== "ready" || !complete.offer.logins) throw new Error("expected rotation records");
   const { offer, progress } = complete;
   const rows = complete.offer.logins;
+  if (rows[0].localIdle || rows[1].localIdle) throw new Error("expected two funded logins");
   const votes = [...offer.accounts, ...offer.projects!, ...offer.runs!, ...rows].map((row) => row.review);
   const make = (approved: string[], selected = true) =>
     localDecision(offer, target, progress, approved, false, true, true, selected);
@@ -414,4 +415,61 @@ it("withdraws a ticket that claims a later original approval for the first repla
   expect(actions().at(-1).type).toBe("cancel");
   expect(absent("account-logins")).toBeNull();
   expect(writes()).toHaveLength(0);
+});
+
+it.each([false, true])("requires a separate vote for an idle login with shared periods %s", async (shared) => {
+  example("runs-projects-rotations" + (shared ? "-cycles" : "") + "&fleetIdle=1");
+  await select();
+  enter();
+  expect(el("login-include-idle")).not.toBeChecked();
+  click("login-include-idle");
+  click(shared ? "shared-cycle-check" : "login-period-check");
+  const note = await ready("local-idle-2");
+  expect(note).toHaveTextContent("External charges are unknown");
+  expect(note.closest("label")).not.toHaveTextContent(/USD|first use|1970|NaN/i);
+  expect(actions()[0]).toEqual({ ...begin, type: "beginAccountIdleWindows", includeSharedCycles: shared, includeIdleWindows: true });
+  for (const id of votes.filter((value) => value !== "account-login-2")) click(id);
+  click("account-login-3");
+  if (shared) for (const id of ["account-cycle-1", "account-cycle-2", "account-cycles-consent"]) click(id);
+  expect(el("budget-renew-confirm")).toBeDisabled();
+  click("account-login-2");
+  click("budget-renew-confirm");
+  expect(el("budget-renew")).toBeEnabled();
+  click("budget-renew");
+  await waitFor(() => expect(absent("budget-renew")).toBeNull());
+  expect(writes()).toHaveLength(1);
+  const decision = writes()[0].subscriptionBoundary;
+  expect(decision.includeIdleWindows).toBe(true);
+  expect(decision.rotationConsents).toMatchObject([
+    { credentialGeneration: "3" }, { credentialGeneration: "4", confirmed: true, localIdle: true,
+      seriesApproval: { position: 1, total: 2 } }, { credentialGeneration: "5", seriesApproval: { position: 2 } },
+  ]);
+  expect(decision.rotationConsents[2]).not.toHaveProperty("localIdle");
+  expect(JSON.stringify(decision)).not.toMatch(/firstUseMs|slot|netNano|witness|proofLocation/);
+});
+
+it("releases an idle review when its opt-in or capability is lost and hides it at Vault lock", async () => {
+  example("runs-projects-rotations&fleetIdle=1");
+  await select();
+  enter();
+  const flags = fleet.getState().capabilities;
+  for (const loss of ["option", "capability", "vault"]) {
+    expect(el("login-include-idle")).not.toBeChecked();
+    click("login-include-idle");
+    click("login-period-check");
+    await ready("local-idle-2");
+    const ticket = actions().at(-1).ticket;
+    grant();
+    click("account-login-3");
+    click("budget-renew-confirm");
+    expect(el("budget-renew")).toBeEnabled();
+    if (loss === "option") click("login-include-idle");
+    if (loss === "capability") act(() => fleet.setState({ capabilities: flags.filter((id) => id !== "billing.accountIdleWindows") }));
+    if (loss === "vault") act(() => vault.setState({ transitionPending: true }));
+    expect(absent("account-logins")).toBeNull();
+    expect(actions().at(-1)).toMatchObject({ type: "cancel", ticket });
+    if (loss !== "option") expect(absent("login-include-idle")).toBeNull();
+    if (loss === "capability") act(() => fleet.setState({ capabilities: flags }));
+    expect(writes()).toHaveLength(0);
+  }
 });

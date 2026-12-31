@@ -1,7 +1,7 @@
 import type { LocalOffer, LocalTerms } from "../../lib/orchestration/periodRollover";
 import type { BillingWindow, WindowComparison } from "../../lib/orchestration/periodWindows";
 
-type Scan = { accountScope?: true; allRuns?: true; allProjects?: true; allRotations?: true; includeSharedCycles?: true; turns: number; ticket: string; scopeKey: string; target: Record<string, unknown> };
+type Scan = { accountScope?: true; allRuns?: true; allProjects?: true; allRotations?: true; includeIdleWindows?: true; includeSharedCycles?: true; turns: number; ticket: string; scopeKey: string; target: Record<string, unknown> };
 
 export const localMode = () => new URLSearchParams(window.location.search).get("localPeriod");
 
@@ -9,16 +9,19 @@ export function localScopes(operation: Record<string, unknown>, mode: string | n
   const multiple = !!mode?.startsWith("runs-projects");
   const changed = !!mode?.startsWith("runs-projects-rotations");
   const together = !!mode?.startsWith("runs-projects-rotations-cycles");
-  const split = together && operation.type === "beginAccountSharedCycles" && operation.includeSharedCycles === true;
-  if (!split && "includeSharedCycles" in operation) throw new Error();
-  const rotations = changed && (split || operation.type === "beginAccountProjectRotations")
+  const idle = changed && operation.type === "beginAccountIdleWindows" && operation.includeIdleWindows === true
+    && typeof operation.includeSharedCycles === "boolean" && new URLSearchParams(location.search).has("fleetIdle");
+  if (!idle && "includeIdleWindows" in operation) throw new Error();
+  const split = together && (idle || operation.type === "beginAccountSharedCycles") && operation.includeSharedCycles === true;
+  if (!split && "includeSharedCycles" in operation && !(idle && operation.includeSharedCycles === false)) throw new Error();
+  const rotations = changed && (idle || split || operation.type === "beginAccountProjectRotations")
     && operation.allRotations === true && operation.allProjects === true;
   if (!rotations && "allRotations" in operation) throw new Error();
   const projects = rotations || (multiple && operation.type === "beginAccountProjects" && operation.allProjects === true);
   if (!projects && "allProjects" in operation) throw new Error();
   const shared = projects || (!!mode?.startsWith("runs") && operation.type === "beginAccountRuns");
   const account = shared || (!!mode && operation.type === "beginAccount");
-  return { multiple, changed, together, split, rotations, projects, shared, account };
+  return { multiple, changed, together, idle, split, rotations, projects, shared, account };
 }
 
 // Browser-only examples. Dates and balances are deliberately independent.
@@ -120,6 +123,22 @@ export function localExample(scan: Scan, terms: LocalTerms): LocalOffer {
     successor.reports[1].endMs = Date.UTC(2099, 0, 1);
     accounts[0].reports.splice(1, 1, ...successor.reports);
   }
+  if (scan.includeIdleWindows && logins) {
+    const approvedAtMs = Date.UTC(2019, 11, 12);
+    const start = logins[0].expiresAtMs;
+    const expires = Date.UTC(2019, 11, 18);
+    Object.assign(logins[1], { credentialGeneration: "5", scheduledAtMs: start + 1000, approvedStartMs: expires,
+      activatedAtMs: expires + 1000, seriesApproval: { position: 2, total: 2, approvedAtMs } });
+    logins.splice(1, 0, {
+      credentialGeneration: "4", localIdle: true, active: false, scheduledAtMs: approvedAtMs, approvedStartMs: start,
+      activatedAtMs: start + 1000, expiresAtMs: expires, seriesApproval: { position: 1, total: 2, approvedAtMs },
+      firstUseMs: null, lastEvidenceMs: null, turns: 0, dispatches: 0, reports: 0,
+      netNano: null, coveredNano: null, review: key + "c".repeat(32),
+    });
+    for (const part of cycleReviews?.flatMap((cycle) => cycle.portions) ?? []) {
+      if (part.credentialGeneration === "4") part.credentialGeneration = "5";
+    }
+  }
   const first = "2".repeat(16);
   const second = "9".repeat(16);
   const projects = scan.allProjects ? [
@@ -134,7 +153,8 @@ export function localExample(scan: Scan, terms: LocalTerms): LocalOffer {
     { ...(projects ? { projectAlias: second, leadAgent: "codex" as const } : {}), runId: "run-billing-2", state: "settled" as const, turns: 1, netNano: "249999999",
       coveredNano: "100000000", review: key + "8".repeat(32) },
   ] : undefined;
-  const receipt = { ...(cycleReviews ? { sharedCycles: 1, revisions: 9 } : {}), ...(logins ? { logins: logins.length } : {}), ...(projects ? { projects: projects.length } : {}), ...(runs ? { runs: runs.length } : {}), ...(scan.accountScope ? { accountScope: true as const } : {}),
+  const receipt = { ...(scan.includeIdleWindows ? { idleWindows: 1 } : {}),
+    ...(cycleReviews ? { sharedCycles: 1, revisions: 9 } : {}), ...(logins ? { logins: logins.length } : {}), ...(projects ? { projects: projects.length } : {}), ...(runs ? { runs: runs.length } : {}), ...(scan.accountScope ? { accountScope: true as const } : {}),
     review, turns: scan.turns, accounts: accounts.length, reports: accounts.reduce((sum, row) => sum + row.reports.length, 0), held: terms.carryReview ? 2 : 0,
     resetAtMs: terms.resetAtMs, limitNano: terms.limitNano };
   return { review, terms: { ...terms }, comparison, accounts, receipt, ...(cycleReviews ? { cycleReviews } : {}), ...(logins ? { logins } : {}), ...(projects ? { projects } : {}), ...(runs ? { runs } : {}) };
@@ -153,10 +173,11 @@ export function confirmLocal(scan: Scan, signed: Record<string, unknown>, terms:
     ...(projects ? { allProjects: true, projectConsents: projects.map((row) => ({
       projectAlias: row.projectAlias, review: row.review, confirmed: true,
     })) } : {}),
+    ...(scan.includeIdleWindows ? { includeIdleWindows: true } : {}),
     ...(logins ? { allRotations: true, rotationConsents: logins.map((row) => ({
       credentialGeneration: row.credentialGeneration, review: row.review, confirmed: true,
       ...(row.approvedStartMs !== undefined ? { approvedStartMs: row.approvedStartMs } : {}),
-      ...(row.seriesApproval ? { seriesApproval: row.seriesApproval } : {}),
+      ...(row.seriesApproval ? { seriesApproval: row.seriesApproval } : {}), ...(row.localIdle ? { localIdle: true } : {}),
     })) } : {}),
     ...(cycleReviews ? { includeSharedCycles: true, cycleConsents: cycleReviews.map(({ startMs, endMs, review }) => ({
       startMs, endMs, review, confirmed: true,

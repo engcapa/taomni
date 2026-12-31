@@ -50,6 +50,16 @@ pub(in crate::orchestration::billing_receipts::entitlement) enum Operation {
         scope_key: String,
         renewal_review: String,
     },
+    BeginAccountIdleWindows {
+        target: Subject,
+        scope_key: String,
+        renewal_review: String,
+        terms: Terms,
+        all_projects: bool,
+        all_rotations: bool,
+        include_idle_windows: bool,
+        include_shared_cycles: bool,
+    },
     BeginAccountSharedCycles {
         target: Subject,
         scope_key: String,
@@ -384,7 +394,14 @@ pub(in crate::orchestration::billing_receipts::entitlement) fn execute(
             });
             (lease, step)
         }
-        Operation::BeginAccountSharedCycles {
+        Operation::BeginAccountIdleWindows {
+            target,
+            scope_key,
+            renewal_review,
+            terms,
+            ..
+        }
+        | Operation::BeginAccountSharedCycles {
             target,
             scope_key,
             renewal_review,

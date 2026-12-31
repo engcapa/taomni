@@ -17,9 +17,18 @@ pub(in crate::orchestration) use remainder::Remainder;
 
 #[path = "lineage_files.rs"]
 mod files;
+#[path = "lineage_idle.rs"]
+mod idle;
 #[path = "lineage_window.rs"]
 mod window;
-pub(in crate::orchestration) use files::{Guard, verify_files};
+use idle::Record;
+pub(in crate::orchestration) use idle::{History, Probe};
+#[path = "lineage_checks.rs"]
+mod checks;
+use checks::{distinct, unambiguous};
+pub(in crate::orchestration) use files::Guard;
+#[cfg(test)]
+pub(in crate::orchestration) use files::verify_files;
 
 type Result<T> = std::result::Result<T, OrchestrationError>;
 const PLAN: &str = "provider.rotation.schedule.v1.";
@@ -42,6 +51,8 @@ struct Plan {
     window_review: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     series: Option<Series>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    proof_location: Option<String>,
 }
 
 #[derive(Serialize, Deserialize)]
@@ -120,6 +131,18 @@ pub(in super::super) fn scheduled(
         window_start: next.window_start,
         window_review: None,
         series: next.series.clone(),
+        proof_location: next
+            .series
+            .as_ref()
+            .map(|_| {
+                let slot = next.next.slot.as_deref().ok_or_else(invalid)?;
+                Ok::<_, OrchestrationError>(idle::locator(
+                    s.generation(),
+                    &selection.revision,
+                    slot,
+                ))
+            })
+            .transpose()?,
     };
     row.window_review = row.reviewed_window();
     put(s, &format!("{PLAN}{}", selection.revision), &row, now)
@@ -168,6 +191,7 @@ impl Pending {
         };
         let seq = i64::try_from(seq).map_err(|_| invalid())?;
         if plan.scheduled_id != self.scheduled_id
+            || !idle::matches_location(&plan, s.generation(), &result.login)
             || plan.selection != self.hash
             || plan.window_start != self.window_start
             || plan.window_review != plan.reviewed_window()
@@ -221,48 +245,6 @@ fn uuid(value: &str) -> bool {
     })
 }
 
-fn distinct(spans: &[Span<'_>], now: i64) -> Result<()> {
-    if !(2..=8).contains(&spans.len()) {
-        return Err(invalid());
-    }
-    let mut slots = BTreeSet::new();
-    let mut witnesses = BTreeSet::new();
-    let mut proofs = BTreeSet::new();
-    let anchor = &spans[0].login.identity;
-    let mut last = 0;
-    for (i, item) in spans.iter().enumerate() {
-        let login = item.login;
-        let id = &login.identity;
-        if id.issuer != anchor.issuer
-            || id.key_id != anchor.key_id
-            || id.provider != anchor.provider
-            || id.account != anchor.account
-            || id.instance != anchor.instance
-            || id.generation <= last
-            || !id.trusted()
-            || login.ceiling.is_some()
-            || login.slot.is_none() && i != 0
-            || login
-                .slot
-                .as_deref()
-                .is_some_and(|s| !super::super::valid_slot(s))
-            || crate::orchestration::model_gateway::reserved_slot(login.slot.as_deref())
-            || !slots.insert(&login.slot)
-            || !proofs.insert(&id.proof_id)
-            || !witnesses.insert(&login.witness)
-            || item.first < 0
-            || item.first > item.last
-            || item.last > now
-            || item.first_claim < 1
-            || item.first_claim > item.last_claim
-        {
-            return Err(invalid());
-        }
-        last = id.generation;
-    }
-    Ok(())
-}
-
 fn selected(s: &OrchestrationStore, login: &Login) -> Result<(Selection, i64)> {
     let identity = &login.identity;
     let (current, at) =
@@ -281,35 +263,6 @@ fn selected(s: &OrchestrationStore, login: &Login) -> Result<(Selection, i64)> {
     }
     s.check_login_generation(identity)?;
     Ok((current, at))
-}
-
-fn unambiguous(s: &OrchestrationStore, spans: &[Span<'_>]) -> Result<()> {
-    let ids = spans
-        .iter()
-        .map(|v| {
-            Ok(json!([
-                v.login.identity.generation,
-                serde_json::to_string(&v.login.identity).map_err(|_| invalid())?,
-                v.login.slot.as_ref().map(|slot| json!(slot).to_string())
-            ]))
-        })
-        .collect::<Result<Vec<_>>>()?;
-    let id = &spans[0].login.identity;
-    // A second exact-generation source on an unrelated run cannot be
-    // mistaken for the approved one. Do not use a short account alias.
-    let conflict:bool=s.conn.query_row(
-        "SELECT EXISTS(SELECT 1 FROM dispatch_billing_pins p
-           JOIN json_each(?1) x ON json_extract(x.value,'$[0]')=json_extract(p.identity_json,'$.generation')
-           LEFT JOIN settings l ON l.key='provider.slot.v1.' || p.dispatch_id
-         WHERE p.profile_generation=?2 AND json_extract(p.identity_json,'$.provider')=?3
-           AND json_extract(p.identity_json,'$.issuer')=?4 AND json_extract(p.identity_json,'$.instance')=?5
-           AND (p.identity_json IS NOT json_extract(x.value,'$[1]') OR l.value_json IS NOT json_extract(x.value,'$[2]')))",
-        params![json!(ids).to_string(),s.generation(),id.provider,id.issuer,id.instance],|r|r.get(0))
-        .map_err(|_|invalid())?;
-    if conflict {
-        return Err(invalid());
-    }
-    Ok(())
 }
 
 #[derive(PartialEq, Eq)]
@@ -357,13 +310,18 @@ fn history(s: &OrchestrationStore, provider: &str, first: i64, expected: &[Event
     Ok(())
 }
 
+#[cfg(test)]
 pub(in crate::orchestration) fn review(
     s: &OrchestrationStore,
     spans: &[Span<'_>],
     now: i64,
 ) -> Result<Chain> {
+    History::paid(spans).review(s, now)
+}
+
+fn reconcile(s: &OrchestrationStore, spans: &[Record], now: i64) -> Result<Chain> {
     distinct(spans, now)?;
-    let (mut current, activated) = selected(s, spans.last().ok_or_else(invalid)?.login)?;
+    let (mut current, activated) = selected(s, &spans.last().ok_or_else(invalid)?.login)?;
     unambiguous(s, spans)?;
     let mut periods = (0..spans.len())
         .map(|_| Range::default())
@@ -379,7 +337,8 @@ pub(in crate::orchestration) fn review(
         &mut bindings,
     )?;
     let mut revisions = BTreeSet::new();
-    let mut first = spans[0].first_claim;
+    let mut first = spans[0].usage.as_ref().ok_or_else(invalid)?.first_claim;
+    let mut subsequent = None;
     let mut upper = now;
     for i in (1..spans.len()).rev() {
         let old = &spans[i - 1];
@@ -424,22 +383,35 @@ pub(in crate::orchestration) fn review(
             || !(plan.deadline..plan.expires).contains(&step.at)
             || plan.scheduled_seq <= 0
             || plan.scheduled_seq >= step.seq
-            || step.seq <= old.last_claim
-            || step.seq >= next.first_claim
-            || old.last >= plan.deadline
-            || next.first < step.at
-            || next.last >= plan.expires
+            || !idle::matches_location(&plan, s.generation(), &next.login)
+            || old
+                .usage
+                .as_ref()
+                .is_some_and(|used| step.seq <= used.last_claim || used.last >= plan.deadline)
+            || next.usage.as_ref().is_some_and(|used| {
+                step.seq >= used.first_claim || used.first < step.at || used.last >= plan.expires
+            })
             || periods[i].expires != 0 && periods[i].expires != plan.expires
             || i == spans.len() - 1 && now >= plan.expires
         {
             return Err(invalid());
         }
+        if next.usage.is_none() {
+            idle::verify(
+                s,
+                &next.login,
+                &plan,
+                &step,
+                subsequent.ok_or_else(invalid)?,
+            )?;
+        }
+        subsequent = Some(step.seq);
         periods[i] = Range {
             scheduled: Some(created),
             activated: Some(step.at),
             expires: plan.expires,
             window_start: plan.window_start,
-            approval: sequence.check(s, &plan, &step, next.login)?,
+            approval: sequence.check(s, &plan, &step, &next.login)?,
         };
         periods[i - 1].expires = plan.deadline;
         bindings.push(step.seal);

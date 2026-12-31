@@ -25,6 +25,7 @@ export type LocalAccount = Pick<BillingWindow, "provider" | "issuerAlias" | "acc
 };
 
 export type RolloverReceipt = {
+  idleWindows?: number;
   sharedCycles?: number;
   revisions?: number;
   logins?: number;
@@ -53,6 +54,7 @@ export type LocalOffer = {
 };
 
 type Reply = PeriodProgress & {
+  includeIdleWindows?: true;
   includeSharedCycles?: true;
   allRotations?: true;
   allProjects?: true;
@@ -106,7 +108,11 @@ export function matchesRollover(actual?: RolloverReceipt, expected?: RolloverRec
   const projects = expected.projects !== undefined;
   const rotations = expected.logins !== undefined;
   const split = expected.sharedCycles !== undefined;
-  return !!actual && fields(actual, split ? 13 : rotations ? 11 : projects ? 10 : many ? 9 : bound ? 8 : 7)
+  const idle = expected.idleWindows;
+  const size = split ? 13 : rotations ? 11 : projects ? 10 : many ? 9 : bound ? 8 : 7;
+  return !!actual && fields(actual, size + Number(idle !== undefined))
+    && (idle !== undefined ? rotations && Number.isInteger(idle) && idle > 0 && idle <= expected.logins! - 2
+      && actual.idleWindows === idle : !("idleWindows" in actual))
     && (split ? rotations && Number.isInteger(expected.sharedCycles) && expected.sharedCycles! > 0
       && expected.sharedCycles! <= expected.reports && actual.sharedCycles === expected.sharedCycles
       && Number.isInteger(expected.revisions) && expected.revisions! >= expected.reports + expected.sharedCycles!
@@ -127,8 +133,8 @@ export function matchesRollover(actual?: RolloverReceipt, expected?: RolloverRec
 // Every billed window must match one exact report in a single uninterrupted
 // account series. Unused periods can bridge it to the signed current window.
 export function validLocalOffer(offer: LocalOffer, terms: LocalTerms, turns: number, trigger: boolean,
-  provider?: BillingWindow["provider"], anchor?: string, acrossProjects = false, rotations = false, split = false) {
-  if (!fields(offer, split ? 9 : rotations ? 8 : acrossProjects ? 7 : anchor ? 6 : 5)
+  provider?: BillingWindow["provider"], anchor?: string, acrossProjects = false, rotations = false, split = false, idle = false) {
+  if ((idle && !rotations) || !fields(offer, split ? 9 : rotations ? 8 : acrossProjects ? 7 : anchor ? 6 : 5)
     || (split ? !rotations || !Array.isArray(offer.cycleReviews) : "cycleReviews" in offer)
     || (rotations ? !acrossProjects || !Array.isArray(offer.logins) : "logins" in offer)
     || (acrossProjects ? !anchor || !Array.isArray(offer.projects) : "projects" in offer)
@@ -175,34 +181,35 @@ export function validLocalOffer(offer: LocalOffer, terms: LocalTerms, turns: num
   const counts = split ? sharedCoverage(offer.cycleReviews, reports, offer.comparison.windows, reviews) : undefined;
   if (split && !counts) return false;
   if (rotations && !completeRotationCoverage(offer.logins, reports, offer.comparison.windows,
-    terms.expectedResetAtMs, terms.resetAtMs, reviews, offer.cycleReviews)) return false;
+    terms.expectedResetAtMs, terms.resetAtMs, reviews, offer.cycleReviews, idle)) return false;
   return (!!provider || different) && (held > 0) === !!terms.carryReview && matchesRollover(offer.receipt, {
     ...counts,
     ...(provider ? { accountScope: true as const } : {}),
     ...(anchor ? { runs: offer.runs!.length } : {}),
     ...(acrossProjects ? { projects: offer.projects!.length } : {}),
     ...(rotations ? { logins: offer.logins!.length } : {}),
+    ...(idle ? { idleWindows: offer.logins!.filter((row) => row.localIdle).length } : {}),
     review: offer.review, accounts: offer.accounts.length, turns, reports: reports.length,
     held, resetAtMs: terms.resetAtMs, limitNano: terms.limitNano,
   });
 }
 
 export async function inspectRollover(generation: string, target: PeriodRequest, terms: LocalTerms,
-  previous?: PeriodProgress, reviewRuns = false, acrossProjects = false, rotations = false, split = false): Promise<Outcome> {
+  previous?: PeriodProgress, reviewRuns = false, acrossProjects = false, rotations = false, split = false, idle = false): Promise<Outcome> {
   if (!validLocalTerms(terms)) throw new Error();
   const { scopeKey, renewalReview } = target;
   const shared = "runId" in target ? allRunsProvider(scopeKey, target.runId, terms.expectedResetAtMs) : undefined;
   const anchor = shared && "runId" in target ? target.runId : undefined;
   const provider = shared ?? ("runId" in target ? accountProvider(scopeKey, target.runId, terms.expectedResetAtMs) : undefined);
-  if (reviewRuns !== !!shared || (split && !rotations) || (rotations && !acrossProjects) || (acrossProjects && !shared) || (scopeKey.startsWith("acct:") && !provider)) throw new Error();
-  const extra = Number(!!provider) + Number(!!shared) + Number(acrossProjects) + Number(rotations) + Number(split);
+  if (reviewRuns !== !!shared || ((split || idle) && !rotations) || (rotations && !acrossProjects) || (acrossProjects && !shared) || (scopeKey.startsWith("acct:") && !provider)) throw new Error();
+  const extra = Number(!!provider) + Number(!!shared) + Number(acrossProjects) + Number(rotations) + Number(split) + Number(idle);
   const minimum = provider && !shared ? 1 : 2;
   const operation = previous
     ? { type: "advance", ticket: previous.ticket, checked: previous.checked }
-    : { type: split ? "beginAccountSharedCycles" : rotations ? "beginAccountProjectRotations" : acrossProjects ? "beginAccountProjects" : shared ? "beginAccountRuns" : provider ? "beginAccount" : "beginLocal",
+    : { type: idle ? "beginAccountIdleWindows" : split ? "beginAccountSharedCycles" : rotations ? "beginAccountProjectRotations" : acrossProjects ? "beginAccountProjects" : shared ? "beginAccountRuns" : provider ? "beginAccount" : "beginLocal",
       ...(acrossProjects ? { allProjects: true } : {}),
       ...(rotations ? { allRotations: true } : {}),
-      ...(split ? { includeSharedCycles: true } : {}),
+      ...(idle ? { includeIdleWindows: true, includeSharedCycles: split } : split ? { includeSharedCycles: true } : {}),
       target: "runId" in target ? { runId: target.runId } : { trigger: target.trigger },
       scopeKey, renewalReview, terms };
   const raw = await invoke<{ generation: string; result: Reply }>("orchestration_subscription_balance", {
@@ -214,6 +221,7 @@ export async function inspectRollover(generation: string, target: PeriodRequest,
   if (view.localPeriod !== true || view.scopeKey !== scopeKey || view.renewalReview !== renewalReview
     || (shared ? view.allRuns !== true : "allRuns" in view)
     || (acrossProjects ? view.allProjects !== true : "allProjects" in view)
+    || (idle ? view.includeIdleWindows !== true : "includeIdleWindows" in view)
     || (split ? view.includeSharedCycles !== true : "includeSharedCycles" in view)
     || (rotations ? view.allRotations !== true : "allRotations" in view)
     || (provider ? view.accountScope !== true : "accountScope" in view)
@@ -228,12 +236,12 @@ export async function inspectRollover(generation: string, target: PeriodRequest,
   if (turns < minimum) throw new Error();
   if (status === "scanning" && fields(view, 10 + extra) && progress.checked < turns) return { status, progress };
   if (status !== "ready" || !previous || progress.checked !== turns || !fields(view, 11 + extra)
-    || !validLocalOffer(view.boundary, terms, turns, "trigger" in target, provider, anchor, acrossProjects, rotations, split)) throw new Error();
+    || !validLocalOffer(view.boundary, terms, turns, "trigger" in target, provider, anchor, acrossProjects, rotations, split, idle)) throw new Error();
   return { status, progress, offer: view.boundary };
 }
 
 export function localDecision(offer: LocalOffer, target: PeriodRequest, progress: PeriodProgress,
-  approved: string[], carry: boolean, allRuns = false, allProjects = false, allRotations = false, includeSharedCycles = false) {
+  approved: string[], carry: boolean, allRuns = false, allProjects = false, allRotations = false, includeSharedCycles = false, includeIdleWindows = false) {
   const reset = offer.terms.expectedResetAtMs;
   const shared = "runId" in target ? allRunsProvider(target.scopeKey, target.runId, reset) : undefined;
   const anchor = shared && "runId" in target ? target.runId : undefined;
@@ -241,7 +249,7 @@ export function localDecision(offer: LocalOffer, target: PeriodRequest, progress
   if ((target.scopeKey.startsWith("acct:") && !provider)
     || allRuns !== !!shared || allProjects !== !!offer.projects || allRotations !== !!offer.logins
     || includeSharedCycles !== !!offer.cycleReviews
-    || !validLocalOffer(offer, offer.terms, progress.turns, "trigger" in target, provider, anchor, allProjects, allRotations, includeSharedCycles)
+    || !validLocalOffer(offer, offer.terms, progress.turns, "trigger" in target, provider, anchor, allProjects, allRotations, includeSharedCycles, includeIdleWindows)
     || carry !== !!offer.terms.carryReview
     || approved.length !== offer.accounts.length + (offer.runs?.length ?? 0) + (offer.projects?.length ?? 0) + (offer.logins?.length ?? 0) + (offer.cycleReviews?.length ?? 0)
     || offer.cycleReviews?.some((row) => !approved.includes(row.review))
@@ -260,9 +268,10 @@ export function localDecision(offer: LocalOffer, target: PeriodRequest, progress
     ...(offer.projects ? { allProjects: true, projectConsents: offer.projects.map(({ projectAlias, review }) => ({
       projectAlias, review, confirmed: true,
     })) } : {}),
-    ...(offer.logins ? { allRotations: true, rotationConsents: offer.logins.map(({ credentialGeneration, review, approvedStartMs, seriesApproval }) => ({
+    ...(includeIdleWindows ? { includeIdleWindows: true } : {}),
+    ...(offer.logins ? { allRotations: true, rotationConsents: offer.logins.map(({ credentialGeneration, review, approvedStartMs, seriesApproval, localIdle }) => ({
       credentialGeneration, review, confirmed: true, ...(approvedStartMs !== undefined ? { approvedStartMs } : {}),
-      ...(seriesApproval ? { seriesApproval } : {}),
+      ...(seriesApproval ? { seriesApproval } : {}), ...(localIdle ? { localIdle: true } : {}),
     })) } : {}),
     ...(offer.cycleReviews ? { includeSharedCycles: true, cycleConsents: offer.cycleReviews.map(({ startMs, endMs, review }) => ({
       startMs, endMs, review, confirmed: true,

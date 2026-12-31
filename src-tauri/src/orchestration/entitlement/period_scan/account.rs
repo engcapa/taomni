@@ -12,6 +12,7 @@ pub(super) enum AccountMode {
     AllProjects,
     ProjectRotations,
     SharedCycles,
+    IdleWindows { shared: bool },
 }
 
 pub(in super::super) fn selection<'a>(
@@ -55,6 +56,15 @@ impl Intent {
                 all_rotations: true,
                 ..
             } if cfg!(target_os = "linux") => AccountMode::ProjectRotations,
+            Operation::BeginAccountIdleWindows {
+                all_projects: true,
+                all_rotations: true,
+                include_idle_windows: true,
+                include_shared_cycles,
+                ..
+            } if cfg!(target_os = "linux") => AccountMode::IdleWindows {
+                shared: *include_shared_cycles,
+            },
             Operation::BeginAccountSharedCycles {
                 all_projects: true,
                 all_rotations: true,
@@ -87,11 +97,20 @@ impl Intent {
     }
 
     pub(super) fn rotations(&self) -> bool {
-        self.account_mode == AccountMode::ProjectRotations || self.shared_cycles()
+        self.account_mode == AccountMode::ProjectRotations
+            || self.shared_cycles()
+            || self.idle_windows()
+    }
+
+    pub(super) fn idle_windows(&self) -> bool {
+        matches!(self.account_mode, AccountMode::IdleWindows { .. })
     }
 
     pub(super) fn shared_cycles(&self) -> bool {
-        self.account_mode == AccountMode::SharedCycles
+        matches!(
+            self.account_mode,
+            AccountMode::SharedCycles | AccountMode::IdleWindows { shared: true }
+        )
     }
 
     pub(super) fn account_policy(&self) -> Result<(&str, &str, i64)> {
@@ -131,6 +150,13 @@ impl Intent {
                         && params["subscriptionBoundary"]
                             .get("cycleConsents")
                             .is_none()
+                })
+                && (if self.idle_windows() {
+                    params["subscriptionBoundary"]["includeIdleWindows"] == true
+                } else {
+                    params["subscriptionBoundary"]
+                        .get("includeIdleWindows")
+                        .is_none()
                 })
                 && (if self.rotations() {
                     params["subscriptionBoundary"]["allRotations"] == true
