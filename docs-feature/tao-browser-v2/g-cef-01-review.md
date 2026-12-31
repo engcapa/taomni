@@ -6,6 +6,8 @@
 
 ## Evidence scope
 
+2026-12-31 · [Native build receipts](#native-link-receipts) cover the CEF 158 QA surface and the disabled product engine on Linux x64 and both macOS architectures. Windows x64 also linked against CEF 156. No runtime decision changed.
+
 2026-12-31 · [Embedded offline surface comparison](embedded-surface.md) adds a QA-only Home entry and shared CEF tabs. Windows has a distinct controller mode. Linux and macOS have C++ entry points and a Unix observer interface. Signed runtime observations, actual desktop pixels, platform input and cleanup remain outstanding. The gate stays blocked.
 
 2026-12-31 · [Windows profile and offscreen comparisons](windows-osr-comparison.md) compile with CEF 158.0.7 and 156.0.35. The signed startup, network sandbox, D3D11 frame and input checks remain unrun. The Windows decision is unchanged.
@@ -22,8 +24,8 @@ The [supply-chain record](cef-supply-chain-preflight.md) identifies CEF 158.0.7,
 |---|---|---|
 | windows-x86_64 | BLOCKED, mandatory | Close all eight checks, review the hosted build and approve measured budgets |
 | linux-x86_64 | BLOCKED, [local signed controls and remaining conditions](#linux-controls) | Verify production role isolation, native input, workbench composition, egress and the operational release gates separately |
-| darwin-aarch64 | BLOCKED, UNRUN | Signed native runtime, input and presentation evidence required separately |
-| darwin-x86_64 | BLOCKED, UNRUN | Intel requires its own build and results |
+| darwin-aarch64 | BLOCKED, native build passed | Signed native runtime, input and presentation remain unverified |
+| darwin-x86_64 | BLOCKED, native build passed | Signed Intel runtime, input and presentation remain unverified |
 
 | Windows check | Current observation | Remaining condition |
 |---|---|---|
@@ -166,3 +168,19 @@ The [offline controls](cef-linux-signed-runs.md#linux-staged-controls) now ship 
 [Desktop comparison 3](cef-linux-signed-runs.md#linux-seats-3) verified the Taomni toplevel three times on each private desktop. Both XWayland and native Wayland delivered a readable blank CPU frame. Each run reaped all 18 tracked processes. The engine had no display socket. These results cover the QA desktop and plugin lifecycle only.
 
 The next Linux decision is whether to evaluate a different supported CEF build on a GPU-equipped host. Require independent role and privilege evidence for the zygote and its children, then verify the actual driver and GPU sandbox before authorizing a fixture. Keep the software compositor as a separate offline control. The mandatory Windows result and the remaining product gates are unchanged.
+
+## Native link receipts
+
+[Native QA Smoke 52905455542](https://github.com/engcapa/taomni/actions/runs/52905455542) ran on `d1be635df0bf6ee164db9fd2c2799ec81a25d39d`. The three downloaded build.json files below all report `passed=true` and `cefLaunched=false`. The comparison linked the QA surface and a separate library containing the seven page objects and a reference to RunEngine. CTest ran the local transport and surface command tests only. The inventory checked the target CPU and executable headers. Both Mac bundles included the expected Framework aliases and all five Helper identities.
+
+| SDK | Runner image | SHA-256 of build.json |
+|---|---|---|
+| linux64 | ubuntu-24.04 20261129.29.1 | `5612c4892bf6be30db3fb8a575086268945abc012e78ac635379c17ee421bceb` |
+| macosarm64 | macos-26 20261215.0569.1 | `9299438e8939533fa9e7da9e7149f313a76fc90af327bd0d7a85c14e9dc8af01` |
+| macosx64 | macos-15-intel 20261215.0925.1 | `9ed0f86d253b7cae549b740051b5bee0a25b2e311b93ef5ad1aa65f4da3fd164` |
+
+[Run 52905003504](https://github.com/engcapa/taomni/actions/runs/52905003504) failed to collect the linked libraries from the CEF Release output directory. The rerun enforced a separate link-check directory and inspected the library headers before recording their digests.
+
+Windows x64 on build 26300 linked both temporary libraries with the pinned MSVC wrapper. Each SDK passed the command, profile and child-role CTests. Local library digests were `9ee2febc3f969502c9963dec4dba955bc08e455a3c565af5907a68235d9c96a1` for 156.0.35 and `bfa7876ebcd58932991dfcba6a9aca545a3e0082dba531546654c428227940fc` for 158.0.7. See the separate [Windows launch observations](windows-sdk-blank.md) for the network service rejection and verified cleanup.
+
+These checks require no signing identity. They cannot establish package signature validity, process isolation, graphical output, input delivery or permission to load a document. The release targets remain disabled.

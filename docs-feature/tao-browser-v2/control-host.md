@@ -33,10 +33,24 @@
 
 ## 验证范围
 
-本地只允许编译、静态检查、契约和单测。Windows x64 使用 CEF 156 和 158 头文件，Linux x64、macOS Intel 和 Apple Silicon 使用 158 头文件编译 C++ 对象。没有链接或运行完整引擎。
+Windows x64 已对 CEF 156 和 158 做链接检查。GitHub 上的 Linux x64、macOS Intel 和 Apple Silicon 已对 158 做同一检查，详见[链接记录](g-cef-01-review.md#native-link-receipts)。正式插件尚未装载完整引擎。
 
 [TC-BV2-018](../../qa-ui-auto-tests/cases/TC-BV2-018-settings-plugin.testcase.yaml) 覆盖默认关闭时的渲染器入口、设置和标签。UI-INP-02、UI-TAB-02、UI-TAB-05、UI-FOC-02、UI-FBK-04 对应步骤见用例。页面工作区聚焦时，Windows 和 Linux 使用 Ctrl+L/T/W，macOS 使用 Command+L/T/W，分别选中地址、新建标签、关闭标签。组词中不触发。尚无操作系统菜单加速键送达证据。
 
 [TC-BV2-021](../../qa-ui-auto-tests/cases/TC-BV2-021-proxy-editor.testcase.yaml) 和 TC-UIC-DLG-bv2-proxy-editor 覆盖独立代理草稿、确认、重置范围与焦点循环。普通身份选择代理后，切入默认直连的无痕标签需要再次确认。此操作不复制地址、代理配置或凭据。未接入 Vault 时不提供口令编辑。
 
-TC-BV2-012 与 TC-BV2-WIN-001 需要独立签名的 surface 和 Windows 运行环境。尚未执行托管 QA、真实下载、签名安装或跨进程测试。后续验收须按任务卡补足原生及失败恢复用例。
+TC-BV2-012 与 TC-BV2-WIN-001 仍须独立运行。下面的回归没有加载正式 CEF 插件，也不覆盖签名安装、真实网页、系统输入、下载、崩溃全量回归或发布验收。
+
+### 2026-12-31 工作台与链接偏好回归
+
+[首次 macOS 原生运行](https://github.com/engcapa/taomni/actions/runs/52897733614) 的 TC-BV2-008 和 TC-BV2-LINK-001 均无法读取偏好。WKWebView 与 WebKitGTK 首次导航可以返回 `tauri://localhost`。现在仅在这两个平台上，对仍持有有效文档租约的 main 窗口接受这个精确地址。端口、用户信息、查询、片段和其他窗口仍按原规则校验。两端最新原生日志均记录 `bare_root=true admitted=true`。
+
+[GitHub 运行 52903765563](https://github.com/engcapa/taomni/actions/runs/52903765563) 对应 `0b386eb2d583ac478b19502dc17b5194a29861b8`。逐组核对选择、模式、运行器、用例摘要、原生构建和执行回执，汇总通过，无能力缺口。两端浏览器模式各执行 TC-BV2-008、009、LINK-001、018、021 和 TC-UIC-DLG-bv2-proxy-editor。Linux 和 Windows 原生执行前三项，macOS 原生执行 008 和 LINK-001。Windows 本地隔离 Release 使用 `d1be635df` 的源码，程序摘要为 `44fba5e23e58fdde314dbbacc8232e6323b3352359375853461f1cadf3578190`。
+
+| 环境 | 通过 / 执行 | runner_receipt.json SHA-256 |
+|---|---|---|
+| Ubuntu 24.04 Browser | 6 / 6 | `0dbd652606510250702ec5ec0744034c590bbb5ec39cdfba9652971c2e645ce5` |
+| Ubuntu 24.04 Native | 3 / 3 | `3cb443e800bca36b06233b55ef88646c88f2003ec4303708492abed20c3f94b5` |
+| macOS 26 Browser | 6 / 6 | `96140e8d9d29802509f1a6b0067a42c1bf1c4d01189fdbd31fe6a1dacacb226a` |
+| macOS 26 Native | 2 / 2 | `772b455a46f07052411d2c0415add87a1beccad19a97fca3f952f4f066300bb3` |
+| Windows 11 Pro 26300 Native | 3 / 3 | `7ebbbc69b05c4164e75235e446328149f725b3547a92342150a9c2244701d500` |
