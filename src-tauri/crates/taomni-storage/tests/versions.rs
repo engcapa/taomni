@@ -190,6 +190,54 @@ async fn corruption_missing_history_and_read_only_grants_fail_closed() {
 }
 
 #[tokio::test]
+async fn acknowledged_version_is_remembered_before_first_refresh_even_after_restart() {
+    let remote = Arc::new(Memory::default());
+    let home = tempfile::tempdir().unwrap();
+    let key = SpaceKey::generate().unwrap();
+    let code = key.recovery_code();
+    let id = key.namespace();
+    let writer = Uuid::new_v4();
+    let ctx = Context::default();
+    let space = VersionedStore::create(
+        remote.bind(id, home.path()).await,
+        key,
+        Protection::Encrypted,
+        writer,
+        &ctx,
+    )
+    .await
+    .unwrap();
+    let input = home.path().join("input");
+    fs::write(&input, b"the only copy").unwrap();
+    let change = Mutation::create("report".into());
+    let version = space
+        .stage(&Catalog::default(), change, Some(&input), &ctx)
+        .await
+        .unwrap();
+    space.publish(version.id, &ctx).await.unwrap();
+    drop(space);
+
+    // A subsequent listing temporarily omits the just-verified revision.
+    let revision = remote.files.lock().unwrap().pop().unwrap();
+    assert!(revision.0.contains("-rev-"));
+    let restarted = VersionedStore::open(
+        remote.bind(id, home.path()).await,
+        SpaceKey::parse(&code).unwrap(),
+        writer,
+        &ctx,
+    )
+    .await
+    .unwrap();
+    assert!(matches!(
+        restarted.catalog(&ctx).await,
+        Err(Error::Incomplete)
+    ));
+    remote.files.lock().unwrap().push(revision);
+    let catalog = restarted.catalog(&ctx).await.unwrap();
+    assert_eq!(catalog.heads(version.object_id), [version.id]);
+}
+
+#[tokio::test]
 async fn simultaneous_commits_form_two_heads_until_explicit_resolution() {
     let root = tempfile::tempdir().unwrap();
     let path = root.path().join("source");

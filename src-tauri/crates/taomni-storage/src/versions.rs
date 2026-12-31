@@ -403,13 +403,18 @@ impl VersionedStore {
                 }
             }
             let fingerprint = Fingerprint::of_bytes(&bytes);
-            let key = format!("rev-{}-{}", op.simple(), hex::encode(fingerprint.sha256));
+            let digest = hex::encode(fingerprint.sha256);
+            let key = format!("rev-{}-{digest}", op.simple());
             let upload = Upload {
                 path: &self.local(op, "pending"),
                 fingerprint,
                 operation: op,
             };
             self.objects.append(&key, &upload, ctx).await?;
+            // The read-back above is already an observation. Record it before
+            // discarding the draft, even if we exit before the first refresh.
+            // On a local failure the next publish reconciles the pending op.
+            fs::File::create(self.objects.work.join("seen").join(digest))?.sync_all()?;
         }
         self.discard(op)?;
         Ok(version)
