@@ -98,3 +98,21 @@ def sample(pid, start):
     if len(targets) != 1 or process_start(entry) != start:
         raise ValueError("ambiguous-render-ownership")
     return targets.pop()
+
+
+def measured_work(samples: list[Graphics]) -> int:
+    """Return render time accrued during one three-census observation, in ns.
+
+    A nonzero first counter can predate the blank frame. Continuity alone
+    also accepts an idle client. Neither is evidence of work in this interval.
+    This measurement is independent of sandbox and frame acceptance.
+    """
+    if len(samples) != 3 or not all(isinstance(item, Graphics) for item in samples):
+        raise ValueError("incomplete-gpu-interval")
+    first, middle, last = samples
+    if not middle.continues(first) or not last.continues(middle):
+        raise ValueError("discontinuous-gpu-interval")
+    elapsed = last.engine_ns - first.engine_ns
+    if elapsed <= 0:
+        raise ValueError("idle-gpu-interval")
+    return elapsed
