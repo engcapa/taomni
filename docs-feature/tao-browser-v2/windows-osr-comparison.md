@@ -65,3 +65,15 @@ python "$windows/candidate.py" $cache --cef 156 --compile-only
 标准容器新增独立对照 `install-ac12-osr`、`install-ac12-workbench`。只允许 158，按各自名称绑定 READY 和签名。使用 [Chromium 的 d3d11on12 选项](https://github.com/chromium/chromium/blob/5ff9b21a37fbc784561076fb23670ae4694bb605/ui/gl/init/gl_display_initializer.cc#L96-L97)，在 [D3D12 上执行 D3D11](https://learn.microsoft.com/en-us/windows/win32/direct3d12/direct3d-11-on-12)。每次核对实际 GPU 参数和 d3d11.dll、dxgi.dll、d3d11on12.dll、d3d12.dll，拒绝 WARP 和 SwiftShader。模块只能佐证路径，不能单独证明某块硬件实际执行。原有两个 WIN 用例仍要求直接 D3D11，失败不自动切换路径。
 
 [Windows 离屏绘制](https://github.com/chromiumembedded/cef/blob/89004482e7003e635a6178275ac8c294c1512103/include/internal/cef_win.h#L105-L119)默认允许透明。测试明确请求不透明白色，等收到并写出实际白帧后才安排网络检查。第 19 次在 531 毫秒再次观察到第二次 GPU 启动。第 20 次带诊断观察器，1562 毫秒收到合格白帧，网络 PID 48796 连续应答五次，7640 毫秒完成退出，六个进程均返回 0。已恢复容器和临时安装，engine.json 的 SHA-256 为 `0ced4f339227747fe079bde061e4b07e5ac307686112cfb773fbb5b4f9f15429`。观察器会改变时序，本次不计入冷启动验收。
+
+### 普通进程的连续离屏冷启动
+
+第 21 组去除诊断观察器，首次运行在 500 毫秒出现第二次 GPU 启动，退出码 0xC0000409。第 22 组只增加 Chromium 158 支持的 [disable-skia-graphite](https://github.com/chromium/chromium/blob/5ff9b21a37fbc784561076fb23670ae4694bb605/gpu/config/gpu_finch_features.cc)，继续要求 ANGLE D3D11On12、GPU 沙箱和禁用软件光栅回退。三次使用独立运行副本、新容器和新资料目录。首帧逐字节复核 400000 个白色不透明像素，六个现场快照各自验证 GPU、网络服务和隔离启动目录。
+
+| 冷启动 | 网络 PID | 白帧毫秒 | 正常退出毫秒 | engine.json SHA-256 |
+| --- | --- | --- | --- | --- |
+| 1 | 43940 | 485 | 6563 | `85a0c369e16b494cd8c772a366cc91f25560d4d1b1e4a639a54f93302a6de7dc` |
+| 2 | 45592 | 547 | 6625 | `273693c5327fd64a4a8ec3c5b3974953bee2734b7f02d09201c0eba182670f62` |
+| 3 | 45764 | 672 | 6844 | `09f421ecfb8320d8c8db4a05686d33939ed11817e7006291a4b9b47a7c09241e` |
+
+15 次数字地址 IPC 应答，18 个进程均返回 0，未重启 GPU 或网络服务。该结果仅适用于本机、指定图形组合和原版 SDK 离线控制。仍须区分短期可重复的配置和 AMD 模块内部故障的具体成因。

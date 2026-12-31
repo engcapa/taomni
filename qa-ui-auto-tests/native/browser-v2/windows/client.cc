@@ -141,7 +141,10 @@ class Client final : public CefApp,
       if (offscreen_ || network_check_) {
         args->AppendSwitchWithValue("use-gl", "angle");
         args->AppendSwitchWithValue("use-angle", d3d11_on_12_ ? "d3d11on12" : "d3d11");
-        if (d3d11_on_12_) args->AppendSwitch("disable-d3d11-warp");
+        if (d3d11_on_12_) {
+          args->AppendSwitch("disable-d3d11-warp");
+          args->AppendSwitch("disable-skia-graphite");
+        }
         args->AppendSwitch("disable-software-rasterizer");
       }
       args->AppendSwitch("disable-background-networking");
