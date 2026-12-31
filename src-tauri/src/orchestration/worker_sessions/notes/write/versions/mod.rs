@@ -47,7 +47,16 @@ pub(super) enum Command {
         review: String,
         body: String,
     },
+    PreviewRetained {
+        version_id: String,
+        created_by: String,
+        review: String,
+        selected: predecessors::Selection,
+        confirmed: bool,
+    },
     Commit {
+        #[serde(default, deserialize_with = "predecessors::provided")]
+        selected: Option<predecessors::Selection>,
         version_id: String,
         created_by: String,
         review: String,
@@ -75,6 +84,7 @@ struct Pending {
     edition: Edition,
     mode: Mode,
     proposed: Option<Zeroizing<String>>,
+    selected: Option<predecessors::Selection>,
     operation: String,
     review: String,
     epoch: u64,
@@ -134,6 +144,7 @@ impl Pending {
             edition,
             mode,
             proposed,
+            selected: None,
             operation: Uuid::new_v4().to_string(),
             review: Uuid::new_v4().to_string(),
             epoch: ctx.epoch,
@@ -187,6 +198,9 @@ impl Pending {
         }
         if self.edition == Edition::Timeline {
             view["hasNext"] = json!(self.base.copies.following().is_some());
+            if let Some(selected) = &self.selected {
+                view["selected"] = json!(selected);
+            }
         }
         let token = self.review.clone();
         let deadline = tokio::time::Instant::from_std(self.until);
@@ -257,6 +271,9 @@ impl Pending {
         }
         if self.edition == Edition::Timeline {
             result["nextKept"] = json!(self.mode == Mode::Undo);
+            if let Some(selected) = &self.selected {
+                result["selected"] = json!(selected);
+            }
         }
         Ok(result)
     }
@@ -337,11 +354,35 @@ impl Slot {
                 .take(ctx, &review, edition)?
                 .preview(ctx, &version_id, Zeroizing::new(body))?
                 .show(ctx, self),
+            Command::PreviewRetained {
+                version_id,
+                created_by,
+                review,
+                selected,
+                confirmed,
+            } => {
+                let pending = self.take(ctx, &review, edition)?;
+                if !confirmed
+                    || edition != Edition::Timeline
+                    || pending.mode != Mode::Update
+                    || pending.proposed.is_some()
+                    || pending.base.decision.created_by() != created_by
+                {
+                    return Err(denied());
+                }
+                let body = pending.base.copies.selected(&selected)?;
+                // Reuse the ordinary update path and re-read the complete
+                // original receipt before releasing either public text.
+                let mut preview = pending.preview(ctx, &version_id, body)?;
+                preview.selected = Some(selected);
+                preview.show(ctx, self)
+            }
             Command::Dismiss { review } => {
                 self.take(ctx, &review, edition)?;
                 Ok(json!({"status":"dismissed","review":review}))
             }
             Command::Commit {
+                selected,
                 version_id,
                 created_by,
                 review,
@@ -363,6 +404,7 @@ impl Slot {
                     || current.mode != mode
                     || current.operation != operation_id
                     || current.proposed.is_none()
+                    || current.selected != selected
                     || current.projection()? != reviewed
                 {
                     return Err(denied());

@@ -1,5 +1,12 @@
 export const notesEN = {
   noteTimelineOpen: "Public note undo and redo",
+  noteRetainedInfo: "Choose one retained copy to read its public text here. Saving it creates a new update and removes all later copies. Cancel to keep both lists unchanged.",
+  noteRetainedEdited: "To read a retained copy, first restore the draft to the current text. Your edits are still in the draft.",
+  noteRetainedReadUndo: "Read earlier copy {position}",
+  noteRetainedReadRedo: "Read later copy {position}",
+  noteRetainedFromUndo: "Earlier copy {position} · {id}. Review this text as a new update.",
+  noteRetainedFromRedo: "Later copy {position} · {id}. Review this text as a new update.",
+  noteRetainedReceipt: "Updated from retained copy {id}.",
   noteTimelineLimits: "Save or resolve drafts, then close every other window and Notes editor. Undo and redo share four full copies and 16 KiB per note on this device. Backups keep only the current text.",
   noteTimelineBoundary: "Each approval moves one step or edits the current text. A new edit removes every later copy. An ordinary edit, task, tag or archive change clears both lists. After your first approval here, continue in this view.",
   noteTimelineHint: "Decisions from Public note undo and redo appear only in that view. Open it to check the latest change or review a later version.",
@@ -135,6 +142,13 @@ export const notesEN = {
 
 export const notesZHCN: typeof notesEN = {
   noteTimelineOpen: "公开笔记的撤销与重做",
+  noteRetainedInfo: "选择一份保留副本，在此读取它的公开正文。保存会生成一次新更新并移除所有后续副本。取消可保留两侧历史。",
+  noteRetainedEdited: "草稿里还有你的修改。若要读取保留副本，请先将草稿恢复为当前正文。",
+  noteRetainedReadUndo: "读取较早的第 {position} 份副本",
+  noteRetainedReadRedo: "读取后续第 {position} 份副本",
+  noteRetainedFromUndo: "较早的第 {position} 份副本 · {id}。请按一次新更新核对以下正文。",
+  noteRetainedFromRedo: "后续第 {position} 份副本 · {id}。请按一次新更新核对以下正文。",
+  noteRetainedReceipt: "已用保留副本 {id} 更新正文。",
   noteTimelineLimits: "请先处理所有草稿，再关闭其他窗口和全部笔记编辑器。撤销与重做共用每篇笔记的四份完整正文，合计不超过 16 KiB。副本只留在本机，备份只携带当前正文。",
   noteTimelineBoundary: "每次批准只会移动一版或修改当前正文。在这里编辑会移除全部后续副本。在普通编辑器修改正文、更改任务或标签、归档笔记会清空两份列表。首次在此批准后，请从此入口继续。",
   noteTimelineHint: "“公开笔记的撤销与重做”中的新决定只在该入口列出。请从那里核对最新变更或复核后一版。",

@@ -3,7 +3,7 @@ import { useId, useLayoutEffect, useRef, useState } from "react";
 import { useLocale, useT } from "../../lib/i18n";
 import { noteBody, type NoteOwner } from "../../lib/orchestration/noteOwner";
 import {
-  applyVersion, canRedo, canUndo, dismissVersion, noteVersions, openVersion, previewVersion,
+  applyVersion, canRedo, canUndo, dismissVersion, noteVersions, openVersion, previewRetained, previewVersion,
   type VersionMode, type VersionPage, type VersionReceipt, type VersionView,
 } from "../../lib/orchestration/noteVersion";
 import { publishNotesChange, subscribeNotesChanges } from "../../lib/notes/notesChanges";
@@ -21,6 +21,7 @@ import { NoteRetentionReview } from "./NoteRetentionReview";
 interface Target extends NoteOwner {
   multiple: boolean;
   timeline?: boolean;
+  retained?: boolean;
   epoch: number;
   opener: HTMLElement;
 }
@@ -32,6 +33,7 @@ function matches(target: Target) {
     && !s.loading && s.connected && s.windowLabel === "main" && s.capabilities.includes("notes.ownerVersion")
     && (!target.multiple || (s.capabilities.includes("notes.ownerHistory") && s.capabilities.includes("notes.ownerWrite")))
     && (!target.timeline || (target.multiple && s.capabilities.includes("notes.ownerRedo")))
+    && (!target.retained || (target.timeline && s.capabilities.includes("notes.ownerRetained")))
     && target.epoch === v.securityEpoch && v.state === "unlocked" && !v.transitionPending && !v.requiresUnlock;
 }
 
@@ -44,10 +46,11 @@ export function FleetNoteVersions() {
   const allowed = fleet((s) => s.windowLabel === "main" && s.connected && !s.loading && s.capabilities.includes("notes.ownerVersion"));
   const historyAllowed = fleet((s) => s.capabilities.includes("notes.ownerHistory") && s.capabilities.includes("notes.ownerWrite"));
   const timelineAllowed = fleet((s) => s.capabilities.includes("notes.ownerRedo"));
+  const retained = fleet((s) => s.capabilities.includes("notes.ownerRetained"));
   const [target, setTarget] = useState<Target>();
   useLayoutEffect(() => {
     if (target && !matches(target)) setTarget(undefined);
-  }, [target, epoch, unlocked, generation, subscriptionId, allowed, historyAllowed, timelineAllowed]);
+  }, [target, epoch, unlocked, generation, subscriptionId, allowed, historyAllowed, timelineAllowed, retained]);
   if (!allowed || !generation || !subscriptionId || !unlocked) return null;
   return <>
     <IconButton data-testid="fleet-note-version-open" label={t("orchestration.noteVersionOpen")}
@@ -62,7 +65,7 @@ export function FleetNoteVersions() {
     </IconButton>}
     {historyAllowed && timelineAllowed && <IconButton data-testid="fleet-note-timeline-open" label={t("orchestration.noteTimelineOpen")}
       className="taomni-btn px-1.5 py-1"
-      onClick={(e) => setTarget({ epoch, generation, subscriptionId, multiple: true, timeline: true, opener: e.currentTarget })}>
+      onClick={(e) => setTarget({ epoch, generation, subscriptionId, multiple: true, timeline: true, retained, opener: e.currentTarget })}>
       <Redo2 className="size-3.5" />
     </IconButton>}
     {target && matches(target) && <Versions key={target.timeline ? "timeline" : target.multiple ? "history" : "version"}
@@ -213,9 +216,10 @@ function Versions({ target, close }: { target: Target; close: () => void }) {
     }
   }
 
-  async function act(action: Action) {
+  async function act(action: Action, selection?: { side: "undo" | "redo"; index: number }) {
     if (!live() || busy.current) return;
-    if (action === "preview" && (!noteBody(draft) || draft === view?.before)) {
+    if (selection && (action !== "preview" || !target.retained || view?.status !== "source" || draft !== view.before)) return;
+    if (action === "preview" && !selection && (!noteBody(draft) || draft === view?.before)) {
       setProblem("invalid");
       input.current?.focus();
       return;
@@ -257,6 +261,7 @@ function Versions({ target, close }: { target: Target; close: () => void }) {
         await submit(view, observed);
       } else if ((reads || action === "preview") && observed !== null) {
         const result = reads && selected ? await openVersion(target, selected, action)
+          : selection && view ? await previewRetained(target, view, selection.side, selection.index)
           : view ? await previewVersion(target, view, draft) : undefined;
         if (!result) throw new Error();
         if (!live() || observed !== editorGeneration() || protectedContent(result)
@@ -343,6 +348,9 @@ function Versions({ target, close }: { target: Target; close: () => void }) {
         {unknown && <p data-testid="fleet-note-version-unknown" role="alert" className="break-all select-text">
           {t("orchestration.noteOwnerUncertain", { op: unknown })}</p>}
         {receipt && <p data-testid="fleet-note-version-receipt" role="status" className="break-all select-text">
+          {receipt.selected && <span className="block" data-testid="fleet-note-retained-receipt">
+            {t("orchestration.noteRetainedReceipt", { id: receipt.selected.entry.versionId })}
+          </span>}
           {receipt.retention?.redo
             ? t("orchestration.noteTimelineReceipt", {
               action: t(kinds[receipt.mode]), op: receipt.operationId, time: time(receipt.authorizedAtMs),
@@ -394,7 +402,14 @@ function Versions({ target, close }: { target: Target; close: () => void }) {
             <p>{t("orchestration.noteVersionBefore")}</p>
             <p className="whitespace-pre-wrap break-words">{view.before}</p>
           </div>
-          {view.retention && <NoteRetentionReview retention={view.retention} mode={view.mode} time={time} />}
+          {view.retention && <NoteRetentionReview retention={view.retention} mode={view.mode} time={time}
+            pending={!!pending} edited={draft !== view.before}
+            onPreview={target.retained && view.status === "source"
+              ? (side, index) => void act("preview", { side, index }) : undefined} />}
+          {view.selected && <p className="break-all select-text" data-testid="fleet-note-retained-selected">
+            {t(view.selected.side === "undo" ? "orchestration.noteRetainedFromUndo" : "orchestration.noteRetainedFromRedo",
+              { position: view.selected.index + 1, id: view.selected.entry.versionId })}
+          </p>}
           {view.status === "source" ? (
             <label className="block">{t("orchestration.noteVersionDraft")}
               <textarea className="taomni-input w-full resize-y" data-testid="fleet-note-version-body"

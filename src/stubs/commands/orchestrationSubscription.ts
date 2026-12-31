@@ -235,7 +235,8 @@ export function subscriptionFixture(
       windowLabel: "main", capabilities: new URLSearchParams(window.location.search).get("versions") === "1"
         ? ["notes.ownerWrite", "notes.ownerVersion", ...(new URLSearchParams(window.location.search).get("versionHistory") === "1"
           ? ["notes.ownerHistory", ...(new URLSearchParams(window.location.search).get("versionRedo") === "1"
-            ? ["notes.ownerRedo"] : [])] : [])] : ["notes.ownerWrite"],
+            ? ["notes.ownerRedo", ...(new URLSearchParams(location.search).get("versionRetained") === "1"
+              ? ["notes.ownerRetained"] : [])] : [])] : [])] : ["notes.ownerWrite"],
     } : {}),
     ...(fixture === "usage-import" ? { windowLabel: "main", capabilities: ["usage.import.progress", "usage.import.source", "usage-ledger"] } : {}),
     ...(fixture === "sub-coordinator" ? { windowLabel: "main",

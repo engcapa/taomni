@@ -393,6 +393,14 @@ orchestration::worker_sessions::mysql::maria::authority::tests::r1066_maria_cont
 orchestration::worker_sessions::mysql::maria::authority::tests::r1066_maria_requires_a_strict_login_envelope_with_tls_and_no_public_or_role_grants
 orchestration::worker_sessions::mysql::maria::tests::r1066_maria_drops_incomplete_or_unrepresentable_projections_and_uses_enrollment_order
 orchestration::worker_sessions::mysql::maria::tests::r1066_maria_only_queries_metadata_with_all_pins_and_an_opaque_statement_marker
+orchestration::worker_sessions::notes::write::tests::version_tests::history_tests::timeline::retained::r1421_commit_requires_the_selected_layer_the_whole_retention_and_each_confirmation
+orchestration::worker_sessions::notes::write::tests::version_tests::history_tests::timeline::retained::r1421_copying_a_distant_redo_drops_the_forward_branch_only_on_confirmed_commit
+orchestration::worker_sessions::notes::write::tests::version_tests::history_tests::timeline::retained::r1421_evicted_or_equal_content_cannot_reopen_and_dismissal_never_changes_either_stack
+orchestration::worker_sessions::notes::write::tests::version_tests::history_tests::timeline::retained::r1421_legacy_wire_or_worker_text_cannot_become_a_retained_review
+orchestration::worker_sessions::notes::write::tests::version_tests::history_tests::timeline::retained::r1421_main_owner_capability_and_live_editor_epoch_are_required_across_both_reviews
+orchestration::worker_sessions::notes::write::tests::version_tests::history_tests::timeline::retained::r1421_older_utf8_body_becomes_a_new_update_with_the_current_text_as_its_inverse
+orchestration::worker_sessions::notes::write::tests::version_tests::history_tests::timeline::retained::r1421_preview_and_commit_recheck_entire_backup_including_the_unchosen_end
+orchestration::worker_sessions::notes::write::tests::version_tests::history_tests::timeline::retained::r1421_selection_must_identify_a_current_layer_by_direction_position_decision_time_and_length
 orchestration::worker_sessions::objects::paths::tests::r1156_paths_aliases_and_member_segments_are_closed_sorted_and_disjoint
 orchestration::worker_sessions::objects::paths::tests::r1156_paths_decode_the_complete_tree_without_escaped_aliases_arrays_or_extra_leaves
 orchestration::worker_sessions::objects::paths::tests::r1156_paths_need_their_own_public_version_digest_and_nonempty_contract

@@ -5102,6 +5102,17 @@
 - `[data-testid="fleet-note-timeline-depth"]` — display [optional] — F-WS-6.fleet-note-timeline-depth
 - `[data-testid="fleet-note-timeline-redo"]` — interactive [optional] — F-WS-6.fleet-note-timeline-redo
 - `[data-testid="fleet-note-timeline-plan"]` — display [optional] — F-WS-6.fleet-note-timeline-plan
+- `[data-testid="fleet-note-retained-info"]` — display [optional] — F-WS-6.fleet-note-retained-info
+- `[data-testid="fleet-note-retained-selected"]` — display [optional] — F-WS-6.fleet-note-retained-selected
+- `[data-testid="fleet-note-retained-receipt"]` — display [optional] — F-WS-6.fleet-note-retained-receipt
+- `[data-testid="fleet-note-retained-undo-0"]` — interactive [optional] — F-WS-6.fleet-note-retained-undo-0
+- `[data-testid="fleet-note-retained-undo-1"]` — interactive [optional] — F-WS-6.fleet-note-retained-undo-1
+- `[data-testid="fleet-note-retained-undo-2"]` — interactive [optional] — F-WS-6.fleet-note-retained-undo-2
+- `[data-testid="fleet-note-retained-undo-3"]` — interactive [optional] — F-WS-6.fleet-note-retained-undo-3
+- `[data-testid="fleet-note-retained-redo-0"]` — interactive [optional] — F-WS-6.fleet-note-retained-redo-0
+- `[data-testid="fleet-note-retained-redo-1"]` — interactive [optional] — F-WS-6.fleet-note-retained-redo-1
+- `[data-testid="fleet-note-retained-redo-2"]` — interactive [optional] — F-WS-6.fleet-note-retained-redo-2
+- `[data-testid="fleet-note-retained-redo-3"]` — interactive [optional] — F-WS-6.fleet-note-retained-redo-3
 - `[data-testid="fleet-note-timeline-list"]` — display [optional] — F-WS-6.fleet-note-timeline-list
 - `[data-testid="fleet-note-timeline-target"]` — display [optional] — F-WS-6.fleet-note-timeline-target
 - `[data-testid="fleet-note-timeline-counts"]` — display [optional] — F-WS-6.fleet-note-timeline-counts

@@ -8,6 +8,26 @@ export interface PreviousBody {
   bytes: number;
 }
 
+export interface RetainedSelection {
+  side: "undo" | "redo";
+  index: number;
+  entry: PreviousBody;
+}
+
+export function retainedSelection(retention: Retention | undefined, side: "undo" | "redo", index: number) {
+  if (!retention?.redo || !Number.isSafeInteger(index) || index < 0 || index >= retention.maxCount) throw new Error();
+  const entry = (side === "undo" ? retention : side === "redo" ? retention.redo : undefined)?.entries[index];
+  if (!entry) throw new Error();
+  return Object.freeze({ side, index, entry });
+}
+
+export function sameSelection(a: RetainedSelection | undefined, b: RetainedSelection | undefined) {
+  if (a === undefined || b === undefined) return a === b;
+  return fields(a, 3) && fields(b, 3) && fields(a.entry, 3) && fields(b.entry, 3)
+    && a.index === b.index && a.side === b.side && a.entry.versionId === b.entry.versionId
+    && a.entry.bytes === b.entry.bytes && a.entry.authorizedAtMs === b.entry.authorizedAtMs;
+}
+
 export interface HistorySide {
   entries: PreviousBody[];
   bytes: number;

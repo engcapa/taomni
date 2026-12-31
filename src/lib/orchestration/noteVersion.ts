@@ -2,10 +2,10 @@
 // note ID, title, label, replacement SQL, filesystem path or task.
 import { invoke } from "@tauri-apps/api/core";
 import { noteBody, noteTitle, type NoteOwner } from "./noteOwner";
-import { validRetention, sameRetention, type Retention } from "./noteRetention";
+import { retainedSelection, sameSelection, validRetention, sameRetention, type RetainedSelection, type Retention } from "./noteRetention";
 import { fields, time, uuid } from "./workerOperation";
 
-export interface VersionOwner extends NoteOwner { multiple?: boolean; timeline?: boolean }
+export interface VersionOwner extends NoteOwner { multiple?: boolean; timeline?: boolean; retained?: boolean }
 export type VersionMode = "update" | "undo" | "redo";
 export interface VersionRow {
   versionId: string;
@@ -25,6 +25,7 @@ export interface VersionPage extends NoteOwner {
 
 interface Decision extends NoteOwner {
   retention?: Retention;
+  selected?: RetainedSelection;
   versionId: string;
   createdBy: string;
   operationId: string;
@@ -118,7 +119,12 @@ export async function noteVersions(target: VersionOwner, after?: string) {
 }
 
 function valid(target: VersionOwner, view: VersionView) {
-  return fields(view, target.timeline ? 18 : target.multiple ? 17 : 16) && view.generation === target.generation && view.subscriptionId === target.subscriptionId
+  const selected = Object.hasOwn(view, "selected");
+  if (selected && (!target.timeline || !target.retained || view.mode !== "update" || view.status !== "review"
+    || !view.selected || typeof view.after !== "string"
+    || new TextEncoder().encode(view.after).length !== view.selected.entry.bytes
+    || !sameSelection(view.selected, retainedSelection(view.retention, view.selected.side, view.selected.index)))) return false;
+  return fields(view, selected ? 19 : target.timeline ? 18 : target.multiple ? 17 : 16) && view.generation === target.generation && view.subscriptionId === target.subscriptionId
     && uuid(view.review) && uuid(view.versionId) && uuid(view.operationId) && uuid(view.createdBy) && uuid(view.noteId)
     && ![view.versionId, view.createdBy, view.review].includes(view.operationId)
     && ![view.versionId, view.createdBy].includes(view.review)
@@ -146,6 +152,10 @@ function issued(target: VersionOwner, view: VersionView) {
       Object.freeze(side.entries);
       Object.freeze(side);
     }
+    if (view.selected) {
+      Object.freeze(view.selected.entry);
+      Object.freeze(view.selected);
+    }
     Object.freeze(view);
     issuedReviews.add(view);
   }
@@ -167,12 +177,25 @@ export async function openVersion(target: VersionOwner, row: VersionRow, mode: V
 }
 
 export async function previewVersion(target: VersionOwner, source: VersionView, body: string) {
-  if (!valid(target, source) || source.status !== "source" || !noteBody(body) || body === source.before) throw new Error();
+  if (!noteBody(body) || body === source.before) throw new Error();
+  return preview(target, source, body);
+}
+
+export async function previewRetained(target: VersionOwner, source: VersionView, side: "undo" | "redo", index: number) {
+  if (target.timeline !== true || target.retained !== true) throw new Error();
+  return preview(target, source, undefined, retainedSelection(source.retention, side, index));
+}
+
+async function preview(target: VersionOwner, source: VersionView, body?: string, selected?: RetainedSelection) {
+  if (!valid(target, source) || source.status !== "source") throw new Error();
   if (target.timeline && !issuedReviews.delete(source)) throw new Error();
-  const view = await send<VersionView>(target, {
-    type: "preview", versionId: source.versionId, review: source.review, body,
-  }, target.timeline ? 16 : target.multiple ? 15 : 14);
-  if (!valid(target, view) || view.status !== "review" || view.review === source.review || view.after !== body
+  const { review, versionId, createdBy } = source;
+  const view = await send<VersionView>(target, selected
+    ? { type: "previewRetained", versionId, createdBy, review, selected, confirmed: true }
+    : { type: "preview", versionId, review, body },
+  selected ? 17 : target.timeline ? 16 : target.multiple ? 15 : 14);
+  if (!valid(target, view) || view.status !== "review" || view.review === source.review
+    || (body !== undefined && view.after !== body) || !sameSelection(view.selected, selected)
     || !sameRetention(view.retention, source.retention)) throw new Error();
   for (const key of ["mode", "versionId", "createdBy", "authorizedAtMs", "expiresAtMs", "operationId",
     "title", "before", "noteId", "hasPrevious", "hasNext"] as const) {
@@ -187,8 +210,10 @@ export async function applyVersion(target: VersionOwner, view: VersionView, ackn
   const { versionId, createdBy, operationId, review, mode } = view;
   const result = await send<VersionReceipt>(target, {
     type: "commit", versionId, createdBy, operationId, review, mode,
+    ...(view.selected && { selected: view.selected }),
     confirmed: true, acknowledgePublic: true, acknowledgeHistory: true, editorIdle: true,
-  }, target.timeline ? 15 : target.multiple ? 14 : 13, view.retention);
+  }, view.selected ? 16 : target.timeline ? 15 : target.multiple ? 14 : 13, view.retention);
+  if (Object.hasOwn(result, "selected") !== !!view.selected || !sameSelection(view.selected, result.selected)) throw new Error();
   for (const key of ["mode", "versionId", "createdBy", "operationId", "review", "noteId", "tag"] as const) {
     if (result[key] !== view[key]) throw new Error();
   }

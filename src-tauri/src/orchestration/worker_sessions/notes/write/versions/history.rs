@@ -9,9 +9,10 @@ use zeroize::Zeroize;
 
 #[path = "timeline.rs"]
 mod timeline;
+pub(in super::super) use timeline::Selection;
 
 // Absent preserves the v2 wire. An explicit null is not an older grant.
-fn provided<'de, D, T>(de: D) -> std::result::Result<Option<T>, D::Error>
+pub(super) fn provided<'de, D, T>(de: D) -> std::result::Result<Option<T>, D::Error>
 where
     D: serde::Deserializer<'de>,
     T: Deserialize<'de>,

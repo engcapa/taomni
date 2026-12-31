@@ -149,6 +149,7 @@ impl OrchestrationService {
                 snapshot.capabilities.push("notes.ownerVersion".into());
                 snapshot.capabilities.push("notes.ownerHistory".into());
                 snapshot.capabilities.push("notes.ownerRedo".into());
+                snapshot.capabilities.push("notes.ownerRetained".into());
             }
         }
         snapshot.settings["ownerWorkbook"] = json!(workbook && !self.is_vault_locked());

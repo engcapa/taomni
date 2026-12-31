@@ -21590,6 +21590,50 @@ controls:
   selector: '[data-testid="fleet-note-timeline-plan"]'
   kind: display
   optional: true
+- id: fleet-note-retained-info
+  selector: '[data-testid="fleet-note-retained-info"]'
+  kind: display
+  optional: true
+- id: fleet-note-retained-selected
+  selector: '[data-testid="fleet-note-retained-selected"]'
+  kind: display
+  optional: true
+- id: fleet-note-retained-receipt
+  selector: '[data-testid="fleet-note-retained-receipt"]'
+  kind: display
+  optional: true
+- id: fleet-note-retained-undo-0
+  selector: '[data-testid="fleet-note-retained-undo-0"]'
+  kind: interactive
+  optional: true
+- id: fleet-note-retained-undo-1
+  selector: '[data-testid="fleet-note-retained-undo-1"]'
+  kind: interactive
+  optional: true
+- id: fleet-note-retained-undo-2
+  selector: '[data-testid="fleet-note-retained-undo-2"]'
+  kind: interactive
+  optional: true
+- id: fleet-note-retained-undo-3
+  selector: '[data-testid="fleet-note-retained-undo-3"]'
+  kind: interactive
+  optional: true
+- id: fleet-note-retained-redo-0
+  selector: '[data-testid="fleet-note-retained-redo-0"]'
+  kind: interactive
+  optional: true
+- id: fleet-note-retained-redo-1
+  selector: '[data-testid="fleet-note-retained-redo-1"]'
+  kind: interactive
+  optional: true
+- id: fleet-note-retained-redo-2
+  selector: '[data-testid="fleet-note-retained-redo-2"]'
+  kind: interactive
+  optional: true
+- id: fleet-note-retained-redo-3
+  selector: '[data-testid="fleet-note-retained-redo-3"]'
+  kind: interactive
+  optional: true
 - id: fleet-note-timeline-list
   selector: '[data-testid="fleet-note-timeline-list"]'
   kind: display
@@ -26061,6 +26105,8 @@ R217–R220 `TC-AGENT-013`、`TC-AGENT-036` 分别登记私有快照替换、中
 R190–R193 `TC-AGENT-013` 关联实际驻留续租和更换登录的配套 CLI 用例。`TC-AGENT-050`、`TC-AGENT-051`、`TC-AGENT-061` 分别要求独立核对双受众、原审批期限和终端撤权。
 
 R815 的 TC-AGENT-035 R12 要求暂停归档来源的计划后首次读取即显示原限额、已付、预留与未知金额。
+
+R1421–R1425 的 TC-AGENT-315 覆盖本人按方向、位置和原始决定读取保留副本、保护已编辑草稿、取消、双向历史取舍、新更新和普通笔记独立读回。
 
 R1416–R1420 的 TC-AGENT-314 与 TC-AGENT-RECORDS-01 核对公开 JSON 字段、独立批准、已发源码、原始回执和撤销。三端实际选择、三组各八轮同进程对话、重验与清理待托管。
 

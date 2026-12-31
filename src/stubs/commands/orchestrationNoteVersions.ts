@@ -2,7 +2,7 @@
 // the native receipt, version guards, file identity or live ACL proof.
 import type { NoteHistoryEntry, NoteOwner } from "../../lib/orchestration/noteOwner";
 import type { VersionMode, VersionRow, VersionView } from "../../lib/orchestration/noteVersion";
-import { projectedHistory, projectedTimeline, sameRetention, type PreviousBody, type Retention } from "../../lib/orchestration/noteRetention";
+import { projectedHistory, projectedTimeline, retainedSelection, sameSelection, sameRetention, type PreviousBody, type Retention } from "../../lib/orchestration/noteRetention";
 import { invokeNotes, loadNotes } from "./notes";
 
 type Creation = NoteHistoryEntry & { original?: string; id?: string };
@@ -18,6 +18,7 @@ interface Book {
 type Request = {
   type: string; versionId: string; createdBy: string; mode: VersionMode; confirmed: boolean;
   review: string; operationId: string; body: string; acknowledgePublic: boolean;
+  selected?: VersionView["selected"];
   acknowledgeHistory: boolean; editorIdle: boolean; after?: string;
 };
 
@@ -89,7 +90,7 @@ export async function noteVersionExample(args: Record<string, unknown>, target: 
   const copies = base.copies ?? [];
   const later = base.later ?? [];
   const metadata = (rows: Copy[]) => rows.map(({ versionId, authorizedAtMs, bytes }) => ({ versionId, authorizedAtMs, bytes }));
-  const mode = v.type === "preview" ? "update" : v.mode;
+  const mode = v.type === "preview" || v.type === "previewRetained" ? "update" : v.mode;
   const retention = timeline ? projectedTimeline(mode, note.body, metadata(copies), metadata(later))
     : multiple ? projectedHistory(mode === "undo" ? mode : "update", note.body, metadata(copies)) : undefined;
   if (v.type === "read") {
@@ -114,7 +115,16 @@ export async function noteVersionExample(args: Record<string, unknown>, target: 
     book.pending = { ...prior, review: crypto.randomUUID(), status: "review", after: v.body };
     return structuredClone(book.pending);
   }
-  if (v.type !== "commit" || !v.confirmed || !v.acknowledgePublic || !v.acknowledgeHistory || !v.editorIdle
+  if (v.type === "previewRetained" && prior.status === "source" && v.selected) {
+    const { side, index } = v.selected;
+    const row = (side === "undo" ? copies : later)[index];
+    if (!timeline || params.get("versionRetained") !== "1" || v.confirmed !== true || v.createdBy !== base.createdBy
+      || Object.hasOwn(v, "body") || !row || row.body === prior.before || !sameRetention(prior.retention, retention)
+      || !sameSelection(v.selected, retainedSelection(retention, side, index))) throw new Error();
+    book.pending = { ...prior, review: crypto.randomUUID(), status: "review", after: row.body, selected: v.selected };
+    return structuredClone(book.pending);
+  }
+  if (v.type !== "commit" || !sameSelection(prior.selected, v.selected) || !v.confirmed || !v.acknowledgePublic || !v.acknowledgeHistory || !v.editorIdle
     || prior.mode !== v.mode || prior.operationId !== v.operationId || prior.createdBy !== v.createdBy
     || prior.status !== "review" || !prior.after || !sameRetention(prior.retention, reviewed)
     || !sameRetention(prior.retention, retention)) throw new Error();
@@ -145,5 +155,6 @@ export async function noteVersionExample(args: Record<string, unknown>, target: 
   return { ...target, status: v.mode === "update" ? "updated" : v.mode === "redo" ? "redone" : "restored", operationId: v.operationId, versionId: v.versionId,
     mode: v.mode, createdBy: v.createdBy, review: prior.review, noteId: note.id, authorizedAtMs: now,
     ...(retention ? { retention } : {}), ...(timeline ? { nextKept: v.mode === "undo" } : {}),
+    ...(prior.selected && { selected: prior.selected }),
     previousKept: v.mode !== "undo", localOnly: true, tag: "agent-public", titleChanged: false, deleted: false };
 }

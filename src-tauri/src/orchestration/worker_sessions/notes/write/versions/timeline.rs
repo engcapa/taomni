@@ -84,7 +84,42 @@ fn size(layers: &[Layer]) -> usize {
     layers.iter().map(|v| usize::from(v.bytes)).sum()
 }
 
+// Selecting an already retained body creates a fresh update preview.
+// It never advances an undo/redo cursor and never looks up an arbitrary
+// receipt. The direction, ordinal and complete public layer must agree.
+#[derive(Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+enum Side {
+    Undo,
+    Redo,
+}
+
+#[derive(Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub(in super::super::super) struct Selection {
+    side: Side,
+    index: u8,
+    entry: Layer,
+}
+
 impl Copies {
+    pub(in super::super) fn selected(&self, choice: &Selection) -> Result<Zeroizing<String>> {
+        let (entries, offset) = match choice.side {
+            Side::Undo => (&self.layers, 0),
+            Side::Redo => (&self.future, size(&self.layers)),
+        };
+        let index = usize::from(choice.index);
+        if entries.get(index) != Some(&choice.entry) {
+            return Err(denied());
+        }
+        let start = offset + size(&entries[..index]);
+        let end = start + usize::from(choice.entry.bytes);
+        self.raw()
+            .and_then(|body| body.get(start..end))
+            .map(|text| Zeroizing::new(text.to_owned()))
+            .ok_or_else(denied)
+    }
+
     pub(in super::super) fn following(&self) -> Option<&str> {
         let start = size(&self.layers);
         self.raw()?

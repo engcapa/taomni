@@ -394,3 +394,5 @@ async fn r876_paginated_timeline_is_metadata_only_and_preserves_single_and_multi
 
 #[path = "timeline_edges.rs"]
 mod refusals;
+#[path = "retained_tests.rs"]
+mod retained;
