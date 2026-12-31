@@ -13,7 +13,7 @@ import psutil
 from candidate import EXE, HOST, VERSION, bootstrap, distribution, require
 from engine_window import frame, loaded_libraries, window_receipt
 from engine_protocol import (
-    BOOTSTRAP, CONTROL_MS, WORKBENCH_MS, HEARTBEAT_MS, LAUNCHES, check_history, check_sandbox, check_shutdown,
+    BOOTSTRAP, CONTROL_MS, WORKBENCH_MS, HEARTBEAT_MS, LAUNCHES, check_candidate, check_history, check_sandbox, check_shutdown,
 )
 from engine_receipt import copy_logs, engine_receipt
 from package_qa import guarded_cleanup
@@ -22,7 +22,10 @@ from job_timeline import (
 )
 from topology import Topology, host_receipt
 from service_labels import UNKNOWN_LAUNCHES
-from probe_modes import INSTALL_MODES, ISOLATED, MODES, NETWORK_CHECKS, OFFSCREEN, SDK_SERVICE, WORKBENCH
+from probe_modes import (
+    INSTALL_MODES, ISOLATED, MODES, NETWORK_CHECKS, OFFSCREEN, SDK_CONTAINER, SDK_SERVICE,
+    STANDARD_SIGNED, WORKBENCH_MODES,
+)
 from network_stability import REPLIES, check_mode, observe_service
 from network_directory import prepare_directory, check_directory
 from offscreen_frames import receive
@@ -134,7 +137,7 @@ def check_time(started: float, record: dict, *, heartbeat: float | None = None,
     """
     now = time.monotonic()
     elapsed = elapsed_ms(started, now)
-    interactive = record.get("mode") == WORKBENCH and "workbench" in record
+    interactive = record.get("mode") in WORKBENCH_MODES and "workbench" in record
     if elapsed >= (WORKBENCH_MS if interactive else CONTROL_MS):
         error = "CEF control timeout during " + record["phase"]
     elif heartbeat is not None and elapsed_ms(heartbeat, now) >= HEARTBEAT_MS:
@@ -155,8 +158,9 @@ def exercise(job: Job, pipe: LocalPipe, runtime: Path, output: Path, mode: str,
     sdk_blank = record.get("purpose") == "sdk-blank-only"
     service_only = mode == SDK_SERVICE
     network_check = mode in NETWORK_CHECKS
-    if network_check:
+    if network_check or mode in STANDARD_SIGNED:
         require(mode == record.get("mode"), "network control mode mismatch")
+    if network_check:
         check_mode(record)
         record["networkPids"] = []
     expected = bootstrap(record.get("cef", VERSION))
@@ -174,6 +178,8 @@ def exercise(job: Job, pipe: LocalPipe, runtime: Path, output: Path, mode: str,
         record[name] = members
         if network_check:
             record["networkPids"].append(observe_service(record, members))
+        elif mode in STANDARD_SIGNED:
+            check_candidate(record, members)
         else:
             check_sandbox(members, record["expectedNetworkSid"])
             check_history(record, members)
@@ -201,7 +207,7 @@ def exercise(job: Job, pipe: LocalPipe, runtime: Path, output: Path, mode: str,
                 mark(line)
                 seen.add(line)
                 continue
-            if mode == WORKBENCH and phase in {"interactive", "closing"} and line.startswith(("state ", "view ", "isolated ")):
+            if mode in WORKBENCH_MODES and phase in {"interactive", "closing"} and line.startswith(("state ", "view ", "isolated ")):
                 bridge.event(line, cwd)
                 continue
             failure = client_error(line, phase)
@@ -209,8 +215,9 @@ def exercise(job: Job, pipe: LocalPipe, runtime: Path, output: Path, mode: str,
                 record["clientError"] = failure
                 mark(line)
                 raise ValueError(f"CEF {line} during {phase}")
-            if network_check and line == "denied metrics":
-                require(mode != "registered-network" and expected in seen and line not in seen,
+            if line == "denied metrics":
+                require(mode in {SDK_CONTAINER, SDK_SERVICE, *STANDARD_SIGNED}
+                        and expected in seen and "shutdown" not in seen and line not in seen,
                         "unexpected metrics denial")
                 mark(line)
                 seen.add(line)
@@ -284,7 +291,7 @@ def exercise(job: Job, pipe: LocalPipe, runtime: Path, output: Path, mode: str,
             # Drain the already-connected pipe before classifying completion.
             if phase == "closing":
                 for final in pipe.receive(job.pid):
-                    if mode == WORKBENCH and final.startswith(("state ", "view ", "isolated ")):
+                    if mode in WORKBENCH_MODES and final.startswith(("state ", "view ", "isolated ")):
                         bridge.event(final, cwd)
                         continue
                     if not topology.event(final, phase, seen):
@@ -361,7 +368,7 @@ def exercise(job: Job, pipe: LocalPipe, runtime: Path, output: Path, mode: str,
         if phase == "input" and ping_sent is None and {"input-ready", "frame input"} <= seen:
             census("input")
             check_time(started, record)
-            if mode == WORKBENCH:
+            if mode in WORKBENCH_MODES:
                 require(bridge is not None, "missing paired workbench")
                 mark("interactive")
                 record["workbench"] = bridge.metrics
@@ -465,7 +472,10 @@ def run_engine(package, runtime: Path, output: Path, mode: str, *, sources: Sour
             record["phase"] = "verify-job"
             require(not record["remainingBeforeCleanup"] and not record["remainingAfterCleanup"],
                     "owned processes required unexpected cleanup")
-            check_history(record)
+            if mode in STANDARD_SIGNED:
+                check_candidate(record)
+            else:
+                check_history(record)
             check_time(started, record)
             record["phase"] = "verify-profile"
             profile = record["networkProfile"] = profile_observation(cwd, runtime)

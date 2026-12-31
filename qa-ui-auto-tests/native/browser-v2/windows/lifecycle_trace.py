@@ -10,9 +10,9 @@ import re
 
 from candidate import CLIENT, EXE, QA_IMAGES, VENDOR, VERSION, bootstrap, require
 from engine_protocol import (
-    CONTROL_MS, WORKBENCH_MS, HEARTBEAT_MS, LAUNCHES, check_history, check_sandbox, check_shutdown,
+    CONTROL_MS, WORKBENCH_MS, HEARTBEAT_MS, LAUNCHES, check_candidate, check_process_roles, check_shutdown,
 )
-from probe_modes import INSTALL_MODES, ISOLATED, OFFSCREEN, WORKBENCH
+from probe_modes import INSTALL_MODES, ISOLATED, OFFSCREEN, STANDARD_SIGNED, WORKBENCH_MODES
 from startup_policy import check_comparison
 from receipt_archive import INVALID
 from service_labels import NETWORK, UNKNOWN_LAUNCHES
@@ -61,7 +61,7 @@ def protocol_events(record: dict) -> list[str]:
     events = record["events"]
     require(isinstance(events, list) and events, "missing engine events")
     completed = record["controlElapsedMs"]
-    limit = WORKBENCH_MS if record["mode"] == WORKBENCH else CONTROL_MS
+    limit = WORKBENCH_MS if record["mode"] in WORKBENCH_MODES else CONTROL_MS
     require(duration(completed) and completed < limit, "missing or expired control lifetime")
     ordered, seen, launches = [], set(), set()
     previous = 0
@@ -71,9 +71,14 @@ def protocol_events(record: dict) -> list[str]:
         require(isinstance(event, str) and duration(elapsed) and previous <= elapsed <= completed,
                 "invalid event order")
         previous = elapsed
+        if event == "denied metrics":
+            require(record["mode"] in STANDARD_SIGNED and bootstrap(VERSION) in seen
+                    and event not in seen and "shutdown" not in seen, "invalid metrics denial")
+            seen.add(event)
+            continue
         if event in LAUNCHES:
             require(bootstrap(record.get("cef", VERSION)) in seen and "visible" not in seen
-                    and ("input-sent" not in seen or (record["mode"] == WORKBENCH
+                    and ("input-sent" not in seen or (record["mode"] in WORKBENCH_MODES
                          and "interactive" in seen and event == "launch renderer"))
                     and "denied-before-fixture" not in seen
                     and event not in REJECTED, "invalid launch")
@@ -122,7 +127,7 @@ def check_protocol(record: dict) -> None:
     require(events[:3] == ["heartbeat-sent", "heartbeat", "released"], "missing initial acknowledgement")
     if mode in OFFSCREEN:
         split = events.index("input-sent")
-        if mode == WORKBENCH:
+        if mode in WORKBENCH_MODES:
             start = events.index("interactive")
             end = events.index("workbench-close")
             instant = next(item["ms"] for item in record["events"] if item["event"] == "interactive")
@@ -175,8 +180,9 @@ def check_token(row: dict, record: dict) -> None:
             and type(row["restricted"]) is bool, "missing token evidence")
     if row.get("service") == NETWORK:
         access = row["packageAccess"]
-        require(access["lpac"] is True and access["restrictedApplications"] is True
-                and access["allApplications"] is False, "inconsistent package group observation")
+        standard = record["mode"] in STANDARD_SIGNED
+        require(access["lpac"] is (not standard) and access["restrictedApplications"] is True
+                and access["allApplications"] is standard, "inconsistent package group observation")
         if record["mode"] in INSTALL_MODES:
             require(row.get("installCapability") is True and "installCapabilityError" not in row,
                     "missing installation capability")
@@ -187,7 +193,7 @@ def check_processes(record: dict) -> None:
     require(re.fullmatch(r"S-1-15-2(?:-[0-9]{1,10}){7}", sid), "invalid network identity")
     rows = record["jobTimeline"]["processes"]
     require(isinstance(rows, list) and 0 < len(rows) <= 128, "incomplete history")
-    check_history(record)
+    check_candidate(record)
     by_pid = {row["pid"]: row for row in rows}
     for row in rows:
         check_token(row, record)
@@ -206,12 +212,12 @@ def check_processes(record: dict) -> None:
     stages = ["blank"] if record["mode"] in DENIED else ["blank", "release", "fixture"]
     if record["mode"] in OFFSCREEN:
         stages.append("input")
-    if record["mode"] == WORKBENCH:
+    if record["mode"] in WORKBENCH_MODES:
         stages.append("workbenchExit")
     for name in stages:
         census = record[name]
         require(isinstance(census, list) and 0 < len(census) <= len(rows), "invalid census")
-        check_sandbox(census, sid)
+        check_process_roles(census, sid, lpac=record["mode"] not in STANDARD_SIGNED)
         check_comparison(record, census)
         seen = set()
         for member in census:

@@ -37,3 +37,15 @@ python "$windows/candidate.py" $cache --cef 156 --compile-only
 ## Native 回执
 
 [TC-BV2-WIN-001](../../qa-ui-auto-tests/cases/TC-BV2-WIN-001-signed-offscreen.testcase.yaml) 从 Windows QA Core 启动、重启和保留数据开始，独立复核一个同提交的签名 `install-osr` 记录。按原目录结构在 `qa-ui-auto-report/_local/bv2-cef-qa/` 提供候选构建与运行回执。环境变量 `TAOMNI_QA_CEF_WINDOWS` 使用逗号分隔七项，按顺序为候选 ID、运行 ID、build.json SHA-256、控制器 SHA-256、run.json SHA-256、package.json SHA-256 和 engine.json SHA-256。前两项只写 16 位小写十六进制后缀，其余为独立保留的 64 位小写十六进制摘要。三个 BGRA 文件由 engine.json 绑定并重新核验像素。没有提供这些回执时用例不可执行。
+
+## 标准容器的独立签名对照
+
+仅限固定的 CEF 158 Windows x64。签名控制器的 `install-ac-osr` 和 `install-ac-workbench` 各自独立运行，分别要求绑定当次公钥 SHA-256 的 `READY-INSTALL-AC-OSR` 和 `READY-INSTALL-AC-WORKBENCH`。每份单独授权和恢复。继续使用一次性签名、WinVerifyTrust、Core 安装器、只读程序副本和两个无继承的空启动目录。工作台还需要单次配对。安装器、探针和产品均不负责修改证书信任。
+
+[TC-BV2-WIN-002](../../qa-ui-auto-tests/cases/TC-BV2-WIN-002-signed-standard-offscreen.testcase.yaml) 只复核标准容器的 `install-ac-osr`，从 `TAOMNI_QA_CEF_WINDOWS_AC` 读取同一格式的七项标识。它要求历史进程和每次现场清点均具有独立容器 SID、低完整性、安装能力和标准包组访问结果，拒绝错误角色、非预期的进程替换和软件光栅回退。LPAC 的 TC-BV2-WIN-001 保留独立模式、环境变量和判据。任一检查缺失都无法相互代替。
+
+### LPAC 评审结论
+
+固定版本 [Chromium 网络沙箱配置](https://github.com/chromium/chromium/blob/5ff9b21a37fbc784561076fb23670ae4694bb605/sandbox/policy/win/sandbox_win.cc#L427-L436) 没有授予 lpacCom。[微软对 LPAC 的说明](https://learn.microsoft.com/en-us/windows/win32/secauthz/implementing-an-appcontainer)指出 LPAC 使用 COM 需要相应能力。结合[网络服务启动实测](windows-network-startup.md)，STA 初始化被拒绝与这项差异一致。尚无受支持的原版 SDK 在相同策略下通过全部验证。
+
+标准容器仍独立运行网络服务，但可访问向所有应用包开放的资源，扩大了可读范围。安装能力、指定目录权限和低完整性无法消除这个差异。保留 LPAC 作为发布要求。标准容器仅供显式选择的关闭状态候选，禁止启动失败后切换。上线前必须取得严格模式的签名验收，或单独批准安全策略变更并补齐文件、网络和身份隔离的实机回归。

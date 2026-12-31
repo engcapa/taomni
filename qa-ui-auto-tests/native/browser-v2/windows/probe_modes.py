@@ -10,11 +10,15 @@ NETWORK_CHECKS = frozenset({SDK_NETWORK, SDK_CONTAINER, SDK_SERVICE})
 ISOLATED_WINDOW = "install-profile"
 OSR = "install-osr"
 WORKBENCH = "install-workbench"
-OFFSCREEN = frozenset({OSR, WORKBENCH})
+AC_OSR = "install-ac-osr"
+AC_WORKBENCH = "install-ac-workbench"
+STANDARD_SIGNED = frozenset({AC_OSR, AC_WORKBENCH})
+WORKBENCH_MODES = frozenset({WORKBENCH, AC_WORKBENCH})
+OFFSCREEN = frozenset({OSR, WORKBENCH, *STANDARD_SIGNED})
 ISOLATED = frozenset({ISOLATED_WINDOW, *OFFSCREEN})
 INSTALL_MODES = {INSTALL_WINDOW, *ISOLATED}
 MODES = ("window", "stop", "deny", "host-window", "host-stop", "host-deny", "host-crash",
-         "registered-deny", INSTALL_WINDOW, ISOLATED_WINDOW, OSR, WORKBENCH)
+         "registered-deny", INSTALL_WINDOW, ISOLATED_WINDOW, OSR, WORKBENCH, AC_OSR, AC_WORKBENCH)
 
 
 def validate_modes(modes: list[str]) -> None:

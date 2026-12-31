@@ -253,6 +253,9 @@ opt_in:
   browser_cef_windows:
     env: [TAOMNI_QA_CEF_WINDOWS]
     reason: Requires an independently authorized signed Windows CEF OSR run with matching source, controller and frame evidence.
+  browser_cef_windows_ac:
+    env: [TAOMNI_QA_CEF_WINDOWS_AC]
+    reason: Requires a separate signed Windows CEF 158 OSR comparison using a verified standard AppContainer.
   browser_cef_sdk:
     env: [TAOMNI_QA_CEF_SDK]
     reason: Requires matching signed Linux x86_64 SDK and cold-switch evidence for the current QA release. Neither control qualifies the ordinary engine.
@@ -1694,6 +1697,7 @@ cases:
 - TC-BV2-011
 - TC-BV2-SDK-001
 - TC-BV2-WIN-001
+- TC-BV2-WIN-002
 - TC-BV2-012
 - TC-BV2-018
 - TC-BV2-021

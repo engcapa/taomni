@@ -104,12 +104,12 @@ class Client final : public CefApp,
         service_only_(surface == qa::Surface::ServiceCheck),
         network_check_(service_only_ || surface == qa::Surface::NetworkCheck ||
                        surface == qa::Surface::AppContainerCheck),
-        network_(service_only_ || surface == qa::Surface::AppContainerCheck
+        network_(qa::StandardSurface(surface)
                      ? tao_browser::WindowsNetworkSandbox::StandardAppContainer
                      : tao_browser::WindowsNetworkSandbox::LowPrivilege) {
-    if ((surface == qa::Surface::Offscreen || surface == qa::Surface::Workbench)) {
+    if (qa::OffscreenSurface(surface)) {
       offscreen_ = new qa::Offscreen(control, root);
-      if (surface == qa::Surface::Workbench) {
+      if (qa::WorkbenchSurface(surface)) {
         workbench_root_ = root + L"\\view.bgra";
       }
     }
@@ -481,7 +481,7 @@ CEF_BOOTSTRAP_EXPORT int RunWinMain(HINSTANCE instance, LPWSTR, int,
   const auto cache = profile + L"\\Default";
   CefSettings settings;
   settings.command_line_args_disabled = true;
-  settings.windowless_rendering_enabled = (surface == qa::Surface::Offscreen || surface == qa::Surface::Workbench);
+  settings.windowless_rendering_enabled = qa::OffscreenSurface(surface);
   CefString(&settings.root_cache_path) = profile;
   CefString(&settings.cache_path) = cache;
   CefString(&settings.log_file) = root + L"\\cef.log";

@@ -6,7 +6,7 @@ Job history can be reviewed, but cannot recreate the live release census.
 from __future__ import annotations
 
 from candidate import VERSION, bootstrap, require
-from probe_modes import INSTALL_MODES
+from probe_modes import INSTALL_MODES, STANDARD_SIGNED
 from service_labels import NETWORK as SERVICE, UNKNOWN_LAUNCHES
 
 # Both the live supervisor and archived success checks use the same
@@ -21,6 +21,18 @@ LAUNCHES = UNKNOWN_LAUNCHES | {"launch " + role for role in
 
 def check_sandbox(members: list[dict], expected_sid: str) -> None:
     check_process_roles(members, expected_sid, lpac=True)
+
+
+def check_candidate(record: dict, members: list[dict] | None = None) -> None:
+    """Only an explicitly selected signed CEF 158 comparison can opt out of LPAC."""
+    standard = record["mode"] in STANDARD_SIGNED
+    if standard:
+        require(record.get("cef") == VERSION
+                and not {"purpose", "releaseEligible", "originalImages"}.intersection(record),
+                "invalid signed standard AppContainer comparison")
+    if members is not None:
+        check_process_roles(members, record["expectedNetworkSid"], lpac=not standard)
+    check_process_history(record, members, lpac=not standard)
 
 
 def network_token_matches(item: dict, lpac: bool) -> bool:

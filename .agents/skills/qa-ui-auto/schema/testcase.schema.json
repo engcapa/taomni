@@ -182,6 +182,7 @@
         "browser_cef_linux",
         "browser_cef_sdk",
         "browser_cef_windows",
+        "browser_cef_windows_ac",
         "browser_cef_surface",
         "browser_v0613",
         "browser_pre_v2",
@@ -3531,7 +3532,7 @@
         },
         "assert_windows_cef_prototype": {
           "enum": ["startup", "restart", "osr"],
-          "description": "TC-BV2-WIN-001 requires a Windows x64 QA Core restart and independently pinned signed OSR input observations."
+          "description": "Windows x64 QA Core restart and independently pinned signed OSR input. TC-BV2-WIN-001 requires LPAC. TC-BV2-WIN-002 requires a separate standard AppContainer comparison."
         },
         "assert_linux_cef_prototype": {
           "enum": ["startup", "package", "engine", "restart", "sdk"],

@@ -12,8 +12,8 @@ from pathlib import Path
 import secrets
 import subprocess
 
-from candidate import ROOT, WORK, distribution, require
-from probe_modes import INSTALL_MODES, ISOLATED, MODES, WORKBENCH, validate_modes
+from candidate import ROOT, VERSION, WORK, distribution, require
+from probe_modes import INSTALL_MODES, ISOLATED, MODES, STANDARD_SIGNED, WORKBENCH_MODES, validate_modes
 from package_qa import Package, guarded_cleanup, installed, verify_active
 from runtime_tree import materialize, verify_for_launch
 from source_evidence import compare_sources
@@ -76,19 +76,21 @@ def run(source: Path, expected: str, modes: list[str], *, controller_sha256: str
             from engine import run_engine
             receipt["archiveSha256"] = package.digest
             receipt["cef"] = distribution(package.proof)
+            require(STANDARD_SIGNED.isdisjoint(modes) or receipt["cef"] == VERSION,
+                    "standard AppContainer comparisons require CEF 158")
             runtimes = [materialize(package) for _ in modes]
             sources.recheck()
             with platform_trust(package, runtimes, receipt):
                 for index, (mode, runtime) in enumerate(zip(modes, runtimes, strict=True)):
                     print("Running", mode, flush=True)
                     sources.recheck()
-                    if mode == WORKBENCH:
+                    if mode in WORKBENCH_MODES:
                         import sys
                         sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "surface"))
                         from bridge import paired
                         print("PAIR-WORKBENCH", flush=True)
                         with paired("win32", input()) as bridge:
-                            run_engine(package, runtime, output / "00-install-workbench", mode,
+                            run_engine(package, runtime, output / f"00-{mode}", mode,
                                        sources=sources, bridge=bridge)
                     else:
                         run_engine(package, runtime, output / f"{index:02}-{mode}", mode, sources=sources)

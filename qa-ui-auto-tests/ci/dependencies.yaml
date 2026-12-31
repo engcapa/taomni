@@ -848,6 +848,7 @@ TC-BV2-011: [TC-BV2-010]
 # Independent blank-only SDK proof. The ordinary launch cases still require full admission.
 TC-BV2-SDK-001: []
 TC-BV2-WIN-001: []
+TC-BV2-WIN-002: []
 TC-BV2-012: []
 TC-BV2-018: []
 TC-BV2-021: []

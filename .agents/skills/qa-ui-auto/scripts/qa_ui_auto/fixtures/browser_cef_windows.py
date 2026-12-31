@@ -16,17 +16,23 @@ from ..deadline import remaining_timeout
 from ..steps import StepError
 from .browser_core_only import ORIGINS, Scope, candidate, retained_marker
 
-CASE = "TC-BV2-WIN-001"
+CASES = {
+    "TC-BV2-WIN-001": ("browser_cef_windows", "TAOMNI_QA_CEF_WINDOWS", "offline-osr"),
+    "TC-BV2-WIN-002": ("browser_cef_windows_ac", "TAOMNI_QA_CEF_WINDOWS_AC", "offline-ac-osr"),
+}
 PROBE = ROOT / "qa-ui-auto-tests/native/browser-v2/windows/review_offscreen.py"
 
 
 def authorize(owner):
     target = Path(owner.case_dir).absolute()
-    pins = os.getenv("TAOMNI_QA_CEF_WINDOWS", "")
-    if (owner.case_id != CASE or tuple(owner.fixtures) != ("reset_db", "browser_cef_windows")
+    if owner.case_id not in CASES:
+        raise StepError("Unexpected Windows CEF case")
+    fixture, variable, _ = CASES[owner.case_id]
+    pins = os.getenv(variable, "")
+    if (tuple(owner.fixtures) != ("reset_db", fixture)
             or owner.cfg["app"]["mode"] != "native" or platform.system() != "Windows"
             or platform.machine() != "AMD64" or not target.is_dir() or target.resolve() != target
-            or target.name != CASE or target.parent != Path(owner.report_root).absolute()
+            or target.name != owner.case_id or target.parent != Path(owner.report_root).absolute()
             or not re.fullmatch(r"[a-f0-9]{16},[a-f0-9]{16}(?:,[a-f0-9]{64}){5}", pins)):
         raise StepError("Expected isolated Windows x64 QA and pinned CEF build, controller and run receipts")
     return target, pins
@@ -62,12 +68,13 @@ def run(ctx, phase):
     if phase == "osr":
         if identity != scope.application or PROBE.resolve(strict=True) != PROBE:
             raise StepError("Windows CEF owner or probe changed")
-        process = subprocess.run([sys.executable, "-B", "-E", "-s", str(PROBE)], cwd=ROOT,
+        flags = ["--standard-comparison"] if owner.case_id == "TC-BV2-WIN-002" else []
+        process = subprocess.run([sys.executable, "-B", "-E", "-s", str(PROBE), *flags], cwd=ROOT,
                                  input=pins.encode("ascii"), capture_output=True, timeout=remaining_timeout(120))
         if process.returncode or not 0 < len(process.stdout) < 16384:
             raise StepError("Windows CEF signed OSR evidence is incomplete or mismatched")
         result = json.loads(process.stdout)
-        if result["case"] != CASE or result["scope"] != "offline-osr":
+        if result["case"] != owner.case_id or result["scope"] != CASES[owner.case_id][2]:
             raise StepError("Unexpected Windows CEF evidence")
         evidence["offscreen"] = result
     with (target / f"cef-{phase}.json").open("x", encoding="utf-8") as stream:

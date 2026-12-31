@@ -14,12 +14,26 @@ namespace qa {
 // Only the browser process reads this single-use supervisor selector. No paths,
 // URLs, child switches or user data are accepted from the environment.
 enum class Surface {
-  Window, NetworkCheck, AppContainerCheck, ServiceCheck, IsolatedWindow, Offscreen, Workbench, Invalid
+  Window, NetworkCheck, AppContainerCheck, ServiceCheck, IsolatedWindow,
+  Offscreen, Workbench, StandardOffscreen, StandardWorkbench, Invalid
 };
 
+constexpr bool WorkbenchSurface(Surface surface) {
+  return surface == Surface::Workbench || surface == Surface::StandardWorkbench;
+}
+
+constexpr bool OffscreenSurface(Surface surface) {
+  return WorkbenchSurface(surface) || surface == Surface::Offscreen ||
+         surface == Surface::StandardOffscreen;
+}
+
+constexpr bool StandardSurface(Surface surface) {
+  return surface == Surface::ServiceCheck || surface == Surface::AppContainerCheck ||
+         surface == Surface::StandardOffscreen || surface == Surface::StandardWorkbench;
+}
+
 constexpr bool IsolatedStartup(Surface surface) {
-  return surface == Surface::IsolatedWindow || surface == Surface::Offscreen ||
-         surface == Surface::Workbench;
+  return surface == Surface::IsolatedWindow || OffscreenSurface(surface);
 }
 
 inline Surface ReadSurface() {
@@ -40,6 +54,8 @@ inline Surface ReadSurface() {
   if (mode == L"install-profile") return Surface::IsolatedWindow;
   if (mode == L"install-osr") return Surface::Offscreen;
   if (mode == L"install-workbench") return Surface::Workbench;
+  if (mode == L"install-ac-osr") return Surface::StandardOffscreen;
+  if (mode == L"install-ac-workbench") return Surface::StandardWorkbench;
   return Surface::Invalid;
 }
 

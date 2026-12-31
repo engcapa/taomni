@@ -14,7 +14,7 @@ from PIL import Image
 from candidate import COMPARISON, VERSION, WINDOWS_SDK, bootstrap, distribution, notices
 from lifecycle_trace import review_success
 from offscreen_frames import FRAMES, pixels, replay
-from probe_modes import OSR, ISOLATED_WINDOW, WORKBENCH, validate_modes
+from probe_modes import AC_OSR, AC_WORKBENCH, OSR, ISOLATED_WINDOW, WORKBENCH, validate_modes
 import review_offscreen
 from startup_policy import NETWORK, observe_comparison, reviewed_switches
 import test_review_lifecycle as archive
@@ -58,6 +58,26 @@ class OffscreenChecks(unittest.TestCase):
         })
         self.assertIn("processes", review_success(record))
 
+    def test_standard_candidate_binds_live_and_historical_tokens_without_lpac_credit(self):
+        record = fixture()
+        record.update(mode=AC_OSR)
+        self.assertIn("processes", review_success(record))
+        for members in [record["jobTimeline"]["processes"], *(record[k] for k in ("blank", "release", "fixture", "input"))]:
+            members[3].update(lpac=False, packageAccess={
+                "allApplications": True, "restrictedApplications": True, "lpac": False,
+            })
+        record["events"].insert(13, {"event": "denied metrics", "ms": 12.5})
+        self.assertEqual(review_success(record), [])
+        for changes in ({"mode": OSR}, {"cef": COMPARISON}, {"purpose": "sdk-blank-only"}):
+            self.assertTrue(review_success({**record, **changes}))
+        for bad in ({"lpac": True}, {"integrityRid": 8192}, {"installCapability": False},
+                    {"packageAccess": {}}, {"sandbox": "none"}):
+            broken = deepcopy(record)
+            broken["input"][3].update(bad)
+            self.assertIn("processes", review_success(broken))
+        record["events"].insert(13, {"event": "denied metrics", "ms": 12.5})
+        self.assertTrue(review_success(record))
+
     def test_native_reviewer_requires_matching_receipts_and_raw_pixels(self):
         sample = archive.LifecycleTests()
         sample.setUp()
@@ -92,7 +112,7 @@ class OffscreenChecks(unittest.TestCase):
                 if other != version:
                     with self.assertRaises(ValueError):
                         distribution({"cef": other, "distributionSha256": pin.digest})
-        for mode in (ISOLATED_WINDOW, OSR, WORKBENCH):
+        for mode in (ISOLATED_WINDOW, OSR, WORKBENCH, AC_OSR, AC_WORKBENCH):
             validate_modes([mode])
             for extra in ("install-window", mode, "window", "host-deny"):
                 with self.assertRaises(ValueError):
