@@ -14,6 +14,7 @@ const MAX_LEGACY_BYTES: u64 = 32 * 1024 * 1024;
 #[derive(Debug, Clone)]
 pub(super) struct SignatureVerifier {
     key: PublicKey,
+    pub(super) workbench: Option<String>,
 }
 
 impl SignatureVerifier {
@@ -47,7 +48,16 @@ impl SignatureVerifier {
             std::str::from_utf8(&raw).map_err(|error| TrustError::Signature(error.to_string()))?;
         let key =
             PublicKey::decode(text).map_err(|error| TrustError::Signature(error.to_string()))?;
-        Ok(Self { key })
+        Ok(Self {
+            key,
+            workbench: None,
+        })
+    }
+
+    pub(super) fn pinned_workbench(encoded: &str, sha: &str) -> Result<Self, TrustError> {
+        let mut verifier = Self::encoded_key(encoded)?;
+        verifier.workbench = Some(sha.to_owned());
+        Ok(verifier)
     }
 
     #[cfg(test)]

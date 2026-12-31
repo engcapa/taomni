@@ -78,7 +78,9 @@ fn open(
             window.label().starts_with("plugin-plugin-") && tab.slug == SLUG && tab.kind == SLUG
         }
     };
-    if !source_allowed || !browser::available(state) {
+    if !source_allowed
+        || !(browser::available(state) || crate::plugin::verify::workbench_site(&request.address))
+    {
         return Err(DENIED);
     }
     let activation = || {

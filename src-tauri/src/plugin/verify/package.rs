@@ -61,6 +61,7 @@ pub(super) struct InstalledPackage {
 }
 
 struct VerifiedArchiveSnapshot {
+    workbench: bool,
     snapshot: NamedTempFile,
     archive_sha256: String,
     id: String,
@@ -285,7 +286,13 @@ fn verify_archive_snapshot(
         verify_trusted_comment(&comment, expected)?;
     }
     snapshot.as_file_mut().seek(SeekFrom::Start(0))?;
+    if let Some(pin) = &verifier.workbench
+        && (pin != &actual_sha || slug != "tao-browser" || platform != "windows-x86_64")
+    {
+        return Err(invalid("different workbench archive"));
+    }
     Ok(VerifiedArchiveSnapshot {
+        workbench: verifier.workbench.is_some(),
         snapshot,
         archive_sha256: actual_sha,
         id: id.to_owned(),
@@ -338,7 +345,9 @@ fn validate_manifest(
             "module.json declares a permission unknown to this core",
         ));
     }
-    if manifest.slug == "tao-browser" && !browser_control_only(&manifest) {
+    if verified.workbench {
+        super::workbench::check(&manifest, checksums)?;
+    } else if manifest.slug == "tao-browser" && !browser_control_only(&manifest) {
         return Err(invalid("unqualified browser module capability"));
     }
     crate::plugin::services::manifest_grants(&manifest)
@@ -425,7 +434,7 @@ fn browser_candidate_rejects_extra_commands_permissions_and_backup_paths() {
 /// A forged receipt JSON is insufficient: retain and verify the actual signed
 /// archive, then compare every installed payload byte with that archive.
 pub fn verify_installed(path: &Path, platform: &str) -> Result<ModuleManifest, TrustError> {
-    verify_installed_with(path, platform, &SignatureVerifier::embedded()?)
+    verify_installed_with(path, platform, &super::workbench::installed_key(path)?)
 }
 
 pub(super) fn verify_installed_with(

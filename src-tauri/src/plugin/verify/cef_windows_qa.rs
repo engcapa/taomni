@@ -13,6 +13,7 @@ use crate::plugin::install::{ModuleInstaller, UninstalledModule};
 use crate::plugin::{ModuleManifest, PluginStatus};
 
 mod updates;
+mod workbench;
 
 const SLUG: &str = "tao-browser";
 const VERSION: &str = "0.0.1-qa.1";

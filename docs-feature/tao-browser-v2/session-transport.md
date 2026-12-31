@@ -153,3 +153,7 @@ Windows Native 用例 `TC-BV2-WIN-004` 在隔离的 Core 重启前后核验应�
 | `runner_receipt.json` | `ccf78ca8ccd88cc0ab8421678c92ccaff99bc9a8cbd635a7f7bf3dce2547059d` |
 
 本轮复测没有运行 CEF。重新复核 `2bb11de84` 的签名引擎与控制器源码清单，两条生命周期回执均报告一致。正式受信的安装版本和工作台联网链路仍需联合验收。
+
+### Windows 已安装版本的验签与退出
+
+[工作台联合验证](windows-installed-workbench.md)记录了后续的签名边界。自研 EXE 和 DLL 保持未签名，Core 对完整模块包验签。上面的 WinVerifyTrust 对照继续覆盖没有安装证明的独立程序。已安装版本只能从固定清单、受保护的文件句柄和匹配的模块证明进入专用启动路径。

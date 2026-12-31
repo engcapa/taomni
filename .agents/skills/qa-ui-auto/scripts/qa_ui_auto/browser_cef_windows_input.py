@@ -81,8 +81,18 @@ return {...node.qaWatch, color, x, y, w:innerWidth, h:innerHeight,
 """
 
 
-def run(ctx):
+def run(ctx, *, workbench=False):
     from native_pointer_buttons import _native_window
+
+    watch = WATCH
+    if workbench:
+        require(ctx.fixture_context.case_id == "TC-BV2-WIN-005", "unexpected workbench input owner")
+        watch = """
+const nodes = [...document.querySelectorAll('[data-testid=bv2-workbench] textarea')].filter(
+  el => el.getClientRects().length);
+const node = nodes.length === 1 && nodes[0];
+if (!node || !document.querySelector('[data-testid=bv2-address]')?.value.endsWith('/3')) return null;
+""" + WATCH[WATCH.index("const rect ="):]
 
     app = Path(ctx.session.application).resolve(strict=True)
     require(app.name.lower() == "taomni.exe" and "qa-ui-auto" in app.parts, "expected a QA build")
@@ -111,7 +121,7 @@ def run(ctx):
 
     def snapshot(focused=True):
         owner()
-        data = ctx.session.execute(WATCH)
+        data = ctx.session.execute(watch)
         require(data is not None and (not focused or data["focused"]), "notebook lost focus")
         return data
 
