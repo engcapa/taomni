@@ -154,3 +154,6 @@ fn r1451_only_the_final_tier_reaches_the_original_account_and_absent_reports_sta
         assert_eq!(codes, vec![Some(1), None]);
     })
 }
+
+#[path = "response_log_tests.rs"]
+mod log_checks;

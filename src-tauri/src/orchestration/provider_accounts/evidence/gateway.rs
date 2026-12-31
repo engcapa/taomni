@@ -1,6 +1,8 @@
 //! Projection for the original, already verified account turn. It is a
 //! separate source of evidence, never added to scanned usage or debits.
-use super::{Identity, Key, OrchestrationStore, Result, Value, invalid, json, params};
+use super::{
+    Identity, Key, OrchestrationStore, Result, Value, invalid, json, params, response_log,
+};
 
 fn epoch(turn: &str) -> Option<i64> {
     if turn == "turn-1" {
@@ -69,6 +71,7 @@ pub(super) fn read(
     s: &OrchestrationStore,
     key: &Key,
     identity: &Identity,
+    compare_log: bool,
 ) -> Result<Option<Value>> {
     let Some(epoch) = epoch(&key.turn) else {
         return Ok(None);
@@ -82,7 +85,7 @@ pub(super) fn read(
                AND length(m.response_ref)=64 AND m.response_ref NOT GLOB '*[^0-9a-f]*'
                AND (m.provider IN ('google-gemini','deepseek') OR cm.operation_id IS NOT NULL),0),
            cm.codex_writes, cm.codex_writes_30m, cm.codex_writes_12h, cm.claude_writes_5m, cm.claude_writes_1h,
-           cm.claude_thinking, cm.claude_service_tier, cm.claude_speed, cm.codex_service_tier
+           cm.claude_thinking, cm.claude_service_tier, cm.claude_speed, cm.codex_service_tier,m.response_ref
          FROM (
             SELECT seq,operation_id,dispatch_id,epoch,profile_generation,provider,response_ref,
                 input_tokens,output_tokens,cache_read,cache_write,reasoning FROM all_model_response_usage
@@ -117,6 +120,7 @@ pub(super) fn read(
     let mut one_hour = Total::default();
     let mut profile = MessagesProfile::default();
     let mut tiers = [0_u32; 7];
+    let mut observations = Vec::new();
     let mut requests = 0;
     while let Some(row) = results.next().map_err(|_| invalid())? {
         if requests >= 16 || !row.get::<_, bool>(5).map_err(|_| invalid())? {
@@ -175,6 +179,17 @@ pub(super) fn read(
             let index = code.checked_sub(1).ok_or_else(invalid)? as usize;
             *tiers.get_mut(index).ok_or_else(invalid)? += 1;
         }
+        if compare_log && identity.provider == "codex" {
+            observations.push(response_log::Observed {
+                reference: row.get(15).map_err(|_| invalid())?,
+                input: i,
+                output: o,
+                cached: read,
+                writes: new,
+                reasoning: reason,
+                tier: field(14)?,
+            });
+        }
         writes.add(new);
         short.add(minutes);
         long.add(hours);
@@ -204,10 +219,10 @@ pub(super) fn read(
     if tiers.iter().any(|count| *count != 0) {
         // Keep priority, fast and the unresolved auto value separate.
         // Missing reports do not contribute to the default bucket.
-        evidence["responsesService"] = json!({
-            "default": tiers[0], "flex": tiers[1], "scale": tiers[2],
-            "priority": tiers[3], "fast": tiers[4], "ultrafast": tiers[5], "auto": tiers[6],
-        });
+        evidence["responsesService"] = response_log::services(tiers);
+    }
+    if !observations.is_empty() {
+        response_log::project(s, key, &observations, &mut evidence)?;
     }
     Ok(Some(evidence))
 }

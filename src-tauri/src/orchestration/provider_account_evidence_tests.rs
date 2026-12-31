@@ -457,3 +457,31 @@ fn r381_late_login_link_restores_original_hold_without_charging_the_new_account(
         assert_eq!(summary.dispatch_attribution.unwrap().disputed_records, 1);
     }
 }
+
+#[test]
+fn r1481_account_cursor_rejects_an_attached_record_and_a_same_timestamp_correction() {
+    let d = Data::new(9, true);
+    let next = |page: &Value| d.request(0, page["next"].clone());
+    let first = d.page(0);
+    d.svc.store_guard().unwrap().conn.execute(
+        "INSERT INTO usage_records(record_key,source_kind,provider_instance,account_scope,model,
+          session_id,turn_id,request_id,dispatch_id,usage_quality,price_quality,observed_at_ms,updated_at_ms)
+          VALUES('example','claude_jsonl','claude-code','same-label','model',
+             'session','native','request-1',?1,'confirmed','unknown',?2,?2)",
+        params![d.dispatch,d.now]
+    ).unwrap();
+    assert!(d.read(next(&first)).is_err());
+    let revised = d.page(0);
+    assert_eq!(revised["items"][0]["records"], 1);
+    assert_eq!(d.read(next(&revised)).unwrap()["offset"], 8);
+    d.sql("UPDATE usage_records SET input_tokens=17 WHERE record_key='example'");
+    assert!(d.read(next(&revised)).is_err());
+    let corrected = d.page(0);
+    assert_eq!(corrected["items"][0]["records"], 1);
+    assert_ne!(corrected["next"], revised["next"]);
+    d.sql("UPDATE usage_records SET account_scope='another' WHERE record_key='example'");
+    assert!(d.read(next(&corrected)).is_err());
+    let unlinked = d.page(0);
+    assert_eq!(unlinked["items"][0]["records"], 0);
+    assert_eq!(unlinked["items"][0]["unassignedOnDispatch"], true);
+}

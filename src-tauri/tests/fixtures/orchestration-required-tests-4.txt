@@ -52,6 +52,7 @@ orchestration::billing_receipts::tests::entitlement_tests::boundary_tests::scope
 orchestration::billing_receipts::tests::entitlement_tests::boundary_tests::scope_tests::trigger_tests::scan_tests::source_tests::window_tests::rollover_tests::independent::limit_tests::restricted::paid::predecessor::joint::inactive::readmit::group::choice::series::r1306_selection_can_keep_only_an_older_account_without_reinstating_the_more_recent_one
 orchestration::billing_receipts::tests::entitlement_tests::boundary_tests::scope_tests::trigger_tests::scan_tests::source_tests::window_tests::rollover_tests::independent::limit_tests::restricted::paid::predecessor::joint::inactive::readmit::group::choice::series::r1306_two_distinct_reductions_keep_their_own_dates_and_the_last_paid_close
 orchestration::billing_receipts::tests::entitlement_tests::boundary_tests::scope_tests::trigger_tests::scan_tests::source_tests::window_tests::rollover_tests::independent::limit_tests::restricted::paid::predecessor::joint::inactive::readmit::group::choice::series::r1306_two_reductions_with_six_departures_remain_bounded_by_the_seven_original_policies
+orchestration::billing_receipts::tests::provider_account_tests::evidence_tests::r1481_account_cursor_rejects_an_attached_record_and_a_same_timestamp_correction
 orchestration::dispatch_cmd::slot_settings::tests::r1436_another_writer_or_a_lock_cycle_cannot_reuse_a_slot_decision
 orchestration::dispatch_cmd::slot_settings::tests::r1436_default_and_exact_saved_receipt_belong_to_the_unlocked_main_window
 orchestration::dispatch_cmd::slot_settings::tests::r1436_invalid_optional_review_does_not_hide_emergency_controls
@@ -150,6 +151,12 @@ orchestration::model_gateway::tests::deepseek_owner::r1376_only_the_original_per
 orchestration::model_gateway::tests::deepseek_owner::r1376_original_and_canonical_caps_both_apply_without_charging_the_cli_or_gemini
 orchestration::model_gateway::tests::deepseek_owner::r1376_the_owned_api_cannot_use_a_pty_alias_generic_acp_binary_or_callers_model
 orchestration::model_gateway::tests::deepseek_owner::r1376_usage_is_pinned_to_its_only_dispatch_and_cannot_be_replaced_or_erased
+orchestration::model_gateway::tests::delivery_tests::writes::log_checks::r1481_a_duplicate_request_never_selects_the_one_copy_with_the_desired_counters
+orchestration::model_gateway::tests::delivery_tests::writes::log_checks::r1481_equal_totals_cannot_hide_cache_or_reasoning_disagreement
+orchestration::model_gateway::tests::delivery_tests::writes::log_checks::r1481_matching_totals_alone_do_not_assign_a_tier_and_an_unlabelled_response_stays_unknown
+orchestration::model_gateway::tests::delivery_tests::writes::log_checks::r1481_same_response_compares_all_channels_without_counting_an_extra_hold_or_invoice
+orchestration::model_gateway::tests::delivery_tests::writes::log_checks::r1481_unbound_unconfirmed_relabelled_and_ambiguous_observations_stay_separate
+orchestration::model_gateway::tests::delivery_tests::writes::log_checks::r1481_unknown_gateway_write_count_does_not_masquerade_as_a_zero_measurement
 orchestration::personal_mail::device::availability::tests::r1396_availability_is_a_separate_local_read_only_for_the_reviewed_signed_mail_version
 orchestration::personal_mail::device::availability::tests::r1396_calendar_totals_require_a_new_review_and_exact_frozen_window
 orchestration::personal_mail::device::availability::tests::r1396_only_the_fixed_scope_is_audited_and_the_personal_result_is_revoked_on_lock

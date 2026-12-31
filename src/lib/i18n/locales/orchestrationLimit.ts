@@ -1,5 +1,9 @@
 export const limitEN = {
   gatewayNote: "These counts come from completed gateway responses. Local logs may cover the same requests. Counts do not change budget holds or signed charges.",
+  responsesCompared: "Gateway responses compared with log records · Same counts {agree} · Different {different} · Incomplete {partial} · Unpaired {unmatched}",
+  responsesMatchingService: "Gateway tiers for matching counts · Default {standard} · Flex {flex} · Scale {scale} · Priority {priority} · Fast {fast} · Ultrafast {ultrafast} · Auto {auto}",
+  responsesDisagree: "Check the original session and signed statement. A response ID matched, but the token counts differ. No charge was adjusted.",
+  responsesComparisonLimit: "Only unique response IDs in this turn are compared. Matching counts do not verify a charge.",
   responsesService: "Responses by service tier · Default {standard} · Flex {flex} · Scale {scale}",
   responsesSpeeds: "Priority {priority} · Fast {fast} · Ultrafast {ultrafast}",
   responsesUnknown: "Auto {auto} · Unreported {missing}. These counts alone do not establish a charge.",
@@ -45,6 +49,10 @@ export const limitEN = {
 
 export const limitZHCN: typeof limitEN = {
   gatewayNote: "以下用量来自网关收到的完整响应。本机日志可能包含同一请求，请勿重复相加。查看用量不改变预算冻结或签名账单金额。",
+  responsesCompared: "按响应核对网关和日志 · 计数一致 {agree} · 不一致 {different} · 数据不全 {partial} · 未配对 {unmatched}",
+  responsesMatchingService: "计数一致的响应所用网关档位 · 默认 {standard} · 灵活 {flex} · 规模 {scale} · 优先 {priority} · 快速 {fast} · 超快速 {ultrafast} · 自动 {auto}",
+  responsesDisagree: "同一响应编号的令牌计数不同，请核对原会话和签名账单。未调整费用。",
+  responsesComparisonLimit: "仅比较本轮次内编号唯一的响应。计数一致不能证明收费正确。",
   responsesService: "按服务档位统计响应 · 默认 {standard} · 灵活 {flex} · 规模 {scale}",
   responsesSpeeds: "优先 {priority} · 快速 {fast} · 超快速 {ultrafast}",
   responsesUnknown: "自动 {auto} · 未报告 {missing}。仅凭这些次数无法确定实际扣费。",

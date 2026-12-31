@@ -39,6 +39,12 @@ type GatewayUsage = {
   cacheRead: number | null;
   cacheWrite: number | null;
   responsesService?: ResponsesService;
+  responsesComparison?: {
+    agree: number;
+    different: number;
+    partial: number;
+    service?: ResponsesService;
+  };
   messagesProfile?: MessagesProfile;
   messagesCache?: { ttl5mTokens: number; ttl1hTokens: number };
   responsesCache?: { tokens: number; ttl30mTokens: number | null; ttl12hTokens: number | null };
@@ -100,27 +106,53 @@ function validProfile(value: GatewayUsage) {
     && ((value.reasoning !== null) === (thinkingReports === value.requests));
 }
 
-function validResponsesService(value: GatewayUsage) {
-  const service = value.responsesService;
+function validResponsesService(service: ResponsesService | undefined, measured: number) {
   if (!service || !fields(service, 7)) return false;
   const { default: standard, flex, scale, priority, fast, ultrafast, auto } = service;
   const reports = [standard, flex, scale, priority, fast, ultrafast, auto];
   if (!reports.every(count)) return false;
   const total = reports.reduce((sum, current) => sum + current, 0);
-  return total > 0 && total <= value.measured;
+  return total > 0 && total <= measured;
 }
 
-function validUsage(value: GatewayUsage, provider: Provider) {
+function validComparison(usage: GatewayUsage, row: AccountTurn) {
+  const result = usage.responsesComparison;
+  if (!result || !row.bound || !count(row.records)) return false;
+  const { agree, different, partial, service } = result;
+  const hasService = Object.hasOwn(result, "service");
+  const matched = agree + different + partial;
+  if (!fields(result, hasService ? 4 : 3) || ![agree, different, partial].every(count)
+    || !matched || matched > usage.requests || matched > row.records || agree + different > usage.measured) return false;
+  // A complete match must include recorded input, output, cache reads,
+  // aggregate writes and reasoning. A partial match cannot be complete.
+  const complete = usage.measured === usage.requests && usage.cacheRead !== null
+    && usage.responsesCache !== undefined && usage.reasoning !== null;
+  if (complete ? partial > 0 : agree === usage.requests) return false;
+  const all = usage.responsesService;
+  if (!all) return !hasService;
+  if (hasService && !validResponsesService(service, agree)) return false;
+  let outside = 0;
+  for (const name of Object.keys(all) as (keyof ResponsesService)[]) {
+    const remainder = all[name] - (service?.[name] ?? 0);
+    if (remainder < 0) return false;
+    outside += remainder;
+  }
+  return outside <= usage.measured - agree;
+}
+
+function validUsage(value: GatewayUsage, provider: Provider, row: AccountTurn) {
   if (!value) return false;
   const profiled = Object.hasOwn(value, "messagesProfile");
   const tiered = Object.hasOwn(value, "responsesService");
-  if (tiered && (provider !== "codex" || !validResponsesService(value))) return false;
+  if (tiered && (provider !== "codex" || !validResponsesService(value.responsesService, value.measured))) return false;
+  const compared = Object.hasOwn(value, "responsesComparison");
+  if (compared && (provider !== "codex" || !validComparison(value, row))) return false;
   const created = Object.hasOwn(value, "messagesCache");
   const written = Object.hasOwn(value, "responsesCache");
   if (created && (provider !== "claude-code" || value.measured !== value.requests || value.cacheWrite === null)) return false;
   if (written && (provider !== "codex" || value.measured !== value.requests || value.cacheWrite !== null)) return false;
   if (profiled && (provider !== "claude-code" || !validProfile(value))) return false;
-  if (!fields(value, 7 + Number(created) + Number(written) + Number(profiled) + Number(tiered)) || !count(value.requests) || value.requests < 1 || value.requests > 16
+  if (!fields(value, 7 + Number(created) + Number(written) + Number(profiled) + Number(tiered) + Number(compared)) || !count(value.requests) || value.requests < 1 || value.requests > 16
     || !count(value.measured) || value.measured > value.requests) return false;
   const { requests, measured, inputTokens: input, outputTokens: output, cacheRead, cacheWrite, reasoning } = value;
   if ((provider === "google-gemini" || provider === "deepseek") && (requests !== 1 || measured !== 1)) return false;
@@ -157,7 +189,7 @@ function validUsage(value: GatewayUsage, provider: Provider) {
 
 function validTurn(row: AccountTurn, target: Identity, provider: Provider) {
   if (!fields(row, row?.gatewayUsage === undefined ? 13 : 14)
-    || (row.gatewayUsage !== undefined && !validUsage(row.gatewayUsage, provider)) || !digest(row.turnRef) || !sequence(row.credentialGeneration)
+    || (row.gatewayUsage !== undefined && !validUsage(row.gatewayUsage, provider, row)) || !digest(row.turnRef) || !sequence(row.credentialGeneration)
     || typeof row.instanceAlias !== "string" || !/^[a-f0-9]{16}$/.test(row.instanceAlias)
     || row.sameCredential !== (row.instanceAlias === target.instanceAlias && row.credentialGeneration === target.credentialGeneration)
     || typeof row.bound !== "boolean" || typeof row.unassignedOnDispatch !== "boolean"

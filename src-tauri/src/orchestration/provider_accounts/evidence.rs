@@ -14,6 +14,7 @@ use serde::Deserialize;
 use sha2::{Digest, Sha256};
 
 mod gateway;
+mod response_log;
 mod rows;
 const PAGE: u32 = 8;
 
@@ -115,7 +116,8 @@ impl Page {
                      (SELECT seq FROM deepseek_response_usage x WHERE x.dispatch_id=r.dispatch_id)
                  ),
                  (SELECT max(b.rowid) FROM billing_turn_statements b
-                   WHERE b.dispatch_id=r.dispatch_id AND b.reservation_turn_id=r.turn_id))
+                   WHERE b.dispatch_id=r.dispatch_id AND b.reservation_turn_id=r.turn_id)),
+                 EXISTS(SELECT 1 FROM usage_records u WHERE u.dispatch_id=r.dispatch_id)
              FROM owned o JOIN dispatches d ON d.id=o.dispatch_id AND d.environment_id='local'
              JOIN budget_reservations r ON r.dispatch_id=o.dispatch_id
              ORDER BY d.created_at DESC,r.dispatch_id,r.turn_id,r.scope_key"
@@ -133,7 +135,7 @@ impl Page {
         digest.update(query.review.as_bytes());
         digest.update(query.slot_ref.as_bytes());
         digest.update(billing_identity::authority_version());
-        let mut prior = None;
+        let mut prior: Option<Key> = None;
         let mut keys = Vec::new();
         let mut total = 0u32;
         while let Some(row) = stream.next().map_err(|_| invalid())? {
@@ -143,6 +145,13 @@ impl Page {
             };
             let meta: String = row.get(2).map_err(|_| invalid())?;
             digest.update(meta.as_bytes());
+            // Reservations may be unchanged while a confirmed record is
+            // imported, corrected or attached to a different native turn.
+            if prior.as_ref().is_none_or(|p| p.dispatch != key.dispatch)
+                && row.get::<_, bool>(3).map_err(|_| invalid())?
+            {
+                response_log::checkpoint(store, &key.dispatch, &mut digest, service, epoch)?;
+            }
             if prior.as_ref() == Some(&key) {
                 continue;
             }

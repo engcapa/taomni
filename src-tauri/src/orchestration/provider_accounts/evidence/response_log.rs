@@ -1,0 +1,172 @@
+//! Compare one immutable gateway response with at most one attributed
+//! request record. This view never attaches a record or establishes a price.
+use super::{Key, OrchestrationStore, Result, Value, hash, invalid, json, params, rows};
+use crate::orchestration::usage_codex;
+
+pub(super) struct Observed {
+    pub reference: String,
+    pub input: Option<u32>,
+    pub output: Option<u32>,
+    pub cached: Option<u32>,
+    pub writes: Option<u32>,
+    pub reasoning: Option<u32>,
+    pub tier: Option<u32>,
+}
+
+#[derive(Default)]
+struct Summary {
+    agree: u32,
+    different: u32,
+    partial: u32,
+    services: [u32; 7],
+}
+
+impl Summary {
+    fn compare(&mut self, measured: &Observed, logged: &rusqlite::Row<'_>) -> Result<()> {
+        // A Codex log stores ordinary input separately, with the aggregate
+        // write count in the first legacy column. Gateway input includes
+        // reads and writes. Reasoning is a subset of output on both sides.
+        let field = |i: usize| {
+            let n = logged.get::<_, i64>(i).map_err(|_| invalid())?;
+            u64::try_from(n).map_err(|_| invalid())
+        };
+        let (ordinary, cached, writes) = (field(1)?, field(2)?, field(3)?);
+        let (output, reasoning) = (field(4)?, field(5)?);
+        let input = ordinary
+            .checked_add(cached)
+            .and_then(|n| n.checked_add(writes))
+            .ok_or_else(invalid)?;
+        if reasoning > output
+            || input
+                .checked_add(output)
+                .is_none_or(|n| n > i64::MAX as u64)
+        {
+            return Err(invalid());
+        }
+        let mut partial = false;
+        for (gateway, log) in [
+            (measured.input, input),
+            (measured.output, output),
+            (measured.cached, cached),
+            (measured.writes, writes),
+            (measured.reasoning, reasoning),
+        ] {
+            match gateway {
+                Some(value) if u64::from(value) != log => {
+                    self.different += 1;
+                    return Ok(());
+                }
+                Some(_) => {}
+                None => partial = true,
+            }
+        }
+        if partial {
+            self.partial += 1;
+        } else {
+            self.agree += 1;
+            if let Some(code) = measured.tier {
+                let index = code.checked_sub(1).ok_or_else(invalid)? as usize;
+                *self.services.get_mut(index).ok_or_else(invalid)? += 1;
+            }
+        }
+        Ok(())
+    }
+}
+
+pub(super) fn services(tiers: [u32; 7]) -> Value {
+    json!({
+        "default":tiers[0], "flex":tiers[1], "scale":tiers[2],
+        "priority":tiers[3], "fast":tiers[4], "ultrafast":tiers[5], "auto":tiers[6],
+    })
+}
+
+pub(super) fn project(
+    store: &OrchestrationStore,
+    key: &Key,
+    observations: &[Observed],
+    view: &mut Value,
+) -> Result<()> {
+    // Refuse a repeated ID even if just one of its copies would pass the
+    // turn check. The same response on a different dispatch is not evidence.
+    let sql = format!(
+        "{}, unique_ids AS (
+           SELECT r.rid,min(r.record_key) AS record_key FROM records r
+           WHERE r.rid IS NOT NULL GROUP BY r.rid HAVING count(*)=1)
+         SELECT u.request_id,u.input_tokens,u.cache_read_tokens,u.cache_write_5m_tokens,
+             u.output_tokens,u.reasoning_tokens
+         FROM unique_ids i JOIN resolved matching ON matching.record_key=i.record_key
+         JOIN usage_records u ON u.record_key=matching.record_key
+         WHERE matching.turn=?2 AND u.dispatch_id=?1 AND u.provider_instance='codex'
+           AND u.source_kind='codex_jsonl' AND u.usage_quality='confirmed' AND u.category='primary'
+           AND u.cache_write_basis='total' AND u.cache_write_1h_tokens=0
+           AND length(CAST(u.request_id AS BLOB)) BETWEEN 1 AND 256",
+        rows::usage_links()
+    );
+    let mut stmt = store.conn.prepare_cached(&sql).map_err(|_| invalid())?;
+    let mut candidates = stmt
+        .query(params![key.dispatch, key.turn])
+        .map_err(|_| invalid())?;
+    let mut summary = Summary::default();
+    while let Some(log) = candidates.next().map_err(|_| invalid())? {
+        let id = Value::String(log.get(0).map_err(|_| invalid())?);
+        let Some(id) = usage_codex::id(&id) else {
+            continue;
+        };
+        let reference = hash(&json!(["taomni.model.usage.v1", "codex", id]));
+        if let Some(found) = observations
+            .iter()
+            .find(|entry| entry.reference == reference)
+        {
+            summary.compare(found, log)?;
+        }
+    }
+    let matched = summary.agree + summary.different + summary.partial;
+    if matched > observations.len() as u32 {
+        return Err(invalid());
+    }
+    if matched > 0 {
+        let mut counts = json!({
+            "agree":summary.agree, "different":summary.different, "partial":summary.partial,
+        });
+        if summary.services != [0; 7] {
+            counts["service"] = services(summary.services);
+        }
+        view["responsesComparison"] = counts;
+    }
+    Ok(())
+}
+
+/// Bind pagination to the records that determine attribution. The same
+/// updated_at_ms can accompany two different corrections. Keep only a
+/// streaming digest, never the log or the raw request IDs in the cursor.
+pub(super) fn checkpoint(
+    store: &OrchestrationStore,
+    dispatch: &str,
+    digest: &mut super::Sha256,
+    service: &super::OrchestrationService,
+    epoch: u64,
+) -> Result<()> {
+    use sha2::Digest;
+    let sql = format!(
+        "{} SELECT json_array(u.record_key,u.dispatch_id,u.source_kind,u.provider_instance,
+          u.account_scope,u.session_id,u.turn_id,u.request_id,u.category,u.usage_quality,
+          u.input_tokens,u.output_tokens,u.cache_read_tokens,u.cache_write_5m_tokens,
+          u.cache_write_1h_tokens,u.cache_write_basis,u.reasoning_tokens,matching.turn)
+         FROM resolved matching JOIN usage_records u ON u.record_key=matching.record_key
+         WHERE u.dispatch_id=?1 ORDER BY u.record_key",
+        rows::usage_links()
+    );
+    let mut stmt = store.conn.prepare_cached(&sql).map_err(|_| invalid())?;
+    let mut input = stmt.query([dispatch]).map_err(|_| invalid())?;
+    let mut count = 0usize;
+    while let Some(row) = input.next().map_err(|_| invalid())? {
+        if count % 128 == 0 && (service.vault_epoch() != epoch || service.is_vault_locked()) {
+            return Err(super::changed());
+        }
+        let record: String = row.get(0).map_err(|_| invalid())?;
+        digest.update(b"taomni.account.usage.v1\0");
+        digest.update(record.as_bytes());
+        count += 1;
+    }
+    Ok(())
+}

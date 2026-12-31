@@ -69,6 +69,19 @@ export function accountEvidenceFixture(request: Record<string, unknown>, sample:
         ultrafast: 0, auto: service === "partial" ? 1 : 0,
       };
     }
+    const comparison = query.get("responseComparison");
+    if (request.provider === "codex" && (comparison === "contrast" || comparison === "invalid" || comparison === "partial")) {
+      items[0].records = 2;
+      const partial = comparison === "partial";
+      if (partial) items[0].gatewayUsage.reasoning = null;
+      items[0].gatewayUsage.responsesComparison = {
+        agree: 1, different: partial ? 0 : 1, partial: partial ? 1 : 0,
+        service: {
+          default: 0, flex: 0, scale: 0, priority: comparison === "invalid" ? 0 : 1,
+          fast: comparison === "invalid" ? 1 : 0, ultrafast: 0, auto: 0,
+        },
+      };
+    }
     const writes = query.get("responsesCache");
     if (!claude && request.provider === "codex" && writes) {
       items[0].gatewayUsage.responsesCache = writes === "unknown"

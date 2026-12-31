@@ -87,10 +87,10 @@ fn original(
 // The usage store's account label does not authorize a dispatch. Count
 // only records that agree with this exact session and resolve to one
 // reservation through a native turn, a local turn or a request link.
-fn usage(s: &OrchestrationStore, key: &Key) -> Result<(i64, bool)> {
+pub(super) fn usage_links() -> String {
     let disputed = OrchestrationStore::disputed_usage_sql();
-    s.conn.query_row(
-        &format!("WITH records AS (
+    format!(
+        "WITH records AS (
            SELECT u.record_key,NULLIF(u.turn_id,'') AS tid,NULLIF(u.request_id,'') AS rid,
              NOT ({disputed}) AND EXISTS(SELECT 1 FROM sessions v WHERE v.dispatch_id=u.dispatch_id
                AND v.provider=u.provider_instance AND v.native_session_ref=u.session_id
@@ -108,11 +108,16 @@ fn usage(s: &OrchestrationStore, key: &Key) -> Result<(i64, bool)> {
            SELECT u.record_key,r.turn_id FROM records u
              JOIN budget_reservations r ON r.dispatch_id=?1 AND u.tid=r.turn_id),
          resolved AS (
-           SELECT CASE WHEN u.aligned AND count(l.turn)=1 AND
+           SELECT u.record_key, CASE WHEN u.aligned AND count(l.turn)=1 AND
              EXISTS(SELECT 1 FROM budget_reservations r WHERE r.dispatch_id=?1 AND r.turn_id=l.turn)
              THEN min(l.turn) END AS turn
-           FROM records u LEFT JOIN links l ON l.record_key=u.record_key GROUP BY u.record_key)
-         SELECT COUNT(*) FILTER(WHERE turn=?2), COUNT(*) FILTER(WHERE turn IS NULL)>0 FROM resolved"),
+           FROM records u LEFT JOIN links l ON l.record_key=u.record_key GROUP BY u.record_key)"
+    )
+}
+
+fn usage(s: &OrchestrationStore, key: &Key) -> Result<(i64, bool)> {
+    s.conn.query_row(
+        &format!("{} SELECT COUNT(*) FILTER(WHERE turn=?2), COUNT(*) FILTER(WHERE turn IS NULL)>0 FROM resolved", usage_links()),
         params![key.dispatch,key.turn], |r| Ok((r.get(0)?,r.get(1)?))
     ).map_err(|_|invalid())
 }
@@ -244,7 +249,7 @@ pub(super) fn project(
         "settledNano":position.settled.filter(|_|status=="settled").map(|n|n.to_string()),
         "invoice":charge
     });
-    if let Some(usage) = super::gateway::read(s, key, &identity)? {
+    if let Some(usage) = super::gateway::read(s, key, &identity, bound && records > 0)? {
         item["gatewayUsage"] = usage;
     }
     Ok(item)

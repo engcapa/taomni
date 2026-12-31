@@ -47,6 +47,24 @@ function ResponsesService({ usage }: { usage: NonNullable<AccountTurn["gatewayUs
   </div>;
 }
 
+function ResponseComparison({ usage }: { usage: NonNullable<AccountTurn["gatewayUsage"]> }) {
+  const t = useT();
+  const comparison = usage.responsesComparison;
+  if (!comparison) return null;
+  const { agree, different, partial, service } = comparison;
+  const unmatched = usage.requests - agree - different - partial;
+  return <div className="space-y-1" data-testid="fleet-login-response-comparison">
+    <p>{t("orchestration.responsesCompared", { agree, different, partial, unmatched })}</p>
+    {service && <p>{t("orchestration.responsesMatchingService", {
+      standard: service.default, flex: service.flex, scale: service.scale, priority: service.priority,
+      fast: service.fast, ultrafast: service.ultrafast, auto: service.auto,
+    })}</p>}
+    <p className={different ? "text-[var(--taomni-warning-text)]" : undefined}>
+      {t(different ? "orchestration.responsesDisagree" : "orchestration.responsesComparisonLimit")}
+    </p>
+  </div>;
+}
+
 function GatewayCounts({ usage }: { usage: NonNullable<AccountTurn["gatewayUsage"]> }) {
   const t = useT();
   const { requests, measured, inputTokens, outputTokens, cacheRead, cacheWrite, messagesCache, responsesCache, reasoning } = usage;
@@ -54,6 +72,7 @@ function GatewayCounts({ usage }: { usage: NonNullable<AccountTurn["gatewayUsage
     <p>{t("orchestration.gatewayCoverage", { measured, requests })}</p>
     <MessagesProfile usage={usage} />
     <ResponsesService usage={usage} />
+    <ResponseComparison usage={usage} />
     {inputTokens === null || outputTokens === null
       ? <p className="text-[var(--taomni-warning-text)]">{t("orchestration.gatewayMissing")}</p>
       : <>
