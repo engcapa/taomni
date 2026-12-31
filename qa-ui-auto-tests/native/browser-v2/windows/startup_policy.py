@@ -129,6 +129,9 @@ def check_comparison(record: dict, census: list[dict]) -> None:
             if record["mode"] in STANDARD_SIGNED or record["mode"] in SDK_OFFSCREEN:
                 check_standard_access(live[0])
         elif record["mode"] in OFFSCREEN_RENDERING:
+            if record["mode"] in STANDARD_SIGNED or record["mode"] in SDK_OFFSCREEN:
+                size = matches[0].get("gpuDirectoryCharacters")
+                require(type(size) is int and 3 < size < 260, "missing verified GPU directory alias")
             angle, required = graphics_contract(record["mode"])
             require(live[0].get("angle") == angle
                     and live[0].get("graphicsModules") == required,

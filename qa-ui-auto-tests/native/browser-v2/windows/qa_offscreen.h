@@ -17,7 +17,7 @@ enum class Surface {
   Window, NetworkCheck, AppContainerCheck, AppContainerOsrCheck, DirectOsrCheck,
   ServiceCheck, IsolatedWindow,
   Offscreen, Workbench, StandardOffscreen, StandardWorkbench,
-  D3D11On12Offscreen, D3D11On12Workbench, Invalid
+  D3D11On12Offscreen, D3D11On12Workbench, Engine, Relay, Invalid
 };
 
 constexpr bool D3D11On12Surface(Surface surface) {
@@ -43,7 +43,8 @@ constexpr bool StandardSurface(Surface surface) {
 }
 
 constexpr bool IsolatedStartup(Surface surface) {
-  return surface == Surface::IsolatedWindow || OffscreenSurface(surface);
+  return surface == Surface::IsolatedWindow || OffscreenSurface(surface) ||
+         surface == Surface::Engine || surface == Surface::Relay;
 }
 
 inline Surface ReadSurface() {
@@ -66,6 +67,10 @@ inline Surface ReadSurface() {
   if (mode == L"install-profile") return Surface::IsolatedWindow;
   if (mode == L"install-osr") return Surface::Offscreen;
   if (mode == L"install-workbench") return Surface::Workbench;
+#if defined(TAO_SIGNED_ENGINE)
+  if (mode == L"install-ac-engine") return Surface::Engine;
+  if (mode == L"install-ac-relay") return Surface::Relay;
+#endif
   if (mode == L"install-ac-osr") return Surface::StandardOffscreen;
   if (mode == L"install-ac-workbench") return Surface::StandardWorkbench;
   if (mode == L"install-ac12-osr") return Surface::D3D11On12Offscreen;

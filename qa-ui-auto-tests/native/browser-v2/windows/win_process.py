@@ -94,14 +94,14 @@ class LocalPipe:
         self.pending = b""
         self.ended = False
 
-    def receive(self, expected_pid: int) -> list[str]:
+    def receive_bytes(self, expected_pid: int) -> bytes:
         if self.ended:
-            return []
+            return b""
         if not self.connected:
             if not connect(self.handle, None):
                 error = c.get_last_error()
                 if error == 536:  # ERROR_PIPE_LISTENING
-                    return []
+                    return b""
                 if error != 535:  # ERROR_PIPE_CONNECTED
                     raise c.WinError(error)
             peer = DWORD()
@@ -116,8 +116,11 @@ class LocalPipe:
                 self.ended = True
             elif error != 232:  # ERROR_NO_DATA
                 raise c.WinError(error)
-            return []
-        parts = (self.pending + data.raw[:n.value]).split(b"\n")
+            return b""
+        return data.raw[:n.value]
+
+    def receive(self, expected_pid: int) -> list[str]:
+        parts = (self.pending + self.receive_bytes(expected_pid)).split(b"\n")
         require(all(len(part) <= 512 for part in parts), "oversized supervisor message")
         self.pending = parts.pop()
         return [line.decode("ascii") for line in parts]
@@ -130,6 +133,14 @@ class LocalPipe:
     def workbench(self, packet: bytes) -> None:
         require(self.connected and not self.ended and len(packet) == 12, "invalid workbench packet")
         self._write(b"W" + packet)
+
+    def acknowledge(self, value: bytes) -> None:
+        require(self.connected and not self.ended and value in {b"N", b"G"}, "invalid engine approval")
+        self._write(value)
+
+    def session(self, value: bytes) -> None:
+        require(self.connected and not self.ended and 9 <= len(value) < 2056, "invalid engine command")
+        self._write(value)
 
     def _write(self, value: bytes) -> None:
         count = DWORD()

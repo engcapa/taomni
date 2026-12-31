@@ -105,7 +105,7 @@ class NetworkCheckTests(unittest.TestCase):
         if offscreen:
             self.record.update(mode=SDK_DIRECT if offscreen == SDK_DIRECT else SDK_OSR, startupDirectoryIntact=True)
             gpu, network = self.record["jobTimeline"]["processes"][1::2]
-            gpu.update(angle="d3d11", graphicsModules=["d3d11.dll", "dxgi.dll"])
+            gpu.update(angle="d3d11", gpuDirectoryCharacters=92, graphicsModules=["d3d11.dll", "dxgi.dll"])
             if self.record["mode"] == SDK_OSR:
                 gpu.update(angle="d3d11on12")
                 gpu["graphicsModules"].extend(["d3d11on12.dll", "d3d12.dll"])

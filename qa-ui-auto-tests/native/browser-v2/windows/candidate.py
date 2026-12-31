@@ -157,9 +157,10 @@ def identity(path: Path) -> dict:
     return {"bytes": path.stat().st_size, "sha256": file_digest(path)}
 
 
-def compile_client(sdk: Path, build: Path, *, link_version: str | None = None) -> tuple[Path, Path]:
+def compile_client(sdk: Path, build: Path, *, link_version: str | None = None,
+                   signed_engine: bool = False) -> tuple[Path, Path]:
     log = build.parent / "compile.log"
-    link_flags = []
+    link_flags = ["-DTAO_SIGNED_ENGINE=ON"] if signed_engine else []
     if link_version is not None:
         require(link_version in WINDOWS_SDK, "unverified link SDK")
         link_flags = ["-DTAO_CHECK_ENGINE_LINK=ON", f"-DTAO_CEF_API={link_version.split('.')[0]}00"]
@@ -257,8 +258,9 @@ def compile_only(cache: Path, version: str) -> None:
 def source_files(project: Path):
     # Keep the source map flat for older readers. Reject a collision instead
     # of allowing a shared header to hide a change to a Windows source.
+    native = project.parents[3] / "src-tauri/plugins/tao-browser/native"
     files = [*project.iterdir(), *(project.parent / "surface").glob("qa_*.h"),
-             *(project.parents[3] / "src-tauri/plugins/tao-browser/native").glob("windows_*.h"),
+             *native.glob("*.cc"), *native.glob("*.h"),
              *(project.parent / "surface").glob("command_test.cc"),
              *(project.parent / "surface").glob("bridge*.py")]
     require(len({p.name.casefold() for p in files}) == len(files), "ambiguous shared source")
@@ -278,7 +280,7 @@ def build_candidate(cache: Path, *, version: str = VERSION) -> Path:
         work = Path(tmp)
         sdk = work / "sdk"
         kit, original = extract(cache, sdk, runtime, version=version)
-        client, host = compile_client(sdk, work / "build")
+        client, host = compile_client(sdk, work / "build", signed_engine=version == VERSION)
         check_tree(sdk, kit)
         signed, proof = sign_payload(runtime, original, client, host)
         build, host_build = identity(client), identity(host)

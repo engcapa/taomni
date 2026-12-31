@@ -2,6 +2,7 @@
 #include "session.h"
 #include "include/cef_app.h"
 #ifdef _WIN32
+#include "child_policy.h"
 #include "windows_network.h"
 #include "windows_graphics.h"
 #endif
@@ -27,7 +28,18 @@ struct EngineLease {
   // integrity and package rights. Missing evidence never admits a page.
   std::function<bool(WindowsNetworkSandbox)> network_verified;
   WindowsAngle angle = WindowsAngle::D3D11;
-  // Required for the experimental standard container. The native owner
+  // Standard containers receive a separate empty, read-only startup
+  // directory from the profile owner. No browser data path is inherited.
+  CefString network_startup;
+  // A supervisor can correlate launch intent with the independent Job census.
+  std::function<bool(Role)> child_launch;
+  // For isolated loopback qualification only. Real routes must supply
+  // their own DNS policy and cannot obtain a lease through this flag.
+  bool loopback_only = false;
+  // Explicit Windows launch policy. Only use a short directory with the
+  // same file ID. Missing aliases fail the requested policy.
+  bool compact_gpu_directory = false;
+  // Required for the standard container. The native owner
   // attests the same GPU PID, selected backend and device before page use.
   std::function<bool(WindowsAngle)> graphics_verified;
 #endif

@@ -14,9 +14,13 @@
 #include <string>
 
 #include "control.h"
+#if defined(TAO_SIGNED_ENGINE)
+#include "qa_engine.h"
+#endif
 #include "qa_profile.h"
 #include "qa_offscreen.h"
 #include "qa_services.h"
+#include "../../../../src-tauri/plugins/tao-browser/native/windows_gpu_image.h"
 #include "../../../../src-tauri/plugins/tao-browser/native/windows_launch.h"
 #include "../surface/qa_workbench.h"
 
@@ -193,6 +197,8 @@ class Client final : public CefApp,
     if (type == "renderer") {
       event = "launch renderer";
     } else if (type == "gpu-process") {
+      if (offscreen_ && network_.Standard() &&
+          !tao_browser::UseExistingGpuDirectory(args)) std::_Exit(91);
       event = "launch gpu";
     } else if (type == "utility" && service == "network.mojom.NetworkService") {
       if (!startup_.empty()) {
@@ -493,6 +499,11 @@ CEF_BOOTSTRAP_EXPORT int RunWinMain(HINSTANCE instance, LPWSTR, int,
     control.Send("profile-error 1");
     return 84;
   }
+#if defined(TAO_SIGNED_ENGINE)
+  if (surface == qa::Surface::Engine || surface == qa::Surface::Relay) {
+    return qa::RunSignedEngine(args, sandbox_info, control, root, surface == qa::Surface::Relay);
+  }
+#endif
   const auto profile = root + L"\\profile";
   const auto cache = profile + L"\\Default";
   CefSettings settings;

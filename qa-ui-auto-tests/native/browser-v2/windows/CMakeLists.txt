@@ -23,6 +23,23 @@ if(TAO_CHECK_ENGINE_LINK)
 endif()
 add_library(taomni_cef_qa SHARED client.cc)
 SET_LIBRARY_TARGET_PROPERTIES(taomni_cef_qa)
+# The unsigned SDK blank controls must never contain a document engine.
+# List the sources here so the signed build has no unrecorded CMake input.
+if(TAO_SIGNED_ENGINE)
+  set(native "${CMAKE_CURRENT_LIST_DIR}/../../../../src-tauri/plugins/tao-browser/native")
+  add_library(tao_signed_page OBJECT
+    "${native}/page.cc" "${native}/context.cc" "${native}/channel.cc"
+    "${native}/downloads.cc" "${native}/transport.cc" "${native}/session.cc"
+    "${native}/engine.cc")
+  target_include_directories(tao_signed_page PRIVATE "${CEF_ROOT}")
+  target_compile_features(tao_signed_page PRIVATE cxx_std_20)
+  target_compile_definitions(tao_signed_page PRIVATE CEF_USE_SANDBOX CEF_API_VERSION=15800
+    UNICODE _UNICODE NOMINMAX)
+  target_compile_options(tao_signed_page PRIVATE /guard:cf /utf-8)
+  set_target_properties(tao_signed_page PROPERTIES MSVC_RUNTIME_LIBRARY MultiThreaded)
+  target_sources(taomni_cef_qa PRIVATE $<TARGET_OBJECTS:tao_signed_page>)
+  target_compile_definitions(taomni_cef_qa PRIVATE TAO_SIGNED_ENGINE)
+endif()
 target_link_libraries(taomni_cef_qa PRIVATE libcef_dll_wrapper "${CEF_LIB_RELEASE}" ${CEF_STANDARD_LIBS})
 target_link_options(taomni_cef_qa PRIVATE /Brepro /guard:cf /DYNAMICBASE /NXCOMPAT)
 

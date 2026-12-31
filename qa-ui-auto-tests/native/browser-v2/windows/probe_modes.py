@@ -18,7 +18,10 @@ AC_WORKBENCH = "install-ac-workbench"
 AC12_OSR = "install-ac12-osr"
 AC12_WORKBENCH = "install-ac12-workbench"
 D3D11_ON_12 = frozenset({SDK_OSR, AC12_OSR, AC12_WORKBENCH})
-STANDARD_SIGNED = frozenset({AC_OSR, AC_WORKBENCH, AC12_OSR, AC12_WORKBENCH})
+ENGINE_DIRECT = "install-ac-engine"
+ENGINE_RELAY = "install-ac-relay"
+ENGINE_MODES = frozenset({ENGINE_DIRECT, ENGINE_RELAY})
+STANDARD_SIGNED = frozenset({AC_OSR, AC_WORKBENCH, AC12_OSR, AC12_WORKBENCH, *ENGINE_MODES})
 WORKBENCH_MODES = frozenset({WORKBENCH, AC_WORKBENCH, AC12_WORKBENCH})
 OFFSCREEN = frozenset({OSR, WORKBENCH, *STANDARD_SIGNED})
 ISOLATED = frozenset({ISOLATED_WINDOW, *OFFSCREEN})
@@ -28,7 +31,7 @@ STARTUP_DIRECTORY = ISOLATED | SDK_OFFSCREEN
 OFFSCREEN_RENDERING = OFFSCREEN | SDK_OFFSCREEN
 MODES = ("window", "stop", "deny", "host-window", "host-stop", "host-deny", "host-crash",
          "registered-deny", INSTALL_WINDOW, ISOLATED_WINDOW, OSR, WORKBENCH, AC_OSR, AC_WORKBENCH,
-         AC12_OSR, AC12_WORKBENCH)
+         AC12_OSR, AC12_WORKBENCH, ENGINE_DIRECT, ENGINE_RELAY)
 
 
 def validate_modes(modes: list[str]) -> None:

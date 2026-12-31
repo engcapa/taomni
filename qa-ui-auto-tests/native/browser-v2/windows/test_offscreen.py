@@ -70,6 +70,8 @@ class OffscreenChecks(unittest.TestCase):
                 "allApplications": True, "restrictedApplications": True, "lpac": False,
             })
         record["events"].insert(13, {"event": "denied metrics", "ms": 12.5})
+        self.assertIn("processes", review_success(record))
+        record["jobTimeline"]["processes"][2]["gpuDirectoryCharacters"] = 92
         self.assertEqual(review_success(record), [])
         for phase in ("blank", "release", "fixture", "input"):
             for key, sample in access_sample().items():
