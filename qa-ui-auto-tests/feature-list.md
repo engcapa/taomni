@@ -599,6 +599,8 @@ controls:
     - '[data-testid="module-action-enable-taoffice-ppt"]'
     - '[data-testid="module-action-enable-taoffice-visio"]'
     - '[data-testid="module-action-enable-taoffice-image"]'
+    - '[data-testid="module-action-enable-tao-browser"]'
+    - '[data-testid="module-action-enable-tao-browser"]:enabled'
   - id: module-status-mfa
     selector: '[data-testid="module-status-mfa"]'
     kind: display
