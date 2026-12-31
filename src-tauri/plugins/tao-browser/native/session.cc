@@ -29,13 +29,29 @@ bool Session::Open(uint32_t id) {
     if (auto self = weak.lock()) self->closed_.insert(id);
     release();
   };
+  // CreateBrowserSync can report initial loading state before returning.
+  // Preserve sequence numbers but never deliver events before the open reply.
+  struct Opening {
+    bool ready = false;
+    std::vector<std::vector<uint8_t>> events;
+  };
+  auto opening = std::make_shared<Opening>();
   Endpoint endpoint;
   endpoint.revision_current = std::move(reserved.revision_current);
-  endpoint.send = [weak, id](std::vector<uint8_t> data) {
+  endpoint.send = [weak, id, opening](std::vector<uint8_t> data) {
     auto self = weak.lock();
-    return self && !self->stopping_ && self->pipe_.Send(id, data);
+    if (!self || self->stopping_) return false;
+    if (!opening->ready) {
+      if (opening->events.size() >= 8 || data.size() > 8220) return false;
+      opening->events.push_back(std::move(data));
+      return true;
+    }
+    if (self->pipe_.Enqueue(id, std::move(data))) return true;
+    self->Stop();
+    return false;
   };
-  endpoint.disconnect = [weak, id] {
+  endpoint.disconnect = [weak, id, opening] {
+    if (!opening->ready) return;
     if (auto self = weak.lock(); self && !self->stopping_ && !self->pipe_.Signal(id, "end"))
       self->Stop();
   };
@@ -43,7 +59,13 @@ bool Session::Open(uint32_t id) {
                                  std::move(endpoint), std::move(reserved.destination));
   if (!channel) return false;
   pages_.emplace(id, std::move(channel));
-  return pipe_.Signal(id, "open");
+  if (!pipe_.Signal(id, "open")) return false;
+  for (auto& packet : opening->events) {
+    if (!pipe_.Enqueue(id, std::move(packet))) return false;
+  }
+  opening->events.clear();
+  opening->ready = true;
+  return true;
 }
 
 bool Session::Dispatch(std::span<const uint8_t> message) {
@@ -84,7 +106,10 @@ void Session::Stop() {
 
 bool Session::Tick() {
   if (!CefCurrentlyOn(TID_UI)) return false;
-  if (Clock::now() >= deadline_) Stop();
+  if (Clock::now() >= deadline_ || pipe_.Failed()) {
+    orderly_ = false;
+    Stop();
+  }
   for (int remaining = 32; remaining && !stopping_; --remaining) {
     std::vector<uint8_t> message;
     auto result = pipe_.Poll(message);
@@ -94,7 +119,11 @@ bool Session::Tick() {
   for (auto id : closed_) pages_.erase(id);
   closed_.clear();
   if (!stopping_ || !pages_.empty()) return true;
-  if (orderly_) orderly_ = pipe_.Signal(0, "Q");
+  if (orderly_) {
+    if (!acknowledged_) acknowledged_ = pipe_.Signal(0, "Q");
+    if (!acknowledged_) orderly_ = false;
+    else if (!pipe_.Drained()) return true;
+  }
   return false;
 }
 }  // namespace tao_browser

@@ -11,6 +11,7 @@
 #include <cerrno>
 #include <fcntl.h>
 #include <signal.h>
+#include <poll.h>
 #include <sys/stat.h>
 #include <unistd.h>
 #endif
@@ -23,8 +24,9 @@ uint32_t Decode(const uint8_t* data) {
   return result;
 }
 
-bool WriteAll(std::span<const uint8_t> bytes) {
+bool WriteAll(std::span<const uint8_t> bytes, const std::atomic<bool>& stop) {
   while (!bytes.empty()) {
+    if (stop.load()) return false;
 #ifdef _WIN32
     DWORD written = 0;
     const auto count = static_cast<DWORD>(std::min<size_t>(bytes.size(), 65536));
@@ -33,6 +35,11 @@ bool WriteAll(std::span<const uint8_t> bytes) {
 #else
     auto written = write(STDOUT_FILENO, bytes.data(), bytes.size());
     if (written < 0 && errno == EINTR) continue;
+    if (written < 0 && (errno == EAGAIN || errno == EWOULDBLOCK)) {
+      pollfd state{STDOUT_FILENO, POLLOUT, 0};
+      if (poll(&state, 1, 25) < 0 && errno != EINTR) return false;
+      continue;
+    }
     if (written <= 0) return false;
 #endif
     bytes = bytes.subspan(static_cast<size_t>(written));
@@ -41,7 +48,24 @@ bool WriteAll(std::span<const uint8_t> bytes) {
 }
 }  // namespace
 
+Transport::~Transport() {
+  if (!writer_.joinable()) return;
+  {
+    std::lock_guard lock(mutex_);
+    stop_ = true;
+  }
+  ready_.notify_one();
+#ifdef _WIN32
+  // A pipe peer may have stopped reading. A write can start between the
+  // stop check and cancellation. Repeat until the dedicated writer exits.
+  auto worker = writer_.native_handle();
+  while (WaitForSingleObject(worker, 10) == WAIT_TIMEOUT) CancelSynchronousIo(worker);
+#endif
+  writer_.join();
+}
+
 bool Transport::Bind() {
+  if (writer_.joinable()) return false;
 #ifdef _WIN32
   for (auto id : {STD_INPUT_HANDLE, STD_OUTPUT_HANDLE}) {
     HANDLE handle = GetStdHandle(id);
@@ -53,11 +77,12 @@ bool Transport::Bind() {
     struct stat st{};
     if (fstat(fd, &st) != 0 || !S_ISFIFO(st.st_mode) || fcntl(fd, F_SETFD, FD_CLOEXEC) != 0)
       return false;
+    const int flags = fcntl(fd, F_GETFL);
+    if (flags < 0 || fcntl(fd, F_SETFL, flags | O_NONBLOCK) != 0) return false;
   }
-  const int flags = fcntl(STDIN_FILENO, F_GETFL);
-  if (flags < 0 || fcntl(STDIN_FILENO, F_SETFL, flags | O_NONBLOCK) != 0 ||
-      signal(SIGPIPE, SIG_IGN) == SIG_ERR) return false;
+  if (signal(SIGPIPE, SIG_IGN) == SIG_ERR) return false;
 #endif
+  writer_ = std::thread(&Transport::Pump, this);
   return true;
 }
 
@@ -96,12 +121,45 @@ Transport::Read Transport::Poll(std::vector<uint8_t>& message) {
 
 bool Transport::Send(uint32_t surface, std::span<const uint8_t> data) {
   if (data.empty() || data.size() > 4096u * 4096u * 4u + 28u) return false;
-  uint8_t header[8];
-  for (int i = 0; i < 4; ++i) {
-    header[i] = static_cast<uint8_t>((data.size() + 4) >> (8 * i));
-    header[i + 4] = static_cast<uint8_t>(surface >> (8 * i));
+  return Enqueue(surface, {data.begin(), data.end()});
+}
+
+bool Transport::Enqueue(uint32_t surface, std::vector<uint8_t> data) {
+  std::lock_guard lock(mutex_);
+  if (!writer_.joinable() || stop_ || failed_ || data.empty() ||
+      data.size() > 4096u * 4096u * 4u + 28u || queue_.size() >= 128 ||
+      buffered_ + data.size() > 96u * 1024u * 1024u) return false;
+  buffered_ += data.size();
+  queue_.push_back({surface, std::move(data)});
+  ready_.notify_one();
+  return true;
+}
+
+bool Transport::Drained() {
+  std::lock_guard lock(mutex_);
+  return buffered_ == 0;
+}
+
+void Transport::Pump() {
+  for (;;) {
+    std::unique_lock lock(mutex_);
+    ready_.wait(lock, [this] { return stop_ || !queue_.empty(); });
+    if (stop_) return;
+    auto packet = std::move(queue_.front());
+    queue_.pop_front();
+    lock.unlock();
+    uint8_t header[8];
+    for (int i = 0; i < 4; ++i) {
+      header[i] = static_cast<uint8_t>((packet.bytes.size() + 4) >> (8 * i));
+      header[i + 4] = static_cast<uint8_t>(packet.surface >> (8 * i));
+    }
+    if (!WriteAll(header, stop_) || !WriteAll(packet.bytes, stop_)) {
+      failed_ = true;
+      return;
+    }
+    lock.lock();
+    buffered_ -= packet.bytes.size();
   }
-  return WriteAll(header) && WriteAll(data);
 }
 
 bool Transport::Signal(uint32_t surface, const char* event) {

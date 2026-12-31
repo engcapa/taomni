@@ -37,7 +37,7 @@ class Session final : public std::enable_shared_from_this<Session> {
   std::set<uint32_t> closed_;
   Clock::time_point deadline_ = Clock::now() + std::chrono::seconds(10);
   uint32_t last_ = 0;
-  bool paired_ = false, stopping_ = false, orderly_ = false;
+  bool paired_ = false, stopping_ = false, orderly_ = false, acknowledged_ = false;
 };
 
 }  // namespace tao_browser
