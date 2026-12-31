@@ -2,7 +2,6 @@
 from __future__ import annotations
 
 import argparse
-import hashlib
 import json
 import os
 from pathlib import Path
@@ -11,6 +10,7 @@ import subprocess
 import tempfile
 from urllib.parse import quote
 
+from bundle_inventory import inventory, inspect_binary
 from sdk import VERSION, PINS, extract
 
 SURFACE = Path(__file__).resolve().parent
@@ -41,32 +41,6 @@ def build(source: Path, target: Path, flags: list[str], test: str | None = None)
                         "--output-on-failure", "-R", f"^{test}$"], check=True)
 
 
-def inventory(target: Path, sdk: str) -> dict[str, str]:
-    name = "taomni_cef_qa"
-    if sdk == "linux64":
-        paths = list(target.rglob(name))
-        if len(paths) != 1:
-            raise ValueError("expected one Linux surface")
-    else:
-        apps = list(target.rglob(name + ".app"))
-        if len(apps) != 1:
-            raise ValueError("expected one QA app")
-        contents = apps[0] / "Contents"
-        paths = [contents / "MacOS" / name]
-        frameworks = contents / "Frameworks"
-        paths.append(frameworks / "Chromium Embedded Framework.framework/Chromium Embedded Framework")
-        for suffix in ["", " (Alerts)", " (GPU)", " (Plugin)", " (Renderer)"]:
-            helper = name + " Helper" + suffix
-            paths.append(frameworks / (helper + ".app") / "Contents/MacOS" / helper)
-    result = {}
-    for path in paths:
-        if not path.resolve(strict=True).is_relative_to(target) or not os.access(path, os.X_OK):
-            raise ValueError("missing executable or unexpected bundle link")
-        with path.open("rb") as source:
-            result[str(path.relative_to(target))] = hashlib.file_digest(source, "sha256").hexdigest()
-    return result
-
-
 def main(sdk: str):
     if os.environ.get("GITHUB_ACTIONS") != "true":
         raise RuntimeError("hosted build only")
@@ -94,11 +68,12 @@ def main(sdk: str):
             build(SURFACE, root / "surface", [*flags, "-DUSE_SANDBOX=ON", "-DTAO_CHECK_ENGINE_LINK=ON"],
                   "surface_commands")
             library = "libtao_engine_check.so" if sdk == "linux64" else "libtao_engine_check.dylib"
-            with (root / "surface" / library).open("rb") as source:
-                record["engineLinkSha256"] = hashlib.file_digest(source, "sha256").hexdigest()
+            probe = root / "surface/link-check" / library
+            record["engineLinkSha256"] = inspect_binary(probe, sdk, library=True)
             record["completed"].extend(["tao_browser_page", "tao_engine_check"])
             record["completed"].append("surface_commands")
             record["executables"] = inventory(root / "surface", sdk)
+            record["completed"].append("native_inventory")
         record["passed"] = True
     finally:
         (output / "build.json").write_text(json.dumps(record, indent=2), encoding="utf8")

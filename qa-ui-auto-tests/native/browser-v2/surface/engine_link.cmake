@@ -25,3 +25,9 @@ else()
   target_link_libraries(tao_engine_check PRIVATE libcef_lib)
   target_link_options(tao_engine_check PRIVATE -Wl,-z,defs)
 endif()
+if(NOT WIN32)
+  # CEF redirects native libraries to the app's Release directory. Keep
+  # this probe outside the staged surface, with a deterministic location.
+  set_target_properties(tao_engine_check PROPERTIES
+    LIBRARY_OUTPUT_DIRECTORY_RELEASE "${CMAKE_CURRENT_BINARY_DIR}/link-check")
+endif()
