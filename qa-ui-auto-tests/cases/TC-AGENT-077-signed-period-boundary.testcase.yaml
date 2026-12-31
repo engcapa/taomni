@@ -73,6 +73,20 @@ steps:
     selector: '[data-testid="fleet-budget-warning"]'
     contains: 80%
 - assert_no_runtime_errors: null
+- select_option:
+    selector: '[data-testid="fleet-budget-target"]'
+    value: run
+- assert_not_visible: '[data-testid="fleet-composite-selected"]'
+- assert_not_visible: '[data-testid="fleet-budget-history"]'
+- select_option:
+    selector: '[data-testid="fleet-budget-target"]'
+    value: composite
+- wait_for: '[data-testid="fleet-composite-policy"]'
+- assert_not_visible: '[data-testid="fleet-composite-selected"]'
+- assert_disabled: '[data-testid="fleet-budget-read"]'
+- assert_not_visible: '[data-testid="fleet-budget-renew-confirm"]'
+- assert_not_visible: '[data-testid="fleet-budget-history"]'
+- assert_no_runtime_errors: null
 verification:
   review: reviewed
   requirements:
@@ -198,12 +212,41 @@ verification:
     - 38
     - 39
     - 40
+  - id: R4
+    requirement: Leaving an inherited policy and reopening the list does not carry the original account or renewal forward.
+    ui_standard: [UI-SEL-01, UI-BTN-01]
+    actions: [41, 44]
+    results: [42, 43, 45, 46, 47, 48, 49, 50]
+    checkpoints:
+    - step: 42
+      expectation: The old composite account is absent in Run mode.
+    - step: 43
+      expectation: Run mode does not inherit the old balance.
+    - step: 45
+      expectation: The policy list opens again.
+    - step: 46
+      expectation: No policy has been selected automatically.
+    - step: 47
+      expectation: The user must select an account before requesting a balance.
+    - step: 48
+      expectation: Previous renewal consent is absent.
+    - step: 49
+      expectation: No earlier period history is carried across targets.
+    - step: 50
+      expectation: No renderer or promise errors occurred.
   visual:
   - check: Verify both signed UTC periods and the manual date
     method: manual
     reason: Inspect both locales, themes and both font endpoints. Verify Tab, Space, narrow window wrapping and IME through native
       menu and WebView input separately.
   native:
+  - check: Verify composite policy page ownership, exact cursor movement and withdrawal before renewal
+    method: external
+    reason: With an isolated approved main window and real Core ledger, use at least 11 matching account policies
+      across run-specific and wildcard scopes. Compare each cursor against SQLite order including non-ASCII names.
+      Withdraw Run Tools, replace the subscription, hide the window or lock the Vault during a page read and
+      immediately before a renewal. Confirm no stale selection, balance or consent survives, and no second decision
+      is sent after an uncertain response. Verify prior receipts independently. Retain no account names or raw keys.
   - check: Signer, account and exact period continuity
     method: external
     reason: Use an authorized account with two adjacent reports on the matching primary writer. Try a missing or ambiguous report,

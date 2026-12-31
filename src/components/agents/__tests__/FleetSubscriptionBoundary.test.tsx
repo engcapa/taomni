@@ -22,7 +22,7 @@ const writes = () => invoke.mock.calls.flatMap(([cmd, arg]) =>
 beforeEach(() => {
   setLocale("en");
   fleet.setState(fleet.getInitialState(), true);
-  vault.setState(vault.getInitialState(), true);
+  vault.setState({ ...vault.getInitialState(), state: "unlocked" }, true);
   invoke.mockReset().mockImplementation(invokeOrchestration);
 });
 

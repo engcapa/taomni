@@ -13,6 +13,7 @@ import { useOrchestrationStore } from "../../stores/orchestrationStore";
 import { Button } from "../ui/Button";
 import { Modal } from "../ui/Modal";
 import { FleetIndependentPeriods, independentAccess, type IndependentDestination } from "./FleetIndependentPeriods";
+import { useCompositeOwner } from "./useCompositeOwner";
 import { FleetCompositeBudget } from "./FleetCompositeBudget";
 import { FleetDocxRead } from "./FleetDocxRead";
 import { FleetPrChecks, usePrInputs } from "./FleetPrChecks";
@@ -76,8 +77,20 @@ export function FleetRunTools({ run, task, onClose }: Props) {
   const trigger = "cron-" + runId;
   const triggerScope = "trigger:" + trigger;
   const composite = budgetTarget === "composite";
-  const allowComposite = windowLabel === "main" && run.state === "active";
-  const context = JSON.stringify([generation, runId, run.state, windowLabel, connected]);
+  const policy = useCompositeOwner(generation, runId, task.id, () => {
+    if (!composite) return;
+    setSelection(undefined);
+    setBudgetTarget("run");
+    setBudgetSnapshot(undefined);
+    setAmount("");
+    setTurn("");
+    setBudgetReset("");
+    setRenewConfirmed(false);
+    setMessage("");
+    setError("");
+  });
+  const allowComposite = policy.allowed && run.state === "active";
+  const context = JSON.stringify([generation, runId, run.state, windowLabel, connected, policy.revision]);
   const subscription = useOrchestrationStore((s) => independentAccess(s, runId));
   const bound = selection?.independent;
   const routeActive = !bound || (!locked && unlocked && bound.epoch === epoch && bound.subscription === subscription);
@@ -97,7 +110,8 @@ export function FleetRunTools({ run, task, onClose }: Props) {
   const scopeKey = composite ? selected : budgetTarget === "trigger" ? triggerScope : "run:" + runId;
   const limitNano = nanoUsd(amount);
   const turnNano = nanoUsd(turn);
-  const budgetKey = JSON.stringify([generation, runId, run.state, scopeKey, windowLabel, connected, epoch, locked]);
+  const budgetKey = JSON.stringify([generation, runId, run.state, scopeKey, windowLabel, connected, epoch, locked,
+    composite ? policy.revision : null]);
   const currentBudgetKey = useRef(budgetKey);
   currentBudgetKey.current = budgetKey;
   const observedBudget = budgetSnapshot?.key === budgetKey ? budgetSnapshot.budget : undefined;
@@ -175,7 +189,7 @@ export function FleetRunTools({ run, task, onClose }: Props) {
   const ready = !task.planOnly && run.leadAgent !== "Taomni Built-in";
   const submit = async <T,>(command: string, params: Record<string, unknown>, format: (data: T) => string,
     stillCurrent: () => boolean = () => true) => {
-    if (pending.current || !connected) return;
+    if (pending.current || !connected || (composite && command.startsWith("budget.") && !stillCurrent())) return;
     pending.current = true;
     setBusy(true);
     if (command !== "budget.status" && command !== "budget.set") {
@@ -186,8 +200,10 @@ export function FleetRunTools({ run, task, onClose }: Props) {
     setMessageScope(undefined);
     setError("");
     try {
-      const response = await orchestrationRequest<T>(command, params);
+      const reference = composite && command.startsWith("budget.") ? "budget-" + crypto.randomUUID() : undefined;
+      const response = await orchestrationRequest<T>(command, params, reference);
       if (!mounted.current || generation !== useOrchestrationStore.getState().generation || !stillCurrent()) return;
+      if (reference && response.requestId !== reference) throw new Error("Unconfirmed budget request");
       if (!response.ok || !response.result) {
         const key = response.error?.messageKey;
         if (params.historyBeforeMs !== undefined) {
@@ -231,15 +247,17 @@ export function FleetRunTools({ run, task, onClose }: Props) {
   const receipt = (id: string) => t("orchestration.receipt", { id });
   const invalidateBudget = () => { setBudgetSnapshot(undefined); setRenewConfirmed(false); };
   const choosePolicy = (key: string, independent?: IndependentDestination) => {
+    if (key && !policy.current()) return;
     setSelection({ context, key, independent });
     setAmount("");
     setTurn("");
     setBudgetReset("");
     invalidateBudget();
   };
-  const currentBudget = () => currentBudgetKey.current === budgetKey && useVaultStore.getState().securityEpoch === epoch;
+  const currentBudget = () => currentBudgetKey.current === budgetKey && useVaultStore.getState().securityEpoch === epoch
+    && (!composite || policy.current());
   const readBudget = () => {
-    if (!scopeKey || pending.current) return;
+    if (!scopeKey || pending.current || !currentBudget()) return;
     invalidateBudget();
     void submit<Budget>("budget.status", { scopeKey }, (r) => {
       if (!readableBudget(r, scopeKey)) throw new Error("Invalid budget status");
@@ -261,7 +279,7 @@ export function FleetRunTools({ run, task, onClose }: Props) {
     if (independent && (independent.subscription !== independentAccess(useOrchestrationStore.getState(), runId)
       || epoch !== useVaultStore.getState().securityEpoch || useVaultStore.getState().state !== "unlocked"
       || independent.route.endMs <= Date.now())) return;
-    if (pending.current || !canEditPeriod || !expiredBudget || renewalBlocked || !renewConfirmed
+    if (!currentBudget() || pending.current || !canEditPeriod || !expiredBudget || renewalBlocked || !renewConfirmed
       || !observedBudget || typeof oldReset !== "number" || nextReset <= Date.now()) return;
     // Hand the active ticket to budget.set before resetting the form.
     if (boundary.decision) boundary.submitted();
@@ -332,7 +350,7 @@ export function FleetRunTools({ run, task, onClose }: Props) {
           }}>{t("orchestration.independentReturn")}</Button>
         </div>}
         {composite && allowComposite && connected && !bound && <FleetCompositeBudget key={context}
-          runId={runId} selected={selected} onSelect={choosePolicy} />}
+          runId={runId} selected={selected} onSelect={choosePolicy} owned={policy.current} />}
         <label className="block">{t("orchestration.limitUsd")}
           <input className={field} data-testid="fleet-limit" inputMode="decimal" value={restrictedActive ? usd(observedBudget.limitNano) : amount} disabled={restrictedActive}
             onChange={(e) => { setAmount(e.target.value); setRenewConfirmed(false); }} />
@@ -393,7 +411,7 @@ export function FleetRunTools({ run, task, onClose }: Props) {
                 readLimit.current?.focus({ preventScroll: true });
               }}
               onOpen={(next) => {
-                if (pending.current || !currentBudget()) return;
+                if (pending.current || !currentBudget() || !policy.current()) return;
                 setMessage("");
                 setError("");
                 setBudgetTarget("composite");

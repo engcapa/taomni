@@ -564,6 +564,13 @@ verification:
     reason: Verify labels, dates, credit precision, Escape, screen readers, IME, both locales, both themes, font limits and AppKit
       behavior.
   native:
+  - check: Verify composite policy page ownership, exact cursor movement and withdrawal before renewal
+    method: external
+    reason: With an isolated approved main window and real Core ledger, use at least 11 matching account policies
+      across run-specific and wildcard scopes. Compare each cursor against SQLite order including non-ASCII names.
+      Withdraw Run Tools, replace the subscription, hide the window or lock the Vault during a page read and
+      immediately before a renewal. Confirm no stale selection, balance or consent survives, and no second decision
+      is sent after an uncertain response. Verify prior receipts independently. Retain no account names or raw keys.
   - check: Desktop receipt and independent evidence
     method: external
     reason: Use a matching private QA profile, a real scoped account, original dispatch and signed reports. Check one and multiple

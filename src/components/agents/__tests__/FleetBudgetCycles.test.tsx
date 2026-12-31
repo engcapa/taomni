@@ -1,3 +1,4 @@
+import { useVaultStore as vault } from "../../../stores/vaultStore";
 import { Profiler } from "react";
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -9,7 +10,7 @@ import { AgentsPlatformView } from "../AgentsPlatformView";
 import { FleetRunTools } from "../FleetRunTools";
 import { completeBudgetPeriod, matchingRenewal } from "../budgetPeriod";
 
-type Request = { command: string; params: Record<string, unknown> };
+type Request = { requestId?: string; command: string; params: Record<string, unknown> };
 const invoke = vi.hoisted(() => vi.fn<(cmd: string, args?: Record<string, unknown>) => Promise<unknown>>());
 vi.mock("@tauri-apps/api/core", () => ({ invoke }));
 const listener = vi.hoisted(() => vi.fn());
@@ -20,6 +21,7 @@ const scopeKey = "run:run-billing-1";
 const next = "2099-01-01T00:00";
 
 beforeEach(() => {
+  vault.setState({ ...vault.getInitialState(), state: "unlocked" }, true);
   listener.mockReset().mockResolvedValue(() => {});
   resetOrchestrationStub();
   fleet.setState(fleet.getInitialState(), true);
@@ -27,7 +29,7 @@ beforeEach(() => {
   setLocale("en");
 });
 
-afterEach(() => { cleanup(); setLocale(initialLocale); window.history.replaceState({}, "", initialUrl); });
+afterEach(() => { cleanup(); vault.setState(vault.getInitialState(), true); setLocale(initialLocale); window.history.replaceState({}, "", initialUrl); });
 
 function budgetFixture() {
   const old = Date.now() - 60_000;
@@ -169,7 +171,7 @@ describe("Fleet explicit budget period renewal", () => {
   it("rejects mismatched policy pages and clears the previous selection on navigation", async () => {
     let stale = true;
     const keys = Array.from({ length: 10 }, (_, i) => "acct:" + i + "|src:codex|env:local|run:*|reset:200");
-    await mount(async ({ params }) => ({ ok: true, result: {
+    await mount(async ({ params, requestId }) => ({ ok: true, requestId, result: {
       runId: stale ? "other" : params.compositeForRun,
       scopes: params.after ? [] : keys, more: !params.after,
     } }));

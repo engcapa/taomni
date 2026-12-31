@@ -40,7 +40,7 @@ function example(mode = "1", held = false, stale = false) {
 beforeEach(() => {
   setLocale("en");
   fleet.setState(fleet.getInitialState(), true);
-  vault.setState(vault.getInitialState(), true);
+  vault.setState({ ...vault.getInitialState(), state: "unlocked" }, true);
   invoke.mockReset().mockImplementation(invokeOrchestration);
   example();
 });

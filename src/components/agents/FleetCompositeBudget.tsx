@@ -1,34 +1,60 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useT } from "../../lib/i18n";
 import { orchestrationRequest } from "../../lib/orchestration/ipc";
+import { fields } from "../../lib/orchestration/workerOperation";
 import { Button } from "../ui/Button";
 
 type Page = { runId: string; scopes: string[]; more: boolean };
-type Props = { runId: string; selected: string; onSelect: (key: string) => void };
+type Props = { runId: string; selected: string; onSelect: (key: string) => void; owned: () => boolean };
 
-function matchesPage(page: Page | undefined, runId: string, after: string) {
-  return page?.runId === runId && typeof page.more === "boolean"
-    && Array.isArray(page.scopes) && page.scopes.length <= 10 && (!page.more || page.scopes.length === 10)
-    && new Set(page.scopes).size === page.scopes.length
-    && page.scopes.every((key) => typeof key === "string" && key !== after
-      && /^acct:[^|]+\|src:[^|]+\|env:[^|]+\|run:[^|]+\|reset:(?:\d+|none|\*)$/.test(key)
-      && [runId, "*"].includes(key.split("|")[3].slice(4)));
+// SQLite's BINARY comparison on this UTF-8 database differs from JS
+// string ordering for supplementary characters.
+function later(previous: string, next: string) {
+  const encoder = new TextEncoder();
+  const a = encoder.encode(previous);
+  const b = encoder.encode(next);
+  for (let i = 0; i < Math.min(a.length, b.length); i++) {
+    if (a[i] !== b[i]) return a[i] < b[i];
+  }
+  return a.length < b.length;
 }
 
-export function FleetCompositeBudget({ runId, selected, onSelect }: Props) {
+function matchesPage(page: Page | undefined, runId: string, after: string) {
+  if (!page || !fields(page, 3) || page.runId !== runId || typeof page.more !== "boolean"
+    || !Array.isArray(page.scopes) || page.scopes.length > 10 || (page.more && page.scopes.length !== 10)) return false;
+  let prior = after;
+  for (const key of page.scopes) {
+    if (typeof key !== "string" || /[\p{Cc}\p{Cs}\p{Bidi_Control}]/u.test(key)) return false;
+    const match = /^acct:[^|]+\|src:[^|]+\|env:[^|]+\|run:([^|]+)\|reset:(\d+|none|\*)$/.exec(key);
+    if (!match || (match[1] !== runId && match[1] !== "*") || !later(prior, key)) return false;
+    if (match[2] !== "*" && match[2] !== "none"
+      && (match[2].length > 19 || BigInt(match[2]) > 9_223_372_036_854_775_807n)) return false;
+    prior = key;
+  }
+  return true;
+}
+
+export function FleetCompositeBudget({ runId, selected, onSelect, owned }: Props) {
   const t = useT();
   const [cursors, setCursors] = useState<string[]>([""]);
   const [page, setPage] = useState<Page | null>();
+  const version = useRef(0);
+  const current = version.current;
   const after = cursors[cursors.length - 1];
   useEffect(() => {
+    if (!owned()) return;
     let live = true;
-    void orchestrationRequest<Page>("budget.status", { compositeForRun: runId, ...(after ? { after } : {}) })
-      .then(({ ok, result }) => {
-        if (live) setPage(ok && matchesPage(result, runId, after) ? result : null);
-      }).catch(() => { if (live) setPage(null); });
+    const requestId = "composite-" + crypto.randomUUID();
+    const valid = () => live && current === version.current && owned();
+    void orchestrationRequest<Page>("budget.status", { compositeForRun: runId, ...(after ? { after } : {}) }, requestId)
+      .then(({ ok, result, requestId: reply }) => {
+        if (valid()) setPage(ok && reply === requestId && matchesPage(result, runId, after) ? result : null);
+      }).catch(() => { if (valid()) setPage(null); });
     return () => { live = false; };
-  }, [runId, after, cursors]);
+  }, [runId, after, cursors, current, owned]);
   const navigate = (destination: string[]) => {
+    if (!owned() || current !== version.current) return;
+    version.current++;
     onSelect("");
     setPage(undefined);
     setCursors(destination);
@@ -42,7 +68,10 @@ export function FleetCompositeBudget({ runId, selected, onSelect }: Props) {
     </>}
     {page && <label className="block">{t("orchestration.compositePolicy")}
       <select className="taomni-input w-full" data-testid="fleet-composite-policy" value={selected}
-        disabled={!page.scopes.length} onChange={(e) => onSelect(e.target.value)}>
+        disabled={!page.scopes.length} onChange={(e) => {
+          const next = e.target.value;
+          if (owned() && current === version.current && (!next || page.scopes.includes(next))) onSelect(next);
+        }}>
         <option value="">{t(page.scopes.length ? "orchestration.compositeChoose" : "orchestration.compositeEmpty")}</option>
         {page.scopes.map((key) => <option key={key} value={key}>{key}</option>)}
       </select>
