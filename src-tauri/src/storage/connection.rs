@@ -91,7 +91,7 @@ impl Authorization for SharedAuthorization {
         ctx: &Context,
     ) -> taomni_storage::Result<Zeroizing<String>> {
         ctx.check()?;
-        auth::connection_token(
+        let bearer = auth::connection_token(
             &self.app,
             &self.connection,
             &self.client,
@@ -110,7 +110,17 @@ impl Authorization for SharedAuthorization {
             } else {
                 Error::Authorization
             }
-        })
+        })?;
+        #[cfg(debug_assertions)]
+        if self.connection.app_id == "cli_qa_fixture"
+            && !matches!(
+                bearer.as_str(),
+                "synthetic-qa-access" | "synthetic-qa-fresh"
+            )
+        {
+            return Err(Error::Authorization);
+        }
+        Ok(bearer)
     }
 }
 
@@ -131,10 +141,26 @@ pub(super) async fn drive(
             .map_err(|_| "AUTH_REQUIRED")?
             .to_string(),
     );
-    Feishu::new(client, Arc::new(auth), folder.into(), &work)
+    let provider = Feishu::new(client, Arc::new(auth), folder.into(), &work)
         .await
-        .map(Arc::new)
-        .map_err(|e| e.to_string())
+        .map_err(|e| e.to_string())?;
+    // The backup fixture validates the QA-only application ID, profile and
+    // explicit IPv4 loopback address. Only its synthetic grant can use it.
+    #[cfg(debug_assertions)]
+    if conn.app_id == "cli_qa_fixture" {
+        let fixture = crate::backup::qa::fixture(app)?
+            .filter(|fixture| fixture.connection_id == conn.id)
+            .ok_or("PERMISSION")?;
+        let port = reqwest::Url::parse(&fixture.endpoint)
+            .ok()
+            .and_then(|url| url.port())
+            .ok_or("PERMISSION")?;
+        return provider
+            .with_qa_loopback(port)
+            .map(Arc::new)
+            .map_err(|e| e.to_string());
+    }
+    Ok(Arc::new(provider))
 }
 
 pub(super) async fn objects(

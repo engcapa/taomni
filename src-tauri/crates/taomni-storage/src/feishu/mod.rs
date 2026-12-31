@@ -108,6 +108,17 @@ impl Feishu {
         })
     }
 
+    /// Debug-only bridge for the isolated desktop QA profile. No hostname,
+    /// path, external domain or raw endpoint can be selected by a renderer.
+    #[cfg(debug_assertions)]
+    pub fn with_qa_loopback(mut self, port: u16) -> Result<Self> {
+        if port == 0 {
+            return Err(Error::Invalid);
+        }
+        self.base = format!("http://127.0.0.1:{port}/drive/v1");
+        Ok(self)
+    }
+
     fn state_path(&self, kind: &str, key: &str) -> PathBuf {
         let binding = format!("{}:{kind}:{key}", self.root);
         self.work.join(hex::encode(
