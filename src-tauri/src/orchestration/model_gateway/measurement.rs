@@ -1,6 +1,8 @@
 //! Observe the upstream response before it reaches the CLI. Never feed
 //! these numbers into the log scanner or the signed settlement ledger.
 //! Only numeric counters and a provider-scoped identity digest survive.
+mod messages;
+
 use super::{Result, contract::digest, denied, review::Challenge};
 use crate::orchestration::store::OrchestrationStore;
 use rusqlite::params;
@@ -28,6 +30,8 @@ struct Detail {
     cache_write_tokens_details: Option<WriteDetails>,
     cached_tokens: Option<u32>,
     reasoning_tokens: Option<u32>,
+    #[serde(default, deserialize_with = "provided")]
+    thinking_tokens: Option<u32>,
 }
 
 #[derive(Clone, Copy, Debug, Deserialize, PartialEq, Eq)]
@@ -62,7 +66,9 @@ struct Report {
     cache_creation: Option<Creation>,
     total_tokens: Option<u32>,
     input_tokens_details: Option<Detail>,
-    output_tokens_details: Option<Detail>,
+    output_tokens_details: Option<Box<serde_json::value::RawValue>>,
+    service_tier: Option<messages::Tier>,
+    speed: Option<messages::Speed>,
 }
 
 #[derive(Deserialize)]
@@ -95,6 +101,8 @@ pub(super) struct Reading {
     counts: Option<Counts>,
     writes: Option<WriteDetails>,
     creation: Option<Creation>,
+    tier: Option<messages::Tier>,
+    speed: Option<messages::Speed>,
 }
 
 fn response(provider: &str, id: &str) -> Result<String> {
@@ -116,9 +124,13 @@ impl Reading {
 
     fn messages(msg: Message) -> Result<Self> {
         let creation = msg.usage.as_ref().and_then(|report| report.cache_creation);
+        let tier = msg.usage.as_ref().and_then(|r| r.service_tier);
+        let speed = msg.usage.as_ref().and_then(|r| r.speed);
         let counts = msg.usage.map(Report::messages).transpose()?;
         Ok(Self {
             creation,
+            tier,
+            speed,
             provider: "claude-code",
             response: response("claude-code", &msg.id)?,
             counts,
@@ -129,6 +141,8 @@ impl Reading {
     pub(super) fn gemini(id: &str, counts: Counts) -> Result<Self> {
         Ok(Self {
             creation: None,
+            tier: None,
+            speed: None,
             provider: "google-gemini",
             response: response("google-gemini", id)?,
             counts: Some(counts),
@@ -144,6 +158,8 @@ impl Reading {
         let counts = msg.usage.map(Report::responses).transpose()?;
         Ok(Self {
             creation: None,
+            tier: None,
+            speed: None,
             provider: "codex",
             response: response("codex", &msg.id)?,
             counts,
@@ -183,41 +199,24 @@ pub(super) fn responses_usage(raw: &str, max_output: u64) -> Result<Value> {
 }
 
 impl Report {
-    fn messages(self) -> Result<Counts> {
-        if let Some(detail) = self.cache_creation {
-            detail.check(self.cache_creation_input_tokens, None)?;
-        }
-        if self.input_tokens_details.is_some()
-            || self.output_tokens_details.is_some()
-            || self.total_tokens.is_some()
-        {
-            return Err(denied());
-        }
-        let input = self
-            .input_tokens
-            .ok_or_else(denied)?
-            .checked_add(self.cache_read_input_tokens.unwrap_or(0))
-            .and_then(|n| n.checked_add(self.cache_creation_input_tokens.unwrap_or(0)))
-            .ok_or_else(denied)?;
-        Ok(Counts {
-            input,
-            output: self.output_tokens.ok_or_else(denied)?,
-            cache_read: self.cache_read_input_tokens,
-            cache_write: self.cache_creation_input_tokens,
-            reasoning: None,
-        })
-    }
-
     fn responses(self) -> Result<Counts> {
         let input = self.input_tokens.ok_or_else(denied)?;
         let output = self.output_tokens.ok_or_else(denied)?;
         let i = self.input_tokens_details.unwrap_or_default();
-        let o = self.output_tokens_details.unwrap_or_default();
+        let o: Detail = self
+            .output_tokens_details
+            .map(|raw| serde_json::from_str(raw.get()).map_err(|_| denied()))
+            .transpose()?
+            .unwrap_or_default();
         // Cache hits and reasoning are subsets of the reported totals.
         if self.total_tokens.ok_or_else(denied)? != input.checked_add(output).ok_or_else(denied)?
             || self.cache_read_input_tokens.is_some()
             || self.cache_creation_input_tokens.is_some()
             || self.cache_creation.is_some()
+            || self.service_tier.is_some()
+            || self.speed.is_some()
+            || i.thinking_tokens.is_some()
+            || o.thinking_tokens.is_some()
             || i.reasoning_tokens.is_some()
             || o.cached_tokens.is_some()
             || o.cache_write_tokens.is_some()
@@ -248,6 +247,7 @@ impl Report {
 pub(super) struct Capture {
     start: Option<Message>,
     last_creation: Option<Creation>,
+    last_thinking: Option<u32>,
     final_output: bool,
     completed: Option<Reading>,
 }
@@ -288,6 +288,12 @@ impl Capture {
                     detail.check(usage.cache_creation_input_tokens, None)?;
                     self.last_creation = Some(detail);
                 }
+                self.last_thinking = message
+                    .usage
+                    .as_ref()
+                    .map(Report::thinking)
+                    .transpose()?
+                    .flatten();
                 self.start = Some(message);
             }
             "message_delta" if frame.message.is_none() && frame.response.is_none() => {
@@ -295,35 +301,13 @@ impl Capture {
                 let Some(change) = frame.usage else {
                     return Ok(());
                 };
-                if change.input_tokens_details.is_some()
-                    || change.output_tokens_details.is_some()
-                    || change.total_tokens.is_some()
-                {
-                    return Err(denied());
-                }
-                let report = msg.usage.get_or_insert_default();
-                cumulative(&mut report.input_tokens, change.input_tokens)?;
-                cumulative(
-                    &mut report.cache_read_input_tokens,
-                    change.cache_read_input_tokens,
+                let final_output = change.output_tokens.is_some();
+                msg.usage.get_or_insert_default().advance(
+                    change,
+                    &mut self.last_creation,
+                    &mut self.last_thinking,
                 )?;
-                if let Some(detail) = change.cache_creation {
-                    detail.check(change.cache_creation_input_tokens, self.last_creation)?;
-                    self.last_creation = Some(detail);
-                    report.cache_creation = Some(detail);
-                } else if change.cache_creation_input_tokens.is_some()
-                    && change.cache_creation_input_tokens != report.cache_creation_input_tokens
-                {
-                    // A larger cumulative total cannot inherit an earlier
-                    // breakdown. Keep the last sample only as a lower bound.
-                    report.cache_creation = None;
-                }
-                cumulative(
-                    &mut report.cache_creation_input_tokens,
-                    change.cache_creation_input_tokens,
-                )?;
-                cumulative(&mut report.output_tokens, change.output_tokens)?;
-                self.final_output |= change.output_tokens.is_some();
+                self.final_output |= final_output;
             }
             "response.completed"
                 if self.completed.is_none() && frame.message.is_none() && frame.usage.is_none() =>
@@ -414,17 +398,21 @@ impl Binding {
                 "INSERT INTO model_response_usage(operation_id,dispatch_id,epoch,profile_generation,
                     provider,response_ref,input_tokens,output_tokens,cache_read,reasoning,
                     cache_write,claude_writes_5m,claude_writes_1h,
-                    codex_writes,codex_writes_30m,codex_writes_12h)
-                 VALUES(?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13,?14,?15,?16)",
+                    codex_writes,codex_writes_30m,codex_writes_12h,
+                    claude_thinking,claude_service_tier,claude_speed)
+                 VALUES(?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13,?14,?15,?16,?17,?18,?19)",
                 params![
                     operation, self.dispatch, self.epoch, store.generation(), self.provider, value.response,
-                    input, output, read, reasoning,
+                    input, output, read, reasoning.filter(|_| self.provider == "codex"),
                     write.filter(|_| self.provider == "claude-code"),
                     value.creation.map(|v| v.ephemeral_5m_input_tokens),
                     value.creation.map(|v| v.ephemeral_1h_input_tokens),
                     write.filter(|_| self.provider == "codex"),
                     value.writes.map(|v| v.ttl_30m_tokens),
-                    value.writes.map(|v| v.ttl_12h_tokens)
+                    value.writes.map(|v| v.ttl_12h_tokens),
+                    reasoning.filter(|_| self.provider == "claude-code"),
+                    value.tier.map(|tier| tier as u8),
+                    value.speed.map(|speed| speed as u8)
                 ],
             ),
             "google-gemini" => store.conn.execute(

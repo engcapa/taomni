@@ -4,6 +4,8 @@
 mod limited_cycle;
 #[path = "messages_cache.rs"]
 mod messages_cache;
+#[path = "messages_profile.rs"]
+mod messages_profile;
 #[path = "responses_cache.rs"]
 mod responses_cache;
 #[path = "usage_cache_basis.rs"]
@@ -41,6 +43,9 @@ pub(super) fn migrate(conn: &Connection, version: i32) -> Result<(), String> {
     }
     if version < 37 {
         usage_cache_basis::migrate(conn)?;
+    }
+    if version < 38 {
+        messages_profile::migrate(conn)?;
     }
     Ok(())
 }

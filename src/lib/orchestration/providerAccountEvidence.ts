@@ -12,6 +12,15 @@ type Invoice = {
   budgetNano: string;
 };
 
+type MessagesProfile = {
+  thinkingReports: number;
+  standardTier: number;
+  priorityTier: number;
+  batchTier: number;
+  standardSpeed: number;
+  fastSpeed: number;
+};
+
 type GatewayUsage = {
   requests: number;
   measured: number;
@@ -19,6 +28,7 @@ type GatewayUsage = {
   outputTokens: number | null;
   cacheRead: number | null;
   cacheWrite: number | null;
+  messagesProfile?: MessagesProfile;
   messagesCache?: { ttl5mTokens: number; ttl1hTokens: number };
   responsesCache?: { tokens: number; ttl30mTokens: number | null; ttl12hTokens: number | null };
   reasoning: number | null;
@@ -67,13 +77,27 @@ function charge(bill: Invoice, row: AccountTurn) {
     && (row.status !== "settled" || bill.budgetNano === row.settledNano);
 }
 
+function validProfile(value: GatewayUsage) {
+  const profile = value.messagesProfile;
+  if (!profile || !fields(profile, 6)) return false;
+  const { thinkingReports, standardTier, priorityTier, batchTier, standardSpeed, fastSpeed } = profile;
+  if (![thinkingReports, standardTier, priorityTier, batchTier, standardSpeed, fastSpeed].every(count)) return false;
+  const tiers = standardTier + priorityTier + batchTier;
+  const speeds = standardSpeed + fastSpeed;
+  return thinkingReports <= value.measured && tiers <= value.measured && speeds <= value.measured
+    && thinkingReports + tiers + speeds > 0
+    && ((value.reasoning !== null) === (thinkingReports === value.requests));
+}
+
 function validUsage(value: GatewayUsage, provider: Provider) {
   if (!value) return false;
+  const profiled = Object.hasOwn(value, "messagesProfile");
   const created = Object.hasOwn(value, "messagesCache");
   const written = Object.hasOwn(value, "responsesCache");
   if (created && (provider !== "claude-code" || value.measured !== value.requests || value.cacheWrite === null)) return false;
   if (written && (provider !== "codex" || value.measured !== value.requests || value.cacheWrite !== null)) return false;
-  if (!fields(value, created || written ? 8 : 7) || !count(value.requests) || value.requests < 1 || value.requests > 16
+  if (profiled && (provider !== "claude-code" || !validProfile(value))) return false;
+  if (!fields(value, (created || written ? 8 : 7) + Number(profiled)) || !count(value.requests) || value.requests < 1 || value.requests > 16
     || !count(value.measured) || value.measured > value.requests) return false;
   const { requests, measured, inputTokens: input, outputTokens: output, cacheRead, cacheWrite, reasoning } = value;
   if (provider === "google-gemini" && (requests !== 1 || measured !== 1)) return false;
@@ -87,7 +111,8 @@ function validUsage(value: GatewayUsage, provider: Provider) {
       && cacheWrite === null && (reasoning === null || within(reasoning, output - 1));
   }
   if (provider === "claude-code") {
-    if (reasoning !== null || (cacheWrite !== null && !within(cacheWrite, input - (cacheRead ?? 0)))) return false;
+    if (reasoning !== null && (!profiled || !within(reasoning, output))) return false;
+    if (cacheWrite !== null && !within(cacheWrite, input - (cacheRead ?? 0))) return false;
     if (!created) return true;
     const split = value.messagesCache;
     return !!split && fields(split, 2) && cacheWrite !== null && within(split.ttl5mTokens, cacheWrite)

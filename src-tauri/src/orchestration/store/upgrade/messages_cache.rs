@@ -14,9 +14,19 @@ const COLUMNS: [(&str, &str); 2] = [
 ];
 
 pub(super) fn migrate(conn: &Connection) -> Result<(), String> {
+    extend_responses(conn, 36, &COLUMNS)
+}
+
+/// The only callers supply static Messages measurement columns. Every
+/// schema version must commit independently with the original guards.
+pub(super) fn extend_responses(
+    conn: &Connection,
+    version: i32,
+    columns: &[(&'static str, &'static str)],
+) -> Result<(), String> {
     let tx = conn.unchecked_transaction().map_err(|e| e.to_string())?;
-    super::responses_cache::verify_immutable(&tx, 36)?;
-    for (name, column) in COLUMNS {
+    super::responses_cache::verify_immutable(&tx, version)?;
+    for &(name, column) in columns {
         super::super::ensure_column(
             &tx,
             "model_response_usage",
@@ -33,21 +43,25 @@ pub(super) fn migrate(conn: &Connection) -> Result<(), String> {
             [],
             |r| r.get(0),
         )
-        .map_err(|e| format!("schema v36 response table: {e}"))?;
+        .map_err(|e| format!("schema v{version} response table: {e}"))?;
     // Replaying a schema upgrade over a later, empty fixture must be
-    // idempotent. A v35 database could not already contain these values.
+    // idempotent. An earlier database cannot contain these observations.
+    let populated = columns
+        .iter()
+        .map(|(name, _)| format!("{name} IS NOT NULL"))
+        .collect::<Vec<_>>()
+        .join(" OR ");
     let prefilled: bool = tx
         .query_row(
-            "SELECT EXISTS(SELECT 1 FROM model_response_usage WHERE
-         claude_writes_5m IS NOT NULL OR claude_writes_1h IS NOT NULL)",
+            &format!("SELECT EXISTS(SELECT 1 FROM model_response_usage WHERE {populated})"),
             [],
             |r| r.get(0),
         )
-        .map_err(|e| format!("schema v36 response evidence: {e}"))?;
-    if prefilled || !COLUMNS.iter().all(|(_, sql)| ddl.contains(sql)) {
-        return Err("schema v36 incompatible Messages cache evidence".into());
+        .map_err(|e| format!("schema v{version} response evidence: {e}"))?;
+    if prefilled || !columns.iter().all(|(_, sql)| ddl.contains(sql)) {
+        return Err(format!("schema v{version} incompatible Messages evidence"));
     }
-    tx.pragma_update(None, "user_version", 36)
+    tx.pragma_update(None, "user_version", version)
         .map_err(|e| e.to_string())?;
     tx.commit().map_err(|e| e.to_string())
 }

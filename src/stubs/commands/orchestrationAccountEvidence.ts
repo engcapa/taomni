@@ -48,6 +48,15 @@ export function accountEvidenceFixture(request: Record<string, unknown>, sample:
       requests: 2, measured: 2, inputTokens: 83, outputTokens: 11, cacheRead: usage === "invalid" ? 84 : 60,
       cacheWrite: claude ? 12 : null, reasoning: claude ? null : 4,
     };
+    const profile = query.get("messagesProfile");
+    if (claude && (profile === "mixed" || profile === "partial" || profile === "invalid")) {
+      const partial = profile === "partial";
+      items[0].gatewayUsage.reasoning = partial ? null : 4;
+      items[0].gatewayUsage.messagesProfile = {
+        thinkingReports: partial ? 1 : 2, standardTier: partial ? 0 : 1, priorityTier: 1,
+        batchTier: profile === "invalid" ? 1 : 0, standardSpeed: partial ? 0 : 1, fastSpeed: 1,
+      };
+    }
     const creation = query.get("messagesCache");
     if (claude && (creation === "split" || creation === "invalid")) {
       items[0].gatewayUsage.messagesCache = { ttl5mTokens: 8, ttl1hTokens: creation === "split" ? 4 : 5 };

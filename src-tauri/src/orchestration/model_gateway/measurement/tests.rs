@@ -324,3 +324,113 @@ fn r1221_claude_invalid_mixed_or_rolled_back_splits_cannot_replace_a_valid_sampl
     }
     assert!(codex(json!({"input_tokens":10,"output_tokens":4,"total_tokens":14,"cache_creation":creation(1,2)})).is_err());
 }
+
+#[test]
+fn r1331_messages_thinking_is_already_inclusive_in_output_and_not_an_added_charge() {
+    for n in [0, 1, 11] {
+        let response = json!({"id":"m1","usage":{"input_tokens":10,"output_tokens":11,
+            "service_tier":"priority","speed":"fast","output_tokens_details":{"thinking_tokens":n}}});
+        let reading = Reading::single(response.to_string().as_bytes()).unwrap();
+        let counts = reading.counts.unwrap();
+        assert_eq!(
+            (counts.input, counts.output, counts.reasoning),
+            (10, 11, Some(n))
+        );
+    }
+}
+
+#[test]
+fn r1331_only_the_issued_messages_tier_speed_and_checked_thinking_details_survive() {
+    for (tier, code) in [("standard", 1), ("priority", 2), ("batch", 3)] {
+        for (speed, mode) in [("standard", 1), ("fast", 2)] {
+            let usage = json!({"input_tokens":25,"output_tokens":3,"service_tier":tier,"speed":speed,
+                "output_tokens_details":{"thinking_tokens":1}});
+            let start = json!({"type":"message_start","message":{"id":"m1","usage":usage}});
+            let mut c = Capture::default();
+            c.observe("message_start", &start.to_string()).unwrap();
+            delta(
+                &mut c,
+                json!({"output_tokens":8,"output_tokens_details":{"thinking_tokens":4}}),
+            )
+            .unwrap();
+            let r = c.finish().unwrap();
+            assert_eq!(r.tier.unwrap() as u8, code);
+            assert_eq!(r.speed.unwrap() as u8, mode);
+            assert_eq!(r.counts.unwrap().reasoning, Some(4));
+        }
+    }
+    let r = Reading::single(
+        br#"{"id":"m1","usage":{"input_tokens":3,"output_tokens":2,
+        "service_tier":null,"speed":null,"output_tokens_details":null}}"#,
+    )
+    .unwrap();
+    assert!(r.tier.is_none() && r.speed.is_none());
+    assert_eq!(r.counts.unwrap().reasoning, None);
+}
+
+#[test]
+fn r1331_output_growth_drops_incomplete_thinking_details_but_keeps_the_prior_lower_bound() {
+    for (n, expected) in [(7, Some(5)), (8, None)] {
+        let mut c = claude();
+        delta(
+            &mut c,
+            json!({"output_tokens":7,"output_tokens_details":{"thinking_tokens":5}}),
+        )
+        .unwrap();
+        delta(&mut c, json!({"output_tokens":n})).unwrap();
+        assert_eq!(c.finish().unwrap().counts.unwrap().reasoning, expected);
+    }
+    let mut c = claude();
+    delta(
+        &mut c,
+        json!({"output_tokens":7,"output_tokens_details":{"thinking_tokens":5}}),
+    )
+    .unwrap();
+    delta(&mut c, json!({"output_tokens":8})).unwrap();
+    assert!(
+        delta(
+            &mut c,
+            json!({"output_tokens":9,"output_tokens_details":{"thinking_tokens":4}})
+        )
+        .is_err()
+    );
+    let mut c = Capture::default();
+    c.observe("message_start",r#"{"type":"message_start","message":{"id":"m1","usage":{"input_tokens":2,"output_tokens":1,"speed":"fast","service_tier":"priority","output_tokens_details":{"thinking_tokens":1}}}}"#).unwrap();
+    let r = c.finish().unwrap();
+    assert!(r.counts.is_none() && r.speed.is_none() && r.tier.is_none());
+}
+
+#[test]
+fn r1331_messages_reject_wrong_provider_details_duplicate_counters_and_delta_reclassification() {
+    for bad in [
+        r#""service_tier":"auto""#,
+        r#""service_tier":"batch","service_tier":"priority""#,
+        r#""speed":"flex""#,
+        r#""speed":"standard","speed":"fast""#,
+        r#""output_tokens_details":{"thinking_tokens":3,"thinking_tokens":4}"#,
+        r#""output_tokens_details":{"thinking_tokens":2,"reasoning_tokens":1}"#,
+        r#""output_tokens_details":{"thinking_tokens":9}"#,
+        r#""output_tokens_details":{"thinking_tokens":-1}"#,
+        r#""output_tokens_details":{"thinking_tokens":null}"#,
+        r#""output_tokens_details":{"thinking_tokens":3.5}"#,
+        r#""output_tokens_details":{}"#,
+    ] {
+        let bytes =
+            format!(r#"{{"id":"m1","usage":{{"input_tokens":25,"output_tokens":8,{bad}}}}}"#);
+        assert!(Reading::single(bytes.as_bytes()).is_err(), "{bad}");
+    }
+    for change in [
+        json!({"service_tier":"priority"}),
+        json!({"speed":"fast"}),
+        json!({"output_tokens_details":{"thinking_tokens":0}}),
+    ] {
+        assert!(delta(&mut claude(), change).is_err());
+    }
+    for key in ["input_tokens_details", "output_tokens_details"] {
+        assert!(
+            codex(json!({"input_tokens":4,"output_tokens":2,"total_tokens":6,
+            (key):{"thinking_tokens":1}}))
+            .is_err()
+        );
+    }
+}

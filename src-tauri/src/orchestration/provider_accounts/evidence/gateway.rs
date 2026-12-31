@@ -28,6 +28,43 @@ impl Total {
     }
 }
 
+// Count each provider declaration independently. A missing tier must not
+// be counted as standard, and a partial reasoning sum is never disclosed.
+#[derive(Default)]
+struct MessagesProfile {
+    thinking: u32,
+    tier: [u32; 3],
+    speed: [u32; 2],
+}
+
+impl MessagesProfile {
+    fn add(&mut self, thinking: Option<u32>, tier: Option<u32>, speed: Option<u32>) -> Result<()> {
+        if thinking.is_some() {
+            self.thinking += 1;
+        }
+        for (counts, code) in [
+            (self.tier.as_mut_slice(), tier),
+            (self.speed.as_mut_slice(), speed),
+        ] {
+            if let Some(code) = code {
+                let idx = code.checked_sub(1).ok_or_else(invalid)?;
+                *counts.get_mut(idx as usize).ok_or_else(invalid)? += 1;
+            }
+        }
+        Ok(())
+    }
+
+    fn project(self, result: &mut Value) {
+        if self.thinking != 0 || self.tier != [0; 3] || self.speed != [0; 2] {
+            result["messagesProfile"] = json!({
+                "thinkingReports": self.thinking,
+                "standardTier": self.tier[0], "priorityTier": self.tier[1], "batchTier": self.tier[2],
+                "standardSpeed": self.speed[0], "fastSpeed": self.speed[1],
+            });
+        }
+    }
+}
+
 pub(super) fn read(
     s: &OrchestrationStore,
     key: &Key,
@@ -44,7 +81,8 @@ pub(super) fn read(
                AND d.task_id=e.task_id AND d.environment_id='local' AND p.verified_at_ms BETWEEN 0 AND e.created_at
                AND length(m.response_ref)=64 AND m.response_ref NOT GLOB '*[^0-9a-f]*'
                AND (m.provider='google-gemini' OR cm.operation_id IS NOT NULL),0),
-           cm.codex_writes, cm.codex_writes_30m, cm.codex_writes_12h, cm.claude_writes_5m, cm.claude_writes_1h
+           cm.codex_writes, cm.codex_writes_30m, cm.codex_writes_12h, cm.claude_writes_5m, cm.claude_writes_1h,
+           cm.claude_thinking, cm.claude_service_tier, cm.claude_speed
          FROM all_model_response_usage m LEFT JOIN model_response_usage cm
             ON cm.operation_id=m.operation_id AND cm.provider=m.provider AND cm.seq=m.seq
          LEFT JOIN effects e ON e.operation_id=m.operation_id
@@ -71,6 +109,7 @@ pub(super) fn read(
     let mut long = Total::default();
     let mut five_minutes = Total::default();
     let mut one_hour = Total::default();
+    let mut profile = MessagesProfile::default();
     let mut requests = 0;
     while let Some(row) = results.next().map_err(|_| invalid())? {
         if requests >= 16 || !row.get::<_, bool>(5).map_err(|_| invalid())? {
@@ -81,7 +120,11 @@ pub(super) fn read(
         let (i, o, read, write, reason) = (field(0)?, field(1)?, field(2)?, field(3)?, field(4)?);
         let (new, minutes, hours) = (field(6)?, field(7)?, field(8)?);
         let (five, hour) = (field(9)?, field(10)?);
-        if five.is_some() != hour.is_some()
+        let (thinking, tier, speed) = (field(11)?, field(12)?, field(13)?);
+        if thinking > o
+            || ((thinking.is_some() || tier.is_some() || speed.is_some())
+                && (identity.provider != "claude-code" || i.is_none()))
+            || five.is_some() != hour.is_some()
             || five.zip(hour).is_some_and(|(a, b)| {
                 identity.provider != "claude-code" || write.is_none() || a.checked_add(b) != write
             })
@@ -110,7 +153,8 @@ pub(super) fn read(
         output.add(o);
         cache_read.add(read);
         cache_write.add(write);
-        reasoning.add(reason);
+        reasoning.add(reason.or(thinking));
+        profile.add(thinking, tier, speed)?;
         writes.add(new);
         short.add(minutes);
         long.add(hours);
@@ -136,5 +180,6 @@ pub(super) fn read(
     {
         evidence["messagesCache"] = json!({"ttl5mTokens":five, "ttl1hTokens":hour});
     }
+    profile.project(&mut evidence);
     Ok(Some(evidence))
 }

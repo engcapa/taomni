@@ -19089,6 +19089,10 @@ controls:
   selector: '[data-testid="fleet-login-select"]'
   kind: interactive
   optional: true
+- id: fleet-login-message-profile
+  selector: '[data-testid="fleet-login-message-profile"]'
+  kind: display
+  optional: true
 - id: fleet-login-message-cache
   selector: '[data-testid="fleet-login-message-cache"]'
   kind: display
@@ -25657,6 +25661,8 @@ R217–R220 `TC-AGENT-013`、`TC-AGENT-036` 分别登记私有快照替换、中
 R190–R193 `TC-AGENT-013` 关联实际驻留续租和更换登录的配套 CLI 用例。`TC-AGENT-050`、`TC-AGENT-051`、`TC-AGENT-061` 分别要求独立核对双受众、原审批期限和终端撤权。
 
 R815 的 TC-AGENT-035 R12 要求暂停归档来源的计划后首次读取即显示原限额、已付、预留与未知金额。
+
+R1331–R1335 的 TC-AGENT-297 核对 Claude 请求档位与推理速度，确认推理词元已包含在输出中。缺少一项时拒绝展示部分推理总数，切换提供方清空，异常记录整页拒绝。真实上游、升级和重启另验。
 
 R1326–R1330 的 TC-AGENT-296 和 TC-AGENT-MODULE-01 覆盖主窗本人检查并启用已签名且明确停用的 TaOffice Image 0.2.4 或 PDF 0.3.46。逐项显示身份、权限、版本、归档摘要和有效期，检查取消、换包、拒绝及回执丢失后的单独读回。浏览器仅用合成样例。原生专例在隔离 QA 配置离线安装同版签名 PDF，经设置明确停用后在 Fleet 核准启用，再回到模块商店核验并停用。Image 与 PDF 的签名、替换、重启和持久性需另取托管证据。
 

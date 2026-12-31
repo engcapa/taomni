@@ -453,3 +453,68 @@ it("R1221 rejects partial, unbalanced and foreign cache-creation evidence before
   await ready("evidence-error");
   expect(absent("evidence-list")).toBeNull();
 });
+
+it("R1331 shows independent tier and speed counts without adding thinking to billed output", async () => {
+  await open("account-limits", "1&responseUsage=1&messagesCache=split&messagesProfile=mixed");
+  click("evidence-active");
+  const info = await ready("message-profile");
+  expect(info).toHaveTextContent("Standard 1 · Priority 1 · Batch 0 · Unknown 0");
+  expect(info).toHaveTextContent("Standard 1 · Fast 1 · Unknown 0");
+  expect(item("message-cache")).toHaveTextContent("5 minutes 8 · 1 hour 4");
+  expect(item("evidence-list")).toHaveTextContent("Output tokens · 11");
+  expect(item("evidence-list")).toHaveTextContent("Output includes 4 reasoning tokens.");
+  expect(item("evidence-list")).toHaveTextContent("Signed settlement USD 0.125");
+  act(() => setLocale("zh-CN"));
+  expect(info).toHaveTextContent("优先 1 · 批量 0 · 未知 0");
+  expect(info).toHaveTextContent("快速 1 · 未知 0");
+  expect(item("evidence-list")).toHaveTextContent("输出含推理词元 4 个。");
+  act(() => vault.setState({ state: "locked" }));
+  await waitFor(() => expect(absent("message-profile")).toBeNull());
+  expect(absent("evidence-list")).toBeNull();
+});
+
+it("R1331 keeps missing speed, tier and thinking reports independent from known response totals", async () => {
+  await open("account-limits", "1&responseUsage=1&messagesProfile=partial");
+  click("evidence-active");
+  const info = await ready("message-profile");
+  expect(info).toHaveTextContent("Standard 0 · Priority 1 · Batch 0 · Unknown 1");
+  expect(info).toHaveTextContent("Standard 0 · Fast 1 · Unknown 1");
+  expect(info).toHaveTextContent("Thinking tokens were reported for 1 of 2 requests.");
+  expect(item("evidence-list")).not.toHaveTextContent("Output includes");
+  expect(item("evidence-list")).toHaveTextContent("Output tokens · 11");
+  fireEvent.change(item("provider"), { target: { value: "codex" } });
+  await waitFor(() => expect(absent("message-profile")).toBeNull());
+});
+
+it("R1331 rejects extra reports, missing fields, overcounts, foreign profiles and partial sums", async () => {
+  await open("account-limits", "1&responseUsage=1");
+  const valid = { thinkingReports: 2, standardTier: 1, priorityTier: 1, batchTier: 0, standardSpeed: 1, fastSpeed: 1 };
+  for (const patch of [
+    { messagesProfile: null }, { messagesProfile: { ...valid, extra: 0 } }, { messagesProfile: { thinkingReports: 1 } },
+    { messagesProfile: { ...valid, batchTier: 1 } }, { messagesProfile: { ...valid, standardTier: -1 } },
+    { messagesProfile: { ...valid, fastSpeed: 2 } }, { messagesProfile: { ...valid, standardSpeed: 0.5 } },
+    { messagesProfile: { ...valid, thinkingReports: 1 } }, { messagesProfile: { ...valid, thinkingReports: 3 } },
+    { messagesProfile: valid, reasoning: 12 }, { messagesProfile: valid, reasoning: null },
+    { messagesProfile: valid, measured: 1 }, { messagesProfile: valid, reasoning: -1 },
+  ]) {
+    invoke.mockImplementationOnce(async (cmd, args) => {
+      const page = await invokeOrchestration<AccountPage>(cmd, args);
+      Object.assign(page.items[0].gatewayUsage!, { reasoning: 4 }, patch);
+      return page;
+    });
+    click("evidence-active");
+    await ready("evidence-error");
+    expect(absent("evidence-list")).toBeNull();
+  }
+  fireEvent.change(item("provider"), { target: { value: "codex" } });
+  click("read");
+  await ready("evidence-active");
+  invoke.mockImplementationOnce(async (cmd, args) => {
+    const page = await invokeOrchestration<AccountPage>(cmd, args);
+    page.items[0].gatewayUsage!.messagesProfile = valid;
+    return page;
+  });
+  click("evidence-active");
+  await ready("evidence-error");
+  expect(absent("evidence-list")).toBeNull();
+});

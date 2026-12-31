@@ -17,11 +17,30 @@ const statusKeys = {
   released: "orchestration.evidenceReleased",
 } as const;
 
+function MessagesProfile({ usage }: { usage: NonNullable<AccountTurn["gatewayUsage"]> }) {
+  const t = useT();
+  if (!usage.messagesProfile) return null;
+  const { standardTier, priorityTier, batchTier, standardSpeed, fastSpeed, thinkingReports } = usage.messagesProfile;
+  return <div className="space-y-1" data-testid="fleet-login-message-profile">
+    <p>{t("orchestration.messagesServiceTier", {
+      standard: standardTier, priority: priorityTier, batch: batchTier,
+      missing: usage.requests - standardTier - priorityTier - batchTier,
+    })}</p>
+    <p>{t("orchestration.messagesSpeed", {
+      standard: standardSpeed, fast: fastSpeed, missing: usage.requests - standardSpeed - fastSpeed,
+    })}</p>
+    {usage.reasoning === null && <p>{t("orchestration.messagesThinkingMissing", {
+      known: thinkingReports, requests: usage.requests,
+    })}</p>}
+  </div>;
+}
+
 function GatewayCounts({ usage }: { usage: NonNullable<AccountTurn["gatewayUsage"]> }) {
   const t = useT();
   const { requests, measured, inputTokens, outputTokens, cacheRead, cacheWrite, messagesCache, responsesCache, reasoning } = usage;
   return <div className="space-y-1 border-l-2 border-[var(--taomni-card-border)] pl-2">
     <p>{t("orchestration.gatewayCoverage", { measured, requests })}</p>
+    <MessagesProfile usage={usage} />
     {inputTokens === null || outputTokens === null
       ? <p className="text-[var(--taomni-warning-text)]">{t("orchestration.gatewayMissing")}</p>
       : <>
