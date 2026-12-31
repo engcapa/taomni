@@ -24,12 +24,19 @@ pub(in crate::orchestration) use other_account::other_payer;
 mod predecessor;
 pub(in crate::orchestration) use predecessor::{OriginalFunding, Retirement, Unused};
 
-/// Rejoining a whole group requires a different approval from rejoining an
-/// individual. Only the adjacent original funding record supplies members.
+/// Keep immediate and multi-period reviews distinct. Only an explicit series
+/// length authorizes reading more than one consecutive reduction.
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(in crate::orchestration) enum Readmission {
     Single(Retirement),
     Group,
+    Series(usize),
+}
+
+impl Readmission {
+    pub(in crate::orchestration) fn grouped(self) -> bool {
+        matches!(self, Self::Group | Self::Series(_))
+    }
 }
 
 pub(in crate::orchestration) type Returning = (Unused, Member, String);

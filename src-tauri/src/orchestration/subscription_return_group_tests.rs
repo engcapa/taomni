@@ -6,6 +6,10 @@ use super::*;
 mod choice;
 
 fn mixed(count: usize) -> Joint {
+    reduced_from(fund_first_pair(count, true))
+}
+
+fn fund_first_pair(count: usize, include_unused: bool) -> Joint {
     let f = with_payers(true, count);
     let d = &f.d;
     d.owner.commit(|s| {
@@ -31,8 +35,10 @@ fn mixed(count: usize) -> Joint {
         // policies. Validate each payment and dormant proof before recording it.
         let idle=source.retiring(s,&scopes,&sources,Retirement::Unused,201,false)?;
         assert_eq!(idle.len(),count-2);
-        for p in &f.payers[2..] {
-            sources.push(source.payer(&p.identity)?.0);
+        if include_unused {
+            for p in &f.payers[2..] {
+                sources.push(source.payer(&p.identity)?.0);
+            }
         }
         let grant=Funding::new(s,NEXT.into(),&d.scope,200,300,"200".into(),sources);
         let actor=AuthenticatedPrincipal::desktop_human("main",201);
@@ -41,7 +47,7 @@ fn mixed(count: usize) -> Joint {
         Ok(())
     }).unwrap();
     f.payers[0].settle(d, 10, true);
-    reduced_from(f)
+    f
 }
 
 fn group(f: &Joint, amount: u128) -> Value {

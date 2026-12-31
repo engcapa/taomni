@@ -2,6 +2,9 @@
 //! supplied by the renderer may substitute for the original signed evidence.
 use super::*;
 
+#[path = "subscription_return_series_tests.rs"]
+mod series;
+
 fn request(full: &Value, names: Value) -> Value {
     json!({"type":"narrowReadmission","ticket":full["ticket"],"review":full["review"],
         "readmittedAccounts":names})

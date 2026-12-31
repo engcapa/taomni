@@ -242,7 +242,7 @@ export function personalLimitFixture(op: Record<string, unknown>) {
 }
 
 type FullReturn = { retained: bigint; consents: unknown[] };
-let limited: { full?: FullReturn; returnPayer?: "paid" | "unused" | "all"; exitingAccounts?: string[]; voluntaryPayers?: string[]; group: boolean; header: Header; terms: { limitNano: string; resetAtMs: number } } | undefined;
+let limited: { series?: boolean; full?: FullReturn; returnPayer?: "paid" | "unused" | "all"; exitingAccounts?: string[]; voluntaryPayers?: string[]; group: boolean; header: Header; terms: { limitNano: string; resetAtMs: number } } | undefined;
 
 // Model the review only. A signed rollover or managed dispatch requires
 // the real writer and is deliberately unavailable to a browser example.
@@ -258,6 +258,7 @@ export function restrictedFixture(op: Record<string, unknown>, run: Budget, acco
   const returnPayer = op.type === "readmitGroup" ? "all"
     : op.type === "readmitInactive" ? "paid" : op.type === "readmitUnused" ? "unused" : undefined;
   const query = new URLSearchParams(location.search);
+  if (Object.hasOwn(op, "reductions") && (returnPayer !== "all" || op.reductions !== 2 || !query.has("previousCuts"))) throw new Error();
   if (returnPayer && (!query.has("returnPayer") || (query.get("returnPayer") === "paid") !== (returnPayer === "paid")
     || (query.get("returnPayer") === "all") !== (returnPayer === "all")
     || !run.restrictedFunding
@@ -288,12 +289,12 @@ export function restrictedFixture(op: Record<string, unknown>, run: Budget, acco
         : !["1".repeat(16), "e".repeat(16)].includes(entries[0])))) throw new Error();
     const selected = subset ? { exitingAccounts: (entries as string[]).slice(),
       ...(extra ? { voluntaryPayers: (extra as string[]).slice() } : {}) } : {};
-    limited = { ...selected, returnPayer, group: op.type === "recheckGroup" || subset || mixed()
+    limited = { ...selected, series: op.reductions === 2, returnPayer, group: op.type === "recheckGroup" || subset || mixed()
       || (returnPayer !== undefined && op.previousAccounts === 2), header, terms };
     return { ...header, terms, ...selected, ...(combined ? { combinedExit: true } : {}), status: "scanning" };
   }
   if (!limited || op.ticket !== limited.header.ticket) throw new Error();
-  const { header, terms, group, full, exitingAccounts, voluntaryPayers, returnPayer: limitedReturn } = limited;
+  const { header, terms, group, series, full, exitingAccounts, voluntaryPayers, returnPayer: limitedReturn } = limited;
   limited = undefined;
   if (op.type === "cancel") return { status: "cancelled", ticket: header.ticket };
   const end = Date.UTC(2098, 6, 1);
@@ -314,11 +315,13 @@ export function restrictedFixture(op: Record<string, unknown>, run: Budget, acco
   const extraPayer = limitedReturn ? [{ type: previousDebit ? "readmitInactive" : "readmit", reference: "a".repeat(64), original: {
     accountAlias: "7".repeat(16), issuerAlias: "2".repeat(16), provider: "claude-code",
     limitNano: "4000000001", resetAtMs: end, sourceReview: "c".repeat(64),
+    ...(series ? { reduction: { stepsBack: 1, closedAtMs: Date.UTC(2019, 11, 1), approvedAtMs: Date.UTC(2019, 11, 2) } } : {}),
     ...(previousDebit ? { earlier: { settledNano: "1500000000", remainingNano: "2500000001", periods: 2, turns: 3 } } : {}),
   } }] : [];
   const unspent = limitedReturn === "all" ? [{ type: "readmit", reference: "d".repeat(64), original: {
     accountAlias: "9".repeat(16), issuerAlias: "5".repeat(16), provider: "codex",
     limitNano: "1250000000", resetAtMs: end, sourceReview: "b".repeat(64),
+    ...(series ? { reduction: { stepsBack: 2, closedAtMs: Date.UTC(2019, 10, 1), approvedAtMs: Date.UTC(2019, 10, 2) } } : {}),
   } }] : [];
   const retained = group ? 5000000002n : earlier ? 2000000001n : paid ? 3000000001n : 4000000001n;
   if (op.type !== "advance" || op.checked !== 0 || header.checked !== 0

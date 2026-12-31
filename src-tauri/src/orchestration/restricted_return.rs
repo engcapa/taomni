@@ -1,7 +1,15 @@
-//! Readmit all members of the last reduction after an intervening
-//! period. Only the immediate, audited reduction can identify the candidate.
+//! Rebuild the exact accounts removed by one or more consecutive decisions.
+//! Every transition must be a strict reduction of the same original grant.
 use super::*;
 use crate::orchestration::budget_cycles::restricted::{Readmission, Returning};
+
+struct Departed {
+    member: Member,
+    paid_close: i64,
+    prior_digest: String,
+    prior_approved: i64,
+    point: ReductionPoint,
+}
 
 struct Reduction {
     previous: i64,
@@ -150,6 +158,45 @@ impl OriginalFunding {
         Ok(false)
     }
 
+    fn candidates(&self, s: &OrchestrationStore, mode: Readmission) -> Result<Vec<Departed>> {
+        let depth = match mode {
+            Readmission::Series(count)
+                if (2..=6).contains(&count) && count + self.members.len() <= 7 =>
+            {
+                count
+            }
+            Readmission::Series(_) => return Err(reset_required()),
+            _ => 1,
+        };
+        let mut result = Vec::new();
+        let mut predecessor = None;
+        for steps_back in 1..=depth {
+            let current = predecessor.as_ref().unwrap_or(self);
+            let (prior, removed) = current.previous_reduction(s)?;
+            for member in removed {
+                result.push(Departed {
+                    member,
+                    paid_close: prior.previous,
+                    prior_digest: prior.group_digest.clone(),
+                    prior_approved: prior.approved,
+                    point: ReductionPoint {
+                        steps_back,
+                        closed_at_ms: current.previous,
+                        approved_at_ms: current.approved,
+                    },
+                });
+            }
+            predecessor = Some(prior);
+        }
+        if result.len() + self.members.len() > 7
+            || (mode.grouped() && result.len() < 2)
+            || (!mode.grouped() && result.len() != 1)
+        {
+            return Err(reset_required());
+        }
+        Ok(result)
+    }
+
     pub(in crate::orchestration) fn readmit(
         &self,
         s: &OrchestrationStore,
@@ -160,21 +207,19 @@ impl OriginalFunding {
             return Err(reset_required());
         }
         let run = self.scope.strip_prefix("run:").ok_or_else(reset_required)?;
-        let (prior, remaining) = self.previous_reduction(s)?;
-        let departed = remaining.len();
-        if !match mode {
-            Readmission::Single(_) => departed == 1,
-            Readmission::Group => (2..=6).contains(&departed),
-        } {
+        let departed = self.candidates(s, mode)?;
+        let count = departed.len();
+        let keys = departed
+            .iter()
+            .map(|row| row.member.key.as_str())
+            .collect::<BTreeSet<_>>();
+        if keys.len() != count {
             return Err(reset_required());
         }
-        let keys = remaining
-            .iter()
-            .map(|m| m.key.as_str())
-            .collect::<BTreeSet<_>>();
         let mut proofs = witnesses(s, run, &keys, now)?;
-        let mut restored = Vec::with_capacity(departed);
-        for mut candidate in remaining {
+        let mut restored = Vec::with_capacity(count);
+        for row in departed {
+            let mut candidate = row.member;
             if candidate.end <= now {
                 return Err(reset_required());
             }
@@ -190,10 +235,11 @@ impl OriginalFunding {
                     "taomni.restricted.readmit-inactive.v1"
                 }
                 Readmission::Group => "taomni.restricted.readmit-group.v1",
+                Readmission::Series(_) => "taomni.restricted.readmit-series.v1",
                 _ => return Err(reset_required()),
             };
             if kind == Retirement::Inactive {
-                candidate.restore_inactive(prior.previous)?;
+                candidate.restore_inactive(row.paid_close)?;
             }
             let (identity, evidence) = proofs.remove(&candidate.key).ok_or_else(reset_required)?;
             let mut record = candidate.unused(s, self, &identity, &evidence, kind, now)?;
@@ -204,21 +250,38 @@ impl OriginalFunding {
                 run,
                 Some(candidate.end),
             );
-            record.source_review = hash(
-                &json!([
-                    domain,
-                    self.group_digest,
-                    prior.group_digest,
-                    prior.approved,
-                    self.approved,
-                    record.source_review,
-                ])
-                .to_string(),
-            );
+            record.source_review = match mode {
+                Readmission::Series(depth) => {
+                    record.reduction = Some(row.point);
+                    hash(
+                        &json!([
+                            domain,
+                            self.group_digest,
+                            depth,
+                            row.prior_digest,
+                            row.prior_approved,
+                            record.reduction,
+                            record.source_review
+                        ])
+                        .to_string(),
+                    )
+                }
+                _ => hash(
+                    &json!([
+                        domain,
+                        self.group_digest,
+                        row.prior_digest,
+                        row.prior_approved,
+                        self.approved,
+                        record.source_review
+                    ])
+                    .to_string(),
+                ),
+            };
             restored.push((record, candidate, scope));
         }
         restored.sort_by(|left, right| left.0.account_alias.cmp(&right.0.account_alias));
-        if restored.len() != departed
+        if restored.len() != count
             || !proofs.is_empty()
             || restored
                 .windows(2)

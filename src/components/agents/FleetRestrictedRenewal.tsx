@@ -34,6 +34,7 @@ const time = (n: number) => new Date(n).toISOString();
 
 export function FleetRestrictedRenewal({ subset, voluntary, generation, source, prior, evidence, turns, live, close, onRenewed }: Props) {
   const t = useT();
+  const [depth, setDepth] = useState("");
   const [omitted, setOmitted] = useState<string[]>([]);
   const [leaving, setLeaving] = useState<string[]>([]);
   const [amount, setAmount] = useState("");
@@ -74,7 +75,9 @@ export function FleetRestrictedRenewal({ subset, voluntary, generation, source, 
   const selectionReady = (!subset && !mandatory.length) || (subset && !!evidence.payerHistory
     && exitingAccounts.length > 0 && exitingAccounts.length < evidence.accounts.length && allSelected
     && (allowExtra || !extras.length));
-  const valid = (!readmit || mayReadmit) && selectionReady && !!limitNano && resetAtMs > Date.now() && resetAtMs <= until;
+  const maxReductions = 7 - evidence.accounts.length;
+  const validDepth = !depth || (readmit === "group" && /^[2-6]$/.test(depth) && Number(depth) <= maxReductions);
+  const valid = validDepth && (!readmit || mayReadmit) && selectionReady && !!limitNano && resetAtMs > Date.now() && resetAtMs <= until;
   const deadline = Math.min(until, offer?.expiresAtMs ?? progress?.expiresAtMs ?? Infinity,
     offer?.validUntilMs ?? Infinity, !draft && Number.isSafeInteger(resetAtMs) ? resetAtMs : Infinity);
   const expired = useDeadline(deadline);
@@ -145,6 +148,7 @@ export function FleetRestrictedRenewal({ subset, voluntary, generation, source, 
       : readmit === "inactive" ? { readmitInactive: true as const }
       : readmit === "unused" ? { readmitUnused: true as const } : {};
     const selected = { ...source, ...returning, terms: { limitNano, resetAtMs }, turns, evidence,
+      ...(readmit === "group" && depth ? { reductions: Number(depth) } : {}),
       ...(subset ? { exitingAccounts } : {}),
       ...(optional.length ? { voluntaryPayers: optional } : {}) };
     const id = ++sequence.current;
@@ -212,6 +216,10 @@ export function FleetRestrictedRenewal({ subset, voluntary, generation, source, 
 
   function decision(proposal: RestrictedReview) {
     return proposal.consents.map((item, i) => {
+      const point = item.type === "readmitInactive" || item.type === "readmit" ? item.original.reduction : undefined;
+      const departure = point ? " " + t("orchestration.limitedReturnDate", {
+        step: point.stepsBack, close: time(point.closedAtMs), approved: time(point.approvedAtMs),
+      }) : "";
       if (item.type === "readmitInactive") {
         const a = item.original;
         const paid = a.earlier;
@@ -219,14 +227,14 @@ export function FleetRestrictedRenewal({ subset, voluntary, generation, source, 
           account: a.accountAlias, issuer: a.issuerAlias, provider: a.provider, amount: usd(a.limitNano),
           settled: usd(paid.settledNano), remaining: usd(paid.remainingNano), end: time(a.resetAtMs),
           periods: String(paid.periods), turns: String(paid.turns),
-        });
+        }) + departure;
       }
       if (item.type === "readmit") {
         const a = item.original;
         return t("orchestration.limitedReadmitDetails", {
           account: a.accountAlias, issuer: a.issuerAlias, provider: a.provider,
           amount: usd(a.limitNano), end: time(a.resetAtMs),
-        });
+        }) + departure;
       }
       if (item.type === "unused" || item.type === "inactive" || item.type === "lapsed") {
         return retiringMember(t, item.original, time(item.original.resetAtMs));
@@ -274,6 +282,9 @@ export function FleetRestrictedRenewal({ subset, voluntary, generation, source, 
   const optionalSummary = optional.length ? t("orchestration.paidVoluntarySummary", {
     count: optional.length, accounts: optional.join(", "),
   }) : "";
+  const series = review?.selected.reductions ? t("orchestration.limitedReductionSummary", {
+    count: review.selected.reductions,
+  }) : "";
   const omittedSummary = offer?.parent
     ? t("orchestration.limitedOmitted", { accounts: omitted.join(", ") }) : "";
   const summary = offer ? t("orchestration.limitedTotal", {
@@ -289,7 +300,7 @@ export function FleetRestrictedRenewal({ subset, voluntary, generation, source, 
     try {
       const yes = await confirmAppDialog({
         title: t("orchestration.limitedApply"), confirmLabel: t("orchestration.limitedApply"), danger: true,
-        signal: control.signal, message: [summary, earlier, closed, exhausted, optionalSummary, omittedSummary, ...decision(offer), t("orchestration.limitedWarning")].filter(Boolean).join("\n\n"),
+        signal: control.signal, message: [summary, earlier, closed, exhausted, optionalSummary, series, omittedSummary, ...decision(offer), t("orchestration.limitedWarning")].filter(Boolean).join("\n\n"),
       });
       if (!yes || !current(id) || document.hidden || control.signal.aborted || Date.now() >= deadline) return;
       writing.current = true;
@@ -372,8 +383,17 @@ export function FleetRestrictedRenewal({ subset, voluntary, generation, source, 
       {mayReadmit && evidence.accounts.length <= 5 && <label className="flex items-start gap-2">
         <input type="checkbox" className="taomni-checkbox" data-testid="fleet-limited-readmit-group"
           disabled={!!readmit && readmit !== "group"} checked={readmit === "group"}
-          onChange={(e) => setReadmit(e.target.checked ? "group" : undefined)} />
+          onChange={(e) => {
+            setDepth("");
+            setReadmit(e.target.checked ? "group" : undefined);
+          }} />
         <span>{t("orchestration.limitedReadmitGroup")}</span>
+      </label>}
+      {readmit === "group" && <label className="block">
+        {t("orchestration.limitedReductionDepth", { max: maxReductions })}
+        <input data-testid="fleet-return-depth" inputMode="numeric" className="taomni-input w-full"
+          aria-invalid={!validDepth} value={depth} onChange={(e) => setDepth(e.target.value)} />
+        {!validDepth && <span role="alert">{t("orchestration.limitedReductionInvalid", { max: maxReductions })}</span>}
       </label>}
       <p data-testid="fleet-limited-hint">{t("orchestration.limitedHint", { time: time(until) })}</p>
       <Button disabled={!valid || expired} data-testid="fleet-limited-review"
@@ -392,6 +412,7 @@ export function FleetRestrictedRenewal({ subset, voluntary, generation, source, 
       {exhausted && <p data-testid="fleet-exhausted-summary">{exhausted}</p>}
       {closed && <p data-testid="fleet-ended-payer-summary">{closed}</p>}
       {optionalSummary && <p data-testid="fleet-voluntary-payer-summary">{optionalSummary}</p>}
+      {series && <p data-testid="fleet-return-series">{series}</p>}
       {choosing && <FleetReturningAccounts offer={offer} omitted={omitted} change={omit}
         review={(names) => void narrow(names)} />}
       {omittedSummary && <p data-testid="fleet-omitted-returns">{omittedSummary}</p>}

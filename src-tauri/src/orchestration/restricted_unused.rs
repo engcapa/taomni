@@ -47,6 +47,26 @@ pub(in crate::orchestration) struct Unused {
         deserialize_with = "present_history"
     )]
     earlier: Option<EarlierUse>,
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "present_reduction"
+    )]
+    reduction: Option<ReductionPoint>,
+}
+
+#[derive(Clone, Deserialize, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct ReductionPoint {
+    steps_back: usize,
+    closed_at_ms: i64,
+    approved_at_ms: i64,
+}
+
+fn present_reduction<'de, D: serde::Deserializer<'de>>(
+    d: D,
+) -> std::result::Result<Option<ReductionPoint>, D::Error> {
+    ReductionPoint::deserialize(d).map(Some)
 }
 
 #[derive(Clone, Deserialize, Serialize, PartialEq, Eq)]
@@ -216,6 +236,7 @@ impl Member {
             reset_at_ms: self.end,
             lapsed: (kind == Retirement::Lapsed).then_some(elapsed),
             earlier,
+            reduction: None,
             source_review: hash(
                 &json!([
                     match kind {

@@ -25,6 +25,9 @@ impl ReturningGroup {
         let valid = match mode {
             Readmission::Single(_) => candidates.len() == 1,
             Readmission::Group => (2..=6).contains(&candidates.len()),
+            Readmission::Series(count) => {
+                (2..=6).contains(&count) && (count..=6).contains(&candidates.len())
+            }
         };
         if !valid
             || members.is_empty()
@@ -117,6 +120,13 @@ impl ReturningGroup {
             .is_none_or(|c| c.aliases.iter().any(|k| k == alias))
     }
 
+    pub(super) fn reductions(&self) -> Option<usize> {
+        match self.mode {
+            Some(Readmission::Series(depth)) => Some(depth),
+            _ => None,
+        }
+    }
+
     pub(super) fn parent_review(&self) -> Option<&str> {
         self.choice.as_ref().map(|c| c.parent.as_str())
     }
@@ -133,7 +143,7 @@ impl ReturningGroup {
         match (self.mode, one, group) {
             (None, None, None) => self.items.is_empty(),
             (Some(Readmission::Single(_)), Some(alias), None) => self.aliases() == [alias.as_str()],
-            (Some(Readmission::Group), None, Some(aliases)) => self
+            (Some(Readmission::Group | Readmission::Series(_)), None, Some(aliases)) => self
                 .aliases()
                 .iter()
                 .copied()
@@ -150,7 +160,12 @@ impl ReturningGroup {
             Some(Readmission::Single(_)) => {
                 result["readmittedAccount"] = json!(self.items[0].0.account_alias)
             }
-            Some(Readmission::Group) => result["readmittedAccounts"] = json!(self.aliases()),
+            Some(Readmission::Group | Readmission::Series(_)) => {
+                result["readmittedAccounts"] = json!(self.aliases());
+                if let Some(depth) = self.reductions() {
+                    result["reductions"] = json!(depth);
+                }
+            }
             None => {}
         }
     }
@@ -166,7 +181,7 @@ impl super::Offer {
     fn restrict_returns(&mut self, parent: &str, aliases: &[String]) -> Result<()> {
         let now = super::now_ms();
         if self.returning.choice.is_some()
-            || self.returning.mode != Some(Readmission::Group)
+            || !self.returning.mode.is_some_and(Readmission::grouped)
             || self.review != parent
             || now >= self.until
             || aliases.is_empty()
@@ -237,7 +252,7 @@ pub(super) fn narrow(
     let queue = &owner.period_scans.restricted;
     let (lease, Phase::Review(offer)) = queue.take(ticket, epoch, |phase| {
         matches!(phase, Phase::Review(o) if o.review == review
-            && o.returning.choice.is_none() && o.returning.mode == Some(Readmission::Group))
+            && o.returning.choice.is_none() && o.returning.mode.is_some_and(Readmission::grouped))
     })?
     else {
         return Err(changed());
