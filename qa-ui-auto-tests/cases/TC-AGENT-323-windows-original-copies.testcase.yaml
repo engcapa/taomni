@@ -1,0 +1,629 @@
+id: TC-AGENT-323
+title: Protect one original rolling Agent backup before any file moves on Windows
+description: Keep each uncommitted or committed state separate. Match every reported count and every original file before explaining
+  an offline approval. Revoke the command after any change.
+modes:
+- browser
+covers:
+- F-WS-6
+- F-BACKUP-1
+fixtures:
+- reset_db
+tags:
+- p0
+- agents
+- backup
+- regression
+timeout_sec: 190
+steps:
+- open: ${cfg.app.base_url}/?agentRestoreFixture=parents
+- vault_first_run: qa-agent-323
+- wait_for: '[data-testid="welcome-panel"]'
+- click: '[data-testid="ribbon-settings"]'
+- fill:
+    selector: '[data-testid="settings-search-input"]'
+    value: backup
+- wait_for: '[data-testid="backup-journal-toggle"]'
+- assert_not_visible: '[data-testid="backup-journal-guide"]'
+- press:
+    selector: '[data-testid="backup-journal-toggle"]'
+    key: Enter
+- wait_for: '[data-testid="backup-journal-guide"]'
+- assert_focus_on: '[data-testid="backup-journal-result"]'
+- assert_not_visible: '[data-testid="backup-journal-next"]'
+- select_option:
+    selector: '[data-testid="backup-journal-phase"]'
+    value: original
+- wait_for: '[data-testid="backup-original-guide"]'
+- assert_not_visible: '[data-testid="backup-original-preview"]'
+- select_option:
+    selector: '[data-testid="backup-original-state"]'
+    value: replacing
+- assert_text:
+    selector: '[data-testid="backup-original-preview"]'
+    contains: --agent-original-copies --original-state replacing
+- assert_disabled: '[data-testid="backup-original-numbered"]'
+- assert_disabled: '[data-testid="backup-original-intent"]'
+- select_option:
+    selector: '[data-testid="backup-original-rolling"]'
+    value: '2'
+- select_option:
+    selector: '[data-testid="backup-original-numbered"]'
+    value: '3'
+- assert_text:
+    selector: '[data-testid="backup-original-stop"]'
+    contains: preserve every file
+- assert_text:
+    selector: '[data-testid="backup-original-guide"]'
+    contains: state=replacing
+- assert_disabled: '[data-testid="backup-original-removed"]'
+- assert_count:
+    selector: '[data-testid="backup-original-replaced"] option'
+    equal: 4
+- select_option:
+    selector: '[data-testid="backup-original-replaced"]'
+    value: '2'
+- assert_count:
+    selector: '[data-testid="backup-original-removed"] option'
+    equal: 3
+- assert_disabled: '[data-testid="backup-original-intent"]'
+- select_option:
+    selector: '[data-testid="backup-original-removed"]'
+    value: '1'
+- assert_not_visible: '[data-testid="backup-copy-result"]'
+- press:
+    selector: '[data-testid="backup-original-intent"]'
+    key: Space
+- select_option:
+    selector: '[data-testid="backup-copy-result"]'
+    value: eligible
+- assert_count:
+    selector: '[data-testid="backup-copy-family"] option'
+    equal: 2
+- select_option:
+    selector: '[data-testid="backup-copy-family"]'
+    value: rolling
+- select_option:
+    selector: '[data-testid="backup-copy-file"]'
+    value: orchestration.db-wal
+- assert_disabled: '[data-testid="backup-copy-members"]'
+- press:
+    selector: '[data-testid="backup-copy-both"]'
+    key: Space
+- assert_disabled: '[data-testid="backup-copy-journal"]'
+- press:
+    selector: '[data-testid="backup-copy-members"]'
+    key: Space
+- assert_disabled: '[data-testid="backup-copy-history"]'
+- press:
+    selector: '[data-testid="backup-copy-journal"]'
+    key: Space
+- assert_not_visible: '[data-testid="backup-copy-apply"]'
+- press:
+    selector: '[data-testid="backup-copy-history"]'
+    key: Space
+- assert_text:
+    selector: '[data-testid="backup-copy-apply"]'
+    contains: --agent-protect-original-copy --original-state replacing <id>
+- assert_text:
+    selector: '[data-testid="backup-copy-apply"]'
+    contains: --rolling-files 2 --numbered-files 3
+- assert_text:
+    selector: '[data-testid="backup-copy-apply"]'
+    contains: --replaced-primaries 2 --removed-sidecars 1 --verified-original-intent
+- assert_text:
+    selector: '[data-testid="backup-copy-apply"]'
+    contains: --family rolling --agent-file orchestration.db-wal --bytes <bytes>
+- assert_text:
+    selector: '[data-testid="backup-copy-apply"]'
+    contains: --verified-unrotated-family --verified-all-members --verified-original-journal --verified-read-only-history
+- assert_text:
+    selector: '[data-testid="backup-copy-apply"]'
+    contains: --confirm-review <review> --json
+- select_option:
+    selector: '[data-testid="backup-original-numbered"]'
+    value: '1'
+- assert_not_visible: '[data-testid="backup-copy-apply"]'
+- assert_count:
+    selector: '[data-testid="backup-original-replaced"] option'
+    equal: 2
+- assert_disabled: '[data-testid="backup-original-removed"]'
+- select_option:
+    selector: '[data-testid="backup-original-state"]'
+    value: unchanged
+- assert_text:
+    selector: '[data-testid="backup-original-preview"]'
+    contains: --agent-original-copies --original-state unchanged
+- assert_disabled: '[data-testid="backup-original-numbered"]'
+- assert_disabled: '[data-testid="backup-original-intent"]'
+- select_option:
+    selector: '[data-testid="backup-original-rolling"]'
+    value: '1'
+- select_option:
+    selector: '[data-testid="backup-original-numbered"]'
+    value: '1'
+- assert_not_visible: '[data-testid="backup-original-replaced"]'
+- assert_not_visible: '[data-testid="backup-original-removed"]'
+- press:
+    selector: '[data-testid="backup-original-intent"]'
+    key: Space
+- select_option:
+    selector: '[data-testid="backup-copy-result"]'
+    value: eligible
+- assert_count:
+    selector: '[data-testid="backup-copy-family"] option'
+    equal: 2
+- select_option:
+    selector: '[data-testid="backup-copy-family"]'
+    value: rolling
+- select_option:
+    selector: '[data-testid="backup-copy-file"]'
+    value: orchestration.db
+- assert_count:
+    selector: '[data-testid="backup-copy-file"] option'
+    equal: 2
+- press:
+    selector: '[data-testid="backup-copy-both"]'
+    key: Space
+- press:
+    selector: '[data-testid="backup-copy-members"]'
+    key: Space
+- press:
+    selector: '[data-testid="backup-copy-journal"]'
+    key: Space
+- press:
+    selector: '[data-testid="backup-copy-history"]'
+    key: Space
+- assert_text:
+    selector: '[data-testid="backup-copy-apply"]'
+    contains: --original-state unchanged
+- assert_text:
+    selector: '[data-testid="backup-copy-apply"]'
+    contains: --replaced-primaries 0 --removed-sidecars 0
+- press:
+    selector: '[data-testid="backup-copy-members"]'
+    key: Space
+- assert_not_visible: '[data-testid="backup-copy-apply"]'
+- select_option:
+    selector: '[data-testid="backup-original-state"]'
+    value: committed
+- assert_text:
+    selector: '[data-testid="backup-original-preview"]'
+    contains: --agent-original-copies --original-state committed
+- assert_disabled: '[data-testid="backup-original-numbered"]'
+- assert_disabled: '[data-testid="backup-original-intent"]'
+- select_option:
+    selector: '[data-testid="backup-original-rolling"]'
+    value: '3'
+- select_option:
+    selector: '[data-testid="backup-original-numbered"]'
+    value: '4'
+- assert_not_visible: '[data-testid="backup-copy-result"]'
+- press:
+    selector: '[data-testid="backup-original-intent"]'
+    key: Space
+- select_option:
+    selector: '[data-testid="backup-copy-result"]'
+    value: eligible
+- assert_count:
+    selector: '[data-testid="backup-copy-family"] option'
+    equal: 2
+- select_option:
+    selector: '[data-testid="backup-copy-family"]'
+    value: rolling
+- select_option:
+    selector: '[data-testid="backup-copy-file"]'
+    value: orchestration.db-shm
+- press:
+    selector: '[data-testid="backup-copy-both"]'
+    key: Space
+- press:
+    selector: '[data-testid="backup-copy-members"]'
+    key: Space
+- press:
+    selector: '[data-testid="backup-copy-journal"]'
+    key: Space
+- press:
+    selector: '[data-testid="backup-copy-history"]'
+    key: Space
+- assert_text:
+    selector: '[data-testid="backup-copy-apply"]'
+    contains: --original-state committed
+- assert_text:
+    selector: '[data-testid="backup-copy-apply"]'
+    contains: --agent-file orchestration.db-shm
+- select_option:
+    selector: '[data-testid="backup-copy-result"]'
+    value: blocked
+- assert_text:
+    selector: '[data-testid="backup-copy-next"]'
+    contains: Never move a file
+- assert_not_visible: '[data-testid="backup-copy-apply"]'
+- select_option:
+    selector: '[data-testid="backup-copy-result"]'
+    value: changed
+- assert_text:
+    selector: '[data-testid="backup-copy-next"]'
+    contains: Discard the old review
+- assert_not_visible: '[data-testid="backup-copy-apply"]'
+- select_option:
+    selector: '[data-testid="backup-copy-result"]'
+    value: incomplete
+- assert_text:
+    selector: '[data-testid="backup-copy-next"]'
+    contains: Do not repeat
+- assert_not_visible: '[data-testid="backup-copy-apply"]'
+- select_option:
+    selector: '[data-testid="backup-copy-result"]'
+    value: applied
+- assert_text:
+    selector: '[data-testid="backup-copy-next"]'
+    contains: rotationChanged=false
+- assert_not_visible: '[data-testid="backup-copy-apply"]'
+- select_option:
+    selector: '[data-testid="backup-copy-result"]'
+    value: verified
+- assert_text:
+    selector: '[data-testid="backup-copy-next"]'
+    contains: separate numbered review
+- assert_not_visible: '[data-testid="backup-copy-apply"]'
+- select_option:
+    selector: '[data-testid="backup-journal-phase"]'
+    value: before
+- assert_not_visible: '[data-testid="backup-original-guide"]'
+- assert_visible: '[data-testid="backup-journal-result"]'
+- select_option:
+    selector: '[data-testid="backup-journal-phase"]'
+    value: original
+- assert_not_visible: '[data-testid="backup-original-preview"]'
+- press:
+    selector: '[data-testid="backup-original-state"]'
+    key: Escape
+- assert_not_visible: '[data-testid="backup-original-guide"]'
+- assert_focus_on: '[data-testid="backup-journal-toggle"]'
+- assert_no_runtime_errors: null
+verification:
+  review: reviewed
+  requirements:
+  - id: R1
+    requirement: Bind the original backup, an uncommitted replacement prefix and every reported count to one decision.
+    ui_standard:
+    - UI-BTN-01
+    - UI-BTN-03
+    - UI-BTN-04
+    - UI-KEY-01
+    - UI-I18N-01
+    - UI-I18N-04
+    - UI-A11Y-01
+    - UI-A11Y-02
+    - UI-A11Y-03
+    - UI-SEL-01
+    - UI-FOC-02
+    - UI-CTL-01
+    - UI-INP-06
+    actions:
+    - 1
+    - 2
+    - 4
+    - 5
+    - 8
+    - 12
+    - 15
+    - 19
+    - 20
+    - 25
+    - 28
+    - 30
+    - 31
+    - 33
+    - 34
+    - 36
+    - 38
+    - 40
+    - 42
+    - 49
+    checkpoints:
+    - step: 3
+      expectation: The disposable desktop is ready.
+    - step: 6
+      expectation: The separate offline guide is reachable in Backup Settings.
+    - step: 7
+      expectation: No inspection or journal command appears automatically.
+    - step: 9
+      expectation: The guide is expanded.
+    - step: 10
+      expectation: Keyboard focus moves to the small native result selector.
+    - step: 11
+      expectation: No historical approval or selected result is inherited.
+    - step: 13
+      expectation: The new guide is in the original settings view.
+    - step: 14
+      expectation: Do not infer the current state.
+    - step: 16
+      expectation: State is explicit and no edit is approved.
+    - step: 17
+      expectation: Changing state resets the number of rolling files.
+    - step: 18
+      expectation: No implied confirmation.
+    - step: 21
+      expectation: An unsafe inspection cannot authorize changing state.
+    - step: 22
+      expectation: The reported state must agree.
+    - step: 23
+      expectation: Only count removals after matching the primary replacements.
+    - step: 24
+      expectation: Limit replaced primary files to three.
+    - step: 26
+      expectation: With three saved files and two replaced databases at most one sidecar was deleted.
+    - step: 27
+      expectation: A missing count must stay unknown.
+    - step: 29
+      expectation: The original instruction must be verified first.
+    - step: 32
+      expectation: Only the rolling folder can be selected.
+    - step: 35
+      expectation: Confirm the complete family first.
+    - step: 37
+      expectation: Every original and all additional files are required.
+    - step: 39
+      expectation: The original journal is still pending.
+    - step: 41
+      expectation: No authority follows from a matching file name alone.
+    - step: 43
+      expectation: Match the selected rolling file and keep the exact offline approval separate.
+    - step: 44
+      expectation: Match the selected rolling file and keep the exact offline approval separate.
+    - step: 45
+      expectation: Match the selected rolling file and keep the exact offline approval separate.
+    - step: 46
+      expectation: Match the selected rolling file and keep the exact offline approval separate.
+    - step: 47
+      expectation: Match the selected rolling file and keep the exact offline approval separate.
+    - step: 48
+      expectation: Match the selected rolling file and keep the exact offline approval separate.
+    - step: 50
+      expectation: Count changes cancel outstanding approvals.
+    - step: 51
+      expectation: Only one primary can be present.
+    - step: 52
+      expectation: Recheck every later count.
+    results:
+    - 3
+    - 6
+    - 7
+    - 9
+    - 10
+    - 11
+    - 13
+    - 14
+    - 16
+    - 17
+    - 18
+    - 21
+    - 22
+    - 23
+    - 24
+    - 26
+    - 27
+    - 29
+    - 32
+    - 35
+    - 37
+    - 39
+    - 41
+    - 43
+    - 44
+    - 45
+    - 46
+    - 47
+    - 48
+    - 50
+    - 51
+    - 52
+  - id: R2
+    requirement: Original preimages and committed records cannot inherit a replaced or numbered approval.
+    ui_standard:
+    - UI-BTN-01
+    - UI-BTN-03
+    - UI-BTN-04
+    - UI-KEY-01
+    - UI-I18N-01
+    - UI-I18N-04
+    - UI-A11Y-01
+    - UI-A11Y-02
+    - UI-A11Y-03
+    - UI-SEL-01
+    - UI-FOC-02
+    - UI-CTL-01
+    - UI-INP-06
+    - UI-CHK-01
+    - UI-CHK-02
+    - UI-CHK-03
+    actions:
+    - 53
+    - 57
+    - 58
+    - 61
+    - 62
+    - 64
+    - 65
+    - 67
+    - 68
+    - 69
+    - 70
+    - 73
+    - 75
+    - 79
+    - 80
+    - 82
+    - 83
+    - 85
+    - 86
+    - 87
+    - 88
+    - 89
+    - 90
+    checkpoints:
+    - step: 54
+      expectation: State is explicit and no edit is approved.
+    - step: 55
+      expectation: Changing state resets the number of rolling files.
+    - step: 56
+      expectation: No implied confirmation.
+    - step: 59
+      expectation: All original files still match.
+    - step: 60
+      expectation: No sidecar has been deleted.
+    - step: 63
+      expectation: Only the rolling folder can be selected.
+    - step: 66
+      expectation: A single backup must be the primary file.
+    - step: 71
+      expectation: Use the uncommitted original controls.
+    - step: 72
+      expectation: Do not infer progress from numbered files.
+    - step: 74
+      expectation: Revoking inspection invalidates all dependent decisions.
+    - step: 76
+      expectation: State is explicit and no edit is approved.
+    - step: 77
+      expectation: Changing state resets the number of rolling files.
+    - step: 78
+      expectation: No implied confirmation.
+    - step: 81
+      expectation: No earlier file selection survives.
+    - step: 84
+      expectation: Only the rolling folder can be selected.
+    - step: 91
+      expectation: Check the original committed instruction independently.
+    - step: 92
+      expectation: Only the selected file may be protected.
+    results:
+    - 54
+    - 55
+    - 56
+    - 59
+    - 60
+    - 63
+    - 66
+    - 71
+    - 72
+    - 74
+    - 76
+    - 77
+    - 78
+    - 81
+    - 84
+    - 91
+    - 92
+  - id: R3
+    requirement: Refusal, changed records, uncertain completion and the original numbered review remain distinct.
+    ui_standard:
+    - UI-BTN-01
+    - UI-BTN-03
+    - UI-BTN-04
+    - UI-KEY-01
+    - UI-I18N-01
+    - UI-I18N-04
+    - UI-A11Y-01
+    - UI-A11Y-02
+    - UI-A11Y-03
+    - UI-SEL-01
+    - UI-FOC-02
+    - UI-CTL-01
+    - UI-INP-06
+    - UI-CHK-01
+    - UI-CHK-02
+    - UI-CHK-03
+    actions:
+    - 93
+    - 96
+    - 99
+    - 102
+    - 105
+    - 108
+    - 111
+    - 113
+    checkpoints:
+    - step: 94
+      expectation: Use the specific recovery instruction for blocked.
+    - step: 95
+      expectation: A result cannot authorize the next change.
+    - step: 97
+      expectation: Use the specific recovery instruction for changed.
+    - step: 98
+      expectation: A result cannot authorize the next change.
+    - step: 100
+      expectation: Use the specific recovery instruction for incomplete.
+    - step: 101
+      expectation: A result cannot authorize the next change.
+    - step: 103
+      expectation: Use the specific recovery instruction for applied.
+    - step: 104
+      expectation: A result cannot authorize the next change.
+    - step: 106
+      expectation: Use the specific recovery instruction for verified.
+    - step: 107
+      expectation: A result cannot authorize the next change.
+    - step: 109
+      expectation: The original numbered review is independent.
+    - step: 110
+      expectation: Keep the original ordinal path available.
+    - step: 112
+      expectation: Reopening starts with a new decision.
+    - step: 114
+      expectation: Discard all selections on close.
+    - step: 115
+      expectation: Return focus in the original settings window.
+    - step: 116
+      expectation: No unhandled runtime errors are reported.
+    results:
+    - 94
+    - 95
+    - 97
+    - 98
+    - 100
+    - 101
+    - 103
+    - 104
+    - 106
+    - 107
+    - 109
+    - 110
+    - 112
+    - 114
+    - 115
+    - 116
+  visual:
+  - check: Check both translations, keyboard and IME, window focus, command wrapping, font endpoints and themes.
+    method: manual
+    reason: Check dark and light themes, 10 and 18 px fonts, 40 percent longer labels, narrow settings and high contrast. Confirm
+      readable order and unabridged filenames. Verify Tab, Enter, Space, IME composition and Escape focus return in the actual
+      WebView. No real IDs, digests, account details, file sizes, local paths or approval tokens enter this guide. Changing windows
+      or Vault state hides the decision.
+  native:
+  - check: Verify all three original states on isolated Windows NTFS
+    method: external
+    reason: Require both native_original_copies cases. Check SID, exclusive handles, all bytes, earlier evidence, denial of writable
+      sharing, same-name replacements and changes to the original state.
+  - check: Verify separate Windows CLI processes and the matching original profile
+    method: external
+    reason: Require windows_cli_original_backup_protection_requires_the_declared_phase_and_current_rolling_file. Verify the selected
+      DACL, untouched shared numbered copies, fresh review after any change and safe refusal on restart.
+ui_standard:
+- UI-A11Y-01
+- UI-A11Y-02
+- UI-A11Y-03
+- UI-BTN-01
+- UI-BTN-03
+- UI-BTN-04
+- UI-CHK-01
+- UI-CHK-02
+- UI-CHK-03
+- UI-CTL-01
+- UI-FOC-02
+- UI-I18N-01
+- UI-I18N-04
+- UI-INP-06
+- UI-KEY-01
+- UI-SEL-01

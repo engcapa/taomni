@@ -87,12 +87,22 @@ fn completed(args: &[String]) -> Option<(Records<'_>, [u8; 32])> {
     ))
 }
 
+#[path = "profile_original_copies.rs"]
+mod original;
 #[path = "profile_published_copies.rs"]
 mod published;
 #[path = "profile_rotating_copies.rs"]
 mod rotating;
 
 fn selection(args: &[String], write: bool) -> Option<(&str, Option<Selection<'_>>)> {
+    selection_with(args, write, "--verified-both-families")
+}
+
+fn selection_with<'a>(
+    args: &'a [String],
+    write: bool,
+    required: &str,
+) -> Option<(&'a str, Option<Selection<'a>>)> {
     let (profile, selected) = if write {
         let [
             a,
@@ -113,7 +123,7 @@ fn selection(args: &[String], write: bool) -> Option<(&str, Option<Selection<'_>
         if a != "--family"
             || b != "--agent-file"
             || c != "--bytes"
-            || copies != "--verified-both-families"
+            || copies != required
             || all != "--verified-all-members"
             || journal != "--verified-original-journal"
             || history != "--verified-read-only-history"
@@ -192,6 +202,12 @@ fn ticket(action: &Action<'_>, family: &str, name: &str, size: u64, proof: &[u8]
 }
 
 pub(super) fn run(args: &[String]) -> ExitCode {
+    if args
+        .first()
+        .is_some_and(|v| matches!(v.as_str(), original::INSPECT | original::APPLY))
+    {
+        return original::run(args);
+    }
     if args
         .first()
         .is_some_and(|v| matches!(v.as_str(), rotating::INSPECT | rotating::APPLY))

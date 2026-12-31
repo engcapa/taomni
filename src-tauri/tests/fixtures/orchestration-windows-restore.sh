@@ -27,6 +27,9 @@ grep -E 'test result: ok\. 1 passed; 0 failed; 0 ignored' ../evidence/windows-cl
 timeout 5m cargo test --locked --lib native_agent_committed_ordinal_permissions_unblock_only_the_original_restart -- --ignored --test-threads=1 2>&1 | tee ../evidence/windows-committed-journal.log
 grep -F 'native_agent_committed_ordinal_permissions_unblock_only_the_original_restart ... ok' ../evidence/windows-committed-journal.log
 grep -E 'test result: ok\. 1 passed; 0 failed; 0 ignored' ../evidence/windows-committed-journal.log
+timeout 5m cargo test --locked -p taomni-cli --test windows_original_copies -- --ignored --test-threads=1 2>&1 | tee ../evidence/windows-cli-original-copies.log
+grep -F 'windows_cli_original_backup_protection_requires_the_declared_phase_and_current_rolling_file ... ok' ../evidence/windows-cli-original-copies.log
+grep -F 'test result: ok. 1 passed; 0 failed; 0 ignored' ../evidence/windows-cli-original-copies.log
 timeout 5m cargo test --locked -p taomni-cli --test windows_rotating_member -- --ignored --test-threads=1 2>&1 | tee ../evidence/windows-cli-partial-rotation.log
 grep -F 'windows_cli_requires_the_original_journal_and_same_rotation_step_for_each_private_ordinal ... ok' ../evidence/windows-cli-partial-rotation.log
 grep -F 'windows_cli_rotating_copy_pins_the_only_sidecar_without_authorizing_primary_or_numbered_files ... ok' ../evidence/windows-cli-partial-rotation.log

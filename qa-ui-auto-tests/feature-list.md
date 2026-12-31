@@ -14471,6 +14471,42 @@ controls:
   selector: '[data-testid="backup-rotation-intent"]'
   kind: interactive
   optional: true
+- id: backup-original-guide
+  selector: '[data-testid="backup-original-guide"]'
+  kind: display
+  optional: true
+- id: backup-original-state
+  selector: '[data-testid="backup-original-state"]'
+  kind: interactive
+  optional: true
+- id: backup-original-preview
+  selector: '[data-testid="backup-original-preview"]'
+  kind: display
+  optional: true
+- id: backup-original-stop
+  selector: '[data-testid="backup-original-stop"]'
+  kind: display
+  optional: true
+- id: backup-original-rolling
+  selector: '[data-testid="backup-original-rolling"]'
+  kind: interactive
+  optional: true
+- id: backup-original-numbered
+  selector: '[data-testid="backup-original-numbered"]'
+  kind: interactive
+  optional: true
+- id: backup-original-replaced
+  selector: '[data-testid="backup-original-replaced"]'
+  kind: interactive
+  optional: true
+- id: backup-original-removed
+  selector: '[data-testid="backup-original-removed"]'
+  kind: interactive
+  optional: true
+- id: backup-original-intent
+  selector: '[data-testid="backup-original-intent"]'
+  kind: interactive
+  optional: true
 - id: backup-rotation-guide
   selector: '[data-testid="backup-rotation-guide"]'
   kind: display
@@ -26217,6 +26253,8 @@ R217–R220 `TC-AGENT-013`、`TC-AGENT-036` 分别登记私有快照替换、中
 R190–R193 `TC-AGENT-013` 关联实际驻留续租和更换登录的配套 CLI 用例。`TC-AGENT-050`、`TC-AGENT-051`、`TC-AGENT-061` 分别要求独立核对双受众、原审批期限和终端撤权。
 
 R815 的 TC-AGENT-035 R12 要求暂停归档来源的计划后首次读取即显示原限额、已付、预留与未知金额。
+
+R1461–R1465 的 TC-AGENT-323 核对 Windows 轮换开始前的旧滚动备份。区分现用文件原样、依序替换和已经提交，核对原件、收回批准并保留独立编号操作。真实 CLI 和 NTFS 权限仍需托管。
 
 R1456–R1460 的 TC-AGENT-322 覆盖 Linux 主窗口本人复核串口登记。浏览器用合成清单验证取消、阻塞、重新批准、核验变化、来源不可用、有效空清单和清除。独立授权的 Linux 托管环境另验 sysfs 与不打开设备边界。
 

@@ -12,7 +12,7 @@ fn alter(root: &Path, name: &str, change: impl FnOnce(&mut serde_json::Value)) {
     replace(root, name, data.to_string().as_bytes());
 }
 
-fn fixture(root: &Path) -> PathBuf {
+pub(super) fn fixture(root: &Path) -> PathBuf {
     let saved = prepare(root);
     fs::remove_dir(saved.join("previous-agent")).unwrap();
     alter(root, CONTROL, |doc| doc["committed"] = json!(false));

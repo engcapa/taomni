@@ -1,4 +1,5 @@
-//! Committed restores. The published copy route still requires the original
+//! The first copy review also admits a proven uncommitted preimage or forward
+//! replacement prefix. All reviews before cleanup require the original
 //! instruction. Later routes use independent witnesses after its removal.
 //! The independent ordinal reader can tighten one numbered Agent file.
 //! A separate reader protects a selected former or rolling Agent copy.
@@ -12,8 +13,8 @@ use crate::committed_journal::{StagePrefix, pending_primaries};
 mod copies;
 pub use crate::committed_journal::staged_copies::{CopyFamily, CopyMember};
 pub use copies::{
-    CopiesReview, review_closed_copies, review_pending_copies, review_published_copies,
-    review_rotating_copies,
+    BeforeRotation, CopiesReview, OriginalPosition, review_closed_copies, review_original_copies,
+    review_pending_copies, review_published_copies, review_rotating_copies,
 };
 #[path = "windows_pending_group.rs"]
 mod group;

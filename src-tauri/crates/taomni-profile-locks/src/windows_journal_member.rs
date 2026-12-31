@@ -92,7 +92,15 @@ impl Journal {
         if mode != Inspection::Standard
             && !matches!(phase, Stage::Remaining(_))
             && !(mode == Inspection::Copies
-                && matches!(phase, Stage::Closed(_) | Stage::Published | Stage::Partial))
+                && matches!(
+                    phase,
+                    Stage::Closed(_)
+                        | Stage::Published
+                        | Stage::Partial
+                        | Stage::Original
+                        | Stage::Uncommitted
+                        | Stage::Replaced
+                ))
         {
             return Err(unsafe_object());
         }

@@ -68,6 +68,30 @@ fn layout(rows: &[CopyMember], previous: &[&str], rolling: &[&str]) -> bool {
         })
 }
 
+// Before any rotation the old Agent family is still entirely in rolling.
+// A missing primary, undeclared sidecar, or swapped role is never a copy.
+pub(crate) fn original_matches(
+    rows: &[CopyMember],
+    previous: [bool; 4],
+    numbered: usize,
+    guarded: usize,
+    staged: usize,
+) -> bool {
+    if !previous[0]
+        || !(1..=MEMBERS.len()).contains(&numbered)
+        || !(1..=3).contains(&staged)
+        || !(staged - 1..=4 * (staged - 1)).contains(&guarded)
+    {
+        return false;
+    }
+    let expected: Vec<_> = MEMBERS
+        .into_iter()
+        .zip(previous)
+        .filter_map(|(name, present)| present.then_some(name))
+        .collect();
+    layout(rows, &[], &expected)
+}
+
 // The move prefix and publish prefix never coexist in the rolling folder.
 // Before the last move, the visible suffix is old, in forward order.
 // Afterwards only the new reverse prefix is visible. The new primary is
@@ -160,6 +184,71 @@ mod tests {
             bytes: 24,
             shared_read: true,
         }
+    }
+
+    #[test]
+    fn r1461_original_rolling_layout_binds_each_hole_numbered_role_and_guarded_family() {
+        for mask in 0..16 {
+            let present: [bool; 4] = std::array::from_fn(|i| mask & (1 << i) != 0);
+            let rows: Vec<_> = MEMBERS
+                .into_iter()
+                .zip(present)
+                .filter_map(|(name, yes)| yes.then(|| member(CopyFamily::Rolling, name)))
+                .collect();
+            for staged in 0..=4 {
+                for saved in 0..=5 {
+                    for guards in 0..=9 {
+                        let valid = present[0]
+                            && (1..=4).contains(&saved)
+                            && match staged {
+                                1 => guards == 0,
+                                2 => (1..=4).contains(&guards),
+                                3 => (2..=8).contains(&guards),
+                                _ => false,
+                            };
+                        assert_eq!(
+                            original_matches(&rows, present, saved, guards, staged),
+                            valid
+                        );
+                    }
+                }
+            }
+            for i in 0..4 {
+                let mut wrong = present;
+                wrong[i] = !wrong[i];
+                assert!(!original_matches(&rows, wrong, 1, 0, 1));
+            }
+        }
+    }
+
+    #[test]
+    fn r1461_original_copy_never_uses_a_previous_role_or_a_second_approval() {
+        let original = MEMBERS.map(|name| member(CopyFamily::Rolling, name));
+        let valid = |v: &[CopyMember]| original_matches(v, [true; 4], 4, 2, 3);
+        assert!(valid(&original));
+        for index in 0..4 {
+            let mut changed = original;
+            changed[index].family = CopyFamily::Previous;
+            assert!(!valid(&changed));
+            assert_eq!(protected(&original, changed[index]), None);
+            changed = original;
+            changed.swap(index, (index + 1) % 4);
+            assert!(!valid(&changed));
+            let after = protected(&original, original[index]).unwrap();
+            assert!(valid(&after));
+            assert_eq!(protected(&after, original[index]), None);
+            for (i, row) in after.iter().enumerate() {
+                assert_eq!(row.shared_read, index != i);
+                assert_eq!((row.bytes, row.name), (original[i].bytes, original[i].name));
+            }
+        }
+        let mut bad = original;
+        bad[0].bytes = 0;
+        assert!(!valid(&bad));
+        bad[0].bytes = LIMIT;
+        assert!(!valid(&bad));
+        bad[0].bytes = LIMIT - 3 * 24;
+        assert!(valid(&bad));
     }
 
     #[test]

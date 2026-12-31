@@ -5,6 +5,10 @@ use super::*;
 use crate::committed_journal::staged_copies::{closed_records, complete, protected};
 use ordinal::Custody;
 
+#[path = "windows_original_copies.rs"]
+mod original;
+pub use original::{BeforeRotation, OriginalPosition, review_original_copies};
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct CopiesReview {
     pub numbered: JournalReview,
@@ -14,6 +18,9 @@ pub struct CopiesReview {
 }
 
 fn files(journal: &Journal) -> io::Result<Vec<CopyMember>> {
+    if journal.progress.is_none() {
+        return original::files(journal);
+    }
     let prior = journal.previous.as_ref().ok_or_else(unsafe_object)?;
     let chain = journal.progress.as_ref().ok_or_else(unsafe_object)?;
     let visible = if chain.remaining_old.is_empty() {

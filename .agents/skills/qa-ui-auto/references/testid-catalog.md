@@ -7776,6 +7776,15 @@
 - `[data-testid="backup-rotation-published"]` — interactive [optional] — F-BACKUP-1.backup-rotation-published
 - `[data-testid="backup-rotation-pending"]` — interactive [optional] — F-BACKUP-1.backup-rotation-pending
 - `[data-testid="backup-rotation-intent"]` — interactive [optional] — F-BACKUP-1.backup-rotation-intent
+- `[data-testid="backup-original-guide"]` — display [optional] — F-BACKUP-1.backup-original-guide
+- `[data-testid="backup-original-state"]` — interactive [optional] — F-BACKUP-1.backup-original-state
+- `[data-testid="backup-original-preview"]` — display [optional] — F-BACKUP-1.backup-original-preview
+- `[data-testid="backup-original-stop"]` — display [optional] — F-BACKUP-1.backup-original-stop
+- `[data-testid="backup-original-rolling"]` — interactive [optional] — F-BACKUP-1.backup-original-rolling
+- `[data-testid="backup-original-numbered"]` — interactive [optional] — F-BACKUP-1.backup-original-numbered
+- `[data-testid="backup-original-replaced"]` — interactive [optional] — F-BACKUP-1.backup-original-replaced
+- `[data-testid="backup-original-removed"]` — interactive [optional] — F-BACKUP-1.backup-original-removed
+- `[data-testid="backup-original-intent"]` — interactive [optional] — F-BACKUP-1.backup-original-intent
 - `[data-testid="backup-rotation-guide"]` — display [optional] — F-BACKUP-1.backup-rotation-guide
 - `[data-testid="backup-rotation-command"]` — display [optional] — F-BACKUP-1.backup-rotation-command
 - `[data-testid="backup-rotation-result"]` — interactive [optional] — F-BACKUP-1.backup-rotation-result
