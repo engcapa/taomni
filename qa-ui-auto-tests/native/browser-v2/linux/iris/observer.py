@@ -110,8 +110,7 @@ def exchange(stream, child, baseline, channels, report, version, forward):
                 and all(not r["otherExecutableFiles"] for r in sample["roles"] if r not in (gpu, service_broker)),
                 "unaccounted executable image")
         role_proof.mappings(sample, inputs["dispatch"])
-        point = linux_graphics.fixed_sample(sample["roles"])
-        require(point.driver == "i915" and point.render_minor == 128, "unconfirmed GPU device")
+        point = role_proof.capture_drm(report["startupTree"], sample, linux_graphics.fixed_sample)
         sample["drm"] = asdict(point)
         sample["localProc"] = []
         for row in sample["roles"]:
@@ -184,6 +183,7 @@ def exchange(stream, child, baseline, channels, report, version, forward):
             require(point.continues(previous) and point.engine_ns > previous.engine_ns,
                     "no new GPU work after resize")
             points.append(point)
+        role_proof.drm_order([before, report["sealed"], report["firstPaint"], *report["samples"]], timing)
         report["engineDeltaNs"] = linux_graphics.measured_work(points)
         stream.sendall(b"Q" + bytes(12))
         require(read() == "closed" and read() == "shutdown" and child.wait(timeout=5) == 0

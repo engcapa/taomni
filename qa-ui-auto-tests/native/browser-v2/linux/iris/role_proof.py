@@ -217,6 +217,39 @@ def settle(tree, startup):
     raise ValueError("unstable task or descriptor roster")
 
 
+def capture_drm(tree, sample, read):
+    # The previous readiness observation is stale after hashing every
+    # driver mapping. Schedule the one DRM sweep against fresh rosters.
+    # A close during that sweep still invalidates the entire attempt.
+    rows = sample["roles"]
+    require(sorted([row["pid"], row["start"], row["parent"]] for row in rows) == tree,
+            "changed process before DRM observation")
+    sample["drmRosterPolls"] = settle(tree, False)
+    start = time.monotonic_ns()
+    point = read(rows)
+    end = time.monotonic_ns()
+    require(start < end and point.driver == "i915" and point.render_minor == 128,
+            "unconfirmed GPU device or measurement time")
+    sample["drmWindow"] = [start, end]
+    return point
+
+
+def drm_order(samples, frame_order):
+    require(len(samples) == 6, "incomplete DRM windows")
+    for sample in samples:
+        polls = sample["drmRosterPolls"]
+        window = sample["drmWindow"]
+        require(type(polls) is int and 3 <= polls <= 40 and isinstance(window, list) and len(window) == 2
+                and all(type(t) is int and t > 0 for t in window), "missing DRM readiness evidence")
+    # The pre-frame counter must predate F. The first-frame counter must
+    # follow the callback but precede delivery to the native display.
+    timeline = [*samples[0]["drmWindow"], *samples[1]["drmWindow"], *frame_order[:3],
+                *samples[2]["drmWindow"], *frame_order[3:]]
+    for sample in samples[3:]:
+        timeline.extend(sample["drmWindow"])
+    require(all(a < b for a, b in zip(timeline, timeline[1:])), "out-of-order GPU measurement")
+
+
 def startup_tree(report, rows):
     counts = report["startupCounts"]
     require(isinstance(counts, list) and counts and counts[-1] == 13

@@ -59,7 +59,9 @@ def review(report, mode, index, source, tree):
     pid = browser["pid"]
     original = fixed_zygote.generation(zygote_scope.family(before, pid, floor))
     points = []
-    for sample in [before, report["sealed"], report["firstPaint"], *report["samples"]]:
+    snapshots = [before, report["sealed"], report["firstPaint"], *report["samples"]]
+    role_proof.drm_order(snapshots, report["frameOrder"])
+    for sample in snapshots:
         rows = sample["roles"]
         after = sample is not before
         require(len(rows) == sample["processCount"] == 13 and not sample["gaps"]
