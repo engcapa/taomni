@@ -1,6 +1,12 @@
 #if defined(TAO_BLANK_ONLY) && defined(TAO_LINUX_FIXED_TREE)
 #include "../linux/retire_zygote.h"
 #endif
+#if defined(TAO_LINUX_IRIS)
+#if !defined(TAO_LINUX_FIXED_TREE) || !defined(TAO_BLANK_ONLY) || defined(TAO_CPU_BLANK)
+#error "Iris comparison requires the Linux fixed hardware blank target"
+#endif
+#include "../linux/iris_display.h"
+#endif
 #include "../linux/service_guard.h"
 #include "../windowless/fork_policy.h"
 
@@ -12,6 +18,13 @@ int RunSurface(CefMainArgs& args);
 
 namespace {
 using qa::roles::Entry;
+#ifndef TAO_CPU_BLANK
+#ifdef TAO_LINUX_IRIS
+constexpr auto kAngle = "--use-angle=gl-egl";
+#else
+constexpr auto kAngle = "--use-angle=gl";
+#endif
+#endif
 
 // Independent hardware comparison. It has its own signed entry point.
 // The existing blank CPU / SwiftShader clients keep their original policies.
@@ -29,9 +42,9 @@ Entry Classify(int argc, char** argv) {
     if (value == "--disable-gpu-compositing" || value == "--disable-gpu-rasterization") continue;
     if (value.starts_with("--use-gl") || value.starts_with("-use-gl")) return Entry::Denied;
 #else
-    if (value == "--use-angle=gl") {
+    if (value == kAngle) {
       if (!angle.empty()) return Entry::Denied;
-      angle = "gl";
+      angle = value;
       continue;
     }
 #endif
@@ -60,7 +73,7 @@ Entry Classify(int argc, char** argv) {
 #ifdef TAO_CPU_BLANK
   if (role == "gpu-process" && gl == "disabled" && angle.empty() && fatal == "yes") return Entry::Gpu;
 #else
-  if (role == "gpu-process" && gl == "angle" && angle == "gl" && fatal == "yes") return Entry::Gpu;
+  if (role == "gpu-process" && gl == "angle" && angle == kAngle && fatal == "yes") return Entry::Gpu;
 #endif
   return Entry::Denied;
 }
@@ -84,6 +97,9 @@ int main(int argc, char** argv) {
 #endif
       } else {
         check(scope::service() && windowless::fork_policy::install<windowless::fork_policy::Scope::Service>());
+#ifdef TAO_LINUX_IRIS
+        if (role == Entry::Gpu) check(iris::prepare());
+#endif
       }
       const int status = CefExecuteProcess(args, nullptr, nullptr);
       return status < 0 ? 123 : status;

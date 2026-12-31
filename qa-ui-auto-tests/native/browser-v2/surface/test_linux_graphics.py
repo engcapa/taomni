@@ -23,3 +23,21 @@ class WorkInterval(unittest.TestCase):
                              ("client", 8), ("engine_ns", 899), ("engine_ns", 951)):
             with self.subTest(field=field, value=value), self.assertRaises(ValueError):
                 measured_work([self.first, replace(self.first, **{field: value}), self.last])
+
+
+class FixedClients(unittest.TestCase):
+    def test_idle_monitor_never_counts_as_work(self):
+        from linux_graphics import fixed_clients, parse
+        raw = "drm-driver: i915\ndrm-client-id: 2\ndrm-engine-render: 0 ns\n"
+        with self.assertRaises(ValueError):
+            parse(3, 8, 128, raw)
+        idle = parse(3, 8, 128, raw, include_idle=True)
+        active = replace(idle, engine_ns=1200, client=1)
+        self.assertEqual(fixed_clients({active, idle}), (active, 2))
+        for change in [dict(driver="xe"), dict(client=1), dict(engine_ns=1), dict(pid=11),
+                       dict(start=10), dict(render_minor=129), dict(client=-1)]:
+            with self.assertRaises(ValueError):
+                fixed_clients({active, replace(idle, **change)})
+        for bad in ({idle}, {active}, {active, idle, replace(idle, client=45)}):
+            with self.assertRaises(ValueError):
+                fixed_clients(bad)

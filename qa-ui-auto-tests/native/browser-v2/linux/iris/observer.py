@@ -1,0 +1,185 @@
+"""Run in the non-root bwrap PID box. Only the verified blank frame leaves it."""
+from __future__ import annotations
+
+from contextlib import ExitStack
+from dataclasses import asdict
+import hashlib
+import json
+import os
+from pathlib import Path
+import socket
+import stat
+import subprocess
+import sys
+import tempfile
+import time
+
+sys.path.insert(0, "/observer")
+import blank_peer
+import broker_peer
+import control_channels
+import fixed_zygote
+import linux_graphics
+import role_namespaces
+import sandbox_observer as sandbox
+from sandbox_observer import require
+
+
+WORK = Path("/work")
+IRIS = "/opt/iris/gallium/targets/dri/libgallium-25.2.8.so"
+EGL = "/opt/iris/egl/libEGL_mesa.so.0.0.0"
+EXTRA = {IRIS, EGL, "/usr/lib/x86_64-linux-gnu/dri/iHD_drv_video.so", "/usr/lib/llvm-18/lib/libLLVM.so.1"}
+LAUNCHES = {"launch gpu", "launch network", "launch renderer", "launch storage", "launch zygote"}
+LIMIT = 1_600_000
+
+
+def verify_images(row):
+    found = {}
+    for line in (Path("/proc") / str(row["pid"]) / "maps").read_text().splitlines():
+        fields = line.split(maxsplit=5)
+        if len(fields) != 6 or "x" not in fields[1] or fields[5] not in EXTRA:
+            continue
+        path = Path(fields[5])
+        meta = path.lstat()
+        require(fields[1] == "r-xp" and stat.S_ISREG(meta.st_mode) and not meta.st_mode & 0o022
+                and tuple(int(v, 16) for v in fields[3].split(":")) ==
+                (os.major(meta.st_dev), os.minor(meta.st_dev)) and int(fields[4]) == meta.st_ino
+                and 0 < meta.st_size < 512 * 1024 * 1024, "unexpected driver mapping")
+        with path.open("rb") as stream:
+            found[path.name] = hashlib.file_digest(stream, "sha256").hexdigest()
+    require(row["otherExecutableFiles"] == len(found) and
+            {Path(IRIS).name, Path(EGL).name} <= found.keys(), "incomplete driver inventory")
+    return found
+
+
+def publish(report, forward):
+    frame = WORK / "view.bgra"
+    with os.fdopen(os.open(frame, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK), "rb") as source:
+        info = os.fstat(source.fileno())
+        require(stat.S_ISREG(info.st_mode) and info.st_uid == os.getuid() and info.st_nlink == 1
+                and info.st_size == LIMIT, "invalid paint file")
+        pixels = source.read(LIMIT + 1)
+        require(pixels == b"\xff" * LIMIT and os.path.samestat(info, frame.lstat()), "wrong first frame")
+    frame.unlink()
+    report.update(whitePixels=400000, frameSha256=hashlib.sha256(pixels).hexdigest())
+    if forward:
+        sys.stdout.buffer.write(b"BGRA\n" + pixels)
+        sys.stdout.buffer.flush()
+        require(sys.stdin.buffer.readline(8) == b"mapped\n", "missing native paint")
+
+
+def exchange(stream, child, baseline, channels, report, version, forward):
+    membership = role_namespaces.Membership()
+    peers = broker_peer.Session()
+    floor = baseline["filters"]
+    events = report["events"]
+    deadline = time.monotonic() + 30
+    lines = stream.makefile("rb")
+
+    def read():
+        delay = deadline - time.monotonic()
+        require(delay > 0 and len(events) < 64, "event deadline")
+        stream.settimeout(min(8, delay))
+        data = lines.readline(130)
+        require(data.endswith(b"\n") and 1 < len(data) <= 129, "channel closed or invalid event")
+        line = data[:-1].decode("ascii")
+        events.append(line)
+        return line
+
+    def census(retired):
+        sample = sandbox.observe(baseline, channels, "direct", membership, retired=retired)
+        if retired:
+            report["samples"].append(sample)
+        else:
+            report["before"] = sample
+        peers.check(sample, child.pid, floor, hardware=True)
+        sample["verifiedServicePeers"] = ["gpu-process", "network"]
+        gpu, = [r for r in sample["roles"] if r["role"] == "gpu-process" and r["pidInit"]]
+        sample["driverImages"] = verify_images(gpu)
+        service_broker, = [r for r in sample["roles"] if r["parent"] == gpu["pid"]]
+        require(verify_images(service_broker) == sample["driverImages"]
+                and all(not r["otherExecutableFiles"] for r in sample["roles"] if r not in (gpu, service_broker)),
+                "unaccounted executable image")
+        point, monitor = linux_graphics.fixed_sample(sample["roles"])
+        sample.update(drm=asdict(point), idleClient=monitor)
+        return sample
+
+    with lines, ExitStack() as stack:
+        require(read() == "bootstrap " + version, "wrong CEF build")
+        while (event := read()) != "blank":
+            require(event in LAUNCHES | {"loaded-blank", "created", "view-size 800 500"}
+                    and (event == "launch renderer" or events.count(event) == 1), "unexpected launch")
+        require(LAUNCHES | {"created", "loaded-blank", "view-size 800 500"} <= set(events),
+                "missing child or paint")
+        publish(report, forward)
+        time.sleep(.65)
+        before = census(False)
+        fixed = fixed_zygote.FixedZygote(stack, child.pid, floor, before)
+        original = fixed_zygote.generation(before["roles"])
+        fixed.seal()
+        points = []
+        for width in (832, 800, 832):
+            stream.sendall(b"H" + bytes(12))
+            require(read() == f"paint {width} 500" and read() == "heartbeat", "missing repaint")
+            current = census(True)
+            fixed.verify(current)
+            require(fixed_zygote.generation(current["roles"]) == original
+                    and all(current[k] == before[k] for k in ("idleClient", "driverImages", "systemFiles")),
+                    "changed process, mapping or monitor")
+            current["zygoteRetired"] = True
+            point = linux_graphics.Graphics(**current["drm"])
+            previous = points[-1] if points else linux_graphics.Graphics(**before["drm"])
+            require(point.continues(previous) and point.engine_ns > previous.engine_ns,
+                    "no new GPU work after resize")
+            points.append(point)
+        report["engineDeltaNs"] = linux_graphics.measured_work(points)
+        stream.sendall(b"Q" + bytes(12))
+        require(read() == "closed" and read() == "shutdown" and child.wait(timeout=5) == 0
+                and not lines.read(1), "incomplete shutdown")
+
+
+def run(report, version, forward):
+    require(os.getuid() and not sandbox.processes() and sandbox.loopback_only()
+            and not any(WORK.iterdir()) and WORK.stat().st_mode & 0o777 == 0o700, "isolation")
+    baseline = sandbox.environment()
+    report["baselineFilters"] = baseline["filters"]
+    controller, peer = socket.socketpair()
+    with controller, peer, tempfile.TemporaryFile(dir=WORK) as errors:
+        channels = control_channels.pair(controller, peer)
+        env = {"EGL_PLATFORM": "surfaceless", "MESA_LOADER_DRIVER_OVERRIDE": "iris",
+               "__EGL_VENDOR_LIBRARY_FILENAMES": "/opt/iris/mesa.json", "MESA_SHADER_CACHE_DISABLE": "true",
+               "HOME": str(WORK), "TMPDIR": str(WORK), "TAOMNI_CEF_QA_CHANNEL": str(peer.fileno())}
+        child = subprocess.Popen([sandbox.CLIENT], cwd=WORK, env=env, start_new_session=True,
+                                 stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+                                 stderr=errors, pass_fds=(peer.fileno(),), preexec_fn=blank_peer.arm_linux)
+        peer.close()
+        try:
+            exchange(controller, child, baseline, channels, report, version, forward)
+            report["handshake"] = True
+        finally:
+            for _ in range(50):
+                if child.poll() is not None and not sandbox.processes():
+                    break
+                time.sleep(.02)
+            report.update(exitBeforeCleanup=child.poll(), remainingBeforeCleanup=len(sandbox.processes()))
+            report["forcedCleanup"] = child.poll() is None or bool(report["remainingBeforeCleanup"])
+            if report["forcedCleanup"]:
+                blank_peer.cleanup(child, report)
+            report["remainingAfterCleanup"] = len(sandbox.processes())
+            errors.seek(0)
+            data = errors.read(512 * 1024)
+            sys.stderr.buffer.write(data)
+            report["errorSites"] = blank_peer.diagnostic_sites(data)
+            require(not any(v in data.lower() for v in
+                            (b"gpu process exited", b"fatal:", b"crashing", b"llvmpipe", b"swrast",
+                             b"swiftshader", b"called with multiple threads", b"egl_not_initialized")),
+                    "GPU failure, thread conflict or software fallback")
+            require(not report["forcedCleanup"] and not report["remainingAfterCleanup"], "incomplete exit")
+
+
+if __name__ == "__main__":
+    record = dict(samples=[], events=[], handshake=False, documentReleased=False, releaseEligible=False)
+    try:
+        run(record, sys.argv[1], sys.argv[2] == "forward")
+    finally:
+        print(json.dumps(record), flush=True)

@@ -1,0 +1,162 @@
+"""Offline CEF 158 Intel HD 530 OSR diagnostic. No document release or hosted claims."""
+from __future__ import annotations
+
+import argparse
+import hashlib
+import json
+import os
+from pathlib import Path
+import platform
+import signal
+import stat
+import subprocess
+import sys
+import tempfile
+import time
+
+HERE = Path(__file__).resolve().parent
+ROOT = HERE.parents[1]
+sys.path[:0] = [str(ROOT / "linux"), str(ROOT / "surface")]
+import hosted_blank
+import seat
+from sandbox_observer import require
+
+LIBCEF = "bb53fd6cb222177012dd6ef41186ccb6abe6f19d2beabea22a2c8606bec353a3"
+NODE = Path("/dev/dri/renderD128")
+PCI = Path("/sys/devices/pci0000:00/0000:00:02.0")
+MODULES = {
+    "linux": "sandbox_observer control_channels mapped_system thread_evidence role_namespaces offline_traffic service_scope",
+    "surface": "blank_peer linux_graphics",
+    "owner": "zygote_scope service_view broker_scope fixed_zygote broker_peer",
+}
+MODES = ("x11", "xwayland", "wayland")
+
+
+def command(tree, driver, work):
+    require(not os.getuid() == 0 and platform.machine() == "x86_64"
+            and stat.S_ISCHR(NODE.lstat().st_mode) and NODE.lstat().st_rdev == os.makedev(226, 128)
+            and Path("/sys/class/drm/renderD128/device").resolve() == PCI
+            and (PCI / "vendor").read_text().strip() == "0x8086"
+            and (PCI / "device").read_text().strip() == "0x1912", "wrong Intel render node")
+    cmd = ["/usr/bin/bwrap", "--unshare-all", "--new-session", "--die-with-parent", "--clearenv",
+           "--ro-bind", "/usr", "/usr", "--symlink", "usr/lib", "/lib", "--symlink", "usr/lib64", "/lib64",
+           "--proc", "/proc", "--dev", "/dev", "--tmpfs", "/tmp", "--dir", "/opt",
+           "--ro-bind", tree, "/opt/taomni-cef-qa", "--ro-bind", HERE / "observer.py", "/peer.py",
+           "--bind", work, "/work", "--chdir", "/work", "--dir", "/observer",
+           "--ro-bind", driver, "/opt/iris", "--dev-bind", NODE, NODE, "--ro-bind", PCI, PCI]
+    for folder, modules in MODULES.items():
+        for name in modules.split():
+            cmd.extend(["--ro-bind", ROOT / folder / (name + ".py"), "/observer/" + name + ".py"])
+    for path in ("/etc/fonts", "/etc/ld.so.cache", "/etc/localtime"):
+        cmd.extend(["--ro-bind", path, path])
+    for path in ("/sys/dev/char/226:128", "/sys/class/drm/renderD128", "/sys/class/drm/card1",
+                 "/sys/bus/pci/devices/0000:00:02.0", "/sys/dev/char/226:1"):
+        require(Path(path).resolve().is_relative_to(PCI), "unexpected device link")
+        cmd.extend(["--symlink", os.readlink(path), path])
+    return [*cmd, "/usr/bin/python3", "-I", "-B", "/peer.py", hosted_blank.VERSION, "forward"]
+
+
+def verify(root, tree):
+    payload = hosted_blank.manifest(tree)
+    require(payload == (root / "manifest.json").read_bytes() and
+            json.loads(payload)["libcef.so"][-1] == LIBCEF, "changed runtime or SDK")
+    subprocess.run(["/usr/bin/openssl", "dgst", "-sha256", "-verify", root / "public.pem",
+                    "-signature", root / "tree.sig"], input=payload, check=True, stdout=subprocess.DEVNULL)
+    return hashlib.sha256(payload).hexdigest()
+
+
+def driver_manifest(driver):
+    inventory = json.loads(hosted_blank.manifest(driver))
+    require(set(inventory) == {"egl", "gallium", "gallium/targets", "gallium/targets/dri", "gbm",
+                               "egl/libEGL_mesa.so.0.0.0", "gallium/targets/dri/libgallium-25.2.8.so",
+                               "gbm/libgbm.so.1", "mesa.json"} and
+            json.loads((driver / "mesa.json").read_bytes()) ==
+            {"file_format_version": "1.0.0", "ICD": {"library_path": "/opt/iris/egl/libEGL_mesa.so.0.0.0"}},
+            "unexpected driver bundle")
+    return {Path(k).name: v[-1] for k, v in inventory.items() if v[0] == "file"}
+
+
+def check(report):
+    require(report["exit"] == 0 and report["handshake"] and report["unchanged"] and
+            report["remainingBeforeCleanup"] == report["remainingAfterCleanup"] == report["exitBeforeCleanup"] == 0
+            and report["forcedCleanup"] is False and report["documentReleased"] is False
+            and report["releaseEligible"] is False and report["seatClosed"] and report["windowClosed"]
+            and report["nativeFrame"]["sha256"] == report["frameSha256"] and report["engineDeltaNs"] > 0
+            and report["events"][-2:] == ["closed", "shutdown"] and len(report["samples"]) == 3,
+            "missing work, frame or exit")
+    for sample in [report["before"], *report["samples"]]:
+        for name in ("libgallium-25.2.8.so", "libEGL_mesa.so.0.0.0"):
+            require(sample["driverImages"][name] == report["driver"][name], "driver changed")
+        require(sample["verifiedServicePeers"] == ["gpu-process", "network"] and not sample["gaps"]
+                and "zygote:seccomp" in sample["blockers"], "missing role checks")
+    require("zygote:sys-admin" in report["before"]["blockers"]
+            and all(s["zygoteRetired"] and "zygote:sys-admin" not in s["blockers"] for s in report["samples"]),
+            "incomplete retirement")
+
+
+def receive(cmd, send, log, report):
+    with subprocess.Popen(cmd, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=log, env=seat.ENV) as run:
+        try:
+            # The single frame is the only cross-box payload. CEF never sees
+            # server addresses, display credentials, or the GTK client.
+            first = run.stdout.readline(1_048_576)
+            if first == b"BGRA\n":
+                pixels = run.stdout.read(1_600_000)
+                require(len(pixels) == 1_600_000 and pixels.count(255) == len(pixels), "invalid OSR frame")
+                send(pixels)
+                run.stdin.write(b"mapped\n")
+                run.stdin.flush()
+                first = run.stdout.readline(1_048_576)
+            report["exit"] = run.wait(timeout=5)
+            require(first and not run.stdout.read(1), "missing or excess observer output")
+            report.update(json.loads(first))
+        finally:
+            seat.terminate(run)
+
+
+def timeout(_number, _frame):
+    raise TimeoutError("matrix launch exceeded deadline")
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    for key in ("tree", "proof", "driver", "weston", "output"):
+        parser.add_argument("--" + key, type=Path, required=True)
+    args = parser.parse_args()
+    os.umask(0o077)
+    args.output.mkdir(mode=0o700)
+    source = subprocess.check_output(["git", "-C", HERE, "rev-parse", "HEAD"], text=True).strip()
+    dirty = subprocess.check_output(["git", "-C", HERE, "status", "--porcelain", "--", ROOT], text=True)
+    require(not dirty, "commit the Linux probe before measuring")
+    driver = driver_manifest(args.driver)
+    digest = verify(args.proof, args.tree)
+    signal.signal(signal.SIGALRM, timeout)
+    failures = []
+    for mode in MODES:
+        for attempt in range(1, 4):
+            name = f"{mode}-{attempt}"
+            report = dict(source=source, version=hosted_blank.VERSION, treeSha256=digest, driver=driver,
+                          mode=mode, attempt=attempt, diagnosticPassed=False, releaseEligible=False,
+                          documentReleased=False, adapter="8086:1912", node=str(NODE), ozone="headless")
+            start = time.monotonic()
+            try:
+                signal.alarm(90)
+                with (args.output / (name + ".log")).open("xb") as log, tempfile.TemporaryDirectory(
+                        prefix="cef158-profile-") as work, seat.display(mode, args.weston, log, report) as send:
+                    receive(command(args.tree, args.driver, work), send, log, report)
+                report["unchanged"] = verify(args.proof, args.tree) == digest and driver_manifest(args.driver) == driver
+                check(report)
+                report["diagnosticPassed"] = True
+            except Exception as error:
+                failures.append(name)
+                report["failure"] = f"{type(error).__name__} {error}"[:300]
+            finally:
+                signal.alarm(0)
+                report["elapsedMs"] = round((time.monotonic() - start) * 1000)
+                (args.output / (name + ".json")).write_text(json.dumps(report, indent=2) + "\n")
+                print(name, report["diagnosticPassed"], report.get("engineDeltaNs"), report.get("failure"), flush=True)
+    return int(bool(failures))
+
+
+if __name__ == "__main__":
+    sys.exit(main())

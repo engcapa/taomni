@@ -33,13 +33,19 @@ CLIENT_BASE = [
 ]
 
 
-def server_command(work: Path, mode: str) -> list[str]:
-    require(mode in MODES and os.getuid() > 0, "unknown compositor or privileged user")
+def server_command(work: Path, mode: str, *, iris_weston: Path | None = None) -> list[str]:
+    modes = (*MODES, "x11") if iris_weston is not None else MODES
+    require(mode in modes and os.getuid() > 0, "unknown compositor or privileged user")
     runtime = ["--ro-bind", "/usr", "/usr"]
     # Same optional, extracted Debian packages as the WebKit display controls.
     # The CEF process uses the original system library tree in a separate namespace.
     override = os.environ.get("BV2_QA_USR")
-    if override:
+    if iris_weston is not None:
+        require(iris_weston.is_absolute() and iris_weston.resolve() == iris_weston
+                and (iris_weston / "bin/weston").is_file(), "missing isolated Weston")
+        if mode != "x11":
+            runtime.extend(["--ro-bind", str(iris_weston), "/opt/west"])
+    elif override:
         path = Path(override)
         require(path.is_absolute() and path.resolve() == path
                 and (path / "lib/x86_64-linux-gnu").is_dir(), "invalid Debian display runtime")
