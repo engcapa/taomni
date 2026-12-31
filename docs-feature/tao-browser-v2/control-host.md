@@ -16,7 +16,7 @@
 
 | 任务 | 代码 | 接通条件或缺口 |
 | --- | --- | --- |
-| 02A–02E | Linux 观察器核对独立 GPU 进程启动时刻、DRM 设备、驱动、客户端及工作计数。Windows 另有双 SDK 候选 | 真实沙箱、Linux zygote 与服务角色、图形首帧、生命周期及资源预算仍需独立签名运行。缺少设备或计数就拒绝放行 |
+| 02A–02E | Linux 观察器核对独立 GPU 进程启动时刻、DRM 设备、驱动、客户端及工作计数。Windows 另有双 SDK 候选 | 真实沙箱、Linux zygote 与服务角色、图形首帧、生命周期及资源预算仍需独立签名运行。仅 [macOS ANGLE 缺少硬件条件](hosted-blank-dec31.md#macos-angle-环境标记)可标记为未验证且不阻塞发布。Linux 和 Windows 保留设备与计数要求 |
 | 03A–03D | [原生状态](../../src-tauri/plugins/tao-browser/src/runtime.rs) 管理单一窗口归属、移交、授权、关闭及撤销。CEF 页面对象与可信渲染器实现双端编解码 | 必须由受监管的签名进程提供身份、路由及认证的独占流。当前 SDK host 不创建该进程，Core 不提供 openPage。03E 等待选型 |
 | 04A–04D | [页面客户端](../../src-tauri/plugins/tao-browser/native/page.cc) 支持导航、查找、可见性、绘制确认、按键、指针、滚轮和输入法。拒绝未授权弹窗、协议、媒体、文件、证书例外及脚本对话框 | 需真实窗口移交、原生菜单、系统输入法、多屏、读屏、站点授权 UI 和关闭回执验证 |
 | 05A–05C | [独立上下文](../../src-tauri/plugins/tao-browser/native/context.cc) 复核目录、无痕隔离、跨身份共享及出口偏好。Rust 管理直连与代理转发选择 | SDK 租约、Vault、代理切换屏障、DNS 和所有网络出口要在受监管进程内联合验证 |

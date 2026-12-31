@@ -67,3 +67,15 @@ Intel 的[首次复测](https://github.com/engcapa/taomni/actions/runs/529189487
 - [合并后构建](https://github.com/engcapa/taomni/actions/runs/52933310761) 对应 `bb55fa251`。已分别下载并核对 Linux x64、macOS ARM64 和 Intel 的构建回执、固定 SDK、可执行清单、引擎链接和源码版本。三组通过。Windows 在本机同样完成了 158、156 的链接，各通过 4 项 CTest。
 - [同提交空白页](https://github.com/engcapa/taomni/actions/runs/52933682215) 有两项通过和两项失败。Linux CPU 和 macOS ARM64 ANGLE 均完成 800 × 500 白帧、三次心跳和退出。Linux 在 13 个进程中仍有一处命令行观测缺失，zygote 和服务沙箱仍有阻塞。Linux ANGLE 缺少 render 节点，macOS Intel ANGLE 也未拿到首帧。两者在启动阶段均出现重复子进程，清理后退出码 -9，进程组已回收。首次回执缺少被拒绝的第二次启动角色，无法据此判定是哪一类进程重启。
 - [保留重复角色后复测](https://github.com/engcapa/taomni/actions/runs/52935529828) 对应 `1f6aa466d`。Linux x64 和 macOS Intel 的 ANGLE 组均记录到第二次 `launch gpu`，网络服务各启动一次。两组均拒绝继续，回收进程组，运行树未变。Linux 未发现 render 节点。Linux CPU 与 ARM64 ANGLE 两组再次验证 400000 个不透明白色像素、三次应答、正常关闭和退出码 0。macOS 两组的事后代码签名均有效。这一轮工作流整体失败，未开放文档。
+
+### Windows 图形校验改动后的原生构建
+
+[运行 52941432274](https://github.com/engcapa/taomni/actions/runs/52941432274) 对应 `8f153f0c61acfdd82180b9d81ad5e010b053d3fd`。Linux 和 Intel 在第一次运行通过。GitHub 因容量不足取消了尚未分配的 [Apple Silicon 作业](https://github.com/engcapa/taomni/actions/runs/52941432274/job/163908374524)，该作业未执行任何步骤。[同提交单项重跑](https://github.com/engcapa/taomni/actions/runs/52941432274/job/163915447851)已通过。三份回执均已核对源码版本、架构、镜像、固定 SDK、管道及页面命令测试、引擎链接和可执行文件清单。各份 build.json 均为 `passed=true`、`cefLaunched=false`。
+
+| SDK | 镜像 | build.json SHA-256 |
+| --- | --- | --- |
+| linux64 | 20261213.390.1 | `4704af95f28d80199ec28fec91346e020ff7406cecda808ec655fe07857a9b34` |
+| macosx64 | 20261215.0925.1 | `bcb89d354af32cc3e0d625b21898428cd7bce9343ad6b1b7809aef45e828346a` |
+| macosarm64 | 20261215.0569.1 | `6677c78e37172051c97e7de9602552b74dbfeff5ce78283f0abca6ca83d1b693` |
+
+同版 Windows x64 本机 CEF 158 和 156 的引擎链接及各 4 项 CTest 均通过。链接库 SHA-256 分别为 `49ac9f2446eb5f7eb2a1821d573d72fb207d75476b5b0bda7669bda334ef587d` 和 `003d7c90383b9fc8f4a80cda22a3da8126f6da55f83c7d67a8443be4e0199782`。该检查没有运行正式引擎。[签名工作台的离线运行](embedded-surface.md#windows-签名工作台的首次完整离线运行)对应先前提交 `ee8ec7ba1`。

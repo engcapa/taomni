@@ -1,18 +1,18 @@
 # G-CEF-01 · Isolated prototype review
 
-2026-12-28–30 · [Decision rules](../tao-browser-v2-design.md#41-gate-g-cef-01进入完整产品开发前) · [Implementation](implementation.md#task-02e)
+2026-12-28–31 · [Decision rules](../tao-browser-v2-design.md#41-gate-g-cef-01进入完整产品开发前) · [Implementation](implementation.md#task-02e)
 
 **BLOCKED.** On 2026-12-31 the user authorized early development of the [disabled product module](control-host.md). The decision changes implementation order only. Native launch approval, browsing, distribution, platform qualification and performance acceptance remain outstanding.
 
 ## Evidence scope
 
-2026-12-31 · [Windows NetworkService investigation](windows-network-startup.md) identified a COM startup failure under LPAC on build 26300. One opt-in CEF 158 standard AppContainer SDK run returned five local resolver replies and exited cleanly without creating a window. Two windowed trials lost a GPU process before the first census. It cannot satisfy the signed LPAC, OSR or browsing requirements.
+2026-12-31 · [Windows NetworkService investigation](windows-network-startup.md) identified a COM startup failure under LPAC on build 26300. With CEF 158 and the opt-in standard AppContainer, three windowed cold starts returned 15 local resolver replies. All 18 processes exited normally. The [GPU stack traces](windows-osr-comparison.md#两条-angle-路径的异常位置) show that both D3D11 and D3D11On12 can fail during ANGLE device creation on this machine.
 
 2026-12-31 · [Isolated blank lifecycle and sandbox observations](hosted-blank-dec31.md) now include Linux CPU rendering and macOS first-paint evidence. The Linux role and privilege checks still block admission. No document was released.
 
 2026-12-31 · [Native build receipts](#native-link-receipts) cover the CEF 158 QA surface and the disabled product engine on Linux x64 and both macOS architectures. Windows x64 also linked against CEF 156. No runtime decision changed.
 
-2026-12-31 · [Embedded offline surface comparison](embedded-surface.md) adds a QA-only Home entry and shared CEF tabs. Windows has a distinct controller mode. Linux and macOS have C++ entry points and a Unix observer interface. Signed runtime observations, actual desktop pixels, platform input and cleanup remain outstanding. The gate stays blocked.
+2026-12-31 · [Embedded offline surface comparison](embedded-surface.md) adds a QA-only Home entry and shared CEF tabs. Windows has a distinct controller mode. Linux and macOS have C++ entry points and a Unix observer interface. Linux and macOS still need signed workbench runtime evidence. System input and desktop presentation remain open on all three platforms.
 
 2026-12-31 · [Windows profile and offscreen comparisons](windows-osr-comparison.md) compile with CEF 158.0.7 and 156.0.35. An [isolated signed AppContainer workbench](embedded-surface.md#windows-签名工作台的首次完整离线运行) completed offline HTML input and tab switching on D3D11On12. Native D3D11, the LPAC policy, OS input, production loading and network egress remain unresolved. The Windows decision is unchanged.
 
@@ -35,12 +35,12 @@ The [supply-chain record](cef-supply-chain-preflight.md) identifies CEF 158.0.7,
 
 | Windows check | Current observation | Remaining condition |
 |---|---|---|
-| 1. Effective role sandboxes | The default network service ran at medium integrity without an AppContainer. Even after profile correction the requested sandbox failed and a replacement used none. The supervisor withheld the fixture. | Confirm every supported child role in the running candidate with the expected token and no fallback. |
+| 1. Effective role sandboxes | The first configuration lacked network isolation. The registered LPAC run failed COM initialization before any document was released. The opt-in standard AppContainer exercised network IPC and has broader access than LPAC. | Confirm every supported child role in the running candidate with the expected token and no fallback. |
 | 2. Offline installation and start | Empty-profile installer, proof, exact runtime tree, interrupted copy, invalid upgrade, activation and rollback verified. | Demonstrate the supported signed configuration from an isolated installation without SDK or development dependencies. |
-| 3. Workbench presentation | C is a standalone control window. | Verify B1 first. Evaluate B2 or A if B1 misses the product requirements. A standalone product window needs explicit approval. |
-| 4. System input | UNRUN | Verify focus, composition, shortcuts, coordinates, DPI changes and overlays against OS evidence. |
+| 3. Workbench presentation | A signed QA workbench received 18 frames and completed 36 steps with offline documents on D3D11On12. Fresh SDK installations still show intermittent GPU exits. | Verify B1 first. Evaluate B2 or A if B1 misses the product requirements. A standalone product window needs explicit approval. |
+| 4. System input | The offline page acknowledged a CEF click and a typed character. OS delivery remains unverified. | Verify focus, composition, shortcuts, coordinates, DPI changes and overlays against OS evidence. |
 | 5. Egress | The fixed control fixture uses a data URL. DNS and background restrictions do not establish a route. | Verify direct and proxy traffic with independent recorders, including failure, authentication, QUIC and WebRTC. |
-| 6. Lifecycle | Failed launches left no Job members. [Twelve Windows Job controls](cef-windows-observations.md#windows-job-lifetime-controls-2026-12-29) verified supervisor and owner loss with inert descendants and an independent same-image process. | Repeat normal close, loss of Core, host crash and repeated transitions with the real CEF process tree and unrelated processes intact. |
+| 6. Lifecycle | All 11 processes in the successful offline workbench run returned 0. Failed launches left no Job members. [Twelve Windows Job controls](cef-windows-observations.md#windows-job-lifetime-controls-2026-12-29) verified supervisor and owner loss with inert descendants and an independent same-image process. | Repeat normal close, loss of Core, host crash and repeated transitions with the real CEF process tree and unrelated processes intact. |
 | 7. Independent Core | Local QA Release `8493911d7ad4d2e0da25041f31a495375faefa9f80546c7e27292501281f42d4` has no direct CEF imports or adjacent CEF runtime files. Import listing SHA-256 `48e082713263bc24d31091121a834dd37781cb2d1f59388262602d1a16bb9652`. The [two profile upgrades](development-checkpoints.md#cp-00a--workspace-draft-and-core-process-ownership-2026-12-28) observed four distinct candidate processes. Each had one WebView2 root, 86 mapped names and two samples of seven descendants with no observed CEF. The [Core-only integration](windows-core-checkpoints.md#2026-12-29--01g-core-only-integration-and-real-windows) also checked the Windows QA Release with all online handlers removed, a normal WebView2 root and no observed CEF. | Inspect the complete final Core-only bundle and repeat startup and non-browser module tests. |
 | 8. Maintenance | Archive hashes, CREDITS and license file checked in QA. | Confirm redistribution obligations, release signing, security-update owner and upgrade response time. |
 
@@ -176,6 +176,8 @@ The [offline controls](cef-linux-signed-runs.md#linux-staged-controls) now ship 
 The next Linux decision is whether to evaluate a different supported CEF build on a GPU-equipped host. Require independent role and privilege evidence for the zygote and its children, then verify the actual driver and GPU sandbox before authorizing a fixture. Keep the software compositor as a separate offline control. The mandatory Windows result and the remaining product gates are unchanged.
 
 ## Native link receipts
+
+The [build receipts for 8f153f0c6](hosted-blank-dec31.md#windows-图形校验改动后的原生构建) cover both Windows SDKs and the Linux and macOS targets. The [standalone Windows hardware checks](windows-osr-comparison.md#两条-direct3d-路径的独立硬件对照) cover direct D3D11 and D3D11On12 in separate processes. The hardware results cannot establish CEF startup reliability.
 
 [Native QA Smoke 52905455542](https://github.com/engcapa/taomni/actions/runs/52905455542) ran on `d1be635df0bf6ee164db9fd2c2799ec81a25d39d`. The three downloaded build.json files below all report `passed=true` and `cefLaunched=false`. The comparison linked the QA surface and a separate library containing the seven page objects and a reference to RunEngine. CTest ran the local transport and surface command tests only. The inventory checked the target CPU and executable headers. Both Mac bundles included the expected Framework aliases and all five Helper identities.
 
