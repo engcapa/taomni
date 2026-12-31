@@ -88,7 +88,7 @@ def review(report, mode, index, source, tree):
         gpu, = [row for row in rows if row["role"] == "gpu-process"]
         point = linux_graphics.Graphics(**sample["drm"])
         require((point.pid, point.start) == (gpu["pid"], gpu["start"])
-                and sample["gpuCpu"] == before["gpuCpu"] and type(sample["gpuCpu"]) is int, "wrong DRM owner")
+                and sorted(sample["localProc"]) == ["gpu-process", "network"], "wrong DRM owner")
         points.append(point)
     delta = work(points)
     require(delta == report["engineDeltaNs"], "incorrect render delta")

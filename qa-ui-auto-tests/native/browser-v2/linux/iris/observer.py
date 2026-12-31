@@ -101,10 +101,22 @@ def exchange(stream, child, baseline, channels, report, version, forward):
                 and all(not r["otherExecutableFiles"] for r in sample["roles"] if r not in (gpu, service_broker)),
                 "unaccounted executable image")
         point = linux_graphics.fixed_sample(sample["roles"])
-        cpus = os.sched_getaffinity(gpu["pid"])
-        require(len(cpus) == 1 and point.driver == "i915" and point.render_minor == 128,
-                "unconfirmed GPU affinity or device")
-        sample.update(drm=asdict(point), gpuCpu=next(iter(cpus)))
+        require(point.driver == "i915" and point.render_minor == 128, "unconfirmed GPU device")
+        sample["drm"] = asdict(point)
+        sample["localProc"] = []
+        for row in sample["roles"]:
+            if row["role"] not in ("gpu-process", "network") or not row["pidInit"]:
+                continue
+            outer = Path("/proc") / str(row["pid"])
+            local = outer / "root/proc"
+            flags = os.ST_RDONLY | os.ST_NOSUID | os.ST_NOEXEC | os.ST_NODEV
+            require(os.statvfs(local).f_flag & flags == flags
+                    and not os.path.samestat((outer / "ns/mnt").stat(), Path("/proc/self/ns/mnt").stat())
+                    and os.path.samestat((outer / "ns/pid").stat(), (local / "1/ns/pid").stat())
+                    and os.path.samestat((outer / "exe").stat(), (local / "1/exe").stat()),
+                    "wrong service procfs")
+            sample["localProc"].append(row["role"])
+        require(sorted(sample["localProc"]) == ["gpu-process", "network"], "missing local procfs")
         return sample
 
     with lines, ExitStack() as stack:
@@ -127,7 +139,7 @@ def exchange(stream, child, baseline, channels, report, version, forward):
             current = census(True)
             fixed.verify(current)
             require(fixed_zygote.generation(current["roles"]) == original
-                    and all(current[k] == before[k] for k in ("gpuCpu", "driverImages", "systemFiles")),
+                    and all(current[k] == before[k] for k in ("localProc", "driverImages", "systemFiles")),
                     "changed process, mapping or monitor")
             current["zygoteRetired"] = True
             point = linux_graphics.Graphics(**current["drm"])

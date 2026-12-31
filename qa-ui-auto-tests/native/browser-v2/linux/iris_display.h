@@ -6,12 +6,11 @@
 #include <EGL/egl.h>
 #include <EGL/eglext.h>
 #include <pthread.h>
-#include <sched.h>
 #include <sys/sysmacros.h>
 
 namespace qa::iris {
 // Chromium forks a broker before entering its own GPU policy. Mesa's
-// open render handles (and Chromium's separate monitor) must stay in the
+// open render handles must stay exclusively in the
 // GPU process. Do not touch its IPC channels or open anything here.
 inline void drop_devices() {
   const int saved = errno;
@@ -26,27 +25,12 @@ inline void drop_devices() {
   errno = saved;
 }
 
-// Keep short-lived startup threads on the GPU leader's CPU. In particular,
-// a thread being joined cannot still be tearing down its /proc task on
-// another core when Chromium checks for a single-threaded process.
-// Preserve Chromium's watchdog, early sandbox and fatal-on-failure switch.
-inline bool serial_startup() {
-  cpu_set_t allowed{}, selected{};
-  if (sched_getaffinity(0, sizeof(allowed), &allowed) != 0) return false;
-  for (int cpu = 0; cpu < CPU_SETSIZE; ++cpu) {
-    if (!CPU_ISSET(cpu, &allowed)) continue;
-    CPU_SET(cpu, &selected);
-    return sched_setaffinity(0, sizeof(selected), &selected) == 0;
-  }
-  return false;
-}
-
 inline bool prepare() {
   auto matches = [](const char* name, std::string_view value) {
     const char* current = getenv(name);
     return current && current == value;
   };
-  if (!roles::single_thread() || !roles::unprivileged() || getpid() != 1 || !serial_startup() ||
+  if (!roles::single_thread() || !roles::unprivileged() || getpid() != 1 ||
       !matches("EGL_PLATFORM", "surfaceless") ||
       !matches("__EGL_VENDOR_LIBRARY_FILENAMES", "/opt/iris/mesa.json") ||
       !matches("MESA_SHADER_CACHE_DISABLE", "true") ||

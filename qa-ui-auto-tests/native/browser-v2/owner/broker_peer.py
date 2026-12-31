@@ -67,7 +67,7 @@ def inspect_end(row: dict, link: str, creator: int, writer: bool) -> bytes:
             return value
 
 
-def owners(guard: dict, service: dict, child: dict) -> None:
+def owners(guard: dict, service: dict, child: dict, *, local_proc=False) -> None:
     """Prove the waiter's and the service's distinct namespace ownership chains."""
     with ExitStack() as stack:
         names = Names(stack)
@@ -78,7 +78,7 @@ def owners(guard: dict, service: dict, child: dict) -> None:
                 and same(names.related(wait["net"], GET_USERNS, USER), wait["user"])
                 and same(names.related(inner["user"], GET_PARENT, USER), wait["user"])
                 and same(names.related(inner["pid"], GET_PARENT, PID), outer["pid"])
-                and same(names.related(inner["pid"], GET_USERNS, USER), wait["user"])
+                and same(names.related(inner["pid"], GET_USERNS, USER), inner["user"] if local_proc else wait["user"])
                 and same(names.related(inner["net"], GET_USERNS, USER), inner["user"])
                 and owned(wait["user"]) and owned(inner["user"])
                 and all(same(inner[k], helper[k]) for k in inner), "unverified namespace owner")
@@ -92,7 +92,7 @@ def observe(rows: list[dict], role: str, browser: int, floor: int, *, hardware=F
     service_view.clean(child, floor)
     service_view.live(guard, service, early=role == "gpu-process", hardware=hardware)
     snapshot = broker_scope.measure(service, child)
-    owners(guard, service, child)
+    owners(guard, service, child, local_proc=hardware)
     cookies = tuple(inspect_end(row, link, service["pid"], row is service)
                     for row, link in zip((service, child), snapshot[-1], strict=True))
     require(cookies[0] != cookies[1] and snapshot == broker_scope.measure(service, child),
