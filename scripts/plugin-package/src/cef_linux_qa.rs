@@ -9,7 +9,7 @@ const CLIENT: &str = "runtime/taomni_cef_qa";
 const INDEX: &str = "qa-inventory.json";
 // Match the review pins in the Linux QA installer. Only one literal
 // QA manifest is accepted for each half of this experiment.
-const INVENTORY: &str = "f4c9ef9e644800090ba63de84ed2ad17933ec8eefabe219fa98883c46727394c";
+const INVENTORY: &str = "3b22cefb84258db9fa2432440874a0b74ea1288c0638d2ee138f8588ef1e7334";
 const BASE: &str = "516463f767e0809a4ab923a511b4f4e64e91700a66a8b388d4d020823fc63f5c";
 const UPDATE: &str = "abed6928fde2fe284ce813d2077cbb945ea3a48877dc1d86413ac70f9869c96e";
 

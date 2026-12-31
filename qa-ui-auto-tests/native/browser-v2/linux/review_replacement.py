@@ -7,19 +7,19 @@ from pathlib import Path
 import re
 
 from distribution import require
-from receipt_replay import Archive, check_installer, check_log, parse
+from receipt_replay import ARCHIVE, PAYLOAD, Archive, check_installer, check_log, parse
 from replace_runtime import NEW_ARCHIVE, OLD_ARCHIVE, SCHEMA, STAGES
 from runtime_image import CLIENT, EXECUTABLES, HOST
 from signed_package import NEXT, PREVIOUS, REVIEWED, VERSION
 
 
 PRIOR = {
-    HOST: "2078eb464f872c0c59da613c8dbb03b6193fc2e87e510372327d5afe008122dc",
-    CLIENT: "055311b1e576a840afca450274be7ff767ee827435a3ae80e0f98a02a717f08e",
+    HOST: "d954e9ae1cea355f6cee019f75e36a2548704ec30f9fd04d1399001c103ba20d",
+    CLIENT: "e20ac253f6f7be4e68166200db3351f7927d176d9ad0643707a9b178ae03573a",
 }
 CURRENT = {
-    HOST: "2b2cf4fe7adb9a664bfb0ec90dbc59b4e94f310c161896f62f9d06f49777590c",
-    CLIENT: "64fafcdae591caaabaacd0e005ff1a9ee6fcb52b577afe189411aa3f2247d4af",
+    HOST: "72f89018564d0c96f597533835e9cf26265609f0ce82bb07742bdf6398b7ef59",
+    CLIENT: "1a910d146ddb44c0e019a6cf73c6dbbcd7c57df3a5a7103d21edd80b04f31245",
 }
 VENDOR = {
     "libcef.so": ("bb53fd6cb222177012dd6ef41186ccb6abe6f19d2beabea22a2c8606bec353a3", "2.25"),
@@ -36,11 +36,11 @@ def verify_pair(row: dict):
     require(row["changes"] == sorted(EXECUTABLES) and is_digest(row["qaPublicKeySha256"]),
             "unrecognized replacement set")
     for build, key, pin, total, size, version, sha, binaries in (
-            ("original", "base", PREVIOUS, 1_607_100_953, 1_607_187_127, VERSION, OLD_ARCHIVE, PRIOR),
-            ("replacement", "update", REVIEWED, 1_607_105_801, 1_607_192_146, NEXT, NEW_ARCHIVE, CURRENT)):
+            ("original", "base", PREVIOUS, 1_607_560_825, 1_607_647_165, VERSION, OLD_ARCHIVE, PRIOR),
+            ("replacement", "update", REVIEWED, PAYLOAD, ARCHIVE, NEXT, NEW_ARCHIVE, CURRENT)):
         metadata = row[build]
         package = row[key]
-        images = {name: {"sha256": value, "glibc": "2.34"} for name, value in binaries.items()}
+        images = {name: {"sha256": value, "glibc": "2.38"} for name, value in binaries.items()}
         images.update({name: {"sha256": value, "glibc": abi} for name, (value, abi) in VENDOR.items()})
         require(metadata["candidate"] == "candidate-" + pin[:20] and metadata["images"] == images
                 and metadata["files"] == 234 and metadata["bytes"] == total

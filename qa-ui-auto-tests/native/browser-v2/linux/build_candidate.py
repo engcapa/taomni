@@ -10,6 +10,7 @@ import shutil
 import subprocess
 import tempfile
 
+import qa_compiler
 from distribution import (
     API, API_HASH, CHROMIUM, COMMIT, INDEX_SHA256, PIN, VERSION, canonical, digest, index_hash,
     layout, pinned_sdk, regular, require, verify_tree,
@@ -22,13 +23,14 @@ SOURCES = (
     "channel.h", "control_order.h", "launch_counts.h", "network_policy.h", "role_policy.h", "direct_service.h",
     "browser_options.h", "cef_handlers.h", "document_policy.h", "offline_requests.h",
     "wayland_policy.h", "wayland_window.h", "zygote_guard.h", "service_guard.h", "service_filter.h",
-    "host.cc", "client.cc",
+    "host.cc", "client.cc", "supervised_child.h", "service_proc.h", "qa_compiler.py",
     "build_candidate.py", "distribution.py", "runtime_image.py",
 )
 # ANGLE opens these two Linux ABI names for EGL and GLX respectively.
 # Declare them on the QA client alone. Neither file is redistributed.
 GRAPHICS = ("libEGL.so.1", "libGL.so.1")
-CXX = "/usr/bin/g++-14"
+CXX = qa_compiler.compiler(qa_compiler.BUNDLE)
+CXX_ID = qa_compiler.identifier(CXX)
 ENV = {"PATH": "/usr/bin:/bin", "LC_ALL": "C", "SOURCE_DATE_EPOCH": "1796256000"}
 FLAGS = (
     "-std=c++20", "-O2", "-Wall", "-Wextra", "-Werror", "-D_FORTIFY_SOURCE=3",
@@ -74,6 +76,7 @@ def check_graphics(images: dict) -> None:
 
 
 def inputs() -> dict:
+    require(qa_compiler.compiler(qa_compiler.BUNDLE) == CXX, "compiler changed")
     version = subprocess.check_output([CXX, "-dumpfullversion"], text=True, env=ENV).strip()
     require(version == "14.2.0", "unreviewed C++ compiler version")
     return {
@@ -83,7 +86,8 @@ def inputs() -> dict:
         "sources": {name: digest(HERE / name) for name in SOURCES},
         "graphics": graphics_inputs(),
         "compiler": {"version": version, "options": list(FLAGS), "environment": ENV,
-                     "tools": {p: digest(Path(p)) for p in (CXX, "/usr/bin/ld", "/usr/bin/readelf")}},
+                     "tools": {CXX_ID: digest(Path(CXX)), "/usr/bin/ld": digest(Path("/usr/bin/ld")),
+                               "/usr/bin/readelf": digest(Path("/usr/bin/readelf"))}},
     }
 
 
@@ -102,7 +106,7 @@ def compile_pair(cache: Path, stage: Path) -> dict:
             ]
         print("Compiling", unit, flush=True)
         subprocess.run(command, check=True, env=ENV, cwd=HERE, timeout=600)
-        commands[name] = [word.replace(str(stage), "$STAGE").replace(str(cache), "$CACHE")
+        commands[name] = [word.replace(CXX, CXX_ID).replace(str(stage), "$STAGE").replace(str(cache), "$CACHE")
                           for word in command]
         (stage / name).chmod(0o500)
     return commands

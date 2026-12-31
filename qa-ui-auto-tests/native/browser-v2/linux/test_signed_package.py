@@ -19,6 +19,19 @@ import signed_package as qa
 
 
 class Envelopes(unittest.TestCase):
+    def test_signed_graphics_pair_must_match_both_observed_files(self):
+        pair = {name.rsplit(".", 2)[0]: {"target": name, "bytes": size, "sha256": sha}
+                for name, (size, sha) in qa.OBSERVED_GRAPHICS.items()}
+        qa.check_observer_graphics(pair)
+        for name, item in pair.items():
+            for change in ({"target": name}, {"bytes": item["bytes"] + 1}, {"sha256": "0" * 64}):
+                with self.assertRaises(ValueError):
+                    qa.check_observer_graphics(pair | {name: item | change})
+            with self.assertRaises(ValueError):
+                qa.check_observer_graphics({name: item})
+            with self.assertRaises(ValueError):
+                qa.check_observer_graphics(pair | {"libOther.so": item})
+
     def test_cpu_view_uses_a_distinct_signed_version_without_new_commands(self):
         self.assertEqual(len(set(qa.ALL_VERSIONS)), 5)
         for version in qa.HOSTED:

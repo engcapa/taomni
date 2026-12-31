@@ -25,6 +25,38 @@ from runtime_image import check_root
 from signed_package import PROFILE, REVIEWED
 
 
+# Cargo 1.98.0 on Linux x86_64 retains the little-endian dependency
+# selector used by 1.94. Keep the extra toolchain specific to the
+# ordinary desktop pair. The SDK launchers have their own review.
+RUSTC_198 = "rustc 1.98.0 (88d9e12ae 2026-08-18)"
+CARGO_198 = "cargo 1.98.0 (797e8a9bc 2026-08-05)"
+FINGERPRINT_198 = 2467252760697041086
+
+
+def compiler_supported(rustc, evidence, *, sdk=False) -> bool:
+    if isinstance(rustc, str) and rustc.startswith("rustc 1.94."):
+        return evidence is None
+    return (not sdk and rustc == RUSTC_198 and type(evidence) is dict
+            and type(evidence.get("rustcFingerprint")) is int
+            and evidence == {"cargo": CARGO_198, "rustcFingerprint": FINGERPRINT_198})
+
+
+def compiler_evidence(toolchain: str, product: dict, deps: dict, *, sdk: bool):
+    evidence = None
+    if toolchain == RUSTC_198:
+        cargo = subprocess.check_output(["cargo", "-V"], text=True).strip()
+        evidence = {"cargo": cargo, "rustcFingerprint": product["rustc"]}
+        for name, archive in deps.items():
+            package = "taomni" if name == "taomni_lib" else name
+            selector = archive.stem.rsplit("-", 1)[1]
+            marker = archive.parents[1] / ".fingerprint" / (package + "-" + selector) / ("lib-" + name + ".json")
+            regular(marker)
+            require(json.loads(marker.read_bytes())["rustc"] == product["rustc"],
+                    "mixed release compiler fingerprints")
+    require(compiler_supported(toolchain, evidence, sdk=sdk), "unsupported Cargo fingerprint version")
+    return evidence
+
+
 def fingerprint(binary: Path) -> dict:
     """Only the actual hard-linked Cargo product determines the dependency graph."""
     release = binary.parent
@@ -149,7 +181,7 @@ def build(root: Path, cache: Path, target: Path, *,
     hashes = {k: digest(v) for k, v in deps.items()}
     source = sources(root)
     toolchain = subprocess.check_output(["rustc", "-V"], text=True).strip()
-    require(toolchain.startswith("rustc 1.94."), "unsupported Cargo fingerprint version")
+    compiler = compiler_evidence(toolchain, product, deps, sdk=sdk_package is not None)
     # Do not modify Cargo artifacts, the default binary, or any QA receipt.
     out = target / "taomni"
     require(not os.path.lexists(out), "use a fresh owner directory")
@@ -198,6 +230,8 @@ def build(root: Path, cache: Path, target: Path, *,
     support.verify(out)
     info = {"qaDesktop": record, "stagedSupport": True, "archives": hashes, "sources": source, "rustc": toolchain,
             "inventory": pin, "harness": control, "owner": digest(out)}
+    if compiler is not None:
+        info["compilerEvidence"] = compiler
     if update is not None:
         info["inventories"] = [pin, update.pin.inventory]
     with (target / "owner.json").open("x") as file:

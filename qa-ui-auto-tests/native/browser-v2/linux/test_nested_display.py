@@ -42,6 +42,27 @@ class DisplayBoundaries(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "untrusted display socket"):
                 check_peer(regular, 3, 2)
 
+    def test_extracted_weston_only_reaches_the_compositor(self):
+        with tempfile.TemporaryDirectory() as directory, patch("os.getuid", return_value=1000, create=True):
+            root = Path(directory).resolve()
+            prefix = root / "west"
+            (prefix / "bin").mkdir(parents=True)
+            with patch.dict(os.environ, {"BV2_QA_WESTON_USR": str(prefix)}, clear=True):
+                with self.assertRaisesRegex(ValueError, "missing isolated Weston"):
+                    server_command(root, "wayland")
+                (prefix / "bin/weston").touch()
+                for mode in ("xwayland", "wayland"):
+                    command = server_command(root, mode)
+                    pos = command.index(str(prefix))
+                    self.assertEqual(command[pos - 1:pos + 2], ["--ro-bind", str(prefix), "/opt/west"])
+                    self.assertNotIn("--overlay-src", command)
+                    self.assertNotIn(str(prefix), bindings(root, mode))
+                with self.assertRaises(ValueError):
+                    server_command(root, "x11")
+                os.environ["BV2_QA_USR"] = str(root)
+                with self.assertRaisesRegex(ValueError, "ambiguous display runtime"):
+                    server_command(root, "wayland")
+
     def test_never_pass_mixed_ambient_or_foreign_display_channels_to_cef(self):
         x11 = {"DISPLAY": ":95", "XAUTHORITY": "/etc/qa-xauth"}
         wayland = {"WAYLAND_DISPLAY": "/run/bv2-wayland"}
