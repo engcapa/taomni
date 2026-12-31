@@ -1,0 +1,136 @@
+"""Disposable signed tree for native, blank-only CI diagnostics. No platform credentials."""
+from __future__ import annotations
+
+import hashlib
+import json
+import os
+from pathlib import Path
+import shutil
+import stat
+import subprocess
+import sys
+
+from blank_peer import observe, require
+from bundle_inventory import APP, FRAMEWORK, inventory
+from sdk import VERSION
+
+
+def manifest(tree):
+    entries = {}
+    for path in sorted(tree.rglob("*")):
+        info = path.lstat()
+        mode = stat.S_IMODE(info.st_mode)
+        require(path.resolve(strict=True).is_relative_to(tree), "external runtime link")
+        if path.is_symlink():
+            require(not path.readlink().is_absolute(), "absolute runtime link")
+            value = ["link", str(path.readlink())]
+        elif path.is_dir():
+            value = ["dir", mode]
+        else:
+            require(stat.S_ISREG(info.st_mode) and info.st_nlink == 1, "special runtime file")
+            with path.open("rb") as source:
+                value = ["file", mode, info.st_size, hashlib.file_digest(source, "sha256").hexdigest()]
+        entries[path.relative_to(tree).as_posix()] = value
+    require(entries, "empty tree")
+    return json.dumps(entries, sort_keys=True, separators=(",", ":")).encode()
+
+
+def sign(root, tree):
+    # The key and proof remain outside the launch tree. Remove the private
+    # key before admitting any subprocess from that tree.
+    private, public, signature = (root / name for name in ("once.pem", "public.pem", "tree.sig"))
+    payload = manifest(tree)
+    try:
+        subprocess.run(["openssl", "genrsa", "-out", private, "3072"], check=True,
+                       stderr=subprocess.DEVNULL)
+        subprocess.run(["openssl", "rsa", "-in", private, "-pubout", "-out", public], check=True)
+        subprocess.run(["openssl", "dgst", "-sha256", "-sign", private, "-out", signature],
+                       input=payload, check=True)
+    finally:
+        private.unlink(missing_ok=True)
+    subprocess.run(["openssl", "dgst", "-sha256", "-verify", public, "-signature", signature],
+                   input=manifest(tree), check=True)
+    return hashlib.sha256(payload).hexdigest()
+
+
+def mac_image(root, sdk):
+    tree = root / "image"
+    tree.mkdir(mode=0o700)
+    source, = (root / "surface").rglob(APP + ".app")
+    app = tree / source.name
+    shutil.copytree(source, app, symlinks=True)
+    frameworks = app / "Contents/Frameworks"
+    framework = frameworks / (FRAMEWORK + ".framework")
+    # Ad-hoc code seals for the private QA copy, not a release Apple identity.
+    # The independent one-use signature covers the entire staged bundle.
+    libraries = sorted((framework / "Versions/A/Libraries").glob("*.dylib"))
+    for path in [*libraries, framework, *sorted(frameworks.glob("*.app")), app]:
+        subprocess.run(["codesign", "--force", "--sign", "-", "--timestamp=none", path], check=True)
+    subprocess.run(["codesign", "--verify", "--deep", "--strict", app], check=True)
+    inventory(tree, sdk)
+    return tree, app / "Contents/MacOS" / APP
+
+
+def linux_image(root, cef):
+    tree = root / "image"
+    tree.mkdir(mode=0o700)
+    for name in [APP, "taomni_cef_host_qa"]:
+        entry, = (root / "surface").rglob(name)
+        shutil.copyfile(entry, tree / name)
+    for directory in ("Release", "Resources"):
+        for path in (cef / directory).iterdir():
+            if path.name == "chrome-sandbox":
+                continue
+            require(not (tree / path.name).exists() and not path.is_symlink(), "runtime collision")
+            if path.is_dir():
+                shutil.copytree(path, tree / path.name, symlinks=True)
+            else:
+                shutil.copyfile(path, tree / path.name)
+    for path in tree.rglob("*"):
+        require(not path.is_symlink(), "unexpected runtime link")
+        path.chmod(0o700 if path.is_dir() else
+                   0o500 if path.name in {APP, "taomni_cef_host_qa"} else 0o400)
+    inventory(tree, "linux64")
+    return tree
+
+
+def linux_observe(tree, work, result):
+    probe = Path(__file__).with_name("blank_peer.py")
+    command = ["/usr/bin/bwrap", "--unshare-all", "--new-session", "--die-with-parent",
+               "--clearenv", "--ro-bind", "/usr", "/usr", "--symlink", "usr/lib", "/lib",
+               "--symlink", "usr/lib64", "/lib64", "--proc", "/proc", "--dev", "/dev",
+               "--tmpfs", "/tmp", "--dir", "/opt", "--ro-bind", tree, "/opt/taomni-cef-qa",
+               "--ro-bind", probe, "/peer.py", "--bind", work, "/work", "--chdir", "/work"]
+    for path in ["/etc/fonts", "/etc/ld.so.cache", "/etc/localtime", "/etc/machine-id"]:
+        if Path(path).exists():
+            command.extend(["--ro-bind", path, path])
+    result["renderDeviceAvailable"] = bool(list(Path("/dev/dri").glob("renderD*")))
+    command.extend(["/usr/bin/python3", "-I", "-B", "/peer.py", VERSION])
+    completed = subprocess.run(command, stdout=subprocess.PIPE, timeout=50,
+                               env={"PATH": "/usr/bin:/bin", "LC_ALL": "C"})
+    if completed.stdout:
+        result.update(json.loads(completed.stdout))
+    require(completed.returncode == 0 and result.get("ok"), "linux diagnostic failed")
+
+
+def run(root, cef, sdk, record):
+    require(os.environ.get("GITHUB_ACTIONS") == "true" and os.environ.get("QA_BLANK") == "1"
+            and os.getuid() != 0, "explicit hosted blank only")
+    work = root / "work"
+    work.mkdir(mode=0o700)
+    result = record["blank"] = {"releaseEligible": False, "documentReleased": False,
+                                 "signer": "disposable-qa", "spawned": False}
+    if sdk == "linux64":
+        tree = linux_image(root, cef)
+    else:
+        tree, binary = mac_image(root, sdk)
+    result["treeSha256"] = sign(root, tree)
+    try:
+        if sys.platform == "linux":
+            linux_observe(tree, work, result)
+        else:
+            observe(binary, work, VERSION, result)
+    finally:
+        record["cefLaunched"] = result["spawned"]
+        result["unchanged"] = hashlib.sha256(manifest(tree)).hexdigest() == result["treeSha256"]
+    require(result["unchanged"], "candidate changed")

@@ -1,4 +1,4 @@
-"""Compile the candidate and link the QA surface. Never launch a CEF binary."""
+"""Compile and link the candidate. Only explicit blank diagnostics launch CEF."""
 from __future__ import annotations
 
 import argparse
@@ -63,6 +63,9 @@ def main(sdk: str):
             cef = fetch(root, sdk)
             record["completed"].append("verified_sdk")
             flags = [f"-DCEF_ROOT={cef}"]
+            blank = os.environ.get("QA_BLANK") == "1"
+            if blank:
+                flags.append("-DTAO_BLANK_ONLY=ON")
             if sdk != "linux64":
                 flags.append(f"-DCMAKE_OSX_ARCHITECTURES={platform.machine()}")
             build(SURFACE, root / "surface", [*flags, "-DUSE_SANDBOX=ON", "-DTAO_CHECK_ENGINE_LINK=ON"],
@@ -74,6 +77,10 @@ def main(sdk: str):
             record["completed"].append("surface_commands")
             record["executables"] = inventory(root / "surface", sdk)
             record["completed"].append("native_inventory")
+            if blank:
+                from hosted_blank import run
+                run(root, cef, sdk, record)
+                record["completed"].append("blank_lifecycle")
         record["passed"] = True
     finally:
         (output / "build.json").write_text(json.dumps(record, indent=2), encoding="utf8")

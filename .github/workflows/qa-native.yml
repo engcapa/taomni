@@ -7,6 +7,10 @@ on:
         description: Only compile CEF 158 on Linux and macOS and test local pipes, without launching CEF
         type: boolean
         default: false
+      browser_posix_blank:
+        description: Run isolated CEF 158 blank diagnostics on Linux and macOS with disposable QA signatures
+        type: boolean
+        default: false
   schedule:
     - cron: '30 18 * * *'
 
@@ -19,7 +23,7 @@ concurrency:
 
 jobs:
   browser-posix-build:
-    if: github.event_name == 'workflow_dispatch' && inputs.browser_posix_build
+    if: github.event_name == 'workflow_dispatch' && (inputs.browser_posix_build || inputs.browser_posix_blank)
     name: Browser native build (${{ matrix.sdk }})
     runs-on: ${{ matrix.os }}
     timeout-minutes: 35
@@ -42,10 +46,13 @@ jobs:
       - if: runner.os == 'Linux'
         run: |
           sudo apt-get update
-          sudo apt-get install -y libx11-dev libegl-dev libgl-dev
+          sudo apt-get install -y libx11-dev libegl-dev libgl-dev bubblewrap libnss3 libasound2t64 libgtk-3-0t64
       - name: Check pipes, verify SDK and link the isolated QA surface
+        env:
+          QA_BLANK: ${{ inputs.browser_posix_blank && !inputs.browser_posix_build && '1' || '0' }}
         run: |
           python -m unittest discover -s qa-ui-auto-tests/native/browser-v2/surface -p test_hosted_build.py -v
+          python -m unittest discover -s qa-ui-auto-tests/native/browser-v2/surface -p test_hosted_blank.py -v
           python qa-ui-auto-tests/native/browser-v2/surface/hosted_build.py "${{ matrix.sdk }}"
       - if: always()
         uses: actions/upload-artifact@v4
@@ -56,7 +63,7 @@ jobs:
           retention-days: 14
 
   native:
-    if: github.event_name != 'workflow_dispatch' || !inputs.browser_posix_build
+    if: github.event_name != 'workflow_dispatch' || (!inputs.browser_posix_build && !inputs.browser_posix_blank)
     strategy:
       fail-fast: false
       matrix:

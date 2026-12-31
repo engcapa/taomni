@@ -129,6 +129,10 @@ class App final : public CefApp,
       heartbeat_ = Clock::now();
       if (!link_.Send("heartbeat")) return Stop(false);
       acknowledged_ = painted_;
+#ifdef TAO_BLANK_ONLY
+    } else if (op) {
+      return Stop(op == 'Q' && acknowledged_);
+#else
     } else if (op == 'F' && acknowledged_ && !workbench_) {
       probe_->GetHost()->WasHidden(true);
       workbench_ = new Workbench([this](const std::string& event) { return link_.Send(event); },
@@ -138,6 +142,7 @@ class App final : public CefApp,
       if (!workbench_->Dispatch(command)) return Stop(false);
     } else if (op) {
       return Stop(op == 'Q' && workbench_);
+#endif
     }
     if (!CefPostDelayedTask(TID_UI, this, 10)) Stop(false);
   }

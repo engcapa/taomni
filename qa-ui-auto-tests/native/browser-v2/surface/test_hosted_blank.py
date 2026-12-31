@@ -1,0 +1,49 @@
+"""Protocol regression tests without a CEF process."""
+from pathlib import Path
+from tempfile import TemporaryDirectory
+import unittest
+from unittest.mock import Mock, patch
+
+from blank_peer import handshake
+from hosted_blank import manifest, sign
+
+
+class BlankTests(unittest.TestCase):
+    def setUp(self):
+        tmp = TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.root = Path(tmp.name).resolve()
+        self.frame = self.root / "view.bgra"
+        self.frame.write_bytes(b"\xff" * 1600000)
+        self.stream = Mock()
+
+    def test_blank_heartbeat_and_shutdown_never_send_documents(self):
+        self.stream.recv.side_effect = [b"boot", b"strap v\nlaunch gpu\nlaunch network\nblank\n",
+                                       *[b"heartbeat\n"] * 3, b"closed\nshutdown\n"]
+        record = {}
+        handshake(self.stream, self.root, "v", record)
+        self.assertEqual(record["whitePixels"], 400000)
+        self.assertEqual([c.args[0] for c in self.stream.sendall.call_args_list],
+                         [b"H" + bytes(12)] * 3 + [b"Q" + bytes(12)])
+
+    def test_reject_wrong_paint_release_and_duplicate_service(self):
+        for events in [b"launch network\nlaunch network\n", b"released\n", b"closed\n", b"blank\n"]:
+            self.frame.write_bytes(b"\0" * 1600000)
+            self.stream.recv.side_effect = [b"bootstrap v\n" + events, b""]
+            with self.assertRaises(ValueError):
+                handshake(self.stream, self.root, "v", {})
+        self.stream.sendall.assert_not_called()
+
+    def test_key_removed_even_on_sign_failure(self):
+        image = self.root / "image"
+        image.mkdir()
+        item = image / "child"
+        item.write_bytes(b"example")
+        original = manifest(image)
+        item.write_bytes(b"replacement")
+        self.assertNotEqual(original, manifest(image))
+        key = self.root / "once.pem"
+        key.write_bytes(b"fixture")
+        with patch("hosted_blank.subprocess.run", side_effect=OSError()), self.assertRaises(OSError):
+            sign(self.root, image)
+        self.assertFalse(key.exists())
