@@ -437,7 +437,8 @@ jobs:
           grep -F 'orchestration_native_independent_mysql_tls_projection_cancel_and_reconnect ... ok' ../evidence/mysql-session.log
           grep -E 'test result: ok\. 1 passed; 0 failed; 0 ignored' ../evidence/mysql-session.log
           test "$(grep -Fc 'orchestration_native_mysql_indexes_check_visibility_ordinal_width_and_original_server ... ok' ../evidence/mysql-session.log)" -eq 7
-          test "$(grep -Fc 'test result: ok. 1 passed; 0 failed; 0 ignored' ../evidence/mysql-session.log)" -eq 8
+          test "$(grep -Fc 'orchestration_native_mysql_column_rejection_hands_off_only_the_permission_category ... ok' ../evidence/mysql-session.log)" -eq 1
+          test "$(grep -Fc 'test result: ok. 1 passed; 0 failed; 0 ignored' ../evidence/mysql-session.log)" -eq 9
           for name in by_name hidden_key short_name invisible_by_name with_expression missing_key changed_width; do
             grep -Fx "Verified MySQL named index case $name" ../evidence/mysql-session.log
           done

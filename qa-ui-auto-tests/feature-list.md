@@ -19012,6 +19012,10 @@ controls:
   selector: '[data-testid="fleet-handoff-field-readIssue"]'
   kind: interactive
   optional: true
+- id: fleet-handoff-field-mysqlReadIssue
+  selector: '[data-testid="fleet-handoff-field-mysqlReadIssue"]'
+  kind: interactive
+  optional: true
 - id: fleet-handoff-read-origin
   selector: '[data-testid="fleet-handoff-read-origin"]'
   kind: display

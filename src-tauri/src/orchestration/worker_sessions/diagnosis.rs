@@ -5,6 +5,18 @@ use super::*;
 use crate::orchestration::contract::{AuthenticatedPrincipal, OrchestrationRequest};
 use rusqlite::params;
 
+// Keep this list separate from the broader database action catalogue.
+// Neither index metadata nor a compatible server inherits a column check.
+fn category(scope: Scope, reason: &str) -> Option<&'static str> {
+    match (scope, reason) {
+        (Scope::PostgresColumns, "permissions") => Some("postgresPermissions"),
+        (Scope::PostgresColumns, "route") => Some("postgresRoute"),
+        (Scope::MysqlColumns, "permissions") => Some("mysqlPermissions"),
+        (Scope::MysqlColumns, "route") => Some("mysqlRoute"),
+        _ => None,
+    }
+}
+
 #[derive(Default)]
 pub(super) struct Recent {
     failures: Mutex<HashMap<String, Witness>>,
@@ -46,7 +58,7 @@ impl Operation {
             _ => return owner.commit(|store| self.transition(store, state).map(|_| ())),
         };
         let access = &self.approval.access;
-        if cancelled || access.scope != Scope::PostgresColumns {
+        if cancelled || category(access.scope, reason).is_none() {
             return owner.commit(|store| self.transition(store, state).map(|_| ()));
         }
         owner.commit_then(
@@ -136,6 +148,7 @@ impl Witness {
         store: &OrchestrationStore,
     ) -> Option<Evidence> {
         let access = &self.access;
+        let code = category(access.scope, self.reason)?;
         access.verify(owner, store).ok()?;
         let now = now_ms();
         if self.started <= 0
@@ -143,7 +156,6 @@ impl Witness {
             || now < self.ended
             || now >= self.expires
             || self.expires > access.deadline
-            || access.scope != Scope::PostgresColumns
         {
             return None;
         }
@@ -174,7 +186,7 @@ impl Witness {
                     access.dispatch,
                     access.epoch,
                     self.digest,
-                    ACTION,
+                    access.scope.action(),
                     self.reason,
                     self.started,
                     self.ended,
@@ -187,11 +199,6 @@ impl Witness {
         if !valid {
             return None;
         }
-        let code = match self.reason {
-            "permissions" => "postgresPermissions",
-            "route" => "postgresRoute",
-            _ => return None,
-        };
         Some(Evidence {
             task: access.task.clone(),
             run: access.run.clone(),
@@ -223,7 +230,7 @@ pub(in crate::orchestration) fn lookup(
         if !request.params["fields"]
             .as_array()?
             .iter()
-            .any(|field| field == "readIssue")
+            .any(|field| field == "readIssue" || field == "mysqlReadIssue")
         {
             return None;
         }

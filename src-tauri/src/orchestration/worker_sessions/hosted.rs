@@ -150,9 +150,15 @@ async fn orchestration_native_independent_postgres_tls_projection_cancel_and_rec
     assert!(!all.to_string().contains("shape_id"));
 }
 
-fn mysql_server(selection: Option<Value>) -> (Fixture, zeroize::Zeroizing<String>) {
+fn mysql_server(
+    selection: Option<Value>,
+    single_column: bool,
+) -> (Fixture, zeroize::Zeroizing<String>) {
     assert_eq!(std::env::var("GITHUB_ACTIONS").as_deref(), Ok("true"));
     let mut target = mysql::entry();
+    if single_column {
+        target["columns"] = json!(["shape_id"]);
+    }
     if let Some(selection) = selection {
         target["mysqlIndexes"] = selection;
     }
@@ -176,9 +182,22 @@ fn mysql_server(selection: Option<Value>) -> (Fixture, zeroize::Zeroizing<String
 }
 
 #[tokio::test(flavor = "current_thread")]
+#[ignore = "Hosted Linux temporary MySQL TLS cluster with one surplus column grant"]
+async fn orchestration_native_mysql_column_rejection_hands_off_only_the_permission_category() {
+    // The isolated role can read two columns. This approved catalog entry
+    // names just one. No change to the server privilege is needed.
+    let (f, _secret) = mysql_server(None, true);
+    let id = start(&f).await;
+    wait(&f, &id, "permissions").await;
+    assert!(!f.invoke(json!({"action":MYSQL, "operationId":id})).ok);
+    assert_eq!(f.history()[0]["state"], "permissions");
+    super::diagnosis_tests::mysql_columns::consume_rejection(&f, &id);
+}
+
+#[tokio::test(flavor = "current_thread")]
 #[ignore = "Hosted Linux temporary MySQL TLS cluster only, provisioned by the QA workflow"]
 async fn orchestration_native_independent_mysql_tls_projection_cancel_and_reconnect() {
-    let (f, secret) = mysql_server(None);
+    let (f, secret) = mysql_server(None, false);
     let first = start(&f).await;
     wait(&f, &first, "ready").await;
     assert!(!f.invoke(json!({"action":ACTION,"operationId":first})).ok);
@@ -326,7 +345,7 @@ async fn orchestration_native_mysql_indexes_check_visibility_ordinal_width_and_o
         _ => panic!("unknown hosted index case"),
     };
     let selected = json!([{"name":name,"keyParts":width},{"name":"PRIMARY","keyParts":1}]);
-    let (f, secret) = mysql_server(Some(selected));
+    let (f, secret) = mysql_server(Some(selected), false);
     let id = start(&f).await;
     let read = json!({"action":MYSQL_INDEXES,"operationId":id});
     if case != "by_name" {

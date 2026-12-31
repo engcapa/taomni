@@ -112,6 +112,14 @@ def run_fixture(root, env):
                         "--", "--ignored", "--test-threads=1"], env={
                             **private, "TAOMNI_ORCH_DATABASE_CATALOG": json.dumps([target]),
                         }, check=True, timeout=240)
+        # Keep the authenticated role unchanged. Its second granted column
+        # must disqualify the narrower read before any projection is released.
+        narrow = dict(target, columns=["shape_id"])
+        subprocess.run(["cargo", "test", "--locked", "--lib",
+                        "orchestration_native_mysql_column_rejection_hands_off_only_the_permission_category",
+                        "--", "--ignored", "--test-threads=1"], env={
+                            **private, "TAOMNI_ORCH_DATABASE_CATALOG": json.dumps([narrow]),
+                        }, check=True, timeout=180)
         for case in ["by_name", "hidden_key", "short_name", "invisible_by_name", "with_expression",
                      "missing_key", "changed_width"]:
             name = "by_name" if case == "changed_width" else case

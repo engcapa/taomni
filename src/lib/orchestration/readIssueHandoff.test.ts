@@ -4,16 +4,16 @@ import { handoffFixture } from "../../stubs/commands/orchestrationHandoff";
 import { handoffSelection, readHandoffPreview, type HandoffPreview } from "./taskHandoff";
 import type { OrchestrationTask } from "./ipc";
 
-function setup() {
+function setup(mysql = false) {
   const state = createSeedState();
-  state.fixtureApplied = "read-handoff";
+  state.fixtureApplied = mysql ? "mysql-read-handoff" : "read-handoff";
   const source = state.tasks.find((row) => row.id === "T-145")!;
   Object.assign(source, {
     state: "running", slotHeld: true, dispatchState: "active",
-    requestedScope: ["worktree:read", "db.postgres.describe"],
+    requestedScope: ["worktree:read", mysql ? "db.mysql.describe" : "db.postgres.describe"],
   });
   const target = state.tasks.find((row) => row.id === "T-147")!;
-  const selected = handoffSelection(source, target, "diagnose", ["readIssue"])!;
+  const selected = handoffSelection(source, target, "diagnose", [mysql ? "mysqlReadIssue" : "readIssue"])!;
   const response = handoffFixture(state, "handoff.prepare", selected, "request");
   const preview = response.result as HandoffPreview;
   const read = () => readHandoffPreview(response, "request", selected, target.agentId, Date.now(), source.activeDispatchId);
@@ -65,6 +65,55 @@ describe("receipt-backed database issue", () => {
       const { read, preview } = setup();
       expect(read()).toEqual(preview);
       attack(preview);
+      expect(read()).toBeNull();
+    }
+  });
+});
+
+describe("independent MySQL column diagnosis", () => {
+  it("requires one live column operation and the explicitly selected engine", () => {
+    const { source, target, selected, preview, read } = setup(true);
+    expect(selected.fields).toEqual(["mysqlReadIssue"]);
+    expect(read()).toEqual(preview);
+    expect(preview.selectedItems).toEqual([{
+      itemId: "mysqlReadIssue", kind: "read_receipt", label: "internal", content: "mysqlPermissions", priority: 1,
+    }]);
+    preview.selectedItems[0].content = "mysqlRoute";
+    preview.totalBytes = "mysqlRoute".length;
+    expect(read()).toEqual(preview);
+    expect(handoffSelection(source, target, "review", ["mysqlReadIssue"])).toBeNull();
+    expect(handoffSelection(source, target, "diagnose", ["readIssue", "mysqlReadIssue"])).toBeNull();
+    for (const requestedScope of [["db.mysql.describe"], ["worktree:read", "db.mysql.indexes"],
+      ["worktree:read", "db.postgres.describe"], ["worktree:read", "db.mysql.describe", "model.request"]]) {
+      expect(handoffSelection({ ...source, requestedScope }, target, "diagnose", ["mysqlReadIssue"])).toBeNull();
+    }
+  });
+
+  it.each([true, false])("never borrows the other engine's category or source operation for mysql=%s", (mysql) => {
+    const { read, preview } = setup(mysql);
+    expect(read()).toEqual(preview);
+    preview.selectedItems[0].content = mysql ? "postgresPermissions" : "mysqlPermissions";
+    preview.totalBytes = preview.selectedItems[0].content.length;
+    expect(read()).toBeNull();
+    const next = setup(mysql);
+    expect(next.read()).toEqual(next.preview);
+    next.preview.sourceRead!.dispatchId = "stale";
+    expect(next.read()).toBeNull();
+  });
+
+  it("rejects unapproved details, missing identity, extra columns and expired evidence", () => {
+    const changes: ((p: HandoffPreview) => void)[] = [
+      (p) => { delete p.sourceRead; },
+      (p) => { p.sourceRead!.startedAtMs -= 1; },
+      (p) => { Object.assign(p.sourceRead!, { serverUuid: "private" }); },
+      (p) => { Object.assign(p.selectedItems[0], { columns: ["private"] }); },
+      (p) => { p.selectedItems[0].kind = "task_fact"; },
+      (p) => { p.selectedItems[0].itemId = "readIssue"; },
+    ];
+    for (const change of changes) {
+      const { read, preview } = setup(true);
+      expect(read()).toEqual(preview);
+      change(preview);
       expect(read()).toBeNull();
     }
   });

@@ -1,16 +1,22 @@
 import type { OrchestrationResponse, OrchestrationTask } from "./ipc";
 
 export const handoffFields = ["operation", "durationBucket", "errorCategory", "taskState"] as const;
-const diagnosticFields = [...handoffFields, "readIssue"] as const;
-export type HandoffField = typeof diagnosticFields[number];
+const postgresFields = [...handoffFields, "readIssue"] as const;
+const mysqlFields = [...handoffFields, "mysqlReadIssue"] as const;
+export type HandoffField = typeof postgresFields[number] | typeof mysqlFields[number];
+
+export function isReadIssue(field: HandoffField) {
+  return field === "readIssue" || field === "mysqlReadIssue";
+}
 
 export function selectableHandoffFields(source: OrchestrationTask, purpose: string): readonly HandoffField[] {
   const scope = source.requestedScope ?? [];
   if (purpose !== "diagnose" || source.handoffSource !== true || source.planOnly || source.parentTaskId ||
     source.state !== "running" || source.dispatchState !== "active" || source.slotHeld !== true ||
-    !source.activeDispatchId || scope.length !== 2 || !scope.includes("worktree:read") ||
-    !scope.includes("db.postgres.describe")) return handoffFields;
-  return diagnosticFields;
+    !source.activeDispatchId || scope.length !== 2 || !scope.includes("worktree:read")) return handoffFields;
+  if (scope.includes("db.postgres.describe")) return postgresFields;
+  if (scope.includes("db.mysql.describe")) return mysqlFields;
+  return handoffFields;
 }
 export type HandoffPurpose = "diagnose" | "review";
 export type HandoffMode = "native" | "revoke";
@@ -27,6 +33,7 @@ export type HandoffSelection = {
 
 const codes = {
   readIssue: ["postgresRoute", "postgresPermissions"],
+  mysqlReadIssue: ["mysqlRoute", "mysqlPermissions"],
   operation: ["workspaceRead", "workspaceChange", "modelRequest", "database", "files", "revisionControl", "connection", "other"],
   durationBucket: ["underMinute", "oneToTenMinutes", "tenToSixtyMinutes", "hourOrLonger"],
   errorCategory: ["noneRecorded", "uncertain", "timeout", "denied", "limit", "unclassified"],
@@ -112,7 +119,7 @@ function selectionMatches(raw: unknown, expected: HandoffSelection) {
 
 function itemMatches(raw: unknown, field: HandoffField): raw is HandoffItem {
   return shape(raw, ["itemId", "kind", "label", "content", "priority"]) &&
-    raw.itemId === field && raw.kind === (field === "readIssue" ? "read_receipt" : "task_fact") && raw.label === "internal" && raw.priority === 1 &&
+    raw.itemId === field && raw.kind === (isReadIssue(field) ? "read_receipt" : "task_fact") && raw.label === "internal" && raw.priority === 1 &&
     typeof raw.content === "string" && (codes[field] as readonly string[]).includes(raw.content);
 }
 
@@ -127,7 +134,9 @@ function validRead(value: unknown, dispatch: string | null | undefined, expires:
 
 export function readHandoffPreview(response: OrchestrationResponse<unknown>, id: string,
   expected: HandoffSelection, agent: string, now: number, dispatch?: string | null): HandoffPreview | null {
-  const diagnostic = expected.fields.includes("readIssue");
+  const reads = expected.fields.filter(isReadIssue);
+  if (reads.length > 1) return null;
+  const diagnostic = reads.length === 1;
   if (!response || typeof response !== "object") return null;
   const p = response.result;
   if (response.requestId !== id || response.ok !== true || response.error != null ||

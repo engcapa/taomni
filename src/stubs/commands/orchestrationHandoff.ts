@@ -1,11 +1,23 @@
 // Browser-only owner rehearsal. No consumer exists here, so an acknowledgment
 // must never be synthesized even when a pending delivery ID is known.
 import {
-  handoffDecision, handoffSelection, type HandoffCode, type HandoffField, type HandoffItem,
+  handoffDecision, handoffSelection, isReadIssue, type HandoffCode, type HandoffField, type HandoffItem,
   type HandoffPreview, type HandoffPurpose,
 } from "../../lib/orchestration/taskHandoff";
 import type { OrchestrationResponse } from "../../lib/orchestration/ipc";
 import type { StubState } from "./orchestrationSeed";
+
+export function subscribeReadHandoff(state: Pick<StubState, "tasks" | "fixtureApplied">, fixture: string | null) {
+  if ((fixture !== "read-handoff" && fixture !== "mysql-read-handoff") || state.fixtureApplied === fixture) return;
+  const mysql = fixture === "mysql-read-handoff";
+  state.fixtureApplied = fixture;
+  state.tasks = state.tasks.map((task) => task.id === "T-145" ? {
+    ...task, state: "running", dispatchState: "active", slotHeld: true,
+    requestedScope: ["worktree:read", mysql ? "db.mysql.describe" : "db.postgres.describe"],
+    summary: mysql ? "Example MySQL column check for an independent worker."
+      : "Example PostgreSQL column check for an independent worker.",
+  } : task);
+}
 
 export type StubHandoff = {
   preview: HandoffPreview;
@@ -30,17 +42,19 @@ export function handoffFixture(s: StubState, cmd: string, params: Record<string,
     const selection = handoffSelection(source, target, params.purpose as HandoffPurpose, params.fields as HandoffField[]);
     if (!selection || !matches(params, selection)) return fail;
     const now = Date.now();
-    const diagnostic = selection.fields.includes("readIssue");
-    if (diagnostic && s.fixtureApplied !== "read-handoff") return fail;
+    const diagnostic = selection.fields.find(isReadIssue);
+    if (diagnostic === "readIssue" && s.fixtureApplied !== "read-handoff") return fail;
+    if (diagnostic === "mysqlReadIssue" && s.fixtureApplied !== "mysql-read-handoff") return fail;
     const examples: Record<HandoffField, HandoffCode> = {
       readIssue: "postgresRoute",
+      mysqlReadIssue: "mysqlPermissions",
       operation: source.id === "T-145" ? "database" : "other",
       errorCategory: source.failureReason ? "uncertain" : "noneRecorded",
       durationBucket: "oneToTenMinutes",
       taskState: source.state,
     };
     const selectedItems: HandoffItem[] = selection.fields.map((itemId) => ({
-      itemId, kind: itemId === "readIssue" ? "read_receipt" : "task_fact", content: examples[itemId], label: "internal", priority: 1,
+      itemId, kind: isReadIssue(itemId) ? "read_receipt" : "task_fact", content: examples[itemId], label: "internal", priority: 1,
     }));
     const preview: HandoffPreview = {
       handoffId: "ho-" + token, selection, targetThread: target.id, targetAgent: target.agentId,

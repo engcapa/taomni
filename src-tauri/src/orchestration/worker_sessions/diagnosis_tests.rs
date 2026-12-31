@@ -5,6 +5,9 @@ use crate::orchestration::{
     handoff_rt::review,
 };
 
+#[path = "mysql_diagnosis_tests.rs"]
+pub(super) mod mysql_columns;
+
 fn cmd(f: &Fixture, command: &str, params: Value) -> OrchestrationResponse {
     f.owner.execute(
         &AuthenticatedPrincipal::desktop_human("main", now_ms()),
