@@ -16,6 +16,11 @@ backup::restore::journal::agent_tests::rotation_evidence::r1556_committed_corrup
 backup::restore::journal::agent_tests::rotation_evidence::r1556_each_commit_interruption_is_resumable_in_the_original_producer_order
 backup::restore::journal::agent_tests::rotation_evidence::r1556_pin_the_three_families_and_absences_through_publication
 backup::restore::journal::agent_tests::rotation_evidence::r1556_valid_bytes_cannot_authorize_a_skipped_move_or_premature_publication
+backup::restore::journal::agent_tests::rotation_evidence::r1606_cannot_replace_a_retired_or_published_member_between_capture_and_resume
+backup::restore::journal::agent_tests::rotation_evidence::r1607_every_control_failure_stops_before_the_next_change_and_preserves_a_resumable_prefix
+backup::restore::journal::agent_tests::rotation_evidence::r1607_recheck_moved_files_and_vacancies_even_when_the_new_bytes_match
+backup::restore::journal::agent_tests::rotation_evidence::r1608_a_full_digest_match_is_not_cleanup_authority_after_replacement
+backup::restore::journal::agent_tests::rotation_evidence::r1608_publication_must_match_the_installed_object_before_releasing_the_writer
 backup::restore::journal::input_gate::tests::r1521_each_checkpoint_revalidates_the_same_original_before_continuing
 backup::restore::journal::input_gate::tests::r1521_failed_guard_cannot_advance_recovery_or_hide_the_original_failure
 backup::restore::journal::input_gate::tests::r1521_first_restore_keeps_four_explicit_absences_and_sparse_prior_slots_in_order

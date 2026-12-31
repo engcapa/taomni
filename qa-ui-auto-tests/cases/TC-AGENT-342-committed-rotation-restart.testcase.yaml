@@ -56,6 +56,12 @@ steps:
 - assert_text:
     selector: '[data-testid="backup-restart-stop"]'
     contains: or start a rollback from a committed journal
+- assert_text:
+    selector: '[data-testid="backup-restart-stop"]'
+    contains: A copy with identical contents cannot replace the original
+- assert_text:
+    selector: '[data-testid="backup-restart-stop"]'
+    contains: Keep any remaining controls and staging files, even if cleanup has started
 - assert_not_visible: '[data-testid="backup-journal-phase"]'
 - assert_not_visible: '[data-testid="backup-journal-next"]'
 - assert_count:
@@ -114,6 +120,8 @@ verification:
     - 22
     - 23
     - 24
+    - 25
+    - 26
     checkpoints:
     - step: 2
       expectation: A disposable browser profile opens.
@@ -138,35 +146,39 @@ verification:
     - step: 20
       expectation: A committed decision cannot become a rollback.
     - step: 21
-      expectation: The guide cannot switch to a permission phase.
+      expectation: An identical copy cannot be substituted for the original file.
     - step: 22
-      expectation: No approval from the preceding choice remains.
+      expectation: Keep remaining controls and staging when cleanup was interrupted.
     - step: 23
-      expectation: No permission command survives.
+      expectation: The guide cannot switch to a permission phase.
     - step: 24
+      expectation: No approval from the preceding choice remains.
+    - step: 25
+      expectation: No permission command survives.
+    - step: 26
       expectation: The renderer reports no runtime errors.
   - id: R2
     requirement: Use the original window to cancel and reopen with no stale answer.
     ui_standard: *id001
     actions:
-    - 25
     - 27
-    results:
-    - 26
-    - 28
     - 29
+    results:
+    - 28
     - 30
     - 31
+    - 32
+    - 33
     checkpoints:
-    - step: 26
-      expectation: Escape returns focus to the local toggle.
     - step: 28
-      expectation: The guide reopens at its original decision.
-    - step: 29
-      expectation: The prior failure is cleared.
+      expectation: Escape returns focus to the local toggle.
     - step: 30
-      expectation: Previous approval advice cannot reappear.
+      expectation: The guide reopens at its original decision.
     - step: 31
+      expectation: The prior failure is cleared.
+    - step: 32
+      expectation: Previous approval advice cannot reappear.
+    - step: 33
       expectation: The renderer reports no runtime errors.
   visual:
   - check: Read both languages in light and dark themes with 10 and 18 px text.
@@ -178,4 +190,10 @@ verification:
     method: external
     reason: Actual filesystem ownership, private handle identity, content changes, locking, generation state and restart
       require the packaged native app and original independent records.
+  - check: Stop after each old member moves, each new publication and before deleting either control. Change one original
+      at a time and retry with a fresh isolated profile.
+    method: external
+    reason: Test exact-content replacement, an occupied empty slot, same-volume rename identity and unexpected control
+      changes. Verify there is no next write under that decision. Check the surviving numbered, retired and rolling files
+      and remaining controls independently after the app exits.
 ui_standard: *id001

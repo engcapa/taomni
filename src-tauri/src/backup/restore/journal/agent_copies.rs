@@ -192,15 +192,6 @@ fn preflight(
     Ok(())
 }
 
-fn saved_member(folder: &Directory, entry: &RollbackEntry) -> Result<Option<String>> {
-    let result = digest(folder, &entry.saved);
-    #[cfg(windows)]
-    if result.is_err() && entry.existed {
-        return Err(BLOCKED.into());
-    }
-    result
-}
-
 // Preserve the producer's original filtering and ordinal order. On a
 // committed restart this compatibility loop is skipped. The private review
 // can only attest the visible prefix and never authorizes copying a file.
@@ -230,85 +221,32 @@ std::thread_local! {
     pub(super) static INTERRUPT_AFTER_COMPATIBILITY: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
 }
 
+#[cfg(test)]
 pub(super) fn finish(root: &Path, journal: &RestoreJournal) -> Result<()> {
-    let Some(plan) = journal.agent_copies.as_ref() else {
-        return Ok(());
-    };
+    finish_checked(root, journal, || Ok(())).map(drop)
+}
+
+pub(super) fn finish_checked(
+    root: &Path,
+    journal: &RestoreJournal,
+    controls: impl FnMut() -> Result<()>,
+) -> Result<Option<RotationEvidence>> {
+    if journal.agent_copies.is_none() {
+        return Ok(None);
+    }
     if !journal.committed {
         return Err(ERROR.into());
     }
-    #[cfg(all(windows, test))]
-    if INTERRUPT_ONCE.with(|stop| stop.replace(false)) {
-        return Err(ERROR.into());
-    }
-    let safety = plan.safety(root)?;
-    let _parent = Directory::open(safety.parent().ok_or(ERROR)?)?;
-    let saved = Directory::open(&safety)?;
-    let legacy = root.join("backups/pre_restore_safety_copy");
-    no_symlink_ancestors(&legacy)?;
-    let rolling = Directory::open(&legacy)?;
-    let assignments = ordered(root, &safety, &journal.entries)?;
-    let archive = safety.join("previous-agent");
-    let previous = agent::private_child(&archive)?;
-    let mut changes = Vec::new();
-    // Verify the complete prior and new sets before moving the primary.
-    for (n, entry) in assignments.into_iter().enumerate() {
-        let name = MEMBERS[n];
-        if saved_member(&saved, entry)? != entry.saved_sha256 {
-            return Err(ERROR.into());
-        }
-        let dest = legacy.join(name);
-        let retired = archive.join(name);
-        let old = digest(&previous, &retired)?;
-        let current = digest(&rolling, &dest)?;
-        let needs_move = plan.previous[n].is_some() && old.is_none();
-        if needs_move {
-            if current != plan.previous[n] {
-                return Err(ERROR.into());
-            }
-        } else if old != plan.previous[n] || (current.is_some() && current != entry.saved_sha256) {
-            return Err(ERROR.into());
-        }
-        changes.push((entry, dest, retired, needs_move, current));
-    }
-    // Remove the rolling primary first. A reader cannot open it against a
-    // mixture of old and new journals. Nothing in the old set is deleted.
-    for (_, src, dst, moving, expected) in &changes {
-        if *moving {
-            if digest(&rolling, src)? != *expected {
-                return Err(ERROR.into());
-            }
-            crate::filebrowser::local_ops::rename_no_replace(src, dst).map_err(|_| ERROR)?;
-            if digest(&previous, dst)? != *expected {
-                return Err(ERROR.into());
-            }
-            #[cfg(all(windows, test))]
-            if INTERRUPT_AFTER_MOVE.with(|stop| stop.replace(false)) {
-                return Err(ERROR.into());
-            }
-        }
-    }
-    // Sidecars first, primary last. An exact copy may already be present
-    // from a previous restart. Never replace an unexpected file.
-    for (entry, dest, _, _, _) in changes.iter().rev() {
-        match digest(&rolling, dest)? {
-            None if entry.existed => {
-                agent::publish(
-                    &entry.saved,
-                    dest,
-                    entry.saved_sha256.as_deref(),
-                    None,
-                    false,
-                )?;
-            }
-            actual if actual == entry.saved_sha256 => {}
-            _ => return Err(ERROR.into()),
-        }
-    }
-    rolling.family(true)?;
-    #[cfg(all(windows, test))]
-    if INTERRUPT_AFTER_PUBLISH.with(|stop| stop.replace(false)) {
-        return Err(ERROR.into());
+    // Preserve the specific Windows guidance for a shared numbered copy.
+    #[cfg(windows)]
+    check_numbered_permissions(root, journal)?;
+    let observed = RotationEvidence::capture(root, journal)?.ok_or(ERROR)?;
+    observed.finish(root, journal, controls).map(Some)
+}
+
+pub(super) fn check_finished(rotation: &Option<RotationEvidence>) -> Result<()> {
+    if let Some(evidence) = rotation {
+        evidence.before_cleanup()?;
     }
     Ok(())
 }

@@ -414,7 +414,10 @@ pub fn apply_pending_restore(app_data: &Path) -> Result<(), String> {
     super::super::control::write_json(&journal_path, &journal)?;
     let published = source::Stamp::capture(&journal_path)?;
     published.verify_serialized(&journal)?;
-    agent_copies::finish(app_data, &journal)?;
+    let finished = agent_copies::finish_checked(app_data, &journal, || {
+        published.recheck(&journal_path)?;
+        intent_stamp.recheck(&intent_path)
+    })?;
     // Retain the historical safety-copy location for existing users and tooling.
     super::super::policy::create_local_directory(&legacy, true).map_err(|e| e.to_string())?;
     for (saved, name) in agent_copies::desktop_copies(app_data, &journal.entries) {
@@ -424,6 +427,7 @@ pub fn apply_pending_restore(app_data: &Path) -> Result<(), String> {
     if agent_copies::INTERRUPT_AFTER_COMPATIBILITY.with(|stop| stop.replace(false)) {
         return Err("Hosted interruption before clearing restore evidence".into());
     }
+    agent_copies::check_finished(&finished)?;
     // Only the initial, fully authorized path can issue this separate
     // receipt. A restart must never vouch for a surviving journal.
     #[cfg(windows)]
@@ -436,11 +440,14 @@ pub fn apply_pending_restore(app_data: &Path) -> Result<(), String> {
         None
     };
     intent_stamp.recheck(&intent_path)?;
+    published.recheck(&journal_path)?;
+    agent_copies::check_finished(&finished)?;
     std::fs::remove_file(&intent_path).map_err(|e| e.to_string())?;
     #[cfg(all(windows, test))]
     if agent_copies::INTERRUPT_AFTER_INTENT.with(|stop| stop.replace(false)) {
         return Err("Hosted interruption after intent removal".into());
     }
+    agent_copies::check_finished(&finished)?;
     // Only replace the already authorized final cleanup when the
     // original successful commit retained the complete private group.
     // Never fall back to recursion after beginning a guarded transition.
@@ -457,6 +464,7 @@ pub fn apply_pending_restore(app_data: &Path) -> Result<(), String> {
         return Err("Hosted interruption after intent and staging cleanup".into());
     }
     published.recheck(&journal_path)?;
+    agent_copies::check_finished(&finished)?;
     std::fs::remove_file(&journal_path).map_err(|e| e.to_string())?;
     // Old restore sets, pending prompts and site data belong to the previous
     // profile generation; never reopen old pages or reuse old logins.

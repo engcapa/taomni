@@ -175,6 +175,10 @@ it("withdraws every permission template while reviewing any restart failure and 
     const stop = within(guide()).getByRole("status");
     expect(stop).toHaveTextContent("Stop recovery and close all instances");
     expect(stop).toHaveTextContent(advice);
+    if (key === "rotation") {
+      expect(stop).toHaveTextContent("A copy with identical contents cannot replace the original");
+      expect(stop).toHaveTextContent("Keep any remaining controls and staging files");
+    }
     expect(stop).toHaveTextContent("keep the profile isolated");
     expect(guide()).not.toHaveTextContent("taomni-cli");
     expect(guide().querySelector("input, textarea, code, button")).toBeNull();
@@ -191,6 +195,8 @@ it("withdraws every permission template while reviewing any restart failure and 
   act(() => setLocale("zh-CN"));
   chooseIssue("rotation");
   expect(guide()).toHaveTextContent("旧主库应最先移出，新主库应最后发布");
+  expect(guide()).toHaveTextContent("内容相同的副本也不能替代原件");
+  expect(guide()).toHaveTextContent("保留尚存的控制文件和暂存文件");
   expect(guide()).not.toHaveTextContent("taomni-cli");
   chooseIssue("inventory");
   expect(guide()).toHaveTextContent("按日志顺序核对每个角色和位置");

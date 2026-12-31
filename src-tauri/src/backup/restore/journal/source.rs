@@ -201,6 +201,29 @@ impl Stamp {
         Ok(file)
     }
 
+    // A rename changes the path and may change ctime. Pin just the
+    // file object across this one rename, then take a fresh full Stamp
+    // at its private destination. Ordinary source opens stay read-only.
+    pub(super) fn for_rename(&self, path: &Path) -> Result<same_file::Handle> {
+        let file = self.reopen(path)?;
+        #[cfg(windows)]
+        let file = {
+            use std::os::windows::fs::OpenOptionsExt;
+            // Keep the original restrictive handle until the second handle
+            // has been verified against the same parent and private file.
+            let movable = OpenOptions::new()
+                .read(true)
+                .share_mode(1 | 4)
+                .custom_flags(0x0020_0000)
+                .open(path)
+                .map_err(|_| CHANGED)?;
+            self.verify_held(path, &movable)?;
+            drop(file);
+            movable
+        };
+        same_file::Handle::from_file(file).map_err(|_| CHANGED.into())
+    }
+
     pub(super) fn verify_held(&self, path: &Path, file: &File) -> Result<()> {
         if Identity::current(path, file)? != self.identity {
             return Err(CHANGED.into());

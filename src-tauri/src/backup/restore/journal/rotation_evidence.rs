@@ -1,4 +1,4 @@
-//! Read-only restart check for the committed Agent compatibility rotation.
+//! Committed Agent rotation. Observe without writing, then advance only the verified slots.
 //! An old set moves primary first. Only after the last move may the new
 //! set appear, sidecars first. An interruption must match one such prefix.
 use super::super::source::Stamp;
@@ -50,6 +50,7 @@ pub(in super::super) struct RotationEvidence {
     saved: Vec<Slot>,
     active: Vec<Slot>,
     retired: Vec<Slot>,
+    moves: Vec<usize>,
     complete: bool,
 }
 
@@ -93,6 +94,7 @@ impl RotationEvidence {
             saved: Vec::new(),
             active: Vec::new(),
             retired: Vec::new(),
+            moves: Vec::new(),
             complete: false,
         };
         // The producer never captures an orphaned original family.
@@ -127,6 +129,7 @@ impl RotationEvidence {
                 if &live != expected {
                     return Err(STOP.into());
                 }
+                receipt.moves.push(i);
                 pending_move = true;
                 continue;
             }
@@ -158,6 +161,13 @@ impl RotationEvidence {
         self.verify().map_err(|_| STOP.into())
     }
 
+    pub(super) fn before_cleanup(&self) -> Result<()> {
+        if !self.complete || self.previous.is_none() || !self.moves.is_empty() {
+            return Err(STOP.into());
+        }
+        self.check()
+    }
+
     fn verify(&self) -> Result<()> {
         for slot in &self.saved {
             slot.check(&self.safety)?;
@@ -175,6 +185,122 @@ impl RotationEvidence {
         Ok(())
     }
 
+    // Only the names changed by this operation may acquire new stamps.
+    // Recheck unrelated members and empty slots before each next write.
+    pub(in super::super) fn finish(
+        mut self,
+        root: &Path,
+        journal: &RestoreJournal,
+        controls: impl FnMut() -> Result<()>,
+    ) -> Result<Self> {
+        #[cfg(all(windows, test))]
+        if super::INTERRUPT_ONCE.with(|stop| stop.replace(false)) {
+            return Err(super::ERROR.into());
+        }
+        self.advance(controls).map_err(|_| STOP)?;
+        self.check_published(root, journal)?;
+        #[cfg(all(windows, test))]
+        if super::INTERRUPT_AFTER_PUBLISH.with(|stop| stop.replace(false)) {
+            return Err(super::ERROR.into());
+        }
+        Ok(self)
+    }
+
+    // The writer must close before a Windows read-only Stamp can open.
+    // Bridge that interval with a second, read-only handle. Check the
+    // installed name against the writer before releasing it.
+    pub(in super::super) fn published_file(
+        path: &Path,
+        writer: std::fs::File,
+    ) -> Result<same_file::Handle> {
+        let original = same_file::Handle::from_file(writer).map_err(|_| STOP)?;
+        let file = crate::plugin::data_contract::open_regular(path).map_err(|_| STOP)?;
+        let named = same_file::Handle::from_file(file).map_err(|_| STOP)?;
+        if original != named {
+            return Err(STOP.into());
+        }
+        Ok(named)
+    }
+
+    fn advance(&mut self, mut controls: impl FnMut() -> Result<()>) -> Result<()> {
+        controls()?;
+        self.verify()?;
+        if self.previous.is_none() {
+            self.safety.verify()?;
+            self.previous = Some(Directory::create(&self.archive)?);
+            self.retired = MEMBERS
+                .iter()
+                .map(|name| Slot {
+                    path: self.archive.join(name),
+                    original: None,
+                })
+                .collect();
+        }
+        // Primary first. An equal digest at the destination cannot prove a
+        // rename, so compare open file identities as well as saved bytes.
+        for &i in &self.moves {
+            controls()?;
+            self.verify()?;
+            let current = &self.active[i];
+            let retired = &self.retired[i];
+            let original = current.original.as_ref().ok_or(STOP)?;
+            let identity = original.for_rename(&current.path)?;
+            crate::filebrowser::local_ops::rename_no_replace(&current.path, &retired.path)
+                .map_err(|_| STOP)?;
+            let moved = Slot::observe(self.previous.as_ref().ok_or(STOP)?, retired.path.clone())?;
+            let witness = moved.original.as_ref().ok_or(STOP)?;
+            if witness.hash() != original.hash()
+                || same_file::Handle::from_file(witness.reopen(&moved.path)?).map_err(|_| STOP)?
+                    != identity
+            {
+                return Err(STOP.into());
+            }
+            self.retired[i] = moved;
+            self.active[i].original = None;
+            #[cfg(all(windows, test))]
+            if super::INTERRUPT_AFTER_MOVE.with(|stop| stop.replace(false)) {
+                return Err(super::ERROR.into());
+            }
+        }
+        self.moves.clear();
+        // Sidecars first, primary last. Never accept a newly occupied
+        // destination in place of a publication we have yet to perform.
+        for i in (0..self.saved.len()).rev() {
+            if self.active[i].original.is_some() || self.saved[i].original.is_none() {
+                continue;
+            }
+            controls()?;
+            self.verify()?;
+            let source = &self.saved[i];
+            let original = source.original.as_ref().ok_or(STOP)?;
+            let _held = original.reopen(&source.path)?;
+            let path = self.active[i].path.clone();
+            let (_, identity) = super::agent::publish_checked(
+                &source.path,
+                &path,
+                Some(&original.hash()),
+                Some(original.len()),
+                false,
+                |file| Self::published_file(&path, file),
+            )?;
+            let published = Slot::observe(&self.rolling, path)?;
+            let witness = published.original.as_ref().ok_or(STOP)?;
+            if published.hash() != source.hash()
+                || same_file::Handle::from_file(witness.reopen(&published.path)?)
+                    .map_err(|_| STOP)?
+                    != identity
+            {
+                return Err(STOP.into());
+            }
+            self.active[i] = published;
+        }
+        controls()?;
+        self.verify()?;
+        self.rolling.family(true)?;
+        self.complete = true;
+        Ok(())
+    }
+
     pub(in super::super) fn check_published(
         &self,
         root: &Path,
@@ -186,8 +312,24 @@ impl RotationEvidence {
         if !finished.complete {
             return Err(STOP.into());
         }
-        for slot in &self.saved {
-            slot.check(&self.safety).map_err(|_| STOP)?;
+        if self.complete {
+            self.check()?;
+        } else {
+            for slot in &self.saved {
+                slot.check(&self.safety).map_err(|_| STOP)?;
+            }
+            if let Some(previous) = &self.previous {
+                for slot in &self.retired {
+                    if slot.original.is_some() {
+                        slot.check(previous).map_err(|_| STOP)?;
+                    }
+                }
+            }
+            for (index, slot) in self.active.iter().enumerate() {
+                if slot.original.is_some() && !self.moves.contains(&index) {
+                    slot.check(&self.rolling).map_err(|_| STOP)?;
+                }
+            }
         }
         finished.check()
     }

@@ -121,6 +121,19 @@ pub(super) fn publish(
     expected_size: Option<u64>,
     replace: bool,
 ) -> Result<String> {
+    publish_checked(src, dst, expected, expected_size, replace, |_| Ok(())).map(|(hash, _)| hash)
+}
+
+// Keep the file returned by persist alive while a committed rotation
+// binds the published name to the very object written by this process.
+pub(super) fn publish_checked<T>(
+    src: &Path,
+    dst: &Path,
+    expected: Option<&str>,
+    expected_size: Option<u64>,
+    replace: bool,
+    remember: impl FnOnce(std::fs::File) -> Result<T>,
+) -> Result<(String, T)> {
     let source = verify_saved(src)?;
     let input = open_regular(src).map_err(|_| CHANGED)?;
     let size = input.metadata().map_err(|_| CHANGED)?.len();
@@ -173,13 +186,13 @@ pub(super) fn publish(
         tmp.persist_noclobber(dst)
     }
     .map_err(|e| e.error.to_string())?;
-    drop(published);
+    let witness = remember(published)?;
     if !folder.member(dst)?
         || super::super::manifest::file_sha256(dst).map_err(|_| CHANGED)? != digest
     {
         return Err(CHANGED.into());
     }
-    Ok(digest)
+    Ok((digest, witness))
 }
 
 pub(super) fn apply(src: &Path, dst: &Path, manifest: &BackupManifest) -> Result<()> {

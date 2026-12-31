@@ -71,29 +71,39 @@ pub(super) fn recover(root: &Path) -> Result<(), String> {
     };
     published.recheck(&journal_path)?;
     Stamp::check_optional(&intent_path, intent.as_ref())?;
-    if let Some(copies) = copies {
+    let finished = if let Some(copies) = copies {
         rollback_checked(root, &journal, &inputs, &copies)?;
+        None
     } else {
-        if let Some(ref rotation) = rotation {
-            rotation.check()?;
-        }
-        agent_copies::finish(root, &journal)?;
-        if let Some(ref rotation) = rotation {
-            rotation.check_published(root, &journal)?;
-        }
-    }
+        // Keep the original slot identities taken before the generation
+        // changed. Do not recapture a replacement as a new starting point.
+        rotation
+            .map(|proof| {
+                proof.finish(root, &journal, || {
+                    inputs.verify()?;
+                    published.recheck(&journal_path)?;
+                    Stamp::check_optional(&intent_path, intent.as_ref())
+                })
+            })
+            .transpose()?
+    };
     // Consume only the two exact controls resolved above. Neither a
     // later appearance nor the loss of an observed control grants cleanup.
     inputs.verify()?;
     published.recheck(&journal_path)?;
     Stamp::check_optional(&intent_path, intent.as_ref())?;
     if intent.is_some() {
+        agent_copies::check_finished(&finished)?;
         fs::remove_file(&intent_path).map_err(|_| RECEIPT)?;
     }
     published.recheck(&journal_path)?;
-    inputs.checked(|| fs::remove_file(&journal_path).map_err(|_| RECEIPT.to_owned()))?;
+    inputs.checked(|| {
+        agent_copies::check_finished(&finished)?;
+        fs::remove_file(&journal_path).map_err(|_| RECEIPT.to_owned())
+    })?;
     let pending = root.join(PENDING_RESTORE_DIR);
     if inputs.release() && pending.exists() {
+        agent_copies::check_finished(&finished)?;
         fs::remove_dir_all(&pending).map_err(|e| e.to_string())?;
     }
     crate::browser::service::on_profile_restored(root);
