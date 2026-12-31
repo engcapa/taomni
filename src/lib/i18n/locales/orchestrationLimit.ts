@@ -1,5 +1,7 @@
 export const limitEN = {
   gatewayNote: "These counts come from completed gateway responses. Local logs may cover the same requests. Counts do not change budget holds or signed charges.",
+  responseEstimate: "Provisional estimate without a local log · USD {amount}. Each completed response uses the signed price in effect when its request was sent.",
+  responseEstimateHold: "The budget hold stays in place. This estimate does not confirm a charge. Check the original log and the provider statement before reconciling.",
   responseHeld: "This turn has no final budget debit yet. Check for a pending hold, missing records or an unresolved statement.",
   responseReleased: "The hold was released. There is no settled debit to compare.",
   responseEqual: "The settled budget debit matches this estimate.",
@@ -62,6 +64,8 @@ export const limitZHCN: typeof limitEN = {
   responsesCompared: "按响应核对网关和日志 · 计数一致 {agree} · 不一致 {different} · 数据不全 {partial} · 未配对 {unmatched}",
   responsesMatchingService: "计数一致的响应所用网关档位 · 默认 {standard} · 灵活 {flex} · 规模 {scale} · 优先 {priority} · 快速 {fast} · 超快速 {ultrafast} · 自动 {auto}",
   responsesDisagree: "同一响应编号的令牌计数不同，请核对原会话和签名账单。未调整费用。",
+  responseEstimate: "无本机日志的暂估金额为 {amount} 美元。每个已完成的响应按发出请求时的签名价格估算。",
+  responseEstimateHold: "预算预留仍然冻结。暂估金额不能确认扣费。对账前请核对原始日志和供应商账单。",
   responseHeld: "本轮还没有确定的预算入账金额。请核对尚未释放的预留、缺失记录或待确认的账单。",
   responseReleased: "预留已释放，没有可比较的预算入账金额。",
   responseEqual: "本轮预算入账金额与估算一致。",

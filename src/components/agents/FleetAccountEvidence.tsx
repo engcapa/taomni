@@ -2,7 +2,7 @@ import { useLayoutEffect, useRef, useState } from "react";
 import { useT } from "../../lib/i18n";
 import type { Catalog, Identity } from "../../lib/orchestration/providerAccounts";
 import {
-  readAccountEvidence, type AccountPage, type AccountTurn,
+  readAccountEvidence, type AccountPage, type AccountTurn, type ResponseEstimate,
 } from "../../lib/orchestration/providerAccountEvidence";
 import { useOrchestrationStore } from "../../stores/orchestrationStore";
 import { useVaultStore } from "../../stores/vaultStore";
@@ -64,6 +64,21 @@ function ResponseBudget({ turn, reference }: { turn: AccountTurn; reference: str
 
 type TurnUsage = { turn: AccountTurn; usage: NonNullable<AccountTurn["gatewayUsage"]> };
 
+function PriceWindows({ parts }: { parts: ResponseEstimate["referenceWindows"] }) {
+  const t = useT();
+  if (!parts) return null;
+  return <div data-testid="fleet-login-response-windows">
+    <p>{t("orchestration.responseWindows", { count: parts.length })}</p>
+    <ol className="list-decimal ps-5">
+      {parts.map((part, index) => (
+        <li key={index}>{t("orchestration.responseWindowPart", {
+          count: part.requests, amount: decimal(part.referenceNanoUsd),
+        })}</li>
+      ))}
+    </ol>
+  </div>;
+}
+
 function ResponseComparison({ turn, usage }: TurnUsage) {
   const t = useT();
   const comparison = usage.responsesComparison;
@@ -81,16 +96,7 @@ function ResponseComparison({ turn, usage }: TurnUsage) {
         ? t("orchestration.responsePriceMissing")
         : t("orchestration.responsePrice", { amount: decimal(comparison.referenceNanoUsd) })}
     </p>}
-    {comparison.referenceWindows && <div data-testid="fleet-login-response-windows">
-      <p>{t("orchestration.responseWindows", { count: comparison.referenceWindows.length })}</p>
-      <ol className="list-decimal ps-5">
-        {comparison.referenceWindows.map((part, index) => (
-          <li key={index}>{t("orchestration.responseWindowPart", {
-            count: part.requests, amount: decimal(part.referenceNanoUsd),
-          })}</li>
-        ))}
-      </ol>
-    </div>}
+    <PriceWindows parts={comparison.referenceWindows} />
     {comparison.referenceNanoUsd !== undefined && (
       <ResponseBudget turn={turn} reference={comparison.referenceNanoUsd} />
     )}
@@ -107,6 +113,11 @@ function GatewayCounts({ usage, turn }: TurnUsage) {
     <p>{t("orchestration.gatewayCoverage", { measured, requests })}</p>
     <MessagesProfile usage={usage} />
     <ResponsesService usage={usage} />
+    {usage.responsesEstimate && <div className="space-y-1" data-testid="fleet-login-response-estimate">
+      <p>{t("orchestration.responseEstimate", { amount: decimal(usage.responsesEstimate.referenceNanoUsd) })}</p>
+      <PriceWindows parts={usage.responsesEstimate.referenceWindows} />
+      <p className="text-ui-warning">{t("orchestration.responseEstimateHold")}</p>
+    </div>}
     <ResponseComparison usage={usage} turn={turn} />
     {inputTokens === null || outputTokens === null
       ? <p className="text-[var(--taomni-warning-text)]">{t("orchestration.gatewayMissing")}</p>
@@ -160,6 +171,8 @@ type View = { target: Identity; state: "loading" | "error" } | { target: Identit
 export function FleetAccountEvidence({ catalog, current, candidate }: Props) {
   const t = useT();
   const epoch = useVaultStore((s) => s.securityEpoch);
+  const subscription = useOrchestrationStore((s) => s.subscriptionId);
+  const unlocked = useVaultStore((s) => s.state === "unlocked");
   const [view, setView] = useState<View>();
   const serial = useRef(0);
   const owner = useRef<HTMLButtonElement>(null);
@@ -185,18 +198,21 @@ export function FleetAccountEvidence({ catalog, current, candidate }: Props) {
   async function load(target: Identity, previous?: AccountPage) {
     if (busy) return;
     const ticket = ++serial.current;
-    restore.current = target === current ? owner.current : other.current;
-    setView({ target, state: "loading" });
     const live = () => {
       const user = useVaultStore.getState();
       const fleet = useOrchestrationStore.getState();
       return ticket === serial.current && fleet.connected && fleet.generation === catalog.generation
+        && !!subscription && fleet.subscriptionId === subscription && (user.state === "unlocked") === unlocked
         && fleet.windowLabel === "main" && fleet.capabilities.includes("provider.accounts")
         && fleet.capabilities.includes("provider.accountEvidence") && user.securityEpoch === epoch
         && !user.transitionPending && !user.requiresUnlock && user.state !== "locked";
     };
+    if (!live()) return;
+    restore.current = target === current ? owner.current : other.current;
+    setView({ target, state: "loading" });
     try {
       const result = await readAccountEvidence(catalog, target, previous);
+      if (!unlocked && result.items.some((item) => item.gatewayUsage?.responsesEstimate)) throw new Error();
       if (live()) setView({ target, state: "ready", page: result });
     } catch {
       if (live()) setView({ target, state: "error" });

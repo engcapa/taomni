@@ -20,10 +20,11 @@ export function FleetProviderAccounts({ disabled }: { disabled: boolean }) {
   const { generation, connected, capabilities, windowLabel, subscriptionId } = useOrchestrationStore();
   const epoch = useVaultStore((state) => state.securityEpoch);
   const locked = useVaultStore((s) => s.state === "locked" || s.requiresUnlock || s.transitionPending);
-  const deepSeek = useVaultStore((s) => s.state === "unlocked") && !!subscriptionId
+  const unlocked = useVaultStore((s) => s.state === "unlocked");
+  const deepSeek = unlocked && !!subscriptionId
     && capabilities.includes("model.review") && capabilities.includes(deepSeekCapability);
   if (locked || !connected || windowLabel !== "main" || !generation || !capabilities.includes("provider.accounts")) return null;
-  return <AccountSettings key={JSON.stringify([generation, epoch, subscriptionId, deepSeek, capabilities.includes("model.gemini"),
+  return <AccountSettings key={JSON.stringify([generation, epoch, subscriptionId, unlocked, deepSeek, capabilities.includes("model.gemini"),
     capabilities.includes("provider.nextWindow"), capabilities.includes("provider.windowSeries")])}
     generation={generation} disabled={disabled} deepSeek={deepSeek} />;
 }
@@ -396,7 +397,7 @@ function AccountSettings({ generation, disabled, deepSeek }: { generation: strin
       {series && upcoming && !selected && !future && <FleetProviderSeries
         key={report.review} report={report} expired={passed} describe={windowText}
         decide={(rows, cancel) => void scheduleNext(rows, cancel)} />}
-      {evidence && !busy && !disabled && (current || candidate) && <FleetAccountEvidence
+      {evidence && !!subscription && !busy && !disabled && (current || candidate) && <FleetAccountEvidence
         key={JSON.stringify([report.review, candidate?.slotRef])} catalog={report} current={current} candidate={candidate} />}
     </>}
     {busy === "select" && <p role="status">{t("orchestration.loginSaving")}</p>}

@@ -15,6 +15,16 @@ import { BackupStagedTailGuide } from "./BackupStagedTailGuide";
 import { BackupUncommittedInputs } from "./BackupUncommittedInputs";
 import { BackupUncommittedGuide } from "./BackupUncommittedGuide";
 
+// Recovery may have stopped before the GUI could open. Keep these
+// explanations independent of the permission-only CLI templates.
+const failures = {
+  controls: ["orchestration.restartControls", "orchestration.restartControlsHelp"],
+  inventory: ["orchestration.restartInventory", "orchestration.restartInventoryHelp"],
+  saved: ["orchestration.restartSaved", "orchestration.restartSavedHelp"],
+  legacy: ["orchestration.restartLegacy", "orchestration.restartLegacyHelp"],
+  changed: ["orchestration.restartChanged", "orchestration.restartChangedHelp"],
+} as const;
+
 export function BackupJournalGuide() {
   const t = useT();
   const id = useId();
@@ -22,6 +32,7 @@ export function BackupJournalGuide() {
   const choice = useRef<HTMLSelectElement>(null);
   const [open, setOpen] = useState(false);
   const [phase, setPhase] = useState("before");
+  const [failure, setFailure] = useState("");
   const [result, setResult] = useState("");
 
   useLayoutEffect(() => {
@@ -30,6 +41,7 @@ export function BackupJournalGuide() {
 
   const close = () => {
     setResult("");
+    setFailure("");
     setOpen(false);
     setPhase("before");
     action.current?.focus();
@@ -51,91 +63,113 @@ export function BackupJournalGuide() {
             event.stopPropagation();
             close();
           }}>
-          <label className="block">{t("orchestration.rotationStage")}
-            <select className="taomni-input w-full" data-testid="backup-journal-phase"
-              value={phase} onChange={(event) => {
+          <p data-testid="backup-restart-scope">{t("orchestration.restartScope")}</p>
+          <label className="block">{t("orchestration.restartProblem")}
+            <select className="taomni-input w-full" data-testid="backup-restart-problem"
+              value={failure} onChange={(event) => {
+                setPhase("before");
                 setResult("");
-                setPhase(event.target.value);
+                setFailure(event.target.value);
               }}>
-              <option value="before">{t("orchestration.rotationBefore")}</option>
-              <option value="inputs">{t("orchestration.inputReviewPhase")}</option>
-              <option value="firstInputs">{t("orchestration.inputEmptyPhase")}</option>
-              <option value="original">{t("orchestration.originalCopyPhase")}</option>
-              <option value="partial">{t("orchestration.rotationPartial")}</option>
-              <option value="published">{t("orchestration.publicationFinished")}</option>
-              <option value="remainder">{t("orchestration.remainderPhase")}</option>
-              <option value="companion">{t("orchestration.stageCompanionPhase")}</option>
-              <option value="copies">{t("orchestration.stagedCopyPhase")}</option>
-              <option value="ordinal">{t("orchestration.stageOrdinalPhase")}</option>
-              <option value="group">{t("orchestration.stageGroupPhase")}</option>
-              <option value="tail">{t("orchestration.stageTailPhase")}</option>
-              <option value="closed">{t("orchestration.closedPhase")}</option>
-              <option value="uncommitted">{t("orchestration.uncommittedPhase")}</option>
-              <option value="replaced">{t("orchestration.replacedPhase")}</option>
+              <option value="">{t("orchestration.restartOther")}</option>
+              {Object.entries(failures).map(([key, [label]]) => (
+                <option key={key} value={key}>{t(label)}</option>
+              ))}
             </select>
           </label>
-          <p>{t(phase === "closed" ? "orchestration.closedScope"
-            : phase === "remainder" ? "orchestration.remainderScope"
-            : phase === "companion" ? "orchestration.stageCompanionScope"
-            : phase === "copies" ? "orchestration.stagedCopyScope"
-            : phase === "ordinal" ? "orchestration.stageOrdinalScope"
-            : phase === "group" ? "orchestration.stageGroupScope"
-            : phase === "tail" ? "orchestration.stageTailScope"
-            : phase === "inputs" ? "orchestration.inputReviewScope"
-            : phase === "firstInputs" ? "orchestration.inputEmptyScope"
-            : phase === "original" ? "orchestration.originalCopyScope"
-            : phase === "replaced" ? "orchestration.replacedScope"
-            : phase === "uncommitted" ? "orchestration.uncommittedScope"
-            : phase === "published" ? "orchestration.publicationScope"
-            : phase === "partial" ? "orchestration.rotationScope" : "orchestration.journalScope")}</p>
-          <p className="text-ui-warning" data-testid="backup-journal-trust">{t("orchestration.journalTrust")}</p>
-          <p>{t("orchestration.journalPreview")}</p>
-          {phase === "closed" ? <BackupClosedGuide />
-            : phase === "inputs" ? <BackupUncommittedInputs />
-            : phase === "firstInputs" ? <BackupUncommittedInputs key="firstInputs" first />
-            : phase === "original" ? <BackupOriginalCopies />
-            : phase === "remainder" ? <BackupStagedRemainderGuide />
-            : phase === "companion" ? <BackupStagedCompanionGuide />
-            : phase === "copies" ? <BackupStagedOrdinalGuide key="copies" copies />
-            : phase === "ordinal" ? <BackupStagedOrdinalGuide key="ordinal" />
-            : phase === "group" ? <BackupStagedGroupGuide />
-            : phase === "tail" ? <BackupStagedTailGuide />
-            : phase === "replaced" ? <BackupReplacedGuide />
-            : phase === "uncommitted" ? <BackupUncommittedGuide />
-            : phase === "published" ? <BackupPublishedGuide /> : phase === "partial" ? <BackupRotationGuide /> : (
-            <>
-              <code className="block select-text break-all" data-testid="backup-journal-command">
-                {'taomni-cli orchestration profile-privacy --agent-journal-members --profile-dir "<data-directory>" --json'}
-              </code>
-              <label className="block">{t("orchestration.journalLabel")}
-                <select className="taomni-input w-full" ref={choice}
-                  data-testid="backup-journal-result" value={result} onChange={(event) => setResult(event.target.value)}>
-                  <option value="">{t("orchestration.journalChoose")}</option>
-                  <option value="eligible">{t("orchestration.journalEligible")}</option>
-                  <option value="blocked">{t("orchestration.journalBlocked")}</option>
-                  <option value="changed">{t("orchestration.journalChanged")}</option>
-                  <option value="incomplete">{t("orchestration.journalIncomplete")}</option>
-                  <option value="applied">{t("orchestration.journalApplied")}</option>
-                  <option value="verified">{t("orchestration.journalVerified")}</option>
-                </select>
-              </label>
-              {result && (
-                <div className="space-y-2" role="status" data-testid="backup-journal-next">
-                  {result === "eligible" && (
-                    <>
-                      <p>{t("orchestration.journalCompare")}</p>
-                      <p className="select-text break-all">{t("orchestration.journalApprove")}</p>
-                    </>
-                  )}
-                  {result === "blocked" && <p className="text-ui-warning">{t("orchestration.journalBlockedHelp")}</p>}
-                  {result === "changed" && <p>{t("orchestration.journalChangedHelp")}</p>}
-                  {result === "incomplete" && <p className="text-ui-warning">{t("orchestration.journalIncompleteHelp")}</p>}
-                  {result === "applied" && <p>{t("orchestration.journalAppliedHelp")}</p>}
-                  {result === "verified" && <p>{t("orchestration.journalVerifiedHelp")}</p>}
-                </div>
-              )}
-            </>
-          )}
+          {failure ? (
+            <div role="status" className="space-y-2" data-testid="backup-restart-stop">
+              <p className="text-ui-warning">{t("orchestration.restartStop")}</p>
+              {Object.hasOwn(failures, failure) && <p>{t(failures[failure as keyof typeof failures][1])}</p>}
+              <p>{t("orchestration.restartHistory")}</p>
+            </div>
+          ) : <>
+            <label className="block">{t("orchestration.rotationStage")}
+              <select className="taomni-input w-full" data-testid="backup-journal-phase"
+                value={phase} onChange={(event) => {
+                  setResult("");
+                  setPhase(event.target.value);
+                }}>
+                <option value="before">{t("orchestration.rotationBefore")}</option>
+                <option value="inputs">{t("orchestration.inputReviewPhase")}</option>
+                <option value="firstInputs">{t("orchestration.inputEmptyPhase")}</option>
+                <option value="original">{t("orchestration.originalCopyPhase")}</option>
+                <option value="partial">{t("orchestration.rotationPartial")}</option>
+                <option value="published">{t("orchestration.publicationFinished")}</option>
+                <option value="remainder">{t("orchestration.remainderPhase")}</option>
+                <option value="companion">{t("orchestration.stageCompanionPhase")}</option>
+                <option value="copies">{t("orchestration.stagedCopyPhase")}</option>
+                <option value="ordinal">{t("orchestration.stageOrdinalPhase")}</option>
+                <option value="group">{t("orchestration.stageGroupPhase")}</option>
+                <option value="tail">{t("orchestration.stageTailPhase")}</option>
+                <option value="closed">{t("orchestration.closedPhase")}</option>
+                <option value="uncommitted">{t("orchestration.uncommittedPhase")}</option>
+                <option value="replaced">{t("orchestration.replacedPhase")}</option>
+              </select>
+            </label>
+            <p>{t(phase === "closed" ? "orchestration.closedScope"
+              : phase === "remainder" ? "orchestration.remainderScope"
+              : phase === "companion" ? "orchestration.stageCompanionScope"
+              : phase === "copies" ? "orchestration.stagedCopyScope"
+              : phase === "ordinal" ? "orchestration.stageOrdinalScope"
+              : phase === "group" ? "orchestration.stageGroupScope"
+              : phase === "tail" ? "orchestration.stageTailScope"
+              : phase === "inputs" ? "orchestration.inputReviewScope"
+              : phase === "firstInputs" ? "orchestration.inputEmptyScope"
+              : phase === "original" ? "orchestration.originalCopyScope"
+              : phase === "replaced" ? "orchestration.replacedScope"
+              : phase === "uncommitted" ? "orchestration.uncommittedScope"
+              : phase === "published" ? "orchestration.publicationScope"
+              : phase === "partial" ? "orchestration.rotationScope" : "orchestration.journalScope")}</p>
+            <p className="text-ui-warning" data-testid="backup-journal-trust">{t("orchestration.journalTrust")}</p>
+            <p>{t("orchestration.journalPreview")}</p>
+            {phase === "closed" ? <BackupClosedGuide />
+              : phase === "inputs" ? <BackupUncommittedInputs />
+              : phase === "firstInputs" ? <BackupUncommittedInputs key="firstInputs" first />
+              : phase === "original" ? <BackupOriginalCopies />
+              : phase === "remainder" ? <BackupStagedRemainderGuide />
+              : phase === "companion" ? <BackupStagedCompanionGuide />
+              : phase === "copies" ? <BackupStagedOrdinalGuide key="copies" copies />
+              : phase === "ordinal" ? <BackupStagedOrdinalGuide key="ordinal" />
+              : phase === "group" ? <BackupStagedGroupGuide />
+              : phase === "tail" ? <BackupStagedTailGuide />
+              : phase === "replaced" ? <BackupReplacedGuide />
+              : phase === "uncommitted" ? <BackupUncommittedGuide />
+              : phase === "published" ? <BackupPublishedGuide /> : phase === "partial" ? <BackupRotationGuide /> : (
+              <>
+                <code className="block select-text break-all" data-testid="backup-journal-command">
+                  {'taomni-cli orchestration profile-privacy --agent-journal-members --profile-dir "<data-directory>" --json'}
+                </code>
+                <label className="block">{t("orchestration.journalLabel")}
+                  <select className="taomni-input w-full" ref={choice}
+                    data-testid="backup-journal-result" value={result} onChange={(event) => setResult(event.target.value)}>
+                    <option value="">{t("orchestration.journalChoose")}</option>
+                    <option value="eligible">{t("orchestration.journalEligible")}</option>
+                    <option value="blocked">{t("orchestration.journalBlocked")}</option>
+                    <option value="changed">{t("orchestration.journalChanged")}</option>
+                    <option value="incomplete">{t("orchestration.journalIncomplete")}</option>
+                    <option value="applied">{t("orchestration.journalApplied")}</option>
+                    <option value="verified">{t("orchestration.journalVerified")}</option>
+                  </select>
+                </label>
+                {result && (
+                  <div className="space-y-2" role="status" data-testid="backup-journal-next">
+                    {result === "eligible" && (
+                      <>
+                        <p>{t("orchestration.journalCompare")}</p>
+                        <p className="select-text break-all">{t("orchestration.journalApprove")}</p>
+                      </>
+                    )}
+                    {result === "blocked" && <p className="text-ui-warning">{t("orchestration.journalBlockedHelp")}</p>}
+                    {result === "changed" && <p>{t("orchestration.journalChangedHelp")}</p>}
+                    {result === "incomplete" && <p className="text-ui-warning">{t("orchestration.journalIncompleteHelp")}</p>}
+                    {result === "applied" && <p>{t("orchestration.journalAppliedHelp")}</p>}
+                    {result === "verified" && <p>{t("orchestration.journalVerifiedHelp")}</p>}
+                  </div>
+                )}
+              </>
+            )}
+          </>}
         </div>
       )}
     </div>

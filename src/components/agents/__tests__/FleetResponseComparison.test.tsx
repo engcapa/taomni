@@ -310,3 +310,141 @@ it("keeps single window quotes unchanged and hides invalid multi-window browser 
   await ready(reference);
   expect(absent(windows)).toBeNull();
 });
+
+const estimateId = "response-estimate";
+const provisional = {
+  referenceNanoUsd: "1562",
+  referenceWindows: [{ requests: 1, referenceNanoUsd: "1311" }, { requests: 1, referenceNanoUsd: "251" }],
+};
+
+async function unlogged(mode = "windows") {
+  vault.setState({ state: "unlocked" });
+  await inspect("none&responseEstimate=" + mode);
+}
+
+function reviseEstimate(amount: unknown, turn = {}, counts = {}) {
+  invoke.mockImplementationOnce(async (cmd, args) => {
+    const page = await invokeOrchestration<AccountPage>(cmd, args);
+    const row = page.items[0];
+    Object.assign(row, turn);
+    Object.assign(row.gatewayUsage!, { responsesEstimate: amount }, counts);
+    return page;
+  });
+}
+
+it("keeps the unlogged total and signed windows apart from debit, invoice and matched records", async () => {
+  await unlogged();
+  openEvidence();
+  const value = await ready(estimateId);
+  expect(value).toHaveTextContent("Provisional estimate without a local log · USD 0.000001562");
+  expect(value).toHaveTextContent("The budget hold stays in place");
+  expect(value).toHaveTextContent("USD 0.000001311");
+  expect(value).toHaveTextContent("USD 0.000000251");
+  expect(select("evidence-list")).toHaveTextContent("Largest hold on one budget · USD 0.125");
+  for (const id of [comparison, reference, "response-budget"]) expect(absent(id)).toBeNull();
+  act(() => setLocale("zh-CN"));
+  expect(value).toHaveTextContent("无本机日志的暂估金额为 0.000001562 美元");
+  expect(value).toHaveTextContent("预算预留仍然冻结");
+  fireEvent.click(select("evidence-next"));
+  expect(await ready("evidence-list")).toHaveTextContent("v6");
+  expect(absent(estimateId)).toBeNull();
+  expect(absent("response-windows")).toBeNull();
+});
+
+it("keeps a reserved zero separate from a missing quote and replaces it with late log evidence", async () => {
+  await unlogged("single");
+  reviseEstimate({ referenceNanoUsd: "0" }, { status: "reserved" });
+  openEvidence();
+  expect(await ready(estimateId)).toHaveTextContent("USD 0.");
+  expect(absent("response-windows")).toBeNull();
+  invoke.mockImplementationOnce(async (cmd, args) => {
+    const page = await invokeOrchestration<AccountPage>(cmd, args);
+    const row = page.items[0];
+    delete row.gatewayUsage!.responsesEstimate;
+    row.records = 2;
+    row.gatewayUsage!.responsesComparison = priced;
+    return page;
+  });
+  openEvidence();
+  expect(await ready(reference)).toHaveTextContent("USD 0.000001311");
+  expect(absent(estimateId)).toBeNull();
+});
+
+it("refuses unproven holds, incomplete usage, disputed attribution, auto tiers and malformed prices", async () => {
+  await unlogged("invalid");
+  const reject = async () => {
+    openEvidence();
+    await ready("evidence-error");
+    expect(absent("evidence-list")).toBeNull();
+    expect(absent(estimateId)).toBeNull();
+  };
+  await reject();
+  for (const turn of [
+    { records: 1 }, { bound: false }, { unassignedOnDispatch: true },
+    { status: "released", heldScopes: 0, maxHoldNano: null },
+    { status: "settled", heldScopes: 0, maxHoldNano: null, settledNano: "1562" },
+    { status: "mixed", heldScopes: 1 },
+    { invoice: { meteredAtMs: 1, currency: "USD", revision: "1", budgetNano: "1", totalNano: "1" } },
+  ]) {
+    reviseEstimate(provisional, turn);
+    await reject();
+  }
+  for (const counts of [
+    { responsesComparison: priced }, { responsesCache: undefined }, { cacheRead: null }, { reasoning: null },
+    { responsesService: service }, { responsesService: { ...service, auto: 1 } },
+    { responsesService: undefined }, { measured: 1 }, { reasoning: 12 },
+  ]) {
+    reviseEstimate(provisional, {}, counts);
+    await reject();
+  }
+  for (const value of [
+    null, undefined, {}, { ...provisional, operationId: "private" },
+    ...["01", "-1", "1e2", "94000000001", null, 4].map((referenceNanoUsd) => ({ referenceNanoUsd })),
+    ...[undefined, [], null, [provisional.referenceWindows[0]],
+      [{ requests: 2, referenceNanoUsd: "1311" }, provisional.referenceWindows[1]],
+      [{ requests: 1, referenceNanoUsd: "1311", windowId: 1 }, provisional.referenceWindows[1]],
+    ].map((referenceWindows) => ({ ...provisional, referenceWindows })),
+  ]) {
+    reviseEstimate(value);
+    await reject();
+  }
+  reviseEstimate(provisional);
+  openEvidence();
+  expect(await ready(estimateId)).toBeVisible();
+});
+
+it.each(["provider.accounts", "provider.accountEvidence", "empty", "lock", "epoch", "subscription", "window"])(
+  "withdraws the estimate immediately and rejects late results after losing %s", async (loss) => {
+    await unlogged();
+    openEvidence();
+    await ready(estimateId);
+    let finish!: () => void;
+    const wait = new Promise<void>((resolve) => { finish = resolve; });
+    invoke.mockImplementationOnce(async (cmd, args) => {
+      const result = await invokeOrchestration<AccountPage>(cmd, args);
+      await wait;
+      return result;
+    });
+    openEvidence();
+    expect(absent(estimateId)).toBeNull();
+    act(() => {
+      if (loss === "empty") vault.setState({ state: "empty" });
+      else if (loss === "lock") vault.setState({ transitionPending: true });
+      else if (loss === "epoch") vault.setState({ securityEpoch: 30 });
+      else if (loss === "subscription") fleet.setState({ subscriptionId: "other" });
+      else if (loss === "window") fleet.setState({ windowLabel: "detached" });
+      else fleet.setState({ capabilities: fleet.getState().capabilities.filter((v) => v !== loss) });
+    });
+    await act(async () => { finish(); await wait; });
+    expect(absent("evidence-list")).toBeNull();
+    expect(absent(estimateId)).toBeNull();
+    expect(absent("evidence-error")).toBeNull();
+  },
+);
+
+it("rejects an unlogged estimate before the Vault has been unlocked", async () => {
+  await inspect("none&responseEstimate=single");
+  openEvidence();
+  await ready("evidence-error");
+  expect(absent("evidence-list")).toBeNull();
+});

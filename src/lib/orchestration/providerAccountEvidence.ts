@@ -33,6 +33,8 @@ type ResponsesService = {
 
 type ReferenceWindow = { requests: number; referenceNanoUsd: string };
 
+export type ResponseEstimate = { referenceNanoUsd: string; referenceWindows?: ReferenceWindow[] };
+
 type GatewayUsage = {
   requests: number;
   measured: number;
@@ -41,6 +43,7 @@ type GatewayUsage = {
   cacheRead: number | null;
   cacheWrite: number | null;
   responsesService?: ResponsesService;
+  responsesEstimate?: ResponseEstimate;
   responsesComparison?: {
     agree: number;
     different: number;
@@ -132,6 +135,28 @@ function validWindows(parts: ReferenceWindow[] | undefined, requests: number, na
   return covered === requests && total === BigInt(nano);
 }
 
+// A signed rate is bounded by one USD per token. Cached and reasoning
+// tokens are already included in the totals, even when split by lifetime.
+function validPrice(usage: GatewayUsage, service: ResponsesService | undefined, amount: unknown) {
+  const { inputTokens, outputTokens, requests } = usage;
+  return validNano(amount) && !!service && service.auto === 0
+    && Object.values(service).reduce((a, b) => a + b, 0) === requests
+    && inputTokens !== null && outputTokens !== null
+    && Number.isSafeInteger(inputTokens) && Number.isSafeInteger(outputTokens)
+    && BigInt(amount) <= (BigInt(inputTokens) + BigInt(outputTokens)) * 1_000_000_000n;
+}
+
+function validEstimate(usage: GatewayUsage, row: AccountTurn) {
+  const estimate = usage.responsesEstimate;
+  if (!estimate || !row.bound || row.records !== 0 || row.unassignedOnDispatch || row.invoice !== null
+    || (row.status !== "reserved" && row.status !== "unknown") || usage.measured !== usage.requests
+    || usage.cacheRead === null || !usage.responsesCache || usage.reasoning === null) return false;
+  const split = Object.hasOwn(estimate, "referenceWindows");
+  return fields(estimate, split ? 2 : 1)
+    && validPrice(usage, usage.responsesService, estimate.referenceNanoUsd)
+    && (!split || validWindows(estimate.referenceWindows, usage.requests, estimate.referenceNanoUsd));
+}
+
 function validComparison(usage: GatewayUsage, row: AccountTurn) {
   const result = usage.responsesComparison;
   if (!result || !row.bound || !count(row.records)) return false;
@@ -151,17 +176,8 @@ function validComparison(usage: GatewayUsage, row: AccountTurn) {
   const all = usage.responsesService;
   if (!all) return !hasService && !priced;
   if (hasService && !validResponsesService(service, agree)) return false;
-  if (priced) {
-    const { inputTokens, outputTokens } = usage;
-    const amount = result.referenceNanoUsd;
-    // The signed schedule caps each token at one USD. Reasoning and
-    // cached input are subsets, never additional billable channels.
-    if (!validNano(amount) || !hasService || !service || agree !== usage.requests
-      || service.auto > 0 || Object.values(service).reduce((a, b) => a + b, 0) !== agree
-      || inputTokens === null || outputTokens === null
-      || !Number.isSafeInteger(inputTokens) || !Number.isSafeInteger(outputTokens)
-      || BigInt(amount) > (BigInt(inputTokens) + BigInt(outputTokens)) * 1_000_000_000n) return false;
-  }
+  if (priced && (agree !== usage.requests || !hasService
+    || !validPrice(usage, service, result.referenceNanoUsd))) return false;
   let outside = 0;
   for (const name of Object.keys(all) as (keyof ResponsesService)[]) {
     const remainder = all[name] - (service?.[name] ?? 0);
@@ -178,12 +194,15 @@ function validUsage(value: GatewayUsage, provider: Provider, row: AccountTurn) {
   if (tiered && (provider !== "codex" || !validResponsesService(value.responsesService, value.measured))) return false;
   const compared = Object.hasOwn(value, "responsesComparison");
   if (compared && (provider !== "codex" || !validComparison(value, row))) return false;
+  const estimated = Object.hasOwn(value, "responsesEstimate");
+  if (estimated && (provider !== "codex" || compared || !tiered || !validEstimate(value, row))) return false;
   const created = Object.hasOwn(value, "messagesCache");
   const written = Object.hasOwn(value, "responsesCache");
   if (created && (provider !== "claude-code" || value.measured !== value.requests || value.cacheWrite === null)) return false;
   if (written && (provider !== "codex" || value.measured !== value.requests || value.cacheWrite !== null)) return false;
   if (profiled && (provider !== "claude-code" || !validProfile(value))) return false;
-  if (!fields(value, 7 + Number(created) + Number(written) + Number(profiled) + Number(tiered) + Number(compared)) || !count(value.requests) || value.requests < 1 || value.requests > 16
+  if (!fields(value, 7 + Number(created) + Number(written) + Number(profiled) + Number(tiered) + Number(compared) + Number(estimated))
+    || !count(value.requests) || value.requests < 1 || value.requests > 16
     || !count(value.measured) || value.measured > value.requests) return false;
   const { requests, measured, inputTokens: input, outputTokens: output, cacheRead, cacheWrite, reasoning } = value;
   if ((provider === "google-gemini" || provider === "deepseek") && (requests !== 1 || measured !== 1)) return false;
@@ -251,7 +270,8 @@ function validPage(page: AccountPage, catalog: Catalog, target: Identity, previo
 }
 
 export async function readAccountEvidence(catalog: Catalog, target: Identity, previous?: AccountPage): Promise<AccountPage> {
-  if (!catalog.items.some((row) => row.slotRef === target.slotRef)
+  if (!catalog.items.some((row) => row.slotRef === target.slotRef && row.accountAlias === target.accountAlias
+    && row.instanceAlias === target.instanceAlias && row.credentialGeneration === target.credentialGeneration)
     || (previous && (!previous.next || previous.generation !== catalog.generation || previous.review !== catalog.review
       || previous.slotRef !== target.slotRef || previous.provider !== catalog.provider))) throw new Error();
   const page = await invoke<AccountPage>("orchestration_provider_accounts", {

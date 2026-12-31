@@ -1,0 +1,342 @@
+id: TC-AGENT-338
+title: Inspect a provisional Codex estimate while its budget remains on hold
+description: Review complete response counts without a local usage row. Require aligned window totals and reject contradictory
+  evidence. Fixtures exercise only the owner interface.
+modes:
+- browser
+covers:
+- F-WS-6
+fixtures:
+- reset_db
+tags:
+- p0
+- agents
+- regression
+timeout_sec: 230
+steps:
+- open: ${cfg.app.base_url}/?fleetFixture=account-limits&accountEvidence=1&responseUsage=1&responsesCache=split&responsesService=mixed&responseEstimate=windows
+- vault_setup_from_settings: qa-agent-338
+- wait_for: '[data-testid="welcome-panel"]'
+- click: '[data-testid="home-open-agents"]'
+- wait_for: '[data-testid="fleet-task-item-T-141"]'
+- click: '[data-testid="fleet-task-item-T-141"]'
+- click: '[data-testid="fleet-settings-btn"]'
+- wait_for: '[data-testid="fleet-login-read"]'
+- select_option:
+    selector: '[data-testid="fleet-login-provider"]'
+    value: codex
+- assert_not_visible: '[data-testid="fleet-login-evidence-list"]'
+- click: '[data-testid="fleet-login-read"]'
+- wait_for: '[data-testid="fleet-login-evidence-active"]'
+- assert_not_visible: '[data-testid="fleet-login-response-windows"]'
+- press:
+    selector: '[data-testid="fleet-login-evidence-active"]'
+    key: Space
+- assert_text:
+    selector: '[data-testid="fleet-login-evidence-account"]'
+    contains: codex · Account aaaaaaaaaaaaaaaa
+- assert_text:
+    selector: '[data-testid="fleet-login-evidence-list"]'
+    contains: Output includes 4 reasoning tokens
+- assert_text:
+    selector: '[data-testid="fleet-login-evidence-list"]'
+    contains: Input tokens · 83 · Output tokens · 11
+- assert_text:
+    selector: '[data-testid="fleet-login-meter-note"]'
+    contains: do not change budget holds or signed charges
+- assert_text:
+    selector: '[data-testid="fleet-login-evidence-list"]'
+    contains: No local usage record linked to this turn
+- assert_text:
+    selector: '[data-testid="fleet-login-evidence-list"]'
+    contains: Largest hold on one budget · USD 0.125
+- assert_text:
+    selector: '[data-testid="fleet-login-response-estimate"]'
+    contains: Provisional estimate without a local log · USD 0.000001562
+- assert_text:
+    selector: '[data-testid="fleet-login-response-estimate"]'
+    contains: The budget hold stays in place
+- assert_text:
+    selector: '[data-testid="fleet-login-response-windows"]'
+    contains: Requests · 1 · USD 0.000001311
+- assert_text:
+    selector: '[data-testid="fleet-login-response-windows"]'
+    contains: Requests · 1 · USD 0.000000251
+- assert_not_visible: '[data-testid="fleet-login-response-comparison"]'
+- assert_not_visible: '[data-testid="fleet-login-response-budget"]'
+- click: '[data-testid="fleet-login-evidence-next"]'
+- assert_text:
+    selector: '[data-testid="fleet-login-evidence-list"]'
+    contains: Signed invoice v6
+- assert_not_visible: '[data-testid="fleet-login-response-estimate"]'
+- assert_not_visible: '[data-testid="fleet-login-response-windows"]'
+- press:
+    selector: '[data-testid="fleet-login-evidence-close"]'
+    key: Escape
+- assert_focus_on: '[data-testid="fleet-login-evidence-active"]'
+- &id001
+  assert_no_runtime_errors: null
+- open: ${cfg.app.base_url}/?fleetFixture=account-limits&accountEvidence=1&responseUsage=1&responsesCache=split&responsesService=mixed&responseEstimate=invalid
+- vault_first_run: qa-agent-338
+- wait_for: '[data-testid="welcome-panel"]'
+- click: '[data-testid="home-open-agents"]'
+- wait_for: '[data-testid="fleet-task-item-T-141"]'
+- click: '[data-testid="fleet-task-item-T-141"]'
+- click: '[data-testid="fleet-settings-btn"]'
+- wait_for: '[data-testid="fleet-login-read"]'
+- select_option:
+    selector: '[data-testid="fleet-login-provider"]'
+    value: codex
+- assert_not_visible: '[data-testid="fleet-login-evidence-list"]'
+- click: '[data-testid="fleet-login-read"]'
+- wait_for: '[data-testid="fleet-login-evidence-active"]'
+- assert_not_visible: '[data-testid="fleet-login-response-windows"]'
+- press:
+    selector: '[data-testid="fleet-login-evidence-active"]'
+    key: Space
+- assert_text:
+    selector: '[data-testid="fleet-login-evidence-error"]'
+    contains: Refresh signed accounts
+- assert_not_visible: '[data-testid="fleet-login-evidence-list"]'
+- assert_not_visible: '[data-testid="fleet-login-response-estimate"]'
+- click: '[data-testid="fleet-login-evidence-close"]'
+- assert_not_visible: '[data-testid="fleet-login-evidence-error"]'
+- *id001
+- open: ${cfg.app.base_url}/?fleetFixture=account-limits&accountEvidence=1&responseUsage=1&responsesCache=split&responsesService=mixed&responseEstimate=single
+- vault_first_run: qa-agent-338
+- wait_for: '[data-testid="welcome-panel"]'
+- click: '[data-testid="home-open-agents"]'
+- wait_for: '[data-testid="fleet-task-item-T-141"]'
+- click: '[data-testid="fleet-task-item-T-141"]'
+- click: '[data-testid="fleet-settings-btn"]'
+- wait_for: '[data-testid="fleet-login-read"]'
+- select_option:
+    selector: '[data-testid="fleet-login-provider"]'
+    value: codex
+- assert_not_visible: '[data-testid="fleet-login-evidence-list"]'
+- click: '[data-testid="fleet-login-read"]'
+- wait_for: '[data-testid="fleet-login-evidence-active"]'
+- assert_not_visible: '[data-testid="fleet-login-response-windows"]'
+- press:
+    selector: '[data-testid="fleet-login-evidence-active"]'
+    key: Space
+- assert_text:
+    selector: '[data-testid="fleet-login-response-estimate"]'
+    contains: Provisional estimate without a local log · USD 0.
+- assert_not_visible: '[data-testid="fleet-login-response-windows"]'
+- select_option:
+    selector: '[data-testid="fleet-login-choice"]'
+    value: bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb
+- assert_not_visible: '[data-testid="fleet-login-response-estimate"]'
+- click: '[data-testid="fleet-login-evidence-target"]'
+- assert_text:
+    selector: '[data-testid="fleet-login-evidence-count"]'
+    contains: No locally verified reservations
+- *id001
+verification:
+  review: reviewed
+  requirements:
+  - id: R1
+    requirement: Inspect a held turn with two request prices, then page away and close.
+    ui_standard: &id002
+    - UI-A11Y-01
+    - UI-A11Y-02
+    - UI-A11Y-03
+    - UI-BTN-01
+    - UI-BTN-03
+    - UI-BTN-04
+    - UI-FOC-02
+    - UI-I18N-01
+    - UI-I18N-04
+    - UI-KEY-01
+    - UI-PAT-06
+    - UI-SEL-01
+    actions:
+    - 1
+    - 2
+    - 4
+    - 6
+    - 7
+    - 9
+    - 11
+    - 14
+    - 27
+    - 31
+    results:
+    - 3
+    - 5
+    - 8
+    - 10
+    - 12
+    - 13
+    - 15
+    - 16
+    - 17
+    - 18
+    - 19
+    - 20
+    - 21
+    - 22
+    - 23
+    - 24
+    - 25
+    - 26
+    - 28
+    - 29
+    - 30
+    - 32
+    - 33
+    checkpoints:
+    - step: 3
+      expectation: The isolated profile is ready.
+    - step: 5
+      expectation: The Agent inventory is ready.
+    - step: 8
+      expectation: The main window can refresh login slots.
+    - step: 10
+      expectation: Switching providers drops the prior review.
+    - step: 12
+      expectation: The Responses provider has its own active login.
+    - step: 13
+      expectation: A newly loaded login must not carry price rows from the previous page.
+    - step: 15
+      expectation: The account is shown under its new provider only.
+    - step: 16
+      expectation: Reasoning is included in the reported output.
+    - step: 17
+      expectation: Reasoning does not increase output a second time.
+    - step: 18
+      expectation: The report is advisory.
+    - step: 19
+      expectation: The missing local log stays visible.
+    - step: 20
+      expectation: The reservation retains its independent amount.
+    - step: 21
+      expectation: The gateway-only amount is provisional.
+    - step: 22
+      expectation: The amount cannot authorize a charge.
+    - step: 23
+      expectation: The first subtotal is exact.
+    - step: 24
+      expectation: The second subtotal retains its last nanodollar.
+    - step: 25
+      expectation: No independent log comparison exists.
+    - step: 26
+      expectation: No settled difference is inferred.
+    - step: 28
+      expectation: The new page shows its own evidence.
+    - step: 29
+      expectation: The earlier estimate is cleared.
+    - step: 30
+      expectation: The earlier price split is cleared.
+    - step: 32
+      expectation: Dismissal returns focus to the owner.
+    - step: 33
+      expectation: The renderer reports no runtime errors.
+  - id: R2
+    requirement: Reject an entire page for a one-nanodollar discrepancy and recover.
+    ui_standard: *id002
+    actions:
+    - 34
+    - 35
+    - 37
+    - 39
+    - 40
+    - 42
+    - 44
+    - 47
+    - 51
+    results:
+    - 36
+    - 38
+    - 41
+    - 43
+    - 45
+    - 46
+    - 48
+    - 49
+    - 50
+    - 52
+    - 53
+    checkpoints:
+    - step: 36
+      expectation: The isolated profile is ready.
+    - step: 38
+      expectation: The Agent inventory is ready.
+    - step: 41
+      expectation: The main window can refresh login slots.
+    - step: 43
+      expectation: Switching providers drops the prior review.
+    - step: 45
+      expectation: The Responses provider has its own active login.
+    - step: 46
+      expectation: A newly loaded login must not carry price rows from the previous page.
+    - step: 48
+      expectation: Reconciliation detects the inconsistent total.
+    - step: 49
+      expectation: No other row from the disputed page is displayed.
+    - step: 50
+      expectation: The rejected total is hidden.
+    - step: 52
+      expectation: The owner can dismiss the error.
+    - step: 53
+      expectation: The renderer reports no runtime errors.
+  - id: R3
+    requirement: Keep an explicit single-window zero and withdraw it on account change.
+    ui_standard: *id002
+    actions:
+    - 54
+    - 55
+    - 57
+    - 59
+    - 60
+    - 62
+    - 64
+    - 67
+    - 70
+    - 72
+    results:
+    - 56
+    - 58
+    - 61
+    - 63
+    - 65
+    - 66
+    - 68
+    - 69
+    - 71
+    - 73
+    - 74
+    checkpoints:
+    - step: 56
+      expectation: The isolated profile is ready.
+    - step: 58
+      expectation: The Agent inventory is ready.
+    - step: 61
+      expectation: The main window can refresh login slots.
+    - step: 63
+      expectation: Switching providers drops the prior review.
+    - step: 65
+      expectation: The Responses provider has its own active login.
+    - step: 66
+      expectation: A newly loaded login must not carry price rows from the previous page.
+    - step: 68
+      expectation: Zero retains its provisional status.
+    - step: 69
+      expectation: No split is invented for one window.
+    - step: 71
+      expectation: The next login cannot inherit the estimate.
+    - step: 73
+      expectation: Only this login is considered.
+    - step: 74
+      expectation: The renderer reports no runtime errors.
+  visual:
+  - check: Read both languages in light and dark themes with 10 and 18 px text.
+    method: manual
+    reason: Check wrapping, keyboard focus, IME composition and visible status changes in the owning window.
+  native:
+  - check: Check real gateway and ledger timings using an authorized Codex account.
+    method: external
+    reason: Verify a dispatch-time signed window, revocation, an unlogged hold through exit, an independent late log,
+      the provider statement and Vault revocation during IPC.
+ui_standard: *id002

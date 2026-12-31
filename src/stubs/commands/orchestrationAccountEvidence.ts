@@ -69,6 +69,16 @@ export function accountEvidenceFixture(request: Record<string, unknown>, sample:
         ultrafast: 0, auto: service === "partial" ? 1 : 0,
       };
     }
+    const estimate = query.get("responseEstimate");
+    if (request.provider === "codex" && (estimate === "single" || estimate === "windows" || estimate === "invalid")) {
+      items[0].invoice = null;
+      items[0].gatewayUsage.responsesEstimate = estimate === "single" ? { referenceNanoUsd: "0" } : {
+        referenceNanoUsd: "1562", referenceWindows: [
+          { requests: 1, referenceNanoUsd: "1311" },
+          { requests: 1, referenceNanoUsd: estimate === "invalid" ? "250" : "251" },
+        ],
+      };
+    }
     const comparison = query.get("responseComparison");
     if (request.provider === "codex" && (comparison === "contrast" || comparison === "invalid" || comparison === "partial")) {
       items[0].records = 2;

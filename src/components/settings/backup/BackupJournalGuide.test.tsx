@@ -154,3 +154,62 @@ it("clears on Vault state, profile epoch, platform and owner changes without sta
   }
   expect(controls.invoke).not.toHaveBeenCalled();
 });
+
+it("withdraws every permission template while reviewing any restart failure and resets prior decisions", () => {
+  render(<BackupPreviousAgents />);
+  open();
+  choose("eligible");
+  const problem = screen.getByTestId("backup-restart-problem");
+  const chooseIssue = (value: string) => fireEvent.change(problem, { target: { value } });
+  expect(problem).toHaveAccessibleName("Did recovery stop during a restart check?");
+  expect(guide()).toHaveTextContent("before advancing the profile generation");
+  for (const [key, advice] of [
+    ["controls", "Do not recreate an instruction"],
+    ["inventory", "Never rename, renumber or fill a gap"],
+    ["saved", "Never rebuild a missing copy from live data"],
+    ["legacy", "An older journal can lack a digest"],
+    ["changed", "Some changes may already have taken effect"],
+  ]) {
+    chooseIssue(key);
+    const stop = within(guide()).getByRole("status");
+    expect(stop).toHaveTextContent("Stop recovery and close all instances");
+    expect(stop).toHaveTextContent(advice);
+    expect(stop).toHaveTextContent("keep the profile isolated");
+    expect(guide()).not.toHaveTextContent("taomni-cli");
+    expect(guide().querySelector("input, textarea, code, button")).toBeNull();
+    expect(next()).toBeNull();
+  }
+  chooseIssue("");
+  expect(select()).toHaveValue("");
+  expect(next()).toBeNull();
+  fireEvent.change(screen.getByTestId("backup-journal-phase"), { target: { value: "inputs" } });
+  fireEvent.change(screen.getByTestId("backup-input-state"), { target: { value: "replacing" } });
+  expect(guide()).toHaveTextContent("--agent-uncommitted-inputs");
+  chooseIssue("inventory");
+  expect(guide()).not.toHaveTextContent("taomni-cli");
+  act(() => setLocale("zh-CN"));
+  expect(guide()).toHaveTextContent("按日志顺序核对每个角色和位置");
+  fireEvent.keyDown(problem, { key: "Escape", keyCode: 229 });
+  expect(problem).toHaveValue("inventory");
+  fireEvent.keyDown(problem, { key: "Escape" });
+  expect(toggle()).toHaveFocus();
+  open();
+  expect(screen.getByTestId("backup-restart-problem")).toHaveValue("");
+  expect(screen.getByTestId("backup-journal-phase")).toHaveValue("before");
+  expect(controls.invoke).not.toHaveBeenCalled();
+});
+
+it("never retains a restart assessment across empty, locked or replaced Vault sessions", () => {
+  render(<BackupPreviousAgents />);
+  for (const transition of [{ state: "empty" as const }, { state: "locked" as const },
+    { transitionPending: true }, { requiresUnlock: true }, { securityEpoch: 47 }]) {
+    open();
+    fireEvent.change(screen.getByTestId("backup-restart-problem"), { target: { value: "changed" } });
+    expect(screen.getByTestId("backup-restart-stop")).toBeVisible();
+    act(() => vault.setState(transition));
+    expect(screen.queryByTestId("backup-journal-guide")).toBeNull();
+    act(() => vault.setState({ state: "unlocked", transitionPending: false, requiresUnlock: false }));
+    expect(toggle()).toHaveAttribute("aria-expanded", "false");
+  }
+  expect(controls.invoke).not.toHaveBeenCalled();
+});

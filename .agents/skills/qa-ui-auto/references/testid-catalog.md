@@ -4516,6 +4516,7 @@
 - `[data-testid="fleet-login-select"]` — interactive [optional] — F-WS-6.fleet-login-select
 - `[data-testid="fleet-login-message-profile"]` — display [optional] — F-WS-6.fleet-login-message-profile
 - `[data-testid="fleet-login-message-cache"]` — display [optional] — F-WS-6.fleet-login-message-cache
+- `[data-testid="fleet-login-response-estimate"]` — display — F-WS-6.fleet-login-response-estimate
 - `[data-testid="fleet-login-response-windows"]` — display [optional] — F-WS-6.fleet-login-response-windows
 - `[data-testid="fleet-login-response-budget"]` — display [optional] — F-WS-6.fleet-login-response-budget
 - `[data-testid="fleet-login-response-reference"]` — display [optional] — F-WS-6.fleet-login-response-reference
@@ -7843,6 +7844,9 @@
 - `[data-testid="backup-rotation-next"]` — display [optional] — F-BACKUP-1.backup-rotation-next
 - `[data-testid="backup-journal-toggle"]` — interactive [optional] — F-BACKUP-1.backup-journal-toggle
 - `[data-testid="backup-journal-guide"]` — display [optional] — F-BACKUP-1.backup-journal-guide
+- `[data-testid="backup-restart-scope"]` — display — F-BACKUP-1.backup-restart-scope
+- `[data-testid="backup-restart-problem"]` — interactive — F-BACKUP-1.backup-restart-problem
+- `[data-testid="backup-restart-stop"]` — display — F-BACKUP-1.backup-restart-stop
 - `[data-testid="backup-journal-trust"]` — display [optional] — F-BACKUP-1.backup-journal-trust
 - `[data-testid="backup-journal-command"]` — display [optional] — F-BACKUP-1.backup-journal-command
 - `[data-testid="backup-journal-result"]` — interactive [optional] — F-BACKUP-1.backup-journal-result

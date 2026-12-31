@@ -14615,6 +14615,15 @@ controls:
   selector: '[data-testid="backup-journal-guide"]'
   kind: display
   optional: true
+- id: backup-restart-scope
+  selector: '[data-testid="backup-restart-scope"]'
+  kind: display
+- id: backup-restart-problem
+  selector: '[data-testid="backup-restart-problem"]'
+  kind: interactive
+- id: backup-restart-stop
+  selector: '[data-testid="backup-restart-stop"]'
+  kind: display
 - id: backup-journal-trust
   selector: '[data-testid="backup-journal-trust"]'
   kind: display
@@ -19365,6 +19374,9 @@ controls:
   selector: '[data-testid="fleet-login-message-cache"]'
   kind: display
   optional: true
+- id: fleet-login-response-estimate
+  selector: '[data-testid="fleet-login-response-estimate"]'
+  kind: display
 - id: fleet-login-response-windows
   selector: '[data-testid="fleet-login-response-windows"]'
   kind: display
@@ -26454,6 +26466,8 @@ R190–R193 `TC-AGENT-013` 关联实际驻留续租和更换登录的配套 CLI 
 
 R815 的 TC-AGENT-035 R12 要求暂停归档来源的计划后首次读取即显示原限额、已付、预留与未知金额。
 
+R1536–R1540 的 TC-AGENT-338 由主窗选择 Codex 原登录，检查无日志时单独显示冻结与派发价暂估，单窗口零值、双窗口明细、总额差一纳美元整页拒绝、换页与换户清空。真实签发、网关、Vault 和正式日志另验。
+R1531–R1535 的 TC-AGENT-337 在备份设置中选择重启检查失败的类型，检查原控制、编号空位、摘要、旧版和二次中断的说明。撤回权限模板并检查回焦。Windows 原生权限、代次和回滚另验。
 R1526–R1530 的 TC-AGENT-336 在 Codex 原登录按时间顺序核对签名价表、分段估算和预算差额，错一纳美元整页拒收。核对换页、换账户与单价表兼容。原始签发、切换、正式日志及结算另验。
 
 R1521–R1525 的 TC-AGENT-335 覆盖 Windows 未提交原日志中四个滚动 Agent 位置均为空，且当前原目录完整、各位置仍空的现用与暂存逐件保护指南。原本缺席和后来丢失分别核对，显式选择 0 和独立声明，不转用原有滚动主库的批准。浏览器只核对说明与模板。启动、即时回滚、控制清理、NTFS、登录、DACL 与独立命令行须另有托管证据。
