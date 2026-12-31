@@ -6,6 +6,8 @@
 
 ## Evidence scope
 
+2026-12-31 · [Isolated blank lifecycle and sandbox observations](hosted-blank-dec31.md) now include Linux CPU rendering and macOS first-paint evidence. The Linux role and privilege checks still block admission. No document was released.
+
 2026-12-31 · [Native build receipts](#native-link-receipts) cover the CEF 158 QA surface and the disabled product engine on Linux x64 and both macOS architectures. Windows x64 also linked against CEF 156. No runtime decision changed.
 
 2026-12-31 · [Embedded offline surface comparison](embedded-surface.md) adds a QA-only Home entry and shared CEF tabs. Windows has a distinct controller mode. Linux and macOS have C++ entry points and a Unix observer interface. Signed runtime observations, actual desktop pixels, platform input and cleanup remain outstanding. The gate stays blocked.
