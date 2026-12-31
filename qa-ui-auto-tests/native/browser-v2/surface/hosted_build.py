@@ -64,6 +64,12 @@ def main(sdk: str):
             record["completed"].append("verified_sdk")
             flags = [f"-DCEF_ROOT={cef}"]
             blank = os.environ.get("QA_BLANK") == "1"
+            cpu = os.environ.get("QA_CPU") == "1"
+            if cpu:
+                if sdk != "linux64" or not blank:
+                    raise RuntimeError("CPU comparison requires the Linux blank probe")
+                flags.append("-DTAO_LINUX_CPU_BLANK=ON")
+            record["graphics"] = "cpu-blank" if cpu else "angle"
             if blank:
                 flags.append("-DTAO_BLANK_ONLY=ON")
             if sdk != "linux64":

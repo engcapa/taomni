@@ -42,7 +42,7 @@ def handshake(stream, root, version, report):
                 require(line not in {"launch gpu", "launch network"} or line not in events,
                         "repeated child")
             elif line in {"refused switch", "refused unsandboxed", "refused type",
-                          "refused network", "refused storage"} or re.fullmatch(
+                          "refused network", "refused storage", "refused storage-empty"} or re.fullmatch(
                               r"launch other-[a-z-]{1,20}", line):
                 events.append(line)
                 if line == "refused unsandboxed":

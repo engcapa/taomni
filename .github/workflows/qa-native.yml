@@ -24,7 +24,7 @@ concurrency:
 jobs:
   browser-posix-build:
     if: github.event_name == 'workflow_dispatch' && (inputs.browser_posix_build || inputs.browser_posix_blank)
-    name: Browser native build (${{ matrix.sdk }})
+    name: Browser native build (${{ matrix.sdk }}${{ matrix.variant }})
     runs-on: ${{ matrix.os }}
     timeout-minutes: 35
     permissions:
@@ -32,6 +32,11 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
+        os: [ubuntu-22.04, macos-26, macos-15-intel]
+        variant: ${{ fromJSON(inputs.browser_posix_blank && !inputs.browser_posix_build && '["","-cpu"]' || '[""]') }}
+        exclude:
+          - {os: macos-26, variant: "-cpu"}
+          - {os: macos-15-intel, variant: "-cpu"}
         include:
           - {os: ubuntu-22.04, sdk: linux64}
           - {os: macos-26, sdk: macosarm64}
@@ -51,6 +56,7 @@ jobs:
       - name: Check pipes, verify SDK and link the isolated QA surface
         env:
           QA_BLANK: ${{ inputs.browser_posix_blank && !inputs.browser_posix_build && '1' || '0' }}
+          QA_CPU: ${{ matrix.variant == '-cpu' && '1' || '0' }}
         run: |
           python -m unittest discover -s qa-ui-auto-tests/native/browser-v2/surface -p test_hosted_build.py -v
           python -m unittest discover -s qa-ui-auto-tests/native/browser-v2/surface -p test_hosted_blank.py -v
@@ -58,7 +64,7 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: browser-build-${{ matrix.sdk }}-${{ github.run_id }}-${{ github.run_attempt }}
+          name: browser-build-${{ matrix.sdk }}${{ matrix.variant }}-${{ github.run_id }}-${{ github.run_attempt }}
           path: ${{ runner.temp }}/browser-build-results/*.json
           if-no-files-found: error
           retention-days: 14

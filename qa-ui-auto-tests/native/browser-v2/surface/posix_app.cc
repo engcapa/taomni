@@ -40,7 +40,13 @@ class App final : public CefApp,
       args->AppendSwitch(flag);
     }
     args->AppendSwitchWithValue("host-resolver-rules", "MAP * ~NOTFOUND");
+#ifdef TAO_LINUX_CPU_BLANK
+    args->AppendSwitchWithValue("use-gl", "disabled");
+    args->AppendSwitch("disable-gpu-compositing");
+    args->AppendSwitch("disable-gpu-rasterization");
+#else
     args->AppendSwitchWithValue("use-gl", "angle");
+#endif
 #ifdef __APPLE__
     args->AppendSwitchWithValue("use-angle", "metal");
 #else
@@ -55,7 +61,9 @@ class App final : public CefApp,
     args->AppendSwitch("gpu-sandbox-start-early");
     args->AppendSwitchWithValue("gpu-sandbox-failures-fatal", "yes");
     args->AppendSwitchWithValue("ozone-platform", "headless");
+#ifndef TAO_LINUX_CPU_BLANK
     args->AppendSwitchWithValue("use-angle", "gl");
+#endif
 #endif
   }
 
@@ -78,13 +86,19 @@ class App final : public CefApp,
 #endif
     if (type == "utility" && service == "network.mojom.NetworkService" && sandbox == "network")
       event = "launch network";
-    if (type == "utility" && service == "storage.mojom.StorageService" && sandbox == "service")
+#ifdef __linux__
+    constexpr auto storage = "utility";
+#else
+    constexpr auto storage = "service";
+#endif
+    if (type == "utility" && service == "storage.mojom.StorageService" && sandbox == storage)
       event = "launch storage";
     if (!event || sandbox == "none") {
       const char* reason = "refused type";
       if (type == "utility") reason = qa::RefusedServiceEvent(service.ToString());
       if (service == "network.mojom.NetworkService") reason = "refused network";
-      if (service == "storage.mojom.StorageService") reason = "refused storage";
+      if (service == "storage.mojom.StorageService")
+        reason = sandbox.empty() ? "refused storage-empty" : "refused storage";
       if (sandbox == "none") link_.Send("refused unsandboxed");
       link_.Send(reason);
       _exit(77);
