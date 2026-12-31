@@ -11,6 +11,7 @@ from candidate import VERSION, bootstrap, require
 from engine_protocol import CONTROL_MS, check_candidate, check_child_tokens, check_process_history
 from engine_window import loaded_libraries
 from origins import Origins
+from route_proof import verify_routes
 from probe_modes import ENGINE_MODES, ENGINE_RELAY
 from service_labels import NETWORK
 from startup_policy import check_comparison, check_standard_access
@@ -54,15 +55,44 @@ class Stream:
         return frame, content
 
 
-def verify_routes(events, relay):
-    expected = {"http", "rejected-handshake"}
-    if relay:
-        expected |= {"proxy-http", "proxy-tls", "https", "proxy-reject", "proxy-refused"}
-    require(set(events) == expected and events.count("http") == 1
-            and (not relay or (events.count("https") == 1 and events.count("proxy-http") == 1
-                               and events.index("proxy-http") < events.index("http")
-                               and events.index("proxy-tls") < events.index("https"))),
-            "unexpected traffic or incomplete loopback proof")
+def wait_ready(job, record, phase, check):
+    """Wait only for the initial Job notification and initial module load.
+
+    Never retry an actual census, changed identity, exit or policy error.
+    """
+    import psutil
+    from pathlib import Path
+    from job_timeline import open_member, process_status
+    from win_process import close
+
+    end = time.monotonic() + 2
+    while True:
+        check()
+        rows = [row.copy() for row in record["jobTimeline"]["processes"]]
+        services = [row for row in rows if row.get("service") == NETWORK]
+        gpus = [row for row in rows if row.get("role") == "gpu-process"]
+        require(len(services) <= 1 and len(gpus) <= 1 and
+                all(not {"sampleError", "tokenError", "exitCode", "exitNotice", "openError"}.intersection(row)
+                    for row in rows), "unexpected startup Job event")
+        if (services and services[0].get("installCapability") is True and
+                {row["pid"] for row in rows} == job.members() and
+                all("integrityRid" in row for row in rows)):
+            if phase == "network":
+                return
+            if gpus:
+                pid = gpus[0]["pid"]
+                handle = open_member(job, pid)
+                try:
+                    require(process_status(handle) is None, "GPU exited before initial check")
+                    names = {Path(m.path).name.lower() for m in psutil.Process(pid).memory_maps(grouped=True)}
+                    require(not names.intersection({"vk_swiftshader.dll", "d3d10warp.dll", "d3d12warp.dll"}),
+                            "software graphics during admission")
+                    if {"d3d11.dll", "dxgi.dll"} <= names:
+                        return
+                finally:
+                    close(handle)
+        require(time.monotonic() < end, "production admission deadline expired")
+        time.sleep(0.01)
 
 
 class EngineControl:
@@ -82,6 +112,7 @@ class EngineControl:
         self.seq = 0
         self.last_frame = 0
         self.phase = "bootstrap"
+        self.record["layout"] = "direct"
         self.record["productionFrames"] = {}
 
     def send(self, surface, payload):
@@ -159,6 +190,8 @@ class EngineControl:
             return ms
 
         def census(phase):
+            if phase in {"network", "gpu"}:
+                wait_ready(job, record, phase, check)
             members = observe(job, runtime, mode=self.mode, cwd=cwd, network_only=phase == "network")
             record[phase] = members
             if phase in {"network", "gpu"}:

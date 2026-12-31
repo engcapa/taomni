@@ -35,7 +35,7 @@ if(TAO_SIGNED_ENGINE)
   target_compile_features(tao_signed_page PRIVATE cxx_std_20)
   target_compile_definitions(tao_signed_page PRIVATE CEF_USE_SANDBOX CEF_API_VERSION=15800
     UNICODE _UNICODE NOMINMAX)
-  target_compile_options(tao_signed_page PRIVATE /guard:cf /utf-8)
+  target_compile_options(tao_signed_page PRIVATE /guard:cf /utf-8 /EHsc)
   set_target_properties(tao_signed_page PROPERTIES MSVC_RUNTIME_LIBRARY MultiThreaded)
   target_sources(taomni_cef_qa PRIVATE $<TARGET_OBJECTS:tao_signed_page>)
   target_compile_definitions(taomni_cef_qa PRIVATE TAO_SIGNED_ENGINE)

@@ -40,6 +40,40 @@ def verify(pins: str, *, standard: bool = False) -> dict:
             "sha256": observed, "engine": report["modes"][0]["sha256"]}
 
 
+def verify_routes(pins: str) -> dict:
+    from probe_modes import ENGINE_DIRECT, ENGINE_RELAY
+
+    pair = pins.split(";")
+    require(len(pair) == 2, "expected two route records")
+    head = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=ROOT, text=True).strip()
+    digests, owners, archives = {}, set(), set()
+    for mode, text in zip((ENGINE_DIRECT, ENGINE_RELAY), pair, strict=True):
+        require(re.fullmatch(r"[a-f0-9]{16},[a-f0-9]{16}(?:,[a-f0-9]{64}){5}", text), "invalid route pins")
+        candidate, run, build, controller, result, package, engine = text.split(",")
+        owners.add((candidate, build, controller))
+        source = WORK / ("candidate-" + candidate)
+        target = source / ("run-" + run)
+        current = compare_sources(source, build)
+        current.require_pin(controller)
+        report = review(target, build, controller)
+        require(report["status"] == "CONSISTENT" and len(report["modes"]) == 1 and
+                report["modes"][0]["mode"] == mode and report["sha256"]["run.json"] == result and
+                report["sha256"]["package.json"] == package and
+                report["modes"][0]["sha256"]["engine.json"] == engine, "incorrect engine route evidence")
+        check = {"sha256": {}, "issues": []}
+        final = read_receipt(target / "run.json", check)
+        require(not check["issues"] and check["sha256"]["run.json"] == result and
+                final["commit"] == head, "outdated engine route")
+        archives.add(final["archiveSha256"])
+        digests[mode] = {"run": result, "package": package, "engine": engine}
+        current.recheck()
+    require(len(owners) == 1 and len(archives) == 2, "mismatched build or duplicate installation")
+    return {"case": "TC-BV2-WIN-003", "scope": "signed-routes", "commit": head, "sha256": digests}
+
+
 if __name__ == "__main__":
-    require(sys.argv[1:] in ([], ["--standard-comparison"]), "unknown receipt type")
-    print(json.dumps(verify(sys.stdin.read(512), standard=bool(sys.argv[1:]))))
+    require(sys.argv[1:] in ([], ["--standard-comparison"], ["--engine-routes"]), "unknown receipt type")
+    if sys.argv[1:] == ["--engine-routes"]:
+        print(json.dumps(verify_routes(sys.stdin.read(1024))))
+    else:
+        print(json.dumps(verify(sys.stdin.read(512), standard=bool(sys.argv[1:]))))

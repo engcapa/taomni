@@ -77,5 +77,10 @@ def run(ctx, phase):
             if time.monotonic() >= deadline:
                 raise StepError("Wrong CEF tab, committed document or canvas pixels")
             time.sleep(0.1)
+    if phase == "notes" and os.getenv("TAOMNI_QA_CEF_WINDOWS_OS_INPUT") == "1":
+        if platform.system() != "Windows":
+            raise StepError("Windows OS input cannot be executed on this platform")
+        from ..browser_cef_windows_input import run as windows_input
+        windows_input(ctx)
     owner.surface_step += 1
     return "CEF surface " + phase

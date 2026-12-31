@@ -1,0 +1,44 @@
+id: TC-BV2-WIN-003
+title: Signed Windows CEF engine renders controlled direct and proxied pages
+description: >-
+  V-09. Bind separate signed Windows CEF 158 RunEngine sessions for direct and
+  explicit proxy routes to the same build, controller and current checkout.
+  Check token access, live GPU and network identity, page pixels, trusted and
+  rejected TLS, denied name resolution, proxy failure without direct recovery,
+  session shutdown, trust restoration and uninstall.
+modes: [native]
+native_platforms: [Windows]
+covers: [F-BROWSER-1, F-Modules-1]
+fixtures: [reset_db, browser_cef_windows_engine]
+tags: [p0, browser, modules, lifecycle]
+timeout_sec: 240
+steps:
+- open: ${cfg.app.base_url}
+- wait_for: '[data-testid="status-bar"]'
+- assert_windows_cef_prototype: startup
+- assert_no_runtime_errors: null
+- native_restart_app: null
+- wait_for: '[data-testid="status-bar"]'
+- assert_windows_cef_prototype: restart
+- assert_windows_cef_prototype: routes
+- assert_no_runtime_errors: null
+verification:
+  review: reviewed
+  requirements:
+  - id: V-09-WIN-ENGINE
+    requirement: Isolated Core stays separate from the signed production engine and each network route has distinct evidence.
+    actions: [1, 5]
+    checkpoints:
+    - {step: 2, expectation: 'The QA desktop opens.'}
+    - {step: 3, expectation: 'Identify the QA Core and retain the restart marker.'}
+    - {step: 4, expectation: 'No errors before restart.'}
+    - {step: 6, expectation: 'The desktop reopens.'}
+    - {step: 7, expectation: 'A different Core process owns the verified binary and retains the marker.'}
+    - {step: 8, expectation: 'Check both independently signed route receipts, actual page buffers, traffic, negative cases, process identities, shutdown and trust cleanup.'}
+    - {step: 9, expectation: 'No errors after restart.'}
+    results: [2, 3, 4, 6, 7, 8, 9]
+  native:
+  - {check: Process identity, method: automated, reason: Bind the Core to the matching isolated release across restart.}
+  - {check: Signed Windows CEF and local origins, method: external, reason: Replay independent direct and proxy acceptance runs.}
+  visual:
+  - {check: Direct and proxy documents, method: automated, reason: Compare the actual signed engine BGRA page buffers.}

@@ -268,6 +268,7 @@ REGISTRY: dict[str, Fixture] = {
     "browser_cef_sdk": Fixture("browser_cef_sdk", browser_cef_linux.setup),
     "browser_cef_windows": Fixture("browser_cef_windows", browser_cef_windows.setup),
     "browser_cef_windows_ac": Fixture("browser_cef_windows_ac", browser_cef_windows.setup),
+    "browser_cef_windows_engine": Fixture("browser_cef_windows_engine", browser_cef_windows.setup),
     "browser_cef_surface": Fixture("browser_cef_surface", browser_cef_surface.setup),
     "browser_core_only": Fixture("browser_core_only", browser_core_only.setup),
     "browser_residue": Fixture("browser_residue", browser_residue.setup),

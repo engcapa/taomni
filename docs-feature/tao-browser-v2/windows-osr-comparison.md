@@ -150,3 +150,11 @@ ctest --test-dir $out -C Release --no-tests=error --output-on-failure -V
 三个 GPU 启动目录均为 92 个字符。空白帧逐像素复核通过。三个网络服务分别返回五次 IPC 应答，六个采样点的网络进程令牌均满足十个权限目标。18 个进程均正常退出。三次运行使用同一 SDK 安装和独立临时副本。缺少独立签名运行时，不能单凭此组结果确定 AMD 模块的具体参数或宣布问题已解决。
 
 签名候选额外比对 GPU 可执行文件的卷序号和文件 ID，不改系统短名称开关。要求短路径的对照遇到无可用别名或身份不符时中止。正式引擎由 Windows 原生租约显式选择，默认关闭。
+
+### 签名 D3D11 与正式引擎启动
+
+提交 `5247079b8` 的 CEF 158 签名包在标准 AppContainer 中通过 `install-ac-osr` 和 `TC-BV2-WIN-002`。空白、HTML 和输入回显分别在 516、828 和 984 毫秒收到，1219 毫秒正常退出。6 个进程全部退出且退出码为 0。独立复核三份原始像素，重新验证临时公钥已移除和程序恢复不受信状态，Core 已卸载插件。对应签名构建回执为 `2a5dc0a5be153b66376b8837ed75957139814bc26ad6a276861690713f000c98`，引擎回执为 `bb3b2ca09675d1053ac69291b0d9ff4c732882fa40b5d37b1ec10e05ec451a8f`，Windows 本机 QA 运行目录为 `run-20261231-183926-426339400`。
+
+同一构建进入正式 RunEngine 的首次直连时，主进程报告启动 GPU 后以 76 退出。没有 GPU 子进程或站点请求。对照 [Chromium 的启动顺序](https://github.com/chromium/chromium/blob/5ff9b21a37fbc784561076fb23670ae4694bb605/content/browser/gpu/gpu_process_host.cc#L1414-L1421)，嵌入方的回调早于 [最终 use-gl 写入](https://github.com/chromium/chromium/blob/5ff9b21a37fbc784561076fb23670ae4694bb605/content/browser/gpu/gpu_data_manager_impl_private.cc#L1253-L1274)。启动回调先验证主进程的明确选择，拒绝已存在的子进程冲突设置。监管器仍须验证真实 GPU 命令、图形模块、沙箱、进程身份，才能开放会话。
+
+独立工作台运行 `run-20261231-184215-727835700` 的系统点击和英文 x 均送达。输入法组词开始事件出现两次，未收到完整提交，失败截图为 x你哈，原布局已恢复。保留本次失败。系统输入复测应在组词期间始终检查 Win32 前台和焦点归属，避免在每个按键之间向 WebView 发脚本。完整输入仍要求一次受信提交和 CEF 画面中的精确结果。

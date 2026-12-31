@@ -10,10 +10,11 @@ import re
 
 from candidate import CLIENT, EXE, QA_IMAGES, VENDOR, VERSION, bootstrap, require
 from engine_protocol import (
-    CONTROL_MS, WORKBENCH_MS, HEARTBEAT_MS, LAUNCHES, check_candidate, check_process_roles, check_shutdown,
+    CONTROL_MS, WORKBENCH_MS, HEARTBEAT_MS, LAUNCHES, check_candidate, check_child_tokens,
+    check_process_roles, check_shutdown,
 )
-from probe_modes import INSTALL_MODES, ISOLATED, OFFSCREEN, STANDARD_SIGNED, WORKBENCH_MODES
-from startup_policy import check_comparison
+from probe_modes import ENGINE_MODES, ENGINE_RELAY, INSTALL_MODES, ISOLATED, OFFSCREEN, STANDARD_SIGNED, WORKBENCH_MODES
+from startup_policy import check_comparison, check_standard_access
 from receipt_archive import INVALID
 from service_labels import NETWORK, UNKNOWN_LAUNCHES
 
@@ -108,6 +109,10 @@ def check_protocol(record: dict) -> None:
     prefix = [f"host-child {record['browserPid']}"] if hosted else []
     prefix += [bootstrap(record.get("cef", VERSION)), "profile-ready"]
     events = protocol_events(record)
+    if mode in ENGINE_MODES:
+        from route_proof import check_routes
+        check_routes(record, events)
+        return
     if mode in OFFSCREEN:
         prefix.append("offscreen")
         require(events[:3] == prefix and sorted(events[3:5]) == ["blank", "frame blank"],
@@ -210,15 +215,28 @@ def check_processes(record: dict) -> None:
     if hosted:
         require(record["host"]["parentPid"] not in by_pid, "unexpected host parent")
     stages = ["blank"] if record["mode"] in DENIED else ["blank", "release", "fixture"]
-    if record["mode"] in OFFSCREEN:
+    if record["mode"] in ENGINE_MODES:
+        stages = ["network", "gpu", "fixture", "beforeShutdown"]
+        if record["mode"] == ENGINE_RELAY:
+            stages.append("secure")
+    elif record["mode"] in OFFSCREEN:
         stages.append("input")
     if record["mode"] in WORKBENCH_MODES:
         stages.append("workbenchExit")
     for name in stages:
         census = record[name]
         require(isinstance(census, list) and 0 < len(census) <= len(rows), "invalid census")
-        check_process_roles(census, sid, lpac=record["mode"] not in STANDARD_SIGNED)
-        check_comparison(record, census)
+        if name in {"network", "gpu"}:
+            check_child_tokens(census, sid, lpac=False)
+            require([item["pid"] for item in census if item["role"] == "browser"] == [browser],
+                    "missing admission owner")
+            service = next(item for item in census if item.get("service") == NETWORK)
+            require(service.get("isolatedStartup") is True, "missing isolated startup")
+            check_standard_access(service)
+        else:
+            check_process_roles(census, sid, lpac=record["mode"] not in STANDARD_SIGNED)
+        if name != "network":
+            check_comparison(record, census)
         seen = set()
         for member in census:
             check_token(member, record)

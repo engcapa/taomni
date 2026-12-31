@@ -140,21 +140,27 @@ class Engine final : public CefApp, public CefBrowserProcessHandler, public CefT
     if (role == Role::Refused) std::_Exit(76);
 #ifdef _WIN32
     if (role == Role::Network) {
-      if (!network_.BeginLaunch()) std::_Exit(76);
+      if (!network_.BeginLaunch()) std::_Exit(79);
       if (network_.Standard()) {
         args->RemoveSwitch("user-data-dir");
         args->AppendSwitchWithValue("user-data-dir", lease_.network_startup);
       }
     }
     if (role == Role::Gpu && lease_.compact_gpu_directory &&
-        !UseExistingGpuDirectory(args)) std::_Exit(76);
-    if (lease_.child_launch && !lease_.child_launch(role)) std::_Exit(76);
-    if (role == Role::Gpu && network_.Standard() &&
-        !gpu_.Begin(args->GetSwitchValue("use-gl").ToString(),
-                    args->GetSwitchValue("use-angle").ToString(),
-                    args->HasSwitch("disable-gpu") || args->HasSwitch("disable-gpu-compositing"))) {
-      std::_Exit(76);
+        !UseExistingGpuDirectory(args)) std::_Exit(87);
+    if (role == Role::Gpu && network_.Standard()) {
+      auto browser = CefCommandLine::GetGlobalCommandLine();
+      if (!browser || !SafeFlags(browser) ||
+          !gpu_.BeginIntent(browser->GetSwitchValue("use-gl").ToString(),
+                            browser->GetSwitchValue("use-angle").ToString(),
+                            browser->HasSwitch("disable-gpu") || browser->HasSwitch("disable-gpu-compositing") ||
+                            args->HasSwitch("disable-gpu") || args->HasSwitch("disable-gpu-compositing"),
+                            args->HasSwitch("use-gl"), args->GetSwitchValue("use-gl").ToString(),
+                            args->HasSwitch("use-angle"), args->GetSwitchValue("use-angle").ToString())) {
+        std::_Exit(88);
+      }
     }
+    if (lease_.child_launch && !lease_.child_launch(role)) std::_Exit(89);
 #endif
   }
 

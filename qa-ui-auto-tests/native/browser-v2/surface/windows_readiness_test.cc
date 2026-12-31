@@ -21,6 +21,14 @@ bool GraphicsPolicy() {
   for (auto mode : {direct, layered}) {
     WindowsGpuLaunch gpu(mode);
     const char* name = WindowsBackend(mode);
+    WindowsGpuLaunch late(mode);
+    if (!late.BeginIntent("angle", name, false, false, "", true, name) || !late.Started() ||
+        late.BeginIntent("angle", name, false, true, "angle", true, name)) return false;
+    if (WindowsGpuLaunch(mode).BeginIntent("angle", name, false, true, "", true, name) ||
+        WindowsGpuLaunch(mode).BeginIntent("angle", name, false, true, "disabled", true, name) ||
+        WindowsGpuLaunch(mode).BeginIntent("angle", name, true, false, "", true, name) ||
+        WindowsGpuLaunch(mode).BeginIntent("angle", name, false, false, "", true, "swiftshader") ||
+        WindowsGpuLaunch(mode).BeginIntent("", name, false, false, "", true, name)) return false;
     if (gpu.Started() || !gpu.Begin("angle", name, false) || !gpu.Started() ||
         gpu.Begin("angle", name, false)) return false;
     if (WindowsGpuLaunch(mode).Begin("disabled", name, false) ||
