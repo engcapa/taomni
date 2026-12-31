@@ -1,0 +1,201 @@
+//! Trusted, opt-in hosted profile only. Never reachable from desktop IPC.
+//! Real signed installation, preference, Vault, rollback witnesses and
+//! restarted registry. No document, remote account or host call is used.
+use super::*;
+use crate::plugin::{
+    LifecycleState, current_platform, data_contract, test_services::VaultHarness,
+    verify::VerifiedPackage,
+};
+use std::{
+    env, fs,
+    path::{Path, PathBuf},
+};
+
+fn artifact(target: Target) -> VerifiedPackage {
+    let var = match target {
+        Target::Image => "TAOMNI_SIGNED_IMAGE_PACKAGE_DIR",
+        Target::Pdf => "TAOMNI_SIGNED_PDF_PACKAGE_DIR",
+    };
+    let dir = PathBuf::from(env::var_os(var).expect("isolated signed package"));
+    let meta = fs::symlink_metadata(&dir).unwrap();
+    assert!(dir.is_absolute() && meta.is_dir() && !data_contract::is_link(&meta));
+    let file = |name: &str, limit: u64| {
+        assert_eq!(Path::new(name).file_name().unwrap(), name);
+        let path = dir.join(name);
+        let m = fs::symlink_metadata(&path).unwrap();
+        assert!(m.is_file() && !data_contract::is_link(&m) && m.len() <= limit);
+        path
+    };
+    let receipt: Value =
+        serde_json::from_slice(&fs::read(file("provenance.json", 65536)).unwrap()).unwrap();
+    let source = env::var("TAOMNI_SIGNED_DOCUMENT_SOURCE_SHA").unwrap();
+    assert!(source.len() == 40 && source.bytes().all(|b| b.is_ascii_hexdigit()));
+    for (field, expected) in [
+        ("schema", "taomni.plugin-package.v1"),
+        ("sourceSha", source.as_str()),
+        ("trust", "plugins.updater.pubkey"),
+        ("coreApiVersion", "1"),
+        ("platform", current_platform()),
+        ("slug", target.slug()),
+        ("id", target.id()),
+        ("version", target.version()),
+    ] {
+        assert_eq!(receipt[field], expected);
+    }
+    let archive = file(receipt["archive"].as_str().unwrap(), 192 * 1024 * 1024);
+    assert_eq!(receipt["size"], fs::metadata(&archive).unwrap().len());
+    let signature =
+        fs::read_to_string(file(receipt["signature"].as_str().unwrap(), 16384)).unwrap();
+    let package = VerifiedPackage::from_offline(&archive, &signature, current_platform()).unwrap();
+    assert_eq!(
+        package.archive_sha256(),
+        receipt["sha256"].as_str().unwrap()
+    );
+    assert_eq!(package.manifest().slug, target.slug());
+    package
+}
+
+fn review(c: &Client) -> Value {
+    let view = c.run(Action::Review {}).unwrap();
+    assert_eq!(view["result"]["status"], "review");
+    view
+}
+
+#[test]
+#[ignore = "trusted signed Image and PDF packages, isolated Vault, native profile only"]
+fn orchestration_native_owner_activation_requires_original_signed_disabled_renderer() {
+    assert_eq!(
+        env::var("TAOMNI_OWNER_MODULE_QA").unwrap(),
+        "isolated-signed-registry"
+    );
+    let h = VaultHarness::new();
+    h.initialize();
+    let registry = Arc::new(h.registry.clone());
+    let profile = h.root.path().join("agent");
+    crate::orchestration::store::snapshot::Directory::create(&profile).unwrap();
+    let service =
+        Arc::new(OrchestrationService::open_persistent(&profile, "hosted-activation").unwrap());
+    service.attach_live_plugin_registry(registry.clone());
+    for target in [Target::Image, Target::Pdf] {
+        let p = artifact(target);
+        registry.install_verified(&p).unwrap();
+        registry.set_enabled(target.slug(), false).unwrap();
+    }
+    for target in [Target::Image, Target::Pdf] {
+        let fresh = || super::tests::client(service.clone(), registry.clone(), target);
+        let cancelled = fresh();
+        let first = review(&cancelled);
+        assert_eq!(
+            cancelled.run(Action::Cancel {}).unwrap()["result"]["status"],
+            "cancelled"
+        );
+        assert!(
+            cancelled
+                .run(Action::Enable {
+                    approval: super::tests::approval(&first)
+                })
+                .is_err()
+        );
+        assert_eq!(
+            registry.get(target.slug()).unwrap().state,
+            LifecycleState::Disabled
+        );
+
+        let changed = fresh();
+        let first = review(&changed);
+        registry.set_enabled(target.slug(), true).unwrap();
+        registry.set_enabled(target.slug(), false).unwrap();
+        assert!(
+            changed
+                .run(Action::Enable {
+                    approval: super::tests::approval(&first)
+                })
+                .is_err()
+        );
+        let moved = fresh();
+        let first = review(&moved);
+        registry.scan().unwrap();
+        assert!(
+            moved
+                .run(Action::Enable {
+                    approval: super::tests::approval(&first)
+                })
+                .is_err()
+        );
+
+        let signing = fresh();
+        let first = review(&signing);
+        let installed = registry
+            .root()
+            .join(target.slug())
+            .join("versions")
+            .join(target.version());
+        let script = installed.join("frontend/index.js");
+        let copy = fs::read(&script).unwrap();
+        fs::write(&script, b"tampered").unwrap();
+        assert!(
+            signing
+                .run(Action::Enable {
+                    approval: super::tests::approval(&first)
+                })
+                .is_err()
+        );
+        assert_eq!(
+            registry.get(target.slug()).unwrap().state,
+            LifecycleState::Disabled
+        );
+        fs::write(&script, &copy).unwrap();
+        registry.scan().unwrap();
+
+        let locked = fresh();
+        let first = review(&locked);
+        service.on_vault_locked(now_ms()).unwrap();
+        service.on_vault_unlocked();
+        assert!(
+            locked
+                .run(Action::Enable {
+                    approval: super::tests::approval(&first)
+                })
+                .is_err()
+        );
+
+        let c = fresh();
+        let first = review(&c);
+        let enabled = c
+            .run(Action::Enable {
+                approval: super::tests::approval(&first),
+            })
+            .unwrap();
+        assert_eq!(enabled["result"]["status"], "activated");
+        assert_eq!(enabled["result"]["package"], first["result"]["package"]);
+        assert!(
+            c.run(Action::Enable {
+                approval: super::tests::approval(&first)
+            })
+            .is_err()
+        );
+        assert_eq!(
+            c.run(Action::Inspect {}).unwrap()["result"]["status"],
+            "enabled"
+        );
+        let reopened = PluginRegistry::new(registry.root());
+        reopened.scan().unwrap();
+        assert_eq!(
+            reopened.get(target.slug()).unwrap().state,
+            LifecycleState::Enabled
+        );
+        let expected = if target == Target::Image {
+            LifecycleState::Disabled
+        } else {
+            LifecycleState::Enabled
+        };
+        assert_eq!(reopened.get(Target::Pdf.slug()).unwrap().state, expected);
+        assert_eq!(
+            reopened.get(Target::Image.slug()).unwrap().state,
+            LifecycleState::Enabled
+        );
+    }
+    println!(
+        "owner_module_activation signed=2 enabled=2 cancelled=2 aba_denied=2 stale_denied=2 tamper_denied=2 lock_denied=2 replay_denied=2 reopened=2"
+    );
+}

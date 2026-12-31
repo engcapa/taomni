@@ -135,6 +135,7 @@ pub(crate) mod personal_mail;
 mod picker_input;
 mod plan_continuation;
 mod plans;
+pub(crate) mod plugin_activation;
 pub mod plugin_bridge;
 mod plugin_rates;
 pub mod policy;

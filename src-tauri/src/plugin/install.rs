@@ -15,6 +15,8 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 use serde::{Deserialize, Serialize};
 use thiserror::Error;
 
+pub(super) const MUTATION_FILE: &str = ".registry-mutations.lock";
+
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq, Default)]
 pub struct ActivePointer {
     #[serde(rename = "activeVersion")]
@@ -110,7 +112,22 @@ impl ModuleInstaller {
     /// Serialize pointer changes across desktop processes sharing the profile.
     pub(super) fn lock_mutations(&self) -> Result<fs::File, InstallError> {
         fs::create_dir_all(&self.root)?;
-        let path = self.root.join(".registry-mutations.lock");
+        let lock = self.open_mutations(true)?;
+        lock.lock()?;
+        Ok(lock)
+    }
+
+    // The review path accepts only a pre-existing registry and never
+    // waits for another process while holding a Vault operation.
+    pub(super) fn try_existing_mutations(&self) -> Result<fs::File, InstallError> {
+        let lock = self.open_mutations(false)?;
+        lock.try_lock()
+            .map_err(|_| InstallError::InvalidPointer("module registry is busy".into()))?;
+        Ok(lock)
+    }
+
+    fn open_mutations(&self, create: bool) -> Result<fs::File, InstallError> {
+        let path = self.root.join(MUTATION_FILE);
         match fs::symlink_metadata(&path) {
             Ok(metadata) if !metadata.is_file() || super::data_contract::is_link(&metadata) => {
                 return Err(InstallError::InvalidPointer(
@@ -121,14 +138,32 @@ impl ModuleInstaller {
             Err(error) if error.kind() == io::ErrorKind::NotFound => {}
             Err(error) => return Err(error.into()),
         }
-        let lock = fs::OpenOptions::new()
+        let mut options = fs::OpenOptions::new();
+        options
             .read(true)
             .write(true)
-            .create(true)
-            .truncate(false)
-            .open(path)?;
-        lock.lock()?;
-        Ok(lock)
+            .create(create)
+            .truncate(false);
+        if !create {
+            #[cfg(unix)]
+            {
+                use std::os::unix::fs::OpenOptionsExt;
+                options.custom_flags(libc::O_NOFOLLOW | libc::O_NONBLOCK);
+            }
+            #[cfg(windows)]
+            {
+                use std::os::windows::fs::OpenOptionsExt;
+                options.custom_flags(0x0020_0000);
+            }
+        }
+        let file = options.open(path)?;
+        let metadata = file.metadata()?;
+        if !metadata.is_file() || super::data_contract::is_link(&metadata) {
+            return Err(InstallError::InvalidPointer(
+                "invalid registry mutation lock".into(),
+            ));
+        }
+        Ok(file)
     }
 
     pub fn version_dir(&self, slug: &str, version: &str) -> Result<PathBuf, InstallError> {

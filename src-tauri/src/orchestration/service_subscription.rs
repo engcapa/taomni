@@ -2,6 +2,13 @@
 use super::*;
 use crate::orchestration::{local_ocr, personal_mail, wsl_inventory};
 
+// A pending review is neither a public capability nor part of a snapshot.
+// Removing the original subscription drops it, even after a renderer restart.
+pub(super) struct Active {
+    handle: SubscriptionHandle,
+    activation: crate::orchestration::plugin_activation::Pending,
+}
+
 fn owner_subscription_lost() -> OrchestrationError {
     OrchestrationError::new(ErrorCode::ScopeDenied, false, "orch.error.scopeDenied")
 }
@@ -61,16 +68,31 @@ impl OrchestrationService {
         id: &str,
         action: impl FnOnce() -> Result<T, OrchestrationError>,
     ) -> Result<T, OrchestrationError> {
-        let subscriptions = self
+        self.with_owner_activation(id, |_| action())
+    }
+
+    pub(in crate::orchestration) fn with_owner_activation<T>(
+        &self,
+        id: &str,
+        action: impl FnOnce(
+            &mut crate::orchestration::plugin_activation::Pending,
+        ) -> Result<T, OrchestrationError>,
+    ) -> Result<T, OrchestrationError> {
+        let mut subscriptions = self
             .subscriptions
             .lock()
             .map_err(|_| owner_subscription_lost())?;
-        if !subscriptions.get(id).is_some_and(|s| {
-            s.subscription_id == id && s.window_label == "main" && s.generation == self.generation
-        }) {
+        let current = subscriptions
+            .get_mut(id)
+            .ok_or_else(owner_subscription_lost)?;
+        let handle = &current.handle;
+        if handle.subscription_id != id
+            || handle.window_label != "main"
+            || handle.generation != self.generation
+        {
             return Err(owner_subscription_lost());
         }
-        action()
+        action(&mut current.activation)
     }
 
     pub fn subscribe(
@@ -106,6 +128,9 @@ impl OrchestrationService {
         {
             snapshot.capabilities.push("history.compare".into());
             snapshot.capabilities.push("plugin.calculatorRates".into());
+            if crate::plugin::current_platform() != "unsupported" {
+                snapshot.capabilities.push("plugin.ownerActivation".into());
+            }
             #[cfg(all(target_os = "linux", target_arch = "x86_64"))]
             snapshot.capabilities.push("provider.clineAcpProbe".into());
         }
@@ -137,10 +162,13 @@ impl OrchestrationService {
         if let Ok(mut subs) = self.subscriptions.lock() {
             subs.insert(
                 sub_id.clone(),
-                SubscriptionHandle {
-                    subscription_id: sub_id,
-                    window_label: label,
-                    generation: self.generation.clone(),
+                Active {
+                    handle: SubscriptionHandle {
+                        subscription_id: sub_id,
+                        window_label: label,
+                        generation: self.generation.clone(),
+                    },
+                    activation: Default::default(),
                 },
             );
         }
@@ -151,7 +179,10 @@ impl OrchestrationService {
         let Ok(mut subs) = self.subscriptions.lock() else {
             return false;
         };
-        if subs.get(id).is_some_and(|s| s.window_label == window) {
+        if subs
+            .get(id)
+            .is_some_and(|s| s.handle.window_label == window)
+        {
             subs.remove(id);
             drop(subs);
             self.plugin_rates.unsubscribe(id);

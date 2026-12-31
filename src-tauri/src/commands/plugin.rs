@@ -1,4 +1,6 @@
 use serde_json::Value;
+
+mod owner_activation;
 use std::path::PathBuf;
 use tauri::{AppHandle, Emitter, State};
 
@@ -546,6 +548,7 @@ pub(super) fn handles(command: &str) -> bool {
         command,
         "plugin_list"
             | "plugin_set_enabled"
+            | "plugin_owner_activation"
             | "plugin_install_staged"
             | "plugin_install_archive"
             | "plugin_rollback"
@@ -584,6 +587,7 @@ pub(super) fn handle(invoke: tauri::ipc::Invoke<tauri::Wry>) -> bool {
     let handler: fn(tauri::ipc::Invoke<tauri::Wry>) -> bool = tauri::generate_handler![
         crate::commands::plugin::plugin_list,
         crate::commands::plugin::plugin_set_enabled,
+        crate::commands::plugin::owner_activation::plugin_owner_activation,
         crate::commands::plugin::plugin_install_staged,
         crate::commands::plugin::plugin_install_archive,
         crate::commands::plugin::plugin_rollback,

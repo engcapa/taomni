@@ -1,12 +1,15 @@
 /** Preview has no native signature verifier or installed plugin registry.
  * Mutations must reject explicitly; returning undefined would fake success. */
 import { invokeModulePreview } from "../modulePreview";
+import { moduleActivationExample } from "./moduleActivation";
 import { invokeModuleDownloadPreview } from "../moduleDownloadPreview";
 import type { ModuleNetworkConfig } from "../../lib/ipc/plugin";
 import { invokeMarketplacePreview } from "../moduleMarketplacePreview";
 
 export async function invokePlugin<T>(command: string, args?: Record<string, unknown>): Promise<T> {
   switch (command) {
+    case "plugin_owner_activation":
+      return await moduleActivationExample(args) as T;
     case "plugin_marketplace_catalog":
     case "plugin_marketplace_download":
     case "plugin_marketplace_review":

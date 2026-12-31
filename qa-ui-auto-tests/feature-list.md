@@ -549,6 +549,8 @@ controls:
   - id: module-status-hello-plugin
     selector: '[data-testid="module-status-hello-plugin"]'
     kind: display
+    aliases:
+    - '[data-testid="module-status-taoffice-pdf"]'
   - id: module-action-rollback-hello-plugin
     selector: '[data-testid="module-action-rollback-hello-plugin"]'
     kind: interactive
@@ -21516,6 +21518,70 @@ controls:
   selector: '[data-testid="fleet-rate-cache"]'
   kind: display
   optional: true
+- id: fleet-module
+  selector: '[data-testid="fleet-module"]'
+  kind: display
+  optional: true
+- id: fleet-module-toggle
+  selector: '[data-testid="fleet-module-toggle"]'
+  kind: interactive
+  optional: true
+- id: fleet-module-example
+  selector: '[data-testid="fleet-module-example"]'
+  kind: display
+  optional: true
+- id: fleet-module-scope
+  selector: '[data-testid="fleet-module-scope"]'
+  kind: display
+  optional: true
+- id: fleet-module-target
+  selector: '[data-testid="fleet-module-target"]'
+  kind: interactive
+  optional: true
+- id: fleet-module-check
+  selector: '[data-testid="fleet-module-check"]'
+  kind: interactive
+  optional: true
+- id: fleet-module-review
+  selector: '[data-testid="fleet-module-review"]'
+  kind: interactive
+  optional: true
+- id: fleet-module-status
+  selector: '[data-testid="fleet-module-status"]'
+  kind: display
+  optional: true
+- id: fleet-module-identity
+  selector: '[data-testid="fleet-module-identity"]'
+  kind: display
+  optional: true
+- id: fleet-module-digest
+  selector: '[data-testid="fleet-module-digest"]'
+  kind: display
+  optional: true
+- id: fleet-module-permission
+  selector: '[data-testid="fleet-module-permission"]'
+  kind: display
+  optional: true
+- id: fleet-module-detail
+  selector: '[data-testid="fleet-module-detail"]'
+  kind: display
+  optional: true
+- id: fleet-module-deadline
+  selector: '[data-testid="fleet-module-deadline"]'
+  kind: display
+  optional: true
+- id: fleet-module-confirm
+  selector: '[data-testid="fleet-module-confirm"]'
+  kind: interactive
+  optional: true
+- id: fleet-module-cancel
+  selector: '[data-testid="fleet-module-cancel"]'
+  kind: interactive
+  optional: true
+- id: fleet-module-enable
+  selector: '[data-testid="fleet-module-enable"]'
+  kind: interactive
+  optional: true
 - id: fleet-rate-toggle
   selector: '[data-testid="fleet-rate-toggle"]'
   kind: interactive
@@ -25591,6 +25657,8 @@ R217–R220 `TC-AGENT-013`、`TC-AGENT-036` 分别登记私有快照替换、中
 R190–R193 `TC-AGENT-013` 关联实际驻留续租和更换登录的配套 CLI 用例。`TC-AGENT-050`、`TC-AGENT-051`、`TC-AGENT-061` 分别要求独立核对双受众、原审批期限和终端撤权。
 
 R815 的 TC-AGENT-035 R12 要求暂停归档来源的计划后首次读取即显示原限额、已付、预留与未知金额。
+
+R1326–R1330 的 TC-AGENT-296 和 TC-AGENT-MODULE-01 覆盖主窗本人检查并启用已签名且明确停用的 TaOffice Image 0.2.4 或 PDF 0.3.46。逐项显示身份、权限、版本、归档摘要和有效期，检查取消、换包、拒绝及回执丢失后的单独读回。浏览器仅用合成样例。原生专例在隔离 QA 配置离线安装同版签名 PDF，经设置明确停用后在 Fleet 核准启用，再回到模块商店核验并停用。Image 与 PDF 的签名、替换、重启和持久性需另取托管证据。
 
 R1321–R1325 的 TC-AGENT-295 检查原始指令仍在且已完整发布后的两代 Windows Agent 备份。逐项确认三项计数、代次、文件、独立复核与权限历史，任何变更清空模板。编号、未完成轮换、暂存清理分开处理。NTFS、重启与实际 CLI 另验。
 

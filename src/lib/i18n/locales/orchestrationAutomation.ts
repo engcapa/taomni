@@ -15,6 +15,7 @@ import { costsEN, costsZHCN } from "./orchestrationCosts";
 import { billingBatchEN, billingBatchZHCN } from "./orchestrationBillingBatch";
 import { historySearchEN, historySearchZHCN } from "./orchestrationHistorySearch";
 import { calculatorRatesEN, calculatorRatesZHCN } from "./orchestrationCalculatorRates";
+import { moduleActivationEN, moduleActivationZHCN } from "./orchestrationModuleActivation";
 import { remoteEN, remoteZHCN } from "./orchestrationRemote";
 import { limitEN, limitZHCN } from "./orchestrationLimit";
 import { calendarEN, calendarZHCN } from "./orchestrationCalendar";
@@ -68,6 +69,7 @@ export const automationEN = {
   ...remoteEN,
   ...historySearchEN,
   ...calculatorRatesEN,
+  ...moduleActivationEN,
   ...billingBatchEN,
   ...subscriptionEN,
   ...costsEN,
@@ -393,6 +395,7 @@ export const automationZHCN = {
   ...remoteZHCN,
   ...historySearchZHCN,
   ...calculatorRatesZHCN,
+  ...moduleActivationZHCN,
   ...billingBatchZHCN,
   ...subscriptionZHCN,
   ...costsZHCN,

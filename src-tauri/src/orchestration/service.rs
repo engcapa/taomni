@@ -86,7 +86,7 @@ pub struct OrchestrationService {
     external_mcp_addr: Mutex<Option<std::net::SocketAddr>>,
     pub(super) notification_limiter: Arc<super::domain_exec::NotificationRateLimiter>,
     events_tx: broadcast::Sender<OrchestrationEvent>,
-    subscriptions: Mutex<HashMap<String, SubscriptionHandle>>,
+    subscriptions: Mutex<HashMap<String, subscription::Active>>,
 }
 
 impl OrchestrationService {

@@ -5,6 +5,7 @@ import { subscribeTaskNotice } from "./orchestrationTaskNotice";
 import { subscribeSqliteReceipts } from "./orchestrationSqliteReceipt";
 import { prepareComparisonFixture, subscribeComparisonFixture } from "./orchestrationComparison";
 import { subscribeCalculatorExample } from "./orchestrationCalculatorRates";
+import { subscribeModuleExample } from "./moduleActivation";
 import { ptyMultiple, ptyPreset, ptyViewportFixture } from "./orchestrationAccounts";
 import type {
   OrchestrationApproval,
@@ -487,6 +488,7 @@ export function subscriptionFixture(
   if (fixture === "history-index") subscribeComparisonFixture(state, snapshot);
   if (fixture === "gemini-plan") subscribeGeminiPlan(snapshot);
   if (fixture === "calculator-rates") subscribeCalculatorExample(snapshot);
+  if (fixture === "module-activation") subscribeModuleExample(state, snapshot);
   if (fixture === "task-notice") subscribeTaskNotice(state, snapshot);
   if (fixture === "sqlite-receipts") subscribeSqliteReceipts(state, snapshot);
   if (directory && new URLSearchParams(location.search).has("access")) subscribeDirectoryLimit(state, snapshot);

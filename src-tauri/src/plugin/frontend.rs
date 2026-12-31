@@ -8,6 +8,15 @@ pub(super) struct PackageTrust(Mutex<Option<Arc<verify::InstalledTrust>>>);
 pub(super) type TrustCache = HashMap<PathBuf, Arc<PackageTrust>>;
 
 impl PackageTrust {
+    pub(super) fn matches_installed(&self, trusted: &verify::InstalledTrust) -> bool {
+        self.0.lock().is_ok_and(|cache| {
+            cache.as_ref().is_some_and(|original| {
+                original.archive_sha256() == trusted.archive_sha256()
+                    && original.same_payload(trusted)
+            })
+        })
+    }
+
     pub(super) fn from_installed(trusted: verify::InstalledTrust) -> Self {
         Self(Mutex::new(Some(Arc::new(trusted))))
     }

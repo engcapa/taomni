@@ -43,6 +43,8 @@ mod core_access;
 pub(crate) mod data_contract;
 mod discovery;
 mod document_access;
+mod enabled;
+pub(crate) mod owner_activation;
 pub(crate) mod rates_download;
 pub(crate) mod retained_data;
 mod signed_catalog;
@@ -425,31 +427,8 @@ impl PluginRegistry {
         if !enabled {
             self.stop_host(slug)?;
         }
-        let mut records = self.records.write().expect("plugin registry lock poisoned");
-        let before = records.clone();
-        records.get_mut(slug).expect("lifecycle lock is held").state = if enabled {
-            LifecycleState::Enabled
-        } else {
-            LifecycleState::Disabled
-        };
-        drop(records);
-        if let Err(error) = self.persist_enabled_preference(slug, Some(enabled)) {
-            *self.records.write().expect("plugin registry lock poisoned") = before;
-            return Err(error);
-        }
-        if let Some((directory, trusted)) = verified
-            && trusted.manifest().entry.frontend.is_some()
-        {
-            self.frontend_trust
-                .write()
-                .expect("plugin asset lock poisoned")
-                .insert(
-                    directory,
-                    Arc::new(frontend::PackageTrust::from_installed(trusted)),
-                );
-        }
-        self.get(slug)
-            .ok_or_else(|| PluginError::NotFound(slug.to_owned()))
+        self.enabled_transition(&record, enabled, verified)?
+            .publish(|| self.persist_enabled_preference(slug, Some(enabled)))
     }
 
     fn read_manifest(

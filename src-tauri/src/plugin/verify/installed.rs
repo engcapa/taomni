@@ -20,6 +20,7 @@ const MAX_ASSET_BYTES: u64 = 256 * 1024 * 1024;
 /// mutation gap without re-extracting a potentially large archive per GET.
 #[derive(Debug, Clone)]
 pub struct InstalledTrust {
+    archive_sha256: String,
     directory: PathBuf,
     manifest: ModuleManifest,
     checksums: TreeDigests,
@@ -30,9 +31,16 @@ impl InstalledTrust {
         let package = inspect_installed_with(directory, platform, &SignatureVerifier::embedded()?)?;
         Ok(Self {
             directory: directory.to_owned(),
+            archive_sha256: package.archive_sha256,
             manifest: package.manifest,
             checksums: package.checksums,
         })
+    }
+
+    /// Digest computed from the private archive snapshot and checked
+    /// against the authenticated comment by the installed verifier.
+    pub(in crate::plugin) fn archive_sha256(&self) -> &str {
+        &self.archive_sha256
     }
 
     pub fn manifest(&self) -> &ModuleManifest {
