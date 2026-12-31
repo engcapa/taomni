@@ -1,4 +1,4 @@
-"""Keep the mandatory crash suite executable and make real case failures fail CI."""
+"""Keep the mandatory crash suite executable and require complete workflow evidence."""
 import argparse
 import json
 import os
@@ -178,7 +178,7 @@ class CrashRegressionTests(unittest.TestCase):
         jobs = yaml.safe_load((ROOT / ".github/workflows/qa-ui-auto-platforms.yml").read_text())["jobs"]
         gate = next(s for s in jobs["summarize"]["steps"] if s.get("name") == "Require complete QA execution evidence")
         self.assertEqual(gate["if"], "always() && needs.plan.result == 'success'")
-        script = gate["run"].split("python - <<'PYTHON'\n", 1)[1].rsplit('PYTHON', 1)[0]
+        self.assertEqual(gate["run"], "python -m qa_ui_auto.ci_job_results verify")
         for summary, expected in (({"passed": True, "report_ok": True}, True),
                                   ({"passed": False, "report_ok": True}, True),
                                   ({"passed": False, "report_ok": False}, False),
@@ -193,8 +193,12 @@ class CrashRegressionTests(unittest.TestCase):
                 step_summary = root / "step-summary.md"
                 if summary is not None:
                     path.write_text(json.dumps(summary))
-                result = subprocess.run([sys.executable, '-B', '-c', script], cwd=tmp, capture_output=True,
-                                        env={**os.environ, "PYTHONUTF8": "1", "GITHUB_STEP_SUMMARY": str(step_summary)})
+                result = subprocess.run(
+                    [sys.executable, "-B", "-m", "qa_ui_auto.ci_job_results", "verify"],
+                    cwd=tmp, capture_output=True,
+                    env={**os.environ, "PYTHONUTF8": "1", "GITHUB_STEP_SUMMARY": str(step_summary),
+                         "PYTHONPATH": str(Path(__file__).resolve().parent)},
+                )
                 self.assertEqual(result.returncode == 0, expected, result.stderr)
                 if summary is not None:
                     self.assertEqual(json.loads(path.read_text()), summary)

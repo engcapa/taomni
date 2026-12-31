@@ -1,0 +1,108 @@
+name: Run a second macOS browser shard on the allocated runner
+description: Execute and report a separately selected shard from a fresh checkout
+inputs:
+  head:
+    description: Original workflow commit
+    required: true
+  pair:
+    description: Selected first and second entries as JSON
+    required: true
+  artifact_key:
+    description: Invocation-specific artifact key
+    required: true
+runs:
+  using: composite
+  steps:
+    - name: Start the second browser shard from a separate checkout
+      uses: actions/checkout@v4
+      with:
+        path: qa-ui-auto-report/second-checkout
+        ref: ${{ inputs.head }}
+        persist-credentials: false
+    - uses: ./.github/actions/qa-download-artifact
+      with:
+        name: qa-selection-${{ inputs.artifact_key }}
+        path: qa-ui-auto-report/second-checkout/qa-ui-auto-report
+    - name: Match the assigned pair to the original selection
+      shell: bash
+      working-directory: qa-ui-auto-report/second-checkout
+      env:
+        QA_BROWSER_PAIR: ${{ inputs.pair }}
+        QA_ARTIFACT_KEY: ${{ inputs.artifact_key }}
+        GH_TOKEN: ${{ github.token }}
+      run: |
+        test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+        test "$RUNNER_OS" = macOS && test "$RUNNER_ARCH" = ARM64
+        python -m qa_ui_auto.ci_macos_browser
+    - name: Keep first-shard screenshots out of the second archive
+      shell: bash
+      working-directory: qa-ui-auto-report/second-checkout
+      run: |
+        if [[ -d "$RUNNER_TEMP/taomni-qa-artifacts" ]]; then
+          mv "$RUNNER_TEMP/taomni-qa-artifacts" "$(mktemp -d "$RUNNER_TEMP/qa-prior.XXXXXXXX")/"
+        fi
+    - name: Provision Chromium after native execution
+      if: fromJSON(inputs.pair).mode == 'native'
+      uses: ./.github/actions/qa-runtime
+      with:
+        mode: browser
+        install_node_deps: 'false'
+    - name: Provide pnpm on native runners without a frontend install
+      if: >-
+        fromJSON(inputs.pair).mode == 'native' && !fromJSON(inputs.pair).build_capabilities &&
+        env.QA_MACOS_PNPM_READY != 'true' &&
+        !contains(fromJSON(inputs.pair).capabilities, 'mobile') &&
+        !contains(fromJSON(inputs.pair).capabilities, 'updater')
+      uses: pnpm/action-setup@v4
+      with:
+        version: 10
+    - name: Install the frozen dependencies in the new checkout
+      shell: bash
+      working-directory: qa-ui-auto-report/second-checkout
+      run: |
+        pnpm install --frozen-lockfile
+        echo "QA_MACOS_PNPM_READY=true" >> "$GITHUB_ENV"
+    - name: Shared VNC fixture ownership contracts
+      if: contains(fromJSON(inputs.pair).followup.capabilities, 'vnc')
+      shell: bash
+      working-directory: qa-ui-auto-report/second-checkout
+      run: python -m unittest -v test_browser_case
+    - name: Prepare services for the second browser shard
+      shell: bash
+      working-directory: qa-ui-auto-report/second-checkout
+      env:
+        QA_CAPABILITIES: ${{ toJSON(fromJSON(inputs.pair).followup.capabilities) }}
+      run: python .agents/skills/qa-ui-auto/scripts/ci_services.py install
+    - uses: ./.github/actions/qa-browser-previews
+      with:
+        root: qa-ui-auto-report/second-checkout
+        capabilities: ${{ toJSON(fromJSON(inputs.pair).followup.capabilities) }}
+        artifact_key: ${{ inputs.artifact_key }}
+    - name: Run ${{ fromJSON(inputs.pair).followup.id }}
+      shell: bash
+      working-directory: qa-ui-auto-report/second-checkout
+      env:
+        QA_ENTRY: ${{ fromJSON(inputs.pair).followup.id }}
+        QA_NATIVE_ARTIFACT: ''
+      run: >-
+        python .agents/skills/qa-ui-auto/scripts/ci_execute.py
+        --selection qa-ui-auto-report/selection.json --entry "$QA_ENTRY"
+        --report "qa-ui-auto-report/$QA_ENTRY"
+    - name: Preserve diagnostics with the second report
+      if: always()
+      shell: bash
+      working-directory: qa-ui-auto-report/second-checkout
+      env:
+        QA_ENTRY: ${{ fromJSON(inputs.pair).followup.id }}
+      run: >-
+        python .agents/skills/qa-ui-auto/scripts/stage_screenshot_artifacts.py
+        --source "$RUNNER_TEMP/taomni-qa-artifacts"
+        --report "qa-ui-auto-report/$QA_ENTRY"
+    - uses: actions/upload-artifact@v4
+      if: always()
+      with:
+        name: qa-${{ fromJSON(inputs.pair).followup.id }}-${{ inputs.artifact_key }}
+        path: qa-ui-auto-report/second-checkout/qa-ui-auto-report/${{ fromJSON(inputs.pair).followup.id }}/
+        include-hidden-files: true
+        if-no-files-found: error
+        retention-days: 14

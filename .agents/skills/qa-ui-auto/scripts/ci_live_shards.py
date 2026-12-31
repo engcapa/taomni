@@ -16,6 +16,23 @@ import zipfile
 PROGRESS_POLL_SECONDS = 60
 
 
+def observation_error(error: Exception) -> str:
+    """Classify failed gh reads without printing URLs, auth headers or signed redirects."""
+    if isinstance(error, subprocess.CalledProcessError):
+        stderr = error.stderr or b""
+        if isinstance(stderr, bytes):
+            stderr = stderr.decode(errors="replace")
+        for hint in ("proxyconnect", "Proxy CONNECT aborted", "unexpected EOF", "rate limit",
+                     "connection refused", "timed out", "connection reset", "invalid token"):
+            if hint.lower() in stderr.lower():
+                return f"gh exit {error.returncode} ({hint})"
+        code = re.search(r"\bHTTP (\d{3})\b", stderr)
+        if code:
+            return f"gh exit {error.returncode} (HTTP {code[1]})"
+        return f"gh exit {error.returncode}"
+    return type(error).__name__
+
+
 class GitHubArtifacts:
     def __init__(self, repository: str, run_id: str):
         self.repository = repository
@@ -119,8 +136,32 @@ def blocked_entries(entries: dict[str, dict], jobs: list[dict]) -> set[str]:
         execution = [job for job in jobs if job["name"] == group
                      or (job["name"].startswith(group + " / ")
                          and job["name"].endswith(" / " + identifier))]
+        if group == "execute-browser" and entry["platform_key"] == "windows":
+            execution.extend(job for job in jobs if job["name"] == f"execute-windows-browser / {identifier}")
         if entry["mode"] == "native":
-            execution.extend(job for job in jobs if job["name"] == f"{group}-extra / {identifier}")
+            other = {f"{group}-extra / {identifier}"}
+            if entry["platform_key"] == "linux":
+                other.add(f"{group}-overlap / {identifier}")
+                other.add(f"{group}-after-browser / {identifier}")
+            if entry["platform_key"] == "macos":
+                other.add(f"{group}-peer / {identifier}")
+            execution.extend(job for job in jobs if job["name"] in other)
+        if entry["platform_key"] == "macos":
+            # A successful host can hand off browser work to native jobs.
+            # Ignore a skipped fallback until the actual paired job exists.
+            if group == "execute-macos-browser" and any(
+                    j["name"].startswith("macos-hosts / ") for j in jobs):
+                execution = [j for j in execution if j.get("conclusion") != "skipped"]
+            for job in jobs:
+                lane, _, pair = job["name"].partition(" / ")
+                # A producer lost before exporting its runtime can still be
+                # followed by an independent browser matrix on fresh Macs.
+                if (lane == "macos-hosts" and group == "execute-macos-browser"
+                        and job.get("conclusion") in {"cancelled", "abandoned", "failure"}):
+                    continue
+                if (lane in {"macos-hosts", "execute-macos-browser", "execute-macos-native", "execute-macos-native-extra"}
+                        and " + " in pair and identifier in pair.split(" + ")):
+                    execution.append(job)
         if not execution and group == "execute-macos-browser":
             # Older runs published individual macOS shards in the shared group.
             execution = [job for job in jobs if job["name"] == "execute-browser / " + identifier]
@@ -129,9 +170,22 @@ def blocked_entries(entries: dict[str, dict], jobs: list[dict]) -> set[str]:
                 blocked.add(identifier)
             continue
         if entry["mode"] == "native":
+            if entry["platform_key"] == "macos":
+                combined = [job for job in jobs if job["name"] == f"macos-hosts / {entry['build_id']}"]
+                if combined:
+                    # A failed host after a successful runtime upload need not
+                    # block a shard. Let the explicit execution jobs decide.
+                    if all(job["status"] == "completed" and job.get("conclusion") == "cancelled"
+                           for job in combined):
+                        blocked.add(identifier)
+                    continue
             prefix = f"build-{entry['platform_key']}"
             producers = [job for job in jobs if job["name"] == prefix
                          or job["name"] == f"{prefix} / {entry['build_id']}"]
+            # The inline macOS path skips build-macos before its two consumers
+            # expand. Wait for a real execution job or a terminal workflow.
+            if entry["platform_key"] == "macos":
+                producers = [job for job in producers if job.get("conclusion") != "skipped"]
             if producers and all(job["status"] == "completed"
                                  and job.get("conclusion") != "success" for job in producers):
                 blocked.add(identifier)
@@ -224,7 +278,7 @@ def collect(client: GitHubArtifacts, destination: Path, run_id: str, artifact_ke
                         print(f"Downloaded completed artifact {name}", flush=True)
                     except (OSError, ValueError, subprocess.SubprocessError, zipfile.BadZipFile) as error:
                         shutil.rmtree(destination / name, ignore_errors=True)
-                        print(f"Retrying artifact {name}: {type(error).__name__}", flush=True)
+                        print(f"Retrying artifact {name}: {observation_error(error)}", flush=True)
 
                 if entries is not None:
                     missing = {identifier for identifier in entries
@@ -235,6 +289,11 @@ def collect(client: GitHubArtifacts, destination: Path, run_id: str, artifact_ke
                         next_jobs_read = monotonic() + PROGRESS_POLL_SECONDS
                         jobs = client.listing("jobs")
                         blocked = blocked_entries({identifier: entries[identifier] for identifier in missing}, jobs)
+                        # Cancellation can prevent a matrix from expanding at all.
+                        # An idle snapshot between waves is not terminal on its own.
+                        if (blocked != missing and all(job["status"] == "completed" for job in jobs)
+                                and client.run_status() == "completed"):
+                            blocked = set(missing)
                     blocked.intersection_update(missing)
                     # Give the artifact listing time to catch up with terminal
                     # jobs. An available but failed transfer keeps retrying.
@@ -245,7 +304,7 @@ def collect(client: GitHubArtifacts, destination: Path, run_id: str, artifact_ke
                         break
                     print(f"Waiting for {len(missing)} planned shards; downloaded {len(seen)} artifacts", flush=True)
             except (OSError, ValueError, subprocess.SubprocessError) as error:
-                print(f"Retrying GitHub artifact/job listing: {type(error).__name__}", flush=True)
+                print(f"Retrying GitHub artifact/job listing: {observation_error(error)}", flush=True)
             sleep(poll_seconds)
         else:
             timed_out = True

@@ -45,17 +45,31 @@ runs:
       with:
         path: ${{ runner.temp }}/qa-playwright-browsers
         key: playwright-chromium-v1-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('.agents/skills/qa-ui-auto/requirements-ci.txt') }}
+    - name: Prepare Ubuntu browser package mirrors
+      if: inputs.mode == 'browser' && runner.os == 'Linux' && runner.environment == 'github-hosted'
+      shell: bash
+      run: |
+        # A cached browser still needs system packages. Run 52520248877
+        # spent 13 minutes fetching 23 MB from the hosted Azure mirror.
+        source /etc/os-release
+        source .agents/skills/qa-ui-auto/scripts/ci_linux_apt.sh
+        prepare_apt_mirrors "$ID-${VERSION_ID:-}"
     - name: Install Playwright Chromium
       if: inputs.mode == 'browser'
       shell: bash
       run: |
+        args=(install --with-deps chromium)
         if [[ "${{ steps.playwright-cache.outputs.cache-hit }}" == 'true' ]]; then
-          if [[ "$RUNNER_OS" == "Linux" ]]; then python -m playwright install-deps chromium; fi
-          exit 0
+          if [[ "$RUNNER_OS" != Linux ]]; then exit 0; fi
+          args=(install-deps chromium)
         fi
         for attempt in 1 2 3; do
-          python -m playwright install --with-deps chromium && break
-          if [ "$attempt" -eq 3 ]; then exit 1; fi
-          echo "playwright install attempt $attempt failed; retrying"
+          if python -m playwright "${args[@]}"; then
+            exit 0
+          else
+            status=$?
+          fi
+          if [[ "$attempt" == 3 ]]; then exit "$status"; fi
+          echo "Playwright ${args[0]} failed on attempt $attempt. Retrying in 5 seconds."
           sleep 5
         done

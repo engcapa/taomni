@@ -8,6 +8,14 @@ import math
 from pathlib import Path
 import statistics
 
+ARM64_CAPABILITIES = {"display", "release", "secret-service", "ssh", "mysql", "rdp",
+                      "audio", "java", "java-bundles", "legacy-mail-imap"}
+ARM64_SERIAL_SECONDS = 30 * 60
+ARM64_PEER_SECONDS = 20 * 60
+MATRIX_FIELDS = ("id", "build_id", "runner", "arch", "mode", "platform_key",
+                 "capabilities", "linux_profile", "linux_wrapper", "cache_key",
+                 "rdp_unit_contracts", "workers")
+
 COSTS = Path('qa-ui-auto-tests/ci/durations.json')
 SHARED = {'ssh', 'ssh_posix', 'vnc', 'ard'}
 # Browser shards aim for this wall-time budget per runner when the planner
@@ -30,6 +38,36 @@ AUTO_NATIVE_CAPS = {
     ('windows', 'all'): 4,
     ('macos', 'all'): 4,
 }
+
+
+def fits_arm64(entry, seconds):
+    return (entry["platform_key"] == "macos" and entry["mode"] == "native"
+            and entry["runner"] in {"macos-15", "macos-26"} and entry["arch"] == "ARM64"
+            and 0 < seconds <= ARM64_SERIAL_SECONDS
+            and {"display", "release"} <= set(entry["capabilities"]) <= ARM64_CAPABILITIES)
+
+
+def use_arm64_peer(entries, seconds):
+    """A Linux build provides an admission point for the second ARM64 runner."""
+    return (ARM64_PEER_SECONDS < seconds <= ARM64_SERIAL_SECONDS
+            and any(e["platform_key"] == "linux" and e["mode"] == "native" for e in entries))
+
+
+def retained_arm64_runtime(entry, recipes):
+    """A branch hit affects admission only. The producer still verifies or rebuilds the archive."""
+    if not recipes:
+        return False
+    from native_build import module_build_options
+    options = module_build_options(entry["capabilities"])
+    if options["signed_mail"] or options["modular_release"]:
+        return False
+    return ("rdp" if options["rdp_probe"] else "plain") in recipes
+
+
+def execution_workers(entry):
+    """Keep shared fixture users serial in both the supervisor and verifier."""
+    serial = set(entry["capabilities"]) & (SHARED | {"ssh_features", "clickhouse"})
+    return 1 if serial else entry.get("workers", 2)
 
 
 def components(ids, dependencies):
@@ -81,7 +119,7 @@ def split_signed_mail(entry, by_id, dependencies, capabilities):
 
 
 def schedule(entries, by_id, dependencies, *, scope, shards='auto', browser_workers=2, costs=None,
-             modular_release=False):
+             modular_release=False, compact_macos=False, macos_reuse=()):
     from .ci import capabilities
     if shards != 'auto' and (not str(shards).isdigit() or not 1 <= int(shards) <= 8):
         raise ValueError('shards must be auto or an integer from 1 to 8')
@@ -133,6 +171,13 @@ def schedule(entries, by_id, dependencies, *, scope, shards='auto', browser_work
         if shards == 'auto':
             if entry['mode'] == 'native':
                 cap = AUTO_NATIVE_CAPS.get((platform, bucket_scope), 4)
+                if (compact_macos and scope == 'selected' and not modular_release
+                        and fits_arm64(entry, total)
+                        and sum(e['platform_key'] == 'macos' and e['mode'] == 'native'
+                                for e in selected_entries) == 1
+                        and (not use_arm64_peer(selected_entries, total)
+                             or retained_arm64_runtime(entry, macos_reuse))):
+                    cap = 1
                 desired = min(cap, len(units),
                               max(1, math.ceil(total / (180 if scope == 'selected' else 900))))
                 if buckets and len(buckets) == 1:

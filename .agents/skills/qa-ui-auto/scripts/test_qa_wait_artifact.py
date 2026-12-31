@@ -1,11 +1,16 @@
+from contextlib import chdir
 import importlib.util
 import json
+import os
 from pathlib import Path
 import subprocess
+from tempfile import TemporaryDirectory
 import unittest
 from unittest.mock import Mock, patch
 
 import yaml
+
+from qa_ui_auto.ci_signed_inputs import input_paths
 
 ROOT = Path(__file__).resolve().parents[4]
 SPEC = importlib.util.spec_from_file_location(
@@ -25,11 +30,24 @@ def reply(code, data=None, tag="tag"):
     return subprocess.CompletedProcess([], int(code != 200), head + (json.dumps(data).encode() if data else b""), b"")
 
 
+def exported_inputs():
+    entry = yaml.safe_load((ROOT / ".github/workflows/qa-ui-auto-entry.yml").read_text())["jobs"]["entry"]
+    script = next(s["run"] for s in entry["steps"] if s.get("id") == "module_platform")
+    program = script.split("\n", 1)[1].rsplit("\nPY", 1)[0]
+    with TemporaryDirectory() as tmp, chdir(tmp), patch.dict(os.environ, GITHUB_ENV="env", GITHUB_OUTPUT="out"):
+        exec(compile(program, "module_platform", "exec"), {})
+        pairs = [line.split("=", 1) for line in Path("env").read_text().splitlines()]
+        return {key: Path(path).relative_to(Path.cwd()) for key, path in pairs}
+
+
 class WaitArtifactTests(unittest.TestCase):
     def test_all_capabilities_match_callers_targets_and_input_directories(self):
         workflows = ROOT / ".github/workflows"
         jobs = yaml.safe_load((workflows / "qa-ui-auto-platforms.yml").read_text())["jobs"]
-        entry = (workflows / "qa-ui-auto-entry.yml").read_text()
+        inputs = exported_inputs()
+        self.assertEqual(inputs, input_paths(Path("qa-ui-auto-report")))
+        self.assertEqual(len(inputs), 21)
+        self.assertIn("QA_SIGNED_LOCAL_VOICE_ROOT", inputs)
         self.assertEqual(len(wait.MODULES), 20)
         self.assertEqual(set(wait.PLATFORMS), {"linux-x86_64", "windows-x86_64", "darwin-aarch64", "darwin-x86_64"})
         for platform in wait.PLATFORMS:
@@ -40,6 +58,9 @@ class WaitArtifactTests(unittest.TestCase):
                 os_name = wait.PLATFORMS[platform]
                 caller = jobs[f"packages-{os_name}-independent"]
                 self.assertIn(f"packages-{os_name}-independent", jobs["summarize"]["needs"])
+                if os_name == "macos":
+                    self.assertEqual(caller["uses"], "./.github/workflows/qa-macos-packages.yml")
+                    caller = yaml.safe_load((ROOT / caller["uses"]).read_text())["jobs"]["packages"]
                 self.assertEqual(caller["name"], "${{ matrix.caller }}")
                 self.assertEqual(caller["with"]["module"], "${{ matrix.module }}")
                 self.assertEqual(caller["with"]["artifact_key"], "${{ matrix.key }}")
@@ -56,7 +77,9 @@ class WaitArtifactTests(unittest.TestCase):
                 else:
                     self.assertTrue(suffix.startswith("-"))
                 self.assertEqual(selected["key"], "abc" + suffix)
-                self.assertIn(item.path.as_posix(), entry)
+                directory = wait.MODULES[cap][0]
+                key = "LOCAL_VOICE" if directory == "voice" else directory.upper().replace("-", "_")
+                self.assertEqual(item.path, inputs[f"QA_SIGNED_{key}_ROOT"])
                 self.assertEqual(wait.packages(platform, "abc", [cap]), [item])
         self.assertFalse(wait.packages("linux-x86_64", "abc", ["signed-roster", "rdp"]))
 
@@ -74,6 +97,26 @@ class WaitArtifactTests(unittest.TestCase):
         self.assertEqual(wait.producer_result(MAIL, [job("signed-mail / source", "failure")]), "failure")
         self.assertEqual(wait.producer_result(MAIL, [job("signed-mail / desktop-frontend / frontend", "timed_out")]),
                          "timed_out")
+
+    def test_apple_batch_replaces_only_the_matching_deferred_darwin_signers(self):
+        batch = "packages-macos-shared / Sign Apple ARM64 hosts"
+        for cap in ("signed-local-rdp", "signed-calculator", "signed-taoffice-excel", "signed-taoffice-video"):
+            item, = wait.packages("darwin-aarch64", "key", [cap])
+            skipped = job("packages-macos-shared / " + item.signer, "skipped")
+            self.assertEqual(wait.producer_result(item, [skipped, job(batch, "skipped")]), "skipped")
+            self.assertIsNone(wait.producer_result(item, [skipped, job(batch)]))
+            for state in ("success", "cancelled", "failure"):
+                self.assertEqual(wait.producer_result(item, [skipped, job(batch, state)]), state)
+            failed = job("packages-macos-shared / " + item.builder, "failure")
+            self.assertEqual(wait.producer_result(item, [job(batch, "success"), skipped, failed]), "failure")
+            for platform in ("darwin-x86_64", "windows-x86_64", "linux-x86_64"):
+                other, = wait.packages(platform, "key", [cap])
+                self.assertIsNone(wait.producer_result(other, [job(batch, "failure")]))
+        mac_mail, = wait.packages("darwin-aarch64", "key", ["signed-mail"])
+        self.assertIsNone(wait.producer_result(mac_mail, [job(batch, "failure")]))
+        for wave in ("shared", "independent"):
+            self.assertEqual(wait.producer_result(mac_mail, [
+                job(f"packages-macos-{wave} / " + mac_mail.signer, "cancelled")]), "cancelled")
 
     def test_gh_nonzero_304_is_cached_per_page_and_retry_does_not_lose_pages(self):
         page = {"artifacts": [{"id": i} for i in range(100)]}

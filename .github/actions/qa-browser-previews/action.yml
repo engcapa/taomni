@@ -1,0 +1,61 @@
+name: Prepare QA browser preview frontends
+description: Fetch this invocation's selected renderers and build the two local previews
+inputs:
+  root:
+    description: Checkout containing the browser shard
+    default: "."
+  capabilities:
+    description: Original shard capabilities as JSON
+    required: true
+  artifact_key:
+    description: Invocation-specific artifact key
+    required: true
+runs:
+  using: composite
+  steps:
+    - name: Download the selected TaOffice PDF frontend for browser preview
+      if: contains(fromJSON(inputs.capabilities), 'taoffice-pdf')
+      uses: ./.github/actions/qa-download-artifact
+      with:
+        name: taoffice-pdf-browser-${{ inputs.artifact_key }}
+        path: ${{ inputs.root }}/src-tauri/plugins/taoffice-pdf/dist/frontend
+    - name: Download the selected TaOffice Excel frontend for browser preview
+      if: contains(fromJSON(inputs.capabilities), 'taoffice-excel')
+      uses: ./.github/actions/qa-download-artifact
+      with:
+        name: taoffice-excel-browser-${{ inputs.artifact_key }}
+        path: ${{ inputs.root }}/src-tauri/plugins/taoffice-excel/dist/frontend
+    - name: Download the selected TaOffice Word frontend for browser preview
+      if: contains(fromJSON(inputs.capabilities), 'taoffice-word')
+      uses: ./.github/actions/qa-download-artifact
+      with:
+        name: taoffice-word-browser-${{ inputs.artifact_key }}
+        path: ${{ inputs.root }}/src-tauri/plugins/taoffice-word/dist/frontend
+    - name: Build the TaOffice Project module for browser preview
+      if: contains(fromJSON(inputs.capabilities), 'taoffice-project')
+      shell: bash
+      working-directory: ${{ inputs.root }}
+      run: pnpm exec vite build --config src-tauri/plugins/taoffice-project/vite.config.ts
+    - name: Download the selected TaOffice PowerPoint frontend for browser preview
+      if: contains(fromJSON(inputs.capabilities), 'taoffice-ppt')
+      uses: ./.github/actions/qa-download-artifact
+      with:
+        name: taoffice-ppt-browser-${{ inputs.artifact_key }}
+        path: ${{ inputs.root }}/src-tauri/plugins/taoffice-ppt/dist/frontend
+    - name: Download the selected TaOffice Visio frontend for browser preview
+      if: contains(fromJSON(inputs.capabilities), 'taoffice-visio')
+      uses: ./.github/actions/qa-download-artifact
+      with:
+        name: taoffice-visio-browser-${{ inputs.artifact_key }}
+        path: ${{ inputs.root }}/src-tauri/plugins/taoffice-visio/dist/frontend
+    - name: Download the selected TaOffice Image frontend for browser preview
+      if: contains(fromJSON(inputs.capabilities), 'taoffice-image')
+      uses: ./.github/actions/qa-download-artifact
+      with:
+        name: taoffice-image-browser-${{ inputs.artifact_key }}
+        path: ${{ inputs.root }}/src-tauri/plugins/taoffice-image/dist/frontend
+    - name: Build the TaOffice Media module for browser preview
+      if: contains(fromJSON(inputs.capabilities), 'taoffice-video')
+      shell: bash
+      working-directory: ${{ inputs.root }}
+      run: pnpm exec vite build --config src-tauri/plugins/taoffice-video/vite.config.ts

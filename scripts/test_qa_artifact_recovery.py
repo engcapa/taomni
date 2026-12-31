@@ -144,8 +144,17 @@ class TargetSigningTests(unittest.TestCase):
         self.assertEqual(download["with"]["name"], "unsigned-module-${{ matrix.platform }}-${{ inputs.artifact_key || github.run_id }}")
         self.assertNotIn("continue-on-error", download)
         trust = next(step for step in sign["steps"] if step.get("name") == "Restrict QA signing to the official manifest and selected source")
-        self.assertIn("assert observed ==", trust["run"])
-        self.assertIn("'platform': os.environ['MODULE_PLATFORM']", trust["run"])
+        self.assertEqual(trust["run"], "python .github/scripts/qa_verify_module.py candidate")
+        verifier = (ROOT / ".github/scripts/qa_verify_module.py").read_text()
+        self.assertIn("assert observed == {'sourceSha': os.environ['MODULE_SOURCE_SHA'], "
+                      "'platform': os.environ['MODULE_PLATFORM'], 'module': module}", verifier)
+        self.assertIn("if not __debug__:", verifier)
+        self.assertNotIn("continue-on-error", trust)
+        stage = yaml.safe_load((ROOT / ".github/actions/qa-stage-apple/action.yml").read_text())["runs"]["steps"]
+        self.assertIn('python .github/scripts/qa_verify_module.py "$candidate"', stage[1]["run"])
+        self.assertEqual(stage[1]["env"]["MODULE_SOURCE_SHA"], "${{ github.sha }}")
+        self.assertEqual(stage[1]["env"]["MODULE_PLATFORM"], "darwin-aarch64")
+        self.assertNotIn("continue-on-error", stage[1])
 
 
 if __name__ == "__main__":

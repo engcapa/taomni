@@ -60,20 +60,24 @@ def release_profile(platform):
     return None
 
 
-def use_release(plan, cases):
+def use_release(plan, cases=None):
+    """Consult fixtures only if the plan can use the pinned Linux exception."""
     if plan.get("module_profile"):
         return False
-    consumers = set()
-    for entry in plan["entries"]:
-        if "signed-mail" not in entry["capabilities"]:
-            continue
-        if entry["platform_key"] != "linux" or entry["arch"] != "X64" or entry["mode"] != "native":
-            return False
+    consumers = [e for e in plan["entries"] if "signed-mail" in e["capabilities"]]
+    if not consumers or any(
+        e["platform_key"] != "linux" or e["arch"] != "X64" or e["mode"] != "native"
+        for e in consumers
+    ):
+        return False
+    if cases is None:
+        from .testcase import discover
+        cases = {c.id: c for c in discover(Path("qa-ui-auto-tests/cases"))}
+    for entry in consumers:
         users = {cid for cid in entry["selected_ids"] if "module_signed_mail_archive" in cases[cid].fixtures}
         if users != {CASE}:
             return False
-        consumers.update(users)
-    return bool(consumers)
+    return True
 
 
 def verify_files(root, receipt=RECEIPT, signature_sha256=SIGNATURE_SHA256):
@@ -113,9 +117,8 @@ if __name__ == "__main__":
     if command == "fetch":
         fetch(Path(path))
     elif command == "plan":
-        from .testcase import discover
         selection = json.loads(Path(path).read_text(encoding="utf-8"))
-        enabled = use_release(selection, {c.id: c for c in discover(Path("qa-ui-auto-tests/cases"))})
+        enabled = use_release(selection)
         with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as output:
             print(f"enabled={str(enabled).lower()}", file=output)
     else:

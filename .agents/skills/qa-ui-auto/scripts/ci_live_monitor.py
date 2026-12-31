@@ -13,7 +13,7 @@ import re
 import subprocess
 import time
 
-from ci_live_shards import GitHubArtifacts, PROGRESS_POLL_SECONDS, collect
+from ci_live_shards import GitHubArtifacts, PROGRESS_POLL_SECONDS, collect, observation_error
 
 
 def discover_selection(client: GitHubArtifacts, deadline: float, *,
@@ -39,7 +39,7 @@ def discover_selection(client: GitHubArtifacts, deadline: float, *,
                     raise RuntimeError("Run completed without an available selection artifact")
             print("Planner is running; waiting for its selection artifact", flush=True)
         except (OSError, ValueError, subprocess.SubprocessError) as error:
-            print(f"Retrying GitHub selection observation: {type(error).__name__}", flush=True)
+            print(f"Retrying GitHub selection observation: {observation_error(error)}", flush=True)
         remaining = deadline - monotonic()
         if remaining > 0:
             sleep(min(poll_seconds, remaining))

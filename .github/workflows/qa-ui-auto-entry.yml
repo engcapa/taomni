@@ -9,11 +9,17 @@ on:
       operation: {type: string, default: run}
       pinned_browser_mail: {type: boolean, default: false}
       inline_macos_build: {type: boolean, default: false}
+      macos_hosts: {type: string, default: ''}
       max_parallel: {type: number, default: 8}
       run_rdp_unit_contracts: {type: boolean, default: true}
       workspace_stage_trace: {type: boolean, default: false}
       vendor_cache: {type: string, default: 'true'}
       trusted_cache: {type: string, default: 'true'}
+    outputs:
+      runtime_ready:
+        value: ${{ jobs.entry.outputs.runtime_ready }}
+      hosts_built:
+        value: ${{ jobs.entry.outputs.hosts_built }}
 permissions:
   contents: read
   actions: read
@@ -28,13 +34,19 @@ defaults:
     shell: bash
 jobs:
   entry:
-    name: ${{ matrix.id }}
+    name: >-
+      ${{ matrix.allocation_label || matrix.browsers_first && format('{0} + {1} + {2} + {3}', matrix.followup.id, matrix.next_pair.followup.id, matrix.id, matrix.next_pair.id)
+      || matrix.next_pair.id && format('{0} + {1} + {2} + {3}', matrix.id, matrix.followup.id, matrix.next_pair.id, matrix.next_pair.followup.id)
+      || matrix.followup.id && format('{0} + {1}', matrix.id, matrix.followup.id) || matrix.id }}
     strategy:
       fail-fast: false
       max-parallel: ${{ inputs.max_parallel }}
       matrix: ${{ fromJSON(inputs.matrix) }}
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 360
+    outputs:
+      runtime_ready: ${{ steps.runtime-upload.outcome == 'success' }}
+      hosts_built: ${{ steps.macos-hosts.outcome == 'success' }}
     env:
       TAOMNI_QA_RDP_TRACE: ${{ contains(matrix.capabilities, 'xrdp') && '1' || '0' }}
       QA_NATIVE_ARTIFACT: ${{ inputs.operation == 'run' && matrix.mode == 'native' && 'qa-ui-auto-report/native-runtime/runtime.tar.gz' || '' }}
@@ -53,8 +65,9 @@ jobs:
       QA_TRUSTED_CACHE: ${{ inputs.trusted_cache != 'false' && 'true' || 'false' }}
     steps:
       - uses: actions/checkout@v4
-        with:
+        with: &qa-entry-source
           ref: ${{ inputs.head }}
+          clean: true
           persist-credentials: false
       - name: Configure Windows Defender exclusions for CI workspace
         if: runner.os == 'Windows' && !contains(matrix.capabilities, 'signed-taoffice-video')
@@ -70,7 +83,7 @@ jobs:
             if ($p) { Add-MpPreference -ExclusionPath $p -ErrorAction SilentlyContinue }
           }
       - uses: ./.github/actions/qa-download-artifact
-        with:
+        with: &qa-entry-selection
           name: qa-selection-${{ inputs.artifact_key }}
           path: qa-ui-auto-report
       - name: Verify the exact serial macOS producer and shard
@@ -104,33 +117,30 @@ jobs:
           echo 'CARGO_PROFILE_RELEASE_CODEGEN_UNITS=1' >> "$GITHUB_ENV"
           echo 'CARGO_PROFILE_RELEASE_OPT_LEVEL=s' >> "$GITHUB_ENV"
           echo 'CARGO_PROFILE_RELEASE_STRIP=symbols' >> "$GITHUB_ENV"
+      - name: Restore entry tooling on older checkouts
+        if: inputs.head != github.workflow_sha && (matrix.mode == 'browser' || env.QA_DO_BUILD == 'true')
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.workflow_sha }}
+          persist-credentials: false
+          path: qa-entry-tooling
+          sparse-checkout: |
+            .github/actions/qa-runtime-guards
+            .github/actions/qa-browser-previews
+            .agents/skills/qa-ui-auto/scripts/qa_ui_auto
       - name: Native QA reusable runtime key
         id: reusable-key
-        if: matrix.mode == 'native' && env.QA_DO_BUILD == 'true'
+        if: matrix.mode == 'native' && env.QA_DO_BUILD == 'true' && inputs.vendor_cache != 'rebuild-runtime'
         env:
           QA_PLATFORM_KEY: ${{ steps.windows-cache-scope.outputs.platform || matrix.platform_key }}
           QA_ARCH: ${{ matrix.arch }}
           QA_RUNNER: ${{ matrix.runner }}
           QA_PROFILE: ${{ matrix.profile }}
-          QA_BUILD_CAPABILITIES: ${{ toJSON(matrix.capabilities) }}
-        run: |
-          python - <<'PYTHON'
-          import json
-          import os
-          from native_build import module_build_options, reusable_cache_key
-          key = reusable_cache_key(
-              platform_key=os.environ["QA_PLATFORM_KEY"],
-              arch=os.environ["QA_ARCH"],
-              runner=os.environ["QA_RUNNER"],
-              profile=os.environ["QA_PROFILE"],
-              **module_build_options(json.loads(os.environ["QA_BUILD_CAPABILITIES"])),
-          )
-          with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as output:
-              output.write(f"key={key}\n")
-          PYTHON
+          QA_BUILD_CAPABILITIES: ${{ toJSON(matrix.build_capabilities || matrix.capabilities) }}
+        run: python "${{ inputs.head != github.workflow_sha && 'qa-entry-tooling/' || '' }}.agents/skills/qa-ui-auto/scripts/qa_ui_auto/ci_runtime_key.py"
       - name: Find a retained runtime on the dispatch branch
         id: branch-runtime
-        if: env.QA_DO_BUILD == 'true' && env.QA_BRANCH_ARTIFACTS == 'true'
+        if: steps.reusable-key.outputs.key != '' && env.QA_BRANCH_ARTIFACTS == 'true'
         uses: ./.github/actions/qa-branch-artifact
         with:
           name: qa-branch-${{ steps.reusable-key.outputs.key }}
@@ -147,14 +157,14 @@ jobs:
           github-token: ${{ github.token }}
       - name: Native QA reusable runtime cache
         id: reusable-runtime-cache
-        if: matrix.mode == 'native' && env.QA_DO_BUILD == 'true' && steps.branch-runtime-download.outcome != 'success'
+        if: steps.reusable-key.outputs.key != '' && steps.branch-runtime-download.outcome != 'success'
         uses: actions/cache/restore@v4
         with:
           path: qa-build-output/reusable-runtime
           key: ${{ steps.reusable-key.outputs.key }}
       - name: Select the retained native runtime
         id: reusable-runtime
-        if: env.QA_DO_BUILD == 'true'
+        if: steps.reusable-key.outputs.key != ''
         env:
           QA_BRANCH_RUNTIME_DOWNLOADED: ${{ steps.branch-runtime-download.outcome == 'success' }}
         run: |
@@ -168,6 +178,13 @@ jobs:
       - name: Native runtime cache miss
         if: env.QA_DO_BUILD == 'true' && steps.reusable-runtime.outputs.available != 'true'
         run: echo 'No reusable runtime for this source and recipe.'
+      - name: Run independent Mac browser shards before native services
+        if: ${{ matrix.browsers_first && runner.os == 'macOS' && inputs.operation == 'run' && !inputs.inline_macos_build && inputs.first_release_run == '' && env.QA_BRANCH_ARTIFACTS == 'true' && inputs.head == github.workflow_sha }}
+        uses: ./.github/actions/qa-macos-browser-first
+        with: &macos-browser-pair
+          head: ${{ inputs.head }}
+          artifact_key: ${{ inputs.artifact_key }}
+          pair: ${{ toJSON(matrix) }}
       - name: Mobile Chromium cache
         id: mobile-chromium-cache
         if: inputs.operation == 'run' && matrix.mode == 'native' && contains(matrix.capabilities, 'mobile')
@@ -533,7 +550,7 @@ jobs:
         # The installer owns capability selection, including a POSIX-only SSH
         # shard. Keep this entry free of a second, drifting service allowlist.
         if: inputs.operation == 'run' && !inputs.inline_macos_build
-        env:
+        env: &qa-entry-capabilities
           QA_CAPABILITIES: ${{ toJSON(matrix.capabilities) }}
         run: python .agents/skills/qa-ui-auto/scripts/ci_services.py install
       - name: Windows mstsc startup diagnostic
@@ -575,16 +592,14 @@ jobs:
         run: python -m unittest test_ci_portal_application
       - name: Verify owned Wayland desktop before expensive native checks
         if: (runner.os == 'Linux' && matrix.mode == 'native' && matrix.linux_profile == 'ubuntu-26.04-wayland') && inputs.operation == 'run'
-        env:
-          QA_CAPABILITIES: ${{ toJSON(matrix.capabilities) }}
+        env: *qa-entry-capabilities
         run: >-
           dbus-run-session -- python .agents/skills/qa-ui-auto/scripts/ci_desktop_preflight.py
           --profile ubuntu-26.04-wayland --capabilities "$QA_CAPABILITIES"
           --report 'qa-ui-auto-report/${{ matrix.id }}/desktop-preflight'
       - name: Verify owned X11 or VNC dual-output desktop before compilation
         if: (runner.os == 'Linux' && matrix.mode == 'native' && matrix.linux_profile != 'ubuntu-26.04-wayland' && contains(matrix.capabilities, 'dual-display')) && inputs.operation == 'run'
-        env:
-          QA_CAPABILITIES: ${{ toJSON(matrix.capabilities) }}
+        env: *qa-entry-capabilities
         run: >-
           dbus-run-session --
           python .agents/skills/qa-ui-auto/scripts/ci_desktop_preflight.py
@@ -637,53 +652,21 @@ jobs:
           python .agents/skills/qa-ui-auto/scripts/ci_native_artifact.py \
             --selection qa-ui-auto-report/selection.json --build "$QA_BUILD_ID" \
             --archive qa-build-output/runtime.tar.gz \
-            --reusable-archive qa-build-output/reusable-runtime/reusable.tar.gz 2>&1 | tee qa-build-output/build.log
-      - name: Verify the exported Windows SocksCap helper
-        if: runner.os == 'Windows' && env.QA_DO_BUILD == 'true'
-        env:
-          QA_RELEASE: ${{ matrix.profile == 'release' }}
+            ${{ steps.reusable-key.outputs.key != '' && '--reusable-archive qa-build-output/reusable-runtime/reusable.tar.gz' || '' }} 2>&1 | tee qa-build-output/build.log
+      - name: Use the workflow's entry actions for the selected candidate
+        if: inputs.head != github.workflow_sha && (matrix.mode == 'browser' || (env.QA_DO_BUILD == 'true' && runner.os != 'Linux'))
         run: |
-          python - <<'PYTHON' 2>&1 | tee qa-build-output/sockscap-helper-launch.log
-          import os, subprocess
-          from native_build import qa_binary, verify_identity
-          app = qa_binary(release=os.environ['QA_RELEASE'] == 'true')
-          verify_identity(app)
-          helper = app.with_name('sockscap-helper.exe')
-          denied = subprocess.run([str(helper)], capture_output=True, text=True, timeout=15)
-          if denied.returncode != 2 or '--token and --port are required' not in denied.stderr:
-              raise SystemExit(f'Unexpected unconfigured SocksCap helper result: {denied.returncode}, {denied.stderr}')
-          print('Verified packaged SocksCap helper rejects an unconfigured launch.')
-          PYTHON
-      - name: Windows VNC helper process ownership
-        if: runner.os == 'Windows' && env.QA_DO_BUILD == 'true'
-        env:
-          QA_RELEASE: ${{ matrix.profile == 'release' }}
-        run: |
-          set -o pipefail
-          cargo test --manifest-path src-tauri/Cargo.toml -p taomni-vnc-key-protocol --lib --locked
-          args=()
-          if [[ "$QA_RELEASE" == "true" ]]; then
-            args+=(--release)
-          fi
-          python .agents/skills/qa-ui-auto/scripts/ci_vnc_key_helper.py \
-            --receipt qa-build-output/vnc-key-helper-receipt.json "${args[@]}" \
-            2>&1 | tee qa-build-output/vnc-key-helper.log
-      - name: macOS Redirector bridge entrypoint and ownership contract
-        if: runner.os == 'macOS' && env.QA_DO_BUILD == 'true'
-        env:
-          QA_RELEASE: ${{ matrix.profile == 'release' }}
-        run: |
-          set -o pipefail
-          cargo test --manifest-path src-tauri/Cargo.toml -p taomni-redirector --lib --locked
-          cargo test --manifest-path src-tauri/Cargo.toml -p taomni-sockscap-tools --lib --locked
-          args=()
-          if [[ "$QA_RELEASE" == "true" ]]; then
-            args+=(--release)
-          fi
-          python .agents/skills/qa-ui-auto/scripts/ci_redirector_bridge.py \
-            --receipt qa-build-output/redirector-bridge-receipt.json "${args[@]}" \
-            2>&1 | tee qa-build-output/redirector-bridge.log
+          for action in qa-runtime-guards qa-browser-previews; do
+            mkdir -p ".github/actions/$action"
+            cp "qa-entry-tooling/.github/actions/$action/action.yml" ".github/actions/$action/"
+          done
+      - name: Verify native helpers before publishing the runtime
+        if: env.QA_DO_BUILD == 'true' && runner.os != 'Linux'
+        uses: ./.github/actions/qa-runtime-guards
+        with:
+          profile: ${{ matrix.profile }}
       - name: Upload native runtime once per build
+        id: runtime-upload
         if: env.QA_DO_BUILD == 'true'
         uses: actions/upload-artifact@v4
         with:
@@ -694,7 +677,7 @@ jobs:
           compression-level: 0
       - name: Retain the reusable runtime for this branch
         id: publish-branch-runtime
-        if: env.QA_DO_BUILD == 'true' && env.QA_BRANCH_ARTIFACTS == 'true' && steps.branch-runtime.outputs.run-id == ''
+        if: steps.reusable-key.outputs.key != '' && env.QA_BRANCH_ARTIFACTS == 'true' && steps.branch-runtime.outputs.run-id == ''
         continue-on-error: true
         uses: actions/upload-artifact@v4
         with:
@@ -705,7 +688,7 @@ jobs:
           compression-level: 0
       - name: Save the reusable runtime cache
         if: >-
-          env.QA_DO_BUILD == 'true' && steps.reusable-runtime.outputs.available != 'true' &&
+          steps.reusable-key.outputs.key != '' && steps.reusable-runtime.outputs.available != 'true' &&
           steps.publish-branch-runtime.outcome != 'success'
         uses: actions/cache/save@v4
         with:
@@ -746,6 +729,16 @@ jobs:
             qa-build-output/sockscap-helper-launch.log
             qa-ui-auto-report/${{ matrix.id }}/
           retention-days: 14
+      - name: Build selected ARM64 hosts in a separate Cargo directory
+        id: macos-hosts
+        if: ${{ !cancelled() && inputs.macos_hosts != '' && runner.os == 'macOS' && (inputs.operation == 'build' || inputs.inline_macos_build) }}
+        uses: ./.github/actions/qa-macos-hosts
+        env:
+          CARGO_TARGET_DIR: ${{ github.workspace }}/src-tauri/target/qa-arm64-hosts
+        with:
+          runner: ${{ matrix.runner }}
+          hosts: ${{ inputs.macos_hosts }}
+          artifact_key: ${{ inputs.artifact_key }}
       - name: Identify the native platform for the official module input
         if: inputs.operation == 'run' && matrix.mode == 'native' && (contains(matrix.capabilities, 'full-module-profile') || contains(matrix.capabilities, 'signed-module') || contains(matrix.capabilities, 'signed-mfa') || contains(matrix.capabilities, 'signed-vnc') || contains(matrix.capabilities, 'signed-rdp') || contains(matrix.capabilities, 'signed-mail') || contains(matrix.capabilities, 'signed-screenshot') || contains(matrix.capabilities, 'signed-local-vnc') || contains(matrix.capabilities, 'signed-local-rdp') || contains(matrix.capabilities, 'signed-local-servers') || contains(matrix.capabilities, 'signed-local-voice') || contains(matrix.capabilities, 'signed-sockscap') || contains(matrix.capabilities, 'signed-taoffice-video') || contains(matrix.capabilities, 'signed-taoffice-pdf') || contains(matrix.capabilities, 'signed-taoffice-excel') || contains(matrix.capabilities, 'signed-taoffice-word') || contains(matrix.capabilities, 'signed-taoffice-project') || contains(matrix.capabilities, 'signed-taoffice-ppt') || contains(matrix.capabilities, 'signed-taoffice-visio') || contains(matrix.capabilities, 'signed-calculator') || contains(matrix.capabilities, 'signed-taoffice-image'))
         id: module_platform
@@ -756,26 +749,13 @@ jobs:
           with open(os.environ['GITHUB_OUTPUT'], 'a', encoding='utf-8') as stream:
               stream.write('platform=' + platform_key() + '\n')
           with open(os.environ['GITHUB_ENV'], 'a', encoding='utf-8') as stream:
-              stream.write('QA_SIGNED_MODULE_ROOT=' + os.path.abspath('qa-ui-auto-report/official-module-input') + '\n')
-              stream.write('QA_SIGNED_MFA_ROOT=' + os.path.abspath('qa-ui-auto-report/official-mfa-input') + '\n')
-              stream.write('QA_SIGNED_VNC_ROOT=' + os.path.abspath('qa-ui-auto-report/official-vnc-input') + '\n')
-              stream.write('QA_SIGNED_RDP_ROOT=' + os.path.abspath('qa-ui-auto-report/official-rdp-input') + '\n')
-              stream.write('QA_SIGNED_MAIL_ROOT=' + os.path.abspath('qa-ui-auto-report/official-mail-input') + '\n')
-              stream.write('QA_SIGNED_SCREENSHOT_ROOT=' + os.path.abspath('qa-ui-auto-report/official-screenshot-input') + '\n')
-              stream.write('QA_SIGNED_VNC_SERVER_ROOT=' + os.path.abspath('qa-ui-auto-report/official-vnc-server-input') + '\n')
-              stream.write('QA_SIGNED_RDP_SERVER_ROOT=' + os.path.abspath('qa-ui-auto-report/official-rdp-server-input') + '\n')
-              stream.write('QA_SIGNED_SERVERS_ROOT=' + os.path.abspath('qa-ui-auto-report/official-servers-input') + '\n')
-              stream.write('QA_SIGNED_LOCAL_VOICE_ROOT=' + os.path.abspath('qa-ui-auto-report/official-voice-input') + '\n')
-              stream.write('QA_SIGNED_SOCKSCAP_ROOT=' + os.path.abspath('qa-ui-auto-report/official-sockscap-input') + '\n')
-              stream.write('QA_SIGNED_TAOFFICE_VIDEO_ROOT=' + os.path.abspath('qa-ui-auto-report/official-taoffice-video-input') + '\n')
-              stream.write('QA_SIGNED_TAOFFICE_PDF_ROOT=' + os.path.abspath('qa-ui-auto-report/official-taoffice-pdf-input') + '\n')
-              stream.write('QA_SIGNED_TAOFFICE_EXCEL_ROOT=' + os.path.abspath('qa-ui-auto-report/official-taoffice-excel-input') + '\n')
-              stream.write('QA_SIGNED_TAOFFICE_WORD_ROOT=' + os.path.abspath('qa-ui-auto-report/official-taoffice-word-input') + '\n')
-              stream.write('QA_SIGNED_TAOFFICE_PROJECT_ROOT=' + os.path.abspath('qa-ui-auto-report/official-taoffice-project-input') + '\n')
-              stream.write('QA_SIGNED_TAOFFICE_PPT_ROOT=' + os.path.abspath('qa-ui-auto-report/official-taoffice-ppt-input') + '\n')
-              stream.write('QA_SIGNED_TAOFFICE_VISIO_ROOT=' + os.path.abspath('qa-ui-auto-report/official-taoffice-visio-input') + '\n')
-              stream.write('QA_SIGNED_CALCULATOR_ROOT=' + os.path.abspath('qa-ui-auto-report/official-calculator-input') + '\n')
-              stream.write('QA_SIGNED_TAOFFICE_IMAGE_ROOT=' + os.path.abspath('qa-ui-auto-report/official-taoffice-image-input') + '\n')
+              suffixes = ("module mfa vnc rdp mail screenshot vnc-server rdp-server servers voice "
+                          "sockscap taoffice-video taoffice-pdf taoffice-excel taoffice-word "
+                          "taoffice-project taoffice-ppt taoffice-visio calculator taoffice-image")
+              for suffix in suffixes.split():
+                  key = "LOCAL_VOICE" if suffix == "voice" else suffix.upper().replace("-", "_")
+                  path = os.path.abspath(f"qa-ui-auto-report/official-{suffix}-input")
+                  print(f"QA_SIGNED_{key}_ROOT={path}", file=stream)
               stream.write('QA_LOCAL_VOICE_AUDIO_ROOT=' + os.path.abspath('qa-ui-auto-report/official-voice-fixture') + '\n')
           PY
       - name: Bind the first-upgrade roster to the selected release build
@@ -839,10 +819,7 @@ jobs:
       - name: Start the serial macOS consumer from the clean pinned checkout
         if: inputs.inline_macos_build
         uses: actions/checkout@v4
-        with:
-          ref: ${{ inputs.head }}
-          clean: true
-          persist-credentials: false
+        with: *qa-entry-source
       - name: Verify that no previous product or report survived the clean checkout
         if: inputs.inline_macos_build
         env:
@@ -853,13 +830,10 @@ jobs:
       - name: Restore the original serial macOS selection
         if: inputs.inline_macos_build
         uses: ./.github/actions/qa-download-artifact
-        with:
-          name: qa-selection-${{ inputs.artifact_key }}
-          path: qa-ui-auto-report
+        with: *qa-entry-selection
       - name: Prepare selected services in the clean serial macOS consumer
         if: inputs.inline_macos_build
-        env:
-          QA_CAPABILITIES: ${{ toJSON(matrix.capabilities) }}
+        env: *qa-entry-capabilities
         run: python .agents/skills/qa-ui-auto/scripts/ci_services.py install
       # Both normal and inline consumers wait on their own invocation inputs.
       # The inline path must finish the clean checkout before downloading them.
@@ -890,54 +864,26 @@ jobs:
           platform: ${{ steps.module_platform.outputs.platform }}
           artifact-key: ${{ inputs.artifact_key }}
           capabilities: ${{ steps.signed-capabilities.outputs.capabilities }}
+      - name: Wait for the other macOS shard to export this invocation's native runtime
+        if: inputs.operation == 'run' && matrix.mode == 'native' && matrix.producer_id != ''
+        env:
+          QA_SERIAL_REQUESTED: ${{ env.QA_BRANCH_ARTIFACTS == 'true' && runner.os == 'macOS' }}
+          QA_SERIAL_MATRIX: ${{ toJSON(matrix) }}
+          QA_ARTIFACT_KEY: ${{ inputs.artifact_key }}
+          GH_TOKEN: ${{ github.token }}
+        run: python -m qa_ui_auto.ci_macos_peer
       - name: Download this invocation's verified native runtime
         if: inputs.operation == 'run' && matrix.mode == 'native'
         uses: ./.github/actions/qa-download-artifact
         with:
           name: runtime-${{ matrix.build_id }}-${{ inputs.artifact_key }}
           path: qa-ui-auto-report/native-runtime
-      - name: Download the selected TaOffice PDF frontend for browser preview
-        if: inputs.operation == 'run' && matrix.mode == 'browser' && contains(matrix.capabilities, 'taoffice-pdf')
-        uses: ./.github/actions/qa-download-artifact
+      - name: Prepare the selected browser previews
+        if: inputs.operation == 'run' && matrix.mode == 'browser'
+        uses: ./.github/actions/qa-browser-previews
         with:
-          name: taoffice-pdf-browser-${{ inputs.artifact_key }}
-          path: src-tauri/plugins/taoffice-pdf/dist/frontend
-      - name: Download the selected TaOffice Excel frontend for browser preview
-        if: inputs.operation == 'run' && matrix.mode == 'browser' && contains(matrix.capabilities, 'taoffice-excel')
-        uses: ./.github/actions/qa-download-artifact
-        with:
-          name: taoffice-excel-browser-${{ inputs.artifact_key }}
-          path: src-tauri/plugins/taoffice-excel/dist/frontend
-      - name: Download the selected TaOffice Word frontend for browser preview
-        if: inputs.operation == 'run' && matrix.mode == 'browser' && contains(matrix.capabilities, 'taoffice-word')
-        uses: ./.github/actions/qa-download-artifact
-        with:
-          name: taoffice-word-browser-${{ inputs.artifact_key }}
-          path: src-tauri/plugins/taoffice-word/dist/frontend
-      - name: Build the TaOffice Project module for browser preview
-        if: inputs.operation == 'run' && matrix.mode == 'browser' && contains(matrix.capabilities, 'taoffice-project')
-        run: pnpm exec vite build --config src-tauri/plugins/taoffice-project/vite.config.ts
-      - name: Download the selected TaOffice PowerPoint frontend for browser preview
-        if: inputs.operation == 'run' && matrix.mode == 'browser' && contains(matrix.capabilities, 'taoffice-ppt')
-        uses: ./.github/actions/qa-download-artifact
-        with:
-          name: taoffice-ppt-browser-${{ inputs.artifact_key }}
-          path: src-tauri/plugins/taoffice-ppt/dist/frontend
-      - name: Download the selected TaOffice Visio frontend for browser preview
-        if: inputs.operation == 'run' && matrix.mode == 'browser' && contains(matrix.capabilities, 'taoffice-visio')
-        uses: ./.github/actions/qa-download-artifact
-        with:
-          name: taoffice-visio-browser-${{ inputs.artifact_key }}
-          path: src-tauri/plugins/taoffice-visio/dist/frontend
-      - name: Download the selected TaOffice Image frontend for browser preview
-        if: inputs.operation == 'run' && matrix.mode == 'browser' && contains(matrix.capabilities, 'taoffice-image')
-        uses: ./.github/actions/qa-download-artifact
-        with:
-          name: taoffice-image-browser-${{ inputs.artifact_key }}
-          path: src-tauri/plugins/taoffice-image/dist/frontend
-      - name: Build the TaOffice Media module for browser preview
-        if: inputs.operation == 'run' && matrix.mode == 'browser' && contains(matrix.capabilities, 'taoffice-video')
-        run: pnpm exec vite build --config src-tauri/plugins/taoffice-video/vite.config.ts
+          capabilities: ${{ toJSON(matrix.capabilities) }}
+          artifact_key: ${{ inputs.artifact_key }}
       - name: Run selected cases (Linux Xvfb desktop)
         if: (runner.os == 'Linux' && matrix.mode == 'native' && matrix.linux_wrapper == 'xvfb') && inputs.operation == 'run'
         env:
@@ -1019,3 +965,14 @@ jobs:
             !qa-ui-auto-report/${{ matrix.id }}/**/TC-UPDATE-MACOS-*/Disposable.app/**
           if-no-files-found: warn
           retention-days: 14
+      - name: Run the next independent macOS browser shard
+        if: ${{ !cancelled() && !matrix.browsers_first && runner.os == 'macOS' && (matrix.mode == 'browser' || matrix.mode == 'native') && matrix.followup.mode == 'browser' && matrix.followup.id != '' && inputs.operation == 'run' && (!inputs.inline_macos_build || steps.runtime-upload.outcome == 'success') }}
+        uses: ./.github/actions/qa-macos-browser-next
+        with: *macos-browser-pair
+      - name: Run the second signed macOS pair
+        if: ${{ !cancelled() && matrix.next_pair.id != '' && runner.os == 'macOS' && inputs.operation == 'run' && (!inputs.inline_macos_build || (steps.runtime-upload.outcome == 'success' && inputs.macos_hosts != '')) && inputs.first_release_run == '' && env.QA_BRANCH_ARTIFACTS == 'true' && inputs.head == github.workflow_sha }}
+        uses: ./.github/actions/qa-macos-signed-next
+        with:
+          head: ${{ inputs.head }}
+          artifact_key: ${{ inputs.artifact_key }}
+          sequence: ${{ toJSON(matrix) }}

@@ -128,6 +128,9 @@ def _start_windows(wrapper: Path, cwd: Path) -> int:
 
 
 def _start_posix(wrapper: Path, env: dict[str, str], pidfile: Path) -> int:
+    # A resumed monitor can reuse its log and state. Only this launch may
+    # publish the PID used by status, wait and stop.
+    pidfile.unlink(missing_ok=True)
     pid = os.fork()
     if pid == 0:
         try:
@@ -197,9 +200,12 @@ def _pid_alive(pid: int) -> bool:
         return True
 
 
-def _read_exit_code(log: Path) -> int | None:
+def _read_exit_code(log: Path, log_start: int = 0) -> int | None:
     try:
-        tail = log.read_bytes()[-4096:].decode("utf-8", "replace")
+        with log.open("rb") as stream:
+            end = stream.seek(0, os.SEEK_END)
+            stream.seek(max(log_start, end - 4096))
+            tail = stream.read(4096).decode("utf-8", "replace")
     except OSError:
         return None
     for line in reversed(tail.splitlines()):
@@ -244,6 +250,8 @@ def _stop(pid: int, grace: float) -> None:
 
 
 def _tail(log: Path, count: int) -> list[str]:
+    if count <= 0:
+        return []
     try:
         lines = log.read_text(encoding="utf-8", errors="replace").splitlines()
     except OSError:
@@ -262,6 +270,8 @@ def _cmd_start(args: argparse.Namespace) -> int:
     if not cwd.is_dir():
         raise SystemExit(f"background_job: cwd does not exist: {cwd}")
     env = _wrapper_env(not args.no_env_inherit, _parse_env(args.env))
+    # Logs are append-only. A prior EXITCODE cannot complete this invocation.
+    log_start = log.stat().st_size if log.exists() else 0
     if os.name == "nt":
         _write_windows_wrapper(wrapper, cwd, env, args.command, log)
         pid = _start_windows(wrapper, cwd)
@@ -276,6 +286,7 @@ def _cmd_start(args: argparse.Namespace) -> int:
         "name": args.name,
         "pid": pid,
         "log": str(log),
+        "log_start": log_start,
         "wrapper": str(wrapper),
         "command": args.command,
         "cwd": str(cwd),
@@ -289,7 +300,7 @@ def _cmd_start(args: argparse.Namespace) -> int:
 def _cmd_status(args: argparse.Namespace) -> int:
     state = _load_state(Path(args.state).resolve())
     alive = _pid_alive(int(state["pid"]))
-    code = _read_exit_code(Path(state["log"]))
+    code = _read_exit_code(Path(state["log"]), state.get("log_start", 0))
     print(f"{'alive' if alive else 'dead'} name={state.get('name')} pid={state['pid']} "
           f"log={state['log']}"
           + (f" exit_code={code}" if code is not None else ""))
@@ -308,7 +319,7 @@ def _cmd_wait(args: argparse.Namespace) -> int:
                   f"(pid {state['pid']} still alive; log={log})")
             return 2
         time.sleep(args.poll)
-    code = _read_exit_code(log)
+    code = _read_exit_code(log, state.get("log_start", 0))
     if code is None:
         print(f"background_job: process ended without an exit marker (killed?); log={log}")
         return 1
