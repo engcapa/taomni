@@ -86,6 +86,16 @@ function matchesDispatchTotals(value: DispatchAttribution | undefined, query: Qu
     && value.linkedTokens + value.unassignedTokens + value.disputedTokens === tokens;
 }
 
+function matchesCacheWrites(report: UsageSummaryReport, records: number) {
+  const { totalCacheWrite: total, totalCacheWriteOneHour: hour,
+    totalCacheWriteUnclassified: unknown, cacheWriteConflictRecords: conflicts } = report;
+  if (!count(total) || !count(hour) || hour > total) return false;
+  // Old profiles did not distinguish a total from an explicit five-minute count.
+  if (unknown === undefined && conflicts === undefined) return true;
+  if (!count(unknown) || !count(conflicts) || unknown > total - hour || conflicts > unknown) return false;
+  return Math.max(Number(unknown > 0), conflicts) + Number(total > unknown) <= records;
+}
+
 function verify(report: UsageSummaryReport, query: Query) {
   const { byModel, bySource, dailyBuckets, calendar } = report;
   if (!calendar || !validWindow(calendar, query)
@@ -110,7 +120,7 @@ function verify(report: UsageSummaryReport, query: Query) {
   if (!count(records) || !count(report.totalTokens) || sourceTokens !== report.totalTokens
     || !matchesDispatchTotals(report.dispatchAttribution, query, records, sourceTokens)
     || !counters.every((n) => count(n) && n <= records)
-    || !count(report.totalCacheWriteOneHour) || report.totalCacheWriteOneHour > report.totalCacheWrite
+    || !matchesCacheWrites(report, records)
     || (!report.reportedRecords && report.knownReportedNanoUsd !== "0")
     || (!report.estimatedRecords && report.knownEstimatedNanoUsd !== "0")
     || (report.estimatedRecords ?? 0) + report.pricingGapCount < records) return false;

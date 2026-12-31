@@ -4,7 +4,9 @@ use super::cursor::{Batch, Cursor, Sink};
 use super::*;
 use crate::orchestration::{
     directory_identity::directory_id,
+    json_fields,
     local_document::file_identity,
+    usage_ledger::cache_write::Basis,
     usage_scan_io::{ScanLine, open_log, read_line, single_link},
     usage_scanner::{CodexCumulativeCursor, parse_claude_jsonl_entry, parse_codex_jsonl_entry},
 };
@@ -213,7 +215,9 @@ impl Scan<'_> {
                 } else {
                     extend_tail(&mut tail, &line);
                     if !line.is_empty() {
-                        if let Ok(val) = serde_json::from_slice::<Value>(&line) {
+                        if json_fields::unique(&line)
+                            && let Ok(val) = serde_json::from_slice::<Value>(&line)
+                        {
                             let parsed = if self.provider == "claude"
                                 || (self.provider == "auto" && val.get("message").is_some())
                             {
@@ -226,17 +230,26 @@ impl Scan<'_> {
                                     self.now,
                                 )
                             } else {
-                                parse_codex_jsonl_entry(
-                                    &val,
-                                    self.account,
-                                    &fid,
-                                    generation,
-                                    state.line_no,
-                                    &mut state,
-                                    self.now,
+                                Some(
+                                    parse_codex_jsonl_entry(
+                                        &val,
+                                        self.account,
+                                        &fid,
+                                        generation,
+                                        state.line_no,
+                                        &mut state,
+                                        self.now,
+                                    )
+                                    .into_iter()
+                                    .map(|input| (input, Basis::Total))
+                                    .collect(),
                                 )
                             };
-                            records.extend(parsed);
+                            if let Some(rows) = parsed {
+                                records.extend(rows);
+                            } else {
+                                next_report.malformed_lines_skipped += 1;
+                            }
                         } else {
                             next_report.malformed_lines_skipped += 1;
                         }

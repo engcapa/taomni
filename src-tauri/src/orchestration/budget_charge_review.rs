@@ -130,7 +130,7 @@ impl OrchestrationStore {
             "SELECT json_array(record_key,source_kind,provider_instance,account_scope,model,session_id,turn_id,
              request_id,category,input_tokens,cache_read_tokens,cache_write_5m_tokens,cache_write_1h_tokens,
              output_tokens,reasoning_tokens,usage_quality,price_quality,reported_cost_nano,estimated_cost_nano,
-             pricing_version,pricing_window_id,observed_at_ms,updated_at_ms,correction_reason)
+             pricing_version,pricing_window_id,observed_at_ms,updated_at_ms,correction_reason,cache_write_basis)
              FROM usage_records WHERE dispatch_id=?1 ORDER BY record_key LIMIT 257",
             "SELECT json_array(reservation_turn_id,native_turn_id,native_request_id)
              FROM reservation_turn_links WHERE dispatch_id=?1 ORDER BY 1 LIMIT 257",

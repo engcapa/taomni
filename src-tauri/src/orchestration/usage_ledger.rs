@@ -36,6 +36,10 @@ pub struct CanonicalUsageInput {
     pub correction_reason: Option<String>,
 }
 
+#[path = "usage_cache_write.rs"]
+pub(super) mod cache_write;
+use cache_write::{Basis, Writes};
+
 #[path = "usage_calendar.rs"]
 mod calendar;
 #[path = "usage_summary.rs"]
@@ -90,9 +94,25 @@ impl OrchestrationStore {
         input: &CanonicalUsageInput,
         now: i64,
     ) -> Result<(), OrchestrationError> {
+        // Provider live events carry an aggregate, despite the legacy column name.
+        let basis = if input.source_kind == "realtime_provisional" && input.cache_write_1h == 0 {
+            Basis::Total
+        } else {
+            Basis::Reported
+        };
+        self.upsert_measured_usage(input, basis, now)
+    }
+
+    pub(super) fn upsert_measured_usage(
+        &mut self,
+        input: &CanonicalUsageInput,
+        basis: Basis,
+        now: i64,
+    ) -> Result<(), OrchestrationError> {
         if self.conn.is_autocommit() {
-            return self.atomic(|s| s.upsert_canonical_usage(input, now));
+            return self.atomic(|s| s.upsert_measured_usage(input, basis, now));
         }
+        let mut writes = Writes::checked(input.cache_write_5m, input.cache_write_1h, basis)?;
         let mut normalized = input.clone();
         normalized.provider_instance = canonical_provider_instance(&input.provider_instance);
         let input = &normalized;
@@ -196,9 +216,9 @@ impl OrchestrationStore {
             let key = reconciled_provisional_key
                 .as_deref()
                 .unwrap_or(&target_record_key);
-            let prior: (String, Option<String>, i64, String, Option<i64>) = self.conn.query_row(
-                "SELECT model,pricing_version,observed_at_ms,price_quality,pricing_window_id FROM usage_records WHERE record_key=?1",
-                [key], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?)),
+            let prior: (String, Option<String>, i64, String, Option<i64>, String) = self.conn.query_row(
+                "SELECT model,pricing_version,observed_at_ms,price_quality,pricing_window_id,cache_write_basis FROM usage_records WHERE record_key=?1",
+                [key], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?,r.get(5)?)),
             ).map_err(|e| store_err("lookup usage pricing provenance", e))?;
             if !prior.0.eq_ignore_ascii_case(&input.model) {
                 return Err(OrchestrationError::new(
@@ -258,6 +278,26 @@ impl OrchestrationStore {
                     (prior as u64).max(next)
                 }
             };
+            let old = prior_pricing
+                .as_ref()
+                .and_then(|p| Basis::read(&p.5))
+                .ok_or_else(|| {
+                    OrchestrationError::new(
+                        ErrorCode::InvalidInput,
+                        false,
+                        "orch.error.invalidPricing",
+                    )
+                })?;
+            let before = Writes::checked(ecw5 as u64, ecw1h as u64, old)?;
+            if (eq == "confirmed"
+                && input.source_kind == "claude_jsonl"
+                && input.correction_reason.is_none())
+                || (eq != "confirmed" && input.usage_quality != "confirmed")
+            {
+                writes = before.cumulative(writes);
+            } else if input.usage_quality != "confirmed" {
+                writes = before;
+            }
             let merged_quality = if eq == "confirmed" || input.usage_quality == "confirmed" {
                 "confirmed".to_string()
             } else {
@@ -278,8 +318,8 @@ impl OrchestrationStore {
             (
                 merge(ei, input.non_cached_input),
                 merge(ecr, input.cache_read),
-                merge(ecw5, input.cache_write_5m),
-                merge(ecw1h, input.cache_write_1h),
+                writes.short,
+                writes.long,
                 merge(eo, input.output),
                 merge(er, input.reasoning),
                 merged_quality,
@@ -315,7 +355,7 @@ impl OrchestrationStore {
         // repricing corrected token counts. An old, unknown version cannot be
         // silently replaced by the currently configured price table.
         let snapshot: Option<PricingSnapshot> = match &prior_pricing {
-            Some((_, version, _, _, window)) => version
+            Some((_, version, _, _, window, _)) => version
                 .as_deref()
                 .and_then(|v| self.pricing_snapshot_for_observation(v, *window)),
             None => Some(self.latest_pricing_snapshot()),
@@ -325,7 +365,7 @@ impl OrchestrationStore {
             .map_or(input.observed_at_ms, |prior| prior.2);
         let prior_quality = prior_pricing.as_ref().map(|prior| prior.3.as_str());
         let pricing_ver = match &prior_pricing {
-            Some((_, version, _, _, _)) => version.clone(),
+            Some((_, version, _, _, _, _)) => version.clone(),
             None => snapshot.as_ref().map(|s| s.version.clone()),
         };
         let pricing_window = match &prior_pricing {
@@ -372,8 +412,8 @@ impl OrchestrationStore {
                     turn_id, request_id, dispatch_id, category, input_tokens, cache_read_tokens,
                     cache_write_5m_tokens, cache_write_1h_tokens, output_tokens, reasoning_tokens,
                     usage_quality, price_quality, reported_cost_nano, estimated_cost_nano,
-                    pricing_version, observed_at_ms, correction_reason, updated_at_ms, pricing_window_id
-                 ) VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13,?14,?15,?16,?17,?18,?19,?20,?21,?22,?23,?24,?25)
+                    pricing_version, observed_at_ms, correction_reason, updated_at_ms, pricing_window_id, cache_write_basis
+                 ) VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13,?14,?15,?16,?17,?18,?19,?20,?21,?22,?23,?24,?25,?26)
                  ON CONFLICT(record_key) DO UPDATE SET
                     source_kind = CASE WHEN excluded.usage_quality = 'confirmed' THEN excluded.source_kind ELSE usage_records.source_kind END,
                     dispatch_id = COALESCE(excluded.dispatch_id, usage_records.dispatch_id),
@@ -383,6 +423,7 @@ impl OrchestrationStore {
                     cache_read_tokens = excluded.cache_read_tokens,
                     cache_write_5m_tokens = excluded.cache_write_5m_tokens,
                     cache_write_1h_tokens = excluded.cache_write_1h_tokens,
+                    cache_write_basis = excluded.cache_write_basis,
                     output_tokens = excluded.output_tokens,
                     reasoning_tokens = excluded.reasoning_tokens,
                     usage_quality = excluded.usage_quality,
@@ -419,6 +460,7 @@ impl OrchestrationStore {
                     input.correction_reason,
                     now,
                     pricing_window,
+                    writes.basis.name(),
                 ],
             )
             .map_err(|e| store_err("upsert canonical usage failed", e))?;
@@ -438,6 +480,10 @@ impl OrchestrationStore {
         Ok(())
     }
 }
+
+#[cfg(test)]
+#[path = "usage_cache_tests.rs"]
+mod cache_tests;
 
 #[cfg(test)]
 #[path = "usage_calendar_tests.rs"]

@@ -196,6 +196,14 @@ fn r57_nested_references_current_file_and_unpriced_usage_survive_archived_cleanu
     let view = submit(&mut s, "main", query.clone(), NOW, 1).unwrap();
     assert_eq!(view["protectedSnapshots"], 3);
     assert_eq!(view["protectedUsage"], 1);
+    let stale = preview(&mut s, &run);
+    s.conn
+        .execute(
+            "UPDATE usage_records SET cache_write_basis='total' WHERE record_key='paid'",
+            [],
+        )
+        .unwrap();
+    assert!(submit(&mut s, "main", stale, NOW, 1).is_err());
     let action = preview(&mut s, &run);
     s.conn
         .execute("UPDATE dispatches SET state='fenced'", [])

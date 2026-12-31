@@ -91,6 +91,7 @@ pub(crate) mod history_index;
 mod host_probe;
 mod https_route;
 pub mod ipc;
+mod json_fields;
 mod launch_admission;
 mod lease_renewal;
 #[cfg(target_os = "linux")]

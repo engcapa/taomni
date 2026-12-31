@@ -24689,6 +24689,10 @@ controls:
   selector: '[data-testid="usage-dispatch-warning"]'
   kind: display
   optional: true
+- id: usage-cache-lifetimes
+  selector: '[data-testid="usage-cache-lifetimes"]'
+  kind: display
+  optional: true
 - id: usage-meter-evidence
   selector: '[data-testid="usage-meter-evidence"]'
   kind: display
@@ -25539,6 +25543,8 @@ R217–R220 `TC-AGENT-013`、`TC-AGENT-036` 分别登记私有快照替换、中
 R190–R193 `TC-AGENT-013` 关联实际驻留续租和更换登录的配套 CLI 用例。`TC-AGENT-050`、`TC-AGENT-051`、`TC-AGENT-061` 分别要求独立核对双受众、原审批期限和终端撤权。
 
 R815 的 TC-AGENT-035 R12 要求暂停归档来源的计划后首次读取即显示原限额、已付、预留与未知金额。
+
+R1301–R1305 的 TC-AGENT-291 核对已确认的五分钟和一小时缓存写入、无法确定时长的数量及冲突条数。覆盖键盘切换、失效、重试、空来源和恢复。旧版升级、真实导入游标与结算需另验。
 
 R1296–R1300 的 TC-AGENT-290 和 TC-AGENT-NOTICE-01 核对 Linux 原主窗口的单次任务状态桌面通知。本人选择原任务，核对固定文案与语言，再单独同意。验证取消、换任务、限速、拒绝、未知结果、回执丢失及重新读取。系统服务受理不代表已显示或送达。原 notification.send 仍只排队本机事件。浏览器只用合成记录，不触发系统通知。真实 Linux 桌面、IPC、原订阅、保险库、守护服务与重启需独立托管证据。
 

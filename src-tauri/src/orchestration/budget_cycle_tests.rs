@@ -651,7 +651,11 @@ fn r42_verified_fenced_exit_and_cost_reconciliation_are_independent() {
     // rather than manufacturing a final receipt from historical evidence.
     s.conn.execute("UPDATE budget_reservations SET state='settled', settled_nano='17' WHERE dispatch_id=?1", [&dispatch]).unwrap();
     s.conn
-        .execute_batch("DROP TABLE fenced_turn_final_costs; PRAGMA user_version=16;")
+        .execute_batch(
+            "DROP TABLE fenced_turn_final_costs;
+             ALTER TABLE usage_records DROP COLUMN cache_write_basis;
+             PRAGMA user_version=16;",
+        )
         .unwrap();
     drop(s);
     let mut s = OrchestrationStore::open(&file, "r42-exit").unwrap();

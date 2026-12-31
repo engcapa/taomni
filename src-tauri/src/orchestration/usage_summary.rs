@@ -2,6 +2,7 @@
 //! window. Reject damaged rows instead of losing them in aggregation.
 use super::{
     OrchestrationError, OrchestrationStore, UsageCalendar,
+    cache_write::{Basis, Writes},
     calendar::{Window, invalid},
     store_err,
 };
@@ -58,6 +59,8 @@ pub struct UsageSummaryReport {
     pub fallback_records: usize,
     #[serde(default)]
     pub total_cache_write_one_hour: u64,
+    pub total_cache_write_unclassified: u64,
+    pub cache_write_conflict_records: u64,
     pub timezone_offset_minutes: i32,
     pub pricing_version: String,
     pub pricing_stale: bool,
@@ -183,6 +186,11 @@ impl OrchestrationStore {
             .conn
             .query_row("PRAGMA user_version", [], |r| r.get(0))
             .map_err(|e| store_err("read pricing provenance schema", e))?;
+        let basis_column = if schema_version >= 37 {
+            "cache_write_basis"
+        } else {
+            "'legacy'"
+        };
         let pricing_window_column = if schema_version >= 16 {
             "pricing_window_id"
         } else {
@@ -205,7 +213,7 @@ impl OrchestrationStore {
                         cache_write_5m_tokens, cache_write_1h_tokens, output_tokens,
                         reasoning_tokens, usage_quality, price_quality, reported_cost_nano,
                         estimated_cost_nano, observed_at_ms, pricing_version, {pricing_window_column},
-                        {dispatch_state}
+                        {dispatch_state}, {basis_column}
                  FROM usage_records u
                  WHERE (?1 IS NULL OR observed_at_ms >= ?1)
                    AND (?2 IS NULL OR observed_at_ms <= ?2)
@@ -218,6 +226,8 @@ impl OrchestrationStore {
         let mut total_cr = 0u64;
         let mut total_cw = 0u64;
         let mut one_hour = 0u64;
+        let mut unclassified = 0u64;
+        let mut conflicts = 0u64;
         let mut estimated_records = 0;
         let mut reported_records = 0;
         let mut fallback_records = 0;
@@ -253,6 +263,7 @@ impl OrchestrationStore {
                     r.get::<_, Option<String>>(14)?,
                     r.get::<_, Option<i64>>(15)?,
                     r.get::<_, i64>(16)?,
+                    r.get::<_, String>(17)?,
                 ))
             })
             .map_err(|e| store_err("iterate usage rows failed", e))?;
@@ -276,6 +287,7 @@ impl OrchestrationStore {
                 version,
                 pricing_window,
                 dispatch_state,
+                evidence,
             ) = row.map_err(|e| store_err("read usage counters", e))?;
             let cw = sum(cw5, cw1h)?;
             // Reasoning is already included in output.
@@ -286,7 +298,16 @@ impl OrchestrationStore {
             total_in = sum(total_in, nc_in)?;
             total_cr = sum(total_cr, cr)?;
             total_cw = sum(total_cw, cw)?;
-            one_hour = sum(one_hour, cw1h)?;
+            let basis = Basis::read(&evidence).ok_or_else(invalid)?;
+            Writes::checked(cw5, cw1h, basis)?;
+            if basis == Basis::Reported {
+                one_hour = sum(one_hour, cw1h)?;
+            } else {
+                unclassified = sum(unclassified, cw)?;
+                if basis == Basis::Conflict {
+                    conflicts = sum(conflicts, 1)?;
+                }
+            }
             total_out = sum(total_out, out_t)?;
             total_reas = sum(total_reas, reas)?;
 
@@ -352,6 +373,8 @@ impl OrchestrationStore {
             dispatch_attribution,
             calendar:range.calendar, estimated_records,reported_records,fallback_records,
             total_cache_write_one_hour:one_hour,
+            total_cache_write_unclassified:unclassified,
+            cache_write_conflict_records:conflicts,
             timezone_offset_minutes:range.offset,
             pricing_version,
             pricing_stale,

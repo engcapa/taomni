@@ -3,7 +3,10 @@
 
 use super::contract::OrchestrationError;
 use super::store::OrchestrationStore;
-use super::usage_ledger::CanonicalUsageInput;
+use super::usage_ledger::{
+    CanonicalUsageInput,
+    cache_write::{Basis, Writes},
+};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::path::Path;
@@ -65,10 +68,10 @@ pub(super) fn parse_claude_jsonl_entry(
     generation: i64,
     line_no: usize,
     fallback_ts: i64,
-) -> Vec<CanonicalUsageInput> {
+) -> Option<Vec<(CanonicalUsageInput, Basis)>> {
     let mut out = Vec::new();
     let Some(msg) = val.get("message") else {
-        return out;
+        return Some(out);
     };
     let model = msg
         .get("model")
@@ -76,10 +79,10 @@ pub(super) fn parse_claude_jsonl_entry(
         .unwrap_or("")
         .trim();
     if model.is_empty() || model == "<synthetic>" {
-        return out;
+        return Some(out);
     }
     let Some(usage) = msg.get("usage") else {
-        return out;
+        return Some(out);
     };
     let session_id = val
         .get("sessionId")
@@ -113,84 +116,79 @@ pub(super) fn parse_claude_jsonl_entry(
         .get("cache_read_input_tokens")
         .and_then(Value::as_u64)
         .unwrap_or(0);
-    let total_cw = usage
-        .get("cache_creation_input_tokens")
-        .and_then(Value::as_u64)
-        .unwrap_or(0);
-    let cw_1h = usage
-        .pointer("/cache_creation/ephemeral_1h_input_tokens")
-        .and_then(Value::as_u64)
-        .unwrap_or(0)
-        .min(total_cw);
-    let cw_5m = total_cw.saturating_sub(cw_1h);
+    let writes = Writes::transcript(usage)?;
     let output = usage
         .get("output_tokens")
         .and_then(Value::as_u64)
         .unwrap_or(0);
 
-    out.push(CanonicalUsageInput {
-        record_key: record_key.clone(),
-        source_kind: "claude_jsonl".into(),
-        provider_instance: "claude-code".into(),
-        account_scope: account_scope.to_string(),
-        model: model.to_string(),
-        session_id: session_id.clone(),
-        turn_id: None,
-        request_id: (!req_id.is_empty()).then(|| req_id.to_string()),
-        dispatch_id: None,
-        category: "primary".into(),
-        non_cached_input: nc_in,
-        cache_read: c_read,
-        cache_write_5m: cw_5m,
-        cache_write_1h: cw_1h,
-        output,
-        reasoning: 0,
-        usage_quality: "confirmed".into(),
-        reported_cost_nano: None,
-        observed_at_ms,
-        correction_reason: None,
-    });
-
-    // Optional advisor sub-call split (T6).
-    if let Some(adv) = usage.get("advisor_usage") {
-        let adv_model = adv
-            .get("model")
-            .and_then(Value::as_str)
-            .unwrap_or(model)
-            .to_string();
-        out.push(CanonicalUsageInput {
-            record_key: format!("{record_key}:advisor"),
+    out.push((
+        CanonicalUsageInput {
+            record_key: record_key.clone(),
             source_kind: "claude_jsonl".into(),
             provider_instance: "claude-code".into(),
             account_scope: account_scope.to_string(),
-            model: adv_model,
-            session_id,
+            model: model.to_string(),
+            session_id: session_id.clone(),
             turn_id: None,
             request_id: (!req_id.is_empty()).then(|| req_id.to_string()),
             dispatch_id: None,
-            category: "advisor".into(),
-            non_cached_input: adv.get("input_tokens").and_then(Value::as_u64).unwrap_or(0),
-            cache_read: adv
-                .get("cache_read_input_tokens")
-                .and_then(Value::as_u64)
-                .unwrap_or(0),
-            cache_write_5m: adv
-                .get("cache_creation_input_tokens")
-                .and_then(Value::as_u64)
-                .unwrap_or(0),
-            cache_write_1h: 0,
-            output: adv
-                .get("output_tokens")
-                .and_then(Value::as_u64)
-                .unwrap_or(0),
+            category: "primary".into(),
+            non_cached_input: nc_in,
+            cache_read: c_read,
+            cache_write_5m: writes.short,
+            cache_write_1h: writes.long,
+            output,
             reasoning: 0,
             usage_quality: "confirmed".into(),
             reported_cost_nano: None,
             observed_at_ms,
             correction_reason: None,
-        });
+        },
+        writes.basis,
+    ));
+
+    // Optional advisor sub-call split (T6).
+    if let Some(adv) = usage.get("advisor_usage").filter(|v| !v.is_null()) {
+        let writes = Writes::transcript(adv)?;
+        let adv_model = adv
+            .get("model")
+            .and_then(Value::as_str)
+            .unwrap_or(model)
+            .to_string();
+        out.push((
+            CanonicalUsageInput {
+                record_key: format!("{record_key}:advisor"),
+                source_kind: "claude_jsonl".into(),
+                provider_instance: "claude-code".into(),
+                account_scope: account_scope.to_string(),
+                model: adv_model,
+                session_id,
+                turn_id: None,
+                request_id: (!req_id.is_empty()).then(|| req_id.to_string()),
+                dispatch_id: None,
+                category: "advisor".into(),
+                non_cached_input: adv.get("input_tokens").and_then(Value::as_u64).unwrap_or(0),
+                cache_read: adv
+                    .get("cache_read_input_tokens")
+                    .and_then(Value::as_u64)
+                    .unwrap_or(0),
+                cache_write_5m: writes.short,
+                cache_write_1h: writes.long,
+                output: adv
+                    .get("output_tokens")
+                    .and_then(Value::as_u64)
+                    .unwrap_or(0),
+                reasoning: 0,
+                usage_quality: "confirmed".into(),
+                reported_cost_nano: None,
+                observed_at_ms,
+                correction_reason: None,
+            },
+            writes.basis,
+        ));
     }
-    out
+    Some(out)
 }
 
 /// Parse one Codex JSONL record (matching T3 Code `codexUsage.ts` T6):

@@ -142,7 +142,7 @@ const AUDIT_ROWS: &str = "SELECT CAST(a.id AS TEXT),json_array(a.operation_id,a.
               ORDER BY a.id LIMIT 101";
 
 const USAGE_ROWS: &str = "SELECT u.record_key,json_array(u.updated_at_ms,u.observed_at_ms,u.reported_cost_nano,u.estimated_cost_nano,
-                u.input_tokens,u.output_tokens,u.cache_read_tokens,u.cache_write_5m_tokens,u.cache_write_1h_tokens,u.reasoning_tokens)
+                u.input_tokens,u.output_tokens,u.cache_read_tokens,u.cache_write_5m_tokens,u.cache_write_1h_tokens,u.reasoning_tokens,u.cache_write_basis)
               FROM usage_records u JOIN dispatches d ON d.id=u.dispatch_id JOIN tasks t ON t.id=d.task_id
               WHERE t.run_id=?1 AND max(u.observed_at_ms,u.updated_at_ms)<=?2 AND u.usage_quality='confirmed'
               AND u.source_kind!='realtime_provisional' AND u.reported_cost_nano IS NOT NULL

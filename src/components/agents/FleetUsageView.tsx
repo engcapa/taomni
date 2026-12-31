@@ -219,6 +219,16 @@ export function FleetUsageView({ tasks }: FleetUsageViewProps) {
           reasoning: usageSummary.totalReasoning.toLocaleString(),
           ambiguous: usageSummary.ambiguousCount,
         })}</p>
+        <p data-testid="usage-cache-lifetimes">
+          {usageSummary.totalCacheWriteUnclassified == null || usageSummary.cacheWriteConflictRecords == null
+            ? t("orchestration.usageLegacyDuration")
+            : t("orchestration.usageLifetimes", {
+              short: (usageSummary.totalCacheWrite - (usageSummary.totalCacheWriteOneHour ?? 0)
+                - usageSummary.totalCacheWriteUnclassified).toLocaleString(),
+              unknown: usageSummary.totalCacheWriteUnclassified.toLocaleString(),
+              conflicts: usageSummary.cacheWriteConflictRecords.toLocaleString(),
+            })}
+        </p>
         <p>{t("orchestration.usageEvidenceCounts", { estimated: usageSummary.estimatedRecords ?? 0,
           reported: usageSummary.reportedRecords ?? 0, fallback: usageSummary.fallbackRecords ?? 0 })}</p>
       </div>}

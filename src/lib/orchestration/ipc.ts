@@ -331,6 +331,8 @@ export interface UsageSummaryReport {
   reportedRecords?: number;
   fallbackRecords?: number;
   totalCacheWriteOneHour?: number;
+  totalCacheWriteUnclassified?: number;
+  cacheWriteConflictRecords?: number;
   timezoneOffsetMinutes: number;
   pricingVersion: string;
   pricingStale: boolean;

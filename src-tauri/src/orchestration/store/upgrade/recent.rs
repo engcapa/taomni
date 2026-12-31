@@ -6,6 +6,8 @@ mod limited_cycle;
 mod messages_cache;
 #[path = "responses_cache.rs"]
 mod responses_cache;
+#[path = "usage_cache_basis.rs"]
+mod usage_cache_basis;
 use super::model_usage;
 use rusqlite::Connection;
 
@@ -36,6 +38,9 @@ pub(super) fn migrate(conn: &Connection, version: i32) -> Result<(), String> {
     }
     if version < 36 {
         messages_cache::migrate(conn)?;
+    }
+    if version < 37 {
+        usage_cache_basis::migrate(conn)?;
     }
     Ok(())
 }

@@ -54,11 +54,14 @@ it("counts every token once and shows separate unresolved groups without changin
   expect(get(warning)).toHaveTextContent("count toward usage");
   expect(get(warning)).toHaveTextContent("hold the affected budget");
   expect(get("usage-meter-evidence")).toHaveTextContent("Ambiguous records 0");
+  expect(get("usage-cache-lifetimes")).toHaveTextContent("5-minute cache writes " + (2600).toLocaleString());
+  expect(get("usage-cache-lifetimes")).toHaveTextContent("Unknown duration 300 · Conflicting records 1");
   expect(get("usage-week")).toHaveTextContent((47900).toLocaleString());
   expect(get("usage-total-usd")).toHaveTextContent("$0.6400");
   expect(sent().at(-1).params).toEqual({ ...privateQuery, generation: fleet.getState().generation });
   act(() => setLocale("zh-CN"));
   expect(block).toHaveTextContent("派发关联冲突");
+  expect(get("usage-cache-lifetimes")).toHaveTextContent("时长未知 300 · 时长冲突 1 条");
   expect(get(warning)).toHaveTextContent("相关预算暂时冻结");
   expect(get(warning)).toHaveTextContent("已计入总用量");
 });
@@ -70,6 +73,7 @@ it("rejects a one-token mismatch, reloads the exact filter and removes stale war
   expect(screen.queryByTestId(evidence)).toBeNull();
   expect(screen.queryByTestId(warning)).toBeNull();
   expect(get("usage-total-usd")).toHaveTextContent("—");
+  expect(screen.queryByTestId("usage-cache-lifetimes")).toBeNull();
   fireEvent.click(get("usage-calendar-retry"));
   await screen.findByTestId(evidence);
   expect(sent().at(-1).params.source).toBe("claude_jsonl");

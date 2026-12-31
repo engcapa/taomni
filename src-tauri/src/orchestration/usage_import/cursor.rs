@@ -2,7 +2,10 @@
 //! previous cursor is a compare-and-swap guard against a stale reader, an
 //! intervening retention decision, or another open of the same file.
 use super::*;
-use crate::orchestration::{scheduler::store_err, usage_ledger::CanonicalUsageInput};
+use crate::orchestration::{
+    scheduler::store_err,
+    usage_ledger::{CanonicalUsageInput, cache_write::Basis},
+};
 use rusqlite::{OptionalExtension, params};
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -19,7 +22,7 @@ pub(super) struct Batch<'a> {
     pub file: &'a str,
     pub expected: Option<&'a Cursor>,
     pub next: &'a Cursor,
-    pub inputs: &'a [CanonicalUsageInput],
+    pub inputs: &'a [(CanonicalUsageInput, Basis)],
     pub bytes: u64,
 }
 
@@ -61,8 +64,8 @@ impl Batch<'_> {
         {
             return Err(stale());
         }
-        for input in self.inputs {
-            s.upsert_canonical_usage(input, self.next.updated)?;
+        for (input, basis) in self.inputs {
+            s.upsert_measured_usage(input, *basis, self.next.updated)?;
         }
         s.conn.execute(
             "INSERT INTO usage_scan_cursors
