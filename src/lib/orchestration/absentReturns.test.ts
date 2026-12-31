@@ -40,9 +40,7 @@ it("requires a distinct 3 to 8 renewal decision and never infers it from an olde
 });
 
 it.each([7, 8])("binds an extended %i-renewal history to all members", (depth) => {
-  for (const key of ["repeatedPeriods", "rejoinedPeriods", "reviewedPeriods", "reductions"]) {
-    expect(validDepth({ readmitGroup: true, [key]: depth }, 2)).toBe(false);
-  }
+  expect(validDepth({ readmitGroup: true, reductions: depth }, 2)).toBe(false);
   const offset = depth - 5;
   const rows = [point(1), point(5)];
   for (const row of rows) {
@@ -57,6 +55,13 @@ it.each([7, 8])("binds an extended %i-renewal history to all members", (depth) =
       const closedAtMs = 800 + 100 * i;
       row.periods!.unshift({ closedAtMs, approvedAtMs: closedAtMs + 1, before: 2, after: 2 });
     }
+  }
+  // Continuous reviews now share the same depth. They must still reject
+  // a relabelled history for a currently absent contributor.
+  for (const key of ["repeatedPeriods", "rejoinedPeriods", "reviewedPeriods"]) {
+    expect(validDepth({ readmitGroup: true, [key]: depth }, 2)).toBe(true);
+    expect(validReturnHistory({ [key]: depth }, 1100, 2, rows, active, missing)).toBe(false);
+    expect(validDepth({ readmitGroup: true, [key]: depth, absentPeriods: depth }, 2)).toBe(false);
   }
   const check = () => validReturnHistory({ absentPeriods: depth }, 1100, 2, rows, active, missing);
   expect(check()).toBe(true);

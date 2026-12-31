@@ -1,7 +1,7 @@
 //! Typed renewal wire contract. Keep an absent field distinct from an
 //! explicit null, false, or confirmation of a different retirement.
 use super::{Consent, Offer, Previous, Result, Retirement, Terms};
-use crate::orchestration::budget_cycles::restricted::{MAX_ABSENT_PERIODS, Readmission};
+use crate::orchestration::budget_cycles::restricted::{MAX_REVIEW_PERIODS, Readmission};
 use serde::Deserialize;
 
 #[derive(Deserialize)]
@@ -68,11 +68,11 @@ pub(in crate::orchestration::billing_receipts::entitlement) enum Operation {
     ReadmitGroup {
         #[serde(default, deserialize_with = "present_reductions")]
         reductions: Option<usize>,
-        #[serde(default, deserialize_with = "present_reductions")]
+        #[serde(default, deserialize_with = "present_review_periods")]
         reviewed_periods: Option<usize>,
-        #[serde(default, deserialize_with = "present_reductions")]
+        #[serde(default, deserialize_with = "present_review_periods")]
         rejoined_periods: Option<usize>,
-        #[serde(default, deserialize_with = "present_reductions")]
+        #[serde(default, deserialize_with = "present_review_periods")]
         repeated_periods: Option<usize>,
         #[serde(default, deserialize_with = "present_absent_periods")]
         absent_periods: Option<usize>,
@@ -183,11 +183,11 @@ pub(in crate::orchestration::billing_receipts::entitlement) enum Operation {
         group_review: Option<String>,
         #[serde(default, deserialize_with = "present_reductions")]
         reductions: Option<usize>,
-        #[serde(default, deserialize_with = "present_reductions")]
+        #[serde(default, deserialize_with = "present_review_periods")]
         reviewed_periods: Option<usize>,
-        #[serde(default, deserialize_with = "present_reductions")]
+        #[serde(default, deserialize_with = "present_review_periods")]
         rejoined_periods: Option<usize>,
-        #[serde(default, deserialize_with = "present_reductions")]
+        #[serde(default, deserialize_with = "present_review_periods")]
         repeated_periods: Option<usize>,
         #[serde(default, deserialize_with = "present_absent_periods")]
         absent_periods: Option<usize>,
@@ -232,11 +232,23 @@ fn present_reductions<'de, D: serde::Deserializer<'de>>(
     Ok(Some(count))
 }
 
+fn present_review_periods<'de, D: serde::Deserializer<'de>>(
+    d: D,
+) -> std::result::Result<Option<usize>, D::Error> {
+    let count = usize::deserialize(d)?;
+    if !(2..=MAX_REVIEW_PERIODS).contains(&count) {
+        return Err(serde::de::Error::custom(
+            "invalid number of renewal approvals",
+        ));
+    }
+    Ok(Some(count))
+}
+
 fn present_absent_periods<'de, D: serde::Deserializer<'de>>(
     d: D,
 ) -> std::result::Result<Option<usize>, D::Error> {
     let count = usize::deserialize(d)?;
-    if !(3..=MAX_ABSENT_PERIODS).contains(&count) {
+    if !(3..=MAX_REVIEW_PERIODS).contains(&count) {
         return Err(serde::de::Error::custom(
             "expected three to eight renewal approvals",
         ));
@@ -363,71 +375,36 @@ impl Operation {
                     previous_funding,
                     (*previous_accounts > 1).then_some(*previous_accounts),
                 )?;
-                previous.readmit = Some(match self {
+                let mode = match self {
                     Operation::ReadmitGroup {
-                        reductions: Some(count),
-                        rejoined_periods: None,
-                        absent_periods: None,
-                        repeated_periods: None,
-                        reviewed_periods: None,
+                        reductions,
+                        reviewed_periods,
+                        rejoined_periods,
+                        repeated_periods,
+                        absent_periods,
                         ..
-                    } if (2..=6).contains(count) && *count + *previous_accounts <= 7 => {
-                        Readmission::Series(*count)
-                    }
-                    Operation::ReadmitGroup {
-                        reductions: None,
-                        rejoined_periods: None,
-                        absent_periods: None,
-                        repeated_periods: None,
-                        reviewed_periods: Some(count),
-                        ..
-                    } if *previous_accounts < 6 && (2..=6).contains(count) => {
-                        Readmission::Window(*count)
-                    }
-                    Operation::ReadmitGroup {
-                        reductions: None,
-                        rejoined_periods: None,
-                        absent_periods: None,
-                        repeated_periods: None,
-                        reviewed_periods: None,
-                        ..
-                    } if *previous_accounts < 6 => Readmission::Group,
-                    Operation::ReadmitGroup {
-                        reductions: None,
-                        reviewed_periods: None,
-                        rejoined_periods: Some(count),
-                        absent_periods: None,
-                        repeated_periods: None,
-                        ..
-                    } if (2..=5).contains(previous_accounts) && (2..=6).contains(count) => {
-                        Readmission::Rejoined(*count)
-                    }
-                    Operation::ReadmitGroup {
-                        reductions: None,
-                        reviewed_periods: None,
-                        rejoined_periods: None,
-                        absent_periods: None,
-                        repeated_periods: Some(count),
-                        ..
-                    } if (2..=5).contains(previous_accounts) && (4..=6).contains(count) => {
-                        Readmission::Repeated(*count)
-                    }
-                    Operation::ReadmitGroup {
-                        reductions: None,
-                        reviewed_periods: None,
-                        rejoined_periods: None,
-                        repeated_periods: None,
-                        absent_periods: Some(count),
-                        ..
-                    } if (1..=6).contains(previous_accounts)
-                        && (3..=MAX_ABSENT_PERIODS).contains(count) =>
-                    {
-                        Readmission::Absent(*count)
-                    }
+                    } => match (
+                        *reductions,
+                        *reviewed_periods,
+                        *rejoined_periods,
+                        *repeated_periods,
+                        *absent_periods,
+                    ) {
+                        (None, None, None, None, None) => Readmission::Group,
+                        (Some(n), None, None, None, None) => Readmission::Series(n),
+                        (None, Some(n), None, None, None) => Readmission::Window(n),
+                        (None, None, Some(n), None, None) => Readmission::Rejoined(n),
+                        (None, None, None, Some(n), None) => Readmission::Repeated(n),
+                        (None, None, None, None, Some(n)) => Readmission::Absent(n),
+                        _ => return Err(super::invalid()),
+                    },
                     Operation::ReadmitInactive { .. } => Readmission::Single(Retirement::Inactive),
                     Operation::ReadmitUnused { .. } => Readmission::Single(Retirement::Unused),
                     _ => return Err(super::invalid()),
-                });
+                };
+                mode.review_depth(*previous_accounts)
+                    .ok_or_else(super::invalid)?;
+                previous.readmit = Some(mode);
                 Some(previous)
             }
             Operation::RecheckGroup {

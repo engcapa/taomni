@@ -1,0 +1,57 @@
+import { expect, it } from "vitest";
+import { validDepth, validReturnHistory, type ReductionPoint } from "./returnPeriods";
+
+const active = ["1".repeat(16), "2".repeat(16)];
+const modes = ["reviewedPeriods", "rejoinedPeriods", "repeatedPeriods"] as const;
+type Mode = typeof modes[number];
+
+// Work from the original group of four towards today. The two missing
+// members left on the first close. The second active member can leave
+// and return up to four times without creating another available balance.
+function memberHistory(key: Mode, depth: number): ReductionPoint[] {
+  const pairs = key === "repeatedPeriods" ? Math.floor(depth / 2) : key === "rejoinedPeriods" ? 1 : 0;
+  const periods = Array.from({ length: depth }, (_, n) => {
+    const gap = n < 2 * pairs;
+    const returning = gap && n % 2 === 1;
+    return {
+      closedAtMs: 100 + n * 10,
+      approvedAtMs: 101 + n * 10,
+      before: n === 0 ? 4 : returning ? 1 : 2,
+      after: gap && !returning ? 1 : 2,
+      ...(returning ? { rejoined: [{ accountAlias: active[1], leftStepsBack: depth - n + 1 }] } : {}),
+    };
+  }).reverse();
+  const point = { stepsBack: depth, closedAtMs: 100, approvedAtMs: 101, periods };
+  return [point, structuredClone(point)];
+}
+
+it.each(modes)("requires an exact matching approval history for %s", (key) => {
+  for (const depth of [7, 8]) {
+    const choice = { [key]: depth, readmitGroup: true as const };
+    const points = memberHistory(key, depth);
+    const verify = () => validReturnHistory(choice, 300, 2, points, active);
+    expect(validDepth(choice, 2)).toBe(true);
+    expect(verify()).toBe(true);
+    points[1].periods![depth - 1].approvedAtMs++;
+    expect(verify()).toBe(false);
+    points[1] = structuredClone(points[0]);
+    for (const p of points) p.periods!.pop();
+    expect(verify()).toBe(false);
+    expect(validDepth({ ...choice, reductions: 2 }, 2)).toBe(false);
+    expect(validDepth({ ...choice, [key]: 9 }, 2)).toBe(false);
+  }
+});
+
+it("rejects out-of-range rosters even when the depth and aliases appear usable", () => {
+  for (const active of [0, 1.5, NaN, 6]) {
+    expect(validDepth({ readmitGroup: true, reviewedPeriods: 3 }, active)).toBe(false);
+  }
+  expect(validDepth({ readmitGroup: true, reductions: 7 }, 1)).toBe(false);
+  expect(validReturnHistory({ reviewedPeriods: 0 }, 300, 2, [])).toBe(false);
+});
+
+it("cannot reuse a departure at the far end of a repeated history", () => {
+  const points = memberHistory("repeatedPeriods", 8);
+  for (const p of points) p.periods![4].rejoined![0].leftStepsBack = 8;
+  expect(validReturnHistory({ repeatedPeriods: 8 }, 300, 2, points, active)).toBe(false);
+});

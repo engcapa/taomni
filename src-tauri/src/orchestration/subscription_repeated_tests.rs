@@ -6,7 +6,7 @@ const TWO_PAID: &str = "dddddddddddddddddddddddddddddddddddddddddddddddddddddddd
 const A_ONLY: &str = "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee";
 const BOTH: &str = "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff";
 
-fn second_return() -> Joint {
+pub(super) fn second_return() -> Joint {
     let mut f = rejoined();
     let d = &f.d;
     for (close, previous, decision, prior_count) in [
@@ -165,7 +165,7 @@ fn r1446_old_depth_and_incomplete_or_combined_approvals_do_not_expand() {
     for bad in [
         Value::Null,
         json!(1),
-        json!(7),
+        json!(9),
         json!(true),
         json!("5"),
         json!(5.5),

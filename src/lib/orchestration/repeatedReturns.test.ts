@@ -21,8 +21,8 @@ it("accepts two nonoverlapping absences in an explicit four to six renewal revie
   expect(validReturnHistory({ rejoinedPeriods: 5 }, 800, 2, [point(), point()], active)).toBe(false);
   expect(validReturnHistory(choice, 800, 2, [point(), point()], [active[0], active[0]])).toBe(false);
   expect(depthFields(choice)).toEqual({ repeatedPeriods: 5 });
-  for (const n of [4, 5, 6]) expect(validDepth({ ...choice, repeatedPeriods: n }, 2)).toBe(true);
-  for (const n of [0, 1, 2, 3, 4.2, 7, NaN]) expect(validDepth({ ...choice, repeatedPeriods: n }, 2)).toBe(false);
+  for (const n of [4, 5, 6, 7, 8]) expect(validDepth({ ...choice, repeatedPeriods: n }, 2)).toBe(true);
+  for (const n of [0, 1, 2, 3, 4.2, 9, NaN]) expect(validDepth({ ...choice, repeatedPeriods: n }, 2)).toBe(false);
   for (const extra of [
     { reductions: 4 }, { reviewedPeriods: 6 }, { rejoinedPeriods: 2 }, { readmitGroup: undefined },
   ]) expect(validDepth({ ...choice, ...extra }, 2)).toBe(false);

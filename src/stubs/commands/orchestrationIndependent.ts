@@ -258,16 +258,17 @@ export function restrictedFixture(op: Record<string, unknown>, run: Budget, acco
   const returnPayer = op.type === "readmitGroup" ? "all"
     : op.type === "readmitInactive" ? "paid" : op.type === "readmitUnused" ? "unused" : undefined;
   const query = new URLSearchParams(location.search);
+  const extended = query.get("reviewDuration") === "8";
   if (Object.hasOwn(op, "absentPeriods") && (returnPayer !== "all" || op.absentPeriods !== (query.get("absentReturn") === "extended" ? 8 : 5)
     || ["reductions", "reviewedPeriods", "rejoinedPeriods", "repeatedPeriods"].some((key) => Object.hasOwn(op, key))
     || op.previousAccounts !== 2 || !query.has("absentReturn"))) throw new Error();
-  if (Object.hasOwn(op, "repeatedPeriods") && (returnPayer !== "all" || op.repeatedPeriods !== 5
+  if (Object.hasOwn(op, "repeatedPeriods") && (returnPayer !== "all" || op.repeatedPeriods !== (extended ? 8 : 5)
     || Object.hasOwn(op, "reductions") || Object.hasOwn(op, "reviewedPeriods") || op.previousAccounts !== 2
     || Object.hasOwn(op, "rejoinedPeriods") || !query.has("repeatedReturn"))) throw new Error();
-  if (Object.hasOwn(op, "rejoinedPeriods") && (returnPayer !== "all" || op.rejoinedPeriods !== 2
+  if (Object.hasOwn(op, "rejoinedPeriods") && (returnPayer !== "all" || op.rejoinedPeriods !== (extended ? 8 : 2)
     || Object.hasOwn(op, "reductions") || Object.hasOwn(op, "reviewedPeriods") || op.previousAccounts !== 2
     || !query.has("partialReturn"))) throw new Error();
-  if (Object.hasOwn(op, "reviewedPeriods") && (returnPayer !== "all" || op.reviewedPeriods !== 2
+  if (Object.hasOwn(op, "reviewedPeriods") && (returnPayer !== "all" || op.reviewedPeriods !== (extended ? 8 : 2)
     || Object.hasOwn(op, "reductions") || !query.has("unchangedGroup"))) throw new Error();
   if (Object.hasOwn(op, "reductions") && (returnPayer !== "all" || op.reductions !== 2 || !query.has("previousCuts"))) throw new Error();
   if (returnPayer && (!query.has("returnPayer") || (query.get("returnPayer") === "paid") !== (returnPayer === "paid")
@@ -301,8 +302,8 @@ export function restrictedFixture(op: Record<string, unknown>, run: Budget, acco
     const selected = subset ? { exitingAccounts: (entries as string[]).slice(),
       ...(extra ? { voluntaryPayers: (extra as string[]).slice() } : {}) } : {};
     limited = { ...selected, absentHistory: op.absentPeriods === 5 || op.absentPeriods === 8,
-      repeatedHistory: op.repeatedPeriods === 5, rejoinedHistory: op.rejoinedPeriods === 2,
-      retainedHistory: op.reviewedPeriods === 2, series: op.reductions === 2, returnPayer, group: op.type === "recheckGroup" || subset || mixed()
+      repeatedHistory: op.repeatedPeriods === (extended ? 8 : 5), rejoinedHistory: op.rejoinedPeriods === (extended ? 8 : 2),
+      retainedHistory: op.reviewedPeriods === (extended ? 8 : 2), series: op.reductions === 2, returnPayer, group: op.type === "recheckGroup" || subset || mixed()
       || (returnPayer !== undefined && op.previousAccounts === 2), header, terms };
     return { ...header, terms, ...selected, ...(combined ? { combinedExit: true } : {}), status: "scanning" };
   }
@@ -350,31 +351,30 @@ export function restrictedFixture(op: Record<string, unknown>, run: Budget, acco
     const { closedAtMs, approvedAtMs } = periods[stepsBack - 1];
     return { reduction: { stepsBack, closedAtMs, approvedAtMs, periods } };
   };
-  const history = repeatedHistory ? { reduction: {
-    stepsBack: 5, closedAtMs: Date.UTC(2019, 7, 1), approvedAtMs: Date.UTC(2019, 7, 2),
-    periods: [
-      { closedAtMs: Date.UTC(2019, 11, 1), approvedAtMs: Date.UTC(2019, 11, 2), before: 1, after: 2,
-        rejoined: [{ accountAlias: view.accounts[1].accountAlias, leftStepsBack: 2 }] },
-      { closedAtMs: Date.UTC(2019, 10, 1), approvedAtMs: Date.UTC(2019, 10, 2), before: 2, after: 1 },
-      { closedAtMs: Date.UTC(2019, 9, 1), approvedAtMs: Date.UTC(2019, 9, 2), before: 2, after: 2 },
-      { closedAtMs: Date.UTC(2019, 8, 1), approvedAtMs: Date.UTC(2019, 8, 2), before: 1, after: 2,
-        rejoined: [{ accountAlias: view.accounts[1].accountAlias, leftStepsBack: 5 }] },
-      { closedAtMs: Date.UTC(2019, 7, 1), approvedAtMs: Date.UTC(2019, 7, 2), before: 4, after: 1 },
-    ],
-  } } : rejoinedHistory ? { reduction: {
-    stepsBack: 2, closedAtMs: Date.UTC(2019, 10, 1), approvedAtMs: Date.UTC(2019, 10, 2),
-    periods: [
-      { closedAtMs: Date.UTC(2019, 11, 1), approvedAtMs: Date.UTC(2019, 11, 2), before: 1, after: 2,
-        rejoined: [{ accountAlias: view.accounts[1].accountAlias, leftStepsBack: 2 }] },
-      { closedAtMs: Date.UTC(2019, 10, 1), approvedAtMs: Date.UTC(2019, 10, 2), before: 4, after: 1 },
-    ],
-  } } : retainedHistory ? { reduction: {
-    stepsBack: 1, closedAtMs: Date.UTC(2019, 11, 1), approvedAtMs: Date.UTC(2019, 11, 2),
-    periods: [
-      { closedAtMs: Date.UTC(2019, 11, 1), approvedAtMs: Date.UTC(2019, 11, 2), before: after + 2, after },
-      { closedAtMs: Date.UTC(2019, 10, 1), approvedAtMs: Date.UTC(2019, 10, 2), before: after + 2, after: after + 2 },
-    ],
-  } } : {};
+  const continuousHistory = () => {
+    if (!repeatedHistory && !rejoinedHistory && !retainedHistory) return {};
+    const length = repeatedHistory ? 5 : 2;
+    const offset = extended ? 8 - length : 0;
+    const step = (index: number, before: number, after: number, exit?: number) => ({
+      before, after,
+      closedAtMs: Date.UTC(2019, 11 - index, 1),
+      approvedAtMs: Date.UTC(2019, 11 - index, 2),
+      ...(exit ? { rejoined: [{ accountAlias: view.accounts[1].accountAlias, leftStepsBack: exit + offset }] } : {}),
+    });
+    const periods = Array.from({ length: offset }, (_, i) => step(i, after, after));
+    if (repeatedHistory) {
+      periods.push(step(offset, 1, 2, 2), step(offset + 1, 2, 1), step(offset + 2, 2, 2),
+        step(offset + 3, 1, 2, 5), step(offset + 4, 4, 1));
+    } else if (rejoinedHistory) {
+      periods.push(step(offset, 1, 2, 2), step(offset + 1, 4, 1));
+    } else {
+      periods.push(step(offset, after + 2, after), step(offset + 1, after + 2, after + 2));
+    }
+    const stepsBack = offset + (retainedHistory ? 1 : length);
+    const { closedAtMs, approvedAtMs } = periods[stepsBack - 1];
+    return { reduction: { stepsBack, closedAtMs, approvedAtMs, periods } };
+  };
+  const history = continuousHistory();
   const previousDebit = limitedReturn === "paid" || limitedReturn === "all";
   const extraPayer = limitedReturn ? [{ type: previousDebit ? "readmitInactive" : "readmit", reference: "a".repeat(64), original: {
     accountAlias: "7".repeat(16), issuerAlias: "2".repeat(16), provider: "claude-code",

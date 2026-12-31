@@ -397,3 +397,6 @@ fn r1552_no_relabelled_or_truncated_history_can_replace_the_eight_reviewed_close
 
 #[path = "subscription_absent_rejections_tests.rs"]
 mod rejected;
+
+#[path = "subscription_extended_history_tests.rs"]
+mod extended;

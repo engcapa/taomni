@@ -2,7 +2,7 @@
 //! review may omit specific candidates but cannot add or reorder members.
 use super::{Consent, Lease, Member, Result, Retirement, Snapshot, Terms, Value, changed, json};
 use crate::orchestration::{
-    budget_cycles::restricted::{MAX_ABSENT_PERIODS, OriginalFunding, Readmission, Returning},
+    budget_cycles::restricted::{OriginalFunding, Readmission, Returning},
     store::OrchestrationStore,
 };
 use std::collections::BTreeSet;
@@ -24,22 +24,15 @@ impl ReturningGroup {
     ) -> Result<Self> {
         let valid = match mode {
             Readmission::Single(_) => candidates.len() == 1,
-            Readmission::Group => (2..=6).contains(&candidates.len()),
-            Readmission::Absent(count) => {
-                (3..=MAX_ABSENT_PERIODS).contains(&count) && (1..=6).contains(&candidates.len())
-            }
-            Readmission::Repeated(count) => {
-                (4..=6).contains(&count) && (2..=5).contains(&candidates.len())
-            }
-            Readmission::Window(count) | Readmission::Rejoined(count) => {
-                (2..=6).contains(&count) && (2..=6).contains(&candidates.len())
-            }
-            Readmission::Series(count) => {
-                (2..=6).contains(&count) && (count..=6).contains(&candidates.len())
-            }
+            Readmission::Absent(_) => (1..=6).contains(&candidates.len()),
+            Readmission::Series(count) => (count..=6).contains(&candidates.len()),
+            Readmission::Group
+            | Readmission::Window(_)
+            | Readmission::Rejoined(_)
+            | Readmission::Repeated(_) => (2..=6).contains(&candidates.len()),
         };
         if !valid
-            || members.is_empty()
+            || mode.review_depth(members.len()).is_none()
             || members.len() + candidates.len() > 7
             || members.len() != scopes.len()
             || rows.len() != members.len()

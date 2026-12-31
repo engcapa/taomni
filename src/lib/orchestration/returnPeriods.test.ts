@@ -19,7 +19,7 @@ function point(): ReductionPoint {
 it("requires a dedicated interval and at least two current and two returning contributors", () => {
   expect(depthFields(mode)).toEqual({ rejoinedPeriods: 2 });
   for (const active of [1, 6]) expect(validDepth(mode, active)).toBe(false);
-  for (const count of [1, 2.4, 7, NaN]) expect(validDepth({ ...mode, rejoinedPeriods: count }, 2)).toBe(false);
+  for (const count of [1, 2.4, 9, NaN]) expect(validDepth({ ...mode, rejoinedPeriods: count }, 2)).toBe(false);
   for (const extra of [{ reductions: 2 }, { reviewedPeriods: 2 }, { readmitGroup: undefined }]) {
     expect(validDepth({ ...mode, ...extra }, 2)).toBe(false);
   }

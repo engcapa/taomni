@@ -101,7 +101,7 @@ it("clears the count when switching between reduction and interval reviews", asy
   await begin();
   edit("return-depth", "2");
   click("return-retained");
-  for (const wrong of ["", "7", "0", "-2", "2.0", " 2", "02"]) {
+  for (const wrong of ["", "9", "0", "-2", "2.0", " 2", "02"]) {
     edit("return-depth", wrong);
     expect(el("return-depth")).toHaveAttribute("aria-invalid", "true");
     expect(el("limited-review")).toBeDisabled();

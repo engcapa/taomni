@@ -7,6 +7,36 @@ use crate::orchestration::budget_cycles::restricted::{Readmission, Returning};
 mod rejoined;
 use rejoined::Reentries;
 
+impl Readmission {
+    // Use the same limits when parsing the owner's choice, rebuilding
+    // the original group and preparing the full consent list. A strict
+    // series needs one distinct missing member per reduction. An interval
+    // may also contain unchanged rosters or verified earlier returns.
+    pub(in crate::orchestration) fn review_depth(self, active: usize) -> Option<usize> {
+        if !(1..=6).contains(&active) {
+            return None;
+        }
+        match self {
+            Self::Single(_) => Some(1),
+            Self::Group if active < 6 => Some(1),
+            Self::Series(n) if (2..=7 - active).contains(&n) => Some(n),
+            Self::Window(n) if active < 6 && (2..=MAX_REVIEW_PERIODS).contains(&n) => Some(n),
+            Self::Rejoined(n)
+                if (2..=5).contains(&active) && (2..=MAX_REVIEW_PERIODS).contains(&n) =>
+            {
+                Some(n)
+            }
+            Self::Repeated(n)
+                if (2..=5).contains(&active) && (4..=MAX_REVIEW_PERIODS).contains(&n) =>
+            {
+                Some(n)
+            }
+            Self::Absent(n) if (3..=MAX_REVIEW_PERIODS).contains(&n) => Some(n),
+            _ => None,
+        }
+    }
+}
+
 struct Departed {
     member: Member,
     paid_close: i64,
@@ -160,7 +190,7 @@ impl OriginalFunding {
         };
         let mut returns = Reentries::new(&current, true);
         let mut found = false;
-        for steps_back in 1..=MAX_ABSENT_PERIODS {
+        for steps_back in 1..=MAX_REVIEW_PERIODS {
             let (prior, removed, added) = current.predecessor(s, true, true)?;
             for original in returns.observe_charge(added, removed, steps_back, prior.previous)? {
                 if original.key == key || original.scope == scope {
@@ -188,38 +218,9 @@ impl OriginalFunding {
         mode: Readmission,
         now: i64,
     ) -> Result<(Vec<Departed>, Option<String>)> {
-        let depth = match mode {
-            Readmission::Series(count)
-                if (2..=6).contains(&count) && count + self.members.len() <= 7 =>
-            {
-                count
-            }
-            Readmission::Window(count) if (2..=6).contains(&count) => count,
-            Readmission::Rejoined(count)
-                if (2..=6).contains(&count) && (2..=5).contains(&self.members.len()) =>
-            {
-                count
-            }
-            Readmission::Repeated(count)
-                if (4..=6).contains(&count) && (2..=5).contains(&self.members.len()) =>
-            {
-                count
-            }
-            Readmission::Absent(count)
-                if (3..=MAX_ABSENT_PERIODS).contains(&count)
-                    && (1..=6).contains(&self.members.len()) =>
-            {
-                count
-            }
-            Readmission::Series(_)
-            | Readmission::Window(_)
-            | Readmission::Rejoined(_)
-            | Readmission::Repeated(_)
-            | Readmission::Absent(_) => {
-                return Err(reset_required());
-            }
-            _ => 1,
-        };
+        let depth = mode
+            .review_depth(self.members.len())
+            .ok_or_else(reset_required)?;
         let absent = matches!(mode, Readmission::Absent(_));
         let rejoined =
             absent || matches!(mode, Readmission::Rejoined(_) | Readmission::Repeated(_));

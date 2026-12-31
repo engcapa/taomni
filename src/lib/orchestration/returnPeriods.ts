@@ -5,7 +5,7 @@ type Reentry = { accountAlias: string; leftStepsBack: number };
 type PastReturn = Reentry & { latestExit?: number };
 type Membership = Dates & { before: number; after: number; rejoined?: Reentry[]; pastReturns?: PastReturn[] };
 export type ReductionPoint = Dates & { stepsBack: number; periods?: Membership[] };
-export const maxAbsentPeriods = 8;
+export const maxReviewPeriods = 8;
 export type ReturnDepth = {
   reductions?: number; reviewedPeriods?: number; rejoinedPeriods?: number; repeatedPeriods?: number; absentPeriods?: number;
 };
@@ -20,14 +20,14 @@ export function validDepth(selection: ReturnDepth & { readmitGroup?: true }, act
   if (absent) {
     const depth = selection.absentPeriods;
     return selection.readmitGroup === true && Number.isInteger(active) && active >= 1 && active <= 6
-      && typeof depth === "number" && Number.isInteger(depth) && depth >= 3 && depth <= maxAbsentPeriods;
+      && typeof depth === "number" && Number.isInteger(depth) && depth >= 3 && depth <= maxReviewPeriods;
   }
   if (!strict && !window && !rejoined && !repeated) return true;
-  if ((rejoined || repeated) && (active < 2 || active > 5)) return false;
+  if (!Number.isInteger(active) || active < (rejoined || repeated ? 2 : 1) || active > 5) return false;
   const count = strict ? selection.reductions : window ? selection.reviewedPeriods
     : repeated ? selection.repeatedPeriods : selection.rejoinedPeriods;
   return selection.readmitGroup === true && typeof count === "number" && Number.isInteger(count)
-    && count >= (repeated ? 4 : 2) && count <= (strict ? 7 - active : 6);
+    && count >= (repeated ? 4 : 2) && count <= (strict ? 7 - active : maxReviewPeriods);
 }
 
 export function depthFields({ reductions, reviewedPeriods, rejoinedPeriods, repeatedPeriods, absentPeriods }: ReturnDepth) {
@@ -146,14 +146,18 @@ export function validReturnHistory(
       && validAbsentHistory(mode.absentPeriods, closing, current, points, activeAliases, missingAliases);
   }
   const depth = mode.reductions ?? mode.reviewedPeriods ?? mode.rejoinedPeriods ?? mode.repeatedPeriods;
-  if (!depth) return points.length === 0;
+  if (depth === undefined) {
+    return points.length === 0 && !["reductions", "reviewedPeriods", "rejoinedPeriods", "repeatedPeriods"]
+      .some((key) => Object.hasOwn(mode, key));
+  }
   if (!validDepth({ ...mode, readmitGroup: true }, current)
     || points.length < 2 || points.length + current > 7) return false;
   const repeated = mode.repeatedPeriods !== undefined;
   const rejoined = mode.rejoinedPeriods !== undefined || repeated;
   const retained = mode.reviewedPeriods !== undefined || rejoined;
   const active = new Set(activeAliases);
-  if ((rejoined || repeated) && (active.size !== current || activeAliases.length !== current)) return false;
+  if (rejoined && (active.size !== current || activeAliases.length !== current
+    || !activeAliases.every((alias) => typeof alias === "string" && /^[0-9a-f]{16}$/.test(alias)))) return false;
   const left = new Map<number, number>();
   const returned = new Map<string, number>();
   let sawRepeated = false;
