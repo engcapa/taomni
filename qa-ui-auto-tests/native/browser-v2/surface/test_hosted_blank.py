@@ -4,11 +4,23 @@ from tempfile import TemporaryDirectory
 import unittest
 from unittest.mock import Mock, patch
 
-from blank_peer import handshake, observe
+from blank_peer import diagnostic_sites, handshake, observe
 from hosted_blank import manifest, sign
 
 
 class BlankTests(unittest.TestCase):
+    def test_sanitized_diagnostics(self):
+        self.assertEqual(diagnostic_sites(b"[123:ERROR:gpu/a.cc(123)] /private/profile\n"
+                                          b"[1:FATAL:app.mm:43] secret"), ["a.cc:123", "app.mm:43"])
+
+    def test_rejection_cannot_release_frame(self):
+        self.stream.recv.side_effect = [b"bootstrap v\nrefused unsandboxed\nrefused network\n"]
+        record = {}
+        with self.assertRaisesRegex(ValueError, "refused child"):
+            handshake(self.stream, self.root, "v", record)
+        self.assertEqual(record["events"][-2:], ["refused unsandboxed", "refused network"])
+        self.stream.sendall.assert_not_called()
+
     @unittest.skipUnless(hasattr(__import__("os"), "getuid"), "POSIX runner")
     def test_failed_exec_closes_both_endpoints(self):
         with TemporaryDirectory() as scratch:

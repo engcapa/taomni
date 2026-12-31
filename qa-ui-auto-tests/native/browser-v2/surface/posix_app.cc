@@ -2,6 +2,7 @@
 #include "include/cef_version.h"
 #include "posix_channel.h"
 #include "qa_workbench.h"
+#include "../windows/qa_services.h"
 
 #include <chrono>
 #include <climits>
@@ -64,7 +65,10 @@ class App final : public CefApp,
     const auto sandbox = args->GetSwitchValue("service-sandbox-type");
     for (auto flag : {"no-sandbox", "disable-gpu-sandbox", "in-process-gpu", "disable-web-security",
                       "no-zygote-sandbox", "single-process", "remote-debugging-port", "remote-debugging-pipe"}) {
-      if (args->HasSwitch(flag)) _exit(76);
+      if (args->HasSwitch(flag)) {
+        link_.Send("refused switch");
+        _exit(76);
+      }
     }
     const char* event = nullptr;
     if (type == "renderer") event = "launch renderer";
@@ -76,7 +80,16 @@ class App final : public CefApp,
       event = "launch network";
     if (type == "utility" && service == "storage.mojom.StorageService" && sandbox == "service")
       event = "launch storage";
-    if (!event || sandbox == "none" || !link_.Send(event)) _exit(77);
+    if (!event || sandbox == "none") {
+      const char* reason = "refused type";
+      if (type == "utility") reason = qa::RefusedServiceEvent(service.ToString());
+      if (service == "network.mojom.NetworkService") reason = "refused network";
+      if (service == "storage.mojom.StorageService") reason = "refused storage";
+      if (sandbox == "none") link_.Send("refused unsandboxed");
+      link_.Send(reason);
+      _exit(77);
+    }
+    if (!link_.Send(event)) _exit(78);
   }
 
   void OnContextInitialized() override {

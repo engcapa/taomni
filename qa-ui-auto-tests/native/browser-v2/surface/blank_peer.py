@@ -3,11 +3,13 @@ from __future__ import annotations
 
 import json
 import os
+import re
 from pathlib import Path
 import signal
 import socket
 import subprocess
 import sys
+import tempfile
 import time
 
 
@@ -39,6 +41,14 @@ def handshake(stream, root, version, report):
                           "launch zygote"} and stage in {"starting", "heartbeat"}:
                 require(line not in {"launch gpu", "launch network"} or line not in events,
                         "repeated child")
+            elif line in {"refused switch", "refused unsandboxed", "refused type",
+                          "refused network", "refused storage"} or re.fullmatch(
+                              r"launch other-[a-z-]{1,20}", line):
+                events.append(line)
+                if line == "refused unsandboxed":
+                    stage = "refused"
+                    continue
+                raise ValueError("refused child")
             elif line == "blank" and stage == "starting":
                 frame = root / "view.bgra"
                 require(frame.is_file() and not frame.is_symlink() and frame.stat().st_nlink == 1
@@ -78,10 +88,16 @@ def cleanup(child):
     # The owned process group is separate from the Python controller and CI.
     try:
         os.killpg(child.pid, signal.SIGKILL)
-    except ProcessLookupError:
+    except (ProcessLookupError, PermissionError):
         pass
     child.wait(timeout=5)
     for _ in range(50):
+        if sys.platform == "darwin":
+            groups = subprocess.check_output(["/bin/ps", "-axo", "pgid="], timeout=2)
+            if str(child.pid).encode() not in groups.split():
+                return True
+            time.sleep(.05)
+            continue
         try:
             os.killpg(child.pid, 0)
         except ProcessLookupError:
@@ -90,15 +106,21 @@ def cleanup(child):
     return False
 
 
+def diagnostic_sites(data):
+    # Retain Chromium source sites only. Messages can contain paths and profile data.
+    sites = re.findall(rb":(?:FATAL|ERROR):(?:[a-zA-Z0-9_./-]*/)?([a-zA-Z0-9_-]{1,64}\.(?:cc|mm|c|h))[:(](\d{1,6})", data)
+    return list(dict.fromkeys((name + b":" + line).decode("ascii") for name, line in sites))[:24]
+
+
 def observe(binary, root, version, report):
     require(not list(root.iterdir()) and root.stat().st_mode & 0o777 == 0o700, "dirty profile")
     controller, peer = socket.socketpair()
-    with controller, peer:
+    with controller, peer, tempfile.TemporaryFile(dir=root) as errors:
         env = {"PATH": "/usr/bin:/bin", "HOME": str(root), "TMPDIR": str(root),
                "TAOMNI_CEF_QA_CHANNEL": str(peer.fileno())}
         child = subprocess.Popen([binary], cwd=root, env=env, start_new_session=True,
                                  stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
-                                 stderr=subprocess.DEVNULL, pass_fds=(peer.fileno(),),
+                                 stderr=errors, pass_fds=(peer.fileno(),),
                                  preexec_fn=arm_linux if sys.platform == "linux" else None)
         peer.close()
         report["spawned"] = True
@@ -108,8 +130,20 @@ def observe(binary, root, version, report):
             controller.settimeout(1)
             require(controller.recv(1) == b"", "extra events")
         finally:
+            try:
+                child.wait(timeout=1)
+            except subprocess.TimeoutExpired:
+                pass
             report["exitBeforeCleanup"] = child.poll()
             report["groupReaped"] = cleanup(child)
+            report["exitAfterCleanup"] = child.returncode
+            errors.seek(0)
+            data = errors.read(262144)
+            log = root / "cef.log"
+            if log.is_file() and not log.is_symlink() and log.stat().st_nlink == 1:
+                with log.open("rb") as stream:
+                    data += stream.read(262144)
+            report["errorSites"] = diagnostic_sites(data)
         require(report["groupReaped"], "unreaped child")
 
 

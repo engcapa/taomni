@@ -15,7 +15,7 @@ from bundle_inventory import APP, FRAMEWORK, inventory
 from sdk import VERSION
 
 
-def manifest(tree):
+def manifest(tree, report=None):
     entries = {}
     for path in sorted(tree.rglob("*")):
         info = path.lstat()
@@ -27,7 +27,13 @@ def manifest(tree):
         elif path.is_dir():
             value = ["dir", mode]
         else:
-            require(stat.S_ISREG(info.st_mode) and info.st_nlink == 1, "special runtime file")
+            if not stat.S_ISREG(info.st_mode) or info.st_nlink != 1:
+                if report is not None:
+                    report["specialFile"] = {"type": stat.filemode(info.st_mode)[0],
+                                             "links": info.st_nlink,
+                                             "depth": len(path.relative_to(tree).parts),
+                                             "isExecutable": bool(mode & 0o111)}
+                raise ValueError("special runtime file")
             with path.open("rb") as source:
                 value = ["file", mode, info.st_size, hashlib.file_digest(source, "sha256").hexdigest()]
         entries[path.relative_to(tree).as_posix()] = value
@@ -132,5 +138,6 @@ def run(root, cef, sdk, record):
             observe(binary, work, VERSION, result)
     finally:
         record["cefLaunched"] = result["spawned"]
-        result["unchanged"] = hashlib.sha256(manifest(tree)).hexdigest() == result["treeSha256"]
+        result["unchanged"] = False
+        result["unchanged"] = hashlib.sha256(manifest(tree, result)).hexdigest() == result["treeSha256"]
     require(result["unchanged"], "candidate changed")
