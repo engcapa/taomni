@@ -22,7 +22,18 @@ python qa-ui-auto-tests/native/browser-v2/windows/sdk_blank.py qa-ui-auto-report
 python qa-ui-auto-tests/native/browser-v2/windows/sdk_blank.py qa-ui-auto-report/_local/bv2-cef-preflight --cef 156
 ```
 
-控制器只允许 deny，首次空白页审计后就终止进程。该对照使用真实 Core 安装器和单独的临时运行树，只为当前用户及本次网络容器提供运行目录的读执行权限。原始 SDK 收据带有 releaseEligible=false 标记。签名候选读取器拒绝这类收据。不能用它完成 TC-BV2-WIN-001 或 G-CEF-01，也不能由此推定正式签名链可用。TC-BV2-WIN-001 继续要求独立的受信签名验证、进程观测、实际画面和交互。
+控制器默认使用 deny，首次空白页审计后就终止进程。该对照使用真实 Core 安装器和单独的临时运行树，默认只为当前用户及本次网络容器提供运行目录的读执行权限。原始 SDK 收据带有 releaseEligible=false 标记。签名候选读取器拒绝这类收据。不能用它完成 TC-BV2-WIN-001 或 G-CEF-01，也不能由此推定正式签名链可用。TC-BV2-WIN-001 继续要求独立的受信签名验证、进程观测、实际画面和交互。
+
+## 2026-12-31 启动前拒绝检查后的本机复测
+
+两份获准的 CEF 158 临时副本逐次使用 lpacChromeInstallFiles 读执行权限。每份 237 个文件复核通过。两次均未给网络启动目录另加权限。控制器禁止向原始 SDK 发出任何文档或交互命令。两次都已确认 Job 清空、AppContainer 状态恢复和临时根删除。
+
+| 本地运行目录 | 模式 | 结果 | engine.json 的 SHA-256 |
+| --- | --- | --- | --- |
+| sdk-blank-3c783f84c4db9b85 | deny | GPU、存储退出码为 0，网络服务重启请求在启动前被拒绝。Cargo.lock 同步期间 Core 卸载命令未运行成功，外层清理删除了整个临时根。 | abc09a40d5aeccf22a9064bdeda7f5b0d126f8ede2fe1bf176f35037a4573a7a |
+| sdk-blank-d585cb4487b1fdbb | registered-deny | 预建本次网络容器，收到窗口及两个 renderer 启动事件。Job 内 network 服务以 0x80000003 退出。重启被拒绝。Core 卸载通过。 | 3ffeec55186241e6ea3884fa133349862c4cd8a7c284cc337a63e5bf317836fa |
+
+两份收据都未确认首帧。安装权限变化后，GPU 和存储进程的退出码发生了变化，仍不能推断 D3D11 合成已成功。install-profile 和 install-osr 对照需要单独授权两个空目录的权限，不能通过选择比较模式自动取得授权。
 
 ## 单次安装权限实验
 
