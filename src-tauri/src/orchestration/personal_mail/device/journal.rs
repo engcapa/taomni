@@ -6,10 +6,13 @@ use rusqlite::params;
 use serde::{Deserialize, Serialize};
 use serde_json::json;
 use sha2::{Digest, Sha256};
-use taomni_mail_api::local_calendar::{Event, VERSION, event_id};
+use taomni_mail_api::local_calendar::{Event, INITIAL_VERSION, event_id};
 use uuid::Uuid;
 use zeroize::Zeroizing;
 
+// These bytes belong to the v1 journal, independent of the serving Mail
+// version. A host upgrade must not make a lost mutation receipt disappear.
+const JOURNAL_VERSION: &str = INITIAL_VERSION;
 const METHOD: &str = "personal.mail.device-calendar.v1";
 const PRINCIPAL: &str = "desktop-human";
 
@@ -41,7 +44,7 @@ fn hash(data: impl Serialize) -> String {
 }
 
 fn scope(generation: &str, account: &str) -> String {
-    hash((METHOD, VERSION, generation, account))
+    hash((METHOD, JOURNAL_VERSION, generation, account))
 }
 
 impl Pending {
@@ -52,14 +55,14 @@ impl Pending {
         };
         Self {
             request: Uuid::new_v4().to_string(),
-            digest: hash((METHOD, VERSION, account, &marker, event)),
+            digest: hash((METHOD, JOURNAL_VERSION, account, &marker, event)),
             marker,
             started: now_ms(),
         }
     }
     pub fn matches(&self, account: &str, event: &Event) -> bool {
         event.id == self.marker.id
-            && self.digest == hash((METHOD, VERSION, account, &self.marker, event))
+            && self.digest == hash((METHOD, JOURNAL_VERSION, account, &self.marker, event))
     }
     pub fn effect(&self) -> Effect {
         self.marker.effect

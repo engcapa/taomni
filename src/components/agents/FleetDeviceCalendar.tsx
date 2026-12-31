@@ -2,7 +2,7 @@ import { useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent
 import { confirmAppDialog } from "../../lib/appDialogs";
 import { useLocale, useT } from "../../lib/i18n";
 import {
-  checkPersonal, clearPersonal, type AccountList, type DeviceEvent,
+  availabilityVersion, checkPersonal, clearPersonal, type AccountList, type DeviceEvent,
   type DeviceMode, type LocalAccount, type MailBinding,
 } from "../../lib/orchestration/personalMail";
 import {
@@ -12,6 +12,7 @@ import {
 } from "../../lib/orchestration/deviceCalendar";
 import { Button } from "../ui/Button";
 import { Modal } from "../ui/Modal";
+import { FleetDeviceAvailability } from "./FleetDeviceAvailability";
 
 interface Props {
   binding: MailBinding;
@@ -24,8 +25,9 @@ interface Props {
 }
 
 type Busy = "loading" | "review" | "reading" | "writing";
-type Result = CalendarStatus | "unavailable" | "unknown";
+type Result = CalendarStatus | "unavailable" | "availabilityError" | "unknown";
 const outcomes = {
+  availabilityError: "availabilityFailed",
   created: "deviceCreated", removed: "deviceRemoved", present: "devicePresent",
   missing: "deviceMissing", changed: "deviceChanged", unavailable: "deviceUnavailable", unknown: "deviceUnknown",
 } as const;
@@ -46,6 +48,7 @@ export function FleetDeviceCalendar({ binding, accounts, account, current, close
   const [pending, setPending] = useState<CalendarEffect | null>();
   const [result, setResult] = useState<Result>();
   const [editor, setEditor] = useState(false);
+  const [availability, setAvailability] = useState(false);
   const [dirty, setDirty] = useState(false);
   const [title, setTitle] = useState("");
   const [time, setTime] = useState(() => newDeviceTime());
@@ -84,6 +87,7 @@ export function FleetDeviceCalendar({ binding, accounts, account, current, close
     dialog.current?.abort();
     void clearPersonal(binding).catch(() => {});
     setEditor(false);
+    setAvailability(false);
     setTitle("");
     setTime(newDeviceTime());
     setDirty(false);
@@ -122,10 +126,10 @@ export function FleetDeviceCalendar({ binding, accounts, account, current, close
     else if (book) (choice.current ?? againButton.current)?.focus();
     else if (editor) heading.current?.focus();
     else list.current?.focus();
-  }, [busy, pending, result, editor, book]);
+  }, [busy, pending, result, editor, book, availability]);
 
   useEffect(() => {
-    if (pending === undefined || result) return;
+    if (pending === undefined || result || availability) return;
     const handle = window.setInterval(() => {
       if (own() && !working.current && !checking.current && !quitting.current) {
         checking.current = checkPersonal(binding).catch(() => retire("unavailable"))
@@ -133,7 +137,20 @@ export function FleetDeviceCalendar({ binding, accounts, account, current, close
       }
     }, 2000);
     return () => window.clearInterval(handle);
-  }, [binding, pending, result]);
+  }, [binding, pending, result, availability]);
+
+  async function showAvailability() {
+    if (!own() || working.current || busy || quitting.current || pending !== null
+      || editor || book || accounts.version !== availabilityVersion) return;
+    working.current = true;
+    setBusy("loading");
+    await checking.current;
+    if (!own()) return;
+    working.current = false;
+    setBusy(undefined);
+    setDeclined(undefined);
+    setAvailability(true);
+  }
 
   async function leave() {
     if (dialog.current || quitting.current) return;
@@ -266,10 +283,12 @@ export function FleetDeviceCalendar({ binding, accounts, account, current, close
       <Button data-testid="fleet-device-close" onClick={() => void leave()}>{t("orchestration.personalClose")}</Button>
       {(result || book) && <Button data-testid="fleet-device-again" ref={againButton}
         variant={result ? "primary" : "default"} disabled={!!busy} onClick={again}>{t("orchestration.deviceAgain")}</Button>}
-      {pending === null && !editor && !book && <>
+      {pending === null && !editor && !book && !availability && <>
         <Button data-testid="fleet-device-list" ref={list} busy={!!busy} onClick={() => void submit("list")}>
           {t("orchestration.deviceList")}
         </Button>
+        {accounts.version === availabilityVersion && <Button data-testid="fleet-availability-open"
+          disabled={!!busy} onClick={() => void showAvailability()}>{t("orchestration.availabilityTitle")}</Button>}
         <Button data-testid="fleet-device-new" variant="primary" disabled={!!busy} onClick={() => {
           setDeclined(undefined); setTime(newDeviceTime()); setEditor(true);
         }}>{t("orchestration.deviceNew")}</Button>
@@ -285,9 +304,15 @@ export function FleetDeviceCalendar({ binding, accounts, account, current, close
     <div className="space-y-3 break-words text-xs text-[var(--taomni-text)]">
       {!result && <>
         <p data-testid="fleet-device-account">{t("orchestration.deviceAccount", { name: account.name, version: accounts.version })}</p>
-        <p data-testid="fleet-device-scope">{t("orchestration.deviceScope")}</p>
-        <p className="text-ui-warning" data-testid="fleet-device-backup">{t("orchestration.deviceBackup")}</p>
+        {!availability && <>
+          <p data-testid="fleet-device-scope">{t("orchestration.deviceScope")}</p>
+          <p className="text-ui-warning" data-testid="fleet-device-backup">{t("orchestration.deviceBackup")}</p>
+        </>}
       </>}
+      {pending === null && !editor && !book && accounts.version !== availabilityVersion
+        && <p data-testid="fleet-availability-upgrade">{t("orchestration.availabilityUpgrade")}</p>}
+      {availability && <FleetDeviceAvailability source={{ binding, accounts, account }} current={own}
+        back={() => setAvailability(false)} again={again} unavailable={() => retire("availabilityError")} />}
       {pending && <p data-testid="fleet-device-pending" role="status">
         {t(pending === "create" ? "orchestration.devicePendingCreate" : "orchestration.devicePendingRemove")}
       </p>}

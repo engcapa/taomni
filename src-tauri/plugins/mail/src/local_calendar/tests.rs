@@ -170,6 +170,17 @@ fn native_local_calendar_reopens_without_touching_the_mailbox_or_offering_a_snap
     );
     assert!(!folder.exists());
     let sample = event_at(7, now().unwrap());
+    use taomni_mail_api::local_calendar::availability::{DAY, Window};
+    let window = Window {
+        first_day_ms: sample.start_ms.div_euclid(DAY) * DAY,
+        days: 2,
+        offset_minutes: 0,
+        from_minute: 0,
+        until_minute: 1440,
+    };
+    let totals = || request(Action::Availability { window });
+    assert!(apply(&first, &totals(), &|| Ok(())).is_err());
+    assert!(!folder.exists());
     let creation = request(Action::Create {
         event: sample.clone(),
     });
@@ -187,6 +198,15 @@ fn native_local_calendar_reopens_without_touching_the_mailbox_or_offering_a_snap
         matches!(apply(&next,&query(),&||Ok(())).unwrap(),Outcome::Entries{events} if events==[sample.clone()])
     );
     assert_eq!(fs::read(&mailbox).unwrap(), raw);
+    let before = fs::read(&file).unwrap();
+    assert!(apply(&next, &totals(), &|| Err(unavailable())).is_err());
+    let Outcome::Availability { summary } = apply(&next, &totals(), &|| Ok(())).unwrap() else {
+        panic!("missing device summary");
+    };
+    assert!(summary.matches(window, now().unwrap()));
+    assert_eq!(summary.rows.iter().map(|r| r.busy_minutes).sum::<u16>(), 45);
+    assert_eq!(fs::read(&file).unwrap(), before);
+    assert_eq!(fs::read(&mailbox).unwrap(), raw);
     let status = request(Action::Get {
         id: sample.id.clone(),
     });
@@ -196,6 +216,7 @@ fn native_local_calendar_reopens_without_touching_the_mailbox_or_offering_a_snap
     let extra = folder.join("sync");
     fs::write(&extra, b"unknown").unwrap();
     assert!(apply(&next, &query(), &|| Ok(())).is_err());
+    assert!(apply(&next, &totals(), &|| Ok(())).is_err());
     fs::remove_file(extra).unwrap();
     let remove = request(Action::Remove {
         event: sample.clone(),

@@ -6,7 +6,7 @@ import { useLocale, useT } from "../../lib/i18n";
 import { reviewAgenda, runAgenda, type AgendaDays, type AgendaPage } from "../../lib/orchestration/personalAgenda";
 import { AgendaRange, AgendaResults, agendaTime } from "./FleetPersonalAgenda";
 import {
-  checkPersonal, clearPersonal, deviceVersion, localAccounts, readLocalMessage, reviewLocal, runLocal, validLookup,
+  checkPersonal, clearPersonal, supportsDevice, localAccounts, readLocalMessage, reviewLocal, runLocal, validLookup,
   type LocalAccount, type LocalBody, type MailAction, type MailBinding, type MailResults, type MailReview, type MessageChoice,
 } from "../../lib/orchestration/personalMail";
 import { useOrchestrationStore as fleet } from "../../stores/orchestrationStore";
@@ -119,7 +119,7 @@ function Lookup({ target, again, close, opener }: {
   const [textSearch, setTextSearch] = useState(false);
   const [attachments, setAttachments] = useState(false);
   const hasCalendar = fleet((s) => s.capabilities.includes("personal.calendar"));
-  const deviceAllowed = hasCalendar && accounts?.version === deviceVersion;
+  const deviceAllowed = hasCalendar && supportsDevice(accounts?.version);
   const [days, setDays] = useState<AgendaDays>(1);
   const [agenda, setAgenda] = useState<AgendaPage>();
   const [query, setQuery] = useState("");

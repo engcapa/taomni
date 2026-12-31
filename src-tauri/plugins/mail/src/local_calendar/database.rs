@@ -101,6 +101,9 @@ pub(super) fn execute(
         return Err(unavailable());
     }
     match action {
+        Action::Availability { window } => Ok(Outcome::Availability {
+            summary: super::availability::read(db, account, *window, now)?,
+        }),
         Action::List {} => Ok(Outcome::Entries {
             events: page(db, account)?,
         }),

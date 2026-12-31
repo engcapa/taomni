@@ -21166,6 +21166,74 @@ controls:
   selector: '[data-testid="fleet-device-invalid"]'
   kind: display
   optional: true
+- id: fleet-availability-open
+  selector: '[data-testid="fleet-availability-open"]'
+  kind: interactive
+  optional: true
+- id: fleet-availability-date
+  selector: '[data-testid="fleet-availability-date"]'
+  kind: interactive
+  optional: true
+- id: fleet-availability-today
+  selector: '[data-testid="fleet-availability-today"]'
+  kind: interactive
+  optional: true
+- id: fleet-availability-offset
+  selector: '[data-testid="fleet-availability-offset"]'
+  kind: interactive
+  optional: true
+- id: fleet-availability-days
+  selector: '[data-testid="fleet-availability-days"]'
+  kind: interactive
+  optional: true
+- id: fleet-availability-from
+  selector: '[data-testid="fleet-availability-from"]'
+  kind: interactive
+  optional: true
+- id: fleet-availability-until
+  selector: '[data-testid="fleet-availability-until"]'
+  kind: interactive
+  optional: true
+- id: fleet-availability-back
+  selector: '[data-testid="fleet-availability-back"]'
+  kind: interactive
+  optional: true
+- id: fleet-availability-review
+  selector: '[data-testid="fleet-availability-review"]'
+  kind: interactive
+  optional: true
+- id: fleet-availability-again
+  selector: '[data-testid="fleet-availability-again"]'
+  kind: interactive
+  optional: true
+- id: fleet-availability-upgrade
+  selector: '[data-testid="fleet-availability-upgrade"]'
+  kind: display
+  optional: true
+- id: fleet-availability-scope
+  selector: '[data-testid="fleet-availability-scope"]'
+  kind: display
+  optional: true
+- id: fleet-availability-guide
+  selector: '[data-testid="fleet-availability-guide"]'
+  kind: display
+  optional: true
+- id: fleet-availability-invalid
+  selector: '[data-testid="fleet-availability-invalid"]'
+  kind: display
+  optional: true
+- id: fleet-availability-declined
+  selector: '[data-testid="fleet-availability-declined"]'
+  kind: display
+  optional: true
+- id: fleet-availability-progress
+  selector: '[data-testid="fleet-availability-progress"]'
+  kind: display
+  optional: true
+- id: fleet-availability-result
+  selector: '[data-testid="fleet-availability-result"]'
+  kind: display
+  optional: true
 - id: fleet-device-list
   selector: '[data-testid="fleet-device-list"]'
   kind: interactive
@@ -25945,6 +26013,8 @@ R217–R220 `TC-AGENT-013`、`TC-AGENT-036` 分别登记私有快照替换、中
 R190–R193 `TC-AGENT-013` 关联实际驻留续租和更换登录的配套 CLI 用例。`TC-AGENT-050`、`TC-AGENT-051`、`TC-AGENT-061` 分别要求独立核对双受众、原审批期限和终端撤权。
 
 R815 的 TC-AGENT-035 R12 要求暂停归档来源的计划后首次读取即显示原限额、已付、预留与未知金额。
+
+R1396–R1400 的 TC-AGENT-310 覆盖个人设备日历逐日忙闲统计。本人选择原账户、固定 UTC 偏移下连续 1–7 天及每日时段，复核后同意一次，拒绝末日错配，验证 0.1.62 旧入口。签名 Mail 0.1.63、真实宿主重开、锁定和升级后历史未决写入另验。保留 TC-AGENT-146，不向 Worker、模型或外部披露。
 
 R1391–R1395 的 TC-AGENT-309 区分 Codex 匿名增量、原始响应及可结算证据，核对缺价、原始来源、回合和时间范围。真实导入、跨文件冲突及归属另验。
 

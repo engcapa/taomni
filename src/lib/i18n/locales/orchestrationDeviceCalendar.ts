@@ -1,4 +1,7 @@
+import { availabilityEN, availabilityZHCN } from "./orchestrationAvailability";
+
 export const deviceEN = {
+  ...availabilityEN,
   deviceTitle: "Device calendar",
   deviceCreate: "Create one appointment",
   deviceList: "Review appointments",
@@ -42,7 +45,7 @@ export const deviceEN = {
   deviceMissing: "The appointment is absent now. This does not establish what happened earlier. No change was retried.",
   deviceChanged: "The saved appointment differs. Review the current list before deciding what to do. No change was retried.",
   deviceUnknown: "The change could not be verified. Reopen this account to check the previous change or its current appointments before trying again. Check for duplicates or a full calendar.",
-  deviceUnavailable: "The review expired or could not be verified. Check the account, Mail 0.1.62, Vault and private local storage. Reopen this account to review again.",
+  deviceUnavailable: "The review expired or could not be verified. Check the account, Mail 0.1.62 or 0.1.63, Vault and private local storage. Reopen this account to review again.",
   deviceEmpty: "No local appointments in this account.",
   deviceTemporary: "All appointments, including past entries. This list expires within one minute.",
   deviceChoose: "Select an appointment to see its time",
@@ -53,6 +56,7 @@ export const deviceEN = {
 };
 
 export const deviceZHCN: typeof deviceEN = {
+  ...availabilityZHCN,
   deviceTitle: "本机日历",
   deviceCreate: "创建一条日程",
   deviceList: "复核本机日程",
@@ -96,7 +100,7 @@ export const deviceZHCN: typeof deviceEN = {
   deviceMissing: "当前未找到该日程，无法据此判断此前发生的操作。未重试更改。",
   deviceChanged: "保存的日程已有变化。请先复核当前列表，再决定后续操作。未重试更改。",
   deviceUnknown: "无法核实更改。再次操作前请重新打开此账户，先核对上次更改或当前日程，再检查是否重复或已达到容量上限。",
-  deviceUnavailable: "复核已过期或无法验证。请检查账户、Mail 0.1.62、保险库和私有本机存储，再重新打开此账户复核。",
+  deviceUnavailable: "复核已过期或无法验证。请检查账户、Mail 0.1.62 或 0.1.63、保险库和私有本机存储，再重新打开此账户复核。",
   deviceEmpty: "此账户暂无本机日程。",
   deviceTemporary: "含过去日程的全部条目。此列表将在一分钟内清除。",
   deviceChoose: "选择一条日程以查看时间",

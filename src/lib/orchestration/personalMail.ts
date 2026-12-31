@@ -60,9 +60,17 @@ export interface DeviceEvent {
 }
 export type DeviceInput = ({ mode: "create" } & DeviceEvent) | { mode: "recover" } | { mode: "list" };
 export type DeviceMode = DeviceInput["mode"] | "remove";
+export interface AvailabilityWindow {
+  firstDayMs: number;
+  days: number;
+  offsetMinutes: number;
+  fromMinute: number;
+  untilMinute: number;
+}
 export type DeviceRequest =
   | { type: "status"; accountRef: string }
-  | { type: "review"; accountRef: string; input: DeviceInput }
+  | { type: "review"; accountRef: string; input: DeviceInput | { mode: "availability"; window: AvailabilityWindow } }
+  | { type: "confirmAvailability"; review: string; confirmed: true; window: AvailabilityWindow }
   | { type: "reviewRemoval"; sourceReview: string; eventRef: string }
   | { type: "dismiss"; review: string }
   | { type: "confirm"; review: string; confirmed: true; mode: DeviceMode };
@@ -83,7 +91,9 @@ export type MailCommand =
 const issue = () => new Error("orch.error.personalMailUnavailable");
 export const localVersion = "0.1.61";
 export const deviceVersion = "0.1.62";
-export const supportsMail = (version: string) => version === localVersion || version === deviceVersion;
+export const availabilityVersion = "0.1.63";
+export const supportsDevice = (version?: string) => version === deviceVersion || version === availabilityVersion;
+export const supportsMail = (version: string) => version === localVersion || supportsDevice(version);
 const encoder = new TextEncoder();
 export function safePersonalLine(value: unknown, bytes: number): value is string {
   return typeof value === "string" && value.length > 0 && value.length <= bytes

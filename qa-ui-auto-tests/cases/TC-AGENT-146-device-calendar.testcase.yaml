@@ -660,7 +660,9 @@ verification:
   native:
   - check: Check the exact installed signed Mail host, account and one-use stream with a disposable private profile
     method: external
-    reason: Require the same source and signed Mail 0.1.62 package for signed_mail_upgrade_starts_the_installed_host_with_retained_migrated_data.
+    reason: Require the same source and signed Mail 0.1.63 package for signed_mail_upgrade_starts_the_installed_host_with_retained_migrated_data.
+      Retain the signed 0.1.62 appointment path separately, then verify its in-flight receipt still blocks device reads after upgrade.
+      Daily minutes require independent consent on 0.1.63 and are covered separately by TC-AGENT-310.
       Verify the real main-window handler, a migrated IMAP account with no CalDAV, creation, cancellation, fresh listing,
       explicit deletion and replay refusal. Verify the old 0.1.61 package still supports earlier reads and drafts without
       the new write. Require Vault lock and login changes, epoch, module replacement, detached windows, no Worker or plugin_invoke

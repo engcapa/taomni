@@ -63,6 +63,57 @@ async fn list(owner: &Arc<OrchestrationService>) -> (String, Value) {
     (context, result)
 }
 
+async fn totals(owner: &Arc<OrchestrationService>, start: i64, title: &str, expected: u64) {
+    use taomni_mail_api::local_calendar::availability::DAY;
+    let (context, key) = select(owner).await;
+    let window = json!({"firstDayMs":start.div_euclid(DAY)*DAY,"days":2,"offsetMinutes":0,"fromMinute":0,"untilMinute":1440});
+    let preview =
+        json!({"type":"review","accountRef":key,"input":{"mode":"availability","window":window}});
+    let first = request(owner, &context, preview.clone()).await.unwrap();
+    assert_eq!(first["action"], "calendar.list");
+    assert_eq!(
+        first["calendar"],
+        json!({"mode":"availability","window":window})
+    );
+    assert!(!first.to_string().contains(title));
+    request(
+        owner,
+        &context,
+        json!({"type":"dismiss","review":first["review"]}),
+    )
+    .await
+    .unwrap();
+    let fresh = request(owner, &context, preview).await.unwrap();
+    assert_ne!(fresh["review"], first["review"]);
+    let confirm = json!({"type":"confirmAvailability","window":window,"review":fresh["review"],"confirmed":true});
+    let received = request(owner, &context, confirm.clone()).await.unwrap();
+    assert_eq!(received["mode"], "availability");
+    assert_eq!(received["summary"]["window"], window);
+    assert!(!received.to_string().contains(title));
+    let rows = received["summary"]["rows"].as_array().unwrap();
+    assert_eq!(rows.len(), 2);
+    assert_eq!(
+        rows.iter()
+            .map(|row| row["busyMinutes"].as_u64().unwrap())
+            .sum::<u64>(),
+        expected
+    );
+    for row in rows {
+        assert_eq!(row.as_object().unwrap().len(), 3);
+        assert_eq!(
+            row["busyMinutes"].as_u64().unwrap() + row["freeMinutes"].as_u64().unwrap(),
+            1440
+        );
+    }
+    assert_eq!(
+        call(owner, &context, json!({"type":"check"}))
+            .await
+            .unwrap()["current"],
+        true
+    );
+    assert!(request(owner, &context, confirm).await.is_err());
+}
+
 pub(super) async fn exercise(owner: &Arc<OrchestrationService>, profile: &Path) {
     let path = profile.join("taomni.db");
     let db = rusqlite::Connection::open(&path).unwrap();
@@ -120,6 +171,7 @@ pub(super) async fn exercise(owner: &Arc<OrchestrationService>, profile: &Path) 
     assert!(!created.to_string().contains(title));
     assert!(device.is_file());
     assert!(request(owner, &context, save).await.is_err());
+    totals(owner, start, title, 30).await;
     // Reopen the same host-owned storage with a different personal session.
     let (context, page) = list(owner).await;
     let rows = page["rows"].as_array().unwrap();
@@ -145,6 +197,7 @@ pub(super) async fn exercise(owner: &Arc<OrchestrationService>, profile: &Path) 
     let deleted = request(owner, &context, remove.clone()).await.unwrap();
     assert_eq!(deleted["status"], "removed");
     assert!(request(owner, &context, remove).await.is_err());
+    totals(owner, start, title, 0).await;
     let (context, empty) = list(owner).await;
     assert_eq!(empty["rows"], json!([]));
     call(owner, &context, json!({"type":"clear"}))

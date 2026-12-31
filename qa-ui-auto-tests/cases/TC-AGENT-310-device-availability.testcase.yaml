@@ -1,0 +1,765 @@
+id: TC-AGENT-310
+title: Review daily busy and free minutes privately in the device calendar
+description: A disposable browser profile models Mail 0.1.63 and 0.1.62 without a mailbox, external call or worker. Real
+  aggregation, signed host behavior, lifetime and disk evidence require separate native checks.
+modes:
+- browser
+covers:
+- F-WS-6
+fixtures:
+- reset_db
+tags:
+- p0
+- agents
+- regression
+timeout_sec: 280
+steps:
+- open: ${cfg.app.base_url}/?fleetFixture=personal-mail&deviceCalendar=1&availability=sample
+- wait_for: '[data-testid="welcome-panel"]'
+- click: '[data-testid="language-switcher"]'
+- click: '[data-testid="language-option-en"]'
+- vault_setup_from_settings: qa-agent-310
+- wait_for: '[data-testid="home-open-agents"]'
+- click: '[data-testid="home-open-agents"]'
+- wait_for: '[data-testid="fleet-personal-open"]'
+- click: '[data-testid="fleet-personal-open"]'
+- wait_for: '[data-testid="fleet-personal-account"]'
+- assert_not_visible: '[data-testid="fleet-personal-device"]'
+- select_option:
+    selector: '[data-testid="fleet-personal-account"]'
+    label: Local sample
+- click: '[data-testid="fleet-personal-device"]'
+- wait_for: '[data-testid="fleet-device-modal"]'
+- wait_for: '[data-testid="fleet-device-list"]'
+- assert_text:
+    selector: '[data-testid="fleet-device-account"]'
+    contains: 0.1.63
+- assert_text:
+    selector: '[data-testid="fleet-device-scope"]'
+    contains: No CalDAV sync
+- wait_for: '[data-testid="fleet-availability-open"]:enabled'
+- assert_not_visible: '[data-testid="fleet-availability-result"]'
+- assert_not_visible: '[data-testid="fleet-availability-upgrade"]'
+- click: '[data-testid="fleet-availability-open"]'
+- assert_focus_on: '[data-testid="fleet-availability-date"]'
+- assert_text:
+    selector: '[data-testid="fleet-availability-scope"]'
+    contains: without titles, individual times or event counts
+- assert_text:
+    selector: '[data-testid="fleet-availability-scope"]'
+    contains: Nothing is sent to workers
+- assert_text:
+    selector: '[data-testid="fleet-availability-guide"]'
+    contains: daylight saving
+- click: '[data-testid="fleet-availability-back"]'
+- assert_focus_on: '[data-testid="fleet-device-list"]'
+- assert_not_visible: '[data-testid="fleet-availability-result"]'
+- assert_no_runtime_errors: null
+- click: '[data-testid="fleet-availability-open"]'
+- fill:
+    selector: '[data-testid="fleet-availability-date"]'
+    value: '2031-02-29'
+- click: '[data-testid="fleet-availability-review"]'
+- assert_text:
+    selector: '[data-testid="fleet-availability-invalid"]'
+    contains: Enter a valid date
+- assert_attribute:
+    selector: '[data-testid="fleet-availability-date"]'
+    name: aria-invalid
+    equals: 'true'
+- assert_focus_on: '[data-testid="fleet-availability-date"]'
+- assert_not_visible: '[data-testid="confirm-dialog-message"]'
+- fill:
+    selector: '[data-testid="fleet-availability-offset"]'
+    value: -00:00
+- click: '[data-testid="fleet-availability-review"]'
+- assert_text:
+    selector: '[data-testid="fleet-availability-invalid"]'
+    contains: Use a quarter-hour offset
+- assert_attribute:
+    selector: '[data-testid="fleet-availability-offset"]'
+    name: aria-invalid
+    equals: 'true'
+- assert_focus_on: '[data-testid="fleet-availability-offset"]'
+- assert_not_visible: '[data-testid="confirm-dialog-message"]'
+- fill:
+    selector: '[data-testid="fleet-availability-offset"]'
+    value: +05:45
+- click: '[data-testid="fleet-availability-today"]'
+- assert_focus_on: '[data-testid="fleet-availability-date"]'
+- assert_not_visible: '[data-testid="fleet-availability-invalid"]'
+- select_option:
+    selector: '[data-testid="fleet-availability-days"]'
+    value: '3'
+- fill:
+    selector: '[data-testid="fleet-availability-from"]'
+    value: '24:00'
+- click: '[data-testid="fleet-availability-review"]'
+- assert_text:
+    selector: '[data-testid="fleet-availability-invalid"]'
+    contains: between 00:00 and 23:59
+- assert_attribute:
+    selector: '[data-testid="fleet-availability-from"]'
+    name: aria-invalid
+    equals: 'true'
+- assert_focus_on: '[data-testid="fleet-availability-from"]'
+- assert_not_visible: '[data-testid="confirm-dialog-message"]'
+- fill:
+    selector: '[data-testid="fleet-availability-from"]'
+    value: 08:00
+- fill:
+    selector: '[data-testid="fleet-availability-until"]'
+    value: 08:00
+- click: '[data-testid="fleet-availability-review"]'
+- assert_text:
+    selector: '[data-testid="fleet-availability-invalid"]'
+    contains: later time on the same day
+- assert_attribute:
+    selector: '[data-testid="fleet-availability-until"]'
+    name: aria-invalid
+    equals: 'true'
+- assert_focus_on: '[data-testid="fleet-availability-until"]'
+- assert_not_visible: '[data-testid="confirm-dialog-message"]'
+- fill:
+    selector: '[data-testid="fleet-availability-until"]'
+    value: '17:00'
+- assert_not_visible: '[data-testid="fleet-availability-invalid"]'
+- assert_no_runtime_errors: null
+- press:
+    selector: '[data-testid="fleet-availability-until"]'
+    key: Enter
+- wait_for: '[data-testid="confirm-dialog-message"]'
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: Local sample
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: Mail 0.1.63
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: 08:00
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: '17:00'
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: UTC+05:45
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: Overlapping appointments count once
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: without titles
+- assert_focus_on: '[data-testid="confirm-dialog-cancel"]'
+- assert_disabled: '[data-testid="fleet-availability-from"]'
+- click: '[data-testid="confirm-dialog-cancel"]'
+- assert_text:
+    selector: '[data-testid="fleet-availability-declined"]'
+    contains: No minutes were read
+- assert_focus_on: '[data-testid="fleet-availability-review"]'
+- assert_not_visible: '[data-testid="fleet-availability-result"]'
+- assert_not_visible: '[data-testid="fleet-availability-progress"]'
+- assert_no_runtime_errors: null
+- fill:
+    selector: '[data-testid="fleet-availability-from"]'
+    value: 09:00
+- click: '[data-testid="fleet-availability-review"]'
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: 09:00
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: UTC+05:45
+- assert_text:
+    selector: '[data-testid="confirm-dialog-confirm"]'
+    contains: Check minutes once
+- click: '[data-testid="confirm-dialog-confirm"]'
+- wait_for: '[data-testid="fleet-availability-result"]'
+- assert_text:
+    selector: '[data-testid="fleet-availability-result"]'
+    contains: Daily minutes
+- assert_text:
+    selector: '[data-testid="fleet-availability-result"]'
+    contains: UTC+05:45
+- assert_text:
+    selector: '[data-testid="fleet-availability-result"]'
+    contains: 90 busy · 390 free
+- assert_text:
+    selector: '[data-testid="fleet-availability-result"]'
+    contains: 0 busy · 480 free
+- assert_text:
+    selector: '[data-testid="fleet-availability-result"]'
+    contains: 15 busy · 465 free
+- assert_text:
+    selector: '[data-testid="fleet-availability-result"]'
+    contains: split across the day
+- assert_attribute:
+    selector: '[data-testid="fleet-availability-result"]'
+    name: aria-live
+    equals: polite
+- assert_not_visible: '[data-testid="fleet-availability-review"]'
+- assert_not_visible: '[data-testid="fleet-device-choice"]'
+- assert_not_visible: '[data-testid="fleet-device-remove"]'
+- click: '[data-testid="fleet-availability-again"]'
+- wait_for: '[data-testid="fleet-personal-account"]'
+- assert_not_visible: '[data-testid="fleet-availability-result"]'
+- assert_not_visible: '[data-testid="fleet-personal-device"]'
+- click: '[data-testid="fleet-personal-close"]'
+- assert_no_runtime_errors: null
+- open: ${cfg.app.base_url}/?fleetFixture=personal-mail&deviceCalendar=1&availability=drift
+- wait_for: '[data-testid="welcome-panel"]'
+- vault_first_run: qa-agent-310
+- wait_for: '[data-testid="home-open-agents"]'
+- click: '[data-testid="home-open-agents"]'
+- wait_for: '[data-testid="fleet-personal-open"]'
+- click: '[data-testid="fleet-personal-open"]'
+- wait_for: '[data-testid="fleet-personal-account"]'
+- assert_not_visible: '[data-testid="fleet-personal-device"]'
+- select_option:
+    selector: '[data-testid="fleet-personal-account"]'
+    label: Local sample
+- click: '[data-testid="fleet-personal-device"]'
+- wait_for: '[data-testid="fleet-device-modal"]'
+- wait_for: '[data-testid="fleet-device-list"]'
+- assert_text:
+    selector: '[data-testid="fleet-device-account"]'
+    contains: 0.1.63
+- assert_text:
+    selector: '[data-testid="fleet-device-scope"]'
+    contains: No CalDAV sync
+- click: '[data-testid="fleet-availability-open"]'
+- select_option:
+    selector: '[data-testid="fleet-availability-days"]'
+    value: '3'
+- click: '[data-testid="fleet-availability-review"]'
+- wait_for: '[data-testid="confirm-dialog-message"]'
+- click: '[data-testid="confirm-dialog-confirm"]'
+- assert_text:
+    selector: '[data-testid="fleet-device-result"]'
+    contains: No verified totals are available
+- assert_not_visible: '[data-testid="fleet-availability-result"]'
+- assert_not_visible: '[data-testid="fleet-availability-review"]'
+- assert_not_visible: '[data-testid="fleet-device-choice"]'
+- click: '[data-testid="fleet-device-again"]'
+- wait_for: '[data-testid="fleet-personal-account"]'
+- assert_not_visible: '[data-testid="fleet-availability-result"]'
+- click: '[data-testid="fleet-personal-close"]'
+- assert_no_runtime_errors: null
+- open: ${cfg.app.base_url}/?fleetFixture=personal-mail&deviceCalendar=1
+- wait_for: '[data-testid="welcome-panel"]'
+- vault_first_run: qa-agent-310
+- wait_for: '[data-testid="home-open-agents"]'
+- click: '[data-testid="home-open-agents"]'
+- wait_for: '[data-testid="fleet-personal-open"]'
+- click: '[data-testid="fleet-personal-open"]'
+- wait_for: '[data-testid="fleet-personal-account"]'
+- assert_not_visible: '[data-testid="fleet-personal-device"]'
+- select_option:
+    selector: '[data-testid="fleet-personal-account"]'
+    label: Local sample
+- click: '[data-testid="fleet-personal-device"]'
+- wait_for: '[data-testid="fleet-device-modal"]'
+- wait_for: '[data-testid="fleet-device-list"]'
+- assert_text:
+    selector: '[data-testid="fleet-device-account"]'
+    contains: 0.1.62
+- assert_text:
+    selector: '[data-testid="fleet-device-scope"]'
+    contains: No CalDAV sync
+- assert_not_visible: '[data-testid="fleet-availability-open"]'
+- assert_text:
+    selector: '[data-testid="fleet-availability-upgrade"]'
+    contains: Mail 0.1.63
+- wait_for: '[data-testid="fleet-device-new"]'
+- click: '[data-testid="fleet-device-close"]'
+- assert_not_visible: '[data-testid="fleet-device-modal"]'
+- assert_focus_on: '[data-testid="fleet-personal-open"]'
+- assert_no_runtime_errors: null
+ui_standard:
+- UI-A11Y-01
+- UI-A11Y-02
+- UI-A11Y-03
+- UI-BTN-01
+- UI-BTN-04
+- UI-DLG-01
+- UI-DLG-04
+- UI-DLG-05
+- UI-DLG-06
+- UI-DLG-07
+- UI-DLG-09
+- UI-DLG-10
+- UI-FND-07
+- UI-FOC-02
+- UI-I18N-01
+- UI-I18N-03
+- UI-INP-01
+- UI-INP-02
+- UI-INP-06
+- UI-INP-07
+- UI-KEY-01
+- UI-PLAT-02
+- UI-SEL-01
+verification:
+  review: reviewed
+  requirements:
+  - id: R1
+    requirement: Initialize the Vault through Settings, then select a device-only account in the main window with no CalDAV.
+    ui_standard:
+    - UI-BTN-01
+    - UI-DLG-01
+    - UI-DLG-04
+    - UI-DLG-06
+    - UI-SEL-01
+    - UI-I18N-01
+    - UI-A11Y-01
+    - UI-A11Y-02
+    actions:
+    - 1
+    - 3
+    - 4
+    - 5
+    - 7
+    - 9
+    - 12
+    - 13
+    - 21
+    - 26
+    checkpoints:
+    - step: 2
+      expectation: The disposable profile opened Home.
+    - step: 6
+      expectation: Home is available after Vault setup.
+    - step: 8
+      expectation: The personal picker is available to its original owner.
+    - step: 10
+      expectation: The account picker loaded.
+    - step: 11
+      expectation: No account is assumed.
+    - step: 14
+      expectation: The device calendar is in the owning window.
+    - step: 15
+      expectation: The original appointment list remains available.
+    - step: 16
+      expectation: The signed-version requirement is represented in the browser fixture.
+    - step: 17
+      expectation: The separate device-only scope is explicit.
+    - step: 18
+      expectation: Only this version exposes a separate availability review.
+    - step: 19
+      expectation: The result surface is absent.
+    - step: 20
+      expectation: The upgrade surface is absent.
+    - step: 22
+      expectation: Keyboard focus is on the date action.
+    - step: 23
+      expectation: Only totals are offered.
+    - step: 24
+      expectation: This is a personal read.
+    - step: 25
+      expectation: The user can see the fixed-offset limitation before proceeding.
+    - step: 27
+      expectation: Returning without a decision restores the normal calendar.
+    - step: 28
+      expectation: The result surface is absent.
+    - step: 29
+      expectation: No unhandled renderer errors occurred.
+    results:
+    - 2
+    - 6
+    - 8
+    - 10
+    - 11
+    - 14
+    - 15
+    - 16
+    - 17
+    - 18
+    - 19
+    - 20
+    - 22
+    - 23
+    - 24
+    - 25
+    - 27
+    - 28
+    - 29
+  - id: R2
+    requirement: Enter exact dates, a fixed offset and a strictly increasing daily interval. Invalid fields keep focus.
+    ui_standard:
+    - UI-INP-01
+    - UI-INP-02
+    - UI-INP-06
+    - UI-INP-07
+    - UI-BTN-04
+    - UI-DLG-09
+    - UI-FOC-02
+    - UI-A11Y-03
+    actions:
+    - 30
+    - 31
+    - 32
+    - 37
+    - 38
+    - 43
+    - 44
+    - 47
+    - 48
+    - 49
+    - 54
+    - 55
+    - 56
+    - 61
+    checkpoints:
+    - step: 33
+      expectation: The attempted time range has an actionable error.
+    - step: 34
+      expectation: The failed field exposes its invalid state.
+    - step: 35
+      expectation: Keyboard focus is on the date action.
+    - step: 36
+      expectation: An invalid window cannot ask for consent.
+    - step: 39
+      expectation: The attempted time range has an actionable error.
+    - step: 40
+      expectation: The failed field exposes its invalid state.
+    - step: 41
+      expectation: Keyboard focus is on the offset action.
+    - step: 42
+      expectation: An invalid window cannot ask for consent.
+    - step: 45
+      expectation: Keyboard focus is on the date action.
+    - step: 46
+      expectation: The invalid surface is absent.
+    - step: 50
+      expectation: The attempted time range has an actionable error.
+    - step: 51
+      expectation: The failed field exposes its invalid state.
+    - step: 52
+      expectation: Keyboard focus is on the from action.
+    - step: 53
+      expectation: An invalid window cannot ask for consent.
+    - step: 57
+      expectation: The attempted time range has an actionable error.
+    - step: 58
+      expectation: The failed field exposes its invalid state.
+    - step: 59
+      expectation: Keyboard focus is on the until action.
+    - step: 60
+      expectation: An invalid window cannot ask for consent.
+    - step: 62
+      expectation: The invalid surface is absent.
+    - step: 63
+      expectation: No unhandled renderer errors occurred.
+    results:
+    - 33
+    - 34
+    - 35
+    - 36
+    - 39
+    - 40
+    - 41
+    - 42
+    - 45
+    - 46
+    - 50
+    - 51
+    - 52
+    - 53
+    - 57
+    - 58
+    - 59
+    - 60
+    - 62
+    - 63
+  - id: R3
+    requirement: Use Enter only for review. Inspect the exact original account, dates, offset and disclosure and cancel
+      without reading.
+    ui_standard:
+    - UI-DLG-05
+    - UI-DLG-06
+    - UI-DLG-07
+    - UI-DLG-09
+    - UI-DLG-10
+    - UI-KEY-01
+    - UI-INP-07
+    - UI-FOC-02
+    - UI-PLAT-02
+    actions:
+    - 64
+    - 75
+    checkpoints:
+    - step: 65
+      expectation: One window-local confirmation appears.
+    - step: 66
+      expectation: The confirmation includes Local sample.
+    - step: 67
+      expectation: The confirmation includes Mail 0.1.63.
+    - step: 68
+      expectation: The confirmation includes 08:00.
+    - step: 69
+      expectation: The confirmation includes 17:00.
+    - step: 70
+      expectation: The confirmation includes UTC+05:45.
+    - step: 71
+      expectation: The confirmation includes Overlapping appointments count once.
+    - step: 72
+      expectation: The confirmation includes without titles.
+    - step: 73
+      expectation: Decline is the safe initial choice.
+    - step: 74
+      expectation: The original window is frozen during review.
+    - step: 76
+      expectation: Declining reveals nothing and permits an edit.
+    - step: 77
+      expectation: Keyboard focus is on the review action.
+    - step: 78
+      expectation: The result surface is absent.
+    - step: 79
+      expectation: The progress surface is absent.
+    - step: 80
+      expectation: No unhandled renderer errors occurred.
+    results:
+    - 65
+    - 66
+    - 67
+    - 68
+    - 69
+    - 70
+    - 71
+    - 72
+    - 73
+    - 74
+    - 76
+    - 77
+    - 78
+    - 79
+    - 80
+  - id: R4
+    requirement: Approve only a fresh edited window and check ordered minute totals. Reselect the account to withdraw
+      the display.
+    ui_standard:
+    - UI-FND-07
+    - UI-DLG-09
+    - UI-FOC-02
+    - UI-A11Y-02
+    - UI-A11Y-03
+    - UI-I18N-03
+    - UI-BTN-01
+    actions:
+    - 81
+    - 82
+    - 86
+    - 98
+    - 102
+    checkpoints:
+    - step: 83
+      expectation: The new decision uses the edited daily start.
+    - step: 84
+      expectation: The selected offset remains bound.
+    - step: 85
+      expectation: The action is limited to one read.
+    - step: 87
+      expectation: A complete summary appears.
+    - step: 88
+      expectation: The result includes Daily minutes.
+    - step: 89
+      expectation: The result includes UTC+05:45.
+    - step: 90
+      expectation: The result includes 90 busy · 390 free.
+    - step: 91
+      expectation: The result includes 0 busy · 480 free.
+    - step: 92
+      expectation: The result includes 15 busy · 465 free.
+    - step: 93
+      expectation: The result includes split across the day.
+    - step: 94
+      expectation: The complete group is announced together.
+    - step: 95
+      expectation: The review surface is absent.
+    - step: 96
+      expectation: Appointment identifiers and names are not offered.
+    - step: 97
+      expectation: There is no deletion token.
+    - step: 99
+      expectation: Another query requires a new account choice.
+    - step: 100
+      expectation: The result surface is absent.
+    - step: 101
+      expectation: The old account is not preselected.
+    - step: 103
+      expectation: No unhandled renderer errors occurred.
+    results:
+    - 83
+    - 84
+    - 85
+    - 87
+    - 88
+    - 89
+    - 90
+    - 91
+    - 92
+    - 93
+    - 94
+    - 95
+    - 96
+    - 97
+    - 99
+    - 100
+    - 101
+    - 103
+  - id: R5
+    requirement: Reject a report with a malformed final day. Never convert uncertainty into an empty calendar or partial
+      totals.
+    ui_standard:
+    - UI-DLG-09
+    - UI-A11Y-03
+    - UI-FOC-02
+    - UI-BTN-01
+    actions:
+    - 104
+    - 106
+    - 108
+    - 110
+    - 113
+    - 114
+    - 119
+    - 120
+    - 121
+    - 123
+    - 128
+    - 131
+    checkpoints:
+    - step: 105
+      expectation: The disposable profile opened Home.
+    - step: 107
+      expectation: Home is available after Vault setup.
+    - step: 109
+      expectation: The personal picker is available to its original owner.
+    - step: 111
+      expectation: The account picker loaded.
+    - step: 112
+      expectation: No account is assumed.
+    - step: 115
+      expectation: The device calendar is in the owning window.
+    - step: 116
+      expectation: The original appointment list remains available.
+    - step: 117
+      expectation: The signed-version requirement is represented in the browser fixture.
+    - step: 118
+      expectation: The separate device-only scope is explicit.
+    - step: 122
+      expectation: The new account and window require consent.
+    - step: 124
+      expectation: A changed reply is explicitly unavailable.
+    - step: 125
+      expectation: The result surface is absent.
+    - step: 126
+      expectation: The review surface is absent.
+    - step: 127
+      expectation: A failed summary cannot fall back to reading appointments.
+    - step: 129
+      expectation: Retry requires a fresh personal decision.
+    - step: 130
+      expectation: The result surface is absent.
+    - step: 132
+      expectation: No unhandled renderer errors occurred.
+    results:
+    - 105
+    - 107
+    - 109
+    - 111
+    - 112
+    - 115
+    - 116
+    - 117
+    - 118
+    - 122
+    - 124
+    - 125
+    - 126
+    - 127
+    - 129
+    - 130
+    - 132
+  - id: R6
+    requirement: Check the compatibility boundary. Older Mail still supports appointments, with no silent list fallback
+      for summaries.
+    ui_standard:
+    - UI-DLG-01
+    - UI-DLG-07
+    - UI-BTN-01
+    - UI-I18N-01
+    - UI-FOC-02
+    actions:
+    - 133
+    - 135
+    - 137
+    - 139
+    - 142
+    - 143
+    - 151
+    checkpoints:
+    - step: 134
+      expectation: The disposable profile opened Home.
+    - step: 136
+      expectation: Home is available after Vault setup.
+    - step: 138
+      expectation: The personal picker is available to its original owner.
+    - step: 140
+      expectation: The account picker loaded.
+    - step: 141
+      expectation: No account is assumed.
+    - step: 144
+      expectation: The device calendar is in the owning window.
+    - step: 145
+      expectation: The original appointment list remains available.
+    - step: 146
+      expectation: The signed-version requirement is represented in the browser fixture.
+    - step: 147
+      expectation: The separate device-only scope is explicit.
+    - step: 148
+      expectation: The open surface is absent.
+    - step: 149
+      expectation: The user is told which signed version is required.
+    - step: 150
+      expectation: The existing editor remains reachable.
+    - step: 152
+      expectation: The device session and any numbers are gone.
+    - step: 153
+      expectation: Focus returns to the personal opener.
+    - step: 154
+      expectation: No unhandled renderer errors occurred.
+    results:
+    - 134
+    - 136
+    - 138
+    - 140
+    - 141
+    - 144
+    - 145
+    - 146
+    - 147
+    - 148
+    - 149
+    - 150
+    - 152
+    - 153
+    - 154
+  visual:
+  - check: Check both calendar modes, inline errors, fixed offset, day labels and minute totals
+    method: manual
+    reason: Inspect English and Chinese, narrow and wide windows, both themes and font-size endpoints. Check labels, wrapping,
+      visible focus, constrained height, contrast, input errors, busy and disabled states and expiry.
+  native:
+  - check: Verify a signed Mail host, private device store, locks and original main-window authorization
+    method: external
+    reason: Use isolated Linux, macOS and Windows profiles. Verify Mail 0.1.62 compatibility and pending writes across
+      an upgrade to 0.1.63. Check a real host transaction with overlapping, adjoining and midnight-crossing appointments.
+      Deny missing storage, sub-minute times, unknown files and signed identity changes. Check expiry, account and subscription
+      replacement, lost receipts, cancellation, lock and restart without reusing consent. Inspect sanitized logs only.
+      Require no titles, identifiers, worker traffic, CalDAV, network, invitations or data changes.
+  - check: Verify OS keyboard delivery and original window ownership
+    method: external
+    reason: Verify Tab and Shift+Tab, single-line Enter, Space, Escape, IME composition and focus return. Include macOS
+      AppKit menu and window control checks on both architectures. Confirm the dialog stays local and no duplicate dispatch,
+      menu accelerator or terminal shortcut fires.

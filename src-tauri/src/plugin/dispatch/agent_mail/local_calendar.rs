@@ -10,7 +10,7 @@ use std::{
     time::{Instant, SystemTime, UNIX_EPOCH},
 };
 use taomni_mail_api::local_calendar::{
-    Action, MAX_FRAME, METHOD, Outcome, Reply, Request, VERSION,
+    Action, MAX_FRAME, METHOD, Outcome, Reply, Request, supports,
 };
 use taomni_plugin_services::OperationKind;
 use tokio_util::sync::CancellationToken;
@@ -24,7 +24,7 @@ fn payload(
     let allowed = match request.action {
         Action::Create { .. } | Action::Remove { .. } => permit == OperationKind::WriteData,
         Action::Get { .. } => matches!(permit, OperationKind::ReadData | OperationKind::WriteData),
-        Action::List {} => permit == OperationKind::ReadData,
+        Action::List {} | Action::Availability { .. } => permit == OperationKind::ReadData,
     };
     if !allowed || !request.current(now) {
         return Err(unavailable());
@@ -49,8 +49,10 @@ impl Reader {
         stop: &CancellationToken,
         authorized: impl Fn() -> bool,
     ) -> Result<Outcome, PluginError> {
-        if self.manifest.version != VERSION
-            || !self.manifest.commands.contains(METHOD)
+        if !supports(
+            &self.manifest.version,
+            matches!(&action, Action::Availability { .. }),
+        ) || !self.manifest.commands.contains(METHOD)
             || !authorized()
             || stop.is_cancelled()
         {
@@ -96,7 +98,10 @@ impl Reader {
         permit.check_current().map_err(|_| cancelled())?;
         self.verify(registry)?;
         let reply: Reply = serde_json::from_value(value).map_err(|_| unavailable())?;
-        if reply.account_id != account {
+        if reply.account_id != account
+            || matches!(request.action, Action::Availability { .. })
+                != matches!(reply.result, Outcome::Availability { .. })
+        {
             return Err(unavailable());
         }
         Ok(reply.result)
@@ -107,6 +112,36 @@ impl Reader {
 mod tests {
     use super::*;
     use taomni_mail_api::local_calendar::{Event, MINUTE};
+    #[test]
+    fn r1396_device_statistics_never_accept_a_write_permit_or_add_unapproved_fields() {
+        use taomni_mail_api::local_calendar::availability::{DAY, Window};
+        let now = 21000 * DAY;
+        let request = Request {
+            account_id: "fixture".into(),
+            expires_at_ms: now + 12_000,
+            action: Action::Availability {
+                window: Window {
+                    first_day_ms: now,
+                    days: 2,
+                    from_minute: 0,
+                    until_minute: 1440,
+                    offset_minutes: 0,
+                },
+            },
+        };
+        for kind in [OperationKind::WriteData, OperationKind::ResetStore] {
+            assert!(payload(&request, kind, now).is_err());
+        }
+        assert!(payload(&request, OperationKind::ReadData, now + 12_000).is_err());
+        let bytes = payload(&request, OperationKind::ReadData, now).unwrap();
+        let value: serde_json::Value = serde_json::from_slice(&bytes).unwrap();
+        assert_eq!(
+            value,
+            json!({"accountId":"fixture","expiresAtMs":now+12_000,"action":{
+                "kind":"availability","window":{"firstDayMs":now,"days":2,"offsetMinutes":0,"fromMinute":0,"untilMinute":1440}
+            }})
+        );
+    }
     #[test]
     fn r576_stream_uses_its_own_deadline_and_exact_read_or_write_permit() {
         let now = 1_800_000_000_000;

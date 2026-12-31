@@ -64,6 +64,7 @@ pub(super) enum Phase {
     Review(Arc<Catalog>, Arc<Plan>),
     Running,
     Device(Arc<Catalog>, Arc<super::device::Book>),
+    AvailabilityResult(Arc<Catalog>, Arc<Plan>),
     TextSelection(Arc<Catalog>, Arc<super::message::text::List>),
     AttachmentSelection(Arc<Catalog>, Arc<super::message::attachments::List>),
     AttachmentResult(Arc<Catalog>, Arc<Plan>),

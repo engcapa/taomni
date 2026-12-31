@@ -30,7 +30,8 @@ export function personalFixture(args: Record<string, unknown>, owner: { generati
   }
   const name = "Local sample";
   const local = new URLSearchParams(location.search).get("deviceCalendar") === "1";
-  const version = local ? "0.1.62" : "0.1.61";
+  const sample = new URLSearchParams(location.search).get("availability");
+  const version = local ? (sample ? "0.1.63" : "0.1.62") : "0.1.61";
   const current = sessions.get(owner);
   if (command.type === "clear") {
     if (current?.context === context) sessions.delete(owner);
@@ -44,6 +45,7 @@ export function personalFixture(args: Record<string, unknown>, owner: { generati
   }
   if (!current || context !== current.context || current.expiresAtMs <= Date.now()) throw new Error("Expired");
   if (command.type === "check") {
+    if (current.device && current.spent && sample === "lost") throw new Error("Unavailable");
     if (current.attachments && (current.attachments.offer.expiresAtMs <= Date.now()
       || (current.attachments.used && new URLSearchParams(location.search).get("attachmentInfo") === "lost"))) {
       throw new Error("Unavailable");

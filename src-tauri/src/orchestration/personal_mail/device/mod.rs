@@ -6,10 +6,11 @@ use journal::{Effect, Pending, Status};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use std::sync::Arc;
-use taomni_mail_api::local_calendar::{Action as Rpc, Event};
+use taomni_mail_api::local_calendar::{Action as Rpc, Event, availability::Window};
 use taomni_plugin_services::OperationKind;
 use uuid::Uuid;
 
+mod availability;
 mod evidence;
 mod journal;
 #[cfg(test)]
@@ -36,6 +37,11 @@ pub(super) enum Command {
     },
     Dismiss {
         review: String,
+    },
+    ConfirmAvailability {
+        review: String,
+        window: Window,
+        confirmed: bool,
     },
     Confirm {
         review: String,
@@ -64,6 +70,7 @@ impl Command {
 pub(super) enum Mode {
     Create,
     List,
+    Availability,
     Remove,
     Recover,
 }
@@ -83,6 +90,9 @@ pub(super) enum Input {
         offset_minutes: i16,
     },
     List {},
+    Availability {
+        window: Window,
+    },
     Recover {},
 }
 
@@ -99,6 +109,7 @@ pub(super) struct Book {
 
 pub(super) enum Decision {
     List,
+    Availability(Window),
     Create(Event),
     Remove { source: Arc<Book>, choice: Choice },
     Recover(Pending),
@@ -129,6 +140,9 @@ impl Decision {
                 Ok(Self::Create(event))
             }
             (Input::List {}, None) => Ok(Self::List),
+            (Input::Availability { window }, None) if window.current(now) => {
+                Ok(Self::Availability(window))
+            }
             (Input::Recover {}, Some(item)) => Ok(Self::Recover(item)),
             _ => Err(denied()),
         }
@@ -136,6 +150,7 @@ impl Decision {
     fn mode(&self) -> Mode {
         match self {
             Self::List => Mode::List,
+            Self::Availability(_) => Mode::Availability,
             Self::Create(_) => Mode::Create,
             Self::Remove { .. } => Mode::Remove,
             Self::Recover(_) => Mode::Recover,
@@ -144,6 +159,7 @@ impl Decision {
     pub fn action(&self) -> Action {
         match self {
             Self::List | Self::Recover(_) => Action::DeviceList,
+            Self::Availability(_) => Action::DeviceAvailability,
             Self::Create(_) => Action::DeviceCreate,
             Self::Remove { .. } => Action::DeviceRemove,
         }
@@ -158,6 +174,7 @@ impl Decision {
         let mut view = json!({"mode":self.mode()});
         match self {
             Self::List => {}
+            Self::Availability(window) => view["window"] = json!(window),
             Self::Create(event) => view["event"] = evidence::visible(event),
             Self::Remove { source, choice } => {
                 view["sourceReview"] = json!(source.plan.review);
@@ -245,7 +262,12 @@ impl Access<'_> {
                 review,
                 mode,
                 confirmed,
-            } => self.confirm_calendar(&review, mode, confirmed),
+            } => self.confirm_calendar(&review, mode, confirmed, None),
+            Command::ConfirmAvailability {
+                review,
+                window,
+                confirmed,
+            } => self.confirm_calendar(&review, Mode::Availability, confirmed, Some(window)),
         }
     }
 
@@ -279,7 +301,13 @@ impl Access<'_> {
         Ok((catalog, item))
     }
 
-    fn confirm_calendar(&self, review: &str, mode: Mode, confirmed: bool) -> Result<Value> {
+    fn confirm_calendar(
+        &self,
+        review: &str,
+        mode: Mode,
+        confirmed: bool,
+        expected: Option<Window>,
+    ) -> Result<Value> {
         let _serial = self
             .owner
             .personal_mail
@@ -290,7 +318,7 @@ impl Access<'_> {
         let Intent::Device(decision) = &plan.intent else {
             return Err(denied());
         };
-        if decision.mode() != mode
+        if !availability::matches(decision, mode, expected, now_ms())
             || decision.action() != plan.permission.action
             || matches!(mode, Mode::Create | Mode::Remove)
                 != (self.permit.kind() == OperationKind::WriteData)
@@ -332,6 +360,19 @@ impl Access<'_> {
             "review":review,"accountRef":plan.account_ref,"action":decision.action().name(),
             "expiresAtMs":plan.permission.grant.expires_at_ms,"mode":mode
         });
+        if let Decision::Availability(window) = decision {
+            let summary = availability::read(*window, current.as_ref(), call)?;
+            admitted.authorized()?;
+            value["summary"] = json!(summary);
+            return self.release(&catalog, Some(&plan.reader), |phase| {
+                plan.check_time()?;
+                if !matches!(phase, Phase::Running) || !window.current(now_ms()) {
+                    return Err(denied());
+                }
+                *phase = Phase::AvailabilityResult(catalog.clone(), plan.clone());
+                Ok(value)
+            });
+        }
         if matches!(decision, Decision::List) {
             if current.is_some() {
                 return Err(denied());

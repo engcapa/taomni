@@ -2,6 +2,7 @@
 // accounts, run a Mail host or send an invitation.
 import type { CalendarEffect, CalendarEntry, DeviceList, DeviceOffer } from "../../lib/orchestration/deviceCalendar";
 import type { DeviceEvent, DeviceRequest } from "../../lib/orchestration/personalMail";
+import { sameWindow, validWindow, type AvailabilityOffer } from "../../lib/orchestration/deviceAvailability";
 
 interface Session {
   context: string;
@@ -16,6 +17,7 @@ interface Device {
   lost?: boolean;
 }
 interface Choice {
+  totals?: AvailabilityOffer;
   offer?: DeviceOffer;
   book?: DeviceList;
 }
@@ -41,9 +43,37 @@ export function deviceFixture(owner: object, session: Session, request: DeviceRe
   const state: Choice = active.get(session) ?? {};
   active.set(session, state);
   const { context, accountRef, version } = session;
-  if (version !== "0.1.62" || session.spent || session.expiresAtMs <= Date.now()) throw denied();
+  if ((version !== "0.1.62" && version !== "0.1.63") || session.spent || session.expiresAtMs <= Date.now()) throw denied();
   const expiresAtMs = Math.min(Date.now() + 60000, session.expiresAtMs, state.book?.expiresAtMs ?? Infinity);
   if (expiresAtMs <= Date.now()) throw denied();
+  if (state.totals) {
+    const plan = state.totals;
+    state.totals = undefined;
+    if (!("review" in request) || request.review !== plan.review || plan.expiresAtMs <= Date.now()) throw denied();
+    if (request.type === "dismiss") return { context, review: plan.review, dismissed: true };
+    if (request.type !== "confirmAvailability" || request.confirmed !== true || version !== "0.1.63"
+      || device.pending || !sameWindow(request.window, plan.calendar.window)) throw denied();
+    session.spent = true;
+    session.expiresAtMs = plan.expiresAtMs;
+    const window = plan.calendar.window;
+    const span = window.untilMinute - window.fromMinute;
+    const rows = Array.from({ length: window.days }, (_, day) => {
+      const busyMinutes = Math.min(span, [90, 0, 15][day] ?? 0);
+      return { dayMs: window.firstDayMs + 86400000 * day, busyMinutes, freeMinutes: span - busyMinutes };
+    });
+    if (new URLSearchParams(location.search).get("availability") === "drift") rows[rows.length - 1].freeMinutes++;
+    return { context, accountRef, action: plan.action, review: plan.review, expiresAtMs: plan.expiresAtMs,
+      mode: "availability", summary: { window, rows } };
+  }
+  if (request.type === "review" && request.input.mode === "availability") {
+    if (request.accountRef !== accountRef || version !== "0.1.63" || device.pending || state.book || state.offer
+      || !validWindow(request.input.window)) throw denied();
+    state.totals = {
+      context, accountRef, version, expiresAtMs, action: "calendar.list", name: "Local sample", review: crypto.randomUUID(),
+      calendar: { mode: "availability", window: { ...request.input.window } },
+    };
+    return structuredClone(state.totals);
+  }
   if (request.type === "status" && request.accountRef === accountRef && !state.offer && !state.book) {
     return { context, accountRef, pending: device.pending?.operation ?? null };
   }

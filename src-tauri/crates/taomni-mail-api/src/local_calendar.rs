@@ -4,7 +4,13 @@
 use serde::{Deserialize, Serialize};
 
 pub const METHOD: &str = "mail/local-calendar";
-pub const VERSION: &str = "0.1.62";
+pub mod availability;
+pub const INITIAL_VERSION: &str = "0.1.62";
+pub const VERSION: &str = "0.1.63";
+
+pub fn supports(version: &str, availability: bool) -> bool {
+    version == VERSION || !availability && version == INITIAL_VERSION
+}
 pub const MAX_ENTRIES: usize = 64;
 pub const MAX_FRAME: u64 = 4096;
 pub const MINUTE: i64 = 60_000;
@@ -71,15 +77,7 @@ impl Event {
                     || matches!(c, '\u{200b}'..='\u{200f}' | '\u{2028}'..='\u{202e}' | '\u{2060}'..='\u{206f}')
             })
             && !title.contains("://")
-            && (-720..=840).contains(&self.offset_minutes)
-            && self.offset_minutes % 15 == 0
-            && (1_577_836_800_000..7_258_118_400_000).contains(&self.start_ms)
-            && self.start_ms % MINUTE == 0
-            && self.end_ms % MINUTE == 0
-            && self
-                .end_ms
-                .checked_sub(self.start_ms)
-                .is_some_and(|delta| matches!(delta / MINUTE, 15 | 30 | 45 | 60 | 90 | 120))
+            && availability::valid_interval(self.start_ms, self.end_ms, self.offset_minutes)
     }
 
     pub fn can_create(&self, now: i64) -> bool {
@@ -103,6 +101,7 @@ pub struct Request {
 #[serde(tag = "kind", rename_all = "camelCase", deny_unknown_fields)]
 pub enum Action {
     List {},
+    Availability { window: availability::Window },
     Get { id: String },
     Create { event: Event },
     Remove { event: Event },
@@ -112,6 +111,7 @@ impl Action {
     pub fn allowed(&self, now: i64) -> bool {
         match self {
             Self::List {} => true,
+            Self::Availability { window } => window.current(now),
             Self::Get { id } => event_id(id),
             Self::Create { event } => event.can_create(now),
             Self::Remove { event } => event.valid(),
@@ -144,6 +144,7 @@ pub struct Reply {
 #[serde(tag = "kind", rename_all = "camelCase", deny_unknown_fields)]
 pub enum Outcome {
     Entries { events: Vec<Event> },
+    Availability { summary: availability::Summary },
     Found { event: Event },
     Missing {},
     Created { event: Event },

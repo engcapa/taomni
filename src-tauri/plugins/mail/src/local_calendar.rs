@@ -15,6 +15,7 @@ use taomni_plugin_sdk::Operation;
 use taomni_plugin_stream::routed_tcp::Endpoint;
 use tokio::{io::AsyncWriteExt, runtime::Runtime};
 
+mod availability;
 mod database;
 mod files;
 #[cfg(test)]

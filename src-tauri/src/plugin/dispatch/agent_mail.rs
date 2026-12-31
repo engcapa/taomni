@@ -219,7 +219,9 @@ pub(crate) fn supports(manifest: &ModuleManifest) -> bool {
         && manifest.id == "taomni-plugin-mail"
         && matches!(
             manifest.version.as_str(),
-            "0.1.61" | taomni_mail_api::local_calendar::VERSION
+            "0.1.61"
+                | taomni_mail_api::local_calendar::INITIAL_VERSION
+                | taomni_mail_api::local_calendar::VERSION
         )
         && manifest.core_api_version == "1"
         && manifest.entry.host.as_deref() == Some("taomni-plugin-mail")

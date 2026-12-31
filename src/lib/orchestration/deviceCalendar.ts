@@ -1,7 +1,7 @@
 // This protocol has no live calendar, invitation or notification fields.
 // Only ephemeral selection references cross the UI boundary.
 import {
-  deviceVersion, personalDeadline, privatePersonalMarker, safePersonalLine, sendPersonal,
+  supportsDevice, personalDeadline, privatePersonalMarker, safePersonalLine, sendPersonal,
   type AccountList, type DeviceEvent, type DeviceInput, type DeviceMode, type DeviceRequest, type MailBinding,
 } from "./personalMail";
 import { fields, time, uuid } from "./workerOperation";
@@ -68,12 +68,12 @@ function padded(value: number) {
   return String(value).padStart(2, "0");
 }
 
-function offsetLabel(offset: number) {
+export function offsetLabel(offset: number) {
   const amount = Math.abs(offset);
   return (offset < 0 ? "-" : "+") + padded(Math.floor(amount / 60)) + ":" + padded(amount % 60);
 }
 
-function dateLabel(ms: number, offset: number) {
+export function dateLabel(ms: number, offset: number) {
   // Fixed numeric offset. Never resolve an ambiguous wall clock through
   // the browser's current time zone or normalize a non-existent date.
   return new Date(ms + offset * minute).toISOString().slice(0, 16).replace("T", " ");
@@ -109,7 +109,7 @@ function send<T extends { context: string }>(binding: MailBinding, request: Devi
 
 function account(binding: MailBinding, list: AccountList, key: string) {
   const result = list.accounts.find((item) => item.accountRef === key);
-  if (!result || list.version !== deviceVersion || !uuid(key) || !safePersonalLine(result.name, 192)
+  if (!result || !supportsDevice(list.version) || !uuid(key) || !safePersonalLine(result.name, 192)
     || list.context !== binding.context || !personalDeadline(list.expiresAtMs, 180000)) throw failed();
   return result;
 }
@@ -125,7 +125,7 @@ export async function deviceStatus(binding: MailBinding, accounts: AccountList, 
 
 function validOffer(plan: DeviceOffer, context: string) {
   if (!fields(plan, 8) || plan.context !== context || !uuid(plan.review) || !uuid(plan.accountRef)
-    || plan.version !== deviceVersion || !personalDeadline(plan.expiresAtMs, 60000)
+    || !supportsDevice(plan.version) || !personalDeadline(plan.expiresAtMs, 60000)
     || !safePersonalLine(plan.name, 192) || !plan.calendar || plan.action !== action(plan.calendar.mode)) return false;
   const details = plan.calendar;
   switch (details.mode) {
@@ -142,7 +142,7 @@ function validOffer(plan: DeviceOffer, context: string) {
 
 function checkOffer(plan: DeviceOffer, binding: MailBinding, accounts: AccountList, accountRef: string) {
   const target = account(binding, accounts, accountRef);
-  if (!validOffer(plan, binding.context) || plan.name !== target.name
+  if (!validOffer(plan, binding.context) || plan.name !== target.name || plan.version !== accounts.version
     || plan.accountRef !== accountRef || plan.expiresAtMs > accounts.expiresAtMs) throw failed();
 }
 
@@ -194,7 +194,7 @@ export async function reviewDeviceRemoval(
   return plan;
 }
 
-export async function dismissDevice(binding: MailBinding, plan: DeviceOffer) {
+export async function dismissDevice(binding: MailBinding, plan: Pick<DeviceOffer, "context" | "review">) {
   if (binding.context !== plan.context || !uuid(plan.review)) throw failed();
   const reply = await send<{ context: string; review: string; dismissed: boolean }>(
     binding, { type: "dismiss", review: plan.review }, 3,

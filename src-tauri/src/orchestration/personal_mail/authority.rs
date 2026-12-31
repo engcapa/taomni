@@ -15,11 +15,15 @@ use crate::{
     plugin::{PluginRecord, PluginRegistry, agent_mail},
 };
 use serde_json::json;
-use taomni_mail_api::{IMAP_MAILBOX_OWNER, SLUG};
+use taomni_mail_api::{IMAP_MAILBOX_OWNER, SLUG, local_calendar};
 
 pub(super) fn validate(record: &PluginRecord, action: Action) -> Result<()> {
     if !agent_mail::supports(&record.manifest)
-        || action.device() && record.manifest.version != taomni_mail_api::local_calendar::VERSION
+        || action.device()
+            && !local_calendar::supports(
+                &record.manifest.version,
+                action == Action::DeviceAvailability,
+            )
     {
         return Err(unavailable());
     }
@@ -32,7 +36,7 @@ pub(super) fn validate(record: &PluginRecord, action: Action) -> Result<()> {
         map.register(PluginCommandMapping {
             plugin_slug: SLUG.into(),
             min_plugin_version: if action.device() {
-                taomni_mail_api::local_calendar::VERSION.into()
+                record.manifest.version.clone()
             } else {
                 "0.1.61".into()
             },
@@ -107,6 +111,7 @@ impl Permission {
             match self.action {
                 Action::AttachmentHeaders => record["scope"] = json!("attachmentHeaders"),
                 Action::AttachmentMetadata => record["scope"] = json!("attachmentMetadata"),
+                Action::DeviceAvailability => record["scope"] = json!("deviceAvailability"),
                 _ => {}
             }
             store

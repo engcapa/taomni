@@ -335,7 +335,7 @@ impl<'a> Access<'a> {
         })
     }
     fn check(&self) -> Result<Value> {
-        let mut attachment = None;
+        let mut restricted_scope = None;
         let (catalog, reader) = self.session.access(|phase| match phase {
             Phase::Accounts(catalog) => {
                 Ok((catalog.clone(), self.session.device_host.get().cloned()))
@@ -344,13 +344,24 @@ impl<'a> Access<'a> {
                 book.plan.check_time()?;
                 Ok((catalog.clone(), Some(book.plan.reader.clone())))
             }
-            Phase::Review(catalog, plan) => {
+            Phase::Review(catalog, plan) | Phase::AvailabilityResult(catalog, plan) => {
                 plan.check_time()?;
+                if let Intent::Device(device::Decision::Availability(window)) = &plan.intent {
+                    if plan.permission.action != Action::DeviceAvailability
+                        || !window.current(now_ms())
+                    {
+                        return Err(denied());
+                    }
+                    restricted_scope = Some((
+                        Action::DeviceAvailability,
+                        plan.permission.grant.expires_at_ms,
+                    ));
+                }
                 Ok((catalog.clone(), Some(plan.reader.clone())))
             }
             Phase::AttachmentSelection(catalog, list) => {
                 list.plan.check_time()?;
-                attachment = Some((
+                restricted_scope = Some((
                     Action::AttachmentHeaders,
                     list.plan.permission.grant.expires_at_ms,
                 ));
@@ -358,7 +369,7 @@ impl<'a> Access<'a> {
             }
             Phase::AttachmentResult(catalog, plan) => {
                 plan.check_time()?;
-                attachment = Some((
+                restricted_scope = Some((
                     Action::AttachmentMetadata,
                     plan.permission.grant.expires_at_ms,
                 ));
@@ -371,7 +382,7 @@ impl<'a> Access<'a> {
             Phase::Shown(catalog, reader, _) => Ok((catalog.clone(), Some(reader.clone()))),
             _ => Err(denied()),
         })?;
-        if let Some((action, expires)) = attachment {
+        if let Some((action, expires)) = restricted_scope {
             authority::installed(&self.registry, action)?;
             let epoch = self.session.epoch;
             Permission::new(action, epoch, expires).authorize(

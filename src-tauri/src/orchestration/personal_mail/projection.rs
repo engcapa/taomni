@@ -45,6 +45,8 @@ pub(super) enum Action {
     #[serde(skip)]
     DeviceList,
     #[serde(skip)]
+    DeviceAvailability,
+    #[serde(skip)]
     DeviceCreate,
     #[serde(skip)]
     DeviceRemove,
@@ -54,7 +56,7 @@ impl Action {
     pub(super) fn device(self) -> bool {
         matches!(
             self,
-            Self::DeviceCreate | Self::DeviceList | Self::DeviceRemove
+            Self::DeviceCreate | Self::DeviceList | Self::DeviceAvailability | Self::DeviceRemove
         )
     }
     pub(super) fn name(self) -> &'static str {
@@ -64,7 +66,7 @@ impl Action {
             Self::Message | Self::AttachmentMetadata => "mail.read",
             Self::Calendar => "calendar.list",
             Self::Draft => "mail.draft",
-            Self::DeviceList => "calendar.list",
+            Self::DeviceList | Self::DeviceAvailability => "calendar.list",
             Self::DeviceCreate => "calendar.create",
             Self::DeviceRemove => "calendar.local.remove",
         }
@@ -78,9 +80,10 @@ impl Action {
             }
             Self::Calendar => &[taomni_mail_api::CALDAV_AGENDA],
             Self::Draft => &[taomni_mail_api::LOCAL_DRAFTS],
-            Self::DeviceCreate | Self::DeviceList | Self::DeviceRemove => {
-                &[taomni_mail_api::local_calendar::METHOD]
-            }
+            Self::DeviceCreate
+            | Self::DeviceList
+            | Self::DeviceAvailability
+            | Self::DeviceRemove => &[taomni_mail_api::local_calendar::METHOD],
             Self::Message => &[
                 "mail_list_cached_messages",
                 "mail_list_cached_folders",

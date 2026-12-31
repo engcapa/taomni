@@ -29,7 +29,8 @@ beforeEach(() => { invoke.mockReset(); });
 it("accepts only exact old and new Mail versions and never infers the device calendar from CalDAV", async () => {
   expect(supportsMail("0.1.61")).toBe(true);
   expect(supportsMail("0.1.62")).toBe(true);
-  for (const v of ["0.1.60", "0.1.62-rc", "0.1.63", "0.1.620"]) expect(supportsMail(v)).toBe(false);
+  expect(supportsMail("0.1.63")).toBe(true);
+  for (const v of ["0.1.60", "0.1.62-rc", "0.1.63-rc", "0.1.64", "0.1.620"]) expect(supportsMail(v)).toBe(false);
   await expect(deviceStatus(binding, { ...list, version: "0.1.61" }, accountRef)).rejects.toThrow();
   expect(invoke).not.toHaveBeenCalled();
   invoke.mockResolvedValueOnce({ context, accountRef, pending: null });
@@ -67,7 +68,7 @@ it("uses explicit UTC offsets across midnight and rejects ambiguity, invalid dat
 it("refuses an expanded or mismatched review before allowing confirmation", async () => {
   const input = { mode: "create" as const, ...item };
   for (const wrong of [
-    { version: "0.1.61" }, { accountRef: crypto.randomUUID() }, { context: crypto.randomUUID() },
+    { version: "0.1.61" }, { version: "0.1.63" }, { accountRef: crypto.randomUUID() }, { context: crypto.randomUUID() },
     { action: "calendar.list" }, { name: "Other" }, { expiresAtMs: now - 1000 }, { extra: true },
     { calendar: { mode: "create", event: { ...item, offsetMinutes: 330 } } },
     { calendar: { mode: "create", event: { ...item, startMs: item.startMs - 900000 } } },
