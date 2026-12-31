@@ -166,13 +166,14 @@ class BlankTests(unittest.TestCase):
     @patch("hosted_blank.sys.platform", "darwin")
     @patch.dict("os.environ", GITHUB_ACTIONS="true", QA_BLANK="1", QA_MAC_SHUTDOWN="1")
     @patch("hosted_blank.os.getuid", return_value=501, create=True)
+    @patch("mac_graphics.preflight")
     @patch("hosted_blank.subprocess.run")
     @patch("hosted_blank.mac_postflight")
     @patch("hosted_blank.observe")
     @patch("hosted_blank.sign")
     @patch("hosted_blank.mac_image")
     def test_shutdown_series_checks_each_fresh_profile_and_stops_on_failure(
-            self, image, signature, observe, postflight, codesign, uid):
+            self, image, signature, observe, postflight, codesign, preflight, uid):
         import hashlib
         from hosted_blank import run
 
@@ -186,7 +187,7 @@ class BlankTests(unittest.TestCase):
         for fail in (False, True):
             root = self.root / str(fail)
             root.mkdir()
-            record = {"cefLaunched": False}
+            record = {"cefLaunched": False, "graphics": "angle"}
             observe.reset_mock()
             codesign.reset_mock()
             observe.side_effect = [None, ValueError("nonzero exit") if fail else None, None]
@@ -201,3 +202,38 @@ class BlankTests(unittest.TestCase):
             self.assertEqual(codesign.call_count, count)
             for item in record["blankRuns"]:
                 self.assertTrue(item["postflightCodeSignature"] and item["unchanged"])
+        self.assertEqual(preflight.call_count, 2)
+
+    @patch("hosted_blank.sys.platform", "darwin")
+    @patch.dict("os.environ", GITHUB_ACTIONS="true", QA_BLANK="1", QA_MAC_SHUTDOWN="0")
+    @patch("hosted_blank.os.getuid", return_value=501, create=True)
+    @patch("hosted_blank.mac_image", return_value=(None, None))
+    @patch("hosted_blank.sign")
+    @patch("mac_graphics.preflight", side_effect=ValueError("angle-mac2"))
+    @patch("hosted_blank.observe")
+    def test_unsupported_metal_never_launches_or_retries_on_cpu(self, observe, preflight, *mocks):
+        from hosted_blank import run
+
+        record = {"cefLaunched": False, "graphics": "angle", "passed": False}
+        with self.assertRaisesRegex(ValueError, "angle-mac2"):
+            run(self.root, None, "macosx64", record)
+        observe.assert_not_called()
+        self.assertFalse(record["cefLaunched"] or record["passed"])
+        self.assertNotIn("blank", record)
+        self.assertEqual(record["graphics"], "angle")
+
+    @patch("hosted_blank.observe")
+    def test_intel_work_is_checked_after_exit_and_cpu_does_not_supply_it(self, observe):
+        from hosted_blank import mac_observe
+        from mac_graphics import sample_intel
+        from sdk import VERSION
+
+        report = {"helpers": {807: {"role": "gpu", "returncode": 0}}, "exitBeforeCleanup": 0}
+        mac_observe(None, self.root, report, None)
+        observe.assert_called_once_with(None, self.root, VERSION, report)
+        self.assertNotIn("intelHardwareVerified", report)
+        with self.assertRaisesRegex(ValueError, "missing Intel GPU work"):
+            mac_observe(None, self.root, report, {"kind": "intel", "hypervisor": True})
+        self.assertIs(observe.call_args.kwargs["mac_gpu"], sample_intel)
+        self.assertFalse(report["intelHardwareVerified"])
+        self.assertEqual(report["exitBeforeCleanup"], 0)

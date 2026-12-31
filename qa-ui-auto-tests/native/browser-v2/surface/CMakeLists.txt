@@ -6,6 +6,10 @@ if(NOT IS_ABSOLUTE "${CEF_ROOT}" OR NOT CMAKE_BUILD_TYPE STREQUAL "Release")
 endif()
 if(APPLE)
   enable_language(OBJCXX)
+  # The CEF sandbox wrapper includes .mm files. CXX features alone leave
+  # them in the compiler's default dialect on older Command Line Tools.
+  set(CMAKE_OBJCXX_STANDARD 20)
+  set(CMAKE_OBJCXX_STANDARD_REQUIRED ON)
   if(NOT CMAKE_OSX_ARCHITECTURES MATCHES "^(arm64|x86_64)$")
     message(FATAL_ERROR "Build one explicit native macOS architecture per SDK")
   endif()

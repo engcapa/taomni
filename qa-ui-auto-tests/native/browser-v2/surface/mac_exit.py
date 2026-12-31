@@ -30,8 +30,9 @@ def wait_empty(browser, report):
 
 
 class HelperExits:
-    def __init__(self, browser, report):
+    def __init__(self, browser, report, *, gpu_sample=None):
         self.browser = browser
+        self.gpu_sample = gpu_sample
         self.helpers = report["helpers"] = {}
         self.queue = select.kqueue()
         report.update(controllerPid=os.getpid(), browserPid=browser)
@@ -56,6 +57,8 @@ class HelperExits:
                 self.queue.control([event], 0, 0)
             except ProcessLookupError:
                 self.helpers[pid]["missedExit"] = True
+            if role == "gpu" and self.gpu_sample:
+                self.helpers[pid]["metal"] = self.gpu_sample(pid, command)
 
     def finish(self):
         try:

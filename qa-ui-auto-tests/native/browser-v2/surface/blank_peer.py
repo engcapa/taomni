@@ -158,7 +158,7 @@ def observer(controller, peer):
     return snapshot
 
 
-def observe(binary, root, version, report, *, linux_observer=False):
+def observe(binary, root, version, report, *, linux_observer=False, mac_gpu=None):
     require(not list(root.iterdir()) and root.stat().st_mode & 0o777 == 0o700, "dirty profile")
     controller, peer = socket.socketpair()
     with controller, peer, tempfile.TemporaryFile(dir=root) as errors:
@@ -178,7 +178,7 @@ def observe(binary, root, version, report, *, linux_observer=False):
         try:
             if sys.platform == "darwin":
                 from mac_exit import HelperExits
-                helpers = HelperExits(child.pid, report)
+                helpers = HelperExits(child.pid, report, gpu_sample=mac_gpu)
             handshake(controller, root, version, report, snapshot, helpers)
             require(child.wait(timeout=5) == 0, "nonzero exit")
             controller.settimeout(1)

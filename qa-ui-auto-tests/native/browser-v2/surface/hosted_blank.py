@@ -167,6 +167,18 @@ def linux_observe(tree, work, result):
     require(completed.returncode == 0 and result.get("ok"), "linux diagnostic failed")
 
 
+def mac_observe(binary, work, result, metal):
+    if not metal or metal["kind"] != "intel":
+        observe(binary, work, VERSION, result)
+        return
+    from mac_graphics import sample_intel, verified_intel
+    observe(binary, work, VERSION, result, mac_gpu=sample_intel)
+    # Evaluate after normal shutdown. A missing counter must not be the
+    # reason the observer terminates an otherwise healthy browser.
+    result["intelHardwareVerified"] = verified_intel(metal, result["helpers"])
+    require(result["intelHardwareVerified"], "missing Intel GPU work at first frame")
+
+
 def run(root, cef, sdk, record):
     require(os.environ.get("GITHUB_ACTIONS") == "true" and os.environ.get("QA_BLANK") == "1"
             and os.getuid() != 0, "explicit hosted blank only")
@@ -177,6 +189,10 @@ def run(root, cef, sdk, record):
     else:
         tree, binary = mac_image(root, sdk)
     digest = sign(root, tree)
+    metal = None
+    if sdk != "linux64" and record["graphics"] == "angle":
+        from mac_graphics import preflight
+        metal = preflight(root, sdk, record)
     for index in range(3 if repeat else 1):
         result = {"releaseEligible": False, "documentReleased": False,
                   "signer": "disposable-qa", "spawned": False, "treeSha256": digest}
@@ -190,7 +206,7 @@ def run(root, cef, sdk, record):
             if sys.platform == "linux":
                 linux_observe(tree, work, result)
             else:
-                observe(binary, work, VERSION, result)
+                mac_observe(binary, work, result, metal)
         finally:
             record["cefLaunched"] = record.get("cefLaunched", False) or result["spawned"]
             result["unchanged"] = False

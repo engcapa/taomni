@@ -24,6 +24,16 @@ Intel 的[首次复测](https://github.com/engcapa/taomni/actions/runs/529189487
 
 [调整 AppKit 终止处理后的实测](https://github.com/engcapa/taomni/actions/runs/52920634438) 对应 `b2a17af4e`。两端进程组均已清空，主程序只剩一个链接，运行树摘要未变，启动和退出后的签名均通过。ARM64 再次读回 400000 个白色像素，收到 3 次心跳及 loop-ended 后退出码仍为 2，缺少 shutdown。Intel Metal 在 GL 初始化时出错，未收到绘制回调，控制器终止并回收进程组。退出代码和首帧验收都保持失败。需要进一步定位 macOS 的 CefShutdown 返回路径，并在可用的 Metal 设备上核验 Intel 图形路径。
 
+### Intel Metal 首帧补测
+
+手动执行 Native QA Smoke 时，选择 `browser_posix_blank=true` 和 `browser_blank_macos_only=true` 可分别检查两个架构的 Metal 路径。单独的 `browser_blank_intel_cpu` 只用于对照。关闭回归 `browser_blank_macos_shutdown` 依旧组合 ARM Metal 和 Intel CPU，不能据此验收 Intel 硬件图形。
+
+[同一份独立探针](https://github.com/engcapa/taomni/actions/runs/52935090508)在两个 Intel 镜像上均能创建默认 Metal 设备，用私有 BGRA 纹理分别清成红、白两色并读回全部像素。两者的机型都是 `Macmini6,2`，设备是虚拟 GPU，均不支持 `MTLGPUFamilyMac2`。ARM 镜像支持 Mac2。该探针未能单独加载 CEF 的 libEGL，不能据此声称 EGL 成功。
+
+[Chromium 158 的 ANGLE 版本](https://github.com/chromium/chromium/blob/158.0.8127.108/DEPS#L341)在[创建 Metal display 前](https://github.com/google/angle/blob/5325970247c108762b103c803fda46d81ce23c67/src/libANGLE/Display.cpp#L816-L825)检查[机型和 Mac2 支持](https://github.com/google/angle/blob/5325970247c108762b103c803fda46d81ce23c67/src/common/apple_platform_utils.mm#L19-L119)。Mac mini 下限是 `8,1`。没有可用 display 时，[Chromium 跳过该候选](https://github.com/chromium/chromium/blob/158.0.8127.108/ui/gl/gl_display.cc#L558-L564)，随后在 `gl_display.cc:628` 记录失败。此前的 [Intel 原始运行](https://github.com/engcapa/taomni/actions/runs/52935529828/job/163888679231)随后出现 `gl_initializer_mac.cc:127` 和 `viz_main_impl.cc:192`，接着第二次请求启动 GPU。没有收到 created 和首帧。控制器清理前没有 CEF 退出码，清理后为 `-9`。
+
+空白页 QA 包签名后，Metal 组单独记录设备、机型、读回和 ANGLE 准入原因。任一预检失败都保留 `passed=false`、`cefLaunched=false`，不改用 CPU。在 Intel 核显真机上，控制器还要在首帧核对 GPU Helper 的 ANGLE 参数、IntelAccelerator 设备 ID 和属于该 PID 的非零命令队列计数。先按原有协议关闭，再判定硬件证据。该检查只覆盖本次隔离空白页和 Intel 驱动，不能据此验收其他驱动或正式安装包。
+
 ## GitHub 工作台用例
 
 [运行 52916770495](https://github.com/engcapa/taomni/actions/runs/52916770495) 使用 `6628d2bb0b7a459d9443eb7050f2abce119aaf5d`。对照 selection.json 复核各分片的源码、用例摘要、平台、模式、原生构建身份、summary.json 与 runner_receipt.json。ci-summary.json 的 passed 和 report_ok 均为 true，failures、gaps、unreviewed 和 infrastructure_errors 均为空。以下摘要列为 SHA-256 前 12 位。

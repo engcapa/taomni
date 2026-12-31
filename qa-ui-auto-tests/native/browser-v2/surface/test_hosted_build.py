@@ -108,3 +108,63 @@ class HostedBuildTests(unittest.TestCase):
             struct.pack_into("<IIII", header, 0, 0xFEEDFACF, cpu, 0, kind)
         path.write_bytes(header)
         path.chmod(0o700)
+
+
+class MetalTests(unittest.TestCase):
+    control = dict(exitCode=0, readbackPassed=True, step="complete", deviceCount=1, registryId=99,
+                   redPixels=400000, whitePixels=400000, mac2=True, model="MacBookPro14,3")
+
+    def test_native_readback_cannot_override_angle_requirements(self):
+        from mac_graphics import blockers
+
+        self.assertEqual(blockers(self.control), [])
+        self.assertEqual(blockers(dict(self.control, model="Macmini6,2", mac2=False)),
+                         ["angle-model", "angle-mac2"])
+        self.assertEqual(blockers(dict(self.control, model="Macmini8,1")), [])
+        self.assertEqual(blockers(dict(self.control, model="MacBookPro12,1")), ["angle-model"])
+        self.assertEqual(blockers(dict(self.control, model="VirtualMac2,1", mac2=False)),
+                         ["angle-mac2"])
+
+    def test_bad_readback_or_abnormal_exit_is_fatal(self):
+        from mac_graphics import blockers
+
+        for field, bad in (("exitCode", 2), ("deviceCount", 0), ("registryId", 0),
+                           ("redPixels", 399999), ("whitePixels", 0), ("readbackPassed", False)):
+            with self.subTest(field=field):
+                self.assertIn("metal-readback", blockers(dict(self.control, **{field: bad})))
+
+    @patch("mac_graphics.subprocess.check_output")
+    def test_only_the_observed_gpu_and_default_intel_device_can_supply_work(self, ioreg):
+        from mac_graphics import sample_intel, verified_intel
+
+        queue = {"IOObjectClass": "IGAccelCommandQueue", "IORegistryEntryID": 123,
+                 "IOUserClientCreator": "pid 420, other", "lastSubmittedTime": 100,
+                 "accumulatedGPUTime": 10}
+        device = {"IOObjectClass": "IntelAccelerator", "IORegistryEntryID": 99,
+                  "IORegistryEntryChildren": [queue]}
+        control = dict(self.control, kind="intel", hypervisor=False)
+        flags = b"--use-gl=angle --use-angle=metal"
+        helpers = {42: {"role": "gpu"}}
+
+        def inspect(command=flags):
+            ioreg.return_value = plistlib.dumps([device])
+            helpers[42]["metal"] = sample_intel(42, command)
+            return verified_intel(control, helpers)
+
+        self.assertFalse(inspect())
+        self.assertEqual(helpers[42]["metal"]["queues"], [])
+        queue["IOUserClientCreator"] = "pid 42, GPU"
+        self.assertTrue(inspect())
+        self.assertFalse(inspect(b"--use-gl=disabled"))
+        self.assertFalse(inspect(flags + b" --use-angle=swiftshader"))
+        self.assertTrue(inspect())
+        for field, bad in (("hypervisor", True), ("hypervisor", None), ("kind", "paravirtual"),
+                           ("registryId", 98), ("mac2", False)):
+            with self.subTest(field=field):
+                self.assertFalse(verified_intel(dict(control, **{field: bad}), helpers))
+        self.assertFalse(verified_intel(control, {**helpers, 43: {"role": "gpu"}}))
+        for field in ("accumulatedGPUTime", "lastSubmittedTime", "IORegistryEntryID"):
+            with self.subTest(field=field), patch.dict(queue, {field: 0}):
+                self.assertFalse(inspect())
+        ioreg.side_effect = OSError()
+        self.assertFalse(inspect())
