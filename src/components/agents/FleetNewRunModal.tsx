@@ -9,6 +9,7 @@ import { useDelegateDraft } from "./FleetDelegatePlan";
 import { canDelegate } from "../../lib/orchestration/delegatePlan";
 import type { RunPlan } from "../../lib/orchestration/runPlan";
 import { ThemedSelect } from "../ThemedSelect";
+import { usePtyOwner } from "./usePtyOwner";
 import { usePtyProgramCheck } from "./usePtyProgramCheck";
 import { validPrompt } from "../../lib/orchestration/ptyReview";
 import { useVaultStore } from "../../stores/vaultStore";
@@ -55,30 +56,31 @@ export function FleetNewRunModal({ onClose, onSubmit, restoredObjective }: Fleet
   const { connected, capabilities, error, generation, windowLabel, subscriptionId, acpV2Peer, ptyPresets } = useOrchestrationStore();
   const peer = windowLabel === "main" && !locked && connected && capabilities.includes("run.plan")
     && workspaceAvailable(acpV2Peer, capabilities) ? acpV2Peer : null;
-  const presets = subscriptionId && !locked && connected && restoredObjective === undefined && capabilities.includes("run.plan")
+  const unlocked = useVaultStore((s) => s.state === "unlocked" && !s.requiresUnlock && !s.transitionPending);
+  const presets = subscriptionId && unlocked && connected && restoredObjective === undefined && capabilities.includes("run.plan")
     && windowLabel === "main" ? ptyPresets : [];
   const deepSeek = leadAgent === deepSeekAgent;
-  const unlocked = useVaultStore((s) => s.state === "unlocked" && !s.requiresUnlock && !s.transitionPending);
   const offerDeepSeek = unlocked && connected && windowLabel === "main" && !!subscriptionId
     && restoredObjective === undefined && capabilities.includes("run.plan") && capabilities.includes("run.tools")
     && canReviewModel(deepSeekAgent, capabilities);
   const terminal = leadAgent.startsWith("pty:");
+  const terminalOwner = usePtyOwner(terminal ? leadAgent : undefined, "program");
   const findPreset = (agent: string) => presets.find((p) => "pty:" + p.id === agent);
   const preset = findPreset(leadAgent);
   const selection = (agent: string) => {
     if (agent === deepSeekAgent) return offerDeepSeek ? JSON.stringify([generation, vaultEpoch, subscriptionId]) : undefined;
     const target = agent === "acp-v2" ? peer : findPreset(agent);
-    return target ? JSON.stringify([generation, vaultEpoch, target, agent.startsWith("pty:") ? subscriptionId : null]) : undefined;
+    return target ? JSON.stringify([generation, vaultEpoch, target, agent.startsWith("pty:") ? [subscriptionId, terminalOwner.revision] : null]) : undefined;
   };
   const binding = selection(leadAgent);
   const v2 = leadAgent === "acp-v2";
   const textOnly = v2 && !!peer?.isolation;
   const offlineLabel = workspacePeer(peer)
     ? "orchestration.acpWorkspaceReadOnly" : "orchestration.acpTextOnly";
-  const stale = (terminal || v2 || deepSeek) && (!binding || pinned !== binding);
+  const stale = (terminal || v2 || deepSeek) && (!binding || pinned !== binding || (terminal && !terminalOwner.binding));
   useEffect(() => { if (stale) setPinned(undefined); }, [stale]);
   const [submitting, setSubmitting] = useState(false);
-  const program = usePtyProgramCheck(stale ? undefined : preset, submitting);
+  const program = usePtyProgramCheck(stale ? undefined : preset, submitting, terminalOwner.current);
   const canRequestRedis = !deepSeek && !builtIn && !terminal && !textOnly && windowLabel === "main" && capabilities.includes("run.plan") && capabilities.includes("run.tools");
   const canList = canRequestRedis && capabilities.includes("fs.list");
   const directoryPlan = canList && !locked && connected ? JSON.stringify([generation, vaultEpoch, leadAgent]) : undefined;
@@ -143,7 +145,7 @@ export function FleetNewRunModal({ onClose, onSubmit, restoredObjective }: Fleet
   ];
 
   const handleDispatch = async () => {
-    if (!valid || submitting) return;
+    if (!valid || submitting || (terminal && !terminalOwner.current())) return;
     setSubmitting(true);
     try {
       await onSubmit({

@@ -40,6 +40,8 @@ import { FleetSubCoordinator } from "./FleetSubCoordinator";
 import { FleetAcpOutput } from "./FleetAcpOutput";
 import { FleetAcpBackground } from "./FleetAcpBackground";
 import { useVaultStore } from "../../stores/vaultStore";
+import { terminalTask } from "../../stores/ptyOwner";
+import { usePtyOwner } from "./usePtyOwner";
 import { FleetPtyReview } from "./FleetPtyReview";
 import { FleetPtyInterruptedExit } from "./FleetPtyInterruptedExit";
 import { FleetModelReview } from "./FleetModelReview";
@@ -170,9 +172,9 @@ export function FleetTaskDetail({
   const dbPending = database && (!dbPlan || dbPlan !== dbTarget);
   useEffect(() => { setDbTarget(null); }, [dbPlan]);
   const ptyPreset = useOrchestrationStore((s) => s.ptyPresets.find((p) => "pty:" + p.id === task?.agentId));
-  const terminal = task?.requestedScope?.includes("pty.review");
-  const ptyPlan = connected && task && terminal && label === "main" && !locked && ptyPreset
-    ? JSON.stringify([generation, epoch, task.runId, task.id, task.revision, ptyPreset.peerRef, ptyPreset.captureBytes]) : null;
+  const terminal = terminalTask(task);
+  const terminalOwner = usePtyOwner(terminal ? task?.id : undefined, "task");
+  const ptyPlan = terminalOwner.binding;
   const needsPtyReview = terminal && (!ptyPlan || ptyTarget !== ptyPlan);
   const hasBroker = useOrchestrationStore((s) => canReviewModel(task?.agentId, s.capabilities));
   const requestsModel = task?.requestedScope?.includes("model.request");
@@ -362,7 +364,7 @@ export function FleetTaskDetail({
         <FleetAcpOutput task={task} generation={generation} epoch={epoch} />}
       {ptyPlan && ptyPreset && !readOnly && !task.planOnly && task.activeDispatchId &&
         task.state === "running" && task.slotHeld && task.dispatchState === "active" &&
-        <FleetPtyReview generation={generation} taskId={task.id} dispatchId={task.activeDispatchId} preset={ptyPreset} />}
+        <FleetPtyReview key={ptyPlan} owner={terminalOwner.current} generation={generation} taskId={task.id} dispatchId={task.activeDispatchId} preset={ptyPreset} />}
       {connected && modelPlan && !readOnly && !task.planOnly && task.activeDispatchId &&
         task.dispatchState === "active" && <FleetModelReview agentId={task.agentId} taskId={task.id}
           dispatchId={task.activeDispatchId} generation={generation} />}
@@ -469,7 +471,7 @@ export function FleetTaskDetail({
           {terminal && (ptyPlan && ptyPreset ? <label className="flex min-h-6 items-center gap-2">
             <input className="taomni-checkbox" type="checkbox" data-testid="fleet-approve-pty"
               checked={ptyTarget === ptyPlan} disabled={Boolean(busyAction)}
-              onChange={(event) => setPtyTarget(event.target.checked ? ptyPlan : null)} />
+              onChange={(event) => setPtyTarget(event.target.checked && terminalOwner.current() ? ptyPlan : null)} />
             <span>{t("orchestration.ptyApprove", { name: ptyPreset.name, version: ptyPreset.version })}
               {ptyPreset.maxInputs && " " + t("orchestration.ptyLimit", { max: ptyPreset.maxInputs })}
               {ptyPreset.captureBytes && <span className="block" data-testid="fleet-pty-capture-notice">
@@ -508,7 +510,7 @@ export function FleetTaskDetail({
                 busy={busyAction === "plan-approve"}
                 disabled={!connected || branches.pending || directoryUnverified || textPending || attachment.missing || sample.missing || delegation.missing || dbPending || jobPending || needsPtyReview || Boolean(busyAction) || (requestsModel && (!modelPlan || modelTarget !== modelPlan))}
                 onClick={() => {
-                  if (!canMutateCurrentRun() || branches.pending || directoryUnverified || textPending || attachment.missing || sample.missing || delegation.missing || dbPending || jobPending || needsPtyReview || (requestsModel && (!modelPlan || modelTarget !== modelPlan))) return;
+                  if ((terminal && !terminalOwner.current()) || !canMutateCurrentRun() || branches.pending || directoryUnverified || textPending || attachment.missing || sample.missing || delegation.missing || dbPending || jobPending || needsPtyReview || (requestsModel && (!modelPlan || modelTarget !== modelPlan))) return;
                   const input = sample.submit();
                   if (sample.active && !input) return;
                   setBusyAction("plan-approve");

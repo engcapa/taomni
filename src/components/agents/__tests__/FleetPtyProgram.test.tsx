@@ -154,3 +154,24 @@ it("retains the Chinese launch warning on a failed companion lookup", async () =
   expect(submit()).toBeDisabled();
   expect(submitPlan).not.toHaveBeenCalled();
 });
+
+it.each(["empty", "window", "permission", "catalog"])("forgets a program selection across same-turn %s recovery", async (reason) => {
+  const send = enter();
+  fireEvent.click(check());
+  await waitFor(() => expect(status()).toHaveTextContent("Both files matched"));
+  const button = submit();
+  act(() => {
+    if (reason === "empty") { vault.setState({ state: "empty" }); vault.setState({ state: "unlocked" }); }
+    if (reason === "window") { fleet.setState({ windowLabel: "other" }); fleet.setState({ windowLabel: "main" }); }
+    if (reason === "permission") { fleet.setState({ capabilities: [] }); fleet.setState({ capabilities: ["run.plan"] }); }
+    if (reason === "catalog") { fleet.setState({ ptyPresets: [] }); fleet.setState({ ptyPresets: [ptyPreset] }); }
+    button.click();
+  });
+  expect(send).not.toHaveBeenCalled();
+  expect(screen.queryByTestId("fleet-pty-program-status")).toBeNull();
+  expect(submit()).toBeDisabled();
+  set("agent", "Claude Code");
+  set("agent", "pty:aider");
+  expect(submit()).toBeEnabled();
+  expect(screen.queryByTestId("fleet-pty-program-status")).toBeNull();
+});

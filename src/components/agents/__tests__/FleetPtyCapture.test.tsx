@@ -25,6 +25,7 @@ const find = (id: string) => screen.findByTestId("fleet-pty-" + id);
 const click = (id: string) => fireEvent.click(control(id));
 
 beforeEach(() => {
+  vault.setState({ ...vault.getInitialState(), state: "unlocked" }, true);
   window.history.replaceState({}, "", "/?fleetFixture=pty-follow&viewport=1&capture=1");
   setLocale("en");
   fleet.setState(fleet.getInitialState(), true);

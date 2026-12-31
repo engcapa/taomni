@@ -32,6 +32,7 @@ const approve = async () => {
 };
 
 beforeEach(async () => {
+  vault.setState({ ...vault.getInitialState(), state: "unlocked" }, true);
   window.history.replaceState({}, "", "/?fleetFixture=pty-follow");
   setLocale("en");
   fleet.setState(fleet.getInitialState(), true);

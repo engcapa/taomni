@@ -113,6 +113,12 @@ steps:
 - click: '[data-testid="fleet-approve-pty"]'
 - assert_enabled: '[data-testid="fleet-plan-approve"]'
 - assert_enabled: '[data-testid="fleet-plan-cancel"]'
+- click: '[data-testid="fleet-tab-usage"]'
+- assert_not_visible: '[data-testid="fleet-approve-pty"]'
+- click: '[data-testid="fleet-tab-feed"]'
+- wait_for: '[data-testid="fleet-approve-pty"]'
+- assert_disabled: '[data-testid="fleet-plan-approve"]'
+- assert_enabled: '[data-testid="fleet-plan-cancel"]'
 - assert_no_runtime_errors: null
 verification:
   review: reviewed
@@ -260,6 +266,8 @@ verification:
     - 57
     - 59
     - 62
+    - 65
+    - 67
     checkpoints:
     - step: 49
       expectation: Plan review opens.
@@ -281,7 +289,15 @@ verification:
       expectation: The owner can approve only after checking the preset.
     - step: 64
       expectation: Cancellation stays available.
-    - step: 65
+    - step: 66
+      expectation: Leaving the feed removes the pending approval from view.
+    - step: 68
+      expectation: The terminal plan still needs a decision.
+    - step: 69
+      expectation: Returning cannot reuse the previous permission selection.
+    - step: 70
+      expectation: The user can still cancel without granting permission.
+    - step: 71
       expectation: No runtime errors.
     results:
     - 49
@@ -294,13 +310,22 @@ verification:
     - 61
     - 63
     - 64
-    - 65
+    - 66
+    - 68
+    - 69
+    - 70
+    - 71
   visual:
   - check: Read-only terminal tail, prompt and recovery controls
     method: manual
     reason: Verify both locales, keyboard focus, long UTF-8 output, selection, both themes, font endpoints and IME. Terminal text
       must not execute links or shell actions.
   native:
+  - check: Revoke the original review without exposing private content
+    method: external
+    reason: For a live provisioned terminal hide and restore the desktop window during read, confirmation and capture.
+      Withdraw the task or preset and reconnect. Verify the original dialog is dismissed and that no previous line,
+      capture or approval is sent again. Verify one independent run, task, input count and exit receipt for every preset.
   - check: Isolated Linux PTY lifecycle
     method: external
     reason: Use a disposable provisioned executable and paired CLI. Verify private foreground terminal group, no desktop lease

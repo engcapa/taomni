@@ -17,6 +17,7 @@ import { canApproveLocal, localAction, localCapabilities } from "../lib/orchestr
 import { databaseCapabilities, databaseTask, selectedDatabase, sshTreeAction } from "../lib/orchestration/databaseSession";
 import { canDelegate, delegateReceipt, delegateScope, delegationReview, invalidDelegateReview } from "../lib/orchestration/delegatePlan";
 import { planScope, type RunPlan } from "../lib/orchestration/runPlan";
+import { ptyProgramOwner, ptyRequest, ptyScopes, ptyTaskOwner, terminalTask, withPtyOwner } from "./ptyOwner";
 import { readPtyPresets, type PtyPreset } from "../lib/orchestration/ptyReview";
 import { readAcpPeer, textApproval, workspaceAvailable, workspacePeer, type AcpPeer } from "../lib/orchestration/acpPeer";
 import {
@@ -306,16 +307,19 @@ export const useOrchestrationStore = create<OrchestrationUiState>((set, get, api
     if (!requestedScope) return false;
     const epoch = useVaultStore.getState().securityEpoch;
     const tree = input.remoteCheck === sshTreeAction;
-    const boundPlan = tree || ptyPeerRef !== undefined;
+    const terminal = ptyPeerRef !== undefined;
+    const program = terminal ? ptyProgramOwner(get(), leadAgent, false) : null;
+    if (terminal && !program) return false;
+    const boundPlan = tree || terminal;
     const available = () => {
       const vault = useVaultStore.getState();
-      return vault.securityEpoch === epoch && (tree ? vault.state === "unlocked" : vault.state !== "locked")
+      return vault.securityEpoch === epoch && (boundPlan ? vault.state === "unlocked" : vault.state !== "locked")
         && !vault.requiresUnlock && !vault.transitionPending;
     };
     if ((input.delegateBudget || boundPlan) && !available()) return false;
     const subscription = get().subscriptionId;
     const currentPlan = () => !!get().subscriptionId && get().connected && available() && !!planScope(input, get());
-    const runResp = await orchestrationRequest<{ runId: string; taskId?: string; continuedFrom?: string }>(atomic ? "run.plan" : "run.create", {
+    const submit = (requestId?: string) => orchestrationRequest<{ runId: string; taskId?: string; continuedFrom?: string }>(atomic ? "run.plan" : "run.create", {
       ...(atomic ? { requestedScope } : {}),
       ...(acpPeerRef ? { acpPeerRef } : {}),
       ...(ptyPeerRef ? { ptyPeerRef } : {}),
@@ -325,8 +329,9 @@ export const useOrchestrationStore = create<OrchestrationUiState>((set, get, api
       baseRef: baseRef.trim() || "main",
       objective: trimmed,
       leadAgent: leadAgent.trim() || "Claude Code",
-    });
-    if (generation !== get().generation) return false;
+    }, requestId);
+    const runResp = terminal ? await ptyRequest(api.subscribe, () => ptyProgramOwner(get(), leadAgent), submit) : await submit();
+    if (!runResp || generation !== get().generation) return false;
     if (boundPlan && (get().subscriptionId !== subscription || !currentPlan())) return false;
     if (!runResp.ok || !runResp.result?.runId || (continuationOf && (
       runResp.result.continuedFrom !== continuationOf.runId || runResp.result.runId === continuationOf.runId || !runResp.result.taskId))) {
@@ -335,8 +340,23 @@ export const useOrchestrationStore = create<OrchestrationUiState>((set, get, api
     }
     const runId = runResp.result.runId;
     if (atomic) {
-      await get().refresh();
+      if (terminal) {
+        const refreshed = await withPtyOwner(api.subscribe, () => ptyProgramOwner(get(), leadAgent, false), async () => {
+          await get().refresh();
+          return true;
+        });
+        if (!refreshed) return false;
+      } else await get().refresh();
       if (generation !== get().generation || (boundPlan && !currentPlan())) return false;
+      if (terminal) {
+        const latest = get();
+        const id = runResp.result.taskId;
+        const task = latest.tasks.find((item) => item.id === id);
+        const run = latest.runs.find((item) => item.id === runId);
+        if (!id || !task?.planOnly || task.runId !== runId || task.agentId !== leadAgent
+          || run?.projectId !== trimmedProject || run.objective !== trimmed || run.baseRef !== (baseRef.trim() || "main")
+          || !ptyTaskOwner(latest, id, false) || ptyProgramOwner(latest, leadAgent, false) !== program) return false;
+      }
       set({ compactDetail: true, selectedTaskId: runResp.result.taskId ?? null, page: "feed", filter: "all", searchQuery: "", newRunOpen: false });
       return true;
     }
@@ -487,7 +507,20 @@ export const useOrchestrationStore = create<OrchestrationUiState>((set, get, api
     if (approvedScope) params.approvedScope = approvedScope;
     if (expectedProjectId) params.expectedProjectId = expectedProjectId;
     if (expectedBaseRef) params.expectedBaseRef = expectedBaseRef;
-    const resp = await orchestrationRequest("run.approve", params);
+    const terminal = decision === "approve" && (planned.some(terminalTask) || approvedScope?.includes("pty.review"));
+    const submit = (requestId?: string) => orchestrationRequest("run.approve", params, requestId);
+    if (terminal) {
+      const run = state.runs.find((row) => row.id === runId);
+      if (planned.length !== 1 || !run || run.projectId !== expectedProjectId || run.baseRef !== expectedBaseRef
+        || !ptyScopes(approvedScope) || input || delegateReview || attachment || !ptyTaskOwner(state, planned[0].id)) return false;
+    }
+    const resp = terminal ? await ptyRequest(api.subscribe, () => ptyTaskOwner(get(), planned[0].id), submit) : await submit();
+    if (!resp) return false;
+    if (terminal && resp.ok && (resp.result?.runId !== runId || resp.result.decision !== "approve"
+      || resp.result.affectedTasks !== 1)) {
+      await get().refresh();
+      return false;
+    }
     if (generation !== get().generation || (tree && !currentTree(true))) return false;
     if (input && (resp.error?.code === "IPC" || (resp.ok && (!inputAcknowledged(input, resp.result)
       || !sameInput(input.target, inputTarget(get(), useVaultStore.getState(), input.target.taskId)))))) {

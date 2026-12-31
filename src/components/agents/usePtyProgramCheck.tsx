@@ -30,7 +30,7 @@ function receipt(reply: unknown, target: Target): Status {
     ? data.status : "unavailable";
 }
 
-export function usePtyProgramCheck(preset: PtyPreset | undefined, submitting: boolean) {
+export function usePtyProgramCheck(preset: PtyPreset | undefined, submitting: boolean, current: () => boolean) {
   const t = useT();
   const epoch = useVaultStore((s) => s.securityEpoch);
   const generation = useOrchestrationStore((s) => s.generation);
@@ -52,15 +52,7 @@ export function usePtyProgramCheck(preset: PtyPreset | undefined, submitting: bo
     if (submitting || !key || !preset || !subscriptionId || pending.current) return;
     const { id, version, peerRef } = preset;
     const ticket = ++request.current;
-    const live = () => {
-      const fleet = useOrchestrationStore.getState();
-      const vault = useVaultStore.getState();
-      return request.current === ticket && fleet.windowLabel === "main" && fleet.connected
-        && fleet.capabilities.includes("run.plan") && fleet.generation === generation
-        && fleet.subscriptionId === subscriptionId && vault.securityEpoch === epoch && !vault.transitionPending
-        && !vault.requiresUnlock && vault.state !== "locked"
-        && fleet.ptyPresets.some((p) => JSON.stringify(p) === JSON.stringify(preset));
-    };
+    const live = () => request.current === ticket && current();
     if (!live()) return;
     pending.current = true;
     const button = action.current;

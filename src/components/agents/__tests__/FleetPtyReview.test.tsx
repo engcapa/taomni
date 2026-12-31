@@ -34,6 +34,7 @@ function requestedPrompt() {
 }
 
 beforeEach(async () => {
+  vault.setState({ ...vault.getInitialState(), state: "unlocked" }, true);
   window.history.replaceState({}, "", "/?fleetFixture=pty-review");
   setLocale("en");
   fleet.setState(fleet.getInitialState(), true);

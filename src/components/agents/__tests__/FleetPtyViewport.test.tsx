@@ -27,6 +27,7 @@ const current = () => ptyFixture({ request }, request.generation) as PtyFrame;
 const proposal = () => ptyFixture({ request: { ...request, propose } }, request.generation) as PtyFrame;
 
 beforeEach(() => {
+  vault.setState({ ...vault.getInitialState(), state: "unlocked" }, true);
   window.history.replaceState({}, "", "/?fleetFixture=pty-follow&viewport=1");
   setLocale("en");
   fleet.setState(fleet.getInitialState(), true);

@@ -198,7 +198,7 @@ export function subscriptionFixture(
     // Explicit browser-only renderer fixture. It does not simulate actual
     // provider dispatch or mobile authority.
     ...((recovery || job || databaseReview || fixture === "history-index" || fixture === "checkpoint-quota" || fixture === "run-tools" || fixture === "frozen-run" || fixture === "acp-peer" || textOnly || ptyReview)
-      ? { windowLabel: "main", capabilities: ["run.tools", "run.plan", "document.proposals", ...(directory ? ["fs.list"] : []), ...(branches ? ["git.list_branches"] : []),
+      ? { windowLabel: "main", capabilities: ["run.tools", "run.plan", "document.proposals", ...(ptyReview ? ["run.approve"] : []), ...(directory ? ["fs.list"] : []), ...(branches ? ["git.list_branches"] : []),
         ...(output ? ["acp.textOutput"] : []),
         ...(linuxWorkspace ? ["acp.linuxWorkspace"] : []),
         ...(output && new URLSearchParams(location.search).has("follow") ? ["acp.textFollowup"] : []),
@@ -312,11 +312,14 @@ export function subscriptionFixture(
       ...(new URLSearchParams(window.location.search).get("signedCycle") === "trigger" ? ["billing.sharedBoundary", "billing.triggerBoundary"] : [])] } : {}),
     generation: state.generation,
     watermarkSeq: String(state.seq),
-    runs: state.runs.map((run) => fixture === "frozen-run" && run.id === "run-billing-1"
+    runs: [...(ptyReview ? state.tasks.filter((task) => ["T-141", "T-142", "T-143"].includes(task.id)).map((task) => ({
+      ...state.runs.find((run) => run.id === task.runId)!, id: "pty-" + task.id, leadAgent: "pty:aider",
+      objective: "Explain the public example",
+    })) : []), ...state.runs.map((run) => fixture === "frozen-run" && run.id === "run-billing-1"
       ? { ...run, state: "frozen" as const }
       : fixture === "worktree-input" && run.id === "run-billing-1" ? { ...run, projectId: "/qa/projects/analysis" }
       : branches && run.id === "run-billing-1" ? { ...run, projectId: "/qa/projects/branches", baseRef: "main" }
-      : responsesReview && run.id === "run-billing-1" ? { ...run, leadAgent: "Codex" } : run),
+      : responsesReview && run.id === "run-billing-1" ? { ...run, leadAgent: "Codex" } : run)],
     tasks: state.tasks.map((task) => ({
       ...task,
       ...(fixture === "worktree-input" ? sampleTask(task) : {}),
@@ -397,7 +400,7 @@ export function subscriptionFixture(
         },
       } : {}),
       ...(ptyReview && ["T-141", "T-142", "T-143"].includes(task.id)
-        ? { agentId: "pty:aider", requestedScope: ["worktree:read", "pty.review"],
+        ? { agentId: "pty:aider", runId: "pty-" + task.id, requestedScope: ["worktree:read", "pty.review"],
             dispatchState: "active" as const, state: "running" as const, slotHeld: true } : {}),
       ...(textOnly && task.agentId === "acp-v2" && task.planOnly ? { acpTextPeerRef: textPeer } : {}),
       ...(recovery && ["T-141", "T-142", "T-143"].includes(task.id)
