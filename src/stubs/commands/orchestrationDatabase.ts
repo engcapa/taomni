@@ -130,6 +130,14 @@ export function databaseFixture(args: Record<string, unknown>, generation: strin
   throw new Error("orch.error.sessionReadUnavailable");
 }
 
+export function treeTarget() {
+  const { ssh, ...project } = remoteTarget(false);
+  return {
+    ...project, targetRef: "e".repeat(64), engine: "ssh", environment: "test",
+    ssh: { root: ssh.root, hostKeySha256: ssh.hostKeySha256, expectedTree: "d".repeat(64) },
+  } as const;
+}
+
 export function remoteTarget(sftp: boolean) {
   const hostKeySha256 = "SHA256:AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE";
   return {
@@ -240,7 +248,8 @@ export function remoteFixture(args: Record<string, unknown>, generation: string)
     return healthFixture({ generation, taskId, dispatchId }, command);
   }
   const auth = !sftp ? new URLSearchParams(window.location.search).get("sshAuth") : null;
-  const target = auth ? authenticationTarget() : text !== null ? publicTextTarget() : sftp && selection !== null ? publicReleaseTarget() : remoteTarget(sftp);
+  const tree = !sftp && new URLSearchParams(location.search).has("sshTree");
+  const target = tree ? treeTarget() : auth ? authenticationTarget() : text !== null ? publicTextTarget() : sftp && selection !== null ? publicReleaseTarget() : remoteTarget(sftp);
   const binding = { generation, taskId, dispatchId };
   if (auth && ["challenge", "changed", "submitted"].includes(auth) && command.type !== "list") {
     return authenticationExample(auth, binding, command, (request as { subscriptionId?: string }).subscriptionId);
@@ -256,6 +265,7 @@ export function remoteFixture(args: Record<string, unknown>, generation: string)
   }] };
   if (command.type === "list") return { ...binding, status: "catalog", targets: [target], route: { mode: "settings" } };
   if (command.type === "review" && command.targetRef === target.targetRef) return {
+    ...(tree ? { treeOwner: (command as { treeOwner?: string }).treeOwner } : {}),
     ...binding, status: "review", target, review, route: command.route, hostChanged: !sftp || selection === "host" || text === "host", expiresAtMs: Date.now() + 60000,
   };
   if (command.type === "dismiss" && command.review === review) return { ...binding, status: "dismissed", review };

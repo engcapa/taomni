@@ -19,7 +19,7 @@ export {
   databaseAction, pgStatsAction, pgForeignKeyAction, pgIndexesAction, mysqlIndexesAction,
   mariaAction, panweiAction, clickhouseAction, starrocksAction, trinoAction, prestoAction, sqlserverAction, oracleAction, mysqlAction,
   hbaseAction, hbaseFlagsAction, redisKeysAction, redisFlagAction, redisCountersAction, redisHashAction,
-  redisSetAction, redisScoresAction, healthAction, sshRevisionAction, sftpTextAction, sftpReleaseAction,
+  redisSetAction, redisScoresAction, healthAction, sshTreeAction, sshRevisionAction, sftpTextAction, sftpReleaseAction,
   sftpVerifyAction, objectListAction, objectSizeAction, objectFieldsAction, objectPathsAction, objectVerifyAction,
   databaseOptions, type DatabaseAction, databaseActions, objectAction, remoteAction,
   redisAction, selectedDatabase, databaseCapabilities, canPlanDatabase,

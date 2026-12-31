@@ -209,6 +209,7 @@ export interface OrchestrationSubscriptionSnapshot {
     interfaceSummary?: boolean;
     sshHealth?: boolean;
     sshRevision?: boolean;
+    sshTree?: boolean;
     objectList?: boolean;
     objectSize?: boolean;
     objectFields?: boolean;

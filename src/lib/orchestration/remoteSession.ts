@@ -1,5 +1,5 @@
 import {
-  databaseStates, hostname, readDatabaseHistory, sshRevisionAction, sftpVerifyAction, sftpReleaseAction, sftpTextAction, validDatabaseRoute,
+  databaseStates, hostname, readDatabaseHistory, sshTreeAction, sshRevisionAction, sftpVerifyAction, sftpReleaseAction, sftpTextAction, validDatabaseRoute,
   type DatabaseAction, type DatabaseRecord, type DatabaseRoute,
 } from "./databaseSession";
 import { fields, operationApi, time, uuid, type OperationBinding } from "./workerOperation";
@@ -19,6 +19,10 @@ export interface Project extends Endpoint {
   engine: "ssh";
   ssh: { root: string; hostKeySha256: string; expectedRevision: string; authenticator?: "totp-v1" };
 }
+export interface TreeTarget extends Endpoint {
+  engine: "ssh";
+  ssh: { root: string; hostKeySha256: string; expectedTree: string; authenticator?: never };
+}
 interface File extends Endpoint {
   engine: "sftp";
   ssh: { root: "/"; hostKeySha256: string; fileName: string; bytes: number; fileSha256: string };
@@ -35,7 +39,7 @@ export interface PublicTextTarget extends File {
     publicText: { format: "public-text-v1"; rootModifiedSeconds: number; fileModifiedSeconds: number };
   };
 }
-export type RemoteTarget = Project | File | Publication | PublicTextTarget;
+export type RemoteTarget = Project | TreeTarget | File | Publication | PublicTextTarget;
 
 export function isPublicText(target: RemoteTarget): target is PublicTextTarget {
   return target.engine === "sftp" && "classification" in target && target.classification === "public"
@@ -74,13 +78,17 @@ function validTarget(t: RemoteTarget, action: DatabaseAction) {
     || !t.ssh || typeof t.ssh.hostKeySha256 !== "string"
     || !/^SHA256:[a-zA-Z0-9+/]{42}[AEIMQUYcgkosw048]$/.test(t.ssh.hostKeySha256)
     || t.ssh.hostKeySha256 === "SHA256:" + "A".repeat(43)) return false;
-  if (t.engine === "ssh" && action === sshRevisionAction) {
-    const { root, expectedRevision } = t.ssh;
-    const enrolled = Object.hasOwn(t.ssh, "authenticator");
-    if (enrolled && t.ssh.authenticator !== "totp-v1") return false;
-    if (!fields(t.ssh, enrolled ? 4 : 3) || typeof root !== "string" || root.length > 512 || !root.startsWith("/srv/taomni/")) return false;
+  if (t.engine === "ssh") {
+    const { root } = t.ssh;
+    if (typeof root !== "string" || root.length > 512 || !root.startsWith("/srv/taomni/")) return false;
     const parts = root.slice("/srv/taomni/".length).split("/");
-    return parts.length <= 8 && parts.every(validComponent) && validDigest(expectedRevision, true);
+    if (parts.length > 8 || !parts.every(validComponent)) return false;
+    if ("expectedTree" in t.ssh) {
+      return action === sshTreeAction && fields(t.ssh, 3) && validDigest(t.ssh.expectedTree, true);
+    }
+    const enrolled = Object.hasOwn(t.ssh, "authenticator");
+    return action === sshRevisionAction && (!enrolled || t.ssh.authenticator === "totp-v1")
+      && fields(t.ssh, enrolled ? 4 : 3) && validDigest(t.ssh.expectedRevision, true);
   }
   if (action === sftpTextAction) {
     if (!isPublicText(t) || !fields(t.ssh, 6) || t.ssh.root !== "/" || t.ssh.fileName !== "public.txt"
@@ -112,7 +120,7 @@ export async function readRemoteCatalog(binding: OperationBinding, action: Datab
   const { targets, route } = data;
   if (data.status !== "catalog" || !Array.isArray(targets) || targets.length < 1 || targets.length > 32
     || !targets.every((target) => validTarget(target, action))
-    || targets.some((item) => enrolledTarget(item) && targets.some((other) => item !== other
+    || targets.some((item) => (action === sshTreeAction || enrolledTarget(item)) && targets.some((other) => item !== other
       && item.host.toLowerCase() === other.host.toLowerCase() && item.port === other.port && item.principal === other.principal))
     || ((action === sftpReleaseAction || action === sftpTextAction)
       && new Set(targets.map((row) => JSON.stringify([row.host, row.port, row.principal]))).size !== targets.length)
@@ -121,11 +129,20 @@ export async function readRemoteCatalog(binding: OperationBinding, action: Datab
   return { targets, route };
 }
 
-export async function reviewRemote(binding: OperationBinding, selected: RemoteTarget, route: DatabaseRoute, action: DatabaseAction) {
-  if (!validTarget(selected, action) || !validDatabaseRoute(route)) throw new Error();
+function validTreeOwner(owner: unknown): owner is string {
+  return typeof owner === "string" && owner.length > 0 && owner.length <= 128;
+}
+
+export async function reviewRemote(binding: OperationBinding, selected: RemoteTarget, route: DatabaseRoute,
+  action: DatabaseAction, treeOwner?: string) {
+  const tree = action === sshTreeAction;
+  if (!validTarget(selected, action) || !validDatabaseRoute(route)
+    || (tree ? !validTreeOwner(treeOwner) : treeOwner !== undefined)) throw new Error();
   const reply = await api.request<{
     status: string; review: string; target: RemoteTarget; route: DatabaseRoute; expiresAtMs: number; hostChanged: boolean;
-  }>(binding, { type: "review", targetRef: selected.targetRef, route }, 6);
+    treeOwner?: string;
+  }>(binding, { type: "review", targetRef: selected.targetRef, route, ...(tree ? { treeOwner } : {}) }, tree ? 7 : 6);
+  if (reply.treeOwner !== treeOwner) throw new Error();
   const { review, expiresAtMs, hostChanged, target } = reply;
   if (reply.status !== "review" || !uuid(review) || !time(expiresAtMs) || expiresAtMs <= Date.now()
     || expiresAtMs > Date.now() + 60000 || typeof hostChanged !== "boolean" || !validTarget(target, action)
@@ -134,6 +151,23 @@ export async function reviewRemote(binding: OperationBinding, selected: RemoteTa
     || Object.keys(selected).some((key) => JSON.stringify(target[key as keyof RemoteTarget])
       !== JSON.stringify(selected[key as keyof RemoteTarget]))) throw new Error();
   return { review, expiresAtMs, hostChanged };
+}
+
+export async function startTree(binding: OperationBinding, review: string, target: RemoteTarget,
+  treeOwner: string, changed: boolean) {
+  if (!uuid(review) || !validTarget(target, sshTreeAction) || !validTreeOwner(treeOwner)
+    || !("expectedTree" in target.ssh) || typeof changed !== "boolean") throw new Error();
+  const { root, hostKeySha256, expectedTree } = target.ssh;
+  const reply = await api.request<{
+    status: string; review: string; operationId: string; expiresAtMs: number; treeTarget: string;
+  }>(binding, {
+    type: "start", review, confirmed: true, ...(changed ? { acknowledgeHostChange: true } : {}),
+    acknowledgeTree: { confirmed: true, treeOwner, targetRef: target.targetRef, root, hostKeySha256, expectedTree },
+  }, 5);
+  if (reply.status !== "started" || reply.review !== review || !uuid(reply.operationId)
+    || reply.treeTarget !== target.targetRef || !time(reply.expiresAtMs)
+    || reply.expiresAtMs > Date.now() + 90000 || reply.expiresAtMs <= Date.now()) throw new Error();
+  return reply.operationId;
 }
 
 // Only a reviewed public release uses this extra disclosure. Never attach

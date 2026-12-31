@@ -400,6 +400,10 @@ pub(super) fn mint_dispatch_grant(
                   AND EXISTS(SELECT 1 FROM json_each(t.requested_scope_json) WHERE value='worktree:read')
                   THEN '["local:workspace","session:ssh"]'
                 WHEN json_array_length(t.requested_scope_json)=2
+                  AND EXISTS(SELECT 1 FROM json_each(t.requested_scope_json) WHERE value='ssh.verify_tree')
+                  AND EXISTS(SELECT 1 FROM json_each(t.requested_scope_json) WHERE value='worktree:read')
+                  THEN '["local:workspace","session:ssh-tree"]'
+                WHEN json_array_length(t.requested_scope_json)=2
                   AND EXISTS(SELECT 1 FROM json_each(t.requested_scope_json) WHERE value='tunnel.read_health')
                   AND EXISTS(SELECT 1 FROM json_each(t.requested_scope_json) WHERE value='worktree:read')
                   THEN '["local:workspace","session:ssh-ready"]'

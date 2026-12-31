@@ -4,6 +4,15 @@ use super::*;
 use zeroize::Zeroizing;
 
 pub(super) fn command(pin: &Pin) -> Result<String> {
+    git_command(pin, Scope::SshRevision)
+}
+
+pub(super) fn git_command(pin: &Pin, scope: Scope) -> Result<String> {
+    let object = match scope {
+        Scope::SshRevision if pin.expected_revision.is_some() => "HEAD^{commit}",
+        Scope::SshTree if pin.expected_tree.is_some() => "HEAD^{tree}",
+        _ => return Err(Revoked),
+    };
     if !pin.valid(super::super::Engine::Ssh) {
         return Err(Revoked);
     }
@@ -13,7 +22,7 @@ pub(super) fn command(pin: &Pin) -> Result<String> {
         exec /usr/bin/env -i PATH=/usr/bin:/bin LC_ALL=C GIT_DIR=./.git GIT_CONFIG_NOSYSTEM=1 \
         GIT_NO_LAZY_FETCH=1 GIT_OPTIONAL_LOCKS=0 GIT_NO_REPLACE_OBJECTS=1 GIT_ALLOW_PROTOCOL= \
         GIT_TERMINAL_PROMPT=0 /usr/bin/git -c core.hooksPath=/dev/null -c core.fsmonitor=false \
-        rev-parse --verify --end-of-options 'HEAD^{{commit}}'"
+        rev-parse --verify --end-of-options '{object}'"
     ))
 }
 
@@ -43,7 +52,12 @@ impl Reply {
         Ok(false)
     }
 
+    #[cfg(test)]
     pub(super) fn result(self, expected: &str) -> Result<Projection> {
+        self.matches(expected).map(Projection::RevisionMatch)
+    }
+
+    pub(super) fn matches(self, expected: &str) -> Result<bool> {
         if !self.eof || self.status != Some(0) {
             return Err(Failed);
         }
@@ -54,13 +68,27 @@ impl Reply {
         if !pin::hex_digest(id) || id.len() != expected.len() {
             return Err(Failed);
         }
-        Ok(Projection::RevisionMatch(id == expected))
+        Ok(id == expected)
     }
 }
 
-pub(super) async fn compare(mut channel: SessionChannel, pin: &Pin) -> Result<Projection> {
-    let request = command(pin)?;
-    let expected = pin.expected_revision.as_deref().ok_or(Revoked)?;
+pub(super) async fn compare(channel: SessionChannel, pin: &Pin) -> Result<Projection> {
+    compare_object(channel, pin, Scope::SshRevision)
+        .await
+        .map(Projection::RevisionMatch)
+}
+
+pub(super) async fn compare_object(
+    mut channel: SessionChannel,
+    pin: &Pin,
+    scope: Scope,
+) -> Result<bool> {
+    let (request, expected) = match scope {
+        Scope::SshRevision => (command(pin)?, pin.expected_revision.as_deref()),
+        Scope::SshTree => (git_command(pin, scope)?, pin.expected_tree.as_deref()),
+        _ => return Err(Revoked),
+    };
+    let expected = expected.ok_or(Revoked)?;
     channel
         .exec(true, request.into_bytes())
         .await
@@ -70,7 +98,7 @@ pub(super) async fn compare(mut channel: SessionChannel, pin: &Pin) -> Result<Pr
     let mut reply = Reply::default();
     while let Some(msg) = channel.wait().await {
         if reply.push(msg)? {
-            return reply.result(expected);
+            return reply.matches(expected);
         }
     }
     Err(Unconfirmed)

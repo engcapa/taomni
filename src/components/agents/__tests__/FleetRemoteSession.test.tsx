@@ -2,13 +2,13 @@ import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-libra
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { AppDialogProvider } from "../../../lib/appDialogs";
 import { getLocale, setLocale } from "../../../lib/i18n";
-import { databaseCapabilities, sshRevisionAction, sftpVerifyAction, readDatabaseCatalog } from "../../../lib/orchestration/databaseSession";
-import { readRemoteCatalog, reviewRemote } from "../../../lib/orchestration/remoteSession";
+import { databaseCapabilities, sshTreeAction, sshRevisionAction, sftpVerifyAction, readDatabaseCatalog } from "../../../lib/orchestration/databaseSession";
+import { readRemoteCatalog, reviewRemote, startTree } from "../../../lib/orchestration/remoteSession";
 import { planScope } from "../../../lib/orchestration/runPlan";
 import { useOrchestrationStore as fleet } from "../../../stores/orchestrationStore";
 import { useVaultStore as vault } from "../../../stores/vaultStore";
 import { invokeOrchestration, resetOrchestrationStub } from "../../../stubs/commands/orchestration";
-import { remoteTarget } from "../../../stubs/commands/orchestrationDatabase";
+import { remoteTarget, treeTarget } from "../../../stubs/commands/orchestrationDatabase";
 import { AgentsPlatformView } from "../AgentsPlatformView";
 
 const invoke = vi.hoisted(() => vi.fn());
@@ -152,4 +152,113 @@ it("rejects opaque receipt, host, protocol, directory, size and credential subst
   for (const patch of [{ requestModel: true }, { requestMysql: true }, { workspaceAction: "workspace.test" as const }, { allowWrite: true }]) {
     expect(planScope({ ...plan, ...patch }, ctx)).toBeNull();
   }
+});
+
+function treeMode() {
+  window.history.replaceState({}, "", "/?fleetFixture=ssh-session&sshTree=1");
+  vault.setState({ state: "unlocked", requiresUnlock: false, transitionPending: false });
+}
+
+async function reviewTree() {
+  treeMode();
+  await open(false);
+  expect(id("db-session")).toHaveTextContent("SSH project tree");
+  fireEvent.click(id("db-list"));
+  await screen.findByTestId("fleet-db-target");
+  change("db-target", treeTarget().targetRef);
+  expect(id("remote-pin")).toHaveTextContent(treeTarget().ssh.expectedTree);
+  expect(id("db-session")).toHaveTextContent("Expected Git tree ID");
+  fireEvent.click(id("db-review"));
+  expect(await screen.findByTestId("confirm-dialog-message")).toHaveTextContent("trusted channel");
+  expect(screen.getByTestId("confirm-dialog-cancel")).toHaveFocus();
+  await act(async () => { accept(); });
+  const message = screen.getByTestId("confirm-dialog-message");
+  for (const detail of ["uncommitted changes", ...Object.values(treeTarget().ssh)]) {
+    expect(message).toHaveTextContent(detail);
+  }
+  expect(screen.getByTestId("confirm-dialog-confirm")).toHaveTextContent("Compare the tree once");
+  expect(operations().some((op) => op.type === "start")).toBe(false);
+}
+
+it("requires the tree grant even after accepting the host key and sends only the reviewed tuple", async () => {
+  await reviewTree();
+  const { targetRef, ssh } = treeTarget();
+  const treeOwner = fleet.getState().subscriptionId;
+  expect(operations().find((op) => op.type === "review")).toEqual({
+    type: "review", targetRef, treeOwner, route: { mode: "settings" },
+  });
+  await act(async () => { accept(); });
+  expect(operations().filter((op) => op.type === "start")).toEqual([{
+    type: "start", review: "430bd130-fa2f-4561-8e1f-a4bdc35f1252", confirmed: true, acknowledgeHostChange: true,
+    acknowledgeTree: { confirmed: true, treeOwner, targetRef, ...ssh },
+  }]);
+  expect(id("db-notice")).toHaveTextContent("Could not verify");
+  expect(screen.queryByTestId("fleet-remote-pin")).toBeNull();
+  expect(JSON.stringify(fleet.getState())).not.toContain(ssh.expectedTree);
+});
+
+it.each(["subscription", "vault", "capability", "epoch"])("withdraws an SSH tree review on %s change", async (change) => {
+  await reviewTree();
+  act(() => {
+    if (change === "subscription") fleet.setState({ subscriptionId: "replacement" });
+    if (change === "vault") vault.setState({ state: "locked", requiresUnlock: true });
+    if (change === "epoch") vault.setState({ securityEpoch: vault.getState().securityEpoch + 1 });
+    if (change === "capability") fleet.setState({ capabilities: fleet.getState().capabilities.filter((c) => c !== "ssh.tree") });
+  });
+  await waitFor(() => expect(screen.queryByTestId("confirm-dialog-message")).toBeNull());
+  expect(screen.queryByTestId("fleet-remote-pin")).toBeNull();
+  expect(operations().some((op) => op.type === "start")).toBe(false);
+});
+
+it("grants tree access independently of the revision, SFTP and write scopes", async () => {
+  treeMode();
+  await open(false);
+  fireEvent.click(screen.getByTestId("agents-dispatch-open"));
+  await screen.findByTestId("fleet-new-run-modal");
+  change("new-run-project", "repo");
+  change("new-run-objective", "Compare the approved tree");
+  fireEvent.click(id("request-ssh-tree"));
+  expect(id("request-ssh-revision")).toBeDisabled();
+  expect(id("request-sftp-verify")).toBeDisabled();
+  expect(id("new-run-scope")).toBeDisabled();
+  expect(id("plan-scope")).toHaveTextContent("ssh.verify_tree");
+  fireEvent.click(id("new-run-submit"));
+  const grant = await screen.findByTestId("fleet-approve-ssh-tree");
+  expect(screen.queryByTestId("fleet-approve-ssh-revision")).toBeNull();
+  expect(id("plan-approve")).toBeDisabled();
+  fireEvent.click(grant);
+  fireEvent.click(id("plan-approve"));
+  await waitFor(() => expect(invoke.mock.calls.find(([, args]) => args?.request?.command === "run.approve")?.[1]
+    .request.params.approvedScope).toEqual(["worktree:read", sshTreeAction]));
+});
+
+it("rejects mixed pins, duplicate principals and stale or substituted tree receipts", async () => {
+  const target = treeTarget();
+  const route = { mode: "direct" } as const;
+  const catalog = { ...binding, status: "catalog", route, targets: [target] };
+  for (const patch of [{ root: "/srv/taomni/../example" }, { expectedTree: "A".repeat(40) }, { expectedTree: "0".repeat(64) },
+    { expectedTree: "a".repeat(39) }, { expectedRevision: "b".repeat(40) }, { authenticator: "totp-v1" }, { fileName: "x" }]) {
+    invoke.mockResolvedValueOnce({ ...catalog, targets: [{ ...target, ssh: { ...target.ssh, ...patch } }] });
+    await expect(readRemoteCatalog(binding, sshTreeAction)).rejects.toThrow();
+  }
+  invoke.mockResolvedValueOnce({ ...catalog, targets: [target, { ...target, id: "other", targetRef: "b".repeat(64) }] });
+  await expect(readRemoteCatalog(binding, sshTreeAction)).rejects.toThrow();
+  invoke.mockResolvedValueOnce(catalog);
+  await expect(readRemoteCatalog(binding, sshRevisionAction)).rejects.toThrow();
+  await expect(reviewRemote(binding, target, route, sshTreeAction)).rejects.toThrow();
+  const review = "430bd130-fa2f-4561-8e1f-a4bdc35f1252";
+  const operationId = "56c313b9-99ba-4266-80ad-421c341c8cee";
+  const expiresAtMs = Date.now() + 45000;
+  for (const patch of [{ treeOwner: "other" }, { target: remoteTarget(false) }, { route: { mode: "settings" } }]) {
+    invoke.mockResolvedValueOnce({ ...binding, status: "review", target, route, review, treeOwner: "main",
+      expiresAtMs, hostChanged: false, ...patch });
+    await expect(reviewRemote(binding, target, route, sshTreeAction, "main")).rejects.toThrow();
+  }
+  const start = { ...binding, status: "started", review, operationId, expiresAtMs, treeTarget: target.targetRef };
+  for (const patch of [{ review: operationId }, { treeTarget: "b".repeat(64) }, { expiresAtMs: 1 }, { oid: "x" }]) {
+    invoke.mockResolvedValueOnce({ ...start, ...patch });
+    await expect(startTree(binding, review, target, "main", false)).rejects.toThrow();
+  }
+  invoke.mockResolvedValueOnce(start);
+  expect(await startTree(binding, review, target, "main", false)).toBe(operationId);
 });

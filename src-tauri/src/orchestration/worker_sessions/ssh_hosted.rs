@@ -18,14 +18,26 @@ async fn orchestration_native_independent_ssh_revision_and_sftp_file() {
     let f = Fixture::setup(serde_json::to_value(target).unwrap(), &secret);
     let mode = std::env::var("TAOMNI_QA_SSH_MODE").unwrap();
     let call = |command| execute_remote(f.owner.clone(), "main", f.request(command));
-    let approved =
-        call(json!({"type":"review","targetRef":target.digest(),"route":{"mode":"direct"}}))
-            .await
-            .unwrap();
+    let tree = target.scope() == Scope::SshTree;
+    let mut pick = json!({"type":"review","targetRef":target.digest(),"route":{"mode":"direct"}});
+    if tree {
+        pick["treeOwner"] = json!(f.owner.subscribe("main").unwrap().subscription_id);
+    }
+    let approved = call(pick.clone()).await.unwrap();
     redacted(&approved);
     assert_eq!(approved["hostChanged"], false);
-    let decision = json!({"type":"start","review":approved["review"],"confirmed":true});
+    let mut decision = json!({"type":"start","review":approved["review"],"confirmed":true});
+    if tree {
+        assert_eq!(approved["treeOwner"], pick["treeOwner"]);
+        let pin = target.ssh.as_ref().unwrap();
+        decision["acknowledgeTree"] = json!({"confirmed":true,"targetRef":target.digest(),
+            "treeOwner":pick["treeOwner"],"expectedTree":pin.expected_tree,"root":pin.root,
+            "hostKeySha256":pin.host_key_sha256});
+    }
     let started = call(decision.clone()).await.unwrap();
+    if tree {
+        assert_eq!(started["treeTarget"], target.digest());
+    }
     let id = started["operationId"].as_str().unwrap();
     assert!(call(decision).await.is_err());
     let expected = match mode.as_str() {
@@ -63,9 +75,16 @@ async fn orchestration_native_independent_ssh_revision_and_sftp_file() {
     let read = json!({"action":action,"operationId":id});
     if expected == "ready" {
         let response = f.invoke(read.clone()).result.unwrap();
-        assert_eq!(response["matches"], mode == "match");
+        assert_eq!(
+            response[if tree { "treeMatches" } else { "matches" }],
+            mode == "match"
+        );
+        assert_eq!(
+            response.as_object().unwrap().len(),
+            if action == SFTP_VERIFY { 3 } else { 4 }
+        );
         assert_eq!(response["action"], action);
-        if action == REVISION {
+        if tree || action == REVISION {
             assert_eq!(response["exitCode"], 0);
         }
         assert!(!response.to_string().contains(secret.as_str()));
@@ -74,10 +93,7 @@ async fn orchestration_native_independent_ssh_revision_and_sftp_file() {
     }
     assert!(!f.invoke(read).ok);
     if mode == "replaced" {
-        let next =
-            call(json!({"type":"review","targetRef":target.digest(),"route":{"mode":"direct"}}))
-                .await
-                .unwrap();
+        let next = call(pick).await.unwrap();
         assert_eq!(next["hostChanged"], true);
         assert!(
             call(json!({"type":"start","review":next["review"],"confirmed":true}))

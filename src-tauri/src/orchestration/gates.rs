@@ -67,6 +67,7 @@ fn project_worker_availability(settings: &mut Value, private_main: bool) {
         ("objectPaths", workers::OBJECT_PATHS),
         ("sshHealth", workers::TUNNEL_HEALTH),
         ("sshRevision", workers::REVISION),
+        ("sshTree", workers::SSH_TREE),
         ("sftpVerify", workers::SFTP_VERIFY),
         ("sftpText", workers::SFTP_TEXT),
         ("sftpRelease", workers::SFTP_RELEASE),

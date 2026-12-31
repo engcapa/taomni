@@ -273,6 +273,14 @@ impl Target {
             Engine::Ssh if self.ssh.as_ref().is_some_and(|pin| pin.health.is_some()) => {
                 Scope::TunnelHealth
             }
+            Engine::Ssh
+                if self
+                    .ssh
+                    .as_ref()
+                    .is_some_and(|pin| pin.expected_tree.is_some()) =>
+            {
+                Scope::SshTree
+            }
             Engine::Ssh => Scope::SshRevision,
             Engine::Sftp
                 if self

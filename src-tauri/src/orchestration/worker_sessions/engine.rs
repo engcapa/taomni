@@ -81,6 +81,7 @@ pub(super) enum Scope {
     HbaseFlag,
     HbaseFlags,
     SshRevision,
+    SshTree,
     TunnelHealth,
     SftpVerify,
     SftpRelease,
@@ -131,6 +132,7 @@ impl Scope {
                     | Self::OracleColumns
                     | Self::HbaseFlags
                     | Self::ObjectPaths
+                    | Self::SshTree
             )
     }
     pub(super) fn reviewed_redis(self) -> bool {
@@ -200,6 +202,7 @@ impl Scope {
         } else if matches!(
             self,
             Self::SshRevision
+                | Self::SshTree
                 | Self::TunnelHealth
                 | Self::SftpVerify
                 | Self::SftpRelease
@@ -265,6 +268,7 @@ impl Scope {
             super::MYSQL_INDEXES => Some(Self::MysqlIndexes),
             super::TUNNEL_HEALTH => Some(Self::TunnelHealth),
             super::REVISION => Some(Self::SshRevision),
+            super::SSH_TREE => Some(Self::SshTree),
             super::SFTP_RELEASE => Some(Self::SftpRelease),
             super::SFTP_TEXT => Some(Self::SftpPublicText),
             super::SFTP_VERIFY => Some(Self::SftpVerify),
@@ -325,6 +329,7 @@ impl Scope {
             Self::MysqlIndexes => super::MYSQL_INDEXES,
             Self::RedisKeys => super::REDIS_KEYS,
             Self::SshRevision => super::REVISION,
+            Self::SshTree => super::SSH_TREE,
             Self::TunnelHealth => super::TUNNEL_HEALTH,
             Self::SftpVerify => super::SFTP_VERIFY,
             Self::SftpRelease => super::SFTP_RELEASE,
@@ -378,6 +383,7 @@ impl Scope {
             Self::HbaseFlags => "session:hbase-flags",
             Self::ObjectPaths => "session:object-paths",
             Self::SshRevision => "session:ssh",
+            Self::SshTree => "session:ssh-tree",
             Self::TunnelHealth => "session:ssh-ready",
             Self::SftpVerify => "session:sftp",
             Self::SftpRelease => "session:sftp-release",
@@ -440,6 +446,7 @@ impl Scope {
             Self::HbaseFlag => "worker.session.hbase.flag.v1",
             Self::HbaseFlags => "worker.session.hbase.flags.v1",
             Self::SshRevision => "worker.session.ssh.revision.v1",
+            Self::SshTree => "worker.session.ssh.tree.v1",
             Self::TunnelHealth => "worker.session.ssh.tunnel.health.v1",
             Self::SftpVerify => "worker.session.sftp.verify.v1",
             Self::SftpRelease => "worker.session.sftp.release.v1",
@@ -503,7 +510,7 @@ pub(super) async fn read(
         Scope::SftpRelease | Scope::SftpPublicText => super::ssh::read(review, stop).await,
         #[cfg(not(target_os = "linux"))]
         Scope::SftpRelease | Scope::SftpPublicText => Err(Failure::Revoked),
-        Scope::TunnelHealth | Scope::SshRevision | Scope::SftpVerify => {
+        Scope::TunnelHealth | Scope::SshRevision | Scope::SshTree | Scope::SftpVerify => {
             super::ssh::read(review, stop).await
         }
         Scope::Workbook | Scope::WorkbookDifferences | Scope::WordTable | Scope::ArchiveMembers => {

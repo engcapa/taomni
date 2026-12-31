@@ -184,6 +184,7 @@ pub(super) fn remote_history(s: &OrchestrationStore, task: &str) -> Result<Vec<V
         task,
         [
             super::REVISION,
+            super::SSH_TREE,
             super::TUNNEL_HEALTH,
             super::SFTP_VERIFY,
             super::SFTP_RELEASE,

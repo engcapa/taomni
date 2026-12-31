@@ -5333,6 +5333,8 @@
 - `[data-testid="fleet-approve-ssh-health"]` — interactive [optional] — F-WS-6.fleet-approve-ssh-health
 - `[data-testid="fleet-request-ssh-revision"]` — interactive [optional] — F-WS-6.fleet-request-ssh-revision
 - `[data-testid="fleet-approve-ssh-revision"]` — interactive [optional] — F-WS-6.fleet-approve-ssh-revision
+- `[data-testid="fleet-request-ssh-tree"]` — interactive [optional] — F-WS-6.fleet-request-ssh-tree
+- `[data-testid="fleet-approve-ssh-tree"]` — interactive [optional] — F-WS-6.fleet-approve-ssh-tree
 - `[data-testid="fleet-sftp-release-times"]` — display [optional] — F-WS-6.fleet-sftp-release-times
 - `[data-testid="fleet-sftp-text-consent"]` — interactive [optional] — F-WS-6.fleet-sftp-text-consent
 - `[data-testid="fleet-sftp-text-times"]` — display [optional] — F-WS-6.fleet-sftp-text-times

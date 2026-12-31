@@ -1,0 +1,325 @@
+id: TC-AGENT-339
+title: Approve a separate SSH comparison of the committed Git tree
+description: Verify the tree ID, review a changed host key separately, dismiss each decision and approve only the tree
+  scope. The renderer fixture never reports a successful SSH operation.
+modes:
+- browser
+covers:
+- F-WS-6
+fixtures:
+- reset_db
+tags:
+- p0
+- agents
+- regression
+timeout_sec: 120
+steps:
+- open: ${cfg.app.base_url}/?fleetFixture=ssh-session&sshTree=1
+- vault_first_run: qa-agent-339
+- wait_for: '[data-testid="welcome-panel"]'
+- click: '[data-testid="home-open-agents"]'
+- wait_for: '[data-testid="fleet-task-item-T-141"]'
+- click: '[data-testid="fleet-task-item-T-141"]'
+- assert_text:
+    selector: '[data-testid="fleet-db-session"]'
+    contains: SSH project tree
+- assert_text:
+    selector: '[data-testid="fleet-db-history"]'
+    contains: restricted account
+- assert_enabled: '[data-testid="fleet-db-list"]'
+- click: '[data-testid="fleet-db-list"]'
+- select_option:
+    selector: '[data-testid="fleet-db-target"]'
+    value: eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee
+- assert_text:
+    selector: '[data-testid="fleet-db-selection"]'
+    contains: release_reader@release.invalid:22
+- assert_text:
+    selector: '[data-testid="fleet-db-selection"]'
+    contains: SHA256:AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE
+- assert_text:
+    selector: '[data-testid="fleet-db-selection"]'
+    contains: /srv/taomni/example
+- assert_text:
+    selector: '[data-testid="fleet-remote-pin"]'
+    contains: dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd
+- assert_text:
+    selector: '[data-testid="fleet-db-session"]'
+    contains: Expected Git tree ID
+- click: '[data-testid="fleet-db-route-direct"]'
+- click: '[data-testid="fleet-db-review"]'
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: trusted channel
+- assert_focus_on: '[data-testid="confirm-dialog-cancel"]'
+- click: '[data-testid="confirm-dialog-cancel"]'
+- assert_text:
+    selector: '[data-testid="fleet-db-notice"]'
+    contains: No connection was opened
+- assert_focus_on: '[data-testid="fleet-db-review"]'
+- click: '[data-testid="fleet-db-review"]'
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: trusted channel
+- click: '[data-testid="confirm-dialog-confirm"]'
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: Compare the tree at HEAD
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: uncommitted changes
+- assert_text:
+    selector: '[data-testid="confirm-dialog-confirm"]'
+    contains: Compare the tree once
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd
+- assert_focus_on: '[data-testid="confirm-dialog-cancel"]'
+- press:
+    selector: '[data-testid="confirm-dialog-cancel"]'
+    key: Escape
+- assert_text:
+    selector: '[data-testid="fleet-db-notice"]'
+    contains: No connection was opened
+- assert_focus_on: '[data-testid="fleet-db-review"]'
+- click: '[data-testid="fleet-db-review"]'
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: trusted channel
+- click: '[data-testid="confirm-dialog-confirm"]'
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: Compare the tree at HEAD
+- click: '[data-testid="confirm-dialog-confirm"]'
+- assert_text:
+    selector: '[data-testid="fleet-db-notice"]'
+    contains: Could not verify
+- assert_not_visible: '[data-testid="fleet-db-selection"]'
+- click: '[data-testid="fleet-db-refresh"]'
+- assert_enabled: '[data-testid="fleet-db-list"]'
+- click: '[data-testid="agents-dispatch-open"]'
+- wait_for: '[data-testid="fleet-new-run-modal"]'
+- fill:
+    selector: '[data-testid="fleet-new-run-project"]'
+    value: sample
+- fill:
+    selector: '[data-testid="fleet-new-run-objective"]'
+    value: Compare the approved tree
+- click: '[data-testid="fleet-request-ssh-tree"]'
+- assert_text:
+    selector: '[data-testid="fleet-plan-scope"]'
+    contains: ssh.verify_tree
+- assert_disabled: '[data-testid="fleet-new-run-scope"]'
+- assert_disabled: '[data-testid="fleet-request-sftp-verify"]'
+- assert_disabled: '[data-testid="fleet-request-ssh-revision"]'
+- click: '[data-testid="fleet-new-run-submit"]'
+- wait_for: '[data-testid="fleet-approve-ssh-tree"]'
+- assert_disabled: '[data-testid="fleet-plan-approve"]'
+- click: '[data-testid="fleet-approve-ssh-tree"]'
+- assert_enabled: '[data-testid="fleet-plan-approve"]'
+- click: '[data-testid="fleet-plan-cancel"]'
+- assert_not_visible: '[data-testid="fleet-approve-ssh-tree"]'
+- assert_no_runtime_errors: null
+verification:
+  review: reviewed
+  requirements:
+  - id: R1
+    requirement: Inspect the exact remote identity and approved resource. Cancel without connecting at each decision.
+    ui_standard:
+    - UI-SEL-01
+    - UI-BTN-01
+    - UI-BTN-04
+    - UI-DLG-06
+    - UI-KEY-01
+    - UI-I18N-01
+    - UI-FOC-02
+    - UI-A11Y-01
+    - UI-I18N-04
+    actions:
+    - 1
+    - 2
+    - 4
+    - 6
+    - 10
+    - 11
+    - 17
+    - 18
+    - 21
+    - 24
+    - 26
+    - 32
+    results:
+    - 3
+    - 5
+    - 7
+    - 8
+    - 9
+    - 12
+    - 13
+    - 14
+    - 15
+    - 16
+    - 19
+    - 20
+    - 22
+    - 23
+    - 25
+    - 27
+    - 28
+    - 29
+    - 30
+    - 31
+    - 33
+    - 34
+    checkpoints:
+    - step: 3
+      expectation: The desktop is ready.
+    - step: 5
+      expectation: Select a disposable task.
+    - step: 7
+      expectation: The requested verification is available to the main window.
+    - step: 8
+      expectation: A previous failure never exposes a result.
+    - step: 9
+      expectation: Inspections start with a task-bound catalog read.
+    - step: 12
+      expectation: Check the preconfigured account and destination.
+    - step: 13
+      expectation: Review the full pinned host key.
+    - step: 14
+      expectation: Check the immutable server-side target.
+    - step: 15
+      expectation: Show the complete expected identifier.
+    - step: 16
+      expectation: The tree ID has a different label from the commit ID.
+    - step: 19
+      expectation: A previous mismatch needs independent host verification.
+    - step: 20
+      expectation: Cancellation is the default after an identity change.
+    - step: 22
+      expectation: Reject the identity and preserve the original target.
+    - step: 23
+      expectation: Focus returns to the review button for the same target after dismissal.
+    - step: 25
+      expectation: Identity cannot be silently acknowledged.
+    - step: 27
+      expectation: The owner approves a single, bounded operation.
+    - step: 28
+      expectation: The decision explains that local changes are outside the comparison.
+    - step: 29
+      expectation: The affirmative action names the single-use tree comparison.
+    - step: 30
+      expectation: The precise target digest remains visible.
+    - step: 31
+      expectation: Put focus on the safer choice.
+    - step: 33
+      expectation: No request is started after dismissal.
+    - step: 34
+      expectation: Focus returns to the review button for the same target after dismissal.
+  - id: R2
+    requirement: Treat unavailable native operations as unresolved and leave the operator in control of recovery.
+    ui_standard:
+    - UI-DLG-06
+    - UI-BTN-01
+    - UI-BTN-04
+    - UI-I18N-01
+    - UI-FOC-02
+    - UI-A11Y-01
+    - UI-I18N-04
+    actions:
+    - 35
+    - 37
+    - 39
+    - 42
+    results:
+    - 36
+    - 38
+    - 40
+    - 41
+    - 43
+    checkpoints:
+    - step: 36
+      expectation: Require the additional identity step again.
+    - step: 38
+      expectation: Verify the limited scope before confirming.
+    - step: 40
+      expectation: The browser fixture cannot supply a real connection receipt.
+    - step: 41
+      expectation: The previous target must be cleared.
+    - step: 43
+      expectation: A manual retry begins with a fresh target.
+  - id: R3
+    requirement: Plan a single independent worker action and require destination-specific approval.
+    ui_standard:
+    - UI-BTN-01
+    - UI-BTN-04
+    - UI-CHK-01
+    - UI-CHK-03
+    - UI-INP-01
+    - UI-I18N-01
+    - UI-FOC-02
+    - UI-A11Y-01
+    - UI-I18N-04
+    actions:
+    - 44
+    - 46
+    - 47
+    - 48
+    - 53
+    - 56
+    - 58
+    results:
+    - 45
+    - 49
+    - 50
+    - 51
+    - 52
+    - 54
+    - 55
+    - 57
+    - 59
+    - 60
+    checkpoints:
+    - step: 45
+      expectation: The independent plan entry opens.
+    - step: 49
+      expectation: The scope is specific to this action.
+    - step: 50
+      expectation: The checkout remains read-only.
+    - step: 51
+      expectation: Do not add a second remote scope.
+    - step: 52
+      expectation: The revision action cannot be combined with the tree action.
+    - step: 54
+      expectation: The requested action has its own grant.
+    - step: 55
+      expectation: The plan needs an explicit decision.
+    - step: 57
+      expectation: The grant is confirmed for the original action only.
+    - step: 59
+      expectation: Cancelled work cannot retain the old personal approval.
+    - step: 60
+      expectation: The renderer reports no runtime errors.
+  visual:
+  - check: Read both languages in light and dark themes with 10 and 18 px text.
+    method: manual
+    reason: Check wrapping, keyboard focus, IME composition and visible status changes in the owning window.
+  native:
+  - check: Use the isolated Linux OpenSSH fixture and a matching QA desktop and CLI to verify one-use delivery, cancellation,
+      key replacement and revocation.
+    method: external
+    reason: Only a restricted server and a real Vault session can prove the exact Git tree command, verified exit status,
+      unchanged result after local edits, duplicate claim refusal and absence of raw output.
+ui_standard:
+- UI-BTN-01
+- UI-BTN-04
+- UI-CHK-01
+- UI-CHK-03
+- UI-DLG-06
+- UI-I18N-01
+- UI-INP-01
+- UI-KEY-01
+- UI-SEL-01
+- UI-FOC-02
+- UI-A11Y-01
+- UI-I18N-04

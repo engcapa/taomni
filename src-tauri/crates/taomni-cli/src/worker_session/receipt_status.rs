@@ -52,6 +52,7 @@ pub(super) fn status(item: &Value) -> bool {
                     | REFERENCES
                     | RENAME
                     | REVISION
+                    | SSH_TREE
                     | TUNNEL_HEALTH
                     | VERIFY
                     | RELEASE

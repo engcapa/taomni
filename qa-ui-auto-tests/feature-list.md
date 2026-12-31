@@ -22634,6 +22634,14 @@ controls:
   selector: '[data-testid="fleet-approve-ssh-revision"]'
   kind: interactive
   optional: true
+- id: fleet-request-ssh-tree
+  selector: '[data-testid="fleet-request-ssh-tree"]'
+  kind: interactive
+  optional: true
+- id: fleet-approve-ssh-tree
+  selector: '[data-testid="fleet-approve-ssh-tree"]'
+  kind: interactive
+  optional: true
 - id: fleet-sftp-release-times
   selector: '[data-testid="fleet-sftp-release-times"]'
   kind: display

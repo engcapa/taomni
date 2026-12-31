@@ -32,6 +32,7 @@ pub(super) use release::sample;
 mod ready;
 mod revision;
 mod sftp;
+pub(super) mod tree;
 mod trust;
 pub(super) use pin::Pin;
 pub(super) use trust::Trust;
@@ -110,7 +111,9 @@ async fn accepted(channel: &mut SessionChannel) -> Result<()> {
 async fn current(review: &Arc<Review>) -> Result<()> {
     let review = review.clone();
     tokio::task::spawn_blocking(move || {
-        if review.access.scope == Scope::TunnelHealth {
+        if review.access.scope == Scope::SshTree {
+            tree::current(&review).map(|_| ())
+        } else if review.access.scope == Scope::TunnelHealth {
             review.current_tunnel()
         } else {
             review.check()
@@ -167,7 +170,9 @@ async fn exchange(review: &Arc<Review>) -> Result<Projection> {
     }
     let active = review.clone();
     let mut secret = tokio::task::spawn_blocking(move || {
-        if active.access.scope == Scope::TunnelHealth {
+        if active.access.scope == Scope::SshTree {
+            tree::current(&active).map_err(|_| Revoked)?;
+        } else if active.access.scope == Scope::TunnelHealth {
             active.current_tunnel().map_err(|_| Revoked)?;
         } else {
             active.check().map_err(|_| Revoked)?;
@@ -212,6 +217,7 @@ async fn exchange(review: &Arc<Review>) -> Result<Projection> {
     }
     let output = match review.access.scope {
         Scope::SshRevision => revision::compare(channel, pin).await?,
+        Scope::SshTree => tree::compare(channel, pin, review).await?,
         Scope::SftpVerify => sftp::compare(channel, pin).await?,
         #[cfg(target_os = "linux")]
         Scope::SftpRelease => release::read(channel, pin, review).await?,

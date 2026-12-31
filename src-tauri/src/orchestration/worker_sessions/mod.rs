@@ -129,6 +129,7 @@ pub(super) const OBJECT_VERIFY: &str = "storage.verify_object";
 pub(crate) const REMOTE: &str = "orchestration_remote_session";
 pub(super) const TUNNEL_HEALTH: &str = "tunnel.read_health";
 pub(super) const REVISION: &str = "terminal.run";
+pub(super) const SSH_TREE: &str = "ssh.verify_tree";
 pub(super) const SFTP_TEXT: &str = "sftp.read_public_text";
 pub(super) const SFTP_RELEASE: &str = "sftp.read_release";
 pub(super) const SFTP_VERIFY: &str = "sftp.verify_file";
@@ -601,7 +602,8 @@ impl Operation {
                     || !oracle::bound(review,&projection)
                     || !hbase_flags::bound(review,&projection)
                     || !redis::scores::bound(review,&projection)
-                    || !objects::paths::bound(review,&projection) {
+                    || !objects::paths::bound(review,&projection)
+                    || !ssh::tree::bound(review,&projection) {
                     return Err(denied());
                 }
                 if review.access.scope==Scope::PostgresForeignKey &&

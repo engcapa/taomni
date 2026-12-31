@@ -24,6 +24,7 @@ export const redisHashAction = "redis.get_hash_flags";
 export const redisSetAction = "redis.check_set_members";
 export const redisScoresAction = "redis.read_public_scores";
 export const healthAction = "tunnel.read_health";
+export const sshTreeAction = "ssh.verify_tree";
 export const sshRevisionAction = "terminal.run";
 export const sftpTextAction = "sftp.read_public_text";
 export const sftpReleaseAction = "sftp.read_release";
@@ -57,6 +58,10 @@ export const databaseOptions = {
   [healthAction]: {
     setting: "sshHealth", capability: "ssh.health", id: "ssh-health", plan: "orchestration.healthPlan",
     approve: "orchestration.healthApprove", title: "orchestration.healthTitle",
+  },
+  [sshTreeAction]: {
+    setting: "sshTree", capability: "ssh.tree", id: "ssh-tree", plan: "orchestration.sshTreePlan",
+    approve: "orchestration.sshTreeApprove", title: "orchestration.sshTreeTitle",
   },
   [sshRevisionAction]: {
     setting: "sshRevision", capability: "ssh.revision", id: "ssh-revision", plan: "orchestration.sshRevisionPlan",
@@ -166,7 +171,7 @@ export const databaseOptions = {
 export type DatabaseAction = keyof typeof databaseOptions;
 export const databaseActions = Object.keys(databaseOptions) as DatabaseAction[];
 export const objectAction = (v: DatabaseAction | undefined) => v === objectListAction || v === objectSizeAction || v === objectVerifyAction || v === objectFieldsAction || v === objectPathsAction;
-export const remoteAction = (v: DatabaseAction | undefined) => v === healthAction || v === sshRevisionAction || v === sftpVerifyAction || v === sftpReleaseAction || v === sftpTextAction;
+export const remoteAction = (v: DatabaseAction | undefined) => v === healthAction || v === sshTreeAction || v === sshRevisionAction || v === sftpVerifyAction || v === sftpReleaseAction || v === sftpTextAction;
 export const redisAction = (v: DatabaseAction | undefined) => v === redisKeysAction || v === redisFlagAction || v === redisCountersAction || v === redisHashAction || v === redisSetAction || v === redisScoresAction;
 
 export function selectedDatabase(scope?: string[]): DatabaseAction | undefined {
@@ -181,6 +186,7 @@ export function databaseCapabilities(capabilities: string[], window: string | un
   objectVerify?: boolean;
   sshHealth?: boolean;
   sshRevision?: boolean;
+  sshTree?: boolean;
   sftpVerify?: boolean;
   sftpText?: boolean;
   sftpRelease?: boolean;

@@ -97,12 +97,12 @@ impl Grant {
     }
 
     pub(super) fn verify(&self, owner: &OrchestrationService) -> Result<()> {
-        // Grouped HBase, public Redis scores and versioned object reads require the same subscription
+        // These individually approved reads require the same subscription
         // through delivery and cancellation. Existing metadata operations
         // retain their reviewed lease across ordinary catalog refreshes.
         if matches!(
             self.scope,
-            Scope::HbaseFlags | Scope::ObjectPaths | Scope::RedisPublicScores
+            Scope::HbaseFlags | Scope::ObjectPaths | Scope::RedisPublicScores | Scope::SshTree
         ) || self.operation.get().is_none()
         {
             owner.with_owner_subscription(&self.subscriber, || Ok(()))?;

@@ -65,6 +65,7 @@ pub(super) enum Projection {
     PublicScores(super::redis::scores::Batch),
     Health(super::tunnel::Health),
     RevisionMatch(bool),
+    TreeMatch(super::ssh::tree::Comparison),
     FileMatch(bool),
     #[cfg(target_os = "linux")]
     Release(super::ssh::Release),
@@ -113,6 +114,7 @@ impl Projection {
                 Ok(json!({"operationId":id,"action":action,"keys":items}))
             }
             (Self::Health(value), Scope::TunnelHealth) => value.response(t, id),
+            (Self::TreeMatch(result), Scope::SshTree) => result.response(t, id),
             (Self::RevisionMatch(same), Scope::SshRevision) => {
                 Ok(json!({"operationId":id,"action":action,"matches":same,"exitCode":0}))
             }

@@ -37,6 +37,7 @@ pub(crate) fn is_optional_plan_scope(scope: &str) -> bool {
                     | "hbase.get"
                     | "redis.list_keys"
                     | "terminal.run"
+                    | "ssh.verify_tree"
                     | "tunnel.read_health"
                     | "sftp.verify_file"
                     | "sftp.read_release"
@@ -123,7 +124,7 @@ impl OrchestrationStore {
                     "SELECT EXISTS(SELECT 1 FROM tasks t, json_each(t.requested_scope_json) a
                  WHERE t.run_id=?1 AND json_extract(t.spec_json,'$.planOnly')=1
                    AND a.value IN ('redis.info_readonly','db.describe_table','viewer.read_docx',
-                     'fs.stat','fs.list','fs.list_selected','workspace.include_graph','git.list_branches','document.edit','model.request','pty.review','delegate.task','delegate.status','db.postgres.describe','db.postgres.indexes','db.postgres.foreign_key','db.postgres.relation_stats','db.mysql.describe','db.mariadb.describe','db.panweidb.describe','db.clickhouse.describe','db.starrocks.describe','db.trino.describe','db.presto.describe','db.sqlserver.describe','db.oracle.describe','hbase.get_flags','db.mysql.indexes','redis.get','redis.list_keys','redis.get_counters','redis.get_hash_flags','redis.check_set_members','redis.read_public_scores','hbase.get','terminal.run','tunnel.read_health','sftp.verify_file','sftp.read_release','sftp.read_public_text','storage.object_size','storage.verify_object','storage.read_fields','storage.read_paths','storage.list_prefix','llm.chat','browser.snapshot','browser.click','notes.search','notes.read','viewer.read_public_xlsx','viewer.compare_public_xlsx','viewer.read_public_docx_table','archive.list_public','session.read_public_profile','session.read_public_profiles','session.read_public_directory','workspace.build','workspace.test','workspace.build_project','workspace.test_project','lsp.definition','lsp.references','lsp.rename','dap.start'))",
+                     'fs.stat','fs.list','fs.list_selected','workspace.include_graph','git.list_branches','document.edit','model.request','pty.review','delegate.task','delegate.status','db.postgres.describe','db.postgres.indexes','db.postgres.foreign_key','db.postgres.relation_stats','db.mysql.describe','db.mariadb.describe','db.panweidb.describe','db.clickhouse.describe','db.starrocks.describe','db.trino.describe','db.presto.describe','db.sqlserver.describe','db.oracle.describe','hbase.get_flags','db.mysql.indexes','redis.get','redis.list_keys','redis.get_counters','redis.get_hash_flags','redis.check_set_members','redis.read_public_scores','hbase.get','terminal.run','ssh.verify_tree','tunnel.read_health','sftp.verify_file','sftp.read_release','sftp.read_public_text','storage.object_size','storage.verify_object','storage.read_fields','storage.read_paths','storage.list_prefix','llm.chat','browser.snapshot','browser.click','notes.search','notes.read','viewer.read_public_xlsx','viewer.compare_public_xlsx','viewer.read_public_docx_table','archive.list_public','session.read_public_profile','session.read_public_profiles','session.read_public_directory','workspace.build','workspace.test','workspace.build_project','workspace.test_project','lsp.definition','lsp.references','lsp.rename','dap.start'))",
                     [run_id],
                     |r| r.get(0),
                 )
@@ -183,6 +184,7 @@ impl OrchestrationStore {
                     | "hbase.get"
                     | "redis.list_keys"
                     | "terminal.run"
+                    | "ssh.verify_tree"
                     | "tunnel.read_health"
                     | "sftp.verify_file"
                     | "sftp.read_release"

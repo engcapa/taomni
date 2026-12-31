@@ -138,6 +138,8 @@ enum Command {
         flags_owner: Option<String>,
         #[serde(default, deserialize_with = "selection_approval::subscriber")]
         paths_owner: Option<String>,
+        #[serde(default, deserialize_with = "selection_approval::subscriber")]
+        tree_owner: Option<String>,
         target_ref: String,
         route: route::Choice,
     },
@@ -183,6 +185,8 @@ enum Command {
         acknowledge_flags: Option<hbase_flags::Consent>,
         #[serde(default, deserialize_with = "objects::paths::consent")]
         acknowledge_paths: Option<objects::paths::Consent>,
+        #[serde(default, deserialize_with = "ssh::tree::consent")]
+        acknowledge_tree: Option<ssh::tree::Consent>,
         project_digest: Option<String>,
     },
     Cancel {
@@ -458,6 +462,7 @@ impl Request {
                 oracle_owner,
                 flags_owner,
                 paths_owner,
+                tree_owner,
             } => {
                 if !matches!(endpoint, COMMAND | REMOTE | STORAGE) {
                     return Err(denied());
@@ -485,6 +490,7 @@ impl Request {
                         (Scope::OracleColumns, oracle_owner),
                         (Scope::HbaseFlags, flags_owner),
                         (Scope::ObjectPaths, paths_owner),
+                        (Scope::SshTree, tree_owner),
                     ],
                 )?;
                 let route = route.resolve(owner)?;
@@ -593,6 +599,7 @@ impl Request {
                 acknowledge_oracle,
                 acknowledge_flags,
                 acknowledge_paths,
+                acknowledge_tree,
                 project_digest,
             } => {
                 let approved = take(&review)?;
@@ -642,6 +649,7 @@ impl Request {
                 let oracle = oracle::confirm(owner, &approved, acknowledge_oracle.as_ref())?;
                 let flags = hbase_flags::confirm(owner, &approved, acknowledge_flags.as_ref())?;
                 let paths = objects::paths::confirm(owner, &approved, acknowledge_paths.as_ref())?;
+                let tree = ssh::tree::confirm(owner, &approved, acknowledge_tree.as_ref())?;
                 let hash_target = redis::hash_approval::confirm(
                     owner,
                     &approved,
@@ -657,41 +665,24 @@ impl Request {
                 let op = Operation::new(approved)?;
                 op.start(owner)?;
                 let mut view = json!({"status":"started","operationId":op.id,"review":review,"expiresAtMs":op.expires});
-                if let Some(reference) = relation {
-                    view["foreignKeyTarget"] = json!(reference);
-                }
-                if let Some(reference) = stats {
-                    view["statsTarget"] = json!(reference);
-                }
-                if let Some(reference) = maria {
-                    view["mariadbTarget"] = json!(reference);
-                }
-                if let Some(reference) = panwei {
-                    view["panweiTarget"] = json!(reference);
-                }
-                if let Some(reference) = clickhouse {
-                    view["clickhouseTarget"] = json!(reference);
-                }
-                if let Some(reference) = starrocks {
-                    view["starrocksTarget"] = json!(reference);
-                }
-                if let Some(reference) = trino {
-                    view["trinoTarget"] = json!(reference);
-                }
-                if let Some(reference) = presto {
-                    view["prestoTarget"] = json!(reference);
-                }
-                if let Some(reference) = sqlserver {
-                    view["sqlserverTarget"] = json!(reference);
-                }
-                if let Some(reference) = oracle {
-                    view["oracleTarget"] = json!(reference);
-                }
-                if let Some(reference) = flags {
-                    view["flagsTarget"] = json!(reference);
-                }
-                if let Some(reference) = paths {
-                    view["pathsTarget"] = json!(reference);
+                for (name, target_ref) in [
+                    ("foreignKeyTarget", relation),
+                    ("statsTarget", stats),
+                    ("mariadbTarget", maria),
+                    ("panweiTarget", panwei),
+                    ("clickhouseTarget", clickhouse),
+                    ("starrocksTarget", starrocks),
+                    ("trinoTarget", trino),
+                    ("prestoTarget", presto),
+                    ("sqlserverTarget", sqlserver),
+                    ("oracleTarget", oracle),
+                    ("flagsTarget", flags),
+                    ("pathsTarget", paths),
+                    ("treeTarget", tree),
+                ] {
+                    if let Some(reference) = target_ref {
+                        view[name] = json!(reference);
+                    }
                 }
                 if let Some(reference) = set_target {
                     view["publicSetTarget"] = json!(reference);
@@ -724,6 +715,9 @@ impl Request {
                     || op.approval.access.vault != vault
                 {
                     return Err(denied());
+                }
+                if op.approval.access.scope == Scope::SshTree {
+                    op.ensure_current()?;
                 }
                 let state = owner.commit_admitted(endpoint, vault, |s| {
                     let state = if op.data.lock().map_err(|_| denied())?.is_some() {

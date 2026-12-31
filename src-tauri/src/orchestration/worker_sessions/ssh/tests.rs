@@ -220,3 +220,105 @@ pub(in crate::orchestration::worker_sessions) async fn present_other_key(review:
     assert!(!handler.check_server_key(&key.into()).await.unwrap());
     assert!(!handler.checked.load(Ordering::Acquire));
 }
+
+#[cfg(target_os = "linux")]
+#[test]
+fn r1541_only_the_tree_grant_can_issue_the_fixed_tree_comparison() {
+    for width in [40, 64] {
+        let mut raw = entry(false);
+        let commit: Pin = serde_json::from_value(raw["ssh"].clone()).unwrap();
+        assert!(revision::git_command(&commit, Scope::SshTree).is_err());
+        raw["ssh"]
+            .as_object_mut()
+            .unwrap()
+            .remove("expectedRevision");
+        let id = "d".repeat(width);
+        raw["ssh"]["expectedTree"] = json!(id);
+        let target = catalog::parse(&json!([raw]).to_string()).unwrap().remove(0);
+        let pin = target.ssh.as_ref().unwrap();
+        assert_eq!(target.scope(), Scope::SshTree);
+        assert_eq!(target.scope().command(), super::super::REMOTE);
+        assert_eq!(target.scope().destination(), "session:ssh-tree");
+        assert_eq!(target.scope().policy(), "worker.session.ssh.tree.v1");
+        assert!(revision::command(pin).is_err());
+        let cmd = revision::git_command(pin, Scope::SshTree).unwrap();
+        assert_eq!(
+            cmd,
+            revision::command(&commit)
+                .unwrap()
+                .replace("HEAD^{commit}", "HEAD^{tree}")
+        );
+        assert!(!cmd.contains(&id));
+        for (key, value) in [
+            ("expectedTree", json!("0".repeat(width))),
+            ("expectedTree", json!("A".repeat(width))),
+            ("expectedTree", json!("d".repeat(width - 1))),
+            ("expectedTree", Value::Null),
+            ("expectedRevision", json!(id)),
+            ("expectedRevision", Value::Null),
+            ("bytes", json!(1)),
+            ("fileName", json!("text")),
+            ("root", json!("/srv/taomni/../example")),
+            ("root", json!("/srv/taomni/foo bar")),
+            ("command", json!("status")),
+            (
+                "authenticator",
+                json!({"scheme":"totp-v1","accountId":uuid::Uuid::new_v4().to_string()}),
+            ),
+        ] {
+            let mut altered = raw.clone();
+            altered["ssh"][key] = value;
+            assert!(
+                catalog::parse(&json!([altered]).to_string()).is_err(),
+                "{key}"
+            );
+        }
+        let mut other = entry(false);
+        other["id"] = json!("other");
+        other["sessionId"] = json!(uuid::Uuid::new_v4().to_string());
+        other["credentialId"] = json!(uuid::Uuid::new_v4().to_string());
+        assert!(catalog::parse(&json!([raw, other]).to_string()).is_err());
+        other["principal"] = json!("other_reader");
+        assert!(catalog::parse(&json!([raw, other]).to_string()).is_ok());
+        for key in ["sessionId", "credentialId"] {
+            let mut reused = other.clone();
+            reused[key] = raw[key].clone();
+            assert!(
+                catalog::parse(&json!([raw, reused]).to_string()).is_err(),
+                "{key}"
+            );
+        }
+    }
+}
+
+#[test]
+fn r1542_tree_equality_requires_a_single_canonical_oid_and_verified_exit() {
+    for width in [40, 64] {
+        let id = "d".repeat(width);
+        let different = "c".repeat(width);
+        for (line, status, want) in [
+            (format!("{id}\n"), 0, Some(true)),
+            (format!("{different}\n"), 0, Some(false)),
+            (format!("{id}\n"), 1, None),
+            (format!("{id}\r\n"), 0, None),
+            (format!("{id}\n\n"), 0, None),
+            (format!("{}\n", "a".repeat(104 - width)), 0, None),
+            (format!("{}\n", "0".repeat(width)), 0, None),
+            (format!("{}\n", "F".repeat(width)), 0, None),
+            (id.clone(), 0, None),
+        ] {
+            let mut state = revision::Reply::default();
+            let actual = (|| {
+                state.push(text(&line[..13]))?;
+                state.push(text(&line[13..]))?;
+                state.push(ChannelMsg::Eof)?;
+                state.push(ChannelMsg::ExitStatus {
+                    exit_status: status,
+                })?;
+                assert!(state.push(ChannelMsg::Close)?);
+                state.matches(&id)
+            })();
+            assert_eq!(actual.ok(), want);
+        }
+    }
+}

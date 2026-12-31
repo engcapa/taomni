@@ -39,6 +39,7 @@ pub(in crate::orchestration) fn matches_request(request: &OrchestrationRequest) 
                     | HBASE_GET
                     | HBASE_FLAGS
                     | REVISION
+                    | SSH_TREE
                     | TUNNEL_HEALTH
                     | SFTP_VERIFY
                     | SFTP_RELEASE
@@ -232,7 +233,8 @@ impl OrchestrationService {
                     || !oracle::bound(approval,output)
                     || !hbase_flags::bound(approval,output)
                     || !redis::scores::bound(approval,output)
-                    || !objects::paths::bound(approval,output) {
+                    || !objects::paths::bound(approval,output)
+                    || !ssh::tree::bound(approval,output) {
                     return Err(denied());
                 }
                 if access.scope==Scope::PostgresForeignKey &&
@@ -298,7 +300,7 @@ impl OrchestrationService {
         }
         if matches!(
             access.scope,
-            Scope::HbaseFlags | Scope::ObjectPaths | Scope::RedisPublicScores
+            Scope::HbaseFlags | Scope::ObjectPaths | Scope::RedisPublicScores | Scope::SshTree
         ) {
             // Never release even a ready response to a replacement owner.
             // A consumed result lost at this boundary cannot be replayed.

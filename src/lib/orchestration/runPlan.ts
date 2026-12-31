@@ -21,7 +21,7 @@ export interface RunPlan {
   workspaceAction?: WorkspaceAction | typeof debugStep | typeof publicDirectory | typeof publicProfiles | typeof publicProfile | typeof includeGraph | typeof selectedDirectory | typeof publicArchive | typeof publicWordTable
     | typeof workbookDifferences | typeof publicCells | typeof chat | typeof documentOutline | typeof followChapter;
   noteAction?: NoteAction;
-  remoteCheck?: "tunnel.read_health" | "terminal.run" | "sftp.verify_file" | "sftp.read_public_text" | "sftp.read_release" | "storage.object_size" | "storage.verify_object" | "storage.list_prefix" | "storage.read_fields" | "storage.read_paths";
+  remoteCheck?: "tunnel.read_health" | "terminal.run" | "ssh.verify_tree" | "sftp.verify_file" | "sftp.read_public_text" | "sftp.read_release" | "storage.object_size" | "storage.verify_object" | "storage.list_prefix" | "storage.read_fields" | "storage.read_paths";
   requestPostgres?: boolean;
   requestPostgresForeignKey?: boolean;
   requestPostgresStats?: boolean;

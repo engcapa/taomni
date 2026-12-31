@@ -13,10 +13,10 @@ CASE = "orchestration_native_independent_ssh_revision_and_sftp_file"
 IMAGE = """FROM ubuntu:24.04
 RUN apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install --no-install-recommends -y openssh-server git && \\
     rm -rf /var/lib/apt/lists/* && mkdir -p /run/sshd /srv/taomni/example /srv/transfer && \\
-    useradd -M -d / -s /bin/sh project_reader && useradd -M -d / -s /usr/sbin/nologin release_reader
+    useradd -M -d / -s /bin/sh project_reader && useradd -M -d / -s /bin/sh tree_reader && useradd -M -d / -s /usr/sbin/nologin release_reader
 COPY sshd_config /etc/ssh/taomni_config
-COPY start check /usr/local/bin/
-RUN chmod 755 /usr/local/bin/start /usr/local/bin/check
+COPY start check check-tree /usr/local/bin/
+RUN chmod 755 /usr/local/bin/start /usr/local/bin/check /usr/local/bin/check-tree
 ENTRYPOINT ["/usr/local/bin/start"]
 """
 START = """#!/bin/sh
@@ -33,6 +33,11 @@ printf 'example' > sample
 git add sample
 git -c user.name=QA -c user.email=qa@example.invalid commit -q -m fixture
 git rev-parse HEAD >/run/expected_commit
+git rev-parse 'HEAD^{tree}' >/run/expected_tree
+cp -a /srv/taomni/example /srv/taomni/snapshot
+printf 'uncommitted' >/srv/taomni/snapshot/sample
+chown -R tree_reader:tree_reader /srv/taomni/snapshot
+chmod -R a-w /srv/taomni/snapshot
 chown -R project_reader:project_reader /srv/taomni/example
 chmod -R a-w /srv/taomni/example
 exec /usr/sbin/sshd -D -e -f /etc/ssh/taomni_config
@@ -46,7 +51,7 @@ KbdInteractiveAuthentication no
 PubkeyAuthentication no
 PermitEmptyPasswords no
 PermitUserEnvironment no
-AllowUsers project_reader release_reader
+AllowUsers project_reader tree_reader release_reader
 DisableForwarding yes
 PermitTTY no
 MaxAuthTries 1
@@ -54,6 +59,8 @@ MaxSessions 1
 Subsystem sftp internal-sftp
 Match User project_reader
     ForceCommand /usr/local/bin/check
+Match User tree_reader
+    ForceCommand /usr/local/bin/check-tree
 Match User release_reader
     ChrootDirectory /srv/transfer
     ForceCommand internal-sftp -R -d /
@@ -231,7 +238,9 @@ def check_public_text(name, target, fingerprint, password):
 
 
 def check_runner(root, image, name, publication, public_text):
-    for filename, data in [("Dockerfile", IMAGE), ("start", START), ("sshd_config", CONFIG), ("check", CHECK)]:
+    check_tree = CHECK.replace("HEAD^{commit}", "HEAD^{tree}").replace("/srv/taomni/example", "/srv/taomni/snapshot")
+    for filename, data in [("Dockerfile", IMAGE), ("start", START), ("sshd_config", CONFIG),
+                           ("check", CHECK), ("check-tree", check_tree)]:
         (root / filename).write_text(data, encoding="utf-8")
     docker("build", "--tag", image, str(root))
     docker("run", "--detach", "--name", name, "--env", f"TAOMNI_QA_SFTP_PUBLIC={int(publication or public_text)}",
@@ -239,7 +248,9 @@ def check_runner(root, image, name, publication, public_text):
     # A one-time password travels only over standard input. Do not bake it
     # into an image or pass it as a command argument.
     password = secrets.token_hex(32)
-    docker("exec", "--interactive", name, "chpasswd", input=f"project_reader:{password}\nrelease_reader:{password}\n")
+    tree_password = secrets.token_hex(32)
+    docker("exec", "--interactive", name, "chpasswd",
+           input=f"project_reader:{password}\nrelease_reader:{password}\ntree_reader:{tree_password}\n")
     for _ in range(100):
         if docker("inspect", "--format={{.State.Running}}", name) != "true":
             raise RuntimeError("isolated SSH server stopped")
@@ -264,13 +275,20 @@ def check_runner(root, image, name, publication, public_text):
     if publication:
         return check_publication(name, target, fingerprint, password)
     sample = b"public release sample"
+    tree = docker("exec", name, "cat", "/run/expected_tree")
+    if tree == revision or len(tree) != 40:
+        raise RuntimeError("missing independent Git tree fixture")
     for engine, modes in [("ssh", ["match", "different", "replaced", "cancel"]),
+                          ("tree", ["match", "different", "replaced", "cancel"]),
                           ("sftp", ["match", "different", "link"])]:
         for mode in modes:
             if engine == "ssh":
                 expected = "b" * 40 if mode == "different" else revision
                 pin = dict(root="/srv/taomni/example", expectedRevision=expected)
                 user = "project_reader"
+            elif engine == "tree":
+                pin = dict(root="/srv/taomni/snapshot", expectedTree=revision if mode == "different" else tree)
+                user = "tree_reader"
             else:
                 pin = dict(root="/", fileName="link.bin" if mode == "link" else "release.bin", bytes=len(sample),
                            fileSha256=hashlib.sha256(sample if mode == "match" else b"other").hexdigest())
@@ -278,9 +296,11 @@ def check_runner(root, image, name, publication, public_text):
             pin["hostKeySha256"] = "SHA256:AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE" if mode == "replaced" else fingerprint
             if mode == "cancel":
                 docker("exec", name, "touch", "/run/wait")
-            catalog = [{**target, "engine": engine, "principal": user, "ssh": pin}]
+            else:
+                docker("exec", name, "rm", "-f", "/run/wait")
+            catalog = [{**target, "engine": "ssh" if engine == "tree" else engine, "principal": user, "ssh": pin}]
             env = dict(os.environ, TAOMNI_ORCH_SSH_CATALOG=json.dumps(catalog), TAOMNI_QA_SSH_MODE=mode,
-                       TAOMNI_QA_SSH_PASSWORD=password)
+                       TAOMNI_QA_SSH_PASSWORD=tree_password if engine == "tree" else password)
             subprocess.run(["cargo", "test", "--locked", "--lib", CASE, "--", "--ignored", "--test-threads=1"],
                            env=env, check=True, timeout=240)
             print("Verified OpenSSH", engine, mode, flush=True)

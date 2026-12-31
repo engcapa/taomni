@@ -13,11 +13,11 @@ import { useLocale, useT } from "../../lib/i18n";
 import {
   pgForeignKeyAction, validForeignKey, redisSetAction, validSetTarget,
   healthAction, isPublicHash, redisHashAction, startHashRead, bindHbaseReader, cancelDatabase, databaseStates, databaseTask, decideDatabase, liveRecord, readDatabaseCatalog, readDatabaseHistory,
-  reviewDatabase, validDatabaseRoute, pgIndexesAction, mysqlIndexesAction, sshRevisionAction, databaseOptions, hbaseAction, redisAction, selectedDatabase, objectAction, objectFieldsAction, objectListAction, remoteAction, sftpReleaseAction, sftpTextAction, type DatabaseRecord, type DatabaseRoute,
+  reviewDatabase, validDatabaseRoute, pgIndexesAction, mysqlIndexesAction, sshRevisionAction, sshTreeAction, databaseOptions, hbaseAction, redisAction, selectedDatabase, objectAction, objectFieldsAction, objectListAction, remoteAction, sftpReleaseAction, sftpTextAction, type DatabaseRecord, type DatabaseRoute,
 } from "../../lib/orchestration/databaseSession";
 import {
   cancelRemote, decideRemote, isPublicRelease, readRemoteCatalog, readRemoteHistory, readRevisionHistory, remoteStatus, reviewRemote,
-  startRelease, isPublicText, readPublicTextHistory,
+  startTree, startRelease, isPublicText, readPublicTextHistory,
 } from "../../lib/orchestration/remoteSession";
 import {
   cancelStorage, decideStorage, readStorageCatalog, readStorageHistory, reviewStorage, storageStatus, type ObjectField,
@@ -41,7 +41,7 @@ export function FleetDatabaseSession(props: Props) {
   const action = selectedDatabase(props.task.requestedScope);
   const membership = action === redisSetAction;
   const relationship = action === pgForeignKeyAction;
-  const release = action === healthAction || action === sftpReleaseAction || action === sftpTextAction || action === redisHashAction || membership || relationship;
+  const release = action === sshTreeAction || action === healthAction || action === sftpReleaseAction || action === sftpTextAction || action === redisHashAction || membership || relationship;
   const owner = useOrchestrationStore((s) => release || action === sshRevisionAction ? s.subscriptionId : null);
   const unlocked = useVaultStore((s) => !release || (s.state === "unlocked" && !s.transitionPending && !s.requiresUnlock));
   if (hasCatalogPanel(action)) {
@@ -51,7 +51,7 @@ export function FleetDatabaseSession(props: Props) {
   if (release && (!owner || !unlocked)) return null;
   if (action === healthAction && owner) return <FleetHealthTunnel {...props} subscriber={owner}
     key={JSON.stringify([owner, props.generation, props.epoch, props.task.id, props.task.activeDispatchId, props.task.revision])} />;
-  const identity = membership || relationship ? JSON.stringify([owner, props.generation, props.epoch, props.task.id,
+  const identity = membership || relationship || action === sshTreeAction ? JSON.stringify([owner, props.generation, props.epoch, props.task.id,
     props.task.runId, props.task.agentId, props.task.activeDispatchId, props.task.revision, props.readOnly]) : owner;
   return <SessionPanel key={identity} {...props} releaseOwner={owner} />;
 }
@@ -79,6 +79,7 @@ function SessionPanel({ generation, task, epoch, readOnly, releaseOwner }: Props
   const redis = redisAction(action);
   const hbase = action === hbaseAction;
   const remote = remoteAction(action);
+  const tree = action === sshTreeAction;
   const revisionCheck = action === sshRevisionAction;
   const ownerReady = useVaultStore((s) => revisionCheck && !!releaseOwner && s.state === "unlocked" && !s.transitionPending && !s.requiresUnlock);
   const release = action === sftpReleaseAction;
@@ -121,7 +122,8 @@ function SessionPanel({ generation, task, epoch, readOnly, releaseOwner }: Props
     const fleet = useOrchestrationStore.getState();
     const vault = useVaultStore.getState();
     if (revisionCheck && releaseOwner !== fleet.subscriptionId) return false;
-    if ((publication || (write && enrolled)) && (!releaseOwner || releaseOwner !== fleet.subscriptionId || vault.state !== "unlocked")) return false;
+    if (tree && !databaseTask(task, fleet.capabilities)) return false;
+    if ((tree || publication || (write && enrolled)) && (!releaseOwner || releaseOwner !== fleet.subscriptionId || vault.state !== "unlocked")) return false;
     const now = fleet.tasks.find((item) => item.id === task.id);
     return mounted.current && fleet.connected && fleet.windowLabel === "main" && fleet.generation === generation
       && epoch === vault.securityEpoch && !vault.transitionPending && !vault.requiresUnlock && vault.state !== "locked"
@@ -191,7 +193,7 @@ function SessionPanel({ generation, task, epoch, readOnly, releaseOwner }: Props
         if (!target || active || !validDatabaseRoute(route)) return;
         if (!action || remote !== ("ssh" in target) || storage !== ("object" in target)) throw new Error();
         const ticket = "object" in target ? await reviewStorage(binding, target, route, action)
-          : "ssh" in target ? await reviewRemote(binding, target, route, action)
+          : "ssh" in target ? await reviewRemote(binding, target, route, action, tree ? releaseOwner ?? undefined : undefined)
           : key && releaseOwner ? await reviewForeignKey(binding, key, route, releaseOwner)
           : set && releaseOwner ? await reviewSet(binding, set, route, releaseOwner)
           : { ...await reviewDatabase(binding, target, route, hash ? releaseOwner ?? undefined : undefined), hostChanged: false };
@@ -236,7 +238,9 @@ function SessionPanel({ generation, task, epoch, readOnly, releaseOwner }: Props
             ? t("orchestration.objectVerifyConsent", { ...common, bytes: target.object.verify.bytes, digest: target.object.verify.sha256 })
             : t("orchestration.objectSizeConsent", common)
           : "ssh" in target
-          ? target.engine === "ssh" ? t("orchestration.sshRevisionConsent", { ...common, oid: target.ssh.expectedRevision })
+          ? target.engine === "ssh" ? "expectedTree" in target.ssh
+            ? t("orchestration.sshTreeConsent", { ...common, oid: target.ssh.expectedTree })
+            : t("orchestration.sshRevisionConsent", { ...common, oid: target.ssh.expectedRevision })
             : bulletin && publicTimes ? t("orchestration.sftpTextConsent", {
               ...common, ...publicTimes, bytes: bulletin.ssh.bytes, digest: bulletin.ssh.fileSha256,
             })
@@ -279,7 +283,7 @@ function SessionPanel({ generation, task, epoch, readOnly, releaseOwner }: Props
             ok = await confirmAppDialog({
               signal: controller.signal, title: t("orchestration.dbReview"),
               message: enrolled ? message + "\n\n" + t("orchestration.sshAuthNecessary") : message,
-              confirmLabel: t(relationship ? "orchestration.pgForeignKeyConfirm" : membership ? "orchestration.redisSetConfirm" : hashing ? "orchestration.redisHashConfirm" : text ? "orchestration.sftpTextConfirm" : release ? "orchestration.sftpReleaseConfirm" : remote || storage ? "orchestration.remoteConfirm" : "orchestration.dbConfirm"), danger: true,
+              confirmLabel: t(tree ? "orchestration.sshTreeConfirm" : relationship ? "orchestration.pgForeignKeyConfirm" : membership ? "orchestration.redisSetConfirm" : hashing ? "orchestration.redisHashConfirm" : text ? "orchestration.sftpTextConfirm" : release ? "orchestration.sftpReleaseConfirm" : remote || storage ? "orchestration.remoteConfirm" : "orchestration.dbConfirm"), danger: true,
             });
           }
         } finally {
@@ -293,6 +297,7 @@ function SessionPanel({ generation, task, epoch, readOnly, releaseOwner }: Props
           : set && releaseOwner ? await decideSet(binding, set, route, releaseOwner, ticket.review, ok)
           : ok && hash && releaseOwner ? await startHashRead(binding, ticket.review, releaseOwner, hash)
           : ok && bulletin ? await startPublicText(binding, ticket.review, bulletin, ticket.hostChanged)
+          : ok && tree && releaseOwner && "ssh" in target ? await startTree(binding, ticket.review, target, releaseOwner, ticket.hostChanged)
           : ok && published ? await startRelease(binding, ticket.review, published, ticket.hostChanged)
           : remote ? await decideRemote(binding, ticket.review, ok, ok && ticket.hostChanged)
           : await decideDatabase(binding, ticket.review, ok);
@@ -398,8 +403,9 @@ function SessionPanel({ generation, task, epoch, readOnly, releaseOwner }: Props
               </dd>
             </>}
           </> : "ssh" in target ? <>
-            <dt>{t(target.engine === "ssh" ? "orchestration.remoteGitExpected" : "orchestration.remoteFileExpected")}</dt>
-            <dd data-testid="fleet-remote-pin" className="font-mono">{target.engine === "ssh" ? target.ssh.expectedRevision
+            <dt>{t(tree ? "orchestration.remoteTreeExpected" : target.engine === "ssh" ? "orchestration.remoteGitExpected" : "orchestration.remoteFileExpected")}</dt>
+            <dd data-testid="fleet-remote-pin" className="break-all font-mono">{target.engine === "ssh"
+              ? "expectedTree" in target.ssh ? target.ssh.expectedTree : target.ssh.expectedRevision
               : t("orchestration.remoteFilePin", { bytes: target.ssh.bytes, digest: target.ssh.fileSha256 })}</dd>
             {enrolled && <dd data-testid="fleet-ssh-auth-required">{t("orchestration.sshAuthNecessary")}</dd>}
             {publicTimes && <>

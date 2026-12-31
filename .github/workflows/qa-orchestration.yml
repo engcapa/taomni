@@ -386,10 +386,13 @@ jobs:
             test "$(grep -Fxc "Verified one-shot readiness $outcome" ../evidence/ssh-ready.log)" -eq 1
           done
           python tests/fixtures/ssh-session.py 2>&1 | tee ../evidence/ssh-session.log
-          test "$(grep -Fc 'orchestration_native_independent_ssh_revision_and_sftp_file ... ok' ../evidence/ssh-session.log)" -eq 7
-          test "$(grep -Fc 'test result: ok. 1 passed; 0 failed; 0 ignored' ../evidence/ssh-session.log)" -eq 7
+          test "$(grep -Fc 'orchestration_native_independent_ssh_revision_and_sftp_file ... ok' ../evidence/ssh-session.log)" -eq 11
+          test "$(grep -Fc 'test result: ok. 1 passed; 0 failed; 0 ignored' ../evidence/ssh-session.log)" -eq 11
           grep -F 'Verified OpenSSH ssh replaced' ../evidence/ssh-session.log
           grep -F 'Verified OpenSSH ssh cancel' ../evidence/ssh-session.log
+          for mode in match different replaced cancel; do
+            grep -Fx "Verified OpenSSH tree $mode" ../evidence/ssh-session.log
+          done
           grep -F 'Verified OpenSSH sftp link' ../evidence/ssh-session.log
           python tests/fixtures/ssh-session.py --public-release 2>&1 | tee ../evidence/sftp-release.log
           test "$(grep -Fc 'orchestration_native_sftp_public_release_uses_one_verified_snapshot ... ok' ../evidence/sftp-release.log)" -eq 11

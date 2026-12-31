@@ -165,6 +165,7 @@ async fn r1046_directory_is_a_distinct_main_owner_task_and_destination() {
         "objectFields",
         "sshHealth",
         "sshRevision",
+        "sshTree",
         "sftpVerify",
         "sftpText",
         "sftpRelease",

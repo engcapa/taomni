@@ -154,6 +154,7 @@ export function subscriptionFixture(
   const objectFields = objectPaths || storage && new URLSearchParams(window.location.search).get("objectFields") === "1";
   const prefixList = storage && new URLSearchParams(window.location.search).get("prefixList") === "1";
   const remote = fixture === "ssh-session";
+  const sshTree = remote && new URLSearchParams(window.location.search).has("sshTree");
   const sftpRelease = remote && new URLSearchParams(window.location.search).has("publicRelease");
   const health = remote && new URLSearchParams(window.location.search).has("publicHealth");
   const sftpText = remote && !sftpRelease && new URLSearchParams(window.location.search).has("publicText");
@@ -349,6 +350,7 @@ export function subscriptionFixture(
         dispatchState: "active" as const, requestedScope: ["worktree:read",
           hbaseFlags ? "hbase.get_flags" : oracle ? "db.oracle.describe" : sqlserver ? "db.sqlserver.describe" : presto ? "db.presto.describe" : trino ? "db.trino.describe" : starrocks ? "db.starrocks.describe" : clickhouse ? "db.clickhouse.describe" : panwei ? "db.panweidb.describe" : maria ? "db.mariadb.describe" : stats ? "db.postgres.relation_stats" : foreignKey ? "db.postgres.foreign_key" : publicScores ? "redis.read_public_scores" : setMembers ? "redis.check_set_members"
           : hashFlags ? "redis.get_hash_flags"
+          : sshTree && task.id === "T-141" ? "ssh.verify_tree"
           : health && task.id === "T-141" ? "tunnel.read_health"
           : sftpText && task.id === "T-142" ? "sftp.read_public_text"
           : sftpRelease && task.id === "T-142" ? "sftp.read_release"
@@ -482,7 +484,7 @@ export function subscriptionFixture(
         : publicBook ? { publicWorkbook: true }
         : localChat ? { localChat: true } : notes ? { publicNotes: true } : job ? { workspaceActions: projectJob
           ? ["workspace.build_project", "workspace.test_project"] : ["workspace.build", "workspace.test"] } : {}),
-      ...(databaseReview ? { objectPaths, objectFields, objectList: storage, objectSize: storage, objectVerify: storage, sshHealth: health, sshRevision: remote, sftpVerify: remote, sftpText, sftpRelease, hbaseFlag: hbase || hbaseFlags, redisHashFlags: hashFlags, redisSetMembers: setMembers, redisPublicScores: publicScores, postgresMetadata: !publicScores && !setMembers && !hashFlags && !hbase && !redis && !counters && !remote && !storage, postgresIndexes: stats || foreignKey || pgIndexes || mysqlIndexes, postgresForeignKey: stats || foreignKey, postgresStats: stats,
+      ...(databaseReview ? { objectPaths, objectFields, objectList: storage, objectSize: storage, objectVerify: storage, sshHealth: health, sshRevision: remote, sshTree, sftpVerify: remote, sftpText, sftpRelease, hbaseFlag: hbase || hbaseFlags, redisHashFlags: hashFlags, redisSetMembers: setMembers, redisPublicScores: publicScores, postgresMetadata: !publicScores && !setMembers && !hashFlags && !hbase && !redis && !counters && !remote && !storage, postgresIndexes: stats || foreignKey || pgIndexes || mysqlIndexes, postgresForeignKey: stats || foreignKey, postgresStats: stats,
         hbaseFlags, oracleMetadata: oracle, sqlserverMetadata: sqlserver, prestoMetadata: presto, trinoMetadata: trino, starrocksMetadata: starrocks, clickhouseMetadata: clickhouse, panweiMetadata: panwei, mariadbMetadata: maria || panwei || clickhouse || starrocks || trino || presto || sqlserver || oracle, mysqlMetadata: maria || mysql || mysqlIndexes, mysqlIndexes: maria || mysqlIndexes,
         redisKeys: redis || counters || hbase, redisFlag: redis || counters || hbase, redisCounters: counters || hbase } : {}),
       ...(ptyReview ? { ptyPresets: [fixture === "pty-follow" ? multiLine : ptyPreset] } : {}),

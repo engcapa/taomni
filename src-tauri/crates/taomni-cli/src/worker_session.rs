@@ -14,6 +14,7 @@ mod routing;
 mod scores;
 mod set_members;
 mod sqlserver;
+mod ssh_tree;
 mod starrocks;
 mod trino;
 pub(crate) mod web;
@@ -56,6 +57,7 @@ const OBJECT_FIELDS: &str = "storage.read_fields";
 const OBJECT_VERIFY: &str = "storage.verify_object";
 const TUNNEL_HEALTH: &str = "tunnel.read_health";
 const REVISION: &str = "terminal.run";
+const SSH_TREE: &str = "ssh.verify_tree";
 const VERIFY: &str = "sftp.verify_file";
 const PUBLIC_TEXT: &str = "sftp.read_public_text";
 const RELEASE: &str = "sftp.read_release";
@@ -192,6 +194,7 @@ pub(super) fn parse(
             json!({"action":TUNNEL_HEALTH,"operationId":id})
         }
         ("ssh-revision", Some(id)) => json!({"action":REVISION,"operationId":id}),
+        ("ssh-tree", Some(id)) => json!({"action":SSH_TREE,"operationId":id}),
         ("notes-search", Some(id)) => json!({"action":NOTE_SEARCH,"operationId":id}),
         (
             command
@@ -305,6 +308,7 @@ pub(super) fn expected(params: &Value) -> Option<Value> {
                 | REFERENCES
                 | RENAME
                 | REVISION
+                | SSH_TREE
                 | TUNNEL_HEALTH
                 | VERIFY
                 | RELEASE
@@ -405,6 +409,7 @@ pub(super) fn valid(expected: &Value, response: &Value, request_id: &str) -> boo
                 && body["operationId"].as_str().is_some_and(operation)
                 && body["ready"].is_boolean()
         }
+        Some(SSH_TREE) => ssh_tree::valid_result(expected, body),
         Some(REVISION | VERIFY | OBJECT_VERIFY) => {
             let exec = expected["action"] == REVISION;
             size(body, if exec { 4 } else { 3 })
@@ -509,6 +514,7 @@ mod tests {
         for (name, key) in [
             ("session-get", "session.get"),
             ("ssh-revision", REVISION),
+            ("ssh-tree", SSH_TREE),
             ("sftp-verify", VERIFY),
             ("object-list", OBJECT_LIST),
             ("object-size", OBJECT_SIZE),

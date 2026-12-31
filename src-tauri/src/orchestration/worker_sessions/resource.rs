@@ -414,6 +414,7 @@ impl Review {
                         Scope::OracleColumns => "oracleOwner",
                         Scope::HbaseFlags => "flagsOwner",
                         Scope::ObjectPaths => "pathsOwner",
+                        Scope::SshTree => "treeOwner",
                         _ => return Value::Null,
                     };
                     view[key] = json!(grant.subscriber());

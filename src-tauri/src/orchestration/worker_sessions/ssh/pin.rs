@@ -9,13 +9,35 @@ use serde::{Deserialize, Serialize};
 pub(in crate::orchestration::worker_sessions) struct Pin {
     pub host_key_sha256: String,
     pub root: String,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "present"
+    )]
     pub expected_revision: Option<String>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "present"
+    )]
+    pub expected_tree: Option<String>,
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "present"
+    )]
     pub file_name: Option<String>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "present"
+    )]
     pub file_sha256: Option<String>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "present"
+    )]
     pub bytes: Option<u64>,
     #[serde(
         default,
@@ -48,6 +70,12 @@ pub(in crate::orchestration::worker_sessions) struct Pin {
 pub(in crate::orchestration::worker_sessions) struct Authenticator {
     pub scheme: String,
     pub account_id: String,
+}
+
+fn present<'de, T: Deserialize<'de>, D: serde::Deserializer<'de>>(
+    d: D,
+) -> Result<Option<T>, D::Error> {
+    T::deserialize(d).map(Some)
 }
 
 fn health<'de, D: serde::Deserializer<'de>>(
@@ -96,6 +124,15 @@ impl Pin {
         {
             return false;
         }
+        if self.expected_tree.is_some()
+            && (!cfg!(target_os = "linux")
+                || engine != Engine::Ssh
+                || self.expected_revision.is_some()
+                || self.health.is_some()
+                || self.authenticator.is_some())
+        {
+            return false;
+        }
         if let Some(auth) = &self.authenticator
             && (!cfg!(target_os = "linux")
                 || engine != Engine::Ssh
@@ -131,6 +168,7 @@ impl Pin {
                     && self
                         .expected_revision
                         .as_deref()
+                        .or(self.expected_tree.as_deref())
                         .is_some_and(|rev| matches!(rev.len(), 40 | 64) && hex_digest(rev))
                     && self.file_name.is_none()
                     && self.file_sha256.is_none()
