@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from "react";
 import { useT } from "../../lib/i18n";
 import { useOrchestrationStore } from "../../stores/orchestrationStore";
 import { FleetCliArtifact, type CliArtifact, type CliComparison, validCliArtifact } from "./FleetCliArtifact";
-import { FleetCliCompatibility, linuxCliRelease } from "./FleetCliCompatibility";
+import { artifactRelease, FleetCliCompatibility } from "./FleetCliCompatibility";
 import { FleetCliHistory } from "./FleetCliHistory";
 import { Button } from "../ui/Button";
 
@@ -12,6 +12,7 @@ const labels = {
   missing: "cliMissing", foreign: "cliForeign", temporary: "cliTemporary",
 } as const;
 const issues = {
+  windowsFile: "cliWindowsFile",
   noExec: "cliNoExec",
   access: "cliPermission",
   unsafe: "cliProtection",
@@ -62,7 +63,7 @@ export function FleetCliSection({ generation, disabled }: { generation: string; 
   const change = review?.state === "available" ? "install"
     : review?.state === "installed" || review?.state === "stale" ? "remove" : null;
 
-  const release = review?.path && linuxCliRelease(review.compatibility);
+  const release = review && artifactRelease(review.compatibility, review.path);
   const mismatch = comparison === "different" && change === "install";
   async function execute(action: Action, expected = "") {
     const sameView = () => {
@@ -91,7 +92,7 @@ export function FleetCliSection({ generation, disabled }: { generation: string; 
       if (!valid(data, action) || (action !== "inspect" && data.shim !== review?.shim)) throw new Error();
       if (action === "fingerprint") {
         if (!release || !review || data.revision !== review.revision || data.path !== review.path
-          || data.state !== review.state || linuxCliRelease(data.compatibility) !== release) throw new Error();
+          || data.state !== review.state || artifactRelease(data.compatibility, data.path)?.line !== release.line) throw new Error();
         setComparison(!expected ? "measured" : data.artifact?.sha256 === expected ? "match" : "different");
       }
       setReview(data);
@@ -120,7 +121,7 @@ export function FleetCliSection({ generation, disabled }: { generation: string; 
         <FleetCliCompatibility key={`release-${review.revision}`} expected={review.compatibility} />
       )}
       {release && (!busy || busy === "fingerprint") && !disabled && (
-        <FleetCliArtifact key={`artifact-${review.revision}`} pending={busy === "fingerprint"} disabled={disabled}
+        <FleetCliArtifact windows={release.os === "windows"} key={`artifact-${review.revision}`} pending={busy === "fingerprint"} disabled={disabled}
           measure={(expected) => void execute("fingerprint", expected)}
           artifact={review.artifact} comparison={comparison} />
       )}

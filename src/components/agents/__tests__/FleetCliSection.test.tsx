@@ -272,12 +272,13 @@ it.each(["windows", "macos"])("accepts the platform-specific build on %s", async
 const blocked = { ...reply, path: null, compatibility: null, state: "missing", executionIssue: "noExec" };
 
 it.each([
+  ["windowsFile", "Windows could not verify"],
   ["noExec", "volume prohibits execution (noexec)"],
   ["access", "account cannot execute"],
   ["changed", "changed during the check"],
   ["unsafe", "ownership, file type or write permission"],
   ["unknown", "could not verify effective access"],
-])("withholds the path, comparison and install on a Linux %s diagnostic", async (executionIssue, message) => {
+])("withholds the path, comparison and install on a %s diagnostic", async (executionIssue, message) => {
   show();
   invoke.mockResolvedValueOnce({ ...blocked, executionIssue });
   inspect();
@@ -481,4 +482,67 @@ it("accepts neither unsolicited nor late measurements and coalesces requests whi
   fireEvent.click(digestRead());
   expect(await screen.findByTestId("fleet-cli-note")).toHaveTextContent("Unlock the original profile");
   expect(screen.queryByTestId("fleet-cli-consent")).toBeNull();
+});
+
+const windowsCli = {
+  ...measured,
+  path: "C:\\Program Files\\Taomni\\taomni-cli.exe", shim: "C:\\Preview\\cli-bin\\taomni-cli.cmd",
+  compatibility: { ...cliRelease, os: "windows", agentLlm: false },
+};
+
+it.each(["", "\\\\?\\"])("compares Windows installer bytes at the original %s path without accepting a signature", async (prefix) => {
+  show();
+  const selected = { ...windowsCli, path: prefix + windowsCli.path };
+  invoke.mockResolvedValueOnce({ ...selected, artifact: undefined });
+  inspect();
+  expect(await screen.findByTestId("fleet-cli-artifact-help")).toHaveTextContent("NSIS or MSI");
+  expect(screen.getByTestId("fleet-cli-artifact-help")).toHaveTextContent("Authenticode");
+  expect(screen.getByTestId("fleet-cli-path")).toHaveTextContent(selected.path);
+  invoke.mockClear().mockResolvedValueOnce(selected);
+  digestType(fullDigest);
+  fireEvent.keyDown(digestInput(), { key: "Enter" });
+  expect(await screen.findByTestId("fleet-cli-artifact-status")).toHaveTextContent("matches the supplied digest");
+  expect(digestStatus()).toHaveTextContent("does not verify a signature");
+  expect(invoke.mock.calls).toEqual([["orchestration_cli", { action: "fingerprint", revision: selected.revision }]]);
+  expect(change()).toBeDisabled();
+  invoke.mockResolvedValueOnce({ ...selected, compatibility: cliRelease });
+  fireEvent.click(digestRead());
+  await screen.findByTestId("fleet-cli-note");
+  expect(screen.queryByTestId("fleet-cli-path")).toBeNull();
+});
+
+it.each([
+  { path: "relative\\taomni-cli.exe" }, { path: "\\\\host\\share\\taomni-cli.exe" },
+  { path: "C:\\Preview\\tool.exe" }, { path: "/preview/taomni-cli" },
+  { compatibility: { ...windowsCli.compatibility, architecture: "aarch64" } },
+  { compatibility: cliRelease },
+])("withholds a Windows payload check for a contradictory release %o", async (other) => {
+  show();
+  invoke.mockResolvedValueOnce({ ...windowsCli, ...other, artifact: undefined });
+  inspect();
+  await screen.findByTestId("fleet-cli-state");
+  expect(screen.queryByTestId("fleet-cli-artifact-input")).toBeNull();
+  expect(change()).toBeDisabled();
+});
+
+it("can retire only a proven old Windows shortcut even if the sibling cannot be measured", async () => {
+  const previous = window.location.href;
+  window.history.replaceState(null, "", "?cliBuild=windows&cliReadiness=windowsFileStale");
+  try {
+    show();
+    inspect();
+    expect(await screen.findByTestId("fleet-cli-execution")).toHaveTextContent("Windows could not verify");
+    expect(screen.queryByTestId("fleet-cli-artifact-check")).toBeNull();
+    expect(screen.queryByTestId("fleet-cli-copy")).toBeNull();
+    expect(change()).toBeDisabled();
+    expect(change()).toHaveTextContent("Remove shortcut");
+    consent();
+    fireEvent.click(change());
+    expect(await screen.findByTestId("fleet-cli-note")).toHaveTextContent("Shortcut removed");
+    expect(screen.getByTestId("fleet-cli-path")).toHaveTextContent("C:\\Preview\\app\\taomni-cli.exe");
+    expect(change()).toBeDisabled();
+    expect(digestRead()).toBeEnabled();
+  } finally {
+    window.history.replaceState(null, "", previous);
+  }
 });

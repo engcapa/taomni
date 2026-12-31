@@ -81,6 +81,48 @@ fn drive(path: &Path) -> Result<()> {
 }
 
 #[cfg(windows)]
+pub(super) fn change_time(file: &File) -> Result<i64> {
+    use std::{
+        ffi::c_void,
+        os::windows::io::{AsRawHandle, RawHandle},
+    };
+    #[repr(C)]
+    struct Basic {
+        created: i64,
+        accessed: i64,
+        written: i64,
+        changed: i64,
+        attributes: u32,
+    }
+    #[link(name = "kernel32")]
+    unsafe extern "system" {
+        fn GetFileInformationByHandleEx(
+            handle: RawHandle,
+            class: i32,
+            info: *mut c_void,
+            bytes: u32,
+        ) -> i32;
+    }
+    let mut info = std::mem::MaybeUninit::<Basic>::uninit();
+    // SAFETY: this owned descriptor remains live for the synchronous
+    // FileBasicInfo call and the output buffer has its exact ABI size.
+    let ok = unsafe {
+        GetFileInformationByHandleEx(
+            file.as_raw_handle(),
+            0,
+            info.as_mut_ptr().cast(),
+            size_of::<Basic>() as u32,
+        )
+    };
+    if ok == 0 {
+        return Err(denied());
+    }
+    // SAFETY: the complete structure was initialized on success.
+    let stamp = unsafe { info.assume_init() }.changed;
+    (stamp > 0).then_some(stamp).ok_or_else(denied)
+}
+
+#[cfg(windows)]
 fn parents(path: &Path) -> Result<Vec<File>> {
     use std::os::windows::fs::{MetadataExt, OpenOptionsExt};
     drive(path)?;
@@ -108,12 +150,28 @@ fn parents(path: &Path) -> Result<Vec<File>> {
 
 #[cfg(windows)]
 pub(super) fn input(_root: &Path, selected: &Path) -> Result<Input> {
-    use std::os::windows::fs::OpenOptionsExt;
+    pinned_input(selected, None)
+}
+
+#[cfg(windows)]
+pub(super) fn pinned_input(
+    selected: &Path,
+    local_only: Option<fn(u64, u32) -> bool>,
+) -> Result<Input> {
+    use std::os::windows::fs::{MetadataExt, OpenOptionsExt};
     let pins = parents(selected.parent().ok_or_else(denied)?)?;
+    let mut flags = 0x0020_0000; // FILE_FLAG_OPEN_REPARSE_POINT
+    if let Some(eligible) = local_only {
+        let meta = selected.symlink_metadata().map_err(|_| denied())?;
+        if !meta.is_file() || !eligible(meta.len(), meta.file_attributes()) {
+            return Err(denied());
+        }
+        flags |= 0x0010_0000; // FILE_FLAG_OPEN_NO_RECALL
+    }
     let file = std::fs::OpenOptions::new()
         .read(true)
         .share_mode(1)
-        .custom_flags(0x0020_0000)
+        .custom_flags(flags)
         .open(selected)
         .map_err(|_| denied())?;
     file_identity(&file).map_err(|_| denied())?;

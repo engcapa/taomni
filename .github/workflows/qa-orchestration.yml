@@ -88,8 +88,7 @@ jobs:
           grep -F 'test result: ok. 1 passed; 0 failed; 0 ignored' ../evidence/windows-billing-inbox.log
           cargo build --locked -p taomni-cli --bin taomni-cli
           export TAOMNI_QA_CLI="$(cargo metadata --format-version 1 --locked --no-deps | python -c 'import json,sys;print(json.load(sys.stdin)["target_directory"])')/debug/taomni-cli.exe"
-          python -c 'import hashlib,os; print(hashlib.sha256(open(os.environ["TAOMNI_QA_CLI"], "rb").read()).hexdigest())' > ../evidence/windows-delivery-cli.sha256
-          bash tests/fixtures/orchestration-cli-build.sh windows
+          bash ../.github/scripts/qa-orchestration-companion.sh windows
           cargo test --locked --lib native_agent_signed_delivery_cli_rejects_replay_and_confirms_only_in_the_main_window -- --ignored --test-threads=1 2>&1 | tee ../evidence/windows-issuer-delivery.log
           grep -F 'native_agent_signed_delivery_cli_rejects_replay_and_confirms_only_in_the_main_window ... ok' ../evidence/windows-issuer-delivery.log
           grep -F 'test result: ok. 1 passed; 0 failed; 0 ignored' ../evidence/windows-issuer-delivery.log
@@ -186,8 +185,7 @@ jobs:
           grep -F 'test result: ok. 1 passed; 0 failed; 0 ignored' ../evidence/macos-billing-inbox.log
           cargo build --locked -p taomni-cli --bin taomni-cli
           export TAOMNI_QA_CLI="$(cargo metadata --format-version 1 --locked --no-deps | python -c 'import json,sys;print(json.load(sys.stdin)["target_directory"])')/debug/taomni-cli"
-          python -c 'import hashlib,os; print(hashlib.sha256(open(os.environ["TAOMNI_QA_CLI"], "rb").read()).hexdigest())' > ../evidence/macos-delivery-cli.sha256
-          bash tests/fixtures/orchestration-cli-build.sh macos
+          bash ../.github/scripts/qa-orchestration-companion.sh macos
           cargo test --locked --lib native_agent_signed_delivery_cli_rejects_replay_and_confirms_only_in_the_main_window -- --ignored --test-threads=1 2>&1 | tee ../evidence/macos-issuer-delivery.log
           grep -F 'native_agent_signed_delivery_cli_rejects_replay_and_confirms_only_in_the_main_window ... ok' ../evidence/macos-issuer-delivery.log
           grep -F 'test result: ok. 1 passed; 0 failed; 0 ignored' ../evidence/macos-issuer-delivery.log
@@ -603,11 +601,7 @@ jobs:
           grep -F 'native_agent_shared_cycle_checks_each_login_and_rolls_over_one_signed_allowance_once ... ok' ../evidence/linux-account-shared-cycle.log
           grep -F 'test result: ok. 1 passed; 0 failed; 0 ignored' ../evidence/linux-account-shared-cycle.log
           export TAOMNI_QA_CLI="$CARGO_TARGET_DIR/debug/taomni-cli"
-          python -c 'import hashlib,os; print(hashlib.sha256(open(os.environ["TAOMNI_QA_CLI"], "rb").read()).hexdigest())' > ../evidence/linux-delivery-cli.sha256
-          bash tests/fixtures/orchestration-cli-build.sh linux
-          timeout 5m cargo test --locked --lib orchestration::cli_install::linux::tests::hosted_linux_companion_permissions_mount_replacement_and_shortcut_removal -- --ignored --exact --test-threads=1 2>&1 | tee ../evidence/linux-cli-readiness.log
-          grep -F 'test orchestration::cli_install::linux::tests::hosted_linux_companion_permissions_mount_replacement_and_shortcut_removal ... ok' ../evidence/linux-cli-readiness.log
-          grep -F 'test result: ok. 1 passed; 0 failed; 0 ignored' ../evidence/linux-cli-readiness.log
+          bash ../.github/scripts/qa-orchestration-companion.sh linux
           cargo test --locked --lib native_agent_signed_delivery_cli_rejects_replay_and_confirms_only_in_the_main_window -- --ignored --test-threads=1 2>&1 | tee ../evidence/linux-issuer-delivery.log
           grep -F 'native_agent_signed_delivery_cli_rejects_replay_and_confirms_only_in_the_main_window ... ok' ../evidence/linux-issuer-delivery.log
           grep -F 'test result: ok. 1 passed; 0 failed; 0 ignored' ../evidence/linux-issuer-delivery.log

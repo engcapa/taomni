@@ -10,20 +10,23 @@ export function resetCliFixture() {
 
 export function cliFixture({ action, revision }: Record<string, unknown>) {
   const expected = () => (installed ? "a" : "b").repeat(64);
-  const readiness = new URLSearchParams(window.location.search).get("cliReadiness");
+  const params = new URLSearchParams(window.location.search);
+  const readiness = params.get("cliReadiness");
+  const windows = params.get("cliBuild") === "windows";
+  const shim = windows ? "C:\\Preview\\profile\\cli-bin\\taomni-cli.cmd" : "/preview/profile/cli-bin/taomni-cli";
   if (action === "inspect" && !inspected && readiness
-    && ["noExec", "access", "unsafe", "changed", "unknown", "stale"].includes(readiness)) {
+    && ["noExec", "access", "unsafe", "changed", "unknown", "stale", "windowsFile", "windowsFileStale"].includes(readiness)) {
     inspected = true;
-    installed = readiness === "stale";
+    installed = readiness === "stale" || readiness === "windowsFileStale";
     return {
-      executionIssue: installed ? "noExec" : readiness,
-      path: null, compatibility: null, shim: "/preview/profile/cli-bin/taomni-cli",
+      executionIssue: readiness === "windowsFileStale" ? "windowsFile" : installed ? "noExec" : readiness,
+      path: null, compatibility: null, shim,
       state: installed ? "stale" : "missing", revision: expected(),
     };
   }
   const fingerprint = action === "fingerprint";
   if (fingerprint) {
-    if (revision !== expected() || new URLSearchParams(window.location.search).has("cliReplaced")) {
+    if (revision !== expected() || params.has("cliReplaced")) {
       throw new Error("Stale review");
     }
   } else if (action !== "inspect") {
@@ -32,12 +35,12 @@ export function cliFixture({ action, revision }: Record<string, unknown>) {
   }
   return {
     ...(fingerprint ? { artifact: { sha256: "f".repeat(64), bytes: 8192 } } : {}),
-    compatibility: new URLSearchParams(window.location.search).get("cliBuild") === "unsupported" ? null : {
+    compatibility: params.get("cliBuild") === "unsupported" ? null : {
       ok: true, protocol: "taomni.orchestration.contract.v1",
       cliPairing: "pair:0.0.1:" + "b".repeat(64),
-      os: "linux", architecture: "x86_64", agentLlm: true,
+      os: windows ? "windows" : "linux", architecture: "x86_64", agentLlm: !windows,
     },
-    path: "/preview/app/taomni-cli", shim: "/preview/profile/cli-bin/taomni-cli",
+    path: windows ? "C:\\Preview\\app\\taomni-cli.exe" : "/preview/app/taomni-cli", shim,
     state: installed ? "installed" : "available", revision: expected(),
   };
 }

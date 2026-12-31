@@ -12,48 +12,6 @@ use sha2::{Digest, Sha256};
 use std::{fs::File, io::Read, sync::LazyLock, time::SystemTime};
 use zeroize::Zeroizing;
 
-#[cfg(windows)]
-fn change_time(file: &File) -> Result<i64> {
-    use std::{
-        ffi::c_void,
-        os::windows::io::{AsRawHandle, RawHandle},
-    };
-    #[repr(C)]
-    struct Basic {
-        created: i64,
-        accessed: i64,
-        written: i64,
-        changed: i64,
-        attributes: u32,
-    }
-    #[link(name = "kernel32")]
-    unsafe extern "system" {
-        fn GetFileInformationByHandleEx(
-            handle: RawHandle,
-            class: i32,
-            info: *mut c_void,
-            bytes: u32,
-        ) -> i32;
-    }
-    let mut info = std::mem::MaybeUninit::<Basic>::uninit();
-    // SAFETY: this owned descriptor remains live for the synchronous
-    // FileBasicInfo call and the output buffer has its exact ABI size.
-    let ok = unsafe {
-        GetFileInformationByHandleEx(
-            file.as_raw_handle(),
-            0,
-            info.as_mut_ptr().cast(),
-            size_of::<Basic>() as u32,
-        )
-    };
-    if ok == 0 {
-        return Err(denied());
-    }
-    // SAFETY: the complete structure was initialized on success.
-    let stamp = unsafe { info.assume_init() }.changed;
-    (stamp > 0).then_some(stamp).ok_or_else(denied)
-}
-
 #[derive(PartialEq, Eq)]
 pub(super) struct Object {
     parent: String,
@@ -88,7 +46,7 @@ fn stamp(parent: &Path, file: &File) -> Result<Object> {
         #[cfg(unix)]
         changed: (m.ctime(), m.ctime_nsec()),
         #[cfg(windows)]
-        changed: change_time(file)?,
+        changed: picker_input::change_time(file).map_err(|_| denied())?,
     })
 }
 

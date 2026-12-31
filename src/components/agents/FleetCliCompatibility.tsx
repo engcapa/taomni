@@ -20,15 +20,18 @@ function release(value: unknown, expected = true) {
   const version = pairing.exec(cliPairing)?.[1];
   if (!version) return;
   return {
-    os,
+    os, architecture,
     target: `${version} · ${os} · ${architecture}`,
     line: JSON.stringify({ ok, protocol, cliPairing, os, architecture, agentLlm }),
   };
 }
 
-export function linuxCliRelease(value: unknown): string | undefined {
+export function artifactRelease(value: unknown, path: string | null) {
   const expected = release(value);
-  return expected?.os === "linux" ? expected.line : undefined;
+  if (!expected || !path) return;
+  if (expected.os === "linux" && path.startsWith("/") && path.endsWith("/taomni-cli")) return expected;
+  if (expected.os === "windows" && expected.architecture === "x86_64"
+    && /^(?:\\\\\?\\)?[A-Za-z]:\\/.test(path) && path.endsWith("\\taomni-cli.exe")) return expected;
 }
 
 function compare(raw: string, expected: string): Result {

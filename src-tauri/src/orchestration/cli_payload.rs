@@ -1,6 +1,7 @@
-//! Explicit, read-only measurement of the already selected Linux sibling.
+//! Explicit, read-only measurement of the already selected sibling.
 //! No path, expected digest or package data comes from the renderer.
-use super::{CliReview, OrchestrationError, conflict, linux::Identity, unavailable};
+use super::{CliReview, OrchestrationError, conflict, platform::Identity, unavailable};
+#[cfg(target_os = "linux")]
 use crate::orchestration::model_gateway::fingerprint_matching;
 use serde::Serialize;
 use std::{path::Path, sync::Mutex};
@@ -22,6 +23,9 @@ pub(super) fn measure<G>(
     // finishes, even when its renderer has already left the settings page.
     static READING: Mutex<()> = Mutex::new(());
     let _reader = READING.try_lock().map_err(|_| conflict())?;
+    #[cfg(windows)]
+    return check(before, authority, snapshot, super::desktop::read);
+    #[cfg(target_os = "linux")]
     check(before, authority, snapshot, |path, id, current| {
         fingerprint_matching(path, current, |file| id.matches_file(file))
             .map(|(digest, file)| (digest, file.len()))
