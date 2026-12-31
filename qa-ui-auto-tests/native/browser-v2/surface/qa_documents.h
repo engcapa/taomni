@@ -16,6 +16,23 @@ class Documents final {
     <p>Click inside the note and type. Switch tabs to keep it open.</p>
     <textarea aria-label="Note" maxlength="1024" placeholder="Write a note"></textarea>
     <button onclick="document.querySelector('textarea').value=''">Clear note</button>
+  )HTML"
+#if defined(_WIN32)
+  R"HTML(
+    <script>
+      // Paint a tiny witness only after trusted input reaches the CEF
+      // note. The controller samples the actual returned OSR buffer.
+      const note = document.querySelector("textarea");
+      note.addEventListener("input", e => {
+        if (!e.isTrusted) return;
+        const value = note.value;
+        document.body.style.boxShadow = value === "x\u4f60\u597d"
+            ? "inset 6px 0 #6de4ab" : value === "x" ? "inset 6px 0 #d89645" : "";
+      });
+    </script>
+  )HTML"
+#endif
+  R"HTML(
   )HTML"), Encode("Reading", "#304334", R"HTML(
     <p>Scroll to explore this offline document.</p>
     <details><summary>About this page</summary>

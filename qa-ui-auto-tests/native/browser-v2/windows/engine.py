@@ -24,7 +24,7 @@ from job_timeline import (
 from topology import Topology, host_receipt
 from service_labels import UNKNOWN_LAUNCHES
 from probe_modes import (
-    INSTALL_MODES, ISOLATED, MODES, NETWORK_CHECKS, OFFSCREEN_RENDERING, SDK_CONTAINER,
+    ENGINE_MODES, INSTALL_MODES, ISOLATED, MODES, NETWORK_CHECKS, OFFSCREEN_RENDERING, SDK_CONTAINER,
     SDK_OFFSCREEN, SDK_SERVICE, STANDARD_SIGNED, STARTUP_DIRECTORY, WORKBENCH_MODES,
 )
 from network_stability import REPLIES, check_mode, observe_service
@@ -37,12 +37,12 @@ from loader_install import observes_install_permission
 from network_profile import network_profile
 from runtime_tree import check_tree, inventory, verify_for_launch
 from network_sandbox import authorize_runtime, network_sid, observed_access, profile_observation, seed_profile
-from sandbox_access import token_evidence
+from sandbox_access import directory_access, token_evidence
 from win_process import Job, LocalPipe, close
 
 
 def observe_members(job: Job, runtime: Path, browser_pid: int | None = None,
-                    *, mode: str = "window", cwd: Path | None = None) -> list[dict]:
+                    *, mode: str = "window", cwd: Path | None = None, network_only: bool = False) -> list[dict]:
     browser_pid = browser_pid or job.pid
     hosted = browser_pid != job.pid
     pids = job.members()
@@ -67,7 +67,8 @@ def observe_members(job: Job, runtime: Path, browser_pid: int | None = None,
             classification = reviewed_switches(args[1:])
             if mode in STARTUP_DIRECTORY:
                 require(cwd is not None, "missing startup directory")
-                observe_comparison(process, args[1:], classification, cwd, mode)
+                if not network_only or classification.get("service") == SERVICE:
+                    observe_comparison(process, args[1:], classification, cwd, mode)
             parent = process.ppid()
             if pid == browser_pid:
                 require(classification["role"] == "browser" and parent == (job.pid if hosted else os.getpid()),
@@ -78,6 +79,8 @@ def observe_members(job: Job, runtime: Path, browser_pid: int | None = None,
             token = token_evidence(handle)
             if classification.get("service") == SERVICE and token.get("appContainer"):
                 token["installCapability"] = observes_install_permission(handle)
+                if mode in STANDARD_SIGNED or mode in SDK_OFFSCREEN:
+                    token["directoryAccess"] = directory_access(handle, runtime, cwd)
             result.append({"pid": pid, **classification, "parentPid": parent, "privateSettingsCleared": True,
                            **token, "rssBytes": process.memory_info().rss, "handles": process.num_handles()})
             require(process_status(handle) is None, "exited during CEF census")
@@ -392,7 +395,7 @@ def exercise(job: Job, pipe: LocalPipe, runtime: Path, output: Path, mode: str,
 def run_control(runtime: Path, output: Path, cwd: Path, record: dict, sources: SourceEvidence, bridge=None) -> float:
     mode = record["mode"]
     record["phase"] = "prepare-job"
-    with LocalPipe() as pipe, Job() as job, network_profile(
+    with ExitStack() as resources, LocalPipe() as pipe, Job() as job, network_profile(
             runtime, record, precreate=mode in {*INSTALL_MODES, "registered-deny", *NETWORK_CHECKS}):
 
         def stop():
@@ -411,6 +414,9 @@ def run_control(runtime: Path, output: Path, cwd: Path, record: dict, sources: S
             environment = private_environment(cwd, pipe.nonce)
             if mode in ISOLATED or mode in NETWORK_CHECKS:
                 environment["TAOMNI_CEF_QA_SURFACE"] = mode
+            if mode in ENGINE_MODES:
+                from signed_engine import EngineControl
+                experiment = EngineControl(resources, environment, record, output)
             record["phase"] = "verify-controller"
             sources.recheck()
             record["phase"] = "observe-job"
@@ -422,7 +428,10 @@ def run_control(runtime: Path, output: Path, cwd: Path, record: dict, sources: S
                 record["pid"] = job.pid
                 with guarded_cleanup("engine and Job stop failed", stop):
                     try:
-                        exercise(job, pipe, runtime, output, mode, record, started, cwd, bridge)
+                        if mode in ENGINE_MODES:
+                            experiment.run(job, pipe, runtime, cwd, started, observe_members)
+                        else:
+                            exercise(job, pipe, runtime, output, mode, record, started, cwd, bridge)
                     except Exception as primary:
                         try:
                             capture_failure(job, runtime, record, started)

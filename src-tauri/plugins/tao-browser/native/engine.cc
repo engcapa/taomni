@@ -2,6 +2,7 @@
 #include "child_policy.h"
 #ifdef _WIN32
 #include "windows_launch.h"
+#include "windows_gpu_image.h"
 #include "windows_readiness.h"
 #endif
 #include "include/cef_task.h"
@@ -81,14 +82,21 @@ class Engine final : public CefApp, public CefBrowserProcessHandler, public CefT
     if (!SafeFlags(args)) std::_Exit(73);
 #ifdef _WIN32
     auto enabled = args->GetSwitchValue("enable-features").ToString();
-    if (!network_.Configure(CEF_API_VERSION, enabled,
-                            args->GetSwitchValue("disable-features").ToString())) std::_Exit(74);
+    auto disabled = args->GetSwitchValue("disable-features").ToString();
+    if (!network_.Configure(CEF_API_VERSION, enabled, disabled) ||
+        !WindowsNetworkPolicy::DisableSearchPreconnect(enabled, disabled)) std::_Exit(74);
     args->AppendSwitchWithValue("enable-features", enabled);
+    args->AppendSwitchWithValue("disable-features", disabled);
     if (network_.Standard()) {
       if (args->HasSwitch("use-gl") || args->HasSwitch("use-angle") ||
           args->HasSwitch("disable-gpu") || args->HasSwitch("disable-gpu-compositing")) std::_Exit(74);
       args->AppendSwitch("disable-direct-composition");
-      args->AppendSwitch("disable-gpu-early-init");
+      // The standard policy requires a real GPU before allowing the first
+      // page. Do not defer GPU launch until after a session is admitted.
+      if (lease_.loopback_only) {
+        args->AppendSwitchWithValue("host-resolver-rules",
+                                    "EXCLUDE localhost, EXCLUDE 127.0.0.1, MAP * ~NOTFOUND");
+      }
     }
     args->AppendSwitch("disable-extensions");
     args->AppendSwitch("disable-component-extensions-with-background-pages");
@@ -133,13 +141,28 @@ class Engine final : public CefApp, public CefBrowserProcessHandler, public CefT
     const auto role = ChildRole(type.ToString(), service.ToString(), sandbox.ToString());
     if (role == Role::Refused) std::_Exit(76);
 #ifdef _WIN32
-    if (role == Role::Network && !network_.BeginLaunch()) std::_Exit(76);
-    if (role == Role::Gpu && network_.Standard() &&
-        !gpu_.Begin(args->GetSwitchValue("use-gl").ToString(),
-                    args->GetSwitchValue("use-angle").ToString(),
-                    args->HasSwitch("disable-gpu") || args->HasSwitch("disable-gpu-compositing"))) {
-      std::_Exit(76);
+    if (role == Role::Network) {
+      if (!network_.BeginLaunch()) std::_Exit(79);
+      if (network_.Standard()) {
+        args->RemoveSwitch("user-data-dir");
+        args->AppendSwitchWithValue("user-data-dir", lease_.network_startup);
+      }
     }
+    if (role == Role::Gpu && lease_.compact_gpu_directory &&
+        !UseExistingGpuDirectory(args)) std::_Exit(87);
+    if (role == Role::Gpu && network_.Standard()) {
+      auto browser = CefCommandLine::GetGlobalCommandLine();
+      if (!browser || !SafeFlags(browser) ||
+          !gpu_.BeginIntent(browser->GetSwitchValue("use-gl").ToString(),
+                            browser->GetSwitchValue("use-angle").ToString(),
+                            browser->HasSwitch("disable-gpu") || browser->HasSwitch("disable-gpu-compositing") ||
+                            args->HasSwitch("disable-gpu") || args->HasSwitch("disable-gpu-compositing"),
+                            args->HasSwitch("use-gl"), args->GetSwitchValue("use-gl").ToString(),
+                            args->HasSwitch("use-angle"), args->GetSwitchValue("use-angle").ToString())) {
+        std::_Exit(88);
+      }
+    }
+    if (lease_.child_launch && !lease_.child_launch(role)) std::_Exit(89);
 #endif
   }
 
@@ -231,7 +254,9 @@ class Engine final : public CefApp, public CefBrowserProcessHandler, public CefT
 int RunEngine(const CefMainArgs& args, void* sandbox_info, EngineLease lease) {
 #ifdef _WIN32
   const bool standard = lease.network == WindowsNetworkSandbox::StandardAppContainer;
-  if (!sandbox_info || !lease.network_verified || (standard && !lease.graphics_verified) ||
+  if (!sandbox_info || !lease.network_verified || ((lease.loopback_only || lease.compact_gpu_directory) && !standard) ||
+      (standard && (!lease.graphics_verified || lease.network_startup.empty() ||
+                    lease.network_startup == lease.root_cache)) ||
       !WindowsAngleSupported(CEF_API_VERSION, lease.angle, standard)) return 70;
 #endif
   if (!lease.qualified || !lease.qualified() || !lease.take || lease.root_cache.empty() ||
@@ -251,6 +276,9 @@ int RunEngine(const CefMainArgs& args, void* sandbox_info, EngineLease lease) {
   settings.windowless_rendering_enabled = true;
   settings.log_severity = LOGSEVERITY_DISABLE;
   CefString(&settings.root_cache_path) = lease.root_cache;
+#ifdef _WIN32
+  if (standard) CefString(&settings.cache_path) = lease.root_cache.ToWString() + L"\\Default";
+#endif
   CefRefPtr<Engine> engine = new Engine(std::move(lease));
   if (!CefInitialize(args, settings, engine.get(), sandbox_info)) return 72;
   CefRunMessageLoop();

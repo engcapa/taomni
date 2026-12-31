@@ -98,7 +98,7 @@ fn identity(name: String) -> Identity {
         bookmarks: Vec::new(),
         preferences: Preferences {
             link: LinkTarget::Internal,
-            search: "https://www.google.com/search?q={query}".into(),
+            search: "https://www.bing.com/search?q={query}".into(),
             network: Network::Direct,
             html_scripts: false,
             html_network: HtmlNetwork::Block,

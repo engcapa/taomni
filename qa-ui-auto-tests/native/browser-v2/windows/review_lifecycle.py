@@ -20,7 +20,7 @@ from candidate import QA_IMAGES, VENDOR, VERSION, require
 from offscreen_frames import replay
 from engine_protocol import fixture_pixels
 from lifecycle_trace import DENIED, ERROR_FIELDS, REJECTED, review_success, unsigned
-from probe_modes import MODES, OFFSCREEN, validate_modes
+from probe_modes import ENGINE_MODES, MODES, OFFSCREEN, validate_modes
 from receipt_archive import (
     INVALID, MAX_RECEIPT, READ_ERRORS, check_directory, check_package, digest, flag, read_bytes, read_receipt,
 )
@@ -211,7 +211,11 @@ def review_engine(path: Path, mode: str, run: dict, identities: set[str]) -> dic
         issues.extend(review_success(record))
         if mode in OFFSCREEN:
             try:
-                replay(path, record, report)
+                if mode in ENGINE_MODES:
+                    from route_proof import verify_pixels
+                    verify_pixels(path, record, report)
+                else:
+                    replay(path, record, report)
             except READ_ERRORS:
                 issues.append("offscreenFrames")
         else:

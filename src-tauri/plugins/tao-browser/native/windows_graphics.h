@@ -37,6 +37,18 @@ class WindowsGpuLaunch {
     return !started_.exchange(true);
   }
 
+  // Chromium appends the effective use-gl *after* the embedder callback.
+  // The owner must have selected an explicit browser backend, and any
+  // already-present child switch must agree. Empty explicit values fail.
+  // WithGpuVerification independently checks the launched child before use.
+  bool BeginIntent(std::string_view gl, std::string_view backend, bool disabled,
+                   bool has_gl, std::string_view child_gl,
+                   bool has_backend, std::string_view child_backend) {
+    if ((has_gl && gl != child_gl) || (has_backend && backend != child_backend))
+      return false;
+    return Begin(gl, backend, disabled);
+  }
+
   bool Started() const { return started_.load(); }
 
  private:

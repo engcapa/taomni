@@ -32,6 +32,7 @@ dequeue = api(kernel, "GetQueuedCompletionStatus", w.BOOL, HANDLE, c.POINTER(w.D
 in_job = api(kernel, "IsProcessInJob", w.BOOL, HANDLE, HANDLE, c.POINTER(w.BOOL))
 query_image = api(kernel, "QueryFullProcessImageNameW", w.BOOL, HANDLE, w.DWORD,
                   w.LPWSTR, c.POINTER(w.DWORD))
+short_path = api(kernel, "GetShortPathNameW", w.DWORD, w.LPCWSTR, w.LPWSTR, w.DWORD)
 NEW, EXIT, ABNORMAL_EXIT = 6, 7, 8
 LIMIT = 128
 # A Job notification can precede the Chromium broker's initial thread
@@ -70,6 +71,15 @@ def process_status(handle: int) -> int | None:
     return _winapi.GetExitCodeProcess(handle)
 
 
+def short_gpu_image(path: Path, runtime: Path) -> bool:
+    if path.name != EXE or len(str(path.parent)) >= len(str(runtime)):
+        return False
+    alias = c.create_unicode_buffer(32768)
+    count = short_path(str(runtime), alias, len(alias))
+    return (0 < count < len(alias) and path.parent == Path(alias.value)
+            and path.resolve(strict=True) == runtime / EXE and path.samefile(runtime / EXE))
+
+
 def describe(pid: int, handle: int, runtime: Path, control_image: str | None) -> dict:
     buffer = c.create_unicode_buffer(32768)
     count = w.DWORD(len(buffer))
@@ -78,7 +88,8 @@ def describe(pid: int, handle: int, runtime: Path, control_image: str | None) ->
     if control_image:
         require(path == runtime / control_image, "unexpected loader control image")
         return {"role": "loader-control"}
-    require(path in {runtime / EXE, runtime / HOST}, "unverified image")
+    short = path not in {runtime / EXE, runtime / HOST}
+    require(not short or short_gpu_image(path, runtime), "unverified image")
     process = psutil.Process(pid)
     args = process.cmdline()
     require(bool(args), "command unavailable")
@@ -86,6 +97,9 @@ def describe(pid: int, handle: int, runtime: Path, control_image: str | None) ->
     # snapshot can lose the next child's entire lifetime. The release census
     # checks ancestry independently while all required roles must be alive.
     item = reviewed_switches(args[1:])
+    if short:
+        require(item["role"] == "gpu-process", "unexpected short image name")
+        item["gpuDirectoryCharacters"] = len(str(path.parent))
     if path == runtime / HOST:
         require(len(args) == 1, "unexpected comparison host arguments")
         item["role"] = "host"

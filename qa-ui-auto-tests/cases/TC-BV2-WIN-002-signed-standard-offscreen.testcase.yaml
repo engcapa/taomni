@@ -5,9 +5,13 @@ description: >-
   authorized install-ac-osr run. Bind the CEF build, controller, package and
   engine receipts to the revision under test. Require sandbox and process
   history checks at blank, release, first paint and input. Reject a service
-  restart, software fallback, wrong frame, unconfirmed shutdown or changed
+  restart, an unverified GPU image alias, software fallback, wrong frame,
+  unconfirmed shutdown or changed
   startup directory. Require the standard AppContainer
   SID, both package group observations and an independent install capability.
+  At each live census check that the service token can read and execute
+  the runtime and empty startup directories without modifying them and
+  cannot list or change the private owner, profile or Local State data.
   This control cannot satisfy the LPAC case or authorize online browsing.
 modes: [native]
 native_platforms: [Windows]
@@ -37,7 +41,7 @@ verification:
     - {step: 4, expectation: 'Initial startup has no renderer errors.'}
     - {step: 6, expectation: 'The desktop opens again.'}
     - {step: 7, expectation: 'A distinct Core process owns the same binary and retained marker.'}
-    - {step: 8, expectation: 'Exclude SDK controls and LPAC. Verify the matching signed run, independent network startup path, standard AppContainer, GPU and service history, three BGRA frames, input acknowledgement, clean close, trust restoration and uninstall.'}
+    - {step: 8, expectation: 'Exclude SDK controls and LPAC. Verify the matching signed run, independent network startup path, standard AppContainer, the GPU executable identity behind its shorter directory, effective directory rights at all four checkpoints, GPU and service history, three BGRA frames, input acknowledgement, clean close, trust restoration and uninstall.'}
     - {step: 9, expectation: 'The restarted desktop has no renderer errors.'}
     results: [2, 3, 4, 6, 7, 8, 9]
   native:

@@ -23769,6 +23769,7 @@ TC-BROWSER-064 covers rejecting an untrusted HTTPS fixture, a fresh GET retry an
 TC-BROWSER-063 checks six remaining Browser groups, one offline HTML entry under General, identity creation, scoped download display and capability refresh.
 
 TC-BV2-012 (F-BROWSER-1, F-Modules-1) pairs a signed offline surface in the QA workspace. Check invalid pairing, document address restrictions, visible canvas pixels, tab ownership and focus return on exit.
+The separately authorized Windows run sets `TAOMNI_QA_CEF_WINDOWS_OS_INPUT=1` to verify a guarded system click, English input, one trusted IME commit and the exact CEF notebook result. Standard WebView runs cannot satisfy the OS input check.
 
 TC-BV2-018 (F-BROWSER-1, F-Modules-1) checks the optional browser control renderer, direct identity defaults, private drafts, settings discovery and disable recovery without running CEF.
 TC-BV2-021 and TC-UIC-DLG-bv2-proxy-editor cover the identity proxy editor, draft preservation, local reset, keyboard focus and direct-mode confirmation. Native route activation is still blocked.
@@ -23776,6 +23777,8 @@ TC-BV2-021 and TC-UIC-DLG-bv2-proxy-editor cover the identity proxy editor, draf
 TC-BV2-WIN-001 (F-BROWSER-1, F-Modules-1) pairs a Windows Core-only restart with separately signed CEF OSR evidence. Require the isolated LPAC startup directory, one network and GPU process, D3D11 selection, the blank and document buffers, and a changed frame after a fixed CEF click and key. SDK-only resolver checks and standard AppContainer tokens cannot qualify. OS input and workbench embedding remain separate checks.
 
 TC-BV2-WIN-002 (F-BROWSER-1, F-Modules-1) separately checks signed CEF 158 OSR in a standard Windows AppContainer after a Core restart. Require matching group access, the installation capability, a unique service SID and clean D3D11, offline frame and input receipts. This comparison cannot satisfy TC-BV2-WIN-001.
+
+TC-BV2-WIN-003 (F-BROWSER-1, F-Modules-1) checks separate signed Windows production engine sessions on controlled HTTP and HTTPS origins, direct and proxy routing, DNS failure, certificate rejection, refusal without direct fallback, frame buffers, child process isolation and cleanup. It does not authorize public destinations.
 
 TC-BV2-008 searches both languages for web links, local HTML, the application proxy and module downloads. It checks confirmation and scoped reset, saves a controlled local page, cancels an external handoff and retains a second unsaved edit across application proxy changes. Native checks the loopback server log. Browser checks request attempts and the matching server log before and after each quiet interval. Positive controls cover both observations. An unrelated Settings search must leave the module catalog idle.
 

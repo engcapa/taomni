@@ -5,8 +5,8 @@ import os
 from pathlib import Path
 import re
 
-from candidate import require
-from probe_modes import D3D11_ON_12, STARTUP_DIRECTORY, OFFSCREEN_RENDERING
+from candidate import CLIENT, EXE, require
+from probe_modes import D3D11_ON_12, STARTUP_DIRECTORY, OFFSCREEN_RENDERING, SDK_OFFSCREEN, STANDARD_SIGNED
 from service_labels import DIAGNOSTIC_SERVICES, NETWORK
 
 FORBIDDEN = frozenset({
@@ -102,6 +102,18 @@ def observe_comparison(process, args: list[str], member: dict, cwd: Path, mode: 
     member["graphicsModules"] = required
 
 
+def check_standard_access(network: dict) -> None:
+    rights = network.get("directoryAccess")
+    readonly = {"installation", EXE, CLIENT, "chrome_elf.dll", "libcef.dll", "startup", "dictionaries"}
+    private = {"owner", "profile", "localState"}
+    require(isinstance(rights, dict) and set(rights) == readonly | private,
+            "missing network directory access checks")
+    for key, sample in rights.items():
+        require(isinstance(sample, dict) and set(sample) == {"read", "rx", "modify"}
+                and sample["read"] is (key in readonly) and sample["rx"] is (key in readonly)
+                and sample["modify"] is False, "unexpected network access to " + key)
+
+
 def check_comparison(record: dict, census: list[dict]) -> None:
     if record.get("mode") not in STARTUP_DIRECTORY:
         return
@@ -114,7 +126,12 @@ def check_comparison(record: dict, census: list[dict]) -> None:
                 and live[0]["pid"] == matches[0]["pid"], "missing or restarted GPU or network service")
         if value == NETWORK:
             require(live[0].get("isolatedStartup") is True, "missing isolated network startup evidence")
+            if record["mode"] in STANDARD_SIGNED or record["mode"] in SDK_OFFSCREEN:
+                check_standard_access(live[0])
         elif record["mode"] in OFFSCREEN_RENDERING:
+            if record["mode"] in STANDARD_SIGNED or record["mode"] in SDK_OFFSCREEN:
+                size = matches[0].get("gpuDirectoryCharacters")
+                require(type(size) is int and 3 < size < 260, "missing verified GPU directory alias")
             angle, required = graphics_contract(record["mode"])
             require(live[0].get("angle") == angle
                     and live[0].get("graphicsModules") == required,

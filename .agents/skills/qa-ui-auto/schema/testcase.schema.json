@@ -183,6 +183,7 @@
         "browser_cef_sdk",
         "browser_cef_windows",
         "browser_cef_windows_ac",
+        "browser_cef_windows_engine",
         "browser_cef_surface",
         "browser_v0613",
         "browser_pre_v2",
@@ -3531,8 +3532,8 @@
           "description": "TC-BV2-012 only. Pair a signed offline surface and check the actual workspace canvas and owner."
         },
         "assert_windows_cef_prototype": {
-          "enum": ["startup", "restart", "osr"],
-          "description": "Windows x64 QA Core restart and independently pinned signed OSR input. TC-BV2-WIN-001 requires LPAC. TC-BV2-WIN-002 requires a separate standard AppContainer comparison."
+          "enum": ["startup", "restart", "osr", "routes"],
+          "description": "Windows x64 QA Core restart and independently pinned signed OSR input. TC-BV2-WIN-001 requires LPAC. TC-BV2-WIN-002 requires a separate standard AppContainer comparison. TC-BV2-WIN-003 verifies two signed engine routes."
         },
         "assert_linux_cef_prototype": {
           "enum": ["startup", "package", "engine", "restart", "sdk"],

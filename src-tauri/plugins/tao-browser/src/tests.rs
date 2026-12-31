@@ -147,6 +147,8 @@ fn addresses_are_checked_and_never_treated_as_a_commit() {
         );
     }
     let (_, url) = s.settings.resolve("café & tea", None, None).unwrap();
+    assert_eq!(url.origin().ascii_serialization(), "https://www.bing.com");
+    assert_eq!(url.path(), "/search");
     assert_eq!(url.query_pairs().next().unwrap().1, "café & tea");
     let invalid = change(
         &s,
@@ -160,7 +162,12 @@ fn addresses_are_checked_and_never_treated_as_a_commit() {
     let params = json!({"hostInstance":s.host_instance,"revision":s.revision,"ephemeral":true,"input":"private text"});
     let reply = s.handle("browser/resolve", params, || Ok(())).unwrap();
     assert_eq!(reply["identityId"], "private");
-    assert_ne!(reply["origin"], "https://work.test");
+    assert_eq!(reply["origin"], "https://www.bing.com");
+    let (_, customized) = s.settings.resolve("自定义", None, None).unwrap();
+    assert_eq!(
+        customized.origin().ascii_serialization(),
+        "https://work.test"
+    );
     assert!(!s.state().to_string().contains("private text"));
     for name in ["First", "Second"] {
         apply(

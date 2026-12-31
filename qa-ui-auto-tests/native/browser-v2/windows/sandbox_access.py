@@ -11,6 +11,7 @@ import ctypes as c
 from ctypes import wintypes as w
 from pathlib import Path
 import re
+import stat
 
 from candidate import CLIENT, EXE, require
 from network_sandbox import READ_EXECUTE, get_security
@@ -111,3 +112,39 @@ def check_code_descriptors(query: HANDLE, runtime: Path, control: bool) -> dict:
         finally:
             local_free(descriptor)
     return results
+
+
+# Distinguish reading/listing data from modifying any one attribute or ACL.
+# A combined request for GENERIC_WRITE could miss individual granted rights.
+WRITE_BITS = (0x2, 0x4, 0x10, 0x40, 0x100, 0x10000, 0x40000, 0x80000)
+
+
+def directory_access(process: int, runtime: Path, cwd: Path) -> dict:
+    """Use only the pinned network process and its own disposable directories."""
+    from network_directory import directory
+
+    startup = directory(cwd, runtime)
+    paths = {
+        "installation": runtime,
+        **{name: runtime / name for name in ENGINE_FILES},
+        "startup": startup, "dictionaries": startup / "Dictionaries",
+        "owner": cwd, "profile": cwd / "profile", "localState": cwd / "profile/Local State",
+    }
+    result = {}
+    with identification(process) as query:
+        for key, path in paths.items():
+            require(path.resolve(strict=True) == path and not path.lstat().st_file_attributes & stat.FILE_ATTRIBUTE_REPARSE_POINT,
+                    "redirected network access target")
+            descriptor = PTR()
+            error = get_security(str(path), 1, 7, None, None, None, None, c.byref(descriptor))
+            if error:
+                raise c.WinError(error)
+            try:
+                result[key] = {
+                    "read": permits(query, descriptor, 1),
+                    "rx": permits(query, descriptor, READ_EXECUTE),
+                    "modify": any(permits(query, descriptor, bit) for bit in WRITE_BITS),
+                }
+            finally:
+                local_free(descriptor)
+    return result

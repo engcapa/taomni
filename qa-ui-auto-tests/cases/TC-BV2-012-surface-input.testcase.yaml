@@ -3,7 +3,9 @@ title: Pair the offline CEF surface in Taomni and preserve the selected document
 description: >-
   TASK-02C / V-04. An external isolated controller pairs the signed CEF candidate to the QA WebView.
   Assert the visible notebook and reading pixels and tab identity. Platform sandbox and actual OS
-  input evidence are separate from these WebView checks.
+  input evidence are separate from these WebView checks. With explicit local
+  Windows foreground authorization, also check trusted OS pointer, keyboard,
+  Chinese composition and the exact signed notebook result at step 9.
 modes: [native]
 fixtures: [reset_db, browser_cef_surface]
 covers: [F-BROWSER-1, F-Modules-1]
@@ -58,7 +60,7 @@ verification:
     - {step: 2, expectation: QA Home displays the surface entry.}
     - {step: 6, expectation: The malformed code is rejected in the form.}
     - {step: 8, expectation: The paired view appears.}
-    - {step: 9, expectation: Verify notebook pixels and address in the first tab.}
+    - {step: 9, expectation: 'Verify notebook pixels and address in the first tab. In the Windows OS input run, require the trusted click, x, one trusted Chinese composition with updates and an exact commit, matching CEF pixels and restored layout.'}
     - {step: 11, expectation: Clicking the embedded note focuses the content input.}
     - {step: 13, expectation: CEF replaces the placeholder with typed glyphs.}
     - {step: 16, expectation: The external address is rejected inline.}

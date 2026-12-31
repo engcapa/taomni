@@ -26,14 +26,26 @@ class Control final {
     }
   }
 
-  bool Connect() {
+  bool Connected() const {
+    DWORD bytes = 0;
+    return pipe_ != INVALID_HANDLE_VALUE &&
+           PeekNamedPipe(pipe_, nullptr, 0, nullptr, &bytes, nullptr);
+  }
+
+  bool UseForSession() const {
+    return Connected() && SetStdHandle(STD_INPUT_HANDLE, pipe_) &&
+           SetStdHandle(STD_OUTPUT_HANDLE, pipe_);
+  }
+
+  bool Connect(bool session = false) {
     BOOL in_job = FALSE;
     if (!IsProcessInJob(GetCurrentProcess(), nullptr, &in_job) || !in_job) {
       return false;
     }
     wchar_t id[33] = {};
-    if (GetEnvironmentVariableW(L"TAOMNI_CEF_QA_PIPE", id, 33) != 32 ||
-        !SetEnvironmentVariableW(L"TAOMNI_CEF_QA_PIPE", nullptr) ||
+    const auto* key = session ? L"TAOMNI_CEF_QA_DATA" : L"TAOMNI_CEF_QA_PIPE";
+    if (GetEnvironmentVariableW(key, id, 33) != 32 ||
+        !SetEnvironmentVariableW(key, nullptr) ||
         !std::all_of(id, id + 32, [](wchar_t c) {
           return (c >= 'a' && c <= 'f') || (c >= '0' && c <= '9');
         })) {
