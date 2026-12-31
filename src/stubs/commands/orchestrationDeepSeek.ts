@@ -20,6 +20,7 @@ export function deepSeekView(
   generation: string,
   result: boolean,
   expires: number,
+  transport: string | null = null,
 ) {
   if (request?.generation !== generation || request.dispatchId !== "disp-141" || Object.keys(request).length !== 2) {
     throw new Error("Native owner decision required");
@@ -32,13 +33,17 @@ export function deepSeekView(
     return { ...info, status: "deepSeekResult", review: "b".repeat(64), revision: "4",
       text: "Disposable answer. <strong>Plain text only</strong>" };
   }
+  const ticket = {
+    ...info, ceiling, review: "d".repeat(64), endpoint: "https://api.deepseek.com/chat/completions",
+    responseStream: transport === "stream" || transport === "progress", availabilityCheck: false,
+  };
+  if (transport === "progress") return { ...ticket, status: "sending", verifiedBytes: 352 };
   return {
-    ...info, status: "pending", previewOnly: true, review: "d".repeat(64), route: { mode: "settings" },
-    ceiling, endpoint: "https://api.deepseek.com/chat/completions", responseStream: false,
-    verifiedBytes: 0, availabilityCheck: false, beta: null,
+    ...ticket, status: "pending", previewOnly: true, route: { mode: "settings" }, verifiedBytes: 0, beta: null,
     body: JSON.stringify({
       model: info.model, messages: [{ role: "user", content: "Disposable API objective" }],
-      max_tokens: 256, thinking: { type: "disabled" }, stream: false,
+      max_tokens: 256, thinking: { type: "disabled" }, stream: ticket.responseStream,
+      ...(ticket.responseStream ? { stream_options: { include_usage: true } } : {}),
     }),
   };
 }

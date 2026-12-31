@@ -185,7 +185,10 @@ async fn fixture_for(
         )
     ) {
         "google-gemini"
-    } else if document["protocol"] == "taomni.deepseek.chat.v1" {
+    } else if matches!(
+        document["protocol"].as_str(),
+        Some("taomni.deepseek.chat.v1" | "taomni.deepseek.chat.stream.v1")
+    ) {
         "deepseek"
     } else if document["protocol"] == "taomni.responses.v1"
         || document["protocol"] == "taomni.responses.json.v1"

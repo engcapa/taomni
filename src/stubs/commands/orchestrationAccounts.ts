@@ -308,7 +308,8 @@ export function streamFixture(args: Record<string, unknown>, generation: string,
   const mode = new URLSearchParams(window.location.search).get("fleetFixture");
   if (mode === "deepseek-review" || mode === "deepseek-result") {
     state.deepSeekExpires ??= Date.now() + 300_000;
-    return deepSeekView(request, generation, mode === "deepseek-result", state.deepSeekExpires);
+    const transport = new URLSearchParams(window.location.search).get("deepSeekTransport");
+    return deepSeekView(request, generation, mode === "deepseek-result", state.deepSeekExpires, transport);
   }
   if (mode === "gemini-plan") return geminiPlanPreview(request, generation);
   if (mode === "gemini-review" || mode === "gemini-result") {

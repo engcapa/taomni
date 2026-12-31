@@ -241,6 +241,12 @@ fn orchestration_native_reviewed_deepseek_denial() {
     reject_owner(ReviewCase::DeepSeek);
 }
 
+#[test]
+#[ignore = "hosted Linux only, requires the paired CLI and unprivileged namespaces"]
+fn orchestration_native_reviewed_deepseek_stream_denial() {
+    reject_owner(ReviewCase::DeepSeekStream);
+}
+
 #[derive(Clone, Copy, PartialEq)]
 enum ReviewCase {
     Gemini,
@@ -248,6 +254,7 @@ enum ReviewCase {
     GeminiDialog,
     Withdrawn,
     DeepSeek,
+    DeepSeekStream,
 }
 
 fn reject_owner(case: ReviewCase) {
@@ -268,8 +275,8 @@ async fn deny_owner(case: ReviewCase) {
     let cli = PathBuf::from(std::env::var_os("TAOMNI_QA_CLI").unwrap())
         .canonicalize()
         .unwrap();
-    let deepseek = case == ReviewCase::DeepSeek;
-    let stream = case == ReviewCase::GeminiStream;
+    let deepseek = matches!(case, ReviewCase::DeepSeek | ReviewCase::DeepSeekStream);
+    let stream = matches!(case, ReviewCase::GeminiStream | ReviewCase::DeepSeekStream);
     let dialog = matches!(case, ReviewCase::GeminiDialog | ReviewCase::Withdrawn);
     let withdrawn = case == ReviewCase::Withdrawn;
     let (mut spec, provider, agent, peer) = if deepseek {
@@ -287,7 +294,9 @@ async fn deny_owner(case: ReviewCase) {
             "taomni-gemini",
         )
     };
-    if stream {
+    if deepseek && stream {
+        spec["protocol"] = json!("taomni.deepseek.chat.stream.v1");
+    } else if stream {
         spec["protocol"] = json!("taomni.gemini.stream.v1");
     }
     if dialog {
@@ -414,7 +423,7 @@ async fn deny_owner(case: ReviewCase) {
             .manifest
             .endpoint()
             .ends_with(":streamGenerateContent?alt=sse"),
-        stream
+        stream && !deepseek
     );
     assert!(!view.to_string().contains(sid));
     let body: Value = serde_json::from_str(view["body"].as_str().unwrap()).unwrap();
@@ -425,11 +434,12 @@ async fn deny_owner(case: ReviewCase) {
         );
         assert_eq!(view["ceiling"]["requests"], 1);
         assert!(view.get("contextReview").is_none());
-        assert_eq!(
-            body,
-            json!({"model":"deepseek-flash","max_tokens":256,"stream":false,
-              "thinking":{"type":"disabled"},"messages":[{"role":"user","content":"review"}]})
-        );
+        let mut expected = json!({"model":"deepseek-flash","max_tokens":256,"stream":stream,
+              "thinking":{"type":"disabled"},"messages":[{"role":"user","content":"review"}]});
+        if stream {
+            expected["stream_options"] = json!({"include_usage":true});
+        }
+        assert_eq!(body, expected);
     } else if withdrawn {
         assert!(view.get("contextReview").is_none());
         assert!(!view.to_string().contains(prior.unwrap()));

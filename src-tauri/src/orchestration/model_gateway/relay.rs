@@ -167,7 +167,7 @@ pub(super) fn upstream(
         key.set_sensitive(true);
         builder = builder.header("authorization", key).header(
             "accept",
-            if manifest.deepseek() || manifest.buffered() {
+            if !projection.stream {
                 "application/json"
             } else {
                 "text/event-stream"
@@ -268,7 +268,7 @@ async fn forward(registration: Registration, permit: Arc<Permit>) -> Result<Resp
         }
         return Err(denied());
     }
-    let max_body = if manifest.deepseek() {
+    let max_body = if manifest.deepseek() && !manifest.deepseek_stream() {
         super::deepseek::MAX_BYTES
     } else if manifest.buffered() {
         super::responses::buffered::MAX_BYTES as u64
@@ -293,10 +293,10 @@ async fn forward(registration: Registration, permit: Arc<Permit>) -> Result<Resp
     {
         return Err(denied());
     }
-    // Only Core consumes a signed Gemini event stream. The paired CLI
+    // Only Core consumes a signed personal event stream. The paired CLI
     // cannot read the provisional text and still receives a JSON ack.
-    if manifest.gemini_stream() {
-        let mut events = super::gemini::EventStream::new(manifest, &permit.key)?;
+    if manifest.owner_stream() {
+        let mut events = super::owner_events::EventStream::new(manifest, &permit.key)?;
         while let Some(chunk) = response.chunk().await.map_err(|_| denied())? {
             if challenge.abort.is_cancelled() {
                 return Err(denied());
@@ -307,7 +307,7 @@ async fn forward(registration: Registration, permit: Arc<Permit>) -> Result<Resp
                 .store(checked, std::sync::atomic::Ordering::Release);
         }
         let completed = events.finish()?;
-        return complete_gemini(challenge, &permit, receipt, completed);
+        return complete_owner(challenge, &permit, receipt, completed);
     }
     if stream {
         let body =
@@ -333,7 +333,7 @@ async fn forward(registration: Registration, permit: Arc<Permit>) -> Result<Resp
         } else {
             super::gemini::response(&body, manifest, &permit.key)?
         };
-        return complete_gemini(challenge, &permit, receipt, completed);
+        return complete_owner(challenge, &permit, receipt, completed);
     }
     let checked = super::streamed::Messages::from_request(&challenge.request.body)?.single(
         &body,
@@ -367,7 +367,7 @@ pub(super) fn complete_buffered(
     Ok(output(Body::from(frames), "text/event-stream"))
 }
 
-pub(super) fn complete_gemini(
+pub(super) fn complete_owner(
     challenge: &Arc<Challenge>,
     permit: &Permit,
     mut receipt: Receipt,

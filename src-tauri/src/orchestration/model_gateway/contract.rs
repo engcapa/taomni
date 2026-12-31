@@ -33,6 +33,8 @@ enum Protocol {
     GeminiDialogStream,
     #[serde(rename = "taomni.deepseek.chat.v1")]
     DeepSeek,
+    #[serde(rename = "taomni.deepseek.chat.stream.v1")]
+    DeepSeekStream,
 }
 const MAX_TOOL_COUNT: usize = 128;
 
@@ -64,7 +66,7 @@ impl Manifest {
         let value: Self = serde_json::from_slice(bytes).map_err(|_| denied())?;
         let prefix = match value.protocol {
             Protocol::Messages => "claude-",
-            Protocol::DeepSeek => "deepseek-",
+            Protocol::DeepSeek | Protocol::DeepSeekStream => "deepseek-",
             Protocol::Responses | Protocol::ResponsesJson => "gpt-",
             Protocol::Gemini
             | Protocol::GeminiStream
@@ -122,7 +124,15 @@ impl Manifest {
     }
 
     pub(super) fn deepseek(&self) -> bool {
-        self.protocol == Protocol::DeepSeek
+        matches!(self.protocol, Protocol::DeepSeek | Protocol::DeepSeekStream)
+    }
+
+    pub(super) fn deepseek_stream(&self) -> bool {
+        self.protocol == Protocol::DeepSeekStream
+    }
+
+    pub(super) fn owner_stream(&self) -> bool {
+        self.gemini_stream() || self.deepseek_stream()
     }
 
     pub(super) fn owner_turn(&self) -> bool {
@@ -154,7 +164,7 @@ impl Manifest {
     pub(super) fn provider(&self) -> &'static str {
         match self.protocol {
             Protocol::Messages => "claude-code",
-            Protocol::DeepSeek => "deepseek",
+            Protocol::DeepSeek | Protocol::DeepSeekStream => "deepseek",
             Protocol::Responses | Protocol::ResponsesJson => "codex",
             Protocol::Gemini
             | Protocol::GeminiStream
@@ -166,7 +176,7 @@ impl Manifest {
     pub(super) fn agent(&self) -> &'static str {
         match self.protocol {
             Protocol::Messages => "Claude Code",
-            Protocol::DeepSeek => "DeepSeek API",
+            Protocol::DeepSeek | Protocol::DeepSeekStream => "DeepSeek API",
             Protocol::Responses | Protocol::ResponsesJson => "Codex",
             Protocol::Gemini
             | Protocol::GeminiStream
@@ -178,7 +188,7 @@ impl Manifest {
     pub(super) fn endpoint(&self) -> String {
         match self.protocol {
             Protocol::Messages => "https://api.anthropic.com/v1/messages".into(),
-            Protocol::DeepSeek => super::deepseek::ENDPOINT.into(),
+            Protocol::DeepSeek | Protocol::DeepSeekStream => super::deepseek::ENDPOINT.into(),
             Protocol::Responses | Protocol::ResponsesJson => {
                 "https://api.openai.com/v1/responses".into()
             }
@@ -196,7 +206,7 @@ impl Manifest {
     pub(super) fn destination(&self) -> &'static str {
         match self.protocol {
             Protocol::Messages => "model:anthropic",
-            Protocol::DeepSeek => "model:deepseek",
+            Protocol::DeepSeek | Protocol::DeepSeekStream => "model:deepseek",
             Protocol::Responses | Protocol::ResponsesJson => "model:openai",
             Protocol::Gemini
             | Protocol::GeminiStream
@@ -210,7 +220,9 @@ impl Manifest {
     pub(in crate::orchestration) fn rotation_scope(&self) -> String {
         digest(
             serde_json::json!([
-                if self.deepseek() {
+                if self.deepseek_stream() {
+                    "taomni.model.deepseek-chat-stream-rotation.v1"
+                } else if self.deepseek() {
                     "taomni.model.deepseek-chat-rotation.v1"
                 } else if self.buffered() {
                     "taomni.model.responses-json-rotation.v1"

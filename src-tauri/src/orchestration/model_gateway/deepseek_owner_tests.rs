@@ -267,3 +267,80 @@ fn r1376_the_owned_api_cannot_use_a_pty_alias_generic_acp_binary_or_callers_mode
         "deepseek", AGENT
     ));
 }
+
+#[tokio::test]
+async fn r1516_streaming_approval_exposes_only_progress_and_records_one_final_reading() {
+    use crate::orchestration::model_gateway::owner_events::EventStream;
+    let mut spec = config();
+    spec["protocol"] = json!("taomni.deepseek.chat.stream.v1");
+    let f = fixture_for(&std::env::current_exe().unwrap(), None, spec)
+        .await
+        .0;
+    gemini::connect(&f, SID);
+    let (registration, rx) = review::request(f.state.clone(), request(&f, "review", SID)).unwrap();
+    let challenge = &registration.challenge;
+    let offer = f.call("main", Value::Null).unwrap();
+    assert_eq!(offer["responseStream"], true);
+    assert_eq!(offer["verifiedBytes"], 0);
+    assert_eq!(
+        offer["body"],
+        deepseek::canonical(&f.state.manifest, "review").unwrap()
+    );
+    let approval = f.approve(&offer);
+    assert!(f.call("floating", approval.clone()).is_err());
+    assert_eq!(f.call("main", approval).unwrap()["status"], "accepted");
+    let permit = rx.await.unwrap();
+    let receipt = access::Receipt::issue(challenge, &permit).unwrap();
+    let mut events = EventStream::new(&f.state.manifest, KEY).unwrap();
+    let mut frame = json!({"id":"original-upstream-id","object":"chat.completion.chunk",
+        "model":"deepseek-flash","system_fingerprint":"test-server","created":123,
+        "choices":[{"index":0,"delta":{"role":"assistant","content":"Approved evidence."},"finish_reason":null}],
+        "usage":null});
+    let count = events
+        .push(format!("data: {frame}\n\n").as_bytes())
+        .unwrap();
+    challenge
+        .stream_bytes
+        .store(count, std::sync::atomic::Ordering::Release);
+    let progress = f.call("main", Value::Null).unwrap();
+    assert_eq!(progress["status"], "sending");
+    assert_eq!(progress["responseStream"], true);
+    assert_eq!(progress["verifiedBytes"], count);
+    assert!(progress.get("body").is_none() && progress.get("text").is_none());
+    for private in [SID, KEY, "original-upstream-id", "Approved evidence."] {
+        assert!(!progress.to_string().contains(private));
+    }
+    frame["choices"][0]["delta"] = json!({});
+    frame["choices"][0]["finish_reason"] = json!("stop");
+    frame["usage"] = json!({"prompt_tokens":15,"completion_tokens":8,"total_tokens":23,
+        "prompt_tokens_details":{"cached_tokens":3},"prompt_cache_hit_tokens":3,"prompt_cache_miss_tokens":12});
+    events
+        .push(format!("data: {frame}\n\ndata: [DONE]\n\n").as_bytes())
+        .unwrap();
+    let ack = relay::complete_owner(challenge, &permit, receipt, events.finish().unwrap()).unwrap();
+    assert_eq!(ack.headers()["content-type"], "application/json");
+    let body = axum::body::to_bytes(ack.into_body(), 64).await.unwrap();
+    assert_eq!(&body[..], br#"{"received":true}"#);
+    drop(registration);
+    let wait = f.call("main", Value::Null).unwrap();
+    assert_eq!(wait["status"], "awaitingDeepSeekIdle");
+    assert!(wait.get("text").is_none());
+    gemini::idle(&f);
+    let result = f.call("main", Value::Null).unwrap();
+    assert_eq!(result["status"], "deepSeekResult");
+    assert_eq!(result["text"], "Approved evidence.");
+    assert_eq!(result["operationId"], offer["operationId"]);
+    let expected:(u32,u32,u32,u32)=f.owner.store_guard().unwrap().conn.query_row(
+        "SELECT COUNT(*),sum(input_tokens),sum(output_tokens),sum(cache_read) FROM deepseek_response_usage
+            WHERE dispatch_id=?1 AND operation_id=?2 AND provider='deepseek'",
+        [f.state.dispatch.as_str(),offer["operationId"].as_str().unwrap()],
+        |row| Ok((row.get(0)?,row.get(1)?,row.get(2)?,row.get(3)?))).unwrap();
+    assert_eq!(expected, (1, 15, 8, 3));
+    let report = gemini::report(&result, true);
+    assert!(gemini::finish(&f, "floating", report.clone()).is_err());
+    assert_eq!(
+        gemini::finish(&f, "main", report.clone()).unwrap()["outcome"],
+        "succeeded"
+    );
+    assert!(gemini::finish(&f, "main", report).is_err());
+}

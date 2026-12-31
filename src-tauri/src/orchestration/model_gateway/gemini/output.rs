@@ -7,7 +7,7 @@ use serde_json::Value;
 
 #[path = "events.rs"]
 mod events;
-pub(in crate::orchestration::model_gateway) use events::EventStream;
+pub(in crate::orchestration::model_gateway) use events::Frames;
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields, rename_all = "camelCase")]

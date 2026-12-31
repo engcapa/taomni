@@ -11,6 +11,10 @@ use serde::Deserialize;
 use serde_json::{Value, json};
 use zeroize::Zeroizing;
 
+#[path = "deepseek_stream.rs"]
+mod events;
+pub(super) use events::Frames;
+
 pub(super) const ENDPOINT: &str = "https://api.deepseek.com/chat/completions";
 pub(super) const LOCAL: &str = "/v1/taomni/deepseek";
 pub(super) const MAX_BYTES: u64 = 256 * 1024;
@@ -35,14 +39,17 @@ pub(super) fn canonical(manifest: &Manifest, text: &str) -> Result<String> {
     if !manifest.deepseek() || !public_text(text, 16 * 1024) {
         return Err(denied());
     }
-    Ok(json!({
+    let mut body = json!({
         "model": manifest.model,
         "messages": [{"role":"user", "content":text}],
         "max_tokens": manifest.max_output_tokens,
         "thinking": {"type":"disabled"},
-        "stream": false
-    })
-    .to_string())
+        "stream": manifest.deepseek_stream()
+    });
+    if manifest.deepseek_stream() {
+        body["stream_options"] = json!({"include_usage": true});
+    }
+    Ok(body.to_string())
 }
 
 // Re-derive the privileged request, even when a previously reviewed
@@ -50,7 +57,7 @@ pub(super) fn canonical(manifest: &Manifest, text: &str) -> Result<String> {
 pub(super) fn check(manifest: &Manifest, request: &Projection, key: &str) -> Result<()> {
     let body: Value = serde_json::from_str(&request.body).map_err(|_| denied())?;
     let text = body["messages"][0]["content"].as_str().ok_or_else(denied)?;
-    if request.stream
+    if request.stream != manifest.deepseek_stream()
         || request.beta.is_some()
         || request.local_session.is_none()
         || text.contains(key)
@@ -157,7 +164,11 @@ pub(super) fn response(
     manifest: &Manifest,
     key: &str,
 ) -> Result<(Zeroizing<String>, Reading)> {
-    if !manifest.deepseek() || raw.len() as u64 > MAX_BYTES || !manifest.accepts_key(key) {
+    if !manifest.deepseek()
+        || manifest.deepseek_stream()
+        || raw.len() as u64 > MAX_BYTES
+        || !manifest.accepts_key(key)
+    {
         return Err(denied());
     }
     let reply: Response = serde_json::from_slice(raw).map_err(|_| denied())?;

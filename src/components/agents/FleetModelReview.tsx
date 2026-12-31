@@ -89,7 +89,10 @@ function Review({ epoch, revision, jsonEnabled, owner, ...target }: ModelTarget 
   const buffered = ticket?.codexTransport === "bufferedJson";
   const deepSeek = target.agentId === deepSeekAgent;
   const streamingGemini = target.agentId === geminiAgent && ticket?.responseStream === true;
-  const streamReview = t(streamingGemini ? "orchestration.geminiStreamReview" : "orchestration.streamReview");
+  const streamReview = t(deepSeek ? "orchestration.deepSeekStreamReview"
+    : streamingGemini ? "orchestration.geminiStreamReview" : "orchestration.streamReview");
+  const progressKey = deepSeek ? "orchestration.deepSeekStreamProgress"
+    : streamingGemini ? "orchestration.geminiStreamProgress" : "orchestration.streamProgress";
   const cap = ticket?.ceiling;
   const pricing = buffered && cap ? t("orchestration.responsesJsonPrice", { total: usd(cap.totalNanoUsd) })
     : cap ? t("orchestration.chargeCap", { per: usd(cap.requestNanoUsd), count: cap.requests,
@@ -172,7 +175,7 @@ function Review({ epoch, revision, jsonEnabled, owner, ...target }: ModelTarget 
         const next = await invoke<ModelReport>(command, { request });
         if (closed || !live() || pending.current) return;
         if (streamUpdate(report, next, target)
-          && (next.status !== "geminiResult" || next.revision === revision)) setReport(next);
+          && ((next.status !== "geminiResult" && next.status !== "deepSeekResult") || next.revision === revision)) setReport(next);
         else setStaleStream(true);
       } catch {
         if (!closed && live() && !pending.current) setStaleStream(true);
@@ -379,8 +382,7 @@ function Review({ epoch, revision, jsonEnabled, owner, ...target }: ModelTarget 
         {t(preview ? "orchestration.responsesJsonReview" : "orchestration.responsesJsonPending")}
       </p>}
       {ticket.responseStream && <p role="status" data-testid="fleet-model-progress">{preview
-        ? streamReview : t(streamingGemini ? "orchestration.geminiStreamProgress" : "orchestration.streamProgress",
-          { bytes: ticket.verifiedBytes ?? 0 })}</p>}
+        ? streamReview : t(progressKey, { bytes: ticket.verifiedBytes ?? 0 })}</p>}
       {staleStream && <p role="alert" data-testid="fleet-model-stale">{t("orchestration.streamStale")}</p>}
       {ticket.availabilityCheck && <p role="status" data-testid="fleet-model-availability">{t("orchestration.limitTrial")}</p>}
       {preview && <>

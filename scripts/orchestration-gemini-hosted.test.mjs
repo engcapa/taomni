@@ -6,7 +6,7 @@ const read = (path) => readFileSync(new URL("../" + path, import.meta.url), "utf
 const source = read("src-tauri/src/orchestration/model_gateway/hosted.rs");
 const shell = read(".github/scripts/qa-orchestration-gemini.sh");
 
-test("every hosted Gemini denial keeps a distinct test and receipt", () => {
+test("every hosted Gemini and DeepSeek denial keeps a distinct test and receipt", () => {
   const workflow = read(".github/workflows/qa-orchestration.yml");
   const entry = "bash ../.github/scripts/qa-orchestration-gemini.sh";
   assert.equal(workflow.split(entry).length, 2);
@@ -18,10 +18,18 @@ test("every hosted Gemini denial keeps a distinct test and receipt", () => {
     "gemini-stream-denial",
     "gemini-context-denial",
     "gemini-withdrawn-dialog-denial",
+    "deepseek-denial",
+    "deepseek-stream-denial",
   ]);
-  const functions = Array.from(source.matchAll(/^fn (orchestration_native_\w*gemini\w*_denial)\(\)/gm), (m) => m[1]);
+  const functions = Array.from(source.matchAll(/^fn (orchestration_native_\w*(?:gemini|deepseek)\w*_denial)\(\)/gm), (m) => m[1]);
   assert.deepEqual([...names].sort(), functions.sort());
   assert.equal(new Set(names).size, logs.length);
+  for (const [name, log] of pairs) {
+    const kind = log.replace("-denial", "").replaceAll("-", "_");
+    if (kind.startsWith("deepseek")) {
+      assert.equal(name, `orchestration_native_reviewed_${kind}_denial`);
+    }
+  }
 });
 
 test("an unmatched filter, ignored test or extra passing test cannot count as a denial", () => {

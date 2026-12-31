@@ -262,3 +262,6 @@ fn r1376_duplicate_or_missing_evidence_never_yields_a_partial_answer() {
         assert!(response(malformed.as_bytes(), &parse(config()).unwrap(), KEY).is_err());
     }
 }
+
+#[path = "deepseek_stream_tests.rs"]
+mod stream;

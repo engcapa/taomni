@@ -4,11 +4,8 @@ use super::{
     Content, Counts, Feedback, Manifest, Reading, Result, Safety, Usage, Zeroizing, append,
     check_text, clear, denied,
 };
-use crate::orchestration::model_gateway::contract::MAX_RESPONSE;
 use serde::{Deserialize, de::IgnoredAny};
-use zeroize::Zeroize;
 
-const MAX_LINE: usize = 512 * 1024;
 const MAX_FRAMES: usize = 8192;
 
 #[derive(Deserialize)]
@@ -51,7 +48,7 @@ fn consistent(prior: &Counts, next: &Counts) -> bool {
 }
 
 #[derive(Default)]
-struct Body {
+pub(in crate::orchestration::model_gateway) struct Frames {
     id: Option<Zeroizing<String>>,
     text: Zeroizing<String>,
     prior: Option<Counts>,
@@ -59,8 +56,13 @@ struct Body {
     final_usage: Option<Reading>,
 }
 
-impl Body {
-    fn accept(&mut self, raw: &[u8], manifest: &Manifest, key: &str) -> Result<()> {
+impl Frames {
+    pub(in crate::orchestration::model_gateway) fn accept(
+        &mut self,
+        raw: &[u8],
+        manifest: &Manifest,
+        key: &str,
+    ) -> Result<()> {
         if self.final_usage.is_some() || self.frames >= MAX_FRAMES {
             return Err(denied());
         }
@@ -119,93 +121,14 @@ impl Body {
         self.id = Some(id);
         Ok(())
     }
-}
 
-pub(in crate::orchestration::model_gateway) struct EventStream<'a> {
-    manifest: &'a Manifest,
-    key: &'a str,
-    line: Zeroizing<Vec<u8>>,
-    pending: Option<Zeroizing<Vec<u8>>>,
-    body: Body,
-    received: u64,
-    checked: u64,
-    failed: bool,
-}
-
-impl<'a> EventStream<'a> {
-    pub(in crate::orchestration::model_gateway) fn new(
-        manifest: &'a Manifest,
-        key: &'a str,
-    ) -> Result<Self> {
-        if !manifest.gemini_stream() || !manifest.accepts_key(key) {
-            return Err(denied());
-        }
-        Ok(Self {
-            manifest,
-            key,
-            line: Zeroizing::new(Vec::new()),
-            pending: None,
-            body: Body::default(),
-            received: 0,
-            checked: 0,
-            failed: false,
-        })
-    }
-
-    pub(in crate::orchestration::model_gateway) fn push(&mut self, bytes: &[u8]) -> Result<u64> {
-        if self.failed || self.received.saturating_add(bytes.len() as u64) > MAX_RESPONSE {
-            self.failed = true;
-            return Err(denied());
-        }
-        self.failed = true;
-        for &byte in bytes {
-            self.received += 1;
-            if byte == b'\n' {
-                if self.line.last() == Some(&b'\r') {
-                    self.line.pop();
-                }
-                self.end_line()?;
-                self.line.zeroize();
-            } else {
-                if self.line.len() >= MAX_LINE || byte == 0 || self.line.last() == Some(&b'\r') {
-                    return Err(denied());
-                }
-                self.line.push(byte);
-            }
-        }
-        self.failed = false;
-        Ok(self.checked)
-    }
-
-    fn end_line(&mut self) -> Result<()> {
-        let line = std::str::from_utf8(&self.line).map_err(|_| denied())?;
-        if line.is_empty() {
-            if let Some(frame) = self.pending.take() {
-                self.body.accept(&frame, self.manifest, self.key)?;
-                self.checked = self.received;
-            }
-            return Ok(());
-        }
-        if self.body.final_usage.is_some() || line.contains(self.key) {
-            return Err(denied());
-        }
-        if line.starts_with(':') {
-            return Ok(());
-        }
-        let data = line.strip_prefix("data:").ok_or_else(denied)?;
-        if self.pending.is_some() || data.trim().is_empty() {
-            return Err(denied());
-        }
-        self.pending = Some(Zeroizing::new(data.as_bytes().to_vec()));
-        Ok(())
+    pub(in crate::orchestration::model_gateway) fn complete(&self) -> bool {
+        self.final_usage.is_some()
     }
 
     pub(in crate::orchestration::model_gateway) fn finish(
         self,
     ) -> Result<(Zeroizing<String>, Reading)> {
-        if self.failed || !self.line.is_empty() || self.pending.is_some() {
-            return Err(denied());
-        }
-        Ok((self.body.text, self.body.final_usage.ok_or_else(denied)?))
+        Ok((self.text, self.final_usage.ok_or_else(denied)?))
     }
 }

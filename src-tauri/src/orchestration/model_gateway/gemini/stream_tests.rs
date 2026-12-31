@@ -298,7 +298,7 @@ async fn r736_only_the_owner_after_idle_reads_a_complete_stream_and_only_json_ac
     }
     events.push(frame(sample()).as_bytes()).unwrap();
     let received =
-        relay::complete_gemini(bound, &permit, receipt, events.finish().unwrap()).unwrap();
+        relay::complete_owner(bound, &permit, receipt, events.finish().unwrap()).unwrap();
     assert_eq!(received.headers()["content-type"], "application/json");
     let bytes = axum::body::to_bytes(received.into_body(), 64)
         .await
@@ -356,7 +356,7 @@ async fn r736_stream_abort_invalid_trailer_or_loss_of_authority_cannot_publish_o
                 f.owner.on_vault_locked(now_ms()).unwrap();
             }
             assert!(
-                relay::complete_gemini(bound, &permit, receipt, events.finish().unwrap()).is_err()
+                relay::complete_owner(bound, &permit, receipt, events.finish().unwrap()).is_err()
             );
         }
         drop(registration);

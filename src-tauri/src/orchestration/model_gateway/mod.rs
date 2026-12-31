@@ -23,6 +23,7 @@ mod deepseek;
 pub(in crate::orchestration) mod gemini;
 pub(super) mod limits;
 mod measurement;
+mod owner_events;
 mod relay;
 mod responses;
 mod review;

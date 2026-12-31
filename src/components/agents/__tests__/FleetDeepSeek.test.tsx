@@ -233,3 +233,79 @@ it("aborts an outgoing decision and destroys the original key field on lock", as
   expect(JSON.stringify(calls())).not.toContain("temporary-test-key");
   expect(calls()).toHaveLength(1);
 });
+
+it.each(["en", "zh-CN"] as const)("shows the signed stream and clears its rejected preview in %s", async (language) => {
+  setLocale(language);
+  await open("deepseek-review&deepSeekTransport=stream");
+  click(read);
+  const body = await screen.findByTestId("fleet-model-body");
+  const info = screen.getByTestId("fleet-model-progress");
+  expect(info).toHaveTextContent(language === "en" ? "final token counts" : "最终用量");
+  expect(info).toHaveTextContent(language === "en" ? "CLI receives a receipt only" : "CLI 仅收到回执");
+  expect(JSON.parse(body.textContent!)).toEqual({
+    model: "deepseek-flash", messages: [{ role: "user", content: "Disposable API objective" }],
+    stream: true, stream_options: { include_usage: true }, thinking: { type: "disabled" }, max_tokens: 256,
+  });
+  absent("fleet-model-key");
+  absent("fleet-model-allow");
+  absent("fleet-gemini-context");
+  absent(result);
+  click("fleet-model-cancel");
+  await screen.findByTestId("fleet-model-status");
+  absent("fleet-model-progress");
+  absent("fleet-model-body");
+  expect(calls()[1][1].request.answer.allow).toBe(false);
+});
+
+it.each(["finish", "changed", "regressed", "lock", "account"])("keeps stream output private across %s", async (action) => {
+  await open("deepseek-review&deepSeekTransport=progress");
+  let reads = 0;
+  const expires = Date.now() + 90_000;
+  invoke.mockImplementation(async (name, args) => {
+    if (name !== command) return invokeOrchestration(name, args);
+    if (++reads === 1) return deepSeekView(request, request.generation, false, expires, "progress");
+    if (action === "regressed") {
+      return { ...deepSeekView(request, request.generation, false, expires, "progress"), verifiedBytes: 219 };
+    }
+    return { ...deepSeekView(request, request.generation, true, expires), revision: action === "changed" ? "5" : "4" };
+  });
+  click(read);
+  expect(await screen.findByTestId("fleet-model-progress")).toHaveTextContent("Checked 352 bytes from DeepSeek");
+  absent("fleet-model-body");
+  absent("fleet-model-key");
+  absent(result);
+  if (action === "lock" || action === "account") {
+    act(() => {
+      if (action === "lock") vault.setState({ state: "locked", requiresUnlock: true });
+      else fleet.setState({ subscriptionId: "different-owner" });
+    });
+    absent("fleet-model-progress");
+    expect(reads).toBe(1);
+  } else if (action === "finish") {
+    expect(await screen.findByTestId(result, {}, { timeout: 5000 })).toHaveTextContent("Disposable answer");
+    absent("fleet-model-progress");
+  } else {
+    await screen.findByTestId("fleet-model-stale", {}, { timeout: 5000 });
+    absent(result);
+  }
+  expect(calls().every(([, args]) => !args.request.answer && !args.request.report)).toBe(true);
+});
+
+it("removes the ephemeral key and pending stream approval on Vault lock", async () => {
+  await open("deepseek-review");
+  const pending = { ...deepSeekView(request, request.generation, false, Date.now() + 120_000, "stream") } as Record<string, unknown>;
+  delete pending.previewOnly;
+  invoke.mockResolvedValueOnce(pending);
+  click(read);
+  const key = await screen.findByTestId("fleet-model-key");
+  change("fleet-model-key", "temporary-stream-key");
+  click("fleet-model-allow");
+  await screen.findByTestId(confirm);
+  expect(screen.getAllByText(/final token counts/).length).toBeGreaterThanOrEqual(2);
+  act(() => vault.setState({ state: "locked", requiresUnlock: true }));
+  await waitFor(() => absent(confirm));
+  expect(key.isConnected).toBe(false);
+  expect(key).toHaveValue("");
+  expect(calls()).toHaveLength(1);
+  expect(JSON.stringify(calls())).not.toContain("temporary-stream-key");
+});

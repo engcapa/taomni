@@ -32,7 +32,8 @@ export function safeDeepSeekText(value: unknown, maxBytes: number): value is str
 export function deepSeekTicket(value: ModelTicket) {
   return value.provider === deepSeekProvider && modelName(value.model)
     && value.endpoint === "https://api.deepseek.com/chat/completions"
-    && value.responseStream === false && value.verifiedBytes === 0
+    && typeof value.responseStream === "boolean"
+    && (value.responseStream ? Number.isSafeInteger(value.verifiedBytes) : value.verifiedBytes === 0)
     && typeof value.availabilityCheck === "boolean"
     && value.ceiling?.requests === 1 && Object.keys(value.ceiling).length === 3
     && (!("previewOnly" in value) || (value.previewOnly === true && "status" in value && value.status === "pending"))
@@ -44,9 +45,12 @@ function exact(value: unknown, keys: string[]): value is Record<string, unknown>
     && Object.keys(value).length === keys.length && keys.every((k) => Object.hasOwn(value, k));
 }
 
-export function deepSeekBody(raw: string, parsed: unknown, model: string): boolean {
-  if (!exact(parsed, ["model", "messages", "max_tokens", "thinking", "stream"])
-    || JSON.stringify(parsed) !== raw || parsed.model !== model || !modelName(model) || parsed.stream !== false
+export function deepSeekBody(raw: string, parsed: unknown, model: string, stream: boolean): boolean {
+  const fields = ["model", "messages", "max_tokens", "thinking", "stream"];
+  if (stream) fields.push("stream_options");
+  if (!exact(parsed, fields)
+    || JSON.stringify(parsed) !== raw || parsed.model !== model || !modelName(model) || parsed.stream !== stream
+    || (stream && (!exact(parsed.stream_options, ["include_usage"]) || parsed.stream_options.include_usage !== true))
     || !exact(parsed.thinking, ["type"]) || parsed.thinking.type !== "disabled"
     || typeof parsed.max_tokens !== "number" || !Number.isInteger(parsed.max_tokens)
     || parsed.max_tokens < 1 || parsed.max_tokens > 8192

@@ -150,7 +150,7 @@ export function validReport(report: ModelReport, target: ModelTarget): boolean {
     const body = JSON.parse(report.body);
     if (deepSeek) {
       return report.beta === null && Object.keys(report.route).length === (report.route.mode === "custom" ? 2 : 1)
-        && deepSeekBody(report.body, body, report.model);
+        && deepSeekBody(report.body, body, report.model, report.responseStream === true);
     }
     if (target.agentId === geminiAgent) {
       return report.beta === null && !("key" in report) && !("text" in report) && geminiBody(report.body, body, !!report.contextReview);
@@ -180,7 +180,12 @@ export function streamUpdate(previous: ModelTicket, next: ModelReport, target: M
   if (previous.dispatchId !== target.dispatchId || previous.generation !== target.generation
     || previous.taskId !== target.taskId || !validReport(next, target) || next.status === "pending" || next.status === "idle"
     || next.operationId !== previous.operationId || !previous.responseStream) return false;
-  if (target.agentId === deepSeekAgent || next.status === "deepSeekResult" || next.status === "awaitingDeepSeekIdle") return false;
+  if (target.agentId === deepSeekAgent && !deepSeekTicket(previous)) return false;
+  if (next.status === "deepSeekResult" || next.status === "awaitingDeepSeekIdle") {
+    if (target.agentId !== deepSeekAgent) return false;
+    return next.status === "awaitingDeepSeekIdle" || (next.model === previous.model
+      && next.accountAlias === previous.accountAlias && next.review !== previous.review && next.expiresAtMs > Date.now());
+  }
   if (next.status === "geminiResult" || next.status === "awaitingGeminiIdle") {
     if (target.agentId !== geminiAgent || !geminiTicket(previous)) return false;
     return next.status === "awaitingGeminiIdle" || (next.model === previous.model
