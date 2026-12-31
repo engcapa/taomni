@@ -20,6 +20,10 @@
 
 Intel 的[首次复测](https://github.com/engcapa/taomni/actions/runs/52918948772/job/163834585726)停在图形初始化，出现 GL 和 Viz 错误。ARM64 的[下一次复测](https://github.com/engcapa/taomni/actions/runs/52919661811/job/163837345806)已通过首帧、心跳、关窗、消息循环结束、单链接、运行树复核和 codesign 复核。退出码仍为 2，缺少 CefShutdown 返回后的回执。两种架构分别验收。
 
+[Intel CPU 单独对照](https://github.com/engcapa/taomni/actions/runs/52920096969/job/163837866481)保持 GPU 子进程和沙箱，关闭 GL 合成。白帧、3 次心跳、关闭、消息循环结束和签名检查通过，仍以 2 退出。与 Intel Metal 组相比，这次进入了关闭流程。没有放行文档。
+
+[调整 AppKit 终止处理后的实测](https://github.com/engcapa/taomni/actions/runs/52920634438) 对应 `b2a17af4e`。两端进程组均已清空，主程序只剩一个链接，运行树摘要未变，启动和退出后的签名均通过。ARM64 再次读回 400000 个白色像素，收到 3 次心跳及 loop-ended 后退出码仍为 2，缺少 shutdown。Intel Metal 在 GL 初始化时出错，未收到绘制回调，控制器终止并回收进程组。退出代码和首帧验收都保持失败。需要进一步定位 macOS 的 CefShutdown 返回路径，并在可用的 Metal 设备上核验 Intel 图形路径。
+
 ## GitHub 工作台用例
 
 [运行 52916770495](https://github.com/engcapa/taomni/actions/runs/52916770495) 使用 `6628d2bb0b7a459d9443eb7050f2abce119aaf5d`。对照 selection.json 复核各分片的源码、用例摘要、平台、模式、原生构建身份、summary.json 与 runner_receipt.json。ci-summary.json 的 passed 和 report_ok 均为 true，failures、gaps、unreviewed 和 infrastructure_errors 均为空。以下摘要列为 SHA-256 前 12 位。
