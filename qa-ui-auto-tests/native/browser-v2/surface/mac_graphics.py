@@ -14,7 +14,16 @@ MINIMUM = {"MacBookAir": (8, 1), "MacBookPro": (13, 1), "MacBook": (9, 1),
            "Macmini": (8, 1), "iMac": (17, 1), "iMacPro": (1, 1)}
 
 
+class AngleUnavailable(ValueError):
+    """Only the signed Metal preflight can establish a missing prerequisite."""
+
+
 def blockers(control):
+    if (control["step"] == "no-metal-device" and control["exitCode"] == 1
+            and control["deviceCount"] == control["registryId"] == 0
+            and control["redPixels"] == control["whitePixels"] == 0
+            and control["readbackPassed"] is False and control["mac2"] is False):
+        return ["no-metal-device"]
     issues = []
     if (control["exitCode"] != 0 or control["readbackPassed"] is not True or control["step"] != "complete"
             or control["deviceCount"] < 1 or control["registryId"] <= 0
@@ -49,9 +58,16 @@ def preflight(root, sdk, record):
     vm = subprocess.run(["/usr/sbin/sysctl", "-n", "kern.hv_vmm_present"],
                         capture_output=True, text=True, timeout=2)
     control["hypervisor"] = {"0": False, "1": True}.get(vm.stdout.strip()) if not vm.returncode else None
-    control["blockers"] = blockers(control)
-    if control["blockers"]:
-        raise ValueError("Metal unavailable for CEF 158: " + ", ".join(control["blockers"]))
+    return assess(control)
+
+
+def assess(control):
+    reasons = control["blockers"] = blockers(control)
+    if reasons:
+        if (reasons == ["no-metal-device"] or
+                (set(reasons) <= {"angle-model", "angle-mac2"} and type(control["mac2"]) is bool)):
+            raise AngleUnavailable(", ".join(reasons))
+        raise ValueError("Metal validation failed: " + ", ".join(reasons))
     return control
 
 

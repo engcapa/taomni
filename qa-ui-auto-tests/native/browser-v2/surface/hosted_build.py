@@ -41,6 +41,34 @@ def build(source: Path, target: Path, flags: list[str], test: str | None = None)
                         "--output-on-failure", "-R", f"^{test}$"], check=True)
 
 
+def check_blank(root: Path, cef: Path, sdk: str, record: dict) -> bool:
+    from hosted_blank import run
+    from mac_graphics import AngleUnavailable, blockers
+
+    try:
+        run(root, cef, sdk, record)
+    except AngleUnavailable:
+        # Keep a device limitation distinct from a completed lifecycle and
+        # from every build, codesign, readback or runtime failure.
+        if (sdk not in {"macosx64", "macosarm64"} or record["system"] != "Darwin"
+                or record["graphics"] != "angle" or record["cefLaunched"] is not False
+                or "blank" in record or "blankRuns" in record):
+            raise
+        reasons = record["metal"]["blockers"]
+        if not reasons or reasons != blockers(record["metal"]) or "metal-readback" in reasons:
+            raise
+        record["macosAngle"] = {"status": "unavailable", "blocksRelease": False,
+                                "reasons": reasons}
+        message = f"macOS ANGLE unavailable on {sdk} ({', '.join(reasons)}). Validation skipped, release unaffected."
+        print("::warning title=macOS ANGLE unavailable::" + message)
+        if summary := os.environ.get("GITHUB_STEP_SUMMARY"):
+            with Path(summary).open("a", encoding="utf8") as stream:
+                print(message, file=stream)
+        return False
+    record["completed"].append("blank_lifecycle")
+    return True
+
+
 def main(sdk: str):
     if os.environ.get("GITHUB_ACTIONS") != "true":
         raise RuntimeError("hosted build only")
@@ -83,10 +111,8 @@ def main(sdk: str):
             record["completed"].append("surface_commands")
             record["executables"] = inventory(root / "surface", sdk)
             record["completed"].append("native_inventory")
-            if blank:
-                from hosted_blank import run
-                run(root, cef, sdk, record)
-                record["completed"].append("blank_lifecycle")
+            if blank and not check_blank(root, cef, sdk, record):
+                return
         record["passed"] = True
     finally:
         (output / "build.json").write_text(json.dumps(record, indent=2), encoding="utf8")

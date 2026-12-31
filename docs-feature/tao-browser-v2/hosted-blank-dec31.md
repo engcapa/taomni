@@ -34,6 +34,14 @@ Intel 的[首次复测](https://github.com/engcapa/taomni/actions/runs/529189487
 
 空白页 QA 包签名后，Metal 组单独记录设备、机型、读回和 ANGLE 准入原因。任一预检失败都保留 `passed=false`、`cefLaunched=false`，不改用 CPU。在 Intel 核显真机上，控制器还要在首帧核对 GPU Helper 的 ANGLE 参数、IntelAccelerator 设备 ID 和属于该 PID 的非零命令队列计数。先按原有协议关闭，再判定硬件证据。该检查只覆盖本次隔离空白页和 Intel 驱动，不能据此验收其他驱动或正式安装包。
 
+### macOS ANGLE 环境标记
+
+2026-12-31 经用户确认，macOS 真机和 GitHub runner 如果确实无法提供 ANGLE 所需硬件，记录为环境不可用，不影响发布。手工记录和自动回执使用同一范围。没有 Metal 设备须由探针明确返回 `no-metal-device`。机型不符合 `angle-model` 或缺少 `angle-mac2` 时，独立 Metal 双帧读回必须先成功。只在 CEF 启动前适用。保留机型、架构、实际能力及未验证项目，禁止计为硬件通过或用 CPU 结果替代。
+
+控制器在 build.json 保留 `passed=false`、`cefLaunched=false`，并写入 `macosAngle.status=unavailable`、`blocksRelease=false` 及具体原因。工作流发出警告，摘要显示跳过原因，不登记 `blank_lifecycle`。SDK、编译、签名、异常读回、探针异常退出、实际 CEF 故障和清理错误仍按失败处理。此例外不适用于 Windows 或 Linux。
+
+[4951fc83c 的原始 Intel 检查](https://github.com/engcapa/taomni/actions/runs/52937220681)在原规则下失败，探针记录 `Macmini6,2`、`mac2=false`、红白两帧各 400000 像素，未启动 CEF。ARM64 通过。[同提交退出复测](https://github.com/engcapa/taomni/actions/runs/52937225022)的 Apple Silicon ANGLE 三次分别用时 123、69、91 毫秒，Intel CPU 为 259、299、158 毫秒。六次主进程均在清理前返回 0，运行树和签名复核通过。
+
 ## GitHub 工作台用例
 
 [运行 52916770495](https://github.com/engcapa/taomni/actions/runs/52916770495) 使用 `6628d2bb0b7a459d9443eb7050f2abce119aaf5d`。对照 selection.json 复核各分片的源码、用例摘要、平台、模式、原生构建身份、summary.json 与 runner_receipt.json。ci-summary.json 的 passed 和 report_ok 均为 true，failures、gaps、unreviewed 和 infrastructure_errors 均为空。以下摘要列为 SHA-256 前 12 位。

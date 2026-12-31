@@ -125,6 +125,55 @@ class MetalTests(unittest.TestCase):
         self.assertEqual(blockers(dict(self.control, model="VirtualMac2,1", mac2=False)),
                          ["angle-mac2"])
 
+    def test_only_confirmed_missing_macos_capabilities_skip_the_lifecycle(self):
+        from hosted_build import check_blank
+        from mac_graphics import assess
+
+        missing = dict(self.control, exitCode=1, step="no-metal-device", deviceCount=0,
+                       registryId=0, redPixels=0, whitePixels=0, readbackPassed=False, mac2=False)
+        for sdk, control, reasons in (
+                ("macosx64", dict(self.control, model="Macmini6,2", mac2=False), ["angle-model", "angle-mac2"]),
+                ("macosarm64", dict(self.control, mac2=False), ["angle-mac2"]),
+                ("macosarm64", missing, ["no-metal-device"])):
+            record = dict(system="Darwin", graphics="angle", cefLaunched=False, metal=control,
+                          passed=False, completed=["native_inventory"])
+            with self.subTest(sdk=sdk, reasons=reasons), tempfile.TemporaryDirectory() as folder:
+                summary = Path(folder) / "summary.md"
+                with patch("hosted_blank.run", side_effect=lambda *_: assess(control)), \
+                        patch.dict("os.environ", GITHUB_STEP_SUMMARY=str(summary)):
+                    self.assertFalse(check_blank(None, None, sdk, record))
+                self.assertEqual(record["macosAngle"], dict(status="unavailable", blocksRelease=False,
+                                                            reasons=reasons))
+                self.assertIn(", ".join(reasons), summary.read_text("utf8"))
+                self.assertFalse(record["passed"] or record["cefLaunched"])
+                self.assertEqual(record["completed"], ["native_inventory"])
+
+    def test_unavailable_never_masks_mac_failures_or_other_platforms(self):
+        from hosted_build import check_blank
+        from mac_graphics import AngleUnavailable, assess
+
+        metal = dict(self.control, mac2=False)
+        for changes in ({"redPixels": 0}, {"exitCode": 1}, {"registryId": 0}, {"mac2": None},
+                        {"step": "no-metal-device"}, {"step": "allocation"}):
+            with self.subTest(changes=changes), self.assertRaises(ValueError) as failure:
+                assess(dict(metal, **changes))
+            self.assertNotIsInstance(failure.exception, AngleUnavailable)
+        base = dict(system="Darwin", graphics="angle", cefLaunched=False, metal=metal, completed=[])
+        with patch("hosted_blank.run", side_effect=lambda *_: assess(metal)):
+            for changes in ({"system": "Linux"}, {"graphics": "cpu-blank"}, {"cefLaunched": True},
+                            {"blank": {}}, {"blankRuns": []}):
+                record = {**base, **changes}
+                with self.subTest(changes=changes), self.assertRaises(AngleUnavailable):
+                    check_blank(None, None, "macosx64", record)
+                self.assertNotIn("macosAngle", record)
+            with self.assertRaises(AngleUnavailable):
+                check_blank(None, None, "linux64", base)
+        with patch("hosted_blank.run", side_effect=ValueError("angle-mac2")), self.assertRaises(ValueError):
+            check_blank(None, None, "macosx64", base)
+        with patch("hosted_blank.run"):
+            self.assertTrue(check_blank(None, None, "macosarm64", base))
+            self.assertEqual(base["completed"], ["blank_lifecycle"])
+
     def test_bad_readback_or_abnormal_exit_is_fatal(self):
         from mac_graphics import blockers
 

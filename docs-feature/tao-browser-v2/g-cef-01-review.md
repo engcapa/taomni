@@ -24,6 +24,8 @@ The [supply-chain record](cef-supply-chain-preflight.md) identifies CEF 158.0.7,
 
 ## Platform decisions
 
+2026-12-31 · The release owner accepts a [documented macOS ANGLE equipment limitation](hosted-blank-dec31.md#macos-angle-环境标记) on a physical Mac or a GitHub runner. An unavailable device, unsupported Mac model or missing Mac2 support is non-blocking for release. Record the test as unavailable and keep its hardware result unverified. This exception covers only that prerequisite. Compilation, signing, pixel integrity on a capable device, runtime failures, input, sandboxing, shutdown and all other platforms retain their checks.
+
 | Target | Decision | Required evidence |
 |---|---|---|
 | windows-x86_64 | BLOCKED, mandatory | Close all eight checks, review the hosted build and approve measured budgets |
