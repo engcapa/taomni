@@ -84,14 +84,12 @@ class App final : public CefApp,
     args->AppendSwitch("disable-notifications");
     const auto disabled = args->GetSwitchValue("disable-features").ToString();
     std::string restricted = disabled.empty() ? "NativeNotifications" : disabled + ",NativeNotifications";
-#ifdef TAO_BLANK_ONLY
-    // The disposable about:blank profile has no login keychain or user
-    // to answer a Keychain prompt during Chromium's async initialization.
+    // Neither disposable macOS QA mode may touch the login keychain.
+    // A pending SecurityAgent prompt also blocks Chromium during shutdown.
     args->AppendSwitch("use-mock-keychain");
     // This disposable QA app has no in-place updater. Avoid an external
     // hard link to its executable. Code signatures are still mandatory.
     restricted += ",MacAppCodeSignClone";
-#endif
     args->AppendSwitchWithValue("disable-features", restricted);
 #ifndef TAO_CPU_BLANK
     args->AppendSwitchWithValue("use-angle", "metal");
@@ -222,7 +220,7 @@ class App final : public CefApp,
   }
 
   void Execute() override {
-#if defined(__APPLE__) && defined(TAO_BLANK_ONLY)
+#ifdef __APPLE__
     if (closed_) return CefQuitMessageLoop();
 #endif
     if (stopping_) return;
@@ -257,7 +255,7 @@ class App final : public CefApp,
   void OnBeforeClose(CefRefPtr<CefBrowser>) override {
     probe_ = nullptr;
     completed_ = stopping_ && valid_ && link_.Send("closed");
-#if defined(__APPLE__) && defined(TAO_BLANK_ONLY)
+#ifdef __APPLE__
     // Unwind the AppKit close callback before ending the browser loop.
     closed_ = true;
     if (CefPostTask(TID_UI, this)) return;
@@ -285,9 +283,9 @@ class App final : public CefApp,
   bool loaded_ = false, painted_ = false, acknowledged_ = false;
 #ifdef TAO_BLANK_ONLY
   bool reported_ = false, nonwhite_ = false;
+#endif
 #ifdef __APPLE__
   bool closed_ = false;
-#endif
 #endif
   bool stopping_ = false, valid_ = false, completed_ = false;
 
