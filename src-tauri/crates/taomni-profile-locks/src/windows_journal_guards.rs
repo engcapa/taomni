@@ -180,11 +180,15 @@ pub(super) struct Profile {
     migration: Option<Region>,
     pub(super) controls: Entries,
     stage: Stage,
+    inputs: bool,
     documents: [Option<[u8; 32]>; 3],
 }
 
 impl Profile {
-    pub(super) fn open(path: &Path, stage: Stage) -> io::Result<(Self, Plan)> {
+    pub(super) fn open(path: &Path, stage: Stage, inputs: bool) -> io::Result<(Self, Plan)> {
+        if inputs && !stage.before_commit() {
+            return Err(unsafe_object());
+        }
         let owner = Owner::open(path)?;
         let root = &owner.profile.pin;
         let volume = identified(&root.dir.handle, true)?.volume_serial_number;
@@ -197,24 +201,25 @@ impl Profile {
             WRITER,
             MEMBERS[0],
         ];
-        let controls = inspect(
-            root,
-            Role::Private,
-            [
-                PROFILE_USE,
-                MODE,
-                OPERATION,
-                PROFILE_STATE,
-                JOURNAL,
-                INTENT,
-                "vault.db",
-            ]
-            .into_iter()
-            .chain(PROFILE_FILES)
-            .chain(SESSION)
-            .chain(NOTES)
-            .chain(["vault.db-wal", "vault.db-shm", "vault.db-journal"]),
-        )?;
+        let names = [
+            PROFILE_USE,
+            MODE,
+            OPERATION,
+            PROFILE_STATE,
+            JOURNAL,
+            INTENT,
+            "vault.db",
+        ]
+        .into_iter()
+        .chain(PROFILE_FILES)
+        .chain(SESSION)
+        .chain(NOTES)
+        .chain(["vault.db-wal", "vault.db-shm", "vault.db-journal"]);
+        let controls = if inputs {
+            families::pin_files(root, names, volume)?
+        } else {
+            inspect(root, Role::Private, names)?
+        };
         for name in required.into_iter().chain(DESKTOP) {
             item(&controls, name)?;
         }
@@ -240,7 +245,7 @@ impl Profile {
         // Bind the exact bytes as well as the SID, logon, ownership,
         // volume, file IDs and metadata. Reading the JSON grants no path.
         let mut initial = Vec::new();
-        records(root, &controls, volume, &mut initial)?;
+        input_guards::record_active(root, &controls, volume, inputs, None, &mut initial)?;
         let state = document(item(&controls, PROFILE_STATE)?, STATE_LIMIT)?;
         let journal = document(item(&controls, JOURNAL)?, CONTROL_LIMIT)?;
         let exact_journal: [u8; 32] = Sha256::digest(journal.as_slice()).into();
@@ -272,7 +277,7 @@ impl Profile {
                 (plan, Some(Sha256::digest(intent.as_slice()).into()))
             };
         let mut fresh = Vec::new();
-        records(root, &controls, volume, &mut fresh)?;
+        input_guards::record_active(root, &controls, volume, inputs, None, &mut fresh)?;
         if fresh != initial {
             return Err(unsafe_object());
         }
@@ -289,6 +294,7 @@ impl Profile {
             migration,
             controls,
             stage,
+            inputs,
             documents,
         };
         result.check()?;
@@ -331,6 +337,10 @@ impl Profile {
     }
 
     pub(super) fn check(&self) -> io::Result<Vec<u8>> {
+        self.check_excluding(None)
+    }
+
+    pub(super) fn check_excluding(&self, changed: Option<InputMember>) -> io::Result<Vec<u8>> {
         self.owner.check()?;
         let mut out = if matches!(self.stage, Stage::Remaining(_)) {
             if self.controls[INTENT].is_some() || !present(&self.path.join(STAGED))? {
@@ -353,10 +363,12 @@ impl Profile {
         stamp(&mut out, &self.owner.profile.pin.dir.handle)?;
         out.extend_from_slice(&(self.owner.ancestors.len() as u64).to_le_bytes());
         out.extend_from_slice(&self.owner.ancestors);
-        records(
+        input_guards::record_active(
             &self.owner.profile.pin,
             &self.controls,
             self.volume,
+            self.inputs,
+            changed,
             &mut out,
         )?;
         self.locks.check(self, &mut out)?;

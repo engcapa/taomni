@@ -46,7 +46,7 @@ pub(crate) enum Observed {
     File { sha256: String, bytes: u64 },
 }
 
-fn family(primary: &str) -> Option<([&'static str; 4], [&'static str; 4])> {
+pub(super) fn family(primary: &str) -> Option<([&'static str; 4], [&'static str; 4])> {
     if primary == MEMBERS[0] {
         Some((
             MEMBERS,

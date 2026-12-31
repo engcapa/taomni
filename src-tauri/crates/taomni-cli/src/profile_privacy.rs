@@ -5,6 +5,8 @@ use std::process::ExitCode;
 
 #[path = "profile_closed_member.rs"]
 mod closed_member;
+#[path = "profile_uncommitted_inputs.rs"]
+mod inputs;
 #[path = "profile_journal_member.rs"]
 mod journal_member;
 #[path = "profile_previous.rs"]
@@ -64,6 +66,12 @@ fn failure(code: &str, status: u8) -> ExitCode {
 }
 
 pub(super) fn run(args: &[String]) -> ExitCode {
+    if args
+        .first()
+        .is_some_and(|arg| matches!(arg.as_str(), inputs::INSPECT | inputs::APPLY))
+    {
+        return inputs::run(args);
+    }
     if args.first().is_some_and(|s| {
         matches!(
             s.as_str(),

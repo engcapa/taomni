@@ -89,3 +89,16 @@ done
 timeout 5m cargo test --locked --lib native_previous_agent_lists_only_retired_generations_after_restart_rotation -- --ignored --test-threads=1 2>&1 | tee ../evidence/windows-previous-rotation.log
 grep -F 'native_previous_agent_lists_only_retired_generations_after_restart_rotation ... ok' ../evidence/windows-previous-rotation.log
 grep -E 'test result: ok\. 1 passed; 0 failed; 0 ignored' ../evidence/windows-previous-rotation.log
+
+timeout 5m cargo test --locked -p taomni-profile-locks --lib windows_private_files::tests::journal_member_tests::input_tests::native_uncommitted_inputs_bind_removed_slots_without_accepting_commit_or_a_later_family_first -- --exact --ignored --test-threads=1 2>&1 | tee ../evidence/windows-uncommitted-input-1.log
+grep -Fx 'test windows_private_files::tests::journal_member_tests::input_tests::native_uncommitted_inputs_bind_removed_slots_without_accepting_commit_or_a_later_family_first ... ok' ../evidence/windows-uncommitted-input-1.log
+grep -F 'test result: ok. 1 passed; 0 failed; 0 ignored' ../evidence/windows-uncommitted-input-1.log
+timeout 5m cargo test --locked -p taomni-profile-locks --lib windows_private_files::tests::journal_member_tests::input_tests::native_uncommitted_inputs_deny_missing_records_changed_generation_and_writable_or_replaced_peers -- --exact --ignored --test-threads=1 2>&1 | tee ../evidence/windows-uncommitted-input-2.log
+grep -Fx 'test windows_private_files::tests::journal_member_tests::input_tests::native_uncommitted_inputs_deny_missing_records_changed_generation_and_writable_or_replaced_peers ... ok' ../evidence/windows-uncommitted-input-2.log
+grep -F 'test result: ok. 1 passed; 0 failed; 0 ignored' ../evidence/windows-uncommitted-input-2.log
+timeout 5m cargo test --locked -p taomni-profile-locks --lib windows_private_files::tests::journal_member_tests::input_tests::native_uncommitted_inputs_narrow_one_verified_location_then_require_fresh_rolling_consent -- --exact --ignored --test-threads=1 2>&1 | tee ../evidence/windows-uncommitted-input-3.log
+grep -Fx 'test windows_private_files::tests::journal_member_tests::input_tests::native_uncommitted_inputs_narrow_one_verified_location_then_require_fresh_rolling_consent ... ok' ../evidence/windows-uncommitted-input-3.log
+grep -F 'test result: ok. 1 passed; 0 failed; 0 ignored' ../evidence/windows-uncommitted-input-3.log
+timeout 5m cargo test --locked -p taomni-cli --test windows_uncommitted_inputs windows_cli_uncommitted_input_requires_the_matching_role_and_never_reuses_a_stale_snapshot -- --exact --ignored --test-threads=1 2>&1 | tee ../evidence/windows-uncommitted-input-4.log
+grep -Fx 'test windows_cli_uncommitted_input_requires_the_matching_role_and_never_reuses_a_stale_snapshot ... ok' ../evidence/windows-uncommitted-input-4.log
+grep -F 'test result: ok. 1 passed; 0 failed; 0 ignored' ../evidence/windows-uncommitted-input-4.log

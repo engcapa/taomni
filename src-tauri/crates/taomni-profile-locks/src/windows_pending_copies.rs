@@ -17,7 +17,7 @@ pub struct CopiesReview {
     pub copies: Vec<CopyMember>,
 }
 
-fn files(journal: &Journal) -> io::Result<Vec<CopyMember>> {
+pub(super) fn files(journal: &Journal) -> io::Result<Vec<CopyMember>> {
     if journal.progress.is_none() {
         return original::files(journal);
     }

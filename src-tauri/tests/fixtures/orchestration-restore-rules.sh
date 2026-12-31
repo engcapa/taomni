@@ -55,3 +55,16 @@ grep -F 'test result: ok. 2 passed; 0 failed; 0 ignored' ../evidence/staged-copy
 cargo test --locked -p taomni-profile-locks --lib r1141_ -- --test-threads=1 2>&1 | tee ../evidence/after-cleanup-copy-rules.log
 grep -Fx 'test committed_journal::staged_copies::tests::r1141_after_cleanup_requires_the_exact_original_inventory_and_three_distinct_records ... ok' ../evidence/after-cleanup-copy-rules.log
 grep -F 'test result: ok. 1 passed; 0 failed; 0 ignored' ../evidence/after-cleanup-copy-rules.log
+
+cargo test --locked -p taomni-profile-locks --lib r1511_ -- --test-threads=1 2>&1 | tee ../evidence/uncommitted-input-rules.log
+grep -Fx 'test committed_journal::inputs::tests::r1511_every_active_and_staged_slot_has_one_fixed_position_and_size ... ok' ../evidence/uncommitted-input-rules.log
+grep -Fx 'test committed_journal::inputs::tests::r1511_new_stage_cannot_carry_the_original_phase_or_its_evidence ... ok' ../evidence/uncommitted-input-rules.log
+grep -Fx 'test committed_journal::inputs::tests::r1511_only_the_declared_forward_prefix_can_lose_an_active_sidecar ... ok' ../evidence/uncommitted-input-rules.log
+grep -Fx 'test committed_journal::inputs::tests::r1511_original_inputs_are_independent_of_both_read_shared_witness_groups ... ok' ../evidence/uncommitted-input-rules.log
+grep -Fx 'test committed_journal::inputs::tests::r1511_owner_generation_pins_and_original_counts_bind_a_single_step ... ok' ../evidence/uncommitted-input-rules.log
+grep -Fx 'test committed_journal::inputs::tests::r1511_prefix_rejects_holes_wrong_family_order_and_retained_wal_before_later_replacement ... ok' ../evidence/uncommitted-input-rules.log
+grep -Fx 'test committed_journal::inputs::tests::r1511_refuse_ambiguous_primaries_and_count_only_plans ... ok' ../evidence/uncommitted-input-rules.log
+grep -Fx 'test committed_journal::inputs::tests::r1511_reject_staged_sidecar_foreign_database_or_ordinal_substitution ... ok' ../evidence/uncommitted-input-rules.log
+grep -Fx 'test committed_journal::inputs::tests::r1511_same_bytes_and_name_do_not_authorize_both_input_locations ... ok' ../evidence/uncommitted-input-rules.log
+grep -Fx 'test committed_journal::inputs::tests::r1511_saved_numbers_guards_and_old_copy_holes_must_all_match ... ok' ../evidence/uncommitted-input-rules.log
+grep -F 'test result: ok. 10 passed; 0 failed; 0 ignored' ../evidence/uncommitted-input-rules.log

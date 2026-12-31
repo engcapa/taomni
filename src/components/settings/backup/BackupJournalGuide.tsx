@@ -12,6 +12,7 @@ import { BackupStagedCompanionGuide, BackupStagedRemainderGuide } from "./Backup
 import { BackupStagedOrdinalGuide } from "./BackupStagedOrdinalGuide";
 import { BackupStagedGroupGuide } from "./BackupStagedGroupGuide";
 import { BackupStagedTailGuide } from "./BackupStagedTailGuide";
+import { BackupUncommittedInputs } from "./BackupUncommittedInputs";
 import { BackupUncommittedGuide } from "./BackupUncommittedGuide";
 
 export function BackupJournalGuide() {
@@ -57,6 +58,7 @@ export function BackupJournalGuide() {
                 setPhase(event.target.value);
               }}>
               <option value="before">{t("orchestration.rotationBefore")}</option>
+              <option value="inputs">{t("orchestration.inputReviewPhase")}</option>
               <option value="original">{t("orchestration.originalCopyPhase")}</option>
               <option value="partial">{t("orchestration.rotationPartial")}</option>
               <option value="published">{t("orchestration.publicationFinished")}</option>
@@ -78,6 +80,7 @@ export function BackupJournalGuide() {
             : phase === "ordinal" ? "orchestration.stageOrdinalScope"
             : phase === "group" ? "orchestration.stageGroupScope"
             : phase === "tail" ? "orchestration.stageTailScope"
+            : phase === "inputs" ? "orchestration.inputReviewScope"
             : phase === "original" ? "orchestration.originalCopyScope"
             : phase === "replaced" ? "orchestration.replacedScope"
             : phase === "uncommitted" ? "orchestration.uncommittedScope"
@@ -86,6 +89,7 @@ export function BackupJournalGuide() {
           <p className="text-ui-warning" data-testid="backup-journal-trust">{t("orchestration.journalTrust")}</p>
           <p>{t("orchestration.journalPreview")}</p>
           {phase === "closed" ? <BackupClosedGuide />
+            : phase === "inputs" ? <BackupUncommittedInputs />
             : phase === "original" ? <BackupOriginalCopies />
             : phase === "remainder" ? <BackupStagedRemainderGuide />
             : phase === "companion" ? <BackupStagedCompanionGuide />

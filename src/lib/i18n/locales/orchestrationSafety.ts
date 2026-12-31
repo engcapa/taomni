@@ -1,3 +1,4 @@
+import { uncommittedInputsEN, uncommittedInputsZHCN } from "./orchestrationUncommittedInputs";
 import { originalCopiesEN, originalCopiesZHCN } from "./orchestrationOriginalCopies";
 import { rotatingCopiesEN, rotatingCopiesZHCN } from "./orchestrationRotatingCopies";
 import { publishedCopiesEN, publishedCopiesZHCN } from "./orchestrationPublishedCopies";
@@ -25,6 +26,7 @@ export const safetyEN = {
   slotUnavailable: "This window cannot verify the current limit. Check the main window, connection and Vault.",
   slotStale: "The limit or the permission to edit it changed. Reload the current limit before trying again.",
   slotUnconfirmed: "The new limit could not be confirmed. Reload to check what was saved before trying again.",
+  ...uncommittedInputsEN,
   ...originalCopiesEN,
   ...rotatingCopiesEN,
   ...publishedCopiesEN,
@@ -402,6 +404,7 @@ export const safetyZHCN: typeof safetyEN = {
   slotUnavailable: "当前窗口无法核对上限。请检查主窗口、连接和密码库状态。",
   slotStale: "上限或修改权限已变更。请重新载入当前上限再试。",
   slotUnconfirmed: "无法确认新上限。请重新载入并核对已保存的值，再决定是否重试。",
+  ...uncommittedInputsZHCN,
   ...originalCopiesZHCN,
   ...rotatingCopiesZHCN,
   ...publishedCopiesZHCN,

@@ -4,7 +4,7 @@ use crate::windows_private_files::pending_agent_restore::{
     BeforeRotation, CopiesReview, CopyFamily, CopyMember, OriginalPosition, review_original_copies,
 };
 
-fn setup(root: &Path, phase: BeforeRotation) -> PathBuf {
+pub(super) fn setup(root: &Path, phase: BeforeRotation) -> PathBuf {
     let saved = match phase {
         BeforeRotation::Committed => prepare(root),
         BeforeRotation::Unchanged => replaced::fixture(root),

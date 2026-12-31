@@ -18,7 +18,7 @@ tags:
 timeout_sec: 180
 steps:
 - open: ${cfg.app.base_url}/?agentRestoreFixture=parents
-- vault_first_run: qa-agent-144
+- vault_setup_from_settings: qa-agent-144
 - wait_for: '[data-testid="welcome-panel"]'
 - click: '[data-testid="ribbon-settings"]'
 - fill:

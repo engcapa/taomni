@@ -14471,6 +14471,78 @@ controls:
   selector: '[data-testid="backup-rotation-intent"]'
   kind: interactive
   optional: true
+- id: backup-input-guide
+  selector: '[data-testid="backup-input-guide"]'
+  kind: display
+  optional: true
+- id: backup-input-state
+  selector: '[data-testid="backup-input-state"]'
+  kind: interactive
+  optional: true
+- id: backup-input-preview
+  selector: '[data-testid="backup-input-preview"]'
+  kind: display
+  optional: true
+- id: backup-input-result
+  selector: '[data-testid="backup-input-result"]'
+  kind: interactive
+  optional: true
+- id: backup-input-next
+  selector: '[data-testid="backup-input-next"]'
+  kind: display
+  optional: true
+- id: backup-input-active
+  selector: '[data-testid="backup-input-active"]'
+  kind: interactive
+  optional: true
+- id: backup-input-staged
+  selector: '[data-testid="backup-input-staged"]'
+  kind: interactive
+  optional: true
+- id: backup-input-rolling
+  selector: '[data-testid="backup-input-rolling"]'
+  kind: interactive
+  optional: true
+- id: backup-input-replaced
+  selector: '[data-testid="backup-input-replaced"]'
+  kind: interactive
+  optional: true
+- id: backup-input-removed
+  selector: '[data-testid="backup-input-removed"]'
+  kind: interactive
+  optional: true
+- id: backup-input-numbered
+  selector: '[data-testid="backup-input-numbered"]'
+  kind: interactive
+  optional: true
+- id: backup-input-source
+  selector: '[data-testid="backup-input-source"]'
+  kind: interactive
+  optional: true
+- id: backup-input-file
+  selector: '[data-testid="backup-input-file"]'
+  kind: interactive
+  optional: true
+- id: backup-input-one
+  selector: '[data-testid="backup-input-one"]'
+  kind: interactive
+  optional: true
+- id: backup-input-roles
+  selector: '[data-testid="backup-input-roles"]'
+  kind: interactive
+  optional: true
+- id: backup-input-journal
+  selector: '[data-testid="backup-input-journal"]'
+  kind: interactive
+  optional: true
+- id: backup-input-history
+  selector: '[data-testid="backup-input-history"]'
+  kind: interactive
+  optional: true
+- id: backup-input-apply
+  selector: '[data-testid="backup-input-apply"]'
+  kind: display
+  optional: true
 - id: backup-original-guide
   selector: '[data-testid="backup-original-guide"]'
   kind: display
@@ -26373,6 +26445,8 @@ R217–R220 `TC-AGENT-013`、`TC-AGENT-036` 分别登记私有快照替换、中
 R190–R193 `TC-AGENT-013` 关联实际驻留续租和更换登录的配套 CLI 用例。`TC-AGENT-050`、`TC-AGENT-051`、`TC-AGENT-061` 分别要求独立核对双受众、原审批期限和终端撤权。
 
 R815 的 TC-AGENT-035 R12 要求暂停归档来源的计划后首次读取即显示原限额、已付、预留与未知金额。
+
+R1511–R1515 的 TC-AGENT-333 覆盖 Windows 未提交原日志与指令同时在场时的现用和暂存 Agent 逐份保护指南。比较完整原件及依序替换，分别选择现用主库、配套文件或暂存主库，核对旧滚动与编号只读共享、变更撤回、未知回执和重新检查。浏览器仅核对模板。真实 NTFS、登录、DACL、独立命令行和重启由隔离托管提供证据。
 
 R1506–R1510 的 TC-AGENT-332 对照原回合的签名估算与已结算预算差额，分别检查零元入账、一纳美元差异、相等、预留与翻页清屏。真实退出、导入及最终费用仍待托管。
 

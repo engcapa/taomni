@@ -8,6 +8,8 @@ use std::{
     path::Path,
 };
 
+#[path = "uncommitted_inputs.rs"]
+pub(crate) mod inputs;
 #[path = "staged_copies.rs"]
 pub(crate) mod staged_copies;
 #[path = "staged_group.rs"]

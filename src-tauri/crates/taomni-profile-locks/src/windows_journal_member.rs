@@ -13,6 +13,9 @@ mod families;
 use crate::committed_journal::staged_copies::{CopyFamily, CopyMember};
 #[path = "windows_journal_guards.rs"]
 mod guards;
+#[path = "windows_input_guards.rs"]
+mod input_guards;
+use crate::committed_journal::inputs::{InputMember, InputSource};
 use guards::{Profile as PinnedProfile, Region, exact, item, note, size, verify_hash};
 
 fn numbered(
@@ -66,6 +69,7 @@ enum Inspection {
     Standard,
     Ordinals,
     Copies,
+    Inputs,
 }
 
 struct Journal {
@@ -89,22 +93,23 @@ impl Journal {
     }
 
     fn pin(path: &Path, phase: Stage, mode: Inspection) -> io::Result<Self> {
-        if mode != Inspection::Standard
-            && !matches!(phase, Stage::Remaining(_))
-            && !(mode == Inspection::Copies
-                && matches!(
-                    phase,
-                    Stage::Closed(_)
-                        | Stage::Published
-                        | Stage::Partial
-                        | Stage::Original
-                        | Stage::Uncommitted
-                        | Stage::Replaced
-                ))
+        if mode == Inspection::Inputs && !phase.before_commit()
+            || !matches!(mode, Inspection::Standard | Inspection::Inputs)
+                && !matches!(phase, Stage::Remaining(_))
+                && !(mode == Inspection::Copies
+                    && matches!(
+                        phase,
+                        Stage::Closed(_)
+                            | Stage::Published
+                            | Stage::Partial
+                            | Stage::Original
+                            | Stage::Uncommitted
+                            | Stage::Replaced
+                    ))
         {
             return Err(unsafe_object());
         }
-        let (base, plan) = PinnedProfile::open(path, phase)?;
+        let (base, plan) = PinnedProfile::open(path, phase, mode == Inspection::Inputs)?;
         let volume = base.volume;
         let staging = if matches!(phase, Stage::Closed(_) | Stage::Remaining(_)) {
             if !plan.stage.is_empty()
@@ -115,7 +120,12 @@ impl Journal {
             None
         } else {
             let staged = Region::open(path.join(STAGED), [], volume)?;
-            let databases = Region::open(
+            let databases = families::pin(
+                if mode == Inspection::Inputs {
+                    mode
+                } else {
+                    Inspection::Standard
+                },
                 staged.path.join(DATABASES),
                 plan.stage.keys().copied(),
                 volume,
@@ -313,13 +323,23 @@ impl Journal {
     }
 
     fn snapshot_for(&self, changed: Option<u32>, copy: Option<CopyMember>) -> io::Result<Vec<u8>> {
+        self.snapshot_overlay(changed, copy, None)
+    }
+
+    fn snapshot_overlay(
+        &self,
+        changed: Option<u32>,
+        copy: Option<CopyMember>,
+        input: Option<InputMember>,
+    ) -> io::Result<Vec<u8>> {
         if copy.is_some() && (self.mode != Inspection::Copies || changed.is_some())
-            || changed.is_some() && self.mode == Inspection::Copies
+            || changed.is_some() && matches!(self.mode, Inspection::Copies | Inspection::Inputs)
+            || input.is_some() && self.mode != Inspection::Inputs
         {
             return Err(unsafe_object());
         }
         let base = &self.base;
-        let mut out = base.check()?;
+        let mut out = base.check_excluding(input)?;
         self.outer.check(&base.owner)?;
         note(
             &self.outer.backups,
@@ -333,7 +353,26 @@ impl Journal {
         }
         if let Some((staged, databases)) = &self.staging {
             staged.check(base, &mut out)?;
-            databases.check(base, &mut out)?;
+            if self.mode == Inspection::Inputs {
+                note(
+                    &databases.folder,
+                    &base.owner,
+                    DATABASES,
+                    base.volume,
+                    &mut out,
+                )?;
+                families::record(
+                    &databases.folder.pin,
+                    &databases.entries,
+                    base.volume,
+                    input
+                        .filter(|target| target.source == InputSource::Staged)
+                        .map(|target| target.name),
+                    &mut out,
+                )?;
+            } else {
+                databases.check(base, &mut out)?;
+            }
             exact(&staged.path, [DATABASES.to_owned()])?;
             exact(
                 &databases.path,
