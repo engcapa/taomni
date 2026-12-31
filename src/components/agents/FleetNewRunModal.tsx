@@ -2,7 +2,7 @@ import { deepSeekAgent, safeDeepSeekText } from "../../lib/orchestration/deepSee
 import { peerDescription, workspaceAvailable, workspacePeer } from "../../lib/orchestration/acpPeer";
 import { canPlanLocal, debugSeries, debugStep, chat, includeGraph, selectedDirectory, publicArchive, publicWordTable, workbookDifferences, publicCells, publicProfile, publicProfiles, publicDirectory, documentOutline, followChapter, isNote, localTitles, localActions, type LocalAction } from "../../lib/orchestration/localPlan";
 import {
-  healthAction, canPlanDatabase, databaseAction, databaseActions, databaseOptions, mariaAction, panweiAction, clickhouseAction, starrocksAction, trinoAction, prestoAction, sqlserverAction, oracleAction, pgStatsAction, pgForeignKeyAction, pgIndexesAction, mysqlIndexesAction, mysqlAction, objectAction, sftpReleaseAction, sftpTextAction, objectFieldsAction, objectPathsAction, objectListAction, redisAction, remoteAction,
+  sshTreeAction, healthAction, canPlanDatabase, databaseAction, databaseActions, databaseOptions, mariaAction, panweiAction, clickhouseAction, starrocksAction, trinoAction, prestoAction, sqlserverAction, oracleAction, pgStatsAction, pgForeignKeyAction, pgIndexesAction, mysqlIndexesAction, mysqlAction, objectAction, sftpReleaseAction, sftpTextAction, objectFieldsAction, objectPathsAction, objectListAction, redisAction, remoteAction,
   redisKeysAction, redisFlagAction, redisCountersAction, redisHashAction, redisSetAction, redisScoresAction, hbaseAction, hbaseFlagsAction, type DatabaseAction,
 } from "../../lib/orchestration/databaseSession";
 import { useDelegateDraft } from "./FleetDelegatePlan";
@@ -97,9 +97,12 @@ export function FleetNewRunModal({ onClose, onSubmit, restoredObjective }: Fleet
   const invalidText = deepSeek ? !safeDeepSeekText(objective.trim(), 16384)
     : gemini && !safeGeminiText(objective.trim(), 16384);
   const dbBinding = JSON.stringify([generation, vaultEpoch, leadAgent, binding]);
+  const sessionBinding = (action: DatabaseAction) => action === sshTreeAction
+    ? JSON.stringify([dbBinding, subscriptionId]) : dbBinding;
   const canRequestDatabase = (action: DatabaseAction) => canRequestRedis && connected && !locked && !stale
+    && (action !== sshTreeAction || (unlocked && !!subscriptionId))
     && restoredObjective === undefined && canPlanDatabase(leadAgent, capabilities, action);
-  const database = !!dbDraft && canRequestDatabase(dbDraft.action) && dbDraft.binding === dbBinding;
+  const database = !!dbDraft && canRequestDatabase(dbDraft.action) && dbDraft.binding === sessionBinding(dbDraft.action);
   const jobOptions = localActions.filter((action) => !textOnly && connected && !locked && !stale
     && windowLabel === "main" && restoredObjective === undefined && canPlanLocal(leadAgent, capabilities, action));
   const workbookRequested = jobDraft?.action === publicCells;
@@ -362,7 +365,7 @@ export function FleetNewRunModal({ onClose, onSubmit, restoredObjective }: Fleet
               disabled={submitting || branches || delegation.selected || selectedModel || !!jobDraft || write || redis || sqlite || docx || fileStat || directory
                 || documentEdit || (!!dbDraft && dbDraft.action !== action)}
               checked={dbDraft?.action === action}
-              onChange={(event) => setDbDraft(event.target.checked ? { action, binding: dbBinding } : undefined)} />
+              onChange={(event) => setDbDraft(event.target.checked ? { action, binding: sessionBinding(action) } : undefined)} />
             {t(databaseOptions[action].plan)}
           </label>)}
         {dbDraft && <p role={database ? "status" : "alert"}>{t(database

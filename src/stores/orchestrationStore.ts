@@ -14,7 +14,7 @@ import { usageImportActions, type UsageImportActions } from "./usageImportAction
  */
 import { create } from "zustand";
 import { canApproveLocal, localAction, localCapabilities } from "../lib/orchestration/localPlan";
-import { databaseCapabilities, databaseTask, selectedDatabase } from "../lib/orchestration/databaseSession";
+import { databaseCapabilities, databaseTask, selectedDatabase, sshTreeAction } from "../lib/orchestration/databaseSession";
 import { canDelegate, delegateReceipt, delegateScope, delegationReview, invalidDelegateReview } from "../lib/orchestration/delegatePlan";
 import { planScope, type RunPlan } from "../lib/orchestration/runPlan";
 import { readPtyPresets, type PtyPreset } from "../lib/orchestration/ptyReview";
@@ -305,13 +305,16 @@ export const useOrchestrationStore = create<OrchestrationUiState>((set, get) => 
     const requestedScope = planScope(input, get());
     if (!requestedScope) return false;
     const epoch = useVaultStore.getState().securityEpoch;
+    const tree = input.remoteCheck === sshTreeAction;
+    const boundPlan = tree || ptyPeerRef !== undefined;
     const available = () => {
       const vault = useVaultStore.getState();
-      return vault.securityEpoch === epoch && vault.state !== "locked" && !vault.requiresUnlock && !vault.transitionPending;
+      return vault.securityEpoch === epoch && (tree ? vault.state === "unlocked" : vault.state !== "locked")
+        && !vault.requiresUnlock && !vault.transitionPending;
     };
-    if ((input.delegateBudget || ptyPeerRef !== undefined) && !available()) return false;
+    if ((input.delegateBudget || boundPlan) && !available()) return false;
     const subscription = get().subscriptionId;
-    const currentTerminal = () => !!get().subscriptionId && get().connected && available() && !!planScope(input, get());
+    const currentPlan = () => !!get().subscriptionId && get().connected && available() && !!planScope(input, get());
     const runResp = await orchestrationRequest<{ runId: string; taskId?: string; continuedFrom?: string }>(atomic ? "run.plan" : "run.create", {
       ...(atomic ? { requestedScope } : {}),
       ...(acpPeerRef ? { acpPeerRef } : {}),
@@ -324,7 +327,7 @@ export const useOrchestrationStore = create<OrchestrationUiState>((set, get) => 
       leadAgent: leadAgent.trim() || "Claude Code",
     });
     if (generation !== get().generation) return false;
-    if (ptyPeerRef !== undefined && (get().subscriptionId !== subscription || !currentTerminal())) return false;
+    if (boundPlan && (get().subscriptionId !== subscription || !currentPlan())) return false;
     if (!runResp.ok || !runResp.result?.runId || (continuationOf && (
       runResp.result.continuedFrom !== continuationOf.runId || runResp.result.runId === continuationOf.runId || !runResp.result.taskId))) {
       set({ error: runResp.error?.messageKey ?? "Failed to create run" });
@@ -333,7 +336,7 @@ export const useOrchestrationStore = create<OrchestrationUiState>((set, get) => 
     const runId = runResp.result.runId;
     if (atomic) {
       await get().refresh();
-      if (generation !== get().generation || (ptyPeerRef !== undefined && !currentTerminal())) return false;
+      if (generation !== get().generation || (boundPlan && !currentPlan())) return false;
       set({ compactDetail: true, selectedTaskId: runResp.result.taskId ?? null, page: "feed", filter: "all", searchQuery: "", newRunOpen: false });
       return true;
     }
@@ -399,6 +402,24 @@ export const useOrchestrationStore = create<OrchestrationUiState>((set, get) => 
     const planned = state.tasks.filter((task) => task.runId === runId && task.planOnly);
     const job = decision === "approve" && localAction(approvedScope);
     const branchEpoch = useVaultStore.getState().securityEpoch;
+    const tree = decision === "approve" && (approvedScope?.includes(sshTreeAction)
+      || planned.some((task) => task.requestedScope?.includes(sshTreeAction)));
+    const currentTree = (sameSubscription: boolean) => {
+      const now = get();
+      const vault = useVaultStore.getState();
+      return now.connected && !now.loading && now.windowLabel === "main" && !!now.subscriptionId
+        && (!sameSubscription || now.subscriptionId === state.subscriptionId)
+        && now.generation === generation && databaseTask(planned[0], now.capabilities)
+        && vault.state === "unlocked" && !vault.transitionPending && !vault.requiresUnlock
+        && vault.securityEpoch === branchEpoch;
+    };
+    if (tree) {
+      const run = state.runs.find((item) => item.id === runId);
+      if (database !== sshTreeAction || planned.length !== 1 || !currentTree(true)
+        || state.error === "orch.error.sessionReadUnavailable" || !run || run.state !== "active"
+        || run.projectId !== expectedProjectId || run.baseRef !== expectedBaseRef
+        || input || delegateReview || attachment) return false;
+    }
     const branches = decision === "approve" && planned.some((task) => task.requestedScope?.includes("git.list_branches"));
     if (branches || (decision === "approve" && approvedScope?.includes("git.list_branches"))) {
       const vault = useVaultStore.getState();
@@ -467,7 +488,7 @@ export const useOrchestrationStore = create<OrchestrationUiState>((set, get) => 
     if (expectedProjectId) params.expectedProjectId = expectedProjectId;
     if (expectedBaseRef) params.expectedBaseRef = expectedBaseRef;
     const resp = await orchestrationRequest("run.approve", params);
-    if (generation !== get().generation) return false;
+    if (generation !== get().generation || (tree && !currentTree(true))) return false;
     if (input && (resp.error?.code === "IPC" || (resp.ok && (!inputAcknowledged(input, resp.result)
       || !sameInput(input.target, inputTarget(get(), useVaultStore.getState(), input.target.taskId)))))) {
       set({ error: "orch.error.inputReceiptMissing" });
@@ -496,7 +517,8 @@ export const useOrchestrationStore = create<OrchestrationUiState>((set, get) => 
       return false;
     }
     await get().refresh();
-    return true;
+    // A successful refresh installs a new subscription by design.
+    return !tree || currentTree(false);
   },
 
   decideApproval: async (approval, decision) => {

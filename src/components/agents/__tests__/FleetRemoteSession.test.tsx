@@ -262,3 +262,81 @@ it("rejects mixed pins, duplicate principals and stale or substituted tree recei
   invoke.mockResolvedValueOnce(start);
   expect(await startTree(binding, review, target, "main", false)).toBe(operationId);
 });
+
+const treePlan = {
+  projectId: "sample", objective: "Compare the approved tree", baseRef: "main",
+  leadAgent: "Codex", remoteCheck: sshTreeAction,
+} as const;
+
+it("does not transfer a tree draft or selected approval between main subscriptions", async () => {
+  treeMode();
+  await open(false);
+  fireEvent.click(screen.getByTestId("agents-dispatch-open"));
+  await screen.findByTestId("fleet-new-run-modal");
+  change("new-run-project", treePlan.projectId);
+  change("new-run-objective", treePlan.objective);
+  fireEvent.click(id("request-ssh-tree"));
+  expect(id("new-run-submit")).toBeEnabled();
+  act(() => fleet.setState({ subscriptionId: "next" }));
+  expect(id("new-run-submit")).toBeDisabled();
+  fireEvent.click(id("request-ssh-tree"));
+  fireEvent.click(id("request-ssh-tree"));
+  expect(id("new-run-submit")).toBeEnabled();
+  fireEvent.click(id("new-run-submit"));
+  fireEvent.click(await screen.findByTestId("fleet-approve-ssh-tree"));
+  expect(id("plan-approve")).toBeEnabled();
+  act(() => fleet.setState({ subscriptionId: "replaced" }));
+  expect(id("approve-ssh-tree")).not.toBeChecked();
+  expect(id("plan-approve")).toBeDisabled();
+  expect(id("plan-cancel")).toBeEnabled();
+  act(() => vault.setState({ state: "empty" }));
+  expect(screen.queryByTestId("fleet-approve-ssh-tree")).toBeNull();
+  expect(id("plan-approve")).toBeDisabled();
+  expect(invoke.mock.calls.some(([, args]) => args?.request?.command === "run.approve")).toBe(false);
+});
+
+it.each(["empty", "locked", "transition", "epoch", "subscription", "capability"])(
+  "refuses a tree plan outside the original unlocked context (%s)", async (reason) => {
+    treeMode();
+    await fleet.getState().refresh();
+    const previous = fleet.getState().selectedTaskId;
+    if (reason === "empty") vault.setState({ state: "empty" });
+    if (reason === "locked") vault.setState({ state: "locked" });
+    if (reason === "transition") vault.setState({ transitionPending: true });
+    const attempt = vi.fn(async () => {
+      if (reason === "epoch") vault.setState({ securityEpoch: vault.getState().securityEpoch + 1 });
+      if (reason === "subscription") fleet.setState({ subscriptionId: "replaced" });
+      if (reason === "capability") fleet.setState({ capabilities: [] });
+      return { ok: true, result: { runId: "other", taskId: "wrong" } };
+    });
+    invoke.mockImplementationOnce(attempt);
+    expect(await fleet.getState().createRunWithTasks(treePlan)).toBe(false);
+    expect(attempt).toHaveBeenCalledTimes(["empty", "locked", "transition"].includes(reason) ? 0 : 1);
+    expect(fleet.getState().selectedTaskId).toBe(previous);
+  },
+);
+
+it("requires exact tree intent and refuses a stale approval result without reloading the new owner's view", async () => {
+  treeMode();
+  await fleet.getState().refresh();
+  expect(await fleet.getState().createRunWithTasks(treePlan)).toBe(true);
+  const task = fleet.getState().tasks.find((item) => item.planOnly && item.requestedScope?.includes(sshTreeAction))!;
+  expect(task).toBeDefined();
+  const approve = (scope: string[], project: string = treePlan.projectId) =>
+    fleet.getState().approvePlan(task.runId, "approve", project, "main", scope);
+  const scope = ["worktree:read", sshTreeAction];
+  invoke.mockClear();
+  expect(await approve(["worktree:read"])).toBe(false);
+  expect(await approve(scope, "other")).toBe(false);
+  vault.setState({ transitionPending: true });
+  expect(await approve(scope)).toBe(false);
+  expect(invoke).not.toHaveBeenCalled();
+  vault.setState({ transitionPending: false });
+  invoke.mockImplementationOnce(async () => {
+    fleet.setState({ subscriptionId: "replaced" });
+    return { ok: true, result: { runId: task.runId, decision: "approve", affectedTasks: 1 } };
+  });
+  expect(await approve(scope)).toBe(false);
+  expect(invoke).toHaveBeenCalledTimes(1);
+  expect(fleet.getState().subscriptionId).toBe("replaced");
+});

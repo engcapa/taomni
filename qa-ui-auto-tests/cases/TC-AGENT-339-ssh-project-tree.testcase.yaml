@@ -117,6 +117,10 @@ steps:
 - assert_disabled: '[data-testid="fleet-plan-approve"]'
 - click: '[data-testid="fleet-approve-ssh-tree"]'
 - assert_enabled: '[data-testid="fleet-plan-approve"]'
+- click: '[data-testid="fleet-approve-ssh-tree"]'
+- assert_disabled: '[data-testid="fleet-plan-approve"]'
+- click: '[data-testid="fleet-approve-ssh-tree"]'
+- assert_enabled: '[data-testid="fleet-plan-approve"]'
 - click: '[data-testid="fleet-plan-cancel"]'
 - assert_not_visible: '[data-testid="fleet-approve-ssh-tree"]'
 - assert_no_runtime_errors: null
@@ -268,6 +272,8 @@ verification:
     - 53
     - 56
     - 58
+    - 60
+    - 62
     results:
     - 45
     - 49
@@ -278,7 +284,9 @@ verification:
     - 55
     - 57
     - 59
-    - 60
+    - 61
+    - 63
+    - 64
     checkpoints:
     - step: 45
       expectation: The independent plan entry opens.
@@ -297,14 +305,21 @@ verification:
     - step: 57
       expectation: The grant is confirmed for the original action only.
     - step: 59
+      expectation: Withdrawing the check immediately disables plan approval.
+    - step: 61
+      expectation: Only a new explicit decision re-enables approval.
+    - step: 63
       expectation: Cancelled work cannot retain the old personal approval.
-    - step: 60
+    - step: 64
       expectation: The renderer reports no runtime errors.
   visual:
   - check: Read both languages in light and dark themes with 10 and 18 px text.
     method: manual
     reason: Check wrapping, keyboard focus, IME composition and visible status changes in the owning window.
   native:
+  - check: Replace the original main subscription and lock the Vault separately during planning, approval and return.
+    method: external
+    reason: Verify an old selection cannot be submitted, a checked grant is cleared and a late receipt cannot change the new view. Re-read any plan already received by Core without retrying approval.
   - check: Confirm that a revision or SFTP receipt cannot substitute for the tree selection. Check before credential release and at the final claim.
     method: external
     reason: Check on a restricted hosted Linux connection with the matching desktop, CLI, task, audit and Vault session.

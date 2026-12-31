@@ -6,7 +6,7 @@ import { useAcpDocument } from "./FleetAcpDocument";
 import { peerDescription, textApproval, workspaceAvailable, workspacePeer } from "../../lib/orchestration/acpPeer";
 import { canApproveLocal, debugSeries, debugStep, localAction, localApprovals } from "../../lib/orchestration/localPlan";
 import { FleetLocalAction } from "./FleetLocalAction";
-import { databaseTask, databaseOptions, selectedDatabase, objectAction, remoteAction } from "../../lib/orchestration/databaseSession";
+import { sshTreeAction, databaseTask, databaseOptions, selectedDatabase, objectAction, remoteAction } from "../../lib/orchestration/databaseSession";
 import { FleetDatabaseSession } from "./FleetDatabaseSession";
 import { FleetTaskNotice } from "./FleetTaskNotice";
 import { FleetSqliteReceipts } from "./FleetSqliteReceipts";
@@ -163,8 +163,10 @@ export function FleetTaskDetail({
     ? JSON.stringify([generation, epoch, task.runId, task.id, task.revision, task.agentId, job, headerAllowed, headersAllowed, stepsAllowed, renameAllowed]) : null;
   const jobPending = job && (!jobPlan || jobPlan !== jobTarget);
   useEffect(() => { setJobTarget(null); }, [jobPlan]);
-  const dbPlan = connected && task && dbAllowed && label === "main" && !locked && !dbFailed
-    ? JSON.stringify([generation, epoch, task.runId, task.id, task.revision, task.agentId, database]) : null;
+  const treeOwner = useOrchestrationStore((s) => database === sshTreeAction ? s.subscriptionId : undefined);
+  const ownerReady = useVaultStore((s) => database !== sshTreeAction || (s.state === "unlocked" && !!treeOwner));
+  const dbPlan = connected && task && dbAllowed && label === "main" && !locked && !dbFailed && ownerReady
+    ? JSON.stringify([generation, epoch, task.runId, task.id, task.revision, task.agentId, database, treeOwner]) : null;
   const dbPending = database && (!dbPlan || dbPlan !== dbTarget);
   useEffect(() => { setDbTarget(null); }, [dbPlan]);
   const ptyPreset = useOrchestrationStore((s) => s.ptyPresets.find((p) => "pty:" + p.id === task?.agentId));
