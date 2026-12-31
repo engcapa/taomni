@@ -72,7 +72,6 @@ impl Database {
         Self::connect(ctx, false)
     }
 
-    #[cfg(target_os = "linux")]
     pub(super) fn read_only(ctx: &Owner<'_>) -> Result<Self> {
         Self::connect(ctx, true)
     }

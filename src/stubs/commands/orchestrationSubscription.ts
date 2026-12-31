@@ -226,6 +226,7 @@ export function subscriptionFixture(
         ? ["usage.dispatchAttribution"] : [])] } : {}),
     ...(fixture === "model-files" ? { windowLabel: "main", capabilities: ["model.artifacts"] } : {}),
     ...(fixture === "dev-profiles" ? { windowLabel: "main", capabilities: ["session.devBrowser"] } : {}),
+    ...(fixture === "library-copy" ? { windowLabel: "main", capabilities: ["session.devBrowser", "session.copyPublic"] } : {}),
     ...(fixture === "note-owner" ? {
       windowLabel: "main", capabilities: new URLSearchParams(window.location.search).get("versions") === "1"
         ? ["notes.ownerWrite", "notes.ownerVersion", ...(new URLSearchParams(window.location.search).get("versionHistory") === "1"

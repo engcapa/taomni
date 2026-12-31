@@ -21250,6 +21250,98 @@ controls:
   selector: '[data-testid="fleet-draft-result"]'
   kind: display
   optional: true
+- id: fleet-library-open
+  selector: '[data-testid="fleet-library-open"]'
+  kind: interactive
+  optional: true
+- id: fleet-library-back
+  selector: '[data-testid="fleet-library-back"]'
+  kind: interactive
+  optional: true
+- id: fleet-library-inspect
+  selector: '[data-testid="fleet-library-inspect"]'
+  kind: interactive
+  optional: true
+- id: fleet-library-edit
+  selector: '[data-testid="fleet-library-edit"]'
+  kind: interactive
+  optional: true
+- id: fleet-library-approve
+  selector: '[data-testid="fleet-library-approve"]'
+  kind: interactive
+  optional: true
+- id: fleet-library-save
+  selector: '[data-testid="fleet-library-save"]'
+  kind: interactive
+  optional: true
+- id: fleet-library-check
+  selector: '[data-testid="fleet-library-check"]'
+  kind: interactive
+  optional: true
+- id: fleet-library-panel
+  selector: '[data-testid="fleet-library-panel"]'
+  kind: display
+  optional: true
+- id: fleet-library-step
+  selector: '[data-testid="fleet-library-step"]'
+  kind: display
+  optional: true
+- id: fleet-library-error
+  selector: '[data-testid="fleet-library-error"]'
+  kind: display
+  optional: true
+- id: fleet-library-pending
+  selector: '[data-testid="fleet-library-pending"]'
+  kind: display
+  optional: true
+- id: fleet-library-setup
+  selector: '[data-testid="fleet-library-setup"]'
+  kind: display
+  optional: true
+- id: fleet-library-source
+  selector: '[data-testid="fleet-library-source"]'
+  kind: display
+  optional: true
+- id: fleet-library-scope
+  selector: '[data-testid="fleet-library-scope"]'
+  kind: display
+  optional: true
+- id: fleet-library-name
+  selector: '[data-testid="fleet-library-name"]'
+  kind: interactive
+  optional: true
+- id: fleet-library-target
+  selector: '[data-testid="fleet-library-target"]'
+  kind: display
+  optional: true
+- id: fleet-library-operation
+  selector: '[data-testid="fleet-library-operation"]'
+  kind: display
+  optional: true
+- id: fleet-library-purpose
+  selector: '[data-testid="fleet-library-purpose"]'
+  kind: interactive
+  optional: true
+- id: fleet-library-history-note
+  selector: '[data-testid="fleet-library-history-note"]'
+  kind: display
+  optional: true
+- id: fleet-library-history
+  selector: '[data-testid="fleet-library-history"]'
+  kind: interactive
+  optional: true
+- id: fleet-library-consent
+  selector: '[data-testid="fleet-library-consent"]'
+  kind: interactive
+  optional: true
+- id: fleet-library-lost
+  selector: '[data-testid="fleet-library-lost"]'
+  kind: display
+  optional: true
+- id: fleet-library-result
+  selector: '[data-testid="fleet-library-result"]'
+  kind: display
+  optional: true
 - id: fleet-dev-open
   selector: '[data-testid="fleet-dev-open"]'
   kind: interactive
@@ -25741,6 +25833,8 @@ R217–R220 `TC-AGENT-013`、`TC-AGENT-036` 分别登记私有快照替换、中
 R190–R193 `TC-AGENT-013` 关联实际驻留续租和更换登录的配套 CLI 用例。`TC-AGENT-050`、`TC-AGENT-051`、`TC-AGENT-061` 分别要求独立核对双受众、原审批期限和终端撤权。
 
 R815 的 TC-AGENT-035 R12 要求暂停归档来源的计划后首次读取即显示原限额、已付、预留与未知金额。
+
+R1366–R1370 的 TC-AGENT-304 和 TC-AGENT-LIBRARY-01 从设置初始化保险库，经普通编辑器明确标记一条本机公开 Browser 开发书签，单选后分别确认用途与新副本。浏览器核对取消与未确认回执不重试。Linux 和 macOS 原生场景需验证原用户会话库保存新条目、禁止 AI 写入、保留原件、无凭据、无自动连接或 Worker 授权。无连接时间记录不能证明从未打开过。
 
 R1361–R1365 的 TC-AGENT-303 覆盖公开表格批准和撤回均丢失回复后的原回执确认。数据库防替换、原生 CLI 一次领取和恢复证据另验。
 

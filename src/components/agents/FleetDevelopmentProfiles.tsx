@@ -12,6 +12,7 @@ import { Button } from "../ui/Button";
 import { IconButton } from "../ui/IconButton";
 import { Modal } from "../ui/Modal";
 import { useDeadline } from "./FleetApproval";
+import { useLibraryCopy } from "./useLibraryCopy";
 
 type Target = ProfileTarget & { epoch: number };
 type Busy = "list" | "next" | "get" | "review" | "save" | "dismiss";
@@ -56,6 +57,7 @@ function Dialog({ target, close, opener }: { target: Target; close: () => void; 
   const t = useT();
   const { locale } = useLocale();
   const hint = useId();
+  const library = useLibraryCopy(target, () => current(target));
   const [name, setName] = useState("");
   const [port, setPort] = useState("");
   const [original, setOriginal] = useState<ProfileInfo | null>(null);
@@ -101,6 +103,7 @@ function Dialog({ target, close, opener }: { target: Target; close: () => void; 
   }
 
   function leave() {
+    if (library.open) { void library.leave(close); return; }
     if (pending.current !== "save") {
       active.current = false;
       close();
@@ -195,10 +198,10 @@ function Dialog({ target, close, opener }: { target: Target; close: () => void; 
         setSaved(receipt);
         // Let the normal session library refresh its own cache. Do not
         // select a tab, navigate or expose its contents in this dialog.
-        const library = useSessionStore.getState();
-        if (library.loaded || library.loading) {
+        const sessions = useSessionStore.getState();
+        if (sessions.loaded || sessions.loading) {
           const refresh = async () => {
-            if (library.loading) await library.loadSessions();
+            if (sessions.loading) await sessions.loadSessions();
             if (current(target)) await useSessionStore.getState().loadSessions();
           };
           void refresh().catch(() => undefined);
@@ -225,10 +228,10 @@ function Dialog({ target, close, opener }: { target: Target; close: () => void; 
   return <Modal title={t("orchestration.devProfileOpen")} returnFocus={opener} testId="fleet-dev-modal"
     initialFocus='[data-testid="fleet-dev-name"]' onCancel={leave} closeLabel={t("orchestration.devProfileCancel")}
     footer={<div className="flex flex-wrap gap-2">
-      <Button ref={cancel} data-testid="fleet-dev-close" disabled={busy === "save"} onClick={leave}>
+      <Button ref={cancel} data-testid="fleet-dev-close" disabled={busy === "save" || library.saving} onClick={leave}>
         {t("orchestration.devProfileCancel")}
       </Button>
-      {view ? <>
+      {library.open ? library.actions : view ? <>
         <Button data-testid="fleet-dev-back" disabled={!!busy} busy={busy === "dismiss"} onClick={() => void run("dismiss")}>
           {t("orchestration.devProfileBack")}
         </Button>
@@ -237,6 +240,7 @@ function Dialog({ target, close, opener }: { target: Target; close: () => void; 
           {t(original ? "orchestration.devProfileSaveCopy" : "orchestration.devProfileSave")}
         </Button>
       </> : <>
+        {editing && !original && !busy && library.launch}
         <Button data-testid="fleet-dev-history" disabled={!!busy} busy={busy === "list"} onClick={() => void run("list")}>
           {t("orchestration.devProfileHistory")}
         </Button>
@@ -254,7 +258,7 @@ function Dialog({ target, close, opener }: { target: Target; close: () => void; 
         </Button>}
       </>}
     </div>}>
-    <div className="space-y-3 break-words text-xs">
+    {library.open ? library.body : <div className="space-y-3 break-words text-xs">
       <p data-testid="fleet-dev-scope">{t("orchestration.devProfileScope")}</p>
       {busy && <p role="status">{t("orchestration.devProfilePending")}</p>}
       {issue && <p role="alert" data-testid="fleet-dev-error">{t(issues[issue])}</p>}
@@ -311,6 +315,6 @@ function Dialog({ target, close, opener }: { target: Target; close: () => void; 
         <p>{t("orchestration.devProfileSaved")}</p><p>{saved.entry.name}</p><p dir="ltr">{saved.entry.address}</p>
         <p>{t("orchestration.devProfileReceipt", { operation: saved.operationId })}</p>
       </div>}
-    </div>
+    </div>}
   </Modal>;
 }

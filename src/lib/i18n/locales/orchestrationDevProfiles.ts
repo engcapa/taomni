@@ -1,4 +1,7 @@
+import { libraryCopyEN, libraryCopyZHCN } from "./orchestrationLibraryCopy";
+
 export const devProfilesEN = {
+  ...libraryCopyEN,
   devProfileOpen: "Local development sessions",
   devProfileScope: "Save a Browser shortcut for a development server on this computer. Taomni will not open the address, start a service, or copy credentials. The shortcut will be visible in Sessions and included in normal backups.",
   devProfileLabel: "Shortcut label",
@@ -33,6 +36,7 @@ export const devProfilesEN = {
 };
 
 export const devProfilesZHCN: typeof devProfilesEN = {
+  ...libraryCopyZHCN,
   devProfileOpen: "本机开发会话",
   devProfileScope: "为这台电脑上的开发服务保存浏览器快捷方式。Taomni 不会打开网址、启动服务或复制凭据。快捷方式会显示在会话列表中，并随常规备份保存。",
   devProfileLabel: "快捷方式名称",

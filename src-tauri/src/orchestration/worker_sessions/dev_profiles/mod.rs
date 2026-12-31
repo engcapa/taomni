@@ -20,6 +20,7 @@ use std::{
 use uuid::Uuid;
 use zeroize::Zeroizing;
 
+pub(crate) mod copy;
 mod database;
 #[cfg(target_os = "linux")]
 pub(super) mod disclosure;
@@ -166,12 +167,14 @@ struct Plan {
 pub(super) struct Slot {
     busy: Mutex<()>,
     review: Mutex<Option<Plan>>,
+    copy: copy::Pending,
     #[cfg(target_os = "linux")]
     public_name: Mutex<Option<Arc<super::Review>>>,
 }
 
 impl Slot {
     pub(super) fn clear(&self) {
+        self.copy.clear(None);
         #[cfg(target_os = "linux")]
         if let Ok(mut pending) = self.public_name.lock() {
             *pending = None;

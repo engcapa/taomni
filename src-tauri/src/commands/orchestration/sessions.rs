@@ -195,6 +195,8 @@ pub(crate) async fn orchestration_local_chat(
 #[serde(untagged)]
 pub(crate) enum BrowserEndpoint {
     #[cfg(unix)]
+    LibraryCopy(crate::orchestration::worker_sessions::dev_profiles::copy::Request),
+    #[cfg(unix)]
     Profile(crate::orchestration::worker_sessions::dev_profiles::Request),
     Worker(crate::orchestration::worker_sessions::Request),
 }
@@ -211,6 +213,25 @@ pub(crate) async fn orchestration_browser_session(
         BrowserEndpoint::Worker(request) => sessions::execute_web(owner, window.label(), request)
             .await
             .map_err(|_| "orch.error.browserSessionUnavailable".into()),
+        #[cfg(unix)]
+        BrowserEndpoint::LibraryCopy(request) => {
+            let error = || "orch.error.browserSessionUnavailable".to_owned();
+            let call = sessions::dev_profiles::copy::capture_request(
+                &owner,
+                &window,
+                state.core.vault.clone(),
+                request,
+            )
+            .map_err(|_| error())?;
+            let core = state.core.clone();
+            tokio::task::spawn_blocking(move || {
+                call.recheck_document().map_err(|_| error())?;
+                let main = core.db.try_lock().map_err(|_| error())?;
+                call.execute(&owner, &main).map_err(|_| error())
+            })
+            .await
+            .map_err(|_| error())?
+        }
         #[cfg(unix)]
         BrowserEndpoint::Profile(request) => {
             let error = || "orch.error.browserSessionUnavailable".to_owned();

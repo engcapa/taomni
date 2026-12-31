@@ -1,3 +1,4 @@
+import { bookmarkFixture } from "./orchestrationLibraryCopy";
 import { validDevLabel, validDevPort, type DevEntry, type ProfileInfo } from "../../lib/orchestration/developmentProfiles";
 
 // Render an isolated example. A browser cannot certify that a new session
@@ -12,6 +13,7 @@ function example(label: string, port: number): DevEntry {
 }
 
 export function devProfileFixture(args: Record<string, unknown>, state: State) {
+  if ((args.request as Record<string, unknown> | undefined)?.publicCopy) return bookmarkFixture(args, state);
   if (new URLSearchParams(location.search).get("fleetFixture") !== "dev-profiles") return undefined;
   const fail = (): never => { throw new Error("Desktop library required"); };
   const request = args.request as Record<string, unknown> | undefined;

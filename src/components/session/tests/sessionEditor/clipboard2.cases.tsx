@@ -134,6 +134,29 @@ export function registerSessionEditorClipboard2Cases() {
     expect(onClose).toHaveBeenCalledTimes(1);
   });
 
+  it("saves the protected public Browser bookmark shape used for a personal library copy", async () => {
+    const user = userEvent.setup();
+    renderEditor();
+    await user.click(screen.getByTestId("session-proto-browser"));
+    await user.type(screen.getByTestId("session-host"), "http://127.0.0.1:5173/");
+    await user.click(screen.getByTestId("session-section-bookmark"));
+    await user.type(screen.getByTestId("session-name"), "Dev Atlas");
+    await user.type(screen.getByLabelText("Tags"), "public-development");
+    await user.click(screen.getByTestId("session-disable-ai-write"));
+    await user.click(screen.getByTestId("session-save"));
+    expect(ipcMocks.saveSession).toHaveBeenCalledTimes(1);
+    const saved = ipcMocks.saveSession.mock.calls[0][0];
+    expect(saved).toEqual({
+      id: expect.any(String), name: "Dev Atlas", session_type: "Browser", group_path: null,
+      host: "http://127.0.0.1:5173/", port: 0, username: null, auth_method: "None",
+      options_json: JSON.stringify({ customIcon: "", autoConnect: false, shortcut: "",
+        description: "", tags: "public-development", disableAiWrite: true }),
+      created_at: expect.any(Number), updated_at: saved.created_at, last_connected_at: null, sort_order: 0,
+    });
+    expect(ipcMocks.markSessionConnected).not.toHaveBeenCalled();
+    expect(ipcMocks.vaultPut).not.toHaveBeenCalled();
+  });
+
   it("persists Browser sessions as URL clients without a planned-client warning", async () => {
     const user = userEvent.setup();
     const { onClose } = renderEditor(undefined, { initialProto: "Browser" });

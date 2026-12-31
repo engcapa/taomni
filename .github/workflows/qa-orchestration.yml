@@ -204,6 +204,7 @@ jobs:
           cargo test --locked --lib orchestration_native_development_browser_profile_matches_the_library_after_restart -- --ignored --test-threads=1 2>&1 | tee ../evidence/macos-browser-profiles.log
           grep -F 'orchestration_native_development_browser_profile_matches_the_library_after_restart ... ok' ../evidence/macos-browser-profiles.log
           grep -F 'test result: ok. 1 passed; 0 failed; 0 ignored' ../evidence/macos-browser-profiles.log
+          bash ../.github/scripts/qa-orchestration-library.sh
           cargo test --locked --lib native_device_calendar_is_retained_but_never_exported_or_replaced_by_mail_restore -- --ignored --test-threads=1 2>&1 | tee ../evidence/macos-calendar-backup.log
           grep -F 'native_device_calendar_is_retained_but_never_exported_or_replaced_by_mail_restore ... ok' ../evidence/macos-calendar-backup.log
           grep -F 'test result: ok. 1 passed; 0 failed; 0 ignored' ../evidence/macos-calendar-backup.log
@@ -348,6 +349,7 @@ jobs:
           timeout 5m cargo test --locked --lib orchestration_native_development_browser_profile_matches_the_library_after_restart -- --ignored --test-threads=1 2>&1 | tee ../evidence/linux-browser-profiles.log
           grep -F 'orchestration_native_development_browser_profile_matches_the_library_after_restart ... ok' ../evidence/linux-browser-profiles.log
           grep -F 'test result: ok. 1 passed; 0 failed; 0 ignored' ../evidence/linux-browser-profiles.log
+          bash ../.github/scripts/qa-orchestration-library.sh
           /usr/lib/llvm-18/bin/clangd --version | tee ../evidence/clangd-version.log
           /usr/bin/gdb -nx -nh --version | tee ../evidence/gdb-version.log
           grep -E '^GNU gdb .* 15\.[0-9]+' ../evidence/gdb-version.log

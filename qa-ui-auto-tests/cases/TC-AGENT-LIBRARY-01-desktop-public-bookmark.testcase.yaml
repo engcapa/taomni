@@ -1,0 +1,787 @@
+id: TC-AGENT-LIBRARY-01
+title: Copy one approved development bookmark through the original desktop session library
+description: Use the isolated Unix QA desktop, ordinary Browser editor, an initialized local Vault and the original main-window
+  subscription. No address is opened.
+modes:
+- native
+covers:
+- F-WS-6
+- F6.3
+fixtures:
+- reset_db
+tags:
+- p0
+- agents
+- regression
+- native-boundary
+timeout_sec: 420
+steps:
+- open: ${cfg.app.base_url}
+- wait_for: '[data-testid="welcome-panel"]'
+- click: '[data-testid="language-switcher"]'
+- click: '[data-testid="language-option-en"]'
+- click: '[data-testid="ribbon-settings"]'
+- fill:
+    selector: '[data-testid="settings-search-input"]'
+    value: vault
+- wait_for: '[data-testid="vault-init-button"]'
+- click: '[data-testid="vault-init-button"]'
+- wait_for: '[data-testid="vault-setup-dialog"]'
+- vault_first_run: qa-session-copy-304
+- wait_for: '[data-testid="vault-lock-button"]'
+- click: '[data-testid="nav-mode-home"]'
+- wait_for: '[data-testid="home-open-agents"]'
+- click: '[data-testid="side-tab-sessions"]'
+- wait_for: '[data-testid="session-new"]'
+- click: '[data-testid="session-new"]'
+- wait_for: '[data-testid="session-editor"]'
+- click: '[data-testid="session-proto-browser"]'
+- assert_not_visible: '[data-testid="session-user"]'
+- assert_not_visible: '[data-testid="session-save-in-vault"]'
+- assert_not_visible: '[data-testid="session-create-detached"]'
+- fill:
+    selector: '[data-testid="session-host"]'
+    value: http://127.0.0.1:5173/
+- assert_attribute:
+    selector: '[data-testid="session-host"]'
+    name: value
+    equals: http://127.0.0.1:5173/
+- click: '[data-testid="session-section-bookmark"]'
+- wait_for: '[data-testid="bookmark-settings"]'
+- assert_attribute:
+    selector: '[data-testid="session-folder-select"]'
+    name: value
+    equals: User sessions
+- fill:
+    selector: '[data-testid="session-name"]'
+    value: Dev Atlas
+- fill:
+    selector: input[aria-label="Tags"]
+    value: public-development
+- assert_attribute:
+    selector: input[aria-label="Tags"]
+    name: value
+    equals: public-development
+- set_check:
+    selector: '[data-testid="session-disable-ai-write"]'
+    checked: true
+- assert_attribute:
+    selector: '[data-testid="session-disable-ai-write"]'
+    name: data-checked
+    equals: 'true'
+- click: '[data-testid="session-save"]'
+- wait_for: '[data-testid="session-tree-item"][data-session-name="Dev Atlas"]'
+- assert_not_visible: '[data-testid="session-tree-item"][data-session-name="Dev · Preview"]'
+- click: '[data-testid="session-tree-item"][data-session-name="Dev Atlas"]'
+- click: '[data-testid="nav-mode-home"]'
+- wait_for: '[data-testid="home-open-agents"]'
+- click: '[data-testid="home-open-agents"]'
+- wait_for: '[data-testid="fleet-dev-open"]'
+- click: '[data-testid="fleet-dev-open"]'
+- wait_for: '[data-testid="fleet-dev-modal"]'
+- assert_focus_on: '[data-testid="fleet-dev-name"]'
+- click: '[data-testid="fleet-library-open"]'
+- wait_for: '[data-testid="fleet-library-panel"]'
+- assert_focus_on: '[data-testid="fleet-library-name"]'
+- assert_text:
+    selector: '[data-testid="fleet-library-source"]'
+    contains: Dev Atlas
+- assert_text:
+    selector: '[data-testid="fleet-library-source"]'
+    contains: http://127.0.0.1:5173/
+- assert_text:
+    selector: '[data-testid="fleet-library-source"]'
+    contains: public-development
+- assert_text:
+    selector: '[data-testid="fleet-library-scope"]'
+    contains: no tag, credentials
+- assert_text:
+    selector: '[data-testid="fleet-library-scope"]'
+    contains: No page opens
+- assert_text:
+    selector: '[data-testid="fleet-library-scope"]'
+    contains: normal backups
+- assert_not_visible: '[data-testid="fleet-library-target"]'
+- assert_not_visible: '[data-testid="fleet-library-save"]'
+- fill:
+    selector: '[data-testid="fleet-library-name"]'
+    value: Preview
+- assert_attribute:
+    selector: '[data-testid="fleet-library-name"]'
+    name: aria-invalid
+    equals: 'false'
+- press:
+    selector: '[data-testid="fleet-library-name"]'
+    key: Enter
+- wait_for: '[data-testid="fleet-library-purpose"]'
+- assert_focus_on: '[data-testid="fleet-library-edit"]'
+- assert_text:
+    selector: '[data-testid="fleet-library-step"]'
+    contains: 1 of 2
+- assert_text:
+    selector: '[data-testid="fleet-library-target"]'
+    contains: Dev · Preview
+- assert_text:
+    selector: '[data-testid="fleet-library-target"]'
+    contains: http://127.0.0.1:5173/
+- assert_text:
+    selector: '[data-testid="fleet-library-operation"]'
+    contains: Operation
+- assert_text:
+    selector: '[data-testid="fleet-library-history-note"]'
+    contains: does not prove
+- assert_disabled: '[data-testid="fleet-library-approve"]'
+- assert_not_visible: '[data-testid="fleet-library-save"]'
+- click: '[data-testid="fleet-library-purpose"]'
+- assert_disabled: '[data-testid="fleet-library-approve"]'
+- press:
+    selector: '[data-testid="fleet-library-history"]'
+    key: Space
+- wait_for: '[data-testid="fleet-library-approve"]:enabled'
+- click: '[data-testid="fleet-library-approve"]'
+- wait_for: '[data-testid="fleet-library-consent"]'
+- assert_focus_on: '[data-testid="fleet-library-edit"]'
+- assert_text:
+    selector: '[data-testid="fleet-library-step"]'
+    contains: 2 of 2
+- assert_not_visible: '[data-testid="fleet-library-approve"]'
+- assert_disabled: '[data-testid="fleet-library-save"]'
+- click: '[data-testid="fleet-library-consent"]'
+- wait_for: '[data-testid="fleet-library-save"]:enabled'
+- click: '[data-testid="fleet-library-edit"]'
+- wait_for: '[data-testid="fleet-library-name"]'
+- assert_focus_on: '[data-testid="fleet-library-name"]'
+- assert_attribute:
+    selector: '[data-testid="fleet-library-name"]'
+    name: value
+    equals: Preview
+- assert_not_visible: '[data-testid="fleet-library-step"]'
+- assert_not_visible: '[data-testid="fleet-library-operation"]'
+- assert_not_visible: '[data-testid="fleet-library-consent"]'
+- assert_not_visible: '[data-testid="fleet-library-save"]'
+- click: '[data-testid="fleet-library-inspect"]'
+- wait_for: '[data-testid="fleet-library-purpose"]'
+- assert_disabled: '[data-testid="fleet-library-approve"]'
+- click: '[data-testid="fleet-library-history"]'
+- assert_disabled: '[data-testid="fleet-library-approve"]'
+- click: '[data-testid="fleet-library-purpose"]'
+- click: '[data-testid="fleet-library-approve"]'
+- wait_for: '[data-testid="fleet-library-consent"]'
+- assert_disabled: '[data-testid="fleet-library-save"]'
+- click: '[data-testid="fleet-library-consent"]'
+- wait_for: '[data-testid="fleet-library-save"]:enabled'
+- click: '[data-testid="fleet-library-save"]'
+- wait_for: '[data-testid="fleet-library-result"]'
+- assert_text:
+    selector: '[data-testid="fleet-library-result"]'
+    contains: Saved one copy in Sessions
+- assert_text:
+    selector: '[data-testid="fleet-library-result"]'
+    contains: No page opened
+- assert_text:
+    selector: '[data-testid="fleet-library-target"]'
+    contains: Dev · Preview
+- assert_text:
+    selector: '[data-testid="fleet-library-source"]'
+    contains: Dev Atlas
+- assert_not_visible: '[data-testid="fleet-library-save"]'
+- assert_not_visible: '[data-testid="fleet-library-check"]'
+- assert_not_visible: '[data-testid="fleet-library-lost"]'
+- click: '[data-testid="fleet-library-back"]'
+- assert_focus_on: '[data-testid="fleet-library-open"]'
+- assert_enabled: '[data-testid="fleet-dev-history"]'
+- click: '[data-testid="fleet-dev-close"]'
+- assert_not_visible: '[data-testid="fleet-dev-modal"]'
+- assert_focus_on: '[data-testid="fleet-dev-open"]'
+- click: '[data-testid="side-tab-sessions"]'
+- wait_for: '[data-testid="session-tree-item"][data-session-name="Dev Atlas"]'
+- click: '[data-testid="session-tree-item"][data-session-name="Dev Atlas"]'
+- click: '[data-testid="session-edit"]'
+- wait_for: '[data-testid="session-editor"]'
+- assert_attribute:
+    selector: '[data-testid="session-host"]'
+    name: value
+    equals: http://127.0.0.1:5173/
+- click: '[data-testid="session-section-bookmark"]'
+- wait_for: '[data-testid="bookmark-settings"]'
+- assert_attribute:
+    selector: '[data-testid="session-name"]'
+    name: value
+    equals: Dev Atlas
+- assert_attribute:
+    selector: input[aria-label="Tags"]
+    name: value
+    equals: public-development
+- assert_attribute:
+    selector: '[data-testid="session-disable-ai-write"]'
+    name: data-checked
+    equals: 'true'
+- assert_attribute:
+    selector: '[data-testid="session-auto-connect"]'
+    name: data-checked
+    equals: 'false'
+- click: '[data-testid="session-cancel"]'
+- assert_not_visible: '[data-testid="session-editor"]'
+- wait_for: '[data-testid="session-tree-item"][data-session-name="Dev · Preview"]'
+- click: '[data-testid="session-tree-item"][data-session-name="Dev · Preview"]'
+- click: '[data-testid="session-edit"]'
+- wait_for: '[data-testid="session-editor"]'
+- assert_attribute:
+    selector: '[data-testid="session-host"]'
+    name: value
+    equals: http://127.0.0.1:5173/
+- click: '[data-testid="session-section-bookmark"]'
+- wait_for: '[data-testid="bookmark-settings"]'
+- assert_attribute:
+    selector: '[data-testid="session-name"]'
+    name: value
+    equals: Dev · Preview
+- assert_attribute:
+    selector: input[aria-label="Tags"]
+    name: value
+    equals: ''
+- assert_attribute:
+    selector: '[data-testid="session-disable-ai-write"]'
+    name: data-checked
+    equals: 'true'
+- assert_attribute:
+    selector: '[data-testid="session-auto-connect"]'
+    name: data-checked
+    equals: 'false'
+- click: '[data-testid="session-cancel"]'
+- assert_not_visible: '[data-testid="session-editor"]'
+- click: '[data-testid="session-tree-item"][data-session-name="Dev · Preview"]'
+- click: '[data-testid="nav-mode-home"]'
+- wait_for: '[data-testid="home-open-agents"]'
+- click: '[data-testid="home-open-agents"]'
+- wait_for: '[data-testid="fleet-dev-open"]'
+- click: '[data-testid="fleet-dev-open"]'
+- wait_for: '[data-testid="fleet-dev-modal"]'
+- assert_focus_on: '[data-testid="fleet-dev-name"]'
+- click: '[data-testid="fleet-library-open"]'
+- wait_for: '[data-testid="fleet-library-panel"]'
+- assert_text:
+    selector: '[data-testid="fleet-library-setup"]'
+    contains: public-development
+- assert_not_visible: '[data-testid="fleet-library-source"]'
+- assert_not_visible: '[data-testid="fleet-library-inspect"]'
+- assert_not_visible: '[data-testid="fleet-library-save"]'
+- click: '[data-testid="fleet-library-back"]'
+- assert_focus_on: '[data-testid="fleet-library-open"]'
+- assert_enabled: '[data-testid="fleet-dev-history"]'
+- click: '[data-testid="fleet-dev-close"]'
+- assert_not_visible: '[data-testid="fleet-dev-modal"]'
+- assert_focus_on: '[data-testid="fleet-dev-open"]'
+- assert_no_runtime_errors: null
+ui_standard:
+- UI-A11Y-01
+- UI-A11Y-02
+- UI-A11Y-03
+- UI-BTN-01
+- UI-BTN-03
+- UI-BTN-04
+- UI-BTN-05
+- UI-BTN-06
+- UI-CHK-01
+- UI-CHK-02
+- UI-CHK-03
+- UI-DLG-04
+- UI-DLG-06
+- UI-DLG-07
+- UI-DLG-16
+- UI-FBK-03
+- UI-FOC-02
+- UI-I18N-01
+- UI-INP-01
+- UI-INP-02
+- UI-INP-06
+- UI-INP-07
+- UI-KEY-01
+- UI-KEY-04
+- UI-KEY-06
+- UI-PAT-06
+- UI-SEL-01
+verification:
+  review: reviewed
+  requirements:
+  - id: R1
+    requirement: Initialize an empty Vault through Settings before obtaining the original main-window subscription.
+    ui_standard:
+    - UI-I18N-01
+    - UI-DLG-06
+    - UI-FOC-02
+    - UI-INP-01
+    - UI-BTN-01
+    - UI-A11Y-01
+    - UI-A11Y-02
+    actions:
+    - 1
+    - 3
+    - 4
+    - 5
+    - 6
+    - 8
+    - 10
+    - 12
+    checkpoints:
+    - step: 2
+      expectation: An empty disposable profile shows the home screen.
+    - step: 7
+      expectation: The empty Vault must first be initialized.
+    - step: 9
+      expectation: The password action applies to an actual setup prompt.
+    - step: 11
+      expectation: The Vault has been initialized and is unlocked.
+    - step: 13
+      expectation: The main Home surface is ready.
+    results:
+    - 2
+    - 7
+    - 9
+    - 11
+    - 13
+  - id: R2
+    requirement: Create one root-level Browser bookmark with the standard editor, mark it public, prohibit AI writes and select
+      it without opening.
+    ui_standard:
+    - UI-SEL-01
+    - UI-CHK-01
+    - UI-CHK-03
+    - UI-INP-01
+    - UI-INP-02
+    - UI-BTN-05
+    - UI-BTN-06
+    - UI-PAT-06
+    - UI-FOC-02
+    actions:
+    - 14
+    - 16
+    - 18
+    - 22
+    - 24
+    - 27
+    - 28
+    - 30
+    - 32
+    - 35
+    - 36
+    - 38
+    - 40
+    - 43
+    checkpoints:
+    - step: 15
+      expectation: The normal session library is visible.
+    - step: 17
+      expectation: The owner edits a new session in the standard editor.
+    - step: 19
+      expectation: The source accepts no login name.
+    - step: 20
+      expectation: The bookmark form has no password storage action.
+    - step: 21
+      expectation: A detached connection action is unavailable.
+    - step: 23
+      expectation: Preserve the exact loopback address including the trailing slash.
+    - step: 25
+      expectation: Only the public bookmark fields need changes.
+    - step: 26
+      expectation: Use the root of the user library.
+    - step: 29
+      expectation: Only the explicit development tag is present.
+    - step: 31
+      expectation: AI writes are disabled before saving.
+    - step: 33
+      expectation: The editor saved the source. No browser tab was requested.
+    - step: 34
+      expectation: The target name is unused before review.
+    - step: 37
+      expectation: The original window can enter Agents after selecting the bookmark.
+    - step: 39
+      expectation: A new main-window subscription offers development shortcuts.
+    - step: 41
+      expectation: The existing local shortcuts modal remains the parent.
+    - step: 42
+      expectation: The existing shortcut form remains the default.
+    - step: 44
+      expectation: Only the separate selected-library workflow is active.
+    - step: 45
+      expectation: Keyboard focus is on the name action.
+    - step: 46
+      expectation: Only the explicitly selected public source is projected.
+    - step: 47
+      expectation: Review the original address as plain text.
+    - step: 48
+      expectation: The approved source bears the tag.
+    - step: 49
+      expectation: The source supplies no credentials, Worker access or inherited tag.
+    - step: 50
+      expectation: The proposed operation does not connect.
+    - step: 51
+      expectation: The new entry belongs to ordinary session backups.
+    - step: 52
+      expectation: The target surface is absent.
+    - step: 53
+      expectation: The save surface is absent.
+    results:
+    - 15
+    - 17
+    - 19
+    - 20
+    - 21
+    - 23
+    - 25
+    - 26
+    - 29
+    - 31
+    - 33
+    - 34
+    - 37
+    - 39
+    - 41
+    - 42
+    - 44
+    - 45
+    - 46
+    - 47
+    - 48
+    - 49
+    - 50
+    - 51
+    - 52
+    - 53
+  - id: R3
+    requirement: Confirm the original and development use without inheriting a save decision.
+    ui_standard:
+    - UI-INP-01
+    - UI-INP-02
+    - UI-INP-06
+    - UI-INP-07
+    - UI-KEY-01
+    - UI-KEY-04
+    - UI-KEY-06
+    - UI-CHK-01
+    - UI-CHK-02
+    - UI-CHK-03
+    - UI-FBK-03
+    - UI-BTN-04
+    - UI-DLG-16
+    actions:
+    - 54
+    - 56
+    - 66
+    - 68
+    - 70
+    checkpoints:
+    - step: 55
+      expectation: Editing clears the prior error.
+    - step: 57
+      expectation: The first review belongs to the original session.
+    - step: 58
+      expectation: Keyboard focus is on the edit action.
+    - step: 59
+      expectation: Only the original is ready for review.
+    - step: 60
+      expectation: The new display name is bound before any consent.
+    - step: 61
+      expectation: The new URL is identical to the source.
+    - step: 62
+      expectation: The exact review includes its non-secret operation reference.
+    - step: 63
+      expectation: A missing timestamp makes no guarantee about earlier use.
+    - step: 64
+      expectation: Both acknowledgements are required.
+    - step: 65
+      expectation: The save surface is absent.
+    - step: 67
+      expectation: Purpose on its own cannot approve the source.
+    - step: 69
+      expectation: The explicit acknowledgement enables only the first decision.
+    - step: 71
+      expectation: The final approval has its own opt-in.
+    - step: 72
+      expectation: Keyboard focus is on the edit action.
+    - step: 73
+      expectation: The second decision is separate.
+    - step: 74
+      expectation: The approve surface is absent.
+    - step: 75
+      expectation: An original approved for copying still cannot be saved without separate permission.
+    results:
+    - 55
+    - 57
+    - 58
+    - 59
+    - 60
+    - 61
+    - 62
+    - 63
+    - 64
+    - 65
+    - 67
+    - 69
+    - 71
+    - 72
+    - 73
+    - 74
+    - 75
+  - id: R4
+    requirement: Withdraw an approved choice and prove that a new review cannot inherit either prior decision.
+    ui_standard:
+    - UI-CHK-01
+    - UI-CHK-03
+    - UI-BTN-03
+    - UI-BTN-04
+    - UI-FOC-02
+    - UI-DLG-16
+    - UI-KEY-06
+    actions:
+    - 76
+    - 78
+    - 86
+    - 89
+    - 91
+    - 92
+    checkpoints:
+    - step: 77
+      expectation: Only this exact proposal could have been saved.
+    - step: 79
+      expectation: The unused proposal has been dismissed.
+    - step: 80
+      expectation: Keyboard focus is on the name action.
+    - step: 81
+      expectation: The draft label survives withdrawal.
+    - step: 82
+      expectation: The step surface is absent.
+    - step: 83
+      expectation: The operation surface is absent.
+    - step: 84
+      expectation: The consent surface is absent.
+    - step: 85
+      expectation: The save surface is absent.
+    - step: 87
+      expectation: The revised label restarts source review.
+    - step: 88
+      expectation: No approval carries over from the earlier review.
+    - step: 90
+      expectation: Acknowledging history alone cannot approve development use.
+    - step: 93
+      expectation: A second authorization is required for the revised operation.
+    - step: 94
+      expectation: The original consent cannot be inherited.
+    results:
+    - 77
+    - 79
+    - 80
+    - 81
+    - 82
+    - 83
+    - 84
+    - 85
+    - 87
+    - 88
+    - 90
+    - 93
+    - 94
+  - id: R5
+    requirement: Commit a single new session only after the exact final approval. Check both rows through the ordinary editor.
+    ui_standard:
+    - UI-BTN-01
+    - UI-BTN-04
+    - UI-BTN-06
+    - UI-CHK-01
+    - UI-CHK-03
+    - UI-FBK-03
+    - UI-KEY-06
+    - UI-FOC-02
+    - UI-INP-01
+    - UI-DLG-07
+    - UI-A11Y-02
+    actions:
+    - 95
+    - 97
+    - 106
+    - 109
+    - 112
+    - 114
+    - 115
+    - 118
+    - 124
+    - 127
+    - 128
+    - 131
+    - 137
+    checkpoints:
+    - step: 96
+      expectation: Only the final approval enables this new copy.
+    - step: 98
+      expectation: The original desktop owner verified the save against both library rows.
+    - step: 99
+      expectation: This path requires a positive native receipt.
+    - step: 100
+      expectation: The copy is inert.
+    - step: 101
+      expectation: The receipt names the chosen target.
+    - step: 102
+      expectation: The source identity remains unchanged.
+    - step: 103
+      expectation: The save surface is absent.
+    - step: 104
+      expectation: The check surface is absent.
+    - step: 105
+      expectation: The lost surface is absent.
+    - step: 107
+      expectation: Keyboard focus is on the open action.
+    - step: 108
+      expectation: The original shortcut history remains accessible.
+    - step: 110
+      expectation: The existing modal closes.
+    - step: 111
+      expectation: Focus returns to the original main-window action.
+    - step: 113
+      expectation: The library includes Dev Atlas.
+    - step: 116
+      expectation: The original session editor reopened the exact row.
+    - step: 117
+      expectation: Only the unchanged loopback address is displayed.
+    - step: 119
+      expectation: The normal library exposes the stored settings.
+    - step: 120
+      expectation: The stored name agrees with this exact row.
+    - step: 121
+      expectation: The tag is present only on the original.
+    - step: 122
+      expectation: The selected bookmark bars AI writes.
+    - step: 123
+      expectation: Automatic connection remains off.
+    - step: 125
+      expectation: Reading the row does not edit it.
+    - step: 126
+      expectation: The library includes Dev · Preview.
+    - step: 129
+      expectation: The original session editor reopened the exact row.
+    - step: 130
+      expectation: Only the unchanged loopback address is displayed.
+    - step: 132
+      expectation: The normal library exposes the stored settings.
+    - step: 133
+      expectation: The stored name agrees with this exact row.
+    - step: 134
+      expectation: The tag is present only on the original.
+    - step: 135
+      expectation: The selected bookmark bars AI writes.
+    - step: 136
+      expectation: Automatic connection remains off.
+    - step: 138
+      expectation: Reading the row does not edit it.
+    results:
+    - 96
+    - 98
+    - 99
+    - 100
+    - 101
+    - 102
+    - 103
+    - 104
+    - 105
+    - 107
+    - 108
+    - 110
+    - 111
+    - 113
+    - 116
+    - 117
+    - 119
+    - 120
+    - 121
+    - 122
+    - 123
+    - 125
+    - 126
+    - 129
+    - 130
+    - 132
+    - 133
+    - 134
+    - 135
+    - 136
+    - 138
+  - id: R6
+    requirement: Refuse to treat an untagged copy as a new public source. Retain the ordinary shortcut entry.
+    ui_standard:
+    - UI-DLG-04
+    - UI-DLG-06
+    - UI-FOC-02
+    - UI-BTN-03
+    - UI-A11Y-03
+    - UI-PAT-06
+    actions:
+    - 139
+    - 140
+    - 142
+    - 144
+    - 147
+    - 153
+    - 156
+    checkpoints:
+    - step: 141
+      expectation: Return to Agents with only the new row selected.
+    - step: 143
+      expectation: A new main-window subscription offers development shortcuts.
+    - step: 145
+      expectation: The existing local shortcuts modal remains the parent.
+    - step: 146
+      expectation: The existing shortcut form remains the default.
+    - step: 148
+      expectation: Only the separate selected-library workflow is active.
+    - step: 149
+      expectation: No automatic public eligibility is inherited.
+    - step: 150
+      expectation: The source surface is absent.
+    - step: 151
+      expectation: The inspect surface is absent.
+    - step: 152
+      expectation: The save surface is absent.
+    - step: 154
+      expectation: Keyboard focus is on the open action.
+    - step: 155
+      expectation: The original shortcut history remains accessible.
+    - step: 157
+      expectation: The existing modal closes.
+    - step: 158
+      expectation: Focus returns to the original main-window action.
+    - step: 159
+      expectation: No unhandled renderer errors occurred.
+    results:
+    - 141
+    - 143
+    - 145
+    - 146
+    - 148
+    - 149
+    - 150
+    - 151
+    - 152
+    - 154
+    - 155
+    - 157
+    - 158
+    - 159
+  visual:
+  - check: Verify the public original, proposed copy, consent, error and receipt in English and Chinese
+    method: manual
+    reason: At both font-size limits in light and dark themes check narrow layouts, the full loopback URL, long labels, wrap,
+      scrolling, focus, busy controls and the existing discard prompt.
+  native:
+  - check: Verify the real owner, isolated library and stored effects
+    method: external
+    reason: On matching Linux and macOS QA releases check database rows before and after restart, Windows unavailability,
+      absence of navigation, network, credential access, backups of authority or Worker disclosure. Require the matching WAL
+      regression and a lost receipt readback on the original subscription. Check lock, withdrawal, identity replacement, expiry
+      and abandoned review.
+  - check: Distinguish native keyboard and IME delivery from renderer key events
+    method: external
+    reason: Use Space on a checkbox, Enter on the name, Tab and Shift+Tab within each layer, Escape while composing and after
+      composition, focus return and system close on Linux and both macOS architectures. No menu accelerator, shortcut or implicit
+      connection is added.
+native_platforms:
+- Linux
+- macOS

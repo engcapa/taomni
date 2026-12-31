@@ -305,6 +305,8 @@ async fn r621_decline_expiry_wrong_decision_and_replacement_never_create_a_short
     assert_eq!(f.count(), 0);
 }
 
+#[path = "copy/tests/mod.rs"]
+mod copy_tests;
 #[path = "hosted.rs"]
 mod hosted;
 #[path = "integrity_tests.rs"]

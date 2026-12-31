@@ -139,6 +139,7 @@ impl OrchestrationService {
         if label == "main" && self.is_primary_writer() && !self.read_only && !self.is_vault_locked()
         {
             snapshot.capabilities.push("session.devBrowser".into());
+            snapshot.capabilities.push("session.copyPublic".into());
             snapshot.capabilities.push("sqlite.ownerReceipt".into());
             snapshot.capabilities.push("fs.limitListing".into());
             #[cfg(target_os = "linux")]
@@ -190,6 +191,8 @@ impl OrchestrationService {
             self.plugin_rates.unsubscribe(id);
             self.notification_limiter.owner.unsubscribe(id);
             self.cline_probe.unsubscribe(id);
+            #[cfg(unix)]
+            self.worker_sessions.unsubscribe_public_copy(id);
             #[cfg(target_os = "linux")]
             self.worker_sessions.unsubscribe_selected(id);
             true
@@ -209,6 +212,9 @@ impl OrchestrationService {
             self.plugin_rates.unsubscribe(subscription_id);
             self.notification_limiter.owner.unsubscribe(subscription_id);
             self.cline_probe.unsubscribe(subscription_id);
+            #[cfg(unix)]
+            self.worker_sessions
+                .unsubscribe_public_copy(subscription_id);
             #[cfg(target_os = "linux")]
             self.worker_sessions.unsubscribe_selected(subscription_id);
         }
