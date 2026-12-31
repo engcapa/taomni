@@ -33,7 +33,7 @@ MODES = ("x11", "xwayland", "wayland")
 
 
 def command(tree, driver, work):
-    require(not os.getuid() == 0 and platform.machine() == "x86_64"
+    require(os.getuid() != 0 and platform.machine() == "x86_64"
             and stat.S_ISCHR(NODE.lstat().st_mode) and NODE.lstat().st_rdev == os.makedev(226, 128)
             and Path("/sys/class/drm/renderD128/device").resolve() == PCI
             and (PCI / "vendor").read_text().strip() == "0x8086"
@@ -77,7 +77,8 @@ def driver_manifest(driver):
 
 
 def check(report):
-    require(report["exit"] == 0 and report["handshake"] and report["unchanged"] and
+    require(report["exit"] == 0, "observer rejected run, inspect the matching log")
+    require(report["handshake"] and report["unchanged"] and
             report["remainingBeforeCleanup"] == report["remainingAfterCleanup"] == report["exitBeforeCleanup"] == 0
             and report["forcedCleanup"] is False and report["documentReleased"] is False
             and report["releaseEligible"] is False and report["seatClosed"] and report["windowClosed"]

@@ -63,6 +63,9 @@ class FixedApp final : public CefApp,
                       "disable-3d-apis", "no-unsandboxed-zygote", "gpu-sandbox-start-early"}) {
       args->AppendSwitch(flag);
     }
+    // No video is permitted in this profile. Avoid opening a second DRM
+    // client and transient VA-API threads before the GPU sandbox check.
+    args->AppendSwitch("disable-accelerated-video-decode");
     args->AppendSwitchWithValue("host-resolver-rules", "MAP * ~NOTFOUND");
     const auto disabled = args->GetSwitchValue("disable-features").ToString();
     const auto enabled = args->GetSwitchValue("enable-features").ToString();

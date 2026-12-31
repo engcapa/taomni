@@ -28,7 +28,7 @@ from sandbox_observer import require
 WORK = Path("/work")
 IRIS = "/opt/iris/gallium/targets/dri/libgallium-25.2.8.so"
 EGL = "/opt/iris/egl/libEGL_mesa.so.0.0.0"
-EXTRA = {IRIS, EGL, "/usr/lib/x86_64-linux-gnu/dri/iHD_drv_video.so", "/usr/lib/llvm-18/lib/libLLVM.so.1"}
+EXTRA = {IRIS, EGL, "/usr/lib/llvm-18/lib/libLLVM.so.1"}
 LAUNCHES = {"launch gpu", "launch network", "launch renderer", "launch storage", "launch zygote"}
 LIMIT = 1_600_000
 
@@ -100,8 +100,11 @@ def exchange(stream, child, baseline, channels, report, version, forward):
         require(verify_images(service_broker) == sample["driverImages"]
                 and all(not r["otherExecutableFiles"] for r in sample["roles"] if r not in (gpu, service_broker)),
                 "unaccounted executable image")
-        point, monitor = linux_graphics.fixed_sample(sample["roles"])
-        sample.update(drm=asdict(point), idleClient=monitor)
+        point = linux_graphics.fixed_sample(sample["roles"])
+        cpus = os.sched_getaffinity(gpu["pid"])
+        require(len(cpus) == 1 and point.driver == "i915" and point.render_minor == 128,
+                "unconfirmed GPU affinity or device")
+        sample.update(drm=asdict(point), gpuCpu=next(iter(cpus)))
         return sample
 
     with lines, ExitStack() as stack:
@@ -124,7 +127,7 @@ def exchange(stream, child, baseline, channels, report, version, forward):
             current = census(True)
             fixed.verify(current)
             require(fixed_zygote.generation(current["roles"]) == original
-                    and all(current[k] == before[k] for k in ("idleClient", "driverImages", "systemFiles")),
+                    and all(current[k] == before[k] for k in ("gpuCpu", "driverImages", "systemFiles")),
                     "changed process, mapping or monitor")
             current["zygoteRetired"] = True
             point = linux_graphics.Graphics(**current["drm"])

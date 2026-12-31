@@ -26,18 +26,12 @@ class WorkInterval(unittest.TestCase):
 
 
 class FixedClients(unittest.TestCase):
-    def test_idle_monitor_never_counts_as_work(self):
-        from linux_graphics import fixed_clients, parse
+    def test_idle_and_missing_gpu_are_rejected(self):
+        from linux_graphics import fixed_sample, parse
         raw = "drm-driver: i915\ndrm-client-id: 2\ndrm-engine-render: 0 ns\n"
         with self.assertRaises(ValueError):
             parse(3, 8, 128, raw)
-        idle = parse(3, 8, 128, raw, include_idle=True)
-        active = replace(idle, engine_ns=1200, client=1)
-        self.assertEqual(fixed_clients({active, idle}), (active, 2))
-        for change in [dict(driver="xe"), dict(client=1), dict(engine_ns=1), dict(pid=11),
-                       dict(start=10), dict(render_minor=129), dict(client=-1)]:
+        gpu = dict(role="gpu-process", pidInit=True)
+        for roles in ([], [gpu, gpu], [dict(role="gpu-process", pidInit=False)]):
             with self.assertRaises(ValueError):
-                fixed_clients({active, replace(idle, **change)})
-        for bad in ({idle}, {active}, {active, idle, replace(idle, client=45)}):
-            with self.assertRaises(ValueError):
-                fixed_clients(bad)
+                fixed_sample(roles)
