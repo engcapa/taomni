@@ -6,8 +6,7 @@ import {
   type CostAction, type CostJob, type CostProvider, type CostSelection, type CostView,
 } from "../../lib/orchestration/costReport";
 import { validModelRoute, type ModelRoute } from "../../lib/orchestration/modelReview";
-import { useOrchestrationStore } from "../../stores/orchestrationStore";
-import { useVaultStore } from "../../stores/vaultStore";
+import { useUsageOwner } from "./useUsageOwner";
 import { AcpProxyFields } from "../settings/AcpProxyFields";
 import { Button } from "../ui/Button";
 import { useDeadline } from "./FleetApproval";
@@ -64,6 +63,11 @@ function DailyCosts({ job }: { job: CostJob }) {
 type Props = { generation: string; epoch: number };
 type Busy = CostAction["type"] | "confirm";
 export function FleetCostReport({ generation, epoch }: Props) {
+  const owner = useUsageOwner(generation, epoch);
+  return owner.key ? <Report key={owner.key} generation={generation} owned={owner.current} /> : null;
+}
+
+function Report({ generation, owned }: { generation: string; owned: () => boolean }) {
   const t = useT();
   const { locale } = useLocale();
   const group = useId();
@@ -96,11 +100,7 @@ export function FleetCostReport({ generation, epoch }: Props) {
     t(acceptedRoute.mode === "settings" ? "orchestration.usageProxySettings" : "orchestration.usageProxyDirect");
 
   function live() {
-    const vault = useVaultStore.getState();
-    const fleet = useOrchestrationStore.getState();
-    return mounted.current && vault.securityEpoch === epoch && !vault.requiresUnlock && !vault.transitionPending
-      && vault.state !== "locked" && fleet.generation === generation && fleet.connected
-      && fleet.windowLabel === "main" && fleet.capabilities.includes("usage-ledger");
+    return mounted.current && owned();
   }
 
   function erase() {
@@ -156,6 +156,9 @@ export function FleetCostReport({ generation, epoch }: Props) {
       if (action.type === "confirm") {
         if (!view || !job || !waiting || expired || (!view.previewOnly && !hasKey)) return;
         const scope = job.selection;
+        const field = key.current;
+        const original = field?.value ?? "";
+        if (!view.previewOnly && !providerKey(scope.provider, original)) return;
         const controller = new AbortController();
         decision.current = controller;
         const confirmed = await confirmAppDialog({
@@ -167,13 +170,14 @@ export function FleetCostReport({ generation, epoch }: Props) {
           confirmLabel: t("orchestration.costSubmit"),
         });
         decision.current = null;
-        if (!live() || id !== operation.current || !confirmed || Date.now() >= job.expiresAtMs) return;
+        if (!live() || id !== operation.current || controller.signal.aborted || !confirmed
+          || Date.now() >= job.expiresAtMs || (!view.previewOnly && (key.current !== field || field?.value !== original))) return;
         command = view.previewOnly ? { type: "exercise", review: job.review }
-          : { type: "start", review: job.review, confirmed: true, key: key.current?.value ?? "" };
+          : { type: "start", review: job.review, confirmed: true, key: original };
       } else {
         command = action;
       }
-      const response = costReport(generation, command, command.type === "status" ? undefined : view);
+      const response = costReport(generation, command, view);
       erase();
       const next = await response;
       if (!live() || id !== operation.current) return;
@@ -191,7 +195,7 @@ export function FleetCostReport({ generation, epoch }: Props) {
   }
 
   function toggle() {
-    if (pending.current) return;
+    if (pending.current || !live()) return;
     if (expanded) {
       ++operation.current;
       setExpanded(false);
@@ -228,9 +232,10 @@ export function FleetCostReport({ generation, epoch }: Props) {
             <input className="taomni-input w-full" data-testid="usage-cost-project" autoComplete="off" spellCheck={false}
               aria-describedby={hint} value={project} onChange={(e) => setProject(e.target.value)}
               onKeyDown={(e) => {
-                if (e.nativeEvent.isComposing || e.nativeEvent.keyCode === 229) return;
+                if (e.defaultPrevented || e.nativeEvent.isComposing || e.nativeEvent.keyCode === 229
+                  || e.ctrlKey || e.altKey || e.metaKey || e.shiftKey || e.repeat) return;
                 if (e.key === "Escape" && project) { e.preventDefault(); e.stopPropagation(); setProject(""); }
-                if (e.key === "Enter" && !e.repeat && validCostScope(selection) && validModelRoute(route)) {
+                if (e.key === "Enter" && validCostScope(selection) && validModelRoute(route)) {
                   e.preventDefault();
                   void issue({ type: "review", selection, route });
                 }
@@ -289,9 +294,10 @@ export function FleetCostReport({ generation, epoch }: Props) {
                 data-testid="usage-cost-key" ref={key} disabled={!!busy} maxLength={513}
                 onChange={(e) => setHasKey(providerKey(job.selection.provider, e.target.value))}
                 onKeyDown={(e) => {
-                  if (e.nativeEvent.isComposing || e.nativeEvent.keyCode === 229) return;
+                  if (e.defaultPrevented || e.nativeEvent.isComposing || e.nativeEvent.keyCode === 229
+                    || e.ctrlKey || e.altKey || e.metaKey || e.shiftKey || e.repeat) return;
                   if (e.key === "Escape" && e.currentTarget.value) { e.preventDefault(); e.stopPropagation(); erase(); }
-                  if (e.key === "Enter" && !e.repeat && hasKey) { e.preventDefault(); void issue({ type: "confirm" }); }
+                  if (e.key === "Enter" && hasKey) { e.preventDefault(); void issue({ type: "confirm" }); }
                 }} />
             </label>
           </>}

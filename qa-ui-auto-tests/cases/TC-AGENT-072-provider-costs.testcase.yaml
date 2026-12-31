@@ -147,6 +147,20 @@ steps:
     value: ''
 - assert_disabled: '[data-testid="usage-cost-review"]'
 - assert_no_runtime_errors: null
+- click: '[data-testid="fleet-tab-feed"]'
+- assert_not_visible: '[data-testid="usage-cost-open"]'
+- click: '[data-testid="fleet-tab-usage"]'
+- wait_for: '[data-testid="usage-cost-open"]'
+- assert_attribute:
+    selector: '[data-testid="usage-cost-open"]'
+    name: aria-expanded
+    equals: 'false'
+- assert_not_visible: '[data-testid="usage-cost-key"]'
+- assert_not_visible: '[data-testid="usage-cost-results"]'
+- click: '[data-testid="usage-cost-open"]'
+- wait_for: '[data-testid="usage-cost-project"]'
+- assert_disabled: '[data-testid="usage-cost-review"]'
+- assert_no_runtime_errors: null
 verification:
   review: reviewed
   requirements:
@@ -340,6 +354,42 @@ verification:
     - 73
     - 75
     - 76
+  - id: R4
+    requirement: Leaving Usage retires the private input and requires a separate status read on return.
+    ui_standard:
+    - UI-BTN-01
+    - UI-BTN-04
+    - UI-INP-06
+    actions:
+    - 77
+    - 79
+    - 84
+    checkpoints:
+    - step: 78
+      expectation: The report panel is gone on the feed.
+    - step: 80
+      expectation: Usage has its own disclosure again.
+    - step: 81
+      expectation: Returning does not open or resubmit the report.
+    - step: 82
+      expectation: The old key field is absent.
+    - step: 83
+      expectation: A previous amount is unavailable.
+    - step: 85
+      expectation: A fresh status read allows a new scope.
+    - step: 86
+      expectation: Review requires a fresh project.
+    - step: 87
+      expectation: The renderer has no runtime errors.
+    results:
+    - 78
+    - 80
+    - 81
+    - 82
+    - 83
+    - 85
+    - 86
+    - 87
   visual:
   - check: Daily amount and consent usability
     method: manual
@@ -347,6 +397,13 @@ verification:
       days, long identifiers, indeterminate progress and focus. Use Tab, Space, Return and Escape with and without an active IME.
       Check delivery through the native macOS menus separately.
   native:
+  - check: Withdraw the original one-use input and confirmation on owner loss
+    method: external
+    reason: In an isolated QA main window, verify the panel is absent before Vault unlock or without a subscription.
+      During confirmation hide the window, change tabs, open Settings, revoke ledger access or replace the subscription.
+      Restore it immediately. Require an empty field, no late output and no new provider request. Check that an input
+      change during confirmation cannot switch the submitted value. Reject a changed project or review at refresh.
+      A previous in-flight job remains independently inspectable. Never put keys or personal usage in evidence.
   - check: Authorization and transport
     method: external
     reason: With separately authorized test organizations, compare same-project UTC windows with provider reports. Keep credentials

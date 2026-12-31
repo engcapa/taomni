@@ -43,13 +43,15 @@ beforeEach(() => {
   window.history.replaceState({}, "", "/?fleetFixture=usage-pricing");
   setLocale("en");
   fleet.setState(fleet.getInitialState(), true);
-  fleet.setState({ generation, capabilities: ["usage-ledger"], connected: true, windowLabel: "main" });
-  vault.setState(vault.getInitialState(), true);
+  fleet.setState({ generation, capabilities: ["usage-ledger"], connected: true, windowLabel: "main",
+    page: "usage", subscriptionId: "sub-" + "a".repeat(32) });
+  vault.setState({ ...vault.getInitialState(), state: "unlocked" }, true);
   resetOrchestrationStub();
   invoke.mockReset().mockImplementation(invokeOrchestration);
 });
 afterEach(() => {
   cleanup();
+  vi.restoreAllMocks();
   vault.setState(vault.getInitialState(), true);
   window.history.replaceState({}, "", url);
   setLocale(locale);
@@ -159,6 +161,10 @@ it("withdraws the exact native decision and clears its input if Vault authority 
   expect(id("send")).toBeDisabled();
   fill("key", "sk-admin-exercise_only");
   fireEvent.keyDown(secret, { key: "Enter", keyCode: 229 });
+  fireEvent.keyDown(secret, { key: "Enter", repeat: true });
+  fireEvent.keyDown(secret, { key: "Enter", ctrlKey: true });
+  fireEvent.keyDown(secret, { key: "Escape", shiftKey: true });
+  expect(id("send")).toBeEnabled();
   expect(screen.queryByTestId("confirm-dialog-message")).toBeNull();
   fireEvent.keyDown(secret, { key: "Enter" });
   expect(await screen.findByTestId("confirm-dialog-message")).toHaveTextContent("proj_daily");
@@ -220,4 +226,95 @@ it("reports a proxy error without a direct retry and rejects late data from an o
   await act(async () => resolve(snapshot(pending())));
   expect(screen.queryByTestId("usage-cost-key")).toBeNull();
   expect(screen.queryByTestId("usage-cost-open")).toBeNull();
+});
+
+function withdraw(reason: string) {
+  const { subscriptionId, capabilities } = fleet.getState();
+  if (reason === "hidden") {
+    const hidden = vi.spyOn(document, "hidden", "get").mockReturnValue(true);
+    document.dispatchEvent(new Event("visibilitychange"));
+    hidden.mockReturnValue(false);
+    document.dispatchEvent(new Event("visibilitychange"));
+  }
+  if (reason === "grant") { fleet.setState({ capabilities: [] }); fleet.setState({ capabilities }); }
+  if (reason === "tab") { fleet.setState({ page: "feed" }); fleet.setState({ page: "usage" }); }
+  if (reason === "settings") { fleet.setState({ settingsOpen: true }); fleet.setState({ settingsOpen: false }); }
+  if (reason === "subscription") { fleet.setState({ subscriptionId: "replaced" }); fleet.setState({ subscriptionId }); }
+  if (reason === "vault") { vault.setState({ transitionPending: true }); vault.setState({ transitionPending: false }); }
+}
+
+async function keyInput() {
+  const job = pending();
+  invoke.mockImplementation((cmd, args) => cmd === endpoint ? snapshot(job) : invokeOrchestration(cmd, args));
+  view();
+  click("open");
+  const field = await screen.findByTestId("usage-cost-key");
+  fill("key", "sk-admin-exercise_only");
+  expect(id("send")).toBeEnabled();
+  return field;
+}
+
+it.each(["hidden", "grant", "tab", "settings", "subscription", "vault"])(
+  "erases the key and withdraws confirmation before the same-turn %s owner returns", async (reason) => {
+    const secret = await keyInput();
+    click("send");
+    const submit = await screen.findByTestId("confirm-dialog-confirm");
+    await act(async () => { withdraw(reason); submit.click(); });
+    expect(commands()).toEqual([{ type: "status" }]);
+    expect(secret).toHaveValue("");
+    expect(screen.queryByTestId("confirm-dialog-message")).toBeNull();
+    expect(screen.queryByTestId("usage-cost-target")).toBeNull();
+    expect(id("open")).toHaveAttribute("aria-expanded", "false");
+    click("open");
+    expect(await screen.findByTestId("usage-cost-key")).toHaveValue("");
+    expect(id("send")).toBeDisabled();
+  },
+);
+
+it("never hands off a substituted key after confirmation", async () => {
+  const field = await keyInput() as HTMLInputElement;
+  click("send");
+  await screen.findByTestId("confirm-dialog-confirm");
+  field.value = "sk-admin-other_example";
+  await act(async () => { await confirm(); });
+  expect(commands()).toEqual([{ type: "status" }]);
+  expect(field).toHaveValue("");
+  expect(id("send")).toBeDisabled();
+});
+
+it("does not switch to another cost target on refresh", async () => {
+  const field = await keyInput();
+  const other = { ...pending(), selection: { ...selection, project: "proj_later" } };
+  invoke.mockImplementationOnce(async () => snapshot(other));
+  await act(async () => click("refresh"));
+  expect(field).toHaveValue("");
+  expect(screen.queryByTestId("usage-cost-target")).toBeNull();
+  expect(id("error")).toBeVisible();
+  expect(commands()).toEqual([{ type: "status" }, { type: "status" }]);
+  click("refresh");
+  expect(await screen.findByTestId("usage-cost-target")).toHaveTextContent(selection.project);
+});
+
+it("drops late status responses after a visibility interruption without stopping the provider job", async () => {
+  const job = pending();
+  view();
+  let finish!: () => void;
+  invoke.mockImplementationOnce(() => new Promise((done) => { finish = () => done(snapshot(job)); }));
+  click("open");
+  await act(async () => { withdraw("hidden"); finish(); });
+  expect(screen.queryByTestId("usage-cost-key")).toBeNull();
+  expect(screen.queryByTestId("usage-cost-error")).toBeNull();
+  expect(commands()).toEqual([{ type: "status" }]);
+});
+
+it("requires an unlocked usage owner and a live subscription before accepting a key", () => {
+  vault.setState({ state: "empty" });
+  view();
+  expect(screen.queryByTestId("usage-cost-open")).toBeNull();
+  act(() => {
+    fleet.setState({ subscriptionId: null });
+    vault.setState({ state: "unlocked" });
+  });
+  expect(screen.queryByTestId("usage-cost-open")).toBeNull();
+  expect(commands()).toEqual([]);
 });
