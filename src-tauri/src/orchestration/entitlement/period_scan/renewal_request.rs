@@ -68,6 +68,8 @@ pub(in crate::orchestration::billing_receipts::entitlement) enum Operation {
     ReadmitGroup {
         #[serde(default, deserialize_with = "present_reductions")]
         reductions: Option<usize>,
+        #[serde(default, deserialize_with = "present_reductions")]
+        reviewed_periods: Option<usize>,
         run_id: String,
         scope_key: String,
         renewal_review: String,
@@ -175,6 +177,8 @@ pub(in crate::orchestration::billing_receipts::entitlement) enum Operation {
         group_review: Option<String>,
         #[serde(default, deserialize_with = "present_reductions")]
         reductions: Option<usize>,
+        #[serde(default, deserialize_with = "present_reductions")]
+        reviewed_periods: Option<usize>,
         consents: Vec<Consent>,
         confirmed: bool,
         restrict_dispatch: bool,
@@ -210,7 +214,7 @@ fn present_reductions<'de, D: serde::Deserializer<'de>>(
     let count = usize::deserialize(d)?;
     if !(2..=6).contains(&count) {
         return Err(serde::de::Error::custom(
-            "expected two to six consecutive reductions",
+            "expected two to six consecutive decisions",
         ));
     }
     Ok(Some(count))
@@ -338,12 +342,22 @@ impl Operation {
                 previous.readmit = Some(match self {
                     Operation::ReadmitGroup {
                         reductions: Some(count),
+                        reviewed_periods: None,
                         ..
                     } if (2..=6).contains(count) && *count + *previous_accounts <= 7 => {
                         Readmission::Series(*count)
                     }
                     Operation::ReadmitGroup {
-                        reductions: None, ..
+                        reductions: None,
+                        reviewed_periods: Some(count),
+                        ..
+                    } if *previous_accounts < 6 && (2..=6).contains(count) => {
+                        Readmission::Window(*count)
+                    }
+                    Operation::ReadmitGroup {
+                        reductions: None,
+                        reviewed_periods: None,
+                        ..
                     } if *previous_accounts < 6 => Readmission::Group,
                     Operation::ReadmitInactive { .. } => Readmission::Single(Retirement::Inactive),
                     Operation::ReadmitUnused { .. } => Readmission::Single(Retirement::Unused),
@@ -388,6 +402,7 @@ impl Offer {
             readmitted_accounts,
             group_review,
             reductions,
+            reviewed_periods,
             ..
         } = op
         else {
@@ -399,6 +414,7 @@ impl Offer {
             .confirms(readmitted_account.as_ref(), readmitted_accounts.as_deref())
             && self.returning.parent_review() == group_review.as_deref()
             && self.returning.reductions() == *reductions
+            && self.returning.reviewed_periods() == *reviewed_periods
             && retire.is_some() == !self.unused.is_empty()
             && previous_funding.as_ref() == previous.map(|p| &p.review)
             && *previous_accounts == previous.and_then(Previous::group)

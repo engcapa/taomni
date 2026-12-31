@@ -4043,6 +4043,7 @@
 - `[data-testid="fleet-omitted-returns"]` — display [optional] — F-WS-6.fleet-omitted-returns
 - `[data-testid="fleet-return-depth"]` — interactive [optional] — F-WS-6.fleet-return-depth
 - `[data-testid="fleet-return-series"]` — display [optional] — F-WS-6.fleet-return-series
+- `[data-testid="fleet-return-retained"]` — interactive [optional] — F-WS-6.fleet-return-retained
 - `[data-testid="fleet-limited-readmit-group"]` — interactive [optional] — F-WS-6.fleet-limited-readmit-group
 - `[data-testid="fleet-limited-readmit-paid"]` — interactive [optional] — F-WS-6.fleet-limited-readmit-paid
 - `[data-testid="fleet-limited-readmit"]` — interactive [optional] — F-WS-6.fleet-limited-readmit

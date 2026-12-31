@@ -61,6 +61,31 @@ struct ReductionPoint {
     steps_back: usize,
     closed_at_ms: i64,
     approved_at_ms: i64,
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "present_periods"
+    )]
+    periods: Option<Vec<MembershipStep>>,
+}
+
+#[derive(Clone, Deserialize, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct MembershipStep {
+    closed_at_ms: i64,
+    approved_at_ms: i64,
+    before: usize,
+    after: usize,
+}
+
+fn present_periods<'de, D: serde::Deserializer<'de>>(
+    d: D,
+) -> std::result::Result<Option<Vec<MembershipStep>>, D::Error> {
+    let steps = Vec::<MembershipStep>::deserialize(d)?;
+    if !(2..=6).contains(&steps.len()) {
+        return Err(serde::de::Error::custom("expected two to six periods"));
+    }
+    Ok(Some(steps))
 }
 
 fn present_reduction<'de, D: serde::Deserializer<'de>>(

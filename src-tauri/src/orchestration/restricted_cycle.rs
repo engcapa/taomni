@@ -24,18 +24,19 @@ pub(in crate::orchestration) use other_account::other_payer;
 mod predecessor;
 pub(in crate::orchestration) use predecessor::{OriginalFunding, Retirement, Unused};
 
-/// Keep immediate and multi-period reviews distinct. Only an explicit series
-/// length authorizes reading more than one consecutive reduction.
+/// Reading a series of reductions and reading an interval with unchanged
+/// membership are separate choices. Neither may extend an immediate review.
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(in crate::orchestration) enum Readmission {
     Single(Retirement),
     Group,
     Series(usize),
+    Window(usize),
 }
 
 impl Readmission {
     pub(in crate::orchestration) fn grouped(self) -> bool {
-        matches!(self, Self::Group | Self::Series(_))
+        matches!(self, Self::Group | Self::Series(_) | Self::Window(_))
     }
 }
 

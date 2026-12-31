@@ -25,6 +25,9 @@ impl ReturningGroup {
         let valid = match mode {
             Readmission::Single(_) => candidates.len() == 1,
             Readmission::Group => (2..=6).contains(&candidates.len()),
+            Readmission::Window(count) => {
+                (2..=6).contains(&count) && (2..=6).contains(&candidates.len())
+            }
             Readmission::Series(count) => {
                 (2..=6).contains(&count) && (count..=6).contains(&candidates.len())
             }
@@ -127,6 +130,13 @@ impl ReturningGroup {
         }
     }
 
+    pub(super) fn reviewed_periods(&self) -> Option<usize> {
+        match self.mode {
+            Some(Readmission::Window(count)) => Some(count),
+            _ => None,
+        }
+    }
+
     pub(super) fn parent_review(&self) -> Option<&str> {
         self.choice.as_ref().map(|c| c.parent.as_str())
     }
@@ -143,7 +153,11 @@ impl ReturningGroup {
         match (self.mode, one, group) {
             (None, None, None) => self.items.is_empty(),
             (Some(Readmission::Single(_)), Some(alias), None) => self.aliases() == [alias.as_str()],
-            (Some(Readmission::Group | Readmission::Series(_)), None, Some(aliases)) => self
+            (
+                Some(Readmission::Group | Readmission::Series(_) | Readmission::Window(_)),
+                None,
+                Some(aliases),
+            ) => self
                 .aliases()
                 .iter()
                 .copied()
@@ -160,10 +174,13 @@ impl ReturningGroup {
             Some(Readmission::Single(_)) => {
                 result["readmittedAccount"] = json!(self.items[0].0.account_alias)
             }
-            Some(Readmission::Group | Readmission::Series(_)) => {
+            Some(Readmission::Group | Readmission::Series(_) | Readmission::Window(_)) => {
                 result["readmittedAccounts"] = json!(self.aliases());
                 if let Some(depth) = self.reductions() {
                     result["reductions"] = json!(depth);
+                }
+                if let Some(count) = self.reviewed_periods() {
+                    result["reviewedPeriods"] = json!(count);
                 }
             }
             None => {}

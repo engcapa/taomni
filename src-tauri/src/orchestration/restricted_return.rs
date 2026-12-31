@@ -1,5 +1,5 @@
-//! Rebuild the exact accounts removed by one or more consecutive decisions.
-//! Every transition must be a strict reduction of the same original grant.
+//! Rebuild the exact accounts removed by adjacent decisions. Only an explicit
+//! interval review accepts an intervening period with unchanged membership.
 use super::*;
 use crate::orchestration::budget_cycles::restricted::{Readmission, Returning};
 
@@ -69,7 +69,11 @@ impl OriginalFunding {
         Ok(source)
     }
 
-    fn previous_reduction(&self, s: &OrchestrationStore) -> Result<(Self, Vec<Member>)> {
+    fn predecessor(
+        &self,
+        s: &OrchestrationStore,
+        allow_retained: bool,
+    ) -> Result<(Self, Vec<Member>)> {
         let change = self.reduction(s)?;
         let grant: Funding = serde_json::from_str(&change.prior).map_err(|_| reset_required())?;
         let departed = grant
@@ -77,7 +81,7 @@ impl OriginalFunding {
             .len()
             .checked_sub(self.members.len())
             .ok_or_else(reset_required)?;
-        if departed == 0
+        if (departed == 0 && !allow_retained)
             || grant.members.len() > 7
             || grant.amount != change.limit
             || grant.validate(
@@ -102,7 +106,15 @@ impl OriginalFunding {
                 .iter()
                 .position(|seen| seen.key == member.key)
                 .ok_or_else(reset_required)?;
-            member.follows(&remaining.remove(index), change.previous)?;
+            let original = remaining.remove(index);
+            // A grant may retain a never-used ceiling. The signed terms and
+            // complete identity must match, including the absence of payment
+            // records. A returning contributor still has to prove that its
+            // personal ledger stayed unused through the current close.
+            if allow_retained && member.opening.is_none() && *member == original {
+                continue;
+            }
+            member.follows(&original, change.previous)?;
         }
         let prior = Self {
             scope: self.scope.clone(),
@@ -116,8 +128,8 @@ impl OriginalFunding {
     }
 
     /// Prove that a different payer's later charge was made after this
-    /// account left. Every intermediate grant must be an audited, strict
-    /// reduction and keep the same paying identities and payment ancestry.
+    /// account left. A same-size grant is not an exit. All intermediate
+    /// grants must retain the original identities and payment ancestry.
     pub(in crate::orchestration::budget_cycles::restricted) fn verified_departure(
         s: &OrchestrationStore,
         run_scope: &str,
@@ -142,8 +154,8 @@ impl OriginalFunding {
             group_digest: hash(&json!(grant).to_string()),
             members: grant.members.clone(),
         };
-        for _ in grant.members.len()..7 {
-            let (prior, removed) = current.previous_reduction(s)?;
+        for _ in 0..6 {
+            let (prior, removed) = current.predecessor(s, true)?;
             for original in removed {
                 if original.key == key || original.scope == scope {
                     if original.key != key || original.scope != scope || original.end < grant.next {
@@ -158,21 +170,46 @@ impl OriginalFunding {
         Ok(false)
     }
 
-    fn candidates(&self, s: &OrchestrationStore, mode: Readmission) -> Result<Vec<Departed>> {
+    fn candidates(
+        &self,
+        s: &OrchestrationStore,
+        mode: Readmission,
+    ) -> Result<(Vec<Departed>, Option<String>)> {
         let depth = match mode {
             Readmission::Series(count)
                 if (2..=6).contains(&count) && count + self.members.len() <= 7 =>
             {
                 count
             }
-            Readmission::Series(_) => return Err(reset_required()),
+            Readmission::Window(count) if (2..=6).contains(&count) => count,
+            Readmission::Series(_) | Readmission::Window(_) => return Err(reset_required()),
             _ => 1,
         };
+        let interval = matches!(mode, Readmission::Window(_));
+        let mut periods = Vec::new();
+        let mut evidence = Vec::new();
         let mut result = Vec::new();
         let mut predecessor = None;
         for steps_back in 1..=depth {
             let current = predecessor.as_ref().unwrap_or(self);
-            let (prior, removed) = current.previous_reduction(s)?;
+            let (prior, removed) = current.predecessor(s, interval)?;
+            if interval {
+                periods.push(MembershipStep {
+                    closed_at_ms: current.previous,
+                    approved_at_ms: current.approved,
+                    before: prior.members.len(),
+                    after: current.members.len(),
+                });
+                // Bind even an approval where nobody left. A subsequent
+                // subset selection must carry the complete original chain.
+                evidence.push(json!([
+                    current.group_digest,
+                    current.approved,
+                    prior.group_digest,
+                    prior.approved,
+                    prior.previous
+                ]));
+            }
             for member in removed {
                 result.push(Departed {
                     member,
@@ -183,6 +220,7 @@ impl OriginalFunding {
                         steps_back,
                         closed_at_ms: current.previous,
                         approved_at_ms: current.approved,
+                        periods: None,
                     },
                 });
             }
@@ -194,7 +232,18 @@ impl OriginalFunding {
         {
             return Err(reset_required());
         }
-        Ok(result)
+        let chain = if interval {
+            if !periods.iter().any(|step| step.before == step.after) {
+                return Err(reset_required());
+            }
+            for row in &mut result {
+                row.point.periods = Some(periods.clone());
+            }
+            Some(hash(&json!(evidence).to_string()))
+        } else {
+            None
+        };
+        Ok((result, chain))
     }
 
     pub(in crate::orchestration) fn readmit(
@@ -207,7 +256,7 @@ impl OriginalFunding {
             return Err(reset_required());
         }
         let run = self.scope.strip_prefix("run:").ok_or_else(reset_required)?;
-        let departed = self.candidates(s, mode)?;
+        let (departed, chain) = self.candidates(s, mode)?;
         let count = departed.len();
         let keys = departed
             .iter()
@@ -236,6 +285,7 @@ impl OriginalFunding {
                 }
                 Readmission::Group => "taomni.restricted.readmit-group.v1",
                 Readmission::Series(_) => "taomni.restricted.readmit-series.v1",
+                Readmission::Window(_) => "taomni.restricted.readmit-window.v1",
                 _ => return Err(reset_required()),
             };
             if kind == Retirement::Inactive {
@@ -251,6 +301,22 @@ impl OriginalFunding {
                 Some(candidate.end),
             );
             record.source_review = match mode {
+                Readmission::Window(depth) => {
+                    record.reduction = Some(row.point);
+                    hash(
+                        &json!([
+                            domain,
+                            self.group_digest,
+                            depth,
+                            chain.as_deref().ok_or_else(reset_required)?,
+                            row.prior_digest,
+                            row.prior_approved,
+                            record.reduction,
+                            record.source_review
+                        ])
+                        .to_string(),
+                    )
+                }
                 Readmission::Series(depth) => {
                     record.reduction = Some(row.point);
                     hash(
