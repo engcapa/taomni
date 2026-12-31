@@ -100,13 +100,14 @@ export interface OrchestrationTask {
   retryBlocked?: boolean;
   planOnly?: boolean;
   openRaceId?: string | null;
+  handoffSource?: boolean;
+  handoffTarget?: boolean;
   handoff?: {
     handoffId?: string;
     sourceTaskId?: string;
     deliveryId?: string | null;
     recipient: string;
     deliveryState?: string;
-    previewHash?: string;
     fields: string[];
     omittedCount?: number;
   } | null;

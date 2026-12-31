@@ -75,7 +75,6 @@ export interface OrchestrationUiState extends UsageImportActions, UsageSummaryAc
   newRunOpen: boolean;
   settingsOpen: boolean;
   annotations: DiffAnnotation[];
-  handoffConfirmedIds: string[];
   reconciledTaskIds: string[];
   p3Switches: P3FeatureSwitches;
 
@@ -103,8 +102,6 @@ export interface OrchestrationUiState extends UsageImportActions, UsageSummaryAc
   decideApproval: (approval: OrchestrationApproval, decision: "allow" | "deny") => Promise<boolean>;
   transferApprovalOwner: (approvalId: string) => Promise<boolean>;
   answerQuestion: (question: OrchestrationQuestion, body: string) => Promise<boolean>;
-  confirmHandoff: (taskId: string) => Promise<void>;
-  acknowledgeHandoff: (handoffId: string, recipientThread: string) => Promise<boolean>;
   fetchP3Switches: () => Promise<P3FeatureSwitches | null>;
   updateP3Switches: (patch: Partial<P3FeatureSwitches>) => Promise<boolean>;
   reconcileUnknownEffect: (taskId: string, confirmed: boolean) => Promise<void>;
@@ -164,7 +161,6 @@ export const useOrchestrationStore = create<OrchestrationUiState>((set, get) => 
   newRunOpen: false,
   settingsOpen: false,
   annotations: [],
-  handoffConfirmedIds: [],
   reconciledTaskIds: [],
   usageSummary: null,
   usageAttributionEpoch: null,
@@ -197,7 +193,7 @@ export const useOrchestrationStore = create<OrchestrationUiState>((set, get) => 
         set({ ...clearPrivateUsage(previous), usageLoading: false });
       }
       if (changed) set({
-        annotations: [], drafts: {}, handoffConfirmedIds: [], reconciledTaskIds: [], compactDetail: false,
+        annotations: [], drafts: {}, reconciledTaskIds: [], compactDetail: false,
         selectedTaskId: null, newRunOpen: false, settingsOpen: false, searchQuery: "", page: "feed", filter: "all",
         usageSummary: null, usageAttributionEpoch: null, usageScan: null, usageFailed: false,
       });
@@ -537,71 +533,6 @@ export const useOrchestrationStore = create<OrchestrationUiState>((set, get) => 
     });
     if (!resp.ok) {
       set({ error: resp.error?.messageKey ?? "Failed to submit answer" });
-      return false;
-    }
-    await get().refresh();
-    return true;
-  },
-
-  confirmHandoff: async (taskId) => {
-    const state = get();
-    const generation = state.generation;
-    const task = state.tasks.find((t) => t.id === taskId);
-    if (!task?.handoff?.recipient || !task.handoff.fields.length) {
-      set({ error: "orch.error.handoffPreviewMissing" });
-      return;
-    }
-    let handoffId = task.handoff.handoffId;
-    let targetThread = task.handoff.recipient;
-    let previewHash = task.handoff.previewHash;
-    if (!handoffId || !previewHash) {
-      const prep = await orchestrationRequest<{
-        handoffId: string;
-        targetThread: string;
-        previewHash: string;
-      }>("handoff.prepare", {
-        sourceTaskId: task.id,
-        sourceRevision: Number(task.revision) || 1,
-        targetThread: task.handoff.recipient,
-        budgetBytes: 16_384,
-        items: task.handoff.fields.map((field, idx) => ({
-          itemId: `${task.id}-field-${idx}`,
-          kind: "diagnostic_field",
-          label: "internal",
-          content: `${field}: ${task.summary ?? task.title}`,
-          priority: Math.max(1, 10 - idx),
-        })),
-      });
-      if (generation !== get().generation) return;
-      if (!prep.ok || !prep.result?.handoffId || !prep.result?.previewHash) {
-        set({ error: prep.error?.messageKey ?? "orch.error.handoffPrepareFailed" });
-        return;
-      }
-      handoffId = prep.result.handoffId;
-      targetThread = prep.result.targetThread;
-      previewHash = prep.result.previewHash;
-    }
-    const response = await orchestrationRequest("handoff.confirm", {
-      handoffId,
-      targetThread,
-      previewHash,
-      runId: task.runId,
-      deliveryMode: "native",
-    });
-    if (generation !== get().generation) return;
-    if (!response.ok) return set({ error: response.error?.messageKey });
-    set((s) => ({ handoffConfirmedIds: [...s.handoffConfirmedIds, taskId] }));
-    await get().refresh();
-  },
-
-  acknowledgeHandoff: async (handoffId, recipientThread) => {
-    const state = get();
-    if (!state.connected) return false;
-    const generation = state.generation;
-    const resp = await orchestrationRequest("handoff.ack", { handoffId, recipientThread });
-    if (generation !== get().generation) return false;
-    if (!resp.ok) {
-      set({ error: resp.error?.messageKey ?? "orch.error.handoffAckFailed" });
       return false;
     }
     await get().refresh();

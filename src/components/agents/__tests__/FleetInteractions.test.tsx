@@ -209,13 +209,16 @@ describe("Fleet creation, refresh and recovery", () => {
 
   it("keeps seeded task IDs unique when creating the first preview run", async () => {
     await mount();
+    const seeded = fleet.getState().tasks.map((t) => t.id).sort();
+    expect(seeded).toEqual(["T-141", "T-142", "T-143", "T-145", "T-146", "T-147"]);
     click("agents-dispatch-open");
     edit("fleet-new-run-objective", "Check distinct IDs");
     edit("fleet-new-run-project", "/srv/repos/distinct-ids");
     await act(async () => { click("fleet-new-run-submit"); });
     const ids = fleet.getState().tasks.map((t) => t.id);
-    expect(ids).toHaveLength(8);
+    expect(ids).toHaveLength(seeded.length + 3);
     expect(new Set(ids).size).toBe(ids.length);
+    expect([...ids].sort()).toEqual([...seeded, "T-148", "T-149", "T-150"]);
   });
 
   it.each([1, 2, 3])("stops on failure of planned task %i and leaves the form recoverable", async (n) => {

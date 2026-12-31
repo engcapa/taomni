@@ -267,11 +267,9 @@ export function AgentsPlatformView({ docked = false }: { docked?: boolean } = {}
               approvals={selectedApprovals}
               question={selectedQuestion}
               annotations={store.annotations}
-              handoffConfirmed={selectedTask ? store.handoffConfirmedIds.includes(selectedTask.id) : false}
               reconciled={selectedTask ? !selectedTask.operationId && store.reconciledTaskIds.includes(selectedTask.id) : false}
               onDecideApproval={store.decideApproval}
               onAnswerQuestion={store.answerQuestion}
-              onConfirmHandoff={store.confirmHandoff}
               onReconcileUnknown={store.reconcileUnknownEffect}
               onStopTask={store.stopTask}
               onRetryTask={store.retryTask}

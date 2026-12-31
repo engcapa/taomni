@@ -141,30 +141,42 @@ fn orchestration_windowless_end_to_end_p0_p1_p2_flows() {
         let task_id = t1.result.unwrap()["taskId"].as_str().unwrap().to_string();
 
         // P1: Handoff prepare + confirm + domain.probe.
+        let unsafe_input = orch.execute(
+            &human,
+            req(
+                "int-ho-invalid",
+                "handoff.prepare",
+                json!({
+                  "sourceTaskId": task_id, "sourceRevision": 1, "targetThread":"codex-target",
+                  "items":[{"itemId":"i1","kind":"summary","label":"public",
+                    "content":"Sanitized diagnostic summary","priority":10}],
+                }),
+            ),
+        );
+        assert!(!unsafe_input.ok);
+        let target=orch.execute(&human, req("int-ho-task","task.create",json!({
+            "runId":run_id,"title":"Review task","agentId":"Codex","requestedScope":["worktree:read"]
+        })));
+        assert!(target.ok, "{target:?}");
+        let target = target.result.unwrap()["taskId"]
+            .as_str()
+            .unwrap()
+            .to_owned();
         let ho = orch.execute(
             &human,
             req(
                 "int-ho-1",
                 "handoff.prepare",
                 json!({
-                    "sourceTaskId": task_id,
-                    "sourceRevision": 1,
-                    "targetThread": "codex-target",
-                    "budgetBytes": 4096,
-                    "items": [
-                        {
-                            "itemId": "i1",
-                            "kind": "summary",
-                            "label": "public",
-                            "content": "Sanitized diagnostic summary",
-                            "priority": 10
-                        }
-                    ]
+                    "sourceTaskId":task_id,"sourceRevision":"1","targetThread":target,
+                    "targetRevision":"1","targetDispatch":"new","runId":run_id,"purpose":"diagnose",
+                    "fields":["operation","durationBucket","errorCategory"]
                 }),
             ),
         );
         assert!(ho.ok, "{ho:?}");
         let ho_res = ho.result.unwrap();
+        assert_eq!(ho_res["selectedItems"][0]["content"], "workspaceRead");
         let ho_confirm = orch.execute(
             &human,
             req(
@@ -172,7 +184,7 @@ fn orchestration_windowless_end_to_end_p0_p1_p2_flows() {
                 "handoff.confirm",
                 json!({
                     "handoffId": ho_res["handoffId"],
-                    "targetThread": "codex-target",
+                    "targetThread": target,
                     "previewHash": ho_res["previewHash"],
                     "runId": run_id,
                     "deliveryMode": "native"
@@ -180,6 +192,7 @@ fn orchestration_windowless_end_to_end_p0_p1_p2_flows() {
             ),
         );
         assert!(ho_confirm.ok, "{ho_confirm:?}");
+        assert_eq!(ho_confirm.result.unwrap()["deliveryState"], "pending");
 
         let probe = orch.execute(&human, req("int-probe", "domain.probe", json!({})));
         assert!(probe.ok);

@@ -32,7 +32,10 @@ import { artifactEN, artifactZHCN } from "./orchestrationArtifacts";
 import { directoryEN, directoryZHCN } from "./orchestrationDirectory";
 import { ptyEN, ptyZHCN } from "./orchestrationPty";
 
+import { handoffEN, handoffZHCN } from "./orchestrationHandoff";
+
 export const automationEN = {
+  ...handoffEN,
   ...limitEN,
   ...loginSeriesEN,
   ...devProfilesEN,
@@ -329,6 +332,7 @@ export const automationEN = {
 };
 
 export const automationZHCN = {
+  ...handoffZHCN,
   ...limitZHCN,
   ...loginSeriesZHCN,
   ...devProfilesZHCN,

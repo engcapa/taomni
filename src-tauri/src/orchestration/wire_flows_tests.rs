@@ -5,6 +5,7 @@ use super::contract::{
     AuthenticatedPrincipal, ErrorCode, ORCHESTRATION_PROTOCOL_V1, OrchestrationRequest,
     WorkerOutcome,
 };
+use super::handoff_rt::review::from_service;
 use super::service::OrchestrationService;
 use super::store::now_ms;
 use serde_json::{Value, json};
@@ -311,12 +312,7 @@ fn r3_01_r3_06_r3_13_r3_15_plan_approval_race_handoff_ack_domain_and_pricing_rou
         &h,
         "ho-prep",
         "handoff.prepare",
-        json!({
-            "sourceTaskId": winner_tid,
-            "sourceRevision": 1,
-            "targetThread": target_tid,
-            "items": [{ "itemId": "i1", "kind": "summary", "label": "internal", "content": "sanitized note", "priority": 5 }]
-        }),
+        from_service(&svc, &run_id, &winner_tid, &target_tid),
     );
     assert!(prep.ok, "{prep:?}");
     let prep_val = prep.result.unwrap();
@@ -330,7 +326,11 @@ fn r3_01_r3_06_r3_13_r3_15_plan_approval_race_handoff_ack_domain_and_pricing_rou
         .find(|t| t["id"] == winner_tid)
         .unwrap();
     assert_eq!(projected["handoff"]["recipient"], target_tid);
-    assert_eq!(projected["handoff"]["fields"][0], "i1");
+    assert_eq!(
+        projected["handoff"]["fields"],
+        json!(["operation", "durationBucket", "errorCategory"])
+    );
+    assert!(projected["handoff"].get("previewHash").is_none());
 
     let ok_ho = exec(
         &svc,

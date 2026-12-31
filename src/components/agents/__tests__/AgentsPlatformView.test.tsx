@@ -92,6 +92,11 @@ describe("Agents platform mode & Fleet Feed", () => {
     // Select T-145 -> handoff preview confirmation.
     fireEvent.click(screen.getByTestId("fleet-task-item-T-145"));
     await waitFor(() => expect(screen.getByTestId("fleet-handoff-card")).toBeInTheDocument());
+    fireEvent.change(screen.getByTestId("fleet-handoff-target"), { target: { value: "T-147" } });
+    fireEvent.change(screen.getByTestId("fleet-handoff-purpose"), { target: { value: "review" } });
+    fireEvent.click(screen.getByTestId("fleet-handoff-field-operation"));
+    fireEvent.click(screen.getByTestId("fleet-handoff-review"));
+    expect(await screen.findByTestId("fleet-handoff-preview")).toHaveTextContent("database");
     fireEvent.click(screen.getByTestId("fleet-handoff-approve"));
     expect(await screen.findByTestId("fleet-handoff-confirmed")).toBeInTheDocument();
 

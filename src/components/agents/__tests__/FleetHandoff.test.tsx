@@ -1,0 +1,251 @@
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { getLocale, setLocale } from "../../../lib/i18n";
+import type { OrchestrationResponse, OrchestrationTask } from "../../../lib/orchestration/ipc";
+import { useOrchestrationStore as fleet } from "../../../stores/orchestrationStore";
+import { useVaultStore as vault } from "../../../stores/vaultStore";
+import { invokeOrchestration, resetOrchestrationStub } from "../../../stubs/commands/orchestration";
+import { AgentsPlatformView } from "../AgentsPlatformView";
+
+const invoke = vi.hoisted(() => vi.fn());
+vi.mock("@tauri-apps/api/core", () => ({ invoke }));
+vi.mock("@tauri-apps/api/event", () => ({ listen: vi.fn(async () => () => {}) }));
+const originalLocale = getLocale();
+const item = (name: string) => screen.getByTestId("fleet-handoff-" + name);
+const absent = (name: string) => screen.queryByTestId("fleet-handoff-" + name);
+const press = (name: string) => fireEvent.click(item(name));
+const pick = (name: string, value: string) => fireEvent.change(item(name), { target: { value } });
+
+function calls(kind: string) {
+  return invoke.mock.calls.flatMap(([cmd, args]) => cmd === "orchestration_request" &&
+    args.request.command === "handoff." + kind ? [args.request.params] : []);
+}
+
+beforeEach(() => {
+  setLocale("en");
+  resetOrchestrationStub();
+  fleet.setState(fleet.getInitialState(), true);
+  vault.setState({ ...vault.getInitialState(), state: "unlocked" }, true);
+  invoke.mockReset().mockImplementation(invokeOrchestration);
+});
+
+afterEach(() => {
+  cleanup();
+  setLocale(originalLocale);
+  vi.restoreAllMocks();
+  fleet.setState(fleet.getInitialState(), true);
+  vault.setState(vault.getInitialState(), true);
+});
+
+async function open() {
+  render(<AgentsPlatformView />);
+  fireEvent.click(await screen.findByTestId("fleet-task-item-T-145"));
+  await screen.findByTestId("fleet-handoff-card");
+}
+
+function choose() {
+  pick("target", "T-147");
+  pick("purpose", "diagnose");
+  press("field-taskState");
+  press("field-operation");
+}
+
+async function preview() {
+  choose();
+  press("review");
+  return screen.findByTestId("fleet-handoff-preview");
+}
+
+function changeTask(id: string, patch: Partial<OrchestrationTask>) {
+  act(() => fleet.setState((s) => ({
+    tasks: s.tasks.map((t) => t.id === id ? { ...t, ...patch } : t),
+  })));
+}
+
+it("starts from an ordinary source without stored metadata and requires explicit target, purpose and fields", async () => {
+  await open();
+  fireEvent.click(screen.getByTestId("fleet-task-item-T-146"));
+  expect(absent("card")).toBeNull();
+  press("open");
+  expect(item("review")).toBeDisabled();
+  expect(item("field-operation")).toBeDisabled();
+  expect(item("target")).toHaveValue("");
+  expect(item("target")).not.toHaveTextContent("T-141");
+  expect(item("target")).not.toHaveTextContent("T-146");
+  pick("target", "T-147");
+  expect(item("field-operation")).toBeDisabled();
+  pick("purpose", "review");
+  press("field-errorCategory");
+  expect(item("review")).toBeEnabled();
+  pick("purpose", "diagnose");
+  expect(item("field-errorCategory")).not.toBeChecked();
+  expect(item("review")).toBeDisabled();
+  press("field-errorCategory");
+  press("review");
+  const panel = await screen.findByTestId("fleet-handoff-preview");
+  expect(panel).toHaveFocus();
+  expect(panel).toHaveTextContent("Unverified outcome");
+  expect(panel).not.toHaveTextContent("release");
+  expect(calls("prepare")[0].fields).toEqual(["errorCategory"]);
+  expect(calls("confirm")).toEqual([]);
+});
+
+it("maintains a finite preview across a routine list refresh and never copies the source summary", async () => {
+  await open();
+  const panel = await preview();
+  expect(panel).not.toHaveTextContent("Read-only production");
+  expect(panel).toHaveTextContent("database");
+  expect(panel).toHaveTextContent("waiting_input");
+  expect(panel).not.toHaveTextContent("noneRecorded");
+  expect(calls("prepare")[0].fields).toEqual(["operation", "taskState"]);
+  await act(async () => { await fleet.getState().refresh(); });
+  expect(item("preview")).toHaveTextContent("T-147");
+  press("approve");
+  await screen.findByTestId("fleet-handoff-confirmed");
+  await waitFor(() => expect(item("status")).toBeEnabled());
+  press("status");
+  await waitFor(() => expect(item("status")).toBeEnabled());
+  expect(item("confirmed")).toHaveTextContent("del-");
+  expect(absent("injected")).toBeNull();
+  expect(calls("confirm")).toHaveLength(1);
+  expect(calls("ack")).toEqual([]);
+});
+
+it("distinguishes IME Escape, repeat and the deliberate withdrawal and returns focus", async () => {
+  await open();
+  const panel = await preview();
+  fireEvent.keyDown(panel, { key: "Escape", isComposing: true });
+  fireEvent.keyDown(panel, { key: "Escape", keyCode: 229 });
+  fireEvent.keyDown(panel, { key: "Escape", repeat: true });
+  expect(calls("confirm")).toHaveLength(0);
+  fireEvent.keyDown(panel, { key: "Escape" });
+  await waitFor(() => expect(item("notice")).toHaveTextContent("withdrawn"));
+  expect(calls("confirm")[0].deliveryMode).toBe("revoke");
+  await waitFor(() => expect(item("notice")).toHaveFocus());
+  expect(item("review")).toBeDisabled();
+  expect(absent("confirmed")).toBeNull();
+});
+
+it.each(["source", "target", "provider", "frozen", "lock", "epoch", "window", "generation", "connection"])(
+  "invalidates a live preview immediately on %s changes", async (reason) => {
+    await open();
+    await preview();
+    if (reason === "source") changeTask("T-145", { revision: "2" });
+    if (reason === "target") changeTask("T-147", { activeDispatchId: "replacement" });
+    if (reason === "provider") changeTask("T-147", { agentId: "Claude Code" });
+    if (reason === "frozen") act(() => fleet.setState((s) => ({
+      runs: s.runs.map((r) => ({ ...r, state: "frozen" as const })),
+    })));
+    if (reason === "lock") act(() => vault.setState({ state: "locked" }));
+    if (reason === "epoch") act(() => vault.setState({ securityEpoch: 2 }));
+    if (reason === "window") act(() => fleet.setState({ windowLabel: "detached" }));
+    if (reason === "generation") act(() => fleet.setState({ generation: "replacement" }));
+    if (reason === "connection") act(() => fleet.setState({ connected: false }));
+    expect(absent("approve")).toBeNull();
+    expect(absent("preview")).toBeNull();
+    expect(calls("confirm")).toEqual([]);
+  });
+
+it("refuses a click after the deadline even when the timer has not fired", async () => {
+  await open();
+  await preview();
+  const now = Date.now();
+  vi.spyOn(Date, "now").mockReturnValue(now + 121_000);
+  press("approve");
+  expect(item("notice")).toHaveTextContent("expired");
+  expect(absent("approve")).toBeNull();
+  expect(calls("confirm")).toHaveLength(0);
+});
+
+it("ignores a response delivered after switching task and never replays the original choice", async () => {
+  await open();
+  choose();
+  let release!: (v: unknown) => void;
+  const deferred = new Promise((resolve) => { release = resolve; });
+  let result: unknown;
+  invoke.mockImplementation(async (cmd: string, args?: Record<string, unknown>) => {
+    const response = await invokeOrchestration(cmd, args);
+    if ((args?.request as { command?: string })?.command === "handoff.prepare") {
+      result = response;
+      return deferred;
+    }
+    return response;
+  });
+  press("review");
+  await waitFor(() => expect(result).toBeDefined());
+  expect(item("review")).toBeDisabled();
+  fireEvent.click(screen.getByTestId("fleet-task-item-T-143"));
+  await act(async () => { release(result); await deferred; });
+  fireEvent.click(screen.getByTestId("fleet-task-item-T-145"));
+  expect(absent("preview")).toBeNull();
+  expect(item("target")).toHaveValue("");
+  expect(calls("confirm")).toEqual([]);
+});
+
+it("rejects malformed receipts, keeps their text private and checks status without retrying", async () => {
+  await open();
+  await preview();
+  invoke.mockImplementation(async (cmd: string, args?: Record<string, unknown>) => {
+    const response = await invokeOrchestration<OrchestrationResponse>(cmd, args);
+    if ((args?.request as { command?: string })?.command === "handoff.confirm") {
+      return { ...response, result: { ...response.result, deliveryState: "injected", note: "untrusted detail" } };
+    }
+    return response;
+  });
+  press("approve");
+  expect(await screen.findByTestId("fleet-handoff-notice")).toHaveTextContent("Outcome unknown");
+  expect(item("card")).not.toHaveTextContent("untrusted detail");
+  expect(absent("confirmed")).toBeNull();
+  expect(absent("approve")).toBeNull();
+  press("recheck");
+  await screen.findByTestId("fleet-handoff-confirmed");
+  expect(calls("confirm")).toHaveLength(1);
+  expect(absent("injected")).toBeNull();
+});
+
+it("drops the original decision when a newer review replaces it", async () => {
+  await open();
+  await preview();
+  changeTask("T-145", { handoff: {
+    handoffId: "ho-" + "f".repeat(32), recipient: "T-147", fields: ["operation"],
+    deliveryState: "awaiting_confirmation",
+  } });
+  expect(absent("approve")).toBeNull();
+  expect(item("notice")).toHaveTextContent("changed");
+  expect(calls("confirm")).toEqual([]);
+});
+
+it("keeps status available if the durable queue is observed before the command response", async () => {
+  await open();
+  await preview();
+  let release!: (value: unknown) => void;
+  const delayed = new Promise((resolve) => { release = resolve; });
+  let receipt: unknown;
+  invoke.mockImplementation(async (cmd: string, args?: Record<string, unknown>) => {
+    const result = await invokeOrchestration(cmd, args);
+    if ((args?.request as { command?: string })?.command === "handoff.confirm") {
+      receipt = result;
+      return delayed;
+    }
+    return result;
+  });
+  press("approve");
+  await waitFor(() => expect(receipt).toBeDefined());
+  await act(async () => { await fleet.getState().refresh(); });
+  expect(item("status")).toBeEnabled();
+  await act(async () => { release(receipt); await delayed; });
+  expect(item("confirmed")).toHaveTextContent("del-");
+  expect(calls("confirm")).toHaveLength(1);
+});
+
+it("shows the selected recipient and values in Chinese and supports explicit withdrawal", async () => {
+  setLocale("zh-CN");
+  await open();
+  const panel = await preview();
+  expect(panel).toHaveTextContent("数据库");
+  expect(panel).toHaveTextContent("等待输入");
+  expect(panel).toHaveTextContent("T-147");
+  press("revoke");
+  await waitFor(() => expect(item("notice")).toHaveTextContent("已撤销预览"));
+  expect(calls("confirm")[0].deliveryMode).toBe("revoke");
+});

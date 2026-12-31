@@ -1,3 +1,4 @@
+import { FleetHandoff } from "./FleetHandoff";
 import { FleetWorktreeRecovery } from "./FleetWorktreeRecovery";
 import { useWorktreeInput } from "./FleetWorktreeInput";
 import { useAcpDocument } from "./FleetAcpDocument";
@@ -58,11 +59,9 @@ interface FleetTaskDetailProps {
   approvals: OrchestrationApproval[];
   question: OrchestrationQuestion | undefined;
   annotations: DiffAnnotation[];
-  handoffConfirmed: boolean;
   reconciled: boolean;
   onDecideApproval: (approval: OrchestrationApproval, decision: "allow" | "deny") => Promise<boolean>;
   onAnswerQuestion: (question: OrchestrationQuestion, body: string) => Promise<boolean>;
-  onConfirmHandoff: (taskId: string) => void;
   onReconcileUnknown: (taskId: string, confirmed: boolean) => Promise<void>;
   onStopTask: (taskId: string) => Promise<void>;
   onRetryTask: (taskId: string) => Promise<void>;
@@ -76,11 +75,9 @@ export function FleetTaskDetail({
   approvals,
   question,
   annotations,
-  handoffConfirmed,
   reconciled,
   onDecideApproval,
   onAnswerQuestion,
-  onConfirmHandoff,
   onReconcileUnknown,
   onStopTask,
   onRetryTask,
@@ -614,46 +611,7 @@ export function FleetTaskDetail({
         </section>
       )}
 
-      {(task.uiKind === "handoff" || Boolean(task.handoff?.recipient) || handoffConfirmed) && (
-        <section
-          data-testid="fleet-handoff-card"
-          className="rounded border border-[var(--taomni-protocol-violet)] bg-[var(--taomni-panel-bg)] p-3.5 space-y-2"
-        >
-          <div className="text-xs font-semibold text-[var(--taomni-protocol-violet)]">{t("orchestration.handoffTitle")}</div>
-          <p className="text-xs text-[var(--taomni-text-muted)]">{t("orchestration.handoffPrivacyNote")}</p>
-          {task.handoff && <dl className="space-y-1 text-xs">
-            <dt>{t("orchestration.handoffTarget")}</dt><dd>{task.handoff.recipient}</dd>
-            <dt>{t("orchestration.handoffData")}</dt><dd>{task.handoff.fields.join(", ")}</dd>
-          </dl>}
-          {task.handoff?.deliveryState === "injected" ? (
-            <div data-testid="fleet-handoff-injected" className="text-xs font-medium text-[var(--taomni-success-text)]">
-              {t("orchestration.handoffInjected")}
-            </div>
-          ) : task.handoff?.deliveryState === "pending" ? (
-            <div className="space-y-1.5">
-              <div data-testid="fleet-handoff-confirmed" className="text-xs font-medium text-[var(--taomni-info-text)]">
-                {t("orchestration.handoffPendingAck")}
-              </div>
-              {task.handoff.deliveryId && (
-                <div className="font-mono text-[var(--taomni-text-muted)]">{task.handoff.deliveryId}</div>
-              )}
-            </div>
-          ) : handoffConfirmed ? (
-            <div data-testid="fleet-handoff-confirmed" className="text-xs font-medium text-[var(--taomni-success-text)]">
-              {t("orchestration.handoffConfirmed")}
-            </div>
-          ) : (
-            <Button
-              variant="primary"
-              data-testid="fleet-handoff-approve"
-              disabled={readOnly || !task.handoff?.recipient || !task.handoff.fields.length}
-              onClick={() => { if (canMutateCurrentRun()) onConfirmHandoff(task.id); }}
-            >
-              {t("orchestration.handoffApprove")}
-            </Button>
-          )}
-        </section>
-      )}
+      <FleetHandoff source={task} />
 
       {(task.uiKind === "unknown" || task.failureReason === "EFFECT_UNKNOWN" || reconciled) && (
         <section

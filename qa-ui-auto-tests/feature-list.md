@@ -18473,6 +18473,58 @@ controls:
 - id: fleet-filter-running
   selector: '[data-testid="fleet-filter-running"]'
   kind: interactive
+- id: fleet-handoff-open
+  selector: '[data-testid="fleet-handoff-open"]'
+  kind: interactive
+  optional: true
+- id: fleet-handoff-target
+  selector: '[data-testid="fleet-handoff-target"]'
+  kind: interactive
+  optional: true
+- id: fleet-handoff-purpose
+  selector: '[data-testid="fleet-handoff-purpose"]'
+  kind: interactive
+  optional: true
+- id: fleet-handoff-review
+  selector: '[data-testid="fleet-handoff-review"]'
+  kind: interactive
+  optional: true
+- id: fleet-handoff-revoke
+  selector: '[data-testid="fleet-handoff-revoke"]'
+  kind: interactive
+  optional: true
+- id: fleet-handoff-status
+  selector: '[data-testid="fleet-handoff-status"]'
+  kind: interactive
+  optional: true
+- id: fleet-handoff-recheck
+  selector: '[data-testid="fleet-handoff-recheck"]'
+  kind: interactive
+  optional: true
+- id: fleet-handoff-field-operation
+  selector: '[data-testid="fleet-handoff-field-operation"]'
+  kind: interactive
+  optional: true
+- id: fleet-handoff-field-durationBucket
+  selector: '[data-testid="fleet-handoff-field-durationBucket"]'
+  kind: interactive
+  optional: true
+- id: fleet-handoff-field-errorCategory
+  selector: '[data-testid="fleet-handoff-field-errorCategory"]'
+  kind: interactive
+  optional: true
+- id: fleet-handoff-field-taskState
+  selector: '[data-testid="fleet-handoff-field-taskState"]'
+  kind: interactive
+  optional: true
+- id: fleet-handoff-preview
+  selector: '[data-testid="fleet-handoff-preview"]'
+  kind: display
+  optional: true
+- id: fleet-handoff-notice
+  selector: '[data-testid="fleet-handoff-notice"]'
+  kind: display
+  optional: true
 - id: fleet-handoff-approve
   selector: '[data-testid="fleet-handoff-approve"]'
   kind: interactive
@@ -24966,6 +25018,8 @@ R217–R220 `TC-AGENT-013`、`TC-AGENT-036` 分别登记私有快照替换、中
 R190–R193 `TC-AGENT-013` 关联实际驻留续租和更换登录的配套 CLI 用例。`TC-AGENT-050`、`TC-AGENT-051`、`TC-AGENT-061` 分别要求独立核对双受众、原审批期限和终端撤权。
 
 R815 的 TC-AGENT-035 R12 要求暂停归档来源的计划后首次读取即显示原限额、已付、预留与未知金额。
+
+R1176–R1180 的 TC-AGENT-266 覆盖普通任务首次选择本次运行的独立接收任务和用途，逐字段核对、键盘撤销与确认后等待接收者。TC-AGENT-010 与 TC-AGENT-031 保留换任务和无权代签回归。真实投递、锁定、进程重连和回执需单独取证。
 
 R1171–R1175 的 TC-AGENT-265 复核 Linux CLI 执行限制、权限与对象变化提示，不可用路径不可复制或安装，仍可独立移除已核实归属的旧快捷命令。实际挂载和权限另验。
 

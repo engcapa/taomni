@@ -505,13 +505,7 @@ fn r4_04_handoff_ack_requires_real_recipient_consumption_delivery_id_and_generat
         &h,
         "r404-prep",
         "handoff.prepare",
-        json!({
-            "sourceTaskId": src_task,
-            "sourceRevision": 1,
-            "targetThread": dst_task,
-            "budgetBytes": 4096,
-            "items": [{ "itemId": "diag-1", "kind": "summary", "label": "internal", "content": "sanitized findings", "priority": 10 }]
-        }),
+        crate::orchestration::handoff_rt::review::from_service(&svc, &run_id, &src_task, &dst_task),
     );
     assert!(prep.ok, "{prep:?}");
     let pv = prep.result.unwrap();

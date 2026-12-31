@@ -48,13 +48,7 @@ fn confirm_handoff(
         h,
         &format!("p-{tag}"),
         "handoff.prepare",
-        json!({
-            "sourceTaskId": src_tid,
-            "sourceRevision": 1,
-            "targetThread": dst_tid,
-            "budgetBytes": 4096,
-            "items": [{ "itemId": format!("ctx-{tag}"), "kind": "summary", "label": "internal", "content": format!("{tag} ctx"), "priority": 10 }]
-        }),
+        crate::orchestration::handoff_rt::review::from_service(svc, run_id, src_tid, dst_tid),
     )
     .result
     .unwrap();

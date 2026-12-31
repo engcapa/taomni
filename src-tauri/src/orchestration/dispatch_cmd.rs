@@ -38,6 +38,16 @@ pub(super) fn dispatch_command(
     host: &DispatchHostContext,
 ) -> Result<(u64, Value, Option<&'static str>), OrchestrationError> {
     let mutating = !is_read_only_command(&req.command);
+    if matches!(req.command.as_str(), "handoff.prepare" | "handoff.confirm")
+        && principal
+            != &AuthenticatedPrincipal::desktop_human("main", principal.authenticated_at_ms)
+    {
+        return Err(OrchestrationError::new(
+            ErrorCode::Unauthorized,
+            false,
+            "orch.error.roleDenied",
+        ));
+    }
     // R3-06: Vault lock blocks mutating creation/approval/execution commands with zero side effects,
     // while still permitting read-only queries and emergency safety stops/revocations.
     if host.vault_locked && requires_unlocked_vault(&req.command) {
@@ -76,6 +86,15 @@ pub(super) fn dispatch_command(
                     ErrorCode::Conflict,
                     false,
                     "orch.error.retentionReviewRequired",
+                ));
+            }
+            // The former review may be expired, replaced, rejected or belong
+            // to a different Vault epoch. Never replay a preview as current.
+            IdempotencyCheck::Cached(_) if req.command == "handoff.prepare" => {
+                return Err(OrchestrationError::new(
+                    ErrorCode::PreviewStale,
+                    false,
+                    "orch.error.previewStale",
                 ));
             }
             IdempotencyCheck::Cached(_) if req.command == "usage.billing_import" => {
@@ -733,6 +752,11 @@ pub(super) fn dispatch_command(
 /// R4-02: Never persist raw secrets (e.g., External MCP bearer tokens) into `idempotency_keys.receipt_json`.
 /// First issuance returns the token once in memory; idempotent retries return non-sensitive metadata only.
 fn sanitize_receipt_for_idempotency(command: &str, receipt: &Value) -> Value {
+    if command == "handoff.prepare" {
+        // Cache only the fact that this request ID was consumed. The preview
+        // and its confirmation material stay out of this second durable copy.
+        return json!({"reviewRequired":true});
+    }
     let mut stored = receipt.clone();
     if let Some(obj) = stored.as_object_mut() {
         let had_secret = command == "mcp.grant_create"

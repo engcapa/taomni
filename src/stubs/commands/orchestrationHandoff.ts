@@ -1,0 +1,71 @@
+// Browser-only owner rehearsal. No consumer exists here, so an acknowledgment
+// must never be synthesized even when a pending delivery ID is known.
+import {
+  handoffDecision, handoffSelection, type HandoffCode, type HandoffField, type HandoffItem,
+  type HandoffPreview, type HandoffPurpose,
+} from "../../lib/orchestration/taskHandoff";
+import type { OrchestrationResponse } from "../../lib/orchestration/ipc";
+import type { StubState } from "./orchestrationSeed";
+
+export type StubHandoff = {
+  preview: HandoffPreview;
+  deliveryState: "awaiting_confirmation" | "pending" | "rejected";
+};
+
+function matches(input: Record<string, unknown>, expected: Record<string, unknown>) {
+  return Object.keys(input).length === Object.keys(expected).length &&
+    Object.entries(expected).every(([name, item]) => JSON.stringify(item) === JSON.stringify(input[name]));
+}
+
+export function handoffFixture(s: StubState, cmd: string, params: Record<string, unknown>, requestId: string):
+  OrchestrationResponse<unknown> {
+  const fail = { ok: false, requestId, error: { code: "PREVIEW_STALE", retryable: false, messageKey: "orch.error.previewStale" } };
+  const success = (result: unknown) => ({ ok: true, requestId, seq: String(s.seq), result });
+  const token = s.seq.toString(16).padStart(32, "0");
+  const target = s.tasks.find((task) => task.id === params.targetThread);
+  if (!target || !s.runs.some((run) => run.id === params.runId && run.state === "active")) return fail;
+  if (cmd === "handoff.prepare") {
+    const source = s.tasks.find((task) => task.id === params.sourceTaskId);
+    if (!source || !Array.isArray(params.fields)) return fail;
+    const selection = handoffSelection(source, target, params.purpose as HandoffPurpose, params.fields as HandoffField[]);
+    if (!selection || !matches(params, selection)) return fail;
+    const examples: Record<HandoffField, HandoffCode> = {
+      operation: source.id === "T-145" ? "database" : "other",
+      errorCategory: source.failureReason ? "uncertain" : "noneRecorded",
+      durationBucket: "oneToTenMinutes",
+      taskState: source.state,
+    };
+    const selectedItems: HandoffItem[] = selection.fields.map((itemId) => ({
+      itemId, kind: "task_fact", content: examples[itemId], label: "internal", priority: 1,
+    }));
+    const preview: HandoffPreview = {
+      handoffId: "ho-" + token, selection, targetThread: target.id, targetAgent: target.agentId,
+      sourceRevision: Number(source.revision), sourceTaskId: source.id, previewHash: token.repeat(2),
+      budgetBytes: 256, totalBytes: selectedItems.reduce((sum, row) => sum + row.content.length, 0),
+      omittedRanges: [], selectedItems, deliveryState: "awaiting_confirmation", expiresAtMs: Date.now() + 120_000,
+    };
+    for (const prior of s.handoffs) {
+      if (prior.preview.sourceTaskId === source.id && prior.deliveryState === "awaiting_confirmation") {
+        prior.deliveryState = "rejected";
+      }
+    }
+    s.handoffs.push({ preview: structuredClone(preview), deliveryState: "awaiting_confirmation" });
+    source.handoff = { recipient: target.id, fields: selection.fields, deliveryState: preview.deliveryState,
+      handoffId: preview.handoffId, sourceTaskId: source.id };
+    return success(preview);
+  }
+  if (cmd !== "handoff.confirm" || (params.deliveryMode !== "native" && params.deliveryMode !== "revoke")) return fail;
+  const entry = s.handoffs.find((item) => item.preview.handoffId === params.handoffId);
+  if (!entry || entry.deliveryState !== "awaiting_confirmation") return fail;
+  const { preview } = entry;
+  const source = s.tasks.find((task) => task.id === preview.sourceTaskId);
+  if (!source?.handoff || source.handoff.handoffId !== preview.handoffId || preview.expiresAtMs <= Date.now() ||
+    !matches(params, handoffDecision(preview, params.deliveryMode)) || target.agentId !== preview.targetAgent) return fail;
+  const selection = handoffSelection(source, target, preview.selection.purpose, preview.selection.fields);
+  if (!selection || !matches(selection, preview.selection)) return fail;
+  const deliveryState = params.deliveryMode === "native" ? "pending" : "rejected";
+  const deliveryId = deliveryState === "pending" ? "del-" + token : "";
+  entry.deliveryState = deliveryState;
+  source.handoff = { ...source.handoff, deliveryId, deliveryState };
+  return success({ handoffId: preview.handoffId, deliveryId, deliveryState });
+}

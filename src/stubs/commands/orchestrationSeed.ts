@@ -5,13 +5,7 @@ import type {
   OrchestrationTask,
 } from "../../lib/orchestration/ipc";
 
-interface StubHandoff {
-  handoffId: string;
-  sourceTaskId: string;
-  targetThread: string;
-  previewHash: string;
-  deliveryState: "awaiting_confirmation" | "pending" | "injected";
-}
+import type { StubHandoff } from "./orchestrationHandoff";
 
 export interface StubState {
   fixtureApplied?: string;
@@ -113,7 +107,8 @@ export function createSeedState(): StubState {
       },
       {
         id: "T-145",
-        handoff: { recipient: "Codex · checkout", fields: ["operation", "durationBucket", "errorCategory"] },
+        handoffSource: true,
+        requestedScope: ["db.describe_table"],
         runId: "run-checkout-2",
         title: "Verify sanitized diagnostic handoff summary",
         agentId: "Local Analyzer",
@@ -130,6 +125,7 @@ export function createSeedState(): StubState {
       },
       {
         id: "T-146",
+        handoffSource: true,
         usage: { input: 27300, cached: 12000, cacheWrite: 3800, output: 4800, nanoUsd: "640000000", observedAtMs: now },
         runId: "run-checkout-2",
         title: "Reconcile external release outcome",
@@ -145,6 +141,22 @@ export function createSeedState(): StubState {
         updatedAtMs: now - 480_000,
         uiKind: "unknown",
         summary: "Connection dropped after release request was dispatched. Old grant revoked; process exit and remote result need verification.",
+      },
+      {
+        id: "T-147",
+        runId: "run-checkout-2",
+        title: "Review checkout changes",
+        agentId: "Codex",
+        branch: "task/checkout-review",
+        state: "ready",
+        handoffTarget: true,
+        requestedScope: ["worktree:read"],
+        attemptCount: 0,
+        retryFailureStreak: 0,
+        revision: "1",
+        createdAtMs: now - 540_000,
+        updatedAtMs: now - 540_000,
+        uiKind: "work",
       },
     ],
     approvals: [

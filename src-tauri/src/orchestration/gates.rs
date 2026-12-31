@@ -565,7 +565,9 @@ impl OrchestrationStore {
     }
 
     pub fn list_tasks_json(&self, run_id: Option<&str>) -> Result<Value, OrchestrationError> {
-        let sql = "SELECT t.id, t.run_id, t.parent_task_id, t.title, t.agent_id, t.branch, t.state, t.active_dispatch_id,
+        let recipient = super::handoff_rt::review::RECIPIENT;
+        let source = super::handoff_rt::review::SOURCE;
+        let sql = format!("SELECT t.id, t.run_id, t.parent_task_id, t.title, t.agent_id, t.branch, t.state, t.active_dispatch_id,
              t.attempt_count, t.retry_failure_streak,
              CASE WHEN json_type(t.spec_json,'$.cancelledBy') IS NOT NULL OR
                        (t.state='cancelled' AND COALESCE(json_extract(t.spec_json,'$.planOnly'),0)=1
@@ -589,10 +591,9 @@ impl OrchestrationStore {
                  'recipient', h.target_thread,
                  'deliveryId', h.delivery_id,
                  'deliveryState', h.delivery_state,
-                 'previewHash', json_extract(h.allowed_item_ids_json, '$.previewHash'),
                  'fields', json(COALESCE((SELECT json_group_array(json_extract(value, '$.itemId')) FROM json_each(json_extract(h.allowed_item_ids_json, '$.selectedItems'))), '[]')),
                  'omittedCount', COALESCE(json_array_length(h.omitted_ranges_json), 0)
-              ) FROM handoffs h WHERE h.source_task_id = t.id ORDER BY h.updated_at DESC LIMIT 1),
+              ) FROM handoffs h WHERE h.source_task_id = t.id ORDER BY h.updated_at DESC, h.rowid DESC LIMIT 1),
              (SELECT race_id FROM races WHERE race_id=json_extract(t.spec_json,'$.raceId')
                  AND run_id=t.run_id AND winner_task_id IS NULL),
              CASE WHEN d.slot_held=1 AND d.state='active' AND EXISTS(
@@ -600,12 +601,14 @@ impl OrchestrationStore {
                     AND s.foreground_state='waiting_background' AND s.liveness='live'
              ) THEN (SELECT projection_json FROM events WHERE entity_id=d.id
                     AND generation=?2 AND revision=d.epoch AND event_type='dispatch.acp_background'
-                    ORDER BY seq DESC LIMIT 1) END
+                    ORDER BY seq DESC LIMIT 1) END,
+             CASE WHEN ({recipient}) THEN 1 ELSE 0 END,
+             CASE WHEN ({source}) THEN 1 ELSE 0 END
              FROM tasks t LEFT JOIN dispatches d ON d.id=t.active_dispatch_id
-             WHERE ?1 IS NULL OR t.run_id = ?1 ORDER BY t.created_at DESC, t.rowid";
+             WHERE ?1 IS NULL OR t.run_id = ?1 ORDER BY t.created_at DESC, t.rowid");
         let mut stmt = self
             .conn
-            .prepare(sql)
+            .prepare(&sql)
             .map_err(|e| store_err("list tasks prepare failed", e))?;
         let map_row = |r: &rusqlite::Row<'_>| -> rusqlite::Result<Value> {
             let rev: i64 = r.get(12)?;
@@ -631,6 +634,8 @@ impl OrchestrationStore {
                 "baseCommit": r.get::<_, Option<String>>(21)?,
                 "planOnly": plan_only != 0,
                 "handoff": handoff,
+                "handoffTarget": r.get::<_,bool>(26)?,
+                "handoffSource": r.get::<_,bool>(27)?,
                 "openRaceId": r.get::<_,Option<String>>(24)?,
                 "acpBackground":r.get::<_,Option<String>>(25)?.and_then(|raw|
                     serde_json::from_str::<super::adapters::AcpActivity>(&raw).ok()),

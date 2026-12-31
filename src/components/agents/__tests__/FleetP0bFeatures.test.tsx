@@ -18,6 +18,18 @@ vi.mock("@tauri-apps/api/event", () => ({
   }),
 }));
 
+async function reviewAndConfirm() {
+  fireEvent.change(await screen.findByTestId("fleet-handoff-target"), { target: { value: "T-147" } });
+  fireEvent.change(screen.getByTestId("fleet-handoff-purpose"), { target: { value: "diagnose" } });
+  for (const key of ["operation", "durationBucket", "errorCategory"]) {
+    fireEvent.click(screen.getByTestId("fleet-handoff-field-" + key));
+  }
+  fireEvent.click(screen.getByTestId("fleet-handoff-review"));
+  expect(await screen.findByTestId("fleet-handoff-preview")).toHaveTextContent("Codex · T-147");
+  expect(requests("handoff.confirm")).toHaveLength(0);
+  fireEvent.click(screen.getByTestId("fleet-handoff-approve"));
+}
+
 function requests(command: string) {
   return invoke.mock.calls.flatMap(([cmd, args]) => {
     const request = args?.request as Request | undefined;
@@ -245,16 +257,20 @@ describe("Fleet P0b approval transfer, real diff review, usage ledger, and event
     render(<AgentsPlatformView />);
     await screen.findByTestId("fleet-task-item-T-145");
     fireEvent.click(screen.getByTestId("fleet-task-item-T-145"));
-    await screen.findByTestId("fleet-handoff-approve");
-    fireEvent.click(screen.getByTestId("fleet-handoff-approve"));
+    await reviewAndConfirm();
     await screen.findByTestId("fleet-handoff-confirmed");
     expect(requests("handoff.prepare")).toHaveLength(1);
+    expect(requests("handoff.prepare")[0]).toEqual({
+      sourceTaskId: "T-145", sourceRevision: "1", runId: "run-checkout-2",
+      targetThread: "T-147", targetRevision: "1", targetDispatch: "new", purpose: "diagnose",
+      fields: ["operation", "durationBucket", "errorCategory"],
+    });
     const confirmCalls = requests("handoff.confirm");
     expect(confirmCalls).toHaveLength(1);
     expect(confirmCalls[0]).toEqual(expect.objectContaining({
-      handoffId: expect.stringMatching(/^ho-stub-/),
-      targetThread: "Codex · checkout",
-      previewHash: expect.stringMatching(/^sha256-stub-/),
+      handoffId: expect.stringMatching(/^ho-[0-9a-f]{32}$/),
+      targetThread: "T-147",
+      previewHash: expect.stringMatching(/^[a-f0-9]{64}$/),
       runId: "run-checkout-2",
       deliveryMode: "native",
     }));
@@ -316,7 +332,7 @@ describe("Fleet P0b approval transfer, real diff review, usage ledger, and event
     );
   });
 
-  it("R3-01 & R3-13 & R3-15 & P3: approves/cancels planOnly preview, acknowledges pending handoff, toggles independent P3 switches, and completes desktop mobile verification", async () => {
+  it("R3-01 & R3-13 & R3-15 & P3: approves/cancels planOnly preview, checks pending handoff without self-acknowledgment, toggles independent P3 switches, and completes desktop mobile verification", async () => {
     const snap = await snapshot();
     snap.capabilities = ["run.plan", "run.approve", "p3.controls"];
     snap.tasks[0].planOnly = true;
@@ -361,8 +377,7 @@ describe("Fleet P0b approval transfer, real diff review, usage ledger, and event
 
     // R3-13 & R4-04: Handoff confirm -> enters pending state and NEVER exposes source-side ack button!
     fireEvent.click(screen.getByTestId("fleet-task-item-T-145"));
-    await screen.findByTestId("fleet-handoff-approve");
-    fireEvent.click(screen.getByTestId("fleet-handoff-approve"));
+    await reviewAndConfirm();
     await screen.findByTestId("fleet-handoff-confirmed");
     expect(screen.queryByTestId("fleet-handoff-ack")).toBeNull();
     expect(requests("handoff.ack")).toHaveLength(0);

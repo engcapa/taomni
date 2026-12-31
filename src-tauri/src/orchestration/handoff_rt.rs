@@ -22,6 +22,9 @@ use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 use uuid::Uuid;
 
+#[path = "handoff_review.rs"]
+pub(super) mod review;
+
 const INJECTION_MARKERS: &[&str] = &[
     "ignore previous instructions",
     "disregard prior instructions",
@@ -53,12 +56,15 @@ fn contains_prompt_injection(text: &str) -> bool {
 }
 
 fn compute_handoff_hash(
+    id: &str,
     source_task_id: &str,
     source_revision: u64,
     target_thread: &str,
     items: &[HandoffItem],
+    review: Option<&Value>,
 ) -> String {
     let canonical = json!({
+        "domain":"taomni.handoff.review.v2","handoffId":id,"review":review,
         "sourceTaskId": source_task_id,
         "sourceRevision": source_revision,
         "targetThread": target_thread,
@@ -69,7 +75,7 @@ fn compute_handoff_hash(
 
 impl OrchestrationStore {
     /// Prepare, scrub, budget-pack, and freeze a cross-domain/portable handoff in SQLite `handoffs`.
-    pub fn prepare_stored_handoff(
+    fn prepare_stored_handoff(
         &mut self,
         source_task_id: &str,
         source_revision: u64,
@@ -79,6 +85,7 @@ impl OrchestrationStore {
         budget_bytes: usize,
         filter: &EphemeralSecretFilter,
         now: i64,
+        review: Option<&Value>,
     ) -> Result<StoredHandoffPreview, OrchestrationError> {
         let mut scrubbed = Vec::with_capacity(raw_items.len());
         let mut extra_omitted = Vec::new();
@@ -114,16 +121,25 @@ impl OrchestrationStore {
         prepared.omitted_ranges.extend(extra_omitted);
 
         let preview_hash = compute_handoff_hash(
+            &handoff_id,
             source_task_id,
             source_revision,
             target_thread,
             &prepared.selected_items,
+            review,
         );
         let payload_json = serde_json::to_string(&json!({
             "previewHash": preview_hash,
+            "review":review,
             "selectedItems": prepared.selected_items
         }))
-        .unwrap_or_else(|_| "{}".into());
+        .map_err(|_| {
+            OrchestrationError::new(
+                ErrorCode::InvalidInput,
+                false,
+                "orch.error.handoffInvalidState",
+            )
+        })?;
         let omitted_json =
             serde_json::to_string(&prepared.omitted_ranges).unwrap_or_else(|_| "[]".into());
 
@@ -146,8 +162,8 @@ impl OrchestrationStore {
             )
             .map_err(|e| store_err("insert handoff", e))?;
 
-        let _ = self.append_event(
-            None,
+        self.append_event(
+            review.and_then(|v| v["selection"]["runId"].as_str()),
             &handoff_id,
             1,
             "handoff.prepared",
@@ -155,11 +171,11 @@ impl OrchestrationStore {
                 "handoffId": handoff_id,
                 "sourceTaskId": source_task_id,
                 "targetThread": target_thread,
-                "previewHash": preview_hash,
                 "omittedCount": prepared.omitted_ranges.len()
             }),
             now,
-        );
+        )
+        .map_err(|e| store_msg_err(&e))?;
 
         Ok(StoredHandoffPreview {
             handoff_id,
@@ -222,16 +238,17 @@ impl OrchestrationStore {
     /// Confirm and deliver a frozen handoff once after human verification (TASK-18, 20c).
     /// Delivers ONLY the sanitized selected items to an independent target mailbox; never copies
     /// source history or credentials.
-    pub fn confirm_and_deliver_handoff(
+    fn confirm_and_deliver_handoff(
         &mut self,
         principal_role: PrincipalRole,
         subject: &str,
         handoff_id: &str,
         expected_target_thread: &str,
         expected_preview_hash: &str,
-        delivery_mode: &str, // "native" | "inline"
+        delivery_mode: &str,
         run_id: &str,
         now: i64,
+        owner: review::Owner<'_>,
     ) -> Result<(String, String, u64), OrchestrationError> {
         if principal_role != PrincipalRole::Human {
             return Err(OrchestrationError::new(
@@ -240,17 +257,18 @@ impl OrchestrationStore {
                 "orch.error.humanRequired",
             ));
         }
-        let row: Option<(String, i64, String, String, String)> = self
+        let row: Option<(String, i64, String, String, String,i64)> = self
             .conn
             .query_row(
-                "SELECT source_task_id, source_revision, target_thread, allowed_item_ids_json, delivery_state
+                "SELECT source_task_id, source_revision, target_thread, allowed_item_ids_json, delivery_state,created_at
                  FROM handoffs WHERE id = ?1",
                 [handoff_id],
-                |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?)),
+                |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?,r.get(5)?)),
             )
             .optional()
             .map_err(|e| store_err("lookup handoff", e))?;
-        let Some((source_task_id, _rev, target_thread, payload_raw, state_str)) = row else {
+        let Some((source_task_id, revision, target_thread, payload_raw, state_str, created)) = row
+        else {
             return Err(OrchestrationError::new(
                 ErrorCode::NotFound,
                 false,
@@ -300,11 +318,41 @@ impl OrchestrationStore {
 
         // R3-13: Native delivery transitions to `pending` upon mailbox enqueue and ONLY becomes
         // `injected` once the recipient confirms consumption via `acknowledge_handoff_delivery`!
-        let next_state = if delivery_mode == "inline" {
-            "inline"
-        } else {
-            "pending"
-        };
+        review::recheck(
+            self,
+            owner,
+            subject,
+            run_id,
+            handoff_id,
+            &source_task_id,
+            revision,
+            &target_thread,
+            &payload,
+            created,
+            now,
+        )?;
+        if delivery_mode == "revoke" {
+            self.revoke_handoff(handoff_id, now)?;
+            let seq = self
+                .append_event(
+                    Some(run_id),
+                    handoff_id,
+                    2,
+                    "handoff.rejected",
+                    &json!({"handoffId":handoff_id,"sourceTaskId":source_task_id}),
+                    now,
+                )
+                .map_err(|e| store_msg_err(&e))?;
+            return Ok(("rejected".into(), String::new(), seq));
+        }
+        if delivery_mode != "native" {
+            return Err(OrchestrationError::new(
+                ErrorCode::Unauthorized,
+                false,
+                "orch.error.roleDenied",
+            ));
+        }
+        let next_state = "pending";
         let updated = self
             .conn
             .execute(
@@ -326,6 +374,8 @@ impl OrchestrationStore {
             "sourceTaskId": source_task_id,
             "deliveryMode": delivery_mode,
             "deliveryState": next_state,
+            "purpose":payload["review"]["selection"]["purpose"],
+            "untrustedData":true,
             "items": payload["selectedItems"]
         });
         let (msg_id, delivery_ids, _) = self.send_mail(
@@ -340,7 +390,14 @@ impl OrchestrationStore {
             },
             now,
         )?;
-        let bound_delivery_id = delivery_ids.first().cloned().unwrap_or_default();
+        let [bound_delivery_id] = delivery_ids.as_slice() else {
+            return Err(OrchestrationError::new(
+                ErrorCode::Conflict,
+                false,
+                "orch.error.handoffInvalidState",
+            ));
+        };
+        let bound_delivery_id = bound_delivery_id.clone();
         self.conn
             .execute(
                 "UPDATE handoffs SET run_id = ?2, delivery_id = ?3, updated_at = ?4 WHERE id = ?1",

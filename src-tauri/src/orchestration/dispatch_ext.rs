@@ -9,10 +9,7 @@ use super::contract::{
 };
 use super::db_qualification::engine_ro_policies;
 use super::dispatch_cmd::{DispatchHostContext, parse_params, req_str};
-use super::executor::EphemeralSecretFilter;
 use super::github_pr::{guard_pr_action, preview_manual_pr_plan};
-use super::handoff::HandoffItem;
-use super::policy::SensitivityLabel;
 use super::store::OrchestrationStore;
 use serde_json::{Value, json};
 use std::path::Path;
@@ -26,73 +23,8 @@ pub(super) fn dispatch_extended_command(
 ) -> Result<(u64, Value, Option<&'static str>, String), OrchestrationError> {
     match req.command.as_str() {
         "handover.decide" => store.decide_mobile_handover(principal, &req.params, now),
-        "handoff.prepare" => {
-            let source_task_id = req_str(&req.params, "sourceTaskId")?;
-            let source_revision = req
-                .params
-                .get("sourceRevision")
-                .and_then(Value::as_u64)
-                .unwrap_or(1);
-            let target_thread = req_str(&req.params, "targetThread")?;
-            let budget_bytes = req
-                .params
-                .get("budgetBytes")
-                .and_then(Value::as_u64)
-                .unwrap_or(16_384) as usize;
-            let items: Vec<HandoffItem> = req
-                .params
-                .get("items")
-                .map(parse_params)
-                .transpose()?
-                .unwrap_or_default();
-            let filter = EphemeralSecretFilter::new(1, vec![]);
-            let preview = store.prepare_stored_handoff(
-                &source_task_id,
-                source_revision,
-                &target_thread,
-                &items,
-                SensitivityLabel::Internal,
-                budget_bytes,
-                &filter,
-                now,
-            )?;
-            let seq = store.watermark_seq().unwrap_or(0);
-            let hid = preview.handoff_id.clone();
-            Ok((
-                seq,
-                serde_json::to_value(preview).unwrap_or(Value::Null),
-                Some("confirm_handoff"),
-                hid,
-            ))
-        }
-        "handoff.confirm" => {
-            // CR-13: Always require full prepared handoff verification (handoffId + targetThread
-            // + previewHash + runId); never allow unverified `{ taskId }` bypass!
-            let handoff_id = req_str(&req.params, "handoffId")?;
-            let target = req_str(&req.params, "targetThread")?;
-            let preview_hash = req_str(&req.params, "previewHash")?;
-            let run_id = req_str(&req.params, "runId")?;
-            let mode = req
-                .params
-                .get("deliveryMode")
-                .and_then(Value::as_str)
-                .unwrap_or("native");
-            let (state, delivery_id, seq) = store.confirm_and_deliver_handoff(
-                principal.role,
-                &principal.subject,
-                &handoff_id,
-                &target,
-                &preview_hash,
-                mode,
-                &run_id,
-                now,
-            )?;
-            Ok((
-                seq,
-                json!({ "handoffId": handoff_id, "deliveryState": state, "deliveryId": delivery_id }),
-                None,
-                handoff_id,
-            ))
+        "handoff.prepare" | "handoff.confirm" => {
+            super::handoff_rt::review::dispatch(store, principal, req, host, now)
         }
         "handoff.ack" => {
             // R4-04: Explicit recipient proof bound to active target principal, Run, thread,

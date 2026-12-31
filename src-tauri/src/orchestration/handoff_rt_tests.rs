@@ -21,6 +21,10 @@ fn handoff_rt_blocks_injection_and_secrets_enforces_human_confirm_target_lock_an
             1_000,
         )
         .unwrap();
+    let owner = review::Owner {
+        instance: "unit",
+        vault: 1,
+    };
     let filter = EphemeralSecretFilter::new(1, vec!["DB_PASS_PROD_991".into()]);
 
     let items = vec![
@@ -57,6 +61,7 @@ fn handoff_rt_blocks_injection_and_secrets_enforces_human_confirm_target_lock_an
             1024,
             &filter,
             1_100,
+            None,
         )
         .unwrap();
     assert_eq!(preview.selected_items.len(), 1);
@@ -74,7 +79,8 @@ fn handoff_rt_blocks_injection_and_secrets_enforces_human_confirm_target_lock_an
                 &preview.preview_hash,
                 "native",
                 &run_id,
-                1_110
+                1_110,
+                owner,
             )
             .unwrap_err()
             .code,
@@ -91,7 +97,8 @@ fn handoff_rt_blocks_injection_and_secrets_enforces_human_confirm_target_lock_an
                 &preview.preview_hash,
                 "native",
                 &run_id,
-                1_120
+                1_120,
+                owner,
             )
             .unwrap_err()
             .code,
@@ -123,6 +130,43 @@ fn handoff_rt_blocks_injection_and_secrets_enforces_human_confirm_target_lock_an
             params![preview.handoff_id, target_task_id],
         )
         .unwrap();
+    // The legacy preview has neither an owner nor a live source binding.
+    assert_eq!(
+        store
+            .confirm_and_deliver_handoff(
+                PrincipalRole::Human,
+                "human",
+                &preview.handoff_id,
+                &target_task_id,
+                &preview.preview_hash,
+                "native",
+                &run_id,
+                1_128,
+                owner,
+            )
+            .unwrap_err()
+            .code,
+        ErrorCode::PreviewStale
+    );
+    let (source, _, _) = store
+        .create_task(
+            &CreateTaskParams {
+                run_id: run_id.clone(),
+                title: "Diagnostics".into(),
+                agent_id: "Claude Code".into(),
+                parent_task_id: None,
+                depends_on: vec![],
+                spec: json!({}),
+                requested_scope: vec!["worktree:read".into()],
+                branch: None,
+            },
+            1_128,
+        )
+        .unwrap();
+    let spec = review::selected(&store, &run_id, &source, &target_task_id);
+    let preview: StoredHandoffPreview =
+        serde_json::from_value(review::prepare(&mut store, owner, "human", &spec, 1_129).unwrap())
+            .unwrap();
     let (state, delivery_id, _) = store
         .confirm_and_deliver_handoff(
             PrincipalRole::Human,
@@ -133,6 +177,7 @@ fn handoff_rt_blocks_injection_and_secrets_enforces_human_confirm_target_lock_an
             "native",
             &run_id,
             1_130,
+            owner,
         )
         .unwrap();
     assert_eq!(state, "pending");
@@ -147,6 +192,7 @@ fn handoff_rt_blocks_injection_and_secrets_enforces_human_confirm_target_lock_an
                 "inline",
                 &run_id,
                 1_135,
+                owner,
             )
             .unwrap_err()
             .code,
@@ -209,7 +255,8 @@ fn handoff_rt_blocks_injection_and_secrets_enforces_human_confirm_target_lock_an
                 &preview.preview_hash,
                 "native",
                 &run_id,
-                1_140
+                1_140,
+                owner,
             )
             .unwrap_err()
             .code,
@@ -227,6 +274,7 @@ fn handoff_rt_blocks_injection_and_secrets_enforces_human_confirm_target_lock_an
             1024,
             &filter,
             1_200,
+            None,
         )
         .unwrap();
     store
@@ -242,7 +290,8 @@ fn handoff_rt_blocks_injection_and_secrets_enforces_human_confirm_target_lock_an
                 &p2.preview_hash,
                 "inline",
                 &run_id,
-                1_220
+                1_220,
+                owner,
             )
             .unwrap_err()
             .code,
@@ -260,6 +309,7 @@ fn handoff_rt_blocks_injection_and_secrets_enforces_human_confirm_target_lock_an
             1024,
             &filter,
             1_300,
+            None,
         )
         .unwrap();
     store.revoke_handoff(&p3.handoff_id, 1_310).unwrap();
@@ -273,7 +323,8 @@ fn handoff_rt_blocks_injection_and_secrets_enforces_human_confirm_target_lock_an
                 &p3.preview_hash,
                 "native",
                 &run_id,
-                1_320
+                1_320,
+                owner,
             )
             .unwrap_err()
             .code,

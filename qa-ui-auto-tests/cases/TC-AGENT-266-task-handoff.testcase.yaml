@@ -1,0 +1,375 @@
+id: TC-AGENT-266
+title: Start an owner-reviewed handoff between two existing tasks
+description: A browser fixture checks the task selector, explicit field choices, purpose, keyboard withdrawal and pending-only
+  result. It cannot attest to SQLite or recipient consumption.
+modes:
+- browser
+covers:
+- F-WS-6
+fixtures:
+- reset_db
+tags:
+- p0
+- agents
+- regression
+timeout_sec: 160
+steps:
+- open: ${cfg.app.base_url}
+- vault_first_run: qa-agent-266
+- wait_for: '[data-testid="welcome-panel"]'
+- click: '[data-testid="home-open-agents"]'
+- wait_for: '[data-testid="fleet-task-item-T-141"]'
+- click: '[data-testid="fleet-task-item-T-146"]'
+- assert_not_visible: '[data-testid="fleet-handoff-card"]'
+- press:
+    selector: '[data-testid="fleet-handoff-open"]'
+    key: Enter
+- wait_for: '[data-testid="fleet-handoff-card"]'
+- assert_disabled: '[data-testid="fleet-handoff-review"]'
+- assert_disabled: '[data-testid="fleet-handoff-field-operation"]'
+- select_option:
+    selector: '[data-testid="fleet-handoff-target"]'
+    value: T-147
+- assert_disabled: '[data-testid="fleet-handoff-field-operation"]'
+- select_option:
+    selector: '[data-testid="fleet-handoff-purpose"]'
+    value: diagnose
+- click: '[data-testid="fleet-handoff-field-errorCategory"]'
+- assert_enabled: '[data-testid="fleet-handoff-review"]'
+- select_option:
+    selector: '[data-testid="fleet-handoff-purpose"]'
+    value: review
+- assert_disabled: '[data-testid="fleet-handoff-review"]'
+- click: '[data-testid="fleet-handoff-field-errorCategory"]'
+- assert_enabled: '[data-testid="fleet-handoff-review"]'
+- click: '[data-testid="fleet-handoff-review"]'
+- wait_for: '[data-testid="fleet-handoff-preview"]'
+- assert_focus_on: '[data-testid="fleet-handoff-preview"]'
+- assert_text:
+    selector: '[data-testid="fleet-handoff-preview"]'
+    contains: Codex · T-147
+- assert_text:
+    selector: '[data-testid="fleet-handoff-preview"]'
+    contains: revision 1
+- assert_not_visible: '[data-testid="fleet-handoff-confirmed"]'
+- assert_text:
+    selector: '[data-testid="fleet-handoff-preview"]'
+    contains: Unverified outcome
+- assert_text:
+    selector: '[data-testid="fleet-handoff-preview"]'
+    contains: Review a change
+- screenshot: tc-agent-266-ordinary.png
+- assert_not_visible: '[data-testid="fleet-handoff-confirmed"]'
+- press:
+    selector: '[data-testid="fleet-handoff-preview"]'
+    key: Escape
+- wait_for: '[data-testid="fleet-handoff-notice"]'
+- assert_text:
+    selector: '[data-testid="fleet-handoff-notice"]'
+    contains: withdrawn
+- assert_focus_on: '[data-testid="fleet-handoff-notice"]'
+- assert_disabled: '[data-testid="fleet-handoff-review"]'
+- assert_not_visible: '[data-testid="fleet-handoff-approve"]'
+- assert_not_visible: '[data-testid="fleet-handoff-confirmed"]'
+- assert_visible: '[data-testid="fleet-unknown-card"]'
+- click: '[data-testid="fleet-task-item-T-145"]'
+- wait_for: '[data-testid="fleet-handoff-card"]'
+- assert_disabled: '[data-testid="fleet-handoff-review"]'
+- select_option:
+    selector: '[data-testid="fleet-handoff-target"]'
+    value: T-147
+- select_option:
+    selector: '[data-testid="fleet-handoff-purpose"]'
+    value: diagnose
+- click: '[data-testid="fleet-handoff-field-taskState"]'
+- click: '[data-testid="fleet-handoff-field-operation"]'
+- assert_enabled: '[data-testid="fleet-handoff-review"]'
+- click: '[data-testid="fleet-handoff-review"]'
+- wait_for: '[data-testid="fleet-handoff-preview"]'
+- assert_focus_on: '[data-testid="fleet-handoff-preview"]'
+- assert_text:
+    selector: '[data-testid="fleet-handoff-preview"]'
+    contains: Codex · T-147
+- assert_text:
+    selector: '[data-testid="fleet-handoff-preview"]'
+    contains: revision 1
+- assert_not_visible: '[data-testid="fleet-handoff-confirmed"]'
+- assert_text:
+    selector: '[data-testid="fleet-handoff-preview"]'
+    contains: database
+- assert_text:
+    selector: '[data-testid="fleet-handoff-preview"]'
+    contains: waiting_input
+- click: '[data-testid="fleet-task-item-T-143"]'
+- assert_not_visible: '[data-testid="fleet-handoff-card"]'
+- click: '[data-testid="fleet-task-item-T-145"]'
+- assert_not_visible: '[data-testid="fleet-handoff-approve"]'
+- select_option:
+    selector: '[data-testid="fleet-handoff-target"]'
+    value: T-147
+- select_option:
+    selector: '[data-testid="fleet-handoff-purpose"]'
+    value: diagnose
+- click: '[data-testid="fleet-handoff-field-durationBucket"]'
+- assert_enabled: '[data-testid="fleet-handoff-review"]'
+- click: '[data-testid="fleet-handoff-review"]'
+- wait_for: '[data-testid="fleet-handoff-preview"]'
+- assert_focus_on: '[data-testid="fleet-handoff-preview"]'
+- assert_text:
+    selector: '[data-testid="fleet-handoff-preview"]'
+    contains: Codex · T-147
+- assert_text:
+    selector: '[data-testid="fleet-handoff-preview"]'
+    contains: revision 1
+- assert_not_visible: '[data-testid="fleet-handoff-confirmed"]'
+- assert_text:
+    selector: '[data-testid="fleet-handoff-preview"]'
+    contains: oneToTenMinutes
+- press:
+    selector: '[data-testid="fleet-handoff-approve"]'
+    key: Enter
+- wait_for: '[data-testid="fleet-handoff-confirmed"]'
+- assert_text:
+    selector: '[data-testid="fleet-handoff-confirmed"]'
+    contains: T-147
+- assert_text:
+    selector: '[data-testid="fleet-handoff-confirmed"]'
+    contains: del-
+- assert_not_visible: '[data-testid="fleet-handoff-approve"]'
+- assert_not_visible: '[data-testid="fleet-handoff-injected"]'
+- click: '[data-testid="fleet-handoff-status"]'
+- assert_text:
+    selector: '[data-testid="fleet-handoff-confirmed"]'
+    contains: awaiting target confirmation
+- assert_not_visible: '[data-testid="fleet-handoff-injected"]'
+- screenshot: tc-agent-266-pending.png
+- assert_no_runtime_errors: null
+verification:
+  review: reviewed
+  requirements:
+  - id: R1
+    requirement: An ordinary task can start a new handoff. The owner chooses the recipient, purpose and exact fields.
+    ui_standard: &id001
+    - UI-BTN-01
+    - UI-BTN-03
+    - UI-SEL-01
+    - UI-CHK-01
+    - UI-CHK-03
+    - UI-CHK-05
+    - UI-KEY-01
+    - UI-FOC-02
+    - UI-A11Y-01
+    - UI-A11Y-02
+    - UI-I18N-01
+    - UI-PAT-06
+    actions:
+    - 1
+    - 2
+    - 4
+    - 6
+    - 8
+    - 12
+    - 14
+    - 15
+    - 17
+    - 19
+    - 21
+    - 29
+    checkpoints:
+    - step: 3
+      expectation: A disposable profile is active.
+    - step: 5
+      expectation: The task feed has loaded.
+    - step: 7
+      expectation: An ordinary task has no previous handoff.
+    - step: 9
+      expectation: The source opens its own selection panel.
+    - step: 10
+      expectation: No choices carry over from another task.
+    - step: 11
+      expectation: Choose a recipient and purpose first.
+    - step: 13
+      expectation: Selecting a target alone gives no approval.
+    - step: 16
+      expectation: One selected category is enough to request a preview.
+    - step: 18
+      expectation: Changing purpose clears the earlier consent.
+    - step: 20
+      expectation: At least one explicitly selected field is required.
+    - step: 22
+      expectation: A separate review opens in the same task.
+    - step: 23
+      expectation: Keyboard focus reaches the values before the decision controls.
+    - step: 24
+      expectation: The receiving worker and task are visible.
+    - step: 25
+      expectation: The preview binds the original revisions.
+    - step: 26
+      expectation: A preview does not enqueue the handoff.
+    - step: 27
+      expectation: Only a fixed error category crosses this boundary.
+    - step: 28
+      expectation: The displayed purpose is the owner's latest choice.
+    - step: 30
+      expectation: Capturing the preview never dispatches a delivery.
+    results:
+    - 3
+    - 5
+    - 7
+    - 9
+    - 10
+    - 11
+    - 13
+    - 16
+    - 18
+    - 20
+    - 22
+    - 23
+    - 24
+    - 25
+    - 26
+    - 27
+    - 28
+    - 30
+  - id: R2
+    requirement: Withdrawal cannot release a worker delivery or settle an unrelated task.
+    ui_standard: *id001
+    actions:
+    - 31
+    - 39
+    - 42
+    - 43
+    - 44
+    - 45
+    - 47
+    - 55
+    - 57
+    checkpoints:
+    - step: 32
+      expectation: Withdrawal has its own acknowledgment.
+    - step: 33
+      expectation: The preview was rejected.
+    - step: 34
+      expectation: Focus returns inside the originating card.
+    - step: 35
+      expectation: Withdrawal clears previous fields.
+    - step: 36
+      expectation: No completed or replaced preview can be reused.
+    - step: 37
+      expectation: Withdrawal has no pending delivery.
+    - step: 38
+      expectation: The uncertain source outcome still requires reconciliation.
+    - step: 40
+      expectation: The diagnostic task is a separate source.
+    - step: 41
+      expectation: The new source inherits no selected fields.
+    - step: 46
+      expectation: At least one explicitly selected field is required.
+    - step: 48
+      expectation: A separate review opens in the same task.
+    - step: 49
+      expectation: Keyboard focus reaches the values before the decision controls.
+    - step: 50
+      expectation: The receiving worker and task are visible.
+    - step: 51
+      expectation: The preview binds the original revisions.
+    - step: 52
+      expectation: A preview does not enqueue the handoff.
+    - step: 53
+      expectation: The preview shows the operation category.
+    - step: 54
+      expectation: The exact public task-state code is visible.
+    - step: 56
+      expectation: Leaving the source unloads its local confirmation.
+    - step: 58
+      expectation: Returning to the source does not restore confirmation credentials.
+    results:
+    - 32
+    - 33
+    - 34
+    - 35
+    - 36
+    - 37
+    - 38
+    - 40
+    - 41
+    - 46
+    - 48
+    - 49
+    - 50
+    - 51
+    - 52
+    - 53
+    - 54
+    - 56
+    - 58
+  - id: R3
+    requirement: An explicit confirmation shows pending delivery only. Refreshing never acknowledges on behalf of the recipient.
+    ui_standard: *id001
+    actions:
+    - 59
+    - 60
+    - 61
+    - 63
+    - 70
+    - 76
+    - 79
+    checkpoints:
+    - step: 62
+      expectation: At least one explicitly selected field is required.
+    - step: 64
+      expectation: A separate review opens in the same task.
+    - step: 65
+      expectation: Keyboard focus reaches the values before the decision controls.
+    - step: 66
+      expectation: The receiving worker and task are visible.
+    - step: 67
+      expectation: The preview binds the original revisions.
+    - step: 68
+      expectation: A preview does not enqueue the handoff.
+    - step: 69
+      expectation: The new preview reflects just the latest duration choice.
+    - step: 71
+      expectation: Only a pending delivery is reported.
+    - step: 72
+      expectation: The pending recipient remains the selected task.
+    - step: 73
+      expectation: A receipt identity is visible.
+    - step: 74
+      expectation: The same decision cannot be repeated.
+    - step: 75
+      expectation: A source cannot claim recipient consumption.
+    - step: 77
+      expectation: Refreshing does not send a second message.
+    - step: 78
+      expectation: The browser cannot create a recipient acknowledgment.
+    - step: 80
+      expectation: The task feed is healthy after native-style keyboard actions.
+    results:
+    - 62
+    - 64
+    - 65
+    - 66
+    - 67
+    - 68
+    - 69
+    - 71
+    - 72
+    - 73
+    - 74
+    - 75
+    - 77
+    - 78
+    - 80
+  visual:
+  - check: Originating task, recipient, purpose and all selected field values
+    method: manual
+    reason: Check wrapping, focus return and clipping in English and Chinese, light and dark themes, and at both supported font
+      limits. Verify ordinary controls and selection changes within the original window.
+  native:
+  - check: Actual owner and recipient in an isolated QA installation
+    method: external
+    reason: Require the exact Core binary and a disposable local profile. Verify Vault lock, host restart, different dispatch,
+      expiry, mailbox write rollback and one durable delivery. Record a real recipient mail check, acknowledgment and generation-bound
+      proof separately. Test native IME, focus and operating-system keys on each host.
+ui_standard: *id001

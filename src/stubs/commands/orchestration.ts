@@ -35,6 +35,7 @@ import { workerFixture } from "./orchestrationWorker";
 import { acpControlFixture, accountCommand, isolationFixture, streamFixture, ptyFixture } from "./orchestrationAccounts";
 import { wslFixture } from "./orchestrationWsl";
 import { createSeedState, type StubState } from "./orchestrationSeed";
+import { handoffFixture } from "./orchestrationHandoff";
 import { prChecksFixture, refreshFixture, resetPrChecksFixture } from "./orchestrationPrChecks";
 import { branchesFixture } from "./orchestrationBranches";
 import { directoryFixture, subscriptionFixture, SAMPLE_DIFF_LINES } from "./orchestrationSubscription";
@@ -499,123 +500,8 @@ export async function invokeOrchestration<T>(cmd: string, args: Record<string, u
       } as unknown as T;
     }
 
-    if (command === "handoff.prepare") {
-      const sourceTaskId = String(params.sourceTaskId ?? "");
-      const targetThread = String(params.targetThread ?? "");
-      if (!sourceTaskId || !targetThread) {
-        return {
-          ok: false,
-          requestId,
-          error: { code: "INVALID_INPUT", retryable: false, messageKey: "orch.error.missingField" },
-        } as unknown as T;
-      }
-      const handoffId = `ho-stub-${state.seq}`;
-      const previewHash = `sha256-stub-${sourceTaskId}-${targetThread}-${state.seq}`;
-      state.handoffs.push({
-        handoffId,
-        sourceTaskId,
-        targetThread,
-        previewHash,
-        deliveryState: "awaiting_confirmation",
-      });
-      return {
-        ok: true,
-        requestId,
-        seq: String(state.seq),
-        result: {
-          handoffId,
-          sourceTaskId,
-          sourceRevision: Number(params.sourceRevision ?? 1),
-          targetThread,
-          previewHash,
-          selectedItems: Array.isArray(params.items) ? params.items : [],
-          omittedRanges: [],
-          totalBytes: 128,
-          budgetBytes: Number(params.budgetBytes ?? 16_384),
-          deliveryState: "awaiting_confirmation",
-        },
-      } as unknown as T;
-    }
-
-    if (command === "handoff.confirm") {
-      const handoffId = String(params.handoffId ?? "");
-      const targetThread = String(params.targetThread ?? "");
-      const previewHash = String(params.previewHash ?? "");
-      const runId = String(params.runId ?? "");
-      if (!handoffId || !targetThread || !previewHash || !runId) {
-        return {
-          ok: false,
-          requestId,
-          error: { code: "INVALID_INPUT", retryable: false, messageKey: "orch.error.missingField" },
-        } as unknown as T;
-      }
-      const entry = state.handoffs.find((h) => h.handoffId === handoffId);
-      if (!entry) {
-        return {
-          ok: false,
-          requestId,
-          error: { code: "NOT_FOUND", retryable: false, messageKey: "orch.error.handoffNotFound" },
-        } as unknown as T;
-      }
-      if (entry.deliveryState !== "awaiting_confirmation") {
-        return {
-          ok: false,
-          requestId,
-          error: { code: "CONFLICT", retryable: false, messageKey: "orch.error.handoffAlreadyDelivered" },
-        } as unknown as T;
-      }
-      if (entry.targetThread !== targetThread || entry.previewHash !== previewHash) {
-        return {
-          ok: false,
-          requestId,
-          error: { code: "PREVIEW_STALE", retryable: false, messageKey: "orch.error.previewStale" },
-        } as unknown as T;
-      }
-      entry.deliveryState = "pending";
-      const srcTask = state.tasks.find((row) => row.id === entry.sourceTaskId);
-      if (srcTask) {
-        srcTask.handoff = {
-          handoffId: entry.handoffId,
-          recipient: entry.targetThread,
-          deliveryState: "pending",
-          previewHash: entry.previewHash,
-          fields: srcTask.handoff?.fields ?? [],
-        };
-        srcTask.revision = String(Number(srcTask.revision) + 1);
-      }
-      return {
-        ok: true,
-        requestId,
-        seq: String(state.seq),
-        result: { handoffId, deliveryState: "pending" },
-      } as unknown as T;
-    }
-
-    if (command === "handoff.ack") {
-      const handoffId = String(params.handoffId ?? "");
-      const recipientThread = String(params.recipientThread ?? "");
-      const entry = state.handoffs.find((h) => h.handoffId === handoffId);
-      if (!entry || entry.targetThread !== recipientThread || entry.deliveryState !== "pending") {
-        return {
-          ok: false,
-          requestId,
-          error: { code: "CONFLICT", retryable: false, messageKey: "orch.error.handoffInvalidTransition" },
-        } as unknown as T;
-      }
-      entry.deliveryState = "injected";
-      const srcTask = state.tasks.find((row) => row.id === entry.sourceTaskId);
-      if (srcTask) {
-        if (srcTask.handoff) srcTask.handoff.deliveryState = "injected";
-        srcTask.state = "completed";
-        srcTask.uiKind = "done";
-        srcTask.revision = String(Number(srcTask.revision) + 1);
-      }
-      return {
-        ok: true,
-        requestId,
-        seq: String(state.seq),
-        result: { handoffId, deliveryState: "injected" },
-      } as unknown as T;
+    if (command === "handoff.prepare" || command === "handoff.confirm" || command === "handoff.ack") {
+      return handoffFixture(state, command, params, requestId) as unknown as T;
     }
 
     if (command === "events.since") {
