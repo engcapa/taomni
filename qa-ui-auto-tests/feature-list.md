@@ -14389,6 +14389,30 @@ controls:
   selector: '[data-testid="backup-uncommitted-next"]'
   kind: display
   optional: true
+- id: backup-published-copies
+  selector: '[data-testid="backup-published-copies"]'
+  kind: display
+  optional: true
+- id: backup-published-preview
+  selector: '[data-testid="backup-published-preview"]'
+  kind: display
+  optional: true
+- id: backup-published-previous
+  selector: '[data-testid="backup-published-previous"]'
+  kind: interactive
+  optional: true
+- id: backup-published-rolling
+  selector: '[data-testid="backup-published-rolling"]'
+  kind: interactive
+  optional: true
+- id: backup-published-companions
+  selector: '[data-testid="backup-published-companions"]'
+  kind: interactive
+  optional: true
+- id: backup-published-intent
+  selector: '[data-testid="backup-published-intent"]'
+  kind: interactive
+  optional: true
 - id: backup-published-guide
   selector: '[data-testid="backup-published-guide"]'
   kind: display
@@ -25567,6 +25591,8 @@ R217–R220 `TC-AGENT-013`、`TC-AGENT-036` 分别登记私有快照替换、中
 R190–R193 `TC-AGENT-013` 关联实际驻留续租和更换登录的配套 CLI 用例。`TC-AGENT-050`、`TC-AGENT-051`、`TC-AGENT-061` 分别要求独立核对双受众、原审批期限和终端撤权。
 
 R815 的 TC-AGENT-035 R12 要求暂停归档来源的计划后首次读取即显示原限额、已付、预留与未知金额。
+
+R1321–R1325 的 TC-AGENT-295 检查原始指令仍在且已完整发布后的两代 Windows Agent 备份。逐项确认三项计数、代次、文件、独立复核与权限历史，任何变更清空模板。编号、未完成轮换、暂存清理分开处理。NTFS、重启与实际 CLI 另验。
 
 R1316–R1320 的 TC-AGENT-294 核对公开 CSV 限制、独立批准、已发源码、原始回执和撤销。三端实际选择、进程内两次八轮对话、重验与清理待托管。
 

@@ -69,6 +69,48 @@ pub fn review_pending_copies(
     )
 }
 
+/// Both original private control files, all numbered files, and the original
+/// staging layout must still be present. Never substitute a detached digest
+/// from the later cleanup phases. An incomplete rotation cannot enter here.
+pub fn review_published_copies(
+    path: &Path,
+    selected: Option<&CopyMember>,
+    confirm: impl FnOnce(&CopiesReview, usize, &[u8]) -> bool,
+) -> io::Result<Option<(CopiesReview, usize)>> {
+    let journal = Journal::pin(path, Stage::Published, Inspection::Copies)?;
+    let progress = journal.progress.as_ref().ok_or_else(unsafe_object)?;
+    let others = journal.published_companions.ok_or_else(unsafe_object)?;
+    let review = journal.review()?;
+    if !crate::committed_journal::staged_copies::publication_matches(
+        &files(&journal)?,
+        progress,
+        review.members.len(),
+        review.guarded_files,
+        others,
+    ) {
+        return Err(unsafe_object());
+    }
+    let mut stable = b"taomni.agent.published.copies.v1\0".to_vec();
+    progress.bind_publication(others, &mut stable);
+    let result = protect(
+        journal,
+        0,
+        stable,
+        selected,
+        |view, proof| confirm(view, others, proof),
+        |current, _| {
+            if current.staging.is_none()
+                || current.published_companions != Some(others)
+                || current.verify_bytes()?.is_some()
+            {
+                return Err(unsafe_object());
+            }
+            Ok(Vec::new())
+        },
+    )?;
+    Ok(result.map(|view| (view, others)))
+}
+
 // Bind the former package through the exact original record, and keep a
 // new purpose separate from the complete and partial package proofs.
 pub(super) fn completion(commit: [u8; 32], stage: [u8; 32], files: usize) -> io::Result<[u8; 32]> {

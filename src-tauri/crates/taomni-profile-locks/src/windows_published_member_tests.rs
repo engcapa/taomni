@@ -213,3 +213,138 @@ fn native_published_member_requires_original_private_controls_and_every_matching
         assert_eq!(fs::read(&control).ok(), before);
     }
 }
+
+fn shared_publication(root: &Path) -> (PathBuf, [PathBuf; 3]) {
+    let saved = publish(root);
+    let files = [
+        saved.join("previous-agent").join(MAIN),
+        root.join(PRIOR).join(WAL),
+        root.join(PRIOR).join(MAIN),
+    ];
+    for path in &files {
+        let data = fs::read(path).unwrap();
+        fs::remove_file(path).unwrap();
+        broad(
+            path.parent().unwrap(),
+            path.file_name().unwrap().to_str().unwrap(),
+            "(A;;GR;;;WD)",
+            &data,
+        );
+    }
+    deny(root);
+    (saved, files)
+}
+
+fn family_review(root: &Path) -> (pending_agent_restore::CopiesReview, Vec<u8>) {
+    let mut seen = None;
+    assert!(
+        pending_agent_restore::review_published_copies(root, None, |view, count, proof| {
+            assert_eq!(count, 0);
+            assert_eq!(view.numbered.id, ID);
+            assert_eq!(view.copies.len(), 3);
+            seen = Some((view.clone(), proof.to_vec()));
+            false
+        })
+        .unwrap()
+        .is_none()
+    );
+    seen.unwrap()
+}
+
+#[test]
+#[ignore = "Hosted Windows only. Two read-shared generations and protected original controls"]
+fn native_published_copies_pin_all_originals_and_tighten_only_one_distinct_read_shared_member() {
+    assert_eq!(std::env::var("GITHUB_ACTIONS").as_deref(), Ok("true"));
+    let temp = tempfile::tempdir().unwrap();
+    let root = &temp.path().join("profile");
+    let (saved, files) = shared_publication(root);
+    let unchanged = || {
+        [
+            root.join(INTENT),
+            root.join(CONTROL),
+            root.join(MAIN),
+            root.join(OTHER),
+            root.join(".pending_restore/databases/orchestration.db"),
+            saved.join("0"),
+            saved.join("3"),
+            saved.join("4"),
+        ]
+        .map(|p| fs::read(p).unwrap())
+    };
+    let before = unchanged();
+    let bytes = files.clone().map(|p| fs::read(p).unwrap());
+    let (_, old) = family_review(root);
+    for (index, n) in [1, 0, 2].into_iter().enumerate() {
+        let (view, proof) = family_review(root);
+        let chosen = &view.copies[n];
+        assert!(chosen.shared_read);
+        assert_eq!(
+            view.copies.iter().filter(|v| v.shared_read).count(),
+            3 - index
+        );
+        if index > 0 {
+            assert_ne!(proof, old);
+            assert!(
+                pending_agent_restore::review_published_copies(
+                    root,
+                    Some(chosen),
+                    |_, _, actual| actual == old
+                )
+                .unwrap()
+                .is_none()
+            );
+        }
+        let (post, count) = pending_agent_restore::review_published_copies(
+            root,
+            Some(chosen),
+            |fresh, _, actual| fresh == &view && actual == proof,
+        )
+        .unwrap()
+        .unwrap();
+        assert_eq!(count, 0);
+        assert!(!post.copies[n].shared_read);
+        assert_eq!(post.numbered, view.numbered);
+        assert_eq!(family_review(root).0, post);
+        assert_eq!(unchanged(), before);
+        assert_eq!(files.clone().map(|p| fs::read(p).unwrap()), bytes);
+        if index < 2 {
+            deny(root);
+        }
+    }
+    assert_eq!(preview(root).0.id, ID);
+}
+
+#[test]
+#[ignore = "Hosted Windows only. Recheck original intent, role, ACL and exact bytes before granting any choice"]
+fn native_published_copies_reject_disappearing_intent_incomplete_roles_and_writable_members() {
+    assert_eq!(std::env::var("GITHUB_ACTIONS").as_deref(), Ok("true"));
+    let temp = tempfile::tempdir().unwrap();
+    for case in ["intent", "previous", "gap", "data", "writable", "staging"] {
+        let root = &temp.path().join(case);
+        let (_, files) = shared_publication(root);
+        let (view, proof) = family_review(root);
+        match case {
+            "intent" => fs::remove_file(root.join(INTENT)).unwrap(),
+            "previous" => fs::remove_file(&files[0]).unwrap(),
+            "gap" => fs::remove_file(&files[1]).unwrap(),
+            "data" => fs::write(&files[2], b"changed").unwrap(),
+            "writable" => {
+                fs::remove_file(&files[2]).unwrap();
+                broad(&root.join(PRIOR), MAIN, "(A;;GW;;;WD)", b"primary");
+            }
+            _ => fs::remove_file(root.join(".pending_restore/databases/orchestration.db")).unwrap(),
+        }
+        assert!(
+            pending_agent_restore::review_published_copies(
+                root,
+                Some(&view.copies[0]),
+                |_, _, current| {
+                    assert_ne!(current, proof);
+                    panic!("unsafe publication reached confirmation")
+                }
+            )
+            .is_err(),
+            "{case}"
+        );
+    }
+}

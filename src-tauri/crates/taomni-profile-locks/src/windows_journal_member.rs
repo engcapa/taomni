@@ -91,7 +91,7 @@ impl Journal {
     fn pin(path: &Path, phase: Stage, mode: Inspection) -> io::Result<Self> {
         if mode != Inspection::Standard
             && !matches!(phase, Stage::Remaining(_))
-            && !(mode == Inspection::Copies && matches!(phase, Stage::Closed(_)))
+            && !(mode == Inspection::Copies && matches!(phase, Stage::Closed(_) | Stage::Published))
         {
             return Err(unsafe_object());
         }

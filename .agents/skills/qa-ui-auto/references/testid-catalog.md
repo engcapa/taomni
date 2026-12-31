@@ -7607,6 +7607,12 @@
 - `[data-testid="backup-uncommitted-mismatch"]` — display [optional] — F-BACKUP-1.backup-uncommitted-mismatch
 - `[data-testid="backup-uncommitted-confirm"]` — interactive [optional] — F-BACKUP-1.backup-uncommitted-confirm
 - `[data-testid="backup-uncommitted-next"]` — display [optional] — F-BACKUP-1.backup-uncommitted-next
+- `[data-testid="backup-published-copies"]` — display [optional] — F-BACKUP-1.backup-published-copies
+- `[data-testid="backup-published-preview"]` — display [optional] — F-BACKUP-1.backup-published-preview
+- `[data-testid="backup-published-previous"]` — interactive [optional] — F-BACKUP-1.backup-published-previous
+- `[data-testid="backup-published-rolling"]` — interactive [optional] — F-BACKUP-1.backup-published-rolling
+- `[data-testid="backup-published-companions"]` — interactive [optional] — F-BACKUP-1.backup-published-companions
+- `[data-testid="backup-published-intent"]` — interactive [optional] — F-BACKUP-1.backup-published-intent
 - `[data-testid="backup-published-guide"]` — display [optional] — F-BACKUP-1.backup-published-guide
 - `[data-testid="backup-published-command"]` — display [optional] — F-BACKUP-1.backup-published-command
 - `[data-testid="backup-published-result"]` — interactive [optional] — F-BACKUP-1.backup-published-result

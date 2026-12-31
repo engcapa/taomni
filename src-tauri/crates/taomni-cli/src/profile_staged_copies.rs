@@ -87,14 +87,11 @@ fn completed(args: &[String]) -> Option<(Records<'_>, [u8; 32])> {
     ))
 }
 
-fn option(args: &[String]) -> Option<Action<'_>> {
-    let (records, cleanup) = if matches!(args.first()?.as_str(), FINISHED | PROTECT_FINISHED) {
-        let (info, completed) = completed(args)?;
-        (info, Some(completed))
-    } else {
-        (records(args, INSPECT, APPLY)?, None)
-    };
-    let (profile, selected) = if records.write {
+#[path = "profile_published_copies.rs"]
+mod published;
+
+fn selection(args: &[String], write: bool) -> Option<(&str, Option<Selection<'_>>)> {
+    let (profile, selected) = if write {
         let [
             a,
             family,
@@ -107,7 +104,7 @@ fn option(args: &[String]) -> Option<Action<'_>> {
             journal,
             history,
             rest @ ..,
-        ] = records.args
+        ] = args
         else {
             return None;
         };
@@ -141,13 +138,24 @@ fn option(args: &[String]) -> Option<Action<'_>> {
             }),
         )
     } else {
-        let (profile, proof) = parse(records.args)?;
+        let (profile, proof) = parse(args)?;
         if proof.is_some() {
             return None;
         }
         (profile, None)
     };
-    absolute(profile).then_some(Action {
+    absolute(profile).then_some((profile, selected))
+}
+
+fn option(args: &[String]) -> Option<Action<'_>> {
+    let (records, cleanup) = if matches!(args.first()?.as_str(), FINISHED | PROTECT_FINISHED) {
+        let (info, completed) = completed(args)?;
+        (info, Some(completed))
+    } else {
+        (records(args, INSPECT, APPLY)?, None)
+    };
+    let (profile, selected) = selection(records.args, records.write)?;
+    Some(Action {
         profile,
         records,
         cleanup,
@@ -182,6 +190,12 @@ fn ticket(action: &Action<'_>, family: &str, name: &str, size: u64, proof: &[u8]
 }
 
 pub(super) fn run(args: &[String]) -> ExitCode {
+    if args
+        .first()
+        .is_some_and(|v| matches!(v.as_str(), published::INSPECT | published::APPLY))
+    {
+        return published::run(args);
+    }
     match option(args) {
         None => failure("INVALID_INPUT", 2),
         #[cfg(not(windows))]
@@ -201,6 +215,21 @@ mod windows {
         CopiesReview, CopyFamily, CopyMember, review_closed_copies, review_pending_copies,
     };
 
+    pub(super) fn copy_rows(
+        view: &CopiesReview,
+        proof: Option<&[u8]>,
+        make_ticket: impl Fn(&str, &str, u64, &[u8]) -> String,
+    ) -> Value {
+        json!(view.copies.iter().map(|r|{
+            let family=r.family.label();
+            let mut row=json!({"family":family,"name":r.name,"bytes":r.bytes.to_string(),"readShared":r.shared_read});
+            if r.shared_read && let Some(proof)=proof {
+                row["review"]=json!(make_ticket(family,r.name,r.bytes,proof));
+            }
+            row
+        }).collect::<Vec<_>>())
+    }
+
     fn display(action: &Action<'_>, view: &CopiesReview, proof: Option<&[u8]>) -> Value {
         let mut current = journal_member::summary(&view.numbered, |_, _| None);
         current["remainingCopyChanges"] =
@@ -211,31 +240,29 @@ mod windows {
             json!(view.remaining.iter().map(|r|json!({
             "name":r.primary.name(),"bytes":r.bytes.to_string(),"readShared":r.shared_read,
         })).collect::<Vec<_>>());
-        current["copies"]=json!(view.copies.iter().map(|r|{
-            let family=r.family.label();
-            let mut row=json!({"family":family,"name":r.name,"bytes":r.bytes.to_string(),"readShared":r.shared_read});
-            if r.shared_read && let Some(proof)=proof {
-                row["review"]=json!(ticket(action,family,r.name,r.bytes,proof));
-            }
-            row
-        }).collect::<Vec<_>>());
+        current["copies"] = copy_rows(view, proof, |family, name, size, evidence| {
+            ticket(action, family, name, size, evidence)
+        });
         current
     }
 
+    pub(super) fn member(row: &Selection<'_>) -> Result<CopyMember, ExitCode> {
+        Ok(CopyMember {
+            family: match row.family {
+                "previous" => CopyFamily::Previous,
+                "rolling" => CopyFamily::Rolling,
+                _ => return Err(failure("INVALID_INPUT", 2)),
+            },
+            name: row.name,
+            bytes: row.size,
+            shared_read: true,
+        })
+    }
     pub(super) fn run(action: Action<'_>) -> ExitCode {
         let input = &action.records;
-        let choice = match &action.selected {
-            None => None,
-            Some(row) => Some(CopyMember {
-                family: match row.family {
-                    "previous" => CopyFamily::Previous,
-                    "rolling" => CopyFamily::Rolling,
-                    _ => return failure("INVALID_INPUT", 2),
-                },
-                name: row.name,
-                bytes: row.size,
-                shared_read: true,
-            }),
+        let choice = match action.selected.as_ref().map(member).transpose() {
+            Ok(choice) => choice,
+            Err(code) => return code,
         };
         let mut preview = None;
         let mut attempted = false;

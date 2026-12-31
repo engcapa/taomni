@@ -80,6 +80,21 @@ pub(crate) fn complete(rows: &[CopyMember], old: &[&str], published: &[&str]) ->
             })
 }
 
+pub(crate) fn publication_matches(
+    rows: &[CopyMember],
+    progress: &super::progress::RotationProgress,
+    numbered: usize,
+    guarded: usize,
+    companions: usize,
+) -> bool {
+    progress.remaining_old.is_empty()
+        && progress.pending_publish.is_empty()
+        && progress.published.len() == numbered
+        && guarded <= 8
+        && companions <= guarded
+        && complete(rows, &progress.moved, &progress.published)
+}
+
 pub(crate) fn protected(rows: &[CopyMember], chosen: CopyMember) -> Option<Vec<CopyMember>> {
     if !chosen.shared_read || !MEMBERS.contains(&chosen.name) {
         return None;
@@ -212,5 +227,39 @@ mod tests {
                 }
             }
         }
+    }
+
+    #[test]
+    fn r1321_both_agent_generations_must_be_complete_before_a_published_copy_decision() {
+        let mut plan = super::super::progress::RotationProgress {
+            moved: vec![MEMBERS[0]],
+            remaining_old: vec![],
+            published: vec![MEMBERS[1], MEMBERS[0]],
+            pending_publish: vec![],
+        };
+        let rows = [
+            member(CopyFamily::Previous, MEMBERS[0]),
+            member(CopyFamily::Rolling, MEMBERS[1]),
+            member(CopyFamily::Rolling, MEMBERS[0]),
+        ];
+        assert!(publication_matches(&rows, &plan, 2, 0, 0));
+        for guarded in 0..=9 {
+            for matched in 0..=9 {
+                assert_eq!(
+                    publication_matches(&rows, &plan, 2, guarded, matched),
+                    guarded <= 8 && matched <= guarded
+                );
+            }
+        }
+        assert!(!publication_matches(&rows[1..], &plan, 2, 0, 0));
+        assert!(!publication_matches(&rows, &plan, 1, 0, 0));
+        plan.pending_publish.push(MEMBERS[3]);
+        assert!(!publication_matches(&rows, &plan, 2, 0, 0));
+        plan.pending_publish.clear();
+        plan.remaining_old.push(MEMBERS[3]);
+        assert!(!publication_matches(&rows, &plan, 2, 0, 0));
+        plan.remaining_old.clear();
+        plan.published.swap(0, 1);
+        assert!(!publication_matches(&rows, &plan, 2, 0, 0));
     }
 }

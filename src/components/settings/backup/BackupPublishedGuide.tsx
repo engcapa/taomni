@@ -2,6 +2,7 @@
 // approval token, process or privileged command reaches the renderer.
 import { useState } from "react";
 import { useT } from "../../../lib/i18n";
+import { BackupPublishedCopies } from "./BackupPublishedCopies";
 
 export function BackupPublishedGuide() {
   const t = useT();
@@ -28,6 +29,7 @@ export function BackupPublishedGuide() {
           }}>
           <option value="">{t("orchestration.journalChoose")}</option>
           <option value="eligible">{t("orchestration.journalEligible")}</option>
+          <option value="copies">{t("orchestration.publicationCopies")}</option>
           <option value="blocked">{t("orchestration.publicationBlocked")}</option>
           <option value="changed">{t("orchestration.journalChanged")}</option>
           <option value="incomplete">{t("orchestration.journalIncomplete")}</option>
@@ -53,7 +55,8 @@ export function BackupPublishedGuide() {
           </select>
         </label>
       </>}
-      {result && (!eligible || exact) && (
+      {result === "copies" && <BackupPublishedCopies />}
+      {result && result !== "copies" && (!eligible || exact) && (
         <div role="status" className="space-y-2" data-testid="backup-published-next">
           {eligible && <p className="select-text break-all">{t("orchestration.publicationApprove", { moved, published })}</p>}
           {result === "blocked" && <p className="text-ui-warning">{t("orchestration.publicationBlockedHelp")}</p>}

@@ -168,3 +168,110 @@ it("clears owner instructions on Vault, generation, platform and detached-window
   expect(screen.queryByTestId("backup-journal-toggle")).toBeNull();
   expect(controls.invoke).not.toHaveBeenCalled();
 });
+
+const copy = (id: string) => screen.getByTestId("backup-copy-" + id);
+const changeCopy = (id: string, value: string) => fireEvent.change(copy(id), { target: { value } });
+
+function selectPublication(moved: string, published: string, companions: string) {
+  choose("previous", moved);
+  choose("rolling", published);
+  choose("companions", companions);
+  fireEvent.click(field("intent"));
+  changeCopy("result", "eligible");
+}
+
+it("distinguishes publication from cleanup and binds three independently reviewed counts", () => {
+  render(<BackupPreviousAgents />);
+  publication();
+  choose("result", "copies");
+  expect(field("preview").textContent).toBe('taomni-cli orchestration profile-privacy --agent-published-copies --profile-dir "<data-directory>" --json');
+  expect(field("copies")).toHaveTextContent("intentMatched=true");
+  expect(missing("next")).toBeNull();
+  expect(field("rolling")).toBeDisabled();
+  expect(field("companions")).toBeDisabled();
+  expect(field("intent")).toBeDisabled();
+  expect(screen.queryByTestId("backup-copy-result")).toBeNull();
+  selectPublication("4", "3", "8");
+  changeCopy("family", "previous");
+  changeCopy("file", "orchestration.db-wal");
+  expect(copy("members")).toBeDisabled();
+  expect(copy("journal")).toBeDisabled();
+  expect(copy("history")).toBeDisabled();
+  for (const id of ["both", "members", "journal", "history"]) {
+    expect(screen.queryByTestId("backup-copy-apply")).toBeNull();
+    fireEvent.click(copy(id));
+  }
+  expect(copy("apply").querySelector("code")?.textContent).toBe(
+    "taomni-cli orchestration profile-privacy --agent-protect-published-copy <id>"
+    + " --moved-files 4 --published-files 3 --published-companions 8 --verified-original-intent"
+    + " --family previous --agent-file orchestration.db-wal --bytes <bytes> --verified-both-families"
+    + " --verified-all-members --verified-original-journal --verified-read-only-history"
+    + ' --profile-dir "<data-directory>" --confirm-review <review> --json',
+  );
+  changeCopy("family", "rolling");
+  expect(copy("file")).toHaveValue("");
+  expect(screen.queryByTestId("backup-copy-apply")).toBeNull();
+  changeCopy("file", "orchestration.db-wal");
+  expect(copy("both")).not.toBeChecked();
+  choose("companions", "0");
+  expect(field("intent")).not.toBeChecked();
+  expect(screen.queryByTestId("backup-copy-result")).toBeNull();
+  fireEvent.click(field("intent"));
+  expect(copy("result")).toHaveValue("");
+  choose("rolling", "1");
+  expect(field("companions")).toHaveValue("");
+  expect(field("intent")).toBeDisabled();
+  choose("previous", "0");
+  expect(field("rolling")).toHaveValue("");
+  expect(controls.invoke).not.toHaveBeenCalled();
+});
+
+it("omits an absent generation and singleton sidecars and forgets evidence on security changes", () => {
+  render(<BackupPreviousAgents />);
+  publication();
+  choose("result", "copies");
+  selectPublication("0", "1", "0");
+  expect(copy("family").querySelector('[value="previous"]')).toBeNull();
+  changeCopy("family", "rolling");
+  expect(within(copy("file")).getAllByRole("option")).toHaveLength(2);
+  changeCopy("file", "orchestration.db");
+  for (const id of ["both", "members", "journal", "history"]) fireEvent.click(copy(id));
+  expect(copy("apply")).toHaveTextContent("--moved-files 0 --published-files 1 --published-companions 0");
+  fireEvent.keyDown(copy("history"), { key: "Escape", isComposing: true });
+  expect(copy("apply")).toHaveTextContent("--family rolling --agent-file orchestration.db");
+  act(() => vault.setState({ securityEpoch: vault.getState().securityEpoch + 1 }));
+  expect(missing("guide")).toBeNull();
+  publication();
+  choose("result", "copies");
+  expect(field("previous")).toHaveValue("");
+  expect(screen.queryByTestId("backup-copy-result")).toBeNull();
+  fireEvent.keyDown(field("previous"), { key: "Escape" });
+  expect(toggle()).toHaveFocus();
+  expect(controls.invoke).not.toHaveBeenCalled();
+});
+
+it("keeps blocked, partial and completed published-copy recovery independent of staged commands", () => {
+  render(<BackupPreviousAgents />);
+  publication();
+  choose("result", "copies");
+  selectPublication("1", "4", "2");
+  changeCopy("family", "previous");
+  expect(within(copy("file")).getAllByRole("option")).toHaveLength(2);
+  changeCopy("result", "blocked");
+  expect(copy("next")).toHaveTextContent("Never recreate a missing instruction");
+  changeCopy("result", "changed");
+  expect(copy("next")).toHaveTextContent("Discard the old review");
+  changeCopy("result", "incomplete");
+  expect(copy("next")).toHaveTextContent("Do not repeat");
+  changeCopy("result", "applied");
+  expect(copy("next")).toHaveTextContent("--agent-published-copies");
+  changeCopy("result", "verified");
+  expect(copy("next")).toHaveTextContent("--agent-published-members");
+  expect(copy("next")).not.toHaveTextContent("--staged-ordinals");
+  act(() => setLocale("zh-CN"));
+  expect(copy("next")).toHaveTextContent("单独核实编号文件");
+  choose("result", "eligible");
+  expect(missing("copies")).toBeNull();
+  expect(field("moved")).toHaveValue("");
+  expect(controls.invoke).not.toHaveBeenCalled();
+});

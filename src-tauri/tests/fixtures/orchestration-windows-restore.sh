@@ -35,7 +35,8 @@ grep -F 'native_agent_partial_rotation_preserves_the_original_generation_and_res
 grep -F 'test result: ok. 1 passed; 0 failed; 0 ignored' ../evidence/windows-partial-rotation.log
 timeout 5m cargo test --locked -p taomni-cli --test windows_published_member -- --ignored --test-threads=1 2>&1 | tee ../evidence/windows-cli-complete-publication.log
 grep -F 'windows_cli_complete_publication_needs_both_counts_and_one_fresh_ordinal_approval ... ok' ../evidence/windows-cli-complete-publication.log
-grep -F 'test result: ok. 1 passed; 0 failed; 0 ignored' ../evidence/windows-cli-complete-publication.log
+grep -F 'windows_cli_published_copy_keeps_original_intent_and_does_not_authorize_numbered_cleanup ... ok' ../evidence/windows-cli-complete-publication.log
+grep -F 'test result: ok. 2 passed; 0 failed; 0 ignored' ../evidence/windows-cli-complete-publication.log
 timeout 5m cargo test --locked --lib native_agent_finished_publication_rechecks_all_original_evidence_across_both_restart_boundaries -- --ignored --test-threads=1 2>&1 | tee ../evidence/windows-complete-publication.log
 grep -F 'native_agent_finished_publication_rechecks_all_original_evidence_across_both_restart_boundaries ... ok' ../evidence/windows-complete-publication.log
 grep -F 'test result: ok. 1 passed; 0 failed; 0 ignored' ../evidence/windows-complete-publication.log

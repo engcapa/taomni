@@ -1,4 +1,5 @@
-//! Direct committed restores after removal of the original instruction.
+//! Committed restores. The published copy route still requires the original
+//! instruction. Later routes use independent witnesses after its removal.
 //! The independent ordinal reader can tighten one numbered Agent file.
 //! A separate reader protects a selected former or rolling Agent copy.
 //! Other selections target one staged primary. No selection authorizes
@@ -10,7 +11,9 @@ use crate::committed_journal::{StagePrefix, pending_primaries};
 #[path = "windows_pending_copies.rs"]
 mod copies;
 pub use crate::committed_journal::staged_copies::{CopyFamily, CopyMember};
-pub use copies::{CopiesReview, review_closed_copies, review_pending_copies};
+pub use copies::{
+    CopiesReview, review_closed_copies, review_pending_copies, review_published_copies,
+};
 #[path = "windows_pending_group.rs"]
 mod group;
 #[path = "windows_pending_ordinal.rs"]
