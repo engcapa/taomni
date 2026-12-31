@@ -12,6 +12,7 @@ const labels = {
   missing: "cliMissing", foreign: "cliForeign", temporary: "cliTemporary",
 } as const;
 const issues = {
+  macFile: "cliMacFile",
   windowsFile: "cliWindowsFile",
   noExec: "cliNoExec",
   access: "cliPermission",
@@ -121,7 +122,7 @@ export function FleetCliSection({ generation, disabled }: { generation: string; 
         <FleetCliCompatibility key={`release-${review.revision}`} expected={review.compatibility} />
       )}
       {release && (!busy || busy === "fingerprint") && !disabled && (
-        <FleetCliArtifact windows={release.os === "windows"} key={`artifact-${review.revision}`} pending={busy === "fingerprint"} disabled={disabled}
+        <FleetCliArtifact platform={release.os} key={`artifact-${review.revision}`} pending={busy === "fingerprint"} disabled={disabled}
           measure={(expected) => void execute("fingerprint", expected)}
           artifact={review.artifact} comparison={comparison} />
       )}
@@ -129,7 +130,10 @@ export function FleetCliSection({ generation, disabled }: { generation: string; 
         {t(`orchestration.${issues[review.executionIssue]}`)}
       </p>}
       {(!review.executionIssue || review.state !== "missing") && (
-        <p role="status" data-testid="fleet-cli-state">{t(`orchestration.${labels[review.state]}`)}</p>
+        <p role="status" data-testid="fleet-cli-state">
+          {t(review.state === "temporary" && release?.os === "macos"
+            ? "orchestration.cliMacTemporary" : `orchestration.${labels[review.state]}`)}
+        </p>
       )}
       {change && <>
         <p className="select-text" data-testid="fleet-cli-shim">{review.shim}</p>

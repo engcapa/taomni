@@ -1,16 +1,22 @@
 //! Keep the installation path and its open object bound to one desktop review.
 //! A readable file is not evidence of OS trust or an executable signature.
-#[cfg(windows)]
+#[cfg(any(windows, target_os = "macos"))]
 use super::{CliBinaryResolution, CliReview};
 use super::{OrchestrationError, conflict, unavailable};
-#[cfg(windows)]
+#[cfg(any(windows, target_os = "macos"))]
 use crate::orchestration::{
     directory_identity::directory_id, local_document::file_identity, picker_input,
 };
 use sha2::{Digest, Sha256};
-#[cfg(windows)]
+#[cfg(any(windows, target_os = "macos"))]
 use std::{fs::File, path::Path};
 use std::{io::Read, time::SystemTime};
+
+#[cfg(any(target_os = "macos", all(test, target_os = "linux")))]
+#[path = "cli_macos.rs"]
+mod mac;
+#[cfg(target_os = "macos")]
+use mac::{open, stamp};
 
 type Result<T> = std::result::Result<T, OrchestrationError>;
 const MAX: u64 = 256 * 1024 * 1024;
@@ -22,6 +28,8 @@ pub(super) struct Identity {
     modified: SystemTime,
     changed: i64,
     size: u64,
+    #[cfg(target_os = "macos")]
+    bundle: mac::Bundle,
 }
 
 impl Identity {
@@ -54,6 +62,7 @@ fn stamp(path: &Path, file: &File) -> Result<Identity> {
 
 // DIRECTORY, REPARSE_POINT, OFFLINE, RECALL_ON_OPEN, RECALL_ON_DATA_ACCESS.
 // Do not require the archive attribute, which can change during backup.
+#[cfg(any(windows, test))]
 fn eligible(size: u64, attributes: u32) -> bool {
     (1..=MAX).contains(&size) && attributes & (0x10 | 0x400 | 0x1000 | 0x40000 | 0x400000) == 0
 }
@@ -70,12 +79,12 @@ fn open(path: &Path) -> Result<(picker_input::Input, Identity)> {
     Ok((held, original))
 }
 
-#[cfg(windows)]
+#[cfg(any(windows, target_os = "macos"))]
 pub(super) fn inspect(path: &Path) -> Result<Identity> {
     open(path).map(|(_, id)| id)
 }
 
-#[cfg(windows)]
+#[cfg(any(windows, target_os = "macos"))]
 pub(super) fn observation(
     exe: &Path,
     cli: Option<&CliBinaryResolution>,
@@ -83,13 +92,18 @@ pub(super) fn observation(
     if let Some(cli) = cli {
         return Some(inspect(&cli.path));
     }
-    match exe.with_file_name("taomni-cli.exe").symlink_metadata() {
+    let name = if cfg!(windows) {
+        "taomni-cli.exe"
+    } else {
+        "taomni-cli"
+    };
+    match exe.with_file_name(name).symlink_metadata() {
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => None,
         _ => Some(Err(unavailable())),
     }
 }
 
-#[cfg(windows)]
+#[cfg(any(windows, target_os = "macos"))]
 pub(super) fn review(
     dir: &Path,
     cli: Option<&CliBinaryResolution>,
@@ -100,18 +114,26 @@ pub(super) fn review(
     let mut reply = super::review(dir, cli.filter(|_| observed.is_ok()), generation, epoch);
     match observed {
         Ok(identity) => {
+            #[cfg(target_os = "macos")]
+            if identity.bundle.temporary && reply.state == "available" {
+                reply.state = "temporary";
+            }
             reply.revision = identity.revision(&reply.revision);
             reply.identity = Some(identity);
         }
         Err(_) => {
             reply.revision = hex::encode(Sha256::digest(format!("{}:blocked", reply.revision)));
-            reply.execution_issue = Some("windowsFile");
+            reply.execution_issue = Some(if cfg!(windows) {
+                "windowsFile"
+            } else {
+                "macFile"
+            });
         }
     }
     reply
 }
 
-#[cfg(windows)]
+#[cfg(any(windows, target_os = "macos"))]
 pub(super) fn read(
     path: &Path,
     id: &Identity,
@@ -119,8 +141,8 @@ pub(super) fn read(
 ) -> Result<(String, u64)> {
     let (held, opened) = open(path)?;
     read_exact(&held.file, id, opened, current, || {
-        // Inspect both the held object and the current path while the
-        // original file and directory handles still deny replacement.
+        // Inspect both the held object and the current path. Windows
+        // additionally denies sharing writes and deletes while held.
         if stamp(path, &held.file)? != *id {
             return Err(conflict());
         }

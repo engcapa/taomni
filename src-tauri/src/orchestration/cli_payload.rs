@@ -23,7 +23,7 @@ pub(super) fn measure<G>(
     // finishes, even when its renderer has already left the settings page.
     static READING: Mutex<()> = Mutex::new(());
     let _reader = READING.try_lock().map_err(|_| conflict())?;
-    #[cfg(windows)]
+    #[cfg(any(windows, target_os = "macos"))]
     return check(before, authority, snapshot, super::desktop::read);
     #[cfg(target_os = "linux")]
     check(before, authority, snapshot, |path, id, current| {

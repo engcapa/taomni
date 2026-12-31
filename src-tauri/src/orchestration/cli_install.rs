@@ -61,22 +61,22 @@ pub fn resolve_managed_cli_binary(
 #[path = "cli_linux.rs"]
 mod linux;
 
-#[cfg(any(windows, all(test, target_os = "linux")))]
+#[cfg(any(windows, target_os = "macos", all(test, target_os = "linux")))]
 #[path = "cli_desktop.rs"]
 mod desktop;
-#[cfg(windows)]
+#[cfg(any(windows, target_os = "macos"))]
 use desktop as platform;
 #[cfg(target_os = "linux")]
 use linux as platform;
 
-#[cfg(any(windows, target_os = "linux"))]
+#[cfg(any(windows, target_os = "macos", target_os = "linux"))]
 #[path = "cli_payload.rs"]
 mod payload;
 
 /// A discovery result alone is insufficient for releasing a managed path.
 pub(super) fn runnable_cli(exe: &Path) -> Result<CliBinaryResolution, OrchestrationError> {
     let cli = resolve_managed_cli_binary(exe)?;
-    #[cfg(any(windows, target_os = "linux"))]
+    #[cfg(any(windows, target_os = "macos", target_os = "linux"))]
     platform::inspect(&cli.path).map_err(|_| unavailable())?;
     Ok(cli)
 }
@@ -283,10 +283,10 @@ impl ExpectedCli {
 pub(crate) struct CliReview {
     #[serde(skip_serializing_if = "Option::is_none")]
     execution_issue: Option<&'static str>,
-    #[cfg(any(windows, target_os = "linux"))]
+    #[cfg(any(windows, target_os = "macos", target_os = "linux"))]
     #[serde(skip)]
     identity: Option<platform::Identity>,
-    #[cfg(any(windows, target_os = "linux"))]
+    #[cfg(any(windows, target_os = "macos", target_os = "linux"))]
     #[serde(skip_serializing_if = "Option::is_none")]
     artifact: Option<payload::Artifact>,
     compatibility: Option<ExpectedCli>,
@@ -319,9 +319,9 @@ fn review(
     )));
     CliReview {
         execution_issue: None,
-        #[cfg(any(windows, target_os = "linux"))]
+        #[cfg(any(windows, target_os = "macos", target_os = "linux"))]
         identity: None,
-        #[cfg(any(windows, target_os = "linux"))]
+        #[cfg(any(windows, target_os = "macos", target_os = "linux"))]
         artifact: None,
         compatibility: path.as_ref().map(|_| ExpectedCli::release()),
         path,
@@ -346,7 +346,7 @@ pub(crate) fn manage(
     let exe = std::env::current_exe().map_err(|_| unavailable())?;
     let snapshot = || {
         let cli = resolve_managed_cli_binary(&exe).ok();
-        #[cfg(any(windows, target_os = "linux"))]
+        #[cfg(any(windows, target_os = "macos", target_os = "linux"))]
         if let Some(observed) = platform::observation(&exe, cli.as_ref()) {
             return platform::review(&dir, cli.as_ref(), service.generation(), epoch, observed);
         }
@@ -359,7 +359,7 @@ pub(crate) fn manage(
     if revision != Some(current.revision.as_str()) {
         return Err(conflict());
     }
-    #[cfg(any(windows, target_os = "linux"))]
+    #[cfg(any(windows, target_os = "macos", target_os = "linux"))]
     if action == "fingerprint" {
         // The read can outlive this approval. Never hold the Vault gate
         // during file I/O, and never recapture a newer generation.
@@ -373,14 +373,14 @@ pub(crate) fn manage(
     match (action, current.state) {
         ("install", "available") => {
             let target = current.path.as_deref().ok_or_else(unavailable)?;
-            #[cfg(any(windows, target_os = "linux"))]
+            #[cfg(any(windows, target_os = "macos", target_os = "linux"))]
             publish_user_shim(&dir, target, || {
                 current
                     .identity
                     .as_ref()
                     .is_some_and(|identity| platform::inspect(target).as_ref() == Ok(identity))
             })?;
-            #[cfg(not(any(windows, target_os = "linux")))]
+            #[cfg(not(any(windows, target_os = "macos", target_os = "linux")))]
             install_user_shim(&dir, target)?;
         }
         ("remove", "installed" | "stale") if uninstall_user_shim(&current.shim)? => {}

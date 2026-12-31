@@ -156,6 +156,10 @@ if [ "$signing_mode" != adhoc ]; then
       exit 1
     }
   fi
+  if [[ "${TAOMNI_AGENT_SIGNED_CHECK:-}" == 1 ]]; then
+    test -f "$archive" && test ! -L "$archive" || exit 1
+    updater_digest="$(shasum -a 256 "$archive" | awk '{print $1}')"
+  fi
   mkdir "$verification_dir/updater"
   tar -xzf "$archive" -C "$verification_dir/updater"
   updater_app="$verification_dir/updater/Taomni.app"
@@ -168,7 +172,8 @@ if [ "$signing_mode" != adhoc ]; then
   cmp "$helper_executable" "$updater_app/Contents/Helpers/taomni-agent-check"
   cmp "$verification_dir/app-cert-requirement" "$verification_dir/updater-cert-requirement"
   if [[ "${TAOMNI_AGENT_SIGNED_CHECK:-}" == 1 ]]; then
-    node "$repo_root/scripts/verify-macos-agent-check.mjs" "$app" "$expected_arch"
+    node "$repo_root/scripts/verify-macos-agent-check.mjs" "$app" "$expected_arch" \
+      | tee "$verification_dir/agent-check.json"
   fi
 else
   echo "Workflow-only build without a certificate; fixed signing and updater signature checks are skipped."
@@ -210,4 +215,64 @@ if [ "$notarize" = true ]; then
   echo "Taomni macOS $expected_arch verified with fixed Developer ID, updater identity, notarization and separate SocksCap installer."
 else
   echo "Taomni macOS $expected_arch verified with $signing_mode signing and separate SocksCap installer (unnotarized build)."
+fi
+
+# A signed app on the build host alone is insufficient. Inspect the actual
+# disk image without invoking Finder or writing to the mounted file system.
+verify_image() (
+  local image="$1" mount attached=false installed image_digest assessment=0 attributes quarantine=unknown
+  image_digest="$(shasum -a 256 "$image" | awk '{print $1}')"
+  # Keep this directory separate from verification_dir. A failed detach
+  # must never lead to recursive deletion through a live mount.
+  mount="$(mktemp -d "${RUNNER_TEMP:-${TMPDIR:-/tmp}}/taomni-readonly.XXXXXX")"
+  cleanup_image() {
+    local result=$?
+    trap - EXIT
+    if [[ "$attached" == true ]]; then
+      hdiutil detach "$mount" || exit 1
+    fi
+    if [[ -d "$mount" ]]; then rmdir "$mount" || exit 1; fi
+    exit "$result"
+  }
+  trap cleanup_image EXIT
+  hdiutil attach -readonly -nobrowse -noautoopen -mountpoint "$mount" "$image"
+  attached=true
+  installed="$mount/Taomni.app"
+  test -d "$installed" && test ! -L "$installed" || exit 1
+  bash "$repo_root/scripts/verify-macos-runtime-paths.sh" "$installed"
+  verify_test_fixture_absent "$installed"
+  verify_separate_installer "$installed"
+  verify_certificate_signature "$installed" "$verification_dir/dmg-cert-"
+  verify_companion "$installed/Contents/MacOS/taomni-cli" "$verification_dir/dmg-cli-cert-"
+  verify_agent_helper "$installed/Contents/Helpers/taomni-agent-check" "$verification_dir/dmg-agent-cert-"
+  cmp "$verification_dir/app-cert-requirement" "$verification_dir/dmg-cert-requirement"
+  cmp "$main_executable" "$installed/Contents/MacOS/taomni"
+  cmp "$cli_executable" "$installed/Contents/MacOS/taomni-cli"
+  cmp "$helper_executable" "$installed/Contents/Helpers/taomni-agent-check"
+
+  if attributes="$(xattr "$installed")"; then
+    if grep -Fxq 'com.apple.quarantine' <<<"$attributes"; then quarantine=present; else quarantine=absent; fi
+  fi
+  spctl --assess --type execute --verbose=4 "$installed" >"$verification_dir/assessment.txt" 2>&1 || assessment=$?
+  cat "$verification_dir/assessment.txt"
+  if [[ "$notarize" == true ]]; then
+    test "$assessment" -eq 0
+    grep -Fxq 'source=Notarized Developer ID' "$verification_dir/assessment.txt"
+    xcrun stapler validate "$installed"
+  fi
+  node "$repo_root/scripts/verify-macos-companions.mjs" "$app" "$updater_app" "$installed" \
+    "$image" "$image_digest" "$updater_digest" "$expected_arch" "$target_triple" "$verification_dir" \
+    "$assessment" "$quarantine" > "$verification_dir/macos-agent-companion.json"
+)
+
+if [[ "${TAOMNI_AGENT_SIGNED_CHECK:-}" == 1 && "$signing_mode" != adhoc ]]; then
+  images=("$bundle_root"/dmg/*.dmg)
+  if [[ "${#images[@]}" != 1 || ! -s "${images[0]}" || ! -f "${images[0]}" || -L "${images[0]}" ]]; then
+    echo "Expected exactly one regular macOS disk image." >&2
+    exit 1
+  fi
+  verify_image "${images[0]}"
+  output="$repo_root/tauri-artifacts/macos-${target_triple%%-*}"
+  mkdir -p "$output"
+  cp "$verification_dir/macos-agent-companion.json" "$output/"
 fi

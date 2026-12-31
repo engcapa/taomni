@@ -18,7 +18,6 @@ for (const platform of ["linux", "windows", "macos"]) {
     assert.match(before, /export TAOMNI_QA_CLI=/);
     assert.ok(after.includes(platform + "-issuer-delivery.log"));
     const body = script.split("  " + platform + ")\n")[1].split("    ;;")[0];
-    if (platform === "macos") return;
     const source = platform === "windows" ? "desktop" : platform;
     const file = read("src-tauri/src/orchestration/cli_" + source + "_tests.rs");
     const name = body.match(/name=(orchestration::cli_install::\S+)/)?.[1];
@@ -34,7 +33,7 @@ test("file test requires one exact passing receipt between digest checks", () =>
   for (const expected of [
     'companion_digest > "$receipt"',
     'bash tests/fixtures/orchestration-cli-build.sh "$platform"',
-    'timeout 5m cargo test --locked --lib "$name" -- --ignored --exact --test-threads=1 2>&1 | tee "$log"',
+    'run_file_check "$name" -- --ignored --exact --test-threads=1 2>&1 | tee "$log"',
     'grep -Fx "test $name ... ok" "$log"',
     'grep -F \'test result: ok. 1 passed; 0 failed; 0 ignored\' "$log"',
     'companion_digest | cmp - "$receipt"',

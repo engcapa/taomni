@@ -30,6 +30,11 @@ export function artifactRelease(value: unknown, path: string | null) {
   const expected = release(value);
   if (!expected || !path) return;
   if (expected.os === "linux" && path.startsWith("/") && path.endsWith("/taomni-cli")) return expected;
+  if (expected.os === "macos" && path.startsWith("/") && path.endsWith(".app/Contents/MacOS/taomni-cli")) {
+    const parts = path.slice(1).split("/");
+    if (parts.at(-4) !== ".app" && parts.every((name) => name && name !== "." && name !== "..")
+      && !/[\r\n\0]/.test(path)) return expected;
+  }
   if (expected.os === "windows" && expected.architecture === "x86_64"
     && /^(?:\\\\\?\\)?[A-Za-z]:\\/.test(path) && path.endsWith("\\taomni-cli.exe")) return expected;
 }

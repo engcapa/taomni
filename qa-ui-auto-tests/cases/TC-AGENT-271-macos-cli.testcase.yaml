@@ -1,0 +1,352 @@
+id: TC-AGENT-271
+title: Compare a bundled macOS CLI without trusting a temporary app location
+description: Renderer-only samples distinguish a failed local inspection, a read-only image and an installed app. The signed disk
+  image, helper, shortcut and native Gatekeeper results require separate evidence.
+modes:
+- browser
+covers:
+- F-WS-6
+fixtures:
+- reset_db
+tags:
+- p0
+- agents
+- regression
+timeout_sec: 170
+steps:
+- open: ${cfg.app.base_url}/?cliBuild=macos&cliReadiness=macFile
+- vault_first_run: qa-agent-271
+- wait_for: '[data-testid="welcome-panel"]'
+- click: '[data-testid="home-open-agents"]'
+- wait_for: '[data-testid="fleet-task-item-T-141"]'
+- click: '[data-testid="fleet-settings-btn"]'
+- wait_for: '[data-testid="fleet-settings-modal"]'
+- assert_not_visible: '[data-testid="fleet-cli-artifact-check"]'
+- click: '[data-testid="fleet-cli-inspect"]'
+- assert_text:
+    selector: '[data-testid="fleet-cli-execution"]'
+    contains: macOS could not verify
+- assert_not_visible: '[data-testid="fleet-cli-path"]'
+- assert_not_visible: '[data-testid="fleet-cli-copy"]'
+- assert_not_visible: '[data-testid="fleet-cli-pair-input"]'
+- assert_not_visible: '[data-testid="fleet-cli-artifact-input"]'
+- assert_not_visible: '[data-testid="fleet-cli-change"]'
+- assert_not_visible: '[data-testid="fleet-cli-consent"]'
+- click: '[data-testid="fleet-cli-inspect"]'
+- assert_text:
+    selector: '[data-testid="fleet-cli-path"]'
+    contains: /Applications/Taomni.app/Contents/MacOS/taomni-cli
+- assert_text:
+    selector: '[data-testid="fleet-cli-pair-target"]'
+    contains: macos · aarch64
+- assert_text:
+    selector: '[data-testid="fleet-cli-artifact-help"]'
+    contains: DMG or update
+- assert_text:
+    selector: '[data-testid="fleet-cli-artifact-help"]'
+    contains: Gatekeeper
+- assert_disabled: '[data-testid="fleet-cli-change"]'
+- press:
+    selector: '[data-testid="fleet-cli-consent"]'
+    key: Space
+- assert_enabled: '[data-testid="fleet-cli-change"]'
+- fill:
+    selector: '[data-testid="fleet-cli-artifact-input"]'
+    value: eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee
+- assert_disabled: '[data-testid="fleet-cli-artifact-check"]'
+- press:
+    selector: '[data-testid="fleet-cli-artifact-input"]'
+    key: Escape
+- assert_enabled: '[data-testid="fleet-cli-artifact-check"]'
+- fill:
+    selector: '[data-testid="fleet-cli-artifact-input"]'
+    value: FFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFF
+- press:
+    selector: '[data-testid="fleet-cli-artifact-input"]'
+    key: Enter
+- assert_text:
+    selector: '[data-testid="fleet-cli-artifact-digest"]'
+    contains: ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff
+- assert_text:
+    selector: '[data-testid="fleet-cli-artifact-status"]'
+    contains: matches the supplied digest
+- assert_text:
+    selector: '[data-testid="fleet-cli-artifact-status"]'
+    contains: does not verify a signature
+- assert_focus_on: '[data-testid="fleet-cli-artifact-input"]'
+- assert_attribute:
+    selector: '[data-testid="fleet-cli-artifact-input"]'
+    name: value
+    equals: ''
+- assert_disabled: '[data-testid="fleet-cli-change"]'
+- fill:
+    selector: '[data-testid="fleet-cli-artifact-input"]'
+    value: '1111111111111111111111111111111111111111111111111111111111111111'
+- click: '[data-testid="fleet-cli-artifact-check"]'
+- assert_text:
+    selector: '[data-testid="fleet-cli-artifact-status"]'
+    contains: differs
+- assert_disabled: '[data-testid="fleet-cli-consent"]'
+- click: '[data-testid="fleet-cli-inspect"]'
+- assert_not_visible: '[data-testid="fleet-cli-artifact-status"]'
+- assert_text:
+    selector: '[data-testid="fleet-cli-path"]'
+    contains: /Applications/Taomni.app/Contents/MacOS/taomni-cli
+- assert_text:
+    selector: '[data-testid="fleet-cli-pair-target"]'
+    contains: macos · aarch64
+- assert_text:
+    selector: '[data-testid="fleet-cli-artifact-help"]'
+    contains: DMG or update
+- assert_text:
+    selector: '[data-testid="fleet-cli-artifact-help"]'
+    contains: Gatekeeper
+- press: Escape
+- assert_focus_on: '[data-testid="fleet-settings-btn"]'
+- assert_no_runtime_errors: null
+- open: ${cfg.app.base_url}/?cliBuild=macTemp
+- wait_for: '[data-testid="welcome-panel"]'
+- click: '[data-testid="home-open-agents"]'
+- wait_for: '[data-testid="fleet-task-item-T-141"]'
+- click: '[data-testid="fleet-settings-btn"]'
+- wait_for: '[data-testid="fleet-settings-modal"]'
+- assert_not_visible: '[data-testid="fleet-cli-artifact-check"]'
+- click: '[data-testid="fleet-cli-inspect"]'
+- assert_text:
+    selector: '[data-testid="fleet-cli-path"]'
+    contains: /Volumes/Taomni/Taomni.app/Contents/MacOS/taomni-cli
+- assert_text:
+    selector: '[data-testid="fleet-cli-pair-target"]'
+    contains: macos · aarch64
+- assert_text:
+    selector: '[data-testid="fleet-cli-artifact-help"]'
+    contains: DMG or update
+- assert_text:
+    selector: '[data-testid="fleet-cli-artifact-help"]'
+    contains: Gatekeeper
+- assert_text:
+    selector: '[data-testid="fleet-cli-state"]'
+    contains: Move it to Applications
+- assert_not_visible: '[data-testid="fleet-cli-consent"]'
+- assert_not_visible: '[data-testid="fleet-cli-change"]'
+- click: '[data-testid="fleet-cli-artifact-check"]'
+- assert_text:
+    selector: '[data-testid="fleet-cli-artifact-status"]'
+    contains: Digest only
+- assert_not_visible: '[data-testid="fleet-cli-change"]'
+- press: Escape
+- assert_focus_on: '[data-testid="fleet-settings-btn"]'
+- assert_no_runtime_errors: null
+verification:
+  review: reviewed
+  requirements:
+  - id: R1
+    requirement: Recover from an unverified macOS app without inheriting any shortcut or signature decision.
+    ui_standard: &id001
+    - UI-BTN-01
+    - UI-BTN-03
+    - UI-DLG-04
+    - UI-DLG-06
+    - UI-KEY-01
+    - UI-INP-01
+    - UI-INP-02
+    - UI-INP-06
+    - UI-INP-07
+    - UI-INP-09
+    - UI-FOC-02
+    - UI-A11Y-01
+    - UI-A11Y-02
+    - UI-I18N-01
+    - UI-PAT-06
+    - UI-CHK-01
+    - UI-CHK-02
+    - UI-KEY-06
+    actions:
+    - 1
+    - 2
+    - 4
+    - 6
+    - 9
+    - 17
+    - 23
+    - 25
+    - 27
+    - 29
+    - 30
+    - 37
+    - 38
+    - 41
+    - 47
+    checkpoints:
+    - step: 3
+      expectation: Use an isolated owner profile.
+    - step: 5
+      expectation: The original task is present.
+    - step: 7
+      expectation: Inspect only in the original window.
+    - step: 8
+      expectation: No measurement is available before inspection.
+    - step: 10
+      expectation: Explain the unavailable app and recovery.
+    - step: 11
+      expectation: Hide path when the original cannot be verified.
+    - step: 12
+      expectation: Hide copy when the original cannot be verified.
+    - step: 13
+      expectation: Hide pair-input when the original cannot be verified.
+    - step: 14
+      expectation: Hide artifact-input when the original cannot be verified.
+    - step: 15
+      expectation: Hide change when the original cannot be verified.
+    - step: 16
+      expectation: Hide consent when the original cannot be verified.
+    - step: 18
+      expectation: Show the precise app path.
+    - step: 19
+      expectation: Release and architecture must belong to this app.
+    - step: 20
+      expectation: Use a trusted digest from this delivery.
+    - step: 21
+      expectation: macOS trust is independent.
+    - step: 22
+      expectation: A valid inspection gives no shortcut consent.
+    - step: 24
+      expectation: Consent belongs to this inspection.
+    - step: 26
+      expectation: An incomplete digest cannot be used.
+    - step: 28
+      expectation: Empty input allows a measurement.
+    - step: 31
+      expectation: Show the measured SHA-256 without truncating it.
+    - step: 32
+      expectation: The original comparison succeeded.
+    - step: 33
+      expectation: A match is no signature proof.
+    - step: 34
+      expectation: Keep focus in the field.
+    - step: 35
+      expectation: Discard the comparison text.
+    - step: 36
+      expectation: Reading discards prior consent.
+    - step: 39
+      expectation: A mismatch remains visible.
+    - step: 40
+      expectation: No shortcut after a mismatch.
+    - step: 42
+      expectation: Reinspection clears the old comparison.
+    - step: 43
+      expectation: Show the precise app path.
+    - step: 44
+      expectation: Release and architecture must belong to this app.
+    - step: 45
+      expectation: Use a trusted digest from this delivery.
+    - step: 46
+      expectation: macOS trust is independent.
+    - step: 48
+      expectation: The settings opener regains focus.
+    - step: 49
+      expectation: No late updates or window failures occurred.
+    results:
+    - 3
+    - 5
+    - 7
+    - 8
+    - 10
+    - 11
+    - 12
+    - 13
+    - 14
+    - 15
+    - 16
+    - 18
+    - 19
+    - 20
+    - 21
+    - 22
+    - 24
+    - 26
+    - 28
+    - 31
+    - 32
+    - 33
+    - 34
+    - 35
+    - 36
+    - 39
+    - 40
+    - 42
+    - 43
+    - 44
+    - 45
+    - 46
+    - 48
+    - 49
+  - id: R2
+    requirement: Read an image without offering a persistent shortcut and show how to reopen the installed copy.
+    ui_standard: *id001
+    actions:
+    - 50
+    - 52
+    - 54
+    - 57
+    - 65
+    - 68
+    checkpoints:
+    - step: 51
+      expectation: Use an isolated owner profile.
+    - step: 53
+      expectation: The original task is present.
+    - step: 55
+      expectation: Inspect only in the original window.
+    - step: 56
+      expectation: No measurement is available before inspection.
+    - step: 58
+      expectation: Show the precise app path.
+    - step: 59
+      expectation: Release and architecture must belong to this app.
+    - step: 60
+      expectation: Use a trusted digest from this delivery.
+    - step: 61
+      expectation: macOS trust is independent.
+    - step: 62
+      expectation: Explain where to move the app.
+    - step: 63
+      expectation: No consent is available on the read-only mount.
+    - step: 64
+      expectation: The temporary binary cannot receive a persistent shortcut.
+    - step: 66
+      expectation: Measure independently of the previous app.
+    - step: 67
+      expectation: Reading cannot change the installation state.
+    - step: 69
+      expectation: The settings opener regains focus.
+    - step: 70
+      expectation: No late updates or window failures occurred.
+    results:
+    - 51
+    - 53
+    - 55
+    - 56
+    - 58
+    - 59
+    - 60
+    - 61
+    - 62
+    - 63
+    - 64
+    - 66
+    - 67
+    - 69
+    - 70
+  visual:
+  - check: macOS installer and app path
+    method: manual
+    reason: Inspect long paths, comparison text, unavailable and temporary states in both themes, both languages and at both font
+      endpoints.
+  native:
+  - check: Signed macOS disk image, updater and original shortcut
+    method: external
+    reason: Bind both architectures to the original app, mount and updater hashes, code signatures and assessment status. Check
+      App Translocation, ownership, links, moves, original shortcut removal, native key delivery, IME and focus with fresh consent
+      on matching machines. Distinguish an unexecuted cross-build from a native helper run.
+ui_standard: *id001

@@ -6,6 +6,8 @@ fn original(size: u64) -> Identity {
         object: "1:2:4".into(),
         modified: SystemTime::UNIX_EPOCH + std::time::Duration::from_secs(100),
         changed: 222,
+        #[cfg(target_os = "macos")]
+        bundle: super::mac::Bundle::default(),
         size,
     }
 }

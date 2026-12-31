@@ -12,10 +12,13 @@ export function cliFixture({ action, revision }: Record<string, unknown>) {
   const expected = () => (installed ? "a" : "b").repeat(64);
   const params = new URLSearchParams(window.location.search);
   const readiness = params.get("cliReadiness");
-  const windows = params.get("cliBuild") === "windows";
+  const build = params.get("cliBuild");
+  const windows = build === "windows";
+  const temporary = build === "macTemp";
+  const mac = build === "macos" || temporary;
   const shim = windows ? "C:\\Preview\\profile\\cli-bin\\taomni-cli.cmd" : "/preview/profile/cli-bin/taomni-cli";
   if (action === "inspect" && !inspected && readiness
-    && ["noExec", "access", "unsafe", "changed", "unknown", "stale", "windowsFile", "windowsFileStale"].includes(readiness)) {
+    && ["noExec", "access", "unsafe", "changed", "unknown", "stale", "windowsFile", "windowsFileStale", "macFile"].includes(readiness)) {
     inspected = true;
     installed = readiness === "stale" || readiness === "windowsFileStale";
     return {
@@ -30,7 +33,7 @@ export function cliFixture({ action, revision }: Record<string, unknown>) {
       throw new Error("Stale review");
     }
   } else if (action !== "inspect") {
-    if (revision !== expected() || action !== (installed ? "remove" : "install")) throw new Error("Stale review");
+    if (temporary || revision !== expected() || action !== (installed ? "remove" : "install")) throw new Error("Stale review");
     installed = !installed;
   }
   return {
@@ -38,10 +41,12 @@ export function cliFixture({ action, revision }: Record<string, unknown>) {
     compatibility: params.get("cliBuild") === "unsupported" ? null : {
       ok: true, protocol: "taomni.orchestration.contract.v1",
       cliPairing: "pair:0.0.1:" + "b".repeat(64),
-      os: windows ? "windows" : "linux", architecture: "x86_64", agentLlm: !windows,
+      os: windows ? "windows" : mac ? "macos" : "linux",
+      architecture: mac ? "aarch64" : "x86_64", agentLlm: !windows && !mac,
     },
-    path: windows ? "C:\\Preview\\app\\taomni-cli.exe" : "/preview/app/taomni-cli", shim,
-    state: installed ? "installed" : "available", revision: expected(),
+    path: mac ? (temporary ? "/Volumes/Taomni" : "/Applications") + "/Taomni.app/Contents/MacOS/taomni-cli"
+      : windows ? "C:\\Preview\\app\\taomni-cli.exe" : "/preview/app/taomni-cli", shim,
+    state: temporary ? "temporary" : installed ? "installed" : "available", revision: expected(),
   };
 }
 

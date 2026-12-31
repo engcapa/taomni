@@ -46,6 +46,9 @@ orchestration::checkpoint_publication::artifacts::cleanup::tests::retained_tests
 orchestration::checkpoint_publication::artifacts::cleanup::tests::retained_tests::tree::staging::conflicts::replay::r1131_no_rebase_sequence_merge_or_mixed_operation_can_borrow_a_single_marker
 orchestration::checkpoint_publication::artifacts::cleanup::tests::retained_tests::tree::staging::conflicts::replay::r1131_original_publication_cannot_pair_identical_objects_under_opposite_replay_markers
 orchestration::checkpoint_publication::artifacts::cleanup::tests::retained_tests::tree::staging::conflicts::replay::r1131_replacing_any_operation_component_after_inspection_never_returns_partial_rows
+orchestration::cli_install::desktop::mac::tests::r1201_macos_bundle_and_sibling_require_private_write_access_and_a_bounded_file
+orchestration::cli_install::desktop::mac::tests::r1201_macos_companion_stays_in_the_original_application_after_a_move
+orchestration::cli_install::desktop::mac::tests::r1201_macos_rejects_unknown_execution_conditions_and_never_persists_a_translocated_path
 orchestration::cli_install::desktop::tests::r1191_desktop_digest_is_for_the_entire_program_including_the_last_short_chunk
 orchestration::cli_install::desktop::tests::r1191_desktop_digest_rejects_truncation_append_and_failure_of_the_final_observation
 orchestration::cli_install::desktop::tests::r1191_desktop_digest_stops_at_the_first_revoked_block_without_reopening_the_path

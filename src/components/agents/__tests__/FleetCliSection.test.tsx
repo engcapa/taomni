@@ -272,6 +272,7 @@ it.each(["windows", "macos"])("accepts the platform-specific build on %s", async
 const blocked = { ...reply, path: null, compatibility: null, state: "missing", executionIssue: "noExec" };
 
 it.each([
+  ["macFile", "macOS could not verify"],
   ["windowsFile", "Windows could not verify"],
   ["noExec", "volume prohibits execution (noexec)"],
   ["access", "account cannot execute"],
@@ -542,6 +543,75 @@ it("can retire only a proven old Windows shortcut even if the sibling cannot be 
     expect(screen.getByTestId("fleet-cli-path")).toHaveTextContent("C:\\Preview\\app\\taomni-cli.exe");
     expect(change()).toBeDisabled();
     expect(digestRead()).toBeEnabled();
+  } finally {
+    window.history.replaceState(null, "", previous);
+  }
+});
+
+const macCli = {
+  ...measured,
+  path: "/Users/qa/应用 2/Taomni.app/Contents/MacOS/taomni-cli",
+  compatibility: { ...cliRelease, os: "macos", agentLlm: false },
+};
+
+it.each(["aarch64", "x86_64"])("compares the matching macOS %s receipt and never reuses a moved app", async (architecture) => {
+  show();
+  const selected = { ...macCli, compatibility: { ...macCli.compatibility, architecture } };
+  invoke.mockResolvedValueOnce({ ...selected, artifact: undefined });
+  inspect();
+  expect(await screen.findByTestId("fleet-cli-artifact-help")).toHaveTextContent("DMG");
+  expect(screen.getByTestId("fleet-cli-artifact-help")).toHaveTextContent("Gatekeeper");
+  expect(screen.getByTestId("fleet-cli-pair-target")).toHaveTextContent("macos · " + architecture);
+  consent();
+  invoke.mockClear().mockResolvedValueOnce(selected);
+  digestType(fullDigest.toUpperCase());
+  fireEvent.keyDown(digestInput(), { key: "Enter" });
+  expect(await screen.findByTestId("fleet-cli-artifact-status")).toHaveTextContent("matches the supplied digest");
+  expect(invoke.mock.calls).toEqual([["orchestration_cli", { action: "fingerprint", revision: selected.revision }]]);
+  expect(change()).toBeDisabled();
+  invoke.mockResolvedValueOnce({ ...selected, path: macCli.path.replace("Taomni.app", "Moved.app") });
+  fireEvent.click(digestRead());
+  expect(await screen.findByTestId("fleet-cli-note")).toHaveTextContent("Could not measure");
+  expect(screen.queryByTestId("fleet-cli-path")).toBeNull();
+  expect(screen.queryByTestId("fleet-cli-consent")).toBeNull();
+});
+
+it.each([
+  "Taomni.app/Contents/MacOS/taomni-cli", "/Applications/.app/Contents/MacOS/taomni-cli",
+  "/Applications/Taomni.app/Contents/Helpers/taomni-cli", "/Applications/taomni-cli",
+  "/tmp/../Taomni.app/Contents/MacOS/taomni-cli", "/Applications//Taomni.app/Contents/MacOS/taomni-cli",
+  "/Applications/Taomni.app/Contents/MacOS/taomni-cli.exe",
+])("withholds the macOS receipt field outside an app sibling at %s", async (path) => {
+  show();
+  invoke.mockResolvedValueOnce({ ...macCli, path, artifact: undefined });
+  inspect();
+  await screen.findByTestId("fleet-cli-state");
+  expect(screen.queryByTestId("fleet-cli-artifact-check")).toBeNull();
+});
+
+it.each(["macTemp", "macos"])("keeps temporary macOS reviews read-only and recovers a blocked app in %s", async (build) => {
+  const previous = window.location.href;
+  window.history.replaceState(null, "", "?cliBuild=" + build + "&cliReadiness=macFile");
+  try {
+    show();
+    inspect();
+    expect(await screen.findByTestId("fleet-cli-execution")).toHaveTextContent("macOS could not verify");
+    expect(screen.queryByTestId("fleet-cli-path")).toBeNull();
+    expect(screen.queryByTestId("fleet-cli-change")).toBeNull();
+    inspect();
+    const state = await screen.findByTestId("fleet-cli-state");
+    expect(state).not.toHaveTextContent("AppImage");
+    fireEvent.click(digestRead());
+    expect(await screen.findByTestId("fleet-cli-artifact-status")).toHaveTextContent("Digest only");
+    if (build === "macTemp") {
+      expect(state).toHaveTextContent("Move it to Applications");
+      expect(screen.queryByTestId("fleet-cli-change")).toBeNull();
+      expect(screen.queryByTestId("fleet-cli-consent")).toBeNull();
+    } else {
+      expect(change()).toBeDisabled();
+      consent();
+      expect(change()).toBeEnabled();
+    }
   } finally {
     window.history.replaceState(null, "", previous);
   }

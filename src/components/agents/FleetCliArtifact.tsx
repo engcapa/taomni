@@ -13,9 +13,9 @@ export function validCliArtifact(value: unknown): value is CliArtifact {
 }
 
 export function FleetCliArtifact({
-  disabled, pending, measure, artifact, comparison, windows,
+  disabled, pending, measure, artifact, comparison, platform,
 }: {
-  windows: boolean;
+  platform: string;
   disabled: boolean;
   pending: boolean;
   measure: (expected: string) => void;
@@ -68,8 +68,9 @@ export function FleetCliArtifact({
         }} />
     </label>
     <p id={help} role={invalid ? "alert" : "status"} data-testid="fleet-cli-artifact-help">
-      {t(invalid ? "orchestration.cliArtifactInvalid" : windows
-        ? "orchestration.cliArtifactWindows" : "orchestration.cliArtifactHint")}
+      {t(invalid ? "orchestration.cliArtifactInvalid" : platform === "windows"
+        ? "orchestration.cliArtifactWindows" : platform === "macos"
+          ? "orchestration.cliArtifactMacos" : "orchestration.cliArtifactHint")}
     </p>
     <Button data-testid="fleet-cli-artifact-check" busy={pending} disabled={disabled || pending || invalid}
       onClick={read}>{t(value ? "orchestration.cliArtifactCompare" : "orchestration.cliArtifactRead")}</Button>
