@@ -22,6 +22,9 @@ class App final : public CefApp,
                   public CefClient,
                   public CefLifeSpanHandler,
                   public CefLoadHandler,
+#ifdef TAO_BLANK_ONLY
+                  public CefRequestHandler,
+#endif
                   public CefRenderHandler,
                   public CefTask {
  public:
@@ -31,6 +34,33 @@ class App final : public CefApp,
   CefRefPtr<CefLifeSpanHandler> GetLifeSpanHandler() override { return this; }
   CefRefPtr<CefLoadHandler> GetLoadHandler() override { return this; }
   CefRefPtr<CefRenderHandler> GetRenderHandler() override { return this; }
+
+#ifdef TAO_BLANK_ONLY
+  CefRefPtr<CefRequestHandler> GetRequestHandler() override { return this; }
+
+  bool OnBeforeBrowse(CefRefPtr<CefBrowser>, CefRefPtr<CefFrame> frame, CefRefPtr<CefRequest> request,
+                      bool, bool redirect) override {
+    return !frame || !frame->IsMain() || redirect || !request || request->GetURL() != "about:blank";
+  }
+
+  CefRefPtr<CefResourceRequestHandler> GetResourceRequestHandler(
+      CefRefPtr<CefBrowser>, CefRefPtr<CefFrame>, CefRefPtr<CefRequest>, bool, bool,
+      const CefString&, bool& disable) override {
+    disable = true;
+    return nullptr;
+  }
+
+  void OnRenderProcessTerminated(CefRefPtr<CefBrowser>, TerminationStatus status, int code,
+                                 const CefString&) override {
+    link_.Send("renderer-exit " + std::to_string(static_cast<int>(status)) + " " + std::to_string(code));
+    Stop(false);
+  }
+
+  void OnLoadError(CefRefPtr<CefBrowser>, CefRefPtr<CefFrame> frame, ErrorCode code,
+                   const CefString&, const CefString&) override {
+    if (frame && frame->IsMain()) link_.Send("load-error " + std::to_string(static_cast<int>(code)));
+  }
+#endif
 
   void OnBeforeCommandLineProcessing(const CefString& type, CefRefPtr<CefCommandLine> args) override {
     if (!type.empty()) return;
@@ -100,6 +130,15 @@ class App final : public CefApp,
       if (service == "storage.mojom.StorageService")
         reason = sandbox.empty() ? "refused storage-empty" : "refused storage";
       if (sandbox == "none") link_.Send("refused unsandboxed");
+#if defined(TAO_BLANK_ONLY) && defined(__APPLE__)
+      // Only a numeric lookup key crosses the channel. The controller
+      // resolves it against identifiers in the pinned framework itself.
+      if (type == "utility" && std::string_view(reason) == "launch other-utility") {
+        uint64_t key = 0;
+        for (unsigned char c : service.ToString()) key = 131 * key + c;
+        link_.Send("service-key " + std::to_string(key));
+      }
+#endif
       link_.Send(reason);
       _exit(77);
     }
@@ -116,6 +155,9 @@ class App final : public CefApp,
 
   void OnAfterCreated(CefRefPtr<CefBrowser> browser) override {
     probe_ = browser;
+#ifdef TAO_BLANK_ONLY
+    link_.Send("created");
+#endif
     heartbeat_ = Clock::now();
     Execute();
   }
@@ -132,6 +174,9 @@ class App final : public CefApp,
 
   void OnLoadEnd(CefRefPtr<CefBrowser>, CefRefPtr<CefFrame> frame, int) override {
     if (frame->IsMain() && frame->GetURL() == "about:blank") {
+#ifdef TAO_BLANK_ONLY
+      link_.Send("loaded-blank");
+#endif
       loaded_ = true;
       probe_->GetHost()->Invalidate(PET_VIEW);
     }
@@ -139,6 +184,12 @@ class App final : public CefApp,
 
   void OnPaint(CefRefPtr<CefBrowser>, PaintElementType type, const RectList&,
                const void* pixels, int width, int height) override {
+#ifdef TAO_BLANK_ONLY
+    if (!reported_ && type == PET_VIEW && pixels) {
+      reported_ = true;
+      link_.Send("view-size " + std::to_string(width) + " " + std::to_string(height));
+    }
+#endif
     if (painted_ || !loaded_ || type != PET_VIEW || !pixels || width != 800 || height != 500) return;
     const auto* data = static_cast<const uint32_t*>(pixels);
     if (std::all_of(data, data + width * height, [](uint32_t p) { return p == 0xffffffffU; })) {
@@ -197,6 +248,9 @@ class App final : public CefApp,
   CefRefPtr<CefBrowser> probe_;
   CefRefPtr<Workbench> workbench_;
   bool loaded_ = false, painted_ = false, acknowledged_ = false;
+#ifdef TAO_BLANK_ONLY
+  bool reported_ = false;
+#endif
   bool stopping_ = false, valid_ = false, completed_ = false;
 
   IMPLEMENT_REFCOUNTING(App);

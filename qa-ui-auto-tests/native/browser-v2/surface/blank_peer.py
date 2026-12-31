@@ -37,6 +37,16 @@ def handshake(stream, root, version, report):
             require(len(events) < 64 and 0 < len(line) <= 128, "event bounds")
             if line == "bootstrap " + version and stage == "bootstrap":
                 stage = "starting"
+            elif re.fullmatch(r"service-key [0-9]{1,20}", line) and stage in {"starting", "refused"}:
+                report["refusedServiceKey"] = int(line.split()[1])
+                stage = "refused"
+                continue
+            elif stage == "starting" and (line in {"created", "loaded-blank"} or
+                    re.fullmatch(r"view-size \d{1,6} \d{1,6}", line)):
+                require(line not in events, "duplicate page event")
+            elif re.fullmatch(r"renderer-exit \d{1,3} -?\d{1,10}|load-error -?\d{1,10}", line):
+                events.append(line)
+                raise ValueError("renderer or navigation failed")
             elif line in {"launch renderer", "launch gpu", "launch storage", "launch network",
                           "launch zygote"} and stage in {"starting", "heartbeat"}:
                 require(line not in {"launch gpu", "launch network"} or line not in events,
@@ -74,7 +84,9 @@ def handshake(stream, root, version, report):
                 raise ValueError("unexpected control event")
             events.append(line)
         require(len(buffer) <= 128, "partial event bounds")
-    require(not buffer and {"launch gpu", "launch network"} <= set(events), "incomplete role launches")
+    require(not buffer and {"launch gpu", "launch network", "launch renderer",
+                           "created", "loaded-blank", "view-size 800 500"} <= set(events),
+            "incomplete role or page evidence")
 
 
 def arm_linux():

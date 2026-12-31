@@ -3,16 +3,58 @@ from __future__ import annotations
 
 import hashlib
 import json
+import mmap
 import os
+import re
 from pathlib import Path
 import shutil
 import stat
 import subprocess
 import sys
+import time
 
 from blank_peer import observe, require
 from bundle_inventory import APP, FRAMEWORK, inventory
 from sdk import VERSION
+
+
+def service_key(value):
+    key = 0
+    for c in value:
+        key = (131 * key + c) & 0xffffffffffffffff
+    return key
+
+
+def identify_service(library, key):
+    # An identifier is recorded only if it occurs as a NUL-terminated
+    # Mojo name in the verified SDK and the lookup is unambiguous.
+    with library.open("rb") as source, mmap.mmap(source.fileno(), 0, access=mmap.ACCESS_READ) as buf:
+        names = set()
+        start = 0
+        while (index := buf.find(b".mojom.", start)) >= 0:
+            start = index + 7
+            left = buf.rfind(b"\0", max(0, index - 65), index)
+            right = buf.find(b"\0", start, start + 97)
+            if left < 0 or right < 0:
+                continue
+            name = buf[left + 1:right]
+            if re.fullmatch(rb"[a-z_0-9.]{1,64}\.mojom\.[A-Za-z0-9_]{1,96}", name) and service_key(name) == key:
+                names.add(name.decode("ascii"))
+    return next(iter(names)) if len(names) == 1 else "unknown"
+
+
+def mac_postflight(binary, result):
+    # Chromium can briefly hold a hard link to the main executable for
+    # its code-sign clone. Still require a single link in the final manifest.
+    result["initialExecutableLinks"] = binary.lstat().st_nlink
+    for _ in range(50):
+        if binary.lstat().st_nlink == 1:
+            break
+        time.sleep(.1)
+    result["finalExecutableLinks"] = binary.lstat().st_nlink
+    if "refusedServiceKey" in result:
+        library = binary.parents[1] / "Frameworks" / (FRAMEWORK + ".framework") / "Versions/A" / FRAMEWORK
+        result["refusedService"] = identify_service(library, result.pop("refusedServiceKey"))
 
 
 def manifest(tree, report=None):
@@ -139,5 +181,7 @@ def run(root, cef, sdk, record):
     finally:
         record["cefLaunched"] = result["spawned"]
         result["unchanged"] = False
+        if sys.platform == "darwin":
+            mac_postflight(binary, result)
         result["unchanged"] = hashlib.sha256(manifest(tree, result)).hexdigest() == result["treeSha256"]
     require(result["unchanged"], "candidate changed")
