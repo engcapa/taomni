@@ -131,16 +131,15 @@ def exchange(stream, child, baseline, channels, report, version, forward):
 
     with lines, ExitStack() as stack:
         require(read() == "bootstrap " + version, "wrong CEF build")
-        # Chromium may defer its spare renderer until after the internal
-        # paint. Observe the launch itself, not a guessed startup delay.
-        while "paint-held" not in events or events.count("launch renderer") < 3:
+        # Wait for the spare renderer while the view is hidden. No
+        # external begin frame has been requested at this point.
+        while "loaded-blank" not in events or events.count("launch renderer") < 3:
             event = read()
-            require(event in LAUNCHES | {"loaded-blank", "created", "paint-held"}
+            require(event in LAUNCHES | {"loaded-blank", "created"}
                     and events.count(event) <= (3 if event == "launch renderer" else 1),
-                    "unexpected launch")
+                    "unexpected launch or premature paint")
         require(LAUNCHES | {"created", "loaded-blank"} <= set(events)
-                and events.index("created") < events.index("loaded-blank") < events.index("paint-held"),
-                "missing child or internal paint")
+                and events.index("created") < events.index("loaded-blank"), "missing launch or load")
         role_proof.await_tree(sandbox.processes, report)
         require(not (WORK / "view.bgra").exists(), "premature frame")
         before = census("before")
@@ -148,6 +147,8 @@ def exchange(stream, child, baseline, channels, report, version, forward):
         fixed = fixed_zygote.FixedZygote(stack, child.pid, floor, before)
         original = fixed_zygote.generation(before["roles"])
         fixed.seal()
+        stream.sendall(b"H" + bytes(12))
+        require(read() == "browser-locked", "browser thread group not sealed")
 
         def verified(stage):
             current = census(stage)
@@ -164,7 +165,8 @@ def exchange(stream, child, baseline, channels, report, version, forward):
         timing = report["frameOrder"] = [time.monotonic_ns()]
         stream.sendall(b"F" + bytes(12))
         timing.append(time.monotonic_ns())
-        require(read() == "view-size 800 500" and read() == "blank", "missing requested paint")
+        require(read() == "frame-enabled" and read() == "view-size 800 500" and read() == "blank",
+                "missing requested paint")
         timing.append(time.monotonic_ns())
         first = verified("firstPaint")
         require(first.continues(sealed) and first.engine_ns > sealed.engine_ns, "no GPU work for first frame")

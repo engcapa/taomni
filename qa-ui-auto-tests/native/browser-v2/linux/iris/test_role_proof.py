@@ -99,6 +99,29 @@ class Roles(unittest.TestCase):
         with patch.object(proof.sandbox, "processes", return_value={3: (9, 2, "S")}), self.assertRaises(ValueError):
             proof.roster([[3, 8, 2]])
 
+    def test_sealing_must_apply_to_every_browser_thread_before_external_frames(self):
+        initial = example("browser")
+        proof.browser_policy(initial, 3, 0, True)
+        sealed = initial | dict(seccomp=2, filters=1, threads=initial["threads"] | dict(filters=[[2, 1, 1]]))
+        proof.browser_policy(sealed, 3, 0, False)
+        for wrong in (initial, sealed | dict(pid=7), sealed | dict(filters=True),
+                      sealed | dict(threads=sealed["threads"] | dict(total=2, observed=2,
+                                                                  filters=[[2, 1, 1], [0, 0, 1]]))):
+            with self.assertRaises(ValueError):
+                proof.browser_policy(wrong, 3, 0, False)
+        with self.assertRaises(ValueError):
+            proof.browser_policy(sealed, 3, 0, True)
+
+    def test_first_callback_requires_lock_then_explicit_frame(self):
+        start = ["bootstrap " + matrix.hosted_blank.VERSION, *matrix.START]
+        tail = matrix.TAIL
+        matrix.check_events(start + tail)
+        for events in (start + ["paint-held"] + tail, start + ["premature-paint"] + tail,
+                       start + tail[1:], start + tail[1:2] + tail[:1] + tail[2:],
+                       start[:-1] + tail, start + tail[:1] + tail[2:]):
+            with self.assertRaises(ValueError):
+                matrix.check_events(events)
+
     def test_first_frame_needs_its_own_work_and_completed_retirement(self):
         driver = {"libgallium-25.2.8.so": "g", "libEGL_mesa.so.0.0.0": "e"}
         snap = dict(driverImages=driver, verifiedServicePeers=["gpu-process", "network"],
@@ -107,7 +130,8 @@ class Roles(unittest.TestCase):
                     remainingAfterCleanup=0, exitBeforeCleanup=0, forcedCleanup=False,
                     documentReleased=False, releaseEligible=False, seatClosed=True, windowClosed=True,
                     nativeFrame={"sha256": "a"}, frameSha256="a", engineDeltaNs=3,
-                    events=["closed", "shutdown"], samples=[snap] * 3, driver=driver,
+                    events=["bootstrap " + matrix.hosted_blank.VERSION, *matrix.START, *matrix.TAIL],
+                    samples=[snap] * 3, driver=driver,
                     before=snap | dict(blockers=["zygote:seccomp", "zygote:sys-admin"]),
                     sealed=snap, firstPaint=snap | dict(drm={"engine_ns": 12}),
                     firstFrameDeltaNs=2, frameOrder=[1, 2, 3, 4, 5])

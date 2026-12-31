@@ -63,6 +63,13 @@ def row_policy(row, label, startup):
         require(row["argumentCount"] == 2 and 4 <= row["fdCount"] <= 32, "broker arguments or extra descriptor")
 
 
+def browser_policy(row, browser, floor, startup):
+    require(row["pid"] == browser and type(row["filters"]) is int
+            and row["filters"] == floor + int(not startup)
+            and row["seccomp"] == (2 if row["filters"] else 0)
+            and not thread_evidence.validate(row), "missing browser thread protection")
+
+
 def resolve(sample, browser, floor, startup):
     rows = sample["roles"]
     require(type(floor) is int and floor >= 0 and not sample["gaps"]
@@ -73,7 +80,7 @@ def resolve(sample, browser, floor, startup):
             and ("zygote:sys-admin" in reasons) is startup
             and "invalid-pid-scope" not in reasons, "changed ordinary gate")
     root, = [r for r in rows if r["role"] == "browser"]
-    require(root["pid"] == browser and root["filters"] == floor, "wrong root")
+    browser_policy(root, browser, floor, startup)
     worker, = [r for r in rows if r["role"] == "zygote" and not r["pidInit"]]
     labels = {r["pid"]: r["role"] for r in rows if r["role"] != "unknown"}
     require(all(r["parent"] == worker["pid"] for r in rows if r["role"] in ("renderer", "storage")),
@@ -194,7 +201,7 @@ def roster(tree):
 
 
 def settle(tree, startup):
-    # The first internal paint can precede GPU worker creation. Watch the
+    # The last child launch can precede GPU worker creation. Watch the
     # task/fd rosters before starting ONE full observation. Never retry a
     # failed lookup, replace a rejected census, or pause a running process.
     required = 9 if startup else 3

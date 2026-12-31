@@ -6,6 +6,7 @@
 #include "include/cef_app.h"
 #include "include/cef_version.h"
 #include "posix_channel.h"
+#include "../linux/iris/browser_lock.h"
 #include "../linux/network_policy.h"
 #include "../../../../src-tauri/plugins/tao-browser/native/child_policy.h"
 
@@ -105,6 +106,7 @@ class FixedApp final : public CefApp,
   void OnContextInitialized() override {
     CefWindowInfo window;
     window.SetAsWindowless({});
+    window.external_begin_frame_enabled = true;
     window.runtime_style = CEF_RUNTIME_STYLE_ALLOY;
     CefBrowserSettings settings;
     settings.background_color = CefColorSetARGB(255, 255, 255, 255);
@@ -115,6 +117,7 @@ class FixedApp final : public CefApp,
   void OnAfterCreated(CefRefPtr<CefBrowser> browser) override {
     if (probe_ || !link_.Send("created")) _exit(78);
     probe_ = browser;
+    probe_->GetHost()->WasHidden(true);
     heartbeat_ = Clock::now();
     Execute();
   }
@@ -133,23 +136,21 @@ class FixedApp final : public CefApp,
     if (loaded_ || !frame->IsMain() || frame->GetURL() != "about:blank" || !link_.Send("loaded-blank"))
       return Stop(false);
     loaded_ = true;
-    probe_->GetHost()->Invalidate(PET_VIEW);
   }
 
   void OnPaint(CefRefPtr<CefBrowser>, PaintElementType type, const RectList&,
                const void* pixels, int width, int height) override {
-    if (!loaded_ || stopping_ || !awaiting_ || type != PET_VIEW || width != width_ || height != 500) return;
+    if (stopping_) return;
+    if (!enabled_ || !locked_ || !loaded_) {
+      link_.Send("premature-paint");
+      return Stop(false);
+    }
+    if (type != PET_VIEW || !pixels || height != 500 || (!paints_ && width != 800)) return Stop(false);
+    if (!awaiting_ || width != width_) return;
     const auto* data = static_cast<const uint32_t*>(pixels);
     if (!data || !std::all_of(data, data + width * height, [](uint32_t p) { return p == 0xffffffffU; }))
       return Stop(false);
     awaiting_ = false;
-    if (!held_) {
-      // The internal warm-up is deliberately a different size. Never
-      // publish it or accept a queued callback as the requested frame.
-      held_ = true;
-      if (!link_.Send("paint-held")) Stop(false);
-      return;
-    }
     if (!paints_) {
       if (!Link::Publish(pixels) || !link_.Send("view-size 800 500") || !link_.Send("blank")) return Stop(false);
     } else if (!link_.Send("paint " + std::to_string(width) + " 500") || !link_.Send("heartbeat")) {
@@ -163,11 +164,19 @@ class FixedApp final : public CefApp,
     Command command{};
     const auto op = link_.Poll(command);
     if (Clock::now() - heartbeat_ >= std::chrono::seconds(10)) return Stop(false);
-    if (op == 'F' && held_ && !awaiting_ && !paints_ && width_ == 768) {
+    // First heartbeat seals the browser after the controller has retired
+    // the zygotes. No frame until a fresh full census authorizes F.
+    if (op == 'H' && loaded_ && !locked_) {
+      if (!iris::browser::lock() || !link_.Send("browser-locked")) return Stop(false);
       heartbeat_ = Clock::now();
-      width_ = 800;
-      awaiting_ = true;
+      locked_ = true;
+    } else if (op == 'F' && locked_ && !enabled_) {
+      if (!link_.Send("frame-enabled")) return Stop(false);
+      heartbeat_ = Clock::now();
+      enabled_ = awaiting_ = true;
+      probe_->GetHost()->WasHidden(false);
       probe_->GetHost()->WasResized();
+      probe_->GetHost()->Invalidate(PET_VIEW);
     } else if (op == 'H' && !awaiting_ && paints_ > 0 && paints_ <= 3) {
       heartbeat_ = Clock::now();
       awaiting_ = true;
@@ -176,6 +185,7 @@ class FixedApp final : public CefApp,
     } else if (op) {
       return Stop(op == 'Q' && !awaiting_ && paints_ == 4);
     }
+    if (awaiting_ && !stopping_) probe_->GetHost()->SendExternalBeginFrame();
     if (!CefPostDelayedTask(TID_UI, this, 10)) Stop(false);
   }
 
@@ -199,9 +209,9 @@ class FixedApp final : public CefApp,
   Link& link_;
   Clock::time_point heartbeat_;
   CefRefPtr<CefBrowser> probe_;
-  int width_ = 768, paints_ = 0;
-  bool held_ = false;
-  bool awaiting_ = true, loaded_ = false, stopping_ = false, valid_ = false, completed_ = false;
+  int width_ = 800, paints_ = 0;
+  bool locked_ = false, enabled_ = false;
+  bool awaiting_ = false, loaded_ = false, stopping_ = false, valid_ = false, completed_ = false;
   IMPLEMENT_REFCOUNTING(FixedApp);
 };
 }  // namespace qa::surface

@@ -1,7 +1,6 @@
 """Offline cross-check of the fixed blank receipts, never the ordinary Linux gate."""
 from __future__ import annotations
 
-from collections import Counter
 import hashlib
 import json
 from pathlib import Path
@@ -19,10 +18,6 @@ from sandbox_observer import require
 
 WHITE = hashlib.sha256(b"\xff" * 1_600_000).hexdigest()
 PROFILES = {"x11": {"Xvfb"}, "xwayland": {"Xvfb", "weston", "Xwayland"}, "wayland": {"Xvfb", "weston"}}
-TAIL = ["view-size 800 500", "blank", "paint 832 500", "heartbeat", "paint 800 500", "heartbeat",
-        "paint 832 500", "heartbeat", "closed", "shutdown"]
-START = ["launch gpu", "launch network", "launch zygote", "launch storage", "created", "loaded-blank",
-         "launch renderer", "launch renderer", "launch renderer", "paint-held"]
 
 
 def signed_tree(proof):
@@ -48,10 +43,6 @@ def review(report, mode, index, source, tree):
             and report["attempt"] == index and report["diagnosticPassed"] is True
             and report["adapter"] == "8086:1912" and report["node"] == str(matrix.NODE)
             and report["ozone"] == "headless", "incorrect diagnostic scope")
-    events = report["events"]
-    require(events[0] == "bootstrap " + report["version"] and events[-len(TAIL):] == TAIL
-            and Counter(events[1:-len(TAIL)]) == Counter(START)
-            and events.index("created") < events.index("loaded-blank") < events.index("paint-held"), "incomplete events")
     frame, seat = report["nativeFrame"], report["seat"]
     display = "GdkWaylandDisplay" if mode == "wayland" else "GdkX11Display"
     require(frame["display"] == display and frame["backend"] == seat["backend"] == mode

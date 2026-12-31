@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import argparse
+from collections import Counter
 import hashlib
 import json
 import os
@@ -90,8 +91,23 @@ def driver_manifest(driver):
     return {Path(k).name: v[-1] for k, v in inventory.items() if v[0] == "file"}
 
 
+START = ["launch gpu", "launch network", "launch zygote", "launch storage", "created", "loaded-blank",
+         "launch renderer", "launch renderer", "launch renderer"]
+TAIL = ["browser-locked", "frame-enabled", "view-size 800 500", "blank",
+        "paint 832 500", "heartbeat", "paint 800 500", "heartbeat", "paint 832 500", "heartbeat",
+        "closed", "shutdown"]
+
+
+def check_events(events):
+    require(isinstance(events, list) and len(events) == 1 + len(START) + len(TAIL)
+            and events[0] == "bootstrap " + hosted_blank.VERSION and events[-len(TAIL):] == TAIL
+            and Counter(events[1:-len(TAIL)]) == Counter(START)
+            and events.index("created") < events.index("loaded-blank"), "incomplete or premature frame events")
+
+
 def check(report):
     require(report["exit"] == 0, "observer rejected run, inspect the matching log")
+    check_events(report["events"])
     require(not ({"failure", "frameWithheld", "rejectedAt", "observerError"} & report.keys())
             and set(report["errorSites"]) <= {"bus.cc:405", "object_proxy.cc:572"},
             "contradictory outcome or CEF error")
