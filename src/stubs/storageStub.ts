@@ -1,0 +1,62 @@
+// Browser-only renderer fixture. No access to disk, credentials or real Drive.
+import type { Revision, StorageStatus, Space, FileAction } from "../lib/storage";
+
+const spaces: Space[] = [];
+const catalog = new Map<string, Revision[]>();
+const connections: StorageStatus["connections"] = [];
+let proxy: StorageStatus["proxy"] = {
+  mode: "app",
+  custom: { enabled: false, mode: "manual", host: "", port: 3128, kind: "http", session_id: "", password_ref: "", username: "" },
+};
+
+function heads(records: Revision[]) {
+  const parents = new Set(records.flatMap((v) => v.parents));
+  return records.filter((v) => !parents.has(v.id));
+}
+
+type Action = FileAction | { kind: "list" | "probe" } | { kind: "history"; object: string; offset: number };
+
+function file(id: string, action: Action) {
+  const records = catalog.get(id);
+  if (!records) throw new Error("NOT_FOUND");
+  if (action.kind === "list") return { heads: heads(records), pending: [] };
+  if (action.kind === "history") return { versions: records.filter((v) => v.object === action.object).reverse().slice(action.offset), more: false };
+  if (action.kind === "probe") return { sameFile: true, distinctVersions: false, historicalBytes: false, currentUnchanged: true };
+  if (action.kind === "leave") {
+    const index = spaces.findIndex((s) => s.id === id);
+    if (index >= 0) spaces.splice(index, 1);
+  }
+  if (action.kind !== "import" && action.kind !== "update") return null;
+  const object = action.object ?? crypto.randomUUID();
+  const path = action.path || "sample.pdf";
+  if (heads(records).some((v) => !v.deleted && v.path === path && v.object !== object)) throw "NAME_CONFLICT";
+  const change = action.kind === "import" ? { kind: "save" as const } : action.change;
+  const deleted = change.kind === "remove";
+  const size = "from" in change ? records.find((v) => v.id === change.from)?.size : records.length + 256;
+  const revision: Revision = { object, path, parents: action.parents, change, size: deleted ? null : size ?? 0, deleted, id: crypto.randomUUID(), created: Date.now(), writer: "browser-preview" };
+  records.push(revision);
+  return revision;
+}
+
+export function storageStub(command: string, args: Record<string, unknown>) {
+  if (command === "storage_status") return structuredClone({ connections, proxy, spaces, active: null });
+  if (command === "storage_connect") {
+    if (!connections.length || args.restart) {
+      connections.push({ id: "preview-" + (connections.length + 1), label: "Feishu", account: "Browser preview", registered: true });
+    }
+    return { id: "preview", phase: "connected", targetId: "storage" };
+  }
+  if (command === "storage_cancel") return;
+  if (command === "storage_new_code") return "browser-preview-" + crypto.randomUUID();
+  const req = args.request as { kind: string; connection: string; parent: string; proxy: StorageStatus["proxy"]; create: Space["protection"]; code: string; id: string; action: Action; folder: string };
+  if (req.kind === "proxy") { proxy = req.proxy; return; }
+  if (req.kind === "folders") return req.folder || req.parent ? [] : [{ name: "Example", token: "sample" }];
+  if (req.kind === "bind") {
+    if (!req.create && req.code !== "browser-fixture") throw "INVALID_INPUT";
+    const id = crypto.randomUUID();
+    spaces.push({ id, connection: req.connection, folder: req.folder, protection: req.create || "encrypted", available: true });
+    catalog.set(id, []);
+    return { id };
+  }
+  return file(req.id, req.action);
+}

@@ -221,7 +221,7 @@ describe("SettingsPanel", () => {
     const user = userEvent.setup();
     render(<SettingsPanel />);
 
-    for (const id of ["general", "code", "database", "terminal", "security", "backup", "network", "ai"]) {
+    for (const id of ["general", "code", "database", "terminal", "security", "backup", "central-storage", "network", "ai"]) {
       expect(screen.getByTestId(`settings-group-${id}`)).toHaveAttribute("data-expanded", "false");
       expect(screen.getByTestId(`settings-group-body-${id}`)).not.toBeVisible();
     }

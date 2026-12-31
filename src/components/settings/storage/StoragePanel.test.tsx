@@ -1,0 +1,106 @@
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { backupHarness, deferred } from "../../../test/backupHarness";
+import { setLocale } from "../../../lib/i18n";
+import { storage, type StorageStatus } from "../../../lib/storage";
+import { storageStub } from "../../../stubs/storageStub";
+import { StoragePanel } from "./StoragePanel";
+import { BackupAuthorizationBanner } from "../backup/BackupAuthorizationBanner";
+
+const mocks = vi.hoisted(() => ({ invoke: vi.fn(), confirm: vi.fn() }));
+vi.mock("@tauri-apps/api/core", () => ({ invoke: mocks.invoke }));
+vi.mock("@tauri-apps/api/event", () => ({ listen: vi.fn(async () => () => {}) }));
+vi.mock("@tauri-apps/plugin-shell", () => ({ open: vi.fn() }));
+vi.mock("../../../lib/appDialogs", () => ({ confirmAppDialog: mocks.confirm, promptAppDialog: vi.fn() }));
+vi.mock("../AppProxyPanel", () => ({ AppProxyPanel: () => <p>Proxy editor</p> }));
+
+let harness: ReturnType<typeof backupHarness>;
+const get = (id: string) => screen.getByTestId("storage-" + id);
+
+async function click(id: string) {
+  await waitFor(() => expect(get(id)).toBeEnabled());
+  fireEvent.click(get(id));
+}
+
+beforeEach(() => {
+  vi.clearAllMocks();
+  harness = backupHarness();
+  harness.reset();
+  setLocale("en");
+  mocks.invoke.mockImplementation(async (cmd, args) => cmd.startsWith("storage_")
+    ? storageStub(cmd, args) : harness.invoke(cmd, args));
+  mocks.confirm.mockResolvedValue(true);
+});
+
+afterEach(() => { cleanup(); vi.restoreAllMocks(); });
+
+it("defaults to a protected space, erases cancelled codes and keeps both previous versions after restore", async () => {
+  render(<StoragePanel />);
+  await click("connect");
+  await click("browse");
+  await click("create");
+  await screen.findByTestId("storage-code");
+  const first = (get("code") as HTMLInputElement).value;
+  expect(get("space-mode")).toHaveValue("encrypted");
+  expect(get("bind")).toBeDisabled();
+  fireEvent.change(get("space-mode"), { target: { value: "original" } });
+  expect(get("space-dialog")).toHaveTextContent("download every original");
+  await click("bind-cancel");
+  expect(screen.queryByTestId("storage-code")).toBeNull();
+  await click("create");
+  await screen.findByTestId("storage-code");
+  expect(get("code")).not.toHaveValue(first);
+  await click("code-saved");
+  await click("bind");
+  await screen.findByTestId("storage-save-as");
+  await waitFor(() => expect(get("save-as")).toBeEnabled());
+  fireEvent.change(get("name"), { target: { value: "reports/预算.pdf" } });
+  await click("save-as");
+  await click("save-next");
+  await click("history");
+  await click("restore");
+  await waitFor(() => expect(screen.queryByTestId("storage-versions")).toBeNull());
+  await click("history");
+  const history = within(await screen.findByTestId("storage-versions"));
+  expect(history.getAllByTestId("storage-copy")).toHaveLength(3);
+  expect(history.getAllByTestId("storage-restore")).toHaveLength(2);
+  expect(history.getAllByText(/预算.pdf/)).toHaveLength(3);
+  expect(harness.disk.remote.config.targets).toHaveLength(1);
+  expect(mocks.invoke.mock.calls.some(([cmd]) => cmd === "backup_settings_patch")).toBe(false);
+});
+
+it("restores active progress on remount and cancels by job id", async () => {
+  const status = await storage.status();
+  const active: StorageStatus["active"] = { id: "current", phase: "downloading", done: 7, total: 10 };
+  vi.spyOn(storage, "status").mockResolvedValue({ ...status, active });
+  const cancel = vi.spyOn(storage, "cancel").mockResolvedValue(undefined);
+  render(<StoragePanel />);
+  await screen.findByTestId("storage-cancel");
+  expect(get("panel")).toHaveTextContent("7 B / 10 B · 70%");
+  expect(get("connect")).toBeDisabled();
+  await click("cancel");
+  expect(cancel).toHaveBeenCalledWith("current");
+});
+
+it("blocks duplicate operations and hides raw transport failure details", async () => {
+  const request = deferred<never>();
+  const connect = vi.spyOn(storage, "connect").mockImplementation(() => request.promise);
+  render(<StoragePanel />);
+  await click("connect");
+  expect(get("connect")).toBeDisabled();
+  fireEvent.click(get("connect"));
+  expect(connect).toHaveBeenCalledTimes(1);
+  await act(async () => request.reject("transport: sensitive information"));
+  expect(get("panel")).not.toHaveTextContent("sensitive information");
+  expect(get("panel")).toHaveTextContent("Check the connection");
+  expect(get("connect")).toBeEnabled();
+});
+
+it("keeps the authorization banner with its original storage or backup owner", async () => {
+  await harness.invoke("backup_feishu_authorize", { targetId: "storage" });
+  render(<><BackupAuthorizationBanner /><StoragePanel /></>);
+  await screen.findByTestId("backup-feishu-session");
+  expect(within(get("panel")).getAllByTestId("backup-feishu-session")).toHaveLength(1);
+  expect(screen.getAllByTestId("backup-feishu-session")).toHaveLength(1);
+  expect(get("connect")).toBeDisabled();
+});

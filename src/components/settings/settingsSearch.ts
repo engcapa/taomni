@@ -169,6 +169,11 @@ export const SETTINGS_SEARCH_ENTRIES: SettingsSearchEntry[] = [
     ],
   },
   {
+    id: "central-storage",
+    titleKeys: ["centralStorage.title", "centralStorage.history", "centralStorage.connection"],
+    terms: ["central storage", "file versions", "feishu", "drive", "集中存储", "飞书", "云盘", "版本历史"],
+  },
+  {
     id: "app-proxy",
     titleKeys: ["settings.appProxyTitle"],
     terms: [
@@ -298,6 +303,11 @@ export const SETTINGS_GROUPS: SettingsGroupDef[] = [
     id: "backup",
     titleKey: "settings.groupBackup",
     entryIds: ["backup"],
+  },
+  {
+    id: "central-storage",
+    titleKey: "centralStorage.title",
+    entryIds: ["central-storage"],
   },
   {
     id: "network",

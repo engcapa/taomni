@@ -13651,6 +13651,160 @@ controls:
 - `TC-MODULES-013/014/015` 补 hello 运行、禁用、卸载保留数据三态的真实 stage/正常冷启动 apply、原代码状态、新 generation、原 Vault 密码及 RFC HOTP 恢复；尚待 runner 执行，不代替独立 MFA 插件的验收。`TC-BACKUP-RESTORE-001` 只验证 browser 确认界面的空/错密码、成功暂存及禁止重复确认；native 确认后自动 relaunch 的接管仍未验证。
 - 恢复时替换 `mfa.db` 并为原文件保留安全副本；恢复后若保险库与 `mfa.db` 不匹配，MFA 标签提示并提供清空重建入口。
 
+### 27.4　集中存储与飞书文件版本
+
+<!-- feature
+id: F-STORAGE-1
+status: partial
+area: settings/storage
+components:
+- StoragePanel
+- SpaceFiles
+- SpacePicker
+files:
+- src/components/settings/storage/SpaceFiles.tsx
+- src/components/settings/storage/SpacePicker.tsx
+- src/components/settings/storage/StoragePanel.tsx
+- src/lib/storage.ts
+- src/stubs/storageStub.ts
+- src-tauri/src/commands/storage.rs
+- src-tauri/src/storage/connection.rs
+- src-tauri/src/storage/files.rs
+- src-tauri/src/storage/jobs.rs
+- src-tauri/src/storage/mod.rs
+- src-tauri/crates/taomni-storage/src/catalog.rs
+- src-tauri/crates/taomni-storage/src/crypto.rs
+- src-tauri/crates/taomni-storage/src/feishu/download.rs
+- src-tauri/crates/taomni-storage/src/feishu/http.rs
+- src-tauri/crates/taomni-storage/src/feishu/mod.rs
+- src-tauri/crates/taomni-storage/src/feishu/probe.rs
+- src-tauri/crates/taomni-storage/src/feishu/upload.rs
+- src-tauri/crates/taomni-storage/src/lib.rs
+- src-tauri/crates/taomni-storage/src/objects.rs
+- src-tauri/crates/taomni-storage/src/provider.rs
+- src-tauri/crates/taomni-storage/src/versions.rs
+controls:
+- id: settings-group-toggle-central-storage
+  selector: '[data-testid="settings-group-toggle-central-storage"]'
+  kind: interactive
+- id: storage-add-connection
+  selector: '[data-testid="storage-add-connection"]'
+  kind: interactive
+- id: storage-bind
+  selector: '[data-testid="storage-bind"]'
+  kind: interactive
+- id: storage-bind-cancel
+  selector: '[data-testid="storage-bind-cancel"]'
+  kind: interactive
+- id: storage-browse
+  selector: '[data-testid="storage-browse"]'
+  kind: interactive
+- id: storage-cancel
+  selector: '[data-testid="storage-cancel"]'
+  kind: interactive
+- id: storage-code
+  selector: '[data-testid="storage-code"]'
+  kind: interactive
+- id: storage-code-saved
+  selector: '[data-testid="storage-code-saved"]'
+  kind: interactive
+- id: storage-conflict
+  selector: '[data-testid="storage-conflict"]'
+  kind: display
+- id: storage-connect
+  selector: '[data-testid="storage-connect"]'
+  kind: interactive
+- id: storage-connection
+  selector: '[data-testid="storage-connection"]'
+  kind: interactive
+- id: storage-copy
+  selector: '[data-testid="storage-copy"]'
+  kind: interactive
+- id: storage-create
+  selector: '[data-testid="storage-create"]'
+  kind: interactive
+- id: storage-delete
+  selector: '[data-testid="storage-delete"]'
+  kind: interactive
+- id: storage-discard
+  selector: '[data-testid="storage-discard"]'
+  kind: interactive
+- id: storage-file
+  selector: '[data-testid="storage-file"]'
+  kind: display
+- id: storage-files
+  selector: '[data-testid="storage-files"]'
+  kind: display
+- id: storage-folder
+  selector: '[data-testid="storage-folder"]'
+  kind: interactive
+- id: storage-history
+  selector: '[data-testid="storage-history"]'
+  kind: interactive
+- id: storage-join
+  selector: '[data-testid="storage-join"]'
+  kind: interactive
+- id: storage-leave
+  selector: '[data-testid="storage-leave"]'
+  kind: interactive
+- id: storage-more
+  selector: '[data-testid="storage-more"]'
+  kind: interactive
+- id: storage-move
+  selector: '[data-testid="storage-move"]'
+  kind: interactive
+- id: storage-name
+  selector: '[data-testid="storage-name"]'
+  kind: interactive
+- id: storage-panel
+  selector: '[data-testid="storage-panel"]'
+  kind: display
+- id: storage-probe
+  selector: '[data-testid="storage-probe"]'
+  kind: interactive
+- id: storage-probe-large
+  selector: '[data-testid="storage-probe-large"]'
+  kind: interactive
+- id: storage-proxy
+  selector: '[data-testid="storage-proxy"]'
+  kind: interactive
+- id: storage-refresh
+  selector: '[data-testid="storage-refresh"]'
+  kind: interactive
+- id: storage-resolve
+  selector: '[data-testid="storage-resolve"]'
+  kind: interactive
+- id: storage-restore
+  selector: '[data-testid="storage-restore"]'
+  kind: interactive
+- id: storage-retry
+  selector: '[data-testid="storage-retry"]'
+  kind: interactive
+- id: storage-save-as
+  selector: '[data-testid="storage-save-as"]'
+  kind: interactive
+- id: storage-save-next
+  selector: '[data-testid="storage-save-next"]'
+  kind: interactive
+- id: storage-space
+  selector: '[data-testid="storage-space"]'
+  kind: interactive
+- id: storage-space-dialog
+  selector: '[data-testid="storage-space-dialog"]'
+  kind: display
+- id: storage-space-mode
+  selector: '[data-testid="storage-space-mode"]'
+  kind: interactive
+- id: storage-up
+  selector: '[data-testid="storage-up"]'
+  kind: interactive
+- id: storage-versions
+  selector: '[data-testid="storage-versions"]'
+  kind: display
+-->
+
+- TC-SYNC-008 验证无备份目标时独立设置的代理。TC-SYNC-009 验证文件空间创建、保护方式和恢复历史。TC-STORAGE-001 验证错误恢复码、重试与退出。创建与加入的键盘流程由两个 TC-UIC-DLG-storage 用例覆盖。实盘授权、原件可见范围与历史保留需要测试租户验证。
+
 ### 27.4a 云端备份连接（开发中）
 
 <!-- feature

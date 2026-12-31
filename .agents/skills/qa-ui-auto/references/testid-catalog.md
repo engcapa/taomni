@@ -5680,6 +5680,48 @@
 - `[data-testid^="language-server-row-"]` — display [optional] — F11.2.language-server-row
   ↳ `[data-testid="language-server-row-csharp"]` — alias
 
+## settings/storage (F-STORAGE-1)
+
+- `[data-testid="settings-group-toggle-central-storage"]` — interactive — F-STORAGE-1.settings-group-toggle-central-storage
+- `[data-testid="storage-add-connection"]` — interactive — F-STORAGE-1.storage-add-connection
+- `[data-testid="storage-bind"]` — interactive — F-STORAGE-1.storage-bind
+- `[data-testid="storage-bind-cancel"]` — interactive — F-STORAGE-1.storage-bind-cancel
+- `[data-testid="storage-browse"]` — interactive — F-STORAGE-1.storage-browse
+- `[data-testid="storage-cancel"]` — interactive — F-STORAGE-1.storage-cancel
+- `[data-testid="storage-code"]` — interactive — F-STORAGE-1.storage-code
+- `[data-testid="storage-code-saved"]` — interactive — F-STORAGE-1.storage-code-saved
+- `[data-testid="storage-conflict"]` — display — F-STORAGE-1.storage-conflict
+- `[data-testid="storage-connect"]` — interactive — F-STORAGE-1.storage-connect
+- `[data-testid="storage-connection"]` — interactive — F-STORAGE-1.storage-connection
+- `[data-testid="storage-copy"]` — interactive — F-STORAGE-1.storage-copy
+- `[data-testid="storage-create"]` — interactive — F-STORAGE-1.storage-create
+- `[data-testid="storage-delete"]` — interactive — F-STORAGE-1.storage-delete
+- `[data-testid="storage-discard"]` — interactive — F-STORAGE-1.storage-discard
+- `[data-testid="storage-file"]` — display — F-STORAGE-1.storage-file
+- `[data-testid="storage-files"]` — display — F-STORAGE-1.storage-files
+- `[data-testid="storage-folder"]` — interactive — F-STORAGE-1.storage-folder
+- `[data-testid="storage-history"]` — interactive — F-STORAGE-1.storage-history
+- `[data-testid="storage-join"]` — interactive — F-STORAGE-1.storage-join
+- `[data-testid="storage-leave"]` — interactive — F-STORAGE-1.storage-leave
+- `[data-testid="storage-more"]` — interactive — F-STORAGE-1.storage-more
+- `[data-testid="storage-move"]` — interactive — F-STORAGE-1.storage-move
+- `[data-testid="storage-name"]` — interactive — F-STORAGE-1.storage-name
+- `[data-testid="storage-panel"]` — display — F-STORAGE-1.storage-panel
+- `[data-testid="storage-probe"]` — interactive — F-STORAGE-1.storage-probe
+- `[data-testid="storage-probe-large"]` — interactive — F-STORAGE-1.storage-probe-large
+- `[data-testid="storage-proxy"]` — interactive — F-STORAGE-1.storage-proxy
+- `[data-testid="storage-refresh"]` — interactive — F-STORAGE-1.storage-refresh
+- `[data-testid="storage-resolve"]` — interactive — F-STORAGE-1.storage-resolve
+- `[data-testid="storage-restore"]` — interactive — F-STORAGE-1.storage-restore
+- `[data-testid="storage-retry"]` — interactive — F-STORAGE-1.storage-retry
+- `[data-testid="storage-save-as"]` — interactive — F-STORAGE-1.storage-save-as
+- `[data-testid="storage-save-next"]` — interactive — F-STORAGE-1.storage-save-next
+- `[data-testid="storage-space"]` — interactive — F-STORAGE-1.storage-space
+- `[data-testid="storage-space-dialog"]` — display — F-STORAGE-1.storage-space-dialog
+- `[data-testid="storage-space-mode"]` — interactive — F-STORAGE-1.storage-space-mode
+- `[data-testid="storage-up"]` — interactive — F-STORAGE-1.storage-up
+- `[data-testid="storage-versions"]` — display — F-STORAGE-1.storage-versions
+
 ## sftp (F7.2)
 
 - `[data-testid="sftp-browser"]` — display — F7.2.panel-root

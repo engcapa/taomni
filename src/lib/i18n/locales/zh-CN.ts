@@ -1,3 +1,4 @@
+import { storageZh } from "./storage";
 import { applicationProxyZhCN } from "./applicationProxy";
 import { scrollCaptureZh } from "./scrollCapture";
 import { fileSearchZh } from "./fileSearch";
@@ -15,6 +16,7 @@ import { linkLabelsZhCN } from "./linkLabels";
 type DeepPartial<T> = T extends object ? { [K in keyof T]?: DeepPartial<T[K]> } : T;
 
 export const zhCN: DeepPartial<typeof en> = {
+  centralStorage: storageZh,
   html: localHtmlZhCN,
   links: linkLabelsZhCN,
   fileSearch: fileSearchZh,

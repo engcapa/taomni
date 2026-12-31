@@ -72,7 +72,7 @@ describe("settingsSearch groups", () => {
       expect(isRetiredBrowserSection(id)).toBe(false);
     }
     expect(SETTINGS_GROUPS.map(group => group.id)).toEqual([
-      "general", "code", "database", "terminal", "security", "backup", "network", "ai",
+      "general", "code", "database", "terminal", "security", "backup", "central-storage", "network", "ai",
     ]);
     for (const query of ["browser proxy", "浏览器代理", "identity rules", "浏览器身份", "浏览数据", "webrtc"]) {
       expect(isRetiredBrowserSearch(query)).toBe(true);
@@ -86,6 +86,9 @@ describe("settingsSearch groups", () => {
   });
 
   it("finds only active Core entries in English and Chinese", () => {
+    for (const term of ["central storage", "Feishu", "集中存储", "版本历史"]) {
+      expect(matchingIds(term, t)).toContain("central-storage");
+    }
     expect(matchingIds("web links", t)).toContain("web-links");
     expect(matchingIds("search engine", t)).toEqual([]);
     expect(matchingIds("local html", t)).toEqual(["file-open-local-html"]);

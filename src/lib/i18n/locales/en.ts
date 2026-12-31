@@ -1,3 +1,4 @@
+import { storageEn } from "./storage";
 import { applicationProxyEn } from "./applicationProxy";
 import { scrollCaptureEn } from "./scrollCapture";
 // English translation dictionary. This is the authoritative shape for all
@@ -16,6 +17,7 @@ type Dict = {
 };
 
 const dict = {
+  centralStorage: storageEn,
   html: localHtmlEn,
   links: linkLabelsEn,
   fileSearch: fileSearchEn,
