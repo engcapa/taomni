@@ -1,4 +1,5 @@
 #include "engine.h"
+#include "child_policy.h"
 #include "include/cef_task.h"
 #include <cstdlib>
 #include <utility>
@@ -58,6 +59,10 @@ class Engine final : public CefApp, public CefBrowserProcessHandler, public CefT
 #ifdef _WIN32
     args->AppendSwitchWithValue("use-angle", "d3d11");
 #elif defined(__APPLE__)
+    args->AppendSwitch("disable-notifications");
+    const auto disabled = args->GetSwitchValue("disable-features").ToString();
+    args->AppendSwitchWithValue("disable-features",
+        disabled.empty() ? "NativeNotifications" : disabled + ",NativeNotifications");
     args->AppendSwitchWithValue("use-angle", "metal");
 #else
     args->AppendSwitchWithValue("use-angle", "gl");
@@ -73,16 +78,8 @@ class Engine final : public CefApp, public CefBrowserProcessHandler, public CefT
     const auto type = args->GetSwitchValue("type");
     const auto service = args->GetSwitchValue("utility-sub-type");
     const auto sandbox = args->GetSwitchValue("service-sandbox-type");
-    if (type == "utility") {
-      if (service == "network.mojom.NetworkService" && sandbox == "network") return;
-      if (service == "storage.mojom.StorageService" && sandbox == "service") return;
-    } else if (service.empty() && sandbox.empty()) {
-      if (type == "renderer" || type == "gpu-process") return;
-#ifdef __linux__
-      if (type == "zygote") return;
-#endif
-    }
-    std::_Exit(76);
+    if (ChildRole(type.ToString(), service.ToString(), sandbox.ToString()) == Role::Refused)
+      std::_Exit(76);
   }
 
   void OnContextInitialized() override {

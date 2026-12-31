@@ -3,6 +3,7 @@
 #include "posix_channel.h"
 #include "qa_workbench.h"
 #include "../windows/qa_services.h"
+#include "../../../../src-tauri/plugins/tao-browser/native/child_policy.h"
 
 #include <chrono>
 #include <climits>
@@ -113,20 +114,15 @@ class App final : public CefApp,
       }
     }
     const char* event = nullptr;
-    if (type == "renderer") event = "launch renderer";
-    if (type == "gpu-process") event = "launch gpu";
-#ifndef __APPLE__
-    if (type == "zygote") event = "launch zygote";
-#endif
-    if (type == "utility" && service == "network.mojom.NetworkService" && sandbox == "network")
-      event = "launch network";
-#ifdef __linux__
-    constexpr auto storage = "utility";
-#else
-    constexpr auto storage = "service";
-#endif
-    if (type == "utility" && service == "storage.mojom.StorageService" && sandbox == storage)
-      event = "launch storage";
+    using tao_browser::Role;
+    switch (tao_browser::ChildRole(type.ToString(), service.ToString(), sandbox.ToString())) {
+      case Role::Renderer: event = "launch renderer"; break;
+      case Role::Gpu: event = "launch gpu"; break;
+      case Role::Zygote: event = "launch zygote"; break;
+      case Role::Network: event = "launch network"; break;
+      case Role::Storage: event = "launch storage"; break;
+      case Role::Refused: break;
+    }
     if (!event || sandbox == "none") {
       const char* reason = "refused type";
       if (type == "utility") reason = qa::RefusedServiceEvent(service.ToString());
