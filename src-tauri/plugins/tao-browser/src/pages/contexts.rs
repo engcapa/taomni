@@ -24,7 +24,7 @@ fn same(a: &File, b: &File) -> io::Result<bool> {
 }
 
 #[cfg(windows)]
-fn same(a: &File, b: &File) -> io::Result<bool> {
+pub(super) fn same(a: &File, b: &File) -> io::Result<bool> {
     use std::os::windows::io::AsRawHandle;
     use windows_sys::Win32::Storage::FileSystem::{
         BY_HANDLE_FILE_INFORMATION, GetFileInformationByHandle,
@@ -169,7 +169,7 @@ impl Drop for Root {
     }
 }
 
-pub(super) struct Context {
+pub(crate) struct Context {
     root: Arc<Root>,
     cache: Option<PathBuf>,
 }

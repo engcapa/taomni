@@ -121,12 +121,14 @@ impl Platform for Backend {
         owner: &Owner,
         destination: &url::Url,
         network: &Network,
-        root: &std::path::Path,
-        cache: Option<&std::path::Path>,
+        context: &contexts::Context,
     ) -> io::Result<(Driver, Box<dyn EngineLease>)> {
         assert_eq!(destination.as_str(), "https://example.org/");
         assert!(matches!(network, Network::Direct));
-        assert_eq!(cache.unwrap(), root.join(owner.identity.to_string()));
+        assert_eq!(
+            context.cache().unwrap(),
+            context.root().join(owner.identity.to_string())
+        );
         let (tx, rx) = mpsc::channel();
         let driver = Driver::attach(
             owner.clone(),
@@ -199,9 +201,9 @@ fn assert_reaped(fixture: &Fixture) {
     assert!(fixture.reaped.load(Ordering::Acquire));
 }
 
-type Socket = tungstenite::WebSocket<std::net::TcpStream>;
+pub(super) type Socket = tungstenite::WebSocket<std::net::TcpStream>;
 
-fn attach(session: &mut crate::Session, index: u8) -> Socket {
+pub(super) fn attach(session: &mut crate::Session, index: u8) -> Socket {
     let mut input = super::tests::request(session);
     if index == 2 {
         input["address"] = json!("https://second.example.org/");
@@ -231,7 +233,7 @@ fn attach(session: &mut crate::Session, index: u8) -> Socket {
     socket
 }
 
-fn command(socket: &mut Socket, message: Value) {
+pub(super) fn command(socket: &mut Socket, message: Value) {
     socket
         .send(Message::binary(serde_json::to_vec(&message).unwrap()))
         .unwrap();

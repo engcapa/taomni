@@ -185,12 +185,11 @@ pub(super) fn serve(
                     if !engine.finish()? {
                         return Ok(());
                     }
-                    while live() && engine.current() {
-                        match engine.poll()? {
-                            Some(Event::Shutdown) => return Ok(()),
-                            Some(Event::Heartbeat) | None => wait(live(), now + TIMEOUT)?,
-                            _ => return Err(closed()),
+                    while live() {
+                        if engine.shutdown_received()? {
+                            return Ok(());
                         }
+                        wait(live(), now + TIMEOUT)?;
                     }
                     return Err(closed());
                 }

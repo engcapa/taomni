@@ -156,6 +156,27 @@ impl Driver {
         result
     }
 
+    pub(crate) fn drain_shutdown(&mut self, now: Instant) -> io::Result<bool> {
+        let session = self.active()?;
+        if session.phase != Phase::Stopping || !session.bindings.is_empty() {
+            return Err(invalid());
+        }
+        // No live child needed for the buffered terminal response. The
+        // owner still has to confirm all process exits before releasing data.
+        match self.poll_inner(now) {
+            Ok(Some(Event::Shutdown)) => {
+                self.shutdown = true;
+                self.revoke();
+                Ok(true)
+            }
+            Ok(None | Some(Event::Heartbeat)) => Ok(false),
+            _ => {
+                self.revoke();
+                Err(invalid())
+            }
+        }
+    }
+
     fn poll_inner(&mut self, now: Instant) -> io::Result<Option<Event>> {
         let next = self.next_ping;
         let session = self.active()?;

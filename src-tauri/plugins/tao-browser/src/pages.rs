@@ -18,11 +18,17 @@ use uuid::Uuid;
 
 mod channel;
 mod connected;
-mod contexts;
+pub(super) mod contexts;
 #[cfg(test)]
 mod lifecycle;
 #[cfg(test)]
 mod tests;
+#[cfg(all(
+    windows,
+    target_arch = "x86_64",
+    any(test, feature = "windows-cef-candidate")
+))]
+pub mod windows;
 
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -119,13 +125,13 @@ impl Request {
 
 // The lease owns the engine process tree and policy context. Revocation
 // interrupts both pipe endpoints before the I/O workers are joined.
-trait EngineLease: Send {
+pub(super) trait EngineLease: Send {
     fn current(&self) -> bool;
     fn reserve(&mut self, id: u32, owner: &Owner, destination: &url::Url) -> io::Result<()>;
     fn terminate_and_wait(&mut self) -> io::Result<()>;
 }
 
-trait Platform: Send + Sync {
+pub(super) trait Platform: Send + Sync {
     fn current(&self, generation: Uuid) -> bool;
     fn route(&self, network: &Network) -> Result<&'static str, RpcError>;
     fn start(
@@ -133,8 +139,7 @@ trait Platform: Send + Sync {
         owner: &Owner,
         destination: &url::Url,
         network: &Network,
-        root_cache: &std::path::Path,
-        identity_cache: Option<&std::path::Path>,
+        context: &contexts::Context,
     ) -> io::Result<(Driver, Box<dyn EngineLease>)>;
 }
 
@@ -143,7 +148,7 @@ struct Worker {
     window: Uuid,
     tab: String,
     revoked: Arc<AtomicBool>,
-    handle: JoinHandle<()>,
+    handle: JoinHandle<io::Result<()>>,
 }
 
 pub(super) struct Pages {
@@ -161,6 +166,14 @@ impl Pages {
             workers: Vec::new(),
             root: None,
         }
+    }
+
+    pub(super) fn bind(&mut self, platform: Arc<dyn Platform>) -> io::Result<()> {
+        if !platform.current(self.generation) || self.platform.is_some() || self.root.is_some() {
+            return Err(io::Error::other("browser-stale-platform"));
+        }
+        self.platform = Some(platform);
+        Ok(())
     }
 
     fn qualified(&self) -> Option<&Arc<dyn Platform>> {
@@ -236,9 +249,7 @@ impl Pages {
         let stop = revoked.clone();
         let handle = thread::Builder::new()
             .name("browser-page".into())
-            .spawn(move || {
-                let _ = channel::serve(listener, (proof, token), page, root, platform, &stop);
-            })
+            .spawn(move || channel::serve(listener, (proof, token), page, root, platform, &stop))
             .map_err(|_| denied())?;
         this.workers.push(Worker {
             surface,

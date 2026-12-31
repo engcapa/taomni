@@ -184,6 +184,7 @@
         "browser_cef_windows",
         "browser_cef_windows_ac",
         "browser_cef_windows_engine",
+        "browser_windows_host",
         "browser_cef_surface",
         "browser_v0613",
         "browser_pre_v2",
@@ -3530,6 +3531,10 @@
         "assert_cef_surface": {
           "enum": ["pair", "notes", "input", "reading", "second", "restored"],
           "description": "TC-BV2-012 only. Pair a signed offline surface and check the actual workspace canvas and owner."
+        },
+        "assert_windows_browser_host": {
+          "enum": ["startup", "restart", "jobs"],
+          "description": "TC-BV2-WIN-004 only. Require a clean Core restart and an independent Windows process loss and recovery test without loading CEF."
         },
         "assert_windows_cef_prototype": {
           "enum": ["startup", "restart", "osr", "routes"],

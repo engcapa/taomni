@@ -68,13 +68,6 @@ impl Engine {
                 let first = self.first.clone();
                 self.driver()?.open(first, now)?;
             }
-            Some(Event::Shutdown) if self.stopping && self.slots.len() == 1 => {
-                let slot = self.slots.values_mut().next().ok_or_else(refused)?;
-                if !slot.ended {
-                    return Err(refused());
-                }
-                slot.queued.push_back(Event::Shutdown);
-            }
             Some(event) => {
                 let owner = match &event {
                     Event::Opened(id) | Event::Page(id, _) | Event::Disconnected(id) => id,
@@ -175,13 +168,8 @@ impl Connection {
             }
             engine.last = next;
         } else {
-            let (driver, lease) = platform.start(
-                owner,
-                &page.destination,
-                &page.network,
-                context.root(),
-                context.cache(),
-            )?;
+            let (driver, lease) =
+                platform.start(owner, &page.destination, &page.network, &context)?;
             *guard = Some(Engine {
                 first: owner.clone(),
                 driver: Some(driver),
@@ -248,6 +236,26 @@ impl Connection {
 
     pub(super) fn send(&self, bytes: &[u8]) -> io::Result<()> {
         self.with(|engine| engine.driver()?.send(&self.owner, bytes, Instant::now()))
+    }
+
+    /// The original process can exit immediately after writing Q. Drain
+    /// only that terminal response from the already-bound pipe. No page
+    /// traffic, re-pair, heartbeat dispatch or new reservation is possible.
+    pub(super) fn shutdown_received(&self) -> io::Result<bool> {
+        let mut guard = self.pool.lock();
+        let engine = guard.as_mut().ok_or_else(refused)?;
+        if self.detached
+            || !self.context.current()
+            || !engine.stopping
+            || engine.slots.len() != 1
+            || engine
+                .slots
+                .get(&self.owner.surface)
+                .is_none_or(|s| !s.ended || s.owner != self.owner || !s.queued.is_empty())
+        {
+            return Err(refused());
+        }
+        engine.driver()?.drain_shutdown(Instant::now())
     }
 
     /// Returns true only for the final tab, whose socket must wait for Q.
