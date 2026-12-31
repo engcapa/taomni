@@ -40,6 +40,9 @@ sudo apt-get "${apt_options[@]}" install -y \
   patchelf \
   squashfs-tools \
   rpm \
+  rpm2cpio \
+  libarchive-tools \
+  binutils \
   libkrb5-dev \
   nasm \
   libasound2-dev \

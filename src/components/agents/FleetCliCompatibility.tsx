@@ -20,9 +20,15 @@ function release(value: unknown, expected = true) {
   const version = pairing.exec(cliPairing)?.[1];
   if (!version) return;
   return {
+    os,
     target: `${version} · ${os} · ${architecture}`,
     line: JSON.stringify({ ok, protocol, cliPairing, os, architecture, agentLlm }),
   };
+}
+
+export function linuxCliRelease(value: unknown): string | undefined {
+  const expected = release(value);
+  return expected?.os === "linux" ? expected.line : undefined;
 }
 
 function compare(raw: string, expected: string): Result {

@@ -9,7 +9,9 @@ use std::path::Path;
 
 #[path = "program_identity.rs"]
 mod program_identity;
-pub(in crate::orchestration) use program_identity::{fingerprint, fingerprint_while, same_program};
+pub(in crate::orchestration) use program_identity::{
+    fingerprint, fingerprint_matching, fingerprint_while, same_program,
+};
 
 pub(super) const MAX_INPUT: usize = 512 * 1024;
 pub(super) const MAX_RESPONSE: u64 = 8 * 1024 * 1024;

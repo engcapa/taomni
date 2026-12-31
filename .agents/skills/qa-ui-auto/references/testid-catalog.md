@@ -4457,6 +4457,11 @@
 - `[data-testid="fleet-cli-pair-check"]` — interactive [optional] — F-WS-6.fleet-cli-pair-check
 - `[data-testid="fleet-cli-pair-status"]` — display [optional] — F-WS-6.fleet-cli-pair-status
 - `[data-testid="fleet-cli-pair-error"]` — display [optional] — F-WS-6.fleet-cli-pair-error
+- `[data-testid="fleet-cli-artifact-input"]` — interactive [optional] — F-WS-6.fleet-cli-artifact-input
+- `[data-testid="fleet-cli-artifact-help"]` — display [optional] — F-WS-6.fleet-cli-artifact-help
+- `[data-testid="fleet-cli-artifact-check"]` — interactive [optional] — F-WS-6.fleet-cli-artifact-check
+- `[data-testid="fleet-cli-artifact-digest"]` — display [optional] — F-WS-6.fleet-cli-artifact-digest
+- `[data-testid="fleet-cli-artifact-status"]` — display [optional] — F-WS-6.fleet-cli-artifact-status
 - `[data-testid="fleet-cli-inspect"]` — interactive [optional] — F-WS-6.fleet-cli-inspect
 - `[data-testid="fleet-cli-path"]` — display [optional] — F-WS-6.fleet-cli-path
 - `[data-testid="fleet-cli-copy"]` — interactive [optional] — F-WS-6.fleet-cli-copy

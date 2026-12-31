@@ -1,0 +1,373 @@
+id: TC-AGENT-267
+title: Measure the Linux sibling and compare the CLI digest for one installer format without launching it
+description: A simulated read must stay separate from installation, compatibility and authorization. Independently require the
+  actual Linux package inventory and an installed companion on the named commit.
+modes:
+- browser
+covers:
+- F-WS-6
+fixtures:
+- reset_db
+tags:
+- p0
+- agents
+- regression
+timeout_sec: 165
+steps:
+- open: ${cfg.app.base_url}
+- vault_first_run: qa-agent-267
+- wait_for: '[data-testid="welcome-panel"]'
+- click: '[data-testid="home-open-agents"]'
+- wait_for: '[data-testid="fleet-task-item-T-141"]'
+- click: '[data-testid="fleet-settings-btn"]'
+- wait_for: '[data-testid="fleet-settings-modal"]'
+- assert_not_visible: '[data-testid="fleet-cli-artifact-check"]'
+- click: '[data-testid="fleet-cli-inspect"]'
+- assert_text:
+    selector: '[data-testid="fleet-cli-path"]'
+    contains: /preview/app/taomni-cli
+- assert_text:
+    selector: '[data-testid="fleet-cli-artifact-help"]'
+    contains: exact installer format
+- assert_not_visible: '[data-testid="fleet-cli-artifact-digest"]'
+- assert_disabled: '[data-testid="fleet-cli-change"]'
+- press:
+    selector: '[data-testid="fleet-cli-consent"]'
+    key: Space
+- assert_enabled: '[data-testid="fleet-cli-change"]'
+- click: '[data-testid="fleet-cli-artifact-check"]'
+- assert_text:
+    selector: '[data-testid="fleet-cli-artifact-digest"]'
+    contains: '8192'
+- assert_text:
+    selector: '[data-testid="fleet-cli-artifact-digest"]'
+    contains: ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff
+- assert_text:
+    selector: '[data-testid="fleet-cli-artifact-status"]'
+    contains: Digest only
+- assert_disabled: '[data-testid="fleet-cli-change"]'
+- fill:
+    selector: '[data-testid="fleet-cli-artifact-input"]'
+    value: ddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd
+- assert_disabled: '[data-testid="fleet-cli-artifact-check"]'
+- assert_text:
+    selector: '[data-testid="fleet-cli-artifact-help"]'
+    contains: 64 hexadecimal characters
+- assert_not_visible: '[data-testid="fleet-cli-artifact-status"]'
+- press:
+    selector: '[data-testid="fleet-cli-artifact-input"]'
+    key: Escape
+- assert_attribute:
+    selector: '[data-testid="fleet-cli-artifact-input"]'
+    name: value
+    equals: ''
+- fill:
+    selector: '[data-testid="fleet-cli-artifact-input"]'
+    value: '0000000000000000000000000000000000000000000000000000000000000000'
+- press:
+    selector: '[data-testid="fleet-cli-artifact-input"]'
+    key: Enter
+- assert_text:
+    selector: '[data-testid="fleet-cli-artifact-status"]'
+    contains: differs
+- assert_disabled: '[data-testid="fleet-cli-consent"]'
+- assert_disabled: '[data-testid="fleet-cli-change"]'
+- fill:
+    selector: '[data-testid="fleet-cli-artifact-input"]'
+    value: FFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFF
+- press:
+    selector: '[data-testid="fleet-cli-artifact-input"]'
+    key: Enter
+- assert_text:
+    selector: '[data-testid="fleet-cli-artifact-status"]'
+    contains: matches the supplied digest
+- assert_text:
+    selector: '[data-testid="fleet-cli-artifact-status"]'
+    contains: does not verify a signature
+- assert_attribute:
+    selector: '[data-testid="fleet-cli-artifact-input"]'
+    name: value
+    equals: ''
+- assert_focus_on: '[data-testid="fleet-cli-artifact-input"]'
+- assert_enabled: '[data-testid="fleet-cli-consent"]'
+- assert_disabled: '[data-testid="fleet-cli-change"]'
+- click: '[data-testid="fleet-cli-inspect"]'
+- assert_text:
+    selector: '[data-testid="fleet-cli-state"]'
+    contains: Optional shortcut
+- assert_not_visible: '[data-testid="fleet-cli-artifact-digest"]'
+- assert_not_visible: '[data-testid="fleet-cli-artifact-status"]'
+- press: Escape
+- assert_focus_on: '[data-testid="fleet-settings-btn"]'
+- assert_no_runtime_errors: null
+- open: ${cfg.app.base_url}/?cliReplaced=1
+- wait_for: '[data-testid="welcome-panel"]'
+- click: '[data-testid="home-open-agents"]'
+- wait_for: '[data-testid="fleet-task-item-T-141"]'
+- click: '[data-testid="fleet-settings-btn"]'
+- wait_for: '[data-testid="fleet-settings-modal"]'
+- assert_not_visible: '[data-testid="fleet-cli-artifact-check"]'
+- click: '[data-testid="fleet-cli-inspect"]'
+- assert_text:
+    selector: '[data-testid="fleet-cli-path"]'
+    contains: /preview/app/taomni-cli
+- assert_text:
+    selector: '[data-testid="fleet-cli-artifact-help"]'
+    contains: exact installer format
+- assert_not_visible: '[data-testid="fleet-cli-artifact-digest"]'
+- assert_disabled: '[data-testid="fleet-cli-change"]'
+- click: '[data-testid="fleet-cli-consent"]'
+- assert_enabled: '[data-testid="fleet-cli-change"]'
+- fill:
+    selector: '[data-testid="fleet-cli-artifact-input"]'
+    value: ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff
+- click: '[data-testid="fleet-cli-artifact-check"]'
+- assert_text:
+    selector: '[data-testid="fleet-cli-note"]'
+    contains: Could not measure the same CLI
+- assert_not_visible: '[data-testid="fleet-cli-path"]'
+- assert_not_visible: '[data-testid="fleet-cli-change"]'
+- assert_not_visible: '[data-testid="fleet-cli-consent"]'
+- assert_not_visible: '[data-testid="fleet-cli-copy"]'
+- assert_not_visible: '[data-testid="fleet-cli-pair-input"]'
+- assert_not_visible: '[data-testid="fleet-cli-artifact-digest"]'
+- assert_not_visible: '[data-testid="fleet-cli-artifact-input"]'
+- click: '[data-testid="fleet-cli-inspect"]'
+- assert_text:
+    selector: '[data-testid="fleet-cli-path"]'
+    contains: /preview/app/taomni-cli
+- assert_disabled: '[data-testid="fleet-cli-change"]'
+- press: Escape
+- assert_focus_on: '[data-testid="fleet-settings-btn"]'
+- assert_no_runtime_errors: null
+verification:
+  review: reviewed
+  requirements:
+  - id: R1
+    requirement: Measure only the current Linux CLI with no expected hash. Keep permission separate.
+    ui_standard: &id001
+    - UI-BTN-01
+    - UI-BTN-03
+    - UI-DLG-04
+    - UI-DLG-06
+    - UI-KEY-01
+    - UI-INP-01
+    - UI-INP-02
+    - UI-INP-06
+    - UI-INP-07
+    - UI-INP-09
+    - UI-FOC-02
+    - UI-A11Y-01
+    - UI-A11Y-02
+    - UI-I18N-01
+    - UI-PAT-06
+    - UI-CHK-01
+    - UI-CHK-02
+    - UI-KEY-06
+    actions:
+    - 1
+    - 2
+    - 4
+    - 6
+    - 9
+    - 14
+    - 16
+    checkpoints:
+    - step: 3
+      expectation: Use an isolated owner profile.
+    - step: 5
+      expectation: The main Fleet view is connected.
+    - step: 7
+      expectation: Open settings in the same window.
+    - step: 8
+      expectation: The companion is not selected yet.
+    - step: 10
+      expectation: Review the absolute sibling path.
+    - step: 11
+      expectation: The digest depends on the specific release payload.
+    - step: 12
+      expectation: Ordinary inspection cannot start a measurement.
+    - step: 13
+      expectation: Shortcut consent is separate.
+    - step: 15
+      expectation: Start with explicit installation consent.
+    - step: 17
+      expectation: The selected sibling byte count is visible.
+    - step: 18
+      expectation: The complete, unabridged SHA-256 is visible.
+    - step: 19
+      expectation: Blank input never reports equality.
+    - step: 20
+      expectation: The read cleared prior installation consent.
+    results:
+    - 3
+    - 5
+    - 7
+    - 8
+    - 10
+    - 11
+    - 12
+    - 13
+    - 15
+    - 17
+    - 18
+    - 19
+    - 20
+  - id: R2
+    requirement: Reject a partial digest, then compare exact hexadecimal text and clear it without closing settings.
+    ui_standard: *id001
+    actions:
+    - 21
+    - 25
+    - 27
+    - 28
+    - 32
+    - 33
+    - 40
+    - 44
+    checkpoints:
+    - step: 22
+      expectation: Partial text cannot authorize a read.
+    - step: 23
+      expectation: Validation appears beside the field.
+    - step: 24
+      expectation: An older result is not a decision about edited text.
+    - step: 26
+      expectation: No expected digest is retained.
+    - step: 29
+      expectation: A mismatch warns rather than reporting compatibility.
+    - step: 30
+      expectation: An inconsistent check cannot create a shortcut.
+    - step: 31
+      expectation: Installation is still blocked.
+    - step: 34
+      expectation: Comparison accepts uppercase hexadecimal.
+    - step: 35
+      expectation: An equal hash is not a trust decision.
+    - step: 36
+      expectation: No expected digest is retained.
+    - step: 37
+      expectation: Keyboard focus remains on the cleared input.
+    - step: 38
+      expectation: The owner can separately decide on a shortcut.
+    - step: 39
+      expectation: Matching never grants consent.
+    - step: 41
+      expectation: A fresh check does not create a shortcut.
+    - step: 42
+      expectation: Do not carry results to the next inspection.
+    - step: 43
+      expectation: The last comparison is no longer current.
+    - step: 45
+      expectation: Closing returns focus to the original settings control.
+    - step: 46
+      expectation: The main Fleet view is still responsive.
+    results:
+    - 22
+    - 23
+    - 24
+    - 26
+    - 29
+    - 30
+    - 31
+    - 34
+    - 35
+    - 36
+    - 37
+    - 38
+    - 39
+    - 41
+    - 42
+    - 43
+    - 45
+    - 46
+  - id: R3
+    requirement: Reject a changed target and discard the previous review, including outstanding consent.
+    ui_standard: *id001
+    actions:
+    - 47
+    - 49
+    - 51
+    - 54
+    - 59
+    - 61
+    - 62
+    - 71
+    - 74
+    checkpoints:
+    - step: 48
+      expectation: Use an isolated owner profile.
+    - step: 50
+      expectation: The main Fleet view is connected.
+    - step: 52
+      expectation: Open settings in the same window.
+    - step: 53
+      expectation: The companion is not selected yet.
+    - step: 55
+      expectation: Review the absolute sibling path.
+    - step: 56
+      expectation: The digest depends on the specific release payload.
+    - step: 57
+      expectation: Ordinary inspection cannot start a measurement.
+    - step: 58
+      expectation: Shortcut consent is separate.
+    - step: 60
+      expectation: Existing consent applies to the displayed sibling only.
+    - step: 63
+      expectation: Report lost identity without revealing file contents.
+    - step: 64
+      expectation: The invalidated review withholds path.
+    - step: 65
+      expectation: The invalidated review withholds change.
+    - step: 66
+      expectation: The invalidated review withholds consent.
+    - step: 67
+      expectation: The invalidated review withholds copy.
+    - step: 68
+      expectation: The invalidated review withholds pair-input.
+    - step: 69
+      expectation: The invalidated review withholds artifact-digest.
+    - step: 70
+      expectation: The invalidated review withholds artifact-input.
+    - step: 72
+      expectation: The owner can request a fresh review.
+    - step: 73
+      expectation: Consent must be repeated.
+    - step: 75
+      expectation: Closing returns focus to the original settings control.
+    - step: 76
+      expectation: The main Fleet view is still responsive.
+    results:
+    - 48
+    - 50
+    - 52
+    - 53
+    - 55
+    - 56
+    - 57
+    - 58
+    - 60
+    - 63
+    - 64
+    - 65
+    - 66
+    - 67
+    - 68
+    - 69
+    - 70
+    - 72
+    - 73
+    - 75
+    - 76
+  visual:
+  - check: Read and compare using both keyboard and pointer
+    method: manual
+    reason: Check the 64-character digest, byte count, mismatch and busy feedback in English and Chinese, with light and dark themes,
+      both font endpoints and narrow settings widths.
+  native:
+  - check: Source-bound Linux package inventory and local measurement
+    method: external
+    reason: Retain the original DEB, RPM, AppImage and source-bound release receipt. Compare each installed CLI against its own
+      payload. Exercise file and directory swaps, interrupted reads, lock, stale requests and changed permissions. Confirm no CLI
+      is started or shim changed by reading. Verify IME, focus return and native key dispatch separately.
+ui_standard: *id001

@@ -251,6 +251,7 @@ it.each([
   invoke.mockResolvedValueOnce({ ...reply, state: "available", compatibility });
   inspect();
   await screen.findByTestId("fleet-cli-pair-error");
+  expect(screen.queryByTestId("fleet-cli-artifact-input")).toBeNull();
   expect(screen.queryByTestId("fleet-cli-pair-input")).toBeNull();
   expect(document.body).not.toHaveTextContent("secret");
 });
@@ -261,6 +262,7 @@ it.each(["windows", "macos"])("accepts the platform-specific build on %s", async
   invoke.mockResolvedValueOnce({ ...reply, state: "installed", compatibility });
   inspect();
   await screen.findByTestId("fleet-cli-pair-input");
+  expect(screen.queryByTestId("fleet-cli-artifact-input")).toBeNull();
   typeReport(JSON.stringify(compatibility));
   fireEvent.click(pairCheck());
   expect(pairStatus()).toHaveTextContent("reported build matches");
@@ -281,7 +283,7 @@ it.each([
   inspect();
   expect(await screen.findByTestId("fleet-cli-execution")).toHaveTextContent(message);
   expect(screen.queryByTestId("fleet-cli-state")).toBeNull();
-  for (const id of ["path", "copy", "pair-input", "change", "consent"]) {
+  for (const id of ["path", "copy", "pair-input", "artifact-input", "change", "consent"]) {
     expect(screen.queryByTestId("fleet-cli-" + id)).toBeNull();
   }
   inspect();
@@ -338,4 +340,145 @@ it.each([
   for (const id of ["state", "change", "execution", "copy", "consent", "pair-input"]) {
     expect(screen.queryByTestId("fleet-cli-" + id)).toBeNull();
   }
+});
+
+const digestInput = () => screen.getByTestId("fleet-cli-artifact-input");
+const digestRead = () => screen.getByTestId("fleet-cli-artifact-check");
+const digestStatus = () => screen.getByTestId("fleet-cli-artifact-status");
+const digestType = (value: string) => fireEvent.change(digestInput(), { target: { value } });
+const fullDigest = "f".repeat(64);
+const measured = {
+  compatibility: cliRelease, path: "/preview/app/taomni-cli", shim: "/preview/profile/cli-bin/taomni-cli",
+  revision: "b".repeat(64), state: "available", artifact: { bytes: 8192, sha256: fullDigest },
+};
+
+it("measures only after a separate request and never sends the expected digest or a path", async () => {
+  await openComparison();
+  expect(screen.queryByTestId("fleet-cli-artifact-digest")).toBeNull();
+  consent();
+  expect(change()).toBeEnabled();
+  invoke.mockClear();
+  digestInput().focus();
+  digestType(fullDigest.toUpperCase());
+  for (const detail of [{ isComposing: true }, { keyCode: 229 }, { repeat: true }]) {
+    fireEvent.keyDown(digestInput(), { key: "Enter", ...detail });
+    fireEvent.keyDown(digestInput(), { key: "Escape", ...detail });
+  }
+  expect(invoke).not.toHaveBeenCalled();
+  expect(digestInput()).toHaveValue(fullDigest.toUpperCase());
+  fireEvent.keyDown(digestInput(), { key: "Enter" });
+  expect(await screen.findByTestId("fleet-cli-artifact-digest")).toHaveTextContent("8192 · SHA-256 " + fullDigest);
+  expect(invoke.mock.calls).toEqual([["orchestration_cli", { action: "fingerprint", revision: measured.revision }]]);
+  expect(digestStatus()).toHaveTextContent("matches the supplied digest");
+  expect(digestStatus()).toHaveTextContent("does not verify a signature");
+  expect(digestInput()).toHaveValue("");
+  expect(digestInput()).toHaveFocus();
+  expect(change()).toBeDisabled();
+  fireEvent.click(digestRead());
+  await waitFor(() => expect(digestStatus()).toHaveTextContent("Digest only"));
+  expect(change()).toBeDisabled();
+  inspect();
+  await screen.findByTestId("fleet-cli-artifact-input");
+  expect(screen.queryByTestId("fleet-cli-artifact-status")).toBeNull();
+});
+
+it("keeps malformed, excess and multiline digests local with no silently truncated comparison", async () => {
+  await openComparison();
+  invoke.mockClear();
+  for (const value of ["a".repeat(63), fullDigest + "1", "z".repeat(64), " " + fullDigest]) {
+    digestType(value);
+    expect(digestRead()).toBeDisabled();
+    expect(digestInput()).toHaveAttribute("aria-invalid", "true");
+    fireEvent.keyDown(digestInput(), { key: "Enter" });
+    fireEvent.keyDown(digestInput(), { key: "Escape" });
+    expect(digestInput()).toHaveValue("");
+    expect(digestRead()).toBeEnabled();
+  }
+  expect(fireEvent.paste(digestInput(), { clipboardData: { getData: () => fullDigest + "\n" } })).toBe(false);
+  expect(digestRead()).toBeDisabled();
+  expect(screen.getByTestId("fleet-cli-artifact-help")).toHaveTextContent("64 hexadecimal characters");
+  expect(invoke).not.toHaveBeenCalled();
+});
+
+it("leaves a mismatching sibling unapproved while preserving owner removal of a shortcut", async () => {
+  await openComparison();
+  const owner = () => screen.getByTestId("fleet-cli-consent");
+  digestType("0".repeat(64));
+  fireEvent.click(digestRead());
+  expect(await screen.findByTestId("fleet-cli-artifact-status")).toHaveTextContent("differs");
+  expect(digestStatus()).toHaveAttribute("role", "alert");
+  expect(owner()).toBeDisabled();
+  expect(change()).toBeDisabled();
+  digestType(fullDigest);
+  fireEvent.click(digestRead());
+  await waitFor(() => expect(digestStatus()).toHaveTextContent("matches the supplied digest"));
+  expect(owner()).toBeEnabled();
+  expect(change()).toBeDisabled();
+  consent();
+  fireEvent.click(change());
+  await waitFor(() => expect(change()).toHaveTextContent("Remove shortcut"));
+  digestType("0".repeat(64));
+  fireEvent.click(digestRead());
+  expect(await screen.findByTestId("fleet-cli-artifact-status")).toHaveTextContent("differs");
+  expect(owner()).toBeEnabled();
+  consent();
+  fireEvent.click(change());
+  expect(await screen.findByTestId("fleet-cli-note")).toHaveTextContent("Shortcut removed");
+  expect(screen.queryByTestId("fleet-cli-artifact-digest")).toBeNull();
+});
+
+it.each([
+  { bytes: 0 }, { bytes: 256 * 1024 * 1024 + 1 }, { bytes: 0.5 }, { bytes: "123" },
+  { sha256: ["f".repeat(64)] }, { sha256: fullDigest.toUpperCase() }, { sha256: "g".repeat(64) },
+  { sha256: fullDigest + "0" }, { detail: "unexpected text" },
+])("rejects an invalid measurement %o and discards prior shortcut authority", async (extra) => {
+  await openComparison();
+  consent();
+  invoke.mockResolvedValueOnce({ ...measured, artifact: { ...measured.artifact, ...extra } });
+  fireEvent.click(digestRead());
+  expect(await screen.findByTestId("fleet-cli-note")).toHaveTextContent("Could not measure");
+  expect(screen.queryByTestId("fleet-cli-path")).toBeNull();
+  expect(screen.queryByTestId("fleet-cli-artifact-digest")).toBeNull();
+  expect(screen.queryByTestId("fleet-cli-consent")).toBeNull();
+  expect(document.body).not.toHaveTextContent("unexpected text");
+});
+
+it.each([
+  { path: reply.path }, { shim: reply.shim }, { state: "installed" }, { artifact: undefined },
+  { revision: reply.revision }, { compatibility: { ...cliRelease, architecture: "aarch64" } },
+])("discards an otherwise valid digest after substitution %o", async (extra) => {
+  await openComparison();
+  invoke.mockResolvedValueOnce({ ...measured, ...extra });
+  fireEvent.click(digestRead());
+  await screen.findByTestId("fleet-cli-note");
+  expect(screen.queryByTestId("fleet-cli-artifact-digest")).toBeNull();
+  expect(screen.queryByTestId("fleet-cli-change")).toBeNull();
+});
+
+it("accepts neither unsolicited nor late measurements and coalesces requests while busy", async () => {
+  show();
+  invoke.mockResolvedValueOnce(measured);
+  inspect();
+  await screen.findByTestId("fleet-cli-note");
+  expect(screen.queryByTestId("fleet-cli-artifact-digest")).toBeNull();
+  inspect();
+  await screen.findByTestId("fleet-cli-artifact-check");
+  let finish!: (value: unknown) => void;
+  invoke.mockClear().mockReturnValueOnce(new Promise((resolve) => { finish = resolve; }));
+  fireEvent.click(digestRead());
+  expect(digestInput()).toHaveAttribute("readonly");
+  expect(digestRead()).toBeDisabled();
+  fireEvent.keyDown(digestInput(), { key: "Enter" });
+  fireEvent.click(digestRead());
+  expect(invoke).toHaveBeenCalledTimes(1);
+  act(() => fleet.setState({ generation: "another" }));
+  await act(async () => finish(measured));
+  expect(screen.queryByTestId("fleet-cli-artifact-digest")).toBeNull();
+  expect(screen.queryByTestId("fleet-cli-path")).toBeNull();
+  inspect();
+  await screen.findByTestId("fleet-cli-artifact-check");
+  invoke.mockRejectedValueOnce(new Error("locked"));
+  fireEvent.click(digestRead());
+  expect(await screen.findByTestId("fleet-cli-note")).toHaveTextContent("Unlock the original profile");
+  expect(screen.queryByTestId("fleet-cli-consent")).toBeNull();
 });

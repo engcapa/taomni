@@ -61,6 +61,10 @@ pub fn resolve_managed_cli_binary(
 #[path = "cli_linux.rs"]
 mod linux;
 
+#[cfg(target_os = "linux")]
+#[path = "cli_payload.rs"]
+mod payload;
+
 /// A discovery result alone is insufficient for releasing a managed path.
 pub(super) fn runnable_cli(exe: &Path) -> Result<CliBinaryResolution, OrchestrationError> {
     let cli = resolve_managed_cli_binary(exe)?;
@@ -274,6 +278,9 @@ pub(crate) struct CliReview {
     #[cfg(target_os = "linux")]
     #[serde(skip)]
     identity: Option<linux::Identity>,
+    #[cfg(target_os = "linux")]
+    #[serde(skip_serializing_if = "Option::is_none")]
+    artifact: Option<payload::Artifact>,
     compatibility: Option<ExpectedCli>,
     path: Option<PathBuf>,
     shim: PathBuf,
@@ -306,6 +313,8 @@ fn review(
         execution_issue: None,
         #[cfg(target_os = "linux")]
         identity: None,
+        #[cfg(target_os = "linux")]
+        artifact: None,
         compatibility: path.as_ref().map(|_| ExpectedCli::release()),
         path,
         shim,
@@ -341,6 +350,17 @@ pub(crate) fn manage(
     }
     if revision != Some(current.revision.as_str()) {
         return Err(conflict());
+    }
+    #[cfg(target_os = "linux")]
+    if action == "fingerprint" {
+        // The read can outlive this approval. Never hold the Vault gate
+        // during file I/O, and never recapture a newer generation.
+        drop(_gate);
+        return payload::measure(
+            current,
+            || service.authority_guard(COMMAND, epoch),
+            snapshot,
+        );
     }
     match (action, current.state) {
         ("install", "available") => {

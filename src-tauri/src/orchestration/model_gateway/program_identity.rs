@@ -15,7 +15,17 @@ pub(in crate::orchestration) fn fingerprint(path: &Path) -> Result<String> {
 // Recheck at bounded intervals and keep the first identity through the second read.
 pub(in crate::orchestration) fn fingerprint_while(
     path: &Path,
+    current: impl FnMut() -> Result<()>,
+) -> Result<(String, std::fs::Metadata)> {
+    fingerprint_matching(path, current, |_| true)
+}
+
+/// A caller with a narrower approval may reject a changed handle before
+/// reading its first byte. The existing eligibility and final checks still apply.
+pub(in crate::orchestration) fn fingerprint_matching(
+    path: &Path,
     mut current: impl FnMut() -> Result<()>,
+    approved: impl FnOnce(&std::fs::Metadata) -> bool,
 ) -> Result<(String, std::fs::Metadata)> {
     current()?;
     if !path.is_absolute() || path.canonicalize().map_err(|_| denied())? != path {
@@ -33,6 +43,7 @@ pub(in crate::orchestration) fn fingerprint_while(
         || m.mode() & 0o6022 != 0
         || m.mode() & 0o111 == 0
         || (m.uid() != 0 && m.uid() != unsafe { libc::geteuid() })
+        || !approved(&m)
     {
         return Err(denied());
     }

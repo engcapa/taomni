@@ -2,7 +2,8 @@ import { invoke } from "@tauri-apps/api/core";
 import { useEffect, useRef, useState } from "react";
 import { useT } from "../../lib/i18n";
 import { useOrchestrationStore } from "../../stores/orchestrationStore";
-import { FleetCliCompatibility } from "./FleetCliCompatibility";
+import { FleetCliArtifact, type CliArtifact, type CliComparison, validCliArtifact } from "./FleetCliArtifact";
+import { FleetCliCompatibility, linuxCliRelease } from "./FleetCliCompatibility";
 import { FleetCliHistory } from "./FleetCliHistory";
 import { Button } from "../ui/Button";
 
@@ -20,13 +21,14 @@ const issues = {
 
 type Review = {
   compatibility?: unknown;
+  artifact?: CliArtifact;
   executionIssue?: keyof typeof issues;
   path: string | null;
   shim: string;
   state: keyof typeof labels;
   revision: string;
 };
-type Action = "inspect" | "install" | "remove" | "copy";
+type Action = "inspect" | "install" | "remove" | "copy" | "fingerprint";
 
 function valid(value: Review, action: Action): boolean {
   return !!value && typeof value.state === "string" && Object.hasOwn(labels, value.state)
@@ -35,9 +37,11 @@ function valid(value: Review, action: Action): boolean {
       && value.path === null && value.compatibility == null
       && ["missing", "stale", "foreign"].includes(value.state)
     ))
-    && typeof value.shim === "string" && !!value.shim && /^[a-f0-9]{64}$/.test(value.revision)
+    && typeof value.shim === "string" && !!value.shim
+    && typeof value.revision === "string" && /^[a-f0-9]{64}$/.test(value.revision)
     && ((typeof value.path === "string" && !!value.path)
       || (value.path === null && ["missing", "foreign", "stale"].includes(value.state)))
+    && (action === "fingerprint" ? validCliArtifact(value.artifact) : value.artifact === undefined)
     && (action !== "install" || value.state === "installed")
     && (action !== "remove" || ["missing", "temporary", "available"].includes(value.state));
 }
@@ -46,6 +50,7 @@ export function FleetCliSection({ generation, disabled }: { generation: string; 
   const t = useT();
   const [review, setReview] = useState<Review>();
   const [consent, setConsent] = useState(false);
+  const [comparison, setComparison] = useState<CliComparison>();
   const [note, setNote] = useState("");
   const [busy, setBusy] = useState<Action>();
   const pending = useRef(false);
@@ -57,14 +62,18 @@ export function FleetCliSection({ generation, disabled }: { generation: string; 
   const change = review?.state === "available" ? "install"
     : review?.state === "installed" || review?.state === "stale" ? "remove" : null;
 
-  async function execute(action: Action) {
+  const release = review?.path && linuxCliRelease(review.compatibility);
+  const mismatch = comparison === "different" && change === "install";
+  async function execute(action: Action, expected = "") {
     const sameView = () => {
       const current = useOrchestrationStore.getState();
       return live.current && current.generation === generation && current.connected && current.windowLabel === "main";
     };
     if (disabled || pending.current || !sameView()) return;
     if (action === "copy" && !review?.path) return;
-    if (action !== "inspect" && action !== "copy" && (action !== change || !consent)) return;
+    if (action === "fingerprint" && !release) return;
+    if ((action === "install" || action === "remove") && (action !== change || !consent || mismatch)) return;
+    if (action !== "copy") setComparison(undefined);
     pending.current = true;
     setBusy(action);
     setNote("");
@@ -80,12 +89,18 @@ export function FleetCliSection({ generation, disabled }: { generation: string; 
       });
       if (!sameView()) return;
       if (!valid(data, action) || (action !== "inspect" && data.shim !== review?.shim)) throw new Error();
+      if (action === "fingerprint") {
+        if (!release || !review || data.revision !== review.revision || data.path !== review.path
+          || data.state !== review.state || linuxCliRelease(data.compatibility) !== release) throw new Error();
+        setComparison(!expected ? "measured" : data.artifact?.sha256 === expected ? "match" : "different");
+      }
       setReview(data);
       if (action === "remove") setNote(t("orchestration.cliRemoved"));
     } catch {
       if (!sameView()) return;
       if (action !== "copy") setReview(undefined);
-      setNote(t(action === "copy" ? "orchestration.cliCopyFailed" : "orchestration.cliFailed"));
+      setNote(t(action === "fingerprint" ? "orchestration.cliArtifactFailed"
+        : action === "copy" ? "orchestration.cliCopyFailed" : "orchestration.cliFailed"));
     } finally {
       pending.current = false;
       if (live.current) setBusy(undefined);
@@ -102,7 +117,12 @@ export function FleetCliSection({ generation, disabled }: { generation: string; 
           onClick={() => void execute("copy")}>{t("orchestration.cliCopy")}</Button>
       </div>}
       {review.path && review.compatibility !== undefined && !busy && !disabled && (
-        <FleetCliCompatibility key={review.revision} expected={review.compatibility} />
+        <FleetCliCompatibility key={`release-${review.revision}`} expected={review.compatibility} />
+      )}
+      {release && (!busy || busy === "fingerprint") && !disabled && (
+        <FleetCliArtifact key={`artifact-${review.revision}`} pending={busy === "fingerprint"} disabled={disabled}
+          measure={(expected) => void execute("fingerprint", expected)}
+          artifact={review.artifact} comparison={comparison} />
       )}
       {review.executionIssue && <p role="alert" data-testid="fleet-cli-execution">
         {t(`orchestration.${issues[review.executionIssue]}`)}
@@ -114,11 +134,11 @@ export function FleetCliSection({ generation, disabled }: { generation: string; 
         <p className="select-text" data-testid="fleet-cli-shim">{review.shim}</p>
         <label className="flex min-h-6 items-center gap-2">
           <input type="checkbox" className="taomni-checkbox" data-testid="fleet-cli-consent"
-            disabled={disabled || !!busy} checked={consent} onChange={(e) => setConsent(e.target.checked)} />
+            disabled={disabled || !!busy || mismatch} checked={consent} onChange={(e) => setConsent(e.target.checked)} />
           {t(change === "install" ? "orchestration.cliCreateConsent" : "orchestration.cliRemoveConsent")}
         </label>
         <Button data-testid="fleet-cli-change" busy={busy === change} variant={change === "install" ? "primary" : "danger"}
-          disabled={disabled || !!busy || !consent} onClick={() => void execute(change)}>
+          disabled={disabled || !!busy || !consent || mismatch} onClick={() => void execute(change)}>
           {t(change === "install" ? "orchestration.cliInstall" : "orchestration.cliRemove")}
         </Button>
       </>}

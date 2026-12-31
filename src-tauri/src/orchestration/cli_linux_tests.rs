@@ -191,10 +191,36 @@ fn hosted_linux_companion_permissions_mount_replacement_and_shortcut_removal() {
     let current = || review(&shim_dir, Some(&cli), "g", 1, inspect(&bin));
     let before = current();
     assert_eq!(before.state, "available");
+    let measure = |review| super::super::payload::measure(review, || Ok(()), current);
+    let payload = serde_json::to_value(measure(current()).unwrap()).unwrap();
+    let expected = hex::encode(Sha256::digest(fs::read(&source).unwrap()));
+    assert_eq!(payload["artifact"]["sha256"], expected);
+    assert_eq!(
+        payload["artifact"]["bytes"],
+        fs::metadata(&source).unwrap().len()
+    );
+    assert!(!shim_dir.exists());
+    let pinned_before_copy = current();
     let other = root.join("next");
     fs::copy(&bin, &other).unwrap();
     fs::rename(&other, &bin).unwrap();
     assert_ne!(before.revision, current().revision);
+    assert!(measure(pinned_before_copy).is_err());
+    assert_eq!(
+        serde_json::to_value(measure(current()).unwrap()).unwrap()["artifact"],
+        payload["artifact"]
+    );
+    let previous = current();
+    let altered = fs::OpenOptions::new().append(true).open(&bin).unwrap();
+    std::io::Write::write_all(&mut &altered, b"modified").unwrap();
+    drop(altered);
+    assert!(measure(previous).is_err());
+    assert_ne!(
+        serde_json::to_value(measure(current()).unwrap()).unwrap()["artifact"]["sha256"],
+        expected
+    );
+    fs::copy(&source, &bin).unwrap();
+    fs::set_permissions(&bin, fs::Permissions::from_mode(0o755)).unwrap();
     let pinned = current();
     let checks = std::cell::Cell::new(0);
     assert!(
@@ -217,6 +243,7 @@ fn hosted_linux_companion_permissions_mount_replacement_and_shortcut_removal() {
     fs::set_permissions(&bin, fs::Permissions::from_mode(0o644)).unwrap();
     assert!(runnable_cli(&core).is_err());
     assert_eq!(current().execution_issue, Some("access"));
+    assert!(measure(current()).is_err());
     assert_eq!(current().state, "stale");
     assert!(uninstall_user_shim(&shim).unwrap());
     assert!(bin.is_file());
@@ -235,4 +262,142 @@ fn hosted_linux_companion_permissions_mount_replacement_and_shortcut_removal() {
     fs::write(&denied, b"not executed").unwrap();
     fs::set_permissions(&denied, fs::Permissions::from_mode(0o755)).unwrap();
     assert_eq!(inspect(&denied), Err(Problem::NoExec));
+}
+
+fn inspected(dir: &Path) -> CliReview {
+    review(
+        dir,
+        Some(&sibling()),
+        "original generation",
+        1,
+        Ok(original()),
+    )
+}
+
+#[test]
+fn r1181_only_an_explicit_measurement_returns_the_original_siblings_digest() {
+    let tmp = tempfile::tempdir().unwrap();
+    let dir = tmp.path().join("bin");
+    let snapshot = || inspected(&dir);
+    let mut expected = serde_json::to_value(snapshot()).unwrap();
+    assert!(expected.get("artifact").is_none());
+    let locked = std::sync::Mutex::new(());
+    let reply = super::super::payload::check(
+        snapshot(),
+        || Ok(locked.try_lock().unwrap()),
+        || {
+            assert!(locked.try_lock().is_err());
+            snapshot()
+        },
+        |path, id, current| {
+            assert_eq!(path, sibling().path);
+            assert_eq!(id, &original());
+            current()?;
+            assert!(locked.try_lock().is_ok());
+            Ok(("a".repeat(64), 400))
+        },
+    )
+    .unwrap();
+    expected["artifact"] = serde_json::json!({ "sha256": "a".repeat(64), "bytes": 400 });
+    assert_eq!(serde_json::to_value(reply).unwrap(), expected);
+    assert!(!expected.to_string().contains("original generation"));
+    assert!(!dir.exists());
+}
+
+#[test]
+fn r1181_revocation_before_during_or_after_the_read_discards_the_result() {
+    let tmp = tempfile::tempdir().unwrap();
+    let dir = tmp.path().join("bin");
+    for revoked in 0..=2 {
+        let step = std::cell::Cell::new(0);
+        let result = super::super::payload::check(
+            inspected(&dir),
+            || {
+                let n = step.get();
+                step.set(n + 1);
+                if revoked == n {
+                    Err(super::super::conflict())
+                } else {
+                    Ok(())
+                }
+            },
+            || panic!("publishing with a stale epoch"),
+            |_, _, current| {
+                assert_ne!(revoked, 0);
+                current()?;
+                Ok(("b".repeat(64), 400))
+            },
+        );
+        assert!(result.is_err());
+        assert_eq!(step.get(), revoked + 1);
+    }
+}
+
+#[test]
+fn r1181_an_ineligible_or_missing_sibling_cannot_start_a_read() {
+    let tmp = tempfile::tempdir().unwrap();
+    let dir = tmp.path().join("bin");
+    for denied in [
+        review(&dir, Some(&sibling()), "g", 1, Err(Problem::Access)),
+        review(&dir, Some(&sibling()), "g", 1, Err(Problem::NoExec)),
+        review(&dir, None, "g", 1, Ok(original())),
+        super::super::review(&dir, Some(&sibling()), "g", 1),
+    ] {
+        assert!(
+            super::super::payload::check(
+                denied,
+                || Ok(()),
+                || unreachable!(),
+                |_, _, _| unreachable!()
+            )
+            .is_err()
+        );
+    }
+}
+
+#[test]
+fn r1181_replacement_or_ownership_changes_cancel_a_complete_measurement() {
+    let tmp = tempfile::tempdir().unwrap();
+    let dir = tmp.path().join("bin");
+    for change in [
+        |v: &mut CliReview| v.identity.as_mut().unwrap().file.inode += 1,
+        |v: &mut CliReview| v.identity.as_mut().unwrap().directory.inode += 1,
+        |v: &mut CliReview| v.revision = "c".repeat(64),
+        |v: &mut CliReview| v.path = Some("/other/taomni-cli".into()),
+        |v: &mut CliReview| v.shim = "/new/profile/taomni-cli".into(),
+        |v: &mut CliReview| v.state = "installed",
+        |v: &mut CliReview| v.execution_issue = Some("changed"),
+    ] {
+        let mut next = inspected(&dir);
+        change(&mut next);
+        assert!(
+            super::super::payload::check(
+                inspected(&dir),
+                || Ok(()),
+                || next,
+                |_, _, _| Ok(("a".repeat(64), 400)),
+            )
+            .is_err()
+        );
+    }
+}
+
+#[test]
+fn r1181_neither_short_reads_nor_unexpected_digests_can_reach_the_owner() {
+    let tmp = tempfile::tempdir().unwrap();
+    let dir = tmp.path().join("bin");
+    let snapshot = || inspected(&dir);
+    for result in [
+        Ok(("a".repeat(64), 399)),
+        Ok(("a".repeat(64), 401)),
+        Ok(("A".repeat(64), 400)),
+        Ok(("z".repeat(64), 400)),
+        Ok(("0".repeat(63), 400)),
+        Err(super::super::unavailable()),
+    ] {
+        assert!(
+            super::super::payload::check(snapshot(), || Ok(()), snapshot, |_, _, _| result)
+                .is_err()
+        );
+    }
 }

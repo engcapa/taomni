@@ -68,6 +68,14 @@ pub(super) struct Identity {
 }
 
 impl Identity {
+    pub(super) fn matches_file(&self, opened: &Metadata) -> bool {
+        self.file == Node::from(opened.clone())
+    }
+
+    pub(super) fn size(&self) -> u64 {
+        self.file.size
+    }
+
     fn verify(&self, uid: u32) -> Result<()> {
         let owner = |node: &Node| node.uid == uid || node.uid == 0;
         if self.directory.mode & libc::S_IFMT != libc::S_IFDIR
