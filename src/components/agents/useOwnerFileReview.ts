@@ -54,13 +54,16 @@ export function useOwnerFileReview<
   const clear = useRef<HTMLButtonElement>(null);
   const back = useRef(false);
 
-  function live(job: Job<F, R>) {
+  function permitted() {
     const owner = fleet.getState();
     const v = vault.getState();
-    return active.current === job && !job.controller.signal.aborted
-      && v.state === "unlocked" && !v.requiresUnlock && !v.transitionPending && v.securityEpoch === epoch
+    return !document.hidden && v.state === "unlocked" && !v.requiresUnlock && !v.transitionPending && v.securityEpoch === epoch
       && owner.connected && !owner.loading && owner.generation === generation && owner.windowLabel === "main"
       && owner.subscriptionId === subscriptionId && owner.capabilities.includes(flow.capability);
+  }
+
+  function live(job: Job<F, R>) {
+    return active.current === job && !job.controller.signal.aborted && permitted();
   }
 
   function cancel() {
@@ -83,7 +86,30 @@ export function useOwnerFileReview<
     setNotice(reason);
   }
 
-  useLayoutEffect(() => cancel, []);
+  // A hidden document or transient ownership change invalidates the
+  // context even if the next React render sees the same permissions.
+  // Each panel is keyed by generation, subscription and Vault epoch.
+  useLayoutEffect(() => {
+    const withdraw = () => {
+      if (!active.current) return;
+      reset("cancelled");
+      back.current = false;
+    };
+    const verify = () => {
+      if (active.current && !permitted()) withdraw();
+    };
+    const stopFleet = fleet.subscribe(verify);
+    const stopVault = vault.subscribe(verify);
+    document.addEventListener("visibilitychange", verify);
+    window.addEventListener("pagehide", withdraw);
+    return () => {
+      stopFleet();
+      stopVault();
+      document.removeEventListener("visibilitychange", verify);
+      window.removeEventListener("pagehide", withdraw);
+      cancel();
+    };
+  }, [generation, subscriptionId, epoch, flow.capability]);
   useLayoutEffect(() => {
     if (stage === "input") (selector.current ?? field.current ?? action.current)?.focus();
     if (stage === "reading") stop.current?.focus();
@@ -123,7 +149,7 @@ export function useOwnerFileReview<
   }
 
   async function choose() {
-    if (active.current || disabled) return;
+    if (active.current || disabled || !permitted()) return;
     const job: Job<F, R> = {
       generation, subscriptionId, context: crypto.randomUUID(), controller: new AbortController(), stage: "choosing",
     };

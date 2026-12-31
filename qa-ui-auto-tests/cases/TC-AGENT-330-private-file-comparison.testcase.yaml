@@ -682,6 +682,13 @@ verification:
     reason: Check English and Chinese at both font-size endpoints, narrow and wide windows, long names, scrollable UTC
       timestamps, exact large byte counts, disabled, error, progress and focus states.
   native:
+  - check: Retire private file attributes when this owner loses authority
+    method: external
+    reason: On the real main window, check picker, preview, consent, reading and visible result separately.
+      Revoke and restore the original capability or Vault access between renders. Hide and restore the document
+      and leave the page with history restoration enabled. Verify dismissal of private names, choices and content,
+      no delayed reveal, and a fresh context on the next selection. Ordinary focus loss to a visible system picker
+      must still permit a single review. Check the original host context is retired without clearing another one.
   - check: Verify real OS multi-selection and attribute access independently from the two-file QA fixture
     method: external
     reason: Use disposable com.taomni.app.qa profiles on Linux, macOS and Windows without the sample folder. Select zero,

@@ -648,6 +648,13 @@ verification:
       non-ASCII text and all 160 cells. Verify scrolling, focus return, alerts, disabled controls and reading order. Keep
       the untrusted text inside the owner window.
   native:
+  - check: Retire private Word table when this owner loses authority
+    method: external
+    reason: On the real main window, check picker, preview, consent, reading and visible result separately.
+      Revoke and restore the original capability or Vault access between renders. Hide and restore the document
+      and leave the page with history restoration enabled. Verify dismissal of private names, choices and content,
+      no delayed reveal, and a fresh context on the next selection. Ordinary focus loss to a visible system picker
+      must still permit a single review. Check the original host context is retired without clearing another one.
   - check: Record the isolated native selector-substitution results with exact source, app identity, build, case digest and
       runner
     method: automated
