@@ -434,6 +434,19 @@ impl Source<'_> {
             )
             | (
                 Some(initial),
+                Action::FollowTurnRecords {
+                    review,
+                    text,
+                    confirmed: true,
+                    use_original: true,
+                    reviewed_records: true,
+                    original,
+                    approval,
+                    ..
+                },
+            )
+            | (
+                Some(initial),
                 Action::FollowTurnTables {
                     review,
                     text,
@@ -455,16 +468,21 @@ impl Source<'_> {
             || extra.as_ref().is_some_and(|(added, _)| added.has_sources());
         let tables = previous.iter().any(|item| item.has_tables())
             || extra.as_ref().is_some_and(|(added, _)| added.has_tables());
-        let reviewed_sources = matches!(
-            &request.action,
-            Action::FollowTurnSources { .. }
-                | Action::FollowTurnTables {
-                    reviewed_sources: true,
-                    ..
-                }
-        );
-        if sources != reviewed_sources
-            || tables != matches!(&request.action, Action::FollowTurnTables { .. })
+        let records = previous.iter().any(|item| item.has_records())
+            || extra.as_ref().is_some_and(|(added, _)| added.has_records());
+        let reviewed = match &request.action {
+            Action::FollowTurnRecords {
+                reviewed_sources,
+                reviewed_tables,
+                ..
+            } => (*reviewed_sources, *reviewed_tables, true),
+            Action::FollowTurnTables {
+                reviewed_sources, ..
+            } => (*reviewed_sources, true, false),
+            Action::FollowTurnSources { .. } => (true, false, false),
+            _ => (false, false, false),
+        };
+        if (sources, tables, records) != reviewed
             || s.conn.is_autocommit()
             || !valid(text)
             || answer.parts.is_empty()

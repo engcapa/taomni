@@ -1,4 +1,10 @@
 export const acpOutputEN = {
+  turnRecordsPick: "Choose public JSON records",
+  turnRecordsHint: "Choose 2–8 public .json files from this project. Each must be an array of 1–128 objects (4 KiB per file, 16 KiB in total). Use 2–16 distinct keys from x, y, z, sample, count, value, min, max, mean, total, ratio, ok, valid or c1–c16. Keep the same keys and types in each object. Use plain decimals or true and false. No strings, nested data or private values.",
+  turnRecordsSummary: "Review all {count} public JSON files ({bytes} bytes). The offline program receives numbered file contents without names or paths.",
+  turnRecordsPrior: "Turn {turn} shared {files} public JSON files ({bytes} bytes). The program may still retain those records.",
+  turnRecordsConsent: "I checked that all JSON records are public and approve their use in this question.",
+  turnRecordsRefused: "Record review failed. Check file access, sizes, keys and value types, then choose the complete set again.",
   turnTablesPick: "Choose public CSV tables",
   turnTablesHint: "Select 2–8 public .csv files from this project. Each may contain up to 4 KiB and 128 data rows, with 16 KiB total. Use 2–16 distinct headings from x, y, z, sample, count, value, min, max, mean, total, ratio, ok, valid or c1–c16. Each column must contain only plain decimals or only true and false. No quotes, spaces, formulas or private measurements.",
   turnTablesSummary: "Review all {count} public tables ({bytes} bytes). The offline program will receive the numbered contents without file names or paths.",
@@ -78,6 +84,12 @@ export const acpOutputEN = {
 };
 
 export const acpOutputZHCN: typeof acpOutputEN = {
+  turnRecordsPick: "选择公开 JSON 记录",
+  turnRecordsHint: "从本项目选择 2 至 8 个公开 .json 文件，每份最多 4 KiB，合计最多 16 KiB。每份须为含 1 至 128 个对象的数组。从 x、y、z、sample、count、value、min、max、mean、total、ratio、ok、valid 或 c1 至 c16 中选 2 至 16 个不同字段。每个对象的字段和类型须一致。只填普通十进制数或 true 和 false。不能含字符串、嵌套数据或私密值。",
+  turnRecordsSummary: "请核对全部 {count} 份公开 JSON 文件，共 {bytes} 字节。离线程序仅收到编号和内容，收不到文件名或路径。",
+  turnRecordsPrior: "第 {turn} 轮共享了 {files} 份公开 JSON 文件，共 {bytes} 字节。程序可能仍保留这些记录。",
+  turnRecordsConsent: "我已核实全部 JSON 记录均为公开信息，同意本次提问使用这些记录。",
+  turnRecordsRefused: "记录核对失败。请检查读取权限、文件大小、字段和数据类型，然后重新选择全部文件。",
   turnTablesPick: "选择公开 CSV 表格",
   turnTablesHint: "从本项目选 2 至 8 个公开 .csv 文件。每份最多 4 KiB、128 行数据，合计最多 16 KiB。请从 x、y、z、sample、count、value、min、max、mean、total、ratio、ok、valid 或 c1 至 c16 中选用 2 至 16 个不同列名。每列只填普通十进制数或只填 true 和 false。不能含引号、空格、公式或私密数据。",
   turnTablesSummary: "请核对全部 {count} 份公开表格，共 {bytes} 字节。离线程序仅接收编号和内容，收不到文件名或路径。",

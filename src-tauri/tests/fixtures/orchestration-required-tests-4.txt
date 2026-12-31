@@ -1,9 +1,16 @@
+orchestration::acp_actor::text_binding::tests::output::follow_tests::turn_file::series::workspace::records::r1416_a_rewritten_record_cancels_the_entire_delivery_even_for_equal_numbers
+orchestration::acp_actor::text_binding::tests::output::follow_tests::turn_file::series::workspace::records::r1416_only_a_workspace_may_review_independent_records_and_never_as_ordinary_text
+orchestration::acp_actor::text_binding::tests::output::follow_tests::turn_file::series::workspace::records::r1416_preserves_reviewed_record_bytes_and_does_not_resend_or_relabel_a_prior_group
+orchestration::acp_actor::text_binding::tests::output::follow_tests::turn_file::series::workspace::records::r1416_records_require_exact_markers_on_every_member_and_one_review_of_each_prior_type
 orchestration::acp_actor::text_binding::tests::output::follow_tests::turn_file::series::workspace::tables::r1316_all_tables_and_their_original_marker_order_and_budget_are_mandatory
 orchestration::acp_actor::text_binding::tests::output::follow_tests::turn_file::series::workspace::tables::r1316_each_table_guard_rejects_late_changes_before_writing_the_frame
 orchestration::acp_actor::text_binding::tests::output::follow_tests::turn_file::series::workspace::tables::r1316_only_numbered_table_bytes_reach_the_rotated_lease_and_reuse_needs_consent
 orchestration::acp_actor::text_binding::tests::output::follow_tests::turn_file::series::workspace::tables::r1316_original_table_history_and_new_source_need_both_explicit_decisions
 orchestration::acp_actor::text_binding::tests::output::follow_tests::turn_file::series::workspace::tables::r1316_table_cannot_be_substituted_or_approved_after_replacement
 orchestration::acp_actor::text_binding::tests::output::follow_tests::turn_file::series::workspace::tables::r1316_table_picker_is_separate_from_source_prose_and_original_file_access
+orchestration::acp_document::turn::records::tests::r1416_json_decimal_spelling_and_document_limits_are_checked_before_delivery
+orchestration::acp_document::turn::records::tests::r1416_record_names_bind_types_independently_of_key_order
+orchestration::acp_document::turn::records::tests::r1416_records_reject_duplicate_escaped_unknown_or_nested_fields
 orchestration::acp_document::turn::table::tests::r1316_table_accepts_consistent_finite_columns_with_original_line_endings
 orchestration::acp_document::turn::table::tests::r1316_table_rejects_private_headings_formula_text_and_ambiguous_numbers
 orchestration::acp_document::turn::table::tests::r1316_table_rejects_ragged_rows_mixed_endings_and_type_drift

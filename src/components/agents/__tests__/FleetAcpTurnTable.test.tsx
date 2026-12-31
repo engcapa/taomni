@@ -1,5 +1,5 @@
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { AppDialogProvider } from "../../../lib/appDialogs";
 import { getLocale, setLocale } from "../../../lib/i18n";
 import { useOrchestrationStore as fleet } from "../../../stores/orchestrationStore";
@@ -11,8 +11,6 @@ const invoke = vi.hoisted(() => vi.fn());
 vi.mock("@tauri-apps/api/core", () => ({ invoke }));
 vi.mock("@tauri-apps/api/event", () => ({ listen: vi.fn(async () => () => {}) }));
 const original = { url: window.location.href, locale: getLocale() };
-const picker = "fleet-turn-table-pick";
-const table = "fleet-turn-table-consent";
 const code = "fleet-turn-source-consent";
 const files = "fleet-turn-batch-contents";
 const check = ["fleet-turn-batch-approve-1", "fleet-turn-batch-approve-2", "fleet-turn-file-agree"];
@@ -46,136 +44,187 @@ afterEach(() => {
   window.history.replaceState({}, "", original.url);
 });
 
-async function open(mode: string, peer = "acp-linux-workspace", extension = "") {
-  const prior = mode === "prior" || extension.includes("turnSources=prior");
-  window.history.replaceState({}, "", "/?fleetFixture=" + peer + "&output=1&workspace=1&original=1&follow=1&turnSeries=1"
-    + "&turnFile=" + (prior ? "known" : "pick") + "&turnWorkspace=choose&turnTables=" + mode + extension);
-  resetOrchestrationStub();
-  render(<AppDialogProvider><AgentsPlatformView /></AppDialogProvider>);
-  fireEvent.click(await screen.findByTestId("fleet-task-item-T-141"));
-  fireEvent.click(await screen.findByTestId("fleet-output-read"));
-  await screen.findByTestId("fleet-output-text");
-}
+const families = [
+  {
+    label: "CSV tables", picker: "fleet-turn-table-pick", consent: "fleet-turn-table-consent",
+    hint: "fleet-turn-table-hint", query: "turnTables", pick: "pickTurnTables", follow: "followTurnTables",
+    summary: "2 public tables (42 bytes)", priorText: "2 public CSV tables", refused: "Table review failed",
+    contents: ["sample,value,ok", "data/sample.csv", "count,ratio", "5,0.4"],
+    review: ["data/sample.csv", "sample,value,ok", "5,0.4", "all table values are public"],
+    hidden: /sample\.csv|count,ratio|sample,value|5,0\.4/, invalid: "formula", sizes: [25, 17],
+    marker: { tables: true }, decisions: { reviewedTables: true }, total: 42,
+  },
+  {
+    label: "JSON records", picker: "fleet-turn-record-pick", consent: "fleet-turn-record-consent",
+    hint: "fleet-turn-record-hint", query: "turnRecords", pick: "pickTurnRecords", follow: "followTurnRecords",
+    summary: "2 public JSON files (60 bytes)", priorText: "2 public JSON files", refused: "Record review failed",
+    contents: ['"value":-3', "data/sample.json", "total.json", '"ratio":0.4'],
+    review: ["data/sample.json", '"sample":1', '"ratio":0.4', "all JSON records are public"],
+    hidden: /sample\.json|total\.json|ratio|sample|0\.4/, invalid: "duplicate", sizes: [35, 25],
+    marker: { records: true }, decisions: { reviewedRecords: true, reviewedTables: false }, total: 60,
+  },
+] as const;
 
-async function review() {
-  expect(el("fleet-turn-table-hint")).toHaveTextContent("128");
-  el(picker).focus();
-  click(picker);
-  const preview = await screen.findByTestId(files);
-  await waitFor(() => expect(preview).toHaveFocus());
-  expect(el("fleet-turn-batch-summary")).toHaveTextContent("2 public tables (42 bytes)");
-  for (const privateText of ["sample,value,ok", "data/sample.csv", "count,ratio", "5,0.4"]) {
-    expect(preview).toHaveTextContent(privateText);
-    expect(JSON.stringify(fleet.getState())).not.toContain(privateText);
+describe.each(families)("$label", (family) => {
+  const { picker, consent, follow } = family;
+
+  async function open(mode: string, peer = "acp-linux-workspace", extension = "") {
+    const prior = mode === "prior" || extension.includes("turnSources=prior") || extension.includes("turnTables=prior");
+    window.history.replaceState({}, "", "/?fleetFixture=" + peer + "&output=1&workspace=1&original=1&follow=1&turnSeries=1"
+      + "&turnFile=" + (prior ? "known" : "pick") + "&turnWorkspace=choose&" + family.query + "=" + mode + extension);
+    resetOrchestrationStub();
+    render(<AppDialogProvider><AgentsPlatformView /></AppDialogProvider>);
+    fireEvent.click(await screen.findByTestId("fleet-task-item-T-141"));
+    fireEvent.click(await screen.findByTestId("fleet-output-read"));
+    await screen.findByTestId("fleet-output-text");
   }
-  edit("Compare the public measurements");
-  expect(el(table)).toBeDisabled();
-  click(check[0]);
-  expect(el(check[2])).toBeDisabled();
-  click(check[1]);
-  click(check[2]);
-}
 
-it.each(["acp-linux-workspace", "acp-text", "acp-macos"])("requires separate personal table approval for %s", async (peer) => {
-  await open("pick", peer);
-  await review();
-  permissions.forEach(click);
-  expect(el(submit)).toBeDisabled();
-  click(table);
-  expect(el(submit)).toBeEnabled();
-  edit("Compare the measured values");
-  for (const id of [...check, table, ...permissions]) {
-    expect(el(id)).not.toBeChecked();
-    click(id);
+  async function review() {
+    expect(el(family.hint)).toHaveTextContent("128");
+    el(picker).focus();
+    click(picker);
+    const preview = await screen.findByTestId(files);
+    await waitFor(() => expect(preview).toHaveFocus());
+    expect(el("fleet-turn-batch-summary")).toHaveTextContent(family.summary);
+    for (const privateText of family.contents) {
+      expect(preview).toHaveTextContent(privateText);
+      expect(JSON.stringify(fleet.getState())).not.toContain(privateText);
+    }
+    edit("Compare the public measurements");
+    expect(el(consent)).toBeDisabled();
+    click(check[0]);
+    expect(el(check[2])).toBeDisabled();
+    click(check[1]);
+    click(check[2]);
   }
-  el(submit).focus();
-  click(submit);
-  const modal = await screen.findByTestId("confirm-dialog-message");
-  for (const text of ["data/sample.csv", "sample,value,ok", "5,0.4", "all table values are public"]) {
-    expect(modal).toHaveTextContent(text);
-  }
-  await act(async () => { click("confirm-dialog-cancel"); });
-  await waitFor(() => expect(el(submit)).toHaveFocus());
-  expect(actions("followTurnTables")).toHaveLength(0);
-  click(submit);
-  const approve = await screen.findByTestId(final);
-  await act(async () => { fireEvent.click(approve); fireEvent.click(approve); });
-  expect(await screen.findByTestId("fleet-output-status")).toHaveTextContent("could not be verified");
-  expect(actions("pickTurnTables")).toEqual([{ type: "pickTurnTables", review: "b".repeat(64), known: [] }]);
-  const sent = actions("followTurnTables");
-  expect(sent).toHaveLength(1);
-  expect(sent[0]).toMatchObject({ reviewedSources: false, reviewedTables: true, useOriginal: true,
-    approval: { kind: "workspace", added: { turn: 2, bytes: 42, tables: true, files: 2 }, known: [] } });
-  expect(sent[0].approval.entries.map((e: { bytes: number }) => e.bytes)).toEqual([25, 17]);
-  expect(JSON.stringify(sent)).not.toMatch(/sample\.csv|count,ratio|sample,value|5,0\.4/);
-  expect(actions("followTurnWorkspace")).toHaveLength(0);
-  expect(actions("followTurnSources")).toHaveLength(0);
-});
 
-it.each(["cancel", "missing", "formula", "mixed", "bad"])("refuses %s and restores focus to the original picker", async (mode) => {
-  await open(mode);
-  el(picker).focus();
-  click(picker);
-  const result = await screen.findByTestId("fleet-turn-file-status");
-  if (mode !== "cancel") expect(result).toHaveTextContent("Table review failed");
-  absent(files);
-  absent(table);
-  await waitFor(() => expect(el(picker)).toHaveFocus());
-  expect(actions("dismissTurnFile")).toHaveLength(mode === "cancel" ? 0 : 1);
-  expect(actions("followTurnTables")).toHaveLength(0);
-});
-
-it("keeps the old code decision independent from every newly selected table", async () => {
-  await open("pick", "acp-macos", "&turnSources=prior");
-  expect(el("fleet-turn-file-prior")).toHaveTextContent("2 public source files");
-  await review();
-  expect(el(table)).toBeDisabled();
-  expect(el(code)).toBeDisabled();
-  click("fleet-turn-file-retain");
-  permissions.forEach(click);
-  click(table);
-  expect(el(submit)).toBeDisabled();
-  click(code);
-  expect(el(submit)).toBeEnabled();
-  click(table);
-  expect(el(submit)).toBeDisabled();
-  click(table);
-  click(submit);
-  await screen.findByTestId(final);
-  await act(async () => { click(final); });
-  expect(actions("followTurnTables")).toHaveLength(1);
-  expect(actions("followTurnTables")[0]).toMatchObject({
-    reviewedTables: true, reviewedSources: true, approval: {
-      known: [{ sources: true, files: 2 }], added: { files: 2, tables: true },
-    },
+  it.each(["acp-linux-workspace", "acp-text", "acp-macos"])("requires separate personal approval for %s", async (peer) => {
+    await open("pick", peer);
+    await review();
+    permissions.forEach(click);
+    expect(el(submit)).toBeDisabled();
+    click(consent);
+    expect(el(submit)).toBeEnabled();
+    edit("Compare the measured values");
+    for (const id of [...check, consent, ...permissions]) {
+      expect(el(id)).not.toBeChecked();
+      click(id);
+    }
+    el(submit).focus();
+    click(submit);
+    const modal = await screen.findByTestId("confirm-dialog-message");
+    for (const text of family.review) {
+      expect(modal).toHaveTextContent(text);
+    }
+    await act(async () => { click("confirm-dialog-cancel"); });
+    await waitFor(() => expect(el(submit)).toHaveFocus());
+    expect(actions(follow)).toHaveLength(0);
+    click(submit);
+    const approve = await screen.findByTestId(final);
+    await act(async () => { fireEvent.click(approve); fireEvent.click(approve); });
+    expect(await screen.findByTestId("fleet-output-status")).toHaveTextContent("could not be verified");
+    expect(actions(family.pick)).toEqual([{ type: family.pick, review: "b".repeat(64), known: [] }]);
+    const sent = actions(follow);
+    expect(sent).toHaveLength(1);
+    expect(sent[0]).toMatchObject({ reviewedSources: false, ...family.decisions, useOriginal: true,
+      approval: { kind: "workspace", added: { turn: 2, bytes: family.total, ...family.marker, files: 2 }, known: [] } });
+    expect(sent[0].approval.entries.map((e: { bytes: number }) => e.bytes)).toEqual(family.sizes);
+    expect(JSON.stringify(sent)).not.toMatch(family.hidden);
+    expect(actions("followTurnWorkspace")).toHaveLength(0);
+    expect(actions("followTurnSources")).toHaveLength(0);
+    expect(actions(follow === "followTurnTables" ? "followTurnRecords" : "followTurnTables")).toHaveLength(0);
   });
-});
 
-it("discards the pending review if table authority is withdrawn before reuse", async () => {
-  await open("prior");
-  expect(el("fleet-turn-file-prior")).toHaveTextContent("2 public CSV tables");
-  edit("Compare again");
-  click("fleet-turn-file-agree");
-  permissions.forEach(click);
-  expect(el(submit)).toBeDisabled();
-  click(table);
-  click(submit);
-  const former = await screen.findByTestId(final);
-  act(() => fleet.setState({ capabilities: fleet.getState().capabilities.filter((v) => v !== "acp.turnTables") }));
-  await waitFor(() => absent(final));
-  fireEvent.click(former);
-  absent(table);
-  expect(actions("followTurnTables")).toHaveLength(0);
-  expect(actions("followTurnWorkspace")).toHaveLength(0);
-});
+  it.each(["cancel", "missing", family.invalid, "mixed", "bad"])("refuses %s and restores focus to the original picker", async (mode) => {
+    await open(mode);
+    el(picker).focus();
+    click(picker);
+    const result = await screen.findByTestId("fleet-turn-file-status");
+    if (mode !== "cancel") expect(result).toHaveTextContent(family.refused);
+    absent(files);
+    absent(consent);
+    await waitFor(() => expect(el(picker)).toHaveFocus());
+    expect(actions("dismissTurnFile")).toHaveLength(mode === "cancel" ? 0 : 1);
+    expect(actions(follow)).toHaveLength(0);
+  });
 
-it("revokes the preview on lock and does not retain table bytes or a submission", async () => {
-  await open("pick");
-  await review();
-  click(table);
-  act(() => vault.setState({ state: "locked", requiresUnlock: true, securityEpoch: vault.getState().securityEpoch + 1 }));
-  await waitFor(() => absent(files));
-  absent(table);
-  expect(actions("dismissTurnFile")).toHaveLength(1);
-  expect(actions("followTurnTables")).toHaveLength(0);
+  it("keeps the old code decision independent from every newly selected file", async () => {
+    await open("pick", "acp-macos", "&turnSources=prior");
+    expect(el("fleet-turn-file-prior")).toHaveTextContent("2 public source files");
+    await review();
+    expect(el(consent)).toBeDisabled();
+    expect(el(code)).toBeDisabled();
+    click("fleet-turn-file-retain");
+    permissions.forEach(click);
+    click(consent);
+    expect(el(submit)).toBeDisabled();
+    click(code);
+    expect(el(submit)).toBeEnabled();
+    click(consent);
+    expect(el(submit)).toBeDisabled();
+    click(consent);
+    click(submit);
+    await screen.findByTestId(final);
+    await act(async () => { click(final); });
+    expect(actions(follow)).toHaveLength(1);
+    expect(actions(follow)[0]).toMatchObject({
+      ...family.decisions, reviewedSources: true, approval: {
+        known: [{ sources: true, files: 2 }], added: { files: 2, ...family.marker },
+      },
+    });
+  });
+
+  it("discards the pending review if file authority is withdrawn before reuse", async () => {
+    await open("prior");
+    expect(el("fleet-turn-file-prior")).toHaveTextContent(family.priorText);
+    edit("Compare again");
+    click("fleet-turn-file-agree");
+    permissions.forEach(click);
+    expect(el(submit)).toBeDisabled();
+    click(consent);
+    click(submit);
+    const former = await screen.findByTestId(final);
+    act(() => fleet.setState({ capabilities: fleet.getState().capabilities.filter((v) => v !== "acp." + family.query) }));
+    await waitFor(() => absent(final));
+    fireEvent.click(former);
+    absent(consent);
+    expect(actions(follow)).toHaveLength(0);
+    expect(actions("followTurnWorkspace")).toHaveLength(0);
+  });
+
+  it("revokes the preview on lock and does not retain any bytes or a submission", async () => {
+    await open("pick");
+    await review();
+    click(consent);
+    act(() => vault.setState({ state: "locked", requiresUnlock: true, securityEpoch: vault.getState().securityEpoch + 1 }));
+    await waitFor(() => absent(files));
+    absent(consent);
+    expect(actions("dismissTurnFile")).toHaveLength(1);
+    expect(actions(follow)).toHaveLength(0);
+  });
+
+  if (family.query === "turnRecords") {
+    it("keeps prior CSV consent distinct from the new JSON decision", async () => {
+      await open("pick", "acp-text", "&turnTables=prior");
+      expect(el("fleet-turn-file-prior")).toHaveTextContent("2 public CSV tables");
+      await review();
+      click("fleet-turn-file-retain");
+      permissions.forEach(click);
+      click(consent);
+      expect(el(submit)).toBeDisabled();
+      click("fleet-turn-table-consent");
+      expect(el(submit)).toBeEnabled();
+      click(submit);
+      const message = await screen.findByTestId("confirm-dialog-message");
+      expect(message).toHaveTextContent("all table values are public");
+      expect(message).toHaveTextContent("all JSON records are public");
+      await act(async () => { click(final); });
+      expect(actions("followTurnTables")).toHaveLength(0);
+      expect(actions(follow)).toHaveLength(1);
+      expect(actions(follow)[0]).toMatchObject({
+        reviewedRecords: true, reviewedTables: true, reviewedSources: false,
+        approval: { known: [{ tables: true, files: 2 }], added: { records: true, files: 2 } },
+      });
+    });
+  }
 });

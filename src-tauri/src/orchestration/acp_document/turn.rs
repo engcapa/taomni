@@ -20,6 +20,7 @@ use std::{
 use zeroize::Zeroizing;
 
 mod batch;
+mod records;
 mod table;
 use batch::{ApprovalSet, Part};
 mod transfer;
@@ -31,6 +32,7 @@ pub(in crate::orchestration) const SOURCE_TYPES: &[&str] =
     &["rs", "py", "ts", "tsx", "js", "go", "c", "h", "cpp"];
 pub(in crate::orchestration) const PROSE_TYPES: &[&str] = &["txt", "md"];
 
+pub(in crate::orchestration) const RECORD_TYPES: &[&str] = &["json"];
 pub(in crate::orchestration) const TABLE_TYPES: &[&str] = &["csv"];
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -38,14 +40,24 @@ enum Kind {
     Prose,
     Sources,
     Tables,
+    Records,
 }
 
 impl Kind {
+    fn valid_content(self, text: &str) -> bool {
+        match self {
+            Self::Records => records::valid(text),
+            Self::Tables => table::valid(text),
+            Self::Sources | Self::Prose => true,
+        }
+    }
+
     fn extensions(self) -> &'static [&'static str] {
         match self {
             Self::Prose => PROSE_TYPES,
             Self::Sources => SOURCE_TYPES,
             Self::Tables => TABLE_TYPES,
+            Self::Records => RECORD_TYPES,
         }
     }
 }
@@ -84,6 +96,12 @@ pub(in crate::orchestration) struct Known {
         deserialize_with = "source_marker"
     )]
     tables: Option<bool>,
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "source_marker"
+    )]
+    records: Option<bool>,
 }
 
 impl Known {
@@ -95,7 +113,17 @@ impl Known {
         self.tables == Some(true)
     }
 
+    pub(in crate::orchestration) fn has_records(&self) -> bool {
+        self.records == Some(true)
+    }
+
     fn kind(&self) -> Result<Kind> {
+        if self.has_records() {
+            if self.has_sources() || self.has_tables() || self.files.is_none() {
+                return Err(denied());
+            }
+            return Ok(Kind::Records);
+        }
         match (self.has_sources(), self.has_tables(), self.files) {
             (false, false, _) => Ok(Kind::Prose),
             (true, false, Some(_)) => Ok(Kind::Sources),
@@ -352,6 +380,7 @@ impl Permit {
             files: (parts.len() > 1).then_some(parts.len()),
             sources: (kind == Kind::Sources).then_some(true),
             tables: (kind == Kind::Tables).then_some(true),
+            records: (kind == Kind::Records).then_some(true),
         };
         Preview {
             record: Record {

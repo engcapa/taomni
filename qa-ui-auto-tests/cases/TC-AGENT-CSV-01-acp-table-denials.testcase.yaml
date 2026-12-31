@@ -373,9 +373,9 @@ verification:
   native:
   - check: Verify the original approved tables on Windows LPAC, macOS WASI and Linux offline workspace actors
     method: external
-    reason: Require orchestration_native_offline_turn_file_keeps_the_original_snapshot_unchanged. Observe two eight-turn trials,
-      one with plain excerpts and one with two CSVs in turn five. Delete each pair locally. Verify the later source decision also
-      requires CSV consent and no previous bytes return.
+    reason: Require orchestration_native_offline_turn_file_keeps_the_original_snapshot_unchanged. Observe three eight-turn trials.
+      Turn five delivers two plain excerpts, two CSVs or two JSON files. Delete each pair locally. Verify the later source
+      decision also requires the original CSV or JSON consent, and that no previous bytes return.
   - check: Use the real main window and native picker
     method: external
     reason: Check visibility after a lock, detached refusal, changed file, hard link, rerouted ancestor, wrong type, unsupported

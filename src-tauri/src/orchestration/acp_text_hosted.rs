@@ -96,7 +96,7 @@ async fn orchestration_native_offline_follow_up_uses_the_same_process_and_fresh_
 async fn orchestration_native_offline_document_context_preserves_the_original_turn() {
     let pin = Pin::configured().unwrap();
     assert!(!pin.workspace_snapshot());
-    trial(&pin.name, true, false, Some(true), true, false, false).await;
+    trial(&pin.name, true, false, Some(true), true, false, None).await;
 }
 
 #[cfg(target_os = "linux")]
@@ -113,11 +113,11 @@ async fn orchestration_native_linux_offline_workspace_locks_the_original_process
 async fn orchestration_native_offline_snapshot_context_preserves_the_original_turn() {
     let pin = Pin::configured().unwrap();
     assert!(pin.workspace_snapshot());
-    trial(&pin.name, true, false, Some(true), true, false, false).await;
+    trial(&pin.name, true, false, Some(true), true, false, None).await;
 }
 
 async fn scenario(name: &str, with_document: bool, revoke: bool, report: Option<bool>) {
-    trial(name, with_document, revoke, report, false, false, false).await;
+    trial(name, with_document, revoke, report, false, false, None).await;
 }
 
 #[path = "acp_text_turn_hosted.rs"]
@@ -130,9 +130,9 @@ async fn trial(
     report: Option<bool>,
     context: bool,
     add_file: bool,
-    tables: bool,
+    batch: Option<turn_file::Batch>,
 ) {
-    if tables {
+    if batch.is_some() {
         assert!(add_file && Pin::configured().unwrap().workspace_snapshot());
     }
     if add_file {
@@ -508,14 +508,14 @@ async fn trial(
                         &project,
                         &result,
                         epoch == 7,
-                        tables && epoch == 5,
+                        batch.filter(|_| epoch == 5),
                     ))
                 } else {
                     (add_file && epoch < 4)
                         .then(|| turn_file::selected(&owner, &runtime, &project, &result))
                 };
                 if matches!(epoch, 6 | 8) {
-                    turn_file::retire(&project, epoch == 8, tables && epoch == 6);
+                    turn_file::retire(&project, epoch == 8, batch.filter(|_| epoch == 6));
                 }
                 if epoch == 4 {
                     std::fs::remove_file(project.join("approved-later-qa.md")).unwrap();
@@ -614,7 +614,10 @@ async fn trial(
                     2 => "Only the new answer",
                     3 => "New version received",
                     4 => "Kept both versions",
-                    5 if tables => "Received both approved tables",
+                    5 if batch == Some(turn_file::Batch::Tables) => "Received both approved tables",
+                    5 if batch == Some(turn_file::Batch::Records) => {
+                        "Received approved JSON records"
+                    }
                     5 => "Received the new group",
                     6 => "Kept every version",
                     7 => "Received the approved sources",
@@ -641,24 +644,8 @@ async fn trial(
                 result = view;
             }
             if group {
-                assert_eq!(materials.len(), 4);
-                assert_eq!(materials[3]["sources"], true);
-                assert_eq!(materials[3]["files"], 2);
                 assert_eq!(result["conversation"]["canFollow"], false);
-                println!(
-                    "Offline ACP received a reviewed source group once and stopped at eight turns."
-                );
-                assert_eq!(materials[2]["files"], 2);
-                assert_eq!(materials[2].get("tables").is_some(), tables);
-                if tables {
-                    assert_eq!(materials[2]["tables"], true);
-                    println!(
-                        "The original workspace actor received both tables once and required independent table and source consent."
-                    );
-                }
-                println!(
-                    "Offline ACP received one separately approved workspace group and reused it without retransmission."
-                );
+                turn_file::check_history(&materials, batch);
             }
             if add_file {
                 println!(

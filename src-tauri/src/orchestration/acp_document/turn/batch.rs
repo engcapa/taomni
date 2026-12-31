@@ -106,6 +106,14 @@ impl Permit {
         self.capture_group(owner, paths, Kind::Tables)
     }
 
+    pub(in crate::orchestration) fn capture_records(
+        &self,
+        owner: &OrchestrationService,
+        paths: &[PathBuf],
+    ) -> Result<Preview> {
+        self.capture_group(owner, paths, Kind::Records)
+    }
+
     fn capture_group(
         &self,
         owner: &OrchestrationService,
@@ -122,7 +130,7 @@ impl Permit {
         let mut bytes = 0usize;
         for path in paths {
             let (file, text) = self.select(owner, path, kind.extensions())?;
-            if kind == Kind::Tables && !super::table::valid(&text) {
+            if !kind.valid_content(&text) {
                 return Err(denied());
             }
             bytes = bytes.checked_add(text.len()).ok_or_else(denied)?;
@@ -212,7 +220,7 @@ impl Record {
                 super::LIMIT,
                 kind.extensions(),
             )?;
-            if text.len() != part.bytes || (kind == Kind::Tables && !super::table::valid(&text)) {
+            if text.len() != part.bytes || !kind.valid_content(&text) {
                 return Err(stale());
             }
             bytes = bytes.checked_add(text.len()).ok_or_else(stale)?;
@@ -230,7 +238,9 @@ impl Record {
             v["relative"] = json!(one.source.relative);
             v["text"] = json!(text.as_str());
         } else {
-            v["status"] = json!(if self.known.has_tables() {
+            v["status"] = json!(if self.known.has_records() {
+                "turnRecordsReady"
+            } else if self.known.has_tables() {
                 "turnTablesReady"
             } else if self.known.has_sources() {
                 "turnSourcesReady"

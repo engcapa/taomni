@@ -37,6 +37,9 @@ pub(super) fn complete(
             "other-name-qa",
             "first-metric-qa",
             "next-metric-qa",
+            "first-record-qa",
+            "next-record-qa",
+            "Received approved JSON records",
             "Received both approved tables",
             "Kept every version",
             "Received the approved sources",
@@ -81,7 +84,14 @@ pub(super) fn complete(
             assert!(!input.contains("untrustedPublicWorkspace"));
         }
         let tables = input.contains("sample,value,ok") || input.contains("count,ratio");
-        let reply = if tables {
+        let records = input.contains("-17.0050") || input.contains("12.625");
+        let reply = if records {
+            assert_eq!(id, 7);
+            assert!(!tables);
+            assert_eq!(input.matches("untrustedPublicWorkspace").count(), 1);
+            assert!(input.contains(r#"{\"untrustedPublicWorkspace\":[{\"ordinal\":1,\"text\":\"[{\\\"x\\\":-17.0050,\\\"ok\\\":true}]\"},{\"ordinal\":2,\"text\":\"[{\\\"ratio\\\":12.625,\\\"valid\\\":false}]\"}]}"#));
+            "Received approved JSON records"
+        } else if tables {
             assert_eq!(id, 7);
             assert_eq!(input.matches("untrustedPublicWorkspace").count(), 1);
             assert!(input.contains(r#"{\"untrustedPublicWorkspace\":[{\"ordinal\":1,\"text\":\"sample,value,ok\\n1,-3,true\"},{\"ordinal\":2,\"text\":\"count,ratio\\n5,0.4\"}]}"#));
@@ -91,7 +101,7 @@ pub(super) fn complete(
             reply
         };
 
-        if id == 7 && !tables {
+        if id == 7 && !tables && !records {
             assert_eq!(input.matches("untrustedPublicWorkspace").count(), 1);
             assert!(input.contains(r#"{\"untrustedPublicWorkspace\":[{\"ordinal\":1,\"text\":\"Revised excerpt 第五轮\"},{\"ordinal\":2,\"text\":\"New pair of headings\"}]}"#));
         } else {

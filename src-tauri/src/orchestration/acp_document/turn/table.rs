@@ -2,7 +2,7 @@
 //! fields, free text, identifiers in the header or implicit coercion.
 //! Validate without rewriting bytes covered by the review digest.
 
-fn header(name: &str) -> bool {
+pub(super) fn header(name: &str) -> bool {
     matches!(
         name,
         "x" | "y"
@@ -24,7 +24,7 @@ fn header(name: &str) -> bool {
     })
 }
 
-fn decimal(cell: &str) -> bool {
+pub(super) fn decimal(cell: &str) -> bool {
     let number = cell.strip_prefix('-').unwrap_or(cell);
     let integer = if let Some((whole, fraction)) = number.split_once('.') {
         if !(1..=6).contains(&fraction.len()) || !fraction.bytes().all(|b| b.is_ascii_digit()) {

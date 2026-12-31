@@ -1,7 +1,7 @@
 // Only the exact CSV dialect of the offline measurement picker is eligible.
 // Review the original bytes. Never parse into numbers and reserialize them.
-const header = /^(?:x|y|z|sample|count|value|min|max|mean|total|ratio|ok|valid|c(?:[1-9]|1[0-6]))$/;
-const decimal = /^-?(?:0|[1-9][0-9]{0,8})(?:\.[0-9]{1,6})?$/;
+export const measurementName = /^(?:x|y|z|sample|count|value|min|max|mean|total|ratio|ok|valid|c(?:[1-9]|1[0-6]))$/;
+export const measurementDecimal = /^-?(?:0|[1-9][0-9]{0,8})(?:\.[0-9]{1,6})?$/;
 
 export function validTurnTable(text: string) {
   if (text.length > 4096 || /[^\x20-\x7e\r\n]/.test(text)
@@ -11,7 +11,7 @@ export function validTurnTable(text: string) {
   if (rows.length < 2 || rows.length > 129) return false;
   const names = rows[0].split(",");
   if (names.length < 2 || names.length > 16 || new Set(names).size !== names.length
-    || !names.every((name) => header.test(name))) return false;
+    || !names.every((name) => measurementName.test(name))) return false;
   const booleans: boolean[] = [];
   for (let i = 1; i < rows.length; i++) {
     const cells = rows[i].split(",");
@@ -19,7 +19,7 @@ export function validTurnTable(text: string) {
     for (let j = 0; j < cells.length; j++) {
       const cell = cells[j];
       const flag = cell === "true" || cell === "false";
-      if ((!flag && !decimal.test(cell)) || (i > 1 && flag !== booleans[j])) return false;
+      if ((!flag && !measurementDecimal.test(cell)) || (i > 1 && flag !== booleans[j])) return false;
       if (i === 1) booleans.push(flag);
     }
   }

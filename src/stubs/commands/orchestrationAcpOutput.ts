@@ -31,11 +31,31 @@ export function offlineOutputFixture(args: Record<string, unknown>, state: StubS
   const documents = series && fixture === "many" ? [first, { turn: 4, release: "1".repeat(64), bytes: 207 }] : undefined;
   const sources = group ? query.get("turnSources") : null;
   const tables = group ? query.get("turnTables") : null;
-  const priorFile = tables === "prior" ? { ...first, files: 2, tables: true }
+  const records = group ? query.get("turnRecords") : null;
+  const priorFile = records === "prior" ? { ...first, files: 2, records: true }
+    : tables === "prior" ? { ...first, files: 2, tables: true }
     : sources === "prior" ? { ...first, files: 2, sources: true } : group === "prior" ? { ...first, files: 2 } : first;
   const earlier = documents ?? (prior ? [priorFile] : []);
   const added = earlier.length ? { turn: documents ? 6 : 3, release: "2".repeat(64), bytes: 51 } : first;
   if (fixture && (!earlier.length || series) && !last && action.review === "b".repeat(64)) {
+    if (records && action.type === "pickTurnRecords" && Object.keys(action).length === 3
+      && JSON.stringify(action.known) === JSON.stringify(earlier)) {
+      if (records === "cancel") return Promise.resolve(null);
+      const entries = [
+        { ordinal: 1, relative: "data/sample.json", text: "[{\"sample\":1,\"value\":-3,\"ok\":true}]", bytes: 35,
+          digest: "befc273b24741dbbc8532d0c1aaf8150c6255f8f7219d38afcaed85f011bb8c7" },
+        { ordinal: 2, relative: "total.json", text: "[{\"count\":5,\"ratio\":0.4}]", bytes: 25,
+          digest: "15e81b3d8789596222914cb22ef12ad1240a2f87dd1881a3cab6640168e9c3bd" },
+      ];
+      if (records === "bad") entries[1].digest = "0".repeat(64);
+      if (records === "mixed") entries[0].relative = "guide.md";
+      if (records === "duplicate") entries[1] = { ...entries[1], text: "[{\"x\":1,\"x\":2,\"y\":0}]", bytes: 21,
+          digest: "08c49858997912dbc544638c351feaeb26f3d25e14085db5933422f973dac307" };
+      return { ...target, status: "turnRecordsReady", review: action.review, entries,
+        added: { ...added, files: entries.length, bytes: entries.reduce((sum, item) => sum + item.bytes, 0),
+          ...(records === "missing" ? {} : { records: true }) },
+        expiresAtMs: Math.min(expiresAtMs, Date.now() + 117_000) };
+    }
     if (tables && action.type === "pickTurnTables" && Object.keys(action).length === 3
       && JSON.stringify(action.known) === JSON.stringify(earlier)) {
       if (tables === "cancel") return Promise.resolve(null);

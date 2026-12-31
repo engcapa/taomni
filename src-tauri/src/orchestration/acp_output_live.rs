@@ -36,10 +36,12 @@ pub(crate) fn execute(
         Action::PickTurnWorkspace { .. }
             | Action::PickTurnSources { .. }
             | Action::PickTurnTables { .. }
+            | Action::PickTurnRecords { .. }
     ) {
         let types = match request.action {
             Action::PickTurnSources { .. } => turn::SOURCE_TYPES,
             Action::PickTurnTables { .. } => turn::TABLE_TYPES,
+            Action::PickTurnRecords { .. } => turn::RECORD_TYPES,
             _ => turn::PROSE_TYPES,
         };
         pick_workspace_live(owner, &runtime, window.label(), request, |root| {
@@ -112,6 +114,7 @@ pub(in crate::orchestration::acp_actor) fn pick_workspace_live(
         Action::PickTurnWorkspace { .. } => turn::Permit::capture_workspace,
         Action::PickTurnSources { .. } => turn::Permit::capture_sources,
         Action::PickTurnTables { .. } => turn::Permit::capture_tables,
+        Action::PickTurnRecords { .. } => turn::Permit::capture_records,
         _ => return Err(denied()),
     };
     pick_checked(
@@ -277,7 +280,8 @@ pub(in crate::orchestration::acp_actor) fn execute_live(
             | Action::PickFollowingFile { .. }
             | Action::PickTurnWorkspace { .. }
             | Action::PickTurnSources { .. }
-            | Action::PickTurnTables { .. } => return Err(denied()),
+            | Action::PickTurnTables { .. }
+            | Action::PickTurnRecords { .. } => return Err(denied()),
             Action::DismissTurnFile { release, .. } => {
                 let store = owner.store_guard()?;
                 let bound = v2
@@ -292,7 +296,8 @@ pub(in crate::orchestration::acp_actor) fn execute_live(
             | Action::FollowTurnFile { .. }
             | Action::FollowTurnWorkspace { .. }
             | Action::FollowTurnSources { .. }
-            | Action::FollowTurnTables { .. } => {
+            | Action::FollowTurnTables { .. }
+            | Action::FollowTurnRecords { .. } => {
                 let (receipt, pending) = owner.commit_admitted(COMMAND, vault, |store| {
                     check()?;
                     let approved = v2

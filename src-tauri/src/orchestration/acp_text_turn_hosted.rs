@@ -12,7 +12,7 @@ const NEXT: &str = "New independent excerpt 第三轮";
 async fn orchestration_native_offline_turn_file_flows_only_to_the_original_program() {
     let pin = Pin::configured().unwrap();
     assert!(!pin.workspace_snapshot());
-    trial(&pin.name, true, false, Some(true), true, true, false).await;
+    trial(&pin.name, true, false, Some(true), true, true, None).await;
 }
 
 #[tokio::test]
@@ -20,8 +20,8 @@ async fn orchestration_native_offline_turn_file_flows_only_to_the_original_progr
 async fn orchestration_native_offline_turn_file_keeps_the_original_snapshot_unchanged() {
     let pin = Pin::configured().unwrap();
     assert!(pin.workspace_snapshot());
-    for tables in [false, true] {
-        trial(&pin.name, true, false, Some(true), true, true, tables).await;
+    for batch in [None, Some(Batch::Tables), Some(Batch::Records)] {
+        trial(&pin.name, true, false, Some(true), true, true, batch).await;
     }
 }
 
@@ -94,6 +94,10 @@ pub(super) fn assert_private(owner: &OrchestrationService, view: &Value, preview
         HEADER_BODY,
         TABLE_ONE,
         TABLE_TWO,
+        RECORD_ONE,
+        RECORD_TWO,
+        "-17.0050",
+        "12.625",
         "sample,value,ok",
         "count,ratio",
     ] {
@@ -187,6 +191,18 @@ pub(super) fn submit<E: std::fmt::Debug>(
         refused["reviewedTables"] = json!(false);
         assert!(review("main", refused).is_err());
     }
+    if materials.iter().any(|entry| entry.get("records").is_some()) {
+        assert!(review("main", action.clone()).is_err());
+        action["type"] = json!("followTurnRecords");
+        action["reviewedSources"] = json!(epoch >= 7);
+        action["reviewedTables"] = json!(false);
+        action["reviewedRecords"] = json!(true);
+        for field in ["reviewedSources", "reviewedTables", "reviewedRecords"] {
+            let mut mismatch = action.clone();
+            mismatch[field] = json!(!action[field].as_bool().unwrap());
+            assert!(review("main", mismatch).is_err());
+        }
+    }
     assert!(review("detached", action.clone()).is_err());
     let queued = review("main", action.clone()).unwrap();
     assert_eq!(queued["status"], "followQueued");
@@ -222,9 +238,23 @@ const HEADER_BODY: &str = "#define SIZE 23";
 const TABLE_ONE: &str = "first-metric-qa.csv";
 const TABLE_TWO: &str = "next-metric-qa.csv";
 
-fn samples(sources: bool, tables: bool) -> [(&'static str, &'static str); 2] {
-    assert!(!(sources && tables));
-    if tables {
+const RECORD_ONE: &str = "first-record-qa.json";
+const RECORD_TWO: &str = "next-record-qa.json";
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(super) enum Batch {
+    Tables,
+    Records,
+}
+
+fn samples(sources: bool, batch: Option<Batch>) -> [(&'static str, &'static str); 2] {
+    assert!(!sources || batch.is_none());
+    if batch == Some(Batch::Records) {
+        [
+            (RECORD_ONE, r#"[{"x":-17.0050,"ok":true}]"#),
+            (RECORD_TWO, r#"[{"ratio":12.625,"valid":false}]"#),
+        ]
+    } else if batch == Some(Batch::Tables) {
         [
             (TABLE_ONE, "sample,value,ok\n1,-3,true"),
             (TABLE_TWO, "count,ratio\n5,0.4"),
@@ -245,14 +275,16 @@ pub(super) fn workspace(
     project: &Path,
     view: &Value,
     sources: bool,
-    tables: bool,
+    batch: Option<Batch>,
 ) -> Value {
-    let [(name1, body1), (name2, body2)] = samples(sources, tables);
+    let [(name1, body1), (name2, body2)] = samples(sources, batch);
     let first = project.join(name1);
     let second = project.join(name2);
     std::fs::write(&first, body1).unwrap();
     std::fs::write(&second, body2).unwrap();
-    let action = if tables {
+    let action = if batch == Some(Batch::Records) {
+        "pickTurnRecords"
+    } else if batch == Some(Batch::Tables) {
         "pickTurnTables"
     } else if sources {
         "pickTurnSources"
@@ -278,7 +310,14 @@ pub(super) fn workspace(
     assert!(choose("main", true).unwrap().is_null());
     let preview = choose("main", false).unwrap();
     assert_eq!(preview["added"]["turn"], if sources { 7 } else { 5 });
-    assert_eq!(preview["added"].get("tables").is_some(), tables);
+    assert_eq!(
+        preview["added"].get("tables").is_some(),
+        batch == Some(Batch::Tables)
+    );
+    assert_eq!(
+        preview["added"].get("records").is_some(),
+        batch == Some(Batch::Records)
+    );
     assert_eq!(preview["added"].get("sources").is_some(), sources);
     assert_eq!(preview["added"]["files"], 2);
     assert_eq!(preview["entries"][0]["text"], body1);
@@ -286,8 +325,42 @@ pub(super) fn workspace(
     preview
 }
 
-pub(super) fn retire(project: &Path, sources: bool, tables: bool) {
-    for (name, _) in samples(sources, tables) {
+pub(super) fn retire(project: &Path, sources: bool, batch: Option<Batch>) {
+    for (name, _) in samples(sources, batch) {
         std::fs::remove_file(project.join(name)).unwrap();
     }
+}
+
+pub(super) fn check_history(materials: &[Value], batch: Option<Batch>) {
+    assert_eq!(materials.len(), 4);
+    assert_eq!(materials[3]["sources"], true);
+    assert_eq!(materials[3]["files"], 2);
+    println!("Offline ACP received a reviewed source group once and stopped at eight turns.");
+    assert_eq!(materials[2]["files"], 2);
+    assert_eq!(
+        materials[2].get("tables").is_some(),
+        batch == Some(Batch::Tables)
+    );
+    assert_eq!(
+        materials[2].get("records").is_some(),
+        batch == Some(Batch::Records)
+    );
+    match batch {
+        Some(Batch::Tables) => {
+            assert_eq!(materials[2]["tables"], true);
+            println!(
+                "The original workspace actor received both tables once and required independent table and source consent."
+            );
+        }
+        Some(Batch::Records) => {
+            assert_eq!(materials[2]["records"], true);
+            println!(
+                "The original workspace actor received both JSON records once and required independent record and source consent."
+            );
+        }
+        None => {}
+    }
+    println!(
+        "Offline ACP received one separately approved workspace group and reused it without retransmission."
+    );
 }

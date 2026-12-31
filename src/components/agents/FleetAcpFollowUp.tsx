@@ -5,9 +5,9 @@ import type { Selection } from "../../lib/orchestration/acpTurnFile";
 import { FleetAcpTurnFile, useTurnSelection } from "./FleetAcpTurnFile";
 import { Button } from "../ui/Button";
 
-export type FollowDraft = { text: string; current: () => boolean; submit: () => boolean; file?: Selection; reviewedSources?: boolean; reviewedTables?: boolean };
+export type FollowDraft = { text: string; current: () => boolean; submit: () => boolean; file?: Selection; reviewedSources?: boolean; reviewedTables?: boolean; reviewedRecords?: boolean };
 
-export function FleetAcpFollowUp({ decide, answer, allowFile, series, workspace, sources = false, tables = false, cancel }: {
+export function FleetAcpFollowUp({ decide, answer, allowFile, series, workspace, sources = false, tables = false, records = false, cancel }: {
   decide: (draft: FollowDraft) => Promise<void>;
   answer: OfflineAnswer;
   allowFile: boolean;
@@ -15,6 +15,7 @@ export function FleetAcpFollowUp({ decide, answer, allowFile, series, workspace,
   workspace: boolean;
   sources?: boolean;
   tables?: boolean;
+  records?: boolean;
   cancel: () => void;
 }) {
   const t = useT();
@@ -23,6 +24,8 @@ export function FleetAcpFollowUp({ decide, answer, allowFile, series, workspace,
   const [agreed, setAgreed] = useState(false);
   const [reuse, setReuse] = useState(false);
   const reuseConsent = useRef<HTMLInputElement>(null);
+  const [recordOk, setRecordOk] = useState(false);
+  const recordConsent = useRef<HTMLInputElement>(null);
   const [tableOk, setTableOk] = useState(false);
   const tableConsent = useRef<HTMLInputElement>(null);
   const [sourceOk, setSourceOk] = useState(false);
@@ -34,8 +37,9 @@ export function FleetAcpFollowUp({ decide, answer, allowFile, series, workspace,
   const serial = useRef(0);
   const valid = validFollowUp(text);
 
-  const file = useTurnSelection(answer, allowFile, series, workspace, sources, tables, () => {
+  const file = useTurnSelection(answer, allowFile, series, workspace, sources, tables, records, () => {
     serial.current++;
+    setRecordOk(false);
     setSourceOk(false);
     setTableOk(false);
     cancel();
@@ -44,13 +48,15 @@ export function FleetAcpFollowUp({ decide, answer, allowFile, series, workspace,
   });
   const code = !!file.preview?.added.sources || knownFiles(answer).some((item) => item.sources);
   const measurements = !!file.preview?.added.tables || knownFiles(answer).some((item) => item.tables);
-  const blocked = (measurements && (!tables || !tableOk)) || (code && (!sources || !sourceOk)) || !file.complete || file.busy || file.expired || !valid
+  const data = !!file.preview?.added.records || knownFiles(answer).some((item) => item.records);
+  const blocked = (data && (!records || !recordOk)) || (measurements && (!tables || !tableOk)) || (code && (!sources || !sourceOk)) || !file.complete || file.busy || file.expired || !valid
     || !agreed || (!!original && !reuse) || (!!(file.preview || file.prior) && !file.approved)
     || (file.needsRetention && !file.retained);
 
   function edit(value: string) {
     serial.current++;
     setText(value);
+    setRecordOk(false);
     setTableOk(false);
     setSourceOk(false);
     setAgreed(false);
@@ -62,10 +68,12 @@ export function FleetAcpFollowUp({ decide, answer, allowFile, series, workspace,
     if (blocked) return;
     const version = serial.current;
     const current = () => serial.current === version && input.current?.value === text && consent.current?.checked === true
+      && (!data || (records && recordConsent.current?.checked === true))
       && (!measurements || (tables && tableConsent.current?.checked === true))
       && (!code || (sources && sourceConsent.current?.checked === true))
       && (!original || reuseConsent.current?.checked === true) && file.current();
     await decide({ text, current, submit: file.submit, file: file.preview,
+      ...(data ? { reviewedRecords: true } : {}),
       ...(code ? { reviewedSources: true } : {}), ...(measurements ? { reviewedTables: true } : {}) });
     if (current() && !document.hidden && document.activeElement === document.body) submit.current?.focus({ preventScroll: true });
   }
@@ -80,6 +88,13 @@ export function FleetAcpFollowUp({ decide, answer, allowFile, series, workspace,
     <p className="text-[var(--taomni-text-muted)]" data-testid="fleet-follow-hint">{t("orchestration.followHint")}</p>
     {text && !valid && <p id={errorId} role="alert" data-testid="fleet-follow-invalid">{t("orchestration.followInvalid")}</p>}
     {allowFile && <FleetAcpTurnFile selection={file} valid={valid} />}
+    {data && <label className="flex min-h-6 items-center gap-2">
+      <input ref={recordConsent} type="checkbox" className="taomni-checkbox" data-testid="fleet-turn-record-consent"
+        checked={recordOk} disabled={!records || !valid || file.busy || !file.complete || !file.approved
+          || (file.needsRetention && !file.retained)}
+        onChange={(e) => { serial.current++; setRecordOk(e.target.checked); }} />
+      {t("orchestration.turnRecordsConsent")}
+    </label>}
     {measurements && <label className="flex min-h-6 items-center gap-2">
       <input ref={tableConsent} type="checkbox" className="taomni-checkbox" data-testid="fleet-turn-table-consent"
         checked={tableOk} disabled={!tables || !valid || file.busy || !file.complete || !file.approved

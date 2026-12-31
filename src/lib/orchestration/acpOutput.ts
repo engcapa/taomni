@@ -11,7 +11,7 @@ export type OutputTarget = {
   peerRef: string;
 };
 
-export type AddedInput = { turn: number; release: string; bytes: number; files?: number; sources?: true; tables?: true };
+export type AddedInput = { turn: number; release: string; bytes: number; files?: number; sources?: true; tables?: true; records?: true };
 
 export type OriginalInput = { kind: "snapshot" | "document"; files: number; release: string };
 
@@ -60,11 +60,12 @@ function sameOriginal(item: unknown, initial?: OriginalInput) {
 
 export function addedInput(value: unknown, turn: number): value is AddedInput {
   if (!value || typeof value !== "object" || Array.isArray(value)
-    || Object.keys(value).length !== 3 + Number(Object.hasOwn(value, "files")) + Number(Object.hasOwn(value, "sources")) + Number(Object.hasOwn(value, "tables"))
+    || Object.keys(value).length !== 3 + Number(Object.hasOwn(value, "files")) + Number(Object.hasOwn(value, "sources"))
+      + Number(Object.hasOwn(value, "tables")) + Number(Object.hasOwn(value, "records"))
     || !["turn", "release", "bytes"].every((field) => Object.hasOwn(value, field))) return false;
   const entry = value as AddedInput;
-  if (Object.hasOwn(entry, "tables") && (entry.tables !== true || !Object.hasOwn(entry, "files") || Object.hasOwn(entry, "sources"))) return false;
-  if (Object.hasOwn(entry, "sources") && (entry.sources !== true || !Object.hasOwn(entry, "files"))) return false;
+  const markers = (["tables", "sources", "records"] as const).filter((marker) => Object.hasOwn(entry, marker));
+  if (markers.length > 1 || (markers.length && (entry[markers[0]] !== true || !Object.hasOwn(entry, "files")))) return false;
   if (Object.hasOwn(entry, "files") && (!Number.isInteger(entry.files) || entry.files! < 2 || entry.files! > 8)) return false;
   const count = entry.files ?? 1;
   return Number.isInteger(entry.turn) && entry.turn >= 2 && entry.turn <= turn && turn <= 8
@@ -76,7 +77,7 @@ export function sameAdded(value: unknown, added?: AddedInput) {
   return added === undefined ? value === undefined
     : addedInput(added, 8) && addedInput(value, added.turn) && value.turn === added.turn
       && value.bytes === added.bytes && value.release === added.release && value.files === added.files
-      && value.sources === added.sources && value.tables === added.tables;
+      && value.sources === added.sources && value.tables === added.tables && value.records === added.records;
 }
 
 export function knownFiles(answer: OfflineAnswer | undefined): AddedInput[] {

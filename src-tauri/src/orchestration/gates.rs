@@ -505,6 +505,7 @@ impl OrchestrationStore {
                             "acp.turnSources".to_owned(),
                             #[cfg(any(all(windows, target_arch = "x86_64"), target_os = "macos"))]
                             "acp.turnTables".to_owned(),
+                            "acp.turnRecords".to_owned(),
                             "pr.checks".to_owned(),
                             "pr.refresh".to_owned(),
                             "pr.feedback".to_owned(),
