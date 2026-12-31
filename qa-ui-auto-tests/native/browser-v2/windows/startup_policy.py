@@ -6,7 +6,7 @@ from pathlib import Path
 import re
 
 from candidate import CLIENT, EXE, require
-from probe_modes import D3D11_ON_12, STARTUP_DIRECTORY, OFFSCREEN_RENDERING, SDK_OFFSCREEN, STANDARD_SIGNED
+from probe_modes import ENGINE_MODES, D3D11_ON_12, STARTUP_DIRECTORY, OFFSCREEN_RENDERING, SDK_OFFSCREEN, STANDARD_SIGNED
 from service_labels import DIAGNOSTIC_SERVICES, NETWORK
 
 FORBIDDEN = frozenset({
@@ -131,7 +131,13 @@ def check_comparison(record: dict, census: list[dict]) -> None:
         elif record["mode"] in OFFSCREEN_RENDERING:
             if record["mode"] in STANDARD_SIGNED or record["mode"] in SDK_OFFSCREEN:
                 size = matches[0].get("gpuDirectoryCharacters")
-                require(type(size) is int and 3 < size < 260, "missing verified GPU directory alias")
+                require(type(size) is int and 3 < size < 260, "missing verified GPU directory")
+                if record["mode"] in ENGINE_MODES:
+                    require(matches[0].get("gpuDirectoryForm") == "canonical" and size <= 96,
+                            "engine requires a compact canonical GPU directory")
+                else:
+                    require(matches[0].get("gpuDirectoryForm", "alias") == "alias",
+                            "expected a verified GPU directory alias")
             angle, required = graphics_contract(record["mode"])
             require(live[0].get("angle") == angle
                     and live[0].get("graphicsModules") == required,

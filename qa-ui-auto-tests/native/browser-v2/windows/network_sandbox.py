@@ -113,8 +113,11 @@ def validate_runtime(runtime: Path) -> None:
     require(runtime.is_dir() and runtime.resolve() == runtime
             and runtime.is_relative_to(temp) and temp.resolve() == temp, "not an isolated QA tree")
     parts = runtime.relative_to(temp).parts
-    require(len(parts) == 6 and re.fullmatch(r"TaomniCefQA-[0-9a-f]{32}", parts[0])
-            and parts[1:5] == (PROFILE, "plugins", SLUG, "runtime")
+    require(parts and re.fullmatch(r"TaomniCefQA-[0-9a-f]{32}", parts[0]), "unexpected execution owner")
+    if len(parts) == 2 and re.fullmatch(r"g-[0-9a-f]{12}", parts[1]):
+        require(len(str(runtime).encode("utf-16-le")) <= 192, "oversized compact execution tree")
+        return
+    require(len(parts) == 6 and parts[1:5] == (PROFILE, "plugins", SLUG, "runtime")
             and re.fullmatch(re.escape(VERSION) + r"-[a-f0-9]{16}-[a-f0-9]{16}", parts[-1]),
             "unexpected execution tree")
 

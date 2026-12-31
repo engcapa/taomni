@@ -8,9 +8,10 @@
 
 namespace tao_browser {
 
-// Only the GPU process may use the local directory's existing short name.
-// Preserve the executable leaf and the verified installation. Never create
-// an alias, change a volume setting or accept an external path.
+// The owner chooses the verified execution tree before starting the browser.
+// Keep compact native paths unchanged even on volumes without 8.3 aliases.
+// Longer installations can only use a pre-existing alias for the same image.
+constexpr size_t kMaxGpuDirectoryUnits = 96;
 inline bool SameGpuImage(const std::wstring& path, FILE_ID_INFO& id) {
   HANDLE file = CreateFileW(path.c_str(), FILE_READ_ATTRIBUTES, FILE_SHARE_READ,
                             nullptr, OPEN_EXISTING, FILE_FLAG_OPEN_REPARSE_POINT, nullptr);
@@ -34,8 +35,15 @@ inline bool UseExistingGpuDirectory(CefRefPtr<CefCommandLine> command) {
   if (GetModuleFileNameW(nullptr, own, MAX_PATH) != image.size() ||
       _wcsicmp(own, image.c_str())) return false;
   const auto dir = image.substr(0, split);
+  // A short canonical path is sufficient. Never query or create an alias here.
+  if (dir.size() <= kMaxGpuDirectoryUnits) {
+    FILE_ID_INFO original{};
+    return GetLongPathNameW(image.c_str(), expanded, MAX_PATH) == image.size() &&
+           !_wcsicmp(expanded, own) && SameGpuImage(image, original);
+  }
   const DWORD size = GetShortPathNameW(dir.c_str(), alias, MAX_PATH);
-  if (!size || size >= dir.size() || GetLongPathNameW(alias, expanded, MAX_PATH) != dir.size() ||
+  if (!size || size > kMaxGpuDirectoryUnits ||
+      GetLongPathNameW(alias, expanded, MAX_PATH) != dir.size() ||
       _wcsicmp(dir.c_str(), expanded)) return false;
   const auto compact = std::wstring(alias) + image.substr(split);
   FILE_ID_INFO original{}, selected{};

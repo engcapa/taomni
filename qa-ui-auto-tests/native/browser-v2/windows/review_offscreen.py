@@ -63,7 +63,8 @@ def verify_routes(pins: str) -> dict:
         check = {"sha256": {}, "issues": []}
         final = read_receipt(target / "run.json", check)
         require(not check["issues"] and check["sha256"]["run.json"] == result and
-                final["commit"] == head, "outdated engine route")
+                final["commit"] == head and final.get("compactRuntimeRemoved") is True,
+                "outdated engine route or residual code")
         archives.add(final["archiveSha256"])
         digests[mode] = {"run": result, "package": package, "engine": engine}
         current.recheck()

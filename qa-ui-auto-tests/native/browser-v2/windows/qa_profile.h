@@ -36,6 +36,18 @@ inline std::wstring RunDirectory(std::wstring_view executable,
     return {};
   }
   const auto nonce = marker + prefix.size();
+  // The isolated package nonce owns exactly one compact execution tree.
+  // Its digest prefix is checked against the installed archive by the parent.
+  constexpr std::wstring_view compact = L"\\g-";
+  const auto leaf = nonce + 32;
+  if (executable.size() == leaf + compact.size() + 12 + image.size() &&
+      LowerHex(executable.substr(nonce, 32), 32) &&
+      executable.substr(leaf, compact.size()) == compact &&
+      LowerHex(executable.substr(leaf + compact.size(), 12), 12) &&
+      executable.substr(leaf + compact.size() + 12) == image) {
+    return std::wstring(executable.substr(0, leaf)) + std::wstring(owner) +
+           L"\\run-" + std::wstring(run_id);
+  }
   const auto instance = nonce + 32 + middle.size();
   if (executable.size() != instance + 33 + image.size() ||
       !LowerHex(executable.substr(nonce, 32), 32) ||

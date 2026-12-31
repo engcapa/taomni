@@ -36,8 +36,8 @@ struct EngineLease {
   // For isolated loopback qualification only. Real routes must supply
   // their own DNS policy and cannot obtain a lease through this flag.
   bool loopback_only = false;
-  // Explicit Windows launch policy. Only use a short directory with the
-  // same file ID. Missing aliases fail the requested policy.
+  // Keep compact canonical directories. Longer paths require a sufficiently
+  // short existing alias that names the same file on the same volume.
   bool compact_gpu_directory = false;
   // Required for the standard container. The native owner
   // attests the same GPU PID, selected backend and device before page use.

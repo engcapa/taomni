@@ -8,12 +8,14 @@ import stat
 import subprocess
 
 from candidate import EXE, require
+from package_qa import PROFILE
 from network_sandbox import READ_EXECUTE, file_allow_entries, network_sid, validate_runtime
 
 
 def directory(cwd: Path, runtime: Path) -> Path:
     validate_runtime(runtime)
-    require(cwd.parent == runtime.parents[3] and re.fullmatch(r"run-[0-9a-f]{16}", cwd.name)
+    owner = runtime.parent / PROFILE if runtime.name.startswith("g-") else runtime.parents[3]
+    require(cwd.parent == owner and re.fullmatch(r"run-[0-9a-f]{16}", cwd.name)
             and cwd.resolve(strict=True) == cwd and cwd.is_dir(), "wrong network startup owner")
     return cwd / "network-startup"
 

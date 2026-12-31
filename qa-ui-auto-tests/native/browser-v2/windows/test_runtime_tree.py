@@ -9,7 +9,8 @@ from unittest.mock import patch
 
 from candidate import EXE, identity
 from fault_matrix import junction, wrong_machine
-from runtime_tree import copy_runtime
+from runtime_tree import compact_tree, copy_runtime, retire_compact, verify_for_launch
+from package_qa import Package
 
 
 class MaterializationTests(unittest.TestCase):
@@ -40,6 +41,24 @@ class MaterializationTests(unittest.TestCase):
 
     def copy(self):
         return copy_runtime(self.source, self.base, "next", self.entries)
+
+    def test_compact_runtime_binds_owner_and_archive_and_never_removes_a_neighbor(self):
+        owner = self.base / ("TaomniCefQA-" + "a" * 32)
+        owner.mkdir()
+        package = Package(owner, "public", "b" * 64, {})
+        code = compact_tree(package)
+        self.assertEqual(code, owner / ("g-" + "b" * 12))
+        for sibling in (self.old, owner / ("g-" + "c" * 12), owner / "g-abc"):
+            sibling.mkdir(exist_ok=True)
+            with self.assertRaisesRegex(ValueError, "unexpected executable root"):
+                verify_for_launch(package, sibling)
+            with self.assertRaisesRegex(ValueError, "unexpected compact"):
+                retire_compact(package, sibling)
+            self.assertTrue(sibling.is_dir())
+        with self.assertRaisesRegex(ValueError, "unbound"):
+            compact_tree(Package(self.old, "public", "b" * 64, {}))
+        with self.assertRaisesRegex(ValueError, "unbound"):
+            compact_tree(Package(owner, "public", "../unbound", {}))
 
     def test_diagnostic_writes_never_enter_the_signed_directory(self):
         active = self.copy()

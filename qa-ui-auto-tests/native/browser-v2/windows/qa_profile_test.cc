@@ -40,5 +40,13 @@ int main() {
       }
     }
   }
+  const auto compact = prefix + L"TaomniCefQA-" + nonce + L"\\g-";
+  const auto leaf = std::wstring(L"\\taomni_cef_qa.exe");
+  if (qa::RunDirectory(compact + L"012345abcdef" + leaf, run) != owner + L"\\run-" + run)
+    return 5;
+  for (const auto& bad : {L"012345ABCDEF", L"012345abcdef0", L"012345abcde",
+                          L"01234\\abcdef", L"012345..cdef"}) {
+    if (!qa::RunDirectory(compact + bad + leaf, run).empty()) return 6;
+  }
   return 0;
 }

@@ -23778,7 +23778,7 @@ TC-BV2-WIN-001 (F-BROWSER-1, F-Modules-1) pairs a Windows Core-only restart with
 
 TC-BV2-WIN-002 (F-BROWSER-1, F-Modules-1) separately checks signed CEF 158 OSR in a standard Windows AppContainer after a Core restart. Require matching group access, the installation capability, a unique service SID and clean D3D11, offline frame and input receipts. This comparison cannot satisfy TC-BV2-WIN-001.
 
-TC-BV2-WIN-003 (F-BROWSER-1, F-Modules-1) checks separate signed Windows production engine sessions on controlled HTTP and HTTPS origins, direct and proxy routing, DNS failure, certificate rejection, refusal without direct fallback, frame buffers, child process isolation and cleanup. It does not authorize public destinations.
+TC-BV2-WIN-003 (F-BROWSER-1, F-Modules-1) checks separate signed Windows production engine sessions on controlled HTTP and HTTPS origins, direct and proxy routing, DNS failure, certificate rejection, refusal without direct fallback, frame buffers, child process isolation and cleanup. Require compact canonical execution directories for both GPU processes and verify retirement. It does not authorize public destinations.
 
 TC-BV2-008 searches both languages for web links, local HTML, the application proxy and module downloads. It checks confirmation and scoped reset, saves a controlled local page, cancels an external handoff and retains a second unsaved edit across application proxy changes. Native checks the loopback server log. Browser checks request attempts and the matching server log before and after each quiet interval. Positive controls cover both observations. An unrelated Settings search must leave the module catalog idle.
 
