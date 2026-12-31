@@ -60,6 +60,31 @@ class ChannelBindings(unittest.TestCase):
             with self.assertRaises(FileNotFoundError):
                 channels.second_pair(host, client, PRIMARY)
 
+    def test_descriptor_walk_is_pinned_and_never_yields_a_partial_list(self):
+        with tempfile.TemporaryDirectory() as temp:
+            entry = Path(temp)
+            table = entry / "fd"
+            table.mkdir()
+            for name in ("11", "12"):
+                (table / name).symlink_to("socket:[" + name + "]")
+            real = os.readlink
+            seen = []
+
+            def disappear(name, *, dir_fd):
+                self.assertTrue(os.path.samestat(os.fstat(dir_fd), table.stat()))
+                seen.append(name)
+                if len(seen) == 2:
+                    (table / name).unlink()
+                return real(name, dir_fd=dir_fd)
+
+            with patch.object(os, "readlink", side_effect=disappear), self.assertRaises(FileNotFoundError):
+                next(channels.descriptors(entry))
+            self.assertEqual(len(seen), 2)
+            table.rename(entry / "new")
+            table.symlink_to("new")
+            with self.assertRaises(OSError):
+                list(channels.descriptors(entry))
+
     def test_collection_keeps_duplicates_and_never_exports_socket_numbers(self):
         handles = [("7", "socket:[12]"), ("8", "socket:[12]"), ("9", "socket:[13]"),
                    ("10", "/private/must-not-appear")]

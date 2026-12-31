@@ -20,6 +20,10 @@ def run():
     if ("DISPLAY" in os.environ) == ("WAYLAND_DISPLAY" in os.environ):
         raise ValueError("ambiguous display channel")
     pixels = bytearray(sys.stdin.buffer.read(1_600_000))
+    if not pixels:
+        # Fail-closed rejection before constructing a GTK window.
+        print("withheld", flush=True)
+        return
     if len(pixels) != 1_600_000 or pixels.count(255) != len(pixels):
         raise ValueError("unexpected frame")
     surface = cairo.ImageSurface.create_for_data(pixels, cairo.FORMAT_ARGB32, 800, 500, 3200)

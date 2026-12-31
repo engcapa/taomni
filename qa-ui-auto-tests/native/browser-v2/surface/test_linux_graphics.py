@@ -35,3 +35,22 @@ class FixedClients(unittest.TestCase):
         for roles in ([], [gpu, gpu], [dict(role="gpu-process", pidInit=False)]):
             with self.assertRaises(ValueError):
                 fixed_sample(roles)
+
+    def test_descriptor_close_is_not_a_negative_device_observation(self):
+        import tempfile
+        from pathlib import Path
+        from unittest.mock import patch
+        import linux_graphics as graphics
+        with tempfile.TemporaryDirectory() as tmp:
+            directory = Path(tmp) / "9/fd"
+            directory.mkdir(parents=True)
+            (directory / "4").symlink_to("/dev/null")
+            gpu = dict(role="gpu-process", pidInit=True, pid=9, start=101)
+            with (patch.object(graphics, "Path", return_value=Path(tmp)),
+                  patch.object(graphics, "process_start", return_value=101),
+                  patch.object(graphics, "sample", return_value="ok") as sample):
+                self.assertEqual(graphics.fixed_sample([gpu]), "ok")
+                (directory / "5").symlink_to(directory / "gone")
+                with self.assertRaises(FileNotFoundError):
+                    graphics.fixed_sample([gpu])
+                self.assertEqual(sample.call_count, 1)
