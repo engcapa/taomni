@@ -229,6 +229,7 @@ pub(in crate::orchestration) struct Range {
     pub expires: i64,
     pub window_start: Option<i64>,
     pub approval: Option<remainder::Approval>,
+    pub other_claims: Option<usize>,
 }
 
 pub(in crate::orchestration) struct Chain {
@@ -396,17 +397,22 @@ fn reconcile(s: &OrchestrationStore, spans: &[Record], now: i64) -> Result<Chain
         {
             return Err(invalid());
         }
-        if next.usage.is_none() {
-            idle::verify(
+        let other_claims = if next.usage.is_none() {
+            let (count, binding) = idle::verify(
                 s,
                 &next.login,
                 &plan,
                 &step,
                 subsequent.ok_or_else(invalid)?,
             )?;
-        }
+            bindings.push(binding);
+            Some(count)
+        } else {
+            None
+        };
         subsequent = Some(step.seq);
         periods[i] = Range {
+            other_claims,
             scheduled: Some(created),
             activated: Some(step.at),
             expires: plan.expires,

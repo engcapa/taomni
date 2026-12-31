@@ -18,8 +18,8 @@ export type FundedLogin = {
   reports: number;
   review: string;
 } & (
-  | { localIdle?: never; firstUseMs: number; lastEvidenceMs: number; netNano: string; coveredNano: string }
-  | { localIdle: true; firstUseMs: null; lastEvidenceMs: null; netNano: null; coveredNano: null }
+  | { localIdle?: never; otherClaims?: never; firstUseMs: number; lastEvidenceMs: number; netNano: string; coveredNano: string }
+  | { localIdle: true; otherClaims: number; firstUseMs: null; lastEvidenceMs: null; netNano: null; coveredNano: null }
 );
 
 type Report = { startMs: number; observedAtMs: number; issuedAtMs: number };
@@ -66,7 +66,7 @@ export function completeRotationCoverage(logins: FundedLogin[] | undefined, repo
   let idle = 0;
   let previous: FundedLogin | undefined;
   for (const row of logins) {
-    if (!row || !fields(row, 13 + Number(row.localIdle === true) + Number(Object.hasOwn(row, "approvedStartMs")) + Number(Object.hasOwn(row, "seriesApproval")))
+    if (!row || !fields(row, 13 + (row.localIdle === true ? 2 : 0) + Number(Object.hasOwn(row, "approvedStartMs")) + Number(Object.hasOwn(row, "seriesApproval")))
       || !validNano(row.credentialGeneration) || row.credentialGeneration === "0"
       || BigInt(row.credentialGeneration) > 9223372036854775807n
       || typeof row.review !== "string" || !/^[a-f0-9]{64}$/.test(row.review) || used.has(row.review)
@@ -77,6 +77,7 @@ export function completeRotationCoverage(logins: FundedLogin[] | undefined, repo
       // A retired interval is never a charge or a report. Both paid
       // endpoints and the following position in this series must exist.
       if (!includeIdle || !previous || row.active || !row.seriesApproval
+        || !Number.isSafeInteger(row.otherClaims) || row.otherClaims < 0 || row.otherClaims > 1024
         || row.seriesApproval.position >= row.seriesApproval.total
         || row.firstUseMs !== null || row.lastEvidenceMs !== null || row.netNano !== null || row.coveredNano !== null
         || row.dispatches !== 0 || row.turns !== 0 || row.reports !== 0) return false;

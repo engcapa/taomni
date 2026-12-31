@@ -130,7 +130,7 @@ export function localExample(scan: Scan, terms: LocalTerms): LocalOffer {
     Object.assign(logins[1], { credentialGeneration: "5", scheduledAtMs: start + 1000, approvedStartMs: expires,
       activatedAtMs: expires + 1000, seriesApproval: { position: 2, total: 2, approvedAtMs } });
     logins.splice(1, 0, {
-      credentialGeneration: "4", localIdle: true, active: false, scheduledAtMs: approvedAtMs, approvedStartMs: start,
+      credentialGeneration: "4", localIdle: true, otherClaims: scan.includeSharedCycles ? 2 : 0, active: false, scheduledAtMs: approvedAtMs, approvedStartMs: start,
       activatedAtMs: start + 1000, expiresAtMs: expires, seriesApproval: { position: 1, total: 2, approvedAtMs },
       firstUseMs: null, lastEvidenceMs: null, turns: 0, dispatches: 0, reports: 0,
       netNano: null, coveredNano: null, review: key + "c".repeat(32),
@@ -177,7 +177,7 @@ export function confirmLocal(scan: Scan, signed: Record<string, unknown>, terms:
     ...(logins ? { allRotations: true, rotationConsents: logins.map((row) => ({
       credentialGeneration: row.credentialGeneration, review: row.review, confirmed: true,
       ...(row.approvedStartMs !== undefined ? { approvedStartMs: row.approvedStartMs } : {}),
-      ...(row.seriesApproval ? { seriesApproval: row.seriesApproval } : {}), ...(row.localIdle ? { localIdle: true } : {}),
+      ...(row.seriesApproval ? { seriesApproval: row.seriesApproval } : {}), ...(row.localIdle ? { localIdle: true, otherClaims: row.otherClaims } : {}),
     })) } : {}),
     ...(cycleReviews ? { includeSharedCycles: true, cycleConsents: cycleReviews.map(({ startMs, endMs, review }) => ({
       startMs, endMs, review, confirmed: true,

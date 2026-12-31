@@ -62,6 +62,11 @@ orchestration::billing_receipts::tests::provider_account_tests::rotation::upcomi
 orchestration::billing_receipts::tests::provider_account_tests::rotation::upcoming::history::r1071_future_review_and_usage_cannot_survive_a_changed_historical_start_or_document
 orchestration::billing_receipts::tests::provider_account_tests::rotation::upcoming::history::r1071_the_historical_check_does_not_guess_deferred_approval_from_a_coinciding_date
 orchestration::billing_receipts::tests::provider_account_tests::rotation::upcoming::history::r1071_the_same_timed_login_can_be_settled_only_after_approval_actual_switch_and_first_use
+orchestration::billing_receipts::tests::provider_account_tests::rotation::upcoming::sequence::billing::idle::claims::r1291_each_external_claim_must_still_match_the_run_attempt_epoch_and_exact_time
+orchestration::billing_receipts::tests::provider_account_tests::rotation::upcoming::sequence::billing::idle::claims::r1291_omitting_both_a_new_dispatch_event_and_its_pin_does_not_create_an_idle_period
+orchestration::billing_receipts::tests::provider_account_tests::rotation::upcoming::sequence::billing::idle::claims::r1291_previous_epoch_never_accounts_for_a_resume_inside_an_idle_window
+orchestration::billing_receipts::tests::provider_account_tests::rotation::upcoming::sequence::billing::idle::claims::r1291_same_count_with_wrong_epoch_or_rebound_account_cannot_explain_activity
+orchestration::billing_receipts::tests::provider_account_tests::rotation::upcoming::sequence::billing::idle::claims::r1291_task_revision_and_resume_epoch_have_separate_claim_receipts
 orchestration::billing_receipts::tests::provider_account_tests::rotation::upcoming::sequence::billing::idle::r1261_any_unattributed_activation_interval_claim_refuses_the_entire_quiet_period
 orchestration::billing_receipts::tests::provider_account_tests::rotation::upcoming::sequence::billing::idle::r1261_cancellation_disposes_all_intermediate_login_proofs_before_a_review_can_be_issued
 orchestration::billing_receipts::tests::provider_account_tests::rotation::upcoming::sequence::billing::idle::r1261_idle_middle_of_an_active_series_neither_opens_future_credentials_nor_extends_funding

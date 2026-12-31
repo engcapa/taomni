@@ -299,6 +299,9 @@ export function periodExample(operation: Record<string, unknown>) {
         accountScope: true, status: "absent", limit: 1024 };
     }
     const boundary = localExample(scan, localTerms);
+    if (scan.includeIdleWindows && boundary.logins && new URLSearchParams(window.location.search).get("idleClaims") === "missing") {
+      Reflect.deleteProperty(boundary.logins[1], "otherClaims");
+    }
     if (localMode() === "stale" && !localStale) {
       localStale = true;
       if (boundary.cycleReviews) boundary.cycleReviews[0].portions[1].firstRevision = "5";

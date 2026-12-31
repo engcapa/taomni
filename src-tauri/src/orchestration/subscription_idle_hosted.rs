@@ -129,6 +129,7 @@ fn review(d: &Data, reset: i64, shared: bool) -> Value {
         assert_eq!(row["active"], index == 2);
         if index == 1 {
             assert_eq!(row["localIdle"], true);
+            assert_eq!(row["otherClaims"], 0);
             for key in ["dispatches", "turns", "reports"] {
                 assert_eq!(row[key], 0);
             }
@@ -184,6 +185,9 @@ fn native_agent_idle_login_renewal_never_infers_a_charge_or_skips_a_missing_proo
             .unwrap()
             .remove("localIdle");
         assert!(!d.send("main", "budget.set", omitted).ok);
+        let mut reattributed = review(&d, reset, shared);
+        reattributed["subscriptionBoundary"]["rotationConsents"][1]["otherClaims"] = json!(1);
+        assert!(!d.send("main", "budget.set", reattributed).ok);
         let mut downgraded = review(&d, reset, shared);
         downgraded["subscriptionBoundary"]
             .as_object_mut()

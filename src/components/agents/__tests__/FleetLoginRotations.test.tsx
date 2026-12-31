@@ -426,6 +426,7 @@ it.each([false, true])("requires a separate vote for an idle login with shared p
   click(shared ? "shared-cycle-check" : "login-period-check");
   const note = await ready("local-idle-2");
   expect(note).toHaveTextContent("External charges are unknown");
+  expect(note).toHaveTextContent(`verified against other logins during this interval: ${shared ? 2 : 0}`);
   expect(note.closest("label")).not.toHaveTextContent(/USD|first use|1970|NaN/i);
   expect(actions()[0]).toEqual({ ...begin, type: "beginAccountIdleWindows", includeSharedCycles: shared, includeIdleWindows: true });
   for (const id of votes.filter((value) => value !== "account-login-2")) click(id);
@@ -441,11 +442,26 @@ it.each([false, true])("requires a separate vote for an idle login with shared p
   const decision = writes()[0].subscriptionBoundary;
   expect(decision.includeIdleWindows).toBe(true);
   expect(decision.rotationConsents).toMatchObject([
-    { credentialGeneration: "3" }, { credentialGeneration: "4", confirmed: true, localIdle: true,
+    { credentialGeneration: "3" }, { credentialGeneration: "4", confirmed: true, localIdle: true, otherClaims: shared ? 2 : 0,
       seriesApproval: { position: 1, total: 2 } }, { credentialGeneration: "5", seriesApproval: { position: 2 } },
   ]);
   expect(decision.rotationConsents[2]).not.toHaveProperty("localIdle");
+  expect(decision.rotationConsents[0]).not.toHaveProperty("otherClaims");
+  expect(decision.rotationConsents[2]).not.toHaveProperty("otherClaims");
   expect(JSON.stringify(decision)).not.toMatch(/firstUseMs|slot|netNano|witness|proofLocation/);
+});
+
+it("cancels an idle renewal when another dispatch cannot be attributed", async () => {
+  example("runs-projects-rotations&fleetIdle=1&idleClaims=missing");
+  await select();
+  enter();
+  click("login-include-idle");
+  click("login-period-check");
+  expect(await ready("local-period-error")).toHaveTextContent("Could not verify this login history");
+  expect(absent("account-logins")).toBeNull();
+  expect(el("budget-renew")).toBeDisabled();
+  expect(actions().at(-1).type).toBe("cancel");
+  expect(writes()).toHaveLength(0);
 });
 
 it("releases an idle review when its opt-in or capability is lost and hides it at Vault lock", async () => {

@@ -156,6 +156,7 @@ fn consent(item: &Value) -> Value {
     let mut approval = json!({"confirmed":true,"review":item["review"],"credentialGeneration":item["credentialGeneration"]});
     if item["localIdle"] == true {
         approval["localIdle"] = json!(true);
+        approval["otherClaims"] = item["otherClaims"].clone();
     }
     if let Some(start) = item.get("approvedStartMs") {
         approval["approvedStartMs"] = start.clone();

@@ -269,9 +269,9 @@ export function localDecision(offer: LocalOffer, target: PeriodRequest, progress
       projectAlias, review, confirmed: true,
     })) } : {}),
     ...(includeIdleWindows ? { includeIdleWindows: true } : {}),
-    ...(offer.logins ? { allRotations: true, rotationConsents: offer.logins.map(({ credentialGeneration, review, approvedStartMs, seriesApproval, localIdle }) => ({
+    ...(offer.logins ? { allRotations: true, rotationConsents: offer.logins.map(({ credentialGeneration, review, approvedStartMs, seriesApproval, localIdle, otherClaims }) => ({
       credentialGeneration, review, confirmed: true, ...(approvedStartMs !== undefined ? { approvedStartMs } : {}),
-      ...(seriesApproval ? { seriesApproval } : {}), ...(localIdle ? { localIdle: true } : {}),
+      ...(seriesApproval ? { seriesApproval } : {}), ...(localIdle ? { localIdle: true, otherClaims } : {}),
     })) } : {}),
     ...(offer.cycleReviews ? { includeSharedCycles: true, cycleConsents: offer.cycleReviews.map(({ startMs, endMs, review }) => ({
       startMs, endMs, review, confirmed: true,

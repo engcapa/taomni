@@ -2,6 +2,8 @@
 //! bridge interior positions of a single, approved and applied series. A
 //! missing invoice or claim is never converted into a zero charge.
 use super::*;
+#[path = "lineage_idle_claims.rs"]
+mod claims;
 use crate::orchestration::{
     billing_admission::proof_key,
     billing_identity::retired_series_proof,
@@ -241,7 +243,7 @@ pub(super) fn verify(
     plan: &Plan,
     applied: &Applied,
     next: i64,
-) -> Result<()> {
+) -> Result<(usize, String)> {
     if applied.seq >= next || plan.series.is_none() || plan.proof_location.is_none() {
         return Err(invalid());
     }
@@ -263,23 +265,7 @@ pub(super) fn verify(
                AND (json_type(identity_json,'$.generation') IS NOT 'integer'
                  OR json_extract(identity_json,'$.generation')=?8)
          )
-         AND NOT EXISTS (
-             SELECT 1 FROM events e
-             WHERE e.generation=?9 AND e.seq>?10 AND e.seq<?11
-               AND e.event_type IN ('dispatch.claimed','dispatch.resumed')
-               AND NOT EXISTS (SELECT 1 FROM dispatch_billing_pins p
-                   WHERE p.dispatch_id=e.entity_id AND p.profile_generation=?9
-                     AND json_type(p.identity_json,'$.generation')='integer'
-                     AND json_type(p.identity_json,'$.issuer')='text'
-                     AND json_type(p.identity_json,'$.instance')='text'
-                     AND json_type(p.identity_json,'$.provider')='text')
-         )
-         AND NOT EXISTS (
-             SELECT 1 FROM dispatches d
-             WHERE d.created_at>=?3 AND d.created_at<?12
-               AND NOT EXISTS (SELECT 1 FROM dispatch_billing_pins p
-                   WHERE p.dispatch_id=d.id AND p.profile_generation=?9)
-         )",
+         ",
             params![
                 format!("provider.witness.v1.{key}"),
                 json!(login.witness).to_string(),
@@ -289,10 +275,6 @@ pub(super) fn verify(
                 id.issuer,
                 id.instance,
                 id.generation,
-                store.generation(),
-                applied.seq,
-                next,
-                plan.expires
             ],
             |row| row.get(0),
         )
@@ -300,5 +282,5 @@ pub(super) fn verify(
     if !clean {
         return Err(invalid());
     }
-    Ok(())
+    claims::verify(store, login, applied.at, plan.expires, applied.seq, next)
 }

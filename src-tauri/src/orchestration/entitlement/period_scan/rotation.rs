@@ -284,7 +284,7 @@ impl Book {
                     "dispatches":m.dispatches.len(),"turns":m.turns,"reports":m.reports,
                     "netNano":m.net.to_string(),"coveredNano":m.covered.to_string()})
             } else if idle && p.approval.is_some() && p.window_start.is_some() {
-                json!({"localIdle":true, "firstUseMs":null, "lastEvidenceMs":null,
+                json!({"localIdle":true,"otherClaims":p.other_claims.ok_or_else(changed)?, "firstUseMs":null, "lastEvidenceMs":null,
                     "dispatches":0,"turns":0,"reports":0,"netNano":null,"coveredNano":null})
             } else {
                 return Err(changed());
@@ -378,6 +378,7 @@ impl Review {
             }
             if item.get("localIdle") == Some(&Value::Bool(true)) {
                 consent["localIdle"] = json!(true);
+                consent["otherClaims"] = item["otherClaims"].clone();
             }
             consents.push(consent);
         }

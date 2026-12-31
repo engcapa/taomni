@@ -31,6 +31,7 @@ it.each([false, true])("requires the chosen layout, exact receipt and both paid 
   expect(matchesRollover(without, receipt)).toBe(false);
   expect(matchesRollover(receipt, without)).toBe(false);
   for (const patch of [
+    ...[undefined, -1, 1025, NaN, "0", null, 0.25, false].map((otherClaims) => ({ otherClaims })),
     { localIdle: false }, { localIdle: undefined }, { netNano: "0" }, { coveredNano: "0" }, { turns: 1 },
     { reports: 1 }, { dispatches: 1 }, { firstUseMs: middle.activatedAtMs }, { lastEvidenceMs: middle.activatedAtMs },
     { review: first.review }, { credentialGeneration: first.credentialGeneration }, { slot: "hidden" },
@@ -39,6 +40,11 @@ it.each([false, true])("requires the chosen layout, exact receipt and both paid 
   ]) {
     const corrupt = Object.assign({}, middle, patch);
     expect(valid({ ...offer, logins: [first, corrupt, last] })).toBe(false);
+  }
+  for (const otherClaims of [0, 1024]) {
+    const current = Object.assign({}, middle, { otherClaims });
+    expect(valid({ ...offer, logins: [first, current, last] })).toBe(true);
+    expect(valid({ ...offer, logins: [Object.assign({}, first, { otherClaims }), middle, last] })).toBe(false);
   }
   for (const logins of [[middle, last], [first, middle], [first, last], [first, middle, middle, last],
     [first, middle, { ...last, seriesApproval: { ...last.seriesApproval!, approvedAtMs: last.scheduledAtMs! } }],

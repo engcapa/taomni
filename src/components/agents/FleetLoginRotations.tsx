@@ -66,7 +66,7 @@ export function FleetLoginRotations({ logins, cycles, currency, reports, approve
             })}
           </span>}
         {record.localIdle ? <span className="block font-medium" data-testid={`fleet-local-idle-${index + 1}`}>
-          {t("orchestration.loginIdleReview", { end: utc(record.expiresAtMs) })}
+          {t("orchestration.loginIdleReview", { end: utc(record.expiresAtMs), count: record.otherClaims })}
         </span> : <>
           <span className="block">
             {t("orchestration.fundedLoginWindow", {

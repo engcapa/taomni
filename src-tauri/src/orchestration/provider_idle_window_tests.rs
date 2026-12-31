@@ -214,3 +214,6 @@ fn r1261_cancellation_disposes_all_intermediate_login_proofs_before_a_review_can
     }
     assert!(collect(&svc, dir.path(), &log, now).is_ok());
 }
+
+#[path = "provider_idle_claim_tests.rs"]
+mod claims;
