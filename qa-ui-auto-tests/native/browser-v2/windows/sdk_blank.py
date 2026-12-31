@@ -2,7 +2,8 @@
 
 Build from the original pinned minimal distribution only. There is no input
 for an executable, an existing candidate, a certificate, a URL or a probe mode.
-The controller terminates the Job before granting document access.
+The controller never grants document access. The network check closes
+itself after five local resolver responses. Other controls stop at blank.
 """
 from __future__ import annotations
 
@@ -24,7 +25,7 @@ from package_qa import (
     make_package, verify_installed_bytes,
 )
 from runtime_tree import copy_runtime, inventory
-from probe_modes import ISOLATED_WINDOW, OSR
+from probe_modes import ISOLATED_WINDOW, NETWORK_CHECKS, OSR
 from source_evidence import SOURCE_TYPES, compare_sources
 
 
@@ -156,6 +157,14 @@ def observe(package, output: Path, sources, *, installation_rx: bool, mode: str)
                 record["startupDirectoryIntact"] = True
             if installation_rx:
                 check_permissions(runtime, public_files(package), applied=True)
+                if mode in NETWORK_CHECKS:
+                    names = {entry.name for entry in runtime.iterdir() if entry.name not in entries}
+                    extra = names - {"locales"}
+                    if extra:
+                        known = {"Dictionaries", "GPUCache", "Crashpad", "ShaderCache", "DawnCache",
+                                 "DawnGraphiteCache", "DawnWebGPUCache", "BrowserMetrics", "User Data"}
+                        record["unexpectedRuntimeEntries"] = sorted(extra & known)
+                        record["unclassifiedRuntimeEntries"] = len(extra - known)
                 check_tree(runtime, entries)
                 record["installationCopyIntact"] = True
 
@@ -163,8 +172,13 @@ def observe(package, output: Path, sources, *, installation_rx: bool, mode: str)
             run_control(runtime, evidence, cwd, record, sources)
         require(not record["remainingBeforeCleanup"] and not record["remainingAfterCleanup"],
                 "unexpected surviving process")
-        require(record["events"][-1]["event"] == "denied-before-fixture", "unexpected document access")
-        check_history(record)
+        terminal = "normal-exit" if mode in NETWORK_CHECKS else "denied-before-fixture"
+        require(record["events"][-1]["event"] == terminal, "unexpected SDK shutdown")
+        if mode in NETWORK_CHECKS:
+            from network_stability import check_complete
+            check_complete(record)
+        else:
+            check_history(record)
         profile = record["networkProfile"]
         require(profile["requested"] and not profile.get("failedLaunchVersion")
                 and profile["defaultCreated"] and not profile["stateBesideExecutable"], "invalid profile")
@@ -176,7 +190,7 @@ def observe(package, output: Path, sources, *, installation_rx: bool, mode: str)
 def run(cache: Path, version: str, *, installation_rx: bool = False,
         mode: str = "deny", approved_empty_dirs: bool = False) -> None:
     require(not installation_rx or version == VERSION, "installation comparison requires CEF 158")
-    require(mode in {"deny", "registered-deny", ISOLATED_WINDOW, OSR}, "unsupported SDK control")
+    require(mode in {"deny", "registered-deny", *NETWORK_CHECKS, ISOLATED_WINDOW, OSR}, "unsupported SDK control")
     require(mode == "deny" or installation_rx, "comparison requires a single approved installation copy")
     require((mode in {ISOLATED_WINDOW, OSR}) == approved_empty_dirs,
             "separate approval required for the two empty startup directories")
@@ -213,7 +227,7 @@ if __name__ == "__main__":
     parser.add_argument("--cef", choices=["158", "156"], required=True)
     parser.add_argument("--approved-single-copy-installation-rx", action="store_true",
                         help="Requires separate operator approval for one disposable CEF 158 copy")
-    parser.add_argument("--comparison", choices=["deny", "registered-deny", ISOLATED_WINDOW, OSR],
+    parser.add_argument("--comparison", choices=["deny", "registered-deny", *sorted(NETWORK_CHECKS), ISOLATED_WINDOW, OSR],
                         default="deny", help="Always stops before fixture release")
     parser.add_argument("--approved-empty-startup-rx", action="store_true",
                         help="Requires separate approval for per-run SID RX on two empty directories")

@@ -17,6 +17,7 @@
 #include "qa_profile.h"
 #include "qa_offscreen.h"
 #include "qa_services.h"
+#include "../../../../src-tauri/plugins/tao-browser/native/windows_network.h"
 #include "../surface/qa_workbench.h"
 
 #if !defined(CEF_USE_BOOTSTRAP) || !defined(_M_X64) || \
@@ -82,12 +83,19 @@ class Client final : public CefApp,
                      public CefLoadHandler,
                      public CefDisplayHandler,
                      public CefRequestHandler,
+                     public CefResolveCallback,
                      public CefTask {
  public:
   Client(qa::Control& control, const std::wstring& cache,
          const std::wstring& root, qa::Surface surface)
       : control_(control), cache_(cache),
-        startup_(surface == qa::Surface::Window ? L"" : root + L"\\network-startup") {
+        startup_(qa::IsolatedStartup(surface) ? root + L"\\network-startup" : L""),
+        service_only_(surface == qa::Surface::ServiceCheck),
+        network_check_(service_only_ || surface == qa::Surface::NetworkCheck ||
+                       surface == qa::Surface::AppContainerCheck),
+        network_(service_only_ || surface == qa::Surface::AppContainerCheck
+                     ? tao_browser::WindowsNetworkSandbox::StandardAppContainer
+                     : tao_browser::WindowsNetworkSandbox::LowPrivilege) {
     if ((surface == qa::Surface::Offscreen || surface == qa::Surface::Workbench)) {
       offscreen_ = new qa::Offscreen(control, root);
       if (surface == qa::Surface::Workbench) {
@@ -112,21 +120,29 @@ class Client final : public CefApp,
       // Request Chromium's isolated network service as well as seeding
       // the profile preference. The supervisor still checks its real token.
       auto features = args->GetSwitchValue("enable-features").ToString();
-      if (!features.empty()) {
-        features += ",";
+      if (!network_.Configure(CEF_API_VERSION, features,
+                              args->GetSwitchValue("disable-features").ToString())) {
+        std::_Exit(74);
       }
-      features += "NetworkServiceSandbox,WinSboxNetworkServiceSandboxIsLPAC";
       args->AppendSwitchWithValue("enable-features", features);
-      if (offscreen_) {
+      if (offscreen_ || network_check_) {
         args->AppendSwitchWithValue("use-gl", "angle");
         args->AppendSwitchWithValue("use-angle", "d3d11");
         args->AppendSwitch("disable-software-rasterizer");
       }
       args->AppendSwitch("disable-background-networking");
       args->AppendSwitch("disable-component-update");
+      if (network_.DeferBestEffort()) args->AppendSwitch("disable-best-effort-tasks");
+      if (service_only_) args->AppendSwitch("disable-gpu-early-init");
+      args->AppendSwitch("disable-extensions");
+      args->AppendSwitch("disable-component-extensions-with-background-pages");
+      args->AppendSwitch("disable-default-apps");
       args->AppendSwitch("no-first-run");
       args->AppendSwitch("no-proxy-server");
-      args->AppendSwitchWithValue("host-resolver-rules", "MAP * ~NOTFOUND");
+      // Only ResolveHost receives this literal. No URL load, DNS lookup or
+      // socket is needed to round-trip through the network service.
+      args->AppendSwitchWithValue("host-resolver-rules", network_check_
+          ? "EXCLUDE 127.0.0.1, MAP * ~NOTFOUND" : "MAP * ~NOTFOUND");
     }
   }
 
@@ -142,6 +158,10 @@ class Client final : public CefApp,
                                   "in-process-gpu", "disable-web-security", "remote-debugging-port",
                                   "remote-debugging-pipe", "allow-sandbox-debugging"}) {
       if (args->HasSwitch(forbidden)) allowed = false;
+    }
+    if (allowed && service == "network.mojom.NetworkService" && !network_.BeginLaunch()) {
+      control_.Send("launch network");
+      std::_Exit(85);
     }
     if (!allowed) {
       const bool network = type == "utility" && service == "network.mojom.NetworkService";
@@ -190,8 +210,16 @@ class Client final : public CefApp,
       CefQuitMessageLoop();
       return;
     }
-    const char* page = offscreen_ ? qa::kInputPage : kFixture;
-    fixture_ = "data:text/html;base64," + CefBase64Encode(page, std::strlen(page)).ToString();
+    if (service_only_) {
+      // No browser or renderer. Give the startup services time to settle
+      // before the supervisor takes the first independent token sample.
+      if (!CefPostDelayedTask(TID_UI, this, 500)) Close(false);
+      return;
+    }
+    if (!network_check_) {
+      const char* page = offscreen_ ? qa::kInputPage : kFixture;
+      fixture_ = "data:text/html;base64," + CefBase64Encode(page, std::strlen(page)).ToString();
+    }
     CefWindowInfo window;
     if (offscreen_) {
       window.SetAsWindowless(nullptr);
@@ -252,6 +280,7 @@ class Client final : public CefApp,
       const auto url = frame->GetURL().ToString();
       if (url == "about:blank") {
         blank_ = control_.Send("blank");
+        next_check_ = GetTickCount64() + 1000;
       } else if (url == fixture_ && released_) {
         loaded_ = control_.Send("loaded");
       }
@@ -278,13 +307,48 @@ class Client final : public CefApp,
     Close(false);
   }
 
+  void OnResolveCompleted(cef_errorcode_t result,
+                          const std::vector<CefString>& ips) override {
+    if (closing_) return;
+    if (!network_check_ || !resolving_ || result != ERR_NONE ||
+        ips.size() != 1 || ips.front() != "127.0.0.1") {
+      control_.Send("network-error");
+      Close(false);
+      return;
+    }
+    resolving_ = false;
+    if (!control_.Send("network-reply " + std::to_string(++replies_))) {
+      Close(false);
+    }
+    next_check_ = GetTickCount64() + 1000;
+  }
+
   void Execute() override {
-    if (closing_ || !browser_) {
+    if (closing_ || (!browser_ && !service_only_)) {
       return;
     }
     qa::Command packet{};
     const char command = control_.Poll(workbench_root_.empty() ? nullptr : &packet);
-    if (command == 'H') {
+    if (network_check_) {
+      // No controller commands, including navigation, are valid here.
+      const auto now = GetTickCount64();
+      if (command || now - last_heartbeat_ > 10000) {
+        Close(false);
+        return;
+      }
+      if (service_only_ && !next_check_) {
+        if (!control_.Send("service-ready")) return Close(false);
+        next_check_ = now + 1000;
+      }
+      if ((service_only_ || blank_) && !resolving_ && now >= next_check_) {
+        if (replies_ == 5) {
+          Close(control_.Send("network-complete"));
+          return;
+        }
+        resolving_ = true;
+        CefRequestContext::GetGlobalContext()->ResolveHost("https://127.0.0.1", this);
+      }
+    } else if (command == 'H') {
       if (!control_.Send("heartbeat")) {
         Close(false);
         return;
@@ -326,10 +390,16 @@ class Client final : public CefApp,
     CefQuitMessageLoop();
   }
 
-  bool Complete() const { return valid_ && closed_; }
+  bool Complete() const { return valid_ && (service_only_ || closed_); }
 
  private:
   void Close(bool valid) {
+    if (service_only_ && !closing_) {
+      valid_ = valid;
+      closing_ = true;
+      CefQuitMessageLoop();
+      return;
+    }
     if (browser_ && !closing_) {
       valid_ = valid;
       closing_ = true;
@@ -345,6 +415,12 @@ class Client final : public CefApp,
   qa::Control& control_;
   const std::wstring cache_;
   const std::wstring startup_;
+  const bool service_only_;
+  const bool network_check_;
+  tao_browser::WindowsNetworkPolicy network_;
+  bool resolving_ = false;
+  int replies_ = 0;
+  ULONGLONG next_check_ = 0;
   CefRefPtr<qa::Offscreen> offscreen_;
   CefRefPtr<qa::Workbench> workbench_;
   std::wstring workbench_root_;
@@ -388,7 +464,7 @@ CEF_BOOTSTRAP_EXPORT int RunWinMain(HINSTANCE instance, LPWSTR, int,
   const auto root = qa::ReadRunDirectory();
   const auto surface = qa::ReadSurface();
   if (root.empty() || surface == qa::Surface::Invalid ||
-      (surface != qa::Surface::Window &&
+      (qa::IsolatedStartup(surface) &&
        !qa::OrdinaryPath(root + L"\\network-startup", true))) {
     control.Send("profile-error 1");
     return 84;

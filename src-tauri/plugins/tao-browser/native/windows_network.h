@@ -1,0 +1,71 @@
+#pragma once
+
+#include <atomic>
+#include <string>
+#include <string_view>
+
+namespace tao_browser {
+
+// Only the native launch owner can select this. Neither command line input
+// nor an unsuccessful child launch may switch the isolation policy.
+enum class WindowsNetworkSandbox { LowPrivilege, StandardAppContainer };
+
+class WindowsNetworkPolicy {
+ public:
+  explicit WindowsNetworkPolicy(WindowsNetworkSandbox requested = WindowsNetworkSandbox::LowPrivilege)
+      : requested_(requested) {}
+
+  // Chromium 158 uses a standard AppContainer for NetworkServiceSandbox
+  // unless the separate LPAC experiment is enabled. Keep both policies
+  // out-of-process and require independent confirmation of the real token.
+  bool Configure(int api, std::string& enabled, std::string_view disabled) const {
+    constexpr std::string_view sandbox = "NetworkServiceSandbox";
+    constexpr std::string_view lpac = "WinSboxNetworkServiceSandboxIsLPAC";
+    const bool standard = requested_ == WindowsNetworkSandbox::StandardAppContainer;
+    if ((standard && api != 15800) ||
+        (!standard && requested_ != WindowsNetworkSandbox::LowPrivilege) ||
+        enabled.find("NetworkServiceInProcess") != std::string::npos ||
+        disabled.find(sandbox) != std::string_view::npos) {
+      return false;
+    }
+    bool has_sandbox = false;
+    bool has_lpac = false;
+    std::string_view fields(enabled);
+    while (!fields.empty()) {
+      const auto comma = fields.find(',');
+      const auto field = fields.substr(0, comma);
+      if (field == sandbox && !has_sandbox) {
+        has_sandbox = true;
+      } else if (field == lpac && !has_lpac && !standard) {
+        has_lpac = true;
+      } else if (field.find(sandbox) != std::string_view::npos) {
+        return false;
+      }
+      if (comma == std::string_view::npos) break;
+      fields.remove_prefix(comma + 1);
+    }
+    auto append = [&](std::string_view name) {
+      if (!enabled.empty()) enabled += ',';
+      enabled += name;
+    };
+    if (!has_sandbox) append(sandbox);
+    if (!standard && !has_lpac) append(lpac);
+    return true;
+  }
+
+  // Chromium 158 unconditionally queues a kNoSandbox ProcessorMetrics
+  // utility at BEST_EFFORT on Windows. Hold those tasks for this opt-in
+  // candidate. The child filter must still refuse any such launch.
+  bool DeferBestEffort() const {
+    return requested_ == WindowsNetworkSandbox::StandardAppContainer;
+  }
+
+  bool BeginLaunch() { return !launched_.exchange(true); }
+  bool Launched() const { return launched_.load(); }
+
+ private:
+  const WindowsNetworkSandbox requested_;
+  std::atomic<bool> launched_{false};
+};
+
+}  // namespace tao_browser

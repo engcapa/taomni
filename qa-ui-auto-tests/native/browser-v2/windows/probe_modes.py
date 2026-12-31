@@ -2,6 +2,11 @@
 from candidate import require
 
 INSTALL_WINDOW = "install-window"
+# This comparison has no fixture or signed-candidate entry in MODES.
+SDK_NETWORK = "registered-network"
+SDK_CONTAINER = "network-appcontainer"
+SDK_SERVICE = "network-service-only"
+NETWORK_CHECKS = frozenset({SDK_NETWORK, SDK_CONTAINER, SDK_SERVICE})
 ISOLATED_WINDOW = "install-profile"
 OSR = "install-osr"
 WORKBENCH = "install-workbench"

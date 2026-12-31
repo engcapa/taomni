@@ -15,7 +15,7 @@ import time
 
 import psutil
 
-from probe_modes import INSTALL_MODES
+from probe_modes import INSTALL_MODES, NETWORK_CHECKS
 from service_labels import NETWORK as SERVICE
 from startup_policy import reviewed_switches
 from candidate import EXE, HOST, require
@@ -124,7 +124,7 @@ class JobTimeline:
                  *, control_image: str | None = None):
         require(control_image in {None, "taomni_loader_control.exe"}, "unexpected control image")
         self.control_image = control_image
-        self.observe_install = bool(control_image) or record.get("mode") in INSTALL_MODES
+        self.observe_install = bool(control_image) or record.get("mode") in {*INSTALL_MODES, *NETWORK_CHECKS}
         self.network_sid = record.get("expectedNetworkSid")
         self.job, self.runtime, self.started = job, runtime, started
         self.pending = {}

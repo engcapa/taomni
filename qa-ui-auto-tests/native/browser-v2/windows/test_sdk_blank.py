@@ -13,7 +13,8 @@ from sdk_blank import check_images, installation_comparison, run
 class SdkBlankTests(unittest.TestCase):
     def test_original_sdk_comparisons_require_separate_approvals(self):
         with patch("sdk_blank.build") as build:
-            for mode in ("registered-deny", "install-profile", "install-osr", "install-workbench"):
+            for mode in ("registered-deny", "registered-network", "network-appcontainer", "network-service-only",
+                         "install-profile", "install-osr", "install-workbench"):
                 with self.assertRaises(ValueError):
                     run(Path(), candidate.VERSION, mode=mode)
             for mode in ("install-profile", "install-osr", "install-workbench", "host-window"):

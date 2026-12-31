@@ -2,20 +2,18 @@
 from __future__ import annotations
 
 import _winapi
-import ctypes as c
-from ctypes import wintypes as w
 import os
 from pathlib import Path
 import re
 import secrets
 import time
 
-from PIL import ImageGrab
 import psutil
 
-from candidate import CLIENT, EXE, HOST, VERSION, bootstrap, distribution, require
+from candidate import EXE, HOST, VERSION, bootstrap, distribution, require
+from engine_window import frame, loaded_libraries, window_receipt
 from engine_protocol import (
-    BOOTSTRAP, CONTROL_MS, WORKBENCH_MS, HEARTBEAT_MS, LAUNCHES, check_history, check_sandbox, check_shutdown, fixture_pixels,
+    BOOTSTRAP, CONTROL_MS, WORKBENCH_MS, HEARTBEAT_MS, LAUNCHES, check_history, check_sandbox, check_shutdown,
 )
 from engine_receipt import copy_logs, engine_receipt
 from package_qa import guarded_cleanup
@@ -24,7 +22,8 @@ from job_timeline import (
 )
 from topology import Topology, host_receipt
 from service_labels import UNKNOWN_LAUNCHES
-from probe_modes import INSTALL_MODES, ISOLATED, MODES, OFFSCREEN, WORKBENCH
+from probe_modes import INSTALL_MODES, ISOLATED, MODES, NETWORK_CHECKS, OFFSCREEN, SDK_SERVICE, WORKBENCH
+from network_stability import REPLIES, check_mode, observe_service
 from network_directory import prepare_directory, check_directory
 from offscreen_frames import receive
 from startup_policy import check_comparison, observe_comparison
@@ -35,13 +34,7 @@ from network_profile import network_profile
 from runtime_tree import check_tree, inventory, verify_for_launch
 from network_sandbox import authorize_runtime, network_sid, observed_access, profile_observation, seed_profile
 from sandbox_access import token_evidence
-from win_process import Job, LocalPipe, api, checked, close
-
-user = c.WinDLL("user32", use_last_error=True)
-window_pid = api(user, "GetWindowThreadProcessId", w.DWORD, w.HWND, c.POINTER(w.DWORD))
-visible = api(user, "IsWindowVisible", w.BOOL, w.HWND)
-dpi = api(user, "GetDpiForWindow", w.UINT, w.HWND)
-top_level = api(user, "GetAncestor", w.HWND, w.HWND, w.UINT)
+from win_process import Job, LocalPipe, close
 
 
 def private_environment(cwd: Path, nonce: str) -> dict:
@@ -106,35 +99,8 @@ def observe_members(job: Job, runtime: Path, browser_pid: int | None = None,
     return result
 
 
-def loaded_libraries(pid: int, runtime: Path) -> list[str]:
-    expected = {CLIENT, "chrome_elf.dll", "libcef.dll"}
-    found = set()
-    for entry in psutil.Process(pid).memory_maps(grouped=True):
-        path = Path(entry.path)
-        if path.name.lower() in expected:
-            require(path.resolve() == runtime / path.name, "unexpected CEF library location")
-            found.add(path.name.lower())
-    require(found == expected, "missing mapped CEF libraries " + repr(expected - found))
-    return sorted(found)
-
-
-def window_receipt(hwnd: int, pid: int) -> dict:
-    owner = w.DWORD()
-    checked(window_pid(hwnd, c.byref(owner)))
-    require(owner.value == pid and bool(visible(hwnd)), "missing visible window or owner mismatch")
-    require(top_level(hwnd, 2) == hwnd and dpi(hwnd) > 0, "control window is not a top level HWND")
-    return {"ownerPid": pid, "hwnd": hwnd, "dpi": dpi(hwnd), "topLevel": True}
-
-
-def frame(hwnd: int, path: Path) -> bool:
-    # Capture this HWND only. No desktop-wide screenshot or user content.
-    image = ImageGrab.grab(window=hwnd)
-    image.save(path)
-    return fixture_pixels(image)
-
-
 def client_error(line: str, phase: str) -> dict | None:
-    if line in {"create-error", "heartbeat-expired", "frame-error"}:
+    if line in {"create-error", "heartbeat-expired", "frame-error", "network-error"}:
         return {"phase": phase, "event": line}
     parsed = re.fullmatch(r"(load-error|renderer-exit|initialize-error|profile-error) (-?[0-9]{1,10})", line)
     if not parsed:
@@ -198,12 +164,18 @@ def check_time(started: float, record: dict, *, heartbeat: float | None = None,
 
 def exercise(job: Job, pipe: LocalPipe, runtime: Path, output: Path, mode: str,
              record: dict, started: float, cwd: Path | None = None, bridge=None) -> None:
-    expected = bootstrap(record.get("cef", VERSION))
     offscreen = mode in OFFSCREEN
     events = record["events"]
     topology = Topology(job, runtime, record, mode.startswith("host-"))
     action = mode.removeprefix("host-")
     sdk_blank = record.get("purpose") == "sdk-blank-only"
+    service_only = mode == SDK_SERVICE
+    network_check = mode in NETWORK_CHECKS
+    if network_check:
+        require(mode == record.get("mode"), "network control mode mismatch")
+        check_mode(record)
+        record["networkPids"] = []
+    expected = bootstrap(record.get("cef", VERSION))
     hwnd = 0
     phase = record["phase"] = "starting"
     ping_sent = None
@@ -216,8 +188,11 @@ def exercise(job: Job, pipe: LocalPipe, runtime: Path, output: Path, mode: str,
         else:
             members = observe_members(job, runtime, topology.browser_pid)
         record[name] = members
-        check_sandbox(members, record["expectedNetworkSid"])
-        check_history(record, members)
+        if network_check:
+            record["networkPids"].append(observe_service(record, members))
+        else:
+            check_sandbox(members, record["expectedNetworkSid"])
+            check_history(record, members)
         check_comparison(record, members)
 
     def mark(event, observed=None):
@@ -250,6 +225,26 @@ def exercise(job: Job, pipe: LocalPipe, runtime: Path, output: Path, mode: str,
                 record["clientError"] = failure
                 mark(line)
                 raise ValueError(f"CEF {line} during {phase}")
+            if service_only and line == "service-ready":
+                require(phase == "starting" and "profile-ready" in seen, "unexpected service readiness")
+                mark(line)
+                record["mapped"] = loaded_libraries(topology.browser_pid, runtime)
+                census("serviceStart")
+                phase = record["phase"] = "network"
+                continue
+            if network_check and phase == "network":
+                index = len(record["networkPids"])
+                if line == "network-complete":
+                    require(index == REPLIES + 1, "network check closed too soon")
+                    mark(line)
+                    phase = record["phase"] = "closing"
+                    continue
+                if line.startswith("network-reply "):
+                    require(index <= REPLIES and line == f"network-reply {index}",
+                            "unexpected network response")
+                    mark(line)
+                    census(f"networkSample{index}")
+                    continue
             require(line == expected or re.fullmatch(r"window [1-9][0-9]{0,19}", line)
                     or (offscreen and line in {"offscreen", "frame blank", "frame page", "frame input", "input-ready"})
                     or line in LAUNCHES or line in {"blank", "profile-ready", "heartbeat",
@@ -282,7 +277,7 @@ def exercise(job: Job, pipe: LocalPipe, runtime: Path, output: Path, mode: str,
                 record.setdefault("heartbeatMs", []).append(elapsed_ms(ping_sent, now))
                 ping_sent, ping_at = None, now + 1
             elif line.startswith("window "):
-                require(not offscreen and "profile-ready" in seen and not hwnd, "unexpected control window")
+                require(not offscreen and not service_only and "profile-ready" in seen and not hwnd, "unexpected control window")
                 hwnd = int(line.split()[1])
                 require(hwnd <= 2**64 - 1, "invalid window handle")
             elif line == "blank":
@@ -290,7 +285,7 @@ def exercise(job: Job, pipe: LocalPipe, runtime: Path, output: Path, mode: str,
             elif line in {"loaded", "script-ready"}:
                 require(phase == "loading" and line not in seen, "fixture arrived outside release phase")
             elif line in {"closed", "shutdown"}:
-                check_shutdown(line, phase, seen)
+                check_shutdown(line, phase, seen, service_only=service_only)
             seen.add(line)
         status = job.exit_status()
         check_time(started, record, heartbeat=ping_sent)
@@ -303,11 +298,12 @@ def exercise(job: Job, pipe: LocalPipe, runtime: Path, output: Path, mode: str,
                         bridge.event(final, cwd)
                         continue
                     if not topology.event(final, phase, seen):
-                        check_shutdown(final, phase, seen)
+                        check_shutdown(final, phase, seen, service_only=service_only)
                     seen.add(final)
                     mark(final)
             record["exitCode"] = status
-            require(status == 0 and phase == "closing" and {"closed", "shutdown"} <= seen,
+            terminal = {"shutdown"} if service_only else {"closed", "shutdown"}
+            require(status == 0 and phase == "closing" and terminal <= seen,
                     f"unexpected bootstrap exit {status:#x} during {phase}")
             topology.verify_exit(seen)
             check_time(started, record)
@@ -320,12 +316,15 @@ def exercise(job: Job, pipe: LocalPipe, runtime: Path, output: Path, mode: str,
             record["mapped"] = loaded_libraries(topology.browser_pid, runtime)
             census("blank")
             check_time(started, record)
-            if sdk_blank or action in {"deny", "registered-deny"}:
+            if network_check:
+                phase = record["phase"] = "network"
+            elif sdk_blank or action in {"deny", "registered-deny"}:
                 require("loaded" not in seen and "script-ready" not in seen, "early fixture release")
                 job.terminate()
                 mark("denied-before-fixture")
                 return
-            phase = record["phase"] = "checking"
+            else:
+                phase = record["phase"] = "checking"
         if phase in {"checking", "loading", "input", "interactive"}:
             now = check_time(started, record, heartbeat=ping_sent)
             if ping_sent is None and now >= ping_at:
@@ -396,7 +395,7 @@ def run_control(runtime: Path, output: Path, cwd: Path, record: dict, sources: S
     mode = record["mode"]
     record["phase"] = "prepare-job"
     with LocalPipe() as pipe, Job() as job, network_profile(
-            runtime, record, precreate=mode in {*INSTALL_MODES, "registered-deny"}):
+            runtime, record, precreate=mode in {*INSTALL_MODES, "registered-deny", *NETWORK_CHECKS}):
 
         def stop():
             record["remainingBeforeCleanup"] = sorted(job.members())
@@ -412,7 +411,7 @@ def run_control(runtime: Path, output: Path, cwd: Path, record: dict, sources: S
 
         with guarded_cleanup("engine and final Job cleanup failed", confirm_empty):
             environment = private_environment(cwd, pipe.nonce)
-            if mode in ISOLATED:
+            if mode in ISOLATED or mode in NETWORK_CHECKS:
                 environment["TAOMNI_CEF_QA_SURFACE"] = mode
             record["phase"] = "verify-controller"
             sources.recheck()

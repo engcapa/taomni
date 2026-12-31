@@ -48,6 +48,16 @@ def fixture(version=VERSION):
 
 
 class OffscreenChecks(unittest.TestCase):
+    def test_unsigned_network_control_cannot_be_relabelled_as_signed_osr(self):
+        for field in [{"purpose": "sdk-blank-only"}, {"releaseEligible": False}, {"originalImages": {}}]:
+            with self.subTest(field=field):
+                self.assertIn("sdkControl", review_success({**fixture(), **field}))
+        record = fixture()
+        record["fixture"][3].update(lpac=False, packageAccess={
+            "allApplications": True, "restrictedApplications": True, "lpac": False,
+        })
+        self.assertIn("processes", review_success(record))
+
     def test_native_reviewer_requires_matching_receipts_and_raw_pixels(self):
         sample = archive.LifecycleTests()
         sample.setUp()

@@ -6,7 +6,9 @@ description: >-
   engine receipts to the revision under test. Require sandbox and process
   history checks at blank, release, first paint and input. Reject a service
   restart, software fallback, wrong frame, unconfirmed shutdown or changed
-  startup directory. The scope is a compiled offline document.
+  startup directory. Reject SDK-only observations and standard AppContainer
+  tokens even if all resolver requests succeeded. The scope is a compiled
+  offline document.
 modes: [native]
 native_platforms: [Windows]
 covers: [F-BROWSER-1, F-Modules-1]
@@ -35,7 +37,7 @@ verification:
     - {step: 4, expectation: 'Initial startup has no renderer errors.'}
     - {step: 6, expectation: 'The desktop opens again.'}
     - {step: 7, expectation: 'A distinct Core process owns the same binary and retained marker.'}
-    - {step: 8, expectation: 'Verify the matching signed run, independent network startup path, LPAC, GPU and service history, three BGRA frames, input acknowledgement, clean close, trust restoration and uninstall.'}
+    - {step: 8, expectation: 'Exclude SDK controls and standard AppContainer. Verify the matching signed run, independent network startup path, LPAC, GPU and service history, three BGRA frames, input acknowledgement, clean close, trust restoration and uninstall.'}
     - {step: 9, expectation: 'The restarted desktop has no renderer errors.'}
     results: [2, 3, 4, 6, 7, 8, 9]
   native:

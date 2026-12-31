@@ -296,6 +296,8 @@ def check_access(record: dict) -> None:
 def review_success(record: dict) -> list[str]:
     """Check independent obligations, preserving diagnostic failures separately."""
     issues = []
+    if "purpose" in record or "releaseEligible" in record or "originalImages" in record:
+        issues.append("sdkControl")
     if record.get("phase") != "completed" or ERROR_FIELDS & record.keys():
         issues.append("completion")
     for name, check in (("window", check_window), ("protocol", check_protocol), ("processes", check_processes),

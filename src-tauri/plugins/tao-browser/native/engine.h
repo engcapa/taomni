@@ -1,6 +1,9 @@
 #pragma once
 #include "session.h"
 #include "include/cef_app.h"
+#ifdef _WIN32
+#include "windows_network.h"
+#endif
 
 namespace tao_browser {
 
@@ -16,6 +19,13 @@ struct EngineLease {
                      std::function<bool(uint64_t)>&)> take;
   // Admission is re-evaluated on launch, on every tick, and on each callback.
   std::function<bool()> qualified;
+#ifdef _WIN32
+  // Fixed by the platform owner for one lifetime. No automatic downgrade.
+  WindowsNetworkSandbox network = WindowsNetworkSandbox::LowPrivilege;
+  // The owner independently monitors the network PID, sandbox, SID,
+  // integrity and package rights. Missing evidence never admits a page.
+  std::function<bool(WindowsNetworkSandbox)> network_verified;
+#endif
 };
 
 // Only the browser process enters this loop. Platform helpers must use

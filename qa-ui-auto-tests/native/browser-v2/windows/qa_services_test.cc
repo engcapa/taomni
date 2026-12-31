@@ -1,4 +1,5 @@
 #include "qa_services.h"
+#include "../../../../src-tauri/plugins/tao-browser/native/windows_network.h"
 
 #include <string>
 
@@ -35,6 +36,32 @@ int main() {
     if (std::string_view(qa::RefusedServiceEvent(name)) != "launch other-utility") {
       return 3;
     }
+  }
+  using tao_browser::WindowsNetworkPolicy;
+  using tao_browser::WindowsNetworkSandbox;
+  WindowsNetworkPolicy strict;
+  std::string features = "Other";
+  if (strict.Launched() || strict.DeferBestEffort() ||
+      !strict.Configure(15600, features, "") ||
+      features != "Other,NetworkServiceSandbox,WinSboxNetworkServiceSandboxIsLPAC" ||
+      !strict.Configure(15800, features, "") || !strict.BeginLaunch() ||
+      !strict.Launched() || strict.BeginLaunch()) {
+    return 5;
+  }
+  WindowsNetworkPolicy standard(WindowsNetworkSandbox::StandardAppContainer);
+  if (standard.Configure(15800, features, "") || !standard.DeferBestEffort()) return 6;
+  features.clear();
+  if (standard.Configure(15600, features, "") || !features.empty() ||
+      !standard.Configure(15800, features, "") || features != "NetworkServiceSandbox" ||
+      !standard.BeginLaunch() || standard.BeginLaunch()) return 7;
+  for (const auto* flag : {"NetworkServiceInProcess", "NetworkServiceSandbox:invalid",
+                           "NetworkServiceSandbox,NetworkServiceSandbox"}) {
+    features = flag;
+    if (standard.Configure(15800, features, "") || strict.Configure(15800, features, "")) return 8;
+  }
+  for (const auto* flag : {"NetworkServiceSandbox", "WinSboxNetworkServiceSandboxIsLPAC"}) {
+    features.clear();
+    if (strict.Configure(15800, features, flag) || standard.Configure(15800, features, flag)) return 9;
   }
   return 0;
 }

@@ -19,6 +19,7 @@ bool SafeFlags(CefRefPtr<CefCommandLine> args) {
   return true;
 }
 
+#ifndef _WIN32
 void RequireFeatures(CefRefPtr<CefCommandLine> args) {
   auto enabled = args->GetSwitchValue("enable-features").ToString();
   const auto disabled = args->GetSwitchValue("disable-features").ToString();
@@ -33,14 +34,13 @@ void RequireFeatures(CefRefPtr<CefCommandLine> args) {
     enabled += name;
   };
   require("NetworkServiceSandbox");
-#ifdef _WIN32
-  require("WinSboxNetworkServiceSandboxIsLPAC");
-#elif defined(__linux__)
+#if defined(__linux__)
   require("NetworkServiceSyscallFilter");
   require("NetworkServiceFileAllowlist");
 #endif
   args->AppendSwitchWithValue("enable-features", enabled);
 }
+#endif
 
 class Engine final : public CefApp, public CefBrowserProcessHandler, public CefTask {
  public:
@@ -50,7 +50,18 @@ class Engine final : public CefApp, public CefBrowserProcessHandler, public CefT
   void OnBeforeCommandLineProcessing(const CefString& type, CefRefPtr<CefCommandLine> args) override {
     if (!type.empty()) return;
     if (!SafeFlags(args)) std::_Exit(73);
+#ifdef _WIN32
+    auto enabled = args->GetSwitchValue("enable-features").ToString();
+    if (!network_.Configure(CEF_API_VERSION, enabled,
+                            args->GetSwitchValue("disable-features").ToString())) std::_Exit(74);
+    args->AppendSwitchWithValue("enable-features", enabled);
+    if (network_.DeferBestEffort()) args->AppendSwitch("disable-best-effort-tasks");
+    args->AppendSwitch("disable-extensions");
+    args->AppendSwitch("disable-component-extensions-with-background-pages");
+    args->AppendSwitch("disable-default-apps");
+#else
     RequireFeatures(args);
+#endif
     for (const auto* key : {"disable-background-networking", "no-first-run", "disable-component-update",
                             "disable-software-rasterizer", "disable-webgl", "disable-webgl2"}) {
       args->AppendSwitch(key);
@@ -78,11 +89,17 @@ class Engine final : public CefApp, public CefBrowserProcessHandler, public CefT
     const auto type = args->GetSwitchValue("type");
     const auto service = args->GetSwitchValue("utility-sub-type");
     const auto sandbox = args->GetSwitchValue("service-sandbox-type");
-    if (ChildRole(type.ToString(), service.ToString(), sandbox.ToString()) == Role::Refused)
-      std::_Exit(76);
+    const auto role = ChildRole(type.ToString(), service.ToString(), sandbox.ToString());
+    if (role == Role::Refused) std::_Exit(76);
+#ifdef _WIN32
+    if (role == Role::Network && !network_.BeginLaunch()) std::_Exit(76);
+#endif
   }
 
   void OnContextInitialized() override {
+#ifdef _WIN32
+    if (!network_.Launched()) return CefQuitMessageLoop();
+#endif
     if (!Current()) return CefQuitMessageLoop();
     // No path or request context is accepted from a surface message.
     auto route = lease_.route;
@@ -129,6 +146,9 @@ class Engine final : public CefApp, public CefBrowserProcessHandler, public CefT
  private:
   bool Current() const { return lease_.qualified() && lease_.route.current(); }
   EngineLease lease_;
+#ifdef _WIN32
+  WindowsNetworkPolicy network_{lease_.network};
+#endif
   CefRefPtr<CefRequestContext> context_owner_;
   std::shared_ptr<Context> context_;
   std::shared_ptr<Session> session_;
@@ -139,11 +159,19 @@ class Engine final : public CefApp, public CefBrowserProcessHandler, public CefT
 
 int RunEngine(const CefMainArgs& args, void* sandbox_info, EngineLease lease) {
 #ifdef _WIN32
-  if (!sandbox_info) return 70;
+  if (!sandbox_info || !lease.network_verified) return 70;
 #endif
   if (!lease.qualified || !lease.qualified() || !lease.take || lease.root_cache.empty() ||
       !lease.route.current || !lease.route.current() || lease.route.kind == Route::Kind::Blocked ||
       lease.route.ephemeral != lease.route.directory.empty() || !Transport::ProtectHandles()) return 71;
+#ifdef _WIN32
+  // CEF has not launched a network child at the initial qualification check.
+  // From context creation onward each existing lease check includes its token.
+  lease.qualified = [authorized = std::move(lease.qualified), policy = lease.network,
+                     verified = std::move(lease.network_verified)] {
+    return authorized() && verified(policy);
+  };
+#endif
   CefSettings settings;
   settings.command_line_args_disabled = true;
   settings.no_sandbox = false;

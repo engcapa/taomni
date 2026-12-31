@@ -20,23 +20,43 @@ LAUNCHES = UNKNOWN_LAUNCHES | {"launch " + role for role in
 
 
 def check_sandbox(members: list[dict], expected_sid: str) -> None:
+    check_process_roles(members, expected_sid, lpac=True)
+
+
+def network_token_matches(item: dict, lpac: bool) -> bool:
+    if item.get("lpac") is not lpac or "lpacProbeError" in item:
+        return False
+    if lpac:
+        return True
+    return item.get("packageAccess") == {
+        "allApplications": True, "restrictedApplications": True, "lpac": False,
+    }
+
+
+def check_process_roles(members: list[dict], expected_sid: str, *, lpac: bool) -> None:
     roles = [item["role"] for item in members]
     require(roles.count("browser") == 1 and roles.count("gpu-process") == 1 and "renderer" in roles,
             "missing or duplicate principal CEF roles")
+    check_child_tokens(members, expected_sid, lpac=lpac)
+
+
+def check_child_tokens(members: list[dict], expected_sid: str, *, lpac: bool) -> None:
     networks = [item for item in members if item.get("service") == SERVICE]
     require(len(networks) == 1, "expected one network service")
     network = networks[0]
     require(network["role"] == "utility" and network["sandbox"] == "network"
-            and network["appContainer"] and network.get("containerSid") == expected_sid
-            and network.get("lpac") is True and "lpacProbeError" not in network,
-            "network service not isolated in its own low-privilege AppContainer")
+            and network["appContainer"] is True and network.get("containerSid") == expected_sid
+            and network_token_matches(network, lpac),
+            "network service not isolated in its own low-privilege AppContainer" if lpac
+            else "network service not isolated in its own standard AppContainer")
     for item in members:
         role = item["role"]
         if role == "browser":
             continue
         require(role in {"renderer", "gpu-process", "utility"}, "unreviewed role " + role)
         if item is network:
-            require(item["integrityRid"] <= 4096, "unexpected network integrity level")
+            require(type(item["integrityRid"]) is int and 0 <= item["integrityRid"] <= 4096,
+                    "unexpected network integrity level")
             continue
         if role == "utility":
             require(item.get("service") == "storage.mojom.StorageService"
@@ -52,12 +72,19 @@ def fixture_pixels(image) -> bool:
             and colors.get((93, 225, 191), 0) > 500 and colors.get((255, 255, 255), 0) > 500)
 
 
-def check_shutdown(line: str, phase: str, seen: set[str]) -> None:
+def check_shutdown(line: str, phase: str, seen: set[str], *, service_only: bool = False) -> None:
+    if service_only:
+        require(phase == "closing" and line == "shutdown" and line not in seen, "unexpected service shutdown")
+        return
     require(phase == "closing" and line in {"closed", "shutdown"} and line not in seen
             and (line == "closed" or "closed" in seen), "unexpected client shutdown")
 
 
 def check_history(record: dict, live: list[dict] | None = None) -> None:
+    check_process_history(record, live, lpac=True)
+
+
+def check_process_history(record: dict, live: list[dict] | None, *, lpac: bool) -> None:
     # Fast child exits may not leave a process in the live census. A process
     # already observed running outside its sandbox invalidates the run even if
     # a later replacement has a correct token. The live census is still required.
@@ -83,7 +110,8 @@ def check_history(record: dict, live: list[dict] | None = None) -> None:
                 and "integrityRid" in item and not item.get("tokenError")
                 and not item.get("sampleError") and not item.get("openError"),
                 "unclassified process in Job history")
-        require(item.get("exitCode", 0) < 0x80000000 and item.get("exitNotice") != "abnormal",
+        status = item.get("exitCode", 0)
+        require(type(status) is int and 0 <= status < 0x80000000 and item.get("exitNotice") != "abnormal",
                 "abnormal exit in Job history")
         if item["role"] != "utility":
             require("service" not in item and "sandbox" not in item, "ambiguous role in Job history")
@@ -96,9 +124,9 @@ def check_history(record: dict, live: list[dict] | None = None) -> None:
                     "unrestricted or elevated child in Job history")
         if item.get("role") == "utility":
             if item.get("service") == SERVICE:
-                require(item.get("sandbox") == "network" and item.get("appContainer")
+                require(item.get("sandbox") == "network" and item.get("appContainer") is True
                         and item.get("containerSid") == record["expectedNetworkSid"]
-                        and item.get("lpac") is True and "lpacProbeError" not in item
+                        and network_token_matches(item, lpac)
                         and 0 <= item["integrityRid"] <= 4096,
                         "unverified network service in Job history")
                 if record.get("mode") in INSTALL_MODES:
