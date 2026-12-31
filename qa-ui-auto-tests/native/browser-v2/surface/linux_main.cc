@@ -1,3 +1,6 @@
+#if defined(TAO_BLANK_ONLY) && defined(TAO_LINUX_FIXED_TREE)
+#include "../linux/retire_zygote.h"
+#endif
 #include "../linux/service_guard.h"
 #include "../windowless/fork_policy.h"
 
@@ -76,6 +79,9 @@ int main(int argc, char** argv) {
       check(!getenv(kControl));
       if (role == Entry::Zygote) {
         check(roles::unprivileged() && roles::single_thread() && windowless::fork_policy::install());
+#if defined(TAO_BLANK_ONLY) && defined(TAO_LINUX_FIXED_TREE)
+        check(retire::arm());
+#endif
       } else {
         check(scope::service() && windowless::fork_policy::install<windowless::fork_policy::Scope::Service>());
       }

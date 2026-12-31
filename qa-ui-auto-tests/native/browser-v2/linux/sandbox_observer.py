@@ -260,7 +260,7 @@ def inspect(pid: int, baseline: dict, channels: dict[str, str], audit: Inventory
     return data
 
 
-def blockers(records: list[dict], baseline: dict, topology: str) -> list[str]:
+def blockers(records: list[dict], baseline: dict, topology: str, *, retired=False) -> list[str]:
     """The outer offline harness alone must never count as Chromium confinement."""
     reasons = role_namespaces.refusals(records)
     roles = [row["role"] for row in records]
@@ -312,6 +312,10 @@ def blockers(records: list[dict], baseline: dict, topology: str) -> list[str]:
         # The signed zygote entry adds its own restrictive layer. It and
         # its descendants need independent evidence beyond that floor.
         inherited = int(role in ("zygote", "renderer", "storage"))
+        # Only the fixed blank experiment sends the irreversible retirement
+        # request. Its second outer filter cannot attest Chromium's policy.
+        if retired and role == "zygote":
+            inherited += 1
         if row["seccomp"] != 2 or row["filters"] <= baseline["filters"] + inherited:
             reasons.add(role + ":seccomp")
     return sorted(reasons)
@@ -359,7 +363,7 @@ def incomplete(pid: int, start: int, error: Exception) -> dict:
 
 
 def observe(baseline: dict, channels: dict[str, str], topology: str,
-            membership: role_namespaces.Membership | None = None, *, desktop_target=None) -> dict:
+            membership: role_namespaces.Membership | None = None, *, desktop_target=None, retired=False) -> dict:
     membership = membership or role_namespaces.Membership()
     table = processes()
     evidence, missing = [], []
@@ -372,7 +376,7 @@ def observe(baseline: dict, channels: dict[str, str], topology: str,
             evidence.append(row)
         except (OSError, KeyError, ValueError, IndexError) as error:
             missing.append(incomplete(pid, table[pid][0], error) | progress)
-    failures = blockers(evidence, baseline, topology)
+    failures = blockers(evidence, baseline, topology, retired=retired)
     after = processes()
     if {k: v[:2] for k, v in table.items()} != {k: v[:2] for k, v in after.items()}:
         failures.append("process-churn")
