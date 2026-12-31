@@ -2,11 +2,14 @@ import { useLayoutEffect, useReducer, useRef } from "react";
 import { useOrchestrationStore as fleet } from "../../stores/orchestrationStore";
 import { useVaultStore as vault } from "../../stores/vaultStore";
 
-function subscription(generation: string, epoch: number) {
+type Grant = "billing.subscription" | "billing.subscriptionInbox" | "billing.comparisonScan";
+
+function subscription(generation: string, epoch: number, grant?: Grant) {
   const state = fleet.getState();
   const user = vault.getState();
   return !document.hidden && state.page === "usage" && !state.settingsOpen && !state.newRunOpen
     && state.connected && state.windowLabel === "main" && !!generation && state.generation === generation
+    && (!grant || (state.capabilities.includes("billing.subscription") && state.capabilities.includes(grant)))
     && state.capabilities.includes("usage-ledger") && user.securityEpoch === epoch
     && user.state === "unlocked" && !user.transitionPending && !user.requiresUnlock
     ? state.subscriptionId : null;
@@ -14,15 +17,15 @@ function subscription(generation: string, epoch: number) {
 
 // Observe every transition. A brief lock followed by an unlock can otherwise
 // leave an earlier confirmation mounted with the same final store values.
-export function useUsageOwner(generation: string, epoch: number) {
+export function useUsageOwner(generation: string, epoch: number, grant?: Grant) {
   const serial = useRef(0);
   const [, redraw] = useReducer((value: number) => value + 1, 0);
-  const owner = subscription(generation, epoch);
+  const owner = subscription(generation, epoch, grant);
   const version = serial.current;
   useLayoutEffect(() => {
     let previous = owner;
     const check = () => {
-      const next = subscription(generation, epoch);
+      const next = subscription(generation, epoch, grant);
       if (previous === next) return;
       previous = next;
       serial.current++;
@@ -37,9 +40,9 @@ export function useUsageOwner(generation: string, epoch: number) {
       stopVault();
       document.removeEventListener("visibilitychange", check);
     };
-  }, [generation, epoch]);
+  }, [generation, epoch, grant]);
   return {
     key: owner && JSON.stringify([generation, epoch, version]),
-    current: () => !!owner && serial.current === version && owner === subscription(generation, epoch),
+    current: () => !!owner && serial.current === version && owner === subscription(generation, epoch, grant),
   };
 }

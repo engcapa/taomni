@@ -5,7 +5,7 @@ import {
   type Balance, type Detail, type Page, type Review, type Summary,
 } from "../../lib/orchestration/subscriptionBalance";
 import { useOrchestrationStore as fleet } from "../../stores/orchestrationStore";
-import { useVaultStore as vault } from "../../stores/vaultStore";
+import { useUsageOwner } from "./useUsageOwner";
 import { Button } from "../ui/Button";
 import { useSubscriptionComparison } from "./FleetSubscriptionComparison";
 import { FleetSubscriptionInbox } from "./FleetSubscriptionInbox";
@@ -62,10 +62,17 @@ function SummaryView({ value }: { value: Summary }) {
 }
 
 export function FleetSubscriptionBalance({ generation, epoch }: { generation: string; epoch: number }) {
+  const owner = useUsageOwner(generation, epoch, "billing.subscription");
+  return owner.key ? <BalancePanel key={owner.key} generation={generation} epoch={epoch} owned={owner.current} /> : null;
+}
+
+function BalancePanel({ generation, epoch, owned }: { generation: string; epoch: number; owned: () => boolean }) {
   const t = useT();
   const [open, setOpen] = useState(false);
-  const enabled = fleet((s) => s.capabilities.includes("billing.subscriptionInbox"));
-  const [inbox, setInbox] = useState(false);
+  const access = useUsageOwner(generation, epoch, "billing.subscriptionInbox");
+  const enabled = !!access.key;
+  const [inboxKey, setInbox] = useState<string | null>(null);
+  const inbox = enabled && inboxKey === access.key;
   const inboxButton = useRef<HTMLButtonElement>(null);
   const returning = useRef(false);
   const [page, setPage] = useState<Page>();
@@ -78,6 +85,7 @@ export function FleetSubscriptionBalance({ generation, epoch }: { generation: st
   const [notice, setNotice] = useState<Notice>();
   const [busy, setBusy] = useState<Action>();
   const operation = useRef<Action | null>(null);
+  const outstanding = useRef<Review | null>(null);
   const trigger = useRef<HTMLButtonElement>(null);
   const field = useRef<HTMLTextAreaElement>(null);
   const dismiss = useRef<HTMLButtonElement>(null);
@@ -92,22 +100,19 @@ export function FleetSubscriptionBalance({ generation, epoch }: { generation: st
   const invalid = !!raw && !input;
 
   function live() {
-    const user = vault.getState();
-    const state = fleet.getState();
-    return active.current && user.securityEpoch === epoch && !user.transitionPending && !user.requiresUnlock
-      && user.state !== "locked" && state.connected && state.generation === generation && state.windowLabel === "main"
-      && state.capabilities.includes("usage-ledger") && state.capabilities.includes("billing.subscription");
+    return active.current && owned();
   }
 
   useLayoutEffect(() => {
     active.current = true;
-    return () => { active.current = false; };
-  }, []);
+    return () => {
+      active.current = false;
+      const ticket = outstanding.current;
+      outstanding.current = null;
+      if (ticket && !operation.current) void dismissBalance(generation, ticket.review).catch(() => {});
+    };
+  }, [generation]);
   useLayoutEffect(() => {
-    if (inbox && !enabled) {
-      setInbox(false);
-      return;
-    }
     if (!open || busy || inbox) return;
     if (returning.current) {
       returning.current = false;
@@ -122,6 +127,7 @@ export function FleetSubscriptionBalance({ generation, epoch }: { generation: st
     if (!review) return;
     const handle = setTimeout(() => {
       if (!live() || operation.current) return;
+      outstanding.current = null;
       setReview(undefined);
       setConfirmed(false);
       setRaw("");
@@ -136,6 +142,7 @@ export function FleetSubscriptionBalance({ generation, epoch }: { generation: st
       || (action === "review" && !input) || (action === "dismiss" && !review)
       || (action === "next" && !page?.cursor) || (action === "compare" && !entry)) return;
     operation.current = action;
+    if (action === "apply" || action === "dismiss") outstanding.current = null;
     setBusy(action);
     setConfirmed(false);
     setNotice(undefined);
@@ -153,7 +160,11 @@ export function FleetSubscriptionBalance({ generation, epoch }: { generation: st
         if (live()) setDetail(comparison);
       } else if (action === "review" && input) {
         const next = await reviewBalance(input);
-        if (!live()) return;
+        if (!live()) {
+          void dismissBalance(generation, next.review).catch(() => {});
+          return;
+        }
+        outstanding.current = next;
         setReview(next);
         setPage(undefined);
         setNotice("balanceVerified");
@@ -197,10 +208,11 @@ export function FleetSubscriptionBalance({ generation, epoch }: { generation: st
       trigger.current?.focus();
     }
   }
-  if (inbox && enabled) return <FleetSubscriptionInbox generation={generation} epoch={epoch}
+  if (inbox) return <FleetSubscriptionInbox generation={generation} epoch={epoch} owned={access.current}
     onClose={() => {
+      if (!access.current()) return;
       returning.current = true;
-      setInbox(false);
+      setInbox(null);
       void run("history");
     }} renderSummary={(value) => <SummaryView value={value} />} />;
   const message = notice && t("orchestration." + notice as `orchestration.${Notice}`);
@@ -218,12 +230,12 @@ export function FleetSubscriptionBalance({ generation, epoch }: { generation: st
             data-testid="usage-balance-refresh">{t("orchestration.balanceRefresh")}</Button>
           {enabled && <Button ref={inboxButton} disabled={!!busy || !!raw} data-testid="usage-balance-inbox"
             onClick={() => {
-              if (!live() || raw || operation.current) return;
+              if (!live() || !access.current() || raw || operation.current) return;
               setSaved(undefined);
               setNotice(undefined);
               setDetail(undefined);
               setPage(undefined);
-              setInbox(true);
+              setInbox(access.key);
             }}>{t("orchestration.reportInboxOpen")}</Button>}
           {enabled && !!raw && <p>{t("orchestration.reportInboxClear")}</p>}
           {(page?.cursor || busy === "next") && <Button data-testid="usage-balance-next" disabled={!!busy}

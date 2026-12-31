@@ -11,7 +11,7 @@ import { Button } from "../ui/Button";
 type Job = "sources" | "review" | "dismiss" | "apply";
 type Notice = "reportInboxWaiting" | "reportInboxExpired" | "reportInboxFailed" | "reportInboxUnconfirmed"
   | "balanceDismissed" | "balanceDiscarded" | "balanceSaved";
-type Props = { generation: string; epoch: number; onClose: () => void; renderSummary: (value: Summary) => ReactNode };
+type Props = { generation: string; epoch: number; owned: () => boolean; onClose: () => void; renderSummary: (value: Summary) => ReactNode };
 
 function Sources({ items, value, choose, disabled }: {
   items: ReportSource[];
@@ -35,7 +35,7 @@ function Sources({ items, value, choose, disabled }: {
   </label>;
 }
 
-export function FleetSubscriptionInbox({ generation, epoch, onClose, renderSummary }: Props) {
+export function FleetSubscriptionInbox({ generation, epoch, owned, onClose, renderSummary }: Props) {
   const t = useT();
   const [sources, setSources] = useState<ReportSource[]>();
   const [selected, setSelected] = useState("");
@@ -56,7 +56,7 @@ export function FleetSubscriptionInbox({ generation, epoch, onClose, renderSumma
   function live(ticket: number) {
     const user = vault.getState();
     const owner = fleet.getState();
-    return ticket === serial.current && mounted.current && epoch === user.securityEpoch && user.state !== "locked"
+    return owned() && ticket === serial.current && mounted.current && epoch === user.securityEpoch && user.state !== "locked"
       && !user.requiresUnlock && !user.transitionPending && owner.generation === generation && owner.connected
       && owner.windowLabel === "main" && owner.capabilities.includes("usage-ledger")
       && owner.capabilities.includes("billing.subscription") && owner.capabilities.includes("billing.subscriptionInbox");

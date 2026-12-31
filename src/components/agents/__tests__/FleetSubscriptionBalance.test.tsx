@@ -39,8 +39,9 @@ beforeEach(async () => {
   window.history.replaceState({}, "", "/?fleetFixture=subscription-balance");
   setLocale("en");
   fleet.setState(fleet.getInitialState(), true);
-  fleet.setState({ capabilities: ["usage-ledger", "billing.subscription"], generation, connected: true, windowLabel: "main" });
-  vault.setState(vault.getInitialState(), true);
+  fleet.setState({ capabilities: ["usage-ledger", "billing.subscription"], generation, connected: true, windowLabel: "main",
+    subscriptionId: "balance-subscription", page: "usage" });
+  vault.setState({ ...vault.getInitialState(), state: "unlocked" }, true);
   resetOrchestrationStub();
   invoke.mockReset().mockImplementation(invokeOrchestration);
   const { webcrypto } = await vi.importActual<{ webcrypto: Crypto }>("node:crypto");

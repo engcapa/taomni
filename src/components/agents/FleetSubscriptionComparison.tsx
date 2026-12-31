@@ -2,8 +2,7 @@ import { useLayoutEffect, useRef, useState } from "react";
 import { getLocale, useT } from "../../lib/i18n";
 import { PERIOD_LIMIT, type PeriodProgress } from "../../lib/orchestration/periodScan";
 import { cancelComparison, comparisonStep, type Balance, type Detail } from "../../lib/orchestration/subscriptionBalance";
-import { useOrchestrationStore as fleet } from "../../stores/orchestrationStore";
-import { useVaultStore as vault } from "../../stores/vaultStore";
+import { useUsageOwner } from "./useUsageOwner";
 import { Button } from "../ui/Button";
 import { useDeadline } from "./FleetApproval";
 
@@ -15,7 +14,8 @@ type State = { kind: "busy"; progress?: PeriodProgress }
 
 export function useSubscriptionComparison(generation: string, epoch: number, entry?: Balance) {
   const t = useT();
-  const enabled = fleet((s) => s.capabilities.includes("billing.comparisonScan"));
+  const access = useUsageOwner(generation, epoch, "billing.comparisonScan");
+  const enabled = !!access.key;
   const [view, setView] = useState<State>();
   const pending = useRef(false);
   const serial = useRef(0);
@@ -28,12 +28,7 @@ export function useSubscriptionComparison(generation: string, epoch: number, ent
   const active = busy || view?.kind === "paused";
 
   function current(ticket: number) {
-    const owner = fleet.getState();
-    const user = vault.getState();
-    return ticket === serial.current && owner.generation === generation && owner.windowLabel === "main"
-      && owner.connected && owner.capabilities.includes("usage-ledger") && owner.capabilities.includes("billing.subscription")
-      && owner.capabilities.includes("billing.comparisonScan") && user.securityEpoch === epoch
-      && !user.requiresUnlock && !user.transitionPending && user.state !== "locked";
+    return ticket === serial.current && access.current();
   }
 
   function discard() {
@@ -47,7 +42,7 @@ export function useSubscriptionComparison(generation: string, epoch: number, ent
   useLayoutEffect(() => {
     setView(undefined);
     return discard;
-  }, [generation, epoch, entry, enabled]);
+  }, [generation, epoch, entry, access.key]);
 
   useLayoutEffect(() => {
     if (expired && active) {

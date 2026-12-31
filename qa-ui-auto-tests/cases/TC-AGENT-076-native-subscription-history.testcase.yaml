@@ -53,6 +53,21 @@ steps:
     contains: no verified subscription reports
 - assert_not_visible: '[data-testid="usage-balance-apply"]'
 - assert_no_runtime_errors: null
+- click: '[data-testid="fleet-tab-feed"]'
+- assert_not_visible: '[data-testid="usage-balance-open"]'
+- click: '[data-testid="fleet-tab-usage"]'
+- wait_for: '[data-testid="usage-balance-open"]'
+- assert_attribute:
+    selector: '[data-testid="usage-balance-open"]'
+    name: aria-expanded
+    equals: 'false'
+- assert_not_visible: '[data-testid="usage-balance-history"]'
+- assert_not_visible: '[data-testid="usage-balance-summary"]'
+- click: '[data-testid="usage-balance-open"]'
+- wait_for: '[data-testid="usage-balance-history"]'
+- assert_disabled: '[data-testid="usage-balance-review"]'
+- assert_not_visible: '[data-testid="usage-balance-apply"]'
+- assert_no_runtime_errors: null
 verification:
   review: reviewed
   requirements:
@@ -145,12 +160,56 @@ verification:
     - 28
     - 29
     - 30
+  - id: R3
+    requirement: Return to Usage with no earlier approval, input or report and inspect the current history again.
+    ui_standard:
+    - UI-BTN-01
+    - UI-BTN-04
+    actions:
+    - 31
+    - 33
+    - 38
+    checkpoints:
+    - step: 32
+      expectation: The balance surface leaves with its owner.
+    - step: 34
+      expectation: A fresh disclosure is available.
+    - step: 35
+      expectation: It stays closed until the user opens it.
+    - step: 36
+      expectation: No previous history page is shown.
+    - step: 37
+      expectation: No previous review is shown.
+    - step: 39
+      expectation: Reopening loads the current history.
+    - step: 40
+      expectation: The old input cannot authorize a review.
+    - step: 41
+      expectation: No old decision can be applied.
+    - step: 42
+      expectation: The renderer has no runtime errors.
+    results:
+    - 32
+    - 34
+    - 35
+    - 36
+    - 37
+    - 39
+    - 40
+    - 41
+    - 42
   visual:
   - check: Read all nine decimal places and UTC dates
     method: manual
     reason: Check both languages and themes, both font endpoints and narrow widths. Verify IME Escape, Tab, Space, native selection,
       focus return and macOS menu delivery with and without composition.
   native:
+  - check: Verify the lifetime of a subscription report decision in its original window
+    method: external
+    reason: In the isolated QA profile, withdraw and restore ledger access, the original subscription, visibility or
+      the Vault during inspection and immediately before approval. Verify dismissal only for an unused original review,
+      no reapplication or inherited draft and no late summary. Independently remove the inbox and full-comparison grants.
+      Verify no reused report or scan, no automatic legacy comparison and no loss of an unrelated manual draft.
   - check: Subscription ledger and immutable corrections
     method: external
     reason: Use an authorized issuer in a disposable profile on each supported system. Record signer and account proof, capture
