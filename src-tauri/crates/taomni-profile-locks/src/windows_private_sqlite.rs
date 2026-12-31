@@ -232,19 +232,10 @@ unsafe extern "system" {
     ) -> i32;
 }
 
-const PROFILE_FILES: [&str; 5] = [
-    "orchestration.writer.lock",
-    "orchestration.db",
-    "orchestration.db-wal",
-    "orchestration.db-shm",
-    "orchestration.db-journal",
-];
-
-struct Candidate {
-    file: File,
-    name: &'static str,
-    review: Vec<u8>,
-}
+use crate::profile_inventory::PROFILE_FILES;
+#[path = "windows_profile_approval.rs"]
+mod profile_approval;
+use profile_approval::stamp;
 
 fn append_identity(bytes: &mut Vec<u8>, info: FileInformation) {
     for field in [
@@ -260,12 +251,6 @@ fn append_identity(bytes: &mut Vec<u8>, info: FileInformation) {
     ] {
         bytes.extend_from_slice(&field.to_le_bytes());
     }
-}
-
-fn file_review(root: &Root, file: &File) -> io::Result<Vec<u8>> {
-    let mut bytes = root.dir.identity.legacy_read_acl(file.as_handle())?;
-    append_identity(&mut bytes, file_info(file, false)?);
-    Ok(bytes)
 }
 
 /// Exclusively pin the SQLite family before offering any changes. The caller
@@ -335,89 +320,5 @@ pub fn review_profile_acl(
     include_root: bool,
     confirm: impl FnOnce(&[&'static str], &[u8]) -> bool,
 ) -> io::Result<bool> {
-    let mut root = Root::pin(path, false)?;
-    let directory = if include_root {
-        Some(directory_review::DirectoryReview::pin(path, &root)?)
-    } else {
-        root.verify()?;
-        None
-    };
-    let mut pinned = Vec::new();
-    let mut changes = Vec::new();
-    let mut snapshot = Vec::new();
-    append_identity(&mut snapshot, file_info(&root.dir.handle, true)?);
-    if let Some(review) = &directory {
-        review.append(&mut snapshot);
-    }
-    let mut database = false;
-    for name in PROFILE_FILES {
-        let file = match root.dir.open_child(name, READ | WRITE_DAC, 0, OPEN, None) {
-            Ok(file) => file,
-            Err(e) if e.kind() == io::ErrorKind::NotFound => continue,
-            Err(e) => return Err(e),
-        };
-        if name == "orchestration.db" {
-            database = true;
-        } else if name.starts_with("orchestration.db-") && !database {
-            return Err(unsafe_object());
-        }
-        let info = file_info(&file, false)?;
-        snapshot.extend_from_slice(name.as_bytes());
-        snapshot.push(0);
-        append_identity(&mut snapshot, info);
-        if root.dir.identity.verify_sqlite_acl(file.as_handle(), false) {
-            snapshot.push(0);
-            pinned.push(file);
-        } else {
-            let review = file_review(&root, &file)?;
-            snapshot.push(1);
-            snapshot.extend_from_slice(&(review.len() as u64).to_le_bytes());
-            snapshot.extend_from_slice(&review);
-            changes.push(Candidate { file, name, review });
-        }
-    }
-    root.verify_container()?;
-    let mut names = changes.iter().map(|entry| entry.name).collect::<Vec<_>>();
-    if directory.as_ref().is_some_and(|review| review.change) {
-        names.insert(0, ".");
-    }
-    if !confirm(&names, &snapshot) || names.is_empty() {
-        return Ok(false);
-    }
-    if let Some(review) = &directory {
-        review.recheck(&root)?;
-    }
-    for entry in &changes {
-        if file_review(&root, &entry.file)? != entry.review {
-            return Err(unsafe_object());
-        }
-    }
-    for file in &pinned {
-        root.verify_file(file)?;
-    }
-    // Protect existing files first. A partial failure leaves the nonprivate
-    // root unchanged and therefore still denied by the SQLite opener.
-    let sd = Descriptor::from_sddl(&root.dir.identity.private_file_sddl())?;
-    for entry in &changes {
-        root.verify_container()?;
-        if file_review(&root, &entry.file)? != entry.review {
-            return Err(unsafe_object());
-        }
-        apply_dacl(&entry.file, &sd)?;
-        if !root
-            .dir
-            .identity
-            .verify_private_file_dacl(entry.file.as_handle())
-        {
-            return Err(unsafe_object());
-        }
-    }
-    if let Some(review) = &directory {
-        review.apply(&mut root)?;
-    }
-    root.verify()?;
-    for file in pinned.iter().chain(changes.iter().map(|entry| &entry.file)) {
-        root.verify_file(file)?;
-    }
-    Ok(true)
+    profile_approval::review(path, include_root, confirm)
 }

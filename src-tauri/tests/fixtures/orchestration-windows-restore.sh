@@ -4,7 +4,8 @@ set -eo pipefail
 
 timeout 5m cargo test --locked -p taomni-cli --test windows_safety_copy -- --ignored --test-threads=1 2>&1 | tee ../evidence/windows-cli-safety-copy.log
 grep -F 'windows_cli_applies_only_the_fresh_agent_safety_review ... ok' ../evidence/windows-cli-safety-copy.log
-grep -E 'test result: ok\. 1 passed; 0 failed; 0 ignored' ../evidence/windows-cli-safety-copy.log
+grep -F 'windows_cli_ordinary_review_rejects_scope_switch_and_new_private_companions ... ok' ../evidence/windows-cli-safety-copy.log
+grep -E 'test result: ok\. 2 passed; 0 failed; 0 ignored' ../evidence/windows-cli-safety-copy.log
 cargo test --locked --lib native_agent_restore_rechecks_a_reviewed_safety_copy_before_staging -- --ignored --test-threads=1 2>&1 | tee ../evidence/windows-restore-safety-review.log
 grep -F 'native_agent_restore_rechecks_a_reviewed_safety_copy_before_staging ... ok' ../evidence/windows-restore-safety-review.log
 grep -E 'test result: ok\. 1 passed; 0 failed; 0 ignored' ../evidence/windows-restore-safety-review.log

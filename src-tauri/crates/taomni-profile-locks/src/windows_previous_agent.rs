@@ -16,53 +16,6 @@ pub use parent::{
     review_restore_parent_acl, review_rotating_agent_member, review_uncommitted_agent_member,
 };
 
-// FILE_BASIC_INFO also records metadata-only changes. Returning to the
-// same ACL and restoring LastWriteTime must not revive an old review.
-// These values cannot establish the trust history of a legacy source.
-#[repr(C)]
-struct FileBasicInfo {
-    _created: i64,
-    _accessed: i64,
-    _written: i64,
-    changed: i64,
-    _attributes: u32,
-}
-
-#[link(name = "kernel32")]
-unsafe extern "system" {
-    fn GetFileInformationByHandleEx(
-        handle: RawHandle,
-        class: i32,
-        info: *mut c_void,
-        bytes: u32,
-    ) -> i32;
-}
-
-fn stamp(bytes: &mut Vec<u8>, file: &File) -> io::Result<()> {
-    const FILE_BASIC_INFO: i32 = 0;
-    let mut info = std::mem::MaybeUninit::<FileBasicInfo>::uninit();
-    // SAFETY: the live handle and correctly sized destination are valid
-    // throughout this synchronous FileBasicInfo request.
-    let ok = unsafe {
-        GetFileInformationByHandleEx(
-            file.as_raw_handle(),
-            FILE_BASIC_INFO,
-            info.as_mut_ptr().cast(),
-            size_of::<FileBasicInfo>() as u32,
-        )
-    };
-    if ok == 0 {
-        return Err(io::Error::last_os_error());
-    }
-    // SAFETY: the complete basic information was returned successfully.
-    let time = unsafe { info.assume_init() }.changed;
-    if time <= 0 {
-        return Err(unsafe_object());
-    }
-    bytes.extend_from_slice(&time.to_le_bytes());
-    Ok(())
-}
-
 const DOMAIN: &[u8] = b"taomni.agent.previous-agent.v1\0";
 
 fn folder(path: &Path, write: bool, expected: &str, volume: u32) -> io::Result<Folder> {

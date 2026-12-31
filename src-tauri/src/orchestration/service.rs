@@ -16,6 +16,8 @@ use uuid::Uuid;
 
 #[path = "service_execute.rs"]
 mod execute;
+#[path = "service_startup.rs"]
+mod startup;
 #[path = "service_subscription.rs"]
 mod subscription;
 
@@ -70,7 +72,7 @@ pub struct OrchestrationService {
     // Lock bit and epoch are one atomic admission observation.
     request_authority: AtomicU64,
     frozen: AtomicBool,
-    startup_error: Option<&'static str>,
+    startup_error: Option<startup::Issue>,
     // Short admission/publication gate. Never hold while waiting for the
     // SQLite writer or executing external work.
     authority_gate: Mutex<()>,
@@ -617,7 +619,7 @@ impl OrchestrationService {
     /// Keep the fallback service inert. Only the main window may receive
     /// actionable startup guidance. Never forward SQLite errors or paths.
     pub(crate) fn disable_after_open_failure(&mut self, message: &str) {
-        self.startup_error = startup_guidance(message, cfg!(windows));
+        self.startup_error = startup::classify(message, cfg!(windows));
         self.shutdown();
     }
 
@@ -758,25 +760,19 @@ impl OrchestrationService {
 
 pub use super::service_client::OrchestrationClient;
 
-fn startup_guidance(message: &str, windows: bool) -> Option<&'static str> {
-    match message {
-        "orch.error.writerBusy" => Some("orch.error.writerBusy"),
-        "orch.error.writerLock" | "orch.error.unsafeDatabaseProfile" if windows => {
-            Some("orch.error.windowsProfileReview")
-        }
-        _ => None,
-    }
-}
-
 #[test]
 fn r95_disabled_service_exposes_only_allowlisted_startup_guidance_to_main() {
+    let startup_guidance = |key: &str, windows| {
+        startup::classify(key, windows)
+            .map(|issue| startup::unavailable("main", Some(issue)).message_key)
+    };
     assert_eq!(
         startup_guidance("orch.error.writerLock", true),
-        Some("orch.error.windowsProfileReview")
+        Some("orch.error.windowsProfileReview".to_owned())
     );
     assert_eq!(
         startup_guidance("orch.error.unsafeDatabaseProfile", true),
-        Some("orch.error.windowsProfileReview")
+        Some("orch.error.windowsProfileReview".to_owned())
     );
     assert_eq!(startup_guidance("orch.error.writerLock", false), None);
     assert_eq!(

@@ -7,6 +7,7 @@ export function FleetStartupIssue({ error }: { error: string }) {
       return <div data-testid="fleet-profile-help" className="space-y-1">
         <p>{t("orchestration.windowsProfileReview")}</p>
         <code className="select-text break-all">{'taomni-cli orchestration profile-privacy --profile-dir "<data-directory>" --json'}</code>
+        <p>{t("orchestration.windowsProfileApproval")}</p>
         <p>{t("orchestration.windowsProfileRoot")}</p>
         <p>{t("orchestration.windowsProfileStop")}</p>
         <p>{t("orchestration.windowsLeaseReview")}</p>

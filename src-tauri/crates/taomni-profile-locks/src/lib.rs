@@ -14,6 +14,8 @@ mod paths;
 #[cfg(any(windows, test))]
 mod previous_agent;
 #[cfg(any(windows, test))]
+mod profile_inventory;
+#[cfg(any(windows, test))]
 mod restore_parent;
 #[cfg(any(windows, test))]
 mod safety_copy;

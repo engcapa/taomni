@@ -79,16 +79,7 @@ impl OrchestrationService {
     ) -> Result<SubscriptionSnapshot, OrchestrationError> {
         let label = window_label.into();
         if self.is_frozen() {
-            let issue = if label == "main" {
-                self.startup_error
-            } else {
-                None
-            };
-            return Err(OrchestrationError::new(
-                ErrorCode::RuntimeUnavailable,
-                false,
-                issue.unwrap_or("orch.error.runtimeUnavailable"),
-            ));
+            return Err(startup::unavailable(&label, self.startup_error));
         }
         // Read installed metadata before the writer. Never start a host
         // merely to decide whether to offer the personal lookup.
@@ -103,21 +94,9 @@ impl OrchestrationService {
             && !self.is_vault_locked()
             && wsl_inventory::available();
         let sub_id = format!("sub-{}", Uuid::new_v4().simple());
-        let store = self.store_guard().map_err(|err| {
-            if let Some(key) = startup_guidance(&err.message_key, cfg!(windows)) {
-                OrchestrationError::new(
-                    ErrorCode::RuntimeUnavailable,
-                    false,
-                    if label == "main" {
-                        key
-                    } else {
-                        "orch.error.runtimeUnavailable"
-                    },
-                )
-            } else {
-                err
-            }
-        })?;
+        let store = self
+            .store_guard()
+            .map_err(|err| startup::subscription_failure(&label, err, cfg!(windows)))?;
         let mut snapshot = store.build_snapshot_for_window(
             sub_id.clone(),
             &label,

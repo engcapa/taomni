@@ -15,6 +15,9 @@ mod published_member;
 mod replaced_member;
 #[path = "profile_restore_parent.rs"]
 mod restore_parent;
+#[cfg(any(windows, test))]
+#[path = "profile_review_digest.rs"]
+mod review_digest;
 #[path = "profile_rotating_member.rs"]
 mod rotating_member;
 #[path = "profile_staged_copies.rs"]
@@ -341,7 +344,6 @@ fn windows_workers(path: &str, expected: Option<&str>) -> ExitCode {
 
 #[cfg(windows)]
 fn windows_review(path: &str, expected: Option<&str>, include_root: bool) -> ExitCode {
-    use sha2::{Digest, Sha256};
     use taomni_profile_locks::windows_private_files::review_profile_acl;
     let mut files = Vec::new();
     let mut review = String::new();
@@ -350,15 +352,7 @@ fn windows_review(path: &str, expected: Option<&str>, include_root: bool) -> Exi
         std::path::Path::new(path),
         include_root,
         |names, evidence| {
-            let mut hash = Sha256::new();
-            hash.update(b"taomni.profile-privacy.v1\0");
-            if include_root {
-                hash.update(b"desktop-profile-root\0");
-            }
-            hash.update(path.as_bytes());
-            hash.update([0]);
-            hash.update(evidence);
-            review = hex::encode(hash.finalize());
+            review = review_digest::digest(path, include_root, names, evidence);
             files.extend_from_slice(names);
             attempted = !names.is_empty() && expected == Some(review.as_str());
             attempted

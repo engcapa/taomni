@@ -134,3 +134,88 @@ fn windows_cli_applies_only_the_fresh_agent_safety_review() {
     drop(profile);
     assert!(!path.try_exists().unwrap());
 }
+
+#[test]
+#[ignore = "Windows CLI, icacls and isolated NTFS profile on a hosted runner"]
+fn windows_cli_ordinary_review_rejects_scope_switch_and_new_private_companions() {
+    assert_eq!(std::env::var("GITHUB_ACTIONS").as_deref(), Ok("true"));
+    let path = std::env::temp_dir().join(format!("taomni-copy-{}", uuid::Uuid::new_v4()));
+    create_sqlite_directory(&path).unwrap();
+    let profile = Profile(path);
+    let root = &profile.0;
+    let db = root.join("orchestration.db");
+    for name in [
+        "taomni.db",
+        "notes.db",
+        "vault.db",
+        "orchestration.db",
+        "other.db",
+    ] {
+        write_private_atomic(&root.join(name), b"private-test", false).unwrap();
+    }
+    let grant = PathBuf::from(std::env::var_os("SystemRoot").unwrap()).join("System32/icacls.exe");
+    assert!(
+        Command::new(grant)
+            .arg(&db)
+            .args(["/grant", "*S-1-1-0:R"])
+            .output()
+            .unwrap()
+            .status
+            .success()
+    );
+    let first = run(root, None, None, 0);
+    let expected = first["review"].as_str().unwrap();
+    assert_eq!(first["files"], serde_json::json!(["orchestration.db"]));
+    assert_eq!(first["includesProfileRoot"], false);
+    assert_eq!(first["applied"], false);
+    assert!(read_private(&db, 128).is_err());
+    assert_eq!(run(root, None, None, 0), first);
+    let scope = Some("--include-profile-root");
+    let extra = run(root, scope, None, 0);
+    assert_eq!(extra["includesProfileRoot"], true);
+    assert_eq!(extra["changesProfileRoot"], false);
+    assert_eq!(extra["files"], first["files"]);
+    assert_ne!(extra["review"], first["review"]);
+    assert_eq!(
+        run(root, scope, Some(expected), 4)["error"]["code"],
+        "PROFILE_REVIEW_CHANGED"
+    );
+    let wal = root.join("orchestration.db-wal");
+    write_private_atomic(&wal, b"private-test-wal", false).unwrap();
+    assert_eq!(
+        run(root, None, Some(expected), 4)["error"]["code"],
+        "PROFILE_REVIEW_CHANGED"
+    );
+    let fresh = run(root, None, None, 0);
+    assert_eq!(fresh["files"], first["files"]);
+    assert_ne!(fresh["review"], first["review"]);
+    assert!(read_private(&db, 128).is_err());
+    let hold = fs::File::open(&wal).unwrap();
+    assert_eq!(
+        run(root, None, fresh["review"].as_str(), 3)["error"]["code"],
+        "PROFILE_UNSAFE_OR_BUSY"
+    );
+    drop(hold);
+    let current = run(root, None, None, 0);
+    let done = run(root, None, current["review"].as_str(), 0);
+    assert_eq!(done["applied"], true);
+    assert_eq!(done["review"], current["review"]);
+    assert_eq!(run(root, None, None, 0)["files"], serde_json::json!([]));
+    run(root, None, current["review"].as_str(), 4);
+    assert_eq!(read_private(&wal, 128).unwrap(), b"private-test-wal");
+    for name in [
+        "taomni.db",
+        "notes.db",
+        "vault.db",
+        "orchestration.db",
+        "other.db",
+    ] {
+        assert_eq!(
+            read_private(&root.join(name), 128).unwrap(),
+            b"private-test"
+        );
+    }
+    let path = root.clone();
+    drop(profile);
+    assert!(!path.try_exists().unwrap());
+}

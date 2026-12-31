@@ -7,7 +7,7 @@ fn owned_root() -> (tempfile::TempDir, std::path::PathBuf) {
     (disposable, profile)
 }
 
-fn file_with_acl(root: &ProfileDirectory, name: &str, sddl: &str, bytes: &[u8]) {
+pub(super) fn file_with_acl(root: &ProfileDirectory, name: &str, sddl: &str, bytes: &[u8]) {
     let descriptor = Descriptor::from_sddl(sddl).unwrap();
     let mut file = root
         .open_child(
@@ -291,6 +291,9 @@ fn native_profile_root_recovery_requires_explicit_scope_and_offline_desktop() {
     let root = ProfileDirectory::open(&data, true).unwrap();
     let shared = identity.private_file_sddl() + "(A;;GR;;;WD)";
     file_with_acl(&root, "orchestration.db", &shared, b"agent");
+    // Drop FILE_ADD_FILE before exercising an offline, read-shared directory.
+    drop(root);
+    let root = ProfileDirectory::open(&data, false).unwrap();
     assert!(review_profile_acl(&data, true, |_, _| panic!("not a desktop profile")).is_err());
     for name in ["taomni.db", "vault.db", "notes.db"] {
         file_with_acl(&root, name, &shared, b"untouched");

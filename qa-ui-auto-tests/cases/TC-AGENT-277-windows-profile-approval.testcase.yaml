@@ -1,0 +1,212 @@
+id: TC-AGENT-277
+title: Use the latest offline Windows profile review for the original folder and scope
+description: Only display the preview command. Retry without accepting or mutating permissions. Keep an ordinary writer conflict
+  and normal recovery distinct.
+modes:
+- browser
+covers:
+- F-WS-6
+fixtures:
+- reset_db
+tags:
+- p0
+- agents
+- regression
+timeout_sec: 90
+steps:
+- open: ${cfg.app.base_url}/?fleetFixture=profile-review
+- vault_first_run: qa-agent-277
+- wait_for: '[data-testid="welcome-panel"]'
+- click: '[data-testid="home-open-agents"]'
+- wait_for: '[data-testid="fleet-profile-help"]'
+- assert_text:
+    selector: '[data-testid="fleet-profile-help"]'
+    contains: The preview only reads permissions and file details.
+- assert_text:
+    selector: '[data-testid="fleet-profile-help"]'
+    contains: Preview again if files or permissions change
+- assert_text:
+    selector: '[data-testid="fleet-profile-help"]'
+    contains: sign in again, or you update the CLI.
+- assert_text:
+    selector: '[data-testid="fleet-profile-help"]'
+    contains: Use the latest review for this folder and scope.
+- assert_text:
+    selector: '[data-testid="fleet-profile-help"] code'
+    contains: taomni-cli orchestration profile-privacy --profile-dir "<data-directory>" --json
+- assert_text:
+    selector: '[data-testid="fleet-profile-help"]'
+    contains: --include-profile-root
+- assert_text:
+    selector: '[data-testid="fleet-profile-help"]'
+    contains: changesProfileRoot
+- assert_text:
+    selector: '[data-testid="fleet-profile-help"]'
+    contains: --confirm-review <review>
+- assert_text:
+    selector: '[data-testid="fleet-profile-help"]'
+    contains: Do not delete the lock
+- assert_count:
+    selector: '[data-testid="fleet-profile-help"] button'
+    equal: 0
+- assert_count:
+    selector: '[data-testid="fleet-profile-help"] a'
+    equal: 0
+- assert_disabled: '[data-testid="agents-dispatch-open"]'
+- press:
+    key: Enter
+    selector: '[data-testid="fleet-reconnect"]'
+- wait_for: '[data-testid="fleet-profile-help"]'
+- assert_text:
+    selector: '[data-testid="fleet-profile-help"]'
+    contains: Use the latest review for this folder and scope.
+- assert_disabled: '[data-testid="fleet-automation-open"]'
+- assert_no_runtime_errors: null
+- open: ${cfg.app.base_url}/?fleetFixture=writer-busy
+- wait_for: '[data-testid="home-open-agents"]'
+- click: '[data-testid="home-open-agents"]'
+- assert_text:
+    selector: '[data-testid="fleet-error-banner"]'
+    contains: Another instance holds the Agent database
+- assert_not_visible: '[data-testid="fleet-profile-help"]'
+- assert_disabled: '[data-testid="agents-dispatch-open"]'
+- open: ${cfg.app.base_url}/?fleetFixture=run-tools
+- wait_for: '[data-testid="home-open-agents"]'
+- click: '[data-testid="home-open-agents"]'
+- wait_for: '[data-testid="fleet-task-item-T-141"]'
+- assert_not_visible: '[data-testid="fleet-error-banner"]'
+- assert_enabled: '[data-testid="agents-dispatch-open"]'
+- assert_no_runtime_errors: null
+verification:
+  review: reviewed
+  requirements:
+  - id: R1
+    requirement: Verify that guidance is passive, explains when to start over and remains available after a keyboard retry.
+    ui_standard:
+    - UI-BTN-01
+    - UI-BTN-03
+    - UI-KEY-01
+    - UI-PAT-06
+    - UI-I18N-01
+    actions:
+    - 1
+    - 2
+    - 4
+    - 18
+    checkpoints:
+    - step: 3
+      expectation: The welcome panel opens.
+    - step: 5
+      expectation: The profile failure offers offline guidance.
+    - step: 6
+      expectation: The preview reads only metadata and permissions.
+    - step: 7
+      expectation: Changes invalidate the old preview.
+    - step: 8
+      expectation: New Windows logons and CLI updates need fresh approval.
+    - step: 9
+      expectation: The directory and review scope must match.
+    - step: 10
+      expectation: The selectable example previews one fixed profile and omits the approval argument.
+    - step: 11
+      expectation: The root has a separate opt-in.
+    - step: 12
+      expectation: A directory change is inspectable.
+    - step: 13
+      expectation: A second command requires the preview value.
+    - step: 14
+      expectation: An unsafe workaround is discouraged.
+    - step: 15
+      expectation: The help cannot apply changes via a button.
+    - step: 16
+      expectation: There is no launch link.
+    - step: 17
+      expectation: The frozen service cannot dispatch.
+    - step: 19
+      expectation: Enter keeps the warning available.
+    - step: 20
+      expectation: After retry consent still belongs to the selected scope.
+    - step: 21
+      expectation: An automation cannot start.
+    - step: 22
+      expectation: No runtime errors.
+    results:
+    - 3
+    - 5
+    - 6
+    - 7
+    - 8
+    - 9
+    - 10
+    - 11
+    - 12
+    - 13
+    - 14
+    - 15
+    - 16
+    - 17
+    - 19
+    - 20
+    - 21
+    - 22
+  - id: R2
+    requirement: A busy writer is a distinct issue and a healthy subscription recovers.
+    ui_standard:
+    - UI-BTN-01
+    - UI-PAT-06
+    actions:
+    - 23
+    - 25
+    - 29
+    - 31
+    checkpoints:
+    - step: 24
+      expectation: The second fixture can open Fleet.
+    - step: 26
+      expectation: A second writer is identified.
+    - step: 27
+      expectation: No permission migration is offered.
+    - step: 28
+      expectation: Dispatch stays disabled.
+    - step: 30
+      expectation: The healthy fixture can open Fleet.
+    - step: 32
+      expectation: Tasks are available on a healthy subscription.
+    - step: 33
+      expectation: The problem banner is gone.
+    - step: 34
+      expectation: Dispatch is enabled.
+    - step: 35
+      expectation: No runtime errors.
+    results:
+    - 24
+    - 26
+    - 27
+    - 28
+    - 30
+    - 32
+    - 33
+    - 34
+    - 35
+  visual:
+  - check: Permission guidance and long paths
+    method: manual
+    reason: Check keyboard focus and wrapped Chinese and English instructions at both font endpoints and in both themes.
+  native:
+  - check: Verify preview rights and reapproval with a matching Windows CLI on disposable NTFS
+    method: external
+    reason: Record the matching source, runner and binary for native_profile_preview_holds_read_only_pins_and_writers_cannot_change_contents,
+      native_profile_changes_during_confirmation_abort_before_any_acl_update and windows_cli_ordinary_review_rejects_scope_switch_and_new_private_companions.
+      Retain the original ordinary and directory cases. Compare handle rights, missing companions, scope, changed ACLs, ownership,
+      login and stale attempts, report only redacted object counts and verify unchanged bytes, markers, unrelated objects and
+      private inheritance. Do not upload paths, previews, owner IDs or permission data.
+  - check: Windows profile failure and recovery
+    method: external
+    reason: Require TC-AGENT-013 and matching Windows receipts. Test exact main and detached messages, owner SID, ACL changes,
+      exclusive offline markers, rejected reparse paths and private WAL creation after a restart.
+ui_standard:
+- UI-BTN-01
+- UI-BTN-03
+- UI-KEY-01
+- UI-PAT-06
+- UI-I18N-01

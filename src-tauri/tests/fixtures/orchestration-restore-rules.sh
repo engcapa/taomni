@@ -3,6 +3,11 @@
 # toolchain. Native ACL and process tests run separately on Windows.
 set -euo pipefail
 
+cargo test --locked -p taomni-profile-locks --lib r1231_ -- --test-threads=1 2>&1 | tee ../evidence/ordinary-profile-rules.log
+grep -Fx 'test profile_inventory::tests::r1231_only_confirmed_shared_read_objects_can_receive_acl_handles ... ok' ../evidence/ordinary-profile-rules.log
+grep -Fx 'test profile_inventory::tests::r1231_unchanged_guard_appearance_and_directory_scope_change_the_proof ... ok' ../evidence/ordinary-profile-rules.log
+grep -F 'test result: ok. 2 passed; 0 failed; 0 ignored' ../evidence/ordinary-profile-rules.log
+
 cargo test --locked -p taomni-profile-locks --lib r566_ -- --test-threads=1 2>&1 | tee ../evidence/agent-committed-journal-rules.log
 grep -F 'test result: ok. 6 passed; 0 failed; 0 ignored' ../evidence/agent-committed-journal-rules.log
 cargo test --locked -p taomni-profile-locks --lib r596_ -- --test-threads=1 2>&1 | tee ../evidence/agent-partial-rotation-rules.log

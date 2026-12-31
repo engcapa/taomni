@@ -29,6 +29,11 @@ it("offers only offline review guidance on a profile failure and retries subscri
   expect(help).toHaveTextContent("profile-privacy --profile-dir");
   expect(help).toHaveTextContent("--include-profile-root");
   expect(help).toHaveTextContent("Do not delete the lock");
+  expect(help).toHaveTextContent("The preview only reads permissions and file details.");
+  expect(help).toHaveTextContent("sign in again, or you update the CLI");
+  expect(help).toHaveTextContent("Use the latest review for this folder and scope.");
+  expect(help.querySelector("code")).not.toHaveTextContent("--confirm-review");
+  expect(help.querySelector("button, a, input, textarea")).toBeNull();
   expect(help).toHaveTextContent("Insert --worker-leases after profile-privacy and omit --include-profile-root");
   expect(help).toHaveTextContent("changeFiles and changeDirectories");
   expect(help).toHaveTextContent("--worker-leases --next-batch on both calls");
@@ -39,6 +44,9 @@ it("offers only offline review guidance on a profile failure and retries subscri
   expect(screen.getByTestId("agents-dispatch-open")).toBeDisabled();
   act(() => setLocale("zh-CN"));
   expect(help).toHaveTextContent("可信备份");
+  expect(help).toHaveTextContent("预览仅读取权限和文件信息");
+  expect(help).toHaveTextContent("重新登录 Windows 或更新了 CLI，请重新预览");
+  expect(help).toHaveTextContent("当前目录和范围的最新 review 值");
   expect(help).toHaveTextContent("单独检查旧 Worker 租约");
   expect(help).toHaveTextContent("每批完成后重新预览");
   expect(help).toHaveTextContent("单独用 --agent-safety-copy");

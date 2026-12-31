@@ -1,107 +1,138 @@
-//! The Agent SQLite family shares its parent with the desktop stores. Prove
-//! the selected directory is an offline Taomni profile, without opening any
-//! database through SQLite, reading content or traversing its children.
+//! The Agent SQLite family shares its parent with the desktop stores.
+//! Changing that parent also requires three pinned, read-only markers.
+//! No enumeration, payload reads or recursive ACL propagation.
 use super::*;
+use profile_approval::{ACL_ACCESS, Proof};
 
 pub(super) struct DirectoryReview {
     pub(super) change: bool,
     directory: File,
-    markers: Vec<File>,
-    evidence: Vec<u8>,
+    proof: Proof,
+    markers: Vec<(File, Proof)>,
 }
 
 impl DirectoryReview {
-    pub(super) fn pin(path: &Path, root: &Root) -> io::Result<Self> {
-        if path.parent().and_then(Path::parent).is_none() {
-            return Err(unsafe_object());
-        }
-        let directory = OpenOptions::new()
-            .access_mode(READ | WRITE_DAC | 0x20)
-            .share_mode(SHARE_READ)
-            .custom_flags(DIRECTORY_HANDLE_FLAGS)
-            .open(path)?;
+    pub(super) fn pin(path: &Path, root: &Root, include_root: bool) -> io::Result<Self> {
+        let directory = if include_root {
+            if path.parent().and_then(Path::parent).is_none() {
+                return Err(unsafe_object());
+            }
+            OpenOptions::new()
+                .access_mode(READ | 0x20)
+                .share_mode(SHARE_READ)
+                .custom_flags(DIRECTORY_HANDLE_FLAGS)
+                .open(path)?
+        } else {
+            root.verify()?;
+            root.dir.handle.try_clone()?
+        };
+        let proof = Proof::read(root, &directory, true)?;
         let change = !root
             .dir
             .identity
             .verify_sqlite_acl(directory.as_handle(), true);
-        let mut markers = Vec::new();
-        for name in ["taomni.db", "notes.db", "vault.db"] {
-            // Sharing violations (including a live desktop writer), missing
-            // markers and non-owner-controlled files are hard failures.
-            let file = root.dir.open_child(name, READ, 0, OPEN, None)?;
-            markers.push(file);
+        if change && !include_root {
+            return Err(unsafe_object());
         }
-        let mut result = Self {
+        let mut markers = Vec::new();
+        if include_root {
+            for name in ["taomni.db", "notes.db", "vault.db"] {
+                let file = root.dir.open_child(name, READ, 0, OPEN, None)?;
+                let marker = Proof::read(root, &file, false)?;
+                markers.push((file, marker));
+            }
+        }
+        let result = Self {
             change,
             directory,
             markers,
-            evidence: Vec::new(),
+            proof,
         };
-        result.evidence = result.inspect(root)?;
+        result.recheck(root)?;
         Ok(result)
     }
 
-    fn inspect(&self, root: &Root) -> io::Result<Vec<u8>> {
-        root.verify_container()?;
-        let directory = file_info(&self.directory, true)?;
-        let expected = file_info(&root.dir.handle, true)?;
-        if directory.volume_serial_number != expected.volume_serial_number
-            || directory.index_high != expected.index_high
-            || directory.index_low != expected.index_low
+    #[cfg(test)]
+    pub(super) fn review_pins(&self) -> impl Iterator<Item = &File> {
+        std::iter::once(&self.directory).chain(self.markers.iter().map(|(file, _)| file))
+    }
+
+    fn matches(&self, root: &Root, directory: &File) -> io::Result<()> {
+        if self.proof != Proof::read(root, directory, true)?
             || root
                 .dir
                 .identity
-                .verify_sqlite_acl(self.directory.as_handle(), true)
+                .verify_sqlite_acl(directory.as_handle(), true)
                 == self.change
         {
             return Err(unsafe_object());
         }
-        let mut evidence = vec![u8::from(self.change)];
-        append_identity(&mut evidence, directory);
         if self.change {
-            let acl = root
-                .dir
+            root.dir
                 .identity
-                .legacy_directory_acl(self.directory.as_handle())?;
-            evidence.extend_from_slice(&(acl.len() as u64).to_le_bytes());
-            evidence.extend_from_slice(&acl);
+                .legacy_directory_acl(directory.as_handle())?;
         } else {
             root.verify()?;
-        }
-        for marker in &self.markers {
-            let info = file_info(marker, false)?;
-            if !root
-                .dir
-                .identity
-                .verify_trusted_container_acl(marker.as_handle())
-            {
-                return Err(unsafe_object());
-            }
-            append_identity(&mut evidence, info);
-        }
-        Ok(evidence)
-    }
-
-    pub(super) fn append(&self, snapshot: &mut Vec<u8>) {
-        snapshot.extend_from_slice(b"taomni.desktop.directory.v1\0");
-        snapshot.extend_from_slice(&(self.evidence.len() as u64).to_le_bytes());
-        snapshot.extend_from_slice(&self.evidence);
-    }
-
-    pub(super) fn recheck(&self, root: &Root) -> io::Result<()> {
-        if self.evidence != self.inspect(root)? {
-            return Err(unsafe_object());
         }
         Ok(())
     }
 
-    pub(super) fn apply(&self, root: &mut Root) -> io::Result<()> {
-        self.recheck(root)?;
-        if self.change {
-            let sd = Descriptor::from_sddl(&root.dir.identity.sqlite_directory_sddl())?;
-            apply_dacl(&self.directory, &sd)?;
-            root.dir.protected = true;
+    pub(super) fn append(&self, snapshot: &mut Vec<u8>) {
+        self.proof.append(snapshot);
+        snapshot.push(self.markers.len() as u8);
+        for (_, proof) in &self.markers {
+            proof.append(snapshot);
         }
-        root.verify()
+    }
+
+    pub(super) fn recheck(&self, root: &Root) -> io::Result<()> {
+        root.verify_container()?;
+        self.matches(root, &self.directory)?;
+        self.matches(root, &root.dir.handle)?;
+        for (file, proof) in &self.markers {
+            if *proof != Proof::read(root, file, false)? {
+                return Err(unsafe_object());
+            }
+        }
+        Ok(())
+    }
+
+    pub(super) fn acquire(&self, path: &Path, root: &Root) -> io::Result<Option<File>> {
+        if !self.change {
+            return Ok(None);
+        }
+        let writer = OpenOptions::new()
+            .access_mode(ACL_ACCESS)
+            .share_mode(SHARE_READ)
+            .custom_flags(DIRECTORY_HANDLE_FLAGS)
+            .open(path)?;
+        self.matches(root, &writer)?;
+        Ok(Some(writer))
+    }
+
+    pub(super) fn apply(&mut self, root: &mut Root, writer: Option<&File>) -> io::Result<()> {
+        self.recheck(root)?;
+        if self.change != writer.is_some() {
+            return Err(unsafe_object());
+        }
+        if let Some(writer) = writer {
+            let sd = Descriptor::from_sddl(&root.dir.identity.sqlite_directory_sddl())?;
+            self.matches(root, writer)?;
+            apply_dacl(writer, &sd)?;
+            root.dir.protected = true;
+            let fresh = Proof::read(root, &self.directory, true)?;
+            if !self.proof.same_object(&fresh)
+                || !root
+                    .dir
+                    .identity
+                    .exact_sqlite_directory(self.directory.as_handle())
+            {
+                return Err(unsafe_object());
+            }
+            self.proof = fresh;
+            self.change = false;
+            self.matches(root, writer)?;
+        }
+        self.recheck(root)
     }
 }
