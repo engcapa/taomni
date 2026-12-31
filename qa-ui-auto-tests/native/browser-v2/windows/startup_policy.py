@@ -1,7 +1,9 @@
 """Windows QA process arguments and observations. Never retain raw arguments."""
 from __future__ import annotations
 
+import os
 from pathlib import Path
+import re
 
 from candidate import require
 from probe_modes import ISOLATED, OFFSCREEN
@@ -16,6 +18,27 @@ FORBIDDEN = frozenset({
 ROLES = {"type", "service-sandbox-type", "utility-sub-type"}
 GRAPHICS = {"use-gl", "use-angle", "disable-gpu", "disable-gpu-compositing"}
 D3D = {"use-gl": "angle", "use-angle": "d3d11"}
+
+
+def private_environment(cwd: Path, nonce: str) -> dict:
+    require(re.fullmatch(r"run-[0-9a-f]{16}", cwd.name) and cwd.resolve() == cwd,
+            "a separate QA data directory is required")
+    # Missing SystemDrive makes Windows create a literal %SystemDrive% tree
+    # next to bootstrap_win.exe. Keep the cache in per-run data, away from
+    # both the immutable installation and the machine's real ProgramData.
+    system = os.environ["SystemRoot"]
+    env = {
+        "SystemRoot": system, "WINDIR": system, "PATH": str(Path(system) / "System32"),
+        "TAOMNI_CEF_QA_PIPE": nonce, "TAOMNI_CEF_QA_RUN_ID": cwd.name[4:],
+    }
+    for name, relative in (("LOCALAPPDATA", "local"), ("APPDATA", "roaming"), ("USERPROFILE", "user"),
+                           ("TEMP", "temp"), ("TMP", "temp"), ("SystemDrive", "drive"),
+                           ("ProgramData", "drive/ProgramData"), ("ALLUSERSPROFILE", "drive/ProgramData")):
+        path = cwd / relative
+        path.mkdir(exist_ok=True)
+        require(path.resolve() == path and path.is_dir(), "redirected QA environment directory")
+        env[name] = str(path)
+    return env
 
 
 def arguments(args: list[str]) -> dict:

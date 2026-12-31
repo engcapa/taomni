@@ -41,7 +41,7 @@ int main() {
   using tao_browser::WindowsNetworkSandbox;
   WindowsNetworkPolicy strict;
   std::string features = "Other";
-  if (strict.Launched() || strict.DeferBestEffort() ||
+  if (strict.Launched() || strict.Standard() ||
       !strict.Configure(15600, features, "") ||
       features != "Other,NetworkServiceSandbox,WinSboxNetworkServiceSandboxIsLPAC" ||
       !strict.Configure(15800, features, "") || !strict.BeginLaunch() ||
@@ -49,7 +49,7 @@ int main() {
     return 5;
   }
   WindowsNetworkPolicy standard(WindowsNetworkSandbox::StandardAppContainer);
-  if (standard.Configure(15800, features, "") || !standard.DeferBestEffort()) return 6;
+  if (standard.Configure(15800, features, "") || !standard.Standard()) return 6;
   features.clear();
   if (standard.Configure(15600, features, "") || !features.empty() ||
       !standard.Configure(15800, features, "") || features != "NetworkServiceSandbox" ||
@@ -63,5 +63,12 @@ int main() {
     features.clear();
     if (strict.Configure(15800, features, flag) || standard.Configure(15800, features, flag)) return 9;
   }
+  constexpr auto metrics = "chrome.mojom.ProcessorMetrics";
+  if (strict.TryRejectMetrics("utility", metrics, "none") ||
+      standard.TryRejectMetrics("renderer", metrics, "none") ||
+      standard.TryRejectMetrics("utility", "unknown", "none") ||
+      standard.TryRejectMetrics("utility", metrics, "service") ||
+      !standard.TryRejectMetrics("utility", metrics, "none") ||
+      standard.TryRejectMetrics("utility", metrics, "none")) return 10;
   return 0;
 }

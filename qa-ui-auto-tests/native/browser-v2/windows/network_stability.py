@@ -43,6 +43,8 @@ def check_complete(record: dict) -> None:
     check_process_history(record, None, lpac=record["mode"] == SDK_NETWORK)
     events = record["events"]
     names = [event["event"] for event in events]
+    require(names.count("denied metrics") <= int(record["mode"] != SDK_NETWORK),
+            "unexpected metrics denial")
     only = record["mode"] == SDK_SERVICE
     ready = "service-ready" if only else "blank"
     end = ["network-complete", "shutdown", "normal-exit"]

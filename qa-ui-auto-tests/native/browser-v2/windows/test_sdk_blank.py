@@ -24,6 +24,18 @@ class SdkBlankTests(unittest.TestCase):
                 run(Path(), candidate.VERSION, mode="deny", installation_rx=True, approved_empty_dirs=True)
             build.assert_not_called()
 
+    def test_serial_approval_cannot_enable_other_modes_or_reuse_single_copy_consent(self):
+        with patch("sdk_blank.build") as build:
+            for mode in ("registered-network", "network-service-only", "deny", "install-osr"):
+                with self.assertRaisesRegex(ValueError, "serial approval"):
+                    run(Path(), candidate.VERSION, mode=mode, serial_rx=True)
+            with self.assertRaisesRegex(ValueError, "serial approval"):
+                run(Path(), candidate.VERSION, mode="network-appcontainer", serial_rx=True,
+                    installation_rx=True)
+            with self.assertRaisesRegex(ValueError, "requires CEF 158"):
+                run(Path(), candidate.COMPARISON, mode="network-appcontainer", serial_rx=True)
+            build.assert_not_called()
+
     def test_installation_comparison_refuses_the_other_sdk_before_build(self):
         with patch("sdk_blank.build") as build, self.assertRaisesRegex(ValueError, "requires CEF 158"):
             run(Path(), candidate.COMPARISON, installation_rx=True)

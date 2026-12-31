@@ -17,7 +17,7 @@
 #include "qa_profile.h"
 #include "qa_offscreen.h"
 #include "qa_services.h"
-#include "../../../../src-tauri/plugins/tao-browser/native/windows_network.h"
+#include "../../../../src-tauri/plugins/tao-browser/native/windows_launch.h"
 #include "../surface/qa_workbench.h"
 
 #if !defined(CEF_USE_BOOTSTRAP) || !defined(_M_X64) || \
@@ -27,6 +27,17 @@
 #endif
 
 namespace {
+
+inline bool SafeChildFlags(CefRefPtr<CefCommandLine> args) {
+  for (const auto* key : {"no-sandbox", "disable-gpu-sandbox", "no-zygote-sandbox",
+                          "single-process", "in-process-gpu", "disable-web-security",
+                          "remote-debugging-port", "remote-debugging-pipe",
+                          "allow-sandbox-debugging", "enable-unsafe-swiftshader", "ignore-certificate-errors",
+                          "gpu-launcher", "renderer-cmd-prefix", "utility-cmd-prefix"}) {
+    if (args->HasSwitch(key)) return false;
+  }
+  return true;
+}
 
 bool Matches(const char* actual, const char* expected) {
   return actual && std::strcmp(actual, expected) == 0;
@@ -132,7 +143,7 @@ class Client final : public CefApp,
       }
       args->AppendSwitch("disable-background-networking");
       args->AppendSwitch("disable-component-update");
-      if (network_.DeferBestEffort()) args->AppendSwitch("disable-best-effort-tasks");
+      if (network_.Standard()) args->AppendSwitch("disable-direct-composition");
       if (service_only_) args->AppendSwitch("disable-gpu-early-init");
       args->AppendSwitch("disable-extensions");
       args->AppendSwitch("disable-component-extensions-with-background-pages");
@@ -150,15 +161,12 @@ class Client final : public CefApp,
     const auto type = args->GetSwitchValue("type");
     const auto service = args->GetSwitchValue("utility-sub-type");
     const auto sandbox = args->GetSwitchValue("service-sandbox-type");
-    // This callback has no cancellation return value. Never return to the
-    // launcher on a rejected role or if the private supervisor went away.
-    // The independent Job owner collects evidence and reaps the full tree.
-    bool allowed = qa::AllowedChild(type.ToString(), service.ToString(), sandbox.ToString());
-    for (const auto* forbidden : {"no-sandbox", "disable-gpu-sandbox", "single-process",
-                                  "in-process-gpu", "disable-web-security", "remote-debugging-port",
-                                  "remote-debugging-pipe", "allow-sandbox-debugging"}) {
-      if (args->HasSwitch(forbidden)) allowed = false;
+    const bool safe = SafeChildFlags(args);
+    if (safe && tao_browser::DenyOptionalMetrics(network_, args)) {
+      if (!control_.Send("denied metrics")) std::_Exit(86);
+      return;
     }
+    const bool allowed = safe && qa::AllowedChild(type.ToString(), service.ToString(), sandbox.ToString());
     if (allowed && service == "network.mojom.NetworkService" && !network_.BeginLaunch()) {
       control_.Send("launch network");
       std::_Exit(85);

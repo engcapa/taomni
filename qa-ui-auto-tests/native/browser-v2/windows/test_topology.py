@@ -126,7 +126,12 @@ class HostTests(unittest.TestCase):
             env = private_environment(run, "opaque")
             self.assertEqual(env["TAOMNI_CEF_QA_RUN_ID"], "e" * 16)
             self.assertEqual(env["TAOMNI_CEF_QA_PIPE"], "opaque")
-            self.assertTrue(Path(env["LOCALAPPDATA"]).is_relative_to(run))
+            for key in ("LOCALAPPDATA", "APPDATA", "USERPROFILE", "SystemDrive", "ProgramData",
+                        "ALLUSERSPROFILE", "TEMP", "TMP"):
+                path = Path(env[key])
+                self.assertTrue(path.is_relative_to(run) and path.is_dir())
+            self.assertEqual(Path(env["SystemDrive"]) / "ProgramData", Path(env["ProgramData"]))
+            self.assertEqual(env["ALLUSERSPROFILE"], env["ProgramData"])
             self.assertNotIn("PYTHONPATH", env)
             self.assertNotIn("HTTP_PROXY", env)
 

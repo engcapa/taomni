@@ -258,7 +258,7 @@ def source_files(project: Path):
     # Keep the source map flat for older readers. Reject a collision instead
     # of allowing a shared header to hide a change to a Windows source.
     files = [*project.iterdir(), *(project.parent / "surface").glob("qa_*.h"),
-             *(project.parents[3] / "src-tauri/plugins/tao-browser/native").glob("windows_network.h"),
+             *(project.parents[3] / "src-tauri/plugins/tao-browser/native").glob("windows_*.h"),
              *(project.parent / "surface").glob("command_test.cc"),
              *(project.parent / "surface").glob("bridge*.py")]
     require(len({p.name.casefold() for p in files}) == len(files), "ambiguous shared source")

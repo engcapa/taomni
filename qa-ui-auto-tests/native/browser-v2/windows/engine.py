@@ -26,7 +26,7 @@ from probe_modes import INSTALL_MODES, ISOLATED, MODES, NETWORK_CHECKS, OFFSCREE
 from network_stability import REPLIES, check_mode, observe_service
 from network_directory import prepare_directory, check_directory
 from offscreen_frames import receive
-from startup_policy import check_comparison, observe_comparison
+from startup_policy import check_comparison, observe_comparison, private_environment
 from source_evidence import SourceEvidence
 from installation_copy import authorize_installation_copy, check_permissions, public_files
 from loader_install import observes_install_permission
@@ -35,22 +35,6 @@ from runtime_tree import check_tree, inventory, verify_for_launch
 from network_sandbox import authorize_runtime, network_sid, observed_access, profile_observation, seed_profile
 from sandbox_access import token_evidence
 from win_process import Job, LocalPipe, close
-
-
-def private_environment(cwd: Path, nonce: str) -> dict:
-    require(re.fullmatch(r"run-[0-9a-f]{16}", cwd.name) and cwd.resolve() == cwd,
-            "a separate QA data directory is required")
-    system = os.environ["SystemRoot"]
-    env = {
-        "SystemRoot": system, "WINDIR": system, "PATH": str(Path(system) / "System32"),
-        "TAOMNI_CEF_QA_PIPE": nonce, "TAOMNI_CEF_QA_RUN_ID": cwd.name[4:],
-    }
-    for name, relative in (("LOCALAPPDATA", "local"), ("APPDATA", "roaming"), ("USERPROFILE", "user"),
-                           ("TEMP", "temp"), ("TMP", "temp")):
-        path = cwd / relative
-        path.mkdir(exist_ok=True)
-        env[name] = str(path)
-    return env
 
 
 def observe_members(job: Job, runtime: Path, browser_pid: int | None = None,
@@ -225,6 +209,12 @@ def exercise(job: Job, pipe: LocalPipe, runtime: Path, output: Path, mode: str,
                 record["clientError"] = failure
                 mark(line)
                 raise ValueError(f"CEF {line} during {phase}")
+            if network_check and line == "denied metrics":
+                require(mode != "registered-network" and expected in seen and line not in seen,
+                        "unexpected metrics denial")
+                mark(line)
+                seen.add(line)
+                continue
             if service_only and line == "service-ready":
                 require(phase == "starting" and "profile-ready" in seen, "unexpected service readiness")
                 mark(line)

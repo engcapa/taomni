@@ -1,6 +1,7 @@
 #include "engine.h"
 #include "child_policy.h"
 #ifdef _WIN32
+#include "windows_launch.h"
 #include "windows_readiness.h"
 #endif
 #include "include/cef_task.h"
@@ -83,8 +84,8 @@ class Engine final : public CefApp, public CefBrowserProcessHandler, public CefT
     if (!network_.Configure(CEF_API_VERSION, enabled,
                             args->GetSwitchValue("disable-features").ToString())) std::_Exit(74);
     args->AppendSwitchWithValue("enable-features", enabled);
-    if (network_.DeferBestEffort()) {
-      args->AppendSwitch("disable-best-effort-tasks");
+    if (network_.Standard()) {
+      args->AppendSwitch("disable-direct-composition");
       args->AppendSwitch("disable-gpu-early-init");
     }
     args->AppendSwitch("disable-extensions");
@@ -117,6 +118,9 @@ class Engine final : public CefApp, public CefBrowserProcessHandler, public CefT
 
   void OnBeforeChildProcessLaunch(CefRefPtr<CefCommandLine> args) override {
     if (!SafeFlags(args)) std::_Exit(75);
+#ifdef _WIN32
+    if (DenyOptionalMetrics(network_, args)) return;
+#endif
     const auto type = args->GetSwitchValue("type");
     const auto service = args->GetSwitchValue("utility-sub-type");
     const auto sandbox = args->GetSwitchValue("service-sandbox-type");

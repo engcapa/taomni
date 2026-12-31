@@ -25,7 +25,7 @@ from package_qa import (
     make_package, verify_installed_bytes,
 )
 from runtime_tree import copy_runtime, inventory
-from probe_modes import ISOLATED_WINDOW, NETWORK_CHECKS, OSR
+from probe_modes import ISOLATED_WINDOW, NETWORK_CHECKS, OSR, SDK_CONTAINER
 from source_evidence import SOURCE_TYPES, compare_sources
 
 
@@ -112,7 +112,7 @@ def installation_comparison(package, runtime: Path, entries: dict) -> dict:
             "capability": "lpacChromeInstallFiles", "readerRx": readers}
 
 
-def observe(package, output: Path, sources, *, installation_rx: bool, mode: str) -> None:
+def observe(package, output: Path, sources, *, installation_rx: bool, mode: str) -> Path:
     from engine import (
         authorize_runtime, check_history, copy_logs, engine_receipt, observed_access,
         profile_observation, run_control, seed_profile,
@@ -185,10 +185,42 @@ def observe(package, output: Path, sources, *, installation_rx: bool, mode: str)
         check_tree(runtime, entries)
         verify_installed_bytes(package)
         record.update({"phase": "sdk-blank-only", "passed": True})
+    return runtime
+
+
+def observe_serial(package, output: Path, sources) -> None:
+    """One installation, three cold launches. Destroy each RX copy before the next."""
+    base = package.directory.parents[1] / "runtime"
+    sids = set()
+    for index in range(1, 4):
+        folder = output / f"cold-{index:02}"
+        folder.mkdir()
+        require(not base.exists() or not any(base.iterdir()), "previous runtime still present")
+        sources.recheck()
+        runtime = observe(package, folder, sources, installation_rx=True, mode=SDK_CONTAINER)
+        record = json.loads((folder / "sdk-observation/engine.json").read_text("utf-8"))
+        sid = record["expectedNetworkSid"]
+        require(record["passed"] is True and record["archiveSha256"] == package.digest
+                and record["appContainerLifecycle"]["restored"] is True
+                and record["installationCopyIntact"] is True and not record["remainingAfterCleanup"]
+                and sid and sid not in sids, "previous cold start incomplete or reused a container")
+        sids.add(sid)
+        require(runtime.parent == base and base.is_relative_to(package.root)
+                and runtime.resolve(strict=True) == runtime
+                and runtime.name.startswith(PACKAGE_VERSION + "-" + package.digest[:16] + "-")
+                and list(base.iterdir()) == [runtime], "unexpected SDK runtime location")
+        check_tree(runtime, inventory(package))
+        shutil.rmtree(runtime)
+        require(not os.path.lexists(runtime), "previous runtime still present")
+    sources.recheck()
 
 
 def run(cache: Path, version: str, *, installation_rx: bool = False,
-        mode: str = "deny", approved_empty_dirs: bool = False) -> None:
+        mode: str = "deny", approved_empty_dirs: bool = False,
+        serial_rx: bool = False) -> None:
+    require(not serial_rx or (not installation_rx and mode == SDK_CONTAINER),
+            "serial approval is only for three independent AppContainer window checks")
+    installation_rx = installation_rx or serial_rx
     require(not installation_rx or version == VERSION, "installation comparison requires CEF 158")
     require(mode in {"deny", "registered-deny", *NETWORK_CHECKS, ISOLATED_WINDOW, OSR}, "unsupported SDK control")
     require(mode == "deny" or installation_rx, "comparison requires a single approved installation copy")
@@ -215,7 +247,10 @@ def run(cache: Path, version: str, *, installation_rx: bool = False,
                 cleanup["removed"] = True
 
             with guarded_cleanup("SDK observation and uninstall", uninstall):
-                observe(package, output, sources, installation_rx=installation_rx, mode=mode)
+                if serial_rx:
+                    observe_serial(package, output, sources)
+                else:
+                    observe(package, output, sources, installation_rx=installation_rx, mode=mode)
     finally:
         cleanup["cleaned"] = root is not None and not os.path.lexists(root)
         (output / "cleanup.json").write_text(json.dumps(cleanup, indent=2), "utf-8")
@@ -225,6 +260,8 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("cache", type=Path)
     parser.add_argument("--cef", choices=["158", "156"], required=True)
+    parser.add_argument("--approved-serial-installation-rx", action="store_true",
+                        help="Requires explicit approval for three successive disposable CEF 158 copies")
     parser.add_argument("--approved-single-copy-installation-rx", action="store_true",
                         help="Requires separate operator approval for one disposable CEF 158 copy")
     parser.add_argument("--comparison", choices=["deny", "registered-deny", *sorted(NETWORK_CHECKS), ISOLATED_WINDOW, OSR],
@@ -234,4 +271,4 @@ if __name__ == "__main__":
     args = parser.parse_args()
     run(args.cache.resolve(strict=True), VERSION if args.cef == "158" else COMPARISON,
         installation_rx=args.approved_single_copy_installation_rx, mode=args.comparison,
-        approved_empty_dirs=args.approved_empty_startup_rx)
+        approved_empty_dirs=args.approved_empty_startup_rx, serial_rx=args.approved_serial_installation_rx)

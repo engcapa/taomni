@@ -53,11 +53,13 @@ class WindowsNetworkPolicy {
     return true;
   }
 
-  // Chromium 158 unconditionally queues a kNoSandbox ProcessorMetrics
-  // utility at BEST_EFFORT on Windows. Hold those tasks for this opt-in
-  // candidate. The child filter must still refuse any such launch.
-  bool DeferBestEffort() const {
+  bool Standard() const {
     return requested_ == WindowsNetworkSandbox::StandardAppContainer;
+  }
+
+  bool TryRejectMetrics(std::string_view type, std::string_view service, std::string_view sandbox) {
+    return Standard() && type == "utility" && service == "chrome.mojom.ProcessorMetrics" &&
+           sandbox == "none" && !metrics_rejected_.exchange(true);
   }
 
   bool BeginLaunch() { return !launched_.exchange(true); }
@@ -66,6 +68,7 @@ class WindowsNetworkPolicy {
  private:
   const WindowsNetworkSandbox requested_;
   std::atomic<bool> launched_{false};
+  std::atomic<bool> metrics_rejected_{false};
 };
 
 }  // namespace tao_browser

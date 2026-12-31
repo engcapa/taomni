@@ -41,7 +41,7 @@
 
 [微软文档](https://learn.microsoft.com/en-us/windows/win32/secauthz/implementing-an-appcontainer) 说明了标准容器与 LPAC 的权限差异。本机候选要求网络进程的完整性 RID 不高于 4096，专属容器 SID、安装能力和实际资源访问探测全部匹配。标准容器可以读取向所有应用包开放的资源。签名 OSR 的 TC-BV2-WIN-001 继续要求 LPAC。SDK 诊断不在签名运行模式列表内。
 
-[Windows 启动逻辑](https://github.com/chromium/chromium/blob/5ff9b21a37fbc784561076fb23670ae4694bb605/chrome/browser/chrome_browser_main_win.cc#L807-L813) 会安排一项 BEST_EFFORT 处理器指标采集。该服务[声明 kNoSandbox](https://github.com/chromium/chromium/blob/5ff9b21a37fbc784561076fb23670ae4694bb605/chrome/services/util_win/public/mojom/util_win.mojom#L222-L230)，仍须拦截。标准候选使用 [disable-best-effort-tasks](https://github.com/chromium/chromium/blob/5ff9b21a37fbc784561076fb23670ae4694bb605/content/public/common/content_switches.cc#L102-L103) 将这类任务推迟到关闭阶段。它也会影响其他低优先级工作。后续需核验长时资源占用、持久化、清理与关闭行为。
+[Windows 启动逻辑](https://github.com/chromium/chromium/blob/5ff9b21a37fbc784561076fb23670ae4694bb605/chrome/browser/chrome_browser_main_win.cc#L807-L813) 会安排一项 BEST_EFFORT 处理器指标采集。该服务[声明 kNoSandbox](https://github.com/chromium/chromium/blob/5ff9b21a37fbc784561076fb23670ae4694bb605/chrome/services/util_win/public/mojom/util_win.mojom#L222-L230)，仍须拦截。第 9 次实测仍收到启动请求，因此移除了延后全部低优先级任务的开关。CEF 的启动前回调没有取消返回值。标准容器候选仅对首次、类型及沙箱值均精确匹配的指标请求，把启动目标设为当前已校验普通可执行文件下不可能存在的子路径，并读回核对。任意不匹配、第二次请求和任何实际创建的指标进程都使验证失败。该办法仍需针对后续 Chromium 版本复审。
 
 ## 本机记录
 
@@ -72,4 +72,18 @@
 
 Windows 本机对两版 SDK 分别完成候选引擎链接与 4 项 CTest，含超时和取消、命令、资料路径与子进程策略。CEF 158 的引擎链接检查库 SHA-256 为 `55fdde406957e8c6bc6b00c4c8c203d3b9013da5315f0d6efc4d7f8476fade7c`。CEF 156 的对应摘要为 `f658880ef2e37acdb5bcc16d0164eb460ad4962c51b0e74568fa6721f54cb7b2`。该版本继续拒绝标准容器候选。
 
-当前有一次约 7 秒的独立服务成功样本。还需在创建窗口后复现和定位 GPU 退出，验证多次冷启动、长时运行、签名 OSR 与 LPAC。Windows 10 没有实测。G-CEF-01 维持 BLOCKED，正式插件和联网继续关闭。
+## Windows 带窗口冷启动复测
+
+固定 Windows 11 build 26300、AMD Radeon(TM) Graphics 32.0.21045.35002 和 CEF 158。第 10 次只收集异常模块、相对地址与快速失败参数。GPU 进程在 AMD 的 amdihk64.dll 2,00,00,1788 偏移 0x15510 触发 0xC0000409，参数 5 对应 Windows SDK 的 FAST_FAIL_INVALID_ARG。[微软文档](https://learn.microsoft.com/en-us/cpp/intrinsics/fastfail)说明应按第一个异常参数解释快速失败。尚未确定 AMD 模块内部的具体无效参数。另一款同机 Chromium 159 浏览器的 GPU 进程也加载该版本的 AMD 模块，单看模块存在无法判断是否会崩溃。
+
+第 11 次关闭 [DirectComposition](https://github.com/chromium/chromium/blob/5ff9b21a37fbc784561076fb23670ae4694bb605/ui/gl/direct_composition_support.cc#L712)，窗口与 5 次应答完成。QA 精简环境缺少 SystemDrive，Windows 缓存写入程序旁字面名为 %SystemDrive% 的目录，安装完整性拒绝验收。第 12 次将 SystemDrive 与 ProgramData 指向本次私有资料目录，恢复默认合成。安装检查通过，GPU 在窗口创建后仍以 0xC0000409 退出。两项问题需分别处理。
+
+第 13 组仅在标准容器候选关闭 DirectComposition。保留 ANGLE、D3D11、GPU 沙箱和禁止软件光栅回退的设置。使用一次性 Core 安装 `9020fbc61fdd4bf92ea45f12b0d3329b4b62a42186ac50e73876269e875ff11f`，每次独立复制、重新检查 237 个运行文件、新建容器与资料目录，上一份删除后再运行下一份。使用 `--comparison network-appcontainer --approved-serial-installation-rx` 需要相应批次的独立授权。单份选项不能启动批次。
+
+| 冷启动 | 网络 PID | 应答 | 正常退出毫秒 | engine.json SHA-256 |
+| --- | --- | --- | --- | --- |
+| 1 | 48328 | 5 | 6563 | `d0e7a1e429a2b32c2e680649d1eb2a616a923e59c92e2f0e77ebe9c9856c98aa` |
+| 2 | 29172 | 5 | 6593 | `ec113bd8f92009ec7909a1b0c3aac8557cfe3f74743fbde38b668d61bf87b36f` |
+| 3 | 46920 | 5 | 6594 | `d865ceb8d9ff3e869a641407704868c7269a3f47df10a7b6ff94fe681610438c` |
+
+共 18 个进程均以 0 退出，没有服务或 GPU 重启。各轮拒绝一次无需沙箱的指标服务请求，未创建该进程。容器已恢复，Core 已卸载，临时目录已删除。仅在这台机器上观察到该配置改善冷启动。三次短时运行无法证明彻底消除了间歇性故障。数字地址应答未访问网页。Windows 10 没有实测。G-CEF-01 维持 BLOCKED，正式插件和联网继续关闭。
