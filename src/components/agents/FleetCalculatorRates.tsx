@@ -23,6 +23,7 @@ interface Pending {
 }
 type Notice = "ratesFailed" | "ratesExpired" | "ratesChanged" | "ratesUnknown" | "ratesTimeout" | "ratesDiscarded";
 const allowed = (s: ReturnType<typeof fleet.getState>) => s.connected && !s.loading
+  && s.page === "feed" && !s.newRunOpen && !s.settingsOpen
   && s.windowLabel === "main" && s.capabilities.includes("plugin.calculatorRates");
 const unlocked = (s: ReturnType<typeof vault.getState>) =>
   s.state === "unlocked" && !s.transitionPending && !s.requiresUnlock;
@@ -30,7 +31,7 @@ const unlocked = (s: ReturnType<typeof vault.getState>) =>
 function current(owner: Owner) {
   const state = fleet.getState();
   const auth = vault.getState();
-  return allowed(state) && unlocked(auth) && state.generation === owner.generation
+  return !document.hidden && allowed(state) && unlocked(auth) && state.generation === owner.generation
     && state.subscriptionId === owner.subscriptionId && auth.securityEpoch === owner.epoch;
 }
 
@@ -55,6 +56,7 @@ function LocalRates(owner: Owner) {
   const [result, setResult] = useState<RatesSummary | null>();
   const [notice, setNotice] = useState<Notice>();
   const pending = useRef<Pending | null>(null);
+  const expanded = useRef(false);
   const focus = useRef<HTMLButtonElement>(null);
   const moveFocus = useRef(false);
   const verifyButton = useRef<HTMLButtonElement>(null);
@@ -84,13 +86,23 @@ function LocalRates(owner: Owner) {
     // replacement events batched into one React render.
     const check = () => {
       if (!current({ generation: owner.generation, subscriptionId: owner.subscriptionId, epoch: owner.epoch })) {
+        expanded.current = false;
         discard();
+        moveFocus.current = false;
         setOpen(false);
       }
     };
     const offFleet = fleet.subscribe(check);
     const offVault = vault.subscribe(check);
-    return () => { offFleet(); offVault(); detach(); };
+    document.addEventListener("visibilitychange", check);
+    check();
+    return () => {
+      offFleet();
+      offVault();
+      document.removeEventListener("visibilitychange", check);
+      expanded.current = false;
+      detach();
+    };
   }, [detach, discard, owner.generation, owner.subscriptionId, owner.epoch]);
 
   useEffect(() => {
@@ -139,7 +151,7 @@ function LocalRates(owner: Owner) {
   }
 
   async function verify() {
-    if (pending.current || !current(owner) || !tracking || !open) return;
+    if (pending.current || !current(owner) || !tracking || !open || !expanded.current) return;
     let op: RatesOperation;
     try { op = newRatesOperation(owner.subscriptionId); } catch { setNotice("ratesFailed"); return; }
     const ticket: Pending = { op, phase: "verify" };
@@ -207,10 +219,21 @@ function LocalRates(owner: Owner) {
   const version = calculatorBinding.version;
   return (
     <section aria-label={t("orchestration.ratesTitle")} data-testid="fleet-rate-cache"
+      onKeyDown={(event) => {
+        if (event.key !== "Escape" || event.defaultPrevented || event.repeat || event.nativeEvent.isComposing
+          || event.nativeEvent.keyCode === 229 || event.ctrlKey || event.altKey || event.metaKey || event.shiftKey
+          || !event.currentTarget.contains(document.activeElement) || pending.current?.phase !== "review"
+          || !usable(pending.current)) return;
+        event.preventDefault();
+        event.stopPropagation();
+        void cancel();
+      }}
       className="max-h-[36vh] min-w-0 shrink-0 overflow-y-auto border-b border-[var(--taomni-card-border)] px-4 py-1 text-xs">
       <Button data-testid="fleet-rate-toggle" ref={focus} aria-expanded={open} aria-controls={details}
         variant="ghost" onClick={() => {
+          if (!current(owner) || expanded.current !== open) return;
           discard();
+          expanded.current = !open;
           moveFocus.current = !open;
           setOpen(!open);
           if (open) focus.current?.focus();

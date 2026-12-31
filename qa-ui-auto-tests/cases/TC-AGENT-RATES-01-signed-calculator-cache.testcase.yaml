@@ -629,8 +629,8 @@ verification:
   - check: Review the inline disclosure and keyboard order in both languages
     method: manual
     reason: Check both themes, 10 and 18 px font-size endpoints, a narrow feed, wrapping of the command, tab order, Enter,
-      Space, focus after cancellation and delayed completion. Check IME composition in adjacent inputs and confirm that no
-      new shortcut, menu route or dialog was added.
+      Space and focus after withdrawal or delayed completion. Only a focused unmodified Escape during review cancels it.
+      Verify that IME, repeated Escape and shortcuts in other controls do not withdraw it or close another surface.
   native:
   - check: Read one real synthetic cache with the signed package
     method: automated
@@ -642,7 +642,9 @@ verification:
     reason: On matching Linux, macOS and Windows release packages use only com.taomni.app.qa with disposable data. Verify
       signature, supported host name and protocol, real IPC, absence of rate downloads and no Worker access. Change the package,
       disable or restart the host between review and confirmation. Lock Vault, close the original window or replace its subscription
-      during a delayed read. Verify no stale output or reusable permission survives. Capture separate OS input and WebView
+      during a delayed read. Hide and show the window during verification, approval and reading and after delivery.
+      Switch tabs, open Settings or start a new run and return immediately. Require another explicit review. Reject late
+      output and verify no second read, stale summary or reusable permission survives. Capture separate OS input and WebView
       evidence. A verified-read audit row alone cannot prove delivery.
 ui_standard:
 - UI-A11Y-01

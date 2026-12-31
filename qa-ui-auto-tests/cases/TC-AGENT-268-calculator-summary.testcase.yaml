@@ -277,6 +277,31 @@ steps:
 - assert_not_visible: '[data-testid="fleet-rate-scope"]'
 - assert_not_visible: '[data-testid="fleet-rate-result"]'
 - assert_no_runtime_errors: null
+- press:
+    selector: '[data-testid="fleet-rate-toggle"]'
+    key: Enter
+- assert_focus_on: '[data-testid="fleet-rate-verify"]'
+- press:
+    selector: '[data-testid="fleet-rate-verify"]'
+    key: Space
+- wait_for: '[data-testid="fleet-rate-review"]'
+- assert_focus_on: '[data-testid="fleet-rate-cancel"]'
+- press:
+    selector: '[data-testid="fleet-rate-cancel"]'
+    key: Escape
+- assert_attribute:
+    selector: '[data-testid="fleet-rate-notice"]'
+    name: data-outcome
+    equals: ratesDiscarded
+- assert_focus_on: '[data-testid="fleet-rate-verify"]'
+- assert_not_visible: '[data-testid="fleet-rate-review"]'
+- assert_not_visible: '[data-testid="fleet-rate-result"]'
+- click: '[data-testid="fleet-rate-toggle"]'
+- assert_attribute:
+    selector: '[data-testid="fleet-rate-toggle"]'
+    name: aria-expanded
+    equals: 'false'
+- assert_no_runtime_errors: null
 verification:
   review: reviewed
   requirements:
@@ -642,12 +667,52 @@ verification:
     - 120
     - 121
     - 122
+  - id: R5
+    requirement: Withdraw a fresh review once with focused Escape before approving a host read.
+    ui_standard:
+    - UI-FOC-02
+    - UI-KEY-01
+    - UI-KEY-06
+    actions:
+    - 123
+    - 125
+    - 128
+    - 133
+    checkpoints:
+    - step: 124
+      expectation: Reopening focuses verification.
+    - step: 126
+      expectation: A fresh review precedes any cache access.
+    - step: 127
+      expectation: Cancellation owns focus.
+    - step: 129
+      expectation: Escape receives the withdrawal acknowledgement.
+    - step: 130
+      expectation: Verification owns focus after withdrawal.
+    - step: 131
+      expectation: The previous approval is unavailable.
+    - step: 132
+      expectation: No summary was requested.
+    - step: 134
+      expectation: The disclosure closes again.
+    - step: 135
+      expectation: No runtime errors occurred.
+    results:
+    - 124
+    - 126
+    - 127
+    - 129
+    - 130
+    - 131
+    - 132
+    - 134
+    - 135
   visual:
   - check: Review the inline disclosure and keyboard order in both languages
     method: manual
     reason: Check both themes, 10 and 18 px font-size endpoints, a narrow feed, wrapping of the command, tab order, Enter,
-      Space, focus after cancellation and delayed completion. Check IME composition in adjacent inputs and confirm that no
-      new shortcut, menu route or dialog was added.
+      Space and focus after withdrawal or delayed completion. Only a focused unmodified Escape during review cancels it.
+      Verify that IME, repeated Escape and shortcuts in other controls do not withdraw it or close another surface.
   native:
   - check: Exercise actual package and file access in TC-AGENT-RATES-01
     method: external
@@ -657,7 +722,9 @@ verification:
     reason: On matching Linux, macOS and Windows release packages use only com.taomni.app.qa with disposable data. Verify
       signature, supported host name and protocol, real IPC, absence of rate downloads and no Worker access. Change the package,
       disable or restart the host between review and confirmation. Lock Vault, close the original window or replace its subscription
-      during a delayed read. Verify no stale output or reusable permission survives. Capture separate OS input and WebView
+      during a delayed read. Hide and show the window during verification, approval and reading and after delivery.
+      Switch tabs, open Settings or start a new run and return immediately. Require another explicit review. Reject late
+      output and verify no second read, stale summary or reusable permission survives. Capture separate OS input and WebView
       evidence. A verified-read audit row alone cannot prove delivery.
 ui_standard:
 - UI-A11Y-01
@@ -673,3 +740,5 @@ ui_standard:
 - UI-FBK-03
 - UI-FOC-02
 - UI-I18N-01
+- UI-KEY-01
+- UI-KEY-06

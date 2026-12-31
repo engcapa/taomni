@@ -233,6 +233,80 @@ it("discards on close or tab navigation and never lends approval to a secondary 
   absent("cache");
 });
 
+function hideAndReturn() {
+  const hidden = vi.spyOn(document, "hidden", "get").mockReturnValue(true);
+  document.dispatchEvent(new Event("visibilitychange"));
+  hidden.mockReturnValue(false);
+  document.dispatchEvent(new Event("visibilitychange"));
+}
+
+it.each(["hidden", "tab", "settings", "new-run"])(
+  "revokes a pending read on a same-turn %s change and requires a new review", async (reason) => {
+    await open();
+    await verify();
+    const confirm = item("confirm");
+    await act(async () => {
+      if (reason === "hidden") hideAndReturn();
+      if (reason === "tab") { fleet.setState({ page: "usage" }); fleet.setState({ page: "feed" }); }
+      if (reason === "settings") { fleet.setState({ settingsOpen: true }); fleet.setState({ settingsOpen: false }); }
+      if (reason === "new-run") { fleet.setState({ newRunOpen: true }); fleet.setState({ newRunOpen: false }); }
+      confirm.click();
+    });
+    expect(phases()).toEqual(["review", "cancel"]);
+    expect(operations()[1].operationId).toBe(operations()[0].operationId);
+    expect(item("toggle")).toHaveAttribute("aria-expanded", "false");
+    absent("review");
+    absent("result");
+    click("toggle");
+    await verify();
+    expect(operations()[2].operationId).not.toBe(operations()[0].operationId);
+  },
+);
+
+it("discards both pending and completed summaries on hide and never automatically reads again", async () => {
+  await open();
+  await verify();
+  const release = defer("confirm");
+  click("confirm");
+  act(hideAndReturn);
+  await release();
+  absent("result");
+  expect(phases()).toEqual(["review", "confirm", "cancel"]);
+  click("toggle");
+  await verify();
+  click("confirm");
+  await find("result");
+  act(hideAndReturn);
+  absent("result");
+  expect(item("toggle")).toHaveAttribute("aria-expanded", "false");
+  expect(phases()).toEqual(["review", "confirm", "cancel", "review", "confirm"]);
+});
+
+it("cannot start another package verification with a stale button during a hide and return", async () => {
+  await open();
+  const verifyButton = item("verify");
+  await act(async () => { hideAndReturn(); verifyButton.click(); });
+  expect(phases()).toEqual([]);
+  absent("review");
+  expect(item("toggle")).toHaveAttribute("aria-expanded", "false");
+});
+
+it("handles only a focused unmodified Escape outside IME for a pending confirmation", async () => {
+  await open();
+  await verify();
+  const button = item("cancel");
+  for (const options of [{ isComposing: true }, { keyCode: 229 }, { ctrlKey: true }, { metaKey: true },
+    { shiftKey: true }, { altKey: true }, { repeat: true }]) {
+    expect(fireEvent.keyDown(button, { key: "Escape", ...options })).toBe(true);
+  }
+  expect(phases()).toEqual(["review"]);
+  expect(fireEvent.keyDown(button, { key: "Escape" })).toBe(false);
+  expect(await find("notice")).toHaveAttribute("data-outcome", "ratesDiscarded");
+  expect(item("verify")).toHaveFocus();
+  absent("result");
+  expect(phases()).toEqual(["review", "cancel"]);
+});
+
 it("does not render on older snapshots or with an uninitialized or locked Vault", () => {
   fleet.setState({ connected: true, windowLabel: "main", generation: "current",
     subscriptionId: "sub-" + "a".repeat(32), capabilities: ["run.tools"] });
