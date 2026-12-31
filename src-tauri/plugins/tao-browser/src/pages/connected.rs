@@ -86,13 +86,13 @@ impl Engine {
         Ok(())
     }
 
-    fn reap(mut self) -> io::Result<()> {
+    fn reap(mut self, expect_shutdown: bool) -> io::Result<()> {
         let mut driver = self.driver.take().ok_or_else(refused)?;
         driver.revoke();
         self.lease.terminate_and_wait()?;
         // Even a revoked protocol must join both workers after confirmed exit.
-        let _ = driver.join_after_exit();
-        Ok(())
+        let joined = driver.join_after_exit();
+        if expect_shutdown { joined } else { Ok(()) }
     }
 }
 
@@ -144,7 +144,8 @@ impl Connection {
                 }
             }
         }
-        if !context.current() || !platform.current(owner.generation) || !live() {
+        if !context.admits(owner, page.ephemeral) || !platform.current(owner.generation) || !live()
+        {
             return Err(refused());
         }
         if let Some(engine) = guard.as_mut() {
@@ -161,7 +162,10 @@ impl Connection {
                 .and_then(|()| engine.driver()?.open(owner.clone(), Instant::now()))
                 .is_err()
             {
-                if guard.take().is_none_or(|engine| engine.reap().is_err()) {
+                if guard
+                    .take()
+                    .is_none_or(|engine| engine.reap(false).is_err())
+                {
                     context.quarantine();
                 }
                 return Err(refused());
@@ -241,7 +245,7 @@ impl Connection {
     /// The original process can exit immediately after writing Q. Drain
     /// only that terminal response from the already-bound pipe. No page
     /// traffic, re-pair, heartbeat dispatch or new reservation is possible.
-    pub(super) fn shutdown_received(&self) -> io::Result<bool> {
+    pub(super) fn shutdown_received(&mut self) -> io::Result<bool> {
         let mut guard = self.pool.lock();
         let engine = guard.as_mut().ok_or_else(refused)?;
         if self.detached
@@ -255,7 +259,18 @@ impl Connection {
         {
             return Err(refused());
         }
-        engine.driver()?.drain_shutdown(Instant::now())
+        if !engine.driver()?.drain_shutdown(Instant::now())? {
+            return Ok(false);
+        }
+        // Keep the pool locked through exit verification and quarantine. A
+        // racing open must never reuse the root between Q and the verdict.
+        let engine = guard.take().ok_or_else(refused)?;
+        self.detached = true;
+        if let Err(error) = engine.reap(true) {
+            self.context.quarantine();
+            return Err(error);
+        }
+        Ok(true)
     }
 
     /// Returns true only for the final tab, whose socket must wait for Q.
@@ -290,7 +305,7 @@ impl Drop for Connection {
                 .get(&self.owner.surface)
                 .is_some_and(|slot| slot.owner == self.owner)
         }) && let Some(engine) = guard.take()
-            && engine.reap().is_err()
+            && engine.reap(false).is_err()
         {
             self.context.quarantine();
         }

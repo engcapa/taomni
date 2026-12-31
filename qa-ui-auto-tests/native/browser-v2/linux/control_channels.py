@@ -84,12 +84,22 @@ def pair(controller: socket.socket, entry: socket.socket) -> dict[str, str]:
 
 
 def descriptors(entry: Path):
-    with os.scandir(entry / "fd") as directory:
-        names = [item.name for item in islice(directory, MAX_HANDLES + 1)]
-    if not 1 <= len(names) <= MAX_HANDLES or not all(item.isdecimal() for item in names):
-        raise ValueError("invalid-descriptor-count")
-    for name in names:
-        yield name, os.readlink(entry / "fd" / name)
+    # Hold this process's exact fd directory and issue readlinkat while
+    # walking it. Do not collect names and resolve them later via a PID.
+    # Any disappeared descriptor still aborts the entire observation.
+    root = os.open(entry / "fd", os.O_RDONLY | os.O_DIRECTORY | os.O_CLOEXEC | os.O_NOFOLLOW)
+    try:
+        handles = []
+        with os.scandir(root) as directory:
+            for item in islice(directory, MAX_HANDLES + 1):
+                if not item.name.isdecimal() or len(handles) == MAX_HANDLES:
+                    raise ValueError("invalid-descriptor-count")
+                handles.append((item.name, os.readlink(item.name, dir_fd=root)))
+        if not handles:
+            raise ValueError("invalid-descriptor-count")
+    finally:
+        os.close(root)
+    yield from handles
 
 
 def second_pair(host: Path, client: Path, primary: dict[str, str]) -> dict[str, str]:
