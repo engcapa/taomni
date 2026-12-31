@@ -38,6 +38,9 @@ def check_routes(record, events):
     verify_routes(record["origins"], relay)
     require(record.get("blockedDestinations") == [], "unexpected proxy destinations")
     if relay:
+        require(type(record.get("relayAnswers")) is int
+                and record["relayAnswers"] == record["origins"].count("proxy-challenge"),
+                "missing native challenge response")
         require(record["tls"]["restored"] is True
                 and re.fullmatch("[0-9A-F]{64}", record["tls"]["certificateSha256"]),
                 "unconfirmed HTTPS restoration")

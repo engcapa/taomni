@@ -8,7 +8,7 @@ description: >-
   no unsolicited proxy requests from engine startup through shutdown, trust
   restoration and uninstall. Require a compact canonical GPU directory without
   8.3 alias selection and verified retirement of both execution trees.
-  Require a 407 challenge, authenticated proxy requests, a proxy-only
+  Match each 407 to a native CEF auth callback. Require authenticated proxy requests, a proxy-only
   WebSocket hostname and page verification of disabled RTC constructors.
   In the direct run use 20 pages in one session, measure process memory,
   and compare 200 alternating pointer and keyboard updates against CEF pixels.

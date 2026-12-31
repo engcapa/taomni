@@ -36,11 +36,14 @@ class ProtocolScope(unittest.TestCase):
         events = [bootstrap(VERSION), "check network", "check gpu", "navigation failed",
                   "navigation failed", "closed", "shutdown", "normal-exit"]
         data = dict(mode=ENGINE_RELAY, cef=VERSION, tls=dict(restored=True, certificateSha256="A" * 64),
-                    origins=authenticated_route())
+                    origins=authenticated_route(), relayAnswers=1)
         for change in ({}, {"blockedDestinations": ["CONNECT-search-443"]}):
             with self.assertRaisesRegex(ValueError, "unexpected proxy destinations"):
                 check_routes({**data, **change}, events)
         check_routes({**data, "blockedDestinations": []}, events)
+        for answers in (None, True, 0, 2):
+            with self.assertRaisesRegex(ValueError, "missing native challenge"):
+                check_routes({**data, "blockedDestinations": [], "relayAnswers": answers}, events)
 
     def test_separate_scope_and_authorization_per_installation(self):
         for mode in (ENGINE_DIRECT, ENGINE_RELAY):

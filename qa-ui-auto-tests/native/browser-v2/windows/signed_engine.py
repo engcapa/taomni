@@ -240,6 +240,13 @@ class EngineControl:
                 else:
                     pipe.acknowledge(b"G")
                 self.phase = "handshake"
+            elif line.startswith("relay answers "):
+                require(self.relay and "closed" in seen and "shutdown" not in seen and
+                        "relayAnswers" not in record and line[-1:] in "12345" and
+                        line == "relay answers " + line[-1], "invalid relay answer count")
+                record["relayAnswers"] = int(line[-1])
+                seen.add(line)
+                return
             elif line.startswith("tab closed "):
                 require(self.phase in {"closing", "acknowledged"} and self.tabs is not None,
                         "unexpected tab shutdown")
@@ -284,6 +291,9 @@ class EngineControl:
                 verify_routes(record["origins"], self.relay)
                 if self.tabs:
                     verify_tabs(self.tabs.report)
+                if self.relay:
+                    require(record.get("relayAnswers") == record["origins"].count("proxy-challenge"),
+                            "wrong relay answer count")
                 record["events"].append({"event": "normal-exit", "ms": check()})
                 return
             time.sleep(0.003)

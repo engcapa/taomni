@@ -37,11 +37,13 @@ class Admission final {
     return Current() && graphics_.load() && reply && relay_.Challenge(
         true, host, port, realm, scheme, [&](std::string_view user, std::string_view password) {
           if (!Current()) return false;
+          if (answers_.fetch_add(1) >= 5) return false;
           reply->Continue(CefString(std::string(user)), CefString(std::string(password)));
           return true;
         });
   }
 
+  unsigned Answers() const { return answers_.load(); }
   bool Current() const { return control_.Connected() && !failed_.load(); }
 
   bool Check(bool graphics) {
@@ -75,6 +77,7 @@ class Admission final {
   Control& control_;
   const uint16_t port_;
   tao_browser::WindowsRelay relay_;
+  mutable std::atomic<unsigned> answers_{0};
   std::atomic<bool> network_{false}, graphics_{false}, failed_{false};
 };
 
@@ -150,6 +153,8 @@ inline int RunSignedEngine(const CefMainArgs& args, void* sandbox, Control& cont
   };
   const int status = RunEngine(args, sandbox, std::move(lease));
   if (status != 0) return status;
+  if (relay && (!admission.Answers() || !control.Send("relay answers " +
+      std::to_string(admission.Answers())))) return 98;
   return control.Send("shutdown") ? 0 : 97;
 }
 }  // namespace qa

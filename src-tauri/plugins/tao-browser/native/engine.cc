@@ -95,6 +95,9 @@ class Engine final : public CefApp, public CefBrowserProcessHandler, public CefT
       // page. Do not defer GPU launch until after a session is admitted.
       if (args->HasSwitch("enable-quic") || args->HasSwitch("force-webrtc-ip-handling-policy") ||
           args->HasSwitch("host-resolver-rules")) std::_Exit(74);
+      // CEF 158 otherwise routes WebContents challenges to Chrome's login
+      // dialog. OSR only answers the bound native relay, never a site login.
+      args->AppendSwitch("disable-chrome-login-prompt");
       args->AppendSwitch("disable-quic");
       args->AppendSwitchWithValue("force-webrtc-ip-handling-policy", "disable_non_proxied_udp");
       // For a fixed HTTP relay, DNS belongs to the upstream. Only the
