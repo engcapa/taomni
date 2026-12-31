@@ -17,11 +17,13 @@ class SdkBlankTests(unittest.TestCase):
                          "install-profile", "install-osr", "install-workbench"):
                 with self.assertRaises(ValueError):
                     run(Path(), candidate.VERSION, mode=mode)
-            for mode in ("install-profile", "install-osr", "install-workbench", "host-window"):
+            for mode in ("install-profile", "install-osr", "install-workbench", "host-window", "network-ac-osr"):
                 with self.assertRaises(ValueError):
                     run(Path(), candidate.VERSION, mode=mode, installation_rx=True)
             with self.assertRaises(ValueError):
                 run(Path(), candidate.VERSION, mode="deny", installation_rx=True, approved_empty_dirs=True)
+            with self.assertRaisesRegex(ValueError, "two empty startup directories"):
+                run(Path(), candidate.VERSION, mode="network-ac-osr", serial_rx=True)
             build.assert_not_called()
 
     def test_serial_approval_cannot_enable_other_modes_or_reuse_single_copy_consent(self):

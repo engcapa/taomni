@@ -14,7 +14,9 @@ from PIL import Image
 from candidate import COMPARISON, VERSION, WINDOWS_SDK, bootstrap, distribution, notices
 from lifecycle_trace import review_success
 from offscreen_frames import FRAMES, pixels, replay
-from probe_modes import AC_OSR, AC_WORKBENCH, OSR, ISOLATED_WINDOW, WORKBENCH, validate_modes
+from probe_modes import (
+    AC12_OSR, AC12_WORKBENCH, AC_OSR, AC_WORKBENCH, ISOLATED_WINDOW, OSR, WORKBENCH, validate_modes,
+)
 import review_offscreen
 from startup_policy import NETWORK, observe_comparison, reviewed_switches
 import test_review_lifecycle as archive
@@ -68,6 +70,15 @@ class OffscreenChecks(unittest.TestCase):
             })
         record["events"].insert(13, {"event": "denied metrics", "ms": 12.5})
         self.assertEqual(review_success(record), [])
+        layered = deepcopy(record)
+        layered.update(mode=AC12_OSR)
+        self.assertIn("processes", review_success(layered))
+        for phase in ("blank", "release", "fixture", "input"):
+            layered[phase][2].update(angle="d3d11on12", graphicsModules=[
+                "d3d11.dll", "dxgi.dll", "d3d11on12.dll", "d3d12.dll",
+            ])
+        self.assertEqual(review_success(layered), [])
+        self.assertIn("processes", review_success({**layered, "mode": AC_OSR}))
         for changes in ({"mode": OSR}, {"cef": COMPARISON}, {"purpose": "sdk-blank-only"}):
             self.assertTrue(review_success({**record, **changes}))
         for bad in ({"lpac": True}, {"integrityRid": 8192}, {"installCapability": False},
@@ -112,7 +123,7 @@ class OffscreenChecks(unittest.TestCase):
                 if other != version:
                     with self.assertRaises(ValueError):
                         distribution({"cef": other, "distributionSha256": pin.digest})
-        for mode in (ISOLATED_WINDOW, OSR, WORKBENCH, AC_OSR, AC_WORKBENCH):
+        for mode in (ISOLATED_WINDOW, OSR, WORKBENCH, AC_OSR, AC_WORKBENCH, AC12_OSR, AC12_WORKBENCH):
             validate_modes([mode])
             for extra in ("install-window", mode, "window", "host-deny"):
                 with self.assertRaises(ValueError):
@@ -167,6 +178,29 @@ class OffscreenChecks(unittest.TestCase):
         for args in ([], flags[:1], flags + ["--disable-gpu"], flags + ["--use-angle=swiftshader"]):
             with self.assertRaises(ValueError):
                 observe_comparison(process, args, gpu, cwd, OSR)
+
+    def test_layered_d3d_needs_both_libraries_and_rejects_warp_and_direct_mode(self):
+        process = MagicMock()
+        flags = ["--use-gl=angle", "--use-angle=d3d11on12"]
+        modules = ["d3d11.dll", "dxgi.dll", "d3d11on12.dll", "d3d12.dll"]
+
+        def observe(names, mode):
+            process.memory_maps.return_value = [MagicMock(path=name) for name in names]
+            member = {"role": "gpu-process"}
+            observe_comparison(process, flags, member, Path("private"), mode)
+            return member
+
+        for mode in (AC12_OSR, AC12_WORKBENCH):
+            self.assertEqual(observe(modules, mode)["graphicsModules"], modules)
+            for missing in modules:
+                with self.subTest(missing=missing), self.assertRaises(ValueError):
+                    observe([name for name in modules if name != missing], mode)
+            for extra in ("d3d10warp.dll", "d3d12warp.dll", "vk_swiftshader.dll"):
+                with self.subTest(extra=extra), self.assertRaises(ValueError):
+                    observe([*modules, extra], mode)
+        for direct in (OSR, WORKBENCH, AC_OSR, AC_WORKBENCH):
+            with self.subTest(direct=direct), self.assertRaises(ValueError):
+                observe(modules, direct)
 
     def test_replay_checks_real_pixels_even_with_a_matching_digest(self):
         with tempfile.TemporaryDirectory() as tmp:

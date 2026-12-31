@@ -50,3 +50,10 @@ Intel 的[首次复测](https://github.com/engcapa/taomni/actions/runs/529189487
 ## Windows 本机
 
 [原始 SDK 对照](windows-sdk-blank.md)记录本轮各临时副本及清理情况。Windows QA Release 第二次构建后，TC-BV2-008、TC-BV2-009 和 TC-BV2-LINK-001 均通过，运行目录为 `bv2-session-native/run-20261231-145632-087984500`，summary.json 摘要为 `f81928bf7f09759d501f19eca1f285ab7fe0f8321f753c2e9fa95063d65f06fe`，runner_receipt.json 摘要为 `934b4a8ad86f70fa2a587196bb8d156ab540535d41f63ed19d95d55cce8ef292`。该组验证的是 Core 拒绝路径和现有工作台行为。
+
+## 合并 macOS 修复后的回归
+
+- [macOS 连续退出](https://github.com/engcapa/taomni/actions/runs/52930065997) 对应 `02de015c3`。Intel CPU 组 3 次退出耗时分别为 129、161、156 毫秒，Apple Silicon ANGLE 组为 434、100、140 毫秒。6 次均在清理前返回 0，未强制终止，进程组清空，运行树及代码签名复核通过。这解决了这些运行模式中原先的退出码 2。
+- [合并后构建](https://github.com/engcapa/taomni/actions/runs/52933310761) 对应 `bb55fa251`。已分别下载并核对 Linux x64、macOS ARM64 和 Intel 的构建回执、固定 SDK、可执行清单、引擎链接和源码版本。三组通过。Windows 在本机同样完成了 158、156 的链接，各通过 4 项 CTest。
+- [同提交空白页](https://github.com/engcapa/taomni/actions/runs/52933682215) 有两项通过和两项失败。Linux CPU 和 macOS ARM64 ANGLE 均完成 800 × 500 白帧、三次心跳和退出。Linux 在 13 个进程中仍有一处命令行观测缺失，zygote 和服务沙箱仍有阻塞。Linux ANGLE 缺少 render 节点，macOS Intel ANGLE 也未拿到首帧。两者在启动阶段均出现重复子进程，清理后退出码 -9，进程组已回收。首次回执缺少被拒绝的第二次启动角色，无法据此判定是哪一类进程重启。
+- [保留重复角色后复测](https://github.com/engcapa/taomni/actions/runs/52935529828) 对应 `1f6aa466d`。Linux x64 和 macOS Intel 的 ANGLE 组均记录到第二次 `launch gpu`，网络服务各启动一次。两组均拒绝继续，回收进程组，运行树未变。Linux 未发现 render 节点。Linux CPU 与 ARM64 ANGLE 两组再次验证 400000 个不透明白色像素、三次应答、正常关闭和退出码 0。macOS 两组的事后代码签名均有效。这一轮工作流整体失败，未开放文档。

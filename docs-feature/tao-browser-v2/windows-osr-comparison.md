@@ -49,3 +49,19 @@ python "$windows/candidate.py" $cache --cef 156 --compile-only
 固定版本 [Chromium 网络沙箱配置](https://github.com/chromium/chromium/blob/5ff9b21a37fbc784561076fb23670ae4694bb605/sandbox/policy/win/sandbox_win.cc#L427-L436) 没有授予 lpacCom。[微软对 LPAC 的说明](https://learn.microsoft.com/en-us/windows/win32/secauthz/implementing-an-appcontainer)指出 LPAC 使用 COM 需要相应能力。结合[网络服务启动实测](windows-network-startup.md)，STA 初始化被拒绝与这项差异一致。尚无受支持的原版 SDK 在相同策略下通过全部验证。
 
 标准容器仍独立运行网络服务，但可访问向所有应用包开放的资源，扩大了可读范围。安装能力、指定目录权限和低完整性无法消除这个差异。保留 LPAC 作为发布要求。标准容器仅供显式选择的关闭状态候选，禁止启动失败后切换。上线前必须取得严格模式的签名验收，或单独批准安全策略变更并补齐文件、网络和身份隔离的实机回归。
+
+## 2026-12-31 首轮签名和空白帧对照
+
+`bb55fa251` 的 `install-ac-osr` 使用 CEF 158 和独立的当前用户 QA 信任。安装包摘要为 `420b5589af5f277fb9c59e9a7b3ff82df2cbe8a4ebdf0aaa466c0611c91cf84b`。初始无平台信任、WinVerifyTrust 生效及恢复后再次拒绝均通过。GPU 进程 40752 以 0xC0000409 退出，500 毫秒时监管器拒绝重复启动。未取得空白帧，没有放行 HTML 或输入。Job 清理后无进程，容器和信任恢复，Core 卸载并删除临时目录。离线复核保留 FAILED，engine.json 摘要为 `84ff5781984c3f42e130dad687c8a4e00d5522f2f6c8ad194c840ba4ed018d86`。
+
+`sdk_blank.py --comparison network-ac-osr` 与签名模式分离。仍然需要单份或连续三份运行文件权限授权，以及 `--approved-empty-startup-rx` 的两个空目录授权。它只允许 800 × 500 白色 BGRA 帧、同一服务的五次本地数字地址应答和有序退出。当前版本的六次现场清点都要检查标准容器、私有启动目录、ANGLE D3D11On12 参数和图形模块。禁止发送导航、输入或工作台命令。即使通过也不能用于两个签名 OSR 用例。
+
+原始 SDK 对照同样复现 0xC0000409。推迟 GPU 预热、补充系统程序目录环境变量均未解决。另一次诊断将离屏浏览器的创建推迟 500 毫秒，375 毫秒启动 GPU，422 毫秒确认配置，531 毫秒已出现第二次 GPU 启动。当时没有浏览器视图或 renderer。窗口创建和平台签名均非必要触发条件。
+
+### 图形路径和平台差异
+
+本机 Chrome 使用 Chromium 159，本次 CEF 为 Chromium 158。二者的 GPU 进程都曾加载相同版本的 amdihk64.dll。在 CEF 的直接 D3D11 诊断中，匹配二进制的符号把调用栈定位在 [GpuInitLegacy](https://github.com/chromium/chromium/blob/5ff9b21a37fbc784561076fb23670ae4694bb605/gpu/ipc/service/gpu_init.cc#L579) 和 [ANGLE 创建设备](https://github.com/google/angle/blob/5325970247c108762b103c803fda46d81ce23c67/src/libANGLE/renderer/d3d/d3d11/Renderer11.cpp#L962-L973)。D3D11CreateDevice 经 d3d11.dll 和 amdxx64.dll 进入 amdihk64.dll，在偏移 0x15510 以 0xC0000409、参数 5 快速失败。尚不清楚具体哪个参数无效。未在此处发现工作台 UI、网页脚本或输入事件参与调用。
+
+标准容器新增独立对照 `install-ac12-osr`、`install-ac12-workbench`。只允许 158，按各自名称绑定 READY 和签名。使用 [Chromium 的 d3d11on12 选项](https://github.com/chromium/chromium/blob/5ff9b21a37fbc784561076fb23670ae4694bb605/ui/gl/init/gl_display_initializer.cc#L96-L97)，在 [D3D12 上执行 D3D11](https://learn.microsoft.com/en-us/windows/win32/direct3d12/direct3d-11-on-12)。每次核对实际 GPU 参数和 d3d11.dll、dxgi.dll、d3d11on12.dll、d3d12.dll，拒绝 WARP 和 SwiftShader。模块只能佐证路径，不能单独证明某块硬件实际执行。原有两个 WIN 用例仍要求直接 D3D11，失败不自动切换路径。
+
+[Windows 离屏绘制](https://github.com/chromiumembedded/cef/blob/89004482e7003e635a6178275ac8c294c1512103/include/internal/cef_win.h#L105-L119)默认允许透明。测试明确请求不透明白色，等收到并写出实际白帧后才安排网络检查。第 19 次在 531 毫秒再次观察到第二次 GPU 启动。第 20 次带诊断观察器，1562 毫秒收到合格白帧，网络 PID 48796 连续应答五次，7640 毫秒完成退出，六个进程均返回 0。已恢复容器和临时安装，engine.json 的 SHA-256 为 `0ced4f339227747fe079bde061e4b07e5ac307686112cfb773fbb5b4f9f15429`。观察器会改变时序，本次不计入冷启动验收。

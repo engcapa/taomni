@@ -101,9 +101,11 @@ class Client final : public CefApp,
          const std::wstring& root, qa::Surface surface)
       : control_(control), cache_(cache),
         startup_(qa::IsolatedStartup(surface) ? root + L"\\network-startup" : L""),
+        d3d11_on_12_(qa::D3D11On12Surface(surface)),
         service_only_(surface == qa::Surface::ServiceCheck),
         network_check_(service_only_ || surface == qa::Surface::NetworkCheck ||
-                       surface == qa::Surface::AppContainerCheck),
+                       surface == qa::Surface::AppContainerCheck ||
+                       surface == qa::Surface::AppContainerOsrCheck),
         network_(qa::StandardSurface(surface)
                      ? tao_browser::WindowsNetworkSandbox::StandardAppContainer
                      : tao_browser::WindowsNetworkSandbox::LowPrivilege) {
@@ -138,13 +140,16 @@ class Client final : public CefApp,
       args->AppendSwitchWithValue("enable-features", features);
       if (offscreen_ || network_check_) {
         args->AppendSwitchWithValue("use-gl", "angle");
-        args->AppendSwitchWithValue("use-angle", "d3d11");
+        args->AppendSwitchWithValue("use-angle", d3d11_on_12_ ? "d3d11on12" : "d3d11");
+        if (d3d11_on_12_) args->AppendSwitch("disable-d3d11-warp");
         args->AppendSwitch("disable-software-rasterizer");
       }
       args->AppendSwitch("disable-background-networking");
       args->AppendSwitch("disable-component-update");
       if (network_.Standard()) args->AppendSwitch("disable-direct-composition");
-      if (service_only_) args->AppendSwitch("disable-gpu-early-init");
+      if (service_only_ || (network_.Standard() && offscreen_)) {
+        args->AppendSwitch("disable-gpu-early-init");
+      }
       args->AppendSwitch("disable-extensions");
       args->AppendSwitch("disable-component-extensions-with-background-pages");
       args->AppendSwitch("disable-default-apps");
@@ -237,6 +242,9 @@ class Client final : public CefApp,
     window.runtime_style = CEF_RUNTIME_STYLE_ALLOY;
     window.bounds = CefRect(80, 80, 800, 500);
     CefBrowserSettings settings;
+    // SetAsWindowless enables transparent painting by default. The
+    // supervisor requires an actual opaque blank frame before any release.
+    if (offscreen_) settings.background_color = CefColorSetARGB(255, 255, 255, 255);
     if (!CefBrowserHost::CreateBrowser(window, this, "about:blank", settings,
                                        nullptr, nullptr)) {
       control_.Send("create-error");
@@ -288,7 +296,7 @@ class Client final : public CefApp,
       const auto url = frame->GetURL().ToString();
       if (url == "about:blank") {
         blank_ = control_.Send("blank");
-        next_check_ = GetTickCount64() + 1000;
+        if (!offscreen_) next_check_ = GetTickCount64() + 1000;
       } else if (url == fixture_ && released_) {
         loaded_ = control_.Send("loaded");
       }
@@ -348,7 +356,10 @@ class Client final : public CefApp,
         if (!control_.Send("service-ready")) return Close(false);
         next_check_ = now + 1000;
       }
-      if ((service_only_ || blank_) && !resolving_ && now >= next_check_) {
+      if (offscreen_ && blank_ && !next_check_ && offscreen_->BlankPainted()) {
+        next_check_ = now + 1000;
+      }
+      if ((service_only_ || blank_) && next_check_ && !resolving_ && now >= next_check_) {
         if (replies_ == 5) {
           Close(control_.Send("network-complete"));
           return;
@@ -423,6 +434,7 @@ class Client final : public CefApp,
   qa::Control& control_;
   const std::wstring cache_;
   const std::wstring startup_;
+  const bool d3d11_on_12_;
   const bool service_only_;
   const bool network_check_;
   tao_browser::WindowsNetworkPolicy network_;

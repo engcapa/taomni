@@ -9,7 +9,7 @@ from unittest.mock import MagicMock, patch
 from candidate import VERSION
 from engine_protocol import BOOTSTRAP, check_history, check_sandbox
 from network_stability import check_complete, observe_service
-from probe_modes import SDK_CONTAINER, SDK_NETWORK, SDK_SERVICE, validate_modes
+from probe_modes import SDK_CONTAINER, SDK_NETWORK, SDK_OSR, SDK_SERVICE, validate_modes
 from service_labels import NETWORK
 
 if sys.platform == "win32":
@@ -35,7 +35,7 @@ def control():
 
 class NetworkPolicyTests(unittest.TestCase):
     def test_no_signed_entry_point(self):
-        for mode in (SDK_NETWORK, SDK_CONTAINER, SDK_SERVICE):
+        for mode in (SDK_NETWORK, SDK_CONTAINER, SDK_SERVICE, SDK_OSR):
             with self.assertRaisesRegex(ValueError, "invalid modes"):
                 validate_modes([mode])
 
@@ -86,13 +86,24 @@ class NetworkPolicyTests(unittest.TestCase):
 
 @unittest.skipUnless(sys.platform == "win32", "Windows job supervisor")
 class NetworkCheckTests(unittest.TestCase):
-    def drive(self, *, changes=None, replies=None, fail_at=None, service=False):
+    def drive(self, *, changes=None, replies=None, fail_at=None, service=False, offscreen=False):
         self.record = {**control(), **(changes or {})}
         self.pipe = MagicMock()
         job = MagicMock(pid=300)
         initial = [BOOTSTRAP, "launch gpu", "launch network", "profile-ready", "window 350",
                    "launch renderer", "blank"]
         close = ["network-complete", "closed"]
+        if offscreen:
+            self.record.update(mode=SDK_OSR, startupDirectoryIntact=True)
+            gpu, network = self.record["jobTimeline"]["processes"][1::2]
+            gpu.update(angle="d3d11on12", graphicsModules=[
+                "d3d11.dll", "dxgi.dll", "d3d11on12.dll", "d3d12.dll",
+            ])
+            network.update(isolatedStartup=True, lpac=False, packageAccess={
+                "allApplications": True, "restrictedApplications": True, "lpac": False,
+            })
+            initial = [BOOTSTRAP, "launch gpu", "launch network", "profile-ready",
+                       "offscreen", "launch renderer", "frame blank", "blank"]
         if service:
             self.record["mode"] = SDK_SERVICE
             self.record["jobTimeline"]["processes"] = [snapshot()[0], snapshot()[-1]]
@@ -116,7 +127,12 @@ class NetworkCheckTests(unittest.TestCase):
         if fail_at is not None:
             scans[fail_at][-1]["lpac"] = False
         clock = SimpleNamespace(monotonic=lambda: self.now, sleep=lambda _: None)
+        def paint(cwd, output, record, name):
+            self.assertEqual(name, "blank")
+            record["offscreenFrames"] = {name: "a" * 64}
+
         with patch("engine.time", clock), patch("engine.window_receipt", return_value={}), \
+                patch("engine.check_directory"), patch("engine.receive", side_effect=paint), \
                 patch("engine.loaded_libraries", return_value=[]), \
                 patch("engine.observe_members", side_effect=scans):
             exercise(job, self.pipe, Path("runtime"), Path("output"), self.record["mode"], self.record, 0.0)
@@ -155,6 +171,18 @@ class NetworkCheckTests(unittest.TestCase):
         for index in range(6):
             with self.assertRaisesRegex(ValueError, "low-privilege"):
                 self.drive(fail_at=index)
+            self.pipe.command.assert_not_called()
+
+    def test_offscreen_diagnostic_cannot_release_a_document(self):
+        self.drive(offscreen=True)
+        self.assertEqual(self.record["networkPids"], [303] * 6)
+        for field in ({"offscreenFrames": {}}, {"offscreenFrames": {"blank": "x", "page": "y"}},
+                      {"startupDirectoryIntact": False}):
+            with self.assertRaises(ValueError):
+                check_complete({**self.record, **field})
+        for event in ("frame page", "loaded", "script-ready", "launch gpu"):
+            with self.subTest(event=event), self.assertRaises(ValueError):
+                self.drive(offscreen=True, replies=[[event]])
             self.pipe.command.assert_not_called()
 
     def test_abnormal_or_unobserved_exit_and_collapsed_timing_fail(self):

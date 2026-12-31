@@ -6,19 +6,27 @@ INSTALL_WINDOW = "install-window"
 SDK_NETWORK = "registered-network"
 SDK_CONTAINER = "network-appcontainer"
 SDK_SERVICE = "network-service-only"
-NETWORK_CHECKS = frozenset({SDK_NETWORK, SDK_CONTAINER, SDK_SERVICE})
+SDK_OSR = "network-ac-osr"
+NETWORK_CHECKS = frozenset({SDK_NETWORK, SDK_CONTAINER, SDK_SERVICE, SDK_OSR})
 ISOLATED_WINDOW = "install-profile"
 OSR = "install-osr"
 WORKBENCH = "install-workbench"
 AC_OSR = "install-ac-osr"
 AC_WORKBENCH = "install-ac-workbench"
-STANDARD_SIGNED = frozenset({AC_OSR, AC_WORKBENCH})
-WORKBENCH_MODES = frozenset({WORKBENCH, AC_WORKBENCH})
+AC12_OSR = "install-ac12-osr"
+AC12_WORKBENCH = "install-ac12-workbench"
+D3D11_ON_12 = frozenset({SDK_OSR, AC12_OSR, AC12_WORKBENCH})
+STANDARD_SIGNED = frozenset({AC_OSR, AC_WORKBENCH, AC12_OSR, AC12_WORKBENCH})
+WORKBENCH_MODES = frozenset({WORKBENCH, AC_WORKBENCH, AC12_WORKBENCH})
 OFFSCREEN = frozenset({OSR, WORKBENCH, *STANDARD_SIGNED})
 ISOLATED = frozenset({ISOLATED_WINDOW, *OFFSCREEN})
 INSTALL_MODES = {INSTALL_WINDOW, *ISOLATED}
+BLANK_STARTUP = frozenset({ISOLATED_WINDOW, OSR, SDK_OSR})
+STARTUP_DIRECTORY = ISOLATED | {SDK_OSR}
+OFFSCREEN_RENDERING = OFFSCREEN | {SDK_OSR}
 MODES = ("window", "stop", "deny", "host-window", "host-stop", "host-deny", "host-crash",
-         "registered-deny", INSTALL_WINDOW, ISOLATED_WINDOW, OSR, WORKBENCH, AC_OSR, AC_WORKBENCH)
+         "registered-deny", INSTALL_WINDOW, ISOLATED_WINDOW, OSR, WORKBENCH, AC_OSR, AC_WORKBENCH,
+         AC12_OSR, AC12_WORKBENCH)
 
 
 def validate_modes(modes: list[str]) -> None:

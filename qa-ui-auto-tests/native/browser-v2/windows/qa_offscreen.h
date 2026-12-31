@@ -14,22 +14,30 @@ namespace qa {
 // Only the browser process reads this single-use supervisor selector. No paths,
 // URLs, child switches or user data are accepted from the environment.
 enum class Surface {
-  Window, NetworkCheck, AppContainerCheck, ServiceCheck, IsolatedWindow,
-  Offscreen, Workbench, StandardOffscreen, StandardWorkbench, Invalid
+  Window, NetworkCheck, AppContainerCheck, AppContainerOsrCheck, ServiceCheck, IsolatedWindow,
+  Offscreen, Workbench, StandardOffscreen, StandardWorkbench,
+  D3D11On12Offscreen, D3D11On12Workbench, Invalid
 };
 
+constexpr bool D3D11On12Surface(Surface surface) {
+  return surface == Surface::AppContainerOsrCheck || surface == Surface::D3D11On12Offscreen ||
+         surface == Surface::D3D11On12Workbench;
+}
+
 constexpr bool WorkbenchSurface(Surface surface) {
-  return surface == Surface::Workbench || surface == Surface::StandardWorkbench;
+  return surface == Surface::Workbench || surface == Surface::StandardWorkbench ||
+         surface == Surface::D3D11On12Workbench;
 }
 
 constexpr bool OffscreenSurface(Surface surface) {
-  return WorkbenchSurface(surface) || surface == Surface::Offscreen ||
-         surface == Surface::StandardOffscreen;
+  return WorkbenchSurface(surface) || D3D11On12Surface(surface) ||
+         surface == Surface::Offscreen || surface == Surface::StandardOffscreen;
 }
 
 constexpr bool StandardSurface(Surface surface) {
   return surface == Surface::ServiceCheck || surface == Surface::AppContainerCheck ||
-         surface == Surface::StandardOffscreen || surface == Surface::StandardWorkbench;
+         D3D11On12Surface(surface) || surface == Surface::StandardOffscreen ||
+         surface == Surface::StandardWorkbench;
 }
 
 constexpr bool IsolatedStartup(Surface surface) {
@@ -50,12 +58,15 @@ inline Surface ReadSurface() {
   const std::wstring_view mode(value, count);
   if (mode == L"registered-network") return Surface::NetworkCheck;
   if (mode == L"network-appcontainer") return Surface::AppContainerCheck;
+  if (mode == L"network-ac-osr") return Surface::AppContainerOsrCheck;
   if (mode == L"network-service-only") return Surface::ServiceCheck;
   if (mode == L"install-profile") return Surface::IsolatedWindow;
   if (mode == L"install-osr") return Surface::Offscreen;
   if (mode == L"install-workbench") return Surface::Workbench;
   if (mode == L"install-ac-osr") return Surface::StandardOffscreen;
   if (mode == L"install-ac-workbench") return Surface::StandardWorkbench;
+  if (mode == L"install-ac12-osr") return Surface::D3D11On12Offscreen;
+  if (mode == L"install-ac12-workbench") return Surface::D3D11On12Workbench;
   return Surface::Invalid;
 }
 
@@ -146,6 +157,8 @@ class Offscreen final : public CefRenderHandler {
       }
     }
   }
+
+  bool BlankPainted() const { return blank_painted_ && stage_ == Stage::Blank; }
 
   bool BeginDocument() {
     if (stage_ != Stage::Blank || !blank_painted_) return false;

@@ -23,8 +23,8 @@ from job_timeline import (
 from topology import Topology, host_receipt
 from service_labels import UNKNOWN_LAUNCHES
 from probe_modes import (
-    INSTALL_MODES, ISOLATED, MODES, NETWORK_CHECKS, OFFSCREEN, SDK_CONTAINER, SDK_SERVICE,
-    STANDARD_SIGNED, WORKBENCH_MODES,
+    INSTALL_MODES, ISOLATED, MODES, NETWORK_CHECKS, OFFSCREEN_RENDERING, SDK_CONTAINER,
+    SDK_OSR, SDK_SERVICE, STANDARD_SIGNED, STARTUP_DIRECTORY, WORKBENCH_MODES,
 )
 from network_stability import REPLIES, check_mode, observe_service
 from network_directory import prepare_directory, check_directory
@@ -64,7 +64,7 @@ def observe_members(job: Job, runtime: Path, browser_pid: int | None = None,
             args = process.cmdline()
             require(bool(args), "missing observed command")
             classification = reviewed_switches(args[1:])
-            if mode in ISOLATED:
+            if mode in STARTUP_DIRECTORY:
                 require(cwd is not None, "missing startup directory")
                 observe_comparison(process, args[1:], classification, cwd, mode)
             parent = process.ppid()
@@ -151,7 +151,7 @@ def check_time(started: float, record: dict, *, heartbeat: float | None = None,
 
 def exercise(job: Job, pipe: LocalPipe, runtime: Path, output: Path, mode: str,
              record: dict, started: float, cwd: Path | None = None, bridge=None) -> None:
-    offscreen = mode in OFFSCREEN
+    offscreen = mode in OFFSCREEN_RENDERING
     events = record["events"]
     topology = Topology(job, runtime, record, mode.startswith("host-"))
     action = mode.removeprefix("host-")
@@ -170,7 +170,7 @@ def exercise(job: Job, pipe: LocalPipe, runtime: Path, output: Path, mode: str,
     ping_at = 0.0
 
     def census(name):
-        if mode in ISOLATED:
+        if mode in STARTUP_DIRECTORY:
             check_directory(cwd, runtime)
             members = observe_members(job, runtime, topology.browser_pid, mode=mode, cwd=cwd)
         else:
@@ -216,7 +216,7 @@ def exercise(job: Job, pipe: LocalPipe, runtime: Path, output: Path, mode: str,
                 mark(line)
                 raise ValueError(f"CEF {line} during {phase}")
             if line == "denied metrics":
-                require(mode in {SDK_CONTAINER, SDK_SERVICE, *STANDARD_SIGNED}
+                require(mode in {SDK_CONTAINER, SDK_OSR, SDK_SERVICE, *STANDARD_SIGNED}
                         and expected in seen and "shutdown" not in seen and line not in seen,
                         "unexpected metrics denial")
                 mark(line)

@@ -25,7 +25,7 @@ from package_qa import (
     make_package, verify_installed_bytes,
 )
 from runtime_tree import copy_runtime, inventory
-from probe_modes import ISOLATED_WINDOW, NETWORK_CHECKS, OSR, SDK_CONTAINER
+from probe_modes import BLANK_STARTUP, NETWORK_CHECKS, SDK_CONTAINER, SDK_OSR
 from source_evidence import SOURCE_TYPES, compare_sources
 
 
@@ -144,7 +144,7 @@ def observe(package, output: Path, sources, *, installation_rx: bool, mode: str)
             access = record["networkCodeAccess"] = observed_access(runtime, sid)
             require(all(all(entry.values()) for entry in access.values()), "missing network code RX")
         seed_profile(cwd)
-        if mode in {ISOLATED_WINDOW, OSR}:
+        if mode in BLANK_STARTUP:
             from network_directory import check_directory, prepare_directory
             prepare_directory(cwd, runtime)
         check_tree(runtime, entries)
@@ -152,7 +152,7 @@ def observe(package, output: Path, sources, *, installation_rx: bool, mode: str)
         def collect():
             copy_logs(cwd, runtime, evidence, package.root)
             record["networkProfile"] = profile_observation(cwd, runtime)
-            if mode in {ISOLATED_WINDOW, OSR}:
+            if mode in BLANK_STARTUP:
                 check_directory(cwd, runtime)
                 record["startupDirectoryIntact"] = True
             if installation_rx:
@@ -188,7 +188,7 @@ def observe(package, output: Path, sources, *, installation_rx: bool, mode: str)
     return runtime
 
 
-def observe_serial(package, output: Path, sources) -> None:
+def observe_serial(package, output: Path, sources, mode: str) -> None:
     """One installation, three cold launches. Destroy each RX copy before the next."""
     base = package.directory.parents[1] / "runtime"
     sids = set()
@@ -197,7 +197,7 @@ def observe_serial(package, output: Path, sources) -> None:
         folder.mkdir()
         require(not base.exists() or not any(base.iterdir()), "previous runtime still present")
         sources.recheck()
-        runtime = observe(package, folder, sources, installation_rx=True, mode=SDK_CONTAINER)
+        runtime = observe(package, folder, sources, installation_rx=True, mode=mode)
         record = json.loads((folder / "sdk-observation/engine.json").read_text("utf-8"))
         sid = record["expectedNetworkSid"]
         require(record["passed"] is True and record["archiveSha256"] == package.digest
@@ -218,13 +218,13 @@ def observe_serial(package, output: Path, sources) -> None:
 def run(cache: Path, version: str, *, installation_rx: bool = False,
         mode: str = "deny", approved_empty_dirs: bool = False,
         serial_rx: bool = False) -> None:
-    require(not serial_rx or (not installation_rx and mode == SDK_CONTAINER),
-            "serial approval is only for three independent AppContainer window checks")
+    require(not serial_rx or (not installation_rx and mode in {SDK_CONTAINER, SDK_OSR}),
+            "serial approval is only for three independent AppContainer checks")
     installation_rx = installation_rx or serial_rx
     require(not installation_rx or version == VERSION, "installation comparison requires CEF 158")
-    require(mode in {"deny", "registered-deny", *NETWORK_CHECKS, ISOLATED_WINDOW, OSR}, "unsupported SDK control")
+    require(mode in {"deny", "registered-deny", *NETWORK_CHECKS, *BLANK_STARTUP}, "unsupported SDK control")
     require(mode == "deny" or installation_rx, "comparison requires a single approved installation copy")
-    require((mode in {ISOLATED_WINDOW, OSR}) == approved_empty_dirs,
+    require((mode in BLANK_STARTUP) == approved_empty_dirs,
             "separate approval required for the two empty startup directories")
     WORK.mkdir(exist_ok=True, parents=True)
     require(WORK.resolve() == WORK, "linked QA root")
@@ -248,7 +248,7 @@ def run(cache: Path, version: str, *, installation_rx: bool = False,
 
             with guarded_cleanup("SDK observation and uninstall", uninstall):
                 if serial_rx:
-                    observe_serial(package, output, sources)
+                    observe_serial(package, output, sources, mode)
                 else:
                     observe(package, output, sources, installation_rx=installation_rx, mode=mode)
     finally:
@@ -264,7 +264,7 @@ if __name__ == "__main__":
                         help="Requires explicit approval for three successive disposable CEF 158 copies")
     parser.add_argument("--approved-single-copy-installation-rx", action="store_true",
                         help="Requires separate operator approval for one disposable CEF 158 copy")
-    parser.add_argument("--comparison", choices=["deny", "registered-deny", *sorted(NETWORK_CHECKS), ISOLATED_WINDOW, OSR],
+    parser.add_argument("--comparison", choices=["deny", "registered-deny", *sorted(NETWORK_CHECKS | BLANK_STARTUP)],
                         default="deny", help="Always stops before fixture release")
     parser.add_argument("--approved-empty-startup-rx", action="store_true",
                         help="Requires separate approval for per-run SID RX on two empty directories")
