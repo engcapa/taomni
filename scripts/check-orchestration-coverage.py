@@ -7,6 +7,7 @@ from functools import lru_cache
 from pathlib import Path
 import re
 import sys
+from typing import NamedTuple
 
 DOC = "docs-feature/taomni-agent-platform"
 ORCH = "src-tauri/src/orchestration"
@@ -27,7 +28,7 @@ ROOTS = {
 SPLITS = {"07": "abc", "09": "ab", "14": "ab", "17": "abc", "19": "ab",
           "20": "abcd", "21": "abc", "22": "abcd", "24": "abc"}
 PRESET = re.compile(
-    r'\(\s*"([^"]+)",\s*"[^"]+",\s*"(tier\d)",\s*"([^"]+)",'
+    r'\(\s*"([^"]+)",\s*"([^"]+)",\s*"(tier\d)",\s*"([^"]+)",'
     r'\s*CapabilityLevel::(\w+),?\s*\)'
 )
 SYMBOL = re.compile(r'([UH]?)`([A-Z])/([\w./-]+)#([\w.-]+)`')
@@ -42,16 +43,25 @@ def numbered(rows, prefix):
     return [row.split("|")[1].strip().removeprefix(prefix) for row in rows]
 
 
+class Preset(NamedTuple):
+    key: str
+    name: str
+    tier: str
+    transport: str
+    support: str
+    boundary: str
+
+
 def agent_catalog(source):
     catalog = source.split("pub fn agent_catalog()", 1)[1].split("let extended:", 1)
     entries = []
-    for key, tier, transport, support in PRESET.findall(catalog[0]):
+    for key, name, tier, transport, support in PRESET.findall(catalog[0]):
         boundary = "local_inspection" if transport == "builtin" else (
             "managed_prerequisites" if support == "Supported" else "not_dispatchable"
         )
-        entries.append((key, tier, transport, support.lower(), boundary))
-    for key in re.findall(r'\("([\w-]+)",\s*"[^"]+"\)', catalog[1].split("];", 1)[0]):
-        entries.append((key, "tier3", "pty", "unverified", "not_dispatchable"))
+        entries.append(Preset(key, name, tier, transport, support.lower(), boundary))
+    for key, name in re.findall(r'\("([\w-]+)",\s*"([^"]+)"\)', catalog[1].split("];", 1)[0]):
+        entries.append(Preset(key, name, "tier3", "pty", "unverified", "not_dispatchable"))
     return entries
 
 
@@ -103,6 +113,72 @@ def case_header(text):
             or set(labels).difference({"browser", "native"})):
         raise ValueError("用例模式缺失、重复或不在登记范围 " + case_id[0])
     return case_id[0], "".join(k for label, k in (("browser", "B"), ("native", "N")) if label in labels)
+
+
+def review_matrix(root, review, audit, items, errors):
+    queues = [str(n) for n in range(1, 9)]
+    section = audit.partition("### 5.1 ·")[2].partition("## 6 ·")[0]
+    audit_rows = groups(section, r"^\| \d+ ·")
+    review_rows = groups(review.split("## 任务", 1)[0], r"^\| \d+ \|")
+    if [row.split()[1] for row in audit_rows] != queues:
+        errors.append("终审队列编号不完整或重复")
+    if numbered(review_rows, "") != queues:
+        errors.append("复核队列编号不完整或重复")
+    for table, width in [(audit_rows, 3), (review_rows, 4)]:
+        for row in table:
+            fields = row.split("|")[1:-1]
+            if len(fields) != width or not all(s.strip() for s in fields):
+                errors.append("队列缺少开发范围或独立验收条件 " + row.split()[1])
+    rows = groups(review, r"^\| (?:TASK-|AC-|D\d)")
+    if [row.split()[1] for row in rows] != items:
+        errors.append("复核条目与 TASK 子项、AC 或业务域清单不一致")
+    for row in rows:
+        key = row.split()[1]
+        fields = [s.strip() for s in row.split("|")[1:-1]]
+        if len(fields) != 6 or not all(fields):
+            errors.append("复核条目缺少证据或验收范围 " + key)
+            continue
+        allowed = ["P3"] if key.startswith("TASK-24") or key == "AC-16" else queues
+        if fields[4] not in allowed:
+            errors.append("复核条目所属队列不符 " + key)
+        if (not re.search(r"\]\(\.\./\.\./(?:src-tauri/src|src|src-tauri/crates)/[^)]+\)", fields[1])
+                or not re.search(r"\[\d{3}\]\([^)]+/TC-AGENT-", fields[2])):
+            errors.append("复核条目缺少生产入口或用例 " + key)
+    links = re.findall(r"\[([^\]]+)\]\(([^)]+)\)", review)
+    for label, path in sorted(set(links)):
+        target = (root / DOC / path).resolve()
+        if not target.is_relative_to(root) or not target.is_file():
+            errors.append("复核表失效链接 " + path)
+        if target.name.startswith("TC-AGENT-") or label.isdigit():
+            if (target.parent != root / QA / "cases" or not re.fullmatch(r"\d{3}", label)
+                    or not target.name.startswith("TC-AGENT-" + label + "-")
+                    or not target.name.endswith(".testcase.yaml")):
+                errors.append("复核表用例编号与路径不一致 " + label)
+    print(f"终审队列 {len(audit_rows)}，复核条目 {len(rows)}，复核表链接目标 {len(set(p for _, p in links))}")
+    return groups(review.split("## 预设逐项对照", 1)[-1], r"^\| \d+ \|")
+
+
+def check_catalog(catalog, preset_rows, audit, reviewed, compare, errors):
+    compare("预设数", len(catalog), 42)
+    compare("预设身份去重后数量", len({item.key for item in catalog}), len(catalog))
+    compare("预设序号", numbered(preset_rows, "P"), [f"{n:02}" for n in range(1, 43)])
+    compare("预设身份、级别与边界",
+            [(p.key, p.tier, p.transport, p.support, p.boundary) for p in catalog],
+            [tuple(x.strip() for x in row.split("|")[2:7]) for row in preset_rows])
+    audit_rows = groups(audit, r"^\| \d+ \| [\w-]+ \| (?:stream_json|json_rpc|acp_v[12]|builtin|pty) \|")
+    compare("审计预设身份与传输",
+            [(str(n), p.key, p.transport) for n, p in enumerate(catalog, 1)],
+            [tuple(x.strip() for x in row.split("|")[1:4]) for row in audit_rows])
+    compare("复核预设编号、身份、名称与传输",
+            [(str(n), p.key, p.name, p.transport) for n, p in enumerate(catalog, 1)],
+            [tuple(x.strip() for x in row.split("|")[1:5]) for row in reviewed])
+    for row in reviewed:
+        if not re.search(r"\[\d{3}\]\([^)]+/TC-AGENT-", row):
+            errors.append("预设缺少代表用例 " + row.split()[1])
+    for label, rows in [("证据", preset_rows), ("终审", audit_rows), ("复核", reviewed)]:
+        for item, row in zip(catalog, rows):
+            if item.transport == "pty" and re.findall(r"`pty:([\w-]+)`", row) != [item.key]:
+                errors.append(label + "预设终端标识不匹配 " + item.key)
 
 
 def check(root, document):
@@ -189,14 +265,11 @@ def check(root, document):
                 errors.append("测试声明需复核 " + symbol)
     expected = agent_catalog(read(ORCH + "/adapters.rs"))
     preset_rows = groups(draft, r"^\| P\d\d ")
-    compare("预设数", len(expected), 42)
-    compare("预设序号", numbered(preset_rows, "P"), [f"{n:02}" for n in range(1, 43)])
-    compare("预设身份、级别与边界", expected,
-            [tuple(x.strip() for x in row.split("|")[2:7]) for row in preset_rows])
-    audit_catalog = re.findall(
-        r"(?m)^\| \d+ \| ([\w-]+) \| (stream_json|json_rpc|acp_v[12]|builtin|pty) \|", audit
-    )
-    compare("审计预设身份与传输", audit_catalog, [(x[0], x[2]) for x in expected])
+    items = (["TASK-" + key for key in tasks] + ["AC-" + key for key in ac]
+             + ["D" + key for key in numbered(domains, "D")])
+    review = read(DOC + "/review-1531-1575.md")
+    reviewed = review_matrix(root, review, audit, items, errors)
+    check_catalog(expected, preset_rows, audit, reviewed, compare, errors)
     db = re.findall(r'engine: "([\w_]+)"', read(ORCH + "/db_qualification.rs"))
     compare("引擎策略", sorted(db), sorted(numbered(groups(draft, r"^\| DB-"), "DB-")))
     actions = scope_actions(read)

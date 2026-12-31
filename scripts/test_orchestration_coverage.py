@@ -5,7 +5,7 @@ import importlib.util
 import io
 from pathlib import Path
 import unittest
-from unittest.mock import Mock
+from unittest.mock import Mock, patch
 
 HERE = Path(__file__).resolve().parent
 SPEC = importlib.util.spec_from_file_location("coverage_check", HERE / "check-orchestration-coverage.py")
@@ -78,7 +78,7 @@ class ModeContract(unittest.TestCase):
 
 
 class InventoryContract(unittest.TestCase):
-    def review(self, before='', after=''):
+    def review(self, before='', after='', overlay=None):
         doc = (HERE.parent / COVERAGE.DOC / 'runtime-evidence-audit.md').read_text(encoding="utf-8")
         if before:
             self.assertIn(before, doc)
@@ -86,11 +86,43 @@ class InventoryContract(unittest.TestCase):
         report = io.StringIO()
         source = Mock()
         source.read_text.return_value = doc
-        with contextlib.redirect_stderr(report), contextlib.redirect_stdout(io.StringIO()):
-            return COVERAGE.check(Path.cwd().resolve(), source), report.getvalue()
+        original = Path.read_text
+
+        def read(path, *args, **kwargs):
+            if overlay and path.name in overlay:
+                return overlay[path.name]
+            return original(path, *args, **kwargs)
+
+        with patch.object(Path, 'read_text', read), contextlib.redirect_stderr(report), \
+                contextlib.redirect_stdout(io.StringIO()):
+            return COVERAGE.check(HERE.parent, source), report.getvalue()
 
     def test_repository_has_all_documented_sources(self):
         self.assertEqual(self.review(), (0, ''))
+
+    def test_review_preserves_queues_leaf_scope_and_distinct_evidence(self):
+        audit = 'final-p0-p2-audit.md'
+        review = 'review-1531-1575.md'
+        for name, before, after, expected in [
+            (audit, '| 8 · 11/12', '| 7 · 11/12', '终审队列'),
+            (audit, 'pty:cline` 待实测', 'pty:other` 待实测', '终端标识'),
+            (review, '| 1 | 逐份复核', '| 9 | 逐份复核', '复核队列'),
+            (review, '| TASK-24b ', '| TASK-24c ', '复核条目'),
+            (review, '| P3 |', '| 7 |', '所属队列'),
+            (review, '| D19 ', '| D18 ', '复核条目'),
+            (review, '| AC-16 ', '| AC-15 ', '复核条目'),
+            (review, '[013](', '[012](', '用例编号'),
+            (review, '/writer_lease.rs)', '/missing_entry.rs)', '失效链接'),
+            (review, '| 42 | custom-pty', '| 41 | custom-pty', '复核预设'),
+            (review, '| Codex | json_rpc |', '| Other | json_rpc |', '复核预设'),
+            (review, 'pty:cline`', 'pty:cline-fork`', '终端标识'),
+        ]:
+            with self.subTest(change=after):
+                source = (HERE.parent / COVERAGE.DOC / name).read_text(encoding='utf-8')
+                self.assertIn(before, source)
+                status, report = self.review(overlay={name: source.replace(before, after, 1)})
+                self.assertEqual(status, 1)
+                self.assertIn(expected, report)
 
     def test_unrecognized_references_do_not_vanish_from_the_audit(self):
         for before, after, expected in [
@@ -99,6 +131,7 @@ class InventoryContract(unittest.TestCase):
             ('O/handoff_review.rs#recheck', 'O/handoff_review.rs#missing_review', '定位失败'),
             ('| AC-12 | 18 ', '| AC-12 | 99 ', '叶子任务'),
             ('| P09 | cline | tier3', '| P09 | cline | tier1', '预设身份'),
+            ('pty:cline`', 'pty:cline-fork`', '终端标识'),
             ('w`fs.list_selected`', 'w`fs.list_unrestricted`', '独立动作'),
         ]:
             with self.subTest(change=after):
