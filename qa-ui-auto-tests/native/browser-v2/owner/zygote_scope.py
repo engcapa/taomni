@@ -53,10 +53,14 @@ def same(left: int, right: int) -> bool:
 
 
 def family(sample: dict, browser: int, floor: int) -> tuple:
+    require(VETO <= set(sample["blockers"]), "missing zygote rejection")
+    return _family(sample, browser, floor, retired=False)
+
+
+def _family(sample: dict, browser: int, floor: int, *, retired: bool) -> tuple:
     rows = sample["roles"]
     require(not sample["gaps"] and len(rows) == sample["processCount"] <= 128
-            and len({r["pid"] for r in rows}) == len(rows)
-            and VETO <= set(sample["blockers"]), "missing zygote rejection")
+            and len({r["pid"] for r in rows}) == len(rows), "incomplete zygote observation")
     zygotes = [r for r in rows if r["role"] == "zygote"]
     require(len(zygotes) == 2, "ambiguous zygote")
     init, worker = sorted(zygotes, key=lambda r: not r["pidInit"])
@@ -65,7 +69,7 @@ def family(sample: dict, browser: int, floor: int) -> tuple:
             and init["parent"] == browser and worker["parent"] == init["pid"]
             and init["start"] <= worker["start"]
             and worker["namespaceGroups"] == group
-            and init["capabilitySet"] == "none" and worker["capabilitySet"] == "sys-admin",
+            and init["capabilitySet"] == "none" and worker["capabilitySet"] == ("none" if retired else "sys-admin"),
             "unexpected zygote shape")
     descendants = [r for r in rows if r["parent"] == worker["pid"]]
     require(any(r["role"] == "renderer" for r in descendants)
@@ -81,11 +85,11 @@ def family(sample: dict, browser: int, floor: int) -> tuple:
                 and all(item[k] is False for k in ("inheritedControl", "inheritedInternal",
                                                    "controlVariable", "loaderOverride"))
                 and item["seccomp"] == 2
-                and validate(item) == ({"thread-privileges"} if item is worker else set()),
+                and validate(item) == ({"thread-privileges"} if item is worker and not retired else set()),
                 "unverified zygote family")
         if item is init or item is worker:
             require(item["pidDepth"] == 2 and item["threads"]["total"] == 1
-                    and item["unsafeOption"] is False and item["filters"] == floor + 1,
+                    and item["unsafeOption"] is False and item["filters"] == floor + 1 + int(retired),
                     "unexpected zygote filter")
         else:
             require(item["role"] in ("renderer", "storage") and item["start"] >= worker["start"]

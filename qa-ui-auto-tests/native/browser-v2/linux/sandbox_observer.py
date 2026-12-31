@@ -45,7 +45,14 @@ def classify(argv: list[str], executable: str) -> tuple[str, str]:
         values = [arg[len(prefix):] for arg in argv if arg.startswith(prefix)]
         return values[0] if len(values) == 1 else "ambiguous" if values else ""
 
+    # Chromium accepts single-dash switches and stops parsing at "--".
+    # Only canonical, unambiguous child identities are evidence here.
+    keys = {arg.partition("=")[0] for arg in argv}
+    if "--" in argv or keys & {"-type", "-utility-sub-type", "-service-sandbox-type"}:
+        return "unknown", ""
     kind = option("--type=")
+    if kind != "utility" and keys & {"--utility-sub-type", "--service-sandbox-type"}:
+        return "unknown", ""
     if executable == HOST and not argv:
         return "supervisor", ""
     if executable != CLIENT:
@@ -62,6 +69,26 @@ def classify(argv: list[str], executable: str) -> tuple[str, str]:
 
 
 MAX_COMMAND_BYTES = 128 * 1024
+# posix_app.cc sets this exact offline rule. Chromium flattens argv in
+# the process title, while its wait-only guardian retains NUL boundaries.
+OFFLINE_RULE = "--host-resolver-rules=MAP * ~NOTFOUND"
+
+
+def checked_arguments(fields: list[str], title: bool) -> list[str]:
+    args = fields[0].split() if title else fields
+    indices = [i for i, arg in enumerate(args)
+               if arg.lstrip("-").partition("=")[0] == "host-resolver-rules"]
+    if indices:
+        require(len(indices) == 1, "ambiguous-resolver")
+        index = indices[0]
+        if title:
+            require(args[index:index + 3] == OFFLINE_RULE.split()
+                    and (" " + OFFLINE_RULE) in fields[0], "unexpected-resolver")
+            args[index:index + 3] = [OFFLINE_RULE]
+        require(args[index] == OFFLINE_RULE and
+                (index + 1 == len(args) or args[index + 1].startswith("-")), "unexpected-resolver")
+    require(all(" " not in field or field == OFFLINE_RULE for field in args), "ambiguous-cmdline")
+    return args
 
 
 def unsafe_switches(argv: list[str]) -> list[str]:
@@ -109,11 +136,10 @@ def describe_arguments(raw: bytes, executable: str | None = None) -> dict:
     if " " in fields[0]:
         require(len(fields) == 1 and not fields[0].startswith(" "), "mixed-cmdline")
         form = "title"
-        argv = fields[0].split()
+        argv = checked_arguments(fields, True)
     else:
         form = "argv"
-        argv = fields
-        require(all(" " not in field for field in fields), "ambiguous-cmdline")
+        argv = checked_arguments(fields, False)
     require(0 < len(argv) <= 1024, "argument-count")
     option_names = unsafe_switches(argv)
     program = argv[0]
@@ -234,7 +260,7 @@ def inspect(pid: int, baseline: dict, channels: dict[str, str], audit: Inventory
     return data
 
 
-def blockers(records: list[dict], baseline: dict, topology: str) -> list[str]:
+def blockers(records: list[dict], baseline: dict, topology: str, *, retired=False) -> list[str]:
     """The outer offline harness alone must never count as Chromium confinement."""
     reasons = role_namespaces.refusals(records)
     roles = [row["role"] for row in records]
@@ -256,6 +282,9 @@ def blockers(records: list[dict], baseline: dict, topology: str) -> list[str]:
         if not (row["uidMatches"] and row["gidMatches"] and row["imageKnown"]
                 and row["mappedExpectedCef"] and row["noNewPrivileges"]):
             reasons.add(role + ":identity-or-privileges")
+        if role == "zygote" and row.get("capabilitySet") == "sys-admin":
+            # A nested user namespace limits scope, but does not drop bit 21.
+            reasons.add("zygote:sys-admin")
         if row["capable"] or row["unsafeOption"] or row["loaderOverride"]:
             reasons.add(role + ":unsafe")
         if role == "supervisor" or role == "browser":
@@ -283,6 +312,10 @@ def blockers(records: list[dict], baseline: dict, topology: str) -> list[str]:
         # The signed zygote entry adds its own restrictive layer. It and
         # its descendants need independent evidence beyond that floor.
         inherited = int(role in ("zygote", "renderer", "storage"))
+        # Only the fixed blank experiment sends the irreversible retirement
+        # request. Its second outer filter cannot attest Chromium's policy.
+        if retired and role == "zygote":
+            inherited += 1
         if row["seccomp"] != 2 or row["filters"] <= baseline["filters"] + inherited:
             reasons.add(role + ":seccomp")
     return sorted(reasons)
@@ -330,7 +363,7 @@ def incomplete(pid: int, start: int, error: Exception) -> dict:
 
 
 def observe(baseline: dict, channels: dict[str, str], topology: str,
-            membership: role_namespaces.Membership | None = None, *, desktop_target=None) -> dict:
+            membership: role_namespaces.Membership | None = None, *, desktop_target=None, retired=False) -> dict:
     membership = membership or role_namespaces.Membership()
     table = processes()
     evidence, missing = [], []
@@ -343,7 +376,7 @@ def observe(baseline: dict, channels: dict[str, str], topology: str,
             evidence.append(row)
         except (OSError, KeyError, ValueError, IndexError) as error:
             missing.append(incomplete(pid, table[pid][0], error) | progress)
-    failures = blockers(evidence, baseline, topology)
+    failures = blockers(evidence, baseline, topology, retired=retired)
     after = processes()
     if {k: v[:2] for k, v in table.items()} != {k: v[:2] for k, v in after.items()}:
         failures.append("process-churn")

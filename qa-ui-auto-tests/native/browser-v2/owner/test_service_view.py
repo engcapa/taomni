@@ -48,6 +48,15 @@ class GuardEvidence(unittest.TestCase):
         self.assertFalse(service_view.same_arguments(child, title + b"\0extra", 3))
         self.assertFalse(service_view.same_arguments(child, title, 4))
 
+    def test_exact_offline_resolver_is_bound_to_the_guardian_argv(self):
+        rule = b"--host-resolver-rules=MAP * ~NOTFOUND"
+        before = b"/proc/self/exe\0--type=utility\0" + rule
+        title = service_view.CLIENT.encode() + b" --type=utility " + rule
+        self.assertTrue(service_view.same_arguments(before, title, 3))
+        self.assertFalse(service_view.same_arguments(before, title.replace(b"*", b"x"), 3))
+        self.assertFalse(service_view.same_arguments(before.replace(b" ", b"\0"), title, 5))
+        self.assertFalse(service_view.same_arguments(before + b" x", title + b" x", 3))
+
     def test_gpu_sandbox_request_must_come_from_the_mojo_preferences(self):
         prefix = b"/proc/self/exe\0--type=gpu-process\0--gpu-preferences="
         encoded = struct.pack("<IIB7x", 16, 0, 0x10)

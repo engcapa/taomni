@@ -122,11 +122,18 @@ class DesktopOwnerTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as folder:
             root = Path(folder)
             image = blank_image()
-            (root / "blank.png").write_bytes(image[:-1] + bytes([image[-1] ^ 1]))
-            with self.assertRaises(ValueError):
+            frame = root / "blank.png"
+            frame.write_bytes(image[:-1] + bytes([image[-1] ^ 1]))
+            frame.chmod(0o600)
+            with self.assertRaisesRegex(ValueError, "changed desktop QA surface"):
                 save_blank(root, root, "case")
             self.assertFalse((root / "case-blank.png").exists())
-            (root / "blank.png").write_bytes(image)
+            frame.write_bytes(image)
+            frame.chmod(0o660)
+            with self.assertRaisesRegex(ValueError, "wrong QA artifact"):
+                save_blank(root, root, "case")
+            self.assertFalse((root / "case-blank.png").exists())
+            frame.chmod(0o600)
             save_blank(root, root, "case")
             self.assertEqual((root / "case-blank.png").read_bytes(), image)
 

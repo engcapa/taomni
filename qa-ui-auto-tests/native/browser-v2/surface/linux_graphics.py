@@ -98,3 +98,41 @@ def sample(pid, start):
     if len(targets) != 1 or process_start(entry) != start:
         raise ValueError("ambiguous-render-ownership")
     return targets.pop()
+
+
+def measured_work(samples: list[Graphics]) -> int:
+    """Return render time accrued during one three-census observation, in ns.
+
+    A nonzero first counter can predate the blank frame. Continuity alone
+    also accepts an idle client. Neither is evidence of work in this interval.
+    This measurement is independent of sandbox and frame acceptance.
+    """
+    if len(samples) != 3 or not all(isinstance(item, Graphics) for item in samples):
+        raise ValueError("incomplete-gpu-interval")
+    first, middle, last = samples
+    if not middle.continues(first) or not last.continues(middle):
+        raise ValueError("discontinuous-gpu-interval")
+    elapsed = last.engine_ns - first.engine_ns
+    if elapsed <= 0:
+        raise ValueError("idle-gpu-interval")
+    return elapsed
+
+
+def fixed_sample(roles):
+    """Only the sandboxed GPU may hold DRM handles in this entire PID box."""
+    services = [r for r in roles if r["role"] == "gpu-process" and r["pidInit"]]
+    if len(services) != 1:
+        raise ValueError("ambiguous GPU service")
+    gpu, = services
+    for row in roles:
+        entry = Path("/proc") / str(row["pid"])
+        if process_start(entry) != row["start"]:
+            raise ValueError("changed DRM holder")
+        for fd in (entry / "fd").iterdir():
+            meta = fd.stat()
+            if stat.S_ISCHR(meta.st_mode) and os.major(meta.st_rdev) == 226:
+                if row is not gpu or os.readlink(fd) != "/dev/dri/renderD128":
+                    raise ValueError("unexpected DRM holder")
+    # Even an extra idle VA-API client is unexpected in the final no-video
+    # profile. Keep the strict, single-active-client sampler unchanged.
+    return sample(gpu["pid"], gpu["start"])

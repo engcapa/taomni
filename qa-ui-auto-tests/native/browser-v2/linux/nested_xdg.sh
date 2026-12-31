@@ -12,7 +12,7 @@ test -z "$(ls -A /run/qa)"
 test -z "$(ls -A /tmp/.X11-unix)"
 test "$(tail -n+3 /proc/net/dev | wc -l)" -eq 1
 grep -q 'lo:' /proc/net/dev
-case "$1" in xwayland|wayland) ;; *) exit 3;; esac
+case "$1" in x11|xwayland|wayland) ;; *) exit 3;; esac
 if test -d /usr/share/icons/breeze_cursors/cursors; then export XCURSOR_THEME=breeze_cursors; fi
 peers=()
 function close_display() {
@@ -39,19 +39,39 @@ function wait_x() {
   return 1
 }
 function bind_peer() {
-  test "$(readlink "/proc/$2/exe")" = "/usr/bin/$1"
-  test "/proc/$2/exe" -ef "/usr/bin/$1"
+  local expected="/usr/bin/$1"
+  if test "$1" = weston && test -x /opt/west/bin/weston; then expected=/opt/west/bin/weston; fi
+  test "$(readlink "/proc/$2/exe")" = "$expected"
+  test "/proc/$2/exe" -ef "$expected"
   sha256sum "/proc/$2/exe" | cut -d' ' -f1 > "/run/qa/$1.hash"
   printf '%s\n' "$2" > "/run/qa/$1.pid"
 }
 prepare_x :94 outer
-Xvfb "$DISPLAY" -screen 0 1600x1000x24 -noreset -nolisten tcp -auth "$XAUTHORITY" &
+outer_flags=()
+if test "$1" = x11; then outer_flags=(-extension MIT-SHM); fi
+Xvfb "$DISPLAY" -screen 0 1600x1000x24 "${outer_flags[@]}" -noreset -nolisten tcp -auth "$XAUTHORITY" &
 parent=$!
 peers+=("$parent")
 wait_x "$parent"
 bind_peer Xvfb "$parent"
+if test "$1" = x11; then
+  echo x11 >/run/qa/ready
+  read -r -t 150 stop
+  test "$stop" = stop
+  kill -0 "$parent"
+  exit
+fi
 export WAYLAND_DISPLAY=wayland-qa XDG_SESSION_TYPE=wayland GDK_BACKEND=wayland
 modules=()
+# Optional extracted Weston packages on hosts without bwrap overlay support.
+# These libraries exist only in the separate display server namespace.
+if test -x /opt/west/bin/weston; then
+  lib=/opt/west/lib/x86_64-linux-gnu
+  export PATH=/opt/west/bin:/usr/bin:/bin
+  export LD_LIBRARY_PATH="$lib:$lib/weston"
+  export WESTON_MODULE_MAP="x11-backend.so=$lib/libweston-13/x11-backend.so;kiosk-shell.so=$lib/weston/kiosk-shell.so"
+  modules+=(--shell=kiosk-shell.so)
+fi
 if test -e /opt/watch.so || test -e /run/observer; then
   test "$1" = wayland && test -f /opt/watch.so && test -S /run/observer || exit 4
   modules+=(--modules=/opt/watch.so)

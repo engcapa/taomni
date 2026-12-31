@@ -95,7 +95,7 @@ def refusals(rows: list[dict]) -> set[str]:
         for other in rows:
             if service is other:
                 continue
-            for name in ("user", "net"):
+            for name in ("user", "net", "pid"):
                 group = service["namespaceGroups"][name]
                 if not group or group == other["namespaceGroups"][name]:
                     reasons.add(service["role"] + ":shared-" + name)

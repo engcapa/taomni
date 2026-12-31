@@ -10,7 +10,8 @@ import offline_traffic
 import role_namespaces
 import service_scope
 import thread_evidence
-from sandbox_observer import CLIENT, MAX_COMMAND_BYTES, PROC, processes, require
+import sandbox_observer
+from sandbox_observer import CLIENT, MAX_COMMAND_BYTES, PROC, checked_arguments, processes, require
 
 
 SERVICES = ("gpu-process", "network")
@@ -28,7 +29,7 @@ def clean(item: dict, floor: int) -> None:
             "unverified service")
 
 
-def chain(rows: list[dict], role: str, browser: int, floor: int, *, angle=False) -> tuple[dict, dict]:
+def chain(rows: list[dict], role: str, browser: int, floor: int, *, angle=False, hardware=False) -> tuple[dict, dict]:
     """A guard also has the service arguments. Distinguish them by kernel facts."""
     services = [r for r in rows if r["role"] == role and r["pidInit"] is True]
     require(role in SERVICES and len(services) == 1, "expected one inner service")
@@ -44,11 +45,19 @@ def chain(rows: list[dict], role: str, browser: int, floor: int, *, angle=False)
     # leaves that raw argv unclassified. Only a live, same-image check of
     # *all* original arguments against the inner process can corroborate
     # the pidfd. Never assign this process the child's role.
+    require(not (hardware and angle), "conflicting graphics profiles")
+    expected = ["--use-angle"] if hardware else ([] if angle else ["--use-gl"])
     require(guard["role"] in (role, "unknown") and guard["brokerHint"] == ""
-            and guard["unsafeSwitches"] == inner["unsafeSwitches"] == ([] if angle else ["--use-gl"])
+            and guard["unsafeSwitches"] == inner["unsafeSwitches"] == expected
             and guard["argumentCount"] == inner["argumentCount"] and inner["argumentFormat"] == "title",
             "wrong guardian arguments")
-    if angle:
+    if hardware:
+        # Keep the generic policy's veto. This separate observation also
+        # requires an exact, live comparison against the raw guardian argv.
+        require(inner["softwareDriverRequested"] is False and not inner["displayProbeCommand"]
+                and not inner["displayNetworkCommand"] and
+                (role != "network" or inner["serviceSandbox"] == "network"), "wrong service profile")
+    elif angle:
         require(inner["displayProbeCommand"] is False and inner["displayNetworkCommand"] is False,
                 "unexpected display mode")
         if role == "gpu-process":
@@ -87,10 +96,15 @@ def same_arguments(guard: bytes, service: bytes, argc: int) -> bool:
             and 0 < len(guard) <= MAX_COMMAND_BYTES and 0 < len(service) <= MAX_COMMAND_BYTES):
         return False
     before = guard.rstrip(b"\0").split(b"\0")
-    after = service.rstrip(b"\0").split(b" ")
-    return (len(before) == len(after) == argc and before[0] in (CLIENT.encode(), b"/proc/self/exe")
-            and after[0] == CLIENT.encode() and before[1:] == after[1:]
-            and all(v and not any(c <= 32 or c == 127 for c in v) for v in before))
+    # Compare the entire title to the independently delimited guardian
+    # argv. Never split an opaque value into invented option boundaries.
+    try:
+        args = checked_arguments([v.decode("ascii") for v in before], False)
+    except ValueError:
+        return False
+    return (len(args) == argc and before[0] in (CLIENT.encode(), b"/proc/self/exe")
+            and all(arg and arg.isprintable() for arg in args)
+            and service.rstrip(b"\0") == b" ".join([CLIENT.encode(), *before[1:]]))
 
 
 def raw(entry: Path) -> bytes:
@@ -125,7 +139,26 @@ def early_gpu_request(command: bytes) -> bool:
     return version == 0 and 16 <= size <= len(data) and size % 8 == 0 and bool(data[8] & 0x10)
 
 
-def live(guard: dict, service: dict, *, early=False):
+def hardware_request(command: bytes, role: str) -> bool:
+    if role not in SERVICES or not 0 < len(command) <= MAX_COMMAND_BYTES:
+        return False
+    try:
+        argv = checked_arguments(command.rstrip(b"\0").decode("ascii").split("\0"), False)
+    except ValueError:
+        return False
+    if (not argv or argv[0] not in (CLIENT, "/proc/self/exe")
+            or sandbox_observer.classify(argv[1:], CLIENT)[0] != role
+            or sandbox_observer.unsafe_switches(argv) != ["--use-angle"]):
+        return False
+    expected = {"--use-gl=angle", "--use-angle=gl-egl"}
+    if role == "gpu-process":
+        expected.add("--gpu-sandbox-failures-fatal=yes")
+    values = [v for v in argv if v.lstrip("-").startswith(
+        ("use-gl", "use-angle", "gpu-sandbox-failures-fatal", "disable-gpu", "use-vulkan"))]
+    return len(values) == len(expected) and set(values) == expected
+
+
+def live(guard: dict, service: dict, *, early=False, hardware=False):
     entries = [PROC / str(row["pid"]) for row in (guard, service)]
     local = role_namespaces.read(PROC / "self")
     before = [role_namespaces.read(entry) for entry in entries]
@@ -144,6 +177,8 @@ def live(guard: dict, service: dict, *, early=False):
         require((entries[0] / "comm").read_bytes() == b"tao-pid-guard\n", "missing guardian name")
         service_scope.held(entries[0], service["pid"])
         command = raw(entries[0])
+        if hardware:
+            require(hardware_request(command, service["role"]), "invalid hardware request")
         if early:
             require(early_gpu_request(command), "early GPU sandbox not requested")
         require(same_arguments(command, raw(entries[1]), service["argumentCount"]),

@@ -1,0 +1,29 @@
+--- a/src/util/u_queue.h
++++ b/src/util/u_queue.h
+@@ -226,2 +226,3 @@
+    mtx_t lock;
++   bool start_on_first_job;
+    bool create_threads_on_demand;
+--- a/src/util/u_queue.c
++++ b/src/util/u_queue.c
+@@ -430,5 +430,7 @@
+    queue->create_threads_on_demand = true;
+-   queue->flags = flags;
++   queue->flags = flags & ~(UTIL_QUEUE_INIT_USE_MINIMUM_PRIORITY | UTIL_QUEUE_INIT_SET_FULL_THREAD_AFFINITY);
+    queue->max_threads = num_threads;
+-   queue->num_threads = 1;
++   /* Keep the Iris compiler idle until shader work is submitted. */
++   queue->start_on_first_job = strcmp(name, "sh") == 0;
++   queue->num_threads = queue->start_on_first_job ? 0 : 1;
+    queue->max_jobs = max_jobs;
+@@ -554,2 +556,10 @@
+       mtx_lock(&queue->lock);
++   if (queue->start_on_first_job) {
++      queue->start_on_first_job = false;
++      if (!queue->num_threads) {
++         util_queue_adjust_num_threads(queue, 1, true);
++         if (!queue->num_threads)
++            abort();
++      }
++   }
+    if (queue->num_threads == 0) {
