@@ -6,6 +6,8 @@
 
 ## Evidence scope
 
+2026-12-31 · The [Windows signed runs](windows-signed-qualification.md) now cover hardware D3D11 startup, offline OSR, trusted Windows text insertion in the QA workbench, and separate direct and proxy runs of the production engine against local origins. The same fixed CEF 158 build required an explicitly selected standard AppContainer, verified installation rights and an existing short path to the identical GPU executable. The LPAC failure remains open. The offline workbench and the engine's local network fixtures were separate sessions. General browsing, a production installer and Windows 10 remain unverified.
+
 2026-12-31 · [Windows NetworkService investigation](windows-network-startup.md) identified a COM startup failure under LPAC on build 26300. With CEF 158 and the opt-in standard AppContainer, three windowed cold starts returned 15 local resolver replies. All 18 processes exited normally. The [GPU stack traces](windows-osr-comparison.md#两条-angle-路径的异常位置) show that both D3D11 and D3D11On12 can fail during ANGLE device creation on this machine.
 
 2026-12-31 · [Isolated blank lifecycle and sandbox observations](hosted-blank-dec31.md) now include Linux CPU rendering and macOS first-paint evidence. The Linux role and privilege checks still block admission. No document was released.
