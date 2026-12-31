@@ -172,6 +172,7 @@ pub(super) fn serve(
     let until = Instant::now() + TIMEOUT;
     let mut ready = false;
     let mut flushing = None;
+    let mut waiting_for_end = None;
     loop {
         let now = Instant::now();
         if !live() || !engine.context.current() || !engine.lease.current() || !ready && now >= until
@@ -198,6 +199,11 @@ pub(super) fn serve(
                     ready = true;
                 }
                 Event::Page(id, data) if &id == owner && ready => {
+                    if data[3] == 3 {
+                        // The renderer drops its WebSocket on the close receipt.
+                        // Keep the private driver alive for end, Q and tree exit.
+                        waiting_for_end = Some(now + TIMEOUT);
+                    }
                     if let Err(e) = socket.send(Message::Binary(data.into())) {
                         if !pending(&e) {
                             return Err(closed());
@@ -221,6 +227,10 @@ pub(super) fn serve(
                 }
                 _ => return Err(closed()),
             }
+        }
+        if let Some(deadline) = waiting_for_end {
+            wait(live() && engine.lease.current(), deadline)?;
+            continue;
         }
         match socket.read() {
             Ok(Message::Binary(bytes)) if ready && live() && engine.lease.current() => {

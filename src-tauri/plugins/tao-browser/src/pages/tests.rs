@@ -121,7 +121,7 @@ fn loopback_requires_both_proofs_and_revokes_pending_streams() {
     }
 }
 
-fn request(session: &Session) -> Value {
+pub(super) fn request(session: &Session) -> Value {
     json!({
         "owner": {
             "hostInstance":session.host_instance, "routeRevision":session.revision,

@@ -19,6 +19,8 @@ use uuid::Uuid;
 mod channel;
 mod contexts;
 #[cfg(test)]
+mod lifecycle;
+#[cfg(test)]
 mod tests;
 
 #[derive(Deserialize)]
