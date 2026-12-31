@@ -82,6 +82,26 @@ steps:
 - assert_text:
     selector: '[data-testid="fleet-settings-scan-progress"]'
     contains: interrupted
+- assert_text:
+    selector: '[data-testid="fleet-settings-scan-directory-state"]'
+    contains: Directory checked
+- fill:
+    selector: '[data-testid="fleet-settings-scan-dir"]'
+    value: ''
+- assert_disabled: '[data-testid="fleet-settings-scan-run"]'
+- assert_disabled: '[data-testid="fleet-settings-scan-resume"]'
+- press: Escape
+- assert_not_visible: '[data-testid="fleet-settings-modal"]'
+- click: '[data-testid="fleet-settings-btn"]'
+- wait_for: '[data-testid="fleet-settings-scan-resume"]'
+- assert_text:
+    selector: '[data-testid="fleet-settings-scan-directory-state"]'
+    contains: Enter, paste or drop
+- assert_disabled: '[data-testid="fleet-settings-scan-run"]'
+- assert_disabled: '[data-testid="fleet-settings-scan-resume"]'
+- assert_text:
+    selector: '[data-testid="fleet-settings-scan-status"]'
+    contains: select the original directory
 - press: Escape
 - assert_not_visible: '[data-testid="fleet-settings-modal"]'
 - assert_no_runtime_errors: null
@@ -197,7 +217,10 @@ verification:
     - 33
     - 37
     - 39
-    - 43
+    - 44
+    - 47
+    - 49
+    - 55
     checkpoints:
     - step: 34
       expectation: The directory changed between review and submit.
@@ -213,10 +236,28 @@ verification:
       expectation: Reopening does not hide the error or resubmit the request.
     - step: 42
       expectation: No false completion of the earlier job.
-    - step: 44
-      expectation: Settings closes with the failure preserved.
+    - step: 43
+      expectation: The retained path is checked again in this authorized window.
     - step: 45
-      expectation: The stale status, cancel and resubmission refusal remain recoverable.
+      expectation: Clearing the path disables a fresh scan.
+    - step: 46
+      expectation: A previous review cannot resume the interrupted import.
+    - step: 48
+      expectation: Escape closes only Settings.
+    - step: 50
+      expectation: The earlier ticket remains visible after reopening.
+    - step: 51
+      expectation: The rejected path stays cleared.
+    - step: 52
+      expectation: No fresh scan can use the cleared path.
+    - step: 53
+      expectation: Resuming requires a new selection.
+    - step: 54
+      expectation: The owner can still inspect the refusal.
+    - step: 56
+      expectation: Settings closes with the failure preserved.
+    - step: 57
+      expectation: Review and dismissal produce no runtime errors.
     results:
     - 34
     - 35
@@ -225,13 +266,27 @@ verification:
     - 40
     - 41
     - 42
-    - 44
+    - 43
     - 45
+    - 46
+    - 48
+    - 50
+    - 51
+    - 52
+    - 53
+    - 54
+    - 56
+    - 57
   visual:
   - check: Usage import recovery in Settings
     method: manual
     reason: Check long paths, skipped lines, focus return, large byte counts and translated state in both themes and font endpoints.
   native:
+  - check: Visibility, revocation and late receipts during an active import
+    method: external
+    reason: Hide or disconnect the window with the picker, verification, scan or cancellation pending. Revoke and restore
+      source or progress access with Settings closed. Check that neither the private directory nor a previous approval returns.
+      Reopen only in the original authorized window and compare the new status with committed batches on disk.
   - check: Per-owner import restart, input delivery and SQLite receipts
     method: external
     reason: Require orchestration_native_usage_import_resumes_only_durable_batches on disposable logs. Confirm native picker, drag,

@@ -1,7 +1,9 @@
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { OrchestrationSubscriptionSnapshot } from "../../../lib/orchestration/ipc";
+import { useVaultStore as vault } from "../../../stores/vaultStore";
 import { useOrchestrationStore as fleet } from "../../../stores/orchestrationStore";
+import { createSeedState } from "../../../stubs/commands/orchestrationSeed";
 import { invokeOrchestration, resetOrchestrationStub } from "../../../stubs/commands/orchestration";
 import { AgentsPlatformView } from "../AgentsPlatformView";
 
@@ -40,13 +42,14 @@ function requests(command: string) {
 const snapshot = () => invokeOrchestration<OrchestrationSubscriptionSnapshot>("orchestration_subscribe");
 
 beforeEach(() => {
+  vault.setState({ ...vault.getInitialState(), state: "unlocked" }, true);
   resetOrchestrationStub();
   eventListeners.clear();
   fleet.setState(fleet.getInitialState(), true);
   invoke.mockReset().mockImplementation(invokeOrchestration);
 });
 
-afterEach(cleanup);
+afterEach(() => { cleanup(); vault.setState(vault.getInitialState(), true); });
 
 describe("Fleet P0b approval transfer, real diff review, usage ledger, and event catch-up", () => {
   it("transfers approval ownership to the current detached window and unlocks actions", async () => {
@@ -333,10 +336,11 @@ describe("Fleet P0b approval transfer, real diff review, usage ledger, and event
   });
 
   it("R3-01 & R3-13 & R3-15 & P3: approves/cancels planOnly preview, checks pending handoff without self-acknowledgment, toggles independent P3 switches, and completes desktop mobile verification", async () => {
-    const snap = await snapshot();
-    snap.capabilities = ["run.plan", "run.approve", "p3.controls"];
-    snap.tasks[0].planOnly = true;
-    snap.tasks[0].state = "ready";
+    // Approval reads the actual fixture, not a modified copy of the first list.
+    const state = createSeedState();
+    state.tasks[0].planOnly = true;
+    state.tasks[0].state = "ready";
+    resetOrchestrationStub(state);
     const mobileDevices = [
       {
         device_id: "dev-phone-1",
@@ -359,8 +363,8 @@ describe("Fleet P0b approval transfer, real diff review, usage ledger, and event
         mobileDevices[0].person_verified_at = Math.floor(Date.now() / 1000);
         return true;
       }
-      if (cmd === "orchestration_subscribe" && invoke.mock.calls.filter(([c]) => c === "orchestration_subscribe").length === 1) {
-        return snap;
+      if (cmd === "orchestration_subscribe") {
+        return { ...await snapshot(), capabilities: ["run.plan", "run.approve", "p3.controls"] };
       }
       return invokeOrchestration(cmd, args);
     });
@@ -374,6 +378,9 @@ describe("Fleet P0b approval transfer, real diff review, usage ledger, and event
         { runId: "run-billing-1", decision: "approve", approvedScope: ["worktree:read"], expectedProjectId: "billing-api", expectedBaseRef: "main" },
       ]),
     );
+
+    await waitFor(() => expect(fleet.getState().tasks[0].planOnly).toBe(false));
+    expect(fleet.getState().error).toBeNull();
 
     // R3-13 & R4-04: Handoff confirm -> enters pending state and NEVER exposes source-side ack button!
     fireEvent.click(screen.getByTestId("fleet-task-item-T-145"));

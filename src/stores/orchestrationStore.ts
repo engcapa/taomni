@@ -134,7 +134,7 @@ const release = async (id: string | null) => {
   if (id) await orchestrationUnsubscribe(id).catch(() => false);
 };
 
-export const useOrchestrationStore = create<OrchestrationUiState>((set, get) => ({
+export const useOrchestrationStore = create<OrchestrationUiState>((set, get, api) => ({
   syncedAt: null,
   capabilities: [],
   acpV2Peer: null,
@@ -701,5 +701,5 @@ export const useOrchestrationStore = create<OrchestrationUiState>((set, get) => 
   },
 
   ...usageSummaryActions(set, get),
-  ...usageImportActions(set, get),
+  ...usageImportActions(set, get, api.subscribe),
 }));

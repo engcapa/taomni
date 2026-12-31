@@ -31,6 +31,7 @@ const fill = () => fireEvent.change(id("dir"), { target: { value: "/logs/example
 
 beforeEach(() => {
   setLocale("en");
+  vault.setState({ ...vault.getInitialState(), state: "unlocked" }, true);
   fleet.setState(fleet.getInitialState(), true);
   fleet.setState({ connected: true, generation: "g", capabilities: ["usage.import.progress"], windowLabel: "main" });
   resetOrchestrationStub();

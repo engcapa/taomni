@@ -1,40 +1,32 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useT } from "../../lib/i18n";
 import { activeImport, importStatus, resumable, type ImportProgress } from "../../lib/orchestration/usageImport";
 import { useOrchestrationStore as fleet } from "../../stores/orchestrationStore";
+import { importAllowed, type ImportOwner } from "../../stores/usageImportOwner";
 import { useVaultStore } from "../../stores/vaultStore";
 import { FleetImportDirectory } from "./FleetImportDirectory";
 import { Button } from "../ui/Button";
 
 export function FleetUsageImport() {
-  const generation = fleet((s) => s.generation);
-  const label = fleet((s) => s.windowLabel);
-  const enabled = fleet((s) => s.capabilities.includes("usage.import.progress"));
-  const connected = fleet((s) => s.connected);
-  const epoch = useVaultStore((s) => s.securityEpoch);
-  const locked = useVaultStore((s) => s.requiresUnlock || s.transitionPending || s.state === "locked");
-  useEffect(() => {
-    const scan = fleet.getState().usageScan;
-    if (scan && (locked || scan.epoch !== epoch || scan.windowLabel !== label)) fleet.setState({ usageScan: null });
-  }, [epoch, label, locked]);
-  if (locked) return null;
-  return <ImportPanel key={JSON.stringify([generation, label, epoch, enabled])} windowLabel={label}
-    generation={generation} epoch={epoch} connected={connected} enabled={enabled} />;
+  const owner = fleet((s) => s.importOwner);
+  if (!importAllowed(fleet.getState(), owner)) return null;
+  return <ImportPanel key={owner.revision} owner={owner} />;
 }
 
-interface Props {
-  generation: string;
-  windowLabel: string;
-  epoch: number;
-  connected: boolean;
-  enabled: boolean;
-}
-
-function ImportPanel({ generation, windowLabel, epoch, connected, enabled }: Props) {
+function ImportPanel({ owner }: { owner: ImportOwner }) {
+  const { generation, windowLabel } = fleet.getState();
+  const epoch = useVaultStore.getState().securityEpoch;
+  const enabled = owner.progress;
+  const mounted = useRef(false);
+  useLayoutEffect(() => {
+    mounted.current = true;
+    return () => { mounted.current = false; };
+  }, []);
+  const currentOwner = useCallback(() => mounted.current && importAllowed(fleet.getState(), owner), [owner]);
   const t = useT();
   const stored = fleet((s) => s.usageScan);
   const scan = stored?.epoch === epoch && stored.windowLabel === windowLabel ? stored : null;
-  const verifySource = fleet((s) => s.capabilities.includes("usage.import.source"));
+  const verifySource = owner.source;
   const [source, setSource] = useState<{ directory: string; review: string }>();
   const scanUsageDirectory = fleet((s) => s.scanUsageDirectory);
   const cancelUsageScan = fleet((s) => s.cancelUsageScan);
@@ -44,7 +36,7 @@ function ImportPanel({ generation, windowLabel, epoch, connected, enabled }: Pro
   const [attempt, setAttempt] = useState(0);
   const scanning = activeImport(scan?.phase);
   const pending = enabled && progress === undefined;
-  const canStart = !!directory.trim() && connected && !scanning && !pending
+  const canStart = !!directory.trim() && !scanning && !pending
     && (!verifySource || source?.directory === directory);
   const continuing = scanning && scan?.continuation === true;
   const resume = enabled && progress && resumable(progress.phase) && !scanning && !issue;
@@ -53,15 +45,11 @@ function ImportPanel({ generation, windowLabel, epoch, connected, enabled }: Pro
   const report = scan?.report;
 
   useEffect(() => {
-    if (!enabled || !connected) return;
+    if (!enabled) return;
     let done = false;
     let timer: ReturnType<typeof setTimeout> | undefined;
     function live() {
-      const state = fleet.getState();
-      const vault = useVaultStore.getState();
-      return !done && state.connected && state.windowLabel === windowLabel && state.generation === generation
-        && state.capabilities.includes("usage.import.progress") && !vault.transitionPending && vault.state !== "locked"
-        && !vault.requiresUnlock && vault.securityEpoch === epoch;
+      return !done && currentOwner();
     }
     async function read() {
       const request = fleet.getState().usageScan?.requestId;
@@ -91,7 +79,7 @@ function ImportPanel({ generation, windowLabel, epoch, connected, enabled }: Pro
           } });
         }
       } catch {
-        if (live()) {
+        if (live() && request === fleet.getState().usageScan?.requestId) {
           setProgress(undefined);
           setIssue(true);
         }
@@ -99,12 +87,24 @@ function ImportPanel({ generation, windowLabel, epoch, connected, enabled }: Pro
         if (live() && poll) timer = setTimeout(() => void read(), 1000);
       }
     }
-    void Promise.resolve().then(() => { if (!done) return read(); });
+    void Promise.resolve().then(() => { if (live()) return read(); });
     return () => { done = true; clearTimeout(timer); };
-  }, [enabled, connected, scan?.requestId, scan?.phase, scan?.waiting, scan?.cancelPending, attempt, generation, windowLabel, epoch]);
+  }, [enabled, currentOwner, scan?.requestId, scan?.phase, scan?.waiting, scan?.cancelPending, attempt, generation, windowLabel, epoch]);
+
+  function editDirectory(next: string) {
+    const local = fleet.getState().usageScan;
+    if (!currentOwner() || activeImport(local?.phase)) return;
+    if (next !== directory) setSource(undefined);
+    setDirectory(next);
+    // Keep the receipt when the user removes or edits the last path.
+    // Reopening Settings must never undo their explicit decision to clear it.
+    if (local?.directory && local.directory !== next) {
+      fleet.setState({ usageScan: { ...local, directory: "" } });
+    }
+  }
 
   function start(resumeJob?: ImportProgress) {
-    if (!canStart) return;
+    if (!canStart || !currentOwner()) return;
     setProgress(undefined);
     void scanUsageDirectory(directory, resumeJob?.provider ?? "auto", resumeJob, source?.review);
   }
@@ -112,8 +112,8 @@ function ImportPanel({ generation, windowLabel, epoch, connected, enabled }: Pro
   return <div className="space-y-2 border-t border-[var(--taomni-card-border)] pt-3">
     <div className="font-medium text-[var(--taomni-text)]">{t("orchestration.usageScanTitle")}</div>
     <p className="text-[var(--taomni-text-muted)]">{t("orchestration.usageScanHint")}</p>
-    <FleetImportDirectory directory={scanning ? scan?.directory ?? "" : directory} update={setDirectory}
-      checked={setSource} generation={generation} windowLabel={windowLabel} connected={connected}
+    <FleetImportDirectory directory={scanning ? scan?.directory ?? "" : directory} update={editDirectory}
+      checked={setSource} generation={generation} windowLabel={windowLabel} currentOwner={currentOwner}
       blocked={scanning} enabled={verifySource} attempt={attempt} submit={() => start(resume ? progress : undefined)} />
     <div className="flex flex-wrap items-center gap-2">
       <Button data-testid="fleet-settings-scan-run" busy={scanning && !continuing}
@@ -121,12 +121,12 @@ function ImportPanel({ generation, windowLabel, epoch, connected, enabled }: Pro
         {t("orchestration.usageScanRun")}
       </Button>
       {scanning && <Button data-testid="fleet-settings-scan-cancel" busy={scan?.phase === "cancelling"}
-        disabled={scan?.phase === "cancelling"} onClick={() => void cancelUsageScan()}>
+        disabled={scan?.phase === "cancelling"} onClick={() => { if (currentOwner()) void cancelUsageScan(); }}>
         {t("orchestration.usageScanCancel")}
       </Button>}
       {(resume || continuing) && <Button data-testid="fleet-settings-scan-resume" disabled={!canStart} busy={continuing}
         onClick={() => { if (resume) start(progress); }}>{t("orchestration.importResume")}</Button>}
-      {enabled && <Button data-testid="fleet-settings-scan-refresh" disabled={!connected || (pending && !issue)}
+      {enabled && <Button data-testid="fleet-settings-scan-refresh" disabled={pending && !issue}
         busy={pending && !issue} onClick={() => {
           setProgress(undefined);
           setIssue(false);

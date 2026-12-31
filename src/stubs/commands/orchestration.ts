@@ -53,8 +53,8 @@ import { handleBudgetRenewalFixture, handleAutomationFixture, resetBudgetRenewal
 
 let state: StubState = createSeedState();
 
-export function resetOrchestrationStub(): void {
-  state = createSeedState();
+export function resetOrchestrationStub(initial: StubState = createSeedState()): void {
+  state = initial;
   resetPrChecksFixture();
   resetP3StubState();
   resetBudgetRenewalFixture();

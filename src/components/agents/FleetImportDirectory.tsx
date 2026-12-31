@@ -13,7 +13,7 @@ interface Props {
   checked: (value: { directory: string; review: string } | undefined) => void;
   generation: string;
   windowLabel: string;
-  connected: boolean;
+  currentOwner: () => boolean;
   blocked: boolean;
   enabled: boolean;
   attempt: number;
@@ -21,7 +21,7 @@ interface Props {
 }
 
 export function FleetImportDirectory({
-  directory, update, checked, generation, windowLabel, connected, blocked, enabled, attempt, submit,
+  directory, update, checked, generation, windowLabel, currentOwner, blocked, enabled, attempt, submit,
 }: Props) {
   const t = useT();
   const help = useId();
@@ -34,7 +34,7 @@ export function FleetImportDirectory({
   useEffect(() => {
     checked(undefined);
     setState("idle");
-    if (!enabled || !directory || blocked || browsing || !connected || issue) return;
+    if (!enabled || !directory || blocked || browsing || !currentOwner() || issue) return;
     if (directory.trim() !== directory || directory.length > 8192) {
       setState("invalid");
       return;
@@ -42,26 +42,27 @@ export function FleetImportDirectory({
     let dropped = false;
     setState("pending");
     const timer = setTimeout(() => {
+      if (!currentOwner()) return;
       void verifyDirectory(generation, windowLabel, directory).then((review) => {
-        if (dropped) return;
+        if (dropped || !currentOwner()) return;
         checked({ directory, review });
         setState("ready");
       }).catch(() => {
-        if (!dropped) setState("invalid");
+        if (!dropped && currentOwner()) setState("invalid");
       });
     }, 250);
     return () => { dropped = true; clearTimeout(timer); };
-  }, [directory, enabled, blocked, browsing, connected, generation, windowLabel, checked, attempt, issue]);
+  }, [directory, enabled, blocked, browsing, currentOwner, generation, windowLabel, checked, attempt, issue]);
 
   useEffect(() => {
     selection.current++;
     setBrowsing(false);
     return () => { selection.current++; };
-  }, [connected, blocked, generation, windowLabel]);
+  }, [currentOwner, blocked, generation, windowLabel]);
 
   const readOnly = blocked || browsing;
   function select(paths: string[]) {
-    if (readOnly) return;
+    if (readOnly || !currentOwner()) return;
     if (paths.length !== 1 || !paths[0]) {
       setIssue(true);
       update("");
@@ -83,18 +84,18 @@ export function FleetImportDirectory({
   });
 
   async function browse() {
-    if (readOnly || !connected) return;
+    if (readOnly || !currentOwner()) return;
     const current = ++selection.current;
     setBrowsing(true);
     setIssue(false);
     checked(undefined);
     try {
       const path = await selectOnePath({ title: t("orchestration.usageScanTitle"), directory: true });
-      if (current === selection.current && path) update(path);
+      if (currentOwner() && current === selection.current && path) update(path);
     } catch {
-      if (current === selection.current) setIssue(true);
+      if (currentOwner() && current === selection.current) setIssue(true);
     } finally {
-      if (current === selection.current) {
+      if (currentOwner() && current === selection.current) {
         setBrowsing(false);
         input.current?.focus();
       }
@@ -123,7 +124,7 @@ export function FleetImportDirectory({
         placeholder={t("orchestration.usageScanPathPlaceholder")} aria-invalid={invalid}
         aria-label={t("orchestration.usageScanTitle")} aria-describedby={enabled ? help : undefined}
         className="taomni-input taomni-mono min-w-0 flex-1" />
-      {enabled && <Button data-testid="fleet-settings-scan-browse" busy={browsing} disabled={!connected || blocked}
+      {enabled && <Button data-testid="fleet-settings-scan-browse" busy={browsing} disabled={blocked}
         onClick={() => void browse()}>{t("orchestration.importBrowse")}</Button>}
     </div>
     {enabled && <p id={help} data-testid="fleet-settings-scan-directory-state" role={invalid ? "alert" : "status"}

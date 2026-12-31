@@ -6,6 +6,7 @@ import { GlobalCommandModal } from "../../search/GlobalCommandModal";
 import { useAgentsStore } from "../../../stores/agentsStore";
 import { useAppStore } from "../../../stores/appStore";
 import { useOrchestrationStore } from "../../../stores/orchestrationStore";
+import { useVaultStore } from "../../../stores/vaultStore";
 import { useSessionStore } from "../../../stores/sessionStore";
 import {
   DEFAULT_WORKSPACE_ID,
@@ -49,6 +50,7 @@ beforeEach(() => {
 
 afterEach(() => {
   cleanup();
+  useVaultStore.setState(useVaultStore.getInitialState(), true);
   vi.clearAllMocks();
 });
 
@@ -62,6 +64,7 @@ describe("Agents platform mode & Fleet Feed", () => {
   });
 
   it("renders Fleet Feed, approves T-141, annotates diff, answers T-142, and switches to Usage", async () => {
+    useVaultStore.setState({ state: "unlocked" });
     render(<AgentsPlatformView />);
     await waitFor(() => expect(screen.getByTestId("fleet-task-item-T-141")).toBeInTheDocument());
     expect(screen.getByTestId("fleet-runtime-health")).toBeInTheDocument();
