@@ -1,4 +1,5 @@
 import * as React from "react";
+import { receiveBrowserLinks } from "./webLinks/browserHandoff";
 import * as jsxRuntime from "react/jsx-runtime";
 import { createPortal, flushSync } from "react-dom";
 import { create, createStore, useStore } from "zustand";
@@ -30,6 +31,7 @@ export interface PluginFrontendApi {
   calculatorRateUpdates?: boolean;
   /** Signed modules can request an ordinary GET link, never inspect browser data. */
   openBrowserLink?: (url: string) => Promise<void>;
+  receiveBrowserLinks?: typeof receiveBrowserLinks;
   invoke: <T = unknown>(command: string, payload?: unknown, options?: { signal?: AbortSignal }) => Promise<T>;
   deferCleanup?: (command: string, payload?: unknown) => () => void;
   transfer?: PluginBinaryTransfer;
@@ -114,6 +116,7 @@ export function createPluginFrontendApi(slug: string, isCurrent: () => boolean):
   return {
     native,
     calculatorRateUpdates: slug === "calculator",
+    ...(slug === "tao-browser" ? { receiveBrowserLinks } : {}),
     openBrowserLink: async (url) => {
       if (disposed || !isCurrent()) throw new DOMException("Module activation changed", "AbortError");
       const { openWebLink } = await import("./webLinks/openWebLink");

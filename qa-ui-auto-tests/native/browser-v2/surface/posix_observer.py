@@ -13,6 +13,7 @@ import time
 from typing import Protocol
 
 from bridge import Exchange, SIZE, read_frame, require
+from linux_graphics import Graphics, sample as graphics_sample
 
 VERSION = "158.0.7+g8900448+chromium-158.0.8127.108"
 PLATFORMS = {"linux-x86_64": "gl", "darwin-aarch64": "metal", "darwin-x86_64": "metal"}
@@ -32,6 +33,7 @@ class Census:
     hardware: bool
     offline: bool
     tree_complete: bool
+    graphics: Graphics | None = None
 
 
 class Owner(Protocol):
@@ -50,6 +52,9 @@ def check(owner: Owner, sample: Census, launches: set[str]):
             and sample.offline is True and sample.tree_complete is True and sample.refusals == ()
             and REQUIRED <= launches <= sample.roles and sample.roles <= LAUNCHES)
     require(("zygote" in sample.roles) == sample.platform.startswith("linux-"))
+    if sample.platform == "linux-x86_64":
+        require(isinstance(sample.graphics, Graphics) and sample.graphics.valid()
+                and sample.graphics.pid != sample.browser_pid)
 
 
 def observe(owner: Owner, child: socket.socket, root: Path, bridge: Exchange):
@@ -66,8 +71,17 @@ def observe(owner: Owner, child: socket.socket, root: Path, bridge: Exchange):
     def send(code, data=bytes(12)):
         child.sendall(code + data)
 
+    previous = None
+
     def verify():
-        check(owner, owner.observe(), launches)
+        nonlocal previous
+        census = owner.observe()
+        check(owner, census, launches)
+        if owner.platform == "linux-x86_64":
+            observed = graphics_sample(census.graphics.pid, census.graphics.start)
+            require(observed.continues(census.graphics))
+            require(previous is None or observed.continues(previous))
+            previous = observed
         require(time.monotonic() - start < (25 if stage == "blank" else 180))
 
     while True:

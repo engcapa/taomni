@@ -42,6 +42,18 @@ afterEach(() => {
 });
 
 describe("General web link settings", () => {
+  it("offers the browser only with an eligible native receipt and waits for the committed choice", async () => {
+    ipc.read.mockResolvedValue({ ...ask, revision: "document:1", browserReady: true });
+    ipc.save.mockResolvedValue({ accepted: true, preference: { ...plugin, browserReady: true } });
+    show();
+    const option = await screen.findByTestId("web-links-plugin");
+    expect(option).toBeEnabled();
+    fireEvent.click(option);
+    await waitFor(() => expect(option).toBeChecked());
+    expect(ipc.save).toHaveBeenCalledWith("document:1", "plugin");
+    expect(screen.queryByTestId("web-links-unavailable")).toBeNull();
+  });
+
   it("loads without initializing a browser or offering an unavailable destination", async () => {
     const first = deferred<WebLinkPreference>();
     ipc.read.mockReturnValueOnce(first.promise);

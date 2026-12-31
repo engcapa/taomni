@@ -21806,6 +21806,11 @@ components: [BrowserChrome, BrowserWorkspace, BrowserDetachedWindow, BrowserTool
 files:
   - src/components/browser/**
   - src/components/browserQa/**
+  - src-tauri/plugins/tao-browser/**
+  - src/components/settings/BrowserModuleNotice.tsx
+  - src/stubs/browserControlPreview.ts
+  - src/lib/webLinks/browserHandoff.ts
+  - src-tauri/src/links/browser.rs
   - src/components/browser/local/**
   - src/components/settings/BrowserSettingsPanel.tsx
   - src/components/settings/browser/**
@@ -21825,6 +21830,84 @@ files:
   - src-tauri/src/browser/local/**
   - src-tauri/src/commands/browser.rs
 controls:
+  - id: bv2-address
+    selector: '[data-testid="bv2-address"]'
+    kind: interactive
+  - id: bv2-browser-network
+    selector: '[data-testid="bv2-browser-network"]'
+    kind: interactive
+  - id: bv2-browser-identities
+    selector: '[data-testid="bv2-browser-identities"]'
+    kind: interactive
+  - id: bv2-browser-search
+    selector: '[data-testid="bv2-browser-search"]'
+    kind: interactive
+  - id: bv2-browser-data
+    selector: '[data-testid="bv2-browser-data"]'
+    kind: interactive
+  - id: bv2-browser-downloads
+    selector: '[data-testid="bv2-browser-downloads"]'
+    kind: interactive
+  - id: bv2-browser-about
+    selector: '[data-testid="bv2-browser-about"]'
+    kind: interactive
+  - id: bv2-pages
+    selector: '[data-testid="bv2-pages"]'
+    kind: interactive
+  - id: bv2-create
+    selector: '[data-testid="bv2-create"]'
+    kind: interactive
+  - id: bv2-identity
+    selector: '[data-testid="bv2-identity"]'
+    kind: interactive
+  - id: bv2-new-identity
+    selector: '[data-testid="bv2-new-identity"]'
+    kind: interactive
+  - id: bv2-private
+    selector: '[data-testid="bv2-private"]'
+    kind: interactive
+  - id: bv2-proxy-mode
+    selector: '[data-testid="bv2-proxy-mode"]'
+    kind: interactive
+  - id: bv2-new-tab
+    selector: '[data-testid="bv2-new-tab"]'
+    kind: interactive
+  - id: bv2-resolve
+    selector: '[data-testid="bv2-resolve"]'
+    kind: interactive
+  - id: bv2-search-template
+    selector: '[data-testid="bv2-search-template"]'
+    kind: interactive
+  - id: settings-browser-open
+    selector: '[data-testid="settings-browser-open"]'
+    kind: interactive
+  - id: web-link-dialog-plugin
+    selector: '[data-testid="web-link-dialog-plugin"]'
+    kind: interactive
+  - id: bv2-control
+    selector: '[data-testid="bv2-control"]'
+    kind: display
+  - id: bv2-destination
+    selector: '[data-testid="bv2-destination"]'
+    kind: display
+  - id: bv2-gate
+    selector: '[data-testid="bv2-gate"]'
+    kind: display
+  - id: bv2-workbench
+    selector: '[data-testid="bv2-workbench"]'
+    kind: display
+  - id: settings-browser-module
+    selector: '[data-testid="settings-browser-module"]'
+    kind: display
+  - id: bv2-cleared-draft
+    selector: '[data-testid="bv2-new-identity"][value=""]'
+    kind: display
+  - id: bv2-default-mode
+    selector: '[data-testid="bv2-proxy-mode"][data-value="none"]'
+    kind: display
+  - id: bv2-settings-groups
+    selector: '[data-testid="settings-browser-module"] [role="tab"]'
+    kind: display
   - id: cef-qa-open
     selector: '[data-testid="cef-qa-open"]'
     kind: interactive
@@ -23661,6 +23744,8 @@ TC-BROWSER-064 covers rejecting an untrusted HTTPS fixture, a fresh GET retry an
 TC-BROWSER-063 checks six remaining Browser groups, one offline HTML entry under General, identity creation, scoped download display and capability refresh.
 
 TC-BV2-012 (F-BROWSER-1, F-Modules-1) pairs a signed offline surface in the QA workspace. Check invalid pairing, document address restrictions, visible canvas pixels, tab ownership and focus return on exit.
+
+TC-BV2-018 (F-BROWSER-1, F-Modules-1) checks the optional browser control renderer, direct identity defaults, private drafts, settings discovery and disable recovery without running CEF.
 
 TC-BV2-WIN-001 (F-BROWSER-1, F-Modules-1) pairs a Windows Core-only restart with separately signed CEF OSR evidence. Require the isolated LPAC startup directory, one network and GPU process, D3D11 selection, the blank and document buffers, and a changed frame after a fixed CEF click and key. OS input and workbench embedding remain separate checks.
 

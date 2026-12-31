@@ -11894,6 +11894,23 @@ dependencies = [
 ]
 
 [[package]]
+name = "taomni-plugin-tao-browser"
+version = "0.1.0"
+dependencies = [
+ "serde",
+ "serde_json",
+ "sha2 0.10.9",
+ "taomni-browser-routing",
+ "taomni-egress-forwarder",
+ "taomni-plugin-api",
+ "taomni-plugin-sdk",
+ "tempfile",
+ "url",
+ "uuid",
+ "windows-sys 0.61.2",
+]
+
+[[package]]
 name = "taomni-plugin-taoffice-excel"
 version = "0.4.70"
 dependencies = [

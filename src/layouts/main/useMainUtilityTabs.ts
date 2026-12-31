@@ -11,6 +11,7 @@ import { useMainTerminalIntegration } from "./useMainTerminalIntegration";
 import { useMainWorkspaceOpening } from "./useMainWorkspaceOpening";
 import { useAppStore } from "../../stores/appStore";
 import { listen } from "@tauri-apps/api/event";
+import { attachBrowserHandoff } from "../../lib/webLinks/browserHandoff";
 import { openSettingsSection } from "../../lib/settingsNavigation";
 import { useDocumentPreferenceStartup } from "./useDocumentPreferenceStartup";
 
@@ -65,11 +66,13 @@ export function useMainUtilityTabs(context: UseMainUtilityTabsContext) {
     };
     window.addEventListener("taomni:open-settings-section", onOpenSettingsSection);
     let live = true;
+    const detachBrowser = attachBrowserHandoff();
     const subscription = listen("core://web-link-modules", () => {
       if (live) openSettingsSection("module-store");
     }).catch(() => undefined);
     return () => {
       live = false;
+      detachBrowser();
       window.removeEventListener("taomni:open-settings-section", onOpenSettingsSection);
       void subscription.then(stop => stop?.()).catch(() => undefined);
     };

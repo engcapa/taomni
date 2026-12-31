@@ -7,6 +7,7 @@ from unittest.mock import Mock, patch
 import socket
 
 from bridge import Exchange, FRAME, SIZE, WIRE, command, read_frame
+from linux_graphics import Graphics, parse
 from posix_observer import Census, PLATFORMS, REQUIRED, VERSION, check, observe
 
 
@@ -106,7 +107,11 @@ class BridgeTests(unittest.TestCase):
     def test_missing_or_wrong_platform_evidence_is_not_authority(self):
         for platform, backend in PLATFORMS.items():
             roles = frozenset(REQUIRED | ({"zygote"} if platform.startswith("linux") else set()))
-            sample = Census(platform, 77, "a" * 64, backend, roles, (), True, True, True)
+            evidence = Graphics(501, 123, 128, "amdgpu", 11, 301) if platform.startswith("linux") else None
+            sample = Census(platform, 77, "a" * 64, backend, roles, (), True, True, True, evidence)
+            if evidence:
+                with self.assertRaises(ValueError):
+                    check(sample, replace(sample, graphics=None), REQUIRED)
             check(sample, sample, REQUIRED)
             for invalid in ({"roles": roles - {"gpu"}}, {"browser_pid": 88}, {"hardware": False},
                             {"refusals": ("zygote capability",)}, {"tree_complete": False}, {"offline": False},
@@ -116,12 +121,24 @@ class BridgeTests(unittest.TestCase):
 
 
 class UnixControllerTests(unittest.TestCase):
+    def test_hardware_requires_work_and_stable_driver_client(self):
+        fields = "drm-driver: amdgpu\ndrm-client-id: 7\ndrm-engine-gfx: 900 ns\n"
+        item = parse(234, 22, 128, fields)
+        self.assertTrue(replace(item, engine_ns=901).continues(item))
+        for bad in ({"pid": 235}, {"client": 8}, {"start": 23}, {"engine_ns": 800}):
+            self.assertFalse(replace(item, **bad).continues(item))
+        for bad in (fields.replace("900", "0"), fields.replace("amdgpu", "virtual"),
+                    fields + "drm-engine-gfx: 1 ns\n", fields.replace(" ns", " us")):
+            with self.assertRaises(ValueError):
+                parse(234, 22, 128, bad)
+
     def test_three_pre_release_observations_and_no_fallback_on_refusal(self):
         self.enterContext(patch.object(socket, "AF_UNIX", 1, create=True))
         for refuse_at in (1, 2, 3, None):
             owner = Mock(platform="linux-x86_64", browser_pid=303, runtime_digest="e" * 64)
             sample = Census(owner.platform, 303, owner.runtime_digest, "gl",
-                            frozenset(REQUIRED | {"zygote"}), (), True, True, True)
+                            frozenset(REQUIRED | {"zygote"}), (), True, True, True,
+                            Graphics(501, 123, 128, "i915", 9, 307))
             owner.observe.side_effect = [
                 replace(sample, refusals=("unclassified broker",)) if n == refuse_at else sample
                 for n in range(1, 6)
@@ -141,7 +158,8 @@ class UnixControllerTests(unittest.TestCase):
                     return ([], [], [])
                 return ([peer], [], [])
 
-            with self.subTest(refuse_at=refuse_at), patch("posix_observer.time.monotonic", lambda: now[0]), \
+            with self.subTest(refuse_at=refuse_at), patch("posix_observer.graphics_sample", return_value=sample.graphics), \
+                    patch("posix_observer.time.monotonic", lambda: now[0]), \
                     patch("posix_observer.select.select", readable), \
                     patch("posix_observer.read_frame", return_value=b"\xff" * SIZE):
                 if refuse_at:

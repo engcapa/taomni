@@ -30,6 +30,8 @@ pub(super) enum Target {
 pub(super) enum Action {
     Cancel,
     Copy,
+    #[serde(skip)]
+    Plugin,
     System,
     Manage,
 }
@@ -72,6 +74,7 @@ impl Admission {
 }
 
 pub(super) struct Ticket {
+    pub target: Link,
     pub caller: Admission,
     pub request_id: String,
     pub href: String,
@@ -215,6 +218,7 @@ impl Ledger {
         state.pending.insert(
             token.clone(),
             Ticket {
+                target,
                 caller,
                 source,
                 request_id,

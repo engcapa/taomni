@@ -1,0 +1,73 @@
+.tb-control {
+  color: var(--taomni-text);
+  font-size: var(--taomni-fs-body);
+  padding: 1rem;
+  overflow: auto;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.tb-control :is(fieldset, section) {
+  padding: 0;
+  min-width: 0;
+  border: 0;
+}
+.tb-control :is(section, header, label, .tb-row, h3, p) {
+  margin-block: .65rem;
+}
+.tb-control :is(.tb-row, label, .tb-tabs) {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: .5rem;
+}
+.tb-control .tb-tabs {
+  border-bottom: 1px solid var(--taomni-divider);
+  padding-block: .5rem;
+}
+.tb-control :is(input, .taomni-btn) {
+  min-width: 0;
+  max-width: 100%;
+  padding: .375rem .65rem;
+  white-space: normal;
+}
+.tb-control input {
+  flex: 1 1 10rem;
+  color: inherit;
+  border: 1px solid var(--taomni-card-border);
+  border-radius: .375rem;
+  background: var(--taomni-card-bg);
+}
+.tb-control :is([aria-selected=true], input:focus-visible) {
+  outline: 2px solid var(--taomni-focus-ring);
+  outline-offset: 1px;
+}
+.tb-control [role=status] {
+  border-inline-start: .2rem solid var(--taomni-focus-ring);
+  padding-inline: .75rem;
+  color: var(--taomni-text-muted);
+}
+.tb-control .tb-frame {
+  position: relative;
+  width: 100%;
+  height: clamp(15rem, 55vh, 58rem);
+  overflow: hidden;
+}
+.tb-control .tb-frame :is(canvas, textarea) {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  border: 0;
+  padding: 0;
+}
+.tb-control .tb-frame textarea {
+  background: transparent;
+  color: transparent;
+  caret-color: transparent;
+  resize: none;
+  cursor: default;
+  touch-action: none;
+}
+.tb-control .tb-frame:focus-within {
+  outline: 2px solid var(--taomni-focus-ring);
+}

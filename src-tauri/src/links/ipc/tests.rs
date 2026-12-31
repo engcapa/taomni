@@ -147,6 +147,9 @@ fn no_extra_payload_or_renderer_supplied_owner_is_deserialized() {
         assert!(serde_json::from_value::<Request>(invalid).is_err(), "{key}");
     }
     for invalid in [
+        json!({"op":"decide","token":"t","action":"plugin"}),
+        json!({"op":"openBrowser","token":"t","href":"https://different.test/"}),
+        json!({"op":"claimBrowser","operationId":"t","identityId":"a"}),
         json!({"op":"save","expected":"1","target":"plugin"}),
         json!({"op":"decide","token":"t","action":"system","href":"https://different.test/"}),
         json!({"op":"read","moduleId":"taomni-plugin-mail"}),

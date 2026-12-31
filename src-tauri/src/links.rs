@@ -1,6 +1,7 @@
 //! Core admission for ordinary HTTP(S) links. URL validation alone grants no
 //! navigation, external-open or plugin authority. The native command binds
 //! a one-time decision to the exact verified WebView and source.
+mod browser;
 pub(crate) mod detached;
 pub(crate) mod ipc;
 mod reviews;

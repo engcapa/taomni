@@ -1,0 +1,40 @@
+# Browser V2 默认关闭的正式插件
+
+2026-12-31 · `feat/browser-v2` · [任务看板](implementation.md#task-board) · [G-CEF-01](g-cef-01-review.md)
+
+用户允许提前实现产品代码，要求保持默认关闭。以下是代码边界，不能作为浏览器可用、平台支持或放行证据。
+
+## 当前能到达的路径
+
+- [候选清单](../../src-tauri/plugins/tao-browser/module.json) 使用 provisional、schema 1、Core API 1、最低 Core 0.6.14。只申请 `fs.dataDir`。Core 安装校验限制命令、权限、入口和备份范围。正式打包工具拒绝签发该 slug。未加入发行目录或 Core 安装包。
+- [SDK host](../../src-tauri/plugins/tao-browser/src/lib.rs) 以独占数据根处理状态、修改、地址预览和 Core 专用链接交接。保存核对宿主实例和修订号，取消及写入失败保留原设置。备份只含 preferences.json。默认直连，应用代理或自定义出口解析失败即停止。代理保存不代表已对 CEF 生效。
+- 受信任的插件视图可从工作台及设置进入。六组包括常规、身份、网络代理、隐私与权限、下载、关于。标签与草稿按身份保留，无痕预览不写书签或历史。未安装、停用或失去授权时保留 Core 提示。开发预览只由显式浏览器夹具开启。
+- [Core 链接入口](../../src-tauri/src/links/browser.rs) 仍设置 `QUALIFIED = false`。通用保存及决定命令不接受插件选项。独立操作要核对窗口、激活实例、时效和原提议。事件只传操作 ID，领取一次即失效。交接只能填入地址，不能绕过页面准入。
+- 页面地址预览始终返回 blocked。控制端不提供启动参数、调试端口、凭据、网页 JS 接口或 Agent 服务。未开放实际页面及下载。
+
+## 已编写但尚未接通的部分
+
+| 任务 | 代码 | 接通条件或缺口 |
+| --- | --- | --- |
+| 02A–02E | Linux 观察器核对独立 GPU 进程启动时刻、DRM 设备、驱动、客户端及工作计数。Windows 另有双 SDK 候选 | 真实沙箱、Linux zygote 与服务角色、图形首帧、生命周期及资源预算仍需独立签名运行。缺少设备或计数就拒绝放行 |
+| 03A–03D | [原生状态](../../src-tauri/plugins/tao-browser/src/runtime.rs) 管理单一窗口归属、移交、授权、关闭及撤销。CEF 页面对象与可信渲染器实现双端编解码 | 必须由受监管的签名进程提供身份、路由及认证的独占流。当前 SDK host 不创建该进程，Core 不提供 openPage。03E 等待选型 |
+| 04A–04D | [页面客户端](../../src-tauri/plugins/tao-browser/native/page.cc) 支持导航、查找、可见性、绘制确认、按键、指针、滚轮和输入法。拒绝未授权弹窗、协议、媒体、文件、证书例外及脚本对话框 | 需真实窗口移交、原生菜单、系统输入法、多屏、读屏、站点授权 UI 和关闭回执验证 |
+| 05A–05C | [独立上下文](../../src-tauri/plugins/tao-browser/native/context.cc) 复核目录、无痕隔离、跨身份共享及出口偏好。Rust 管理直连与代理转发选择 | SDK 租约、Vault、代理切换屏障、DNS 和所有网络出口要在受监管进程内联合验证 |
+| 05D | [CEF 原响应](../../src-tauri/plugins/tao-browser/native/downloads.cc)、[分片和原子发布](../../src-tauri/plugins/tao-browser/src/downloads.rs)、下载面板 | 原生服务负责先授权、分配一次性私有路径、响应来源判断、后台调度、用户选址及系统来源标记。未注册此服务时拒绝下载 |
+| 05E | [历史与恢复](../../src-tauri/plugins/tao-browser/src/browsing.rs) 仅接受普通、成功、可重放的主框架提交，导入重新映射身份 | 真实提交源、在线清除、恢复事务及备份联调尚未连接。无痕和 POST 不重放 |
+| 06A–06B | 默认不注册。已实现按文档、动作、任务、预算和有效期的一次性审批状态 | 公共 Agent 契约和批准接入仍是前置条件 |
+| 07A–07B | Core 拒绝超范围清单。正式包签发仍关闭 | 签名目录、升级迁移和回退演练、完整平台构建、性能与发布验收未完成 |
+
+## 页面通道
+
+[原生 Channel](../../src-tauri/plugins/tao-browser/native/channel.cc) 和 [renderer channel](../../src-tauri/plugins/tao-browser/renderer/channel.ts) 只处理已认证的单页面流，传输实现由监管端持有。每次新归属都必须新建流。流的关闭必须同时撤销原生页面。不能从 renderer 的地址、端口或令牌自行建立连接。
+
+画面消息使用 28 字节小端头。前四字节为 TB、版本 1 和类型。接下来依次为事件序号、视口版本、宽、高、帧号低位和高位。类型 1 后附完整 BGRA，类型 2 在宽度字段中携带加载与前后退状态，后附 UTF-8 来源。类型 3 确认关闭，类型 4 拒绝卸载。最多有一帧等待确认。旧尺寸帧只确认，序号缺口和损坏的帧终止该流。控制消息限制为 64 KiB，带序号和视口版本。通用插件 RPC 不传像素。
+
+## 验证范围
+
+本地只允许编译、静态检查、契约和单测。Windows x64 使用 CEF 156 和 158 头文件，Linux x64、macOS Intel 和 Apple Silicon 使用 158 头文件编译 C++ 对象。没有链接或运行完整引擎。
+
+[TC-BV2-018](../../qa-ui-auto-tests/cases/TC-BV2-018-settings-plugin.testcase.yaml) 覆盖默认关闭时的渲染器入口、设置和标签。UI-INP-02、UI-TAB-02、UI-TAB-05、UI-FOC-02、UI-FBK-04 对应步骤见用例。页面工作区聚焦时，Windows 和 Linux 使用 Ctrl+L/T/W，macOS 使用 Command+L/T/W，分别选中地址、新建标签、关闭标签。组词中不触发。尚无操作系统菜单加速键送达证据。
+
+TC-BV2-012 与 TC-BV2-WIN-001 需要独立签名的 surface 和 Windows 运行环境。尚未执行托管 QA、真实下载、签名安装或跨进程测试。后续验收须按任务卡补足原生及失败恢复用例。

@@ -339,8 +339,11 @@ async function executeOpen(args: DispatchArgs): Promise<OpenWebLinkResult> {
     token = offer.token;
     if (!valid()) return changedIntent(args.requestId);
     if (target === "default") cachedLinkTarget = offer.target;
-    const action = offer.target === "system" && !offer.warning ? "system" : await webLinkAppDialog({
-      href: offer.href, origin: owner.document, pluginUnavailable: offer.target === "plugin",
+    const ready = offer.browserReady === true && offer.target !== "system";
+    const action = offer.target === "system" && !offer.warning ? "system" :
+      offer.target === "plugin" && ready && !offer.warning ? "plugin" : await webLinkAppDialog({
+      href: offer.href, origin: owner.document, pluginUnavailable: offer.target === "plugin" && !ready,
+      ...(ready ? { browserReady: true } : {}),
       warning: offer.warning, signal: controller.signal, expires,
     });
     if (action === "cancel") return ended(args.requestId, "cancel");
@@ -348,7 +351,7 @@ async function executeOpen(args: DispatchArgs): Promise<OpenWebLinkResult> {
     const issued = token;
     token = undefined;
     const receipt = await decideWebLink(issued, action);
-    if (action === "system") return { ok: true, target: "system", requestId: args.requestId };
+    if (action === "system" || action === "plugin") return { ok: true, target: action, requestId: args.requestId };
     if (!valid()) return changedIntent(args.requestId);
     if (action === "manage") {
       if (receipt.main) openSettingsSection("module-store");

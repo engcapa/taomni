@@ -18,13 +18,15 @@ pub(super) fn init_schema(db: &Connection) -> Result<()> {
     )
 }
 
-/// Plugin is a saved value for forward compatibility. Until 04D it is never
-/// an available write, and a read never rewrites it to another destination.
+/// Generic writes accept only ask/system. The verified module choice uses a
+/// dedicated operation after migration to the complete document policy.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub(crate) enum Choice {
     Ask,
     System,
+    #[serde(skip)]
+    QualifiedBrowser,
 }
 
 impl From<Choice> for Link {
@@ -32,6 +34,7 @@ impl From<Choice> for Link {
         match value {
             Choice::Ask => Self::Ask,
             Choice::System => Self::System,
+            Choice::QualifiedBrowser => Self::Plugin,
         }
     }
 }
@@ -162,6 +165,9 @@ pub(crate) fn save(
             accepted: false,
             preference: seen,
         });
+    }
+    if choice == Choice::QualifiedBrowser && !matches!(&source, Source::Committed(_)) {
+        return Err(Error::InvalidQuery);
     }
     let target = Link::from(choice);
     let preference = if let Source::Committed(mut policy) = source {

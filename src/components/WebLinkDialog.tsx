@@ -7,6 +7,7 @@ import { Modal } from "./ui/Modal";
 export interface WebLinkDialogOptions {
   href: string;
   pluginUnavailable: boolean;
+  browserReady?: boolean;
   warning: boolean;
   origin: Document;
   signal: AbortSignal;
@@ -14,7 +15,7 @@ export interface WebLinkDialogOptions {
 }
 
 export function WebLinkDialog({
-  href, pluginUnavailable, warning, origin, signal, expires, resolve,
+  href, pluginUnavailable, browserReady, warning, origin, signal, expires, resolve,
 }: WebLinkDialogOptions & { resolve: (decision: LinkAction) => void }) {
   const t = useT();
   const settled = useRef(false);
@@ -29,6 +30,9 @@ export function WebLinkDialog({
     footer={<>
       <Button data-testid="web-link-dialog-cancel" onClick={() => finish("cancel")}>{t("common.cancel")}</Button>
       <Button data-testid="web-link-dialog-copy" onClick={() => finish("copy")}>{t("webLinks.copy")}</Button>
+      {browserReady && <Button data-testid="web-link-dialog-plugin" onClick={() => finish("plugin")}>
+        {t("webLinks.plugin")}
+      </Button>}
       <Button data-testid="web-link-dialog-confirm" variant="primary" onClick={() => finish("system")}>
         {t("webLinks.openSystem")}
       </Button>

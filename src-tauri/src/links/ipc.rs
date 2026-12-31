@@ -23,6 +23,15 @@ use tauri::{AppHandle, Emitter, EventTarget, Manager, WebviewWindow};
 )]
 enum Request {
     Read {},
+    SaveBrowser {
+        expected: String,
+    },
+    ClaimBrowser {
+        operation_id: String,
+    },
+    OpenBrowser {
+        token: String,
+    },
     Save {
         expected: String,
         target: Choice,
@@ -198,8 +207,40 @@ fn request(
 ) -> Result<Value, &'static str> {
     let label = window.label();
     let epoch = live(app, window, state, &lease)?;
+    let request = match request {
+        Request::OpenBrowser { token } if super::browser::available(state) => Request::Decide {
+            token,
+            action: Action::Plugin,
+        },
+        Request::SaveBrowser { expected }
+            if expected.starts_with("document:")
+                && label == "main"
+                && super::browser::available(state) =>
+        {
+            Request::Save {
+                expected,
+                target: Choice::QualifiedBrowser,
+            }
+        }
+        other => other,
+    };
     match request {
-        Request::Read {} => json_reply(preference(state)?),
+        Request::OpenBrowser { .. } | Request::SaveBrowser { .. } => Err(DENIED),
+        Request::Read {} => {
+            let saved = preference(state)?;
+            let mut reply = json_reply(&saved)?;
+            if saved.revision.starts_with("document:") && super::browser::available(state) {
+                reply["browserReady"] = Value::Bool(true);
+            }
+            Ok(reply)
+        }
+        Request::ClaimBrowser { operation_id } => {
+            let result = super::browser::claim(state, label, &operation_id)?;
+            if live(app, window, state, &lease)? != epoch {
+                return Err(STALE);
+            }
+            Ok(result)
+        }
         Request::Save { expected, target } => {
             if label != "main" || expected.is_empty() || expected.len() > 200 {
                 return Err(DENIED);
@@ -213,7 +254,13 @@ fn request(
                 // Notifications carry no URL, module, identity or preference data.
                 let _ = app.emit("core://web-link-policy", ());
             }
-            json_reply(saved)
+            let mut reply = json_reply(&saved)?;
+            if saved.preference.revision.starts_with("document:")
+                && super::browser::available(state)
+            {
+                reply["preference"]["browserReady"] = Value::Bool(true);
+            }
+            Ok(reply)
         }
         Request::Prepare {
             href,
@@ -233,11 +280,16 @@ fn request(
             if live(app, window, state, &lease)? != epoch {
                 return Err(STALE);
             }
-            json_reply(
-                lease
-                    .ledger
-                    .prepare(proposal, caller, choice, Instant::now())?,
-            )
+            let mut offer = json_reply(lease.ledger.prepare(
+                proposal,
+                caller,
+                choice,
+                Instant::now(),
+            )?)?;
+            if super::browser::available(state) {
+                offer["browserReady"] = Value::Bool(true);
+            }
+            Ok(offer)
         }
         Request::Decide { token, action } => {
             let ticket = lease.ledger.take(&token, Instant::now())?;
@@ -259,6 +311,24 @@ fn request(
                     return Err(STALE);
                 }
                 match action {
+                    Action::Plugin if ticket.target == Link::System => return Err(DENIED),
+                    Action::Plugin => super::browser::deliver(app, state, &ticket, || {
+                        let latest = ticket.preference.as_ref().map(|_| effective(state));
+                        live(app, window, state, &lease) == Ok(epoch)
+                            && admission(
+                                state,
+                                &lease,
+                                label,
+                                epoch,
+                                &ticket.source,
+                                ticket.caller.module_id.clone(),
+                            )
+                            .is_ok_and(|fresh| {
+                                ticket
+                                    .authorize(&fresh, latest.as_ref(), Instant::now())
+                                    .is_ok()
+                            })
+                    })?,
                     Action::System => {
                         crate::filebrowser::open_core_web_link(
                             app.clone(),

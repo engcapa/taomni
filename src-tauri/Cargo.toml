@@ -64,6 +64,7 @@ members = [
     "plugins/sockscap",
     "plugins/sockscap/tools",
     "plugins/sockscap/xray",
+    "plugins/tao-browser",
     "plugins/taoffice-excel",
     "plugins/taoffice-project",
     "plugins/taoffice-video",

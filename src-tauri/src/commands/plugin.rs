@@ -217,7 +217,12 @@ pub async fn plugin_invoke(
     if slug == super::plugin_rates::CALCULATOR && super::plugin_rates::handles(&command) {
         return super::plugin_rates::invoke(&state, &command, payload).await;
     }
-    if (slug == crate::vnc::MODULE_SLUG && command.starts_with("vnc/"))
+    if (slug == "tao-browser"
+        && !matches!(
+            command.as_str(),
+            "browser/state" | "browser/edit" | "browser/resolve"
+        ))
+        || (slug == crate::vnc::MODULE_SLUG && command.starts_with("vnc/"))
         || (slug == taomni_server_process::vnc::SLUG
             && taomni_server_process::vnc::COMMANDS.contains(&command.as_str()))
         || (slug == taomni_server_process::rdp::SLUG

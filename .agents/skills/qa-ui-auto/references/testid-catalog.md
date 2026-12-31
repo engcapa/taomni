@@ -228,6 +228,32 @@
 
 ## browser (F-BROWSER-1)
 
+- `[data-testid="bv2-address"]` — interactive — F-BROWSER-1.bv2-address
+- `[data-testid="bv2-browser-network"]` — interactive — F-BROWSER-1.bv2-browser-network
+- `[data-testid="bv2-browser-identities"]` — interactive — F-BROWSER-1.bv2-browser-identities
+- `[data-testid="bv2-browser-search"]` — interactive — F-BROWSER-1.bv2-browser-search
+- `[data-testid="bv2-browser-data"]` — interactive — F-BROWSER-1.bv2-browser-data
+- `[data-testid="bv2-browser-downloads"]` — interactive — F-BROWSER-1.bv2-browser-downloads
+- `[data-testid="bv2-browser-about"]` — interactive — F-BROWSER-1.bv2-browser-about
+- `[data-testid="bv2-pages"]` — interactive — F-BROWSER-1.bv2-pages
+- `[data-testid="bv2-create"]` — interactive — F-BROWSER-1.bv2-create
+- `[data-testid="bv2-identity"]` — interactive — F-BROWSER-1.bv2-identity
+- `[data-testid="bv2-new-identity"]` — interactive — F-BROWSER-1.bv2-new-identity
+- `[data-testid="bv2-private"]` — interactive — F-BROWSER-1.bv2-private
+- `[data-testid="bv2-proxy-mode"]` — interactive — F-BROWSER-1.bv2-proxy-mode
+- `[data-testid="bv2-new-tab"]` — interactive — F-BROWSER-1.bv2-new-tab
+- `[data-testid="bv2-resolve"]` — interactive — F-BROWSER-1.bv2-resolve
+- `[data-testid="bv2-search-template"]` — interactive — F-BROWSER-1.bv2-search-template
+- `[data-testid="settings-browser-open"]` — interactive — F-BROWSER-1.settings-browser-open
+- `[data-testid="web-link-dialog-plugin"]` — interactive — F-BROWSER-1.web-link-dialog-plugin
+- `[data-testid="bv2-control"]` — display — F-BROWSER-1.bv2-control
+- `[data-testid="bv2-destination"]` — display — F-BROWSER-1.bv2-destination
+- `[data-testid="bv2-gate"]` — display — F-BROWSER-1.bv2-gate
+- `[data-testid="bv2-workbench"]` — display — F-BROWSER-1.bv2-workbench
+- `[data-testid="settings-browser-module"]` — display — F-BROWSER-1.settings-browser-module
+- `[data-testid="bv2-new-identity"][value=""]` — display — F-BROWSER-1.bv2-cleared-draft
+- `[data-testid="bv2-proxy-mode"][data-value="none"]` — display — F-BROWSER-1.bv2-default-mode
+- `[data-testid="settings-browser-module"] [role="tab"]` — display — F-BROWSER-1.bv2-settings-groups
 - `[data-testid="cef-qa-open"]` — interactive — F-BROWSER-1.cef-qa-open
 - `[data-testid="cef-qa-add"]` — interactive — F-BROWSER-1.cef-qa-add
 - `[data-testid="cef-qa-private"]` — interactive — F-BROWSER-1.cef-qa-private

@@ -2,7 +2,7 @@
 
 2026-12-28–30 · [Decision rules](../tao-browser-v2-design.md#41-gate-g-cef-01进入完整产品开发前) · [Implementation](implementation.md#task-02e)
 
-**BLOCKED.** This is a working review of the isolated QA prototype. TASK-03A and dependent product work remain closed. No release, platform declaration, performance limit or final presentation choice has been approved.
+**BLOCKED.** On 2026-12-31 the user authorized early development of the [disabled product module](control-host.md). The decision changes implementation order only. Native launch approval, browsing, distribution, platform qualification and performance acceptance remain outstanding.
 
 ## Evidence scope
 

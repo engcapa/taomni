@@ -1,0 +1,105 @@
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { afterEach, expect, it, vi } from "vitest";
+import BrowserView from "./BrowserView";
+import type { Api, State } from "./control";
+
+afterEach(cleanup);
+
+function state(): State {
+  return {
+    revision: 4, hostInstance: "host", engine: "blocked", reason: "G-CEF-01", version: "0.1.0",
+    settings: {
+      custom: {},
+      profile: {
+        defaultId: "main", startup: "ask", rules: [],
+        identities: [{
+          id: "main", name: "Home", enabled: true, bookmarks: [],
+          preferences: { search: "https://search.test/?q={query}", network: { mode: "direct" }, showCompleted: true },
+        }],
+      },
+    },
+  };
+}
+
+it("shows six settings, selects the requested section and keeps edits attached to their revision", async () => {
+  const invoke = vi.fn().mockResolvedValueOnce(state()).mockRejectedValueOnce(Error("browser-stale"))
+    .mockResolvedValueOnce({ ...state(), revision: 6 });
+  render(<BrowserView active api={{ invoke }} settingsSection="browser-network" />);
+  expect((await screen.findByTestId("bv2-proxy-mode")).getAttribute("data-value")).toBe("none");
+  expect(screen.getAllByRole("tab")).toHaveLength(6);
+  expect(screen.queryByTestId("bv2-workbench")).toBeNull();
+  fireEvent.click(screen.getByTestId("bv2-browser-identities"));
+  fireEvent.change(screen.getByTestId("bv2-new-identity"), { target: { value: "Work" } });
+  fireEvent.click(screen.getByTestId("bv2-create"));
+  expect((await screen.findByRole("alert")).textContent).toContain("another window");
+  expect(invoke.mock.calls[1][1]).toEqual({
+    hostInstance: "host", revision: 4, identityId: "main", edit: { action: "create", name: "Work" },
+  });
+  expect((screen.getByTestId("bv2-new-identity") as HTMLInputElement).value).toBe("Work");
+  fireEvent.click(screen.getByText("Reload settings"));
+  await waitFor(() => expect(screen.queryByRole("alert")).toBeNull());
+  expect(invoke.mock.calls[2][0]).toBe("browser/state");
+});
+
+it("ignores IME Enter, cancels old completions and isolates a blank private draft", async () => {
+  let complete!: (value: unknown) => void;
+  const invoke = vi.fn().mockResolvedValueOnce(state())
+    .mockImplementationOnce(() => new Promise((resolve) => { complete = resolve; }))
+    .mockResolvedValueOnce({ address: "https://private.test/", origin: "https://private.test",
+      identityId: "private", effective: "blocked" });
+  render(<BrowserView active api={{ invoke }} />);
+  const field = await screen.findByTestId("bv2-address") as HTMLInputElement;
+  fireEvent.change(field, { target: { value: "old.test" } });
+  fireEvent.keyDown(field, { key: "Enter", isComposing: true, keyCode: 229 });
+  expect(invoke).toHaveBeenCalledTimes(1);
+  fireEvent.keyDown(field, { key: "Enter" });
+  fireEvent.click(screen.getByTestId("bv2-private"));
+  expect(invoke.mock.calls[1][2].signal.aborted).toBe(true);
+  expect(field.value).toBe("");
+  expect(document.activeElement).toBe(field);
+  await act(async () => complete({ identityId: "main", effective: "blocked", address: "https://old.test/" }));
+  expect(screen.queryByTestId("bv2-destination")).toBeNull();
+  fireEvent.change(field, { target: { value: "private.test" } });
+  fireEvent.click(screen.getByTestId("bv2-resolve"));
+  expect((await screen.findByTestId("bv2-destination")).textContent).toContain("https://private.test");
+  expect(invoke.mock.calls[2][1]).toEqual({ hostInstance: "host", revision: 4, ephemeral: true, input: "private.test" });
+  expect(screen.queryByText("Bookmark")).toBeNull();
+  fireEvent.click(screen.getByText("Close tab"));
+  expect(field.value).toBe("old.test");
+  expect(screen.queryByTestId("bv2-destination")).toBeNull();
+});
+
+it("accepts a single Core destination without loading a page or writing a bookmark", async () => {
+  let deliver!: Parameters<NonNullable<Api["receiveBrowserLinks"]>>[0];
+  const dispose = vi.fn();
+  const invoke = vi.fn().mockResolvedValue(state());
+  const api: Api = { invoke, receiveBrowserLinks: (listener) => { deliver = listener; return dispose; } };
+  const view = render(<BrowserView active api={api} />);
+  const field = await screen.findByTestId("bv2-address") as HTMLInputElement;
+  act(() => deliver({ address: "https://work.test/", identityId: "main", revision: 4 }));
+  expect(field.value).toBe("https://work.test/");
+  expect(invoke).toHaveBeenCalledTimes(1);
+  expect(screen.getByTestId("bv2-gate").textContent).toContain("G-CEF-01");
+  view.unmount();
+  expect(dispose).toHaveBeenCalled();
+});
+
+it("closes a late page if its tab was switched during native open", async () => {
+  let finish!: (page: unknown) => void;
+  const openPage = vi.fn().mockImplementation(() => new Promise((resolve) => { finish = resolve; }));
+  const invoke = vi.fn().mockResolvedValueOnce({ ...state(), engine: "ready" })
+    .mockResolvedValueOnce({ address: "https://work.test/", origin: "https://work.test",
+      identityId: "main", effective: "direct" });
+  render(<BrowserView active api={{ invoke, openPage }} />);
+  const field = await screen.findByTestId("bv2-address") as HTMLInputElement;
+  fireEvent.change(field, { target: { value: "work.test" } });
+  fireEvent.click(screen.getByText("Go"));
+  await waitFor(() => expect(openPage).toHaveBeenCalledOnce());
+  fireEvent.click(screen.getByTestId("bv2-new-tab"));
+  expect(openPage.mock.calls[0][1].aborted).toBe(true);
+  const dispose = vi.fn();
+  await act(async () => finish({ dispose, write: vi.fn() }));
+  expect(dispose).toHaveBeenCalledOnce();
+  expect(field.value).toBe("");
+  expect(screen.queryByRole("alert")).toBeNull();
+});

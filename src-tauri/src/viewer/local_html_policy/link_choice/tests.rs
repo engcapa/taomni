@@ -54,6 +54,27 @@ fn input() -> LegacyInput {
 }
 
 #[test]
+fn browser_choice_needs_complete_policy_and_is_not_a_generic_write() {
+    let (_root, paths, mut db) = app();
+    for value in ["plugin", "qualifiedbrowser", "internal"] {
+        assert!(serde_json::from_value::<Choice>(serde_json::json!(value)).is_err());
+    }
+    let first = read(&db, &paths).unwrap();
+    assert!(save(&mut db, &paths, &first.revision, Choice::QualifiedBrowser).is_err());
+    initialize_once(&mut db, |_| Ok(input())).unwrap();
+    let current = read(&db, &paths).unwrap();
+    let reply = save(&mut db, &paths, &current.revision, Choice::QualifiedBrowser).unwrap();
+    assert!(reply.accepted);
+    assert_eq!(reply.preference.target, Link::Plugin);
+    assert_eq!(read(&db, &paths).unwrap(), reply.preference);
+    assert!(
+        !save(&mut db, &paths, &current.revision, Choice::System)
+            .unwrap()
+            .accepted
+    );
+}
+
+#[test]
 fn a_passive_lookup_preserves_system_and_never_converts_unknown_into_system() {
     for (old, target, warning) in [
         ("system", Link::System, false),

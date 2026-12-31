@@ -69,6 +69,7 @@ export async function loadPluginFrontend<Props = PluginFrontendProps>(
     // Native builds only load the immutable, verified custom-protocol URL.
     if (importer === defaultImporter && import.meta.env.DEV && !isTauriRuntime()) {
       if (manifest.slug === "hello-plugin") url = "/src-tauri/plugins/hello-plugin/frontend/index.js";
+      if (manifest.slug === "tao-browser") url = "/src-tauri/plugins/tao-browser/renderer/BrowserView.tsx";
       if (manifest.slug === "calculator") url = "/src-tauri/plugins/calculator/renderer/CalculatorView.tsx";
       if (manifest.document) url = `/src-tauri/plugins/${manifest.slug}/${manifest.entry.frontend}`;
       if (["taoffice-pdf", "taoffice-excel", "taoffice-word", "taoffice-project", "taoffice-video",
@@ -146,4 +147,3 @@ export async function verifyPluginSha256(data: ArrayBuffer | Uint8Array | string
   const actual = [...new Uint8Array(digest)].map((byte) => byte.toString(16).padStart(2, "0")).join("");
   return actual === expectedHex.toLowerCase();
 }
-

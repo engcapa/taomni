@@ -15,7 +15,7 @@ import { ApplicationProxySettings } from "../ApplicationProxySettings";
 import { AppThemeSwitcher } from "../AppThemeSwitcher";
 import { AsrPanel } from "../AsrPanel";
 import { BackupSettingsPanel } from "../BackupSettingsPanel";
-import { BrowserModuleNotice } from "../BrowserModuleNotice";
+import { BrowserModuleNotice, BrowserSettingsSlot } from "../BrowserModuleNotice";
 import { ChatHistoryPanel } from "../ChatHistoryPanel";
 import { ChatOutputFormatPanel } from "../ChatOutputFormatPanel";
 import { ChatSendShortcutPanel } from "../ChatSendShortcutPanel";
@@ -233,7 +233,7 @@ export function SettingsPanelView(inputs: SettingsPanelViewProps) {
                 </div>
               )}
             </div>
-            {inputs.browserNotice && <BrowserModuleNotice {...inputs.browserNotice} />}
+            {inputs.browserNotice && <BrowserSettingsSlot query={query} notice={inputs.browserNotice} />}
             {!inputs.browserNotice && searching && matchIds.length === 0 && (
               <div
                 data-testid="settings-search-empty"
@@ -244,6 +244,7 @@ export function SettingsPanelView(inputs: SettingsPanelViewProps) {
             )}
           </div>
 
+          {!searching && !inputs.browserNotice && <BrowserSettingsSlot query="" />}
           {/* —— General —— */}
           <SettingsGroup
             id="general"

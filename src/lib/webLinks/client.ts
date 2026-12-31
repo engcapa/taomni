@@ -2,10 +2,11 @@ import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 
 export type LinkPreference = "ask" | "system" | "plugin";
-export type LinkChoice = Exclude<LinkPreference, "plugin">;
-export type LinkAction = "system" | "copy" | "manage" | "cancel";
+export type LinkChoice = LinkPreference;
+export type LinkAction = "plugin" | "system" | "copy" | "manage" | "cancel";
 
 export interface WebLinkPreference {
+  browserReady?: boolean;
   target: LinkPreference;
   revision: string;
   warning: boolean;
@@ -20,6 +21,7 @@ export interface LinkProposal {
 }
 
 export interface LinkOffer {
+  browserReady?: boolean;
   token: string;
   href: string;
   target: LinkPreference;
@@ -40,7 +42,8 @@ function checkedPreference(value: WebLinkPreference): WebLinkPreference {
       typeof value.revision !== "string" || !value.revision || value.revision.length > 200) {
     throw new Error("LINK_STORAGE");
   }
-  return { target: value.target, revision: value.revision, warning: value.warning };
+  return { target: value.target, revision: value.revision, warning: value.warning,
+    ...(value.browserReady === true ? { browserReady: true } : {}) };
 }
 
 export async function readWebLinkPreference(): Promise<WebLinkPreference> {
@@ -48,7 +51,8 @@ export async function readWebLinkPreference(): Promise<WebLinkPreference> {
 }
 
 export async function saveWebLinkPreference(expected: string, choice: LinkChoice): Promise<LinkWrite> {
-  const result = await invoke<LinkWrite>("core_web_link", { request: { op: "save", expected, target: choice } });
+  const request = choice === "plugin" ? { op: "saveBrowser", expected } : { op: "save", expected, target: choice };
+  const result = await invoke<LinkWrite>("core_web_link", { request });
   if (typeof result?.accepted !== "boolean") throw new Error("LINK_STORAGE");
   const preference = checkedPreference(result.preference);
   if (result.accepted && (preference.target !== choice || preference.revision === expected)) {
@@ -80,7 +84,8 @@ export async function prepareWebLink(input: LinkProposal): Promise<LinkOffer> {
 }
 
 export async function decideWebLink(token: string, action: LinkAction): Promise<{ main: boolean }> {
-  const result = await invoke<{ main: boolean } | null>("core_web_link", { request: { op: "decide", token, action } });
+  const request = action === "plugin" ? { op: "openBrowser", token } : { op: "decide", token, action };
+  const result = await invoke<{ main: boolean } | null>("core_web_link", { request });
   if (action === "cancel") return { main: false };
   if (typeof result?.main !== "boolean") throw new Error("LINK_DENIED");
   return result;

@@ -6,6 +6,8 @@
 
 ## 0. 交接协议（接手前必读）
 
+2026-12-31 顺序调整。用户允许在 `feat/browser-v2` 提前实现正式插件并要求保持默认关闭。03A 以后可先做本地代码和单元验证，实际联网、签名发布、G-CEF-01 判定与 DONE 证据要求不变。详见[控制端开发记录](control-host.md)。
+
 1. **认领。** 在[任务看板](#task-board)选一张状态为 PLANNED、且前置全部 DONE 的卡。一张卡同时只有一个实施者。开工时把状态改为 IN_PROGRESS 并写上分支名，单独提交到集成分支。
 2. **分支。** 全部 V2 工作在集成分支 `feat/browser-v2` 上。子任务分支名为 `bv2/<卡号>-<短名>`，PR 目标是集成分支，不直接向 `main` 提 PR。定期把 `main` 合入集成分支。合回 `main` 按设计 §3.0 与 DEC-14 执行。
 3. **开工前。** 读 `AGENTS.md`、本卡和它引用的设计章节。核对代码锚点（文档基线 `36fd55db9`，路径可能已移动）。按 qa-ui-auto 做改前基线。`M/`、`API/` 等缩写见「开始前」。
@@ -69,24 +71,24 @@
 | [02C](#task-02c) | 画面呈现与真实输入 | 02B | V-04 | R-07 | BLOCKED（feat/browser-v2 已实现[离线工作台候选](embedded-surface.md)，02B 未验收，缺签名运行、系统输入和画面证据） |
 | [02D](#task-02d) | 隔离、路由与存储验证 | 02B、01H | V-04 | R-08、R-12 | BLOCKED（feat/browser-v2 已添加无痕请求上下文检查，02B、01H 未验收，缺同站存储、代理路由及回收证据） |
 | [02E](#task-02e) | G-CEF-01 比较与选型 | 02C、02D | V-04 | R-07、R-09 | PLANNED |
-| [03A](#task-03a) | 插件身份、清单与目录兼容 | 02E | V-05、V-15 | R-10 | PLANNED |
-| [03B](#task-03b) | 受限服务与消息协议 | 03A | V-05、V-07 | R-11 | PLANNED |
-| [03C](#task-03c) | 生命周期与可信 surface | 03B（选 B2 时加 03E） | V-05、V-06 | R-06 | PLANNED |
-| [03D](#task-03d) | 可信 renderer 与设置双入口 | 03C、01G | V-05、V-13 | R-19 | PLANNED |
+| [03A](#task-03a) | 插件身份、清单与目录兼容 | 02E | V-05、V-15 | R-10 | IN_PROGRESS（feat/browser-v2，候选清单与权限核对） |
+| [03B](#task-03b) | 受限服务与消息协议 | 03A | V-05、V-07 | R-11 | IN_PROGRESS（feat/browser-v2，通用 IPC 白名单、交接与修订检查） |
+| [03C](#task-03c) | 生命周期与可信 surface | 03B（选 B2 时加 03E） | V-05、V-06 | R-06 | IN_PROGRESS（feat/browser-v2，原生单一窗口归属与关闭状态） |
+| [03D](#task-03d) | 可信 renderer 与设置双入口 | 03C、01G | V-05、V-13 | R-19 | IN_PROGRESS（feat/browser-v2，签名设置入口与独立渲染器） |
 | [03E](#task-03e) | （条件）Core 原生画面呈现端 | 02E、03B | V-04、V-06 | R-07 | PLANNED |
-| [04A](#task-04a) | 导航、工作区与窗口 | 03D、05B | V-06、V-07 | R-07 | PLANNED |
-| [04B](#task-04b) | 页面权限与安全拒绝 | 03B、05B | V-07 | R-13 | PLANNED |
-| [04C](#task-04c) | 系统键盘、焦点与可访问性 | 04A、04B、05C | V-06、V-13 | R-07 | PLANNED |
-| [04D](#task-04d) | 链接交给插件打开 | 01G、04A、04B、05B | V-06、V-16 | R-11、R-15 | PLANNED |
-| [05A](#task-05a) | 独立身份与无痕上下文 | 03C | V-08、V-10 | R-12 | PLANNED |
-| [05B](#task-05b) | 服务端出口与默认直连 | 05A、01B、01H | V-09、V-14 | R-08 | PLANNED |
-| [05C](#task-05c) | 代理编辑和真实生效 | 05B、03D | V-09、V-13、V-14 | R-08、R-19 | PLANNED |
-| [05D](#task-05d) | 网页下载与跨重启恢复 | 04A、04B、05C | V-09 | R-14 | PLANNED |
-| [05E](#task-05e) | 数据、清除与备份恢复 | 05A、04A、04B、05D | V-08、V-10 | R-12 | PLANNED |
-| [06A](#task-06a) | Agent 缺省关闭 | 03B | V-11 | R-16 | PLANNED |
-| [06B](#task-06b) | Agent 有限会话与审批 | 06A、04B、05E | V-11 | R-16 | PLANNED |
-| [07A](#task-07a) | 安全升级与回退 | 03A、05E | V-05、V-10、V-15 | R-10、R-17 | PLANNED |
-| [07B](#task-07b) | 发布矩阵、预算和最终验收 | 01G、02E、04C、04D、05D、05E、06A、07A | V-12、V-15 | R-09、R-17、R-18 | PLANNED |
+| [04A](#task-04a) | 导航、工作区与窗口 | 03D、05B | V-06、V-07 | R-07 | IN_PROGRESS（feat/browser-v2，地址预览、标签和 CEF 页面客户端） |
+| [04B](#task-04b) | 页面权限与安全拒绝 | 03B、05B | V-07 | R-13 | IN_PROGRESS（feat/browser-v2，原生拒绝分支与授权状态） |
+| [04C](#task-04c) | 系统键盘、焦点与可访问性 | 04A、04B、05C | V-06、V-13 | R-07 | IN_PROGRESS（feat/browser-v2，组词事件、焦点和标签快捷键） |
+| [04D](#task-04d) | 链接交给插件打开 | 01G、04A、04B、05B | V-06、V-16 | R-11、R-15 | IN_PROGRESS（feat/browser-v2，专用交接、领取、过期，入口仍受限） |
+| [05A](#task-05a) | 独立身份与无痕上下文 | 03C | V-08、V-10 | R-12 | IN_PROGRESS（feat/browser-v2，身份规则、无痕预览及 CEF 上下文） |
+| [05B](#task-05b) | 服务端出口与默认直连 | 05A、01B、01H | V-09、V-14 | R-08 | IN_PROGRESS（feat/browser-v2，路由解析、转发器及代理偏好读回） |
+| [05C](#task-05c) | 代理编辑和真实生效 | 05B、03D | V-09、V-13、V-14 | R-08、R-19 | IN_PROGRESS（feat/browser-v2，独立配置和三态切换） |
+| [05D](#task-05d) | 网页下载与跨重启恢复 | 04A、04B、05C | V-09 | R-14 | IN_PROGRESS（feat/browser-v2，部分文件、断点记录、摘要和发布） |
+| [05E](#task-05e) | 数据、清除与备份恢复 | 05A、04A、04B、05D | V-08、V-10 | R-12 | IN_PROGRESS（feat/browser-v2，书签、提交记录与恢复映射） |
+| [06A](#task-06a) | Agent 缺省关闭 | 03B | V-11 | R-16 | IN_PROGRESS（feat/browser-v2，控制端未注册 Agent） |
+| [06B](#task-06b) | Agent 有限会话与审批 | 06A、04B、05E | V-11 | R-16 | IN_PROGRESS（feat/browser-v2，仅原生授权状态，公共契约仍缺失） |
+| [07A](#task-07a) | 安全升级与回退 | 03A、05E | V-05、V-10、V-15 | R-10、R-17 | IN_PROGRESS（feat/browser-v2，安装及回退的候选能力限制） |
+| [07B](#task-07b) | 发布矩阵、预算和最终验收 | 01G、02E、04C、04D、05D、05E、06A、07A | V-12、V-15 | R-09、R-17、R-18 | IN_PROGRESS（feat/browser-v2，限制发布签名，未批准指标） |
 
 **2026-12-28 书签 checkpoint**　Windows 本地同源回执核验通过 B 7/7、N 11/11。Vitest 884 通过、3 既有跳过，Core Rust 216 通过、共享库 52 通过。工具测试仍有 7 项基线失败。[本地记录](development-checkpoints.md#final-matching-windows-receipts-for-the-bookmark-checkpoint)仅覆盖过渡版本，尚未托管验收。
 

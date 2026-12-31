@@ -43,10 +43,11 @@ export function WebLinkSettings() {
                 {t(`webLinks.${value}`)}
               </label>
             ))}
-            {saved.target === "plugin" && (
+            {(saved.target === "plugin" || saved.browserReady) && (
               <label className="inline-flex items-center gap-2">
                 <input type="radio" name={id} value="plugin" data-testid="web-links-plugin"
-                  className="accent-[var(--taomni-accent)]" checked disabled readOnly />
+                  className="accent-[var(--taomni-accent)]" checked={saved.target === "plugin"}
+                  disabled={disabled || !saved.browserReady} onChange={() => void choose("plugin")} />
                 {t("webLinks.plugin")}
               </label>
             )}
@@ -55,7 +56,7 @@ export function WebLinkSettings() {
           {saved.warning && <p role="status" data-testid="web-links-warning" className="text-ui-warning">
             {t("webLinks.readWarning")}
           </p>}
-          {saved.target === "plugin" && <div className="flex flex-wrap items-center gap-2">
+          {saved.target === "plugin" && !saved.browserReady && <div className="flex flex-wrap items-center gap-2">
             <p role="status" data-testid="web-links-unavailable">{t("webLinks.savedUnavailable")}</p>
             <Button data-testid="web-links-manage" onClick={() => openSettingsSection("module-store")}>
               {t("webLinks.manage")}

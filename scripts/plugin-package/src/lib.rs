@@ -71,6 +71,10 @@ pub fn package(
         }),
         "disposable CEF QA payload cannot be signed for release"
     );
+    ensure!(
+        slug != "tao-browser",
+        "G-CEF-01 blocks release signing for Tao Browser"
+    );
     let version = string(&manifest, "version")?;
     semver::Version::parse(version).context("invalid module version")?;
     let api = string(&manifest, "coreApiVersion")?;

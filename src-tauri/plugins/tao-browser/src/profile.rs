@@ -1,0 +1,324 @@
+use serde::{Deserialize, Serialize};
+use std::collections::BTreeMap;
+use taomni_browser_routing::{
+    RouteRule, RouteSelector, address_space, normalize,
+    portable::{
+        Bookmark, HtmlNetwork, Identity, LinkTarget, Network, Preferences, Profile, ProxyKind,
+    },
+    proxy_endpoint::Endpoint,
+    select,
+    startup::StartupMode,
+};
+use url::Url;
+use uuid::Uuid;
+
+type Result<T> = std::result::Result<T, &'static str>;
+
+#[derive(Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub(crate) struct Settings {
+    pub profile: Profile,
+    // Retain an independent proxy when switching to direct/application.
+    custom: BTreeMap<String, Network>,
+}
+
+#[derive(Deserialize)]
+#[serde(
+    tag = "action",
+    rename_all = "camelCase",
+    rename_all_fields = "camelCase",
+    deny_unknown_fields
+)]
+pub(crate) enum Edit {
+    Create {
+        name: String,
+    },
+    Rename {
+        name: String,
+    },
+    Appearance {
+        icon: String,
+        color: String,
+    },
+    SetDefault,
+    Enable {
+        enabled: bool,
+    },
+    Remove,
+    Startup {
+        mode: StartupMode,
+    },
+    Search {
+        template: String,
+    },
+    Network {
+        mode: Mode,
+    },
+    SaveProxy {
+        kind: ProxyKind,
+        host: String,
+        port: u16,
+    },
+    AddRule {
+        selector: RouteSelector,
+    },
+    DeleteRule {
+        rule_id: String,
+    },
+    Bookmark {
+        title: String,
+        url: String,
+    },
+    Unbookmark {
+        url: String,
+    },
+    ClearBookmarks,
+    ShowCompleted {
+        enabled: bool,
+    },
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub(crate) enum Mode {
+    None,
+    App,
+    Custom,
+}
+
+fn identity(name: String) -> Identity {
+    Identity {
+        id: Uuid::new_v4().to_string(),
+        name,
+        enabled: true,
+        color: None,
+        icon: None,
+        history: None,
+        bookmarks: Vec::new(),
+        preferences: Preferences {
+            link: LinkTarget::Internal,
+            search: "https://www.google.com/search?q={query}".into(),
+            network: Network::Direct,
+            html_scripts: false,
+            html_network: HtmlNetwork::Block,
+            html_route: Network::Direct,
+            show_completed: true,
+        },
+    }
+}
+
+fn manual(kind: ProxyKind, host: &str, port: u16) -> Result<Network> {
+    let scheme = match kind {
+        ProxyKind::Http => "http",
+        ProxyKind::Socks5 => "socks5",
+    };
+    let endpoint = Endpoint::parse(scheme, host, port)?;
+    let host = if endpoint.host.contains(':') {
+        format!("[{}]", endpoint.host)
+    } else {
+        endpoint.host
+    };
+    Ok(Network::Manual { kind, host, port })
+}
+
+pub(crate) fn web(raw: &str) -> Result<Url> {
+    if raw.len() > 8192 || raw.chars().any(|c| c.is_control() || c == '\\') {
+        return Err("invalid-url");
+    }
+    let url = Url::parse(raw).map_err(|_| "invalid-url")?;
+    if !matches!(url.scheme(), "https" | "http")
+        || !url.has_host()
+        || !url.username().is_empty()
+        || url.password().is_some()
+        || address_space::protected(&url)
+        || taomni_egress_forwarder::is_reserved_address(&url)
+    {
+        return Err("invalid-url");
+    }
+    Ok(url)
+}
+
+fn search(template: &str, terms: &str) -> Result<Url> {
+    let encoded: String = url::form_urlencoded::byte_serialize(terms.as_bytes()).collect();
+    let fixed = web(&template.replace("{query}", "probe"))?;
+    let target = web(&template.replace("{query}", &encoded))?;
+    if fixed.scheme() != "https"
+        || fixed.origin() != target.origin()
+        || template.matches("{query}").count() != 1
+        || !template
+            .split_once("://")
+            .and_then(|(_, tail)| tail.split_once('/'))
+            .is_some_and(|(_, path)| path.contains("{query}"))
+    {
+        return Err("invalid-search");
+    }
+    Ok(target)
+}
+
+impl Default for Settings {
+    fn default() -> Self {
+        let first = identity("Default".into());
+        Self {
+            profile: Profile {
+                version: 1,
+                default_id: first.id.clone(),
+                last_id: None,
+                startup: StartupMode::Ask,
+                identities: vec![first],
+                rules: vec![],
+                unavailable_targets: vec![],
+                history_included: false,
+            },
+            custom: BTreeMap::new(),
+        }
+    }
+}
+
+impl Settings {
+    pub fn validate(&self) -> Result<()> {
+        let p = &self.profile;
+        p.validate()?;
+        if p.history_included || p.identities.len() > 128 {
+            return Err("invalid-profile");
+        }
+        for (id, value) in &self.custom {
+            let Network::Manual { kind, host, port } = value else {
+                return Err("invalid-proxy");
+            };
+            if !p.identities.iter().any(|i| i.id == *id) || manual(*kind, host, *port)? != *value {
+                return Err("invalid-proxy");
+            }
+        }
+        for i in &p.identities {
+            search(&i.preferences.search, "a b")?;
+            if matches!(i.preferences.network, Network::Manual { .. })
+                && self.custom.get(&i.id) != Some(&i.preferences.network)
+            {
+                return Err("invalid-proxy");
+            }
+            for b in &i.bookmarks {
+                web(&b.url)?;
+            }
+        }
+        Ok(())
+    }
+
+    pub fn edit(&mut self, id: &str, edit: Edit) -> Result<()> {
+        let p = &mut self.profile;
+        let i = p
+            .identities
+            .iter_mut()
+            .find(|i| i.id == id)
+            .ok_or("unknown-identity")?;
+        match edit {
+            Edit::Create { name } => p.identities.push(identity(name.trim().to_owned())),
+            Edit::Rename { name } => i.name = name.trim().to_owned(),
+            Edit::Appearance { icon, color } => {
+                i.icon = Some(icon);
+                i.color = Some(color);
+            }
+            Edit::SetDefault => p.default_id = id.into(),
+            Edit::Enable { enabled } => i.enabled = enabled,
+            Edit::Remove => {
+                if id == p.default_id {
+                    return Err("default-identity");
+                }
+                if p.rules.iter().any(|r| r.identity_id == id) {
+                    p.unavailable_targets.push(id.into());
+                }
+                p.identities.retain(|item| item.id != id);
+                self.custom.remove(id);
+                if p.last_id.as_deref() == Some(id) {
+                    p.last_id = None;
+                }
+            }
+            Edit::Startup { mode } => p.startup = mode,
+            Edit::Search { template } => i.preferences.search = template.trim().to_owned(),
+            Edit::Network { mode } => {
+                i.preferences.network = match mode {
+                    Mode::None => Network::Direct,
+                    Mode::App => Network::Application,
+                    Mode::Custom => self.custom.get(id).cloned().unwrap_or(Network::Reconfigure),
+                }
+            }
+            Edit::SaveProxy { kind, host, port } => {
+                let route = manual(kind, &host, port)?;
+                self.custom.insert(id.into(), route.clone());
+                i.preferences.network = route;
+            }
+            Edit::AddRule { selector } => {
+                let selector = normalize(&selector).map_err(|_| "invalid-selector")?;
+                p.rules.push(RouteRule {
+                    id: Uuid::new_v4().to_string(),
+                    selector,
+                    identity_id: id.into(),
+                });
+            }
+            Edit::DeleteRule { rule_id } => {
+                let old = p.rules.len();
+                p.rules.retain(|r| r.id != rule_id);
+                if old == p.rules.len() {
+                    return Err("unknown-rule");
+                }
+                p.unavailable_targets
+                    .retain(|target| p.rules.iter().any(|r| &r.identity_id == target));
+            }
+            Edit::Bookmark { title, url } => {
+                let url = web(&url)?.to_string();
+                i.bookmarks.retain(|b| b.url != url);
+                i.bookmarks.insert(
+                    0,
+                    Bookmark {
+                        title: title.trim().to_owned(),
+                        url,
+                    },
+                );
+            }
+            Edit::Unbookmark { url } => i.bookmarks.retain(|b| b.url != url),
+            Edit::ClearBookmarks => i.bookmarks.clear(),
+            Edit::ShowCompleted { enabled } => i.preferences.show_completed = enabled,
+        }
+        self.validate()
+    }
+
+    /// Preview only. A navigation permit can never be derived from this result.
+    pub fn resolve(
+        &self,
+        input: &str,
+        explicit: Option<&str>,
+        module: Option<&str>,
+    ) -> Result<(String, Url)> {
+        let p = &self.profile;
+        let raw = input.trim();
+        if raw.is_empty() || raw.len() > 8192 || raw.chars().any(char::is_control) {
+            return Err("invalid-url");
+        }
+        let template = &p
+            .identities
+            .iter()
+            .find(|i| i.id == explicit.unwrap_or(&p.default_id) && i.enabled)
+            .ok_or("unknown-identity")?
+            .preferences
+            .search;
+        if raw.contains('\\') || raw.starts_with('/') || raw.contains('@') && !raw.contains("://") {
+            return Err("invalid-url");
+        }
+        let first = raw.split(['/', '?', '#']).next().unwrap_or_default();
+        let url = if raw.contains("://") {
+            web(raw)?
+        } else if !raw.contains(char::is_whitespace)
+            && (first.contains('.') || first.starts_with('['))
+        {
+            web(&format!("https://{raw}"))?
+        } else if first.contains([':', '@', '\\']) || raw.starts_with('/') {
+            return Err("invalid-url");
+        } else {
+            search(template, raw)?
+        };
+        let id = select(&p.rules, &p.default_id, explicit, &url, module, |id| {
+            p.identities.iter().any(|i| i.id == id && i.enabled)
+        })
+        .map_err(|_| "choose-identity")?;
+        Ok((id.to_owned(), url))
+    }
+}
