@@ -115,16 +115,30 @@ impl Driver {
         self.session.as_mut().ok_or_else(invalid)
     }
 
+    fn command(
+        &mut self,
+        apply: impl FnOnce(&mut Session<Outbox>) -> io::Result<()>,
+    ) -> io::Result<()> {
+        let session = self.active()?;
+        let result = apply(session);
+        // A bad tab command can be rejected locally. A terminal session
+        // error must drop its outbox now, even if the caller stops polling.
+        if session.phase == Phase::Closed {
+            self.revoke();
+        }
+        result
+    }
+
     pub fn open(&mut self, owner: Owner, now: Instant) -> io::Result<()> {
-        self.active()?.open(owner, now)
+        self.command(|session| session.open(owner, now))
     }
 
     pub fn send(&mut self, owner: &Owner, data: &[u8], now: Instant) -> io::Result<()> {
-        self.active()?.send(owner, data, now)
+        self.command(|session| session.send(owner, data, now))
     }
 
     pub fn stop(&mut self, now: Instant) -> io::Result<()> {
-        self.active()?.stop(now)
+        self.command(|session| session.stop(now))
     }
 
     /// Call regularly on the native supervisor, including while hidden. Any

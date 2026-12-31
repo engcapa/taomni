@@ -13,21 +13,70 @@ pub(super) struct Packets {
     dimensions: Option<(u32, u32)>,
     last_frame: u32,
     pending: Option<u32>,
+    focused: bool,
     ended: bool,
 }
 
 #[derive(Deserialize)]
-struct Command<'a> {
-    kind: &'a str,
+struct Command {
     sequence: u32,
     viewport: u32,
-    visible: Option<bool>,
-    width: Option<u32>,
-    height: Option<u32>,
-    revision: Option<u64>,
-    address: Option<String>,
-    force: Option<bool>,
-    frame: Option<u32>,
+    #[serde(flatten)]
+    action: Action,
+}
+
+#[derive(Deserialize)]
+#[serde(tag = "kind", rename_all = "camelCase", deny_unknown_fields)]
+enum Action {
+    Visibility {
+        visible: bool,
+        width: u32,
+        height: u32,
+    },
+    Ack {
+        frame: u32,
+    },
+    Close {
+        #[serde(rename = "force")]
+        _force: bool,
+    },
+    Navigate {
+        revision: u64,
+        address: String,
+    },
+    Focus {
+        focused: bool,
+    },
+    Key {
+        #[serde(rename = "keyCode")]
+        key_code: u8,
+        modifiers: u8,
+        #[serde(rename = "code")]
+        _code: String,
+        #[serde(rename = "down")]
+        _down: bool,
+    },
+    Ime {
+        text: String,
+        #[serde(rename = "commit")]
+        _commit: bool,
+    },
+    Pointer {
+        action: String,
+        x: u32,
+        y: u32,
+        button: u8,
+    },
+    Wheel {
+        x: u32,
+        y: u32,
+        dx: i32,
+        dy: i32,
+    },
+    Command {
+        action: String,
+        text: Option<String>,
+    },
 }
 
 const LIMIT: u32 = i32::MAX as u32;
@@ -38,41 +87,67 @@ impl Packets {
         if self.ended || self.sent >= LIMIT || message.sequence != self.sent + 1 {
             return Err(invalid());
         }
-        if message.kind == "visibility" {
-            if self.viewport >= LIMIT || message.viewport != self.viewport + 1 {
-                return Err(invalid());
-            }
-            let width = message.width.ok_or_else(invalid)?;
-            let height = message.height.ok_or_else(invalid)?;
-            if !(1..=4096).contains(&width) || !(1..=4096).contains(&height) {
-                return Err(invalid());
-            }
-            self.dimensions = message
-                .visible
-                .ok_or_else(invalid)?
-                .then_some((width, height));
-            self.viewport = message.viewport;
-        } else {
-            if message.viewport != self.viewport {
-                return Err(invalid());
-            }
-            match message.kind {
-                "ack" if message.frame.is_some() && message.frame == self.pending => {
-                    self.pending = None
-                }
-                "close" if message.force.is_some() => {}
-                _ if self.dimensions.is_none() => return Err(invalid()),
-                "navigate"
-                    if revision <= u64::from(LIMIT) && message.revision == Some(revision) =>
+        match message.action {
+            Action::Visibility {
+                visible,
+                width,
+                height,
+            } => {
+                if self.viewport >= LIMIT
+                    || message.viewport != self.viewport + 1
+                    || !(1..=4096).contains(&width)
+                    || !(1..=4096).contains(&height)
                 {
-                    web(message.address.as_deref().ok_or_else(invalid)?).map_err(|_| invalid())?;
+                    return Err(invalid());
                 }
-                "pointer" | "wheel" | "focus" | "ime" | "key" | "command" => {}
-                _ => return Err(invalid()),
+                self.focused &= visible;
+                self.dimensions = visible.then_some((width, height));
+                self.viewport = message.viewport;
             }
+            _ if message.viewport != self.viewport => return Err(invalid()),
+            Action::Ack { frame } if self.pending == Some(frame) => self.pending = None,
+            Action::Close { .. } => {}
+            _ if self.dimensions.is_none() => return Err(invalid()),
+            Action::Navigate {
+                revision: current,
+                address,
+            } if revision <= u64::from(LIMIT) && current == revision => {
+                web(&address).map_err(|_| invalid())?;
+            }
+            Action::Focus { focused } => self.focused = focused,
+            Action::Key {
+                key_code,
+                modifiers,
+                ..
+            } if self.focused && key_code != 0 && modifiers <= 15 => {}
+            Action::Ime { text, .. } if self.focused && text.encode_utf16().count() <= 8192 => {}
+            Action::Pointer {
+                action,
+                x,
+                y,
+                button,
+            } if self.inside(x, y)
+                && button <= 2
+                && matches!(action.as_str(), "down" | "up" | "move") => {}
+            Action::Wheel { x, y, dx, dy }
+                if self.inside(x, y)
+                    && dx.unsigned_abs() <= 65536
+                    && dy.unsigned_abs() <= 65536 => {}
+            Action::Command { action, text } => match (action.as_str(), text) {
+                ("back" | "forward" | "reload" | "stop" | "endFind", None) => {}
+                ("find", Some(query))
+                    if !query.is_empty() && query.encode_utf16().count() <= 1024 => {}
+                _ => return Err(invalid()),
+            },
+            _ => return Err(invalid()),
         }
         self.sent = message.sequence;
         Ok(())
+    }
+
+    fn inside(&self, x: u32, y: u32) -> bool {
+        self.dimensions
+            .is_some_and(|(width, height)| x < width && y < height)
     }
 
     pub(super) fn event(&mut self, bytes: &[u8]) -> io::Result<()> {

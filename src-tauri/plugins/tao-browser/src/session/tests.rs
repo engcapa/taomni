@@ -174,3 +174,98 @@ fn handshake_truncation_timeout_and_shutdown_are_terminal() {
     );
     assert!(session.heartbeat(now).is_err());
 }
+
+#[test]
+fn validate_input_before_advancing_the_shared_pipe() {
+    use serde_json::{Value, json};
+    let mut page = packets::Packets::default();
+    let mut sequence = 1;
+    let mut send = |mut data: Value, viewport: u32, ok: bool| {
+        data["sequence"] = json!(sequence);
+        data["viewport"] = json!(viewport);
+        let bytes = serde_json::to_vec(&data).unwrap();
+        assert_eq!(page.command(&bytes, 2).is_ok(), ok, "sequence {sequence}");
+        if ok {
+            sequence += 1;
+        }
+    };
+    let show = json!({"kind":"visibility","visible":true,"width":20,"height":15});
+    let focus = json!({"kind":"focus","focused":true});
+    let key = json!({"kind":"key","keyCode":13,"code":"Enter","modifiers":1,"down":true});
+    let compose = json!({"kind":"ime","text":"组合","commit":false});
+    send(show.clone(), 1, true);
+    send(key.clone(), 1, false);
+    send(compose.clone(), 1, false);
+    send(focus.clone(), 1, true);
+    for (field, value) in [
+        ("keyCode", 0),
+        ("keyCode", 256),
+        ("modifiers", 16),
+        ("down", 1),
+        ("extra", 0),
+    ] {
+        let mut bad = key.clone();
+        bad[field] = json!(value);
+        send(bad, 1, false);
+    }
+    send(key.clone(), 1, true);
+    send(
+        json!({"kind":"ime","text":"😀".repeat(4097),"commit":true}),
+        1,
+        false,
+    );
+    send(compose.clone(), 1, true);
+    send(
+        json!({"kind":"ime","text":"😀".repeat(4096),"commit":true}),
+        1,
+        true,
+    );
+    send(json!({"kind":"focus","focused":false}), 1, true);
+    send(key.clone(), 1, false);
+    send(focus, 1, true);
+    send(
+        json!({"kind":"visibility","visible":false,"width":1,"height":1}),
+        2,
+        true,
+    );
+    send(show, 3, true);
+    send(key, 3, false);
+    send(compose, 3, false);
+    for (x, y, button, ok) in [
+        (20, 0, 0, false),
+        (0, 15, 0, false),
+        (1, 1, 3, false),
+        (19, 14, 2, true),
+    ] {
+        send(
+            json!({"kind":"pointer","x":x,"y":y,"action":"down","button":button}),
+            3,
+            ok,
+        );
+    }
+    for (dx, dy, ok) in [
+        (i32::MIN, 0, false),
+        (0, 65537, false),
+        (-65536, 65536, true),
+    ] {
+        send(json!({"kind":"wheel","x":1,"y":1,"dx":dx,"dy":dy}), 3, ok);
+    }
+    send(
+        json!({"kind":"command","action":"find","text":"😀".repeat(513)}),
+        3,
+        false,
+    );
+    send(
+        json!({"kind":"command","action":"find","text":""}),
+        3,
+        false,
+    );
+    send(
+        json!({"kind":"command","action":"find","text":"中文"}),
+        3,
+        true,
+    );
+    send(json!({"kind":"command","action":"endFind"}), 3, true);
+    send(json!({"kind":"command","action":"unknown"}), 3, false);
+    send(json!({"kind":"command","action":"reload"}), 3, true);
+}

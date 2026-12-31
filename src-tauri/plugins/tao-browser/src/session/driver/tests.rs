@@ -76,3 +76,27 @@ fn no_acknowledgement_for_stalled_or_revoked_owners() {
         assert!(driver.join_after_exit().is_err());
     }
 }
+
+#[test]
+fn commands_revoke_the_outbox_on_timeout_before_another_poll() {
+    for operation in ["open", "send", "stop"] {
+        let now = Instant::now();
+        let (tx, rx) = mpsc::channel();
+        let owner = super::super::tests::owner();
+        let mut driver =
+            Driver::attach(owner.clone(), Replies(rx, Cursor::default()), Echo(tx), now).unwrap();
+        assert_eq!(next(&mut driver, now), Event::Paired);
+        let revoked = driver.active().unwrap().writer.revoked.clone();
+        assert!(driver.send(&owner, b"unopened", now).is_err());
+        assert!(!revoked.load(Ordering::Acquire));
+        let expired = now + super::super::TIMEOUT;
+        let result = match operation {
+            "open" => driver.open(owner, expired),
+            "send" => driver.send(&owner, b"stale", expired),
+            _ => driver.stop(expired),
+        };
+        assert_eq!(result.unwrap_err().kind(), io::ErrorKind::TimedOut);
+        assert!(revoked.load(Ordering::Acquire));
+        assert!(driver.join_after_exit().is_err());
+    }
+}
