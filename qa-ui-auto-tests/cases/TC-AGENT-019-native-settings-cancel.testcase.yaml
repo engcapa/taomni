@@ -26,6 +26,9 @@ steps:
 - fill:
     selector: '[data-testid="fleet-settings-slots-input"]'
     value: '16'
+- assert_text:
+    selector: '[data-testid="fleet-slot-preview"]'
+    contains: '16'
 - press: Escape
 - assert_not_visible: '[data-testid="fleet-settings-modal"]'
 - click: '[data-testid="fleet-refresh-btn"]'
@@ -39,6 +42,9 @@ steps:
 - fill:
     selector: '[data-testid="fleet-settings-slots-input"]'
     value: '2'
+- assert_text:
+    selector: '[data-testid="fleet-slot-preview"]'
+    contains: '2'
 - click: '[data-testid="fleet-settings-save"]'
 - assert_not_visible: '[data-testid="fleet-settings-modal"]'
 - click: '[data-testid="fleet-refresh-btn"]'
@@ -48,6 +54,9 @@ steps:
     selector: '[data-testid="fleet-settings-slots-input"]'
     name: value
     equals: '2'
+- assert_text:
+    selector: '[data-testid="fleet-slot-preview"]'
+    contains: '2'
 - fill:
     selector: '[data-testid="fleet-settings-slots-input"]'
     value: '1'
@@ -69,45 +78,54 @@ verification:
     actions:
     - 9
     - 11
-    - 12
-    - 14
-    checkpoints:
-    - step: 13
-      expectation: Escape dismisses settings.
-    - step: 15
-      expectation: Cancel leaves the fresh profile at three slots.
-    results:
     - 13
     - 15
+    checkpoints:
+    - step: 12
+      expectation: The preview reflects the proposed upper bound before cancellation.
+    - step: 14
+      expectation: Escape dismisses settings.
+    - step: 16
+      expectation: Cancel leaves the fresh profile at three slots.
+    results:
+    - 12
+    - 14
+    - 16
   - id: R2
     requirement: Save and cancel maintain independent values within this process.
     ui_standard:
     - UI-DLG-04
     - UI-INP-05
     actions:
-    - 16
     - 17
     - 18
     - 19
     - 21
-    - 22
-    - 25
-    - 26
-    - 27
+    - 23
+    - 24
+    - 28
+    - 29
+    - 30
     checkpoints:
     - step: 20
+      expectation: The new proposal is ready for review before the original desktop command.
+    - step: 22
       expectation: A successful save closes settings.
-    - step: 24
+    - step: 26
       expectation: Reopening after refresh preserves the two-slot setting.
-    - step: 28
+    - step: 27
+      expectation: The next subscription projects the saved limit.
+    - step: 31
       expectation: A later cancellation does not restore the factory default.
-    - step: 30
+    - step: 33
       expectation: No uncaught renderer or promise errors occurred.
     results:
     - 20
-    - 24
-    - 28
-    - 30
+    - 22
+    - 26
+    - 27
+    - 31
+    - 33
   visual:
   - check: Layout, contrast and clipping
     method: manual
@@ -116,6 +134,12 @@ verification:
   - check: Native runtime boundary
     method: automated
     reason: The refreshed snapshot must come from the desktop orchestration service.
+  - method: external
+    check: Verify the production scheduler and stale setting boundaries.
+    reason: On one matching QA release, hold two approved disposable tasks and reduce the limit to one. Neither task may be
+      cancelled. The next claim must wait for both to release their slots. On a second run, change the limit from the authenticated
+      owner while the first dialog is open. Reject a stale save after lock, unlock, restart or a round trip to the original
+      number. Check one event for each accepted update and none for rejected updates. Preserve the original dispatch identifiers.
 ui_standard:
 - UI-DLG-04
 - UI-INP-05

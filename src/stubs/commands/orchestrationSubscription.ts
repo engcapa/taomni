@@ -1,3 +1,4 @@
+import { stubSlotReview } from "./orchestrationSlots";
 import { sampleTask } from "./orchestrationSampleInput";
 import { subscribeGeminiPlan } from "./orchestrationGeminiPlan";
 import { authorizeDirectoryFixture, subscribeDirectoryLimit } from "./orchestrationDirectoryLimit";
@@ -33,6 +34,8 @@ interface SubscriptionState {
   generation: string;
   seq: number;
   maxConcurrentSlots: number;
+  slotRevision?: number;
+  slotConflictDone?: boolean;
   runs: OrchestrationRun[];
   tasks: OrchestrationTask[];
   approvals: OrchestrationApproval[];
@@ -189,6 +192,7 @@ export function subscriptionFixture(
     && (t.state === "running" || ((approvalDelivery || navigateHeaders || discoverHeaders || publicScores) && t.id === "T-142"))).length;
   const snapshot: OrchestrationSubscriptionSnapshot = {
     subscriptionId: `sub-browser-${Date.now()}`,
+    ...(!fixture || fixture === "slot-review" ? { windowLabel: "main" } : {}),
     ...(fixture === "personal-mail" || fixture === "personal-ocr" || fixture === "private-voice" || fixture === "owner-workbook" || fixture === "owner-word-table"
       || fixture === "owner-csv" || fixture === "wsl-list" ? { windowLabel: "main" } : {}),
     // Explicit browser-only renderer fixture. It does not simulate actual
@@ -491,6 +495,7 @@ export function subscriptionFixture(
         ...(resident ? { residentResume: true as const } : {}), ...(backgroundResume ? { backgroundResume: true as const } : {}) } } : {}),
       ...(fixture === "acp-peer" || fixture === "acp-background" || fixture === "acp-interrupt" ? { acpV2Peer: { name: "review-example", version: "2.1.0", peerRef: "c".repeat(64) } } : {}),
       maxConcurrentSlots: state.maxConcurrentSlots,
+      slotReview: stubSlotReview(state),
       activeSlots,
     },
   };

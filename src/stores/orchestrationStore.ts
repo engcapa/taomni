@@ -1,3 +1,4 @@
+import { slotLimitActions, slotSnapshot, type SlotLimitActions } from "./slotLimitActions";
 import { inputAcknowledged, inputGrant, inputTarget, sameInput, type InputDecision } from "../lib/orchestration/worktreeInput";
 import { acknowledgedDocument, approveDocument, type DocumentDecision } from "../lib/orchestration/acpDocument";
 import { useVaultStore } from "./vaultStore";
@@ -47,7 +48,7 @@ export interface DiffAnnotation {
   originalSnippet?: string | null;
 }
 
-export interface OrchestrationUiState extends UsageImportActions, UsageSummaryActions {
+export interface OrchestrationUiState extends UsageImportActions, UsageSummaryActions, SlotLimitActions {
   usageScan: UsageScanState | null;
   syncedAt: number | null;
   capabilities: string[];
@@ -107,7 +108,6 @@ export interface OrchestrationUiState extends UsageImportActions, UsageSummaryAc
   reconcileUnknownEffect: (taskId: string, confirmed: boolean) => Promise<void>;
   stopTask: (taskId: string) => Promise<void>;
   retryTask: (taskId: string) => Promise<void>;
-  updateMaxSlots: (slots: number) => Promise<boolean>;
   addDiffAnnotation: (taskId: string, filePath: string, startLine: number, endLine: number, body: string) => boolean | Promise<boolean>;
   sendDraftAnnotations: (taskId: string) => void;
   resolveAnnotation: (annotationId: string) => void;
@@ -151,6 +151,7 @@ export const useOrchestrationStore = create<OrchestrationUiState>((set, get) => 
   tasks: [],
   approvals: [],
   questions: [],
+  ...slotLimitActions(set, get),
   maxConcurrentSlots: 3,
   activeSlots: 0,
   compactDetail: false,
@@ -183,7 +184,7 @@ export const useOrchestrationStore = create<OrchestrationUiState>((set, get) => 
       if (version !== refreshVersion || (!changed && BigInt(snap.watermarkSeq) < BigInt(previous.watermarkSeq))) {
         if (version === refreshVersion) {
           invalidateUsageRequests();
-          set({ ...clearPrivateUsage(previous), loading: false, connected: false, usageLoading: false, error: "orch.error.resyncRequired" });
+          set({ ...clearPrivateUsage(previous), loading: false, connected: false, slotReview: null, slotReceiptSeq: null, pendingSlotRequest: null, usageLoading: false, error: "orch.error.resyncRequired" });
         }
         if (snap.subscriptionId !== previous.subscriptionId) await release(snap.subscriptionId);
         return;
@@ -193,7 +194,7 @@ export const useOrchestrationStore = create<OrchestrationUiState>((set, get) => 
         set({ ...clearPrivateUsage(previous), usageLoading: false });
       }
       if (changed) set({
-        annotations: [], drafts: {}, reconciledTaskIds: [], compactDetail: false,
+        annotations: [], drafts: {}, reconciledTaskIds: [], compactDetail: false, pendingSlotRequest: null,
         selectedTaskId: null, newRunOpen: false, settingsOpen: false, searchQuery: "", page: "feed", filter: "all",
         usageSummary: null, usageAttributionEpoch: null, usageScan: null, usageFailed: false,
       });
@@ -227,7 +228,7 @@ export const useOrchestrationStore = create<OrchestrationUiState>((set, get) => 
         }),
         approvals: snap.approvals,
         questions: snap.questions,
-        maxConcurrentSlots: snap.settings.maxConcurrentSlots,
+        ...slotSnapshot(snap, previous),
         activeSlots: snap.settings.activeSlots,
         selectedTaskId: nextSelected,
       });
@@ -237,7 +238,7 @@ export const useOrchestrationStore = create<OrchestrationUiState>((set, get) => 
       set({
         ...clearPrivateUsage(get()),
         loading: false,
-        connected: false,
+        connected: false, slotReview: null, slotReceiptSeq: null, pendingSlotRequest: null,
         usageLoading: false,
         error: err instanceof Error ? err.message : String(err),
       });
@@ -279,7 +280,7 @@ export const useOrchestrationStore = create<OrchestrationUiState>((set, get) => 
     ++refreshVersion;
     invalidateUsageRequests();
     const subId = get().subscriptionId;
-    set({ ...clearPrivateUsage(get()), subscriptionId: null, capabilities: [], acpV2Peer: null, ptyPresets: [], loading: false, usageLoading: false });
+    set({ ...clearPrivateUsage(get()), subscriptionId: null, slotReview: null, slotReceiptSeq: null, pendingSlotRequest: null, capabilities: [], acpV2Peer: null, ptyPresets: [], loading: false, usageLoading: false });
     await release(subId);
   },
 
@@ -288,7 +289,9 @@ export const useOrchestrationStore = create<OrchestrationUiState>((set, get) => 
   setPage: (page) => set({ page }),
   setSearchQuery: (searchQuery) => set({ searchQuery }),
   setNewRunOpen: (newRunOpen) => set({ newRunOpen }),
-  setSettingsOpen: (settingsOpen) => set({ settingsOpen }),
+  setSettingsOpen: (settingsOpen) => {
+    if (settingsOpen !== get().settingsOpen) set({ settingsOpen, pendingSlotRequest: null });
+  },
 
   createRunWithTasks: async (input) => {
     const { continuationOf, acpPeerRef, ptyPeerRef, objective, projectId, baseRef, leadAgent } = input;
@@ -592,19 +595,6 @@ export const useOrchestrationStore = create<OrchestrationUiState>((set, get) => 
     const response = await orchestrationRequest("worker.retry", { taskId });
     if (!response.ok) return set({ error: response.error?.messageKey });
     await get().refresh();
-  },
-
-  updateMaxSlots: async (slots) => {
-    const generation = get().generation;
-    if (!get().connected || !Number.isInteger(slots) || slots < 1 || slots > 16) return false;
-    const resp = await orchestrationRequest("settings.update", { maxConcurrentSlots: slots });
-    if (generation !== get().generation) return false;
-    if (!resp.ok || !Number.isInteger(resp.result?.maxConcurrentSlots)) {
-      set({ error: resp.error?.messageKey ?? "Settings update failed" });
-      return false;
-    }
-    set({ maxConcurrentSlots: Number(resp.result?.maxConcurrentSlots), settingsOpen: false });
-    return true;
   },
 
   addDiffAnnotation: (taskId, filePath, startLine, endLine, body) => {

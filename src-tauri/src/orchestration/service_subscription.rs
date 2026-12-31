@@ -119,11 +119,22 @@ impl OrchestrationService {
         let store = self
             .store_guard()
             .map_err(|err| startup::subscription_failure(&label, err, cfg!(windows)))?;
+        let slot_epoch = self.vault_epoch();
         let mut snapshot = store.build_snapshot_for_window(
             sub_id.clone(),
             &label,
             !self.read_only && !self.is_vault_locked(),
         )?;
+        if label == "main"
+            && !self.read_only
+            && !self.is_vault_locked()
+            && self.vault_epoch() == slot_epoch
+        {
+            // A corrupt optional setting must not hide the stop and recovery controls.
+            if let Ok(review) = store.slot_review(self.instance_id(), slot_epoch) {
+                snapshot.settings["slotReview"] = review;
+            }
+        }
         if label == "main" && self.is_primary_writer() && !self.read_only && !self.is_vault_locked()
         {
             snapshot.capabilities.push("history.compare".into());

@@ -1,0 +1,318 @@
+id: TC-AGENT-318
+title: Review available slots without overwriting a newer change
+description: With two active tasks, inspect the proposed limit, cancel, correct an invalid value and recover after another
+  edit. Cover the renderer with an isolated browser fixture. Keep production scheduler and restart evidence separate.
+modes:
+- browser
+covers:
+- F-WS-6
+fixtures:
+- reset_db
+tags:
+- p0
+- agents
+- regression
+timeout_sec: 155
+steps:
+- open: ${cfg.app.base_url}/?fleetFixture=slot-review
+- vault_first_run: qa-agent-318
+- wait_for: '[data-testid="welcome-panel"]'
+- click: '[data-testid="language-switcher"]'
+- click: '[data-testid="language-option-en"]'
+- click: '[data-testid="home-open-agents"]'
+- wait_for: '[data-testid="fleet-task-item-T-141"]'
+- assert_text:
+    selector: '[data-testid="fleet-runtime-health"]'
+    contains: 2 / 3
+- click: '[data-testid="fleet-settings-btn"]'
+- assert_focus_on: '[data-testid="fleet-settings-slots-input"]'
+- assert_text:
+    selector: '[data-testid="fleet-slot-preview"]'
+    contains: room for 1 more
+- fill:
+    selector: '[data-testid="fleet-settings-slots-input"]'
+    value: '1'
+- assert_text:
+    selector: '[data-testid="fleet-slot-preview"]'
+    contains: existing tasks keep running
+- assert_text:
+    selector: '[data-testid="fleet-slot-preview"]'
+    contains: wait for 2 slots
+- fill:
+    selector: '[data-testid="fleet-settings-slots-input"]'
+    value: '16'
+- assert_text:
+    selector: '[data-testid="fleet-slot-preview"]'
+    contains: room for 14 more
+- press: Escape
+- assert_not_visible: '[data-testid="fleet-settings-modal"]'
+- assert_focus_on: '[data-testid="fleet-settings-btn"]'
+- assert_text:
+    selector: '[data-testid="fleet-runtime-health"]'
+    contains: 2 / 3
+- click: '[data-testid="fleet-settings-btn"]'
+- fill:
+    selector: '[data-testid="fleet-settings-slots-input"]'
+    value: ''
+- assert_disabled: '[data-testid="fleet-settings-save"]'
+- fill:
+    selector: '[data-testid="fleet-settings-slots-input"]'
+    value: '1.5'
+- assert_disabled: '[data-testid="fleet-settings-save"]'
+- fill:
+    selector: '[data-testid="fleet-settings-slots-input"]'
+    value: '17'
+- assert_disabled: '[data-testid="fleet-settings-save"]'
+- press:
+    selector: '[data-testid="fleet-settings-slots-input"]'
+    key: Enter
+- assert_attribute:
+    selector: '[data-testid="fleet-settings-slots-input"]'
+    name: value
+    equals: '16'
+- assert_text:
+    selector: '[data-testid="fleet-slot-clamped"]'
+    contains: Check the new limit
+- fill:
+    selector: '[data-testid="fleet-settings-slots-input"]'
+    value: '1'
+- assert_not_visible: '[data-testid="fleet-slot-clamped"]'
+- press:
+    selector: '[data-testid="fleet-settings-slots-input"]'
+    key: Enter
+- wait_for: '[data-testid="fleet-slot-reload"]:enabled'
+- assert_focus_on: '[data-testid="fleet-slot-reload"]'
+- assert_text:
+    selector: '[data-testid="fleet-slot-warning"]'
+    contains: limit
+- assert_attribute:
+    selector: '[data-testid="fleet-settings-slots-input"]'
+    name: value
+    equals: '1'
+- assert_disabled: '[data-testid="fleet-settings-save"]'
+- screenshot: tc-agent-318-conflict.png
+- assert_no_runtime_errors: null
+- press:
+    selector: '[data-testid="fleet-slot-reload"]'
+    key: Space
+- assert_focus_on: '[data-testid="fleet-settings-slots-input"]'
+- assert_attribute:
+    selector: '[data-testid="fleet-settings-slots-input"]'
+    name: value
+    equals: '5'
+- assert_text:
+    selector: '[data-testid="fleet-slot-preview"]'
+    contains: room for 3 more
+- fill:
+    selector: '[data-testid="fleet-settings-slots-input"]'
+    value: '2'
+- assert_text:
+    selector: '[data-testid="fleet-slot-preview"]'
+    contains: wait for one slot
+- click: '[data-testid="fleet-settings-save"]'
+- assert_not_visible: '[data-testid="fleet-settings-modal"]'
+- assert_focus_on: '[data-testid="fleet-settings-btn"]'
+- click: '[data-testid="fleet-refresh-btn"]'
+- assert_text:
+    selector: '[data-testid="fleet-runtime-health"]'
+    contains: 2 / 2
+- click: '[data-testid="fleet-settings-btn"]'
+- assert_attribute:
+    selector: '[data-testid="fleet-settings-slots-input"]'
+    name: value
+    equals: '2'
+- press: Escape
+- assert_not_visible: '[data-testid="fleet-settings-modal"]'
+- assert_focus_on: '[data-testid="fleet-settings-btn"]'
+- assert_no_runtime_errors: null
+ui_standard:
+- UI-A11Y-01
+- UI-A11Y-02
+- UI-BTN-01
+- UI-BTN-03
+- UI-BTN-04
+- UI-DLG-04
+- UI-DLG-06
+- UI-FOC-02
+- UI-I18N-01
+- UI-INP-01
+- UI-INP-02
+- UI-INP-05
+- UI-INP-06
+- UI-INP-07
+- UI-KEY-01
+verification:
+  review: reviewed
+  requirements:
+  - id: R1
+    requirement: Explain saturation and free slots in the same settings window. Cancel without changing the current limit.
+    ui_standard:
+    - UI-DLG-04
+    - UI-DLG-06
+    - UI-FOC-02
+    - UI-INP-01
+    - UI-INP-02
+    - UI-INP-05
+    - UI-A11Y-01
+    - UI-I18N-01
+    actions:
+    - 1
+    - 2
+    - 3
+    - 4
+    - 5
+    - 6
+    - 7
+    - 9
+    - 12
+    - 15
+    - 17
+    results:
+    - 8
+    - 10
+    - 11
+    - 13
+    - 14
+    - 16
+    - 18
+    - 19
+    - 20
+    checkpoints:
+    - step: 8
+      expectation: Two current slots are occupied in this fixture.
+    - step: 10
+      expectation: Opening the dialog focuses the numeric field.
+    - step: 11
+      expectation: Opening the editor reports the original capacity.
+    - step: 13
+      expectation: Lowering the limit never preempts a current task.
+    - step: 14
+      expectation: Both active claims must finish before a new task can run.
+    - step: 16
+      expectation: The upper bound leaves room for fourteen additional tasks.
+    - step: 18
+      expectation: Escape dismisses the proposal without another update.
+    - step: 19
+      expectation: Keyboard focus returns to the settings trigger in the active window.
+    - step: 20
+      expectation: Cancellation preserves the original setting.
+  - id: R2
+    requirement: Clamp an invalid integer for explicit review without sending the correction. Preserve the draft after a concurrent
+      change.
+    ui_standard:
+    - UI-BTN-01
+    - UI-BTN-03
+    - UI-BTN-04
+    - UI-INP-02
+    - UI-INP-05
+    - UI-INP-06
+    - UI-INP-07
+    - UI-KEY-01
+    - UI-A11Y-02
+    actions:
+    - 21
+    - 22
+    - 24
+    - 26
+    - 28
+    - 31
+    - 33
+    - 34
+    - 39
+    results:
+    - 23
+    - 25
+    - 27
+    - 29
+    - 30
+    - 32
+    - 35
+    - 36
+    - 37
+    - 38
+    - 40
+    checkpoints:
+    - step: 23
+      expectation: An empty proposal cannot be saved.
+    - step: 25
+      expectation: Fractions cannot be silently truncated.
+    - step: 27
+      expectation: The unbounded value cannot be sent.
+    - step: 29
+      expectation: The upper limit needs a second decision.
+    - step: 30
+      expectation: The adjusted proposal is explained before approval.
+    - step: 32
+      expectation: A new edit clears the correction notice.
+    - step: 35
+      expectation: A rejected save keeps the dialog open and focuses its recovery action.
+    - step: 36
+      expectation: The rejected or superseded update is visible within the same dialog.
+    - step: 37
+      expectation: An unconfirmed reply cannot discard the original proposal.
+    - step: 38
+      expectation: The original confirmation cannot be replayed against a new value.
+    - step: 40
+      expectation: The conflict and retained draft did not produce unhandled errors.
+  - id: R3
+    requirement: Explicitly reload the new value. Save a fresh decision, then verify another read and focus return.
+    ui_standard:
+    - UI-DLG-04
+    - UI-DLG-06
+    - UI-FOC-02
+    - UI-BTN-01
+    - UI-BTN-04
+    - UI-KEY-01
+    - UI-INP-07
+    actions:
+    - 41
+    - 45
+    - 47
+    - 50
+    - 52
+    - 54
+    results:
+    - 42
+    - 43
+    - 44
+    - 46
+    - 48
+    - 49
+    - 51
+    - 53
+    - 55
+    - 56
+    - 57
+    checkpoints:
+    - step: 42
+      expectation: Reloading puts focus back in the numeric field.
+    - step: 43
+      expectation: The separately saved limit replaces the local draft only after explicit reload.
+    - step: 44
+      expectation: Recovering reads the new setting and both original claims.
+    - step: 46
+      expectation: At the proposed limit, the next launch must wait.
+    - step: 48
+      expectation: One matching save acknowledges the original review and closes the dialog.
+    - step: 49
+      expectation: Successful completion returns focus to the original view.
+    - step: 51
+      expectation: Another subscription still reflects the accepted setting.
+    - step: 53
+      expectation: Opening the dialog again reloads the new value.
+    - step: 55
+      expectation: Escape dismisses the proposal without another update.
+    - step: 56
+      expectation: Keyboard focus returns to the settings trigger in the active window.
+    - step: 57
+      expectation: No uncaught errors or duplicate command failures occur.
+  visual:
+  - check: Review numeric correction, focus return, active-capacity wording, busy feedback and wrapping.
+    method: manual
+    reason: Inspect the conflict capture and repeat at both font endpoints and in both themes in the original window.
+  native:
+  - method: external
+    check: Verify keyboard, Vault, scheduler and process restart separately.
+    reason: Use TC-AGENT-019, TC-AGENT-013 and the hosted supervisor benchmark with an isolated profile. Verify OS Enter,
+      Escape, Space and IME composition including AppKit menu conflict checks and no duplicate dispatch. Exercise another
+      authorized edit during save, lock and reopen. Retain the SQLite event history and actual task completion timeline.

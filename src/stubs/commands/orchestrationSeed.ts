@@ -18,6 +18,8 @@ export interface StubState {
   generation: string;
   seq: number;
   maxConcurrentSlots: number;
+  slotRevision?: number;
+  slotConflictDone?: boolean;
   runs: OrchestrationRun[];
   tasks: OrchestrationTask[];
   approvals: OrchestrationApproval[];

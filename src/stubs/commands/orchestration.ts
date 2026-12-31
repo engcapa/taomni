@@ -1,3 +1,4 @@
+import { updateStubSlots } from "./orchestrationSlots";
 /**
  * Browser preview stub for `orchestration_request`, `orchestration_subscribe`, `orchestration_unsubscribe`.
  * Never ships in Tauri builds; mirrors the Rust `OrchestrationService` wire contract for browser QA.
@@ -390,16 +391,7 @@ export async function invokeOrchestration<T>(cmd: string, args: Record<string, u
       } as unknown as T;
     }
 
-    if (command === "settings.update") {
-      const slots = Math.max(1, Math.min(16, Number(params.maxConcurrentSlots ?? 3)));
-      state.maxConcurrentSlots = slots;
-      return {
-        ok: true,
-        requestId,
-        seq: String(state.seq),
-        result: { maxConcurrentSlots: slots },
-      } as unknown as T;
-    }
+    if (command === "settings.update") return updateStubSlots(state, params, requestId) as T;
 
     if (command === "approval.transfer") {
       const approvalId = String(params.approvalId ?? "");

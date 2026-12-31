@@ -1,6 +1,6 @@
 # Agent 平台逐项证据与开发差距复核
 
-本表补充[架构设计](../taomni-agent-platform-design.md)、[详细设计](../taomni-agent-platform-detailed-design.md)、[交付计划](delivery.md) §2–3 和[原终审](final-p0-p2-audit.md) §1–5。2026-12-31 按 R1280 及之前的实现复核，R1300 更新 TASK-17c 及 D17，R1330 更新 TASK-23、AC-15 及 D18，R1340 更新 TASK-20a、AC-18 与 §6，R1350 更新 TASK-17c 与 D09，R1370 更新 TASK-17a、AC-06 与 D01，R1380 更新 TASK-02/14a/21a 与 AC-03/06/10，R1390 更新 D08，R1400 更新 D12 与 TASK-22b，R1420 更新 TASK-10/AC-18，R1430 更新 TASK-22a 与 D11，代表用例见各行。它是一份源码快照，未绑定发行 SHA。本文的路径、符号和用例均可在仓库复查。
+本表补充[架构设计](../taomni-agent-platform-design.md)、[详细设计](../taomni-agent-platform-detailed-design.md)、[交付计划](delivery.md) §2–3 和[原终审](final-p0-p2-audit.md) §1–5。2026-12-31 按 R1280 及之前的实现复核，R1300 更新 TASK-17c 及 D17，R1330 更新 TASK-23、AC-15 及 D18，R1340 更新 TASK-20a、AC-18 与 §6，R1350 更新 TASK-17c 与 D09，R1370 更新 TASK-17a、AC-06 与 D01，R1380 更新 TASK-02/14a/21a 与 AC-03/06/10，R1390 更新 D08，R1400 更新 D12 与 TASK-22b，R1420 更新 TASK-10/AC-18，R1430 更新 TASK-22a 与 D11，R1440 更新 TASK-05、25 与 AC-02，代表用例见各行。它是一份源码快照，未绑定发行 SHA。本文的路径、符号和用例均可在仓库复查。
 
 **结论**　26 个主任务拆成 43 个可单独验收的任务项，19 项 AC 均应保留。原终审以 P0–P2 为界，故只列 40 个任务项和 18 个 AC。这里补回 P3 的 TASK-24a、24b、24c 与 AC-16。19 域中要分开核实独立 Worker、本人专用 IPC、普通桌面已连接会话及仅做策略检查的接口。42 个预设里只有 3 个声明支持受管外部协议，1 个提供本地检查。当前未据此关闭任何 AC。
 
@@ -24,7 +24,7 @@
 | TASK-02 | `O/supervisor_actors.rs#spawn_and_submit_actor` 与 CC、Codex 受管通道 | H`O/cc_actor_tests.rs#d3_two_turn_resident_permissions_resume_and_eof_disconnect` TC-AGENT-141(B)、TC-AGENT-143(B)。Linux 配对 DeepSeek API 单问，H`O/model_gateway/hosted.rs#orchestration_native_reviewed_deepseek_denial` TC-AGENT-306(B) | X 两个真实已授权账号与固定 CLI 的原始双回合、权限、失败及费用证据。夹具进程只能证明协议 |
 | TASK-03 | `O/effects.rs#settle_effect` 与 `O/ipc.rs#DiscoveryRecord` 处理效果回执及发现记录 | U`O/effects.rs#crash_recovery_voids_prepared_and_marks_dispatched_unknown_without_replay` TC-AGENT-011(B)、TC-AGENT-014(B) | H 按平台中断发送、写入和恢复，交叉核实原操作与目标计数 |
 | TASK-04 | `O/service.rs#open_persistent`、`O/writer_lease.rs#try_acquire`、`O/gates.rs#events_since` | U`O/p0a_tests.rs#task04_read_only_observer_and_events_resync_and_vault_lock_revocation` TC-AGENT-001(BN)、TC-AGENT-013(N) | H 恢复后旧窗口代次、快照晚到、备份中暂停及退出清理 |
-| TASK-05 | `O/scheduler.rs#add_dependency`、`O/mailbox.rs#answer_question`、`O/gates.rs#resolve_gate` | U`O/p0a_tests.rs#task05_cross_run_round_robin_fairness_survives_restart` TC-AGENT-006(B)、TC-AGENT-015(B) | H 交错运行单槽、父子、多次失败与闸门冲突，留同任务时间线 |
+| TASK-05 | `O/scheduler.rs#add_dependency`、`O/mailbox.rs#answer_question`、`O/gates.rs#resolve_gate` | U`O/p0a_tests.rs#task05_cross_run_round_robin_fairness_survives_restart` TC-AGENT-006(B)、TC-AGENT-015(B)。U`O/slot_settings_tests.rs#r1436_lowering_a_busy_limit_leaves_existing_dispatches_until_they_finish` TC-AGENT-318(B)、TC-AGENT-019(N) | H 交错运行单槽、父子、多次失败与闸门冲突，留同任务时间线 |
 | TASK-06 | `O/admission.rs#authorize`、`O/authority.rs#resolve_bound_caller` 及 `C/main.rs#main` | H`O/cli_test.rs#d6_cli_negative_matrix_rejects_wrong_profile_generation_epoch_audience_and_argv_token` TC-AGENT-013(N)、TC-AGENT-039(B) | X 不同 OS 主体、发现文件替换、配对错误及旧租约重试 |
 | TASK-07a | `O/grant_lineage.rs#dispatch_binding`、`O/policy.rs#intersect` 及 `O/domain_auth.rs#authorize_domain_action` | U`O/grant_lineage.rs#grant_lineage_denies_revoked_ancestor_and_scope_expansion` TC-AGENT-147(B)、TC-AGENT-158(B) | H 按真实祖先、嵌套授权及敏感出口跨进程复验 |
 | TASK-07b | `O/approval.rs#decide_approval` → `O/approval.rs#consume_approval_bound`，权限决定和效果分离 | U`O/approval.rs#approval_enforces_owner_preview_expiry_person_only_and_single_consume` TC-AGENT-004(B)、TC-AGENT-005(B)、TC-AGENT-033(N) | H 并发决定、主窗口转移、过期、锁定时的实际效果计数 |
@@ -61,7 +61,7 @@
 | TASK-24a | `O/p3_dispatch.rs#execute_ssh_verified_service` → `O/p3_ssh_transport.rs#russh_exec_async` | U`O/p3_tests.rs#task24a_ssh_remote_env_fingerprint_freeze_disconnect_unverifiable_reconcile_and_vault_lock` TC-AGENT-032(BN) | X 原始指纹、固定执行器、网络断开与未知状态核实，面板开关不执行远程命令 |
 | TASK-24b | `O/p3_im_bridge.rs#authorize_im_ingest`、`O/p3_im_bridge.rs#ingest_im_message` | U`O/p3_tests.rs#task24b_im_bot_whitelists_separate_ask_approve_person_only_denied_dedupe_and_revoke` TC-AGENT-032(BN) | X 真实测试租户、未列来源、重复事件与本人专用操作拒绝 |
 | TASK-24c | `O/p3_external_mcp_rpc.rs#build_external_mcp_router`、`O/p3_external_mcp.rs#verify_external_mcp_token` | H`O/p3_mcp_tests.rs#task24c_external_mcp_loopback_server_ttl_cap_scope_supervised_human_only_and_revoke` TC-AGENT-032(BN) | X 第三方客户端、TTL 过期、撤权与内部身份越权拒绝 |
-| TASK-25 | `F/orchestration_receipts.py#verify`、`G/workflows/qa-orchestration.yml#orchestration_receipts.py`，按过滤器选择和核对结果 | TC-AGENT-001(BN)、TC-AGENT-013(N)、TC-AGENT-024(B)、TC-AGENT-032(BN)、TC-AGENT-169(BN)、TC-AGENT-218(BN) | D 原 TC-ORCH 编号与实际案例缺逐项等价说明，性能预算要按设计逐项登记。H 原生、UI 契约与崩溃回归 |
+| TASK-25 | `F/orchestration_receipts.py#verify`、`G/workflows/qa-orchestration.yml#orchestration_receipts.py`，按过滤器选择和核对结果 | TC-AGENT-001(BN)、TC-AGENT-013(N)、TC-AGENT-024(B)、TC-AGENT-032(BN)、TC-AGENT-169(BN)、TC-AGENT-218(BN)。`O/slot_settings.rs#update`、`A/useSlotLimitEditor.tsx#useSlotLimitEditor` TC-AGENT-318(B) 复核上限与冲突。1/3/5 问答采样已接入托管脚本，未取得原件 | D 原 TC-ORCH 编号与实际案例缺逐项等价说明，性能预算要按设计逐项登记。H 原生、UI 契约与崩溃回归 |
 | TASK-26 | `O/cli_install.rs#review`、`O/store/schema.rs#verify_read_only_schema` 与 `G/workflows/release.yml#workflow_dispatch` | H`O/cli_install.rs#hosted_cli_release_line_matches_core_without_a_profile_or_stdin` TC-AGENT-008(B)、TC-AGENT-013(N)、TC-AGENT-036(B)、TC-AGENT-263(B)、TC-AGENT-265(B)、TC-AGENT-267(B)、TC-AGENT-269(B)、TC-AGENT-271(B) | D 旧入口和兼容期退场以实际使用者为准。X 同一 SHA 升级、降版、签名、卸载、回滚及 G1–G11 |
 
 ## 3　AC 所需的独立结果
@@ -71,7 +71,7 @@
 | 验收 | 任务 | 对应入口或样例 | 尚欠的判定证据 |
 |---|---|---|---|
 | AC-01 | 01 04 11 25 | TC-MOBILE-003(N)、TC-AGENT-013(N) | H 无显示、双写者竞争、关窗继续运行、退出静止、还原后旧代次失效，分别保留租约、进程和水位 |
-| AC-02 | 01 02 05 09a 21c 25 | U`O/spike.rs#spike_invariants_single_slot_early_answer_rotation_and_cancel` TC-AGENT-006(B)、TC-AGENT-015(B) | H 原时钟记录一槽三任务、早答不插队、Gate 冲突、三次失败及取消后只解锁一次 |
+| AC-02 | 01 02 05 09a 21c 25 | U`O/spike.rs#spike_invariants_single_slot_early_answer_rotation_and_cancel` TC-AGENT-006(B)、TC-AGENT-015(B)、TC-AGENT-019(N)、TC-AGENT-318(B) | H 原时钟记录一槽三任务、早答不插队、Gate 冲突、三次失败及取消后只解锁一次 |
 | AC-03 | 02 09a 09b 10 20a 25 | H`O/resident_permission_hosted.rs#orchestration_native_acp_resident_recovers_missed_decisions_on_the_original_pipe` TC-AGENT-131(B)、TC-AGENT-141(B)、TC-AGENT-143(B)。U`O/model_gateway/deepseek_owner_tests.rs#r1376_deepseek_reply_requires_idle_and_only_the_original_owner_can_finish_it_once` TC-AGENT-306(B) | X 同版本 CC、Codex、ACP v1 各双回合，逐次权限、拒写、恢复失败和退出证据，托管夹具不替代厂商 |
 | AC-04 | 03 04 06 15 24a 25 | TC-AGENT-013(N)、TC-AGENT-039(B)、TC-MOBILE-003(N) | X 两配置与两 OS 身份的管道或 UDS、私有文件、错误 audience、旧租约和输出污染反例 |
 | AC-05 | 03 05 08 25 | U`O/spike.rs#spike_invariants_duplicate_done_param_mismatch_and_dag_promotion` TC-AGENT-011(B)、TC-AGENT-012(B)、TC-AGENT-014(B)、TC-AGENT-216(B) | H 重复 done、丢回执、断流后补齐事件、保全原对象。原目标计数不能增加 |

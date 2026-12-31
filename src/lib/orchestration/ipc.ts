@@ -238,6 +238,7 @@ export interface OrchestrationSubscriptionSnapshot {
     redisPublicScores?: boolean;
     ptyPresets?: import("./ptyReview").PtyPreset[];
     acpV2Peer?: import("./acpPeer").AcpPeer | null;
+    slotReview?: unknown;
     maxConcurrentSlots: number;
     activeSlots: number;
   };

@@ -14,6 +14,15 @@ import { wordTableEN, wordTableZHCN } from "./orchestrationWordTable";
 import { csvRangeEN, csvRangeZHCN } from "./orchestrationCsvRange";
 
 export const safetyEN = {
+  slotClamped: "Adjusted to {slots}. Check the new limit before saving.",
+  slotDrainOne: "{active} in use now. With a limit of {slots}, existing tasks keep running. The next task must wait for one slot to free up.",
+  slotDrain: "{active} in use now. With a limit of {slots}, existing tasks keep running. The next task must wait for {release} slots to free up.",
+  slotSpace: "{active} in use now. A limit of {slots} leaves room for {free} more.",
+  slotReload: "Discard draft and reload limit",
+  slotLoading: "Reloading the current limit…",
+  slotUnavailable: "This window cannot verify the current limit. Check the main window, connection and Vault.",
+  slotStale: "The limit or the permission to edit it changed. Reload the current limit before trying again.",
+  slotUnconfirmed: "The new limit could not be confirmed. Reload to check what was saved before trying again.",
   ...rotatingCopiesEN,
   ...publishedCopiesEN,
   ...closedRestoreEN,
@@ -380,6 +389,15 @@ export const safetyEN = {
 };
 
 export const safetyZHCN: typeof safetyEN = {
+  slotClamped: "已调整为 {slots}。请核对后再保存。",
+  slotDrainOne: "当前占用 {active} 个槽位。设为 {slots} 后，已有任务继续运行。再释放 1 个槽位才能启动下一项任务。",
+  slotDrain: "当前占用 {active} 个槽位。设为 {slots} 后，已有任务继续运行。再释放 {release} 个槽位才能启动下一项任务。",
+  slotSpace: "当前占用 {active} 个槽位。设为 {slots} 后，最多还可同时占用 {free} 个。",
+  slotReload: "放弃草稿并重新载入上限",
+  slotLoading: "正在重新载入当前上限…",
+  slotUnavailable: "当前窗口无法核对上限。请检查主窗口、连接和密码库状态。",
+  slotStale: "上限或修改权限已变更。请重新载入当前上限再试。",
+  slotUnconfirmed: "无法确认新上限。请重新载入并核对已保存的值，再决定是否重试。",
   ...rotatingCopiesZHCN,
   ...publishedCopiesZHCN,
   ...closedRestoreZHCN,

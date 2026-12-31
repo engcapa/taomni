@@ -299,11 +299,19 @@ impl OrchestrationStore {
 
     pub fn save_max_concurrent_slots(&mut self, slots: usize) -> rusqlite::Result<usize> {
         let clamped = slots.clamp(1, 16);
-        self.conn.execute(
+        // Share one monotone revision across guarded and legacy callers.
+        // Never overflow into a floating-point SQLite value or reuse a revision.
+        let changed = self.conn.execute(
             "INSERT INTO settings(key, value_json, updated_at) VALUES('max_concurrent_slots', ?1, ?2)
-             ON CONFLICT(key) DO UPDATE SET value_json = excluded.value_json, updated_at = excluded.updated_at",
+             ON CONFLICT(key) DO UPDATE SET value_json = excluded.value_json,
+               updated_at = MAX(excluded.updated_at, settings.updated_at + 1)
+             WHERE typeof(settings.updated_at)='integer'
+               AND settings.updated_at BETWEEN 0 AND 9223372036854775806",
             params![json!(clamped).to_string(), now_ms()],
         )?;
+        if changed != 1 {
+            return Err(rusqlite::Error::StatementChangedRows(changed));
+        }
         self.max_concurrent_slots = clamped;
         Ok(clamped)
     }

@@ -1,3 +1,5 @@
+import { useSlotLimitEditor } from "./useSlotLimitEditor";
+import type { SlotReview } from "../../lib/orchestration/slotReview";
 import { FleetModelArtifacts } from "./FleetModelArtifacts";
 import { FleetLocalOcr } from "./FleetLocalOcr";
 import { FleetLocalVoice } from "./FleetLocalVoice";
@@ -55,14 +57,13 @@ function savePricingRoute(route: SavedPricingRoute): void {
 interface FleetSettingsModalProps {
   maxConcurrentSlots: number;
   onClose: () => void;
-  onSave: (slots: number) => Promise<boolean>;
+  onSave: (slots: number, original: SlotReview) => Promise<boolean>;
 }
 
 export function FleetSettingsModal({ maxConcurrentSlots, onClose, onSave }: FleetSettingsModalProps) {
   const t = useT();
   const initialRoute = loadSavedPricingRoute();
-  const [slotsText, setSlotsText] = useState(String(maxConcurrentSlots));
-  const [saving, setSaving] = useState(false);
+  const { busy: saving, savingLimit, canSave, editor, save } = useSlotLimitEditor(maxConcurrentSlots, onSave);
   const [proxyMode, setProxyMode] = useState<PricingProxyMode>(initialRoute.proxyMode);
   const [customProxyUrl, setCustomProxyUrl] = useState(initialRoute.proxyUrl);
   const [endpointUrl, setEndpointUrl] = useState(initialRoute.endpointUrl);
@@ -72,19 +73,7 @@ export function FleetSettingsModal({ maxConcurrentSlots, onClose, onSave }: Flee
   const generation = useOrchestrationStore((s) => s.generation);
   const main = useOrchestrationStore((s) => s.windowLabel === "main");
   const refreshUsagePricing = useOrchestrationStore((s) => s.refreshUsagePricing);
-  const parsedSlots = Number(slotsText);
-  const valid = Number.isInteger(parsedSlots) && parsedSlots >= 1 && parsedSlots <= 16;
   const customProxyInvalid = proxyMode === "custom" && !customProxyUrl.trim();
-
-  const handleSave = async () => {
-    if (!valid || saving || !connected) return;
-    setSaving(true);
-    try {
-      await onSave(parsedSlots);
-    } finally {
-      setSaving(false);
-    }
-  };
 
   const handleRefreshPricing = async () => {
     if (!connected || refreshingPricing || customProxyInvalid) return;
@@ -114,9 +103,9 @@ export function FleetSettingsModal({ maxConcurrentSlots, onClose, onSave }: Flee
           <Button
             variant="primary"
             data-testid="fleet-settings-save"
-            busy={saving}
-            disabled={!valid || !connected}
-            onClick={() => void handleSave()}
+            busy={savingLimit}
+            disabled={!canSave}
+            onClick={() => void save()}
           >
             {t("orchestration.settingsSave")}
           </Button>
@@ -124,25 +113,7 @@ export function FleetSettingsModal({ maxConcurrentSlots, onClose, onSave }: Flee
       }
     >
       <div className="space-y-4 text-xs">
-        <div>
-          <label className="block mb-1 font-medium text-[var(--taomni-text)]" htmlFor="fleet-slots-input">
-            {t("orchestration.settingsSlotsLabel")}
-          </label>
-          <input
-            id="fleet-slots-input"
-            data-testid="fleet-settings-slots-input"
-            type="number"
-            min={1}
-            max={16}
-            aria-invalid={!valid}
-            disabled={saving}
-            value={slotsText}
-            onChange={(e) => setSlotsText(e.target.value)}
-            className="w-28 rounded border border-[var(--taomni-card-border)] bg-[var(--taomni-bg)] px-2 py-1.5 text-xs text-[var(--taomni-text)]"
-          />
-          {!valid && <p role="alert">{t("orchestration.invalidSlots")}</p>}
-          <p className="mt-1.5 text-[var(--taomni-text-muted)]">{t("orchestration.settingsSlotsHint")}</p>
-        </div>
+        {editor}
 
         <FleetUsageImport />
         {generation && <FleetModelArtifacts generation={generation} disabled={saving} />}

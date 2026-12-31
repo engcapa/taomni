@@ -10,59 +10,12 @@ use taomni_lib::orchestration::service::{OrchestrationClient, OrchestrationServi
 use taomni_lib::orchestration::store::now_ms;
 use taomni_lib::orchestration::supervisor::SupervisorConfig;
 
+#[path = "orchestration_latency.rs"]
+mod latency;
+
 fn write_bench_worker_script(dir: &Path) -> PathBuf {
     let p = dir.join("prod_bench_worker.py");
-    let code = r#"#!/usr/bin/env python3
-import json, os, subprocess, sys, time
-
-def emit(o):
-    sys.stdout.write(json.dumps(o) + "\n")
-    sys.stdout.flush()
-
-def run_cli(args):
-    cli = os.environ["TAOMNI_CLI_BIN"]
-    prof = os.environ["TAOMNI_PROFILE_DIR"]
-    lease_path = os.environ["TAOMNI_LEASE_FILE"]
-    with open(lease_path, "r") as fh:
-        token = fh.read()
-    proc = subprocess.run(
-        [cli, "orchestration"] + args + ["--profile-dir", prof, "--lease-stdin", "--json"],
-        input=token,
-        text=True,
-        capture_output=True,
-        check=False,
-    )
-    if proc.returncode != 0:
-        raise RuntimeError(f"cli {args} failed rc={proc.returncode}: {proc.stderr} {proc.stdout}")
-    return json.loads(proc.stdout)
-
-task_id = os.environ["TAOMNI_TASK_ID"]
-dispatch_id = os.environ["TAOMNI_DISPATCH_ID"]
-sid = f"bench-sid-{task_id}"
-
-for raw in sys.stdin:
-    if not raw.strip():
-        continue
-    msg = json.loads(raw)
-    if msg.get("type") == "user":
-        emit({"type":"system","subtype":"init","session_id":sid,"tools":["Write"]})
-        emit({**msg, "session_id":sid, "isReplay":True})
-        emit({
-            "type":"control_request",
-            "request_id":"req-1",
-            "request":{"subtype":"can_use_tool","tool_name":"Write","tool_use_id":"tu-1","input":{"path":"ok.txt"}}
-        })
-        resp = json.loads(sys.stdin.readline())
-        assert resp["response"]["response"]["behavior"] == "allow"
-        with open("ok.txt", "w") as fh:
-            fh.write(f"done:{task_id}\n")
-        emit({"type":"result","subtype":"success","session_id":sid,"is_error":False,"usage":{"input_tokens":100,"output_tokens":50}})
-        time.sleep(0.01)
-        rows = run_cli(["task-list", "--run-id", os.environ["TAOMNI_RUN_ID"]])["result"]["tasks"]
-        revision = next(str(task["revision"]) for task in rows if task["id"] == task_id)
-        run_cli(["worker-done", "--task-id", task_id, "--dispatch-id", dispatch_id, "--revision", revision, "--outcome", "succeeded"])
-        break
-"#;
+    let code = include_str!("../fixtures/orchestration-perf-worker.py");
     std::fs::write(&p, code).unwrap();
     use std::os::unix::fs::PermissionsExt;
     std::fs::set_permissions(&p, std::fs::Permissions::from_mode(0o755)).unwrap();
@@ -153,6 +106,21 @@ async fn cancellation_sample(
     panic!("worker did not reach permission, cancellation and cleanup in time");
 }
 
+fn binary_digest(path: &Path) -> String {
+    use sha2::{Digest, Sha256};
+    use std::io::Read;
+    let mut file = std::fs::File::open(path).unwrap();
+    let mut bytes = [0u8; 32768];
+    let mut digest = Sha256::new();
+    loop {
+        let n = file.read(&mut bytes).unwrap();
+        if n == 0 {
+            return hex::encode(digest.finalize());
+        }
+        digest.update(&bytes[..n]);
+    }
+}
+
 /// Real 1 / 3 / 5 worker performance benchmark driven 100% by the production
 /// `RuntimeSupervisorHandle` (zero manual claim/spawn/settle calls!).
 #[tokio::test]
@@ -162,6 +130,10 @@ async fn orchestration_perf_benchmark_1_3_5_workers() {
     init_disposable_git_repo(&repo);
     let cli_bin = ensure_taomni_cli_binary();
     let worker_bin = write_bench_worker_script(dir.path());
+    let cli_hash = binary_digest(&cli_bin);
+    let worker_hash = binary_digest(&worker_bin);
+    let suite = std::env::current_exe().unwrap();
+    let suite_hash = binary_digest(&suite);
     let human = AuthenticatedPrincipal::desktop_human("main", now_ms());
 
     let mut summary = Vec::new();
@@ -345,9 +317,22 @@ async fn orchestration_perf_benchmark_1_3_5_workers() {
         assert!(wal_peak_bytes > 0);
         let total_ms = t_total.elapsed().as_secs_f64() * 1000.0;
         let cancel_ms = cancellation_sample(&client, &human, &repo, &wt_base).await;
+        let timing = latency::measure(&client, &human, &repo, &data_dir, &wt_base, workers).await;
         let shutdown = Instant::now();
         client.shutdown();
         let shutdown_ms = shutdown.elapsed().as_secs_f64() * 1000.;
+
+        let released = Arc::downgrade(&svc);
+        drop(client);
+        drop(svc);
+        tokio::time::timeout(Duration::from_secs(10), async {
+            while released.strong_count() > 0 {
+                tokio::time::sleep(Duration::from_millis(10)).await;
+            }
+        })
+        .await
+        .expect("the supervisor still owns the profile");
+        let profile_timing = timing.reopen(&data_dir, workers);
 
         let run_wt_dir = wt_base.join(&run_id);
         let leftover = remaining_worktrees(&wt_base, &run_id);
@@ -360,13 +345,19 @@ async fn orchestration_perf_benchmark_1_3_5_workers() {
         let rss_kb = read_rss_kb();
         summary.push(json!({
             "workers": workers,
+            "questionCohort": profile_timing,
             "driver": "production_supervisor",
             "provider": "isolated_fixture",
             "peakSlots": peak_slots,
             "startupToApprovalMs": startup_ms,
+            "startupToApprovalP50Ms": percentile(&startup_ms,0.50),
             "startupToApprovalP95Ms": percentile(&startup_ms,0.95),
             "approvalToSettleMs": appr_to_settle_ms,
+            "dbSlotQueryMs": db_ms,
+            "dbSlotQueryP50Ms": percentile(&db_ms,0.50),
             "dbSlotQueryP95Ms": percentile(&db_ms,0.95),
+            "snapshotMs": snapshots_ms,
+            "snapshotP50Ms": percentile(&snapshots_ms,0.50),
             "snapshotP95Ms": percentile(&snapshots_ms,0.95),
             "snapshotSamples": snapshots_ms.len(),
             "cancelToCleanupMs": cancel_ms,
@@ -381,6 +372,17 @@ async fn orchestration_perf_benchmark_1_3_5_workers() {
             "leftoverWorktrees": leftover
         }));
     }
+    assert_eq!(cli_hash, binary_digest(&cli_bin));
+    assert_eq!(worker_hash, binary_digest(&worker_bin));
+    assert_eq!(suite_hash, binary_digest(&suite));
+    let field = |name| std::env::var(name).unwrap_or_default();
+    let context = json!({
+        "version": 2, "source": field("GITHUB_SHA"), "run": field("GITHUB_RUN_ID"),
+        "attempt": field("GITHUB_RUN_ATTEMPT"), "job": field("GITHUB_JOB"),
+        "platform": field("RUNNER_OS"), "architecture": field("RUNNER_ARCH"),
+        "cliSha256":cli_hash, "workerSha256":worker_hash, "suiteSha256":suite_hash,
+    });
+    println!("ORCH_PERF_CONTEXT={context}");
     println!(
         "ORCH_PERF_METRICS={}",
         serde_json::to_string(&summary).unwrap()

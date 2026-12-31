@@ -1,25 +1,73 @@
 import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
 import test from "node:test";
-import { extractMeasurements } from "./verify-orchestration-perf.mjs";
+import { extractMeasurements, verifyRunner } from "./verify-orchestration-perf.mjs";
 
 const sha = "a".repeat(40);
+const worker = Buffer.from("test-only worker bytes");
+const context = {
+  version: 2, source: sha, run: "55100", attempt: "2", job: "orchestration",
+  platform: "Linux", architecture: "X64", cliSha256: "b".repeat(64), suiteSha256: "c".repeat(64),
+  workerSha256: createHash("sha256").update(worker).digest("hex"),
+};
+const env = {
+  GITHUB_SHA: sha, GITHUB_RUN_ID: context.run, GITHUB_RUN_ATTEMPT: context.attempt,
+  GITHUB_JOB: context.job, RUNNER_OS: context.platform, RUNNER_ARCH: context.architecture,
+};
+
+function cohort(workers) {
+  const observations = Array.from({ length: workers }, (_, i) => ({
+    workerStartMs: 2 + i, initialStatusMs: 6 + i, firstActiveSnapshotMs: 10 - i,
+    approvalToExecutionMs: 10 + i, questionVisibleMs: 20 + i,
+  }));
+  const latency = Object.fromEntries(Object.keys(observations[0]).map((key) => {
+    const samplesMs = observations.map((entry) => entry[key]).sort((a, b) => a - b);
+    return [key, { samplesMs, p50Ms: samplesMs[(workers - 1) / 2], p95Ms: samplesMs.at(-1) }];
+  }));
+  return {
+    workers, peakSlots: workers, questionsAnswered: workers, clock: "linux_monotonic", provider: "isolated_fixture",
+    wallMs: 100, processCpuMs: 120, processCpuPercent: 120, sqlitePeakBytes: 1024, walPeakBytes: 512,
+    sampledPeakCoreRssKb: 900, footprintSamples: 8, pollDelayMs: 25, observations, latency,
+    reopenSnapshot: { samplesMs: [10, 12, 30], p50Ms: 12, p95Ms: 30 },
+  };
+}
+
 const fixture = () => [1, 3, 5].map((workers) => ({
   workers, peakSlots: workers, driver: "production_supervisor", provider: "isolated_fixture",
-  totalWallMs: 200, snapshotP95Ms: 1, snapshotSamples: 20, dbSlotQueryP95Ms: 0.5,
+  totalWallMs: 200, snapshotP95Ms: 19, snapshotP50Ms: 11, snapshotSamples: 20,
+  snapshotMs: Array.from({ length: 20 }, (_, i) => i + 1),
+  dbSlotQueryMs: Array(20).fill(0.5), dbSlotQueryP50Ms: 0.5, dbSlotQueryP95Ms: 0.5,
   cancelToCleanupMs: 20, shutdownMs: 2, leftoverWorktrees: 0, walPeakBytes: 128,
   rssKb: 900, baselineCoreRssKb: 870, sampledPeakCoreRssKb: 940,
-  startupToApprovalMs: Array(workers).fill(10), startupToApprovalP95Ms: 10,
-  approvalToSettleMs: Array(workers).fill(15), approvalToSettleP95Ms: 15,
+  startupToApprovalMs: Array(workers).fill(10), startupToApprovalP50Ms: 10, startupToApprovalP95Ms: 10,
+  approvalToSettleMs: Array(workers).fill(15.048), approvalToSettleP50Ms: 15, approvalToSettleP95Ms: 15,
+  questionCohort: cohort(workers),
 }));
-const log = (rows) => "ORCH_PERF_METRICS=" + JSON.stringify(rows) + "\n";
 
-test("benchmark receipt retains each production supervisor cohort and the source SHA", () => {
-  assert.deepEqual(extractMeasurements(log(fixture()), sha), { source: sha, metrics: fixture() });
+function log(rows, identity = context) {
+  return [
+    "test orchestration::orchestration_perf::orchestration_perf_benchmark_1_3_5_workers ... ok",
+    "ORCH_PERF_CONTEXT=" + JSON.stringify(identity),
+    "ORCH_PERF_METRICS=" + JSON.stringify(rows),
+    "test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 20 filtered out; finished in 40.10s",
+    "",
+  ].join("\n");
+}
+
+test("benchmark receipt retains each production supervisor cohort, raw observations and the source SHA", () => {
+  for (const eol of ["\n", "\r\n"]) {
+    const rows = fixture();
+    assert.deepEqual(extractMeasurements(log(rows).replaceAll("\n", eol), sha), { source: sha, context, metrics: rows });
+  }
+  verifyRunner(context, env, worker);
 });
 
 test("missing, serial, incomplete or contradictory measurements cannot count as a cohort", () => {
   for (const change of [{ peakSlots: 1 }, { approvalToSettleMs: [15] }, { startupToApprovalP95Ms: 1 },
-    { cancelToCleanupMs: 0 }, { walPeakBytes: 0 }, { leftoverWorktrees: 1 }, { snapshotSamples: 0 }]) {
+    { cancelToCleanupMs: 0 }, { walPeakBytes: 0 }, { leftoverWorktrees: 1 }, { snapshotSamples: 0 },
+    { snapshotSamples: 20.5 }, { provider: "real" }, { dbSlotQueryP50Ms: "0.5" },
+    { startupToApprovalP50Ms: 11 }, { snapshotP95Ms: 20 }, { snapshotP50Ms: 10 },
+    { approvalToSettleP95Ms: 15.1 }, { dbSlotQueryMs: [] }, { sampledPeakCoreRssKb: 99 }]) {
     const rows = fixture();
     Object.assign(rows[2], change);
     assert.throws(() => extractMeasurements(log(rows), sha));
@@ -27,4 +75,75 @@ test("missing, serial, incomplete or contradictory measurements cannot count as 
   assert.throws(() => extractMeasurements(log(fixture().slice(1)), sha));
   assert.throws(() => extractMeasurements(log(fixture()).repeat(2), sha));
   assert.throws(() => extractMeasurements(log(fixture()), "unversioned"));
+});
+
+test("a failure after the benchmark, omitted samples or duplicate output blocks publication", () => {
+  const text = log(fixture());
+  for (const input of [
+    text.replace(" ... ok", " ... ignored"), text.replace("0 failed", "1 failed"),
+    text.replace("0 ignored", "1 ignored"), text.replace("result: ok", "result: FAILED"),
+    text.replace("ORCH_PERF_CONTEXT=", "OLD_CONTEXT="), text.replace("METRICS=", "METRICS=bad"),
+    text + text.split("\n")[0], text + text.split("\n")[1], text + text.split("\n")[2],
+    text.split("\n").slice(1).join("\n"), text.split("\n").slice(0, 3).join("\n"),
+  ]) assert.throws(() => extractMeasurements(input, sha));
+});
+
+test("the worker bytes, Linux runner and job must belong to the same source and attempt", () => {
+  for (const change of [
+    { version: 1 }, { source: "e".repeat(40) }, { job: "" }, { platform: "macOS" }, { attempt: "0" },
+    { architecture: "unknown" }, { run: 22 }, { workerSha256: context.suiteSha256 }, { cliSha256: "?" },
+  ]) assert.throws(() => extractMeasurements(log(fixture(), { ...context, ...change }), sha));
+  for (const key of Object.keys(env)) assert.throws(() => verifyRunner(context, { ...env, [key]: "other" }, worker));
+  assert.throws(() => verifyRunner(context, env, Buffer.concat([worker, Buffer.from("\n")])));
+});
+
+test("startup, actual execution and question delivery are independent from the earlier approval samples", () => {
+  for (const change of [
+    (p) => p.observations.pop(),
+    (p) => { p.peakSlots = 1; },
+    (p) => { p.questionsAnswered = 4; },
+    (p) => { p.observations[4].workerStartMs = 10; },
+    (p) => { p.observations[1].questionVisibleMs = 22; },
+    (p) => { p.observations[0].firstActiveSnapshotMs = 0; },
+    (p) => { p.latency.approvalToExecutionMs.p95Ms = 15; },
+    (p) => { p.latency.initialStatusMs.p50Ms = 6; },
+    (p) => { p.latency.questionVisibleMs.samplesMs[1] = 20; },
+    (p) => { p.observations[2].body = "private"; },
+    (p) => { delete p.latency.questionVisibleMs; },
+    (p) => { p.clock = "wall"; },
+    (p) => { p.wallMs = 30; p.processCpuPercent = 400; },
+    (p) => { p.reopenSnapshot.p50Ms = 30; },
+    (p) => { p.reopenSnapshot.samplesMs = [10, 30]; },
+    (p) => { p.reopenSnapshot.samplesMs = [11, 12, 10]; },
+  ]) {
+    const rows = fixture();
+    change(rows[2].questionCohort);
+    assert.throws(() => extractMeasurements(log(rows), sha));
+  }
+});
+
+test("CPU, WAL, SQLite and footprint reports reject missing readings and impossible totals", () => {
+  for (const change of [
+    { processCpuMs: 0 }, { processCpuPercent: 100 }, { walPeakBytes: 0 }, { sampledPeakCoreRssKb: -1 },
+    { sqlitePeakBytes: 512 }, { footprintSamples: 2 }, { pollDelayMs: 0 }, { processCpuMs: null },
+  ]) {
+    const rows = fixture();
+    Object.assign(rows[0].questionCohort, change);
+    assert.throws(() => extractMeasurements(log(rows), sha));
+  }
+});
+
+test("unrecognized receipt fields cannot smuggle additional private data into the report", () => {
+  for (const select of [
+    (rows, identity) => identity,
+    (rows) => rows[0],
+    (rows) => rows[1].questionCohort,
+    (rows) => rows[1].questionCohort.latency.workerStartMs,
+    (rows) => rows[2].questionCohort.reopenSnapshot,
+  ]) {
+    const rows = fixture();
+    const identity = { ...context };
+    select(rows, identity).privateNote = "unapproved";
+    assert.throws(() => extractMeasurements(log(rows, identity), sha));
+  }
 });

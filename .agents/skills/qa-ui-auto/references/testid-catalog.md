@@ -4372,6 +4372,10 @@
 - `[data-testid="fleet-settings-btn"]` — interactive — F-WS-6.fleet-settings-btn
 - `[data-testid="fleet-settings-modal"]` — display — F-WS-6.fleet-settings-modal
 - `[data-testid="fleet-settings-slots-input"]` — interactive — F-WS-6.fleet-settings-slots-input
+- `[data-testid="fleet-slot-preview"]` — display [optional] — F-WS-6.fleet-slot-preview
+- `[data-testid="fleet-slot-warning"]` — display [optional] — F-WS-6.fleet-slot-warning
+- `[data-testid="fleet-slot-reload"]` — interactive [optional] — F-WS-6.fleet-slot-reload
+- `[data-testid="fleet-slot-clamped"]` — display [optional] — F-WS-6.fleet-slot-clamped
 - `[data-testid="fleet-settings-save"]` — interactive — F-WS-6.fleet-settings-save
 - `[data-testid="fleet-diff-review"]` — display — F-WS-6.fleet-diff-review
 - `[data-testid="fleet-diff-line-2"]` — interactive — F-WS-6.fleet-diff-line-2

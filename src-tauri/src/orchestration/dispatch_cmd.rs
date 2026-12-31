@@ -10,6 +10,9 @@ use super::scheduler::IdempotencyCheck;
 use super::store::OrchestrationStore;
 use serde_json::{Value, json};
 
+#[path = "slot_settings.rs"]
+mod slot_settings;
+
 #[derive(Clone)]
 pub(super) struct DispatchHostContext {
     pub diagnostic_read: Option<super::worker_sessions::diagnosis::Evidence>,
@@ -105,6 +108,9 @@ pub(super) fn dispatch_command(
                 return Ok((seq, value, Some("idempotent_replay")));
             }
             IdempotencyCheck::Cached(val) => {
+                if req.command == "settings.update" {
+                    slot_settings::replay(store, principal, &req.params, host, &val)?;
+                }
                 let val = match &domain_binding {
                     Some(binding) => super::domain_replay::release(binding, val)?,
                     None => val,
@@ -575,43 +581,8 @@ pub(super) fn dispatch_command(
             )
         }
         "settings.update" => {
-            if principal.role != PrincipalRole::Human {
-                return Err(OrchestrationError::new(
-                    ErrorCode::HumanRequired,
-                    false,
-                    "orch.error.humanRequired",
-                ));
-            }
-            let slots = req
-                .params
-                .get("maxConcurrentSlots")
-                .and_then(Value::as_u64)
-                .ok_or_else(|| {
-                    OrchestrationError::new(
-                        ErrorCode::InvalidInput,
-                        false,
-                        "orch.error.invalidSlots",
-                    )
-                })? as usize;
-            let applied = store
-                .save_max_concurrent_slots(slots)
-                .map_err(|e| super::scheduler::store_err("save slot limit", e))?;
-            let seq = store
-                .append_event(
-                    None,
-                    "settings",
-                    1,
-                    "settings.updated",
-                    &json!({"maxConcurrentSlots": applied}),
-                    now,
-                )
-                .map_err(|e| super::scheduler::store_msg_err(&e))?;
-            (
-                seq,
-                json!({ "maxConcurrentSlots": applied }),
-                None,
-                "settings".to_string(),
-            )
+            let (seq, result) = slot_settings::update(store, principal, &req.params, host, now)?;
+            (seq, result, None, "settings".to_string())
         }
         "approval.decide" => {
             let input: super::approval::ApprovalDecisionInput = parse_params(&req.params)?;
