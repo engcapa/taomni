@@ -45,7 +45,7 @@ async function open(extra = "") {
   await shown("choose");
   expect(calls()).toEqual([]);
 }
-const digest = "5cc5014dae3105ab73a9a35499c0317762fa5f0705f73130b06d6e27c220c297";
+const digest = "d64a26c93c0365048e5631c33e894af2b919407ffb4d9f92c5fa079ce5d05a7d";
 const range = (value: string) => fireEvent.change(id("range"), { target: { value } });
 const choose = async () => {
   click("choose");
@@ -67,12 +67,14 @@ it("shows only the source digest and physical layout until explicit consent", as
   await open();
   expect(id("scope")).toHaveTextContent("Workers, models and plugins receive nothing");
   const message = await prepare();
-  expect(id("source")).toHaveTextContent("orchard.csv · 102 bytes");
+  expect(id("source")).toHaveTextContent("orchard.csv · 108 bytes");
   expect(id("layout")).toHaveTextContent("4 rows × 4 columns · UTF-8 with BOM · CRLF");
+  expect(id("layout")).toHaveTextContent("Up to 2 lines per cell");
+  expect(message).toHaveTextContent("Up to 2 lines per cell");
   expect(message).toHaveTextContent("Range B2:D3 · 6 cells including blanks");
   expect(message).toHaveTextContent(digest);
   expect(message).toHaveTextContent("Row 1 includes any headings");
-  for (const raw of ["Red, blue", "Region", "Orchard", "南方"]) {
+  for (const raw of ["Red, blue", "Plum", "Region", "Orchard", "南方"]) {
     expect(message).not.toHaveTextContent(raw);
     expect(id("source")).not.toHaveTextContent(raw);
   }
@@ -93,7 +95,7 @@ it("renders an exact rectangle with original coordinates, literal quotes, zeroes
   expect(values.querySelectorAll("tbody tr")).toHaveLength(2);
   expect(values.querySelectorAll("td")).toHaveLength(6);
   for (const [key, value] of Object.entries({
-    B2: "Red, blue", C2: "07", D2: "Blank", B3: 'Say "Hi"', C3: "南方", D3: "OK",
+    B2: "Red, blue\nPlum", C2: "07", D2: "Blank", B3: 'Say "Hi"', C3: "南方", D3: "OK",
   })) {
     expect(values.querySelector('[data-address="' + key + '"]')?.textContent).toBe(value);
   }

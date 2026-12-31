@@ -74,8 +74,8 @@ fn r1426_csv_invalid_quotes_headers_delimiters_and_mixed_breaks_reject_the_whole
         "A,B\"",
         "A, \"B\"",
         "A,\"\"\"",
-        "A,\"a\nb\"",
-        "A,\"a\r\nb\"",
+        "A,\"a\nb\"\r\n",
+        "A,\"a\r\nb\"\n",
         "A,\"a\rb\"",
         "A,    ",
         "A,\"   \"",
@@ -200,4 +200,74 @@ fn r1426_csv_cancel_during_late_record_or_final_check_discards_the_first_selecte
             .is_err()
         );
     }
+}
+
+#[test]
+fn r1621_quoted_lines_share_one_address_and_preserve_following_rows() {
+    for sep in ["\n", "\r\n"] {
+        let raw =
+            format!("\"A{sep}B\",\"South, west{sep}Say \"\"Hi\"\"{sep}山{sep}07\"{sep}C,D{sep}");
+        let layout = inspect(raw.as_bytes(), &|| true).unwrap();
+        assert_eq!(
+            (layout.rows, layout.columns, layout.max_lines),
+            (2, 2, Some(4))
+        );
+        let cells = read(&raw, "A1:B2").unwrap();
+        let result: Vec<_> = cells
+            .iter()
+            .map(|c| (c.address.as_str(), c.value.as_str()))
+            .collect();
+        assert_eq!(
+            result,
+            [
+                ("A1", "A\nB"),
+                ("B1", "South, west\nSay \"Hi\"\n山\n07"),
+                ("A2", "C"),
+                ("B2", "D")
+            ]
+        );
+        let single = format!("A,\"a{sep}b\"");
+        let actual = inspect(single.as_bytes(), &|| true).unwrap();
+        assert_eq!(actual.rows, 1);
+        assert_eq!(actual.max_lines, Some(2));
+        assert_eq!(actual.endings, layout.endings);
+    }
+}
+
+#[test]
+fn r1622_every_line_and_unselected_record_must_be_inert_and_bounded() {
+    for bad in [
+        "\nB",
+        "A\n",
+        "A\n\nB",
+        "a\n  \nb",
+        "a\nb\nc\nd\ne",
+        "a\n=cmd",
+        "a\n -1",
+        "a\nexample.org",
+        "a\n+3",
+        "a\n@x",
+        "a\nb\rc",
+        "a\nb\r\nc",
+        "a\n\tb",
+        "a\nb\"tail",
+    ] {
+        let raw = format!("Row,One\nTwo,\"{bad}\"");
+        assert!(read(&raw, "A1").is_err(), "{bad:?}");
+    }
+    assert!(read(&format!("A,\"{}\nB\"", "a".repeat(254)), "B1").is_ok());
+    assert!(read(&format!("A,\"{}\nB\"", "山".repeat(85)), "B1").is_err());
+    assert!(read(&"a,\"b\nc\"\n".repeat(4096), "B4096").is_ok());
+    assert!(read(&"a,\"b\nc\"\n".repeat(4097), "A1").is_err());
+}
+
+#[test]
+fn r1622_reveal_requires_the_same_approved_maximum_even_outside_the_range() {
+    let original = b"A,B\nC,\"D\nE\"";
+    let layout = inspect(original, &|| true).unwrap();
+    let first = Area::parse("A1").unwrap();
+    assert!(project(b"A,B\nC,D", layout, first, &|| true).is_err());
+    assert!(project(b"A,B\nC,\"D\nE\nF\"", layout, first, &|| true).is_err());
+    let plain = inspect(b"A,B\nC,D", &|| true).unwrap();
+    assert!(project(original, plain, first, &|| true).is_err());
 }

@@ -13,11 +13,11 @@ DIGEST = "a90c23459760adafb951109ce2d94fa9bd21ab758d6e86e39f2bed7ca6bbee5f"
 WORD_CASE = "TC-AGENT-218"
 WORD_DIGEST = "35c10a4762e536a56fb0c6d031b28ab7a9698b24faaea65600bb83c0b622fef8"
 CSV_CASE = "TC-AGENT-316"
-CSV_DIGEST = "5cc5014dae3105ab73a9a35499c0317762fa5f0705f73130b06d6e27c220c297"
+CSV_DIGEST = "d64a26c93c0365048e5631c33e894af2b919407ffb4d9f92c5fa079ce5d05a7d"
 # Encode explicit CRLF and a single leading UTF-8 BOM on every platform.
 CSV_DATA = (
     '\ufeffRegion,Plan,Count,Flag\r\n'
-    'North,"Red, blue",07,\r\n'
+    'North,"Red, blue\r\nPlum",07,\r\n'
     'South,"Say ""Hi""",南方,OK\r\n'
     'West,Orchard,43,Beta\r\n'
 ).encode("utf-8")
@@ -34,7 +34,7 @@ class Sample(NamedTuple):
 SAMPLES = {
     CASE: Sample("agent-owner-workbook", "quarterly.xlsx", 7115, DIGEST, "agent_workbook_digest"),
     WORD_CASE: Sample("agent-owner-word-table", "planning-notes.docx", 37997, WORD_DIGEST, "agent_word_table_digest"),
-    CSV_CASE: Sample("agent-owner-csv", "orchard.csv", 102, CSV_DIGEST, "agent_csv_digest"),
+    CSV_CASE: Sample("agent-owner-csv", "orchard.csv", 108, CSV_DIGEST, "agent_csv_digest"),
 }
 
 

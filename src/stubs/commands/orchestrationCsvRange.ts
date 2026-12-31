@@ -15,7 +15,7 @@ interface Preview {
 const sessions = new WeakMap<object, Preview>();
 const contents: Record<string, string> = {
   A1: "Region", B1: "Plan", C1: "Count", D1: "Flag",
-  A2: "North", B2: "Red, blue", C2: "07", D2: "",
+  A2: "North", B2: "Red, blue\nPlum", C2: "07", D2: "",
   A3: "South", B3: 'Say "Hi"', C3: "南方", D3: "OK",
   A4: "West", B4: "Orchard", C4: "43", D4: "Beta",
 };
@@ -38,8 +38,8 @@ export async function csvRangeFixture(args: Record<string, unknown>, store: { ge
     if (params.has("csvCancel")) return { kind, context, cancelled: true };
     const file: CsvFile = {
       kind, context, review: crypto.randomUUID(), expiresAtMs: Date.now() + 120000,
-      name: "orchard.csv", digest: "5cc5014dae3105ab73a9a35499c0317762fa5f0705f73130b06d6e27c220c297",
-      bytes: 102, layout: { rows: 4, columns: 4, bom: true, endings: "crlf" },
+      name: "orchard.csv", digest: "d64a26c93c0365048e5631c33e894af2b919407ffb4d9f92c5fa079ce5d05a7d",
+      bytes: 108, layout: { rows: 4, columns: 4, bom: true, endings: "crlf", maxLines: 2 },
     };
     sessions.set(store, { subscriptionId, file, phase: "choice", checks: 0 });
     return file;

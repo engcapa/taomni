@@ -83,11 +83,12 @@ function Panel(props: Props & { epoch: number; subscriptionId: string }) {
   const [invalid, setInvalid] = useState(false);
 
   function describe(layout: CsvLayout) {
-    return t("orchestration.csvLayout", {
+    const details = t("orchestration.csvLayout", {
       rows: layout.rows, columns: layout.columns,
       encoding: t(layout.bom ? "orchestration.csvBom" : "orchestration.csvNoBom"),
       breaks: layout.endings === "none" ? t("orchestration.csvSingleLine") : layout.endings.toUpperCase(),
     });
+    return layout.maxLines ? t("orchestration.csvMultiline", { details, count: layout.maxLines }) : details;
   }
 
   const { stage, file, output, notice, open, field, stop, clear, choose, reset, review } =

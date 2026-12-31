@@ -29,10 +29,10 @@ class CsvRangeFixtureTests(unittest.TestCase):
 
     def test_native_uses_the_same_bom_crlf_quotes_and_empty_field_for_all_targets(self):
         expected = fixture.CSV_DATA
-        self.assertEqual(len(expected), 102)
+        self.assertEqual(len(expected), 108)
         self.assertTrue(expected.startswith(b"\xef\xbb\xbfRegion,"))
-        self.assertEqual(expected.count(b"\r\n"), 4)
-        self.assertIn(b'North,"Red, blue",07,\r\n', expected)
+        self.assertEqual(expected.count(b"\r\n"), 5)
+        self.assertIn(b'North,"Red, blue\r\nPlum",07,\r\n', expected)
         self.assertIn(b'South,"Say ""Hi""",', expected)
         for system in ("Linux", "Darwin", "Windows"):
             with self.subTest(system=system), patch("tauri_webdriver.platform.system", return_value=system):

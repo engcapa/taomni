@@ -8,7 +8,7 @@ import { fields, time, uuid } from "./workerOperation";
 
 export const csvCapability = "viewer.ownerCsvRange";
 interface Bound { context: string; kind: "csv"; review: string; expiresAtMs: number }
-export interface CsvLayout { rows: number; columns: number; bom: boolean; endings: "lf" | "crlf" | "none" }
+export interface CsvLayout { rows: number; columns: number; bom: boolean; endings: "lf" | "crlf" | "none"; maxLines?: 2 | 3 | 4 }
 export interface CsvFile extends Bound { name: string; bytes: number; digest: string; layout: CsvLayout }
 export interface CsvReview extends Bound {
   decision: string;
@@ -35,7 +35,9 @@ function current(ms: number) {
 }
 
 function shape(grid: CsvLayout) {
-  return fields(grid, 4) && typeof grid.bom === "boolean"
+  const multiline = !!grid && Object.hasOwn(grid, "maxLines");
+  return fields(grid, multiline ? 5 : 4) && typeof grid.bom === "boolean"
+    && (!multiline || (grid.endings !== "none" && (grid.maxLines === 2 || grid.maxLines === 3 || grid.maxLines === 4)))
     && Number.isInteger(grid.rows) && grid.rows >= 1 && grid.rows <= 4096
     && Number.isInteger(grid.columns) && grid.columns >= 2 && grid.columns <= 64
     && grid.rows * grid.columns <= 131072
@@ -44,7 +46,7 @@ function shape(grid: CsvLayout) {
 
 function same(grid: CsvLayout, expected: CsvLayout) {
   return shape(grid) && grid.rows === expected.rows && grid.columns === expected.columns
-    && grid.bom === expected.bom && grid.endings === expected.endings;
+    && grid.bom === expected.bom && grid.endings === expected.endings && grid.maxLines === expected.maxLines;
 }
 
 const encoder = new TextEncoder();
@@ -113,19 +115,24 @@ export async function checkCsv(owner: Owner, file: CsvFile, choice?: CsvReview, 
 
 // Empty fields are real cells. Never coerce numbers, discard leading zeroes,
 // build links, accept markup, or render unverified partial results.
-export function csvLiterals(cells: Cell[], addresses: string[]) {
-  if (!Array.isArray(cells) || !addresses.length || addresses.length > 160 || cells.length !== addresses.length) throw new Error();
+export function csvLiterals(cells: Cell[], addresses: string[], maxLines = 1) {
+  if (!Array.isArray(cells) || !addresses.length || addresses.length > 160 || cells.length !== addresses.length
+    || !Number.isInteger(maxLines) || maxLines < 1 || maxLines > 4) throw new Error();
   let total = 0;
   let previous = "";
   let joined = "";
   for (const [i, cell] of cells.entries()) {
-    if (!fields(cell, 3) || cell.address !== addresses[i] || !safeWorkbookText(cell.value)) throw new Error();
+    if (!fields(cell, 3) || cell.address !== addresses[i] || typeof cell.value !== "string"
+      || cell.value.length > 256 || !safeWorkbookText(cell.value.replaceAll("\n", " "))) throw new Error();
     if (cell.value === "" && cell.kind === "blank") continue;
-    const text = cell.value.trim();
-    if (cell.kind !== "text" || !text || text.startsWith("-")
-      || !/^(?:[a-zA-Z0-9\u4e00-\u9fff _,"'()-]+| *[0-9]+\.[0-9]+ *)$/u.test(cell.value)) throw new Error();
+    const lines = cell.value.split("\n");
+    if (cell.kind !== "text" || lines.length > maxLines) throw new Error();
+    for (const line of lines) {
+      if (!line.trim() || line.trimStart().startsWith("-") || !safeWorkbookText(line)
+        || !/^(?:[a-zA-Z0-9\u4e00-\u9fff _,"'()-]+| *[0-9]+\.[0-9]+ *)$/u.test(line)) throw new Error();
+    }
     total += encoder.encode(cell.value).length;
-    const flat = cell.value.replaceAll(" ", "");
+    const flat = cell.value.replace(/[ \n]/g, "");
     if (total > 16384 || !safeWorkbookText(flat) || !safeWorkbookSequence(previous + flat)) throw new Error();
     previous = flat;
     joined += flat.replace(/[-_]/g, "");
@@ -150,7 +157,7 @@ export async function readCsv(owner: Owner, file: CsvFile, choice: CsvReview, si
   );
   if (signal.aborted || !fields(result, 8) || !bound(file, result) || result.decision !== decision
     || !same(result.layout, file.layout) || result.range !== range) throw new Error();
-  const cells = csvLiterals(result.cells, area.addresses);
+  const cells = csvLiterals(result.cells, area.addresses, file.layout.maxLines);
   await checkCsv(owner, file, choice, true);
   if (signal.aborted) throw new Error();
   return cells;

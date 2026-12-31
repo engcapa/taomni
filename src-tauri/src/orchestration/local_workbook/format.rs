@@ -56,8 +56,8 @@ impl Format {
             ),
             Self::FilePair => (0, ""), // No document sample or content digest.
             Self::Csv => (
-                102,
-                "5cc5014dae3105ab73a9a35499c0317762fa5f0705f73130b06d6e27c220c297",
+                108,
+                "d64a26c93c0365048e5631c33e894af2b919407ffb4d9f92c5fa079ce5d05a7d",
             ),
         }
     }
@@ -77,10 +77,20 @@ impl Format {
         if self == Self::FilePair {
             return Err(denied());
         }
-        if cells
-            .iter()
-            .any(|cell| !source::permitted(&cell.value, epoch))
-        {
+        if cells.iter().any(|cell| {
+            if self == Self::Csv && cell.value.contains('\n') {
+                // CSV alone may carry the normalized separator. Keep all
+                // other control characters under the shared denial rule.
+                let spaced = Zeroizing::new(cell.value.replace('\n', " "));
+                !source::permitted(&spaced, epoch)
+                    || cell
+                        .value
+                        .split('\n')
+                        .any(|line| !source::permitted(line, epoch))
+            } else {
+                !source::permitted(&cell.value, epoch)
+            }
+        }) {
             return Err(denied());
         }
         if self == Self::Csv {
@@ -142,7 +152,7 @@ fn check_csv(cells: &[viewer::Cell]) -> Result<()> {
         joined.extend(
             cell.value
                 .chars()
-                .filter(|c| !matches!(*c, ' ' | '-' | '_')),
+                .filter(|c| !matches!(*c, ' ' | '\n' | '-' | '_')),
         );
         if PRIVATE.is_match(&cell.value) {
             return Err(denied());

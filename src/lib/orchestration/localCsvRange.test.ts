@@ -65,6 +65,8 @@ it("rejects oversized inconsistent or ambiguous layouts and accepts a lone recor
   for (const patch of [
     { rows: 0 }, { rows: 4097 }, { rows: 1.5 }, { columns: 1 }, { columns: 65 },
     { columns: 64, rows: 2049 }, { bom: 1 }, { endings: "none" }, { endings: "cr" }, { header: true },
+    { maxLines: null }, { maxLines: 1 }, { maxLines: 2.5 }, { maxLines: 5 }, { maxLines: "2" },
+    { rows: 1, endings: "none", maxLines: 2 }, { maxLines: 2, delimiter: ";" },
   ]) {
     invoke.mockResolvedValueOnce({ ...file, bytes: 524288, layout: { ...layout, ...patch } });
     await expect(chooseCsv(owner)).rejects.toThrow();
@@ -74,7 +76,7 @@ it("rejects oversized inconsistent or ambiguous layouts and accepts a lone recor
   expect(await chooseCsv(owner)).toEqual(single);
 });
 
-it("limits canonical addresses using the last physical record and column", () => {
+it("limits canonical addresses using the last logical record and column", () => {
   expect(csvArea("A1", layout)?.addresses).toEqual(["A1"]);
   expect(csvArea("C3:D4", layout)?.addresses).toEqual(["C3", "D3", "C4", "D4"]);
   const tall = { ...layout, rows: 4096, columns: 32 };
@@ -191,4 +193,37 @@ it("rechecks all layout and range fields on release and refuses foreign keys", a
     await expect(readCsv(owner, file, choice, signal)).rejects.toThrow();
   }
   expect(calls()).not.toContain("check");
+});
+
+it("requires the reviewed line limit on both approval and release", async () => {
+  const { file, choice, ready, result, status, signal } = sample();
+  const expanded: CsvLayout = { ...layout, maxLines: 2 };
+  const selected = { ...file, layout: expanded };
+  const approved = { ...choice, layout: expanded };
+  const multiline = { ...result, layout: expanded, cells: result.cells.map((cell, i) =>
+    i ? cell : { ...cell, value: "Red, blue\nPlum" }) };
+  invoke.mockResolvedValueOnce(choice);
+  await expect(reviewCsv(owner, selected, 1, choice.range)).rejects.toThrow();
+  for (const changed of [layout, { ...layout, maxLines: 3 }, { ...layout, endings: "lf", maxLines: 2 }]) {
+    invoke.mockResolvedValueOnce(ready).mockResolvedValueOnce({ ...multiline, layout: changed });
+    await expect(readCsv(owner, selected, approved, signal)).rejects.toThrow();
+  }
+  invoke.mockResolvedValueOnce(ready).mockResolvedValueOnce(multiline).mockResolvedValueOnce(status);
+  expect(await readCsv(owner, selected, approved, signal)).toEqual(multiline.cells);
+});
+
+it("checks all physical lines, the combined field and adjacent cells without changing the cell count", () => {
+  const validate = (a: string, b = "", limit = 4) => csvLiterals([
+    { address: "A1", kind: "text", value: a },
+    { address: "B1", kind: b ? "text" : "blank", value: b },
+  ], ["A1", "B1"], limit);
+  const label = 'North, west\nSay "Hi"\n07\n青山';
+  expect(validate(label)[0].value).toBe(label);
+  expect(() => validate(label, "", 3)).toThrow();
+  for (const bad of ["A\n", "\nB", "A\n\nB", "A\n B\n  ", "a\rb", "a\r\nb", "A\n=1", "A\n -1",
+    "A\nwww.site", "A\n+x", "A\nB\nC\nD\nE", "A\nB\u2067", "pass\ncode", "令\n牌", "a\n" + "山".repeat(85)]) {
+    expect(() => validate(bad)).toThrow();
+  }
+  expect(() => validate("a\npi", "k\ney")).toThrow();
+  expect(() => validate("12\n34", "56\n78")).toThrow();
 });

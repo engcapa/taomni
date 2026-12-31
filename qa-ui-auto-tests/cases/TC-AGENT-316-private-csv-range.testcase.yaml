@@ -46,10 +46,10 @@ steps:
 - wait_for: '[data-testid="fleet-csv-source"]'
 - assert_text_equals:
     selector: '[data-testid="fleet-csv-source"] p:first-child'
-    equals: orchard.csv · 102 bytes · SHA-256 ${fixture.agent_csv_digest}
+    equals: orchard.csv · 108 bytes · SHA-256 ${fixture.agent_csv_digest}
 - assert_text_equals:
     selector: '[data-testid="fleet-csv-layout"]'
-    equals: 4 rows × 4 columns · UTF-8 with BOM · CRLF
+    equals: 4 rows × 4 columns · UTF-8 with BOM · CRLF · Up to 2 lines per cell
 - assert_not_visible: '[data-testid="fleet-csv-result"]'
 - assert_not_visible: '[data-testid="fleet-csv-cells"]'
 - assert_disabled: '[data-testid="fleet-csv-choose"]'
@@ -91,13 +91,13 @@ steps:
 - wait_for: '[data-testid="confirm-dialog-message"]'
 - assert_text:
     selector: '[data-testid="confirm-dialog-message"]'
-    contains: orchard.csv · 102 bytes
+    contains: orchard.csv · 108 bytes
 - assert_text:
     selector: '[data-testid="confirm-dialog-message"]'
     contains: ${fixture.agent_csv_digest}
 - assert_text:
     selector: '[data-testid="confirm-dialog-message"]'
-    contains: 4 rows × 4 columns · UTF-8 with BOM · CRLF
+    contains: 4 rows × 4 columns · UTF-8 with BOM · CRLF · Up to 2 lines per cell
 - assert_text:
     selector: '[data-testid="confirm-dialog-message"]'
     contains: Range B2:D3 · 6 cells including blanks
@@ -156,7 +156,7 @@ steps:
     equal: 6
 - assert_text_equals:
     selector: '[data-testid="fleet-csv-cells"] td[data-address="B2"]'
-    equals: Red, blue
+    equals: "Red, blue\nPlum"
 - assert_text_equals:
     selector: '[data-testid="fleet-csv-cells"] td[data-address="C2"]'
     equals: '07'
@@ -410,11 +410,11 @@ verification:
     - step: 43
       expectation: The current main window asks for one explicit decision.
     - step: 44
-      expectation: The decision includes orchard.csv · 102 bytes.
+      expectation: The decision includes orchard.csv · 108 bytes.
     - step: 45
       expectation: The decision includes the original digest.
     - step: 46
-      expectation: The decision includes 4 rows × 4 columns · UTF-8 with BOM · CRLF.
+      expectation: The decision includes 4 rows × 4 columns · UTF-8 with BOM · CRLF · Up to 2 lines per cell.
     - step: 47
       expectation: The decision includes Range B2:D3 · 6 cells including blanks.
     - step: 48
@@ -508,7 +508,7 @@ verification:
     - step: 76
       expectation: No unselected values are present.
     - step: 77
-      expectation: The exact approved value is at B2.
+      expectation: B2 includes the quoted comma and the second line separated by a single LF. Row 3 remains aligned.
     - step: 78
       expectation: The exact approved value is at C2.
     - step: 79
@@ -700,6 +700,12 @@ verification:
     reason: Check English and Chinese at both font-size endpoints in wide and narrow windows. Confirm focus rings, disabled,
       error and progress states, wrapping, row and column alignment, clearly labeled blank cells and scrolling.
   native:
+  - check: Distinguish physical lines from CSV rows
+    method: external
+    reason: In the file picker compare LF and CRLF files with two and four nonempty lines inside quoted fields.
+      Check the maximum in the original layout and personal consent. Reveal exactly one cell, including normalized
+      line breaks. Verify the next row, quoted commas and doubled quotes. Withhold a fifth line, mixed endings,
+      an empty inner line, formulas on later lines, split private markers and changes outside the selected rectangle.
   - check: Verify the real system chooser and private file ownership independently of the pinned QA sample
     method: external
     reason: Use a fresh isolated com.taomni.app.qa release profile on Linux, macOS and Windows without the sample. Choose

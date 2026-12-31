@@ -30,6 +30,8 @@ pub(crate) struct Layout {
     columns: u32,
     bom: bool,
     endings: Endings,
+    #[serde(rename = "maxLines", skip_serializing_if = "Option::is_none")]
+    max_lines: Option<u8>,
 }
 
 impl Layout {
@@ -63,33 +65,22 @@ fn scan(raw: &[u8], target: Option<Area>, live: &dyn Fn() -> bool) -> Result<(La
         columns: 0,
         bom: plain.is_some(),
         endings: Endings::None,
+        max_lines: None,
     };
     let mut output = Vec::new();
     let mut size = 0;
-    // No physical line may be empty. A final line break ends the current
-    // record rather than adding another one. Quoted line breaks are invalid.
-    for record in plain.unwrap_or(text).split_inclusive('\n') {
+    // One iterator for the entire file. Only breaks *outside* a quoted
+    // field advance the logical row. An empty record cannot meet the
+    // delimiter requirement and a trailing terminator adds no extra row.
+    let mut chars = plain.unwrap_or(text).chars().peekable();
+    while chars.peek().is_some() {
         ensure(live() && layout.rows < ROWS)?;
-        let line = if let Some(rest) = record.strip_suffix('\n') {
-            let (value, ending) = if let Some(body) = rest.strip_suffix('\r') {
-                (body, Endings::Crlf)
-            } else {
-                (rest, Endings::Lf)
-            };
-            ensure(layout.endings == Endings::None || layout.endings == ending)?;
-            layout.endings = ending;
-            value
-        } else {
-            record
-        };
-        ensure(!line.is_empty() && line.len() <= (FIELD * 2 + 3) * COLUMNS as usize)?;
         layout.rows += 1;
-        let mut chars = line.chars().peekable();
         let mut col = 0;
         loop {
             col += 1;
             ensure(col <= COLUMNS && layout.rows * col <= CELLS)?;
-            let mut value = field(&mut chars)?;
+            let mut value = field(&mut chars, &mut layout)?;
             let address = Address {
                 row: layout.rows,
                 col,
@@ -110,6 +101,10 @@ fn scan(raw: &[u8], target: Option<Area>, live: &dyn Fn() -> bool) -> Result<(La
             match chars.next() {
                 None => break,
                 Some(',') => {}
+                Some(ch @ ('\n' | '\r')) => {
+                    line_break(ch, &mut chars, &mut layout)?;
+                    break;
+                }
                 _ => return Err(Unsupported),
             }
         }
@@ -122,35 +117,59 @@ fn scan(raw: &[u8], target: Option<Area>, live: &dyn Fn() -> bool) -> Result<(La
     Ok((layout, output))
 }
 
-fn field(input: &mut Peekable<Chars<'_>>) -> Result<Zeroizing<String>> {
+fn line_break(ch: char, input: &mut Peekable<Chars<'_>>, layout: &mut Layout) -> Result<()> {
+    let kind = match ch {
+        '\n' => Endings::Lf,
+        '\r' if input.next() == Some('\n') => Endings::Crlf,
+        _ => return Err(Unsupported),
+    };
+    ensure(layout.endings == Endings::None || layout.endings == kind)?;
+    layout.endings = kind;
+    Ok(())
+}
+
+fn field(input: &mut Peekable<Chars<'_>>, layout: &mut Layout) -> Result<Zeroizing<String>> {
     let quoted = input.next_if_eq(&'"').is_some();
     let mut value = Zeroizing::new(String::with_capacity(FIELD));
+    let mut lines = 1;
     loop {
-        if !quoted && matches!(input.peek().copied(), None | Some(',')) {
+        if !quoted && matches!(input.peek().copied(), None | Some(',' | '\n' | '\r')) {
             break;
         }
-        let ch = input.next().ok_or(Unsupported)?;
+        let mut ch = input.next().ok_or(Unsupported)?;
         if ch == '"' {
             ensure(quoted)?;
             if input.next_if_eq(&'"').is_none() {
                 break;
             }
+        } else if matches!(ch, '\n' | '\r') {
+            ensure(quoted && lines < 4)?;
+            line_break(ch, input, layout)?;
+            lines += 1;
+            ch = '\n';
         }
         ensure(value.len() + ch.len_utf8() <= FIELD)?;
         value.push(ch);
     }
     ensure(literal(&value))?;
+    if lines > 1 {
+        layout.max_lines = Some(lines.max(layout.max_lines.unwrap_or(1)));
+    }
     Ok(value)
 }
 
-// Keep a small positive alphabet for inert labels. A dot may only occur in
-// an unsigned decimal. In particular, neither a URI nor a formula is text.
 pub(crate) fn literal(value: &str) -> bool {
-    if value.is_empty() {
-        return true;
-    }
+    value.is_empty()
+        || (value.len() <= FIELD
+            && value.split('\n').count() <= 4
+            && value.split('\n').all(line_literal))
+}
+
+// Each physical line must independently be an inert, nonempty label
+// or unsigned decimal. The entire field still shares the byte limit.
+fn line_literal(value: &str) -> bool {
     let s = value.trim_matches(' ');
-    if s.is_empty() || s.starts_with('-') || value.len() > FIELD {
+    if s.is_empty() || s.starts_with('-') {
         return false;
     }
     if let Some((a, b)) = s.split_once('.') {

@@ -11,7 +11,7 @@ use std::{fs, io::Write};
 const CSV: Format = Format::Csv;
 const SAMPLE: &str = concat!(
     "\u{feff}Region,Plan,Count,Flag\r\n",
-    "North,\"Red, blue\",07,\r\n",
+    "North,\"Red, blue\r\nPlum\",07,\r\n",
     "South,\"Say \"\"Hi\"\"\",南方,OK\r\n",
     "West,Orchard,43,Beta\r\n"
 );
@@ -144,7 +144,7 @@ fn r1426_csv_decision_binds_original_rectangle_layout_and_private_consent() {
     let approved = t.permitted(&id, true, true).unwrap();
     assert_eq!(
         approved.describe(json!({})),
-        json!({"layout":{"rows":4,"columns":4,"bom":true,"endings":"crlf"}})
+        json!({"layout":{"rows":4,"columns":4,"bom":true,"endings":"crlf","maxLines":2}})
     );
     let bytes = t.file().unwrap().read(&profile, &|| true).unwrap();
     let cells = approved.project(&bytes, &|| true).unwrap();
@@ -155,7 +155,7 @@ fn r1426_csv_decision_binds_original_rectangle_layout_and_private_consent() {
             .map(|c| (c.address.as_str(), c.value.as_str()))
             .collect::<Vec<_>>(),
         [
-            ("B2", "Red, blue"),
+            ("B2", "Red, blue\nPlum"),
             ("C2", "07"),
             ("D2", ""),
             ("B3", "Say \"Hi\""),
@@ -369,4 +369,37 @@ fn orchestration_native_owner_csv_rejects_aliases_replacements_and_unselected_ed
         fs::read(saved.join("orchard.csv")).unwrap(),
         SAMPLE.as_bytes()
     );
+}
+
+#[test]
+fn r1623_validate_all_lines_and_private_markers_across_the_entire_selection() {
+    let text = |value: &str| viewer::Cell {
+        address: "B2".to_string(),
+        value: value.to_owned(),
+        kind: viewer::Kind::Text,
+    };
+    for format in [Format::Workbook, Format::WordTable] {
+        assert!(format.check_output(&[text("Blue\nPlum")], 3).is_err());
+    }
+    CSV.check_output(&[text("Blue\nPlum"), text("南方\n07")], 3)
+        .unwrap();
+    for value in [
+        "Blue\r\nPlum",
+        "Blue\n\nPlum",
+        "A\n=1",
+        "pass\nword",
+        "A\n密\n钥",
+        "A\n -1",
+        "Blue\nPlum\nA\nB\nC",
+        "Blue\nPlum\u{2028}",
+    ] {
+        assert!(CSV.check_output(&[text(value)], 3).is_err(), "{value:?}");
+    }
+    for cols in [
+        ["a\np", "i", "k\ney"],
+        ["12\n3", "4\n5", "678"],
+        ["cr\ne", "den", "ti\nal"],
+    ] {
+        assert!(CSV.check_output(&cols.map(text), 3).is_err());
+    }
 }
