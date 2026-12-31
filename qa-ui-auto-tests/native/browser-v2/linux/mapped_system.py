@@ -150,15 +150,21 @@ class Inventory:
 
 
 def check_sample(sample: dict, seen: dict) -> None:
-    """Require every library name to be backed by one stable identity."""
+    """Ordinary runs must have no executable mappings outside the system set."""
+    for row in sample["roles"]:
+        require(type(row["otherExecutableFiles"]) is int and row["otherExecutableFiles"] == 0
+                and "rejectedImageClasses" not in row, "unexpected-executable-files")
+    check_inventory(sample, seen)
+
+
+def check_inventory(sample: dict, seen: dict) -> None:
+    """Validate the system subset. Callers must separately check all other mappings."""
     files = sample["systemFiles"]
     require(type(files) is dict and 0 < len(files) <= MAX_FILES, "missing-system-images")
     used = set()
     for row in sample["roles"]:
         names = row["systemImages"]
-        require(type(names) is list and ANCHORS.issubset(names) and names == sorted(set(names))
-                and type(row["otherExecutableFiles"]) is int and row["otherExecutableFiles"] == 0
-                and "rejectedImageClasses" not in row, "unexpected-executable-files")
+        require(type(names) is list and ANCHORS.issubset(names) and names == sorted(set(names)), "unexpected-executable-files")
         used.update(names)
     require(used == set(files), "incorrect-system-image-coverage")
     for name, item in files.items():

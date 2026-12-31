@@ -17,7 +17,9 @@ import time
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
 sys.path[:0] = [str(ROOT / "linux"), str(ROOT / "surface")]
+import binding
 import hosted_blank
+import preflight
 import seat
 from sandbox_observer import require
 
@@ -27,12 +29,13 @@ PCI = Path("/sys/devices/pci0000:00/0000:00:02.0")
 MODULES = {
     "linux": "sandbox_observer control_channels mapped_system thread_evidence role_namespaces offline_traffic service_scope",
     "surface": "blank_peer linux_graphics",
+    "linux/iris": "role_proof",
     "owner": "zygote_scope service_view broker_scope fixed_zygote broker_peer",
 }
 MODES = ("x11", "xwayland", "wayland")
 
 
-def command(tree, driver, work):
+def device_box():
     require(os.getuid() != 0 and platform.machine() == "x86_64"
             and stat.S_ISCHR(NODE.lstat().st_mode) and NODE.lstat().st_rdev == os.makedev(226, 128)
             and Path("/sys/class/drm/renderD128/device").resolve() == PCI
@@ -41,18 +44,25 @@ def command(tree, driver, work):
     cmd = ["/usr/bin/bwrap", "--unshare-all", "--new-session", "--die-with-parent", "--clearenv",
            "--ro-bind", "/usr", "/usr", "--symlink", "usr/lib", "/lib", "--symlink", "usr/lib64", "/lib64",
            "--proc", "/proc", "--dev", "/dev", "--tmpfs", "/tmp", "--dir", "/opt",
-           "--ro-bind", tree, "/opt/taomni-cef-qa", "--ro-bind", HERE / "observer.py", "/peer.py",
-           "--bind", work, "/work", "--chdir", "/work", "--dir", "/observer",
-           "--ro-bind", driver, "/opt/iris", "--dev-bind", NODE, NODE, "--ro-bind", PCI, PCI]
-    for folder, modules in MODULES.items():
-        for name in modules.split():
-            cmd.extend(["--ro-bind", ROOT / folder / (name + ".py"), "/observer/" + name + ".py"])
+           "--dev-bind", NODE, NODE, "--ro-bind", PCI, PCI]
     for path in ("/etc/fonts", "/etc/ld.so.cache", "/etc/localtime"):
         cmd.extend(["--ro-bind", path, path])
     for path in ("/sys/dev/char/226:128", "/sys/class/drm/renderD128", "/sys/class/drm/card1",
                  "/sys/bus/pci/devices/0000:00:02.0", "/sys/dev/char/226:1"):
         require(Path(path).resolve().is_relative_to(PCI), "unexpected device link")
         cmd.extend(["--symlink", os.readlink(path), path])
+    return cmd
+
+
+def command(tree, driver, work, proof):
+    cmd = [*device_box(), "--ro-bind", tree, "/opt/taomni-cef-qa",
+           "--ro-bind", HERE / "observer.py", "/peer.py",
+           "--bind", work, "/work", "--chdir", "/work", "--dir", "/observer",
+           "--ro-bind", driver, "/opt/iris",
+           "--ro-bind", proof / "iris-proof/inputs.json", "/observer/inputs.json"]
+    for folder, modules in MODULES.items():
+        for name in modules.split():
+            cmd.extend(["--ro-bind", ROOT / folder / (name + ".py"), "/observer/" + name + ".py"])
     return [*cmd, "/usr/bin/python3", "-I", "-B", "/peer.py", hosted_blank.VERSION, "forward"]
 
 
@@ -67,6 +77,10 @@ def verify(root, tree):
 
 def driver_manifest(driver):
     inventory = json.loads(hosted_blank.manifest(driver))
+    require(driver.resolve() == driver and driver.stat().st_mode & 0o777 == 0o700
+            and all((v == ["dir", 0o700]) if v[0] == "dir" else
+                    (v[0] == "file" and v[1] in (0o400, 0o500, 0o600)) for v in inventory.values()),
+            "unsealed driver permissions")
     require(set(inventory) == {"egl", "gallium", "gallium/targets", "gallium/targets/dri", "gbm",
                                "egl/libEGL_mesa.so.0.0.0", "gallium/targets/dri/libgallium-25.2.8.so",
                                "gbm/libgbm.so.1", "mesa.json"} and
@@ -78,21 +92,41 @@ def driver_manifest(driver):
 
 def check(report):
     require(report["exit"] == 0, "observer rejected run, inspect the matching log")
-    require(report["handshake"] and report["unchanged"] and
+    require(not ({"failure", "frameWithheld", "rejectedAt", "observerError"} & report.keys())
+            and set(report["errorSites"]) <= {"bus.cc:405", "object_proxy.cc:572"},
+            "contradictory outcome or CEF error")
+    require(report["handshake"] is report["unchanged"] is True and
             report["remainingBeforeCleanup"] == report["remainingAfterCleanup"] == report["exitBeforeCleanup"] == 0
             and report["forcedCleanup"] is False and report["documentReleased"] is False
-            and report["releaseEligible"] is False and report["seatClosed"] and report["windowClosed"]
+            and report["releaseEligible"] is False and report["seatClosed"] is report["windowClosed"] is True
             and report["nativeFrame"]["sha256"] == report["frameSha256"] and report["engineDeltaNs"] > 0
             and report["events"][-2:] == ["closed", "shutdown"] and len(report["samples"]) == 3,
             "missing work, frame or exit")
-    for sample in [report["before"], *report["samples"]]:
+    order = report["frameOrder"]
+    require(isinstance(order, list) and len(order) == 5 and all(type(t) is int and t > 0 for t in order)
+            and all(b > a for a, b in zip(order, order[1:])), "premature frame")
+    protected = [report["sealed"], report["firstPaint"], *report["samples"]]
+    require(type(report["firstFrameDeltaNs"]) is int and report["firstFrameDeltaNs"] > 0
+            and report["firstFrameDeltaNs"] ==
+            report["firstPaint"]["drm"]["engine_ns"] - report["sealed"]["drm"]["engine_ns"],
+            "no new first-frame work")
+    for sample in [report["before"], *protected]:
         for name in ("libgallium-25.2.8.so", "libEGL_mesa.so.0.0.0"):
             require(sample["driverImages"][name] == report["driver"][name], "driver changed")
         require(sample["verifiedServicePeers"] == ["gpu-process", "network"] and not sample["gaps"]
                 and "zygote:seccomp" in sample["blockers"], "missing role checks")
     require("zygote:sys-admin" in report["before"]["blockers"]
-            and all(s["zygoteRetired"] and "zygote:sys-admin" not in s["blockers"] for s in report["samples"]),
+            and all(s["zygoteRetired"] is True and "zygote:sys-admin" not in s["blockers"] for s in protected),
             "incomplete retirement")
+
+
+def transcript(folder):
+    """Pin the exact outcome files separately from the pre-launch signature."""
+    expected = {"preflight.json"} | {f"{mode}-{run}.{suffix}" for mode in MODES
+                                     for run in (1, 2, 3) for suffix in ("json", "log")}
+    require({p.name for p in folder.iterdir()} == expected, "incorrect batch contents")
+    files = {name: binding.digest(folder / name) for name in sorted(expected)}
+    return hashlib.sha256(json.dumps(files, sort_keys=True, separators=(",", ":")).encode()).hexdigest()
 
 
 def receive(cmd, send, log, report):
@@ -119,33 +153,50 @@ def timeout(_number, _frame):
     raise TimeoutError("matrix launch exceeded deadline")
 
 
+def revision():
+    source = subprocess.check_output(["git", "-C", HERE, "rev-parse", "HEAD"], text=True).strip()
+    dirty = subprocess.check_output(["git", "-C", HERE, "status", "--porcelain", "--", ROOT], text=True)
+    require(not dirty, "commit the Linux probe before measuring")
+    return source
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     for key in ("tree", "proof", "driver", "weston", "output"):
         parser.add_argument("--" + key, type=Path, required=True)
+    parser.add_argument("--pin", required=True)
     args = parser.parse_args()
     os.umask(0o077)
     args.output.mkdir(mode=0o700)
-    source = subprocess.check_output(["git", "-C", HERE, "rev-parse", "HEAD"], text=True).strip()
-    dirty = subprocess.check_output(["git", "-C", HERE, "status", "--porcelain", "--", ROOT], text=True)
-    require(not dirty, "commit the Linux probe before measuring")
+    source = revision()
     driver = driver_manifest(args.driver)
     digest = verify(args.proof, args.tree)
+    inputs = binding.verify(args.proof, args.pin, source, digest)
+    require(inputs["driver"] == driver, "wrong signed driver")
+    ready = preflight.probe(args.proof / "iris_preflight", args.driver, device_box(), seat.ENV)
+    (args.output / "preflight.json").write_text(json.dumps(ready, indent=2) + "\n")
+    require(ready["singleThread"], "Iris initialization is incompatible with the early GPU sandbox")
     signal.signal(signal.SIGALRM, timeout)
     failures = []
     for mode in MODES:
         for attempt in range(1, 4):
             name = f"{mode}-{attempt}"
             report = dict(source=source, version=hosted_blank.VERSION, treeSha256=digest, driver=driver,
+                          bindingSha256=args.pin, preflight=ready, dispatch=inputs["dispatch"],
                           mode=mode, attempt=attempt, diagnosticPassed=False, releaseEligible=False,
                           documentReleased=False, adapter="8086:1912", node=str(NODE), ozone="headless")
             start = time.monotonic()
             try:
                 signal.alarm(90)
+                require(revision() == source and inputs == binding.verify(args.proof, args.pin, source, digest)
+                        and driver_manifest(args.driver) == driver and verify(args.proof, args.tree) == digest,
+                        "changed launch inputs")
                 with (args.output / (name + ".log")).open("xb") as log, tempfile.TemporaryDirectory(
                         prefix="cef158-profile-") as work, seat.display(mode, args.weston, log, report) as send:
-                    receive(command(args.tree, args.driver, work), send, log, report)
-                report["unchanged"] = verify(args.proof, args.tree) == digest and driver_manifest(args.driver) == driver
+                    receive(command(args.tree, args.driver, work, args.proof), send, log, report)
+                report["unchanged"] = (verify(args.proof, args.tree) == digest
+                                       and driver_manifest(args.driver) == driver and revision() == source
+                                       and inputs == binding.verify(args.proof, args.pin, source, digest))
                 check(report)
                 report["diagnosticPassed"] = True
             except Exception as error:
@@ -155,7 +206,10 @@ def main():
                 signal.alarm(0)
                 report["elapsedMs"] = round((time.monotonic() - start) * 1000)
                 (args.output / (name + ".json")).write_text(json.dumps(report, indent=2) + "\n")
-                print(name, report["diagnosticPassed"], report.get("engineDeltaNs"), report.get("failure"), flush=True)
+                print(name, report["diagnosticPassed"], report.get("firstFrameDeltaNs"),
+                      report.get("engineDeltaNs"), report.get("failure"), file=sys.stderr, flush=True)
+    if not failures:
+        print(transcript(args.output))
     return int(bool(failures))
 
 

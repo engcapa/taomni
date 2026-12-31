@@ -6,6 +6,7 @@
 #error "Iris comparison requires the Linux fixed hardware blank target"
 #endif
 #include "../linux/iris_display.h"
+#include "../linux/iris/broker_lock.h"
 #endif
 #include "../linux/service_guard.h"
 #include "../windowless/fork_policy.h"
@@ -99,6 +100,7 @@ int main(int argc, char** argv) {
         check(scope::service() && windowless::fork_policy::install<windowless::fork_policy::Scope::Service>());
 #ifdef TAO_LINUX_IRIS
         if (role == Entry::Gpu) check(iris::prepare());
+        check(iris::broker::arm(role == Entry::Network));
 #endif
       }
       const int status = CefExecuteProcess(args, nullptr, nullptr);

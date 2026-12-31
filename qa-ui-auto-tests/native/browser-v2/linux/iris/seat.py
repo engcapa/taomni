@@ -77,10 +77,15 @@ def display(mode, weston, log, report):
                             report["nativeFrame"] = reply
 
                         yield send
-                        require(sink.poll() is None and "nativeFrame" in report, "early sink exit")
+                        require(sink.poll() is None, "early sink exit")
                         output, _ = sink.communicate(timeout=6)
-                        require(sink.returncode == 0 and output == b"closed\n", "native window failed to close")
-                        report["windowClosed"] = True
+                        if "nativeFrame" in report:
+                            require(sink.returncode == 0 and output == b"closed\n", "native window failed to close")
+                            report["windowClosed"] = True
+                        else:
+                            require(report["exit"] != 0 and sink.returncode == 0 and output == b"withheld\n",
+                                    "unexpected empty frame")
+                            report["frameWithheld"] = True
                     finally:
                         terminate(sink)
                 require(server.poll() is None and evidence(root, mode, server.pid)[0] == first,

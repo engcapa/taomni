@@ -1,0 +1,197 @@
+"""Independent role checks for the Linux Iris process set.
+
+The generic gate remains in force. The controlled display has a smaller
+scope: check every role before it can see even the first blank image.
+Never interpret an opaque title as a kernel-verified broker identity.
+"""
+from __future__ import annotations
+
+from collections import Counter
+from itertools import islice
+import os
+import time
+
+import broker_scope
+import control_channels
+import mapped_system
+import offline_traffic
+import role_namespaces
+import sandbox_observer as sandbox
+import service_view
+import thread_evidence
+from sandbox_observer import require
+
+
+COUNTS = Counter({"browser": 1, "gpu-process": 1, "network": 1, "zygote": 2,
+                  "storage": 1, "renderer": 3, "unknown": 4})
+CORE = ["libcef.so", "taomni_cef_qa"]
+GPU = ["libcef.so", "libvulkan.so.1", "taomni_cef_qa"]
+
+
+def row_policy(row, label, startup):
+    browser = label == "browser"
+    worker = startup and label == "zygote" and row["pidInit"] is False
+    guardian = label.endswith("-guardian")
+    broker = label.endswith("-broker")
+    angle = guardian or label in ("storage", "network", "gpu-process")
+    identity = "controller" if browser else "single"
+    require(all(type(row[field]) is int and row[field] > 0 for field in ("pid", "parent", "start"))
+            and all(row[field] is True for field in
+                    ("uidMatches", "gidMatches", "imageKnown", "mappedExpectedCef", "noNewPrivileges"))
+            and row["loaderOverride"] is False and row["controlVariable"] is browser
+            and row["runtimeImages"] == (GPU if label == "gpu-process" else CORE)
+            and control_channels.consistent(row, "direct")
+            and offline_traffic.silent(row["traffic"]), "incomplete role credentials or traffic")
+    require(role_namespaces.valid(row) and role_namespaces.valid_scope(row)
+            and row["identityScope"] == identity and row["privatePid"] is (not (browser or guardian))
+            and row["privateUser"] is (not browser) and row["privateNet"] is (not browser)
+            and row["capabilitySet"] == ("sys-admin" if worker else "none")
+            and row["capable"] is worker
+            and row["threads"]["privileged"] == int(worker)
+            and thread_evidence.validate(row) == ({"thread-privileges"} if worker else set()),
+            "wrong credentials, namespace or filter")
+    require(row["argumentFormat"] == ("argv" if browser or guardian else "title")
+            and row["brokerHint"] == ("broker" if broker else "")
+            and row["serviceSandbox"] == {"network": "network", "storage": "utility"}.get(label, "")
+            and row["unsafeSwitches"] == (["--use-angle"] if angle else [])
+            and row["unsafeOption"] is angle and row["softwareDriverRequested"] is False
+            and row["displayProbeCommand"] is False and row["displayNetworkCommand"] is False,
+            "unexpected process arguments")
+    if browser:
+        require(row["argumentCount"] == 1, "browser arguments")
+    if broker:
+        require(row["argumentCount"] == 2, "broker arguments")
+
+
+def resolve(sample, browser, floor, startup):
+    rows = sample["roles"]
+    require(type(floor) is int and floor >= 0 and not sample["gaps"]
+            and len(rows) == sample["processCount"] == len({r["pid"] for r in rows}) == 13
+            and Counter(r["role"] for r in rows) == COUNTS, "unexpected process census")
+    reasons = sandbox.blockers(rows, {"filters": floor}, "direct", retired=not startup)
+    require(reasons == sample["blockers"] and "zygote:seccomp" in reasons
+            and ("zygote:sys-admin" in reasons) is startup
+            and "invalid-pid-scope" not in reasons, "changed ordinary gate")
+    root, = [r for r in rows if r["role"] == "browser"]
+    require(root["pid"] == browser and root["filters"] == floor, "wrong root")
+    worker, = [r for r in rows if r["role"] == "zygote" and not r["pidInit"]]
+    labels = {r["pid"]: r["role"] for r in rows if r["role"] != "unknown"}
+    require(all(r["parent"] == worker["pid"] for r in rows if r["role"] in ("renderer", "storage")),
+            "unbound renderer or storage")
+    for role in broker_scope.SERVICES:
+        guard, inner = service_view.chain(rows, role, browser, floor, hardware=True)
+        service, broker = broker_scope.pair(rows, role, browser, floor, guarded=True, hardware=True)
+        service_view.clean(broker, floor)
+        require(service is inner and inner["filters"] >= floor + 2 and broker["filters"] >= floor + 3,
+                "missing independent service filter")
+        for row, suffix in ((guard, "guardian"), (broker, "broker")):
+            require(row["role"] == "unknown" and row["pid"] not in labels, "duplicate child identity")
+            labels[row["pid"]] = role + "-" + suffix
+    result = []
+    for row in rows:
+        label = labels[row["pid"]]
+        row_policy(row, label, startup)
+        result.append([row["pid"], row["start"], label])
+    return result
+
+
+def mappings(sample, dispatch):
+    """Keep rejected paths in the raw census. Only three verified extra
+    images may exist, only in the GPU and its forked broker. Reuse the
+    ordinary system image checks for all remaining executable mappings.
+    """
+    labels = {pid: role for pid, _start, role in sample["verifiedRoles"]}
+    files = sample["systemFiles"]
+    require(dispatch and all(files[name]["sha256"] == digest for name, digest in dispatch.items()),
+            "wrong GL or DRM library")
+    mapped_system.check_inventory(sample, {})
+    for row in sample["roles"]:
+        names = row["systemImages"]
+        require(dispatch.keys() <= set(names) and not any(
+            tag in name.lower() for name in names for tag in
+            ("swiftshader", "swrast", "lavapipe", "llvmpipe", "libvulkan_lvp")), "incorrect graphics stack")
+        if labels[row["pid"]] in ("gpu-process", "gpu-process-broker"):
+            require(type(row["otherExecutableFiles"]) is int and row["otherExecutableFiles"] == 3
+                    and row["rejectedImageClasses"] == {"outside-system": 2, "other-system": 1}
+                    and set(sample["driverImages"]) ==
+                    {"libLLVM.so.1", "libgallium-25.2.8.so", "libEGL_mesa.so.0.0.0"}, "unverified driver mapping")
+        else:
+            require(type(row["otherExecutableFiles"]) is int and row["otherExecutableFiles"] == 0
+                    and "rejectedImageClasses" not in row, "unexpected executable file")
+
+
+def live_storage(rows):
+    """Reject alternate ANGLE values even when they have the same option label."""
+    item, = [r for r in rows if r["role"] == "storage"]
+    entry = sandbox.PROC / str(item["pid"])
+    raw = service_view.raw(entry)
+    require(sandbox.describe_arguments(raw, sandbox.CLIENT)["role"] == "storage",
+            "changed storage title")
+    args = sandbox.checked_arguments([raw.rstrip(b"\0").decode("ascii")], True)
+    graphics = [arg for arg in args if arg.lstrip("-").startswith(
+        ("use-gl", "use-angle", "gpu-sandbox-failures-fatal", "disable-gpu", "use-vulkan"))]
+    require(sorted(graphics) == ["--use-angle=gl-egl", "--use-gl=angle"]
+            and len(args) == item["argumentCount"] and raw == service_view.raw(entry)
+            and sandbox.identity(entry)[:2] == (item["start"], item["parent"]), "wrong storage selection")
+
+
+def await_tree(read, report):
+    # No opportunistic retries of a rejected census. Until every launch
+    # has materialized, require monotonic growth and stable parentage.
+    seen = {}
+    counts = report["startupCounts"] = []
+    deadline = time.monotonic() + 2
+    while time.monotonic() < deadline:
+        live = read()
+        require(all(row[2] not in ("X", "Z") for row in live.values()), "exited startup process")
+        current = {pid: row[:2] for pid, row in live.items()}
+        require(1 <= len(current) <= 13 and seen.items() <= current.items(), "startup churn")
+        if current == seen and len(current) == 13:
+            report["startupTree"] = [[pid, *current[pid]] for pid in sorted(current)]
+            return
+        if current != seen:
+            counts.append(len(current))
+        seen = current
+        time.sleep(.08)
+    raise ValueError("incomplete startup process tree")
+
+
+def roster(tree):
+    """Read only membership for scheduling. Never substitute this for a role census."""
+    live = sandbox.processes()
+    require(sorted([pid, *v[:2]] for pid, v in live.items()) == tree
+            and all(v[2] not in ("Z", "X") for v in live.values()), "changed tree while settling")
+    result = []
+    for pid, _, _ in tree:
+        for kind, limit in (("task", thread_evidence.LIMIT), ("fd", control_channels.MAX_HANDLES)):
+            with os.scandir(sandbox.PROC / str(pid) / kind) as entries:
+                names = sorted(item.name for item in islice(entries, limit + 1))
+            require(0 < len(names) <= limit and all(name.isdecimal() for name in names), "invalid roster")
+            result.append(names)
+    return result
+
+
+def settle(tree, startup):
+    # The first internal paint can precede GPU worker creation. Watch the
+    # task/fd rosters before starting ONE full observation. Never retry a
+    # failed lookup, replace a rejected census, or pause a running process.
+    required = 9 if startup else 3
+    previous = None
+    consecutive = 0
+    for count in range(1, 41):
+        current = roster(tree)
+        consecutive = consecutive + 1 if current == previous else 1
+        if consecutive == required:
+            return count
+        previous = current
+        time.sleep(.05)
+    raise ValueError("unstable task or descriptor roster")
+
+
+def startup_tree(report, rows):
+    counts = report["startupCounts"]
+    require(isinstance(counts, list) and counts and counts[-1] == 13
+            and all(type(count) is int and count > 0 for count in counts)
+            and sorted(set(counts)) == counts
+            and report["startupTree"] == sorted([r["pid"], r["start"], r["parent"]] for r in rows),
+            "changed startup identity")

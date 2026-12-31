@@ -143,6 +143,13 @@ class FixedApp final : public CefApp,
     if (!data || !std::all_of(data, data + width * height, [](uint32_t p) { return p == 0xffffffffU; }))
       return Stop(false);
     awaiting_ = false;
+    if (!held_) {
+      // The internal warm-up is deliberately a different size. Never
+      // publish it or accept a queued callback as the requested frame.
+      held_ = true;
+      if (!link_.Send("paint-held")) Stop(false);
+      return;
+    }
     if (!paints_) {
       if (!Link::Publish(pixels) || !link_.Send("view-size 800 500") || !link_.Send("blank")) return Stop(false);
     } else if (!link_.Send("paint " + std::to_string(width) + " 500") || !link_.Send("heartbeat")) {
@@ -156,7 +163,12 @@ class FixedApp final : public CefApp,
     Command command{};
     const auto op = link_.Poll(command);
     if (Clock::now() - heartbeat_ >= std::chrono::seconds(10)) return Stop(false);
-    if (op == 'H' && !awaiting_ && paints_ > 0 && paints_ <= 3) {
+    if (op == 'F' && held_ && !awaiting_ && !paints_ && width_ == 768) {
+      heartbeat_ = Clock::now();
+      width_ = 800;
+      awaiting_ = true;
+      probe_->GetHost()->WasResized();
+    } else if (op == 'H' && !awaiting_ && paints_ > 0 && paints_ <= 3) {
       heartbeat_ = Clock::now();
       awaiting_ = true;
       width_ = width_ == 800 ? 832 : 800;
@@ -187,7 +199,8 @@ class FixedApp final : public CefApp,
   Link& link_;
   Clock::time_point heartbeat_;
   CefRefPtr<CefBrowser> probe_;
-  int width_ = 800, paints_ = 0;
+  int width_ = 768, paints_ = 0;
+  bool held_ = false;
   bool awaiting_ = true, loaded_ = false, stopping_ = false, valid_ = false, completed_ = false;
   IMPLEMENT_REFCOUNTING(FixedApp);
 };
@@ -198,6 +211,13 @@ int RunSurface(CefMainArgs& args) {
   char root[PATH_MAX]{};
   if (!link.Open() || !qa::surface::Link::BindOutput() || !getcwd(root, sizeof(root)) || mkdir("profile", 0700) ||
       !link.Send("bootstrap " CEF_VERSION)) return 80;
+  // The network broker can write only below these fresh leaf directories.
+  // Fail on any pre-existing entry, including a link in the private profile.
+  for (const char* directory : {"profile/Default", "profile/Default/Cache",
+                                "profile/Default/Cache/Cache_Data", "profile/Default/Shared Dictionary",
+                                "profile/Default/Shared Dictionary/cache"}) {
+    if (mkdir(directory, 0700) != 0) return 80;
+  }
   CefSettings settings;
   settings.command_line_args_disabled = true;
   settings.windowless_rendering_enabled = true;

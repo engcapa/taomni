@@ -128,11 +128,20 @@ def fixed_sample(roles):
         entry = Path("/proc") / str(row["pid"])
         if process_start(entry) != row["start"]:
             raise ValueError("changed DRM holder")
-        for fd in (entry / "fd").iterdir():
-            meta = fd.stat()
-            if stat.S_ISCHR(meta.st_mode) and os.major(meta.st_rdev) == 226:
-                if row is not gpu or os.readlink(fd) != "/dev/dri/renderD128":
-                    raise ValueError("unexpected DRM holder")
+        # Pin the fd directory here as well as during the channel census.
+        # A concurrent close is a failure even when the handle was not DRM.
+        root = os.open(entry / "fd", os.O_RDONLY | os.O_DIRECTORY | os.O_CLOEXEC | os.O_NOFOLLOW)
+        try:
+            with os.scandir(root) as descriptors:
+                for fd in descriptors:
+                    meta = os.stat(fd.name, dir_fd=root)
+                    if stat.S_ISCHR(meta.st_mode) and os.major(meta.st_rdev) == 226:
+                        if row is not gpu or os.readlink(fd.name, dir_fd=root) != "/dev/dri/renderD128":
+                            raise ValueError("unexpected DRM holder")
+        finally:
+            os.close(root)
+        if process_start(entry) != row["start"]:
+            raise ValueError("changed DRM holder")
     # Even an extra idle VA-API client is unexpected in the final no-video
     # profile. Keep the strict, single-active-client sampler unchanged.
     return sample(gpu["pid"], gpu["start"])

@@ -21,6 +21,7 @@ import control_channels
 import fixed_zygote
 import linux_graphics
 import role_namespaces
+import role_proof
 import sandbox_observer as sandbox
 from sandbox_observer import require
 
@@ -71,6 +72,9 @@ def publish(report, forward):
 def exchange(stream, child, baseline, channels, report, version, forward):
     membership = role_namespaces.Membership()
     peers = broker_peer.Session()
+    inputs = json.loads(Path("/observer/inputs.json").read_bytes())
+    expected = {k: inputs["driver"][k] for k in ("libEGL_mesa.so.0.0.0", "libgallium-25.2.8.so")}
+    expected["libLLVM.so.1"] = inputs["llvm"]
     floor = baseline["filters"]
     events = report["events"]
     deadline = time.monotonic() + 30
@@ -86,20 +90,25 @@ def exchange(stream, child, baseline, channels, report, version, forward):
         events.append(line)
         return line
 
-    def census(retired):
+    def census(stage):
+        retired = stage != "before"
+        report.setdefault("rosterPolls", []).append(role_proof.settle(report["startupTree"], not retired))
         sample = sandbox.observe(baseline, channels, "direct", membership, retired=retired)
-        if retired:
+        if stage == "resize":
             report["samples"].append(sample)
         else:
-            report["before"] = sample
+            report[stage] = sample
         peers.check(sample, child.pid, floor, hardware=True)
+        role_proof.live_storage(sample["roles"])
+        sample["verifiedRoles"] = role_proof.resolve(sample, child.pid, floor, not retired)
         sample["verifiedServicePeers"] = ["gpu-process", "network"]
         gpu, = [r for r in sample["roles"] if r["role"] == "gpu-process" and r["pidInit"]]
         sample["driverImages"] = verify_images(gpu)
         service_broker, = [r for r in sample["roles"] if r["parent"] == gpu["pid"]]
-        require(verify_images(service_broker) == sample["driverImages"]
+        require(verify_images(service_broker) == sample["driverImages"] == expected
                 and all(not r["otherExecutableFiles"] for r in sample["roles"] if r not in (gpu, service_broker)),
                 "unaccounted executable image")
+        role_proof.mappings(sample, inputs["dispatch"])
         point = linux_graphics.fixed_sample(sample["roles"])
         require(point.driver == "i915" and point.render_minor == 128, "unconfirmed GPU device")
         sample["drm"] = asdict(point)
@@ -121,29 +130,54 @@ def exchange(stream, child, baseline, channels, report, version, forward):
 
     with lines, ExitStack() as stack:
         require(read() == "bootstrap " + version, "wrong CEF build")
-        while (event := read()) != "blank":
-            require(event in LAUNCHES | {"loaded-blank", "created", "view-size 800 500"}
-                    and (event == "launch renderer" or events.count(event) == 1), "unexpected launch")
-        require(LAUNCHES | {"created", "loaded-blank", "view-size 800 500"} <= set(events),
-                "missing child or paint")
-        publish(report, forward)
-        time.sleep(.65)
-        before = census(False)
+        # Chromium may defer its spare renderer until after the internal
+        # paint. Observe the launch itself, not a guessed startup delay.
+        while "paint-held" not in events or events.count("launch renderer") < 3:
+            event = read()
+            require(event in LAUNCHES | {"loaded-blank", "created", "paint-held"}
+                    and events.count(event) <= (3 if event == "launch renderer" else 1),
+                    "unexpected launch")
+        require(LAUNCHES | {"created", "loaded-blank"} <= set(events)
+                and events.index("created") < events.index("loaded-blank") < events.index("paint-held"),
+                "missing child or internal paint")
+        role_proof.await_tree(sandbox.processes, report)
+        require(not (WORK / "view.bgra").exists(), "premature frame")
+        before = census("before")
+        role_proof.startup_tree(report, before["roles"])
         fixed = fixed_zygote.FixedZygote(stack, child.pid, floor, before)
         original = fixed_zygote.generation(before["roles"])
         fixed.seal()
+
+        def verified(stage):
+            current = census(stage)
+            fixed.verify(current)
+            require(fixed_zygote.generation(current["roles"]) == original
+                    and all(current[k] == before[k] for k in ("localProc", "driverImages", "systemFiles",
+                                                               "verifiedRoles")), "changed process or mapping")
+            current["zygoteRetired"] = True
+            return linux_graphics.Graphics(**current["drm"])
+
+        sealed = verified("sealed")
+        require(sealed.continues(linux_graphics.Graphics(**before["drm"]))
+                and not (WORK / "view.bgra").exists(), "unverified initial GPU or early frame")
+        timing = report["frameOrder"] = [time.monotonic_ns()]
+        stream.sendall(b"F" + bytes(12))
+        timing.append(time.monotonic_ns())
+        require(read() == "view-size 800 500" and read() == "blank", "missing requested paint")
+        timing.append(time.monotonic_ns())
+        first = verified("firstPaint")
+        require(first.continues(sealed) and first.engine_ns > sealed.engine_ns, "no GPU work for first frame")
+        report["firstFrameDeltaNs"] = first.engine_ns - sealed.engine_ns
+        timing.append(time.monotonic_ns())
+        publish(report, forward)
+        timing.append(time.monotonic_ns())
+
         points = []
         for width in (832, 800, 832):
             stream.sendall(b"H" + bytes(12))
             require(read() == f"paint {width} 500" and read() == "heartbeat", "missing repaint")
-            current = census(True)
-            fixed.verify(current)
-            require(fixed_zygote.generation(current["roles"]) == original
-                    and all(current[k] == before[k] for k in ("localProc", "driverImages", "systemFiles")),
-                    "changed process, mapping or monitor")
-            current["zygoteRetired"] = True
-            point = linux_graphics.Graphics(**current["drm"])
-            previous = points[-1] if points else linux_graphics.Graphics(**before["drm"])
+            point = verified("resize")
+            previous = points[-1] if points else first
             require(point.continues(previous) and point.engine_ns > previous.engine_ns,
                     "no new GPU work after resize")
             points.append(point)
@@ -171,8 +205,18 @@ def run(report, version, forward):
         try:
             exchange(controller, child, baseline, channels, report, version, forward)
             report["handshake"] = True
+        except Exception as failure:
+            report["rejectedAt"] = report["events"][-1] if report["events"] else "startup"
+            report["observerError"] = type(failure).__name__
+            # Closing just the command direction requests a failing shutdown.
+            # A rejected client never receives a normal Q acknowledgement.
+            try:
+                controller.shutdown(socket.SHUT_WR)
+            except OSError:
+                pass
+            raise
         finally:
-            for _ in range(50):
+            for _ in range(100 if not report["handshake"] else 50):
                 if child.poll() is not None and not sandbox.processes():
                     break
                 time.sleep(.02)
@@ -182,13 +226,30 @@ def run(report, version, forward):
                 blank_peer.cleanup(child, report)
             report["remainingAfterCleanup"] = len(sandbox.processes())
             errors.seek(0)
-            data = errors.read(512 * 1024)
+            limit = 512 * 1024
+            data = errors.read(limit + 1)
+            require(len(data) <= limit, "truncated browser diagnostic")
             sys.stderr.buffer.write(data)
+            log = WORK / "cef.log"
+            if log.exists():
+                with os.fdopen(os.open(log, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK), "rb") as source:
+                    meta = os.fstat(source.fileno())
+                    require(stat.S_ISREG(meta.st_mode) and meta.st_uid == os.getuid() and meta.st_nlink == 1,
+                            "invalid CEF log")
+                    extra = source.read(limit + 1)
+                    require(len(extra) <= limit and os.path.samestat(meta, log.lstat()), "truncated CEF log")
+                    if extra and extra != data:
+                        sys.stderr.buffer.write(extra)
+                        data += b"\n" + extra
             report["errorSites"] = blank_peer.diagnostic_sites(data)
+            require(all(b":ERROR:" not in line or b":ERROR:dbus/bus.cc:405]" in line
+                        or b":ERROR:dbus/object_proxy.cc:572]" in line for line in data.splitlines()),
+                    "unexpected CEF diagnostic")
             require(not any(v in data.lower() for v in
                             (b"gpu process exited", b"fatal:", b"crashing", b"llvmpipe", b"swrast",
-                             b"swiftshader", b"called with multiple threads", b"egl_not_initialized")),
-                    "GPU failure, thread conflict or software fallback")
+                             b"swiftshader", b"called with multiple threads", b"egl_not_initialized",
+                             b"error:net/disk_cache/", b"unable to create cache")),
+                    "GPU, sandbox, fallback or cache failure")
             require(not report["forcedCleanup"] and not report["remainingAfterCleanup"], "incomplete exit")
 
 

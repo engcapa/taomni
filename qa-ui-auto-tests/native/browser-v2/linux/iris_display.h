@@ -5,26 +5,8 @@
 #include "direct_service.h"
 #include <EGL/egl.h>
 #include <EGL/eglext.h>
-#include <pthread.h>
-#include <sys/sysmacros.h>
 
 namespace qa::iris {
-// Chromium forks a broker before entering its own GPU policy. Mesa's
-// open render handles must stay exclusively in the
-// GPU process. Do not touch its IPC channels or open anything here.
-inline void drop_devices() {
-  const int saved = errno;
-  for (int fd = 0; fd < 4096; ++fd) {
-    struct stat info{};
-    if (fstat(fd, &info)) {
-      if (errno != EBADF) _exit(134);
-      continue;
-    }
-    if (S_ISCHR(info.st_mode) && major(info.st_rdev) == 226 && close(fd)) _exit(135);
-  }
-  errno = saved;
-}
-
 inline bool prepare() {
   auto matches = [](const char* name, std::string_view value) {
     const char* current = getenv(name);
@@ -42,6 +24,6 @@ inline bool prepare() {
   const auto driver = reinterpret_cast<PFNEGLGETDISPLAYDRIVERNAMEPROC>(eglGetProcAddress("eglGetDisplayDriverName"));
   const auto name = driver ? driver(display) : nullptr;
   return name && std::string_view(name) == "iris" && eglGetCurrentContext() == EGL_NO_CONTEXT &&
-         roles::single_thread() && roles::unprivileged() && pthread_atfork(nullptr, nullptr, drop_devices) == 0;
+         roles::single_thread() && roles::unprivileged();
 }
 }  // namespace qa::iris
