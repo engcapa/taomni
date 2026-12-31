@@ -189,7 +189,7 @@ fn r57_nested_references_current_file_and_unpriced_usage_survive_archived_cleanu
         INSERT INTO handoffs(id,source_task_id,source_revision,target_thread,allowed_item_ids_json,omitted_ranges_json,budget_bytes,delivery_state,created_at,updated_at)
           VALUES('handoff','elsewhere',1,'target','{"allow":[{"items":["msg","sent"]}]}','[]',100,'acked',1,1);
         INSERT INTO usage_records(record_key,source_kind,provider_instance,account_scope,model,session_id,dispatch_id,usage_quality,price_quality,reported_cost_nano,observed_at_ms,updated_at_ms)
-          VALUES('paid','scanner','provider','a','model','s','review-d','confirmed','reported','1',1,1),
+          VALUES('paid','claude_jsonl','claude-code','a','model','s','review-d','confirmed','reported','1',1,1),
           ('missing','scanner','provider','a','model','s','review-d','confirmed','unknown',NULL,1,1);
     "#).unwrap();
     let query = json!({"mode":"preview","runId":run,"generation":"g"});
@@ -204,6 +204,14 @@ fn r57_nested_references_current_file_and_unpriced_usage_survive_archived_cleanu
         )
         .unwrap();
     assert!(submit(&mut s, "main", stale, NOW, 1).is_err());
+    let stale_profile = preview(&mut s, &run);
+    s.conn
+        .execute(
+            "UPDATE usage_records SET messages_speed=2 WHERE record_key='paid'",
+            [],
+        )
+        .unwrap();
+    assert!(submit(&mut s, "main", stale_profile, NOW, 1).is_err());
     let action = preview(&mut s, &run);
     s.conn
         .execute("UPDATE dispatches SET state='fenced'", [])

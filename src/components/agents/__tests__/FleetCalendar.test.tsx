@@ -179,3 +179,39 @@ it("moves one radio at a time without intercepting an IME selection or a modifie
   expect(sent()).toHaveLength(before + 5);
   expect(screen.getByTestId("fleet-tab-usage")).toHaveAttribute("aria-selected", "true");
 });
+
+it("R1341 counts Claude transcript reports once and removes them when leaving that source", async () => {
+  render(<AgentsPlatformView />);
+  fireEvent.click(await screen.findByTestId("fleet-tab-usage"));
+  const coverage = await screen.findByTestId("usage-messages-coverage");
+  expect(coverage).toHaveTextContent("Standard 0 · Priority 1 · Batch 0 · Unknown 0 · Conflicts 0");
+  expect(coverage).toHaveTextContent("Standard 0 · Fast 1 · Unknown 0 · Conflicts 0");
+  expect(coverage).toHaveTextContent("Thinking breakdowns · Reported 1 · Unknown 0 · Conflicts 0");
+  expect(id("meter-evidence")).toHaveTextContent("Reasoning included in output 700");
+  expect(id("week")).toHaveTextContent((47900).toLocaleString());
+  act(() => setLocale("zh-CN"));
+  expect(coverage).toHaveTextContent("推理词元明细 · 已报告 1 · 未知 0 · 冲突 0");
+  select("realtime_provisional");
+  await screen.findByText("acp-example");
+  expect(screen.queryByTestId("usage-messages-coverage")).toBeNull();
+});
+
+it("R1341 validates each transcript population against its source and retains historical reports", () => {
+  const report = calendarFixture(query, {});
+  const details = report.messagesCoverage!;
+  expect(verifiedUsage(report, query)).toBe(true);
+  expect(verifiedUsage({ ...report, messagesCoverage: undefined }, query)).toBe(true);
+  for (const patch of [
+    { standardTier: 1 }, { speedConflicts: 1 }, { thinkingConflicts: 1 },
+    { fastSpeed: -1 }, { priorityTier: 0.5 }, { thinkingReports: 2 },
+    { batchTier: undefined }, { field: 0 },
+  ]) {
+    const malformed = { ...details };
+    Object.assign(malformed, patch);
+    expect(verifiedUsage({ ...report, messagesCoverage: malformed }, query)).toBe(false);
+  }
+  const other = { ...query, source: "realtime_provisional" };
+  expect(verifiedUsage({ ...calendarFixture(other, {}), messagesCoverage: details }, other)).toBe(false);
+  expect(verifiedUsage({ ...report, messagesCoverage: { ...details, priorityTier: 0, tierConflicts: 1 } }, query)).toBe(true);
+  expect(verifiedUsage({ ...report, messagesCoverage: { ...details, thinkingReports: 0, thinkingConflicts: 1 } }, query)).toBe(false);
+});

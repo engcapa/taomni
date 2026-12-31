@@ -241,7 +241,7 @@ impl Scan<'_> {
                                         self.now,
                                     )
                                     .into_iter()
-                                    .map(|input| (input, Basis::Total))
+                                    .map(|input| (input, Basis::Total.into()))
                                     .collect(),
                                 )
                             };

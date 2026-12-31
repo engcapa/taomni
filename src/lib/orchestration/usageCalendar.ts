@@ -1,4 +1,5 @@
 import type { UsageDailyBucket, UsageSummaryReport } from "./ipc";
+import { validMessagesCoverage } from "./usageMessages";
 import { fields } from "./workerOperation";
 
 export interface UsageCalendar {
@@ -118,6 +119,11 @@ function verify(report: UsageSummaryReport, query: Query) {
     records += row.records;
     sourceTokens += row.totalTokens;
   }
+  if (report.messagesCoverage !== undefined
+    && !validMessagesCoverage(report.messagesCoverage, bySource.find((row) => row.source === "claude_jsonl")?.records ?? 0)) {
+    return false;
+  }
+  if (report.messagesCoverage?.thinkingConflicts === records && report.totalReasoning !== 0) return false;
   const counters = [report.estimatedRecords, report.reportedRecords, report.fallbackRecords,
     report.ambiguousCount, report.advisorRecordCount, report.pricingGapCount];
   if (!count(records) || !count(report.totalTokens) || sourceTokens !== report.totalTokens

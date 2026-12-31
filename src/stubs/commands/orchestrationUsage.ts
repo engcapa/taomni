@@ -119,6 +119,11 @@ export function calendarFixture(params: Record<string, unknown>, state: { calend
     && new URLSearchParams(window.location.search).get("attribution") === "bad";
   if (invalid) malformedCalendarSeen.add(state);
   return {
+    ...(source === "claude_jsonl" ? { messagesCoverage: {
+      standardTier: 0, priorityTier: 1, batchTier: 0, tierConflicts: mixed ? 1 : 0,
+      standardSpeed: 0, fastSpeed: 1, speedConflicts: 0,
+      thinkingReports: 1, thinkingConflicts: mixed ? 1 : 0,
+    } } : {}),
     ...(attribution ? { dispatchAttribution: {
       generation: String(params.generation),
       linkedRecords: empty ? 0 : 1, linkedTokens: empty ? 0 : mixed ? 27_300 : 47_900,

@@ -331,6 +331,7 @@ export interface UsageSummaryReport {
   reportedRecords?: number;
   fallbackRecords?: number;
   totalCacheWriteOneHour?: number;
+  messagesCoverage?: import("./usageMessages").MessagesCoverage;
   totalCacheWriteUnclassified?: number;
   cacheWriteConflictRecords?: number;
   cacheWritePriceGapRecords?: number;

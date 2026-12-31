@@ -654,6 +654,9 @@ fn r42_verified_fenced_exit_and_cost_reconciliation_are_independent() {
         .execute_batch(
             "DROP TABLE fenced_turn_final_costs;
              ALTER TABLE usage_records DROP COLUMN cache_write_basis;
+             ALTER TABLE usage_records DROP COLUMN messages_tier;
+             ALTER TABLE usage_records DROP COLUMN messages_speed;
+             ALTER TABLE usage_records DROP COLUMN messages_thinking_at;
              PRAGMA user_version=16;",
         )
         .unwrap();

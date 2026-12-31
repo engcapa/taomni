@@ -4,7 +4,7 @@
 use super::*;
 use crate::orchestration::{
     scheduler::store_err,
-    usage_ledger::{CanonicalUsageInput, cache_write::Basis},
+    usage_ledger::{CanonicalUsageInput, messages::Measurement},
 };
 use rusqlite::{OptionalExtension, params};
 
@@ -22,7 +22,7 @@ pub(super) struct Batch<'a> {
     pub file: &'a str,
     pub expected: Option<&'a Cursor>,
     pub next: &'a Cursor,
-    pub inputs: &'a [(CanonicalUsageInput, Basis)],
+    pub inputs: &'a [(CanonicalUsageInput, Measurement)],
     pub bytes: u64,
 }
 

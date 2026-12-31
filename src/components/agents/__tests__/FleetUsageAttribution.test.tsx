@@ -54,6 +54,11 @@ it("counts every token once and shows separate unresolved groups without changin
   expect(get(warning)).toHaveTextContent("count toward usage");
   expect(get(warning)).toHaveTextContent("hold the affected budget");
   expect(get("usage-meter-evidence")).toHaveTextContent("Ambiguous records 0");
+  const profile = get("usage-messages-coverage");
+  expect(profile).toHaveTextContent("Priority 1 · Batch 0 · Unknown 1 · Conflicts 1");
+  expect(profile).toHaveTextContent("Fast 1 · Unknown 2 · Conflicts 0");
+  expect(profile).toHaveTextContent("Reported 1 · Unknown 1 · Conflicts 1");
+  expect(profile).toHaveTextContent("Output already includes thinking.");
   expect(get("usage-cache-lifetimes")).toHaveTextContent("5-minute cache writes " + (2600).toLocaleString());
   expect(get("usage-cache-lifetimes")).toHaveTextContent("Unknown duration 300 · Conflicting records 1");
   expect(get("usage-week")).toHaveTextContent((47900).toLocaleString());

@@ -3,10 +3,7 @@
 
 use super::contract::OrchestrationError;
 use super::store::OrchestrationStore;
-use super::usage_ledger::{
-    CanonicalUsageInput,
-    cache_write::{Basis, Writes},
-};
+use super::usage_ledger::{CanonicalUsageInput, cache_write::Writes, messages::Measurement};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::path::Path;
@@ -68,7 +65,7 @@ pub(super) fn parse_claude_jsonl_entry(
     generation: i64,
     line_no: usize,
     fallback_ts: i64,
-) -> Option<Vec<(CanonicalUsageInput, Basis)>> {
+) -> Option<Vec<(CanonicalUsageInput, Measurement)>> {
     let mut out = Vec::new();
     let Some(msg) = val.get("message") else {
         return Some(out);
@@ -117,6 +114,7 @@ pub(super) fn parse_claude_jsonl_entry(
         .and_then(Value::as_u64)
         .unwrap_or(0);
     let writes = Writes::transcript(usage)?;
+    let (measurement, reasoning) = Measurement::transcript(usage, writes.basis)?;
     let output = usage
         .get("output_tokens")
         .and_then(Value::as_u64)
@@ -139,18 +137,19 @@ pub(super) fn parse_claude_jsonl_entry(
             cache_write_5m: writes.short,
             cache_write_1h: writes.long,
             output,
-            reasoning: 0,
+            reasoning,
             usage_quality: "confirmed".into(),
             reported_cost_nano: None,
             observed_at_ms,
             correction_reason: None,
         },
-        writes.basis,
+        measurement,
     ));
 
     // Optional advisor sub-call split (T6).
     if let Some(adv) = usage.get("advisor_usage").filter(|v| !v.is_null()) {
         let writes = Writes::transcript(adv)?;
+        let (measurement, reasoning) = Measurement::transcript(adv, writes.basis)?;
         let adv_model = adv
             .get("model")
             .and_then(Value::as_str)
@@ -179,13 +178,13 @@ pub(super) fn parse_claude_jsonl_entry(
                     .get("output_tokens")
                     .and_then(Value::as_u64)
                     .unwrap_or(0),
-                reasoning: 0,
+                reasoning,
                 usage_quality: "confirmed".into(),
                 reported_cost_nano: None,
                 observed_at_ms,
                 correction_reason: None,
             },
-            writes.basis,
+            measurement,
         ));
     }
     Some(out)

@@ -5920,6 +5920,7 @@
 - `[data-testid="usage-dispatch-warning"]` — display [optional] — F-WS-6.usage-dispatch-warning
 - `[data-testid="usage-cache-price-gap"]` — display [optional] — F-WS-6.usage-cache-price-gap
 - `[data-testid="usage-cache-lifetimes"]` — display [optional] — F-WS-6.usage-cache-lifetimes
+- `[data-testid="usage-messages-coverage"]` — display [optional] — F-WS-6.usage-messages-coverage
 - `[data-testid="usage-meter-evidence"]` — display [optional] — F-WS-6.usage-meter-evidence
 - `[data-testid="usage-week"]` — display — F-WS-6.usage-week
 - `[data-testid="usage-input-tokens"]` — display — F-WS-6.usage-input-tokens

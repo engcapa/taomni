@@ -1,0 +1,484 @@
+id: TC-AGENT-299
+title: Inspect service tiers, speed and reported thinking on the original Claude logs
+description: Compare explicit reports, missing fields and contradictory samples for three canonical log records. Change source,
+  retry and use the keyboard without retaining an earlier projection. Validate persistence separately.
+modes:
+- browser
+covers:
+- F-WS-6
+fixtures:
+- reset_db
+tags:
+- p0
+- agents
+- regression
+timeout_sec: 150
+steps:
+- open: ${cfg.app.base_url}/?fleetFixture=usage-calendar&attribution=bad
+- vault_first_run: qa-agent-299
+- wait_for: '[data-testid="welcome-panel"]'
+- click: '[data-testid="home-open-agents"]'
+- wait_for: '[data-testid="fleet-tab-usage"]'
+- click: '[data-testid="fleet-tab-usage"]'
+- wait_for: '[data-testid="usage-calendar-window"]'
+- wait_for: '[data-testid="usage-dispatch-attribution"]'
+- assert_attribute:
+    selector: '[data-testid="usage-dispatch-attribution"]'
+    name: aria-live
+    equals: polite
+- assert_text:
+    selector: '[data-testid="usage-dispatch-attribution"]'
+    contains: Records linked to dispatches · 1 · 27,300 tokens
+- assert_text:
+    selector: '[data-testid="usage-dispatch-attribution"]'
+    contains: Unassigned records · 1 · 12,000 tokens
+- assert_text:
+    selector: '[data-testid="usage-dispatch-attribution"]'
+    contains: Records with conflicting links · 1 · 8,600 tokens
+- assert_text:
+    selector: '[data-testid="usage-dispatch-warning"]'
+    contains: Unassigned records count toward usage
+- assert_text:
+    selector: '[data-testid="usage-dispatch-warning"]'
+    contains: hold the affected budget for review
+- assert_text:
+    selector: '[data-testid="usage-meter-evidence"]'
+    contains: Ambiguous records 0
+- assert_text:
+    selector: '[data-testid="usage-week"]'
+    contains: 47,900
+- assert_text:
+    selector: '[data-testid="usage-total-usd"]'
+    contains: $0.6400
+- assert_text:
+    selector: '[data-testid="usage-messages-coverage"]'
+    contains: Priority 1 · Batch 0 · Unknown 1 · Conflicts 1
+- assert_text:
+    selector: '[data-testid="usage-messages-coverage"]'
+    contains: Fast 1 · Unknown 2 · Conflicts 0
+- assert_text:
+    selector: '[data-testid="usage-messages-coverage"]'
+    contains: Thinking breakdowns · Reported 1 · Unknown 1 · Conflicts 1
+- assert_text:
+    selector: '[data-testid="usage-messages-coverage"]'
+    contains: Output already includes thinking.
+- assert_text:
+    selector: '[data-testid="usage-meter-evidence"]'
+    contains: Reasoning included in output 700
+- select_option:
+    selector: '[data-testid="usage-source-filter"]'
+    value: claude_jsonl
+- assert_text:
+    selector: '[data-testid="usage-calendar-error"]'
+    contains: could not be verified
+- assert_not_visible: '[data-testid="usage-dispatch-attribution"]'
+- assert_not_visible: '[data-testid="usage-dispatch-warning"]'
+- assert_not_visible: '[data-testid="usage-meter-evidence"]'
+- assert_text:
+    selector: '[data-testid="usage-total-usd"]'
+    contains: —
+- assert_not_visible: '[data-testid="usage-messages-coverage"]'
+- click: '[data-testid="usage-calendar-retry"]'
+- wait_for: '[data-testid="usage-dispatch-attribution"]'
+- assert_text:
+    selector: '[data-testid="usage-dispatch-attribution"]'
+    contains: Unassigned records · 1 · 12,000 tokens
+- assert_text:
+    selector: '[data-testid="usage-dispatch-attribution"]'
+    contains: Records with conflicting links · 1 · 8,600 tokens
+- assert_text:
+    selector: '[data-testid="usage-dispatch-warning"]'
+    contains: matching dispatch before settlement
+- assert_not_visible: '[data-testid="usage-calendar-error"]'
+- assert_text:
+    selector: '[data-testid="usage-week"]'
+    contains: 47,900
+- assert_text:
+    selector: '[data-testid="usage-messages-coverage"]'
+    contains: Priority 1 · Batch 0 · Unknown 1 · Conflicts 1
+- assert_text:
+    selector: '[data-testid="usage-messages-coverage"]'
+    contains: Fast 1 · Unknown 2 · Conflicts 0
+- assert_text:
+    selector: '[data-testid="usage-messages-coverage"]'
+    contains: Thinking breakdowns · Reported 1 · Unknown 1 · Conflicts 1
+- assert_text:
+    selector: '[data-testid="usage-messages-coverage"]'
+    contains: Output already includes thinking.
+- assert_text:
+    selector: '[data-testid="usage-meter-evidence"]'
+    contains: Reasoning included in output 700
+- select_option:
+    selector: '[data-testid="usage-source-filter"]'
+    value: realtime_provisional
+- assert_text:
+    selector: '[data-testid="fleet-usage-view"]'
+    contains: acp-example
+- assert_text:
+    selector: '[data-testid="usage-dispatch-attribution"]'
+    contains: Records linked to dispatches · 1 · 47,900 tokens
+- assert_text:
+    selector: '[data-testid="usage-dispatch-attribution"]'
+    contains: Unassigned records · 0 · 0 tokens
+- assert_text:
+    selector: '[data-testid="usage-dispatch-attribution"]'
+    contains: Records with conflicting links · 0 · 0 tokens
+- assert_not_visible: '[data-testid="usage-dispatch-warning"]'
+- assert_text:
+    selector: '[data-testid="usage-total-usd"]'
+    contains: —
+- assert_not_visible: '[data-testid="usage-messages-coverage"]'
+- click: '[data-testid="usage-range-7d"]'
+- press: ArrowRight
+- assert_focus_on: '[data-testid="usage-range-30d"]'
+- assert_attribute:
+    selector: '[data-testid="usage-range-30d"]'
+    name: aria-checked
+    equals: 'true'
+- wait_for: '[data-testid="usage-calendar-window"]'
+- assert_text:
+    selector: '[data-testid="usage-dispatch-attribution"]'
+    contains: Records linked to dispatches · 1 · 47,900 tokens
+- assert_not_visible: '[data-testid="usage-dispatch-warning"]'
+- assert_not_visible: '[data-testid="usage-messages-coverage"]'
+- select_option:
+    selector: '[data-testid="usage-source-filter"]'
+    value: codex_jsonl
+- assert_text:
+    selector: '[data-testid="usage-calendar-error"]'
+    contains: could not be verified
+- assert_not_visible: '[data-testid="usage-dispatch-attribution"]'
+- assert_not_visible: '[data-testid="usage-messages-coverage"]'
+- click: '[data-testid="usage-calendar-retry"]'
+- assert_text:
+    selector: '[data-testid="fleet-usage-view"]'
+    contains: No metered usage
+- assert_not_visible: '[data-testid="usage-dispatch-attribution"]'
+- assert_not_visible: '[data-testid="usage-dispatch-warning"]'
+- assert_not_visible: '[data-testid="usage-messages-coverage"]'
+- select_option:
+    selector: '[data-testid="usage-source-filter"]'
+    value: all
+- wait_for: '[data-testid="usage-dispatch-attribution"]'
+- assert_text:
+    selector: '[data-testid="usage-dispatch-warning"]'
+    contains: hold the affected budget for review
+- assert_text:
+    selector: '[data-testid="usage-week"]'
+    contains: 47,900
+- assert_text:
+    selector: '[data-testid="usage-messages-coverage"]'
+    contains: Priority 1 · Batch 0 · Unknown 1 · Conflicts 1
+- assert_text:
+    selector: '[data-testid="usage-messages-coverage"]'
+    contains: Fast 1 · Unknown 2 · Conflicts 0
+- assert_text:
+    selector: '[data-testid="usage-messages-coverage"]'
+    contains: Thinking breakdowns · Reported 1 · Unknown 1 · Conflicts 1
+- assert_text:
+    selector: '[data-testid="usage-messages-coverage"]'
+    contains: Output already includes thinking.
+- assert_text:
+    selector: '[data-testid="usage-meter-evidence"]'
+    contains: Reasoning included in output 700
+- assert_no_runtime_errors: null
+verification:
+  review: reviewed
+  requirements:
+  - id: R1
+    requirement: Keep service and ownership evidence distinct without changing the metered total or estimated cost.
+    ui_standard:
+    - UI-A11Y-02
+    - UI-A11Y-03
+    - UI-BTN-01
+    - UI-BTN-04
+    - UI-BTN-09
+    - UI-I18N-01
+    - UI-I18N-04
+    - UI-KEY-06
+    - UI-PAT-06
+    - UI-PAT-15
+    - UI-SEL-01
+    actions:
+    - 1
+    - 2
+    - 4
+    - 6
+    checkpoints:
+    - step: 3
+      expectation: The isolated desktop profile is available.
+    - step: 5
+      expectation: The Agents window exposes its own usage tab.
+    - step: 7
+      expectation: The requested calendar has a verified date range.
+    - step: 8
+      expectation: The primary window received current-generation counts.
+    - step: 9
+      expectation: The summary announces changes without moving keyboard focus.
+    - step: 10
+      expectation: The linked group contains one observation.
+    - step: 11
+      expectation: Unassigned observations are visible in full.
+    - step: 12
+      expectation: A later disagreement is distinct from a missing dispatch.
+    - step: 13
+      expectation: Unassigned usage remains visible in the aggregate.
+    - step: 14
+      expectation: The user is told which charges require a review.
+    - step: 15
+      expectation: Measurement quality stays separate from dispatch agreement.
+    - step: 16
+      expectation: The three groups count each token exactly once.
+    - step: 17
+      expectation: The dispatch report cannot change the price estimate.
+    - step: 18
+      expectation: Separate conflicting service declarations from missing ones.
+    - step: 19
+      expectation: Count speeds independently.
+    - step: 20
+      expectation: Count only the final reported breakdown.
+    - step: 21
+      expectation: Never count these tokens twice.
+    - step: 22
+      expectation: Keep the evidence inside the original output.
+    results:
+    - 3
+    - 5
+    - 7
+    - 8
+    - 9
+    - 10
+    - 11
+    - 12
+    - 13
+    - 14
+    - 15
+    - 16
+    - 17
+    - 18
+    - 19
+    - 20
+    - 21
+    - 22
+  - id: R2
+    requirement: Discard the service fields on an unverified response and recover only on the selected source.
+    ui_standard:
+    - UI-A11Y-02
+    - UI-A11Y-03
+    - UI-BTN-01
+    - UI-BTN-04
+    - UI-BTN-09
+    - UI-I18N-01
+    - UI-I18N-04
+    - UI-KEY-06
+    - UI-PAT-06
+    - UI-PAT-15
+    - UI-SEL-01
+    actions:
+    - 23
+    - 30
+    checkpoints:
+    - step: 24
+      expectation: A projection with an extra token is rejected.
+    - step: 25
+      expectation: No stale groups remain under the new filter.
+    - step: 26
+      expectation: The old warning is withdrawn.
+    - step: 27
+      expectation: The inconsistent response is discarded as a whole.
+    - step: 28
+      expectation: A failed comparison cannot create a price.
+    - step: 29
+      expectation: A rejected page cannot retain evidence from other records.
+    - step: 31
+      expectation: The retry restores only a verified response.
+    - step: 32
+      expectation: The corrected projection includes unassigned observations.
+    - step: 33
+      expectation: The corrected conflicting total is visible.
+    - step: 34
+      expectation: The user sees the condition for later reconciliation.
+    - step: 35
+      expectation: No stale failure remains after retry.
+    - step: 36
+      expectation: Totals are unchanged by the retry.
+    - step: 37
+      expectation: Separate conflicting service declarations from missing ones.
+    - step: 38
+      expectation: Count speeds independently.
+    - step: 39
+      expectation: Count only the final reported breakdown.
+    - step: 40
+      expectation: Never count these tokens twice.
+    - step: 41
+      expectation: Keep the evidence inside the original output.
+    results:
+    - 24
+    - 25
+    - 26
+    - 27
+    - 28
+    - 29
+    - 31
+    - 32
+    - 33
+    - 34
+    - 35
+    - 36
+    - 37
+    - 38
+    - 39
+    - 40
+    - 41
+  - id: R3
+    requirement: Do not attach Claude log details to a real-time provisional report, even after changing the range.
+    ui_standard:
+    - UI-A11Y-02
+    - UI-A11Y-03
+    - UI-BTN-01
+    - UI-BTN-04
+    - UI-BTN-09
+    - UI-I18N-01
+    - UI-I18N-04
+    - UI-KEY-06
+    - UI-PAT-06
+    - UI-PAT-15
+    - UI-SEL-01
+    actions:
+    - 42
+    - 50
+    - 51
+    checkpoints:
+    - step: 43
+      expectation: The source switch refreshes the model list.
+    - step: 44
+      expectation: The whole observation is now linked.
+    - step: 45
+      expectation: No unassigned records are returned for this source.
+    - step: 46
+      expectation: No disputed usage belongs to this source.
+    - step: 47
+      expectation: No unassigned or disputed warnings remain.
+    - step: 48
+      expectation: Linkage alone is insufficient for a price.
+    - step: 49
+      expectation: This source has no Claude transcript.
+    - step: 52
+      expectation: The next radio owns keyboard focus.
+    - step: 53
+      expectation: The selected range changes in this window.
+    - step: 54
+      expectation: A verified receipt replaces the previous range.
+    - step: 55
+      expectation: The source survives the keyboard range change.
+    - step: 56
+      expectation: The other source’s warning stays hidden.
+    - step: 57
+      expectation: A range change cannot establish service details.
+    results:
+    - 43
+    - 44
+    - 45
+    - 46
+    - 47
+    - 48
+    - 49
+    - 52
+    - 53
+    - 54
+    - 55
+    - 56
+    - 57
+  - id: R4
+    requirement: Hide the breakdown for errors and empty sources and restore the verified mixed projection.
+    ui_standard:
+    - UI-A11Y-02
+    - UI-A11Y-03
+    - UI-BTN-01
+    - UI-BTN-04
+    - UI-BTN-09
+    - UI-I18N-01
+    - UI-I18N-04
+    - UI-KEY-06
+    - UI-PAT-06
+    - UI-PAT-15
+    - UI-SEL-01
+    actions:
+    - 58
+    - 62
+    - 67
+    checkpoints:
+    - step: 59
+      expectation: A stale source receipt is refused.
+    - step: 60
+      expectation: The previous provisional result is removed.
+    - step: 61
+      expectation: Hide the unverified result.
+    - step: 63
+      expectation: An empty result is distinct from a measured zero.
+    - step: 64
+      expectation: The empty source has no displayed group totals.
+    - step: 65
+      expectation: The empty source has no old warning.
+    - step: 66
+      expectation: Do not show a measured zero without any records.
+    - step: 68
+      expectation: A fresh all-sources query restores the review.
+    - step: 69
+      expectation: The warning matches the restored source.
+    - step: 70
+      expectation: No tokens were dropped or counted twice.
+    - step: 71
+      expectation: Separate conflicting service declarations from missing ones.
+    - step: 72
+      expectation: Count speeds independently.
+    - step: 73
+      expectation: Count only the final reported breakdown.
+    - step: 74
+      expectation: Never count these tokens twice.
+    - step: 75
+      expectation: Keep the evidence inside the original output.
+    - step: 76
+      expectation: No runtime errors after changing source, reloading and changing range.
+    results:
+    - 59
+    - 60
+    - 61
+    - 63
+    - 64
+    - 65
+    - 66
+    - 68
+    - 69
+    - 70
+    - 71
+    - 72
+    - 73
+    - 74
+    - 75
+    - 76
+  visual:
+  - check: Check service tier, speed and reasoning labels, unknown and conflicting counts, wrapping and focus recovery in both
+      languages, both themes and at the font endpoints.
+    method: manual
+    reason: Verify English and Simplified Chinese in light and dark themes, narrow windows and both font-size endpoints. Check
+      that each amount stays with its label and the warning and focus outline remain legible. Confirm that the live region is announced
+      after a change and does not steal focus.
+  native:
+  - check: Validate actual opt-in Claude JSONL import, correction and v38 upgrade
+    method: external
+    reason: Use isolated application data and a source-matched packaged QA binary. Verify primary and adviser records, repeated
+      snapshots in both orders, incomplete lines and cursor replay, conflicts and corrected records, revocation during import,
+      restart, retention approvals and absence of duplicate settlement. Check system key and IME behavior separately.
+ui_standard:
+- UI-A11Y-02
+- UI-A11Y-03
+- UI-BTN-01
+- UI-BTN-04
+- UI-BTN-09
+- UI-I18N-01
+- UI-I18N-04
+- UI-KEY-06
+- UI-PAT-06
+- UI-PAT-15
+- UI-SEL-01

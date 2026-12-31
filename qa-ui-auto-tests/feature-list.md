@@ -24823,6 +24823,10 @@ controls:
   selector: '[data-testid="usage-cache-lifetimes"]'
   kind: display
   optional: true
+- id: usage-messages-coverage
+  selector: '[data-testid="usage-messages-coverage"]'
+  kind: display
+  optional: true
 - id: usage-meter-evidence
   selector: '[data-testid="usage-meter-evidence"]'
   kind: display
@@ -25673,6 +25677,8 @@ R217–R220 `TC-AGENT-013`、`TC-AGENT-036` 分别登记私有快照替换、中
 R190–R193 `TC-AGENT-013` 关联实际驻留续租和更换登录的配套 CLI 用例。`TC-AGENT-050`、`TC-AGENT-051`、`TC-AGENT-061` 分别要求独立核对双受众、原审批期限和终端撤权。
 
 R815 的 TC-AGENT-035 R12 要求暂停归档来源的计划后首次读取即显示原限额、已付、预留与未知金额。
+
+R1341–R1345 的 TC-AGENT-299 核对 Claude 日志中服务档位、速度和推理量的报告范围。区分缺失与冲突，换源清空，保留时间窗口、费用和归属检查。真实授权、游标、撤权与升级另验。
 
 R1336–R1340 的 TC-AGENT-298 和 TC-AGENT-CATALOG-01 核对 42 个目录条目、按名称、协议和编号搜索、预览限制、错误整组拒绝和两次 Escape。原生用例不启动提供方，真实进程须独立验证。
 

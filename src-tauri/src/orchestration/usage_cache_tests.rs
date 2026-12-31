@@ -17,7 +17,7 @@ fn detail(short: u64, long: u64) -> Value {
 fn total(n: u64) -> Value {
     json!({"cache_creation_input_tokens":n})
 }
-fn parse(usage: Value) -> Option<Vec<(CanonicalUsageInput, Basis)>> {
+fn parse(usage: Value) -> Option<Vec<(CanonicalUsageInput, super::Measurement)>> {
     parse_claude_jsonl_entry(&message(usage), "local", "file", 0, 1, NOW)
 }
 fn add(s: &mut OrchestrationStore, usage: Value) {
@@ -231,4 +231,237 @@ fn r1301_cursor_retries_partial_evidence_and_skips_ambiguous_lines_once() {
     );
     assert_eq!(read().records_upserted, 0);
     assert_eq!(counters(&report(&s)), [10, 4, 0, 0]);
+}
+
+fn profiled(output: u64, thinking: u64, tier: &str, speed: &str) -> Value {
+    json!({"input_tokens":8,"output_tokens":output,"output_tokens_details":{"thinking_tokens":thinking},
+        "service_tier":tier,"speed":speed})
+}
+
+#[test]
+fn r1341_original_and_advisor_have_independent_coverage_with_one_inclusive_total() {
+    let mut s = open();
+    let mut v = profiled(10, 4, "priority", "fast");
+    v["advisor_usage"] = profiled(5, 0, "standard", "standard");
+    for _ in 0..2 {
+        add(&mut s, v.clone())
+    }
+    let r = report(&s);
+    assert_eq!(
+        (
+            r.total_output,
+            r.total_reasoning,
+            r.total_tokens,
+            r.advisor_record_count
+        ),
+        (15, 4, 31, 1)
+    );
+    let p = r.messages_coverage.unwrap();
+    assert_eq!(
+        (
+            p.thinking_reports,
+            p.priority_tier,
+            p.standard_tier,
+            p.fast_speed,
+            p.standard_speed
+        ),
+        (2, 1, 1, 1, 1)
+    );
+    let other = s
+        .query_usage_summary(None, None, Some("codex_jsonl"), 0, NOW + 1)
+        .unwrap();
+    assert!(other.messages_coverage.is_none());
+    assert_eq!(other.total_tokens, 0);
+}
+
+#[test]
+fn r1341_a_larger_total_needs_its_own_thinking_detail_and_can_be_completed_in_either_order() {
+    let small = profiled(5, 2, "priority", "fast");
+    let more = json!({"input_tokens":8,"output_tokens":8});
+    let final_record = profiled(8, 3, "priority", "fast");
+    for sequence in [[small.clone(), more.clone()], [more.clone(), small.clone()]] {
+        let mut s = open();
+        for v in sequence {
+            add(&mut s, v);
+        }
+        let before = report(&s);
+        assert_eq!(
+            (
+                before.total_output,
+                before.total_reasoning,
+                before.total_tokens
+            ),
+            (8, 0, 16)
+        );
+        let p = before.messages_coverage.unwrap();
+        assert_eq!(
+            (
+                p.priority_tier,
+                p.fast_speed,
+                p.thinking_reports,
+                p.thinking_conflicts
+            ),
+            (1, 1, 0, 0)
+        );
+        add(&mut s, final_record.clone());
+        add(&mut s, small.clone());
+        let r = report(&s);
+        assert_eq!(
+            (r.total_output, r.total_reasoning, r.total_tokens),
+            (8, 3, 16)
+        );
+        assert_eq!(r.messages_coverage.unwrap().thinking_reports, 1);
+        assert_eq!(r.known_estimated_nano_usd, before.known_estimated_nano_usd);
+    }
+}
+
+#[test]
+fn r1341_conflicting_speed_tier_and_counter_are_sticky_until_an_explicit_correction() {
+    let one = profiled(5, 3, "priority", "fast");
+    for other in [
+        profiled(5, 2, "batch", "standard"),
+        profiled(6, 2, "batch", "standard"),
+    ] {
+        for sequence in [[one.clone(), other.clone()], [other.clone(), one.clone()]] {
+            let mut s = open();
+            for v in sequence {
+                add(&mut s, v);
+            }
+            add(&mut s, one.clone());
+            let r = report(&s);
+            let p = r.messages_coverage.unwrap();
+            assert_eq!(
+                (p.tier_conflicts, p.speed_conflicts, p.thinking_conflicts),
+                (1, 1, 1)
+            );
+            assert_eq!(
+                (
+                    p.fast_speed,
+                    p.priority_tier,
+                    p.thinking_reports,
+                    r.total_reasoning
+                ),
+                (0, 0, 0, 0)
+            );
+            let (mut corrected, m) = parse(profiled(7, 1, "standard", "standard"))
+                .unwrap()
+                .remove(0);
+            corrected.correction_reason = Some("provider adjustment".into());
+            s.upsert_measured_usage(&corrected, m, NOW + 1).unwrap();
+            let r = report(&s);
+            let p = r.messages_coverage.unwrap();
+            assert_eq!(
+                (
+                    p.standard_tier,
+                    p.standard_speed,
+                    p.thinking_reports,
+                    r.total_reasoning
+                ),
+                (1, 1, 1, 1)
+            );
+            assert_eq!(
+                (p.tier_conflicts, p.speed_conflicts, p.thinking_conflicts),
+                (0, 0, 0)
+            );
+        }
+    }
+}
+
+#[test]
+fn r1341_malformed_message_evidence_never_survives_in_one_side_of_an_advisor_pair() {
+    for bad in [
+        json!({"speed":"priority"}),
+        json!({"service_tier":"auto"}),
+        json!({"service_tier":42}),
+        json!({"output_tokens_details":{"thinking_tokens":0}}),
+        json!({"output_tokens":2,"output_tokens_details":{"thinking_tokens":3}}),
+        json!({"output_tokens":3,"output_tokens_details":{"thinking_tokens":-1}}),
+        json!({"output_tokens":3,"output_tokens_details":{"thinking_tokens":1.5}}),
+        json!({"output_tokens":3,"output_tokens_details":{"reasoning_tokens":1}}),
+        json!({"output_tokens":3,"output_tokens_details":{"thinking_tokens":1,"cost":"secret"}}),
+    ] {
+        assert!(parse(bad.clone()).is_none(), "{bad}");
+        assert!(parse(json!({"input_tokens":1,"advisor_usage":bad})).is_none());
+    }
+    let rows = parse(
+        json!({"output_tokens":0,"output_tokens_details":null,"speed":null,"service_tier":null}),
+    )
+    .unwrap();
+    assert_eq!(rows[0].1.profile, super::messages::Profile::default());
+}
+
+#[test]
+fn r1341_legacy_transcript_rows_remain_unclassified_and_preloaded_columns_block_migration() {
+    let mut s = open();
+    add(&mut s, json!({"input_tokens":8,"output_tokens":7}));
+    s.conn
+        .execute_batch(
+            "ALTER TABLE usage_records DROP COLUMN messages_tier;
+        ALTER TABLE usage_records DROP COLUMN messages_speed;
+        ALTER TABLE usage_records DROP COLUMN messages_thinking_at; PRAGMA user_version=38;",
+        )
+        .unwrap();
+    let old = report(&s);
+    assert_eq!(old.total_tokens, 15);
+    schema::initialize_connection(&s.conn).unwrap();
+    schema::initialize_connection(&s.conn).unwrap();
+    let p = report(&s).messages_coverage.unwrap();
+    assert_eq!(
+        (p.thinking_reports, p.priority_tier, p.standard_speed),
+        (0, 0, 0)
+    );
+    s.conn
+        .execute_batch("UPDATE usage_records SET messages_speed=1; PRAGMA user_version=38;")
+        .unwrap();
+    assert!(schema::initialize_connection(&s.conn).is_err());
+    assert_eq!(
+        s.conn
+            .pragma_query_value(None, "user_version", |r| r.get::<_, i32>(0))
+            .unwrap(),
+        38
+    );
+    s.conn
+        .execute_batch(
+            "ALTER TABLE usage_records DROP COLUMN messages_speed;
+        ALTER TABLE usage_records ADD COLUMN messages_speed INTEGER;",
+        )
+        .unwrap();
+    assert!(schema::initialize_connection(&s.conn).is_err());
+}
+
+#[test]
+fn r1341_damaged_thinking_scope_cannot_appear_as_a_verified_report_or_be_overwritten_by_a_rescan() {
+    let mut s = open();
+    add(&mut s, profiled(10, 4, "priority", "fast"));
+    for field in [
+        "messages_speed=5",
+        "messages_tier=0",
+        "messages_thinking_at=3",
+        "messages_thinking_at=11",
+        "source_kind='codex_jsonl'",
+    ] {
+        assert!(
+            s.conn
+                .execute(&format!("UPDATE usage_records SET {field}"), [])
+                .is_err()
+        );
+    }
+    s.conn
+        .execute_batch(
+            "PRAGMA ignore_check_constraints=ON; UPDATE usage_records SET messages_thinking_at=11;
+        PRAGMA ignore_check_constraints=OFF;",
+        )
+        .unwrap();
+    assert!(s.query_usage_summary(None, None, None, 0, NOW + 1).is_err());
+    let (r, m) = parse(profiled(12, 8, "priority", "fast"))
+        .unwrap()
+        .remove(0);
+    assert!(s.upsert_measured_usage(&r, m, NOW + 1).is_err());
+    assert_eq!(
+        s.conn
+            .query_row("SELECT output_tokens FROM usage_records", [], |r| r
+                .get::<_, i64>(0))
+            .unwrap(),
+        10
+    );
 }

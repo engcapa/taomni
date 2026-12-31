@@ -4,6 +4,8 @@ use super::{
     OrchestrationError, OrchestrationStore, UsageCalendar,
     cache_write::{Basis, Writes},
     calendar::{Window, invalid},
+    messages::{MessagesCoverage, Profile},
+    provenance::counter,
     store_err,
 };
 use crate::orchestration::{
@@ -59,6 +61,8 @@ pub struct UsageSummaryReport {
     pub fallback_records: usize,
     #[serde(default)]
     pub total_cache_write_one_hour: u64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub messages_coverage: Option<MessagesCoverage>,
     pub total_cache_write_unclassified: u64,
     pub cache_write_conflict_records: u64,
     pub cache_write_price_gap_records: usize,
@@ -94,11 +98,6 @@ fn amount(raw: Option<&str>) -> Result<Option<u128>, OrchestrationError> {
         Ok(parsed)
     })
     .transpose()
-}
-
-fn counter(row: &rusqlite::Row<'_>, index: usize) -> rusqlite::Result<u64> {
-    let raw: i64 = row.get(index)?;
-    u64::try_from(raw).map_err(|_| rusqlite::Error::IntegralValueOutOfRange(index, raw))
 }
 
 fn sum(a: u64, b: u64) -> Result<u64, OrchestrationError> {
@@ -187,6 +186,11 @@ impl OrchestrationStore {
             .conn
             .query_row("PRAGMA user_version", [], |r| r.get(0))
             .map_err(|e| store_err("read pricing provenance schema", e))?;
+        let messages_columns = if schema_version >= 39 {
+            "messages_tier,messages_speed,messages_thinking_at"
+        } else {
+            "NULL,NULL,NULL"
+        };
         let basis_column = if schema_version >= 37 {
             "cache_write_basis"
         } else {
@@ -214,7 +218,7 @@ impl OrchestrationStore {
                         cache_write_5m_tokens, cache_write_1h_tokens, output_tokens,
                         reasoning_tokens, usage_quality, price_quality, reported_cost_nano,
                         estimated_cost_nano, observed_at_ms, pricing_version, {pricing_window_column},
-                        {dispatch_state}, {basis_column}
+                        {dispatch_state}, {basis_column}, {messages_columns}
                  FROM usage_records u
                  WHERE (?1 IS NULL OR observed_at_ms >= ?1)
                    AND (?2 IS NULL OR observed_at_ms <= ?2)
@@ -234,6 +238,7 @@ impl OrchestrationStore {
         let mut fallback_records = 0;
         let mut total_out = 0u64;
         let mut total_reas = 0u64;
+        let mut messages = MessagesCoverage::default();
         let mut est_nano_sum = 0u128;
         let mut rep_nano_sum = 0u128;
         let mut pricing_gap_count = 0usize;
@@ -266,6 +271,11 @@ impl OrchestrationStore {
                     r.get::<_, Option<i64>>(15)?,
                     r.get::<_, i64>(16)?,
                     r.get::<_, String>(17)?,
+                    Profile {
+                        tier: r.get(18)?,
+                        speed: r.get(19)?,
+                        thinking_at: r.get(20)?,
+                    },
                 ))
             })
             .map_err(|e| store_err("iterate usage rows failed", e))?;
@@ -290,7 +300,9 @@ impl OrchestrationStore {
                 pricing_window,
                 dispatch_state,
                 evidence,
+                profile,
             ) = row.map_err(|e| store_err("read usage counters", e))?;
+            let reas = messages.record(profile, &source, out_t, reas)?;
             let cw = sum(cw5, cw1h)?;
             // Reasoning is already included in output.
             let row_tokens = sum(sum(nc_in, cr)?, sum(cw, out_t)?)?;
@@ -394,6 +406,7 @@ impl OrchestrationStore {
             total_cache_write: total_cw,
             total_output: total_out,
             total_reasoning: total_reas,
+            messages_coverage:by_source.contains_key("claude_jsonl").then_some(messages),
             total_tokens,
             known_estimated_nano_usd: est_nano_sum.to_string(),
             known_estimated_display_usd: format_nano_usd_4dp(est_nano_sum),

@@ -1,3 +1,4 @@
+import { FleetMessagesCoverage } from "./FleetMessagesCoverage";
 import { FleetCostReport } from "./FleetCostReport";
 import { FleetUsageRange } from "./FleetUsageRange";
 import { ledgerWeek } from "../../lib/orchestration/usageCalendar";
@@ -219,6 +220,7 @@ export function FleetUsageView({ tasks }: FleetUsageViewProps) {
           reasoning: usageSummary.totalReasoning.toLocaleString(),
           ambiguous: usageSummary.ambiguousCount,
         })}</p>
+        <FleetMessagesCoverage report={usageSummary} />
         <p data-testid="usage-cache-lifetimes">
           {usageSummary.totalCacheWriteUnclassified == null || usageSummary.cacheWriteConflictRecords == null
             ? t("orchestration.usageLegacyDuration")
