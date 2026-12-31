@@ -86,6 +86,7 @@ pub(super) struct Root {
     host: Uuid,
     generation: Uuid,
     uncertain: AtomicBool,
+    pub(super) pool: Arc<super::connected::Pool>,
 }
 
 impl Root {
@@ -120,6 +121,7 @@ impl Root {
             host: owner.host,
             generation: owner.generation,
             uncertain: AtomicBool::new(false),
+            pool: Arc::default(),
         }))
     }
 

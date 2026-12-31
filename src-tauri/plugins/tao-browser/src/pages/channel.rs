@@ -1,5 +1,5 @@
-use super::{Admission, EngineLease, Platform};
-use crate::session::{Event, driver::Driver};
+use super::{Admission, Platform, connected::Connection};
+use crate::session::Event;
 use std::{
     io::{self, ErrorKind},
     net::{TcpListener, TcpStream},
@@ -122,25 +122,6 @@ fn pair(
     }
 }
 
-struct Running {
-    context: super::contexts::Context,
-    driver: Option<Driver>,
-    lease: Box<dyn EngineLease>,
-}
-
-impl Drop for Running {
-    fn drop(&mut self) {
-        if let Some(mut driver) = self.driver.take() {
-            driver.revoke();
-            if self.lease.terminate_and_wait().is_ok() {
-                let _ = driver.join_after_exit();
-            } else {
-                self.context.quarantine();
-            }
-        }
-    }
-}
-
 pub(super) fn serve(
     listener: TcpListener,
     secrets: (Uuid, Uuid),
@@ -156,27 +137,14 @@ pub(super) fn serve(
     if !live() {
         return Err(closed());
     }
-    let (driver, lease) = platform.start(
-        owner,
-        &page.destination,
-        &page.network,
-        context.root(),
-        context.cache(),
-    )?;
-    let mut engine = Running {
-        context,
-        driver: Some(driver),
-        lease,
-    };
-    let driver = engine.driver.as_mut().ok_or_else(closed)?;
+    let mut engine = Connection::open(root.pool.clone(), context, platform.as_ref(), &page, live)?;
     let until = Instant::now() + TIMEOUT;
     let mut ready = false;
     let mut flushing = None;
     let mut waiting_for_end = None;
     loop {
         let now = Instant::now();
-        if !live() || !engine.context.current() || !engine.lease.current() || !ready && now >= until
-        {
+        if !live() || !engine.current() || !ready && now >= until {
             return Err(closed());
         }
         if let Some(deadline) = flushing {
@@ -190,10 +158,9 @@ pub(super) fn serve(
             }
         }
         let mut idle = true;
-        if let Some(event) = driver.poll(now, live() && engine.lease.current())? {
+        if let Some(event) = engine.poll()? {
             idle = false;
             match event {
-                Event::Paired => driver.open(owner.clone(), now)?,
                 Event::Opened(id) if &id == owner && !ready => {
                     socket.send(Message::text("ready")).map_err(|_| closed())?;
                     ready = true;
@@ -201,7 +168,7 @@ pub(super) fn serve(
                 Event::Page(id, data) if &id == owner && ready => {
                     if data[3] == 3 {
                         // The renderer drops its WebSocket on the close receipt.
-                        // Keep the private driver alive for end, Q and tree exit.
+                        // Retain the session through end and, on the last page, Q.
                         waiting_for_end = Some(now + TIMEOUT);
                     }
                     if let Err(e) = socket.send(Message::Binary(data.into())) {
@@ -215,9 +182,11 @@ pub(super) fn serve(
                 }
                 Event::Heartbeat => (),
                 Event::Disconnected(id) if &id == owner => {
-                    driver.stop(now)?;
-                    while live() && engine.lease.current() {
-                        match driver.poll(Instant::now(), live() && engine.lease.current())? {
+                    if !engine.finish()? {
+                        return Ok(());
+                    }
+                    while live() && engine.current() {
+                        match engine.poll()? {
                             Some(Event::Shutdown) => return Ok(()),
                             Some(Event::Heartbeat) | None => wait(live(), now + TIMEOUT)?,
                             _ => return Err(closed()),
@@ -229,12 +198,12 @@ pub(super) fn serve(
             }
         }
         if let Some(deadline) = waiting_for_end {
-            wait(live() && engine.lease.current(), deadline)?;
+            wait(live() && engine.current(), deadline)?;
             continue;
         }
         match socket.read() {
-            Ok(Message::Binary(bytes)) if ready && live() && engine.lease.current() => {
-                driver.send(owner, &bytes, Instant::now())?
+            Ok(Message::Binary(bytes)) if ready && live() && engine.current() => {
+                engine.send(&bytes)?
             }
             Err(e) if pending(&e) => {
                 if idle {

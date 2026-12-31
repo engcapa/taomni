@@ -17,6 +17,7 @@ use taomni_plugin_api::{ErrorCode, RpcError};
 use uuid::Uuid;
 
 mod channel;
+mod connected;
 mod contexts;
 #[cfg(test)]
 mod lifecycle;
@@ -120,6 +121,7 @@ impl Request {
 // interrupts both pipe endpoints before the I/O workers are joined.
 trait EngineLease: Send {
     fn current(&self) -> bool;
+    fn reserve(&mut self, id: u32, owner: &Owner, destination: &url::Url) -> io::Result<()>;
     fn terminate_and_wait(&mut self) -> io::Result<()>;
 }
 
