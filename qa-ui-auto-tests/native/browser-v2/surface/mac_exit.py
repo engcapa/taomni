@@ -1,4 +1,4 @@
-"""Observe the isolated macOS blank probe without becoming the Helpers' parent."""
+"""Observe isolated macOS CEF processes without becoming the Helpers' parent."""
 from collections import Counter
 import os
 import re
@@ -37,10 +37,14 @@ class HelperExits:
         self.queue = select.kqueue()
         report.update(controllerPid=os.getpid(), browserPid=browser)
 
-    def snapshot(self):
-        for pid, command in processes(self.browser, roles=True):
+    def snapshot(self, rows=None):
+        if rows is None:
+            rows = processes(self.browser, roles=True)
+        for pid, command in rows:
             if pid == self.browser or b"taomni_cef_qa Helper" not in command:
                 continue
+            if pid in self.helpers:
+                continue  # Keep the original one-shot kqueue registration.
             match = re.search(rb"--type=([a-z-]+)", command)
             role = match[1].decode() if match else "unknown"
             if role == "gpu-process":
