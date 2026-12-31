@@ -512,6 +512,7 @@
   ↳ `[data-search-id="web-links"] [data-testid="web-links-target"]` — alias
   ↳ `[data-search-id="web-links"][data-search-match="true"] [data-testid="web-links-target"]` — alias
   ↳ `[data-testid="settings-group-general"][data-expanded="true"] [data-search-id="web-links"] [data-testid="web-links-target"]` — alias
+  ↳ `[data-testid="settings-group-general"][data-expanded="true"] [data-search-id="web-links"] [data-testid="web-links-settings"][aria-busy="false"] [data-testid="web-links-target"]` — alias
 - `[data-testid="web-links-ask"]` — interactive — F-BROWSER-1.web-links-ask
   ↳ `[data-testid="settings-group-general"][data-expanded="true"] [data-search-id="web-links"][data-search-match="true"] [data-testid="web-links-ask"]:checked:enabled` — alias
 - `[data-testid="web-links-system"]` — interactive — F-BROWSER-1.web-links-system

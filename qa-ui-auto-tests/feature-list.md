@@ -22683,6 +22683,7 @@ controls:
     - '[data-search-id="web-links"] [data-testid="web-links-target"]'
     - '[data-search-id="web-links"][data-search-match="true"] [data-testid="web-links-target"]'
     - '[data-testid="settings-group-general"][data-expanded="true"] [data-search-id="web-links"] [data-testid="web-links-target"]'
+    - '[data-testid="settings-group-general"][data-expanded="true"] [data-search-id="web-links"] [data-testid="web-links-settings"][aria-busy="false"] [data-testid="web-links-target"]'
     kind: display
   - id: web-links-ask
     selector: '[data-testid="web-links-ask"]'
