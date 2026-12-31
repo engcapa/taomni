@@ -30,7 +30,7 @@ pub struct CanonicalUsageInput {
     pub cache_write_1h: u64,
     pub output: u64,
     pub reasoning: u64,
-    pub usage_quality: String, // "provisional" | "confirmed" | "ambiguous" | "unallocated"
+    pub usage_quality: String, // "provisional" | "confirmed" | "ambiguous" | "unallocated" | "snapshot"
     pub reported_cost_nano: Option<u128>,
     pub observed_at_ms: i64,
     pub correction_reason: Option<String>,
@@ -325,7 +325,7 @@ impl OrchestrationStore {
                 .and_then(|v| self.pricing_snapshot_for_observation(v, prior.window)),
             None => Some(self.latest_pricing_snapshot()),
         }
-        .filter(|_| !matches!(quality.as_str(), "ambiguous" | "unallocated"));
+        .filter(|_| !matches!(quality.as_str(), "ambiguous" | "unallocated" | "snapshot"));
         let observed_at = prior_pricing
             .as_ref()
             .map_or(input.observed_at_ms, |prior| prior.observed);

@@ -226,7 +226,7 @@ impl OrchestrationStore {
         };
         let sql = format!("SELECT u.rowid,u.record_key,u.provider_instance,u.account_scope,u.session_id,u.request_id,u.turn_id
             FROM usage_records u WHERE u.dispatch_id IS NULL AND u.rowid>=?1 {filter}
-              AND u.usage_quality NOT IN ('ambiguous','unallocated')
+              AND u.usage_quality NOT IN ('ambiguous','unallocated','snapshot')
             ORDER BY u.rowid LIMIT 128");
         let mut count = 0;
         let mut start = i64::MIN;

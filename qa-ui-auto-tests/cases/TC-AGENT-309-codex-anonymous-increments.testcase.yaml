@@ -1,0 +1,452 @@
+id: TC-AGENT-309
+title: Inspect anonymous Codex increments without authorizing settlement
+description: Inspect one estimated increment after a rejected source switch. Keep the underlying totals visible without claiming
+  settlement authority. Verify overlap separately on native profiles.
+modes:
+- browser
+covers:
+- F-WS-6
+fixtures:
+- reset_db
+tags:
+- p0
+- agents
+- regression
+timeout_sec: 150
+steps:
+- open: ${cfg.app.base_url}/?fleetFixture=usage-calendar&attribution=bad&codexUsage=anonymous
+- vault_first_run: qa-agent-309
+- wait_for: '[data-testid="welcome-panel"]'
+- click: '[data-testid="home-open-agents"]'
+- wait_for: '[data-testid="fleet-tab-usage"]'
+- click: '[data-testid="fleet-tab-usage"]'
+- wait_for: '[data-testid="usage-calendar-window"]'
+- wait_for: '[data-testid="usage-dispatch-attribution"]'
+- assert_attribute:
+    selector: '[data-testid="usage-dispatch-attribution"]'
+    name: aria-live
+    equals: polite
+- assert_text:
+    selector: '[data-testid="usage-dispatch-attribution"]'
+    contains: Records linked to dispatches · 1 · 27,300 tokens
+- assert_text:
+    selector: '[data-testid="usage-dispatch-attribution"]'
+    contains: Unassigned records · 1 · 12,000 tokens
+- assert_text:
+    selector: '[data-testid="usage-dispatch-attribution"]'
+    contains: Records with conflicting links · 1 · 8,600 tokens
+- assert_text:
+    selector: '[data-testid="usage-dispatch-warning"]'
+    contains: Unassigned records count toward usage
+- assert_text:
+    selector: '[data-testid="usage-dispatch-warning"]'
+    contains: hold the affected budget for review
+- assert_text:
+    selector: '[data-testid="usage-meter-evidence"]'
+    contains: Ambiguous records 0
+- assert_text:
+    selector: '[data-testid="usage-week"]'
+    contains: 47,900
+- assert_text:
+    selector: '[data-testid="usage-total-usd"]'
+    contains: $0.6400
+- select_option:
+    selector: '[data-testid="usage-source-filter"]'
+    value: codex_jsonl
+- assert_text:
+    selector: '[data-testid="usage-calendar-error"]'
+    contains: could not be verified
+- assert_not_visible: '[data-testid="usage-dispatch-attribution"]'
+- assert_not_visible: '[data-testid="usage-codex-snapshots"]'
+- assert_not_visible: '[data-testid="usage-messages-coverage"]'
+- assert_text:
+    selector: '[data-testid="usage-total-usd"]'
+    contains: —
+- click: '[data-testid="usage-calendar-retry"]'
+- wait_for: '[data-testid="usage-dispatch-attribution"]'
+- assert_text:
+    selector: '[data-testid="fleet-usage-view"]'
+    contains: gpt-5-codex
+- assert_text:
+    selector: '[data-testid="usage-dispatch-attribution"]'
+    contains: Unassigned records · 1 · 110 tokens
+- assert_text:
+    selector: '[data-testid="usage-codex-snapshots"]'
+    contains: Anonymous increments 1
+- assert_text:
+    selector: '[data-testid="usage-codex-snapshots"]'
+    contains: A matching response takes precedence for this turn.
+- assert_text:
+    selector: '[data-testid="usage-codex-snapshots"]'
+    contains: cannot settle a task
+- assert_not_visible: '[data-testid="usage-dispatch-warning"]'
+- assert_not_visible: '[data-testid="usage-counter-gaps"]'
+- assert_text:
+    selector: '[data-testid="usage-week"]'
+    contains: '110'
+- assert_text:
+    selector: '[data-testid="usage-cached-tokens"]'
+    contains: '40'
+- assert_text:
+    selector: '[data-testid="usage-cache-write"]'
+    contains: '60'
+- assert_text:
+    selector: '[data-testid="usage-input-tokens"]'
+    contains: '0'
+- assert_text:
+    selector: '[data-testid="usage-output-tokens"]'
+    contains: '10'
+- assert_text:
+    selector: '[data-testid="usage-cache-lifetimes"]'
+    contains: Unknown duration 60
+- assert_text:
+    selector: '[data-testid="usage-meter-evidence"]'
+    contains: Reasoning included in output 5
+- assert_text:
+    selector: '[data-testid="usage-total-usd"]'
+    contains: —
+- assert_not_visible: '[data-testid="usage-messages-coverage"]'
+- press:
+    selector: '[data-testid="usage-range-92d"]'
+    key: Enter
+- assert_attribute:
+    selector: '[data-testid="usage-range-92d"]'
+    name: aria-checked
+    equals: 'true'
+- wait_for: '[data-testid="usage-dispatch-attribution"]'
+- assert_text:
+    selector: '[data-testid="fleet-usage-view"]'
+    contains: gpt-5-codex
+- assert_text:
+    selector: '[data-testid="usage-dispatch-attribution"]'
+    contains: Unassigned records · 1 · 110 tokens
+- assert_text:
+    selector: '[data-testid="usage-codex-snapshots"]'
+    contains: Anonymous increments 1
+- assert_text:
+    selector: '[data-testid="usage-codex-snapshots"]'
+    contains: A matching response takes precedence for this turn.
+- assert_text:
+    selector: '[data-testid="usage-codex-snapshots"]'
+    contains: cannot settle a task
+- assert_not_visible: '[data-testid="usage-dispatch-warning"]'
+- assert_not_visible: '[data-testid="usage-counter-gaps"]'
+- assert_text:
+    selector: '[data-testid="usage-week"]'
+    contains: '110'
+- assert_text:
+    selector: '[data-testid="usage-cached-tokens"]'
+    contains: '40'
+- assert_text:
+    selector: '[data-testid="usage-cache-write"]'
+    contains: '60'
+- assert_text:
+    selector: '[data-testid="usage-input-tokens"]'
+    contains: '0'
+- assert_text:
+    selector: '[data-testid="usage-output-tokens"]'
+    contains: '10'
+- assert_text:
+    selector: '[data-testid="usage-cache-lifetimes"]'
+    contains: Unknown duration 60
+- assert_text:
+    selector: '[data-testid="usage-meter-evidence"]'
+    contains: Reasoning included in output 5
+- assert_text:
+    selector: '[data-testid="usage-total-usd"]'
+    contains: —
+- assert_not_visible: '[data-testid="usage-messages-coverage"]'
+- select_option:
+    selector: '[data-testid="usage-source-filter"]'
+    value: all
+- wait_for: '[data-testid="usage-dispatch-attribution"]'
+- assert_text:
+    selector: '[data-testid="usage-dispatch-warning"]'
+    contains: hold the affected budget for review
+- assert_text:
+    selector: '[data-testid="usage-week"]'
+    contains: 47,900
+- assert_not_visible: '[data-testid="usage-codex-snapshots"]'
+- assert_text:
+    selector: '[data-testid="usage-cache-lifetimes"]'
+    contains: Unknown duration 300
+- assert_no_runtime_errors: null
+verification:
+  review: reviewed
+  requirements:
+  - id: R1
+    requirement: Read the initial mixed projection and retain the ownership warning.
+    ui_standard:
+    - UI-A11Y-02
+    - UI-A11Y-03
+    - UI-BTN-01
+    - UI-BTN-04
+    - UI-BTN-09
+    - UI-I18N-01
+    - UI-I18N-04
+    - UI-KEY-06
+    - UI-PAT-06
+    - UI-PAT-15
+    - UI-SEL-01
+    actions:
+    - 1
+    - 2
+    - 4
+    - 6
+    checkpoints:
+    - step: 3
+      expectation: The isolated desktop profile is available.
+    - step: 5
+      expectation: The Agents window exposes its own usage tab.
+    - step: 7
+      expectation: The requested calendar has a verified date range.
+    - step: 8
+      expectation: The primary window received current-generation counts.
+    - step: 9
+      expectation: The summary announces changes without moving keyboard focus.
+    - step: 10
+      expectation: The linked group contains one observation.
+    - step: 11
+      expectation: Unassigned observations are visible in full.
+    - step: 12
+      expectation: A later disagreement is distinct from a missing dispatch.
+    - step: 13
+      expectation: Unassigned usage remains visible in the aggregate.
+    - step: 14
+      expectation: The user is told which charges require a review.
+    - step: 15
+      expectation: Measurement quality stays separate from dispatch agreement.
+    - step: 16
+      expectation: The three groups count each token exactly once.
+    - step: 17
+      expectation: The dispatch report cannot change the price estimate.
+    results:
+    - 3
+    - 5
+    - 7
+    - 8
+    - 9
+    - 10
+    - 11
+    - 12
+    - 13
+    - 14
+    - 15
+    - 16
+    - 17
+  - id: R2
+    requirement: Reject the stale response, clear previous amounts and retry only the selected source.
+    ui_standard:
+    - UI-A11Y-02
+    - UI-A11Y-03
+    - UI-BTN-01
+    - UI-BTN-04
+    - UI-BTN-09
+    - UI-I18N-01
+    - UI-I18N-04
+    - UI-KEY-06
+    - UI-PAT-06
+    - UI-PAT-15
+    - UI-SEL-01
+    actions:
+    - 18
+    - 24
+    - 25
+    checkpoints:
+    - step: 19
+      expectation: A stale source receipt is refused.
+    - step: 20
+      expectation: The previous provisional result is removed.
+    - step: 21
+      expectation: Clear all pending evidence before retry.
+    - step: 22
+      expectation: Clear all unrelated provider evidence on the stale result.
+    - step: 23
+      expectation: Discard previous costs before retry.
+    - step: 26
+      expectation: Check the original model.
+    - step: 27
+      expectation: A log cannot establish a dispatch on its own.
+    - step: 28
+      expectation: Identify one anonymous event increment.
+    - step: 29
+      expectation: Explain reconciliation after import.
+    - step: 30
+      expectation: Do not promise settlement by matching a dispatch.
+    - step: 31
+      expectation: The standard settlement instruction would be misleading here.
+    - step: 32
+      expectation: An eligible anonymous increment is distinct from a conflict or an unknown baseline.
+    - step: 33
+      expectation: Include the ten output tokens once and exclude the running totals.
+    - step: 34
+      expectation: Count the read separately.
+    - step: 35
+      expectation: Keep writes separate from cache hits.
+    - step: 36
+      expectation: Subtract both caches before display.
+    - step: 37
+      expectation: Output already includes reasoning.
+    - step: 38
+      expectation: Do not invent a cache lifetime.
+    - step: 39
+      expectation: Report reasoning without inflating the total.
+    - step: 40
+      expectation: Do not display a missing price as zero.
+    - step: 41
+      expectation: The Codex source must not inherit Claude service tiers.
+    results:
+    - 19
+    - 20
+    - 21
+    - 22
+    - 23
+    - 26
+    - 27
+    - 28
+    - 29
+    - 30
+    - 31
+    - 32
+    - 33
+    - 34
+    - 35
+    - 36
+    - 37
+    - 38
+    - 39
+    - 40
+    - 41
+  - id: R3
+    requirement: Use the keyboard to change range and verify the consistent Codex report.
+    ui_standard:
+    - UI-A11Y-02
+    - UI-A11Y-03
+    - UI-BTN-01
+    - UI-BTN-04
+    - UI-BTN-09
+    - UI-I18N-01
+    - UI-I18N-04
+    - UI-KEY-06
+    - UI-PAT-06
+    - UI-PAT-15
+    - UI-SEL-01
+    actions:
+    - 42
+    - 44
+    checkpoints:
+    - step: 43
+      expectation: Verify the selected range.
+    - step: 45
+      expectation: Check the original model.
+    - step: 46
+      expectation: A log cannot establish a dispatch on its own.
+    - step: 47
+      expectation: Identify one anonymous event increment.
+    - step: 48
+      expectation: Explain reconciliation after import.
+    - step: 49
+      expectation: Do not promise settlement by matching a dispatch.
+    - step: 50
+      expectation: The standard settlement instruction would be misleading here.
+    - step: 51
+      expectation: An eligible anonymous increment is distinct from a conflict or an unknown baseline.
+    - step: 52
+      expectation: Include the ten output tokens once and exclude the running totals.
+    - step: 53
+      expectation: Count the read separately.
+    - step: 54
+      expectation: Keep writes separate from cache hits.
+    - step: 55
+      expectation: Subtract both caches before display.
+    - step: 56
+      expectation: Output already includes reasoning.
+    - step: 57
+      expectation: Do not invent a cache lifetime.
+    - step: 58
+      expectation: Report reasoning without inflating the total.
+    - step: 59
+      expectation: Do not display a missing price as zero.
+    - step: 60
+      expectation: The Codex source must not inherit Claude service tiers.
+    results:
+    - 43
+    - 45
+    - 46
+    - 47
+    - 48
+    - 49
+    - 50
+    - 51
+    - 52
+    - 53
+    - 54
+    - 55
+    - 56
+    - 57
+    - 58
+    - 59
+    - 60
+  - id: R4
+    requirement: Return to all sources and restore the original evidence.
+    ui_standard:
+    - UI-A11Y-02
+    - UI-A11Y-03
+    - UI-BTN-01
+    - UI-BTN-04
+    - UI-BTN-09
+    - UI-I18N-01
+    - UI-I18N-04
+    - UI-KEY-06
+    - UI-PAT-06
+    - UI-PAT-15
+    - UI-SEL-01
+    actions:
+    - 61
+    checkpoints:
+    - step: 62
+      expectation: A fresh all-sources query restores the review.
+    - step: 63
+      expectation: The warning matches the restored source.
+    - step: 64
+      expectation: No tokens were dropped or counted twice.
+    - step: 65
+      expectation: Restore only the mixed evidence.
+    - step: 66
+      expectation: Reset the complete cache breakdown when the source changes.
+    - step: 67
+      expectation: No runtime errors after changing source, reloading and changing range.
+    results:
+    - 62
+    - 63
+    - 64
+    - 65
+    - 66
+    - 67
+  visual:
+  - check: Check the number cards, model, unknown duration and included reasoning in both languages and themes, at both font endpoints.
+      Verify keyboard focus after retry.
+    method: manual
+    reason: Verify English and Simplified Chinese in light and dark themes, narrow windows and both font-size endpoints. Check
+      that each amount stays with its label and the warning and focus outline remain legible. Confirm that the live region is announced
+      after a change and does not steal focus.
+  native:
+  - check: Verify Codex event logs and response precedence under both arrival orders
+    method: external
+    reason: Use isolated data with real source-matched Codex logs. Capture anonymous increments, alternate copies, explicit responses
+      and resident updates, both orders, partial lines, fork history, conflicting accounts and restarts. Compare token totals to
+      the original response and confirm anonymous rows cannot settle. Revoke access while reading. Check the original dispatch
+      and signed price, one charge per response, no prompt or directory contents in the cursor, actual key delivery, IME and focus
+      after retry.
+ui_standard:
+- UI-A11Y-02
+- UI-A11Y-03
+- UI-BTN-01
+- UI-BTN-04
+- UI-BTN-09
+- UI-I18N-01
+- UI-I18N-04
+- UI-KEY-06
+- UI-PAT-06
+- UI-PAT-15
+- UI-SEL-01

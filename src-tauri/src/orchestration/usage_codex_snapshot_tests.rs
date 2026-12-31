@@ -227,3 +227,144 @@ fn r1381_missing_and_malformed_fields_do_not_install_a_forged_boundary() {
     assert!(flat(&mut c, [0; 5], None).is_empty());
     assert!(c.initialized);
 }
+
+fn ingest(cur: &mut Cursor, row: Value) -> Option<Vec<CanonicalUsageInput>> {
+    crate::orchestration::usage_scanner::parse_codex_jsonl_entry(
+        &row, "acct", "file", 1, 12, cur, 123,
+    )
+}
+
+fn nested(total: [u64; 5], last: Option<[u64; 5]>) -> Value {
+    let info = record(total, last)["info"].clone();
+    json!({"timestamp":"2026-01-01T00:00:00Z","type":"event_msg","payload":{"type":"token_count","info":info}})
+}
+
+fn prepared() -> Cursor {
+    let mut c = Cursor::default();
+    ingest(
+        &mut c,
+        json!({"type":"session_meta","payload":{"id":"thread"}}),
+    )
+    .unwrap();
+    ingest(
+        &mut c,
+        json!({"type":"turn_context","payload":{"turn_id":"A","model":"gpt-5-codex"}}),
+    )
+    .unwrap();
+    c
+}
+
+#[test]
+fn r1391_codex_event_requires_original_thread_and_turn_without_forked_or_copied_input() {
+    let total = [100, 40, 20, 10, 5];
+    let mut c = Cursor::default();
+    assert!(ingest(&mut c, nested(total, Some(total))).is_none());
+    ingest(
+        &mut c,
+        json!({"type":"session_meta","payload":{"id":"thread","forked_from_id":"parent"}}),
+    )
+    .unwrap();
+    ingest(
+        &mut c,
+        json!({"type":"turn_context","payload":{"turn_id":"A","model":"gpt-5-codex"}}),
+    )
+    .unwrap();
+    assert!(
+        ingest(&mut c, nested(total, Some(total)))
+            .unwrap()
+            .is_empty()
+    );
+    assert!(!c.initialized);
+    let mut c = prepared();
+    let mut copy = nested(total, Some(total));
+    copy["payload"]["copied_from_fork"] = json!(true);
+    assert!(ingest(&mut c, copy).unwrap().is_empty());
+    assert!(!c.initialized);
+    gap(
+        &ingest(&mut c, nested(total, Some(total))).unwrap()[0],
+        "unallocated",
+        "cumulative_baseline",
+    );
+}
+
+#[test]
+fn r1391_codex_event_keeps_a_nonbillable_turn_and_resumes_only_new_increments() {
+    let total = [100, 40, 20, 10, 5];
+    let mut c = prepared();
+    let row = &ingest(&mut c, nested(total, Some(total))).unwrap()[0];
+    assert_eq!(
+        row.record_key,
+        "codex-event:acct:file:g1:00000000000000000012"
+    );
+    assert_eq!(row.usage_quality, "snapshot");
+    assert_eq!(row.session_id, "thread");
+    assert_eq!(row.turn_id.as_deref(), Some("A"));
+    assert_eq!(row.model, "gpt-5-codex");
+    assert!(row.request_id.is_none() && row.dispatch_id.is_none());
+    assert_eq!(row.observed_at_ms, 1_767_225_600_000);
+    assert_eq!(
+        (
+            row.non_cached_input,
+            row.cache_read,
+            row.cache_write_5m,
+            row.output,
+            row.reasoning
+        ),
+        (40, 40, 20, 10, 5)
+    );
+    let mut c: Cursor = serde_json::from_str(&serde_json::to_string(&c).unwrap()).unwrap();
+    assert!(
+        ingest(&mut c, nested(total, Some(total)))
+            .unwrap()
+            .is_empty()
+    );
+    ingest(
+        &mut c,
+        json!({"type":"turn_context","payload":{"turn_id":"B","model":"new-model"}}),
+    )
+    .unwrap();
+    let row = &ingest(
+        &mut c,
+        nested([120, 52, 22, 15, 7], Some([20, 12, 2, 5, 2])),
+    )
+    .unwrap()[0];
+    assert_eq!(row.turn_id.as_deref(), Some("B"));
+    assert_eq!(row.model, "new-model");
+    assert_eq!(
+        (
+            row.non_cached_input,
+            row.cache_read,
+            row.cache_write_5m,
+            row.output
+        ),
+        (6, 12, 2, 5)
+    );
+}
+
+#[test]
+fn r1391_invalid_or_missing_context_and_zero_information_updates_cannot_invent_a_charge() {
+    let total = [100, 40, 20, 10, 5];
+    let mut c = prepared();
+    let rates =
+        json!({"type":"event_msg","payload":{"type":"token_count","info":null,"rate_limits":{}}});
+    assert!(ingest(&mut c, rates).unwrap().is_empty());
+    assert!(!c.initialized);
+    gap(
+        &ingest(&mut c, nested(total, None)).unwrap()[0],
+        "unallocated",
+        "cumulative_baseline",
+    );
+    for field in ["thread_id", "turn_id", "model"] {
+        let mut invalid = nested(total, Some(total));
+        invalid["payload"][field] = json!("other");
+        assert!(ingest(&mut c, invalid).is_none());
+    }
+    let mut wrong_time = nested(total, Some(total));
+    wrong_time["timestamp"] = json!("missing-timezone");
+    assert!(ingest(&mut c, wrong_time).is_none());
+    c.damaged_input();
+    assert!(ingest(&mut c, nested(total, Some(total))).is_none());
+    let guardian = json!({"type":"event_msg","payload":{"type":"raw_response_completed",
+        "response_id":"guard","guardian":{},"token_usage":{"input_tokens":200,"output_tokens":40}}});
+    assert!(ingest(&mut c, guardian).unwrap().is_empty());
+}

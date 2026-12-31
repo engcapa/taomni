@@ -207,6 +207,13 @@ pub(super) fn parse_claude_jsonl_entry(
     Some(out)
 }
 
+impl CodexCumulativeCursor {
+    pub(super) fn damaged_input(&mut self) {
+        self.interrupted = true;
+        self.history.clear_context();
+    }
+}
+
 #[path = "usage_codex_snapshots.rs"]
 mod snapshots;
 
@@ -224,6 +231,20 @@ pub(super) fn parse_codex_jsonl_entry(
     cur: &mut CodexCumulativeCursor,
     fallback_ts: i64,
 ) -> Option<Vec<CanonicalUsageInput>> {
+    if val.get("type").and_then(Value::as_str) == Some("event_msg") {
+        let sample = snapshots::Sample {
+            account: account_scope,
+            file: file_id,
+            generation,
+            line_no,
+            fallback_ts,
+        };
+        let result = sample.event(cur, val);
+        if result.is_none() {
+            cur.interrupted = true;
+        }
+        return result;
+    }
     if matches!(
         val.get("type").and_then(Value::as_str),
         Some("session_meta" | "turn_context" | "token_usage_record")

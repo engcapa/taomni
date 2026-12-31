@@ -25091,6 +25091,10 @@ controls:
   selector: '[data-testid="usage-counter-gaps"]'
   kind: display
   optional: true
+- id: usage-codex-snapshots
+  selector: '[data-testid="usage-codex-snapshots"]'
+  kind: display
+  optional: true
 - id: usage-meter-evidence
   selector: '[data-testid="usage-meter-evidence"]'
   kind: display
@@ -25941,6 +25945,8 @@ R217–R220 `TC-AGENT-013`、`TC-AGENT-036` 分别登记私有快照替换、中
 R190–R193 `TC-AGENT-013` 关联实际驻留续租和更换登录的配套 CLI 用例。`TC-AGENT-050`、`TC-AGENT-051`、`TC-AGENT-061` 分别要求独立核对双受众、原审批期限和终端撤权。
 
 R815 的 TC-AGENT-035 R12 要求暂停归档来源的计划后首次读取即显示原限额、已付、预留与未知金额。
+
+R1391–R1395 的 TC-AGENT-309 区分 Codex 匿名增量、原始响应及可结算证据，核对缺价、原始来源、回合和时间范围。真实导入、跨文件冲突及归属另验。
 
 R1386–R1390 的 TC-AGENT-308 覆盖独立 Linux Redis 有序集合公开分数计划、只读实例与路由复核、1 至 8 个成员与别名逐项同意、收据未知、刷新和停止。TC-AGENT-SCORES-01 覆盖成员顺序被替换时拒绝及原任务撤回未领结果。redis.read_public_scores 仅交付别名及有符号 32 位整数，原 Worker 限领一次。TLS、ZMSCORE 精确计数、ACL 和真实领取另验，保留原 Redis 授权与其他独立操作。
 

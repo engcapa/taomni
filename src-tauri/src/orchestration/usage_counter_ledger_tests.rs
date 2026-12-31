@@ -171,3 +171,151 @@ fn r1381_corruption_requires_a_new_boundary_before_increments_resume() {
     assert_eq!(report["byModel"][0]["totalTokens"], 30);
     assert_eq!(report["bySource"][0]["totalTokens"], 30);
 }
+
+fn rollout(turn: &str, key: Option<&str>) -> String {
+    let usage = json!({"input_tokens":100,"cached_input_tokens":40,"cache_write_input_tokens":60,
+        "output_tokens":10,"reasoning_output_tokens":5,"total_tokens":110});
+    let meta = json!({"type":"session_meta","payload":{"id":"reused"}});
+    let context = json!({"type":"turn_context","payload":{"turn_id":turn,"model":"gpt-5-codex"}});
+    let at = "1970-01-01T00:00:00.101Z";
+    let entry = if let Some(request) = key {
+        json!({"timestamp":at,"type":"token_usage_record","payload":{
+            "thread_id":"reused","session_id":"process","turn_id":turn,"response_id":request,
+            "model":"gpt-5-codex","usage":usage,"turn_token_usage":usage,"thread_token_usage":usage}})
+    } else {
+        json!({"timestamp":at,"type":"event_msg","payload":{"type":"token_count","info":{
+            "total_token_usage":usage,"last_token_usage":usage}}})
+    };
+    format!("{meta}\n{context}\n{entry}\n")
+}
+
+fn import_event(
+    s: &mut OrchestrationStore,
+    path: &std::path::Path,
+    name: &str,
+    turn: &str,
+    request: Option<&str>,
+) {
+    std::fs::write(path.join(name), rollout(turn, request)).unwrap();
+    let report =
+        scan_authorized_directory(s, path, "same-label", "codex", &AtomicBool::new(false), 120)
+            .unwrap();
+    assert_eq!(
+        (report.records_upserted, report.malformed_lines_skipped),
+        (1, 0)
+    );
+}
+
+#[test]
+fn r1391_anonymous_updates_show_token_evidence_without_attaching_a_dispatch_or_amount() {
+    let mut s = paired(true);
+    let dir = tempfile::tempdir().unwrap();
+    import_event(&mut s, dir.path(), "one.jsonl", "native-a", None);
+    s.reconcile_all_settled_dispatch_budgets(130).unwrap();
+    let report = summary(&s, Some("codex_jsonl"));
+    assert_eq!(report["codexSnapshots"], 1);
+    assert_eq!(report["totalTokens"], 110);
+    assert_eq!(report["totalCacheWriteUnclassified"], 60);
+    assert_eq!(report["pricingGapCount"], 1);
+    assert_eq!(report["estimatedRecords"], 0);
+    assert_eq!(report["reportedRecords"], 0);
+    assert_eq!(report["dispatchAttribution"]["unassignedTokens"], 110);
+    let saved: i64 = s
+        .conn
+        .query_row(
+            "SELECT COUNT(*) FROM usage_records WHERE dispatch_id IS NULL
+        AND pricing_version IS NULL AND estimated_cost_nano IS NULL AND usage_quality='snapshot'
+        AND turn_id='native-a' AND request_id IS NULL",
+            [],
+            |r| r.get(0),
+        )
+        .unwrap();
+    assert_eq!(saved, 1);
+}
+
+#[test]
+fn r1391_exact_responses_win_in_either_order_without_mutating_the_earlier_evidence() {
+    for earlier in [false, true] {
+        let mut s = paired(true);
+        let dir = tempfile::tempdir().unwrap();
+        let a = Some("request-a");
+        import_event(
+            &mut s,
+            dir.path(),
+            "one.jsonl",
+            "native-a",
+            if earlier { a } else { None },
+        );
+        import_event(
+            &mut s,
+            dir.path(),
+            "two.jsonl",
+            "native-a",
+            if earlier { None } else { a },
+        );
+        let report = summary(&s, None);
+        assert_eq!(report["totalTokens"], 110);
+        assert_eq!(report["codexSnapshots"], 0);
+        assert_eq!(report["bySource"][0]["records"], 1);
+        assert_eq!(report["dispatchAttribution"]["linkedTokens"], 110);
+        assert_eq!(
+            owner(&s, "codex:same-label:reused:request-a").as_deref(),
+            Some("a")
+        );
+        assert_eq!(
+            s.conn
+                .query_row("SELECT COUNT(*) FROM usage_records", [], |r| r
+                    .get::<_, i64>(0))
+                .unwrap(),
+            2
+        );
+        // An exact observation in A must not suppress B.
+        import_event(&mut s, dir.path(), "third.jsonl", "native-b", None);
+        let next = summary(&s, Some("codex_jsonl"));
+        assert_eq!(next["totalTokens"], 220);
+        assert_eq!(next["codexSnapshots"], 1);
+        assert_eq!(next["dispatchAttribution"]["unassignedTokens"], 110);
+    }
+}
+
+#[test]
+fn r1391_copies_of_anonymous_history_are_not_guessed_to_be_independent_turns() {
+    let mut s = paired(false);
+    let dir = tempfile::tempdir().unwrap();
+    import_event(&mut s, dir.path(), "one.jsonl", "turn", None);
+    import_event(&mut s, dir.path(), "again.jsonl", "turn", None);
+    let report = summary(&s, None);
+    assert_eq!(report["codexSnapshots"], 0);
+    assert_eq!(report["codexConflicts"], 2);
+    assert_eq!(report["totalTokens"], 0);
+    assert_eq!(report["pricingGapCount"], 2);
+    import_event(
+        &mut s,
+        dir.path(),
+        "other.jsonl",
+        "turn",
+        Some("response-1"),
+    );
+    assert_eq!(summary(&s, None)["totalTokens"], 110);
+    assert_eq!(summary(&s, None)["codexConflicts"], 0);
+}
+
+#[test]
+fn r1391_realtime_authority_shadows_anonymous_turn_only_in_its_own_account() {
+    let mut s = paired(true);
+    let dir = tempfile::tempdir().unwrap();
+    import_event(&mut s, dir.path(), "one.jsonl", "native-a", None);
+    let mut rt = input("rt:1", "request-a", "native-a");
+    rt.source_kind = "realtime_provisional".into();
+    rt.usage_quality = "provisional".into();
+    rt.account_scope = "different".into();
+    s.upsert_canonical_usage(&rt, 125).unwrap();
+    assert_eq!(summary(&s, None)["totalTokens"], 130);
+    rt.account_scope = "same-label".into();
+    rt.record_key = "rt:2".into();
+    rt.dispatch_id = Some("a".into());
+    s.upsert_canonical_usage(&rt, 126).unwrap();
+    assert_eq!(summary(&s, None)["totalTokens"], 40);
+    assert_eq!(summary(&s, Some("codex_jsonl"))["totalTokens"], 0);
+    assert_eq!(summary(&s, Some("realtime_provisional"))["totalTokens"], 40);
+}

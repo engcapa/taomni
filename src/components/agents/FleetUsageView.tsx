@@ -86,6 +86,7 @@ export function FleetUsageView({ tasks }: FleetUsageViewProps) {
     return `${scaled / 10_000n}.${String(scaled % 10_000n).padStart(4, "0")}`;
   };
   const excludedCounters = (usageSummary?.codexBaselines ?? 0) + (usageSummary?.codexConflicts ?? 0);
+  const unavailableForSettlement = excludedCounters + (usageSummary?.codexSnapshots ?? 0);
   const hasRecords = !!usageSummary?.byModel.some((m) => m.records > 0);
   const attribution = reviewEpoch !== null && attributionEpoch === reviewEpoch && connected && !failed && !usageLoading
     && usageSummary?.calendar && usageSummary.dispatchAttribution?.generation === generation
@@ -221,6 +222,11 @@ export function FleetUsageView({ tasks }: FleetUsageViewProps) {
           reasoning: usageSummary.totalReasoning.toLocaleString(),
           ambiguous: usageSummary.ambiguousCount,
         })}</p>
+        {!!usageSummary.codexSnapshots && (
+          <p data-testid="usage-codex-snapshots">
+            {t("orchestration.usageCodexSnapshots", { count: usageSummary.codexSnapshots })}
+          </p>
+        )}
         {excludedCounters > 0 && (
           <p data-testid="usage-counter-gaps" className="text-[var(--taomni-warning-text)]">
             {t("orchestration.usageCounterGaps", {
@@ -260,9 +266,9 @@ export function FleetUsageView({ tasks }: FleetUsageViewProps) {
             tokens: attribution.unassignedTokens.toLocaleString() })}</p>
           <p>{t("orchestration.usageDisputed", { count: attribution.disputedRecords,
             tokens: attribution.disputedTokens.toLocaleString() })}</p>
-          {(attribution.unassignedRecords > excludedCounters || attribution.disputedRecords > 0) && (
+          {(attribution.unassignedRecords > unavailableForSettlement || attribution.disputedRecords > 0) && (
             <div data-testid="usage-dispatch-warning" className="text-[var(--taomni-warning-text)]">
-              {attribution.unassignedRecords > excludedCounters && <p>{t("orchestration.usagePendingExplanation")}</p>}
+              {attribution.unassignedRecords > unavailableForSettlement && <p>{t("orchestration.usagePendingExplanation")}</p>}
               {attribution.disputedRecords > 0 && <p>{t("orchestration.usageDisputeExplanation")}</p>}
             </div>
           )}

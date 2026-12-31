@@ -355,6 +355,7 @@ export interface UsageSummaryReport {
   ambiguousCount: number;
   codexBaselines?: number;
   codexConflicts?: number;
+  codexSnapshots?: number;
   advisorRecordCount: number;
   dailyBuckets: UsageDailyBucket[];
   byModel: UsageModelBreakdown[];

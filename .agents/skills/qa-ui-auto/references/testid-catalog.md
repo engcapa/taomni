@@ -5987,6 +5987,7 @@
 - `[data-testid="usage-cache-lifetimes"]` — display [optional] — F-WS-6.usage-cache-lifetimes
 - `[data-testid="usage-messages-coverage"]` — display [optional] — F-WS-6.usage-messages-coverage
 - `[data-testid="usage-counter-gaps"]` — display [optional] — F-WS-6.usage-counter-gaps
+- `[data-testid="usage-codex-snapshots"]` — display [optional] — F-WS-6.usage-codex-snapshots
 - `[data-testid="usage-meter-evidence"]` — display [optional] — F-WS-6.usage-meter-evidence
 - `[data-testid="usage-week"]` — display — F-WS-6.usage-week
 - `[data-testid="usage-input-tokens"]` — display — F-WS-6.usage-input-tokens

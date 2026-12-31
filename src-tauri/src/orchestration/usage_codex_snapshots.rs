@@ -67,6 +67,59 @@ enum Observation {
 }
 
 impl Sample<'_> {
+    pub(super) fn event(&self, cur: &mut Cursor, line: &Value) -> Option<Vec<CanonicalUsageInput>> {
+        let row = line.get("payload")?;
+        if row.get("type")?.as_str()? != "token_count" {
+            return Some(Vec::new());
+        }
+        let Some(info) = row.get("info").filter(|v| !v.is_null()) else {
+            return Some(Vec::new());
+        };
+        if cur.history.fork() {
+            return Some(Vec::new());
+        }
+        for source in [line, row] {
+            if source
+                .get("copied_from_fork")
+                .map_or(Some(false), Value::as_bool)?
+            {
+                cur.interrupted = true;
+                return Some(Vec::new());
+            }
+        }
+        let (thread, turn, model) = cur.history.anonymous()?;
+        for (key, expected) in [("thread_id", thread), ("turn_id", turn), ("model", model)] {
+            if let Some(value) = row.get(key).filter(|v| !v.is_null()) {
+                if value.as_str()? != expected {
+                    return None;
+                }
+            }
+        }
+        let at = chrono::DateTime::parse_from_rfc3339(line.get("timestamp")?.as_str()?)
+            .ok()?
+            .timestamp_millis();
+        if at < 0 {
+            return None;
+        }
+        let (thread, turn, model) = (thread.to_owned(), turn.to_owned(), model.to_owned());
+        let mut rows = self.read(cur, &format!("rollout@{thread}"), &model, at, info, true)?;
+        if let Some(entry) = rows.first_mut() {
+            // Leave the exact request key namespace to the response record.
+            // A fixed-width ordinal allows the summary to compare files
+            // without parsing an account label or exposing a filesystem path.
+            entry.record_key = format!(
+                "codex-event:{}:{}:g{}:{:020}",
+                self.account, self.file, self.generation, self.line_no
+            );
+            entry.session_id = thread;
+            if entry.usage_quality == "confirmed" {
+                entry.turn_id = Some(turn);
+                entry.usage_quality = "snapshot".into();
+            }
+        }
+        Some(rows)
+    }
+
     pub(super) fn flat(&self, cur: &mut Cursor, row: &Value) -> Option<Vec<CanonicalUsageInput>> {
         let session = match row.get("session_id").or_else(|| row.get("thread_id")) {
             Some(v) => id(v)?,

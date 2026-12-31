@@ -129,17 +129,22 @@ function verify(report: UsageSummaryReport, query: Query) {
   const serviceGaps = report.messagesPriceGapRecords;
   if (serviceGaps !== undefined && !count(serviceGaps)) return false;
   const { codexBaselines: base, codexConflicts: conflicts } = report;
-  if (base !== undefined || conflicts !== undefined) {
+  const snapshots = report.codexSnapshots;
+  if (snapshots !== undefined && !count(snapshots)) return false;
+  if (base !== undefined || conflicts !== undefined || snapshots !== undefined) {
     if (!count(base) || !count(conflicts) || conflicts > report.ambiguousCount) return false;
     const excluded = base + conflicts;
+    const unpriced = excluded + (snapshots ?? 0);
     const codex = bySource.find((row) => row.source === "codex_jsonl");
     const attribution = report.dispatchAttribution;
-    if (excluded > (codex?.records ?? 0) || (excluded === codex?.records && codex.totalTokens !== 0)
-      || excluded + (report.reportedRecords ?? 0) > records
-      || (attribution && excluded > attribution.unassignedRecords + attribution.disputedRecords)) return false;
+    if (unpriced > (codex?.records ?? 0) || (excluded === codex?.records && codex.totalTokens !== 0)
+      || ((snapshots ?? 0) > 0 && !codex?.totalTokens)
+      || unpriced + (report.reportedRecords ?? 0) > records
+      || (attribution && ((snapshots ?? 0) > attribution.unassignedRecords
+        || unpriced > attribution.unassignedRecords + attribution.disputedRecords))) return false;
   }
   const missing = (serviceGaps ?? 0) + (report.cacheWritePriceGapRecords ?? 0)
-    + (base ?? 0) + (conflicts ?? 0);
+    + (base ?? 0) + (conflicts ?? 0) + (snapshots ?? 0);
   const counters = [report.estimatedRecords, report.reportedRecords, report.fallbackRecords,
     report.ambiguousCount, report.advisorRecordCount, report.pricingGapCount];
   if (!count(records) || !count(report.totalTokens) || sourceTokens !== report.totalTokens

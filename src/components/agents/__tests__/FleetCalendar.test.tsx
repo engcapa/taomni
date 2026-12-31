@@ -318,3 +318,39 @@ it("requires consistent counter evidence within the source, record, link and cos
   ]) expect(verifiedUsage({ ...report, ...bad } as typeof report, params)).toBe(false);
   expect(verifiedUsage({ ...calendarFixture(query, {}), codexBaselines: 1, codexConflicts: 0 }, query)).toBe(false);
 });
+
+it("keeps anonymous Codex increments out of task settlement and clears the label on a new source", async () => {
+  window.history.replaceState({}, "", "/?fleetFixture=usage-calendar&codexUsage=anonymous");
+  render(<AgentsPlatformView />);
+  fireEvent.click(await screen.findByTestId("fleet-tab-usage"));
+  await screen.findByTestId("usage-calendar-window");
+  select("codex_jsonl");
+  await screen.findByTestId("usage-calendar-error");
+  expect(screen.queryByTestId("usage-codex-snapshots")).toBeNull();
+  fireEvent.click(id("calendar-retry"));
+  const note = await screen.findByTestId("usage-codex-snapshots");
+  expect(note).toHaveTextContent("Anonymous increments 1");
+  expect(note).toHaveTextContent("A matching response takes precedence for this turn.");
+  expect(note).toHaveTextContent("cannot settle a task");
+  expect(screen.queryByTestId("usage-counter-gaps")).toBeNull();
+  expect(id("week")).toHaveTextContent("110");
+  expect(id("total-usd")).toHaveTextContent("—");
+  act(() => setLocale("zh-CN"));
+  expect(note).toHaveTextContent("无请求标识的增量 1 条");
+  select("claude_jsonl");
+  await screen.findByText("claude-sonnet-4");
+  expect(screen.queryByTestId("usage-codex-snapshots")).toBeNull();
+});
+
+it("does not accept a billed, linked or unbounded anonymous increment", () => {
+  window.history.replaceState({}, "", "/?fleetFixture=usage-calendar&codexUsage=anonymous");
+  const params = { ...query, source: "codex_jsonl", generation: "g", dispatchAttribution: true };
+  const report = calendarFixture(params, { calendarRead: true });
+  expect(verifiedUsage(report, params)).toBe(true);
+  for (const bad of [
+    { codexSnapshots: -1 }, { codexSnapshots: 0.1 }, { codexSnapshots: 2 }, { codexBaselines: undefined },
+    { codexConflicts: 1, ambiguousCount: 1 }, { estimatedRecords: 1 }, { reportedRecords: 1 },
+    { dispatchAttribution: { ...report.dispatchAttribution!, linkedRecords: 1, unassignedRecords: 0,
+      linkedTokens: 110, unassignedTokens: 0 } },
+  ]) expect(verifiedUsage({ ...report, ...bad }, params)).toBe(false);
+});

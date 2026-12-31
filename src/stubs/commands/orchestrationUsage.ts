@@ -158,16 +158,18 @@ export function calendarFixture(params: Record<string, unknown>, state: { calend
       estimatedNanoUsd: nano, estimatedDisplayUsd: usd, pricingGaps: priced ? 0 : 1,
     }],
     bySource: empty ? [] : [{ source, records, totalTokens: 47900 }],
-    ...(requested === "codex_jsonl" && (codex === "response" || codex === "counters")
-      ? codexResponseFixture(iso(now), attribution ? String(params.generation) : null, codex === "counters") : {}),
+    ...(requested === "codex_jsonl" && (codex === "response" || codex === "counters" || codex === "anonymous")
+      ? codexResponseFixture(iso(now), attribution ? String(params.generation) : null, codex) : {}),
   };
 }
 
 // One confirmed response. Cache reads and writes consume input, and the
 // reasoning count already belongs to the ten output tokens.
-function codexResponseFixture(date: string, generation: string | null, gaps: boolean): Partial<UsageSummaryReport> {
+function codexResponseFixture(date: string, generation: string | null, mode: string): Partial<UsageSummaryReport> {
+  const gaps = mode === "counters";
   const records = gaps ? 3 : 1;
   return {
+    ...(mode === "anonymous" ? { codexBaselines: 0, codexConflicts: 0, codexSnapshots: 1 } : {}),
     ...(gaps ? { codexBaselines: 1, codexConflicts: 1, ambiguousCount: 1 } : {}),
     totalNonCachedInput: 0, totalCacheRead: 40, totalCacheWrite: 60, totalCacheWriteUnclassified: 60,
     totalOutput: 10, totalReasoning: 5, totalTokens: 110, pricingGapCount: records,

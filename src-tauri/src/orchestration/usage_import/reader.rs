@@ -212,7 +212,7 @@ impl Scan<'_> {
                 state.line_no = state.line_no.checked_add(1).ok_or_else(stale)?;
                 if oversized {
                     // The reader deliberately discarded this entire line.
-                    state.interrupted = true;
+                    state.damaged_input();
                     next_report.malformed_lines_skipped += 1;
                     tail = boundary(&mut open_log(&self.root.path, path).map_err(io)?, offset)?;
                 } else {
@@ -270,7 +270,7 @@ impl Scan<'_> {
                                 next_report.malformed_lines_skipped += 1;
                             }
                         } else {
-                            state.interrupted = true;
+                            state.damaged_input();
                             next_report.malformed_lines_skipped += 1;
                         }
                     }

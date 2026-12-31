@@ -127,6 +127,24 @@ fn copied(row: &Value) -> Option<bool> {
 }
 
 impl History {
+    pub(super) fn clear_context(&mut self) {
+        self.context = None;
+    }
+
+    // A copied event lacks its own thread ID. Without the fork boundary
+    // we cannot distinguish the parent's totals from an actual new turn.
+    pub(super) fn anonymous(&self) -> Option<(&str, &str, &str)> {
+        if self.invalid_header || self.fork {
+            return None;
+        }
+        let (turn, model) = self.context.as_ref()?;
+        Some((self.thread.as_deref()?, turn, model))
+    }
+
+    pub(super) fn fork(&self) -> bool {
+        self.fork
+    }
+
     pub(super) fn ingest(
         &mut self,
         line: &Value,

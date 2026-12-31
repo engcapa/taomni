@@ -90,6 +90,8 @@ pub struct UsageSummaryReport {
     pub codex_baselines: usize,
     #[serde(default)]
     pub codex_conflicts: usize,
+    #[serde(default)]
+    pub codex_snapshots: usize,
     pub advisor_record_count: usize,
     pub daily_buckets: Vec<Value>,
     pub by_model: Vec<Value>,
@@ -218,18 +220,35 @@ impl OrchestrationStore {
         } else {
             "0".to_owned()
         };
+        // A response can arrive before or after a summary event, in a
+        // different file or outside this calendar range. Resolve its
+        // precedence against the ledger before applying source filters.
+        let snapshot_peer = "p.provider_instance=u.provider_instance
+            AND p.account_scope=u.account_scope AND p.session_id=u.session_id
+            AND p.category=u.category AND p.turn_id=u.turn_id";
+        let visible = format!("u.usage_quality!='snapshot' OR NOT EXISTS(
+            SELECT 1 FROM usage_records p WHERE {snapshot_peer}
+             AND ((p.source_kind='codex_jsonl' AND p.usage_quality='confirmed' AND p.request_id IS NOT NULL)
+               OR p.source_kind='realtime_provisional'))");
+        // The last 21 characters are a separator and the event ordinal.
+        // Two files claiming the same anonymous turn cannot prove which
+        // increments coincide. Keep both as conflicts until corroborated.
+        let quality=format!("CASE WHEN u.usage_quality='snapshot' AND EXISTS(
+            SELECT 1 FROM usage_records p WHERE {snapshot_peer} AND p.usage_quality='snapshot'
+            AND substr(p.record_key,1,length(p.record_key)-21)!=substr(u.record_key,1,length(u.record_key)-21))
+            THEN 'ambiguous' ELSE u.usage_quality END");
         let mut stmt = self
             .conn
             .prepare(
                 &format!("SELECT model, source_kind, category, input_tokens, cache_read_tokens,
                         cache_write_5m_tokens, cache_write_1h_tokens, output_tokens,
-                        reasoning_tokens, usage_quality, price_quality, reported_cost_nano,
+                        reasoning_tokens, {quality}, price_quality, reported_cost_nano,
                         estimated_cost_nano, observed_at_ms, pricing_version, {pricing_window_column},
                         {dispatch_state}, {basis_column}, {messages_columns}
                  FROM usage_records u
                  WHERE (?1 IS NULL OR observed_at_ms >= ?1)
                    AND (?2 IS NULL OR observed_at_ms <= ?2)
-                   AND (?3 IS NULL OR source_kind = ?3)
+                   AND (?3 IS NULL OR source_kind = ?3) AND ({visible})
                  ORDER BY observed_at_ms ASC"),
             )
             .map_err(|e| store_err("query usage summary failed", e))?;
@@ -254,6 +273,7 @@ impl OrchestrationStore {
         let mut ambiguous_count = 0usize;
         let mut codex_baselines = 0usize;
         let mut codex_conflicts = 0usize;
+        let mut codex_snapshots = 0usize;
         let mut advisor_count = 0usize;
 
         let mut daily: BTreeMap<String, ([u64; 6], u128)> = BTreeMap::new();
@@ -318,6 +338,8 @@ impl OrchestrationStore {
                 source == "codex_jsonl" && matches!(u_qual.as_str(), "ambiguous" | "unallocated");
             codex_baselines += usize::from(excluded && u_qual == "unallocated");
             codex_conflicts += usize::from(excluded && u_qual == "ambiguous");
+            let snapshot = source == "codex_jsonl" && u_qual == "snapshot";
+            codex_snapshots += usize::from(snapshot);
             let (nc_in, cr, cw5, cw1h, out_t, reas) = if excluded {
                 (0, 0, 0, 0, 0, 0)
             } else {
@@ -354,7 +376,7 @@ impl OrchestrationStore {
             }
             let reference = version
                 .as_deref()
-                .filter(|_| !excluded)
+                .filter(|_| !excluded && !snapshot)
                 .and_then(|version| {
                     self.reference_cost_at(
                         version,
@@ -375,17 +397,19 @@ impl OrchestrationStore {
             // contradicting a trusted historic reference is never known.
             let estimate = amount(est.as_deref())?.filter(|v| {
                 !excluded
+                    && !snapshot
                     && !missing_lifetime
                     && !missing_service
                     && (priced || matches!(p_qual.as_str(), "unverified_price" | "stale_price"))
                     && reference.is_none_or(|r| *v == r)
             });
-            let reported = amount(rep.as_deref())?.filter(|_| !excluded);
+            let reported = amount(rep.as_deref())?.filter(|_| !excluded && !snapshot);
             let pricing_gap = !priced || estimate.is_none() || estimate != reference;
             pricing_gap_count += usize::from(pricing_gap);
             estimated_records += usize::from(estimate.is_some());
             reported_records += usize::from(reported.is_some());
-            fallback_records += usize::from(!excluded && p_qual == "estimated_fallback");
+            fallback_records +=
+                usize::from(!excluded && !snapshot && p_qual == "estimated_fallback");
             let est_val = estimate.unwrap_or(0);
             est_nano_sum = est_nano_sum.checked_add(est_val).ok_or_else(invalid)?;
             rep_nano_sum = rep_nano_sum
@@ -443,6 +467,7 @@ impl OrchestrationStore {
             ambiguous_count,
             codex_baselines,
             codex_conflicts,
+            codex_snapshots,
             advisor_record_count: advisor_count,
             daily_buckets: daily
                 .into_iter()
