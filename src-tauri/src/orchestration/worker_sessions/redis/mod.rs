@@ -16,6 +16,7 @@ mod counters;
 mod hash_flags;
 #[path = "hash_receipt.rs"]
 mod receipt;
+pub(super) mod scores;
 mod set_members;
 pub(super) use counters::Counters;
 #[cfg(all(test, target_os = "linux"))]
@@ -49,7 +50,7 @@ fn tls(t: &Target) -> Result<tokio_native_tls::TlsConnector> {
     builder.min_protocol_version(Some(Protocol::Tlsv12));
     if matches!(
         pin.projection,
-        RedisProjection::HashFlags | RedisProjection::SetMembers
+        RedisProjection::HashFlags | RedisProjection::SetMembers | RedisProjection::PublicScores
     ) {
         if pin.root_sha256.is_none() {
             return Err(Failed);
@@ -144,6 +145,7 @@ async fn inspect(review: &Review) -> Result<Projection> {
         RedisProjection::Counters => counters::read(&mut socket, review).await?,
         RedisProjection::HashFlags => hash_flags::read(&mut socket, review).await?,
         RedisProjection::SetMembers => set_members::read(&mut socket, review).await?,
+        RedisProjection::PublicScores => scores::read(&mut socket, review).await?,
         RedisProjection::Boolean => {
             let [key] = pin.keys.as_slice() else {
                 return Err(Failed);

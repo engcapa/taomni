@@ -7,6 +7,7 @@ import { prestoEN, prestoZHCN } from "./orchestrationPresto";
 import { sqlserverEN, sqlserverZHCN } from "./orchestrationSqlserver";
 import { oracleEN, oracleZHCN } from "./orchestrationOracle";
 import { objectPathsEN, objectPathsZHCN } from "./orchestrationObjectPaths";
+import { redisScoresEN, redisScoresZHCN } from "./orchestrationRedisScores";
 import { hbaseFlagsEN, hbaseFlagsZHCN } from "./orchestrationHbaseFlags";
 import { pgStatsEN, pgStatsZHCN } from "./orchestrationPgStats";
 
@@ -20,6 +21,7 @@ export const databaseEN = {
   ...sqlserverEN,
   ...oracleEN,
   ...objectPathsEN,
+  ...redisScoresEN,
   ...hbaseFlagsEN,
   ...pgStatsEN,
   sqliteTitle: "SQLite table approvals",
@@ -201,6 +203,7 @@ export const databaseZHCN: Record<keyof typeof databaseEN, string> = {
   ...sqlserverZHCN,
   ...oracleZHCN,
   ...objectPathsZHCN,
+  ...redisScoresZHCN,
   ...hbaseFlagsZHCN,
   ...pgStatsZHCN,
   sqliteTitle: "SQLite 表结构授权",

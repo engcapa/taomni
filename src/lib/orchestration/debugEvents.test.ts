@@ -142,3 +142,31 @@ it("keeps the versioned object owner for its own state receipts and refreshes fo
   source.tasks[0].parentTaskId = "parent";
   expect(cursor(report)).toBeUndefined();
 });
+
+it("keeps the score owner for exact progress only and refuses foreign state, projections, gaps and regrants", () => {
+  const action = "redis.read_public_scores";
+  const source = snapshot();
+  source.capabilities = ["run.plan", "redis.publicScores"];
+  source.tasks[0].requestedScope = ["worktree:read", action];
+  const item = (seq: string, state: string) => ({ ...event(seq), projection: { operationId, action, state } });
+  const begin = item("101", "reading");
+  const ready = item("102", "ready");
+  const report = response([begin, ready, item("103", "consumed")], "103");
+  const cursor = (value: ReturnType<typeof response>) => debugEventCursor(source, source, unlocked, unlocked, value, requestId);
+  expect(cursor(report)).toBe("103");
+  expect(cursor(response([begin, ready, item("103", "revoked")], "103"))).toBe("103");
+  expect(cursor(response([begin, item("102", "cancelling"), item("103", "unconfirmed")], "103"))).toBe("103");
+  expect(debugEventCursor(source, { ...source, subscriptionId: "replacement" }, unlocked, unlocked, report, requestId)).toBeUndefined();
+  for (const other of [
+    { ...ready, seq: "104" }, { ...ready, revision: "2" }, { ...ready, generation: "other" },
+    { ...ready, entityId: "other" }, { ...ready, eventType: "domain.permission" },
+    { ...ready, projection: { ...ready.projection, scores: [] } },
+    { ...ready, projection: { ...ready.projection, action: "redis.check_set_members" } },
+    { ...ready, projection: { ...ready.projection, operationId: "7" + operationId.slice(1) } },
+  ]) expect(cursor(response([begin, other], "102"))).toBeUndefined();
+  source.tasks[0].requestedScope.push("worktree:write");
+  expect(cursor(report)).toBeUndefined();
+  source.tasks[0].requestedScope.pop();
+  source.capabilities = ["run.plan", "redis.setMembers"];
+  expect(cursor(report)).toBeUndefined();
+});

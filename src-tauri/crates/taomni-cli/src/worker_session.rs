@@ -11,6 +11,7 @@ mod debug_steps;
 mod hash_flags;
 mod presto;
 mod routing;
+mod scores;
 mod set_members;
 mod sqlserver;
 mod starrocks;
@@ -235,19 +236,8 @@ pub(super) fn parse(
         }
         ("sftp-verify", Some(id)) => json!({"action":VERIFY,"operationId":id}),
         ("redis-list-keys", Some(id)) => json!({"action":KEYS,"operationId":id}),
-        ("redis-set-members", Some(id))
-            if seen.contains("--json")
-                && !seen.contains("--retry-request")
-                && hash_flags::id(id) =>
-        {
-            json!({"action":SET_MEMBERS,"operationId":id})
-        }
-        ("redis-hash-flags", Some(id))
-            if seen.contains("--json")
-                && !seen.contains("--retry-request")
-                && hash_flags::id(id) =>
-        {
-            json!({"action":HASH_FLAGS,"operationId":id})
+        (cmd @ ("redis-set-members" | "redis-hash-flags" | "redis-public-scores"), Some(id)) => {
+            scores::reviewed_request(cmd, id, &seen).ok_or_else(invalid)?
         }
         ("redis-counters", Some(id)) => json!({"action":COUNTERS,"operationId":id}),
         ("hbase-flag", Some(id)) => json!({"action":HBASE,"operationId":id}),
@@ -304,6 +294,7 @@ pub(super) fn expected(params: &Value) -> Option<Value> {
                 | COUNTERS
                 | HASH_FLAGS
                 | SET_MEMBERS
+                | scores::ACTION
                 | HBASE
                 | BUILD
                 | TEST
@@ -436,6 +427,7 @@ pub(super) fn valid(expected: &Value, response: &Value, request_id: &str) -> boo
         Some(COUNTERS) => counters::valid(expected, body),
         Some(HASH_FLAGS) => hash_flags::valid(expected, body),
         Some(SET_MEMBERS) => set_members::valid(expected, body),
+        Some(scores::ACTION) => scores::valid(expected, body),
         Some(HBASE) => {
             size(body, 3)
                 && body["action"] == HBASE

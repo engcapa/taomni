@@ -1,10 +1,10 @@
-// Verified versioned object values, HBase flags, directory, DOCX, DAP and marked header events update private receipts. Replacing the
+// Verified database, object, directory, DOCX, DAP and marked header events update private receipts. Replacing the
 // subscription in response to that very receipt would revoke its owner.
 // The panel reads authoritative status separately. Never infer a grant,
 // a debugger result or a change of task state from a notification.
 import type { OrchestrationResponse, OrchestrationRun, OrchestrationTask } from "./ipc";
 import { canApproveLocal, debugStep, headerNavigation, headerRename, localAction, includeGraph, selectedDirectory, publicArchive, publicDirectory, publicWordTable } from "./localPlan";
-import { databaseTask, hbaseFlagsAction, objectPathsAction, selectedDatabase } from "./databaseSession";
+import { databaseTask, hbaseFlagsAction, objectPathsAction, redisScoresAction, selectedDatabase } from "./databaseSession";
 import { fields, time, uuid } from "./workerOperation";
 
 interface Snapshot {
@@ -62,8 +62,9 @@ export function debugEventCursor(
   const selected = snapshot.tasks.filter((task) => task.id === snapshot.selectedTaskId);
   const task = selected[0];
   const database = selectedDatabase(task?.requestedScope);
-  const action = database === hbaseFlagsAction || database === objectPathsAction ? database : localAction(task?.requestedScope);
-  const selection = action === hbaseFlagsAction || action === objectPathsAction;
+  const action = database === hbaseFlagsAction || database === objectPathsAction || database === redisScoresAction
+    ? database : localAction(task?.requestedScope);
+  const selection = action === hbaseFlagsAction || action === objectPathsAction || action === redisScoresAction;
   const preview = action === "lsp.rename";
   if (!selection && !preview && action !== publicDirectory && action !== includeGraph && action !== selectedDirectory && action !== publicArchive && action !== publicWordTable && action !== debugStep && action !== "lsp.definition" && action !== "lsp.references") return;
   const headerJob = !selection && action !== debugStep && action !== includeGraph && action !== selectedDirectory && action !== publicArchive && action !== publicWordTable && action !== publicDirectory;

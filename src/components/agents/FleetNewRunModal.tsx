@@ -3,7 +3,7 @@ import { peerDescription, workspaceAvailable, workspacePeer } from "../../lib/or
 import { canPlanLocal, debugSeries, debugStep, chat, includeGraph, selectedDirectory, publicArchive, publicWordTable, workbookDifferences, publicCells, publicProfile, publicProfiles, publicDirectory, documentOutline, followChapter, isNote, localTitles, localActions, type LocalAction } from "../../lib/orchestration/localPlan";
 import {
   healthAction, canPlanDatabase, databaseAction, databaseActions, databaseOptions, mariaAction, panweiAction, clickhouseAction, starrocksAction, trinoAction, prestoAction, sqlserverAction, oracleAction, pgStatsAction, pgForeignKeyAction, pgIndexesAction, mysqlIndexesAction, mysqlAction, objectAction, sftpReleaseAction, sftpTextAction, objectFieldsAction, objectPathsAction, objectListAction, redisAction, remoteAction,
-  redisKeysAction, redisFlagAction, redisCountersAction, redisHashAction, redisSetAction, hbaseAction, hbaseFlagsAction, type DatabaseAction,
+  redisKeysAction, redisFlagAction, redisCountersAction, redisHashAction, redisSetAction, redisScoresAction, hbaseAction, hbaseFlagsAction, type DatabaseAction,
 } from "../../lib/orchestration/databaseSession";
 import { useDelegateDraft } from "./FleetDelegatePlan";
 import { canDelegate } from "../../lib/orchestration/delegatePlan";
@@ -172,6 +172,7 @@ export function FleetNewRunModal({ onClose, onSubmit, restoredObjective }: Fleet
         ...(database && dbDraft?.action === oracleAction ? { requestOracle: true } : {}),
         ...(database && dbDraft?.action === redisKeysAction ? { redisProjection: "keys" as const } : {}),
         ...(database && dbDraft?.action === redisSetAction ? { redisProjection: "setMembers" as const } : {}),
+        ...(database && dbDraft?.action === redisScoresAction ? { redisProjection: "publicScores" as const } : {}),
         ...(database && dbDraft?.action === redisHashAction ? { redisProjection: "hashFlags" as const } : {}),
         ...(database && dbDraft?.action === redisCountersAction ? { redisProjection: "counters" as const } : {}),
         ...(database && dbDraft?.action === redisFlagAction ? { redisProjection: "boolean" as const } : {}),
@@ -387,6 +388,7 @@ export function FleetNewRunModal({ onClose, onSubmit, restoredObjective }: Fleet
             : dbDraft.action === oracleAction ? "orchestration.oracleHint"
             : dbDraft.action === pgIndexesAction ? "orchestration.dbIndexesHint"
             : dbDraft.action === redisSetAction ? "orchestration.redisSetHint"
+            : dbDraft.action === redisScoresAction ? "orchestration.redisScoresHint"
             : dbDraft.action === redisHashAction ? "orchestration.redisHashHint"
             : redisAction(dbDraft.action) ? "orchestration.redisHint" : "orchestration.dbPlanHint"
           : (remoteAction(dbDraft.action) || objectAction(dbDraft.action)) ? "orchestration.remoteSessionChanged" : "orchestration.dbChanged")}</p>}

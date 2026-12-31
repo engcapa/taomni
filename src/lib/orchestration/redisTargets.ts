@@ -14,6 +14,11 @@ export interface DatabaseEndpoint {
   principal: string;
 }
 
+export interface ScoreMember {
+  name: string;
+  alias: string;
+}
+
 export interface RedisTarget extends DatabaseEndpoint {
   engine: "redis";
   classification?: "public";
@@ -21,7 +26,8 @@ export interface RedisTarget extends DatabaseEndpoint {
   redis: {
     runId: string;
     serverVersion: string;
-    projection: "boolean" | "keys" | "counters" | "hashFlags" | "setMembers";
+    projection: "boolean" | "keys" | "counters" | "hashFlags" | "setMembers" | "publicScores";
+    publicScores?: { allScoresPublic: boolean; members: ScoreMember[] };
     publicSet?: { allMembersPublic: boolean; members: string[] };
     publicHash?: { allFieldsPublic: boolean; fields: string[] };
     databaseIndex: 0;
@@ -80,13 +86,51 @@ export function isPublicSet(t: RedisTarget): t is PublicSetTarget {
     && !/^0+$/.test(pin.runId) && !/^0+$/.test(t.targetRef);
 }
 
+export type PublicScoresTarget = RedisTarget & {
+  classification: "public";
+  redis: { projection: "publicScores"; keys: [string]; publicScores: { allScoresPublic: true; members: ScoreMember[] }; rootSha256: string };
+};
+
+function scoreLabel(value: unknown): value is string {
+  return enumLabel(value) && !value.split("_").some((part) => [
+    "person", "salary", "finance", "balance", "credit", "billing", "pay", "wallet",
+    "location", "address", "ip", "device", "access",
+  ].includes(part));
+}
+
+export function isPublicScores(t: RedisTarget): t is PublicScoresTarget {
+  const r = t.redis;
+  const spec = r?.publicScores;
+  const key = r?.keys?.[0];
+  if (t.classification !== "public" || r?.projection !== "publicScores" || "publicSet" in r || "publicHash" in r
+    || typeof r.rootSha256 !== "string" || !/^[a-f0-9]{64}$/.test(r.rootSha256) || /^0+$/.test(r.rootSha256)
+    || /^0+$/.test(r.runId) || /^0+$/.test(t.targetRef) || typeof t.host !== "string"
+    || ["default", "root", "admin", "administrator", "superuser"].includes(t.principal)
+    || !Array.isArray(r.keys) || r.keys.length !== 1 || typeof key !== "string" || !key.startsWith("public_scores:")
+    || !spec || !fields(spec, 2) || spec.allScoresPublic !== true || !Array.isArray(spec.members)
+    || spec.members.length < 1 || spec.members.length > 8) return false;
+  const suffix = key.slice("public_scores:".length);
+  const seen = new Set([suffix]);
+  if (!scoreLabel(suffix)) return false;
+  for (const item of spec.members) {
+    if (!fields(item, 2) || !scoreLabel(item.name) || !scoreLabel(item.alias) || item.alias === item.name
+      || seen.has(item.name) || seen.has(item.alias) || item.alias === t.id || t.host.split(".").includes(item.alias)
+      || item.name === t.principal || item.alias === t.principal) return false;
+    seen.add(item.name);
+    seen.add(item.alias);
+  }
+  return true;
+}
+
 export function redisValid(t: RedisTarget) {
   const r = t.redis;
   const hash = r?.projection === "hashFlags";
   const set = r?.projection === "setMembers";
-  const listed = hash || set;
+  const scores = r?.projection === "publicScores";
+  const listed = hash || set || scores;
   return fields(t, listed ? 10 : 9) && !!r && fields(r, listed ? 7 : r.rootSha256 === undefined ? 5 : 6)
-    && (set ? isPublicSet(t) : !("publicSet" in r) && (hash ? isPublicHash(t) : !("publicHash" in r) && !("classification" in t)))
+    && (scores ? isPublicScores(t) : !("publicScores" in r)
+      && (set ? isPublicSet(t) : !("publicSet" in r) && (hash ? isPublicHash(t) : !("publicHash" in r) && !("classification" in t))))
     && (t.serverMajor === 7 || t.serverMajor === 8) && t.principal !== "default" && r.databaseIndex === 0
     && typeof r.runId === "string" && /^[a-f0-9]{40}$/.test(r.runId)
     && typeof r.serverVersion === "string" && /^[78]\.[0-9]{1,3}\.[0-9]{1,3}$/.test(r.serverVersion)

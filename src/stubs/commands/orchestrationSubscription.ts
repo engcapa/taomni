@@ -138,6 +138,7 @@ export function subscriptionFixture(
   const hbase = fixture === "hbase-flag";
   const hbaseFlags = fixture === "hbase-flags";
   const setMembers = fixture === "redis-set-members";
+  const publicScores = fixture === "redis-public-scores";
   const hashFlags = fixture === "redis-hash-flags";
   const counters = fixture === "redis-counters";
   const objectPaths = fixture === "object-paths";
@@ -148,7 +149,7 @@ export function subscriptionFixture(
   const sftpRelease = remote && new URLSearchParams(window.location.search).has("publicRelease");
   const health = remote && new URLSearchParams(window.location.search).has("publicHealth");
   const sftpText = remote && !sftpRelease && new URLSearchParams(window.location.search).has("publicText");
-  const databaseReview = hbaseFlags || oracle || sqlserver || presto || trino || starrocks || clickhouse || panwei || maria || stats || foreignKey || setMembers || hashFlags || hbase || fixture === "postgres-session" || pgIndexes || mysqlIndexes || mysql || redis || counters || remote || storage;
+  const databaseReview = hbaseFlags || oracle || sqlserver || presto || trino || starrocks || clickhouse || panwei || maria || stats || foreignKey || publicScores || setMembers || hashFlags || hbase || fixture === "postgres-session" || pgIndexes || mysqlIndexes || mysql || redis || counters || remote || storage;
   const deepSeek = fixture === "deepseek-review" || fixture === "deepseek-result";
   const gemini = fixture === "gemini-review" || fixture === "gemini-result";
   const responsesReview = fixture === "responses-review";
@@ -184,7 +185,7 @@ export function subscriptionFixture(
   }
   const activeSlots = state.tasks.filter((t) => !(ptyExit && ["T-141", "T-142", "T-143"].includes(t.id))
     && !(output && t.id === "T-141")
-    && (t.state === "running" || ((approvalDelivery || navigateHeaders || discoverHeaders) && t.id === "T-142"))).length;
+    && (t.state === "running" || ((approvalDelivery || navigateHeaders || discoverHeaders || publicScores) && t.id === "T-142"))).length;
   const snapshot: OrchestrationSubscriptionSnapshot = {
     subscriptionId: `sub-browser-${Date.now()}`,
     ...(fixture === "personal-mail" || fixture === "personal-ocr" || fixture === "private-voice" || fixture === "owner-workbook" || fixture === "owner-word-table" || fixture === "wsl-list" ? { windowLabel: "main" } : {}),
@@ -332,7 +333,7 @@ export function subscriptionFixture(
       ...(databaseReview && ["T-141", "T-142"].includes(task.id) ? {
         state: "running" as const, uiKind: "work" as const,
         dispatchState: "active" as const, requestedScope: ["worktree:read",
-          hbaseFlags ? "hbase.get_flags" : oracle ? "db.oracle.describe" : sqlserver ? "db.sqlserver.describe" : presto ? "db.presto.describe" : trino ? "db.trino.describe" : starrocks ? "db.starrocks.describe" : clickhouse ? "db.clickhouse.describe" : panwei ? "db.panweidb.describe" : maria ? "db.mariadb.describe" : stats ? "db.postgres.relation_stats" : foreignKey ? "db.postgres.foreign_key" : setMembers ? "redis.check_set_members"
+          hbaseFlags ? "hbase.get_flags" : oracle ? "db.oracle.describe" : sqlserver ? "db.sqlserver.describe" : presto ? "db.presto.describe" : trino ? "db.trino.describe" : starrocks ? "db.starrocks.describe" : clickhouse ? "db.clickhouse.describe" : panwei ? "db.panweidb.describe" : maria ? "db.mariadb.describe" : stats ? "db.postgres.relation_stats" : foreignKey ? "db.postgres.foreign_key" : publicScores ? "redis.read_public_scores" : setMembers ? "redis.check_set_members"
           : hashFlags ? "redis.get_hash_flags"
           : health && task.id === "T-141" ? "tunnel.read_health"
           : sftpText && task.id === "T-142" ? "sftp.read_public_text"
@@ -352,7 +353,7 @@ export function subscriptionFixture(
         ? { dispatchState: "active" as const, requestedScope: [...(task.requestedScope ?? []), "redis.info_readonly", "viewer.read_docx", "fs.stat", "document.edit", ...(directory ? ["fs.list"] : [])] } : {}),
       ...(fixture === "frozen-run" && task.id === "T-141"
         ? { state: "failed" as const, dispatchState: "fenced" as const, failureReason: "EXIT_UNVERIFIED" } : {}),
-      slotHeld: (task.state === "running" || ((navigateHeaders || discoverHeaders || publicArchive || publicWord || sessionDirectory || stats || maria || panwei || clickhouse || starrocks || trino || presto || sqlserver || oracle || hbaseFlags || objectPaths) && task.id === "T-142"))
+      slotHeld: (task.state === "running" || ((navigateHeaders || discoverHeaders || publicArchive || publicWord || sessionDirectory || stats || maria || panwei || clickhouse || starrocks || trino || presto || sqlserver || oracle || hbaseFlags || publicScores || objectPaths) && task.id === "T-142"))
         && !((fixture === "gemini-result" || fixture === "deepseek-result") && task.id === "T-141"),
       ...(output && task.id === "T-141" ? {
         agentId: "acp-v2", requestedScope: ["worktree:read"], acpOutputPeerRef: textPeer,
@@ -465,7 +466,7 @@ export function subscriptionFixture(
         : publicBook ? { publicWorkbook: true }
         : localChat ? { localChat: true } : notes ? { publicNotes: true } : job ? { workspaceActions: projectJob
           ? ["workspace.build_project", "workspace.test_project"] : ["workspace.build", "workspace.test"] } : {}),
-      ...(databaseReview ? { objectPaths, objectFields, objectList: storage, objectSize: storage, objectVerify: storage, sshHealth: health, sshRevision: remote, sftpVerify: remote, sftpText, sftpRelease, hbaseFlag: hbase || hbaseFlags, redisHashFlags: hashFlags, redisSetMembers: setMembers, postgresMetadata: !setMembers && !hashFlags && !hbase && !redis && !counters && !remote && !storage, postgresIndexes: stats || foreignKey || pgIndexes || mysqlIndexes, postgresForeignKey: stats || foreignKey, postgresStats: stats,
+      ...(databaseReview ? { objectPaths, objectFields, objectList: storage, objectSize: storage, objectVerify: storage, sshHealth: health, sshRevision: remote, sftpVerify: remote, sftpText, sftpRelease, hbaseFlag: hbase || hbaseFlags, redisHashFlags: hashFlags, redisSetMembers: setMembers, redisPublicScores: publicScores, postgresMetadata: !publicScores && !setMembers && !hashFlags && !hbase && !redis && !counters && !remote && !storage, postgresIndexes: stats || foreignKey || pgIndexes || mysqlIndexes, postgresForeignKey: stats || foreignKey, postgresStats: stats,
         hbaseFlags, oracleMetadata: oracle, sqlserverMetadata: sqlserver, prestoMetadata: presto, trinoMetadata: trino, starrocksMetadata: starrocks, clickhouseMetadata: clickhouse, panweiMetadata: panwei, mariadbMetadata: maria || panwei || clickhouse || starrocks || trino || presto || sqlserver || oracle, mysqlMetadata: maria || mysql || mysqlIndexes, mysqlIndexes: maria || mysqlIndexes,
         redisKeys: redis || counters || hbase, redisFlag: redis || counters || hbase, redisCounters: counters || hbase } : {}),
       ...(ptyReview ? { ptyPresets: [fixture === "pty-follow" ? multiLine : ptyPreset] } : {}),

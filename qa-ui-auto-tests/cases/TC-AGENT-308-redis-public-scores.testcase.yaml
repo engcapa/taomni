@@ -1,0 +1,722 @@
+id: TC-AGENT-308
+title: Review one public Redis sorted set with explicit per-member disclosure and original Worker ownership
+description: Browser-only synthetic Redis registration and history. No credentials, real scores, network requests or Worker
+  lease. Use separate Linux hosted evidence for database access and delivery.
+modes:
+- browser
+covers:
+- F-WS-6
+fixtures:
+- reset_db
+tags:
+- p0
+- agents
+- regression
+timeout_sec: 300
+steps:
+- open: ${cfg.app.base_url}/?fleetFixture=redis-public-scores
+- wait_for: '[data-testid="welcome-panel"]'
+- click: '[data-testid="language-switcher"]'
+- click: '[data-testid="language-option-en"]'
+- click: '[data-testid="ribbon-settings"]'
+- fill:
+    selector: '[data-testid="settings-search-input"]'
+    value: vault
+- wait_for: '[data-testid="vault-init-button"]'
+- click: '[data-testid="vault-init-button"]'
+- wait_for: '[data-testid="vault-setup-dialog"]'
+- vault_first_run: qa-agent-308
+- wait_for: '[data-testid="vault-lock-button"]'
+- click: '[data-testid="nav-mode-home"]'
+- wait_for: '[data-testid="home-open-agents"]'
+- click: '[data-testid="home-open-agents"]'
+- wait_for: '[data-testid="fleet-task-item-T-141"]'
+- click: '[data-testid="fleet-task-item-T-141"]'
+- wait_for: '[data-testid="fleet-redis-scores-list"]:enabled'
+- assert_text:
+    selector: '[data-testid="fleet-redis-scores"]'
+    contains: Public Redis scores
+- assert_text:
+    selector: '[data-testid="fleet-redis-scores-history"]'
+    contains: Redis permissions do not match
+- assert_text:
+    selector: '[data-testid="fleet-redis-scores-history"]'
+    contains: Could not verify the full group
+- assert_not_visible: '[data-testid="fleet-db-session"]'
+- assert_no_runtime_errors: null
+- click: '[data-testid="fleet-redis-scores-list"]'
+- wait_for: '[data-testid="fleet-db-target"]'
+- assert_focus_on: '[data-testid="fleet-db-target"]'
+- assert_disabled: '[data-testid="fleet-redis-scores-review"]'
+- select_option:
+    selector: '[data-testid="fleet-db-target"]'
+    value: '5555555555555555555555555555555555555555555555555555555555555555'
+- assert_text:
+    selector: '[data-testid="fleet-redis-scores-identity"]'
+    contains: metrics.invalid:6379/0
+- assert_text:
+    selector: '[data-testid="fleet-redis-scores-identity"]'
+    contains: public_scores:builds
+- assert_text:
+    selector: '[data-testid="fleet-redis-scores-identity"]'
+    contains: aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+- assert_text:
+    selector: '[data-testid="fleet-redis-scores-identity"]'
+    contains: bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb
+- assert_text:
+    selector: '[data-testid="fleet-redis-scores-identity"]'
+    contains: '5555555555555555555555555555555555555555555555555555555555555555'
+- assert_text:
+    selector: '[data-testid="fleet-redis-scores-pairs"]'
+    contains: linux_fast → cedar
+- assert_text:
+    selector: '[data-testid="fleet-redis-scores-pairs"]'
+    contains: mac_stable → alder
+- assert_text:
+    selector: '[data-testid="fleet-redis-scores-pairs"]'
+    contains: win_preview → elm
+- wait_for: '[data-testid="fleet-redis-scores-review"]:enabled'
+- click: '[data-testid="fleet-db-route-direct"]'
+- click: '[data-testid="fleet-db-route-app"]'
+- click: '[data-testid="fleet-db-route-manual"]'
+- fill:
+    selector: '[data-testid="fleet-db-route-manual-url"]'
+    value: http://proxy.invalid/forbidden
+- assert_disabled: '[data-testid="fleet-redis-scores-review"]'
+- assert_text:
+    selector: '[data-testid="fleet-redis-scores"]'
+    contains: without credentials or a path
+- fill:
+    selector: '[data-testid="fleet-db-route-manual-url"]'
+    value: socks5h://proxy.invalid:1080
+- wait_for: '[data-testid="fleet-redis-scores-review"]:enabled'
+- assert_no_runtime_errors: null
+- click: '[data-testid="fleet-redis-scores-review"]'
+- wait_for: '[data-testid="fleet-redis-scores-recipient"]'
+- assert_focus_on: '[data-testid="fleet-redis-scores-dismiss"]'
+- assert_text:
+    selector: '[data-testid="fleet-redis-scores-recipient"]'
+    contains: socks5h://proxy.invalid:1080
+- assert_text:
+    selector: '[data-testid="fleet-redis-scores-recipient"]'
+    contains: Claude Code
+- assert_text:
+    selector: '[data-testid="fleet-redis-scores-recipient"]'
+    contains: T-141
+- assert_text:
+    selector: '[data-testid="fleet-redis-scores-recipient"]'
+    contains: run-billing-1
+- assert_text:
+    selector: '[data-testid="fleet-redis-scores-recipient"]'
+    contains: disp-141
+- assert_text:
+    selector: '[data-testid="fleet-redis-scores-recipient"]'
+    contains: Approve by
+- assert_not_visible: '[data-testid="fleet-db-target"]'
+- assert_not_visible: '[data-testid="fleet-db-route-manual-url"]'
+- assert_text:
+    selector: '[data-testid="fleet-redis-scores"]'
+    contains: one ZMSCORE command
+- assert_text:
+    selector: '[data-testid="fleet-redis-scores"]'
+    contains: up to 90 seconds
+- assert_disabled: '[data-testid="fleet-redis-scores-previous"]'
+- press:
+    selector: '[data-testid="fleet-redis-scores-member"]'
+    key: Space
+- assert_text:
+    selector: '[data-testid="fleet-redis-scores-progress"]'
+    contains: 1 approved
+- assert_disabled: '[data-testid="fleet-redis-scores-start"]'
+- press:
+    selector: '[data-testid="fleet-redis-scores-dismiss"]'
+    key: Escape
+- assert_focus_on: '[data-testid="fleet-redis-scores-list"]'
+- assert_text:
+    selector: '[data-testid="fleet-redis-scores-notice"]'
+    contains: No scores were requested
+- assert_not_visible: '[data-testid="fleet-redis-scores-member"]'
+- assert_no_runtime_errors: null
+- click: '[data-testid="fleet-redis-scores-list"]'
+- wait_for: '[data-testid="fleet-db-target"]'
+- select_option:
+    selector: '[data-testid="fleet-db-target"]'
+    value: '5555555555555555555555555555555555555555555555555555555555555555'
+- click: '[data-testid="fleet-db-route-direct"]'
+- click: '[data-testid="fleet-redis-scores-review"]'
+- wait_for: '[data-testid="fleet-redis-scores-recipient"]'
+- assert_text:
+    selector: '[data-testid="fleet-redis-scores-progress"]'
+    contains: 0 approved
+- click: '[data-testid="fleet-redis-scores-role"]'
+- click: '[data-testid="fleet-redis-scores-projection"]'
+- assert_disabled: '[data-testid="fleet-redis-scores-start"]'
+- click: '[data-testid="fleet-redis-scores-member"]'
+- click: '[data-testid="fleet-redis-scores-next"]'
+- assert_text:
+    selector: '[data-testid="fleet-redis-scores"]'
+    contains: mac_stable under the alias alder
+- click: '[data-testid="fleet-redis-scores-member"]'
+- click: '[data-testid="fleet-redis-scores-next"]'
+- click: '[data-testid="fleet-redis-scores-member"]'
+- assert_disabled: '[data-testid="fleet-redis-scores-next"]'
+- assert_text:
+    selector: '[data-testid="fleet-redis-scores-progress"]'
+    contains: 3 approved
+- assert_disabled: '[data-testid="fleet-redis-scores-start"]'
+- click: '[data-testid="fleet-redis-scores-role"]'
+- click: '[data-testid="fleet-redis-scores-projection"]'
+- wait_for: '[data-testid="fleet-redis-scores-start"]:enabled'
+- click: '[data-testid="fleet-redis-scores-previous"]'
+- click: '[data-testid="fleet-redis-scores-member"]'
+- assert_text:
+    selector: '[data-testid="fleet-redis-scores-progress"]'
+    contains: 2 approved
+- assert_disabled: '[data-testid="fleet-redis-scores-start"]'
+- click: '[data-testid="fleet-redis-scores-member"]'
+- click: '[data-testid="fleet-redis-scores-projection"]'
+- assert_disabled: '[data-testid="fleet-redis-scores-start"]'
+- click: '[data-testid="fleet-redis-scores-role"]'
+- wait_for: '[data-testid="fleet-redis-scores-start"]:enabled'
+- assert_no_runtime_errors: null
+- click: '[data-testid="fleet-redis-scores-start"]'
+- assert_text:
+    selector: '[data-testid="fleet-redis-scores-notice"]'
+    contains: The outcome is unknown
+- assert_focus_on: '[data-testid="fleet-redis-scores-refresh"]'
+- assert_not_visible: '[data-testid="fleet-redis-scores-identity"]'
+- assert_not_visible: '[data-testid="fleet-redis-scores-start"]'
+- assert_disabled: '[data-testid="fleet-redis-scores-list"]'
+- click: '[data-testid="fleet-redis-scores-refresh"]'
+- assert_text:
+    selector: '[data-testid="fleet-redis-scores-history"]'
+    contains: Redis may have received the read
+- assert_text:
+    selector: '[data-testid="fleet-redis-scores-history"]'
+    contains: 061f6a9a-fc0a-4095-ad1d-d32dc669c1aa
+- wait_for: '[data-testid="fleet-redis-scores-list"]:enabled'
+- assert_no_runtime_errors: null
+- click: '[data-testid="fleet-task-item-T-142"]'
+- wait_for: '[data-testid="fleet-redis-scores-cancel"]:enabled'
+- assert_text:
+    selector: '[data-testid="fleet-redis-scores-history"]'
+    contains: reading the approved scores
+- assert_text:
+    selector: '[data-testid="fleet-redis-scores-history"]'
+    contains: 5c594f33-5e21-4af0-a146-c1df33163bf9
+- assert_text:
+    selector: '[data-testid="fleet-redis-scores-cancel"]'
+    contains: Cancel read
+- assert_disabled: '[data-testid="fleet-redis-scores-list"]'
+- click: '[data-testid="fleet-redis-scores-cancel"]'
+- assert_text:
+    selector: '[data-testid="fleet-redis-scores-history"]'
+    contains: Redis may have received the read
+- assert_not_visible: '[data-testid="fleet-redis-scores-cancel"]'
+- assert_no_runtime_errors: null
+- click: '[data-testid="agents-dispatch-open"]'
+- wait_for: '[data-testid="fleet-new-run-modal"]'
+- fill:
+    selector: '[data-testid="fleet-new-run-project"]'
+    value: repo
+- fill:
+    selector: '[data-testid="fleet-new-run-objective"]'
+    value: Review public build scores
+- click: '[data-testid="fleet-request-redis-public-scores"]'
+- assert_disabled: '[data-testid="fleet-request-redis-version"]'
+- assert_disabled: '[data-testid="fleet-new-run-scope"]'
+- assert_text:
+    selector: '[data-testid="fleet-plan-scope"]'
+    contains: redis.read_public_scores
+- click: '[data-testid="fleet-new-run-submit"]'
+- wait_for: '[data-testid="fleet-approve-redis-public-scores"]'
+- assert_not_visible: '[data-testid="fleet-approve-redis-set-members"]'
+- assert_disabled: '[data-testid="fleet-plan-approve"]'
+- click: '[data-testid="fleet-approve-redis-public-scores"]'
+- assert_enabled: '[data-testid="fleet-plan-approve"]'
+- click: '[data-testid="fleet-approve-redis-public-scores"]'
+- assert_disabled: '[data-testid="fleet-plan-approve"]'
+- click: '[data-testid="fleet-plan-cancel"]'
+- assert_not_visible: '[data-testid="fleet-approve-redis-public-scores"]'
+- assert_no_runtime_errors: null
+ui_standard:
+- UI-A11Y-01
+- UI-A11Y-02
+- UI-BTN-01
+- UI-BTN-03
+- UI-BTN-04
+- UI-BTN-06
+- UI-CHK-01
+- UI-CHK-02
+- UI-CHK-03
+- UI-CHK-04
+- UI-CHK-05
+- UI-CTL-01
+- UI-DLG-04
+- UI-DLG-06
+- UI-FOC-02
+- UI-FRM-01
+- UI-FRM-02
+- UI-FRM-03
+- UI-I18N-01
+- UI-INP-01
+- UI-INP-02
+- UI-INP-05
+- UI-INP-06
+- UI-INP-07
+- UI-INP-09
+- UI-KEY-01
+- UI-PAT-06
+- UI-SEL-01
+verification:
+  review: reviewed
+  requirements:
+  - id: R1
+    requirement: Initialize a fresh Vault through Settings before the original main window obtains its Redis score subscription.
+    ui_standard:
+    - UI-I18N-01
+    - UI-DLG-06
+    - UI-FOC-02
+    - UI-INP-01
+    - UI-BTN-01
+    - UI-A11Y-01
+    - UI-A11Y-02
+    actions:
+    - 1
+    - 3
+    - 4
+    - 5
+    - 6
+    - 8
+    - 10
+    - 12
+    - 14
+    - 16
+    checkpoints:
+    - step: 2
+      expectation: The disposable browser profile starts at Home.
+    - step: 7
+      expectation: The explicit empty Vault action is offered.
+    - step: 9
+      expectation: A setup prompt owns the Vault step.
+    - step: 11
+      expectation: The Vault is initialized and unlocked.
+    - step: 13
+      expectation: The original Home view is available.
+    - step: 15
+      expectation: A fixture task is available in the original subscription.
+    - step: 17
+      expectation: The selected running task has the dedicated score permission.
+    - step: 18
+      expectation: The separate score workflow is visible.
+    - step: 19
+      expectation: A permission mismatch has its own outcome.
+    - step: 20
+      expectation: An invalid response does not release a partial result.
+    - step: 21
+      expectation: No generic read panel is offered for these scores.
+    - step: 22
+      expectation: No unhandled renderer errors occurred.
+    results:
+    - 2
+    - 7
+    - 9
+    - 11
+    - 13
+    - 15
+    - 17
+    - 18
+    - 19
+    - 20
+    - 21
+    - 22
+  - id: R2
+    requirement: Check the key, identities, all source-to-alias pairs and custom route before requesting a review.
+    ui_standard:
+    - UI-BTN-01
+    - UI-BTN-03
+    - UI-BTN-04
+    - UI-BTN-06
+    - UI-CTL-01
+    - UI-FOC-02
+    - UI-I18N-01
+    - UI-KEY-01
+    - UI-A11Y-01
+    - UI-A11Y-02
+    - UI-SEL-01
+    - UI-INP-06
+    - UI-CHK-04
+    - UI-INP-01
+    - UI-INP-02
+    - UI-INP-05
+    - UI-INP-07
+    - UI-INP-09
+    - UI-FRM-01
+    - UI-FRM-02
+    - UI-FRM-03
+    actions:
+    - 23
+    - 27
+    - 37
+    - 38
+    - 39
+    - 40
+    - 43
+    checkpoints:
+    - step: 24
+      expectation: Only the registered Redis selection is available.
+    - step: 25
+      expectation: The registered target picker has focus.
+    - step: 26
+      expectation: The owner must select a registration.
+    - step: 28
+      expectation: The exact account, key, instance and trust evidence are visible.
+    - step: 29
+      expectation: The exact account, key, instance and trust evidence are visible.
+    - step: 30
+      expectation: The exact account, key, instance and trust evidence are visible.
+    - step: 31
+      expectation: The exact account, key, instance and trust evidence are visible.
+    - step: 32
+      expectation: The exact account, key, instance and trust evidence are visible.
+    - step: 33
+      expectation: Every registered member and delivery alias is visible before approval.
+    - step: 34
+      expectation: Every registered member and delivery alias is visible before approval.
+    - step: 35
+      expectation: Every registered member and delivery alias is visible before approval.
+    - step: 36
+      expectation: An explicit selection permits review only.
+    - step: 41
+      expectation: An unapproved route cannot proceed.
+    - step: 42
+      expectation: Route correction is actionable.
+    - step: 44
+      expectation: A valid custom endpoint restores review.
+    - step: 45
+      expectation: No unhandled renderer errors occurred.
+    results:
+    - 24
+    - 25
+    - 26
+    - 28
+    - 29
+    - 30
+    - 31
+    - 32
+    - 33
+    - 34
+    - 35
+    - 36
+    - 41
+    - 42
+    - 44
+    - 45
+  - id: R3
+    requirement: Use keyboard navigation to verify the original destination and dismiss an unfinished choice.
+    ui_standard:
+    - UI-KEY-01
+    - UI-FOC-02
+    - UI-CHK-01
+    - UI-CHK-02
+    - UI-CHK-03
+    - UI-CHK-04
+    - UI-CHK-05
+    - UI-BTN-06
+    - UI-CTL-01
+    actions:
+    - 46
+    - 60
+    - 63
+    checkpoints:
+    - step: 47
+      expectation: The separate decision identifies the receiving worker.
+    - step: 48
+      expectation: Keyboard focus is on the dismiss action.
+    - step: 49
+      expectation: The original connection, receiver, run, task and deadline are pinned.
+    - step: 50
+      expectation: The original connection, receiver, run, task and deadline are pinned.
+    - step: 51
+      expectation: The original connection, receiver, run, task and deadline are pinned.
+    - step: 52
+      expectation: The original connection, receiver, run, task and deadline are pinned.
+    - step: 53
+      expectation: The original connection, receiver, run, task and deadline are pinned.
+    - step: 54
+      expectation: The original connection, receiver, run, task and deadline are pinned.
+    - step: 55
+      expectation: The target cannot change under the approval.
+    - step: 56
+      expectation: The route cannot be edited under the approval.
+    - step: 57
+      expectation: The authority is limited to a single bounded server read.
+    - step: 58
+      expectation: The collection deadline and public disclosure are explicit.
+    - step: 59
+      expectation: The first member cannot wrap.
+    - step: 61
+      expectation: Only the first member is approved.
+    - step: 62
+      expectation: One check does not authorize the entire batch.
+    - step: 64
+      expectation: Keyboard focus is on the list action.
+    - step: 65
+      expectation: Escape discards the decision with no read.
+    - step: 66
+      expectation: The member surface is absent.
+    - step: 67
+      expectation: No unhandled renderer errors occurred.
+    results:
+    - 47
+    - 48
+    - 49
+    - 50
+    - 51
+    - 52
+    - 53
+    - 54
+    - 55
+    - 56
+    - 57
+    - 58
+    - 59
+    - 61
+    - 62
+    - 64
+    - 65
+    - 66
+    - 67
+  - id: R4
+    requirement: Reopen the task, revisit a member, revoke a check and require both final confirmations on the complete new
+      batch.
+    ui_standard:
+    - UI-FRM-01
+    - UI-CHK-01
+    - UI-CHK-02
+    - UI-CHK-03
+    - UI-CHK-04
+    - UI-CHK-05
+    - UI-BTN-03
+    - UI-BTN-04
+    - UI-FOC-02
+    - UI-KEY-01
+    actions:
+    - 68
+    - 70
+    - 71
+    - 72
+    - 75
+    - 76
+    - 78
+    - 79
+    - 81
+    - 82
+    - 83
+    - 87
+    - 88
+    - 90
+    - 91
+    - 94
+    - 95
+    - 97
+    checkpoints:
+    - step: 69
+      expectation: The selection is empty after dismissal.
+    - step: 73
+      expectation: Only the new selection can be confirmed.
+    - step: 74
+      expectation: No past member choice is inherited.
+    - step: 77
+      expectation: Two broad confirmations do not authorize any member by themselves.
+    - step: 80
+      expectation: The second checkbox has its own accessible label.
+    - step: 84
+      expectation: The last member cannot wrap.
+    - step: 85
+      expectation: The original complete group is selected.
+    - step: 86
+      expectation: Changing the member selection resets both final confirmations.
+    - step: 89
+      expectation: Each member and both decisions are recorded.
+    - step: 92
+      expectation: A selected member can still be withdrawn before dispatch.
+    - step: 93
+      expectation: A reduced set cannot be read.
+    - step: 96
+      expectation: The dedicated account confirmation is still required.
+    - step: 98
+      expectation: The full group and both fresh confirmations allow one submission.
+    - step: 99
+      expectation: No unhandled renderer errors occurred.
+    results:
+    - 69
+    - 73
+    - 74
+    - 77
+    - 80
+    - 84
+    - 85
+    - 86
+    - 89
+    - 92
+    - 93
+    - 96
+    - 98
+    - 99
+  - id: R5
+    requirement: Reconcile the missing start reply without automatically repeating the operation.
+    ui_standard:
+    - UI-BTN-01
+    - UI-BTN-03
+    - UI-BTN-06
+    - UI-FOC-02
+    - UI-KEY-01
+    - UI-A11Y-01
+    actions:
+    - 100
+    - 106
+    checkpoints:
+    - step: 101
+      expectation: The missing receipt never claims a read or delivery.
+    - step: 102
+      expectation: Keyboard focus is on the refresh action.
+    - step: 103
+      expectation: The identity surface is absent.
+    - step: 104
+      expectation: The start surface is absent.
+    - step: 105
+      expectation: New reviews wait for authoritative local history.
+    - step: 107
+      expectation: History identifies the unresolved server effect.
+    - step: 108
+      expectation: Only the original operation appears.
+    - step: 109
+      expectation: A successful manual history refresh permits a new selection.
+    - step: 110
+      expectation: No unhandled renderer errors occurred.
+    results:
+    - 101
+    - 102
+    - 103
+    - 104
+    - 105
+    - 107
+    - 108
+    - 109
+    - 110
+  - id: R6
+    requirement: Stop an in-flight read without overstating cancellation.
+    ui_standard:
+    - UI-BTN-01
+    - UI-BTN-03
+    - UI-BTN-04
+    - UI-BTN-06
+    - UI-KEY-01
+    - UI-FOC-02
+    - UI-A11Y-02
+    actions:
+    - 111
+    - 117
+    checkpoints:
+    - step: 112
+      expectation: Only the live operation can be stopped.
+    - step: 113
+      expectation: The original read is still active.
+    - step: 114
+      expectation: The cancellation identifies exactly one operation.
+    - step: 115
+      expectation: The action matches the operation state.
+    - step: 116
+      expectation: No second read can replace a pending result.
+    - step: 118
+      expectation: Final state distinguishes confirmed revocation from unknown server effects.
+    - step: 119
+      expectation: The cancel surface is absent.
+    - step: 120
+      expectation: No unhandled renderer errors occurred.
+    results:
+    - 112
+    - 113
+    - 114
+    - 115
+    - 116
+    - 118
+    - 119
+    - 120
+  - id: R7
+    requirement: Plan the new score action independently and withdraw plan approval before dispatch.
+    ui_standard:
+    - UI-DLG-04
+    - UI-DLG-06
+    - UI-CHK-01
+    - UI-CHK-02
+    - UI-CHK-03
+    - UI-CHK-04
+    - UI-CHK-05
+    - UI-PAT-06
+    - UI-FRM-01
+    - UI-KEY-01
+    - UI-INP-01
+    - UI-INP-06
+    actions:
+    - 121
+    - 123
+    - 124
+    - 125
+    - 129
+    - 133
+    - 135
+    - 137
+    checkpoints:
+    - step: 122
+      expectation: The original planning dialog owns the request.
+    - step: 126
+      expectation: The score plan cannot combine another privilege.
+    - step: 127
+      expectation: The score plan cannot combine another privilege.
+    - step: 128
+      expectation: The plan lists the exact requested action.
+    - step: 130
+      expectation: The score plan has independent approval.
+    - step: 131
+      expectation: Old membership approval cannot authorize scores.
+    - step: 132
+      expectation: Plan approval starts unchecked.
+    - step: 134
+      expectation: A checked plan may be approved separately.
+    - step: 136
+      expectation: The plan can still be withdrawn.
+    - step: 138
+      expectation: Cancellation leaves no reusable approval.
+    - step: 139
+      expectation: No unhandled renderer errors occurred.
+    results:
+    - 122
+    - 126
+    - 127
+    - 128
+    - 130
+    - 131
+    - 132
+    - 134
+    - 136
+    - 138
+    - 139
+  visual:
+  - check: Check the selected account, long CA digest, ordered pairs and all busy, denied and result states
+    method: manual
+    reason: Review English and Chinese on narrow and wide layouts at both font-size endpoints in light and dark themes. Verify
+      wrapping, focus indicators, disabled and busy states and no reliance on color.
+  native:
+  - check: Confirm real one-command Redis access, original identity, delivery and withdrawal
+    method: external
+    reason: Use isolated Linux QA, matching CLI and disposable loopback TLS Redis 7. Verify command counts and data immutability,
+      role mismatch, no additional member read, partial, fraction, overflow and one original Worker claim. Withdraw or lock
+      before collection. Verify subscription loss, Vault epoch, expiry, restart, cancellation uncertainty and no redisclosure.
+      Deny the scope on macOS and Windows.
+  - check: Confirm OS focus, keyboard delivery, IME and window ownership
+    method: external
+    reason: Verify native Space, Tab, Shift+Tab, Escape during and after composition, no duplicate submission or terminal
+      signal interception and return to the original main window. Include macOS menus, window controls and both architectures
+      in the unavailable-platform check.

@@ -88,6 +88,7 @@ fn project_worker_availability(settings: &mut Value, private_main: bool) {
         ("hbaseFlag", workers::HBASE_GET),
         ("redisKeys", workers::REDIS_KEYS),
         ("redisSetMembers", workers::REDIS_SET_MEMBERS),
+        ("redisPublicScores", workers::REDIS_PUBLIC_SCORES),
         ("redisHashFlags", workers::REDIS_HASH_FLAGS),
         ("redisCounters", workers::REDIS_COUNTERS),
         ("redisFlag", workers::REDIS_GET),

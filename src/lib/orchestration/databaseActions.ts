@@ -22,6 +22,7 @@ export const redisFlagAction = "redis.get";
 export const redisCountersAction = "redis.get_counters";
 export const redisHashAction = "redis.get_hash_flags";
 export const redisSetAction = "redis.check_set_members";
+export const redisScoresAction = "redis.read_public_scores";
 export const healthAction = "tunnel.read_health";
 export const sshRevisionAction = "terminal.run";
 export const sftpTextAction = "sftp.read_public_text";
@@ -145,6 +146,10 @@ export const databaseOptions = {
     setting: "redisSetMembers", capability: "redis.setMembers", id: "redis-set-members",
     plan: "orchestration.redisSetPlan", approve: "orchestration.redisSetApprove", title: "orchestration.redisSetTitle",
   },
+  [redisScoresAction]: {
+    setting: "redisPublicScores", capability: "redis.publicScores", id: "redis-public-scores",
+    plan: "orchestration.redisScoresPlan", approve: "orchestration.redisScoresApprove", title: "orchestration.redisScoresTitle",
+  },
   [redisHashAction]: {
     setting: "redisHashFlags", capability: "redis.hashFlags", id: "redis-hash-flags",
     plan: "orchestration.redisHashPlan", approve: "orchestration.redisHashApprove", title: "orchestration.redisHashTitle",
@@ -162,7 +167,7 @@ export type DatabaseAction = keyof typeof databaseOptions;
 export const databaseActions = Object.keys(databaseOptions) as DatabaseAction[];
 export const objectAction = (v: DatabaseAction | undefined) => v === objectListAction || v === objectSizeAction || v === objectVerifyAction || v === objectFieldsAction || v === objectPathsAction;
 export const remoteAction = (v: DatabaseAction | undefined) => v === healthAction || v === sshRevisionAction || v === sftpVerifyAction || v === sftpReleaseAction || v === sftpTextAction;
-export const redisAction = (v: DatabaseAction | undefined) => v === redisKeysAction || v === redisFlagAction || v === redisCountersAction || v === redisHashAction || v === redisSetAction;
+export const redisAction = (v: DatabaseAction | undefined) => v === redisKeysAction || v === redisFlagAction || v === redisCountersAction || v === redisHashAction || v === redisSetAction || v === redisScoresAction;
 
 export function selectedDatabase(scope?: string[]): DatabaseAction | undefined {
   return scope?.find((s): s is DatabaseAction => Object.hasOwn(databaseOptions, s));
@@ -200,6 +205,7 @@ export function databaseCapabilities(capabilities: string[], window: string | un
   redisCounters?: boolean;
   redisHashFlags?: boolean;
   redisSetMembers?: boolean;
+  redisPublicScores?: boolean;
 }) {
   const options = Object.values(databaseOptions);
   return [

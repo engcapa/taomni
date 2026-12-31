@@ -616,6 +616,10 @@ mod redis_hash_flows;
 #[path = "redis_set_flows.rs"]
 mod redis_set_flows;
 
+#[cfg(target_os = "linux")]
+#[path = "redis_score_flows.rs"]
+mod redis_score_flows;
+
 #[path = "hbase_flows.rs"]
 mod hbase_flows;
 

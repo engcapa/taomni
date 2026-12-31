@@ -72,6 +72,9 @@ pub(super) async fn check(channel: &mut Connection, review: &Review) -> Result<(
     };
     identity(&info, pin)?;
     drop(info);
+    if pin.projection == RedisProjection::PublicScores {
+        return super::scores::check(channel, review).await;
+    }
     if pin.projection == RedisProjection::SetMembers {
         return super::set_members::check(channel, review).await;
     }
@@ -89,7 +92,7 @@ pub(super) async fn check(channel: &mut Connection, review: &Review) -> Result<(
     for key in &pin.keys {
         super::live(review)?;
         let permission = match pin.projection {
-            RedisProjection::SetMembers => return Err(Failed),
+            RedisProjection::SetMembers | RedisProjection::PublicScores => return Err(Failed),
             RedisProjection::HashFlags => vec!["WATCH", key.as_str()],
             RedisProjection::Keys => vec!["EXISTS", key.as_str()],
             RedisProjection::Counters => super::counters::command(key).to_vec(),

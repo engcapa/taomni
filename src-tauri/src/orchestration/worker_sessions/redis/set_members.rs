@@ -32,7 +32,7 @@ pub(in super::super) fn public_set<'de, D: Deserializer<'de>>(
     SetSpec::deserialize(de).map(Some)
 }
 
-fn label(name: &str) -> bool {
+pub(super) fn label(name: &str) -> bool {
     super::hash_flags::label(name)
         && !name.split('_').any(|s| {
             matches!(

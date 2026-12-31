@@ -2,7 +2,7 @@ import { deepSeekAgent, safeDeepSeekText } from "./deepSeekReview";
 import { geminiAgent, safeGeminiText } from "./geminiReview";
 import { canPlanLocal, debugStep, chat, includeGraph, selectedDirectory, publicArchive, publicWordTable, workbookDifferences, publicCells, publicProfile, publicProfiles, publicDirectory, documentOutline, followChapter, canPlanNotes, type NoteAction } from "./localPlan";
 import { canPlanJob, type WorkspaceAction } from "./workspaceJob";
-import { canPlanDatabase, objectAction, remoteAction, databaseAction, pgStatsAction, pgForeignKeyAction, pgIndexesAction, mariaAction, panweiAction, clickhouseAction, starrocksAction, trinoAction, prestoAction, sqlserverAction, oracleAction, mysqlAction, mysqlIndexesAction, redisKeysAction, redisFlagAction, redisCountersAction, redisHashAction, redisSetAction, hbaseAction, hbaseFlagsAction } from "./databaseSession";
+import { canPlanDatabase, objectAction, remoteAction, databaseAction, pgStatsAction, pgForeignKeyAction, pgIndexesAction, mariaAction, panweiAction, clickhouseAction, starrocksAction, trinoAction, prestoAction, sqlserverAction, oracleAction, mysqlAction, mysqlIndexesAction, redisKeysAction, redisFlagAction, redisCountersAction, redisHashAction, redisSetAction, redisScoresAction, hbaseAction, hbaseFlagsAction } from "./databaseSession";
 import { canDelegate, validDelegateBudget, type DelegateBudget } from "./delegatePlan";
 import { canPlanPeer, workspaceAvailable, type AcpPeer } from "./acpPeer";
 import { canReviewModel } from "./modelReview";
@@ -37,7 +37,7 @@ export interface RunPlan {
   requestOracle?: boolean;
   requestHbaseFlag?: boolean;
   requestHbaseFlags?: boolean;
-  redisProjection?: "keys" | "boolean" | "counters" | "hashFlags" | "setMembers";
+  redisProjection?: "keys" | "boolean" | "counters" | "hashFlags" | "setMembers" | "publicScores";
   requestRedisVersion?: boolean;
   requestSqliteDescription?: boolean;
   requestDocxRead?: boolean;
@@ -122,7 +122,7 @@ export function planScope(input: RunPlan, context: Context): string[] | null {
   }
   if (database) {
     if (input.indexAction !== undefined && input.indexAction !== pgIndexesAction && input.indexAction !== mysqlIndexesAction) return null;
-    if (input.redisProjection !== undefined && !["keys", "boolean", "counters", "hashFlags", "setMembers"].includes(input.redisProjection)) return null;
+    if (input.redisProjection !== undefined && !["keys", "boolean", "counters", "hashFlags", "setMembers", "publicScores"].includes(input.redisProjection)) return null;
     if (input.requestHbaseFlag !== undefined && input.requestHbaseFlag !== true) return null;
     if (input.requestPostgresForeignKey !== undefined && input.requestPostgresForeignKey !== true) return null;
     if (input.requestPostgresStats !== undefined && input.requestPostgresStats !== true) return null;
@@ -148,6 +148,7 @@ export function planScope(input: RunPlan, context: Context): string[] | null {
       : input.requestPostgresForeignKey ? pgForeignKeyAction : input.requestHbaseFlag ? hbaseAction : input.redisProjection === "keys" ? redisKeysAction : input.redisProjection === "boolean"
       ? redisFlagAction : input.redisProjection === "counters" ? redisCountersAction
       : input.redisProjection === "setMembers" ? redisSetAction
+      : input.redisProjection === "publicScores" ? redisScoresAction
       : input.redisProjection === "hashFlags" ? redisHashAction : input.indexAction ?? (input.requestMysql ? mysqlAction : databaseAction);
     if ([input.requestMysql, input.requestMariadb, input.requestPanwei, input.requestClickhouse, input.requestStarrocks, input.requestTrino, input.requestPresto, input.requestSqlserver, input.requestOracle, input.requestPostgres, input.requestPostgresStats, input.requestPostgresForeignKey, input.requestHbaseFlag, input.requestHbaseFlags, input.redisProjection, input.indexAction].filter(Boolean).length !== 1) return null;
     if (!main || input.continuationOf || ptyPeerRef !== undefined || input.delegateBudget || allowWrite

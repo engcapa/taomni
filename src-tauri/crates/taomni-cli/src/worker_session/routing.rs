@@ -49,6 +49,7 @@ pub(crate) fn supports(command: &str) -> bool {
             | "redis-counters"
             | "redis-hash-flags"
             | "redis-set-members"
+            | "redis-public-scores"
             | "hbase-flag"
             | "build-result"
             | "test-result"

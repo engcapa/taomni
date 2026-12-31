@@ -10,6 +10,29 @@ pub(super) fn subscriber<'de, D: Deserializer<'de>>(
     String::deserialize(input).map(Some)
 }
 
+// Exactly the bound field of this scope may identify the subscriber.
+// Matching textual values in two different fields are not interchangeable.
+pub(super) fn original(
+    requested: Scope,
+    fields: impl IntoIterator<Item = (Scope, Option<String>)>,
+) -> Result<Option<String>> {
+    let mut matched = None;
+    for (scope, id) in fields {
+        if (requested == scope) != id.is_some() {
+            return Err(denied());
+        }
+        if let Some(id) = id
+            && matched.replace(id).is_some()
+        {
+            return Err(denied());
+        }
+    }
+    if requested.bound_selection() != matched.is_some() {
+        return Err(denied());
+    }
+    Ok(matched)
+}
+
 pub(super) struct Grant {
     subscriber: String,
     scope: Scope,
@@ -74,11 +97,13 @@ impl Grant {
     }
 
     pub(super) fn verify(&self, owner: &OrchestrationService) -> Result<()> {
-        // Grouped HBase and versioned object reads require the same subscription
+        // Grouped HBase, public Redis scores and versioned object reads require the same subscription
         // through delivery and cancellation. Existing metadata operations
         // retain their reviewed lease across ordinary catalog refreshes.
-        if matches!(self.scope, Scope::HbaseFlags | Scope::ObjectPaths)
-            || self.operation.get().is_none()
+        if matches!(
+            self.scope,
+            Scope::HbaseFlags | Scope::ObjectPaths | Scope::RedisPublicScores
+        ) || self.operation.get().is_none()
         {
             owner.with_owner_subscription(&self.subscriber, || Ok(()))?;
         }

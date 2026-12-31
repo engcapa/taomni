@@ -12,6 +12,7 @@ import tempfile
 import time
 
 from hosted_tls import issue_certificate
+import redis_scores
 
 
 def run_fixture(root, env):
@@ -29,6 +30,7 @@ def run_fixture(root, env):
     hash_setup = secrets.token_hex(32)
     set_setup = secrets.token_hex(32)
     sets = {name: secrets.token_hex(32) for name in ("set_reader", "broad_set_reader", "sibling_set_reader")}
+    scores = redis_scores.credentials()
     config = root / "test.conf"
     config.write_text(f"""
 bind 127.0.0.1
@@ -44,6 +46,7 @@ daemonize no
 save ""
 appendonly no
 user default off resetkeys -@all
+{redis_scores.roles(scores)}
 user fixture on >{setup} resetkeys ~qa_flags:* ~qa_counts:* -@all +set +info +ping +get
 user hash_reader on >{hash_reader} resetkeys %R~public_flags:checkout -@all +acl|whoami +acl|dryrun +info +watch +multi +exec +hstrlen +hget
 user broad_hash_reader on >{broad_reader} resetkeys %R~public_flags:checkout -@all +acl|whoami +acl|dryrun +info +watch +multi +exec +hstrlen +hget +hgetall
@@ -56,7 +59,7 @@ user counter_reader on >{counter_reader} resetkeys %R~qa_counts:debt %R~qa_count
 user flag_reader on >{reader} resetkeys %R~qa_flags:review %R~qa_flags:unused -@all +acl|whoami +acl|dryrun +info +exists +getrange
 """)
 
-    def cli(*args, private=False, counters=False, hashing=None, set_role=None):
+    def cli(*args, private=False, counters=False, hashing=None, set_role=None, score_role=None):
         name, value = ("flag_reader", reader) if private else ("fixture", setup)
         if counters:
             name, value = "counter_reader", counter_reader
@@ -68,6 +71,8 @@ user flag_reader on >{reader} resetkeys %R~qa_flags:review %R~qa_flags:unused -@
             name, value = "set_setup", set_setup
         elif set_role == "reader":
             name, value = "set_reader", sets["set_reader"]
+        if score_role in scores:
+            name, value = score_role, scores[score_role]
         result = subprocess.run(
             ["redis-cli", "-h", "127.0.0.1", "-p", port, "--tls", "--cacert", root / "ca.crt",
              "--user", name, "--raw", *args],
@@ -139,6 +144,7 @@ user flag_reader on >{reader} resetkeys %R~qa_flags:review %R~qa_flags:unused -@
                 raise RuntimeError("a counter changed during the reviewed read")
         check_hashes(root, env, cli, base, pin, hash_reader, broad_reader)
         check_sets(root, env, cli, base, pin, sets)
+        redis_scores.check_scores(root, env, cli, base, pin, scores, command_stats)
         if cli("GET", "qa_flags:review") != "false":
             raise RuntimeError("the Redis fixture changed during read-only operations")
     finally:

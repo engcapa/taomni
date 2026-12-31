@@ -12,6 +12,7 @@ import { statsFixture } from "./orchestrationPgStats";
 import { foreignKeyFixture } from "./orchestrationForeignKey";
 import { healthFixture } from "./orchestrationHealth";
 import { redisSetFixture } from "./orchestrationRedisSet";
+import { redisScoresFixture } from "./orchestrationRedisScores";
 import { redisHashFixture } from "./orchestrationRedisHash";
 
 // Renderer-only example. Never open a socket or return a successful read.
@@ -76,6 +77,7 @@ export function databaseFixture(args: Record<string, unknown>, generation: strin
   if (fixture === "postgres-stats") return statsFixture(args, generation, lifecycle);
   if (fixture === "postgres-foreign-key") return foreignKeyFixture(args, generation, lifecycle);
   if (fixture === "redis-set-members") return redisSetFixture(args, generation, lifecycle);
+  if (fixture === "redis-public-scores") return redisScoresFixture(args, generation, lifecycle);
   if (fixture === "redis-hash-flags") return redisHashFixture(args, generation, lifecycle);
   const redis = fixture === "redis-session";
   const hbase = fixture === "hbase-flag";

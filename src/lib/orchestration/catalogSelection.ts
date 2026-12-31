@@ -4,6 +4,7 @@ import { fields, operationApi, time, uuid } from "./workerOperation";
 import {
   readDatabaseCatalog, readDatabaseHistory, validDatabaseRoute,
   type DatabaseBinding, type DatabaseRoute, type DatabaseTarget, type MariaTarget, type PanweiTarget, type ClickhouseTarget, type StarrocksTarget, type TrinoTarget,
+  type PublicScoresTarget, type redisScoresAction,
   type PrestoTarget, type SqlserverTarget, type OracleTarget, type HbaseFlagsTarget, type PgStatsTarget,
   type mariaAction, type panweiAction, type clickhouseAction, type starrocksAction, type trinoAction, type prestoAction, type sqlserverAction, type oracleAction, type hbaseFlagsAction, type pgStatsAction,
 } from "./databaseSession";
@@ -24,20 +25,20 @@ export interface SelectionTicket {
   readonly needsFlagsReader?: true;
 }
 
-type Owner = "mariadbOwner" | "panweiOwner" | "clickhouseOwner" | "starrocksOwner" | "trinoOwner" | "prestoOwner" | "sqlserverOwner" | "oracleOwner" | "flagsOwner" | "statsOwner";
-type Reference = "mariadbTarget" | "panweiTarget" | "clickhouseTarget" | "starrocksTarget" | "trinoTarget" | "prestoTarget" | "sqlserverTarget" | "oracleTarget" | "flagsTarget" | "statsTarget";
-type Evidence = "acknowledgeMariadb" | "acknowledgePanwei" | "acknowledgeClickhouse" | "acknowledgeStarrocks" | "acknowledgeTrino" | "acknowledgePresto" | "acknowledgeSqlserver" | "acknowledgeOracle" | "acknowledgeFlags" | "acknowledgeRelationStats";
-type CatalogTarget = MariaTarget | PanweiTarget | ClickhouseTarget | StarrocksTarget | TrinoTarget | PrestoTarget | SqlserverTarget | OracleTarget | HbaseFlagsTarget | PgStatsTarget;
+type Owner = "scoreOwner" | "mariadbOwner" | "panweiOwner" | "clickhouseOwner" | "starrocksOwner" | "trinoOwner" | "prestoOwner" | "sqlserverOwner" | "oracleOwner" | "flagsOwner" | "statsOwner";
+type Reference = "publicScoresTarget" | "mariadbTarget" | "panweiTarget" | "clickhouseTarget" | "starrocksTarget" | "trinoTarget" | "prestoTarget" | "sqlserverTarget" | "oracleTarget" | "flagsTarget" | "statsTarget";
+type Evidence = "acknowledgePublicScores" | "acknowledgeMariadb" | "acknowledgePanwei" | "acknowledgeClickhouse" | "acknowledgeStarrocks" | "acknowledgeTrino" | "acknowledgePresto" | "acknowledgeSqlserver" | "acknowledgeOracle" | "acknowledgeFlags" | "acknowledgeRelationStats";
+type CatalogTarget = PublicScoresTarget | MariaTarget | PanweiTarget | ClickhouseTarget | StarrocksTarget | TrinoTarget | PrestoTarget | SqlserverTarget | OracleTarget | HbaseFlagsTarget | PgStatsTarget;
 
 // Narrow the actual target union before recording relational fields.
-// HBase binds its complete ordered assignment in the reader policy.
+// HBase and Redis scores bind the complete ordered assignment in their own policies.
 function relationPins(target: CatalogTarget) {
-  if (target.engine === "hbase") return [];
+  if (target.engine === "hbase" || target.engine === "redis") return [];
   return [target.serverMajor, target.database, target.schema, target.table, target.columns];
 }
 
 interface Contract<T extends CatalogTarget, Consent> {
-  action: typeof mariaAction | typeof panweiAction | typeof clickhouseAction | typeof starrocksAction | typeof trinoAction | typeof prestoAction | typeof sqlserverAction | typeof oracleAction | typeof hbaseFlagsAction | typeof pgStatsAction;
+  action: typeof redisScoresAction | typeof mariaAction | typeof panweiAction | typeof clickhouseAction | typeof starrocksAction | typeof trinoAction | typeof prestoAction | typeof sqlserverAction | typeof oracleAction | typeof hbaseFlagsAction | typeof pgStatsAction;
   subscriber: Owner;
   reference: Reference;
   evidence: Evidence;

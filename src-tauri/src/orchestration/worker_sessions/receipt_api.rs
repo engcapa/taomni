@@ -113,6 +113,8 @@ enum Command {
         #[serde(default, deserialize_with = "selection_approval::subscriber")]
         set_owner: Option<String>,
         #[serde(default, deserialize_with = "selection_approval::subscriber")]
+        score_owner: Option<String>,
+        #[serde(default, deserialize_with = "selection_approval::subscriber")]
         foreign_key_owner: Option<String>,
         #[serde(default, deserialize_with = "selection_approval::subscriber")]
         stats_owner: Option<String>,
@@ -155,6 +157,8 @@ enum Command {
         acknowledge_public_hash: Option<redis::hash_approval::Consent>,
         #[serde(default, deserialize_with = "redis::set_approval::consent")]
         acknowledge_public_set: Option<redis::set_approval::Consent>,
+        #[serde(default, deserialize_with = "redis::scores::consent")]
+        acknowledge_public_scores: Option<redis::scores::Consent>,
         #[serde(default, deserialize_with = "foreign_key::consent")]
         acknowledge_foreign_key: Option<foreign_key::Consent>,
         #[serde(default, deserialize_with = "relation_stats::consent")]
@@ -441,6 +445,7 @@ impl Request {
                 route,
                 hash_owner,
                 set_owner,
+                score_owner,
                 foreign_key_owner,
                 stats_owner,
                 mariadb_owner,
@@ -459,47 +464,33 @@ impl Request {
                 }
                 let access = access()?;
                 let source = Source::capture_for(owner, &target_ref, endpoint)?;
-                if source.target.scope() != access.scope
-                    || access.scope == Scope::TunnelHealth
-                    || (access.scope == Scope::RedisHashFlags) != hash_owner.is_some()
-                    || (access.scope == Scope::RedisSetMembers) != set_owner.is_some()
-                    || (access.scope == Scope::PostgresForeignKey) != foreign_key_owner.is_some()
-                    || (access.scope == Scope::PostgresStats) != stats_owner.is_some()
-                    || (access.scope == Scope::MariaColumns) != mariadb_owner.is_some()
-                    || (access.scope == Scope::PanweiColumns) != panwei_owner.is_some()
-                    || (access.scope == Scope::ClickhouseColumns) != clickhouse_owner.is_some()
-                    || (access.scope == Scope::StarrocksColumns) != starrocks_owner.is_some()
-                    || (access.scope == Scope::TrinoColumns) != trino_owner.is_some()
-                    || (access.scope == Scope::PrestoColumns) != presto_owner.is_some()
-                    || (access.scope == Scope::SqlserverColumns) != sqlserver_owner.is_some()
-                    || (access.scope == Scope::OracleColumns) != oracle_owner.is_some()
-                    || (access.scope == Scope::HbaseFlags) != flags_owner.is_some()
-                    || (access.scope == Scope::ObjectPaths) != paths_owner.is_some()
-                {
+                if source.target.scope() != access.scope || access.scope == Scope::TunnelHealth {
                     return Err(denied());
                 }
+                let subscriber = selection_approval::original(
+                    access.scope,
+                    [
+                        (Scope::RedisHashFlags, hash_owner),
+                        (Scope::RedisSetMembers, set_owner),
+                        (Scope::RedisPublicScores, score_owner),
+                        (Scope::PostgresForeignKey, foreign_key_owner),
+                        (Scope::PostgresStats, stats_owner),
+                        (Scope::MariaColumns, mariadb_owner),
+                        (Scope::PanweiColumns, panwei_owner),
+                        (Scope::ClickhouseColumns, clickhouse_owner),
+                        (Scope::StarrocksColumns, starrocks_owner),
+                        (Scope::TrinoColumns, trino_owner),
+                        (Scope::PrestoColumns, presto_owner),
+                        (Scope::SqlserverColumns, sqlserver_owner),
+                        (Scope::OracleColumns, oracle_owner),
+                        (Scope::HbaseFlags, flags_owner),
+                        (Scope::ObjectPaths, paths_owner),
+                    ],
+                )?;
                 let route = route.resolve(owner)?;
                 approve(
                     access,
-                    Resource::connection(
-                        owner,
-                        source,
-                        route,
-                        hash_owner
-                            .or(set_owner)
-                            .or(foreign_key_owner)
-                            .or(stats_owner)
-                            .or(mariadb_owner)
-                            .or(panwei_owner)
-                            .or(clickhouse_owner)
-                            .or(starrocks_owner)
-                            .or(trino_owner)
-                            .or(presto_owner)
-                            .or(sqlserver_owner)
-                            .or(oracle_owner)
-                            .or(flags_owner)
-                            .or(paths_owner),
-                    )?,
+                    Resource::connection(owner, source, route, subscriber)?,
                 )?
             }
             #[cfg(target_os = "linux")]
@@ -589,6 +580,7 @@ impl Request {
                 acknowledge_public_text,
                 acknowledge_public_hash,
                 acknowledge_public_set,
+                acknowledge_public_scores,
                 acknowledge_foreign_key,
                 acknowledge_relation_stats,
                 acknowledge_mariadb,
@@ -660,6 +652,8 @@ impl Request {
                     &approved,
                     acknowledge_public_set.as_ref(),
                 )?;
+                let scores =
+                    redis::scores::confirm(owner, &approved, acknowledge_public_scores.as_ref())?;
                 let op = Operation::new(approved)?;
                 op.start(owner)?;
                 let mut view = json!({"status":"started","operationId":op.id,"review":review,"expiresAtMs":op.expires});
@@ -701,6 +695,9 @@ impl Request {
                 }
                 if let Some(reference) = set_target {
                     view["publicSetTarget"] = json!(reference);
+                }
+                if let Some(reference) = scores {
+                    view["publicScoresTarget"] = json!(reference);
                 }
                 if let Some(reference) = hash_target {
                     view["publicHashTarget"] = json!(reference);

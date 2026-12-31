@@ -22402,6 +22402,78 @@ controls:
   selector: '[data-testid="fleet-object-paths-member"]'
   kind: interactive
   optional: true
+- id: fleet-redis-scores
+  selector: '[data-testid="fleet-redis-scores"]'
+  kind: display
+  optional: true
+- id: fleet-redis-scores-identity
+  selector: '[data-testid="fleet-redis-scores-identity"]'
+  kind: display
+  optional: true
+- id: fleet-redis-scores-pairs
+  selector: '[data-testid="fleet-redis-scores-pairs"]'
+  kind: display
+  optional: true
+- id: fleet-redis-scores-recipient
+  selector: '[data-testid="fleet-redis-scores-recipient"]'
+  kind: display
+  optional: true
+- id: fleet-redis-scores-progress
+  selector: '[data-testid="fleet-redis-scores-progress"]'
+  kind: display
+  optional: true
+- id: fleet-redis-scores-notice
+  selector: '[data-testid="fleet-redis-scores-notice"]'
+  kind: display
+  optional: true
+- id: fleet-redis-scores-history
+  selector: '[data-testid="fleet-redis-scores-history"]'
+  kind: display
+  optional: true
+- id: fleet-redis-scores-list
+  selector: '[data-testid="fleet-redis-scores-list"]'
+  kind: interactive
+  optional: true
+- id: fleet-redis-scores-refresh
+  selector: '[data-testid="fleet-redis-scores-refresh"]'
+  kind: interactive
+  optional: true
+- id: fleet-redis-scores-review
+  selector: '[data-testid="fleet-redis-scores-review"]'
+  kind: interactive
+  optional: true
+- id: fleet-redis-scores-cancel
+  selector: '[data-testid="fleet-redis-scores-cancel"]'
+  kind: interactive
+  optional: true
+- id: fleet-redis-scores-member
+  selector: '[data-testid="fleet-redis-scores-member"]'
+  kind: interactive
+  optional: true
+- id: fleet-redis-scores-next
+  selector: '[data-testid="fleet-redis-scores-next"]'
+  kind: interactive
+  optional: true
+- id: fleet-redis-scores-previous
+  selector: '[data-testid="fleet-redis-scores-previous"]'
+  kind: interactive
+  optional: true
+- id: fleet-redis-scores-role
+  selector: '[data-testid="fleet-redis-scores-role"]'
+  kind: interactive
+  optional: true
+- id: fleet-redis-scores-projection
+  selector: '[data-testid="fleet-redis-scores-projection"]'
+  kind: interactive
+  optional: true
+- id: fleet-redis-scores-start
+  selector: '[data-testid="fleet-redis-scores-start"]'
+  kind: interactive
+  optional: true
+- id: fleet-redis-scores-dismiss
+  selector: '[data-testid="fleet-redis-scores-dismiss"]'
+  kind: interactive
+  optional: true
 - id: fleet-db-session
   selector: '[data-testid="fleet-db-session"]'
   kind: display
@@ -23150,6 +23222,10 @@ controls:
   selector: '[data-testid="fleet-request-redis-keys"]'
   kind: interactive
   optional: true
+- id: fleet-request-redis-public-scores
+  selector: '[data-testid="fleet-request-redis-public-scores"]'
+  kind: interactive
+  optional: true
 - id: fleet-request-redis-set-members
   selector: '[data-testid="fleet-request-redis-set-members"]'
   kind: interactive
@@ -23172,6 +23248,10 @@ controls:
   optional: true
 - id: fleet-approve-redis-keys
   selector: '[data-testid="fleet-approve-redis-keys"]'
+  kind: interactive
+  optional: true
+- id: fleet-approve-redis-public-scores
+  selector: '[data-testid="fleet-approve-redis-public-scores"]'
   kind: interactive
   optional: true
 - id: fleet-approve-redis-set-members
@@ -25861,6 +25941,8 @@ R217–R220 `TC-AGENT-013`、`TC-AGENT-036` 分别登记私有快照替换、中
 R190–R193 `TC-AGENT-013` 关联实际驻留续租和更换登录的配套 CLI 用例。`TC-AGENT-050`、`TC-AGENT-051`、`TC-AGENT-061` 分别要求独立核对双受众、原审批期限和终端撤权。
 
 R815 的 TC-AGENT-035 R12 要求暂停归档来源的计划后首次读取即显示原限额、已付、预留与未知金额。
+
+R1386–R1390 的 TC-AGENT-308 覆盖独立 Linux Redis 有序集合公开分数计划、只读实例与路由复核、1 至 8 个成员与别名逐项同意、收据未知、刷新和停止。TC-AGENT-SCORES-01 覆盖成员顺序被替换时拒绝及原任务撤回未领结果。redis.read_public_scores 仅交付别名及有符号 32 位整数，原 Worker 限领一次。TLS、ZMSCORE 精确计数、ACL 和真实领取另验，保留原 Redis 授权与其他独立操作。
 
 R1381–R1385 的 TC-AGENT-307 比较 Codex 累计快照的未分配基线、冲突与有效增量。换源失败后检查重新获取、时间范围、计数和费用。目录续扫及核销独立验证。
 

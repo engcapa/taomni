@@ -400,6 +400,7 @@ impl Review {
                 if let Some(grant) = &remote.selection_grant {
                     let key = match self.access.scope {
                         Scope::RedisSetMembers => "setOwner",
+                        Scope::RedisPublicScores => "scoreOwner",
                         Scope::RedisHashFlags => "hashOwner",
                         Scope::PostgresForeignKey => "foreignKeyOwner",
                         Scope::PostgresStats => "statsOwner",

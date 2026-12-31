@@ -3,7 +3,7 @@
 use super::{SET_MEMBERS, Value, hash_flags, size};
 use std::collections::BTreeSet;
 
-fn label(name: &str) -> bool {
+pub(super) fn label(name: &str) -> bool {
     hash_flags::label(name)
         && !name.split('_').any(|s| {
             matches!(

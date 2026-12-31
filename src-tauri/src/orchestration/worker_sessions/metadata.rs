@@ -62,6 +62,7 @@ pub(super) enum Projection {
     Counters(super::redis::Counters),
     HashFlags(super::redis::HashFlags),
     SetMembers(super::redis::SetMembers),
+    PublicScores(super::redis::scores::Batch),
     Health(super::tunnel::Health),
     RevisionMatch(bool),
     FileMatch(bool),
@@ -140,6 +141,7 @@ impl Projection {
             }
             (Self::HashFlags(values), Scope::RedisHashFlags) => values.response(t, id),
             (Self::SetMembers(values), Scope::RedisSetMembers) => values.response(t, id),
+            (Self::PublicScores(values), Scope::RedisPublicScores) => values.response(t, id),
             (Self::Counters(values), Scope::RedisCounters) => values.response(t, id),
             (Self::HbaseFlag(value), Scope::HbaseFlag) => value.response(t, id),
             (Self::Flag(value), Scope::RedisFlag) => {

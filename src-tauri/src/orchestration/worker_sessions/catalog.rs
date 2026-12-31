@@ -145,6 +145,8 @@ pub(super) enum RedisProjection {
     HashFlags,
     #[serde(rename = "setMembers")]
     SetMembers,
+    #[serde(rename = "publicScores")]
+    PublicScores,
 }
 
 #[derive(Serialize, Deserialize, PartialEq, Eq, Clone)]
@@ -167,6 +169,12 @@ pub(super) struct RedisPin {
         deserialize_with = "super::redis::public_set"
     )]
     pub public_set: Option<super::redis::SetSpec>,
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "super::redis::scores::spec"
+    )]
+    pub public_scores: Option<super::redis::scores::Spec>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub root_sha256: Option<String>,
 }
@@ -177,6 +185,7 @@ impl RedisPin {
             && self.database_index == 0
             && super::redis::hash_scope(self)
             && super::redis::set_scope(self)
+            && super::redis::scores::scope(self)
             && version.len() == 3
             && version[0] == major.to_string()
             && version
@@ -255,6 +264,7 @@ impl Target {
                 Some(RedisProjection::Counters) => Scope::RedisCounters,
                 Some(RedisProjection::HashFlags) => Scope::RedisHashFlags,
                 Some(RedisProjection::SetMembers) => Scope::RedisSetMembers,
+                Some(RedisProjection::PublicScores) => Scope::RedisPublicScores,
                 Some(RedisProjection::Keys) => Scope::RedisKeys,
                 Some(RedisProjection::Boolean) | None => Scope::RedisFlag,
             },
@@ -353,6 +363,8 @@ impl Target {
                     && self.principal != "default"
                     && (self.scope() != Scope::RedisHashFlags || super::redis::dedicated(self))
                     && (self.scope() != Scope::RedisSetMembers || super::redis::dedicated_set(self))
+                    && (self.scope() != Scope::RedisPublicScores
+                        || super::redis::scores::dedicated(self))
                     && self
                         .redis
                         .as_ref()
@@ -389,6 +401,7 @@ impl Target {
                         | Scope::TunnelHealth
                         | Scope::RedisHashFlags
                         | Scope::RedisSetMembers
+                        | Scope::RedisPublicScores
                         | Scope::HbaseFlags
                         | Scope::ObjectPaths
                 ) {

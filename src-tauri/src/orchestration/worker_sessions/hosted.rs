@@ -438,5 +438,8 @@ mod redis_hash_hosted;
 #[path = "redis_set_hosted.rs"]
 mod redis_set_hosted;
 
+#[path = "redis_score_hosted.rs"]
+mod redis_score_hosted;
+
 #[path = "hbase_hosted.rs"]
 mod hbase_hosted;

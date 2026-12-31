@@ -77,6 +77,7 @@ pub(super) enum Scope {
     RedisCounters,
     RedisHashFlags,
     RedisSetMembers,
+    RedisPublicScores,
     HbaseFlag,
     HbaseFlags,
     SshRevision,
@@ -133,7 +134,10 @@ impl Scope {
             )
     }
     pub(super) fn reviewed_redis(self) -> bool {
-        matches!(self, Self::RedisHashFlags | Self::RedisSetMembers)
+        matches!(
+            self,
+            Self::RedisHashFlags | Self::RedisSetMembers | Self::RedisPublicScores
+        )
     }
     pub(super) fn notes(self) -> bool {
         matches!(self, Self::NoteRead | Self::NoteSearch)
@@ -269,6 +273,7 @@ impl Scope {
             super::REDIS_COUNTERS => Some(Self::RedisCounters),
             super::REDIS_HASH_FLAGS => Some(Self::RedisHashFlags),
             super::REDIS_SET_MEMBERS => Some(Self::RedisSetMembers),
+            super::REDIS_PUBLIC_SCORES => Some(Self::RedisPublicScores),
             super::HBASE_GET => Some(Self::HbaseFlag),
             super::HBASE_FLAGS => Some(Self::HbaseFlags),
             _ => None,
@@ -328,6 +333,7 @@ impl Scope {
             Self::RedisCounters => super::REDIS_COUNTERS,
             Self::RedisHashFlags => super::REDIS_HASH_FLAGS,
             Self::RedisSetMembers => super::REDIS_SET_MEMBERS,
+            Self::RedisPublicScores => super::REDIS_PUBLIC_SCORES,
             Self::HbaseFlag => super::HBASE_GET,
             Self::HbaseFlags => super::HBASE_FLAGS,
         }
@@ -366,7 +372,8 @@ impl Scope {
             | Self::RedisFlag
             | Self::RedisCounters
             | Self::RedisHashFlags
-            | Self::RedisSetMembers => "session:redis",
+            | Self::RedisSetMembers
+            | Self::RedisPublicScores => "session:redis",
             Self::HbaseFlag => "session:hbase",
             Self::HbaseFlags => "session:hbase-flags",
             Self::ObjectPaths => "session:object-paths",
@@ -429,6 +436,7 @@ impl Scope {
             Self::RedisCounters => "worker.session.redis.counters.v1",
             Self::RedisHashFlags => "worker.session.redis.hash-flags.v1",
             Self::RedisSetMembers => "worker.session.redis.set-members.v1",
+            Self::RedisPublicScores => "worker.session.redis.public-scores.v1",
             Self::HbaseFlag => "worker.session.hbase.flag.v1",
             Self::HbaseFlags => "worker.session.hbase.flags.v1",
             Self::SshRevision => "worker.session.ssh.revision.v1",
@@ -550,9 +558,13 @@ pub(super) async fn read(
         #[cfg(not(target_os = "linux"))]
         Scope::OracleColumns => Err(Failure::Revoked),
         #[cfg(target_os = "linux")]
-        Scope::RedisHashFlags | Scope::RedisSetMembers => super::redis::read(review, stop).await,
+        Scope::RedisHashFlags | Scope::RedisSetMembers | Scope::RedisPublicScores => {
+            super::redis::read(review, stop).await
+        }
         #[cfg(not(target_os = "linux"))]
-        Scope::RedisHashFlags | Scope::RedisSetMembers => Err(Failure::Revoked),
+        Scope::RedisHashFlags | Scope::RedisSetMembers | Scope::RedisPublicScores => {
+            Err(Failure::Revoked)
+        }
         Scope::RedisKeys | Scope::RedisFlag | Scope::RedisCounters => {
             super::redis::read(review, stop).await
         }

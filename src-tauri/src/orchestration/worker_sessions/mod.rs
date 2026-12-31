@@ -140,6 +140,7 @@ pub(super) const REDIS_GET: &str = "redis.get";
 pub(super) const REDIS_COUNTERS: &str = "redis.get_counters";
 pub(super) const REDIS_HASH_FLAGS: &str = "redis.get_hash_flags";
 pub(super) const REDIS_SET_MEMBERS: &str = "redis.check_set_members";
+pub(super) const REDIS_PUBLIC_SCORES: &str = "redis.read_public_scores";
 pub(super) fn restricted_action(name: &str) -> bool {
     Scope::from_action(name).is_some()
 }
@@ -599,6 +600,7 @@ impl Operation {
                     || !sqlserver::bound(review,&projection)
                     || !oracle::bound(review,&projection)
                     || !hbase_flags::bound(review,&projection)
+                    || !redis::scores::bound(review,&projection)
                     || !objects::paths::bound(review,&projection) {
                     return Err(denied());
                 }

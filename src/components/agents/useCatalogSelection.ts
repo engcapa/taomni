@@ -2,6 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import {
   cancelDatabase, databaseTask, liveRecord, selectedDatabase, validDatabaseRoute,
   type DatabaseBinding, type DatabaseRecord, type DatabaseRoute, type MariaTarget, type PanweiTarget, type ClickhouseTarget, type StarrocksTarget, type TrinoTarget,
+  type PublicScoresTarget, type redisScoresAction,
   type PrestoTarget, type SqlserverTarget, type OracleTarget, type HbaseFlagsTarget, type PgStatsTarget,
   type objectPathsAction, type pgStatsAction, type mariaAction, type panweiAction, type clickhouseAction, type starrocksAction, type trinoAction, type prestoAction, type sqlserverAction, type oracleAction, type hbaseFlagsAction,
 } from "../../lib/orchestration/databaseSession";
@@ -13,7 +14,7 @@ import { active, security, type DisclosureTask } from "./useDisclosureOwner";
 import { useDeadline } from "./FleetApproval";
 
 export type SelectionProps = DisclosureTask & { owner: string };
-type Projection = typeof objectPathsAction | typeof pgStatsAction | typeof mariaAction | typeof panweiAction | typeof clickhouseAction | typeof starrocksAction | typeof trinoAction | typeof prestoAction | typeof sqlserverAction | typeof oracleAction | typeof hbaseFlagsAction;
+type Projection = typeof redisScoresAction | typeof objectPathsAction | typeof pgStatsAction | typeof mariaAction | typeof panweiAction | typeof clickhouseAction | typeof starrocksAction | typeof trinoAction | typeof prestoAction | typeof sqlserverAction | typeof oracleAction | typeof hbaseFlagsAction;
 export interface Authority<T> {
   action: Projection;
   history?(binding: DatabaseBinding): Promise<DatabaseRecord[]>;
@@ -52,7 +53,7 @@ export function useSelectionOwner(props: DisclosureTask, action: Projection) {
   return { owner: unlocked ? owner : null, runnable };
 }
 
-export function useCatalogSelection<T extends MariaTarget | PanweiTarget | ClickhouseTarget | StarrocksTarget | TrinoTarget | PrestoTarget | SqlserverTarget | OracleTarget | HbaseFlagsTarget | PgStatsTarget | ObjectPathsTarget>(props: SelectionProps, api: Authority<T>) {
+export function useCatalogSelection<T extends PublicScoresTarget | MariaTarget | PanweiTarget | ClickhouseTarget | StarrocksTarget | TrinoTarget | PrestoTarget | SqlserverTarget | OracleTarget | HbaseFlagsTarget | PgStatsTarget | ObjectPathsTarget>(props: SelectionProps, api: Authority<T>) {
   const { owner, generation, task, epoch } = props;
   const binding = { generation, taskId: task.id, dispatchId: task.activeDispatchId ?? null };
   const [history, setHistory] = useState<DatabaseRecord[]>();

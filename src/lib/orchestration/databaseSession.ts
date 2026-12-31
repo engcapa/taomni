@@ -4,22 +4,22 @@ import { engineValid, type ForeignKeyTarget, type MariaTarget, type ClickhouseTa
 import { fields, operationApi, time, uuid, type OperationBinding } from "./workerOperation";
 import type { OrchestrationTask } from "./ipc";
 import {
-  identifier, isPublicHash, isPublicSet, redisValid,
-  type DatabaseEndpoint, type PublicHashTarget, type PublicSetTarget, type RedisTarget,
+  identifier, isPublicHash, isPublicSet, isPublicScores, redisValid,
+  type DatabaseEndpoint, type PublicHashTarget, type PublicSetTarget, type PublicScoresTarget, type RedisTarget,
 } from "./redisTargets";
-export { type ForeignKeyTarget, type MariaTarget, type ClickhouseTarget, type StarrocksTarget, type TrinoTarget, type PrestoTarget, type SqlserverTarget, type OracleTarget, type PanweiTarget, type PgStatsTarget, isPublicHash, type PublicHashTarget, type PublicSetTarget };
+export { type ForeignKeyTarget, type MariaTarget, type ClickhouseTarget, type StarrocksTarget, type TrinoTarget, type PrestoTarget, type SqlserverTarget, type OracleTarget, type PanweiTarget, type PgStatsTarget, isPublicHash, type PublicHashTarget, type PublicSetTarget, type PublicScoresTarget };
 
 import {
   databaseAction, pgStatsAction, pgForeignKeyAction, pgIndexesAction, mysqlIndexesAction,
   mariaAction, panweiAction, clickhouseAction, starrocksAction, trinoAction, prestoAction, sqlserverAction, oracleAction, mysqlAction,
   hbaseAction, hbaseFlagsAction, redisKeysAction, redisFlagAction, redisCountersAction, redisHashAction,
-  redisSetAction, type DatabaseAction, selectedDatabase, canPlanDatabase,
+  redisSetAction, redisScoresAction, type DatabaseAction, selectedDatabase, canPlanDatabase,
 } from "./databaseActions";
 export {
   databaseAction, pgStatsAction, pgForeignKeyAction, pgIndexesAction, mysqlIndexesAction,
   mariaAction, panweiAction, clickhouseAction, starrocksAction, trinoAction, prestoAction, sqlserverAction, oracleAction, mysqlAction,
   hbaseAction, hbaseFlagsAction, redisKeysAction, redisFlagAction, redisCountersAction, redisHashAction,
-  redisSetAction, healthAction, sshRevisionAction, sftpTextAction, sftpReleaseAction,
+  redisSetAction, redisScoresAction, healthAction, sshRevisionAction, sftpTextAction, sftpReleaseAction,
   sftpVerifyAction, objectListAction, objectSizeAction, objectFieldsAction, objectPathsAction, objectVerifyAction,
   databaseOptions, type DatabaseAction, databaseActions, objectAction, remoteAction,
   redisAction, selectedDatabase, databaseCapabilities, canPlanDatabase,
@@ -132,6 +132,7 @@ function actionOf(t: DatabaseTarget) {
   if (t.engine === "hbase") return "hbaseFlags" in t ? hbaseFlagsAction : hbaseAction;
   if (t.engine === "redis") {
     if (t.redis.projection === "setMembers") return redisSetAction;
+    if (t.redis.projection === "publicScores") return redisScoresAction;
     if (t.redis.projection === "hashFlags") return redisHashAction;
     if (t.redis.projection === "counters") return redisCountersAction;
     return t.redis.projection === "keys" ? redisKeysAction : redisFlagAction;
@@ -200,6 +201,10 @@ export function validPgStats(target: DatabaseTarget): target is PgStatsTarget {
 
 export function validForeignKey(target: DatabaseTarget): target is ForeignKeyTarget {
   return targetValid(target) && target.engine === "postgresql" && !!target.foreignKey;
+}
+
+export function validPublicScores(target: DatabaseTarget): target is PublicScoresTarget {
+  return targetValid(target) && target.engine === "redis" && isPublicScores(target);
 }
 
 export function validSetTarget(target: DatabaseTarget): target is PublicSetTarget {
@@ -338,14 +343,15 @@ export async function readDatabaseCatalog(binding: DatabaseBinding, action: Data
       }
     }
   }
-  if (action === redisSetAction || action === mariaAction || action === panweiAction) {
+  if (action === redisScoresAction || action === redisSetAction || action === mariaAction || action === panweiAction) {
     const endpoints = new Set<string>();
     const instances = new Set<string>();
     for (const target of targets) {
       const identity = action === mariaAction
         ? validMaria(target) && target.mariadb.serverUidSha256
         : action === panweiAction ? validPanwei(target) && target.panwei.certificateSha256
-          : validSetTarget(target) && target.redis.runId;
+          : action === redisScoresAction ? validPublicScores(target) && target.redis.runId
+            : validSetTarget(target) && target.redis.runId;
       if (!identity) throw new Error();
       const host = action === redisSetAction ? target.host : target.host.toLowerCase();
       const reader = JSON.stringify([target.principal, host, target.port]);
@@ -377,7 +383,7 @@ export async function reviewDatabase(binding: DatabaseBinding, selected: Databas
   if (!targetValid(selected) || !validDatabaseRoute(route)) throw new Error();
   const action = actionOf(selected);
   if (action === hbaseFlagsAction || action === oracleAction || action === sqlserverAction || action === prestoAction || action === trinoAction || action === starrocksAction || action === clickhouseAction || action === panweiAction || action === mariaAction || action === pgStatsAction
-    || action === redisSetAction || action === pgForeignKeyAction) throw new Error();
+    || action === redisScoresAction || action === redisSetAction || action === pgForeignKeyAction) throw new Error();
   const hash = actionOf(selected) === redisHashAction;
   if (hash ? (!hashOwner || hashOwner.length > 128 || !binding.dispatchId) : hashOwner !== undefined) throw new Error();
   if (selected.engine === "hbase") await checkStatusCell(selected);

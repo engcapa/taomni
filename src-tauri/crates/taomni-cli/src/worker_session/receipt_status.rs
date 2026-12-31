@@ -16,7 +16,7 @@ pub(super) fn status(item: &Value) -> bool {
         && item["operationId"].as_str().is_some_and(operation)
         && (!matches!(
             item["action"].as_str(),
-            Some(selected_list::ACTION | include_graph::ACTION)
+            Some(selected_list::ACTION | include_graph::ACTION | scores::ACTION)
         ) || item["operationId"].as_str().is_some_and(differences::id))
         && matches!(
             item["action"].as_str(),
@@ -41,6 +41,7 @@ pub(super) fn status(item: &Value) -> bool {
                     | COUNTERS
                     | HASH_FLAGS
                     | SET_MEMBERS
+                    | scores::ACTION
                     | HBASE
                     | BUILD
                     | TEST

@@ -12,6 +12,9 @@ impl Fixture {
         if target["engine"] == "redis" && target["redis"]["projection"] == "setMembers" {
             command["setOwner"] = json!(self.owner.subscribe("main")?.subscription_id);
         }
+        if target["engine"] == "redis" && target["redis"]["projection"] == "publicScores" {
+            command["scoreOwner"] = json!(self.owner.subscribe("main")?.subscription_id);
+        }
         if target.get("mariadb").is_some() {
             command["mariadbOwner"] = json!(self.owner.subscribe("main")?.subscription_id);
         }
@@ -116,6 +119,10 @@ impl Fixture {
         if cached.access.scope == Scope::RedisSetMembers {
             let decision = serde_json::from_value(redis_set_flows::decision(&review)).unwrap();
             redis::set_approval::confirm(&self.owner, &cached, Some(&decision)).unwrap();
+        }
+        if cached.access.scope == Scope::RedisPublicScores {
+            let consent = serde_json::from_value(redis_score_flows::decision(&review)).unwrap();
+            redis::scores::confirm(&self.owner, &cached, Some(&consent)).unwrap();
         }
         let op = Operation::new(cached).unwrap();
         op.start(&self.owner).unwrap();

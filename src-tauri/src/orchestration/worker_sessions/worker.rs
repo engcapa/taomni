@@ -35,6 +35,7 @@ pub(in crate::orchestration) fn matches_request(request: &OrchestrationRequest) 
                     | REDIS_COUNTERS
                     | REDIS_HASH_FLAGS
                     | REDIS_SET_MEMBERS
+                    | REDIS_PUBLIC_SCORES
                     | HBASE_GET
                     | HBASE_FLAGS
                     | REVISION
@@ -230,6 +231,7 @@ impl OrchestrationService {
                     || !sqlserver::bound(approval,output)
                     || !oracle::bound(approval,output)
                     || !hbase_flags::bound(approval,output)
+                    || !redis::scores::bound(approval,output)
                     || !objects::paths::bound(approval,output) {
                     return Err(denied());
                 }
@@ -294,7 +296,10 @@ impl OrchestrationService {
         if access.scope == Scope::Debug {
             approval.debug_sample()?.verify_owner(self)?;
         }
-        if matches!(access.scope, Scope::HbaseFlags | Scope::ObjectPaths) {
+        if matches!(
+            access.scope,
+            Scope::HbaseFlags | Scope::ObjectPaths | Scope::RedisPublicScores
+        ) {
             // Never release even a ready response to a replacement owner.
             // A consumed result lost at this boundary cannot be replayed.
             let grant = approval
