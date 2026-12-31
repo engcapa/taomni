@@ -51,38 +51,7 @@ pub use summary::UsageSummaryReport;
 /// "ACP · Gemini") and JSONL scanners ("claude-code", "codex", "acp") so cross-source reconciliation
 /// matches deterministically without double-counting.
 pub(crate) fn canonical_provider_instance(raw: &str) -> String {
-    let lower = raw.trim().to_ascii_lowercase();
-    if lower == "claude code"
-        || lower == "claude-code"
-        || lower == "claude"
-        || lower.starts_with("claude-")
-        || lower.starts_with("claude:")
-    {
-        "claude-code".into()
-    } else if lower == "codex"
-        || lower == "openai codex"
-        || lower == "openai-codex"
-        || lower.starts_with("codex-")
-        || lower.starts_with("codex:")
-        || lower.starts_with("gpt-5")
-        || lower.starts_with("o3")
-        || lower.starts_with("o4")
-    {
-        "codex".into()
-    } else if lower == "acp"
-        || lower.starts_with("acp ")
-        || lower.starts_with("acp-")
-        || lower.starts_with("acp:")
-        || lower.starts_with("acp ·")
-        || lower == "gemini"
-        || lower.starts_with("gemini-")
-    {
-        "acp".into()
-    } else if lower.is_empty() {
-        "unknown".into()
-    } else {
-        lower
-    }
+    super::provider_label::canonical(raw)
 }
 
 impl OrchestrationStore {

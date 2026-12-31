@@ -1,6 +1,8 @@
 import { automationEN, automationZHCN } from "./orchestrationAutomation";
+import { catalogEN, catalogZHCN } from "./orchestrationCatalog";
 
 const en = {
+  ...catalogEN,
   checkCatalog: "Show agents and check host isolation",
   hideCatalog: "Hide capability details",
   supported: "Supported",
@@ -397,6 +399,7 @@ const en = {
 };
 
 const zhCN: typeof en = {
+  ...catalogZHCN,
   checkCatalog: "查看 Agent 目录并检查本机隔离",
   hideCatalog: "收起能力详情",
   supported: "支持",

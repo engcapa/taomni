@@ -16915,6 +16915,18 @@ controls:
   selector: '[data-testid="fleet-cline-exit"]'
   kind: display
   optional: true
+- id: fleet-catalog-query
+  selector: '[data-testid="fleet-catalog-query"]'
+  kind: interactive
+  optional: true
+- id: fleet-catalog-count
+  selector: '[data-testid="fleet-catalog-count"]'
+  kind: display
+  optional: true
+- id: fleet-catalog-rows
+  selector: '[data-testid="fleet-catalog-rows"]'
+  kind: display
+  optional: true
 - id: fleet-catalog-check
   selector: '[data-testid="fleet-catalog-check"]'
   kind: interactive
@@ -25661,6 +25673,8 @@ R217–R220 `TC-AGENT-013`、`TC-AGENT-036` 分别登记私有快照替换、中
 R190–R193 `TC-AGENT-013` 关联实际驻留续租和更换登录的配套 CLI 用例。`TC-AGENT-050`、`TC-AGENT-051`、`TC-AGENT-061` 分别要求独立核对双受众、原审批期限和终端撤权。
 
 R815 的 TC-AGENT-035 R12 要求暂停归档来源的计划后首次读取即显示原限额、已付、预留与未知金额。
+
+R1336–R1340 的 TC-AGENT-298 和 TC-AGENT-CATALOG-01 核对 42 个目录条目、按名称、协议和编号搜索、预览限制、错误整组拒绝和两次 Escape。原生用例不启动提供方，真实进程须独立验证。
 
 R1331–R1335 的 TC-AGENT-297 核对 Claude 请求档位与推理速度，确认推理词元已包含在输出中。缺少一项时拒绝展示部分推理总数，切换提供方清空，异常记录整页拒绝。真实上游、升级和重启另验。
 

@@ -1,0 +1,387 @@
+id: TC-AGENT-298
+title: Filter the agent catalog and recover from conflicting descriptions
+description: Display protocol boundaries separately from host approval. Search by ID, protocol and name in the open plan and preserve
+  the original editor.
+modes:
+- browser
+covers:
+- F-WS-6
+fixtures:
+- reset_db
+tags:
+- p0
+- agents
+- regression
+timeout_sec: 190
+steps:
+- open: ${cfg.app.base_url}/?fleetFixture=catalog-review
+- vault_first_run: qa-agent-298
+- wait_for: '[data-testid="home-open-agents"]'
+- click: '[data-testid="home-open-agents"]'
+- wait_for: '[data-testid="fleet-task-item-T-141"]'
+- click: '[data-testid="agents-dispatch-open"]'
+- wait_for: '[data-testid="fleet-new-run-modal"]'
+- click: '[data-testid="fleet-catalog-check"]'
+- assert_text:
+    selector: '[data-testid="fleet-catalog"]'
+    contains: Sample agent list
+- wait_for: '[data-testid="fleet-catalog-query"]'
+- assert_text:
+    selector: '[data-testid="fleet-catalog-count"]'
+    contains: 42 of 42 agents
+- assert_text:
+    selector: '[data-testid="fleet-catalog-rows"]'
+    contains: Claude Code
+- assert_text:
+    selector: '[data-testid="fleet-catalog-rows"]'
+    contains: Local inspection only
+- assert_text:
+    selector: '[data-testid="fleet-catalog-rows"]'
+    contains: Requires managed isolation and credentials
+- fill:
+    selector: '[data-testid="fleet-catalog-query"]'
+    value: Qwen-code PTY
+- press:
+    selector: '[data-testid="fleet-catalog-query"]'
+    key: Enter
+- assert_text:
+    selector: '[data-testid="fleet-catalog-count"]'
+    contains: 1 of 42 agents
+- assert_text:
+    selector: '[data-testid="fleet-catalog-rows"]'
+    contains: Qwen Code
+- assert_text:
+    selector: '[data-testid="fleet-catalog-rows"]'
+    contains: Not dispatchable
+- fill:
+    selector: '[data-testid="fleet-catalog-query"]'
+    value: acp_v2
+- press:
+    selector: '[data-testid="fleet-catalog-query"]'
+    key: Enter
+- assert_text:
+    selector: '[data-testid="fleet-catalog-count"]'
+    contains: 1 of 42 agents
+- assert_text:
+    selector: '[data-testid="fleet-catalog-rows"]'
+    contains: ACP v2 Preview
+- assert_text:
+    selector: '[data-testid="fleet-catalog-rows"]'
+    contains: Not dispatchable
+- fill:
+    selector: '[data-testid="fleet-catalog-query"]'
+    value: ACP · Gemini
+- press:
+    selector: '[data-testid="fleet-catalog-query"]'
+    key: Enter
+- assert_text:
+    selector: '[data-testid="fleet-catalog-count"]'
+    contains: 1 of 42 agents
+- assert_text:
+    selector: '[data-testid="fleet-catalog-rows"]'
+    contains: acp_v1
+- assert_text:
+    selector: '[data-testid="fleet-catalog-rows"]'
+    contains: Requires managed isolation and credentials
+- fill:
+    selector: '[data-testid="fleet-catalog-query"]'
+    value: ACP · Qwen
+- press:
+    selector: '[data-testid="fleet-catalog-query"]'
+    key: Enter
+- assert_text:
+    selector: '[data-testid="fleet-catalog-count"]'
+    contains: No matching agents
+- assert_not_visible: '[data-testid="fleet-catalog-rows"]'
+- press:
+    selector: '[data-testid="fleet-catalog-query"]'
+    key: Escape
+- assert_text:
+    selector: '[data-testid="fleet-catalog-count"]'
+    contains: 42 of 42 agents
+- assert_focus_on: '[data-testid="fleet-catalog-query"]'
+- press:
+    selector: '[data-testid="fleet-catalog-query"]'
+    key: Escape
+- assert_not_visible: '[data-testid="fleet-catalog"]'
+- assert_focus_on: '[data-testid="fleet-catalog-check"]'
+- assert_visible: '[data-testid="fleet-new-run-modal"]'
+- assert_enabled: '[data-testid="fleet-catalog-check"]'
+- press:
+    selector: '[data-testid="fleet-catalog-check"]'
+    key: Enter
+- assert_text:
+    selector: '[data-testid="fleet-catalog-count"]'
+    contains: 42 of 42 agents
+- open: ${cfg.app.base_url}/?fleetFixture=catalog-review&catalogFault=duplicate
+- wait_for: '[data-testid="home-open-agents"]'
+- click: '[data-testid="home-open-agents"]'
+- wait_for: '[data-testid="fleet-task-item-T-141"]'
+- click: '[data-testid="agents-dispatch-open"]'
+- wait_for: '[data-testid="fleet-new-run-modal"]'
+- click: '[data-testid="fleet-catalog-check"]'
+- assert_text:
+    selector: '[data-testid="fleet-new-run-modal"]'
+    contains: The agent list is incomplete or inconsistent.
+- assert_not_visible: '[data-testid="fleet-catalog-rows"]'
+- assert_not_visible: '[data-testid="fleet-catalog-query"]'
+- click: '[data-testid="fleet-catalog-check"]'
+- assert_not_visible: '[data-testid="fleet-catalog"]'
+- open: ${cfg.app.base_url}/?fleetFixture=catalog-review
+- wait_for: '[data-testid="home-open-agents"]'
+- click: '[data-testid="home-open-agents"]'
+- wait_for: '[data-testid="fleet-task-item-T-141"]'
+- click: '[data-testid="agents-dispatch-open"]'
+- wait_for: '[data-testid="fleet-new-run-modal"]'
+- click: '[data-testid="fleet-catalog-check"]'
+- assert_text:
+    selector: '[data-testid="fleet-catalog-count"]'
+    contains: 42 of 42 agents
+- click: '[data-testid="fleet-catalog-check"]'
+- assert_not_visible: '[data-testid="fleet-catalog"]'
+- assert_no_runtime_errors: null
+verification:
+  review: reviewed
+  requirements:
+  - id: R1
+    requirement: Read all 42 adapter descriptions in the original editor without changing the lead or launching an actor.
+    ui_standard:
+    - UI-A11Y-01
+    - UI-A11Y-02
+    - UI-BTN-01
+    - UI-DLG-04
+    - UI-I18N-01
+    - UI-INP-01
+    - UI-INP-03
+    - UI-INP-06
+    - UI-INP-07
+    - UI-INP-09
+    - UI-KEY-01
+    - UI-PAT-06
+    actions:
+    - 1
+    - 2
+    - 4
+    - 6
+    - 8
+    checkpoints:
+    - step: 3
+      expectation: The isolated profile can open Fleet.
+    - step: 5
+      expectation: Fleet has received its own subscription.
+    - step: 7
+      expectation: The plan editor owns the capability review.
+    - step: 9
+      expectation: This browser projection cannot certify a desktop session.
+    - step: 10
+      expectation: The original subscription returned a usable list.
+    - step: 11
+      expectation: All registered descriptions are present.
+    - step: 12
+      expectation: The Messages adapter remains a distinct entry.
+    - step: 13
+      expectation: Built-in inspection cannot start a provider.
+    - step: 14
+      expectation: Protocol support does not establish host readiness.
+    results:
+    - 3
+    - 5
+    - 7
+    - 9
+    - 10
+    - 11
+    - 12
+    - 13
+    - 14
+  - id: R2
+    requirement: Limit literal searches to read-only descriptions, retaining the restrictions for listed PTY and preview entries.
+    ui_standard:
+    - UI-A11Y-01
+    - UI-A11Y-02
+    - UI-BTN-01
+    - UI-DLG-04
+    - UI-I18N-01
+    - UI-INP-01
+    - UI-INP-03
+    - UI-INP-06
+    - UI-INP-07
+    - UI-INP-09
+    - UI-KEY-01
+    - UI-PAT-06
+    actions:
+    - 15
+    - 16
+    - 20
+    - 21
+    - 25
+    - 26
+    - 30
+    - 31
+    checkpoints:
+    - step: 17
+      expectation: Match the ID and transport across case differences.
+    - step: 18
+      expectation: The matching public description remains in Core order.
+    - step: 19
+      expectation: The bare Qwen preset cannot launch Gemini.
+    - step: 22
+      expectation: Only the preview protocol matches.
+    - step: 23
+      expectation: The matching public description remains in Core order.
+    - step: 24
+      expectation: A preview label is separate from the explicitly configured v2 peer.
+    - step: 27
+      expectation: The registered Gemini display name refers to v1.
+    - step: 28
+      expectation: The matching public description remains in Core order.
+    - step: 29
+      expectation: Gemini requires separate host admission.
+    - step: 32
+      expectation: An invented provider label cannot select a default adapter.
+    - step: 33
+      expectation: The old Gemini row is absent.
+    results:
+    - 17
+    - 18
+    - 19
+    - 22
+    - 23
+    - 24
+    - 27
+    - 28
+    - 29
+    - 32
+    - 33
+  - id: R3
+    requirement: Clear a query and close just the catalog with successive Escape presses. Keep the plan open and restore focus.
+    ui_standard:
+    - UI-A11Y-01
+    - UI-A11Y-02
+    - UI-BTN-01
+    - UI-DLG-04
+    - UI-I18N-01
+    - UI-INP-01
+    - UI-INP-03
+    - UI-INP-06
+    - UI-INP-07
+    - UI-INP-09
+    - UI-KEY-01
+    - UI-PAT-06
+    actions:
+    - 34
+    - 37
+    - 42
+    checkpoints:
+    - step: 35
+      expectation: Clearing the filter restores the complete list.
+    - step: 36
+      expectation: The focused search field remains editable.
+    - step: 38
+      expectation: The inner list closes before the plan.
+    - step: 39
+      expectation: Focus returns to the catalog control.
+    - step: 40
+      expectation: The plan remains open.
+    - step: 41
+      expectation: A fresh read is available.
+    - step: 43
+      expectation: A repeated check opens without an inherited term.
+    results:
+    - 35
+    - 36
+    - 38
+    - 39
+    - 40
+    - 41
+    - 43
+  - id: R4
+    requirement: Reject duplicate identities without displaying a partial list and recover after obtaining a valid response.
+    ui_standard:
+    - UI-A11Y-01
+    - UI-A11Y-02
+    - UI-BTN-01
+    - UI-DLG-04
+    - UI-I18N-01
+    - UI-INP-01
+    - UI-INP-03
+    - UI-INP-06
+    - UI-INP-07
+    - UI-INP-09
+    - UI-KEY-01
+    - UI-PAT-06
+    actions:
+    - 44
+    - 46
+    - 48
+    - 50
+    - 54
+    - 56
+    - 58
+    - 60
+    - 62
+    - 64
+    checkpoints:
+    - step: 45
+      expectation: The isolated profile can open Fleet.
+    - step: 47
+      expectation: Fleet has received its own subscription.
+    - step: 49
+      expectation: The plan editor owns the capability review.
+    - step: 51
+      expectation: The malformed reply has an actionable error.
+    - step: 52
+      expectation: No partial list may remain.
+    - step: 53
+      expectation: No filter can revive stale entries.
+    - step: 55
+      expectation: Closing the list dismisses the rejected response.
+    - step: 57
+      expectation: The isolated profile can open Fleet.
+    - step: 59
+      expectation: Fleet has received its own subscription.
+    - step: 61
+      expectation: The plan editor owns the capability review.
+    - step: 63
+      expectation: A complete response can be reviewed again.
+    - step: 65
+      expectation: The final read can be dismissed without saving a plan.
+    - step: 66
+      expectation: No renderer exceptions occurred.
+    results:
+    - 45
+    - 47
+    - 49
+    - 51
+    - 52
+    - 53
+    - 55
+    - 57
+    - 59
+    - 61
+    - 63
+    - 65
+    - 66
+  visual:
+  - check: Catalog order and focus
+    method: manual
+    reason: Inspect English and Chinese labels at both font endpoints and in both themes. Check the current lead, wrapping, scroll
+      position, focus ring and empty feedback.
+  native:
+  - check: IME, normal key delivery and dispatch isolation
+    method: external
+    reason: Use a matching QA release on each OS. Compose text in this search, verify Return and Escape first operate the IME,
+      then use normal Return and successive Escape. Compare lead, task count, audit and process inventory before and after. Check
+      AppKit menu shortcuts independently. No model invocation is required.
+ui_standard:
+- UI-A11Y-01
+- UI-A11Y-02
+- UI-BTN-01
+- UI-DLG-04
+- UI-I18N-01
+- UI-INP-01
+- UI-INP-03
+- UI-INP-06
+- UI-INP-07
+- UI-INP-09
+- UI-KEY-01
+- UI-PAT-06

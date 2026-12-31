@@ -153,6 +153,7 @@ pub(crate) mod provider_accounts;
 mod provider_guard;
 #[cfg(target_os = "linux")]
 mod provider_home;
+mod provider_label;
 mod provider_private;
 mod pty_catalog;
 #[cfg(test)]

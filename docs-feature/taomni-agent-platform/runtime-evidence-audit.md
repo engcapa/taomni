@@ -1,6 +1,6 @@
 # Agent 平台逐项证据与开发差距复核
 
-本表补充[架构设计](../taomni-agent-platform-design.md)、[详细设计](../taomni-agent-platform-detailed-design.md)、[交付计划](delivery.md) §2–3 和[原终审](final-p0-p2-audit.md) §1–5。2026-12-31 按 R1280 及之前的实现复核，R1300 更新 TASK-17c 及 D17，R1330 更新 TASK-23、AC-15 及 D18，代表用例见各行。它是一份源码快照，未绑定发行 SHA。本文的路径、符号和用例均可在仓库复查。
+本表补充[架构设计](../taomni-agent-platform-design.md)、[详细设计](../taomni-agent-platform-detailed-design.md)、[交付计划](delivery.md) §2–3 和[原终审](final-p0-p2-audit.md) §1–5。2026-12-31 按 R1280 及之前的实现复核，R1300 更新 TASK-17c 及 D17，R1330 更新 TASK-23、AC-15 及 D18，R1340 更新 TASK-20a、AC-18 与 §6，代表用例见各行。它是一份源码快照，未绑定发行 SHA。本文的路径、符号和用例均可在仓库复查。
 
 **结论**　26 个主任务拆成 43 个可单独验收的任务项，19 项 AC 均应保留。原终审以 P0–P2 为界，故只列 40 个任务项和 18 个 AC。这里补回 P3 的 TASK-24a、24b、24c 与 AC-16。19 域中要分开核实独立 Worker、本人专用 IPC、普通桌面已连接会话及仅做策略检查的接口。42 个预设里只有 3 个声明支持受管外部协议，1 个提供本地检查。当前未据此关闭任何 AC。
 
@@ -46,7 +46,7 @@
 | TASK-18 | `O/handoff_rt.rs#prepare_stored_handoff` → `O/handoff_rt.rs#confirm_and_deliver_handoff`，可形成有界信箱回执 | U`O/handoff_rt_tests.rs#handoff_rt_blocks_injection_and_secrets_enforces_human_confirm_target_lock_and_pending_guard` TC-AGENT-010(B)、TC-AGENT-031(B)、TC-AGENT-266(B)、TC-AGENT-286(B) | D 逐项来源证明及独立后续执行，见 §1。X 真实生产与开发主体分离 |
 | TASK-19a | `T/mobile/orchestration_routes.rs#require_trusted_transport`、`T/mobile/orchestration_routes.rs#approve` | H`T/mobile/orchestration_routes_tests.rs#mobile_orchestration_enforces_r3_04_isolated_commit_host_clone_proxy_and_r3_05_transport_and_challenge` TC-AGENT-032(BN)、TC-MOBILE-003(N) | X 受信设备撤权、断线收件和本人限定操作，设备与桌面分别取证 |
 | TASK-19b | `T/mobile/orchestration_clone.rs#start`、`T/mobile/orchestration_commit.rs#reconcile`、`O/mobile_handover.rs#decide_mobile_handover`、`O/mobile_handover.rs#withdraw_phone_offer` | H`T/mobile/orchestration_clone_tests.rs#mobile_clone_managed_process_cancel_revoke_and_reconcile` TC-MOBILE-022(B)、TC-AGENT-272(B) | X 一次性仓库和真机，核对原提交、授权撤回与重连。离线草稿无批准效力 |
-| TASK-20a | `O/adapters.rs#agent_catalog`、`O/pty_catalog.rs#target`、`O/acp_peer.rs#background_tree_resume`，见 §6 | U`O/adapters.rs#acp_v1_v2_split_and_osc_incremental_parser_and_catalog_42` TC-AGENT-048(B)、TC-AGENT-084(B)、TC-AGENT-121(B)、TC-AGENT-197(B)、TC-AGENT-255(B)、TC-AGENT-270(B)、TC-AGENT-CLINE-01(N)、TC-AGENT-281(B) | D 预设分级、各提供方原生子任务投影。X 逐个固定版本、帧与退出证明 |
+| TASK-20a | `O/adapters.rs#agent_catalog`、`O/pty_catalog.rs#target`、`O/acp_peer.rs#background_tree_resume`，见 §6 | U`O/adapters.rs#acp_v1_v2_split_and_osc_incremental_parser_and_catalog_42` TC-AGENT-048(B)、TC-AGENT-084(B)、TC-AGENT-121(B)、TC-AGENT-197(B)、TC-AGENT-255(B)、TC-AGENT-270(B)、TC-AGENT-CLINE-01(N)、TC-AGENT-281(B) U`O/provider_label_tests.rs#r1336_only_the_three_registered_external_presets_resolve_by_id_and_display_name` TC-AGENT-298(B)、TC-AGENT-CATALOG-01(N) | D 预设分级、各提供方原生子任务投影。X 逐个固定版本、帧与退出证明 |
 | TASK-20b | `O/races.rs#create_multi_model_race`、`O/races.rs#select_race_winner`、`O/checkpoints.rs#restore_git_checkpoint_verified` | H`O/r4_p1_usage_race_tests.rs#r4_10_race_explicit_models_three_models_and_midway_git_rollback` TC-AGENT-035(B)、TC-AGENT-056(B) | H 同 SHA 三个模型真实分支、失败保全、超限与独立索引恢复 |
 | TASK-20c | `O/handoff.rs#prepare_handoff`、`O/mailbox.rs#complete_consumed_handoff` | U`O/r4_p0_auth_handoff_tests.rs#r4_04_handoff_ack_requires_real_recipient_consumption_delivery_id_and_generation` TC-AGENT-010(B)、TC-AGENT-031(B)、TC-AGENT-266(B)、TC-AGENT-286(B) | D 生产来源与消费结果的独立追溯。H 中断后只查原收件 ID，不能重投 |
 | TASK-20d | `O/pr_poll.rs#poll_github_pr_snapshot`、`O/pr_delivery.rs#delivery`，读取与批准分开 | H`O/github_pr.rs#pr_preview_separates_approvals_invalidates_on_head_drift_blocks_automerge_and_reconciles` TC-AGENT-116(B)、TC-AGENT-118(B)、TC-AGENT-120(B)、TC-AGENT-122(B) | X 明确授权的测试仓、真实 checks、评论分页、头提交漂移及未知效果核对 |
@@ -87,7 +87,7 @@
 | AC-15 | 23 25 26 | U`O/plugin_bridge.rs#stable_permission_floor_rejects_prerelease_and_malformed_versions` TC-AGENT-087(B)、TC-AGENT-165(B)、TC-AGENT-268(B)、TC-AGENT-RATES-01(N) U`T/plugin/owner_activation/tests.rs#r1326_only_actual_reviewed_renderer_manifests_are_eligible` TC-AGENT-296(B)、TC-AGENT-MODULE-01(N) | D 补其他模块的精确版本、命令及操作映射。X 已签名新旧目录、离线包、主机停用及升级权限失效 |
 | AC-16 | 24a 24b 24c 25 | TC-AGENT-032(BN) | X 三套独立环境，SSH 断线不确定、IM 来源拒绝与外部 MCP 到期，不可接管内部权限 |
 | AC-17 | 11 15 23 25 26 | TC-AGENT-013(N)、TC-AGENT-036(B)、TC-AGENT-109(B)、TC-AGENT-259(B) | H 连续升级两次、旧代次与授权不恢复。X 安装、还原、降版、卸载和 CLI 配对原件 |
-| AC-18 | 20a 20b 20c 20d 25 | TC-AGENT-035(B)、TC-AGENT-048(B)、TC-AGENT-056(B)、TC-AGENT-121(B)、TC-AGENT-197(B)、TC-AGENT-255(B)、TC-AGENT-270(B)、TC-AGENT-CLINE-01(N)、TC-AGENT-281(B) | D 逐项等级、可移交历史和子任务投影。X 42 项证据、PTY 断帧、三模型、checkpoint、部分 checks 与难分类日志 |
+| AC-18 | 20a 20b 20c 20d 25 | TC-AGENT-035(B)、TC-AGENT-048(B)、TC-AGENT-056(B)、TC-AGENT-121(B)、TC-AGENT-197(B)、TC-AGENT-255(B)、TC-AGENT-270(B)、TC-AGENT-CLINE-01(N)、TC-AGENT-281(B)、TC-AGENT-298(B)、TC-AGENT-CATALOG-01(N) | D 逐项等级、可移交历史和子任务投影。X 42 项证据、PTY 断帧、三模型、checkpoint、部分 checks 与难分类日志 |
 | AC-19 | 17a 17b 17c 22a 22b 22c 22d 25 | TC-AGENT-060(B)、TC-AGENT-102(B)、TC-AGENT-172(B)、TC-AGENT-177(B)、TC-AGENT-203(B)、TC-AGENT-262(B)、TC-AGENT-278(B)、TC-AGENT-DIRECTORY-02(B)、TC-AGENT-284(B)、TC-AGENT-GRAPH-01(B) | H 逐域切页、重启续传、撤销与网络停止，代理错误不回退。X 真实下载、服务端取消及模块停用结果 |
 
 ## 4　按生产链区分 19 个业务域
@@ -141,6 +141,8 @@
 “专用待接”指已存在限定场景脚本，取样时未在 `.github/workflows` 找到对应调用。脚本在可信环境可由获授权人员单独执行。若需工作流证据，还需显式、隔离且只在授权时启用的步骤。普通 runner 不应继承厂商账号、服务端证书或部署凭据。断开客户端本身不足以断定服务端取消成功。
 
 ## 6　42 个 Agent 预设
+
+R1336–R1340 的 `O/provider_label.rs#parse` 核对提供方，`O/provider_label.rs#policy_covers` 只在检查已有预算时保留历史范围。U`O/provider_label_tests.rs#r1336_conservative_source_matching_includes_retired_and_composite_ceilings`、U`O/provider_label_tests.rs#r1336_the_ledger_reconciles_qualified_codex_and_rejects_foreign_attribution` 检查上限及用量。`L/agentCatalog.ts#readCatalog` 与 `A/FleetCatalogList.tsx#FleetCatalogList` 以整组方式核对并筛选。TC-AGENT-298(B)、TC-AGENT-CATALOG-01(N) 只检查列表。未验证的传输不能凭名称取得执行权。
 
 来源为 `O/adapters.rs#agent_catalog` → `O/dispatch_cmd.rs#agent.catalog` → `A/FleetAgentCapabilities.tsx#FleetAgentCapabilities`。能力显示与可调度资格分别核对 `O/supervisor_actors.rs#resolve_provider_model`、`O/acp_peer.rs#for_plan`、`O/pty_catalog.rs#plan`、`O/managed_pty/mod.rs#start`。表中等级和声明反映源码。运行态需另有签发配置、版本、受信程序、租约及授权，裸 ID 不保证可以启动。
 

@@ -6,16 +6,9 @@ import { useVaultStore } from "../../stores/vaultStore";
 import { useOrchestrationStore } from "../../stores/orchestrationStore";
 import { Button } from "../ui/Button";
 import { FleetClineProbe } from "./FleetClineProbe";
+import { readCatalog, type CatalogEntry, type SupportLevel } from "../../lib/orchestration/agentCatalog";
+import { FleetCatalogList } from "./FleetCatalogList";
 
-type Level = "supported" | "unsupported" | "unverified";
-interface Agent {
-  id: string;
-  name: string;
-  tier: string;
-  transport: string;
-  support: Level;
-  executionBoundary?: "managed_prerequisites" | "local_inspection" | "not_dispatchable";
-}
 export function FleetAgentCapabilities({ selected }: { selected: string }) {
   const t = useT();
   const { generation, connected, windowLabel, subscriptionId } = useOrchestrationStore();
@@ -23,7 +16,8 @@ export function FleetAgentCapabilities({ selected }: { selected: string }) {
   const locked = useVaultStore((s) => s.requiresUnlock || s.transitionPending || s.state === "locked");
   const [busy, setBusy] = useState(false);
   const [open, setOpen] = useState(false);
-  const [agents, setAgents] = useState<Agent[]>([]);
+  const [agents, setAgents] = useState<CatalogEntry[]>([]);
+  const toggle = useRef<HTMLButtonElement>(null);
   const [report, setReport] = useState<IsolationReport>();
   const probe = report?.probe;
   const helper = report?.helper;
@@ -40,22 +34,18 @@ export function FleetAgentCapabilities({ selected }: { selected: string }) {
     setError("");
     return () => { version.current++; };
   }, [generation, connected, windowLabel, subscriptionId, epoch, locked]);
-  const level = (value: Level) => value === "supported" ? t("orchestration.supported")
+  const level = (value: SupportLevel) => value === "supported" ? t("orchestration.supported")
     : value === "unsupported" ? t("orchestration.unsupported") : t("orchestration.unverified");
-  // Never turn a protocol-support flag, including an old Core's response,
-  // into a claim that this host can start an external provider.
-  const execution = (agent: Agent) => {
-    if (agent.executionBoundary === "local_inspection" || (!agent.executionBoundary && agent.transport === "builtin")) {
-      return t("orchestration.inspectOnly");
-    }
-    if (agent.executionBoundary === "managed_prerequisites" || (!agent.executionBoundary && agent.support === "supported")) {
-      return t("orchestration.managedPrerequisites");
-    }
-    return t("orchestration.notDispatchable");
+  const close = () => {
+    version.current++;
+    setOpen(false);
+    setAgents([]);
+    setError("");
+    setReport(undefined);
   };
   const load = async () => {
     if (!connected || busy || locked) return;
-    if (open) { setOpen(false); return; }
+    if (open) { close(); return; }
     const ticket = ++version.current;
     const live = () => {
       const state = useOrchestrationStore.getState();
@@ -71,15 +61,16 @@ export function FleetAgentCapabilities({ selected }: { selected: string }) {
     setError("");
     try {
       const [catalog, isolation] = await Promise.all([
-        orchestrationRequest<{ agents: Agent[] }>("agent.catalog"),
+        orchestrationRequest<{ agents: unknown }>("agent.catalog"),
         orchestrationRequest<IsolationReport>("platform.probe"),
       ]);
       if (!live()) return;
-      const rows = catalog.ok ? catalog.result?.agents : null;
+      const rows = catalog.ok ? readCatalog(catalog.result?.agents) : undefined;
       const host = isolation.ok && validIsolation(isolation.result) ? isolation.result : undefined;
-      setAgents(Array.isArray(rows) ? rows : []);
+      setAgents(rows ?? []);
       setReport(host);
-      if (!Array.isArray(rows) || !host) setError(t("orchestration.probeFailed"));
+      if (!rows) setError(t("orchestration.catalogInvalid"));
+      else if (!host) setError(t("orchestration.probeFailed"));
       setOpen(true);
     } catch {
       if (live()) setError(t("orchestration.probeFailed"));
@@ -89,12 +80,13 @@ export function FleetAgentCapabilities({ selected }: { selected: string }) {
   };
 
   return <div>
-    <Button variant="link" data-testid="fleet-catalog-check" busy={busy}
+    <Button ref={toggle} variant="link" data-testid="fleet-catalog-check" busy={busy}
       disabled={!connected || locked} aria-expanded={open} onClick={() => void load()}>
       {t(open ? "orchestration.hideCatalog" : "orchestration.checkCatalog")}
     </Button>
     {error && <p role="alert">{error}</p>}
     {open && <div data-testid="fleet-catalog" className="space-y-2">
+      {generation.startsWith("browser-stub") && <p>{t("orchestration.catalogExample")}</p>}
       <p className="text-[var(--taomni-text-muted)]">{t("orchestration.catalogNote")}</p>
       {probe && <dl className="grid grid-cols-[1fr_auto] gap-x-3 gap-y-1">
         <dt>{probe.platform}</dt><dd>{probe.evidenceVersion}</dd>
@@ -121,17 +113,14 @@ export function FleetAgentCapabilities({ selected }: { selected: string }) {
         </dl>
       </section>}
       {probe?.platform === "linux-x86_64" && agents.some((agent) => agent.id === "cline"
-        && agent.transport === "pty" && agent.executionBoundary === "not_dispatchable") &&
+        && agent.transport === "pty" && agent.support === "unverified" && agent.declaredBoundary
+        && agent.executionBoundary === "not_dispatchable") &&
         <FleetClineProbe key={selected} isolated={probe.filesystemSandbox === "supported"
           && probe.networkIsolation === "supported"} />}
-      {agents.length > 0 && <ul tabIndex={0} aria-label={t("orchestration.checkCatalog")}
-        className="max-h-40 overflow-y-auto rounded border border-[var(--taomni-card-border)]">
-        {agents.map((agent) => <li key={agent.id} aria-current={agent.name === selected || undefined}
-          className="flex flex-wrap justify-between gap-1 px-2 py-1 aria-[current=true]:bg-[var(--taomni-selected)]">
-          <span>{agent.name}</span>
-          <span>{agent.tier} · {agent.transport} · {execution(agent)}</span>
-        </li>)}
-      </ul>}
+      {agents.length > 0 && <FleetCatalogList agents={agents} selected={selected} onClose={() => {
+        close();
+        toggle.current?.focus();
+      }} />}
     </div>}
   </div>;
 }

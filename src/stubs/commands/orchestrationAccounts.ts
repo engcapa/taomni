@@ -1,3 +1,4 @@
+import { catalogFixture } from "./catalogFixture";
 import { ptyCaptureSample } from "./orchestrationPtyCapture";
 import { geminiPlanPreview } from "./orchestrationGeminiPlan";
 import { accountEvidenceFixture } from "./orchestrationAccountEvidence";
@@ -125,6 +126,7 @@ export function modelFixture(args: Record<string, unknown>, generation: string) 
 // Deliberately incomplete. Browser preview must never certify OS isolation.
 export function isolationFixture(command: string, requestId: string) {
   const mode = new URLSearchParams(window.location.search).get("fleetFixture");
+  if (mode === "catalog-review") return catalogFixture(command, requestId);
   const mac = mode === "sandbox-review";
   if (!mac && mode !== "lpac-review") return;
   const kind = mac ? "macos.app-sandbox.v1" : "windows.lpac.v1";

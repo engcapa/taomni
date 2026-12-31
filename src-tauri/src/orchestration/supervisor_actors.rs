@@ -212,131 +212,27 @@ pub(crate) fn resolve_provider_model(
             model: None,
         });
     }
-    let lower = trimmed.to_ascii_lowercase();
-    if lower == "acp-v2" || lower.starts_with("acp-v2:") {
-        let suffix = trimmed.split_once(':').map(|(_, m)| m.trim());
-        if suffix.is_some_and(str::is_empty) {
-            return Err(OrchestrationError::new(
-                ErrorCode::InvalidInput,
-                false,
-                "orch.error.unsupportedAgent",
-            ));
-        }
-        return Ok(ResolvedProviderModel {
-            adapter: ResolvedAdapter::AcpV2,
-            provider_instance: "acp",
-            model: explicit_model
-                .map(str::trim)
-                .filter(|s| !s.is_empty())
-                .or(suffix)
-                .map(ToOwned::to_owned),
-        });
-    }
-    if (lower.starts_with("acp-v") || lower.starts_with("acp v"))
-        && !matches!(lower.as_str(), "acp-v1" | "acp v1")
-    {
-        return Err(OrchestrationError::new(
-            ErrorCode::ToolUnavailable,
+    use super::provider_label::{Rejection, Route, parse};
+    let target = parse(trimmed, explicit_model).map_err(|reason| {
+        OrchestrationError::new(
+            match reason {
+                Rejection::Unavailable => ErrorCode::ToolUnavailable,
+                Rejection::Invalid => ErrorCode::InvalidInput,
+            },
             false,
             "orch.error.unsupportedAgent",
-        ));
-    }
-    let norm_model = explicit_model
-        .map(str::trim)
-        .filter(|s| !s.is_empty())
-        .map(ToOwned::to_owned);
-
-    // Explicit provider/model prefix syntax (`claude-code:claude-sonnet-4-5`, `codex:gpt-5-codex`, `acp:gemini-2.5-pro`)
-    if let Some((prov, model_part)) = trimmed.split_once(':') {
-        let p = prov.trim().to_ascii_lowercase();
-        let m = model_part.trim();
-        if m.is_empty() {
-            return Err(OrchestrationError::new(
-                ErrorCode::InvalidInput,
-                false,
-                "orch.error.unsupportedAgent",
-            ));
-        }
-        return match p.as_str() {
-            "claude" | "claude-code" | "claude code" => Ok(ResolvedProviderModel {
-                adapter: ResolvedAdapter::ClaudeCode,
-                provider_instance: "claude-code",
-                model: Some(norm_model.unwrap_or_else(|| m.to_string())),
-            }),
-            "codex" | "openai-codex" => Ok(ResolvedProviderModel {
-                adapter: ResolvedAdapter::Codex,
-                provider_instance: "codex",
-                model: Some(norm_model.unwrap_or_else(|| m.to_string())),
-            }),
-            "acp" | "gemini" => Ok(ResolvedProviderModel {
-                adapter: ResolvedAdapter::Acp,
-                provider_instance: "acp",
-                model: Some(norm_model.unwrap_or_else(|| m.to_string())),
-            }),
-            _ => Err(OrchestrationError::new(
-                ErrorCode::InvalidInput,
-                false,
-                "orch.error.unsupportedAgent",
-            )),
-        };
-    }
-
-    if lower == "claude code" || lower == "claude-code" || lower == "claude" {
-        return Ok(ResolvedProviderModel {
-            adapter: ResolvedAdapter::ClaudeCode,
-            provider_instance: "claude-code",
-            model: norm_model,
-        });
-    }
-    if lower.starts_with("claude-") {
-        return Ok(ResolvedProviderModel {
-            adapter: ResolvedAdapter::ClaudeCode,
-            provider_instance: "claude-code",
-            model: Some(norm_model.unwrap_or_else(|| trimmed.to_string())),
-        });
-    }
-    if lower == "codex" || lower == "openai codex" {
-        return Ok(ResolvedProviderModel {
-            adapter: ResolvedAdapter::Codex,
-            provider_instance: "codex",
-            model: norm_model,
-        });
-    }
-    if lower.starts_with("codex-")
-        || lower.starts_with("gpt-5")
-        || lower.starts_with("o3")
-        || lower.starts_with("o4")
-    {
-        return Ok(ResolvedProviderModel {
-            adapter: ResolvedAdapter::Codex,
-            provider_instance: "codex",
-            model: Some(norm_model.unwrap_or_else(|| trimmed.to_string())),
-        });
-    }
-    if lower == "acp"
-        || lower.starts_with("acp ")
-        || lower.starts_with("acp-")
-        || lower.starts_with("acp:")
-        || lower.starts_with("acp ·")
-        || lower == "gemini"
-        || lower.starts_with("gemini-")
-    {
-        let inferred = if lower.starts_with("gemini-") {
-            Some(trimmed.to_string())
-        } else {
-            None
-        };
-        return Ok(ResolvedProviderModel {
-            adapter: ResolvedAdapter::Acp,
-            provider_instance: "acp",
-            model: norm_model.or(inferred),
-        });
-    }
-    Err(OrchestrationError::new(
-        ErrorCode::InvalidInput,
-        false,
-        "orch.error.unsupportedAgent",
-    ))
+        )
+    })?;
+    Ok(ResolvedProviderModel {
+        adapter: match target.route {
+            Route::Claude => ResolvedAdapter::ClaudeCode,
+            Route::Codex => ResolvedAdapter::Codex,
+            Route::Gemini => ResolvedAdapter::Acp,
+            Route::AcpV2 => ResolvedAdapter::AcpV2,
+        },
+        provider_instance: target.route.provider(),
+        model: target.model.map(str::to_owned),
+    })
 }
 
 /// R4-08: Single shared production launch-plan builder for Claude Code used by BOTH the

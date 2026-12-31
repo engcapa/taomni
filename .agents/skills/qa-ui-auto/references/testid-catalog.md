@@ -3910,6 +3910,9 @@
 - `[data-testid="fleet-cline-mode"]` — display [optional] — F-WS-6.fleet-cline-mode
 - `[data-testid="fleet-cline-load"]` — display [optional] — F-WS-6.fleet-cline-load
 - `[data-testid="fleet-cline-exit"]` — display [optional] — F-WS-6.fleet-cline-exit
+- `[data-testid="fleet-catalog-query"]` — interactive [optional] — F-WS-6.fleet-catalog-query
+- `[data-testid="fleet-catalog-count"]` — display [optional] — F-WS-6.fleet-catalog-count
+- `[data-testid="fleet-catalog-rows"]` — display [optional] — F-WS-6.fleet-catalog-rows
 - `[data-testid="fleet-catalog-check"]` — interactive — F-WS-6.fleet-catalog-check
 - `[data-testid="fleet-catalog"]` — display — F-WS-6.fleet-catalog
 - `[data-testid="fleet-container-check"]` — display — F-WS-6.fleet-container-check

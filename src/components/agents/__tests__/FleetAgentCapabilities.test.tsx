@@ -78,13 +78,13 @@ it("separates LPAC helper evidence from external provider admission and rejects 
   invoke.mockImplementation(async (cmd, args) => {
     const request = args?.request as Request | undefined;
     if (request?.command === "agent.catalog") return { ok: true, result: { agents: [
-      { id: "c", name: "Test adapter", support: "supported", executionBoundary: "managed_prerequisites" },
+      { id: "codex", name: "Codex", tier: "tier1", transport: "json_rpc", support: "supported", executionBoundary: "managed_prerequisites" },
     ] } };
     if (request?.command === "platform.probe") return { ok: true, result: report };
     return invokeOrchestration(cmd, args);
   });
   fleet.setState({ generation: "windows", connected: true });
-  render(<FleetAgentCapabilities selected="Test adapter" />);
+  render(<FleetAgentCapabilities selected="Codex" />);
   const click = () => fireEvent.click(screen.getByTestId("fleet-catalog-check"));
   click();
   expect(await screen.findByTestId("fleet-container-check")).toHaveTextContent("Windows helper checks passed");

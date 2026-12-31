@@ -49,7 +49,7 @@ fn source_matches(agent: &str, source: &str, gemini: bool) -> bool {
     }
     source == "*"
         || super::supervisor_actors::resolve_provider_model(agent, None)
-            .map(|r| r.provider_instance == canonical_provider_instance(source))
+            .map(|r| super::provider_label::policy_covers(r.provider_instance, source))
             .unwrap_or(true)
 }
 

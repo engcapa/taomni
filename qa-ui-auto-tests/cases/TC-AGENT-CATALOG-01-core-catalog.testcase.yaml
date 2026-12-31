@@ -1,0 +1,305 @@
+id: TC-AGENT-CATALOG-01
+title: Read the 42 Core agent descriptions without changing a plan
+description: Display protocol boundaries separately from host approval. Search by ID, protocol and name in the open plan and preserve
+  the original editor.
+modes:
+- native
+covers:
+- F-WS-6
+fixtures:
+- reset_db
+tags:
+- p0
+- agents
+- regression
+timeout_sec: 190
+steps:
+- open: ${cfg.app.base_url}
+- vault_first_run: qa-agent-catalog-01
+- wait_for: '[data-testid="welcome-panel"]'
+- click: '[data-testid="nav-mode-home"]'
+- press: Mod+b
+- wait_for: '[data-testid="home-nav-agents"]'
+- click: '[data-testid="home-nav-agents"]'
+- wait_for: '[data-testid="agents-platform-view"]'
+- click: '[data-testid="agents-dispatch-open"]'
+- wait_for: '[data-testid="fleet-new-run-modal"]'
+- click: '[data-testid="fleet-catalog-check"]'
+- wait_for: '[data-testid="fleet-catalog-query"]'
+- assert_text:
+    selector: '[data-testid="fleet-catalog-count"]'
+    contains: 42 of 42 agents
+- assert_text:
+    selector: '[data-testid="fleet-catalog-rows"]'
+    contains: Claude Code
+- assert_text:
+    selector: '[data-testid="fleet-catalog-rows"]'
+    contains: Local inspection only
+- assert_text:
+    selector: '[data-testid="fleet-catalog-rows"]'
+    contains: Requires managed isolation and credentials
+- fill:
+    selector: '[data-testid="fleet-catalog-query"]'
+    value: Qwen-code PTY
+- press:
+    selector: '[data-testid="fleet-catalog-query"]'
+    key: Enter
+- assert_text:
+    selector: '[data-testid="fleet-catalog-count"]'
+    contains: 1 of 42 agents
+- assert_text:
+    selector: '[data-testid="fleet-catalog-rows"]'
+    contains: Qwen Code
+- assert_text:
+    selector: '[data-testid="fleet-catalog-rows"]'
+    contains: Not dispatchable
+- fill:
+    selector: '[data-testid="fleet-catalog-query"]'
+    value: acp_v2
+- press:
+    selector: '[data-testid="fleet-catalog-query"]'
+    key: Enter
+- assert_text:
+    selector: '[data-testid="fleet-catalog-count"]'
+    contains: 1 of 42 agents
+- assert_text:
+    selector: '[data-testid="fleet-catalog-rows"]'
+    contains: ACP v2 Preview
+- assert_text:
+    selector: '[data-testid="fleet-catalog-rows"]'
+    contains: Not dispatchable
+- fill:
+    selector: '[data-testid="fleet-catalog-query"]'
+    value: ACP · Gemini
+- press:
+    selector: '[data-testid="fleet-catalog-query"]'
+    key: Enter
+- assert_text:
+    selector: '[data-testid="fleet-catalog-count"]'
+    contains: 1 of 42 agents
+- assert_text:
+    selector: '[data-testid="fleet-catalog-rows"]'
+    contains: acp_v1
+- assert_text:
+    selector: '[data-testid="fleet-catalog-rows"]'
+    contains: Requires managed isolation and credentials
+- fill:
+    selector: '[data-testid="fleet-catalog-query"]'
+    value: ACP · Qwen
+- press:
+    selector: '[data-testid="fleet-catalog-query"]'
+    key: Enter
+- assert_text:
+    selector: '[data-testid="fleet-catalog-count"]'
+    contains: No matching agents
+- assert_not_visible: '[data-testid="fleet-catalog-rows"]'
+- press:
+    selector: '[data-testid="fleet-catalog-query"]'
+    key: Escape
+- assert_text:
+    selector: '[data-testid="fleet-catalog-count"]'
+    contains: 42 of 42 agents
+- assert_focus_on: '[data-testid="fleet-catalog-query"]'
+- press:
+    selector: '[data-testid="fleet-catalog-query"]'
+    key: Escape
+- assert_not_visible: '[data-testid="fleet-catalog"]'
+- assert_focus_on: '[data-testid="fleet-catalog-check"]'
+- assert_visible: '[data-testid="fleet-new-run-modal"]'
+- assert_enabled: '[data-testid="fleet-catalog-check"]'
+- press:
+    selector: '[data-testid="fleet-catalog-check"]'
+    key: Enter
+- assert_text:
+    selector: '[data-testid="fleet-catalog-count"]'
+    contains: 42 of 42 agents
+- click: '[data-testid="fleet-catalog-check"]'
+- assert_not_visible: '[data-testid="fleet-catalog"]'
+- assert_no_runtime_errors: null
+verification:
+  review: reviewed
+  requirements:
+  - id: R1
+    requirement: Read all 42 adapter descriptions in the original editor without changing the lead or launching an actor.
+    ui_standard:
+    - UI-A11Y-01
+    - UI-A11Y-02
+    - UI-BTN-01
+    - UI-DLG-04
+    - UI-I18N-01
+    - UI-INP-01
+    - UI-INP-03
+    - UI-INP-06
+    - UI-INP-07
+    - UI-INP-09
+    - UI-KEY-01
+    - UI-PAT-06
+    actions:
+    - 1
+    - 2
+    - 4
+    - 5
+    - 7
+    - 9
+    - 11
+    checkpoints:
+    - step: 3
+      expectation: The host displayed the requested layer.
+    - step: 6
+      expectation: The host displayed the requested layer.
+    - step: 8
+      expectation: The host displayed the requested layer.
+    - step: 10
+      expectation: The host displayed the requested layer.
+    - step: 12
+      expectation: The original subscription returned a usable list.
+    - step: 13
+      expectation: All registered descriptions are present.
+    - step: 14
+      expectation: The Messages adapter remains a distinct entry.
+    - step: 15
+      expectation: Built-in inspection cannot start a provider.
+    - step: 16
+      expectation: Protocol support does not establish host readiness.
+    results:
+    - 3
+    - 6
+    - 8
+    - 10
+    - 12
+    - 13
+    - 14
+    - 15
+    - 16
+  - id: R2
+    requirement: Limit literal searches to read-only descriptions, retaining the restrictions for listed PTY and preview entries.
+    ui_standard:
+    - UI-A11Y-01
+    - UI-A11Y-02
+    - UI-BTN-01
+    - UI-DLG-04
+    - UI-I18N-01
+    - UI-INP-01
+    - UI-INP-03
+    - UI-INP-06
+    - UI-INP-07
+    - UI-INP-09
+    - UI-KEY-01
+    - UI-PAT-06
+    actions:
+    - 17
+    - 18
+    - 22
+    - 23
+    - 27
+    - 28
+    - 32
+    - 33
+    checkpoints:
+    - step: 19
+      expectation: Match the ID and transport across case differences.
+    - step: 20
+      expectation: The matching public description remains in Core order.
+    - step: 21
+      expectation: The bare Qwen preset cannot launch Gemini.
+    - step: 24
+      expectation: Only the preview protocol matches.
+    - step: 25
+      expectation: The matching public description remains in Core order.
+    - step: 26
+      expectation: A preview label is separate from the explicitly configured v2 peer.
+    - step: 29
+      expectation: The registered Gemini display name refers to v1.
+    - step: 30
+      expectation: The matching public description remains in Core order.
+    - step: 31
+      expectation: Gemini requires separate host admission.
+    - step: 34
+      expectation: An invented provider label cannot select a default adapter.
+    - step: 35
+      expectation: The old Gemini row is absent.
+    results:
+    - 19
+    - 20
+    - 21
+    - 24
+    - 25
+    - 26
+    - 29
+    - 30
+    - 31
+    - 34
+    - 35
+  - id: R3
+    requirement: Clear a query and close just the catalog with successive Escape presses. Keep the plan open and restore focus.
+    ui_standard:
+    - UI-A11Y-01
+    - UI-A11Y-02
+    - UI-BTN-01
+    - UI-DLG-04
+    - UI-I18N-01
+    - UI-INP-01
+    - UI-INP-03
+    - UI-INP-06
+    - UI-INP-07
+    - UI-INP-09
+    - UI-KEY-01
+    - UI-PAT-06
+    actions:
+    - 36
+    - 39
+    - 44
+    - 46
+    checkpoints:
+    - step: 37
+      expectation: Clearing the filter restores the complete list.
+    - step: 38
+      expectation: The focused search field remains editable.
+    - step: 40
+      expectation: The inner list closes before the plan.
+    - step: 41
+      expectation: Focus returns to the catalog control.
+    - step: 42
+      expectation: The plan remains open.
+    - step: 43
+      expectation: A fresh read is available.
+    - step: 45
+      expectation: A repeated check opens without an inherited term.
+    - step: 47
+      expectation: The final read can be dismissed without saving a plan.
+    - step: 48
+      expectation: No renderer exceptions occurred.
+    results:
+    - 37
+    - 38
+    - 40
+    - 41
+    - 42
+    - 43
+    - 45
+    - 47
+    - 48
+  visual:
+  - check: Catalog order and focus
+    method: manual
+    reason: Inspect English and Chinese labels at both font endpoints and in both themes. Check the current lead, wrapping, scroll
+      position, focus ring and empty feedback.
+  native:
+  - check: IME, normal key delivery and dispatch isolation
+    method: external
+    reason: Use a matching QA release on each OS. Compose text in this search, verify Return and Escape first operate the IME,
+      then use normal Return and successive Escape. Compare lead, task count, audit and process inventory before and after. Check
+      AppKit menu shortcuts independently. No model invocation is required.
+ui_standard:
+- UI-A11Y-01
+- UI-A11Y-02
+- UI-BTN-01
+- UI-DLG-04
+- UI-I18N-01
+- UI-INP-01
+- UI-INP-03
+- UI-INP-06
+- UI-INP-07
+- UI-INP-09
+- UI-KEY-01
+- UI-PAT-06
