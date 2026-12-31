@@ -23764,6 +23764,90 @@ controls:
   selector: '[data-testid="fleet-selected-list-history"]'
   kind: display
   optional: true
+- id: fleet-graph-scope
+  selector: '[data-testid="fleet-graph-scope"]'
+  kind: display
+  optional: true
+- id: fleet-graph-entries
+  selector: '[data-testid="fleet-graph-entries"]'
+  kind: interactive
+  optional: true
+- id: fleet-graph-invalid
+  selector: '[data-testid="fleet-graph-invalid"]'
+  kind: display
+  optional: true
+- id: fleet-graph-limit
+  selector: '[data-testid="fleet-graph-limit"]'
+  kind: interactive
+  optional: true
+- id: fleet-graph-refresh
+  selector: '[data-testid="fleet-graph-refresh"]'
+  kind: interactive
+  optional: true
+- id: fleet-graph-revoke
+  selector: '[data-testid="fleet-graph-revoke"]'
+  kind: interactive
+  optional: true
+- id: fleet-graph-inspect
+  selector: '[data-testid="fleet-graph-inspect"]'
+  kind: interactive
+  optional: true
+- id: fleet-graph-recipient
+  selector: '[data-testid="fleet-graph-recipient"]'
+  kind: display
+  optional: true
+- id: fleet-graph-deadline
+  selector: '[data-testid="fleet-graph-deadline"]'
+  kind: display
+  optional: true
+- id: fleet-graph-next
+  selector: '[data-testid="fleet-graph-next"]'
+  kind: display
+  optional: true
+- id: fleet-graph-public
+  selector: '[data-testid="fleet-graph-public"]'
+  kind: interactive
+  optional: true
+- id: fleet-graph-once
+  selector: '[data-testid="fleet-graph-once"]'
+  kind: interactive
+  optional: true
+- id: fleet-graph-cancel
+  selector: '[data-testid="fleet-graph-cancel"]'
+  kind: interactive
+  optional: true
+- id: fleet-graph-discard
+  selector: '[data-testid="fleet-graph-discard"]'
+  kind: interactive
+  optional: true
+- id: fleet-graph-read
+  selector: '[data-testid="fleet-graph-read"]'
+  kind: interactive
+  optional: true
+- id: fleet-graph-allow
+  selector: '[data-testid="fleet-graph-allow"]'
+  kind: interactive
+  optional: true
+- id: fleet-graph-progress
+  selector: '[data-testid="fleet-graph-progress"]'
+  kind: display
+  optional: true
+- id: fleet-graph-notice
+  selector: '[data-testid="fleet-graph-notice"]'
+  kind: display
+  optional: true
+- id: fleet-graph-history
+  selector: '[data-testid="fleet-graph-history"]'
+  kind: display
+  optional: true
+- id: fleet-graph-status
+  selector: '[data-testid="fleet-graph-status"]'
+  kind: display
+  optional: true
+- id: fleet-graph-files
+  selector: '[data-testid="fleet-graph-files"]'
+  kind: display
+  optional: true
 - id: fleet-request-job
   selector: '[data-testid="fleet-request-job"]'
   kind: interactive
@@ -25347,6 +25431,8 @@ R217–R220 `TC-AGENT-013`、`TC-AGENT-036` 分别登记私有快照替换、中
 R190–R193 `TC-AGENT-013` 关联实际驻留续租和更换登录的配套 CLI 用例。`TC-AGENT-050`、`TC-AGENT-051`、`TC-AGENT-061` 分别要求独立核对双受众、原审批期限和终端撤权。
 
 R815 的 TC-AGENT-035 R12 要求暂停归档来源的计划后首次读取即显示原限额、已付、预留与未知金额。
+
+R1266–R1270 的 TC-AGENT-284 和 TC-AGENT-GRAPH-01 核对 Linux 原派发多份公开 C++ 入口的共用依赖。主窗口先指定原工作树的 2–4 份入口和头文件上限，逐个批准，复核带编号的直接引用与受影响入口，再单独允许原 Worker 领取一次。浏览器另验撤回、过期、伪造投影及不确定回执。真实 Linux 任务、文件身份和 CLI 单次领取另需托管核验。保留原有单入口导航、目录复核及权限拒绝场景。
 
 R1261–R1265 的 TC-AGENT-283 检查两次已付款登录之间获批但无本地活动的登录期，逐代同意、撤销重查及两类账期金额。真实换代、原件丢失和写前复核另验。
 

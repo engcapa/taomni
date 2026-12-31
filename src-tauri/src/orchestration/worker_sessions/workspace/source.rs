@@ -20,6 +20,7 @@ use zeroize::Zeroizing;
 
 pub(super) mod debug;
 mod header;
+pub(in crate::orchestration::worker_sessions) mod include_graph;
 mod project;
 
 const MAX_INPUT: u64 = 512 * 1024;

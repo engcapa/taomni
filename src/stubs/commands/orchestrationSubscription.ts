@@ -106,6 +106,7 @@ export function subscriptionFixture(
   const profileNames = fixture === "public-profiles";
   const profileName = fixture === "public-profile";
   const selectedDirectory = fixture === "selected-directory";
+  const includeGraph = fixture === "include-graph";
   const publicArchive = fixture === "public-archive";
   const publicWord = fixture === "public-word-table";
   const compareBook = fixture === "workbook-differences";
@@ -116,7 +117,7 @@ export function subscriptionFixture(
   const debug = fixture === "debug-step";
   const language = fixture === "language-job";
   const projectJob = fixture === "workspace-job" && !!new URLSearchParams(location.search).get("projectInputs");
-  const job = selectedDirectory || debug || fixture === "workspace-job" || sessionDirectory || profileNames || profileName || publicArchive || publicWord || compareBook || publicBook || notes || localChat || document || language;
+  const job = includeGraph || selectedDirectory || debug || fixture === "workspace-job" || sessionDirectory || profileNames || profileName || publicArchive || publicWord || compareBook || publicBook || notes || localChat || document || language;
   const pgIndexes = fixture === "postgres-indexes";
   const foreignKey = fixture === "postgres-foreign-key";
   const stats = fixture === "postgres-stats";
@@ -294,7 +295,7 @@ export function subscriptionFixture(
     tasks: state.tasks.map((task) => ({
       ...task,
       ...(fixture === "worktree-input" ? sampleTask(task) : {}),
-      ...(job && (!selectedDirectory || task.id === "T-141") && (["T-141", "T-142"].includes(task.id) || (language && task.id === "T-143")) ? {
+      ...(job && (!(includeGraph || selectedDirectory) || task.id === "T-141") && (["T-141", "T-142"].includes(task.id) || (language && task.id === "T-143")) ? {
         state: "running" as const, uiKind: "work" as const, dispatchState: "active" as const,
         requestedScope: ["worktree:read", debug ? "dap.start" : language ? (task.id === "T-141" ? "lsp.rename" : task.id === "T-142" ? "lsp.references" : "lsp.definition")
           : link ? "browser.click"
@@ -304,6 +305,7 @@ export function subscriptionFixture(
           : profileNames ? "session.read_public_profiles"
           : profileName ? "session.read_public_profile"
           : selectedDirectory ? "fs.list_selected"
+          : includeGraph ? "workspace.include_graph"
           : publicArchive ? "archive.list_public"
           : publicWord ? "viewer.read_public_docx_table"
           : compareBook ? "viewer.compare_public_xlsx"
@@ -429,6 +431,7 @@ export function subscriptionFixture(
         : profileNames ? { publicProfile: true, publicProfiles: true }
         : profileName ? { publicProfile: true }
         : selectedDirectory ? { selectedDirectory: true }
+        : includeGraph ? { includeGraph: true }
         : publicArchive ? { publicArchive: true, publicWordTable: true, publicWorkbook: true }
         : publicWord ? { publicWordTable: true, publicWorkbook: true, workbookDifferences: true }
         : compareBook ? { publicWorkbook: true, workbookDifferences: true }

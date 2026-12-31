@@ -1,0 +1,111 @@
+"""Regression checks for the Agent source inventory. Does not start the application."""
+
+import contextlib
+import importlib.util
+import io
+from pathlib import Path
+import unittest
+from unittest.mock import Mock
+
+HERE = Path(__file__).resolve().parent
+SPEC = importlib.util.spec_from_file_location("coverage_check", HERE / "check-orchestration-coverage.py")
+COVERAGE = importlib.util.module_from_spec(SPEC)
+SPEC.loader.exec_module(COVERAGE)
+
+
+class ActionContract(unittest.TestCase):
+    def actions(self, forward, reverse, constants='', prefix=''):
+        repo = {
+            '/engine.rs': f"""
+                {prefix}
+                pub(super) fn from_action(action: &str) -> Option<Self> {{
+                    match action {{
+                        super::READ => Some(Self::Read),
+                        {forward}
+                        _ => None,
+                    }}
+                }}
+                pub(super) fn action(self) -> &'static str {{
+                    match self {{
+                        Self::Read => super::READ,
+                        {reverse}
+                    }}
+                }}
+                pub(super) fn destination(self) -> &'static str {{
+                    "local"
+                }}
+            """,
+            '/mod.rs': 'const READ: &str = "files.read";\n' + constants,
+            '/workspace/mod.rs': 'const LSP: &str = "lsp.symbols";',
+        }
+        return COVERAGE.scope_actions(lambda p: repo[p.removeprefix(COVERAGE.WORKER)])
+
+    def test_actions_have_one_forward_and_one_reverse_mapping(self):
+        self.assertEqual(self.actions(
+            'super::workspace::LSP => Some(Self::Symbols),',
+            'Self::Symbols => super::workspace::LSP,',
+        ), ['files.read', 'lsp.symbols'])
+
+    def test_reverse_only_or_duplicated_arms_are_not_skipped(self):
+        for arm in ['Self::Retired => super::OLD,', 'Self::Read => super::READ,',
+                    'Self::Undeclared => "hidden.read",']:
+            with self.subTest(arm=arm), self.assertRaises(ValueError):
+                self.actions('', arm)
+
+    def test_other_functions_do_not_generate_scope_entries(self):
+        self.assertEqual(self.actions('', '', prefix='Self::Other => super::READ,'), ['files.read'])
+
+    def test_corrupt_constant_or_duplicate_action_is_not_accepted(self):
+        for constant in ['const READ: &str = "new";', 'const ALIAS: &str = "files.read";']:
+            with self.subTest(constant=constant), self.assertRaises(ValueError):
+                self.actions('super::ALIAS => Some(Self::Alias),',
+                             'Self::Alias => super::ALIAS,', constant)
+
+
+class ModeContract(unittest.TestCase):
+    def test_count_only_declared_modes(self):
+        self.assertEqual(COVERAGE.case_header(
+            'id: TC-AGENT-002\nmodes:\n- browser # no native receipt\nsteps:\n- native\n'
+        ), ('TC-AGENT-002', 'B'))
+        self.assertEqual(COVERAGE.case_header(
+            'id: TC-AGENT-002\nmodes: [native, browser]\nsteps: []\n'
+        ), ('TC-AGENT-002', 'BN'))
+
+    def test_unknown_empty_or_repeated_modes_fail(self):
+        for modes in ['[native, native]', '[browser, desktop]', '[]', '[browser-lite]']:
+            with self.subTest(modes=modes), self.assertRaises(ValueError):
+                COVERAGE.case_header(f'id: TC-AGENT-002\nmodes: {modes}\nsteps: []\n')
+
+
+class InventoryContract(unittest.TestCase):
+    def review(self, before='', after=''):
+        doc = (HERE.parent / COVERAGE.DOC / 'runtime-evidence-audit.md').read_text(encoding="utf-8")
+        if before:
+            self.assertIn(before, doc)
+            doc = doc.replace(before, after, 1)
+        report = io.StringIO()
+        source = Mock()
+        source.read_text.return_value = doc
+        with contextlib.redirect_stderr(report), contextlib.redirect_stdout(io.StringIO()):
+            return COVERAGE.check(Path.cwd().resolve(), source), report.getvalue()
+
+    def test_repository_has_all_documented_sources(self):
+        self.assertEqual(self.review(), (0, ''))
+
+    def test_unrecognized_references_do_not_vanish_from_the_audit(self):
+        for before, after, expected in [
+            ('TC-AGENT-266(B)', 'TC-AGENT-266(Q)', '用例引用'),
+            ('TC-AGENT-266(B)', 'TC-AGENT-266(N)', '模式'),
+            ('O/handoff_review.rs#recheck', 'O/handoff_review.rs#missing_review', '定位失败'),
+            ('| AC-12 | 18 ', '| AC-12 | 99 ', '叶子任务'),
+            ('| P09 | cline | tier3', '| P09 | cline | tier1', '预设身份'),
+            ('w`fs.list_selected`', 'w`fs.list_unrestricted`', '独立动作'),
+        ]:
+            with self.subTest(change=after):
+                status, report = self.review(before, after)
+                self.assertEqual(status, 1)
+                self.assertIn(expected, report)
+
+
+if __name__ == "__main__":
+    unittest.main()

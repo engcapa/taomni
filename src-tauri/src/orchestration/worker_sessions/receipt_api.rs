@@ -48,6 +48,10 @@ enum Command {
         selection: selected_list::Request,
     },
     #[cfg(target_os = "linux")]
+    IncludeGraph {
+        graph: selected_list::GraphRequest,
+    },
+    #[cfg(target_os = "linux")]
     PublicHeader {
         pair: header_handoff::Request,
     },
@@ -503,6 +507,10 @@ impl Request {
                 selection.apply(owner, endpoint, task, dispatch, vault)?
             }
             #[cfg(target_os = "linux")]
+            Command::IncludeGraph { graph } => {
+                graph.apply(owner, endpoint, task, dispatch, vault)?
+            }
+            #[cfg(target_os = "linux")]
             Command::PublicRename {
                 preview_only,
                 preview,
@@ -713,18 +721,7 @@ impl Request {
             Command::Cancel { operation_id } => {
                 let op = manager.find(dispatch)?.ok_or_else(denied)?;
                 if op.approval.access.scope.command() != endpoint
-                    || matches!(
-                        op.approval.access.scope,
-                        Scope::PublicProfile
-                            | Scope::PublicProfiles
-                            | Scope::PublicDirectory
-                            | Scope::TunnelHealth
-                            | Scope::WorkbookDifferences
-                            | Scope::WordTable
-                            | Scope::ArchiveMembers
-                            | Scope::Debug
-                            | Scope::SelectedList
-                    )
+                    || op.approval.access.scope.requires_bound_cancel()
                     || op.id != operation_id
                     || op.approval.access.task != *task
                     || op.approval.access.vault != vault

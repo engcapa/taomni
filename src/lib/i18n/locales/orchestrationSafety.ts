@@ -4,6 +4,7 @@ import { stagedOrdinalEN, stagedOrdinalZHCN } from "./orchestrationStagedOrdinal
 import { sessionDirectoryEN, sessionDirectoryZHCN } from "./orchestrationSessionDirectory";
 import { workerWordEN, workerWordZHCN } from "./orchestrationWorkerWord";
 import { selectedListEN, selectedListZHCN } from "./orchestrationSelectedList";
+import { includeGraphEN, includeGraphZHCN } from "./orchestrationIncludeGraph";
 import { archiveEN, archiveZHCN } from "./orchestrationArchive";
 import { workbookDifferencesEN, workbookDifferencesZHCN } from "./orchestrationWorkbookDifferences";
 import { wordTableEN, wordTableZHCN } from "./orchestrationWordTable";
@@ -15,6 +16,7 @@ export const safetyEN = {
   ...sessionDirectoryEN,
   ...workerWordEN,
   ...selectedListEN,
+  ...includeGraphEN,
   ...archiveEN,
   ...workbookDifferencesEN,
   ...wordTableEN,
@@ -376,6 +378,7 @@ export const safetyZHCN: typeof safetyEN = {
   ...sessionDirectoryZHCN,
   ...workerWordZHCN,
   ...selectedListZHCN,
+  ...includeGraphZHCN,
   ...archiveZHCN,
   ...workbookDifferencesZHCN,
   ...wordTableZHCN,

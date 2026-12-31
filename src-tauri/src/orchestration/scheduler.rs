@@ -246,13 +246,16 @@ impl OrchestrationStore {
         now: i64,
     ) -> Result<(String, String, u64), OrchestrationError> {
         use super::contract::PrincipalRole;
-        // Directory enumeration requires a desktop-approved scoped plan.
+        // Directory enumeration and dependency discovery require a desktop-approved scoped plan.
         // A task spec or a coordinator's inherited scope is not that receipt.
-        if params
-            .requested_scope
-            .iter()
-            .any(|s| s == super::file_stat::LIST || s == super::worker_sessions::SELECTED_LIST)
-        {
+        if params.requested_scope.iter().any(|s| {
+            matches!(
+                s.as_str(),
+                super::file_stat::LIST
+                    | super::worker_sessions::SELECTED_LIST
+                    | super::worker_sessions::INCLUDE_GRAPH
+            )
+        }) {
             return Err(OrchestrationError::new(
                 ErrorCode::ScopeDenied,
                 false,

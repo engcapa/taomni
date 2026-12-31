@@ -113,6 +113,7 @@ pub(super) const PUBLIC_DIRECTORY: &str = "session.read_public_directory";
 pub(super) const WORD_TABLE: &str = "viewer.read_public_docx_table";
 pub(super) const ARCHIVE_MEMBERS: &str = "archive.list_public";
 pub(super) const SELECTED_LIST: &str = "fs.list_selected";
+pub(super) const INCLUDE_GRAPH: &str = "workspace.include_graph";
 pub(super) const CELL_DIFFERENCES: &str = "viewer.compare_public_xlsx";
 pub(super) const CELLS: &str = "viewer.read_public_xlsx";
 pub(crate) const NOTES: &str = "orchestration_note_session";
@@ -207,6 +208,7 @@ pub(super) fn configured(action: &str) -> bool {
                 | Scope::ArchiveMembers
                 | Scope::PublicProfile
                 | Scope::SelectedList
+                | Scope::IncludeGraph
                 | Scope::PublicProfiles
                 | Scope::PublicDirectory
         )
@@ -346,7 +348,7 @@ impl Manager {
         if review.indexing() {
             return Err(denied());
         }
-        if review.access.scope == Scope::SelectedList
+        if review.access.scope.worktree_selection()
             || review.access.scope.command() != endpoint
             || review.access.task != task
             || review.access.vault != vault
@@ -427,6 +429,7 @@ impl Operation {
                 | Scope::PublicProfiles
                 | Scope::PublicDirectory
                 | Scope::SelectedList
+                | Scope::IncludeGraph
         ) {
             expires.min(review.expires)
         } else if let Resource::Workbook(book) = &review.resource {
@@ -475,7 +478,7 @@ impl Operation {
                         });
                     }
                     #[cfg(target_os = "linux")]
-                    if review.access.scope == Scope::SelectedList {
+                    if review.access.scope.worktree_selection() {
                         let input = review.selected()?;
                         return owner.with_owner_subscription(input.subscriber(), || {
                             self.open(s)?;
@@ -534,7 +537,11 @@ impl Operation {
         if scope.bound_selection()
             || matches!(
                 scope,
-                Scope::TunnelHealth | Scope::Debug | Scope::PublicDirectory | Scope::SelectedList
+                Scope::TunnelHealth
+                    | Scope::Debug
+                    | Scope::PublicDirectory
+                    | Scope::SelectedList
+                    | Scope::IncludeGraph
             )
         {
             let owner = self.approval.owner.upgrade().ok_or_else(denied)?;
@@ -566,7 +573,7 @@ impl Operation {
                 #[cfg(target_os="linux")]
                 if let Projection::Web(snapshot)=&projection && snapshot.review!=review.token {return Err(denied());}
                 #[cfg(target_os="linux")]
-                if review.access.scope==Scope::SelectedList {
+                if review.access.scope.worktree_selection() {
                     return self.publish_selected(&owner, s, &mut data, projection);
                 }
                 #[cfg(target_os="linux")]
@@ -695,7 +702,10 @@ impl Operation {
             Err(Failure::Revoked)
                 if matches!(
                     self.approval.access.scope,
-                    Scope::SftpPublicText | Scope::TunnelHealth | Scope::SelectedList
+                    Scope::SftpPublicText
+                        | Scope::TunnelHealth
+                        | Scope::SelectedList
+                        | Scope::IncludeGraph
                 ) && now_ms() >= self.expires =>
             {
                 "expired"

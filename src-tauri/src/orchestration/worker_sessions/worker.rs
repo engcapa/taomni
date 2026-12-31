@@ -55,6 +55,7 @@ pub(in crate::orchestration) fn matches_request(request: &OrchestrationRequest) 
                     | WORD_TABLE
                     | ARCHIVE_MEMBERS
                     | SELECTED_LIST
+                    | INCLUDE_GRAPH
                     | NOTE_READ
                     | NOTE_SEARCH
                     | workspace::BUILD
@@ -183,7 +184,7 @@ impl OrchestrationService {
                     op.public_text_current(s,output,true)?;
                 }
                 #[cfg(target_os="linux")]
-                if access.scope==Scope::SelectedList {
+                if access.scope.worktree_selection() {
                     let input=approval.selected()?;
                     let result=self.with_owner_subscription(input.subscriber(),||{
                         let answer=approval.resource.response(&op.id,output)?;
@@ -264,7 +265,7 @@ impl OrchestrationService {
             self.worker_sessions.release(&op);
         }
         #[cfg(target_os = "linux")]
-        if access.scope == Scope::SelectedList {
+        if access.scope.worktree_selection() {
             return op.release_selected(self, actor, request, response, !list && !get);
         }
         #[cfg(target_os = "linux")]

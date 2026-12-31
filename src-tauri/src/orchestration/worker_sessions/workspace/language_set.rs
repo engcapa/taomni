@@ -13,6 +13,20 @@ const MAX_FILES: usize = 8;
 const MAX_BYTES: usize = 512 * 1024;
 
 fn includes(text: &str, header: bool) -> Result<Vec<&str>> {
+    include_block(text, header, public_header_name)
+}
+
+// Only the project graph accepts relative subdirectories. Every older
+// language query retains its exact single-component name predicate.
+pub(in crate::orchestration::worker_sessions::workspace) fn project_includes(
+    source: &[u8],
+    header: bool,
+    accept: fn(&str) -> bool,
+) -> Result<Vec<&str>> {
+    include_block(bounded(source)?, header, accept)
+}
+
+fn include_block(text: &str, header: bool, accept: fn(&str) -> bool) -> Result<Vec<&str>> {
     if text.chars().any(|c| matches!(c, '\u{00ad}' | '\u{061c}' | '\u{200b}'..='\u{200f}' | '\u{2028}'..='\u{202e}' | '\u{2060}'..='\u{206f}' | '\u{feff}')) {
         return Err(denied());
     }
@@ -31,7 +45,7 @@ fn includes(text: &str, header: bool) -> Result<Vec<&str>> {
             .unwrap_or(name)
             .strip_suffix('"')
             .ok_or_else(denied)?;
-        if !public_header_name(name) || edges.len() >= MAX_FILES {
+        if !accept(name) || edges.len() >= MAX_FILES {
             return Err(denied());
         }
         edges.push(name);

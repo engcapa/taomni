@@ -41,6 +41,7 @@ mod release;
 use language::{DEFINITION, REFERENCES, RENAME};
 mod archive_members;
 mod differences;
+mod include_graph;
 mod selected_list;
 mod word_table;
 mod workbook;
@@ -191,26 +192,22 @@ pub(super) fn parse(
         }
         ("ssh-revision", Some(id)) => json!({"action":REVISION,"operationId":id}),
         ("notes-search", Some(id)) => json!({"action":NOTE_SEARCH,"operationId":id}),
-        ("directory-names", Some(id))
-            if seen.contains("--json")
-                && !seen.contains("--retry-request")
-                && differences::id(id) =>
+        (
+            command
+            @ ("directory-names" | "archive-members" | "word-table-cells" | "include-graph"),
+            Some(id),
+        ) if seen.contains("--json")
+            && !seen.contains("--retry-request")
+            && differences::id(id) =>
         {
-            json!({"action":selected_list::ACTION,"operationId":id})
-        }
-        ("archive-members", Some(id))
-            if seen.contains("--json")
-                && !seen.contains("--retry-request")
-                && differences::id(id) =>
-        {
-            json!({"action":archive_members::ACTION,"operationId":id})
-        }
-        ("word-table-cells", Some(id))
-            if seen.contains("--json")
-                && !seen.contains("--retry-request")
-                && differences::id(id) =>
-        {
-            json!({"action":word_table::ACTION,"operationId":id})
+            let action = match command {
+                "directory-names" => selected_list::ACTION,
+                "archive-members" => archive_members::ACTION,
+                "word-table-cells" => word_table::ACTION,
+                "include-graph" => include_graph::ACTION,
+                _ => return Err(invalid()),
+            };
+            json!({"action":action,"operationId":id})
         }
         ("workbook-differences", Some(id))
             if seen.contains("--json")
@@ -330,6 +327,7 @@ pub(super) fn expected(params: &Value) -> Option<Value> {
                 | word_table::ACTION
                 | archive_members::ACTION
                 | selected_list::ACTION
+                | include_graph::ACTION
                 | NOTE_READ
                 | NOTE_SEARCH
                 | CHAT
@@ -389,6 +387,7 @@ pub(super) fn valid(expected: &Value, response: &Value, request_id: &str) -> boo
         Some(word_table::ACTION) => word_table::valid(expected, body),
         Some(archive_members::ACTION) => archive_members::valid(expected, body),
         Some(selected_list::ACTION) => selected_list::valid(expected, body),
+        Some(include_graph::ACTION) => include_graph::valid(expected, body),
         Some(NOTE_READ | NOTE_SEARCH) => notes::valid(expected, body),
         Some(debug::ACTION) if expected.get("view").is_some() => debug_steps::valid(expected, body),
         Some(debug::ACTION) => debug::valid(expected, body),

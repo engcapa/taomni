@@ -31,6 +31,7 @@ pub(crate) fn supports(command: &str) -> bool {
             | "word-table-cells"
             | "archive-members"
             | "directory-names"
+            | "include-graph"
             | "notes-search"
             | "notes-read"
             | "ssh-revision"

@@ -21,6 +21,8 @@ mod source;
 #[cfg(target_os = "linux")]
 pub(super) use source::Input;
 #[cfg(target_os = "linux")]
+pub(super) use source::include_graph;
+#[cfg(target_os = "linux")]
 pub(in crate::orchestration::worker_sessions) mod debug;
 #[cfg(target_os = "linux")]
 pub(in crate::orchestration) mod generator;

@@ -191,7 +191,11 @@ impl Access {
     pub(super) fn selected_binding(&self, descriptor: &serde_json::Value) -> String {
         use sha2::{Digest, Sha256};
         let value = serde_json::json!([
-            "taomni.directory.selection.v1",
+            if self.scope == Scope::IncludeGraph {
+                "taomni.workspace.include-graph.lease.v1"
+            } else {
+                "taomni.directory.selection.v1"
+            },
             self.scope.policy(),
             self.generation,
             self.run,

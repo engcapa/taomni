@@ -654,6 +654,7 @@ jobs:
             orchestration::worker_sessions::tests::workbook_flows::archive_members::hosted::orchestration_native_archive_members_only_deliver_the_reviewed_names_once \
             orchestration::file_stat::tests::listing::limit_tests::hosted::orchestration_native_file_list_restricts_the_exact_inventory_then_withdraws_only_listing \
             orchestration::worker_sessions::workspace::tests::selected_list_flows::hosted::orchestration_native_selected_directory_releases_only_the_approved_names_once \
+            orchestration::worker_sessions::workspace::tests::include_graph_flows::hosted::orchestration_native_include_graph_confirms_headers_and_delivers_only_numbered_impacts \
             orchestration::sqlite_object_service::tests::owner_tests::hosted::orchestration_native_sqlite_worker_withdraw_and_consumption_have_distinct_owner_receipts \
             orchestration::worker_sessions::tests::public_profile_flows::hosted::orchestration_native_public_session_name_cli_uses_the_original_editor_and_one_lease_only \
             orchestration::worker_sessions::tests::public_profile_flows::group::hosted::orchestration_native_public_session_names_cli_rechecks_every_editor_row_and_collects_once \

@@ -1,4 +1,4 @@
-//! Only a confirmed, live operation can publish or consume names. The
+//! Only a confirmed, live operation can publish or consume a selection. The
 //! proof remains in memory. A lost response after COMMIT is not replayed.
 use super::*;
 use crate::orchestration::{
@@ -15,7 +15,7 @@ impl Operation {
         projection: Projection,
     ) -> Result<()> {
         let input = self.approval.selected()?;
-        let Projection::SelectedList(proof) = &projection else {
+        let Projection::WorktreeSelection(proof) = &projection else {
             return Err(denied());
         };
         input.operation(&self.id)?;
@@ -53,7 +53,7 @@ impl Operation {
             approval.access.worker(actor)?;
             input.operation(&self.id)?;
             if consumed {
-                self.consumed_directory(&store)?;
+                self.consumed_selection(&store)?;
             } else {
                 let has_data = self.data.lock().map_err(|_| denied())?.is_some();
                 self.verify_bound_receipt(&store, has_data)?;

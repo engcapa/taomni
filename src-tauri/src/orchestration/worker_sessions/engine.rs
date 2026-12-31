@@ -89,6 +89,7 @@ pub(super) enum Scope {
     WordTable,
     ArchiveMembers,
     SelectedList,
+    IncludeGraph,
     PublicProfile,
     PublicProfiles,
     PublicDirectory,
@@ -140,6 +141,24 @@ impl Scope {
     pub(super) fn language(self) -> bool {
         matches!(self, Self::Definition | Self::References | Self::Rename)
     }
+    pub(super) fn worktree_selection(self) -> bool {
+        matches!(self, Self::SelectedList | Self::IncludeGraph)
+    }
+
+    pub(super) fn requires_bound_cancel(self) -> bool {
+        self.worktree_selection()
+            || matches!(
+                self,
+                Self::PublicProfile
+                    | Self::PublicProfiles
+                    | Self::PublicDirectory
+                    | Self::TunnelHealth
+                    | Self::WorkbookDifferences
+                    | Self::WordTable
+                    | Self::ArchiveMembers
+                    | Self::Debug
+            )
+    }
     pub(super) fn workspace(self) -> bool {
         self.language()
             || matches!(
@@ -150,6 +169,7 @@ impl Scope {
                     | Self::ProjectTest
                     | Self::Debug
                     | Self::SelectedList
+                    | Self::IncludeGraph
             )
     }
     pub(super) fn command(self) -> &'static str {
@@ -207,6 +227,7 @@ impl Scope {
             super::WORD_TABLE => Some(Self::WordTable),
             super::ARCHIVE_MEMBERS => Some(Self::ArchiveMembers),
             super::SELECTED_LIST => Some(Self::SelectedList),
+            super::INCLUDE_GRAPH => Some(Self::IncludeGraph),
             super::CELL_DIFFERENCES => Some(Self::WorkbookDifferences),
             super::NOTE_READ => Some(Self::NoteRead),
             super::NOTE_SEARCH => Some(Self::NoteSearch),
@@ -270,6 +291,7 @@ impl Scope {
             Self::WordTable => super::WORD_TABLE,
             Self::ArchiveMembers => super::ARCHIVE_MEMBERS,
             Self::SelectedList => super::SELECTED_LIST,
+            Self::IncludeGraph => super::INCLUDE_GRAPH,
             Self::WorkbookDifferences => super::CELL_DIFFERENCES,
             Self::NoteRead => super::NOTE_READ,
             Self::NoteSearch => super::NOTE_SEARCH,
@@ -322,6 +344,7 @@ impl Scope {
             Self::WordTable => "local:public-word-table",
             Self::ArchiveMembers => "local:public-archive",
             Self::SelectedList => "local:selected-directory",
+            Self::IncludeGraph => "local:include-graph",
             Self::WorkbookDifferences => "local:public-workbook-differences",
             Self::NoteRead | Self::NoteSearch => "local:notes",
             Self::Build | Self::Test | Self::ProjectBuild | Self::ProjectTest => "local:execution",
@@ -374,6 +397,7 @@ impl Scope {
             Self::WordTable => "worker.word-table.cells.v1",
             Self::ArchiveMembers => "worker.archive.members.v1",
             Self::SelectedList => "worker.directory.selected.v1",
+            Self::IncludeGraph => "worker.workspace.include-graph.v1",
             Self::WorkbookDifferences => "worker.workbook.differences.v1",
             Self::NoteRead => "worker.notes.read.v1",
             Self::NoteSearch => "worker.notes.search.v1",
@@ -427,9 +451,9 @@ pub(super) async fn read(
         #[cfg(target_os = "linux")]
         Scope::Chat => super::chat::run(review, stop).await,
         #[cfg(target_os = "linux")]
-        Scope::SelectedList => super::selected_list::read(review, stop).await,
+        Scope::SelectedList | Scope::IncludeGraph => super::selected_list::read(review, stop).await,
         #[cfg(not(target_os = "linux"))]
-        Scope::SelectedList => Err(Failure::Revoked),
+        Scope::SelectedList | Scope::IncludeGraph => Err(Failure::Revoked),
         #[cfg(target_os = "linux")]
         Scope::Debug => super::workspace::debug::run(review, stop).await,
         #[cfg(not(target_os = "linux"))]

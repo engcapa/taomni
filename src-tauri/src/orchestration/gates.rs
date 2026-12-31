@@ -56,6 +56,7 @@ fn project_worker_availability(settings: &mut Value, private_main: bool) {
         ("publicWordTable", workers::WORD_TABLE),
         ("publicArchive", workers::ARCHIVE_MEMBERS),
         ("selectedDirectory", workers::SELECTED_LIST),
+        ("includeGraph", workers::INCLUDE_GRAPH),
         ("publicWorkbook", workers::CELLS),
         ("publicNotes", workers::NOTE_READ),
         ("objectSize", workers::OBJECT_SIZE),

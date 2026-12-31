@@ -13,6 +13,8 @@ const LIMIT: usize = 128;
 #[path = "language_pair.rs"]
 mod pair;
 #[cfg(target_os = "linux")]
+pub(super) use pair::project_includes;
+#[cfg(target_os = "linux")]
 pub(super) use pair::public_header_name;
 
 #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]

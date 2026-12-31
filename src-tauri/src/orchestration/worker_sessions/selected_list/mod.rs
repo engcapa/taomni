@@ -1,6 +1,6 @@
-//! A worker may collect one explicitly approved list, never request a path.
-//! No fs.list grant, open-file permission, executable or user credential is
-//! needed. The list must fit in one response, with no silent truncation.
+//! Single-claim disclosure from an owned worktree. The directory selector
+//! and the include graph have separate plans, authorities, inputs and outputs.
+//! They share the review lifetime, live binding, and receipt state machine.
 use super::{
     Access, Failure, Operation, OrchestrationService, OrchestrationStore, Projection, Resource,
     Result, Review, SELECTED_LIST, Scope, denied, now_ms, workspace,
@@ -24,7 +24,7 @@ use zeroize::Zeroize;
 
 mod delivery;
 mod owner;
-pub(super) use owner::Request;
+pub(super) use owner::{GraphRequest, Request};
 
 #[derive(Clone, Copy, Deserialize, Serialize, PartialEq, Eq)]
 #[serde(rename_all = "kebab-case")]
@@ -170,7 +170,7 @@ impl Folder {
 // Bind the exact original plan, its authorization, and the worktree row.
 // Same path, new registration or a changed project must invalidate a review.
 fn registration(store: &OrchestrationStore, access: &Access) -> Result<String> {
-    if access.scope != Scope::SelectedList || access.generation != store.generation() {
+    if !access.scope.worktree_selection() || access.generation != store.generation() {
         return Err(denied());
     }
     let tree = access.worktree.as_ref().ok_or_else(denied)?;
@@ -197,26 +197,56 @@ fn registration(store: &OrchestrationStore, access: &Access) -> Result<String> {
            AND (r.pinned_repo_root IS NULL OR r.pinned_repo_root=w.repo_root)
            AND (r.pinned_base_commit IS NULL OR r.pinned_base_commit=w.base_commit)
            AND NOT EXISTS(SELECT 1 FROM tasks other WHERE other.run_id=r.id AND other.id!=t.id)",
-        params![access.run,access.task,access.dispatch,access.revision,access.agent,SELECTED_LIST,
+        params![access.run,access.task,access.dispatch,access.revision,access.agent,access.scope.action(),
             access.generation,tree.worktree.to_str().ok_or_else(denied)?,tree.branch,tree.base],
         |r|r.get(0),
     ).map_err(|_|denied())?;
     Ok(hex::encode(Sha256::digest(stamp.as_bytes())))
 }
 
-pub(super) struct Input {
-    subscriber: String,
-    folder: Folder,
-    target: Target,
-    vault: u64,
-    pins: [ScopedRoot; 2],
-    invalidated: AtomicBool,
-    image: Image,
-    registration: String,
-    digest: String,
-    expires: i64,
+enum Snapshot {
+    Directory {
+        folder: Folder,
+        pins: [ScopedRoot; 2],
+        image: Image,
+    },
+    Graph(Box<workspace::include_graph::Index>),
+}
+
+#[derive(Clone, Copy)]
+struct Window {
     began: i64,
     deadline: Instant,
+    expires: i64,
+}
+
+impl Window {
+    fn new(access: &Access, expires: i64) -> Result<Self> {
+        let began = now_ms();
+        let duration = expires.saturating_sub(began);
+        if !(1..=60_000).contains(&duration) || expires > access.deadline {
+            return Err(denied());
+        }
+        Ok(Self {
+            began,
+            deadline: Instant::now() + Duration::from_millis(duration as u64),
+            expires,
+        })
+    }
+    fn live(self) -> bool {
+        (self.began..self.expires).contains(&now_ms()) && Instant::now() < self.deadline
+    }
+}
+
+pub(super) struct Input {
+    subscriber: String,
+    snapshot: Snapshot,
+    target: Target,
+    vault: u64,
+    invalidated: AtomicBool,
+    registration: String,
+    digest: String,
+    window: Window,
     accepted: OnceLock<()>,
     operation: OnceLock<String>,
 }
@@ -234,12 +264,10 @@ impl Input {
         folder: Folder,
         expires: i64,
     ) -> Result<Self> {
-        let began = now_ms();
-        let duration = expires.saturating_sub(began);
-        if !(1..=60_000).contains(&duration) {
+        if access.scope != Scope::SelectedList {
             return Err(denied());
         }
-        let deadline = Instant::now() + Duration::from_millis(duration as u64);
+        let window = Window::new(access, expires)?;
         let target = access.worktree.clone().ok_or_else(denied)?;
         let image = folder.capture(&target, access.vault)?;
         // Capture validates the single name and the original checkout first.
@@ -263,23 +291,55 @@ impl Input {
             image.revision,
             image.names
         ]);
-        let digest = access.selected_binding(&descriptor);
-        Ok(Self {
+        Self::protect(
+            access,
             subscriber,
-            folder,
-            target,
+            registration,
+            window,
+            Snapshot::Directory {
+                folder,
+                pins,
+                image,
+            },
+            descriptor,
+        )
+    }
+
+    fn protect(
+        access: &Access,
+        subscriber: String,
+        registration: String,
+        window: Window,
+        snapshot: Snapshot,
+        descriptor: Value,
+    ) -> Result<Self> {
+        if !window.live() || window.expires > access.deadline {
+            return Err(denied());
+        }
+        let digest = access.selected_binding(&descriptor);
+        let input = Self {
+            subscriber,
+            snapshot,
+            target: access.worktree.clone().ok_or_else(denied)?,
             vault: access.vault,
-            pins,
             invalidated: AtomicBool::new(false),
-            image,
             registration,
             digest,
-            expires,
-            began,
-            deadline,
+            window,
             accepted: OnceLock::new(),
             operation: OnceLock::new(),
-        })
+        };
+        if input.scope() != access.scope {
+            return Err(denied());
+        }
+        Ok(input)
+    }
+
+    pub(super) fn scope(&self) -> Scope {
+        match &self.snapshot {
+            Snapshot::Directory { .. } => Scope::SelectedList,
+            Snapshot::Graph(_) => Scope::IncludeGraph,
+        }
     }
 
     pub(super) fn subscriber(&self) -> &str {
@@ -290,27 +350,32 @@ impl Input {
     }
 
     fn live(&self) -> bool {
-        !self.invalidated.load(Ordering::Acquire)
-            && (self.began..self.expires).contains(&now_ms())
-            && Instant::now() < self.deadline
+        !self.invalidated.load(Ordering::Acquire) && self.window.live()
     }
 
-    fn pinned(&self) -> bool {
-        self.pins
-            .iter()
-            .all(|root| matches!(root.is_current_exact_unix(), Ok(true)))
+    fn current(&self) -> bool {
+        match &self.snapshot {
+            Snapshot::Directory {
+                folder,
+                pins,
+                image,
+            } => {
+                let pinned = || {
+                    pins.iter()
+                        .all(|root| matches!(root.is_current_exact_unix(), Ok(true)))
+                };
+                pinned()
+                    && folder
+                        .capture(&self.target, self.vault)
+                        .is_ok_and(|v| &v == image)
+                    && pinned()
+            }
+            Snapshot::Graph(index) => index.check(&self.target, self.vault).is_ok(),
+        }
     }
 
     pub(super) fn check(&self) -> Result<()> {
-        if self.live()
-            && self.pinned()
-            && self
-                .folder
-                .capture(&self.target, self.vault)
-                .is_ok_and(|observed| observed == self.image)
-            && self.pinned()
-            && self.live()
-        {
+        if self.live() && self.current() && self.live() {
             return Ok(());
         }
         // A mismatch observed on a claim permanently spends this approval,
@@ -325,7 +390,8 @@ impl Input {
         store: &OrchestrationStore,
         access: &Access,
     ) -> Result<()> {
-        if self.vault != access.vault
+        if self.scope() != access.scope
+            || self.vault != access.vault
             || access.worktree.as_ref() != Some(&self.target)
             || self.registration != registration(store, access)?
             || owner.is_read_only()
@@ -337,7 +403,11 @@ impl Input {
     }
 
     pub(super) fn opened(&self, id: &str) -> Result<()> {
-        if self.accepted.get().is_none() || id.is_empty() || !self.live() {
+        if self.accepted.get().is_none()
+            || id.is_empty()
+            || !self.live()
+            || matches!(&self.snapshot,Snapshot::Graph(index) if !index.complete())
+        {
             return Err(denied());
         }
         self.operation.set(id.to_owned()).map_err(|_| denied())
@@ -358,16 +428,19 @@ impl Input {
         if proof.operation != id || proof.digest != self.digest {
             return Err(denied());
         }
-        Ok(
-            json!({"operationId":id,"action":SELECTED_LIST,"kind":self.folder.kind,"names":self.image.names}),
-        )
+        match &self.snapshot {
+            Snapshot::Directory { folder, image, .. } => Ok(
+                json!({"operationId":id,"action":SELECTED_LIST,"kind":folder.kind,"names":image.names}),
+            ),
+            Snapshot::Graph(index) => index.result(id),
+        }
     }
 }
 
 impl Review {
     pub(super) fn selected(&self) -> Result<&Input> {
         match &self.resource {
-            Resource::SelectedList(input) if self.access.scope == Scope::SelectedList => Ok(input),
+            Resource::WorktreeSelection(input) if self.access.scope == input.scope() => Ok(input),
             _ => Err(denied()),
         }
     }
@@ -388,7 +461,7 @@ pub(super) async fn read(
         if stop.is_cancelled() {
             return Err(Failure::Cancelled);
         }
-        Ok(Projection::SelectedList(Proof {
+        Ok(Projection::WorktreeSelection(Proof {
             digest: input.digest(),
             operation,
         }))

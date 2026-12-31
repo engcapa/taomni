@@ -178,6 +178,7 @@ export interface OrchestrationSubscriptionSnapshot {
     publicDirectory?: boolean;
     publicWordTable?: boolean;
     selectedDirectory?: boolean;
+    includeGraph?: boolean;
     publicArchive?: boolean;
     workbookDifferences?: boolean;
     publicWorkbook?: boolean;

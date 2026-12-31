@@ -257,5 +257,7 @@ mod header_flows;
 
 #[path = "debug_flows.rs"]
 mod debug_flows;
+#[path = "include_graph_flows.rs"]
+mod include_graph_flows;
 #[path = "selected_list_flows.rs"]
 mod selected_list_flows;

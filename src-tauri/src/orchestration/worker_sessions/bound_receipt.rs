@@ -24,7 +24,7 @@ impl Operation {
             return self.verify_receipt_pair(store, ready);
         }
         #[cfg(target_os = "linux")]
-        if access.scope == Scope::SelectedList {
+        if access.scope.worktree_selection() {
             review.selected()?.operation(&self.id)?;
             return self.verify_receipt_pair(store, ready);
         }
@@ -94,8 +94,8 @@ impl Operation {
     }
 
     #[cfg(target_os = "linux")]
-    pub(super) fn consumed_directory(&self, store: &OrchestrationStore) -> Result<()> {
-        if self.approval.access.scope != Scope::SelectedList {
+    pub(super) fn consumed_selection(&self, store: &OrchestrationStore) -> Result<()> {
+        if !self.approval.access.scope.worktree_selection() {
             return Err(denied());
         }
         self.exact_receipt(store, "consumed")

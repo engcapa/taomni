@@ -1,0 +1,690 @@
+id: TC-AGENT-284
+title: Review a shared worktree include graph for a single Worker
+description: Review isolated renderer data for one Linux Worker with an explicit project scope, entry group, header limit
+  and separate per-header decisions. Native file identity, CLI and operating-system input require separate evidence.
+modes:
+- browser
+covers:
+- F-WS-6
+fixtures:
+- reset_db
+tags:
+- p0
+- agents
+- regression
+timeout_sec: 300
+steps:
+- open: ${cfg.app.base_url}/?fleetFixture=include-graph
+- wait_for: '[data-testid="welcome-panel"]'
+- click: '[data-testid="language-switcher"]'
+- click: '[data-testid="language-option-en"]'
+- click: '[data-testid="ribbon-settings"]'
+- fill:
+    selector: '[data-testid="settings-search-input"]'
+    value: vault
+- wait_for: '[data-testid="vault-init-button"]'
+- click: '[data-testid="vault-init-button"]'
+- wait_for: '[data-testid="vault-setup-dialog"]'
+- vault_first_run: qa-agent-284
+- wait_for: '[data-testid="vault-lock-button"]'
+- click: '[data-testid="nav-mode-home"]'
+- click: '[data-testid="home-open-agents"]'
+- wait_for: '[data-testid="fleet-task-item-T-141"]'
+- click: '[data-testid="fleet-task-item-T-141"]'
+- wait_for: '[data-testid="fleet-graph-entries"]:enabled'
+- assert_text:
+    selector: '[data-testid="fleet-graph-scope"]'
+    contains: model provider
+- assert_text:
+    selector: '[data-testid="fleet-graph-history"]'
+    contains: No deliveries
+- click: '[data-testid="agents-dispatch-open"]'
+- wait_for: '[data-testid="fleet-new-run-modal"]'
+- fill:
+    selector: '[data-testid="fleet-new-run-project"]'
+    value: sample
+- fill:
+    selector: '[data-testid="fleet-new-run-objective"]'
+    value: Check shared C++ headers
+- select_option:
+    selector: '[data-testid="fleet-new-run-scope"]'
+    value: edit
+- assert_disabled: '[data-testid="fleet-request-job"]'
+- select_option:
+    selector: '[data-testid="fleet-new-run-scope"]'
+    value: read
+- select_option:
+    selector: '[data-testid="fleet-request-job"]'
+    value: workspace.include_graph
+- assert_text:
+    selector: '[data-testid="fleet-plan-scope"]'
+    contains: workspace.include_graph
+- assert_disabled: '[data-testid="fleet-new-run-scope"]'
+- click: '[data-testid="fleet-new-run-submit"]'
+- wait_for: '[data-testid="fleet-approve-job"]'
+- assert_disabled: '[data-testid="fleet-plan-approve"]'
+- click: '[data-testid="fleet-approve-job"]'
+- assert_enabled: '[data-testid="fleet-plan-approve"]'
+- click: '[data-testid="fleet-plan-cancel"]'
+- assert_not_visible: '[data-testid="fleet-approve-job"]'
+- click: '[data-testid="fleet-task-item-T-141"]'
+- wait_for: '[data-testid="fleet-graph-entries"]:enabled'
+- assert_no_runtime_errors: null
+- assert_disabled: '[data-testid="fleet-graph-inspect"]'
+- click: '[data-testid="fleet-graph-entries"]'
+- fill:
+    selector: '[data-testid="fleet-graph-entries"]'
+    value: 'main.cpp
+
+      ../other.cpp'
+- assert_attribute:
+    selector: '[data-testid="fleet-graph-entries"]'
+    name: aria-invalid
+    equals: 'true'
+- assert_text:
+    selector: '[data-testid="fleet-graph-invalid"]'
+    contains: distinct relative
+- assert_disabled: '[data-testid="fleet-graph-inspect"]'
+- fill:
+    selector: '[data-testid="fleet-graph-entries"]'
+    value: 'main.cpp
+
+      Main.cpp'
+- assert_disabled: '[data-testid="fleet-graph-inspect"]'
+- press:
+    selector: '[data-testid="fleet-graph-entries"]'
+    key: Escape
+- assert_text:
+    selector: '[data-testid="fleet-graph-notice"]'
+    contains: Private review closed
+- assert_focus_on: '[data-testid="fleet-graph-entries"]'
+- fill:
+    selector: '[data-testid="fleet-graph-entries"]'
+    value: 'main.cpp
+
+      src/check.cpp'
+- assert_attribute:
+    selector: '[data-testid="fleet-graph-entries"]'
+    name: aria-invalid
+    equals: 'false'
+- assert_not_visible: '[data-testid="fleet-graph-invalid"]'
+- assert_disabled: '[data-testid="fleet-graph-inspect"]'
+- select_option:
+    selector: '[data-testid="fleet-graph-limit"]'
+    value: '1'
+- click: '[data-testid="fleet-graph-inspect"]'
+- assert_text:
+    selector: '[data-testid="fleet-graph-notice"]'
+    contains: Could not verify every dependency
+- assert_not_visible: '[data-testid="fleet-graph-files"]'
+- assert_not_visible: '[data-testid="fleet-graph-allow"]'
+- assert_text:
+    selector: '[data-testid="fleet-graph-history"]'
+    contains: No deliveries
+- assert_focus_on: '[data-testid="fleet-graph-entries"]'
+- assert_no_runtime_errors: null
+- select_option:
+    selector: '[data-testid="fleet-graph-limit"]'
+    value: '2'
+- click: '[data-testid="fleet-graph-inspect"]'
+- wait_for: '[data-testid="fleet-graph-files"]'
+- assert_focus_on: '[data-testid="fleet-graph-discard"]'
+- assert_text:
+    selector: '[data-testid="fleet-graph-recipient"]'
+    contains: Worker Claude Code · Run run-billing-1 · Task T-141 · Dispatch disp-141
+- assert_text:
+    selector: '[data-testid="fleet-graph-deadline"]'
+    contains: 2 entry files · Up to 2 headers · 2 files checked
+- assert_text:
+    selector: '[data-testid="fleet-graph-status"]'
+    contains: Partial graph
+- assert_not_visible: '[data-testid="fleet-graph-entries"]'
+- assert_not_visible: '[data-testid="fleet-graph-allow"]'
+- assert_not_visible: '[data-testid="fleet-graph-public"]'
+- assert_not_visible: '[data-testid="fleet-graph-once"]'
+- assert_count:
+    selector: '[data-testid="fleet-graph-files"] li'
+    equal: 4
+- assert_text:
+    selector: '[data-testid="fleet-graph-files"] li:nth-child(1)'
+    contains: '#1 main.cpp'
+- assert_text:
+    selector: '[data-testid="fleet-graph-files"] li:nth-child(1)'
+    contains: SHA-256
+- assert_text:
+    selector: '[data-testid="fleet-graph-files"] li:nth-child(2)'
+    contains: '#2 src/check.cpp'
+- assert_text:
+    selector: '[data-testid="fleet-graph-files"] li:nth-child(2)'
+    contains: SHA-256
+- assert_text:
+    selector: '[data-testid="fleet-graph-files"] li:nth-child(3)'
+    contains: '#3 src/adapter.hpp'
+- assert_text:
+    selector: '[data-testid="fleet-graph-files"] li:nth-child(3)'
+    contains: File not opened
+- assert_text:
+    selector: '[data-testid="fleet-graph-files"] li:nth-child(4)'
+    contains: '#4 src/common/types.hpp'
+- assert_text:
+    selector: '[data-testid="fleet-graph-files"] li:nth-child(4)'
+    contains: File not opened
+- assert_text:
+    selector: '[data-testid="fleet-graph-files"]'
+    contains: Direct includes by number · 3, 4
+- assert_text:
+    selector: '[data-testid="fleet-graph-next"]'
+    contains: 'Next file #3 · src/adapter.hpp'
+- click: '[data-testid="fleet-graph-read"]'
+- assert_text:
+    selector: '[data-testid="fleet-graph-next"]'
+    contains: 'Next file #4 · src/common/types.hpp'
+- assert_text:
+    selector: '[data-testid="fleet-graph-deadline"]'
+    contains: 3 files checked
+- assert_text:
+    selector: '[data-testid="fleet-graph-files"]'
+    contains: Affected entry files · 1, 2
+- assert_not_visible: '[data-testid="fleet-graph-allow"]'
+- click: '[data-testid="fleet-graph-discard"]'
+- assert_text:
+    selector: '[data-testid="fleet-graph-notice"]'
+    contains: No graph was approved
+- assert_not_visible: '[data-testid="fleet-graph-files"]'
+- assert_focus_on: '[data-testid="fleet-graph-entries"]'
+- assert_no_runtime_errors: null
+- fill:
+    selector: '[data-testid="fleet-graph-entries"]'
+    value: 'main.cpp
+
+      src/check.cpp'
+- select_option:
+    selector: '[data-testid="fleet-graph-limit"]'
+    value: '2'
+- click: '[data-testid="fleet-graph-inspect"]'
+- assert_text:
+    selector: '[data-testid="fleet-graph-next"]'
+    contains: src/adapter.hpp
+- click: '[data-testid="fleet-graph-read"]'
+- assert_text:
+    selector: '[data-testid="fleet-graph-next"]'
+    contains: src/common/types.hpp
+- click: '[data-testid="fleet-graph-read"]'
+- wait_for: '[data-testid="fleet-graph-public"]'
+- assert_focus_on: '[data-testid="fleet-graph-discard"]'
+- assert_text:
+    selector: '[data-testid="fleet-graph-status"]'
+    contains: All selected files checked
+- assert_text:
+    selector: '[data-testid="fleet-graph-deadline"]'
+    contains: 4 files checked
+- assert_text:
+    selector: '[data-testid="fleet-graph-files"]'
+    contains: 67 bytes · SHA-256
+- assert_text:
+    selector: '[data-testid="fleet-graph-files"] li:nth-child(3)'
+    contains: Direct includes by number · 4
+- assert_text:
+    selector: '[data-testid="fleet-graph-files"] li:nth-child(4)'
+    contains: Affected entry files · 1, 2
+- assert_not_visible: '[data-testid="fleet-graph-next"]'
+- assert_not_visible: '[data-testid="fleet-graph-read"]'
+- wait_for: '[data-testid="fleet-graph-public"]:not(:checked)'
+- wait_for: '[data-testid="fleet-graph-once"]:not(:checked)'
+- assert_disabled: '[data-testid="fleet-graph-allow"]'
+- press:
+    selector: '[data-testid="fleet-graph-public"]'
+    key: Space
+- wait_for: '[data-testid="fleet-graph-public"]:checked'
+- assert_disabled: '[data-testid="fleet-graph-allow"]'
+- click: '[data-testid="fleet-graph-once"]'
+- wait_for: '[data-testid="fleet-graph-allow"]:enabled'
+- click: '[data-testid="fleet-graph-public"]'
+- assert_disabled: '[data-testid="fleet-graph-allow"]'
+- click: '[data-testid="fleet-graph-public"]'
+- click: '[data-testid="fleet-graph-allow"]'
+- wait_for: '[data-testid="fleet-graph-revoke"]'
+- assert_text:
+    selector: '[data-testid="fleet-graph-history"]'
+    contains: Waiting for the original Worker
+- assert_text:
+    selector: '[data-testid="fleet-graph-history"]'
+    contains: Operation
+- assert_not_visible: '[data-testid="fleet-graph-entries"]'
+- assert_not_visible: '[data-testid="fleet-graph-files"]'
+- assert_focus_on: '[data-testid="fleet-graph-refresh"]'
+- click: '[data-testid="fleet-graph-revoke"]'
+- assert_text:
+    selector: '[data-testid="fleet-graph-history"]'
+    contains: Uncollected graph revoked
+- assert_not_visible: '[data-testid="fleet-graph-revoke"]'
+- wait_for: '[data-testid="fleet-graph-entries"]:enabled'
+- assert_disabled: '[data-testid="fleet-graph-inspect"]'
+- assert_no_runtime_errors: null
+ui_standard:
+- UI-A11Y-01
+- UI-A11Y-03
+- UI-A11Y-04
+- UI-BTN-01
+- UI-BTN-03
+- UI-BTN-06
+- UI-CHK-01
+- UI-CHK-02
+- UI-CHK-03
+- UI-FOC-02
+- UI-I18N-01
+- UI-I18N-03
+- UI-INP-01
+- UI-INP-02
+- UI-INP-06
+- UI-INP-07
+- UI-INP-08
+- UI-KEY-01
+- UI-KEY-03
+- UI-KEY-04
+- UI-KEY-05
+- UI-PAT-06
+- UI-SEL-01
+verification:
+  review: reviewed
+  requirements:
+  - id: R1
+    requirement: Create an exclusive plan in the original main window, without granting file contents, project execution or
+      access to the dependency graph.
+    ui_standard:
+    - UI-PAT-06
+    - UI-SEL-01
+    - UI-INP-01
+    - UI-CHK-01
+    - UI-BTN-03
+    - UI-A11Y-01
+    - UI-I18N-01
+    actions:
+    - 1
+    - 3
+    - 4
+    - 5
+    - 6
+    - 8
+    - 10
+    - 12
+    - 13
+    - 15
+    - 19
+    - 21
+    - 22
+    - 23
+    - 25
+    - 26
+    - 29
+    - 32
+    - 34
+    - 36
+    checkpoints:
+    - step: 2
+      expectation: The isolated desktop opens the welcome panel.
+    - step: 7
+      expectation: The test Vault has no existing owner.
+    - step: 9
+      expectation: The disposable first-run dialog is visible.
+    - step: 11
+      expectation: The Vault is unlocked.
+    - step: 14
+      expectation: The synthetic Worker is listed.
+    - step: 16
+      expectation: The active Worker and original owner are available.
+    - step: 17
+      expectation: The recipient risk appears before entering any file.
+    - step: 18
+      expectation: Opening the task discloses no graph.
+    - step: 20
+      expectation: A new plan uses the existing dispatch dialog.
+    - step: 24
+      expectation: The independent role cannot be requested with edit scope.
+    - step: 27
+      expectation: The dedicated action is present in the plan.
+    - step: 28
+      expectation: The plan cannot switch to edit access.
+    - step: 30
+      expectation: This plan requires the owner's separate decision.
+    - step: 31
+      expectation: Plan approval starts disabled.
+    - step: 33
+      expectation: The plan can be approved only after checking the task scope.
+    - step: 35
+      expectation: Cancelling the plan removes the approval.
+    - step: 37
+      expectation: The existing active task is selected again.
+    - step: 38
+      expectation: No unhandled renderer errors occurred.
+    results:
+    - 2
+    - 7
+    - 9
+    - 11
+    - 14
+    - 16
+    - 17
+    - 18
+    - 20
+    - 24
+    - 27
+    - 28
+    - 30
+    - 31
+    - 33
+    - 35
+    - 37
+    - 38
+  - id: R2
+    requirement: Require two distinct entry files and an explicit header count. Keep invalid input or an exceeded limit from
+      exposing a partial graph.
+    ui_standard:
+    - UI-INP-01
+    - UI-INP-02
+    - UI-INP-06
+    - UI-INP-07
+    - UI-INP-08
+    - UI-KEY-01
+    - UI-KEY-03
+    - UI-KEY-04
+    - UI-KEY-05
+    - UI-SEL-01
+    - UI-BTN-03
+    - UI-A11Y-01
+    - UI-A11Y-03
+    actions:
+    - 40
+    - 41
+    - 45
+    - 47
+    - 50
+    - 54
+    - 55
+    checkpoints:
+    - step: 39
+      expectation: The form starts without any selected public sources.
+    - step: 42
+      expectation: Traversal is rejected inside the exact worktree.
+    - step: 43
+      expectation: An inline correction explains the allowed entries.
+    - step: 44
+      expectation: A relative escape cannot open a file.
+    - step: 46
+      expectation: Case aliases cannot count as two translation units.
+    - step: 48
+      expectation: Escape in this editor clears the unsubmitted choice.
+    - step: 49
+      expectation: Keyboard focus is on the entries action.
+    - step: 51
+      expectation: Both entries use the permitted syntax.
+    - step: 52
+      expectation: The invalid surface is absent.
+    - step: 53
+      expectation: A missing header limit never selects one implicitly.
+    - step: 56
+      expectation: Two distinct included headers exceed the selected maximum of one.
+    - step: 57
+      expectation: The files surface is absent.
+    - step: 58
+      expectation: The allow surface is absent.
+    - step: 59
+      expectation: Nothing has been shared.
+    - step: 60
+      expectation: Keyboard focus is on the entries action.
+    - step: 61
+      expectation: No unhandled renderer errors occurred.
+    results:
+    - 39
+    - 42
+    - 43
+    - 44
+    - 46
+    - 48
+    - 49
+    - 51
+    - 52
+    - 53
+    - 56
+    - 57
+    - 58
+    - 59
+    - 60
+    - 61
+  - id: R3
+    requirement: Read only the exact entry files. Review direct references, confirm one dependency and dismiss the unfinished
+      graph without any delivery.
+    ui_standard:
+    - UI-PAT-06
+    - UI-BTN-01
+    - UI-BTN-03
+    - UI-SEL-01
+    - UI-FOC-02
+    - UI-KEY-01
+    - UI-I18N-03
+    - UI-A11Y-01
+    - UI-A11Y-04
+    actions:
+    - 62
+    - 63
+    - 84
+    - 89
+    checkpoints:
+    - step: 64
+      expectation: Numbered files are shown inside the selected task.
+    - step: 65
+      expectation: Keyboard focus is on the discard action.
+    - step: 66
+      expectation: The exact recipient is visible before approval.
+    - step: 67
+      expectation: The header cap and reviewed entry count are explicit.
+    - step: 68
+      expectation: Entry inspection does not read all included files.
+    - step: 69
+      expectation: The entries surface is absent.
+    - step: 70
+      expectation: The allow surface is absent.
+    - step: 71
+      expectation: The public surface is absent.
+    - step: 72
+      expectation: The once surface is absent.
+    - step: 73
+      expectation: Both sources and both distinct headers are listed.
+    - step: 74
+      expectation: File 1 has the reviewed relative name.
+    - step: 75
+      expectation: Only the approved entries have byte and digest evidence.
+    - step: 76
+      expectation: File 2 has the reviewed relative name.
+    - step: 77
+      expectation: Only the approved entries have byte and digest evidence.
+    - step: 78
+      expectation: File 3 has the reviewed relative name.
+    - step: 79
+      expectation: Only the approved entries have byte and digest evidence.
+    - step: 80
+      expectation: File 4 has the reviewed relative name.
+    - step: 81
+      expectation: Only the approved entries have byte and digest evidence.
+    - step: 82
+      expectation: The first entry includes the wrapper and shared header.
+    - step: 83
+      expectation: Only header 3 may be opened next.
+    - step: 85
+      expectation: One click advances one file.
+    - step: 86
+      expectation: The already inspected set grows by exactly one.
+    - step: 87
+      expectation: Two entries share header 4.
+    - step: 88
+      expectation: The allow surface is absent.
+    - step: 90
+      expectation: Closing a partial review does not publish it.
+    - step: 91
+      expectation: The files surface is absent.
+    - step: 92
+      expectation: Keyboard focus is on the entries action.
+    - step: 93
+      expectation: No unhandled renderer errors occurred.
+    results:
+    - 64
+    - 65
+    - 66
+    - 67
+    - 68
+    - 69
+    - 70
+    - 71
+    - 72
+    - 73
+    - 74
+    - 75
+    - 76
+    - 77
+    - 78
+    - 79
+    - 80
+    - 81
+    - 82
+    - 83
+    - 85
+    - 86
+    - 87
+    - 88
+    - 90
+    - 91
+    - 92
+    - 93
+  - id: R4
+    requirement: Inspect the complete graph and each affected translation unit. Send it once only after both independent confirmations,
+      then revoke it before collection.
+    ui_standard:
+    - UI-CHK-01
+    - UI-CHK-02
+    - UI-CHK-03
+    - UI-BTN-01
+    - UI-BTN-03
+    - UI-BTN-06
+    - UI-FOC-02
+    - UI-A11Y-03
+    - UI-I18N-03
+    actions:
+    - 94
+    - 95
+    - 96
+    - 98
+    - 100
+    - 113
+    - 116
+    - 118
+    - 120
+    - 121
+    - 128
+    checkpoints:
+    - step: 97
+      expectation: The first proposed header comes from the approved translation units.
+    - step: 99
+      expectation: The second proposed header is the same direct and indirect dependency.
+    - step: 101
+      expectation: A complete graph now has a public-data decision.
+    - step: 102
+      expectation: Keyboard focus is on the discard action.
+    - step: 103
+      expectation: The graph is complete after approving both distinct headers.
+    - step: 104
+      expectation: The shared header is counted once.
+    - step: 105
+      expectation: The final file evidence is visible.
+    - step: 106
+      expectation: The indirect reference is preserved.
+    - step: 107
+      expectation: Both dependent entry numbers agree with the approved projection.
+    - step: 108
+      expectation: The next surface is absent.
+    - step: 109
+      expectation: The read surface is absent.
+    - step: 110
+      expectation: The public choice is not checked.
+    - step: 111
+      expectation: The once choice is not checked.
+    - step: 112
+      expectation: The content check and single-use grant are both required.
+    - step: 114
+      expectation: The public choice is checked.
+    - step: 115
+      expectation: The public content decision alone cannot release the graph.
+    - step: 117
+      expectation: Both decisions enable sharing.
+    - step: 119
+      expectation: Unchecking public content blocks sharing.
+    - step: 122
+      expectation: An unclaimed graph can be withdrawn.
+    - step: 123
+      expectation: Ready is a pending receipt.
+    - step: 124
+      expectation: The authorised receipt has an operation ID.
+    - step: 125
+      expectation: The entries surface is absent.
+    - step: 126
+      expectation: The files surface is absent.
+    - step: 127
+      expectation: Keyboard focus is on the refresh action.
+    - step: 129
+      expectation: The authoritative receipt confirms withdrawal.
+    - step: 130
+      expectation: The revoke surface is absent.
+    - step: 131
+      expectation: The next operation starts with a new selection.
+    - step: 132
+      expectation: The old files and consent have been cleared.
+    - step: 133
+      expectation: No unhandled renderer errors occurred.
+    results:
+    - 97
+    - 99
+    - 101
+    - 102
+    - 103
+    - 104
+    - 105
+    - 106
+    - 107
+    - 108
+    - 109
+    - 110
+    - 111
+    - 112
+    - 114
+    - 115
+    - 117
+    - 119
+    - 122
+    - 123
+    - 124
+    - 125
+    - 126
+    - 127
+    - 129
+    - 130
+    - 131
+    - 132
+    - 133
+  visual:
+  - check: Inspect the original task card and numbered includes at both font-size endpoints
+    method: manual
+    reason: Verify English and Chinese, light and dark themes, 10 and 18 px text, wrapped 160-character names and complete
+      digests. Check Tab, Space, Enter, Escape, busy and disabled states, focus return and IME composition. EXC-FLEET-PROJECT-PATH
+      limits entry text to pre-authorized worktree names.
+  native:
+  - check: Verify Linux file identity and real CLI collection
+    method: external
+    reason: Run orchestration_native_include_graph_confirms_headers_and_delivers_only_numbered_impacts on the same source
+      in an isolated Linux build with the matching CLI. Require real UDS, exact lease, direct and shared header order, withdrawal,
+      lock, file replacement, no second claim and no path or body in returned data. Use no personal data or external services.
+  - check: Verify actual keyboard ownership, expiry and original-writer revocation
+    method: external
+    reason: Use isolated com.taomni.app.qa. In the focused entry editor only, Ctrl+Enter on Linux or Windows and Cmd+Return
+      on macOS request the private initial review once. Enter inserts a line. No menu accelerator is added. Check IME and
+      native OS input separately, including repeated keys. Verify Linux IPC, original subscription, expiry, task change and
+      Vault lock. Windows and macOS desktop builds must hide this Linux-only capability. Other OS key checks apply to the
+      synthetic renderer only.

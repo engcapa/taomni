@@ -1,0 +1,327 @@
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { getLocale, setLocale } from "../../../lib/i18n";
+import { includeGraph } from "../../../lib/orchestration/localPlan";
+import { useOrchestrationStore as fleet } from "../../../stores/orchestrationStore";
+import { useVaultStore as vault } from "../../../stores/vaultStore";
+import { invokeOrchestration, resetOrchestrationStub } from "../../../stubs/commands/orchestration";
+import { AgentsPlatformView } from "../AgentsPlatformView";
+
+const invoke = vi.hoisted(() => vi.fn());
+vi.mock("@tauri-apps/api/core", () => ({ invoke }));
+vi.mock("@tauri-apps/api/event", () => ({ listen: vi.fn(async () => () => {}) }));
+const original = window.location.href;
+const locale = getLocale();
+const path = "/?fleetFixture=include-graph";
+const prefix = "fleet-graph-";
+const endpoint = "orchestration_workspace_job";
+const id = (key: string) => screen.getByTestId(prefix + key);
+const click = (key: string) => fireEvent.click(id(key));
+const shown = (key: string) => screen.findByTestId(prefix + key);
+const absent = (key: string) => screen.queryByTestId(prefix + key);
+const requests = (type: string) => invoke.mock.calls.filter(([name, args]) =>
+  name === endpoint && args?.request?.command?.type === "includeGraph"
+  && args.request.command.graph.step.type === type).map(([, args]) => args.request);
+const other = (key: string) => screen.getByTestId("fleet-" + key);
+const change = (key: string, value: string) => fireEvent.change(id(key), { target: { value } });
+
+beforeEach(async () => {
+  const { webcrypto } = await vi.importActual<{ webcrypto: Crypto }>("node:crypto");
+  vi.stubGlobal("crypto", webcrypto);
+  window.history.replaceState({}, "", path);
+  setLocale("en");
+  fleet.setState(fleet.getInitialState(), true);
+  vault.setState({ ...vault.getInitialState(), state: "unlocked" }, true);
+  resetOrchestrationStub();
+  invoke.mockReset().mockImplementation(invokeOrchestration);
+});
+afterEach(() => {
+  cleanup();
+  vault.setState(vault.getInitialState(), true);
+  setLocale(locale);
+  vi.unstubAllGlobals();
+  window.history.replaceState({}, "", original);
+});
+
+const entries = "main.cpp\nsrc/check.cpp";
+
+async function open(extra = "") {
+  window.history.replaceState({}, "", path + extra);
+  render(<AgentsPlatformView />);
+  fireEvent.click(await screen.findByTestId("fleet-task-item-T-141"));
+  await waitFor(() => expect(id("entries")).toBeEnabled());
+  expect(id("inspect")).toBeDisabled();
+  expect(requests("begin")).toHaveLength(0);
+}
+
+async function begin() {
+  change("entries", entries);
+  change("limit", "2");
+  click("inspect");
+  expect(await shown("next")).toHaveTextContent("src/adapter.hpp");
+  expect(id("files")).toHaveTextContent("File not opened");
+  expect(id("discard")).toHaveFocus();
+  expect(absent("allow")).toBeNull();
+  expect(absent("entries")).toBeNull();
+}
+
+async function complete() {
+  await begin();
+  click("read");
+  await waitFor(() => expect(id("next")).toHaveTextContent("src/common/types.hpp"));
+  expect(id("read")).toBeEnabled();
+  expect(id("status")).toHaveTextContent("Partial graph");
+  expect(absent("once")).toBeNull();
+  click("read");
+  expect(await shown("public")).not.toBeChecked();
+  expect(id("once")).not.toBeChecked();
+  expect(id("allow")).toBeDisabled();
+  expect(absent("next")).toBeNull();
+  expect(id("status")).toHaveTextContent("All selected files checked");
+  expect(id("files")).toHaveTextContent("Affected entry files · 1, 2");
+  expect(id("files")).not.toHaveTextContent("File not opened");
+  expect(id("recipient")).toHaveTextContent("Claude Code");
+}
+
+function agree() {
+  click("public");
+  expect(id("allow")).toBeDisabled();
+  click("once");
+  expect(id("allow")).toBeEnabled();
+  click("allow");
+}
+
+it("offers an exclusive graph plan in the real run form before any source is read", async () => {
+  await open();
+  fireEvent.click(screen.getByTestId("agents-dispatch-open"));
+  await screen.findByTestId("fleet-new-run-modal");
+  for (const [key, value] of [
+    ["new-run-objective", "Review includes"], ["new-run-project", "sample"], ["new-run-scope", "read"],
+    ["request-job", includeGraph],
+  ]) fireEvent.change(other(key), { target: { value } });
+  expect(other("new-run-scope")).toBeDisabled();
+  expect(other("plan-scope")).toHaveTextContent(includeGraph);
+  expect(other("plan-scope")).not.toHaveTextContent("fs.list");
+  fireEvent.click(other("new-run-submit"));
+  expect(await screen.findByTestId("fleet-approve-job")).not.toBeChecked();
+  expect(other("plan-approve")).toBeDisabled();
+  const run = fleet.getState().tasks.find((t) => t.planOnly)!.runId;
+  for (const scope of [["worktree:read"], [includeGraph], ["worktree:read", "fs.list_selected"],
+    ["worktree:read", "lsp.references"], ["worktree:read", includeGraph, "workspace.build"]]) {
+    expect(await fleet.getState().approvePlan(run, "approve", "sample", "main", scope)).toBe(false);
+  }
+  fireEvent.click(other("approve-job"));
+  expect(other("plan-approve")).toBeEnabled();
+  fireEvent.click(other("plan-approve"));
+  await waitFor(() => expect(invoke.mock.calls.find(([, args]) => args?.request?.command === "run.approve")?.[1]
+    .request.params.approvedScope).toEqual(["worktree:read", includeGraph]));
+  expect(requests("begin")).toEqual([]);
+  expect(requests("start")).toEqual([]);
+});
+
+it("requires an exact entry set, declines path ambiguity and never exposes a truncated graph", async () => {
+  await open();
+  change("limit", "2");
+  for (const invalid of ["main.cpp", "main.cpp\nMain.cpp", "main.cpp\n../file.cpp", "main.cpp\n/src/file.cpp"]) {
+    change("entries", invalid);
+    expect(id("entries")).toHaveAttribute("aria-invalid", "true");
+    expect(id("inspect")).toBeDisabled();
+    expect(id("invalid")).toHaveAttribute("role", "alert");
+  }
+  change("entries", entries);
+  change("limit", "1");
+  click("inspect");
+  expect(await shown("notice")).toHaveTextContent("Could not verify every dependency");
+  expect(id("entries")).toHaveFocus();
+  expect(absent("files")).toBeNull();
+  await complete();
+  expect(requests("start")).toHaveLength(0);
+});
+
+it("requires one distinct decision per named header, then checks the entire graph and reads its receipt", async () => {
+  await open();
+  await complete();
+  expect(requests("read").map((q) => q.command.graph.step.relative)).toEqual(["src/adapter.hpp", "src/common/types.hpp"]);
+  const held = requests("read");
+  expect(held[0].command.graph.step.review).not.toBe(held[1].command.graph.step.review);
+  expect(id("files")).toHaveTextContent("Direct includes by number · 3, 4");
+  expect(id("files")).toHaveTextContent("SHA-256");
+  agree();
+  await shown("revoke");
+  expect(id("history")).toHaveTextContent("Waiting for the original Worker");
+  expect(id("refresh")).toHaveFocus();
+  expect(absent("files")).toBeNull();
+  expect(id("history")).not.toHaveTextContent("types.hpp");
+  const request = requests("start")[0].command.graph.step;
+  expect(request.graph.links).toEqual([[3, 4], [4], [4], []]);
+  expect(request.graph.impacts).toEqual([[1], [1, 2]]);
+  expect(request.publicGraph && request.shareOnce).toBe(true);
+  click("revoke");
+  await waitFor(() => expect(id("history")).toHaveTextContent("Uncollected graph revoked"));
+  expect(absent("revoke")).toBeNull();
+  expect(id("entries")).toHaveValue("");
+  expect(requests("start")).toHaveLength(1);
+  expect(requests("cancel")).toHaveLength(1);
+});
+
+it("observes multiline input, IME, Escape and both language labels on the current review", async () => {
+  await open();
+  change("entries", entries);
+  change("limit", "2");
+  fireEvent.keyDown(id("entries"), { key: "Enter" });
+  fireEvent.keyDown(id("entries"), { key: "Escape", keyCode: 229, isComposing: true });
+  expect(id("entries")).toHaveValue(entries);
+  expect(requests("begin")).toHaveLength(0);
+  await complete();
+  act(() => setLocale("zh-CN"));
+  expect(id("files")).toHaveTextContent("受影响的入口编号 · 1, 2");
+  expect(id("scope")).toHaveTextContent("模型提供方");
+  click("once");
+  fireEvent.keyDown(id("discard"), { key: "Escape", repeat: true });
+  expect(id("once")).toBeChecked();
+  fireEvent.keyDown(id("discard"), { key: "Escape" });
+  expect(id("notice")).toHaveTextContent("已关闭本机复核");
+  expect(id("entries")).toHaveFocus();
+  expect(requests("dismiss")).toHaveLength(1);
+  expect(requests("start")).toHaveLength(0);
+});
+
+it("discards an in-flight header read and retires the exact late reply", async () => {
+  await open();
+  let release: (() => void) | undefined;
+  const pause = new Promise<void>((resolve) => { release = resolve; });
+  invoke.mockImplementation(async (cmd, args) => {
+    const value = await invokeOrchestration(cmd, args);
+    if (cmd === endpoint && args?.request?.command?.graph?.step?.type === "read") await pause;
+    return value;
+  });
+  await begin();
+  click("read");
+  expect(await shown("cancel")).toBeEnabled();
+  expect(id("read")).toHaveAttribute("aria-busy", "true");
+  click("cancel");
+  expect(absent("files")).toBeNull();
+  expect(id("entries")).toHaveFocus();
+  await act(async () => { release?.(); await pause; });
+  await waitFor(() => expect(requests("dismiss")).toHaveLength(1));
+  expect(requests("dismiss")[0].command.graph.step.review).not.toBe(requests("read")[0].command.graph.step.review);
+  expect(absent("read")).toBeNull();
+  expect(requests("start")).toHaveLength(0);
+});
+
+it("requires a manual readback after either delivery acknowledgement is lost", async () => {
+  await open("&graphLost=1&graphCancelLost=1&graphHistoryLost=1");
+  await complete();
+  agree();
+  expect(await shown("notice")).toHaveTextContent("Delivery status is unknown");
+  expect(absent("history")).toBeNull();
+  expect(id("entries")).toBeDisabled();
+  click("refresh");
+  await waitFor(() => expect(id("notice")).toHaveTextContent("Could not verify delivery history"));
+  expect(id("entries")).toBeDisabled();
+  expect(absent("history")).toBeNull();
+  expect(requests("start")).toHaveLength(1);
+  click("refresh");
+  expect(await shown("history")).toHaveTextContent("Waiting for the original Worker");
+  click("revoke");
+  expect(await shown("notice")).toHaveTextContent("Delivery status is unknown");
+  click("refresh");
+  expect(await shown("history")).toHaveTextContent("Uncollected graph revoked");
+  expect(requests("start")).toHaveLength(1);
+  expect(requests("cancel")).toHaveLength(1);
+});
+
+it("refuses a fabricated impact while retiring the exact returned preview", async () => {
+  await open("&graphCorrupt=1");
+  await begin();
+  click("read");
+  expect(await shown("notice")).toHaveTextContent("Could not verify every dependency");
+  expect(requests("dismiss")).toHaveLength(1);
+  expect(absent("files")).toBeNull();
+  expect(requests("start")).toHaveLength(0);
+});
+
+it("does not infer release after a changed source and never silently retries it", async () => {
+  await open("&graphChanged=1");
+  await complete();
+  agree();
+  await shown("notice");
+  click("refresh");
+  expect(await shown("history")).toHaveTextContent("No deliveries recorded");
+  expect(absent("revoke")).toBeNull();
+  expect(requests("start")).toHaveLength(1);
+});
+
+it("never offers reversal of an operation recorded as consumed", async () => {
+  await open("&graphConsumed=1");
+  await complete();
+  agree();
+  await waitFor(() => expect(id("history")).toHaveTextContent("cannot be replayed"));
+  expect(absent("revoke")).toBeNull();
+  expect(id("entries")).toBeEnabled();
+  expect(id("inspect")).toBeDisabled();
+  expect(id("history").querySelectorAll("li")).toHaveLength(1);
+});
+
+it("drops a review on capability loss even when restored in one render", async () => {
+  await open();
+  await complete();
+  click("public");
+  const capabilities = fleet.getState().capabilities;
+  act(() => {
+    fleet.setState({ capabilities: capabilities.filter((v) => v !== includeGraph) });
+    fleet.setState({ capabilities });
+  });
+  expect(absent("files")).toBeNull();
+  expect(requests("dismiss")).toHaveLength(1);
+  await begin();
+  act(() => fleet.setState({ subscriptionId: "replacement" }));
+  await waitFor(() => expect(id("entries")).toBeEnabled());
+  expect(requests("dismiss")[1].command.graph.subscriptionId).not.toBe("replacement");
+  expect(requests("start")).toHaveLength(0);
+});
+
+it("closes pending authority on lock and switches tasks without recycling a review", async () => {
+  await open();
+  await begin();
+  const epoch = vault.getState().securityEpoch;
+  act(() => vault.setState({ transitionPending: true }));
+  expect(absent("files")).toBeNull();
+  act(() => vault.setState({ transitionPending: false, state: "unlocked", securityEpoch: epoch + 2 }));
+  await waitFor(() => expect(id("entries")).toBeEnabled());
+  await begin();
+  fireEvent.click(other("task-item-T-142"));
+  expect(absent("files")).toBeNull();
+  expect(requests("start")).toHaveLength(0);
+  expect(requests("dismiss")).toHaveLength(2);
+});
+
+it("expires a partial graph without loading any additional header or sharing anything", async () => {
+  await open("&graphBrief=1");
+  await begin();
+  expect(await screen.findByTestId(prefix + "notice", {}, { timeout: 6000 })).toHaveTextContent("review expired");
+  expect(absent("files")).toBeNull();
+  expect(requests("read")).toHaveLength(0);
+  expect(requests("start")).toHaveLength(0);
+}, 9000);
+
+it("submits the local file review once with the platform chord only in the entry editor", async () => {
+  await open();
+  change("entries", entries);
+  change("limit", "2");
+  const mac = /Mac/.test(navigator.platform);
+  const key = { key: "Enter", metaKey: mac, ctrlKey: !mac };
+  expect(id("entries")).toHaveAttribute("aria-keyshortcuts", mac ? "Meta+Enter" : "Control+Enter");
+  fireEvent.keyDown(id("limit"), key);
+  fireEvent.keyDown(id("entries"), { ...key, keyCode: 229 });
+  fireEvent.keyDown(id("entries"), { ...key, repeat: true });
+  fireEvent.keyDown(id("entries"), { ...key, altKey: true });
+  fireEvent.keyDown(id("entries"), { ...key, metaKey: !mac, ctrlKey: mac });
+  expect(requests("begin")).toHaveLength(0);
+  fireEvent.keyDown(id("entries"), key);
+  fireEvent.keyDown(id("entries"), key);
+  await shown("discard");
+  expect(requests("begin")).toHaveLength(1);
+  expect(requests("read")).toHaveLength(0);
+  expect(requests("start")).toHaveLength(0);
+});

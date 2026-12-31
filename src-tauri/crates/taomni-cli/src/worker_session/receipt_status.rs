@@ -14,8 +14,10 @@ pub(super) fn status(item: &Value) -> bool {
         ) && matches!(item["action"].as_str(), Some(DEFINITION | REFERENCES))))
         && size(item, if paired { 5 } else { 4 })
         && item["operationId"].as_str().is_some_and(operation)
-        && (item["action"] != selected_list::ACTION
-            || item["operationId"].as_str().is_some_and(differences::id))
+        && (!matches!(
+            item["action"].as_str(),
+            Some(selected_list::ACTION | include_graph::ACTION)
+        ) || item["operationId"].as_str().is_some_and(differences::id))
         && matches!(
             item["action"].as_str(),
             Some(
@@ -65,6 +67,7 @@ pub(super) fn status(item: &Value) -> bool {
                     | word_table::ACTION
                     | archive_members::ACTION
                     | selected_list::ACTION
+                    | include_graph::ACTION
                     | NOTE_READ
                     | NOTE_SEARCH
                     | CHAT
