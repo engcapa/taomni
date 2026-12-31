@@ -19289,6 +19289,10 @@ controls:
   selector: '[data-testid="fleet-login-message-cache"]'
   kind: display
   optional: true
+- id: fleet-login-response-budget
+  selector: '[data-testid="fleet-login-response-budget"]'
+  kind: display
+  optional: true
 - id: fleet-login-response-reference
   selector: '[data-testid="fleet-login-response-reference"]'
   kind: display
@@ -26369,6 +26373,8 @@ R217–R220 `TC-AGENT-013`、`TC-AGENT-036` 分别登记私有快照替换、中
 R190–R193 `TC-AGENT-013` 关联实际驻留续租和更换登录的配套 CLI 用例。`TC-AGENT-050`、`TC-AGENT-051`、`TC-AGENT-061` 分别要求独立核对双受众、原审批期限和终端撤权。
 
 R815 的 TC-AGENT-035 R12 要求暂停归档来源的计划后首次读取即显示原限额、已付、预留与未知金额。
+
+R1506–R1510 的 TC-AGENT-332 对照原回合的签名估算与已结算预算差额，分别检查零元入账、一纳美元差异、相等、预留与翻页清屏。真实退出、导入及最终费用仍待托管。
 
 R1501–R1505 的 TC-AGENT-331 在 Codex 筛选下单列响应价格缺口。区分缓存时长、Messages 速度及未知金额，拒绝过期回执，检查键盘换期、重试和切换清屏。原始日志和签发方待托管。
 

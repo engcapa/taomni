@@ -4,7 +4,7 @@ use super::{Key, OrchestrationStore, Result, Value, hash, invalid, json, params,
 use crate::orchestration::{
     pricing_authority, pricing_table::PricingSnapshot, usage::ResponseCounts, usage_codex,
 };
-use std::cell::OnceCell;
+use std::{cell::OnceCell, collections::BTreeMap};
 
 pub(super) struct Observed {
     pub reference: String,
@@ -21,13 +21,19 @@ pub(super) struct Observed {
 }
 
 #[derive(Default)]
+pub(super) struct Quote {
+    pub amounts: BTreeMap<String, u128>,
+    pub observed_through: i64,
+}
+
+#[derive(Default)]
 struct Summary {
     agree: u32,
     different: u32,
     partial: u32,
     services: [u32; 7],
     snapshot: OnceCell<Option<PricingSnapshot>>,
-    priced: u32,
+    quote: Quote,
     nano: u128,
 }
 
@@ -92,7 +98,15 @@ impl Summary {
                 };
                 if let Some(nano) = measured.reference_cost(store, logged, counts, &self.snapshot) {
                     self.nano = self.nano.checked_add(nano).ok_or_else(invalid)?;
-                    self.priced += 1;
+                    let key = logged.get::<_, String>(10).map_err(|_| invalid())?;
+                    if self.quote.amounts.insert(key, nano).is_some() {
+                        return Err(invalid());
+                    }
+                    self.quote.observed_through = self
+                        .quote
+                        .observed_through
+                        .max(logged.get::<_, i64>(9).map_err(|_| invalid())?)
+                        .max(measured.received);
                 }
             }
         }
@@ -155,7 +169,7 @@ pub(super) fn project(
     key: &Key,
     observations: &[Observed],
     view: &mut Value,
-) -> Result<()> {
+) -> Result<Option<Quote>> {
     // Refuse a repeated ID even if just one of its copies would pass the
     // turn check. The same response on a different dispatch is not evidence.
     let sql = format!(
@@ -164,7 +178,7 @@ pub(super) fn project(
            WHERE r.rid IS NOT NULL GROUP BY r.rid HAVING count(*)=1)
          SELECT u.request_id,u.input_tokens,u.cache_read_tokens,u.cache_write_5m_tokens,
              u.output_tokens,u.reasoning_tokens,u.model,u.pricing_version,u.pricing_window_id,
-             u.observed_at_ms
+             u.observed_at_ms,u.record_key
          FROM unique_ids i JOIN resolved matching ON matching.record_key=i.record_key
          JOIN usage_records u ON u.record_key=matching.record_key
          WHERE matching.turn=?2 AND u.dispatch_id=?1 AND u.provider_instance='codex'
@@ -203,12 +217,14 @@ pub(super) fn project(
             counts["service"] = services(summary.services);
         }
         // Never present a sum over a partial or disputed turn.
-        if summary.priced as usize == observations.len() {
+        let complete = summary.quote.amounts.len() == observations.len();
+        if complete {
             counts["referenceNanoUsd"] = json!(summary.nano.to_string());
         }
         view["responsesComparison"] = counts;
+        return Ok(complete.then_some(summary.quote));
     }
-    Ok(())
+    Ok(None)
 }
 
 /// Bind pagination to the records that determine attribution. The same

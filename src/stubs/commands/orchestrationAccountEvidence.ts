@@ -82,7 +82,14 @@ export function accountEvidenceFixture(request: Record<string, unknown>, sample:
         },
       };
     }
-    if (request.provider === "codex" && (comparison === "priced" || comparison === "unpriced" || comparison === "badPrice")) {
+    const debit = comparison === "higher" ? "1312" : comparison === "equal" ? "1311" : comparison === "lower" ? "0" : null;
+    if (request.provider === "codex" && (debit !== null
+      || comparison === "priced" || comparison === "unpriced" || comparison === "badPrice")) {
+      if (debit !== null) {
+        Object.assign(items[0], {
+          status: "settled", heldScopes: 0, maxHoldNano: null, settledNano: debit, invoice: null,
+        });
+      }
       items[0].records = 2;
       items[0].gatewayUsage.responsesComparison = {
         agree: 2, different: 0, partial: 0,

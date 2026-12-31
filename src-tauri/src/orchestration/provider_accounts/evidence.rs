@@ -15,6 +15,7 @@ use sha2::{Digest, Sha256};
 
 mod gateway;
 mod response_log;
+mod response_prices;
 mod rows;
 const PAGE: u32 = 8;
 

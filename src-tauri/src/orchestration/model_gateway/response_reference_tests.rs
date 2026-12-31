@@ -167,3 +167,6 @@ fn r1491_auto_missing_or_unknown_lifetime_stays_unpriced_with_a_valid_catalog() 
         }
     });
 }
+
+#[path = "response_budget_tests.rs"]
+mod budget;

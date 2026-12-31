@@ -5,7 +5,7 @@ use super::{
 use crate::orchestration::{billing_admission, budget_store::parse_nano, supervisor_actors};
 use rusqlite::OptionalExtension;
 
-fn original(
+pub(super) fn original(
     s: &OrchestrationStore,
     key: &Key,
     selected: &Identity,
@@ -115,7 +115,7 @@ pub(super) fn usage_links() -> String {
     )
 }
 
-fn usage(s: &OrchestrationStore, key: &Key) -> Result<(i64, bool)> {
+pub(super) fn usage(s: &OrchestrationStore, key: &Key) -> Result<(i64, bool)> {
     s.conn.query_row(
         &format!("{} SELECT COUNT(*) FILTER(WHERE turn=?2), COUNT(*) FILTER(WHERE turn IS NULL)>0 FROM resolved", usage_links()),
         params![key.dispatch,key.turn], |r| Ok((r.get(0)?,r.get(1)?))
@@ -250,7 +250,7 @@ pub(super) fn project(
         "invoice":charge
     });
     if let Some(usage) = super::gateway::read(s, key, &identity, bound && records > 0)? {
-        item["gatewayUsage"] = usage;
+        item["gatewayUsage"] = usage.view;
     }
     Ok(item)
 }

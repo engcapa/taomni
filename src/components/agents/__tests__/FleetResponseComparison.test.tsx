@@ -193,3 +193,51 @@ it("rejects a subtotal, incomplete service coverage, malformed money and prices 
   openEvidence();
   expect(await ready(reference)).toHaveTextContent("USD 94.");
 });
+
+const budget = "response-budget";
+const settledTurn = { status: "settled", heldScopes: 0, maxHoldNano: null, invoice: null };
+
+it.each([
+  ["equal", "matches this estimate", "与估算一致"],
+  ["higher", "USD 0.000000001 above", "多 0.000000001 美元"],
+  ["lower", "USD 0.000001311 below", "少 0.000001311 美元"],
+])("compares one %s budget debit with the signed reference without treating it as the invoice", async (mode, en, zh) => {
+  await inspect(mode);
+  openEvidence();
+  const delta = await ready(budget);
+  expect(delta).toHaveTextContent(en);
+  expect(delta).toHaveTextContent("Check the provider statement for the actual charge");
+  expect(select(reference)).toHaveTextContent("0.000001311");
+  act(() => setLocale("zh-CN"));
+  expect(delta).toHaveTextContent(zh);
+  expect(delta).toHaveTextContent("实际收费请以供应方账单为准");
+  act(() => vault.setState({ state: "locked" }));
+  await waitFor(() => expect(absent(budget)).toBeNull());
+});
+
+it("never compares a signed settlement on hold or a released reservation as a zero debit", async () => {
+  await inspect("priced");
+  openEvidence();
+  expect(await ready(budget)).toHaveTextContent("no final budget debit yet");
+  expect(select("evidence-list")).toHaveTextContent("Signed settlement USD 0.125");
+  patch(priced, { ...settledTurn, status: "released", settledNano: null });
+  openEvidence();
+  await waitFor(() => expect(select(budget)).toHaveTextContent("The hold was released"));
+  expect(select(budget)).not.toHaveTextContent("below");
+  patch({ ...priced, referenceNanoUsd: "0" }, { ...settledTurn, settledNano: "0" });
+  openEvidence();
+  await waitFor(() => expect(select(budget)).toHaveTextContent("matches this estimate"));
+});
+
+it("preserves the exact one-nano difference above Number.MAX_SAFE_INTEGER and drops invalid comparison pages", async () => {
+  await inspect("equal");
+  const large = { ...priced, referenceNanoUsd: "9007199254740992" };
+  patch(large, { ...settledTurn, settledNano: "9007199254740993" }, { inputTokens: 12_000_000 });
+  openEvidence();
+  expect(await ready(budget)).toHaveTextContent("USD 0.000000001 above");
+  patch(priced, { ...settledTurn, settledNano: "00" });
+  openEvidence();
+  await ready("evidence-error");
+  expect(absent(budget)).toBeNull();
+  expect(absent(reference)).toBeNull();
+});

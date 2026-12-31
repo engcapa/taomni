@@ -13,10 +13,13 @@ use std::collections::{BTreeSet, HashMap, HashSet};
 
 #[path = "budget_charge_review.rs"]
 mod charge_review;
+#[path = "budget_response_prices.rs"]
+mod response_prices;
 
 #[derive(Default)]
 struct TurnCosts {
     known: HashMap<String, u128>,
+    uses_initial_responses: bool,
     // A final amount without corroborating exit or attribution can raise
     // the hold. It cannot independently settle a turn or release capacity.
     invoice_floor: HashMap<String, u128>,
@@ -368,6 +371,7 @@ impl OrchestrationStore {
         &self,
         dispatch_id: &str,
         fenced: bool,
+        now: i64,
     ) -> Result<TurnCosts, OrchestrationError> {
         let mut stmt = self
             .conn
@@ -403,6 +407,7 @@ impl OrchestrationStore {
             record_link(&mut by_request, rq, &local);
         }
         let mut costs = TurnCosts::default();
+        let mut pending = response_prices::Pending::default();
         // Do not add a signed statement and its constituent usage together.
         // Restored or revoked evidence can only increase this lower bound.
         let mut bills = self
@@ -424,24 +429,25 @@ impl OrchestrationStore {
         let disputed = Self::disputed_usage_sql();
         let mut stmt = self.conn.prepare(&format!(
             "SELECT turn_id,request_id,reported_cost_nano,estimated_cost_nano,price_quality,usage_quality,pricing_version,observed_at_ms,model,pricing_window_id,
-                    input_tokens,cache_read_tokens,cache_write_5m_tokens,cache_write_1h_tokens,output_tokens,reasoning_tokens,source_kind,{disputed},cache_write_basis,messages_tier,messages_speed,messages_thinking_at
+                    input_tokens,cache_read_tokens,cache_write_5m_tokens,cache_write_1h_tokens,output_tokens,reasoning_tokens,source_kind,{disputed} AS is_disputed,cache_write_basis,messages_tier,messages_speed,messages_thinking_at,record_key
              FROM usage_records u WHERE dispatch_id=?1"
         )).map_err(|e|store_err("read budget usage",e))?;
         let rows = stmt
             .query_map([dispatch_id], |r| {
                 Ok((
-                    r.get::<_, Option<String>>(0)?,
-                    r.get::<_, Option<String>>(1)?,
-                    r.get::<_, Option<String>>(2)?,
-                    r.get::<_, String>(5)?,
-                    r.get::<_, String>(16)?,
-                    r.get::<_, bool>(17)?,
+                    r.get::<_, Option<String>>("turn_id")?,
+                    r.get::<_, Option<String>>("request_id")?,
+                    r.get::<_, Option<String>>("reported_cost_nano")?,
+                    r.get::<_, String>("usage_quality")?,
+                    r.get::<_, String>("source_kind")?,
+                    r.get::<_, bool>("is_disputed")?,
                     usage_reference::UsageReference::read(r)?,
+                    r.get::<_, String>("record_key")?,
                 ))
             })
             .map_err(|e| store_err("query budget usage", e))?;
         for row in rows {
-            let (turn, request, reported, quality, source, disputed, reference) =
+            let (turn, request, reported, quality, source, disputed, reference, key) =
                 row.map_err(|e| store_err("decode budget usage", e))?;
             let reported_partial = if quality == "confirmed" && source != "realtime_provisional" {
                 reported.as_deref().and_then(|n| parse_nano(n).ok())
@@ -452,6 +458,12 @@ impl OrchestrationStore {
                 && source != "realtime_provisional"
                 && reported.is_some()
                 && reported_partial.is_none();
+            let needs_response = !fenced
+                && !disputed
+                && quality == "confirmed"
+                && source == "codex_jsonl"
+                && reported.is_none()
+                && reference.awaits_responses();
             let cost = if !matches!(quality.as_str(), "confirmed" | "provisional") {
                 None
             } else if let Some(raw) = reported {
@@ -507,6 +519,7 @@ impl OrchestrationStore {
                     let prev = costs.known.entry(t).or_default();
                     *prev = prev.checked_add(n).ok_or_else(invalid_ledger)?;
                 }
+                (Some(t), None) if needs_response => pending.defer(t, key, &mut costs),
                 (Some(t), None) => {
                     if invalid_reported {
                         costs.invalid_reported.insert(t.clone());
@@ -527,6 +540,7 @@ impl OrchestrationStore {
                 }
             }
         }
+        pending.reconcile(self, dispatch_id, &mut costs, now)?;
         Ok(costs.resolved(&turns, fenced))
     }
 
@@ -603,7 +617,7 @@ impl OrchestrationStore {
             .map_err(|e| store_err("lookup budget submission", e))?;
         let fenced = dispatch.as_ref().is_some_and(|d| d.1 == "fenced");
         let submitted = dispatch.as_ref().map(|d| d.0.as_str());
-        let costs = self.compute_dispatch_turn_costs(dispatch_id, fenced)?;
+        let costs = self.compute_dispatch_turn_costs(dispatch_id, fenced, now)?;
         // Missing usage is unknown after submission, not the reservation or zero.
         // A proven unsubmitted attempt can release its unused reservation.
         for (scope, turn, state) in rows {
@@ -704,7 +718,7 @@ impl OrchestrationStore {
             return Ok(());
         }
         let fenced = state.as_deref() == Some("fenced");
-        let costs = self.compute_dispatch_turn_costs(dispatch_id, fenced)?;
+        let costs = self.compute_dispatch_turn_costs(dispatch_id, fenced, now)?;
         for (scope, turn, state, reserved, previous) in rows {
             let known = self.current_turn_cost(dispatch_id, &turn, &costs, fenced)?;
             let (next, actual, floor) = if let Some(n) = known {

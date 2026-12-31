@@ -1,5 +1,6 @@
 //! Projection for the original, already verified account turn. It is a
-//! separate source of evidence, never added to scanned usage or debits.
+//! separate source of evidence. A verified price can value a matched
+//! ledger row, but the gateway measurement itself is never a second row.
 use super::{
     Identity, Key, OrchestrationStore, Result, Value, invalid, json, params, response_log,
 };
@@ -67,12 +68,17 @@ impl MessagesProfile {
     }
 }
 
+pub(super) struct Review {
+    pub view: Value,
+    pub quote: Option<response_log::Quote>,
+}
+
 pub(super) fn read(
     s: &OrchestrationStore,
     key: &Key,
     identity: &Identity,
     compare_log: bool,
-) -> Result<Option<Value>> {
+) -> Result<Option<Review>> {
     let Some(epoch) = epoch(&key.turn) else {
         return Ok(None);
     };
@@ -225,8 +231,13 @@ pub(super) fn read(
         // Missing reports do not contribute to the default bucket.
         evidence["responsesService"] = response_log::services(tiers);
     }
-    if !observations.is_empty() {
-        response_log::project(s, key, &observations, &mut evidence)?;
-    }
-    Ok(Some(evidence))
+    let quote = if observations.is_empty() {
+        None
+    } else {
+        response_log::project(s, key, &observations, &mut evidence)?
+    };
+    Ok(Some(Review {
+        view: evidence,
+        quote,
+    }))
 }

@@ -45,6 +45,21 @@ impl UsageReference {
         })
     }
 
+    // Only an unpriced, originally signed log observation can request the
+    // extra gateway check. A damaged stored estimate cannot be repaired by
+    // silently substituting the amount visible in a later account review.
+    pub(super) fn awaits_responses(&self) -> bool {
+        self.estimate.is_none()
+            && self.price_quality == "missing_price"
+            && self
+                .version
+                .as_deref()
+                .is_some_and(crate::orchestration::pricing_authority::signed)
+            && self.window.is_some_and(|id| id > 0)
+            && self.profile == Profile::default()
+            && self.basis == "total"
+    }
+
     pub(super) fn confirmed(self, store: &OrchestrationStore, source: &str) -> Option<u128> {
         if !matches!(self.price_quality.as_str(), "priced" | "estimated_fallback")
             || self.counts.iter().any(|n| *n < 0)

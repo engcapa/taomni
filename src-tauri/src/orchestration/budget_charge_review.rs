@@ -80,8 +80,8 @@ impl OrchestrationStore {
             }
             snapshots.push(json!([scope, limit, held, reset, updated]));
         }
-        let proof = self.initial_records(dispatch)?;
-        let costs = self.compute_dispatch_turn_costs(dispatch, false)?;
+        let costs = self.compute_dispatch_turn_costs(dispatch, false, now)?;
+        let proof = self.initial_records(dispatch, costs.uses_initial_responses)?;
         if self.current_turn_cost(dispatch, "turn-1", &costs, false)? != Some(debit) {
             return Err(invalid_ledger());
         }
@@ -124,9 +124,9 @@ impl OrchestrationStore {
 
     // Bind even a same-price correction. Return only a local digest. Never
     // disclose provider request identifiers, source records or account names.
-    fn initial_records(&self, dispatch: &str) -> Result<String> {
+    fn initial_records(&self, dispatch: &str, include_responses: bool) -> Result<String> {
         let mut hash = Sha256::new();
-        for sql in [
+        let base = [
             "SELECT json_array(record_key,source_kind,provider_instance,account_scope,model,session_id,turn_id,
              request_id,category,input_tokens,cache_read_tokens,cache_write_5m_tokens,cache_write_1h_tokens,
              output_tokens,reasoning_tokens,usage_quality,price_quality,reported_cost_nano,estimated_cost_nano,
@@ -140,9 +140,21 @@ impl OrchestrationStore {
             "SELECT json_array(reservation_turn_id,provider_instance,native_session_ref,native_turn_id,
              receipt_id,revision,amount_nano,confirmed_at_ms)
              FROM fenced_turn_final_costs WHERE dispatch_id=?1 ORDER BY 1 LIMIT 257",
-        ] {
+        ];
+        // Append measurements only for a newly corroborated cost. Other
+        // settlement paths retain their existing authorization fingerprints.
+        let measurements = include_responses.then_some(
+            "SELECT json_array(m.operation_id,m.response_ref,m.epoch,m.profile_generation,m.input_tokens,
+                m.output_tokens,m.cache_read,m.codex_writes,m.codex_writes_30m,m.codex_writes_12h,
+                m.reasoning,m.codex_service_tier,e.kind,e.target_ref,e.state,e.created_at,e.updated_at)
+             FROM model_response_usage m LEFT JOIN effects e ON e.operation_id=m.operation_id
+             WHERE m.dispatch_id=?1 AND m.provider='codex' ORDER BY m.seq LIMIT 257",
+        );
+        for sql in base.into_iter().chain(measurements) {
             let mut q = self.conn.prepare(sql).map_err(|_| invalid_ledger())?;
-            let entries = q.query_map([dispatch], |r| r.get::<_,String>(0)).map_err(|_| invalid_ledger())?;
+            let entries = q
+                .query_map([dispatch], |r| r.get::<_, String>(0))
+                .map_err(|_| invalid_ledger())?;
             hash.update([0]);
             for (index, entry) in entries.enumerate() {
                 let raw = entry.map_err(|_| invalid_ledger())?;

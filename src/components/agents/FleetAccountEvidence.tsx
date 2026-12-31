@@ -47,7 +47,24 @@ function ResponsesService({ usage }: { usage: NonNullable<AccountTurn["gatewayUs
   </div>;
 }
 
-function ResponseComparison({ usage }: { usage: NonNullable<AccountTurn["gatewayUsage"]> }) {
+function ResponseBudget({ turn, reference }: { turn: AccountTurn; reference: string }) {
+  const t = useT();
+  if (turn.settledNano === null) {
+    return <p data-testid="fleet-login-response-budget">{t(turn.status === "released"
+      ? "orchestration.responseReleased" : "orchestration.responseHeld")}</p>;
+  }
+  const difference = BigInt(turn.settledNano) - BigInt(reference);
+  const amount = decimal((difference < 0n ? -difference : difference).toString());
+  return <p data-testid="fleet-login-response-budget">
+    {difference === 0n ? t("orchestration.responseEqual") : t(difference > 0n
+      ? "orchestration.responseHigher" : "orchestration.responseLower", { amount })}
+    {" "}{t("orchestration.responseBudgetNote")}
+  </p>;
+}
+
+type TurnUsage = { turn: AccountTurn; usage: NonNullable<AccountTurn["gatewayUsage"]> };
+
+function ResponseComparison({ turn, usage }: TurnUsage) {
   const t = useT();
   const comparison = usage.responsesComparison;
   if (!comparison) return null;
@@ -64,20 +81,23 @@ function ResponseComparison({ usage }: { usage: NonNullable<AccountTurn["gateway
         ? t("orchestration.responsePriceMissing")
         : t("orchestration.responsePrice", { amount: decimal(comparison.referenceNanoUsd) })}
     </p>}
+    {comparison.referenceNanoUsd !== undefined && (
+      <ResponseBudget turn={turn} reference={comparison.referenceNanoUsd} />
+    )}
     <p className={different ? "text-[var(--taomni-warning-text)]" : undefined}>
       {t(different ? "orchestration.responsesDisagree" : "orchestration.responsesComparisonLimit")}
     </p>
   </div>;
 }
 
-function GatewayCounts({ usage }: { usage: NonNullable<AccountTurn["gatewayUsage"]> }) {
+function GatewayCounts({ usage, turn }: TurnUsage) {
   const t = useT();
   const { requests, measured, inputTokens, outputTokens, cacheRead, cacheWrite, messagesCache, responsesCache, reasoning } = usage;
   return <div className="space-y-1 border-l-2 border-[var(--taomni-card-border)] pl-2">
     <p>{t("orchestration.gatewayCoverage", { measured, requests })}</p>
     <MessagesProfile usage={usage} />
     <ResponsesService usage={usage} />
-    <ResponseComparison usage={usage} />
+    <ResponseComparison usage={usage} turn={turn} />
     {inputTokens === null || outputTokens === null
       ? <p className="text-[var(--taomni-warning-text)]">{t("orchestration.gatewayMissing")}</p>
       : <>
@@ -115,7 +135,7 @@ function Row({ turn }: { turn: AccountTurn }) {
     {turn.settledNano !== null && <p>{t("orchestration.evidenceDebit", { amount: decimal(turn.settledNano) })}</p>}
     <p>{turn.bound ? turn.records ? t("orchestration.evidenceMetered", { count: turn.records })
       : t("orchestration.evidenceUnmetered") : t("orchestration.evidenceUnbound")}</p>
-    {turn.gatewayUsage && <GatewayCounts usage={turn.gatewayUsage} />}
+    {turn.gatewayUsage && <GatewayCounts usage={turn.gatewayUsage} turn={turn} />}
     {turn.unassignedOnDispatch && <p className="text-[var(--taomni-warning-text)]">{t("orchestration.evidenceUnassigned")}</p>}
     <p>{bill ? t("orchestration.evidenceBill", {
       version: bill.revision, at: new Date(bill.meteredAtMs).toISOString(),
