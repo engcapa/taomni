@@ -28,6 +28,10 @@ class Client final : public Page,
     window.runtime_style = CEF_RUNTIME_STYLE_ALLOY;
     CefBrowserSettings settings;
     settings.windowless_frame_rate = 30;
+#ifdef _WIN32
+    // The workbench presents an opaque page, including its first empty view.
+    settings.background_color = CefColorSetARGB(255, 255, 255, 255);
+#endif
     settings.javascript_access_clipboard = STATE_DISABLED;
     settings.javascript_dom_paste = STATE_DISABLED;
     auto browser = CefBrowserHost::CreateBrowserSync(window, this, "", settings, nullptr, context);

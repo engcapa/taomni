@@ -39,7 +39,7 @@ Windows x64 已对 CEF 156 和 158 做链接检查。GitHub 上的 Linux x64、m
 
 [TC-BV2-021](../../qa-ui-auto-tests/cases/TC-BV2-021-proxy-editor.testcase.yaml) 和 TC-UIC-DLG-bv2-proxy-editor 覆盖独立代理草稿、确认、重置范围与焦点循环。普通身份选择代理后，切入默认直连的无痕标签需要再次确认。此操作不复制地址、代理配置或凭据。未接入 Vault 时不提供口令编辑。
 
-TC-BV2-012 与 TC-BV2-WIN-001 仍须独立运行。下面的回归没有加载正式 CEF 插件，也不覆盖签名安装、真实网页、系统输入、下载、崩溃全量回归或发布验收。
+TC-BV2-012 已在[Windows 独立工作台](embedded-surface.md#windows-签名工作台的首次完整离线运行)运行通过。TC-BV2-WIN-001 和 TC-BV2-WIN-002 仍须独立运行。下面的回归没有加载正式 CEF 插件，也不覆盖签名安装、真实网页、系统输入、下载、崩溃全量回归或发布验收。
 
 ### 2026-12-31 工作台与链接偏好回归
 

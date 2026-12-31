@@ -42,6 +42,8 @@ Intel 的[首次复测](https://github.com/engcapa/taomni/actions/runs/529189487
 
 [4951fc83c 的原始 Intel 检查](https://github.com/engcapa/taomni/actions/runs/52937220681)在原规则下失败，探针记录 `Macmini6,2`、`mac2=false`、红白两帧各 400000 像素，未启动 CEF。ARM64 通过。[同提交退出复测](https://github.com/engcapa/taomni/actions/runs/52937225022)的 Apple Silicon ANGLE 三次分别用时 123、69、91 毫秒，Intel CPU 为 259、299、158 毫秒。六次主进程均在清理前返回 0，运行树和签名复核通过。
 
+[新规则复测 52939252333](https://github.com/engcapa/taomni/actions/runs/52939252333) 对应 `e05aa76a2`。两份原始 build.json 已按提交、SDK 版本、目标架构和生命周期分别复核。ARM64 实际读回 400000 个白色像素、三次应答、147 毫秒关闭，清理前退出码 0，摘要为 `9e9d10eadd7eef08dd94acd7aaa6a0f081afe5620caf829572b505e079bae756`。Intel 的两个硬件限制仍在，记录 `unavailable` 和 `blocksRelease=false`，没有启动 CEF 或登记完成生命周期，摘要为 `eb03ef6cad62dac4ac76ae572d8e169ef3e60daa82bd391fa4991fd94b2b0a05`。两项作业均正常结束。
+
 ## GitHub 工作台用例
 
 [运行 52916770495](https://github.com/engcapa/taomni/actions/runs/52916770495) 使用 `6628d2bb0b7a459d9443eb7050f2abce119aaf5d`。对照 selection.json 复核各分片的源码、用例摘要、平台、模式、原生构建身份、summary.json 与 runner_receipt.json。ci-summary.json 的 passed 和 report_ok 均为 true，failures、gaps、unreviewed 和 infrastructure_errors 均为空。以下摘要列为 SHA-256 前 12 位。

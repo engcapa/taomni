@@ -27,6 +27,31 @@
 - UI-INP-02/06/07、UI-TAB-02/05、UI-FOC-02、UI-SRF-01。地址栏 Enter 提交，Esc 撤销，组词期间不触发提交。标签栏使用方向键和 Home/End。焦点在验证面板内时 Ctrl 或 Command 配合 L、T、W 操作当前面板，Ctrl+Tab 循环。未注册系统菜单加速键。需独立检查 AppKit 菜单和工作台全局快捷键冲突。没有新增 §9 例外。
 - `surface/sdk.py` 按每个平台的归档长度和 SHA-256 校验已下载的 CEF 158.0.7 minimal SDK。macOS 两份摘要在本地下载且与[上游索引](https://cef-builds.spotifycdn.com/index.json)的文件大小与 SHA-1 匹配后记录。交叉编译只覆盖 C++ 翻译单元。不得将其计为已链接、签名、安装、启动、已显示或通过 G-CEF-01。
 
+### Windows 签名工作台的首次完整离线运行
+
+2026-12-31，本机 Windows 11 Pro 26300、CEF 158，在 `ee8ec7ba115166d3153ef474e846766632191f21` 运行 `install-ac12-workbench`。标准 AppContainer 与 ANGLE D3D11On12 需要显式选择。前次失败和其他路径的限制见[图形对照记录](windows-osr-comparison.md)。本次使用当前用户一次性公钥，检查初始拒绝、信任生效和移除后再次拒绝。未向系统证书库写入私钥。
+
+- GPU PID 52452 和网络 PID 52468 均未替换。484 毫秒读回不透明白帧，765 毫秒读回固定 HTML。CEF 接收点击与字符 y，875 毫秒收到可信输入及焦点确认，890 毫秒收到变化后的画面。离线复核重读三个 1600000 字节 BGRA 文件，像素、进程和生命周期判据均通过。
+- Windows Release QA 应用 `com.taomni.app.qa` 的 TC-BV2-012 通过全部 36 步。错误配对被拒绝，重新配对后可在笔记页点击和键入，外部 URL 被拒绝，阅读页、普通标签切换与恢复、无痕标签和退出焦点均通过。打开 3 个标签，其中 1 个无痕，最多同时 2 个。工作台收到并确认 18 帧，共 28800000 字节，19 条命令。每帧确认最长 32 毫秒，不代表输入延迟或性能预算验收。
+- 退出时收齐 closed、shutdown 和 normal-exit，耗时自启动起 5672 毫秒。11 个进程均返回 0，清理前 Job 已空，容器已恢复。临时信任移除并复核后，Core 卸载成功。私有配对文件、临时安装和工作台会话均已清理。控制器复核为 CONSISTENT。
+
+本机原始记录在 `qa-ui-auto-report/_local/`。引擎目录为 `bv2-cef-qa/candidate-0d2b05cf66925b02/run-60b89fb1a0c444d8`，工作台目录为 `bv2-session-native/run-20261231-173425-166648100`。
+
+| 记录 | SHA-256 |
+| --- | --- |
+| 签名模块归档 | `c740dac18bdaf4a0158233f63e4156f80cad99d353e1b79bcb53a2776277aa71` |
+| build.json | `162a2aefa9d8ba98f165f7e364d66a04a35b0ee403c592174033fcd107e7788a` |
+| 控制器 | `d3e6e0d3a02425a26993fa80b839edebf63a89bdbe3d043dd44f3267baf76e20` |
+| run.json | `656a168c9ec4ce6ab9de3179a559deba106a8f6929b5ea27519a19942d2a2160` |
+| package.json | `ded92f53b5288e1a49acc8cb6dcc65cd90ed13e2ca4d4dd7d028bf6a9cb807a1` |
+| engine.json | `bc66fed3c8744d3685724b7e0e4f2cc12175a07e4740c3979e5ef7c9861d35ce` |
+| QA Release 程序 | `69e188ece10151864649cf01473cc773fd4b13f52f867f051a99ce1c923406b0` |
+| TC-BV2-012 | `e780949b829b0d07bff2cf1de7e3c9899d2251ae107e31f5d863287af7866c7f` |
+| summary.json | `514b0fc502081c183e70019db07b5960d2148b66d31e070ea691c1662722c07b` |
+| runner_receipt.json | `3a75a939eebe4651f03b72a0cc11c9340a04b3649fe416f20b9de4605a624af9` |
+
+此证据限于隔离工作台和编译进程序的离线 HTML。尚无 LPAC、直接 D3D11 稳定性、系统级键鼠或 IME、正式插件加载、公网访问和三端生产验收结论。TC-BV2-WIN-001 和 TC-BV2-WIN-002 保持独立。
+
 ### Linux 与 macOS 的原生构建检查
 
 手动运行 Native QA Smoke 时，`browser_posix_build=true` 只启动 Linux x64、macOS ARM64 和 macOS Intel 三个独立任务。该选项默认关闭，普通手动执行和定时任务仍运行原有的冒烟测试。三个任务只读检出同一来源，各自核对处理器和 SDK，编译插件页面对象、链接 QA 程序，运行不依赖 CEF 进程的管道和命令测试。macOS 还检查 Framework、主程序和五个 Helper 的可执行文件。任务不导入证书，不启动 CEF，不上传 SDK 或应用包。

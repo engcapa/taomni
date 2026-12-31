@@ -1,9 +1,57 @@
 #include "windows_readiness.h"
+#include "windows_graphics.h"
 
 #include <chrono>
 #include <string_view>
 
+namespace {
+bool GraphicsPolicy() {
+  using namespace tao_browser;
+  constexpr auto direct = WindowsAngle::D3D11;
+  constexpr auto layered = WindowsAngle::D3D11On12;
+  static_assert(WindowsAngleSupported(15600, direct, false));
+  static_assert(WindowsAngleSupported(15800, direct, false));
+  static_assert(WindowsAngleSupported(15800, direct, true));
+  static_assert(WindowsAngleSupported(15800, layered, true));
+  static_assert(!WindowsAngleSupported(15600, layered, true));
+  static_assert(!WindowsAngleSupported(15600, direct, true));
+  static_assert(!WindowsAngleSupported(15800, layered, false));
+  static_assert(!WindowsAngleSupported(15800, static_cast<WindowsAngle>(99), true));
+
+  for (auto mode : {direct, layered}) {
+    WindowsGpuLaunch gpu(mode);
+    const char* name = WindowsBackend(mode);
+    if (gpu.Started() || !gpu.Begin("angle", name, false) || !gpu.Started() ||
+        gpu.Begin("angle", name, false)) return false;
+    if (WindowsGpuLaunch(mode).Begin("disabled", name, false) ||
+        WindowsGpuLaunch(mode).Begin("angle", name, true) ||
+        WindowsGpuLaunch(mode).Begin("angle", "swiftshader", false) ||
+        WindowsGpuLaunch(mode).Begin("angle", WindowsBackend(mode == layered ? direct : layered), false)) {
+      return false;
+    }
+  }
+
+  bool owner = true;
+  bool device = true;
+  int checks = 0;
+  auto authorized = [&] { return owner; };
+  auto observed = [&](WindowsAngle requested) {
+    ++checks;
+    return device && requested == layered;
+  };
+  auto current = WithGpuVerification(authorized, layered, observed);
+  if (WithGpuVerification(authorized, layered, {})() ||
+      WithGpuVerification(authorized, direct, observed)() || !current()) return false;
+  device = false;
+  if (current()) return false;
+  device = true;
+  owner = false;
+  return !current() && checks == 3;
+}
+}  // namespace
+
 int main() {
+  if (!GraphicsPolicy()) return 4;
   using namespace std::chrono_literals;
   using Check = tao_browser::WindowsReadiness;
   constexpr Check::Clock::time_point start{};

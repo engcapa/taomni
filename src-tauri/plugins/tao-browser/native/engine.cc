@@ -85,6 +85,8 @@ class Engine final : public CefApp, public CefBrowserProcessHandler, public CefT
                             args->GetSwitchValue("disable-features").ToString())) std::_Exit(74);
     args->AppendSwitchWithValue("enable-features", enabled);
     if (network_.Standard()) {
+      if (args->HasSwitch("use-gl") || args->HasSwitch("use-angle") ||
+          args->HasSwitch("disable-gpu") || args->HasSwitch("disable-gpu-compositing")) std::_Exit(74);
       args->AppendSwitch("disable-direct-composition");
       args->AppendSwitch("disable-gpu-early-init");
     }
@@ -100,7 +102,11 @@ class Engine final : public CefApp, public CefBrowserProcessHandler, public CefT
     }
     args->AppendSwitchWithValue("use-gl", "angle");
 #ifdef _WIN32
-    args->AppendSwitchWithValue("use-angle", "d3d11");
+    if (network_.Standard()) {
+      args->AppendSwitch("disable-d3d11-warp");
+      args->AppendSwitch("disable-skia-graphite");
+    }
+    args->AppendSwitchWithValue("use-angle", WindowsBackend(lease_.angle));
 #elif defined(__APPLE__)
     args->AppendSwitch("disable-notifications");
     const auto disabled = args->GetSwitchValue("disable-features").ToString();
@@ -128,6 +134,12 @@ class Engine final : public CefApp, public CefBrowserProcessHandler, public CefT
     if (role == Role::Refused) std::_Exit(76);
 #ifdef _WIN32
     if (role == Role::Network && !network_.BeginLaunch()) std::_Exit(76);
+    if (role == Role::Gpu && network_.Standard() &&
+        !gpu_.Begin(args->GetSwitchValue("use-gl").ToString(),
+                    args->GetSwitchValue("use-angle").ToString(),
+                    args->HasSwitch("disable-gpu") || args->HasSwitch("disable-gpu-compositing"))) {
+      std::_Exit(76);
+    }
 #endif
   }
 
@@ -148,6 +160,11 @@ class Engine final : public CefApp, public CefBrowserProcessHandler, public CefT
       if (lease_.network == WindowsNetworkSandbox::StandardAppContainer) {
         probe_ = new NetworkProbe([this](bool ready) {
           if (!ready || !Current() || !context_->Verified()) return CefQuitMessageLoop();
+          // GPU startup may overlap context creation. Require independent
+          // GPU evidence before a session or a page callback is admitted.
+          lease_.qualified = WithGpuVerification(std::move(lease_.qualified), lease_.angle,
+                                                 std::move(lease_.graphics_verified));
+          if (!gpu_.Started() || !Current()) return CefQuitMessageLoop();
           BindSession();
         });
         return probe_->Start(context_->Verified());
@@ -200,6 +217,7 @@ class Engine final : public CefApp, public CefBrowserProcessHandler, public CefT
   EngineLease lease_;
 #ifdef _WIN32
   WindowsNetworkPolicy network_{lease_.network};
+  WindowsGpuLaunch gpu_{lease_.angle};
   CefRefPtr<NetworkProbe> probe_;
 #endif
   CefRefPtr<CefRequestContext> context_owner_;
@@ -212,7 +230,9 @@ class Engine final : public CefApp, public CefBrowserProcessHandler, public CefT
 
 int RunEngine(const CefMainArgs& args, void* sandbox_info, EngineLease lease) {
 #ifdef _WIN32
-  if (!sandbox_info || !lease.network_verified) return 70;
+  const bool standard = lease.network == WindowsNetworkSandbox::StandardAppContainer;
+  if (!sandbox_info || !lease.network_verified || (standard && !lease.graphics_verified) ||
+      !WindowsAngleSupported(CEF_API_VERSION, lease.angle, standard)) return 70;
 #endif
   if (!lease.qualified || !lease.qualified() || !lease.take || lease.root_cache.empty() ||
       !lease.route.current || !lease.route.current() || lease.route.kind == Route::Kind::Blocked ||

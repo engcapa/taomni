@@ -3,6 +3,7 @@
 #include "include/cef_app.h"
 #ifdef _WIN32
 #include "windows_network.h"
+#include "windows_graphics.h"
 #endif
 
 namespace tao_browser {
@@ -25,6 +26,10 @@ struct EngineLease {
   // The owner independently monitors the network PID, sandbox, SID,
   // integrity and package rights. Missing evidence never admits a page.
   std::function<bool(WindowsNetworkSandbox)> network_verified;
+  WindowsAngle angle = WindowsAngle::D3D11;
+  // Required for the experimental standard container. The native owner
+  // attests the same GPU PID, selected backend and device before page use.
+  std::function<bool(WindowsAngle)> graphics_verified;
 #endif
 };
 
