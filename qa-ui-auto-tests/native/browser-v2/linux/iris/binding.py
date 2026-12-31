@@ -35,7 +35,7 @@ def digest(path):
 def expected(root, source, tree, driver):
     require(set(driver) == DRIVER and all(HASH.fullmatch(value) for value in driver.values())
             and re.fullmatch("[0-9a-f]{40}", source) and HASH.fullmatch(tree), "incomplete input binding")
-    return dict(scope="linux-iris-blank-v3", source=source, treeSha256=tree, driver=driver,
+    return dict(scope="linux-iris-blank-v4", source=source, treeSha256=tree, driver=driver,
                 signer=digest(root / "public.pem"), preflight=digest(root / "iris_preflight"),
                 llvm=digest(LLVM), dispatch={p.name: digest(p) for p in DISPATCH})
 

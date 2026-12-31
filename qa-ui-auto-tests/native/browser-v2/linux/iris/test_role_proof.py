@@ -137,6 +137,7 @@ class Roles(unittest.TestCase):
                     firstFrameDeltaNs=2, frameOrder=[1, 2, 3, 4, 5])
         matrix.check(data)
         for change in (dict(failure="failed"), dict(frameWithheld=True), dict(rejectedAt="paint-held"),
+                       dict(exit=False), dict(remainingAfterCleanup=False), dict(engineDeltaNs=True),
                        dict(errorSites=["gpu_process_host.cc:1042"]), dict(firstFrameDeltaNs=0), dict(firstFrameDeltaNs=3),
                        dict(frameOrder=[1, 2, 3, 5, 4]), dict(frameOrder=[1, 2, 3, 3, 4]),
                        dict(firstPaint=snap), dict(sealed=snap | dict(zygoteRetired=False)),

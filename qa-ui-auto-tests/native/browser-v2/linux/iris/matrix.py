@@ -34,6 +34,39 @@ MODULES = {
     "owner": "zygote_scope service_view broker_scope fixed_zygote broker_peer",
 }
 MODES = ("x11", "xwayland", "wayland")
+# The child reports the inside of the box only. Native presentation,
+# process exit, signed inputs and admission flags belong to the caller.
+OBSERVATIONS = frozenset("""
+    samples events handshake baselineFilters startupCounts startupTree rosterPolls
+    before sealed firstPaint frameOrder firstFrameDeltaNs whitePixels frameSha256
+    engineDeltaNs exitBeforeCleanup remainingBeforeCleanup forcedCleanup
+    remainingAfterCleanup errorSites
+""".split())
+REJECTIONS = {"rejectedAt", "observerError"}
+
+
+def unique_fields(pairs):
+    result = dict(pairs)
+    require(len(result) == len(pairs), "duplicate receipt field")
+    return result
+
+
+def decode(raw):
+    def reject(_):
+        raise ValueError("expected integer receipt number")
+    return json.loads(raw, object_pairs_hook=unique_fields, parse_constant=reject, parse_float=reject)
+
+
+def observations(raw, report):
+    data = decode(raw)
+    require(isinstance(data, dict) and data.keys().isdisjoint(report)
+            and {"samples", "events", "handshake"} <= data.keys() <= OBSERVATIONS | REJECTIONS,
+            "unexpected observer fields")
+    require(isinstance(data["events"], list) and isinstance(data["samples"], list)
+            and type(data["handshake"]) is bool, "invalid observations")
+    if report["exit"] == 0:
+        require(data.keys() == OBSERVATIONS and data["handshake"] is True, "missing observer evidence")
+    return data
 
 
 def device_box():
@@ -106,6 +139,8 @@ def check_events(events):
 
 
 def check(report):
+    for field in ("exit", "exitBeforeCleanup", "remainingBeforeCleanup", "remainingAfterCleanup"):
+        require(type(report[field]) is int, "invalid exit or cleanup counter")
     require(report["exit"] == 0, "observer rejected run, inspect the matching log")
     check_events(report["events"])
     require(not ({"failure", "frameWithheld", "rejectedAt", "observerError"} & report.keys())
@@ -118,6 +153,7 @@ def check(report):
             and report["nativeFrame"]["sha256"] == report["frameSha256"] and report["engineDeltaNs"] > 0
             and report["events"][-2:] == ["closed", "shutdown"] and len(report["samples"]) == 3,
             "missing work, frame or exit")
+    require(type(report["engineDeltaNs"]) is int, "invalid GPU work counter")
     order = report["frameOrder"]
     require(isinstance(order, list) and len(order) == 5 and all(type(t) is int and t > 0 for t in order)
             and all(b > a for a, b in zip(order, order[1:])), "premature frame")
@@ -160,7 +196,9 @@ def receive(cmd, send, log, report):
                 first = run.stdout.readline(1_048_576)
             report["exit"] = run.wait(timeout=5)
             require(first and not run.stdout.read(1), "missing or excess observer output")
-            report.update(json.loads(first))
+            observed = observations(first, report)
+            require(report["exit"] != 0 or "nativeFrame" in report, "no native display acknowledgement")
+            report.update(observed)
         finally:
             seat.terminate(run)
 

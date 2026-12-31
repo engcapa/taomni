@@ -257,7 +257,7 @@ def run(report, version, forward):
 
 
 if __name__ == "__main__":
-    record = dict(samples=[], events=[], handshake=False, documentReleased=False, releaseEligible=False)
+    record = dict(samples=[], events=[], handshake=False)
     try:
         run(record, sys.argv[1], sys.argv[2] == "forward")
     finally:
