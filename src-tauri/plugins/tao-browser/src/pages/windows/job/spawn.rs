@@ -1,6 +1,6 @@
 //! The native installer supplies a live file handle for the verified image.
 //! No executable selector, command line or environment is accepted over IPC.
-use super::{Channels, Job, failed, pipes::Server};
+use super::{Channels, Job, failed, pipes::Server, trust};
 use crate::{
     pages::contexts::same,
     store::{redirected, unique},
@@ -124,7 +124,12 @@ fn environment(work: &Path, control: &Server, data: &Server) -> io::Result<Vec<u
     Ok(result)
 }
 
-fn pin(image: &File) -> io::Result<(PathBuf, File)> {
+struct Pinned {
+    path: PathBuf,
+    held: File,
+}
+
+fn pin(image: &File) -> io::Result<Pinned> {
     let mut words = vec![0u16; 32768];
     // SAFETY: the handle is borrowed and the output is sized in wchar_t units.
     let size = unsafe {
@@ -150,7 +155,10 @@ fn pin(image: &File) -> io::Result<(PathBuf, File)> {
     if !held.metadata()?.is_file() || !unique(&held) || !same(image, &held)? {
         return Err(failed());
     }
-    Ok((path, held))
+    Ok(Pinned {
+        path: local_name(&path)?,
+        held,
+    })
 }
 
 fn matches_process(process: &OwnedHandle, image: &File) -> io::Result<()> {
@@ -179,17 +187,34 @@ impl Job {
     /// The installer retains the immutable, signed distribution through exit.
     /// Work is a dedicated, fresh directory separate from the cache and image.
     pub fn launch(&mut self, verified: &File, work: &Path) -> io::Result<Channels> {
+        let image = pin(verified)?;
+        trust::verify(&image.path, &image.held)?;
+        self.start(image, work)
+    }
+
+    // Unit tests can start only their own executable. The production launch
+    // method above has the same mandatory signature check in every build.
+    #[cfg(test)]
+    pub(in crate::pages::windows) fn launch_test_peer(
+        &mut self,
+        work: &Path,
+    ) -> io::Result<Channels> {
+        let peer = File::open(std::env::current_exe()?)?;
+        self.start(pin(&peer)?, work)
+    }
+
+    fn start(&mut self, image: Pinned, work: &Path) -> io::Result<Channels> {
         if self.browser.is_some() {
             return Err(failed());
         }
-        let (path, held) = pin(verified)?;
-        if work.starts_with(path.parent().ok_or_else(failed)?) || path.starts_with(work) {
+        let Pinned { path, held } = image;
+        let canonical = path.canonicalize()?;
+        if work.starts_with(canonical.parent().ok_or_else(failed)?) || canonical.starts_with(work) {
             return Err(failed());
         }
         let control = Server::create()?;
         let data = Server::create()?;
         let env = environment(work, &control, &data)?;
-        let path = local_name(&path)?;
         if !same(&held, &File::open(&path)?)? {
             return Err(failed());
         }

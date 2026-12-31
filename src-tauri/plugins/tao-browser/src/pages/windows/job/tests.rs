@@ -1,5 +1,5 @@
-//! Use a second copy of the unit-test binary. No CEF, certificates, profile
-//! or external connection. The client proves ownership by connecting itself.
+//! Use the unit-test binary as the only child. No CEF, certificate store
+//! changes, user profile or external connection.
 use super::*;
 use std::{
     fs::OpenOptions,
@@ -8,7 +8,7 @@ use std::{
     process::{Command, Stdio},
 };
 use windows_sys::Win32::{
-    Foundation::INVALID_HANDLE_VALUE,
+    Foundation::{INVALID_HANDLE_VALUE, TRUST_E_NOSIGNATURE},
     Storage::FileSystem::{FILE_FLAG_FIRST_PIPE_INSTANCE, PIPE_ACCESS_DUPLEX},
     System::Pipes::{CreateNamedPipeW, PIPE_REJECT_REMOTE_CLIENTS},
 };
@@ -27,6 +27,21 @@ fn pipe_client() {
     let mut input = [0u8; 1];
     file.read_exact(&mut input).unwrap();
     assert_eq!(&input, b"G");
+}
+
+#[test]
+fn reject_unsigned_image_before_preparing_or_starting_a_process() {
+    let root = tempfile::tempdir().unwrap();
+    let work = root.path().canonicalize().unwrap();
+    let unsigned = File::open(std::env::current_exe().unwrap()).unwrap();
+    let mut job = Job::new().unwrap();
+    let Err(error) = job.launch(&unsigned, &work) else {
+        panic!("unsigned test peer admitted as a browser");
+    };
+    assert_eq!(error.raw_os_error(), Some(TRUST_E_NOSIGNATURE));
+    assert!(job.browser.is_none());
+    assert!(job.empty().unwrap());
+    assert_eq!(std::fs::read_dir(work).unwrap().count(), 0);
 }
 
 #[test]
