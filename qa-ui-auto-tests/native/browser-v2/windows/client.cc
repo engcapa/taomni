@@ -9,6 +9,7 @@
 #include "include/cef_version.h"
 
 #include <atomic>
+#include <cstdlib>
 #include <cstring>
 #include <string>
 
@@ -132,30 +133,42 @@ class Client final : public CefApp,
   void OnBeforeChildProcessLaunch(CefRefPtr<CefCommandLine> args) override {
     const auto type = args->GetSwitchValue("type");
     const auto service = args->GetSwitchValue("utility-sub-type");
+    const auto sandbox = args->GetSwitchValue("service-sandbox-type");
+    // This callback has no cancellation return value. Never return to the
+    // launcher on a rejected role or if the private supervisor went away.
+    // The independent Job owner collects evidence and reaps the full tree.
+    bool allowed = qa::AllowedChild(type.ToString(), service.ToString(), sandbox.ToString());
+    for (const auto* forbidden : {"no-sandbox", "disable-gpu-sandbox", "single-process",
+                                  "in-process-gpu", "disable-web-security", "remote-debugging-port",
+                                  "remote-debugging-pipe", "allow-sandbox-debugging"}) {
+      if (args->HasSwitch(forbidden)) allowed = false;
+    }
+    if (!allowed) {
+      const bool network = type == "utility" && service == "network.mojom.NetworkService";
+      control_.Send(network ? "launch unverified-network"
+                            : type == "utility" ? qa::RefusedServiceEvent(service.ToString())
+                                                : "launch other-unknown");
+      std::_Exit(85);
+    }
+    const char* event = nullptr;
     // Record launch intent before a missing dependency could end the child.
     // Never forward a command line or a handle through the control pipe.
     if (type == "renderer") {
-      control_.Send("launch renderer");
+      event = "launch renderer";
     } else if (type == "gpu-process") {
-      control_.Send("launch gpu");
+      event = "launch gpu";
     } else if (type == "utility" && service == "network.mojom.NetworkService") {
-      const auto sandbox = args->GetSwitchValue("service-sandbox-type");
-      if (!startup_.empty() && sandbox == "network") {
+      if (!startup_.empty()) {
         // CEF normally propagates the browser's private DIR_USER_DATA.
         // Only this service gets an empty, read-only startup directory.
         args->RemoveSwitch("user-data-dir");
         args->AppendSwitchWithValue("user-data-dir", startup_);
       }
-      control_.Send(sandbox == "network" ? "launch network"
-                                         : "launch unverified-network");
+      event = "launch network";
     } else if (type == "utility" && service == "storage.mojom.StorageService") {
-      control_.Send("launch storage");
-    } else {
-      // Closed diagnostic vocabulary only. Each of these labels still
-      // aborts the run. Do not export a command line or a raw service name.
-      control_.Send(type == "utility" ? qa::RefusedServiceEvent(service.ToString())
-                                     : "launch other-unknown");
+      event = "launch storage";
     }
+    if (!event || !control_.Send(event)) std::_Exit(86);
   }
 
   void OnContextInitialized() override {

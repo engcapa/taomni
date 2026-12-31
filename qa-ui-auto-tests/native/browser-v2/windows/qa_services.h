@@ -4,6 +4,18 @@
 
 namespace qa {
 
+// Check the launch intent before the browser may create the process. The
+// observer separately checks real tokens, LPAC, process history and modules.
+constexpr bool AllowedChild(std::string_view type, std::string_view service,
+                            std::string_view sandbox) {
+  if (type == "gpu-process" || type == "renderer") {
+    return service.empty() && sandbox.empty();
+  }
+  if (type != "utility") return false;
+  if (service == "network.mojom.NetworkService") return sandbox == "network";
+  return service == "storage.mojom.StorageService" && sandbox == "service";
+}
+
 // Labels for refused utility launches only. Never forward an unreviewed
 // subtype, a command line or a handle into the supervisor's event stream.
 struct RefusedService {

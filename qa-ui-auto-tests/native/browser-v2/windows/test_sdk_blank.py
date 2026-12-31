@@ -3,13 +3,26 @@ import json
 from pathlib import Path
 import tempfile
 import unittest
+import sys
 from unittest.mock import patch
 
 import candidate
-from sdk_blank import check_images
+from sdk_blank import check_images, installation_comparison, run
 
 
 class SdkBlankTests(unittest.TestCase):
+    def test_installation_comparison_refuses_the_other_sdk_before_build(self):
+        with patch("sdk_blank.build") as build, self.assertRaisesRegex(ValueError, "requires CEF 158"):
+            run(Path(), candidate.COMPARISON, installation_rx=True)
+        build.assert_not_called()
+
+    @unittest.skipUnless(sys.platform == "win32", "Windows runtime path policy")
+    def test_installation_comparison_cannot_modify_an_arbitrary_directory(self):
+        with tempfile.TemporaryDirectory() as tmp, patch("sdk_blank.subprocess.run") as modify:
+            with self.assertRaises(ValueError):
+                installation_comparison(None, Path(tmp).resolve(), {})
+            modify.assert_not_called()
+
     def test_requires_exact_unsigned_sdk_and_preserved_vendor_signature(self):
         expected = {**dict.fromkeys(candidate.QA_IMAGES, "NotSigned"), candidate.VENDOR: "Microsoft"}
         check_images(expected)

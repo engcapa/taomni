@@ -79,7 +79,38 @@ def build(cache: Path, output: Path, version: str) -> dict:
     return record
 
 
-def observe(package, output: Path, sources) -> None:
+def installation_comparison(package, runtime: Path, entries: dict) -> dict:
+    """One externally approved, original 158 SDK copy. Never an installed version."""
+    from candidate import EXE
+    from installation_copy import PUBLIC_NAMES, check_permissions, public_files
+    from loader_install import INSTALL_SID, compare_readers
+    from network_sandbox import current_user_sid, validate_runtime
+    from sandbox_access import ENGINE_FILES
+
+    validate_runtime(runtime)
+    require(package.proof.get("purpose") == "sdk-blank-only"
+            and package.proof.get("releaseEligible") is False
+            and package.proof.get("cef") == VERSION and "signing" not in package.proof,
+            "only the original CEF 158 SDK comparison is supported")
+    require(runtime.parent == package.directory.parents[1] / "runtime"
+            and runtime.name.startswith(PACKAGE_VERSION + "-" + package.digest[:16] + "-")
+            and entries == inventory(package), "incorrect SDK comparison copy")
+    files = public_files(package)
+    check_permissions(runtime, files, applied=False)
+    require(original_images(runtime) == package.proof["originalImages"], "changed original SDK")
+    check_tree(runtime, entries)
+    tool = Path(os.environ["SystemRoot"]) / "System32/icacls.exe"
+    subprocess.run([str(tool), str(runtime), "/grant", f"*{INSTALL_SID}:(OI)(CI)(RX)",
+                    f"*{current_user_sid()}:(OI)(CI)(RX)"], check=True, capture_output=True, timeout=60)
+    check_permissions(runtime, files, applied=True)
+    readers = compare_readers(runtime, control=False)
+    expected = {name: True for name in (".", *ENGINE_FILES)}
+    require(readers == {"normal": expected, "low": expected}, "SDK code unavailable")
+    return {"publicNamesSha256": PUBLIC_NAMES, "verifiedFiles": len(files),
+            "capability": "lpacChromeInstallFiles", "readerRx": readers}
+
+
+def observe(package, output: Path, sources, *, installation_rx: bool) -> None:
     from engine import (
         authorize_runtime, check_history, copy_logs, engine_receipt, observed_access,
         profile_observation, run_control, seed_profile,
@@ -98,15 +129,28 @@ def observe(package, output: Path, sources) -> None:
     with engine_receipt(evidence, "deny", package.digest, sources) as record:
         record.update({"purpose": "sdk-blank-only", "releaseEligible": False, "cef": package.proof["cef"]})
         record["originalImages"] = original_images(runtime)
-        sid = record["expectedNetworkSid"] = authorize_runtime(runtime)
-        access = record["networkCodeAccess"] = observed_access(runtime, sid)
-        require(all(all(entry.values()) for entry in access.values()), "missing network code RX")
+        if installation_rx:
+            from candidate import EXE
+            from installation_copy import check_permissions, public_files
+            from network_sandbox import network_sid
+
+            sources.recheck()
+            record["installationAccess"] = installation_comparison(package, runtime, entries)
+            record["expectedNetworkSid"] = network_sid(runtime / EXE)
+        else:
+            sid = record["expectedNetworkSid"] = authorize_runtime(runtime)
+            access = record["networkCodeAccess"] = observed_access(runtime, sid)
+            require(all(all(entry.values()) for entry in access.values()), "missing network code RX")
         seed_profile(cwd)
         check_tree(runtime, entries)
 
         def collect():
             copy_logs(cwd, runtime, evidence, package.root)
             record["networkProfile"] = profile_observation(cwd, runtime)
+            if installation_rx:
+                check_permissions(runtime, public_files(package), applied=True)
+                check_tree(runtime, entries)
+                record["installationCopyIntact"] = True
 
         with guarded_cleanup("SDK observation and log collection", collect):
             run_control(runtime, evidence, cwd, record, sources)
@@ -122,7 +166,8 @@ def observe(package, output: Path, sources) -> None:
         record.update({"phase": "sdk-blank-only", "passed": True})
 
 
-def run(cache: Path, version: str) -> None:
+def run(cache: Path, version: str, *, installation_rx: bool = False) -> None:
+    require(not installation_rx or version == VERSION, "installation comparison requires CEF 158")
     WORK.mkdir(exist_ok=True, parents=True)
     require(WORK.resolve() == WORK, "linked QA root")
     output = WORK / ("sdk-blank-" + secrets.token_hex(8))
@@ -131,16 +176,31 @@ def run(cache: Path, version: str) -> None:
     record = build(cache, output, version)
     sources = compare_sources(output, file_digest(output / "build.json"))
     sources.recheck()
-    with disposable_root() as root:
-        package = make_package(output, record, root)
-        installer(package, output)
-        with guarded_cleanup("SDK observation and uninstall", lambda: installer(package, output, remove=True)):
-            observe(package, output, sources)
+    cleanup = {"installationRx": installation_rx, "removed": False, "cleaned": False}
+    root = None
+    try:
+        with disposable_root() as root:
+            package = make_package(output, record, root)
+            cleanup["archiveSha256"] = package.digest
+            installer(package, output)
+
+            def uninstall():
+                installer(package, output, remove=True)
+                cleanup["removed"] = True
+
+            with guarded_cleanup("SDK observation and uninstall", uninstall):
+                observe(package, output, sources, installation_rx=installation_rx)
+    finally:
+        cleanup["cleaned"] = root is not None and not os.path.lexists(root)
+        (output / "cleanup.json").write_text(json.dumps(cleanup, indent=2), "utf-8")
 
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("cache", type=Path)
     parser.add_argument("--cef", choices=["158", "156"], required=True)
+    parser.add_argument("--approved-single-copy-installation-rx", action="store_true",
+                        help="Requires separate operator approval for one disposable CEF 158 copy")
     args = parser.parse_args()
-    run(args.cache.resolve(strict=True), VERSION if args.cef == "158" else COMPARISON)
+    run(args.cache.resolve(strict=True), VERSION if args.cef == "158" else COMPARISON,
+        installation_rx=args.approved_single_copy_installation_rx)
