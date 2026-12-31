@@ -136,3 +136,95 @@ it("identifies a separately chargeable availability check at the actual model re
   expect(screen.queryByTestId("fleet-model-allow")).toBeNull();
   expect(screen.queryByTestId("fleet-model-key")).toBeNull();
 });
+
+function outage(mode: string) {
+  window.history.replaceState({}, "", "/?fleetFixture=account-limits&outage=" + mode);
+}
+
+it("retains a separate service interruption alongside the original quota at review and cancellation", async () => {
+  outage("quota");
+  await open();
+  expect(id("current")).toHaveTextContent("credit or spending limit");
+  expect(id("current")).toHaveTextContent("HTTP 529");
+  expect(id("current")).toHaveTextContent("outcome and cost of that request are unresolved");
+  await ask("arm");
+  const dialog = screen.getByTestId("confirm-dialog-message");
+  expect(dialog).toHaveTextContent("A new availability check can incur a separate charge");
+  expect(dialog).toHaveTextContent("cannot settle the earlier request");
+  expect(dialog).toHaveTextContent("HTTP 529");
+  expect(screen.getByTestId("confirm-dialog-cancel")).toHaveFocus();
+  fireEvent.click(screen.getByTestId("confirm-dialog-cancel"));
+  await waitFor(() => expect(id("arm")).toHaveFocus());
+  act(() => setLocale("zh-CN"));
+  expect(id("current")).toHaveTextContent("服务暂时不可用");
+  expect(id("current")).toHaveTextContent("该次请求的结果和费用仍待核实");
+  expect(id("current")).toHaveTextContent("系统不会重发该请求");
+  await ask("arm");
+  expect(screen.getByTestId("confirm-dialog-message")).toHaveTextContent("新的可用性核验可能单独计费");
+  act(() => vault.setState({ state: "locked", requiresUnlock: true, securityEpoch: 4 }));
+  await waitFor(() => expect(screen.queryByTestId("confirm-dialog-confirm")).toBeNull());
+  expect(decisions()).toEqual([]);
+});
+
+it("keeps an unclassified outage separate from a spending limit while waiting", async () => {
+  outage("waiting");
+  await open();
+  expect(id("current")).toHaveTextContent("HTTP 529");
+  expect(id("current")).toHaveTextContent("Wait until at least");
+  expect(id("current")).not.toHaveTextContent("credit or spending limit");
+  expect(id("current")).not.toHaveTextContent("reason for the provider limit");
+  expect(screen.queryByTestId("fleet-limit-arm")).toBeNull();
+  expect(screen.queryByTestId("fleet-limit-withdraw")).toBeNull();
+  expect(decisions()).toEqual([]);
+});
+
+it("verifies the exact endpoint, status and observation on an availability decision", () => {
+  outage("review");
+  const prior = catalog();
+  const after = approved(prior);
+  const row = prior.items[0];
+  const limit = row.limit!;
+  const seenAtMs = limit.observedAtMs;
+  expect(recheckApplied(prior, after, row, true)).toBe(true);
+  for (const issue of [
+    { status: 502, seenAtMs },
+    { status: "503", seenAtMs },
+    { status: 529, seenAtMs: seenAtMs + 1 },
+    { status: 529, seenAtMs: 0 },
+    { status: 503, seenAtMs, body: "secret" },
+    { status: 503 }, null, [],
+  ]) expect(validLimit({ ...limit, outage: issue } as typeof limit, "claude-code", true)).toBe(false);
+  for (const provider of ["codex", "google-gemini"]) {
+    const source = provider === "codex" ? "responses" : "generateContent";
+    expect(validLimit({ ...limit, source }, provider, true)).toBe(false);
+    expect(validLimit({ ...limit, source, outage: { status: 503, seenAtMs } }, provider, true)).toBe(true);
+  }
+  expect(validLimit(limit, "unverified-provider", true)).toBe(false);
+  expect(validLimit({ ...limit, retryAtMs: Date.now() + 50_000 }, "claude-code", true)).toBe(false);
+  for (const issue of [undefined, { status: 503, seenAtMs }, { status: 529, seenAtMs: seenAtMs - 1 }] as const) {
+    const changed = { ...after.items[0].limit! };
+    if (issue) changed.outage = issue;
+    else delete changed.outage;
+    const receipt = { ...after, items: [{ ...after.items[0], limit: changed }, ...after.items.slice(1)] };
+    expect(matches(receipt, request.generation, "claude-code")).toBe(true);
+    expect(recheckApplied(prior, receipt, row, true)).toBe(false);
+  }
+});
+
+it("does not accept a replacement outage while an owner confirmation is pending", async () => {
+  outage("review");
+  const prior = catalog();
+  const changed = approved(prior);
+  changed.items[0].limit!.outage = { status: 503, seenAtMs: prior.items[0].limit!.observedAtMs };
+  invoke.mockImplementation((name, args) => name === key
+    ? Promise.resolve(args.request.recheck ? changed : prior)
+    : invokeOrchestration(name, args));
+  await open();
+  await ask("arm");
+  fireEvent.click(screen.getByTestId("confirm-dialog-confirm"));
+  expect(await screen.findByTestId("fleet-login-result")).toHaveTextContent("Change not confirmed");
+  expect(screen.queryByTestId("fleet-limit-withdraw")).toBeNull();
+  expect(invoke.mock.calls.filter(([cmd]) => cmd === "orchestration_model_review")).toHaveLength(0);
+  expect(screen.queryByTestId("fleet-limit-current")).toBeNull();
+  expect(decisions()).toHaveLength(1);
+});

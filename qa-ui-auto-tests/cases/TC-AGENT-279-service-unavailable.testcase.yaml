@@ -1,0 +1,495 @@
+id: TC-AGENT-279
+title: Review unavailable model requests without treating the interruption as a refund
+description: Exercise the owner account panel, a pending wait and a separate check decision. The browser fixture cannot start an
+  external request or confirm a real permission.
+modes:
+- browser
+covers:
+- F-WS-6
+fixtures:
+- reset_db
+tags:
+- p0
+- agents
+- regression
+timeout_sec: 210
+steps:
+- open: ${cfg.app.base_url}/?fleetFixture=account-limits&outage=waiting
+- vault_first_run: qa-agent-279
+- wait_for: '[data-testid="welcome-panel"]'
+- click: '[data-testid="home-open-agents"]'
+- wait_for: '[data-testid="fleet-task-item-T-141"]'
+- click: '[data-testid="fleet-task-item-T-141"]'
+- click: '[data-testid="fleet-settings-btn"]'
+- wait_for: '[data-testid="fleet-login-provider"]'
+- select_option:
+    selector: '[data-testid="fleet-login-provider"]'
+    value: codex
+- press:
+    selector: '[data-testid="fleet-login-read"]'
+    key: Enter
+- wait_for: '[data-testid="fleet-limit-current"]'
+- assert_text:
+    selector: '[data-testid="fleet-limit-current"]'
+    contains: OpenAI Responses
+- assert_text:
+    selector: '[data-testid="fleet-limit-current"]'
+    contains: The service was unavailable
+- assert_text:
+    selector: '[data-testid="fleet-limit-current"]'
+    contains: HTTP 503
+- assert_text:
+    selector: '[data-testid="fleet-limit-current"]'
+    contains: outcome and cost of that request are unresolved
+- assert_text:
+    selector: '[data-testid="fleet-limit-current"]'
+    contains: will not be replayed
+- assert_text:
+    selector: '[data-testid="fleet-limit-current"]'
+    contains: Wait until at least
+- assert_not_visible: '[data-testid="fleet-limit-arm"]'
+- assert_not_visible: '[data-testid="fleet-limit-withdraw"]'
+- assert_no_runtime_errors: null
+- open: ${cfg.app.base_url}/?fleetFixture=account-limits&outage=wrong
+- wait_for: '[data-testid="welcome-panel"]'
+- click: '[data-testid="home-open-agents"]'
+- wait_for: '[data-testid="fleet-task-item-T-141"]'
+- click: '[data-testid="fleet-task-item-T-141"]'
+- click: '[data-testid="fleet-settings-btn"]'
+- wait_for: '[data-testid="fleet-login-provider"]'
+- select_option:
+    selector: '[data-testid="fleet-login-provider"]'
+    value: codex
+- press:
+    selector: '[data-testid="fleet-login-read"]'
+    key: Enter
+- wait_for: '[data-testid="fleet-login-result"]'
+- assert_text:
+    selector: '[data-testid="fleet-login-result"]'
+    contains: Could not verify
+- assert_not_visible: '[data-testid="fleet-limit-current"]'
+- assert_not_visible: '[data-testid="fleet-limit-arm"]'
+- assert_not_visible: '[data-testid="fleet-limit-withdraw"]'
+- assert_no_runtime_errors: null
+- open: ${cfg.app.base_url}/?fleetFixture=account-limits&outage=early
+- wait_for: '[data-testid="welcome-panel"]'
+- click: '[data-testid="home-open-agents"]'
+- wait_for: '[data-testid="fleet-task-item-T-141"]'
+- click: '[data-testid="fleet-task-item-T-141"]'
+- click: '[data-testid="fleet-settings-btn"]'
+- wait_for: '[data-testid="fleet-login-provider"]'
+- select_option:
+    selector: '[data-testid="fleet-login-provider"]'
+    value: claude-code
+- press:
+    selector: '[data-testid="fleet-login-read"]'
+    key: Enter
+- wait_for: '[data-testid="fleet-login-result"]'
+- assert_text:
+    selector: '[data-testid="fleet-login-result"]'
+    contains: Could not verify
+- assert_not_visible: '[data-testid="fleet-limit-current"]'
+- assert_not_visible: '[data-testid="fleet-limit-arm"]'
+- assert_not_visible: '[data-testid="fleet-limit-withdraw"]'
+- assert_no_runtime_errors: null
+- open: ${cfg.app.base_url}/?fleetFixture=account-limits&outage=quota
+- wait_for: '[data-testid="welcome-panel"]'
+- click: '[data-testid="home-open-agents"]'
+- wait_for: '[data-testid="fleet-task-item-T-141"]'
+- click: '[data-testid="fleet-task-item-T-141"]'
+- click: '[data-testid="fleet-settings-btn"]'
+- wait_for: '[data-testid="fleet-login-provider"]'
+- select_option:
+    selector: '[data-testid="fleet-login-provider"]'
+    value: claude-code
+- press:
+    selector: '[data-testid="fleet-login-read"]'
+    key: Enter
+- wait_for: '[data-testid="fleet-limit-current"]'
+- assert_text:
+    selector: '[data-testid="fleet-limit-current"]'
+    contains: Claude Messages
+- assert_text:
+    selector: '[data-testid="fleet-limit-current"]'
+    contains: The service was unavailable
+- assert_text:
+    selector: '[data-testid="fleet-limit-current"]'
+    contains: HTTP 529
+- assert_text:
+    selector: '[data-testid="fleet-limit-current"]'
+    contains: outcome and cost of that request are unresolved
+- assert_text:
+    selector: '[data-testid="fleet-limit-current"]'
+    contains: will not be replayed
+- assert_text:
+    selector: '[data-testid="fleet-limit-current"]'
+    contains: credit or spending limit
+- select_option:
+    selector: '[data-testid="fleet-login-choice"]'
+    value: bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb
+- assert_text:
+    selector: '[data-testid="fleet-limit-choice"]'
+    contains: Wait until at least
+- assert_text:
+    selector: '[data-testid="fleet-limit-current"]'
+    contains: HTTP 529
+- press:
+    selector: '[data-testid="fleet-limit-arm"]'
+    key: Enter
+- wait_for: '[data-testid="confirm-dialog-cancel"]'
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: claude-code
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: aaaaaaaaaaaaaaaa
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: credential revision 3
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: No request is sent now
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: HTTP 529
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: can incur a separate charge
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: cannot settle the earlier request
+- press:
+    selector: '[data-testid="confirm-dialog-cancel"]'
+    key: Escape
+- assert_focus_on: '[data-testid="fleet-limit-arm"]'
+- assert_not_visible: '[data-testid="fleet-login-result"]'
+- press:
+    selector: '[data-testid="fleet-limit-arm"]'
+    key: Enter
+- wait_for: '[data-testid="confirm-dialog-confirm"]'
+- press:
+    selector: '[data-testid="confirm-dialog-confirm"]'
+    key: Enter
+- wait_for: '[data-testid="fleet-login-result"]'
+- assert_text:
+    selector: '[data-testid="fleet-login-result"]'
+    contains: Change not confirmed
+- assert_not_visible: '[data-testid="fleet-limit-current"]'
+- assert_not_visible: '[data-testid="fleet-limit-arm"]'
+- assert_not_visible: '[data-testid="fleet-limit-withdraw"]'
+- assert_no_runtime_errors: null
+verification:
+  review: reviewed
+  requirements:
+  - id: R1
+    requirement: Hold an interrupted Responses call until the earliest permitted review.
+    ui_standard:
+    - UI-BTN-01
+    - UI-KEY-01
+    - UI-I18N-01
+    - UI-A11Y-01
+    - UI-A11Y-02
+    - UI-PAT-06
+    - UI-BTN-04
+    - UI-SEL-01
+    - UI-FOC-02
+    - UI-DLG-04
+    - UI-DLG-06
+    - UI-DLG-07
+    actions:
+    - 1
+    - 2
+    - 4
+    - 6
+    - 7
+    - 9
+    - 10
+    checkpoints:
+    - step: 3
+      expectation: The original profile is available.
+    - step: 5
+      expectation: Open the original owner's task.
+    - step: 8
+      expectation: Choose an account scope.
+    - step: 11
+      expectation: Read the current account only.
+    - step: 12
+      expectation: Identify the exact service and uncertain outcome.
+    - step: 13
+      expectation: Identify the exact service and uncertain outcome.
+    - step: 14
+      expectation: Identify the exact service and uncertain outcome.
+    - step: 15
+      expectation: Identify the exact service and uncertain outcome.
+    - step: 16
+      expectation: Identify the exact service and uncertain outcome.
+    - step: 17
+      expectation: The time is a lower bound.
+    - step: 18
+      expectation: No approval can bypass the wait.
+    - step: 19
+      expectation: No matching check is armed.
+    - step: 20
+      expectation: The original account is still usable.
+    results:
+    - 3
+    - 5
+    - 8
+    - 11
+    - 12
+    - 13
+    - 14
+    - 15
+    - 16
+    - 17
+    - 18
+    - 19
+    - 20
+  - id: R2
+    requirement: Refuse a Messages-specific status attributed to Responses.
+    ui_standard:
+    - UI-BTN-01
+    - UI-KEY-01
+    - UI-I18N-01
+    - UI-A11Y-01
+    - UI-A11Y-02
+    - UI-PAT-06
+    - UI-BTN-04
+    - UI-SEL-01
+    - UI-FOC-02
+    - UI-DLG-04
+    - UI-DLG-06
+    - UI-DLG-07
+    actions:
+    - 21
+    - 23
+    - 25
+    - 26
+    - 28
+    - 29
+    checkpoints:
+    - step: 22
+      expectation: The original profile is available.
+    - step: 24
+      expectation: Open the original owner's task.
+    - step: 27
+      expectation: Choose an account scope.
+    - step: 30
+      expectation: Reject a mismatched status.
+    - step: 31
+      expectation: Require a fresh account read.
+    - step: 32
+      expectation: Discard the stale projection.
+    - step: 33
+      expectation: No approval can bypass the wait.
+    - step: 34
+      expectation: No matching check is armed.
+    - step: 35
+      expectation: The original account is still usable.
+    results:
+    - 22
+    - 24
+    - 27
+    - 30
+    - 31
+    - 32
+    - 33
+    - 34
+    - 35
+  - id: R3
+    requirement: Never arm a service check while the wait is still active.
+    ui_standard:
+    - UI-BTN-01
+    - UI-KEY-01
+    - UI-I18N-01
+    - UI-A11Y-01
+    - UI-A11Y-02
+    - UI-PAT-06
+    - UI-BTN-04
+    - UI-SEL-01
+    - UI-FOC-02
+    - UI-DLG-04
+    - UI-DLG-06
+    - UI-DLG-07
+    actions:
+    - 36
+    - 38
+    - 40
+    - 41
+    - 43
+    - 44
+    checkpoints:
+    - step: 37
+      expectation: The original profile is available.
+    - step: 39
+      expectation: Open the original owner's task.
+    - step: 42
+      expectation: Choose an account scope.
+    - step: 45
+      expectation: An inconsistent time and phase cannot authorize a request.
+    - step: 46
+      expectation: Do not trust the phase alone.
+    - step: 47
+      expectation: An invalid record is unusable.
+    - step: 48
+      expectation: No approval can bypass the wait.
+    - step: 49
+      expectation: No matching check is armed.
+    - step: 50
+      expectation: The original account is still usable.
+    results:
+    - 37
+    - 39
+    - 42
+    - 45
+    - 46
+    - 47
+    - 48
+    - 49
+    - 50
+  - id: R4
+    requirement: Keep an independent Messages quota and service interruption visible while authorizing a new check.
+    ui_standard:
+    - UI-BTN-01
+    - UI-KEY-01
+    - UI-I18N-01
+    - UI-A11Y-01
+    - UI-A11Y-02
+    - UI-PAT-06
+    - UI-BTN-04
+    - UI-SEL-01
+    - UI-FOC-02
+    - UI-DLG-04
+    - UI-DLG-06
+    - UI-DLG-07
+    actions:
+    - 51
+    - 53
+    - 55
+    - 56
+    - 58
+    - 59
+    - 67
+    - 70
+    - 79
+    - 82
+    - 84
+    checkpoints:
+    - step: 52
+      expectation: The original profile is available.
+    - step: 54
+      expectation: Open the original owner's task.
+    - step: 57
+      expectation: Choose an account scope.
+    - step: 60
+      expectation: Read the current account only.
+    - step: 61
+      expectation: Identify the exact service and uncertain outcome.
+    - step: 62
+      expectation: Identify the exact service and uncertain outcome.
+    - step: 63
+      expectation: Identify the exact service and uncertain outcome.
+    - step: 64
+      expectation: Identify the exact service and uncertain outcome.
+    - step: 65
+      expectation: Identify the exact service and uncertain outcome.
+    - step: 66
+      expectation: A service interruption cannot erase an earlier spending limit.
+    - step: 68
+      expectation: Inspect the other account independently.
+    - step: 69
+      expectation: The original permission always targets the active account.
+    - step: 71
+      expectation: A separate explicit decision is required.
+    - step: 72
+      expectation: Explain which account can make a new request without replaying the previous one.
+    - step: 73
+      expectation: Explain which account can make a new request without replaying the previous one.
+    - step: 74
+      expectation: Explain which account can make a new request without replaying the previous one.
+    - step: 75
+      expectation: Explain which account can make a new request without replaying the previous one.
+    - step: 76
+      expectation: Explain which account can make a new request without replaying the previous one.
+    - step: 77
+      expectation: Explain which account can make a new request without replaying the previous one.
+    - step: 78
+      expectation: Explain which account can make a new request without replaying the previous one.
+    - step: 80
+      expectation: Restore focus to the original account.
+    - step: 81
+      expectation: The cancelled decision did not contact the writer.
+    - step: 83
+      expectation: A new decision starts a distinct check.
+    - step: 85
+      expectation: The fixture has no native writer.
+    - step: 86
+      expectation: Do not infer permission without a receipt.
+    - step: 87
+      expectation: Re-read to reconcile the result.
+    - step: 88
+      expectation: No approval can bypass the wait.
+    - step: 89
+      expectation: No matching check is armed.
+    - step: 90
+      expectation: The original account is still usable.
+    results:
+    - 52
+    - 54
+    - 57
+    - 60
+    - 61
+    - 62
+    - 63
+    - 64
+    - 65
+    - 66
+    - 68
+    - 69
+    - 71
+    - 72
+    - 73
+    - 74
+    - 75
+    - 76
+    - 77
+    - 78
+    - 80
+    - 81
+    - 83
+    - 85
+    - 86
+    - 87
+    - 88
+    - 89
+    - 90
+  visual:
+  - check: Check translated service and quota information, local time and dialog ownership
+    method: manual
+    reason: Verify Chinese and English, keyboard completion and escape, visible focus, IME, themes and narrow windows at both font-size
+      endpoints.
+  native:
+  - check: Verify the provider restriction and original effect
+    method: external
+    reason: Retain orchestration_native_provider_limit_wire_receipt for a real disposable HTTP peer. Use only independently authorized
+      provider environments for live Messages, Responses and Gemini calls. Capture status, bounded deadline and redacted evidence
+      that one unknown effect keeps its original budget. Reject a body-only signal, a redirected destination and unexpected HTTP
+      statuses.
+  - check: Verify the provider restriction and original effect
+    method: external
+    reason: Check a concurrent quota, rotation, identity changes, restart, Vault lock, cancellation and stale permission while
+      an earlier outcome is unresolved. Restore no automatic retry. Require an independent review for any separate, potentially
+      billed call and independent cost reconciliation.
+ui_standard:
+- UI-A11Y-01
+- UI-A11Y-02
+- UI-BTN-01
+- UI-BTN-04
+- UI-DLG-04
+- UI-DLG-06
+- UI-DLG-07
+- UI-FOC-02
+- UI-I18N-01
+- UI-KEY-01
+- UI-PAT-06
+- UI-SEL-01

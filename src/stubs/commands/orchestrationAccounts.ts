@@ -44,12 +44,17 @@ export function accountFixture(args: Record<string, unknown>, generation: string
     ceiling: i === 1 ? { requestNanoUsd: "250000000", requests: 3, totalNanoUsd: "750000000" } : null,
   }));
   if (mode === "account-limits") {
-    const armed = provider === "codex";
+    const outage = new URLSearchParams(window.location.search).get("outage");
+    const armed = provider === "codex" && !outage;
     const observedAtMs = Date.now() - 60000;
-    const source = armed ? "responses" : "messages";
+    const source = provider === "codex" ? "responses" : "messages";
+    const serviceStatus = outage === "wrong" || provider === "claude-code" ? 529 : 503;
     const limit = {
-      source, phase: armed ? "armed" : "review", cause: armed ? "unknown" : "quota",
-      observedAtMs, retryAtMs: null, expiresAtMs: armed ? Date.now() + 220000 : null, revision: crypto.randomUUID(),
+      source, phase: armed ? "armed" : outage === "waiting" ? "waiting" : "review",
+      cause: armed || (outage && outage !== "quota") ? "unknown" : "quota",
+      ...(outage ? { outage: { status: serviceStatus, seenAtMs: observedAtMs } } : {}),
+      observedAtMs, retryAtMs: outage === "waiting" || outage === "early" ? Date.now() + 120000 : null,
+      expiresAtMs: armed ? Date.now() + 220000 : null, revision: crypto.randomUUID(),
     };
     return { generation, provider, review: "c".repeat(64), unavailable: 0, requiresSelection: false,
       items: [

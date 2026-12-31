@@ -196,6 +196,11 @@ pub(super) fn check_count(store: &OrchestrationStore, state: &Bound) -> Result<(
     Ok(())
 }
 
+enum Restriction<'a> {
+    Limited(&'a super::limits::signal::Signal),
+    Unavailable(super::limits::unavailable::Outage),
+}
+
 /// Write the send intent before opening the upstream connection. If the peer
 /// drops out, the process crashes or cancellation wins, the operation must
 /// remain reconcilable and cannot be replayed as an unseen request.
@@ -273,7 +278,19 @@ impl Receipt {
         self.finish(status, None).map(|_| ())
     }
     pub(super) fn limited(&mut self, signal: &super::limits::signal::Signal) -> Result<String> {
-        self.finish("failed", Some(signal))?.ok_or_else(denied)
+        self.finish("failed", Some(Restriction::Limited(signal)))?
+            .ok_or_else(denied)
+    }
+
+    pub(super) fn unavailable(&mut self, response: &reqwest::Response) -> Result<bool> {
+        let Some(issue) =
+            self.limits
+                .outage(response.status().as_u16(), response.headers(), now_ms())
+        else {
+            return Ok(false);
+        };
+        self.finish("unknown", Some(Restriction::Unavailable(issue)))?;
+        Ok(true)
     }
     pub(super) fn classify(&self, revision: &str, kind: super::limits::signal::Kind) -> Result<()> {
         self.owner
@@ -288,11 +305,7 @@ impl Receipt {
             .commit(|s| self.limits.google_details(s, revision, details, now_ms()))
     }
 
-    fn finish(
-        &mut self,
-        status: &str,
-        limit: Option<&super::limits::signal::Signal>,
-    ) -> Result<Option<String>> {
+    fn finish(&mut self, status: &str, limit: Option<Restriction<'_>>) -> Result<Option<String>> {
         if self.done || !matches!(status, "unknown" | "failed" | "confirmed") {
             return Err(denied());
         }
@@ -312,11 +325,18 @@ impl Receipt {
                 .map_err(|e|store_err("record model audit result",e))?;
             store.append_event(None,&self.id,1,"model.receipt",&json!({"operationId":self.id,"status":status}),now)
                 .map_err(|e|store_msg_err(&e))?;
-            if let Some(signal)=limit{
-                self.limits.observe(store,&self.id,signal).map(Some)
-            }else{
-                self.limits.finish(store,&self.id,status=="confirmed",now)?;
-                Ok(None)
+            match limit {
+                Some(Restriction::Limited(signal)) if status == "failed" =>
+                    self.limits.observe(store, &self.id, signal).map(Some),
+                Some(Restriction::Unavailable(outage)) if status == "unknown" => {
+                    self.limits.unavailable(store, outage)?;
+                    Ok(None)
+                }
+                Some(_) => Err(denied()),
+                None => {
+                    self.limits.finish(store, &self.id, status == "confirmed", now)?;
+                    Ok(None)
+                }
             }
         })?;
         self.done = true;

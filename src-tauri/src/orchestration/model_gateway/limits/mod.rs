@@ -15,6 +15,7 @@ use uuid::Uuid;
 
 pub(super) mod google;
 pub(super) mod signal;
+pub(super) mod unavailable;
 use signal::{Kind, Signal};
 #[cfg(test)]
 mod tests;
@@ -42,6 +43,8 @@ struct Hold {
     observed: i64,
     retry_at: Option<i64>,
     cause: Kind,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    outage: Option<unavailable::Notice>,
     // A concurrent unknown restriction cannot be relaxed by a newer,
     // shorter cooldown. Neither can an unrelated successful request.
     manual: bool,
@@ -184,6 +187,8 @@ impl Scope {
             h.observed <= 0
                 || h.retry_at.is_some_and(|t| t <= h.observed)
                 || Uuid::parse_str(&h.revision).is_err()
+                || h.outage
+                    .is_some_and(|issue| !h.manual || !issue.valid(self.source, h.observed))
                 || (self.source != "generateContent"
                     && (h.cause == Kind::ResourceQuota || !h.google_reads.is_empty()))
                 || (self.source == "generateContent"
@@ -322,11 +327,16 @@ impl Scope {
         op: &str,
         signal: &Signal,
     ) -> Result<String> {
-        let prior = self
-            .hold(s)?
-            .filter(|h| !h.expired(signal.at) && h.trial.as_deref() != Some(op));
-        let retry_at = signal.after.max(prior.as_ref().and_then(|h| h.retry_at));
-        let observed = signal.at;
+        let prior = self.hold(s)?.filter(|h| {
+            !h.expired(signal.at) && (h.outage.is_some() || h.trial.as_deref() != Some(op))
+        });
+        let observed = signal
+            .at
+            .max(prior.as_ref().map_or(signal.at, |h| h.observed));
+        let retry_at = signal
+            .after
+            .max(prior.as_ref().and_then(|h| h.retry_at))
+            .filter(|time| *time > observed);
         let revision = Uuid::new_v4().to_string();
         let google = self.source == "generateContent";
         let mut google_reads = prior
@@ -346,13 +356,15 @@ impl Scope {
             observed,
             retry_at,
             cause: Kind::Unknown,
+            outage: prior.as_ref().and_then(|h| h.outage),
             revision,
             google_reads,
             trial: None,
             manual: google
+                || retry_at.is_none()
                 || signal.after.is_none()
                 || prior
-                    .is_some_and(|h| h.manual || h.cause != Kind::Rate || h.observed > observed),
+                    .is_some_and(|h| h.manual || h.cause != Kind::Rate || h.observed > signal.at),
         };
         remove(s, &self.permit())?;
         save(s, &self.key(), &hold, observed)?;
@@ -416,10 +428,12 @@ impl Scope {
         } else {
             "review"
         };
-        Ok(
-            json!({"phase":phase,"source":self.source,"cause":h.cause,"revision":h.revision,"observedAtMs":h.observed,
-                "retryAtMs":h.retry_at,"expiresAtMs":ready.map(|p|p.expires)}),
-        )
+        let mut value = json!({"phase":phase,"source":self.source,"cause":h.cause,"revision":h.revision,
+            "observedAtMs":h.observed, "retryAtMs":h.retry_at,"expiresAtMs":ready.map(|p|p.expires)});
+        if let Some(issue) = h.outage {
+            value["outage"] = json!(issue);
+        }
+        Ok(value)
     }
 
     pub(in crate::orchestration) fn cancel(&self, s: &OrchestrationStore) -> Result<()> {

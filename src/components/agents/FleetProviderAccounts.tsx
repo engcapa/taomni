@@ -171,6 +171,10 @@ function AccountSettings({ generation, disabled }: { generation: string; disable
             alias: current.accountAlias, version: current.credentialGeneration, provider,
           }),
           allow && current.limit.cause === "resourceQuota" && t("orchestration.limitGoogleQuota"),
+          current.limit.outage && t("orchestration.limitUnavailable", {
+            status: String(current.limit.outage.status), time: new Date(current.limit.outage.seenAtMs).toLocaleString(),
+          }),
+          allow && current.limit.outage && t("orchestration.limitOutageReview"),
         ].filter(Boolean).join("\n"),
       });
       if (!confirmed || !accountLive(controller)) return;

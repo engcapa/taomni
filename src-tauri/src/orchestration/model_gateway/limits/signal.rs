@@ -39,16 +39,32 @@ fn delay(headers: &HeaderMap, responses: bool, now: i64) -> Option<i64> {
     if responses && headers.contains_key("retry-after-ms") {
         return now.checked_add(number(single(headers, "retry-after-ms")?)?);
     }
+    standard_delay(headers, responses, now)
+}
+
+fn standard_delay(headers: &HeaderMap, allow_date: bool, now: i64) -> Option<i64> {
     let value = single(headers, "retry-after")?;
     if let Some(seconds) = number(value) {
         return now.checked_add(seconds.checked_mul(1000)?);
     }
-    if !responses || !value.ends_with(" GMT") {
+    if !allow_date || !value.ends_with(" GMT") {
         return None;
     }
     let date = chrono::DateTime::parse_from_rfc2822(value).ok()?;
     let rendered = date.format("%a, %d %b %Y %H:%M:%S GMT").to_string();
     (rendered == value).then_some(date.timestamp_millis())
+}
+
+// HTTP 503 can carry seconds or an HTTP-date on every endpoint. For
+// Responses, a second explicit millisecond delay cannot shorten that wait.
+pub(super) fn service_delay(headers: &HeaderMap, responses: bool, now: i64) -> Option<i64> {
+    let bounded = |at: &i64| *at > now && at.checked_sub(now).is_some_and(|v| v <= 31 * 86_400_000);
+    let standard = standard_delay(headers, true, now).filter(bounded);
+    if responses && headers.contains_key("retry-after-ms") {
+        standard.max(delay(headers, true, now).filter(bounded))
+    } else {
+        standard
+    }
 }
 
 impl Signal {

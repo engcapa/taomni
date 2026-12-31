@@ -198,16 +198,20 @@ async fn r162_waiting_claim_reserves_nothing_until_a_known_deadline_and_emits_on
 async fn orchestration_native_provider_limit_wire_receipt() {
     use tokio::io::{AsyncReadExt, AsyncWriteExt};
     assert_eq!(std::env::var("GITHUB_ACTIONS").as_deref(), Ok("true"));
-    for (body, kind) in [
+    for (code, body, kind) in [
         (
+            429,
             r#"{"error":{"type":"rate_limit_error","message":"fixture-private-body"}}"#,
             "rate",
         ),
         (
+            429,
             r#"{"error":{"type":"rate_limit_error","details":{"error_code":"enforced_spend_limit_reached"}}}"#,
             "quota",
         ),
-        ("not-json", "unknown"),
+        (429, "not-json", "unknown"),
+        (503, "fixture-private-body", "unknown"),
+        (529, "fixture-private-body", "unknown"),
     ] {
         let f = fixture().await;
         let (registration, permit) = approved(&f).await;
@@ -226,7 +230,7 @@ async fn orchestration_native_provider_limit_wire_receipt() {
             let headers = std::str::from_utf8(&request).unwrap().to_lowercase();
             assert!(!headers.contains("authorization") && !headers.contains("api-key"));
             let reply = format!(
-                "HTTP/1.1 429 Too Many Requests\r\nRetry-After: 120\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+                "HTTP/1.1 {code} Unavailable\r\nRetry-After: 120\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
                 body.len()
             );
             stream.write_all(reply.as_bytes()).await.unwrap();
@@ -240,15 +244,26 @@ async fn orchestration_native_provider_limit_wire_receipt() {
         // No worker or API keys are used for this transport-only GET.
         let mut response = client.get(format!("http://{addr}/")).send().await.unwrap();
         peer.await.unwrap();
-        relay::record_limit(&mut receipt, &mut response, false)
-            .await
-            .unwrap();
+        let state = if code == 429 {
+            relay::record_limit(&mut receipt, &mut response, false)
+                .await
+                .unwrap();
+            "failed"
+        } else {
+            assert!(receipt.unavailable(&response).unwrap());
+            "unknown"
+        };
         drop(registration);
-        assert_eq!(f.call("main", Value::Null).unwrap()["status"], "failed");
+        assert_eq!(f.call("main", Value::Null).unwrap()["status"], state);
         let view = account(&f, "main", Value::Null).unwrap();
         let hold = &view["items"][0]["limit"];
         assert_eq!(hold["phase"], "waiting");
         assert_eq!(hold["cause"], kind);
+        if code == 429 {
+            assert!(hold["outage"].is_null());
+        } else {
+            assert_eq!(hold["outage"]["status"], code);
+        }
         assert_eq!(
             hold["retryAtMs"].as_i64().unwrap() - hold["observedAtMs"].as_i64().unwrap(),
             120000
@@ -261,11 +276,14 @@ async fn orchestration_native_provider_limit_wire_receipt() {
             .unwrap()
             .conn
             .query_row(
-                "SELECT COUNT(*) FROM effects WHERE kind='model.request' AND state='failed'",
-                [],
+                "SELECT COUNT(*) FROM effects WHERE kind='model.request' AND state=?1",
+                [state],
                 |r| r.get(0),
             )
             .unwrap();
         assert_eq!(rows, 1);
     }
 }
+
+#[path = "unavailable_receipt_tests.rs"]
+mod unavailable;

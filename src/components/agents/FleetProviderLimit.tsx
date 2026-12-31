@@ -15,7 +15,7 @@ export function FleetProviderLimit({ limit, busy, onDecision }: Props) {
     : limit.phase === "waiting" ? limit.retryAtMs ?? limit.observedAtMs : null);
   const waiting = limit.phase === "waiting";
   const armed = limit.phase === "armed";
-  const reason = limit.phase === "reading" ? "" : t(limit.cause === "resourceQuota" ? "orchestration.limitGoogleQuota"
+  const reason = limit.phase === "reading" || (limit.outage && limit.cause === "unknown") ? "" : t(limit.cause === "resourceQuota" ? "orchestration.limitGoogleQuota"
     : limit.cause === "quota" ? "orchestration.limitQuota"
     : limit.cause === "rate" ? "orchestration.limitRate" : "orchestration.limitUnknown");
   const info = elapsed ? t("orchestration.limitRefresh")
@@ -31,6 +31,9 @@ export function FleetProviderLimit({ limit, busy, onDecision }: Props) {
           : limit.source === "generateContent" ? t("orchestration.geminiLimitMethods") : "OpenAI Responses",
         time: new Date(limit.observedAtMs).toLocaleString(),
       })}</p>
+      {limit.outage && <p>{t("orchestration.limitUnavailable", {
+        status: String(limit.outage.status), time: new Date(limit.outage.seenAtMs).toLocaleString(),
+      })}</p>}
       <p>{info}</p>
     </div>
     {onDecision && !elapsed && (armed || limit.phase === "review") && (

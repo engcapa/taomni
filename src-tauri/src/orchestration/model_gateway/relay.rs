@@ -248,6 +248,9 @@ async fn forward(registration: Registration, permit: Arc<Permit>) -> Result<Resp
         return Err(denied());
     }
     if !response.status().is_success() {
+        if receipt.unavailable(&response)? {
+            return Err(denied());
+        }
         if matches!(
             response.status().as_u16(),
             400 | 401 | 403 | 404 | 413 | 422

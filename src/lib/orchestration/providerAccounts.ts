@@ -229,6 +229,7 @@ export function recheckApplied(before: Catalog, after: Catalog, target: Identity
   const limit = row?.limit;
   return !!row && sameIdentity(target, row) && !!limit && limit.cause === target.limit.cause
     && limit.observedAtMs === target.limit.observedAtMs && limit.retryAtMs === target.limit.retryAtMs
+    && limit.outage?.status === target.limit.outage?.status && limit.outage?.seenAtMs === target.limit.outage?.seenAtMs
     && limit.revision !== target.limit.revision && limit.phase === (allow ? "armed" : "review")
     && (!allow || (limit.expiresAtMs !== null && limit.expiresAtMs > Date.now()));
 }
