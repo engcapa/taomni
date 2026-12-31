@@ -30,6 +30,36 @@ fn pipe_client() {
 }
 
 #[test]
+fn cef_paths_round_trip_without_loss_or_device_names() {
+    use std::path::{Component, Path, Prefix};
+
+    let root = tempfile::tempdir().unwrap();
+    let path = root.path().join("CEF 目录");
+    std::fs::create_dir(&path).unwrap();
+    let canonical = path.canonicalize().unwrap();
+    let local = local_name(&canonical).unwrap();
+    assert_eq!(local.canonicalize().unwrap(), canonical);
+    assert!(
+        matches!(local.components().next(), Some(Component::Prefix(p))
+        if matches!(p.kind(), Prefix::Disk(_)))
+    );
+    assert!(local_name(&local).is_err());
+    // PathBuf::join normalizes .. on a verbatim Windows base. Preserve
+    // the raw component so this actually exercises a noncanonical name.
+    let mut parent = canonical.as_os_str().to_owned();
+    parent.push(r"\..");
+    assert!(local_name(Path::new(&parent)).is_err());
+    assert!(local_name(&canonical.join("a".repeat(260))).is_err());
+    for path in [
+        r"relative.exe",
+        r"\\.\pipe\ignored",
+        r"\\?\GLOBALROOT\ignored",
+    ] {
+        assert!(local_name(Path::new(path)).is_err());
+    }
+}
+
+#[test]
 fn only_the_enrolled_live_child_can_receive_an_approval() {
     let nonce = uuid::Uuid::new_v4();
     let path = format!(r"\\.\pipe\TaomniBrowserTest-{nonce}");

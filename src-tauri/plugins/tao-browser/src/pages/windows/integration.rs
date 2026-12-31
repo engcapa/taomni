@@ -14,6 +14,8 @@ use std::{
     time::Duration,
 };
 
+mod relay;
+
 fn connect(key: &str) -> File {
     let id = std::env::var(key).unwrap();
     assert_eq!(Uuid::parse_str(&id).unwrap().simple().to_string(), id);
@@ -38,9 +40,27 @@ fn child() {
     }
     let mut control = connect("TAOMNI_BROWSER_CONTROL");
     let mut data = connect("TAOMNI_BROWSER_DATA");
-    let mut startup = [0; 2];
+    let mut startup = [0; 1];
     control.read_exact(&mut startup).unwrap();
-    assert_eq!(startup[1], b'G');
+    if startup == *b"R" {
+        relay::exercise(&mut control);
+    } else {
+        let mut decision = [0; 1];
+        control.read_exact(&mut decision).unwrap();
+        assert_eq!(&decision, b"G");
+    }
+    for name in [
+        std::env::args_os().next().unwrap(),
+        std::env::current_exe().unwrap().into_os_string(),
+        std::env::var_os("LOCALAPPDATA").unwrap(),
+        std::env::var_os("TEMP").unwrap(),
+    ] {
+        assert!(matches!(
+            Path::new(&name).components().next(),
+            Some(std::path::Component::Prefix(prefix))
+                if matches!(prefix.kind(), std::path::Prefix::Disk(_))
+        ));
+    }
     assert!(std::env::var_os("HTTP_PROXY").is_none());
     assert!(std::env::var_os("TAOMNI_PLUGIN_DIR").is_none());
     loop {
@@ -89,6 +109,7 @@ fn child() {
 struct Fixture {
     generation: Uuid,
     launches: AtomicUsize,
+    upstream: Option<relay::Upstream>,
     exits: Arc<Mutex<Vec<u32>>>,
 }
 
@@ -122,11 +143,19 @@ impl Supervisor for Fixture {
         generation == self.generation
     }
     fn application(&self) -> AppPolicy<'_> {
-        AppPolicy::Unavailable
+        self.upstream
+            .as_ref()
+            .map_or(AppPolicy::Unavailable, |p| p.route())
     }
     fn launch(&self, job: &mut Job, req: Launch<'_>) -> io::Result<Attached> {
         assert_eq!(req.initial.as_str(), "https://example.org/");
-        assert!(req.relay_port.is_none());
+        assert_eq!(req.relay_port.is_some(), self.upstream.is_some());
+        for path in [req.root_cache, req.identity_cache.unwrap()] {
+            assert!(
+                matches!(path.components().next(), Some(std::path::Component::Prefix(prefix))
+                if matches!(prefix.kind(), std::path::Prefix::Disk(_)))
+            );
+        }
         let work = tempfile::tempdir()?;
         let path = work.path().canonicalize()?;
         let file = File::open(std::env::current_exe()?)?;
@@ -137,12 +166,20 @@ impl Supervisor for Fixture {
         assert!(job.exit_code().is_err());
         assert!(Job::new()?.verify_pipe(&channels.control).is_err());
         let attempt = self.launches.fetch_add(1, Ordering::AcqRel);
-        channels.control.write_all(match attempt {
-            0 => b"X",
-            1 => b"N",
-            2 => b"S",
-            _ => panic!("unexpected automatic relaunch"),
-        })?;
+        if let Some(upstream) = &self.upstream {
+            assert_eq!(attempt, 0);
+            let port = req.relay_port.unwrap();
+            upstream.observe_port(port);
+            channels.control.write_all(b"R")?;
+            channels.control.write_all(&port.to_le_bytes())?;
+        } else {
+            channels.control.write_all(match attempt {
+                0 => b"X",
+                1 => b"N",
+                2 => b"S",
+                _ => panic!("unexpected automatic relaunch"),
+            })?;
+        }
         Ok(Attached {
             observer: Box::new(Child {
                 pid: channels.pid,
@@ -187,6 +224,7 @@ fn process_loss_disconnects_both_pages_and_only_explicit_reopen_gets_a_fresh_job
     let fixture = Arc::new(Fixture {
         generation: session.pages.generation,
         launches: AtomicUsize::new(0),
+        upstream: None,
         exits: Arc::default(),
     });
     session
@@ -235,6 +273,7 @@ fn zero_exit_without_terminal_reply_is_still_a_protocol_failure() {
     let fixture = Arc::new(Fixture {
         generation: session.pages.generation,
         launches: AtomicUsize::new(2),
+        upstream: None,
         exits: Arc::default(),
     });
     session

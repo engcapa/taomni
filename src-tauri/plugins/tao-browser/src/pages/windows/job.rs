@@ -28,6 +28,7 @@ use windows_sys::Win32::{
 mod pipes;
 mod spawn;
 pub(super) use pipes::duplex;
+pub(super) use spawn::local_name;
 
 /// Created by this job, never constructed by a page or the installer.
 pub struct Channels {

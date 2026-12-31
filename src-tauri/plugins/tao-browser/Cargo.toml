@@ -21,6 +21,9 @@ tempfile = "3"
 sha2 = "0.10"
 tungstenite = "0.29"
 
+[target.'cfg(windows)'.dev-dependencies]
+base64 = "0.22"
+
 [target.'cfg(windows)'.dependencies]
 zeroize = "1"
 windows-sys = { version = "0.61", features = [

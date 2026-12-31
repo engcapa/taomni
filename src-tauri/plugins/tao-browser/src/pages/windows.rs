@@ -153,6 +153,8 @@ impl Platform for Windows {
         {
             return Err(failed());
         }
+        let root_cache = job::local_name(root_cache)?;
+        let identity_cache = identity_cache.map(job::local_name).transpose()?;
         let route = egress::resolve(network, || self.0.application()).map_err(|_| failed())?;
         let egress = Egress::start(&route).map_err(|_| failed())?;
         let relay_port = match &egress {
@@ -165,8 +167,8 @@ impl Platform for Windows {
             Launch {
                 owner,
                 initial: destination,
-                root_cache,
-                identity_cache,
+                root_cache: &root_cache,
+                identity_cache: identity_cache.as_deref(),
                 relay_port,
             },
         );
