@@ -32,6 +32,7 @@ beforeEach(() => {
   window.history.replaceState({}, "", "/?fleetFixture=acp-interrupt");
   setLocale("en");
   fleet.setState(fleet.getInitialState(), true);
+  vault.setState({ state: "unlocked" });
   resetOrchestrationStub();
   invoke.mockReset().mockImplementation(invokeOrchestration);
 });

@@ -22,6 +22,7 @@ beforeEach(async () => {
   window.history.replaceState({}, "", view);
   setLocale("en");
   fleet.setState(fleet.getInitialState(), true);
+  vault.setState({ state: "unlocked" });
   resetOrchestrationStub();
   invoke.mockReset().mockImplementation(invokeOrchestration);
   render(<AppDialogProvider><AgentsPlatformView /></AppDialogProvider>);

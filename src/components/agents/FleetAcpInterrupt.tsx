@@ -6,6 +6,7 @@ import { interruptReview, interruptSent, type AcpTarget } from "../../lib/orches
 import type { OrchestrationTask } from "../../lib/orchestration/ipc";
 import { useOrchestrationStore } from "../../stores/orchestrationStore";
 import { useVaultStore } from "../../stores/vaultStore";
+import { useAcpDecisionOwner } from "./useAcpDecisionOwner";
 import { Button } from "../ui/Button";
 
 const command = "orchestration_acp_background";
@@ -96,6 +97,8 @@ export function FleetAcpInterrupt({ task }: { task: OrchestrationTask }) {
   const peer = useOrchestrationStore((s) => s.acpV2Peer);
   const epoch = useVaultStore((s) => s.securityEpoch);
   const locked = useVaultStore((s) => s.state === "locked" || s.transitionPending || s.requiresUnlock);
+  const ready = useOrchestrationStore((s) => !s.loading && !!s.subscriptionId && s.selectedTaskId === task.id);
+  const unlocked = useVaultStore((s) => s.state === "unlocked");
   const phase = task.acpInterruption;
   if (locked || !owner || !generation || !phase || !/^acp-v2(?::.+)?$/i.test(task.agentId.trim())) return null;
   if (phase !== "available") {
@@ -106,7 +109,7 @@ export function FleetAcpInterrupt({ task }: { task: OrchestrationTask }) {
     return <NoticeText phase={phase} />;
   }
   const context = eligible(task);
-  if (!context || !peer || peer.isolation || !task.activeDispatchId) return null;
+  if (!ready || !unlocked || !context || !peer || peer.isolation || !task.activeDispatchId) return null;
   return <Interrupt key={JSON.stringify([context, generation, epoch, peer.peerRef])}
     target={{ taskId: task.id, dispatchId: task.activeDispatchId, generation }}
     peer={peer.peerRef} epoch={epoch} context={context} />;
@@ -125,42 +128,33 @@ function Interrupt({ target, peer, epoch, context }: Props) {
   const [notice, setNotice] = useState<Notice>();
   const button = useRef<HTMLButtonElement>(null);
   const panel = useRef<HTMLDivElement>(null);
-  const pending = useRef<AbortController | null>(null);
   const attempted = notice === "sent" || notice === "unconfirmed";
-  useLayoutEffect(() => () => {
-    pending.current?.abort();
-    pending.current = null;
-  }, []);
+  const owner = useAcpDecisionOwner({
+    target, epoch, peer, capability: "acp.interrupt",
+    matches: (task) => !useOrchestrationStore.getState().acpV2Peer?.isolation && eligible(task) === context,
+    withdraw(submitted) {
+      setNotice((prior) => submitted || prior === "sent" || prior === "unconfirmed" ? "unconfirmed" : undefined);
+    },
+  });
   useLayoutEffect(() => {
     const node = attempted ? panel.current : button.current;
-    if (notice && !busy && node?.isConnected && node.ownerDocument.activeElement === node.ownerDocument.body) {
+    if (!document.hidden && notice && !busy && node?.isConnected && node.ownerDocument.activeElement === node.ownerDocument.body) {
       node.focus({ preventScroll: true });
     }
   }, [attempted, busy, notice]);
 
-  function live(controller: AbortController) {
-    const state = useOrchestrationStore.getState();
-    const vault = useVaultStore.getState();
-    return pending.current === controller && state.generation === target.generation && state.windowLabel === "main"
-      && state.connected && state.acpV2Peer?.peerRef === peer && !state.acpV2Peer.isolation
-      && state.capabilities.includes("acp.interrupt") && state.selectedTaskId === target.taskId
-      && eligible(state.tasks.find((item) => item.id === target.taskId)) === context
-      && vault.securityEpoch === epoch && vault.state !== "locked" && !vault.transitionPending && !vault.requiresUnlock;
-  }
-
   async function decide() {
-    if (pending.current || busy || attempted) return;
-    const controller = new AbortController();
-    pending.current = controller;
+    if (busy || attempted) return;
+    const decision = owner.begin();
+    if (!decision) return;
+    const { controller } = decision;
     let timer: ReturnType<typeof setTimeout> | undefined;
-    let requested = false;
     try {
-      if (!live(controller)) return;
       setBusy(true);
       setNotice(undefined);
       const request = { ...target, foreground: true };
       const response = await invoke(command, { request });
-      if (!live(controller)) return;
+      if (!owner.current(decision)) return;
       const view = interruptReview(response, target, Date.now());
       if (!view) throw new Error();
       timer = setTimeout(() => controller.abort(), Math.max(0, view.expiresAtMs - Date.now()));
@@ -169,26 +163,23 @@ function Interrupt({ target, peer, epoch, context }: Props) {
         title, confirmLabel: title, danger: true, signal: controller.signal,
         message: t("orchestration.acpInterruptConfirm", { task: target.taskId }),
       });
-      if (!live(controller)) return;
+      if (!owner.current(decision)) return;
       if (controller.signal.aborted || Date.now() >= view.expiresAtMs) throw new Error();
       if (!confirmed) {
         setNotice("dismissed");
         return;
       }
       clearTimeout(timer);
-      requested = true;
+      decision.submitted = true;
       const receipt = await invoke(command, { request: { ...request,
         answer: { ordinal: 1, confirmed, review: view.review },
       } });
-      if (live(controller)) setNotice(interruptSent(receipt, view) ? "sent" : "unconfirmed");
+      if (owner.current(decision)) setNotice(interruptSent(receipt, view) ? "sent" : "unconfirmed");
     } catch {
-      if (live(controller)) setNotice(requested ? "unconfirmed" : "unavailable");
+      if (owner.current(decision)) setNotice(decision.submitted ? "unconfirmed" : "unavailable");
     } finally {
       clearTimeout(timer);
-      if (pending.current === controller) {
-        pending.current = null;
-        setBusy(false);
-      }
+      if (owner.finish(decision)) setBusy(false);
     }
   }
 

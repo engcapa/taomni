@@ -8,6 +8,7 @@ import {
 import type { OrchestrationTask } from "../../lib/orchestration/ipc";
 import { useOrchestrationStore } from "../../stores/orchestrationStore";
 import { useVaultStore } from "../../stores/vaultStore";
+import { useAcpDecisionOwner } from "./useAcpDecisionOwner";
 import { ThemedSelect } from "../ThemedSelect";
 import { Button } from "../ui/Button";
 import { useDeadline } from "./FleetApproval";
@@ -58,9 +59,10 @@ export function FleetAcpControl({ task }: { task: OrchestrationTask }) {
   const tree = useOrchestrationStore((s) => s.acpV2Peer?.backgroundTreeResume === true);
   const mixed = useOrchestrationStore((s) => s.acpV2Peer?.backgroundTreeHistoryResume === true);
   const history = useOrchestrationStore((s) => s.acpV2Peer?.backgroundHistoryResume === true);
-  const owner = useOrchestrationStore((s) => s.connected && s.windowLabel === "main" && s.capabilities.includes("acp.cancel"));
+  const owner = useOrchestrationStore((s) => s.connected && !s.loading && !!s.subscriptionId && s.selectedTaskId === task.id
+    && s.windowLabel === "main" && s.capabilities.includes("acp.cancel"));
   const epoch = useVaultStore((s) => s.securityEpoch);
-  const locked = useVaultStore((s) => s.state === "locked" || s.transitionPending || s.requiresUnlock);
+  const locked = useVaultStore((s) => s.state !== "unlocked" || s.transitionPending || s.requiresUnlock);
   const session = context(task);
   if (task.acpRecoveredHistory !== undefined && !history) return null;
   if (task.acpRecoveredTree !== undefined && (!tree || history)) return null;
@@ -80,37 +82,37 @@ interface Props {
 function Control({ target, epoch, session, peer }: Props) {
   const t = useT();
   const [view, setView] = useState<AcpView>();
+  // The old button can receive another event before React commits a withdrawal.
+  const reviewed = useRef<AcpView | undefined>(undefined);
   const [selected, setSelected] = useState("");
   const [notice, setNotice] = useState<keyof typeof notices>();
   const [busy, setBusy] = useState(false);
-  const pending = useRef(false);
-  const dialog = useRef<AbortController | null>(null);
-  const active = useRef(false);
   const inspect = useRef<HTMLButtonElement>(null);
   const expired = useDeadline(view?.expiresAtMs);
   const chosen = view?.items.find((item) => !item.attempted && String(item.ordinal) === selected);
-  useLayoutEffect(() => {
-    active.current = true;
-    return () => { active.current = false; dialog.current?.abort(); };
-  }, []);
+  const owner = useAcpDecisionOwner({
+    target, epoch, peer, capability: "acp.cancel",
+    matches(task) {
+      const options = useOrchestrationStore.getState().acpV2Peer;
+      if (task?.acpRecoveredHistory !== undefined && !options?.backgroundHistoryResume) return false;
+      if (task?.acpRecoveredTree && (!options?.backgroundTreeResume || options.backgroundHistoryResume
+        || (task.acpRecoveredTree.closed && !options.backgroundTreeHistoryResume))) return false;
+      return context(task) === session;
+    },
+    withdraw(submitted) {
+      reviewed.current = undefined;
+      setView(undefined);
+      setSelected("");
+      setNotice((prior) => submitted || prior === "unconfirmed" ? "unconfirmed" : undefined);
+    },
+  });
   useLayoutEffect(() => {
     const node = inspect.current;
-    if (!busy && (expired || notice) && node?.isConnected && node.ownerDocument.activeElement === node.ownerDocument.body) {
+    if (!document.hidden && !busy && (expired || notice) && node?.isConnected && node.ownerDocument.activeElement === node.ownerDocument.body) {
       node.focus({ preventScroll: true });
     }
   }, [busy, expired, notice]);
 
-  function current() {
-    const state = useOrchestrationStore.getState();
-    const vault = useVaultStore.getState();
-    const task = state.tasks.find((row) => row.id === target.taskId);
-    if (task?.acpRecoveredTree && (!state.acpV2Peer?.backgroundTreeResume || state.acpV2Peer.backgroundHistoryResume
-      || (task.acpRecoveredTree.closed && !state.acpV2Peer.backgroundTreeHistoryResume))) return false;
-    return active.current && vault.state !== "locked" && !vault.transitionPending && !vault.requiresUnlock
-      && vault.securityEpoch === epoch && state.generation === target.generation && state.connected
-      && state.windowLabel === "main" && state.capabilities.includes("acp.cancel") && state.acpV2Peer?.peerRef === peer
-      && context(task) === session;
-  }
   function hierarchy(ordinal: number) {
     const path = view?.tree ? treePath(view.tree, ordinal) : [];
     return path.map((n) => t(labels[n.kind], { number: n.ordinal })).join(" → ");
@@ -122,36 +124,38 @@ function Control({ target, epoch, session, peer }: Props) {
     return item.attempted ? t("orchestration.acpAttempted", { item: text }) : text;
   }
   function clear() {
+    reviewed.current = undefined;
     setSelected("");
     setNotice(undefined);
     setView(undefined);
   }
   async function read() {
-    if (pending.current || !current()) return;
-    pending.current = true;
+    const decision = owner.begin();
+    if (!decision) return;
     setBusy(true);
     clear();
     try {
       const reply = await invoke(command, { request: target });
-      if (!current()) return;
+      if (!owner.current(decision)) return;
       const task = useOrchestrationStore.getState().tasks.find((row) => row.id === target.taskId);
       const tree = task?.acpRecoveredTree && task.acpBackground
         ? { summary: task.acpRecoveredTree, live: task.acpBackground } : undefined;
       const snapshot = acpView(reply, target, tree);
-      if (snapshot && currentMembers(task, snapshot)) setView(snapshot);
-      else setNotice("unavailable");
+      if (snapshot && currentMembers(task, snapshot)) {
+        reviewed.current = snapshot;
+        setView(snapshot);
+      } else setNotice("unavailable");
     } catch {
-      if (current()) setNotice("unavailable");
+      if (owner.current(decision)) setNotice("unavailable");
     } finally {
-      pending.current = false;
-      if (active.current) setBusy(false);
+      if (owner.finish(decision)) setBusy(false);
     }
   }
   async function cancelOne() {
-    if (pending.current || expired || !view || !chosen || !current()) return;
-    pending.current = true;
-    const controller = new AbortController();
-    dialog.current = controller;
+    if (expired || !view || view !== reviewed.current || !chosen || Date.now() >= view.expiresAtMs) return;
+    const decision = owner.begin();
+    if (!decision) return;
+    const { controller } = decision;
     const expire = setTimeout(() => controller.abort(), Math.max(0, view.expiresAtMs - Date.now()));
     try {
       const title = t("orchestration.acpCancel");
@@ -161,24 +165,23 @@ function Control({ target, epoch, session, peer }: Props) {
           item: describe(chosen), task: target.taskId,
         }),
       });
-      if (!confirmed || controller.signal.aborted || !current() || Date.now() >= view.expiresAtMs) return;
+      if (!confirmed || controller.signal.aborted || !owner.current(decision) || Date.now() >= view.expiresAtMs) return;
+      decision.submitted = true;
       clear();
       setBusy(true);
       const reply = await invoke(command, { request: { ...target,
         answer: { review: view.review, ordinal: chosen.ordinal, confirmed },
       } });
-      if (current()) setNotice(acpReceipt(reply, view, chosen));
+      if (owner.current(decision)) setNotice(acpReceipt(reply, view, chosen));
     } catch {
-      if (current()) { clear(); setNotice("unconfirmed"); }
+      if (owner.current(decision)) { clear(); setNotice("unconfirmed"); }
     } finally {
       clearTimeout(expire);
-      dialog.current = null;
-      pending.current = false;
-      if (active.current) setBusy(false);
+      if (owner.finish(decision)) setBusy(false);
     }
   }
   function choose(value: string) {
-    if (!pending.current) setSelected(value);
+    if (view && reviewed.current === view && owner.canChoose()) setSelected(value);
   }
   const items = view && !expired && view.items.length > 0 && [
     { value: "", label: t("orchestration.acpChoose"), disabled: false },

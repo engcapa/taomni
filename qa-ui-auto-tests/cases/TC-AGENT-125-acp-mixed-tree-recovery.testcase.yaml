@@ -722,6 +722,12 @@ verification:
       moving focus. Review the original selection dialog during a Vault lock. Check scrolling through a four-level tree, readable
       full paths, inactive session labels, keyboard reinspection and focus return.
   native:
+  - check: Withdraw the mixed tree decision when its owner changes
+    method: external
+    reason: In the original main window use a verified active turn. While reviewing, confirming and awaiting delivery,
+      separately hide and restore the window, replace the subscription and briefly remove then restore the capability or Vault access.
+      Verify no stale confirmation, delayed approval or extra control frame, even within one render. Ignore a late success.
+      Do not revive a choice from a closed branch after recovery.
   - check: Run the isolated ACP foreground and background replacement contracts on Linux
     method: external
     reason: Use the marked QA build with disposable data and the pinned paired CLI. Exercise both first and resident turns.

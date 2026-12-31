@@ -199,6 +199,12 @@ verification:
     reason: Check keyboard selection, IME, focus after cancellation, wrapped status text, both theme and font endpoints, and Vault
       relock while an old control is open.
   native:
+  - check: Withdraw the reconnected turn decision when its owner changes
+    method: external
+    reason: In the original main window use a verified active turn. While reviewing, confirming and awaiting delivery,
+      separately hide and restore the window, replace the subscription and briefly remove then restore the capability or Vault access.
+      Verify no stale confirmation, delayed approval or extra control frame, even within one render. Ignore a late success.
+      Unverified or superseded transports must remain read-only.
   - check: Retained message, original slot and a new physical transport
     method: external
     reason: Use the matching Linux CLI and pinned offline ACP peer. Require verified exit of the first process, retained message

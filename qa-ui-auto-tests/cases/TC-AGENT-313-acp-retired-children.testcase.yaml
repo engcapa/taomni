@@ -722,6 +722,12 @@ verification:
       Review the original selection dialog during a Vault lock. Check scrolling through a four-level tree, readable full paths,
       inactive session labels, keyboard reinspection and focus return.
   native:
+  - check: Withdraw the surviving descendant decision when its owner changes
+    method: external
+    reason: In the original main window use a verified active turn. While reviewing, confirming and awaiting delivery,
+      separately hide and restore the window, replace the subscription and briefly remove then restore the capability or Vault access.
+      Verify no stale confirmation, delayed approval or extra control frame, even within one render. Ignore a late success.
+      Retired children must never enter the new set of choices.
   - check: Compare both Linux tree recovery modes on one source and CLI
     method: external
     reason: Run orchestration_native_acp_verifies_all_retired_children_before_direct_controls and the retained mixed-tree scenario.

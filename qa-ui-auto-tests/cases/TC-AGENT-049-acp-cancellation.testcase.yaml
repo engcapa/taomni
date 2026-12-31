@@ -68,6 +68,8 @@ steps:
     contains: Background work has not been verified
 - assert_not_visible: '[data-testid="fleet-acp-inspect"]'
 - assert_not_visible: '[data-testid="fleet-acp-notice"]'
+- assert_not_visible: '[data-testid="fleet-acp-choice"]'
+- assert_not_visible: '[data-testid="confirm-dialog-message"]'
 - assert_no_runtime_errors: null
 verification:
   review: reviewed
@@ -163,6 +165,10 @@ verification:
     - step: 33
       expectation: No result leaks from the previous session.
     - step: 34
+      expectation: The prior selection has been discarded.
+    - step: 35
+      expectation: No prior confirmation reopens.
+    - step: 36
       expectation: No runtime errors.
     results:
     - 22
@@ -176,12 +182,20 @@ verification:
     - 32
     - 33
     - 34
+    - 35
+    - 36
   visual:
   - check: Long and short lists, confirmation and focus
     method: manual
     reason: Verify 12 and 13 options, keyboard navigation and focus, both themes, languages, font endpoints, detached windows and
       IME.
   native:
+  - check: Withdraw the child cancellation decision when its owner changes
+    method: external
+    reason: In the original main window use a verified active turn. While reviewing, confirming and awaiting delivery,
+      separately hide and restore the window, replace the subscription and briefly remove then restore the capability or Vault access.
+      Verify no stale confirmation, delayed approval or extra control frame, even within one render. Ignore a late success.
+      Require a fresh inspection and an empty selection before any further request.
   - check: Current ACP v2 capability, cancellation, signature and replay
     method: external
     reason: Use an isolated paired peer. Verify exact session and entity, revocation during a pending write, child versus tool

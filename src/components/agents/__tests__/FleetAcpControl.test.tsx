@@ -25,6 +25,7 @@ beforeEach(async () => {
   window.history.replaceState({}, "", "/?fleetFixture=acp-background");
   setLocale("en");
   fleet.setState(fleet.getInitialState(), true);
+  vault.setState({ state: "unlocked" });
   resetOrchestrationStub();
   invoke.mockReset().mockImplementation(invokeOrchestration);
   render(<AppDialogProvider><AgentsPlatformView /></AppDialogProvider>);
@@ -153,6 +154,8 @@ it("rechecks authority after dialog confirmation, revocation and selection chang
   await act(async () => { fireEvent.click(first); });
   expect(calls()).toHaveLength(1);
   act(() => vault.setState({ transitionPending: false, securityEpoch: 3 }));
+  expect(query("inspect")).toBeNull();
+  await screen.findByTestId("fleet-acp-inspect");
   await read();
   await choose("2");
   const second = screen.getByTestId("confirm-dialog-confirm");
