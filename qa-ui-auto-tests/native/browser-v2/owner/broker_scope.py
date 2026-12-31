@@ -60,9 +60,11 @@ def split(known: frozenset[str], parent: Path, child: Path) -> tuple[str, str]:
     return tuple(handles)
 
 
-def pair(rows: list[dict], role: str, browser: int, floor: int, *, guarded=False, angle=False) -> tuple[dict, dict]:
+def pair(rows: list[dict], role: str, browser: int, floor: int, *,
+         guarded=False, angle=False, hardware=False) -> tuple[dict, dict]:
+    require(not hardware or guarded, "missing hardware guardian")
     if guarded:
-        guard, service = service_view.chain(rows, role, browser, floor, angle=angle)
+        guard, service = service_view.chain(rows, role, browser, floor, angle=angle, hardware=hardware)
         rows = [r for r in rows if r is not guard]
         browser = guard["pid"]
     services = [r for r in rows if r["role"] == role]
