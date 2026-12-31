@@ -1,5 +1,5 @@
 //! Capacity and thinking observations belong to one canonical Messages
-//! request. They never select a price, an account or a settlement.
+//! request. Only a verified schedule can turn the pair into a price.
 use super::{Basis, ErrorCode, OrchestrationError};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -87,7 +87,12 @@ fn combine(left: Option<i64>, right: Option<i64>) -> Option<i64> {
 }
 
 impl Profile {
-    pub(super) fn checked(self, source: &str, output: u64, thinking: u64) -> Result<Self> {
+    pub(in crate::orchestration) fn checked(
+        self,
+        source: &str,
+        output: u64,
+        thinking: u64,
+    ) -> Result<Self> {
         if self == Self::default() {
             return Ok(self);
         }

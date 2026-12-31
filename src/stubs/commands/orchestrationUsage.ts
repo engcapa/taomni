@@ -108,7 +108,9 @@ export function calendarFixture(params: Record<string, unknown>, state: { calend
   const stale = requested === "codex_jsonl" && !state.calendarRead;
   if (stale) state.calendarRead = true;
   const empty = requested === "codex_jsonl";
-  const priced = !empty && requested !== "realtime_provisional";
+  const serviceGap = requested === "claude_jsonl"
+    && new URLSearchParams(window.location.search).get("servicePrice") === "gap";
+  const priced = !empty && requested !== "realtime_provisional" && !serviceGap;
   const source = requested ?? "claude_jsonl";
   const nano = priced ? "640000000" : "0";
   const usd = priced ? "0.6400" : "0.0000";
@@ -136,10 +138,11 @@ export function calendarFixture(params: Record<string, unknown>, state: { calend
     pricingVersion: "calendar-example",
     pricingStale: false, pricingUnverified: false,
     totalNonCachedInput: empty ? 0 : 27300, totalCacheRead: empty ? 0 : 12000,
-    totalCacheWrite: empty ? 0 : 3800, totalCacheWriteOneHour: priced ? 900 : 0,
-    totalCacheWriteUnclassified: mixed ? 300 : empty || priced ? 0 : 3800,
+    totalCacheWrite: empty ? 0 : 3800, totalCacheWriteOneHour: priced || serviceGap ? 900 : 0,
+    totalCacheWriteUnclassified: mixed ? 300 : empty || priced || serviceGap ? 0 : 3800,
     cacheWriteConflictRecords: mixed ? 1 : 0,
-    cacheWritePriceGapRecords: !priced && !empty ? 1 : 0,
+    cacheWritePriceGapRecords: !priced && !empty && !serviceGap ? 1 : 0,
+    messagesPriceGapRecords: Number(serviceGap),
     totalOutput: empty ? 0 : 4800, totalReasoning: empty ? 0 : 700, totalTokens: empty ? 0 : 47900,
     estimatedRecords: priced ? records : 0, reportedRecords: priced ? records : 0, fallbackRecords: Number(priced),
     knownEstimatedNanoUsd: nano, knownEstimatedDisplayUsd: usd,
@@ -150,7 +153,7 @@ export function calendarFixture(params: Record<string, unknown>, state: { calend
       output: 4800, reasoning: 700, totalTokens: 47900, estimatedNanoUsd: nano,
     }],
     byModel: empty ? [] : [{
-      model: priced ? "claude-sonnet-4" : "acp-example", records, totalTokens: 47900,
+      model: priced || serviceGap ? "claude-sonnet-4" : "acp-example", records, totalTokens: 47900,
       estimatedNanoUsd: nano, estimatedDisplayUsd: usd, pricingGaps: priced ? 0 : 1,
     }],
     bySource: empty ? [] : [{ source, records, totalTokens: 47900 }],

@@ -215,3 +215,39 @@ it("R1341 validates each transcript population against its source and retains hi
   expect(verifiedUsage({ ...report, messagesCoverage: { ...details, priorityTier: 0, tierConflicts: 1 } }, query)).toBe(true);
   expect(verifiedUsage({ ...report, messagesCoverage: { ...details, thinkingReports: 0, thinkingConflicts: 1 } }, query)).toBe(false);
 });
+
+it("keeps missing service prices separate from missing durations across filters and translations", async () => {
+  window.history.replaceState({}, "", "/?fleetFixture=usage-calendar&servicePrice=gap");
+  render(<AgentsPlatformView />);
+  fireEvent.click(await screen.findByTestId("fleet-tab-usage"));
+  await screen.findByTestId("usage-calendar-window");
+  expect(screen.queryByTestId("usage-service-price-gap")).toBeNull();
+  select("claude_jsonl");
+  const gap = await screen.findByTestId("usage-service-price-gap");
+  expect(gap).toHaveTextContent("No matching service rate. Affected records 1");
+  expect(id("total-usd")).toHaveTextContent("—");
+  expect(id("cache-lifetimes")).toHaveTextContent("Unknown duration 0");
+  expect(screen.queryByTestId("usage-cache-price-gap")).toBeNull();
+  act(() => setLocale("zh-CN"));
+  expect(gap).toHaveTextContent("请对照签名价表核对服务档位和速度");
+  select("realtime_provisional");
+  await screen.findByTestId("usage-cache-price-gap");
+  expect(screen.queryByTestId("usage-service-price-gap")).toBeNull();
+  select("all");
+  await waitFor(() => expect(id("total-usd")).toHaveTextContent("$0.6400"));
+  expect(screen.queryByTestId("usage-cache-price-gap")).toBeNull();
+  expect(screen.queryByTestId("usage-service-price-gap")).toBeNull();
+});
+
+it("rejects an inflated, already estimated or doubly classified service gap", () => {
+  const request = { ...query, source: "realtime_provisional" };
+  const report = calendarFixture(request, {});
+  expect(verifiedUsage({ ...report, messagesPriceGapRecords: undefined }, request)).toBe(true);
+  for (const messagesPriceGapRecords of [-1, 0.5, 1, 2, null]) {
+    expect(verifiedUsage({ ...report, messagesPriceGapRecords } as typeof report, request)).toBe(false);
+  }
+  const gap = { ...report, messagesPriceGapRecords: 1, cacheWritePriceGapRecords: 0 };
+  expect(verifiedUsage(gap, request)).toBe(true);
+  expect(verifiedUsage({ ...gap, estimatedRecords: 1 }, request)).toBe(false);
+  expect(verifiedUsage({ ...gap, pricingGapCount: 0 }, request)).toBe(false);
+});

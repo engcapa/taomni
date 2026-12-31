@@ -46,6 +46,10 @@ pub struct CacheWriteRates {
     pub one_hour_nano_per_token: u128,
 }
 
+#[path = "pricing_messages.rs"]
+mod service;
+pub use service::{MessagesRate, ServiceTier, Speed};
+
 fn split_rates<'de, D: serde::Deserializer<'de>>(
     de: D,
 ) -> Result<Option<CacheWriteRates>, D::Error> {
@@ -69,6 +73,12 @@ pub struct ModelPriceRate {
         deserialize_with = "split_rates"
     )]
     pub cache_write_by_lifetime: Option<CacheWriteRates>,
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "service::rows"
+    )]
+    pub messages_by_service: Option<Vec<MessagesRate>>,
     pub output_nano_per_token: u128,
 }
 
@@ -119,7 +129,10 @@ pub(super) fn calculate_with_lifetimes(
     rate: &ModelPriceRate,
     lifetimes: Option<(u64, u64)>,
 ) -> Option<CostEstimate> {
-    if rate.currency != "USD" || tokens.cached_input_tokens > tokens.input_tokens {
+    if rate.messages_by_service.is_some()
+        || rate.currency != "USD"
+        || tokens.cached_input_tokens > tokens.input_tokens
+    {
         return None;
     }
     let non_cached = tokens.non_cached_input() as u128;
@@ -299,6 +312,7 @@ mod tests {
             cache_read_nano_per_token: Some(300), // $0.30 / 1M
             cache_write_nano_per_token: Some(3_750),
             cache_write_by_lifetime: None,
+            messages_by_service: None,
             output_nano_per_token: 15_000, // $15 / 1M
         };
         let usage = TokenUsage {
@@ -320,6 +334,7 @@ mod tests {
             cache_read_nano_per_token: None,
             cache_write_nano_per_token: None,
             cache_write_by_lifetime: None,
+            messages_by_service: None,
             ..rate
         };
         let est2 = calculate_cost(&usage, &fallback_rate).unwrap();
@@ -337,6 +352,7 @@ mod tests {
             cache_read_nano_per_token: Some(1),
             cache_write_nano_per_token: Some(1),
             cache_write_by_lifetime: None,
+            messages_by_service: None,
             output_nano_per_token: 1,
         };
         let tokens = TokenUsage {

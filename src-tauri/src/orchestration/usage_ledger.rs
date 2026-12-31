@@ -347,8 +347,15 @@ impl OrchestrationStore {
             ));
         }
         let estimate = snapshot.as_ref().and_then(|s| {
-            s.estimate(&input.model, counts, writes.basis)
-                .map(|est| (s, est))
+            s.estimate(
+                &input.model,
+                counts,
+                Measurement {
+                    basis: writes.basis,
+                    profile,
+                },
+            )
+            .map(|est| (s, est))
         });
         let (price_quality, est_nano) = match estimate {
             Some((s, est)) => (

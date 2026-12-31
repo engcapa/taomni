@@ -124,12 +124,18 @@ function verify(report: UsageSummaryReport, query: Query) {
     return false;
   }
   if (report.messagesCoverage?.thinkingConflicts === records && report.totalReasoning !== 0) return false;
+  // An unmatched service is classified before a missing cache duration.
+  // Neither can contribute to known estimates, even when the stored amount is zero.
+  const serviceGaps = report.messagesPriceGapRecords;
+  if (serviceGaps !== undefined && !count(serviceGaps)) return false;
+  const missing = (serviceGaps ?? 0) + (report.cacheWritePriceGapRecords ?? 0);
   const counters = [report.estimatedRecords, report.reportedRecords, report.fallbackRecords,
     report.ambiguousCount, report.advisorRecordCount, report.pricingGapCount];
   if (!count(records) || !count(report.totalTokens) || sourceTokens !== report.totalTokens
     || !matchesDispatchTotals(report.dispatchAttribution, query, records, sourceTokens)
     || !counters.every((n) => count(n) && n <= records)
     || !matchesCacheWrites(report, records)
+    || missing > report.pricingGapCount || missing + (report.estimatedRecords ?? 0) > records
     || (!report.reportedRecords && report.knownReportedNanoUsd !== "0")
     || (!report.estimatedRecords && report.knownEstimatedNanoUsd !== "0")
     || (report.estimatedRecords ?? 0) + report.pricingGapCount < records) return false;

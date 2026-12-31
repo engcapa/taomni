@@ -67,10 +67,23 @@ struct Manifest {
     // rate as permission to reuse the input rate.
     #[serde(default, deserialize_with = "lifetime_mode")]
     cache_write_pricing: Option<CacheWritePricing>,
+    #[serde(default, deserialize_with = "service_mode")]
+    messages_pricing: Option<ServicePricing>,
     rates: Vec<ModelPriceRate>,
 }
 
 struct CacheWritePricing;
+struct ServicePricing;
+
+fn service_mode<'de, D: serde::Deserializer<'de>>(
+    de: D,
+) -> Result<Option<ServicePricing>, D::Error> {
+    if String::deserialize(de)? == "perService" {
+        Ok(Some(ServicePricing))
+    } else {
+        Err(serde::de::Error::custom("invalid Messages pricing"))
+    }
+}
 
 fn lifetime_mode<'de, D: serde::Deserializer<'de>>(
     de: D,
@@ -131,8 +144,8 @@ fn verify(
     {
         return Err(invalid());
     }
-    if m.cache_write_pricing.is_some()
-        != m.rates.iter().any(|r| r.cache_write_by_lifetime.is_some())
+    if m.cache_write_pricing.is_some() != m.rates.iter().any(|r| r.uses_lifetimes())
+        || m.messages_pricing.is_some() != m.rates.iter().any(|r| r.messages_by_service.is_some())
     {
         return Err(invalid());
     }

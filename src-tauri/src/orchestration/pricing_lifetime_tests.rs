@@ -5,6 +5,9 @@ use crate::orchestration::{
     usage_ledger::CanonicalUsageInput,
 };
 
+#[path = "pricing_service_tests.rs"]
+mod services;
+
 fn feed(sequence: i64, short: u64, long: u64) -> Value {
     json!({"issuer":"fixture","keyId":"fixture-1","endpoint":SOURCE,
         "sequence":sequence,"validFromMs":100,"validUntilMs":600,

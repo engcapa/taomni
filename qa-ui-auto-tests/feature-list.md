@@ -24871,6 +24871,10 @@ controls:
   selector: '[data-testid="usage-dispatch-warning"]'
   kind: display
   optional: true
+- id: usage-service-price-gap
+  selector: '[data-testid="usage-service-price-gap"]'
+  kind: display
+  optional: true
 - id: usage-cache-price-gap
   selector: '[data-testid="usage-cache-price-gap"]'
   kind: display
@@ -25733,6 +25737,8 @@ R217–R220 `TC-AGENT-013`、`TC-AGENT-036` 分别登记私有快照替换、中
 R190–R193 `TC-AGENT-013` 关联实际驻留续租和更换登录的配套 CLI 用例。`TC-AGENT-050`、`TC-AGENT-051`、`TC-AGENT-061` 分别要求独立核对双受众、原审批期限和终端撤权。
 
 R815 的 TC-AGENT-035 R12 要求暂停归档来源的计划后首次读取即显示原限额、已付、预留与未知金额。
+
+R1351–R1355 的 TC-AGENT-301 核对服务费率缺口、缓存时长缺口、原始用量和键盘切换。真实价表、历史重算和预算解除另验。
 
 R1346–R1350 的 TC-AGENT-300 和 TC-AGENT-SOURCES-01 核对原主窗口从同一项目选择 2–4 次运行的不同已授权索引，逐项确认后只检索一次。保留原同源对照入口。合计最多 20 个公开编号。空组、受限覆盖、选择撤回、乱序、丢回执、锁定与迟到结果均不得借用其他来源的同意。浏览器使用合成索引，真实 FTS5、订阅与权限、重启及备份通过独立托管场景验证。
 

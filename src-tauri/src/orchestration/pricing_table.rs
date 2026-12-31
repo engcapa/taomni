@@ -4,6 +4,7 @@ use super::scheduler::store_err;
 use super::store::OrchestrationStore;
 use super::usage::{CostEstimate, ModelPriceRate, TokenUsage, calculate_with_lifetimes};
 use super::usage_ledger::cache_write::{Basis, Writes};
+use super::usage_ledger::messages::Measurement;
 use rusqlite::{OptionalExtension, params};
 use std::collections::BTreeSet;
 
@@ -19,6 +20,7 @@ pub fn default_pricing_rates() -> Vec<ModelPriceRate> {
             cache_read_nano_per_token: Some(300),
             cache_write_nano_per_token: Some(3_750),
             cache_write_by_lifetime: None,
+            messages_by_service: None,
             output_nano_per_token: 15_000,
         },
         ModelPriceRate {
@@ -29,6 +31,7 @@ pub fn default_pricing_rates() -> Vec<ModelPriceRate> {
             cache_read_nano_per_token: Some(1_500),
             cache_write_nano_per_token: Some(18_750),
             cache_write_by_lifetime: None,
+            messages_by_service: None,
             output_nano_per_token: 75_000,
         },
         ModelPriceRate {
@@ -39,6 +42,7 @@ pub fn default_pricing_rates() -> Vec<ModelPriceRate> {
             cache_read_nano_per_token: Some(125),
             cache_write_nano_per_token: None,
             cache_write_by_lifetime: None,
+            messages_by_service: None,
             output_nano_per_token: 10_000,
         },
         ModelPriceRate {
@@ -49,6 +53,7 @@ pub fn default_pricing_rates() -> Vec<ModelPriceRate> {
             cache_read_nano_per_token: Some(310),
             cache_write_nano_per_token: None,
             cache_write_by_lifetime: None,
+            messages_by_service: None,
             output_nano_per_token: 10_000,
         },
     ]
@@ -88,6 +93,10 @@ pub(super) fn normalize(
             || !identifier(&rate.model_id, 256)
             || rate.currency != "USD"
             || !seen.insert(rate.model_id.to_ascii_lowercase())
+            || !rate.valid_service_rates(
+                super::pricing_authority::signed(version),
+                MAX_NANO_PER_TOKEN,
+            )
             || rate.cache_write_by_lifetime.is_some_and(|split| {
                 !super::pricing_authority::signed(version)
                     || rate.cache_write_nano_per_token.is_some()
@@ -125,7 +134,10 @@ pub(super) fn parse_response(body: &[u8]) -> Result<Vec<ModelPriceRate>, Orchest
         return Err(invalid());
     }
     let rows: Vec<ModelPriceRate> = serde_json::from_slice(body).map_err(|_| invalid())?;
-    if rows.iter().any(|row| row.cache_write_by_lifetime.is_some()) {
+    if rows
+        .iter()
+        .any(|row| row.uses_lifetimes() || row.messages_by_service.is_some())
+    {
         return Err(invalid());
     }
     normalize(
@@ -260,7 +272,7 @@ impl PricingSnapshot {
         &self,
         model: &str,
         counts: [u64; 6],
-        basis: Basis,
+        usage: impl Into<Measurement>,
     ) -> Option<CostEstimate> {
         let lower = model.to_ascii_lowercase();
         let rate = self
@@ -274,10 +286,16 @@ impl PricingSnapshot {
                         .is_some_and(|suffix| suffix.starts_with('-'))
             })
             .max_by_key(|r| r.model_id.len())?;
-        if rate.cache_write_by_lifetime.is_some() && !self.verified {
+        if (rate.uses_lifetimes() || rate.messages_by_service.is_some()) && !self.verified {
             return None;
         }
-        cost_from_channels(rate, counts, basis)
+        let Measurement { basis, profile } = usage.into();
+        // A model family prefix is insufficient evidence for a service contract.
+        if rate.messages_by_service.is_some() && !rate.model_id.eq_ignore_ascii_case(model) {
+            return None;
+        }
+        let selected = rate.for_service(profile)?;
+        cost_from_channels(&selected, counts, basis)
     }
 }
 
@@ -310,12 +328,13 @@ fn cost_from_channels(
 pub(super) enum ReferenceCost {
     Amount(u128),
     RequiresLifetime,
+    RequiresService,
 }
 impl ReferenceCost {
     pub(super) fn amount(self) -> Option<u128> {
         match self {
             Self::Amount(n) => Some(n),
-            Self::RequiresLifetime => None,
+            Self::RequiresLifetime | Self::RequiresService => None,
         }
     }
 }
@@ -560,7 +579,7 @@ impl OrchestrationStore {
         model: &str,
         observed_at: i64,
         counts: [u64; 6],
-        basis: Basis,
+        usage: impl Into<Measurement>,
     ) -> Option<ReferenceCost> {
         // Operator tables can never supply settlement costs, and may be large.
         // Avoid loading/parsing a custom table for every historic ledger row.
@@ -573,6 +592,10 @@ impl OrchestrationStore {
         }
         let snapshot = self.pricing_snapshot_for_observation(version, window_id)?;
         let rate = snapshot.reference_rate_at(model, observed_at)?;
+        let Measurement { basis, profile } = usage.into();
+        let Some(rate) = rate.for_service(profile) else {
+            return Some(ReferenceCost::RequiresService);
+        };
         if rate.cache_write_by_lifetime.is_some()
             && basis != Basis::Reported
             && (counts[2] > 0 || counts[3] > 0)
@@ -581,7 +604,7 @@ impl OrchestrationStore {
             return Some(ReferenceCost::RequiresLifetime);
         }
         Some(ReferenceCost::Amount(
-            cost_from_channels(rate, counts, basis)?.total_nano_usd,
+            cost_from_channels(&rate, counts, basis)?.total_nano_usd,
         ))
     }
 }
