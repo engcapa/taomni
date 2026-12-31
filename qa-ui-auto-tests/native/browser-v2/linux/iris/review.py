@@ -92,21 +92,30 @@ def review(report, mode, index, source, tree):
                 elapsedMs=report["elapsedMs"], ordinaryVeto=report["samples"][-1]["blockers"])
 
 
-def audit(folder, proof, source):
+def audit(folder, proof, source, pin):
     tree = signed_tree(proof)
+    inputs = matrix.binding.verify(proof, pin, source, tree)
+    ready = json.loads((folder / "preflight.json").read_bytes())
+    require(ready == dict(profile="isolated", exit=0, singleThread=True, extraThreads=False, cefStarted=False),
+            "rejected driver preflight")
     items = []
     for mode in matrix.MODES:
         for index in (1, 2, 3):
             path = folder / f"{mode}-{index}.json"
             data = path.read_bytes()
-            result = review(json.loads(data), mode, index, source, tree)
+            record = json.loads(data)
+            require(record["bindingSha256"] == pin and record["driver"] == inputs["driver"]
+                    and record["preflight"] == ready
+                    and record["before"]["driverImages"]["libLLVM.so.1"] == inputs["llvm"],
+                    "signed driver mismatch")
+            result = review(record, mode, index, source, tree)
             result["receiptSha256"] = hashlib.sha256(data).hexdigest()
             items.append(result)
     require(all(len({i[key] for i in items}) == 9 for key in ("browserStart", "client", "serverStart")),
             "reused browser, GPU client or display")
-    return dict(source=source, version=matrix.hosted_blank.VERSION, treeSha256=tree, runs=items,
+    return dict(source=source, bindingSha256=pin, version=matrix.hosted_blank.VERSION, treeSha256=tree, runs=items,
                 releaseEligible=False, documentReleased=False)
 
 
 if __name__ == "__main__":
-    print(json.dumps(audit(Path(sys.argv[1]), Path(sys.argv[2]), sys.argv[3]), indent=2))
+    print(json.dumps(audit(Path(sys.argv[1]), Path(sys.argv[2]), sys.argv[3], sys.argv[4]), indent=2))

@@ -72,6 +72,9 @@ def publish(report, forward):
 def exchange(stream, child, baseline, channels, report, version, forward):
     membership = role_namespaces.Membership()
     peers = broker_peer.Session()
+    inputs = json.loads(Path("/observer/inputs.json").read_bytes())
+    expected = {k: inputs["driver"][k] for k in ("libEGL_mesa.so.0.0.0", "libgallium-25.2.8.so")}
+    expected["libLLVM.so.1"] = inputs["llvm"]
     floor = baseline["filters"]
     events = report["events"]
     deadline = time.monotonic() + 30
@@ -101,7 +104,7 @@ def exchange(stream, child, baseline, channels, report, version, forward):
         gpu, = [r for r in sample["roles"] if r["role"] == "gpu-process" and r["pidInit"]]
         sample["driverImages"] = verify_images(gpu)
         service_broker, = [r for r in sample["roles"] if r["parent"] == gpu["pid"]]
-        require(verify_images(service_broker) == sample["driverImages"]
+        require(verify_images(service_broker) == sample["driverImages"] == expected
                 and all(not r["otherExecutableFiles"] for r in sample["roles"] if r not in (gpu, service_broker)),
                 "unaccounted executable image")
         point = linux_graphics.fixed_sample(sample["roles"])
