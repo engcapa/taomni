@@ -47,6 +47,9 @@ jobs:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
       - name: Measure native Metal availability and private texture readback
         run: |
           xcrun clang++ -std=c++20 -O2 -fobjc-arc -framework CoreGraphics -framework Foundation -framework Metal qa-ui-auto-tests/native/browser-v2/graphics/metal.mm -o "$RUNNER_TEMP/control"
@@ -59,9 +62,20 @@ jobs:
           proof = dict(head=os.environ["GITHUB_SHA"], image=os.getenv("ImageVersion"), macOS=platform.mac_ver()[0],
                        machine=platform.machine(), hypervisor=subprocess.getoutput("sysctl -n kern.hv_vmm_present"),
                        metal=json.loads(result.stdout), exitCode=result.returncode)
+          proof["model"] = subprocess.getoutput("sysctl -n hw.model")
+          print(proof, flush=True)
+          import sys
+          egl = subprocess.run([sys.executable, "qa-ui-auto-tests/native/browser-v2/graphics/egl_probe.py", platform.machine()],
+                               env=dict(os.environ,PYTHONPATH="qa-ui-auto-tests/native/browser-v2/surface"),
+                               capture_output=True, timeout=340, text=True)
+          proof["angleExit"] = egl.returncode
+          print(egl.stderr[-500:])
+          if not egl.returncode:
+              proof["angle"] = json.loads(egl.stdout)
           print(proof)
           (folder/"build.json").write_text(json.dumps(proof,indent=2))
           result.check_returncode()
+          egl.check_returncode()
           PY
       - if: always()
         uses: actions/upload-artifact@v4

@@ -44,9 +44,14 @@ bool Draw(id<MTLCommandQueue> queue, id<MTLTexture> target, id<MTLBuffer> stagin
 
 int Report(NSArray<id<MTLDevice>>* devices, id<MTLDevice> device, const char* step) {
   const bool passed = !std::strcmp(step, "complete");
-  std::printf("{\"deviceCount\":%lu,\"registryId\":%llu,\"step\":\"%s\","
+  const bool mac2 = [device supportsFamily:MTLGPUFamilyMac2];
+  const char* kind = [device.name containsString:@"Intel"] ? "intel" :
+                     [device.name containsString:@"AMD"] ? "amd" :
+                     [device.name containsString:@"Paravirtual"] ? "paravirtual" :
+                     [device.name containsString:@"Apple"] ? "apple" : "other";
+  std::printf("{\"mac2\":%s,\"kind\":\"%s\",\"deviceCount\":%lu,\"registryId\":%llu,\"step\":\"%s\","
               "\"passed\":%s,\"redPixels\":%d,\"whitePixels\":%d}\n",
-              static_cast<unsigned long>(devices.count),
+              mac2 ? "true" : "false", kind, static_cast<unsigned long>(devices.count),
               static_cast<unsigned long long>(device.registryID), step, passed ? "true" : "false",
               (passed || !std::strcmp(step, "white")) ? 400000 : 0, passed ? 400000 : 0);
   return passed ? 0 : 1;
