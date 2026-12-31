@@ -5,6 +5,7 @@ import {
   dismissCheckout, inspectCheckout, listCheckouts, reconcileCheckout, type Inventory, type Review,
 } from "../../lib/orchestration/worktreeRecovery";
 import { useOrchestrationStore as fleet } from "../../stores/orchestrationStore";
+import { useArchivedOwner } from "./useArchivedOwner";
 import { useVaultStore as vault } from "../../stores/vaultStore";
 import { Button } from "../ui/Button";
 import { Modal } from "../ui/Modal";
@@ -21,6 +22,11 @@ type Step = "open" | "next" | "inspect" | "apply" | "back" | "cancel";
 type Notice = "recoveryClosed" | "recoveryNoted" | "recoveryChanged" | "recoveryUncertain";
 
 export function FleetWorktreeRecovery({ epoch, ...target }: ArchiveTarget & { epoch: number }) {
+  const owner = useArchivedOwner(target, { epoch, capability: "worktree.recovery" });
+  return owner.key ? <Recovery key={owner.key} target={target} owned={owner.current} epoch={epoch} /> : null;
+}
+
+function Recovery({ epoch, target, owned }: { epoch: number; target: ArchiveTarget; owned: () => boolean }) {
   const t = useT();
   // Unlock refreshes the private subscription. Do not let the previous
   // snapshot offer a new inspection while its ownership is being replaced.
@@ -74,12 +80,7 @@ export function FleetWorktreeRecovery({ epoch, ...target }: ArchiveTarget & { ep
   }
 
   function current() {
-    const state = fleet.getState();
-    const auth = vault.getState();
-    return active.current && state.generation === target.generation && state.connected && state.windowLabel === "main"
-      && !!state.subscriptionId && state.capabilities.includes("worktree.recovery")
-      && state.runs.some((r) => r.id === target.runId && r.state === "archived")
-      && !auth.transitionPending && !auth.requiresUnlock && auth.state === "unlocked" && auth.securityEpoch === epoch;
+    return active.current && owned();
   }
 
   useLayoutEffect(() => {
@@ -157,33 +158,33 @@ export function FleetWorktreeRecovery({ epoch, ...target }: ArchiveTarget & { ep
       onClick={() => void act("open")}>{t("orchestration.recoveryOpen")}</Button>
     {subscription && allowTree && allowIndex &&
       <FleetStagingReview key={"index-" + subscription} {...target} epoch={epoch}
-        begin={() => begin("index")} subscription={subscription}
+        owned={owned} begin={() => begin("index")} subscription={subscription}
         disabled={!!busy || !!page || (!!reviewing && reviewing !== "index")} />}
     {subscription && allowTree && allowIndex && allowConflicts && copyUnlocked &&
       <FleetConflictStages key={JSON.stringify(["conflicts", target.runId, target.generation, subscription, epoch])}
-        {...target} epoch={epoch} begin={() => begin("conflicts")} subscription={subscription}
+        {...target} epoch={epoch} owned={owned} begin={() => begin("conflicts")} subscription={subscription}
         disabled={!!busy || !!page || (!!reviewing && reviewing !== "conflicts")} />}
     {subscription && allowTree && allowIndex && allowStageCopy && copyUnlocked &&
       <FleetStageRecovery key={JSON.stringify([target.runId, target.generation, subscription, epoch, conflictCopy])}
         {...target} epoch={epoch} conflictCopy={conflictCopy}
-        begin={() => begin("copy")} subscription={subscription}
+        owned={owned} begin={() => begin("copy")} subscription={subscription}
         disabled={!!busy || !!page || (!!reviewing && reviewing !== "copy")} />}
     {subscription && allowTree && allowIndex && allowExtended &&
       <FleetExtendedIndex key={"extended-" + subscription} {...target} epoch={epoch}
-        begin={() => begin("extended")} subscription={subscription}
+        owned={owned} begin={() => begin("extended")} subscription={subscription}
         disabled={!!busy || !!page || (!!reviewing && reviewing !== "extended")} />}
     {subscription && allowTree && allowIndex && allowCompressed &&
       <FleetExtendedIndex key={"compressed-" + subscription} {...target} epoch={epoch} format={4}
-        begin={() => begin("compressed")} subscription={subscription}
+        owned={owned} begin={() => begin("compressed")} subscription={subscription}
         disabled={!!busy || !!page || (!!reviewing && reviewing !== "compressed")} />}
     {subscription && <FleetRetainedCheckout key={"retained-" + subscription + "-" + allowTree} allowTree={allowTree} {...target} epoch={epoch}
-      recordLinks={!!unregistered} begin={() => begin("retained")} subscription={subscription}
+      recordLinks={!!unregistered} owned={owned} begin={() => begin("retained")} subscription={subscription}
       disabled={!!busy || !!page || (!!reviewing && reviewing !== "retained")} />}
     {registration && <FleetRegistration key={"registration-" + registration} {...target} epoch={epoch}
-      begin={() => begin("registration")} subscription={registration}
+      owned={owned} begin={() => begin("registration")} subscription={registration}
       disabled={!!busy || !!page || (!!reviewing && reviewing !== "registration")} />}
     {unregistered && <FleetUnregistered key={"unregistered-" + unregistered} {...target} epoch={epoch}
-      begin={() => begin("unregistered")} subscription={unregistered}
+      owned={owned} begin={() => begin("unregistered")} subscription={unregistered}
       disabled={!!busy || !!page || (!!reviewing && reviewing !== "unregistered")} />}
     {notice && <p role={notice === "recoveryChanged" || notice === "recoveryUncertain" ? "alert" : "status"}
       data-testid="fleet-checkout-notice">{t(`orchestration.${notice}`)}</p>}

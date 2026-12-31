@@ -289,6 +289,28 @@ it("never displays a returned read after capability loss and preserves the origi
   expect(registrations()).toEqual([]);
 });
 
+it("withdraws only reconciliation when its grant disappears and returns in the same turn", async () => {
+  await launch();
+  await preview("base");
+  await click("public");
+  await click("only");
+  const register = id("register");
+  expect(register).toBeEnabled();
+  const { capabilities } = fleet.getState();
+  await act(async () => {
+    fleet.setState({ capabilities: capabilities.filter((name) => name !== "worktree.copyReconciliation") });
+    fleet.setState({ capabilities });
+    register.click();
+  });
+  expect(registrations()).toEqual([]);
+  expect(absent("text")).toBeNull();
+  expect(absent("check")).toBeNull();
+  expect(initial("alert")).toBeVisible();
+  expect(initial("cancel")).toBeEnabled();
+  expect(initial("location")).toHaveTextContent("/public.txt");
+  expect(decisions().at(-1)).toMatchObject({ side: "base", action: { decision: { type: "dismiss" } } });
+});
+
 it("keeps the parent dialog open until the exact stored acknowledgement and cannot double-submit", async () => {
   await launch();
   await preview();

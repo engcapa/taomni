@@ -114,6 +114,10 @@ it("discards unconsumed decisions on Vault transition, capability loss or a chan
   await waitFor(() => expect(query("evidence")).toBeNull());
   expect(commands()[first].type).toBe("dismiss");
   act(() => vault.setState({ transitionPending: false, securityEpoch: 2 }));
+  expect(fleet.getState().loading).toBe(true);
+  expect(query("open")).toBeNull();
+  await waitFor(() => expect(fleet.getState().loading).toBe(false));
+  expect(id("open")).toBeEnabled();
   await click("open");
   select(2);
   await click("inspect");

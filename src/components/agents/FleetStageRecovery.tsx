@@ -27,10 +27,10 @@ const messages = {
   blocked: "orchestration.stageCopyBlocked", unknown: "orchestration.stageCopyUnknown",
 } as const;
 
-function live({ generation, runId, subscription, epoch }: CheckoutReviewProps, side?: ConflictSide) {
+function live({ generation, runId, subscription, epoch, owned }: CheckoutReviewProps, side?: ConflictSide) {
   const state = fleet.getState();
   const auth = vault.getState();
-  return state.connected && state.windowLabel === "main" && !state.loading
+  return owned() && state.connected && state.windowLabel === "main" && !state.loading
     && state.generation === generation && state.subscriptionId === subscription
     && needed.every((s) => state.capabilities.includes(s))
     && (!side || (state.capabilities.includes("worktree.retainedConflicts")
@@ -54,6 +54,8 @@ export function FleetStageRecovery(props: CheckoutReviewProps & { conflictCopy?:
   const [uncertain, setUncertain] = useState<string>();
   const [interrupted, setInterrupted] = useState<UnconfirmedStage>();
   const canReconcile = fleet((s) => s.capabilities.includes("worktree.copyReconciliation"));
+  const receiptSerial = useRef(0);
+  const receiptVersion = receiptSerial.current;
   const [failure, setFailure] = useState<Failure>();
   const [read, setRead] = useState(false);
   const [approved, setApproved] = useState(false);
@@ -100,8 +102,7 @@ export function FleetStageRecovery(props: CheckoutReviewProps & { conflictCopy?:
   }
 
   function lockReceipt() {
-    if (active.current || !receiptOnly || disabled || !live(props, side)
-      || !fleet.getState().capabilities.includes("worktree.copyReconciliation")) return;
+    if (active.current || !receiptOnly || !receiptLive()) return;
     const id = ++serial.current;
     active.current = "save";
     setBusy("save");
@@ -127,9 +128,20 @@ export function FleetStageRecovery(props: CheckoutReviewProps & { conflictCopy?:
     }
   }
 
-  useLayoutEffect(() => {
-    if (!canReconcile) setInterrupted(undefined);
-  }, [canReconcile]);
+  // Receipt-only approval has a separate lifetime. Keep the original
+  // uncertain location visible but never renew the grant on a late reply.
+  useLayoutEffect(() => fleet.subscribe((state, previous) => {
+    const grant = "worktree.copyReconciliation";
+    if (previous.capabilities.includes(grant) && !state.capabilities.includes(grant)) {
+      receiptSerial.current++;
+      setInterrupted(undefined);
+    }
+  }), []);
+
+  function receiptLive() {
+    return receiptVersion === receiptSerial.current && canReconcile && !disabled && live(props, side)
+      && fleet.getState().capabilities.includes("worktree.copyReconciliation");
+  }
 
   useLayoutEffect(() => () => {
     ++serial.current;
@@ -192,7 +204,7 @@ export function FleetStageRecovery(props: CheckoutReviewProps & { conflictCopy?:
           setScope(result);
         } else if (result.status === "uncertain") {
           setUncertain(result.operationId);
-          if (canReconcile && fleet.getState().capabilities.includes("worktree.copyReconciliation")) setInterrupted(result);
+          if (receiptLive()) setInterrupted(result);
           setFailure("unknown");
         } else setFailure("blocked");
       } else if (step === "review" && scope && !view && read && !expired && token.current === scope.review) {
@@ -328,7 +340,7 @@ export function FleetStageRecovery(props: CheckoutReviewProps & { conflictCopy?:
           time: date(saved.storedAtMs), bytes: saved.bytes, position: saved.position,
         })}</p>}
         {receiptOnly && <FleetCopyReceipt key={receiptOnly.operationId} owner={owner} prior={receiptOnly} side={side}
-          live={() => live(props, side) && !disabled && fleet.getState().capabilities.includes("worktree.copyReconciliation")}
+          live={receiptLive}
           focusCancel={() => cancel.current?.focus({ preventScroll: true })} lock={lockReceipt} />}
         {!receiptOnly && failure && <p data-testid="fleet-stage-copy-alert" role="alert">
           {t(canReconcile && failure === "unknown" ? "orchestration.stageReceiptAfterSave"

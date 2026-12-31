@@ -7,7 +7,7 @@ export interface ArchiveOwner {
   generation: string;
 }
 
-type Permission = { epoch: number; capability: "artifact.retirement" | "document.expiry" };
+type Permission = { epoch: number; capability: "artifact.retirement" | "document.expiry" | "worktree.recovery" };
 
 function identity({ runId, generation }: ArchiveOwner, permission?: Permission) {
   const state = fleet.getState();
@@ -16,12 +16,19 @@ function identity({ runId, generation }: ArchiveOwner, permission?: Permission) 
     || !generation || generation !== state.generation || !state.connected || !state.subscriptionId
     || state.page !== "feed" || state.windowLabel !== "main" || !state.selectedTaskId) return null;
   if (permission && (user.securityEpoch !== permission.epoch || !state.capabilities.includes(permission.capability))) return null;
+  if (permission?.capability === "worktree.recovery" && state.loading) return null;
   const runs = state.runs.filter((row) => row.id === runId);
   const tasks = state.tasks.filter((row) => row.id === state.selectedTaskId);
   const run = runs[0];
   const task = tasks[0];
   if (runs.length !== 1 || !run || run.state !== "archived" || tasks.length !== 1 || task?.runId !== runId) return null;
-  return JSON.stringify([generation, user.securityEpoch, runId, run.createdAtMs, run.projectId, run.baseRef,
+  // The checkout tools share one review slot. Several Core commands
+  // additionally bind their tickets to the exact owner subscription.
+  const checkout = permission?.capability === "worktree.recovery"
+    ? [state.subscriptionId, state.capabilities.filter((name) =>
+      name.startsWith("worktree.") && name !== "worktree.copyReconciliation").sort()]
+    : null;
+  return JSON.stringify([generation, user.securityEpoch, runId, run.createdAtMs, run.projectId, run.baseRef, checkout,
     run.policyVersion, task.id, task.createdAtMs, task.revision]);
 }
 

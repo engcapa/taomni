@@ -121,6 +121,15 @@ steps:
     selector: '[data-testid="fleet-checkout-notice"]'
     contains: No removal was confirmed
 - assert_not_visible: '[data-testid="fleet-checkout-modal"]'
+- click: '[data-testid="fleet-tab-usage"]'
+- assert_not_visible: '[data-testid="fleet-checkout-open"]'
+- click: '[data-testid="fleet-tab-feed"]'
+- click: '[data-testid="fleet-checkout-open"]'
+- assert_focus_on: '[data-testid="fleet-checkout-cancel"]'
+- assert_disabled: '[data-testid="fleet-checkout-inspect"]'
+- assert_not_visible: '[data-testid="fleet-checkout-evidence"]'
+- click: '[data-testid="fleet-checkout-cancel"]'
+- assert_not_visible: '[data-testid="fleet-checkout-modal"]'
 - assert_no_runtime_errors: null
 verification:
   review: reviewed
@@ -293,6 +302,10 @@ verification:
     - 59
     - 61
     - 62
+    - 65
+    - 67
+    - 68
+    - 72
     checkpoints:
     - step: 55
       expectation: Review opens in the original archived run.
@@ -306,7 +319,17 @@ verification:
       expectation: The outcome explicitly preserves uncertainty.
     - step: 64
       expectation: Dismiss the selection and clear private paths.
-    - step: 65
+    - step: 66
+      expectation: The archive-only action disappears outside the feed.
+    - step: 69
+      expectation: A fresh inventory puts focus on cancel.
+    - step: 70
+      expectation: No worktree is preselected on return.
+    - step: 71
+      expectation: Prior private evidence is not restored.
+    - step: 73
+      expectation: Cancel closes the fresh inventory.
+    - step: 74
       expectation: No errors while switching, cancelling or closing the decisions.
     results:
     - 55
@@ -315,13 +338,23 @@ verification:
     - 60
     - 63
     - 64
-    - 65
+    - 66
+    - 69
+    - 70
+    - 71
+    - 73
+    - 74
   visual:
   - check: Evidence fits the main window and the safety action has focus
     method: manual
     reason: Check long paths, keyboard and IME, Escape, both languages and themes, font endpoints, expiry and Vault transition
       while viewing the record.
   native:
+  - check: Record a missing checkout only with a current review
+    method: external
+    reason: Use an isolated archive. Withdraw and restore the relevant capability, original subscription, Vault or window
+      during review. Confirm the earlier selection is gone and cannot trigger any operation. After a submitted request,
+      verify actual state independently before a new decision. Check the original quarantine and published reference.
   - check: Recover a positive original receipt after a real Git removal and interrupted SQL receipt
     method: external
     reason: Run the isolated Git gate on the exact source. Reopen the profile, retain a replacement directory and unrelated offline

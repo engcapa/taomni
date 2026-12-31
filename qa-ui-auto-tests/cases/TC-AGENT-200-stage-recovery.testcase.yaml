@@ -757,6 +757,11 @@ verification:
       narrow surfaces and both font-size endpoints. Verify only plain text, tab order, Space, Escape, IME composition, independent
       checkboxes, cancel focus and focus return. Confirm OS key delivery and native window controls separately.
   native:
+  - check: Save a separate stage copy only with a current review
+    method: external
+    reason: Use an isolated archive. Withdraw and restore the relevant capability, original subscription, Vault or window
+      during review. Confirm the earlier selection is gone and cannot trigger any operation. After a submitted request,
+      verify actual state independently before a new decision. Check the original quarantine and published reference.
   - check: Check the original sealed index before and after a private stage recovery. A changed table or end marker must withdraw approval even if the tree has not changed.
     method: external
     reason: The renderer cannot prove the original Git files, offsets, repository identity, cancellation or absence of writes.

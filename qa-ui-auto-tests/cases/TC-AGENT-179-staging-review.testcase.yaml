@@ -705,6 +705,11 @@ verification:
       Exercise Tab, Space, Escape, native focus return, IME and keyboard selection. Verify macOS menu shortcuts and window
       controls separately.
   native:
+  - check: Compare the staged entries only with a current review
+    method: external
+    reason: Use an isolated archive. Withdraw and restore the relevant capability, original subscription, Vault or window
+      during review. Confirm the earlier selection is gone and cannot trigger any operation. After a submitted request,
+      verify actual state independently before a new decision. Check the original quarantine and published reference.
   - check: Read an original DIRC v2 stage with a final EOIE and a matching entry offset table. Preserve every original byte and refuse incomplete block coverage.
     method: external
     reason: The renderer cannot prove the original Git files, offsets, repository identity, cancellation or absence of writes.

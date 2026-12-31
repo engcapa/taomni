@@ -11,6 +11,7 @@ export interface CheckoutReviewProps extends ArchiveTarget {
   epoch: number;
   subscription: string;
   disabled: boolean;
+  owned: () => boolean;
   begin: () => (() => void) | undefined;
 }
 
@@ -30,7 +31,7 @@ export function useCheckoutReview<
   M extends { review: string | null },
   R extends { recordedAtMs: number },
   P extends { reason: string },
->({ epoch, subscription, disabled, begin, ...target }: CheckoutReviewProps, api: Actions<I, M, R, P>) {
+>({ epoch, subscription, disabled, begin, owned, ...target }: CheckoutReviewProps, api: Actions<I, M, R, P>) {
   const [page, setPage] = useState<Inventory>();
   const [selected, setSelected] = useState("");
   const [busy, setBusy] = useState<Step>();
@@ -57,7 +58,7 @@ export function useCheckoutReview<
   function current(request: number) {
     const state = fleet.getState();
     const auth = vault.getState();
-    return request === version.current && state.connected && !state.loading && state.windowLabel === "main"
+    return owned() && request === version.current && state.connected && !state.loading && state.windowLabel === "main"
       && state.subscriptionId === subscription && state.generation === target.generation
       && state.capabilities.includes("worktree.recovery") && state.capabilities.includes(api.capability)
       && ((api.capability !== "worktree.unregistered" && api.capability !== "worktree.retainedTree")

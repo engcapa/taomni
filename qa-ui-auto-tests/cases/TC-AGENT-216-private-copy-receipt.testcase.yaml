@@ -731,7 +731,9 @@ verification:
     method: external
     reason: Use disposable com.taomni.app.qa profiles. Stop before flush, after sync but before its proof, after proof and
       after final commit. Refuse incomplete identity, a matching substitute, aliases, extra members, changed stages, wrong
-      owner, stale reviews and lock. Check audit and backup redaction and Windows refusal. Require matching source SHA, build,
+      owner, stale reviews and lock. Withdraw and restore only the receipt capability in one turn during inspection and
+      again before registration. Keep the original location and warning available, dismiss the original side, hide the text
+      and do not register or repeat Save. Check audit and backup redaction and Windows refusal. Require matching source SHA, build,
       case digest, runner and redacted outcomes. Never use a real personal file.
 ui_standard:
 - UI-A11Y-01
