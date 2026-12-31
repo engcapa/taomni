@@ -30,7 +30,7 @@ fn r1641_fixed_sets_reject_duplicate_and_partial_roles_without_claiming_mixed_or
 {
     let (_temp, profile) = root();
     let (mut journal, _, safety) = backup_set(&profile);
-    let observe = |j| Stage::capture(&profile, j, None);
+    let observe = |j: &RestoreJournal| Stage::capture(&profile, j, None);
     assert!(observe(&journal).unwrap().is_some());
     journal.committed = false;
     assert!(observe(&journal).unwrap().is_none());
