@@ -28,8 +28,15 @@ pub(super) use owner::save_gemini;
 pub(super) const TTL_MS: i64 = 120_000;
 
 #[derive(Deserialize)]
+#[serde(untagged)]
+pub(crate) enum Decision {
+    Dispatch(DispatchDecision),
+    Plan(dialog::question::Decision),
+}
+
+#[derive(Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub(crate) struct Decision {
+pub(crate) struct DispatchDecision {
     generation: String,
     dispatch_id: String,
     answer: Option<Answer>,
@@ -71,6 +78,9 @@ pub(super) struct Challenge {
     pub state: Arc<Bound>,
     pub access: Access,
     pub stamp: super::limits::Stamp,
+    // This pin only gates an additional plan. A new account choice must
+    // not take ownership of, or prevent settlement of, a dispatched turn.
+    dialog_choice: Option<String>,
     pub stream_bytes: std::sync::atomic::AtomicU64,
     pub operation: String,
     pub review: String,
@@ -147,12 +157,13 @@ pub(super) fn request(
     let operation = uuid::Uuid::new_v4().to_string();
     let now = now_ms();
     let expires = now.checked_add(TTL_MS).ok_or_else(denied)?;
-    let (access, default_route, stamp) = {
+    let (access, default_route, stamp, dialog_choice) = {
         let store = owner.store_guard()?;
         check_count(&store, &state)?;
         let access = state.access(&store)?;
         let stamp = access.limits.review(&store, &owner, now)?;
-        (access, Choice::saved(&store)?, stamp)
+        let choice = dialog::initial_choice(&store, &state, &access);
+        (access, Choice::saved(&store)?, stamp, choice)
     };
     if !super::gemini::matches_request(&state.manifest, &request, access.gemini_input.as_ref()) {
         return Err(denied());
@@ -193,6 +204,7 @@ pub(super) fn request(
         state,
         access,
         stamp,
+        dialog_choice,
         stream_bytes: std::sync::atomic::AtomicU64::new(0),
         operation,
         review,
@@ -266,6 +278,10 @@ pub(crate) fn execute(
     epoch: u64,
     decision: Decision,
 ) -> Result<Value> {
+    let decision = match decision {
+        Decision::Dispatch(d) => d,
+        Decision::Plan(d) => return d.execute(owner, window, epoch),
+    };
     let dispatch = decision.dispatch_id;
     if window != "main"
         || !owner.is_primary_writer()
@@ -390,6 +406,7 @@ pub(crate) fn execute(
             .gemini_input
             .as_ref()
             .and_then(|input| input.context.as_ref())
+            .filter(|binding| binding.paired)
         {
             view["contextReview"] = json!(binding.review);
         }

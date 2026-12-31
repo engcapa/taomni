@@ -2,6 +2,9 @@
 //! synthetic signed account data and responses. Do not start an actor.
 use super::*;
 
+#[path = "question_only_tests.rs"]
+pub(in crate::orchestration::model_gateway::tests) mod question_only_tests;
+
 const QUESTION: &str = "Explain the final public point in one sentence.";
 const NEW_SESSION: &str = "280baf7a-b321-46ff-88cc-fab678789bbb";
 

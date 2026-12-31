@@ -30,6 +30,7 @@ pub(super) struct Report {
 pub(super) struct Reply {
     state: Arc<Bound>,
     access: Access,
+    choice: Option<String>,
     operation: String,
     request: String,
     review: String,
@@ -65,6 +66,19 @@ impl Reply {
             return Err(denied());
         }
         Ok(idle)
+    }
+
+    fn origin(&self) -> super::dialog::Origin<'_> {
+        super::dialog::Origin {
+            bound: &self.state,
+            access: &self.access,
+            review: &self.review,
+            answer: &self.text,
+            operation: &self.operation,
+            request: &self.request,
+            choice: self.choice.as_deref(),
+            expires: self.expires,
+        }
     }
 
     fn revision(&self) -> Result<String> {
@@ -125,6 +139,7 @@ pub(in crate::orchestration::model_gateway) fn save_gemini(
     let reply = Arc::new(Reply {
         state: state.clone(),
         access: challenge.access.clone(),
+        choice: challenge.dialog_choice.clone(),
         operation: challenge.operation.clone(),
         request: challenge.review.clone(),
         review: review.clone(),
@@ -204,13 +219,7 @@ pub(super) fn read(
         "provider":"google-gemini","model":reply.state.manifest.model,
         "accountAlias":reply.access.account,"text":reply.text.as_str(),"expiresAtMs":reply.expires
     });
-    if let Some(offer) = super::dialog::offer(
-        &store,
-        &reply.state,
-        &reply.access,
-        &reply.review,
-        reply.text.as_str(),
-    )? {
+    if let Some(offer) = super::dialog::offer(&store, &reply.origin())? {
         result["dialog"] = offer;
     }
     Ok(Some(result))
@@ -243,16 +252,7 @@ pub(super) fn finish(
         }
         let now = now_ms();
         let draft = if let Some(next) = &report.next {
-            let (context, draft) = super::dialog::prepare(
-                s,
-                &reply.state,
-                &reply.access,
-                &reply.review,
-                &reply.operation,
-                reply.text.as_str(),
-                reply.expires,
-                next,
-            )?;
+            let (context, draft) = super::dialog::prepare(s, &reply.origin(), next)?;
             retained = Some(context);
             Some(draft)
         } else {

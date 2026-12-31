@@ -483,6 +483,8 @@ impl OrchestrationStore {
                             "delegate.closedBranch".to_owned(),
                             #[cfg(target_os = "linux")]
                             "model.geminiDialog".to_owned(),
+                            #[cfg(target_os = "linux")]
+                            "model.geminiQuestionOnly".to_owned(),
                             "billing.deliveryPickup".to_owned(),
                             "usage.dispatchAttribution".to_owned(),
                             #[cfg(any(all(windows, target_arch = "x86_64"), target_os = "macos"))]

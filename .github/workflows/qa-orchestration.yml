@@ -492,15 +492,7 @@ jobs:
           grep -F 'orchestration_native_reviewed_model_denial ... ok' ../evidence/model-denial.log
           timeout 5m cargo test --locked --lib orchestration_native_reviewed_responses_denial -- --ignored --test-threads=1 2>&1 | tee ../evidence/responses-denial.log
           grep -F 'orchestration_native_reviewed_responses_denial ... ok' ../evidence/responses-denial.log
-          timeout 5m cargo test --locked --lib orchestration_native_reviewed_gemini_denial -- --ignored --test-threads=1 2>&1 | tee ../evidence/gemini-denial.log
-          grep -F 'orchestration_native_reviewed_gemini_denial ... ok' ../evidence/gemini-denial.log
-          grep -F 'test result: ok. 1 passed; 0 failed; 0 ignored' ../evidence/gemini-denial.log
-          timeout 5m cargo test --locked --lib orchestration_native_reviewed_gemini_stream_denial -- --ignored --test-threads=1 2>&1 | tee ../evidence/gemini-stream-denial.log
-          grep -F 'orchestration_native_reviewed_gemini_stream_denial ... ok' ../evidence/gemini-stream-denial.log
-          grep -F 'test result: ok. 1 passed; 0 failed; 0 ignored' ../evidence/gemini-stream-denial.log
-          timeout 5m cargo test --locked --lib orchestration_native_reviewed_gemini_context_denial -- --ignored --test-threads=1 2>&1 | tee ../evidence/gemini-context-denial.log
-          grep -F 'orchestration_native_reviewed_gemini_context_denial ... ok' ../evidence/gemini-context-denial.log
-          grep -F 'test result: ok. 1 passed; 0 failed; 0 ignored' ../evidence/gemini-context-denial.log
+          bash ../.github/scripts/qa-orchestration-gemini.sh
           grep -E 'test result: ok\. 1 passed; 0 failed; 0 ignored' ../evidence/model-denial.log
           grep -E 'test result: ok\. 1 passed; 0 failed; 0 ignored' ../evidence/responses-denial.log
           timeout 5m cargo test --locked --lib orchestration_native_reviewed_responses_json_denial -- --ignored --test-threads=1 2>&1 | tee ../evidence/responses-json-denial.log

@@ -11,14 +11,16 @@ use super::{
     now_ms,
 };
 use crate::orchestration::{
-    billing_admission::Login, contract::CreateRunParams, provider_accounts, run_budget,
-    store::OrchestrationStore,
+    contract::CreateRunParams, provider_accounts, run_budget, store::OrchestrationStore,
 };
 use rusqlite::params;
 use serde_json::Value;
 use std::{sync::Arc, time::Duration};
 use tokio_util::sync::CancellationToken;
 use zeroize::{Zeroize, Zeroizing};
+
+#[path = "question.rs"]
+pub(in crate::orchestration::model_gateway::review) mod question;
 
 const POLICY: &str = "model.gemini.context.v1";
 const ACCOUNT: &str = "google-gemini";
@@ -40,16 +42,27 @@ pub(super) fn present<'de, D: serde::Deserializer<'de>>(
     Next::deserialize(d).map(Some)
 }
 
+enum Payload {
+    Pair {
+        previous: Zeroizing<String>,
+        response: Zeroizing<String>,
+    },
+    Question(question::Withdrawal),
+}
+
 pub(in crate::orchestration) struct Context {
     task: String,
     run: String,
     source_task: String,
     source_operation: String,
+    source_request: String,
+    source_dispatch: String,
+    source_prompt_hash: String,
+    account: String,
     operation: String,
     binding: String,
     question_hash: String,
-    previous: Zeroizing<String>,
-    response: Zeroizing<String>,
+    payload: Payload,
     limit: String,
     login: String,
     manifest: Manifest,
@@ -59,24 +72,34 @@ pub(in crate::orchestration) struct Context {
     timer: tokio::runtime::Handle,
 }
 
-fn login_stamp(login: &Login) -> Result<String> {
-    Ok(digest(&serde_json::to_vec(login).map_err(|_| denied())?))
-}
-
 fn selected(
     s: &OrchestrationStore,
-    owner: &OrchestrationService,
+    profile: &std::path::Path,
     dispatch: &str,
+    now: i64,
 ) -> Result<String> {
-    let path = owner.data_dir().ok_or_else(denied)?;
-    let now = now_ms();
-    let current = provider_accounts::login_for(s, path, ACCOUNT, None, now)?.ok_or_else(denied)?;
-    let assigned =
-        provider_accounts::login_for(s, path, ACCOUNT, Some(dispatch), now)?.ok_or_else(denied)?;
+    let current =
+        provider_accounts::login_for(s, profile, ACCOUNT, None, now)?.ok_or_else(denied)?;
+    let assigned = provider_accounts::login_for(s, profile, ACCOUNT, Some(dispatch), now)?
+        .ok_or_else(denied)?;
     if current != assigned || !super::super::reserved_slot(current.slot.as_deref()) {
         return Err(denied());
     }
-    login_stamp(&assigned)
+    provider_accounts::reviewed_choice(s, &assigned)
+}
+
+pub(super) fn initial_choice(
+    s: &OrchestrationStore,
+    state: &Bound,
+    access: &Access,
+) -> Option<String> {
+    if !state.manifest.dialog() || access.gemini_input.as_ref()?.context.is_some() {
+        return None;
+    }
+    let owner = state.owner().ok()?;
+    // Losing the current selection removes the extra offer. It never
+    // changes the account that already owns the first response.
+    selected(s, owner.data_dir()?, &state.dispatch, now_ms()).ok()
 }
 
 fn key(task: &str) -> String {
@@ -100,34 +123,44 @@ impl Context {
         if self.expires <= now || self.stop.is_cancelled() {
             return Err(denied());
         }
-        let next:String=s.conn.query_row(
-            "SELECT r.objective FROM tasks t JOIN runs r ON t.run_id=r.id
+        let policy = match &self.payload {
+            Payload::Pair { .. } => POLICY,
+            Payload::Question(proof) => {
+                proof.validate(self, s)?;
+                question::POLICY
+            }
+        };
+        let (next,original):(String,String)=s.conn.query_row(
+            "SELECT r.objective,r0.objective FROM tasks t JOIN runs r ON t.run_id=r.id
+             JOIN tasks t0 ON t0.id=?8 JOIN runs r0 ON r0.id=t0.run_id
              JOIN settings k ON k.key=?3 AND json_extract(k.value_json,'$.review')=?4
                AND k.value_json=?12
              JOIN audit_log a ON a.operation_id=?5 AND a.result=k.value_json AND a.created_at=k.updated_at
              JOIN budget_reservations p ON p.scope_key='run:'||r.id AND p.state='policy'
-             WHERE t.id=?1 AND r.id=?2 AND r.coordinator_principal='desktop-human'
+             WHERE t.id=?1 AND r.id=?2 AND r.state='active' AND r0.state IN ('active','settled')
+               AND r.coordinator_principal='desktop-human'
                AND r.lead_agent=t.agent_id AND t.agent_id='ACP · Gemini' AND t.parent_task_id IS NULL
                AND t.role='worker' AND t.requested_scope_json='[\"worktree:read\",\"model.request\"]'
                AND json_extract(t.spec_json,'$.geminiContext')=?4 AND json_extract(t.spec_json,'$.objective')=r.objective
-               AND json_extract(t.spec_json,'$.turnMode')='strict' AND json_extract(t.spec_json,'$.estimatedTurnNano')=?6
+               AND json_extract(t.spec_json,'$.turnMode')='strict' AND json_type(t.spec_json,'$.strictBudget')='true' AND json_extract(t.spec_json,'$.estimatedTurnNano')=?6
                AND p.limit_nano=?6 AND p.dispatch_id='__policy__' AND p.turn_id='__policy__'
                AND a.policy=?7 AND a.decision='confirmed' AND a.actor='desktop:main'
                AND (SELECT count(*) FROM audit_log WHERE operation_id=?5)=1
                AND EXISTS (SELECT 1 FROM effects e JOIN gemini_response_usage m ON m.operation_id=e.operation_id
                  JOIN dispatches d ON d.id=e.dispatch_id AND d.task_id=e.task_id
-                 JOIN tasks t0 ON t0.id=d.task_id JOIN runs r0 ON r0.id=t0.run_id
-                 WHERE e.task_id=?8 AND e.operation_id=?9 AND e.state='confirmed' AND e.kind='model.request'
+                 WHERE e.task_id=t0.id AND e.run_id=r0.id AND d.id=?13 AND e.request_id=?11
+                   AND e.operation_id=?9 AND e.state='confirmed' AND e.kind='model.request'
                    AND d.outcome='succeeded' AND d.state IN ('stopping','settled') AND d.epoch=1
                    AND m.dispatch_id=d.id AND m.profile_generation=?10 AND r0.project_id=r.project_id
                    AND r0.base_ref=r.base_ref AND r0.pinned_base_commit IS r.pinned_base_commit
-                   AND r0.pinned_repo_root IS r.pinned_repo_root AND r0.objective=?11)
+                   AND r0.pinned_repo_root IS r.pinned_repo_root)
                AND NOT EXISTS(SELECT 1 FROM tasks other WHERE other.run_id=r.id AND other.id!=t.id)",
-            params![self.task,self.run,key(&self.task),self.binding,self.operation,self.limit,POLICY,
-                self.source_task,self.source_operation,s.generation(),self.previous.as_str(),
-                json!({"review":self.binding,"operation":self.operation,"expires":self.expires}).to_string()],|r|r.get(0)
+            params![self.task,self.run,key(&self.task),self.binding,self.operation,self.limit,policy,
+                self.source_task,self.source_operation,s.generation(),self.source_request,
+                json!({"review":self.binding,"operation":self.operation,"expires":self.expires}).to_string(),self.source_dispatch],|r|Ok((r.get(0)?,r.get(1)?))
         ).map_err(|_|denied())?;
         if digest(next.as_bytes()) != self.question_hash
+            || digest(original.as_bytes()) != self.source_prompt_hash
             || !s.approved_model_plan(&self.source_task)?
         {
             return Err(denied());
@@ -145,9 +178,14 @@ impl Context {
         {
             return Err(denied());
         }
+        let Payload::Pair { previous, response } = &self.payload else {
+            // A separately authorized replacement must stay canonical.
+            // It cannot inherit the preceding plaintext, even on retry.
+            return Ok(());
+        };
         body["contents"] = json!([
-            {"role":"user","parts":[{"text":self.previous.as_str()}]},
-            {"role":"model","parts":[{"text":self.response.as_str()}]},
+            {"role":"user","parts":[{"text":previous.as_str()}]},
+            {"role":"model","parts":[{"text":response.as_str()}]},
             {"role":"user","parts":[{"text":text}]}
         ]);
         if !safe_fields(&body) {
@@ -192,9 +230,7 @@ pub(in crate::orchestration) fn check_plan(
         let path = std::path::Path::new(s.conn.path().ok_or_else(denied)?)
             .parent()
             .ok_or_else(denied)?;
-        let login =
-            provider_accounts::login_for(s, path, ACCOUNT, None, now)?.ok_or_else(denied)?;
-        if !eligible || login_stamp(&login)? != saved.login {
+        if !eligible || selected(s, path, &saved.source_dispatch, now)? != saved.login {
             return Err(denied());
         }
     }
@@ -205,6 +241,7 @@ pub(in crate::orchestration) fn check_plan(
 pub(in crate::orchestration::model_gateway) struct Binding {
     pub(in crate::orchestration::model_gateway) review: String,
     pub(in crate::orchestration::model_gateway) expires: i64,
+    pub(in crate::orchestration::model_gateway) paired: bool,
 }
 
 pub(in crate::orchestration::model_gateway) fn binding(
@@ -214,16 +251,21 @@ pub(in crate::orchestration::model_gateway) fn binding(
     let Some(pair) = context(s, &bound.task, now_ms())? else {
         return Ok(None);
     };
+    let owner = bound.owner()?;
+    let profile = owner.data_dir().ok_or_else(denied)?;
+    let now = now_ms();
     if pair.manifest != bound.manifest
         || pair.epoch != bound.epoch
         || pair.run != bound.run
-        || selected(s, bound.owner()?.as_ref(), &bound.dispatch)? != pair.login
+        || selected(s, profile, &bound.dispatch, now)? != pair.login
+        || selected(s, profile, &pair.source_dispatch, now)? != pair.login
     {
         return Err(denied());
     }
     Ok(Some(Binding {
         review: pair.binding.clone(),
         expires: pair.expires,
+        paired: matches!(&pair.payload, Payload::Pair { .. }),
     }))
 }
 
@@ -240,6 +282,7 @@ pub(super) fn attach(bound: &Bound, access: &Access, request: &mut Projection) -
     let saved = context(&store, &bound.task, now_ms())?.ok_or_else(denied)?;
     if saved.binding != proof.review
         || saved.expires != proof.expires
+        || matches!(&saved.payload, Payload::Pair { .. }) != proof.paired
         || saved.manifest != bound.manifest
         || !bound.manifest.dialog()
         || saved.run != bound.run
@@ -260,13 +303,26 @@ struct Source {
     review: String,
 }
 
-fn source(
-    s: &OrchestrationStore,
-    b: &Bound,
-    access: &Access,
-    review: &str,
-    answer: &str,
-) -> Result<Source> {
+pub(super) struct Origin<'a> {
+    pub bound: &'a Bound,
+    pub access: &'a Access,
+    pub review: &'a str,
+    pub operation: &'a str,
+    pub request: &'a str,
+    pub answer: &'a str,
+    pub choice: Option<&'a str>,
+    pub expires: i64,
+}
+
+fn source(s: &OrchestrationStore, original: &Origin<'_>) -> Result<Source> {
+    let Origin {
+        bound: b,
+        access,
+        review,
+        answer,
+        choice,
+        ..
+    } = *original;
     if !b.manifest.dialog()
         || access
             .gemini_input
@@ -294,7 +350,15 @@ fn source(
         .filter(|c| c.requests == 1)
         .ok_or_else(denied)?;
     let limit = ceiling.total_nano_usd.clone();
-    let login = selected(s, b.owner()?.as_ref(), &b.dispatch)?;
+    let login = selected(
+        s,
+        b.owner()?.data_dir().ok_or_else(denied)?,
+        &b.dispatch,
+        now_ms(),
+    )?;
+    if choice != Some(login.as_str()) {
+        return Err(denied());
+    }
     let proof = digest(
         json!([
             POLICY,
@@ -322,16 +386,10 @@ fn source(
     })
 }
 
-pub(super) fn offer(
-    s: &OrchestrationStore,
-    b: &Bound,
-    access: &Access,
-    review: &str,
-    answer: &str,
-) -> Result<Option<Value>> {
+pub(super) fn offer(s: &OrchestrationStore, origin: &Origin<'_>) -> Result<Option<Value>> {
     // A rotated login can prevent a new plan without removing the ordinary
     // right to record the result from the original dispatch.
-    let Ok(original) = source(s, b, access, review, answer) else {
+    let Ok(original) = source(s, origin) else {
         return Ok(None);
     };
     Ok(Some(
@@ -341,14 +399,18 @@ pub(super) fn offer(
 
 pub(super) fn prepare(
     s: &mut OrchestrationStore,
-    b: &Bound,
-    access: &Access,
-    review: &str,
-    operation: &str,
-    answer: &str,
-    expires: i64,
+    origin: &Origin<'_>,
     next: &Next,
 ) -> Result<(Arc<Context>, Value)> {
+    let Origin {
+        bound: b,
+        access,
+        operation,
+        request,
+        answer,
+        expires,
+        ..
+    } = *origin;
     if s.conn.is_autocommit()
         || !next.approve_limit
         || !next.share_pair
@@ -360,7 +422,7 @@ pub(super) fn prepare(
     {
         return Err(denied());
     }
-    let parent = source(s, b, access, review, answer)?;
+    let parent = source(s, origin)?;
     if next.limit_nano != parent.limit || next.review != parent.review {
         return Err(denied());
     }
@@ -376,24 +438,13 @@ pub(super) fn prepare(
     if s.gemini_contexts.len() >= 16 || expires <= now {
         return Err(denied());
     }
-    let input = CreateRunParams {
-        project_id: parent.project,
-        base_ref: parent.base,
-        objective: next.question.clone(),
-        lead_agent: "ACP · Gemini".into(),
-        policy_ref: None,
-    };
-    let (run, task, _) =
-        s.create_scoped_plan("desktop-human", &input, &["model.request".to_owned()], now)?;
-    s.narrow_plan_scope(&run, &["worktree:read".into(), "model.request".into()])?;
-    let limit = parent.limit.parse::<u128>().map_err(|_| denied())?;
-    let scope = format!("run:{run}");
-    s.set_budget_policy(&scope, limit, None, now)?;
-    run_budget::configure(
+    let (run, task) = question::draft(
         s,
-        &scope,
-        limit,
-        &json!({"turnMode":"strict","turnNano":parent.limit}),
+        parent.project,
+        parent.base,
+        &next.question,
+        &parent.limit,
+        now,
     )?;
     let id = uuid::Uuid::new_v4().to_string();
     let binding = digest(
@@ -413,42 +464,23 @@ pub(super) fn prepare(
         .to_string()
         .as_bytes(),
     );
-    let entry = json!({"review":binding,"operation":id,"expires":expires});
-    let audit = entry.to_string();
-    if s.conn
-        .execute(
-            "UPDATE tasks SET spec_json=json_set(spec_json,'$.geminiContext',?2)
-          WHERE id=?1 AND json_extract(spec_json,'$.planOnly')=1 AND active_dispatch_id IS NULL",
-            params![task, binding],
-        )
-        .map_err(|_| denied())?
-        != 1
-    {
-        return Err(denied());
-    }
-    s.conn
-        .execute(
-            "INSERT INTO settings(key,value_json,updated_at) VALUES(?1,?2,?3)",
-            params![key(&task), audit, now],
-        )
-        .map_err(|_| denied())?;
-    s.conn
-        .execute(
-            "INSERT INTO audit_log(operation_id,actor,policy,decision,result,created_at)
-        VALUES(?1,'desktop:main',?2,'confirmed',?3,?4)",
-            params![id, POLICY, audit, now],
-        )
-        .map_err(|_| denied())?;
+    question::record(s, &task, &id, &binding, expires, POLICY, now)?;
     let pair = Arc::new(Context {
         task: task.clone(),
         run: run.clone(),
         source_task: b.task.clone(),
         source_operation: operation.into(),
+        source_request: request.into(),
+        source_dispatch: b.dispatch.clone(),
+        account: access.account.clone(),
+        source_prompt_hash: digest(parent.objective.as_bytes()),
         operation: id,
         binding: binding.clone(),
         question_hash: digest(next.question.as_bytes()),
-        previous: Zeroizing::new(parent.objective),
-        response: Zeroizing::new(answer.into()),
+        payload: Payload::Pair {
+            previous: Zeroizing::new(parent.objective),
+            response: Zeroizing::new(answer.into()),
+        },
         limit: parent.limit.clone(),
         login: parent.login,
         manifest: b.manifest.clone(),

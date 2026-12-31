@@ -18759,6 +18759,58 @@ controls:
   selector: '[data-testid="fleet-request-model"]'
   kind: interactive
   optional: true
+- id: fleet-gemini-pending
+  selector: '[data-testid="fleet-gemini-pending"]'
+  kind: display
+  optional: true
+- id: fleet-gemini-pending-read
+  selector: '[data-testid="fleet-gemini-pending-read"]'
+  kind: interactive
+  optional: true
+- id: fleet-gemini-pending-close
+  selector: '[data-testid="fleet-gemini-pending-close"]'
+  kind: interactive
+  optional: true
+- id: fleet-gemini-pending-notice
+  selector: '[data-testid="fleet-gemini-pending-notice"]'
+  kind: display
+  optional: true
+- id: fleet-gemini-pending-ordinary
+  selector: '[data-testid="fleet-gemini-pending-ordinary"]'
+  kind: display
+  optional: true
+- id: fleet-gemini-pending-details
+  selector: '[data-testid="fleet-gemini-pending-details"]'
+  kind: display
+  optional: true
+- id: fleet-gemini-pending-question
+  selector: '[data-testid="fleet-gemini-pending-question"]'
+  kind: display
+  optional: true
+- id: fleet-gemini-pending-alone
+  selector: '[data-testid="fleet-gemini-pending-alone"]'
+  kind: display
+  optional: true
+- id: fleet-gemini-pending-pair
+  selector: '[data-testid="fleet-gemini-pending-pair"]'
+  kind: display
+  optional: true
+- id: fleet-gemini-pending-discard
+  selector: '[data-testid="fleet-gemini-pending-discard"]'
+  kind: interactive
+  optional: true
+- id: fleet-gemini-pending-create
+  selector: '[data-testid="fleet-gemini-pending-create"]'
+  kind: interactive
+  optional: true
+- id: fleet-gemini-pending-fund
+  selector: '[data-testid="fleet-gemini-pending-fund"]'
+  kind: interactive
+  optional: true
+- id: fleet-gemini-pending-replace
+  selector: '[data-testid="fleet-gemini-pending-replace"]'
+  kind: interactive
+  optional: true
 - id: fleet-approve-model
   selector: '[data-testid="fleet-approve-model"]'
   kind: interactive
@@ -25079,6 +25131,7 @@ controls:
   - '[data-testid="fleet-task-item-T-143"]'
   - '[data-testid="fleet-task-item-T-145"]'
   - '[data-testid="fleet-task-item-T-146"]'
+  - '[data-testid="fleet-task-item-task-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"]'
 - id: fleet-diff-line
   selector: '[data-testid^="fleet-diff-line-"]'
   kind: interactive
@@ -25166,6 +25219,8 @@ R217–R220 `TC-AGENT-013`、`TC-AGENT-036` 分别登记私有快照替换、中
 R190–R193 `TC-AGENT-013` 关联实际驻留续租和更换登录的配套 CLI 用例。`TC-AGENT-050`、`TC-AGENT-051`、`TC-AGENT-061` 分别要求独立核对双受众、原审批期限和终端撤权。
 
 R815 的 TC-AGENT-035 R12 要求暂停归档来源的计划后首次读取即显示原限额、已付、预留与未知金额。
+
+R1216–R1220 的 TC-AGENT-274 覆盖主窗口在批准 Gemini 追问前核对分享范围，撤回上轮问答并另建仅含本次问题的计划。逐项确认取消、另建与独立上限，保留原审批和外发复核。浏览器核对原文、切换、撤销确认、二次复读变更、回执不确定、独立问题和普通计划。Linux 原生单独核验登录修订、主窗口权限、事务回滚、到期、锁定、真实配对命令行与隔离拒绝。真实服务和账单需要另行授权。
 
 R1211–R1215 的 TC-AGENT-273 复核已用完的个人限额，保留原付款、排除零余额、逐户确认，覆盖差一纳美元、同时到期、撤销与缺失回执。原始签发和实际持久化仍待托管。
 

@@ -1,4 +1,5 @@
 import { ptyCaptureSample } from "./orchestrationPtyCapture";
+import { geminiPlanPreview } from "./orchestrationGeminiPlan";
 import { accountEvidenceFixture } from "./orchestrationAccountEvidence";
 
 export function accountCommand(args: Record<string, unknown>, generation: string) {
@@ -271,6 +272,7 @@ export function streamFixture(args: Record<string, unknown>, generation: string,
 }) {
   const request = args.request as Record<string, unknown> | undefined;
   const mode = new URLSearchParams(window.location.search).get("fleetFixture");
+  if (mode === "gemini-plan") return geminiPlanPreview(request, generation);
   if (mode === "gemini-review" || mode === "gemini-result") {
     // No account, credentials, approval receipt or network operation in a browser.
     if (request?.generation !== generation || request.dispatchId !== "disp-141" || Object.keys(request).length !== 2) {

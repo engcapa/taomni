@@ -1,0 +1,789 @@
+id: TC-AGENT-274
+title: Review an unapproved Gemini follow-up and withdraw the earlier exchange before dispatch
+description: Use isolated renderer projections to verify independent choices, explicit cancellation, the final identity check
+  and an uncertain receipt. A browser projection never commits a plan or contacts a model.
+modes:
+- browser
+covers:
+- F-WS-6
+fixtures:
+- reset_db
+tags:
+- p0
+- agents
+- regression
+timeout_sec: 240
+steps:
+- open: ${cfg.app.base_url}/?fleetFixture=gemini-plan&projection=paired
+- wait_for: '[data-testid="welcome-panel"]'
+- click: '[data-testid="language-switcher"]'
+- click: '[data-testid="language-option-en"]'
+- click: '[data-testid="ribbon-settings"]'
+- fill:
+    selector: '[data-testid="settings-search-input"]'
+    value: vault
+- wait_for: '[data-testid="vault-init-button"]'
+- click: '[data-testid="vault-init-button"]'
+- wait_for: '[data-testid="vault-setup-dialog"]'
+- vault_first_run: qa-agent-274
+- wait_for: '[data-testid="vault-lock-button"]'
+- click: '[data-testid="nav-mode-home"]'
+- wait_for: '[data-testid="home-open-agents"]'
+- click: '[data-testid="home-open-agents"]'
+- wait_for: '[data-testid="fleet-task-item-task-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"]'
+- click: '[data-testid="fleet-task-item-task-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"]'
+- wait_for: '[data-testid="fleet-plan-approval-card"]'
+- wait_for: '[data-testid="fleet-gemini-pending"]'
+- wait_for: '[data-testid="fleet-gemini-pending-read"]:enabled'
+- click: '[data-testid="fleet-approve-model"]'
+- wait_for: '[data-testid="fleet-plan-approve"]:enabled'
+- press:
+    selector: '[data-testid="fleet-gemini-pending-read"]'
+    key: Enter
+- wait_for: '[data-testid="fleet-gemini-pending-details"]'
+- assert_focus_on: '[data-testid="fleet-gemini-pending-read"]'
+- assert_disabled: '[data-testid="fleet-approve-model"]'
+- assert_disabled: '[data-testid="fleet-plan-approve"]'
+- assert_text:
+    selector: '[data-testid="fleet-gemini-pending-details"]'
+    contains: Account cccccccccccccccc
+- assert_text:
+    selector: '[data-testid="fleet-gemini-pending-details"]'
+    contains: gemini-example
+- assert_text:
+    selector: '[data-testid="fleet-gemini-pending-details"]'
+    contains: one request up to USD 0.02
+- assert_text_equals:
+    selector: '[data-testid="fleet-gemini-pending-question"]'
+    equals: Explain the public <b>release</b> in one sentence.
+- assert_text:
+    selector: '[data-testid="fleet-gemini-pending-pair"]'
+    contains: question (27 bytes) and answer (71 bytes)
+- assert_text:
+    selector: '[data-testid="fleet-gemini-pending-pair"]'
+    contains: check all three boxes
+- assert_disabled: '[data-testid="fleet-gemini-pending-replace"]'
+- assert_no_runtime_errors: null
+- press:
+    selector: '[data-testid="fleet-gemini-pending-discard"]'
+    key: Space
+- wait_for: '[data-testid="fleet-gemini-pending-discard"]:checked'
+- press:
+    selector: '[data-testid="fleet-gemini-pending-discard"]'
+    key: Space
+- wait_for: '[data-testid="fleet-gemini-pending-discard"]:not(:checked)'
+- click: '[data-testid="fleet-gemini-pending-discard"]'
+- wait_for: '[data-testid="fleet-gemini-pending-discard"]:checked'
+- assert_disabled: '[data-testid="fleet-gemini-pending-replace"]'
+- click: '[data-testid="fleet-gemini-pending-create"]'
+- wait_for: '[data-testid="fleet-gemini-pending-create"]:checked'
+- assert_disabled: '[data-testid="fleet-gemini-pending-replace"]'
+- click: '[data-testid="fleet-gemini-pending-fund"]'
+- wait_for: '[data-testid="fleet-gemini-pending-fund"]:checked'
+- wait_for: '[data-testid="fleet-gemini-pending-replace"]:enabled'
+- click: '[data-testid="fleet-gemini-pending-close"]'
+- assert_not_visible: '[data-testid="fleet-gemini-pending-details"]'
+- assert_focus_on: '[data-testid="fleet-gemini-pending-read"]'
+- wait_for: '[data-testid="fleet-approve-model"]:enabled:not(:checked)'
+- assert_disabled: '[data-testid="fleet-plan-approve"]'
+- click: '[data-testid="fleet-gemini-pending-read"]'
+- wait_for: '[data-testid="fleet-gemini-pending-pair"]'
+- wait_for: '[data-testid="fleet-gemini-pending-discard"]:not(:checked)'
+- wait_for: '[data-testid="fleet-gemini-pending-create"]:not(:checked)'
+- wait_for: '[data-testid="fleet-gemini-pending-fund"]:not(:checked)'
+- assert_disabled: '[data-testid="fleet-gemini-pending-replace"]'
+- assert_no_runtime_errors: null
+- click: '[data-testid="fleet-gemini-pending-discard"]'
+- wait_for: '[data-testid="fleet-gemini-pending-discard"]:checked'
+- assert_disabled: '[data-testid="fleet-gemini-pending-replace"]'
+- click: '[data-testid="fleet-gemini-pending-create"]'
+- wait_for: '[data-testid="fleet-gemini-pending-create"]:checked'
+- assert_disabled: '[data-testid="fleet-gemini-pending-replace"]'
+- click: '[data-testid="fleet-gemini-pending-fund"]'
+- wait_for: '[data-testid="fleet-gemini-pending-fund"]:checked'
+- wait_for: '[data-testid="fleet-gemini-pending-replace"]:enabled'
+- click: '[data-testid="fleet-gemini-pending-replace"]'
+- wait_for: '[data-testid="confirm-dialog-confirm"]'
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: Cancel the unapproved task task-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: only the displayed question
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: gemini-example, account cccccccccccccccc
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: a new USD 0.02 limit
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: Both the new plan and the request still need approval.
+- press:
+    selector: '[data-testid="confirm-dialog-confirm"]'
+    key: Escape
+- assert_not_visible: '[data-testid="confirm-dialog-confirm"]'
+- assert_focus_on: '[data-testid="fleet-gemini-pending-replace"]'
+- wait_for: '[data-testid="fleet-gemini-pending-pair"]'
+- assert_not_visible: '[data-testid="fleet-gemini-pending-notice"]'
+- assert_no_runtime_errors: null
+- click: '[data-testid="fleet-gemini-pending-replace"]'
+- wait_for: '[data-testid="confirm-dialog-confirm"]'
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: Cancel the unapproved task task-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+- click: '[data-testid="confirm-dialog-confirm"]'
+- wait_for: '[data-testid="fleet-gemini-pending-notice"]'
+- assert_not_visible: '[data-testid="fleet-gemini-pending-details"]'
+- assert_focus_on: '[data-testid="fleet-gemini-pending-read"]'
+- assert_disabled: '[data-testid="fleet-plan-approve"]'
+- assert_no_runtime_errors: null
+- assert_text:
+    selector: '[data-testid="fleet-gemini-pending-notice"]'
+    contains: could not be confirmed
+- assert_text:
+    selector: '[data-testid="fleet-gemini-pending-notice"]'
+    contains: check both plans
+- assert_not_visible: '[data-testid="fleet-gemini-pending-alone"]'
+- open: ${cfg.app.base_url}/?fleetFixture=gemini-plan&projection=changed
+- wait_for: '[data-testid="home-open-agents"]'
+- click: '[data-testid="home-open-agents"]'
+- wait_for: '[data-testid="fleet-task-item-task-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"]'
+- click: '[data-testid="fleet-task-item-task-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"]'
+- wait_for: '[data-testid="fleet-plan-approval-card"]'
+- wait_for: '[data-testid="fleet-gemini-pending"]'
+- wait_for: '[data-testid="fleet-gemini-pending-read"]:enabled'
+- click: '[data-testid="fleet-gemini-pending-read"]'
+- wait_for: '[data-testid="fleet-gemini-pending-pair"]'
+- click: '[data-testid="fleet-gemini-pending-discard"]'
+- wait_for: '[data-testid="fleet-gemini-pending-discard"]:checked'
+- assert_disabled: '[data-testid="fleet-gemini-pending-replace"]'
+- click: '[data-testid="fleet-gemini-pending-create"]'
+- wait_for: '[data-testid="fleet-gemini-pending-create"]:checked'
+- assert_disabled: '[data-testid="fleet-gemini-pending-replace"]'
+- click: '[data-testid="fleet-gemini-pending-fund"]'
+- wait_for: '[data-testid="fleet-gemini-pending-fund"]:checked'
+- wait_for: '[data-testid="fleet-gemini-pending-replace"]:enabled'
+- click: '[data-testid="fleet-gemini-pending-replace"]'
+- wait_for: '[data-testid="confirm-dialog-confirm"]'
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: Cancel the unapproved task task-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+- click: '[data-testid="confirm-dialog-confirm"]'
+- wait_for: '[data-testid="fleet-gemini-pending-notice"]'
+- assert_not_visible: '[data-testid="fleet-gemini-pending-details"]'
+- assert_focus_on: '[data-testid="fleet-gemini-pending-read"]'
+- assert_disabled: '[data-testid="fleet-plan-approve"]'
+- assert_no_runtime_errors: null
+- assert_text:
+    selector: '[data-testid="fleet-gemini-pending-notice"]'
+    contains: could not be verified
+- open: ${cfg.app.base_url}/?fleetFixture=gemini-plan&projection=wrong
+- wait_for: '[data-testid="home-open-agents"]'
+- click: '[data-testid="home-open-agents"]'
+- wait_for: '[data-testid="fleet-task-item-task-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"]'
+- click: '[data-testid="fleet-task-item-task-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"]'
+- wait_for: '[data-testid="fleet-plan-approval-card"]'
+- wait_for: '[data-testid="fleet-gemini-pending"]'
+- wait_for: '[data-testid="fleet-gemini-pending-read"]:enabled'
+- click: '[data-testid="fleet-gemini-pending-read"]'
+- wait_for: '[data-testid="fleet-gemini-pending-notice"]'
+- assert_text:
+    selector: '[data-testid="fleet-gemini-pending-notice"]'
+    contains: could not be verified
+- assert_not_visible: '[data-testid="fleet-gemini-pending-details"]'
+- assert_not_visible: '[data-testid="fleet-gemini-pending-question"]'
+- assert_focus_on: '[data-testid="fleet-gemini-pending-read"]'
+- assert_no_runtime_errors: null
+- open: ${cfg.app.base_url}/?fleetFixture=gemini-plan&projection=single
+- wait_for: '[data-testid="home-open-agents"]'
+- click: '[data-testid="home-open-agents"]'
+- wait_for: '[data-testid="fleet-task-item-task-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"]'
+- click: '[data-testid="fleet-task-item-task-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"]'
+- wait_for: '[data-testid="fleet-plan-approval-card"]'
+- wait_for: '[data-testid="fleet-gemini-pending"]'
+- wait_for: '[data-testid="fleet-gemini-pending-read"]:enabled'
+- click: '[data-testid="fleet-gemini-pending-read"]'
+- wait_for: '[data-testid="fleet-gemini-pending-alone"]'
+- assert_text:
+    selector: '[data-testid="fleet-gemini-pending-alone"]'
+    contains: task-dddddddddddddddddddddddddddddddd
+- assert_text:
+    selector: '[data-testid="fleet-gemini-pending-alone"]'
+    contains: Only this question is included.
+- assert_text:
+    selector: '[data-testid="fleet-gemini-pending-alone"]'
+    contains: approve the new plan and its request separately
+- assert_text_equals:
+    selector: '[data-testid="fleet-gemini-pending-question"]'
+    equals: Explain the public <b>release</b> in one sentence.
+- assert_not_visible: '[data-testid="fleet-gemini-pending-pair"]'
+- assert_not_visible: '[data-testid="fleet-gemini-pending-replace"]'
+- wait_for: '[data-testid="fleet-approve-model"]:enabled:not(:checked)'
+- assert_disabled: '[data-testid="fleet-plan-approve"]'
+- assert_no_runtime_errors: null
+- open: ${cfg.app.base_url}/?fleetFixture=gemini-plan&projection=ordinary
+- wait_for: '[data-testid="home-open-agents"]'
+- click: '[data-testid="home-open-agents"]'
+- wait_for: '[data-testid="fleet-task-item-task-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"]'
+- click: '[data-testid="fleet-task-item-task-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"]'
+- wait_for: '[data-testid="fleet-plan-approval-card"]'
+- wait_for: '[data-testid="fleet-gemini-pending"]'
+- wait_for: '[data-testid="fleet-gemini-pending-read"]:enabled'
+- click: '[data-testid="fleet-gemini-pending-read"]'
+- wait_for: '[data-testid="fleet-gemini-pending-ordinary"]'
+- assert_text:
+    selector: '[data-testid="fleet-gemini-pending-ordinary"]'
+    contains: no earlier Gemini exchange
+- assert_not_visible: '[data-testid="fleet-gemini-pending-replace"]'
+- assert_not_visible: '[data-testid="fleet-gemini-pending-details"]'
+- click: '[data-testid="fleet-gemini-pending-close"]'
+- assert_not_visible: '[data-testid="fleet-gemini-pending-ordinary"]'
+- assert_focus_on: '[data-testid="fleet-gemini-pending-read"]'
+- assert_no_runtime_errors: null
+ui_standard:
+- UI-A11Y-01
+- UI-A11Y-02
+- UI-BTN-01
+- UI-BTN-03
+- UI-BTN-04
+- UI-BTN-06
+- UI-CHK-01
+- UI-CHK-02
+- UI-CHK-03
+- UI-CHK-05
+- UI-DLG-04
+- UI-DLG-06
+- UI-DLG-07
+- UI-FBK-03
+- UI-FOC-02
+- UI-I18N-01
+- UI-KEY-01
+- UI-PAT-06
+verification:
+  review: reviewed
+  requirements:
+  - id: R1
+    requirement: Inspect only the exact pending plan in the original unlocked main window and withdraw any earlier local plan
+      selection.
+    ui_standard:
+    - UI-PAT-06
+    - UI-I18N-01
+    - UI-BTN-01
+    - UI-BTN-03
+    - UI-BTN-04
+    - UI-A11Y-01
+    - UI-A11Y-02
+    actions:
+    - 1
+    - 3
+    - 4
+    - 5
+    - 6
+    - 8
+    - 10
+    - 12
+    - 14
+    - 16
+    - 20
+    - 22
+    checkpoints:
+    - step: 2
+      expectation: The isolated desktop opened the welcome panel.
+    - step: 7
+      expectation: The isolated Vault can be initialized.
+    - step: 9
+      expectation: The disposable first-run dialog is visible.
+    - step: 11
+      expectation: The Vault is unlocked.
+    - step: 13
+      expectation: The desktop home is available.
+    - step: 15
+      expectation: The unapproved question is listed in Agents.
+    - step: 17
+      expectation: This task requires a plan decision.
+    - step: 18
+      expectation: The exchange review belongs to the selected task.
+    - step: 19
+      expectation: The original window may inspect this unapproved plan.
+    - step: 21
+      expectation: The pre-existing model selection is active.
+    - step: 23
+      expectation: The unapproved plan review has arrived.
+    - step: 24
+      expectation: Keyboard focus is on the read action.
+    - step: 25
+      expectation: The regular plan selection cannot overlap a paired review.
+    - step: 26
+      expectation: Inspecting the question clears the prior selection.
+    - step: 27
+      expectation: The review identifies the exact login by a short alias.
+    - step: 28
+      expectation: The review identifies the intended model.
+    - step: 29
+      expectation: A new plan needs a fresh one-request limit.
+    - step: 30
+      expectation: The new question is rendered verbatim, including angle brackets.
+    - step: 31
+      expectation: Only the sizes of the previous pair are included.
+    - step: 32
+      expectation: The disabled action explains its three prerequisites.
+    - step: 33
+      expectation: No consent is selected by default.
+    - step: 34
+      expectation: No unhandled renderer errors occurred.
+    results:
+    - 2
+    - 7
+    - 9
+    - 11
+    - 13
+    - 15
+    - 17
+    - 18
+    - 19
+    - 21
+    - 23
+    - 24
+    - 25
+    - 26
+    - 27
+    - 28
+    - 29
+    - 30
+    - 31
+    - 32
+    - 33
+    - 34
+  - id: R2
+    requirement: Make each choice individually, then close the review and verify that no selection survives.
+    ui_standard:
+    - UI-CHK-01
+    - UI-CHK-02
+    - UI-CHK-03
+    - UI-CHK-05
+    - UI-FOC-02
+    - UI-A11Y-01
+    actions:
+    - 35
+    - 37
+    - 39
+    - 42
+    - 45
+    - 48
+    - 53
+    checkpoints:
+    - step: 36
+      expectation: The discard choice is checked.
+    - step: 38
+      expectation: The discard choice is not checked.
+    - step: 40
+      expectation: The discard choice is checked.
+    - step: 41
+      expectation: Discarding the previous exchange alone is insufficient.
+    - step: 43
+      expectation: The create choice is checked.
+    - step: 44
+      expectation: A separate limit decision is required for the new plan.
+    - step: 46
+      expectation: The fund choice is checked.
+    - step: 47
+      expectation: All three independent choices are present.
+    - step: 49
+      expectation: The details surface is absent.
+    - step: 50
+      expectation: Keyboard focus is on the read action.
+    - step: 51
+      expectation: The ordinary model decision is available and unchecked.
+    - step: 52
+      expectation: Closing did not carry over the old ordinary plan choice.
+    - step: 54
+      expectation: A fresh paired review is visible.
+    - step: 55
+      expectation: The discard choice is not checked.
+    - step: 56
+      expectation: The create choice is not checked.
+    - step: 57
+      expectation: The fund choice is not checked.
+    - step: 58
+      expectation: The user must choose all three options again.
+    - step: 59
+      expectation: No unhandled renderer errors occurred.
+    results:
+    - 36
+    - 38
+    - 40
+    - 41
+    - 43
+    - 44
+    - 46
+    - 47
+    - 49
+    - 50
+    - 51
+    - 52
+    - 54
+    - 55
+    - 56
+    - 57
+    - 58
+    - 59
+  - id: R3
+    requirement: Cancel the danger dialog with Escape and keep the original task unchanged.
+    ui_standard:
+    - UI-DLG-04
+    - UI-DLG-06
+    - UI-DLG-07
+    - UI-BTN-06
+    - UI-KEY-01
+    - UI-FOC-02
+    - UI-A11Y-02
+    actions:
+    - 60
+    - 63
+    - 66
+    - 69
+    - 76
+    checkpoints:
+    - step: 61
+      expectation: The discard choice is checked.
+    - step: 62
+      expectation: Discarding the previous exchange alone is insufficient.
+    - step: 64
+      expectation: The create choice is checked.
+    - step: 65
+      expectation: A separate limit decision is required for the new plan.
+    - step: 67
+      expectation: The fund choice is checked.
+    - step: 68
+      expectation: All three independent choices are present.
+    - step: 70
+      expectation: A separate confirmation belongs to this window.
+    - step: 71
+      expectation: The dialog identifies the original task and cancellation.
+    - step: 72
+      expectation: The old exchange will not carry over.
+    - step: 73
+      expectation: The exact model and account are shown again.
+    - step: 74
+      expectation: The separate limit is included in this confirmation.
+    - step: 75
+      expectation: The dialog does not authorize dispatch or egress.
+    - step: 77
+      expectation: Escape closed only the top dialog.
+    - step: 78
+      expectation: Keyboard focus is on the replace action.
+    - step: 79
+      expectation: The same review is still active.
+    - step: 80
+      expectation: The notice surface is absent.
+    - step: 81
+      expectation: No unhandled renderer errors occurred.
+    results:
+    - 61
+    - 62
+    - 64
+    - 65
+    - 67
+    - 68
+    - 70
+    - 71
+    - 72
+    - 73
+    - 74
+    - 75
+    - 77
+    - 78
+    - 79
+    - 80
+    - 81
+  - id: R4
+    requirement: Treat a lost writer response as uncertain without offering a false success or an automatic retry.
+    ui_standard:
+    - UI-FBK-03
+    - UI-BTN-04
+    - UI-FOC-02
+    actions:
+    - 82
+    - 85
+    checkpoints:
+    - step: 83
+      expectation: A separate confirmation belongs to this window.
+    - step: 84
+      expectation: The dialog identifies the original task and cancellation.
+    - step: 86
+      expectation: Failure or uncertainty is reported in the original card.
+    - step: 87
+      expectation: The details surface is absent.
+    - step: 88
+      expectation: Keyboard focus is on the read action.
+    - step: 89
+      expectation: An approval is never inferred from a failed replacement.
+    - step: 90
+      expectation: No unhandled renderer errors occurred.
+    - step: 91
+      expectation: A missing native receipt never confirms cancellation.
+    - step: 92
+      expectation: The operator is directed to reconcile the two tasks.
+    - step: 93
+      expectation: The alone surface is absent.
+    results:
+    - 83
+    - 84
+    - 86
+    - 87
+    - 88
+    - 89
+    - 90
+    - 91
+    - 92
+    - 93
+  - id: R5
+    requirement: A changed paired digest prevents the replacement write during the final review.
+    ui_standard:
+    - UI-PAT-06
+    - UI-BTN-04
+    - UI-FBK-03
+    actions:
+    - 94
+    - 96
+    - 98
+    - 102
+    - 104
+    - 107
+    - 110
+    - 113
+    - 116
+    checkpoints:
+    - step: 95
+      expectation: The desktop home is available.
+    - step: 97
+      expectation: The unapproved question is listed in Agents.
+    - step: 99
+      expectation: This task requires a plan decision.
+    - step: 100
+      expectation: The exchange review belongs to the selected task.
+    - step: 101
+      expectation: The original window may inspect this unapproved plan.
+    - step: 103
+      expectation: The initial paired review is valid.
+    - step: 105
+      expectation: The discard choice is checked.
+    - step: 106
+      expectation: Discarding the previous exchange alone is insufficient.
+    - step: 108
+      expectation: The create choice is checked.
+    - step: 109
+      expectation: A separate limit decision is required for the new plan.
+    - step: 111
+      expectation: The fund choice is checked.
+    - step: 112
+      expectation: All three independent choices are present.
+    - step: 114
+      expectation: A separate confirmation belongs to this window.
+    - step: 115
+      expectation: The dialog identifies the original task and cancellation.
+    - step: 117
+      expectation: Failure or uncertainty is reported in the original card.
+    - step: 118
+      expectation: The details surface is absent.
+    - step: 119
+      expectation: Keyboard focus is on the read action.
+    - step: 120
+      expectation: An approval is never inferred from a failed replacement.
+    - step: 121
+      expectation: No unhandled renderer errors occurred.
+    - step: 122
+      expectation: The second projection changed before any write.
+    results:
+    - 95
+    - 97
+    - 99
+    - 100
+    - 101
+    - 103
+    - 105
+    - 106
+    - 108
+    - 109
+    - 111
+    - 112
+    - 114
+    - 115
+    - 117
+    - 118
+    - 119
+    - 120
+    - 121
+    - 122
+  - id: R6
+    requirement: Reject a stale task revision and expose no old question in the review.
+    ui_standard:
+    - UI-FOC-02
+    - UI-FBK-03
+    - UI-BTN-04
+    actions:
+    - 123
+    - 125
+    - 127
+    - 131
+    checkpoints:
+    - step: 124
+      expectation: The desktop home is available.
+    - step: 126
+      expectation: The unapproved question is listed in Agents.
+    - step: 128
+      expectation: This task requires a plan decision.
+    - step: 129
+      expectation: The exchange review belongs to the selected task.
+    - step: 130
+      expectation: The original window may inspect this unapproved plan.
+    - step: 132
+      expectation: The receipt has a different revision.
+    - step: 133
+      expectation: The rejection is explicit.
+    - step: 134
+      expectation: The details surface is absent.
+    - step: 135
+      expectation: The question surface is absent.
+    - step: 136
+      expectation: Keyboard focus is on the read action.
+    - step: 137
+      expectation: No unhandled renderer errors occurred.
+    results:
+    - 124
+    - 126
+    - 128
+    - 129
+    - 130
+    - 132
+    - 133
+    - 134
+    - 135
+    - 136
+    - 137
+  - id: R7
+    requirement: A new question-only plan still needs separate approval and cannot inherit the previous result.
+    ui_standard:
+    - UI-PAT-06
+    - UI-BTN-04
+    - UI-A11Y-02
+    actions:
+    - 138
+    - 140
+    - 142
+    - 146
+    checkpoints:
+    - step: 139
+      expectation: The desktop home is available.
+    - step: 141
+      expectation: The unapproved question is listed in Agents.
+    - step: 143
+      expectation: This task requires a plan decision.
+    - step: 144
+      expectation: The exchange review belongs to the selected task.
+    - step: 145
+      expectation: The original window may inspect this unapproved plan.
+    - step: 147
+      expectation: The new task identifies its cancelled predecessor.
+    - step: 148
+      expectation: This plan has a distinct task identity.
+    - step: 149
+      expectation: The separate task has no previous exchange.
+    - step: 150
+      expectation: Both remaining approvals are explicit.
+    - step: 151
+      expectation: The body contains the original new question only.
+    - step: 152
+      expectation: The pair surface is absent.
+    - step: 153
+      expectation: The replace surface is absent.
+    - step: 154
+      expectation: No existing model approval was carried over.
+    - step: 155
+      expectation: The model selection is still required.
+    - step: 156
+      expectation: No unhandled renderer errors occurred.
+    results:
+    - 139
+    - 141
+    - 143
+    - 144
+    - 145
+    - 147
+    - 148
+    - 149
+    - 150
+    - 151
+    - 152
+    - 153
+    - 154
+    - 155
+    - 156
+  - id: R8
+    requirement: Keep an ordinary Gemini plan on its original path without enabling withdrawal.
+    ui_standard:
+    - UI-PAT-06
+    - UI-BTN-01
+    - UI-FOC-02
+    actions:
+    - 157
+    - 159
+    - 161
+    - 165
+    - 170
+    checkpoints:
+    - step: 158
+      expectation: The desktop home is available.
+    - step: 160
+      expectation: The unapproved question is listed in Agents.
+    - step: 162
+      expectation: This task requires a plan decision.
+    - step: 163
+      expectation: The exchange review belongs to the selected task.
+    - step: 164
+      expectation: The original window may inspect this unapproved plan.
+    - step: 166
+      expectation: The standard plan has no paired context.
+    - step: 167
+      expectation: No replacement is required.
+    - step: 168
+      expectation: The replace surface is absent.
+    - step: 169
+      expectation: The details surface is absent.
+    - step: 171
+      expectation: The ordinary surface is absent.
+    - step: 172
+      expectation: Keyboard focus is on the read action.
+    - step: 173
+      expectation: No unhandled renderer errors occurred.
+    results:
+    - 158
+    - 160
+    - 162
+    - 163
+    - 164
+    - 166
+    - 167
+    - 168
+    - 169
+    - 171
+    - 172
+    - 173
+  visual:
+  - check: Inspect focus, risk wording and the new question in the existing task card
+    method: manual
+    reason: Inspect English and Chinese, light and dark themes, both font-size endpoints at 10 and 18 px, plain text wrapping,
+      busy states, Tab order, Enter, Space and adjacent IME preedit. Separate native window and WebView input. No menu or
+      OS shortcut is added.
+  native:
+  - check: Verify the restricted process denial on an isolated Linux host
+    method: external
+    reason: Run orchestration_native_withdrawn_gemini_dialog_denial on its matching bwrap runner. Check that macOS and Windows
+      never advertise this Linux feature. Verify subscription replacement, Vault lock, stale login selection, cancellation,
+      rollback and late receipts on a real QA desktop.
+  - check: Verify question-only provider delivery with independent authorization
+    method: external
+    reason: Only with an explicitly approved disposable account and spend allowance, compare separate original and replacement
+      approvals, the actual outbound payload, signed usage and ledger. A dropped acknowledgment requires manual inspection
+      of both task identities before proceeding. No such call belongs in browser QA or generic CI.

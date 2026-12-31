@@ -4407,6 +4407,19 @@
 - `[data-testid="fleet-model-route-manual-url"]` — interactive [optional] — F-WS-6.fleet-model-route-manual-url
 - `[data-testid="fleet-gemini-plan"]` — display [optional] — F-WS-6.fleet-gemini-plan
 - `[data-testid="fleet-request-model"]` — interactive [optional] — F-WS-6.fleet-request-model
+- `[data-testid="fleet-gemini-pending"]` — display [optional] — F-WS-6.fleet-gemini-pending
+- `[data-testid="fleet-gemini-pending-read"]` — interactive [optional] — F-WS-6.fleet-gemini-pending-read
+- `[data-testid="fleet-gemini-pending-close"]` — interactive [optional] — F-WS-6.fleet-gemini-pending-close
+- `[data-testid="fleet-gemini-pending-notice"]` — display [optional] — F-WS-6.fleet-gemini-pending-notice
+- `[data-testid="fleet-gemini-pending-ordinary"]` — display [optional] — F-WS-6.fleet-gemini-pending-ordinary
+- `[data-testid="fleet-gemini-pending-details"]` — display [optional] — F-WS-6.fleet-gemini-pending-details
+- `[data-testid="fleet-gemini-pending-question"]` — display [optional] — F-WS-6.fleet-gemini-pending-question
+- `[data-testid="fleet-gemini-pending-alone"]` — display [optional] — F-WS-6.fleet-gemini-pending-alone
+- `[data-testid="fleet-gemini-pending-pair"]` — display [optional] — F-WS-6.fleet-gemini-pending-pair
+- `[data-testid="fleet-gemini-pending-discard"]` — interactive [optional] — F-WS-6.fleet-gemini-pending-discard
+- `[data-testid="fleet-gemini-pending-create"]` — interactive [optional] — F-WS-6.fleet-gemini-pending-create
+- `[data-testid="fleet-gemini-pending-fund"]` — interactive [optional] — F-WS-6.fleet-gemini-pending-fund
+- `[data-testid="fleet-gemini-pending-replace"]` — interactive [optional] — F-WS-6.fleet-gemini-pending-replace
 - `[data-testid="fleet-approve-model"]` — interactive [optional] — F-WS-6.fleet-approve-model
 - `[data-testid="fleet-login"]` — display [optional] — F-WS-6.fleet-login
 - `[data-testid="fleet-limit-arm"]` — interactive [optional] — F-WS-6.fleet-limit-arm
@@ -6009,6 +6022,7 @@
   ↳ `[data-testid="fleet-task-item-T-143"]` — alias
   ↳ `[data-testid="fleet-task-item-T-145"]` — alias
   ↳ `[data-testid="fleet-task-item-T-146"]` — alias
+  ↳ `[data-testid="fleet-task-item-task-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"]` — alias
 - `[data-testid^="fleet-diff-line-"]` — interactive — F-WS-6.fleet-diff-line
   ↳ `[data-testid="fleet-diff-line-41"]` — alias
   ↳ `[data-testid="fleet-diff-line-43"]` — alias

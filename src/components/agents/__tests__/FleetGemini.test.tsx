@@ -22,7 +22,14 @@ const refresh = () => click("fleet-model-read");
 const calls = () => invoke.mock.calls.filter(([name]) => name === command);
 const submit = () => calls().filter(([, args]) => !!args.request.report);
 const answer = "Disposable Gemini answer. <b>Plain text</b>";
-const fixture = () => streamFixture({ request }, request.generation, {});
+function fixture() {
+  const result = streamFixture({ request }, request.generation, {});
+  if (!result || !("operationId" in result) || typeof result.operationId !== "string"
+    || !("review" in result) || typeof result.review !== "string") {
+    throw new Error("Expected a Gemini dispatch review ticket");
+  }
+  return result;
+}
 const confirm = "confirm-dialog-confirm";
 
 beforeEach(() => {

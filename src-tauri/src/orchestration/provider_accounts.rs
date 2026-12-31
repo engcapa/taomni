@@ -179,6 +179,22 @@ pub(super) fn login_for(
     Ok(Some(login))
 }
 
+// A sealed login can be selected more than once. Sharing a previous answer
+// belongs to one explicit selection and cannot survive an A -> B -> A change.
+#[cfg(target_os = "linux")]
+pub(super) fn reviewed_choice(store: &OrchestrationStore, login: &Login) -> Result<String> {
+    let choice = chosen(store, &login.identity.provider)?.ok_or_else(invalid)?;
+    if choice.profile != store.generation()
+        || choice.suspended
+        || choice.login != *login
+        || !uuid::Uuid::parse_str(&choice.revision)
+            .is_ok_and(|id| id.get_version_num() == 4 && id.to_string() == choice.revision)
+    {
+        return Err(invalid());
+    }
+    Ok(hash(&json!(["taomni.provider.choice.review.v1", choice])))
+}
+
 fn available(profile: &Path, provider: &str) -> Result<Vec<Option<String>>> {
     let root = profile.join("provider-login");
     let dir = root.join(provider);

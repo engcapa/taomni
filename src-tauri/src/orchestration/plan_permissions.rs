@@ -301,6 +301,8 @@ impl OrchestrationStore {
         if scope.len() != 2 || !scope.iter().any(|s| s == "worktree:read") {
             return Err(super::stale());
         }
+        #[cfg(target_os = "linux")]
+        crate::orchestration::model_gateway::check_gemini_plan(self, task, true, now)?;
         let changed=self.conn.execute(
             "INSERT INTO settings(key,value_json,updated_at)
              SELECT 'model.plan.v1.'||t.id,json_object('generation',?3,'run',?2,'agent',t.agent_id),?4

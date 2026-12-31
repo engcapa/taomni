@@ -41,6 +41,7 @@ import { useVaultStore } from "../../stores/vaultStore";
 import { FleetPtyReview } from "./FleetPtyReview";
 import { FleetPtyInterruptedExit } from "./FleetPtyInterruptedExit";
 import { FleetModelReview } from "./FleetModelReview";
+import { FleetGeminiPlan } from "./FleetGeminiPlan";
 import { FleetApproval, useDeadline, useFleetTickets } from "./FleetApproval";
 import { FleetRunTools } from "./FleetRunTools";
 import { FleetDiffReview } from "./FleetDiffReview";
@@ -466,6 +467,8 @@ export function FleetTaskDetail({
                 {t("orchestration.ptyCapturePlan")}
               </span>}</span>
           </label> : <p role="alert">{t("orchestration.ptyChanged")}</p>)}
+          {modelPlan && task.agentId === "ACP · Gemini" && <FleetGeminiPlan task={task} run={run}
+            generation={generation} active={busyAction} setActive={setBusyAction} clearApproval={() => setModelTarget(null)} />}
           {modelPlan && <label className="flex min-h-6 items-center gap-2">
             <input className="taomni-checkbox" type="checkbox" data-testid="fleet-approve-model"
               checked={modelTarget === modelPlan} disabled={Boolean(busyAction)}
