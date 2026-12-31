@@ -600,7 +600,9 @@ P0a 最小集为 04–08、09a、11、14a。P0b 补 09b、10、12、13、14b、1
 
 ### 3.2 检查命令与发行
 
-实现迭代先跑对应单元、静态及构建检查。命令示例使用 Node 22、pnpm 10、Rust 1.94+。核对过滤器实际匹配数。本地按下列过滤器选择单元测试。全量编排、移动、启动、Git、跨进程与外部测试留给受信 runner，需匹配的 CLI 二进制与 `TAOMNI_QA_CLI`。无登录的真实 Codex 握手只在托管环境明确提供 native CLI (`TAOMNI_QA_CODEX_BINARY`) 后，由受管隔离路径验证；禁止使用个人 HOME 的默认 CLI 代替。改动尚未提交时另查工作区，开发契约检查只比较已提交差异。运行目录为仓库根。
+在仓库根目录运行 `python3 -B src-tauri/tests/fixtures/test_orchestration_receipts.py`，核对托管核心筛选是否包含三份清单中的每个测试。笔记备份、DOCX 和 Oracle、HBase 的 Vault 检查共 9 项原先无法进入 `unit-regressions.log`，现已补入。这里只能确认名称可被选中，仍须在匹配的托管运行中逐条核实成功回执。
+
+实现迭代先跑对应单元、静态及构建检查。命令示例使用 Node 22、pnpm 10、Rust 1.94+。核对过滤器实际匹配数。本地按下列过滤器选择单元测试。`wire_flows_tests::lifecycle_tests` 的三个用例会在一次性目录调用 Git，保留在托管 `orchestration` 全集。全量编排、移动、启动、Git、跨进程与外部测试留给受信 runner，需匹配的 CLI 二进制与 `TAOMNI_QA_CLI`。无登录的真实 Codex 握手只在托管环境明确提供 native CLI (`TAOMNI_QA_CODEX_BINARY`) 后，由受管隔离路径验证；禁止使用个人 HOME 的默认 CLI 代替。改动尚未提交时另查工作区，开发契约检查只比较已提交差异。运行目录为仓库根。
 
 ```bash
 pnpm exec vitest run src/components/agents/__tests__/ src/lib/orchestration/ src-tauri/plugins/screenshot/renderer/index.test.ts src-tauri/plugins/mfa/renderer src/lib/appDialogs.test.tsx src/stores/orchestrationPricing.test.ts src/stores/notesContentStore.test.ts src/stores/notesTaskStore.test.ts src/stores/notesEditorOwnership.test.tsx src/components/notes/{FloatingNotesPanel,NotesPanel,NotesWorkspaceDocument}.test.tsx src/stores/sessionStore.test.ts src/stores/pluginFrontendStore.test.ts src/lib/{pluginLoader,pluginRegistry,pluginFrontendHost,pluginTabWindow,pluginTabs}.test.ts src/components/settings/BackupSettingsPanel.test.tsx src/lib/backupPreviousAgents.test.ts src/components/settings/backup/BackupPreviousAgents.test.tsx src/components/settings/backup/BackupRestoreParents.test.tsx src/components/settings/backup/BackupJournalGuide.test.tsx src/components/settings/backup/BackupRotationGuide.test.tsx src/components/settings/backup/BackupPublishedGuide.test.tsx src/components/settings/backup/BackupUncommittedGuide.test.tsx src/components/settings/backup/BackupReplacedGuide.test.tsx src/components/settings/backup/BackupClosedGuide.test.tsx src/components/settings/backup/BackupStagedRemainderGuide.test.tsx src/components/settings/backup/BackupStagedCompanionGuide.test.tsx src/components/settings/backup/BackupStagedTailGuide.test.tsx src/components/settings/backup/BackupStagedGroupGuide.test.tsx src/components/settings/backup/BackupStagedOrdinalGuide.test.tsx src/lib/backupRestoreParents.test.ts src/stores/backupStore.test.ts src/stubs/backupRestoreStub.test.ts mobile-web/src/{OrchestrationPanel.test.tsx,WorkspaceActions.test.tsx,orchDrafts.test.ts,InstanceView.test.tsx,live.test.tsx} src/components/settings/AppProxyPanel*.test.tsx --maxWorkers=4
@@ -608,7 +610,7 @@ pnpm exec vitest run src/components/agents/__tests__/ src/lib/orchestration/ src
 (cd src-tauri && cargo test --locked --lib -- \
   r52_ r53_ usage_pricing_tests usage_pricing_cmd \
   budget_cycle_tests orchestration::budget_store:: store::upgrade automation_rt::tests \
-  r48_ wire_flows_tests::lifecycle_tests orchestration::pricing_fetch r3_16_every_wire_command \
+  r48_ orchestration::pricing_fetch r3_16_every_wire_command \
   orchestration::store::restore_tests orchestration::store::backup orchestration::schema_export r55_ \
   orchestration::provider_home::tests r56_ r57_ r59_ \
   r60_ r61_ r62_ handle_ipc_envelope_enforces_handshake_and_lease \

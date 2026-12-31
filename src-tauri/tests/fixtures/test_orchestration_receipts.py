@@ -1,5 +1,7 @@
 """Exercise receipt matching without running commands or native cases."""
 
+import re
+import shlex
 import unittest
 import contextlib
 import io
@@ -11,6 +13,26 @@ from orchestration_receipts import LINUX_CLI, PARTS, main, required_paths, verif
 
 
 class ReceiptTests(unittest.TestCase):
+    def test_hosted_core_command_selects_every_required_test(self):
+        workflow = Path(__file__).resolve().parents[3] / ".github/workflows/qa-orchestration.yml"
+        script = re.sub(r"\\\r?\n\s*", " ", workflow.read_text(encoding="utf-8"))
+        commands = [shlex.split(line.strip()) for line in script.splitlines()
+                    if line.strip().startswith("cargo test ")
+                    and line.strip().endswith("tee ../evidence/unit-regressions.log")]
+        self.assertEqual(len(commands), 1, "Expected the hosted Core libtest evidence command")
+        command, = commands
+        self.assertEqual(command[:5], ["cargo", "test", "--locked", "--lib", "--"])
+        self.assertEqual(command[-6:], ["--test-threads=1", "--show-output", "2>&1", "|", "tee",
+                                       "../evidence/unit-regressions.log"])
+        filters = command[5:-6]
+        self.assertTrue(filters)
+        for term in filters:
+            self.assertRegex(term, r"^[A-Za-z0-9_:]+$")
+        # libtest matches any substring against the entire fully qualified name.
+        # Matching a filter cannot replace the unique success receipt checked below.
+        missing = [name for name in required_paths() if not any(term in name for term in filters)]
+        self.assertFalse(missing, f"Required Core tests outside the hosted selection: {missing}")
+
     def test_all_registered_paths_have_unambiguous_receipts(self):
         paths = required_paths()
         self.assertEqual(len(paths), sum(len(p.read_text(encoding="utf-8").splitlines()) for p in PARTS))
