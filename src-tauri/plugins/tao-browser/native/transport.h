@@ -15,6 +15,7 @@ namespace tao_browser {
 class Transport final {
  public:
   ~Transport();
+  static bool ProtectHandles();
   bool Bind();
   bool Drained();
   bool Failed() const { return failed_.load(); }

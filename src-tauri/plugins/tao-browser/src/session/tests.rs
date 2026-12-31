@@ -1,5 +1,68 @@
 use super::*;
 
+fn packet(kind: u8, sequence: u8, viewport: u8, frame: u8, data: &[u8]) -> Vec<u8> {
+    let mut event = vec![0; 28];
+    event[0..4].copy_from_slice(&[b'T', b'B', 1, kind]);
+    event[4] = sequence;
+    event[8] = viewport;
+    if kind == 1 {
+        event[12] = 1;
+        event[16] = 1;
+    }
+    event[20] = frame;
+    event.extend_from_slice(data);
+    event
+}
+
+#[test]
+fn stale_paints_need_exact_ack_even_after_hiding() {
+    let mut page = packets::Packets::default();
+    let show =
+        br#"{"kind":"visibility","sequence":1,"viewport":1,"visible":true,"width":1,"height":1}"#;
+    let hide =
+        br#"{"kind":"visibility","sequence":2,"viewport":2,"visible":false,"width":1,"height":1}"#;
+    assert!(page.command(hide, 2).is_err());
+    page.command(show, 2).unwrap();
+    assert!(page.command(show, 2).is_err());
+    assert!(page.event(&packet(1, 1, 2, 1, &[0; 4])).is_err());
+    assert!(page.event(&packet(1, 1, 1, 1, &[0; 3])).is_err());
+    page.command(hide, 2).unwrap();
+    page.event(&packet(1, 1, 1, 1, &[0; 4])).unwrap();
+    assert!(page.event(&packet(1, 2, 1, 2, &[0; 4])).is_err());
+    assert!(
+        page.command(br#"{"kind":"ack","sequence":3,"viewport":2,"frame":2}"#, 2)
+            .is_err()
+    );
+    page.command(br#"{"kind":"ack","sequence":3,"viewport":2,"frame":1}"#, 2)
+        .unwrap();
+    assert!(page.event(&packet(1, 2, 1, 1, &[0; 4])).is_err());
+    assert!(page.event(&packet(1, 2, 2, 2, &[0; 4])).is_err());
+}
+
+#[test]
+fn route_revision_and_origin_only_status_are_enforced_before_delivery() {
+    let mut page = packets::Packets::default();
+    let show =
+        br#"{"kind":"visibility","sequence":1,"viewport":1,"visible":true,"width":1,"height":1}"#;
+    page.command(show, 7).unwrap();
+    let navigate = br#"{"kind":"navigate","sequence":2,"viewport":1,"address":"https://example.org/path","revision":7}"#;
+    assert!(page.command(navigate, 8).is_err());
+    page.command(navigate, 7).unwrap();
+    for origin in [
+        "file:///secret",
+        "https://user@example.org",
+        "https://example.org/path",
+        "https://example.org/?a=1",
+        "https://example.org/#hidden",
+    ] {
+        assert!(page.event(&packet(2, 1, 1, 0, origin.as_bytes())).is_err());
+    }
+    page.event(&packet(2, 1, 1, 0, b"https://example.org/"))
+        .unwrap();
+    page.event(&packet(3, 2, 1, 0, &[])).unwrap();
+    assert!(page.event(&packet(2, 3, 1, 0, &[])).is_err());
+}
+
 fn owner() -> Owner {
     Owner {
         host: Uuid::new_v4(),
@@ -50,10 +113,14 @@ fn handles_are_native_monotone_and_owned_by_exact_surface() {
     stale.route_revision += 1;
     assert!(session.send(&stale, b"test", now).is_err());
     session.writer.clear();
-    session.send(&b, b"Q", now).unwrap();
-    assert_eq!(session.writer, [5, 0, 0, 0, 2, 0, 0, 0, b'Q']);
+    assert!(session.send(&b, b"Q", now).is_err());
+    let close = br#"{"sequence":1,"viewport":0,"kind":"close","force":false}"#;
+    session.send(&b, close, now).unwrap();
+    assert_eq!(session.writer[4..8], 2_u32.to_le_bytes());
+    assert_eq!(&session.writer[8..], close);
     let mut event = vec![0; 28];
     event[..4].copy_from_slice(b"TB\x01\x03");
+    event[4] = 1;
     assert_eq!(
         session.accept(reply(1, &event), now).unwrap(),
         Event::Page(a.clone(), event)

@@ -7,6 +7,7 @@ use std::{
     time::{Duration, Instant},
 };
 use uuid::Uuid;
+mod packets;
 
 const MAX_EVENT: usize = 28 + 4 * 4096 * 4096;
 const TIMEOUT: Duration = Duration::from_secs(10);
@@ -31,6 +32,7 @@ enum Phase {
 struct Binding {
     owner: Owner,
     opened: bool,
+    packets: packets::Packets,
 }
 
 pub struct Session<W> {
@@ -129,6 +131,7 @@ impl<W: Write> Session<W> {
             Binding {
                 owner,
                 opened: false,
+                packets: packets::Packets::default(),
             },
         );
         Ok(())
@@ -141,11 +144,12 @@ impl<W: Write> Session<W> {
         if self.phase != Phase::Ready || body.is_empty() || body.len() > 65536 {
             return Err(invalid());
         }
-        let (&id, _) = self
+        let (&id, binding) = self
             .bindings
-            .iter()
+            .iter_mut()
             .find(|(_, b)| b.opened && &b.owner == owner)
             .ok_or_else(invalid)?;
+        binding.packets.command(body, owner.route_revision)?;
         self.write(id, body)
     }
 
@@ -223,6 +227,7 @@ impl<W: Write> Session<W> {
                     Ok(Event::Disconnected(owner))
                 }
                 [b'T', b'B', 1, 1..=4, ..] if binding.opened && body.len() >= 28 => {
+                    binding.packets.event(body)?;
                     Ok(Event::Page(owner, body.to_vec()))
                 }
                 _ => Err(invalid()),

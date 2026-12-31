@@ -64,8 +64,7 @@ Transport::~Transport() {
   writer_.join();
 }
 
-bool Transport::Bind() {
-  if (writer_.joinable()) return false;
+bool Transport::ProtectHandles() {
 #ifdef _WIN32
   for (auto id : {STD_INPUT_HANDLE, STD_OUTPUT_HANDLE}) {
     HANDLE handle = GetStdHandle(id);
@@ -80,6 +79,13 @@ bool Transport::Bind() {
     const int flags = fcntl(fd, F_GETFL);
     if (flags < 0 || fcntl(fd, F_SETFL, flags | O_NONBLOCK) != 0) return false;
   }
+#endif
+  return true;
+}
+
+bool Transport::Bind() {
+  if (writer_.joinable() || !ProtectHandles()) return false;
+#ifndef _WIN32
   if (signal(SIGPIPE, SIG_IGN) == SIG_ERR) return false;
 #endif
   writer_ = std::thread(&Transport::Pump, this);

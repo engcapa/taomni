@@ -1,0 +1,164 @@
+#include "engine.h"
+#include "include/cef_task.h"
+#include <cstdlib>
+#include <utility>
+
+namespace tao_browser {
+namespace {
+
+bool SafeFlags(CefRefPtr<CefCommandLine> args) {
+  for (const auto* key : {"no-sandbox", "disable-gpu-sandbox", "no-zygote-sandbox",
+                          "single-process", "in-process-gpu", "disable-web-security",
+                          "allow-sandbox-debugging", "remote-debugging-port",
+                          "remote-debugging-pipe", "enable-unsafe-swiftshader",
+                          "ignore-certificate-errors", "disable-software-compositing-fallback",
+                          "gpu-launcher", "renderer-cmd-prefix", "utility-cmd-prefix"}) {
+    if (args->HasSwitch(key)) return false;
+  }
+  return true;
+}
+
+void RequireFeatures(CefRefPtr<CefCommandLine> args) {
+  auto enabled = args->GetSwitchValue("enable-features").ToString();
+  const auto disabled = args->GetSwitchValue("disable-features").ToString();
+  if (enabled.find("NetworkServiceInProcess") != std::string::npos) std::_Exit(74);
+  auto require = [&](const std::string& name) {
+    if (disabled.find(name) != std::string::npos) std::_Exit(74);
+    if (enabled.find(name) != std::string::npos) {
+      if (("," + enabled + ",").find("," + name + ",") == std::string::npos) std::_Exit(74);
+      return;
+    }
+    if (!enabled.empty()) enabled += ',';
+    enabled += name;
+  };
+  require("NetworkServiceSandbox");
+#ifdef _WIN32
+  require("WinSboxNetworkServiceSandboxIsLPAC");
+#elif defined(__linux__)
+  require("NetworkServiceSyscallFilter");
+  require("NetworkServiceFileAllowlist");
+#endif
+  args->AppendSwitchWithValue("enable-features", enabled);
+}
+
+class Engine final : public CefApp, public CefBrowserProcessHandler, public CefTask {
+ public:
+  explicit Engine(EngineLease lease) : lease_(std::move(lease)) {}
+  CefRefPtr<CefBrowserProcessHandler> GetBrowserProcessHandler() override { return this; }
+
+  void OnBeforeCommandLineProcessing(const CefString& type, CefRefPtr<CefCommandLine> args) override {
+    if (!type.empty()) return;
+    if (!SafeFlags(args)) std::_Exit(73);
+    RequireFeatures(args);
+    for (const auto* key : {"disable-background-networking", "no-first-run", "disable-component-update",
+                            "disable-software-rasterizer", "disable-webgl", "disable-webgl2"}) {
+      args->AppendSwitch(key);
+    }
+    args->AppendSwitchWithValue("use-gl", "angle");
+#ifdef _WIN32
+    args->AppendSwitchWithValue("use-angle", "d3d11");
+#elif defined(__APPLE__)
+    args->AppendSwitchWithValue("use-angle", "metal");
+#else
+    args->AppendSwitchWithValue("use-angle", "gl");
+    args->AppendSwitchWithValue("ozone-platform", "headless");
+    args->AppendSwitch("no-unsandboxed-zygote");
+    args->AppendSwitch("gpu-sandbox-start-early");
+    args->AppendSwitchWithValue("gpu-sandbox-failures-fatal", "yes");
+#endif
+  }
+
+  void OnBeforeChildProcessLaunch(CefRefPtr<CefCommandLine> args) override {
+    if (!SafeFlags(args)) std::_Exit(75);
+    const auto type = args->GetSwitchValue("type");
+    const auto service = args->GetSwitchValue("utility-sub-type");
+    const auto sandbox = args->GetSwitchValue("service-sandbox-type");
+    if (type == "utility") {
+      if (service == "network.mojom.NetworkService" && sandbox == "network") return;
+      if (service == "storage.mojom.StorageService" && sandbox == "service") return;
+    } else if (service.empty() && sandbox.empty()) {
+      if (type == "renderer" || type == "gpu-process") return;
+#ifdef __linux__
+      if (type == "zygote") return;
+#endif
+    }
+    std::_Exit(76);
+  }
+
+  void OnContextInitialized() override {
+    if (!Current()) return CefQuitMessageLoop();
+    // No path or request context is accepted from a surface message.
+    auto route = lease_.route;
+    route.current = [active = route.current, qualified = lease_.qualified] {
+      return qualified() && active();
+    };
+    context_owner_ = Context::Create(std::move(route), {}, [this](std::shared_ptr<Context> context) {
+      if (!Current() || !context) return CefQuitMessageLoop();
+      context_ = std::move(context);
+      session_ = Session::Bind([this](uint32_t id, Session::Reservation& page) {
+        if (!Current() || !context_->Verified() ||
+            !lease_.take(id, page.services, page.destination, page.revision_current) ||
+            !page.services.current) return false;
+        page.context = context_;
+        page.services.current = [active = std::move(page.services.current),
+                                 route = lease_.route.current, qualified = lease_.qualified] {
+          return qualified() && route() && active();
+        };
+        return true;
+      });
+      if (!session_) return CefQuitMessageLoop();
+      Execute();
+    });
+    if (!context_owner_) CefQuitMessageLoop();
+  }
+
+  void Execute() override {
+    if (!Current()) session_->Stop();
+    if (!session_->Tick()) {
+      complete_ = session_->Clean() && Current();
+      CefQuitMessageLoop();
+      return;
+    }
+    if (!CefPostDelayedTask(TID_UI, this, 8)) std::_Exit(77);
+  }
+
+  bool Release() {
+    session_.reset();
+    context_.reset();
+    context_owner_ = nullptr;
+    return complete_;
+  }
+
+ private:
+  bool Current() const { return lease_.qualified() && lease_.route.current(); }
+  EngineLease lease_;
+  CefRefPtr<CefRequestContext> context_owner_;
+  std::shared_ptr<Context> context_;
+  std::shared_ptr<Session> session_;
+  bool complete_ = false;
+  IMPLEMENT_REFCOUNTING(Engine);
+};
+}  // namespace
+
+int RunEngine(const CefMainArgs& args, void* sandbox_info, EngineLease lease) {
+#ifdef _WIN32
+  if (!sandbox_info) return 70;
+#endif
+  if (!lease.qualified || !lease.qualified() || !lease.take || lease.root_cache.empty() ||
+      !lease.route.current || !lease.route.current() || lease.route.kind == Route::Kind::Blocked ||
+      lease.route.ephemeral != lease.route.directory.empty() || !Transport::ProtectHandles()) return 71;
+  CefSettings settings;
+  settings.command_line_args_disabled = true;
+  settings.no_sandbox = false;
+  settings.windowless_rendering_enabled = true;
+  settings.log_severity = LOGSEVERITY_DISABLE;
+  CefString(&settings.root_cache_path) = lease.root_cache;
+  CefRefPtr<Engine> engine = new Engine(std::move(lease));
+  if (!CefInitialize(args, settings, engine.get(), sandbox_info)) return 72;
+  CefRunMessageLoop();
+  const bool completed = engine->Release();
+  engine = nullptr;
+  CefShutdown();
+  return completed ? 0 : 78;
+}
+}  // namespace tao_browser
