@@ -1,0 +1,748 @@
+id: TC-AGENT-322
+title: Review Linux USB serial registration names in the original main window
+description: Use the isolated browser fixture for controlled consent, cancellation, registration changes and empty-result
+  behavior. The actual Linux registry and no-device-access assertions require separate authorized hosted evidence.
+modes:
+- browser
+covers:
+- F-WS-6
+fixtures:
+- reset_db
+tags:
+- p0
+- agents
+- regression
+timeout_sec: 260
+steps:
+- open: ${cfg.app.base_url}/?fleetFixture=serial-list&serialWait=1
+- wait_for: '[data-testid="welcome-panel"]'
+- click: '[data-testid="language-switcher"]'
+- click: '[data-testid="language-option-en"]'
+- click: '[data-testid="ribbon-settings"]'
+- fill:
+    selector: '[data-testid="settings-search-input"]'
+    value: vault
+- wait_for: '[data-testid="vault-init-button"]'
+- click: '[data-testid="vault-init-button"]'
+- wait_for: '[data-testid="vault-setup-dialog"]'
+- vault_first_run: qa-agent-322
+- wait_for: '[data-testid="vault-lock-button"]'
+- click: '[data-testid="nav-mode-home"]'
+- wait_for: '[data-testid="home-open-agents"]'
+- click: '[data-testid="home-open-agents"]'
+- wait_for: '[data-testid="fleet-task-item-T-141"]'
+- click: '[data-testid="fleet-settings-btn"]'
+- wait_for: '[data-testid="fleet-settings-modal"]'
+- assert_text:
+    selector: '[data-testid="fleet-serial-scope"]'
+    contains: ttyACM and ttyUSB
+- assert_text:
+    selector: '[data-testid="fleet-serial-scope"]'
+    contains: does not prove
+- assert_not_visible: '[data-testid="fleet-wsl-review"]'
+- wait_for: '[data-testid="fleet-serial-review"]:enabled'
+- assert_not_visible: '[data-testid="fleet-serial-names"]'
+- assert_not_visible: '[data-testid="fleet-serial-clear"]'
+- assert_not_visible: '[data-testid="fleet-serial-cancel"]'
+- click: '[data-testid="fleet-serial-review"]'
+- wait_for: '[data-testid="confirm-dialog-message"]'
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: 32 registered names
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: 30 seconds
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: 3 seconds
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: 9 times
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: No device is opened
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: no Worker or model
+- assert_text:
+    selector: '[data-testid="confirm-dialog-confirm"]'
+    contains: Show names once
+- assert_focus_on: '[data-testid="confirm-dialog-cancel"]'
+- assert_not_visible: '[data-testid="fleet-serial-names"]'
+- press:
+    selector: '[data-testid="confirm-dialog-cancel"]'
+    key: Escape
+- assert_text:
+    selector: '[data-testid="fleet-serial-status"]'
+    contains: Review cancelled
+- assert_not_visible: '[data-testid="fleet-serial-names"]'
+- wait_for: '[data-testid="fleet-settings-modal"]'
+- assert_focus_on: '[data-testid="fleet-serial-review"]'
+- assert_no_runtime_errors: null
+- press:
+    selector: '[data-testid="fleet-serial-review"]'
+    key: Space
+- wait_for: '[data-testid="confirm-dialog-message"]'
+- assert_focus_on: '[data-testid="confirm-dialog-cancel"]'
+- click: '[data-testid="confirm-dialog-confirm"]'
+- assert_not_visible: '[data-testid="confirm-dialog-message"]'
+- wait_for: '[data-testid="fleet-serial-cancel"]'
+- assert_focus_on: '[data-testid="fleet-serial-cancel"]'
+- assert_disabled: '[data-testid="fleet-serial-review"]'
+- assert_attribute:
+    selector: '[data-testid="fleet-serial-review"]'
+    name: aria-busy
+    equals: 'true'
+- assert_not_visible: '[data-testid="fleet-serial-names"]'
+- click: '[data-testid="fleet-serial-cancel"]'
+- assert_text:
+    selector: '[data-testid="fleet-serial-status"]'
+    contains: Review cancelled
+- assert_focus_on: '[data-testid="fleet-serial-review"]'
+- assert_not_visible: '[data-testid="fleet-serial-cancel"]'
+- assert_not_visible: '[data-testid="fleet-serial-names"]'
+- click: '[data-testid="fleet-serial-review"]'
+- wait_for: '[data-testid="confirm-dialog-message"]'
+- assert_focus_on: '[data-testid="confirm-dialog-cancel"]'
+- click: '[data-testid="confirm-dialog-confirm"]'
+- assert_not_visible: '[data-testid="confirm-dialog-message"]'
+- assert_text:
+    selector: '[data-testid="fleet-serial-names"]'
+    contains: Private snapshot
+- assert_count:
+    selector: '[data-testid="fleet-serial-names"] li'
+    equal: 3
+- assert_text_equals:
+    selector: '[data-testid="fleet-serial-names"] li:nth-child(1)'
+    equals: ttyACM0
+- assert_text_equals:
+    selector: '[data-testid="fleet-serial-names"] li:nth-child(2)'
+    equals: ttyUSB2
+- assert_text_equals:
+    selector: '[data-testid="fleet-serial-names"] li:nth-child(3)'
+    equals: ttyUSB10
+- assert_count:
+    selector: '[data-testid="fleet-serial-names"] a'
+    equal: 0
+- assert_count:
+    selector: '[data-testid="fleet-serial-names"] button'
+    equal: 0
+- assert_count:
+    selector: '[data-testid="fleet-serial-names"] input'
+    equal: 0
+- assert_count:
+    selector: '[data-testid="fleet-serial-names"] iframe'
+    equal: 0
+- assert_disabled: '[data-testid="fleet-serial-review"]'
+- assert_not_visible: '[data-testid="fleet-serial-cancel"]'
+- assert_focus_on: '[data-testid="fleet-serial-clear"]'
+- click: '[data-testid="fleet-serial-clear"]'
+- assert_text:
+    selector: '[data-testid="fleet-serial-status"]'
+    contains: Names cleared
+- assert_not_visible: '[data-testid="fleet-serial-names"]'
+- assert_not_visible: '[data-testid="fleet-serial-clear"]'
+- assert_focus_on: '[data-testid="fleet-serial-review"]'
+- press:
+    selector: '[data-testid="fleet-serial-review"]'
+    key: Escape
+- assert_not_visible: '[data-testid="fleet-settings-modal"]'
+- assert_focus_on: '[data-testid="fleet-settings-btn"]'
+- assert_no_runtime_errors: null
+- open: ${cfg.app.base_url}/?fleetFixture=serial-list&serialMode=changed
+- wait_for: '[data-testid="welcome-panel"]'
+- vault_first_run: qa-agent-322
+- wait_for: '[data-testid="home-open-agents"]'
+- click: '[data-testid="home-open-agents"]'
+- wait_for: '[data-testid="fleet-task-item-T-141"]'
+- click: '[data-testid="fleet-settings-btn"]'
+- wait_for: '[data-testid="fleet-serial-review"]:enabled'
+- click: '[data-testid="fleet-serial-review"]'
+- wait_for: '[data-testid="confirm-dialog-message"]'
+- assert_focus_on: '[data-testid="confirm-dialog-cancel"]'
+- click: '[data-testid="confirm-dialog-confirm"]'
+- assert_not_visible: '[data-testid="confirm-dialog-message"]'
+- assert_text:
+    selector: '[data-testid="fleet-serial-names"]'
+    contains: ttyUSB10
+- wait_for: '[data-testid="fleet-serial-status"]'
+- assert_text:
+    selector: '[data-testid="fleet-serial-status"]'
+    contains: Registrations changed
+- assert_not_visible: '[data-testid="fleet-serial-names"]'
+- assert_not_visible: '[data-testid="fleet-serial-clear"]'
+- wait_for: '[data-testid="fleet-serial-review"]:enabled'
+- assert_no_runtime_errors: null
+- open: ${cfg.app.base_url}/?fleetFixture=serial-list&serialMode=unavailable
+- wait_for: '[data-testid="welcome-panel"]'
+- vault_first_run: qa-agent-322
+- wait_for: '[data-testid="home-open-agents"]'
+- click: '[data-testid="home-open-agents"]'
+- wait_for: '[data-testid="fleet-task-item-T-141"]'
+- click: '[data-testid="fleet-settings-btn"]'
+- wait_for: '[data-testid="fleet-serial-review"]:enabled'
+- click: '[data-testid="fleet-serial-review"]'
+- wait_for: '[data-testid="confirm-dialog-message"]'
+- assert_focus_on: '[data-testid="confirm-dialog-cancel"]'
+- click: '[data-testid="confirm-dialog-confirm"]'
+- assert_not_visible: '[data-testid="confirm-dialog-message"]'
+- assert_text:
+    selector: '[data-testid="fleet-serial-status"]'
+    contains: Could not verify
+- assert_text:
+    selector: '[data-testid="fleet-serial-status"]'
+    contains: sysfs
+- assert_not_visible: '[data-testid="fleet-serial-names"]'
+- wait_for: '[data-testid="fleet-serial-review"]:enabled'
+- assert_no_runtime_errors: null
+- open: ${cfg.app.base_url}/?fleetFixture=serial-list&serialMode=limit
+- wait_for: '[data-testid="welcome-panel"]'
+- vault_first_run: qa-agent-322
+- wait_for: '[data-testid="home-open-agents"]'
+- click: '[data-testid="home-open-agents"]'
+- wait_for: '[data-testid="fleet-task-item-T-141"]'
+- click: '[data-testid="fleet-settings-btn"]'
+- wait_for: '[data-testid="fleet-serial-review"]:enabled'
+- click: '[data-testid="fleet-serial-review"]'
+- wait_for: '[data-testid="confirm-dialog-message"]'
+- assert_focus_on: '[data-testid="confirm-dialog-cancel"]'
+- click: '[data-testid="confirm-dialog-confirm"]'
+- assert_not_visible: '[data-testid="confirm-dialog-message"]'
+- assert_text:
+    selector: '[data-testid="fleet-serial-status"]'
+    contains: safety limit
+- assert_not_visible: '[data-testid="fleet-serial-names"]'
+- assert_no_runtime_errors: null
+- open: ${cfg.app.base_url}/?fleetFixture=serial-list&serialMode=empty
+- wait_for: '[data-testid="welcome-panel"]'
+- vault_first_run: qa-agent-322
+- wait_for: '[data-testid="home-open-agents"]'
+- click: '[data-testid="home-open-agents"]'
+- wait_for: '[data-testid="fleet-task-item-T-141"]'
+- click: '[data-testid="fleet-settings-btn"]'
+- wait_for: '[data-testid="fleet-serial-review"]:enabled'
+- click: '[data-testid="fleet-serial-review"]'
+- wait_for: '[data-testid="confirm-dialog-message"]'
+- assert_focus_on: '[data-testid="confirm-dialog-cancel"]'
+- click: '[data-testid="confirm-dialog-confirm"]'
+- assert_not_visible: '[data-testid="confirm-dialog-message"]'
+- assert_text:
+    selector: '[data-testid="fleet-serial-names"]'
+    contains: No ttyACM or ttyUSB names
+- assert_count:
+    selector: '[data-testid="fleet-serial-names"] li'
+    equal: 0
+- assert_focus_on: '[data-testid="fleet-serial-clear"]'
+- press:
+    selector: '[data-testid="fleet-serial-clear"]'
+    key: Space
+- assert_not_visible: '[data-testid="fleet-serial-names"]'
+- assert_focus_on: '[data-testid="fleet-serial-review"]'
+- press:
+    selector: '[data-testid="fleet-serial-review"]'
+    key: Escape
+- assert_not_visible: '[data-testid="fleet-settings-modal"]'
+- assert_focus_on: '[data-testid="fleet-settings-btn"]'
+- assert_no_runtime_errors: null
+ui_standard:
+- UI-A11Y-01
+- UI-A11Y-02
+- UI-A11Y-03
+- UI-BTN-01
+- UI-BTN-03
+- UI-BTN-04
+- UI-BTN-05
+- UI-CTL-01
+- UI-DLG-04
+- UI-DLG-05
+- UI-DLG-06
+- UI-DLG-07
+- UI-DLG-09
+- UI-DLG-11
+- UI-FND-05
+- UI-FND-07
+- UI-FOC-01
+- UI-FOC-02
+- UI-I18N-01
+- UI-I18N-04
+- UI-KEY-01
+verification:
+  review: reviewed
+  requirements:
+  - id: R1
+    requirement: Unlock a new Vault, inspect the narrow scope and cancel only the independent confirmation.
+    ui_standard:
+    - UI-A11Y-01
+    - UI-A11Y-02
+    - UI-BTN-01
+    - UI-BTN-03
+    - UI-CTL-01
+    - UI-DLG-04
+    - UI-DLG-06
+    - UI-DLG-07
+    - UI-DLG-11
+    - UI-FOC-02
+    - UI-KEY-01
+    - UI-I18N-01
+    actions:
+    - 1
+    - 3
+    - 4
+    - 5
+    - 6
+    - 8
+    - 10
+    - 12
+    - 14
+    - 16
+    - 25
+    - 36
+    checkpoints:
+    - step: 2
+      expectation: Home opened the disposable browser profile.
+    - step: 7
+      expectation: This profile starts without a Vault.
+    - step: 9
+      expectation: Vault setup belongs to this window.
+    - step: 11
+      expectation: The Vault is now unlocked.
+    - step: 13
+      expectation: The owner can enter Agents.
+    - step: 15
+      expectation: The original main subscription is connected.
+    - step: 17
+      expectation: Agent settings opened in this window.
+    - step: 18
+      expectation: The two supported Linux name families are identified.
+    - step: 19
+      expectation: Registered names make no claim of device availability.
+    - step: 20
+      expectation: The Windows inventory remains an independent capability.
+    - step: 21
+      expectation: A new decision can be requested.
+    - step: 22
+      expectation: The names surface is absent.
+    - step: 23
+      expectation: The clear surface is absent.
+    - step: 24
+      expectation: The cancel surface is absent.
+    - step: 26
+      expectation: No port names are disclosed by the review.
+    - step: 27
+      expectation: The number of names has a hard bound.
+    - step: 28
+      expectation: The lifetime starts at the review, before approval.
+    - step: 29
+      expectation: The periodic recheck cadence is visible.
+    - step: 30
+      expectation: Rechecks cannot run indefinitely.
+    - step: 31
+      expectation: The review excludes device access.
+    - step: 32
+      expectation: Names remain private to this window.
+    - step: 33
+      expectation: The affirmative choice is a single disclosure.
+    - step: 34
+      expectation: The safe choice has initial focus.
+    - step: 35
+      expectation: The names surface is absent.
+    - step: 37
+      expectation: Declining the review has an explicit result.
+    - step: 38
+      expectation: The names surface is absent.
+    - step: 39
+      expectation: The parent settings dialog stayed open.
+    - step: 40
+      expectation: Keyboard focus is on the review action.
+    - step: 41
+      expectation: No unhandled renderer errors occurred.
+    results:
+    - 2
+    - 7
+    - 9
+    - 11
+    - 13
+    - 15
+    - 17
+    - 18
+    - 19
+    - 20
+    - 21
+    - 22
+    - 23
+    - 24
+    - 26
+    - 27
+    - 28
+    - 29
+    - 30
+    - 31
+    - 32
+    - 33
+    - 34
+    - 35
+    - 37
+    - 38
+    - 39
+    - 40
+    - 41
+  - id: R2
+    requirement: Approve a held lookup, test busy and stop, then request a separate decision and explicitly clear a verified
+      snapshot.
+    ui_standard:
+    - UI-BTN-04
+    - UI-BTN-05
+    - UI-DLG-05
+    - UI-DLG-06
+    - UI-DLG-09
+    - UI-FOC-01
+    - UI-FOC-02
+    - UI-A11Y-03
+    - UI-FND-05
+    - UI-FND-07
+    - UI-I18N-04
+    actions:
+    - 42
+    - 45
+    - 52
+    - 57
+    - 60
+    - 74
+    - 79
+    checkpoints:
+    - step: 43
+      expectation: No port names are disclosed by the review.
+    - step: 44
+      expectation: The new decision defaults to cancellation.
+    - step: 46
+      expectation: Only the consent layer was dismissed.
+    - step: 47
+      expectation: Stopping an outstanding operation is possible.
+    - step: 48
+      expectation: Keyboard focus is on the cancel action.
+    - step: 49
+      expectation: Parallel review is unavailable.
+    - step: 50
+      expectation: Progress is exposed to assistive technology.
+    - step: 51
+      expectation: The names surface is absent.
+    - step: 53
+      expectation: Stopping the read hides late output.
+    - step: 54
+      expectation: Keyboard focus is on the review action.
+    - step: 55
+      expectation: The cancel surface is absent.
+    - step: 56
+      expectation: The names surface is absent.
+    - step: 58
+      expectation: No port names are disclosed by the review.
+    - step: 59
+      expectation: The new decision defaults to cancellation.
+    - step: 61
+      expectation: Only the consent layer was dismissed.
+    - step: 62
+      expectation: The limited registration view is explicitly labeled.
+    - step: 63
+      expectation: Only the three approved sample names are shown.
+    - step: 64
+      expectation: The name occupies its canonical position 1.
+    - step: 65
+      expectation: The name occupies its canonical position 2.
+    - step: 66
+      expectation: The name occupies its canonical position 3.
+    - step: 67
+      expectation: The list contains no a elements.
+    - step: 68
+      expectation: The list contains no button elements.
+    - step: 69
+      expectation: The list contains no input elements.
+    - step: 70
+      expectation: The list contains no iframe elements.
+    - step: 71
+      expectation: A second release cannot start during display.
+    - step: 72
+      expectation: The cancel surface is absent.
+    - step: 73
+      expectation: Keyboard focus is on the clear action.
+    - step: 75
+      expectation: Clearing removes the original disclosure.
+    - step: 76
+      expectation: The names surface is absent.
+    - step: 77
+      expectation: The clear surface is absent.
+    - step: 78
+      expectation: Keyboard focus is on the review action.
+    - step: 80
+      expectation: A separate Escape now closes settings.
+    - step: 81
+      expectation: Focus returned to the settings trigger.
+    - step: 82
+      expectation: No unhandled renderer errors occurred.
+    results:
+    - 43
+    - 44
+    - 46
+    - 47
+    - 48
+    - 49
+    - 50
+    - 51
+    - 53
+    - 54
+    - 55
+    - 56
+    - 58
+    - 59
+    - 61
+    - 62
+    - 63
+    - 64
+    - 65
+    - 66
+    - 67
+    - 68
+    - 69
+    - 70
+    - 71
+    - 72
+    - 73
+    - 75
+    - 76
+    - 77
+    - 78
+    - 80
+    - 81
+    - 82
+  - id: R3
+    requirement: A synthetic registration change withdraws all displayed names at the next comparison and cannot replace
+      the list.
+    ui_standard:
+    - UI-BTN-01
+    - UI-DLG-07
+    - UI-FOC-02
+    - UI-A11Y-03
+    - UI-FND-07
+    - UI-I18N-01
+    actions:
+    - 83
+    - 85
+    - 87
+    - 89
+    - 91
+    - 94
+    checkpoints:
+    - step: 84
+      expectation: Home opened the disposable browser profile.
+    - step: 86
+      expectation: The owner can enter Agents.
+    - step: 88
+      expectation: The original main subscription is connected.
+    - step: 90
+      expectation: The original subscription offers a new review.
+    - step: 92
+      expectation: No port names are disclosed by the review.
+    - step: 93
+      expectation: The new decision defaults to cancellation.
+    - step: 95
+      expectation: Only the consent layer was dismissed.
+    - step: 96
+      expectation: The first approved projection is visible.
+    - step: 97
+      expectation: A changed comparison withdraws the list.
+    - step: 98
+      expectation: A new decision is necessary.
+    - step: 99
+      expectation: The names surface is absent.
+    - step: 100
+      expectation: The clear surface is absent.
+    - step: 101
+      expectation: A new decision is possible after withdrawal.
+    - step: 102
+      expectation: No unhandled renderer errors occurred.
+    results:
+    - 84
+    - 86
+    - 88
+    - 90
+    - 92
+    - 93
+    - 95
+    - 96
+    - 97
+    - 98
+    - 99
+    - 100
+    - 101
+    - 102
+  - id: R4
+    requirement: An unavailable or over-limit source never masquerades as an empty list.
+    ui_standard:
+    - UI-BTN-04
+    - UI-DLG-09
+    - UI-A11Y-03
+    - UI-FND-07
+    actions:
+    - 103
+    - 105
+    - 107
+    - 109
+    - 111
+    - 114
+    - 121
+    - 123
+    - 125
+    - 127
+    - 129
+    - 132
+    checkpoints:
+    - step: 104
+      expectation: Home opened the disposable browser profile.
+    - step: 106
+      expectation: The owner can enter Agents.
+    - step: 108
+      expectation: The original main subscription is connected.
+    - step: 110
+      expectation: The original subscription offers a new review.
+    - step: 112
+      expectation: No port names are disclosed by the review.
+    - step: 113
+      expectation: The new decision defaults to cancellation.
+    - step: 115
+      expectation: Only the consent layer was dismissed.
+    - step: 116
+      expectation: Failed verification is visible.
+    - step: 117
+      expectation: The user can identify the missing prerequisite.
+    - step: 118
+      expectation: The names surface is absent.
+    - step: 119
+      expectation: The review is enabled again after failure.
+    - step: 120
+      expectation: No unhandled renderer errors occurred.
+    - step: 122
+      expectation: Home opened the disposable browser profile.
+    - step: 124
+      expectation: The owner can enter Agents.
+    - step: 126
+      expectation: The original main subscription is connected.
+    - step: 128
+      expectation: The original subscription offers a new review.
+    - step: 130
+      expectation: No port names are disclosed by the review.
+    - step: 131
+      expectation: The new decision defaults to cancellation.
+    - step: 133
+      expectation: Only the consent layer was dismissed.
+    - step: 134
+      expectation: An over-limit source is rejected as a whole.
+    - step: 135
+      expectation: The names surface is absent.
+    - step: 136
+      expectation: No unhandled renderer errors occurred.
+    results:
+    - 104
+    - 106
+    - 108
+    - 110
+    - 112
+    - 113
+    - 115
+    - 116
+    - 117
+    - 118
+    - 119
+    - 120
+    - 122
+    - 124
+    - 126
+    - 128
+    - 130
+    - 131
+    - 133
+    - 134
+    - 135
+    - 136
+  - id: R5
+    requirement: Distinguish an empty, verified registration scope from failed verification, then clear it via the keyboard.
+    ui_standard:
+    - UI-BTN-01
+    - UI-KEY-01
+    - UI-DLG-05
+    - UI-DLG-07
+    - UI-FOC-02
+    - UI-A11Y-03
+    actions:
+    - 137
+    - 139
+    - 141
+    - 143
+    - 145
+    - 148
+    - 153
+    - 156
+    checkpoints:
+    - step: 138
+      expectation: Home opened the disposable browser profile.
+    - step: 140
+      expectation: The owner can enter Agents.
+    - step: 142
+      expectation: The original main subscription is connected.
+    - step: 144
+      expectation: The original subscription offers a new review.
+    - step: 146
+      expectation: No port names are disclosed by the review.
+    - step: 147
+      expectation: The new decision defaults to cancellation.
+    - step: 149
+      expectation: Only the consent layer was dismissed.
+    - step: 150
+      expectation: A successful empty lookup states only the scoped observation.
+    - step: 151
+      expectation: A successful empty list has no invented names.
+    - step: 152
+      expectation: Keyboard focus is on the clear action.
+    - step: 154
+      expectation: The names surface is absent.
+    - step: 155
+      expectation: Keyboard focus is on the review action.
+    - step: 157
+      expectation: A separate Escape now closes settings.
+    - step: 158
+      expectation: Focus returned to the settings trigger.
+    - step: 159
+      expectation: No unhandled renderer errors occurred.
+    results:
+    - 138
+    - 140
+    - 142
+    - 144
+    - 146
+    - 147
+    - 149
+    - 150
+    - 151
+    - 152
+    - 154
+    - 155
+    - 157
+    - 158
+    - 159
+  visual:
+  - check: Inspect owner-only scope, confirmation, registration list and all terminal states in both themes
+    method: manual
+    reason: Check English and Chinese at both font-size endpoints. Verify narrow and wide windows, the focus ring and
+      stacking, busy state and text wrapping. Confirm the list is inert and only names and their warning appear.
+  native:
+  - check: Use a disposable com.taomni.app.qa Linux instance with an authorized predeclared ttyACM and ttyUSB set
+    method: external
+    reason: Require the dedicated opt-in registration test and real window IPC against the same approved fixture. Compare
+      the exact ordered names. Trace that review cancellation does not enumerate. Never open device nodes, touch drivers,
+      issue tty ioctls, connect, launch, change permissions or use a network. Reject unavailable sysfs and an over-limit
+      inventory. Verify an independent, valid empty source. Require a separate refusal on Windows and macOS.
+  - check: Verify loss of the original subscription and Vault, window loss, expiry and comparisons with physical evidence
+    method: external
+    reason: Use controlled hosted system changes for hotplug, same-name replacement and registry changes. The next comparison
+      clears old names without returning replacements. Hold a confirmation past 30 seconds, test late and missing replies,
+      lock and restart. No replay, sensitive logs, durable results, names in audit or backup, or Worker delivery. Verify
+      real keyboard Tab, Shift+Tab, Enter, Space, Escape and IME behavior, window ownership, native focus and no duplicate
+      or terminal dispatch. Check macOS AppKit window ownership separately on both architectures.

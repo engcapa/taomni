@@ -450,6 +450,21 @@ impl OrchestrationService {
                             return OrchestrationResponse::failure(request.request_id, error, None);
                         }
                     }
+                } else if request.command == "domain.execute"
+                    && request.params["action"] == orch::serial_inventory::ACTION
+                {
+                    match orch::serial_inventory::finish(
+                        self,
+                        principal,
+                        &request,
+                        request_epoch,
+                        &result,
+                    ) {
+                        Ok(view) => view,
+                        Err(error) => {
+                            return OrchestrationResponse::failure(request.request_id, error, None);
+                        }
+                    }
                 } else {
                     result
                 };

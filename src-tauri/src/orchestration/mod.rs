@@ -198,6 +198,7 @@ mod run_budget;
 pub mod scheduler;
 pub mod schema_export;
 mod search_projection;
+mod serial_inventory;
 pub mod service;
 pub mod service_client;
 mod session_grants;

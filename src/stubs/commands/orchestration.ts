@@ -37,6 +37,7 @@ import { undoExpiryFixture } from "./orchestrationExpiry";
 import { workerFixture } from "./orchestrationWorker";
 import { acpControlFixture, accountCommand, isolationFixture, streamFixture, ptyFixture } from "./orchestrationAccounts";
 import { wslFixture } from "./orchestrationWsl";
+import { forgetSerialFixture, serialFixture } from "./orchestrationSerial";
 import { createSeedState, type StubState } from "./orchestrationSeed";
 import { phoneInvitationFixture } from "./orchestrationPhoneInvitation";
 import { handoffFixture } from "./orchestrationHandoff";
@@ -128,6 +129,7 @@ export async function invokeOrchestration<T>(cmd: string, args: Record<string, u
   if (cmd === "orchestration_cli_receipt") return localReceiptFixture(args) as T;
   if (cmd === "orchestration_cli") return cliFixture(args) as T;
   if (cmd === "orchestration_unsubscribe") {
+    forgetSerialFixture(state, args.subscriptionId);
     return true as unknown as T;
   }
   if (cmd === "orchestration_request") {
@@ -517,6 +519,7 @@ export async function invokeOrchestration<T>(cmd: string, args: Record<string, u
       return checkpointFixture(params, requestId) as T;
     }
     if (command === "domain.execute" && params.action === "wsl.list") return wslFixture(state, params, requestId) as T;
+    if (command === "domain.execute" && params.action === "serial.list") return serialFixture(state, params, requestId) as T;
     if (command === "domain.execute" && params.action === "git.list_branches") return branchesFixture(params, requestId) as T;
     if (command === "domain.execute" && params.action === "fs.list") return directoryFixture(params, requestId, state) as T;
     if (command === "run.retention") return retentionFixture(params, requestId, state.generation) as T;

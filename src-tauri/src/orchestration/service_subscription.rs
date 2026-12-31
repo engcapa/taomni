@@ -7,6 +7,7 @@ use crate::orchestration::{local_ocr, personal_mail, wsl_inventory};
 pub(super) struct Active {
     handle: SubscriptionHandle,
     activation: crate::orchestration::plugin_activation::Pending,
+    serial: crate::orchestration::serial_inventory::Pending,
 }
 
 fn owner_subscription_lost() -> OrchestrationError {
@@ -68,7 +69,7 @@ impl OrchestrationService {
         id: &str,
         action: impl FnOnce() -> Result<T, OrchestrationError>,
     ) -> Result<T, OrchestrationError> {
-        self.with_owner_activation(id, |_| action())
+        self.with_owner_record(id, |_| action())
     }
 
     pub(in crate::orchestration) fn with_owner_activation<T>(
@@ -77,6 +78,24 @@ impl OrchestrationService {
         action: impl FnOnce(
             &mut crate::orchestration::plugin_activation::Pending,
         ) -> Result<T, OrchestrationError>,
+    ) -> Result<T, OrchestrationError> {
+        self.with_owner_record(id, |record| action(&mut record.activation))
+    }
+
+    pub(in crate::orchestration) fn with_owner_serial<T>(
+        &self,
+        id: &str,
+        action: impl FnOnce(
+            &mut crate::orchestration::serial_inventory::Pending,
+        ) -> Result<T, OrchestrationError>,
+    ) -> Result<T, OrchestrationError> {
+        self.with_owner_record(id, |record| action(&mut record.serial))
+    }
+
+    fn with_owner_record<T>(
+        &self,
+        id: &str,
+        action: impl FnOnce(&mut Active) -> Result<T, OrchestrationError>,
     ) -> Result<T, OrchestrationError> {
         let mut subscriptions = self
             .subscriptions
@@ -92,7 +111,7 @@ impl OrchestrationService {
         {
             return Err(owner_subscription_lost());
         }
-        action(&mut current.activation)
+        action(current)
     }
 
     pub fn subscribe(
@@ -174,6 +193,9 @@ impl OrchestrationService {
         snapshot.settings["personalRegion"] =
             json!(ocr && !self.is_vault_locked() && local_ocr::region_available());
         snapshot.settings["wslInventory"] = json!(wsl && !self.is_vault_locked());
+        snapshot.settings["serialInventory"] = json!(
+            crate::orchestration::serial_inventory::advertised(self, &label)
+        );
         if let Ok(mut subs) = self.subscriptions.lock() {
             subs.insert(
                 sub_id.clone(),
@@ -184,6 +206,7 @@ impl OrchestrationService {
                         generation: self.generation.clone(),
                     },
                     activation: Default::default(),
+                    serial: Default::default(),
                 },
             );
         }

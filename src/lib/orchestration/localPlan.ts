@@ -96,7 +96,7 @@ export function localCapabilities(
     && item !== "viewer.ownerCsvRange"
     && item !== "voice.ownerTranscribe" && item !== "lsp.publicHeader" && item !== "lsp.publicHeaders" && item !== headerNavigation
     && item !== headerDiscovery && item !== headerRename
-    && item !== "personal.calendar" && item !== "wsl.list" && item !== "ocr.recognize"
+    && item !== "personal.calendar" && item !== "wsl.list" && item !== "serial.list" && item !== "ocr.recognize"
     && item !== "capture.screenshot"), label, settings.workspaceActions);
   if (label === "main" && settings.publicHeader === true && (list.includes(definition) || list.includes(references))) {
     list.push("lsp.publicHeader");
@@ -122,6 +122,7 @@ export function localCapabilities(
     if (settings.personalRegion === true) list.push("capture.screenshot");
   }
   if (label === "main" && settings.wslInventory === true) list.push("wsl.list");
+  if (label === "main" && settings.serialInventory === true) list.push("serial.list");
   if (label === "main" && settings.personalMail === true) {
     list.push("personal.mail");
     if (settings.personalDraft === true) list.push("personal.draft");

@@ -210,6 +210,14 @@ pub(super) fn execute_domain_command(
                 json!({ "written": true, "path": written.to_string_lossy(), "bytes": content.len() }),
             )
         }
+        super::serial_inventory::ACTION => super::serial_inventory::admit(
+            store,
+            principal,
+            &req.params,
+            &grant,
+            host.vault_epoch,
+            now,
+        ),
         super::wsl_inventory::ACTION => super::wsl_inventory::admit(
             store,
             principal,

@@ -21150,6 +21150,18 @@ controls:
   selector: '[data-testid="fleet-ocr-text"]'
   kind: display
   optional: true
+- id: fleet-serial-scope
+  selector: '[data-testid="fleet-serial-scope"]'
+  kind: display
+  optional: true
+- id: fleet-serial-status
+  selector: '[data-testid="fleet-serial-status"]'
+  kind: display
+  optional: true
+- id: fleet-serial-names
+  selector: '[data-testid="fleet-serial-names"]'
+  kind: display
+  optional: true
 - id: fleet-wsl-scope
   selector: '[data-testid="fleet-wsl-scope"]'
   kind: display
@@ -21237,6 +21249,18 @@ controls:
 - id: fleet-files-error
   selector: '[data-testid="fleet-files-error"]'
   kind: display
+  optional: true
+- id: fleet-serial-review
+  selector: '[data-testid="fleet-serial-review"]'
+  kind: interactive
+  optional: true
+- id: fleet-serial-cancel
+  selector: '[data-testid="fleet-serial-cancel"]'
+  kind: interactive
+  optional: true
+- id: fleet-serial-clear
+  selector: '[data-testid="fleet-serial-clear"]'
+  kind: interactive
   optional: true
 - id: fleet-wsl-review
   selector: '[data-testid="fleet-wsl-review"]'
@@ -26193,6 +26217,8 @@ R217–R220 `TC-AGENT-013`、`TC-AGENT-036` 分别登记私有快照替换、中
 R190–R193 `TC-AGENT-013` 关联实际驻留续租和更换登录的配套 CLI 用例。`TC-AGENT-050`、`TC-AGENT-051`、`TC-AGENT-061` 分别要求独立核对双受众、原审批期限和终端撤权。
 
 R815 的 TC-AGENT-035 R12 要求暂停归档来源的计划后首次读取即显示原限额、已付、预留与未知金额。
+
+R1456–R1460 的 TC-AGENT-322 覆盖 Linux 主窗口本人复核串口登记。浏览器用合成清单验证取消、阻塞、重新批准、核验变化、来源不可用、有效空清单和清除。独立授权的 Linux 托管环境另验 sysfs 与不打开设备边界。
 
 R1451–R1455 的 TC-AGENT-321 核对 Codex 最终响应的服务档位、自动选择与缺失值。原始请求、输入输出、缓存和签名账单分开核查。异常计数拒绝整页，翻页或切换账户清除结果。真实请求、降档、系统权限和迁移须托管。
 

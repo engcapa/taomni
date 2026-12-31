@@ -204,6 +204,7 @@ export interface OrchestrationSubscriptionSnapshot {
     ownerCsvRange?: boolean;
     personalVoice?: boolean;
     wslInventory?: boolean;
+    serialInventory?: boolean;
     sshHealth?: boolean;
     sshRevision?: boolean;
     objectList?: boolean;

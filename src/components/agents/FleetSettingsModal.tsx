@@ -7,6 +7,7 @@ import { FleetWorkbook } from "./FleetWorkbook";
 import { FleetWordTable } from "./FleetWordTable";
 import { FleetCsvRange } from "./FleetCsvRange";
 import { FleetWslInventory } from "./FleetWslInventory";
+import { FleetSerialInventory } from "./FleetSerialInventory";
 import { FleetUsageImport } from "./FleetUsageImport";
 import { useState } from "react";
 import { useOrchestrationStore } from "../../stores/orchestrationStore";
@@ -179,6 +180,7 @@ export function FleetSettingsModal({ maxConcurrentSlots, onClose, onSave }: Flee
         {connected && main && generation && <FleetWordTable key={"word-table-" + generation} generation={generation} disabled={saving} />}
         {connected && main && generation && <FleetCsvRange key={"csv-" + generation} generation={generation} disabled={saving} />}
         {connected && main && generation && <FleetWslInventory key={"wsl-" + generation} generation={generation} disabled={saving} />}
+        {connected && main && generation && <FleetSerialInventory key={"serial-" + generation} generation={generation} disabled={saving} />}
         <FleetProviderAccounts disabled={saving} />
         {connected && main && generation && <FleetCliSection key={generation} generation={generation} disabled={saving} />}
         <FleetP3ControlsSection />
