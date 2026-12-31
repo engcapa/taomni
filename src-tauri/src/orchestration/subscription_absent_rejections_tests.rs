@@ -89,20 +89,29 @@ fn r1486_each_alias_exit_pair_timestamp_and_historical_debit_is_bound() {
     let f = paid_again();
     let full = approve(&f, 300, 1, 4);
     let before = status(&f.d);
-    for n in 0..13 {
+    for n in 0..15 {
         let mut op = full.clone();
-        let point = &mut op["consents"][1 + n % 3]["original"]["reduction"];
+        // Alias sort order is not an identity. B left most recently (step 1),
+        // C and D left at step 4. Mutate each timestamp both on the bound
+        // departure and on a different payer's otherwise valid timeline.
+        let payer = match n {
+            5 | 14 => 1,
+            6 | 13 => 2,
+            _ => 1 + n % 3,
+        };
+        let alias = f.payers[payer].alias();
+        let row = op["consents"]
+            .as_array_mut()
+            .unwrap()
+            .iter_mut()
+            .find(|row| row["original"]["accountAlias"] == alias.as_str())
+            .unwrap();
+        let point = &mut row["original"]["reduction"];
         let periods = &mut point["periods"];
         match n {
             0 => periods[2]["pastReturns"][0]["accountAlias"] = json!(f.payers[0].alias()),
             1 => periods[2]["pastReturns"][0]["accountAlias"] = json!(f.payers[3].alias()),
-            2 => {
-                // A departure in the return step is now rejected at decode.
-                periods[2]["pastReturns"][0]["leftStepsBack"] = json!(3);
-                malformed_renewal(op);
-                assert_eq!(status(&f.d), before);
-                continue;
-            }
+            2 => periods[2]["pastReturns"][0]["leftStepsBack"] = json!(3),
             3 => periods[2]["pastReturns"][0]["latestExit"] = json!(2),
             4 => {
                 periods[2]["pastReturns"][0]
@@ -110,8 +119,8 @@ fn r1486_each_alias_exit_pair_timestamp_and_historical_debit_is_bound() {
                     .unwrap()
                     .remove("latestExit");
             }
-            5 => periods[0]["approvedAtMs"] = json!(602),
-            6 => periods[3]["closedAtMs"] = json!(299),
+            5 | 13 => periods[0]["approvedAtMs"] = json!(602),
+            6 | 14 => periods[3]["closedAtMs"] = json!(299),
             7 => periods[1]["after"] = json!(3),
             8 => point["stepsBack"] = json!(2),
             9 => {
@@ -129,7 +138,14 @@ fn r1486_each_alias_exit_pair_timestamp_and_historical_debit_is_bound() {
                 debit["original"]["earlier"]["remainingNano"] = json!("237");
             }
         }
-        assert!(renewal(&f.d, op).is_err(), "{n}");
+        if matches!(n, 2..=8) {
+            // Malformed departure positions, missing exits, bound timestamps
+            // and discontinuous rosters must fail before service execution.
+            malformed_renewal(op);
+        } else {
+            // Well-formed substitutions must still reach the ledger checks.
+            assert!(renewal(&f.d, op).is_err(), "{n}");
+        }
         assert_eq!(status(&f.d), before);
     }
 }

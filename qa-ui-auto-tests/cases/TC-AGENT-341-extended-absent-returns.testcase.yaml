@@ -335,4 +335,9 @@ verification:
     method: external
     reason: A browser example has no authenticated account history or writer. Verify IPC, immutable closes, attribution,
       atomic balance changes, replay and revocation on a hosted native build.
+  - check: With the original payer records, alter the time of the most recent departure and then the oldest departure.
+      Repeat both edits on a different payer's otherwise valid history.
+    method: external
+    reason: Reject inconsistent departure positions during request decoding. Reject structurally valid substitutions
+      against the original ledger. Verify that balances, receipts and approvals remain unchanged on each rejection.
 ui_standard: *id002
