@@ -159,11 +159,19 @@ fn verify_databases(profile: &Path, manifest: &BackupManifest) -> Result<()> {
 }
 
 pub(super) fn verify_on_restart(profile: &Path, intent: &RestoreIntent) -> Result<()> {
+    if intent.resumed_staging.is_some() && !absent(&profile.join(JOURNAL_FILE)) {
+        return Err(FAILED.into());
+    }
+    verify_staging_identity(profile, intent)
+}
+
+// A committed restart may still have the instruction. Recheck the original
+// resumed tree without authorizing a second application of that instruction.
+pub(super) fn verify_staging_identity(profile: &Path, intent: &RestoreIntent) -> Result<()> {
     let Some(expected) = &intent.resumed_staging else {
         return Ok(());
     };
     if !agent::included(&intent.manifest)
-        || !absent(&profile.join(JOURNAL_FILE))
         || inventory::inspect(profile, &intent.manifest)?.0 != *expected
     {
         return Err(FAILED.into());

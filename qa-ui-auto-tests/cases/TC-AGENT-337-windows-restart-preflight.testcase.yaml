@@ -217,4 +217,8 @@ verification:
     method: external
     reason: Check damaged controls, substituted files, final-member digest mismatch, ordinal holes, concurrent replacement,
       partial rollback, ownership and a clean restart using isolated profiles.
+  - check: Repeat the uncommitted and legacy mixed rollback controls with the committed cleanup guide available.
+    method: external
+    reason: Confirm these transactions never use the committed staging procedure. Check the separate committed
+      interruption matrix in TC-AGENT-342 on a new profile.
 ui_standard: *id002

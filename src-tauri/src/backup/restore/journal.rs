@@ -2,6 +2,7 @@
 mod agent_copies;
 #[cfg(test)]
 mod agent_tests;
+mod committed_stage;
 mod input_gate;
 #[cfg(any(windows, test))]
 mod pending_stage;
@@ -414,7 +415,11 @@ pub fn apply_pending_restore(app_data: &Path) -> Result<(), String> {
     super::super::control::write_json(&journal_path, &journal)?;
     let published = source::Stamp::capture(&journal_path)?;
     published.verify_serialized(&journal)?;
+    let staged = committed_stage::Stage::capture(app_data, &journal, Some(&intent_stamp))?;
     let finished = agent_copies::finish_checked(app_data, &journal, || {
+        if let Some(ref stage) = staged {
+            stage.check()?;
+        }
         published.recheck(&journal_path)?;
         intent_stamp.recheck(&intent_path)
     })?;
@@ -428,6 +433,9 @@ pub fn apply_pending_restore(app_data: &Path) -> Result<(), String> {
         return Err("Hosted interruption before clearing restore evidence".into());
     }
     agent_copies::check_finished(&finished)?;
+    if let Some(ref stage) = staged {
+        stage.check()?;
+    }
     // Only the initial, fully authorized path can issue this separate
     // receipt. A restart must never vouch for a surviving journal.
     #[cfg(windows)]
@@ -447,24 +455,23 @@ pub fn apply_pending_restore(app_data: &Path) -> Result<(), String> {
     if agent_copies::INTERRUPT_AFTER_INTENT.with(|stop| stop.replace(false)) {
         return Err("Hosted interruption after intent removal".into());
     }
-    agent_copies::check_finished(&finished)?;
-    // Only replace the already authorized final cleanup when the
-    // original successful commit retained the complete private group.
-    // Never fall back to recursion after beginning a guarded transition.
-    #[cfg(windows)]
-    if let Some(cleanup) = direct_cleanup {
-        pending_stage::clear_original(app_data, cleanup)?;
-    } else {
-        std::fs::remove_dir_all(&pending).map_err(|e| e.to_string())?;
-    }
-    #[cfg(not(windows))]
-    std::fs::remove_dir_all(&pending).map_err(|e| e.to_string())?;
+    let controls = || {
+        published.recheck(&journal_path)?;
+        source::Stamp::check_optional(&intent_path, None)?;
+        agent_copies::check_finished(&finished)
+    };
+    committed_stage::clear_initial(
+        app_data,
+        staged,
+        #[cfg(windows)]
+        direct_cleanup,
+        controls,
+    )?;
     #[cfg(all(windows, test))]
     if agent_copies::INTERRUPT_AFTER_CLEANUP.with(|stop| stop.replace(false)) {
         return Err("Hosted interruption after intent and staging cleanup".into());
     }
-    published.recheck(&journal_path)?;
-    agent_copies::check_finished(&finished)?;
+    controls()?;
     std::fs::remove_file(&journal_path).map_err(|e| e.to_string())?;
     // Old restore sets, pending prompts and site data belong to the previous
     // profile generation; never reopen old pages or reuse old logins.

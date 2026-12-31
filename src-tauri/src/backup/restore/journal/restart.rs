@@ -2,6 +2,7 @@
 //! inputs. A bad safety copy must be detected before either is rebound.
 use super::{
     JOURNAL_FILE, PENDING_RESTORE_DIR, Path, RESTORE_INTENT_FILE, RestoreJournal, agent_copies,
+    committed_stage::Stage,
     input_gate, lock_mail_restore, plugins, recovery_root, rollback_checked,
     rollback_copies::SavedSet,
     rollback_layout::Layout,
@@ -21,7 +22,7 @@ pub(super) fn recover(root: &Path) -> Result<(), String> {
     let layout = (!journal.committed)
         .then(|| Layout::validate(root, &journal))
         .transpose()?;
-    let _agent_root = recovery_root(root, &journal)?;
+    let agent_root = recovery_root(root, &journal)?;
     let _owners = plugins::restore::owner_leases(root, &journal.plugin_owners)?;
     let _mail = lock_mail_restore(root, journal.entries.iter().map(|entry| entry.path.clone()))?;
     // Preserve the specific diagnostics for each existing offline review.
@@ -37,6 +38,20 @@ pub(super) fn recover(root: &Path) -> Result<(), String> {
     // A committed journal has no rollback. It can still move an older
     // compatibility backup and publish up to four numbered Agent files.
     let rotation = agent_copies::RotationEvidence::capture(root, &journal)?;
+    let mut stage = Stage::capture(root, &journal, intent.as_ref())?;
+    let check_root = || -> Result<(), String> {
+        if let Some(ref directory) = agent_root {
+            directory.verify()?;
+        }
+        Ok(())
+    };
+    let check_stage = || -> Result<(), String> {
+        check_root()?;
+        if let Some(ref observed) = stage {
+            observed.check()?;
+        }
+        Ok(())
+    };
     // The original control may have been replaced while large saved
     // members were streamed. Never substitute the current path's bytes.
     Stamp::check_optional(&intent_path, intent.as_ref())?;
@@ -47,6 +62,7 @@ pub(super) fn recover(root: &Path) -> Result<(), String> {
     if let Some(ref rotation) = rotation {
         rotation.check()?;
     }
+    check_stage()?;
     let next = inputs.checked(|| {
         crate::runtime::generation::recover_restore(root, journal.profile_generation.as_ref())
     })?;
@@ -64,6 +80,7 @@ pub(super) fn recover(root: &Path) -> Result<(), String> {
         if let Some(ref rotation) = rotation {
             rotation.check()?;
         }
+        check_stage()?;
         inputs.checked(|| control::write_json(&journal_path, &journal))?;
         let published = Stamp::capture(&journal_path)?;
         published.verify_serialized(&journal)?;
@@ -80,6 +97,7 @@ pub(super) fn recover(root: &Path) -> Result<(), String> {
         rotation
             .map(|proof| {
                 proof.finish(root, &journal, || {
+                    check_stage()?;
                     inputs.verify()?;
                     published.recheck(&journal_path)?;
                     Stamp::check_optional(&intent_path, intent.as_ref())
@@ -92,17 +110,30 @@ pub(super) fn recover(root: &Path) -> Result<(), String> {
     inputs.verify()?;
     published.recheck(&journal_path)?;
     Stamp::check_optional(&intent_path, intent.as_ref())?;
+    check_stage()?;
     if intent.is_some() {
         agent_copies::check_finished(&finished)?;
         fs::remove_file(&intent_path).map_err(|_| RECEIPT)?;
     }
-    published.recheck(&journal_path)?;
-    inputs.checked(|| {
-        agent_copies::check_finished(&finished)?;
-        fs::remove_file(&journal_path).map_err(|_| RECEIPT.to_owned())
-    })?;
+    // Leave the committed journal available on every interrupted prefix.
+    // A new file or directory after the last check never authorizes a sweep.
+    let controls = || -> Result<(), String> {
+        check_root()?;
+        inputs.verify()?;
+        published.recheck(&journal_path)?;
+        Stamp::check_optional(&intent_path, None)?;
+        agent_copies::check_finished(&finished)
+    };
+    if let Some(ref mut observed) = stage {
+        observed.clear(controls)?;
+    }
+    controls()?;
+    if let Some(ref observed) = stage {
+        observed.check()?;
+    }
+    fs::remove_file(&journal_path).map_err(|_| RECEIPT)?;
     let pending = root.join(PENDING_RESTORE_DIR);
-    if inputs.release() && pending.exists() {
+    if stage.is_none() && inputs.release() && pending.exists() {
         agent_copies::check_finished(&finished)?;
         fs::remove_dir_all(&pending).map_err(|e| e.to_string())?;
     }

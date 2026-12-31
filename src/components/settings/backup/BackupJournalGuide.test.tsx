@@ -169,12 +169,18 @@ it("withdraws every permission template while reviewing any restart failure and 
     ["saved", "Never rebuild a missing copy from live data"],
     ["legacy", "An older journal can lack a digest"],
     ["rotation", "The old primary must move first"],
+    ["cleanup", "Keep the journal until the original cleanup finishes"],
     ["changed", "Some changes may already have taken effect"],
   ]) {
     chooseIssue(key);
     const stop = within(guide()).getByRole("status");
     expect(stop).toHaveTextContent("Stop recovery and close all instances");
     expect(stop).toHaveTextContent(advice);
+    if (key === "cleanup") {
+      expect(stop).toHaveTextContent("every staged database must match its entry");
+      expect(stop).toHaveTextContent("never recreate a removed file");
+      expect(stop).toHaveTextContent("Do not empty the folder");
+    }
     if (key === "rotation") {
       expect(stop).toHaveTextContent("A copy with identical contents cannot replace the original");
       expect(stop).toHaveTextContent("Keep any remaining controls and staging files");
@@ -197,6 +203,11 @@ it("withdraws every permission template while reviewing any restart failure and 
   expect(guide()).toHaveTextContent("旧主库应最先移出，新主库应最后发布");
   expect(guide()).toHaveTextContent("内容相同的副本也不能替代原件");
   expect(guide()).toHaveTextContent("保留尚存的控制文件和暂存文件");
+  chooseIssue("cleanup");
+  expect(guide()).toHaveTextContent("原清理流程结束前，保留恢复日志");
+  expect(guide()).toHaveTextContent("每个暂存数据库都要与清单一致");
+  expect(guide()).toHaveTextContent("不要补建已移除的文件");
+  expect(guide()).toHaveTextContent("不要手动清空目录");
   expect(guide()).not.toHaveTextContent("taomni-cli");
   chooseIssue("inventory");
   expect(guide()).toHaveTextContent("按日志顺序核对每个角色和位置");
@@ -210,12 +221,12 @@ it("withdraws every permission template while reviewing any restart failure and 
   expect(controls.invoke).not.toHaveBeenCalled();
 });
 
-it("never retains a restart assessment across empty, locked or replaced Vault sessions", () => {
+it.each(["changed", "cleanup"])("clears the %s assessment across empty, locked or replaced Vault sessions", (reason) => {
   render(<BackupPreviousAgents />);
   for (const transition of [{ state: "empty" as const }, { state: "locked" as const },
     { transitionPending: true }, { requiresUnlock: true }, { securityEpoch: 47 }]) {
     open();
-    fireEvent.change(screen.getByTestId("backup-restart-problem"), { target: { value: "changed" } });
+    fireEvent.change(screen.getByTestId("backup-restart-problem"), { target: { value: reason } });
     expect(screen.getByTestId("backup-restart-stop")).toBeVisible();
     act(() => vault.setState(transition));
     expect(screen.queryByTestId("backup-journal-guide")).toBeNull();

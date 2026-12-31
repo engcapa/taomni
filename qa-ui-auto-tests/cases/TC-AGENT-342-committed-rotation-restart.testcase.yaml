@@ -1,6 +1,6 @@
 id: TC-AGENT-342
-title: Preserve all Agent backups after an unverified committed rotation
-description: From Windows backup settings, distinguish a committed rotation stop from a rollback. Switching to a stop
+title: Preserve Agent backups and remaining staged files after an interrupted committed restore
+description: From Windows backup settings, distinguish rotation and staging cleanup stops from rollback. Each stop
   removes all permission instructions. No CLI or restore action is performed.
 modes:
 - browser
@@ -78,6 +78,36 @@ steps:
 - assert_focus_on: '[data-testid="backup-journal-result"]'
 - assert_not_visible: '[data-testid="backup-restart-stop"]'
 - assert_not_visible: '[data-testid="backup-journal-next"]'
+- assert_no_runtime_errors: null
+- select_option:
+    selector: '[data-testid="backup-journal-result"]'
+    value: eligible
+- assert_text:
+    selector: '[data-testid="backup-journal-next"]'
+    contains: --confirm-review
+- select_option:
+    selector: '[data-testid="backup-restart-problem"]'
+    value: cleanup
+- assert_text:
+    selector: '[data-testid="backup-restart-stop"]'
+    contains: Keep the journal until the original cleanup finishes
+- assert_text:
+    selector: '[data-testid="backup-restart-stop"]'
+    contains: every staged database must match its entry while the instruction remains
+- assert_text:
+    selector: '[data-testid="backup-restart-stop"]'
+    contains: keep all remaining files and never recreate a removed file
+- assert_text:
+    selector: '[data-testid="backup-restart-stop"]'
+    contains: Do not empty the folder or retry a restore
+- assert_text:
+    selector: '[data-testid="backup-restart-stop"]'
+    contains: This stop grants no permission to change access
+- assert_not_visible: '[data-testid="backup-journal-phase"]'
+- assert_not_visible: '[data-testid="backup-journal-next"]'
+- assert_count:
+    selector: '[data-testid="backup-journal-guide"] code'
+    equal: 0
 - assert_no_runtime_errors: null
 verification:
   review: reviewed
@@ -180,6 +210,44 @@ verification:
       expectation: Previous approval advice cannot reappear.
     - step: 33
       expectation: The renderer reports no runtime errors.
+  - id: R3
+    requirement: Preserve the remaining staging set without giving permission or rollback instructions.
+    ui_standard: *id001
+    actions:
+    - 34
+    - 36
+    results:
+    - 35
+    - 37
+    - 38
+    - 39
+    - 40
+    - 41
+    - 42
+    - 43
+    - 44
+    - 45
+    checkpoints:
+    - step: 35
+      expectation: The starting decision has a permission template to withdraw.
+    - step: 37
+      expectation: The journal must outlive the original cleanup.
+    - step: 38
+      expectation: The intact instruction requires a complete match.
+    - step: 39
+      expectation: A partial set must be preserved without replacing a removed member.
+    - step: 40
+      expectation: Manual deletion and another restore are excluded.
+    - step: 41
+      expectation: This stop grants no access change.
+    - step: 42
+      expectation: No permission phase remains selectable.
+    - step: 43
+      expectation: The prior approval is withdrawn.
+    - step: 44
+      expectation: No command template is left.
+    - step: 45
+      expectation: No runtime error occurs in the window.
   visual:
   - check: Read both languages in light and dark themes with 10 and 18 px text.
     method: manual
@@ -196,4 +264,10 @@ verification:
     reason: Test exact-content replacement, an occupied empty slot, same-volume rename identity and unexpected control
       changes. Verify there is no next write under that decision. Check the surviving numbered, retired and rolling files
       and remaining controls independently after the app exits.
+  - check: On Windows use separate isolated profiles for one, two and three primaries. Interrupt the committed restart
+      before and after each remaining file and directory removal. Verify the journal survives until cleanup succeeds.
+    method: external
+    reason: Preserve the journal, instruction, generation and all backups on an initial mismatch. Exercise identical
+      replacements, links, unexpected children, denied access, reappearing controls, private remainders and clean retries.
+      Verify that no unrelated child is deleted and no offline permission or new tail receipt is issued.
 ui_standard: *id001
