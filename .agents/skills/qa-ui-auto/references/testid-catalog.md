@@ -4597,6 +4597,8 @@
   ↳ `[data-testid="module-action-enable-taoffice-ppt"]` — alias
   ↳ `[data-testid="module-action-enable-taoffice-visio"]` — alias
   ↳ `[data-testid="module-action-enable-taoffice-image"]` — alias
+  ↳ `[data-testid="module-action-enable-tao-browser"]` — alias
+  ↳ `[data-testid="module-action-enable-tao-browser"]:enabled` — alias
 - `[data-testid="module-status-mfa"]` — display — F-Modules-1.module-status-mfa
 - `[data-testid="module-action-disable-hello-plugin"]` — interactive — F-Modules-1.module-action-disable-hello-plugin
   ↳ `[data-testid="module-action-disable-mfa"]` — alias

@@ -18,6 +18,9 @@ from .browser_core_only import ORIGINS, Scope, candidate, retained_marker
 CASE = "TC-BV2-WIN-004"
 FLOW = ("startup", "restart", "jobs")
 REQUIRED = (
+    "installed::census::tests::require_unique_hardware_and_network_roles",
+    "installed::sockets::tests::windows_endpoint_policy_excludes_other_jobs_and_fails_closed",
+    "installed::sockets::tests::windows_endpoint_sampling_observes_real_tcp_and_rejects_udp",
     "integration::process_loss_disconnects_both_pages_and_only_explicit_reopen_gets_a_fresh_job",
     "integration::zero_exit_without_terminal_reply_is_still_a_protocol_failure",
     "integration::rejected_exit_blocks_later_page_tickets_and_preserves_the_owner_marker",

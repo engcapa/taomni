@@ -13,7 +13,8 @@ description: >-
   engine, no new page ticket and a retained profile marker. Use offline
   WinVerifyTrust on a system image, reject mismatched handles and require
   the normal launch path to refuse the unsigned test executable. This
-  case cannot qualify a signed browser.
+  case cannot qualify a signed browser. Check role uniqueness, IPv4 and IPv6
+  ownership, real TCP and UDP endpoint visibility and unexpected peers.
 modes: [native]
 native_platforms: [Windows]
 covers: [F-BROWSER-1, F-Modules-1]
@@ -46,7 +47,7 @@ verification:
     - {step: 9, expectation: 'No runtime errors after restart or host loss.'}
     results: [2, 3, 4, 6, 7, 8, 9]
   - id: V-04-WIN-TRUST
-    requirement: Verify the pinned executable with the existing Windows trust policy before launch.
+    requirement: Verify an unbound image through Windows trust and reject forbidden network endpoints.
     actions: [1, 5]
     checkpoints:
     - {step: 8, expectation: 'Verify the embedded signature of the system wintrust.dll without executing the sample. Reject a different file handle. Require TRUST_E_NOSIGNATURE for the unsigned test peer and no work files or child process through the normal launch path.'}

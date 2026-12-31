@@ -155,7 +155,7 @@ pub(super) struct Pages {
     generation: Uuid,
     platform: Option<Arc<dyn Platform>>,
     workers: Vec<Worker>,
-    root: Option<Arc<contexts::Root>>,
+    root: Option<contexts::Ticket>,
 }
 
 impl Pages {
@@ -227,12 +227,15 @@ impl Pages {
             return Err(denied());
         }
         check()?;
-        let root = match &this.root {
-            Some(root) => root.clone(),
+        let root = match this.root.as_ref().and_then(contexts::Ticket::active) {
+            Some(root) => root,
             None => {
+                if this.root.as_ref().is_some_and(|ticket| !ticket.available()) {
+                    return Err(denied());
+                }
                 let root = contexts::Root::claim(session.store.data_path(), &page.owner)
                     .map_err(|_| denied())?;
-                this.root = Some(root.clone());
+                this.root = Some(root.ticket());
                 root
             }
         };

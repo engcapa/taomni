@@ -103,8 +103,10 @@ class Engine final : public CefApp, public CefBrowserProcessHandler, public CefT
       // For a fixed HTTP relay, DNS belongs to the upstream. Only the
       // loopback relay and the numeric network readiness check are local.
       if (lease_.loopback_only || lease_.route.kind == Route::Kind::Relay) {
+        const std::string rules = "EXCLUDE localhost, EXCLUDE 127.0.0.1, MAP * ~NOTFOUND";
         args->AppendSwitchWithValue("host-resolver-rules",
-                                    "EXCLUDE localhost, EXCLUDE 127.0.0.1, MAP * ~NOTFOUND");
+          lease_.local_workbench && lease_.loopback_only && lease_.route.kind == Route::Kind::Direct
+            ? "MAP document.taomni.test 127.0.0.1, " + rules : rules);
       }
     }
     args->AppendSwitch("disable-extensions");

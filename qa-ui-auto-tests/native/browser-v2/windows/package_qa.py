@@ -67,6 +67,11 @@ def signed_envelope(archive: Path, digest: str, *, signer: QaSigner | None = Non
     """Use the Minisign ED streaming envelope required for packages over 32 MiB."""
     require(version in (VERSION, "0.0.2-qa.1"), "unexpected QA version")
     signer = signer or QaSigner()
+    return _qa_envelope(archive, digest, signer, version)
+
+
+def _qa_envelope(archive: Path, digest: str, signer: QaSigner, version: str) -> tuple[str, bytes]:
+    require(version in (VERSION, "0.0.2-qa.1", "0.1.0", "0.1.1-qa.1"), "unexpected QA version")
     key = signer.key
     key_id = signer.key_id
     public = key.public_key()

@@ -39,6 +39,7 @@
 
 mod forward;
 mod limits;
+mod origin;
 mod upstream;
 
 use forward::*;
@@ -211,6 +212,7 @@ fn basic_header(username: &str, password: &str) -> String {
 /// Running loopback forwarder. Dropping it stops the listener and closes every
 /// tunnel.
 pub struct LocalProxyForwarder {
+    restriction: Option<Arc<origin::HttpOrigin>>,
     addr: SocketAddr,
     token: ProxyToken,
     shutdown: Option<watch::Sender<bool>>,
@@ -222,6 +224,25 @@ impl LocalProxyForwarder {
     /// Start a forwarder for an explicit route. Returns `Ok(None)` for direct
     /// routes (no listener is created at all).
     pub fn start(route: &Route<'_>) -> Result<Option<Self>, ForwardError> {
+        Self::start_restricted(route, None)
+    }
+
+    /// Require a fixed HTTP origin before challenging or connecting upstream.
+    /// CONNECT, other authorities and non-GET requests are always denied.
+    pub fn for_http_get(route: &Route<'_>, origin: &url::Url) -> Result<Self, ForwardError> {
+        let guard = origin::HttpOrigin::new(origin)?;
+        Self::start_restricted(route, Some(Arc::new(guard)))?
+            .ok_or_else(|| proxy_failed("proxy-required"))
+    }
+
+    pub fn denied_origin(&self) -> bool {
+        self.restriction.as_ref().is_some_and(|r| r.denied())
+    }
+
+    fn start_restricted(
+        route: &Route<'_>,
+        restriction: Option<Arc<origin::HttpOrigin>>,
+    ) -> Result<Option<Self>, ForwardError> {
         let Some(upstream) = UpstreamProxy::from_route(route)? else {
             return Ok(None);
         };
@@ -242,6 +263,7 @@ impl LocalProxyForwarder {
         let (done_tx, done_rx) = std::sync::mpsc::sync_channel::<()>(1);
         let upstream = Arc::new(upstream);
         let task_token = Arc::new(token.clone());
+        let task_restriction = restriction.clone();
         let thread = std::thread::Builder::new()
             .name("taomni-browser-proxy".into())
             .spawn(move || {
@@ -266,7 +288,14 @@ impl LocalProxyForwarder {
                             return;
                         }
                     };
-                    accept_loop(listener, upstream, task_token, shutdown_rx).await;
+                    accept_loop(
+                        listener,
+                        upstream,
+                        task_token,
+                        task_restriction,
+                        shutdown_rx,
+                    )
+                    .await;
                     let _ = done_tx.send(());
                 });
             })
@@ -279,6 +308,7 @@ impl LocalProxyForwarder {
             }
         }
         Ok(Some(Self {
+            restriction,
             addr,
             token,
             shutdown: Some(shutdown_tx),
@@ -457,6 +487,7 @@ async fn accept_loop(
     listener: TcpListener,
     upstream: Arc<UpstreamProxy>,
     token: Arc<ProxyToken>,
+    restriction: Option<Arc<origin::HttpOrigin>>,
     mut shutdown: watch::Receiver<bool>,
 ) {
     let slots = limits::Slots::new();
@@ -483,6 +514,7 @@ async fn accept_loop(
                         };
                         let _ = stream.set_nodelay(true);
                         let upstream = upstream.clone();
+                        let restriction = restriction.clone();
                         let token = token.clone();
                         let client_shutdown = shutdown.clone();
                         tasks.spawn(async move {
@@ -492,7 +524,7 @@ async fn accept_loop(
                             tokio::select! {
                                 biased;
                                 _=cancellation.changed()=>{},
-                                _=tokio::time::timeout(limits::TOTAL,handle_client(stream, upstream, token, client_shutdown))=>{},
+                                _=tokio::time::timeout(limits::TOTAL,handle_client(stream, upstream, token, restriction, client_shutdown))=>{},
                             }
                         });
                     }

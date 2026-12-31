@@ -275,10 +275,18 @@ fn two_tabs_share_one_engine_and_release_it_only_after_both_close() {
     }
     assert!(session.pages.workers[0].handle.is_finished());
     assert!(!fixture.reaped.load(Ordering::Acquire));
+    let marker = session.store.data_path().join(".cef-owner");
+    assert!(marker.is_file());
     command(&mut second, close);
     assert_eq!(&second.read().unwrap().into_data()[..4], b"TB\x01\x03");
     drop(second);
     assert_reaped(&fixture);
+    for worker in session.pages.workers.drain(..) {
+        worker.handle.join().unwrap().unwrap();
+    }
+    // The desktop may stop an idle host without ever dropping the session.
+    assert!(!marker.exists());
+    assert!(session.pages.ready());
     let calls = fixture.commands.lock().unwrap();
     assert_eq!(&calls[..4], ["pair", "open", "reserve-2", "open-2"]);
     assert_eq!(calls.iter().filter(|s| s.as_str() == "shutdown").count(), 1);

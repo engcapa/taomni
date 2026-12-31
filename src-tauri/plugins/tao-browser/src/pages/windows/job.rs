@@ -41,6 +41,9 @@ pub struct Channels {
 pub struct Job {
     job: OwnedHandle,
     browser: Option<OwnedHandle>,
+    // A failed handshake drops the observer before the caller drains this
+    // job. Keep the verified installation locked until the last child exits.
+    runtime: std::sync::Mutex<Option<std::sync::Arc<super::installed::Runtime>>>,
 }
 
 fn private(handle: &impl AsRawHandle) -> bool {
@@ -53,6 +56,20 @@ fn private(handle: &impl AsRawHandle) -> bool {
 }
 
 impl Job {
+    pub(super) fn hold(
+        &mut self,
+        runtime: std::sync::Arc<super::installed::Runtime>,
+    ) -> io::Result<()> {
+        let slot = self.runtime.get_mut().map_err(|_| failed())?;
+        if slot.is_some() || self.browser.is_some() {
+            return Err(failed());
+        }
+        *slot = Some(runtime);
+        Ok(())
+    }
+    pub(super) fn observation_handle(&self) -> io::Result<OwnedHandle> {
+        self.job.try_clone()
+    }
     pub(super) fn new() -> io::Result<Self> {
         // SAFETY: unnamed job, default security, no inherited handle.
         let raw = unsafe { CreateJobObjectW(null(), null()) };
@@ -76,7 +93,11 @@ impl Job {
         {
             return Err(failed());
         }
-        Ok(Self { job, browser: None })
+        Ok(Self {
+            job,
+            browser: None,
+            runtime: Default::default(),
+        })
     }
 
     /// Called exactly once, before the installer-approved process is resumed.
@@ -165,6 +186,11 @@ impl Job {
     }
 
     pub(super) fn finish(&self) -> io::Result<()> {
+        self.drain()?;
+        self.runtime.lock().map_err(|_| failed())?.take();
+        Ok(())
+    }
+    fn drain(&self) -> io::Result<()> {
         let deadline = Instant::now() + Duration::from_secs(3);
         while !self.empty()? && Instant::now() < deadline {
             thread::sleep(Duration::from_millis(10));

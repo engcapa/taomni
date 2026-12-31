@@ -196,12 +196,23 @@ pub fn serve_stdio() -> io::Result<()> {
 }
 
 fn serve_with(platform: Option<Arc<dyn pages::Platform>>) -> io::Result<()> {
+    serve_factory(false, |_, _| Ok(platform))
+}
+
+fn serve_factory(
+    network: bool,
+    platform: impl FnOnce(Uuid, &std::path::Path) -> io::Result<Option<Arc<dyn pages::Platform>>>,
+) -> io::Result<()> {
     taomni_plugin_sdk::serve_stdio_with(
         HostConfig {
             plugin_id: "taomni-plugin-tao-browser".into(),
             plugin_version: env!("CARGO_PKG_VERSION").into(),
             commands: METHODS.into_iter().map(String::from).collect(),
-            permissions: ["fs.dataDir".into()].into(),
+            permissions: if network {
+                ["fs.dataDir".into(), "network.egress".into()].into()
+            } else {
+                ["fs.dataDir".into()].into()
+            },
             required_services: Default::default(),
             optional_services: Default::default(),
             operation_timeout: Duration::from_secs(10),
@@ -212,7 +223,7 @@ fn serve_with(platform: Option<Arc<dyn pages::Platform>>) -> io::Result<()> {
             let generation =
                 Uuid::parse_str(lease.context().generation.as_str()).map_err(io::Error::other)?;
             let mut session = Session::leased(lease.root().path(), generation)?;
-            if let Some(platform) = platform {
+            if let Some(platform) = platform(generation, lease.root().path())? {
                 session.pages.bind(platform)?;
             }
             Ok(Arc::new(Handler(Mutex::new(session))))
