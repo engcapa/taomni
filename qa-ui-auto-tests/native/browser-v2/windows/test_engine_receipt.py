@@ -77,6 +77,36 @@ class FailureReceiptTests(unittest.TestCase):
         self.mocks["verify_for_launch"].assert_not_called()
         self.mocks["Job"].assert_not_called()
 
+    def test_pairing_starts_after_permissions_and_closes_on_final_trust_failure(self):
+        pairing = MagicMock()
+        calls = MagicMock()
+        calls.attach_mock(self.mocks["authorize_installation_copy"], "access")
+        calls.attach_mock(pairing, "pair")
+        calls.attach_mock(self.mocks["verify_for_launch"], "verify")
+        self.mocks["verify_for_launch"].side_effect = PermissionError("private-path")
+        with self.assertRaises(PermissionError):
+            engine.run_engine(self.package, self.runtime, self.output, "install-ac12-workbench",
+                              sources=self.sources, pairing=pairing)
+        self.assertEqual([item[0] for item in calls.mock_calls],
+                         ["access", "pair", "pair().__enter__", "verify", "pair().__exit__"])
+        self.failure("verify-runtime")
+        self.mocks["Job"].assert_not_called()
+
+    def test_failed_pairing_has_a_receipt_without_launching_or_exposing_a_code(self):
+        with self.assertRaises(TimeoutError):
+            engine.run_engine(self.package, self.runtime, self.output, "install-workbench",
+                              sources=self.sources, pairing=MagicMock(side_effect=TimeoutError("private-path")))
+        self.failure("pair-workbench")
+        self.mocks["Job"].assert_not_called()
+        self.mocks["verify_for_launch"].assert_not_called()
+
+    def test_only_workbench_modes_accept_and_require_pairing(self):
+        for mode, factory in (("install-ac12-workbench", None), ("install-osr", MagicMock())):
+            with self.assertRaisesRegex(ValueError, "pairing scope"):
+                engine.run_engine(self.package, self.runtime, self.output, mode,
+                                  sources=self.sources, pairing=factory)
+        self.mocks["authorize_installation_copy"].assert_not_called()
+
     def test_runtime_verification_rejection_survives_before_profile_and_job_setup(self):
         self.mocks["verify_for_launch"].side_effect = ValueError("image identity mismatch")
         with self.assertRaisesRegex(ValueError, "image identity"):

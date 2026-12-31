@@ -14,7 +14,8 @@ namespace qa {
 // Only the browser process reads this single-use supervisor selector. No paths,
 // URLs, child switches or user data are accepted from the environment.
 enum class Surface {
-  Window, NetworkCheck, AppContainerCheck, AppContainerOsrCheck, ServiceCheck, IsolatedWindow,
+  Window, NetworkCheck, AppContainerCheck, AppContainerOsrCheck, DirectOsrCheck,
+  ServiceCheck, IsolatedWindow,
   Offscreen, Workbench, StandardOffscreen, StandardWorkbench,
   D3D11On12Offscreen, D3D11On12Workbench, Invalid
 };
@@ -30,13 +31,14 @@ constexpr bool WorkbenchSurface(Surface surface) {
 }
 
 constexpr bool OffscreenSurface(Surface surface) {
-  return WorkbenchSurface(surface) || D3D11On12Surface(surface) ||
+  return WorkbenchSurface(surface) || D3D11On12Surface(surface) || surface == Surface::DirectOsrCheck ||
          surface == Surface::Offscreen || surface == Surface::StandardOffscreen;
 }
 
 constexpr bool StandardSurface(Surface surface) {
   return surface == Surface::ServiceCheck || surface == Surface::AppContainerCheck ||
-         D3D11On12Surface(surface) || surface == Surface::StandardOffscreen ||
+         D3D11On12Surface(surface) || surface == Surface::DirectOsrCheck ||
+         surface == Surface::StandardOffscreen ||
          surface == Surface::StandardWorkbench;
 }
 
@@ -58,6 +60,7 @@ inline Surface ReadSurface() {
   const std::wstring_view mode(value, count);
   if (mode == L"registered-network") return Surface::NetworkCheck;
   if (mode == L"network-appcontainer") return Surface::AppContainerCheck;
+  if (mode == L"network-ac-d3d11") return Surface::DirectOsrCheck;
   if (mode == L"network-ac-osr") return Surface::AppContainerOsrCheck;
   if (mode == L"network-service-only") return Surface::ServiceCheck;
   if (mode == L"install-profile") return Surface::IsolatedWindow;

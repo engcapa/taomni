@@ -9,7 +9,7 @@ from unittest.mock import MagicMock, patch
 from candidate import VERSION
 from engine_protocol import BOOTSTRAP, check_history, check_sandbox
 from network_stability import check_complete, observe_service
-from probe_modes import SDK_CONTAINER, SDK_NETWORK, SDK_OSR, SDK_SERVICE, validate_modes
+from probe_modes import SDK_CONTAINER, SDK_DIRECT, SDK_NETWORK, SDK_OSR, SDK_SERVICE, validate_modes
 from service_labels import NETWORK
 
 if sys.platform == "win32":
@@ -35,7 +35,7 @@ def control():
 
 class NetworkPolicyTests(unittest.TestCase):
     def test_no_signed_entry_point(self):
-        for mode in (SDK_NETWORK, SDK_CONTAINER, SDK_SERVICE, SDK_OSR):
+        for mode in (SDK_NETWORK, SDK_CONTAINER, SDK_SERVICE, SDK_OSR, SDK_DIRECT):
             with self.assertRaisesRegex(ValueError, "invalid modes"):
                 validate_modes([mode])
 
@@ -94,11 +94,12 @@ class NetworkCheckTests(unittest.TestCase):
                    "launch renderer", "blank"]
         close = ["network-complete", "closed"]
         if offscreen:
-            self.record.update(mode=SDK_OSR, startupDirectoryIntact=True)
+            self.record.update(mode=SDK_DIRECT if offscreen == SDK_DIRECT else SDK_OSR, startupDirectoryIntact=True)
             gpu, network = self.record["jobTimeline"]["processes"][1::2]
-            gpu.update(angle="d3d11on12", graphicsModules=[
-                "d3d11.dll", "dxgi.dll", "d3d11on12.dll", "d3d12.dll",
-            ])
+            gpu.update(angle="d3d11", graphicsModules=["d3d11.dll", "dxgi.dll"])
+            if self.record["mode"] == SDK_OSR:
+                gpu.update(angle="d3d11on12")
+                gpu["graphicsModules"].extend(["d3d11on12.dll", "d3d12.dll"])
             network.update(isolatedStartup=True, lpac=False, packageAccess={
                 "allApplications": True, "restrictedApplications": True, "lpac": False,
             })
@@ -172,6 +173,14 @@ class NetworkCheckTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "low-privilege"):
                 self.drive(fail_at=index)
             self.pipe.command.assert_not_called()
+
+    def test_direct_d3d11_requires_its_own_blank_and_five_replies(self):
+        self.drive(offscreen=SDK_DIRECT)
+        self.assertEqual(self.record["mode"], SDK_DIRECT)
+        self.assertEqual(self.record["networkPids"], [303] * 6)
+        self.assertEqual(self.record["blank"][1]["angle"], "d3d11")
+        with self.assertRaises(ValueError):
+            check_complete({**self.record, "offscreenFrames": {}})
 
     def test_offscreen_diagnostic_cannot_release_a_document(self):
         self.drive(offscreen=True)

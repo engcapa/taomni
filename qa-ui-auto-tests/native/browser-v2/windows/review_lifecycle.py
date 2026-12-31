@@ -30,7 +30,7 @@ from source_evidence import (
 )
 
 PINS = ("buildReceiptSha256", "controllerSha256", "archiveSha256")
-PHASES = {"runtime-access", "verify-runtime", "seed-profile", "verify-access", "prepare-job",
+PHASES = {"runtime-access", "pair-workbench", "verify-runtime", "seed-profile", "verify-access", "prepare-job",
           "verify-controller", "observe-job", "launch", "starting", "checking", "loading", "input",
           "closing", "cleanup", "verify-job", "verify-profile", "verify-code", "collect-logs", "completed"}
 

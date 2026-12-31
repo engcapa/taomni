@@ -105,7 +105,8 @@ class Client final : public CefApp,
         service_only_(surface == qa::Surface::ServiceCheck),
         network_check_(service_only_ || surface == qa::Surface::NetworkCheck ||
                        surface == qa::Surface::AppContainerCheck ||
-                       surface == qa::Surface::AppContainerOsrCheck),
+                       surface == qa::Surface::AppContainerOsrCheck ||
+                       surface == qa::Surface::DirectOsrCheck),
         network_(qa::StandardSurface(surface)
                      ? tao_browser::WindowsNetworkSandbox::StandardAppContainer
                      : tao_browser::WindowsNetworkSandbox::LowPrivilege) {
@@ -141,7 +142,7 @@ class Client final : public CefApp,
       if (offscreen_ || network_check_) {
         args->AppendSwitchWithValue("use-gl", "angle");
         args->AppendSwitchWithValue("use-angle", d3d11_on_12_ ? "d3d11on12" : "d3d11");
-        if (d3d11_on_12_) {
+        if (network_.Standard() && offscreen_) {
           args->AppendSwitch("disable-d3d11-warp");
           args->AppendSwitch("disable-skia-graphite");
         }

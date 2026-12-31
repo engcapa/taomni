@@ -25,7 +25,7 @@ from package_qa import (
     make_package, verify_installed_bytes,
 )
 from runtime_tree import copy_runtime, inventory
-from probe_modes import BLANK_STARTUP, NETWORK_CHECKS, SDK_CONTAINER, SDK_OSR
+from probe_modes import BLANK_STARTUP, NETWORK_CHECKS, SDK_CONTAINER, SDK_OFFSCREEN
 from source_evidence import SOURCE_TYPES, compare_sources
 
 
@@ -218,7 +218,7 @@ def observe_serial(package, output: Path, sources, mode: str) -> None:
 def run(cache: Path, version: str, *, installation_rx: bool = False,
         mode: str = "deny", approved_empty_dirs: bool = False,
         serial_rx: bool = False) -> None:
-    require(not serial_rx or (not installation_rx and mode in {SDK_CONTAINER, SDK_OSR}),
+    require(not serial_rx or (not installation_rx and mode in {SDK_CONTAINER, *SDK_OFFSCREEN}),
             "serial approval is only for three independent AppContainer checks")
     installation_rx = installation_rx or serial_rx
     require(not installation_rx or version == VERSION, "installation comparison requires CEF 158")

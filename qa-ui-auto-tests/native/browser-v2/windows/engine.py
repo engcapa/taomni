@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import _winapi
+from contextlib import ExitStack
 import os
 from pathlib import Path
 import re
@@ -24,7 +25,7 @@ from topology import Topology, host_receipt
 from service_labels import UNKNOWN_LAUNCHES
 from probe_modes import (
     INSTALL_MODES, ISOLATED, MODES, NETWORK_CHECKS, OFFSCREEN_RENDERING, SDK_CONTAINER,
-    SDK_OSR, SDK_SERVICE, STANDARD_SIGNED, STARTUP_DIRECTORY, WORKBENCH_MODES,
+    SDK_OFFSCREEN, SDK_SERVICE, STANDARD_SIGNED, STARTUP_DIRECTORY, WORKBENCH_MODES,
 )
 from network_stability import REPLIES, check_mode, observe_service
 from network_directory import prepare_directory, check_directory
@@ -216,7 +217,7 @@ def exercise(job: Job, pipe: LocalPipe, runtime: Path, output: Path, mode: str,
                 mark(line)
                 raise ValueError(f"CEF {line} during {phase}")
             if line == "denied metrics":
-                require(mode in {SDK_CONTAINER, SDK_OSR, SDK_SERVICE, *STANDARD_SIGNED}
+                require(mode in {SDK_CONTAINER, *SDK_OFFSCREEN, SDK_SERVICE, *STANDARD_SIGNED}
                         and expected in seen and "shutdown" not in seen and line not in seen,
                         "unexpected metrics denial")
                 mark(line)
@@ -434,9 +435,10 @@ def run_control(runtime: Path, output: Path, cwd: Path, record: dict, sources: S
     return started
 
 
-def run_engine(package, runtime: Path, output: Path, mode: str, *, sources: SourceEvidence, bridge=None) -> None:
+def run_engine(package, runtime: Path, output: Path, mode: str, *, sources: SourceEvidence, pairing=None) -> None:
     require(mode in MODES, "unsupported engine mode")
-    with engine_receipt(output, mode, package.digest, sources) as record:
+    require((mode in WORKBENCH_MODES) == (pairing is not None), "invalid workbench pairing scope")
+    with engine_receipt(output, mode, package.digest, sources) as record, ExitStack() as scope:
         install = mode in INSTALL_MODES
         if install:
             record["installationAccess"] = authorize_installation_copy(package, runtime)
@@ -444,6 +446,14 @@ def run_engine(package, runtime: Path, output: Path, mode: str, *, sources: Sour
         else:
             expected_sid = authorize_runtime(runtime)
         record["expectedNetworkSid"] = expected_sid
+        bridge = None
+        if pairing is not None:
+            # Finish inventory, ACL application and reader checks before the
+            # WebView starts waiting. Reverify the signed runtime after pairing.
+            record["phase"] = "pair-workbench"
+            sources.recheck()
+            bridge = scope.enter_context(pairing())
+            require(bridge is not None, "missing paired workbench")
         record["phase"] = "verify-runtime"
         verify_for_launch(package, runtime)
         record["cef"] = distribution(package.proof)

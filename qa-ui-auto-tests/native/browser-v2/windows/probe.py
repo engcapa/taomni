@@ -51,6 +51,17 @@ def platform_trust(package: Package, runtimes: list[Path], record: dict):
         yield
 
 
+def workbench_pairing():
+    import sys
+    sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "surface"))
+    try:
+        from bridge import paired
+    finally:
+        sys.path.pop(0)
+    print("PAIR-WORKBENCH", flush=True)
+    return paired("win32", input())
+
+
 def run(source: Path, expected: str, modes: list[str], *, controller_sha256: str) -> Path:
     require(source.parent == WORK and source.name.startswith("candidate-"), "unexpected QA source")
     validate_modes(modes)
@@ -84,16 +95,11 @@ def run(source: Path, expected: str, modes: list[str], *, controller_sha256: str
                 for index, (mode, runtime) in enumerate(zip(modes, runtimes, strict=True)):
                     print("Running", mode, flush=True)
                     sources.recheck()
+                    target = output / f"{index:02}-{mode}"
                     if mode in WORKBENCH_MODES:
-                        import sys
-                        sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "surface"))
-                        from bridge import paired
-                        print("PAIR-WORKBENCH", flush=True)
-                        with paired("win32", input()) as bridge:
-                            run_engine(package, runtime, output / f"00-{mode}", mode,
-                                       sources=sources, bridge=bridge)
+                        run_engine(package, runtime, target, mode, sources=sources, pairing=workbench_pairing)
                     else:
-                        run_engine(package, runtime, output / f"{index:02}-{mode}", mode, sources=sources)
+                        run_engine(package, runtime, target, mode, sources=sources)
         receipt["passed"] = True
     finally:
         (output / "run.json").write_text(json.dumps(receipt, sort_keys=True, indent=2), "utf-8")

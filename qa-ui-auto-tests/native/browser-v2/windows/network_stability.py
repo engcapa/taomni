@@ -3,7 +3,7 @@ from __future__ import annotations
 
 from candidate import VERSION, require
 from engine_protocol import check_child_tokens, check_process_history, check_process_roles
-from probe_modes import NETWORK_CHECKS, SDK_NETWORK, SDK_OSR, SDK_SERVICE
+from probe_modes import NETWORK_CHECKS, SDK_NETWORK, SDK_OFFSCREEN, SDK_SERVICE
 from service_labels import NETWORK
 
 REPLIES = 5
@@ -45,7 +45,7 @@ def check_complete(record: dict) -> None:
     names = [event["event"] for event in events]
     require(names.count("denied metrics") <= int(record["mode"] != SDK_NETWORK),
             "unexpected metrics denial")
-    if record["mode"] == SDK_OSR:
+    if record["mode"] in SDK_OFFSCREEN:
         require(names.count("offscreen") == names.count("frame blank") == 1
                 and set(record.get("offscreenFrames", {})) == {"blank"}
                 and record.get("startupDirectoryIntact") is True

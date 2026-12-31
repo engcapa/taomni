@@ -17,7 +17,8 @@ class SdkBlankTests(unittest.TestCase):
                          "install-profile", "install-osr", "install-workbench"):
                 with self.assertRaises(ValueError):
                     run(Path(), candidate.VERSION, mode=mode)
-            for mode in ("install-profile", "install-osr", "install-workbench", "host-window", "network-ac-osr"):
+            for mode in ("install-profile", "install-osr", "install-workbench", "host-window",
+                         "network-ac-osr", "network-ac-d3d11"):
                 with self.assertRaises(ValueError):
                     run(Path(), candidate.VERSION, mode=mode, installation_rx=True)
             with self.assertRaises(ValueError):
