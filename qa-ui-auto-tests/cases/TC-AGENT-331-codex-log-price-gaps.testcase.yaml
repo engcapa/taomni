@@ -463,6 +463,16 @@ verification:
     method: external
     reason: Use a consented isolated account. Verify the time filter, source, cache counts, one response price gap, lock and source
       switch. Confirm the gateway tier and underlying statement separately. Do not retain private paths or account identifiers.
+  - check: Revalidate earlier signed estimates after a trust update and compare each usage report
+    method: external
+    reason: In a disposable approved profile, retain two Codex observations and one Claude observation under three successive
+      signed editions. Use one input and one output token per observation and one extra cached read in the second. Set input
+      rates to 10, 20 and 30 nano-USD and output to 17, with no cache rate. Verify the raw report initially totals 131 and
+      includes one cache fallback. Raise the minimum trusted edition to three. Reopen the main window and compare the same
+      ordinary summary in a detached window. Only 47 may remain in estimated totals, day and model. Require two gaps, zero
+      fallback estimates and all seven tokens. Filtering to Codex or the first two observation times yields zero known estimates
+      and five tokens. A separate provider-reported amount must remain unchanged. Repeat after a corrected observation and
+      verify no budget or signed statement changes on read. Never edit a live receipt. Retain redacted totals only.
 ui_standard:
 - UI-A11Y-02
 - UI-A11Y-03

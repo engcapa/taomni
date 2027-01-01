@@ -10,7 +10,7 @@ use super::{
 };
 use crate::orchestration::{
     contract::{AuthenticatedPrincipal, ErrorCode, OrchestrationRequest},
-    domain_auth,
+    domain_auth, pricing_authority,
     pricing_table::ReferenceCost,
     usage::format_nano_usd_4dp,
 };
@@ -313,6 +313,9 @@ impl OrchestrationStore {
             })
             .map_err(|e| store_err("iterate usage rows failed", e))?;
 
+        // Reuse only the immediately preceding provisional price table in this
+        // query. Operator tables can be large and may span thousands of rows.
+        let mut provisional: Option<super::PricingSnapshot> = None;
         for row in rows {
             let (
                 model,
@@ -377,18 +380,13 @@ impl OrchestrationStore {
             if cat == "advisor" {
                 advisor_count += 1;
             }
+            let counts = [nc_in, cr, cw5, cw1h, out_t, reas];
+            let measurement = Measurement { basis, profile };
             let reference = version
                 .as_deref()
                 .filter(|_| !excluded && !snapshot)
                 .and_then(|version| {
-                    self.reference_cost_at(
-                        version,
-                        pricing_window,
-                        &model,
-                        ts,
-                        [nc_in, cr, cw5, cw1h, out_t, reas],
-                        Measurement { basis, profile },
-                    )
+                    self.reference_cost_at(version, pricing_window, &model, ts, counts, measurement)
                 });
             let missing_lifetime = matches!(reference, Some(ReferenceCost::RequiresLifetime));
             let missing_service = matches!(reference, Some(ReferenceCost::RequiresService));
@@ -398,24 +396,45 @@ impl OrchestrationStore {
             responses_price_gap_records += usize::from(missing_response && source == "codex_jsonl");
             let reference = reference.and_then(|cost| cost.amount());
             let priced = matches!(p_qual.as_str(), "priced" | "estimated_fallback");
-            // Operator estimates stay explicitly unverified. An amount
-            // contradicting a trusted historic reference is never known.
+            // A previously priced amount needs its own exact reference, even
+            // if a different issuer window is still trusted. A correction
+            // can label a signed row unverified after a key change. Recompute
+            // stale and family estimates against their retained signed window
+            // before including them as estimates with a price gap.
             let estimate = amount(est.as_deref())?.filter(|v| {
-                !excluded
-                    && !snapshot
-                    && !missing_lifetime
-                    && !missing_service
-                    && !missing_response
-                    && (priced || matches!(p_qual.as_str(), "unverified_price" | "stale_price"))
-                    && reference.is_none_or(|r| *v == r)
+                if excluded || snapshot || missing_lifetime || missing_service || missing_response {
+                    return false;
+                }
+                if priced {
+                    return reference == Some(*v);
+                }
+                if !matches!(p_qual.as_str(), "unverified_price" | "stale_price") {
+                    return false;
+                }
+                if let Some(cost) = reference {
+                    return cost == *v;
+                }
+                let Some(version) = version.as_deref() else {
+                    return false;
+                };
+                if provisional
+                    .as_ref()
+                    .is_none_or(|p| p.version != version || p.window_id != pricing_window)
+                {
+                    provisional = self.pricing_snapshot_for_observation(version, pricing_window);
+                }
+                provisional
+                    .as_ref()
+                    .filter(|p| !pricing_authority::signed(version) || p.is_verified())
+                    .and_then(|original| original.estimate(&model, counts, measurement))
+                    .is_some_and(|cost| cost.total_nano_usd == *v)
             });
             let reported = amount(rep.as_deref())?.filter(|_| !excluded && !snapshot);
             let pricing_gap = !priced || estimate.is_none() || estimate != reference;
             pricing_gap_count += usize::from(pricing_gap);
             estimated_records += usize::from(estimate.is_some());
             reported_records += usize::from(reported.is_some());
-            fallback_records +=
-                usize::from(!excluded && !snapshot && p_qual == "estimated_fallback");
+            fallback_records += usize::from(estimate.is_some() && p_qual == "estimated_fallback");
             let est_val = estimate.unwrap_or(0);
             est_nano_sum = est_nano_sum.checked_add(est_val).ok_or_else(invalid)?;
             rep_nano_sum = rep_nano_sum

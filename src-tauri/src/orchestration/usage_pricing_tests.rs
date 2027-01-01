@@ -432,3 +432,67 @@ fn usage_summary_keeps_model_and_source_totals_and_pricing_gaps_on_wire() {
     assert_eq!(summary["dailyBuckets"][0]["totalTokens"], 2);
     assert_eq!(summary["dailyBuckets"][0]["estimatedNanoUsd"], "18000");
 }
+
+#[test]
+fn r2550_operator_estimate_is_visible_but_cannot_claim_a_verified_reference() {
+    let mut s = OrchestrationStore::open_in_memory("operator").unwrap();
+    s.save_pricing_table("operator-v1", &custom_rates(), 1000)
+        .unwrap();
+    let mut row = estimate();
+    row.dispatch_id = None;
+    row.reported_cost_nano = Some(20000);
+    s.upsert_canonical_usage(&row, 1001).unwrap();
+    let read = || s.query_usage_summary(None, None, None, 0, 1002).unwrap();
+    assert_eq!(read().known_estimated_nano_usd, "18000");
+    for forged in ["priced", "estimated_fallback"] {
+        s.conn
+            .execute("UPDATE usage_records SET price_quality=?1", [forged])
+            .unwrap();
+        let report = read();
+        assert_eq!(report.known_estimated_nano_usd, "0");
+        assert_eq!(report.known_reported_nano_usd, "20000");
+        assert_eq!(
+            (
+                report.estimated_records,
+                report.fallback_records,
+                report.pricing_gap_count
+            ),
+            (0, 0, 1)
+        );
+    }
+}
+
+#[test]
+fn r2550_legacy_estimates_keep_the_original_version_even_without_a_window() {
+    let mut s = OrchestrationStore::open_in_memory("legacy").unwrap();
+    s.save_pricing_table("operator-v1", &custom_rates(), 1000)
+        .unwrap();
+    let mut row = estimate();
+    row.dispatch_id = None;
+    row.reported_cost_nano = Some(20000);
+    s.upsert_canonical_usage(&row, 1001).unwrap();
+    let read = || s.query_usage_summary(None, None, None, 0, 1002).unwrap();
+    // Versions before schema v16 had no pricing_window_id.
+    s.conn
+        .execute("UPDATE usage_records SET pricing_window_id=NULL", [])
+        .unwrap();
+    assert_eq!(read().known_estimated_nano_usd, "18000");
+    for quality in ["stale_price", "unverified_price"] {
+        for (version, amount) in [
+            (None, "18000"),
+            (Some(""), "18000"),
+            (Some("   "), "18000"),
+            (Some("unknown"), "18000"),
+            (Some("operator-v1"), "18001"),
+        ] {
+            s.conn.execute(
+                "UPDATE usage_records SET pricing_version=?1,estimated_cost_nano=?2,price_quality=?3",
+                rusqlite::params![version, amount, quality],
+            ).unwrap();
+            let report = read();
+            assert_eq!(report.known_estimated_nano_usd, "0");
+            assert_eq!(report.known_reported_nano_usd, "20000");
+            assert_eq!((report.estimated_records, report.pricing_gap_count), (0, 1));
+        }
+    }
+}

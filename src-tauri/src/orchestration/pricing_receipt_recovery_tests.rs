@@ -218,3 +218,214 @@ fn r1778_no_import_into_a_fresh_profile_or_unsigned_downgrade_on_a_broken_pointe
     assert_eq!(s.latest_pricing_snapshot().window_id, Some(1));
     assert!(!s.latest_pricing_snapshot().is_verified());
 }
+
+fn meter(
+    key: &str,
+    source: &str,
+    observed_at_ms: i64,
+) -> crate::orchestration::usage_ledger::CanonicalUsageInput {
+    crate::orchestration::usage_ledger::CanonicalUsageInput {
+        record_key: key.into(),
+        source_kind: source.into(),
+        provider_instance: if source == "codex_jsonl" {
+            "codex"
+        } else {
+            "claude-code"
+        }
+        .into(),
+        account_scope: key.into(),
+        session_id: format!("session-{key}"),
+        turn_id: Some("turn".into()),
+        request_id: Some(format!("request-{key}")),
+        dispatch_id: None,
+        category: "primary".into(),
+        model: "model".into(),
+        non_cached_input: 1,
+        cache_read: 0,
+        cache_write_5m: 0,
+        cache_write_1h: 0,
+        output: 1,
+        reasoning: 0,
+        usage_quality: "confirmed".into(),
+        reported_cost_nano: None,
+        observed_at_ms,
+        correction_reason: None,
+    }
+}
+
+#[test]
+fn r2546_historical_floor_does_not_borrow_the_current_issuer_for_filtered_known_totals() {
+    let f = Fixture::new();
+    let mut s = OrchestrationStore::open_in_memory("history").unwrap();
+    for (sequence, key, source, read, reported) in [
+        (1, "old", "codex_jsonl", 0, Some(71)),
+        (2, "cache", "codex_jsonl", 1, None),
+        (3, "new", "claude_jsonl", 0, None),
+    ] {
+        let at = sequence * 100;
+        s.publish_price_response(SOURCE, &f.body(sequence, sequence as u64 * 10), at)
+            .unwrap();
+        let mut row = meter(key, source, at + 10);
+        row.cache_read = read;
+        row.reported_cost_nano = reported;
+        s.upsert_canonical_usage(&row, at + 10).unwrap();
+    }
+    let summary = |from, to, source| s.query_usage_summary(from, to, source, 0, 330).unwrap();
+    let full = summary(None, None, None);
+    assert_eq!(full.known_estimated_nano_usd, "131");
+    assert_eq!(
+        (
+            full.estimated_records,
+            full.fallback_records,
+            full.pricing_gap_count
+        ),
+        (3, 1, 0)
+    );
+    f.pin(3, false);
+    let mixed = summary(None, None, None);
+    assert!(!mixed.pricing_unverified);
+    assert_eq!(mixed.known_estimated_nano_usd, "47");
+    assert_eq!(mixed.known_reported_nano_usd, "71");
+    assert_eq!(
+        (
+            mixed.estimated_records,
+            mixed.fallback_records,
+            mixed.pricing_gap_count
+        ),
+        (1, 0, 2)
+    );
+    assert_eq!(mixed.daily_buckets[0]["estimatedNanoUsd"], "47");
+    assert_eq!(mixed.by_model[0]["estimatedNanoUsd"], "47");
+    assert_eq!(mixed.by_model[0]["pricingGaps"], 2);
+    assert_eq!(mixed.total_tokens, full.total_tokens);
+    for old in [
+        summary(None, None, Some("codex_jsonl")),
+        summary(Some(110), Some(210), None),
+    ] {
+        assert_eq!(old.known_estimated_nano_usd, "0");
+        assert_eq!(old.known_reported_nano_usd, "71");
+        assert_eq!(
+            (
+                old.estimated_records,
+                old.fallback_records,
+                old.pricing_gap_count
+            ),
+            (0, 0, 2)
+        );
+        assert_eq!(old.total_tokens, 5);
+    }
+    assert_eq!(
+        summary(None, None, Some("claude_jsonl")).known_estimated_nano_usd,
+        "47"
+    );
+    f.pin(1, false);
+    assert_eq!(summary(None, None, None).known_estimated_nano_usd, "131");
+}
+
+#[test]
+fn r2547_retransmitted_original_recovers_only_its_own_window_and_amount() {
+    let f = Fixture::new();
+    let mut s = OrchestrationStore::open_in_memory("reissue").unwrap();
+    for sequence in 1..=3 {
+        s.publish_price_response(
+            SOURCE,
+            &f.body(sequence, sequence as u64 * 10),
+            sequence * 100,
+        )
+        .unwrap();
+        if sequence == 2 {
+            s.upsert_canonical_usage(&meter("known", "codex_jsonl", 210), 210)
+                .unwrap();
+        }
+    }
+    let read = |s: &OrchestrationStore| {
+        s.query_usage_summary(None, None, None, 0, 430)
+            .unwrap()
+            .known_estimated_nano_usd
+    };
+    assert_eq!(read(&s), "37");
+    // Incomplete recovery fixture. Never edit a live receipt or disable its guards.
+    s.conn
+        .execute_batch(
+            "DROP TRIGGER retain_signed_price_receipts;
+        DELETE FROM signed_price_receipts WHERE sequence=2;",
+        )
+        .unwrap();
+    assert_eq!(read(&s), "0");
+    s.publish_price_response(SOURCE, &retransmit(&f), 400)
+        .unwrap();
+    assert_eq!(read(&s), "37");
+    s.conn
+        .execute("UPDATE usage_records SET pricing_window_id=3", [])
+        .unwrap();
+    assert_eq!(read(&s), "0");
+}
+
+#[test]
+fn r2548_correction_after_revocation_cannot_relabel_signed_rates_as_operator_estimates() {
+    let f = Fixture::new();
+    let mut s = OrchestrationStore::open_in_memory("correction").unwrap();
+    s.publish_price_response(SOURCE, &f.body(1, 10), 100)
+        .unwrap();
+    let mut row = meter("corrected", "codex_jsonl", 110);
+    s.upsert_canonical_usage(&row, 110).unwrap();
+    f.pin(1, true);
+    row.non_cached_input = 2;
+    s.upsert_canonical_usage(&row, 140).unwrap();
+    let (quality, recorded): (String, String) = s
+        .conn
+        .query_row(
+            "SELECT price_quality,estimated_cost_nano FROM usage_records",
+            [],
+            |r| Ok((r.get(0)?, r.get(1)?)),
+        )
+        .unwrap();
+    assert_eq!(
+        (quality.as_str(), recorded.as_str()),
+        ("unverified_price", "37")
+    );
+    let report = s.query_usage_summary(None, None, None, 0, 150).unwrap();
+    assert_eq!(
+        (
+            report.total_tokens,
+            report.estimated_records,
+            report.pricing_gap_count
+        ),
+        (3, 0, 1)
+    );
+    assert_eq!(report.known_estimated_nano_usd, "0");
+}
+
+#[test]
+fn r2549_retained_signed_fallback_estimates_need_their_own_evidence_even_when_stale() {
+    let f = Fixture::new();
+    let mut s = OrchestrationStore::open_in_memory("stale").unwrap();
+    s.publish_price_response(SOURCE, &f.body(1, 10), 100)
+        .unwrap();
+    let mut family = meter("family", "codex_jsonl", 120);
+    family.model = "model-variant".into();
+    s.upsert_canonical_usage(&family, 120).unwrap();
+    s.upsert_canonical_usage(&meter("late", "codex_jsonl", 610), 610)
+        .unwrap();
+    let read = |s: &OrchestrationStore| s.query_usage_summary(None, None, None, 0, 620).unwrap();
+    let original = read(&s);
+    assert_eq!(original.known_estimated_nano_usd, "54");
+    assert_eq!(
+        (original.estimated_records, original.pricing_gap_count),
+        (2, 2)
+    );
+    s.conn
+        .execute(
+            "UPDATE usage_records SET estimated_cost_nano='28' WHERE record_key='late'",
+            [],
+        )
+        .unwrap();
+    assert_eq!(read(&s).known_estimated_nano_usd, "27");
+    f.pin(1, true);
+    let revoked = read(&s);
+    assert_eq!(revoked.known_estimated_nano_usd, "0");
+    assert_eq!(
+        (revoked.estimated_records, revoked.pricing_gap_count),
+        (0, 2)
+    );
+}
