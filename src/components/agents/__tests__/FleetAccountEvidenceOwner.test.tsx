@@ -18,7 +18,9 @@ const ready = (name: string) => screen.findByTestId("fleet-login-" + name);
 const absent = (name: string) => screen.queryByTestId("fleet-login-" + name);
 const openEvidence = () => fireEvent.click(select("evidence-active"));
 const provider = (value: string) => fireEvent.change(select("provider"), { target: { value } });
-beforeEach(() => {
+beforeEach(async () => {
+  const { webcrypto } = await vi.importActual<{ webcrypto: Crypto }>("node:crypto");
+  vi.stubGlobal("crypto", webcrypto);
   setLocale("en");
   fleet.setState(fleet.getInitialState(), true);
   vault.setState({ ...vault.getInitialState(), state: "unlocked" }, true);
@@ -27,6 +29,7 @@ beforeEach(() => {
 
 afterEach(() => {
   cleanup();
+  vi.unstubAllGlobals();
   vi.restoreAllMocks();
   fleet.setState(fleet.getInitialState(), true);
   vault.setState({ ...vault.getInitialState(), state: "unlocked" }, true);
@@ -191,10 +194,10 @@ async function denied() {
     "response-windows", "response-comparison", "response-budget"]) expect(absent(name)).toBeNull();
 }
 
-function attachLogs() {
+function attachLogs(comparison = "windows") {
   const logged = new URL(window.location.href);
   logged.searchParams.delete("responseEstimate");
-  logged.searchParams.set("responseComparison", "windows");
+  logged.searchParams.set("responseComparison", comparison);
   window.history.replaceState({}, "", logged);
 }
 
@@ -316,4 +319,105 @@ it("does not register a late origin from a read dismissed before the response", 
   expect(absent("evidence-list")).toBeNull();
   openEvidence();
   expect((await ready("evidence-list")).children[0]).toHaveTextContent("Credential v2");
+});
+
+const firstBill = { meteredAtMs: 1, currency: "EUR", revision: "2", totalNano: "1080", budgetNano: "1312" };
+it("accepts the successor's added statement but rejects a lost invoice from page two", async () => {
+  await launch("&evidenceOrigin=missingStatement", "account-rotation");
+  attachLogs("higher");
+  openEvidence();
+  expect(await ready("page-debits")).toHaveTextContent("With a matching signed statement · Turns 1 · USD 0.008");
+  expect(select("page-debits")).toHaveTextContent("Without a signed statement · Turns 5 · USD 0.032001312");
+  fireEvent.click(select("evidence-next"));
+  expect(await ready("evidence-list")).toHaveTextContent("Signed invoice v6");
+  fireEvent.click(select("evidence-close"));
+  inspectCandidate();
+  const matched = "With a matching signed statement · Turns 2 · USD 0.008001312";
+  expect(await ready("page-debits")).toHaveTextContent(matched);
+  expect(select("page-debits")).toHaveTextContent("Without a signed statement · Turns 4 · USD 0.032");
+  expect(select("evidence-list")).toHaveTextContent("Signed invoice v1");
+  fireEvent.click(select("evidence-next"));
+  await denied();
+  inspectCandidate();
+  expect(await ready("page-debits")).toHaveTextContent(matched);
+  expect(calls().map(({ slotRef, cursor }) => [slotRef[0], cursor?.offset ?? 0]))
+    .toEqual([["a", 0], ["a", 8], ["b", 0], ["b", 8], ["b", 0]]);
+});
+
+it.each(["missing", "older", "changed"])("keeps a %s signed revision out of local debits after a successor adds a statement", async (fault) => {
+  await launch("", "account-rotation");
+  openEvidence();
+  await ready("response-estimate");
+  attachLogs();
+  editPage(({ items }) => { items[0].invoice = { ...firstBill }; });
+  inspectCandidate();
+  expect((await ready("evidence-list")).children[0]).toHaveTextContent("Signed invoice v2");
+  expect(select("page-debits")).toHaveTextContent("With a matching signed statement · Turns 2 · USD 0.008001312");
+  expect(select("page-debits")).toHaveTextContent("Without a signed statement · Turns 4 · USD 0.032");
+  expect(absent("response-estimate")).toBeNull();
+  editPage(({ items }) => {
+    items[0].invoice = fault === "missing" ? null : { ...firstBill,
+      ...(fault === "older" ? { revision: "1" } : { totalNano: "1081" }) };
+  });
+  openEvidence();
+  await denied();
+  editPage(({ items }) => {
+    const row = items[0];
+    row.invoice = { ...firstBill, revision: "5", totalNano: "0", budgetNano: "0" };
+    row.settledNano = "0";
+  });
+  inspectCandidate();
+  expect((await ready("evidence-list")).children[0]).toHaveTextContent("Signed invoice v5");
+  expect(select("page-debits")).toHaveTextContent("With a matching signed statement · Turns 2 · USD 0.008");
+  expect(calls().map(({ slotRef }) => slotRef[0])).toEqual(["a", "b", "a", "b"]);
+  expect(JSON.stringify(calls())).not.toMatch(/invoice|revision|meteredAtMs|Nano|turnRef/);
+});
+
+it.each(["close", "grant", "hidden"])("discards an invoice check interrupted by %s before publishing its origin", async (reason) => {
+  await launch();
+  const digest = crypto.subtle.digest.bind(crypto.subtle);
+  let started!: () => void;
+  const checking = new Promise<void>((resolve) => { started = resolve; });
+  let finish!: () => void;
+  const pending = new Promise<void>((resolve) => { finish = resolve; });
+  vi.spyOn(crypto.subtle, "digest").mockImplementationOnce(async (algorithm, data) => {
+    const value = await digest(algorithm, data);
+    started();
+    await pending;
+    return value;
+  });
+  editPage(({ items }) => {
+    delete items[0].gatewayUsage!.responsesEstimate;
+    items[0].invoice = firstBill;
+  });
+  openEvidence();
+  await act(async () => { await checking; });
+  expect(absent("evidence-list")).toBeNull();
+  if (reason === "close") fireEvent.click(select("evidence-close"));
+  else act(() => withdraw(reason));
+  openEvidence();
+  await ready("response-estimate");
+  await act(async () => { finish(); await pending; });
+  expect(select("response-estimate")).toBeVisible();
+  openEvidence();
+  expect(await ready("response-estimate")).toBeVisible();
+});
+
+it("does not forget an older signed revision when digesting its correction fails", async () => {
+  await launch();
+  editPage(({ items }) => {
+    delete items[0].gatewayUsage!.responsesEstimate;
+    items[0].invoice = firstBill;
+  });
+  openEvidence();
+  await ready("evidence-list");
+  vi.spyOn(crypto.subtle, "digest").mockRejectedValueOnce(new Error());
+  editPage(({ items }) => {
+    delete items[0].gatewayUsage!.responsesEstimate;
+    items[0].invoice = { ...firstBill, revision: "4" };
+  });
+  openEvidence();
+  await denied();
+  openEvidence();
+  await denied();
 });

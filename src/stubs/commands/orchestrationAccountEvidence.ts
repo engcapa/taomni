@@ -158,6 +158,18 @@ export function accountEvidenceFixture(request: Record<string, unknown>, sample:
       requests: 3, measured: 2, inputTokens: null, outputTokens: null, cacheRead: null, cacheWrite: null, reasoning: null,
     };
   }
+  // The successor sees a new signed debit on page one. Page two wrongly
+  // loses a statement already disclosed under the previous credential.
+  if (request.provider === "codex" && query.get("fleetFixture") === "account-rotation"
+    && query.get("evidenceOrigin") === "missingStatement" && query.get("responseComparison") === "higher"
+    && selected.slotRef !== sample.items[0].slotRef && selected.accountAlias === sample.items[0].accountAlias) {
+    const first = items[0];
+    if (!offset && first?.settledNano) first.invoice = {
+      revision: "1", meteredAtMs: Date.UTC(2025, 0, 1), currency: "USD",
+      totalNano: first.settledNano, budgetNano: first.settledNano,
+    };
+    if (offset === 8 && first) first.invoice = null;
+  }
   return {
     generation: sample.generation, provider: request.provider as Provider, slotRef: selected.slotRef,
     review: sample.review, accountAlias: selected.accountAlias, total, offset,

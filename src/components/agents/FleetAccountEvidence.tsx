@@ -322,7 +322,9 @@ function EvidenceView({ catalog, current, candidate, origins }: Props & {
       const result = await readAccountEvidence(catalog, target, previous);
       if (!live()) return;
       if (!unlocked && result.items.some((item) => item.gatewayUsage?.responsesEstimate)) throw new Error();
-      if (!origins.accept(result)) throw new Error();
+      const commit = await origins.prepare(result);
+      if (!live()) return;
+      if (!commit?.()) throw new Error();
       setView({ target, state: "ready", page: result, ticket });
     } catch {
       if (live()) setView({ target, state: "error" });

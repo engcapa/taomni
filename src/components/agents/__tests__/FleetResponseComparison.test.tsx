@@ -22,7 +22,9 @@ const provider = (value: string) => fireEvent.change(select("provider"), { targe
 const service = { default: 0, flex: 0, scale: 0, priority: 1, fast: 0, ultrafast: 0, auto: 0 };
 const agreed = { agree: 1, partial: 0, different: 1, service };
 
-beforeEach(() => {
+beforeEach(async () => {
+  const { webcrypto } = await vi.importActual<{ webcrypto: Crypto }>("node:crypto");
+  vi.stubGlobal("crypto", webcrypto);
   setLocale("en");
   fleet.setState(fleet.getInitialState(), true);
   vault.setState(vault.getInitialState(), true);
@@ -31,6 +33,7 @@ beforeEach(() => {
 
 afterEach(() => {
   cleanup();
+  vi.unstubAllGlobals();
   vault.setState(vault.getInitialState(), true);
   setLocale(original);
   window.history.replaceState({}, "", url);
@@ -222,9 +225,15 @@ it("never compares a signed settlement on hold or a released reservation as a ze
   expect(select("evidence-list")).toHaveTextContent("Signed settlement USD 0.125");
   patch(priced, { ...settledTurn, status: "released", settledNano: null });
   openEvidence();
+  await ready("evidence-error");
+  expect(absent(budget)).toBeNull();
+  // An unsigned reservation belongs to a different turn.
+  const unsigned = { ...settledTurn, turnRef: "f".repeat(64) };
+  patch(priced, { ...unsigned, status: "released", settledNano: null });
+  openEvidence();
   await waitFor(() => expect(select(budget)).toHaveTextContent("The hold was released"));
   expect(select(budget)).not.toHaveTextContent("below");
-  patch({ ...priced, referenceNanoUsd: "0" }, { ...settledTurn, settledNano: "0" });
+  patch({ ...priced, referenceNanoUsd: "0" }, { ...unsigned, settledNano: "0" });
   openEvidence();
   await waitFor(() => expect(select(budget)).toHaveTextContent("matches this estimate"));
 });

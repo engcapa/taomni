@@ -87,48 +87,86 @@ export type AccountPage = {
   next: Cursor | null;
 };
 
+type SignedRevision = {
+  revision: bigint;
+  terms: string;
+  total: string;
+  debit: string;
+};
+
 type Origin = {
   accountAlias: string;
   instanceAlias: string;
   credentialGeneration: string;
-  invoiced: boolean;
+  signed: SignedRevision | null;
 };
 
-// One mounted inventory. Only call accept on a validated page while its
-// request is still live. A successor login can read the same account, but
-// the original dispatch pin behind the opaque turn reference cannot change.
+// The projection contains no receipt ID. Compare only fields that Core
+// fixes for this original turn. Keep neither amounts nor invoice bodies.
+async function signedRevision({ turnRef, invoice }: AccountTurn): Promise<SignedRevision | null> {
+  if (!invoice) return null;
+  const fingerprint = async (field: string, ...values: (string | number)[]) => {
+    const data = new TextEncoder().encode(JSON.stringify([turnRef, field, ...values]));
+    const bytes = await crypto.subtle.digest("SHA-256", data);
+    return Array.from(new Uint8Array(bytes), (v) => v.toString(16).padStart(2, "0")).join("");
+  };
+  const { revision, meteredAtMs, currency, totalNano, budgetNano } = invoice;
+  const [terms, total, debit] = await Promise.all([
+    fingerprint("terms", meteredAtMs, currency), fingerprint("total", totalNano), fingerprint("debit", budgetNano),
+  ]);
+  return { revision: BigInt(revision), terms, total, debit };
+}
+
+function consistentRevision(prior: SignedRevision | null, next: SignedRevision | null) {
+  if (!prior) return true;
+  if (!next || next.revision < prior.revision || next.terms !== prior.terms) return false;
+  // A correction keeps the conversion quote. Identical original amounts
+  // must still debit the same USD amount, even on a later revision.
+  return next.total === prior.total ? next.debit === prior.debit : next.revision > prior.revision;
+}
+
+// One mounted inventory. Prepare only validated pages, then commit after
+// checking the original reader again. A successor can inspect the same
+// account without replacing the pin or the signed history of a turn.
 export function createAccountOrigins({ generation, provider, review }: Catalog) {
   const turns = new Map<string, Origin>();
   const counts = new Map<string, number>();
+  let serial = 0;
   return {
     clear() {
+      serial++;
       turns.clear();
       counts.clear();
     },
-    accept(page: AccountPage) {
-      if (page.generation !== generation || page.provider !== provider || page.review !== review) return false;
+    async prepare(page: AccountPage) {
+      if (page.generation !== generation || page.provider !== provider || page.review !== review) return;
+      const key = ++serial;
+      const invoices = await Promise.all(page.items.map(signedRevision));
+      if (key !== serial) return;
       const { accountAlias } = page;
       const pending = new Map<string, Origin>();
       let seen = counts.get(accountAlias) ?? 0;
-      for (const { turnRef, instanceAlias, credentialGeneration, invoice, gatewayUsage } of page.items) {
+      for (const [index, { turnRef, instanceAlias, credentialGeneration }] of page.items.entries()) {
+        const signed = invoices[index];
         const prior = turns.get(turnRef);
         if (!prior) seen++;
         else if (prior.accountAlias !== accountAlias || prior.instanceAlias !== instanceAlias
           || prior.credentialGeneration !== credentialGeneration
-          || (prior.invoiced && gatewayUsage?.responsesEstimate)) return false;
-        // Signed statements are retained even on correction to zero.
-        // Local logs, holds, settlement status and amounts can all change.
-        const invoiced = !!prior?.invoiced || invoice !== null;
-        if (!prior || invoiced !== prior.invoiced) {
-          pending.set(turnRef, { accountAlias, instanceAlias, credentialGeneration, invoiced });
+          || !consistentRevision(prior.signed, signed)) return;
+        if (!prior || prior.signed?.revision !== signed?.revision) {
+          pending.set(turnRef, { accountAlias, instanceAlias, credentialGeneration, signed });
         }
       }
       // Bound by the account's ledger, without allocating for unseen pages
       // or evicting older turns on a new read. Reject the whole page first.
-      if (seen > page.total) return false;
-      for (const [turn, origin] of pending) turns.set(turn, origin);
-      counts.set(accountAlias, seen);
-      return true;
+      if (seen > page.total) return;
+      return () => {
+        if (key !== serial) return false;
+        serial++;
+        for (const [turn, origin] of pending) turns.set(turn, origin);
+        counts.set(accountAlias, seen);
+        return true;
+      };
     },
   };
 }
@@ -142,6 +180,7 @@ function charge(bill: Invoice, row: AccountTurn) {
   return row.bound && fields(bill, 5) && sequence(bill.revision)
     && Number.isSafeInteger(bill.meteredAtMs) && bill.meteredAtMs >= 0 && bill.meteredAtMs <= Date.now()
     && billingCurrency(bill.currency) && validNano(bill.totalNano) && validNano(bill.budgetNano)
+    && (bill.totalNano === "0") === (bill.budgetNano === "0")
     && (bill.currency !== "USD" || bill.totalNano === bill.budgetNano)
     && (row.status !== "settled" || bill.budgetNano === row.settledNano);
 }

@@ -740,6 +740,12 @@ verification:
     method: manual
     reason: Check wrapping, keyboard focus, IME composition and visible status changes in the owning window.
   native:
+  - check: Keep the latest signed revision when late Codex logs arrive
+    method: external
+    reason: Follow a provisional turn under a second credential for the same paid account. Confirm its first signed debit,
+      a later correction to zero and a hold becoming settled. Use controlled fixtures to omit the invoice, replay an older
+      revision or replace the amount on the same revision. Verify that each invalid page hides both debit subtotals and
+      the estimate. Dismiss the view and briefly withdraw access during verification to check late results stay hidden.
   - check: Reconcile one account page with the original debits, invoices and credentials.
     method: external
     reason: On a matching Core check repeated scopes, a previous credential, multiple currencies, pending statements, a released hold, mixed scopes and a late correction. Change page or lock the Vault. Require the old amounts to disappear. Keep estimates out of subtotals and suppress the full-turn difference with extra or unassigned records.

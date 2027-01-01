@@ -22,7 +22,9 @@ const click = (name: string) => fireEvent.click(item(name));
 const choose = (value = "b".repeat(64)) => fireEvent.change(item("choice"), { target: { value } });
 const queries = () => invoke.mock.calls.flatMap(([command, args]) => command === key ? [args.request] : []);
 
-beforeEach(() => {
+beforeEach(async () => {
+  const { webcrypto } = await vi.importActual<{ webcrypto: Crypto }>("node:crypto");
+  vi.stubGlobal("crypto", webcrypto);
   setLocale("en");
   fleet.setState(fleet.getInitialState(), true);
   vault.setState(vault.getInitialState(), true);
@@ -31,6 +33,7 @@ beforeEach(() => {
 
 afterEach(() => {
   cleanup();
+  vi.unstubAllGlobals();
   vault.setState(vault.getInitialState(), true);
   setLocale(original);
   window.history.replaceState({}, "", url);

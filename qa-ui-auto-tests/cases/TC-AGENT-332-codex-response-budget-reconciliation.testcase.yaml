@@ -248,6 +248,55 @@ steps:
 - click: '[data-testid="fleet-login-evidence-close"]'
 - assert_not_visible: '[data-testid="fleet-login-page-debits"]'
 - assert_no_runtime_errors: null
+- open: ${cfg.app.base_url}/?fleetFixture=account-rotation&accountEvidence=1&responseUsage=1&responsesCache=split&responsesService=mixed&responseComparison=higher&evidenceOrigin=missingStatement
+- vault_first_run: qa-agent-332
+- *id001
+- *id002
+- *id003
+- *id004
+- *id005
+- *id006
+- *id007
+- *id008
+- *id009
+- *id010
+- *id011
+- assert_text:
+    selector: '[data-testid="fleet-login-page-debits"]'
+    contains: With a matching signed statement · Turns 1 · USD 0.008
+- assert_text:
+    selector: '[data-testid="fleet-login-page-debits"]'
+    contains: Without a signed statement · Turns 5 · USD 0.032001312
+- click: '[data-testid="fleet-login-evidence-next"]'
+- assert_text:
+    selector: '[data-testid="fleet-login-evidence-list"]'
+    contains: Signed invoice v6
+- click: '[data-testid="fleet-login-evidence-close"]'
+- assert_not_visible: '[data-testid="fleet-login-page-debits"]'
+- press:
+    selector: '[data-testid="fleet-login-evidence-target"]'
+    key: Space
+- &successorDebit
+  assert_text:
+    selector: '[data-testid="fleet-login-page-debits"]'
+    contains: With a matching signed statement · Turns 2 · USD 0.008001312
+- assert_text:
+    selector: '[data-testid="fleet-login-page-debits"]'
+    contains: Without a signed statement · Turns 4 · USD 0.032
+- assert_text:
+    selector: '[data-testid="fleet-login-evidence-list"]'
+    contains: Signed invoice v1
+- click: '[data-testid="fleet-login-evidence-next"]'
+- assert_text:
+    selector: '[data-testid="fleet-login-evidence-error"]'
+    contains: Could not verify the complete page
+- *id008
+- assert_not_visible: '[data-testid="fleet-login-page-debits"]'
+- assert_not_visible: '[data-testid="fleet-login-evidence-next"]'
+- click: '[data-testid="fleet-login-evidence-target"]'
+- *successorDebit
+- click: '[data-testid="fleet-login-evidence-close"]'
+- assert_no_runtime_errors: null
 verification:
   review: reviewed
   requirements:
@@ -645,6 +694,48 @@ verification:
     - 134
     - 136
     - 137
+  - id: R6
+    requirement: Accept a late invoice on the successor login but reject disappearance of another signed statement.
+    ui_standard: [UI-BTN-01, UI-SEL-01, UI-PAT-06, UI-I18N-01, UI-KEY-01]
+    actions: [138, 139, 141, 143, 144, 146, 148, 150, 153, 155, 157, 161, 166, 168]
+    results: [140, 142, 145, 147, 149, 151, 152, 154, 156, 158, 159, 160, 162, 163, 164, 165, 167, 169]
+    checkpoints:
+    - step: 140
+      expectation: Welcome is ready.
+    - step: 142
+      expectation: The task is visible.
+    - step: 145
+      expectation: Provider settings are available.
+    - step: 147
+      expectation: Previous evidence has cleared.
+    - step: 149
+      expectation: The active account can be reviewed.
+    - step: 151
+      expectation: One settled debit has a signed statement.
+    - step: 152
+      expectation: The late statement has yet to arrive for one of five local debits.
+    - step: 154
+      expectation: The second page shows the sixth signed revision on another turn.
+    - step: 156
+      expectation: Dismissal hides the old debit amounts.
+    - step: 158
+      expectation: The successor presents a newly signed debit in the same account.
+    - step: 159
+      expectation: Exactly four local debits remain.
+    - step: 160
+      expectation: The original turn shows its first signed revision.
+    - step: 162
+      expectation: The missing sixth revision invalidates the entire second page.
+    - step: 163
+      expectation: No stale turns remain.
+    - step: 164
+      expectation: The missing bill cannot inflate local debits.
+    - step: 165
+      expectation: Continuation is unavailable.
+    - step: 167
+      expectation: A fresh first page restores the verified successor subtotal.
+    - step: 169
+      expectation: No runtime errors occurred.
   visual:
   - check: Compare matched, above, below, held and unavailable states in both languages at both font endpoints and themes.
     method: manual

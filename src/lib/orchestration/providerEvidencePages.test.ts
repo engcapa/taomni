@@ -1,4 +1,4 @@
-import { afterEach, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { createAccountOrigins, readAccountEvidence, type AccountPage, type AccountTurn } from "./providerAccountEvidence";
 import type { Catalog, Identity } from "./providerAccounts";
 
@@ -33,7 +33,14 @@ function read(data: AccountPage, previous?: AccountPage, slot = login) {
   invoke.mockResolvedValueOnce(data);
   return readAccountEvidence(catalog, slot, previous);
 }
-afterEach(() => { invoke.mockReset(); });
+beforeEach(async () => {
+  const { webcrypto } = await vi.importActual<{ webcrypto: Crypto }>("node:crypto");
+  vi.stubGlobal("crypto", webcrypto);
+});
+afterEach(() => {
+  vi.unstubAllGlobals();
+  invoke.mockReset();
+});
 
 it.each(["turn", "checkpoint", "first turn on last page"])("rejects reuse of a nonadjacent %s", async (reason) => {
   const one = await read(page(0));
@@ -120,34 +127,39 @@ it.each(["review", "generation", "slotRef", "accountAlias"] as const)("rejects a
   expect(invoke).toHaveBeenCalledTimes(1);
 });
 
-it("bounds retained origins by the account's reported turns without evicting older references", () => {
+async function accept(origins: ReturnType<typeof createAccountOrigins>, data: AccountPage) {
+  const commit = await origins.prepare(data);
+  return !!commit?.();
+}
+
+it("bounds retained origins by the account's reported turns without evicting older references", async () => {
   const origins = createAccountOrigins(catalog);
-  expect(origins.accept(page(0, 8))).toBe(true);
+  expect(await accept(origins, page(0, 8))).toBe(true);
   const other = page(0, 8);
   other.items[0] = turn(9);
-  expect(origins.accept(other)).toBe(false);
+  expect(await accept(origins, other)).toBe(false);
   const swapped = page(0, 8);
   swapped.items[0].credentialGeneration = "2";
   swapped.items[0].sameCredential = false;
-  expect(origins.accept(swapped)).toBe(false);
+  expect(await accept(origins, swapped)).toBe(false);
   const larger = page(0, 9);
   larger.items[0] = turn(9);
-  expect(origins.accept(larger)).toBe(true);
-  expect(origins.accept(page(0, 9))).toBe(true);
+  expect(await accept(origins, larger)).toBe(true);
+  expect(await accept(origins, page(0, 9))).toBe(true);
   origins.clear();
-  expect(origins.accept(swapped)).toBe(true);
+  expect(await accept(origins, swapped)).toBe(true);
 });
 
-it("does not retain any new origin or invoice from an otherwise valid page rejected on its last row", () => {
+it("does not retain any new origin or invoice from an otherwise valid page rejected on its last row", async () => {
   const origins = createAccountOrigins(catalog);
-  expect(origins.accept(page(0, 9))).toBe(true);
+  expect(await accept(origins, page(0, 9))).toBe(true);
   const altered = page(0, 9);
   altered.items[0] = { ...turn(9), credentialGeneration: "3", sameCredential: false };
   altered.items[1].invoice = { revision: "1", meteredAtMs: 1, currency: "USD", totalNano: "1", budgetNano: "1" };
   altered.items[7].instanceAlias = "a".repeat(16);
   altered.items[7].sameCredential = false;
-  expect(origins.accept(altered)).toBe(false);
-  expect(origins.accept(page(8, 9))).toBe(true);
+  expect(await accept(origins, altered)).toBe(false);
+  expect(await accept(origins, page(8, 9))).toBe(true);
   const normal = page(0, 9);
   normal.items[1].gatewayUsage = {
     requests: 1, measured: 1, cacheRead: 0, cacheWrite: null, reasoning: 0, inputTokens: 2, outputTokens: 1,
@@ -155,19 +167,95 @@ it("does not retain any new origin or invoice from an otherwise valid page rejec
     responsesService: { default: 1, flex: 0, scale: 0, priority: 0, fast: 0, ultrafast: 0, auto: 0 },
     responsesEstimate: { referenceNanoUsd: "1" },
   };
-  expect(origins.accept(normal)).toBe(true);
+  expect(await accept(origins, normal)).toBe(true);
 });
 
-it("keeps the full opaque turn, the signed inventory and each panel independent", () => {
+it("keeps the full opaque turn, the signed inventory and each panel independent", async () => {
   const first = createAccountOrigins(catalog);
   const one = page(0, 2);
   expect(one.items[0].turnRef.slice(0, 16)).toBe(one.items[1].turnRef.slice(0, 16));
   one.items[0].credentialGeneration = "9";
   one.items[0].sameCredential = false;
-  expect(first.accept(one)).toBe(true);
-  expect(first.accept({ ...one, review: ref(8) })).toBe(false);
-  expect(first.accept({ ...one, provider: "claude-code" })).toBe(false);
-  expect(first.accept({ ...one, generation: "g2" })).toBe(false);
-  expect(createAccountOrigins(catalog).accept(page(0, 2))).toBe(true);
-  expect(first.accept(page(0, 2))).toBe(false);
+  expect(await accept(first, one)).toBe(true);
+  expect(await accept(first, { ...one, review: ref(8) })).toBe(false);
+  expect(await accept(first, { ...one, provider: "claude-code" })).toBe(false);
+  expect(await accept(first, { ...one, generation: "g2" })).toBe(false);
+  expect(await accept(createAccountOrigins(catalog), page(0, 2))).toBe(true);
+  expect(await accept(first, page(0, 2))).toBe(false);
+});
+
+type Invoice = NonNullable<AccountTurn["invoice"]>;
+const original: Invoice = {
+  revision: "9007199254740993", meteredAtMs: 2, currency: "EUR",
+  totalNano: "100000000", budgetNano: "125000000",
+};
+
+function signed(invoice: Invoice | null = original) {
+  const projection = page(0, 8);
+  const row = projection.items[0];
+  row.invoice = invoice && { ...invoice };
+  row.status = "settled";
+  row.settledNano = invoice?.budgetNano ?? original.budgetNano;
+  row.heldScopes = 0;
+  row.maxHoldNano = null;
+  row.records = 1;
+  return projection;
+}
+
+it.each([
+  ["missing statement", null],
+  ["older adjacent revision", { ...original, revision: "9007199254740992" }],
+  ["same revision with new total", { ...original, totalNano: "100000001" }],
+  ["same revision with new debit", { ...original, budgetNano: "125000001" }],
+  ["same source amount converted differently", { ...original, revision: "9007199254740994", budgetNano: "125000001" }],
+  ["correction in another currency", { ...original, revision: "9007199254740994", currency: "GBP" }],
+  ["correction at another time", { ...original, revision: "9007199254740994", meteredAtMs: 1 }],
+] as const)("rejects a structurally valid %s on a fresh read of a signed turn", async (_, replacement) => {
+  const origins = createAccountOrigins(catalog);
+  expect(await accept(origins, await read(signed()))).toBe(true);
+  expect(await accept(origins, await read(signed(replacement)))).toBe(false);
+  expect(await accept(origins, await read(signed()))).toBe(true);
+});
+
+it("accepts late statements and corrections to zero, retaining only the latest revision of each turn", async () => {
+  const origins = createAccountOrigins(catalog);
+  const held = page(0, 8);
+  held.items[0].invoice = original;
+  expect(await accept(origins, await read(page(0, 8)))).toBe(true);
+  expect(await accept(origins, await read(held))).toBe(true);
+  expect(await accept(origins, await read(signed()))).toBe(true);
+  const correction = { ...original, revision: "9223372036854775807", budgetNano: "0", totalNano: "0" };
+  expect(await accept(origins, await read(signed(correction)))).toBe(true);
+  expect(await accept(origins, await read(signed(correction)))).toBe(true);
+  expect(await accept(origins, await read(signed()))).toBe(false);
+  origins.clear();
+  expect(await accept(origins, await read(signed(null)))).toBe(true);
+});
+
+it("does not advance an earlier turn if the final signed revision on the page regresses", async () => {
+  const origins = createAccountOrigins(catalog);
+  const first = signed();
+  first.items[7].invoice = { ...original };
+  expect(await accept(origins, await read(first))).toBe(true);
+  const fault = signed({ ...original, revision: "9007199254740994" });
+  fault.items[7].invoice = { ...original, revision: "9007199254740992" };
+  expect(await accept(origins, await read(fault))).toBe(false);
+  expect(await accept(origins, await read(first))).toBe(true);
+});
+
+it.each(["totalNano", "budgetNano"] as const)("requires both amounts to be zero for a zero %s", async (field) => {
+  await expect(read(signed({ ...original, [field]: "0" }))).rejects.toThrow();
+  await expect(read(signed({ ...original, budgetNano: "0", totalNano: "0" }))).resolves.toBeDefined();
+});
+
+it("retires staged checks on a new read, on dismissal of the inventory and on first publication", async () => {
+  const origins = createAccountOrigins(catalog);
+  const superseded = await origins.prepare(signed());
+  const cleared = await origins.prepare(signed());
+  expect(superseded?.()).toBe(false);
+  origins.clear();
+  expect(cleared?.()).toBe(false);
+  const fresh = await origins.prepare(signed(null));
+  expect(fresh?.()).toBe(true);
+  expect(fresh?.()).toBe(false);
 });
