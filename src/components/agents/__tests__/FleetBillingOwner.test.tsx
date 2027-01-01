@@ -18,10 +18,14 @@ function envelope(key: string, patch = {}) {
   const first = key === "a";
   const payload = {
     identity, profileGeneration: generation, dispatchId: "dispatch-" + key, receiptId: "row-" + key, revision: 2,
-    reservationTurnId: "turn", cycleStartMs: 1796083200000, cycleEndMs: 1798761600000, meteredAtMs: 1796169600000,
+    reservationTurnId: "turn", cycleStartMs: 1796083200000, cycleEndMs: 1798761600000, meteredAtMs: 1796169600000, issuedAtMs: 1796169600000,
     currency: "EUR", grossNano: "3000000000", discountNano: "500000000",
     subscription: { planId: "monthly", coveredNano: first ? "500000000" : "1500000000" },
-    totalNano: first ? "2000000000" : "1000000000", usdSettlement: { totalNano: first ? "2200000000" : "1100000000" },
+    totalNano: first ? "2000000000" : "1000000000",
+    usdSettlement: {
+      quote: { quoteId: "rate-" + key, effectiveAtMs: 1796083200000, usdNumerator: "11", sourceDenominator: "10" },
+      grossNano: "3300000000", totalNano: first ? "2200000000" : "1100000000",
+    },
     ...patch,
   };
   return JSON.stringify({ payload: JSON.stringify(payload), signatureHex: "e".repeat(128) });

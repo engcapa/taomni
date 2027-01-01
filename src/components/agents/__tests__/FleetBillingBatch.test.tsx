@@ -25,10 +25,14 @@ function envelope(key: string, patch = {}) {
   const first = key === "a";
   const payload = {
     identity, profileGeneration: generation, dispatchId: "dispatch-" + key, receiptId: "row-" + key, revision: 2,
-    reservationTurnId: "turn", cycleStartMs: 1796083200000, cycleEndMs: 1798761600000, meteredAtMs: 1796169600000,
+    reservationTurnId: "turn", cycleStartMs: 1796083200000, cycleEndMs: 1798761600000, meteredAtMs: 1796169600000, issuedAtMs: 1796169600000,
     currency: "EUR", grossNano: "3000000000", discountNano: "500000000",
     subscription: { planId: "monthly", coveredNano: first ? "500000000" : "1500000000" },
-    totalNano: first ? "2000000000" : "1000000000", usdSettlement: { totalNano: first ? "2200000000" : "1100000000" },
+    totalNano: first ? "2000000000" : "1000000000",
+    usdSettlement: {
+      quote: { quoteId: "rate-" + key, effectiveAtMs: 1796083200000, usdNumerator: "11", sourceDenominator: "10" },
+      grossNano: "3300000000", totalNano: first ? "2200000000" : "1100000000",
+    },
     ...patch,
   };
   return JSON.stringify({ payload: JSON.stringify(payload), signatureHex: "e".repeat(128) });
@@ -125,6 +129,26 @@ it("never sends a mixed, malformed or duplicate batch and keeps a single stateme
   expect(id("input")).toHaveValue("");
   expect(commands()).toHaveLength(0);
   expect(parseBillingBatch(generation, data.replace("\n", "\r\n") + "\r\n")?.statements).toEqual(data.split("\n"));
+});
+
+it("requires every quoted gross and net to match before reviewing the original lines", async () => {
+  open();
+  for (const patch of [
+    { grossNano: "3299999999" }, { totalNano: "1100000001" }, { quote: null },
+  ]) {
+    const bill = JSON.parse(JSON.parse(envelope("b")).payload);
+    fill(envelope("a") + "\n" + envelope("b", { usdSettlement: { ...bill.usdSettlement, ...patch } }));
+    expect(id("input")).toHaveAttribute("aria-invalid", "true");
+    expect(id("review")).toBeDisabled();
+    expect(id("hint")).toHaveTextContent("exchange rate");
+    fireEvent.keyDown(id("input"), { key: "Enter", ctrlKey: true });
+    expect(commands()).toHaveLength(0);
+  }
+  fill(data);
+  expect(id("review")).toBeEnabled();
+  click("review");
+  await screen.findByTestId("usage-batch-summary");
+  expect(commands()).toEqual([{ type: "review", generation, statements: data.split("\n") }]);
 });
 
 it("rejects mismatched prior amounts, holds, stale reviews and unexpected private fields", async () => {

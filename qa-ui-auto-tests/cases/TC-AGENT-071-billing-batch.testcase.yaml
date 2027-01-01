@@ -33,10 +33,10 @@ steps:
 - assert_not_visible: '[data-testid="usage-billing-history"]'
 - fill:
     selector: '[data-testid="usage-batch-input"]'
-    value: '{"payload": "{\"identity\":{\"provider\":\"codex\",\"account\":\"demo\",\"issuer\":\"fixture\",\"keyId\":\"key\"},\"profileGeneration\":\"browser-stub-gen-1\",\"dispatchId\":\"dispatch-a\",\"receiptId\":\"row-a\",\"revision\":2,\"reservationTurnId\":\"turn\",\"cycleStartMs\":1796083200000,\"cycleEndMs\":1798761600000,\"meteredAtMs\":1796169600000,\"currency\":\"EUR\",\"grossNano\":\"3000000000\",\"discountNano\":\"500000000\",\"subscription\":{\"planId\":\"monthly\",\"coveredNano\":\"500000000\"},\"totalNano\":\"2000000000\",\"usdSettlement\":{\"totalNano\":\"2200000000\"}}",
+    value: '{"payload": "{\"identity\":{\"provider\":\"codex\",\"account\":\"demo\",\"issuer\":\"fixture\",\"keyId\":\"key\"},\"profileGeneration\":\"browser-stub-gen-1\",\"dispatchId\":\"dispatch-a\",\"receiptId\":\"row-a\",\"revision\":2,\"reservationTurnId\":\"turn\",\"cycleStartMs\":1796083200000,\"cycleEndMs\":1798761600000,\"meteredAtMs\":1796169600000,\"currency\":\"EUR\",\"grossNano\":\"3000000000\",\"discountNano\":\"500000000\",\"subscription\":{\"planId\":\"monthly\",\"coveredNano\":\"500000000\"},\"totalNano\":\"2000000000\",\"usdSettlement\":{\"totalNano\":\"2200000000\",\"quote\":{\"quoteId\":\"quote-0\",\"effectiveAtMs\":1796083200000,\"usdNumerator\":\"11\",\"sourceDenominator\":\"10\"},\"grossNano\":\"3300000000\"}}",
       "signatureHex": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee"}
 
-      {"payload": "{\"identity\":{\"provider\":\"codex\",\"account\":\"demo\",\"issuer\":\"fixture\",\"keyId\":\"key\"},\"profileGeneration\":\"browser-stub-gen-1\",\"dispatchId\":\"dispatch-a\",\"receiptId\":\"row-a\",\"revision\":2,\"reservationTurnId\":\"turn\",\"cycleStartMs\":1796083200000,\"cycleEndMs\":1798761600000,\"meteredAtMs\":1796169600000,\"currency\":\"EUR\",\"grossNano\":\"3000000000\",\"discountNano\":\"500000000\",\"subscription\":{\"planId\":\"monthly\",\"coveredNano\":\"500000000\"},\"totalNano\":\"2000000000\",\"usdSettlement\":{\"totalNano\":\"2200000000\"}}",
+      {"payload": "{\"identity\":{\"provider\":\"codex\",\"account\":\"demo\",\"issuer\":\"fixture\",\"keyId\":\"key\"},\"profileGeneration\":\"browser-stub-gen-1\",\"dispatchId\":\"dispatch-a\",\"receiptId\":\"row-a\",\"revision\":2,\"reservationTurnId\":\"turn\",\"cycleStartMs\":1796083200000,\"cycleEndMs\":1798761600000,\"meteredAtMs\":1796169600000,\"currency\":\"EUR\",\"grossNano\":\"3000000000\",\"discountNano\":\"500000000\",\"subscription\":{\"planId\":\"monthly\",\"coveredNano\":\"500000000\"},\"totalNano\":\"2000000000\",\"usdSettlement\":{\"totalNano\":\"2200000000\",\"quote\":{\"quoteId\":\"quote-1\",\"effectiveAtMs\":1796083200000,\"usdNumerator\":\"11\",\"sourceDenominator\":\"10\"},\"grossNano\":\"3300000000\"}}",
       "signatureHex": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee"}'
 - assert_disabled: '[data-testid="usage-batch-review"]'
 - assert_text:
@@ -48,10 +48,33 @@ steps:
 - assert_disabled: '[data-testid="usage-batch-review"]'
 - fill:
     selector: '[data-testid="usage-batch-input"]'
-    value: '{"payload": "{\"identity\":{\"provider\":\"codex\",\"account\":\"demo\",\"issuer\":\"fixture\",\"keyId\":\"key\"},\"profileGeneration\":\"browser-stub-gen-1\",\"dispatchId\":\"dispatch-a\",\"receiptId\":\"row-a\",\"revision\":2,\"reservationTurnId\":\"turn\",\"cycleStartMs\":1796083200000,\"cycleEndMs\":1798761600000,\"meteredAtMs\":1796169600000,\"currency\":\"EUR\",\"grossNano\":\"3000000000\",\"discountNano\":\"500000000\",\"subscription\":{\"planId\":\"monthly\",\"coveredNano\":\"500000000\"},\"totalNano\":\"2000000000\",\"usdSettlement\":{\"totalNano\":\"2200000000\"}}",
+    value: '{"payload": "{\"identity\":{\"provider\":\"codex\",\"account\":\"demo\",\"issuer\":\"fixture\",\"keyId\":\"key\"},\"profileGeneration\":\"browser-stub-gen-1\",\"dispatchId\":\"dispatch-a\",\"receiptId\":\"row-a\",\"revision\":2,\"reservationTurnId\":\"turn\",\"cycleStartMs\":1796083200000,\"cycleEndMs\":1798761600000,\"meteredAtMs\":1796169600000,\"currency\":\"EUR\",\"grossNano\":\"3000000000\",\"discountNano\":\"500000000\",\"subscription\":{\"planId\":\"monthly\",\"coveredNano\":\"500000000\"},\"totalNano\":\"2000000000\",\"usdSettlement\":{\"totalNano\":\"2200000000\",\"quote\":{\"quoteId\":\"quote-0\",\"effectiveAtMs\":1796083200000,\"usdNumerator\":\"11\",\"sourceDenominator\":\"10\"},\"grossNano\":\"3300000000\"}}",
       "signatureHex": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee"}
 
-      {"payload": "{\"identity\":{\"provider\":\"codex\",\"account\":\"demo\",\"issuer\":\"fixture\",\"keyId\":\"key\"},\"profileGeneration\":\"browser-stub-gen-1\",\"dispatchId\":\"dispatch-b\",\"receiptId\":\"row-b\",\"revision\":2,\"reservationTurnId\":\"turn\",\"cycleStartMs\":1796083200000,\"cycleEndMs\":1798761600000,\"meteredAtMs\":1796169600000,\"currency\":\"EUR\",\"grossNano\":\"3000000000\",\"discountNano\":\"500000000\",\"subscription\":{\"planId\":\"monthly\",\"coveredNano\":\"1500000000\"},\"totalNano\":\"1000000000\",\"usdSettlement\":{\"totalNano\":\"1100000000\"}}",
+      {"payload": "{\"identity\":{\"provider\":\"codex\",\"account\":\"demo\",\"issuer\":\"fixture\",\"keyId\":\"key\"},\"profileGeneration\":\"browser-stub-gen-1\",\"dispatchId\":\"dispatch-b\",\"receiptId\":\"row-b\",\"revision\":2,\"reservationTurnId\":\"turn\",\"cycleStartMs\":1796083200000,\"cycleEndMs\":1798761600000,\"meteredAtMs\":1796169600000,\"currency\":\"EUR\",\"grossNano\":\"3000000000\",\"discountNano\":\"500000000\",\"subscription\":{\"planId\":\"monthly\",\"coveredNano\":\"1500000000\"},\"totalNano\":\"1000000000\",\"usdSettlement\":{\"totalNano\":\"1100000000\",\"quote\":{\"quoteId\":\"quote-1\",\"effectiveAtMs\":1796083200000,\"usdNumerator\":\"11\",\"sourceDenominator\":\"10\"},\"grossNano\":\"3299999999\"}}",
+      "signatureHex": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee"}'
+- assert_disabled: '[data-testid="usage-batch-review"]'
+- assert_text:
+    selector: '[data-testid="usage-batch-hint"]'
+    contains: exchange rate
+- fill:
+    selector: '[data-testid="usage-batch-input"]'
+    value: '{"payload": "{\"identity\":{\"provider\":\"codex\",\"account\":\"demo\",\"issuer\":\"fixture\",\"keyId\":\"key\"},\"profileGeneration\":\"browser-stub-gen-1\",\"dispatchId\":\"dispatch-a\",\"receiptId\":\"row-a\",\"revision\":2,\"reservationTurnId\":\"turn\",\"cycleStartMs\":1796083200000,\"cycleEndMs\":1798761600000,\"meteredAtMs\":1796169600000,\"currency\":\"EUR\",\"grossNano\":\"3000000000\",\"discountNano\":\"500000000\",\"subscription\":{\"planId\":\"monthly\",\"coveredNano\":\"500000000\"},\"totalNano\":\"2000000000\",\"usdSettlement\":{\"totalNano\":\"2200000000\",\"quote\":{\"quoteId\":\"quote-0\",\"effectiveAtMs\":1796083200000,\"usdNumerator\":\"11\",\"sourceDenominator\":\"10\"},\"grossNano\":\"3300000000\"}}",
+      "signatureHex": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee"}
+
+      {"payload": "{\"identity\":{\"provider\":\"codex\",\"account\":\"demo\",\"issuer\":\"fixture\",\"keyId\":\"key\"},\"profileGeneration\":\"browser-stub-gen-1\",\"dispatchId\":\"dispatch-b\",\"receiptId\":\"row-b\",\"revision\":2,\"reservationTurnId\":\"turn\",\"cycleStartMs\":1796083200000,\"cycleEndMs\":1798761600000,\"meteredAtMs\":1796169600000,\"currency\":\"EUR\",\"grossNano\":\"3000000000\",\"discountNano\":\"500000000\",\"subscription\":{\"planId\":\"monthly\",\"coveredNano\":\"1500000000\"},\"totalNano\":\"1000000000\",\"usdSettlement\":{\"totalNano\":\"1100000000\",\"quote\":{\"quoteId\":\"quote-1\",\"effectiveAtMs\":1796169600001,\"usdNumerator\":\"11\",\"sourceDenominator\":\"10\"},\"grossNano\":\"3300000000\"}}",
+      "signatureHex": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee"}'
+- press:
+    selector: '[data-testid="usage-batch-input"]'
+    key: Mod+Enter
+- assert_disabled: '[data-testid="usage-batch-review"]'
+- assert_not_visible: '[data-testid="usage-batch-summary"]'
+- fill:
+    selector: '[data-testid="usage-batch-input"]'
+    value: '{"payload": "{\"identity\":{\"provider\":\"codex\",\"account\":\"demo\",\"issuer\":\"fixture\",\"keyId\":\"key\"},\"profileGeneration\":\"browser-stub-gen-1\",\"dispatchId\":\"dispatch-a\",\"receiptId\":\"row-a\",\"revision\":2,\"reservationTurnId\":\"turn\",\"cycleStartMs\":1796083200000,\"cycleEndMs\":1798761600000,\"meteredAtMs\":1796169600000,\"currency\":\"EUR\",\"grossNano\":\"3000000000\",\"discountNano\":\"500000000\",\"subscription\":{\"planId\":\"monthly\",\"coveredNano\":\"500000000\"},\"totalNano\":\"2000000000\",\"usdSettlement\":{\"totalNano\":\"2200000000\",\"quote\":{\"quoteId\":\"quote-0\",\"effectiveAtMs\":1796083200000,\"usdNumerator\":\"11\",\"sourceDenominator\":\"10\"},\"grossNano\":\"3300000000\"}}",
+      "signatureHex": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee"}
+
+      {"payload": "{\"identity\":{\"provider\":\"codex\",\"account\":\"demo\",\"issuer\":\"fixture\",\"keyId\":\"key\"},\"profileGeneration\":\"browser-stub-gen-1\",\"dispatchId\":\"dispatch-b\",\"receiptId\":\"row-b\",\"revision\":2,\"reservationTurnId\":\"turn\",\"cycleStartMs\":1796083200000,\"cycleEndMs\":1798761600000,\"meteredAtMs\":1796169600000,\"currency\":\"EUR\",\"grossNano\":\"3000000000\",\"discountNano\":\"500000000\",\"subscription\":{\"planId\":\"monthly\",\"coveredNano\":\"1500000000\"},\"totalNano\":\"1000000000\",\"usdSettlement\":{\"totalNano\":\"1100000000\",\"quote\":{\"quoteId\":\"quote-1\",\"effectiveAtMs\":1796083200000,\"usdNumerator\":\"11\",\"sourceDenominator\":\"10\"},\"grossNano\":\"3300000000\"}}",
       "signatureHex": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee"}'
 - press: Mod+Enter
 - assert_text:
@@ -127,7 +150,8 @@ verification:
   review: reviewed
   requirements:
   - id: R1
-    requirement: Protect a pending single statement and reject duplicate input before requesting a preview.
+    requirement: Protect a pending single statement and reject duplicate input before requesting a preview. Verify each foreign
+      amount using the original quote and reject an invalid second line.
     ui_standard:
     - UI-BTN-01
     - UI-BTN-03
@@ -147,6 +171,9 @@ verification:
     - 11
     - 14
     - 17
+    - 19
+    - 22
+    - 23
     checkpoints:
     - step: 3
       expectation: The disposable profile is ready.
@@ -166,6 +193,14 @@ verification:
       expectation: The correction hint is visible to keyboard users.
     - step: 18
       expectation: Clearing the field removes the invalid batch.
+    - step: 20
+      expectation: A one-nano change in the second converted gross prevents review of both statements.
+    - step: 21
+      expectation: The correction hint covers the original exchange rate.
+    - step: 24
+      expectation: A quote effective after metering cannot be sent by keyboard.
+    - step: 25
+      expectation: An invalid batch cannot publish a summary.
     results:
     - 3
     - 5
@@ -176,6 +211,10 @@ verification:
     - 15
     - 16
     - 18
+    - 20
+    - 21
+    - 24
+    - 25
   - id: R2
     requirement: Review a Codex correction and a reduction in the same cycle, then discard the review.
     ui_standard:
@@ -186,47 +225,47 @@ verification:
     - UI-FOC-02
     - UI-I18N-01
     actions:
-    - 19
-    - 20
-    - 30
-    checkpoints:
-    - step: 21
-      expectation: The keyboard shortcut requests a preview only.
-    - step: 22
-      expectation: The budget projection is in USD.
-    - step: 23
-      expectation: Original subscription credits remain visible.
-    - step: 24
-      expectation: The added amount is explicit.
-    - step: 25
-      expectation: An offsetting decrease is still visible.
-    - step: 26
-      expectation: One row still has an unconfirmed exit.
-    - step: 27
-      expectation: A verified ceiling violation is prominent.
-    - step: 28
-      expectation: Review begins with the safe action.
-    - step: 29
-      expectation: Consent is never preselected.
-    - step: 31
-      expectation: Dismissing the review changes no invoice.
-    - step: 32
-      expectation: Focus returns to the retained statements.
-    - step: 33
-      expectation: The owner can initiate a new review.
-    results:
-    - 21
-    - 22
-    - 23
-    - 24
-    - 25
     - 26
     - 27
+    - 37
+    checkpoints:
+    - step: 28
+      expectation: The keyboard shortcut requests a preview only.
+    - step: 29
+      expectation: The budget projection is in USD.
+    - step: 30
+      expectation: Original subscription credits remain visible.
+    - step: 31
+      expectation: The added amount is explicit.
+    - step: 32
+      expectation: An offsetting decrease is still visible.
+    - step: 33
+      expectation: One row still has an unconfirmed exit.
+    - step: 34
+      expectation: A verified ceiling violation is prominent.
+    - step: 35
+      expectation: Review begins with the safe action.
+    - step: 36
+      expectation: Consent is never preselected.
+    - step: 38
+      expectation: Dismissing the review changes no invoice.
+    - step: 39
+      expectation: Focus returns to the retained statements.
+    - step: 40
+      expectation: The owner can initiate a new review.
+    results:
     - 28
     - 29
+    - 30
     - 31
     - 32
     - 33
+    - 34
+    - 35
+    - 36
+    - 38
+    - 39
+    - 40
   - id: R3
     requirement: Reject swapped receipts, require new consent and display the confirmed result without leaving raw statements.
     ui_standard:
@@ -237,98 +276,98 @@ verification:
     - UI-FOC-02
     - UI-I18N-01
     actions:
-    - 34
-    - 35
-    - 37
-    - 40
+    - 41
     - 42
-    - 43
+    - 44
     - 47
+    - 49
+    - 50
+    - 54
     checkpoints:
-    - step: 36
+    - step: 43
       expectation: The exact two-item batch is acknowledged.
-    - step: 38
-      expectation: The fixture returns reversed rows. No success is inferred from equal totals.
-    - step: 39
-      expectation: A mismatched acknowledgment clears the review.
-    - step: 41
-      expectation: The previous consent cannot be reused.
-    - step: 44
-      expectation: The complete original order and amounts have a matching receipt.
     - step: 45
-      expectation: The earlier ceiling violation stays visible.
+      expectation: The fixture returns reversed rows. No success is inferred from equal totals.
     - step: 46
-      expectation: The submitted text has been cleared.
+      expectation: A mismatched acknowledgment clears the review.
     - step: 48
+      expectation: The previous consent cannot be reused.
+    - step: 51
+      expectation: The complete original order and amounts have a matching receipt.
+    - step: 52
+      expectation: The earlier ceiling violation stays visible.
+    - step: 53
+      expectation: The submitted text has been cleared.
+    - step: 55
       expectation: The entry point regains focus.
-    - step: 49
+    - step: 56
       expectation: The owner can request a fresh history page.
-    - step: 50
+    - step: 57
       expectation: The complete correction and retry flow produces no runtime errors.
     results:
-    - 36
-    - 38
-    - 39
-    - 41
-    - 44
+    - 43
     - 45
     - 46
     - 48
-    - 49
-    - 50
+    - 51
+    - 52
+    - 53
+    - 55
+    - 56
+    - 57
   - id: R4
     requirement: Discard the private draft on leaving Usage and never submit it when returning.
     ui_standard:
     - UI-BTN-01
     actions:
-    - 51
-    - 53
-    - 55
-    results:
-    - 52
-    - 54
-    - 56
-    - 57
     - 58
-    - 59
     - 60
+    - 62
+    results:
+    - 59
     - 61
+    - 63
+    - 64
+    - 65
+    - 66
+    - 67
+    - 68
     checkpoints:
-    - step: 52
-      expectation: The unsubmitted example blocks a competing batch.
-    - step: 54
-      expectation: The previous input is gone.
-    - step: 56
-      expectation: Returning presents a new input.
-    - step: 57
-      expectation: No earlier draft blocks batch entry.
-    - step: 58
-      expectation: No import is armed.
     - step: 59
-      expectation: The last ledger page is absent.
-    - step: 60
-      expectation: The previous preview is absent.
+      expectation: The unsubmitted example blocks a competing batch.
     - step: 61
+      expectation: The previous input is gone.
+    - step: 63
+      expectation: Returning presents a new input.
+    - step: 64
+      expectation: No earlier draft blocks batch entry.
+    - step: 65
+      expectation: No import is armed.
+    - step: 66
+      expectation: The last ledger page is absent.
+    - step: 67
+      expectation: The previous preview is absent.
+    - step: 68
       expectation: The renderer has no runtime errors.
   visual:
   - check: Batch amounts, shortcuts and focus
     method: manual
     reason: Check both themes, font endpoints, both locales and long exact amounts. In the multiline field verify Return inserts
-      a newline and Command+Return on macOS or Control+Enter elsewhere requests only one review. Confirm no application menu accelerator
-      dispatch, IME does not submit or clear while composing, and focus returns after discard and close.
+      a newline and Command+Return on macOS or Control+Enter elsewhere requests only one review. Confirm no application menu
+      accelerator dispatch, IME does not submit or clear while composing, and focus returns after discard and close.
   native:
   - check: Verify transient withdrawal of the original ledger authority
     method: external
-    reason: In the isolated unlocked main window, briefly hide the window, change tabs, replace its subscription
-      or withdraw ledger access during review and immediately before applying. Verify that an unused review is
-      dismissed, a pending decision is never retried and no statement, amount or signed draft returns on its own.
+    reason: In the isolated unlocked main window, briefly hide the window, change tabs, replace its subscription or withdraw
+      ledger access during review and immediately before applying. Verify that an unused review is dismissed, a pending decision
+      is never retried and no statement, amount or signed draft returns on its own.
   - check: Primary writer, permissions, signed revisions and rollback
     method: external
-    reason: Use disposable signed, same-account invoices from two real isolated dispatches. Check subscriptions, external currency
-      rounding, prior revisions, outstanding exits, revoked keys and offsetting amounts. Relock between preview and apply, replace
-      one revision and restart mid-review. Verify atomic rollback on audit failure, one warning on a final crossing and no duplicate
-      ledger charges after replay. Match the provider settlement, raw SQLite evidence and current history, with private fields
-      removed from the published receipt.
+    reason: Use disposable signed, same-account invoices from two real isolated dispatches. Check subscriptions, external
+      currency rounding, prior revisions, outstanding exits, revoked keys and offsetting amounts. Relock between preview and
+      apply, replace one revision and restart mid-review. Verify atomic rollback on audit failure, one warning on a final
+      crossing and no duplicate ledger charges after replay. Match the provider settlement, raw SQLite evidence and current
+      history, with private fields removed from the published receipt.
 ui_standard:
 - UI-BTN-01
 - UI-BTN-03

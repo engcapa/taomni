@@ -1,4 +1,5 @@
 import { billingProvider, type BillingProvider } from "./billingProvider";
+import { checkedExchange, verifiesPrior, type Exchange } from "./billingSettlement";
 import { billingCurrency, billingIdentifier as identifier } from "./billingTerms";
 import { invoke } from "@tauri-apps/api/core";
 import { validBilledCeiling, type BilledCeiling } from "./chargeCeiling";
@@ -14,6 +15,7 @@ type Amount = {
   coveredNano: string | null;
 };
 type Expected = Amount & { receiptId: string; dispatchId: string };
+type ExpectedWithQuote = Expected & { exchange?: Exchange };
 type Item = Expected & { held: boolean; ceiling: BilledCeiling | null; prior: Amount | null; replay: boolean };
 type Group = {
   provider: BillingProvider;
@@ -38,7 +40,7 @@ export interface BatchSummary extends Group {
   totals: Totals;
 }
 
-export type BatchInput = { generation: string; statements: string[]; group: Group; expected: Expected[] };
+export type BatchInput = { generation: string; statements: string[]; group: Group; expected: ExpectedWithQuote[] };
 export type Review = { status: "review"; generation: string; review: string; expiresAtMs: number; summary: BatchSummary };
 type Applied = { status: "applied"; generation: string; review: string; summary: BatchSummary };
 
@@ -50,7 +52,7 @@ function equalGroup(a: Group, b: Group) {
 }
 
 // Check the shape and the receipt we expect. Only Core authenticates the
-// provider, checks its exchange rate and resolves the live reservation.
+// provider, authenticates the quote and resolves the live reservation.
 export function parseBillingBatch(generation: string, input: string): BatchInput | undefined {
   const encoder = new TextEncoder();
   if (!generation || input.length > 131104 || encoder.encode(input).length > 131104) return;
@@ -60,7 +62,7 @@ export function parseBillingBatch(generation: string, input: string): BatchInput
   let identity: string | undefined;
   const turns = new Set<string>();
   const receipts = new Set<string>();
-  const expected: Expected[] = [];
+  const expected: ExpectedWithQuote[] = [];
   let size = 0;
   try {
     for (const raw of statements) {
@@ -88,9 +90,12 @@ export function parseBillingBatch(generation: string, input: string): BatchInput
         || (data.subscription != null && !validNano(data.subscription.coveredNano))
         || BigInt(data.grossNano) - BigInt(data.discountNano) - BigInt(data.subscription?.coveredNano ?? "0") !== BigInt(totalNano)
         || (group && (!equalGroup(group, current) || identity !== key)) || receipts.has(receiptId) || turns.has(turn)) return;
+      const exchange = data.currency === "USD" ? undefined : checkedExchange(data);
+      if (data.currency !== "USD" && !exchange) return;
       const budgetNano = data.currency === "USD" ? totalNano : data.usdSettlement?.totalNano;
       if (!validNano(budgetNano) || (data.currency === "USD" && data.usdSettlement != null)) return;
       expected.push({ receiptId, dispatchId, revision: String(revision), totalNano, budgetNano,
+        ...(exchange && { exchange }),
         grossNano: data.grossNano, discountNano: data.discountNano, coveredNano: data.subscription?.coveredNano ?? null });
       group = current;
       identity = key;
@@ -108,7 +113,7 @@ function equalAmounts(a: Amount, b: Amount) {
     && a.grossNano === b.grossNano && a.discountNano === b.discountNano && a.coveredNano === b.coveredNano;
 }
 
-function validItem(item: Item, expected: Expected, usd: boolean) {
+function validItem(item: Item, expected: ExpectedWithQuote, usd: boolean) {
   if (!fields(item, 12) || item.receiptId !== expected.receiptId || item.dispatchId !== expected.dispatchId
     || !equalAmounts(item, expected)
     || typeof item.held !== "boolean" || typeof item.replay !== "boolean"
@@ -120,6 +125,7 @@ function validItem(item: Item, expected: Expected, usd: boolean) {
     || !validNano(prior.grossNano) || !validNano(prior.discountNano)
     || (item.coveredNano === null ? prior.coveredNano !== null : !validNano(prior.coveredNano))
     || BigInt(prior.grossNano) - BigInt(prior.discountNano) - BigInt(prior.coveredNano ?? "0") !== BigInt(prior.totalNano)) return false;
+  if (expected.exchange && !verifiesPrior(prior, expected.exchange)) return false;
   return item.replay ? equalAmounts(prior, item)
     : BigInt(prior.revision) < BigInt(item.revision);
 }
