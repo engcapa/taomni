@@ -52,13 +52,17 @@ afterEach(() => {
   vault.setState(vault.getInitialState(), true);
 });
 
-async function select(key = scopeKey) {
+async function select() {
   render(<AgentsPlatformView />);
   fireEvent.click(await ready("run-tools"));
+  await readAccount();
+}
+
+async function readAccount() {
   change("budget-target", "composite");
   await ready("composite-policy");
-  change("composite-policy", key);
-  expect(el("composite-selected")).toHaveTextContent(key);
+  change("composite-policy", scopeKey);
+  expect(el("composite-selected")).toHaveTextContent(scopeKey);
   click("budget-read");
   await ready("period-lookup");
 }
@@ -232,6 +236,27 @@ it("keeps the existing project review available without the Linux rotation capab
   expect(absent("account-logins")).toBeNull();
 });
 
+async function expectOwnerReset() {
+  await waitFor(() => expect(el("budget-target")).toHaveValue("run"));
+  await waitFor(() => expect(el("budget-read")).toBeEnabled());
+  for (const id of ["composite-selected", "login-period-check", "account-logins", "budget-renew-confirm",
+    "tools-result", "tools-error", "budget-history"]) expect(absent(id)).toBeNull();
+}
+
+async function reviewAsNextSubscriber() {
+  const previous = actions().at(-1).ticket;
+  act(() => fleet.setState({ subscriptionId: "later" }));
+  await expectOwnerReset();
+  expect(actions().at(-1)).toEqual({ type: "cancel", ticket: previous });
+  await readAccount();
+  enter();
+  click("login-period-check");
+  await ready("account-logins");
+  expect(actions().at(-1).ticket).not.toBe(previous);
+  for (const id of votes) expect(el(id)).not.toBeChecked();
+  expect(el("budget-renew-confirm")).toBeDisabled();
+}
+
 it("clears the exact rotation ticket when the capability, active subscription or Vault owner is lost", async () => {
   await open();
   grant();
@@ -246,10 +271,7 @@ it("clears the exact rotation ticket when the capability, active subscription or
   act(() => fleet.setState({ capabilities: flags }));
   click("login-period-check");
   await ready("account-logins");
-  act(() => fleet.setState({ subscriptionId: "later" }));
-  expect(absent("account-logins")).toBeNull();
-  click("login-period-check");
-  await ready("account-logins");
+  await reviewAsNextSubscriber();
   act(() => vault.setState({ transitionPending: true }));
   await waitFor(() => expect(absent("account-logins")).toBeNull());
   expect(absent("login-period-check")).toBeNull();
@@ -294,6 +316,11 @@ it("refuses an overlapping transition and starts a fresh review with no pending 
 
 it.each(["count", "subscription", "capability"])("rejects a changed final %s without resending a budget decision", async (fault) => {
   await open();
+  if (fault === "subscription") {
+    grant();
+    click("budget-renew-confirm");
+    await reviewAsNextSubscriber();
+  }
   grant();
   click("budget-renew-confirm");
   invoke.mockImplementation(async (cmd, args) => {
@@ -306,7 +333,8 @@ it.each(["count", "subscription", "capability"])("rejects a changed final %s wit
     return result;
   });
   click("budget-renew");
-  await screen.findByText(/Could not confirm the closing amounts/);
+  if (fault === "subscription") await expectOwnerReset();
+  else await screen.findByText(/Could not confirm the closing amounts/);
   expect(writes()).toHaveLength(1);
   expect(absent("account-logins")).toBeNull();
 });

@@ -28,6 +28,15 @@ function alias(value: unknown): value is string {
   return typeof value === "string" && /^[0-9a-f]{16}$/.test(value);
 }
 
+// Separate-source Codex and Claude Code charges may fund either lead.
+// Core requires a matching personal API plan for every other dispatch.
+function fundedLead(lead: unknown, payer: BillingProvider) {
+  if (!billingProvider(lead)) return false;
+  return payer === "codex" || payer === "claude-code"
+    ? lead === "codex" || lead === "claude-code"
+    : lead === payer;
+}
+
 function projectTotals(projects: ProjectCoverage[], rows: FundedRun[], used: Set<string>) {
   if (!Array.isArray(projects) || !projects.length || projects.length > rows.length) return false;
   let last = "";
@@ -53,6 +62,8 @@ function projectTotals(projects: ProjectCoverage[], rows: FundedRun[], used: Set
 export function completeRunCoverage(rows: FundedRun[] | undefined, anchor: string,
   windows: BillingWindow[], turns: number, used: Set<string>, projects?: ProjectCoverage[]): boolean {
   if (!billingIdentifier(anchor) || !Array.isArray(rows) || rows.length < 2 || rows.length > 16) return false;
+  const payer = windows[0]?.provider;
+  if (projects && (!payer || windows.some((row) => row.provider !== payer))) return false;
   let previous = "";
   let count = 0;
   let found = false;
@@ -60,7 +71,7 @@ export function completeRunCoverage(rows: FundedRun[] | undefined, anchor: strin
   let covered = 0n;
   for (const row of rows) {
     if (!fields(row, projects ? 8 : 6)
-      || (projects ? !alias(row.projectAlias) || !billingProvider(row.leadAgent)
+      || (projects ? !alias(row.projectAlias) || !fundedLead(row.leadAgent, payer)
         : "projectAlias" in row || "leadAgent" in row)
       || !billingIdentifier(row.runId) || row.runId <= previous
       || !(row.state === "active" || row.state === "settled")

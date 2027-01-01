@@ -1,5 +1,6 @@
 import { useEffectEvent, useLayoutEffect, useRef, useState, type RefObject } from "react";
 import { getLocale, useT } from "../../lib/i18n";
+import type { BillingProvider } from "../../lib/orchestration/billingProvider";
 import { cancelPeriod, PERIOD_LIMIT, type PeriodProgress, type PeriodRequest } from "../../lib/orchestration/periodScan";
 import {
   accountProvider, allRunsProvider, inspectRollover, localDecision, validLocalTerms, type LocalOffer, type LocalTerms,
@@ -49,6 +50,13 @@ function projectAccess(owner: ReturnType<typeof fleet.getState>, anchor?: string
 }
 
 const utc = (n: number) => new Date(n).toISOString();
+
+const leadNames = {
+  "claude-code": "Claude Code",
+  codex: "Codex",
+  "google-gemini": "Gemini API",
+  deepseek: "DeepSeek API",
+} satisfies Record<BillingProvider, string>;
 
 function LocalReview({ state, target, first, onChange }: {
   state: Ready;
@@ -146,7 +154,7 @@ function LocalReview({ state, target, first, onChange }: {
         <span className="min-w-0 break-words">
           {t(row.state === "active" ? "orchestration.accountRunActive" : "orchestration.accountRunSettled", { run: row.runId })}
           {row.projectAlias && row.leadAgent && <>{" · "}{t("orchestration.accountProjectLead", {
-            project: row.projectAlias, lead: row.leadAgent === "codex" ? "Codex" : "Claude Code",
+            project: row.projectAlias, lead: leadNames[row.leadAgent],
           })}</>}
           {" · "}{t("orchestration.accountRunTerms", { count: row.turns,
             net: offer.accounts[0].currency + " " + usd(row.netNano),

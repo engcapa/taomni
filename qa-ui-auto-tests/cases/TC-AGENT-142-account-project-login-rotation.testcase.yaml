@@ -754,6 +754,11 @@ verification:
       byte-safe private references, high precision original currency amounts, keyboard order, visible focus, pending cancellation,
       IME and Vault transitions. Verify that non-Linux native windows retain only supported scopes.
   native:
+  - check: Replace the owner subscription during review and after a renewal request
+    method: external
+    reason: Check cancellation of the original rotation ticket and a return to the run scope. Require a fresh budget read,
+      ticket and all votes before one authorized renewal. Replace the subscription before its reply and verify no former
+      approvals, amounts, success or error reach the new owner. Verify exactly one write with the authorized test ledger.
   - check: Verify both Codex transcript destinations before retirement
     method: external
     reason: With real terminal exit proof in a disposable Linux profile, occupy the second archive destination. Both

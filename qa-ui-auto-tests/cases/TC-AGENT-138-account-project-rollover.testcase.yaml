@@ -76,10 +76,10 @@ steps:
     contains: credit EUR 0.400000001
 - assert_text:
     selector: '[data-testid="fleet-account-runs"]'
-    contains: Project 2222222222222222 · lead Claude Code
+    contains: Confirm active run run-billing-1 · Project 2222222222222222 · lead Claude Code
 - assert_text:
     selector: '[data-testid="fleet-account-runs"]'
-    contains: Project 9999999999999999 · lead Codex
+    contains: Confirm settled run run-billing-2 · Project 9999999999999999 · lead Codex
 - assert_text:
     selector: '[data-testid="fleet-account-runs"]'
     contains: future runs in other projects
@@ -358,9 +358,9 @@ verification:
     - step: 30
       expectation: Preserve subscription credit separately.
     - step: 31
-      expectation: Bind the funded active run to the first project and lead.
+      expectation: Identify Claude Code as the active run's lead even when Codex funds both projects.
     - step: 32
-      expectation: Bind the settled historical run to its own project and lead.
+      expectation: Identify Codex as the lead on the settled second run alongside its own project alias.
     - step: 33
       expectation: Disclose the existing wildcard policy.
     - step: 34
@@ -671,6 +671,12 @@ verification:
       event, credential revocation, main-window and Vault denial, in-flight corrections, unrelated writes, restart and real
       hold settlement. Keep approval metadata redacted. Retain matching receipts and verify no account transfer, new policy,
       currency conversion or editing of provider periods.
+  - check: Match the personal API lead on every project approval to the signed payer
+    method: external
+    reason: In separate authorized profiles review a Gemini API account and a DeepSeek API account across two projects each.
+      Verify the active and settled run labels in English and Chinese and the corresponding google-gemini or deepseek
+      identifier in each confirmed run. Substitute a different supplier on the settled run in a controlled test fixture.
+      Expect the review to close without offering consent, including when both logins share one billing period.
 ui_standard:
 - UI-A11Y-01
 - UI-A11Y-02
