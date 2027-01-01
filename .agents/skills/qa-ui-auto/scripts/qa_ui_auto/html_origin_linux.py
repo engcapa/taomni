@@ -66,12 +66,14 @@ def run(ctx, phase):
     session.click('[data-testid="html-network-origin-review"]:enabled')
     if system == "Windows":
         import shutil
+        from .console_process import console_kwargs
         command = [shutil.which("pwsh.exe") or "powershell.exe", "-NoLogo", "-NoProfile", "-NonInteractive",
                    "-File", str(Path(__file__).with_name("html_origin_windows.ps1")),
                    "-OwnerHandle", str(window), "-OwnerPid", str(pid), "-Port", str(servers.origin_port)]
+        result = subprocess.run(command, capture_output=True, text=True, timeout=15, **console_kwargs())
     else:
         command = ["/usr/bin/python3", "-I", __file__, str(pid), str(ctx.case_dir.resolve())]
-    result = subprocess.run(command, capture_output=True, text=True, timeout=15)
+        result = subprocess.run(command, capture_output=True, text=True, timeout=15)
     if result.returncode or result.stdout.strip() != "approved":
         raise StepError(f"Could not verify the exact run-owned development origin prompt (stage {result.returncode})")
     for _ in range(60):

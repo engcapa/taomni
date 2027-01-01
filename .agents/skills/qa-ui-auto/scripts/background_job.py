@@ -29,6 +29,8 @@ import tempfile
 import time
 from pathlib import Path
 
+from qa_ui_auto.console_process import console_kwargs
+
 EXIT_MARKER = "EXITCODE="
 
 
@@ -101,10 +103,15 @@ def _write_posix_wrapper(wrapper: Path, cwd: Path, command: list[str],
 
 
 def _start_windows(wrapper: Path, cwd: Path) -> int:
+    # WMI, not PowerShell, creates cmd.exe. It needs its own hidden startup
+    # configuration, independent of CREATE_NO_WINDOW on the short-lived caller.
     script = (
         "$ErrorActionPreference='Stop';"
+        "$startup = New-CimInstance -ClassName Win32_ProcessStartup -ClientOnly "
+        "-Property @{ShowWindow=[uint16]0};"
         "$p = Invoke-CimMethod -ClassName Win32_Process -MethodName Create "
-        "-Arguments @{CommandLine=$env:QA_BG_CMD; CurrentDirectory=$env:QA_BG_CWD};"
+        "-Arguments @{CommandLine=$env:QA_BG_CMD; CurrentDirectory=$env:QA_BG_CWD; "
+        "ProcessStartupInformation=$startup};"
         "if ($p.ReturnValue -ne 0) { throw ('Win32_Process.Create returned ' + $p.ReturnValue) };"
         "$p.ProcessId"
     )
@@ -115,6 +122,7 @@ def _start_windows(wrapper: Path, cwd: Path) -> int:
         ["powershell.exe", "-NoProfile", "-NonInteractive", "-Command", script],
         capture_output=True, text=True,
         env={**os.environ, "QA_BG_CMD": command_line, "QA_BG_CWD": str(cwd)},
+        stdin=subprocess.DEVNULL, **console_kwargs(),
     )
     if completed.returncode != 0:
         raise SystemExit(
@@ -228,7 +236,7 @@ def _load_state(path: Path) -> dict:
 def _stop(pid: int, grace: float) -> None:
     if os.name == "nt":
         subprocess.run(["taskkill", "/PID", str(pid), "/T", "/F"],
-                       capture_output=True, text=True)
+                       capture_output=True, text=True, **console_kwargs())
         deadline = time.time() + grace
         while time.time() < deadline and _pid_alive(pid):
             time.sleep(0.1)

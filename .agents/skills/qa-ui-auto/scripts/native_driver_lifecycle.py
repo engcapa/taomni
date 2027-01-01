@@ -9,6 +9,18 @@ from typing import Callable, Protocol
 
 from native_process_group import wait_for_driver_ports
 from native_webdriver_transport import WebDriverError
+from qa_ui_auto.console_process import console_kwargs
+
+
+def stop_windows_driver(process: subprocess.Popen) -> None:
+    """Stop only this driver's tree, including its WebView and adapter."""
+    result = subprocess.run(
+        ["taskkill", "/PID", str(process.pid), "/T", "/F"],
+        capture_output=True, text=True, timeout=20, **console_kwargs(),
+    )
+    if result.returncode and process.poll() is None:
+        raise WebDriverError(f"Could not stop owned native driver tree: {result.stderr}")
+    process.wait(timeout=5)
 
 
 class DriverOwner(Protocol):

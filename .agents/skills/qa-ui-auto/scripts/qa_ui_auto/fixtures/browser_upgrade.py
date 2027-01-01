@@ -13,6 +13,7 @@ import sqlite3
 import subprocess
 import sys
 
+from ..console_process import console_kwargs
 from . import browser_upgrade_linux as linux
 from .backup_policy import isolated_data_root
 from .browser_route_origin import owned_windows_origin
@@ -127,7 +128,7 @@ def run_writer(old: Path, args: dict, env: dict, log) -> None:
     if system == "Linux":
         command = linux.writer_command(WRITER, Path(args["report"]), Path(env["TEMP"]))
     with subprocess.Popen(command, cwd=old, env=env, stdin=subprocess.PIPE,
-                          stdout=log, stderr=subprocess.STDOUT) as child:
+                          stdout=log, stderr=subprocess.STDOUT, **console_kwargs()) as child:
         try:
             child.communicate(json.dumps(args).encode(), timeout=240)
         except BaseException:
@@ -143,7 +144,7 @@ def run_writer(old: Path, args: dict, env: dict, log) -> None:
                 tool = Path(os.environ["SystemRoot"]) / "System32/taskkill.exe"
                 try:
                     subprocess.run([str(tool), "/PID", str(child.pid), "/T", "/F"],
-                                   stdout=log, stderr=subprocess.STDOUT, check=True, timeout=20)
+                                   stdout=log, stderr=subprocess.STDOUT, check=True, timeout=20, **console_kwargs())
                 finally:
                     if child.poll() is None:
                         child.kill()

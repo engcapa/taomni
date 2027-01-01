@@ -30,6 +30,7 @@ from contextlib import ExitStack
 from pathlib import Path
 from typing import Any
 
+from .console_process import console_kwargs
 from .deadline import budget_time as time
 from .fixtures.rdp_server_required import probe_binary
 from .native_steps import NativeStepContext, _verb
@@ -38,7 +39,7 @@ from . import host_clipboard
 from .rdp_helpers.mstsc import launch as launch_mstsc
 from .rdp_helpers.report_assertions import check_expectations as _check_expectations, report_expectations
 from .rdp_helpers.mstsc import diagnose as diagnose_mstsc
-from .rdp_helpers.mstsc import file_launch_consent
+from .rdp_helpers.mstsc import capture_window, file_launch_consent
 
 HELPERS = Path(__file__).resolve().parent / "rdp_helpers"
 
@@ -85,7 +86,8 @@ def _stop_process(process: subprocess.Popen) -> None:
     if process.poll() is not None:
         return
     if platform.system() == "Windows":
-        subprocess.run(["taskkill", "/PID", str(process.pid), "/T", "/F"], capture_output=True)
+        subprocess.run(["taskkill", "/PID", str(process.pid), "/T", "/F"],
+                       capture_output=True, **console_kwargs())
     else:
         process.terminate()
     try:
@@ -139,7 +141,7 @@ def _do_host_helper(ctx: NativeStepContext, args: Any) -> str:
     if args.get("pattern"):
         command.append("--pattern")
     log = (ctx.case_dir / f"{name}-helper.log").open("w", encoding="utf-8")
-    process = subprocess.Popen(command, stdout=log, stderr=subprocess.STDOUT)
+    process = subprocess.Popen(command, stdout=log, stderr=subprocess.STDOUT, **console_kwargs())
     helpers[name] = process
     _register_cleanup(ctx, lambda: _stop_process(process))
     deadline = time.time() + float(args.get("timeout_sec") or 20)
@@ -246,90 +248,7 @@ def _do_host_rdp_logoff(ctx: NativeStepContext, args: Any) -> str:
 
 def _capture_mstsc(ctx: NativeStepContext, process: subprocess.Popen, args: dict) -> str:
     path = _within_report(ctx, str(args.get("snapshot") or "mstsc-window.png"))
-    script = r'''
-Add-Type -AssemblyName System.Drawing
-Add-Type -AssemblyName System.Windows.Forms
-Add-Type -TypeDefinition @'
-using System;
-using System.Runtime.InteropServices;
-public class QaMstscCapture {
-  [StructLayout(LayoutKind.Sequential)] public struct Rect { public int Left, Top, Right, Bottom; }
-  public delegate bool EnumProc(IntPtr handle, IntPtr parameter);
-  [DllImport("user32.dll")] public static extern bool EnumWindows(EnumProc callback, IntPtr parameter);
-  [DllImport("user32.dll")] public static extern uint GetWindowThreadProcessId(IntPtr handle, out uint processId);
-  [DllImport("user32.dll")] public static extern bool IsWindowVisible(IntPtr handle);
-  [DllImport("user32.dll")] public static extern bool GetWindowRect(IntPtr handle, out Rect rect);
-  [DllImport("user32.dll")] public static extern bool PrintWindow(IntPtr handle, IntPtr hdc, uint flags);
-  [DllImport("user32.dll")] public static extern bool SetWindowPos(IntPtr handle, IntPtr after, int x, int y, int w, int h, uint flags);
-  [DllImport("user32.dll")] public static extern bool SetProcessDPIAware();
-  public static IntPtr FindVisibleWindow(uint pid) {
-    IntPtr best = IntPtr.Zero; long largest = 0;
-    EnumWindows((handle, parameter) => {
-      uint owner; Rect rect;
-      GetWindowThreadProcessId(handle, out owner);
-      if (owner == pid && IsWindowVisible(handle) && GetWindowRect(handle, out rect)) {
-        long area = (long)(rect.Right - rect.Left) * (rect.Bottom - rect.Top);
-        if (area > largest) { largest = area; best = handle; }
-      }
-      return true;
-    }, IntPtr.Zero);
-    return best;
-  }
-}
-'@
-[void][QaMstscCapture]::SetProcessDPIAware()
-$p = Get-Process -Id ([int]$env:QA_MSTSC_PID) -ErrorAction Stop
-$window = [QaMstscCapture]::FindVisibleWindow([uint32]$p.Id)
-$r = New-Object QaMstscCapture+Rect
-if ($window -eq [IntPtr]::Zero -or -not [QaMstscCapture]::GetWindowRect($window,[ref]$r)) { throw 'mstsc visible window unavailable' }
-$actor = 'PrintWindow'
-if ($env:QA_MSTSC_PATTERN -eq 'true') {
-  # PrintWindow can omit mstsc's accelerated client surface when occluded.
-  # Put the owned client to the right of both known host targets, then read
-  # its visible compositor pixels. The crop cannot contain the host targets.
-  $screen = [System.Windows.Forms.SystemInformation]::VirtualScreen
-  $left = $screen.Right - 324
-  if ($left -lt 680) { throw 'desktop has no separate region for the owned mstsc viewport' }
-  if (-not [QaMstscCapture]::SetWindowPos($window,[IntPtr](-1),$left,$screen.Top+10,314,235,0x40)) {
-    throw 'could not position the owned mstsc viewport'
-  }
-  Start-Sleep -Milliseconds 1200
-  if (-not [QaMstscCapture]::GetWindowRect($window,[ref]$r) -or $r.Left -lt 680) {
-    throw 'mstsc viewport overlaps the independent host targets'
-  }
-  $actor = 'owned-visible-compositor-crop'
-}
-$captureX=$r.Left; $captureY=$r.Top
-$w=$r.Right-$r.Left; $h=$r.Bottom-$r.Top
-if ($actor -eq 'owned-visible-compositor-crop') {
-  # mstsc may enforce a minimum window size larger than the requested one.
-  # Keep the capture inside both the owned window and the visible desktop.
-  $captureX=[Math]::Max($r.Left,$screen.Left)
-  $captureY=[Math]::Max($r.Top,$screen.Top)
-  $w=[Math]::Min($r.Right,$screen.Right)-$captureX
-  $h=[Math]::Min($r.Bottom,$screen.Bottom)-$captureY
-}
-if ($w -lt 100 -or $h -lt 80) { throw 'mstsc window is too small' }
-$bmp=New-Object System.Drawing.Bitmap $w,$h
-$g=[System.Drawing.Graphics]::FromImage($bmp)
-if ($actor -eq 'owned-visible-compositor-crop') {
-  $g.CopyFromScreen($captureX,$captureY,0,0,$bmp.Size)
-} else {
-  $hdc=$g.GetHdc()
-  try {
-    if (-not [QaMstscCapture]::PrintWindow($window,$hdc,2)) { throw 'mstsc PrintWindow failed' }
-  } finally { $g.ReleaseHdc($hdc) }
-}
-$bmp.Save($env:QA_MSTSC_CAPTURE,[System.Drawing.Imaging.ImageFormat]::Png)
-[pscustomobject]@{capture_kind='owned-client-window'; actor=$actor; pid=$p.Id; hwnd=$window.ToInt64(); x=$captureX; y=$captureY; width=$w; height=$h;
-  window_x=$r.Left; window_y=$r.Top; window_width=$r.Right-$r.Left; window_height=$r.Bottom-$r.Top} |
-  ConvertTo-Json | Set-Content -Encoding UTF8 ($env:QA_MSTSC_CAPTURE + '.metadata.json')
-$g.Dispose(); $bmp.Dispose()
-'''
-    result = subprocess.run(["powershell", "-NoProfile", "-NonInteractive", "-Command", script],
-                            env={**os.environ, "QA_MSTSC_PID": str(process.pid), "QA_MSTSC_CAPTURE": str(path),
-                                 "QA_MSTSC_PATTERN": "true" if args.get("expect_pattern") else "false"},
-                            capture_output=True, text=True, timeout=45)
+    result = capture_window(process.pid, path, expect_pattern=bool(args.get("expect_pattern")))
     if result.returncode or not path.is_file():
         (ctx.case_dir / "mstsc-capture-error.txt").write_text(
             f"exit={result.returncode}\n{result.stderr[-3000:]}\n{result.stdout[-3000:]}", encoding="utf-8")
@@ -375,7 +294,8 @@ def _do_host_mstsc(ctx: NativeStepContext, args: Any) -> str:
     if not 1 <= port <= 65535 or not user or any(c in user for c in "\r\n"):
         raise StepError("host_mstsc: invalid loopback port or username")
     target = "TERMSRV/127.0.0.1"
-    added = subprocess.run(["cmdkey", f"/generic:{target}", f"/user:{user}", f"/pass:{password}"], capture_output=True, timeout=30)
+    added = subprocess.run(["cmdkey", f"/generic:{target}", f"/user:{user}", f"/pass:{password}"], capture_output=True, timeout=30,
+                           **console_kwargs())
     if added.returncode:
         raise StepError("host_mstsc: cmdkey could not store disposable credentials")
     process = None
@@ -396,7 +316,7 @@ def _do_host_mstsc(ctx: NativeStepContext, args: Any) -> str:
                      "Get-WinEvent -FilterHashtable @{LogName='Microsoft-Windows-TerminalServices-ClientActiveXCore/Operational'; "
                      "StartTime=(Get-Date).AddMinutes(-3)} -ErrorAction SilentlyContinue | "
                      "Select-Object TimeCreated,Id,Message | ConvertTo-Json"],
-                    capture_output=True, text=True, timeout=30)
+                    capture_output=True, text=True, timeout=30, **console_kwargs())
                 (ctx.case_dir / "mstsc-process-state.txt").write_text(
                     f"owned_pid={process.pid} exit={process.poll()}\n{diagnostics.stdout}\n{diagnostics.stderr}",
                     encoding="utf-8")
@@ -425,7 +345,7 @@ def _do_host_mstsc(ctx: NativeStepContext, args: Any) -> str:
             cleanup_process()
         finally:
             try:
-                subprocess.run(["cmdkey", f"/delete:{target}"], capture_output=True, timeout=30)
+                subprocess.run(["cmdkey", f"/delete:{target}"], capture_output=True, timeout=30, **console_kwargs())
             finally:
                 host_state.close()
 
@@ -479,7 +399,7 @@ def host_screenshot(path: Path) -> str:
                 f"$bmp.Save('{path}',[System.Drawing.Imaging.ImageFormat]::Png)"
             )
             result = subprocess.run(["powershell", "-NoProfile", "-NonInteractive", "-Command", script],
-                                    capture_output=True, text=True, timeout=60)
+                                    capture_output=True, text=True, timeout=60, **console_kwargs())
         else:
             result = subprocess.run(["import", "-window", "root", str(path)],
                                     capture_output=True, text=True, timeout=30)
@@ -522,7 +442,7 @@ def _do_rdp_probe(ctx: NativeStepContext, args: Any) -> str:
     command, artifact = _probe_command(ctx, args)
     artifact.unlink(missing_ok=True)
     with artifact.with_suffix(".log").open("w", encoding="utf-8") as log:
-        process = subprocess.Popen(command, stdout=subprocess.DEVNULL, stderr=log)
+        process = subprocess.Popen(command, stdout=subprocess.DEVNULL, stderr=log, **console_kwargs())
     background = args.get("background")
     timeout = float(args.get("timeout_sec") or 180)
     if background:
@@ -580,7 +500,7 @@ def _poll(check, timeout: float, what: str) -> Any:
 
 def _image_digest(ctx: NativeStepContext, png: Path) -> dict:
     result = subprocess.run([str(_probe_path(ctx)), "image-digest", "--png", str(png)],
-                            capture_output=True, text=True, timeout=60)
+                            capture_output=True, text=True, timeout=60, **console_kwargs())
     if result.returncode:
         raise StepError(f"image-digest failed for {png}: {result.stdout[-500:]} {result.stderr[-500:]}")
     return json.loads(result.stdout)

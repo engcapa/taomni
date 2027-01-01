@@ -12,6 +12,7 @@ from pathlib import Path
 from unittest.mock import patch
 
 from qa_ui_auto import verification
+from qa_ui_auto.console_process import console_kwargs
 from qa_ui_auto.feature_catalog import Feature
 from qa_ui_auto.testcase import TestCase
 
@@ -67,7 +68,7 @@ class SelectionTest(unittest.TestCase):
         command = verification.shell_command([
             sys.executable, "-c", "import json, sys; print(json.dumps(sys.argv[1:]))", *arguments])
         shell = ["powershell", "-NoProfile", "-NonInteractive", "-Command"] if platform.system() == "Windows" else ["sh", "-c"]
-        output = subprocess.check_output([*shell, command], text=True)
+        output = subprocess.check_output([*shell, command], text=True, **console_kwargs())
         self.assertEqual(json.loads(output), arguments)
 
     def test_status_checks_only_exact_case_and_retains_failure(self):

@@ -9,6 +9,7 @@ import re
 import subprocess
 import sys
 
+from ..console_process import console_kwargs
 from native_build import ROOT
 from ..browser_core_contract import retired_commands
 from ..browser_core_windows import observe_core
@@ -75,7 +76,8 @@ def run(ctx, phase):
         flags = {"TC-BV2-WIN-002": ["--standard-comparison"],
                  "TC-BV2-WIN-003": ["--engine-routes"]}.get(owner.case_id, [])
         process = subprocess.run([sys.executable, "-B", "-E", "-s", str(PROBE), *flags], cwd=ROOT,
-                                 input=pins.encode("ascii"), capture_output=True, timeout=remaining_timeout(120))
+                                 input=pins.encode("ascii"), capture_output=True, timeout=remaining_timeout(120),
+                                 **console_kwargs())
         if process.returncode or not 0 < len(process.stdout) < 16384:
             raise StepError("Windows CEF signed OSR evidence is incomplete or mismatched")
         result = json.loads(process.stdout)

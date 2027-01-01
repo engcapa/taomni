@@ -7,6 +7,7 @@ from pathlib import Path
 import platform
 import subprocess
 
+from ..console_process import console_kwargs
 from native_build import ROOT
 from ..browser_core_contract import retired_commands
 from ..browser_core_windows import observe_core
@@ -65,7 +66,7 @@ def run_jobs(target: Path, source: str) -> dict:
         "--test-threads=1", "--format", "pretty", "--color", "never",
     ]
     result = subprocess.run(command, cwd=ROOT / "src-tauri", capture_output=True,
-                            timeout=remaining_timeout(450))
+                            timeout=remaining_timeout(450), **console_kwargs())
     lines = result.stdout.decode("utf8", "replace").splitlines()
     tests = [f"pages::windows::{name}" for name in REQUIRED]
     passed = [name for name in tests if lines.count(f"test {name} ... ok") == 1]

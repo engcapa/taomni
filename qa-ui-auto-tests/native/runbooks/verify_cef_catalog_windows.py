@@ -18,6 +18,9 @@ ROOT = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(ROOT / "scripts/browser-v2"))
 from verify_cef_windows import PINS, check_distribution, inspect, relative, require
 
+# These standalone SDK checks also run under python -I, outside the QA runner.
+NO_WINDOW = getattr(subprocess, "CREATE_NO_WINDOW", 0)
+
 SIGNER = "3906F72B1D5FA45A6334A8590495FAEB93347E5B"
 CATALOG = "catalog.cat"
 
@@ -122,13 +125,13 @@ def verify_signatures(tool: Path, catalog: Path) -> None:
     subprocess.run([str(shell), "-NoProfile", "-NonInteractive", "-Command", script],
                    env={**os.environ, "PSModulePath": str(shell.parent / "Modules"),
                         "CEF_QA_TOOL": str(tool), "CEF_QA_CATALOG": str(catalog),
-                        "CEF_QA_SIGNER": SIGNER}, check=True, timeout=90)
+                        "CEF_QA_SIGNER": SIGNER}, check=True, timeout=90, creationflags=NO_WINDOW)
 
 
 def check_member(tool: Path, catalog: Path, path: Path) -> int:
     result = subprocess.run(
         [str(tool), "verify", "/pa", "/c", str(catalog), str(path)],
-        cwd=tool.parent, capture_output=True, timeout=60,
+        cwd=tool.parent, capture_output=True, timeout=60, creationflags=NO_WINDOW,
     )
     return result.returncode
 

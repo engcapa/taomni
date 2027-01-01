@@ -6,6 +6,8 @@ import shutil
 import subprocess
 import json
 
+from .console_process import console_kwargs
+
 
 def record_failure_process(driver, process, before, case_dir, artifacts):
     """Preserve crash evidence before any fixture or driver can send a signal."""
@@ -54,7 +56,8 @@ def windows_startup_probe(binary: Path, report: Path):
                 raise RuntimeError(f"QA executable exited before driver startup ({exit_code}); see startup-probe/app.log")
         finally:
             if process.poll() is None:
-                subprocess.run(["taskkill", "/PID", str(process.pid), "/T", "/F"], capture_output=True, timeout=20)
+                subprocess.run(["taskkill", "/PID", str(process.pid), "/T", "/F"], capture_output=True,
+                               timeout=20, **console_kwargs())
                 process.wait(timeout=10)
 
 
@@ -123,6 +126,7 @@ def _run_windows_diagnostic(destination: Path, name: str, script: str) -> None:
             capture_output=True,
             timeout=5,
             check=False,
+            **console_kwargs(),
         )
     except (OSError, subprocess.TimeoutExpired) as exc:
         _record_windows_diagnostic_error(destination, name, f"{type(exc).__name__}: {exc}")

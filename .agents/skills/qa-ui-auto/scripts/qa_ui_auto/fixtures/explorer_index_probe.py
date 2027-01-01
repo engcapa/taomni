@@ -5,6 +5,7 @@ import platform
 import subprocess
 from pathlib import Path
 
+from ..console_process import console_kwargs
 from . import explorer_global_search
 from .explorer_files import path_attribute_match
 
@@ -46,7 +47,7 @@ def system_index_target() -> tuple[str, Path | None, str]:
     else:
         raise ValueError(f"Unexpected desktop platform {system}")
     try:
-        output = subprocess.run(cmd, capture_output=True, timeout=8, check=False)
+        output = subprocess.run(cmd, capture_output=True, timeout=8, check=False, **console_kwargs())
     except (OSError, subprocess.TimeoutExpired) as exc:
         return provider, None, type(exc).__name__
     if output.returncode:

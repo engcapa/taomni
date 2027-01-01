@@ -15,7 +15,7 @@ def observe(evidence, label, operation, target=None):
         environment["TAOMNI_OBSERVED_MODULE_HOST"] = str(target)
     result = command(
         ["pwsh", "-NoLogo", "-NoProfile", "-NonInteractive", "-File", str(script), "-Operation", operation],
-        evidence, label, env=environment, timeout=90,
+        evidence, label, env=environment, timeout=90, console_helper=True,
     )
     return json.loads(result.stdout)
 

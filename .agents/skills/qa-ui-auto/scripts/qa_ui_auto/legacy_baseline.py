@@ -6,6 +6,8 @@ from pathlib import Path
 import re
 import subprocess
 
+from .console_process import console_kwargs
+
 REPOSITORY = "engcapa/taomni"
 VERSION = r"(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)"
 TARGETS = {
@@ -17,7 +19,9 @@ TARGETS = {
 
 
 def metadata(endpoint):
-    return json.loads(subprocess.check_output(["gh", "api", f"repos/{REPOSITORY}/releases{endpoint}"]))
+    return json.loads(subprocess.check_output(
+        ["gh", "api", f"repos/{REPOSITORY}/releases{endpoint}"], **console_kwargs(),
+    ))
 
 
 def asset_identity(assets, name):

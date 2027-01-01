@@ -8,6 +8,8 @@ import subprocess
 from tempfile import TemporaryDirectory
 import unittest
 
+from qa_ui_auto.console_process import console_kwargs
+
 
 @unittest.skipUnless(platform.system() == "Windows" and os.environ.get("QA_WINDOWS_DIALOG_E2E") == "1",
                      "Real Win32 receiver contracts require the explicit serial Native opt-in")
@@ -31,7 +33,7 @@ Add-Type -Path $env:QA_RECEIVER_CONTRACTS
             path.write_text(script, encoding="utf-8-sig")
             result = subprocess.run([shutil.which("pwsh") or "powershell", "-NoProfile", "-File", str(path)],
                 env={**os.environ, "QA_RECEIVER_HELPER": str(helper), "QA_RECEIVER_CONTRACTS": str(harness)},
-                capture_output=True, encoding="utf-8", timeout=40)
+                capture_output=True, encoding="utf-8", timeout=40, **console_kwargs())
         self.assertEqual(result.returncode, 0, result.stderr)
         rows = json.loads(result.stdout)
         self.assertEqual({row["check"] for row in rows}, {

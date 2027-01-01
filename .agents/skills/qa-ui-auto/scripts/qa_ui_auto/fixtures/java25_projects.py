@@ -13,6 +13,8 @@ from typing import Any
 
 from ci_maven_warmup import transient_failure, with_forced_update, with_maven_options
 
+from ..console_process import console_kwargs
+
 BUILD_ATTEMPTS = 3
 BUILD_RETRY_DELAYS = (5.0, 15.0)
 BUILD_BUDGET_SECONDS = 300.0
@@ -147,6 +149,7 @@ def _run_build(command: list[str], root: Path, *,
                 errors="replace",
                 timeout=timeout,
                 check=False,
+                **console_kwargs(),
             )
             returncode = started.returncode
             stdout, stderr = started.stdout, started.stderr

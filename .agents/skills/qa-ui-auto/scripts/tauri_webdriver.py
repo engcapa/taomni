@@ -31,7 +31,8 @@ from native_pointer import pointer_button_click, prepare_click_target
 from native_doubleclick import double_click
 from native_paced_input import type_paced_text
 from native_window_focus import NativeWindowFocus
-from native_driver_lifecycle import driver_start_environment, windows_webview_options
+from native_driver_lifecycle import driver_start_environment, stop_windows_driver, windows_webview_options
+from qa_ui_auto.console_process import console_kwargs
 from native_windows_open_files import prepare_open_files_launcher
 from native_windows_startup import wait_for_windows_main
 
@@ -99,6 +100,7 @@ def seed_native_tooling_sdk(report_root: Path, java_home: str) -> dict[str, str]
         capture_output=True,
         text=True,
         timeout=15,
+        **console_kwargs(),
     )
     output = f"{probe.stderr}\n{probe.stdout}"
     match = re.search(r'version\s+"([^"]+)"', output)
@@ -281,7 +283,8 @@ class TauriDriverProcess:
                 env["GDK_BACKEND"] = "wayland,x11"
             with out.open("a", encoding="utf-8") as stdout, err.open("a", encoding="utf-8") as stderr:
                 self.proc = subprocess.Popen(cmd, cwd=ROOT, env=env, stdout=stdout, stderr=stderr,
-                                             text=True, start_new_session=platform.system() == "Linux")
+                                             text=True, start_new_session=platform.system() == "Linux",
+                                             **console_kwargs())
         deadline = time.time() + self.startup_timeout
         while time.time() < deadline:
             if self.proc.poll() is not None:
@@ -329,13 +332,7 @@ class TauriDriverProcess:
             self.proc = None
             return
         if platform.system() == "Windows" and not self.uses_bridge and self.proc.poll() is None:
-            result = subprocess.run(
-                ["taskkill", "/PID", str(self.proc.pid), "/T", "/F"],
-                capture_output=True, text=True, timeout=20,
-            )
-            if result.returncode and self.proc.poll() is None:
-                raise WebDriverError(f"Could not stop owned native driver tree: {result.stderr}")
-            self.proc.wait(timeout=5)
+            stop_windows_driver(self.proc)
             self.proc = None
             return
         if self.macos_lldb and self.proc.poll() is None:

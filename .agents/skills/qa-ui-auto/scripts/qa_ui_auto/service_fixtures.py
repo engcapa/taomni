@@ -22,6 +22,7 @@ import time
 from pathlib import Path
 from typing import Any
 
+from .console_process import console_kwargs
 from . import config as cfg_mod
 
 
@@ -46,6 +47,7 @@ def _docker_available() -> bool:
             capture_output=True,
             text=True,
             timeout=20,
+            **console_kwargs(),
         )
         return True
     except (OSError, subprocess.SubprocessError):
@@ -67,6 +69,7 @@ def _run(
             text=True,
             timeout=timeout,
             env=env,
+            **console_kwargs(),
         )
     except OSError as exc:
         raise ServiceFixtureError(f"failed to execute {args[0]}: {exc}") from exc

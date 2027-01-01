@@ -9,6 +9,7 @@ import socket
 import subprocess
 import zipfile
 
+from .console_process import console_kwargs
 from .deadline import budget_time as time, remaining_timeout
 from .fixtures.backup_policy import isolated_data_root
 from .fixtures.sockscap_legacy import WINDOWS_CAPTURE_CASE_ID
@@ -26,7 +27,7 @@ def running_images():
     )
     return json.loads(subprocess.check_output(
         ["powershell.exe", "-NoProfile", "-NonInteractive", "-Command", command],
-        encoding="utf-8", timeout=remaining_timeout(10),
+        encoding="utf-8", timeout=remaining_timeout(10), **console_kwargs(),
     ))
 
 

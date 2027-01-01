@@ -7,6 +7,7 @@ import subprocess
 import time
 
 from modular_bundle_inventory import digest, write_json
+from qa_ui_auto.console_process import console_kwargs
 from qa_ui_auto.fixtures.core_profile_state import read_generation
 from qa_ui_auto.legacy_process import MODE_LEASE_DENIAL, headless_command, initialize_profile, observe_same_profile_contender
 
@@ -23,7 +24,7 @@ def reserve_default_profile(evidence):
         directory = subprocess.check_output([
             "powershell.exe", "-NoProfile", "-NonInteractive", "-Command",
             "[Environment]::GetFolderPath('ApplicationData')",
-        ], text=True, timeout=30).strip()
+        ], text=True, timeout=30, **console_kwargs()).strip()
         root = Path(directory)
     else:
         root = Path.home() / "Library" / "Application Support"

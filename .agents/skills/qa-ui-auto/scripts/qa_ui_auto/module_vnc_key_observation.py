@@ -12,6 +12,7 @@ import zipfile
 from native_build import QA_APP_ID
 from tauri_webdriver import native_isolation_env
 
+from .console_process import console_kwargs
 from .deadline import budget_time as time, remaining_timeout
 from .steps import StepError
 
@@ -31,7 +32,7 @@ def process_rows():
     )
     return json.loads(subprocess.check_output(
         ["powershell.exe", "-NoProfile", "-NonInteractive", "-Command", script],
-        text=True, encoding="utf-8", timeout=remaining_timeout(10),
+        text=True, encoding="utf-8", timeout=remaining_timeout(10), **console_kwargs(),
     ))
 
 
@@ -66,7 +67,8 @@ def run(ctx, phase):
     if not case.is_relative_to(report) or any(os.environ.get(key) != value for key, value in isolation.items()):
         raise StepError("VNC helper observation requires the run-owned QA profile")
     root = Path(os.environ["QA_SIGNED_VNC_ROOT"])
-    source = subprocess.check_output(["git", "rev-parse", "HEAD"], text=True, timeout=remaining_timeout(5)).strip()
+    source = subprocess.check_output(["git", "rev-parse", "HEAD"], text=True, timeout=remaining_timeout(5),
+                                     **console_kwargs()).strip()
     receipt, archive, _, _ = load_artifact(root, source, "windows-x86_64", "vnc-client")
     version_dir = Path(isolation["NEWMOB_DATA_DIR"]) / QA_APP_ID / "plugins/vnc-client/versions" / receipt["version"]
     host, helper = version_dir / HOST, version_dir / HELPER

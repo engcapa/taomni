@@ -12,6 +12,8 @@ import time
 import xml.etree.ElementTree as ET
 import zipfile
 
+from qa_ui_auto.console_process import console_kwargs
+
 
 PROGRESS_POLL_SECONDS = 60
 
@@ -48,7 +50,8 @@ class GitHubArtifacts:
         cached = self._cached.get(resource)
         if cached:
             command.extend(["--header", f"If-None-Match: {cached[0]}"])
-        response = subprocess.run(command, capture_output=True, timeout=self.request_timeout(120))
+        response = subprocess.run(command, capture_output=True, timeout=self.request_timeout(120),
+                                  **console_kwargs())
         header, separator, body = response.stdout.partition(b"\r\n\r\n")
         if not separator:
             header, _, body = response.stdout.partition(b"\n\n")
@@ -87,7 +90,7 @@ class GitHubArtifacts:
         # forward an API Authorization header to the artifact storage host.
         result = subprocess.run(
             ["gh", "api", f"repos/{self.repository}/actions/artifacts/{artifact['id']}/zip"],
-            check=True, capture_output=True, timeout=self.request_timeout(180),
+            check=True, capture_output=True, timeout=self.request_timeout(180), **console_kwargs(),
         )
         extract_archive(result.stdout, target)
 

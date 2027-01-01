@@ -15,6 +15,7 @@ from installed_core_resources import record_comparison, sample_rss, summarize
 from installed_macos_store import installed_macos_desktop
 from installed_windows_mfa import installed_windows_desktop
 from modular_bundle_inventory import write_json
+from qa_ui_auto.console_process import console_kwargs
 
 
 READINESS = {
@@ -80,7 +81,8 @@ def macos_observation(driver, executable, work, evidence):
 
 
 def observe_status(command, owner, executable, evidence, started):
-    observed = subprocess.run(command, capture_output=True, text=True, encoding="utf-8", timeout=85)
+    observed = subprocess.run(command, capture_output=True, text=True, encoding="utf-8",
+                              timeout=85, **console_kwargs())
     ready = time.monotonic_ns() - started
     (evidence / "readiness.stdout.txt").write_text(observed.stdout, encoding="utf-8")
     (evidence / "readiness.stderr.txt").write_text(observed.stderr, encoding="utf-8")

@@ -12,6 +12,7 @@ import tempfile
 
 import yaml
 
+from .console_process import console_kwargs
 from .ci_report import aggregate, selection_digest
 from .feature_catalog import load_features
 from .linux_profiles import DEFAULT_LINUX_PROFILE, LINUX_PROFILES, profile_support
@@ -37,7 +38,7 @@ def csv(value: str) -> list[str]:
 
 
 def git(*args: str) -> str:
-    return subprocess.check_output(["git", *args]).decode("utf-8").strip()
+    return subprocess.check_output(["git", *args], **console_kwargs()).decode("utf-8").strip()
 
 
 def commit(ref: str) -> str:
@@ -51,7 +52,7 @@ def write_json(path: Path, value: object) -> None:
 
 def diff_paths(base: str, head: str) -> tuple[str, list[str]]:
     ancestor = git("merge-base", base, head)
-    raw = subprocess.check_output(["git", "diff", "--name-status", "-z", "-M", ancestor, head])
+    raw = subprocess.check_output(["git", "diff", "--name-status", "-z", "-M", ancestor, head], **console_kwargs())
     fields = iter(raw.decode("utf-8").rstrip("\0").split("\0") if raw else [])
     paths = set()
     for status in fields:
@@ -354,7 +355,8 @@ def make_plan(args, *, cases=None, features=None) -> dict:
         base = commit(args.base)
         ancestor, changed = diff_paths(base, head)
         # Removed mappings still contribute ownership.
-        previous = subprocess.check_output(["git", "show", f"{base}:qa-ui-auto-tests/feature-list.md"])
+        previous = subprocess.check_output(["git", "show", f"{base}:qa-ui-auto-tests/feature-list.md"],
+                                           **console_kwargs())
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory) / "features.md"
             path.write_bytes(previous)

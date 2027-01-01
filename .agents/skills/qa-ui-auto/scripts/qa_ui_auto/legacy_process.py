@@ -9,6 +9,8 @@ import subprocess
 import time
 from collections.abc import Callable
 
+from .console_process import console_kwargs
+
 MODE_LEASE_DENIAL = {
     "exitCode": 1,
     "modeLeaseError": True,
@@ -37,7 +39,7 @@ def _run_desktop_contender(argv, desktop_env):
         except subprocess.TimeoutExpired:
             if windows:
                 subprocess.run(["taskkill.exe", "/PID", str(contender.pid), "/T", "/F"],
-                               capture_output=True, timeout=15)
+                               capture_output=True, timeout=15, **console_kwargs())
             else:
                 try:
                     os.killpg(contender.pid, signal.SIGKILL)
@@ -120,7 +122,7 @@ def initialize_profile(
             if windows:
                 record["shutdown"] = "owned GUI-subsystem process tree forced stop (crash input)"
                 subprocess.run(["taskkill.exe", "/PID", str(process.pid), "/T", "/F"],
-                               capture_output=True, timeout=15, check=True)
+                               capture_output=True, timeout=15, check=True, **console_kwargs())
             else:
                 record["shutdown"] = "SIGTERM handler"
                 os.killpg(process.pid, signal.SIGTERM)
@@ -132,7 +134,7 @@ def initialize_profile(
             record["forcedCleanup"] = True
             if windows:
                 subprocess.run(["taskkill.exe", "/PID", str(process.pid), "/T", "/F"],
-                               capture_output=True, timeout=15)
+                               capture_output=True, timeout=15, **console_kwargs())
             else:
                 os.killpg(process.pid, signal.SIGKILL)
             process.wait(timeout=15)

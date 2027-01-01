@@ -15,6 +15,7 @@ import unittest
 from unittest.mock import Mock, patch
 
 import background_job
+from qa_ui_auto.console_process import console_kwargs
 
 SCRIPTS_DIR = Path(__file__).resolve().parent
 BACKGROUND_JOB = SCRIPTS_DIR / "background_job.py"
@@ -23,7 +24,7 @@ BACKGROUND_JOB = SCRIPTS_DIR / "background_job.py"
 def run_cli(*args: str, timeout: float = 60) -> subprocess.CompletedProcess:
     return subprocess.run(
         [sys.executable, str(BACKGROUND_JOB), *args],
-        capture_output=True, text=True, timeout=timeout,
+        capture_output=True, text=True, timeout=timeout, **console_kwargs(),
     )
 
 
@@ -295,6 +296,14 @@ def _alive(pid: int) -> bool:
         return True
     except ProcessLookupError:
         return False
+
+
+def load_tests(loader, tests, pattern):
+    # A newer workflow can target an older checkout. Select the additional
+    # contracts from the tested revision, never from a different runner tree.
+    if os.environ.get("QA_WINDOWS_CONSOLE_E2E") == "1" and sys.platform == "win32":
+        tests.addTests(loader.loadTestsFromNames(["test_console_process", "test_windows_console_visibility"]))
+    return tests
 
 
 if __name__ == "__main__":
