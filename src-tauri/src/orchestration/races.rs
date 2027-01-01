@@ -11,7 +11,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::json;
 use std::path::{Path, PathBuf};
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct RaceContestant {
     pub task_id: String,
@@ -388,133 +388,12 @@ pub fn select_race_winner(
     contestants: &[RaceContestant],
     now: i64,
 ) -> Result<RaceSelectionReceipt, OrchestrationError> {
-    if !contestants.iter().any(|c| c.task_id == winner_task_id) {
-        return Err(OrchestrationError::new(
-            ErrorCode::NotFound,
-            false,
-            "orch.error.raceContestantNotFound",
-        ));
-    }
-    let race_row: Option<(String, Option<String>)> = store
-        .conn
-        .query_row(
-            "SELECT run_id, winner_task_id FROM races WHERE race_id = ?1",
-            [race_id],
-            |r| Ok((r.get(0)?, r.get(1)?)),
-        )
-        .optional()
-        .map_err(|e| store_err("lookup race state", e))?;
-    let Some((run_id, existing_winner)) = race_row else {
-        return Err(OrchestrationError::new(
-            ErrorCode::NotFound,
-            false,
-            "orch.error.raceNotFound",
-        ));
-    };
-    if existing_winner.is_some() {
-        return Err(OrchestrationError::new(
-            ErrorCode::Conflict,
-            false,
-            "orch.error.raceAlreadySettled",
-        ));
-    }
-
-    // R3-01: Verify the selected winner actually executed and settled cleanly with a succeeded dispatch!
-    let task_row: Option<(String, i64)> = store
-        .conn
-        .query_row(
-            "SELECT state, attempt_count FROM tasks WHERE id = ?1",
-            [winner_task_id],
-            |r| Ok((r.get(0)?, r.get(1)?)),
-        )
-        .optional()
-        .map_err(|e| store_err("lookup race winner task", e))?;
-    let Some((task_state, attempt_count)) = task_row else {
-        return Err(OrchestrationError::new(
-            ErrorCode::NotFound,
-            false,
-            "orch.error.taskNotFound",
-        ));
-    };
-    if task_state != "completed" || attempt_count < 1 {
-        return Err(OrchestrationError::new(
-            ErrorCode::Conflict,
-            false,
-            "orch.error.raceWinnerNotCompleted",
-        ));
-    }
-    let winner_dispatch_id: Option<String> = store
-        .conn
-        .query_row(
-            "SELECT id FROM dispatches
-             WHERE task_id = ?1 AND state = 'settled' AND outcome = 'succeeded'
-             ORDER BY attempt_seq DESC LIMIT 1",
-            [winner_task_id],
-            |r| r.get(0),
-        )
-        .optional()
-        .map_err(|e| store_err("lookup race winner dispatch", e))?;
-    let Some(winner_dispatch_id) = winner_dispatch_id else {
-        return Err(OrchestrationError::new(
-            ErrorCode::Conflict,
-            false,
-            "orch.error.raceWinnerNotCompleted",
-        ));
-    };
-    let has_unknown_effect: bool = store
-        .conn
-        .query_row(
-            "SELECT EXISTS(SELECT 1 FROM effects WHERE task_id = ?1 AND state = 'unknown')",
-            [winner_task_id],
-            |r| r.get(0),
-        )
-        .unwrap_or(true);
-    if has_unknown_effect {
-        return Err(OrchestrationError::new(
-            ErrorCode::EffectUnknown,
-            false,
-            "orch.error.effectUnknown",
-        ));
-    }
-
-    let mut preserved = Vec::new();
-    for c in contestants {
-        if c.task_id != winner_task_id && c.worktree_path.exists() {
-            preserved.push(super::checkpoint_git::checked_path(&c.worktree_path)?.to_owned());
-        }
-    }
-    let updated = store
-        .conn
-        .execute(
-            "UPDATE races SET winner_task_id = ?2, settled_at = ?3
-             WHERE race_id = ?1 AND winner_task_id IS NULL",
-            params![race_id, winner_task_id, now],
-        )
-        .map_err(|e| store_err("settle race winner", e))?;
-    if updated != 1 {
-        return Err(OrchestrationError::new(
-            ErrorCode::Conflict,
-            false,
-            "orch.error.raceAlreadySettled",
-        ));
-    }
-    let _ = store.append_event(
-        Some(&run_id),
-        race_id,
-        2,
-        "race.winner_selected",
-        &json!({
-            "raceId": race_id,
-            "winnerTaskId": winner_task_id,
-            "winnerDispatchId": winner_dispatch_id,
-            "preservedLosingWorktrees": preserved
-        }),
-        now,
-    );
-    Ok(RaceSelectionReceipt {
-        race_id: race_id.to_string(),
-        winner_task_id: winner_task_id.to_string(),
-        winner_dispatch_id,
-        preserved_losing_worktrees: preserved,
-    })
+    selection::select(store, race_id, winner_task_id, Some(contestants), None, now)
 }
+
+#[path = "race_selection.rs"]
+pub(super) mod selection;
+
+#[cfg(test)]
+#[path = "race_selection_tests.rs"]
+mod tests;

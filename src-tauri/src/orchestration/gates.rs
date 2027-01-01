@@ -331,6 +331,7 @@ impl OrchestrationStore {
         let questions = self.list_questions_json()?;
         let active_slots = self.active_slot_count()?;
         let acp_peer = if private_main {
+            super::races::selection::project(self, &mut tasks);
             super::feed_links::project(&self.conn, &mut tasks)
                 .map_err(|e| store_err("project feed registrations", e))?;
             super::delegate_plan::project(self, &mut tasks);
@@ -502,6 +503,7 @@ impl OrchestrationStore {
                             #[cfg(target_os = "linux")]
                             "model.geminiQuestionOnly".to_owned(),
                             "diff.reanchor".to_owned(),
+                            "race.select".to_owned(),
                             "feed.links".to_owned(),
                             "billing.deliveryPickup".to_owned(),
                             "billing.settlementWindow".to_owned(),

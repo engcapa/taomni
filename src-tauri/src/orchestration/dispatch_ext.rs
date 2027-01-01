@@ -1,9 +1,7 @@
 //! Extended command dispatch for P1 & P2 wire commands (§3.2 / TASK-16–23).
 
 use super::automation_rt::TriggerRegistration;
-use super::checkpoints::{
-    RestoreMode, create_multi_model_race_in_store, load_race_contestants, select_race_winner,
-};
+use super::checkpoints::{RestoreMode, create_multi_model_race_in_store};
 use super::contract::{
     AuthenticatedPrincipal, ErrorCode, OrchestrationError, OrchestrationRequest, PrincipalRole,
 };
@@ -544,8 +542,14 @@ pub(super) fn dispatch_extended_command(
             }
             let race_id = req_str(&req.params, "raceId")?;
             let winner_task_id = req_str(&req.params, "winnerTaskId")?;
-            let contestants = load_race_contestants(store, &race_id)?;
-            let receipt = select_race_winner(store, &race_id, &winner_task_id, &contestants, now)?;
+            let receipt = super::races::selection::select(
+                store,
+                &race_id,
+                &winner_task_id,
+                None,
+                Some(&req.params),
+                now,
+            )?;
             let seq = store.watermark_seq().unwrap_or(0);
             Ok((
                 seq,

@@ -43,7 +43,7 @@ pub(super) fn dispatch_command(
 ) -> Result<(u64, Value, Option<&'static str>), OrchestrationError> {
     let mutating = !is_read_only_command(&req.command);
     // Check the entire transport identity before idempotency lookup. A
-    // cached restore may include a private worktree path.
+    // cached restore or race receipt may include private worktree paths.
     let main_owner =
         principal == &AuthenticatedPrincipal::desktop_human("main", principal.authenticated_at_ms);
     let historical_review = req.requests_historical_review();
@@ -51,7 +51,11 @@ pub(super) fn dispatch_command(
         && (historical_review
             || matches!(
                 req.command.as_str(),
-                "handoff.prepare" | "handoff.confirm" | "checkpoint.capture" | "checkpoint.restore"
+                "handoff.prepare"
+                    | "handoff.confirm"
+                    | "checkpoint.capture"
+                    | "checkpoint.restore"
+                    | "race.select"
             ))
     {
         return Err(OrchestrationError::new(
