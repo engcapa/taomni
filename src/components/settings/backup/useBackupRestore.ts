@@ -4,7 +4,9 @@ import type { BackupInspection } from "../../../lib/backup";
 import { hasReviewableFiles, restoreKind, restoreOutcome } from "../../../lib/backupRestore";
 import { basename } from "../../../lib/filePaths";
 import { selectFilePath } from "../../../lib/ipc";
+import { isTauriRuntime } from "../../../lib/runtime";
 import { relaunchApp } from "../../../lib/updateService";
+import { currentWindowLabel } from "../../../lib/windowLabel";
 import { useBackupStore } from "../../../stores/backupStore";
 import { useVaultStore } from "../../../stores/vaultStore";
 
@@ -14,6 +16,7 @@ type Phase = "inspecting" | "password" | "invalid" | "ready" | "submitting" |
 interface Review {
   id: number;
   epoch: number;
+  agentOwner?: string;
   path: string;
   phase: Phase;
   manifest: BackupInspection | null;
@@ -22,9 +25,14 @@ interface Review {
   vaultPassword: string;
 }
 
-function available(epoch: number) {
+// Core checks the writer, instance and profile. The renderer must also
+// retire the decision when this particular review loses its visible owner.
+function agentOwner() {
   const state = useVaultStore.getState();
-  return epoch === state.securityEpoch && state.state !== "locked" && !state.transitionPending && !state.requiresUnlock;
+  if (state.state === "locked" || state.transitionPending || state.requiresUnlock || document.hidden) return null;
+  const label = currentWindowLabel();
+  if (label !== "main" && (label !== null || isTauriRuntime())) return null;
+  return JSON.stringify([label, state.securityEpoch, state.state]);
 }
 
 const cleared = { archivePassword: "", vaultPassword: "" };
@@ -36,6 +44,8 @@ export function useBackupRestore(directory: string) {
   const [review, setReview] = useState<Review | null>(null);
   const active = useRef<Review | null>(null);
   const sequence = useRef(0);
+  const ownerRevision = useRef(0);
+  const selected = useRef<(() => void) | null>(null);
   const restartTimer = useRef<number | undefined>(undefined);
   const vaultState = useVaultStore(s => s.state);
   const epoch = useVaultStore(s => s.securityEpoch);
@@ -43,7 +53,8 @@ export function useBackupRestore(directory: string) {
 
   function invalidate() {
     sequence.current++;
-    if (active.current?.phase === "ready") {
+    selected.current = null;
+    if (active.current?.phase === "ready" || active.current?.phase === "submitting") {
       withdrawAgentReview(active.current.path, active.current.manifest?.agentRestoreReview);
     }
     active.current = null;
@@ -51,20 +62,42 @@ export function useBackupRestore(directory: string) {
     restartTimer.current = undefined;
   }
 
+  function interruptAgent(task: Review) {
+    const error = task.phase === "restarting" ? "orchestration.agentRestoreRestartIssued"
+      : task.phase === "staged" || task.phase === "restart-failed" ? "orchestration.agentRestoreStagedInterrupted"
+      : task.phase === "submitting" ? "orchestration.agentRestoreUnconfirmed" : changedReview;
+    invalidate();
+    publish({ ...task, ...cleared, epoch: useVaultStore.getState().securityEpoch, agentOwner: undefined,
+      manifest: null, phase: "invalid", error });
+  }
+
   useLayoutEffect(() => invalidate, []);
-  useLayoutEffect(() => useVaultStore.subscribe(state => {
-    const task = active.current;
-    if (!task) return;
-    if (task.manifest?.agentRestoreReview && !available(task.epoch)) {
-      const pending = task.phase === "ready";
-      invalidate();
-      publish({ ...task, ...cleared, epoch: state.securityEpoch, manifest: null, phase: "invalid",
-        error: pending ? changedReview : "orchestration.agentRestoreUnconfirmed" });
-    } else if (task.epoch !== state.securityEpoch) {
-      invalidate();
-      setReview(null);
-    }
-  }), []);
+  useLayoutEffect(() => {
+    let previous = agentOwner();
+    const changed = () => {
+      const next = agentOwner();
+      if (previous !== next) ownerRevision.current++;
+      previous = next;
+      const task = active.current;
+      if (task?.agentOwner && task.agentOwner !== next) {
+        interruptAgent(task);
+      } else if (task && task.epoch !== useVaultStore.getState().securityEpoch) {
+        invalidate();
+        setReview(null);
+      }
+      if (!document.hidden && selected.current) {
+        const start = selected.current;
+        selected.current = null;
+        start();
+      }
+    };
+    const stop = useVaultStore.subscribe(changed);
+    document.addEventListener("visibilitychange", changed);
+    return () => {
+      stop();
+      document.removeEventListener("visibilitychange", changed);
+    };
+  }, []);
 
   function current(target: Review) {
     return active.current === target && target.epoch === useVaultStore.getState().securityEpoch;
@@ -83,6 +116,11 @@ export function useBackupRestore(directory: string) {
   }
 
   async function inspect(task: Review) {
+    // The member list is unknown until inspection returns. Record even
+    // transient loss, but only apply this restriction to an Agent archive.
+    const origin = agentOwner();
+    const revision = ownerRevision.current;
+    const retained = () => origin !== null && revision === ownerRevision.current && origin === agentOwner();
     try {
       const manifest = await useBackupStore.getState().inspectArchive(task.path, task.archivePassword || undefined);
       if (!current(task)) {
@@ -94,16 +132,19 @@ export function useBackupRestore(directory: string) {
         publish({ ...task, ...cleared, phase: "invalid", error: "backupReview.verifyFailed" });
         return;
       }
-      if (!validRestorePreview(manifest) || (hasAgentReview && (!available(task.epoch) || !hasReviewableFiles(manifest)))) {
+      if (!validRestorePreview(manifest) || (hasAgentReview && (!retained() || !hasReviewableFiles(manifest)))) {
         withdrawAgentReview(task.path, manifest?.agentRestoreReview);
         return stale(task, changedReview);
       }
-      publish({ ...task, manifest, phase: "ready", error: null });
+      publish({ ...task, agentOwner: hasAgentReview ? origin ?? undefined : undefined, manifest, phase: "ready", error: null });
     } catch (error) {
       if (!current(task)) return;
       const reason = message(error);
       const refusal = agentRestoreError(reason);
-      if (refusal) return stale(task, refusal);
+      if (refusal) {
+        if (!retained() && reason !== "AGENT_RESTORE_MAIN_REQUIRED") return stale(task, changedReview);
+        return stale({ ...task, agentOwner: origin ?? undefined }, refusal);
+      }
       const password = reason.includes("BACKUP_PASSWORD_REQUIRED") || reason.includes("BACKUP_BAD_PASSWORD");
       const detail = reason.includes("BACKUP_BAD_PASSWORD") ? "backupSettings.badArchivePassword" : null;
       publish({ ...task, ...cleared, phase: password ? "password" : "invalid", error: password ? detail : reason });
@@ -120,9 +161,17 @@ export function useBackupRestore(directory: string) {
   async function handleSelectRestoreFile() {
     if (active.current) return;
     const ticket = ++sequence.current;
+    selected.current = null;
     try {
       const path = await selectFilePath(directory);
-      if (ticket === sequence.current && path) await openRestoreModal(path);
+      if (ticket !== sequence.current || !path) return;
+      // The system picker can return before the desktop webview is shown.
+      // Start the review only on return, and only for this exact selection.
+      if (document.hidden) {
+        selected.current = () => {
+          if (ticket === sequence.current) void openRestoreModal(path);
+        };
+      } else await openRestoreModal(path);
     } catch {
       console.error("Failed to pick restore file");
     }
@@ -145,6 +194,7 @@ export function useBackupRestore(directory: string) {
 
   async function restart(target: Review) {
     if (!current(target) || (target.phase !== "staged" && target.phase !== "restart-failed")) return;
+    if (target.agentOwner && target.agentOwner !== agentOwner()) return interruptAgent(target);
     const task = publish({ ...target, phase: "restarting", error: null });
     try {
       await relaunchApp();
@@ -156,7 +206,8 @@ export function useBackupRestore(directory: string) {
   function stale(task: Review, error = "coreDocuments.restoreChanged") {
     if (error.startsWith("orchestration.")) {
       withdrawAgentReview(task.path, task.manifest?.agentRestoreReview);
-      publish({ ...task, ...cleared, manifest: null, phase: "invalid", error });
+      const guide = error === "orchestration.windowsStagingReview" || error === "orchestration.windowsSafetyCopyReview";
+      publish({ ...task, ...cleared, agentOwner: guide ? task.agentOwner : undefined, manifest: null, phase: "invalid", error });
     } else {
       publish({ ...task, ...cleared, phase: "stale", error });
     }
@@ -167,7 +218,7 @@ export function useBackupRestore(directory: string) {
         !confirmation || confirmation !== basename(review.path)) return;
     const { manifest } = review;
     const agent = manifest.agentRestoreReview;
-    if (agent && (!available(review.epoch) || !validRestorePreview(manifest))) return stale(review, changedReview);
+    if (agent && (review.agentOwner !== agentOwner() || !validRestorePreview(manifest))) return stale(review, changedReview);
     if (recoveryId !== manifest.agentStagingRecovery?.id) return;
     if (typeof manifest.reviewId !== "string" || !manifest.reviewId.trim()) {
       return stale(review, agent ? changedReview : undefined);
@@ -186,7 +237,7 @@ export function useBackupRestore(directory: string) {
       if (!current(task)) return;
       const { reviewId: _reviewId, ...inventory } = manifest;
       const phase = agent
-        ? available(task.epoch) && matchesAgentReceipt(inventory, response) ? "staged" : "uncertain"
+        ? task.agentOwner === agentOwner() && matchesAgentReceipt(inventory, response) ? "staged" : "uncertain"
         : restoreOutcome(manifest, response);
       if (agent && phase === "uncertain") return stale(task, "orchestration.agentRestoreUnconfirmed");
       if (phase === "uncertain") return stale(task, "backupReview.uncertain");
@@ -196,11 +247,18 @@ export function useBackupRestore(directory: string) {
       }
     } catch (error) {
       if (!current(task)) return;
+      if (agent && task.agentOwner !== agentOwner()) return interruptAgent(task);
+      if (agent && typeof error !== "string" && !(error instanceof Error)) {
+        return stale(task, "orchestration.agentRestoreUnconfirmed");
+      }
       const reason = message(error);
       const refusal = agentRestoreError(reason);
       if (refusal) return stale(task, refusal);
-      if (agent && !reason.includes("VAULT_BAD_PASSWORD") && !reason.includes("VAULT_PASSWORD_REQUIRED")) {
-        return stale(task, changedReview);
+      if (agent && reason !== "VAULT_BAD_PASSWORD" && reason !== "VAULT_PASSWORD_REQUIRED") {
+        // Only exact password refusals precede ticket consumption. An
+        // unknown transport failure can follow publication of the intent.
+        if (reason === "BACKUP_REVIEW_CHANGED" || reason === "BACKUP_RESTORE_BUSY") return stale(task, changedReview);
+        return stale(task, "orchestration.agentRestoreUnconfirmed");
       }
       if (reason.includes("BACKUP_REVIEW_CHANGED") || reason.includes("BACKUP_BAD_PASSWORD")) return stale(task);
       const detail = reason.includes("VAULT_BAD_PASSWORD") ? "backupSettings.vaultBadPassword" :

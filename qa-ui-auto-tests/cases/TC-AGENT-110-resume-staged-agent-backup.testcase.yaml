@@ -1,7 +1,7 @@
 id: TC-AGENT-110
 title: Approve reuse of matching staged Agent files only after an independent archive inspection
-description: Renderer-only preview of a missing restart instruction and a later mismatch. No filesystem or restart actions are
-  performed by this case.
+description: Review a missing restart instruction, a later mismatch and an unconfirmed submission that mentions a password
+  error. The browser fixture performs no filesystem operation or restart.
 modes:
 - browser
 covers:
@@ -121,6 +121,61 @@ steps:
 - assert_not_visible: '[data-testid="backup-restore-staged"]'
 - assert_focus_on: '[data-testid="backup-restore-cancel"]'
 - press: Enter
+- assert_not_visible: '[data-testid="backup-restore-dialog"]'
+- assert_focus_on: :nth-child(1 of [data-testid="backup-cloud-job"][data-operation="local"][data-phase="completed"]) [data-testid="backup-local-restore"]
+- assert_no_runtime_errors: null
+- open: ${cfg.app.base_url}/?agentRestoreFixture=staged-uncertain
+- vault_first_run: qa-agent-110
+- wait_for: '[data-testid="welcome-panel"]'
+- click: '[data-testid="ribbon-settings"]'
+- fill:
+    selector: '[data-testid="settings-search-input"]'
+    value: backup
+- wait_for: '[data-testid="backup-local-select"]'
+- set_check:
+    selector: '[data-testid="backup-local-select"]'
+    checked: true
+- click: '[data-testid="backup-selected-start"]'
+- wait_for:
+    selector: :nth-child(1 of [data-testid="backup-cloud-job"][data-operation="local"][data-phase="completed"]) [data-testid="backup-local-restore"]
+    timeout_sec: 90
+- *id001
+- wait_for: '[data-testid="backup-agent-resume"]'
+- assert_text:
+    selector: '[data-testid="backup-agent-review-scope"]'
+    contains: Hiding the window, locking the Vault or changing the archive requires a new review
+- set_check:
+    selector: '[data-testid="backup-agent-resume-consent"]'
+    checked: true
+- fill:
+    selector: '[data-testid="backup-restore-name"]'
+    value: manual.taobak
+- fill:
+    selector: '[data-testid="backup-restore-vault-password"]'
+    value: qa-agent-110
+- assert_enabled: '[data-testid="backup-restore-confirm"]'
+- press:
+    selector: '[data-testid="backup-restore-confirm"]'
+    key: Enter
+- assert_text:
+    selector: '[data-testid="backup-restore-error"]'
+    contains: Staging may have finished
+- assert_text:
+    selector: '[data-testid="backup-restore-error"]'
+    contains: Automatic restart was stopped
+- assert_text:
+    selector: '[data-testid="backup-restore-error"]'
+    contains: Do not submit the archive again
+- assert_not_visible: '[data-testid="backup-agent-resume"]'
+- assert_not_visible: '[data-testid="backup-restore-confirm"]'
+- assert_not_visible: '[data-testid="backup-restore-vault-password"]'
+- assert_not_visible: '[data-testid="backup-restore-files"]'
+- assert_not_visible: '[data-testid="backup-restore-staged"]'
+- assert_focus_on: '[data-testid="backup-restore-cancel"]'
+- assert_text:
+    selector: '[data-testid="backup-restore-cancel"]'
+    contains: Close
+- press: Escape
 - assert_not_visible: '[data-testid="backup-restore-dialog"]'
 - assert_focus_on: :nth-child(1 of [data-testid="backup-cloud-job"][data-operation="local"][data-phase="completed"]) [data-testid="backup-local-restore"]
 - assert_no_runtime_errors: null
@@ -293,6 +348,50 @@ verification:
     - 57
     - 58
     - 59
+  - id: R3
+    requirement: A missing receipt containing a password code cannot authorize a second submission or a restart.
+    ui_standard: [UI-DLG-04, UI-DLG-06, UI-DLG-07, UI-KEY-01, UI-KEY-06, UI-FOC-02, UI-CHK-01, UI-DST-01, UI-I18N-01, UI-A11Y-03]
+    actions: [60, 61, 63, 64, 66, 67, 69, 72, 73, 74, 76, 87]
+    checkpoints:
+    - step: 62
+      expectation: Open a fresh desktop session with the original Vault.
+    - step: 65
+      expectation: Local backup creation is available.
+    - step: 68
+      expectation: A completed local backup has an explicit restore action.
+    - step: 70
+      expectation: The archive contains an independent staged recovery decision.
+    - step: 71
+      expectation: The review explains when the user must renew consent.
+    - step: 75
+      expectation: The archive name and separate consent allow one submission.
+    - step: 77
+      expectation: An unknown result leaves open the possibility that staging completed.
+    - step: 78
+      expectation: The app will not automatically restart on this result.
+    - step: 79
+      expectation: The warning discourages resubmission while the outcome is unknown.
+    - step: 80
+      expectation: The original decision is gone.
+    - step: 81
+      expectation: No control can replay it.
+    - step: 82
+      expectation: No password input remains.
+    - step: 83
+      expectation: Remove the original private inventory.
+    - step: 84
+      expectation: No success message appears.
+    - step: 85
+      expectation: Only dismissal remains focused.
+    - step: 86
+      expectation: Closing the review carries no promise to cancel the submitted restore.
+    - step: 88
+      expectation: Escape dismisses the restore dialog.
+    - step: 89
+      expectation: Focus returns to the selected backup.
+    - step: 90
+      expectation: No runtime errors occurred.
+    results: [62, 65, 68, 70, 71, 75, 77, 78, 79, 80, 81, 82, 83, 84, 85, 86, 88, 89, 90]
   visual:
   - check: Consent, name entry, password and mismatch
     method: manual
@@ -307,7 +406,9 @@ verification:
       expired review, Vault lock, second instance and stale return. Preserve all unverified material and restart only after matching
       receipts. Also change the reviewed archive while keeping its name, original staging and explicit recovery approval.
       Confirm the old review cannot publish or replay an intent. Reopen the original, review both inventories and require
-      fresh consent. Retain redacted inventory counts and the actual restart outcome.
+      fresh consent. Hide the window during inspection, during submission and after the receipt. Distinguish unconfirmed
+      staging from verified staging and an already requested restart. Check that the OS picker can return to the original
+      visible window after a cancellation. Retain redacted inventory counts and the actual restart outcome.
 ui_standard:
 - UI-A11Y-02
 - UI-A11Y-03
@@ -321,10 +422,12 @@ ui_standard:
 - UI-DLG-07
 - UI-DST-01
 - UI-DST-02
+- UI-FOC-02
 - UI-I18N-01
 - UI-I18N-04
 - UI-INP-01
 - UI-INP-02
 - UI-INP-06
 - UI-KEY-01
+- UI-KEY-06
 - UI-PAT-06

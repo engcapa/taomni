@@ -27,6 +27,8 @@ export function BackupRestoreDialog({
   const verifyOnly = kind === "verify";
   const stale = phase === "stale";
   const verified = phase === "verified";
+  const submitted = phase === "invalid" && (error === "orchestration.agentRestoreUnconfirmed"
+    || error === "orchestration.agentRestoreStagedInterrupted" || error === "orchestration.agentRestoreRestartIssued");
   const retry = phase === "restart-failed";
   const submitting = phase === "submitting";
   const waiting = phase === "staged" || phase === "restarting";
@@ -41,6 +43,10 @@ export function BackupRestoreDialog({
   );
 
   useEffect(() => {
+    if (phase === "invalid") {
+      setConfirmation("");
+      setAccepted(undefined);
+    }
     if (verified || stale || phase === "invalid") cancel.current?.focus();
     else if (retry) restart.current?.focus();
     else if (phase === "password" || (phase === "ready" && error)) password.current?.focus();
@@ -60,8 +66,8 @@ export function BackupRestoreDialog({
     initialFocus='[data-testid="backup-restore-cancel"]' onCancel={dismiss}
     footer={<>
       <Button ref={cancel} data-testid="backup-restore-cancel" disabled={locked}
-        aria-describedby={stale ? errorId : verified ? noticeId : undefined} onClick={dismiss}>
-        {t(verified ? "backupReview.close" : "common.cancel")}
+        aria-describedby={stale || submitted ? errorId : verified ? noticeId : undefined} onClick={dismiss}>
+        {t(verified || submitted ? "backupReview.close" : "common.cancel")}
       </Button>
       {retry && <Button ref={restart} onClick={() => void retryRestart()}>{t("update.restartNow")}</Button>}
       {manifest && !verified && <Button variant={verifyOnly ? "primary" : "danger"}

@@ -57,7 +57,8 @@ export function backupRestoreStub(command: string, args: Record<string, unknown>
   }
   const fixture = new URLSearchParams(window.location.search).get("agentRestoreFixture");
   const permissions = fixture === "staged-privacy";
-  const recover = fixture === "staged" || permissions;
+  const uncertain = fixture === "staged-uncertain";
+  const recover = fixture === "staged" || permissions || uncertain;
   const review = recover || fixture === "windows";
   const stored = archives();
   if (command === "backup_list_history") return localHistory(stored);
@@ -109,6 +110,9 @@ export function backupRestoreStub(command: string, args: Record<string, unknown>
     const prior = pending;
     pending = null;
     if (prior.recovery && args.agentStagingRecovery === prior.recovery) {
+      // A transport error can mention a password code after the consent
+      // has been consumed. It provides no evidence that staging failed.
+      if (uncertain) throw new Error("Missing receipt after VAULT_BAD_PASSWORD");
       throw new Error(permissions ? "AGENT_STAGING_PRIVACY_REVIEW_REQUIRED" : "AGENT_STAGING_UNVERIFIED");
     }
     throw new Error("AGENT_RESTORE_REVIEW_CHANGED");

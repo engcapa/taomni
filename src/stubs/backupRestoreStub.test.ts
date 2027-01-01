@@ -130,3 +130,25 @@ it("R491 shows isolated staging refusals and never claims that permission change
     window.history.replaceState(null, "", prior);
   }
 });
+
+it("consumes the preview consent before a missing receipt that mentions a password code", () => {
+  const prior = location.href;
+  try {
+    const path = "/preview/unknown-stage.taobak";
+    window.history.replaceState(null, "", "/?agentRestoreFixture=staged-uncertain");
+    saveStubVault({ state: "unlocked", masterPassword: "current", entries: [] });
+    rememberBackupPreview(path, { scope: "core", customOptions: null }, false);
+    const result = backupRestoreStub("backup_inspect", { path }) as {
+      agentRestoreReview: string; agentStagingRecovery: { id: string };
+    };
+    const submit = (vaultPassword: string) => backupRestoreStub("backup_stage_restore", {
+      path, vaultPassword, agentRestoreReview: result.agentRestoreReview, agentStagingRecovery: result.agentStagingRecovery.id,
+    });
+    expect(() => submit("wrong")).toThrow(/^VAULT_BAD_PASSWORD$/);
+    expect(() => submit("current")).toThrow(/^Missing receipt after VAULT_BAD_PASSWORD$/);
+    expect(() => submit("current")).toThrow(/^AGENT_RESTORE_MAIN_REQUIRED$/);
+    expect(localStorage.getItem("taomni.stub.backup.staged.v1")).toBeNull();
+  } finally {
+    window.history.replaceState(null, "", prior);
+  }
+});
