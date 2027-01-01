@@ -93,6 +93,22 @@ class CampaignTest(unittest.TestCase):
                               "GITHUB_TOKEN", "XAUTHORITY", "SSH_AUTH_SOCK"):
                 self.assertNotIn(forbidden, session)
 
+    def test_related_regressions_remain_separate_from_comparison_packages(self):
+        import local_regression as local
+        for cid in local.REGISTERED:
+            case, = (row for path in (qa.ROOT / "qa-ui-auto-tests/cases").glob(cid + "*.testcase.yaml")
+                     if (row := yaml.safe_load(path.read_bytes()))["id"] == cid)
+            self.assertIn("native", case["modes"])
+            self.assertFalse(set(case["fixtures"]).intersection({"browser_public", "browser_compat_diagnostic"}))
+            self.assertFalse(any(cid in ids for ids in qa.GROUPS.values()))
+        given = {"TAOMNI_QA_BROWSER_V0613": "first", "TAOMNI_QA_BROWSER_PRE_V2": "other"}
+        self.assertEqual(local.environment(local.CORE, given), {})
+        self.assertEqual(local.environment(["TC-BV2-UPGRADE-001"], given),
+                         {"TAOMNI_QA_BROWSER_V0613": "first"})
+        for cid in [qa.PUBLIC[0], qa.DRAFT, *local.PROTOTYPES, *local.HISTORICAL]:
+            with self.assertRaises(RuntimeError):
+                local.environment([cid], {})
+
     def test_manual_dispatch_is_opt_in_and_uses_the_standard_runner(self):
         root = qa.ROOT / ".github/workflows"
         workflow = yaml.safe_load((root / "qa-native.yml").read_bytes())

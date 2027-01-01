@@ -42,10 +42,18 @@ def prepare(case):
 
 
 def policy(case, mode):
+    from ...module_restore_observation import generation
+    current = generation(case.package.profile)
     data = obj(case.package.policy())
     check(data.keys() == {"schema", "revision", "sandboxPrompt", "identities"}
           and data["schema"] == 1 and data["sandboxPrompt"] == mode
-          and all(rule.keys() == {"acceptedNetworkPolicyVersion", "acceptedRiskClasses", "routeFingerprint"}
+          and all(rule.keys() == {"acceptedNetworkPolicyVersion", "acceptedRiskClasses", "routeFingerprint",
+                                  "profileGeneration"}
+                  and rule["profileGeneration"] == current
+                  and rule["acceptedNetworkPolicyVersion"] == 1
+                  and rule["acceptedRiskClasses"] and set(rule["acceptedRiskClasses"]) <= {"direct", "proxy"}
+                  and len(rule["routeFingerprint"]) == 64
+                  and all(c in "0123456789abcdef" for c in rule["routeFingerprint"])
                   for rule in data["identities"].values()), "Unexpected local preference, token or grant")
     return dict(sandboxPrompt=mode, revision=data["revision"], reviewed=len(data["identities"]))
 

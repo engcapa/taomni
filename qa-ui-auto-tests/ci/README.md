@@ -804,3 +804,31 @@ python -m unittest test_ci_selection test_ci_report test_ci_execute test_ci_desk
 python -m qa_ui_auto.audit --gate
 python -m qa_ui_auto.ci plan --scope selected --case-ids TC-012,TC-027
 ```
+
+## Tao Browser comparisons
+
+Use the manually dispatched [Native QA Smoke](../../.github/workflows/qa-native.yml) workflow on the comparison branch. Choose one `browser_compat_group` and a `browser_compat_target` of `all`, `windows-2025`, `macos-15` or `macos-15-intel`. The [comparison workflow](../../.github/workflows/qa-tao-browser-compat.yml) records its actual runner and architecture. The ordinary Platforms selector still covers Browser cases, crash regressions and UI contracts.
+
+```sh
+gh workflow run qa-native.yml --ref feat/browser-v3 \
+  -f browser_compat_group=controlled -f browser_compat_target=all
+```
+
+| Group | Selection and scope |
+| --- | --- |
+| controlled | DRAFT-002, COMPAT-002–004 and 008–011. Private origins, protocol peers, installed QA package with controlled fault probes, no external websites |
+| migration | COMPAT-001. Package pair and backup restore. Windows adds the independent 09d56900f input |
+| media | COMPAT-005. Dedicated media test source. Hardware and OS consent need separate evidence |
+| diagnostic | COMPAT-006–007. Requires explicit approval for each campaign and Core confirmation on each unsandboxed launch. Private origins only |
+| public | PUBLIC-001–003 and COMPAT-012. Requires separate approval for the public matrix. Sandboxed release configuration only |
+| rollback | COMPAT-013. Two verified release configuration packages and rollback negative controls |
+| dock | COMPAT-009. Independent right-docked Views prototype build |
+| restricted | WIN-004–007. Existing fixed relay, recovery, IME and TLS controls on Windows only |
+
+[Campaign inputs](../native/browser-v2/compat/campaign.py) bind the package to the source revision, platform, CEF inventory, module version and temporary public key. Keep the default `none` for unrelated runs. A preflight, a skipped case and a restricted transport result each leave the positive compatibility requirement open. Record every missing capability with the corresponding [qualification row](../../docs-feature/tao-browser-v2/chrome-compat-qualification.md).
+
+On an explicitly authorized isolated Linux desktop, use [local_regression.py](../native/browser-v2/compat/local_regression.py) for the related Core cases. Use a private POSIX checkout for upgrade cases. Each historical writer requires a clean independent QA Release at its pinned revision. The signed CEF prototypes need the [existing independent proof inputs](../native/browser-v2/linux/README-noble.md).
+
+For a Linux comparison, run [campaign.py](../native/browser-v2/compat/campaign.py) with `--local`, a new private `--output`, an SDK `--cache` and a separate Cargo `--target`. The namespace build additionally checks `--namespace-kit` and the separate `--kit-sha256` produced by [linux_sdk.py](../native/browser-v2/compat/linux_sdk.py). Use a verified Chrome for Testing binary for `--reference`. Compare X11, XWayland and Wayland in separate runs on the same verified package. Only selected controlled groups support an alternate display. Record each session's window system, scale, input method and GPU. Never substitute an existing desktop, private browser profile or real credential. Confirm public and diagnostic groups individually.
+
+Inspect `selection.json`, every shard's `summary.json` and `runner_receipt.json`, plus `ci-summary.json` for hosted execution. Local results have a session record, case digests, Native identity and runner receipt and cannot stand in for hosted shards. Keep build and case failures for comparison with reruns. Do not publish transient keys, credential records, raw page content, private profiles or pairing data.

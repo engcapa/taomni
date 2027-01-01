@@ -123,7 +123,9 @@ def verify_report(output, ids, desktop, code):
             and receipt_binding[0]["sha256"] == "sha256:" + hashlib.sha256(raw).hexdigest(),
             "Native results are stale, unbound or incomplete")
     for row in report["cases"]:
-        case, = (ROOT / "qa-ui-auto-tests/cases").glob(row["id"] + "-*.testcase.yaml")
+        root = ROOT / "qa-ui-auto-tests/cases"
+        case, = (path for path in root.glob(row["id"] + "*.testcase.yaml")
+                 if yaml.safe_load(path.read_bytes()).get("id") == row["id"])
         require(row["case_sha256"] == input_digest(case), "Test case changed during execution")
     print("Verified local desktop, runner receipt, inputs and totals", report["totals"], flush=True)
     require(code == 0 and report["totals"]["passed"] == len(ids), "Some native cases did not pass")
@@ -182,6 +184,9 @@ def execute(group, ids, output, env, *, display="x11"):
     with tempfile.TemporaryDirectory(prefix="bv3-desktop-") as raw:
         home = Path(raw).resolve()
         session = isolated(env, home)
+        if group == "core":
+            from local_regression import environment
+            session.update(environment(ids, env))
         require(display == "x11" or display in ("xwayland", "wayland") and group in ("controlled", "media", "dock"),
                 "Unrecognized local display or comparison group")
         session["TAOMNI_QA_BROWSER_DISPLAY"] = display
@@ -195,10 +200,11 @@ def execute(group, ids, output, env, *, display="x11"):
 
 if __name__ == "__main__":
     from campaign import GROUPS
+    from local_regression import REGISTERED
     args = sys.argv[1:]
     require(len(args) >= 3 and args[0] == "--desktop" and os.getuid() != 0
             and not os.getenv("GITHUB_ACTIONS") and platform.system() == "Linux"
-            and any(set(args[2:]) <= set(group) for group in GROUPS.values())
+            and any(set(args[2:]) <= set(group) for group in (*GROUPS.values(), REGISTERED))
             and bool(os.getenv("TAOMNI_QA_BROWSER_PUBLIC")) != bool(os.getenv("TAOMNI_QA_BROWSER_LAB")),
             "Use campaign.py to prepare a private desktop")
     signal.signal(signal.SIGTERM, lambda *_: sys.exit(143))

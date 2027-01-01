@@ -2,7 +2,7 @@
 
 > 设计增补稿 · 2027-01-01 · 初始基线 `b97793c08`，三端与用例复核基线 `d1eb62ebb`，网页工具复核基线 `1d339ce7c`，用例复核基线 `09d56900f` · Windows x64、macOS arm64/x64、Linux x64
 >
-> 交付范围为产品行为、实现契约与验收计划。本文尚未改变运行中的浏览器、用户偏好或发行资格。正常浏览一律启动 Chromium 沙箱。无沙箱诊断单独核算，不能计入正常浏览的沙箱验收。
+> 用户已确认 DEC-C07、08。分支实现、受限平台和验证入口见[开发与资格矩阵](tao-browser-v2/chrome-compat-qualification.md)。本稿保留设计时的基线、验收要求和历史结果。各组以对应提交的真实回执单独判定。正常浏览始终启用 Chromium 沙箱。
 
 **Windows、Linux、macOS 都必须实施本设计。** 所有桌面端共用产品行为、默认值、确认流程、失败处理与验收标准。平台差异只由适配层处理。每端都要交付真实安装与启动链路、网络及设备适配、窗口和进程回收，以及本端 Browser 与 Native 证据。单端完成不可推定另两端完成。
 
@@ -30,8 +30,8 @@
 | DEC-C04 偏好范围 | 用户已定。采用[设置示意图 V1](tao-browser-chrome-compat/settings-v1.drawio.png) 的分开入口。网络出口按身份设置，沙箱诊断偏好由本机所有浏览器身份共用。每次启动的授权仍然独立。 | AC-C01、05，TASK-C01、04，V-C01、06 |
 | DEC-C05 技术边界 | 设计选择。使用 CEF 自带的传输能力和独立引擎进程，撤出基于页面全局属性的封锁。用对照实测处理 CEF 与 Chrome 的差异。 | AC-C01～06，TASK-C02～05，V-C02～08 |
 | DEC-C06 三端一致性 | 用户已定。Windows、Linux、macOS 都要实施本设计，包括新增的两项网页工具。两种 macOS 架构与三种 Linux 显示路径分列。 | AC-C01～10，TASK-C01～07，V-C01～14 |
-| DEC-C07 网页开发者工具 | 用户要求接入 CEF 原生 DevTools 和快捷键。每个目标页面保持独立关联。[布局 V1](#page-tools) 已提交选择。建议以 A 独立窗口交付。因 CEF 8127 不支持此工具窗口的离屏绘制，B 右侧停靠需另行验证。布局偏好待用户选择。 | AC-C08，TASK-C06，V-C10、12 |
-| DEC-C08 查看网页源代码 | 用户要求接入 View Source 和快捷键。设计采用工作台只读标签。CEF 的 `ViewSource()` 会写临时文件并唤起外部程序，工作台不直接调用它。[图稿 V1](#page-tools) 推荐同时显示原始响应和文档快照两种来源。仅按需使用 `GetSource()` 可节约内存，但无法保证显示服务端 HTML。两种取舍待用户选择。 | AC-C09，TASK-C07，V-C11、12 |
+| DEC-C07 网页开发者工具 | 用户已选 [B 右侧停靠原型](#page-tools)，保留独立 CEF 窗口。先验证单个 Chrome 风格工具视图与 Alloy 目标视图在同一原生窗口的布局、缩放、输入法和回收。原型独立构建，不能替代工作台验收。 | AC-C08，TASK-C06，V-C10、12 |
+| DEC-C08 查看网页源代码 | 用户已选[双视图](#page-tools)。默认显示允许保留的原始 HTML 响应，按需获取当前文档快照。原始响应不可用时标明原因。无痕、诊断和 no-store 不主动留存。禁止调用落临时文件的 CEF ViewSource()。 | AC-C09，TASK-C07，V-C11、12 |
 
 ### 1.2 对旧设计的修改
 
@@ -111,9 +111,9 @@
 
 ![工作台网页工具布局比较 V1](tao-browser-chrome-compat/page-tools-v1.drawio.png)
 
-[查看大图](tao-browser-chrome-compat/page-tools-v1.drawio.png) · [可编辑图稿](tao-browser-chrome-compat/page-tools-v1.drawio) · 1220 × 842 设计画布。图中采用 Windows / Linux 键位。A 为本版建议方案，B 为可选方向。原生面板的实际界面随捆绑的 Chromium 版本和语言变化。
+[查看大图](tao-browser-chrome-compat/page-tools-v1.drawio.png) · [可编辑图稿](tao-browser-chrome-compat/page-tools-v1.drawio) · 1220 × 842 设计画布。图中采用 Windows / Linux 键位。A 为保留的独立窗口，B 为优先验证的右侧停靠原型。原生面板的实际界面随捆绑的 Chromium 版本和语言变化。
 
-**图稿的适用范围。** 以下设计可独立实施原生窗口和按需快照。若选择 B，先在三端分别证明可托管的窗口、缩放、输入法和关闭回收。不能通过开放调试端口、引入外部前端或重设其他进程的窗口父级实现停靠。双视图建议默认展示原始响应，允许用户切到当前文档快照。仅快照方案隐藏来源切换器，取消加载时复制响应的步骤。两个选择尚未确认为产品默认值。
+**图稿的适用范围。** B 原型须在三端分别证明可托管的窗口、缩放、输入法和关闭回收。禁止通过开放调试端口、引入外部前端或重设其他进程的窗口父级实现停靠。源码提供原始响应和当前快照切换。两项选择以 DEC-C07、08 为准。
 
 在 [NavigationBar](../src-tauri/plugins/tao-browser/renderer/NavigationBar.tsx) 的 `bv2-more` 中，紧随「页内查找」增加「开发者工具」和「查看网页源代码」。网页上下文菜单增加「查看网页源代码」和「检查元素」。支持鼠标右键、macOS 辅助点按或 Control+单击、以及可用的 Menu 键或 Shift+F10。保留现有编辑行为。键盘打开菜单时若无可信命中点，只提供打开开发者工具，不猜测元素位置。
 
@@ -288,7 +288,7 @@
 | [受控 QA 工作台](../src-tauri/src/plugin/verify/workbench.rs#L85)与[公网用例](tao-browser-v2/public-workbench.md) | Windows 使用安装快照和编译期固定的 QA 包。原有公网首页及受限 WebTransport 拒绝证据属于旧策略。Linux、macOS 的公网预检未运行已安装 CEF。 | 保留受限组，新增兼容组并独立取证。三端各自校验版本、实际引擎、浏览器策略及网络服务回执。 |
 | [发行宿主](../src-tauri/src/plugin/verify/cef_windows_qa/public_release.rs#L109)与[升级回退](../src-tauri/src/plugin/verify/cef_windows_qa/public_release/lifecycle.rs#L58) | [w227、w228](tao-browser-v2/windows-release-candidate.md#L42) 使用临时签名和发行配置，经 Core 页面通道完成强退后重开。历史离线演练验证两版切换。两者均未走完整桌面操作。 | V-C13 从桌面工作台发起，V-C14 从插件管理入口发起。正式目录签名、最终归档以及真实发布后升级证据仍单列。 |
 
-以下 AC 对新增设计均待实施、待执行。对照时记录站点、网络、主版本、企业策略、设备权限和浏览器资料状态。
+以下 AC 定义验收要求。分端结果以实际构建、执行回执和差距清单为准。对照时记录站点、网络、主版本、企业策略、设备权限和浏览器资料状态。
 
 | 验收 ID | 前置、操作与预期 | 覆盖与证据 |
 |---|---|---|
