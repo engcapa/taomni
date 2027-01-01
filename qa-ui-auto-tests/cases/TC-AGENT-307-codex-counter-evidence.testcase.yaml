@@ -1,7 +1,8 @@
 id: TC-AGENT-307
 title: Review unallocated and conflicting Codex counters after a failed source change
 description: Combine one valid increment, one missing prefix and one counter reset. Inspect evidence and known costs, retry on
-  source mismatch and change the range using the keyboard. Check the stored counter boundaries separately.
+  source mismatch and change the range using the keyboard. Reject a shifted token despite matching totals, then review
+  unassigned usage alongside historical disputes. Check the stored counter boundaries separately.
 modes:
 - browser
 covers:
@@ -166,6 +167,71 @@ steps:
 - assert_text:
     selector: '[data-testid="usage-cache-lifetimes"]'
     contains: Unknown duration 300
+- assert_no_runtime_errors: null
+- open: ${cfg.app.base_url}/?fleetFixture=usage-calendar&attribution=1&codexUsage=disputed
+- vault_first_run: qa-agent-307
+- wait_for: '[data-testid="welcome-panel"]'
+- click: '[data-testid="home-open-agents"]'
+- wait_for: '[data-testid="fleet-tab-usage"]'
+- click: '[data-testid="fleet-tab-usage"]'
+- wait_for: '[data-testid="usage-dispatch-attribution"]'
+- select_option:
+    selector: '[data-testid="usage-source-filter"]'
+    value: codex_jsonl
+- assert_text:
+    selector: '[data-testid="usage-calendar-error"]'
+    contains: could not be verified
+- assert_not_visible: '[data-testid="usage-dispatch-attribution"]'
+- assert_not_visible: '[data-testid="usage-dispatch-warning"]'
+- assert_not_visible: '[data-testid="usage-counter-gaps"]'
+- assert_text:
+    selector: '[data-testid="usage-total-usd"]'
+    contains: —
+- press:
+    selector: '[data-testid="usage-calendar-retry"]'
+    key: Enter
+- wait_for: '[data-testid="usage-dispatch-attribution"]'
+- assert_text:
+    selector: '[data-testid="usage-dispatch-attribution"]'
+    contains: Unassigned records · 1 · 110 tokens
+- assert_text:
+    selector: '[data-testid="usage-dispatch-attribution"]'
+    contains: Records with conflicting links · 2 · 0 tokens
+- assert_text:
+    selector: '[data-testid="usage-counter-gaps"]'
+    contains: Unallocated baselines 1 · Counter conflicts 1
+- assert_text:
+    selector: '[data-testid="usage-dispatch-warning"]'
+    contains: Only usage with a matching dispatch can settle a task
+- assert_text:
+    selector: '[data-testid="usage-dispatch-warning"]'
+    contains: hold the affected budget for review
+- assert_text:
+    selector: '[data-testid="usage-week"]'
+    contains: '110'
+- assert_text:
+    selector: '[data-testid="usage-total-usd"]'
+    contains: —
+- click: '[data-testid="fleet-settings-btn"]'
+- wait_for: '[data-testid="fleet-settings-modal"]'
+- assert_not_visible: '[data-testid="usage-dispatch-attribution"]'
+- assert_not_visible: '[data-testid="usage-dispatch-warning"]'
+- press: Escape
+- assert_not_visible: '[data-testid="fleet-settings-modal"]'
+- assert_text:
+    selector: '[data-testid="usage-dispatch-warning"]'
+    contains: Check the original account turn for unassigned usage
+- assert_text:
+    selector: '[data-testid="usage-dispatch-attribution"]'
+    contains: Records with conflicting links · 2 · 0 tokens
+- select_option:
+    selector: '[data-testid="usage-source-filter"]'
+    value: realtime_provisional
+- assert_text:
+    selector: '[data-testid="usage-dispatch-attribution"]'
+    contains: Records linked to dispatches · 1 · 47,900 tokens
+- assert_not_visible: '[data-testid="usage-dispatch-warning"]'
+- assert_not_visible: '[data-testid="usage-counter-gaps"]'
 - assert_no_runtime_errors: null
 verification:
   review: reviewed
@@ -407,6 +473,70 @@ verification:
     - 61
     - 62
     - 63
+  - id: R5
+    requirement: Reject an impossible one-token shift when record counts, source and total tokens still match.
+    ui_standard: [UI-SEL-01, UI-PAT-06, UI-PAT-15, UI-I18N-01]
+    actions: [64, 65, 67, 69, 71]
+    checkpoints:
+    - step: 66
+      expectation: The isolated profile is ready for a new source review.
+    - step: 68
+      expectation: The main window offers the Usage tab.
+    - step: 70
+      expectation: The initial all-source report has dispatch evidence.
+    - step: 72
+      expectation: Two groups cannot both contain tokens when two of the three records are excluded.
+    - step: 73
+      expectation: Hide the entire unverified breakdown.
+    - step: 74
+      expectation: Clear the previous settlement guidance.
+    - step: 75
+      expectation: Withhold the counter explanation until the report is valid.
+    - step: 76
+      expectation: The previous source's estimated price disappears.
+    results: [66, 68, 70, 72, 73, 74, 75, 76]
+  - id: R6
+    requirement: Retry the Codex review, keep both warnings and clear private guidance when leaving the review.
+    ui_standard: [UI-KEY-01, UI-KEY-06, UI-BTN-01, UI-A11Y-03, UI-I18N-01, UI-I18N-04, UI-PAT-06, UI-PAT-09, UI-SEL-01]
+    actions: [77, 86, 90, 94]
+    checkpoints:
+    - step: 78
+      expectation: Keyboard retry restores the dispatch summary for the selected source.
+    - step: 79
+      expectation: The single unassigned observation owns all 110 tokens.
+    - step: 80
+      expectation: Both historical disputes retain their links with zero tokens.
+    - step: 81
+      expectation: The baseline and reset still appear as separate counter evidence.
+    - step: 82
+      expectation: The outstanding observation still needs a dispatch match.
+    - step: 83
+      expectation: The dispute warning remains alongside the matching guidance.
+    - step: 84
+      expectation: The aggregate counts each token once.
+    - step: 85
+      expectation: No estimate is inferred from an unpriced response.
+    - step: 87
+      expectation: The main window shows Settings.
+    - step: 88
+      expectation: The dispatch breakdown disappears while Settings is active.
+    - step: 89
+      expectation: No private guidance remains visible.
+    - step: 91
+      expectation: Escape closes Settings.
+    - step: 92
+      expectation: The Codex review again points to the original account turn.
+    - step: 93
+      expectation: The renewed report still carries both disputed links.
+    - step: 95
+      expectation: The new source returns one linked record.
+    - step: 96
+      expectation: No Codex attribution warning remains on this source.
+    - step: 97
+      expectation: No prior baseline or conflicting counter is shown.
+    - step: 98
+      expectation: The full review completes without runtime errors.
+    results: [78, 79, 80, 81, 82, 83, 84, 85, 87, 88, 89, 91, 92, 93, 95, 96, 97, 98]
   visual:
   - check: Check the number cards, model, unknown duration and included reasoning in both languages and themes, at both font endpoints.
       Verify keyboard focus after retry.
@@ -431,7 +561,9 @@ ui_standard:
 - UI-BTN-09
 - UI-I18N-01
 - UI-I18N-04
+- UI-KEY-01
 - UI-KEY-06
 - UI-PAT-06
+- UI-PAT-09
 - UI-PAT-15
 - UI-SEL-01

@@ -87,6 +87,34 @@ function matchesDispatchTotals(value: DispatchAttribution | undefined, query: Qu
     && value.linkedTokens + value.unassignedTokens + value.disputedTokens === tokens;
 }
 
+// Old counter rows can retain a disputed link. The report does not split
+// baselines and conflicts by link status, so bound the ordinary unassigned
+// records instead of assigning every excluded row to one group.
+export function pendingUsage(report: UsageSummaryReport) {
+  const attribution = report.dispatchAttribution;
+  if (!attribution) return "none";
+  const { unassignedRecords, unassignedTokens, disputedRecords, disputedTokens } = attribution;
+  const excluded = (report.codexBaselines ?? 0) + (report.codexConflicts ?? 0);
+  const increments = report.codexSnapshots ?? 0;
+  if (!excluded && !increments) return unassignedRecords ? "ordinary" : "none";
+
+  // Every anonymous increment is positive and unassigned. If no ordinary
+  // Codex row remains, all Codex tokens must belong to these increments.
+  const codex = report.bySource.find((row) => row.source === "codex_jsonl");
+  const incrementLimit = increments ? codex?.totalTokens ?? 0 : 0;
+  const incrementMinimum = codex?.records === excluded + increments ? incrementLimit : increments;
+  if (unassignedTokens < incrementMinimum) return "invalid";
+
+  // A group with tokens beyond the increments needs an ordinary row.
+  // Excluded rows use one record each but cannot account for any token.
+  const remaining = unassignedRecords - increments;
+  const minimum = Math.max(remaining - excluded, Number(unassignedTokens > incrementLimit));
+  const maximum = Math.min(remaining, remaining + disputedRecords - excluded - Number(disputedTokens > 0));
+  if (minimum > maximum) return "invalid";
+  if (!maximum) return "none";
+  return minimum ? "mixed" : "uncertain";
+}
+
 function matchesCacheWrites(report: UsageSummaryReport, records: number) {
   const { totalCacheWrite: total, totalCacheWriteOneHour: hour,
     totalCacheWriteUnclassified: unknown, cacheWriteConflictRecords: conflicts,
@@ -139,13 +167,11 @@ function verify(report: UsageSummaryReport, query: Query) {
     if (!count(base) || !count(conflicts) || conflicts > report.ambiguousCount) return false;
     const excluded = base + conflicts;
     const unpriced = excluded + (snapshots ?? 0);
-    const attribution = report.dispatchAttribution;
     if (unpriced + (responseGaps ?? 0) > (codex?.records ?? 0)
       || (excluded === codex?.records && codex.totalTokens !== 0)
-      || ((snapshots ?? 0) > 0 && !codex?.totalTokens)
+      || (snapshots ?? 0) > (codex?.totalTokens ?? 0)
       || unpriced + (report.reportedRecords ?? 0) > records
-      || (attribution && ((snapshots ?? 0) > attribution.unassignedRecords
-        || unpriced > attribution.unassignedRecords + attribution.disputedRecords))) return false;
+      || unpriced + (report.fallbackRecords ?? 0) > records) return false;
   }
   const missing = (serviceGaps ?? 0) + (responseGaps ?? 0) + (report.cacheWritePriceGapRecords ?? 0)
     + (base ?? 0) + (conflicts ?? 0) + (snapshots ?? 0);
@@ -153,6 +179,7 @@ function verify(report: UsageSummaryReport, query: Query) {
     report.ambiguousCount, report.advisorRecordCount, report.pricingGapCount];
   if (!count(records) || !count(report.totalTokens) || sourceTokens !== report.totalTokens
     || !matchesDispatchTotals(report.dispatchAttribution, query, records, sourceTokens)
+    || pendingUsage(report) === "invalid"
     || !counters.every((n) => count(n) && n <= records)
     || !matchesCacheWrites(report, records)
     || missing > report.pricingGapCount || missing + (report.estimatedRecords ?? 0) > records

@@ -1,7 +1,7 @@
 import { FleetMessagesCoverage } from "./FleetMessagesCoverage";
 import { FleetCostReport } from "./FleetCostReport";
 import { FleetUsageRange } from "./FleetUsageRange";
-import { ledgerWeek } from "../../lib/orchestration/usageCalendar";
+import { ledgerWeek, pendingUsage } from "../../lib/orchestration/usageCalendar";
 import { useEffect } from "react";
 import { mayReviewAttribution, showingUsage } from "../../stores/usageLedgerContext";
 import { mayRefreshPricing } from "../../stores/usagePricingActions";
@@ -91,11 +91,14 @@ export function FleetUsageView({ tasks }: FleetUsageViewProps) {
     return `${scaled / 10_000n}.${String(scaled % 10_000n).padStart(4, "0")}`;
   };
   const excludedCounters = (usageSummary?.codexBaselines ?? 0) + (usageSummary?.codexConflicts ?? 0);
-  const unavailableForSettlement = excludedCounters + (usageSummary?.codexSnapshots ?? 0);
   const hasRecords = !!usageSummary?.byModel.some((m) => m.records > 0);
   const attribution = reviewEpoch !== null && attributionEpoch === reviewEpoch && connected && !failed && !usageLoading
     && usageSummary?.calendar && usageSummary.dispatchAttribution?.generation === generation
     ? usageSummary.dispatchAttribution : undefined;
+  const pending = attribution && usageSummary && pendingUsage(usageSummary);
+  const pendingNote = pending === "ordinary" ? t("orchestration.usagePendingExplanation")
+    : pending === "mixed" ? t("orchestration.usagePendingMixed")
+    : pending === "uncertain" ? t("orchestration.usagePendingUncertain") : null;
   const knownEstimate = usageSummary && (usageSummary.estimatedRecords ?? Number(hasRecords)) > 0;
   const reported = usageSummary && (usageSummary.reportedRecords ?? Number(usageSummary.knownReportedNanoUsd !== "0")) > 0;
   const rows = useLedger && usageSummary
@@ -277,9 +280,9 @@ export function FleetUsageView({ tasks }: FleetUsageViewProps) {
             tokens: attribution.unassignedTokens.toLocaleString() })}</p>
           <p>{t("orchestration.usageDisputed", { count: attribution.disputedRecords,
             tokens: attribution.disputedTokens.toLocaleString() })}</p>
-          {(attribution.unassignedRecords > unavailableForSettlement || attribution.disputedRecords > 0) && (
+          {(pendingNote || attribution.disputedRecords > 0) && (
             <div data-testid="usage-dispatch-warning" className="text-[var(--taomni-warning-text)]">
-              {attribution.unassignedRecords > unavailableForSettlement && <p>{t("orchestration.usagePendingExplanation")}</p>}
+              {pendingNote && <p>{pendingNote}</p>}
               {attribution.disputedRecords > 0 && <p>{t("orchestration.usageDisputeExplanation")}</p>}
             </div>
           )}

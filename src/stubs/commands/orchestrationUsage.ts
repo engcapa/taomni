@@ -144,8 +144,8 @@ export function documentHistoryFixture(args: Record<string, unknown>, generation
 
 const malformedCalendarSeen = new WeakSet<object>();
 
-// Calendar-only projection for renderer QA. A stale response changes the
-// selected source so the user must explicitly request a new summary.
+// The first Codex response normally changes the selected source. The disputed
+// case keeps the source and all totals intact, moving one token between groups.
 export function calendarFixture(params: Record<string, unknown>, state: { calendarRead?: boolean }): UsageSummaryReport {
   const requested = typeof params.source === "string" ? params.source : null;
   const days = typeof params.calendarDays === "number" ? params.calendarDays : null;
@@ -171,6 +171,7 @@ export function calendarFixture(params: Record<string, unknown>, state: { calend
     && new URLSearchParams(window.location.search).get("attribution") === "bad";
   if (invalid) malformedCalendarSeen.add(state);
   const codex = new URLSearchParams(location.search).get("codexUsage");
+  const disputed = codex === "disputed" && attribution;
   return {
     ...(source === "claude_jsonl" ? { messagesCoverage: {
       standardTier: 0, priorityTier: 1, batchTier: 0, tierConflicts: mixed ? 1 : 0,
@@ -183,7 +184,7 @@ export function calendarFixture(params: Record<string, unknown>, state: { calend
       unassignedRecords: Number(mixed), unassignedTokens: mixed ? 12_000 : 0,
       disputedRecords: Number(mixed), disputedTokens: invalid ? 8_601 : mixed ? 8_600 : 0,
     } } : {}),
-    calendar: { days, zone: String(params.timezoneName), source: stale ? "claude_jsonl" : requested,
+    calendar: { days, zone: String(params.timezoneName), source: stale && !disputed ? "claude_jsonl" : requested,
       startDate: days ? iso(first) : null, endDate: iso(now), fromMs: days ? first.getTime() : null, toMs: now.getTime() },
     timezoneOffsetMinutes: -now.getTimezoneOffset(),
     pricingVersion: "calendar-example",
@@ -210,15 +211,17 @@ export function calendarFixture(params: Record<string, unknown>, state: { calend
       estimatedNanoUsd: nano, estimatedDisplayUsd: usd, pricingGaps: priced ? 0 : 1,
     }],
     bySource: empty ? [] : [{ source, records, totalTokens: 47900 }],
-    ...(requested === "codex_jsonl" && (codex === "response" || codex === "counters" || codex === "anonymous")
-      ? codexResponseFixture(iso(now), attribution ? String(params.generation) : null, codex) : {}),
+    ...(requested === "codex_jsonl" && (codex === "response" || codex === "counters" || codex === "anonymous" || codex === "disputed")
+      ? codexResponseFixture(iso(now), attribution ? String(params.generation) : null, codex, stale) : {}),
   };
 }
 
 // One confirmed response. Cache reads and writes consume input, and the
 // reasoning count already belongs to the ten output tokens.
-function codexResponseFixture(date: string, generation: string | null, mode: string): Partial<UsageSummaryReport> {
-  const gaps = mode === "counters";
+function codexResponseFixture(date: string, generation: string | null, mode: string, firstRead: boolean): Partial<UsageSummaryReport> {
+  const disputedRecords = mode === "disputed" ? 2 : 0;
+  const disputedTokens = Number(mode === "disputed" && firstRead);
+  const gaps = mode === "counters" || mode === "disputed";
   const records = gaps ? 3 : 1;
   return {
     ...(mode === "anonymous" ? { codexBaselines: 0, codexConflicts: 0, codexSnapshots: 1 } : {}),
@@ -235,8 +238,9 @@ function codexResponseFixture(date: string, generation: string | null, mode: str
     }],
     bySource: [{ source: "codex_jsonl", records, totalTokens: 110 }],
     ...(generation ? { dispatchAttribution: {
-      generation, linkedRecords: 0, linkedTokens: 0, unassignedRecords: records, unassignedTokens: 110,
-      disputedRecords: 0, disputedTokens: 0,
+      generation, linkedRecords: 0, linkedTokens: 0,
+      unassignedRecords: records - disputedRecords, unassignedTokens: 110 - disputedTokens,
+      disputedRecords, disputedTokens,
     } } : {}),
   };
 }

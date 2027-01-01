@@ -98,6 +98,64 @@ it("rejects a one-token mismatch, reloads the exact filter and removes stale war
   expect(screen.queryByTestId(evidence)).toBeNull();
 });
 
+it("rejects a balanced token shift, restores the real pending usage and drops the review on lock", async () => {
+  window.history.replaceState({}, "", "/?fleetFixture=usage-calendar&attribution=1&codexUsage=disputed");
+  await open();
+  select("codex_jsonl");
+  await screen.findByTestId("usage-calendar-error");
+  const first = sent().at(-1).params;
+  expect(first).toMatchObject({ source: "codex_jsonl", dispatchAttribution: true });
+  expect(fleet.getState().usageSummary).toBeNull();
+  expect(screen.queryByTestId(evidence)).toBeNull();
+  expect(screen.queryByTestId(warning)).toBeNull();
+  expect(screen.queryByTestId("usage-counter-gaps")).toBeNull();
+  fireEvent.click(get("usage-calendar-retry"));
+  const block = await screen.findByTestId(evidence);
+  expect(sent().at(-1).params).toEqual(first);
+  expect(block).toHaveTextContent("Unassigned records · 1 · 110 tokens");
+  expect(block).toHaveTextContent("Records with conflicting links · 2 · 0 tokens");
+  expect(get("usage-counter-gaps")).toHaveTextContent("Unallocated baselines 1 · Counter conflicts 1");
+  expect(get("usage-week")).toHaveTextContent("110");
+  expect(get("usage-total-usd")).toHaveTextContent("—");
+  expect(get(warning)).toHaveTextContent("Only usage with a matching dispatch can settle a task");
+  expect(get(warning)).toHaveTextContent("hold the affected budget for review");
+  expect(get(warning)).not.toHaveTextContent("Unassigned records count toward usage");
+  act(() => setLocale("zh-CN"));
+  expect(get(warning)).toHaveTextContent("只有匹配到派发的用量才能参与任务结算");
+  act(() => vault.setState({ state: "locked", requiresUnlock: true, securityEpoch: 13 }));
+  expect(screen.queryByTestId(warning)).toBeNull();
+  expect(screen.queryByTestId(evidence)).toBeNull();
+  await screen.findByTestId("usage-counter-gaps");
+  expect(sent().at(-1).params).toEqual({ ...query, source: "codex_jsonl" });
+  expect(fleet.getState().usageSummary?.dispatchAttribution).toBeUndefined();
+  expect(screen.queryByTestId(warning)).toBeNull();
+});
+
+it("preserves uncertainty when zero-token records could be in either unresolved group", async () => {
+  window.history.replaceState({}, "", "/?fleetFixture=usage-calendar&attribution=1&codexUsage=counters");
+  await open();
+  invoke.mockImplementationOnce(async (_, { request }) => {
+    const result = calendarFixture(request.params, { calendarRead: true });
+    // One linked response, one ordinary zero-token row, and two excluded
+    // counters. The summary cannot identify the ordinary row's group.
+    result.byModel[0].records = result.bySource[0].records = 4;
+    result.byModel[0].pricingGaps = result.pricingGapCount = 4;
+    result.dispatchAttribution = { generation: request.params.generation, linkedRecords: 1, linkedTokens: 110,
+      unassignedRecords: 1, unassignedTokens: 0, disputedRecords: 2, disputedTokens: 0 };
+    return { ok: true, requestId: request.requestId, result };
+  });
+  select("codex_jsonl");
+  await screen.findByTestId("usage-counter-gaps");
+  expect(get(warning)).toHaveTextContent("cannot show whether any unassigned records need a dispatch");
+  expect(get(warning)).toHaveTextContent("hold the affected budget for review");
+  expect(get(warning)).not.toHaveTextContent("count toward usage");
+  act(() => setLocale("zh-CN"));
+  expect(get(warning)).toHaveTextContent("仅凭汇总无法判断");
+  select("realtime_provisional");
+  await screen.findByTestId(evidence);
+  expect(screen.queryByTestId(warning)).toBeNull();
+});
+
 it("requires a matching generation, six safe counters and exact token and record totals", () => {
   const report = calendarFixture(privateQuery, {});
   expect(verifiedUsage(report, privateQuery)).toBe(true);
