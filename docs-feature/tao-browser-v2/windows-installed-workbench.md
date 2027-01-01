@@ -44,6 +44,29 @@ Chromium 158 在[安全上下文的 Worker](https://github.com/chromium/chromium
 7. `TC-BV2-WIN-007` 另需独立的已授权本地 HTTPS 控制器。在 `qa-ui-auto-report/_local` 下创建空目录 `bv2-https-<32 位小写十六进制随机数>`，只把目录名放入 `TAOMNI_QA_CEF_HTTPS_CONTROL`。夹具只交出 `leaf.der` 公钥。控制器核对有效期、非 CA、仅数字签名、仅 ServerAuth、仅 localhost 及 127.0.0.1、无私钥且原先不受信任。仅限当前用户临时信任。控制器验证后写 `ready`，服务关闭后夹具写 `completed`，控制器立即移除并复核后写 `restored`。三份内容都是同一公钥证书的大写 SHA-256，无换行。异常或超时也必须恢复。不得向模块、桌面或用例授予管理信任库的权限。
 8. 可选的 `--watch <32 位随机十六进制串> <控制进程 PID>` 只接受本机会话管道中的 32 位小端报告编号，0 用于结束当前观察或退出。先核对正对照，再启动对应编号的桌面用例。仅接收该报告目录内的宿主和它启动的临时浏览器进程树，分开报告两者。观察器只能按独立授权运行。无进程、缺失提供程序、对照失败、事件丢失或没有真实内核连接和发送证据均不能通过。测试控制程序、桌面和浏览器保持普通用户权限。
 
+## 同一观察器下的三项本机复核
+
+从仓库根目录使用普通用户权限的 PowerShell 7。先独立核对本次编译的观察器摘要和来源。下面的 `$build` 对应 `qa-ui-auto-report/_local/bv2-etw<编号>/bv2-endpoint-observer.exe`，`$sha` 是预先核对的完整 SHA-256，`$session` 是本次未使用的正整数编号。下面默认普通权限，仅作缺失内核覆盖的反例。仅在操作者已批准并能手动处理 UAC 时，才在启动命令最后添加 `-ConfirmedKernelObservation`。绝不能提升控制程序、运行器或桌面的权限。
+
+```powershell
+$qa = "qa-ui-auto-tests/native/browser-v2/windows"
+$watch = "$qa/endpoint_watch.ps1"
+$log = "qa-ui-auto-report/_local/bv2-admin$session.log"
+python .agents/skills/qa-ui-auto/scripts/background_job.py start --name "bv2-admin$session" --log $log -- pwsh.exe -NoProfile -File $watch -Session $session -Build $build -Sha256 $sha
+```
+
+控制程序以只读方式持有已核对的文件，记录 `OBSERVER_SHA256` 并检查本机管道对端进程。只有观察器可请求 UAC。等待日志出现 `control 0`。依次运行 WIN-007、WIN-006、WIN-005，首项从全新目录开始，不做预热。每项使用一个新的报告编号 `$n`，报告目录为 `qa-ui-auto-report/w<n>`。
+
+1. 执行 `& $watch -Session $session -Signal "start $n"`，等到 `ready <编号>` 再按上节启动该项。信号不会运行桌面、修改证书或操作键鼠。
+2. 等待运行器退出，HTTPS 项还须复核临时信任已经恢复。在清理逻辑中执行 `& $watch -Session $session -Signal "end $n"`，等待对应的 `completed`。失败也应保留报告，不能覆盖或丢弃。
+3. 三项结束后执行 `& $watch -Session $session -Signal quit`。等到观察器和任务记录器都写入退出码，再逐项复核。观察器有 15 分钟的硬超时，控制程序限 14 分钟。超时、提前结束或管道异常应作废该轮。
+
+用 `python endpoint_selection.py <完整日志> <selection.json> <007运行目录> <006运行目录> <005运行目录> --observer <已核对的观察器.exe> --desktop <QA Release 核心.exe>` 单独判定本机选址。该命令直接读原始日志和运行目录，不接收事先生成的通过结论。要求一份完整日志覆盖三个不同用例，程序、安装与回退证明均相同。核对工作台的实际系统输入、精确中文提交、清空与输入布局恢复，HTTPS 的两种 Worker 和临时信任恢复，以及三项中的逐连接归属。
+
+只有引擎的已核验网络服务可以出现本机选址。原始事件的进程数量必须与令牌核验数匹配，完整地址必须命中观察器的固定判定，每次选址都须有无发送关闭记录。必须有完整内核正对照、宿主及引擎主动 TCP 连接和发送证据。事件丢失、其他非回环端点、DNS、UDP 发送、所有者冲突、待关闭套接字或其他严格失败均阻止通过。没有实际选址的会话不能证明已覆盖此路径。
+
+`localSelectionVerified` 只表示这批受控回环用例的选址证据齐全。命令退出 0 表示该项成立，5 表示未通过。各项 `strict`、`processStatus`、`gaps` 和原始观察器退出码保持原值。该结果不改变运行时联网、沙箱或发行门槛。
+
 ## 发布判断
 
 Windows 事件中的 IPv6 UDP `connect` 与 UDP 实际发送分开统计。[Chromium 的主机解析器](https://github.com/chromium/chromium/blob/158.0.8127.108/net/dns/host_resolver_manager.cc#L1490)在选择本地源地址时会创建数据报套接字并查询本地地址。即便匹配该探测地址，也要保留非回环记录和严格失败结果。观察器不记录包内容、查询名或其他进程的地址。内核网络事件不可用时必须报告覆盖缺口。
@@ -224,3 +247,17 @@ Windows 11 专业版 x64 build 26300，CEF 158.0.7。产品和运行器为 `000e
 | 正式配置核心 | `bdd13d535fd9e1e9f4819f90642d780c679325bd210433c2f8c696f6f85bf03d` |
 | 正式配置 MSI（仅检查） | `ca5b079839e7f65ca968826f7e48132a81bd67f14efecab6fe290631653c1f56` |
 | 正式配置 NSIS（仅检查） | `ff17fe680a8a8e5e535690247e7f1df069ba94fd620df75c3e2a2cf5cac26503` |
+
+## 2027-01-01 新版工作台输入与 IPv6 选址复核
+
+- w145 的 Windows 提权请求等待约 120 秒后返回取消，观察器没有启动。未使用该记录作为内核证据。
+- 普通权限 w150 的 WIN-006 共 78 步通过。6 个宿主连接、39 个引擎进程、6 个已核对网络服务和 7 次选址。w151 的 WIN-005 共 38 步通过。两个宿主、4 个宿主连接、13 个引擎进程、2 个已核对网络服务和 4 次选址。真实点击、精确 `x你好`、清空、输入布局恢复、关闭和重开通过。两次运行与 w139 的 7 个回归用例合计 9 项、584 步、166 份附件，尚缺新版 WIN-007。
+- 11 次选址均记录到无发送关闭，已启用提供程序未记录其他非回环端点、DNS、数据报或 UDP 所有者冲突。两次内核提供程序均返回错误 5，严格结果均为 5、5，两个单项的选址判定均为 `unresolved`。两份普通权限日志不能拼接成完整内核证据。w152 另验证空会话拒绝，错误观察器摘要在启动前被拒绝。
+- 本轮止于本机 QA 范围。正式模块、目录和更新签名留到正式发行阶段。
+
+| 对象 | SHA-256 |
+| --- | --- |
+| w150 观察日志 | `0fead54037464f187e500881931bdae3831ed6497383e221d66b06d66eb00e77` |
+| w150 运行器回执 | `e368012e8b0987881feced3519c182e655a72526aae11a81a479d2b75c24cdbf` |
+| w151 观察日志 | `3a42c916280d5cbeff60d319e44db4d8d6ecd13bae6a6b2c6551018c2cbd0e85` |
+| w151 运行器回执 | `ef5aface5263b7353091112e3853c293ed97754d8da7e873215cba9476c52b6c` |

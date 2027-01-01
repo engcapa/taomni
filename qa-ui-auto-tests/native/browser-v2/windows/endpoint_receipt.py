@@ -163,13 +163,20 @@ class WatchLog:
         return emitters
 
 
-def watch(text, number, *, diagnostic=False):
+def watch(text, number, *, diagnostic=False, observer_hash=None):
     """Validate *every* run before using one result from a shared observer."""
     lines = text.splitlines()
     require(lines.count("control 0") == 1, "Missing observer calibration")
     baseline = counters(lines[:lines.index("control 0")], diagnostic=diagnostic)
     log = WatchLog(text)
     kernel = baseline["kernelNetwork"]
+    binding = {}
+    if log.line and log.line.startswith("OBSERVER_SHA256 "):
+        recorded = log.take(r"OBSERVER_SHA256 ([A-Fa-f0-9]{64})")[1].lower()
+        binding["observer"] = recorded
+    if observer_hash is not None:
+        require(binding.get("observer") == observer_hash, "Unbound or changed observer executable")
+        binding["observerVerified"] = True
     log.providers(kernel)
     log.report(baseline)
     log.take("control 0")
@@ -197,6 +204,10 @@ def watch(text, number, *, diagnostic=False):
             # AFD can classify a route, and every such connect must be logged.
             require(row["ipv6RouteChecks"] <= events.count([23, 443, 1])
                     and len(events) <= row["outside"], "Inconsistent non-loopback events")
+            if ("routeServices" in row and not row["otherOutside"]
+                    and row["serviceChecks"] == row["ipv6RouteChecks"]):
+                owners = {pid for pid, *_ in outside if pid in pids}
+                require(len(owners) == row["routeServices"], "Inconsistent route service identities")
         log.take(f"completed {current} {statuses[0]} {statuses[1]}")
         runs[current] = pair
         code = max(code, *statuses)
@@ -204,7 +215,25 @@ def watch(text, number, *, diagnostic=False):
     log.take(f"WATCH_EXIT {code}")
     log.take(rf"EXITCODE={code} *")
     require(log.line is None, "Trailing observer output")
-    return runs[number], {"runs": list(runs), "exitCode": code, "kernelNetwork": kernel}
+    return runs[number], {"runs": list(runs), "exitCode": code, "kernelNetwork": kernel, **binding}
+
+
+def input_evidence(directory, files):
+    """Check the OS event receipt, the CEF pixels and the restored input layout."""
+    path = directory / "cef-windows-os-input.json"
+    require(path in files, "Missing OS input receipt")
+    data = json.loads(path.read_bytes())
+    require(data["passed"] is True and data["layoutRestored"] is True and data["latin"] is True
+            and data["keyPairs"] == 10 and data["os_pointer_inputs_accepted"] == 2,
+            "Incomplete keyboard or input layout evidence")
+    for stage, keys, pixel in (("committed", 7, [109, 228, 171, 255]), ("observed", 10, [21, 57, 83, 255])):
+        state = data[stage]
+        require(state["keys"] == keys and state["color"] == pixel and state["clicks"] == 1
+                and state["started"] == state["ends"] == state["committed"] == 1
+                and state["correct"] is True and state["updates"] > 0
+                and state["trustedUpdate"] is True and state["trustedInput"] is True,
+                "Incomplete CEF composition or clear evidence")
+    return {"exactCommit": True, "cleared": True, "layoutRestored": True}
 
 
 def https_evidence(directory, files):
@@ -312,6 +341,8 @@ def run_record(directory, plan, *, desktop=None):
     else:
         record["installation"] = None
     record["connections"] = connection_evidence(directory / name, files, name)
+    if name.endswith("005"):
+        record["osInput"] = input_evidence(directory / name, files)
     if name.endswith("007"):
         record["secureWorkers"] = https_evidence(directory / name, files)
     return record
@@ -373,6 +404,16 @@ def describe(record, module, engine, statuses):
             "gaps": reasons, "strict": not reasons}
 
 
+def inspect_run(run, data, selection, *, desktop=None, observer_hash=None, diagnostic=False):
+    number = re.fullmatch(r"w([1-9][0-9]{0,3})", run.parent.name)
+    require(number and run.name.startswith("run-"), "Expected a numbered isolated desktop run")
+    pair, control = watch(data.decode("utf-8-sig"), int(number[1]), diagnostic=diagnostic,
+                          observer_hash=observer_hash)
+    record = run_record(run, selection, desktop=desktop)
+    record.update(run=int(number[1]), watch=control, trace=sha256(data).hexdigest())
+    return describe(record, *pair)
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("run", type=Path)
@@ -380,19 +421,14 @@ def main():
     parser.add_argument("selection", type=Path)
     parser.add_argument("--desktop", type=Path,
                         help="QA Release executable to verify against both retained versions")
+    parser.add_argument("--observer", type=Path, help="Compare the operator's prelaunch digest with this file")
     parser.add_argument("--diagnostic", action="store_true",
                         help="Report unprivileged traces as incomplete (exit 5), never as passing")
     args = parser.parse_args()
-    run = args.run.resolve(strict=True)
-    number = re.fullmatch(r"w([1-9][0-9]{0,3})", run.parent.name)
-    require(number and run.name.startswith("run-"), "Expected a numbered isolated desktop run")
-    record = run_record(run, json.loads(args.selection.read_bytes()),
-                        desktop=args.desktop.resolve(strict=True) if args.desktop else None)
-    data = args.trace.read_bytes()
-    record["trace"] = sha256(data).hexdigest()
-    pair, record["watch"] = watch(data.decode("utf-8-sig"), int(number[1]),
-                                  diagnostic=args.diagnostic)
-    evidence = describe(record, *pair)
+    evidence = inspect_run(args.run.resolve(strict=True), args.trace.read_bytes(),
+                           json.loads(args.selection.read_bytes()), diagnostic=args.diagnostic,
+                           desktop=args.desktop.resolve(strict=True) if args.desktop else None,
+                           observer_hash=digest(args.observer) if args.observer else None)
     print(json.dumps(evidence, sort_keys=True, indent=2))
     return 0 if evidence["strict"] else 5
 
