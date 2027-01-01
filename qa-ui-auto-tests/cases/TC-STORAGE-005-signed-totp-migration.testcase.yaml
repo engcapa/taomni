@@ -1,0 +1,123 @@
+id: TC-STORAGE-005
+title: Approve the initial TOTP snapshot inside an installed signed MFA host
+description: >-
+  Install and verify a signed renderer, prepare a Vault with two existing synthetic accounts,
+  postpone and then complete pairing against a loopback Drive. Reopen the manager to
+  check both accounts and the advanced local HOTP counter.
+covers: [F-STORAGE-1, F-MFA-1, F-Modules-1, F-BACKUP-2]
+ui_standard: [UI-FRM-01, UI-BTN-03]
+tags: [storage, mfa, modules, native-boundary, p0]
+modes: [native]
+native_platforms: [Linux]
+fixtures: [reset_db, module_signed_mfa_archive, backup_cloud]
+timeout_sec: 360
+steps:
+- open: ${cfg.app.base_url}
+- wait_for: {selector: '[data-testid="welcome-panel"]', timeout_sec: 60}
+- click: '[data-testid="ribbon-settings"]'
+- fill: {selector: '[data-testid="settings-search-input"]', value: module store}
+- fill: {selector: '[data-testid="module-offline-archive"]', value: '${fixture.mfa_signed_archive}'}
+- fill: {selector: '[data-testid="module-offline-signature"]', value: '${fixture.mfa_signed_signature_text}'}
+- press: {selector: '[data-testid="module-offline-submit"]', key: Enter}
+- wait_for: {selector: '[data-testid="module-offline-install"][data-phase="completed"]', timeout_sec: 45}
+- assert_file_sha256: {path: '${fixture.mfa_signed_frontend}', equals: '${fixture.mfa_signed_frontend_sha256}'}
+- press: {selector: '[data-testid="module-action-enable-mfa"]:enabled', key: Enter}
+- wait_for: '[data-testid="module-action-disable-mfa"]'
+- click: '[data-testid="nav-mode-home"]'
+- click: '[data-testid="side-tab-tools"]'
+- click: '[data-testid="sidebar-tool-mfa"]'
+- wait_for: '[data-testid="plugin-tab-panel"][data-plugin-slug="mfa"][data-plugin-kind="manager"] [data-testid="mfa-tab"]'
+- wait_for: '[data-testid="vault-setup-dialog"]'
+- vault_first_run: qa-mfa-renderer-native
+- wait_for: {selector: '[data-testid="mfa-empty"]', timeout_sec: 30}
+- click: '[data-testid="mfa-add"]'
+- fill: {selector: '[data-testid="mfa-add-issuer"]', value: Signed Module HOTP}
+- fill: {selector: '[data-testid="mfa-add-secret"]', value: GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ}
+- click: '[data-testid="mfa-add-advanced"]'
+- select_option: {selector: '[data-testid="mfa-add-kind"]', value: hotp}
+- click: '[data-testid="mfa-add-submit"]'
+- assert_text_equals: {selector: '[data-testid="mfa-account-code"]', equals: 755 224, timeout_sec: 30}
+- click: '[data-testid="mfa-account-hotp-next"]'
+- assert_text_equals: {selector: '[data-testid="mfa-account-code"]', equals: 287 082}
+- click: '[data-testid="mfa-add"]'
+- fill: {selector: '[data-testid="mfa-add-issuer"]', value: Existing TOTP}
+- fill: {selector: '[data-testid="mfa-add-secret"]', value: JBSWY3DPEHPK3PXP}
+- click: '[data-testid="mfa-add-submit"]'
+- wait_for: '[data-testid="mfa-account-row"][data-issuer="Existing TOTP"]'
+- assert_count: {selector: '[data-testid="mfa-account-row"]', equal: 2}
+- assert_file_exists: '${fixture.mfa_module_database}'
+- click: '[data-testid="ribbon-settings"]'
+- fill: {selector: '[data-testid="settings-search-input"]', value: central storage}
+- wait_for: '[data-testid="storage-proxy"]:enabled'
+- select_option: {selector: '[data-testid="storage-proxy"]', value: none}
+- wait_for: '[data-testid="storage-proxy"][data-mode="none"]:enabled'
+- click: '[data-testid="storage-browse"]:enabled'
+- wait_for: {selector: '[data-testid="storage-panel"] [role="alert"]', timeout_sec: 45}
+- assert_text: {selector: '[data-testid="storage-panel"] [role="alert"]', contains: Cannot reach Feishu}
+- assert_file_contains: {path: '${fixture.backup_service_events}', contains: refresh_ok}
+- assert_file_contains: {path: '${fixture.backup_service_events}', contains: transient_list_failure}
+- click: '[data-testid="storage-browse"]:enabled'
+- select_option: {selector: '[data-testid="storage-dataset-kind"]', value: totp}
+- click: '[data-testid="storage-dataset-create"]:enabled'
+- wait_for: '[data-testid="storage-dataset-password"]'
+- assert_attribute: {selector: '[data-testid="storage-dataset-password"]', name: type, equals: password}
+- click: '[data-testid="storage-dataset-saved"]'
+- assert_disabled: '[data-testid="storage-dataset-bind"]'
+- fill: {selector: '[data-testid="storage-dataset-password"]', value: qa-mfa-renderer-native}
+- click: '[data-testid="storage-dataset-bind"]:enabled'
+- wait_for: '[data-testid="storage-dataset-review-dialog"]'
+- assert_text: {selector: '[data-testid="storage-dataset-review-dialog"]', contains: HOTP remaining on this device}
+- assert_count: {selector: '[data-testid="storage-dataset-password"]', equal: 0}
+- click: '[data-testid="storage-dataset-later"]'
+- click: '[data-testid="storage-dataset-review"]:enabled'
+- click: '[data-testid="storage-dataset-apply"]:enabled'
+- wait_for: '[data-testid="storage-dataset-later"]:enabled'
+- assert_text: {selector: '[data-testid="storage-dataset-summary"]', contains: Sync completed}
+- assert_file_contains: {path: '${fixture.backup_service_events}', contains: download_sha256=}
+- click: '[data-testid="storage-dataset-later"]'
+- click: '[data-testid="nav-mode-home"]'
+- click: '[data-testid="side-tab-tools"]'
+- click: '[data-testid="sidebar-tool-mfa"]'
+- wait_for: '[data-testid="mfa-account-row"][data-issuer="Existing TOTP"]'
+- assert_count: {selector: '[data-testid="mfa-account-row"]', equal: 2}
+- assert_text_equals: {selector: '[data-testid="mfa-account-row"][data-issuer="Signed Module HOTP"] [data-testid="mfa-account-code"]', equals: 287 082}
+- assert_no_runtime_errors: null
+verification:
+  review: reviewed
+  native:
+  - check: Signed module, Vault, MFA database, shared grant refresh and encrypted upload readback
+    method: automated
+    reason: Verify the installed digest, module database and HTTP fixture events through the native runner.
+  visual:
+  - check: The pairing gate requires a password before enabling confirmation.
+    method: automated
+    reason: The input type, button state, preview text and absence of the password field are observable.
+  requirements:
+  - id: R1
+    requirement: Install the matching MFA renderer and prepare existing counter and time accounts.
+    actions: [3, 4, 5, 6, 7, 10, 12, 13, 14, 17, 19, 20, 21, 22, 23, 24, 26, 28, 29, 30, 31]
+    checkpoints:
+    - {step: 9, expectation: Installed frontend matches the package}
+    - {step: 25, expectation: Initial RFC code}
+    - {step: 27, expectation: Advanced RFC code}
+    - {step: 33, expectation: Both accounts exist}
+    - {step: 34, expectation: Module data exists}
+    results: [9, 25, 27, 33, 34]
+  - id: R2
+    ui_standard: [UI-FRM-01, UI-BTN-03]
+    requirement: Require a password and review before committing the first migration.
+    actions: [35, 36, 38, 40, 45, 46, 47, 50, 52, 53, 57, 58, 59, 63, 64, 65, 66]
+    checkpoints:
+    - {step: 42, expectation: First listing fails visibly}
+    - {step: 43, expectation: Grant refreshed}
+    - {step: 44, expectation: Failure recorded by the fixture}
+    - {step: 49, expectation: Master password input is masked}
+    - {step: 51, expectation: Blank password prevents pairing}
+    - {step: 55, expectation: Review explains the local HOTP exception}
+    - {step: 56, expectation: Password field removed}
+    - {step: 61, expectation: Upload completed after approval}
+    - {step: 62, expectation: Drive observed download for verification}
+    - {step: 68, expectation: Both accounts retained}
+    - {step: 69, expectation: HOTP counter unchanged}
+    - {step: 70, expectation: No runtime errors}
+    results: [42, 43, 44, 49, 51, 55, 56, 61, 62, 68, 69, 70]
