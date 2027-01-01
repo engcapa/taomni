@@ -38,8 +38,13 @@ pub(in crate::orchestration) enum Readmission {
     Window(usize),
     // Exactly one departure at the oldest close, no other changes.
     SingleGap(usize),
-    // One current payer leaves in the same decision. Never a group choice.
-    ReplacementGap(Retirement, usize),
+    // An immediate replacement and one after an explicit interval both
+    // bind the named exit. Neither can reuse an ordinary readmission.
+    Replacement {
+        kind: Retirement,
+        gap: Option<usize>,
+        leaving: [u8; 16],
+    },
     Rejoined(usize),
     Repeated(usize),
     // At least one previous return must belong to someone still absent.

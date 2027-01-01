@@ -292,6 +292,109 @@ steps:
     key: 'Enter'
 - assert_focus_on: '[data-testid="fleet-limited-recheck"]'
 - assert_no_runtime_errors: null
+- open: ${cfg.app.base_url}/?fleetFixture=budget-renewal&signedCycle=sources-mismatch&periodWindows=1&localPeriod=1&accountPeriod=1&independentPeriods=restricted&paidLimit=1&continuation=group&returnPayer=1&voluntaryPayers=1
+- vault_setup_from_settings: qa-agent-352
+- wait_for: '[data-testid="welcome-panel"]'
+- click: '[data-testid="home-open-agents"]'
+- wait_for: '[data-testid="fleet-task-item-T-141"]'
+- click: '[data-testid="fleet-task-item-T-141"]'
+- click: '[data-testid="fleet-run-tools"]'
+- wait_for: '[data-testid="fleet-budget-read"]'
+- click: '[data-testid="fleet-budget-read"]'
+- wait_for: '[data-testid="fleet-independent-read"]'
+- click: '[data-testid="fleet-independent-read"]'
+- wait_for: '[data-testid="fleet-independent-result"]'
+- press:
+    selector: '[data-testid="fleet-limited-recheck"]'
+    key: 'Enter'
+- wait_for: '[data-testid="fleet-limited-original-group"]'
+- press:
+    selector: '[data-testid="fleet-limited-subset"]'
+    key: 'Enter'
+- wait_for: '[data-testid="fleet-limited-selection"]'
+- fill:
+    selector: '[data-testid="fleet-limited-amount"]'
+    value: '5.500000002'
+- fill:
+    selector: '[data-testid="fleet-limited-end"]'
+    value: '2098-01-01T12:00'
+- press:
+    selector: '[data-testid="fleet-limited-exit-2"]'
+    key: 'Space'
+- assert_text:
+    selector: '[data-testid="fleet-limited-replace"]'
+    contains: 'eeeeeeeeeeeeeeee'
+- press:
+    selector: '[data-testid="fleet-limited-readmit"]'
+    key: 'Space'
+- assert_disabled: '[data-testid="fleet-limited-readmit-paid"]'
+- press:
+    selector: '[data-testid="fleet-limited-review"]'
+    key: 'Enter'
+- wait_for: '[data-testid="fleet-limited-reduced"]'
+- assert_text:
+    selector: '[data-testid="fleet-limited-reduced"]'
+    contains: 'Original dispatches checked for continuing, departing and returning accounts'
+- assert_text:
+    selector: '[data-testid="fleet-limited-reduced"]'
+    contains: 'Funding snapshot'
+- assert_text:
+    selector: '[data-testid="fleet-limited-editor"]'
+    contains: 'Its unused USD 4.000000001 limit expires'
+- assert_text:
+    selector: '[data-testid="fleet-limited-editor"]'
+    contains: 'The unused USD 2.000000001 stays with this account'
+- press:
+    selector: '[data-testid="fleet-limited-member-1"]'
+    key: 'Space'
+- press:
+    selector: '[data-testid="fleet-limited-member-2"]'
+    key: 'Space'
+- assert_disabled: '[data-testid="fleet-limited-agree"]'
+- press:
+    selector: '[data-testid="fleet-limited-member-3"]'
+    key: 'Space'
+- press:
+    selector: '[data-testid="fleet-limited-agree"]'
+    key: 'Space'
+- press:
+    selector: '[data-testid="fleet-limited-apply"]'
+    key: 'Enter'
+- wait_for: '[data-testid="confirm-dialog-cancel"]'
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: 'Original dispatches checked for continuing, departing and returning accounts'
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: 'Funding snapshot'
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: '7777777777777777'
+- press:
+    selector: '[data-testid="confirm-dialog-cancel"]'
+    key: 'Escape'
+- assert_focus_on: '[data-testid="fleet-limited-apply"]'
+- press:
+    selector: '[data-testid="fleet-limited-close"]'
+    key: 'Enter'
+- assert_focus_on: '[data-testid="fleet-limited-recheck"]'
+- press:
+    selector: '[data-testid="fleet-limited-recheck"]'
+    key: 'Enter'
+- wait_for: '[data-testid="fleet-limited-original-group"]'
+- press:
+    selector: '[data-testid="fleet-limited-subset"]'
+    key: 'Enter'
+- wait_for: '[data-testid="fleet-limited-selection"]'
+- assert_not_visible: '[data-testid="fleet-limited-replace"]'
+- assert_not_visible: '[data-testid="fleet-limited-member-3"]'
+- assert_not_visible: '[data-testid="fleet-limited-apply"]'
+- assert_not_visible: '[data-testid="fleet-limited-active"]'
+- press:
+    selector: '[data-testid="fleet-limited-close"]'
+    key: 'Enter'
+- assert_focus_on: '[data-testid="fleet-limited-recheck"]'
+- assert_no_runtime_errors: null
 verification:
   review: reviewed
   requirements:
@@ -592,12 +695,54 @@ verification:
       expectation: The owner can begin another independent review.
     - step: 138
       expectation: The review and cancellation complete without runtime errors.
+  - id: R4
+    requirement: Verify all original payers for an unused return and retire the approval when the owner reopens the review.
+    ui_standard: [UI-BTN-01, UI-CHK-01, UI-INP-01, UI-KEY-01, UI-DLG-04, UI-FOC-02, UI-I18N-01, UI-PAT-06]
+    actions: [139, 140, 142, 144, 145, 147, 149, 151, 153, 155, 156, 157, 159, 161, 167, 168,
+      170, 171, 172, 177, 179, 181, 183, 189]
+    results: [141, 143, 146, 148, 150, 152, 154, 158, 160, 162, 163, 164, 165, 166, 169, 173,
+      174, 175, 176, 178, 180, 182, 184, 185, 186, 187, 188, 190, 191]
+    checkpoints:
+    - { step: 141, expectation: 'The isolated profile has loaded.' }
+    - { step: 143, expectation: 'The account fixture is available.' }
+    - { step: 146, expectation: 'The owner can inspect the run budget.' }
+    - { step: 148, expectation: 'Independent account checks are available.' }
+    - { step: 150, expectation: 'The original periods can be compared.' }
+    - { step: 152, expectation: 'The two current payers are verified.' }
+    - { step: 154, expectation: 'The owner may choose an exit.' }
+    - { step: 158, expectation: 'The exit is bound to the second current payer.' }
+    - { step: 160, expectation: 'A return from an unused limit cannot authorize a paying account.' }
+    - { step: 162, expectation: 'The replacement is ready for owner review.' }
+    - { step: 163, expectation: 'All three roles retain their original dispatch evidence.' }
+    - { step: 164, expectation: 'The second verification time is shown alongside the original approval.' }
+    - { step: 165, expectation: 'The original member brings only that member’s unused amount.' }
+    - { step: 166, expectation: 'The outgoing payer cannot transfer any remaining balance.' }
+    - { step: 169, expectation: 'Consent from the returning payer is still required.' }
+    - { step: 173, expectation: 'The owner can decline the complete replacement.' }
+    - { step: 174, expectation: 'Final confirmation identifies every original dispatch role.' }
+    - { step: 175, expectation: 'The owner can compare the time of the final source review.' }
+    - { step: 176, expectation: 'The original unused account is still named.' }
+    - { step: 178, expectation: 'Declining restores the review button.' }
+    - { step: 180, expectation: 'The previous approval can be checked anew.' }
+    - { step: 182, expectation: 'A fresh comparison is available.' }
+    - { step: 184, expectation: 'The new review starts with a blank choice.' }
+    - { step: 185, expectation: 'The old exit is no longer selected.' }
+    - { step: 186, expectation: 'The returning account’s prior consent is no longer available.' }
+    - { step: 187, expectation: 'The earlier approval cannot be submitted.' }
+    - { step: 188, expectation: 'The cancelled replacement did not renew the budget.' }
+    - { step: 190, expectation: 'Focus returns to the owner’s original group check.' }
+    - { step: 191, expectation: 'Opening another comparison raises no runtime errors.' }
   visual:
   - check: Inspect all original payments, roles, limits, deadlines and the last approval in both languages.
     method: manual
     reason: Check keyboard order, long identifiers, narrow layouts, font endpoints and both themes. Each role must stay next
       to the correct original account.
   native:
+  - check: Verify the original dispatch and session for every payer in an immediate replacement.
+    method: external
+    reason: Use separate authorized test accounts. Withdraw a departing payer's original session or dispatch proof during
+      approval. Verify that the previous funding and audit remain intact. Reopen with independent evidence. If the clock
+      precedes the final funding snapshot, the original consent must be retired. Keep only redacted results.
   - check: Review the same accounts across two to twelve consecutive approvals.
     method: external
     reason: Verify each signed fee and the original approval. Repeat with a missing intermediate proof or changed identity,

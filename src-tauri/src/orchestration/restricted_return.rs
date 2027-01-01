@@ -20,10 +20,12 @@ impl Readmission {
             Self::Single(_) => Some(1),
             Self::Group if active < 6 => Some(1),
             Self::SingleGap(n) if (2..=MAX_REVIEW_PERIODS).contains(&n) => Some(n),
-            Self::ReplacementGap(Retirement::Unused | Retirement::Inactive, n)
-                if active >= 2 && (2..=MAX_REVIEW_PERIODS).contains(&n) =>
-            {
-                Some(n)
+            Self::Replacement {
+                kind: Retirement::Unused | Retirement::Inactive,
+                gap,
+                ..
+            } if active >= 2 && gap.is_none_or(|n| (2..=MAX_REVIEW_PERIODS).contains(&n)) => {
+                Some(gap.unwrap_or(1))
             }
             Self::Series(n) if (2..=7 - active).contains(&n) => Some(n),
             Self::Window(n) if active < 6 && (2..=MAX_REVIEW_PERIODS).contains(&n) => Some(n),
@@ -232,7 +234,7 @@ impl OriginalFunding {
             absent || matches!(mode, Readmission::Rejoined(_) | Readmission::Repeated(_));
         let single_gap = matches!(
             mode,
-            Readmission::SingleGap(_) | Readmission::ReplacementGap(_, _)
+            Readmission::SingleGap(_) | Readmission::Replacement { gap: Some(_), .. }
         );
         let interval = single_gap || rejoined || matches!(mode, Readmission::Window(_));
         let mut returns = Reentries::for_review(self, mode);
@@ -327,21 +329,25 @@ impl OriginalFunding {
             .iter()
             .map(|row| row.member.key.as_str())
             .collect::<BTreeSet<_>>();
-        let replacing = matches!(mode, Readmission::ReplacementGap(_, _));
+        let replacing = matches!(mode, Readmission::Replacement { .. });
         if replacing {
             keys.extend(self.members.iter().map(|member| member.key.as_str()));
         }
         if keys.len() != count + if replacing { self.members.len() } else { 0 } {
             return Err(reset_required());
         }
-        let mut proofs = witnesses(s, run, &keys, now)?;
+        let mut proofs = dispatch_witnesses(s, run, &keys, now, replacing)?;
         // Recheck the original dispatch pins for both sides of a replacement
         // inside the writer too. A departing payer can be on a different
         // provider and no longer appears in the newly funded member list.
-        let chain = if replacing {
+        let chain = if let Readmission::Replacement { leaving, gap, .. } = mode {
             let mut payers = Vec::with_capacity(self.members.len());
+            let mut exits = 0;
             for member in &self.members {
                 let (identity, evidence) = proofs.remove(&member.key).ok_or_else(reset_required)?;
+                exits += usize::from(
+                    identity.account_alias(s.generation()).as_bytes() == leaving.as_slice(),
+                );
                 let scope = build_budget_scope_key(
                     &identity.account,
                     &identity.provider,
@@ -352,10 +358,17 @@ impl OriginalFunding {
                 member.same(s, &scope)?;
                 payers.push((&member.key, evidence));
             }
+            if exits != 1 || gap.is_some() != chain.is_some() {
+                return Err(reset_required());
+            }
             Some(hash(
                 &json!([
-                    "taomni.restricted.replacement-pins.v1",
-                    chain.ok_or_else(reset_required)?,
+                    "taomni.restricted.replacement-pins.v2",
+                    self.group_digest,
+                    self.approved,
+                    leaving,
+                    gap,
+                    chain,
                     payers
                 ])
                 .to_string(),
@@ -375,17 +388,19 @@ impl OriginalFunding {
                 Retirement::Unused
             };
             let domain = match mode {
-                Readmission::Single(expected) | Readmission::ReplacementGap(expected, _)
+                Readmission::Single(expected) | Readmission::Replacement { kind: expected, .. }
                     if kind != expected =>
                 {
                     return Err(reset_required());
                 }
-                Readmission::ReplacementGap(Retirement::Unused, _) => {
-                    "taomni.restricted.replace-unused-gap.v1"
-                }
-                Readmission::ReplacementGap(Retirement::Inactive, _) => {
-                    "taomni.restricted.replace-inactive-gap.v1"
-                }
+                Readmission::Replacement {
+                    kind: Retirement::Unused,
+                    ..
+                } => "taomni.restricted.replace-unused.v2",
+                Readmission::Replacement {
+                    kind: Retirement::Inactive,
+                    ..
+                } => "taomni.restricted.replace-inactive.v2",
                 Readmission::Single(Retirement::Unused) => "taomni.restricted.readmit.v1",
                 Readmission::Single(Retirement::Inactive) => {
                     "taomni.restricted.readmit-inactive.v1"
@@ -414,7 +429,9 @@ impl OriginalFunding {
             record.source_review = match mode {
                 Readmission::Window(depth)
                 | Readmission::SingleGap(depth)
-                | Readmission::ReplacementGap(_, depth)
+                | Readmission::Replacement {
+                    gap: Some(depth), ..
+                }
                 | Readmission::Rejoined(depth)
                 | Readmission::Repeated(depth)
                 | Readmission::Absent(depth) => {
@@ -448,6 +465,18 @@ impl OriginalFunding {
                         .to_string(),
                     )
                 }
+                Readmission::Replacement { gap: None, .. } => hash(
+                    &json!([
+                        domain,
+                        self.group_digest,
+                        chain.as_deref().ok_or_else(reset_required)?,
+                        row.prior_digest,
+                        row.prior_approved,
+                        self.approved,
+                        record.source_review
+                    ])
+                    .to_string(),
+                ),
                 _ => hash(
                     &json!([
                         domain,

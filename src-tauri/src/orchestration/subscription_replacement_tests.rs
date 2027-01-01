@@ -211,3 +211,123 @@ fn r1813_write_side_changes_to_the_departing_or_returning_proof_cancel_the_entir
         assert_eq!(status(&f.d), before);
     }
 }
+
+#[test]
+fn r2386_immediate_return_and_each_named_exit_require_separate_original_proofs() {
+    for paid in [false, true] {
+        let f = if paid { previously_paid() } else { untouched() };
+        let mut request = f.ask(200);
+        request["type"] = json!(if f.review == NEXT {
+            "readmitUnused"
+        } else {
+            "readmitInactive"
+        });
+        let plain = inspect(&f.d, request).unwrap();
+        let cancel = |view: &Value| {
+            renewal(&f.d, json!({"type":"cancel","ticket":view["ticket"]})).unwrap();
+        };
+        cancel(&plain);
+        let other = approved(&f, 0, 200);
+        cancel(&other);
+        let chosen = approved(&f, 1, 200);
+        let before = status(&f.d);
+        for previous in [&plain, &other] {
+            let old = &previous["consents"][2]["original"];
+            let new = &chosen["consents"][2]["original"];
+            assert_eq!(old["accountAlias"], new["accountAlias"]);
+            assert_ne!(old["sourceReview"], new["sourceReview"]);
+            let mut mixed = chosen.clone();
+            mixed["consents"][2]["original"] = old.clone();
+            assert!(renewal(&f.d, mixed).is_err());
+            assert_eq!(status(&f.d), before);
+        }
+        assert!(renewal(&f.d, other).is_err());
+        let applied = renewal(&f.d, chosen.clone()).unwrap();
+        assert_eq!(applied["exitingAccounts"], chosen["exitingAccounts"]);
+        assert_eq!(applied["readmittedAccount"], chosen["readmittedAccount"]);
+        assert!(applied.get("replacementGapPeriods").is_none());
+        assert!(!applied.to_string().contains("session-"));
+        assert!(!applied.to_string().contains("dispatch-"));
+        assert!(renewal(&f.d, chosen).is_err());
+    }
+}
+
+fn reject_during_replacement(f: Joint, mutation: &str) {
+    let audits = || {
+        f.d.owner
+            .store_guard()
+            .unwrap()
+            .conn
+            .query_row(
+                "SELECT COUNT(*) FROM audit_log WHERE policy='budget.restricted.renewal.v1'",
+                [],
+                |r| r.get::<_, i64>(0),
+            )
+            .unwrap()
+    };
+    // Prove the fixture can make the exact change without an immutable-row
+    // guard stopping it. Do this before collecting the connection stamp.
+    {
+        let s = f.d.owner.store_guard().unwrap();
+        s.conn.execute_batch("SAVEPOINT probe_replacement").unwrap();
+        s.conn.execute_batch(mutation).unwrap();
+        assert_eq!(s.conn.changes(), 1, "{mutation}");
+        s.conn
+            .execute_batch("ROLLBACK TO probe_replacement; RELEASE probe_replacement")
+            .unwrap();
+    }
+    let before = status(&f.d);
+    let count = audits();
+    let op = approved(&f, 1, 200);
+    f.d.owner
+        .store_guard()
+        .unwrap()
+        .conn
+        .execute_batch(&format!(
+            "CREATE TRIGGER change_replacement AFTER INSERT ON audit_log
+         WHEN NEW.policy='budget.restricted.renewal.v1'
+         BEGIN {mutation}; END;"
+        ))
+        .unwrap();
+    assert!(renewal(&f.d, op.clone()).is_err(), "{mutation}");
+    assert_eq!(status(&f.d), before);
+    assert_eq!(audits(), count);
+    f.d.owner
+        .store_guard()
+        .unwrap()
+        .conn
+        .execute_batch("DROP TRIGGER change_replacement")
+        .unwrap();
+    assert!(renewal(&f.d, op).is_err());
+    assert!(renewal(&f.d, approved(&f, 1, 200)).is_ok());
+    assert_eq!(audits(), count + 1);
+}
+
+#[test]
+fn r2387_immediate_replacement_rechecks_both_providers_in_the_writer() {
+    for mutation in [
+        "DELETE FROM dispatch_billing_pins WHERE dispatch_id='dispatch-b'",
+        "DELETE FROM dispatch_billing_pins WHERE dispatch_id='dispatch-a'",
+        "DELETE FROM dispatch_billing_pins WHERE dispatch_id='dispatch-c'",
+        "UPDATE sessions SET native_session_ref='moved' WHERE dispatch_id='dispatch-b'",
+    ] {
+        reject_during_replacement(untouched(), mutation);
+    }
+    reject_during_replacement(
+        previously_paid(),
+        "DELETE FROM dispatch_billing_pins WHERE dispatch_id='dispatch-b'",
+    );
+}
+
+#[test]
+fn r2388_matching_session_rows_with_a_new_reference_cannot_replace_the_original_pair() {
+    // C never paid and has no statement row. Both rows can be replaced
+    // together while the old account, proof key and login are unchanged.
+    reject_during_replacement(
+        untouched(),
+        "UPDATE sessions SET native_session_ref='different' WHERE dispatch_id='dispatch-c';
+         INSERT OR REPLACE INTO billing_identities
+           SELECT dispatch_id,profile_generation,'different',identity_json,verified_at_ms
+           FROM billing_identities WHERE dispatch_id='dispatch-c'",
+    );
+}

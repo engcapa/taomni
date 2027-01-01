@@ -352,9 +352,13 @@ impl Operation {
                 }
                 let mut previous =
                     Previous::narrower(previous_funding, *previous_accounts, exiting_accounts)?;
-                previous.readmit = Some(match replacement_gap_periods {
-                    Some(count) => Readmission::ReplacementGap(*readmit, *count),
-                    None => Readmission::Single(*readmit),
+                previous.readmit = Some(Readmission::Replacement {
+                    kind: *readmit,
+                    gap: *replacement_gap_periods,
+                    leaving: exiting_accounts[0]
+                        .as_bytes()
+                        .try_into()
+                        .map_err(|_| super::invalid())?,
                 });
                 Some(previous)
             }

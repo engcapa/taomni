@@ -26,7 +26,7 @@ export type Rebuild = IndependentTarget & Selection & ReturnDepth & {
   terms: Terms; evidence: IndependentEvidence; turns: number;
 };
 export type RestrictedReview = PeriodProgress & Selection & {
-  review: string; terms: Terms; validUntilMs: number; consents: Consent[];
+  review: string; terms: Terms; asOfMs: number; validUntilMs: number; consents: Consent[];
   parent?: { review: string; consents: Consent[] };
 };
 type Page = PeriodProgress & Omit<IndependentTarget, "runId"> & {
@@ -114,6 +114,7 @@ function identical(a: unknown, b: unknown): boolean {
 
 function permitted(source: Rebuild, value: RestrictedReview) {
   if (!sameSelection(source, value) || !uuid(value.ticket) || !digest(value.review) || value.review === source.evidence.previousFunding || !same(value.terms, source.terms)
+    || !Number.isSafeInteger(value.asOfMs) || value.asOfMs < source.evidence.asOfMs || value.asOfMs > Date.now()
     || !future(value.validUntilMs) || !future(value.expiresAtMs)
     || !Array.isArray(value.consents)) return false;
   const extra = value.consents.length - source.evidence.accounts.length;
@@ -281,11 +282,11 @@ export async function inspectRestricted(generation: string, source: Rebuild, pre
     || !identical(evidence.lapsedAccounts, r.lapsedAccounts)
     || evidence.expiredRoster !== r.expiredRoster || !identical(evidence.expiredPayers, r.expiredPayers)
     || !identical(evidence.payerHistory, r.payerHistory) || !identical(evidence.unusedAccounts, r.unusedAccounts)
-    || r.previousFunding !== prior || !identical(evidence.priorUsage, r.priorUsage) || r.checked !== r.turns || r.asOfMs < evidence.asOfMs
+    || r.previousFunding !== prior || !identical(evidence.priorUsage, r.priorUsage) || r.checked !== r.turns
     || !validIndependentEvidence(r, source.resetAtMs, r.turns) || !eligibleForRebuild(r)
     || !identical(evidence.comparison, r.comparison) || !identical(evidence.accounts, r.accounts)
     || !permitted(source, r)) throw new Error();
-  return { progress, offer: { ...progress, review: r.review, terms, validUntilMs: r.validUntilMs, consents: r.consents,
+  return { progress, offer: { ...progress, review: r.review, terms, asOfMs: r.asOfMs, validUntilMs: r.validUntilMs, consents: r.consents,
     ...voluntary, ...(exits ? { exitingAccounts: [...exits] } : {}), ...(mixed ? { combinedExit: true } : {}) } };
 }
 
@@ -409,6 +410,7 @@ export async function confirmRestricted<T>(generation: string, source: Rebuild, 
     || Object.hasOwn(r, "previousAccounts") !== (previousAccounts !== undefined)
     || r.previousFunding !== previousFunding || r.status !== "applied" || !uuid(r.operationId) || r.operationId === ticket || r.ticket !== ticket
     || r.review !== review || r.scopeKey !== scopeKey || r.renewalReview !== renewalReview
-    || !same(r.terms, terms) || !identical(consents, r.consents) || !future(terms.resetAtMs)) throw new Error();
+    || !same(r.terms, terms) || !identical(consents, r.consents) || !future(terms.resetAtMs)
+    || Date.now() < offer.asOfMs) throw new Error();
   return { id: r.operationId, budget: r.budget };
 }

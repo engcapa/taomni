@@ -164,8 +164,18 @@ fn witnesses(
     absent: &BTreeSet<&str>,
     now: i64,
 ) -> Result<BTreeMap<String, (Identity, Vec<String>)>> {
+    dispatch_witnesses(s, run, absent, now, false)
+}
+
+fn dispatch_witnesses(
+    s: &OrchestrationStore,
+    run: &str,
+    requested: &BTreeSet<&str>,
+    now: i64,
+    bind_session: bool,
+) -> Result<BTreeMap<String, (Identity, Vec<String>)>> {
     let mut q=s.conn.prepare(
-        "SELECT d.id,b.identity_json,d.state,p.verified_at_ms,b.verified_at_ms
+        "SELECT d.id,b.identity_json,d.state,p.verified_at_ms,b.verified_at_ms,d.epoch,b.native_session_ref
          FROM tasks t JOIN dispatches d ON d.task_id=t.id
          JOIN billing_identities b ON b.dispatch_id=d.id
          JOIN dispatch_billing_pins p ON p.dispatch_id=d.id AND p.epoch=d.epoch
@@ -186,6 +196,11 @@ fn witnesses(
                 row.get::<_, String>(2)?,
                 row.get::<_, i64>(3)?,
                 row.get::<_, i64>(4)?,
+                if bind_session {
+                    Some((row.get::<_, i64>(5)?, hash(&row.get::<_, String>(6)?)))
+                } else {
+                    None
+                },
             ))
         })
         .map_err(|_| reset_required())?;
@@ -194,10 +209,10 @@ fn witnesses(
         if index >= 1024 {
             return Err(reset_required());
         }
-        let (id, raw, state, at, verified) = row.map_err(|_| reset_required())?;
+        let (id, raw, state, at, verified, session) = row.map_err(|_| reset_required())?;
         let identity: Identity = serde_json::from_str(&raw).map_err(|_| reset_required())?;
         let key = billing_admission::proof_key(&identity)?;
-        if !absent.contains(key.as_str()) {
+        if !requested.contains(key.as_str()) {
             continue;
         }
         if !identity.trusted()
@@ -209,7 +224,12 @@ fn witnesses(
         s.check_login_generation(&identity)?;
         let binding = billing_identity::reservation_witness(s, &id, &identity, now, &key)?
             .ok_or_else(reset_required)?;
-        let fingerprint = hash(&json!([id, at, verified, state, binding]).to_string());
+        // Matching the two session rows alone does not detect both being
+        // changed together. Keep their private reference inside the digest.
+        let fingerprint = match session {
+            Some(pin) => hash(&json!([id, at, verified, state, binding, pin]).to_string()),
+            None => hash(&json!([id, at, verified, state, binding]).to_string()),
+        };
         let candidate = evidence
             .entry(key)
             .or_insert_with(|| (identity.clone(), Vec::new()));
@@ -218,7 +238,7 @@ fn witnesses(
         }
         candidate.1.push(fingerprint);
     }
-    if evidence.len() != absent.len() {
+    if evidence.len() != requested.len() {
         return Err(reset_required());
     }
     Ok(evidence)

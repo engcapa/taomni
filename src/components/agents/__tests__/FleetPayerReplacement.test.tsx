@@ -1,5 +1,5 @@
 import { act, fireEvent, screen } from "@testing-library/react";
-import { expect, it } from "vitest";
+import { expect, it, vi } from "vitest";
 import {
   absent, acknowledgement, calls, click, confirm, deadline, edit, el, entry, invoke, ready, writes,
 } from "./restrictedFundingFixture";
@@ -337,4 +337,84 @@ it("R2266 shows the earlier departure in Chinese and cancels the original approv
   absent("limited-member-1");
   expect(writes()).toHaveLength(0);
   expect(calls().at(-1)?.type).toBe("cancel");
+});
+
+async function timedReplacement(gap: boolean) {
+  const first = Date.now();
+  const checkedAt = first + 10_000;
+  const clock = vi.spyOn(Date, "now").mockReturnValue(first);
+  if (gap) await earlierDeparture();
+  else {
+    await open();
+    click("limited-readmit-paid");
+  }
+  clock.mockReturnValue(checkedAt);
+  click("limited-review");
+  await ready("limited-reduced");
+  for (const id of ["limited-member-1", "limited-member-2", "limited-member-3", "limited-agree"]) click(id);
+  return { clock, checkedAt, ticket: calls().at(-1).ticket };
+}
+
+it.each([false, true])("R2389 drops an unsent review after the clock falls between the two source checks, gap %s", async (gap) => {
+  const { clock, checkedAt, ticket } = await timedReplacement(gap);
+  click("limited-apply");
+  const old = await screen.findByTestId("confirm-dialog-confirm");
+  clock.mockReturnValue(checkedAt - 1);
+  await act(async () => { fireEvent.click(old); });
+  expect(writes()).toHaveLength(0);
+  expect(calls().filter((op) => op.type === "cancel")).toEqual([{ type: "cancel", ticket }]);
+  await ready("independent-error");
+  absent("limited-member-3");
+  clock.mockReturnValue(checkedAt + 1);
+  click("limited-recheck");
+  await ready("limited-original-group");
+  click("limited-subset");
+  expect(el("limited-exit-2")).not.toBeChecked();
+  absent("limited-replace");
+  absent("limited-apply");
+  fireEvent.click(old);
+  expect(writes()).toHaveLength(0);
+});
+
+it("R2389 binds the review timestamp and original dispatches to the visible replacement and the confirmation", async () => {
+  const { checkedAt } = await timedReplacement(false);
+  const notice = el("limited-reduced");
+  expect(notice).toHaveTextContent("Original dispatches checked");
+  expect(notice).toHaveTextContent(new Date(checkedAt).toISOString());
+  act(() => setLocale("zh-CN"));
+  expect(notice).toHaveTextContent("留任、退出和回归账户的原始派发");
+  click("limited-apply");
+  const message = await screen.findByTestId("confirm-dialog-message");
+  expect(message).toHaveTextContent("留任、退出和回归账户的原始派发");
+  expect(message).toHaveTextContent(new Date(checkedAt).toISOString());
+  expect(message).not.toHaveTextContent("native_session_ref");
+});
+
+it("R2389 stops before opening a confirmation for a review that is now in the future", async () => {
+  const { clock, checkedAt, ticket } = await timedReplacement(false);
+  clock.mockReturnValue(checkedAt - 1);
+  click("limited-apply");
+  expect(screen.queryByTestId("confirm-dialog-confirm")).toBeNull();
+  await ready("independent-error");
+  expect(calls().at(-1)).toEqual({ type: "cancel", ticket });
+  expect(writes()).toHaveLength(0);
+});
+
+it("R2389 requests a fresh budget for a receipt predating the review, with no second write or cancellation", async () => {
+  const { clock, checkedAt } = await timedReplacement(false);
+  click("limited-apply");
+  const approve = await screen.findByTestId("confirm-dialog-confirm");
+  invoke.mockImplementationOnce(async (_, { request }) => {
+    const result = acknowledgement(request.action.operation);
+    result.budget.restrictedFunding.accounts = 2;
+    clock.mockReturnValue(checkedAt - 1);
+    return { generation: request.generation, result: { ...result, previousFunding: original, previousAccounts: 2,
+      readmittedAccount: returning, exitingAccounts: [leaving] } };
+  });
+  await act(async () => { fireEvent.click(approve); });
+  expect(writes()).toHaveLength(1);
+  expect(writes()[0]).not.toHaveProperty("asOfMs");
+  expect(calls().some((op) => op.type === "cancel")).toBe(false);
+  expect(await ready("tools-error")).toHaveTextContent("could not be verified");
+  absent("limited-active");
 });

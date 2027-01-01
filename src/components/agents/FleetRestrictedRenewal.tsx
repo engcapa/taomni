@@ -26,7 +26,7 @@ type Props = {
   prior: Budget;
   turns: number;
   evidence: IndependentEvidence;
-  checkComparison: () => boolean;
+  checkComparison: (since?: number) => boolean;
   live: () => boolean;
   close: () => void;
   onRenewed: (result?: { id: string; budget: Budget }) => void;
@@ -98,7 +98,7 @@ export function FleetRestrictedRenewal({ subset, voluntary, replacement, generat
   const approved = ready && agree && offer && offer.consents.every((row) => checked.includes(row.reference));
 
   function current(id: number) {
-    return active.current && sequence.current === id && live() && (writing.current || checkComparison());
+    return active.current && sequence.current === id && live() && (writing.current || checkComparison(offer?.asOfMs));
   }
 
   function revoke() {
@@ -208,7 +208,7 @@ export function FleetRestrictedRenewal({ subset, voluntary, replacement, generat
 
   async function narrow(names: string[]) {
     if (!offer || !review || !choosing || ready || started.current || expired || !valid
-      || dialog.current || writing.current || document.hidden || !live() || !checkComparison() || ticket.current !== offer.ticket) return;
+      || dialog.current || writing.current || document.hidden || !live() || !checkComparison(offer.asOfMs) || ticket.current !== offer.ticket) return;
     const id = ++sequence.current;
     started.current = true;
     setStage({ step: "scanning", progress: offer });
@@ -277,7 +277,7 @@ export function FleetRestrictedRenewal({ subset, voluntary, replacement, generat
 
   const inactiveRows = departures(evidence);
   const earlier = replacing && offer ? t("orchestration.limitedReplacement", {
-    leaving: exitingAccounts[0], returning: returningAliases(offer)[0], review: evidence.previousFunding!,
+    leaving: exitingAccounts[0], returning: returningAliases(offer)[0], review: evidence.previousFunding!, at: time(offer.asOfMs),
   }) : subset && inactiveRows ? t("orchestration.mixedSummary", {
     count: evidence.accounts.length + inactiveRows.length, skipped: inactiveRows.length, paid: evidence.accounts.length,
     leaving: exitingAccounts.length, remaining: evidence.accounts.length - exitingAccounts.length, review: evidence.previousFunding!,
@@ -306,7 +306,7 @@ export function FleetRestrictedRenewal({ subset, voluntary, replacement, generat
 
   async function apply() {
     if (!review || !offer || !approved || dialog.current || writing.current || expired || !valid
-      || !live() || !checkComparison() || document.hidden || ticket.current !== offer.ticket) return;
+      || !live() || !checkComparison(offer.asOfMs) || document.hidden || ticket.current !== offer.ticket) return;
     const id = sequence.current;
     const control = new AbortController();
     dialog.current = control;
@@ -315,7 +315,7 @@ export function FleetRestrictedRenewal({ subset, voluntary, replacement, generat
         title: t("orchestration.limitedApply"), confirmLabel: t("orchestration.limitedApply"), danger: true,
         signal: control.signal, message: [summary, earlier, closed, exhausted, optionalSummary, series, omittedSummary, ...decision(offer), t("orchestration.limitedWarning")].filter(Boolean).join("\n\n"),
       });
-      if (!yes || !current(id) || document.hidden || control.signal.aborted || Date.now() >= deadline) return;
+      if (!current(id) || document.hidden || control.signal.aborted || !yes || Date.now() >= deadline) return;
       writing.current = true;
       setStage({ step: "sending" });
       const result = await confirmRestricted<Budget>(generation, review.selected, offer);
