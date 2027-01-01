@@ -1,4 +1,6 @@
 import { billingCurrency, billingIdentifier } from "../../lib/orchestration/billingTerms";
+import { checkedExchange } from "../../lib/orchestration/billingSettlement";
+import { fields } from "../../lib/orchestration/workerOperation";
 import { useVaultStore } from "../../stores/vaultStore";
 import { useUsageOwner } from "./useUsageOwner";
 import { FleetBillingInbox } from "./FleetBillingInbox";
@@ -24,21 +26,43 @@ function receiptFields(value: Receipt) {
     && (!Object.hasOwn(value, "currency") || billingCurrency(value.currency));
 }
 
-// Shape and response correlation only. Only Core authenticates the issuer,
-// validates the account and reconciles a charge with its reservation.
-function expectedReceipt(input: string): Omit<Receipt, "held"> | "unsupported" | undefined {
+type ForeignCharge = Parameters<typeof checkedExchange>[0] & {
+  discountNano: string;
+  subscription?: { planId: string; coveredNano: string } | null;
+  cycleEndMs: number;
+  issuedAtMs: number;
+};
+
+// Reconcile in the original currency. Converting the discount or credit
+// separately would introduce additional rounding. Keep the quote private.
+function foreignBudget(charge: ForeignCharge) {
+  const { cycleStartMs, cycleEndMs, meteredAtMs, issuedAtMs, subscription, discountNano } = charge;
+  if (![cycleStartMs, cycleEndMs, meteredAtMs, issuedAtMs].every(Number.isSafeInteger)
+    || cycleStartMs < 0 || cycleStartMs > meteredAtMs || meteredAtMs >= cycleEndMs
+    || issuedAtMs < meteredAtMs || issuedAtMs > Date.now() || !validNano(discountNano)
+    || (subscription != null && (!fields(subscription, 2) || !billingIdentifier(subscription.planId)
+      || !validNano(subscription.coveredNano))) || !checkedExchange(charge)) return;
+  const net = BigInt(charge.grossNano) - BigInt(discountNano) - BigInt(subscription?.coveredNano ?? "0");
+  if (net === BigInt(charge.totalNano)) return charge.usdSettlement?.totalNano;
+}
+
+// Only Core authenticates the issuer, validates the account and reconciles
+// a charge with its reservation. Send the original statement unchanged.
+function expectedReceipt(input: string): Omit<Receipt, "held"> | "unsupported" | "conversion" | undefined {
   if (new TextEncoder().encode(input).length > 16384) return;
   try {
     const outer = JSON.parse(input);
     if (Object.keys(outer).length !== 2 || typeof outer.payload !== "string"
       || typeof outer.signatureHex !== "string" || !/^[a-fA-F0-9]{128}$/.test(outer.signatureHex)) return;
-    const { receiptId, revision, dispatchId, totalNano, currency = "USD", usdSettlement } = JSON.parse(outer.payload);
+    const charge = JSON.parse(outer.payload);
+    const { receiptId, revision, dispatchId, totalNano, currency = "USD", usdSettlement } = charge;
     if (typeof currency === "string" && /^[A-Z]{3}$/.test(currency) && !billingCurrency(currency)) return "unsupported";
     if (!billingIdentifier(receiptId) || !billingIdentifier(dispatchId)
       || !Number.isSafeInteger(revision) || revision < 1 || !validNano(totalNano)
       || !billingCurrency(currency)) return;
-    const budgetNano = currency === "USD" ? totalNano : usdSettlement?.totalNano;
-    if (!validNano(budgetNano) || (currency === "USD" && usdSettlement != null)) return;
+    if (currency === "USD" && usdSettlement != null) return;
+    const budgetNano = currency === "USD" ? totalNano : foreignBudget(charge);
+    if (budgetNano === undefined) return "conversion";
     return { receiptId, revision, dispatchId, totalNano, currency, budgetNano };
   } catch {
     return;
@@ -94,7 +118,7 @@ function BillingPanel({ generation, epoch, owned, panel, setPanel }: PanelProps)
   const active = useRef(false);
   const pending = useRef(false);
   const parsed = expectedReceipt(statement);
-  const expected = parsed === "unsupported" ? undefined : parsed;
+  const expected = typeof parsed === "object" ? parsed : undefined;
   const busy = state === "pending";
   const invalid = (!!statement && !expected) || state === "failed";
   useLayoutEffect(() => {
@@ -151,7 +175,8 @@ function BillingPanel({ generation, epoch, owned, panel, setPanel }: PanelProps)
     </div>
     <p id="usage-bill-note" data-testid="usage-billing-status" role={invalid ? "alert" : "status"}>
       {t(state === "failed" ? "orchestration.billingFailed"
-        : parsed === "unsupported" ? "orchestration.billingUnsupported" : invalid ? "orchestration.billingInvalid"
+        : parsed === "unsupported" ? "orchestration.billingUnsupported"
+        : parsed === "conversion" ? "orchestration.billingConversionInvalid" : invalid ? "orchestration.billingInvalid"
         : busy ? "orchestration.billingPending" : state === "held" ? "orchestration.billingHeld"
         : state === "settled" ? "orchestration.billingSettled" : "orchestration.billingHint")}
     </p>

@@ -22,8 +22,7 @@ steps:
 - wait_for: '[data-testid="fleet-usage-view"]'
 - fill:
     selector: '[data-testid="usage-billing-statement"]'
-    value: '{"payload": "{\"receiptId\": \"qa-receipt\", \"dispatchId\": \"sample\", \"currency\": \"ZZZ\", \"totalNano\": \"129\",
-      \"revision\": 1, \"usdSettlement\": {\"totalNano\": \"132\"}}", "signatureHex": "00000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000"}'
+    value: '{"payload": "{\"receiptId\":\"qa-receipt\",\"dispatchId\":\"sample\",\"currency\":\"ZZZ\",\"revision\":1,\"cycleStartMs\":10,\"cycleEndMs\":30,\"meteredAtMs\":20,\"issuedAtMs\":21,\"grossNano\":\"160\",\"discountNano\":\"11\",\"totalNano\":\"129\",\"subscription\":{\"planId\":\"example\",\"coveredNano\":\"20\"},\"usdSettlement\":{\"quote\":{\"quoteId\":\"fixture-rate\",\"effectiveAtMs\":10,\"usdNumerator\":\"51\",\"sourceDenominator\":\"50\"},\"grossNano\":\"164\",\"totalNano\":\"132\"}}", "signatureHex": "00000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000"}'
 - assert_text:
     selector: '[data-testid="usage-billing-status"]'
     contains: Unsupported billing currency
@@ -41,8 +40,7 @@ steps:
 - assert_enabled: '[data-testid="usage-batch-open"]'
 - fill:
     selector: '[data-testid="usage-billing-statement"]'
-    value: '{"payload": "{\"receiptId\": \"qa-receipt\", \"dispatchId\": \"sample\", \"currency\": \"EUR\", \"totalNano\": \"129\",
-      \"revision\": 1, \"usdSettlement\": {\"totalNano\": \"132\"}}", "signatureHex": "00000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000"}'
+    value: '{"payload": "{\"receiptId\":\"qa-receipt\",\"dispatchId\":\"sample\",\"currency\":\"EUR\",\"revision\":1,\"cycleStartMs\":10,\"cycleEndMs\":30,\"meteredAtMs\":20,\"issuedAtMs\":21,\"grossNano\":\"160\",\"discountNano\":\"11\",\"totalNano\":\"129\",\"subscription\":{\"planId\":\"example\",\"coveredNano\":\"20\"},\"usdSettlement\":{\"quote\":{\"quoteId\":\"fixture-rate\",\"effectiveAtMs\":10,\"usdNumerator\":\"51\",\"sourceDenominator\":\"50\"},\"grossNano\":\"164\",\"totalNano\":\"132\"}}", "signatureHex": "00000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000"}'
 - assert_enabled: '[data-testid="usage-billing-import"]'
 - click: '[data-testid="usage-billing-import"]'
 - assert_text:
@@ -70,6 +68,33 @@ steps:
 - click: '[data-testid="usage-billing-hide"]'
 - assert_not_visible: '[data-testid="usage-billing-page"]'
 - assert_focus_on: '[data-testid="usage-billing-history"]'
+- assert_no_runtime_errors: null
+- fill:
+    selector: '[data-testid="usage-billing-statement"]'
+    value: '{"payload": "{\"receiptId\":\"qa-receipt\",\"dispatchId\":\"sample\",\"currency\":\"EUR\",\"revision\":1,\"cycleStartMs\":10,\"cycleEndMs\":30,\"meteredAtMs\":20,\"issuedAtMs\":21,\"grossNano\":\"160\",\"discountNano\":\"10\",\"totalNano\":\"129\",\"subscription\":{\"planId\":\"example\",\"coveredNano\":\"20\"},\"usdSettlement\":{\"quote\":{\"quoteId\":\"fixture-rate\",\"effectiveAtMs\":10,\"usdNumerator\":\"51\",\"sourceDenominator\":\"50\"},\"grossNano\":\"164\",\"totalNano\":\"132\"}}", "signatureHex": "00000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000"}'
+- assert_text:
+    selector: '[data-testid="usage-billing-status"]'
+    contains: Check the original amounts
+- assert_disabled: '[data-testid="usage-billing-import"]'
+- press:
+    selector: '[data-testid="usage-billing-statement"]'
+    key: Enter
+- assert_text:
+    selector: '[data-testid="usage-billing-status"]'
+    contains: Check the original amounts
+- assert_disabled: '[data-testid="usage-batch-open"]'
+- fill:
+    selector: '[data-testid="usage-billing-statement"]'
+    value: '{"payload": "{\"receiptId\":\"qa-receipt\",\"dispatchId\":\"sample\",\"currency\":\"EUR\",\"revision\":1,\"cycleStartMs\":10,\"cycleEndMs\":30,\"meteredAtMs\":20,\"issuedAtMs\":21,\"grossNano\":\"160\",\"discountNano\":\"11\",\"totalNano\":\"129\",\"subscription\":{\"planId\":\"example\",\"coveredNano\":\"20\"},\"usdSettlement\":{\"quote\":{\"quoteId\":\"fixture-rate\",\"effectiveAtMs\":10,\"usdNumerator\":\"51\",\"sourceDenominator\":\"50\"},\"grossNano\":\"163\",\"totalNano\":\"132\"}}", "signatureHex": "00000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000"}'
+- assert_disabled: '[data-testid="usage-billing-import"]'
+- assert_text:
+    selector: '[data-testid="usage-billing-status"]'
+    contains: Check the original amounts
+- press:
+    selector: '[data-testid="usage-billing-statement"]'
+    key: Escape
+- assert_enabled: '[data-testid="usage-batch-open"]'
+- assert_disabled: '[data-testid="usage-billing-import"]'
 - assert_no_runtime_errors: null
 verification:
   review: reviewed
@@ -183,6 +208,49 @@ verification:
     - 32
     - 33
     - 34
+  - id: R4
+    requirement: Keep a charge local if the original discount and plan credit do not explain the net amount or
+      if the USD gross is rounded down even though the USD net matches.
+    ui_standard:
+    - UI-BTN-01
+    - UI-INP-01
+    - UI-INP-02
+    - UI-KEY-01
+    - UI-I18N-01
+    actions:
+    - 35
+    - 38
+    - 41
+    - 44
+    checkpoints:
+    - step: 36
+      expectation: An inconsistent original amount prompts a local check.
+    - step: 37
+      expectation: The signed statement cannot be submitted.
+    - step: 39
+      expectation: Enter leaves the same local warning in place.
+    - step: 40
+      expectation: The draft remains available for review.
+    - step: 42
+      expectation: A matching net settlement alone cannot enable import.
+    - step: 43
+      expectation: A wrong USD gross prompts a local check.
+    - step: 45
+      expectation: Clearing the draft restores the batch action.
+    - step: 46
+      expectation: No import can run from the empty field.
+    - step: 47
+      expectation: The two local refusals cause no runtime errors.
+    results:
+    - 36
+    - 37
+    - 39
+    - 40
+    - 42
+    - 43
+    - 45
+    - 46
+    - 47
   visual:
   - check: Review unsupported currency and amount labels
     method: manual

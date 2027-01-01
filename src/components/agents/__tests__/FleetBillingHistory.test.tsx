@@ -101,7 +101,11 @@ it("requires both source and settlement amounts to match the signed foreign stat
   render(<FleetUsageView tasks={[]} />);
   const bill = { receiptId: "r", dispatchId: "d", revision: 1, currency: "EUR", totalNano: "10" };
   const statement = JSON.stringify({
-    payload: JSON.stringify({ ...bill, usdSettlement: { totalNano: "11" } }), signatureHex: "a".repeat(128),
+    payload: JSON.stringify({ ...bill, grossNano: "20", discountNano: "10",
+      cycleStartMs: 10, cycleEndMs: 30, meteredAtMs: 20, issuedAtMs: 20,
+      usdSettlement: { grossNano: "22", totalNano: "11",
+        quote: { quoteId: "rate", usdNumerator: "11", sourceDenominator: "10", effectiveAtMs: 20 } },
+    }), signatureHex: "a".repeat(128),
   });
   fireEvent.change(field(), { target: { value: statement } });
   for (const bad of [

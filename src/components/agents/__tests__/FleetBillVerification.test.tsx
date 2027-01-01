@@ -38,8 +38,15 @@ afterEach(() => {
 const submit = () => screen.getByTestId("usage-billing-import");
 const bill = { receiptId: "receipt", dispatchId: "turn", revision: 1, totalNano: "129" };
 const receipt = { ...bill, currency: "EUR", budgetNano: "132", held: false };
-const input = (currency: unknown) => JSON.stringify({
-  payload: JSON.stringify({ ...bill, currency, usdSettlement: { totalNano: "132" } }),
+const quote = { quoteId: "private-quote", effectiveAtMs: 10, usdNumerator: "51", sourceDenominator: "50" };
+const settlement = { quote, grossNano: "164", totalNano: "132" };
+const plan = { planId: "private-plan", coveredNano: "20" };
+const charge = {
+  cycleStartMs: 10, cycleEndMs: 30, meteredAtMs: 20, issuedAtMs: 21,
+  grossNano: "160", discountNano: "11", subscription: plan, usdSettlement: settlement,
+};
+const input = (currency: unknown, change: Record<string, unknown> = {}) => JSON.stringify({
+  payload: JSON.stringify({ ...bill, currency, ...charge, ...change }),
   signatureHex: "c".repeat(128),
 });
 
@@ -156,7 +163,7 @@ it("leaves the entered amount for manual review when the preview adds an unreque
   window.history.replaceState({}, "", "/?fleetFixture=usage-pricing&currencyMismatch=1&billingImport=extra");
   const signed = JSON.stringify({ payload: JSON.stringify({
     receiptId: "qa-receipt", dispatchId: "sample", revision: 1, currency: "EUR",
-    totalNano: "129", usdSettlement: { totalNano: "132" },
+    totalNano: "129", ...charge,
   }), signatureHex: "0".repeat(128) });
   render(<FleetUsageView tasks={[]} />);
   fireEvent.change(field(), { target: { value: signed } });
@@ -167,4 +174,124 @@ it("leaves the entered amount for manual review when the preview adds an unreque
   fireEvent.keyDown(field(), { key: "Escape" });
   expect(field()).toHaveValue("");
   expect(submit()).toBeDisabled();
+});
+
+const status = () => screen.getByTestId("usage-billing-status");
+const imports = () => invoke.mock.calls.filter(([, args]) => args?.request?.command === "usage.billing_import");
+const withQuote = (change: Record<string, unknown>) => ({
+  usdSettlement: { ...settlement, quote: { ...quote, ...change } },
+});
+
+it.each([
+  { label: "original amounts and credit", changes: [
+    { discountNano: "10" }, { discountNano: "161" }, { discountNano: "011" }, { discountNano: 11 },
+    { discountNano: undefined }, { grossNano: "0160" }, { grossNano: undefined },
+    { subscription: null }, { subscription: { ...plan, coveredNano: "19" } },
+    { subscription: { ...plan, coveredNano: 20 } }, { subscription: { ...plan, coveredNano: "020" } },
+    { subscription: { ...plan, planId: "private plan" } }, { subscription: { ...plan, extra: true } },
+  ] },
+  { label: "cycle, meter and issue times", changes: [
+    { cycleStartMs: -1 }, { cycleStartMs: 10.5 }, { cycleStartMs: undefined },
+    { cycleEndMs: 20 }, { cycleEndMs: "30" }, { cycleEndMs: Number.MAX_SAFE_INTEGER + 1 },
+    { meteredAtMs: 9 }, { meteredAtMs: 20.5 }, { meteredAtMs: undefined },
+    { issuedAtMs: 19 }, { issuedAtMs: Date.now() + 86_400_000 }, { issuedAtMs: undefined }, { issuedAtMs: "21" },
+  ] },
+  { label: "original quote", changes: [
+    withQuote({ quoteId: "private quote" }), withQuote({ quoteId: undefined }), withQuote({ extra: "private" }),
+    withQuote({ effectiveAtMs: 9 }), withQuote({ effectiveAtMs: 21 }), withQuote({ effectiveAtMs: 15.5 }),
+    withQuote({ usdNumerator: "0" }), withQuote({ sourceDenominator: "050" }),
+    withQuote({ sourceDenominator: "18446744073709551616" }), withQuote({ usdNumerator: "52" }),
+  ] },
+  { label: "independently rounded USD amounts", changes: [
+    { usdSettlement: { totalNano: "132" } }, { usdSettlement: { ...settlement, private: true } },
+    { usdSettlement: { ...settlement, grossNano: "163" } }, { usdSettlement: { ...settlement, totalNano: "131" } },
+    { usdSettlement: { ...settlement, grossNano: "0164" } }, { usdSettlement: { ...settlement, totalNano: "0132" } },
+  ] },
+])("blocks an inconsistent foreign statement locally before click or Enter for $label", ({ changes }) => {
+  render(<FleetUsageView tasks={[]} />);
+  for (const change of changes) {
+    const signed = input("EUR", change);
+    fireEvent.change(field(), { target: { value: signed } });
+    expect(submit()).toBeDisabled();
+    expect(field()).toHaveAttribute("aria-invalid", "true");
+    fireEvent.click(submit());
+    fireEvent.keyDown(field(), { key: "Enter" });
+    expect(imports()).toHaveLength(0);
+    expect(field()).toHaveValue(signed);
+    expect(status()).toHaveTextContent("Check the original amounts");
+    expect(status()).toHaveAttribute("role", "alert");
+    expect(document.body).not.toHaveTextContent(/private-quote|private-plan/);
+    expect(screen.getByTestId("usage-batch-open")).toBeDisabled();
+  }
+  act(() => setLocale("zh-CN"));
+  expect(status()).toHaveTextContent("请核对原币金额");
+  fireEvent.keyDown(field(), { key: "Escape" });
+  expect(field()).toHaveValue("");
+  expect(screen.getByTestId("usage-batch-open")).toBeEnabled();
+});
+
+it("uses exact integers for fully covered and full-width charges and accepts the inclusive time boundaries", () => {
+  render(<FleetUsageView tasks={[]} />);
+  const maximum = ((1n << 128n) - 1n).toString();
+  const factor = ((1n << 64n) - 1n).toString();
+  for (const change of [
+    { grossNano: maximum, discountNano: "0", totalNano: maximum, subscription: null,
+      usdSettlement: { quote: { ...quote, usdNumerator: factor, sourceDenominator: factor },
+        grossNano: maximum, totalNano: maximum } },
+    { ...withQuote({ effectiveAtMs: 20 }), issuedAtMs: 20, cycleEndMs: 21 },
+    { subscription: undefined, discountNano: "31", issuedAtMs: 30 },
+    { subscription: { ...plan, coveredNano: "149" }, totalNano: "0", usdSettlement: { ...settlement, totalNano: "0" } },
+  ]) {
+    fireEvent.change(field(), { target: { value: input("KWD", change) } });
+    expect(submit()).toBeEnabled();
+  }
+  const overflow = input("KWD", { grossNano: maximum, discountNano: maximum, totalNano: "0", subscription: null,
+    usdSettlement: { ...settlement, grossNano: maximum, totalNano: "0" } });
+  fireEvent.change(field(), { target: { value: overflow } });
+  expect(submit()).toBeDisabled();
+  expect(imports()).toHaveLength(0);
+});
+
+it("sends only the unchanged statement on an explicit retry and keeps a failed verification distinct from a local refusal", async () => {
+  render(<FleetUsageView tasks={[]} />);
+  fireEvent.change(field(), { target: { value: input("EUR", { discountNano: "12" }) } });
+  expect(submit()).toBeDisabled();
+  const signed = input("EUR");
+  fireEvent.change(field(), { target: { value: signed } });
+  expect(submit()).toBeEnabled();
+  expect(field()).toHaveAttribute("aria-invalid", "false");
+  invoke.mockImplementationOnce(async (_, args) => ({
+    ok: false, requestId: args.request.requestId, error: { messageKey: "private-account" },
+  }));
+  fireEvent.keyDown(field(), { key: "Enter", isComposing: true });
+  expect(imports()).toHaveLength(0);
+  fireEvent.keyDown(field(), { key: "Enter" });
+  await screen.findByText(/Statement not confirmed/);
+  expect(imports().map(([, args]) => args.request.params)).toEqual([{ statement: signed }]);
+  expect(field()).toHaveValue(signed);
+  expect(document.body).not.toHaveTextContent(/private-account|private-quote|private-plan/);
+  invoke.mockImplementationOnce(async (_, args) => ({
+    ok: true, requestId: args.request.requestId, result: { ...receipt, held: true },
+  }));
+  fireEvent.click(submit());
+  await screen.findByText(/remains on hold/);
+  expect(field()).toHaveValue("");
+  expect(imports().map(([, args]) => args.request.params)).toEqual([{ statement: signed }, { statement: signed }]);
+  expect(document.body).not.toHaveTextContent(/private-account|private-quote|private-plan/);
+});
+
+it("keeps currency-less USD compatibility without accepting a currency-less receipt for a foreign charge", async () => {
+  render(<FleetUsageView tasks={[]} />);
+  const legacy = { ...bill, held: false };
+  const usd = JSON.stringify({ payload: JSON.stringify(bill), signatureHex: "a".repeat(128) });
+  for (const signed of [input("EUR"), usd]) {
+    fireEvent.change(field(), { target: { value: signed } });
+    invoke.mockImplementationOnce(async (_, args) => ({ ok: true, requestId: args.request.requestId, result: legacy }));
+    fireEvent.click(submit());
+    await screen.findByText(signed === usd ? /budget reconciled/ : /Statement not confirmed/);
+    expect(field()).toHaveValue(signed === usd ? "" : signed);
+  }
+  fireEvent.change(field(), { target: { value: input("USD") } });
+  expect(submit()).toBeDisabled();
+  expect(imports()).toHaveLength(2);
 });

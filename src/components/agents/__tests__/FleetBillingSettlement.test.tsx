@@ -58,7 +58,10 @@ it("recognizes reviewed new three-letter currencies while rejecting funds, preci
   render(<FleetUsageView tasks={[]} />);
   const change = (currency: string) => fireEvent.change(field(), { target: { value: JSON.stringify({
     payload: JSON.stringify({ receiptId: "review", dispatchId: "dispatch", revision: 1, totalNano: "1",
-      currency, usdSettlement: { totalNano: "3" } }),
+      currency, grossNano: "2", discountNano: "1", cycleStartMs: 0, cycleEndMs: 1, meteredAtMs: 0, issuedAtMs: 0,
+      usdSettlement: { grossNano: "5", totalNano: "3",
+        quote: { quoteId: "rate", usdNumerator: "5", sourceDenominator: "2", effectiveAtMs: 0 } },
+    }),
     signatureHex: "a".repeat(128),
   }) } });
   for (const code of ["AED", "KWD", "BHD", "PLN", "VND", "XAF", "XCG", "XPF", "ZWG"]) {

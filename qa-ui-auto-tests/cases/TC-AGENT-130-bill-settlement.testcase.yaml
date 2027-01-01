@@ -22,24 +22,21 @@ steps:
 - wait_for: '[data-testid="fleet-usage-view"]'
 - fill:
     selector: '[data-testid="usage-billing-statement"]'
-    value: '{"payload": "{\"receiptId\": \"approval\", \"dispatchId\": \"sample\", \"currency\": \"XAD\", \"revision\": 1, \"totalNano\":
-      \"1\", \"usdSettlement\": {\"totalNano\": \"4\"}}", "signatureHex": "00000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000"}'
+    value: '{"payload": "{\"receiptId\":\"approval\",\"dispatchId\":\"sample\",\"currency\":\"XAD\",\"revision\":1,\"cycleStartMs\":10,\"cycleEndMs\":30,\"meteredAtMs\":20,\"issuedAtMs\":21,\"grossNano\":\"2\",\"discountNano\":\"1\",\"totalNano\":\"1\",\"usdSettlement\":{\"quote\":{\"quoteId\":\"fixture-rate\",\"effectiveAtMs\":10,\"usdNumerator\":\"13\",\"sourceDenominator\":\"4\"},\"grossNano\":\"7\",\"totalNano\":\"4\"}}", "signatureHex": "00000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000"}'
 - assert_text:
     selector: '[data-testid="usage-billing-status"]'
     contains: Unsupported billing currency
 - assert_disabled: '[data-testid="usage-billing-import"]'
 - fill:
     selector: '[data-testid="usage-billing-statement"]'
-    value: '{"payload": "{\"receiptId\": \"approval\", \"dispatchId\": \"sample\", \"currency\": \"XAU\", \"revision\": 1, \"totalNano\":
-      \"1\", \"usdSettlement\": {\"totalNano\": \"4\"}}", "signatureHex": "00000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000"}'
+    value: '{"payload": "{\"receiptId\":\"approval\",\"dispatchId\":\"sample\",\"currency\":\"XAU\",\"revision\":1,\"cycleStartMs\":10,\"cycleEndMs\":30,\"meteredAtMs\":20,\"issuedAtMs\":21,\"grossNano\":\"2\",\"discountNano\":\"1\",\"totalNano\":\"1\",\"usdSettlement\":{\"quote\":{\"quoteId\":\"fixture-rate\",\"effectiveAtMs\":10,\"usdNumerator\":\"13\",\"sourceDenominator\":\"4\"},\"grossNano\":\"7\",\"totalNano\":\"4\"}}", "signatureHex": "00000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000"}'
 - assert_text:
     selector: '[data-testid="usage-billing-status"]'
     contains: Unsupported billing currency
 - assert_disabled: '[data-testid="usage-billing-import"]'
 - fill:
     selector: '[data-testid="usage-billing-statement"]'
-    value: '{"payload": "{\"receiptId\": \"approval\", \"dispatchId\": \"sample\", \"currency\": \"XXX\", \"revision\": 1, \"totalNano\":
-      \"1\", \"usdSettlement\": {\"totalNano\": \"4\"}}", "signatureHex": "00000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000"}'
+    value: '{"payload": "{\"receiptId\":\"approval\",\"dispatchId\":\"sample\",\"currency\":\"XXX\",\"revision\":1,\"cycleStartMs\":10,\"cycleEndMs\":30,\"meteredAtMs\":20,\"issuedAtMs\":21,\"grossNano\":\"2\",\"discountNano\":\"1\",\"totalNano\":\"1\",\"usdSettlement\":{\"quote\":{\"quoteId\":\"fixture-rate\",\"effectiveAtMs\":10,\"usdNumerator\":\"13\",\"sourceDenominator\":\"4\"},\"grossNano\":\"7\",\"totalNano\":\"4\"}}", "signatureHex": "00000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000"}'
 - assert_text:
     selector: '[data-testid="usage-billing-status"]'
     contains: Unsupported billing currency
@@ -54,18 +51,15 @@ steps:
 - assert_enabled: '[data-testid="usage-batch-open"]'
 - fill:
     selector: '[data-testid="usage-billing-statement"]'
-    value: '{"payload": "{\"receiptId\": \"approval\", \"dispatchId\": \"sample\", \"currency\": \"VND\", \"revision\": 1, \"totalNano\":
-      \"1\", \"usdSettlement\": {\"totalNano\": \"4\"}}", "signatureHex": "00000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000"}'
+    value: '{"payload": "{\"receiptId\":\"approval\",\"dispatchId\":\"sample\",\"currency\":\"VND\",\"revision\":1,\"cycleStartMs\":10,\"cycleEndMs\":30,\"meteredAtMs\":20,\"issuedAtMs\":21,\"grossNano\":\"2\",\"discountNano\":\"1\",\"totalNano\":\"1\",\"usdSettlement\":{\"quote\":{\"quoteId\":\"fixture-rate\",\"effectiveAtMs\":10,\"usdNumerator\":\"13\",\"sourceDenominator\":\"4\"},\"grossNano\":\"7\",\"totalNano\":\"4\"}}", "signatureHex": "00000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000"}'
 - assert_enabled: '[data-testid="usage-billing-import"]'
 - fill:
     selector: '[data-testid="usage-billing-statement"]'
-    value: '{"payload": "{\"receiptId\": \"approval\", \"dispatchId\": \"sample\", \"currency\": \"XCG\", \"revision\": 1, \"totalNano\":
-      \"1\", \"usdSettlement\": {\"totalNano\": \"4\"}}", "signatureHex": "00000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000"}'
+    value: '{"payload": "{\"receiptId\":\"approval\",\"dispatchId\":\"sample\",\"currency\":\"XCG\",\"revision\":1,\"cycleStartMs\":10,\"cycleEndMs\":30,\"meteredAtMs\":20,\"issuedAtMs\":21,\"grossNano\":\"2\",\"discountNano\":\"1\",\"totalNano\":\"1\",\"usdSettlement\":{\"quote\":{\"quoteId\":\"fixture-rate\",\"effectiveAtMs\":10,\"usdNumerator\":\"13\",\"sourceDenominator\":\"4\"},\"grossNano\":\"7\",\"totalNano\":\"4\"}}", "signatureHex": "00000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000"}'
 - assert_enabled: '[data-testid="usage-billing-import"]'
 - fill:
     selector: '[data-testid="usage-billing-statement"]'
-    value: '{"payload": "{\"receiptId\": \"approval\", \"dispatchId\": \"sample\", \"currency\": \"KWD\", \"revision\": 1, \"totalNano\":
-      \"1\", \"usdSettlement\": {\"totalNano\": \"4\"}}", "signatureHex": "00000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000"}'
+    value: '{"payload": "{\"receiptId\":\"approval\",\"dispatchId\":\"sample\",\"currency\":\"KWD\",\"revision\":1,\"cycleStartMs\":10,\"cycleEndMs\":30,\"meteredAtMs\":20,\"issuedAtMs\":21,\"grossNano\":\"2\",\"discountNano\":\"1\",\"totalNano\":\"1\",\"usdSettlement\":{\"quote\":{\"quoteId\":\"fixture-rate\",\"effectiveAtMs\":10,\"usdNumerator\":\"13\",\"sourceDenominator\":\"4\"},\"grossNano\":\"7\",\"totalNano\":\"4\"}}", "signatureHex": "00000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000"}'
 - assert_enabled: '[data-testid="usage-billing-import"]'
 - click: '[data-testid="usage-billing-import"]'
 - assert_text:
@@ -170,6 +164,24 @@ steps:
 - assert_not_visible: '[data-testid="usage-billing-conversion"]'
 - assert_not_visible: '[data-testid="usage-billing-subtotals"]'
 - assert_focus_on: '[data-testid="usage-billing-history"]'
+- assert_no_runtime_errors: null
+- fill:
+    selector: '[data-testid="usage-billing-statement"]'
+    value: '{"payload": "{\"receiptId\":\"approval\",\"dispatchId\":\"sample\",\"currency\":\"KWD\",\"revision\":1,\"cycleStartMs\":10,\"cycleEndMs\":30,\"meteredAtMs\":20,\"issuedAtMs\":21,\"grossNano\":\"2\",\"discountNano\":\"1\",\"totalNano\":\"1\",\"usdSettlement\":{\"quote\":{\"quoteId\":\"fixture-rate\",\"effectiveAtMs\":21,\"usdNumerator\":\"13\",\"sourceDenominator\":\"4\"},\"grossNano\":\"7\",\"totalNano\":\"4\"}}", "signatureHex": "00000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000"}'
+- assert_text:
+    selector: '[data-testid="usage-billing-status"]'
+    contains: Check the original amounts
+- assert_disabled: '[data-testid="usage-billing-import"]'
+- press:
+    selector: '[data-testid="usage-billing-statement"]'
+    key: Enter
+- assert_text:
+    selector: '[data-testid="usage-billing-status"]'
+    contains: Check the original amounts
+- press:
+    selector: '[data-testid="usage-billing-statement"]'
+    key: Escape
+- assert_enabled: '[data-testid="usage-batch-open"]'
 - assert_no_runtime_errors: null
 verification:
   review: reviewed
@@ -409,6 +421,35 @@ verification:
     - 78
     - 79
     - 80
+  - id: R4
+    requirement: Reject a quote effective after metering even when the source amounts and both conversions agree.
+    ui_standard:
+    - UI-BTN-01
+    - UI-KEY-01
+    - UI-INP-01
+    - UI-INP-02
+    - UI-I18N-01
+    actions:
+    - 81
+    - 84
+    - 86
+    checkpoints:
+    - step: 82
+      expectation: A late quote prompts a local check of the original charge.
+    - step: 83
+      expectation: Import remains disabled.
+    - step: 85
+      expectation: Enter cannot bypass the original quote time.
+    - step: 87
+      expectation: Escape clears the statement and restores the batch action.
+    - step: 88
+      expectation: Leaving the historical review and rejecting the paste cause no runtime errors.
+    results:
+    - 82
+    - 83
+    - 85
+    - 87
+    - 88
   visual:
   - check: Review exact amounts and focus in both languages
     method: manual
