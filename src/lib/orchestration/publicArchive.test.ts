@@ -97,6 +97,8 @@ it("enforces both expanded and logical sizes and exact field counts", async () =
   const generate = (n: number, bytes: number) => Array.from({ length: n }, (_, i) => ({ path: "f" + (i + 10) + ".txt", bytes }));
   for (const patch of [
     { entries: [] }, { entries: generate(65, 1) }, { entries: generate(5, 2097152) }, { entries: generate(1, 2097153) },
+    { entries: [{ path: "docs/", bytes: 0 }, { path: "docs/a.md", bytes: 1 }] },
+    { entries: [{ path: "docs/", bytes: 1 }, { path: "docs/a.md", bytes: 1 }] },
     { entries: [{ path: "a.md", bytes: 1, body: "no" }] }, { entries: generate(1, 0) }, { entries: generate(1, 1.2) },
     { entries: generate(1, Number.NaN) }, { bytes: 4194305 }, { name: "private.zip" }, { name: "plan.xls" },
     { name: "plan.ZIP" }, { archivePath: "other" }, { digest: file.digest.toUpperCase() }, { digest: "1" },

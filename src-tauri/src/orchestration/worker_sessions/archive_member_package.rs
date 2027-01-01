@@ -213,3 +213,45 @@ async fn r1166_archive_refuses_private_ambiguous_or_unapproved_names_before_expo
     }
     assert_eq!(rows(&doc), json!([]));
 }
+
+fn with_explicit_parent() -> Vec<u8> {
+    let mut writer = zip::ZipWriter::new(Cursor::new(Vec::new()));
+    writer
+        .add_directory("docs/", SimpleFileOptions::default())
+        .unwrap();
+    for (path, body) in [
+        ("docs/status.json", b"{}".as_slice()),
+        ("README.md", CONTENTS),
+        ("catalog.csv", b"unapproved".as_slice()),
+    ] {
+        writer
+            .start_file(
+                path,
+                SimpleFileOptions::default().compression_method(Deflated),
+            )
+            .unwrap();
+        writer.write_all(body).unwrap();
+    }
+    writer.finish().unwrap().into_inner()
+}
+
+#[tokio::test]
+async fn r2445_a_verified_parent_is_neither_selectable_nor_delivered_to_the_worker() {
+    let doc = local();
+    sample(&doc.file, &with_explicit_parent());
+    // ready() verifies the entire digest and exactly three file rows,
+    // reviewing only sorted file numbers 1 and 3.
+    let (_, id) = ready(&doc).await;
+    assert_eq!(claim(&doc, &id).result.unwrap(), expected(&id));
+    assert!(!claim(&doc, &id).ok);
+    redacted(&rows(&doc));
+}
+
+#[tokio::test]
+async fn r2445_adding_only_a_parent_after_review_invalidates_the_original_approval() {
+    let doc = local();
+    let view = preview(&doc);
+    sample(&doc.file, &with_explicit_parent());
+    assert!(call(&doc, consent(&view)).is_err());
+    assert_eq!(rows(&doc), json!([]));
+}

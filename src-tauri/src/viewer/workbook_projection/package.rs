@@ -9,6 +9,8 @@ use std::{
 
 const MAX_MEMBERS: usize = 64;
 pub(super) mod inventory;
+#[cfg(test)]
+mod inventory_parents;
 struct Header {
     name: String,
     size: usize,
@@ -28,7 +30,16 @@ fn long(raw: &[u8], p: usize) -> Result<usize> {
     Ok(u32::from_le_bytes(slice(raw, p, 4)?.try_into().map_err(|_| Unsupported)?) as usize)
 }
 
-fn index(raw: &[u8], supported: fn(&str) -> bool, minimum: usize) -> Result<Vec<Header>> {
+enum Purpose {
+    Office,
+    PublicInventory,
+}
+
+fn index(raw: &[u8], supported: fn(&str) -> bool, purpose: Purpose) -> Result<Vec<Header>> {
+    let minimum = match purpose {
+        Purpose::Office => 5,
+        Purpose::PublicInventory => 1,
+    };
     ensure((22..=MAX_FILE).contains(&raw.len()))?;
     let end = raw.len() - 22;
     let dir = &raw[end..];
@@ -56,8 +67,8 @@ fn index(raw: &[u8], supported: fn(&str) -> bool, minimum: usize) -> Result<Vec<
             h.starts_with(b"PK\x01\x02")
                 && short(h, 8)? & !0x800 == 0
                 && matches!(short(h, 10)?, 0 | 8)
-                && (1..=MAX_PART).contains(&size)
-                && (1..=MAX_FILE).contains(&compressed)
+                && size <= MAX_PART
+                && compressed <= MAX_FILE
                 && (1..=96).contains(&n)
                 && short(h, 30)? == 0
                 && short(h, 32)? == 0
@@ -67,7 +78,14 @@ fn index(raw: &[u8], supported: fn(&str) -> bool, minimum: usize) -> Result<Vec<
         total = total.checked_add(size).ok_or(Unsupported)?;
         ensure(total <= MAX_EXPANDED)?;
         let name = std::str::from_utf8(slice(raw, pos + 46, n)?).map_err(|_| Unsupported)?;
-        ensure(name.is_ascii() && names.insert(name.to_ascii_lowercase()) && supported(name))?;
+        ensure(name.is_ascii() && names.insert(name.to_ascii_lowercase()))?;
+        if matches!(purpose, Purpose::PublicInventory) && name.ends_with('/') {
+            // Count markers as physical records and keep them for the local
+            // header, contiguity and attribute checks. Office never opts in.
+            ensure(size == 0 && compressed == 0 && short(h, 10)? == 0 && long(h, 16)? == 0)?;
+        } else {
+            ensure(size > 0 && compressed > 0 && supported(name))?;
+        }
         let local = slice(raw, offset, 30)?;
         ensure(
             local.starts_with(b"PK\x03\x04")
@@ -111,7 +129,7 @@ pub(super) fn open_for(
     supported: fn(&str) -> bool,
 ) -> Result<Parts> {
     ensure(live())?;
-    let headers = index(raw, supported, 5)?;
+    let headers = index(raw, supported, Purpose::Office)?;
     let mut archive = zip::ZipArchive::new(Cursor::new(raw)).map_err(|_| Unsupported)?;
     ensure(archive.len() == headers.len())?;
     let mut parts = Parts::new();

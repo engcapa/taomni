@@ -5,6 +5,31 @@ use super::*;
 use crc32fast::Hasher;
 use flate2::{Decompress, FlushDecompress, Status};
 
+// A directory is optional metadata for a prefix that a permitted file
+// already discloses. Check the exact spelling even for out-of-order
+// records. A directory alone cannot add a name to the owner's inventory.
+fn parent_marker(h: &[u8], name: &str, headers: &[Header]) -> Result<()> {
+    let dos = short(h, 38)?;
+    let unix = short(h, 40)?;
+    ensure(
+        short(h, 36)? == 0
+            && matches!(short(h, 6)?, 10 | 20)
+            && dos & !0x31 == 0
+            && match h[5] {
+                0 => unix == 0 && dos & 0x10 != 0,
+                3 => unix & !0o777 == 0o040000,
+                _ => false,
+            },
+    )?;
+    let path = name.strip_suffix('/').ok_or(Unsupported)?;
+    ensure(path.split('/').all(|part| !matches!(part, "" | "." | "..")))?;
+    ensure(
+        headers
+            .iter()
+            .any(|file| file.size > 0 && file.name.starts_with(name)),
+    )
+}
+
 pub(crate) fn checked_inventory(
     raw: &[u8],
     supported: fn(&str) -> bool,
@@ -12,9 +37,14 @@ pub(crate) fn checked_inventory(
 ) -> Result<Vec<(String, usize)>> {
     ensure(live())?;
     let mut entries = Vec::new();
-    for member in index(raw, supported, 1)? {
+    let headers = index(raw, supported, Purpose::PublicInventory)?;
+    for member in &headers {
         ensure(live())?;
         let h = slice(raw, member.central, 46)?;
+        if member.name.ends_with('/') {
+            parent_marker(h, &member.name, &headers)?;
+            continue;
+        }
         let method = short(h, 10)?;
         let version = short(h, 6)?;
         let mode = short(h, 40)?;
@@ -46,10 +76,10 @@ pub(crate) fn checked_inventory(
             inflate_crc(compressed, member.size, live)?
         };
         ensure(crc as usize == long(h, 16)? && live())?;
-        entries.push((member.name, member.size));
+        entries.push((member.name.clone(), member.size));
     }
     entries.sort_unstable();
-    ensure(live())?;
+    ensure(!entries.is_empty() && live())?;
     Ok(entries)
 }
 

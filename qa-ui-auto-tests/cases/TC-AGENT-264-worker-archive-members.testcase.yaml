@@ -35,7 +35,7 @@ steps:
 - wait_for: '[data-testid="fleet-archive-choose"]:enabled'
 - assert_text:
     selector: '[data-testid="fleet-archive-scope"]'
-    contains: up to 4 MiB
+    contains: up to 4 MiB with at least one file. The 64-entry limit includes parent folders. Only files get selection numbers.
 - assert_text:
     selector: '[data-testid="fleet-archive-scope"]'
     contains: model provider
@@ -524,6 +524,13 @@ verification:
       cancellation and selection in main. Confirm the original picker source, row order, two separate acknowledgements, expiry,
       changes to an unselected member, same-name replacements and rejection of links or hidden entries. Test visibility, detached
       windows, IME, Vault lock and owner loss independently. Verify no public capability on macOS or Windows.
+  - check: Verify explicit ZIP parents with the real Linux chooser and original Worker
+    method: external
+    reason: Prepare two disposable ZIP files containing README.md, catalog.csv and docs/status.json. In one, add a stored
+      zero-length docs/ directory with ordinary permissions and no extra fields. Both inventories must show only the three
+      regular files in the same order. Select 1 and 3. Check the original Worker receives only their relative paths and
+      lengths. Replacing one ZIP with the other after review must invalidate approval even when file rows match. Reject
+      orphan, aliased, nonempty, linked or duplicate directory records, and 65 physical records including a parent.
   - check: Claim through the real original Worker and verify storage after interruption
     method: external
     reason: Run orchestration_native_archive_members_only_deliver_the_reviewed_names_once on Linux with the matching companion

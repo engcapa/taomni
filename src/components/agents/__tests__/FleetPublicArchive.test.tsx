@@ -51,6 +51,19 @@ async function open(extra = "") {
 }
 
 
+it("explains that parent markers count toward the limit but only files can be selected", async () => {
+  await open();
+  expect(id("scope")).toHaveTextContent("The 64-entry limit includes parent folders. Only files get selection numbers.");
+  await choice();
+  click("preview");
+  await shown("recipient");
+  expect(id("members")).toHaveTextContent("1. README.md");
+  expect(id("members")).toHaveTextContent("3. docs/status.json");
+  expect(id("members")).not.toHaveTextContent("catalog.csv");
+  expect(requests("reviewArchiveMembers")[0].command.memberNumbers).toEqual([1, 3]);
+  expect(requests("startArchiveMembers")).toEqual([]);
+});
+
 function toggle(number: number) {
   click("item-" + number);
 }
@@ -327,6 +340,9 @@ it("withholds a malformed reply without persisting a partial inventory", async (
   await choice();
   click("preview");
   expect(await shown("notice")).toHaveTextContent("Cannot verify this ZIP");
+  expect(id("notice")).toHaveTextContent("without extra fields or comments");
+  act(() => setLocale("zh-CN"));
+  expect(id("notice")).toHaveTextContent("无额外字段和注释");
   expect(id("choose")).toHaveFocus();
   expect(absent("source")).toBeNull();
   expect(absent("members")).toBeNull();
@@ -403,6 +419,7 @@ it("keeps the same recipient and approved names when the owner switches language
   await preview();
   act(() => setLocale("zh-CN"));
   expect(id("scope")).toHaveTextContent("模型提供方");
+  expect(id("scope")).toHaveTextContent("连同父目录记录最多 64 项，只有文件参与编号");
   expect(id("members")).toHaveAccessibleName("本次提供给 Worker 的清单 · 2 项 · 37 字节");
   expect(id("members")).toHaveTextContent("README.md");
   expect(id("recipient")).toHaveTextContent("Claude Code");
