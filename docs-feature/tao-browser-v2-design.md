@@ -1,5 +1,7 @@
 # Taomni Browser V2：独立 CEF 浏览器插件设计
 
+> 2027-01-01 更新。产品负责人批准 [Windows x64 首发例外](tao-browser-v2/windows-release-candidate.md)，保留签名、沙箱与出口监管。此决定只涉及 Windows x64 的发布范围。G-CEF-01 技术验收仍为 BLOCKED，Linux 与 macOS 独立评审。下列基线与原计划保留供追溯。
+
 - 修订日期 2026-12-27（评审修订版）。**可交接开发**：按实施计划逐卡认领。TASK-03A 及之后受 G-CEF-01（§4.1）约束。全部产品验收尚未执行。
 - 当前基线 `feat/browser-v2` / `36fd55db92fccb9659924669f1d1d244352ac3d6`。初稿基线 `2fef558c2`。此轮只交付设计、图稿与任务分解。
 - 阅读顺序：本文 → [实施计划](tao-browser-v2/implementation.md)（先读其 §0 交接协议）。代理默认值以 D-07 为准，配置和验收详见 §5.3、§9.3。

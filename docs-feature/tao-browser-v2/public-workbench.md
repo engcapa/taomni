@@ -4,7 +4,7 @@
 
 用户从设置启用已验签的 Tao Browser，在工作台地址栏输入 HTTP 或 HTTPS 地址。Core 复查当前启用版本、窗口、工作台和 `network.egress` 权限，创建独占页面通道。普通模块调用无法取得该通道。其他模块的外链交接和正式发行各自保留原有条件。
 
-[正式安装校验](../../src-tauri/src/plugin/verify/package.rs)已接入 [Windows x64 公网发行包](windows-release-candidate.md)。受信模块签名、精确的正式声明和经核对的 CEF 文件同时成立时，允许浏览器使用 `network.egress`。仓库中的 provisional 插件仍只声明 `fs.dataDir`。环境变量不能为常规安装开启联网。Linux 与 macOS 共用用例，各自需要完成实际引擎验证和签名包激活。
+[正式安装校验](../../src-tauri/src/plugin/verify/package.rs)已接入 [Windows x64 公网发行包](windows-release-candidate.md)。受信模块签名、精确的正式声明和经核对的 CEF 文件同时成立时，允许浏览器使用 `network.egress`。0.1.0 声明 `fs.dataDir` 和 `network.egress`，要求 Core 0.6.15 或更高版本。旧 provisional 控制包只允许 `fs.dataDir`。环境变量不能为常规安装开启联网。Linux 与 macOS 共用用例，各自需要完成实际引擎验证和签名包激活。
 
 Windows x64 候选继续校验 CEF 文件、网络服务 AppContainer、GPU、子进程和退出状态。每次引擎启动固定公网或本地验证范围。公网地址无需列入测试站点清单。受控站点沿用包内固定端口，相关用例不访问公网。两类引擎不能通过重定向、页面请求或新增标签互换范围。
 

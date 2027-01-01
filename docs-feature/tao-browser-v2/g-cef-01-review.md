@@ -2,7 +2,7 @@
 
 2026-12-28–2027-01-01 · [Decision rules](../tao-browser-v2-design.md#41-gate-g-cef-01进入完整产品开发前) · [Implementation](implementation.md#task-02e)
 
-**BLOCKED.** On 2026-12-31 the user authorized early development of the [disabled product module](control-host.md). The decision changes implementation order only. Native launch approval, browsing, distribution, platform qualification and performance acceptance remain outstanding.
+**BLOCKED.** The product owner authorized early development on 2026-12-31 and a [Windows x64 release exception](windows-release-candidate.md) on 2027-01-01. The exception keeps module verification, process isolation and egress enforcement in place. It does not certify the missing measurements, Windows 10, Linux or macOS.
 
 ## Evidence scope
 
