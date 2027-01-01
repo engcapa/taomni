@@ -75,6 +75,42 @@ steps:
     selector: '[data-testid="fleet-budget-history-remainder"]'
     contains: Added $0 · Reduced $0
 - assert_no_runtime_errors: null
+- open: ${cfg.app.base_url}/?fleetFixture=budget-renewal&earlierPeriods=1&equalTotal=1
+- wait_for: '[data-testid="welcome-panel"]'
+- click: '[data-testid="home-open-agents"]'
+- wait_for: '[data-testid="fleet-task-item-T-141"]'
+- click: '[data-testid="fleet-task-item-T-141"]'
+- click: '[data-testid="fleet-run-tools"]'
+- wait_for: '[data-testid="fleet-budget-read"]'
+- click: '[data-testid="fleet-budget-read"]'
+- assert_text:
+    selector: '[data-testid="fleet-budget-closed-toggle"]'
+    contains: '22'
+- fill:
+    selector: '[data-testid="fleet-limit"]'
+    value: '2'
+- fill:
+    selector: '[data-testid="fleet-budget-reset-date"]'
+    value: 2099-01-01T00:00
+- click: '[data-testid="fleet-budget-renew-confirm"]'
+- assert_enabled: '[data-testid="fleet-budget-renew"]'
+- click: '[data-testid="fleet-budget-renew"]'
+- assert_text:
+    selector: '[data-testid="fleet-tools-error"]'
+    contains: Read this budget again
+- assert_not_visible: '[data-testid="fleet-tools-result"]'
+- assert_not_visible: '[data-testid="fleet-budget-renew"]'
+- assert_not_visible: '[data-testid="fleet-budget-closed-toggle"]'
+- click: '[data-testid="fleet-budget-read"]'
+- assert_text:
+    selector: '[data-testid="fleet-budget-closed-toggle"]'
+    contains: '23'
+- assert_not_visible: '[data-testid="fleet-budget-renew"]'
+- click: '[data-testid="fleet-budget-closed-toggle"]'
+- assert_text:
+    selector: '[data-testid="fleet-budget-history-remainder"]'
+    contains: Settled $1.5 · Added $0 · Reduced $0
+- assert_no_runtime_errors: null
 verification:
   review: reviewed
   requirements:
@@ -183,6 +219,42 @@ verification:
     - 32
     - 33
     - 34
+  - id: R4
+    requirement: Reject a renewal that moves one nanodollar from older debits into a visible period while preserving the total. Recover from an explicit read.
+    ui_standard:
+    - UI-BTN-01
+    - UI-BTN-04
+    - UI-CHK-03
+    - UI-I18N-01
+    actions: [35, 37, 39, 40, 42, 44, 45, 46, 48, 53, 56]
+    checkpoints:
+    - step: 36
+      expectation: The same main window opens a fresh budget example.
+    - step: 38
+      expectation: The original run can be selected.
+    - step: 41
+      expectation: The read action is available.
+    - step: 43
+      expectation: The review starts from twenty-two closed periods.
+    - step: 47
+      expectation: The original review and a distinct amount and date are present.
+    - step: 49
+      expectation: The altered attribution prevents confirmation.
+    - step: 50
+      expectation: No success message is shown.
+    - step: 51
+      expectation: Renewal cannot be repeated using the old review.
+    - step: 52
+      expectation: The previous balance and history have been removed.
+    - step: 54
+      expectation: Only a new read reveals the additional closing record.
+    - step: 55
+      expectation: No second renewal is offered.
+    - step: 57
+      expectation: The earlier amount is intact and both correction counters have reset.
+    - step: 58
+      expectation: No renderer error is reported.
+    results: [36, 38, 41, 43, 47, 49, 50, 51, 52, 54, 55, 57, 58]
   visual:
   - check: Budget pagination and focus
     method: manual
@@ -190,6 +262,11 @@ verification:
       long amounts and warning contrast. Check focus on the next heading unless the user moved it. Repeat for a trigger budget
       in the main window.
   native:
+  - check: Compare every retained period before and after one renewal
+    method: external
+    reason: On an isolated ledger compare the latest twenty periods, the exact row moved out of view, the prior remainder
+      and any outstanding reservations. Check a late correction, a competing review and a lost acknowledgement. Require
+      one write, no automatic retries and a fresh read before the user makes another decision.
   - check: Same-generation billing review and immutable closes
     method: external
     reason: Use a disposable profile with at least 42 closed periods and a trusted signed statement fixture. Verify each page in

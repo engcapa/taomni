@@ -523,7 +523,7 @@ export function handleBudgetRenewalFixture(command: string, params: Record<strin
     } };
   budgets.set(params.scopeKey, renewed);
   return { ok: true, requestId, ...(damageOnce("renewal") ? { error: rejected("orch.error.invalidBudget").error } : {}), result: {
-    ...projectBudgetHistory(structuredClone(renewed)), ...(signed ? { subscriptionBoundaryReview: review } : {}),
+    ...projectBudgetHistory(structuredClone(renewed), {}, true), ...(signed ? { subscriptionBoundaryReview: review } : {}),
     ...(local ? { subscriptionRollover: local } : {}),
   } };
 }

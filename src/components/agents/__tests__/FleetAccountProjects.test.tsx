@@ -55,6 +55,10 @@ afterEach(() => {
 async function select(key = scopeKey) {
   render(<AgentsPlatformView />);
   fireEvent.click(await ready("run-tools"));
+  await selectAccount(key);
+}
+
+async function selectAccount(key: string) {
   change("budget-target", "composite");
   await ready("composite-policy");
   change("composite-policy", key);
@@ -211,6 +215,11 @@ it("requires the dedicated capability, refreshed subscription, unlocked Vault an
   act(() => fleet.setState({ subscriptionId: "new-subscription" }));
   expect(absent("account-projects")).toBeNull();
   expect(actions().at(-1).type).toBe("cancel");
+  expect(absent("composite-selected")).toBeNull();
+  expect(absent("project-period-check")).toBeNull();
+  expect(el("budget-target")).toHaveValue("run");
+  await selectAccount(scopeKey);
+  enter();
   click("project-period-check");
   await ready("account-projects");
   act(() => fleet.setState({ loading: true }));
@@ -286,7 +295,17 @@ it.each(["count", "subscription"])("does not confirm a stale final %s or automat
     return result;
   });
   click("budget-renew");
-  await screen.findByText(/Could not confirm the closing amounts/);
+  if (fault === "subscription") {
+    await waitFor(() => expect(el("budget-target")).toHaveValue("run"));
+    await waitFor(() => expect(el("budget-read")).toBeEnabled());
+    expect(absent("composite-selected")).toBeNull();
+    expect(absent("tools-result")).toBeNull();
+    expect(absent("tools-error")).toBeNull();
+    expect(absent("budget-history")).toBeNull();
+    expect(absent("budget-renew-confirm")).toBeNull();
+  } else {
+    await screen.findByText(/Could not confirm the closing amounts/);
+  }
   expect(writes()).toHaveLength(1);
   expect(absent("account-projects")).toBeNull();
 });

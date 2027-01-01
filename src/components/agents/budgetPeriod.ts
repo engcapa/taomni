@@ -160,6 +160,42 @@ function continuousHistory(periods: ClosedBudgetPeriod[], active?: number | null
   return ordered.every((period, i) => period.nextResetAtMs === (i === 0 ? active : ordered[i - 1].previousResetAtMs));
 }
 
+const closedFields: (keyof ClosedBudgetPeriod)[] = [
+  "previousResetAtMs", "nextResetAtMs", "previousLimitNano", "previousWarned80", "closingSettledNano",
+  "closingLateCarryNano", "closingCreditNano", "closingReservedNano", "closingUnknownNano",
+];
+const carried = ["settledNano", "reservedNano", "unknownNano"] as const;
+
+// Renewal resets the correction counters, but cannot move principal or
+// holds between older cycles. The twentieth row moves into the remainder.
+function retainedPeriods(before: Budget, after: Budget, closed: ClosedBudgetPeriod) {
+  const prior = [...before.closedPeriods!].sort((a, b) => b.previousResetAtMs - a.previousResetAtMs);
+  const retained = prior.slice(0, 19);
+  const displaced = prior[19];
+  const tail = after.historyRemainder;
+  if (after.closedPeriods!.length !== retained.length + 1 || (before.historyRemainder && !tail)
+    || (tail?.periodCount ?? 0) !== (before.historyRemainder?.periodCount ?? 0) + Number(!!displaced)
+    || (before.periodAdjustments && !after.periodAdjustments)) return false;
+
+  if (before.periodAdjustments) {
+    const credits = pageAmounts(before)!.creditNano.toString();
+    if ((before.historyRemainder || credits !== "0" || closed.closingCreditNano !== undefined)
+      && closed.closingCreditNano !== credits) return false;
+  }
+  for (const row of retained) {
+    const boundary = row.previousResetAtMs;
+    const result = after.closedPeriods!.find((p) => p.previousResetAtMs === boundary);
+    if (!result || closedFields.some((key) => result[key] !== row[key])) return false;
+    const amounts = before.periodAdjustments?.[boundary];
+    if (amounts && !carried.every((key) => amounts[key] === after.periodAdjustments?.[boundary]?.[key])) return false;
+  }
+  if (!tail) return true;
+  const last = displaced && before.periodAdjustments?.[displaced.previousResetAtMs];
+  return tail.amounts.creditNano === "0" && tail.amounts.increaseNano === "0"
+    && carried.every((key) => BigInt(tail.amounts[key])
+      === BigInt(before.historyRemainder?.amounts[key] ?? "0") + BigInt(last?.[key] ?? "0"));
+}
+
 export function matchingRenewal(budget: Budget, scopeKey: string, previous: Budget, nextReset: number, limitNano: string): boolean {
   if (!completeBudgetPeriod(previous, scopeKey) || !completeBudgetPeriod(budget, scopeKey)) return false;
   const carry = !!previous.carryReview;
@@ -172,37 +208,22 @@ export function matchingRenewal(budget: Budget, scopeKey: string, previous: Budg
     || budget.previousPeriodUnresolved || budget.warned80 === true) return false;
 
   const current = budget.periodAdjustments?.[String(previous.resetAtMs)];
-  if (previous.historyRemainder) {
-    const after = budget.historyRemainder;
-    const expectedCount = previous.closedPeriods!.length + previous.historyRemainder.periodCount + 1;
-    const closed = budget.closedPeriods!.find((item) => item.previousResetAtMs === previous.resetAtMs);
-    if (!after || budget.closedPeriods!.length + after.periodCount !== expectedCount
-      || closed?.closingCreditNano !== pageAmounts(previous)?.creditNano.toString()
-      || after.amounts.creditNano !== "0" || after.amounts.increaseNano !== "0") return false;
-    // All earlier visible immutable closes except the oldest (if paged)
-    // survive. A same-total substitution must not pass as the new receipt.
-    const retained = [...previous.closedPeriods!].sort((a, b) => b.previousResetAtMs - a.previousResetAtMs).slice(0, 19);
-    for (const before of retained) {
-      const row = budget.closedPeriods!.find((item) => item.previousResetAtMs === before.previousResetAtMs);
-      if (!row || (Object.keys(before) as (keyof ClosedBudgetPeriod)[]).some((key) => before[key] !== row[key])) return false;
-    }
-  }
+  const closed = budget.closedPeriods!.find((period) => period.previousResetAtMs === previous.resetAtMs);
+  if (!closed || !retainedPeriods(previous, budget, closed)) return false;
   return budget.resetAtMs === nextReset && budget.limitNano === limitNano
     && previous.renewalReview !== budget.renewalReview && budget.carryReview === undefined
     && !budget.actorRecoveryRequired && budget.settledNano === "0" && budget.lateSettledCarryNano === "0"
     && budget.reservedNano === previous.reservedNano && budget.unknownNano === previous.unknownNano
     && BigInt(budget.historicalSettledNano!) === BigInt(previous.historicalSettledNano!) + BigInt(previous.settledNano)
-    && (!previous.periodAdjustments || budget.periodAdjustments !== undefined)
     && (!budget.periodAdjustments || Object.values(budget.periodAdjustments)
       .every((item) => item.increaseNano === "0" && item.creditNano === "0"))
     && (!current || (current.reservedNano === previous.reservedNano
       && current.unknownNano === previous.unknownNano && current.settledNano === previous.settledNano))
-    && budget.closedPeriods!.some((period) => period.previousResetAtMs === previous.resetAtMs && period.nextResetAtMs === nextReset
-      && period.previousLimitNano === previous.limitNano && period.closingSettledNano === previous.settledNano
-      && period.closingLateCarryNano === previous.lateSettledCarryNano
-      && (period.closingReservedNano ?? "0") === previous.reservedNano
-      && (period.closingUnknownNano ?? "0") === previous.unknownNano
-      && (previous.warned80 === undefined || period.previousWarned80 === previous.warned80));
+    && closed.nextResetAtMs === nextReset && closed.previousLimitNano === previous.limitNano
+    && closed.closingSettledNano === previous.settledNano && closed.closingLateCarryNano === previous.lateSettledCarryNano
+    && (closed.closingReservedNano ?? "0") === previous.reservedNano
+    && (closed.closingUnknownNano ?? "0") === previous.unknownNano
+    && (previous.warned80 === undefined || closed.previousWarned80 === previous.warned80);
 }
 
 export function usd(nano: string) {

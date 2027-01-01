@@ -150,3 +150,91 @@ it("does not deliver an earlier page into another Vault epoch", async () => {
   expect(screen.queryByTestId("fleet-budget-closed")).toBeNull();
   expect(screen.queryByTestId("fleet-budget-renew-confirm")).toBeNull();
 });
+
+function renewedHistory() {
+  const { first } = data();
+  const resetAtMs = Date.parse(renewalDate);
+  const reply = handleBudgetRenewalFixture("budget.set", { scopeKey, limitNano: "1000000000",
+    renewExpectedResetAtMs: first.resetAtMs, resetAtMs, renewalReview: first.renewalReview }, "renew");
+  if (!reply?.ok || !("result" in reply)) throw new Error("Missing receipt");
+  const after = reply.result as Budget;
+  const matches = () => matchingRenewal(after, scopeKey, first, resetAtMs, "1000000000");
+  expect(matches()).toBe(true);
+  return { first, after, matches };
+}
+
+function moveFromRemainder(budget: Budget, index: number, amount: bigint) {
+  const key = budget.closedPeriods![index].previousResetAtMs;
+  const amounts = budget.periodAdjustments!;
+  amounts[key] = { ...amounts[key], settledNano: amount.toString() };
+  const tail = budget.historyRemainder!.amounts;
+  tail.settledNano = (BigInt(tail.settledNano) - amount).toString();
+}
+
+it.each(["visible", "tail", "displaced"])("rejects redistribution of a %s adjustment at equal totals", (source) => {
+  const { first, after, matches } = renewedHistory();
+  if (source === "visible") moveFromRemainder(first, 0, 1n);
+  if (source === "displaced") moveFromRemainder(first, 19, 1n);
+  moveFromRemainder(after, 2, 1n);
+  expect(completeBudgetPeriod(first, scopeKey)).toBe(true);
+  expect(completeBudgetPeriod(after, scopeKey)).toBe(true);
+  expect(matches()).toBe(false);
+});
+
+it("moves exactly the oldest reviewed debit into the tail and ignores presentation order", () => {
+  const { first, after, matches } = renewedHistory();
+  moveFromRemainder(first, 19, 19n);
+  moveFromRemainder(first, 1, 1n);
+  moveFromRemainder(after, 2, 1n);
+  first.closedPeriods!.reverse();
+  after.closedPeriods!.reverse();
+  expect(matches()).toBe(true);
+});
+
+it("does not attach an invented close-time hold to an old row", () => {
+  const { after, matches } = renewedHistory();
+  after.closedPeriods![1].closingReservedNano = "1";
+  after.closedPeriods![1].closingUnknownNano = "0";
+  expect(completeBudgetPeriod(after, scopeKey)).toBe(true);
+  expect(matches()).toBe(false);
+});
+
+it.each(["changed", "lost"])("preserves short legacy histories when an older limit is %s", (change) => {
+  window.history.replaceState({}, "", "/?fleetFixture=budget-renewal");
+  resetOrchestrationStub();
+  const read = handleBudgetRenewalFixture("budget.status", { scopeKey }, "read");
+  if (!read?.ok || !("result" in read)) throw new Error("Missing budget");
+  const first = read.result as Budget;
+  const resetAtMs = Date.parse(renewalDate);
+  const response = handleBudgetRenewalFixture("budget.set", { scopeKey, limitNano: "1000000000",
+    renewExpectedResetAtMs: first.resetAtMs, resetAtMs, renewalReview: first.renewalReview }, "close");
+  if (!response?.ok || !("result" in response)) throw new Error("Missing renewal");
+  const after = response.result as Budget;
+  const matches = () => matchingRenewal(after, scopeKey, first, resetAtMs, "1000000000");
+  expect(matches()).toBe(true);
+  if (change === "changed") after.closedPeriods![1].previousLimitNano = "13";
+  else {
+    after.closedPeriods!.pop();
+    delete after.periodAdjustments;
+    delete first.periodAdjustments;
+  }
+  expect(completeBudgetPeriod(after, scopeKey)).toBe(true);
+  expect(matches()).toBe(false);
+});
+
+it("requires a manual read after a shifted debit and never resubmits the renewal", async () => {
+  window.history.replaceState({}, "", "/?fleetFixture=budget-renewal&earlierPeriods=1&equalTotal=1");
+  resetOrchestrationStub();
+  await open();
+  fireEvent.click(screen.getByTestId("fleet-budget-renew"));
+  expect(await screen.findByTestId("fleet-tools-error")).toHaveTextContent("Read this budget again");
+  expect(screen.queryByTestId("fleet-tools-result")).toBeNull();
+  expect(screen.queryByTestId("fleet-budget-renew")).toBeNull();
+  expect(screen.queryByTestId("fleet-budget-closed-toggle")).toBeNull();
+  fireEvent.click(screen.getByTestId("fleet-budget-read"));
+  const toggle = await screen.findByTestId("fleet-budget-closed-toggle");
+  expect(toggle).toHaveTextContent("23");
+  expect(screen.queryByTestId("fleet-budget-renew")).toBeNull();
+  expect(invoke.mock.calls.filter(([, args]) =>
+    (args?.request as { command?: string } | undefined)?.command === "budget.set")).toHaveLength(1);
+});

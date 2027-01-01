@@ -39,7 +39,7 @@ function example(mode = "runs", held = false, stale = false) {
 beforeEach(() => {
   setLocale("en");
   fleet.setState(fleet.getInitialState(), true);
-  vault.setState(vault.getInitialState(), true);
+  vault.setState({ ...vault.getInitialState(), state: "unlocked" }, true);
   invoke.mockReset().mockImplementation(invokeOrchestration);
   example();
 });
@@ -186,6 +186,8 @@ it("keeps the signed single-run and all-run approvals distinct across capability
   expect(el("account-runs")).toHaveTextContent("今后其他项目");
   act(() => vault.setState({ transitionPending: true }));
   await waitFor(() => expect(absent("account-runs")).toBeNull());
+  expect(absent("composite-selected")).toBeNull();
+  expect(absent("budget-renew-confirm")).toBeNull();
   expect(writes()).toHaveLength(0);
 });
 

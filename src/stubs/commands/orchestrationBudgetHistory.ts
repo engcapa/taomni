@@ -13,7 +13,7 @@ type Fixture = {
   }[];
 };
 
-export function projectBudgetHistory(budget: Fixture, params: Record<string, unknown> = {}) {
+export function projectBudgetHistory(budget: Fixture, params: Record<string, unknown> = {}, closing = false) {
   if (new URLSearchParams(window.location.search).get("earlierPeriods") !== "1"
     || budget.scopeKey !== "run:run-billing-1") return budget;
   const end = Date.UTC(2020, 0, 1);
@@ -39,8 +39,13 @@ export function projectBudgetHistory(budget: Fixture, params: Record<string, unk
   const periodAdjustments = Object.fromEntries(closedPeriods.map(({ previousResetAtMs: ms }) => [
     ms, ms === adjusted ? corrections : ms === end ? { ...zero, settledNano: "1000000000" } : zero,
   ]));
+  // Change only the response to the write. A separate status read still
+  // returns the original per-period figures for the newly closed budget.
+  const shift = closing && renewed && !earlier && new URLSearchParams(location.search).get("equalTotal") === "1";
+  if (shift) periodAdjustments[closedPeriods[1].previousResetAtMs] = { ...zero, settledNano: "1" };
+  const amounts = shift ? { ...corrections, settledNano: "1499999999" } : corrections;
   return {
     ...(earlier ? params : budget), closedPeriods, periodAdjustments,
-    historyRemainder: earlier ? { periodCount: 0, amounts: zero } : { periodCount: records.length - 20, amounts: corrections },
+    historyRemainder: earlier ? { periodCount: 0, amounts: zero } : { periodCount: records.length - 20, amounts },
   };
 }
