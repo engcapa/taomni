@@ -21,6 +21,7 @@ import { create } from "zustand";
 import { canApproveLocal, localAction, localCapabilities } from "../lib/orchestration/localPlan";
 import { databaseCapabilities, databaseTask, selectedDatabase, remoteSessionAction } from "../lib/orchestration/databaseSession";
 import { canDelegate, delegateReceipt, delegateScope, delegationReview, invalidDelegateReview } from "../lib/orchestration/delegatePlan";
+import { blockedPlanPreset } from "../lib/orchestration/planPreset";
 import { planScope, type RunPlan } from "../lib/orchestration/runPlan";
 import { ptyProgramOwner, ptyRequest, ptyScopes, ptyTaskOwner, terminalTask } from "./ptyOwner";
 import { ownedRequest, withObservedOwner } from "./observedOwner";
@@ -430,7 +431,7 @@ export const useOrchestrationStore = create<OrchestrationUiState>((set, get, api
     if (!state.connected) return false;
     const generation = state.generation;
     const params: Record<string, unknown> = { runId, decision };
-    if (decision === "approve" && state.error === "orch.error.inputReceiptMissing") return false;
+    if (decision === "approve" && (state.error === "orch.error.inputReceiptMissing" || blockedPlanPreset(state, runId))) return false;
     if (input) {
       const target = inputTarget(state, useVaultStore.getState(), input.target.taskId);
       const grant = inputGrant(input, target);

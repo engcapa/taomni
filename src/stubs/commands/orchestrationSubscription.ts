@@ -208,6 +208,23 @@ export function subscriptionFixture(
             activeDispatchId: null, failureReason: null, retryBlocked: false, uiKind: "done" }
       : task);
   }
+  const saved = fixture === "catalog-review" && new URLSearchParams(location.search).get("savedPreset");
+  if (saved && ["terminal", "preview", "local", "stage", "qualified"].includes(saved)
+    && state.fixtureApplied !== "catalog-" + saved) {
+    state.fixtureApplied = "catalog-" + saved;
+    const leadAgent = saved === "terminal" ? "aider" : saved === "preview" ? "ACP v2 Preview"
+      : saved === "local" ? "builtin-llm" : saved === "qualified" ? "codex:aider" : "Codex";
+    const runId = "run-billing-1";
+    state.runs = state.runs.map((run) => run.id === runId ? { ...run, leadAgent } : run);
+    state.tasks = state.tasks.map((task) => task.runId !== runId ? task : {
+      ...task, state: task.id === "T-141" ? "ready" : "pending", uiKind: "work",
+      agentId: task.id === "T-143" ? "Codex" : saved === "stage" && task.id === "T-142" ? "Qwen Code" : leadAgent,
+      activeDispatchId: null, dispatchState: null, attemptCount: 0, planOnly: true,
+      requestedScope: ["worktree:read", "worktree:write"],
+    });
+    state.approvals = state.approvals.filter((row) => row.runId !== runId);
+    state.questions = state.questions.filter((row) => !state.tasks.some((t) => t.id === row.taskId && t.runId === runId));
+  }
   if (fixture === "approval-queue") addDocumentReview(state.approvals);
   if (fixture === "history-index") prepareComparisonFixture(state);
   const subscriptionId = `sub-browser-${Date.now()}`;

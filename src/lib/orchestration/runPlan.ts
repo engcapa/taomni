@@ -7,7 +7,7 @@ import { canPlanDatabase, remoteSessionAction, databaseAction, pgStatsAction, pg
 import { canDelegate, validDelegateBudget, type DelegateBudget } from "./delegatePlan";
 import { canPlanPeer, workspaceAvailable, type AcpPeer } from "./acpPeer";
 import { canReviewModel } from "./modelReview";
-import { isPassiveAgentLabel } from "./agentCatalog";
+import { unavailablePreset } from "./planPreset";
 import { readPtyPresets, validPrompt, type PtyPreset } from "./ptyReview";
 
 export interface RunPlan {
@@ -59,7 +59,7 @@ interface Context {
 
 export function planScope(input: RunPlan, context: Context): string[] | null {
   const { leadAgent, acpPeerRef, ptyPeerRef, allowWrite, requestModel } = input;
-  if (isPassiveAgentLabel(leadAgent)) return null;
+  if (leadAgent !== inspectionAgent && unavailablePreset(leadAgent)) return null;
   if (leadAgent.trim().toLowerCase() === deepSeekAgent.toLowerCase()
     && (leadAgent !== deepSeekAgent || !requestModel || input.continuationOf
       || !safeDeepSeekText(input.objective.trim(), 16384))) return null;
@@ -87,9 +87,8 @@ export function planScope(input: RunPlan, context: Context): string[] | null {
     || input.requestSqlserver !== undefined
     || input.requestOracle !== undefined
     || input.requestHbaseFlags !== undefined;
-  const label = leadAgent.trim().normalize("NFKC").toLowerCase();
-  if (label === "builtin-llm" || label === inspectionAgent.toLowerCase()) {
-    if (leadAgent !== inspectionAgent || !canPlanInspection(windowLabel, capabilities)
+  if (leadAgent === inspectionAgent) {
+    if (!canPlanInspection(windowLabel, capabilities)
       || inspectionPath(input.projectId) || !validInspectionBase(input.baseRef)
       || allowWrite || optional.length || ptyPeerRef !== undefined || requestModel || database
       || input.workspaceAction !== undefined || input.remoteCheck !== undefined || input.noteAction !== undefined

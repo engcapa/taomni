@@ -115,6 +115,7 @@ impl OrchestrationStore {
                 "orch.error.invalidRunInput",
             ));
         }
+        permissions::check_plan_preset(&input.lead_agent)?;
         let peer = super::acp_peer::Pin::for_plan(&input.lead_agent, optional_scope)?;
         let text = peer.as_ref().is_some_and(super::acp_peer::Pin::text_only);
         let model_review = permissions::model_selection(input, optional_scope)?;
@@ -380,6 +381,7 @@ impl OrchestrationStore {
 
         match decision {
             "approve" => {
+                self.check_stored_presets(run_id, &lead_agent)?;
                 // R4-07: Verify pinned Git repository & commit OID have not drifted since `run.plan`!
                 let live_repo = resolve_git_repo_and_commit(&project_id, &base_ref)?;
                 let mut approved_oid = pinned_base_commit.clone();

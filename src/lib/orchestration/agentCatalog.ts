@@ -61,14 +61,10 @@ export const catalogPins: ReadonlyMap<string, readonly [string, Transport]> = ne
 ]);
 const knownNames = new Map(Array.from(catalogPins, ([id, [name]]) => [name.toLowerCase(), id]));
 
-// Neither a display label nor an unqualified catalog identifier conveys
-// the separate configuration and binding required for a terminal or preview.
-const passiveLabels = new Set([...catalogPins]
-  .filter(([, [, transport]]) => transport === "pty" || transport === "acp_v2")
-  .flatMap(([id, [name]]) => [id, name.toLowerCase()]));
-
-export function isPassiveAgentLabel(value: string) {
-  return passiveLabels.has(value.trim().normalize("NFKC").toLowerCase());
+// Compare whole labels only. Core also trims NEXT LINE (U+0085).
+export function catalogTransport(value: string) {
+  const key = value.replace(/^[\s\u0085]+|[\s\u0085]+$/gu, "").normalize("NFKC").toLowerCase();
+  return catalogPins.get(knownNames.get(key) ?? key)?.[1];
 }
 
 function parseRow(value: unknown): CatalogEntry | undefined {

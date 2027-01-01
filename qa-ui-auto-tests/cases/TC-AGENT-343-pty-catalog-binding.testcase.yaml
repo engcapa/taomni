@@ -1,7 +1,8 @@
 id: TC-AGENT-343
-title: Withdraw the whole PTY list when a managed program is presented as a terminal
+title: Check terminal bindings and prevent saved plans from treating catalog labels as runnable agents
 description: A conflicting preset removes local terminal review and launch actions. The managed Codex option still has
-  its original meaning. No terminal is started.
+  its original meaning. Saved plans using a bare terminal, preview or internal label allow cancellation only.
+  Qualified provider model names keep their normal review path. No terminal is started.
 modes:
 - browser
 covers:
@@ -12,7 +13,7 @@ tags:
 - p0
 - agents
 - regression
-timeout_sec: 100
+timeout_sec: 200
 steps:
 - open: ${cfg.app.base_url}/?fleetFixture=pty-review&mismatchedProgram=1
 - vault_first_run: qa-agent-343
@@ -55,11 +56,98 @@ steps:
     value: program
 - assert_text:
     selector: '[data-testid="fleet-catalog-count"]'
-    contains: No matching agents
+    contains: No separate PTY programs are listed for this plan. Check the host configuration.
 - assert_not_visible: '[data-testid="fleet-catalog-rows"]'
 - assert_not_visible: '[data-testid="fleet-pty-program-check"]'
 - click: '[data-testid="fleet-catalog-check"]'
 - assert_not_visible: '[data-testid="fleet-catalog-status"]'
+- assert_no_runtime_errors: null
+- open: ${cfg.app.base_url}/?fleetFixture=catalog-review&savedPreset=terminal
+- wait_for: '[data-testid="welcome-panel"]'
+- click: '[data-testid="home-open-agents"]'
+- wait_for: '[data-testid="fleet-task-item-T-141"]'
+- click: '[data-testid="fleet-task-item-T-141"]'
+- wait_for: '[data-testid="fleet-plan-approval-card"]'
+- wait_for: '[data-testid="fleet-plan-preset-blocked"]'
+- assert_text:
+    selector: '[data-testid="fleet-plan-preset-blocked"]'
+    contains: separately configured PTY program
+- assert_not_visible: '[data-testid="fleet-plan-grant"]'
+- assert_not_visible: '[data-testid="fleet-plan-approve"]'
+- assert_enabled: '[data-testid="fleet-plan-cancel"]'
+- press:
+    selector: '[data-testid="fleet-plan-cancel"]'
+    key: Enter
+- assert_not_visible: '[data-testid="fleet-plan-approval-card"]'
+- assert_no_runtime_errors: null
+- open: ${cfg.app.base_url}/?fleetFixture=catalog-review&savedPreset=preview
+- wait_for: '[data-testid="welcome-panel"]'
+- click: '[data-testid="home-open-agents"]'
+- wait_for: '[data-testid="fleet-task-item-T-141"]'
+- click: '[data-testid="fleet-task-item-T-141"]'
+- wait_for: '[data-testid="fleet-plan-approval-card"]'
+- wait_for: '[data-testid="fleet-plan-preset-blocked"]'
+- assert_text:
+    selector: '[data-testid="fleet-plan-preset-blocked"]'
+    contains: separately configured ACP v2 connection
+- assert_not_visible: '[data-testid="fleet-plan-grant"]'
+- assert_not_visible: '[data-testid="fleet-plan-approve"]'
+- assert_enabled: '[data-testid="fleet-plan-cancel"]'
+- press:
+    selector: '[data-testid="fleet-plan-cancel"]'
+    key: Enter
+- assert_not_visible: '[data-testid="fleet-plan-approval-card"]'
+- assert_no_runtime_errors: null
+- open: ${cfg.app.base_url}/?fleetFixture=catalog-review&savedPreset=local
+- wait_for: '[data-testid="welcome-panel"]'
+- click: '[data-testid="home-open-agents"]'
+- wait_for: '[data-testid="fleet-task-item-T-141"]'
+- click: '[data-testid="fleet-task-item-T-141"]'
+- wait_for: '[data-testid="fleet-plan-approval-card"]'
+- wait_for: '[data-testid="fleet-plan-preset-blocked"]'
+- assert_text:
+    selector: '[data-testid="fleet-plan-preset-blocked"]'
+    contains: local inspection
+- assert_not_visible: '[data-testid="fleet-plan-grant"]'
+- assert_not_visible: '[data-testid="fleet-plan-approve"]'
+- assert_enabled: '[data-testid="fleet-plan-cancel"]'
+- press:
+    selector: '[data-testid="fleet-plan-cancel"]'
+    key: Enter
+- assert_not_visible: '[data-testid="fleet-plan-approval-card"]'
+- assert_no_runtime_errors: null
+- open: ${cfg.app.base_url}/?fleetFixture=catalog-review&savedPreset=stage
+- wait_for: '[data-testid="welcome-panel"]'
+- click: '[data-testid="home-open-agents"]'
+- wait_for: '[data-testid="fleet-task-item-T-141"]'
+- click: '[data-testid="fleet-task-item-T-141"]'
+- wait_for: '[data-testid="fleet-plan-approval-card"]'
+- wait_for: '[data-testid="fleet-plan-preset-blocked"]'
+- assert_text:
+    selector: '[data-testid="fleet-plan-preset-blocked"]'
+    contains: separately configured PTY program
+- assert_not_visible: '[data-testid="fleet-plan-grant"]'
+- assert_not_visible: '[data-testid="fleet-plan-approve"]'
+- assert_enabled: '[data-testid="fleet-plan-cancel"]'
+- press:
+    selector: '[data-testid="fleet-plan-cancel"]'
+    key: Enter
+- assert_not_visible: '[data-testid="fleet-plan-approval-card"]'
+- assert_no_runtime_errors: null
+- open: ${cfg.app.base_url}/?fleetFixture=catalog-review&savedPreset=qualified
+- wait_for: '[data-testid="welcome-panel"]'
+- click: '[data-testid="home-open-agents"]'
+- wait_for: '[data-testid="fleet-task-item-T-141"]'
+- click: '[data-testid="fleet-task-item-T-141"]'
+- wait_for: '[data-testid="fleet-plan-approval-card"]'
+- assert_not_visible: '[data-testid="fleet-plan-preset-blocked"]'
+- assert_enabled: '[data-testid="fleet-plan-grant"]'
+- assert_enabled: '[data-testid="fleet-plan-approve"]'
+- assert_enabled: '[data-testid="fleet-plan-cancel"]'
+- press:
+    selector: '[data-testid="fleet-plan-cancel"]'
+    key: Enter
+- assert_not_visible: '[data-testid="fleet-plan-approval-card"]'
 - assert_no_runtime_errors: null
 verification:
   review: reviewed
@@ -170,11 +258,145 @@ verification:
     - 31
     - 33
     - 34
+  - id: R4
+    requirement: Review a saved plan that uses the bare terminal ID aider.
+    ui_standard: *id002
+    actions: [35, 37, 39, 46]
+    results: [36, 38, 40, 41, 42, 43, 44, 45, 47, 48]
+    checkpoints:
+    - step: 36
+      expectation: The desktop is ready for this saved plan.
+    - step: 38
+      expectation: The first task is visible in the feed.
+    - step: 40
+      expectation: The original plan and requested scopes remain visible.
+    - step: 41
+      expectation: The plan shows why approval is unavailable.
+    - step: 42
+      expectation: The hint identifies the correct path for a new plan.
+    - step: 43
+      expectation: Granting a broader scope is unavailable.
+    - step: 44
+      expectation: The whole plan is ineligible for approval.
+    - step: 45
+      expectation: The owner can still cancel this plan.
+    - step: 47
+      expectation: Pressing Enter cancels this plan and removes the approval card.
+    - step: 48
+      expectation: The renderer reports no runtime errors.
+  - id: R5
+    requirement: Review a saved ACP v2 Preview plan that has no separate peer binding.
+    ui_standard: *id002
+    actions: [49, 51, 53, 60]
+    results: [50, 52, 54, 55, 56, 57, 58, 59, 61, 62]
+    checkpoints:
+    - step: 50
+      expectation: The desktop is ready for this saved plan.
+    - step: 52
+      expectation: The first task is visible in the feed.
+    - step: 54
+      expectation: The original plan and requested scopes remain visible.
+    - step: 55
+      expectation: The plan shows why approval is unavailable.
+    - step: 56
+      expectation: The hint identifies the correct path for a new plan.
+    - step: 57
+      expectation: Granting a broader scope is unavailable.
+    - step: 58
+      expectation: The whole plan is ineligible for approval.
+    - step: 59
+      expectation: The owner can still cancel this plan.
+    - step: 61
+      expectation: Pressing Enter cancels this plan and removes the approval card.
+    - step: 62
+      expectation: The renderer reports no runtime errors.
+  - id: R6
+    requirement: Review a saved plan with the internal builtin-llm identifier.
+    ui_standard: *id002
+    actions: [63, 65, 67, 74]
+    results: [64, 66, 68, 69, 70, 71, 72, 73, 75, 76]
+    checkpoints:
+    - step: 64
+      expectation: The desktop is ready for this saved plan.
+    - step: 66
+      expectation: The first task is visible in the feed.
+    - step: 68
+      expectation: The original plan and requested scopes remain visible.
+    - step: 69
+      expectation: The plan shows why approval is unavailable.
+    - step: 70
+      expectation: The hint identifies the correct path for a new plan.
+    - step: 71
+      expectation: Granting a broader scope is unavailable.
+    - step: 72
+      expectation: The whole plan is ineligible for approval.
+    - step: 73
+      expectation: The owner can still cancel this plan.
+    - step: 75
+      expectation: Pressing Enter cancels this plan and removes the approval card.
+    - step: 76
+      expectation: The renderer reports no runtime errors.
+  - id: R7
+    requirement: Check all remaining stages when a later task names Qwen Code under a Codex lead.
+    ui_standard: *id002
+    actions: [77, 79, 81, 88]
+    results: [78, 80, 82, 83, 84, 85, 86, 87, 89, 90]
+    checkpoints:
+    - step: 78
+      expectation: The desktop is ready for this saved plan.
+    - step: 80
+      expectation: The first task is visible in the feed.
+    - step: 82
+      expectation: The original plan and requested scopes remain visible.
+    - step: 83
+      expectation: The plan shows why approval is unavailable.
+    - step: 84
+      expectation: The hint identifies the correct path for a new plan.
+    - step: 85
+      expectation: Granting a broader scope is unavailable.
+    - step: 86
+      expectation: The whole plan is ineligible for approval.
+    - step: 87
+      expectation: The owner can still cancel this plan.
+    - step: 89
+      expectation: Pressing Enter cancels this plan and removes the approval card.
+    - step: 90
+      expectation: The renderer reports no runtime errors.
+  - id: R8
+    requirement: Keep review available for the qualified model codex:aider and cancel without dispatching.
+    ui_standard: *id002
+    actions: [91, 93, 95, 101]
+    results: [92, 94, 96, 97, 98, 99, 100, 102, 103]
+    checkpoints:
+    - step: 92
+      expectation: The desktop is ready for this saved plan.
+    - step: 94
+      expectation: The first task is visible in the feed.
+    - step: 96
+      expectation: The original plan and requested scopes remain visible.
+    - step: 97
+      expectation: A catalog word inside a provider model name triggers no warning.
+    - step: 98
+      expectation: The original scope selector remains available.
+    - step: 99
+      expectation: The qualified provider plan retains its review control.
+    - step: 100
+      expectation: The owner can still cancel this plan.
+    - step: 102
+      expectation: Pressing Enter cancels this plan and removes the approval card.
+    - step: 103
+      expectation: The renderer reports no runtime errors.
   visual:
+  - check: Inspect the saved-plan warning in both languages and tab to Cancel in the original main window.
+    method: manual
+    reason: Confirm visible focus, readable wrapping and status announcements at different text sizes.
   - check: Read both languages in light and dark themes with 10 and 18 px text.
     method: manual
     reason: Check wrapping, keyboard focus, IME composition and visible status changes in the owning window.
   native:
+  - check: Check new and stored plans with all 42 presets, including pending stages and qualified model labels.
+    method: external
+    reason: Only Core can verify persisted plan identity, exact program bindings and scope checks across upgrades.
   - check: Check the exact program, digest, subscription, Vault session and permission for every configured ID, including
       reload and in-flight revocation.
     method: external

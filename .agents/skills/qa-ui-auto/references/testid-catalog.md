@@ -6623,6 +6623,7 @@
 - `[data-testid="fleet-input-public"]` — interactive [optional] — F-WS-6.fleet-input-public
 - `[data-testid="fleet-input-confirm"]` — interactive [optional] — F-WS-6.fleet-input-confirm
 - `[data-testid="fleet-input-clear"]` — interactive [optional] — F-WS-6.fleet-input-clear
+- `[data-testid="fleet-plan-preset-blocked"]` — display [optional] — F-WS-6.fleet-plan-preset-blocked
 - `[data-testid="fleet-plan-approve"]` — interactive — F-WS-6.fleet-plan-approve
 - `[data-testid="fleet-plan-cancel"]` — interactive — F-WS-6.fleet-plan-cancel
 - `[data-testid="fleet-handoff-injected"]` — display — F-WS-6.fleet-handoff-injected

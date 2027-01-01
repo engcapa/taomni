@@ -1,6 +1,37 @@
 //! Only the personally reviewed subset of the original plan can be granted.
 use super::{ErrorCode, OrchestrationError, OrchestrationStore, Result, store_err};
+use crate::orchestration::adapters::{AgentExecutionBoundary, agent_catalog};
 use rusqlite::params;
+use unicode_normalization::UnicodeNormalization;
+
+#[cfg(test)]
+#[path = "plan_preset_tests.rs"]
+mod preset_tests;
+
+// Only compare entire catalog labels. Model namespaces, configured PTY
+// selectors and separately pinned ACP peers have their own checks.
+pub(super) fn check_plan_preset(raw: &str) -> Result<()> {
+    let label: String = raw
+        .trim_matches(|c: char| c.is_whitespace() || c == '\u{feff}')
+        .nfkc()
+        .collect();
+    let blocked = agent_catalog().into_iter().any(|row| {
+        (row.id.eq_ignore_ascii_case(&label) || row.name.eq_ignore_ascii_case(&label))
+            && match row.execution_boundary {
+                AgentExecutionBoundary::ManagedPrerequisites => false,
+                AgentExecutionBoundary::NotDispatchable => true,
+                AgentExecutionBoundary::LocalInspection => raw != row.name,
+            }
+    });
+    if blocked {
+        return Err(OrchestrationError::new(
+            ErrorCode::ScopeDenied,
+            false,
+            "orch.error.unsupportedAgent",
+        ));
+    }
+    Ok(())
+}
 
 pub(crate) fn is_optional_plan_scope(scope: &str) -> bool {
     matches!(
@@ -73,6 +104,36 @@ pub(crate) fn is_optional_plan_scope(scope: &str) -> bool {
 }
 
 impl OrchestrationStore {
+    // Check the lead and every pending stage of older previews before
+    // granting execution. Cancellation remains available on those previews.
+    pub(super) fn check_stored_presets(&self, run: &str, lead: &str) -> Result<()> {
+        check_plan_preset(lead)?;
+        let read = |e| store_err("check planned agents", e);
+        let mut stmt = self
+            .conn
+            .prepare(
+                "SELECT DISTINCT agent_id FROM tasks WHERE run_id=?1
+               AND state IN ('pending','ready')
+               AND json_extract(spec_json,'$.planOnly')=1",
+            )
+            .map_err(read)?;
+        let agents = stmt
+            .query_map([run], |row| row.get::<_, String>(0))
+            .map_err(read)?;
+        for agent in agents {
+            let agent = agent.map_err(read)?;
+            check_plan_preset(&agent)?;
+            if agent == "Taomni Built-in" {
+                return Err(OrchestrationError::new(
+                    ErrorCode::ScopeDenied,
+                    false,
+                    "orch.error.builtInRequiresLocalInspect",
+                ));
+            }
+        }
+        Ok(())
+    }
+
     pub(in crate::orchestration) fn approve_requested_scope(
         &mut self,
         run_id: &str,

@@ -15,6 +15,7 @@ import { FleetTaskReference } from "./FleetTaskReference";
 import { FleetSqliteReceipts } from "./FleetSqliteReceipts";
 import { useBranchApproval } from "./FleetBranchPlan";
 import { useDelegateReview } from "./FleetDelegatePlan";
+import { blockedPlanPreset } from "../../lib/orchestration/planPreset";
 import { canReviewModel } from "../../lib/orchestration/modelReview";
 import { useEffect, useState, type KeyboardEvent } from "react";
 import {
@@ -117,6 +118,8 @@ export function FleetTaskDetail({
   const markReviewViewed = useOrchestrationStore((s) => s.markReviewViewed);
   const approvePlan = useOrchestrationStore((s) => s.approvePlan);
   const run = useOrchestrationStore((s) => s.runs.find((row) => row.id === task?.runId));
+  const presetIssue = useOrchestrationStore((s) => task?.planOnly && run && run.leadAgent !== "Taomni Built-in"
+    ? blockedPlanPreset(s, run.id) : undefined);
   const branches = useBranchApproval(task, run, !!busyAction);
   const frozen = run?.state === "frozen";
   const archived = run?.state === "archived";
@@ -395,9 +398,11 @@ export function FleetTaskDetail({
           <div className="text-xs font-semibold text-[var(--taomni-info-text)]">
             {t("orchestration.planApprovalTitle")}
           </div>
-          <p className="text-xs text-[var(--taomni-text-muted)]">
+          {presetIssue ? <p role="status" data-testid="fleet-plan-preset-blocked" className="text-xs text-[var(--taomni-warning-text)]">
+            {t(presetIssue)}
+          </p> : <p className="text-xs text-[var(--taomni-text-muted)]">
             {t(run.leadAgent === "Taomni Built-in" ? "orchestration.limited" : "orchestration.planApprovalDesc")}
-          </p>
+          </p>}
           <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-xs">
             <dt className="text-[var(--taomni-text-muted)]">{t("orchestration.newRunProject")}</dt>
             <dd className="font-mono break-all text-[var(--taomni-text)]">{run.projectId}</dd>
@@ -412,6 +417,7 @@ export function FleetTaskDetail({
               </>
             )}
           </dl>
+          {!presetIssue && <>
           {task.requestedScope?.includes("worktree:write") && <label className="block">
             {t("orchestration.approvedScope")}
             <select className="taomni-input w-full" data-testid="fleet-plan-grant"
@@ -500,8 +506,9 @@ export function FleetTaskDetail({
               onChange={(event) => setFileStatTarget(event.target.checked ? fileStatPlan : null)} />
             {t("orchestration.approveFileStat")}
           </label>}
+          </>}
           <div className="flex items-center gap-2">
-            {run.leadAgent !== "Taomni Built-in" && (
+            {!presetIssue && run.leadAgent !== "Taomni Built-in" && (
               <Button
                 variant="primary"
                 data-testid="fleet-plan-approve"

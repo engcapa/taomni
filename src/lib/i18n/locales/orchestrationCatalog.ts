@@ -1,4 +1,7 @@
 export const catalogEN = {
+  catalogPlanTerminalOnly: "This saved plan names a terminal preset. Cancel it and choose a separately configured PTY program in a new plan, if available.",
+  catalogPlanPreviewOnly: "This saved plan names the ACP preview. Cancel it and choose a separately configured ACP v2 connection in a new plan, if available.",
+  catalogPlanLocalOnly: "This saved plan uses a local inspection label for external work. Cancel it and choose Taomni Built-in for local inspection if available.",
   catalogHostUnknown: "Could not verify host isolation. Reopen the list to retry.",
   catalogBuildTarget: "Core build target",
   catalogPlatform: "Reported platform",
@@ -59,6 +62,9 @@ export const catalogEN = {
 };
 
 export const catalogZHCN: typeof catalogEN = {
+  catalogPlanTerminalOnly: "这份旧计划使用了终端预设名称。请取消计划。若有独立配置的 PTY 程序，可在新计划中选择。",
+  catalogPlanPreviewOnly: "这份旧计划使用了 ACP 预览名称。请取消计划。若有独立配置的 ACP v2 连接，可在新计划中选择。",
+  catalogPlanLocalOnly: "这份旧计划将本地检查名称用于外部任务。请取消计划。若可用，可在新计划中选择 Taomni Built-in 进行本地检查。",
   catalogHostUnknown: "未能核实宿主隔离。重新打开目录可重试。",
   catalogBuildTarget: "Core 构建目标",
   catalogPlatform: "报告所列平台",
