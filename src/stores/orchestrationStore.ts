@@ -3,6 +3,7 @@ import { inputAcknowledged, inputGrant, inputTarget, sameInput, type InputDecisi
 import { acknowledgedDocument, approveDocument, type DocumentDecision } from "../lib/orchestration/acpDocument";
 import { useVaultStore } from "./vaultStore";
 import { watchResidentSnapshots } from "./residentSnapshot";
+import { approveModelPlan, reconcileModelPlans, type ModelPlanChecks } from "./modelPlanOwner";
 import { checkpointCursor } from "./checkpointOwner";
 import { debugEventCursor } from "../lib/orchestration/debugEvents";
 import {
@@ -70,6 +71,7 @@ export interface OrchestrationUiState extends UsagePricingActions, UsageImportAc
   watermarkSeq: string;
   runs: OrchestrationRun[];
   tasks: OrchestrationTask[];
+  modelPlanChecks: ModelPlanChecks;
   approvals: OrchestrationApproval[];
   questions: OrchestrationQuestion[];
   maxConcurrentSlots: number;
@@ -155,6 +157,7 @@ export const useOrchestrationStore = create<OrchestrationUiState>((set, get, api
   watermarkSeq: "0",
   runs: [],
   tasks: [],
+  modelPlanChecks: {},
   approvals: [],
   questions: [],
   ...slotLimitActions(set, get),
@@ -183,6 +186,7 @@ export const useOrchestrationStore = create<OrchestrationUiState>((set, get, api
   refresh: async () => {
     const version = ++refreshVersion;
     const residentTasks = residentSnapshots.begin();
+    const checks = get().modelPlanChecks;
     set({ loading: true, error: null });
     try {
       const snap = await orchestrationSubscribe();
@@ -233,6 +237,7 @@ export const useOrchestrationStore = create<OrchestrationUiState>((set, get, api
           return { ...task, uiKind: open ? "approve" : ask ? "ask" :
             task.operationId || task.failureReason === "EFFECT_UNKNOWN" ? "unknown" : task.uiKind };
         })),
+        modelPlanChecks: reconcileModelPlans(checks, get().modelPlanChecks, snap),
         approvals: snap.approvals,
         questions: snap.questions,
         ...slotSnapshot(snap, previous),
@@ -435,6 +440,12 @@ export const useOrchestrationStore = create<OrchestrationUiState>((set, get, api
     }
     const database = decision === "approve" && selectedDatabase(approvedScope);
     const planned = state.tasks.filter((task) => task.runId === runId && task.planOnly);
+    const model = approvedScope?.includes("model.request") || planned.some((item) =>
+      (item.state === "ready" || item.state === "pending") && item.requestedScope?.includes("model.request"));
+    if (decision === "approve" && model) {
+      if (input || attachment || delegateReview != null) return false;
+      return approveModelPlan(api, runId, expectedProjectId, expectedBaseRef, approvedScope);
+    }
     const job = decision === "approve" && localAction(approvedScope);
     const branchEpoch = useVaultStore.getState().securityEpoch;
     const remote = decision === "approve" && (approvedScope?.some(remoteSessionAction)

@@ -272,7 +272,7 @@ export function subscriptionFixture(
     ...(fixture === "acp-interrupt" ? { windowLabel: "main", capabilities: ["acp.interrupt"] } : {}),
     ...(approvalDelivery || ptyExit ? { windowLabel: "main" } : {}),
     ...(fixture === "acp-background" ? { windowLabel: "main", capabilities: ["acp.cancel"] } : {}),
-    ...(modelReview ? { windowLabel: "main", capabilities: ["run.plan", "run.tools", "model.review", "document.proposals",
+    ...(modelReview ? { windowLabel: "main", capabilities: ["run.plan", "run.approve", "run.tools", "model.review", "document.proposals",
       ...(deepSeek ? ["model.deepseekChat", "provider.accounts"] : []),
       ...(gemini ? ["model.gemini", "provider.accounts",
         ...(new URLSearchParams(location.search).get("geminiDialog") === "1" ? ["model.geminiDialog"] : [])] : []),

@@ -10,7 +10,7 @@ let current: { subscriptionId: string; expiresAtMs: number; reads: number } | nu
 export function subscribeGeminiPlan(snapshot: OrchestrationSubscriptionSnapshot) {
   current = { subscriptionId: snapshot.subscriptionId, expiresAtMs: Date.now() + 300_000, reads: 0 };
   snapshot.windowLabel = "main";
-  snapshot.capabilities = ["run.plan", "model.review", "model.gemini", "model.geminiDialog", "model.geminiQuestionOnly"];
+  snapshot.capabilities = ["run.plan", "run.approve", "model.review", "model.gemini", "model.geminiDialog", "model.geminiQuestionOnly"];
   snapshot.runs = [{
     id: runId, state: "active", leadAgent: "ACP · Gemini", projectId: "demo-safe", baseRef: "main",
     objective: question, policyVersion: "supervised.v1", createdAtMs: Date.now(),

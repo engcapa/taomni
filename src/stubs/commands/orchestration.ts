@@ -219,6 +219,13 @@ export async function invokeOrchestration<T>(cmd: string, args: Record<string, u
         return { ok: false, requestId, error: { code: "PREVIEW_STALE", messageKey: "orch.error.inputRejected" } } as T;
       }
       const planned = state.tasks.filter((t) => t.runId === runId && t.planOnly);
+      if (decision === "approve" && planned.length === 1 && planned[0].requestedScope?.includes("model.request")) {
+        const example = new URLSearchParams(location.search).get("modelPlanReply");
+        if (example === "unknown") throw new Error("Preview unavailable");
+        if (example === "rejected") return { ok: false, requestId, error: {
+          code: "PREVIEW_STALE", retryable: false, messageKey: "orch.error.previewStale",
+        } } as T;
+      }
       if (decision === "approve" && planned.some((task) => task.delegatePlan)) {
         return { ok: false, requestId, error: { code: "PREVIEW_STALE", messageKey: "orch.error.delegatePlanChanged" } } as T;
       }
@@ -252,6 +259,7 @@ export async function invokeOrchestration<T>(cmd: string, args: Record<string, u
         ok: true,
         requestId,
         seq: String(state.seq),
+        ...(decision === "approve" && planned[0].requestedScope?.includes("model.request") ? { next: "observe_run" } : {}),
         result: { runId, decision, affectedTasks: planned.length,
           ...(decision === "approve" && Array.isArray(params.approvedScope) && params.approvedScope.includes("git.list_branches") ? { branchListApproved: true } : {}),
           ...(decision === "approve" && Array.isArray(params.approvedScope) && params.approvedScope.includes("fs.list") ? { directoryApproved: true } : {}),

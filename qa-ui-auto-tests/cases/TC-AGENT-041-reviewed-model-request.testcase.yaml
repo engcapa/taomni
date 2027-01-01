@@ -53,6 +53,115 @@ steps:
 - assert_not_visible: '[data-testid="fleet-request-model"]'
 - assert_enabled: '[data-testid="fleet-new-run-scope"]'
 - assert_no_runtime_errors: null
+- open: ${cfg.app.base_url}/?fleetFixture=model-review&modelPlanReply=unknown
+- wait_for: '[data-testid="welcome-panel"]'
+- click: '[data-testid="home-open-agents"]'
+- wait_for: '[data-testid="fleet-task-item-T-141"]'
+- press:
+    selector: '[data-testid="agents-dispatch-open"]'
+    key: Enter
+- wait_for: '[data-testid="fleet-new-run-modal"]'
+- fill:
+    selector: '[data-testid="fleet-new-run-project"]'
+    value: sample
+- fill:
+    selector: '[data-testid="fleet-new-run-objective"]'
+    value: Compare two public facts
+- press:
+    selector: '[data-testid="fleet-request-model"]'
+    key: Space
+- assert_text:
+    selector: '[data-testid="fleet-plan-scope"]'
+    contains: model.request
+- assert_enabled: '[data-testid="fleet-new-run-submit"]'
+- press:
+    selector: '[data-testid="fleet-new-run-submit"]'
+    key: Enter
+- wait_for: '[data-testid="fleet-approve-model"]:enabled:not(:checked)'
+- assert_disabled: '[data-testid="fleet-plan-approve"]'
+- press:
+    selector: '[data-testid="fleet-approve-model"]'
+    key: Space
+- assert_enabled: '[data-testid="fleet-plan-approve"]'
+- press:
+    selector: '[data-testid="fleet-plan-approve"]'
+    key: Enter
+- wait_for: '[data-testid="fleet-model-plan-recheck"]:enabled'
+- assert_text:
+    selector: '[data-testid="fleet-model-plan-status"]'
+    contains: Could not confirm plan approval
+- assert_disabled: '[data-testid="fleet-approve-model"]'
+- assert_disabled: '[data-testid="fleet-plan-approve"]'
+- assert_enabled: '[data-testid="fleet-plan-cancel"]'
+- press:
+    selector: '[data-testid="fleet-model-plan-recheck"]'
+    key: Enter
+- wait_for: '[data-testid="fleet-approve-model"]:enabled:not(:checked)'
+- assert_not_visible: '[data-testid="fleet-model-plan-status"]'
+- assert_not_visible: '[data-testid="fleet-model-plan-recheck"]'
+- assert_disabled: '[data-testid="fleet-plan-approve"]'
+- assert_not_visible: '[data-testid="fleet-model-key"]'
+- press:
+    selector: '[data-testid="fleet-plan-cancel"]'
+    key: Enter
+- assert_not_visible: '[data-testid="fleet-approve-model"]'
+- assert_no_runtime_errors: null
+- open: ${cfg.app.base_url}/?fleetFixture=responses-review&modelPlanReply=rejected
+- wait_for: '[data-testid="welcome-panel"]'
+- click: '[data-testid="home-open-agents"]'
+- wait_for: '[data-testid="fleet-task-item-T-141"]'
+- press:
+    selector: '[data-testid="agents-dispatch-open"]'
+    key: Enter
+- wait_for: '[data-testid="fleet-new-run-modal"]'
+- fill:
+    selector: '[data-testid="fleet-new-run-project"]'
+    value: sample
+- select_option:
+    selector: '[data-testid="fleet-new-run-agent"]'
+    value: Codex
+- fill:
+    selector: '[data-testid="fleet-new-run-objective"]'
+    value: Compare two public facts
+- press:
+    selector: '[data-testid="fleet-request-model"]'
+    key: Space
+- assert_text:
+    selector: '[data-testid="fleet-plan-scope"]'
+    contains: model.request
+- assert_enabled: '[data-testid="fleet-new-run-submit"]'
+- press:
+    selector: '[data-testid="fleet-new-run-submit"]'
+    key: Enter
+- wait_for: '[data-testid="fleet-approve-model"]:enabled:not(:checked)'
+- assert_disabled: '[data-testid="fleet-plan-approve"]'
+- press:
+    selector: '[data-testid="fleet-approve-model"]'
+    key: Space
+- assert_enabled: '[data-testid="fleet-plan-approve"]'
+- press:
+    selector: '[data-testid="fleet-plan-approve"]'
+    key: Enter
+- wait_for: '[data-testid="fleet-model-plan-recheck"]:enabled'
+- assert_text:
+    selector: '[data-testid="fleet-model-plan-status"]'
+    contains: Plan approval was rejected
+- assert_disabled: '[data-testid="fleet-approve-model"]'
+- assert_disabled: '[data-testid="fleet-plan-approve"]'
+- assert_enabled: '[data-testid="fleet-plan-cancel"]'
+- press:
+    selector: '[data-testid="fleet-model-plan-recheck"]'
+    key: Enter
+- wait_for: '[data-testid="fleet-approve-model"]:enabled:not(:checked)'
+- assert_not_visible: '[data-testid="fleet-model-plan-status"]'
+- assert_not_visible: '[data-testid="fleet-model-plan-recheck"]'
+- assert_disabled: '[data-testid="fleet-plan-approve"]'
+- assert_not_visible: '[data-testid="fleet-model-key"]'
+- press:
+    selector: '[data-testid="fleet-plan-cancel"]'
+    key: Enter
+- assert_not_visible: '[data-testid="fleet-approve-model"]'
+- assert_no_runtime_errors: null
 verification:
   review: reviewed
   requirements:
@@ -87,6 +196,52 @@ verification:
     - {step: 29, expectation: Ordinary scope controls recover.}
     - {step: 30, expectation: No runtime errors.}
     results: [20, 23, 24, 25, 26, 28, 29, 30]
+  - id: R3
+    requirement: Recheck Claude Code and Codex plans after a missing or refused approval receipt without repeating the decision.
+    ui_standard: [UI-A11Y-01, UI-A11Y-02, UI-BTN-01, UI-BTN-04, UI-CHK-01, UI-CHK-03, UI-I18N-01, UI-KEY-06, UI-PAT-06]
+    actions: [31, 33, 35, 37, 38, 39, 42, 45, 47, 53, 59, 62, 64, 66, 68, 69, 70, 71, 74, 77, 79, 85, 91]
+    results: [32, 34, 36, 40, 41, 43, 44, 46, 48, 49, 50, 51, 52, 54, 55, 56, 57, 58, 60, 61, 63, 65, 67, 72, 73, 75, 76, 78, 80, 81, 82, 83, 84, 86, 87, 88, 89, 90, 92, 93]
+    checkpoints:
+    - {step: 32, expectation: The Claude Code example is ready.}
+    - {step: 34, expectation: The main window has a task list.}
+    - {step: 36, expectation: The plan dialog opens with Enter.}
+    - {step: 40, expectation: The new Claude Code plan requests model review.}
+    - {step: 41, expectation: The public question can be planned.}
+    - {step: 43, expectation: The selected root has a fresh approval checkbox.}
+    - {step: 44, expectation: Plan approval starts disabled.}
+    - {step: 46, expectation: Space confirms only this plan.}
+    - {step: 48, expectation: A separate read action is available.}
+    - {step: 49, expectation: A missing receipt leaves approval uncertain.}
+    - {step: 50, expectation: The previous checkbox cannot be reused.}
+    - {step: 51, expectation: A second submission is blocked until the plan is checked.}
+    - {step: 52, expectation: Ordinary cancellation is still available.}
+    - {step: 54, expectation: The latest pending plan needs a new decision.}
+    - {step: 55, expectation: The earlier notice is cleared after the read.}
+    - {step: 56, expectation: The read action closes on an eligible pending plan.}
+    - {step: 57, expectation: The read leaves approval disabled.}
+    - {step: 58, expectation: Checking a plan requests no credentials.}
+    - {step: 60, expectation: Cancelling the pending plan removes approval.}
+    - {step: 61, expectation: The Claude Code review and cancellation finish without uncaught errors.}
+    - {step: 63, expectation: The Codex example is ready.}
+    - {step: 65, expectation: The main window has a task list.}
+    - {step: 67, expectation: The plan dialog opens with Enter.}
+    - {step: 72, expectation: The new Codex plan requests model review.}
+    - {step: 73, expectation: The public question can be planned.}
+    - {step: 75, expectation: The selected root has a fresh approval checkbox.}
+    - {step: 76, expectation: Plan approval starts disabled.}
+    - {step: 78, expectation: Space confirms only this plan.}
+    - {step: 80, expectation: A separate read action is available.}
+    - {step: 81, expectation: An explicit refusal is visible.}
+    - {step: 82, expectation: The previous checkbox cannot be reused.}
+    - {step: 83, expectation: A second submission is blocked until the plan is checked.}
+    - {step: 84, expectation: Ordinary cancellation is still available.}
+    - {step: 86, expectation: The latest pending plan needs a new decision.}
+    - {step: 87, expectation: The earlier notice is cleared after the read.}
+    - {step: 88, expectation: The read action closes on an eligible pending plan.}
+    - {step: 89, expectation: The read leaves approval disabled.}
+    - {step: 90, expectation: Checking a plan requests no credentials.}
+    - {step: 92, expectation: Cancelling the pending plan removes approval.}
+    - {step: 93, expectation: The Codex review and cancellation finish without uncaught errors.}
   visual:
   - check: Long model body and routing
     method: manual
@@ -95,4 +250,12 @@ verification:
   - check: Linux model approval and active withdrawal
     method: external
     reason: Use an isolated signed QA Claude worker, matching CLI and a separately authorized disposable API identity. Verify exact target and bytes, model, billing identity, one-shot key, terminal response and receipt. Check Settings, manual and direct modes, refusal on proxy failure, denied redirect, no arbitrary host traffic and no credentials or raw prompt in the ledger. Race Vault lock, family grant revocation, stop, account rotation and connection loss against review and transfer. Verify an uncertain outcome blocks repeat dispatch.
-ui_standard: [UI-BTN-01, UI-BTN-04, UI-INP-01, UI-INP-04, UI-CHK-01, UI-CHK-03, UI-SEL-01, UI-PAT-06, UI-I18N-01]
+  - check: Verify plan ownership and approval receipts before dispatch
+    method: external
+    reason: >-
+      On an authorized isolated desktop check the same plan in both languages. Hide the window, renew the subscription,
+      change the repository or withdraw model access briefly. Each change must clear the original choice.
+      Observe pending, refused and lost replies. Check that rereading submits no approval and a missing row cannot
+      restore approval after Core accepted it. Check keyboard focus, IME and cancellation. Verify every actual
+      model request separately under its original account without storing credentials or unredacted content.
+ui_standard: [UI-BTN-01, UI-BTN-04, UI-INP-01, UI-INP-04, UI-CHK-01, UI-CHK-03, UI-SEL-01, UI-PAT-06, UI-I18N-01, UI-A11Y-01, UI-A11Y-02, UI-KEY-06]

@@ -4809,6 +4809,8 @@
 - `[data-testid="fleet-gemini-pending-create"]` — interactive [optional] — F-WS-6.fleet-gemini-pending-create
 - `[data-testid="fleet-gemini-pending-fund"]` — interactive [optional] — F-WS-6.fleet-gemini-pending-fund
 - `[data-testid="fleet-gemini-pending-replace"]` — interactive [optional] — F-WS-6.fleet-gemini-pending-replace
+- `[data-testid="fleet-model-plan-status"]` — display [optional] — F-WS-6.fleet-model-plan-status
+- `[data-testid="fleet-model-plan-recheck"]` — interactive [optional] — F-WS-6.fleet-model-plan-recheck
 - `[data-testid="fleet-approve-model"]` — interactive [optional] — F-WS-6.fleet-approve-model
 - `[data-testid="fleet-login"]` — display [optional] — F-WS-6.fleet-login
 - `[data-testid="fleet-limit-arm"]` — interactive [optional] — F-WS-6.fleet-limit-arm

@@ -47,6 +47,7 @@ import { usePtyOwner } from "./usePtyOwner";
 import { FleetPtyReview } from "./FleetPtyReview";
 import { FleetPtyInterruptedExit } from "./FleetPtyInterruptedExit";
 import { FleetModelReview } from "./FleetModelReview";
+import { useModelPlanApproval } from "./FleetModelPlanApproval";
 import { FleetGeminiPlan } from "./FleetGeminiPlan";
 import { FleetApproval, useDeadline, useFleetTickets } from "./FleetApproval";
 import { FleetRunTools } from "./FleetRunTools";
@@ -101,7 +102,6 @@ export function FleetTaskDetail({
   const [jobTarget, setJobTarget] = useState<string | null>(null);
   const [dbTarget, setDbTarget] = useState<string | null>(null);
   const [ptyTarget, setPtyTarget] = useState<string | null>(null);
-  const [modelTarget, setModelTarget] = useState<string | null>(null);
   const [directoryTarget, setDirectoryTarget] = useState<string | null>(null);
   const [fileStatTarget, setFileStatTarget] = useState<string | null>(null);
   const [editTask, setEditTask] = useState<string | null>(null);
@@ -184,9 +184,8 @@ export function FleetTaskDetail({
   const requestsModel = task?.requestedScope?.includes("model.request");
   const apiOwner = useOrchestrationStore((s) => task?.agentId === deepSeekAgent ? s.subscriptionId : undefined);
   const unlockedForModel = useVaultStore((s) => task?.agentId !== deepSeekAgent || (s.state === "unlocked" && !!apiOwner));
-  const modelPlan = connected && !locked && unlockedForModel && hasBroker && label === "main" && task && requestsModel
-    ? JSON.stringify([generation, epoch, task.runId, task.id, task.revision, task.agentId, apiOwner]) : null;
-  useEffect(() => { setModelTarget(null); }, [modelPlan]);
+  const modelReview = connected && !locked && unlockedForModel && hasBroker && label === "main" && requestsModel;
+  const modelPlan = useModelPlanApproval(task, !!busyAction);
   const directoryUnverified = useOrchestrationStore((s) => s.error === "orch.error.directoryReceiptMissing");
   const canList = useOrchestrationStore((s) => s.capabilities.includes("fs.list"));
   const directoryPlan = !directoryUnverified && !locked && connected && canList && label === "main" && task?.requestedScope?.includes("fs.list")
@@ -369,7 +368,7 @@ export function FleetTaskDetail({
       {ptyPlan && ptyPreset && !readOnly && !task.planOnly && task.activeDispatchId &&
         task.state === "running" && task.slotHeld && task.dispatchState === "active" &&
         <FleetPtyReview key={ptyPlan} owner={terminalOwner.current} generation={generation} taskId={task.id} dispatchId={task.activeDispatchId} preset={ptyPreset} />}
-      {connected && modelPlan && !readOnly && !task.planOnly && task.activeDispatchId &&
+      {modelReview && !readOnly && !task.planOnly && task.activeDispatchId &&
         task.dispatchState === "active" && <FleetModelReview agentId={task.agentId} taskId={task.id}
           dispatchId={task.activeDispatchId} generation={generation} />}
 
@@ -483,17 +482,9 @@ export function FleetTaskDetail({
                 {t("orchestration.ptyCapturePlan")}
               </span>}</span>
           </label> : <p role="alert">{t("orchestration.ptyChanged")}</p>)}
-          {modelPlan && task.agentId === "ACP · Gemini" && <FleetGeminiPlan task={task} run={run}
-            generation={generation} active={busyAction} setActive={setBusyAction} clearApproval={() => setModelTarget(null)} />}
-          {modelPlan && <label className="flex min-h-6 items-center gap-2">
-            <input className="taomni-checkbox" type="checkbox" data-testid="fleet-approve-model"
-              checked={modelTarget === modelPlan} disabled={Boolean(busyAction)}
-              onChange={(event) => setModelTarget(event.target.checked ? modelPlan : null)} />
-            {t("orchestration.modelPlanApprove")}
-            {task.agentId === "Codex" && t("orchestration.modelResponses")}
-            {task.agentId === "ACP · Gemini" && t("orchestration.geminiPlan")}
-            {task.agentId === deepSeekAgent && t("orchestration.deepSeekPlan")}
-          </label>}
+          {modelReview && !modelPlan.check && task.agentId === "ACP · Gemini" && <FleetGeminiPlan task={task} run={run}
+            generation={generation} active={busyAction} setActive={setBusyAction} clearApproval={modelPlan.clear} />}
+          {modelPlan.controls}
           {branches.control}
           {directoryPlan && <label className="flex min-h-6 items-center gap-2">
             <input className="taomni-checkbox" type="checkbox" data-testid="fleet-approve-directory"
@@ -513,10 +504,10 @@ export function FleetTaskDetail({
                 variant="primary"
                 data-testid="fleet-plan-approve"
                 busy={busyAction === "plan-approve"}
-                disabled={!connected || branches.pending || directoryUnverified || textPending || attachment.missing || sample.missing || delegation.missing || dbPending || jobPending || needsPtyReview || Boolean(busyAction) || (requestsModel && (!modelPlan || modelTarget !== modelPlan))}
+                disabled={!connected || branches.pending || directoryUnverified || textPending || attachment.missing || sample.missing || delegation.missing || dbPending || jobPending || needsPtyReview || Boolean(busyAction) || modelPlan.missing}
                 onClick={() => {
                   if ((remoteSessionAction(database) && !remoteOwner.current()) || (terminal && !terminalOwner.current())
-                    || !canMutateCurrentRun() || branches.pending || directoryUnverified || textPending || attachment.missing || sample.missing || delegation.missing || dbPending || jobPending || needsPtyReview || (requestsModel && (!modelPlan || modelTarget !== modelPlan))) return;
+                    || !canMutateCurrentRun() || branches.pending || directoryUnverified || textPending || attachment.missing || sample.missing || delegation.missing || dbPending || jobPending || needsPtyReview || !modelPlan.current()) return;
                   const input = sample.submit();
                   if (sample.active && !input) return;
                   setBusyAction("plan-approve");
@@ -531,7 +522,10 @@ export function FleetTaskDetail({
                   if (delegation.review) scope.push("delegate.task");
                   if (delegation.childStatus) scope.push("delegate.status");
                   if (ptyPlan && ptyTarget === ptyPlan) scope.push("pty.review");
-                  if (modelPlan && modelTarget === modelPlan) scope.push("model.request");
+                  if (modelPlan.requested) {
+                    scope.push("model.request");
+                    modelPlan.consume();
+                  }
                   if (fileStatPlan && fileStatTarget === fileStatPlan) scope.push("fs.stat");
                   if (directoryPlan && directoryTarget === directoryPlan) scope.push("fs.list");
                   if (branches.approved) scope.push("git.list_branches");
@@ -552,7 +546,8 @@ export function FleetTaskDetail({
               variant="danger"
               data-testid="fleet-plan-cancel"
               busy={busyAction === "plan-cancel"}
-              disabled={!connected || attachment.picking || Boolean(busyAction)}
+              disabled={!connected || attachment.picking || Boolean(busyAction)
+                || modelPlan.check?.status === "pending" || modelPlan.check?.status === "received"}
               onClick={() => {
                 if (!canMutateCurrentRun()) return;
                 setBusyAction("plan-cancel");
