@@ -252,6 +252,7 @@ struct Worker {
     window: Uuid,
     tab: String,
     identity: String,
+    route: &'static str,
     verified: Arc<AtomicBool>,
     revoked: Arc<AtomicBool>,
     handle: JoinHandle<io::Result<()>>,
@@ -440,6 +441,7 @@ impl Pages {
             window,
             tab: request.tab_id,
             identity: request.owner.identity_id,
+            route,
             verified,
             revoked,
             handle,
@@ -469,6 +471,29 @@ impl Pages {
         self.downloads
             .get(id)
             .map_or(0, |manager| manager.active_count())
+    }
+
+    // Only a live worker with an admission receipt can report a route.
+    // A second pending surface must not inherit another surface's receipt.
+    pub(super) fn actual_route(&self, id: &str) -> &'static str {
+        let mut running = self
+            .workers
+            .iter()
+            .filter(|worker| worker.identity == id && !worker.handle.is_finished());
+        let Some(first) = running.next() else {
+            return "notRunning";
+        };
+        if first.revoked.load(Ordering::Acquire)
+            || !first.verified.load(Ordering::Acquire)
+            || running.any(|worker| {
+                worker.route != first.route
+                    || worker.revoked.load(Ordering::Acquire)
+                    || !worker.verified.load(Ordering::Acquire)
+            })
+        {
+            return "unknown";
+        }
+        first.route
     }
 
     pub(super) fn sandbox(&self, id: &str) -> &'static str {

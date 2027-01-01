@@ -2,7 +2,8 @@ import { useEffect, useRef, useState } from "react";
 import { Button } from "../../../crates/taomni-plugin-api/frontend/ui/Button";
 import { Modal } from "../../../crates/taomni-plugin-api/frontend/ui/Modal";
 import { ThemedSelect } from "../../../crates/taomni-plugin-api/frontend/ui/ThemedSelect";
-import type { Capability, Panel, RouteLabel, RouteReview, SandboxPrompt, Translate } from "./control";
+import { TransportDetails, capabilityName, detail } from "./Capabilities";
+import type { Panel, RouteLabel, RouteReview, SandboxPrompt, Translate } from "./control";
 
 export function routeName(mode: RouteLabel, t: Translate) {
   return {
@@ -11,15 +12,6 @@ export function routeName(mode: RouteLabel, t: Translate) {
     blocked: t("Blocked", "已阻止"),
     application: t("Application proxy", "跟随应用代理"),
   }[mode];
-}
-
-export function capabilityName(state: Capability["state"], t: Translate) {
-  return {
-    available: t("Available", "可用"),
-    unsupported: t("Unsupported", "不支持"),
-    denied: t("Denied", "已拒绝"),
-    unknown: t("Unknown", "未知"),
-  }[state];
 }
 
 export function useReview(binding: string) {
@@ -115,6 +107,10 @@ export function Sandbox({ state, save, busy, t, identity, requestDiagnostics, re
       }
     }
   }
+  async function end(edit: { action: "stopDiagnostic"; id: string } | { action: "retryCleanup" }) {
+    if (busy || pending.current) return;
+    if (await save(edit)) requestAnimationFrame(() => button.current?.focus());
+  }
   return <>
     <h3>{t("Diagnostics", "诊断")}</h3>
     <ThemedSelect<SandboxPrompt> testId="bv2-sandbox-prompt" label={t("Chromium sandbox", "浏览器沙箱")}
@@ -135,11 +131,13 @@ export function Sandbox({ state, save, busy, t, identity, requestDiagnostics, re
     </p>
     <p data-testid="bv2-diagnostic-capability">
       {t("Unsandboxed diagnostics", "无沙箱诊断")} · {capabilityName(capability?.state ?? "unknown", t)}
-      {capability?.reason && " · " + capability.reason}
+      {capability?.reason && " · " + detail(capability.reason, t)}
     </p>
-    {route?.diagnosticBlocked && <p>{route.diagnosticBlocked === "authenticated-route"
-      ? t("Diagnostics cannot use a proxy requiring credentials.", "诊断不能使用需要凭据的代理。")
-      : route.diagnosticBlocked}</p>}
+    {route?.diagnosticBlocked && route.diagnosticBlocked !== capability?.reason &&
+      <p>{detail(route.diagnosticBlocked, t)}</p>}
+    {prompt && <p role="status" data-testid="bv2-diagnostic-pending">
+      {t("Waiting for the desktop confirmation…", "等待桌面确认…")}
+    </p>}
     <Button ref={button} data-testid="bv2-diagnostic-start" busy={prompt} disabled={busy || !canStart}
       onClick={() => void start()}>{t("Start diagnostics now", "立即开始诊断")}</Button>
     {failed && <p role="alert">{t("The native dialog or diagnostic launch failed. Check the route and retry.",
@@ -150,26 +148,32 @@ export function Sandbox({ state, save, busy, t, identity, requestDiagnostics, re
         : item.status === "unsandboxed" ? t("Sandbox off · temporary diagnostics", "沙箱已关闭 · 临时诊断窗口")
           : t("Diagnostics failed. Verify the runtime and retry.", "诊断失败，请检查运行环境后重试。")}</span>
       <Button data-testid="bv2-diagnostic-stop" disabled={busy || prompt}
-        onClick={() => void save({ action: "stopDiagnostic", id: item.id })}>
+        onClick={() => void end({ action: "stopDiagnostic", id: item.id })}>
         {item.status === "failed" ? t("Dismiss", "关闭提示") : t("End diagnostics", "结束诊断")}
       </Button>
     </div>)}
     {!!diagnostics?.pendingCleanup && <div className="tb-row">
       <span role="alert">{t("Temporary profiles awaiting safe cleanup", "待安全清理的临时资料")} {diagnostics.pendingCleanup}</span>
-      <Button data-testid="bv2-cleanup-retry" disabled={busy || prompt} onClick={() => void save({ action: "retryCleanup" })}>
+      <Button data-testid="bv2-cleanup-retry" disabled={busy || prompt} onClick={() => void end({ action: "retryCleanup" })}>
         {t("Retry cleanup", "重试清理")}
       </Button>
     </div>}
   </>;
 }
 
-export function RouteStatus({ state, identity, t, reload, busy }: Panel) {
+export function RouteStatus(panel: Panel) {
+  const { state, identity, t, reload, busy } = panel;
   const network = state.networkStatus;
   const status = network?.identities[identity.id];
   const policy = network?.transportPolicy;
+  const actual = status?.effectiveRoute;
   return <>
+    {status?.resolvedRoute && <p data-testid="bv2-resolved-route">
+      {t("Route for the next connection", "下次连接出口")} · {routeName(status.resolvedRoute, t)}
+    </p>}
     <p role="status" data-testid="bv2-effective-route">
-      {t("Effective route", "实际出口")} · {routeName(status?.effectiveRoute ?? "blocked", t)}
+      {t("Effective route", "实际出口")} · {actual === "notRunning" ? t("Not running", "未启动")
+        : actual === "unknown" || !actual ? t("Unknown", "未知") : routeName(actual, t)}
       {status?.reviewRequired && " · " + t("Review required", "待复核")}
     </p>
     <p data-testid="bv2-transport-policy">
@@ -178,8 +182,9 @@ export function RouteStatus({ state, identity, t, reload, busy }: Panel) {
     </p>
     <p>{t("Web requests never fall back to direct on proxy failure. WebRTC may connect outside the web proxy.",
       "网页代理失败不会回退直连。WebRTC 可能使用网页代理以外的网络接口。")}</p>
+    <TransportDetails {...panel} />
     {status?.reason && <div className="tb-row">
-      <span role="status" style={{ userSelect: "text" }}>{t("Connection unavailable", "连接不可用")} · {status.reason}</span>
+      <span role="status" style={{ userSelect: "text" }}>{t("Connection unavailable", "连接不可用")} · {detail(status.reason, t)}</span>
       <Button onClick={reload} disabled={busy} data-testid="bv2-route-retry">{t("Recheck route", "重新检查出口")}</Button>
     </div>}
   </>;

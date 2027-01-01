@@ -65,7 +65,7 @@ export function Network(props: Panel) {
   const network = state.networkStatus;
   const status = network?.identities[identity.id];
   const review = useReview(JSON.stringify([state.hostInstance, identity.id, state.revision,
-    network?.policyRevision, network?.applicationRevision, status?.routeRevision, status?.tabs]));
+    network?.policyRevision, network?.applicationRevision, status?.routeRevision, status?.tabs, status?.downloads]));
   const change: Change = async (item, next) => {
     if (!network || !status) return save(item);
     const previous = route.mode === "direct" ? "direct" : route.mode === "manual" ? "proxy" :
@@ -73,7 +73,7 @@ export function Network(props: Panel) {
     if (item.action === "resetNetwork" && route.mode === "direct") return save(item);
     if (!await review.review({ previous, next, tabs: status.tabs, downloads: status.downloads })) return;
     return save(item, { policyRevision: network.policyRevision, applicationRevision: network.applicationRevision,
-      tabs: status.tabs, routeRevision: status.routeRevision });
+      tabs: status.tabs, downloads: status.downloads, routeRevision: status.routeRevision });
   };
   const [editing, edit] = useState(false);
   const [resetting, reset] = useState(false);

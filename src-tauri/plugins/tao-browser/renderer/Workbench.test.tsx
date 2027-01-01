@@ -49,7 +49,10 @@ function setup() {
     const addressBar = await screen.findByTestId("bv2-address");
     fireEvent.change(addressBar, { target: { value: address } });
     fireEvent.keyDown(addressBar, { key: "Enter" });
-    await waitFor(() => expect(channels).toHaveLength(count + 1));
+    await waitFor(() => {
+      expect(channels).toHaveLength(count + 1);
+      expect(channels[count].attached()).toBe(true);
+    });
     return channels[count];
   };
   return { channels, go, api };
@@ -78,7 +81,7 @@ function channel(identityId: string, surface: number) {
     packet.set(text, 28);
     act(() => emit(packet));
   }
-  return { stream, writes, notify };
+  return { stream, writes, notify, attached: () => typeof emit === "function" };
 }
 
 it("keeps pinned and ordinary tab orders separate and preserves drafts when closing a background tab", async () => {

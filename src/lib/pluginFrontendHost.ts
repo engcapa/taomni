@@ -127,16 +127,33 @@ export function createPluginFrontendApi(slug: string, isCurrent: () => boolean):
         const changed = () => { if (!stopped && !disposed && isCurrent()) callback(); };
         const listener = native ? import("@tauri-apps/api/event")
           .then(({ listen }) => listen("browser-policy-changed", changed)).catch(() => undefined) : undefined;
-        if (!native) window.addEventListener("browser-policy-changed", changed);
+        const storage = (event: StorageEvent) => {
+          if (event.key === "taomni.preview.modules.tao-browser.v1" ||
+              event.key === "taomni.preview.tao-browser.compat.v1") changed();
+        };
+        if (!native) {
+          window.addEventListener("browser-policy-changed", changed);
+          window.addEventListener("storage", storage);
+        }
         return () => {
           stopped = true;
           window.removeEventListener("browser-policy-changed", changed);
+          window.removeEventListener("storage", storage);
           void listener?.then((remove) => remove?.());
         };
       },
       ...(native ? {
         openPage: browserPages(linkLifetime.signal, isCurrent, getLocale),
         requestDiagnostics: browserDiagnostics(linkLifetime.signal, isCurrent, getLocale),
+      } : typeof __TAOMNI_BROWSER_FIXTURES__ !== "undefined" && __TAOMNI_BROWSER_FIXTURES__ ? {
+        openPage: async (request, signal) => {
+          const { open } = await import("../stubs/browserPagePreview");
+          return open(request, signal, linkLifetime.signal, isCurrent);
+        },
+        requestDiagnostics: async (request, signal) => {
+          const { diagnostic } = await import("../stubs/browserPagePreview");
+          return diagnostic(request, signal, linkLifetime.signal, isCurrent);
+        },
       } : {}),
     } : {}),
     openBrowserLink: async (url) => {

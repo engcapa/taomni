@@ -26,7 +26,7 @@ export type SandboxPrompt = "always" | "askEachLaunch";
 export type Capability = { state: "available" | "unsupported" | "denied" | "unknown"; reason?: string };
 export type RouteStatus = {
   denials?: { id: string; origin: string; top: string; device: Device }[] | null;
-  routeRevision: number; effectiveRoute: Effective; reviewRequired: boolean; tabs: number;
+  routeRevision: number; effectiveRoute: Effective | "notRunning" | "unknown"; resolvedRoute?: Effective; reviewRequired: boolean; tabs: number;
   downloads: number; reason?: string; diagnosticBlocked?: string; actualSandbox: "notRunning" | "unknown" | "enabled";
 };
 export type NetworkStatus = {
@@ -39,11 +39,11 @@ export type NetworkStatus = {
   transportPolicy: "chromeDefault" | "restrictedFixture" | "unavailable";
   identities: Record<string, RouteStatus>;
   capabilities: Record<"nativeDirect" | "proxy" | "webRtc" | "webTransport" | "devices" |
-    "sandboxDiagnostic" | "display" | "observation", Capability>;
+    "sandboxDiagnostic" | "display" | "observation", Capability> & Partial<Record<Device, Capability>>;
 };
 export type RouteReview = { previous: RouteLabel; next: Effective; tabs: number; downloads: number };
 export type Review = Pick<NetworkStatus, "policyRevision" | "applicationRevision"> &
-  Pick<RouteStatus, "routeRevision" | "tabs">;
+  Pick<RouteStatus, "routeRevision" | "tabs" | "downloads">;
 export type State = {
   networkStatus?: NetworkStatus;
   hostInstance: string;

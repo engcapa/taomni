@@ -2,6 +2,7 @@ import { useState } from "react";
 import { Button } from "../../../crates/taomni-plugin-api/frontend/ui/Button";
 import { ConfirmDialog } from "../../../crates/taomni-plugin-api/frontend/ui/ConfirmDialog";
 import { ThemedSelect } from "../../../crates/taomni-plugin-api/frontend/ui/ThemedSelect";
+import { DeviceDetails } from "./Capabilities";
 import { SiteDenials } from "./Devices";
 import { Downloads } from "./Downloads";
 import { Sandbox } from "./Policy";
@@ -111,6 +112,7 @@ function Privacy(props: Panel) {
   const { identity, save, t } = props;
   const [confirm, setConfirm] = useState(false);
   return <>
+    <DeviceDetails {...props} />
     <SiteDenials {...props} />
     <Button variant="danger" disabled={!identity.bookmarks.length} onClick={() => setConfirm(true)}>
       {t("Clear bookmarks", "清除书签")} ({identity.bookmarks.length})

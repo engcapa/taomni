@@ -124,3 +124,44 @@ it("asks Core for a blank diagnostic window, preserves the normal sandbox and ca
   expect(invoke.mock.calls[2][1].edit).toEqual({ action: "stopDiagnostic", id: "window-one" });
   expect(openPage).not.toHaveBeenCalled();
 });
+
+it("never substitutes a saved proxy for the running route or a device decision for WebRTC", async () => {
+  const sample = initial();
+  Object.assign(sample.networkStatus!.identities.one, {
+    effectiveRoute: "notRunning", resolvedRoute: "proxy", reviewRequired: false,
+    denials: [{ id: "a", device: "microphone", origin: "https://work.test", top: "https://work.test" }],
+  });
+  sample.networkStatus!.capabilities.camera = { state: "denied" };
+  sample.networkStatus!.capabilities.screen = { state: "unsupported" };
+  render(<BrowserView active settingsSection="browser-network"
+    api={{ invoke: vi.fn().mockResolvedValue(sample), openPage: vi.fn() }} />);
+  expect((await screen.findByTestId("bv2-effective-route")).textContent).toContain("Not running");
+  expect(screen.getByTestId("bv2-resolved-route").textContent).toContain("Proxy");
+  expect(screen.getByTestId("bv2-capability-h3").textContent).toContain("No direct retry");
+  expect(screen.getByTestId("bv2-capability-transport").textContent).toContain("direct route");
+  expect(screen.getByTestId("bv2-capability-rtc").textContent).toContain("Independent");
+  fireEvent.click(screen.getByTestId("bv2-browser-data"));
+  expect(screen.getByTestId("bv2-capability-screen").textContent).toContain("Unsupported");
+  expect(screen.getByTestId("bv2-capability-camera").textContent).toContain("Denied");
+  expect(screen.getByTestId("bv2-capability-microphone").textContent).toContain("Blocked sites 1");
+});
+
+it("closes an outstanding review if the application or active download count changes", async () => {
+  let update!: () => void;
+  const state = initial();
+  const invoke = vi.fn().mockImplementation(() => Promise.resolve(structuredClone(state)));
+  render(<BrowserView active settingsSection="browser-network"
+    api={{ invoke, openPage: vi.fn(), watchBrowserState: (fn) => { update = fn; return vi.fn(); } }} />);
+  const button = await screen.findByTestId("bv2-proxy-mode");
+  for (const field of ["downloads", "application"]) {
+    fireEvent.click(button);
+    fireEvent.click(await screen.findByRole("option", { name: /Follow application/ }));
+    await screen.findByTestId("bv2-route-review");
+    if (field === "downloads") state.networkStatus!.identities.one.downloads++;
+    else state.networkStatus!.applicationRevision = "43";
+    await act(async () => update());
+    await waitFor(() => expect(screen.queryByTestId("bv2-route-review")).toBeNull());
+    expect(button.dataset.value).toBe("none");
+  }
+  expect(invoke.mock.calls.every(([method]) => method === "browser/state")).toBe(true);
+});

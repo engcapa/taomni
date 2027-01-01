@@ -78,7 +78,7 @@ export default function BrowserView({ api, active, settingsSection }: {
         </Button>}
       <strong>{t("Browser settings", "浏览器设置")}</strong>
       {panel && <IdentityPicker {...panel} />}
-      <Button onClick={reload} busy={busy}>{t("Reload settings", "重新读取设置")}</Button>
+      <Button data-testid="bv2-settings-reload" onClick={reload} busy={busy}>{t("Reload settings", "重新读取设置")}</Button>
     </header>}
     {state?.engine === "blocked" && <div className="tb-notice tb-offline" role="status" data-testid="bv2-gate">
       <ShieldAlert size={14} aria-hidden="true" />

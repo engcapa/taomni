@@ -38,6 +38,7 @@ pub(super) struct Review {
     route_revision: u64,
     application_revision: String,
     tabs: usize,
+    downloads: usize,
 }
 
 #[derive(Default)]
@@ -55,6 +56,7 @@ struct Pending {
     policy: u64,
     revision: u64,
     tabs: usize,
+    downloads: usize,
     expires: Instant,
 }
 
@@ -111,6 +113,7 @@ impl Session {
 
     pub fn network_status(&self) -> Value {
         let mut identities = serde_json::Map::new();
+        let capabilities = self.pages.capabilities();
         for item in &self.settings.profile.identities {
             let id = &item.id;
             let selected = &item.preferences.network;
@@ -137,7 +140,12 @@ impl Session {
             } else if !self.pages.ready() {
                 Some("G-CEF-01")
             } else if route == "blocked" {
-                Some("route-unavailable")
+                Some(
+                    capabilities["observation"]["reason"]
+                        .as_str()
+                        .filter(|&reason| reason != "awaiting-engine-receipts")
+                        .unwrap_or("route-unavailable"),
+                )
             } else {
                 self.pages.last_failure(id)
             };
@@ -153,7 +161,8 @@ impl Session {
             identities.insert(
                 id.clone(),
                 json!({
-                    "routeRevision":self.routes.revision(id), "effectiveRoute":route,
+                    "routeRevision":self.routes.revision(id), "effectiveRoute":self.pages.actual_route(id),
+                    "resolvedRoute":route,
                     "reviewRequired":review, "tabs":self.pages.count(id),
                     "downloads":self.pages.active_downloads(id), "reason":reason,
                     "denials":self.denials.summary(id),
@@ -161,7 +170,6 @@ impl Session {
                 }),
             );
         }
-        let capabilities = self.pages.capabilities();
         json!({
             "policyRevision":self.local.revision(),
             "repairRequired":self.local.repair_required,
@@ -201,6 +209,7 @@ impl Session {
         }
         let key = Uuid::new_v4();
         let tabs = self.pages.count(id);
+        let downloads = self.pages.active_downloads(id);
         self.routes.reviews.insert(
             key,
             Pending {
@@ -211,12 +220,13 @@ impl Session {
                 revision: self.revision,
                 policy: self.local.revision(),
                 tabs,
+                downloads,
                 expires: now + Duration::from_secs(120),
             },
         );
         Ok(Some(json!({
             "id":key.to_string(), "previous":selected.mode_label(), "next":risk,
-            "tabs":tabs, "downloads":self.pages.active_downloads(id),
+            "tabs":tabs, "downloads":downloads,
             "policyRevision":self.local.revision(),
         })))
     }
@@ -245,6 +255,7 @@ impl Session {
             || review.policy != self.local.revision()
             || review.expires <= Instant::now()
             || review.tabs != self.pages.count(id)
+            || review.downloads != self.pages.active_downloads(id)
         {
             return Err(stale());
         }
@@ -329,6 +340,7 @@ impl Session {
                 || review.route_revision != self.routes.revision(id)
                 || review.application_revision != self.routes.app_revision()
                 || review.tabs != self.pages.count(id)
+                || review.downloads != self.pages.active_downloads(id)
                 || self.local.repair_required
             {
                 return Err(stale());

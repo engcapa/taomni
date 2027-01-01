@@ -70,6 +70,7 @@ fn local_prompt_has_its_own_revision_and_never_enters_the_portable_profile() {
         .unwrap()
     {
         assert_eq!(status["actualSandbox"], "notRunning");
+        assert_eq!(status["effectiveRoute"], "notRunning");
         assert_eq!(status["reviewRequired"], true);
     }
 }

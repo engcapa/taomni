@@ -172,3 +172,18 @@
   overflow-wrap: anywhere;
   user-select: text;
 }
+
+.tb-capabilities {
+  margin-block: 12px;
+  border-block: 1px solid var(--taomni-divider);
+  padding-block: 8px;
+}
+.tb-capabilities > div {
+  display: flex;
+  flex-wrap: wrap;
+  column-gap: 12px;
+  padding-block: 4px;
+  user-select: text;
+}
+.tb-capabilities dt { flex: 1 1 12em; font-weight: 500; }
+.tb-capabilities dd { flex: 2 1 16em; margin: 0; }

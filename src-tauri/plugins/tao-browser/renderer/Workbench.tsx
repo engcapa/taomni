@@ -78,7 +78,8 @@ export function Workbench({ api, active, t, identity, state, save, choose, busy,
   const preview = current.preview;
   const policy = state.networkStatus;
   const review = useReview(JSON.stringify([active, selected, identity.id, state.hostInstance, state.revision,
-    policy?.policyRevision, policy?.identities[identity.id]?.routeRevision]));
+    policy?.policyRevision, policy?.applicationRevision, policy?.identities[identity.id]?.routeRevision,
+    policy?.identities[identity.id]?.tabs, policy?.identities[identity.id]?.downloads]));
   const bookmarked = identity.bookmarks.some((item) => item.url === preview?.address);
 
   function cancel() {
@@ -89,7 +90,8 @@ export function Workbench({ api, active, t, identity, state, save, choose, busy,
   useEffect(() => {
     cancel();
     return () => pending.current?.abort();
-  }, [active, api, state.revision, ready]);
+  }, [active, api, state.revision, ready, policy?.policyRevision, policy?.applicationRevision,
+    policy?.identities[identity.id]?.routeRevision]);
   function patch(change: Partial<Tab>, id = selected) {
     setTabs((all) => all.map((tab) => tab.id === id ? { ...tab, ...change } : tab));
   }

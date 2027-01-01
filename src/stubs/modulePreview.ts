@@ -1,6 +1,7 @@
 import type { PluginManifest, PluginRecord } from "../lib/pluginRegistry";
 import voiceManifest from "../../src-tauri/plugins/ai-voice-local/module.json";
 import browserManifest from "../../src-tauri/plugins/tao-browser/module.json";
+import { changed, delay, scenario } from "./browserCompatPreview";
 import { browserControlPreview } from "./browserControlPreview";
 import calculatorManifest from "../../src-tauri/plugins/calculator/module.json";
 import videoManifest from "../../src-tauri/plugins/taoffice-video/module.json";
@@ -124,12 +125,20 @@ export function invokeModulePreview(command: string, args?: Record<string, unkno
   } else if (command === "plugin_invoke" && manifest.slug === projectManifest.slug && state.lifecycle === "enabled") {
     return invokeProjectPreview(String(args.command), args.payload);
   } else if (command === "plugin_invoke" && manifest.slug === browserManifest.slug && state.lifecycle === "enabled") {
-    const result = browserControlPreview(String(args.command), args.payload, state.values);
-    if (args.command === "browser/edit") {
-      localStorage.setItem(key, JSON.stringify(state));
-      window.dispatchEvent(new Event("browser-policy-changed"));
-    }
-    return result;
+    const config = scenario();
+    const run = () => {
+      const latest = readPreview(key);
+      if (latest?.lifecycle !== "enabled") throw Error("browser-stale");
+      const result = browserControlPreview(String(args.command), args.payload, latest.values);
+      if (args.command === "browser/edit") {
+        localStorage.setItem(key, JSON.stringify(latest));
+        changed();
+      }
+      return result;
+    };
+    const ms = args.command === "browser/edit" ? config?.saveMs :
+      args.command === "browser/resolve" ? config?.resolveMs : undefined;
+    return ms ? delay(ms).then(run) : run();
   } else if (command === "plugin_invoke" && manifest.slug === calculatorManifest.slug && state.lifecycle === "enabled") {
     return invokeCalculatorPreview(String(args.command), args.payload);
   } else if (command === "plugin_invoke" && manifest === previewHelloManifest && state.lifecycle === "enabled") {
