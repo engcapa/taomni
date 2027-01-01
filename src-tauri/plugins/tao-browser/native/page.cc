@@ -137,6 +137,14 @@ class Client final : public Page,
         host->Find(text, command == Command::FindNext, false, text == find_);
         find_ = text;
         break;
+      case Command::ZoomIn:
+      case Command::ZoomOut:
+      case Command::ZoomReset: {
+        const auto step = command == Command::ZoomIn ? CEF_ZOOM_COMMAND_IN :
+                          command == Command::ZoomOut ? CEF_ZOOM_COMMAND_OUT : CEF_ZOOM_COMMAND_RESET;
+        if (host->CanZoom(step)) host->Zoom(step);
+        break;
+      }
       case Command::EndFind:
         host->StopFinding(true);
         find_.clear();

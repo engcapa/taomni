@@ -186,6 +186,7 @@
         "browser_cef_windows_engine",
         "browser_windows_host",
         "browser_windows_workbench",
+        "browser_compat_h3",
         "browser_compat_desktop",
         "browser_compat_devices",
         "browser_compat_diagnostic",
@@ -3553,16 +3554,28 @@
         },
         "assert_browser_compat": {
           "enum": [
-            "before-close", "closed", "forbidden", "installed-a", "lost",
-            "painted", "receipts", "reconnected", "refused-downgrade", "refused-rollback",
-            "repainted", "restarted-a", "restarted-b", "retained-a", "retained-uninstall",
-            "rolled-back", "stopped", "upgraded-b"
+            "baseline", "before-close", "cache-hit", "closed", "cold-cache",
+            "direct-closed", "discarded", "dismissed", "elements", "first",
+            "forbidden", "identity-closed", "installed-a", "invalidated", "isolated",
+            "joined", "legacy-text", "limited", "loaded-cached", "loaded-chunked",
+            "loaded-gzip", "loaded-legacy", "loaded-moving", "loaded-no-store", "loaded-oversize",
+            "loaded-post-target", "loaded-proxy-source", "loaded-source", "logged", "lost",
+            "original", "other", "painted", "post-once", "private",
+            "private-closed", "reader-closed", "receipts", "reconnected", "refused-downgrade",
+            "refused-rollback", "repainted", "replaced", "request", "restart",
+            "restarted-a", "restarted-b", "restored", "retained-a", "retained-uninstall",
+            "returned", "rolled-back", "second", "selected", "separator",
+            "shared", "snapshot", "stopped", "through-proxy", "uncompressed",
+            "unique", "upgraded-b"
           ],
           "description": "Match an ordered observation to the authenticated signed desktop and this disposable case."
         },
         "browser_compat_action": {
           "enum": [
-            "damage-previous", "interrupt", "restore-previous"
+            "close-window", "composition", "console", "damage-previous", "inspect",
+            "interrupt", "network", "open-key", "post", "redirect",
+            "repeat", "restore-previous", "scroll-zoom", "select-text", "source-key",
+            "toggle"
           ],
           "description": "Perform an ordered, case-specific native interaction in the owned QA environment."
         },

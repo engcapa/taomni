@@ -195,7 +195,7 @@ def census(bundle, *, instances=1, diagnostic=False, chrome=True):
     if not pair:
         return None
     desktop, host = pair
-    pending = host.children(recursive=True)
+    pending = sorted(host.children(recursive=True), key=lambda c: c.create_time())
     roots = runtime_roots(bundle)
     if len(roots) != instances:
         return None

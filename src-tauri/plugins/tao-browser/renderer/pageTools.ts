@@ -110,6 +110,14 @@ export function isMac() {
   return /Mac/.test(navigator.platform);
 }
 
+export function zoomShortcut(event: KeyboardEvent, mac = isMac()) {
+  if (event.defaultPrevented || event.isComposing || event.keyCode === 229 || event.altKey ||
+      event.getModifierState?.("AltGraph") || (mac ? !event.metaKey || event.ctrlKey : !event.ctrlKey || event.metaKey)) return;
+  if (event.key === "+" || event.key === "=" || event.code === "NumpadAdd") return "zoomIn";
+  if (event.key === "-" || event.key === "_" || event.code === "NumpadSubtract") return "zoomOut";
+  if (event.key === "0" || event.code === "Numpad0") return "zoomReset";
+}
+
 export function toolShortcut(event: KeyboardEvent, mac = isMac()): ToolAction | undefined {
   if (event.defaultPrevented || event.isComposing || event.keyCode === 229 ||
     event.getModifierState?.("AltGraph")) return;

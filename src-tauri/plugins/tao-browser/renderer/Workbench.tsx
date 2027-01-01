@@ -9,7 +9,7 @@ import type { Api, Panel, Preview, Destination } from "./control";
 import { RouteDialog, useReview } from "./Policy";
 import { pagePort } from "./channel";
 import { readerStatus, sourceReady, SourceTab } from "./SourceTab";
-import { isMac, toolError, toolFocus, toolShortcut, type SourceAction, type ToolDispatch } from "./pageTools";
+import { isMac, toolError, toolFocus, toolShortcut, zoomShortcut, type SourceAction, type ToolDispatch } from "./pageTools";
 import { PageSurface, type PagePort, type Status } from "./PageSurface";
 
 function failureStage(error: unknown): Tab["error"] {
@@ -227,11 +227,19 @@ export function Workbench({ api, active, t, identity, state, save, choose, busy,
       if (!event.repeat) sourceCommand(event.key.toLowerCase() === "a" ? "selectAll" : "copy");
       return;
     }
-    const action = toolShortcut(event.nativeEvent);
     const tools = current.tools;
-    if (mediaPrompt || !action || !tools || !active || !ready || !current.port || bookmarks || review.data ||
-        privateRevision !== undefined || !toolFocus(event.target, root.current) ||
-        !(action === "viewSource" ? tools.source : tools.devTools)) return;
+    if (mediaPrompt || !tools || !active || !ready || !current.port || bookmarks || review.data ||
+        privateRevision !== undefined || !toolFocus(event.target, root.current)) return;
+    const zoom = zoomShortcut(event.nativeEvent);
+    if (zoom && tools.document && !tools.pending) {
+      event.preventDefault();
+      event.stopPropagation();
+      consumedKeys.current.add(code);
+      if (!event.repeat) current.port.command(zoom);
+      return;
+    }
+    const action = toolShortcut(event.nativeEvent);
+    if (!action || !(action === "viewSource" ? tools.source : tools.devTools)) return;
     event.preventDefault();
     event.stopPropagation();
     consumedKeys.current.add(code);

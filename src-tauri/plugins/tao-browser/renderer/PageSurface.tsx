@@ -40,7 +40,7 @@ export type PagePort = {
   tool?: ToolDispatch;
   media?: Reply;
   hit?: (x: number, y: number, frame: number) => Hit | undefined;
-  command: (action: "back" | "forward" | "stop" | "reload" | "find" | "findPrevious" | "endFind", text?: string) => void;
+  command: (action: "back" | "forward" | "stop" | "reload" | "find" | "findPrevious" | "endFind" | "zoomIn" | "zoomOut" | "zoomReset", text?: string) => void;
   close: (force: boolean) => Promise<boolean>;
 };
 export function sameOwner(a: Binding, b: Binding) {

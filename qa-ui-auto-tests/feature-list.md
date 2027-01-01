@@ -24386,6 +24386,10 @@ The separately authorized Windows run sets `TAOMNI_QA_CEF_WINDOWS_OS_INPUT=1` to
 TC-BV2-018 (F-BROWSER-1, F-Modules-1) opens the module from Settings and checks the compact tab strip, persistent navigation, keyboard selection, pinning, bookmark and private isolation, menu focus, identity-owned drafts, settings return and disable recovery. The preview never launches CEF. TC-BV2-WIN-005 checks the installed workspace, real page, tab lifecycle and exact input. TC-BV2-WIN-006/007 and TC-BV2-PUBLIC-001/002/003 close the selected tab using its own control.
 TC-BV2-021 and TC-UIC-DLG-bv2-proxy-editor cover the identity proxy editor, draft preservation, local reset, keyboard focus and direct-mode confirmation. Native route activation is still blocked.
 
+TC-BV2-COMPAT-008 (F-BROWSER-1, F-Modules-1) exercises the installed multi-identity browser with physical input, a real Chinese composition, private profile removal and explicit host recovery after interruption.
+TC-BV2-COMPAT-009 (F-BROWSER-1, F-Modules-1) observes the separate native DevTools window, real panel contents, zoomed hit testing, OS focus, menu targeting and closure without attaching a remote debugger.
+TC-BV2-COMPAT-010 (F-BROWSER-1, F-Modules-1) reads a controlled original and snapshot over both routes, checks framing, encoding, cache and POST counts, and exercises size limits, no-store, invalidation and clipboard confirmation.
+
 TC-BV2-COMPAT-012 (F-BROWSER-1, F-Modules-1) installs a pinned signed browser package and interrupts the verified host after an approved public page paints. Reopen explicitly. Require new ownership and a bounded orderly close before stopping the replacement host.
 
 TC-BV2-COMPAT-013 (F-BROWSER-1, F-Modules-1) drives the offline A to B install, two real restarts, downgrade rejection, damaged rollback refusal, explicit recovery and uninstall. Match the active pointer, signed host and exact retained preference bytes at each transition.

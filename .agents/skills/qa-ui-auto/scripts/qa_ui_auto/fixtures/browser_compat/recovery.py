@@ -3,7 +3,6 @@ from __future__ import annotations
 
 import hashlib
 import os
-from pathlib import Path
 import time
 import uuid
 
@@ -48,7 +47,7 @@ def identity_proof(bundle, count=1):
             "preferences": hashlib.sha256(read(bundle.preferences())).hexdigest()}
 
 
-def capture(case, ctx, *, repeat=False):
+def capture(case, ctx, *, repeat=False, identities=1):
     tree = sample(case.package)
     panel = ready(ctx)
     check(panel and not panel["trouble"] and len(tree.roots) == 1,
@@ -64,7 +63,7 @@ def capture(case, ctx, *, repeat=False):
     else:
         case.original, case.first, case.files = tree, panel, files
     case.active, case.panel = tree, panel
-    return {"tree": tree.proof(), "identity": identity_proof(case.package), "session": redact(panel["session"])}
+    return {"tree": tree.proof(), "identity": identity_proof(case.package, identities), "session": redact(panel["session"])}
 
 
 def interrupt(case):

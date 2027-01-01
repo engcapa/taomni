@@ -1,0 +1,124 @@
+<!doctype html>
+<html><head><meta charset="$ENCODING"><title>Fixture $TASK $STAMP</title>
+<style>
+  body{margin:0;background:#f5f0dd;color:#153953;font:18px sans-serif;min-height:210vh}
+  header{background:#153953;color:white;height:42px;display:flex;align-items:center;padding-left:20px}
+  button,input,a{margin:10px 0 0 14px;height:42px;font:inherit;box-sizing:border-box}
+  button{border:1px solid #136550;background:#6de4ab;width:154px}
+  input{width:235px}iframe{display:block;margin:20px;border:1px solid #53789a}
+  p{margin:13px 20px}main{background:#e9a753;width:100%;height:64px}
+  #send{position:absolute;left:12px;top:260px}
+  #inspect-$TASK{position:absolute;left:36px;top:445px}
+  output{position:fixed;right:20px;bottom:16px;background:#c8749d;padding:14px}
+</style></head>
+<body>
+<header>Tao Browser · $TASK · $STAMP</header>
+<input id="text-$TASK" aria-label="Composition"><button id="press-$TASK">Submit</button>
+<p id="original">SOURCE-A-$TASK-$TOKEN 中文来源</p>
+<main></main>
+<button id="action-$TASK">Run</button><a id="download" href="artifact">Download</a>
+<form method="POST" action="post-target"><button id="send">POST</button></form>
+<button id="inspect-$TASK">Target $TASK</button>
+<output id="badge">Ready</output>
+<script>
+"use strict";
+const p = $PARAMETERS;
+const task = p.task;
+const emit = event => fetch(p.base + "mark", {
+  method: "POST", body: task + "." + event, cache: "no-store", keepalive: true
+});
+const frame = (url, permissions) => {
+  const element = document.createElement("iframe");
+  if (permissions) element.allow = permissions;
+  element.src = url;
+  document.body.append(element);
+};
+const field = document.querySelector("input"), badge = document.querySelector("output");
+const action = document.querySelector("#action-" + task);
+const report = event => { badge.textContent = event; return emit(event); };
+document.getElementById("original").textContent = ["SOURCE", "B", task, p.token].join("-") + " 中文快照";
+document.getElementById("press-" + task).onclick = () => report("click");
+document.getElementById("inspect-" + task).onclick = () => report("network");
+field.onfocus = () => emit("focus");
+field.onblur = () => emit("blur");
+field.oninput = () => {
+  const exact = field.value === "x你好";
+  document.querySelector("main").style.background = exact ? "#6de4ab" : "#e9a753";
+  if (field.value === "x") emit("typing");
+  if (exact) report("exact");
+};
+const initialRatio = devicePixelRatio;
+window.onresize = () => {
+  if (devicePixelRatio !== initialRatio) emit("resized");
+};
+let scrolled = false;
+window.onscroll = () => {
+  if (scrollY > 24 && !scrolled) { scrolled = true; emit("scrolled"); }
+};
+if (!("chrome" in window && window.chrome?.taomni) && !("__TAURI_INTERNALS__" in window)
+    && !("__TAURI__" in window) && !("taomni" in window)) emit("bridge-absent");
+if (task.startsWith("tool-")) {
+  const label = task === "tool-a" ? "ORCHID" : "CINNAMON";
+  const inspect = document.getElementById("inspect-" + task);
+  inspect.textContent = "Select " + label;
+  inspect.setAttribute("data-flower", label);
+  console.log("TAO LOG " + label, p.token);
+  action.onclick = () => fetch(p.base + "bluejay").then(() => report("network"));
+  const placement = () => {
+    const {left,top,width,height} = inspect.getBoundingClientRect();
+    fetch(p.base + "geometry", {method:"POST", body:JSON.stringify({
+      x:Math.round((left+width/2)*devicePixelRatio), y:Math.round((top+height/2)*devicePixelRatio),
+      moved:scrollY > 24, zoomed:devicePixelRatio !== initialRatio
+    })});
+  };
+  addEventListener("resize", placement);
+  addEventListener("scroll", placement);
+}
+if (p.redirect) fetch(p.base + "hold").then(() => location.replace(p.base + "replacement"));
+if (task === "source") frame(p.base + "child-source");
+if (task === "cross-media") frame(p.cross + p.base + "camera", "camera; microphone");
+if (p.route) {
+  const worker = new Worker("worker-js");
+  worker.onmessage = e => {
+    if (e.data === "worker-" + p.token) emit("worker");
+    worker.terminate();
+  };
+  const ws = new WebSocket("wss://" + location.host + p.base + "socket");
+  ws.onopen = () => ws.send("open-" + p.token);
+  ws.onmessage = e => { if (e.data === "answer-" + p.token) emit("socket"); };
+}
+if (p.media) {
+  const streams = [];
+  action.onclick = async () => {
+    const kind = p.media;
+    try {
+      const stream = await (kind === "display" ?
+        navigator.mediaDevices.getDisplayMedia({video:true, audio:false}) :
+        navigator.mediaDevices.getUserMedia({video: kind === "camera", audio: kind === "microphone"}));
+      streams.push(stream);
+      const tracks = stream.getTracks();
+      if (tracks.length !== 1 || tracks[0].readyState !== "live" ||
+          tracks[0].kind !== (kind === "microphone" ? "audio" : "video"))
+        return report("no-track");
+      if (kind === "display" && !tracks[0].getSettings().displaySurface) return report("no-track");
+      report("started");
+      const timer = setInterval(() => {
+        if (tracks.every(t => t.readyState === "ended")) { clearInterval(timer); report("stopped"); }
+      }, 120);
+    } catch (error) {
+      report(error.name === "NotAllowedError" ? "denied" : "capture-error");
+    }
+  };
+}
+if (p.localState) {
+  const same = localStorage.getItem("identity") === p.token;
+  emit(same ? "same" : "different");
+  localStorage.setItem("identity", p.token);
+}
+if (p.transport || p.rtc) {
+  const script = document.createElement("script");
+  script.src = p.base + "transport-js";
+  document.body.append(script);
+}
+emit("ready");
+</script></body></html>

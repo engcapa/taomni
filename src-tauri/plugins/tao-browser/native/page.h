@@ -48,7 +48,7 @@ class Page : public CefClient {
   virtual void PageTool(const ToolRequest& request) = 0;
   virtual void SourceControl(const SourceCommand& command) = 0;
   virtual bool Navigate(const std::string& url) = 0;
-  enum class Command { Back, Forward, Reload, Stop, FindNext, FindPrevious, EndFind };
+  enum class Command { Back, Forward, Reload, Stop, FindNext, FindPrevious, EndFind, ZoomIn, ZoomOut, ZoomReset };
   virtual bool Execute(Command command, const CefString& text = {}) = 0;
   virtual bool Show(int width, int height, bool focused, int source = 0) = 0;
   virtual void Hide() = 0;

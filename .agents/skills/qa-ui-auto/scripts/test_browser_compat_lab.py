@@ -1,0 +1,85 @@
+"""No-network contracts for synthetic origins, private test trust and proxy scope."""
+import asyncio
+import os
+from pathlib import Path
+import tempfile
+from types import SimpleNamespace
+import unittest
+from unittest.mock import AsyncMock, Mock, patch
+
+from qa_ui_auto.fixtures.browser_compat import lab_access as access
+from qa_ui_auto.fixtures.browser_compat.lab_proxy import Proxies
+from qa_ui_auto.steps import StepError
+
+
+class LabIsolationTests(unittest.TestCase):
+    def test_lab_refuses_the_normal_user_and_the_public_fixture(self):
+        for env in ({}, {"GITHUB_ACTIONS": "true"}, {"TAOMNI_QA_BROWSER_LAB": "disposable-runner"}):
+            with patch.dict(os.environ, env, clear=True), self.assertRaises(StepError):
+                access.scoped_aliases(None, "example.invalid")
+        with patch.dict(os.environ, {"TAOMNI_QA_BROWSER_PUBLIC": "1"}), self.assertRaises(StepError):
+            access.Access(SimpleNamespace(number=4))
+
+    def test_diagnostics_never_install_a_test_root(self):
+        case = SimpleNamespace(number=6, stack=Mock())
+        case.stack.enter_context.return_value = "."
+        with patch.object(access, "scoped_aliases"), patch.object(access, "install") as install, \
+                patch.object(access.tempfile, "TemporaryDirectory"), self.assertRaises(StepError):
+            access.Access(case)
+        install.assert_not_called()
+
+    def test_never_import_in_an_existing_user_store(self):
+        with tempfile.TemporaryDirectory() as raw:
+            home = Path(raw).resolve()
+            db = home / ".pki/nssdb"
+            db.mkdir(parents=True)
+            (db / "cert9.db").write_bytes(b"previous")
+            with patch.object(access, "command") as command, self.assertRaises(StepError):
+                access.nss(home, "fixture.pem", "label")
+            command.assert_not_called()
+            self.assertEqual((db / "cert9.db").read_bytes(), b"previous")
+
+
+class LabTunnelTests(unittest.IsolatedAsyncioTestCase):
+    async def asyncSetUp(self):
+        self.lab = SimpleNamespace(access=SimpleNamespace(name="owned.example.org"), errors=[])
+        self.control = Proxies(self.lab)
+
+    async def send(self, first, kind="http", auth=b""):
+        data = first + b"\r\n" + auth + b"\r\n"
+        r = asyncio.StreamReader()
+        r.feed_data(data)
+        r.feed_eof()
+        w = Mock(drain=AsyncMock())
+        with patch.object(asyncio, "open_connection", new=AsyncMock()) as dial:
+            await self.control.handle(r, w, kind)
+            dial.assert_not_awaited()
+        self.assertFalse(self.control.tunnels)
+        self.assertFalse(self.control.routes)
+        w.close.assert_called_once()
+
+    async def test_no_generic_forwarding_or_unowned_tls_target(self):
+        for payload in [b"CONNECT stranger.invalid:38574 HTTP/1.1", b"CONNECT 127.0.0.1:38574 HTTP/1.1",
+                        b"CONNECT owned.example.org:80 HTTP/1.1", b"CONNECT host@owned.example.org:38574 HTTP/1.1",
+                        b"GET http://owned.example.org:38574/ HTTP/1.1"]:
+            await self.send(payload)
+        self.assertEqual(self.control.connects, ["unrelated"] * 3)
+
+    async def test_refusal_and_bad_credentials_are_independent(self):
+        request = b"CONNECT owned.example.org:38574 HTTP/1.1"
+        await self.send(request, "auth")
+        await self.send(request, "auth", b"Proxy-Authorization: Basic YTpi\r\n")
+        self.control.refuse = True
+        await self.send(request, "auth", b"Proxy-Authorization: " + self.control.credentials + b"\r\n")
+        self.assertEqual(self.control.connects, ["challenge", "bad-password", "refused"])
+        self.assertFalse(self.lab.errors)
+
+    async def test_socks5_does_not_accept_udp_or_unowned_peers(self):
+        for op in (3, 1):
+            await self.send(b"\x05\x01\x00\x05" + bytes([op]) + b"\x00\x01\x7f\x00\x00\x01\x01\xbb", "socks")
+        self.assertEqual(self.control.connects, ["unrelated"])
+        self.assertFalse(self.lab.errors)
+
+
+if __name__ == "__main__":
+    unittest.main()

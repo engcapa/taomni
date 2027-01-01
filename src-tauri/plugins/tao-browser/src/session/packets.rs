@@ -153,7 +153,10 @@ impl Packets {
                     && dx.unsigned_abs() <= 65536
                     && dy.unsigned_abs() <= 65536 => {}
             Action::Command { action, text } => match (action.as_str(), text) {
-                ("back" | "forward" | "reload" | "stop", None) if self.source == 0 => {}
+                (
+                    "back" | "forward" | "reload" | "stop" | "zoomIn" | "zoomOut" | "zoomReset",
+                    None,
+                ) if self.source == 0 => {}
                 ("endFind", None) => {}
                 ("find" | "findPrevious", Some(query))
                     if !query.is_empty() && query.encode_utf16().count() <= 1024 => {}

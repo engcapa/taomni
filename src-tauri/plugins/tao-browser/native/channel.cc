@@ -226,6 +226,9 @@ bool Channel::Dispatch(Dict d) {
     if (action == "stop") return page_->Execute(C::Stop);
     if (action == "find") return page_->Execute(C::FindNext, d->GetString("text"));
     if (action == "findPrevious") return page_->Execute(C::FindPrevious, d->GetString("text"));
+    if (action == "zoomIn") return page_->Execute(C::ZoomIn);
+    if (action == "zoomOut") return page_->Execute(C::ZoomOut);
+    if (action == "zoomReset") return page_->Execute(C::ZoomReset);
     if (action == "endFind") return page_->Execute(C::EndFind);
     return false;
   }

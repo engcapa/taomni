@@ -1,5 +1,20 @@
 import { expect, it, vi } from "vitest";
-import { PageTools, toolItems, toolShortcut, type ToolStatus } from "./pageTools";
+import { PageTools, toolItems, toolShortcut, zoomShortcut, type ToolStatus } from "./pageTools";
+
+it("zooms the active page without consuming AltGr, composition or a different platform modifier", () => {
+  for (const mac of [true, false]) {
+    const ctrl = (params: KeyboardEventInit) => zoomShortcut(new KeyboardEvent("keydown", {
+      ctrlKey: !mac, metaKey: mac, ...params,
+    }), mac);
+    expect(ctrl({ key: "+" })).toBe("zoomIn");
+    expect(ctrl({ key: "=" })).toBe("zoomIn");
+    expect(ctrl({ code: "NumpadSubtract" })).toBe("zoomOut");
+    expect(ctrl({ key: "0" })).toBe("zoomReset");
+    expect(ctrl({ key: "0", altKey: true })).toBeUndefined();
+    expect(ctrl({ key: "-", ctrlKey: mac, metaKey: !mac })).toBeUndefined();
+    expect(ctrl({ key: "=", isComposing: true })).toBeUndefined();
+  }
+});
 
 it("maps only the platform chords including macOS Option dead keys", () => {
   const check = (params: KeyboardEventInit, mac = false) => toolShortcut(new KeyboardEvent("keydown", params), mac);
