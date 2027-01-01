@@ -45,10 +45,37 @@ export function usageSummaryFixture(params: Record<string, unknown>): UsageSumma
 const mismatchSeen = new WeakSet<object>();
 const invalidRateSeen = new WeakSet<object>();
 const extraStatementSeen = new WeakSet<object>();
+const changedWindow = new WeakSet<object>();
+
+function windowFixture(args: Record<string, unknown>, generation: string, owner: object) {
+  const end = { watermark: "13", offset: 12 };
+  const cursor = args.cursor as typeof end | null;
+  if (cursor !== null && (cursor?.offset !== end.offset || cursor.watermark !== end.watermark)) throw new Error();
+  const items = Array.from({ length: 13 }, (_, i) => {
+    const amount = i === 12 ? "500000000" : "250000000";
+    return {
+      provider: "claude-code", accountAlias: "1234567890abcdef", receiptId: "sample-receipt-" + (i + 1),
+      revision: "1", cycleStartMs: 1796083200000, cycleEndMs: 1798761600000, meteredAtMs: 1796169600000,
+      currency: "USD", grossNano: amount, discountNano: "0", coveredNano: null, planId: null, totalNano: amount,
+      budgetNano: amount, held: i === 12, ceiling: null, settlement: null,
+    };
+  });
+  if (args.review === "settlementWindowV1" && cursor) {
+    const changed = !changedWindow.has(owner);
+    changedWindow.add(owner);
+    return { generation, review: args.review, end: changed ? { ...end, watermark: "14" } : end, items };
+  }
+  if (args.review !== "settlementV1") throw new Error("Unexpected statement window review");
+  return { generation, review: args.review, items: cursor ? items.slice(12) : items.slice(0, 12),
+    next: cursor ? null : end, unavailable: 0 };
+}
 
 export function billingHistoryFixture(args: Record<string, unknown>, generation: string, owner: object) {
   if (!usagePricingFixture() || args.generation !== generation) {
     throw new Error("Billing history unavailable in preview");
+  }
+  if (new URLSearchParams(location.search).get("billingWindow") === "changed") {
+    return windowFixture(args, generation, owner);
   }
   if (args.review !== undefined && args.review !== "settlementV1") throw new Error("Unknown review");
   const reviewed = args.review === "settlementV1";

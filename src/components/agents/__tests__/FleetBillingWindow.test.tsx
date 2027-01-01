@@ -1,0 +1,176 @@
+import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { getLocale, setLocale } from "../../../lib/i18n";
+import { useOrchestrationStore as fleet } from "../../../stores/orchestrationStore";
+import { useVaultStore as vault } from "../../../stores/vaultStore";
+import { invokeOrchestration, resetOrchestrationStub } from "../../../stubs/commands/orchestration";
+import { FleetUsageView } from "../FleetUsageView";
+
+const invoke = vi.hoisted(() => vi.fn());
+vi.mock("@tauri-apps/api/core", () => ({ invoke }));
+vi.mock("@tauri-apps/api/event", () => ({ listen: vi.fn(async () => () => {}) }));
+
+const original = window.location.href;
+const locale = getLocale();
+const generation = "browser-stub-gen-1";
+const history = "orchestration_billing_history";
+const open = () => fireEvent.click(screen.getByTestId("usage-billing-history"));
+
+beforeEach(() => {
+  window.history.replaceState({}, "", "/?fleetFixture=usage-pricing&settlement=valid&billingWindow=changed");
+  setLocale("en");
+  resetOrchestrationStub();
+  fleet.setState(fleet.getInitialState(), true);
+  fleet.setState({ page: "usage", subscriptionId: "first" });
+  vault.setState({ ...vault.getInitialState(), state: "unlocked" }, true);
+  fleet.setState({ capabilities: grant, connected: true, windowLabel: "main", generation });
+  invoke.mockReset().mockImplementation(invokeOrchestration);
+});
+
+afterEach(() => {
+  cleanup();
+  vault.setState(vault.getInitialState(), true);
+  window.history.replaceState({}, "", original);
+  setLocale(locale);
+});
+
+const all = "usage-billing-window";
+const next = "usage-billing-next";
+const previous = "usage-billing-previous";
+const panel = "usage-billing-subtotals";
+const page = "usage-billing-page";
+const grant = ["usage-ledger", "billing.settlement", "billing.settlementWindow"];
+const cursor = { watermark: "13", offset: 12 };
+const full = { generation, cursor, review: "settlementWindowV1" };
+
+async function openLast() {
+  open();
+  expect(screen.queryByTestId(all)).toBeNull();
+  fireEvent.click(await screen.findByTestId(next));
+  await screen.findByTestId(previous);
+  return screen.getByTestId(all);
+}
+
+it("withdraws a replaced cursor, then recomputes every statement in one read on explicit request", async () => {
+  render(<FleetUsageView tasks={[]} />);
+  const action = await openLast();
+  expect(action).toHaveAccessibleName("Verify all 13 statements");
+  expect(screen.getByTestId(panel)).toHaveTextContent("On hold (1) · USD 0.5");
+  expect(invoke).not.toHaveBeenCalledWith(history, full);
+  fireEvent.click(action);
+  expect(invoke).toHaveBeenLastCalledWith(history, full);
+  expect(action).toHaveAttribute("aria-busy", "true");
+  expect(screen.queryByTestId(page)).toBeNull();
+  await screen.findByText(/History unavailable/);
+  for (const id of [all, next, previous, page, panel]) expect(screen.queryByTestId(id)).toBeNull();
+  expect(invoke.mock.calls.filter(([name]) => name === history)).toHaveLength(3);
+  fireEvent.click(await openLast());
+  const result = await screen.findByTestId(panel);
+  expect(result).toHaveTextContent("Verified all 13 current statements together");
+  expect(result).toHaveTextContent("Settled (12) · USD 3");
+  expect(result).toHaveTextContent("On hold (1) · USD 0.5");
+  expect(result).not.toHaveTextContent("USD 3.5");
+  expect(result).not.toHaveTextContent("Verified on this page only");
+  expect(screen.queryByTestId(page)).toBeNull();
+  expect(screen.queryByText(/sample-receipt/)).toBeNull();
+  expect(screen.getByTestId("usage-billing-history")).toHaveFocus();
+  act(() => setLocale("zh-CN"));
+  expect(result).toHaveTextContent("已一并核验全部 13 笔当前账单");
+  fireEvent.click(screen.getByTestId("usage-billing-hide"));
+  expect(screen.queryByTestId(panel)).toBeNull();
+});
+
+async function whole() {
+  return invokeOrchestration<{ items: Array<Record<string, unknown>> }>(history, full);
+}
+
+it("rejects missing or extra rows, altered terms, extra fields, a foreign version and a different last page", async () => {
+  const current = await whole();
+  const items = current.items;
+  render(<FleetUsageView tasks={[]} />);
+  for (const patch of [
+    { items: items.slice(1) }, { items: [...items, items[1]] }, { review: "settlementV1" },
+    { end: { ...cursor, offset: 24 } }, { end: { ...cursor, owner: "hidden" } }, { generation: "other" },
+    { unavailable: 0 }, { items: [{ ...items[0], discountNano: "1" }, ...items.slice(1)] },
+    { items: [...items.slice(0, 12), { ...items[12], secret: "hidden" }] },
+  ]) {
+    const action = await openLast();
+    invoke.mockResolvedValueOnce({ ...current, ...patch, end: "end" in patch ? patch.end : cursor });
+    fireEvent.click(action);
+    await screen.findByText(/History unavailable/);
+    expect(screen.queryByTestId(panel)).toBeNull();
+    expect(screen.queryByTestId(page)).toBeNull();
+  }
+});
+
+it("does not add repeated receipt labels across pages or keep per-invoice details", async () => {
+  const actionView = render(<FleetUsageView tasks={[]} />);
+  const action = await openLast();
+  const current = await whole();
+  const items = [...current.items.slice(0, 12), current.items[0]];
+  invoke.mockResolvedValueOnce({ ...current, end: cursor, items });
+  fireEvent.click(action);
+  const warning = await screen.findByTestId(panel);
+  expect(warning).toHaveTextContent("Repeated receipt number");
+  expect(warning).not.toHaveTextContent("USD");
+  expect(screen.queryByTestId(page)).toBeNull();
+  actionView.unmount();
+});
+
+it.each(["subscription", "window", "settlement", "vault"])("drops an outstanding total on temporary %s withdrawal", async (reason) => {
+  render(<FleetUsageView tasks={[]} />);
+  const action = await openLast();
+  const current = await whole();
+  let resolve!: (value: unknown) => void;
+  invoke.mockImplementationOnce(() => new Promise((done) => { resolve = done; }));
+  fireEvent.click(action);
+  act(() => {
+    if (reason === "vault") {
+      vault.setState({ transitionPending: true });
+      vault.setState({ transitionPending: false });
+    } else {
+      if (reason === "subscription") fleet.setState({ subscriptionId: "next" });
+      if (reason === "window") fleet.setState({ capabilities: grant.slice(0, 2) });
+      if (reason === "settlement") fleet.setState({ capabilities: [grant[0], grant[2]] });
+      fleet.setState({ capabilities: grant, subscriptionId: "first" });
+    }
+  });
+  await act(async () => resolve({ ...current, end: cursor }));
+  for (const id of [all, next, previous, panel, page]) expect(screen.queryByTestId(id)).toBeNull();
+  expect(screen.getByTestId("usage-billing-history")).toBeEnabled();
+});
+
+it("keeps the existing page reader when there is no window grant", async () => {
+  fleet.setState({ capabilities: grant.slice(0, 2) });
+  render(<FleetUsageView tasks={[]} />);
+  open();
+  fireEvent.click(await screen.findByTestId(next));
+  await screen.findByTestId(previous);
+  expect(screen.queryByTestId(all)).toBeNull();
+  expect(screen.getByTestId(panel)).toHaveTextContent("On hold (1) · USD 0.5");
+});
+
+it.each([48, 49])("checks the final position for a ledger of %i current statements", async (count) => {
+  const current = await whole();
+  const items = Array.from({ length: count }, (_, i) => ({ ...current.items[0], receiptId: "r-" + i }));
+  render(<FleetUsageView tasks={[]} />);
+  let end;
+  for (let i = 0; i < count; i += 12) {
+    const more = i + 12 < count;
+    invoke.mockResolvedValueOnce({ generation, review: "settlementV1", items: items.slice(i, i + 12), unavailable: 0,
+      next: more ? { watermark: "500", offset: i + 12 } : null });
+    if (i) fireEvent.click(screen.getByTestId(next));
+    else open();
+    await screen.findByTestId(page);
+    if (more) expect(screen.queryByTestId(all)).toBeNull();
+    else end = { watermark: "500", offset: i };
+  }
+  if (count === 49) {
+    expect(screen.queryByTestId(all)).toBeNull();
+    expect(screen.getByTestId("usage-billing-history-status")).toHaveTextContent("48");
+    return;
+  }
+  invoke.mockResolvedValueOnce({ ...current, end, items });
+  fireEvent.click(screen.getByTestId(all));
+  expect(await screen.findByTestId(panel)).toHaveTextContent("Settled (48) · USD 12");
+});

@@ -26496,6 +26496,10 @@ controls:
   selector: '[data-testid="usage-billing-next"]'
   kind: interactive
   optional: true
+- id: usage-billing-window
+  selector: '[data-testid="usage-billing-window"]'
+  kind: interactive
+  optional: true
 - id: usage-billing-hide
   selector: '[data-testid="usage-billing-hide"]'
   kind: interactive

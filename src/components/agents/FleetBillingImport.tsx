@@ -71,6 +71,7 @@ interface PanelProps {
 function BillingPanel({ generation, epoch, owned, panel, setPanel }: PanelProps) {
   const t = useT();
   const history = useUsageOwner(generation, epoch, "billing.settlement");
+  const all = useUsageOwner(generation, epoch, "billing.settlementWindow");
   const inbox = useUsageOwner(generation, epoch, "billing.inbox");
   const inboxEnabled = !!inbox.key;
   const startBatch = useRef<HTMLButtonElement>(null);
@@ -164,7 +165,7 @@ function BillingPanel({ generation, epoch, owned, panel, setPanel }: PanelProps)
       {t("orchestration.inboxOpen")}
     </Button>}
     {!!statement && <p>{t("orchestration.batchClear")}</p>}
-    {!busy && <FleetBillingHistory key={history.key || "legacy"} generation={generation}
-      settlement={!!history.key} owned={history.key ? history.current : owned} />}
+    {!busy && <FleetBillingHistory key={JSON.stringify([history.key, all.key])} generation={generation}
+      settlement={!!history.key} complete={!!all.key} owned={all.key ? all.current : history.key ? history.current : owned} />}
   </div>;
 }

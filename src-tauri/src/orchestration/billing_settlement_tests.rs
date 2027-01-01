@@ -313,3 +313,6 @@ fn r496_conversion_pages_are_bound_to_the_same_statement_watermark() {
     service.commit(|s| submit(s, &f, &bill)).unwrap();
     assert!(next().is_err());
 }
+
+#[path = "billing_window_tests.rs"]
+mod window_tests;

@@ -500,6 +500,7 @@ impl OrchestrationStore {
                             #[cfg(target_os = "linux")]
                             "model.geminiQuestionOnly".to_owned(),
                             "billing.deliveryPickup".to_owned(),
+                            "billing.settlementWindow".to_owned(),
                             "usage.dispatchAttribution".to_owned(),
                             #[cfg(any(all(windows, target_arch = "x86_64"), target_os = "macos"))]
                             "acp.turnDocument".to_owned(),

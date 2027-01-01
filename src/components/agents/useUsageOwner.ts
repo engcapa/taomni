@@ -7,6 +7,7 @@ const prerequisites = {
   "billing.subscriptionInbox": ["billing.subscription"],
   "billing.comparisonScan": ["billing.subscription"],
   "billing.settlement": [],
+  "billing.settlementWindow": ["billing.settlement"],
   "billing.inbox": [],
   "billing.delivery": ["billing.inbox"],
   "billing.deliveryPickup": ["billing.inbox", "billing.delivery"],

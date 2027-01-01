@@ -276,7 +276,9 @@ export function subscriptionFixture(
         ...(new URLSearchParams(window.location.search).has("windowSeries") ? ["provider.windowSeries"] : []),
         ...(new URLSearchParams(window.location.search).has("nextWindow") ? ["provider.nextWindow"] : [])] } : {}),
     ...(usagePricingFixture() ? { capabilities: ["usage-ledger",
-      ...(new URLSearchParams(window.location.search).get("settlement") ? ["billing.settlement"] : [])] } : {}),
+      ...(new URLSearchParams(window.location.search).get("settlement") ? ["billing.settlement"] : []),
+      ...(new URLSearchParams(window.location.search).get("billingWindow") === "changed"
+        ? ["billing.settlementWindow"] : [])] } : {}),
     ...(usagePricingFixture() && new URLSearchParams(window.location.search).get("inbox") === "1"
       ? { windowLabel: "main", capabilities: ["usage-ledger", "billing.inbox", "billing.delivery",
         ...(new URLSearchParams(window.location.search).has("issuerPickup") ? ["billing.deliveryPickup"] : [])] } : {}),

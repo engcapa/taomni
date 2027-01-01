@@ -10,6 +10,7 @@ import { Button } from "../ui/Button";
 import { usd, validNano } from "./budgetPeriod";
 
 const PAGE_SIZE = 12;
+const MAX_REVIEW_ROWS = 4 * PAGE_SIZE;
 type Cursor = { watermark: string; offset: number };
 type Charge = {
   provider: BillingProvider;
@@ -76,7 +77,8 @@ function emptyAmounts() {
   return { count: 0, gross: 0n, discount: 0n, credit: 0n, budget: 0n, limited: 0, breached: 0 };
 }
 type Amounts = ReturnType<typeof emptyAmounts>;
-type Summary = { first: Charge; settled: Amounts; held: Amounts };
+type Group = Pick<Charge, "provider" | "accountAlias" | "cycleStartMs" | "cycleEndMs" | "currency" | "planId">;
+type Summary = { first: Group; settled: Amounts; held: Amounts };
 
 function subtotals(items: Charge[]) {
   const groups = new Map<string, Summary>();
@@ -91,7 +93,8 @@ function subtotals(items: Charge[]) {
     const key = JSON.stringify([provider, accountAlias, currency, cycleStartMs, cycleEndMs, planId]);
     let group = groups.get(key);
     if (!group) {
-      group = { first: row, settled: emptyAmounts(), held: emptyAmounts() };
+      const first = { provider, accountAlias, currency, cycleStartMs, cycleEndMs, planId };
+      group = { first, settled: emptyAmounts(), held: emptyAmounts() };
       groups.set(key, group);
     }
     // Conversion rounding is per statement. Never convert the combined net.
@@ -110,13 +113,14 @@ function subtotals(items: Charge[]) {
   return groups;
 }
 
-function BillingSubtotals({ items }: { items: Charge[] }) {
+type Totals = { summary: ReturnType<typeof subtotals>; count?: number };
+
+function BillingSubtotals({ summary, count }: Totals) {
   const t = useT();
-  const summary = subtotals(items);
   if (!summary) return <p className="text-ui-warning" data-testid="usage-billing-subtotals">
     {t("orchestration.billRepeatedReceipt")}
   </p>;
-  function breakdown(first: Charge, bucket: Amounts, held: boolean) {
+  function breakdown(first: Group, bucket: Amounts, held: boolean) {
     if (!bucket.count) return null;
     const original = (value: bigint) => first.currency + " " + usd(value.toString());
     const net = original(bucket.gross - bucket.discount - bucket.credit);
@@ -134,7 +138,9 @@ function BillingSubtotals({ items }: { items: Charge[] }) {
     </div>;
   }
   return <div className="space-y-1 break-words" data-testid="usage-billing-subtotals">
-    <p className="font-medium">{t("orchestration.billPageVerified")}</p>
+    <p className="font-medium">
+      {count ? t("orchestration.billAllVerified", { count }) : t("orchestration.billPageVerified")}
+    </p>
     <ul className="space-y-1 tabular-nums">
       {Array.from(summary, ([key, { first, settled, held }]) => <li key={key}>
         <p>{first.provider} · {first.accountAlias}{first.planId && " · " + first.planId}</p>
@@ -181,20 +187,47 @@ function BillingRow({ item }: { item: Charge }) {
 interface HistoryProps {
   generation: string;
   settlement: boolean;
+  complete: boolean;
   owned: () => boolean;
 }
 
-export function FleetBillingHistory({ generation, settlement, owned }: HistoryProps) {
+type Read =
+  | { kind: "first"; cursor: null }
+  | { kind: "next"; cursor: Cursor }
+  | { kind: "previous"; cursor: Cursor | null; returnTo: Cursor }
+  | { kind: "all"; cursor: Cursor; count: number };
+
+type WindowResult = {
+  generation: string;
+  review: "settlementWindowV1";
+  end: Cursor;
+  items: Charge[];
+};
+
+function verifyWindow(value: WindowResult, generation: string, cursor: Cursor, count: number) {
+  if (!fields(value, 4) || value.generation !== generation || value.review !== "settlementWindowV1"
+    || !fields(value.end, 2) || value.end.offset !== cursor.offset || value.end.watermark !== cursor.watermark
+    || !Array.isArray(value.items) || value.items.length !== count || count > MAX_REVIEW_ROWS
+    || count <= cursor.offset || count > cursor.offset + PAGE_SIZE || !value.items.every((item) => readable(item, true))) {
+    throw new Error("Invalid billing window");
+  }
+  return { summary: subtotals(value.items), count };
+}
+
+export function FleetBillingHistory({ generation, settlement, complete, owned }: HistoryProps) {
   const t = useT();
   const [loaded, setLoaded] = useState<{ page: Page; cursor: Cursor | null }>();
+  const [totals, setTotals] = useState<Totals>();
   const page = loaded?.page;
   const position = loaded?.cursor;
+  const count = complete && settlement && position && page && !page.next
+    ? position.offset + page.items.length + page.unavailable : 0;
   const [state, setState] = useState<"idle" | "busy" | "loaded" | "failed">("idle");
   const pending = useRef(false);
   const first = useRef<HTMLButtonElement>(null);
   const next = useRef<HTMLButtonElement>(null);
   const previous = useRef<HTMLButtonElement>(null);
-  const [paging, setPaging] = useState<"next" | "previous">();
+  const [paging, setPaging] = useState<Read["kind"]>();
   const [opened, setOpened] = useState(false);
   const busy = state === "busy";
   const active = useRef(false);
@@ -204,8 +237,8 @@ export function FleetBillingHistory({ generation, settlement, owned }: HistoryPr
   }, []);
 
   useEffect(() => {
-    if (!paging || busy || document.activeElement !== document.body) return;
-    const trigger = paging === "previous" ? previous : next;
+    if (!paging || paging === "first" || busy || document.activeElement !== document.body) return;
+    const trigger = paging === "previous" ? previous : paging === "next" ? next : first;
     (trigger.current ?? first.current)?.focus();
   }, [paging, busy]);
 
@@ -213,27 +246,41 @@ export function FleetBillingHistory({ generation, settlement, owned }: HistoryPr
     // Core rejects offset zero. Reread page one with a null cursor, then
     // require its continuation to lead to the page we just left.
     const offset = current.offset - PAGE_SIZE;
-    void load(offset ? { watermark: current.watermark, offset } : null, current);
+    const cursor = offset ? { watermark: current.watermark, offset } : null;
+    void load({ kind: "previous", cursor, returnTo: current });
   }
 
-  async function load(cursor: Cursor | null, returnTo?: Cursor) {
+  async function load(request: Read) {
     if (pending.current || !active.current || !owned()) return;
     pending.current = true;
-    setPaging(returnTo ? "previous" : cursor ? "next" : undefined);
+    setPaging(request.kind);
     setLoaded(undefined);
+    setTotals(undefined);
     setState("busy");
+    const { cursor } = request;
     try {
-      const result = await invoke<Page>("orchestration_billing_history", {
-        generation, cursor, ...(settlement ? { review: "settlementV1" } : {}),
-      });
-      if (!active.current || !owned()) return;
-      if (!matches(result, generation, cursor, settlement)
-        || (returnTo && (result.next?.offset !== returnTo.offset || result.next.watermark !== returnTo.watermark))) {
-        setState("failed");
-        return;
+      if (request.kind === "all") {
+        const result = await invoke<WindowResult>("orchestration_billing_history", {
+          generation, cursor: request.cursor, review: "settlementWindowV1",
+        });
+        if (!active.current || !owned()) return;
+        // Keep only per-account summaries. Neither the full set of rows nor
+        // any figures from previously visited pages survive this read.
+        setTotals(verifyWindow(result, generation, request.cursor, request.count));
+      } else {
+        const result = await invoke<Page>("orchestration_billing_history", {
+          generation, cursor, ...(settlement ? { review: "settlementV1" } : {}),
+        });
+        if (!active.current || !owned()) return;
+        if (!matches(result, generation, cursor, settlement)
+          || (request.kind === "previous" && (result.next?.offset !== request.returnTo.offset
+            || result.next.watermark !== request.returnTo.watermark))) {
+          setState("failed");
+          return;
+        }
+        setLoaded({ page: result, cursor });
       }
       setOpened(true);
-      setLoaded({ page: result, cursor });
       setState("loaded");
     } catch {
       if (active.current && owned()) setState("failed");
@@ -244,7 +291,8 @@ export function FleetBillingHistory({ generation, settlement, owned }: HistoryPr
 
   return <div className="space-y-2">
     <div className="flex flex-wrap items-center gap-2">
-      <Button data-testid="usage-billing-history" ref={first} busy={busy && !paging} disabled={busy} onClick={() => void load(null)}>
+      <Button data-testid="usage-billing-history" ref={first} busy={busy && paging === "first"}
+        disabled={busy} onClick={() => void load({ kind: "first", cursor: null })}>
         {t(opened || state === "failed" ? "orchestration.billRefresh" : "orchestration.billHistory")}
       </Button>
       {(position || (busy && paging === "previous")) && <Button ref={previous} busy={busy}
@@ -252,11 +300,17 @@ export function FleetBillingHistory({ generation, settlement, owned }: HistoryPr
         {t("orchestration.billPrevious")}
       </Button>}
       {(page?.next || (busy && paging === "next")) && <Button ref={next} busy={busy} data-testid="usage-billing-next"
-        onClick={() => page?.next && void load(page.next)}>
+        onClick={() => page?.next && void load({ kind: "next", cursor: page.next })}>
         {t("orchestration.billNext")}
       </Button>}
+      {((count > 0 && count <= MAX_REVIEW_ROWS) || (busy && paging === "all")) &&
+        <Button busy={busy} data-testid="usage-billing-window"
+          onClick={() => position && void load({ kind: "all", cursor: position, count })}>
+          {busy ? t("orchestration.billLoading") : t("orchestration.billVerifyAll", { count })}
+        </Button>}
       {opened && <Button data-testid="usage-billing-hide" onClick={() => {
         setLoaded(undefined);
+        setTotals(undefined);
         setState("idle");
         setOpened(false);
         setPaging(undefined);
@@ -266,13 +320,15 @@ export function FleetBillingHistory({ generation, settlement, owned }: HistoryPr
         {page && (position || page.next) && <>{t("orchestration.billPageNumber", {
           page: 1 + (position?.offset ?? 0) / PAGE_SIZE,
         })} · </>}
-        {t(state === "failed" ? "orchestration.billError" : state === "busy" ? "orchestration.billLoading"
+        {count > MAX_REVIEW_ROWS ? t("orchestration.billWindowLimit", { count: MAX_REVIEW_ROWS })
+          : t(state === "failed" ? "orchestration.billError" : state === "busy" ? "orchestration.billLoading"
           : page && !page.items.length && !page.unavailable ? "orchestration.billEmpty" : "orchestration.billHistoryHint")}
       </span>
     </div>
+    {totals && <BillingSubtotals {...totals} />}
     {page && <div data-testid="usage-billing-page">
       {page.unavailable > 0 && <p>{t("orchestration.billUnavailable")} · {page.unavailable}</p>}
-      {settlement && page.items.length > 0 && <BillingSubtotals items={page.items} />}
+      {settlement && page.items.length > 0 && <BillingSubtotals summary={subtotals(page.items)} />}
       <ul>{page.items.map((item, index) => <BillingRow key={index} item={item} />)}</ul>
     </div>}
   </div>;

@@ -10,6 +10,9 @@ use serde_json::{Value, json};
 
 pub(crate) const COMMAND: &str = "orchestration_billing_history";
 const PAGE_SIZE: usize = 12;
+// One explicit read can recheck up to four full pages under the store
+// guard. Do not offer a partial "all statements" result above this bound.
+const MAX_REVIEW_ROWS: usize = PAGE_SIZE * 4;
 
 #[derive(Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -24,6 +27,8 @@ pub(crate) struct Cursor {
 pub(crate) enum Review {
     #[serde(rename = "settlementV1")]
     Settlement,
+    #[serde(rename = "settlementWindowV1")]
+    SettlementWindow,
 }
 
 struct Fact {
@@ -66,7 +71,7 @@ fn project(
         "planId":bill.subscription.as_ref().map(|v|&v.plan_id),
         "totalNano":bill.total_nano, "budgetNano":net.to_string(),"held":!settled,
     });
-    if let Some(Review::Settlement) = review {
+    if review.is_some() {
         row["settlement"] = bill.settlement_terms()?;
     }
     Ok(row)
@@ -88,12 +93,23 @@ fn page(
         )
         .map_err(|_| invalid())?
         .to_string();
-    let offset = match cursor {
+    let offset = match cursor.as_ref() {
         None => 0,
         Some(c) if c.watermark == watermark && c.offset > 0 && c.offset % PAGE_SIZE as u32 == 0 => {
             c.offset
         }
         _ => return Err(invalid()),
+    };
+    let whole = matches!(review, Some(Review::SettlementWindow));
+    let (start, limit) = if whole {
+        // Only a cursor into the final page is eligible. The extra row
+        // below detects any other page even if the watermark has gaps.
+        if offset == 0 || offset as usize >= MAX_REVIEW_ROWS {
+            return Err(invalid());
+        }
+        (0, offset as usize + PAGE_SIZE)
+    } else {
+        (offset, PAGE_SIZE)
     };
     let mut query = store
         .conn
@@ -107,21 +123,33 @@ fn page(
         )
         .map_err(|_| invalid())?;
     let facts = query
-        .query_map(
-            params![store.generation(), PAGE_SIZE as i64 + 1, offset],
-            |r| {
-                Ok(Fact {
-                    dispatch: r.get(0)?,
-                    turn: r.get(1)?,
-                    revision: r.get(2)?,
-                    raw: r.get(3)?,
-                    received: r.get(4)?,
-                })
-            },
-        )
+        .query_map(params![store.generation(), limit as i64 + 1, start], |r| {
+            Ok(Fact {
+                dispatch: r.get(0)?,
+                turn: r.get(1)?,
+                revision: r.get(2)?,
+                raw: r.get(3)?,
+                received: r.get(4)?,
+            })
+        })
         .map_err(|_| invalid())?
         .collect::<rusqlite::Result<Vec<_>>>()
         .map_err(|_| invalid())?;
+    if whole {
+        if facts.len() <= offset as usize || facts.len() > limit {
+            return Err(invalid());
+        }
+        // Any unverified record invalidates the whole read. Only the
+        // ordinary single-page projection can report unavailable rows.
+        let items = facts
+            .iter()
+            .map(|fact| project(store, fact, review))
+            .collect::<Result<Vec<_>, _>>()?;
+        return Ok(json!({
+            "review":"settlementWindowV1", "generation":store.generation(),
+            "end":cursor, "items":items
+        }));
+    }
     let next = if facts.len() > PAGE_SIZE {
         Some(Cursor {
             watermark,
@@ -160,7 +188,17 @@ pub(crate) fn read(
     if generation != store.generation() || service.is_vault_locked() {
         return Err(invalid());
     }
-    let value = page(&store, cursor, review)?;
+    // Settled/held status can change without a new statement row. Read
+    // all reservations and revisions from one SQLite snapshot, then check
+    // the original authority again before publishing the projection.
+    let value = if matches!(review, Some(Review::SettlementWindow)) {
+        let snapshot = store.conn.unchecked_transaction().map_err(|_| invalid())?;
+        let result = page(&store, cursor, review)?;
+        snapshot.commit().map_err(|_| invalid())?;
+        result
+    } else {
+        page(&store, cursor, review)?
+    };
     drop(store);
     let _guard = service.authority_guard(COMMAND, epoch)?;
     Ok(value)
