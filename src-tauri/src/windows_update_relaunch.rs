@@ -44,6 +44,43 @@ fn parent_pid() -> Option<u32> {
     }
 }
 
+fn shell_browser(dispatch: IDispatch) -> windows::core::Result<IShellBrowser> {
+    let services: IServiceProvider = dispatch.cast()?;
+    unsafe { services.QueryService(&SID_STopLevelBrowser) }
+}
+
+// When Explorer has not registered SWC_DESKTOP, a view that is already open
+// in the very same desktop process can supply its automation object.
+fn folder_in_desktop(windows: &IShellWindows) -> Option<IShellBrowser> {
+    use windows::Win32::UI::WindowsAndMessaging::{GetShellWindow, GetWindowThreadProcessId};
+    unsafe {
+        let mut shell = 0;
+        GetWindowThreadProcessId(GetShellWindow(), Some(&mut shell));
+        if shell == 0 {
+            return None;
+        }
+        for index in 0..windows.Count().ok()?.min(64) {
+            let Ok(window) = windows.Item(&VARIANT::from(index)) else {
+                continue;
+            };
+            let Ok(browser) = shell_browser(window) else {
+                continue;
+            };
+            let Ok(handle) = browser.GetWindow() else {
+                continue;
+            };
+            let mut pid = 0;
+            GetWindowThreadProcessId(handle, Some(&mut pid));
+            #[cfg(test)]
+            eprintln!("Explorer view pid={pid}, desktop={shell}");
+            if pid == shell {
+                return Some(browser);
+            }
+        }
+    }
+    None
+}
+
 fn shell_launch(exe: &Path, directory: &Path, args: BSTR) -> windows::core::Result<()> {
     let wide_path = |p: &Path| BSTR::from_wide(&p.as_os_str().encode_wide().collect::<Vec<_>>());
     // Find the desktop even when Explorer has no folder windows open. Its
@@ -51,54 +88,24 @@ fn shell_launch(exe: &Path, directory: &Path, args: BSTR) -> windows::core::Resu
     unsafe {
         let windows: IShellWindows = CoCreateInstance(&ShellWindows, None, CLSCTX_LOCAL_SERVER)?;
         let mut hwnd = 0;
-        let desktop = windows
-            .FindWindowSW(
-                &VARIANT::from(CSIDL_DESKTOP as i32),
-                &VARIANT::default(),
-                SWC_DESKTOP,
-                &mut hwnd,
-                SWFO_NEEDDISPATCH,
-            )
-            .or_else(|first| {
+        let desktop = windows.FindWindowSW(
+            &VARIANT::from(CSIDL_DESKTOP as i32),
+            &VARIANT::default(),
+            SWC_DESKTOP,
+            &mut hwnd,
+            SWFO_NEEDDISPATCH,
+        );
+        let browser = match desktop {
+            Ok(dispatch) => shell_browser(dispatch)?,
+            Err(error) => {
                 #[cfg(test)]
                 eprintln!(
-                    "No desktop at CSIDL_DESKTOP: {first:?}, count={:?}",
+                    "Desktop unavailable: {error:?}, folder count={:?}",
                     windows.Count()
                 );
-                // Some shells expose the desktop only with an empty location.
-                windows.FindWindowSW(
-                    &VARIANT::default(),
-                    std::ptr::null(),
-                    SWC_DESKTOP,
-                    &mut hwnd,
-                    SWFO_NEEDDISPATCH,
-                )
-            });
-        #[cfg(test)]
-        if desktop.is_err() {
-            eprintln!(
-                "No empty-location desktop, shell server available: {:?}",
-                CoCreateInstance::<_, IShellDispatch2>(
-                    &windows::Win32::UI::Shell::Shell,
-                    None,
-                    CLSCTX_LOCAL_SERVER
-                )
-                .map(|_| ())
-            );
-            for i in 1..=5 {
-                std::thread::sleep(std::time::Duration::from_millis(250));
-                let found = windows.FindWindowSW(
-                    &VARIANT::default(),
-                    &VARIANT::default(),
-                    SWC_DESKTOP,
-                    &mut hwnd,
-                    SWFO_NEEDDISPATCH,
-                );
-                eprintln!("Desktop lookup {i} {:?}, hwnd={hwnd}", found.map(|_| ()));
+                folder_in_desktop(&windows).ok_or(error)?
             }
-        }
-        let services: IServiceProvider = desktop?.cast()?;
-        let browser: IShellBrowser = services.QueryService(&SID_STopLevelBrowser)?;
+        };
         let view = browser.QueryActiveShellView()?;
         let background: IDispatch = view.GetItemObject(SVGIO_BACKGROUND)?;
         let folder: IShellFolderViewDual = background.cast()?;
@@ -133,10 +140,7 @@ pub(super) fn handoff_to_desktop() -> bool {
         return false;
     };
     unsafe {
-        let init = CoInitializeEx(None, COINIT_APARTMENTTHREADED);
-        #[cfg(test)]
-        eprintln!("Explorer CoInitializeEx: {init:?}");
-        if init.is_err() {
+        if CoInitializeEx(None, COINIT_APARTMENTTHREADED).is_err() {
             return false;
         }
         // Forward the original UTF-16 argument tail, including quotes and
