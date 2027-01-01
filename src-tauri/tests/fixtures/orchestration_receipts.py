@@ -1,7 +1,6 @@
 """Require a unique successful libtest record for each selected test path."""
 
 import argparse
-from collections import defaultdict
 from pathlib import Path
 import re
 
@@ -17,7 +16,16 @@ PARTS = (
 )
 LINUX_CLI = (REQUIRED.with_name("orchestration-required-cli-tests.txt"),)
 NAME = r"[a-zA-Z_0-9]+(?:::[a-zA-Z_0-9]+)+"
-RECORD = re.compile(rf"test ({NAME}) \.\.\. (.*)")
+RECORD = re.compile(r"test ([a-zA-Z_0-9]+(?:::[a-zA-Z_0-9]+)*) \.\.\. (ok|ignored(?:, .+)?)")
+TARGET = re.compile(
+    r"\s*Running (unittests src/(?:lib|main)\.rs|tests/[\w-]+\.rs) "
+    r"\((?:.+/)?([\w-]+)-[0-9a-f]{16}\)"
+)
+START = re.compile(r"running (\d+) tests?")
+SUMMARY = re.compile(
+    r"test result: ok\. (\d+) passed; 0 failed; (\d+) ignored; "
+    r"0 measured; \d+ filtered out; finished in \d+(?:\.\d+)?s"
+)
 
 
 def required_paths(parts=PARTS) -> list[str]:
@@ -34,19 +42,81 @@ def required_paths(parts=PARTS) -> list[str]:
     return sorted(result)
 
 
-def verify(required: list[str], lines) -> int:
+def verify(required: list[str], lines, *, linux_cli=False) -> int:
     if not required or len(set(required)) != len(required):
         raise ValueError("The orchestration test inventory is empty or duplicated")
     if any(not re.fullmatch(NAME, name) for name in required):
         raise ValueError("Invalid test path in the orchestration test inventory")
-    records = defaultdict(list)
-    for line in lines:
-        match = RECORD.fullmatch(line.rstrip("\r\n"))
-        if match:
-            records[match[1]].append(match[2])
-    missing = [name for name in required if records.get(name) != ["ok"]]
-    if missing:
-        raise ValueError("Expected exactly one successful test record for " + ", ".join(missing))
+
+    expected = ("unittests src/main.rs", "taomni_cli") if linux_cli else ("unittests src/lib.rs", "taomni_lib")
+    wanted = set(required)
+    passed = set()
+    seen = set()
+    targets = set()
+    phase = "build"
+    primary = False
+    total = ignored = 0
+    for line_number, raw in enumerate(lines, 1):
+        line = raw.rstrip("\r\n")
+        error = f"Invalid libtest receipt at line {line_number} during {phase}"
+        if not line:
+            continue
+        if line.lstrip().startswith("Running "):
+            target = TARGET.fullmatch(line)
+            if not target or phase not in ("build", "finished") or target[1] in targets:
+                raise ValueError(error)
+            primary = phase == "build"
+            if primary:
+                if target.groups() != expected:
+                    raise ValueError(error)
+            elif not (linux_cli and target[1].startswith("tests/") and Path(target[1]).stem == target[2]):
+                raise ValueError(error)
+            # Cargo also runs platform-specific integration targets in the CLI
+            # package. Their own totals must match, but none can satisfy a
+            # required unit test, even one with the same fully qualified name.
+            targets.add(target[1])
+            phase = "target"
+        elif line.startswith("running "):
+            start = START.fullmatch(line)
+            if phase != "target" or not start:
+                raise ValueError(error)
+            total, ignored = int(start[1]), 0
+            seen.clear()
+            phase = "records"
+        elif line.startswith("test result:"):
+            result = SUMMARY.fullmatch(line)
+            if phase not in ("records", "output") or not result or len(seen) != total:
+                raise ValueError(error)
+            if (int(result[1]), int(result[2])) != (total - ignored, ignored):
+                raise ValueError(error)
+            phase = "finished"
+        elif line.startswith("test "):
+            record = RECORD.fullmatch(line)
+            if phase != "records" or not record or record[1] in seen or len(seen) >= total:
+                raise ValueError(error)
+            name, outcome = record.groups()
+            seen.add(name)
+            if name in wanted:
+                if not primary or outcome != "ok":
+                    raise ValueError(error)
+                passed.add(name)
+            if outcome != "ok":
+                ignored += 1
+        elif line == "successes:":
+            # --show-output prints the captured stdout after the results.
+            if phase not in ("records", "output") or len(seen) != total:
+                raise ValueError(error)
+            phase = "output"
+        elif line.startswith(("error: test failed", "error: could not compile", "failures:")):
+            raise ValueError(error)
+        elif line.startswith("EXITCODE=") and line != "EXITCODE=0":
+            raise ValueError(error)
+        elif phase in ("target", "records"):
+            raise ValueError(error)
+    if phase != "finished":
+        raise ValueError("Missing complete libtest run")
+    if missing := wanted - passed:
+        raise ValueError("Missing required unit test receipts for " + ", ".join(sorted(missing)))
     return len(required)
 
 
@@ -57,7 +127,7 @@ def main(argv=None):
     args = parser.parse_args(argv)
     parts, suite = (LINUX_CLI, "Linux CLI") if args.linux_cli else (PARTS, "orchestration")
     with args.log.open(encoding="utf-8", errors="replace") as output:
-        count = verify(required_paths(parts), output)
+        count = verify(required_paths(parts), output, linux_cli=args.linux_cli)
     print(f"Verified {count} required {suite} unit test receipts")
 
 

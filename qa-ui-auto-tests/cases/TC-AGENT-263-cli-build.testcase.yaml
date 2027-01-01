@@ -508,6 +508,9 @@ verification:
     reason: Check wrapping of the path and command, keyboard focus, invalid field, cleared text and feedback with English and Chinese,
       both themes and both font endpoints.
   native:
+  - check: Confirm matching Core and companion test runs for the packaged CLI
+    method: external
+    reason: From the matching Linux job retain the complete unit-regressions.log and cli-linux.log alongside the source, runner, binary digests and attempt. Require each mandatory path in its own unit target and reconcile the announced count with every result including unrelated ignored cases. Reject a truncated summary, captured stdout, duplicate sections or results from integration binaries. Verify the packaged executable and the actual OS checks independently.
   - check: CLI review across a transient loss of authority
     method: external
     reason: Withdraw visibility, the subscription and Vault access in separate runs. Restore before the next paint.
