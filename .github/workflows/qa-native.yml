@@ -59,16 +59,11 @@ jobs:
         with:
           persist-credentials: false
       - uses: dtolnay/rust-toolchain@stable
-      - name: Provide a disposable Explorer view for the Windows 11 desktop
-        if: matrix.os == 'windows-11-arm'
-        shell: pwsh
-        run: |
-          $folder = New-Item -ItemType Directory -Path (Join-Path $env:RUNNER_TEMP "desktop-fixture")
-          Start-Process "$env:WINDIR\explorer.exe" -ArgumentList $folder.FullName
-          Start-Sleep -Seconds 5
-          Get-Process explorer | Select-Object Id,SessionId
-          (New-Object -ComObject Shell.Application).Windows().Count
-      - run: cargo test --manifest-path scripts/windows-update-probe/Cargo.toml --locked --release -- --ignored --exact windows_update_relaunch::tests::desktop_environment_after_update --nocapture
+      - run: node --test scripts/windows-runtime-bundle.test.mjs
+      - uses: ./.github/actions/windows-update-check
+        with:
+          manifest: scripts/windows-update-probe/Cargo.toml
+          binary: taomni-windows-update-probe
   browser-windows-compare:
     if: github.event_name == 'workflow_dispatch' && inputs.browser_windows_compare
     runs-on: windows-2022

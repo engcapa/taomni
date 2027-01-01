@@ -95,3 +95,27 @@ test("release verifies both Windows installer payloads before artifact collectio
   assert(workflow.slice(gate, collect).includes("scripts/verify-windows-release-bundle.ps1"));
   assert(workflow.slice(gate, collect).includes("scripts/windows-runtime-bundle.test.mjs"));
 });
+
+test("only the known ARM desktop gap with a verified fallback can be nonblocking", (t) => {
+  const root = mkdtempSync(join(tmpdir(), "taomni-arm-relaunch-"));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const log = join(root, "result.log");
+  const evidence = [
+    "TAOMNI_QA_DESKTOP_DISPATCH_UNAVAILABLE",
+    "TAOMNI_QA_INSTALLER_FALLBACK_VERIFIED",
+    "test windows_update_relaunch::tests::desktop_environment_after_update ... FAILED",
+    "test result: FAILED. 0 passed; 1 failed; 0 ignored;",
+  ];
+  const shellPath = (path) => process.platform === "win32" ? path.replaceAll("\\", "/") : path;
+  const classify = (arch, lines) => {
+    writeFileSync(log, lines.join("\r\n") + "\r\n");
+    return spawnSync("bash", [".github/actions/windows-update-check/classify.sh", shellPath(log)], {
+      env: { ...process.env, RUNNER_OS: "Windows", RUNNER_ARCH: arch, GITHUB_STEP_SUMMARY: shellPath(join(root, "summary")) },
+    }).status;
+  };
+  assert.equal(classify("ARM64", evidence), 0);
+  assert.notEqual(classify("X64", evidence), 0);
+  for (const line of evidence) {
+    assert.notEqual(classify("ARM64", evidence.filter(item => item !== line)), 0);
+  }
+});

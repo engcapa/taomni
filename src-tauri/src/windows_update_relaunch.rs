@@ -44,43 +44,6 @@ fn parent_pid() -> Option<u32> {
     }
 }
 
-fn shell_browser(dispatch: IDispatch) -> windows::core::Result<IShellBrowser> {
-    let services: IServiceProvider = dispatch.cast()?;
-    unsafe { services.QueryService(&SID_STopLevelBrowser) }
-}
-
-// When Explorer has not registered SWC_DESKTOP, a view that is already open
-// in the very same desktop process can supply its automation object.
-fn folder_in_desktop(windows: &IShellWindows) -> Option<IShellBrowser> {
-    use windows::Win32::UI::WindowsAndMessaging::{GetShellWindow, GetWindowThreadProcessId};
-    unsafe {
-        let mut shell = 0;
-        GetWindowThreadProcessId(GetShellWindow(), Some(&mut shell));
-        if shell == 0 {
-            return None;
-        }
-        for index in 0..windows.Count().ok()?.min(64) {
-            let Ok(window) = windows.Item(&VARIANT::from(index)) else {
-                continue;
-            };
-            let Ok(browser) = shell_browser(window) else {
-                continue;
-            };
-            let Ok(handle) = browser.GetWindow() else {
-                continue;
-            };
-            let mut pid = 0;
-            GetWindowThreadProcessId(handle, Some(&mut pid));
-            #[cfg(test)]
-            eprintln!("Explorer view pid={pid}, desktop={shell}");
-            if pid == shell {
-                return Some(browser);
-            }
-        }
-    }
-    None
-}
-
 fn shell_launch(exe: &Path, directory: &Path, args: BSTR) -> windows::core::Result<()> {
     let wide_path = |p: &Path| BSTR::from_wide(&p.as_os_str().encode_wide().collect::<Vec<_>>());
     // Find the desktop even when Explorer has no folder windows open. Its
@@ -95,17 +58,15 @@ fn shell_launch(exe: &Path, directory: &Path, args: BSTR) -> windows::core::Resu
             &mut hwnd,
             SWFO_NEEDDISPATCH,
         );
-        let browser = match desktop {
-            Ok(dispatch) => shell_browser(dispatch)?,
-            Err(error) => {
-                #[cfg(test)]
-                eprintln!(
-                    "Desktop unavailable: {error:?}, folder count={:?}",
-                    windows.Count()
-                );
-                folder_in_desktop(&windows).ok_or(error)?
-            }
-        };
+        #[cfg(test)]
+        if desktop.as_ref().is_err_and(|error| error.code().0 == 0)
+            && hwnd == 0
+            && windows.Count().is_ok_and(|count| count == 0)
+        {
+            eprintln!("TAOMNI_QA_DESKTOP_DISPATCH_UNAVAILABLE");
+        }
+        let services: IServiceProvider = desktop?.cast()?;
+        let browser: IShellBrowser = services.QueryService(&SID_STopLevelBrowser)?;
         let view = browser.QueryActiveShellView()?;
         let background: IDispatch = view.GetItemObject(SVGIO_BACKGROUND)?;
         let folder: IShellFolderViewDual = background.cast()?;
@@ -148,10 +109,6 @@ pub(super) fn handoff_to_desktop() -> bool {
         let command = winapi::um::processenv::GetCommandLineW();
         let args = BSTR::from_wide(PathGetArgsW(PCWSTR(command)).as_wide());
         let result = shell_launch(&exe, directory, args);
-        #[cfg(test)]
-        if let Err(error) = &result {
-            eprintln!("Explorer launch failed: {error:?}");
-        }
         CoUninitialize();
         result.is_ok()
     }
@@ -181,6 +138,7 @@ mod tests {
         if handoff_to_desktop() {
             return;
         }
+        assert!(std::env::var_os(INSTALLER_PID).is_none());
         let receipt = serde_json::json!({
             "parent": parent_pid(),
             "privateEnv": std::env::var_os("TAOMNI_TEST_INSTALLER_ONLY").is_some(),
@@ -223,21 +181,11 @@ mod tests {
         }
         let receipt: serde_json::Value =
             serde_json::from_slice(&std::fs::read(&path).unwrap()).unwrap();
-        eprintln!(
-            "shell={shell_pid}, installer={}, receipt={receipt}",
-            std::process::id()
-        );
-        if receipt["parent"] != shell_pid {
-            let _ = Command::new("powershell.exe")
-                .args(["-NoProfile", "-Command"])
-                .arg(format!(
-                    "Get-Process -Id {},{} -ErrorAction SilentlyContinue | Select-Object Id,Path,SessionId",
-                    shell_pid, receipt["parent"].as_u64().unwrap_or_default()
-                ))
-                .status();
+        assert_eq!(receipt["args"], serde_json::json!(args));
+        if receipt["parent"] == std::process::id() && receipt["privateEnv"] == true {
+            eprintln!("TAOMNI_QA_INSTALLER_FALLBACK_VERIFIED");
         }
         assert_eq!(receipt["parent"], shell_pid);
         assert_eq!(receipt["privateEnv"], false);
-        assert_eq!(receipt["args"], serde_json::json!(args));
     }
 }

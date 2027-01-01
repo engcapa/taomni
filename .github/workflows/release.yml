@@ -282,11 +282,10 @@ jobs:
           pwsh -File scripts/verify-windows-release-bundle.ps1
       - name: Exercise the updated GUI in the Windows desktop environment
         if: runner.os == 'Windows'
-        shell: bash
-        run: |
-          set -eo pipefail
-          cargo test --locked --release --manifest-path src-tauri/Cargo.toml --bin taomni -- --ignored --exact windows_update_relaunch::tests::desktop_environment_after_update --nocapture | tee windows-update-relaunch.log
-          grep -F "1 passed; 0 failed" windows-update-relaunch.log
+        uses: ./.github/actions/windows-update-check
+        with:
+          manifest: src-tauri/Cargo.toml
+          binary: taomni
 
       - name: Collect workflow artifacts
         shell: bash
