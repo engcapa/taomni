@@ -4,6 +4,8 @@ import { fields, time, uuid } from "./workerOperation";
 export const moduleActivationCapability = "plugin.ownerActivation";
 export const imageReviewCapability = "plugin.ownerImageReview";
 export const visioActivationCapability = "plugin.ownerVisioActivation";
+export const wordActivationCapability = "plugin.ownerWordActivation";
+export const pptActivationCapability = "plugin.ownerPptActivation";
 export const moduleActivationCommand = "plugin_owner_activation";
 export const modulePermission = "fs.readUserFile";
 
@@ -11,12 +13,14 @@ export const modulesForActivation = {
   "taoffice-image": { moduleId: "taomni-plugin-taoffice-image", name: "TaOffice Image", version: "0.2.5" },
   "taoffice-pdf": { moduleId: "taomni-plugin-taoffice-pdf", name: "TaOffice PDF", version: "0.3.47" },
   "taoffice-visio": { moduleId: "taomni-plugin-taoffice-visio", name: "TaOffice Visio", version: "0.4.11" },
+  "taoffice-word": { moduleId: "taomni-plugin-taoffice-word", name: "TaOffice Word", version: "0.6.55" },
+  "taoffice-ppt": { moduleId: "taomni-plugin-taoffice-ppt", name: "TaOffice PowerPoint", version: "0.3.65" },
 } as const;
 
 export type ActivationTarget = keyof typeof modulesForActivation;
 
 export const targetAllowed = (value: unknown): value is ActivationTarget =>
-  value === "taoffice-image" || value === "taoffice-pdf" || value === "taoffice-visio";
+  typeof value === "string" && Object.hasOwn(modulesForActivation, value);
 
 export interface ActivationBinding {
   module: ActivationTarget;

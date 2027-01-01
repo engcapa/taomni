@@ -5,6 +5,7 @@ import {
   cancelImageDisable, disableImage, imageReviewCapability, reviewImageDisable, type DisableReview,
   cancelModuleReview, enableModule, inspectModule, moduleActivationCapability, modulesForActivation,
   nextActivation, reviewModule, sameModule, targetAllowed, visioActivationCapability,
+  wordActivationCapability, pptActivationCapability,
   type ActivationBinding, type ActivationTarget, type ModuleEvidence, type ModuleReview,
 } from "../../lib/orchestration/moduleActivation";
 import { PLUGIN_REGISTRY_CHANGED, subscribePluginRegistryChanges } from "../../lib/pluginRegistryEvents";
@@ -41,7 +42,7 @@ const labels = {
 } as const;
 
 type Status = keyof typeof labels;
-type Owner = { generation: string; subscriptionId: string; epoch: number; imageReview: boolean; visio: boolean };
+type Owner = { generation: string; subscriptionId: string; epoch: number; imageReview: boolean; editors: string };
 interface Pending {
   binding: ActivationBinding;
   disabling: boolean;
@@ -49,7 +50,16 @@ interface Pending {
   timer?: ReturnType<typeof setTimeout>;
 }
 const imageCapability = (s: ReturnType<typeof fleet.getState>) => s.capabilities.includes(imageReviewCapability);
-const visioCapability = (s: ReturnType<typeof fleet.getState>) => s.capabilities.includes(visioActivationCapability);
+const editorCapabilities = {
+  "taoffice-visio": visioActivationCapability,
+  "taoffice-word": wordActivationCapability,
+  "taoffice-ppt": pptActivationCapability,
+} as const;
+// Use a stable value for the subscription, including each optional capability in the review identity.
+const enabledEditors = (s: ReturnType<typeof fleet.getState>) => Object.entries(editorCapabilities)
+  .filter(([, capability]) => s.capabilities.includes(capability)).map(([slug]) => slug).join(" ");
+const offered = (slug: string, editors: string) => slug === "taoffice-image" || slug === "taoffice-pdf"
+  || editors.split(" ").includes(slug);
 function withdrawReview(work: Pending) {
   return work.disabling ? cancelImageDisable(work.binding) : cancelModuleReview(work.binding);
 }
@@ -63,7 +73,7 @@ const security = (s: ReturnType<typeof vault.getState>) =>
 function current(owner: Owner) {
   const store = fleet.getState();
   return subscriber(store) === owner.subscriptionId && store.generation === owner.generation
-    && imageCapability(store) === owner.imageReview && visioCapability(store) === owner.visio
+    && imageCapability(store) === owner.imageReview && enabledEditors(store) === owner.editors
     && security(vault.getState()) === owner.epoch;
 }
 
@@ -72,14 +82,14 @@ export function FleetModuleActivation() {
   const subscriptionId = fleet(subscriber);
   const epoch = vault(security);
   const imageReview = fleet(imageCapability);
-  const visio = fleet(visioCapability);
+  const editors = fleet(enabledEditors);
   if (!generation || !subscriptionId || epoch === null) return null;
-  return <ModulePanel key={JSON.stringify([generation, subscriptionId, epoch, imageReview, visio])}
-    generation={generation} subscriptionId={subscriptionId} epoch={epoch} imageReview={imageReview} visio={visio} />;
+  return <ModulePanel key={JSON.stringify([generation, subscriptionId, epoch, imageReview, editors])}
+    generation={generation} subscriptionId={subscriptionId} epoch={epoch} imageReview={imageReview} editors={editors} />;
 }
 
-function ModulePanel({ generation, subscriptionId, epoch, imageReview, visio }: Owner) {
-  const owner = { generation, subscriptionId, epoch, imageReview, visio };
+function ModulePanel({ generation, subscriptionId, epoch, imageReview, editors }: Owner) {
+  const owner = { generation, subscriptionId, epoch, imageReview, editors };
   const t = useT();
   const panel = useId();
   const scope = useId();
@@ -128,7 +138,7 @@ function ModulePanel({ generation, subscriptionId, epoch, imageReview, visio }: 
   }, [detach]);
 
   useLayoutEffect(() => {
-    const ownerNow = { generation, subscriptionId, epoch, imageReview, visio };
+    const ownerNow = { generation, subscriptionId, epoch, imageReview, editors };
     const revoke = () => {
       if (current(ownerNow)) return;
       reset("ready");
@@ -139,7 +149,7 @@ function ModulePanel({ generation, subscriptionId, epoch, imageReview, visio }: 
     const stopFleet = fleet.subscribe(revoke);
     const stopVault = vault.subscribe(revoke);
     return () => { stopFleet(); stopVault(); detach(); };
-  }, [generation, subscriptionId, epoch, imageReview, visio, reset, detach]);
+  }, [generation, subscriptionId, epoch, imageReview, editors, reset, detach]);
 
   useEffect(() => {
     if (!open) return;
@@ -214,7 +224,7 @@ function ModulePanel({ generation, subscriptionId, epoch, imageReview, visio }: 
     const disable = action === "disable";
     if (!module || !open || active.current || !tracking || !current(owner)) return;
     if (preview && (!evidence || status !== (disable ? "enabled" : "disabled"))) return;
-    if ((disable && !canReviewImage) || (module === "taoffice-visio" && !visio)) return;
+    if ((disable && !canReviewImage) || !offered(module, editors)) return;
     let binding: ActivationBinding;
     try { binding = nextActivation(generation, subscriptionId, module); }
     catch { reset("unavailable"); return; }
@@ -338,12 +348,12 @@ function ModulePanel({ generation, subscriptionId, epoch, imageReview, visio }: 
                 value={module} disabled={busy || !!review} aria-describedby={scope} onChange={(e) => {
                   if (active.current) return;
                   const value = e.currentTarget.value;
-                  selected.current = targetAllowed(value) && (value !== "taoffice-visio" || visio) ? value : "";
+                  selected.current = targetAllowed(value) && offered(value, editors) ? value : "";
                   setModule(selected.current);
                   reset(tracking === false ? "observer" : "ready");
                 }}>
                 <option value="">{t("orchestration.moduleActivationPick")}</option>
-                {Object.entries(modulesForActivation).filter(([slug]) => slug !== "taoffice-visio" || visio).map(([slug, m]) =>
+                {Object.entries(modulesForActivation).filter(([slug]) => offered(slug, editors)).map(([slug, m]) =>
                   <option key={slug} value={slug}>{m.name} {m.version}</option>)}
               </select>
             </label>
@@ -377,6 +387,8 @@ function ModulePanel({ generation, subscriptionId, epoch, imageReview, visio }: 
             <p data-testid="fleet-module-detail">
               {t(disabling || status === "deactivated" ? "orchestration.moduleDisableEffect"
                 : module === "taoffice-visio" ? "orchestration.moduleActivationVisio"
+                : module === "taoffice-word" ? "orchestration.moduleActivationWord"
+                : module === "taoffice-ppt" ? "orchestration.moduleActivationPpt"
                 : module === "taoffice-pdf" ? "orchestration.moduleActivationPdf" : "orchestration.moduleActivationImage")}
             </p>
           </div>}

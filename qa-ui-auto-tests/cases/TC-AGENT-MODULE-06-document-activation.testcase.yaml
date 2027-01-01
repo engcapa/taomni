@@ -1,0 +1,534 @@
+id: TC-AGENT-MODULE-06
+title: Cancel a Word review and independently enable PowerPoint
+description: Exercise two separately advertised editors with example packages. Check original signed installations
+  in TC-AGENT-MODULE-04 and TC-AGENT-MODULE-05.
+modes:
+- browser
+covers:
+- F-WS-6
+fixtures:
+- reset_db
+tags:
+- p0
+- agents
+- regression
+timeout_sec: 240
+steps:
+- open: ${cfg.app.base_url}/?fleetFixture=module-activation&activation=normal&wordReview=1&pptReview=1
+- wait_for: '[data-testid="welcome-panel"]'
+- click: '[data-testid="language-switcher"]'
+- click: '[data-testid="language-option-en"]'
+- click: '[data-testid="ribbon-settings"]'
+- fill:
+    selector: '[data-testid="settings-search-input"]'
+    value: vault
+- wait_for: '[data-testid="vault-init-button"]'
+- click: '[data-testid="vault-init-button"]'
+- wait_for: '[data-testid="vault-setup-dialog"]'
+- vault_first_run: qa-owner-module
+- wait_for: '[data-testid="vault-lock-button"]'
+- click: '[data-testid="nav-mode-home"]'
+- click: '[data-testid="home-open-agents"]'
+- wait_for: '[data-testid="fleet-module-toggle"]:enabled'
+- assert_attribute:
+    selector: '[data-testid="fleet-module-toggle"]'
+    name: aria-expanded
+    equals: 'false'
+- click: '[data-testid="fleet-module-toggle"]'
+- wait_for: '[data-testid="fleet-module-target"]:enabled'
+- assert_focus_on: '[data-testid="fleet-module-target"]'
+- assert_attribute:
+    selector: '[data-testid="fleet-module-toggle"]'
+    name: aria-expanded
+    equals: 'true'
+- assert_text:
+    selector: '[data-testid="fleet-module"]'
+    contains: Document module
+- assert_text:
+    selector: '[data-testid="fleet-module-scope"]'
+    contains: across windows and restarts
+- assert_text:
+    selector: '[data-testid="fleet-module-scope"]'
+    contains: never installs a package
+- assert_text:
+    selector: '[data-testid="fleet-module-example"]'
+    contains: Browser example
+- assert_attribute:
+    selector: '[data-testid="fleet-module-status"]'
+    name: aria-live
+    equals: polite
+- assert_disabled: '[data-testid="fleet-module-check"]'
+- assert_disabled: '[data-testid="fleet-module-review"]'
+- assert_not_visible: '[data-testid="fleet-module-confirm"]'
+- assert_not_visible: '[data-testid="fleet-module-enable"]'
+- select_option:
+    selector: '[data-testid="fleet-module-target"]'
+    value: taoffice-word
+- wait_for: '[data-testid="fleet-module-check"]:enabled'
+- click: '[data-testid="fleet-module-check"]'
+- wait_for:
+    selector: '[data-testid="fleet-module-review"]:enabled'
+    timeout_sec: 45
+- assert_focus_on: '[data-testid="fleet-module-review"]'
+- assert_text:
+    selector: '[data-testid="fleet-module-status"]'
+    contains: signed module is disabled
+- assert_text_equals:
+    selector: '[data-testid="fleet-module-identity"]'
+    equals: taomni-plugin-taoffice-word · Version 0.6.55
+- assert_text_equals:
+    selector: '[data-testid="fleet-module-digest"]'
+    equals: dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd
+- assert_text:
+    selector: '[data-testid="fleet-module-permission"]'
+    contains: fs.readUserFile
+- assert_text:
+    selector: '[data-testid="fleet-module-permission"]'
+    contains: No Agent gains access
+- assert_text:
+    selector: '[data-testid="fleet-module-detail"]'
+    contains: DOCX
+- click: '[data-testid="fleet-module-review"]'
+- wait_for:
+    selector: '[data-testid="fleet-module-confirm"]:enabled'
+    timeout_sec: 45
+- wait_for: '[data-testid="fleet-module-confirm"]:not(:checked)'
+- assert_disabled: '[data-testid="fleet-module-enable"]'
+- wait_for: '[data-testid="fleet-module-cancel"]:enabled'
+- assert_focus_on: '[data-testid="fleet-module-cancel"]'
+- assert_disabled: '[data-testid="fleet-module-target"]'
+- assert_disabled: '[data-testid="fleet-module-check"]'
+- assert_text:
+    selector: '[data-testid="fleet-module-deadline"]'
+    contains: This review expires at
+- assert_text:
+    selector: '[data-testid="fleet-module-status"]'
+    contains: Tick the consent box
+- click: '[data-testid="fleet-module-confirm"]'
+- wait_for: '[data-testid="fleet-module-confirm"]:checked'
+- wait_for: '[data-testid="fleet-module-enable"]:enabled'
+- click: '[data-testid="fleet-module-confirm"]'
+- wait_for: '[data-testid="fleet-module-confirm"]:not(:checked)'
+- assert_disabled: '[data-testid="fleet-module-enable"]'
+- press:
+    selector: '[data-testid="fleet-module-cancel"]'
+    key: Escape
+- assert_text:
+    selector: '[data-testid="fleet-module-status"][data-outcome="cancelled"]'
+    contains: Review cancelled
+    timeout_sec: 40
+- wait_for: '[data-testid="fleet-module-check"]:enabled'
+- assert_not_visible: '[data-testid="fleet-module-digest"]'
+- assert_focus_on: '[data-testid="fleet-module-check"]'
+- assert_not_visible: '[data-testid="fleet-module-confirm"]'
+- assert_not_visible: '[data-testid="fleet-module-enable"]'
+- select_option:
+    selector: '[data-testid="fleet-module-target"]'
+    value: taoffice-ppt
+- press:
+    selector: '[data-testid="fleet-module-check"]'
+    key: Enter
+- wait_for:
+    selector: '[data-testid="fleet-module-review"]:enabled'
+    timeout_sec: 45
+- assert_text_equals:
+    selector: '[data-testid="fleet-module-identity"]'
+    equals: taomni-plugin-taoffice-ppt · Version 0.3.65
+- assert_text_equals:
+    selector: '[data-testid="fleet-module-digest"]'
+    equals: eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee
+- assert_text:
+    selector: '[data-testid="fleet-module-permission"]'
+    contains: fs.readUserFile
+- assert_text:
+    selector: '[data-testid="fleet-module-permission"]'
+    contains: No Agent gains access
+- assert_text:
+    selector: '[data-testid="fleet-module-detail"]'
+    contains: document versions and drafts
+- press:
+    selector: '[data-testid="fleet-module-review"]'
+    key: Enter
+- wait_for:
+    selector: '[data-testid="fleet-module-confirm"]:enabled'
+    timeout_sec: 45
+- wait_for: '[data-testid="fleet-module-confirm"]:not(:checked)'
+- assert_disabled: '[data-testid="fleet-module-enable"]'
+- wait_for: '[data-testid="fleet-module-cancel"]:enabled'
+- assert_focus_on: '[data-testid="fleet-module-cancel"]'
+- press:
+    selector: '[data-testid="fleet-module-confirm"]'
+    key: Space
+- wait_for: '[data-testid="fleet-module-confirm"]:checked'
+- wait_for: '[data-testid="fleet-module-enable"]:enabled'
+- press:
+    selector: '[data-testid="fleet-module-enable"]'
+    key: Enter
+- assert_text:
+    selector: '[data-testid="fleet-module-status"][data-outcome="activated"]'
+    contains: Activation verified
+    timeout_sec: 40
+- assert_focus_on: '[data-testid="fleet-module-check"]'
+- assert_disabled: '[data-testid="fleet-module-review"]'
+- assert_not_visible: '[data-testid="fleet-module-enable"]'
+- assert_not_visible: '[data-testid="fleet-module-confirm"]'
+- click: '[data-testid="fleet-module-check"]'
+- assert_text:
+    selector: '[data-testid="fleet-module-status"][data-outcome="enabled"]'
+    contains: found this signed module enabled
+    timeout_sec: 40
+- assert_disabled: '[data-testid="fleet-module-review"]'
+- select_option:
+    selector: '[data-testid="fleet-module-target"]'
+    value: taoffice-word
+- click: '[data-testid="fleet-module-check"]'
+- wait_for:
+    selector: '[data-testid="fleet-module-review"]:enabled'
+    timeout_sec: 45
+- assert_text:
+    selector: '[data-testid="fleet-module-status"]'
+    contains: signed module is disabled
+- click: '[data-testid="fleet-module-toggle"]'
+- assert_focus_on: '[data-testid="fleet-module-toggle"]'
+- assert_attribute:
+    selector: '[data-testid="fleet-module-toggle"]'
+    name: aria-expanded
+    equals: 'false'
+- assert_not_visible: '[data-testid="fleet-module-digest"]'
+- assert_no_runtime_errors: null
+ui_standard:
+- UI-A11Y-01
+- UI-A11Y-02
+- UI-A11Y-03
+- UI-A11Y-04
+- UI-BTN-01
+- UI-BTN-02
+- UI-BTN-03
+- UI-BTN-05
+- UI-BTN-06
+- UI-CHK-01
+- UI-CHK-02
+- UI-CHK-03
+- UI-CHK-05
+- UI-FOC-01
+- UI-FOC-02
+- UI-FOC-03
+- UI-I18N-01
+- UI-I18N-03
+- UI-INP-01
+- UI-KEY-01
+- UI-KEY-06
+- UI-PAT-15
+- UI-SEL-01
+verification:
+  review: reviewed
+  requirements:
+  - id: R1
+    requirement: Expose the owner-only action in the main feed. A module has to be selected before its signed
+      state can be checked.
+    ui_standard:
+    - UI-SEL-01
+    - UI-INP-01
+    - UI-A11Y-01
+    - UI-A11Y-02
+    - UI-A11Y-03
+    - UI-BTN-01
+    - UI-BTN-03
+    - UI-BTN-05
+    - UI-FOC-02
+    - UI-I18N-01
+    actions:
+    - 1
+    - 3
+    - 4
+    - 5
+    - 6
+    - 8
+    - 10
+    - 12
+    - 13
+    - 16
+    checkpoints:
+    - step: 2
+      expectation: Start from the isolated main window.
+    - step: 7
+      expectation: Use the empty QA profile.
+    - step: 9
+      expectation: First-run Vault setup is visible.
+    - step: 11
+      expectation: The original Vault is unlocked.
+    - step: 14
+      expectation: The owner can open module review.
+    - step: 15
+      expectation: No initial request is made.
+    - step: 17
+      expectation: A choice of document modules is available.
+    - step: 18
+      expectation: Keyboard focus is on the target action.
+    - step: 19
+      expectation: The action is inline.
+    - step: 20
+      expectation: The area has a visible module label.
+    - step: 21
+      expectation: The change is profile-wide and durable.
+    - step: 22
+      expectation: Review does not install or open anything.
+    - step: 23
+      expectation: The sample has no native effect.
+    - step: 24
+      expectation: Check and mutation updates are announced.
+    - step: 25
+      expectation: The selection starts empty.
+    - step: 26
+      expectation: Review requires inspection.
+    - step: 27
+      expectation: The confirm surface is absent.
+    - step: 28
+      expectation: The enable surface is absent.
+    results:
+    - 2
+    - 7
+    - 9
+    - 11
+    - 14
+    - 15
+    - 17
+    - 18
+    - 19
+    - 20
+    - 21
+    - 22
+    - 23
+    - 24
+    - 25
+    - 26
+    - 27
+    - 28
+  - id: R2
+    requirement: Review the disabled Word editor, withdraw consent, and cancel without enabling it.
+    ui_standard:
+    - UI-CHK-01
+    - UI-CHK-03
+    - UI-CHK-05
+    - UI-KEY-01
+    - UI-FOC-01
+    - UI-FOC-02
+    - UI-BTN-02
+    - UI-BTN-03
+    - UI-BTN-06
+    - UI-I18N-03
+    actions:
+    - 29
+    - 31
+    - 40
+    - 50
+    - 53
+    - 56
+    checkpoints:
+    - step: 30
+      expectation: Only the selected module can be checked.
+    - step: 32
+      expectation: A verified disabled module is eligible for review.
+    - step: 33
+      expectation: Keyboard focus is on the review action.
+    - step: 34
+      expectation: The starting state is explicit.
+    - step: 35
+      expectation: The original module and exact version are visible.
+    - step: 36
+      expectation: The complete digest matches the selected browser sample.
+    - step: 37
+      expectation: The owner sees the actual renderer permission.
+    - step: 38
+      expectation: This grants no Agent access.
+    - step: 39
+      expectation: Later editor effects are disclosed.
+    - step: 41
+      expectation: Only a fresh one-time grant can be accepted.
+    - step: 42
+      expectation: The confirm choice is not checked.
+    - step: 43
+      expectation: Approval is mandatory.
+    - step: 44
+      expectation: The original owner can still cancel.
+    - step: 45
+      expectation: Keyboard focus is on the cancel action.
+    - step: 46
+      expectation: The target is fixed during review.
+    - step: 47
+      expectation: Another check cannot replace the grant.
+    - step: 48
+      expectation: The one-time deadline is visible.
+    - step: 49
+      expectation: Consent is required before activation.
+    - step: 51
+      expectation: The confirm choice is checked.
+    - step: 52
+      expectation: Only this reviewed grant can be submitted.
+    - step: 54
+      expectation: The confirm choice is not checked.
+    - step: 55
+      expectation: Withdrawing consent prevents submission.
+    - step: 57
+      expectation: Withdrawal prevents activation.
+    - step: 58
+      expectation: A new inspection is required.
+    - step: 59
+      expectation: The digest surface is absent.
+    - step: 60
+      expectation: Keyboard focus is on the check action.
+    - step: 61
+      expectation: The confirm surface is absent.
+    - step: 62
+      expectation: The enable surface is absent.
+    results:
+    - 30
+    - 32
+    - 33
+    - 34
+    - 35
+    - 36
+    - 37
+    - 38
+    - 39
+    - 41
+    - 42
+    - 43
+    - 44
+    - 45
+    - 46
+    - 47
+    - 48
+    - 49
+    - 51
+    - 52
+    - 54
+    - 55
+    - 57
+    - 58
+    - 59
+    - 60
+    - 61
+    - 62
+  - id: R3
+    requirement: Check PowerPoint, activate it by keyboard, verify its new state, then check that Word remains
+      disabled.
+    ui_standard:
+    - UI-PAT-15
+    - UI-KEY-06
+    - UI-FOC-01
+    - UI-FOC-02
+    - UI-FOC-03
+    - UI-A11Y-01
+    - UI-A11Y-04
+    - UI-CHK-02
+    - UI-CHK-05
+    - UI-BTN-03
+    - UI-BTN-06
+    actions:
+    - 63
+    - 64
+    - 71
+    - 77
+    - 80
+    - 86
+    - 89
+    - 90
+    - 93
+    checkpoints:
+    - step: 65
+      expectation: A verified disabled module is eligible for review.
+    - step: 66
+      expectation: The original module and exact version are visible.
+    - step: 67
+      expectation: The complete digest matches the selected browser sample.
+    - step: 68
+      expectation: The owner sees the actual renderer permission.
+    - step: 69
+      expectation: This grants no Agent access.
+    - step: 70
+      expectation: Later editor effects are disclosed.
+    - step: 72
+      expectation: Only a fresh one-time grant can be accepted.
+    - step: 73
+      expectation: The confirm choice is not checked.
+    - step: 74
+      expectation: Approval is mandatory.
+    - step: 75
+      expectation: The original owner can still cancel.
+    - step: 76
+      expectation: Keyboard focus is on the cancel action.
+    - step: 78
+      expectation: The confirm choice is checked.
+    - step: 79
+      expectation: Only this reviewed grant can be submitted.
+    - step: 81
+      expectation: The signed package and saved enabled state were verified together.
+    - step: 82
+      expectation: Keyboard focus is on the check action.
+    - step: 83
+      expectation: An enabled module is ineligible.
+    - step: 84
+      expectation: The enable surface is absent.
+    - step: 85
+      expectation: The confirm surface is absent.
+    - step: 87
+      expectation: A new check reads the setting without another submission.
+    - step: 88
+      expectation: No second activation is available.
+    - step: 91
+      expectation: A verified disabled module is eligible for review.
+    - step: 92
+      expectation: The cancelled Word review left its state unchanged.
+    - step: 94
+      expectation: Keyboard focus is on the toggle action.
+    - step: 95
+      expectation: The disclosure closes without retained consent.
+    - step: 96
+      expectation: The digest surface is absent.
+    - step: 97
+      expectation: No unhandled renderer errors occurred.
+    results:
+    - 65
+    - 66
+    - 67
+    - 68
+    - 69
+    - 70
+    - 72
+    - 73
+    - 74
+    - 75
+    - 76
+    - 78
+    - 79
+    - 81
+    - 82
+    - 83
+    - 84
+    - 85
+    - 87
+    - 88
+    - 91
+    - 92
+    - 94
+    - 95
+    - 96
+    - 97
+  visual:
+  - check: Inspect the inline document module panel at both font-size endpoints
+    method: manual
+    reason: Check English and Chinese, light and dark themes, 10 and 18 px. Verify digest wrapping, translated
+      deadlines, permission and editor warnings, disabled states and busy controls. Prevent user focus from
+      being stolen by late responses.
+  native:
+  - check: Validate independent signed package, owner and restart evidence
+    method: external
+    reason: Run TC-AGENT-MODULE-04 and TC-AGENT-MODULE-05 separately with their original signed archives. Compare
+      both digests and verify each disabled or enabled state after restart. Reject cross-module approval, a
+      locked Vault and same-version replacement.
+  - check: Distinguish native keyboard delivery from WebView assertions
+    method: external
+    reason: Verify real Tab, Shift+Tab, Enter, Space and Escape on Linux, Windows and macOS. Check IME precedence
+      before Escape, select focus, the consent checkbox, cancellation, and the returning focus. No new menu
+      accelerator or OS shortcut. Confirm one approval per action and no file opening.

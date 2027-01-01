@@ -9,22 +9,25 @@ use crate::orchestration::{
 use std::sync::atomic::{AtomicU64, Ordering};
 use tempfile::TempDir;
 
+const ACTIVATION_CAPABILITIES: [&str; 4] = [
+    "plugin.ownerActivation",
+    "plugin.ownerVisioActivation",
+    "plugin.ownerWordActivation",
+    "plugin.ownerPptActivation",
+];
+
 pub(super) fn client(
     service: Arc<OrchestrationService>,
     registry: Arc<PluginRegistry>,
     module: Target,
 ) -> Client {
     let s = service.subscribe("main").unwrap();
-    assert_eq!(
-        s.capabilities.iter().any(|v| v == "plugin.ownerActivation"),
-        crate::plugin::current_platform() != "unsupported"
-    );
-    assert_eq!(
-        s.capabilities
-            .iter()
-            .any(|v| v == "plugin.ownerVisioActivation"),
-        crate::plugin::current_platform() != "unsupported"
-    );
+    for capability in ACTIVATION_CAPABILITIES {
+        assert_eq!(
+            s.capabilities.iter().any(|v| v == capability),
+            crate::plugin::current_platform() != "unsupported"
+        );
+    }
     let b = Binding {
         generation: service.generation().to_owned(),
         subscription_id: s.subscription_id,
@@ -64,6 +67,22 @@ fn staged(c: &Client) -> Approval {
     c.record(Decision::Reviewed, Some(&ticket.proof)).unwrap();
     c.owned(|p| p.publish(ticket)).unwrap();
     confirm
+}
+
+#[test]
+fn r2291_same_window_cannot_reuse_a_document_approval_for_another_editor() {
+    for (selected, foreign) in [(Target::Word, Target::Ppt), (Target::Ppt, Target::Word)] {
+        let (_tmp, mut c) = fixture();
+        c.owner.binding.module = selected;
+        let mut changed = c.owner.clone();
+        changed.binding.module = foreign;
+        assert!(Ticket::new(changed.clone(), Proof::detached(selected)).is_err());
+        let original = staged(&c);
+        assert!(c.owned(|p| p.claim(&changed, &original)).is_err());
+        let ticket = c.owned(|p| p.claim(&c.owner, &original)).unwrap();
+        assert_eq!(ticket.proof.target(), selected);
+        assert!(c.owned(|p| p.claim(&c.owner, &original)).is_err());
+    }
 }
 
 #[test]
@@ -108,7 +127,8 @@ fn r1326_wire_is_closed_to_paths_hosts_capabilities_and_unsigned_slugs() {
     for slug in [
         "mfa",
         "mail",
-        "taoffice-word",
+        "taoffice-excel",
+        "taoffice-project",
         "../taoffice-image",
         "TaOffice-PDF",
     ] {
@@ -140,7 +160,13 @@ fn r1326_no_worker_dispatch_or_existing_plugin_invoke_permission_enables_modules
         assert!(!c.service.execute(&actor, request).ok);
     }
     let mut map = default_core_plugin_registry();
-    for t in [Target::Image, Target::Pdf, Target::Visio] {
+    for t in [
+        Target::Image,
+        Target::Pdf,
+        Target::Visio,
+        Target::Word,
+        Target::Ppt,
+    ] {
         map.set_plugin_enabled(t.slug(), true);
         assert!(
             map.authorize_plugin_command(
@@ -165,7 +191,7 @@ fn r1326_only_original_main_subscription_and_generation_can_begin() {
         !other
             .capabilities
             .iter()
-            .any(|v| v == "plugin.ownerActivation" || v == "plugin.ownerVisioActivation")
+            .any(|v| ACTIVATION_CAPABILITIES.contains(&v.as_str()))
     );
     for invalid in [
         Binding {
@@ -251,7 +277,7 @@ fn r1326_relocking_never_reassigns_the_old_review_on_unlock() {
         !locked
             .capabilities
             .iter()
-            .any(|v| v == "plugin.ownerActivation" || v == "plugin.ownerVisioActivation")
+            .any(|v| ACTIVATION_CAPABILITIES.contains(&v.as_str()))
     );
     c.service.on_vault_unlocked();
     assert!(!c.live());

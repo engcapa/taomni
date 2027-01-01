@@ -178,6 +178,12 @@ impl OrchestrationService {
                 snapshot
                     .capabilities
                     .push("plugin.ownerVisioActivation".into());
+                snapshot
+                    .capabilities
+                    .push("plugin.ownerWordActivation".into());
+                snapshot
+                    .capabilities
+                    .push("plugin.ownerPptActivation".into());
                 // Advertises the review protocol only. The native launch mode,
                 // renderer activity and data lease are checked independently.
                 snapshot.capabilities.push("plugin.ownerImageReview".into());

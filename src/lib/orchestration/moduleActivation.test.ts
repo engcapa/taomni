@@ -1,3 +1,5 @@
+import word from "../../../src-tauri/plugins/taoffice-word/module.json";
+import ppt from "../../../src-tauri/plugins/taoffice-ppt/module.json";
 import visio from "../../../src-tauri/plugins/taoffice-visio/module.json";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import {
@@ -166,4 +168,26 @@ it("recognizes only the reviewed TaOffice Visio version, permission and original
   expect(invoke).toHaveBeenCalledTimes(reads);
   reply({ status: "activated", package: { ...diagram, archiveSha256: "e".repeat(64) } }, op);
   await expect(enableModule(op, grant, true)).rejects.toThrow();
+});
+
+it.each([
+  ["taoffice-word", word, ppt, "0.6.54"],
+  ["taoffice-ppt", ppt, word, "0.3.64"],
+] as const)("pins %s to the reviewed manifest and refuses a different editor", async (slug, m, other, previous) => {
+  const op = nextActivation(binding.generation, binding.subscriptionId, slug);
+  const original = { ...item, moduleId: m.id, version: m.version };
+  expect(m.permissions).toEqual([item.permission]);
+  expect(m.commands).toEqual([]);
+  expect(m.vaultFixedKeys).toEqual([]);
+  reply({ status: "disabled", package: original }, op);
+  await expect(inspectModule(op)).resolves.toEqual({ status: "disabled", package: original });
+  for (const change of [
+    { moduleId: other.id, version: other.version }, { version: previous }, { permission: "fs.writeUserFile" },
+  ]) {
+    reply({ status: "disabled", package: { ...original, ...change } }, op);
+    await expect(inspectModule(op)).rejects.toThrow();
+  }
+  const before = invoke.mock.calls.length;
+  await expect(enableModule(op, { ...review, package: { ...original, moduleId: other.id } }, true)).rejects.toThrow();
+  expect(invoke).toHaveBeenCalledTimes(before);
 });

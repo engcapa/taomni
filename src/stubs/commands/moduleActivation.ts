@@ -21,9 +21,12 @@ export function subscribeModuleExample(root: Root, snapshot: OrchestrationSubscr
   sample?.release?.();
   snapshot.subscriptionId = "sub-" + crypto.randomUUID().replaceAll("-", "");
   snapshot.windowLabel = "main";
-  const image = new URLSearchParams(window.location.search).has("imageReview");
+  const options = new URLSearchParams(window.location.search);
+  const image = options.has("imageReview");
   snapshot.capabilities = image ? ["plugin.ownerActivation", "plugin.ownerImageReview"] : ["plugin.ownerActivation"];
-  if (new URLSearchParams(window.location.search).has("visioReview")) snapshot.capabilities.push("plugin.ownerVisioActivation");
+  if (options.has("visioReview")) snapshot.capabilities.push("plugin.ownerVisioActivation");
+  if (options.has("wordReview")) snapshot.capabilities.push("plugin.ownerWordActivation");
+  if (options.has("pptReview")) snapshot.capabilities.push("plugin.ownerPptActivation");
   snapshot.approvals = [];
   snapshot.questions = [];
   sample = { root, subscriptionId: snapshot.subscriptionId,
@@ -34,6 +37,14 @@ function evidence(module: ActivationTarget): ModuleEvidence {
   if (module === "taoffice-visio") return {
     moduleId: "taomni-plugin-taoffice-visio", version: "0.4.11", permission: "fs.readUserFile",
     archiveSha256: "c".repeat(64),
+  };
+  if (module === "taoffice-word") return {
+    moduleId: "taomni-plugin-taoffice-word", version: "0.6.55", permission: "fs.readUserFile",
+    archiveSha256: "d".repeat(64),
+  };
+  if (module === "taoffice-ppt") return {
+    moduleId: "taomni-plugin-taoffice-ppt", version: "0.3.65", permission: "fs.readUserFile",
+    archiveSha256: "e".repeat(64),
   };
   const image = module === "taoffice-image";
   return {
@@ -68,7 +79,9 @@ export async function moduleActivationExample(args?: Record<string, unknown>): P
   const module = binding.module;
   const mode = options.get("activation");
   if ((module !== "taoffice-pdf" && module !== "taoffice-image"
-      && !(module === "taoffice-visio" && options.has("visioReview")))
+      && !(module === "taoffice-visio" && options.has("visioReview"))
+      && !(module === "taoffice-word" && options.has("wordReview"))
+      && !(module === "taoffice-ppt" && options.has("pptReview")))
     || binding.subscriptionId !== session.subscriptionId || binding.generation !== session.root.generation) throw new Error();
   const key = JSON.stringify(binding);
   const item = evidence(module);

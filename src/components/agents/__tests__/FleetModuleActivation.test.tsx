@@ -462,3 +462,28 @@ it("retires a Visio confirmation across a transient loss of its own capability",
   click("toggle");
   expect(item("target")).toHaveValue("");
 });
+
+it.each([
+  ["taoffice-word", "taoffice-ppt", "wordReview", "DOCX", "0.6.55", "d"],
+  ["taoffice-ppt", "taoffice-word", "pptReview", "PPTX", "0.3.65", "e"],
+] as const)("checks %s independently, without inheriting Image or another editor's rights",
+  async (slug, other, flag, format, version, digest) => {
+    await open("normal&imageReview=enabled&" + flag + "=1");
+    expect(item("target").querySelector('option[value="' + other + '"]')).toBeNull();
+    expect(item("target")).toHaveTextContent(version);
+    await preview(slug);
+    expect(item("detail")).toHaveTextContent(format);
+    expect(item("detail")).toHaveTextContent("document versions and drafts");
+    expect(item("identity")).toHaveTextContent("taomni-plugin-" + slug);
+    expect(item("digest")).toHaveTextContent(digest.repeat(64));
+    act(() => setLocale("zh-CN"));
+    expect(item("detail")).toHaveTextContent("文档版本和草稿");
+    act(() => setLocale("en"));
+    submit();
+    await status("Activation verified");
+    expect(operations("enable")).toHaveLength(1);
+    expect(operations("enable")[0].binding.module).toBe(slug);
+    click("check");
+    await status("found this signed module enabled");
+    expect(screen.queryByTestId(id("disable-review"))).toBeNull();
+  });

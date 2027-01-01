@@ -1,4 +1,4 @@
-//! Three reviewed frontend-only packages. An empty command list alone is
+//! Five reviewed frontend-only packages. An empty command list alone is
 //! never proof of a limited renderer. All executable and data surfaces are pinned.
 use crate::plugin::{
     LifecycleState, ModuleManifest, PluginKind, PluginRecord, PluginStatus, SnapshotMode,
@@ -17,6 +17,10 @@ pub(crate) enum Target {
     Pdf,
     #[serde(rename = "taoffice-visio")]
     Visio,
+    #[serde(rename = "taoffice-word")]
+    Word,
+    #[serde(rename = "taoffice-ppt")]
+    Ppt,
 }
 impl Target {
     pub(crate) fn slug(self) -> &'static str {
@@ -24,6 +28,8 @@ impl Target {
             Self::Image => "taoffice-image",
             Self::Pdf => "taoffice-pdf",
             Self::Visio => "taoffice-visio",
+            Self::Word => "taoffice-word",
+            Self::Ppt => "taoffice-ppt",
         }
     }
 
@@ -32,6 +38,8 @@ impl Target {
             Self::Image => "taomni-plugin-taoffice-image",
             Self::Pdf => "taomni-plugin-taoffice-pdf",
             Self::Visio => "taomni-plugin-taoffice-visio",
+            Self::Word => "taomni-plugin-taoffice-word",
+            Self::Ppt => "taomni-plugin-taoffice-ppt",
         }
     }
 
@@ -40,6 +48,8 @@ impl Target {
             Self::Image => "0.2.5",
             Self::Pdf => "0.3.47",
             Self::Visio => "0.4.11",
+            Self::Word => "0.6.55",
+            Self::Ppt => "0.3.65",
         }
     }
 
@@ -76,6 +86,26 @@ impl Target {
                         ]
                     && types.file_kinds == ["visio"]
                     && types.extensions == ["vsdx", "vsdm", "vstx", "vsd", "vss", "vst", "drawio"]
+            }
+            Self::Word => {
+                m.name == "TaOffice Word"
+                    && m.backup_paths
+                        == [
+                            "plugins/taoffice-word/data/document-versions",
+                            "plugins/taoffice-word/data/document-drafts",
+                        ]
+                    && types.file_kinds == ["word"]
+                    && types.extensions == ["docx", "doc", "docm", "odt", "rtf"]
+            }
+            Self::Ppt => {
+                m.name == "TaOffice PowerPoint"
+                    && m.backup_paths
+                        == [
+                            "plugins/taoffice-ppt/data/document-versions",
+                            "plugins/taoffice-ppt/data/document-drafts",
+                        ]
+                    && types.file_kinds == ["powerpoint"]
+                    && types.extensions == ["pptx", "ppt", "odp"]
             }
         }
     }
@@ -155,6 +185,16 @@ mod tests {
                 "0.4.10",
                 include_str!("../../../plugins/taoffice-visio/module.json"),
             ),
+            (
+                Target::Word,
+                "0.6.54",
+                include_str!("../../../plugins/taoffice-word/module.json"),
+            ),
+            (
+                Target::Ppt,
+                "0.3.64",
+                include_str!("../../../plugins/taoffice-ppt/module.json"),
+            ),
         ] {
             let mut manifest: ModuleManifest = serde_json::from_str(raw).unwrap();
             assert_eq!(manifest.platforms.len(), targets.len());
@@ -179,7 +219,8 @@ mod tests {
         assert!(!Target::Pdf.accepts(&manifest));
         assert_eq!(serde_json::to_value(target).unwrap(), "taoffice-visio");
         for invalid in [
-            "taoffice-word",
+            "taoffice-excel",
+            "taoffice-project",
             "taoffice-visio/",
             "TaOffice-Visio",
             "../taoffice-visio",
@@ -225,3 +266,7 @@ mod tests {
         }
     }
 }
+
+#[cfg(test)]
+#[path = "editor_tests.rs"]
+mod editor_tests;

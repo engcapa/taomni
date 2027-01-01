@@ -16,6 +16,8 @@ pub(super) fn artifact(target: Target) -> VerifiedPackage {
         Target::Image => "TAOMNI_SIGNED_IMAGE_PACKAGE_DIR",
         Target::Pdf => "TAOMNI_SIGNED_PDF_PACKAGE_DIR",
         Target::Visio => "TAOMNI_SIGNED_VISIO_PACKAGE_DIR",
+        Target::Word => "TAOMNI_SIGNED_WORD_PACKAGE_DIR",
+        Target::Ppt => "TAOMNI_SIGNED_PPT_PACKAGE_DIR",
     };
     let dir = PathBuf::from(env::var_os(var).expect("isolated signed package"));
     let meta = fs::symlink_metadata(&dir).unwrap();
@@ -72,6 +74,18 @@ fn orchestration_native_owner_activation_requires_original_signed_disabled_rende
 #[ignore = "trusted signed Visio package, isolated Vault, native profile only"]
 fn orchestration_native_owner_activation_requires_original_signed_visio_renderer() {
     verify_activations(&[Target::Visio]);
+}
+
+#[test]
+#[ignore = "trusted signed Word package, isolated Vault, native profile only"]
+fn orchestration_native_owner_activation_requires_original_signed_word_renderer() {
+    verify_activations(&[Target::Word]);
+}
+
+#[test]
+#[ignore = "trusted signed PowerPoint package, isolated Vault, native profile only"]
+fn orchestration_native_owner_activation_requires_original_signed_ppt_renderer() {
+    verify_activations(&[Target::Ppt]);
 }
 
 fn verify_activations(targets: &[Target]) {
