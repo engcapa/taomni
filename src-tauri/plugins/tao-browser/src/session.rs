@@ -9,6 +9,7 @@ use std::{
 use uuid::Uuid;
 pub mod driver;
 mod packets;
+mod tools;
 
 const MAX_EVENT: usize = 28 + 4 * 4096 * 4096;
 const TIMEOUT: Duration = Duration::from_secs(10);

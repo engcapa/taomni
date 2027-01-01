@@ -13,7 +13,12 @@ if(NOT TAO_CEF_API STREQUAL "15800" AND NOT (WIN32 AND TAO_CEF_API STREQUAL "156
   message(FATAL_ERROR "No matching SDK pin for this target")
 endif()
 add_library(tao_browser_page OBJECT
-  page.cc context.cc channel.cc downloads.cc transport.cc session.cc engine.cc)
+  page.cc context.cc channel.cc downloads.cc transport.cc session.cc engine.cc
+  devtools.cc views_dock.cc)
+option(TAO_VIEWS_DOCK_PROTOTYPE "Use a native Views opener in the dock qualification build" OFF)
+if(TAO_VIEWS_DOCK_PROTOTYPE)
+  target_compile_definitions(tao_browser_page PRIVATE TAO_VIEWS_DOCK_PROTOTYPE)
+endif()
 target_include_directories(tao_browser_page PRIVATE "${CEF_ROOT}")
 target_compile_features(tao_browser_page PRIVATE cxx_std_20)
 target_compile_definitions(tao_browser_page PRIVATE CEF_USE_SANDBOX CEF_API_VERSION=${TAO_CEF_API})

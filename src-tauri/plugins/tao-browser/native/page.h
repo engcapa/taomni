@@ -2,6 +2,7 @@
 #include "include/cef_client.h"
 #include "context.h"
 #include "downloads.h"
+#include "page_tools.h"
 
 #include <cstdint>
 #include <functional>
@@ -25,6 +26,9 @@ struct Services {
   std::function<void()> closed;
   std::function<bool(bool)> allow_unload;
   std::shared_ptr<const DownloadServices> downloads;
+  int tool_flags = 0;
+  ToolReply tool_reply;
+  Capabilities tool_capabilities;
 };
 
 // All public calls are UI-thread only. One Page is bound to one native
@@ -33,6 +37,7 @@ class Page : public CefClient {
  public:
   static CefRefPtr<Page> Open(std::shared_ptr<Context> context,
                               std::shared_ptr<const Services> services);
+  virtual void PageTool(const ToolRequest& request) = 0;
   virtual bool Navigate(const std::string& url) = 0;
   enum class Command { Back, Forward, Reload, Stop, FindNext, FindPrevious, EndFind };
   virtual bool Execute(Command command, const CefString& text = {}) = 0;

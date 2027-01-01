@@ -8,6 +8,7 @@ use std::io;
 #[derive(Default)]
 pub(super) struct Packets {
     sent: u32,
+    tools: super::tools::Tools,
     received: u32,
     viewport: u32,
     dimensions: Option<(u32, u32)>,
@@ -28,6 +29,7 @@ struct Command {
 #[derive(Deserialize)]
 #[serde(tag = "kind", rename_all = "camelCase", deny_unknown_fields)]
 enum Action {
+    PageTool(super::tools::Command),
     Visibility {
         visible: bool,
         width: u32,
@@ -104,6 +106,9 @@ impl Packets {
                 self.dimensions = visible.then_some((width, height));
                 self.viewport = message.viewport;
             }
+            Action::PageTool(tool) if message.viewport > 0 && message.viewport <= self.viewport => {
+                self.tools.command(tool, self.last_frame)?;
+            }
             _ if message.viewport != self.viewport => return Err(invalid()),
             Action::Ack { frame } if self.pending == Some(frame) => self.pending = None,
             Action::Close { .. } => {}
@@ -135,7 +140,7 @@ impl Packets {
                     && dy.unsigned_abs() <= 65536 => {}
             Action::Command { action, text } => match (action.as_str(), text) {
                 ("back" | "forward" | "reload" | "stop" | "endFind", None) => {}
-                ("find", Some(query))
+                ("find" | "findPrevious", Some(query))
                     if !query.is_empty() && query.encode_utf16().count() <= 1024 => {}
                 _ => return Err(invalid()),
             },
@@ -194,6 +199,8 @@ impl Packets {
                     }
                 }
             }
+            6 if payload.is_empty() => self.tools.negotiate(width, height, frame)?,
+            7 if payload.is_empty() => self.tools.receipt(width, height, frame)?,
             5 if frame == 0 && height == 0 && width <= 3 && payload.is_empty() => {}
             3 | 4 if frame == 0 && height == 0 && width == 0 && payload.is_empty() => {
                 self.ended = bytes[3] == 3;

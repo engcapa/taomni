@@ -65,6 +65,7 @@ class Installed final {
     if (!InScope(first_)) return 83;
     EngineLease lease;
     lease.root_cache = root;
+    lease.tools = true;
     lease.route.directory = cache;
     lease.route.ephemeral = cache.empty();
     lease.route.kind = Route::Kind::Relay;

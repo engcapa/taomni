@@ -1,4 +1,5 @@
 #include "page.h"
+#include "devtools.h"
 #include "include/cef_parser.h"
 #include "include/cef_task.h"
 
@@ -34,7 +35,15 @@ class Client final : public Page,
 #endif
     settings.javascript_access_clipboard = STATE_DISABLED;
     settings.javascript_dom_paste = STATE_DISABLED;
-    auto browser = CefBrowserHost::CreateBrowserSync(window, this, "", settings, nullptr, context);
+    tools_ = std::make_shared<DevTools>(services_->tool_reply, services_->tool_flags & kPrivate);
+#ifdef TAO_VIEWS_DOCK_PROTOTYPE
+    if (services_->tool_flags & kDevTools) {
+      dock_ = ViewsDock::Create(this, context, settings);
+      if (!dock_) return false;
+    }
+#endif
+    auto browser = dock_ ? dock_->Target() :
+        CefBrowserHost::CreateBrowserSync(window, this, "", settings, nullptr, context);
     if (!browser) return false;
     browser_ = browser;
     auto bound = browser_->GetHost()->GetRequestContext();
@@ -43,6 +52,7 @@ class Client final : public Page,
       return false;
     }
     Hide();
+    if (services_->tool_flags) services_->tool_capabilities(services_->tool_flags, 0);
     return true;
   }
 
@@ -56,6 +66,25 @@ class Client final : public Page,
   CefRefPtr<CefContextMenuHandler> GetContextMenuHandler() override { return this; }
   CefRefPtr<CefDownloadHandler> GetDownloadHandler() override { return this; }
 
+  void PageTool(const ToolRequest& request) override {
+    auto fail = [&](ToolState state) {
+      services_->tool_reply(state, request.request, request.document);
+    };
+    if (!Interactive() || !document_ || request.document != document_ || navigating_)
+      return fail(ToolState::Stale);
+    if (request.action == Tool::Inspect &&
+        (request.point.IsEmpty() || request.point.x < 0 || request.point.y < 0 ||
+         request.point.x >= width_ || request.point.y >= height_ ||
+         static_cast<uint64_t>(request.frame) != frame_ || pending_ || dirty_))
+      return fail(ToolState::InvalidPoint);
+    if (request.action == Tool::Source || !(services_->tool_flags & kDevTools))
+      return fail(ToolState::Unavailable);
+    tools_->Run(browser_, request, dock_);
+  }
+  void OnBeforeDevToolsPopup(CefRefPtr<CefBrowser>, CefWindowInfo&, CefRefPtr<CefClient>& client,
+      CefBrowserSettings& settings, CefRefPtr<CefDictionaryValue>&, bool* use_default) override {
+    tools_->Prepare(client, settings, use_default);
+  }
   bool Navigate(const std::string& url) override {
     if (!Interactive() || !Allowed(url, "GET", true, true)) return false;
     browser_->GetMainFrame()->LoadURL(url);
@@ -97,6 +126,10 @@ class Client final : public Page,
     visible_ = true;
     focused_ = focused;
     auto host = browser_->GetHost();
+    if (dock_) {
+      host->SetFocus(focused);
+      return true;
+    }
     host->WasHidden(false);
     host->WasResized();
     host->SetFocus(focused);
@@ -105,11 +138,12 @@ class Client final : public Page,
   }
   void Hide() override {
     visible_ = focused_ = false;
+    tools_->Background();
     if (!browser_) return;
     auto host = browser_->GetHost();
     host->ImeCancelComposition();
     host->SetFocus(false);
-    host->WasHidden(true);
+    if (!dock_) host->WasHidden(true);
   }
   void Key(const CefKeyEvent& event) override {
     if (Interactive() && focused_) browser_->GetHost()->SendKeyEvent(event);
@@ -175,7 +209,11 @@ class Client final : public Page,
                       CefRefPtr<CefRequest> request, bool, bool) override {
     if (!frame || !request || !Allowed(request->GetURL(), request->GetMethod(), true, frame->IsMain()))
       return true;
-    if (frame->IsMain()) ++navigation_;
+    if (frame->IsMain()) {
+      ++navigation_;
+      navigating_ = true;
+      if (services_->tool_flags) services_->tool_capabilities(services_->tool_flags, 0);
+    }
     return false;
   }
   CefRefPtr<CefResourceRequestHandler> GetResourceRequestHandler(
@@ -208,8 +246,17 @@ class Client final : public Page,
   }
   void OnLoadStart(CefRefPtr<CefBrowser> browser, CefRefPtr<CefFrame> frame,
                    TransitionType) override {
-    if (frame->IsMain() && Current()) services_->navigation(navigation_, frame->GetURL().ToString(),
-        true, browser->CanGoBack(), browser->CanGoForward());
+    if (frame->IsMain() && Current()) {
+      auto url = frame->GetURL().ToString();
+      services_->navigation(navigation_, url, true, browser->CanGoBack(), browser->CanGoForward());
+      if (services_->tool_flags && Allowed(url, "GET", true, true)) {
+        if (document_ == INT_MAX) return Close(true);
+        ++document_;
+        navigating_ = false;
+        tools_->Committed(document_, url);
+        services_->tool_capabilities(services_->tool_flags, document_);
+      }
+    }
   }
   void OnLoadEnd(CefRefPtr<CefBrowser>, CefRefPtr<CefFrame> frame, int status) override {
     if (frame->IsMain() && status >= 200 && status < 400 && Current() && services_->loaded &&
@@ -217,6 +264,10 @@ class Client final : public Page,
   }
   void OnLoadError(CefRefPtr<CefBrowser>, CefRefPtr<CefFrame> frame, ErrorCode code,
                    const CefString&, const CefString&) override {
+    if (frame->IsMain() && Current() && code == ERR_ABORTED && navigating_ && services_->tool_flags) {
+      navigating_ = false;
+      services_->tool_capabilities(services_->tool_flags, document_);
+    }
     if (frame->IsMain() && code != ERR_ABORTED && Current()) {
       if (services_->load_error) services_->load_error(static_cast<int>(code));
       services_->failure("navigation");
@@ -284,7 +335,11 @@ class Client final : public Page,
     revoked_.store(true);
     browser_ = nullptr;
     downloads_.Revoke();
-    services_->closed();
+    auto dock = std::move(dock_);
+    tools_->Retire([closed = services_->closed, dock] {
+      if (dock) dock->CloseWindow();
+      closed();
+    });
   }
 
  private:
@@ -303,6 +358,10 @@ class Client final : public Page,
   }
   const std::shared_ptr<const Services> services_;
   Downloads downloads_;
+  std::shared_ptr<DevTools> tools_;
+  CefRefPtr<ViewsDock> dock_;
+  int document_ = 0;
+  bool navigating_ = false;
   std::atomic<bool> revoked_{false};
   CefRefPtr<CefBrowser> browser_;
   CefString find_;

@@ -66,13 +66,15 @@ function channel(identityId: string, surface: number) {
     dispose: vi.fn(),
   };
   let seq = 0;
-  function notify(kind: number, flags: number, value = "") {
+  function notify(kind: number, flags: number, value = "", document = 0, request = 0) {
     const text = new TextEncoder().encode(value);
     const packet = new Uint8Array(28 + text.length);
     packet.set([84, 66, 1, kind]);
     const view = new DataView(packet.buffer);
     view.setUint32(4, ++seq, true);
     view.setUint32(12, flags, true);
+    view.setUint32(16, document, true);
+    view.setUint32(20, request, true);
     packet.set(text, 28);
     act(() => emit(packet));
   }
@@ -129,6 +131,8 @@ it("routes navigation and find to the existing surface without replacing the add
   expect(page.writes.at(-1)?.action).not.toBe("find");
   fireEvent.keyDown(search, { key: "Enter" });
   expect(page.writes.at(-1)).toMatchObject({ action: "find", text: "你好" });
+  fireEvent.keyDown(search, { key: "Enter", shiftKey: true });
+  expect(page.writes.at(-1)).toMatchObject({ action: "findPrevious", text: "你好" });
   fireEvent.keyDown(search, { key: "Escape" });
   fireEvent.keyDown(search, { key: "Escape" });
   expect(document.activeElement).toBe(input);
@@ -157,4 +161,45 @@ it("shows only successful non-private origins for this identity and retains no U
   fireEvent.keyDown(picker, { key: "End" });
   fireEvent.keyDown(picker, { key: "Enter" });
   expect(screen.getByTestId("bv2-recent").textContent).not.toContain("news.test");
+});
+
+it("routes one shortcut to the bound document and never moves late tool results to a new tab", async () => {
+  const { go } = setup();
+  const page = await go("https://news.test/article");
+  const field = screen.getByTestId("bv2-address");
+  const input = screen.getByLabelText("Page input");
+  const chord = { key: "I", code: "KeyI", ctrlKey: true, shiftKey: true, keyCode: 73 };
+  fireEvent.click(screen.getByTestId("bv2-more"));
+  expect(screen.queryByTestId("bv2-devtools")).toBeNull();
+  fireEvent.click(screen.getByText("Close"));
+  page.notify(6, 1, "", 1, 1);
+  fireEvent.keyDown(field, chord);
+  fireEvent.keyDown(input, { ...chord, isComposing: true });
+  fireEvent.compositionStart(input);
+  fireEvent.keyDown(input, chord);
+  fireEvent.compositionEnd(input, { data: "你好" });
+  expect(page.writes.some((entry) => entry.action)).toBe(false);
+  expect(fireEvent.keyDown(input, chord)).toBe(false);
+  expect(fireEvent.keyDown(input, { ...chord, repeat: true })).toBe(false);
+  expect(fireEvent.keyUp(input, { ...chord, ctrlKey: false })).toBe(false);
+  expect(page.writes.filter((entry) => entry.action)).toEqual([
+    expect.objectContaining({ kind: "pageTool", action: "showDevTools", request: 1, document: 1 }),
+  ]);
+  page.notify(7, 1, "", 1, 1);
+  fireEvent.click(screen.getByTestId("bv2-new-tab"));
+  page.notify(7, 2, "", 1, 1);
+  fireEvent.click(screen.getByTestId("bv2-more"));
+  expect(screen.queryByTestId("bv2-close-devtools")).toBeNull();
+  fireEvent.click(screen.getByText("Close"));
+  fireEvent.keyDown(field, { key: "Tab", ctrlKey: true });
+  fireEvent.keyDown(input, { key: "F12", code: "F12" });
+  expect(page.writes.at(-1)).toMatchObject({ action: "toggleDevTools", document: 1, request: 2 });
+  page.notify(7, 4, "", 1, 2);
+  fireEvent.keyDown(input, { key: "F10", code: "F10", shiftKey: true });
+  expect(screen.getByTestId("bv2-devtools")).toBeTruthy();
+  expect(screen.queryByTestId("bv2-inspect-element")).toBeNull();
+  fireEvent.click(screen.getByTestId("bv2-devtools"));
+  page.notify(7, 5, "", 1, 3);
+  expect(screen.getByTestId("bv2-tool-error").textContent).toMatch(/from More/);
+  expect(page.stream.dispose).not.toHaveBeenCalled();
 });

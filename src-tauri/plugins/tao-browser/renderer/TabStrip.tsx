@@ -5,10 +5,12 @@ import { IconButton } from "../../../crates/taomni-plugin-api/frontend/ui/IconBu
 import { ModuleActionMenu } from "../../../crates/taomni-plugin-api/frontend/ui/ModuleActionMenu";
 import { SectionTabs, sectionTab } from "../../../crates/taomni-plugin-api/frontend/ui/SectionTabs";
 import type { Preview, Translate } from "./control";
+import type { ToolStatus } from "./pageTools";
 import type { PagePort, Status } from "./PageSurface";
 
 export type Tab = {
   port?: PagePort;
+  tools?: ToolStatus;
   id: number;
   draft: string;
   preview?: Preview;

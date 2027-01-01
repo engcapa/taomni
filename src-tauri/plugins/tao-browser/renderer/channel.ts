@@ -1,3 +1,4 @@
+import { PageTools } from "./pageTools";
 import type { Binding, PagePort } from "./PageSurface";
 
 // Only Core's authenticated, per-owner connector may construct this stream.
@@ -29,6 +30,8 @@ export function pagePort(stream: PageStream): PagePort {
   let height = 0;
   let pending = 0;
   let visible = false;
+  let lastPaint = 0;
+  const tools = new PageTools((status) => emit({ kind: "tools", tools: status } as Body));
 
   function emit(body: Body) {
     if (listener) listener({ owner, sequence: ++delivered, ...body } as Parameters<Listener>[0]);
@@ -82,10 +85,13 @@ export function pagePort(stream: PageStream): PagePort {
         pending = frame;
         if (!listener || !visible || revision !== viewport) { acknowledge(frame); return; }
         if (w !== width || h !== height) throw Error("dimensions");
+        lastPaint = frame;
         const event = { kind: "paint" as const, width: w, height: h, frame, bgra: bytes.subarray(28) };
         emit(event);
         return;
       }
+      if (bytes[3] === 6 && bytes.length === 28) return tools.capabilities(w, h, frame);
+      if (bytes[3] === 7 && bytes.length === 28) return tools.receipt(w, h, frame);
       if (frame || h) throw Error("payload");
       if (bytes[3] === 5 && w <= 3 && bytes.length === 28) {
         const outcome = ([null, "certificate", "proxy", "network"] as const)[w];
@@ -130,11 +136,26 @@ export function pagePort(stream: PageStream): PagePort {
     },
     visible(show, w, h) {
       if (ended) return;
+      if (!show || !visible || w !== width || h !== height) lastPaint = 0;
       visible = show;
       width = w;
       height = h;
       viewport++;
       write({ kind: "visibility", visible: show, width, height });
+    },
+    hit(x, y, frame) {
+      if (visible && lastPaint && lastPaint === frame && !pending && (x || y) &&
+          Number.isInteger(x) && Number.isInteger(y) && x >= 0 && y >= 0 && x < width && y < height) {
+        return { x, y, frame, viewport };
+      }
+    },
+    tool(action, doc, hit) {
+      if (!visible || stopping || ended) return false;
+      const valid = hit && hit.viewport === viewport && hit.frame === lastPaint && !pending;
+      const message = tools.command(action, doc, valid ? hit : undefined);
+      if (!message) return false;
+      write(message);
+      return !ended;
     },
     send(input) { if (visible) write(input); },
     acknowledge,

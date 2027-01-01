@@ -6,6 +6,7 @@ import { TabStrip, reorder, togglePin, type Tab } from "./TabStrip";
 import type { Api, Panel, Preview, Destination } from "./control";
 import { RouteDialog, useReview } from "./Policy";
 import { pagePort } from "./channel";
+import { toolError, toolFocus, toolShortcut, type ToolDispatch } from "./pageTools";
 import { PageSurface, type PagePort, type Status } from "./PageSurface";
 
 function failureStage(error: unknown): Tab["error"] {
@@ -50,7 +51,7 @@ export function Workbench({ api, active, t, identity, state, save, choose, busy,
   }, [api, ready]);
   useEffect(() => {
     setTabs((all) => all.map((tab) => tab.port && !pages.current.has(tab.id)
-      ? { ...tab, port: undefined, status: undefined, preview: undefined, error: true } : tab));
+      ? { ...tab, port: undefined, status: undefined, tools: undefined, preview: undefined, error: true } : tab));
   }, [api, ready]);
   const input = useRef<HTMLInputElement>(null);
   const pending = useRef<AbortController | null>(null);
@@ -125,6 +126,36 @@ export function Workbench({ api, active, t, identity, state, save, choose, busy,
     setTabs(next);
     select(id);
     if (snapshot.active && snapshot.selected === target) input.current?.focus();
+  }
+  function target(tab: Tab): ToolDispatch {
+    return (action, doc, hit) => {
+      const snapshot = latest.current;
+      if (!snapshot.active || snapshot.selected !== tab.id || !tab.port ||
+          pages.current.get(tab.id) !== tab.port || closing.current.has(tab.id)) return false;
+      return tab.port.tool?.(action, doc, hit) ?? false;
+    };
+  }
+  const consumedKeys = useRef(new Set<string>());
+  function pageKey(event: KeyboardEvent) {
+    const code = event.code || event.key;
+    if (event.type === "keyup" || event.repeat) {
+      if (consumedKeys.current.has(code)) {
+        if (event.type === "keyup") consumedKeys.current.delete(code);
+        event.preventDefault();
+        event.stopPropagation();
+        return;
+      }
+      if (event.type === "keyup") return;
+    }
+    const action = toolShortcut(event.nativeEvent);
+    const tools = current.tools;
+    if (!action || !tools || !active || !ready || !current.port || bookmarks || review.data ||
+        privateRevision !== undefined || !toolFocus(event.target, root.current) ||
+        !(action === "viewSource" ? tools.source : tools.devTools)) return;
+    event.preventDefault();
+    event.stopPropagation();
+    consumedKeys.current.add(code);
+    if (!event.repeat && tools.document && !tools.pending) target(current)(action, tools.document);
   }
   function key(event: KeyboardEvent) {
     if (!active || event.defaultPrevented || event.nativeEvent.isComposing || event.keyCode === 229
@@ -235,12 +266,13 @@ export function Workbench({ api, active, t, identity, state, save, choose, busy,
   }
   const panel = { t, state, identity, choose, busy, save };
   return <section className="tb-browsing" ref={root} hidden={!active} onKeyDown={key}
+    onKeyDownCapture={pageKey} onKeyUpCapture={pageKey}
     data-testid={active ? "bv2-workbench" : undefined}>
     {active && <>
       <TabStrip t={t} tabs={tabs} selected={selected} select={switchTab} close={close}
         add={() => add()} addPrivate={privateTab}
         move={(id, target, after) => setTabs((all) => reorder(all, id, target, after))} />
-      <NavigationBar panel={panel} current={current} field={input} ready={ready} resolving={resolving}
+      <NavigationBar panel={panel} dispatch={target(current)} current={current} field={input} ready={ready} resolving={resolving}
         bookmarked={bookmarked} openSettings={openSettings} find={showFind}
         close={() => void close(selected)} pin={() => setTabs((all) => togglePin(all, selected))}
         toggleBookmark={() => {
@@ -265,6 +297,9 @@ export function Workbench({ api, active, t, identity, state, save, choose, busy,
         onCancel={() => setPrivateRevision(undefined)}
         onConfirm={() => { setPrivateRevision(undefined); add(true); }} />}
       <RouteDialog review={review} name={current.ephemeral ? t("Private", "无痕") : identity.name} t={t} />
+      {current.tools?.error && <p role="alert" data-testid="bv2-tool-error">
+        {toolError(current.tools.error, t)}
+      </p>}
       {current.error && <p role="alert" data-page-failure={current.error === true ? "other" : current.error}
         style={{ userSelect: "text" }}>
         {current.error === "admission"
@@ -280,12 +315,15 @@ export function Workbench({ api, active, t, identity, state, save, choose, busy,
     </>}
     {tabs.map((tab) => tab.port && <PageSurface key={tab.port.owner.surfaceId} port={tab.port}
       active={active && tab.id === selected && ready} t={t} finding={finding === tab.id}
+      tools={tab.tools} dispatch={target(tab)} onTools={(tools) => {
+        if (pages.current.get(tab.id) === tab.port) patch({ tools }, tab.id);
+      }}
       endFind={() => setFinding(undefined)} onStatus={(status) => statusChanged(tab, status)}
       onVisit={(origin) => visit(tab, origin)} onRevoked={() => {
         if (pages.current.get(tab.id) !== tab.port) return;
         pages.current.delete(tab.id);
         setTabs((all) => all.map((item) => item.port === tab.port
-          ? { ...item, port: undefined, status: undefined, preview: undefined, error: true } : item));
+          ? { ...item, port: undefined, status: undefined, tools: undefined, preview: undefined, error: true } : item));
       }} />)}
   </section>;
 }

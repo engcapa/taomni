@@ -40,6 +40,15 @@ std::shared_ptr<Channel> Channel::Attach(std::shared_ptr<Context> context,
   auto channel = std::shared_ptr<Channel>(new Channel(std::move(endpoint)));
   channel->initial_ = std::move(destination);
   std::weak_ptr<Channel> weak = channel;
+  channel->tool_flags_ = services.tool_flags;
+  services.tool_capabilities = [weak](int flags, int document) {
+    if (auto self = weak.lock(); self && !self->closed_ &&
+        !self->Emit(6, document, flags, kToolVersion, nullptr, 0)) self->Shutdown();
+  };
+  services.tool_reply = [weak](ToolState state, int request, int document) {
+    if (auto self = weak.lock(); self && !self->closed_ &&
+        !self->Emit(7, request, static_cast<int>(state), document, nullptr, 0)) self->Shutdown();
+  };
   services.paint = [weak](uint64_t frame, int w, int h, const void* data) {
     if (auto self = weak.lock()) {
       if (!data || w < 1 || h < 1 || w > 4096 || h > 4096 ||
@@ -161,6 +170,7 @@ bool Channel::Dispatch(Dict d) {
     if (!initial_.empty()) return page_->Navigate(std::exchange(initial_, {}));
     return true;
   }
+  if (kind == "pageTool") return DispatchTool(d, view);
   if (static_cast<uint32_t>(view) != viewport_) return false;
   if (kind == "ack") {
     const int frame = Number(d, "frame");
@@ -187,6 +197,7 @@ bool Channel::Dispatch(Dict d) {
     if (action == "reload") return page_->Execute(C::Reload);
     if (action == "stop") return page_->Execute(C::Stop);
     if (action == "find") return page_->Execute(C::FindNext, d->GetString("text"));
+    if (action == "findPrevious") return page_->Execute(C::FindPrevious, d->GetString("text"));
     if (action == "endFind") return page_->Execute(C::EndFind);
     return false;
   }
@@ -228,6 +239,34 @@ bool Channel::Dispatch(Dict d) {
     return false;
   page_->Pointer(mouse, button == 0 ? MBT_LEFT : button == 1 ? MBT_MIDDLE : MBT_RIGHT,
                  action == "up", action == "move" ? 0 : 1);
+  return true;
+}
+
+bool Channel::DispatchTool(Dict d, int view) {
+  const auto action = d->GetString("action").ToString();
+  const int request = Number(d, "request"), document = Number(d, "document");
+  if (!(tool_flags_ & (action == "viewSource" ? kSource : kDevTools)) ||
+      last_request_ == INT_MAX || request != last_request_ + 1 || document <= 0 ||
+      view <= 0 || static_cast<uint32_t>(view) > viewport_) return false;
+  ToolRequest tool{Tool::Show, request, document, {}};
+  if (action == "inspectElement") {
+    tool.action = Tool::Inspect;
+    tool.point = CefPoint(Number(d, "x"), Number(d, "y"));
+    tool.frame = Number(d, "frame");
+    if (d->GetSize() != 9 || tool.point.x < 0 || tool.point.y < 0 ||
+        tool.point.x >= 4096 || tool.point.y >= 4096 || tool.frame <= 0) return false;
+  } else {
+    if (d->GetSize() != 6) return false;
+    if (action == "toggleDevTools") tool.action = Tool::Toggle;
+    else if (action == "closeDevTools") tool.action = Tool::Close;
+    else if (action == "viewSource") tool.action = Tool::Source;
+    else if (action != "showDevTools") return false;
+  }
+  last_request_ = request;
+  if (!visible_ || static_cast<uint32_t>(view) != viewport_) {
+    return Emit(7, request, static_cast<int>(ToolState::Stale), document, nullptr, 0);
+  }
+  page_->PageTool(tool);
   return true;
 }
 }  // namespace tao_browser

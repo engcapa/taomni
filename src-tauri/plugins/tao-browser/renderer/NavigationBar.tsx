@@ -7,6 +7,7 @@ import { IconButton } from "../../../crates/taomni-plugin-api/frontend/ui/IconBu
 import { ModuleActionMenu, type ModuleMenuItem } from "../../../crates/taomni-plugin-api/frontend/ui/ModuleActionMenu";
 import { ThemedSelect } from "../../../crates/taomni-plugin-api/frontend/ui/ThemedSelect";
 import type { Panel } from "./control";
+import { toolItems, type ToolDispatch } from "./pageTools";
 import type { Tab } from "./TabStrip";
 
 export function IdentityPicker({ t, identity, state, busy, choose }: Panel) {
@@ -30,6 +31,7 @@ function provider(template: string) {
 
 type Props = {
   current: Tab;
+  dispatch: ToolDispatch;
   field: RefObject<HTMLInputElement | null>;
   resolving: boolean;
   ready: boolean;
@@ -46,7 +48,7 @@ type Props = {
   panel: Panel;
 };
 
-export function NavigationBar({ panel, current, field, ready, bookmarked, resolving, openSettings,
+export function NavigationBar({ panel, current, dispatch, field, ready, bookmarked, resolving, openSettings,
   toggleBookmark, showBookmarks, edit, go, cancel, find, pin, close }: Props) {
   const { t, identity } = panel;
   const { status, port, preview, ephemeral } = current;
@@ -64,6 +66,7 @@ export function NavigationBar({ panel, current, field, ready, bookmarked, resolv
     { label: current.pinned ? t("Unpin tab", "取消固定标签") : t("Pin tab", "固定标签"),
       testId: "bv2-pin", onClick: pin },
     ...(port ? [{ label: t("Find in page", "页内查找"), testId: "bv2-find", onClick: find }] : []),
+    ...toolItems(port ? current.tools : undefined, dispatch, t),
     ...(!ephemeral ? [
       ...(preview ? [{ label: bookLabel, onClick: toggleBookmark }] : []),
       { label: t("Bookmarks", "书签"), onClick: showBookmarks },

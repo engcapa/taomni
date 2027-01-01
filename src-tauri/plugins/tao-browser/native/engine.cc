@@ -247,6 +247,9 @@ class Engine final : public CefApp, public CefBrowserProcessHandler, public CefT
           !lease_.take(id, page.services, page.destination, page.revision_current) ||
           !page.services.current) return false;
       page.context = context_;
+      if (lease_.tools) {
+        page.services.tool_flags = kDevTools | (lease_.route.ephemeral ? kPrivate : 0);
+      }
       page.services.current = [active = std::move(page.services.current),
                                route = lease_.route.current, qualified = lease_.qualified] {
         return qualified() && route() && active();
@@ -297,6 +300,9 @@ int RunEngine(const CefMainArgs& args, void* sandbox_info, EngineLease lease) {
   CefSettings settings;
   settings.command_line_args_disabled = true;
   settings.no_sandbox = false;
+  // An OSR opener gets an independent native Chrome Views window. Visibility
+  // and focus can then be verified without adopting another process' handle.
+  settings.use_views_default_popup = lease.tools;
   settings.windowless_rendering_enabled = true;
   settings.log_severity = LOGSEVERITY_DISABLE;
   CefString(&settings.root_cache_path) = lease.root_cache;
