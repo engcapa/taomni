@@ -43,6 +43,16 @@ steps:
 - wait_for: '[data-testid="storage-restore"]'
 - assert_count: {selector: '[data-testid="storage-versions"] [data-testid="storage-view-version"]', equal: 2}
 - assert_no_runtime_errors: null
+- click: '[data-testid="storage-versions"] > div:last-of-type [data-testid="storage-view-version"]'
+- wait_for: '[data-testid="storage-editor-pane"] .cm-content'
+- assert_text: {selector: '[data-testid="storage-editor-pane"]', contains: First}
+- assert_disabled: '[data-testid="storage-editor-save"]'
+- click: '[data-testid="storage-editor-copy"]'
+- assert_disabled: '[data-testid="storage-editor-save"]'
+- click: '[data-testid="storage-editor-close"]'
+- click: '[data-testid="storage-indicator"]'
+- wait_for: '[data-testid="storage-panel"]'
+- assert_no_runtime_errors: null
 verification:
   review: reviewed
   native:
@@ -66,3 +76,14 @@ verification:
     - {step: 34, expectation: Two historical versions}
     - {step: 35, expectation: No runtime errors}
     results: [19, 23, 27, 30, 34, 35]
+  - id: R2
+    requirement: Historical text stays read only until copied to a new name. The global status opens storage.
+    ui_standard: [UI-BTN-03]
+    actions: [36, 40, 42, 43]
+    checkpoints:
+    - {step: 38, expectation: Historical text preserved}
+    - {step: 39, expectation: Saving over history disabled}
+    - {step: 41, expectation: New path required}
+    - {step: 44, expectation: Settings opens from status}
+    - {step: 45, expectation: No errors}
+    results: [38, 39, 41, 44, 45]

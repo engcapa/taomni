@@ -41,7 +41,7 @@ export function FeishuChallenge({ url, open }: { url: string; open: () => void }
           void writeText(url).then(() => setCopy("copyDone"), () => setCopy("copyFailed"));
         }}>{t("centralStorage.copyLink")}</Button>
       </div>
-      {copy && <p role="status">{t("centralStorage." + copy)}</p>}
+      {copy && <p role="status" data-testid={copy === "copyDone" ? "feishu-auth-copied" : undefined}>{t("centralStorage." + copy)}</p>}
     </div>
   </div>;
 }

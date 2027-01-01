@@ -5556,6 +5556,7 @@
 
 ## settings/backup (F-BACKUP-2)
 
+- `[data-testid="feishu-auth-copied"]` — display — F-BACKUP-2.feishu-auth-copied
 - `[data-testid="feishu-auth-copy"]` — interactive — F-BACKUP-2.feishu-auth-copy
 - `[data-testid="feishu-auth-open"]` — interactive — F-BACKUP-2.feishu-auth-open
 - `[data-testid="feishu-auth-qr"]` — display — F-BACKUP-2.feishu-auth-qr
@@ -5688,6 +5689,7 @@
 - `[data-testid="storage-new-text"]` — interactive — F-STORAGE-1.storage-new-text
 - `[data-testid="storage-edit-text"]` — interactive — F-STORAGE-1.storage-edit-text
 - `[data-testid="storage-view-version"]` — interactive — F-STORAGE-1.storage-view-version
+  ↳ `[data-testid="storage-versions"] > div:last-of-type [data-testid="storage-view-version"]` — alias
 - `[data-testid="storage-editor-space"]` — interactive — F-STORAGE-1.storage-editor-space
 - `[data-testid="storage-editor-path"]` — interactive — F-STORAGE-1.storage-editor-path
 - `[data-testid="storage-editor-copy"]` — interactive — F-STORAGE-1.storage-editor-copy

@@ -13713,6 +13713,8 @@ controls:
   selector: '[data-testid="storage-edit-text"]'
   kind: interactive
 - id: storage-view-version
+  aliases:
+  - '[data-testid="storage-versions"] > div:last-of-type [data-testid="storage-view-version"]'
   selector: '[data-testid="storage-view-version"]'
   kind: interactive
 - id: storage-editor-space
@@ -13984,6 +13986,9 @@ files:
 - src-tauri/src/backup/source.rs
 - src/components/settings/backup/FeishuChallenge.tsx
 controls:
+- id: feishu-auth-copied
+  selector: '[data-testid="feishu-auth-copied"]'
+  kind: display
 - id: feishu-auth-copy
   selector: '[data-testid="feishu-auth-copy"]'
   kind: interactive
