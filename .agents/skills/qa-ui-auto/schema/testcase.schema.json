@@ -186,6 +186,7 @@
         "browser_cef_windows_engine",
         "browser_windows_host",
         "browser_windows_workbench",
+        "browser_public",
         "browser_windows_network",
         "browser_cef_surface",
         "browser_v0613",
@@ -3537,6 +3538,14 @@
         "assert_windows_workbench": {
           "enum": ["first", "second", "restored", "navigation", "input", "closed", "reopened", "finished"],
           "description": "TC-BV2-WIN-005 only. Match installed, pinned CEF pixels and the active desktop workspace."
+        },
+        "assert_browser_public": {
+          "enum": [
+            "bing", "baidu", "gov", "xinhua", "cctv", "people", "ithome", "bilibili", "jd", "ctrip",
+            "amap", "weather", "rail", "boc", "pku", "museum", "runoob", "cnblogs", "gitee", "aliyun",
+            "closed", "complete"
+          ],
+          "description": "TC-BV2-PUBLIC-001 only. Record native public documents, release each profile and verify the aggregate."
         },
         "assert_windows_network": {
           "enum": [

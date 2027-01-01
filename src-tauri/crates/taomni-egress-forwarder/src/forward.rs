@@ -259,13 +259,16 @@ pub(super) async fn handle_client(
         respond_407(&mut client, &token.realm).await;
         return Ok(());
     }
+    let public = matches!(upstream.as_ref(), Peer::PublicDirect | Peer::PublicProxy(_));
 
     if parsed.method == "CONNECT" {
         let Some((host, port)) = parse_connect_target(&parsed.target) else {
             respond(&mut client, "400 Bad Request", &[]).await;
             return Ok(());
         };
-        if is_reserved_target("https", &host, port) {
+        if is_reserved_target("https", &host, port)
+            || (public && !taomni_browser_routing::public_web::endpoint(&host, port))
+        {
             respond(&mut client, "403 Forbidden", &[]).await;
             return Ok(());
         }
@@ -294,7 +297,10 @@ pub(super) async fn handle_client(
                     .await
                     .map(|stream| (stream, Vec::new()))
             }
-            Peer::Proxy(proxy) => match proxy.kind {
+            Peer::PublicDirect => super::public_connect::open(&host, port)
+                .await
+                .map(|stream| (stream, Vec::new())),
+            Peer::Proxy(proxy) | Peer::PublicProxy(proxy) => match proxy.kind {
                 UpstreamKind::Http => {
                     http_open_tunnel(proxy, &format!("{}:{port}", host_for_url(&host))).await
                 }
@@ -310,6 +316,8 @@ pub(super) async fn handle_client(
             if let Some(failed) = handshake.as_deref_mut() {
                 *failed = true;
                 drop(handshake);
+                respond(&mut client, "502 Bad Gateway", &[]).await;
+            } else if public {
                 respond(&mut client, "502 Bad Gateway", &[]).await;
             }
             // Other clients, including WebKit, expect a transport failure.
@@ -353,7 +361,9 @@ pub(super) async fn handle_client(
         respond(&mut client, "400 Bad Request", &[]).await;
         return Ok(());
     };
-    if is_reserved_target("http", &target.host, target.port) {
+    if is_reserved_target("http", &target.host, target.port)
+        || (public && !taomni_browser_routing::public_web::endpoint(&target.host, target.port))
+    {
         respond(&mut client, "403 Forbidden", &[]).await;
         return Ok(());
     }
@@ -373,7 +383,16 @@ pub(super) async fn handle_client(
             respond(&mut client, "403 Forbidden", &[]).await;
             return Ok(());
         }
-        Peer::Proxy(upstream) if upstream.kind == UpstreamKind::Http => {
+        Peer::PublicDirect => {
+            let Ok(stream) = super::public_connect::open(&target.host, target.port).await else {
+                respond(&mut client, "502 Bad Gateway", &[]).await;
+                return Ok(());
+            };
+            (stream, target.path_and_query, None)
+        }
+        Peer::Proxy(upstream) | Peer::PublicProxy(upstream)
+            if upstream.kind == UpstreamKind::Http =>
+        {
             let Ok(stream) = connect_upstream(upstream).await else {
                 return Ok(()); // native load failure; no alternate route or host-built document
             };
@@ -382,7 +401,7 @@ pub(super) async fn handle_client(
                 .then(|| basic_header(&upstream.username, &upstream.password));
             (stream, target.absolute, auth)
         }
-        Peer::Proxy(upstream) => {
+        Peer::Proxy(upstream) | Peer::PublicProxy(upstream) => {
             let Ok(stream) = socks5_open_tunnel(upstream, &target.host, target.port).await else {
                 return Ok(()); // native load failure; no alternate route or host-built document
             };

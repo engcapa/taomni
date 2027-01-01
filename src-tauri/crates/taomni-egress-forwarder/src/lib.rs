@@ -42,6 +42,7 @@ mod limits;
 #[cfg(test)]
 mod loopback_http_tests;
 mod origin;
+mod public_connect;
 mod upstream;
 
 use forward::*;
@@ -222,10 +223,12 @@ pub struct LocalProxyForwarder {
     done: Option<std::sync::mpsc::Receiver<()>>,
 }
 
-// A direct bridge is constructed only with an already admitted numeric
-// endpoint. No upstream error can be converted into a direct connection.
+// Public direct connections resolve and pin a public address in the host.
+// No upstream error can be converted into a direct connection.
 enum Peer {
     Proxy(UpstreamProxy),
+    PublicProxy(UpstreamProxy),
+    PublicDirect,
     LoopbackHttp(std::net::SocketAddrV4),
     LoopbackTls(std::net::SocketAddrV4),
 }
@@ -233,6 +236,16 @@ enum Peer {
 const LOOPBACK_DOCUMENT: &str = "document.taomni.test";
 
 impl LocalProxyForwarder {
+    /// Keep CEF behind the authenticated listener even on an explicit direct
+    /// route. Chromium must not initiate its own DNS or UDP transports.
+    pub fn for_public_web(route: &Route<'_>) -> Result<Self, ForwardError> {
+        let peer = match UpstreamProxy::from_route(route)? {
+            Some(proxy) => Peer::PublicProxy(proxy),
+            None => Peer::PublicDirect,
+        };
+        Self::listen(peer, None)
+    }
+
     /// Start a forwarder for an explicit route. Returns `Ok(None)` for direct
     /// routes (no listener is created at all).
     pub fn start(route: &Route<'_>) -> Result<Option<Self>, ForwardError> {

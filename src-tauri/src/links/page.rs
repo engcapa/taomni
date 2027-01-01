@@ -1,8 +1,7 @@
 //! Page admission belongs to Core. A normal URL handoff or generic plugin
-//! invocation never returns a page capability. The current platform gate
-//! remains closed until an actual signed runtime passes G-CEF-01.
+//! invocation never returns a page capability. Require the verified active
+//! browser installation and its network permission for a workbench page.
 use super::{
-    browser,
     ipc::live,
     reviews::{DENIED, STALE, WindowLease},
     validate_web_url,
@@ -16,9 +15,9 @@ use uuid::Uuid;
 
 const SLUG: &str = "tao-browser";
 
-// This projection is intentionally narrower than Settings. Never resolve a
-// password or publish a session, host name or vault reference to the module.
-fn application_route(config: &crate::proxy::AppProxyConfig, port: u16) -> Value {
+// Forward only a non-secret endpoint to the activated browser host. Never
+// include a password, session identifier or vault reference in page IPC.
+fn application_route(config: &crate::proxy::AppProxyConfig, fixture: Option<u16>) -> Value {
     let denied = || json!({"mode":"reconfigure"});
     if config.enabled
         && (config.mode != "manual"
@@ -30,9 +29,11 @@ fn application_route(config: &crate::proxy::AppProxyConfig, port: u16) -> Value 
     match crate::proxy::resolve_strict_with_db(config, None, None) {
         Ok(None) if !config.enabled => json!({"mode":"direct"}),
         Ok(Some(proxy))
-            if proxy.host == "127.0.0.1" && proxy.port == port && proxy.kind == "http" =>
+            if fixture.is_none_or(|port| {
+                proxy.host == "127.0.0.1" && proxy.port == port && proxy.kind == "http"
+            }) =>
         {
-            json!({"mode":"manual", "kind":"http", "host":"127.0.0.1", "port":port})
+            json!({"mode":"manual", "kind":proxy.kind, "host":proxy.host, "port":proxy.port})
         }
         _ => denied(),
     }
@@ -40,15 +41,21 @@ fn application_route(config: &crate::proxy::AppProxyConfig, port: u16) -> Value 
 
 // A preview carries no authority. Re-read the committed Settings route on
 // the blocking worker at page admission, even if a preview was just produced.
-pub(crate) fn route_snapshot(payload: &mut Value) {
+pub(crate) fn route_snapshot(payload: &mut Value, activated: bool) {
     let Some(args) = payload.as_object_mut() else {
         return;
     };
     args.remove("applicationRoute");
-    if let Some(port) = crate::plugin::verify::workbench_proxy() {
+    if activated {
+        let fixture = args
+            .get("address")
+            .or_else(|| args.get("input"))
+            .and_then(Value::as_str)
+            .filter(|address| crate::plugin::verify::workbench_site(address))
+            .and_then(|_| crate::plugin::verify::workbench_proxy());
         let route =
             crate::proxy::AppProxyConfig::load_strict(&crate::proxy::default_app_proxy_path())
-                .map(|config| application_route(&config, port))
+                .map(|config| application_route(&config, fixture))
                 .unwrap_or_else(|_| json!({"mode":"reconfigure"}));
         args.insert("applicationRoute".into(), route);
     }
@@ -117,16 +124,13 @@ fn open(
         }
     };
     if !source_allowed
-        || !(browser::available(state) || crate::plugin::verify::workbench_site(&request.address))
+        || !(taomni_browser_routing::public_web::accepts(
+            &validate_web_url(&request.address).map_err(|_| DENIED)?,
+        ) || crate::plugin::verify::workbench_site(&request.address))
     {
         return Err(DENIED);
     }
-    let activation = || {
-        state
-            .plugins
-            .link_activation(SLUG, Some(SLUG))
-            .map_err(|_| STALE)
-    };
+    let activation = || state.plugins.browser_page_activation().map_err(|_| STALE);
     let original = activation()?;
     let surface_id = Uuid::new_v4().to_string();
     let owner = json!({
@@ -139,7 +143,7 @@ fn open(
         "owner":owner, "address":request.address, "tabId":request.tab_id,
         "ephemeral":request.ephemeral,
     });
-    route_snapshot(&mut params);
+    route_snapshot(&mut params, true);
     let reply = state
         .plugins
         .invoke(SLUG, "browser/openPage", params)
@@ -191,24 +195,33 @@ mod tests {
     #[test]
     fn application_snapshot_contains_no_credentials_or_unpinned_routes() {
         let mut config = crate::proxy::AppProxyConfig::default();
-        assert_eq!(application_route(&config, 39001), json!({"mode":"direct"}));
+        assert_eq!(
+            application_route(&config, Some(39001)),
+            json!({"mode":"direct"})
+        );
         config.enabled = true;
         config.host = "127.0.0.1".into();
         config.port = 39001;
         let denied = json!({"mode":"reconfigure"});
-        assert_eq!(application_route(&config, 39002), denied);
+        assert_eq!(application_route(&config, Some(39002)), denied);
         assert_eq!(
-            application_route(&config, 39001),
+            application_route(&config, Some(39001)),
             json!({"mode":"manual", "kind":"http",
             "host":"127.0.0.1", "port":39001})
         );
+        config.host = "proxy.example.org".into();
+        assert_eq!(
+            application_route(&config, None)["host"],
+            "proxy.example.org"
+        );
         config.password_ref = "vault:fixture".into();
-        assert_eq!(application_route(&config, 39001), denied);
+        assert_eq!(application_route(&config, None), denied);
+        assert_eq!(application_route(&config, Some(39001)), denied);
         config.password_ref.clear();
         config.mode = "session".into();
-        assert_eq!(application_route(&config, 39001), denied);
+        assert_eq!(application_route(&config, Some(39001)), denied);
         let mut attempt = json!({"input":"a","applicationRoute":{"mode":"direct"}});
-        route_snapshot(&mut attempt);
+        route_snapshot(&mut attempt, false);
         assert_eq!(attempt, json!({"input":"a"}));
     }
 

@@ -247,7 +247,10 @@ pub async fn plugin_invoke(
     tauri::async_runtime::spawn_blocking(move || {
         let mut payload = payload.unwrap_or(Value::Null);
         if slug == "tao-browser" && command == "browser/resolve" {
-            crate::links::page::route_snapshot(&mut payload);
+            crate::links::page::route_snapshot(
+                &mut payload,
+                registry.browser_page_activation().is_ok(),
+            );
         }
         registry
             .invoke_with_id(&slug, &command, payload, &request_id)

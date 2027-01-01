@@ -7,16 +7,12 @@
 
 namespace tao_browser {
 
-// CEF 158 has a void pre-launch callback. Windows Chromium queues the optional
-// ProcessorMetrics service unconditionally and requests *no* sandbox for it.
-// Refuse its executable before the broker runs. An ordinary file mapped as the
+// CEF 158 has a void pre-launch callback. Refuse an executable before
+// the broker runs. An ordinary file mapped as the
 // current executable cannot be a directory. Never supply a substitute binary,
 // an empty program, a relative path or anything from a caller or environment.
-// The Job observer independently rejects ANY actual ProcessorMetrics process.
-inline bool DenyOptionalMetrics(WindowsNetworkPolicy& policy, CefRefPtr<CefCommandLine> args) {
-  if (!policy.TryRejectMetrics(args->GetSwitchValue("type").ToString(),
-                               args->GetSwitchValue("utility-sub-type").ToString(),
-                               args->GetSwitchValue("service-sandbox-type").ToString())) return false;
+// The Job observer independently rejects ANY unapproved child process.
+inline bool RefuseExecutable(CefRefPtr<CefCommandLine> args) {
   wchar_t module[MAX_PATH] = {};
   const DWORD size = GetModuleFileNameW(nullptr, module, MAX_PATH);
   if (args->IsReadOnly() || !size || size >= MAX_PATH) return false;
@@ -28,6 +24,14 @@ inline bool DenyOptionalMetrics(WindowsNetworkPolicy& policy, CefRefPtr<CefComma
   const auto rejected = image + L"\\denied.exe";
   args->SetProgram(rejected);
   return args->GetProgram().ToWString() == rejected;
+}
+
+// Chromium queues this unsandboxed service even for an empty context.
+inline bool DenyOptionalMetrics(WindowsNetworkPolicy& policy, CefRefPtr<CefCommandLine> args) {
+  return policy.TryRejectMetrics(args->GetSwitchValue("type").ToString(),
+                                 args->GetSwitchValue("utility-sub-type").ToString(),
+                                 args->GetSwitchValue("service-sandbox-type").ToString()) &&
+         RefuseExecutable(args);
 }
 
 }  // namespace tao_browser

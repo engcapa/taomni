@@ -1,5 +1,5 @@
-//! Closed Windows x64 qualification path. Only the isolated desktop can
-//! activate a complete package whose host was built for this exact inventory.
+//! Windows x64 installed host, bound to a signed package and exact inventory.
+//! Only the isolated QA profile can use the pinned loopback fixtures.
 use super::{
     AppPolicy, Attached, Job, Launch, Network, Observer, Owner, Supervisor, Windows, failed, job,
 };
@@ -11,6 +11,7 @@ use std::{
     sync::{Arc, Mutex},
     time::{Duration, Instant},
 };
+use taomni_browser_routing::public_web;
 use url::Url;
 use uuid::Uuid;
 use windows_sys::Win32::System::Pipes::PeekNamedPipe;
@@ -25,6 +26,7 @@ use runtime::Inventory;
 pub(super) use runtime::Runtime;
 
 struct Installed {
+    fixtures: bool,
     generation: Uuid,
     install: PathBuf,
     index: Inventory,
@@ -32,7 +34,8 @@ struct Installed {
 impl Installed {
     fn locate(generation: Uuid, root: &Path, pin: &str) -> io::Result<Self> {
         let profile = root.canonicalize()?;
-        if generation.is_nil() || !profile.ends_with("com.taomni.app.qa") {
+        let fixtures = profile.ends_with("com.taomni.app.qa");
+        if generation.is_nil() || !(fixtures || profile.ends_with("com.taomni.app")) {
             return Err(failed());
         }
         let install = profile
@@ -44,6 +47,7 @@ impl Installed {
         }
         let index = Inventory::load(&install, pin)?;
         Ok(Self {
+            fixtures,
             generation,
             install,
             index,
@@ -55,9 +59,11 @@ pub fn serve_installed() -> io::Result<()> {
     let pin = option_env!("TAOMNI_CEF_RUNTIME_SHA256").ok_or_else(failed)?;
     crate::serve_factory(true, move |generation, root| {
         let native = Installed::locate(generation, root, pin)?;
-        TLS_PORTS
-            .set([native.index.tls, native.index.reject])
-            .map_err(|_| failed())?;
+        if native.fixtures {
+            TLS_PORTS
+                .set([native.index.tls, native.index.reject])
+                .map_err(|_| failed())?;
+        }
         Ok(Some(Arc::new(Windows(Arc::new(native)))))
     })
 }
@@ -123,7 +129,7 @@ fn pinned_tls(url: &Url, ports: [u16; 2]) -> bool {
         && !taomni_egress_forwarder::is_reserved_address(url)
 }
 
-fn allowed(index: &Inventory, destination: &Url) -> bool {
+fn fixture(index: &Inventory, destination: &Url) -> bool {
     destination.as_str().len() <= 8192
         && (destination
             .as_str()
@@ -325,7 +331,7 @@ struct Active {
     watch: Mutex<Watch>,
     first: Owner,
     last: u32,
-    origin: url::Origin,
+    fixture_origin: Option<url::Origin>,
 }
 impl Observer for Active {
     fn admitted(&self, pid: u32) -> bool {
@@ -352,7 +358,10 @@ impl Observer for Active {
             || owner.host != self.first.host
             || owner.generation != self.first.generation
             || owner.route_revision != self.first.route_revision
-            || url.origin() != self.origin
+            || !match &self.fixture_origin {
+                Some(origin) => url.origin() == *origin,
+                None => public_web::accepts(url),
+            }
             || crate::profile::page_web(url.as_str()).is_err()
         {
             return Err(failed());
@@ -421,14 +430,19 @@ impl Supervisor for Installed {
         AppPolicy::Unavailable
     }
     fn permits(&self, network: &Network) -> bool {
-        match network {
-            Network::Direct => true,
-            Network::Manual { host, port, .. } => host == "127.0.0.1" && *port == self.index.proxy,
-            _ => false,
-        }
+        matches!(network, Network::Direct | Network::Manual { .. })
     }
     fn egress(&self, route: &super::Route<'_>, destination: &Url) -> io::Result<super::Egress> {
-        if !allowed(&self.index, destination) {
+        if public_web::accepts(destination) {
+            return taomni_egress_forwarder::LocalProxyForwarder::for_public_web(route)
+                .map(super::Egress::Relay)
+                .map_err(|_| failed());
+        }
+        if !self.fixtures
+            || !fixture(&self.index, destination)
+            || matches!(route, super::Route::Proxy {host, port, kind, ..}
+                if *host != "127.0.0.1" || *port != self.index.proxy || *kind != "http")
+        {
             return Err(failed());
         }
         match route {
@@ -463,10 +477,17 @@ impl Supervisor for Installed {
         }
     }
     fn launch(&self, job: &mut Job, req: Launch<'_>) -> io::Result<Attached> {
-        if !self.current(req.owner.generation) || !allowed(&self.index, req.initial) {
+        let public = public_web::accepts(req.initial);
+        if !self.current(req.owner.generation)
+            || !(public || (self.fixtures && fixture(&self.index, req.initial)))
+        {
             return Err(failed());
         }
-        let origin_port = req.initial.port().ok_or_else(failed)?;
+        let scope = if public {
+            u32::MAX
+        } else {
+            u32::from(req.initial.port().ok_or_else(failed)?)
+        };
         // Zero means unrestricted direct networking to the CEF bootstrap.
         // Never encode that mode for a verified installed session.
         let relay_port = req
@@ -503,7 +524,7 @@ impl Supervisor for Installed {
             15807u32,
             req.owner.route_revision.try_into().map_err(|_| failed())?,
             relay_port.into(),
-            origin_port.into(),
+            scope,
         ] {
             packet.extend_from_slice(&item.to_le_bytes());
         }
@@ -533,7 +554,7 @@ impl Supervisor for Installed {
             watch: Mutex::new(watch),
             first: req.owner.clone(),
             last: 1,
-            origin: req.initial.origin(),
+            fixture_origin: (!public).then(|| req.initial.origin()),
         });
         Ok(Attached { channels, observer })
     }
