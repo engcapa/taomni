@@ -8,6 +8,14 @@ use super::store::OrchestrationStore;
 use rusqlite::params;
 use serde_json::{Value, json};
 
+/// Join the recorded exit (f) to the fenced dispatch (d). The v15 import
+/// requires a post-fence observation. Apply the same ordering to live
+/// evidence before charging or allowing the next budget period.
+pub(super) const FENCED_EXIT: &str = "f.dispatch_id=d.id AND d.state='fenced' AND d.slot_held=0
+    AND typeof(d.created_at)='integer' AND typeof(d.fenced_at)='integer'
+    AND typeof(f.confirmed_at_ms)='integer' AND d.created_at<=d.fenced_at
+    AND d.fenced_at<=f.confirmed_at_ms";
+
 pub(super) fn is_resume_handoff(old: &ClaimedDispatch, new: &ClaimedDispatch) -> bool {
     new.resumed
         && old.dispatch_id == new.dispatch_id
@@ -101,7 +109,10 @@ impl OrchestrationStore {
     pub(super) fn has_fenced_exit_proof(&self, dispatch: &str) -> Result<bool, OrchestrationError> {
         self.conn
             .query_row(
-                "SELECT EXISTS(SELECT 1 FROM fenced_dispatch_exits WHERE dispatch_id=?1)",
+                &format!(
+                    "SELECT EXISTS(SELECT 1 FROM dispatches d
+                   JOIN fenced_dispatch_exits f ON {FENCED_EXIT} WHERE d.id=?1)"
+                ),
                 [dispatch],
                 |r| r.get(0),
             )
@@ -176,7 +187,9 @@ impl OrchestrationStore {
             .conn
             .execute(
                 "INSERT OR IGNORE INTO fenced_dispatch_exits(dispatch_id,confirmed_at_ms,pid)
-            SELECT id,?2,?3 FROM dispatches WHERE id=?1 AND state='fenced'",
+            SELECT id,?2,?3 FROM dispatches WHERE id=?1 AND state='fenced'
+              AND typeof(created_at)='integer' AND typeof(fenced_at)='integer'
+              AND created_at<=fenced_at AND fenced_at<=?2",
                 params![dispatch, now, proof.pid],
             )
             .map_err(|e| store_err("record verified fenced exit", e))?;

@@ -604,8 +604,16 @@ fn r3_11_cross_source_usage_handles_same_session_accounts_out_of_order_and_multi
         actor_io::ProcessExitProof, adapters::LivenessState,
         budget_reconcile::VerifiedFencedTurnCost,
     };
+    let fenced_at: i64 = reopened
+        .conn
+        .query_row(
+            "SELECT fenced_at FROM dispatches WHERE id=?1 AND state='fenced'",
+            [&dispatch_id],
+            |r| r.get(0),
+        )
+        .unwrap();
     reopened
-        .settle_dispatch_budgets(&dispatch_id, "settled", 2_000)
+        .settle_dispatch_budgets(&dispatch_id, "settled", fenced_at)
         .unwrap();
     let pending = reopened.query_budget_status("account:acct-a").unwrap();
     assert_eq!(pending.settled_nano, "0");
@@ -620,7 +628,7 @@ fn r3_11_cross_source_usage_handles_same_session_accounts_out_of_order_and_multi
                 exit_code: Some(0),
                 liveness: LivenessState::ExitedReclaimed,
             },
-            2_001,
+            fenced_at + 1,
         )
         .unwrap();
     assert_eq!(
@@ -646,7 +654,7 @@ fn r3_11_cross_source_usage_handles_same_session_accounts_out_of_order_and_multi
                     revision: 1,
                     amount_nano: amount,
                 },
-                2_002,
+                fenced_at + 2,
             )
             .unwrap();
         if turn == "turn-2" {

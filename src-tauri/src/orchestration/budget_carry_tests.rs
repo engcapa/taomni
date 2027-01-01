@@ -285,3 +285,81 @@ fn r92_reopen_fences_a_previous_period_turn_without_changing_its_closing_split()
             .is_err()
     );
 }
+
+#[test]
+fn r2576_out_of_order_exit_cannot_release_the_slot_or_enable_reconciliation() {
+    use crate::orchestration::{actor_io::ProcessExitProof, adapters::LivenessState};
+    let mut s = OrchestrationStore::open_in_memory("receipt-time").unwrap();
+    seed(&mut s, 200);
+    s.conn
+        .execute("UPDATE dispatches SET state='fenced',fenced_at=200", [])
+        .unwrap();
+    let proof = ProcessExitProof {
+        pid: Some(42),
+        exit_code: Some(0),
+        confirmed_exited: true,
+        liveness: LivenessState::ExitedReclaimed,
+    };
+    let count = |s: &OrchestrationStore| {
+        s.conn.query_row(
+        "SELECT count(*) FROM events WHERE entity_id='d' AND event_type='dispatch.fenced_exit_confirmed'",
+        [],|row|row.get::<_,i64>(0)).unwrap()
+    };
+    s.record_fenced_exit("d", &proof, 199).unwrap();
+    assert_eq!(count(&s), 0);
+    assert_eq!(s.active_slot_count().unwrap(), 1);
+    assert!(!s.has_fenced_exit_proof("d").unwrap());
+    s.record_fenced_exit("d", &proof, 200).unwrap();
+    s.record_fenced_exit("d", &proof, 201).unwrap();
+    assert_eq!(count(&s), 1);
+    assert_eq!(s.active_slot_count().unwrap(), 0);
+    assert!(s.has_fenced_exit_proof("d").unwrap());
+}
+
+#[test]
+fn r2577_inconsistent_legacy_receipt_cannot_release_a_reconciled_rollover() {
+    for (fence, exit, slot, valid) in [
+        (Some(200), 199, 0, false),
+        (Some(200), 200, 0, true),
+        (Some(200), 201, 0, true),
+        (Some(200), 201, 1, false),
+        (None, 201, 0, false),
+        (Some(0), 201, 0, false),
+    ] {
+        let mut s = OrchestrationStore::open_in_memory("receipt-carry").unwrap();
+        let owner = AuthenticatedPrincipal::desktop_human("main", 100);
+        seed(&mut s, 200);
+        s.conn
+            .execute(
+                "UPDATE dispatches SET state='fenced',fenced_at=?1,slot_held=?2",
+                params![fence, slot],
+            )
+            .unwrap();
+        s.settle_budget_turn(SCOPE, "d", "turn-1", 85, "unknown", 201)
+            .unwrap();
+        let prior = plan(&s).unwrap().review;
+        s.conn
+            .execute(
+                "INSERT INTO fenced_dispatch_exits(dispatch_id,confirmed_at_ms) VALUES ('d',?1)",
+                [exit],
+            )
+            .unwrap();
+        assert_eq!(s.has_fenced_exit_proof("d").unwrap(), valid);
+        let fresh = plan(&s).unwrap().review;
+        assert_eq!(fresh != prior, valid);
+        s.renew_cycle(&owner, SCOPE, 200, 400, 100, 202, Some(&fresh))
+            .unwrap();
+        assert!(s.query_budget_status(SCOPE).unwrap().blocked);
+        s.settle_budget_turn(SCOPE, "d", "turn-1", 12, "settled", 203)
+            .unwrap();
+        let result = s.query_budget_status(SCOPE).unwrap();
+        assert_eq!(result.late_settled_carry_nano, "12");
+        assert_eq!(result.previous_period_unresolved, !valid);
+        assert_eq!(result.blocked, !valid);
+        assert_eq!(
+            s.reserve_budget_turn(SCOPE, "next", "turn-1", Some(2), false, 204)
+                .is_ok(),
+            valid
+        );
+    }
+}

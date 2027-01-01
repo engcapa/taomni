@@ -69,14 +69,15 @@ fn matching(s: &OrchestrationStore, run: &str, identity: &Identity) -> Result<Ve
 }
 
 fn isolated(s: &OrchestrationStore, scope: &str, run: &str, rows: u32) -> Result<()> {
+    use crate::orchestration::budget_actor_recovery::FENCED_EXIT;
     let ok:bool=s.conn.query_row(
-        "SELECT (SELECT COUNT(*) FROM budget_reservations WHERE scope_key=?1)=?2
+        &format!("SELECT (SELECT COUNT(*) FROM budget_reservations WHERE scope_key=?1)=?2
             AND NOT EXISTS(SELECT 1 FROM budget_cycle_rollovers WHERE scope_key=?1)
             AND NOT EXISTS(SELECT 1 FROM budget_blocks WHERE scope_key=?1)
             AND NOT EXISTS(SELECT 1 FROM tasks t JOIN dispatches d ON d.task_id=t.id
                     WHERE t.run_id=?3 AND (d.slot_held!=0 OR (d.state!='settled' AND NOT (
-                        d.state='fenced' AND EXISTS(SELECT 1 FROM fenced_dispatch_exits f WHERE f.dispatch_id=d.id)))))
-            AND NOT EXISTS(SELECT 1 FROM resume_queue q WHERE q.run_id=?3)",
+                        d.state='fenced' AND EXISTS(SELECT 1 FROM fenced_dispatch_exits f WHERE {FENCED_EXIT})))))
+            AND NOT EXISTS(SELECT 1 FROM resume_queue q WHERE q.run_id=?3)"),
         params![scope,rows,run],|r|r.get(0)
     ).map_err(|_|changed())?;
     if !ok {

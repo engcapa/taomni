@@ -199,13 +199,12 @@ impl OrchestrationSupervisor {
             }
         }
 
-        let now = now_ms();
         if !proof.confirmed_exited {
             // The process may still own the worktree and outstanding external
             // effects. Use the canonical abandonment transaction (mailboxes,
             // approvals, wake queue, reservation and quarantine), not settled.
             self.service
-                .commit(|s| s.fence_stopped_actor(dispatch_id, epoch, &proof, now))?;
+                .commit(|s| s.fence_stopped_actor(dispatch_id, epoch, &proof, now_ms()))?;
             return Ok(Some(proof));
         }
         let (disp_outcome, task_state, failure_reason, event_name, budget_outcome) =
@@ -240,6 +239,9 @@ impl OrchestrationSupervisor {
                 ),
             };
         let settled = self.service.commit(|s| {
+            // Another writer can fence the actor while we wait for the store.
+            // Timestamp this confirmation under the same lock as the state check.
+            let now = now_ms();
             match s.stopped_actor_state(dispatch_id, epoch)?.as_str() {
                 "fenced" => {
                     s.record_fenced_exit(dispatch_id, &proof, now)?;

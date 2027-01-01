@@ -15,26 +15,27 @@ pub(in crate::orchestration) fn other_payer(
     run: &str,
     dispatch: &str,
 ) -> Result<bool> {
+    use crate::orchestration::budget_actor_recovery::FENCED_EXIT;
     let Some((raw, at)) = s.conn.query_row(
-        "SELECT b.identity_json,b.verified_at_ms
+        &format!("SELECT b.identity_json,b.verified_at_ms
          FROM dispatches d JOIN tasks t ON d.task_id=t.id
          JOIN billing_identities b ON b.dispatch_id=d.id
          JOIN dispatch_billing_pins p ON p.dispatch_id=d.id AND p.epoch=d.epoch
-         JOIN fenced_dispatch_exits x ON x.dispatch_id=d.id
+         JOIN fenced_dispatch_exits f ON {FENCED_EXIT}
          WHERE d.id=?1 AND t.run_id=?2 AND t.parent_task_id IS NULL
            AND d.agent_id=t.agent_id AND d.slot_held=0 AND d.state='fenced'
            AND d.submission='accepted' AND d.environment_id='local'
            AND p.profile_generation=?3 AND b.profile_generation=?3
            AND b.identity_json=p.identity_json AND length(CAST(b.identity_json AS BLOB))<=4096
            AND p.verified_at_ms BETWEEN 1 AND b.verified_at_ms
-           AND b.verified_at_ms BETWEEN d.created_at AND x.confirmed_at_ms
+           AND b.verified_at_ms BETWEEN d.created_at AND f.confirmed_at_ms
            AND (json_type(t.spec_json,'$.accountScope') IS NULL
                 OR json_extract(t.spec_json,'$.accountScope')=json_extract(b.identity_json,'$.account'))
            AND EXISTS(SELECT 1 FROM sessions se WHERE se.dispatch_id=d.id
                AND se.provider=json_extract(b.identity_json,'$.provider')
                AND se.native_session_ref=b.native_session_ref)
            AND NOT EXISTS(SELECT 1 FROM effects e WHERE e.dispatch_id=d.id
-               AND e.state IN ('prepared','dispatched','unknown'))",
+               AND e.state IN ('prepared','dispatched','unknown'))"),
         params![dispatch, run, s.generation()],
         |row| Ok((row.get::<_,String>(0)?,row.get::<_,i64>(1)?)),
     ).optional().map_err(|_|reset_required())? else {return Ok(false)};

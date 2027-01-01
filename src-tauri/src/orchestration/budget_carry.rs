@@ -2,6 +2,7 @@
 //! never moved or rewritten. A zero accounted baseline for a newly carried
 //! turn charges its entire eventual settlement to the successor period.
 use super::{
+    budget_actor_recovery::FENCED_EXIT,
     budget_store::{BudgetScopeStatus, add, invalid_ledger, parse_nano},
     contract::OrchestrationError,
     scheduler::store_err,
@@ -72,15 +73,15 @@ impl OrchestrationStore {
         let scope = &budget.scope_key;
         let mut q = self
             .conn
-            .prepare(
+            .prepare(&format!(
                 "SELECT b.dispatch_id,b.turn_id,b.state,b.reserved_nano,b.updated_at_ms,
-                d.epoch,d.state,d.submission,d.slot_held,e.dispatch_id IS NOT NULL,d.settled_at
+                d.epoch,d.state,d.submission,d.slot_held,f.dispatch_id IS NOT NULL,d.settled_at
              FROM budget_reservations b JOIN dispatches d ON d.id=b.dispatch_id
-             LEFT JOIN fenced_dispatch_exits e ON e.dispatch_id=d.id
+             LEFT JOIN fenced_dispatch_exits f ON {FENCED_EXIT}
              WHERE b.scope_key=?1 AND b.state IN ('reserved','unknown')
                AND b.reset_at_ms=?2 AND b.settled_nano IS NULL
-             ORDER BY b.dispatch_id,b.turn_id LIMIT ?3",
-            )
+             ORDER BY b.dispatch_id,b.turn_id LIMIT ?3"
+            ))
             .map_err(|e| store_err("prepare unresolved turns", e))?;
         let rows = q
             .query_map(params![scope, reset, MAX_HOLDS as i64 + 1], |r| {
@@ -153,13 +154,15 @@ impl OrchestrationStore {
         }
         self.conn
             .query_row(
-                "SELECT EXISTS(SELECT 1 FROM budget_cycle_holds h
+                &format!(
+                    "SELECT EXISTS(SELECT 1 FROM budget_cycle_holds h
              LEFT JOIN dispatches d ON d.id=h.dispatch_id
-             LEFT JOIN fenced_dispatch_exits e ON e.dispatch_id=d.id
+             LEFT JOIN fenced_dispatch_exits f ON {FENCED_EXIT}
              WHERE h.scope_key=?1 AND h.next_reset_at_ms=?2
                AND (d.id IS NULL OR d.epoch!=h.dispatch_epoch OR d.slot_held!=0 OR NOT (
                   (d.state='settled' AND d.settled_at IS NOT NULL)
-                  OR (d.state='fenced' AND e.dispatch_id IS NOT NULL))))",
+                  OR (d.state='fenced' AND f.dispatch_id IS NOT NULL))))"
+                ),
                 params![scope, next],
                 |r| r.get(0),
             )

@@ -103,4 +103,12 @@ verification:
   - check: Original reservation identity and admission after a real restart
     method: external
     reason: Preserve immutable v22 hold rows across a restart. Attempt dispatch and resume before exit and settlement in both orders. Check a single per-period warning and the full eventual amount against a signed bill. Verify rejection after actor rotation or Vault locking.
+  - check: An exit observation before the fence cannot release a held period
+    method: external
+    reason: >-
+      Compare the original dispatch creation, fence and process exit receipt after restart.
+      Verify that a legacy receipt older than the fence, an absent fence time or a held
+      slot cannot open the next period even after a signed cost settles. Check the opposite
+      order on an independent dispatch with a valid exit. Confirm one slot release and one
+      charge only. Preserve the original ledger and retain redacted outcomes only.
 ui_standard: [UI-BTN-01, UI-BTN-03, UI-CHK-01, UI-CHK-02, UI-INP-01, UI-KEY-01, UI-PAT-06, UI-I18N-01]
