@@ -191,6 +191,7 @@ impl OrchestrationService {
                 snapshot.capabilities.push("plugin.ownerWordReview".into());
                 snapshot.capabilities.push("plugin.ownerPptReview".into());
                 snapshot.capabilities.push("plugin.ownerVisioReview".into());
+                snapshot.capabilities.push("plugin.ownerPdfReview".into());
             }
             #[cfg(all(target_os = "linux", target_arch = "x86_64"))]
             snapshot.capabilities.push("provider.clineAcpProbe".into());

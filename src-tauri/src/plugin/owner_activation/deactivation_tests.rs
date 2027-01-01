@@ -89,7 +89,8 @@ fn r1476_image_deactivation_rechecks_enabled_cache_signed_archive_pointer_tree_a
         target: Target::Pdf,
         ..original(&cache)
     };
-    assert!(!pdf.authorizes_disable(&pdf));
+    assert!(!pdf.authorizes_disable(&proof));
+    assert!(pdf.authorizes_disable(&pdf));
     let same = original(&cache);
     drop(cache);
     assert!(!proof.authorizes_disable(&same));
@@ -220,14 +221,14 @@ fn r1476_failed_state_publication_leaves_the_enabled_record_and_data_flags_uncha
     assert_eq!(registry.get(slug).unwrap(), updated);
 }
 
-const EDITORS: [Target; 3] = [Target::Word, Target::Ppt, Target::Visio];
+const EDITORS: [Target; 4] = [Target::Word, Target::Ppt, Target::Visio, Target::Pdf];
 
 #[test]
 fn r2346_only_an_explicit_editor_preference_changes_and_its_installed_identity_must_match() {
     let enabled = json!({"taoffice-image":true, "taoffice-word":true, "taoffice-ppt":true,
                          "taoffice-visio":true, "taoffice-pdf":true, "other":false});
     let source = serde_json::to_vec(&enabled).unwrap();
-    assert!(evidence::disabled(&source, Target::Pdf).is_err());
+    assert!(!Target::Pdf.editor_disable());
     for target in EDITORS {
         let disabled = evidence::disabled(&source, target).unwrap();
         let mut expected = enabled.clone();
@@ -270,7 +271,7 @@ fn r2346_each_editor_requires_its_own_unused_exclusive_data_lease_through_public
     }
     let h = fixture();
     let root = taomni_profile_locks::ProfileRoot::prepare(h.root.path()).unwrap();
-    assert!(IdleRenderer::claim(&h.registry, Target::Pdf).is_err());
+    assert!(!Target::Image.editor_disable());
     for target in EDITORS {
         let slug = PluginSlug::parse(target.slug()).unwrap();
         let lease = PluginDataLease::try_acquire(&root, &slug).unwrap();
@@ -299,6 +300,11 @@ fn r2346_each_editor_requires_its_own_unused_exclusive_data_lease_through_public
 #[test]
 fn r2346_loading_reading_editing_or_starting_a_transfer_marks_only_that_editor_in_all_windows() {
     for (target, raw, ext) in [
+        (
+            Target::Pdf,
+            include_str!("../../../plugins/taoffice-pdf/module.json"),
+            "pdf",
+        ),
         (
             Target::Word,
             include_str!("../../../plugins/taoffice-word/module.json"),

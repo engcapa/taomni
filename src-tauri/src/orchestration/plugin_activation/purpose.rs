@@ -8,6 +8,7 @@ pub(super) enum Intent {
     Enable,
     DisableImage,
     DisableEditor,
+    DisablePdf,
 }
 
 impl Action {
@@ -22,6 +23,9 @@ impl Action {
             Self::ReviewDisableEditor {}
             | Self::CancelDisableEditor {}
             | Self::DisableEditor { .. } => Intent::DisableEditor,
+            Self::ReviewDisablePdf {} | Self::CancelDisablePdf {} | Self::DisablePdf { .. } => {
+                Intent::DisablePdf
+            }
         }
     }
 }
@@ -35,12 +39,13 @@ impl Intent {
             Self::Enable => true,
             Self::DisableImage => target == Target::Image,
             Self::DisableEditor => target.editor_disable(),
+            Self::DisablePdf => target == Target::Pdf,
         }
     }
     pub(super) fn policy(self) -> &'static str {
         match self {
             Self::Enable => "enable",
-            Self::DisableImage | Self::DisableEditor => "disable",
+            Self::DisableImage | Self::DisableEditor | Self::DisablePdf => "disable",
         }
     }
     pub(super) fn review(self) -> &'static str {
@@ -48,6 +53,7 @@ impl Intent {
             Self::Enable => "review",
             Self::DisableImage => "reviewDisable",
             Self::DisableEditor => "reviewDisableEditor",
+            Self::DisablePdf => "reviewDisablePdf",
         }
     }
     pub(super) fn cancelled(self) -> &'static str {
@@ -55,6 +61,7 @@ impl Intent {
             Self::Enable => "cancelled",
             Self::DisableImage => "cancelledDisable",
             Self::DisableEditor => "cancelledDisableEditor",
+            Self::DisablePdf => "cancelledDisablePdf",
         }
     }
     pub(super) fn observed_status(self) -> &'static str {
@@ -62,12 +69,15 @@ impl Intent {
             Self::Enable => "activated",
             Self::DisableImage => "deactivated",
             Self::DisableEditor => "deactivatedEditor",
+            Self::DisablePdf => "deactivatedPdf",
         }
     }
     pub(super) fn observed(self, original: &Proof, fresh: &Proof) -> bool {
         match self {
             Self::Enable => original.observed_enabled(fresh),
-            Self::DisableImage | Self::DisableEditor => original.observed_disabled(fresh),
+            Self::DisableImage | Self::DisableEditor | Self::DisablePdf => {
+                original.observed_disabled(fresh)
+            }
         }
     }
 }

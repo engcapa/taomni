@@ -13,7 +13,13 @@ pub(crate) enum Eligibility {
 
 // Slots live only for this process. The same table defines admission and
 // sticky use, so a new Target cannot silently bypass its access marker.
-const RENDERERS: [Target; 4] = [Target::Image, Target::Word, Target::Ppt, Target::Visio];
+const RENDERERS: [Target; 5] = [
+    Target::Image,
+    Target::Word,
+    Target::Ppt,
+    Target::Visio,
+    Target::Pdf,
+];
 
 impl Target {
     pub(super) fn supports_disable(self) -> bool {
@@ -21,7 +27,7 @@ impl Target {
     }
 
     pub(crate) fn editor_disable(self) -> bool {
-        self != Self::Image && self.supports_disable()
+        matches!(self, Self::Word | Self::Ppt | Self::Visio)
     }
 }
 

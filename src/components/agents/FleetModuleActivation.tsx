@@ -3,6 +3,7 @@ import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from
 import { getLocale, useT } from "../../lib/i18n";
 import {
   cancelEditorDisable, disableEditor, editorReviewCapabilities, reviewEditorDisable,
+  cancelPdfDisable, disablePdf, pdfReviewCapability, reviewPdfDisable,
   cancelImageDisable, disableImage, imageReviewCapability, reviewImageDisable, type DisableReview,
   cancelModuleReview, enableModule, inspectModule, moduleActivationCapability, modulesForActivation,
   nextActivation, reviewModule, sameModule, targetAllowed, visioActivationCapability,
@@ -59,12 +60,14 @@ const editorCapabilities = {
 // Use a stable value for the subscription, including each optional capability in the review identity.
 const enabledEditors = (s: ReturnType<typeof fleet.getState>) => Object.entries(editorCapabilities)
   .filter(([, capability]) => s.capabilities.includes(capability)).map(([slug]) => slug).join(" ");
-const reviewedEditors = (s: ReturnType<typeof fleet.getState>) => Object.entries(editorReviewCapabilities)
+const reviewCapabilities = { ...editorReviewCapabilities, "taoffice-pdf": pdfReviewCapability };
+const reviewedEditors = (s: ReturnType<typeof fleet.getState>) => Object.entries(reviewCapabilities)
   .filter(([, capability]) => s.capabilities.includes(capability)).map(([slug]) => slug).join(" ");
 const offered = (slug: string, editors: string) => slug === "taoffice-image" || slug === "taoffice-pdf"
   || editors.split(" ").includes(slug);
 function withdrawReview(work: Pending) {
   if (!work.disabling) return cancelModuleReview(work.binding);
+  if (work.binding.module === "taoffice-pdf") return cancelPdfDisable(work.binding);
   return work.binding.module === "taoffice-image" ? cancelImageDisable(work.binding) : cancelEditorDisable(work.binding);
 }
 
@@ -200,7 +203,7 @@ function ModulePanel({ generation, subscriptionId, epoch, imageReview, editors, 
     };
   }, [open, reset]);
 
-  const canReviewEditor = !!module && editors.split(" ").includes(module) && editorReviews.split(" ").includes(module);
+  const canReviewEditor = !!module && offered(module, editors) && editorReviews.split(" ").includes(module);
   const canDisable = (imageReview && module === "taoffice-image") || canReviewEditor;
   const hasReview = imageReview || !!editorReviews;
   const busy = status === "submitting" || status === "checking" || status === "reviewing" || status === "cancelling";
@@ -246,10 +249,13 @@ function ModulePanel({ generation, subscriptionId, epoch, imageReview, editors, 
     setConfirmed(false);
     expire(work, 30_000, "unavailable");
     try {
-      const result = await (disable ? (canReviewEditor ? reviewEditorDisable(binding) : reviewImageDisable(binding))
+      const requestDisable = module === "taoffice-pdf" ? reviewPdfDisable
+        : canReviewEditor ? reviewEditorDisable : reviewImageDisable;
+      const result = await (disable ? requestDisable(binding)
         : preview ? reviewModule(binding) : inspectModule(binding));
       if (!usable(work)) return;
-      if (result.status === "review" || result.status === "reviewDisable" || result.status === "reviewDisableEditor") {
+      if (result.status === "review" || result.status === "reviewDisable" ||
+          result.status === "reviewDisableEditor" || result.status === "reviewDisablePdf") {
         if (!evidence || !sameModule(result.package, evidence)) { reset("changed"); return; }
         work.step = "waiting";
         setStatus("waiting");
@@ -302,12 +308,12 @@ function ModulePanel({ generation, subscriptionId, epoch, imageReview, editors, 
     const failed = work.disabling ? "disableUnconfirmed" : "unconfirmed";
     expire(work, 30_000, failed);
     try {
+      const commitDisable = review.status === "reviewDisablePdf" ? disablePdf
+        : review.status === "reviewDisableEditor" ? disableEditor : disableImage;
       const result = review.status === "review"
         ? await enableModule(work.binding, review, confirmed)
-        : review.status === "reviewDisableEditor"
-          ? await disableEditor(work.binding, review, exclusive, confirmed)
-          : await disableImage(work.binding, review, exclusive, confirmed);
-      if (usable(work)) reset(result.status === "deactivatedEditor" ? "deactivated" : result.status, result.package);
+        : await commitDisable(work.binding, review, exclusive, confirmed);
+      if (usable(work)) reset(result.status === "activated" ? "activated" : "deactivated", result.package);
     } catch {
       if (usable(work)) reset(failed);
     }
@@ -402,7 +408,8 @@ function ModulePanel({ generation, subscriptionId, epoch, imageReview, editors, 
             <p id={consent} data-testid="fleet-module-permission">{t("orchestration.moduleActivationPermission")}</p>
             <p data-testid="fleet-module-detail">
               {t(disabling || status === "deactivated"
-                ? canReviewEditor ? "orchestration.moduleEditorDisableEffect" : "orchestration.moduleDisableEffect"
+                ? module === "taoffice-pdf" ? "orchestration.modulePdfDisableEffect"
+                  : canReviewEditor ? "orchestration.moduleEditorDisableEffect" : "orchestration.moduleDisableEffect"
                 : module === "taoffice-visio" ? "orchestration.moduleActivationVisio"
                 : module === "taoffice-word" ? "orchestration.moduleActivationWord"
                 : module === "taoffice-ppt" ? "orchestration.moduleActivationPpt"

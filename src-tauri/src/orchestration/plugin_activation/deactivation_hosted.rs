@@ -154,3 +154,76 @@ fn orchestration_native_owner_disable_requires_unused_signed_image_and_preserves
         "owner_module_disable signed=1 disabled=1 normal_denied=1 busy_denied=1 used_denied=1 cancelled=1 aba_denied=1 stale_denied=1 tamper_denied=1 lock_denied=1 replay_denied=1 reopened=1 retained=1"
     );
 }
+
+/// The signed PDF activation job supplies its own verified artifact. Use
+/// a new profile each time so the editor has no open document sessions.
+pub(super) fn verify_unused_pdf() {
+    assert_eq!(
+        std::env::var("TAOMNI_OWNER_MODULE_QA").as_deref(),
+        Ok("isolated-signed-registry")
+    );
+    let target = Target::Pdf;
+    let package = super::hosted::artifact(target);
+    for mode in [StartupMode::Desktop, StartupMode::ExclusiveModuleReview] {
+        let h = VaultHarness::open_mode(tempfile::tempdir().unwrap(), mode);
+        h.initialize();
+        let registry = Arc::new(h.registry.clone());
+        let profile = h.root.path().join("agent");
+        crate::orchestration::store::snapshot::Directory::create(&profile).unwrap();
+        let service =
+            Arc::new(OrchestrationService::open_persistent(&profile, "pdf-disable").unwrap());
+        service.attach_live_plugin_registry(registry.clone());
+        registry.install_verified(&package).unwrap();
+        registry.set_enabled(target.slug(), true).unwrap();
+        let fresh = || {
+            let mut c = super::tests::client(service.clone(), registry.clone(), target);
+            c.owner.intent = Intent::DisablePdf;
+            c
+        };
+        let check = |c: &Client| c.run(Action::ReviewDisablePdf {}).unwrap();
+        let submit = |c: &Client, v: &Value| {
+            let mut command = super::deactivation_tests::command(v);
+            command["type"] = json!("disablePdf");
+            c.run(serde_json::from_value(command).unwrap())
+        };
+        let c = fresh();
+        let ticket = check(&c);
+        if mode == StartupMode::Desktop {
+            assert_eq!(ticket["result"]["status"], "exclusiveRequired");
+            assert_eq!(
+                registry.get(target.slug()).unwrap().state,
+                LifecycleState::Enabled
+            );
+            continue;
+        }
+        assert_eq!(ticket["result"]["status"], "reviewDisablePdf");
+        let revoked = c.run(Action::CancelDisablePdf {}).unwrap();
+        assert_eq!(revoked["result"]["status"], "cancelledDisablePdf");
+        assert!(submit(&c, &ticket).is_err());
+        let data = registry.root().join(target.slug()).join("data");
+        fs::create_dir_all(&data).unwrap();
+        let marker = data.join("disposable-sentinel.txt");
+        fs::write(&marker, b"preserve").unwrap();
+        let c = fresh();
+        let ticket = check(&c);
+        let root = ProfileRoot::prepare(h.root.path()).unwrap();
+        let lease = PluginDataLease::try_acquire(&root, &PluginSlug::parse(target.slug()).unwrap())
+            .unwrap();
+        assert!(submit(&c, &ticket).is_err());
+        drop(lease);
+        assert!(submit(&c, &ticket).is_err());
+        let c = fresh();
+        let ticket = check(&c);
+        let result = submit(&c, &ticket).unwrap();
+        assert_eq!(result["result"]["status"], "deactivatedPdf");
+        assert_eq!(result["result"]["package"], ticket["result"]["package"]);
+        assert!(submit(&c, &ticket).is_err());
+        let reopened = PluginRegistry::new(registry.root());
+        reopened.scan().unwrap();
+        assert_eq!(
+            reopened.get(target.slug()).unwrap().state,
+            LifecycleState::Disabled
+        );
+        assert_eq!(fs::read(&marker).unwrap(), b"preserve");
+    }
+}

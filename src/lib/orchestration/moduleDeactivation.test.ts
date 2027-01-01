@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import {
   cancelEditorDisable, disableEditor, reviewEditorDisable,
+  cancelPdfDisable, disablePdf, reviewPdfDisable,
   cancelImageDisable, cancelModuleReview, disableImage, enableModule, inspectModule, moduleActivationCommand,
   reviewImageDisable, reviewModule, type ActivationBinding, type DisableReview, type ModuleEvidence, type ModuleReview,
 } from "./moduleActivation";
@@ -227,4 +228,44 @@ it("refuses stale or partial editor consent before asking Core and never borrows
   expect(invoke.mock.calls.map(([, args]) => args.request.command.type)).toEqual([
     "cancelDisableEditor", "disableEditor", "disableEditor", "disableEditor",
   ]);
+});
+
+const pdfOwner: ActivationBinding = { ...binding, module: "taoffice-pdf" };
+const pdf = { ...item, moduleId: "taomni-plugin-taoffice-pdf", version: "0.3.47" };
+const pdfReview: DisableReview = { ...review, status: "reviewDisablePdf", package: pdf };
+const pdfReply = (result: unknown) => invoke.mockResolvedValueOnce({ binding: pdfOwner, result });
+
+it("restricts PDF deactivation to the separate purpose at all three boundaries", async () => {
+  for (const other of [binding, documentOwner]) {
+    await expect(reviewPdfDisable(other)).rejects.toThrow();
+    await expect(cancelPdfDisable(other)).rejects.toThrow();
+    await expect(disablePdf(other, pdfReview, true, true)).rejects.toThrow();
+  }
+  await expect(reviewImageDisable(pdfOwner)).rejects.toThrow();
+  await expect(reviewEditorDisable(pdfOwner)).rejects.toThrow();
+  await expect(disablePdf(pdfOwner, pdfReview, true, false)).rejects.toThrow();
+  await expect(disablePdf(pdfOwner, pdfReview, false, true)).rejects.toThrow();
+  await expect(disablePdf(pdfOwner, { ...pdfReview, status: "reviewDisableEditor" }, true, true)).rejects.toThrow();
+  expect(invoke).not.toHaveBeenCalled();
+  for (const bad of [{ ...pdfReview, status: "reviewDisable" }, { ...pdfReview, status: "reviewDisableEditor" },
+    { ...pdfReview, package: editor }, { ...pdfReview, package: { ...pdf, version: "0.3.48" } }]) {
+    pdfReply(bad);
+    await expect(reviewPdfDisable(pdfOwner)).rejects.toThrow();
+  }
+  pdfReply({ status: "cancelledDisableEditor" });
+  await expect(cancelPdfDisable(pdfOwner)).rejects.toThrow();
+  for (const bad of [{ status: "deactivatedEditor", package: pdf }, { status: "deactivated", package: pdf },
+    { status: "deactivatedPdf", package: { ...pdf, archiveSha256: "f".repeat(64) } }]) {
+    pdfReply(bad);
+    await expect(disablePdf(pdfOwner, pdfReview, true, true)).rejects.toThrow();
+  }
+});
+
+it("matches the exact PDF package, decision and deactivation receipt", async () => {
+  pdfReply(pdfReview);
+  await expect(reviewPdfDisable(pdfOwner)).resolves.toEqual(pdfReview);
+  const applied = { status: "deactivatedPdf", package: pdf };
+  pdfReply(applied);
+  await expect(disablePdf(pdfOwner, pdfReview, true, true)).resolves.toEqual(applied);
+  expect(invoke.mock.calls.map(([, args]) => args.request.command.type)).toEqual(["reviewDisablePdf", "disablePdf"]);
 });

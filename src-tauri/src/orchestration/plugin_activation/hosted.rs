@@ -68,6 +68,7 @@ fn review(c: &Client) -> Value {
 #[ignore = "trusted signed Image and PDF packages, isolated Vault, native profile only"]
 fn orchestration_native_owner_activation_requires_original_signed_disabled_renderer() {
     verify_activations(&[Target::Image, Target::Pdf]);
+    super::deactivation_hosted::verify_unused_pdf();
 }
 
 #[test]

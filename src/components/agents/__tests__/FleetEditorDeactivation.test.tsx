@@ -198,3 +198,62 @@ it.each(["vault", "active", "review", "window", "subscription", "registry"])(
     expect(calls("disableEditor")).toHaveLength(0);
   },
 );
+
+it("requires a separately approved PDF review and preserves encrypted drafts in both languages", async () => {
+  await open("pdfDisable=normal&imageReview=normal&wordDisable=normal");
+  await examine("taoffice-pdf");
+  expect(item("disable-scope")).toHaveTextContent("TaOffice PDF");
+  expect(item("detail")).toHaveTextContent("encrypted drafts");
+  expect(item("identity")).toHaveTextContent("0.3.47");
+  await agree();
+  await act(async () => { fireEvent.keyDown(item("cancel"), { key: "Escape" }); });
+  expect(calls("cancelDisablePdf")[0].binding).toEqual(calls("reviewDisablePdf")[0].binding);
+  expect(calls("disablePdf")).toHaveLength(0);
+  await examine("taoffice-pdf");
+  const binding = calls("reviewDisablePdf")[1].binding;
+  expect(binding.operation).not.toEqual(calls("reviewDisablePdf")[0].binding.operation);
+  act(() => setLocale("zh-CN"));
+  expect(item("detail")).toHaveTextContent("加密草稿");
+  expect(item("disable-session")).toHaveAccessibleName(/TaOffice PDF/);
+  await agree();
+  await click("disable");
+  expect(calls("disablePdf")).toHaveLength(1);
+  expect(calls("disablePdf")[0]).toMatchObject({ binding, command: { approval: {
+    preserveData: true, exclusiveSession: true, evidence: {
+      confirmed: true, version: "0.3.47", moduleId: "taomni-plugin-taoffice-pdf",
+      permission: "fs.readUserFile", archiveSha256: "b".repeat(64),
+    },
+  } } });
+  for (const kind of ["disable", "disableEditor", "enable", "cancelDisableEditor"]) expect(calls(kind)).toEqual([]);
+  act(() => setLocale("en"));
+  expect(item("status")).toHaveTextContent("Deactivation verified");
+  await click("check");
+  expect(item("review")).toBeEnabled();
+  expect(item("disable-review")).toBeDisabled();
+  select("taoffice-word");
+  await click("check");
+  expect(item("disable-review")).toBeEnabled();
+});
+
+it.each(["exclusiveRequired", "alreadyUsed", "busy"])("refuses PDF approval for %s", async (reason) => {
+  await open("pdfDisable=" + reason);
+  await examine("taoffice-pdf");
+  expect(calls("reviewDisablePdf")).toHaveLength(1);
+  expect(calls("disablePdf")).toHaveLength(0);
+  absent("disable");
+  absent("disable-session");
+  absent("disable-data");
+});
+
+it("drops both PDF decisions when only its review capability is withdrawn", async () => {
+  await open("pdfDisable=normal&wordDisable=normal");
+  await examine("taoffice-pdf");
+  await agree();
+  const stale = item("disable");
+  act(() => fleet.setState((s) => ({ capabilities: s.capabilities.filter((v) => v !== "plugin.ownerPdfReview") })));
+  fireEvent.click(stale);
+  absent("disable");
+  absent("disable-data");
+  expect(calls("disablePdf")).toHaveLength(0);
+  expect(calls("disableEditor")).toHaveLength(0);
+});

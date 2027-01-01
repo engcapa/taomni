@@ -473,3 +473,69 @@ fn r2346_only_a_fresh_disabled_editor_readback_can_complete_the_existing_signed_
         assert_eq!(observed, 1);
     }
 }
+
+#[test]
+fn r2481_pdf_review_is_separate_from_image_and_editor_commands_and_can_be_withdrawn() {
+    let (_tmp, mut c) = fixture();
+    c.owner.intent = Intent::DisablePdf;
+    for target in [Target::Image, Target::Word, Target::Ppt, Target::Visio] {
+        c.owner.binding.module = target;
+        assert!(c.run(Action::ReviewDisablePdf {}).is_err());
+        assert!(Ticket::new(c.owner.clone(), Proof::detached_verified(target)).is_err());
+    }
+    c.owner.binding.module = Target::Pdf;
+    let view = prepare(&c);
+    assert_eq!(view["result"]["status"], "reviewDisablePdf");
+    assert_eq!(
+        view["result"]["package"]["moduleId"],
+        "taomni-plugin-taoffice-pdf"
+    );
+    assert_eq!(view["result"]["package"]["version"], "0.3.47");
+    assert!(c.run(disable(&view)).is_err());
+    assert!(
+        c.run(serde_json::from_value(editor_command(&view)).unwrap())
+            .is_err()
+    );
+    assert!(c.run(Action::CancelDisableEditor {}).is_err());
+    assert!(c.run(Action::CancelDisable {}).is_err());
+    let mut request = command(&view);
+    request["type"] = json!("disablePdf");
+    assert_eq!(
+        c.run(Action::CancelDisablePdf {}).unwrap()["result"]["status"],
+        "cancelledDisablePdf"
+    );
+    assert!(c.run(serde_json::from_value(request).unwrap()).is_err());
+}
+
+#[test]
+fn r2482_pdf_review_requires_both_decisions_and_cannot_survive_a_lock() {
+    for change in ["exclusiveSession", "preserveData", "vault", "operation"] {
+        let (_tmp, mut c) = fixture();
+        c.owner.intent = Intent::DisablePdf;
+        c.owner.binding.module = Target::Pdf;
+        let view = prepare(&c);
+        let mut request = command(&view);
+        request["type"] = json!("disablePdf");
+        match change {
+            "vault" => {
+                c.service.on_vault_locked(now_ms()).unwrap();
+                c.service.on_vault_unlocked();
+            }
+            "operation" => {
+                request["approval"]["evidence"]["confirmation"] = json!(Uuid::new_v4().to_string())
+            }
+            _ => request["approval"][change] = json!(false),
+        }
+        assert!(c.run(serde_json::from_value(request).unwrap()).is_err());
+        let store = c.service.store_guard().unwrap();
+        let observed: i64 = store
+            .conn
+            .query_row(
+                "SELECT COUNT(*) FROM audit_log WHERE decision='verified-disabled'",
+                [],
+                |r| r.get(0),
+            )
+            .unwrap();
+        assert_eq!(observed, 0);
+    }
+}

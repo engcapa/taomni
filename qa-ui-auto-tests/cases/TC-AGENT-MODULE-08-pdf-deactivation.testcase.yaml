@@ -1,0 +1,568 @@
+id: TC-AGENT-MODULE-08
+title: Review a signed PDF editor separately and preserve its drafts on deactivation
+description: Use a browser-only example to check an unavailable sibling, an in-use editor and an unused PDF package. Cancel once before
+  granting both approvals. Nothing is installed or changed on the host.
+modes:
+- browser
+covers:
+- F-WS-6
+fixtures:
+- reset_db
+tags:
+- p0
+- agents
+- regression
+timeout_sec: 225
+steps:
+- open: ${cfg.app.base_url}/?fleetFixture=module-activation&wordReview=1&visioReview=1&visioDisable=alreadyUsed&pdfDisable=normal
+- wait_for: '[data-testid="welcome-panel"]'
+- click: '[data-testid="language-switcher"]'
+- click: '[data-testid="language-option-en"]'
+- click: '[data-testid="ribbon-settings"]'
+- fill:
+    selector: '[data-testid="settings-search-input"]'
+    value: vault
+- wait_for: '[data-testid="vault-init-button"]'
+- click: '[data-testid="vault-init-button"]'
+- wait_for: '[data-testid="vault-setup-dialog"]'
+- vault_first_run: qa-owner-pdf
+- wait_for: '[data-testid="vault-lock-button"]'
+- click: '[data-testid="nav-mode-home"]'
+- click: '[data-testid="home-open-agents"]'
+- wait_for: '[data-testid="fleet-module-toggle"]:enabled'
+- click: '[data-testid="fleet-module-toggle"]'
+- wait_for: '[data-testid="fleet-module-target"]:enabled'
+- assert_focus_on: '[data-testid="fleet-module-target"]'
+- assert_attribute:
+    selector: '[data-testid="fleet-module-toggle"]'
+    name: aria-expanded
+    equals: 'true'
+- assert_text:
+    selector: '[data-testid="fleet-module-example"]'
+    contains: Browser example
+- assert_text:
+    selector: '[data-testid="fleet-module-scope"]'
+    contains: across windows and restarts
+- assert_attribute:
+    selector: '[data-testid="fleet-module-status"]'
+    name: aria-live
+    equals: polite
+- assert_disabled: '[data-testid="fleet-module-check"]'
+- assert_not_visible: '[data-testid="fleet-module-disable-review"]'
+- select_option:
+    selector: '[data-testid="fleet-module-target"]'
+    value: taoffice-word
+- assert_not_visible: '[data-testid="fleet-module-disable-review"]'
+- select_option:
+    selector: '[data-testid="fleet-module-target"]'
+    value: taoffice-visio
+- assert_text:
+    selector: '[data-testid="fleet-module-disable-scope"]'
+    contains: --exclusive-module-review as its only argument
+- click: '[data-testid="fleet-module-check"]'
+- wait_for: '[data-testid="fleet-module-disable-review"]:enabled'
+- click: '[data-testid="fleet-module-disable-review"]'
+- assert_text:
+    selector: '[data-testid="fleet-module-status"][data-outcome="alreadyUsed"]'
+    contains: Closing a tab cannot reset this check
+    timeout_sec: 40
+- assert_focus_on: '[data-testid="fleet-module-check"]'
+- assert_not_visible: '[data-testid="fleet-module-disable-session"]'
+- assert_not_visible: '[data-testid="fleet-module-disable"]'
+- assert_no_runtime_errors: null
+- select_option:
+    selector: '[data-testid="fleet-module-target"]'
+    value: taoffice-pdf
+- assert_disabled: '[data-testid="fleet-module-disable-review"]'
+- click: '[data-testid="fleet-module-check"]'
+- wait_for: '[data-testid="fleet-module-disable-review"]:enabled'
+- assert_focus_on: '[data-testid="fleet-module-disable-review"]'
+- click: '[data-testid="fleet-module-disable-review"]'
+- wait_for: '[data-testid="fleet-module-disable-session"]:enabled:not(:checked)'
+- wait_for: '[data-testid="fleet-module-disable-data"]:enabled:not(:checked)'
+- assert_focus_on: '[data-testid="fleet-module-cancel"]'
+- assert_disabled: '[data-testid="fleet-module-disable"]'
+- assert_disabled: '[data-testid="fleet-module-target"]'
+- assert_not_visible: '[data-testid="fleet-module-enable"]'
+- assert_text_equals:
+    selector: '[data-testid="fleet-module-identity"]'
+    equals: taomni-plugin-taoffice-pdf · Version 0.3.47
+- assert_text_equals:
+    selector: '[data-testid="fleet-module-digest"]'
+    equals: bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb
+- assert_text:
+    selector: '[data-testid="fleet-module-permission"]'
+    contains: fs.readUserFile
+- assert_text:
+    selector: '[data-testid="fleet-module-detail"]'
+    contains: encrypted drafts
+- assert_text:
+    selector: '[data-testid="fleet-module-disable-scope"]'
+    contains: TaOffice PDF
+- assert_text:
+    selector: '[data-testid="fleet-module-deadline"]'
+    contains: This review expires at
+- assert_text:
+    selector: '[data-testid="fleet-module-status"][data-outcome="waiting"]'
+    contains: confirm both conditions
+    timeout_sec: 40
+- press:
+    selector: '[data-testid="fleet-module-disable-session"]'
+    key: Space
+- wait_for: '[data-testid="fleet-module-disable-session"]:checked'
+- assert_disabled: '[data-testid="fleet-module-disable"]'
+- press:
+    selector: '[data-testid="fleet-module-disable-data"]'
+    key: Space
+- wait_for: '[data-testid="fleet-module-disable-data"]:checked'
+- wait_for: '[data-testid="fleet-module-disable"]:enabled'
+- press:
+    selector: '[data-testid="fleet-module-cancel"]'
+    key: Escape
+- assert_text:
+    selector: '[data-testid="fleet-module-status"][data-outcome="disableCancelled"]'
+    contains: No request to disable was sent
+    timeout_sec: 40
+- assert_focus_on: '[data-testid="fleet-module-check"]'
+- assert_not_visible: '[data-testid="fleet-module-disable-session"]'
+- assert_not_visible: '[data-testid="fleet-module-disable-data"]'
+- assert_not_visible: '[data-testid="fleet-module-digest"]'
+- assert_no_runtime_errors: null
+- select_option:
+    selector: '[data-testid="fleet-module-target"]'
+    value: taoffice-pdf
+- assert_disabled: '[data-testid="fleet-module-disable-review"]'
+- click: '[data-testid="fleet-module-check"]'
+- wait_for: '[data-testid="fleet-module-disable-review"]:enabled'
+- assert_focus_on: '[data-testid="fleet-module-disable-review"]'
+- click: '[data-testid="fleet-module-disable-review"]'
+- wait_for: '[data-testid="fleet-module-disable-session"]:enabled:not(:checked)'
+- wait_for: '[data-testid="fleet-module-disable-data"]:enabled:not(:checked)'
+- assert_focus_on: '[data-testid="fleet-module-cancel"]'
+- assert_disabled: '[data-testid="fleet-module-disable"]'
+- assert_disabled: '[data-testid="fleet-module-target"]'
+- assert_not_visible: '[data-testid="fleet-module-enable"]'
+- assert_text_equals:
+    selector: '[data-testid="fleet-module-identity"]'
+    equals: taomni-plugin-taoffice-pdf · Version 0.3.47
+- assert_text_equals:
+    selector: '[data-testid="fleet-module-digest"]'
+    equals: bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb
+- assert_text:
+    selector: '[data-testid="fleet-module-permission"]'
+    contains: fs.readUserFile
+- assert_text:
+    selector: '[data-testid="fleet-module-detail"]'
+    contains: encrypted drafts
+- assert_text:
+    selector: '[data-testid="fleet-module-disable-scope"]'
+    contains: TaOffice PDF
+- assert_text:
+    selector: '[data-testid="fleet-module-deadline"]'
+    contains: This review expires at
+- assert_text:
+    selector: '[data-testid="fleet-module-status"][data-outcome="waiting"]'
+    contains: confirm both conditions
+    timeout_sec: 40
+- press:
+    selector: '[data-testid="fleet-module-disable-session"]'
+    key: Space
+- wait_for: '[data-testid="fleet-module-disable-session"]:checked'
+- assert_disabled: '[data-testid="fleet-module-disable"]'
+- press:
+    selector: '[data-testid="fleet-module-disable-data"]'
+    key: Space
+- wait_for: '[data-testid="fleet-module-disable-data"]:checked'
+- wait_for: '[data-testid="fleet-module-disable"]:enabled'
+- assert_text:
+    selector: '[data-testid="fleet-module-disable"]'
+    contains: Disable and keep data
+- press:
+    selector: '[data-testid="fleet-module-disable"]'
+    key: Enter
+- assert_text:
+    selector: '[data-testid="fleet-module-status"][data-outcome="deactivated"]'
+    contains: Deactivation verified
+    timeout_sec: 40
+- assert_text:
+    selector: '[data-testid="fleet-module-status"]'
+    contains: module and its data were retained
+- assert_focus_on: '[data-testid="fleet-module-check"]'
+- assert_not_visible: '[data-testid="fleet-module-disable"]'
+- assert_not_visible: '[data-testid="fleet-module-disable-session"]'
+- click: '[data-testid="fleet-module-check"]'
+- assert_text:
+    selector: '[data-testid="fleet-module-status"][data-outcome="disabled"]'
+    contains: signed module is disabled
+    timeout_sec: 40
+- assert_focus_on: '[data-testid="fleet-module-review"]'
+- assert_disabled: '[data-testid="fleet-module-disable-review"]'
+- assert_not_visible: '[data-testid="fleet-module-enable"]'
+- assert_no_runtime_errors: null
+ui_standard:
+- UI-A11Y-01
+- UI-A11Y-02
+- UI-A11Y-03
+- UI-A11Y-04
+- UI-BTN-01
+- UI-BTN-02
+- UI-BTN-03
+- UI-BTN-04
+- UI-BTN-05
+- UI-BTN-06
+- UI-CHK-01
+- UI-CHK-02
+- UI-CHK-03
+- UI-CHK-05
+- UI-FOC-01
+- UI-FOC-02
+- UI-FOC-03
+- UI-I18N-01
+- UI-I18N-03
+- UI-INP-01
+- UI-KEY-01
+- UI-KEY-06
+- UI-PAT-15
+- UI-SEL-01
+verification:
+  review: reviewed
+  requirements:
+  - id: R1
+    requirement: Open the owner panel and refuse an editor already requested in another window.
+    ui_standard:
+    - UI-SEL-01
+    - UI-INP-01
+    - UI-A11Y-01
+    - UI-A11Y-02
+    - UI-A11Y-03
+    - UI-BTN-01
+    - UI-BTN-03
+    - UI-BTN-05
+    - UI-FOC-02
+    - UI-I18N-01
+    - UI-BTN-02
+    actions:
+    - 1
+    - 3
+    - 4
+    - 5
+    - 6
+    - 8
+    - 10
+    - 12
+    - 13
+    - 15
+    - 24
+    - 26
+    - 28
+    - 30
+    results:
+    - 2
+    - 7
+    - 9
+    - 11
+    - 14
+    - 16
+    - 17
+    - 18
+    - 19
+    - 20
+    - 21
+    - 22
+    - 23
+    - 25
+    - 27
+    - 29
+    - 31
+    - 32
+    - 33
+    - 34
+    - 35
+    checkpoints:
+    - step: 2
+      expectation: The isolated desktop shell is visible.
+    - step: 7
+      expectation: The disposable profile starts without an initialized Vault.
+    - step: 9
+      expectation: Vault setup is in this window.
+    - step: 11
+      expectation: The disposable Vault is unlocked.
+    - step: 14
+      expectation: The main feed has access to module review.
+    - step: 16
+      expectation: The user must select an installed document renderer.
+    - step: 17
+      expectation: Keyboard focus is on the target action.
+    - step: 18
+      expectation: The panel announces its expanded state.
+    - step: 19
+      expectation: The example cannot change device settings.
+    - step: 20
+      expectation: The user can see that the change would affect all windows on the profile.
+    - step: 21
+      expectation: State announcements use the local polite region.
+    - step: 22
+      expectation: Inspecting requires a specific module first.
+    - step: 23
+      expectation: The disable-review surface is absent.
+    - step: 25
+      expectation: Word cannot borrow the PDF deactivation capability.
+    - step: 27
+      expectation: The editor requires an exclusive restart with one argument.
+    - step: 29
+      expectation: The example Visio package was explicitly enabled.
+    - step: 31
+      expectation: A previous request for Visio survives tab closure.
+    - step: 32
+      expectation: A new inspection is the next available action.
+    - step: 33
+      expectation: Prior editor use leaves no consent option.
+    - step: 34
+      expectation: The in-use editor cannot be disabled.
+    - step: 35
+      expectation: The renderer reports no unhandled error.
+  - id: R2
+    requirement: Withdraw a PDF deactivation without changing the saved setting.
+    ui_standard:
+    - UI-SEL-01
+    - UI-CHK-01
+    - UI-CHK-02
+    - UI-CHK-03
+    - UI-BTN-03
+    - UI-BTN-05
+    - UI-FOC-01
+    - UI-FOC-02
+    - UI-KEY-01
+    - UI-KEY-06
+    - UI-I18N-03
+    - UI-A11Y-02
+    - UI-A11Y-03
+    - UI-FOC-03
+    - UI-A11Y-04
+    - UI-BTN-06
+    actions:
+    - 36
+    - 38
+    - 41
+    - 55
+    - 58
+    - 61
+    results:
+    - 37
+    - 39
+    - 40
+    - 42
+    - 43
+    - 44
+    - 45
+    - 46
+    - 47
+    - 48
+    - 49
+    - 50
+    - 51
+    - 52
+    - 53
+    - 54
+    - 56
+    - 57
+    - 59
+    - 60
+    - 62
+    - 63
+    - 64
+    - 65
+    - 66
+    - 67
+    checkpoints:
+    - step: 37
+      expectation: A new selection requires its own inspection.
+    - step: 39
+      expectation: The explicitly enabled TaOffice PDF installation can be reviewed.
+    - step: 40
+      expectation: Focus moves to the deactivation review.
+    - step: 42
+      expectation: Exclusive use starts without consent.
+    - step: 43
+      expectation: Keeping installed files and data requires separate consent.
+    - step: 44
+      expectation: Focus starts on cancellation.
+    - step: 45
+      expectation: The user has made no decision yet.
+    - step: 46
+      expectation: A pending review pins the selected editor.
+    - step: 47
+      expectation: The pending request cannot activate an editor.
+    - step: 48
+      expectation: The reviewed TaOffice PDF ID and version match the selection.
+    - step: 49
+      expectation: The displayed TaOffice PDF archive digest belongs to this example.
+    - step: 50
+      expectation: The only declared file permission is shown.
+    - step: 51
+      expectation: Deactivation preserves encrypted drafts.
+    - step: 52
+      expectation: The startup guidance identifies the selected editor.
+    - step: 53
+      expectation: The current decision has a visible deadline.
+    - step: 54
+      expectation: The two acknowledgements are specific to this review.
+    - step: 56
+      expectation: Exclusive use is checked independently.
+    - step: 57
+      expectation: Exclusive use alone cannot approve deactivation.
+    - step: 59
+      expectation: The user independently approves keeping this editor and its data.
+    - step: 60
+      expectation: Only both declarations permit one action.
+    - step: 62
+      expectation: Escape cancels the PDF decision without submission.
+    - step: 63
+      expectation: After cancellation the user can check again.
+    - step: 64
+      expectation: The exclusive-use declaration is removed.
+    - step: 65
+      expectation: The data-retention choice is removed.
+    - step: 66
+      expectation: The previous package detail is withdrawn.
+    - step: 67
+      expectation: The renderer reports no unhandled error.
+  - id: R3
+    requirement: Review PDF independently, approve once and inspect the saved state.
+    ui_standard:
+    - UI-SEL-01
+    - UI-CHK-01
+    - UI-CHK-03
+    - UI-CHK-05
+    - UI-BTN-01
+    - UI-BTN-03
+    - UI-FOC-02
+    - UI-KEY-01
+    - UI-A11Y-01
+    - UI-A11Y-02
+    - UI-A11Y-03
+    - UI-I18N-03
+    - UI-PAT-15
+    - UI-BTN-04
+    - UI-BTN-06
+    actions:
+    - 68
+    - 70
+    - 73
+    - 87
+    - 90
+    - 94
+    - 100
+    results:
+    - 69
+    - 71
+    - 72
+    - 74
+    - 75
+    - 76
+    - 77
+    - 78
+    - 79
+    - 80
+    - 81
+    - 82
+    - 83
+    - 84
+    - 85
+    - 86
+    - 88
+    - 89
+    - 91
+    - 92
+    - 93
+    - 95
+    - 96
+    - 97
+    - 98
+    - 99
+    - 101
+    - 102
+    - 103
+    - 104
+    - 105
+    checkpoints:
+    - step: 69
+      expectation: A new selection requires its own inspection.
+    - step: 71
+      expectation: The explicitly enabled TaOffice PDF installation can be reviewed.
+    - step: 72
+      expectation: Focus moves to the deactivation review.
+    - step: 74
+      expectation: Exclusive use starts without consent.
+    - step: 75
+      expectation: Keeping installed files and data requires separate consent.
+    - step: 76
+      expectation: Focus starts on cancellation.
+    - step: 77
+      expectation: The user has made no decision yet.
+    - step: 78
+      expectation: A pending review pins the selected editor.
+    - step: 79
+      expectation: The pending request cannot activate an editor.
+    - step: 80
+      expectation: The reviewed TaOffice PDF ID and version match the selection.
+    - step: 81
+      expectation: The displayed TaOffice PDF archive digest belongs to this example.
+    - step: 82
+      expectation: The only declared file permission is shown.
+    - step: 83
+      expectation: Deactivation preserves encrypted drafts.
+    - step: 84
+      expectation: The startup guidance identifies the selected editor.
+    - step: 85
+      expectation: The current decision has a visible deadline.
+    - step: 86
+      expectation: The two acknowledgements are specific to this review.
+    - step: 88
+      expectation: Exclusive use is checked independently.
+    - step: 89
+      expectation: Exclusive use alone cannot approve deactivation.
+    - step: 91
+      expectation: The user independently approves keeping this editor and its data.
+    - step: 92
+      expectation: Only both declarations permit one action.
+    - step: 93
+      expectation: The final action describes data retention.
+    - step: 95
+      expectation: A matching editor-specific receipt confirms the change to PDF.
+    - step: 96
+      expectation: The installation and data are still present.
+    - step: 97
+      expectation: The next action is a fresh state check.
+    - step: 98
+      expectation: The decision can no longer be submitted.
+    - step: 99
+      expectation: Acknowledgements cannot be reused.
+    - step: 101
+      expectation: A fresh inspection confirms the saved PDF preference.
+    - step: 102
+      expectation: Re-enabling would require a separate review.
+    - step: 103
+      expectation: A disabled editor cannot be disabled again.
+    - step: 104
+      expectation: The prior deactivation provides no activation approval.
+    - step: 105
+      expectation: The renderer reports no unhandled error.
+  visual:
+  - check: Inspect editor names, expiry, digest wrapping, focus and long startup instructions.
+    method: manual
+    reason: Check narrow and wide panels in English and Chinese, dark and light themes, 10 and 18 px text and both keyboard directions.
+      Check cancellation order, Tab navigation, busy indicators and disabled buttons during each request.
+  native:
+  - check: Verify PDF release identity and retained data in a disposable profile.
+    method: external
+    reason: Use the original signed TaOffice PDF 0.3.47 archive on each supported platform. Verify that ordinary and headless starts,
+      missing preferences, another profile instance, a held data lease and any document or workspace use prevent approval. Compare
+      version and draft storage, encrypted draft data and the Vault key reference before and after an exclusive restart. Verify a
+      fresh read after an interrupted response and successful reopening of a protected draft only after separate reactivation. Do
+      not retain draft contents or secrets in the report.
+  - check: Verify independent consent and exclusive access for PDF.
+    method: external
+    reason: Exercise the signed PDF fixture with an isolated account. Change the owner, archive or enabled preference during review.
+      Verify old Image and editor commands cannot submit or withdraw a PDF decision. Check lock, notice focus, cancellation, transfer
+      access and the signed installed identity on reinspection. Verify that a new tab cannot access a disabled editor.

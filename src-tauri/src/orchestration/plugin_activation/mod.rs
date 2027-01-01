@@ -1,5 +1,5 @@
-//! The main owner may enable a signed renderer. Disabling an unused Image
-//! renderer requires a different purpose, consent and exclusive startup.
+//! The main owner may enable a signed renderer. Disabling an unused
+//! renderer requires a separate purpose, consent and exclusive startup.
 mod purpose;
 use purpose::Intent;
 mod audit;
@@ -73,6 +73,9 @@ enum Action {
     ReviewDisableEditor {},
     CancelDisableEditor {},
     DisableEditor { approval: consent::DisableApproval },
+    ReviewDisablePdf {},
+    CancelDisablePdf {},
+    DisablePdf { approval: consent::DisableApproval },
 }
 
 #[derive(Deserialize)]
@@ -200,10 +203,9 @@ impl Client {
                 self.registry
                     .enable_owner_activation(&ticket.proof, live, original, publish)
             }
-            Intent::DisableImage | Intent::DisableEditor => {
-                self.registry
-                    .disable_owner_renderer(&ticket.proof, live, original, publish)
-            }
+            Intent::DisableImage | Intent::DisableEditor | Intent::DisablePdf => self
+                .registry
+                .disable_owner_renderer(&ticket.proof, live, original, publish),
         };
         // Lifecycle locking is over. Drain only after publication, including
         // when the subsequent identity check could not confirm the outcome.
@@ -253,16 +255,18 @@ impl Client {
         self.owned(|_| Ok(()))?;
         match command {
             Action::Inspect {} => self.inspect(false),
-            Action::Review {} | Action::ReviewDisable {} | Action::ReviewDisableEditor {} => {
-                self.inspect(true)
-            }
-            Action::Cancel {} | Action::CancelDisable {} | Action::CancelDisableEditor {} => {
-                self.cancel()
-            }
+            Action::Review {}
+            | Action::ReviewDisable {}
+            | Action::ReviewDisableEditor {}
+            | Action::ReviewDisablePdf {} => self.inspect(true),
+            Action::Cancel {}
+            | Action::CancelDisable {}
+            | Action::CancelDisableEditor {}
+            | Action::CancelDisablePdf {} => self.cancel(),
             Action::Enable { approval } => self.submit(approval),
-            Action::Disable { approval } | Action::DisableEditor { approval } => {
-                self.submit(approval.into_approval())
-            }
+            Action::Disable { approval }
+            | Action::DisableEditor { approval }
+            | Action::DisablePdf { approval } => self.submit(approval.into_approval()),
         }
     }
 }

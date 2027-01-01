@@ -33,6 +33,10 @@ export function subscribeModuleExample(root: Root, snapshot: OrchestrationSubscr
   if (options.has("wordReview")) snapshot.capabilities.push("plugin.ownerWordActivation");
   if (options.has("pptReview")) snapshot.capabilities.push("plugin.ownerPptActivation");
   const enabled = new Set<ActivationTarget>(image ? ["taoffice-image"] : []);
+  if (options.has("pdfDisable")) {
+    snapshot.capabilities.push("plugin.ownerPdfReview");
+    enabled.add("taoffice-pdf");
+  }
   for (const [slug, activation, review, capability] of editors) {
     if (!options.has(activation) || !options.has(review)) continue;
     snapshot.capabilities.push(capability);
@@ -99,20 +103,22 @@ export async function moduleActivationExample(args?: Record<string, unknown>): P
   const now = Date.now();
   if (session.pending && session.pending.review.expiresAtMs <= now) delete session.pending;
   const editor = ["reviewDisableEditor", "cancelDisableEditor", "disableEditor"].includes(command.type);
-  if (editor || command.type === "reviewDisable" || command.type === "cancelDisable" || command.type === "disable") {
-    const flag = editor ? editors.find(([slug]) => slug === module)?.[2]
+  const pdf = ["reviewDisablePdf", "cancelDisablePdf", "disablePdf"].includes(command.type);
+  if (pdf || editor || command.type === "reviewDisable" || command.type === "cancelDisable" || command.type === "disable") {
+    if (pdf && module !== "taoffice-pdf") throw new Error();
+    const flag = pdf ? "pdfDisable" : editor ? editors.find(([slug]) => slug === module)?.[2]
       : module === "taoffice-image" ? "imageReview" : undefined;
     const example = flag ? options.get(flag) : null;
     if (example === null) throw new Error();
-    const status = editor ? "reviewDisableEditor" : "reviewDisable";
-    if (command.type === "cancelDisable" || command.type === "cancelDisableEditor") {
+    const status = pdf ? "reviewDisablePdf" : editor ? "reviewDisableEditor" : "reviewDisable";
+    if (command.type === "cancelDisable" || command.type === "cancelDisableEditor" || command.type === "cancelDisablePdf") {
       if (session.pending?.key === key && session.pending.review.status === status) {
         delete session.pending;
         session.release?.();
         delete session.release;
       }
       if (example === "cancel-lost") throw new Error();
-      return { binding, result: { status: editor ? "cancelledDisableEditor" : "cancelledDisable" } };
+      return { binding, result: { status: pdf ? "cancelledDisablePdf" : editor ? "cancelledDisableEditor" : "cancelledDisable" } };
     }
     if (!session.enabled.has(module)) throw new Error();
     if (command.type === status) {
@@ -138,7 +144,7 @@ export async function moduleActivationExample(args?: Record<string, unknown>): P
     session.enabled.delete(module);
     if (example === "lost") throw new Error();
     if (example === "mismatch") item.archiveSha256 = (editor ? "f" : "e").repeat(64);
-    return { binding, result: { status: editor ? "deactivatedEditor" : "deactivated", package: item } };
+    return { binding, result: { status: pdf ? "deactivatedPdf" : editor ? "deactivatedEditor" : "deactivated", package: item } };
   }
   if (command.type === "cancel") {
     if (session.pending?.key === key && session.pending.review.status === "review") {
