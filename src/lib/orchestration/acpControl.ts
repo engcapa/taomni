@@ -187,14 +187,14 @@ export function acpView(value: unknown, target: AcpTarget, tree?: TreeScope): Ac
     }
   }
   if (tree && !verifyTree(view, tree)) return null;
-  return view;
+  return structuredClone(view);
 }
 
 export function acpReceipt(raw: unknown, view: AcpView, item: AcpItem): "accepted" | "sent" | "unconfirmed" {
   const receipt = raw as AcpTarget & { status: string; review: string; ordinal: number; kind: string; operationId: string };
   if (same(receipt, view) && Object.keys(receipt).length === 8 && !item.attempted
     && receipt.review === view.review && receipt.kind === item.kind
-    && receipt.ordinal === item.ordinal && uuid(receipt.operationId)) {
+    && receipt.ordinal === item.ordinal && uuid(receipt.operationId) && receipt.operationId !== view.review) {
     if (item.kind === "subagent" && receipt.status === "sent") return "sent";
     if (item.kind !== "subagent" && receipt.status === "accepted") return "accepted";
   }
@@ -211,7 +211,7 @@ export function interruptReview(raw: unknown, target: AcpTarget, now: number): I
   const view = raw as InterruptionReview;
   return same(view, target) && Object.keys(view).length === 6 && view.status === "running" && uuid(view.review)
     && Number.isSafeInteger(view.expiresAtMs) && view.expiresAtMs > now && view.expiresAtMs <= now + 60_000
-    ? view : null;
+    ? { ...view } : null;
 }
 
 export function interruptSent(raw: unknown, view: InterruptionReview) {

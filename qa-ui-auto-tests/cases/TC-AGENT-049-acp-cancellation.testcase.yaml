@@ -71,6 +71,28 @@ steps:
 - assert_not_visible: '[data-testid="fleet-acp-choice"]'
 - assert_not_visible: '[data-testid="confirm-dialog-message"]'
 - assert_no_runtime_errors: null
+- click: '[data-testid="fleet-task-item-T-141"]'
+- assert_text:
+    selector: '[data-testid="fleet-acp-notice"]'
+    contains: Cancellation could not be confirmed
+- assert_not_visible: '[data-testid="fleet-acp-choice"]'
+- assert_enabled: '[data-testid="fleet-acp-inspect"]'
+- click: '[data-testid="fleet-acp-inspect"]'
+- assert_not_visible: '[data-testid="fleet-acp-notice"]'
+- assert_disabled: '[data-testid="fleet-acp-cancel"]'
+- select_option:
+    selector: '[data-testid="fleet-acp-choice"]'
+    value: '1'
+- click: '[data-testid="fleet-acp-cancel"]'
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: 'Terminal #1'
+- click: '[data-testid="confirm-dialog-cancel"]'
+- assert_not_visible: '[data-testid="confirm-dialog-message"]'
+- assert_focus_on: '[data-testid="fleet-acp-cancel"]'
+- assert_enabled: '[data-testid="fleet-acp-cancel"]'
+- assert_enabled: '[data-testid="fleet-task-stop"]'
+- assert_no_runtime_errors: null
 verification:
   review: reviewed
   requirements:
@@ -184,6 +206,23 @@ verification:
     - 34
     - 35
     - 36
+  - id: R3
+    requirement: Returning to an unresolved dispatch requires a fresh list and explicit selection. Dismissing the new decision preserves that selection.
+    ui_standard: [UI-BTN-01, UI-BTN-04, UI-DLG-06, UI-FOC-02, UI-PAT-06, UI-SEL-01]
+    actions: [37, 41, 44, 45, 47]
+    results: [38, 39, 40, 42, 43, 46, 48, 49, 50, 51, 52]
+    checkpoints:
+    - {step: 38, expectation: The unverified outcome remains visible only on the original dispatch.}
+    - {step: 39, expectation: No prior selection is available.}
+    - {step: 40, expectation: Inspection resumes after the original call returns.}
+    - {step: 42, expectation: A verified list replaces the earlier warning.}
+    - {step: 43, expectation: Every new list requires a choice.}
+    - {step: 46, expectation: Only the newly selected terminal is named.}
+    - {step: 48, expectation: Cancelling closes the dialog.}
+    - {step: 49, expectation: Focus returns to the individual cancellation control.}
+    - {step: 50, expectation: The same selection is available for review.}
+    - {step: 51, expectation: Whole-task stop remains separate.}
+    - {step: 52, expectation: No runtime errors.}
   visual:
   - check: Long and short lists, confirmation and focus
     method: manual
@@ -202,10 +241,15 @@ verification:
       cancellation, blocked replay, unknown delivery, final terminal and idle events, uninterrupted siblings and root close. Record
       no provider content or raw session identifiers. Verify that a pending confirmation closes on Vault lock, capability loss,
       main-window change or expiry. Delayed clicks must not send a control frame.
+  - check: Reopen the original dispatch while one cancellation is in flight
+    method: external
+    reason: During the write change tasks and refresh the subscription. Verify that a second inspection is blocked until the call returns.
+      Ignore late success on a reopened view. Verify independent control on a new dispatch and no duplicate frame on the old one.
 ui_standard:
 - UI-BTN-01
 - UI-BTN-04
 - UI-DLG-06
+- UI-FOC-02
 - UI-I18N-01
 - UI-KEY-01
 - UI-PAT-06

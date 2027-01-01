@@ -60,6 +60,36 @@ steps:
 - assert_not_visible: '[data-testid="fleet-acp-foreground"]'
 - assert_not_visible: '[data-testid="fleet-acp-choice"]'
 - assert_no_runtime_errors: null
+- assert_not_visible: '[data-testid="fleet-acp-interrupt-recheck"]'
+- click: '[data-testid="fleet-task-item-T-141"]'
+- assert_text:
+    selector: '[data-testid="fleet-acp-interrupt-notice"]'
+    contains: could not be confirmed
+- assert_disabled: '[data-testid="fleet-acp-interrupt"]'
+- assert_enabled: '[data-testid="fleet-acp-interrupt-recheck"]'
+- assert_enabled: '[data-testid="fleet-task-stop"]'
+- click: '[data-testid="fleet-acp-interrupt-recheck"]'
+- assert_text:
+    selector: '[data-testid="fleet-acp-interrupt-notice"]'
+    contains: This turn is available for review again
+- assert_enabled: '[data-testid="fleet-acp-interrupt"]'
+- assert_focus_on: '[data-testid="fleet-acp-interrupt"]'
+- assert_not_visible: '[data-testid="fleet-acp-interrupt-recheck"]'
+- assert_not_visible: '[data-testid="confirm-dialog-message"]'
+- click: '[data-testid="fleet-acp-interrupt"]'
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: task T-141
+- assert_focus_on: '[data-testid="confirm-dialog-cancel"]'
+- press:
+    selector: '[data-testid="confirm-dialog-cancel"]'
+    key: Escape
+- assert_text:
+    selector: '[data-testid="fleet-acp-interrupt-notice"]'
+    contains: No interruption was requested
+- assert_focus_on: '[data-testid="fleet-acp-interrupt"]'
+- assert_enabled: '[data-testid="fleet-acp-interrupt"]'
+- assert_no_runtime_errors: null
 verification:
   review: reviewed
   requirements:
@@ -157,6 +187,28 @@ verification:
     - 28
     - 29
     - 30
+  - id: R3
+    requirement: A missing receipt requires a separate check of the original active turn. Only an explicit new review can open a decision.
+    ui_standard: [UI-BTN-01, UI-BTN-04, UI-DLG-06, UI-FOC-02, UI-KEY-01, UI-I18N-01]
+    actions: [32, 37, 43, 46]
+    results: [31, 33, 34, 35, 36, 38, 39, 40, 41, 42, 44, 45, 47, 48, 49, 50]
+    checkpoints:
+    - {step: 31, expectation: An already recorded interruption cannot be rechecked as a new request.}
+    - {step: 33, expectation: The original task retains the unknown outcome.}
+    - {step: 34, expectation: Returning does not re-enable the interrupt action.}
+    - {step: 35, expectation: The user may request a read-only check.}
+    - {step: 36, expectation: Whole-task stop is independent.}
+    - {step: 38, expectation: The fixture reports a turn that still allows a review.}
+    - {step: 39, expectation: A new review is available.}
+    - {step: 40, expectation: Focus follows the review action.}
+    - {step: 41, expectation: The completed check is no longer offered.}
+    - {step: 42, expectation: Checking alone does not start confirmation.}
+    - {step: 44, expectation: A new decision names the original task.}
+    - {step: 45, expectation: Initial focus is on Cancel.}
+    - {step: 47, expectation: Dismissal requests no interruption.}
+    - {step: 48, expectation: Focus returns to the initiating control.}
+    - {step: 49, expectation: Dismissal leaves the action available.}
+    - {step: 50, expectation: No runtime errors.}
   visual:
   - check: Window ownership and interruption result
     method: manual
@@ -176,9 +228,15 @@ verification:
       an empty background list, session close and verified process exit before releasing the slot. Also require revocation, normal
       completion, pending approvals, stale queue, disconnect, restart and unchanged budget uncertainty. Never retain session IDs
       or prompt text.
+  - check: Reopen during delivery and recover only from fresh evidence
+    method: external
+    reason: Switch tasks or refresh while the original notification is pending. Verify that the whole-task stop remains independent
+      and no second notification is possible. After a lost receipt verify a fresh read, including denial for an already recorded
+      interruption. Check that a different dispatch has independent controls and receives no earlier receipt.
 ui_standard:
 - UI-BTN-01
 - UI-BTN-04
 - UI-DLG-06
+- UI-FOC-02
 - UI-I18N-01
 - UI-KEY-01

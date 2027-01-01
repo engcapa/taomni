@@ -9,6 +9,7 @@ import type { OrchestrationTask } from "../../lib/orchestration/ipc";
 import { useOrchestrationStore } from "../../stores/orchestrationStore";
 import { useVaultStore } from "../../stores/vaultStore";
 import { useAcpDecisionOwner } from "./useAcpDecisionOwner";
+import { activeAcpTask } from "./acpSubmissions";
 import { ThemedSelect } from "../ThemedSelect";
 import { Button } from "../ui/Button";
 import { useDeadline } from "./FleetApproval";
@@ -26,6 +27,7 @@ const treeModes = {
   unavailable: "orchestration.acpTreeUnavailable",
 } as const;
 const notices = {
+  waiting: "orchestration.acpAwaitingReceipt",
   unavailable: "orchestration.acpUnavailable",
   unconfirmed: "orchestration.acpUnconfirmed",
   accepted: "orchestration.acpAccepted",
@@ -39,7 +41,7 @@ function context(task: OrchestrationTask | undefined) {
     || !/^acp-v2(?::.+)?$/i.test(task.agentId.trim())) return null;
   return JSON.stringify([
     task.runId, task.id, task.revision, task.agentId, task.activeDispatchId, task.attemptCount, task.acpRecovery, task.acpBackground,
-    task.acpRecoveredHistory, task.acpRecoveredTree,
+    task.acpRecoveredHistory, task.acpRecoveredTree, task.parentTaskId, task.requestedScope,
   ]);
 }
 
@@ -59,7 +61,7 @@ export function FleetAcpControl({ task }: { task: OrchestrationTask }) {
   const tree = useOrchestrationStore((s) => s.acpV2Peer?.backgroundTreeResume === true);
   const mixed = useOrchestrationStore((s) => s.acpV2Peer?.backgroundTreeHistoryResume === true);
   const history = useOrchestrationStore((s) => s.acpV2Peer?.backgroundHistoryResume === true);
-  const owner = useOrchestrationStore((s) => s.connected && !s.loading && !!s.subscriptionId && s.selectedTaskId === task.id
+  const owner = useOrchestrationStore((s) => s.connected && !s.loading && !!s.subscriptionId && activeAcpTask(s, task.id, "acp.cancel")
     && s.windowLabel === "main" && s.capabilities.includes("acp.cancel"));
   const epoch = useVaultStore((s) => s.securityEpoch);
   const locked = useVaultStore((s) => s.state !== "unlocked" || s.transitionPending || s.requiresUnlock);
@@ -130,7 +132,7 @@ function Control({ target, epoch, session, peer }: Props) {
     setView(undefined);
   }
   async function read() {
-    const decision = owner.begin();
+    const decision = owner.begin(true);
     if (!decision) return;
     setBusy(true);
     clear();
@@ -142,6 +144,7 @@ function Control({ target, epoch, session, peer }: Props) {
         ? { summary: task.acpRecoveredTree, live: task.acpBackground } : undefined;
       const snapshot = acpView(reply, target, tree);
       if (snapshot && currentMembers(task, snapshot)) {
+        if (snapshot.expiresAtMs > Date.now() && !owner.verified(decision)) return;
         reviewed.current = snapshot;
         setView(snapshot);
       } else setNotice("unavailable");
@@ -156,6 +159,7 @@ function Control({ target, epoch, session, peer }: Props) {
     const decision = owner.begin();
     if (!decision) return;
     const { controller } = decision;
+    let acknowledged = false;
     const expire = setTimeout(() => controller.abort(), Math.max(0, view.expiresAtMs - Date.now()));
     try {
       const title = t("orchestration.acpCancel");
@@ -166,18 +170,22 @@ function Control({ target, epoch, session, peer }: Props) {
         }),
       });
       if (!confirmed || controller.signal.aborted || !owner.current(decision) || Date.now() >= view.expiresAtMs) return;
-      decision.submitted = true;
+      if (!owner.submit(decision)) return;
       clear();
       setBusy(true);
       const reply = await invoke(command, { request: { ...target,
         answer: { review: view.review, ordinal: chosen.ordinal, confirmed },
       } });
-      if (owner.current(decision)) setNotice(acpReceipt(reply, view, chosen));
+      if (owner.current(decision)) {
+        const outcome = acpReceipt(reply, view, chosen);
+        acknowledged = outcome !== "unconfirmed";
+        setNotice(outcome);
+      }
     } catch {
       if (owner.current(decision)) { clear(); setNotice("unconfirmed"); }
     } finally {
       clearTimeout(expire);
-      if (owner.finish(decision)) setBusy(false);
+      if (owner.finish(decision, acknowledged)) setBusy(false);
     }
   }
   function choose(value: string) {
@@ -187,12 +195,13 @@ function Control({ target, epoch, session, peer }: Props) {
     { value: "", label: t("orchestration.acpChoose"), disabled: false },
     ...view.items.map((item) => ({ value: String(item.ordinal), label: describe(item), disabled: item.attempted })),
   ];
+  const status = owner.waiting ? "waiting" : notice ?? (!busy && owner.needsReview ? "unconfirmed" : undefined);
   return <div className="space-y-2">
-    <Button data-testid="fleet-acp-inspect" ref={inspect} busy={busy} onClick={() => void read()}>
+    <Button data-testid="fleet-acp-inspect" ref={inspect} busy={busy || owner.waiting} onClick={() => void read()}>
       {t("orchestration.acpReview")}
     </Button>
-    {notice && <p data-testid="fleet-acp-notice" role={notice === "unavailable" || notice === "unconfirmed" ? "alert" : "status"}>
-      {t(notices[notice])}
+    {status && <p data-testid="fleet-acp-notice" role={status === "unavailable" || status === "unconfirmed" ? "alert" : "status"}>
+      {t(notices[status])}
     </p>}
     {expired && <p role="alert">{t("orchestration.acpExpired")}</p>}
     {view?.tree && !expired && <section className="space-y-1" data-testid="fleet-acp-tree-review">
@@ -219,7 +228,10 @@ function Control({ target, epoch, session, peer }: Props) {
         </label>
         : <ThemedSelect options={items} label={t("orchestration.acpItems")} className="w-full" disabled={busy}
           value={selected} onChange={choose} testId="fleet-acp-choice" />}
-      <Button data-testid="fleet-acp-cancel" disabled={!chosen || busy} variant="danger" onClick={() => void cancelOne()}>
+      <Button data-testid="fleet-acp-cancel" disabled={!chosen || busy} variant="danger" onClick={(event) => {
+        event.currentTarget.focus({ preventScroll: true });
+        void cancelOne();
+      }}>
         {t("orchestration.acpCancel")}
       </Button>
     </>}

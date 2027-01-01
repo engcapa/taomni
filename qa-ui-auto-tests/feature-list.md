@@ -26331,6 +26331,10 @@ controls:
   selector: '[data-testid="fleet-acp-foreground"]'
   kind: display
   optional: true
+- id: fleet-acp-interrupt-recheck
+  selector: '[data-testid="fleet-acp-interrupt-recheck"]'
+  kind: interactive
+  optional: true
 - id: fleet-acp-interrupt
   selector: '[data-testid="fleet-acp-interrupt"]'
   kind: interactive
@@ -27328,6 +27332,8 @@ R1971–R1975 的 TC-AGENT-355、356 核对公开 NDJSON 的末行换行、逐�
 R1821–R1825 的 TC-AGENT-353、354 在离线 ACP 工作区复核公开 JSON Lines 的逐行结构、文件摘要、逐类审批、历史保留、取消与拒绝。真实程序、各系统原生选择器、跨轮传递与撤权仍须独立验证。
 
 合并主线 0d67fa60f 后，TC-AGENT-ORACLE-03 和 TC-AGENT-HBASE-FLAGS-03 另核对服务令牌与共享存储设备密钥。通用凭据入口拒绝读取或替换两者，撤回指定服务令牌不应影响存储登记。真实验收另列。
+
+R2106–R2110 的 TC-AGENT-049 和 TC-AGENT-079 覆盖 ACP 已提交的后台取消和前台中断。原派发等待期间不重复提交，回执未知时主动复核。真实同源对端和跨进程退出另验。
 
 R2101–R2105 的 TC-AGENT-099 在暂停后继续比较订阅，过期和早于签发的继续请求都不得发出，重新开始仍须取得新票据。其余账期、来源、独立窗口、个人与共同决定、结转都按原期限和页位置检查。真实签发与暂停另验。
 
