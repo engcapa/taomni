@@ -60,6 +60,28 @@ pub(crate) fn compare(
     })
 }
 
+/// Only the original Agent primary may be absent. The journal layout
+/// fixes the ordinal, including any preceding Notes family and sparse
+/// sidecar slots. This comparison grants no permission to change an ACL.
+pub(crate) fn exactly_missing_primary(
+    plan: &Plan,
+    ordinal: u32,
+    present: impl Iterator<Item = u32>,
+) -> bool {
+    matches!(ordinal, 0 | 4)
+        && plan.numbered.get(&ordinal).is_some_and(|entry| {
+            entry.name == MEMBERS[0]
+                && !entry.sha256.bytes().all(|byte| byte == b'0')
+                && plan.published_digest(MEMBERS[0]) == Some(entry.sha256.as_str())
+        })
+        && plan
+            .numbered
+            .keys()
+            .copied()
+            .filter(|n| *n != ordinal)
+            .eq(present)
+}
+
 #[cfg(test)]
 mod tests {
     use super::super::{
@@ -116,6 +138,42 @@ mod tests {
                     compare_fixture(&journal, ID, ordinal as u32, name, 'f'),
                     Err(MemberRecordError::Digest)
                 );
+            }
+        }
+    }
+
+    #[test]
+    fn r2551_only_the_recorded_primary_may_be_missing_even_with_equal_digests() {
+        for families in 1..=3 {
+            let mut journal = fixture(BASE, families);
+            let primary: u32 = if families == 3 { 4 } else { 0 };
+            let sidecar = &mut journal["entries"][primary as usize + 3];
+            sidecar["existed"] = json!(true);
+            sidecar["saved_sha256"] = json!("c".repeat(64));
+            let raw = journal.to_string();
+            let plan = verified_plan(raw.as_bytes(), [7; 32], [7; 32], GENERATION).unwrap();
+            let present = |skip: u32| plan.numbered.keys().copied().filter(move |n| *n != skip);
+            assert!(exactly_missing_primary(&plan, primary, present(primary)));
+            assert!(!exactly_missing_primary(
+                &plan,
+                primary,
+                plan.numbered.keys().copied()
+            ));
+            assert!(!exactly_missing_primary(
+                &plan,
+                primary,
+                present(primary).skip(1)
+            ));
+            assert!(!exactly_missing_primary(
+                &plan,
+                primary,
+                present(primary).chain([99])
+            ));
+            for other in 0..12 {
+                if other != primary {
+                    assert!(!exactly_missing_primary(&plan, other, present(other)));
+                    assert!(!exactly_missing_primary(&plan, primary, present(other)));
+                }
             }
         }
     }

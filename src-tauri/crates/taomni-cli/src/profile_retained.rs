@@ -12,7 +12,7 @@ const MODE: &str = "--agent-retained-members";
 pub(super) fn handles(args: &[String]) -> bool {
     matches!(
         args.first().map(String::as_str),
-        Some(MODE | record::MODE | member::MODE)
+        Some(MODE | record::MODE | member::MODE | member::PUBLISHED)
     )
 }
 
@@ -28,6 +28,9 @@ fn option(args: &[String]) -> Option<([u8; 32], &str)> {
 }
 
 pub(super) fn run(args: &[String]) -> ExitCode {
+    if args.first().is_some_and(|value| value == member::PUBLISHED) {
+        return member::run_published(args);
+    }
     if args.first().is_some_and(|value| value == member::MODE) {
         return member::run(args);
     }

@@ -264,3 +264,53 @@ fn native_retained_record_requires_three_absences_and_cannot_authorize_an_acl_ch
     assert!(check().is_err());
     assert!(!root.join(CONTROL).exists());
 }
+
+#[test]
+#[ignore = "Hosted Windows only with isolated NTFS copies and independent evidence"]
+fn r2554_only_published_primary_can_confirm_content_with_one_original_absent() {
+    use crate::windows_private_files::pending_agent_restore::{
+        inspect_retained_members, inspect_retained_published_primary,
+    };
+    assert_eq!(std::env::var("GITHUB_ACTIONS").as_deref(), Ok("true"));
+    let temp = tempfile::tempdir().unwrap();
+    let root = &temp.path().join("profile");
+    let (saved, witness) = complete(root);
+    let journal = fs::read(root.join(CONTROL)).unwrap();
+    let read = |ordinal, hash: String| {
+        let mut raw = format!("{hash}\n").into_bytes();
+        raw.extend_from_slice(&journal);
+        inspect_retained_published_primary(root, raw.as_slice(), witness, EPOCH, ID, ordinal)
+    };
+    let check = || read(0, hash(b"primary"));
+    assert!(check().is_err());
+    fs::remove_file(root.join(INTENT)).unwrap();
+    fs::remove_dir_all(root.join(".pending_restore")).unwrap();
+    fs::remove_file(root.join(CONTROL)).unwrap();
+    assert!(check().is_err());
+    let outside = temp.path().join("held");
+    fs::rename(saved.join("0"), &outside).unwrap();
+    assert!(inspect_retained_members(root, witness, journal.as_slice()).is_err());
+    assert!(read(0, hash(b"wrong")).is_err());
+    assert!(read(4, hash(b"primary")).is_err());
+    for _ in 0..2 {
+        let member = check().unwrap();
+        assert_eq!(
+            (member.id.as_str(), member.name, member.ordinal),
+            (ID, MAIN, 0)
+        );
+        assert!(!saved.join("0").exists());
+        assert!(!root.join(CONTROL).exists());
+        assert_eq!(fs::read(root.join(PRIOR).join(MAIN)).unwrap(), b"primary");
+        assert_eq!(fs::read(root.join(MAIN)).unwrap(), b"current");
+    }
+    write(root, INTENT, b"new");
+    assert!(check().is_err());
+    fs::remove_file(root.join(INTENT)).unwrap();
+    write(&root.join(PRIOR), MAIN, b"changed");
+    assert!(check().is_err());
+    write(&root.join(PRIOR), MAIN, b"primary");
+    assert!(check().is_ok());
+    fs::rename(saved.join("3"), temp.path().join("held-wal")).unwrap();
+    assert!(check().is_err());
+    reject(root, witness);
+}

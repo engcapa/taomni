@@ -70,6 +70,15 @@ enum Inspection {
     Ordinals,
     Copies,
     Inputs,
+    // Only for separately witnessed, post-cleanup diagnostics. Never
+    // construct a JournalReview or approval from this incomplete set.
+    PublishedPrimary(u32),
+}
+
+impl Inspection {
+    fn omitted(self, ordinal: u32) -> bool {
+        self == Self::PublishedPrimary(ordinal)
+    }
 }
 
 struct Journal {
@@ -102,10 +111,14 @@ impl Journal {
         mode: Inspection,
         retained: Option<&[u8]>,
     ) -> io::Result<Self> {
-        if retained.is_some()
-            && (mode != Inspection::Standard || !matches!(phase, Stage::Closed(_)))
+        let incomplete = matches!(mode, Inspection::PublishedPrimary(_));
+        if incomplete && retained.is_none()
+            || retained.is_some()
+                && ((!incomplete && mode != Inspection::Standard)
+                    || !matches!(phase, Stage::Closed(_)))
             || mode == Inspection::Inputs && !phase.before_commit()
-            || !matches!(mode, Inspection::Standard | Inspection::Inputs)
+            || !incomplete
+                && !matches!(mode, Inspection::Standard | Inspection::Inputs)
                 && !matches!(phase, Stage::Remaining(_))
                 && !(mode == Inspection::Copies
                     && matches!(
@@ -207,6 +220,13 @@ impl Journal {
         };
         let mut entries = BTreeMap::new();
         for (&ordinal, record) in &plan.numbered {
+            if mode.omitted(ordinal) {
+                // Errors opening an existing file are not evidence of absence.
+                if present(&saved.path.join(ordinal.to_string()))? {
+                    return Err(unsafe_object());
+                }
+                continue;
+            }
             let entry = numbered(
                 &saved.folder,
                 volume,
@@ -221,6 +241,16 @@ impl Journal {
                 return Err(unsafe_object());
             }
             entries.insert(ordinal, entry);
+        }
+        if let Inspection::PublishedPrimary(ordinal) = mode
+            && (!base.retained()
+                || !crate::committed_journal::retained::member::exactly_missing_primary(
+                    &plan,
+                    ordinal,
+                    entries.keys().copied(),
+                ))
+        {
+            return Err(unsafe_object());
         }
         Ok(Self {
             mode,
@@ -292,6 +322,11 @@ impl Journal {
             }
         }
         for (ordinal, record) in &self.plan.numbered {
+            if self.mode.omitted(*ordinal) {
+                // verify_progress checked the separate published bytes
+                // against this exact journal role above.
+                continue;
+            }
             let entry = self.entries.get(ordinal).ok_or_else(unsafe_object)?;
             verify_hash(
                 &entry.file,
@@ -351,6 +386,13 @@ impl Journal {
         }
         let base = &self.base;
         let mut out = base.check_excluding(input)?;
+        if let Inspection::PublishedPrimary(ordinal) = self.mode {
+            if changed.is_some() || present(&self.saved.path.join(ordinal.to_string()))? {
+                return Err(unsafe_object());
+            }
+            out.extend_from_slice(b"missing-primary");
+            out.extend_from_slice(&ordinal.to_le_bytes());
+        }
         self.outer.check(&base.owner)?;
         note(
             &self.outer.backups,
@@ -420,11 +462,15 @@ impl Journal {
             self.plan
                 .numbered
                 .keys()
+                .filter(|&&n| !self.mode.omitted(n))
                 .map(u32::to_string)
                 .chain(self.previous.as_ref().map(|_| PREVIOUS.to_owned())),
         )?;
         let owner = &base.owner.profile.pin.dir.identity;
         for (&ordinal, record) in &self.plan.numbered {
+            if self.mode.omitted(ordinal) {
+                continue;
+            }
             let label = ordinal.to_string();
             let entry = self.entries.get(&ordinal).ok_or_else(unsafe_object)?;
             if named(&entry.file, false, &label)?.volume_serial_number != base.volume {
@@ -448,6 +494,9 @@ impl Journal {
     }
 
     fn review(&self) -> io::Result<JournalReview> {
+        if matches!(self.mode, Inspection::PublishedPrimary(_)) {
+            return Err(unsafe_object());
+        }
         let mut result = JournalReview {
             id: self.plan.id.clone(),
             members: vec![],

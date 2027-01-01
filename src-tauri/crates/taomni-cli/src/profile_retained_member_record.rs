@@ -1,9 +1,11 @@
 //! Offline comparison of two independently preserved records. Never accept a
-//! member digest on the command line, a path or an authorization to write.
+//! member digest on the command line or an authorization to write. Only
+//! the separate published-primary check accepts an original profile path.
 use super::{ExitCode, closed_member, failure};
 use crate::profile_privacy::{previous, staged_evidence::AGENT, staged_remainder::count};
 
 pub(super) const MODE: &str = "--agent-retained-member-record";
+pub(super) const PUBLISHED: &str = "--agent-retained-published-primary";
 
 struct Selection<'a> {
     commit: [u8; 32],
@@ -14,8 +16,17 @@ struct Selection<'a> {
 }
 
 fn option(args: &[String]) -> Option<Selection<'_>> {
+    let [mode, fields @ .., json] = args else {
+        return None;
+    };
+    if mode != MODE || json != "--json" {
+        return None;
+    }
+    selection(fields)
+}
+
+fn selection(args: &[String]) -> Option<Selection<'_>> {
     let [
-        mode,
         input,
         hash_flag,
         hash,
@@ -29,13 +40,11 @@ fn option(args: &[String]) -> Option<Selection<'_>> {
         name,
         journal,
         member,
-        json,
     ] = args
     else {
         return None;
     };
-    if mode != MODE
-        || input != "--member-digest-and-journal-stdin"
+    if input != "--member-digest-and-journal-stdin"
         || hash_flag != "--commit-sha256"
         || generation_flag != "--original-generation"
         || id_flag != "--restore-id"
@@ -43,7 +52,6 @@ fn option(args: &[String]) -> Option<Selection<'_>> {
         || name_flag != "--agent-file"
         || journal != "--verified-independent-record"
         || member != "--verified-member-record"
-        || json != "--json"
         || !previous::valid(generation)
         || !previous::valid(id)
     {
@@ -62,6 +70,60 @@ fn option(args: &[String]) -> Option<Selection<'_>> {
         id,
         ordinal: ordinal as u32,
         name: expected,
+    })
+}
+
+fn published(args: &[String]) -> Option<(Selection<'_>, &str)> {
+    let [mode, fields @ .., missing, _, _, _] = args else {
+        return None;
+    };
+    if mode != PUBLISHED || missing != "--numbered-primary-already-missing" {
+        return None;
+    }
+    let row = selection(fields)?;
+    let (root, approval) = crate::profile_privacy::parse(args.get(args.len() - 3..)?)?;
+    (approval.is_none() && row.name == AGENT[0] && matches!(row.ordinal, 0 | 4))
+        .then_some((row, root))
+}
+
+pub(super) fn run_published(args: &[String]) -> ExitCode {
+    match published(args) {
+        None => failure("INVALID_INPUT", 2),
+        #[cfg(not(windows))]
+        Some(_) => failure("WINDOWS_REQUIRED", 5),
+        #[cfg(windows)]
+        Some((row, path)) => {
+            use std::{io::IsTerminal, path::Path};
+            use taomni_profile_locks::windows_private_files::pending_agent_restore::inspect_retained_published_primary;
+            let input = std::io::stdin();
+            if input.is_terminal() {
+                return failure("RETAINED_MEMBER_STREAM_REQUIRED", 2);
+            }
+            match inspect_retained_published_primary(
+                Path::new(path),
+                input.lock(),
+                row.commit,
+                row.generation,
+                row.id,
+                row.ordinal,
+            ) {
+                Ok(member) => {
+                    crate::emit_json_and_exit(&published_report(&member.id, member.ordinal), 0)
+                }
+                Err(_) => failure("RETAINED_PRIMARY_CHECK_FAILED", 5),
+            }
+        }
+    }
+}
+
+#[cfg(any(windows, test))]
+fn published_report(id: &str, ordinal: u32) -> serde_json::Value {
+    serde_json::json!({
+        "ok":true,"scope":"agent-retained-published-primary",
+        "originalMatched":true, "controlsAbsent":true, "profileChecked":true,
+        "numberedPrimaryPresent":false,"publishedDigestMatched":true,
+        "applied":false,"restoreAuthorized":false,
+        "member":{"id":id,"ordinal":ordinal,"name":AGENT[0]}
     })
 }
 
@@ -145,6 +207,73 @@ mod tests {
         ]
         .map(String::from)
         .into()
+    }
+
+    #[test]
+    fn r2552_published_primary_is_a_distinct_non_authorizing_mode() {
+        let mut args = words();
+        args[0] = PUBLISHED.into();
+        args[11] = AGENT[0].into();
+        args.pop();
+        args.extend(
+            [
+                "--numbered-primary-already-missing",
+                "--profile-dir",
+                r"C:\Original profile",
+                "--json",
+            ]
+            .map(String::from),
+        );
+        for n in 0..8 {
+            args[9] = n.to_string();
+            assert_eq!(published(&args).is_some(), matches!(n, 0 | 4));
+            assert!(super::super::handles(&args));
+            assert!(super::super::option(&args).is_none());
+            assert!(option(&args).is_none());
+        }
+        args[9] = "0".into();
+        assert_eq!(published(&args).unwrap().1, r"C:\Original profile");
+        for i in 0..args.len() {
+            let mut missing = args.clone();
+            missing.remove(i);
+            assert!(published(&missing).is_none());
+            let mut doubled = args.clone();
+            doubled.insert(i, args[i].clone());
+            assert!(published(&doubled).is_none());
+        }
+        for alternate in [MODE, "--agent-retained-members", "--agent-retained-record"] {
+            args[0] = alternate.into();
+            assert!(published(&args).is_none());
+        }
+        args[0] = PUBLISHED.into();
+        args[16] = "--json".into();
+        assert!(published(&args).is_none());
+        args[16] = r"C:\Original profile".into();
+        args.splice(17..17, ["--confirm-review".into(), "e".repeat(64)]);
+        assert!(published(&args).is_none());
+    }
+
+    #[test]
+    fn r2553_report_never_confirms_the_absent_copy_or_exposes_profile_and_digests() {
+        let report = published_report(ID, 4);
+        assert_eq!(report.as_object().unwrap().len(), 10);
+        assert_eq!(report["scope"], "agent-retained-published-primary");
+        assert_eq!(
+            report["member"],
+            serde_json::json!({"id":ID,"name":AGENT[0],"ordinal":4})
+        );
+        for name in [
+            "ok",
+            "originalMatched",
+            "controlsAbsent",
+            "profileChecked",
+            "publishedDigestMatched",
+        ] {
+            assert_eq!(report[name], true);
+        }
+        for name in ["numberedPrimaryPresent", "applied", "restoreAuthorized"] {
+            assert_eq!(report[name], false);
+        }
     }
 
     #[test]
@@ -242,6 +371,34 @@ mod tests {
                 "member":{"id":ID,"ordinal":7,"name":"orchestration.db-wal"}
             })
         );
+    }
+
+    #[test]
+    fn r2555_published_primary_template_only_admits_the_primary_after_checked_inputs() {
+        let guide = include_str!("orchestration-skill.md");
+        let start = "`taomni-cli orchestration profile-privacy ";
+        let line = guide
+            .lines()
+            .find(|s| s.starts_with(&format!("{start}{PUBLISHED} ")))
+            .unwrap();
+        let template = line
+            .strip_prefix(start)
+            .unwrap()
+            .trim_end_matches('`')
+            .replace("\"<independent-commit-digest>\"", &"a".repeat(64))
+            .replace("\"<independent-generation>\"", GENERATION)
+            .replace("\"<original-id>\"", ID)
+            .replace("\"<original-profile>\"", r"C:\profile")
+            .replace("\"orchestration.db\"", AGENT[0]);
+        for n in 0..8 {
+            let args: Vec<_> = template
+                .replace("\"<original-number>\"", &n.to_string())
+                .split_ascii_whitespace()
+                .map(String::from)
+                .collect();
+            assert_eq!(published(&args).is_some(), matches!(n, 0 | 4));
+            assert!(option(&args).is_none());
+        }
     }
 
     #[test]

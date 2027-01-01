@@ -231,3 +231,17 @@ The following Windows PowerShell 5.1 or PowerShell 7 example uses two existing, 
 Require exit code 0, ok=true, scope=agent-retained-member-record, digestMatched=true, generationMatched=true, layoutMatched=true, memberDigestMatched=true, profileChecked=false, filesChecked=false, applied=false and restoreAuthorized=false. Compare member.id, member.ordinal and member.name against the independently preserved selection. Stop on any conflict, missing field or approval token.
 
 RETAINED_MEMBER_STREAM_REQUIRED and RETAINED_MEMBER_HEADER_INVALID indicate an unsuitable input. `RETAINED_RECORD_*` blocks the underlying journal check. RETAINED_MEMBER_SELECTION_MISMATCH means the chosen row was not verified. RETAINED_MEMBER_DIGEST_MISMATCH means the independent digest does not match that row. Stop on any error. A match establishes agreement between records only. It cannot prove actual file contents, past changes, permissions or recovery and never authorizes writing, restoration, restart or cleanup.
+
+### Compare the published primary if its numbered source was already missing
+
+Use this Windows check only when the numbered Agent primary was already absent and the original active primary, published primary and every other required member remain. Never delete, rename, move or replace a file to qualify. If the numbered primary exists, use the complete comparison. If more than one required member is absent, stop and preserve the evidence separately.
+
+Close all instances and use the original Windows login. First match the independent member record above against the exact committed journal and original generation. Require the original `orchestration.db` slot 0, or 4 when Notes preceded it. Require verified history excluding writes by other accounts. The journal, instruction and staging directory must already have been cleaned up. For the live check, use the exact original local profile root.
+
+`taomni-cli orchestration profile-privacy --agent-retained-published-primary --member-digest-and-journal-stdin --commit-sha256 "<independent-commit-digest>" --original-generation "<independent-generation>" --restore-id "<original-id>" --ordinal "<original-number>" --agent-file "orchestration.db" --verified-independent-record --verified-member-record --numbered-primary-already-missing --profile-dir "<original-profile>" --json`
+
+Reuse the binary redirection example above with this argument list. Keep the independent member digest out of command arguments and logs. Pass exactly 64 lowercase hexadecimal bytes, one LF, then the original journal bytes. The check reads the profile before and after comparing the published copy and the surviving members. It never opens a SQLite connection.
+
+Require exit 0 and all of `ok=true`, `scope=agent-retained-published-primary`, `originalMatched=true`, `controlsAbsent=true`, `profileChecked=true`, `numberedPrimaryPresent=false`, `publishedDigestMatched=true`, `applied=false`, and `restoreAuthorized=false`. Compare `member.id`, `member.ordinal` and `member.name` with the original record. A digest match cannot establish the identity of the absent file, a usable database or WAL, or permission to restore, restart, clean up or change access.
+
+For `INVALID_INPUT`, check the arguments. `WINDOWS_REQUIRED` requires the matching Windows build. `RETAINED_MEMBER_STREAM_REQUIRED` requires redirected binary input. On `RETAINED_PRIMARY_CHECK_FAILED` stop and preserve all remaining files and independent records. Do not retry by modifying the profile.

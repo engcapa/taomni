@@ -303,6 +303,51 @@ pub fn inspect_retained_member_record(
     member::compare(plan, id, ordinal, name, evidence)
 }
 
+/// The original numbered primary was already missing. Match its known
+/// digest against an independently published copy without authorizing
+/// repair, restart, or any member mutation. Other omissions are fatal.
+pub fn inspect_retained_published_primary(
+    path: &Path,
+    mut input: impl std::io::Read,
+    commit: [u8; 32],
+    generation: &str,
+    id: &str,
+    ordinal: u32,
+) -> io::Result<RetainedMemberRecord> {
+    use crate::committed_journal::retained::{member, verified_plan_at};
+    let mut header = zeroize::Zeroizing::new([0u8; 65]);
+    let evidence = member::read_digest(&mut input, &mut header).map_err(|_| unsafe_object())?;
+    let (raw, observed) = retained_bytes(input).map_err(|_| unsafe_object())?;
+    let plan = verified_plan_at(&raw, commit, observed, generation, Some(path))
+        .map_err(|_| unsafe_object())?;
+    let primary =
+        member::compare(plan, id, ordinal, MEMBERS[0], evidence).map_err(|_| unsafe_object())?;
+
+    let journal = Journal::pin_source(
+        path,
+        Stage::Closed(commit),
+        Inspection::PublishedPrimary(ordinal),
+        Some(&raw),
+    )?;
+    let progress = journal.progress.as_ref().ok_or_else(unsafe_object)?;
+    if journal.plan.id != primary.id
+        || !journal.base.retained()
+        || !progress.remaining_old.is_empty()
+        || !progress.pending_publish.is_empty()
+        || progress.completed_steps() != progress.total_steps()
+        || progress.published.last().copied() != Some(MEMBERS[0])
+        || journal.published_companions.is_none()
+    {
+        return Err(unsafe_object());
+    }
+    let snapshot = journal.snapshot(None)?;
+    journal.verify_bytes()?;
+    if snapshot != journal.snapshot(None)? {
+        return Err(unsafe_object());
+    }
+    Ok(primary)
+}
+
 type JournalBytes = (zeroize::Zeroizing<Vec<u8>>, [u8; 32]);
 
 fn retained_bytes(input: impl std::io::Read) -> Result<JournalBytes, RecordError> {

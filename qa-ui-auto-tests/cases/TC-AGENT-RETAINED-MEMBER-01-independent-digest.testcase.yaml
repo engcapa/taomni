@@ -414,6 +414,14 @@ verification:
   - check: Lock the Vault, change the security epoch and leave the primary window with the template visible.
     method: external
     reason: Check that the guide closes, the new owner inherits no responses and Escape respects IME composition.
+  - check: Separately compare a published Agent primary when its numbered source was already absent.
+    method: external
+    reason: >-
+      Use the matching Windows CLI with a dedicated isolated NTFS fixture and synthetic independent
+      records. Run the published-primary check for exactly one absent original and matching rolling
+      copy. Verify the recorded profile, role and ordinal. Refuse an intact set, a changed published
+      copy, a second omission, a different root or generation, or returned controls. Verify no changes
+      to the directory, ACLs or bytes and no authorization to restore. Never remove a user file.
 ui_standard:
 - UI-A11Y-01
 - UI-A11Y-02

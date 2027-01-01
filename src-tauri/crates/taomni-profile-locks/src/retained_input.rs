@@ -94,6 +94,19 @@ pub(crate) fn verified_plan(
     observed: [u8; 32],
     generation: &str,
 ) -> Result<super::Plan, RecordError> {
+    verified_plan_at(raw, expected, observed, generation, None)
+}
+
+/// If a live comparison was requested, reject an unrelated path here,
+/// before opening any directory. This compares spelling only. Recheck
+/// the live generation and every bound handle separately.
+pub(crate) fn verified_plan_at(
+    raw: &[u8],
+    expected: [u8; 32],
+    observed: [u8; 32],
+    generation: &str,
+    original: Option<&std::path::Path>,
+) -> Result<super::Plan, RecordError> {
     use super::{Journal, layout, valid_id};
     use RecordError::{Digest, Generation, Layout, Stream};
     if !(1..=CONTROL_LIMIT).contains(&raw.len()) {
@@ -107,6 +120,9 @@ pub(crate) fn verified_plan(
         return Err(Generation);
     }
     let base = recorded_base(&journal.entries.first().ok_or(Layout)?.path).ok_or(Layout)?;
+    if original.is_some_and(|root| !super::same(&base, root)) {
+        return Err(Layout);
+    }
     // No live objects are available to reject placeholder content digests.
     if journal
         .staged_objects_v1
@@ -295,6 +311,34 @@ mod tests {
             compare_record(duplicate.as_bytes(), [1; 32], [1; 32], GENERATION),
             Err(RecordError::Layout)
         );
+    }
+
+    #[test]
+    fn r2551_live_comparison_must_start_at_the_recorded_local_root() {
+        let raw = fixture(BASE, 2).to_string();
+        let matches = |path: &str| {
+            verified_plan_at(
+                raw.as_bytes(),
+                [7; 32],
+                [7; 32],
+                GENERATION,
+                Some(std::path::Path::new(path)),
+            )
+            .is_ok()
+        };
+        assert!(matches(BASE));
+        assert!(matches(&format!(r"\\?\{BASE}")));
+        assert!(matches(&BASE.replace('\\', "/")));
+        for wrong in [
+            BASE.to_ascii_lowercase(),
+            format!(r"{BASE}\.."),
+            format!(r"{BASE}\"),
+            format!(r"\\server\share\{BASE}"),
+            format!(r"\\?\{}", BASE.replace('\\', "/")),
+            "D:relative".to_string(),
+        ] {
+            assert!(!matches(&wrong));
+        }
     }
 
     #[test]
