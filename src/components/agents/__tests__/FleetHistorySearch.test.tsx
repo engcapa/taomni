@@ -105,6 +105,123 @@ it("requires source-specific consent and searches only selected bindings on deli
   expect(screen.queryByTestId("fleet-tools-modal")).toBeNull();
 });
 
+// Deliver the whole change before React can render the intermediate snapshot.
+function interruptOwner(kind: string) {
+  const before = fleet.getState();
+  const security = vault.getState();
+  act(() => {
+    switch (kind) {
+      case "subscription": fleet.setState({ subscriptionId: "temporary" }); break;
+      case "permission": fleet.setState({ capabilities: before.capabilities.filter((c) => c !== "run.tools") }); break;
+      case "task": fleet.setState({ selectedTaskId: null }); break;
+      case "duplicate": fleet.setState({ tasks: [...before.tasks, ...before.tasks] }); break;
+      case "run": fleet.setState({ runs: [...before.runs, ...before.runs] }); break;
+      case "replacement": fleet.setState({ runs: before.runs.map((row) => ({ ...row, createdAtMs: row.createdAtMs + 1 })) }); break;
+      case "project": fleet.setState({ runs: before.runs.map((row) => ({ ...row, projectId: "temporary" })) }); break;
+      case "frozen": fleet.setState({ runs: before.runs.map((row) => ({ ...row, state: "frozen" })) }); break;
+      case "attempt": fleet.setState({ tasks: before.tasks.map((row) => ({ ...row, attemptCount: row.attemptCount + 1 })) }); break;
+      case "window": fleet.setState({ windowLabel: "elsewhere" }); break;
+      case "new run": fleet.setState({ newRunOpen: true }); break;
+      case "page": fleet.setState({ page: "usage" }); break;
+      case "offline": fleet.setState({ connected: false }); break;
+      case "rotation": vault.setState({ securityEpoch: security.securityEpoch + 1 }); break;
+      case "locking": vault.setState({ transitionPending: true }); break;
+      case "hidden": {
+        const visibility = vi.spyOn(document, "hidden", "get").mockReturnValue(true);
+        document.dispatchEvent(new Event("visibilitychange"));
+        visibility.mockRestore();
+        document.dispatchEvent(new Event("visibilitychange"));
+        break;
+      }
+      default: throw new Error("Unknown interruption");
+    }
+    vault.setState(security, true);
+    fleet.setState(before, true);
+  });
+}
+
+it.each(["subscription", "permission", "task", "duplicate", "run", "replacement", "project", "frozen", "attempt",
+  "window", "new run", "page", "offline", "rotation", "locking", "hidden"])(
+  "withdraws pending index creation after a transient change to %s", async (kind) => {
+    await open();
+    click("build");
+    await screen.findByTestId("confirm-dialog-confirm");
+    interruptOwner(kind);
+    expect(screen.queryByTestId("confirm-dialog-confirm")).toBeNull();
+    expect(screen.queryByTestId("fleet-index-source")).toBeNull();
+    expect(commands()).toEqual([{ type: "status" }]);
+    click("open");
+    await screen.findByTestId("fleet-index-source");
+    expect(commands()).toEqual([{ type: "status" }, { type: "status" }]);
+  },
+);
+
+it("clears both selected sources, text and results before another owner can delete the index", async () => {
+  await open();
+  await build("objective");
+  await build("tasks");
+  click("select-objective");
+  click("select-tasks");
+  change("query", "payment");
+  click("submit");
+  expect(await screen.findByTestId("fleet-index-results")).toHaveTextContent("T-141");
+  const { runs, tasks } = fleet.getState();
+  act(() => fleet.setState({ runs: runs.map((row) => ({ ...row })), tasks: tasks.map((row) => ({ ...row })) }));
+  expect(id("results")).toHaveTextContent("run-billing-1");
+  interruptOwner("subscription");
+  expect(screen.queryByTestId("fleet-index-results")).toBeNull();
+  expect(screen.queryByTestId("fleet-index-query")).toBeNull();
+  click("open");
+  expect(await screen.findByTestId("fleet-index-query")).toHaveValue("");
+  expect(id("select-tasks")).not.toBeChecked();
+  expect(id("select-objective")).not.toBeChecked();
+  click("forget");
+  await screen.findByTestId("confirm-dialog-confirm");
+  interruptOwner("locking");
+  expect(screen.queryByTestId("confirm-dialog-confirm")).toBeNull();
+  expect(commands().map((cmd) => cmd.type)).toEqual(["status", "start", "start", "query", "status"]);
+});
+
+it("does not resume a claimed page after a transient owner change or overwrite fresh status", async () => {
+  await open();
+  const release = holdNextPage();
+  change("source", "events");
+  click("build");
+  await confirm();
+  await waitFor(() => expect(id("status")).toHaveTextContent("32 indexed"));
+  interruptOwner("permission");
+  expect(screen.queryByTestId("fleet-index-source")).toBeNull();
+  click("open");
+  await screen.findByTestId("fleet-index-source");
+  change("source", "events");
+  expect(id("status")).toHaveTextContent("32 indexed");
+  await act(async () => release());
+  expect(commands().filter((cmd) => cmd.type === "continue")).toHaveLength(1);
+  expect(id("status")).toHaveTextContent("32 indexed");
+});
+
+it("allows a fresh read after settlement but never presents frozen or archived history", async () => {
+  await open();
+  const update = (state: "settled" | "frozen" | "archived") => act(() => fleet.setState((s) => ({
+    runs: s.runs.map((row) => row.id === "run-billing-1" ? { ...row, state } : row),
+  })));
+  update("settled");
+  expect(screen.queryByTestId("fleet-index-source")).toBeNull();
+  click("open");
+  await screen.findByTestId("fleet-index-source");
+  update("frozen");
+  expect(screen.queryByTestId("fleet-index-open")).toBeNull();
+  update("archived");
+  expect(screen.queryByTestId("fleet-index-open")).toBeNull();
+  update("settled");
+  expect(screen.queryByTestId("fleet-tools-modal")).toBeNull();
+  expect(screen.queryByTestId("fleet-index-open")).toBeNull();
+  fireEvent.click(screen.getByTestId("fleet-run-tools"));
+  expect(id("open")).toBeEnabled();
+  expect(screen.queryByTestId("fleet-index-source")).toBeNull();
+  expect(commands()).toEqual([{ type: "status" }, { type: "status" }]);
+});
+
 function holdNextPage() {
   let release!: () => void;
   const gate = new Promise<void>((resolve) => { release = resolve; });

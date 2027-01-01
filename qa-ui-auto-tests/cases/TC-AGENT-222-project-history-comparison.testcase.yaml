@@ -694,6 +694,12 @@ verification:
       interaction with Enter and Escape without duplicate approval. Escape during composition must keep the query and tool
       dialog open. Repeat for the single-run search. After composition, Escape clears the query first and closes only when empty.
   native:
+  - check: Interrupt owner access during confirmation, a claimed page and visible results.
+    method: external
+    reason: On the same native build change the subscription, hide the window or revoke run tools and restore access
+      before the next render. Check that the old dialog, query, selection and results disappear. No new page or
+      approval may follow the interruption. Keep the original claim and any clear receipt. Explicitly reopen status
+      before selecting again. Check settled runs separately from frozen and archived runs.
   - check: Verify the actual SQLite grants, audit, lock, primary profile, one-shot release and backup scrub
     method: external
     reason: Use separate disposable profiles on Linux, Windows and macOS. Run orchestration_native_history_compare_restart_refuses_pending_and_visible_tickets.

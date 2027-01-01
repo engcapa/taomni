@@ -246,6 +246,10 @@ it("withdraws the original dialog on a subscription swap and refuses late displa
   await waitFor(() => expect(screen.queryByTestId("confirm-dialog-message")).toBeNull());
   expect(actions()).toEqual(["preview", "clear"]);
   act(() => fleet.setState({ subscriptionId }));
+  expect(screen.queryByTestId("fleet-history-compare")).toBeNull();
+  expect(screen.queryByTestId("fleet-sources-toggle")).toBeNull();
+  fireEvent.click(screen.getByTestId("fleet-index-open"));
+  await screen.findByTestId("fleet-history-compare");
   add(2);
   query();
   await review();

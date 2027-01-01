@@ -3,15 +3,13 @@ import { confirmAppDialog } from "../../lib/appDialogs";
 import { useT } from "../../lib/i18n";
 import {
   allowedQuery, historyBinding, historyRequest, historySources, sameHistoryIndex, searchable,
-  type HistoryBinding, type HistoryContext, type HistoryHits, type HistoryIndex,
+  type HistoryBinding, type HistoryHits, type HistoryIndex,
   type HistorySnapshot, type HistorySource,
 } from "../../lib/orchestration/historySearch";
-import { useOrchestrationStore } from "../../stores/orchestrationStore";
-import { useVaultStore } from "../../stores/vaultStore";
+import { useHistoryIndexAccess, type HistoryTarget } from "./useHistoryIndexAccess";
 import { Button } from "../ui/Button";
 import { FleetHistoryModes } from "./FleetHistoryModes";
 
-type Props = HistoryContext & { epoch: number };
 type Action = "status" | "start" | "continue" | "forget" | "query";
 const labels = {
   objective: "orchestration.indexObjective",
@@ -51,7 +49,13 @@ function Matches({ results }: { results: HistoryHits[] }) {
   </div>;
 }
 
-export function FleetHistorySearch({ runId, generation, epoch }: Props) {
+export function FleetHistorySearch(target: HistoryTarget) {
+  const access = useHistoryIndexAccess(target);
+  if (!access) return null;
+  return <IndexPanel key={access.revision} {...target} signal={access.controller.signal} />;
+}
+
+function IndexPanel({ runId, generation, epoch, signal }: HistoryTarget & { signal: AbortSignal }) {
   const t = useT();
   const [indexes, setIndexes] = useState<HistoryIndex[]>();
   const [source, setSource] = useState<HistorySource>("objective");
@@ -64,7 +68,7 @@ export function FleetHistorySearch({ runId, generation, epoch }: Props) {
   const [building, setBuilding] = useState(false);
   const [pausing, setPausing] = useState(false);
   const [error, setError] = useState<ReturnType<typeof failureMessage>>();
-  const pending = useRef<AbortController | null>(null);
+  const pending = useRef(false);
   const pause = useRef(false);
   const origin = useRef<HTMLElement | null>(null);
   const refresh = useRef<HTMLButtonElement>(null);
@@ -78,10 +82,7 @@ export function FleetHistorySearch({ runId, generation, epoch }: Props) {
 
   useLayoutEffect(() => {
     mounted.current = true;
-    return () => {
-      mounted.current = false;
-      pending.current?.abort();
-    };
+    return () => { mounted.current = false; };
   }, []);
   useLayoutEffect(() => {
     if (busy || !origin.current) return;
@@ -100,11 +101,7 @@ export function FleetHistorySearch({ runId, generation, epoch }: Props) {
   }, [query, editing]);
 
   function live() {
-    const vault = useVaultStore.getState();
-    const fleet = useOrchestrationStore.getState();
-    return mounted.current && fleet.generation === generation && fleet.windowLabel === "main"
-      && fleet.connected && fleet.capabilities.includes("run.tools") && fleet.runs.some((run) => run.id === runId)
-      && vault.securityEpoch === epoch && vault.state !== "locked" && !vault.requiresUnlock && !vault.transitionPending;
+    return mounted.current && !signal.aborted;
   }
 
   function accept(snapshot: HistorySnapshot) {
@@ -120,8 +117,7 @@ export function FleetHistorySearch({ runId, generation, epoch }: Props) {
     if (action === "continue" && index?.state !== "partial") return;
     if (action === "forget" && !index) return;
     const context = { runId, generation };
-    const controller = new AbortController();
-    pending.current = controller;
+    pending.current = true;
     origin.current = element.ownerDocument.activeElement === element ? element : null;
     pause.current = false;
     setBusy(action);
@@ -141,7 +137,7 @@ export function FleetHistorySearch({ runId, generation, epoch }: Props) {
       if (action === "start" || action === "forget") {
         const deleting = action === "forget";
         const ok = await confirmAppDialog({
-          signal: controller.signal,
+          signal,
           title: t("orchestration.runSearch"),
           message: t(deleting ? "orchestration.indexDeletion" : "orchestration.indexQuestion", {
             source: t(labels[source]), run: runId,
@@ -184,7 +180,7 @@ export function FleetHistorySearch({ runId, generation, epoch }: Props) {
         setQuery("");
       }
     } finally {
-      pending.current = null;
+      pending.current = false;
       if (mounted.current) {
         setBusy(undefined);
         setBuilding(false);

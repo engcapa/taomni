@@ -589,6 +589,12 @@ verification:
     reason: At 10 and 18 px in English and Chinese, check long run and index IDs, multiline consent, focus, disabled controls,
       limited coverage, zero matches, overflow and the last source in a narrow window.
   native:
+  - check: Interrupt owner access during confirmation, a claimed page and visible results.
+    method: external
+    reason: On the same native build change the subscription, hide the window or revoke run tools and restore access
+      before the next render. Check that the old dialog, query, selection and results disappear. No new page or
+      approval may follow the interruption. Keep the original claim and any clear receipt. Explicitly reopen status
+      before selecting again. Check settled runs separately from frozen and archived runs.
   - check: Check the original main window, subscription, Vault and isolated FTS5 indexes
     method: external
     reason: Use a matching release QA build with synthetic runs only. Build each source independently. Test different roots,

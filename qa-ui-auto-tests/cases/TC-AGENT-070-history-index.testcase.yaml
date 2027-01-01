@@ -217,6 +217,20 @@ steps:
 - assert_text:
     selector: '[data-testid="fleet-index-results"]'
     contains: run-billing-1
+- click: '[data-testid="fleet-tools-close"]'
+- click: '[data-testid="fleet-run-tools"]'
+- assert_not_visible: '[data-testid="fleet-index-source"]'
+- assert_not_visible: '[data-testid="fleet-index-results"]'
+- click: '[data-testid="fleet-index-open"]'
+- assert_visible: '[data-testid="fleet-index-select-objective"]'
+- assert_not_visible: '[data-testid="fleet-index-results"]'
+- fill:
+    selector: '[data-testid="fleet-index-query"]'
+    value: payment
+- assert_disabled: '[data-testid="fleet-index-submit"]'
+- click: '[data-testid="fleet-index-select-objective"]'
+- assert_enabled: '[data-testid="fleet-index-submit"]'
+- assert_not_visible: '[data-testid="fleet-index-results"]'
 - assert_no_runtime_errors: null
 verification:
   review: reviewed
@@ -487,8 +501,6 @@ verification:
       expectation: The replacement requires a new selection.
     - step: 111
       expectation: The new selection can now be queried.
-    - step: 112
-      expectation: The stale-source path is handled without a runtime exception.
     results:
     - 85
     - 87
@@ -502,7 +514,20 @@ verification:
     - 106
     - 108
     - 111
-    - 112
+  - id: R6
+    requirement: Reopening the owner panel requires a fresh status and deliberate source selection even after a successful search.
+    ui_standard: [UI-BTN-01, UI-CHK-01, UI-DLG-06, UI-INP-01]
+    actions: [112, 113, 116, 119, 121]
+    checkpoints:
+    - {step: 114, expectation: The reopened panel does not assume access to its previous snapshot.}
+    - {step: 115, expectation: Prior results have been withdrawn.}
+    - {step: 117, expectation: Status confirms the existing objective index without rebuilding it.}
+    - {step: 118, expectation: Reading status does not publish or replay the old search.}
+    - {step: 120, expectation: Entering the same words does not recover source consent.}
+    - {step: 122, expectation: Only a new explicit choice enables submission.}
+    - {step: 123, expectation: Choosing a source alone never runs the query.}
+    - {step: 124, expectation: Stale-source handling and recovery finish without a runtime exception.}
+    results: [114, 115, 117, 118, 120, 122, 123, 124]
   visual:
   - check: Search and progress in the primary modal
     method: manual
@@ -511,6 +536,12 @@ verification:
       Keep the search text and Run Tools open even if the WebView clears isComposing early. Verify no duplicate Enter action or menu interception
       on macOS.
   native:
+  - check: Interrupt owner access during confirmation, a claimed page and visible results.
+    method: external
+    reason: On the same native build change the subscription, hide the window or revoke run tools and restore access
+      before the next render. Check that the old dialog, query, selection and results disappear. No new page or
+      approval may follow the interruption. Keep the original claim and any clear receipt. Explicitly reopen status
+      before selecting again. Check settled runs separately from frozen and archived runs.
   - check: Scoped SQLite upgrade, revocation and cleanup
     method: external
     reason: Start from a disposable v27 profile with two runs, labels with synthetic secrets, sessions, events and task contents.

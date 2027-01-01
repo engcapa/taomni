@@ -337,6 +337,10 @@ it("withdraws an open decision on owner replacement and hides late delivery afte
   await waitFor(() => expect(screen.queryByTestId("confirm-dialog-message")).toBeNull());
   expect(actions()).toEqual(["previewSources", "approveSource", "clear"]);
   act(() => fleet.setState({ subscriptionId }));
+  expect(screen.queryByTestId("fleet-history-compare")).toBeNull();
+  expect(screen.queryByTestId("fleet-sources-toggle")).toBeNull();
+  fireEvent.click(screen.getByTestId("fleet-index-open"));
+  await screen.findByTestId("fleet-history-compare");
   click("toggle");
   await firstPeer();
   const release = block("approveSource");

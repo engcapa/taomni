@@ -598,7 +598,7 @@ export function FleetRunTools({ run, task, onClose }: Props) {
         </div>}
       </fieldset>
       {windowLabel === "main" && connected && !locked && <FleetHistorySearch
-        key={JSON.stringify([generation, runId, epoch])} runId={runId} generation={generation} epoch={epoch} />}
+        key={JSON.stringify([generation, runId, task.id, epoch])} runId={runId} taskId={task.id} generation={generation} epoch={epoch} />}
       {message && (!messageScope || messageScope === branchKey || messageScope === budgetKey || messageScope === checkpointScope) && <p role="status" data-testid="fleet-tools-result">{message}</p>}
       {error && !withdrawn && <p role="alert" data-testid="fleet-tools-error">{error}</p>}
     </div>
