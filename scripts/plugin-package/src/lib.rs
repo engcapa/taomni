@@ -1,9 +1,13 @@
 //! Build one immutable official plugin ZIP and verify its detached signature.
 
+mod browser;
 pub mod qa_catalog;
 pub mod qa_first_release;
 pub mod release_catalog;
 pub mod signing;
+#[path = "../../../src-tauri/crates/taomni-browser-routing/src/windows_release.rs"]
+mod windows_release;
+pub use browser::inspect_browser;
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs::{self, File};
@@ -71,10 +75,9 @@ pub fn package(
         }),
         "disposable CEF QA payload cannot be signed for release"
     );
-    ensure!(
-        slug != "tao-browser",
-        "G-CEF-01 blocks release signing for Tao Browser"
-    );
+    if slug == "tao-browser" {
+        browser::authorize(payload, platform, &manifest, &files)?;
+    }
     let version = string(&manifest, "version")?;
     semver::Version::parse(version).context("invalid module version")?;
     let api = string(&manifest, "coreApiVersion")?;

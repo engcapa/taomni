@@ -1,0 +1,158 @@
+//! The signer only uses the reviewed module declaration compiled from its
+//! trusted checkout. A downloaded archive cannot promote a provisional module.
+use super::{payload_files, windows_release as windows};
+use anyhow::{Result, ensure};
+use serde_json::{Value, json};
+use sha2::{Digest, Sha256};
+use std::{collections::BTreeMap, fs, path::Path};
+
+const DECLARATION: &str = include_str!("../../../src-tauri/plugins/tao-browser/module.json");
+
+fn matches_source(manifest: &Value, declaration: &str) -> Result<bool> {
+    let mut trusted: Value = serde_json::from_str(declaration)?;
+    if trusted["entry"]["host"] == "taomni-plugin-tao-browser" {
+        trusted["entry"]["host"] = windows::HOST.into();
+    }
+    Ok(windows::manifest_allowed(windows::PLATFORM, &trusted) && trusted == *manifest)
+}
+
+fn check(
+    payload: &Path,
+    platform: &str,
+    manifest: &Value,
+    files: &BTreeMap<String, String>,
+) -> Result<()> {
+    ensure!(
+        windows::manifest_allowed(platform, manifest),
+        "invalid Windows browser declaration"
+    );
+    ensure!(
+        windows::payload_allowed(files, false),
+        "unexpected CEF release files or inventory"
+    );
+    let bytes = fs::read(payload.join("module.json"))?;
+    ensure!(
+        format!("{:x}", Sha256::digest(&bytes)) == files["module.json"]
+            && serde_json::from_slice::<Value>(&bytes)? == *manifest,
+        "browser manifest changed during validation"
+    );
+    let host = payload.join(windows::HOST);
+    ensure!(
+        fs::metadata(&host)?.len() <= 128 * 1024 * 1024,
+        "unexpected browser host size"
+    );
+    let image = fs::read(host)?;
+    ensure!(
+        image.starts_with(b"MZ")
+            && image
+                .windows(windows::INDEX_SHA256.len())
+                .any(|s| s == windows::INDEX_SHA256.as_bytes())
+            && format!("{:x}", Sha256::digest(&image)) == files[windows::HOST],
+        "browser host is not bound to the public CEF inventory"
+    );
+    ensure!(
+        fs::metadata(payload.join(windows::FRONTEND))?.len() > 0,
+        "empty browser renderer"
+    );
+    Ok(())
+}
+
+pub(super) fn authorize(
+    payload: &Path,
+    platform: &str,
+    manifest: &Value,
+    files: &BTreeMap<String, String>,
+) -> Result<()> {
+    ensure!(
+        matches_source(manifest, DECLARATION)?,
+        "G-CEF-01 blocks release signing for Tao Browser until the trusted Windows declaration is stable"
+    );
+    check(payload, platform, manifest, files)
+}
+
+/// No key material or signing operation is needed to diagnose an unsigned payload.
+pub fn inspect_browser(payload: &Path) -> Result<Value> {
+    ensure!(
+        payload.is_dir() && !payload.is_symlink(),
+        "invalid payload directory"
+    );
+    let files = payload_files(payload)?;
+    let manifest: Value = serde_json::from_slice(&fs::read(payload.join("module.json"))?)?;
+    check(payload, windows::PLATFORM, &manifest, &files)?;
+    Ok(json!({
+        "platform":windows::PLATFORM, "version":manifest["version"],
+        "host":files[windows::HOST], "renderer":files[windows::FRONTEND],
+        "inventory":files[windows::INDEX], "files":files.len(),
+        "releaseDeclarationMatches":matches_source(&manifest,DECLARATION)?,
+        "signed":false,
+    }))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::{sha256, signing::ReleaseSigner, write_payload_zip};
+    use base64::{Engine, engine::general_purpose::STANDARD};
+
+    fn example() -> Value {
+        let mut value: Value = serde_json::from_str(DECLARATION).unwrap();
+        value["status"] = "stable".into();
+        value["platforms"] = json!([windows::PLATFORM]);
+        value["entry"]["host"] = windows::HOST.into();
+        value["permissions"] = json!(["fs.dataDir", "network.egress"]);
+        value
+    }
+
+    #[test]
+    fn browser_promotion_requires_trusted_declaration_and_exact_capabilities() {
+        let mut manifest = example();
+        let mut source = manifest.clone();
+        source["entry"]["host"] = "taomni-plugin-tao-browser".into();
+        assert!(matches_source(&manifest, &source.to_string()).unwrap());
+        let mut pending = source.clone();
+        pending["status"] = "provisional".into();
+        assert!(!matches_source(&manifest, &pending.to_string()).unwrap());
+        assert!(!windows::manifest_allowed("linux-x86_64", &manifest));
+        for key in ["commands", "permissions", "platforms", "backupPaths"] {
+            let mut bad = manifest.clone();
+            bad[key].as_array_mut().unwrap().push("unexpected".into());
+            assert!(!matches_source(&bad, &bad.to_string()).unwrap());
+        }
+        manifest["version"] = "0.1.1-qa.1".into();
+        assert!(!matches_source(&manifest, &manifest.to_string()).unwrap());
+    }
+
+    #[test]
+    #[ignore = "requires a disposable full release-layout payload"]
+    fn browser_rehearsal() {
+        let root = std::path::PathBuf::from(std::env::var_os("TAOMNI_BROWSER_REHEARSAL").unwrap());
+        let payload = root.join("payload");
+        let input = inspect_browser(&payload).unwrap();
+        let manifest: Value =
+            serde_json::from_slice(&fs::read(payload.join("module.json")).unwrap()).unwrap();
+        let files = payload_files(&payload).unwrap();
+        let mut damaged = files.clone();
+        damaged.insert("runtime/libcef.dll".into(), "0".repeat(64));
+        assert!(!windows::payload_allowed(&damaged, false));
+        assert!(!windows::payload_allowed(&files, true));
+        let signer = ReleaseSigner::test_key();
+        if input["releaseDeclarationMatches"] == false {
+            assert!(authorize(&payload, windows::PLATFORM, &manifest, &files).is_err());
+        }
+        let output = root.join("test-only");
+        fs::create_dir(&output).unwrap();
+        let zip = output.join("browser.taomni-plugin");
+        write_payload_zip(&zip, &payload, &files, |name| name == windows::HOST).unwrap();
+        let digest = sha256(&zip).unwrap();
+        let comment = format!(
+            "id=taomni-plugin-tao-browser version={} platform={} coreApiVersion=1 sha256={digest}",
+            manifest["version"].as_str().unwrap(),
+            windows::PLATFORM
+        );
+        let signature = signer.sign(&zip, &comment).unwrap();
+        let key = signer.test_public_key();
+        fs::write(output.join("browser.minisig"), signature).unwrap();
+        fs::write(output.join("browser.pub"), STANDARD.encode(key)).unwrap();
+        println!("Test identity only. Archive SHA-256 {digest}");
+    }
+}

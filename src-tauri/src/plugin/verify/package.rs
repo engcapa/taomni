@@ -348,7 +348,12 @@ fn validate_manifest(
     if verified.workbench {
         super::workbench::check(&manifest, checksums)?;
     } else if manifest.slug == "tao-browser" && !browser_control_only(&manifest) {
-        return Err(invalid("unqualified browser module capability"));
+        use taomni_browser_routing::windows_release;
+        if !windows_release::manifest_allowed(platform, &serde_json::from_slice(raw_manifest)?)
+            || !windows_release::payload_allowed(checksums, true)
+        {
+            return Err(invalid("unqualified browser module capability"));
+        }
     }
     crate::plugin::services::manifest_grants(&manifest)
         .map_err(|_| invalid("module.json declares an unauthorized fixed-key owner"))?;

@@ -34,8 +34,9 @@ struct Installed {
 impl Installed {
     fn locate(generation: Uuid, root: &Path, pin: &str) -> io::Result<Self> {
         let profile = root.canonicalize()?;
-        let fixtures = profile.ends_with("com.taomni.app.qa");
-        if generation.is_nil() || !(fixtures || profile.ends_with("com.taomni.app")) {
+        let qa = profile.ends_with("com.taomni.app.qa");
+        let fixtures = !cfg!(feature = "windows-cef-release");
+        if generation.is_nil() || !(qa || (!fixtures && profile.ends_with("com.taomni.app"))) {
             return Err(failed());
         }
         let install = profile
@@ -56,6 +57,9 @@ impl Installed {
 }
 
 pub fn serve_installed() -> io::Result<()> {
+    #[cfg(feature = "windows-cef-release")]
+    let pin = taomni_browser_routing::windows_release::INDEX_SHA256;
+    #[cfg(not(feature = "windows-cef-release"))]
     let pin = option_env!("TAOMNI_CEF_RUNTIME_SHA256").ok_or_else(failed)?;
     crate::serve_factory(true, move |generation, root| {
         let native = Installed::locate(generation, root, pin)?;

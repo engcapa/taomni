@@ -14,7 +14,7 @@ SCREENSHOT_ASSETS = {
 
 
 def frontend_files(built: Path, slug: str, *, with_receipt: bool) -> dict[str, Path]:
-    if slug not in {"rdp-client", "vnc-client", "mail", "mfa", "screenshot", "sockscap",
+    if slug not in {"rdp-client", "vnc-client", "mail", "mfa", "screenshot", "sockscap", "tao-browser",
                     "rdp-server", "vnc-server", "servers", "taoffice-pdf", "taoffice-excel", "taoffice-word", "taoffice-project", "taoffice-video",
                     "taoffice-ppt", "taoffice-visio", "taoffice-image", "calculator"}:
         raise ValueError("Unexpected module")

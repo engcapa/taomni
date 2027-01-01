@@ -195,7 +195,9 @@ jobs:
           if not declared or declared - {target['platform'] for target in targets}:
               raise SystemExit('manifest must declare supported production release targets')
           targets = [target for target in targets if target['platform'] in declared]
-          built_frontend = slug in {'calculator', 'vnc-client', 'rdp-client', 'mail', 'mfa', 'screenshot', 'sockscap',
+          if slug == 'tao-browser' and (status != 'stable' or declared != {'windows-x86_64'}):
+              raise SystemExit('Tao Browser requires the reviewed stable Windows declaration')
+          built_frontend = slug in {'calculator', 'vnc-client', 'rdp-client', 'mail', 'mfa', 'screenshot', 'sockscap', 'tao-browser',
                                    'rdp-server', 'vnc-server', 'servers', 'taoffice-pdf', 'taoffice-excel', 'taoffice-word', 'taoffice-project', 'taoffice-ppt', 'taoffice-visio', 'taoffice-image', 'taoffice-video'}
           output = os.environ['GITHUB_OUTPUT']
           with open(output, 'a', encoding='utf-8') as stream:
@@ -234,8 +236,8 @@ jobs:
         with:
           ref: ${{ needs.source.outputs.sha }}
           persist-credentials: false
-      - name: Set up Python for Project package source verification
-        if: needs.source.outputs.slug == 'taoffice-project'
+      - name: Set up Python for Project and browser package verification
+        if: needs.source.outputs.slug == 'taoffice-project' || needs.source.outputs.slug == 'tao-browser'
         uses: actions/setup-python@v5
         with:
           python-version: '3.12'
@@ -282,8 +284,11 @@ jobs:
         with:
           platform: ${{ matrix.platform }}
       - name: Build the module host without signing credentials
-        if: needs.source.outputs.package != ''
+        if: needs.source.outputs.package != '' && needs.source.outputs.slug != 'tao-browser'
         run: cargo build --manifest-path src-tauri/Cargo.toml -p '${{ needs.source.outputs.package }}' --release --target '${{ matrix.target }}' --locked
+      - name: Build the public Windows browser host without a QA pin
+        if: needs.source.outputs.slug == 'tao-browser'
+        run: cargo build --manifest-path src-tauri/Cargo.toml -p taomni-plugin-tao-browser --features windows-cef-release --release --target x86_64-pc-windows-msvc --locked
       - name: Build the Windows VNC key helper
         if: needs.source.outputs.slug == 'vnc-client' && runner.os == 'Windows'
         run: cargo build --manifest-path src-tauri/Cargo.toml -p taomni-vnc-key-helper --bin taomni-vnc-key-helper --release --target '${{ matrix.target }}' --locked
@@ -340,6 +345,20 @@ jobs:
         env:
           MODULE_SOURCE_SHA: ${{ needs.source.outputs.sha }}
         run: python src-tauri/plugins/taoffice-project/packaging/project_source.py stage unsigned-module "$MODULE_SOURCE_SHA"
+      - name: Build the Windows CEF client from the pinned minimal SDK
+        if: needs.source.outputs.slug == 'tao-browser'
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $locator = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe"
+          $tool = & $locator -version '[17.0,18.0)' -latest -products '*' -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
+          if (!$tool) { throw 'Visual Studio 2022 C++ tools are required' }
+          & "$tool\Common7\Tools\Launch-VsDevShell.ps1" -Arch amd64 -HostArch amd64 -SkipAutomaticLocation
+          python -B -E -s .github/actions/tao-browser-runtime/build.py --output browser-runtime
+          if ($LASTEXITCODE) { throw 'CEF release build or inventory verification failed' }
+      - name: Check Windows CEF bytes and attach the public inventory
+        if: needs.source.outputs.slug == 'tao-browser'
+        run: python src-tauri/plugins/tao-browser/packaging/windows.py --runtime browser-runtime --attach unsigned-module
       - name: Stage the TaOffice Media shared runtime and source notices
         if: needs.source.outputs.slug == 'taoffice-video'
         env:
@@ -478,6 +497,14 @@ jobs:
           FRONTEND_TOOLING: ${{ github.workflow_sha }}
           MODULE_SLUG: ${{ needs.source.outputs.slug }}
         run: python scripts/stage-vnc-frontend.py trusted-desktop-frontend candidate/unsigned-module "$MODULE_SOURCE" "$FRONTEND_TOOLING" "$MODULE_SLUG"
+      - name: Verify the complete browser payload before loading signing credentials
+        if: needs.source.outputs.slug == 'tao-browser'
+        run: |
+          set -euo pipefail
+          scripts/plugin-package/target/release/taomni-plugin-package \
+            --inspect-browser candidate/unsigned-module > browser-inspection.json
+          jq -e '.releaseDeclarationMatches == true and .signed == false and .files == 240 and .platform == "windows-x86_64"' browser-inspection.json
+          cat browser-inspection.json
       - name: Verify the module Xray files against trusted pinned digests
         if: needs.source.outputs.slug == 'sockscap'
         env:

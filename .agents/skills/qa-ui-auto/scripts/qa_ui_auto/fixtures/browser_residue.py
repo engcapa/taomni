@@ -14,7 +14,8 @@ FILES = {
     "active.json": b'{"activeVersion":"0.0.7","previousVersion":null}\n',
     "versions/0.0.7/module.json": (
         b'{"slug":"tao-browser","id":"taomni-plugin-tao-browser",'
-        b'"name":"Unverified local residue","version":"0.0.7"}\n'
+        b'"name":"Unverified local residue","version":"0.0.7","status":"stable",'
+        b'"permissions":["fs.dataDir","network.egress"],"commands":["browser/openPage"]}\n'
     ),
     "data/previous.txt": b"synthetic retained document, not an installation\n",
 }
