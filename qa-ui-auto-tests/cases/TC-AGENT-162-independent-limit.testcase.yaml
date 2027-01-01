@@ -279,6 +279,38 @@ steps:
 - assert_not_visible: '[data-testid="fleet-direct-open-1"]'
 - assert_not_visible: '[data-testid="fleet-direct-open-2"]'
 - assert_no_runtime_errors: null
+- open: ${cfg.app.base_url}/?fleetFixture=budget-renewal&signedCycle=sources-mismatch&periodWindows=1&localPeriod=1&accountPeriod=1&independentPeriods=personal&comparisonWindow=short
+- wait_for: '[data-testid="welcome-panel"]'
+- click: '[data-testid="home-open-agents"]'
+- wait_for: '[data-testid="fleet-task-item-T-141"]'
+- click: '[data-testid="fleet-task-item-T-141"]'
+- click: '[data-testid="fleet-run-tools"]'
+- wait_for: '[data-testid="fleet-budget-read"]'
+- click: '[data-testid="fleet-budget-read"]'
+- wait_for: '[data-testid="fleet-independent-read"]'
+- click: '[data-testid="fleet-independent-read"]'
+- wait_for: '[data-testid="fleet-independent-result"]'
+- assert_text:
+    selector: '[data-testid="fleet-independent-result"]'
+    contains: The latest verified period has ended
+- assert_not_visible: '[data-testid="fleet-direct-open-1"]'
+- assert_text:
+    selector: '[data-testid="fleet-direct-open-2"]'
+    contains: future turns
+- press:
+    selector: '[data-testid="fleet-direct-open-2"]'
+    key: Enter
+- wait_for: '[data-testid="fleet-direct-editor"]'
+- wait_for: '[data-testid="fleet-independent-error"]'
+- assert_not_visible: '[data-testid="fleet-direct-editor"]'
+- assert_not_visible: '[data-testid="fleet-independent-result"]'
+- assert_focus_on: '[data-testid="fleet-independent-read"]'
+- press:
+    selector: '[data-testid="fleet-independent-read"]'
+    key: Enter
+- wait_for: '[data-testid="fleet-independent-result"]'
+- assert_not_visible: '[data-testid="fleet-direct-editor"]'
+- assert_no_runtime_errors: null
 verification:
   review: reviewed
   requirements:
@@ -695,26 +727,113 @@ verification:
     - 143
     - 144
     - 145
+  - id: R4
+    requirement: Withdraw the open editor when the original account comparison expires. Require a fresh scan before another
+      decision.
+    ui_standard:
+    - UI-BTN-01
+    - UI-KEY-01
+    - UI-I18N-01
+    - UI-A11Y-01
+    - UI-A11Y-02
+    - UI-PAT-06
+    - UI-BTN-04
+    - UI-FOC-02
+    - UI-INP-01
+    - UI-INP-02
+    - UI-INP-06
+    - UI-INP-07
+    - UI-CHK-01
+    - UI-CHK-03
+    - UI-DLG-04
+    - UI-DLG-06
+    - UI-DLG-07
+    actions:
+    - 146
+    - 148
+    - 150
+    - 151
+    - 153
+    - 155
+    - 160
+    - 166
+    checkpoints:
+    - step: 147
+      expectation: The isolated profile has loaded.
+    - step: 149
+      expectation: The original task is available.
+    - step: 152
+      expectation: The original run has its own budget.
+    - step: 154
+      expectation: Disjoint periods may be inspected separately.
+    - step: 156
+      expectation: The comparison covers both participants.
+    - step: 157
+      expectation: The expired participant is separately labelled.
+    - step: 158
+      expectation: An expired participant cannot create or remove a new ceiling.
+    - step: 159
+      expectation: Check the separate purpose of this action.
+    - step: 161
+      expectation: Only the selected account has an editor.
+    - step: 162
+      expectation: The original comparison ends while its editor is still open.
+    - step: 163
+      expectation: The expired editor no longer accepts changes or approvals.
+    - step: 164
+      expectation: The previous account details have been removed.
+    - step: 165
+      expectation: Keyboard focus returns to the action for requesting a fresh comparison.
+    - step: 167
+      expectation: Only a new comparison restores the verified account details.
+    - step: 168
+      expectation: The previous decision is not reopened on the new result.
+    - step: 169
+      expectation: Discarding the old data and rereading completes without renderer errors.
+    results:
+    - 147
+    - 149
+    - 152
+    - 154
+    - 156
+    - 157
+    - 158
+    - 159
+    - 161
+    - 162
+    - 163
+    - 164
+    - 165
+    - 167
+    - 168
+    - 169
   visual:
   - check: Inspect both languages and the full UTC decision at both font endpoints
     method: manual
-    reason: Use light and dark themes, narrow windows, long aliases and a keyboard-only confirmation. Check focus return, IME,
-      fractional amounts and ambiguous local times.
+    reason: Use light and dark themes, narrow windows, long aliases and a keyboard-only confirmation. Check focus return,
+      IME, fractional amounts and ambiguous local times.
   native:
   - check: Use the real Core ledger and isolated main window
     method: external
-    reason: Confirm a missing budget using a personal account with complete signed receipts and another contributor whose reports
-      have ended. Verify exact scope, initial zero balance, persisted operation and unchanged source freeze through a restart.
+    reason: Confirm a missing budget using a personal account with complete signed receipts and another contributor whose
+      reports have ended. Verify exact scope, initial zero balance, persisted operation and unchanged source freeze through
+      a restart.
   - check: Use the real Core ledger and isolated main window
     method: external
     reason: Verify a separate unused-policy withdrawal and audit. Repeat after a same-value edit, a reservation, signed correction,
-      Vault change, lost acknowledgement, snapshot restore and competing actor. No other budget, settled charge, warning or provider
-      credential may be removed.
+      Vault change, lost acknowledgement, snapshot restore and competing actor. No other budget, settled charge, warning or
+      provider credential may be removed.
   - check: Release the personal review on an interrupted permission or Vault change
     method: external
-    reason: In the original main window withdraw the grant and restore it before the next paint during the first page,
-      the next page and the owner dialog. Retain a redacted ticket trace and verify one cancellation request per pending
-      ticket, no second page after withdrawal and no limit change. An unrelated grant must preserve the intended selection.
+    reason: In the original main window withdraw the grant and restore it before the next paint during the first page, the
+      next page and the owner dialog. Retain a redacted ticket trace and verify one cancellation request per pending ticket,
+      no second page after withdrawal and no limit change. An unrelated grant must preserve the intended selection.
+  - check: Suspend the original decision across the comparison deadline.
+    method: external
+    reason: In a dedicated signed QA session, wait before starting the subsequent review so the original comparison ends first.
+      Resume immediately before confirmation with a delayed renderer timer. Check that no confirmation was sent, the newer
+      ticket is discarded once and restoring an earlier wall time cannot restore old approvals. Compare the ledger and original
+      audit IDs and retain no account details or tokens.
 ui_standard:
 - UI-A11Y-01
 - UI-A11Y-02

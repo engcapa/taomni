@@ -26,6 +26,7 @@ type Props = {
   prior: Budget;
   turns: number;
   evidence: IndependentEvidence;
+  checkComparison: () => boolean;
   live: () => boolean;
   close: () => void;
   onRenewed: (result?: { id: string; budget: Budget }) => void;
@@ -37,7 +38,7 @@ type Stage = { step: "input" | "failed" | "sending" | "expired" }
 
 const time = (n: number) => new Date(n).toISOString();
 
-export function FleetRestrictedRenewal({ subset, voluntary, replacement, generation, source, prior, evidence, turns, live, close, onRenewed }: Props) {
+export function FleetRestrictedRenewal({ subset, voluntary, replacement, generation, source, prior, evidence, turns, checkComparison, live, close, onRenewed }: Props) {
   const t = useT();
   const [choice, changeChoice] = useState(noReturn);
   const { readmit, interval, depth } = choice;
@@ -96,7 +97,7 @@ export function FleetRestrictedRenewal({ subset, voluntary, replacement, generat
   const approved = ready && agree && offer && offer.consents.every((row) => checked.includes(row.reference));
 
   function current(id: number) {
-    return active.current && sequence.current === id && live();
+    return active.current && sequence.current === id && live() && (writing.current || checkComparison());
   }
 
   function revoke() {
@@ -150,7 +151,7 @@ export function FleetRestrictedRenewal({ subset, voluntary, replacement, generat
   }, [pending]);
 
   async function inspect(from?: PeriodProgress) {
-    if (started.current || expired || !valid || !live() || document.hidden
+    if (started.current || expired || !valid || !live() || !checkComparison() || document.hidden
       || (evidence.previousFunding && (prior.restrictedFunding?.review !== evidence.previousFunding
         || prior.restrictedFunding.accounts !== (originalPayers(evidence) ?? evidence.accounts.length)))
       || (from ? stage.step !== "paused" || ticket.current !== from.ticket : !draft)) return;
@@ -206,7 +207,7 @@ export function FleetRestrictedRenewal({ subset, voluntary, replacement, generat
 
   async function narrow(names: string[]) {
     if (!offer || !review || !choosing || ready || started.current || expired || !valid
-      || dialog.current || writing.current || document.hidden || !live() || ticket.current !== offer.ticket) return;
+      || dialog.current || writing.current || document.hidden || !live() || !checkComparison() || ticket.current !== offer.ticket) return;
     const id = ++sequence.current;
     started.current = true;
     setStage({ step: "scanning", progress: offer });
@@ -304,7 +305,7 @@ export function FleetRestrictedRenewal({ subset, voluntary, replacement, generat
 
   async function apply() {
     if (!review || !offer || !approved || dialog.current || writing.current || expired || !valid
-      || !live() || document.hidden || ticket.current !== offer.ticket) return;
+      || !live() || !checkComparison() || document.hidden || ticket.current !== offer.ticket) return;
     const id = sequence.current;
     const control = new AbortController();
     dialog.current = control;

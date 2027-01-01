@@ -1,7 +1,7 @@
 id: TC-AGENT-176
 title: Review a new run period with only the original approved accounts
-description: Check that the owner must exclude every former participant, confirm each remaining limit, and re-read a missing renewal
-  receipt. No browser example can activate funding.
+description: Check that the owner must exclude every former participant, confirm each remaining limit, and re-read a missing
+  renewal receipt. No browser example can activate funding.
 modes:
 - browser
 covers:
@@ -249,6 +249,40 @@ steps:
 - assert_not_visible: '[data-testid="fleet-direct-open-2"]'
 - assert_not_visible: '[data-testid="fleet-limited-open"]'
 - assert_no_runtime_errors: null
+- open: ${cfg.app.base_url}/?fleetFixture=budget-renewal&signedCycle=sources-mismatch&periodWindows=1&localPeriod=1&accountPeriod=1&independentPeriods=restricted&comparisonWindow=short
+- wait_for: '[data-testid="welcome-panel"]'
+- click: '[data-testid="home-open-agents"]'
+- wait_for: '[data-testid="fleet-task-item-T-141"]'
+- click: '[data-testid="fleet-task-item-T-141"]'
+- click: '[data-testid="fleet-run-tools"]'
+- wait_for: '[data-testid="fleet-budget-read"]'
+- click: '[data-testid="fleet-budget-read"]'
+- wait_for: '[data-testid="fleet-independent-read"]'
+- click: '[data-testid="fleet-independent-read"]'
+- wait_for: '[data-testid="fleet-independent-result"]'
+- assert_text:
+    selector: '[data-testid="fleet-independent-result"]'
+    contains: The latest verified period has ended
+- assert_not_visible: '[data-testid="fleet-direct-open-1"]'
+- assert_text:
+    selector: '[data-testid="fleet-limited-open"]'
+    contains: remaining accounts
+- assert_not_visible: '[data-testid="fleet-limited-active"]'
+- press:
+    selector: '[data-testid="fleet-limited-open"]'
+    key: Enter
+- wait_for: '[data-testid="fleet-limited-editor"]'
+- assert_focus_on: '[data-testid="fleet-limited-amount"]'
+- wait_for: '[data-testid="fleet-independent-error"]'
+- assert_not_visible: '[data-testid="fleet-limited-editor"]'
+- assert_not_visible: '[data-testid="fleet-independent-result"]'
+- assert_focus_on: '[data-testid="fleet-independent-read"]'
+- press:
+    selector: '[data-testid="fleet-independent-read"]'
+    key: Enter
+- wait_for: '[data-testid="fleet-independent-result"]'
+- assert_not_visible: '[data-testid="fleet-limited-editor"]'
+- assert_no_runtime_errors: null
 verification:
   review: reviewed
   requirements:
@@ -392,7 +426,8 @@ verification:
     - 50
     - 52
   - id: R2
-    requirement: Individually confirm the excluded and included accounts plus the exact aggregate. An unknown result is not replayed.
+    requirement: Individually confirm the excluded and included accounts plus the exact aggregate. An unknown result is not
+      replayed.
     ui_standard:
     - UI-BTN-01
     - UI-KEY-01
@@ -607,6 +642,92 @@ verification:
     - 125
     - 126
     - 127
+  - id: R4
+    requirement: Withdraw the open editor when the original account comparison expires. Require a fresh scan before another
+      decision.
+    ui_standard:
+    - UI-BTN-01
+    - UI-KEY-01
+    - UI-I18N-01
+    - UI-A11Y-01
+    - UI-A11Y-02
+    - UI-PAT-06
+    - UI-BTN-04
+    - UI-FOC-02
+    - UI-INP-01
+    - UI-INP-02
+    - UI-INP-06
+    - UI-INP-07
+    - UI-CHK-01
+    - UI-CHK-03
+    - UI-DLG-04
+    - UI-DLG-06
+    - UI-DLG-07
+    actions:
+    - 128
+    - 130
+    - 132
+    - 133
+    - 135
+    - 137
+    - 143
+    - 150
+    checkpoints:
+    - step: 129
+      expectation: The isolated profile has loaded.
+    - step: 131
+      expectation: The original task is available.
+    - step: 134
+      expectation: The original run has its own budget.
+    - step: 136
+      expectation: Disjoint periods may be inspected separately.
+    - step: 138
+      expectation: The comparison covers both participants.
+    - step: 139
+      expectation: The expired participant is separately labelled.
+    - step: 140
+      expectation: An expired participant cannot create or remove a new ceiling.
+    - step: 141
+      expectation: Keep the restricted choice separate.
+    - step: 142
+      expectation: An expired run has no new cycle.
+    - step: 144
+      expectation: The new run form is separate from each original account.
+    - step: 145
+      expectation: Enter a new total without reusing a prior amount.
+    - step: 146
+      expectation: The original comparison ends while its editor is still open.
+    - step: 147
+      expectation: The expired editor no longer accepts changes or approvals.
+    - step: 148
+      expectation: The previous account details have been removed.
+    - step: 149
+      expectation: Keyboard focus returns to the action for requesting a fresh comparison.
+    - step: 151
+      expectation: Only a new comparison restores the verified account details.
+    - step: 152
+      expectation: The previous decision is not reopened on the new result.
+    - step: 153
+      expectation: Discarding the old data and rereading completes without renderer errors.
+    results:
+    - 129
+    - 131
+    - 134
+    - 136
+    - 138
+    - 139
+    - 140
+    - 141
+    - 142
+    - 144
+    - 145
+    - 146
+    - 147
+    - 148
+    - 149
+    - 151
+    - 152
+    - 153
   visual:
   - check: Inspect long issuer and participant labels, fixed amounts and local deadlines
     method: manual
@@ -614,18 +735,25 @@ verification:
   native:
   - check: Verify the restricted run and its funding history
     method: external
-    reason: Upgrade a v33 disposable writer. Verify two or more signed accounts, prior charges, sole live credential, exact account
-      reservation and run baseline. Require the original process, source and user approval. Retry with an expired, replaced or
-      unlisted login and a second window.
+    reason: Upgrade a v33 disposable writer. Verify two or more signed accounts, prior charges, sole live credential, exact
+      account reservation and run baseline. Require the original process, source and user approval. Retry with an expired,
+      replaced or unlisted login and a second window.
   - check: Verify the restricted run and its funding history
     method: external
-    reason: Check rollback after audit rejection, unknown responses, actor recovery, shared financing, generation changes and restored
-      backups. Block dispatch until verified, retain old usage and separately verify actual metering with authorized fixtures.
+    reason: Check rollback after audit rejection, unknown responses, actor recovery, shared financing, generation changes
+      and restored backups. Block dispatch until verified, retain old usage and separately verify actual metering with authorized
+      fixtures.
   - check: Retire a reviewed funding group even after immediate reauthorization
     method: external
-    reason: Revoke and restore the original joint permission before the next render during the owner dialog. Try the old
-      confirmation in that turn. Check that no funding operation is issued and any unused ticket is released once,
-      including delayed first and subsequent pages. Read the original budget and compare its settlement and membership.
+    reason: Revoke and restore the original joint permission before the next render during the owner dialog. Try the old confirmation
+      in that turn. Check that no funding operation is issued and any unused ticket is released once, including delayed first
+      and subsequent pages. Read the original budget and compare its settlement and membership.
+  - check: Suspend the original decision across the comparison deadline.
+    method: external
+    reason: In a dedicated signed QA session, wait before starting the subsequent review so the original comparison ends first.
+      Resume immediately before confirmation with a delayed renderer timer. Check that no confirmation was sent, the newer
+      ticket is discarded once and restoring an earlier wall time cannot restore old approvals. Compare the ledger and original
+      audit IDs and retain no account details or tokens.
 ui_standard:
 - UI-A11Y-01
 - UI-A11Y-02

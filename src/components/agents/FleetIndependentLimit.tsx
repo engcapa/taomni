@@ -14,6 +14,7 @@ import { useDeadline } from "./FleetApproval";
 
 type Props = {
   generation: string; source: IndependentTarget; account: IndependentAccount; turns: number;
+  checkComparison: () => boolean;
   live: () => boolean; close: () => void;
 };
 type State = { step: "input" | "failed" | "expired" | "sending" | "uncertain" }
@@ -23,7 +24,7 @@ type State = { step: "input" | "failed" | "expired" | "sending" | "uncertain" }
 
 const time = (ms: number) => new Date(ms).toISOString();
 
-export function FleetIndependentLimit({ generation, account, source, turns, live, close }: Props) {
+export function FleetIndependentLimit({ generation, account, source, turns, checkComparison, live, close }: Props) {
   const t = useT();
   const who = participant(account);
   const lapsed = account.state === "expiredUnused";
@@ -55,7 +56,7 @@ export function FleetIndependentLimit({ generation, account, source, turns, live
   const final = state.step === "applied" || state.step === "uncertain";
 
   function current(id: number) {
-    return active.current && serial.current === id && live();
+    return active.current && serial.current === id && live() && (writing.current || checkComparison());
   }
 
   function discard() {
@@ -109,7 +110,7 @@ export function FleetIndependentLimit({ generation, account, source, turns, live
   }, [pending]);
 
   async function prepare(previous?: PeriodProgress) {
-    if (writing.current || invalid || expired || !live() || document.hidden
+    if (writing.current || invalid || expired || !live() || document.hidden || !checkComparison()
       || (!previous && state.step !== "input") || (previous && state.step !== "paused")) return;
     const change = creating
       ? { type: replacing ? "replace" as const : "set" as const, limitNano, resetAtMs: reset }
@@ -167,7 +168,7 @@ export function FleetIndependentLimit({ generation, account, source, turns, live
 
   async function commit() {
     if (state.step !== "review" || dialog.current || writing.current || !confirmed || expired
-      || !live() || document.hidden || ticket.current !== state.offer.ticket) return;
+      || !live() || document.hidden || !checkComparison() || ticket.current !== state.offer.ticket) return;
     const id = serial.current;
     const control = new AbortController();
     dialog.current = control;

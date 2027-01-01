@@ -158,8 +158,9 @@ export function independentFixture(operation: Record<string, unknown>, run: Budg
       resetAtMs: run.resetAtMs, limit: 1024 };
     if (mode === "limit") return { ...common, status: "limit", turns: 1025 };
     if (mode === "absent") return { ...common, status: "absent", turns: 1 };
+    const short = new URLSearchParams(location.search).get("comparisonWindow") === "short";
     const header = { ...common, turns: single || (retiring && !mixed()) ? 1 : mode === "bulk" ? 131 : account.carryReview ? 4 : group && threePayers() ? 3 : 2,
-      ticket: crypto.randomUUID(), checked: 0, expiresAtMs: Date.now() + 300000 };
+      ticket: crypto.randomUUID(), checked: 0, expiresAtMs: Date.now() + (short ? 5000 : 300000) };
     pending = { group, phase: "reading", header, account: account.renewalReview };
     return { ...header, status: "scanning", selecting: false };
   }
