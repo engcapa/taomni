@@ -151,5 +151,12 @@ export function useHistorySourceReview(epoch: number, resetSelection: () => void
     }
   }
 
-  return { view, phase, issue, discard, preview, decide };
+  async function verifyMatches() {
+    const f = flight.current;
+    if (!f || !live(f) || !view?.results || Date.now() >= view.expiresAtMs) throw new Error();
+    await checkSources(f.request, view);
+    if (!live(f) || Date.now() >= view.expiresAtMs) throw new Error();
+  }
+
+  return { view, phase, issue, discard, preview, decide, verifyMatches };
 }

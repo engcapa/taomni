@@ -2,13 +2,14 @@ import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { confirmAppDialog } from "../../lib/appDialogs";
 import { useT } from "../../lib/i18n";
 import {
-  allowedQuery, compatibleIndexes, historyBinding, historyRequest, historySources, sameHistoryIndex, searchable,
+  allowedQuery, compatibleIndexes, historyBinding, historyRequest, historySources, sameHistoryIndex, sameIndex, searchable,
   type HistoryBinding, type HistoryHits, type HistoryIndex,
   type HistorySnapshot, type HistorySource,
 } from "../../lib/orchestration/historySearch";
 import { useHistoryIndexAccess, type HistoryTarget } from "./useHistoryIndexAccess";
 import { Button } from "../ui/Button";
 import { FleetHistoryModes } from "./FleetHistoryModes";
+import { FleetHistoryMatches, HistoryNavigation, type HistoryWindow } from "./FleetHistoryMatches";
 
 type Action = "status" | "start" | "continue" | "forget" | "query";
 const labels = {
@@ -35,24 +36,26 @@ function failureMessage(error: unknown) {
   }
 }
 
-function Matches({ results }: { results: HistoryHits[] }) {
+function Matches({ results, runId, verify, changed }: {
+  results: HistoryHits[]; runId: string; verify(): Promise<void>; changed(): void;
+}) {
   const t = useT();
   return <div data-testid="fleet-index-results" role="status" className="space-y-2">
     {results.every((row) => !row.entities.length) && <p>{t("orchestration.indexEmpty")}</p>}
     {results.map((row) => <div key={row.indexRef}>
       <p>{t("orchestration.indexFound", { source: t(labels[row.source]), count: row.entities.length })}</p>
-      <ul className="taomni-mono break-all">
-        {row.entities.map((id) => <li key={id}>{id}</li>)}
-      </ul>
+      <FleetHistoryMatches hits={row} mode="index" member={1} runId={runId} verify={verify} changed={changed} />
       {row.more && <p>{t("orchestration.indexMore")}</p>}
     </div>)}
   </div>;
 }
 
-export function FleetHistorySearch(target: HistoryTarget) {
+export function FleetHistorySearch({ busy, pending, onClose, ...target }: HistoryTarget & HistoryWindow) {
   const access = useHistoryIndexAccess(target);
   if (!access) return null;
-  return <IndexPanel key={access.revision} {...target} signal={access.controller.signal} />;
+  return <HistoryNavigation key={access.revision} busy={busy} pending={pending} onClose={onClose} signal={access.controller.signal}>
+    <IndexPanel {...target} signal={access.controller.signal} />
+  </HistoryNavigation>;
 }
 
 function IndexPanel({ runId, generation, epoch, signal }: HistoryTarget & { signal: AbortSignal }) {
@@ -201,6 +204,22 @@ function IndexPanel({ runId, generation, epoch, signal }: HistoryTarget & { sign
     setError(undefined);
   }
 
+  async function verifyMatches() {
+    if (!live() || pending.current || !selected.length) throw new Error();
+    const snapshot = await historyRequest({ runId, generation }, { type: "status" });
+    if (!live() || pending.current || !compatibleIndexes(verified.current, snapshot.indexes)
+      || !selected.every((index) => snapshot.indexes.some((row) => sameIndex(row, index)))) throw new Error();
+  }
+
+  function changed() {
+    setResults(undefined);
+    setIndexes(undefined);
+    setSelection([]);
+    setQuery("");
+    setError("orchestration.indexChanged");
+    refresh.current?.focus();
+  }
+
   return <section className="space-y-2 rounded border border-[var(--taomni-card-border)] p-3">
     <h3 className="font-medium">{t("orchestration.runSearch")}</h3>
     <Button ref={refresh} data-testid="fleet-index-open" busy={busy === "status"} disabled={!!busy}
@@ -276,7 +295,7 @@ function IndexPanel({ runId, generation, epoch, signal }: HistoryTarget & { sign
       </p>
       <Button data-testid="fleet-index-submit" busy={busy === "query"} disabled={!selected.length || !allowedQuery(query) || editing || invalid}
         onClick={(e) => void operate("query", e.currentTarget)}>{t("orchestration.indexSubmit")}</Button>
-      {results && <Matches results={results} />}
+      {results && <Matches results={results} runId={runId} verify={verifyMatches} changed={changed} />}
     </fieldset>}
     {index && searchable(index) && !busy && <FleetHistoryModes
       generation={generation} epoch={epoch} runId={runId} anchor={index} sourceLabel={t(labels[index.source])} />}

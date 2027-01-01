@@ -7,6 +7,7 @@ import type { OrchestrationRun } from "../../lib/orchestration/ipc";
 import { ThemedSelect } from "../ThemedSelect";
 import { Button } from "../ui/Button";
 import { useHistorySourceReview } from "./useHistorySourceReview";
+import { FleetHistoryMatches } from "./FleetHistoryMatches";
 
 const names = {
   objective: "orchestration.indexObjective",
@@ -51,7 +52,7 @@ export function FleetHistorySources({ first, anchor, runs, subscription, project
     setSource("");
     setComposing(false);
   }, []);
-  const { view, phase, issue, discard, preview, decide } = useHistorySourceReview(epoch, resetSelection);
+  const { view, phase, issue, discard, preview, decide, verifyMatches } = useHistorySourceReview(epoch, resetSelection);
   const input = useRef<HTMLInputElement>(null);
   const focus = useRef<HTMLElement | null>(null);
   const help = useId();
@@ -233,10 +234,11 @@ export function FleetHistorySources({ first, anchor, runs, subscription, project
       <p>{t("orchestration.sourcesTotal", {
         count: view.results.reduce((sum, row) => sum + row.hits.entities.length, 0),
       })}</p>
-      {view.results.map(({ runId, hits }) => <div key={runId} className="break-all">
+      {view.results.map(({ runId, hits }, index) => <div key={runId} className="break-all">
         <p>{t("orchestration.indexFound", { source: t(names[hits.source]), count: hits.entities.length })} · {runId}</p>
         {!hits.entities.length && <p>{t("orchestration.indexEmpty")}</p>}
-        <ul className="taomni-mono">{hits.entities.map((id) => <li key={id}>{id}</li>)}</ul>
+        <FleetHistoryMatches mode="sources" hits={hits} member={index + 1} runId={runId}
+          verify={verifyMatches} changed={() => { focus.current = input.current; discard("sourcesChanged"); }} />
         {hits.more && <p>{t("orchestration.sourcesMore")}</p>}
       </div>)}
     </div>}

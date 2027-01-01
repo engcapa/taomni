@@ -19250,6 +19250,10 @@ controls:
   selector: '[data-testid="fleet-history-error"]'
   kind: display
   optional: true
+- id: fleet-history-task
+  selector: '[data-testid^="fleet-history-task-"]'
+  kind: interactive
+  optional: true
 - id: fleet-history-results
   selector: '[data-testid="fleet-history-results"]'
   kind: display
@@ -27445,6 +27449,8 @@ R1821–R1825 的 TC-AGENT-353、354 在离线 ACP 工作区复核公开 JSON Li
 合并主线 0d67fa60f 后，TC-AGENT-ORACLE-03 和 TC-AGENT-HBASE-FLAGS-03 另核对服务令牌与共享存储设备密钥。通用凭据入口拒绝读取或替换两者，撤回指定服务令牌不应影响存储登记。真实验收另列。
 
 合入 d5c1c8f09 后，TC-AGENT-296、326、MODULE-01、02、03 只接受 TaOffice Image 0.2.5、PDF 0.3.47、Visio 0.4.11。历史轮次保留原版本。六个目标的原生证据分别采集。
+
+R2351–R2355 的 TC-AGENT-HISTORY-TASK-01 核对单运行、同项目和不同来源审批下的历史任务定位，缺少唯一可见任务时不提供跳转。
 
 R2346–R2350 的 TC-AGENT-MODULE-07 从已核实的三个签名编辑器中逐一选择，核对已使用拒绝、取消、保留数据和结果未知后的查回。
 

@@ -10,6 +10,7 @@ import type { OrchestrationRun } from "../../lib/orchestration/ipc";
 import { useOrchestrationStore as fleet } from "../../stores/orchestrationStore";
 import { useVaultStore as vault } from "../../stores/vaultStore";
 import { Button } from "../ui/Button";
+import { FleetHistoryMatches } from "./FleetHistoryMatches";
 
 interface Props {
   generation: string;
@@ -223,6 +224,13 @@ function Comparison({ runId, generation, epoch, sourceLabel, anchor, first, proj
     }, 2000);
   }
 
+  async function verifyMatches() {
+    const f = flight.current;
+    if (!f || !live(f) || !view?.results || Date.now() >= view.expiresAtMs) throw new Error();
+    await checkComparison(f.request, { ...view, results: null });
+    if (!live(f) || Date.now() >= view.expiresAtMs) throw new Error();
+  }
+
   async function approve(element: HTMLElement) {
     const f = flight.current;
     const preview = view;
@@ -336,10 +344,11 @@ function Comparison({ runId, generation, epoch, sourceLabel, anchor, first, proj
         : issue === "groupUnavailable" ? "orchestration.groupUnavailable"
           : issue === "groupLost" ? "orchestration.groupLost" : "orchestration.groupChanged")}</p>}
     {view?.results && intact && <div data-testid="fleet-history-results" role="status" className="space-y-2">
-      {view.results.map(({ runId: id, hits }) => <div key={id} className="break-all">
+      {view.results.map(({ runId: id, hits }, index) => <div key={id} className="break-all">
         <p>{t("orchestration.indexFound", { source: id, count: hits.entities.length })}</p>
         {!hits.entities.length && <p>{t("orchestration.indexEmpty")}</p>}
-        <ul className="taomni-mono">{hits.entities.map((entry) => <li key={entry}>{entry}</li>)}</ul>
+        <FleetHistoryMatches mode="compare" hits={hits} member={index + 1} runId={id}
+          verify={verifyMatches} changed={() => { focus.current = input.current; discard("groupChanged"); }} />
         {hits.more && <p>{t("orchestration.indexMore")}</p>}
       </div>)}
     </div>}

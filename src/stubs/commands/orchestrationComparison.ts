@@ -42,6 +42,14 @@ export function prepareComparisonFixture(state: State) {
   }));
   state.tasks = state.tasks.filter((task) => task.runId === first.id)
     .map((task) => ({ ...task, runId: name(1) }));
+  if (new URLSearchParams(location.search).has("historyTask")) {
+    const run = state.runs[1];
+    state.tasks.push({
+      id: "task-" + reference(2), runId: run.id, title: "Verify payment report", agentId: "Codex",
+      branch: "task/report", state: "completed", uiKind: "done", attemptCount: 1, retryFailureStreak: 0,
+      revision: "1", createdAtMs: run.createdAtMs + 1000, updatedAtMs: run.createdAtMs + 2000,
+    });
+  }
 }
 
 export function subscribeComparisonFixture(state: State, snapshot: OrchestrationSubscriptionSnapshot) {

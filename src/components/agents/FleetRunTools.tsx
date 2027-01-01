@@ -594,7 +594,7 @@ export function FleetRunTools({ run, task, onClose }: Props) {
             (r) => receipt(r.triggerId))}>{t("orchestration.cronPause")}</Button>
         </div>}
       </fieldset>
-      {windowLabel === "main" && connected && !locked && <FleetHistorySearch
+      {windowLabel === "main" && connected && !locked && <FleetHistorySearch busy={busy} pending={pending} onClose={onClose}
         key={JSON.stringify([generation, runId, task.id, epoch])} runId={runId} taskId={task.id} generation={generation} epoch={epoch} />}
       {message && (!messageScope || messageScope === branchKey || messageScope === budgetKey || messageScope === checkpointScope) && <p role="status" data-testid="fleet-tools-result">{message}</p>}
       {error && !withdrawn && <p role="alert" data-testid="fleet-tools-error">{error}</p>}
