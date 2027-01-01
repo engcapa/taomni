@@ -241,6 +241,38 @@ steps:
 - assert_not_visible: '[data-testid="fleet-gemini-pending-ordinary"]'
 - assert_focus_on: '[data-testid="fleet-gemini-pending-read"]'
 - assert_no_runtime_errors: null
+- open: ${cfg.app.base_url}/?fleetFixture=gemini-plan&projection=paired
+- wait_for: '[data-testid="home-open-agents"]'
+- click: '[data-testid="home-open-agents"]'
+- wait_for: '[data-testid="fleet-task-item-task-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"]'
+- click: '[data-testid="fleet-task-item-task-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"]'
+- wait_for: '[data-testid="fleet-gemini-pending-read"]:enabled'
+- click: '[data-testid="fleet-gemini-pending-read"]'
+- wait_for: '[data-testid="fleet-gemini-pending-pair"]'
+- click: '[data-testid="fleet-gemini-pending-discard"]'
+- click: '[data-testid="fleet-gemini-pending-create"]'
+- click: '[data-testid="fleet-gemini-pending-fund"]'
+- wait_for: '[data-testid="fleet-gemini-pending-replace"]:enabled'
+- click: '[data-testid="fleet-refresh-btn"]'
+- wait_for: '[data-testid="fleet-gemini-pending-read"]:enabled'
+- assert_not_visible: '[data-testid="fleet-gemini-pending-details"]'
+- assert_not_visible: '[data-testid="confirm-dialog-confirm"]'
+- wait_for: '[data-testid="fleet-approve-model"]:enabled:not(:checked)'
+- assert_disabled: '[data-testid="fleet-plan-approve"]'
+- press:
+    selector: '[data-testid="fleet-gemini-pending-read"]'
+    key: Enter
+- wait_for: '[data-testid="fleet-gemini-pending-question"]'
+- assert_focus_on: '[data-testid="fleet-gemini-pending-read"]'
+- wait_for: '[data-testid="fleet-gemini-pending-discard"]:not(:checked)'
+- wait_for: '[data-testid="fleet-gemini-pending-create"]:not(:checked)'
+- wait_for: '[data-testid="fleet-gemini-pending-fund"]:not(:checked)'
+- assert_disabled: '[data-testid="fleet-gemini-pending-replace"]'
+- assert_disabled: '[data-testid="fleet-approve-model"]'
+- click: '[data-testid="fleet-gemini-pending-close"]'
+- assert_focus_on: '[data-testid="fleet-gemini-pending-read"]'
+- assert_not_visible: '[data-testid="fleet-gemini-pending-details"]'
+- assert_no_runtime_errors: null
 ui_standard:
 - UI-A11Y-01
 - UI-A11Y-02
@@ -770,6 +802,32 @@ verification:
     - 171
     - 172
     - 173
+  - id: R9
+    requirement: Refreshing the task subscription withdraws the entire previous choice. A new read requires separate consent again.
+    ui_standard: [UI-BTN-01, UI-BTN-04, UI-CHK-01, UI-CHK-03, UI-DLG-06, UI-FOC-02, UI-KEY-01, UI-PAT-06]
+    actions: [174, 176, 178, 180, 182, 183, 184, 186, 192, 200]
+    results: [175, 177, 179, 181, 185, 187, 188, 189, 190, 191, 193, 194, 195, 196, 197, 198, 199, 201, 202, 203]
+    checkpoints:
+    - {step: 175, expectation: The home entry is ready.}
+    - {step: 177, expectation: The unapproved question is selectable.}
+    - {step: 179, expectation: The original owner can read the pending plan.}
+    - {step: 181, expectation: The original plan still includes the prior pair.}
+    - {step: 185, expectation: All three choices allow personal review.}
+    - {step: 187, expectation: The refreshed owner can request a new read.}
+    - {step: 188, expectation: The original details are gone.}
+    - {step: 189, expectation: Refresh cannot open a decision.}
+    - {step: 190, expectation: The original model choice remains unchecked.}
+    - {step: 191, expectation: The plan has no approval.}
+    - {step: 193, expectation: A separate read displays the current question.}
+    - {step: 194, expectation: Keyboard focus remains on the read button.}
+    - {step: 195, expectation: The cancellation choice is clear.}
+    - {step: 196, expectation: Creation requires a new choice.}
+    - {step: 197, expectation: The spending limit has no inherited consent.}
+    - {step: 198, expectation: Replacement remains unavailable.}
+    - {step: 199, expectation: The original model cannot be approved during this review.}
+    - {step: 201, expectation: Closing the review restores keyboard focus.}
+    - {step: 202, expectation: No review details remain visible.}
+    - {step: 203, expectation: No unhandled renderer errors occurred.}
   visual:
   - check: Inspect focus, risk wording and the new question in the existing task card
     method: manual
@@ -787,3 +845,8 @@ verification:
     reason: Only with an explicitly approved disposable account and spend allowance, compare separate original and replacement
       approvals, the actual outbound payload, signed usage and ledger. A dropped acknowledgment requires manual inspection
       of both task identities before proceeding. No such call belongs in browser QA or generic CI.
+  - check: Lose the original owner during each pending plan operation
+    method: external
+    reason: On the matching Linux desktop interrupt the initial read, final read, write and receipt check with short-lived
+      selection, subscription and permission changes. Verify no repeated replacement while a write is pending and no late
+      confirmation in a reopened card. Unrelated runs must remain independent.

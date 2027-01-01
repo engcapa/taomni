@@ -1,5 +1,5 @@
 import { invoke } from "@tauri-apps/api/core";
-import { useLayoutEffect, useRef, useState, type Dispatch, type SetStateAction } from "react";
+import { useCallback, useId, useLayoutEffect, useRef, useState, useSyncExternalStore, type Dispatch, type SetStateAction } from "react";
 import { confirmAppDialog } from "../../lib/appDialogs";
 import { useT } from "../../lib/i18n";
 import { geminiAgent } from "../../lib/orchestration/geminiReview";
@@ -14,6 +14,7 @@ import { useVaultStore } from "../../stores/vaultStore";
 import { Button } from "../ui/Button";
 import { usd } from "./budgetPeriod";
 import { useDeadline } from "./FleetApproval";
+import { useObservedOwner } from "./useObservedOwner";
 
 const command = "orchestration_model_review";
 
@@ -27,39 +28,46 @@ interface Props {
 }
 
 function pending(task: OrchestrationTask, run: OrchestrationRun) {
-  return task.planOnly === true && task.state === "ready" && !task.activeDispatchId && !task.dispatchState
-    && !task.failureReason && task.attemptCount === 0 && !task.parentTaskId && !task.slotHeld
+  return task.planOnly === true && task.state === "ready" && task.activeDispatchId == null && task.dispatchState == null
+    && task.failureReason == null && task.attemptCount === 0 && task.parentTaskId == null && !task.slotHeld
+    && task.operationId == null && (task.dependsOn === undefined || (Array.isArray(task.dependsOn) && !task.dependsOn.length))
     && task.agentId === geminiAgent && task.runId === run.id && run.leadAgent === geminiAgent
-    && run.state === "active" && task.requestedScope?.length === 2
+    && run.state === "active" && Array.isArray(task.requestedScope) && task.requestedScope.length === 2
     && task.requestedScope.includes("model.request") && task.requestedScope.includes("worktree:read");
 }
 
 type State = ReturnType<typeof useOrchestrationStore.getState>;
 function current(state: State, task: OrchestrationTask, run: OrchestrationRun, generation: string) {
-  if (!state.connected || state.loading || state.settingsOpen || state.newRunOpen
+  const vault = useVaultStore.getState();
+  if (document.hidden || vault.state !== "unlocked" || vault.requiresUnlock || vault.transitionPending
+    || !state.connected || !state.subscriptionId || !generation || state.loading || state.settingsOpen || state.newRunOpen
     || state.windowLabel !== "main" || state.generation !== generation
     || state.page !== "feed" || state.selectedTaskId !== task.id
     || !canReviewModel(task.agentId, state.capabilities)
     || !["run.plan", "model.geminiDialog", "model.geminiQuestionOnly"].every((label) => state.capabilities.includes(label))) return null;
-  const live = state.tasks.find((item) => item.id === task.id);
-  const origin = state.runs.find((item) => item.id === run.id);
-  return live && origin && origin.projectId === run.projectId && origin.baseRef === run.baseRef
-    && origin.objective === run.objective && live.revision === task.revision
-    && pending(task, run) && pending(live, origin) ? state.subscriptionId : null;
-}
-
-function owner(value: ReturnType<typeof useVaultStore.getState>) {
-  return value.state !== "locked" && !value.requiresUnlock && !value.transitionPending ? value.securityEpoch : null;
+  // The replacement cancels exactly one unapproved task. A different run
+  // is independent unless its task references this question.
+  const tasks = state.tasks.filter((item) => item.id === task.id);
+  const runs = state.runs.filter((item) => item.id === run.id);
+  const live = tasks[0];
+  const origin = runs[0];
+  if (tasks.length !== 1 || runs.length !== 1 || !live || !origin || !pending(task, run) || !pending(live, origin)
+    || origin.projectId !== run.projectId || origin.baseRef !== run.baseRef || origin.objective !== run.objective
+    || origin.createdAtMs !== run.createdAtMs || live.createdAtMs !== task.createdAtMs || live.revision !== task.revision
+    || live.baseCommit !== task.baseCommit || state.approvals.some((row) => row.runId === run.id)
+    || state.tasks.some((row) => row.id !== task.id && (row.runId === run.id || row.parentTaskId === task.id
+      || row.dependsOn?.includes(task.id)))) return null;
+  return JSON.stringify([generation, state.subscriptionId, vault.securityEpoch, run.id, task.id, task.revision]);
 }
 
 export function FleetGeminiPlan(props: Props) {
   const { run, task, generation } = props;
-  const epoch = useVaultStore(owner);
-  const subscriptionId = useOrchestrationStore((state) => current(state, task, run, generation));
-  if (!subscriptionId || epoch === null) return null;
+  const resolve = useCallback((state: State) => current(state, task, run, generation), [task, run, generation]);
+  const owner = useObservedOwner(task.id, resolve);
+  const subscriptionId = useOrchestrationStore((state) => state.subscriptionId);
+  if (!subscriptionId || !owner.binding) return null;
   const target = { generation, subscriptionId, taskId: task.id, runId: run.id, revision: task.revision };
-  return <Review key={JSON.stringify([epoch, target, run.projectId, run.baseRef, run.objective])}
-    {...props} epoch={epoch} target={target} />;
+  return <Review key={owner.binding} {...props} currentOwner={owner.current} target={target} />;
 }
 
 function read(target: QuestionTarget) {
@@ -73,13 +81,30 @@ const messages = {
   saved: "orchestration.geminiPlanReplaced",
 } as const;
 
-function Review({ task, run, generation, target, epoch, active, setActive, clearApproval }:
-  Props & { target: QuestionTarget; epoch: number }) {
+// A replacement already submitted to Core cannot be withdrawn by closing
+// its task card. Keep only the plan identity until this operation returns.
+const replacements = new Set<string>();
+const listeners = new Set<() => void>();
+
+function observeReplacements(listener: () => void) {
+  listeners.add(listener);
+  return () => { listeners.delete(listener); };
+}
+
+function notifyReplacements() {
+  for (const listener of listeners) listener();
+}
+
+function Review({ task, run, target, currentOwner, active, setActive, clearApproval }:
+  Props & { target: QuestionTarget; currentOwner: () => boolean }) {
   const t = useT();
   const [view, setView] = useState<QuestionReview>();
   const [notice, setNotice] = useState<keyof typeof messages>();
   const [action, setAction] = useState<"review" | "replace">();
-  const busy = action !== undefined;
+  const plan = JSON.stringify([target.generation, target.runId, target.taskId, target.revision]);
+  const inFlight = useSyncExternalStore(observeReplacements, () => replacements.has(plan));
+  const waiting = inFlight && action !== "replace";
+  const busy = action !== undefined || waiting;
   const [cancel, setCancel] = useState(false);
   const [create, setCreate] = useState(false);
   const [fund, setFund] = useState(false);
@@ -90,7 +115,7 @@ function Review({ task, run, generation, target, epoch, active, setActive, clear
   const amount = useRef<HTMLInputElement>(null);
   const attempt = useRef<AbortController | null>(null);
   const focus = useRef<"read" | "replace" | null>(null);
-  const lock = "gemini-question-" + target.subscriptionId + "-" + task.id;
+  const lock = useId();
   const elsewhere = active !== null && active !== lock;
   const expires = view && view.status !== "ordinary" ? view.expiresAtMs : undefined;
   const expired = useDeadline(expires);
@@ -125,25 +150,27 @@ function Review({ task, run, generation, target, epoch, active, setActive, clear
     }
   });
 
-  useLayoutEffect(() => {
-    const hide = () => { if (document.hidden) clear(); };
-    document.addEventListener("visibilitychange", hide);
-    return () => {
-      attempt.current?.abort();
-      attempt.current = null;
-      release();
-      document.removeEventListener("visibilitychange", hide);
-    };
+  useLayoutEffect(() => () => {
+    attempt.current?.abort();
+    attempt.current = null;
+    release();
   }, [lock, setActive]);
+
+  useLayoutEffect(() => {
+    if (!waiting || elsewhere) return;
+    setActive(lock);
+    clearApproval();
+    reset();
+    setNotice("lost");
+    return release;
+  }, [waiting, elsewhere, lock, setActive]);
 
   useLayoutEffect(() => {
     if (expired || elsewhere) clear(expired ? "expired" : undefined);
   }, [expired, elsewhere]);
 
   function live(controller: AbortController) {
-    return !controller.signal.aborted && controller === attempt.current && !document.hidden
-      && owner(useVaultStore.getState()) === epoch
-      && current(useOrchestrationStore.getState(), task, run, generation) === target.subscriptionId;
+    return !controller.signal.aborted && controller === attempt.current && currentOwner();
   }
 
   function begin(kind: "review" | "replace") {
@@ -156,7 +183,7 @@ function Review({ task, run, generation, target, epoch, active, setActive, clear
   }
 
   async function inspect() {
-    if (busy || elsewhere || attempt.current || document.hidden) return;
+    if (busy || elsewhere || attempt.current || replacements.has(plan) || !currentOwner()) return;
     const controller = begin("review");
     reset();
     try {
@@ -165,7 +192,7 @@ function Review({ task, run, generation, target, epoch, active, setActive, clear
       if (!live(controller)) return;
       if (!questionReview(result, target, run.objective)) throw new Error();
       focus.current = "read";
-      setView(result);
+      setView({ ...result });
       if (result.status !== "paired") release();
     } catch {
       if (live(controller)) clear("stale");
@@ -179,7 +206,7 @@ function Review({ task, run, generation, target, epoch, active, setActive, clear
 
   async function replace() {
     if (view?.status !== "paired" || busy || elsewhere || attempt.current || expired
-      || !cancel || !create || !fund || document.hidden) return;
+      || !cancel || !create || !fund || replacements.has(plan) || !currentOwner()) return;
     const approved = () => remove.current?.checked && draft.current?.checked && amount.current?.checked;
     if (!approved() || Date.now() >= view.expiresAtMs) return;
     const controller = begin("replace");
@@ -195,9 +222,11 @@ function Review({ task, run, generation, target, epoch, active, setActive, clear
       });
       if (!confirmed || !stillCurrent()) return;
       const fresh = await read(target);
-      if (!stillCurrent() || !sameQuestion(fresh, view, target)) throw new Error();
+      if (!stillCurrent() || !sameQuestion(fresh, view, target) || replacements.has(plan)) throw new Error();
       const request = questionDecision(target, view);
       submitted = true;
+      replacements.add(plan);
+      notifyReplacements();
       const reply = await invoke<unknown>(command, { request });
       if (!live(controller)) return;
       const next = replacementTarget(reply, target, view);
@@ -212,6 +241,10 @@ function Review({ task, run, generation, target, epoch, active, setActive, clear
     } catch {
       if (live(controller)) clear(submitted ? "lost" : "stale");
     } finally {
+      if (submitted) {
+        replacements.delete(plan);
+        notifyReplacements();
+      }
       if (attempt.current === controller) {
         attempt.current = null;
         focus.current = "replace";
@@ -232,8 +265,8 @@ function Review({ task, run, generation, target, epoch, active, setActive, clear
         {t("orchestration.geminiPlanKeep")}
       </Button>}
     </div>
-    {busy && <p role="status">{t("orchestration.geminiPlanChecking")}</p>}
-    {notice && <p data-testid="fleet-gemini-pending-notice" role={notice === "saved" ? "status" : "alert"}>
+    {busy && <p role="status">{t(inFlight ? "orchestration.geminiPlanPending" : "orchestration.geminiPlanChecking")}</p>}
+    {!busy && notice && <p data-testid="fleet-gemini-pending-notice" role={notice === "saved" ? "status" : "alert"}>
       {t(messages[notice])}
     </p>}
     {view?.status === "ordinary" && <p data-testid="fleet-gemini-pending-ordinary" role="status">

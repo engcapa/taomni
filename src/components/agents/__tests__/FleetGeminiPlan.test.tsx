@@ -214,6 +214,7 @@ it("drops a preview when the owner hides the window and does not retain its ackn
   act(() => { document.dispatchEvent(new Event("visibilitychange")); });
   absent("details");
   hidden.mockReturnValue(false);
+  act(() => { document.dispatchEvent(new Event("visibilitychange")); });
   await inspect();
   expect(el("discard")).not.toBeChecked();
 });
@@ -349,4 +350,142 @@ it.each(["baseRef", "objective"] as const)("discards the live task dialog and ev
   for (const name of ["discard", "create", "fund"]) expect(el(name)).not.toBeChecked();
   expect(el("replace")).toBeDisabled();
   expect(actions()).toEqual(["review", "review"]);
+});
+
+function brieflyChange(cause: string) {
+  const state = fleet.getState();
+  const user = vault.getState();
+  switch (cause) {
+    case "selection": fleet.setState({ selectedTaskId: "other" }); break;
+    case "owner": fleet.setState({ windowLabel: "detached" }); break;
+    case "subscription": fleet.setState({ subscriptionId: "temporary" }); break;
+    case "permission": fleet.setState({ capabilities: state.capabilities.filter((c) => c !== "model.geminiQuestionOnly") }); break;
+    case "dispatch": fleet.setState({ tasks: [{ ...state.tasks[0], activeDispatchId: "disp", attemptCount: 1 }] }); break;
+    case "frozen": fleet.setState({ runs: [{ ...state.runs[0], state: "frozen" }] }); break;
+    case "objective": fleet.setState({ runs: [{ ...state.runs[0], objective: "Replacement" }] }); break;
+    case "page": fleet.setState({ page: "usage" }); break;
+    case "loading": fleet.setState({ loading: true }); break;
+    case "vault": vault.setState({ transitionPending: true }); break;
+    default: throw new Error("Unknown ownership change");
+  }
+  fleet.setState(state);
+  vault.setState(user);
+}
+
+it.each(["selection", "owner", "subscription", "permission", "dispatch", "frozen", "objective", "page", "loading", "vault"])(
+  "rejects a decision after a brief %s change before React renders", async (cause) => {
+    await mount();
+    await open();
+    const old = screen.getByTestId("confirm-dialog-confirm");
+    await act(async () => { brieflyChange(cause); fireEvent.click(old); });
+    expect(actions()).toEqual(["review"]);
+    expect(screen.queryByTestId("confirm-dialog-confirm")).toBeNull();
+    absent("details");
+    expect(primary()).toBeEnabled();
+    await inspect();
+    for (const name of ["discard", "create", "fund"]) expect(el(name)).not.toBeChecked();
+    expect(el("replace")).toBeDisabled();
+  });
+
+it.each(["empty", "run", "task", "sibling", "dependency", "dependent", "child", "approval", "effect"])(
+  "does not expose the Gemini plan review when its %s state conflicts with a single pending question", async (cause) => {
+    await mount();
+    const { tasks: [task], runs: [run] } = fleet.getState();
+    const other = { ...task, id: "another", runId: "other-run" };
+    act(() => {
+      if (cause === "empty") vault.setState({ state: "empty" });
+      if (cause === "run") fleet.setState({ runs: [run, { ...run }] });
+      if (cause === "task") fleet.setState({ tasks: [task, { ...task, runId: "other-run" }] });
+      if (cause === "sibling") fleet.setState({ tasks: [task, { ...other, runId: task.runId }] });
+      if (cause === "dependency") fleet.setState({ tasks: [{ ...task, dependsOn: ["other"] }] });
+      if (cause === "dependent") fleet.setState({ tasks: [task, { ...other, dependsOn: [task.id] }] });
+      if (cause === "child") fleet.setState({ tasks: [task, { ...other, parentTaskId: task.id }] });
+      if (cause === "effect") fleet.setState({ tasks: [{ ...task, operationId: "unresolved" }] });
+      if (cause === "approval") fleet.setState({ approvals: [{
+        id: "a", runId: run.id, taskId: task.id, dispatchId: "d", state: "denied", targetId: "x",
+        revision: "1", personOnly: true, ownerLabel: "main", ownerRevision: 1, preview: {}, previewHash: "h", createdAtMs: 1,
+      }] });
+    });
+    absent("read");
+    expect(actions()).toEqual([]);
+  });
+
+it("keeps the decision open when unrelated tasks change in a different run", async () => {
+  await mount();
+  await open();
+  const { tasks: [task], runs: [run] } = fleet.getState();
+  act(() => fleet.setState({
+    runs: [{ ...run }, { ...run, id: "other-run" }],
+    tasks: [{ ...task }, { ...task, id: "another", runId: "other-run", dependsOn: ["unrelated"] }],
+  }));
+  expect(screen.getByTestId("confirm-dialog-confirm")).toBeEnabled();
+  confirm();
+  await message("could not be confirmed");
+  expect(actions()).toEqual(["review", "review", "replace"]);
+});
+
+it.each([["initial", 1], ["last", 2], ["receipt", 3], ["verification", 4]] as const)(
+  "discards a delayed %s response after transient loss", async (phase, count) => {
+    const target = await mount();
+    await receipt(target, "saved");
+    if (phase !== "initial") await open();
+    const invokeNext = invoke.getMockImplementation()!;
+    let release!: () => void;
+    const gate = new Promise<void>((resolve) => { release = resolve; });
+    if (phase === "receipt" || phase === "verification") invoke.mockImplementationOnce(invokeNext);
+    if (phase === "verification") invoke.mockImplementationOnce(invokeNext);
+    invoke.mockImplementationOnce(async (...args) => { const response = await invokeNext(...args); await gate; return response; });
+    await act(async () => { if (phase === "initial") click("read"); else confirm(); });
+    const prior = actions();
+    expect(prior).toHaveLength(count);
+    act(() => brieflyChange("vault"));
+    await act(async () => { release(); await gate; });
+    absent("details");
+    expect(actions()).toEqual(prior);
+    expect(refresh).not.toHaveBeenCalled();
+    expect(primary()).toBeEnabled();
+    await inspect();
+    expect(el("replace")).toBeDisabled();
+  });
+
+it("keeps the original acknowledgements bound to the amounts actually displayed", async () => {
+  const target = await mount();
+  const paired = await invokeOrchestration<PairedQuestion>("orchestration_model_review",
+    { request: { ...target, followup: { action: "review" } } });
+  invoke.mockResolvedValueOnce(paired);
+  await open();
+  expect(screen.getByTestId("confirm-dialog-message")).toHaveTextContent("USD 0.02");
+  paired.limitNano = "90000000";
+  paired.review = "a".repeat(64);
+  invoke.mockResolvedValueOnce({ ...paired });
+  confirm();
+  await message("could not be verified");
+  expect(actions()).toEqual(["review", "review"]);
+  expect(submit()).toBeUndefined();
+});
+
+it("waits for the submitted replacement on return without showing private data or accepting its late receipt", async () => {
+  const target = await mount();
+  await receipt(target, "saved");
+  await open();
+  const invokeNext = invoke.getMockImplementation()!;
+  let release!: () => void;
+  const gate = new Promise<void>((resolve) => { release = resolve; });
+  invoke.mockImplementationOnce(invokeNext).mockImplementationOnce(async (...args) => {
+    const result = await invokeNext(...args); await gate; return result;
+  });
+  await act(async () => { confirm(); });
+  act(() => fleet.setState({ selectedTaskId: null }));
+  absent("read");
+  act(() => fleet.setState({ selectedTaskId: target.taskId }));
+  absent("details");
+  expect(el("read")).toBeDisabled();
+  expect(primary()).toBeDisabled();
+  await act(async () => { release(); await gate; });
+  expect(actions()).toEqual(["review", "review", "replace"]);
+  expect(refresh).not.toHaveBeenCalled();
+  expect(el("read")).toBeEnabled();
+  expect(primary()).toBeEnabled();
+  await inspect();
+  expect(el("replace")).toBeDisabled();
 });
