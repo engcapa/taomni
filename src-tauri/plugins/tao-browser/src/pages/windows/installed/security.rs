@@ -86,17 +86,32 @@ fn sid_text(sid: PSID) -> io::Result<String> {
 mod profile;
 pub(super) struct PackageSid(String, profile::Profile);
 impl PackageSid {
+    pub(super) fn folder(&self) -> &Path {
+        self.1.folder()
+    }
     pub(super) fn retire(self) -> io::Result<()> {
         self.1.retire()
     }
 }
-fn package(exe: &Path) -> io::Result<PackageSid> {
+
+fn package_id(exe: &Path) -> io::Result<String> {
     let path = super::super::job::local_name(exe)?;
     // Chromium's profile naming convention. Not used to authenticate bytes.
-    let id = format!(
+    Ok(format!(
         "cr.sb.net{:X}",
         Sha1::digest(path.to_str().ok_or_else(failed)?.as_bytes())
-    );
+    ))
+}
+
+pub(super) fn retire_interrupted(
+    exe: &Path,
+    verify: impl FnOnce(&Path) -> io::Result<()>,
+) -> io::Result<()> {
+    profile::retire_interrupted(&package_id(exe)?, verify)
+}
+
+fn package(exe: &Path) -> io::Result<PackageSid> {
+    let id = package_id(exe)?;
     let name: Vec<_> = id.encode_utf16().chain([0]).collect();
     let mut sid = null_mut();
     // SAFETY: a terminated profile name and a matching FreeSid on success.

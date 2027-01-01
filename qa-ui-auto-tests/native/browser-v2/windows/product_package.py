@@ -47,14 +47,18 @@ def payload(host: Path) -> tuple[dict[str, Path], dict]:
     return paths, data
 
 
-def assemble(output: Path, name: str, signer: QaSigner, paths: dict[str, Path]) -> dict:
+def workbench_manifest(name: str) -> dict:
     manifest = json.loads((PLUGIN / "module.json").read_bytes())
     require(manifest["id"] == MODULE and manifest["version"] == VERSIONS["workbench"]
-            and manifest["permissions"] == ["fs.dataDir"], "unexpected module source")
-    manifest.update(name="Tao Browser (isolated QA)", version=VERSIONS[name], platforms=[PLATFORM])
+            and manifest["status"] == "stable" and manifest["platforms"] == [PLATFORM]
+            and manifest["permissions"] == ["fs.dataDir", "network.egress"], "unexpected module source")
+    manifest.update(name="Tao Browser (isolated QA)", version=VERSIONS[name])
     manifest["entry"]["host"] = HOST
-    manifest["permissions"].append("network.egress")
-    metadata = canonical(manifest)
+    return manifest
+
+
+def assemble(output: Path, name: str, signer: QaSigner, paths: dict[str, Path]) -> dict:
+    metadata = canonical(workbench_manifest(name))
     checksums = {key: file_digest(path) for key, path in paths.items()}
     checksums["module.json"] = hashlib.sha256(metadata).hexdigest()
     listing = "".join(f"{checksums[k]}  {k}\n" for k in sorted(checksums)).encode()

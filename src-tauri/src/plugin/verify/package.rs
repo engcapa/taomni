@@ -418,8 +418,25 @@ fn browser_control_only(manifest: &ModuleManifest) -> bool {
 #[cfg(test)]
 #[test]
 fn browser_candidate_rejects_extra_commands_permissions_and_backup_paths() {
-    let manifest: ModuleManifest =
+    use taomni_browser_routing::windows_release;
+    let mut source: serde_json::Value =
         serde_json::from_str(include_str!("../../../plugins/tao-browser/module.json")).unwrap();
+    let mut manifest: ModuleManifest = serde_json::from_value(source.clone()).unwrap();
+    assert!(!browser_control_only(&manifest));
+    source["entry"]["host"] = windows_release::HOST.into();
+    assert!(windows_release::manifest_allowed(
+        windows_release::PLATFORM,
+        &source
+    ));
+    assert!(!windows_release::manifest_allowed(
+        "darwin-aarch64",
+        &source
+    ));
+    assert!(!windows_release::manifest_allowed("linux-x86_64", &source));
+    // The previous settings-only package remains readable without inheriting
+    // the new network grant or the stable release identity.
+    manifest.status = crate::plugin::PluginStatus::Provisional;
+    assert!(manifest.permissions.remove("network.egress"));
     assert!(browser_control_only(&manifest));
     let mut previous = manifest.clone();
     assert!(previous.commands.remove("browser/openPage"));

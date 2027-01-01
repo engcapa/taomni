@@ -15,7 +15,10 @@ use std::{
     os::windows::fs::OpenOptionsExt,
     path::{Path, PathBuf},
 };
+use uuid::Uuid;
 use windows_sys::Win32::Storage::FileSystem::FILE_SHARE_READ;
+mod recovery;
+pub(super) use recovery::recover;
 
 const EXECUTABLE: &str = "taomni_browser.exe";
 const NAMES: &str = "7ca2d707e2876a033c4fbfb3f468790e79873529a23e7cda208ff0a1a337ddb6";
@@ -177,9 +180,15 @@ impl Runtime {
     pub(super) fn executable(&self) -> io::Result<&File> {
         self.locked.get(EXECUTABLE).ok_or_else(failed)
     }
-    pub(super) fn create(index: &Inventory, install: &Path) -> io::Result<Self> {
+    pub(super) fn create(
+        index: &Inventory,
+        install: &Path,
+        data: &Path,
+        generation: Uuid,
+        owner: Uuid,
+    ) -> io::Result<Self> {
         let mut originals = index.verify(&install.join("runtime"))?;
-        let name = format!("TaomniCefQA-{}", uuid::Uuid::new_v4().simple());
+        let name = recovery::name(owner)?;
         let temp = tempfile::Builder::new()
             .prefix(&name)
             .rand_bytes(0)
@@ -212,6 +221,7 @@ impl Runtime {
             temp,
         };
         result.recheck()?;
+        recovery::record(&result, &data.canonicalize()?, generation, owner)?;
         Ok(result)
     }
 

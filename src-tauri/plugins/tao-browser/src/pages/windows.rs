@@ -187,6 +187,7 @@ impl Platform for Windows {
             Egress::Relay(forwarder) => Some(forwarder.addr().port()),
         };
         let mut job = Job::new()?;
+        job.owner_nonce = Some(context.runtime_nonce()?);
         let attached = self.0.launch(
             &mut job,
             Launch {

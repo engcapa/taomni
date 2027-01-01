@@ -8,6 +8,8 @@ use std::{
 };
 use tungstenite::{Message, WebSocket, client::IntoClientRequest};
 
+mod interruption;
+
 struct Page {
     socket: WebSocket<TcpStream>,
     sequence: u32,
