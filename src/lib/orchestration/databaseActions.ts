@@ -222,7 +222,11 @@ export function databaseCapabilities(capabilities: string[], window: string | un
   ];
 }
 
+export function supportsDatabaseAgent(agent: string) {
+  return ["Claude Code", "Codex", "ACP · Gemini", "acp-v2"].includes(agent);
+}
+
 export function canPlanDatabase(agent: string, capabilities: string[], action: DatabaseAction = databaseAction) {
   return capabilities.includes("run.plan") && capabilities.includes(databaseOptions[action].capability)
-    && ["Claude Code", "Codex", "ACP · Gemini", "acp-v2"].includes(agent);
+    && supportsDatabaseAgent(agent);
 }

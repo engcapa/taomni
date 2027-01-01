@@ -265,7 +265,8 @@ export function remoteFixture(args: Record<string, unknown>, generation: string)
     return publicTextExample(text, binding, command);
   }
   const review = "430bd130-fa2f-4561-8e1f-a4bdc35f1252";
-  if (tree && new URLSearchParams(location.search).get("sshTree") === "withdrawConflict") {
+  const treeMode = tree ? new URLSearchParams(location.search).get("sshTree") : null;
+  if (treeMode === "historyOnly" || treeMode === "withdrawConflict") {
     const operationId = "08e531c2-53ef-49d2-a628-26cf8a2e5313";
     const startedAtMs = treeWithdrawalStart ??= Date.now() - 1000;
     // A contradictory snapshot after an acknowledged withdrawal must not
@@ -273,6 +274,7 @@ export function remoteFixture(args: Record<string, unknown>, generation: string)
     if (command.type === "history") return { ...binding, status: "history", items: [{
       operationId, dispatchId, state: "ready", startedAtMs, updatedAtMs: startedAtMs + 500, expiresAtMs: startedAtMs + 90000,
     }] };
+    if (treeMode === "historyOnly") throw new Error("Only the simulated tree history is available");
     if (command.type === "cancel" && command.operationId === operationId) return { ...binding, status: "revoked", operationId };
     throw new Error("Only the simulated withdrawal is available");
   }

@@ -1,6 +1,8 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { confirmAppDialog } from "../../lib/appDialogs";
 import { useLocale, useT } from "../../lib/i18n";
+import { supportsDatabaseAgent } from "../../lib/orchestration/databaseActions";
+import { remoteHistoryOwner } from "../../stores/remoteSessionOwner";
 import { createCatalogReceipts } from "../../lib/orchestration/catalogReceipts";
 import {
   databaseTask, liveRecord, sshTreeAction, validDatabaseRoute, type DatabaseRecord, type DatabaseRoute,
@@ -42,6 +44,19 @@ function treeReceipts() {
   };
 }
 
+// History is scoped to the original task, independently of access to
+// the SSH catalog. Keep the same owner checks for the list and both dialogs.
+// A sync failure or a competing operation retires an open decision even if
+// the next render would again see the original state.
+export function sshTreeOwner(state: OrchestrationUiState, taskId: string) {
+  const task = state.tasks.find((row) => row.id === taskId);
+  if (state.error !== null || !taskId || taskId.length > 128 || !task || task.planOnly
+    || !task.requestedScope?.includes(sshTreeAction)
+    || !supportsDatabaseAgent(task.agentId)) return null;
+  const owner = remoteHistoryOwner(state, taskId);
+  return owner && JSON.stringify([owner, task.operationId, task.baseCommit]);
+}
+
 type Props = DisclosureTask & { owner: string; currentOwner(): boolean };
 const subscriber = (s: OrchestrationUiState) => s.subscriptionId;
 
@@ -60,7 +75,8 @@ function TreePanel(props: Props & { remember(id: string): void; retired?: string
   const { generation, task, epoch, owner, currentOwner } = props;
   const t = useT();
   const { locale } = useLocale();
-  const runnable = fleet((s) => databaseTask(task, s.capabilities) && active(s, props));
+  const permitted = fleet((s) => databaseTask(task, s.capabilities));
+  const runnable = fleet((s) => active(s, props)) && permitted;
   const binding = { generation, taskId: task.id, dispatchId: task.activeDispatchId ?? null };
   const [receipts] = useState(treeReceipts);
   const [history, setHistory] = useState<DatabaseRecord[]>();
@@ -89,8 +105,13 @@ function TreePanel(props: Props & { remember(id: string): void; retired?: string
 
   function valid(write = false) {
     const state = fleet.getState();
+    const original = state.tasks.find((row) => row.id === task.id);
     return mounted.current && currentOwner() && state.generation === generation && state.subscriptionId === owner
-      && security(useVaultStore.getState(), epoch) && (!write || (runnable && active(state, props)));
+      && security(useVaultStore.getState(), epoch) && !!original
+      && original.runId === task.runId && original.agentId === task.agentId
+      && original.createdAtMs === task.createdAtMs && original.revision === task.revision
+      && original.activeDispatchId === task.activeDispatchId
+      && (!write || (runnable && databaseTask(original, state.capabilities) && active(state, { ...props, task: original })));
   }
 
   function clear() {
@@ -253,7 +274,8 @@ function TreePanel(props: Props & { remember(id: string): void; retired?: string
     : previous ? "orchestration.dbPriorCollection" : undefined;
   return <section data-testid="fleet-db-session" className="space-y-2 rounded border border-[var(--taomni-card-border)] p-3 text-xs">
     <h4 className="font-semibold">{t("orchestration.sshTreeTitle")}</h4>
-    <p className="text-[var(--taomni-text-muted)]">{t(runnable ? "orchestration.remoteSessionHint" : "orchestration.dbReadOnly")}</p>
+    <p className="text-[var(--taomni-text-muted)]">{t(!permitted ? "orchestration.sshTreeHistoryOnly"
+      : runnable ? "orchestration.remoteSessionHint" : "orchestration.dbReadOnly")}</p>
     <div className="flex flex-wrap items-center gap-2">
       <Button ref={refresh} data-testid="fleet-db-refresh" disabled={!!busy} busy={busy === "refresh"}
         onClick={() => void act("refresh")}>{t("orchestration.dbRefresh")}</Button>

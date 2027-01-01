@@ -5,7 +5,7 @@ import { catalogPanels, hasCatalogPanel } from "./catalogPanels";
 import { FleetHealthTunnel } from "./FleetHealthTunnel";
 import { FleetRedisSetMembers } from "./FleetRedisSetMembers";
 import { FleetSshAuthentication } from "./FleetSshAuthentication";
-import { FleetSshTree } from "./FleetSshTree";
+import { FleetSshTree, sshTreeOwner } from "./FleetSshTree";
 import { FleetSftpTextReview } from "./FleetSftpTextReview";
 import { startPublicText, textStatus } from "../../lib/orchestration/sftpPublicText";
 import { foreignKeyPairs, useForeignKeyConsent } from "./useForeignKeyConsent";
@@ -49,7 +49,7 @@ export function FleetDatabaseSession(props: Props) {
   const owner = useOrchestrationStore((s) => release ? s.subscriptionId : null);
   const unlocked = useVaultStore((s) => !release || (s.state === "unlocked" && !s.transitionPending && !s.requiresUnlock));
   const sessionOwner = useObservedOwner(observeSession ? props.task.id : undefined,
-    props.readOnly && action !== sshTreeAction ? remoteHistoryOwner : remoteTaskOwner);
+    action === sshTreeAction ? sshTreeOwner : props.readOnly ? remoteHistoryOwner : remoteTaskOwner);
   if (observeSession && !sessionOwner.binding) return null;
   if (action === redisSetAction) return <FleetRedisSetMembers {...props} />;
   if (hasCatalogPanel(action)) {
