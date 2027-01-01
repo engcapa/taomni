@@ -3,6 +3,10 @@ name: Native QA Smoke
 on:
   workflow_dispatch:
     inputs:
+      windows_update_probe:
+        description: Exercise the production Explorer handoff on both Windows hosts
+        type: boolean
+        default: false
       browser_windows_compare:
         description: Compare Windows CEF client builds without signing or running them
         type: boolean
@@ -42,6 +46,20 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
+  windows-update-probe:
+    if: github.event_name == 'workflow_dispatch' && inputs.windows_update_probe
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-2022, windows-11-arm]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@stable
+      - run: cargo test --manifest-path scripts/windows-update-probe/Cargo.toml --locked --release -- --ignored --exact windows_update_relaunch::tests::desktop_environment_after_update --nocapture
   browser-windows-compare:
     if: github.event_name == 'workflow_dispatch' && inputs.browser_windows_compare
     runs-on: windows-2022
@@ -152,7 +170,7 @@ jobs:
           retention-days: 14
 
   native:
-    if: github.event_name != 'workflow_dispatch' || (!inputs.browser_windows_compare && !inputs.browser_public_preflight && !inputs.browser_posix_build && !inputs.browser_posix_blank)
+    if: github.event_name != 'workflow_dispatch' || (!inputs.windows_update_probe && !inputs.browser_windows_compare && !inputs.browser_public_preflight && !inputs.browser_posix_build && !inputs.browser_posix_blank)
     strategy:
       fail-fast: false
       matrix:

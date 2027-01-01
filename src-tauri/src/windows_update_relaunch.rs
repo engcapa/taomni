@@ -102,6 +102,10 @@ pub(super) fn handoff_to_desktop() -> bool {
         let command = winapi::um::processenv::GetCommandLineW();
         let args = BSTR::from_wide(PathGetArgsW(PCWSTR(command)).as_wide());
         let result = shell_launch(&exe, directory, args);
+        #[cfg(test)]
+        if let Err(error) = &result {
+            eprintln!("Explorer launch failed: {error:?}");
+        }
         CoUninitialize();
         result.is_ok()
     }
@@ -172,6 +176,19 @@ mod tests {
         }
         let receipt: serde_json::Value =
             serde_json::from_slice(&std::fs::read(&path).unwrap()).unwrap();
+        eprintln!(
+            "shell={shell_pid}, installer={}, receipt={receipt}",
+            std::process::id()
+        );
+        if receipt["parent"] != shell_pid {
+            let _ = Command::new("powershell.exe")
+                .args(["-NoProfile", "-Command"])
+                .arg(format!(
+                    "Get-Process -Id {},{} -ErrorAction SilentlyContinue | Select-Object Id,Path,SessionId",
+                    shell_pid, receipt["parent"].as_u64().unwrap_or_default()
+                ))
+                .status();
+        }
         assert_eq!(receipt["parent"], shell_pid);
         assert_eq!(receipt["privateEnv"], false);
         assert_eq!(receipt["args"], serde_json::json!(args));
