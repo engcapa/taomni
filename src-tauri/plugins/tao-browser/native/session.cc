@@ -56,6 +56,13 @@ bool Session::Open(uint32_t id) {
       self->Stop();
   };
   if (reserved.services.web_downloads) {
+    reserved.services.checkpoint = [send = endpoint.send](uint32_t sequence) {
+      // Neither a path nor an arbitrary page-controlled string crosses
+      // the channel. The host already knows the foreground destination.
+      std::vector<uint8_t> message{'R'};
+      for (int i = 0; i < 4; ++i) message.push_back(uint8_t(sequence >> (8 * i)));
+      send(std::move(message));
+    };
     auto data = std::make_shared<DownloadServices>();
     data->send = endpoint.send;
     reserved.services.downloads = std::move(data);

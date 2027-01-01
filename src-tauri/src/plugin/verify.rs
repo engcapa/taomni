@@ -7,6 +7,7 @@
 mod archive;
 mod catalog;
 mod compat;
+pub(crate) use compat::comparison_handoff;
 mod installed;
 mod package;
 pub(crate) use package::installed_proof_paths;

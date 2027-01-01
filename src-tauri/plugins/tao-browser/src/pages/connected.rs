@@ -76,6 +76,7 @@ impl Engine {
                     Event::Opened(id)
                     | Event::Page(id, _)
                     | Event::Transfer(id, _)
+                    | Event::Resume(id, _)
                     | Event::Disconnected(id) => id,
                     _ => return Err(refused()),
                 };

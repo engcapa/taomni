@@ -94,6 +94,10 @@ fn rejects_substituted_profile_owner_and_preserves_foreign_marker() {
     assert!(marker.exists());
 }
 
+pub(crate) fn handoff_fixture(session: &mut Session) {
+    session.pages.platform = Some(Arc::new(CountStarts(AtomicBool::new(false))));
+}
+
 struct CountStarts(AtomicBool);
 
 impl Platform for CountStarts {

@@ -55,6 +55,8 @@ mod relay;
 mod temporary;
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+pub(super) use tests::handoff_fixture;
 #[cfg(all(
     windows,
     target_arch = "x86_64",
@@ -434,6 +436,9 @@ impl Pages {
             this.downloads
                 .attach(session.store.data_path(), &page.owner)
         });
+        let recovery = downloads
+            .as_ref()
+            .map(|_| session.recovery.attach(&page.owner, &page.destination));
         let handle = thread::Builder::new()
             .name("browser-page".into())
             .spawn(move || {
@@ -441,6 +446,7 @@ impl Pages {
                     listener,
                     (proof, token),
                     downloads,
+                    recovery,
                     page,
                     root,
                     platform,

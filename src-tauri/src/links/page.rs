@@ -92,7 +92,7 @@ pub(crate) fn route_snapshot(payload: &mut Value, activated: bool) {
     }
 }
 
-fn snapshot(state: &AppState, payload: &Value) -> Value {
+pub(super) fn snapshot(state: &AppState, payload: &Value) -> Value {
     application::Snapshot::read(state, payload).value.clone()
 }
 

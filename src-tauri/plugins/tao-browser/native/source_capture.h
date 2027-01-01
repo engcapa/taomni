@@ -17,6 +17,7 @@ class SourceCapture {
   explicit SourceCapture(bool retain) : retain_(retain) {}
   void Begin(const std::string& url);
   void Commit(int document, const std::string& url);
+  bool Replayable(int document, const std::string& url) const;
   void Abort();
   void Reset();
   ToolState Read(int document, bool original, std::string& utf8) const;

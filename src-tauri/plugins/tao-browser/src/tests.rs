@@ -205,6 +205,22 @@ fn handoff_is_one_shot_bounded_and_does_not_reroute_after_removal() {
         .as_millis() as u64;
     let mut params = json!({"requestId":"first","url":"https://work.test/","source":"terminal",
         "sourceWindow":"main","expiresAtMs":ms+25000});
+    crate::pages::handoff_fixture(&mut s);
+    let before = std::fs::read(s.store.data_path().join("preferences.json")).unwrap();
+    let pending = s.handle("links/open", params.clone(), || Ok(())).unwrap();
+    assert_eq!(
+        pending,
+        json!({"status":"reviewRequired","requestId":"first"})
+    );
+    assert_eq!(
+        before,
+        std::fs::read(s.store.data_path().join("preferences.json")).unwrap()
+    );
+    assert!(!s.store.data_path().join("local-policy-v1.json").exists());
+    let mut review = change(&s, json!({"action":"network","mode":"none"}));
+    review["identityId"] = json!(work);
+    review["review"] = json!({"policyRevision":0,"routeRevision":0,"applicationRevision":"","tabs":0,"downloads":0});
+    s.handle("browser/edit", review, || Ok(())).unwrap();
     let receipt = s.handle("links/open", params.clone(), || Ok(())).unwrap();
     assert!(s.handle("links/open", params.clone(), || Ok(())).is_err());
     let claim = json!({"operationId":receipt["operationId"]});

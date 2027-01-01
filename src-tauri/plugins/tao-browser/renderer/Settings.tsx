@@ -96,7 +96,7 @@ function Identities(props: Panel) {
       confirmLabel={t("Remove", "移除")} cancelLabel={t("Cancel", "取消")} onCancel={() => setRemove(false)}
       onConfirm={() => { setRemove(false); void save({ action: "remove" }); }} />}
     <label>{t("At startup", "启动时")}
-      <ThemedSelect<Startup> label={t("At startup", "启动时")} value={profile.startup}
+      <ThemedSelect<Startup> testId="bv2-startup-mode" label={t("At startup", "启动时")} value={profile.startup}
         onChange={(mode) => void save({ action: "startup", mode })} options={[
           { value: "ask", label: t("Ask before restoring", "恢复前询问") },
           { value: "newTab", label: t("Open a new tab", "新标签页") },
@@ -104,6 +104,10 @@ function Identities(props: Panel) {
           { value: "autoRestore", label: t("Restore after safety checks", "安全检查通过后恢复") },
         ]} />
     </label>
+    {profile.startup === "autoRestore" && <p data-testid="bv2-startup-note">
+      {t("Save the last eligible HTTPS address per identity on this device. Reopen it from a new tab after review. Private tabs, forms and query strings are excluded.",
+        "本机为每个身份保留最近一个可恢复的 HTTPS 地址。下次从新标签页复核后打开。无痕标签、表单提交和带查询参数的地址均不保存。")}
+    </p>}
     <Rules {...props} />
   </>;
 }

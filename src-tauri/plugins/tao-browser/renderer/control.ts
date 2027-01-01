@@ -25,6 +25,7 @@ export type RouteLabel = Effective | "application";
 export type SandboxPrompt = "always" | "askEachLaunch";
 export type Capability = { state: "available" | "unsupported" | "denied" | "unknown"; reason?: string };
 export type RouteStatus = {
+  resume?: { failed: true } | { id: string; address: string; failed?: false } | null;
   denials?: { id: string; origin: string; top: string; device: Device }[] | null;
   routeRevision: number; effectiveRoute: Effective | "notRunning" | "unknown"; resolvedRoute?: Effective; reviewRequired: boolean; tabs: number;
   downloads: number; reason?: string; diagnosticBlocked?: string; actualSandbox: "notRunning" | "unknown" | "enabled";
@@ -63,7 +64,7 @@ export type State = {
   reason?: "G-CEF-01";
 };
 export type Edit =
-  | { action: "forgetDenial"; id: string }
+  | { action: "forgetDenial" | "discardRecovery"; id: string }
   | { action: "stopDiagnostic"; id: string }
   | { action: "retryCleanup" }
   | { action: "setSandboxPrompt"; value: SandboxPrompt; policyRevision: number }

@@ -30,6 +30,9 @@ pub(crate) struct Settings {
     deny_unknown_fields
 )]
 pub(crate) enum Edit {
+    DiscardRecovery {
+        id: Uuid,
+    },
     ForgetDenial {
         id: Uuid,
     },
@@ -244,7 +247,8 @@ impl Settings {
             .find(|i| i.id == id)
             .ok_or("unknown-identity")?;
         match edit {
-            Edit::ForgetDenial { .. }
+            Edit::DiscardRecovery { .. }
+            | Edit::ForgetDenial { .. }
             | Edit::StopDiagnostic { .. }
             | Edit::RetryCleanup
             | Edit::SetSandboxPrompt { .. } => {

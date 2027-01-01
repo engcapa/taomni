@@ -166,6 +166,7 @@ impl Session {
                     "reviewRequired":review, "tabs":self.pages.count(id),
                     "downloads":self.pages.active_downloads(id), "reason":reason,
                     "denials":self.denials.summary(id),
+                    "resume":self.recovery.status(id),
                     "transfers":self.pages.downloads.snapshot(id),
                     "actualSandbox":self.pages.sandbox(id), "diagnosticBlocked":diagnostic,
                 }),
@@ -285,6 +286,14 @@ impl Session {
             .ok_or_else(stale)?
             .preferences
             .network;
+        if let Edit::DiscardRecovery { id: entry } = change.edit {
+            if change.review.is_some() {
+                return Err(stale());
+            }
+            check()?;
+            self.recovery.discard(id, entry)?;
+            return Ok(self.state());
+        }
         if let Edit::ForgetDenial { id: rule } = change.edit {
             if change.review.is_some() {
                 return Err(stale());
@@ -323,6 +332,8 @@ impl Session {
             self.routes.reviews.clear();
             return Ok(self.state());
         }
+        let reviewing_current =
+            change.review.is_some() && matches!(change.edit, Edit::Network { .. });
         let removing = matches!(change.edit, Edit::Remove);
         let disabling = matches!(change.edit, Edit::Enable { enabled: false });
         let mut next = self.settings.clone();
@@ -337,7 +348,24 @@ impl Session {
         let switching = after.is_some_and(|route| route != before);
         let mut accepted = None;
         if let Some(review) = change.review {
-            let proposed = after.filter(|_| switching).ok_or_else(stale)?;
+            let proposed = after
+                .filter(|_| switching || reviewing_current)
+                .ok_or_else(stale)?;
+            if !switching
+                && (!self.pages.ready()
+                    || !self
+                        .settings
+                        .profile
+                        .identities
+                        .iter()
+                        .any(|item| item.id == *id && item.enabled)
+                    || Risk::for_network(self.routes.route(proposed)).is_none_or(|risk| {
+                        self.local
+                            .accepted(id, risk, &self.routes.binding(proposed))
+                    }))
+            {
+                return Err(stale());
+            }
             if review.policy_revision != self.local.revision()
                 || review.route_revision != self.routes.revision(id)
                 || review.application_revision != self.routes.app_revision()
@@ -360,7 +388,12 @@ impl Session {
         if removing {
             self.local.forget(&self.store, id)?;
         }
-        self.store.save(&next, check)?;
+        if self.settings.profile.startup != next.profile.startup {
+            self.recovery
+                .set_mode(next.profile.startup, || self.store.save(&next, check))?;
+        } else {
+            self.store.save(&next, check)?;
+        }
         if removing || switching || disabling {
             self.pages.revoke_identity(id);
             if removing {
@@ -372,6 +405,9 @@ impl Session {
         self.revision += 1;
         self.launches.clear();
         self.routes.reviews.clear();
+        if removing || disabling {
+            self.recovery.forget(id)?;
+        }
         if let Some((risk, binding)) = accepted {
             self.local.accept(&self.store, id, risk, binding)?;
         }

@@ -155,7 +155,18 @@ fn review_is_one_shot_bound_to_window_address_identity_and_route() {
         s.consume_review(&id, url, window, Some(token), &Network::Direct)
             .is_err()
     );
-    let mut s = Session::open(&dir.path().canonicalize().unwrap()).unwrap();
+    let root = dir.path().canonicalize().unwrap();
+    let generation = s.local.generation;
+    let restored = Session::leased(&root, Uuid::new_v4()).unwrap();
+    assert_eq!(
+        restored.state()["networkStatus"]["sandboxPreference"],
+        "askEachLaunch"
+    );
+    assert_eq!(
+        restored.state()["networkStatus"]["identities"][&id]["reviewRequired"],
+        true
+    );
+    let mut s = Session::leased(&root, generation).unwrap();
     assert!(
         s.preview_review(&id, url, Some(window), &Network::Direct)
             .unwrap()

@@ -31,7 +31,7 @@ bool NoStore(CefRefPtr<CefResponse> response) {
 struct SourceCapture::Candidate {
   explicit Candidate(std::string target) : url(std::move(target)) {}
   const std::string url;
-  std::atomic<bool> html{false};
+  std::atomic<bool> html{false}, replayable{false};
   std::atomic<ToolState> result{ToolState::Incomplete};
   // IO owns all mutable data until the terminal release store. The reader
   // will only access the body after an acquire of Original.
@@ -158,9 +158,20 @@ void SourceCapture::Complete(CefRefPtr<CefRequest> request, bool success, int64_
     entry->result.store(ToolState::Incomplete);
   } else if (entry->approved) {
     entry->succeeded = true;
+    if (request->GetMethod() == "GET" && !request->GetPostData() &&
+        request->GetHeaderByName("Authorization").empty() &&
+        request->GetHeaderByName("Proxy-Authorization").empty()) {
+      entry->replayable.store(true);
+    }
     if (!entry->filtering && encoded_length == 0) entry->result.store(ToolState::Empty);
     else entry->Finish();
   }
+}
+
+bool SourceCapture::Replayable(int document, const std::string& url) const {
+  return document == document_ && committed_ && committed_->url == url &&
+      url.starts_with("https://") && url.find_first_of("?#") == std::string::npos &&
+      committed_->replayable.load();
 }
 
 ToolState SourceCapture::Read(int document, bool original, std::string& utf8) const {

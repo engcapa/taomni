@@ -95,6 +95,12 @@ export function Network(props: Panel) {
       <Button onClick={() => edit(true)} data-testid="bv2-proxy-edit">{t("Edit proxy", "编辑代理")}</Button>
     </div>}
     <RouteStatus {...props} />
+    {status?.reviewRequired && status.resolvedRoute && status.resolvedRoute !== "blocked" &&
+      <Button data-testid="bv2-review-saved-route"
+        disabled={props.busy || !identity.enabled || !!network?.repairRequired || network?.transportPolicy === "unavailable"}
+        onClick={() => void change({ action: "network", mode }, status.resolvedRoute!)}>
+        {t("Review the saved route", "复核已保存的出口")}
+      </Button>}
     <Button onClick={() => reset(true)} disabled={mode === "none" && !saved} data-testid="bv2-proxy-reset">
       {t("Reset this identity’s network", "重置此身份网络")}
     </Button>

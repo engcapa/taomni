@@ -193,6 +193,15 @@ fn compiled() -> Result<Vec<Pin>, TrustError> {
     candidates(raw, option_env!("TAOMNI_CEF_COMPAT_UPGRADE_PIN"))
 }
 
+// Apply the same QA-only pin check to external link offers. An old V2
+// migration host has no reviewed network policy and is never eligible.
+pub(crate) fn comparison_handoff(digest: &str) -> bool {
+    compiled().is_ok_and(|pins| {
+        pins.iter()
+            .any(|pin| pin.version != "0.1.0" && pin.digest == digest)
+    })
+}
+
 pub(super) fn installed(path: &Path) -> Result<Option<SignatureVerifier>, TrustError> {
     let root = Path::new(crate::QA_APP_ID).join("plugins/tao-browser/versions");
     if !path.parent().is_some_and(|base| base.ends_with(&root)) {

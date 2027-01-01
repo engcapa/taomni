@@ -22,6 +22,7 @@ pub enum Event {
     Opened(Owner),
     Page(Owner, Vec<u8>),
     Transfer(Owner, Vec<u8>),
+    Resume(Owner, u32),
     Disconnected(Owner),
     Shutdown,
 }
@@ -248,6 +249,10 @@ impl<W: Write> Session<W> {
                 b"end" if binding.opened => {
                     self.bindings.remove(&id);
                     Ok(Event::Disconnected(owner))
+                }
+                [b'R', sequence @ ..] if binding.opened && sequence.len() == 4 => {
+                    let sequence = u32::from_le_bytes(sequence.try_into().map_err(|_| invalid())?);
+                    Ok(Event::Resume(owner, sequence))
                 }
                 [b'D', rest @ ..] if binding.opened && (1..=32766).contains(&rest.len()) => {
                     Ok(Event::Transfer(owner, rest.to_vec()))

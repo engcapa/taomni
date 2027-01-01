@@ -51,6 +51,7 @@ impl Inbox {
         value: Value,
         settings: &Settings,
         revision: u64,
+        reviewed: impl FnOnce(&str) -> bool,
     ) -> Result<Value, &'static str> {
         let proposal: Open = serde_json::from_value(value).map_err(|_| "invalid-request")?;
         let now = Instant::now();
@@ -82,6 +83,11 @@ impl Inbox {
         let url = web(&proposal.url)?;
         let (identity, address) =
             settings.resolve(url.as_str(), None, proposal.source_module_id.as_deref())?;
+        // Do not enqueue the link, consume the source gesture or present
+        // the browser with a document when the route is still pending.
+        if !reviewed(&identity) {
+            return Ok(json!({"status":"reviewRequired", "requestId":proposal.request_id}));
+        }
         let deadline = now + Duration::from_millis(remaining);
         let id = Uuid::new_v4().to_string();
         self.entries.insert(

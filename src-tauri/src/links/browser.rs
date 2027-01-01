@@ -10,8 +10,17 @@ use tauri::{AppHandle, Emitter, EventTarget, Manager};
 const SLUG: &str = "tao-browser";
 const QUALIFIED: bool = false;
 
+fn activated(state: &AppState) -> Result<std::sync::Arc<dyn Send + Sync>, &'static str> {
+    let (activation, digest) = state.plugins.browser_package().map_err(|_| DENIED)?;
+    if QUALIFIED || crate::plugin::verify::comparison_handoff(&digest) {
+        Ok(activation)
+    } else {
+        Err(DENIED)
+    }
+}
+
 pub(super) fn available(state: &AppState) -> bool {
-    QUALIFIED && state.plugins.link_activation(SLUG, Some(SLUG)).is_ok()
+    activated(state).is_ok()
 }
 
 pub(super) fn deliver(
@@ -20,13 +29,8 @@ pub(super) fn deliver(
     ticket: &Ticket,
     live: impl Fn() -> bool,
 ) -> Result<(), &'static str> {
-    if !QUALIFIED {
-        return Err(DENIED);
-    }
-    let activated = state
-        .plugins
-        .link_activation(SLUG, Some(SLUG))
-        .map_err(|_| DENIED)?;
+    let _routes = super::page::route_guard()?;
+    let initial = activated(state)?;
     let main = app.get_webview_window("main").ok_or(STALE)?;
     if !crate::windowing::origin::main_shell_allowed(app, &main) || !live() {
         return Err(STALE);
@@ -36,19 +40,23 @@ pub(super) fn deliver(
         .map_err(|_| STALE)?
         .as_millis() as u64
         + 30_000;
+    let snapshot = super::page::snapshot(state, &Value::Null);
     let receipt=state.plugins.invoke(SLUG,"links/open",json!({
+        "appSnapshot":snapshot,
         "url":ticket.href,"requestId":ticket.request_id,"source":ticket.source,
         "sourceModuleId":ticket.caller.module_id,"sourceWindow":ticket.caller.label,"expiresAtMs":expires,
     })).map_err(|_|DENIED)?;
-    let current = state
-        .plugins
-        .link_activation(SLUG, Some(SLUG))
-        .map_err(|_| STALE)?;
-    if !std::sync::Arc::ptr_eq(&activated, &current)
+    let current = activated(state).map_err(|_| STALE)?;
+    if !std::sync::Arc::ptr_eq(&initial, &current)
         || !live()
-        || receipt["status"] != "accepted"
         || receipt["requestId"] != ticket.request_id
     {
+        return Err(STALE);
+    }
+    if receipt["status"] == "reviewRequired" {
+        return Err("LINK_NETWORK_REVIEW");
+    }
+    if receipt["status"] != "accepted" {
         return Err(STALE);
     }
     let id = receipt["operationId"].as_str().ok_or(STALE)?;

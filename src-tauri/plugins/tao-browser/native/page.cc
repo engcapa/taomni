@@ -107,6 +107,12 @@ class Client final : public Page,
   }
   bool Navigate(const std::string& url) override {
     if (!Interactive() || displaying_ || !Allowed(url, "GET", true, true)) return false;
+    if (services_->checkpoint) {
+      if (resume_sequence_ == UINT32_MAX) return false;
+      ++resume_sequence_;
+      resume_target_ = url;
+      resume_pending_ = false;
+    }
     if (warming_) {
       after_warmup_ = url;
       return true;
@@ -269,12 +275,17 @@ class Client final : public Page,
     }
   }
   bool OnBeforeBrowse(CefRefPtr<CefBrowser>, CefRefPtr<CefFrame> frame,
-                      CefRefPtr<CefRequest> request, bool, bool) override {
+                      CefRefPtr<CefRequest> request, bool, bool redirect) override {
     if (warming_) return !frame || !frame->IsMain() || !request || request->GetURL() != "about:blank";
     if (!frame || !request || !Allowed(request->GetURL(), request->GetMethod(), true, frame->IsMain()))
       return true;
     if (media_) media_->Cancel(frame);
     if (frame->IsMain()) {
+      if (services_->checkpoint) {
+        resume_pending_ = !resume_pending_ && !redirect && request->GetMethod() == "GET" &&
+            !request->GetPostData() && resume_target_ == request->GetURL().ToString();
+        if (!resume_pending_) resume_target_.clear();
+      }
       if (source_) source_->Capture().Begin(request->GetURL());
       ++navigation_;
       navigating_ = true;
@@ -330,6 +341,7 @@ class Client final : public Page,
   void OnLoadStart(CefRefPtr<CefBrowser> browser, CefRefPtr<CefFrame> frame,
                    TransitionType) override {
     if (frame->IsMain() && Current() && !warming_) {
+      if (services_->checkpoint) services_->checkpoint(0);
       auto url = frame->GetURL().ToString();
       services_->navigation(navigation_, url, true, browser->CanGoBack(), browser->CanGoForward());
       if (services_->tool_flags && Allowed(url, "GET", true, true)) {
@@ -349,6 +361,15 @@ class Client final : public Page,
       warming_ = false;
       if (!after_warmup_.empty()) frame->LoadURL(std::exchange(after_warmup_, {}));
       return;
+    }
+    if (frame->IsMain() && Current() && services_->checkpoint) {
+      auto url = frame->GetURL().ToString();
+      const bool eligible = !navigating_ && status >= 200 && status < 300 && source_ &&
+          source_->Capture().Replayable(document_, url);
+      if (eligible && resume_pending_ && url == resume_target_)
+        services_->checkpoint(resume_sequence_);
+      resume_pending_ = false;
+      resume_target_.clear();
     }
     if (frame->IsMain() && status >= 200 && status < 400 && Current() && services_->loaded &&
         Allowed(frame->GetURL(), "GET", true, true)) services_->loaded();
@@ -484,6 +505,9 @@ class Client final : public Page,
   bool navigating_ = false;
   bool warming_ = false;
   std::string after_warmup_;
+  uint32_t resume_sequence_ = 0;
+  std::string resume_target_;
+  bool resume_pending_ = false;
   std::atomic<bool> revoked_{false};
   CefRefPtr<CefBrowser> browser_;
   CefString find_;

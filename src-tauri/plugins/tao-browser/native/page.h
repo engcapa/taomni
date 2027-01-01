@@ -25,6 +25,8 @@ struct Services {
   std::function<void(uint64_t, int, int, const void*)> paint;
   std::function<void(const std::string&)> failure;
   std::function<void(int)> load_error;
+  // Only the native session can receive these recovery markers.
+  std::function<void(uint32_t)> checkpoint;
   std::function<void()> loaded;
   std::function<bool()> first_renderer;
   std::function<void()> closed;

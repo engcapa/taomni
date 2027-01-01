@@ -160,6 +160,7 @@ pub(super) fn serve(
     listener: TcpListener,
     secrets: (Uuid, Uuid),
     mut downloads: Option<crate::downloads::live::Connection>,
+    mut recovery: Option<crate::recovery::Binding>,
     page: Admission,
     root: Arc<super::contexts::Root>,
     platform: Arc<dyn Platform>,
@@ -219,6 +220,11 @@ pub(super) fn serve(
                     verified.store(engine.sandbox_verified(), Ordering::Release);
                     ready = true;
                 }
+                Event::Resume(id, sequence)
+                    if &id == owner && ready && engine.sandbox_verified() =>
+                {
+                    recovery.as_mut().ok_or_else(closed)?.committed(sequence);
+                }
                 Event::Transfer(id, data) if &id == owner && ready && engine.sandbox_verified() => {
                     downloads.as_ref().ok_or_else(closed)?.event(&data)?;
                 }
@@ -239,6 +245,9 @@ pub(super) fn serve(
                         // Retain the session through end and, on the last page, Q.
                         if let Some(transfers) = &downloads {
                             transfers.deactivate()?;
+                        }
+                        if let Some(binding) = &mut recovery {
+                            binding.closed();
                         }
                         if !page.ephemeral {
                             retirements.closed.fetch_add(1, Ordering::Release);
@@ -280,7 +289,10 @@ pub(super) fn serve(
         match socket.read() {
             Ok(Message::Binary(bytes)) if ready && live() && engine.current() => {
                 let prepared = media.command(&bytes)?;
-                engine.send(prepared.as_deref().unwrap_or(&bytes))?
+                engine.send(prepared.as_deref().unwrap_or(&bytes))?;
+                if let Some(binding) = &mut recovery {
+                    binding.command(&bytes);
+                }
             }
             Err(e) if pending(&e) => {
                 if idle {

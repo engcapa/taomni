@@ -25,6 +25,7 @@ pub use pages::posix::serve_installed;
 ))]
 pub use pages::windows;
 mod profile;
+mod recovery;
 pub mod runtime;
 pub mod session;
 mod store;
@@ -90,6 +91,7 @@ struct Session {
     launches: pages::launch::Book,
     inbox: links::Inbox,
     pages: pages::Pages,
+    recovery: recovery::Recovery,
 }
 impl Session {
     #[cfg(test)]
@@ -99,7 +101,8 @@ impl Session {
     fn leased(root: &std::path::Path, generation: Uuid) -> io::Result<Self> {
         let (store, settings) = Store::open(root)?;
         Ok(Self {
-            local: local_policy::Local::read(&store, &settings),
+            recovery: recovery::Recovery::open(&store, &settings, generation),
+            local: local_policy::Local::read(&store, &settings, generation),
             denials: pages::media::Denials::open(&store),
             routes: network_status::Routes::default(),
             launches: Default::default(),
@@ -185,8 +188,34 @@ impl Session {
             ),
             "links/open" => {
                 check()?;
+                let mut params = params;
+                let snapshot = params
+                    .as_object_mut()
+                    .and_then(|v| v.remove("appSnapshot"))
+                    .map(serde_json::from_value)
+                    .transpose()
+                    .map_err(invalid)?;
+                self.observe_application(snapshot)?;
                 self.inbox
-                    .open(params, &self.settings, self.revision)
+                    .open(params, &self.settings, self.revision, |id| {
+                        let Some(identity) = self
+                            .settings
+                            .profile
+                            .identities
+                            .iter()
+                            .find(|i| i.id == id && i.enabled)
+                        else {
+                            return false;
+                        };
+                        let selected = &identity.preferences.network;
+                        let target = self.routes.route(selected);
+                        self.pages.ready()
+                            && self.pages.route(target).is_ok_and(|v| v != "blocked")
+                            && local_policy::Risk::for_network(target).is_some_and(|risk| {
+                                self.local
+                                    .accepted(id, risk, &self.routes.binding(selected))
+                            })
+                    })
                     .map_err(reject)
             }
             "links/claim" => {

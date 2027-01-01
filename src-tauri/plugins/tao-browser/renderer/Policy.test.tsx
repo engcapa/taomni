@@ -183,3 +183,25 @@ it("retains an independently closed diagnostic warning across ordinary tab chang
   fireEvent.click(screen.getByTestId("bv2-close-tab"));
   expect((screen.getByTestId("bv2-address") as HTMLInputElement).value).toBe("original draft");
 });
+
+it("leaves a pending GET dormant until the original user reviews and reopens it", async () => {
+  const state = initial();
+  state.settings.profile.startup = "autoRestore";
+  state.networkStatus!.identities.one.resume = { address: preview.address, id: "pending" };
+  const invoke = vi.fn().mockResolvedValueOnce(state).mockResolvedValue(preview);
+  const openPage = vi.fn().mockRejectedValue(Error("closed"));
+  render(<BrowserView active api={{ invoke, openPage }} />);
+  const resume = await screen.findByTestId("bv2-resume-open");
+  expect(invoke).toHaveBeenCalledOnce();
+  expect(openPage).not.toHaveBeenCalled();
+  fireEvent.click(resume);
+  fireEvent.click(await screen.findByTestId("bv2-route-cancel"));
+  expect(openPage).not.toHaveBeenCalled();
+  expect(screen.getByTestId("bv2-resume").textContent).toContain(preview.address);
+  fireEvent.click(resume);
+  fireEvent.click(await screen.findByTestId("bv2-route-accept"));
+  await waitFor(() => expect(openPage).toHaveBeenCalledOnce());
+  expect(openPage.mock.calls[0][0]).toMatchObject({
+    identityId: "one", address: preview.address, reviewId: preview.review.id,
+  });
+});

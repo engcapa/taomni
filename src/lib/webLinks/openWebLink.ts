@@ -364,6 +364,10 @@ async function executeOpen(args: DispatchArgs): Promise<OpenWebLinkResult> {
   } catch (error) {
     const code = error instanceof Error ? error.message : String(error);
     if (code === "LINK_STALE" || code === "LINK_DENIED") return changedIntent(args.requestId);
+    if (code === "LINK_NETWORK_REVIEW") {
+      return { ok: false, code: "preferences-failed", error: tr("links.routeReview"),
+        retryable: true, requestId: args.requestId, target: "plugin" };
+    }
     const failedSystem = code === "LINK_SYSTEM_FAILED";
     return {
       ok: false, code: failedSystem ? "system-failed" : "preferences-failed",

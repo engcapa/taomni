@@ -56,6 +56,8 @@ struct Acceptance {
     accepted_network_policy_version: u32,
     accepted_risk_classes: BTreeSet<Risk>,
     route_fingerprint: String,
+    #[serde(default)]
+    profile_generation: uuid::Uuid,
 }
 
 #[derive(Clone, Deserialize, Serialize)]
@@ -98,6 +100,7 @@ impl Policy {
 
 pub(super) struct Local {
     saved: Policy,
+    generation: uuid::Uuid,
     pub repair_required: bool,
 }
 
@@ -106,7 +109,7 @@ pub(super) fn stale() -> RpcError {
 }
 
 impl Local {
-    pub fn read(store: &Store, settings: &Settings) -> Self {
+    pub fn read(store: &Store, settings: &Settings, generation: uuid::Uuid) -> Self {
         let policy = match store.read(FILE) {
             Ok(None) => Some(Policy::default()),
             Ok(Some(data)) => serde_json::from_slice::<Policy>(&data)
@@ -116,10 +119,15 @@ impl Local {
         };
         let repair_required = policy.is_none();
         let mut saved = policy.unwrap_or_default();
-        saved
-            .identities
-            .retain(|id, _| settings.profile.identities.iter().any(|i| &i.id == id));
+        saved.identities.retain(|id, entry| {
+            // Core rotates this SDK lease before a restore, including a
+            // same-device restore of byte-identical preferences.
+            entry.profile_generation == generation
+                && !generation.is_nil()
+                && settings.profile.identities.iter().any(|i| &i.id == id)
+        });
         Self {
+            generation,
             saved,
             repair_required,
         }
@@ -202,6 +210,7 @@ impl Local {
                 accepted_network_policy_version: NETWORK_VERSION,
                 accepted_risk_classes: BTreeSet::new(),
                 route_fingerprint: String::new(),
+                profile_generation: self.generation,
             });
         if item.accepted_network_policy_version != NETWORK_VERSION {
             item.accepted_network_policy_version = NETWORK_VERSION;
