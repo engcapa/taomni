@@ -290,6 +290,7 @@ impl Prepared {
     ) -> io::Result<()> {
         let mut admitted = false;
         let mut ending = None;
+        let mut retiring = false;
         let mut last = Instant::now();
         let until = Instant::now() + START;
         let mut closed = 0u32;
@@ -324,6 +325,12 @@ impl Prepared {
                 {
                     ()
                 }
+                Ok(1) if retiring => {
+                    if event[0] != b'Q' {
+                        return Err(failed());
+                    }
+                    return guard.complete(closed);
+                }
                 Ok(1) => match event[0] {
                     b'A' if !admitted => {
                         guard.context()?;
@@ -355,15 +362,20 @@ impl Prepared {
                     b'C' if admitted && !self.diagnostic => {
                         closed = closed.checked_add(1).ok_or_else(failed)?
                     }
-                    b'Q' if verified && closed == state.issued.load(Ordering::Acquire) => {
-                        return guard.complete(closed);
+                    b'F' if verified && closed == state.issued.load(Ordering::Acquire) => {
+                        // All pages have closed. Keep the packet boundary
+                        // intact but expect child processes to begin exiting.
+                        guard.complete(closed)?;
+                        ending.get_or_insert_with(|| Instant::now() + END);
+                        retiring = true;
+                        socket.write_all(b"F")?;
                     }
                     tag @ (b'g' | b'z' | b'n' | b's' | b'r' | b'a' | b'v') => guard.intent(tag)?,
                     _ => return Err(failed()),
                 },
                 _ => return Err(failed()),
             }
-            if verified && ending.is_none() && last.elapsed() >= Duration::from_millis(45) {
+            if verified && !retiring && last.elapsed() >= Duration::from_millis(45) {
                 guard.audit()?;
                 last = Instant::now();
             }

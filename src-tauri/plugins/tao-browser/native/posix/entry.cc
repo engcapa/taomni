@@ -126,6 +126,7 @@ class Native final {
       }
       return true;
     };
+    lease.retiring = [this] { return Barrier('F'); };
     lease.child_launch = [](Role role) {
       switch (role) {
         case Role::Zygote: return Notify('z');

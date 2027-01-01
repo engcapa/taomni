@@ -93,12 +93,19 @@ impl Engine {
     }
 
     fn reap(mut self, expect_shutdown: bool) -> io::Result<()> {
-        if let Some(relay) = self.relay.take() {
+        // On orderly shutdown both endpoints still have to authenticate
+        // the final teardown. Revoking the relay before that verdict
+        // makes the monitor report an upstream disconnect on a clean exit.
+        if !expect_shutdown && let Some(relay) = self.relay.take() {
             relay.revoke();
         }
         let mut driver = self.driver.take().ok_or_else(refused)?;
         driver.revoke();
-        self.lease.terminate_and_wait()?;
+        let exit = self.lease.terminate_and_wait();
+        if let Some(relay) = self.relay.take() {
+            relay.revoke();
+        }
+        exit?;
         // Even a revoked protocol must join both workers after confirmed exit.
         let joined = driver.join_after_exit();
         if expect_shutdown { joined } else { Ok(()) }

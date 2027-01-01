@@ -270,6 +270,7 @@ class Engine final : public CefApp, public CefBrowserProcessHandler, public CefT
   }
 
   bool Release() {
+    if (complete_ && lease_.retiring) complete_ = lease_.retiring();
 #ifdef _WIN32
     if (probe_) probe_->Cancel();
     probe_ = nullptr;

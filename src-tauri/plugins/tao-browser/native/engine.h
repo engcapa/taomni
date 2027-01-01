@@ -27,6 +27,9 @@ struct EngineLease {
   // Read-back barrier between installing context preferences and binding a
   // session. No external event or page command may release it.
   std::function<bool()> admit;
+  // The authenticated owner may distinguish a verified quiescent engine
+  // from an unannounced loss of a critical process during navigation.
+  std::function<bool()> retiring;
   std::function<bool(Role)> child_launch;
 #ifdef __linux__
   enum class Display { Headless, X11, Wayland };
