@@ -11,7 +11,7 @@ from pathlib import Path
 import re
 import subprocess
 
-from bundle_identity import FORBIDDEN
+from bundle_identity import FORBIDDEN, payload
 
 
 ROOT = Path(__file__).resolve().parents[4]
@@ -95,9 +95,29 @@ def inspect(production, qa, package, dumpbin):
             "dependencies": dependencies(report.stdout), "config": digest(config), "windows": digest(overlay)}
 
 
+def installer_payloads(production, verified, msi, nsis):
+    """Only check the release image already compared with the isolated QA control.
+
+    A matched payload proves neither an updater signature nor a successful
+    installation. Never substitute this check for either release requirement.
+    """
+    require(msi and nsis and msi != nsis and not msi.is_relative_to(nsis)
+            and not nsis.is_relative_to(msi), "Two independent installer roots required")
+    original = production.read_bytes()
+    require(sha256(original).hexdigest() == verified["production"]
+            and verified["production"] != verified["qa"], "Different production image")
+    return {kind: payload(original, root, kind) for kind, root in (("msi", msi), ("nsis", nsis))}
+
+
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     for key in ("production", "qa", "package", "dumpbin"):
         parser.add_argument(key, type=Path)
+    parser.add_argument("--msi", type=Path, help="Extracted production MSI directory, requires --nsis")
+    parser.add_argument("--nsis", type=Path, help="Extracted production NSIS directory, requires --msi")
     parsed = parser.parse_args()
-    print(json.dumps(inspect(*(path.resolve(strict=True) for path in vars(parsed).values())), sort_keys=True))
+    sources = (parsed.production, parsed.qa, parsed.package, parsed.dumpbin)
+    result = inspect(*(path.resolve(strict=True) for path in sources))
+    if parsed.msi or parsed.nsis:
+        result["payloads"] = installer_payloads(parsed.production, result, parsed.msi, parsed.nsis)
+    print(json.dumps(result, sort_keys=True))

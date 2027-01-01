@@ -1,10 +1,44 @@
 """Synthetic images only. Real Core checks use the isolated release build."""
+from hashlib import sha256
+from pathlib import Path
+from tempfile import TemporaryDirectory
 from unittest import TestCase
 
-from release_identity import compare_images, dependencies, updater_key
+from bundle_identity import UNKNOWN, TYPES
+from release_identity import compare_images, dependencies, installer_payloads, updater_key
 
 
 class ReleaseIdentity(TestCase):
+    def test_complete_extractions_require_the_same_verified_production_bytes(self):
+        with TemporaryDirectory() as tmp:
+            base = Path(tmp).resolve()
+            image = base / "taomni.exe"
+            image.write_bytes(self.app + UNKNOWN)
+            msi, nsis = base / "msi", base / "nsis"
+            for folder in (msi, nsis):
+                folder.mkdir()
+                (folder / image.name).write_bytes(self.app + TYPES[folder.name])
+            verified = dict(production=sha256(image.read_bytes()).hexdigest(), qa=sha256(self.qa).hexdigest())
+            items = installer_payloads(image, verified, msi, nsis)
+            self.assertEqual(set(items), {"msi", "nsis"})
+            self.assertTrue(all(x["desktop"] == verified["production"] for x in items.values()))
+            for roots in ((msi, None), (msi, msi), (msi, base), (nsis, msi)):
+                with self.assertRaises(ValueError):
+                    installer_payloads(image, verified, *roots)
+            for leak in ("taomni.exe.qa-identity.json", "chrome_elf.dll", "browser.taomni-plugin"):
+                file = msi / leak
+                file.write_bytes(b"unexpected")
+                with self.assertRaises(ValueError):
+                    installer_payloads(image, verified, msi, nsis)
+                file.unlink()
+            for field in ("qa", "production"):
+                swapped = {**verified, field: verified["qa" if field == "production" else "production"]}
+                with self.assertRaisesRegex(ValueError, "Different production"):
+                    installer_payloads(image, swapped, msi, nsis)
+            image.write_bytes(self.qa + UNKNOWN)
+            with self.assertRaisesRegex(ValueError, "Different production"):
+                installer_payloads(image, verified, msi, nsis)
+
     def setUp(self):
         self.digest = "1" * 64
         self.public = "A" * 128

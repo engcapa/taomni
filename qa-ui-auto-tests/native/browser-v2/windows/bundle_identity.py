@@ -1,4 +1,4 @@
-"""Read-only comparison of an extracted desktop with the verified QA executable."""
+"""Read-only comparison of extracted installers with a verified desktop."""
 import argparse
 from hashlib import sha256
 import json
@@ -29,11 +29,18 @@ def inspect(source, root, kind):
     original = source.read_bytes()
     if sha256(original).hexdigest() != identity["binary_sha256"]:
         raise ValueError("Build provenance mismatch")
+    return payload(original, root, kind)
+
+
+def payload(original, root, kind):
+    if not root.is_dir() or root.resolve(strict=True) != root:
+        raise ValueError("Expected a real installer extraction directory")
     candidates = []
     for path in root.rglob("*"):
         name = path.name.casefold()
         if (path.resolve(strict=True) != path or name in FORBIDDEN or name == "tao-browser"
-                or name.endswith((".taomni-plugin", ".pak"))):
+                or name.endswith((".taomni-plugin", ".pak", ".qa-identity.json"))
+                or (path.is_file() and path.stat().st_nlink != 1)):
             raise ValueError("Unexpected link or module content in desktop installer")
         if path.is_file() and name == "taomni.exe":
             candidates.append(path)
