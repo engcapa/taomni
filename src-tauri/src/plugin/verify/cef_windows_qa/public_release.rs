@@ -137,7 +137,46 @@ fn browser_release_public() {
     observe_public_document(&ticket, start);
     host.stop_confirmed(Instant::now() + Duration::from_secs(8))
         .unwrap();
-    temp.close().unwrap();
+    drop(host);
+    let owner = installer.root().join(SLUG);
+    let preferences = owner.join("data/preferences.json");
+    let before = fs::read(&preferences).unwrap();
+    assert!(!before.is_empty());
+    installer
+        .mark_uninstalled(
+            SLUG,
+            UninstalledModule {
+                name: verified.name,
+                description: verified.description,
+                kind: verified.kind,
+                status: verified.status,
+            },
+        )
+        .unwrap();
+    installer.remove_code_trees(SLUG).unwrap();
+    assert!(installer.active_pointer(SLUG).unwrap().was_uninstalled());
+    assert!(!owner.join("versions").try_exists().unwrap());
+    assert!(!owner.join("runtime").try_exists().unwrap());
+    assert_eq!(fs::read(&preferences).unwrap(), before);
+    drop(installer);
+
+    // After confirmed termination Windows can still be releasing a mapped
+    // cache file. Only retry sharing and lock violations in this disposable
+    // profile. A lingering lock, any other error or residue fails the test.
+    let deadline = Instant::now() + Duration::from_secs(2);
+    loop {
+        match fs::remove_dir_all(temp.path()) {
+            Ok(()) => break,
+            Err(error)
+                if matches!(error.raw_os_error(), Some(32 | 33)) && Instant::now() < deadline =>
+            {
+                std::thread::sleep(Duration::from_millis(50));
+            }
+            Err(error) => panic!("failed to remove the isolated browser profile: {error}"),
+        }
+    }
+    assert!(!temp.path().try_exists().unwrap());
+    println!("Uninstall retained preferences and isolated profile cleanup completed");
 }
 
 fn observe_public_document(ticket: &serde_json::Value, start: std::time::Instant) {
