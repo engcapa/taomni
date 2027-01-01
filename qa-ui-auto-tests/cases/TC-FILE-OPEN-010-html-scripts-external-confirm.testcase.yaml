@@ -9,6 +9,8 @@ description: >-
   painted resource controls.
   The fixture checks all three listener routes and keeps the unused proxy port bound.
   If the OS rejects SO_ACCEPTCONN, nonblocking accept must explicitly report a non-listener.
+  On native macOS, wait for startup proxy activity to settle after reload while the address
+  stays focused. Keep every denial and require zero new events from directory entry onward.
 modes:
 - browser
 - native

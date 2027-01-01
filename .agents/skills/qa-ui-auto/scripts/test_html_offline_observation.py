@@ -9,13 +9,13 @@ import subprocess
 import tempfile
 import time
 import unittest
-from unittest.mock import Mock
+from unittest.mock import Mock, patch
 
 import yaml
 
 from qa_ui_auto.fixtures.html_network_test import Servers, check_listeners, check_reserved_port, fixture_files
 from qa_ui_auto.html_offline_observation import (
-    NATIVE, PARENT, OBSERVATIONS, READ, STATES, check_lifecycle, matches,
+    NATIVE, PARENT, OBSERVATIONS, READ, STATES, await_macos_startup, check_lifecycle, matches,
     verify_controls, verify_interval, verify_receiver,
 )
 from qa_ui_auto.html_preview_observation import (
@@ -33,6 +33,48 @@ def focused():
 
 
 class OfflineObservations(unittest.TestCase):
+    @patch("qa_ui_auto.html_offline_observation.time")
+    def test_macos_startup_preserves_denials_and_requires_quiet_before_entry(self, clock):
+        ticks = 0
+
+        def advance(seconds):
+            nonlocal ticks
+            ticks += round(seconds * 1000)
+
+        clock.sleep.side_effect = advance
+        clock.monotonic.side_effect = lambda: ticks / 1000
+        with tempfile.TemporaryDirectory() as tmp:
+            server = Servers(Path(tmp), "startup")
+            try:
+                check_listeners(server)
+                until = time.monotonic() + 2
+                while len(controls := read_events(server.log)) < 10 and time.monotonic() < until:
+                    time.sleep(.01)
+            finally:
+                server.close()
+        denied = dict(event="forbidden-connect", service="release", route="app", path="443")
+        marker = dict(event="preview-boundary")
+        ready = Mock()
+
+        def burst():
+            return controls + [denied] * (3 if ticks >= 4400 else 0)
+
+        await_macos_startup(burst, ready)
+        self.assertGreaterEqual(ticks, 4900)
+        self.assertGreater(ready.call_count, 1)
+        self.assertEqual(verify_interval(burst() + [marker], "native"), 3)
+        with self.assertRaisesRegex(StepError, "new traffic"):
+            verify_interval(burst() + [marker, denied], "native")
+        await_macos_startup(lambda: controls, ready)
+        with self.assertRaisesRegex(StepError, "unexpected network"):
+            await_macos_startup(lambda: controls + [dict(denied, route="custom")], ready)
+        with self.assertRaisesRegex(StepError, "history changed"):
+            await_macos_startup(Mock(side_effect=[controls + [denied], controls]), ready)
+        with self.assertRaisesRegex(StepError, "lost focus"):
+            await_macos_startup(burst, Mock(side_effect=[None, StepError("lost focus")]))
+        with self.assertRaisesRegex(StepError, "did not settle"):
+            await_macos_startup(lambda: controls + [denied] * (ticks // 200), ready)
+
     def test_unsupported_acceptconn_requires_bound_non_listening_socket(self):
         with socket.socket() as reserved:
             reserved.bind(("127.0.0.1", 0))
