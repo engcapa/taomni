@@ -113,10 +113,14 @@ export function readCatalog(value: unknown): CatalogEntry[] | undefined {
   return entries;
 }
 
-export function filterCatalog(rows: readonly CatalogEntry[], query: string) {
+export type CatalogFilter = "all" | SupportLevel | Boundary | "legacy";
+
+export function filterCatalog(rows: readonly CatalogEntry[], query: string, filter: CatalogFilter = "all") {
   const words = query.toLowerCase().trim().split(/\s+/u).filter(Boolean);
-  if (!words.length) return rows;
-  return rows.filter(({ name, id, tier, transport }) => {
+  if (!words.length && filter === "all") return rows;
+  return rows.filter(({ name, id, tier, transport, support, executionBoundary, declaredBoundary }) => {
+    if (filter === "legacy" ? declaredBoundary : filter !== "all" && support !== filter
+      && (!declaredBoundary || executionBoundary !== filter)) return false;
     const text = [id, name, tier, transport].join(" ").toLowerCase();
     return words.every((word) => text.includes(word));
   });

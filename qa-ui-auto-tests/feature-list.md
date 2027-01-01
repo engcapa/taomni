@@ -17072,6 +17072,14 @@ controls:
   selector: '[data-testid="fleet-catalog-query"]'
   kind: interactive
   optional: true
+- id: fleet-catalog-status
+  selector: '[data-testid="fleet-catalog-status"]'
+  kind: interactive
+  optional: true
+- id: fleet-catalog-coverage
+  selector: '[data-testid="fleet-catalog-coverage"]'
+  kind: display
+  optional: true
 - id: fleet-catalog-count
   selector: '[data-testid="fleet-catalog-count"]'
   kind: display
@@ -26520,6 +26528,8 @@ R1790 复测补正 TC-AGENT-159、177。核查普通文件比对和存储请求�
 R1786–R1790 的 TC-AGENT-068、069、078、149、262 增加新草稿打断审批后 Escape 关闭、旧勾选失效、保留取消和空格重新批准。真实主窗、键盘和暂时失权另验。
 
 R1781–R1785 的 TC-AGENT-068、069、078、149、262 验证独立对象存储读取的原审批、逐页复核和单次领取。真实 AWS、MinIO、Azure、代理和中断场景待验。
+
+R1846–R1850 的 TC-AGENT-255、298、343、CATALOG-01 复核 42 个预设的协议、执行限制、跨版本缺项和组合筛选。逐项检查不能启动程序或替换主 Agent，真实适配仍需每个程序独立取证。
 
 R1841–R1845 的 TC-AGENT-266、286、347 对照原任务和实际收件方核对移交。允许的分类与原事实不符时不可审批。真实读取凭据、跨任务消费和工作树结果仍须独立取证。
 

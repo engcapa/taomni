@@ -127,16 +127,22 @@ it("drops every row on duplicate or contradictory evidence and permits an explic
 
 it("does not promote a legacy Cline description to a modern active challenge", async () => {
   invoke.mockImplementation(async (_cmd, { request }) => request.command === "agent.catalog"
-    ? { ok: true, result: { agents: [{
+    ? { ok: true, requestId: request.requestId, result: { agents: [{
         id: "cline", name: "Cline", transport: "pty", tier: "tier3", support: "unverified",
       }] } }
-    : { ok: true, result: { probe: {
+    : { ok: true, requestId: request.requestId, result: { probe: {
         platform: "linux-x86_64", evidenceVersion: "fixture",
         filesystemSandbox: "supported", networkIsolation: "supported", processTreeControl: "unverified",
       } } });
   await show();
   expect(element("rows")).toHaveTextContent("Not dispatchable");
   expect(screen.queryByTestId("fleet-cline-check")).toBeNull();
+  expect(element("coverage")).toHaveTextContent("1 of 42 known presets listed");
+  expect(element("coverage")).toHaveTextContent("1 undeclared");
+  fireEvent.change(element("status"), { target: { value: "not_dispatchable" } });
+  absent("rows");
+  fireEvent.change(element("status"), { target: { value: "legacy" } });
+  expect(element("rows")).toHaveTextContent("Execution limit not declared");
 });
 
 it("clears the filter and the old result when the subscriber changes", async () => {
@@ -152,5 +158,88 @@ it("clears the filter and the old result when the subscriber changes", async () 
   fireEvent.click(element("check"));
   await waitFor(() => expect(element("query")).toHaveValue(""));
   expect(element("count")).toHaveTextContent("已显示 42 个");
+  expect(queryCalls()).toHaveLength(4);
+});
+
+it("reports declared limits separately from protocol support and never treats a local inspection as managed", async () => {
+  await show();
+  expect(element("coverage")).toHaveTextContent("42 of 42 known presets listed");
+  expect(element("coverage")).toHaveTextContent("3 managed · 1 local only · 38 unavailable · 0 undeclared");
+  const filter = (value: string) => fireEvent.change(element("status"), { target: { value } });
+  filter("supported");
+  expect(element("count")).toHaveTextContent("4 of 42");
+  filter("managed_prerequisites");
+  expect(element("count")).toHaveTextContent("3 of 42");
+  expect(element("rows")).not.toHaveTextContent("Taomni Built-in");
+  filter("local_inspection");
+  expect(element("rows")).toHaveTextContent("Taomni Built-in");
+  expect(element("count")).toHaveTextContent("1 of 42");
+  filter("unverified");
+  expect(element("count")).toHaveTextContent("38 of 42");
+  change("tier3");
+  key("Enter");
+  expect(element("count")).toHaveTextContent("37 of 42");
+  expect(element("rows")).not.toHaveTextContent("ACP v2 Preview");
+  key("Escape");
+  expect(element("count")).toHaveTextContent("38 of 42");
+  key("Escape");
+  expect(element("status")).toHaveValue("all");
+  expect(element("count")).toHaveTextContent("42 of 42");
+  filter("unsupported");
+  absent("rows");
+  act(() => setLocale("zh-CN"));
+  filter("not_dispatchable");
+  expect(element("status")).toHaveAccessibleName("按协议支持或执行状态筛选");
+  expect(element("rows")).toHaveTextContent("协议未验证");
+  expect(element("coverage")).toHaveTextContent("已列出 42/42 个已知预设");
+  expect(queryCalls()).toEqual(["agent.catalog", "platform.probe"]);
+});
+
+it.each(["agent.catalog", "platform.probe"])("rejects an unrelated %s reply even from this generation", async (command) => {
+  invoke.mockImplementation(async (name, args) => {
+    const value = await invokeOrchestration(name, args);
+    return args.request?.command === command ? { ...(value as object), requestId: "stale" } : value;
+  });
+  render(<FleetAgentCapabilities selected="Codex" />);
+  fireEvent.click(element("check"));
+  await screen.findByRole("alert");
+  if (command === "agent.catalog") absent("rows");
+  else expect(element("rows")).toHaveTextContent("Codex");
+  expect(screen.queryByTestId("fleet-cline-check")).toBeNull();
+});
+
+it.each(["subscription", "vault", "hidden"])("discards a late catalog after a transient %s change", async (cause) => {
+  let release!: () => void;
+  const wait = new Promise<void>((resolve) => { release = resolve; });
+  invoke.mockImplementationOnce(async (name, args) => {
+    const result = await invokeOrchestration(name, args);
+    await wait;
+    return result;
+  });
+  render(<FleetAgentCapabilities selected="Codex" />);
+  fireEvent.click(element("check"));
+  expect(element("check")).toBeDisabled();
+  act(() => {
+    if (cause === "subscription") {
+      const before = fleet.getState();
+      fleet.setState({ subscriptionId: "new" });
+      fleet.setState(before, true);
+    } else if (cause === "vault") {
+      const before = vault.getState();
+      vault.setState({ transitionPending: true });
+      vault.setState(before, true);
+    } else {
+      const hidden = vi.spyOn(document, "hidden", "get").mockReturnValue(true);
+      document.dispatchEvent(new Event("visibilitychange"));
+      hidden.mockRestore();
+      document.dispatchEvent(new Event("visibilitychange"));
+    }
+  });
+  expect(element("check")).toBeEnabled();
+  await act(async () => { release(); await wait; });
+  absent("rows");
+  expect(element("check")).toHaveAttribute("aria-expanded", "false");
+  fireEvent.click(element("check"));
+  await screen.findByTestId(tag("rows"));
   expect(queryCalls()).toHaveLength(4);
 });

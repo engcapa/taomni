@@ -173,6 +173,32 @@ steps:
     key: Escape
 - assert_not_visible: '[data-testid="fleet-new-run-modal"]'
 - assert_no_runtime_errors: null
+- click: '[data-testid="agents-dispatch-open"]'
+- wait_for: '[data-testid="fleet-new-run-modal"]'
+- select_option:
+    selector: '[data-testid="fleet-new-run-agent"]'
+    value: pty:aider
+- click: '[data-testid="fleet-catalog-check"]'
+- wait_for: '[data-testid="fleet-catalog-status"]'
+- select_option:
+    selector: '[data-testid="fleet-catalog-status"]'
+    value: program
+- assert_text:
+    selector: '[data-testid="fleet-catalog-count"]'
+    contains: 1 of 42 agents
+- assert_text:
+    selector: '[data-testid="fleet-catalog-rows"]'
+    contains: Selected PTY program · 1.0-demo · Approval required
+- assert_text:
+    selector: '[data-testid="fleet-catalog-rows"]'
+    contains: Protocol unverified
+- assert_text:
+    selector: '[data-testid="fleet-catalog-rows"]'
+    contains: Not dispatchable
+- assert_not_visible: '[data-testid="fleet-pty-program-status"]'
+- click: '[data-testid="fleet-catalog-check"]'
+- assert_not_visible: '[data-testid="fleet-catalog-status"]'
+- assert_no_runtime_errors: null
 verification:
   review: reviewed
   requirements:
@@ -403,6 +429,44 @@ verification:
     - 84
     - 86
     - 87
+  - id: R4
+    requirement: Compare the current terminal program list against catalog declarations without probing or dispatching.
+    ui_standard: *id001
+    actions:
+    - 88
+    - 90
+    - 91
+    - 93
+    - 99
+    checkpoints:
+    - step: 89
+      expectation: Start with a fresh plan.
+    - step: 92
+      expectation: The catalog offers local filters.
+    - step: 94
+      expectation: Only the listed program has a matching terminal route.
+    - step: 95
+      expectation: The version belongs to the selected terminal program.
+    - step: 96
+      expectation: The protocol remains unverified.
+    - step: 97
+      expectation: A bare preset cannot be dispatched.
+    - step: 98
+      expectation: Filtering did not run an identity check.
+    - step: 100
+      expectation: Close the comparison without submitting the plan.
+    - step: 101
+      expectation: No renderer error or unexpected program start occurs.
+    results:
+    - 89
+    - 92
+    - 94
+    - 95
+    - 96
+    - 97
+    - 98
+    - 100
+    - 101
   visual:
   - check: Check draft and status readability in both languages
     method: manual

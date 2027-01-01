@@ -1,4 +1,14 @@
 export const catalogEN = {
+  catalogProgram: "Separate PTY program listed",
+  catalogConfiguredPty: "Separate PTY program · {version} · Approval required",
+  catalogSelectedPty: "Selected PTY program · {version} · Approval required",
+  catalogByStatus: "Filter by protocol or execution status",
+  catalogAll: "All statuses",
+  catalogSupported: "Protocol supported",
+  catalogUnsupported: "Protocol unsupported",
+  catalogUnverified: "Protocol unverified",
+  catalogLegacy: "Execution limit not declared",
+  catalogCoverage: "{known} of {total} known presets listed · {managed} managed · {local} local only · {blocked} unavailable · {legacy} undeclared",
   catalogQuery: "Find an agent by name, ID, tier or protocol",
   catalogFound: "{shown} of {total} agents",
   catalogEmpty: "No matching agents. Clear the search or try another name.",
@@ -7,6 +17,16 @@ export const catalogEN = {
 };
 
 export const catalogZHCN: typeof catalogEN = {
+  catalogProgram: "已另列 PTY 程序",
+  catalogConfiguredPty: "独立 PTY 程序 · {version} · 需另行批准",
+  catalogSelectedPty: "已选择 PTY 程序 · {version} · 需另行批准",
+  catalogByStatus: "按协议支持或执行状态筛选",
+  catalogAll: "全部状态",
+  catalogSupported: "协议已支持",
+  catalogUnsupported: "协议不支持",
+  catalogUnverified: "协议未验证",
+  catalogLegacy: "未声明执行限制",
+  catalogCoverage: "已列出 {known}/{total} 个已知预设 · 需受管 {managed} · 仅本地 {local} · 不可派发 {blocked} · 未声明 {legacy}",
   catalogQuery: "按名称、标识、层级或协议查找 Agent",
   catalogFound: "已显示 {shown} 个，共 {total} 个 Agent",
   catalogEmpty: "没有匹配的 Agent。请清空搜索或尝试其他名称。",

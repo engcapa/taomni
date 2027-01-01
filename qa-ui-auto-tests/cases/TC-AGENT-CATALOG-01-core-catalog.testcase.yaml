@@ -116,6 +116,84 @@ steps:
 - click: '[data-testid="fleet-catalog-check"]'
 - assert_not_visible: '[data-testid="fleet-catalog"]'
 - assert_no_runtime_errors: null
+- click: '[data-testid="fleet-catalog-check"]'
+- wait_for: '[data-testid="fleet-catalog-status"]'
+- assert_text:
+    selector: '[data-testid="fleet-catalog-coverage"]'
+    contains: 42 of 42 known presets listed
+- assert_text:
+    selector: '[data-testid="fleet-catalog-coverage"]'
+    contains: 3 managed · 1 local only · 38 unavailable · 0 undeclared
+- select_option:
+    selector: '[data-testid="fleet-catalog-status"]'
+    value: supported
+- assert_text:
+    selector: '[data-testid="fleet-catalog-count"]'
+    contains: 4 of 42 agents
+- select_option:
+    selector: '[data-testid="fleet-catalog-status"]'
+    value: managed_prerequisites
+- assert_text:
+    selector: '[data-testid="fleet-catalog-count"]'
+    contains: 3 of 42 agents
+- select_option:
+    selector: '[data-testid="fleet-catalog-status"]'
+    value: local_inspection
+- assert_text:
+    selector: '[data-testid="fleet-catalog-rows"]'
+    contains: Taomni Built-in
+- assert_text:
+    selector: '[data-testid="fleet-catalog-count"]'
+    contains: 1 of 42 agents
+- select_option:
+    selector: '[data-testid="fleet-catalog-status"]'
+    value: unverified
+- assert_text:
+    selector: '[data-testid="fleet-catalog-count"]'
+    contains: 38 of 42 agents
+- fill:
+    selector: '[data-testid="fleet-catalog-query"]'
+    value: tier3
+- press:
+    selector: '[data-testid="fleet-catalog-query"]'
+    key: Enter
+- assert_text:
+    selector: '[data-testid="fleet-catalog-count"]'
+    contains: 37 of 42 agents
+- assert_text:
+    selector: '[data-testid="fleet-catalog-rows"]'
+    contains: Protocol unverified
+- press:
+    selector: '[data-testid="fleet-catalog-query"]'
+    key: Escape
+- assert_text:
+    selector: '[data-testid="fleet-catalog-count"]'
+    contains: 38 of 42 agents
+- press:
+    selector: '[data-testid="fleet-catalog-query"]'
+    key: Escape
+- assert_text:
+    selector: '[data-testid="fleet-catalog-count"]'
+    contains: 42 of 42 agents
+- select_option:
+    selector: '[data-testid="fleet-catalog-status"]'
+    value: legacy
+- assert_not_visible: '[data-testid="fleet-catalog-rows"]'
+- select_option:
+    selector: '[data-testid="fleet-catalog-status"]'
+    value: unsupported
+- assert_text:
+    selector: '[data-testid="fleet-catalog-count"]'
+    contains: No matching agents
+- select_option:
+    selector: '[data-testid="fleet-catalog-status"]'
+    value: all
+- assert_text:
+    selector: '[data-testid="fleet-catalog-count"]'
+    contains: 42 of 42 agents
+- click: '[data-testid="fleet-catalog-check"]'
+- assert_not_visible: '[data-testid="fleet-catalog-status"]'
+- assert_no_runtime_errors: null
 verification:
   review: reviewed
   requirements:
@@ -279,12 +357,93 @@ verification:
     - 45
     - 47
     - 48
+  - id: R4
+    requirement: Compare protocol status and execution limits without launching or selecting an agent.
+    ui_standard:
+    - UI-A11Y-01
+    - UI-A11Y-02
+    - UI-I18N-01
+    - UI-INP-01
+    - UI-KEY-01
+    - UI-SEL-01
+    actions:
+    - 49
+    - 53
+    - 55
+    - 57
+    - 60
+    - 62
+    - 63
+    - 66
+    - 68
+    - 70
+    - 72
+    - 74
+    - 76
+    checkpoints:
+    - step: 50
+      expectation: The status selector is available only after a fresh catalog read.
+    - step: 51
+      expectation: All pinned preset IDs are accounted for.
+    - step: 52
+      expectation: Execution limits and missing declarations are counted separately.
+    - step: 54
+      expectation: Four descriptions implement a protocol.
+    - step: 56
+      expectation: Only three declare managed prerequisites.
+    - step: 58
+      expectation: The built-in entry is local.
+    - step: 59
+      expectation: Exactly one entry declares local inspection.
+    - step: 61
+      expectation: Preview and PTY protocols are unverified.
+    - step: 64
+      expectation: The query narrows the current filter to the 37 PTY entries.
+    - step: 65
+      expectation: Unverified protocol support remains visible.
+    - step: 67
+      expectation: Escape clears the query first.
+    - step: 69
+      expectation: A second Escape clears the status filter.
+    - step: 71
+      expectation: All current presets have execution declarations.
+    - step: 73
+      expectation: No unsupported entry is substituted for an unverified one.
+    - step: 75
+      expectation: Clearing the filter restores the catalog.
+    - step: 77
+      expectation: Closing removes the filter and result.
+    - step: 78
+      expectation: No runtime errors occur.
+    results:
+    - 50
+    - 51
+    - 52
+    - 54
+    - 56
+    - 58
+    - 59
+    - 61
+    - 64
+    - 65
+    - 67
+    - 69
+    - 71
+    - 73
+    - 75
+    - 77
+    - 78
   visual:
   - check: Catalog order and focus
     method: manual
     reason: Inspect English and Chinese labels at both font endpoints and in both themes. Check the current lead, wrapping, scroll
       position, focus ring and empty feedback.
   native:
+  - method: external
+    check: Compare all declarations with the matching Core response and independent execution evidence.
+    reason: Include partial and older catalogs, a rapid Vault lock and unlock, subscription replacement, a hidden
+      window and crossed catalog and platform responses. Confirm no stale check can start. Verify the provider,
+      version, sandbox and actual terminal session separately for each claimed preset. Keep every missing result open.
   - check: IME, normal key delivery and dispatch isolation
     method: external
     reason: Use a matching QA release on each OS. Compose text in this search, verify Return and Escape first operate the IME,
@@ -303,3 +462,4 @@ ui_standard:
 - UI-INP-09
 - UI-KEY-01
 - UI-PAT-06
+- UI-SEL-01

@@ -3,7 +3,7 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { getLocale, setLocale } from "../../../lib/i18n";
 import { useOrchestrationStore as fleet } from "../../../stores/orchestrationStore";
 import { useVaultStore as vault } from "../../../stores/vaultStore";
-import { ptyFixture, ptyPreset } from "../../../stubs/commands/orchestrationAccounts";
+import { isolationFixture, ptyFixture, ptyPreset } from "../../../stubs/commands/orchestrationAccounts";
 import { FleetNewRunModal } from "../FleetNewRunModal";
 
 const invoke = vi.hoisted(() => vi.fn());
@@ -174,4 +174,26 @@ it.each(["empty", "window", "permission", "catalog"])("forgets a program selecti
   set("agent", "pty:aider");
   expect(submit()).toBeEnabled();
   expect(screen.queryByTestId("fleet-pty-program-status")).toBeNull();
+});
+
+it("shows only the independently configured terminal version without probing, sharing or changing the selected lead", async () => {
+  fleet.setState({ capabilities: ["run.plan", "run.tools"] });
+  invoke.mockImplementation(async (_, { request }) => isolationFixture(request.command, request.requestId));
+  const onSubmit = enter();
+  fireEvent.click(screen.getByTestId("fleet-catalog-check"));
+  const status = await screen.findByTestId("fleet-catalog-status");
+  fireEvent.change(status, { target: { value: "program" } });
+  const rows = screen.getByTestId("fleet-catalog-rows");
+  expect(rows).toHaveTextContent("Aider");
+  expect(rows).toHaveTextContent("Protocol unverified");
+  expect(rows).toHaveTextContent("Not dispatchable");
+  expect(rows).toHaveTextContent("Selected PTY program · 1.0-demo · Approval required");
+  expect(rows).not.toHaveTextContent(peerRef);
+  expect(rows.querySelector("[aria-current]")).toBeNull();
+  expect(screen.getByTestId("fleet-new-run-agent")).toHaveValue("pty:aider");
+  expect(invoke.mock.calls.map(([, args]) => args.request.command)).toEqual(["agent.catalog", "platform.probe"]);
+  expect(onSubmit).not.toHaveBeenCalled();
+  act(() => fleet.setState({ ptyPresets: [] }));
+  expect(screen.queryByTestId("fleet-catalog-rows")).toBeNull();
+  expect(screen.queryByText(/1\.0-demo/)).toBeNull();
 });

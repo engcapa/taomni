@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useLayoutEffect, useRef, useState } from "react";
 import { useT } from "../../lib/i18n";
 import { orchestrationRequest } from "../../lib/orchestration/ipc";
 import { validIsolation, type IsolationReport } from "../../lib/orchestration/isolationReport";
@@ -7,9 +7,17 @@ import { useOrchestrationStore } from "../../stores/orchestrationStore";
 import { Button } from "../ui/Button";
 import { FleetClineProbe } from "./FleetClineProbe";
 import { readCatalog, type CatalogEntry, type SupportLevel } from "../../lib/orchestration/agentCatalog";
+import type { PtyPreset } from "../../lib/orchestration/ptyReview";
 import { FleetCatalogList } from "./FleetCatalogList";
 
-export function FleetAgentCapabilities({ selected }: { selected: string }) {
+function catalogOwner() {
+  const fleet = useOrchestrationStore.getState();
+  const vault = useVaultStore.getState();
+  return JSON.stringify([fleet.generation, fleet.connected, fleet.windowLabel, fleet.subscriptionId,
+    vault.state, vault.requiresUnlock, vault.transitionPending, vault.securityEpoch, document.hidden]);
+}
+
+export function FleetAgentCapabilities({ selected, programs }: { selected: string; programs?: readonly PtyPreset[] }) {
   const t = useT();
   const { generation, connected, windowLabel, subscriptionId } = useOrchestrationStore();
   const epoch = useVaultStore((s) => s.securityEpoch);
@@ -24,16 +32,32 @@ export function FleetAgentCapabilities({ selected }: { selected: string }) {
   const apple = helper?.kind === "macos.app-sandbox.v1";
   const [error, setError] = useState("");
   const version = useRef(0);
-  useEffect(() => {
-    // Results and busy state belong to one live profile generation.
-    version.current++;
-    setBusy(false);
-    setOpen(false);
-    setAgents([]);
-    setReport(undefined);
-    setError("");
-    return () => { version.current++; };
-  }, [generation, connected, windowLabel, subscriptionId, epoch, locked]);
+  const owner = useRef(0);
+  const [revision, setRevision] = useState(0);
+  const pending = useRef(false);
+  useLayoutEffect(() => {
+    // Reject an old response even if the previous owner returns in the
+    // same render batch. The two read-only queries form a single view.
+    let current = catalogOwner();
+    const observe = () => {
+      const next = catalogOwner();
+      if (next === current) return;
+      current = next;
+      setRevision(++owner.current);
+      pending.current = false;
+      setBusy(false);
+      close();
+    };
+    const stopFleet = useOrchestrationStore.subscribe(observe);
+    const stopVault = useVaultStore.subscribe(observe);
+    document.addEventListener("visibilitychange", observe);
+    return () => {
+      version.current++;
+      stopFleet();
+      stopVault();
+      document.removeEventListener("visibilitychange", observe);
+    };
+  }, []);
   const level = (value: SupportLevel) => value === "supported" ? t("orchestration.supported")
     : value === "unsupported" ? t("orchestration.unsupported") : t("orchestration.unverified");
   const close = () => {
@@ -44,13 +68,14 @@ export function FleetAgentCapabilities({ selected }: { selected: string }) {
     setReport(undefined);
   };
   const load = async () => {
-    if (!connected || busy || locked) return;
+    if (revision !== owner.current || document.hidden || !connected || busy || pending.current || locked) return;
     if (open) { close(); return; }
     const ticket = ++version.current;
+    pending.current = true;
     const live = () => {
       const state = useOrchestrationStore.getState();
       const vault = useVaultStore.getState();
-      return version.current === ticket && state.connected && state.generation === generation
+      return revision === owner.current && !document.hidden && version.current === ticket && state.connected && state.generation === generation
         && state.windowLabel === windowLabel && state.subscriptionId === subscriptionId
         && !vault.requiresUnlock && !vault.transitionPending
         && vault.state !== "locked" && vault.securityEpoch === epoch;
@@ -60,13 +85,17 @@ export function FleetAgentCapabilities({ selected }: { selected: string }) {
     setBusy(true);
     setError("");
     try {
+      const catalogId = "agent-catalog-" + crypto.randomUUID();
+      const probeId = "platform-probe-" + crypto.randomUUID();
       const [catalog, isolation] = await Promise.all([
-        orchestrationRequest<{ agents: unknown }>("agent.catalog"),
-        orchestrationRequest<IsolationReport>("platform.probe"),
+        orchestrationRequest<{ agents: unknown }>("agent.catalog", {}, catalogId),
+        orchestrationRequest<IsolationReport>("platform.probe", {}, probeId),
       ]);
       if (!live()) return;
-      const rows = catalog.ok ? readCatalog(catalog.result?.agents) : undefined;
-      const host = isolation.ok && validIsolation(isolation.result) ? isolation.result : undefined;
+      const rows = catalog?.ok === true && catalog.requestId === catalogId && catalog.error == null
+        ? readCatalog(catalog.result?.agents) : undefined;
+      const host = isolation?.ok === true && isolation.requestId === probeId && isolation.error == null
+        && validIsolation(isolation.result) ? isolation.result : undefined;
       setAgents(rows ?? []);
       setReport(host);
       if (!rows) setError(t("orchestration.catalogInvalid"));
@@ -75,7 +104,10 @@ export function FleetAgentCapabilities({ selected }: { selected: string }) {
     } catch {
       if (live()) setError(t("orchestration.probeFailed"));
     } finally {
-      if (version.current === ticket) setBusy(false);
+      if (version.current === ticket) {
+        pending.current = false;
+        setBusy(false);
+      }
     }
   };
 
@@ -117,7 +149,7 @@ export function FleetAgentCapabilities({ selected }: { selected: string }) {
         && agent.executionBoundary === "not_dispatchable") &&
         <FleetClineProbe key={selected} isolated={probe.filesystemSandbox === "supported"
           && probe.networkIsolation === "supported"} />}
-      {agents.length > 0 && <FleetCatalogList agents={agents} selected={selected} onClose={() => {
+      {agents.length > 0 && <FleetCatalogList agents={agents} selected={selected} programs={programs} onClose={() => {
         close();
         toggle.current?.focus();
       }} />}
