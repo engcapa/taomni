@@ -32,13 +32,13 @@ export function subscribeModuleExample(root: Root, snapshot: OrchestrationSubscr
 
 function evidence(module: ActivationTarget): ModuleEvidence {
   if (module === "taoffice-visio") return {
-    moduleId: "taomni-plugin-taoffice-visio", version: "0.4.10", permission: "fs.readUserFile",
+    moduleId: "taomni-plugin-taoffice-visio", version: "0.4.11", permission: "fs.readUserFile",
     archiveSha256: "c".repeat(64),
   };
   const image = module === "taoffice-image";
   return {
     moduleId: image ? "taomni-plugin-taoffice-image" : "taomni-plugin-taoffice-pdf",
-    version: image ? "0.2.4" : "0.3.46", permission: "fs.readUserFile",
+    version: image ? "0.2.5" : "0.3.47", permission: "fs.readUserFile",
     archiveSha256: (image ? "a" : "b").repeat(64),
   };
 }

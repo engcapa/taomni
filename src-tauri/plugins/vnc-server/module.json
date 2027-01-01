@@ -7,7 +7,7 @@
   "coreApiVersion": "1",
   "kind": "local-server",
   "status": "stable",
-  "platforms": ["linux-x86_64", "windows-x86_64", "darwin-aarch64", "darwin-x86_64"],
+  "platforms": ["linux-x86_64", "linux-aarch64", "windows-x86_64", "windows-aarch64", "darwin-aarch64", "darwin-x86_64"],
   "entry": { "host": "taomni-plugin-vnc-server", "frontend": "frontend/index.js", "protocol": 1 },
   "tabs": [],
   "commands": ["vnc-server/start", "vnc-server/status", "vnc-server/stop", "vnc-server/save-settings", "backup/prepare", "backup/snapshot", "backup/release"],

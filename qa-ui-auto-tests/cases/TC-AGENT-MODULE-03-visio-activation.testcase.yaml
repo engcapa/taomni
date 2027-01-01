@@ -75,7 +75,7 @@ steps:
     contains: signed module is disabled
 - assert_text_equals:
     selector: '[data-testid="fleet-module-identity"]'
-    equals: taomni-plugin-taoffice-visio · Version 0.4.10
+    equals: taomni-plugin-taoffice-visio · Version 0.4.11
 - assert_text_equals:
     selector: '[data-testid="fleet-module-digest"]'
     equals: cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc
@@ -131,7 +131,7 @@ steps:
     timeout_sec: 45
 - assert_text_equals:
     selector: '[data-testid="fleet-module-identity"]'
-    equals: taomni-plugin-taoffice-visio · Version 0.4.10
+    equals: taomni-plugin-taoffice-visio · Version 0.4.11
 - assert_text_equals:
     selector: '[data-testid="fleet-module-digest"]'
     equals: cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc
@@ -180,7 +180,7 @@ steps:
 - assert_not_visible: '[data-testid="fleet-module-disable"]'
 - assert_text_equals:
     selector: '[data-testid="fleet-module-identity"]'
-    equals: taomni-plugin-taoffice-visio · Version 0.4.10
+    equals: taomni-plugin-taoffice-visio · Version 0.4.11
 - assert_text:
     selector: '[data-testid="fleet-module-detail"]'
     contains: diagram editor

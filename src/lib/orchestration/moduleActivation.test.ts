@@ -13,10 +13,10 @@ const binding: ActivationBinding = {
   operation: "abf2ef93-ccf9-4f79-906f-000000000002", module: "taoffice-image",
 };
 const item: ModuleEvidence = {
-  moduleId: "taomni-plugin-taoffice-image", version: "0.2.4", permission: "fs.readUserFile", archiveSha256: "a".repeat(64),
+  moduleId: "taomni-plugin-taoffice-image", version: "0.2.5", permission: "fs.readUserFile", archiveSha256: "a".repeat(64),
 };
 const pdf: ModuleEvidence = {
-  ...item, moduleId: "taomni-plugin-taoffice-pdf", version: "0.3.46", archiveSha256: "b".repeat(64),
+  ...item, moduleId: "taomni-plugin-taoffice-pdf", version: "0.3.47", archiveSha256: "b".repeat(64),
 };
 const review: ModuleReview = {
   status: "review", package: item, expiresAtMs: now + 60_000, confirmation: "abf2ef93-ccf9-4f79-906f-000000000003",
@@ -93,7 +93,7 @@ it("refuses unexpected reply or binding fields and changes of profile, operation
 
 it("rejects foreign archive formats, optional host data, changed permissions and other versions", async () => {
   for (const delta of [
-    { moduleId: pdf.moduleId }, { version: "0.2.5" }, { permission: "network.egress" },
+    { moduleId: pdf.moduleId }, { version: "0.2.4" }, { permission: "network.egress" },
     { archiveSha256: "A".repeat(64) }, { archiveSha256: "a".repeat(65) }, { archiveSha256: "0".repeat(63) },
     { archiveSha256: "g".repeat(64) }, { archiveSha256: "a".repeat(64) + "\n" }, { source: "/private" },
   ]) {

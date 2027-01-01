@@ -308,6 +308,7 @@ for (const native of [true, false]) {
     const calls = [];
     const invoke = async (name, args) => {
       calls.push([name,args]);
+      if (name === "core_browser_page") throw "LINK_DENIED";
       if (name === names[1] && response !== "unknown") {
         if (response === "accepted") return undefined;
         if (response === "wrong-command") throw "Command unrelated not found";
@@ -322,7 +323,13 @@ for (const native of [true, false]) {
     window.mockPreview = invoke;
     const result = await check(names, location.origin, native);
     const success = response === "unknown";
-    assert.deepEqual(calls, (success ? names : names.slice(0,2)).map(name => [name,{}]));
+    const request = { tabId: "qa/1", identityId: "private", ephemeral: true,
+      hostInstance: "26ed89a3-6170-4c9e-abd7-d299a25875e9", revision: 0,
+      address: "https://example.invalid/" };
+    const expected = native ? [request, { ...request, windowInstance: request.hostInstance }]
+      .map(page => ["core_browser_page", {request: page}]) : [];
+    expected.push(...(success ? names : names.slice(0,2)).map(name => [name,{}]));
+    assert.deepEqual(calls, expected);
     assert.deepEqual(result, success ? {rejected:names} : {rejected:1,unexpected:true});
     calls.length = 0;
     if (native) window.__TAURI_INTERNALS__.metadata.currentWindow.label = "different";

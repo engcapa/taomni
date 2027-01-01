@@ -45,7 +45,7 @@ fn decisions(c: &Client) -> String {
         .conn
         .query_row(
             "SELECT group_concat(decision,',') FROM (SELECT decision FROM audit_log
-         WHERE policy='person-only.module.disable.v1/taoffice-image@0.2.4' ORDER BY id)",
+         WHERE policy='person-only.module.disable.v1/taoffice-image@0.2.5' ORDER BY id)",
             [],
             |row| row.get(0),
         )

@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-# Release builds target Ubuntu 22.04 amd64 to preserve the glibc 2.35 baseline.
+# Release builds target Ubuntu 22.04 amd64 and arm64 to preserve the glibc 2.35 baseline.
 # Hosted runner mirror+file sources can keep trying azure.archive.ubuntu.com
 # even after DNS failures. Use official HTTPS repositories for this invocation,
 # with fresh indexes so cached package URLs cannot point back to that mirror.
@@ -15,6 +15,11 @@ deb [arch=amd64 signed-by=/usr/share/keyrings/ubuntu-archive-keyring.gpg] https:
 deb [arch=amd64 signed-by=/usr/share/keyrings/ubuntu-archive-keyring.gpg] https://archive.ubuntu.com/ubuntu jammy-backports main restricted universe multiverse
 deb [arch=amd64 signed-by=/usr/share/keyrings/ubuntu-archive-keyring.gpg] https://security.ubuntu.com/ubuntu jammy-security main restricted universe multiverse
 SOURCES
+case "$(dpkg --print-architecture)" in
+  amd64) ;;
+  arm64) sed -i -E 's/arch=amd64/arch=arm64/g;s@(archive|security).ubuntu.com/ubuntu @ports.ubuntu.com/ubuntu-ports @g' "$apt_workdir/sources.list" ;;
+  *) echo "Unsupported Linux architecture" >&2; exit 1 ;;
+esac
 
 apt_options=(
   -o "Dir::Etc::sourcelist=$apt_workdir/sources.list"

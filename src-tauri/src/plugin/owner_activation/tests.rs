@@ -152,17 +152,17 @@ fn r1326_pointer_requires_active_version_and_exact_original_record() {
         active_version: Some(target.version().into()),
         ..Default::default()
     };
-    let valid = br#"{"activeVersion":"0.2.4","previousVersion":null}"#;
+    let valid = br#"{"activeVersion":"0.2.5","previousVersion":null}"#;
     assert!(evidence::pointer_matches(valid, &pointer, target));
     assert!(!evidence::pointer_matches(valid, &pointer, Target::Pdf));
     for data in [
         "{}",
-        r#"{"activeVersion":"0.2.4","activeVersion":"0.2.4"}"#,
-        r#"{"activeVersion":"0.2.4","optional":true}"#,
-        r#"{"activeVersion":"0.2.4","uninstalled":false}"#,
-        r#"{"activeVersion":"0.2.4","previousVersion":"0.2.3"}"#,
-        r#"{"activeVersion":"0.2.4","rollbackUntil":123}"#,
-        r#"{"activeVersion":"0.2.4","previousVersion":"0.2.4"}"#,
+        r#"{"activeVersion":"0.2.5","activeVersion":"0.2.5"}"#,
+        r#"{"activeVersion":"0.2.5","optional":true}"#,
+        r#"{"activeVersion":"0.2.5","uninstalled":false}"#,
+        r#"{"activeVersion":"0.2.5","previousVersion":"0.2.3"}"#,
+        r#"{"activeVersion":"0.2.5","rollbackUntil":123}"#,
+        r#"{"activeVersion":"0.2.5","previousVersion":"0.2.5"}"#,
         r#"{"activeVersion":"0.2.3"}"#,
     ] {
         assert!(!evidence::pointer_matches(

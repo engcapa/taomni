@@ -75,7 +75,7 @@ steps:
     contains: signed module is disabled
 - assert_text_equals:
     selector: '[data-testid="fleet-module-identity"]'
-    equals: taomni-plugin-taoffice-image · Version 0.2.4
+    equals: taomni-plugin-taoffice-image · Version 0.2.5
 - assert_text_equals:
     selector: '[data-testid="fleet-module-digest"]'
     equals: aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
@@ -133,7 +133,7 @@ steps:
     timeout_sec: 45
 - assert_text_equals:
     selector: '[data-testid="fleet-module-identity"]'
-    equals: taomni-plugin-taoffice-pdf · Version 0.3.46
+    equals: taomni-plugin-taoffice-pdf · Version 0.3.47
 - assert_text_equals:
     selector: '[data-testid="fleet-module-digest"]'
     equals: bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb

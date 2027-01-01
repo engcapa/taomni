@@ -8,9 +8,9 @@ export const moduleActivationCommand = "plugin_owner_activation";
 export const modulePermission = "fs.readUserFile";
 
 export const modulesForActivation = {
-  "taoffice-image": { moduleId: "taomni-plugin-taoffice-image", name: "TaOffice Image", version: "0.2.4" },
-  "taoffice-pdf": { moduleId: "taomni-plugin-taoffice-pdf", name: "TaOffice PDF", version: "0.3.46" },
-  "taoffice-visio": { moduleId: "taomni-plugin-taoffice-visio", name: "TaOffice Visio", version: "0.4.10" },
+  "taoffice-image": { moduleId: "taomni-plugin-taoffice-image", name: "TaOffice Image", version: "0.2.5" },
+  "taoffice-pdf": { moduleId: "taomni-plugin-taoffice-pdf", name: "TaOffice PDF", version: "0.3.47" },
+  "taoffice-visio": { moduleId: "taomni-plugin-taoffice-visio", name: "TaOffice Visio", version: "0.4.11" },
 } as const;
 
 export type ActivationTarget = keyof typeof modulesForActivation;

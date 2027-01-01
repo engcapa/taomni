@@ -94,7 +94,7 @@ steps:
     contains: signed module is disabled
 - assert_text_equals:
     selector: '[data-testid="fleet-module-identity"]'
-    equals: taomni-plugin-taoffice-visio · Version 0.4.10
+    equals: taomni-plugin-taoffice-visio · Version 0.4.11
 - assert_pattern:
     selector: '[data-testid="fleet-module-digest"]'
     regex: ^[0-9a-f]{64}$
@@ -116,7 +116,7 @@ steps:
 - wait_for: '[data-testid="fleet-module-cancel"]:enabled'
 - assert_text_equals:
     selector: '[data-testid="fleet-module-identity"]'
-    equals: taomni-plugin-taoffice-visio · Version 0.4.10
+    equals: taomni-plugin-taoffice-visio · Version 0.4.11
 - assert_pattern:
     selector: '[data-testid="fleet-module-digest"]'
     regex: ^[0-9a-f]{64}$
@@ -167,7 +167,7 @@ steps:
 - wait_for: '[data-testid="fleet-module-cancel"]:enabled'
 - assert_text_equals:
     selector: '[data-testid="fleet-module-identity"]'
-    equals: taomni-plugin-taoffice-visio · Version 0.4.10
+    equals: taomni-plugin-taoffice-visio · Version 0.4.11
 - assert_pattern:
     selector: '[data-testid="fleet-module-digest"]'
     regex: ^[0-9a-f]{64}$
@@ -205,7 +205,7 @@ steps:
 - assert_disabled: '[data-testid="fleet-module-review"]'
 - assert_text_equals:
     selector: '[data-testid="fleet-module-identity"]'
-    equals: taomni-plugin-taoffice-visio · Version 0.4.10
+    equals: taomni-plugin-taoffice-visio · Version 0.4.11
 - assert_pattern:
     selector: '[data-testid="fleet-module-digest"]'
     regex: ^[0-9a-f]{64}$

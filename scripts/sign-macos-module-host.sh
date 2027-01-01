@@ -27,6 +27,9 @@ esac
 test "$(lipo -archs "$host_binary")" = "$arch"
 
 mkdir -p "$evidence"
+if [[ "$slug" == tao-browser ]]; then
+  bash .github/actions/tao-browser-runtime/sign.sh "$(dirname "$host_binary")" "$certificate" "$timestamp"
+fi
 if [[ "$slug" == 'taoffice-video' ]]; then
   for library in "$(dirname "$host_binary")"/lib*.dylib; do
     test -f "$library"

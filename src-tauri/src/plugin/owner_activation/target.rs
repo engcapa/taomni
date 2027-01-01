@@ -37,9 +37,9 @@ impl Target {
 
     pub(crate) fn version(self) -> &'static str {
         match self {
-            Self::Image => "0.2.4",
-            Self::Pdf => "0.3.46",
-            Self::Visio => "0.4.10",
+            Self::Image => "0.2.5",
+            Self::Pdf => "0.3.47",
+            Self::Visio => "0.4.11",
         }
     }
 
@@ -127,6 +127,45 @@ mod tests {
             serde_json::from_str(include_str!("../../../plugins/taoffice-visio/module.json"))
                 .unwrap();
         (target, manifest)
+    }
+
+    #[test]
+    fn six_target_release_checks_each_manifest_and_rejects_earlier_versions() {
+        let targets = [
+            "windows-x86_64",
+            "windows-aarch64",
+            "linux-x86_64",
+            "linux-aarch64",
+            "darwin-x86_64",
+            "darwin-aarch64",
+        ];
+        for (target, version, raw) in [
+            (
+                Target::Image,
+                "0.2.4",
+                include_str!("../../../plugins/taoffice-image/module.json"),
+            ),
+            (
+                Target::Pdf,
+                "0.3.46",
+                include_str!("../../../plugins/taoffice-pdf/module.json"),
+            ),
+            (
+                Target::Visio,
+                "0.4.10",
+                include_str!("../../../plugins/taoffice-visio/module.json"),
+            ),
+        ] {
+            let mut manifest: ModuleManifest = serde_json::from_str(raw).unwrap();
+            assert_eq!(manifest.platforms.len(), targets.len());
+            assert!(targets.iter().all(|p| manifest.platforms.contains(*p)));
+            assert_eq!(
+                target.accepts(&manifest),
+                current_platform() != "unsupported"
+            );
+            manifest.version = version.into();
+            assert!(!target.accepts(&manifest));
+        }
     }
 
     #[test]

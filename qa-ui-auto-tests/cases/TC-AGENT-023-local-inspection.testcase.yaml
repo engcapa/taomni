@@ -132,6 +132,22 @@ steps:
 - assert_text:
     selector: '[data-testid="fleet-new-run-modal"]'
     contains: Verify the isolated checkout
+- press:
+    selector: '[data-testid="fleet-new-run-project"]'
+    key: Tab
+- assert_focus_on: '[data-testid="fleet-local-repo-browse"]'
+- press:
+    selector: '[data-testid="fleet-local-repo-browse"]'
+    key: Tab
+- assert_focus_on: '[data-testid="fleet-new-run-base"]'
+- press:
+    selector: '[data-testid="fleet-new-run-base"]'
+    key: Shift+Tab
+- assert_focus_on: '[data-testid="fleet-local-repo-browse"]'
+- press:
+    selector: '[data-testid="fleet-local-repo-browse"]'
+    key: Shift+Tab
+- assert_focus_on: '[data-testid="fleet-new-run-project"]'
 - select_option:
     selector: '[data-testid="fleet-new-run-agent"]'
     value: Codex
@@ -157,6 +173,9 @@ verification:
     - UI-PAT-06
     - UI-SEL-01
     actions:
+    - 1
+    - 2
+    - 4
     - 6
     - 8
     - 9
@@ -164,8 +183,16 @@ verification:
     - 11
     - 13
     checkpoints:
+    - step: 3
+      expectation: The isolated owner reaches the welcome page.
+    - step: 5
+      expectation: The Agent platform is available in the main window.
+    - step: 7
+      expectation: The new run form is visible before choosing the inspector.
     - step: 12
       expectation: Preview describes the built-in check.
+    - step: 14
+      expectation: The original task is displayed before checking the plan.
     - step: 15
       expectation: The requested tree check is selected.
     - step: 16
@@ -175,7 +202,11 @@ verification:
     - step: 18
       expectation: The immutable base commit is shown before the user starts any checkout.
     results:
+    - 3
+    - 5
+    - 7
     - 12
+    - 14
     - 15
     - 16
     - 17
@@ -191,6 +222,7 @@ verification:
     - 25
     - 27
     - 29
+    - 33
     checkpoints:
     - step: 20
       expectation: The first check returns commit evidence.
@@ -226,8 +258,8 @@ verification:
   - id: R3
     requirement: Explain invalid local repository fields and keep inspection separate from managed write permissions.
     ui_standard: [UI-A11Y-02, UI-A11Y-03, UI-BTN-01, UI-DLG-04, UI-FOC-02, UI-I18N-01, UI-INP-01, UI-INP-02, UI-INP-08, UI-KEY-01, UI-SEL-01]
-    actions: [35, 37, 38, 40, 41, 42, 51, 53, 56, 59]
-    results: [36, 39, 43, 44, 45, 46, 47, 48, 49, 50, 52, 54, 55, 57, 58, 60, 61, 62]
+    actions: [35, 37, 38, 40, 41, 42, 51, 53, 56, 58, 60, 62, 64, 67]
+    results: [36, 39, 43, 44, 45, 46, 47, 48, 49, 50, 52, 54, 55, 57, 59, 61, 63, 65, 66, 68, 69, 70]
     checkpoints:
     - {step: 36, expectation: A second draft opens independently of the completed inspection.}
     - {step: 39, expectation: The initial managed draft requests write access.}
@@ -242,11 +274,15 @@ verification:
     - {step: 52, expectation: An invalid ref still blocks a valid path.}
     - {step: 54, expectation: Correcting the base permits review with this repository.}
     - {step: 55, expectation: The inspection preview is retained.}
-    - {step: 57, expectation: The local picker is removed on switching coordinators.}
-    - {step: 58, expectation: The original write scope is not silently restored.}
-    - {step: 60, expectation: The owner can cancel the draft using the keyboard.}
-    - {step: 61, expectation: The original filtered history is intact.}
-    - {step: 62, expectation: No uncaught errors occurred while reviewing the draft.}
+    - {step: 57, expectation: Browse follows the project field in the keyboard order.}
+    - {step: 59, expectation: Tab from Browse reaches the base ref without opening the picker.}
+    - {step: 61, expectation: Reverse traversal from the base ref reaches Browse.}
+    - {step: 63, expectation: Reverse traversal from Browse returns to the repository field.}
+    - {step: 65, expectation: The local picker is removed on switching coordinators.}
+    - {step: 66, expectation: The original write scope is not silently restored.}
+    - {step: 68, expectation: The owner can cancel the draft using the keyboard.}
+    - {step: 69, expectation: The original filtered history is intact.}
+    - {step: 70, expectation: No uncaught errors occurred while reviewing the draft.}
   visual:
   - check: Layout, contrast and clipping
     method: manual

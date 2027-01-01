@@ -3,6 +3,14 @@ name: Native QA Smoke
 on:
   workflow_dispatch:
     inputs:
+      windows_update_probe:
+        description: Exercise the production Explorer handoff on both Windows hosts
+        type: boolean
+        default: false
+      browser_windows_compare:
+        description: Compare Windows CEF client builds without signing or running them
+        type: boolean
+        default: false
       browser_public_preflight:
         description: Check only the 22 fixed HTTPS homepages from Linux and macOS. No CEF execution or native pass.
         type: boolean
@@ -38,6 +46,44 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
+  windows-update-probe:
+    if: github.event_name == 'workflow_dispatch' && inputs.windows_update_probe
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-2022, windows-11-arm]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@stable
+      - run: node --test scripts/windows-runtime-bundle.test.mjs
+      - uses: ./.github/actions/windows-update-check
+        with:
+          manifest: scripts/windows-update-probe/Cargo.toml
+          binary: taomni-windows-update-probe
+  browser-windows-compare:
+    if: github.event_name == 'workflow_dispatch' && inputs.browser_windows_compare
+    runs-on: windows-2022
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $locator = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe"
+          $tool = & $locator -version '[17.0,18.0)' -latest -products '*' -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
+          if (!$tool) { throw 'Visual Studio 2022 C++ tools are required' }
+          & "$tool\Common7\Tools\Launch-VsDevShell.ps1" -Arch amd64 -HostArch amd64 -SkipAutomaticLocation
+          python -B .github/actions/tao-browser-runtime/compare.py
   browser-public-preflight:
     if: github.event_name == 'workflow_dispatch' && inputs.browser_public_preflight
     name: Public HTTPS reachability (${{ matrix.os }})
@@ -128,7 +174,7 @@ jobs:
           retention-days: 14
 
   native:
-    if: github.event_name != 'workflow_dispatch' || (!inputs.browser_public_preflight && !inputs.browser_posix_build && !inputs.browser_posix_blank)
+    if: github.event_name != 'workflow_dispatch' || (!inputs.windows_update_probe && !inputs.browser_windows_compare && !inputs.browser_public_preflight && !inputs.browser_posix_build && !inputs.browser_posix_blank)
     strategy:
       fail-fast: false
       matrix:

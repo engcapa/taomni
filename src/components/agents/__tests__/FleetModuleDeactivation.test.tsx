@@ -162,7 +162,7 @@ it("records two independent choices after checking the digest and permission for
   await open();
   await preview();
   expect(item("cancel")).toHaveFocus();
-  expect(item("identity")).toHaveTextContent("taomni-plugin-taoffice-image · Version 0.2.4");
+  expect(item("identity")).toHaveTextContent("taomni-plugin-taoffice-image · Version 0.2.5");
   expect(item("digest")).toHaveTextContent("a".repeat(64));
   expect(item("permission")).toHaveTextContent("fs.readUserFile");
   expect(item("detail")).toHaveTextContent("installed version and saved data");
@@ -190,7 +190,7 @@ it("records two independent choices after checking the digest and permission for
   expect(approved[0].binding.operation).not.toBe(operations("inspect")[0].binding.operation);
   expect(approved[0].command.approval).toEqual({
     evidence: {
-      moduleId: "taomni-plugin-taoffice-image", version: "0.2.4", permission: "fs.readUserFile",
+      moduleId: "taomni-plugin-taoffice-image", version: "0.2.5", permission: "fs.readUserFile",
       archiveSha256: "a".repeat(64), confirmed: true, confirmation: expect.any(String),
     },
     exclusiveSession: true, preserveData: true,

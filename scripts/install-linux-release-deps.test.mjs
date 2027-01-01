@@ -103,7 +103,7 @@ test("release workflow runs dependency regressions before builders and bounds Li
   const plan = workflow.split("  plan:\n")[1].split("  build:\n")[0];
   assert(plan.includes("scripts/install-linux-release-deps.test.mjs"));
   const step = workflow.split("      - name: Install Linux bundle dependencies\n")[1].split("      - name:")[0];
-  assert(step.includes("if: matrix.platform == 'ubuntu-22.04'"));
+  assert(step.includes("if: runner.os == 'Linux'"));
   assert(step.includes("timeout-minutes: 20"));
   assert(step.includes("run: bash scripts/install-linux-release-deps.sh"));
   assert.equal(JSON.parse(releaseBuildPlan({}, "0.5.11").desktop_platforms)[0], "ubuntu-22.04");

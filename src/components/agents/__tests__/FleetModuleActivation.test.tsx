@@ -150,7 +150,7 @@ it("requires one acknowledged PDF package and never uses old plugin lifecycle co
   const enable = operations("enable")[0];
   expect(enable.binding).toEqual(operations("review")[0].binding);
   expect(enable.command.approval).toMatchObject({
-    moduleId: "taomni-plugin-taoffice-pdf", version: "0.3.46", archiveSha256: "b".repeat(64),
+    moduleId: "taomni-plugin-taoffice-pdf", version: "0.3.47", archiveSha256: "b".repeat(64),
     permission: "fs.readUserFile", confirmed: true,
   });
   expect(invoke.mock.calls.some(([name]) => ["plugin_set_enabled", "plugin_invoke", "plugin_install_archive"].includes(name))).toBe(false);
@@ -415,7 +415,7 @@ it("keeps Visio unavailable on earlier registries and adds no fallback to the do
 
 it("checks the signed diagram renderer, keeps drafts and never offers Image disable", async () => {
   await open("normal&visioReview=1&imageReview=enabled");
-  expect(item("target")).toHaveTextContent("TaOffice Visio 0.4.10");
+  expect(item("target")).toHaveTextContent("TaOffice Visio 0.4.11");
   await preview("taoffice-visio");
   expect(item("identity")).toHaveTextContent("taomni-plugin-taoffice-visio");
   expect(item("digest")).toHaveTextContent("c".repeat(64));
@@ -433,7 +433,7 @@ it("checks the signed diagram renderer, keeps drafts and never offers Image disa
   await status("Activation verified");
   expect(operations("enable")).toHaveLength(1);
   expect(operations("enable")[0].command.approval).toMatchObject({
-    moduleId: "taomni-plugin-taoffice-visio", version: "0.4.10", archiveSha256: "c".repeat(64),
+    moduleId: "taomni-plugin-taoffice-visio", version: "0.4.11", archiveSha256: "c".repeat(64),
     permission: "fs.readUserFile", confirmed: true,
   });
   click("check");
@@ -446,7 +446,7 @@ it("checks the signed diagram renderer, keeps drafts and never offers Image disa
 
 it("retires a Visio confirmation across a transient loss of its own capability", async () => {
   await open("normal&visioReview=1");
-  expect(item("target")).toHaveTextContent("TaOffice Visio 0.4.10");
+  expect(item("target")).toHaveTextContent("TaOffice Visio 0.4.11");
   await preview("taoffice-visio");
   click("confirm");
   const capabilities = fleet.getState().capabilities;

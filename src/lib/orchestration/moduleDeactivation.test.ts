@@ -12,7 +12,7 @@ const binding: ActivationBinding = {
   operation: "abf2ef93-ccf9-4f79-906f-000000000002", module: "taoffice-image",
 };
 const item: ModuleEvidence = {
-  moduleId: "taomni-plugin-taoffice-image", version: "0.2.4", permission: "fs.readUserFile", archiveSha256: "a".repeat(64),
+  moduleId: "taomni-plugin-taoffice-image", version: "0.2.5", permission: "fs.readUserFile", archiveSha256: "a".repeat(64),
 };
 const review: DisableReview = {
   status: "reviewDisable", package: item, expiresAtMs: now + 60_000, confirmation: "abf2ef93-ccf9-4f79-906f-000000000003",
@@ -114,7 +114,7 @@ it("does not transfer old activation, stale or forged Image proof into a disable
   for (const delta of [
     { status: "review" }, { enabled: false }, { expiresAtMs: now }, { expiresAtMs: now + 60_001 },
     { confirmation: "false" }, { package: { ...item, moduleId: "taomni-plugin-taoffice-pdf" } },
-    { package: { ...item, version: "0.2.5" } }, { package: { ...item, archiveSha256: "0".repeat(63) } },
+    { package: { ...item, version: "0.2.4" } }, { package: { ...item, archiveSha256: "0".repeat(63) } },
     { package: { ...item, approved: true } }, { package: { ...item, permission: "fs.writeUserFile" } },
   ]) {
     await expect(disableImage(binding, { ...review, ...delta } as DisableReview, true, true)).rejects.toThrow();
@@ -140,7 +140,7 @@ it("rejects a changed receipt even when the reported operation succeeded", async
     { status: "disabled", package: item }, { status: "activated", package: item },
     { ...receipt, package: { ...item, archiveSha256: "b".repeat(64) } },
     { ...receipt, package: { ...item, moduleId: "taomni-plugin-taoffice-pdf" } },
-    { ...receipt, package: { ...item, version: "0.2.5" } }, { ...receipt, permission: item.permission },
+    { ...receipt, package: { ...item, version: "0.2.4" } }, { ...receipt, permission: item.permission },
   ]) {
     reply(result);
     await expect(accept()).rejects.toThrow();

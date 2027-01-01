@@ -8,7 +8,7 @@ on:
         required: true
         type: string
       package_run:
-        description: Successful four-target Release Bundle run
+        description: Successful six-target Release Bundle run
         required: true
         type: string
       version:

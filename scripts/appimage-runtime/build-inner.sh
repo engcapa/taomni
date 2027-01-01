@@ -13,5 +13,5 @@ bash scripts/build-runtime.sh
   printf 'change=enable static liblzma; upstream runtime.c unchanged\n'
   clang --version
   apk info -v | sort
-  sha256sum src/runtime/runtime.c out/runtime-x86_64
+  sha256sum src/runtime/runtime.c out/runtime-$(uname -m)
 } > out/build-identity.txt

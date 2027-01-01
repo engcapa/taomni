@@ -69,7 +69,7 @@ fn r1326_wrong_confirmation_or_archive_burns_only_that_review() {
         match i {
             0 => a.confirmed = false,
             1 => a.permission = "network.egress".into(),
-            2 => a.version = "0.2.5".into(),
+            2 => a.version = "0.2.4".into(),
             3 => a.module_id = Target::Pdf.id().into(),
             4 => a.archive_sha256 = "b".repeat(64),
             _ => a.confirmation = fresh(),

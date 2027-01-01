@@ -228,8 +228,7 @@ fn resolve(os: &str, arch: &str, is_rosetta: bool) -> UpdaterPlatform {
                 )
             }
         }
-        // Windows/Linux currently ship a single x86_64 artifact. When arm64
-        // builds are added, extend these arms (and arch detection above).
+        // Windows and Linux stay on the architecture of the running binary.
         _ => (vec![native_target.clone()], native_target.clone()),
     };
 
