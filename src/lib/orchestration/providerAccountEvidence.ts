@@ -280,6 +280,9 @@ function validUsage(value: GatewayUsage, provider: Provider, row: AccountTurn) {
     typeof n === "number" && Number.isSafeInteger(n) && n >= 0 && n <= max;
   if (!within(input, requests * 0xffff_ffff) || !within(output, requests * 65536)
     || (cacheRead !== null && !within(cacheRead, input))) return false;
+  // Every Responses request has one u32 total, even when a missing log or
+  // price prevents any amount from being shown. Cache and reasoning are subsets.
+  if (provider === "codex" && input + output > requests * 0xffff_ffff) return false;
   if (provider === "deepseek") {
     return input > 0 && input <= 393216 && output > 0 && output <= 8192
       && cacheRead !== null && cacheWrite === null && reasoning === null;

@@ -118,7 +118,9 @@ impl Page {
                  ),
                  (SELECT max(b.rowid) FROM billing_turn_statements b
                    WHERE b.dispatch_id=r.dispatch_id AND b.reservation_turn_id=r.turn_id)),
-                 EXISTS(SELECT 1 FROM usage_records u WHERE u.dispatch_id=r.dispatch_id)
+                 EXISTS(SELECT 1 FROM usage_records u WHERE u.dispatch_id=r.dispatch_id),
+                 ?2='codex' AND EXISTS(SELECT 1 FROM model_response_usage m
+                      WHERE m.dispatch_id=r.dispatch_id AND m.provider='codex')
              FROM owned o JOIN dispatches d ON d.id=o.dispatch_id AND d.environment_id='local'
              JOIN budget_reservations r ON r.dispatch_id=o.dispatch_id
              ORDER BY d.created_at DESC,r.dispatch_id,r.turn_id,r.scope_key"
@@ -148,10 +150,18 @@ impl Page {
             digest.update(meta.as_bytes());
             // Reservations may be unchanged while a confirmed record is
             // imported, corrected or attached to a different native turn.
-            if prior.as_ref().is_none_or(|p| p.dispatch != key.dispatch)
-                && row.get::<_, bool>(3).map_err(|_| invalid())?
-            {
-                response_log::checkpoint(store, &key.dispatch, &mut digest, service, epoch)?;
+            if prior.as_ref().is_none_or(|p| p.dispatch != key.dispatch) {
+                let has_logs = row.get::<_, bool>(3).map_err(|_| invalid())?;
+                if has_logs || row.get::<_, bool>(4).map_err(|_| invalid())? {
+                    response_log::checkpoint(
+                        store,
+                        &key.dispatch,
+                        has_logs,
+                        &mut digest,
+                        service,
+                        epoch,
+                    )?;
+                }
             }
             if prior.as_ref() == Some(&key) {
                 continue;

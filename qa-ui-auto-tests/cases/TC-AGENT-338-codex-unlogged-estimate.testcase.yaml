@@ -771,26 +771,26 @@ verification:
       a later correction to zero and a hold becoming settled. Use controlled fixtures to omit the invoice, replay an older
       revision or replace the amount on the same revision. Verify that each invalid page hides both debit subtotals and
       the estimate. Dismiss the view and briefly withdraw access during verification to check late results stay hidden.
-  - check: Reconcile one account page with the original debits, invoices and credentials.
+  - check: Reconcile one account page with repeated scopes, a previous credential, multiple currencies, original debits, invoices and gateway counts.
     method: external
-    reason: On a matching Core check repeated scopes, a previous credential, multiple currencies, pending statements, a released hold, mixed scopes and a late correction. Change page or lock the Vault. Require the old amounts to disappear. Keep estimates out of subtotals and suppress the full-turn difference with extra or unassigned records.
+    reason: Check pending statements, released and mixed holds and a correction. Paging or locking clears old amounts. Exclude estimates from debit totals and hide differences with extra or unassigned logs. Even without prices, accept 4,294,967,295 input plus output tokens per response and reject one more despite spare capacity on another request.
   - check: Withhold the independent log and restore several missing signed receipts in one refresh. Repeat with a missing original dispatch binding and then a late log.
     method: external
     reason: Only the fully witnessed turn can regain a provisional estimate. Confirm the unchanged hold, compare the separate provider invoice and require the original exit and actual meter before settlement.
   - check: Recover a missing intermediate price receipt with the dispatch record intact but no independent Codex log, then repeat without the dispatch pin.
     method: external
     reason: The first run may regain only the marked estimate and keeps its whole reservation. Neither case authorizes settlement. Never invent an original dispatch pin or a provider amount.
-  - check: Follow an approved account across at least four pages, then allow a late provider statement to change the original ledger.
+  - check: Follow an approved account across at least four pages and repeat with a late provider statement or a change to a log's request ID alone.
     method: external
-    reason: Check each turn once, verify the stale continuation is refused and restart at the first turn.
-      Confirm the verified amount applies only to the original dispatch and the earlier estimate remains provisional.
+    reason: Check each turn once. When an unassigned log or another dispatch's log matches this response, reject the old cursor and restart on page one.
+      Hide only the affected estimate, preserve its hold and retain original ownership. A signed debit belongs only to its original dispatch.
   - check: Check real gateway and ledger timings using an authorized Codex account.
     method: external
-    reason: Verify a dispatch-time signed window, revocation, an unlogged hold through exit, an independent late log,
-      the provider statement and Vault revocation during IPC. Briefly hide and restore the main window, replace the
-      subscription, close Settings or remove only the account evidence permission while a read is pending. Both the
-      old first-page action and cursor must be unusable. Verify no estimate, private identifier or stale error reappears,
-      and no hold is released. Verify a fresh read starts on the first page.
+    reason: Verify the original signed window, revocation, a held exit without logs, a late log and the provider statement.
+      Reuse the response ID under another provider, session or label and a different request in this turn. The estimate must remain.
+      During IPC revoke Vault access, hide and restore the main window, replace the subscription, close Settings or remove only account evidence access.
+      Reject the old first-page action and cursor. No stale estimate, private identifier or previous error may reappear.
+      Verify the hold remains intact and a fresh read starts on the first page.
   - check: Verify that a longer unlogged turn remains fully held.
     method: external
     reason: Use approved original dispatch windows across 33 and 64 fetches of small signed prices, including

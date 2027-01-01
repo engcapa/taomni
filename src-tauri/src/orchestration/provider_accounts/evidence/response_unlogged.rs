@@ -38,7 +38,12 @@ impl Windows {
                 |row| row.get(0),
             )
             .ok()?;
-        if !complete {
+        if !complete
+            || super::super::detached(store, dispatch, |_, id, _| {
+                Ok(observations.iter().any(|m| m.reference == id))
+            })
+            .ok()?
+        {
             return None;
         }
         let mut windows = Self::default();

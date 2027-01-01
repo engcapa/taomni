@@ -2,6 +2,9 @@
 //! verification. No worker or provider connection is required.
 use super::*;
 
+#[path = "response_logless_overlap_tests.rs"]
+mod overlap;
+
 async fn prepared(source: &TestCatalog) -> Fixture {
     let (f, _) = fixture_for(
         &std::env::current_exe().unwrap(),

@@ -116,6 +116,51 @@ pub(super) fn pending(
     windows::Windows::estimate(store, &key.dispatch, observations, now)
 }
 
+fn reference(request: String) -> Option<String> {
+    let value = Value::String(request);
+    let id = usage_codex::id(&value)?;
+    Some(hash(&json!(["taomni.model.usage.v1", "codex", id])))
+}
+
+// A matching response can be awaiting assignment or still attached to a
+// different dispatch. It can prevent a logless preview, never authorize a
+// debit or establish a new owner. Stream only this session's candidates.
+fn detached(
+    store: &OrchestrationStore,
+    dispatch: &str,
+    mut inspect: impl FnMut(usize, &str, &rusqlite::Row<'_>) -> Result<bool>,
+) -> Result<bool> {
+    // Bound turns already require exactly one original session. A scalar
+    // lookup preserves this rule and lets the session index supply a stable
+    // order without sorting an entire transcript before the first check.
+    let mut stmt = store
+        .conn
+        .prepare_cached(
+            "SELECT u.request_id,u.record_key,u.dispatch_id,u.turn_id
+         FROM usage_records u
+         WHERE u.provider_instance='codex' AND u.dispatch_id IS NOT ?1
+           AND (u.session_id,u.account_scope)=(
+             SELECT min(s.native_session_ref),min(s.profile_ref) FROM sessions s
+             WHERE s.provider='codex' AND s.dispatch_id=?1 HAVING count(*)=1)
+           AND u.source_kind='codex_jsonl' AND u.category='primary'
+           AND length(CAST(u.request_id AS BLOB)) BETWEEN 1 AND 256
+         ORDER BY u.dispatch_id,u.rowid",
+        )
+        .map_err(|_| invalid())?;
+    let mut candidates = stmt.query([dispatch]).map_err(|_| invalid())?;
+    let mut count = 0;
+    while let Some(row) = candidates.next().map_err(|_| invalid())? {
+        let raw: String = row.get(0).map_err(|_| invalid())?;
+        if let Some(id) = reference(raw) {
+            if inspect(count, &id, row)? {
+                return Ok(true);
+            }
+            count += 1;
+        }
+    }
+    Ok(false)
+}
+
 pub(super) fn project(
     store: &OrchestrationStore,
     key: &Key,
@@ -145,11 +190,10 @@ pub(super) fn project(
         .map_err(|_| invalid())?;
     let mut summary = Summary::default();
     while let Some(log) = candidates.next().map_err(|_| invalid())? {
-        let id = Value::String(log.get(0).map_err(|_| invalid())?);
-        let Some(id) = usage_codex::id(&id) else {
+        let raw: String = log.get(0).map_err(|_| invalid())?;
+        let Some(reference) = reference(raw) else {
             continue;
         };
-        let reference = hash(&json!(["taomni.model.usage.v1", "codex", id]));
         if let Some(found) = observations
             .iter()
             .find(|entry| entry.reference == reference)
@@ -185,6 +229,7 @@ pub(super) fn project(
 pub(super) fn checkpoint(
     store: &OrchestrationStore,
     dispatch: &str,
+    has_logs: bool,
     digest: &mut super::Sha256,
     service: &super::OrchestrationService,
     epoch: u64,
@@ -207,6 +252,35 @@ pub(super) fn checkpoint(
     while let Some(row) = rows.next().map_err(|_| invalid())? {
         let effect: String = row.get(0).map_err(|_| invalid())?;
         digest.update(effect.as_bytes());
+    }
+    if !has_logs {
+        // This dispatch may have many turns. Use the unique response index
+        // instead of keeping all its response IDs in memory. A change to an
+        // unrelated request in the same session does not invalidate a page.
+        let mut lookup = store
+            .conn
+            .prepare_cached(
+                "SELECT EXISTS(SELECT 1 FROM model_response_usage
+               WHERE response_ref=?1 AND dispatch_id=?2 AND provider='codex')",
+            )
+            .map_err(|_| invalid())?;
+        detached(store, dispatch, |count, id, row| {
+            if count % 128 == 0 && (service.vault_epoch() != epoch || service.is_vault_locked()) {
+                return Err(super::changed());
+            }
+            let found: bool = lookup
+                .query_row(params![id, dispatch], |r| r.get(0))
+                .map_err(|_| invalid())?;
+            if found {
+                let key: String = row.get(1).map_err(|_| invalid())?;
+                let owner: Option<String> = row.get(2).map_err(|_| invalid())?;
+                let turn: Option<String> = row.get(3).map_err(|_| invalid())?;
+                digest.update(b"taomni.account.unassigned-response.v1\0");
+                digest.update(json!([id, key, owner, turn]).to_string().as_bytes());
+            }
+            Ok(false)
+        })?;
+        return Ok(());
     }
     let sql = format!(
         "{} SELECT json_array(u.record_key,u.dispatch_id,u.source_kind,u.provider_instance,

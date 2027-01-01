@@ -169,6 +169,10 @@ pub(super) fn read(
                 .checked_add(new.unwrap_or(0))
                 .is_none_or(|n| n > i.unwrap_or(0))
             || i.is_some() != o.is_some()
+            // Responses includes one u32 total per request. A second
+            // response's spare capacity cannot make an overflow valid.
+            || (identity.provider == "codex"
+                && i.zip(o).is_some_and(|(input, output)| input.checked_add(output).is_none()))
             || i.is_none() && (read.is_some() || write.is_some() || reason.is_some())
             || u64::from(read.unwrap_or_default()) + u64::from(write.unwrap_or_default())
                 > u64::from(i.unwrap_or_default())
