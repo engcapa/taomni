@@ -7,7 +7,7 @@ import { createSeedState } from "../../../stubs/commands/orchestrationSeed";
 import { invokeOrchestration, resetOrchestrationStub } from "../../../stubs/commands/orchestration";
 import { AgentsPlatformView } from "../AgentsPlatformView";
 
-type Request = { command: string; params: Record<string, unknown> };
+type Request = { requestId: string; command: string; params: Record<string, unknown> };
 const invoke = vi.hoisted(() => vi.fn<(cmd: string, args?: Record<string, unknown>) => Promise<unknown>>());
 const eventListeners = vi.hoisted(() => new Map<string, (ev: { payload: unknown }) => void>());
 vi.mock("@tauri-apps/api/core", () => ({ invoke }));
@@ -541,12 +541,12 @@ it("shows the native catalog and host probe without dispatching unverified adapt
   invoke.mockImplementation(async (cmd, args) => {
     if (cmd === "orchestration_subscribe") return snap;
     const request = args?.request as Request | undefined;
-    if (request?.command === "agent.catalog") return { ok: true, result: { agents: [
+    if (request?.command === "agent.catalog") return { ok: true, requestId: request.requestId, result: { agents: [
       { id: "p", name: "Preview only", tier: "tier3", transport: "pty", support: "unverified", executionBoundary: "not_dispatchable" },
       { id: "codex", name: "Codex", tier: "tier1", transport: "json_rpc", support: "supported", executionBoundary: "managed_prerequisites" },
       { id: "builtin-llm", name: "Taomni Built-in", tier: "tier1", transport: "builtin", support: "supported", executionBoundary: "local_inspection" },
     ] } };
-    if (request?.command === "platform.probe") return { ok: true, result: { probe: {
+    if (request?.command === "platform.probe") return { ok: true, requestId: request.requestId, result: { probe: {
       platform: "linux", evidenceVersion: "probe.test", processTreeControl: "supported",
       filesystemSandbox: "unverified", networkIsolation: "unsupported",
     } } };
@@ -561,6 +561,8 @@ it("shows the native catalog and host probe without dispatching unverified adapt
   expect(catalog).toHaveTextContent("Requires managed isolation and credentials");
   expect(catalog).toHaveTextContent("Local inspection only");
   expect(catalog).toHaveTextContent("probe.test");
+  expect(requests("agent.catalog")).toHaveLength(1);
+  expect(requests("platform.probe")).toHaveLength(1);
   expect(screen.getByTestId("fleet-new-run-agent")).not.toHaveTextContent("Preview only");
   expect(requests("run.plan")).toHaveLength(0);
 });
