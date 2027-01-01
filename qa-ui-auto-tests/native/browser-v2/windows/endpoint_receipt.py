@@ -21,6 +21,7 @@ COUNTERS = {
     "tcpPosted", "udpMessages", "datagramEvents", "tcp", "udp", "dns", "outside", "malformed",
 }
 UDP_OWNERS = {"udpOwnerMatched", "udpOwnerConflict"}
+ROUTES = {"routeClosedQuiet", "routeClosedSent", "routePending"}
 
 
 def require(value, message):
@@ -39,7 +40,8 @@ def counters(lines):
     row, = rows
     # Keep old failed observations readable. Never infer payload ownership
     # from a previous observer that only recorded the ETW header.
-    require(set(row) in (COUNTERS, COUNTERS | UDP_OWNERS), "Unexpected counter schema")
+    require(set(row) in (COUNTERS, COUNTERS | UDP_OWNERS, COUNTERS | UDP_OWNERS | ROUTES),
+            "Unexpected counter schema")
     for name, value in row.items():
         if name in {"traceDrained", "kernelNetwork", "retired", "tcpip"}:
             require(value is True, f"Missing coverage for {name}")
@@ -77,6 +79,9 @@ def observation(text, number):
     if "udpOwnerMatched" in baseline:
         require(baseline["udpOwnerMatched"] >= 2 and not baseline["udpOwnerConflict"],
                 "UDP positive controls are not owned by the observer")
+    if "routeClosedQuiet" in baseline:
+        require(baseline["routeClosedQuiet"] == 1 and baseline["routeClosedSent"] == 1
+                and not baseline["routePending"], "Missing UDP socket lifetime controls")
     _, _, host_status, engine_status = lines[end].split()
     require(host_status in {"0", "5"} and engine_status in {"0", "5"}, "Observer did not finish")
     return module, engine, [int(host_status), int(engine_status)]
@@ -136,6 +141,9 @@ def describe(record, module, engine, statuses):
             reasons.append(role + "-outside")
         if row["ipv6RouteChecks"]:
             reasons.append(role + "-ipv6-route-check")
+        if "routeClosedQuiet" in row and (row["routePending"] or row["routeClosedSent"]
+                                          or row["routeClosedQuiet"] != row["ipv6RouteChecks"]):
+            reasons.append(role + "-route-socket-mismatch")
     # A listening host can send replies without making a single outbound
     # connection. Keep that gap distinct from an observed non-local endpoint.
     if not module["kernelConnects"]:

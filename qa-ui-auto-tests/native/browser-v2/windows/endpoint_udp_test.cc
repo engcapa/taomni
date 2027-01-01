@@ -1,4 +1,5 @@
 #include "endpoint_udp.h"
+#include "endpoint_routes.h"
 
 #include <cassert>
 #include <vector>
@@ -39,6 +40,21 @@ void Check(std::size_t width, unsigned version, std::uint32_t local, std::uint32
 }  // namespace
 
 int main() {
+  RouteSockets routes;
+  for (auto key : {RouteSockets::Key{1, 13}, RouteSockets::Key{2, 13}}) {
+    routes.Created(key);
+    routes.Connected(key, false);
+    routes.Connected(key, false);
+  }
+  routes.Sent({2, 13});
+  routes.Closed({1, 13});
+  routes.Closed({1, 13});
+  assert(routes.quiet == 1 && routes.Pending() == 1 && !routes.sent);
+  routes.Closed({2, 13});
+  routes.Created({2, 13});
+  routes.Connected({2, 13}, true);
+  routes.Closed({2, 13});
+  assert(routes.quiet == 1 && !routes.Pending() && routes.sent == 2);
   for (auto width : {4u, 8u}) {
     for (auto version : {0u, 1u}) {
       Check(width, version, 16, 16);

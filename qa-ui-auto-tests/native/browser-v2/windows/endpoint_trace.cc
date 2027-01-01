@@ -27,6 +27,7 @@
 #include <string_view>
 #include <thread>
 #include "endpoint_udp.h"
+#include "endpoint_routes.h"
 #pragma comment(lib, "advapi32.lib")
 #pragma comment(lib, "ws2_32.lib")
 #pragma comment(lib, "dnsapi.lib")
@@ -45,6 +46,8 @@ struct Counts {
   std::atomic_ulong kernel_connects{}, kernel_sends{}, kernel_datagrams{};
   bool kernel = false, transport = false;
   std::set<std::pair<DWORD, uint64_t>> udp_endpoints;
+  RouteSockets routes;
+  bool control = false;
   std::set<DWORD> emitting;
 };
 
@@ -85,7 +88,10 @@ bool CandidatePath(const std::wstring& file, const std::wstring& image, std::wst
 // the disposable QA installation before reading addresses or socket data.
 class Selection {
  public:
-  void Control() { selected_.insert(GetCurrentProcessId()); }
+  void Control() {
+    sample.control = true;
+    selected_.insert(GetCurrentProcessId());
+  }
   void Observe(const std::wstring& name, std::wstring_view report = {}, Selection* parent = nullptr) {
     HANDLE snapshot = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS,0);
     if (snapshot == INVALID_HANDLE_VALUE) { ++sample.malformed; return; }
@@ -208,7 +214,14 @@ void WINAPI Record(PEVENT_RECORD record) {
       std::memcpy(&endpoint, data+8+ptr, ptr);
       sample.emitting.insert(header.ProcessId);
       const auto key = std::make_pair(header.ProcessId,endpoint);
-      if (id == 1001) udp_endpoints.erase(key);
+      // Cleanup releases the last user handle. The final kernel close
+      // can run on a different thread after the process has disappeared.
+      if (id == 1001 || id == 1002) {
+        sample.routes.Closed(key);
+        udp_endpoints.erase(key);
+      }
+      if (id == 1003 || id == 1005 || id == 1007 || id == 1011 || id == 1013)
+        sample.routes.Sent(key);
       if (id == 1003) {
         ++sample.sends;
         if (endpoint && udp_endpoints.contains(key)) {
@@ -229,6 +242,11 @@ void WINAPI Record(PEVENT_RECORD record) {
         std::memcpy(&family,data+address,2);
         std::memcpy(&peer,data+address+4,4);
         ++sample.connects;
+        uint32_t buffer_length = 0;
+        std::memcpy(&buffer_length,data+address-12,sizeof(buffer_length));
+        if (sample.control && udp_endpoints.contains(key) && family == AF_INET &&
+            peer == htonl(INADDR_LOOPBACK))
+          sample.routes.Connected(key, buffer_length != 0);
         if (family != AF_INET || peer != htonl(INADDR_LOOPBACK)) {
           uint16_t port = 0;
           std::memcpy(&port,data+address+2,2);
@@ -240,6 +258,7 @@ void WINAPI Record(PEVENT_RECORD record) {
               length >= sizeof(sockaddr_in6) &&
               !std::memcmp(data + address + offsetof(sockaddr_in6, sin6_addr),probe,sizeof(probe))) {
             ++sample.route_checks;
+            sample.routes.Connected(key, buffer_length != 0);
           }
           std::printf("nonloopback pid=%lu family=%hu port=%hu datagramSocket=%u\n",
             header.ProcessId,family,ntohs(port),udp_endpoints.contains(key) ? 1u : 0u);
@@ -258,7 +277,10 @@ void WINAPI Record(PEVENT_RECORD record) {
     if (meta[0] != AF_INET && meta[0] != AF_INET6) return;
     if (meta[1] == SOCK_DGRAM || meta[2] == IPPROTO_UDP) {
       ++sample.udp;
-      if (endpoint) udp_endpoints.emplace(header.ProcessId,endpoint);
+      if (endpoint) {
+        udp_endpoints.emplace(header.ProcessId,endpoint);
+        sample.routes.Created({header.ProcessId,endpoint});
+      }
     } else if (endpoint) udp_endpoints.erase({header.ProcessId, endpoint});
     if (meta[1] == SOCK_STREAM || meta[2] == IPPROTO_TCP) ++sample.tcp;
     return;
@@ -363,14 +385,19 @@ bool PositiveControls() {
   SOCKET client = socket(AF_INET, SOCK_STREAM, IPPROTO_TCP);
   SOCKET datagram = socket(AF_INET, SOCK_DGRAM, IPPROTO_UDP);
   SOCKET receiver = socket(AF_INET, SOCK_DGRAM, IPPROTO_UDP);
+  SOCKET quiet = socket(AF_INET, SOCK_DGRAM, IPPROTO_UDP);
   bool ok = bind(server, peer, size) == 0 && listen(server, 1) == 0 &&
             getsockname(server, peer, &size) == 0 && connect(client, peer, size) == 0 &&
             send(client, "x", 1, 0) == 1;
   address.sin_port = 0;
   ok = ok && bind(receiver, peer, size) == 0 && getsockname(receiver, peer, &size) == 0 &&
        sendto(datagram, "x", 1, 0, peer, size) == 1 &&
-       connect(datagram, peer, size) == 0 && send(datagram, "x", 1, 0) == 1;
-  for (SOCKET s : {server, client, datagram, receiver}) closesocket(s);
+       connect(datagram, peer, size) == 0 && send(datagram, "x", 1, 0) == 1 &&
+       connect(quiet, peer, size) == 0;
+  sockaddr_in local{};
+  ok = ok && getsockname(quiet, reinterpret_cast<sockaddr*>(&local), &size) == 0 &&
+       local.sin_addr.s_addr == htonl(INADDR_LOOPBACK);
+  for (SOCKET s : {server, client, datagram, receiver, quiet}) closesocket(s);
   return ok;
 }
 
@@ -386,6 +413,7 @@ int Report(Selection& selection, bool ok, bool control) {
       "\"otherOutside\":%lu,\"connectedDatagrams\":%lu,"
       "\"tcpPosted\":%lu,\"udpMessages\":%lu,\"datagramEvents\":%lu,"
       "\"udpOwnerMatched\":%lu,\"udpOwnerConflict\":%lu,"
+      "\"routeClosedQuiet\":%lu,\"routeClosedSent\":%lu,\"routePending\":%lu,"
       "\"tcp\":%lu,\"udp\":%lu,\"dns\":%lu,\"outside\":%lu,\"malformed\":%lu}\n",
       ok ? "true" : "false", sample.kernel ? "true" : "false", sample.route_checks.load(),
       selection.Count(), retired ? "true" : "false", sample.transport ? "true" : "false",
@@ -393,6 +421,7 @@ int Report(Selection& selection, bool ok, bool control) {
       sample.outside.load()-sample.route_checks.load(),sample.connected_datagrams.load(),
       sample.tcp_posted.load(), sample.udp_messages.load(),
       sample.datagrams.load(),sample.udp_owner_matched.load(),sample.udp_owner_conflict.load(),
+      sample.routes.quiet,sample.routes.sent,sample.routes.Pending(),
       sample.tcp.load(),sample.udp.load(),sample.queries.load(),
       sample.outside.load(),sample.malformed.load());
   return (ok && retired && sample.tcp && sample.connects && sample.sends && !sample.outside &&
@@ -400,6 +429,7 @@ int Report(Selection& selection, bool ok, bool control) {
           (control ? (sample.queries && sample.udp && sample.connected_datagrams &&
                       sample.datagrams > sample.connected_datagrams && sample.udp_owner_matched >= 2 &&
                       !sample.udp_owner_conflict &&
+                      sample.routes.quiet == 1 && sample.routes.sent == 1 && !sample.routes.Pending() &&
                       (!sample.kernel || (kernel_traffic && sample.kernel_datagrams >= 2)))
                    : (kernel_traffic && !sample.queries && !sample.datagrams && !sample.udp_messages))) ? 0 : 5;
 }

@@ -26,6 +26,25 @@ def result(text):
 
 
 class EndpointReceipt(TestCase):
+    def test_closed_quiet_route_is_diagnostic_and_never_clears_strict_failure(self):
+        def lifetime(line, quiet=0, sent=0, pending=0):
+            return json.dumps({**json.loads(line), "routeClosedQuiet": quiet,
+                               "routeClosedSent": sent, "routePending": pending})
+
+        raw = trace(row(observedProcesses=36, ipv6RouteChecks=1, outside=1)).splitlines()
+        raw[0] = lifetime(raw[0], 1, 1)
+        raw[4] = lifetime(raw[4])
+        raw[6] = lifetime(raw[6], 1)
+        data = result("\n".join(raw))
+        self.assertEqual(data["gaps"], ["engine-ipv6-route-check"])
+        self.assertFalse(data["strict"])
+        for closed, sent, pending in [(0, 0, 1), (0, 1, 0), (0, 0, 0)]:
+            raw[6] = lifetime(raw[6], closed, sent, pending)
+            self.assertIn("engine-route-socket-mismatch", result("\n".join(raw))["gaps"])
+        raw[0] = lifetime(raw[0], 0, 1)
+        with self.assertRaisesRegex(ValueError, "lifetime controls"):
+            result("\n".join(raw))
+
     def test_reject_ambiguous_runs_loss_and_missing_controls(self):
         log = trace(row(observedProcesses=37))
         self.assertTrue(result(log)["strict"])

@@ -16,7 +16,8 @@ import time
 from native_build import ROOT
 from tauri_webdriver import native_binary
 from ..steps import StepError
-from .browser_windows_workbench import OBSERVE, PAGE, install_snapshot
+from . import browser_windows_secure as secure
+from .browser_windows_workbench import OBSERVE, install_snapshot
 
 ROUTES = "TC-BV2-WIN-006"
 TRUST = "TC-BV2-WIN-007"
@@ -161,10 +162,14 @@ verify().catch(() => document.documentElement.style.background = "#ad1024");
 </script>"""
 
 
-def document(peer, phase):
+def document(peer, phase, port=None):
     http = phase in {"direct", "application", "independent", "recovery"}
-    body = (HTTP_PAGE if http else PAGE).replace("INITIAL", COLORS[phase]).encode("utf8")
-    workers = b"; worker-src blob:" if http else b""
+    body = (HTTP_PAGE if http else secure.SECURE_PAGE).replace("INITIAL", COLORS[phase]).encode("utf8")
+    workers = b"; worker-src blob:"
+    if not http:
+        if type(port) is not int or not 1024 <= port <= 65535:
+            raise ValueError("Expected the reserved loopback TLS port")
+        workers += b"; connect-src 'self'\r\nAlt-Svc: h3=\":" + str(port).encode() + b"\"; ma=60"
     time.sleep(0.16)
     peer.sendall(b"HTTP/1.1 200 OK\r\nCache-Control: no-store\r\nConnection: close\r\n"
                  b"Content-Security-Policy: default-src 'none'; script-src 'unsafe-inline'; "
@@ -264,9 +269,18 @@ class Request(socketserver.BaseRequestHandler):
             for phase in ("trusted", "tunneled"):
                 if host == n.authority and first == b"GET /" + phase.encode() + b" HTTP/1.1":
                     n.events.append(phase)
-                    document(stream, phase)
+                    document(stream, phase, n.ports["tls"])
                     stream.shutdown()
                     return
+            result = secure.report(first, host, n.authority)
+            if result and result[0] not in n.workers:
+                phase, dedicated, shared = result
+                n.workers[phase] = {"dedicated": dedicated, "shared": shared}
+                n.events.append(phase + "-result")
+                stream.sendall(b"HTTP/1.1 204 No Content\r\nCache-Control: no-store\r\n"
+                               b"Connection: close\r\n\r\n")
+                stream.shutdown()
+                return
             n.reject("unexpected-https-request")
         except SSL.Error:
             pass
@@ -282,6 +296,7 @@ class Network:
         self.failed = threading.Event()
         self.violations = []
         self.rejected_updates = []
+        self.workers, self.udp = {}, None
         self.events, self.expected = [], []
         self.phase = 0
         self.stack = ExitStack()
@@ -308,6 +323,9 @@ class Network:
                 json.dumps({"certificateSha256": pin.decode(), "restored": True}).encode())
 
     def listen(self):
+        if self.trusted:
+            self.udp = secure.DatagramGuard(self.ports["tls"])
+            self.stack.callback(self.udp.close)
         for key in self.ports:
             server = Listener(self, key)
             self.stack.callback(server.close)
@@ -356,10 +374,16 @@ def run(ctx, phase):
         if phase == "tunneled":
             n.expected.append("connect")
         n.expected.append(phase)
+        if n.trusted:
+            if phase == "tunneled":
+                n.expected.append("connect")
+            n.expected.append(phase + "-result")
     issue = {"invalid": "certificate", "refused": "proxy"}.get(phase)
     deadline = time.monotonic() + 24
     stable = None
     while True:
+        if n.udp:
+            n.udp.check()
         result = ctx.session.execute(STATUS)
         marker = os.path.lexists(owner.workbench_marker)
         if n.failed.is_set():
@@ -380,6 +404,7 @@ def run(ctx, phase):
         time.sleep(0.08)
     publish(Path(ctx.case_dir) / f"network-{phase}.json",
             json.dumps(dict(phase=phase, events=n.events, engineLease=marker,
+                            transportChecks=n.workers, udpControl=bool(n.udp),
                             refusedDesktopRequests=len(n.rejected_updates), **result)).encode())
     n.phase += 1
     return f"Verified installed route {phase}"

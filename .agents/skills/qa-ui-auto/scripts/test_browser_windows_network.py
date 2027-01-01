@@ -19,13 +19,13 @@ class Peer:
 
 
 class InstalledNetwork(TestCase):
-    def test_only_controlled_http_pages_enable_the_two_in_memory_workers(self):
+    def test_workers_require_secure_same_origin_for_transport_challenge(self):
         from unittest.mock import Mock, patch
 
         with patch.object(fixture.time, "sleep"):
             for phase, color in fixture.COLORS.items():
                 peer = Mock()
-                fixture.document(peer, phase)
+                fixture.document(peer, phase, 9948)
                 headers, body = peer.sendall.call_args.args[0].split(b"\r\n\r\n")
                 self.assertIn(b"Content-Length: " + str(len(body)).encode(), headers)
                 self.assertIn(b"default-src 'none'", headers)
@@ -33,15 +33,28 @@ class InstalledNetwork(TestCase):
                 self.assertIn(b"WebTransport", body)
                 marker = b"#" + color.encode()
                 self.assertEqual(body.count(marker), 1)
-                if phase in {"trusted", "tunneled"}:
-                    self.assertNotIn(b"worker-src", headers)
-                    self.assertNotIn(b"new Worker", body)
-                    continue
-                self.assertIn(b"worker-src blob:\r\n", headers)
+                self.assertIn(b"worker-src blob:", headers)
                 self.assertIn(b"new Worker(", body)
                 self.assertIn(b"new SharedWorker(", body)
                 self.assertLess(body.index(b"await Promise.all("), body.index(marker))
-                self.assertNotIn(b"fetch(", body)
+                if phase in {"trusted", "tunneled"}:
+                    self.assertIn(b"connect-src 'self'\r\nAlt-Svc: h3=\":9948\"; ma=60", headers)
+                    self.assertIn(b"new WebTransport(endpoint)", body)
+                    self.assertIn(b"isSecureContext", body)
+                    self.assertLess(body.index(b"await fetch("), body.index(marker))
+                else:
+                    self.assertNotIn(b"Alt-Svc", headers)
+                    self.assertNotIn(b"fetch(", body)
+
+    def test_secure_receipt_only_accepts_both_worker_outcomes_on_the_tls_authority(self):
+        origin = b"127.0.0.1:9948"
+        get = b"GET /trusted/result/blocked/absent HTTP/1.1"
+        parse = fixture.secure.report
+        self.assertEqual(parse(get, origin, origin), ("trusted", "blocked", "absent"))
+        self.assertIsNone(parse(get, b"127.0.0.1:9949", origin))
+        for bad in (get.replace(b"blocked", b"error"), get.replace(b"/absent", b""),
+                    get.replace(b"trusted", b"outside"), get + b" ", get.replace(b"GET", b"POST")):
+            self.assertIsNone(parse(bad, origin, origin))
 
     def test_direction_and_exact_phase_order_are_part_of_the_case(self):
         for case, phases in fixture.FLOWS.items():
