@@ -46,6 +46,11 @@ class Pipe final {
     return WriteFile(handle_, &event, 1, &sent, nullptr) && sent == 1;
   }
 
+  bool Attest(const void* ids, DWORD size) const {
+    DWORD sent = 0;
+    return size == 96 && WriteFile(handle_, ids, size, &sent, nullptr) && sent == size;
+  }
+
   bool LoadError(int code) const {
     const uint32_t magnitude = 0u - static_cast<uint32_t>(code);
     const uint8_t bytes[] = {'E', static_cast<uint8_t>(magnitude),

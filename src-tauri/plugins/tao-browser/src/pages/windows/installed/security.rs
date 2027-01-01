@@ -328,7 +328,15 @@ pub(super) fn child(
         // A freshly spawned renderer can still be applying its lockdown
         // token. Only the caller with a pending launch may wait for it.
         b'r' if container == 0 && level > 0 => Err(io::ErrorKind::WouldBlock.into()),
-        b'g' | b'r' | b's' if container == 0 && level <= if role == b'g' { 4096 } else { 0 } => {
+        b'g' | b'r' | b's' | b'a' | b'v'
+            if container == 0
+                && level
+                    <= if matches!(role, b'g' | b'a' | b'v') {
+                        4096
+                    } else {
+                        0
+                    } =>
+        {
             // SAFETY: query the held child token only.
             if unsafe { IsTokenRestricted(handle.as_raw_handle()) } == 0 {
                 return Err(failed());

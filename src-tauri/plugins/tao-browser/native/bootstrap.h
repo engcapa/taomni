@@ -50,6 +50,12 @@ struct Bootstrap {
         (!diagnostic && !first.starts_with("https://") && !first.starts_with("http://"))) return false;
 #ifdef _WIN32
     constexpr char separator = '\\';
+    if (root.size() < 4 || root[1] != ':' || root[2] != separator ||
+        !((root[0] >= 'A' && root[0] <= 'Z') || (root[0] >= 'a' && root[0] <= 'z')) ||
+        root.find_first_of(":/\"<>|*?", 2) != root.npos ||
+        root.find("\\..\\") != root.npos || root.ends_with("\\..") ||
+        root.find("\\.\\") != root.npos || root.ends_with("\\.") || root.ends_with(separator))
+      return false;
 #else
     constexpr char separator = '/';
     if (!root.starts_with('/') || root.find("/../") != root.npos || root.ends_with("/..")) return false;

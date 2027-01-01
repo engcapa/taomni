@@ -16,17 +16,20 @@ use url::Url;
 use uuid::Uuid;
 use windows_sys::Win32::System::Pipes::PeekNamedPipe;
 mod census;
+mod filter;
 #[cfg(all(test, feature = "windows-cef-local-qualification"))]
 mod qualification;
 mod runtime;
 mod security;
 mod sockets;
+mod wire;
 use census::Census;
 use runtime::Inventory;
 pub(super) use runtime::Runtime;
 
 struct Installed {
     fixtures: bool,
+    peers: Option<filter::Peers>,
     generation: Uuid,
     install: PathBuf,
     index: Inventory,
@@ -52,6 +55,7 @@ impl Installed {
         super::super::owners::recover(&data, |base| runtime::recover(base, generation, &index))?;
         Ok(Self {
             fixtures,
+            peers: filter::Peers::installed(qa),
             generation,
             install,
             index,
@@ -176,9 +180,9 @@ struct Watch {
     census: Census,
     runtime: Option<Arc<Runtime>>,
     profile: PathBuf,
-    port: u16,
+    devices: bool,
     pipe: File,
-    reports: [u32; 4],
+    reports: [u32; 6],
     last: Instant,
     closed: u32,
     failed: bool,
@@ -192,9 +196,11 @@ impl Watch {
             b'n' => 1,
             b's' => 2,
             b'r' => 3,
+            b'a' if self.devices => 4,
+            b'v' if self.devices => 5,
             _ => return Err(failed()),
         };
-        self.reports[index] += 1;
+        self.reports[index] = self.reports[index].checked_add(1).ok_or_else(failed)?;
         if index < 2 && self.reports[index] > 1 {
             return Err(failed());
         }
@@ -202,7 +208,23 @@ impl Watch {
     }
     fn check(&mut self, gpu: bool) -> io::Result<()> {
         let runtime = self.runtime.as_ref().ok_or_else(failed)?;
-        self.census.check(runtime, &self.profile, self.port, gpu)?;
+        let boundary = runtime
+            .boundary
+            .get()
+            .ok_or_else(failed)?
+            .lock()
+            .map_err(|_| failed())?;
+        boundary.verify()?;
+        self.census.check(runtime, &self.profile, &boundary, gpu)?;
+        if !self.devices
+            && self
+                .census
+                .observed
+                .values()
+                .any(|role| matches!(role, b'a' | b'v'))
+        {
+            return Err(failed());
+        }
         self.last = Instant::now();
         Ok(())
     }
@@ -375,8 +397,13 @@ impl Observer for Active {
         }
         let watch = self.watch.get_mut().map_err(|_| failed())?;
         watch.audit()?;
-        let mut packet = id.to_le_bytes().to_vec();
-        append(&mut packet, url.as_str())?;
+        let packet = if self.fixture_origin.is_some() {
+            let mut packet = id.to_le_bytes().to_vec();
+            append(&mut packet, url.as_str())?;
+            packet
+        } else {
+            crate::pages::bootstrap::reserve(id, url)?
+        };
         send(&mut watch.pipe, &packet)?;
         self.last = id;
         Ok(())
@@ -412,7 +439,7 @@ impl Observer for Active {
             watch.census.samples,
             watch.census.connected
         );
-        for (i, role) in b"gnsr".iter().enumerate() {
+        for (i, role) in b"gnsrav".iter().enumerate() {
             if watch.reports[i] as usize
                 != watch
                     .census
@@ -436,6 +463,9 @@ impl Supervisor for Installed {
     fn current(&self, generation: Uuid) -> bool {
         generation == self.generation
     }
+    fn native_network(&self) -> bool {
+        self.peers.is_some()
+    }
     fn application(&self) -> AppPolicy<'_> {
         AppPolicy::Unavailable
     }
@@ -444,6 +474,9 @@ impl Supervisor for Installed {
     }
     fn egress(&self, route: &super::Route<'_>, destination: &Url) -> io::Result<super::Egress> {
         if public_web::accepts(destination) {
+            if self.native_network() {
+                return Err(failed());
+            }
             return taomni_egress_forwarder::LocalProxyForwarder::for_public_web(route)
                 .map(super::Egress::Relay)
                 .map_err(|_| failed());
@@ -493,26 +526,6 @@ impl Supervisor for Installed {
         {
             return Err(failed());
         }
-        let scope = if public {
-            u32::MAX
-        } else {
-            u32::from(req.initial.port().ok_or_else(failed)?)
-        };
-        // Zero means unrestricted direct networking to the CEF bootstrap.
-        // Never encode that mode for a verified installed session.
-        let relay_port = req
-            .relay_port
-            .filter(|&p| {
-                p >= 1024
-                    && ![
-                        self.index.site,
-                        self.index.proxy,
-                        self.index.tls,
-                        self.index.reject,
-                    ]
-                    .contains(&p)
-            })
-            .ok_or_else(failed)?;
         let runtime = Arc::new(Runtime::create(
             &self.index,
             &self.install,
@@ -524,41 +537,21 @@ impl Supervisor for Installed {
         #[cfg(test)]
         eprintln!("candidate runtime verified");
         seed(req.root_cache)?;
+        let (boundary, packet) = wire::prepare(self, &req, &runtime, public)?;
+        runtime
+            .boundary
+            .set(Mutex::new(boundary))
+            .map_err(|_| failed())?;
         let mut channels = job.launch_installed(&runtime)?;
-        #[cfg(test)]
-        eprintln!("candidate connected {}", channels.pid);
         let until = Instant::now() + Duration::from_secs(9);
-        loop {
-            match receive(&mut channels.control)? {
-                Some(b'B') => break,
-                None if Instant::now() < until => std::thread::sleep(Duration::from_millis(2)),
-                _ => return Err(failed()),
-            }
-        }
-        let mut packet = Vec::new();
-        for item in [
-            15807u32,
-            req.owner.route_revision.try_into().map_err(|_| failed())?,
-            relay_port.into(),
-            scope,
-        ] {
-            packet.extend_from_slice(&item.to_le_bytes());
-        }
-        append(&mut packet, path_str(req.root_cache)?)?;
-        append(
-            &mut packet,
-            req.identity_cache.map(path_str).transpose()?.unwrap_or(""),
-        )?;
-        append(&mut packet, path_str(&job::local_name(&runtime.startup)?)?)?;
-        append(&mut packet, req.initial.as_str())?;
-        send(&mut channels.control, &packet)?;
+        wire::exchange(&mut channels.control, &packet, public, until)?;
         let mut watch = Watch {
             census: Census::new(job.observation_handle()?, channels.pid),
             runtime: Some(runtime),
             profile: req.root_cache.to_owned(),
-            port: relay_port,
+            devices: public,
             pipe: channels.control.try_clone()?,
-            reports: [0; 4],
+            reports: [0; 6],
             last: Instant::now(),
             closed: 0,
             failed: false,

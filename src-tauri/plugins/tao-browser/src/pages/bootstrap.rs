@@ -165,7 +165,7 @@ impl Launch<'_> {
 
     // Reserved for a platform build that explicitly reports restricted
     // transport (never an attempt to recover from Chrome route failure).
-    #[cfg(any(test, target_os = "macos"))]
+    #[cfg(any(test, target_os = "macos", windows))]
     pub fn restricted(&self) -> io::Result<Vec<u8>> {
         self.encode(true)
     }
@@ -217,10 +217,16 @@ impl Launch<'_> {
             packet.extend_from_slice(id.as_bytes());
         }
         append(&mut packet, &server, 100)?;
-        append(&mut packet, text(self.context.root())?, 4096)?;
+        #[cfg(windows)]
+        let local = super::windows::launch_paths(self.context)?;
+        #[cfg(windows)]
+        let (root, cache) = (local.0.as_path(), local.1.as_deref());
+        #[cfg(not(windows))]
+        let (root, cache) = (self.context.root(), self.context.cache());
+        append(&mut packet, text(root)?, 4096)?;
         append(
             &mut packet,
-            self.context.cache().map(text).transpose()?.unwrap_or(""),
+            cache.map(text).transpose()?.unwrap_or(""),
             4096,
         )?;
         append(

@@ -168,6 +168,9 @@ impl Inventory {
 // The temporary owner contains only the verified code and empty startup
 // directories, plus the disposable launch environment. No profile copy.
 pub(in crate::pages::windows) struct Runtime {
+    // The Job keeps this owner alive even if admission fails between
+    // CreateProcess and returning the observer to the caller.
+    pub(super) boundary: std::sync::OnceLock<std::sync::Mutex<super::filter::Boundary>>,
     locked: BTreeMap<String, File>,
     pub(super) directory: PathBuf,
     pub(super) startup: PathBuf,
@@ -213,6 +216,7 @@ impl Runtime {
         let locked = index.verify(&directory)?;
         let sid = security::prepare(&directory, &startup, EXECUTABLE)?;
         let result = Self {
+            boundary: Default::default(),
             locked,
             directory,
             startup,

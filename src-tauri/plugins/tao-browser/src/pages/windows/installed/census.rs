@@ -123,7 +123,7 @@ impl Census {
         &mut self,
         runtime: &Runtime,
         profile: &Path,
-        port: u16,
+        boundary: &super::filter::Boundary,
         gpu_required: bool,
     ) -> io::Result<()> {
         let pids = self.members()?;
@@ -196,7 +196,7 @@ impl Census {
         if (gpu_required || self.gpu.is_some()) && gpu.is_none() {
             return Err(failed());
         }
-        self.connected |= sockets::check(&pids, [service, self.browser], port)?;
+        self.connected |= sockets::check(&pids, [service, self.browser], boundary)?;
         self.network = network;
         self.gpu = gpu;
         self.samples += 1;
@@ -356,6 +356,12 @@ fn role(args: &[String], startup: &Path) -> io::Result<u8> {
             Ok(b'g')
         }
         (Some("renderer"), None, None) => Ok(b'r'),
+        (Some("utility"), Some("audio.mojom.AudioService"), Some("audio")) => Ok(b'a'),
+        (
+            Some("utility"),
+            Some("video_capture.mojom.VideoCaptureService"),
+            Some("video_capture"),
+        ) => Ok(b'v'),
         (Some("utility"), Some("storage.mojom.StorageService"), Some("service")) => Ok(b's'),
         (Some("utility"), Some("network.mojom.NetworkService"), Some("network"))
             if get("user-data-dir").is_some_and(|p| {

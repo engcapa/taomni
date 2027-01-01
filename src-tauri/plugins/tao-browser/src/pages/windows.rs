@@ -44,6 +44,9 @@ pub trait Supervisor: Send + Sync {
     fn reviewed_launch(&self) -> bool {
         false
     }
+    fn native_network(&self) -> bool {
+        false
+    }
     fn application(&self) -> AppPolicy<'_>;
     fn permits(&self, _network: &Network) -> bool {
         true
@@ -57,12 +60,23 @@ pub trait Supervisor: Send + Sync {
     fn launch(&self, job: &mut Job, request: Launch<'_>) -> io::Result<Attached>;
 }
 
+pub(super) fn launch_paths(
+    context: &super::contexts::Context,
+) -> io::Result<(std::path::PathBuf, Option<std::path::PathBuf>)> {
+    Ok((
+        job::local_name(context.root())?,
+        context.cache().map(job::local_name).transpose()?,
+    ))
+}
+
 pub struct Launch<'a> {
     pub owner: &'a Owner,
     pub initial: &'a Url,
     pub root_cache: &'a Path,
     pub identity_cache: Option<&'a Path>,
     pub relay_port: Option<u16>,
+    context: &'a super::contexts::Context,
+    network: &'a Network,
 }
 
 pub struct Attached {
@@ -160,6 +174,30 @@ impl Platform for Windows {
     fn reviewed_launch(&self) -> bool {
         self.0.reviewed_launch()
     }
+    fn transport(&self) -> &'static str {
+        if self.0.native_network() {
+            "chromeDefault"
+        } else {
+            "restrictedFixture"
+        }
+    }
+    fn capabilities(&self) -> serde_json::Value {
+        let mut caps = super::capabilities("awaiting-engine-receipts");
+        let blocked = if self.0.native_network() {
+            serde_json::json!({"state":"unknown","reason":"requires-registered-peer-and-wfp"})
+        } else {
+            serde_json::json!({"state":"unsupported","reason":"requires-packet-filter"})
+        };
+        for name in ["nativeDirect", "webRtc", "webTransport"] {
+            caps[name] = blocked.clone();
+        }
+        caps["sandboxDiagnostic"] =
+            serde_json::json!({"state":"unsupported","reason":"appcontainer-bootstrap-required"});
+        caps
+    }
+    fn diagnostic_blocked(&self, _: &Network) -> Option<&'static str> {
+        Some("appcontainer-bootstrap-required")
+    }
     fn current(&self, generation: Uuid) -> bool {
         !generation.is_nil() && self.0.current(generation)
     }
@@ -193,16 +231,18 @@ impl Platform for Windows {
         {
             return Err(failed());
         }
-        let root_cache = job::local_name(root_cache)?;
-        let identity_cache = identity_cache.map(job::local_name).transpose()?;
+        let (root_cache, identity_cache) = launch_paths(context)?;
         let route = egress::resolve(network, || self.0.application()).map_err(|_| failed())?;
-        let egress = context
-            .relay
-            .is_none()
+        let native =
+            self.0.native_network() && taomni_browser_routing::public_web::accepts(destination);
+        // A fixed native proxy is not a Direct egress. Both native route
+        // variants are encoded separately in the TAO3 launch record.
+        let egress = (context.relay.is_none() && !native)
             .then(|| self.0.egress(&route, destination))
             .transpose()?;
         let relay_port = match (&egress, &context.relay) {
-            (Some(Egress::Direct), None) => None,
+            (None, None) if native => None,
+            (Some(Egress::Direct), None) if matches!(route, Route::Direct) => None,
             (Some(Egress::Relay(forwarder)), None) => Some(forwarder.addr().port()),
             (None, Some(relay)) if relay.current() && matches!(route, Route::Proxy { .. }) => {
                 Some(relay.port)
@@ -219,6 +259,8 @@ impl Platform for Windows {
                 root_cache: &root_cache,
                 identity_cache: identity_cache.as_deref(),
                 relay_port,
+                context,
+                network,
             },
         );
         let job = Arc::new(job);
@@ -242,6 +284,8 @@ impl Platform for Windows {
             let (reader, writer) = job::duplex(&job, channels.session)?;
             if let Some(relay) = &context.relay {
                 approve_token(&mut lease.control, &relay.token)?;
+            } else if native {
+                lease.control.write_all(b"G")?;
             } else {
                 approve(
                     &mut lease.control,

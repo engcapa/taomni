@@ -57,6 +57,7 @@ fn isolated_host() {
         .pages
         .bind(Arc::new(Windows(Arc::new(Installed {
             fixtures: true,
+            peers: None,
             generation: id,
             install,
             index,

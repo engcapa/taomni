@@ -4,6 +4,8 @@
 #include "include/cef_task.h"
 #include "include/cef_version.h"
 #include "../engine.h"
+#include "../bootstrap.h"
+#include "../web_policy.h"
 #include "../windows_relay.h"
 #include "../windows_renderer.h"
 #include "control.h"
@@ -33,44 +35,17 @@ bool Compatible(const cef_version_info_t* v) {
          match(cef_version_full(), CEF_VERSION) && cef_api_version() == CEF_API_VERSION;
 }
 
-// The verified host chooses an immutable scope before the first document.
-// A fixture cannot navigate into the Internet scope (or vice versa).
-constexpr uint32_t kPublicWeb = 0xffffffffu;
-
-bool WebUrl(std::string_view url) {
-  return url.starts_with("https://") || url.starts_with("http://");
-}
-
 class Installed final {
  public:
   int Run(const CefMainArgs& args, void* sandbox) {
     if (!control_.Attach(false) || !session_.Attach(true) || !control_.Signal('B')) return 81;
-    const auto until = GetTickCount64() + 5000;
-    std::array<uint32_t, 4> fields{};
-    std::string root, cache, startup;
-    if (!control_.Bytes(fields.data(), sizeof(fields), until) || fields[0] != 15807 ||
-        fields[1] > 0x7fffffff || fields[2] > 65535 || fields[2] < 1024 ||
-        (fields[3] != kPublicWeb && (fields[3] < 1024 || fields[3] > 65535)) ||
-        !control_.Text(root, 1024, until) || !control_.Text(cache, 1024, until) ||
-        !control_.Text(startup, 1024, until) || !control_.Text(first_, 8192, until) ||
-        root.empty() || startup.empty() || startup == root ||
-        (!cache.empty() && !cache.starts_with(root + "\\"))) return 82;
-    revision_ = fields[1];
-    relay_port_ = static_cast<uint16_t>(fields[2]);
-    public_web_ = fields[3] == kPublicWeb;
-    if (!public_web_) {
-      prefix_ = (first_.starts_with("https://") ? "https://127.0.0.1:" :
-                 "http://document.taomni.test:") + std::to_string(fields[3]) + "/";
-    }
-    if (!InScope(first_)) return 83;
     EngineLease lease;
-    lease.root_cache = root;
+    if (!Configure(lease, GetTickCount64() + 5000)) return 82;
+    if (!InScope(first_)) return 83;
     lease.tools = true;
-    lease.route.directory = cache;
-    lease.route.ephemeral = cache.empty();
-    lease.route.kind = Route::Kind::AuthenticatedRelay;
-    lease.route.relay_port = relay_port_;
-    lease.network_startup = startup;
+    lease.devices = public_web_;
+    lease.route.worker_active = [this] { return active_.load() && Live(); };
+    lease.admit = [this] { return network_ && gpu_ && Live(); };
     lease.public_web = public_web_;
     lease.loopback_only = !public_web_;
     lease.local_workbench = !public_web_;
@@ -90,6 +65,8 @@ class Installed final {
         case Role::Network: return control_.Signal('n');
         case Role::Renderer: return control_.Signal('r');
         case Role::Storage: return control_.Signal('s');
+        case Role::Audio: return public_web_ && control_.Signal('a');
+        case Role::Video: return public_web_ && control_.Signal('v');
         default: return false;
       }
     };
@@ -106,13 +83,12 @@ class Installed final {
       }
       if (!InScope(target)) return false;
       last_ = id;
+      ++active_;
       current = [this](uint64_t value) { return value == revision_ && Live(); };
       services.current = [this] { return Live(); };
-      services.request = [this](const std::string& url, const std::string& method, bool, bool) {
-        if (!Live() || !InScope(url)) return false;
-        if (method == "GET") return true;
-        return public_web_ && (method == "HEAD" || method == "OPTIONS" || method == "POST" ||
-            method == "PUT" || method == "PATCH" || method == "DELETE");
+      services.request = [this](const std::string& url, const std::string& method, bool nav, bool) {
+        return Live() && (public_web_ ? WebRequest(url, method, nav)
+                                     : method == "GET" && InScope(url));
       };
       if (relay_port_) services.proxy_auth = [this](const std::string& host, int port,
           const std::string& realm, const std::string& scheme, CefRefPtr<CefAuthCallback> callback) {
@@ -130,7 +106,9 @@ class Installed final {
       services.failure = [this](const std::string& reason) {
         if (reason != "navigation" && !control_.Signal('X')) failed_ = true;
       };
-      services.closed = [this] { if (!control_.Signal('C')) failed_ = true; };
+      services.closed = [this] {
+        if (!active_.fetch_sub(1) || !control_.Signal('C')) failed_ = true;
+      };
       return true;
     };
     const int status = RunEngine(args, sandbox, std::move(lease));
@@ -139,10 +117,76 @@ class Installed final {
   }
 
  private:
+  bool Configure(EngineLease& lease, ULONGLONG until) {
+    uint32_t magic = 0;
+    if (!control_.Bytes(&magic, sizeof(magic), until)) return false;
+    std::string startup;
+    if (magic == 15807) {
+      // The old wire version belongs only to the signed loopback fixtures.
+      // A zero port or a public scope cannot upgrade it to a native route.
+      std::array<uint32_t, 3> fields{};
+      std::string root, cache;
+      if (!control_.Bytes(fields.data(), sizeof(fields), until) ||
+          fields[0] > 0x7fffffff || fields[1] > 65535 || fields[1] < 1024 ||
+          fields[2] < 1024 || fields[2] > 65535 ||
+          !control_.Text(root, 1024, until) || !control_.Text(cache, 1024, until) ||
+          !control_.Text(startup, 1024, until) || !control_.Text(first_, 8192, until) ||
+          root.empty() || startup.empty() || startup == root ||
+          (!cache.empty() && !cache.starts_with(root + "\\"))) return false;
+      revision_ = fields[0];
+      relay_port_ = static_cast<uint16_t>(fields[1]);
+      prefix_ = (first_.starts_with("https://") ? "https://127.0.0.1:" :
+                 "http://document.taomni.test:") + std::to_string(fields[2]) + "/";
+      lease.root_cache = root;
+      lease.route.directory = cache;
+      lease.route.ephemeral = cache.empty();
+      lease.route.kind = Route::Kind::AuthenticatedRelay;
+      lease.route.relay_port = relay_port_;
+    } else {
+      Bootstrap config;
+      if (magic != 0x334f4154 || !config.Decode([&](void* data, size_t size) {
+        if (magic) {
+          if (size != 28) return false;
+          std::memcpy(data, &magic, sizeof(magic));
+          data = static_cast<unsigned char*>(data) + sizeof(magic);
+          size -= sizeof(magic);
+          magic = 0;
+        }
+        return size <= 8192 && control_.Bytes(data, static_cast<DWORD>(size), until);
+      }) || config.diagnostic || !control_.Text(startup, 1024, until) ||
+          startup.empty() || startup == config.root ||
+          !control_.Attest(config.ids.data(), sizeof(config.ids))) return false;
+      public_web_ = true;
+      first_ = config.first;
+      revision_ = config.revision;
+      relay_port_ = config.relay;
+      lease.root_cache = config.root;
+      lease.route.directory = config.cache;
+      lease.route.ephemeral = config.ephemeral;
+      lease.route.policy = config.restricted ? Route::Policy::RestrictedFixture
+                                             : Route::Policy::ChromeDefault;
+      switch (config.kind) {
+        case Bootstrap::Kind::NativeDirect:
+          lease.route.kind = Route::Kind::NativeDirect;
+          break;
+        case Bootstrap::Kind::Http:
+        case Bootstrap::Kind::Socks5:
+          lease.route.kind = Route::Kind::NativeProxy;
+          lease.route.proxy_server = config.server;
+          break;
+        case Bootstrap::Kind::AuthenticatedRelay:
+          lease.route.kind = Route::Kind::AuthenticatedRelay;
+          lease.route.relay_port = config.relay;
+          break;
+        default: return false;
+      }
+    }
+    lease.network_startup = startup;
+    return true;
+  }
+
   bool InScope(const std::string& url) const {
-    // Page::Allowed validates the parsed scheme and credentials. The
-    // authenticated host checks the exact destination on every connection.
-    return public_web_ ? WebUrl(url) : !prefix_.empty() && url.starts_with(prefix_);
+    return public_web_ ? WebRequest(url, "GET", true) : !prefix_.empty() && url.starts_with(prefix_);
   }
   bool Live() const { return !failed_ && control_.Live() && session_.Live(); }
   bool Check(bool gpu) {
@@ -175,6 +219,7 @@ class Installed final {
   WindowsRelay proxy_;
   uint16_t relay_port_ = 0;
   bool public_web_ = false;
+  std::atomic<uint32_t> active_{0};
   uint32_t last_ = 0, revision_ = 0;
   std::string first_, prefix_;
 };
@@ -186,7 +231,7 @@ CEF_BOOTSTRAP_EXPORT int RunWinMain(HINSTANCE instance, LPWSTR, int, void* sandb
   using namespace tao_browser;
   if (!sandbox || !bootstrap::Compatible(version)) return 80;
   CefMainArgs args(instance);
-  // Installed::Run requires a nonzero authenticated relay for every lease.
+  // Native renderer policy is selected only by the admitted browser parent.
   const int code = CefExecuteProcess(
       args, new WindowsRenderer(WindowsRenderer::Routing::Installed), sandbox);
   if (code >= 0) return code;

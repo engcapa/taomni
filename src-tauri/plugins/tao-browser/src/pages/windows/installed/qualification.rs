@@ -23,12 +23,66 @@ impl Page {
         )
     }
     fn address(session: &mut crate::Session, address: String, id: u32) -> Self {
+        use taomni_browser_routing::launch::{Exchange, Grant, Mode, Proposal, Review, VERSION};
         let mut request = crate::pages::tests::request(session);
+        let snapshot = json!({"revision":"a","network":{"mode":"direct"}});
+        let resolved = session
+            .handle(
+                "browser/resolve",
+                json!({
+                    "hostInstance": session.host_instance,
+                    "revision": session.revision,
+                    "windowInstance": request["owner"]["windowInstance"],
+                    "identityId": session.settings.profile.default_id,
+                    "input": address, "appSnapshot": snapshot,
+                }),
+                || Ok(()),
+            )
+            .unwrap();
+        assert_eq!(resolved["address"], address);
+        assert_ne!(resolved["effective"], "blocked");
+        if id == 1
+            && !session
+                .store
+                .data_path()
+                .join("local-policy-v1.json")
+                .exists()
+        {
+            assert!(resolved["review"]["id"].is_string());
+        }
         request["address"] = address.into();
         request["tabId"] = format!("work/{id}").into();
+        request["reviewId"] = resolved["review"]["id"].clone();
+        request["owner"]["routeRevision"] = resolved["routeRevision"].clone();
+        request["settingsRevision"] = session.revision.into();
+        request["appSnapshot"] = snapshot;
+        request["launch"] = json!(Exchange::ReviewBrowserLaunch(Review {
+            version: VERSION,
+            launch_id: Uuid::new_v4(),
+            immediate: false,
+            package_digest: option_env!("TAOMNI_CEF_RUNTIME_SHA256").unwrap().into(),
+        }));
+        let proposal: Proposal = serde_json::from_value(
+            session
+                .handle("browser/openPage", request.clone(), || Ok(()))
+                .unwrap(),
+        )
+        .unwrap();
+        assert!(proposal.permits(Mode::Normal));
+        assert!(!proposal.ask && !proposal.permits(Mode::Diagnostic));
+        request["launch"] = json!(Exchange::StartBrowser(Grant {
+            proposal,
+            mode: Mode::Normal,
+            relay: None,
+        }));
         let ticket = session
-            .handle("browser/openPage", request, || Ok(()))
+            .handle("browser/openPage", request.clone(), || Ok(()))
             .unwrap();
+        assert!(
+            session
+                .handle("browser/openPage", request, || Ok(()))
+                .is_err()
+        );
         let host = format!("127.0.0.1:{}", ticket["port"]);
         let mut request = format!("ws://{host}/page").into_client_request().unwrap();
         request
@@ -93,6 +147,12 @@ impl Page {
                 if category != 0 {
                     return;
                 }
+                continue;
+            }
+            if data[3] == 6 {
+                assert_eq!(data.len(), 28);
+                assert_eq!(u32::from_le_bytes(data[12..16].try_into().unwrap()), 3);
+                assert_eq!(u32::from_le_bytes(data[16..20].try_into().unwrap()), 1);
                 continue;
             }
             if data[3] == 2 {
@@ -236,6 +296,7 @@ fn installed_engine_navigates_two_pages_and_closes() {
         .pages
         .bind(Arc::new(Windows(Arc::new(Installed {
             fixtures: true,
+            peers: None,
             generation,
             install,
             index,
@@ -247,7 +308,7 @@ fn installed_engine_navigates_two_pages_and_closes() {
     let mut second = Page::open(&mut session, site, 2);
     second.wait(Some([0x67, 0x45, 0x23, 255]));
     second.close();
-    first.send(json!({"kind":"navigate","revision":session.revision,"address":format!("http://document.taomni.test:{site}/3")}));
+    first.send(json!({"kind":"navigate","revision":session.routes.revision(&session.settings.profile.default_id),"address":format!("http://document.taomni.test:{site}/3")}));
     first.wait(Some([0x78, 0x56, 0x34, 255]));
     first.send(json!({"kind":"focus","focused":true}));
     for action in ["down", "up"] {
@@ -266,8 +327,21 @@ fn installed_engine_navigates_two_pages_and_closes() {
         worker.handle.join().unwrap().unwrap();
     }
     let edit = |s: &mut crate::Session, edit: Value| {
-        let params = json!({"identityId":s.settings.profile.default_id,
+        let identity = s.settings.profile.default_id.clone();
+        let status = s.network_status();
+        let mut params = json!({"identityId":identity,
             "hostInstance":s.host_instance,"revision":s.revision,"edit":edit});
+        // Selecting custom immediately after saving it is intentionally
+        // idempotent. The two effective route changes must require review.
+        if edit["mode"] != "custom" {
+            assert!(s.handle("browser/edit", params.clone(), || Ok(())).is_err());
+            params["review"] = json!({
+                "policyRevision":status["policyRevision"],
+                "applicationRevision":status["applicationRevision"],
+                "routeRevision":status["identities"][&identity]["routeRevision"],
+                "tabs":status["identities"][&identity]["tabs"]
+            });
+        }
         s.handle("browser/edit", params, || Ok(())).unwrap();
     };
     edit(

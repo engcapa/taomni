@@ -97,13 +97,13 @@ impl Temporary {
         let base = directory(data, VOLATILE)?;
         let launch = Uuid::new_v4();
         let path = base.join(launch.to_string());
-        let mut builder = fs::DirBuilder::new();
         #[cfg(unix)]
         {
             use std::os::unix::fs::DirBuilderExt;
-            builder.mode(0o700);
+            fs::DirBuilder::new().mode(0o700).create(&path)?;
         }
-        builder.create(&path)?;
+        #[cfg(not(unix))]
+        fs::create_dir(&path)?;
         if !ordinary(&path) || generation.is_nil() {
             return Err(denied());
         }
