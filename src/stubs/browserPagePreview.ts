@@ -137,9 +137,9 @@ export async function open(request: BrowserPageRequest, signal: AbortSignal, lif
     reader = 0;
     attempts = 0;
     const flags = request.ephemeral ? 15 : 7;
-    emit(6, flags, 1);
+    emit(6, flags, 0x10201);
     emit(2, 1, 0, 0, new TextEncoder().encode(address.origin));
-    emit(6, flags, 1, ++documentId);
+    emit(6, flags, 0x10201, ++documentId);
     emit(5);
     emit(2, Number(historyIndex > 0) * 2 + Number(historyIndex + 1 < history.length) * 4, 0, 0, new TextEncoder().encode(address.origin));
     paint();

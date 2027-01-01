@@ -1,5 +1,5 @@
 import { expect, it, vi } from "vitest";
-import { PageTools, toolItems, toolShortcut } from "./pageTools";
+import { PageTools, toolItems, toolShortcut, type ToolStatus } from "./pageTools";
 
 it("maps only the platform chords including macOS Option dead keys", () => {
   const check = (params: KeyboardEventInit, mac = false) => toolShortcut(new KeyboardEvent("keydown", params), mac);
@@ -44,4 +44,16 @@ it("rejects an expired menu, forged receipt, changed protocol and duplicate requ
   expect(() => tools.receipt(8, 2, 1)).toThrow();
   expect(() => tools.capabilities(2, 1, 2)).toThrow();
   expect(() => tools.capabilities(1, 2, 3)).toThrow();
+});
+
+it("requires independent context and supervisor receipts for a verified surface", () => {
+  const changes: ToolStatus[] = [];
+  const session = new PageTools((value) => changes.push(value));
+  session.capabilities(7, 0x201, 0);
+  expect(changes.at(-1)).toMatchObject({ transport: "chromeDefault", sandboxVerified: false });
+  session.capabilities(7, 0x10201, 1);
+  expect(changes.at(-1)).toMatchObject({ transport: "chromeDefault", sandboxVerified: true });
+  expect(() => session.capabilities(7, 0x201, 1)).toThrow();
+  expect(() => session.capabilities(7, 0x10101, 1)).toThrow();
+  expect(() => session.capabilities(7, 0x10001, 1)).toThrow();
 });

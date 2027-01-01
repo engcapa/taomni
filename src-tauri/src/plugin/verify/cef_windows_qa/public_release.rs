@@ -387,7 +387,7 @@ fn observe_public_document(
             5 => assert_eq!(field(12), 0, "navigation failed"),
             6 => assert_eq!(
                 (field(12), field(16), data.len()),
-                (7, 1, 28),
+                (7, 0x10101, 28),
                 "unexpected capabilities"
             ),
             _ => panic!("unexpected surface event"),

@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { Search, X } from "lucide-react";
 import { IconButton } from "../../../crates/taomni-plugin-api/frontend/ui/IconButton";
 import { PageContextMenu, type Location } from "./PageContextMenu";
@@ -78,6 +78,7 @@ export function PageSurface({ port, active, t, onRevoked, onStatus, onVisit, fin
   finding?: boolean;
   endFind?: () => void;
 }) {
+  const mount = useId();
   const canvas = useRef<HTMLCanvasElement>(null);
   const field = useRef<HTMLTextAreaElement>(null);
   const [failed, setFailed] = useState(false);
@@ -293,6 +294,8 @@ export function PageSurface({ port, active, t, onRevoked, onStatus, onVisit, fin
   if (failed) return <p hidden={!active} role="alert">{t("Page closed. Reopen it explicitly.", "页面已关闭，请手动重新打开。")}</p>;
   return <section hidden={!active} className="tb-surface" aria-busy={status?.loading}
     data-testid={active ? "bv2-surface" : undefined}
+    data-page-mount={mount} data-transport={tools?.transport}
+    data-sandbox={tools ? tools.sandboxVerified ? "enabled" : "unknown" : undefined}
     data-devtools={tools?.devTools ? (tools.pending ? "pending" : tools.open ? "open" : "closed") : undefined}
     data-document-sequence={documentSequence} data-page-origin={status?.origin}>
     {!source && loadError && <p role="alert" data-navigation-error={loadError} style={{ userSelect: "text" }}>

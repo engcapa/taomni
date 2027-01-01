@@ -10,6 +10,8 @@ export type ToolStatus = {
   devTools: boolean;
   source: boolean;
   devices: boolean;
+  transport?: "restrictedFixture" | "chromeDefault";
+  sandboxVerified?: boolean;
   reader?: SourceReceipt;
   open: boolean;
   pending?: ToolAction;
@@ -32,11 +34,16 @@ export class PageTools {
   }
 
   capabilities(flags: number, version: number, doc: number) {
-    if (!flags || flags > 15 || version !== 1 || (this.flags && this.flags !== flags)
+    const transport = (version & 0xff00) === 0x200 ? "chromeDefault" :
+      (version & 0xff00) === 0x100 ? "restrictedFixture" : undefined;
+    const sandboxVerified = !!(version & 0x10000);
+    if (!flags || flags > 15 || ![1, 0x101, 0x201, 0x10101, 0x10201].includes(version) ||
+        (this.flags && (this.flags !== flags || this.status.transport !== transport)) ||
+        (this.status.sandboxVerified && !sandboxVerified)
         || (doc && (doc < this.lastDocument || doc > this.lastDocument + 1))) throw Error("tool-protocol");
     this.flags = flags;
     if (doc) this.lastDocument = doc;
-    this.update({ document: doc, devTools: !!(flags & 1), source: !!(flags & 2),
+    this.update({ document: doc, transport, sandboxVerified, devTools: !!(flags & 1), source: !!(flags & 2),
       devices: !!(flags & 4), error: undefined });
   }
 

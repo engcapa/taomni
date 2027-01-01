@@ -1,17 +1,18 @@
 id: TC-BV2-WIN-005
 title: The installed Windows module navigates and accepts exact Chinese input in the desktop workspace
 description: >-
-  Open the exact pinned activation from the Core installer in a disposable desktop profile.
-  Use a private package signature and no Authenticode operation on the project binaries.
-  Match separate real HTML documents using CEF pixels, require exclusive input ownership
-  and verify exact committed text. Require local site receipts, close and restart.
-  Verify a shared CEF profile lease across tabs and a new lease after restart.
+  Open the exact pinned activation from the Core installer in a disposable desktop profile. Use a
+  private package signature and no Authenticode operation on the project binaries. Match separate real
+  HTML documents using CEF pixels, require exclusive input ownership and verify exact committed text.
+  Require local site receipts, close and restart. Verify a shared CEF profile lease across tabs and a
+  new lease after restart.
 modes: [native]
 native_platforms: [Windows]
 covers: [F-BROWSER-1, F-Modules-1]
 fixtures: [reset_db, browser_windows_workbench]
 tags: [p0, browser, modules, lifecycle]
 timeout_sec: 300
+ui_standard: [UI-A11Y-01, UI-BTN-04, UI-DLG-02, UI-DLG-04, UI-DLG-06, UI-DLG-07, UI-DLG-10, UI-FBK-04, UI-SRF-04]
 steps:
 - open: ${cfg.app.base_url}
 - vault_first_run: bv2-qa-only-workbench
@@ -20,11 +21,21 @@ steps:
 - fill: {selector: '[data-testid="settings-search-input"]', value: browser proxy}
 - click: '[data-testid="module-action-enable-tao-browser"]:enabled'
 - wait_for: '[data-testid="settings-browser-open"]'
+- wait_for: '[data-testid="bv2-transport-policy"][data-policy="restrictedFixture"]'
+- wait_for: '[data-testid="bv2-effective-route"][data-route="notRunning"]'
+- assert_attribute: {selector: '[data-testid="bv2-effective-route"]', name: data-review-required, equals: 'true'}
 - click: '[data-testid="settings-browser-open"]'
 - wait_for: '[data-testid="bv2-workbench"]'
 - screenshot: installed-new-tab.png
 - fill: {selector: '[data-testid="bv2-address"]', value: '${fixture.workbench_site}/1'}
 - press: {selector: '[data-testid="bv2-address"]', key: Enter}
+- assert_focus_on: '[data-testid="bv2-route-cancel"]'
+- assert_text: {selector: '[data-testid="bv2-route-review"]', contains: outside the web proxy}
+- assert_text: {selector: '[data-testid="bv2-route-review"]', contains: never retry directly}
+- assert_text: {selector: '[data-testid="bv2-route-review"]', contains: Affected tabs 0}
+- assert_count: {selector: '[data-testid="bv2-surface"]', equal: 0}
+- click: '[data-testid="bv2-route-accept"]'
+- assert_not_visible: '[data-testid="bv2-route-review"]'
 - assert_windows_workbench: first
 - screenshot: installed-page.png
 - click: '[data-testid="bv2-new-tab"]'
@@ -58,25 +69,46 @@ verification:
   requirements:
   - id: V-4-WIN-INSTALLED
     requirement: Activate only the pinned, independently verified package in the isolated workspace.
-    actions: [1, 2, 4, 5, 6, 8, 10, 11, 12, 14, 15, 16, 17, 19, 21, 22, 25, 28, 30, 31, 33, 35, 36, 38]
+    actions: [1, 2, 4, 5, 6, 11, 13, 14, 15, 24, 25, 26, 27, 29, 31, 32, 35, 38, 40, 41, 43, 45, 46, 48]
     checkpoints:
     - {step: 3, expectation: The isolated desktop opens.}
     - {step: 7, expectation: The installed module is available in Settings.}
-    - {step: 9, expectation: The packaged renderer loads.}
-    - {step: 13, expectation: The site verifies the live TCP owner is the installed module. The first GET and its CEF pixels match.}
-    - {step: 18, expectation: Two real surfaces share one CEF profile lease and the second document matches.}
-    - {step: 20, expectation: The original surface returns without a second GET.}
-    - {step: 23, expectation: The third document replaces the first.}
-    - {step: 24, expectation: Require trusted pointer and keyboard events and one exact Chinese composition. Check x你好 in the page and erase it.}
-    - {step: 26, expectation: Closing the last tab removes its surface and releases the profile owner.}
-    - {step: 27, expectation: The renderer is free of runtime errors.}
-    - {step: 29, expectation: The isolated desktop restarts.}
-    - {step: 32, expectation: The installed module remains enabled.}
-    - {step: 34, expectation: The packaged renderer can reopen.}
-    - {step: 37, expectation: A fresh GET and the first document pixels match under a new CEF profile lease after restart.}
-    - {step: 39, expectation: Closing the reopened document removes its surface and releases the profile owner.}
-    - {step: 40, expectation: No runtime errors follow the restart.}
-    results: [3, 7, 9, 13, 18, 20, 23, 24, 26, 27, 29, 32, 34, 37, 39, 40]
+    - {step: 12, expectation: The packaged renderer loads.}
+    - {step: 23, expectation: The site verifies the live TCP owner is the installed module. The first GET and its CEF pixels match. Require a verified restrictedFixture sandbox receipt on every live surface and its removal on close.}
+    - {step: 28, expectation: Two real surfaces share one CEF profile lease and the second document matches. Require a verified restrictedFixture sandbox receipt on every live surface and its removal on close.}
+    - {step: 30, expectation: The original surface returns without a second GET. Require a verified restrictedFixture sandbox receipt on every live surface and its removal on close.}
+    - {step: 33, expectation: The third document replaces the first. Require a verified restrictedFixture sandbox receipt on every live surface and its removal on close.}
+    - {step: 34, expectation: Require trusted pointer and keyboard events and one exact Chinese composition. Check x你好 in the page and erase it. Require a verified restrictedFixture sandbox receipt on every live surface and its removal on close.}
+    - {step: 36, expectation: Closing the last tab removes its surface and releases the profile owner. Require a verified restrictedFixture sandbox receipt on every live surface and its removal on close.}
+    - {step: 37, expectation: The renderer is free of runtime errors.}
+    - {step: 39, expectation: The isolated desktop restarts.}
+    - {step: 42, expectation: The installed module remains enabled.}
+    - {step: 44, expectation: The packaged renderer can reopen.}
+    - {step: 47, expectation: A fresh GET and the first document pixels match under a new CEF profile lease after restart. Require a verified restrictedFixture sandbox receipt on every live surface and its removal on close.}
+    - {step: 49, expectation: Closing the reopened document removes its surface and releases the profile owner. Require a verified restrictedFixture sandbox receipt on every live surface and its removal on close.}
+    - {step: 50, expectation: No runtime errors follow the restart.}
+    results: [3, 7, 12, 23, 28, 30, 33, 34, 36, 37, 39, 42, 44, 47, 49, 50]
+  - id: V-C03-POLICY
+    requirement: Check the signed host mode and an unreviewed initial route before opening the workbench.
+    ui_standard: [UI-SRF-04, UI-A11Y-01]
+    actions: [6]
+    checkpoints:
+    - {step: 8, expectation: The installed host advertised the expected transport family.}
+    - {step: 9, expectation: The engine has not started yet.}
+    - {step: 10, expectation: An unreviewed route cannot issue a page ticket.}
+    results: [8, 9, 10]
+  - id: V-C02-REVIEW-12
+    requirement: The route decision names the effective proposal and the separate peer-address risk before connecting.
+    ui_standard: [UI-DLG-02, UI-DLG-04, UI-DLG-06, UI-DLG-07, UI-DLG-10, UI-BTN-04, UI-FBK-04, UI-A11Y-01]
+    actions: [21, 15]
+    checkpoints:
+    - {step: 16, expectation: The reviewed decision starts on the safe action.}
+    - {step: 17, expectation: Review discloses the independent WebRTC risk.}
+    - {step: 18, expectation: The web proxy has no automatic direct fallback.}
+    - {step: 19, expectation: This is the first review in a fresh identity.}
+    - {step: 20, expectation: No surface is admitted before the first decision.}
+    - {step: 22, expectation: Explicit confirmation submits the reviewed proposal.}
+    results: [16, 17, 18, 19, 20, 22]
   native:
   - {check: Installed workbench, method: automated, reason: Requires a desktop pinned to this package and prior foreground input approval.}
   visual:

@@ -42,9 +42,12 @@ std::shared_ptr<Channel> Channel::Attach(std::shared_ptr<Context> context,
   channel->initial_ = std::move(destination);
   std::weak_ptr<Channel> weak = channel;
   channel->tool_flags_ = services.tool_flags;
-  services.tool_capabilities = [weak](int flags, int document) {
+  // Read back the bound CEF context. Byte two is reserved for the
+  // supervisor's independent sandbox attestation on the outbound socket.
+  const int protocol = kToolVersion | (services.chrome_transport ? 0x200 : 0x100);
+  services.tool_capabilities = [weak, protocol](int flags, int document) {
     if (auto self = weak.lock(); self && !self->closed_ &&
-        !self->Emit(6, document, flags, kToolVersion, nullptr, 0)) self->Shutdown();
+        !self->Emit(6, document, flags, protocol, nullptr, 0)) self->Shutdown();
   };
   services.media_event = [weak](int kind, int request, int document, int code,
                                 const std::string& origins) {

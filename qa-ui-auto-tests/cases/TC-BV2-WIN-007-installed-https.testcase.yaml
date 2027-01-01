@@ -1,25 +1,37 @@
 id: TC-BV2-WIN-007
 title: Installed Windows CEF validates local HTTPS directly and through an independent proxy
-description: Verify direct and tunneled HTTPS using only a temporary localhost leaf and an independent restoration receipt.
+description: >-
+  Verify direct and tunneled HTTPS using only a temporary localhost leaf and an independent
+  restoration receipt.
 modes: [native]
 native_platforms: [Windows]
 covers: [F-BROWSER-1, F-Modules-1]
 fixtures: [reset_db, browser_windows_network]
 tags: [p0, browser, modules, proxy, lifecycle]
 timeout_sec: 540
-ui_standard: [UI-CTL-01]
+ui_standard: [UI-A11Y-01, UI-BTN-04, UI-CTL-01, UI-DLG-02, UI-DLG-04, UI-DLG-06, UI-DLG-07, UI-DLG-10, UI-FBK-04, UI-SRF-04]
 steps:
 - open: ${cfg.app.base_url}
 - vault_first_run: qa-bv2-isolated-network
 - wait_for: '[data-testid="status-bar"]'
 - click: '[data-testid="ribbon-settings"]'
-- fill: {selector: '[data-testid="settings-search-input"]', value: 'browser proxy'}
+- fill: {selector: '[data-testid="settings-search-input"]', value: browser proxy}
 - click: '[data-testid="module-action-enable-tao-browser"]:enabled'
 - wait_for: '[data-testid="settings-browser-open"]'
+- wait_for: '[data-testid="bv2-transport-policy"][data-policy="restrictedFixture"]'
+- wait_for: '[data-testid="bv2-effective-route"][data-route="notRunning"]'
+- assert_attribute: {selector: '[data-testid="bv2-effective-route"]', name: data-review-required, equals: 'true'}
 - click: '[data-testid="settings-browser-open"]'
 - wait_for: '[data-testid="bv2-workbench"]'
 - fill: {selector: '[data-testid="bv2-address"]', value: '${fixture.route_secure}/trusted'}
 - press: {selector: '[data-testid="bv2-address"]', key: Enter}
+- assert_focus_on: '[data-testid="bv2-route-cancel"]'
+- assert_text: {selector: '[data-testid="bv2-route-review"]', contains: outside the web proxy}
+- assert_text: {selector: '[data-testid="bv2-route-review"]', contains: never retry directly}
+- assert_text: {selector: '[data-testid="bv2-route-review"]', contains: Affected tabs 0}
+- assert_count: {selector: '[data-testid="bv2-surface"]', equal: 0}
+- click: '[data-testid="bv2-route-accept"]'
+- assert_not_visible: '[data-testid="bv2-route-review"]'
 - assert_windows_network: trusted
 - click: '[data-testid="bv2-close-tab"]'
 - assert_windows_network: end-trusted
@@ -28,11 +40,21 @@ steps:
 - wait_for: '[data-testid="bv2-proxy-mode"][data-value="none"]'
 - press: {selector: '[data-testid="bv2-proxy-mode"]', key: End}
 - press: {selector: '[data-testid="bv2-proxy-mode"]', key: Enter}
+- assert_focus_on: '[data-testid="bv2-route-cancel"]'
+- assert_text: {selector: '[data-testid="bv2-route-review"]', contains: outside the web proxy}
+- assert_text: {selector: '[data-testid="bv2-route-review"]', contains: never retry directly}
+- click: '[data-testid="bv2-route-accept"]'
+- assert_not_visible: '[data-testid="bv2-route-review"]'
 - wait_for: '[data-testid="bv2-proxy-mode"][data-value="custom"]'
 - click: '[data-testid="bv2-proxy-edit"]'
-- fill: {selector: '[data-testid="bv2-proxy-host"]', value: '127.0.0.1'}
+- fill: {selector: '[data-testid="bv2-proxy-host"]', value: 127.0.0.1}
 - fill: {selector: '[data-testid="bv2-proxy-port"]', value: '${fixture.route_proxy_port}'}
 - click: '[data-testid="bv2-proxy-save"]'
+- assert_focus_on: '[data-testid="bv2-route-cancel"]'
+- assert_text: {selector: '[data-testid="bv2-route-review"]', contains: outside the web proxy}
+- assert_text: {selector: '[data-testid="bv2-route-review"]', contains: never retry directly}
+- click: '[data-testid="bv2-route-accept"]'
+- assert_not_visible: '[data-testid="bv2-route-review"]'
 - assert_not_visible: '[data-testid="bv2-proxy-editor"]'
 - click: '[data-testid="bv2-pages"]'
 - wait_for: '[data-testid="bv2-workbench"]'
@@ -48,21 +70,62 @@ verification:
   - id: V-09-WIN-HTTPS
     requirement: Verify direct and tunneled HTTPS using only a temporary localhost leaf and an independent restoration receipt.
     ui_standard: [UI-CTL-01]
-    actions: [1, 2, 4, 5, 6, 8, 10, 11, 13, 15, 16, 18, 19, 21, 22, 23, 24, 26, 28, 29, 31]
+    actions: [1, 2, 4, 5, 6, 11, 13, 14, 23, 25, 26, 28, 29, 36, 37, 38, 39, 46, 48, 49, 51]
     checkpoints:
     - {step: 3, expectation: The disposable desktop is ready.}
     - {step: 7, expectation: Settings discovers the installed module.}
-    - {step: 9, expectation: The installed workspace opens.}
-    - {step: 12, expectation: The pinned TLS origin verifies the installed host owns both the GET and receipt streams without an upstream CONNECT. Require the expected pixels and restricted RTC APIs. Verify both workers and a synchronously created secure iframe reject WebTransport or lack that API. Fail on any UDP datagram including a full-size QUIC request.}
-    - {step: 14, expectation: The trusted surface and engine lease disappear without additional requests.}
-    - {step: 17, expectation: The previously saved route is none.}
-    - {step: 20, expectation: The new route is custom.}
-    - {step: 25, expectation: The independent proxy editor closes after saving.}
-    - {step: 27, expectation: The workspace returns.}
-    - {step: 30, expectation: Each TLS GET requires its own CONNECT from the installed host including the receipt covering two workers and a secure child frame. Verify the fixture owns both tunneled origin streams. Check secure RTC restrictions and exact pixels with no UDP traffic.}
-    - {step: 32, expectation: The tunneled surface and engine lease disappear without additional requests.}
-    - {step: 33, expectation: No unexpected runtime errors occurred.}
-    results: [3, 7, 9, 12, 14, 17, 20, 25, 27, 30, 32, 33]
+    - {step: 12, expectation: The installed workspace opens.}
+    - {step: 22, expectation: The pinned TLS origin verifies the installed host owns both the GET and receipt streams without an upstream CONNECT. Require the expected pixels and restricted RTC APIs. Verify both workers and a synchronously created secure iframe reject WebTransport or lack that API. Fail on any UDP datagram including a full-size QUIC request. Require a verified restrictedFixture sandbox receipt on every live surface and its removal on close.}
+    - {step: 24, expectation: The trusted surface and engine lease disappear without additional requests. Require a verified restrictedFixture sandbox receipt on every live surface and its removal on close.}
+    - {step: 27, expectation: The previously saved route is none.}
+    - {step: 35, expectation: The new route is custom.}
+    - {step: 45, expectation: The independent proxy editor closes after saving.}
+    - {step: 47, expectation: The workspace returns.}
+    - {step: 50, expectation: Each TLS GET requires its own CONNECT from the installed host including the receipt covering two workers and a secure child frame. Verify the fixture owns both tunneled origin streams. Check secure RTC restrictions and exact pixels with no UDP traffic. Require a verified restrictedFixture sandbox receipt on every live surface and its removal on close.}
+    - {step: 52, expectation: The tunneled surface and engine lease disappear without additional requests. Require a verified restrictedFixture sandbox receipt on every live surface and its removal on close.}
+    - {step: 53, expectation: No unexpected runtime errors occurred.}
+    results: [3, 7, 12, 22, 24, 27, 35, 45, 47, 50, 52, 53]
+  - id: V-C03-POLICY
+    requirement: Check the signed host mode and an unreviewed initial route before opening the workbench.
+    ui_standard: [UI-SRF-04, UI-A11Y-01]
+    actions: [6]
+    checkpoints:
+    - {step: 8, expectation: The installed host advertised the expected transport family.}
+    - {step: 9, expectation: The engine has not started yet.}
+    - {step: 10, expectation: An unreviewed route cannot issue a page ticket.}
+    results: [8, 9, 10]
+  - id: V-C02-REVIEW-11
+    requirement: The route decision names the effective proposal and the separate peer-address risk before connecting.
+    ui_standard: [UI-DLG-02, UI-DLG-04, UI-DLG-06, UI-DLG-07, UI-DLG-10, UI-BTN-04, UI-FBK-04, UI-A11Y-01]
+    actions: [20, 14]
+    checkpoints:
+    - {step: 15, expectation: The reviewed decision starts on the safe action.}
+    - {step: 16, expectation: Review discloses the independent WebRTC risk.}
+    - {step: 17, expectation: The web proxy has no automatic direct fallback.}
+    - {step: 18, expectation: This is the first review in a fresh identity.}
+    - {step: 19, expectation: No surface is admitted before the first decision.}
+    - {step: 21, expectation: Explicit confirmation submits the reviewed proposal.}
+    results: [15, 16, 17, 18, 19, 21]
+  - id: V-C02-REVIEW-19
+    requirement: The route decision names the effective proposal and the separate peer-address risk before changing settings.
+    ui_standard: [UI-DLG-02, UI-DLG-04, UI-DLG-06, UI-DLG-07, UI-DLG-10, UI-BTN-04, UI-FBK-04, UI-A11Y-01]
+    actions: [33, 29]
+    checkpoints:
+    - {step: 30, expectation: The reviewed decision starts on the safe action.}
+    - {step: 31, expectation: Review discloses the independent WebRTC risk.}
+    - {step: 32, expectation: The web proxy has no automatic direct fallback.}
+    - {step: 34, expectation: Explicit confirmation submits the reviewed proposal.}
+    results: [30, 31, 32, 34]
+  - id: V-C02-REVIEW-24
+    requirement: The route decision names the effective proposal and the separate peer-address risk before changing settings.
+    ui_standard: [UI-DLG-02, UI-DLG-04, UI-DLG-06, UI-DLG-07, UI-DLG-10, UI-BTN-04, UI-FBK-04, UI-A11Y-01]
+    actions: [43, 39]
+    checkpoints:
+    - {step: 40, expectation: The reviewed decision starts on the safe action.}
+    - {step: 41, expectation: Review discloses the independent WebRTC risk.}
+    - {step: 42, expectation: The web proxy has no automatic direct fallback.}
+    - {step: 44, expectation: Explicit confirmation submits the reviewed proposal.}
+    results: [40, 41, 42, 44]
   native:
   - {check: Installed CEF network, method: automated, reason: Match pinned loopback listeners and workspace events on Windows x64.}
   visual:

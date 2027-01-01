@@ -152,7 +152,10 @@ impl Page {
             if data[3] == 6 {
                 assert_eq!(data.len(), 28);
                 assert_eq!(u32::from_le_bytes(data[12..16].try_into().unwrap()), 3);
-                assert_eq!(u32::from_le_bytes(data[16..20].try_into().unwrap()), 1);
+                assert_eq!(
+                    u32::from_le_bytes(data[16..20].try_into().unwrap()),
+                    0x10101
+                );
                 continue;
             }
             if data[3] == 2 {

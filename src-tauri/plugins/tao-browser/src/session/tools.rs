@@ -60,6 +60,7 @@ pub(super) struct Style {
 #[derive(Default)]
 pub(super) struct Tools {
     flags: u32,
+    protocol: u32,
     document: u32,
     last: u32,
     source: u32,
@@ -72,7 +73,8 @@ impl Tools {
     }
 
     pub fn negotiate(&mut self, flags: u32, version: u32, document: u32) -> io::Result<()> {
-        if version != 1
+        if !matches!(version, 1 | 0x101 | 0x201)
+            || self.protocol != 0 && self.protocol != version
             || flags == 0
             || flags > 15
             || document > LIMIT
@@ -81,6 +83,7 @@ impl Tools {
         {
             return Err(invalid());
         }
+        self.protocol = version;
         self.flags = flags;
         self.document = self.document.max(document);
         Ok(())

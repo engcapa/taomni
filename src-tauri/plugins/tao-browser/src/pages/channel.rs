@@ -122,6 +122,22 @@ fn pair(
     }
 }
 
+// Do not infer a running sandbox or an active policy from configured
+// preferences. The signed CEF engine reports the policy of its verified
+// context. The supervisor supplies the live process verdict separately.
+fn attest(data: &mut [u8], expected: &str, verified: bool) -> io::Result<()> {
+    let receipt = match expected {
+        "restrictedFixture" => 0x101u32,
+        "chromeDefault" => 0x201u32,
+        _ => return Err(closed()),
+    };
+    if data.len() != 28 || data[16..20] != receipt.to_le_bytes() {
+        return Err(closed());
+    }
+    data[18] = u8::from(verified);
+    Ok(())
+}
+
 pub(super) fn serve(
     listener: TcpListener,
     secrets: (Uuid, Uuid),
@@ -188,6 +204,16 @@ pub(super) fn serve(
                     downloads.as_ref().ok_or_else(closed)?.event(&data)?;
                 }
                 Event::Page(id, mut data) if &id == owner && ready => {
+                    if data[3] == 6 && platform.reviewed_launch() {
+                        let policy = if cfg!(windows)
+                            && !taomni_browser_routing::public_web::accepts(&page.destination)
+                        {
+                            "restrictedFixture"
+                        } else {
+                            platform.transport()
+                        };
+                        attest(&mut data, policy, engine.sandbox_verified())?;
+                    }
                     media.event(&mut data)?;
                     if data[3] == 3 {
                         // The renderer drops its WebSocket on the close receipt.
@@ -244,6 +270,27 @@ pub(super) fn serve(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn requires_a_matching_engine_policy_and_a_separate_sandbox_verdict() {
+        let mut packet = [0u8; 28];
+        for (mode, expected) in [(1, "restrictedFixture"), (2, "chromeDefault")] {
+            packet[16..20].copy_from_slice(&[1, mode, 0, 0]);
+            assert!(attest(&mut packet, "unavailable", true).is_err());
+            assert!(attest(&mut packet, expected, false).is_ok());
+            assert_eq!(packet[18], 0);
+            let other = if mode == 1 {
+                "chromeDefault"
+            } else {
+                "restrictedFixture"
+            };
+            assert!(attest(&mut packet, other, true).is_err());
+            assert!(attest(&mut packet, expected, true).is_ok());
+            assert_eq!(packet[18], 1);
+            assert!(attest(&mut packet, expected, true).is_err());
+        }
+        assert!(attest(&mut packet[..12], "chromeDefault", true).is_err());
+    }
 
     #[test]
     fn requires_packaged_origin_exact_authority_and_unique_headers() {
