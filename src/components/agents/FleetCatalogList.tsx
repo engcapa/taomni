@@ -6,7 +6,7 @@ import {
   catalogPins, filterCatalog, presetTier, type CatalogEntry, type CatalogFilter, type CatalogTier,
 } from "../../lib/orchestration/agentCatalog";
 
-type Status = CatalogFilter | "program" | "plan";
+type Status = CatalogFilter | "program" | "programFollowup" | "programCapture" | "plan";
 const states = {
   all: "orchestration.catalogAll",
   plan: "orchestration.catalogPlan",
@@ -18,6 +18,8 @@ const states = {
   not_dispatchable: "orchestration.notDispatchable",
   legacy: "orchestration.catalogLegacy",
   program: "orchestration.catalogProgram",
+  programFollowup: "orchestration.catalogProgramFollowup",
+  programCapture: "orchestration.catalogProgramCapture",
 } as const satisfies Record<Status, string>;
 const tiers = {
   all: "orchestration.catalogAllTiers",
@@ -54,7 +56,15 @@ export function FleetCatalogList({ agents, selected, programs, leads, held, onCl
   const { choices, listed } = catalogPlan(agents, leads, programs, held ? selected : undefined);
   const group = filterCatalog(agents, "", "all", tier);
   const plans = group.filter((agent) => choices.has(agent.id));
-  const visible = status === "program" ? filterCatalog(group, filter).filter((agent) => listed.has(agent.id))
+  const byProgram = status === "program" || status === "programFollowup" || status === "programCapture";
+  const configured = byProgram ? group.filter((agent) => {
+    const program = listed.get(agent.id);
+    if (!program) return false;
+    if (status === "programFollowup") return program.maxInputs > 1;
+    if (status === "programCapture") return program.capture;
+    return true;
+  }) : [];
+  const visible = byProgram ? filterCatalog(configured, filter)
     : status === "plan" ? filterCatalog(plans, filter) : filterCatalog(group, filter, status);
   const known = agents.filter((agent) => catalogPins.has(agent.id));
   const count = (boundary: CatalogFilter) => filterCatalog(known, "", boundary).length;
@@ -62,9 +72,11 @@ export function FleetCatalogList({ agents, selected, programs, leads, held, onCl
   const other = agents.length - known.length;
   const empty = !group.length ? "orchestration.catalogTierMissing"
     : status === "plan" && !choices.size ? "orchestration.catalogPlanEmpty"
-    : status === "program" && !listed.size ? "orchestration.catalogProgramEmpty"
+    : byProgram && !listed.size ? "orchestration.catalogProgramEmpty"
     : status === "plan" && !plans.length ? "orchestration.catalogTierNoPlan"
-    : status === "program" && tier !== "tier3" && tier !== "all" ? "orchestration.catalogTierNoProgram"
+    : byProgram && tier !== "tier3" && tier !== "all" ? "orchestration.catalogTierNoProgram"
+    : status === "programFollowup" && !configured.length ? "orchestration.catalogNoFollowup"
+    : status === "programCapture" && !configured.length ? "orchestration.catalogNoCapture"
     : "orchestration.catalogEmpty";
   useEffect(() => {
     if (composing || query === filter) return;
@@ -79,6 +91,20 @@ export function FleetCatalogList({ agents, selected, programs, leads, held, onCl
   useEffect(() => {
     if (list.current) list.current.scrollTop = 0;
   }, [filter, status, tier]);
+
+  function programLimits(id: string) {
+    const program = listed.get(id);
+    if (!program) return null;
+    const label = selected !== "pty:" + id ? "orchestration.catalogConfiguredPty"
+      : choices.has(id) ? "orchestration.catalogSelectedPty" : "orchestration.catalogHeldPty";
+    return <span className="basis-full break-words">
+      <span className="block break-all">{t(label, { version: program.version })}</span>
+      {program.maxInputs === 1 ? t("orchestration.catalogObjectiveOnly")
+        : t("orchestration.catalogInputLimit", { max: program.maxInputs })}
+      {" · "}{t(program.viewport ? "orchestration.catalogViewport" : "orchestration.catalogNoViewport")}
+      {" · "}{t(program.capture ? "orchestration.catalogCapture" : "orchestration.catalogCaptureMissing")}
+    </span>;
+  }
 
   return <div className="space-y-1">
     <p id={coverage} className="break-words text-[var(--taomni-text-muted)]" data-testid="fleet-catalog-coverage">
@@ -145,6 +171,12 @@ export function FleetCatalogList({ agents, selected, programs, leads, held, onCl
         {t(limits[tier])}
       </span>}
       {status === "plan" && visible.length > 0 && <span className="block">{t("orchestration.catalogPlanHint")}</span>}
+      {byProgram && visible.length > 0 && <span className="block">
+        {t("orchestration.catalogProgramMatches", {
+          matched: visible.length, choices: visible.filter((agent) => choices.has(agent.id)).length,
+        })}
+      </span>}
+      {visible.some((agent) => listed.has(agent.id)) && <span className="block">{t("orchestration.catalogProgramLimits")}</span>}
     </p>
     {visible.length > 0 && <ul ref={list} tabIndex={0} data-testid="fleet-catalog-rows"
       aria-label={t("orchestration.checkCatalog")}
@@ -161,11 +193,7 @@ export function FleetCatalogList({ agents, selected, programs, leads, held, onCl
           {t(states.legacy)}
           {agent.executionBoundary === "not_dispatchable" && <> · {t(states.not_dispatchable)}</>}
         </>}</span>
-        {listed.has(agent.id) && <span className="break-all">
-          {t(selected !== "pty:" + agent.id ? "orchestration.catalogConfiguredPty"
-            : choices.has(agent.id) ? "orchestration.catalogSelectedPty" : "orchestration.catalogHeldPty",
-            { version: listed.get(agent.id)! })}
-        </span>}
+        {programLimits(agent.id)}
       </li>)}
     </ul>}
   </div>;

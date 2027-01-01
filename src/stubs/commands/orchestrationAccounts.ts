@@ -133,7 +133,7 @@ export function isolationFixture(command: string, requestId: string) {
   const platform = mode === "catalog-review" ? params.get("probeTarget") ?? ""
     : mode === "lpac-review" ? "windows-x86_64" : mode === "sandbox-review" ? "macos" : "";
   const os = isolationTargetOS(platform);
-  if (mode === "pty-review" || (mode === "catalog-review" && (!os || command !== "platform.probe"))) {
+  if (mode === "pty-review" || mode === "pty-follow" || (mode === "catalog-review" && (!os || command !== "platform.probe"))) {
     return catalogFixture(command, requestId);
   }
   if (!platform) return;

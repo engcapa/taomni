@@ -70,7 +70,7 @@ describe("the external agent catalog", () => {
     const rows = readCatalog([codex, cline])!;
     const held = catalogPlan(rows, [{ ...leads[0], disabled: true }, leads[1]], programs, "pty:cline");
     expect(held.choices.size).toBe(0);
-    expect([...held.listed]).toEqual([["cline", "1.0-test"]]);
+    expect([...held.listed]).toEqual([["cline", { version: "1.0-test", maxInputs: 1, viewport: false, capture: false }]]);
     const unknown = readCatalog([{ ...codex, id: "other", name: "Unknown", executionBoundary: "not_dispatchable" }])!;
     expect(catalogPlan(unknown, [{ value: "Unknown", disabled: false }]).choices.size).toBe(0);
   });
