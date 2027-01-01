@@ -160,13 +160,25 @@ pub(super) struct Launch<'a> {
 
 impl Launch<'_> {
     pub fn packet(&self) -> io::Result<Vec<u8>> {
+        self.encode(false)
+    }
+
+    // Reserved for a platform build that explicitly reports restricted
+    // transport (never an attempt to recover from Chrome route failure).
+    #[cfg(any(test, target_os = "macos"))]
+    pub fn restricted(&self) -> io::Result<Vec<u8>> {
+        self.encode(true)
+    }
+
+    fn encode(&self, restricted: bool) -> io::Result<Vec<u8>> {
         let owner = self.owner;
         let private = self.context.cache().is_none();
         let diagnostic = self.destination.is_none();
         let relay = matches!(self.route, Route::AuthenticatedRelay(_));
         if owner.route_revision > i32::MAX as u64
             || !self.context.admits(owner, private)
-            || self.context.relay.is_some() != relay
+            || !restricted && self.context.relay.is_some() != relay
+            || restricted && (!relay || diagnostic)
             || diagnostic && (!private || relay)
             || self
                 .destination
@@ -180,7 +192,7 @@ impl Launch<'_> {
             VERSION,
             15807,
             kind,
-            1, /* chromeDefault */
+            if restricted { 2 } else { 1 },
             u32::from(private) | u32::from(diagnostic) << 1,
             owner.route_revision as u32,
         ] {
@@ -220,7 +232,6 @@ impl Launch<'_> {
     }
 
     pub fn proof(&self) -> io::Result<Zeroizing<[u8; 96]>> {
-        let mut proof = Zeroizing::new([0u8; 96]);
         let relay = self.context.relay.as_ref().ok_or_else(refused)?;
         if !relay.current()
             || self.destination.is_none()
@@ -228,26 +239,32 @@ impl Launch<'_> {
         {
             return Err(refused());
         }
-        for (field, value) in proof.chunks_exact_mut(32).zip([
-            relay
-                .token
-                .realm
-                .strip_prefix(RELAY_REALM_PREFIX)
-                .ok_or_else(refused)?,
-            &relay.token.username,
-            &relay.token.password,
-        ]) {
-            if value.len() != 32
-                || !value
-                    .bytes()
-                    .all(|v| v.is_ascii_hexdigit() && !v.is_ascii_uppercase())
-            {
-                return Err(refused());
-            }
-            field.copy_from_slice(value.as_bytes());
-        }
-        Ok(proof)
+        token_proof(&relay.token)
     }
+}
+
+pub(super) fn token_proof(
+    token: &taomni_egress_forwarder::ProxyToken,
+) -> io::Result<Zeroizing<[u8; 96]>> {
+    let mut proof = Zeroizing::new([0u8; 96]);
+    for (field, value) in proof.chunks_exact_mut(32).zip([
+        token
+            .realm
+            .strip_prefix(RELAY_REALM_PREFIX)
+            .ok_or_else(refused)?,
+        &token.username,
+        &token.password,
+    ]) {
+        if value.len() != 32
+            || !value
+                .bytes()
+                .all(|v| v.is_ascii_hexdigit() && !v.is_ascii_uppercase())
+        {
+            return Err(refused());
+        }
+        field.copy_from_slice(value.as_bytes());
+    }
+    Ok(proof)
 }
 
 #[cfg(test)]
@@ -336,6 +353,7 @@ mod tests {
             route,
             destination: None,
         };
+        assert!(launch.restricted().is_err());
         let diagnostic = launch.packet().unwrap();
         assert_eq!(&diagnostic[..4], b"TAO3");
         assert_eq!(&diagnostic[20..24], &3_u32.to_le_bytes());

@@ -51,6 +51,8 @@ struct Prepared {
     context: Context,
     runtime: Runtime,
     diagnostic: bool,
+    #[cfg(target_os = "macos")]
+    mandatory: Option<taomni_egress_forwarder::LocalProxyForwarder>,
 }
 
 struct Pipes {
@@ -122,19 +124,31 @@ impl Prepared {
         network: &Network,
         destination: Option<&Url>,
     ) -> io::Result<Self> {
+        #[cfg(target_os = "linux")]
         let route = Route::resolve(network, context.relay.as_deref())?;
+        #[cfg(target_os = "macos")]
+        let (route, mandatory) = system::egress(network, context)?;
         let launch = Launch {
             owner,
             context,
             route,
             destination,
         };
+        #[cfg(target_os = "linux")]
         let packet = launch.packet()?;
+        #[cfg(target_os = "macos")]
+        let packet = launch.restricted()?;
         let proof = context
             .relay
             .is_some()
             .then(|| launch.proof())
             .transpose()?;
+        #[cfg(target_os = "macos")]
+        let proof = if let Some(proxy) = &mandatory {
+            Some(bootstrap::token_proof(proxy.token())?)
+        } else {
+            proof
+        };
         let display = install.display.as_ref().map_err(|_| failed())?.clone();
         let runtime = Runtime::stage(&install.inventory, context, owner.generation)?;
         Ok(Self {
@@ -145,6 +159,8 @@ impl Prepared {
             context: context.clone(),
             runtime,
             diagnostic: destination.is_none(),
+            #[cfg(target_os = "macos")]
+            mandatory,
         })
     }
 
@@ -235,6 +251,11 @@ impl Prepared {
         // Revoke forwarding before signalling the process tree. Even a
         // failed admission must drain the exact launch before releasing data.
         let boundary = guard.as_mut().map(system::Guard::finish).transpose();
+        #[cfg(target_os = "macos")]
+        let denied = self
+            .mandatory
+            .take()
+            .is_some_and(|relay| relay.denied_origin());
         let exit = child
             .map(|mut child| system::reap(&mut child, result.is_ok(), END))
             .transpose();
@@ -247,6 +268,10 @@ impl Prepared {
             return Err(e);
         }
         boundary?;
+        #[cfg(target_os = "macos")]
+        if denied {
+            return Err(io::Error::other("browser-unexpected-egress"));
+        }
         result?;
         if exit? != Some(Some(0)) {
             return Err(io::Error::other("browser-abnormal-exit"));

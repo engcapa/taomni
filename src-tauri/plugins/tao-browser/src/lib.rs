@@ -9,8 +9,13 @@ mod network_status;
 mod pages;
 #[cfg(all(
     feature = "posix-cef-candidate",
-    target_os = "linux",
-    target_arch = "x86_64"
+    any(
+        all(target_os = "linux", target_arch = "x86_64"),
+        all(
+            target_os = "macos",
+            any(target_arch = "x86_64", target_arch = "aarch64")
+        )
+    )
 ))]
 pub use pages::posix::serve_installed;
 #[cfg(all(

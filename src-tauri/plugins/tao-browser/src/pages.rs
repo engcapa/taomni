@@ -35,12 +35,19 @@ mod lifecycle;
     feature = "posix-cef-candidate"
 ))]
 mod linux;
+#[cfg(all(feature = "posix-cef-candidate", target_os = "macos"))]
+mod macos;
 pub(crate) mod media;
 mod owners;
 #[cfg(all(
     feature = "posix-cef-candidate",
-    target_os = "linux",
-    target_arch = "x86_64"
+    any(
+        all(target_os = "linux", target_arch = "x86_64"),
+        all(
+            target_os = "macos",
+            any(target_arch = "x86_64", target_arch = "aarch64")
+        )
+    )
 ))]
 pub(super) mod posix;
 mod relay;

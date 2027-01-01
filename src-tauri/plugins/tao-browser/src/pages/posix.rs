@@ -2,6 +2,8 @@
 //! grants the right to navigate. The OS owner releases that barrier.
 #[cfg(target_os = "linux")]
 use super::linux as system;
+#[cfg(target_os = "macos")]
+use super::macos as system;
 use super::{EngineLease, Platform, contexts::Context, diagnostics::Control, owners};
 use crate::{runtime::Owner, session::driver::Driver};
 use serde_json::{Value, json};
@@ -71,6 +73,8 @@ impl Platform for Installed {
     fn transport(&self) -> &'static str {
         if self.available().is_some() {
             "unavailable"
+        } else if cfg!(target_os = "macos") {
+            "restrictedFixture"
         } else {
             "chromeDefault"
         }
@@ -80,6 +84,11 @@ impl Platform for Installed {
         match &self.display {
             Ok(display) => caps["display"] = json!({"state":"available","reason":display.name()}),
             Err(reason) => caps["display"] = json!({"state":"unsupported","reason":reason}),
+        }
+        if cfg!(target_os = "macos") {
+            for key in ["nativeDirect", "webRtc", "webTransport"] {
+                caps[key] = json!({"state":"unsupported","reason":"requires-packet-filter"});
+            }
         }
         if let Some(reason) = self.available() {
             for key in [

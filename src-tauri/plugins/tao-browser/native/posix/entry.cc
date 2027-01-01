@@ -11,6 +11,9 @@
 #include <poll.h>
 #include <signal.h>
 #include <sys/socket.h>
+#if defined(__APPLE__)
+#include <sys/un.h>
+#endif
 #include <unistd.h>
 
 #include <atomic>
@@ -78,11 +81,14 @@ class Native final {
       return 83;
     EngineLease lease;
 #ifdef __linux__
-    if (!linux_host::Enter(kControl)) return 84;
+    if (config_.restricted || !linux_host::Enter(kControl)) return 84;
     if (std::getenv("WAYLAND_DISPLAY")) lease.display = EngineLease::Display::Wayland;
     else if (std::getenv("DISPLAY")) lease.display = EngineLease::Display::X11;
     else return 85;
     lease.route.relay_host = "10.0.2.2";
+#elif defined(__APPLE__)
+    if (!config_.restricted || !config_.relay || config_.diagnostic ||
+        fcntl(199, F_SETFD, FD_CLOEXEC) != 0) return 84;
 #endif
     lease.tools = !config_.diagnostic;
     lease.devices = !config_.diagnostic;
@@ -90,7 +96,8 @@ class Native final {
     lease.root_cache = config_.root;
     lease.route.directory = config_.cache;
     lease.route.ephemeral = config_.ephemeral;
-    lease.route.policy = Route::Policy::ChromeDefault;
+    lease.route.policy = config_.restricted ? Route::Policy::RestrictedFixture :
+                                                  Route::Policy::ChromeDefault;
     switch (config_.kind) {
       case Bootstrap::Kind::NativeDirect:
         lease.route.kind = Route::Kind::NativeDirect;

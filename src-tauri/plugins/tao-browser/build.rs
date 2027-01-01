@@ -1,6 +1,23 @@
 fn main() {
     println!("cargo:rerun-if-env-changed=TAOMNI_CEF_RUNTIME_SHA256");
     println!("cargo:rerun-if-changed=native/linux/gateway.c");
+    println!("cargo:rerun-if-changed=native/macos/census.c");
+    if std::env::var_os("CARGO_FEATURE_POSIX_CEF_CANDIDATE").is_some()
+        && std::env::var("CARGO_CFG_TARGET_OS").as_deref() == Ok("macos")
+    {
+        if cfg!(target_os = "macos") {
+            cc::Build::new()
+                .file("native/macos/census.c")
+                .warnings(true)
+                .warnings_into_errors(true)
+                .compile("tao_mac_census");
+        } else {
+            println!(
+                "cargo:warning=Darwin cross-check covers Rust only. Link the native observer on its target OS."
+            );
+        }
+        return;
+    }
     if std::env::var_os("CARGO_FEATURE_POSIX_CEF_CANDIDATE").is_none()
         || std::env::var("CARGO_CFG_TARGET_OS").as_deref() != Ok("linux")
     {

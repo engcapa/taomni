@@ -15,6 +15,7 @@ struct Bootstrap {
   std::array<Id, 6> ids{};  // launch, host, generation, identity, window, surface
   uint32_t revision = 0;
   Kind kind = Kind::Blocked;
+  bool restricted = false;
   bool ephemeral = false;
   bool diagnostic = false;
   uint16_t relay = 0;
@@ -25,7 +26,8 @@ struct Bootstrap {
     if (kind != Kind::Blocked) return false;
     std::array<uint32_t, 7> words{};
     if (!read(words.data(), sizeof(words)) || words[0] != 0x334f4154 || words[1] != 3 ||
-        words[2] != 15807 || words[3] < 1 || words[3] > 4 || words[4] != 1 ||
+        words[2] != 15807 || words[3] < 1 || words[3] > 4 ||
+        (words[4] != 1 && (words[4] != 2 || words[3] != 4 || words[5] > 1)) ||
         (words[5] != 0 && words[5] != 1 && words[5] != 3) || words[6] > 0x7fffffff ||
         !read(ids.data(), sizeof(ids))) return false;
     for (auto it = ids.begin(); it != ids.end(); ++it) {
@@ -33,6 +35,7 @@ struct Bootstrap {
     }
     if ((ids[0][6] >> 4) != 4 || (ids[0][8] & 0xc0) != 0x80) return false;
     revision = words[6];
+    restricted = words[4] == 2;
     ephemeral = words[5] & 1;
     diagnostic = words[5] & 2;
     auto text = [&](std::string& value, unsigned limit) {

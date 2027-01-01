@@ -56,6 +56,12 @@ int main() {
   if (!Accepted(mode, "socks5://127.0.0.1:8128") || Accepted(mode, "http://127.0.0.1:8128")) return 4;
   mode[3] = 4;
   if (!Accepted(mode, "8192") || Accepted(mode, "0") || Accepted(mode, "65536")) return 5;
+  mode[4] = 2;
+  if (!Accepted(mode, "8192")) return 8;
+  mode[3] = 1;
+  if (Accepted(mode)) return 9;
+  mode[3] = 4;
+  mode[4] = 1;
   mode[5] = 3;
   if (Accepted(mode, "8192", "")) return 6;
   mode[3] = 1;

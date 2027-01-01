@@ -71,7 +71,7 @@ if(TAO_POSIX_CANDIDATE)
   set(CEF_TARGET taomni_browser)
   SET_CEF_TARGET_OUT_DIR()
   if(APPLE)
-    message(FATAL_ERROR "Build the installed POSIX candidate on Linux x64")
+    include(macos/app.cmake)
   elseif(CMAKE_SYSTEM_NAME STREQUAL "Linux" AND CMAKE_SYSTEM_PROCESSOR STREQUAL "x86_64")
     ADD_LOGICAL_TARGET("libcef_lib" "${CEF_LIB_DEBUG}" "${CEF_LIB_RELEASE}")
     add_executable(${CEF_TARGET} linux/main.cc linux/isolation.cc posix/entry.cc
