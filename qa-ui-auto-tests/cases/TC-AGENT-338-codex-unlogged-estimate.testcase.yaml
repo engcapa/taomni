@@ -522,6 +522,9 @@ verification:
     method: manual
     reason: Check wrapping, keyboard focus, IME composition and visible status changes in the owning window.
   native:
+  - check: Withhold the independent log and restore several missing signed receipts in one refresh. Repeat with a missing original dispatch binding and then a late log.
+    method: external
+    reason: Only the fully witnessed turn can regain a provisional estimate. Confirm the unchanged hold, compare the separate provider invoice and require the original exit and actual meter before settlement.
   - check: Recover a missing intermediate price receipt with the dispatch record intact but no independent Codex log, then repeat without the dispatch pin.
     method: external
     reason: The first run may regain only the marked estimate and keeps its whole reservation. Neither case authorizes settlement. Never invent an original dispatch pin or a provider amount.

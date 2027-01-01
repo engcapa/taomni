@@ -164,3 +164,6 @@ pub(in crate::orchestration) mod responses;
 
 #[path = "pricing_receipt_recovery_tests.rs"]
 mod restore;
+
+#[path = "pricing_receipt_batch_tests.rs"]
+mod batch;

@@ -94,6 +94,8 @@ struct Manifest {
     rates: Vec<ModelPriceRate>,
     #[serde(default, deserialize_with = "recovery::archive")]
     restore_receipt: Option<recovery::Archive>,
+    #[serde(default)]
+    restore_receipts: recovery::Batch,
 }
 
 struct CacheWritePricing;
@@ -125,11 +127,12 @@ impl Manifest {
     }
 }
 
-fn verify(
+// This checks identity and contents only. Publication and historical
+// recovery also require the active release policy at an observed time.
+fn authenticate(
     pin: &Authority,
     raw: &str,
     endpoint: &str,
-    at: i64,
 ) -> Result<Manifest, OrchestrationError> {
     if raw.len() > MAX_PRICING_BYTES
         || pin.revoked
@@ -163,7 +166,7 @@ fn verify(
         || m.endpoint != endpoint
         || m.sequence < pin.minimum_sequence
         || m.valid_from_ms < 0
-        || !(m.valid_from_ms..m.valid_until_ms).contains(&at)
+        || m.valid_until_ms <= m.valid_from_ms
         || m.valid_until_ms - m.valid_from_ms > PRICING_TTL_MS
     {
         return Err(invalid());

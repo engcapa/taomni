@@ -1,7 +1,7 @@
 //! A release may pin up to three changes of price authority. The local clock
 //! selects a feed at publication. Historical reads use the immutable
 //! window start and the current release's floors and revocations.
-use super::{Authority, Manifest, OrchestrationError, invalid, validated_endpoint, verify};
+use super::{Authority, Manifest, OrchestrationError, authenticate, invalid, validated_endpoint};
 use serde::Deserialize;
 
 const MAX_SAFE: i64 = 9_007_199_254_740_991;
@@ -140,18 +140,96 @@ impl Policy {
         endpoint: &str,
         at: i64,
     ) -> Result<Manifest, OrchestrationError> {
-        let index = self.active(at);
-        let mut m = verify(&self.issuers[index], raw, endpoint, at)?;
-        if index != 0 && m.sequence < self.changes[index - 1].next_first_sequence {
-            return Err(invalid());
-        }
-        if let Some(end) = self.changes.get(index) {
-            if m.sequence > end.previous_last_sequence {
-                return Err(invalid());
-            }
+        let mut m = self.verify_edition(raw, endpoint, at)?;
+        if let Some(end) = self.changes.get(self.active(at)) {
             // Old receipts may have been published before this transfer
             // was scheduled. No request may span either end of the window.
             m.valid_until_ms = m.valid_until_ms.min(end.switch_at_ms);
+        }
+        Ok(m)
+    }
+
+    fn admits(&self, index: usize, sequence: i64) -> bool {
+        let pin = &self.issuers[index];
+        !pin.revoked
+            && sequence >= pin.minimum_sequence
+            && (index == 0 || sequence >= self.changes[index - 1].next_first_sequence)
+            && self
+                .changes
+                .get(index)
+                .is_none_or(|end| sequence <= end.previous_last_sequence)
+    }
+
+    fn verify_edition(
+        &self,
+        raw: &str,
+        endpoint: &str,
+        at: i64,
+    ) -> Result<Manifest, OrchestrationError> {
+        let index = self.active(at);
+        let m = authenticate(&self.issuers[index], raw, endpoint)?;
+        if !self.admits(index, m.sequence) || !(m.valid_from_ms..m.valid_until_ms).contains(&at) {
+            return Err(invalid());
+        }
+        Ok(m)
+    }
+
+    // There is no observation instant for a version never seen locally.
+    // Reject a mismatched enclosure without returning a usable quote.
+    pub(super) fn check_unseen(
+        &self,
+        rank: usize,
+        sequence: i64,
+        raw: &str,
+    ) -> Result<(), OrchestrationError> {
+        let pin = self.issuers.get(rank).ok_or_else(invalid)?;
+        let m = authenticate(pin, raw, &pin.endpoint)?;
+        (m.sequence == sequence).then_some(()).ok_or_else(invalid)
+    }
+
+    // Only the release determines the ordering of issuer namespaces.
+    // A revoked or disallowed intermediate handover cannot be skipped.
+    pub(super) fn archive_rank(
+        &self,
+        issuer: &str,
+        sequence: i64,
+        now: i64,
+    ) -> Result<usize, OrchestrationError> {
+        let active = self.active(now);
+        let index = self.issuers[..=active]
+            .iter()
+            .position(|pin| pin.issuer == issuer)
+            .ok_or_else(invalid)?;
+        if !self.admits(index, sequence)
+            || (index..active).any(|i| {
+                let change = &self.changes[i];
+                !self.admits(i, change.previous_last_sequence)
+                    || !self.admits(i + 1, change.next_first_sequence)
+            })
+        {
+            return Err(invalid());
+        }
+        Ok(index)
+    }
+
+    pub(super) fn verify_original(
+        &self,
+        raw: &str,
+        fetched: i64,
+        expiry: i64,
+    ) -> Result<Manifest, OrchestrationError> {
+        let pin = self.pin(fetched);
+        let m = self.verify_edition(raw, &pin.endpoint, fetched)?;
+        // An edition first seen before a transfer was scheduled can retain
+        // its signed end. Reads still apply the current, shorter cutover.
+        let capped = self
+            .changes
+            .get(self.active(fetched))
+            .map_or(m.valid_until_ms, |end| {
+                m.valid_until_ms.min(end.switch_at_ms)
+            });
+        if expiry != m.valid_until_ms && expiry != capped {
+            return Err(invalid());
         }
         Ok(m)
     }

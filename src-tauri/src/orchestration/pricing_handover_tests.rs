@@ -232,6 +232,25 @@ impl TestCatalog {
         pin(settings);
     }
 
+    pub(in crate::orchestration) fn publish_batch(
+        &self,
+        db: &mut OrchestrationStore,
+        entries: Value,
+    ) -> Result<(String, usize), OrchestrationError> {
+        let mut body = catalog("model", 400, 6);
+        body["issuer"] = json!("fourth");
+        body["keyId"] = json!("fourth");
+        body["rates"][0]["pricingVersion"] = json!("signed:fourth:6");
+        body["restoreReceipts"] = entries;
+        let payload = body.to_string();
+        let signature = scheduled_key("fourth").sign(&[DOMAIN, payload.as_bytes()].concat());
+        let raw = serde_json::to_vec(
+            &json!({"payload":payload,"signatureHex":hex::encode(signature.to_bytes())}),
+        )
+        .unwrap();
+        db.publish_price_response(SOURCE, &raw, 400)
+    }
+
     pub(in crate::orchestration) fn scheduled_price(
         &self,
         s: &mut OrchestrationStore,
@@ -336,4 +355,54 @@ fn r1637_each_middle_price_has_an_exact_issuer_counter_and_exclusive_end() {
     assert_eq!(price(fourth, "signed:fourth:5", 300), None);
     assert_eq!(price(third, "signed:third:7", 299), Some(334));
     assert!(!handover_matches(("third", 7), ("fourth", 5)));
+}
+
+#[test]
+fn r1809_identical_sequence_numbers_cannot_exchange_receipts_across_namespaces() {
+    let source = TestCatalog::new();
+    source.transfer(200, 1, 1);
+    let mut db = OrchestrationStore::open_in_memory("same-number").unwrap();
+    let old = sign(&source.0, catalog("model", 100, 1));
+    let new = successor_body("model", 200, 1, 3, NEXT_SOURCE);
+    db.publish_price_response(SOURCE, &old, 100).unwrap();
+    db.publish_price_response(NEXT_SOURCE, &new, 200).unwrap();
+    db.conn
+        .execute_batch(
+            "DROP TRIGGER retain_signed_price_receipts; DELETE FROM signed_price_receipts;",
+        )
+        .unwrap();
+    let reissue = |left: &[u8], right: &[u8]| {
+        let mut data = catalog("model", 300, 2);
+        data["issuer"] = json!("successor");
+        data["keyId"] = json!("second");
+        data["endpoint"] = json!(NEXT_SOURCE);
+        data["rates"][0]["pricingVersion"] = json!("signed:successor:2");
+        data["restoreReceipts"] = json!([
+            {"issuer":"fixture","sequence":1,"envelope":std::str::from_utf8(left).unwrap()},
+            {"issuer":"successor","sequence":1,"envelope":std::str::from_utf8(right).unwrap()}
+        ]);
+        let payload = data.to_string();
+        let sig = successor().sign(&[DOMAIN, payload.as_bytes()].concat());
+        serde_json::to_vec(&json!({"payload":payload,"signatureHex":hex::encode(sig.to_bytes())}))
+            .unwrap()
+    };
+    assert!(
+        db.publish_price_response(NEXT_SOURCE, &reissue(&new, &old), 300)
+            .is_err()
+    );
+    assert!(!db.latest_pricing_snapshot().is_verified());
+    db.publish_price_response(NEXT_SOURCE, &reissue(&old, &new), 300)
+        .unwrap();
+    for (id, issuer, amount) in [(1, "fixture", 168), (2, "successor", 334)] {
+        let snapshot = db
+            .pricing_snapshot_for_observation(&format!("signed:{issuer}:1"), Some(id))
+            .unwrap();
+        assert_eq!(
+            snapshot
+                .reference_rate_at("model", 100 * id)
+                .unwrap()
+                .response_nano(counts(1)),
+            Some(amount)
+        );
+    }
 }

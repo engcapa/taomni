@@ -370,6 +370,9 @@ verification:
     method: manual
     reason: Check wrapping, keyboard focus, IME composition and visible status changes in the owning window.
   native:
+  - check: Use two release-approved issuers with the same sequence number at cutover. Relay both originals with explicit issuer names. Exchange the enclosures and repeat with a changed prior endpoint.
+    method: external
+    reason: The valid pair keeps separate windows and expires the first price at cutover. A swapped or substituted original rejects the entire refresh. The legacy single-receipt format stays scoped to the current issuer.
   - check: Switch to the next issuer and include the prior issuer receipt under the same sequence in the new signed feed.
     method: external
     reason: A sequence in a different issuer namespace cannot restore an old publisher receipt. Inspect the original price gap and the currently authorized publication separately.

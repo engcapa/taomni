@@ -1,8 +1,12 @@
-//! A later signed feed can retransmit one *original* receipt. Only a
+//! A later signed feed can retransmit *original* receipts. Only a
 //! byte-for-byte copy witnessed on this installation may fill a gap.
 //! This path never creates prices, windows, pins or billing records.
 use super::*;
 use sha2::{Digest, Sha256};
+
+#[path = "pricing_receipt_batch.rs"]
+mod batch;
+pub(super) use batch::Batch;
 
 const ORIGINAL: &str = "usage.pricing.original.v1";
 const RESTORED: &str = "usage.pricing.restored.v1";
@@ -33,7 +37,11 @@ struct Original {
 }
 
 impl Original {
-    fn load(store: &OrchestrationStore, version: &str) -> Result<Option<Self>, OrchestrationError> {
+    fn load(
+        store: &OrchestrationStore,
+        version: &str,
+        limit: usize,
+    ) -> Result<Option<Self>, OrchestrationError> {
         store.conn.query_row(
             "SELECT (SELECT w.id FROM usage_pricing_windows w
                        WHERE w.pricing_version=t.pricing_version AND w.fetched_at_ms=t.fetched_at_ms
@@ -41,7 +49,7 @@ impl Original {
                     t.fetched_at_ms,t.stale_after_ms,
                     CASE WHEN length(CAST(t.rates_json AS BLOB)) BETWEEN 1 AND ?2 THEN t.rates_json END
                FROM usage_pricing_table t WHERE t.pricing_version=?1",
-            params![version, MAX_PRICING_BYTES as i64],
+            params![version, limit.min(MAX_PRICING_BYTES) as i64],
             |r| Ok(Self { window:r.get(0)?, fetched:r.get(1)?, expiry:r.get(2)?, rates:r.get(3)? })
         ).optional().map_err(|_| invalid())
     }
@@ -68,7 +76,7 @@ pub(super) fn witness(
     raw: &str,
     now: i64,
 ) -> Result<(), OrchestrationError> {
-    let first = Original::load(store, version)?.ok_or_else(invalid)?;
+    let first = Original::load(store, version, MAX_PRICING_BYTES)?.ok_or_else(invalid)?;
     if first.window <= 0 || first.fetched != now {
         return Err(invalid());
     }
@@ -120,72 +128,134 @@ pub(super) fn restore(
     current: &Manifest,
     now: i64,
 ) -> Result<(), OrchestrationError> {
-    let Some(candidate) = &current.restore_receipt else {
+    if current.restore_receipt.is_none() && current.restore_receipts.is_empty() {
         return Ok(());
+    }
+    let mut refresh = Refresh {
+        store,
+        policy,
+        now,
+        publication: operation(&current.version()),
+        remaining: 2 * MAX_PRICING_BYTES,
     };
-    if !(1..current.sequence).contains(&candidate.sequence) || candidate.envelope.is_empty() {
-        return Err(invalid());
+    if let Some(candidate) = &current.restore_receipt {
+        if !current.restore_receipts.is_empty()
+            || !(1..current.sequence).contains(&candidate.sequence)
+            || candidate.envelope.is_empty()
+        {
+            return Err(invalid());
+        }
+        return refresh
+            .recover(&current.issuer, candidate.sequence, &candidate.envelope)
+            .map(|_| ());
     }
-    let version = format!("{PREFIX}{}:{}", current.issuer, candidate.sequence);
-    let Some(original) = Original::load(store, &version)? else {
-        // This profile never fetched that edition. Do not import it.
-        return Ok(());
-    };
-    let raw = candidate.envelope.as_str();
-    let existing = store
-        .conn
-        .query_row(
-            "SELECT issuer=?2 AND sequence=?3 AND envelope=?4
-           FROM signed_price_receipts WHERE pricing_version=?1",
-            params![version, current.issuer, candidate.sequence, raw],
-            |r| r.get::<_, bool>(0),
-        )
-        .optional()
-        .map_err(|_| invalid())?;
-    if let Some(identical) = existing {
-        return identical.then_some(()).ok_or_else(invalid);
+    current.restore_receipts.apply(&mut refresh, current)
+}
+
+// The caller keeps the writer transaction and route ownership through
+// publication. Bound total local work as well as each received envelope.
+struct Refresh<'a> {
+    store: &'a OrchestrationStore,
+    policy: &'a Policy,
+    now: i64,
+    publication: String,
+    remaining: usize,
+}
+
+enum Observation {
+    Local,
+    Unseen,
+}
+
+impl Refresh<'_> {
+    fn recover(
+        &mut self,
+        issuer: &str,
+        sequence: i64,
+        raw: &str,
+    ) -> Result<Observation, OrchestrationError> {
+        let version = format!("{PREFIX}{issuer}:{sequence}");
+        let store = self.store;
+        let now = self.now;
+        self.remaining = self.remaining.checked_sub(raw.len()).ok_or_else(invalid)?;
+        let Some(original) = Original::load(store, &version, self.remaining)? else {
+            // Ignore wholly unseen editions, but do not mistake a partial
+            // restore of the price table for a new installation.
+            let unseen: bool = store
+                .conn
+                .query_row(
+                    "SELECT NOT EXISTS(SELECT 1 FROM usage_pricing_windows WHERE pricing_version=?1)
+                        AND NOT EXISTS(SELECT 1 FROM signed_price_receipts WHERE pricing_version=?1)
+                        AND NOT EXISTS(SELECT 1 FROM audit_log WHERE operation_id=?2)",
+                    params![version, operation(&version)],
+                    |r| r.get(0),
+                )
+                .map_err(|_| invalid())?;
+            return unseen.then_some(Observation::Unseen).ok_or_else(invalid);
+        };
+        self.remaining = self
+            .remaining
+            .checked_sub(original.rates.len())
+            .ok_or_else(invalid)?;
+        let existing = store
+            .conn
+            .query_row(
+                "SELECT issuer=?2 AND sequence=?3 AND envelope=?4
+                   FROM signed_price_receipts WHERE pricing_version=?1",
+                params![version, issuer, sequence, raw],
+                |r| r.get::<_, bool>(0),
+            )
+            .optional()
+            .map_err(|_| invalid())?;
+        if existing == Some(false) || original.window <= 0 || original.fetched >= now {
+            return Err(invalid());
+        }
+        // A witness proves local observation only. Verify the old signature
+        // under today's revocation policy at the original observation instant.
+        let old = self
+            .policy
+            .verify_original(raw, original.fetched, original.expiry)?;
+        if old.version() != version
+            || serde_json::to_string(&old.rates).map_err(|_| invalid())? != original.rates
+        {
+            return Err(invalid());
+        }
+        if existing.is_some() {
+            return Ok(Observation::Local);
+        }
+        let id = operation(&version);
+        let digest = original.commitment(&version, raw);
+        let recorded: bool = store
+            .conn
+            .query_row(
+                "SELECT count(*)=1 AND count(CASE WHEN actor='core' AND policy=?2
+                    AND decision='verified' AND result=?3 AND created_at=?4 THEN 1 END)=1
+                   FROM audit_log WHERE operation_id=?1",
+                params![id, ORIGINAL, digest, original.fetched],
+                |r| r.get(0),
+            )
+            .map_err(|_| invalid())?;
+        if !recorded {
+            return Err(invalid());
+        }
+        let inserted = store
+            .conn
+            .execute(
+                "INSERT INTO signed_price_receipts(pricing_version,issuer,sequence,envelope)
+                 VALUES(?1,?2,?3,?4)",
+                params![version, old.issuer, old.sequence, raw],
+            )
+            .map_err(|e| store_err("restore witnessed price receipt", e))?;
+        let recorded = store
+            .conn
+            .execute(
+                "INSERT INTO audit_log(operation_id,actor,policy,decision,result,created_at)
+                 VALUES(?1,'core',?2,'restored',?3,?4)",
+                params![id, RESTORED, self.publication, now],
+            )
+            .map_err(|e| store_err("record signed price recovery", e))?;
+        (inserted == 1 && recorded == 1)
+            .then_some(Observation::Local)
+            .ok_or_else(invalid)
     }
-    let id = operation(&version);
-    let digest = original.commitment(&version, raw);
-    let recorded: bool = store
-        .conn
-        .query_row(
-            "SELECT count(*)=1 AND count(CASE WHEN actor='core' AND policy=?2
-             AND decision='verified' AND result=?3 AND created_at=?4 THEN 1 END)=1
-           FROM audit_log WHERE operation_id=?1",
-            params![id, ORIGINAL, digest, original.fetched],
-            |r| r.get(0),
-        )
-        .map_err(|_| invalid())?;
-    if !recorded || original.window <= 0 || original.fetched >= now {
-        return Err(invalid());
-    }
-    // A witness proves local observation only. Verify the old signature
-    // under today's revocation policy at the original observation instant.
-    let old = policy.verify(raw, &current.endpoint, original.fetched)?;
-    if old.version() != version
-        || old.valid_until_ms != original.expiry
-        || serde_json::to_string(&old.rates).map_err(|_| invalid())? != original.rates
-    {
-        return Err(invalid());
-    }
-    let inserted = store
-        .conn
-        .execute(
-            "INSERT INTO signed_price_receipts(pricing_version,issuer,sequence,envelope)
-         VALUES(?1,?2,?3,?4)",
-            params![version, old.issuer, old.sequence, raw],
-        )
-        .map_err(|e| store_err("restore witnessed price receipt", e))?;
-    let recorded = store
-        .conn
-        .execute(
-            "INSERT INTO audit_log(operation_id,actor,policy,decision,result,created_at)
-         VALUES(?1,'core',?2,'restored',?3,?4)",
-            params![id, RESTORED, operation(&current.version()), now],
-        )
-        .map_err(|e| store_err("record signed price recovery", e))?;
-    (inserted == 1 && recorded == 1)
-        .then_some(())
-        .ok_or_else(invalid)
 }

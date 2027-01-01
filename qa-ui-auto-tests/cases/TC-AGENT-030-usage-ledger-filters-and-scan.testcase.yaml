@@ -406,6 +406,9 @@ verification:
     method: manual
     reason: Review retained screenshot in current window and theme; both themes and UI font-size 10/18 endpoints remain separate visual checks.
   native:
+  - check: Refresh a signed batch with 1, 32 and 33 historical receipts on a restored disposable profile. Change the last envelope, invalidate the route and interrupt the final write in separate trials.
+    method: external
+    reason: Use the release-pinned issuer and inspect the receipt count, recovery audit and current price after restart. One failed entry or write must leave all three unchanged. A repeated valid refresh cannot restore a second copy. Check the original single-receipt format separately.
   - check: Refresh a real signed feed on a disposable restored profile missing one receipt. Repeat with revoked trust, a changed proxy, a Vault transition and a substituted envelope.
     method: external
     reason: Use the original local witness and the same issuer. Commit the archived receipt and current edition together or preserve the current pointer and the gap. Verify no historical price, request or budget change.

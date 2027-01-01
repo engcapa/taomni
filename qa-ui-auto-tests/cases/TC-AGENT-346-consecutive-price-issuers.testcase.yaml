@@ -372,6 +372,9 @@ verification:
     method: manual
     reason: Check wrapping, keyboard focus, IME composition and visible status changes in the owning window.
   native:
+  - check: Restore a signed batch traversing all three configured transfers. Test a price observed before the transfer was scheduled. Then revoke a middle issuer and omit it from the batch.
+    method: external
+    reason: Verify original signatures against the original release endpoints, ordered issuer identities and first-observation timestamps. Compare used and unused windows on restart. A revoked intermediate cannot be skipped. Collect separate evidence of reviewed deployment and real billing.
   - check: Verify consecutive transitions on an isolated release build
     method: external
     reason: Use three or four independent issuers with an approved release schedule. Compare turns with requests

@@ -401,6 +401,9 @@ verification:
     method: manual
     reason: Verify keyboard activation, IME, return of focus and legibility of every amount under light and dark themes.
   native:
+  - check: Reopen a restored profile missing both signed prices used by a real Codex turn. Request a single signed batch for both and compare the original two request subtotals.
+    method: external
+    reason: Confirm that both original observations and their dispatch bindings survive. Repeat with changed bytes on the second entry. No partial reference, current-price substitution or new charge may appear.
   - check: Have the pinned feed retransmit an exact older receipt from two original priced requests. Reopen the isolated profile after successful refresh and after a failed write.
     method: external
     reason: The original verified rate must remain attached to each original window. Neither the latest rate nor an unsigned response can stand in for the missing receipt.
