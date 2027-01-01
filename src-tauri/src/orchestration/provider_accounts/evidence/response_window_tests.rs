@@ -465,3 +465,6 @@ fn r1639_reopening_cannot_skip_a_revoked_changed_or_missing_middle_authority() {
         Some(rusqlite::ErrorCode::ConstraintViolation)
     );
 }
+
+#[path = "response_long_window_tests.rs"]
+mod extended;

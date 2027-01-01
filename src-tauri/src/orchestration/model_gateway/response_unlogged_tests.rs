@@ -185,6 +185,10 @@ fn r1536_each_fully_measured_request_has_its_own_actual_tier_and_window() {
 }
 
 async fn unused_edition(f: &Fixture, source: &TestCatalog) {
+    unused_refreshes(f, source, 0).await
+}
+
+async fn unused_refreshes(f: &Fixture, source: &TestCatalog, repeats: i64) {
     let observed = now_ms();
     tokio::time::timeout(std::time::Duration::from_secs(2), async {
         while now_ms() <= observed {
@@ -200,7 +204,7 @@ async fn unused_edition(f: &Fixture, source: &TestCatalog) {
         })
         .unwrap();
     tokio::time::timeout(std::time::Duration::from_secs(2), async {
-        while now_ms() <= observed + 1 {
+        while now_ms() <= observed + 1 + repeats {
             tokio::time::sleep(std::time::Duration::from_millis(1)).await;
         }
     })
@@ -208,6 +212,9 @@ async fn unused_edition(f: &Fixture, source: &TestCatalog) {
     .unwrap();
     f.owner
         .commit(|s| {
+            for offset in 1..=repeats {
+                source.refresh(s, "signed:fixture:2", observed + 1 + offset);
+            }
             source.publish_changed(s, &f.state.manifest.model, now_ms(), 3, 3);
             Ok(())
         })
@@ -334,5 +341,48 @@ fn r1599_cross_issuer_budget_waits_for_unique_logs_and_respects_each_report() {
         source.revoke();
         refresh(&f);
         positions(&f, "settled", Some("99"));
+    })
+}
+
+#[test]
+fn r1739_repeated_refreshes_keep_a_logless_turn_on_hold_even_after_shutdown() {
+    runtime().block_on(async {
+        let source = TestCatalog::new();
+        let f = held(&source).await;
+        let before = positions(&f, "reserved", None);
+        unused_refreshes(&f, &source, 30).await;
+        assert_eq!(
+            estimate(&f),
+            json!({"referenceNanoUsd":"1645","referenceWindows":[
+                {"requests":1,"referenceNanoUsd":"1311"},
+                {"requests":1,"referenceNanoUsd":"334","afterUnusedRefresh":true}
+            ]})
+        );
+        assert_eq!(positions(&f, "reserved", None), before);
+        stop(&f);
+        refresh(&f);
+        assert_eq!(positions(&f, "unknown", None), before);
+        assert_eq!(estimate(&f)["referenceNanoUsd"], "1645");
+    })
+}
+
+#[test]
+fn r1739_late_reconciliation_of_a_long_journal_requires_all_actual_log_rows_and_exit() {
+    runtime().block_on(async {
+        let source = TestCatalog::new();
+        let f = held(&source).await;
+        ingest(&f, FIRST, None);
+        unused_refreshes(&f, &source, 30).await;
+        assert!(estimate(&f).is_null());
+        assert!(amount(&f).is_null());
+        positions(&f, "reserved", None);
+        ingest(&f, NEXT, None);
+        assert_eq!(amount(&f), "1645");
+        refresh(&f);
+        positions(&f, "reserved", None);
+        stop(&f);
+        positions(&f, "settled", Some("1645"));
+        refresh(&f);
+        positions(&f, "settled", Some("1645"));
     })
 }

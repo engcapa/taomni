@@ -8,8 +8,41 @@ use std::collections::BTreeMap;
 mod unlogged;
 
 const LIMIT: usize = 16;
-// Bound verification work independently of the number of measured responses.
-const MAX_WINDOWS: i64 = 32;
+// Preserve the original admission rule through 32 windows. A longer
+// journal can contain repeated fetches of the same editions, but must
+// keep both the number of distinct price lists and the total work small.
+const MAX_EDITIONS: i64 = 32;
+const MAX_WINDOWS: i64 = 64;
+const EXTENDED_BYTES: i64 = 4 * 1024 * 1024;
+
+fn bounded_refreshes(store: &OrchestrationStore, first: i64, last: i64) -> bool {
+    // Include both serialized prices and signed bodies once per window,
+    // even for repetitions. Check actual bytes before decoding any body.
+    // This is only a cost bound. Every row still undergoes the same
+    // individual checks as the short path, including unused refreshes.
+    let totals = store.conn.query_row(
+        "SELECT count(*),count(DISTINCT w.pricing_version),
+                sum(length(CAST(t.rates_json AS BLOB)) + length(CAST(r.envelope AS BLOB)))
+           FROM usage_pricing_windows w
+           JOIN usage_pricing_table t ON t.pricing_version=w.pricing_version
+           JOIN signed_price_receipts r ON r.pricing_version=w.pricing_version
+          WHERE w.id BETWEEN ?1 AND ?2
+            AND length(CAST(w.pricing_version AS BLOB)) BETWEEN 1 AND 128",
+        [first, last],
+        |row| {
+            Ok((
+                row.get::<_, i64>(0)?,
+                row.get::<_, i64>(1)?,
+                row.get::<_, i64>(2)?,
+            ))
+        },
+    );
+    totals.is_ok_and(|(count, editions, bytes)| {
+        count == last - first + 1
+            && (1..=MAX_EDITIONS).contains(&editions)
+            && (1..=EXTENDED_BYTES).contains(&bytes)
+    })
+}
 
 struct Request {
     key: String,
@@ -60,6 +93,9 @@ impl Windows {
             .flatten()
             .all(|request| request.pinned_at_dispatch);
         if distance + 1 != self.0.len() as i64 && !all_pinned {
+            return None;
+        }
+        if distance >= MAX_EDITIONS && (!all_pinned || !bounded_refreshes(store, first, last)) {
             return None;
         }
         let mut quote = Quote::default();

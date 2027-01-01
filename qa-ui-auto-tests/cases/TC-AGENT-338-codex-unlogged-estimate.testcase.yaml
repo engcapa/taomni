@@ -409,4 +409,10 @@ verification:
       subscription, close Settings or remove only the account evidence permission while a read is pending. Both the
       old first-page action and cursor must be unusable. Verify no estimate, private identifier or stale error reappears,
       and no hold is released. Verify a fresh read starts on the first page.
+  - check: Verify that a longer unlogged turn remains fully held.
+    method: external
+    reason: Use approved original dispatch windows across 33 and 64 fetches of small signed prices, including
+      repetitions. Only the two used endpoints may contribute to the estimate. Verify that exit without a log
+      keeps the entire hold, an incomplete independent log hides the estimate, and only complete matching rows
+      plus the original exit allow one reconciliation. Reopen and check the same balance.
 ui_standard: *id002

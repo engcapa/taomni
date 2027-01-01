@@ -468,3 +468,9 @@ orchestration::worker_sessions::workspace::source::header::set::discovery::tests
 orchestration::worker_sessions::workspace::source::header::set::discovery::tests::r1732_discovery_rejects_colliding_identifiers_before_proposing_the_next_dependency
 orchestration::worker_sessions::workspace::tests::header_flows::tree::rename::discovery_preview::r1732_preview_requires_a_separate_consent_for_each_header_and_the_final_read_only_set
 orchestration::worker_sessions::workspace::tests::header_flows::tree::rename::discovery_preview::r1733_interrupted_or_altered_input_never_produces_a_rename_review
+orchestration::model_gateway::tests::delivery_tests::writes::log_checks::reference::budget::unlogged::r1739_late_reconciliation_of_a_long_journal_requires_all_actual_log_rows_and_exit
+orchestration::model_gateway::tests::delivery_tests::writes::log_checks::reference::budget::unlogged::r1739_repeated_refreshes_keep_a_logless_turn_on_hold_even_after_shutdown
+orchestration::provider_accounts::evidence::response_log::windows::tests::extended::r1736_long_refresh_journals_require_all_original_pins_without_charging_unused_editions
+orchestration::provider_accounts::evidence::response_log::windows::tests::extended::r1737_a_long_refresh_cannot_hide_an_invalid_middle_window_behind_a_valid_size_check
+orchestration::provider_accounts::evidence::response_log::windows::tests::extended::r1737_full_edition_count_stays_bounded_for_small_signed_originals
+orchestration::provider_accounts::evidence::response_log::windows::tests::extended::r1738_long_journals_charge_bytes_per_refresh_but_do_not_restrict_the_original_32

@@ -363,4 +363,10 @@ verification:
     method: external
     reason: A browser fixture cannot establish price authority or verify a debit. Reconcile the original receipts and
       budget on an isolated Linux profile.
+  - check: Check short and extended journal boundaries using the original issuer.
+    method: external
+    reason: Compare 32, 33, 64 and 65 fetches. Over 32 fetches require every original dispatch pin, at most
+      32 distinct editions and at most 4194304 bytes of signed envelopes plus stored rates counted per fetch.
+      Check both sides of each bound, including repeated large originals. Confirm no retrospective pin or debit
+      after an omitted or invalid middle receipt. Keep the existing short-journal behavior.
 ui_standard: *id001

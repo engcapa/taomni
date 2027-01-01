@@ -50,6 +50,19 @@ impl TestCatalog {
         s.latest_pricing_snapshot().window_id.unwrap()
     }
 
+    // Whitespace outside the signed payload counts toward the byte
+    // budget each time the original envelope is rechecked.
+    pub(in crate::orchestration) fn publish_padded(
+        &self,
+        s: &mut OrchestrationStore,
+        at: i64,
+    ) -> i64 {
+        let mut original = sign(&self.0, catalog("model", at, 2));
+        original.resize(144 * 1024, b' ');
+        s.publish_price_response(SOURCE, &original, at).unwrap();
+        s.latest_pricing_snapshot().window_id.unwrap()
+    }
+
     pub(in crate::orchestration) fn publish_changed(
         &self,
         s: &mut OrchestrationStore,

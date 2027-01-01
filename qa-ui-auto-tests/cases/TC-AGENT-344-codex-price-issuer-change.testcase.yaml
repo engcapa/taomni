@@ -381,4 +381,9 @@ verification:
     reason: With separate authorization, verify a held turn, late records, a partially reported charge and a corrected
       final statement. Confirm the outstanding hold before exit and one reconciliation after exit. Verify the real owner
       window, Vault withdrawal and subscription replacement on the same source.
+  - check: Verify the handover when the uncharged middle contains repeated fetches.
+    method: external
+    reason: Cross the scheduled transfer on a turn spanning 33 to 64 price windows. Recheck both boundary
+      sequences, each original receipt and the release policy. An absent pin or stale price in the middle must
+      withhold the reference. Confirm the provider amount and the local hold independently.
 ui_standard: *id001
