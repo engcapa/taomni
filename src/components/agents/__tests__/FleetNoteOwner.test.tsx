@@ -278,6 +278,42 @@ it("requires a live owner capability and discards late responses after subscript
   expect(loadNotes()).toEqual([]);
 });
 
+it.each(["create", "archive"])("R2206 clears the approved %s and its draft on a transient loss of authority", async (kind) => {
+  open();
+  if (kind === "archive") {
+    await create();
+    await select();
+    await see("preview");
+  } else await review();
+  click("consent");
+  const confirm = id("confirm");
+  expect(confirm).toBeEnabled();
+  invoke.mockClear();
+  await act(async () => {
+    fleet.setState({ capabilities: ["notes.ownerVersion"] });
+    fleet.setState({ capabilities: ["notes.ownerWrite"] });
+    fireEvent.click(confirm);
+  });
+  expect(operations()).toEqual(["dismiss"]);
+  expect(query("modal")).toBeNull();
+  expect(document.body).not.toHaveTextContent(title);
+  if (kind === "archive") expect(loadNotes()[0]).toMatchObject({ title, body, archived_at: null });
+  else expect(loadNotes()).toEqual([]);
+  click("open");
+  expect(id("title")).toHaveValue("");
+  expect(id("body")).toHaveValue("");
+  expect(query("confirm")).toBeNull();
+});
+
+it("R2206 keeps the current draft while unrelated version capabilities change", () => {
+  open();
+  enter();
+  act(() => fleet.setState({ capabilities: ["notes.ownerWrite", "notes.ownerVersion"] }));
+  expect(id("title")).toHaveValue(title);
+  expect(id("body")).toHaveValue(body);
+  expect(operations()).toEqual([]);
+});
+
 it("requires verified scope, time, identity and projection before confirmation or release", async () => {
   const draft = { title, body };
   const view = await reviewNewNote(target, draft);

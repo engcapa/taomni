@@ -3,7 +3,7 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { getLocale, setLocale } from "../../../lib/i18n";
 import { applyOwnerNote, reviewNewNote } from "../../../lib/orchestration/noteOwner";
 import {
-  applyVersion, dismissVersion, noteVersions, openVersion, previewRetained, previewVersion, type VersionView,
+  applyVersion, dismissVersion, noteVersions, openVersion, previewRetained, previewVersion, type VersionPage, type VersionView,
 } from "../../../lib/orchestration/noteVersion";
 import { useOrchestrationStore as fleet } from "../../../stores/orchestrationStore";
 import { useVaultStore as vault } from "../../../stores/vaultStore";
@@ -78,6 +78,182 @@ async function edit() {
   click("edit");
   await waitFor(() => expect(version("body")).toHaveFocus());
 }
+
+function alterPage(change: (page: VersionPage) => void) {
+  invoke.mockImplementationOnce(async (cmd, args) => {
+    const page = await respond(cmd, args) as VersionPage;
+    change(page);
+    return page;
+  });
+}
+
+async function selectHead() {
+  render(<FleetNoteVersions />);
+  fireEvent.click(screen.getByTestId("fleet-note-timeline-open"));
+  await act(async () => { click("history"); });
+  const list = version("choice") as HTMLSelectElement;
+  fireEvent.change(list, { target: { value: list.options[1].value } });
+  click("read");
+}
+
+it.each(["undo", "redo"] as const)("R2206 rejects a visible %s copy linked to a different note before showing text", async (side) => {
+  if (side === "redo") await applyVersion(target, await openVersion(target, await current(), "undo"), true);
+  invoke.mockClear();
+  alterPage((page) => {
+    const prior = page.items.find((r) => r.kind === "update" && r.state === "unverified"
+      && r.versionId.endsWith(side === "undo" ? "01" : "02"))!;
+    prior.createdBy = crypto.randomUUID();
+  });
+  await selectHead();
+  const action = () => side === "undo" ? version("undo") : screen.getByTestId("fleet-note-timeline-redo");
+  await act(async () => { fireEvent.click(action()); });
+  expect(screen.queryByTestId("fleet-note-version-original")).toBeNull();
+  expect(screen.queryByTestId("fleet-note-version-proposed")).toBeNull();
+  expect(version("error")).toHaveTextContent("Review unavailable");
+  expect(operations("dismiss")).toHaveLength(1);
+  expect(operations("commit")).toHaveLength(0);
+  expect(loadNotes()[0].body).toBe(side === "undo" ? second : first);
+  await act(async () => { click("history"); });
+  expect(version("choice")).toHaveValue("");
+  expect(action()).toBeDisabled();
+});
+
+it.each(["time", "archive"])("R2206 rejects a retained %s contradiction even with valid copy counts and bytes", async (fault) => {
+  alterPage((page) => {
+    const earlier = page.items.find((r) => r.kind === "update" && r.state === "unverified")!;
+    if (fault === "archive") earlier.kind = "archive";
+    else {
+      earlier.authorizedAtMs--;
+      page.items.sort((a, b) => b.authorizedAtMs - a.authorizedAtMs);
+    }
+  });
+  await selectHead();
+  await act(async () => { click("edit"); });
+  expect(screen.queryByTestId("fleet-note-version-body")).toBeNull();
+  expect(screen.queryByTestId("fleet-note-retained-info")).toBeNull();
+  expect(operations("dismiss")).toHaveLength(1);
+  expect(operations("previewRetained")).toHaveLength(0);
+  expect(document.body).not.toHaveTextContent(second);
+});
+
+it.each(["two heads", "wrong creator"])("R2206 refuses a contradictory history page with %s", async (fault) => {
+  alterPage((page) => {
+    const root = page.items.find((r) => r.kind === "create")!;
+    if (fault === "two heads") root.state = "reviewable";
+    else {
+      root.createdBy = crypto.randomUUID();
+      root.kind = "update";
+    }
+  });
+  await expect(noteVersions(target)).rejects.toThrow();
+  expect(operations("read")).toHaveLength(0);
+});
+
+it("R2206 binds the listed row to its original subscription and refuses a detached clone before read", async () => {
+  const head = await current();
+  await expect(openVersion({ ...target, subscriptionId: "other" }, head, "update")).rejects.toThrow();
+  await expect(openVersion(target, { ...head }, "update")).rejects.toThrow();
+  expect(operations("read")).toHaveLength(0);
+});
+
+it("R2206 refuses a new operation ID already listed for another decision", async () => {
+  alterPage((page) => {
+    const prior = page.items.at(-1)!;
+    const versionId = "76b36eb0-7081-4e5b-9384-000000000003";
+    page.items.push({ ...prior, kind: "create", createdBy: versionId, versionId, state: "retired" });
+  });
+  await selectHead();
+  await act(async () => { click("edit"); });
+  expect(screen.queryByTestId("fleet-note-version-original")).toBeNull();
+  expect(operations("dismiss")).toHaveLength(1);
+  expect(operations("commit")).toHaveLength(0);
+});
+
+it("R2206 allows genuine copies on unrequested pages without reading another title or auto-paging", async () => {
+  alterPage((page) => {
+    const head = page.items.find((r) => r.state === "reviewable")!;
+    const unrelated = Array.from({ length: 9 }, () => {
+      const versionId = crypto.randomUUID();
+      return { ...head, versionId, createdBy: versionId, kind: "create" as const, state: "retired" as const, undoDepth: 0 };
+    });
+    page.items = [head, ...unrelated];
+    page.more = true;
+  });
+  await selectHead();
+  await act(async () => { click("edit"); });
+  expect(version("body")).toHaveValue(second);
+  await act(async () => { fireEvent.click(retained("undo-1")); });
+  expect(version("proposed")).toHaveTextContent(original);
+  expect(operations("history")).toHaveLength(1);
+  expect(operations("read")).toHaveLength(1);
+  expect(operations("commit")).toHaveLength(0);
+});
+
+it.each(["capability", "vault", "subscription", "generation", "disconnect", "hidden"])(
+  "R2206 retires the old approval even if %s is restored in the same event", async (fault) => {
+    await selectHead();
+    await act(async () => { click("edit"); });
+    await act(async () => { fireEvent.click(retained("undo-1")); });
+    for (const box of [version("public"), version("backup"), screen.getByTestId("fleet-note-timeline-consent")]) {
+      fireEvent.click(box);
+    }
+    const confirm = version("apply");
+    expect(confirm).toBeEnabled();
+    const visibility = vi.spyOn(document, "hidden", "get");
+    try {
+      await act(async () => {
+        if (fault === "capability") fleet.setState({ capabilities: grants.slice(0, -1) });
+        if (fault === "vault") vault.setState({ transitionPending: true });
+        if (fault === "subscription") fleet.setState({ subscriptionId: "elsewhere" });
+        if (fault === "generation") fleet.setState({ generation: "new" });
+        if (fault === "disconnect") fleet.setState({ connected: false });
+        if (fault === "hidden") {
+          visibility.mockReturnValue(true);
+          document.dispatchEvent(new Event("visibilitychange"));
+          visibility.mockReturnValue(false);
+          document.dispatchEvent(new Event("visibilitychange"));
+        }
+        fleet.setState({ ...owner, connected: true, capabilities: grants });
+        vault.setState({ transitionPending: false });
+        fireEvent.click(confirm);
+      });
+    } finally { visibility.mockRestore(); }
+    expect(operations("commit")).toHaveLength(0);
+    expect(operations("dismiss")).toHaveLength(1);
+    expect(screen.queryByTestId("fleet-note-version-modal")).toBeNull();
+    expect(loadNotes()[0].body).toBe(second);
+    fireEvent.click(screen.getByTestId("fleet-note-timeline-open"));
+    expect(screen.queryByTestId("fleet-note-version-original")).toBeNull();
+    expect(screen.queryByTestId("fleet-note-version-proposed")).toBeNull();
+    await act(async () => { click("history"); });
+    expect(version("choice")).toHaveValue("");
+    expect(version("edit")).toBeDisabled();
+  },
+);
+
+it("R2206 withdraws a late read without repopulating a reopened timeline", async () => {
+  await selectHead();
+  let release!: () => void;
+  const hold = new Promise<void>((resolve) => { release = resolve; });
+  invoke.mockImplementationOnce(async (cmd, args) => {
+    const result = await respond(cmd, args);
+    await hold;
+    return result;
+  });
+  click("edit");
+  act(() => {
+    fleet.setState({ subscriptionId: "elsewhere" });
+    fleet.setState(owner);
+  });
+  expect(screen.queryByTestId("fleet-note-version-modal")).toBeNull();
+  fireEvent.click(screen.getByTestId("fleet-note-timeline-open"));
+  await act(async () => { release(); });
+  expect(operations("dismiss")).toHaveLength(1);
+  expect(version("history")).toBeEnabled();
+  expect(document.body).not.toHaveTextContent(second);
+  expect(screen.queryByTestId("fleet-note-version-choice")).toBeNull();
+  expect(operations("commit")).toHaveLength(0);
+});
 
 function approve() {
   for (const box of [version("public"), version("backup"), screen.getByTestId("fleet-note-timeline-consent")]) {

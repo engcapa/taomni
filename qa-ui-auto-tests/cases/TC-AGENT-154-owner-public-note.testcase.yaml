@@ -2,7 +2,7 @@ id: TC-AGENT-154
 title: Create and archive an independent public note with personal approval
 description: Open the original owner mode, validate plain text, cancel a draft, check a newly created note, reject the duplicate
   and undo via archive after two independent decisions. Check Archived from the ordinary Notes Workspace, then exercise the protected
-  history page.
+  history page. Close a checked draft and reopen the owner dialog to verify that the text and approval have expired.
 modes:
 - browser
 covers:
@@ -273,6 +273,39 @@ steps:
 - assert_disabled: '[data-testid="fleet-note-owner-read"]'
 - click: '[data-testid="fleet-note-owner-cancel"]'
 - assert_focus_on: '[data-testid="fleet-note-owner-open"]'
+- assert_no_runtime_errors: null
+- click: '[data-testid="fleet-note-owner-open"]'
+- assert_text:
+    selector: '[data-testid="fleet-note-owner-scope"]'
+    contains: Hiding this window or losing access closes the review and discards this draft
+- fill:
+    selector: '[data-testid="fleet-note-owner-title"]'
+    value: QA temporary summary
+- fill:
+    selector: '[data-testid="fleet-note-owner-body"]'
+    value: Unsent public text
+- click: '[data-testid="fleet-note-owner-review"]'
+- assert_text:
+    selector: '[data-testid="fleet-note-owner-preview"]'
+    contains: Unsent public text
+- press:
+    selector: '[data-testid="fleet-note-owner-consent"]'
+    key: Space
+- assert_enabled: '[data-testid="fleet-note-owner-confirm"]'
+- press:
+    selector: '[data-testid="fleet-note-owner-cancel"]'
+    key: Escape
+- assert_not_visible: '[data-testid="fleet-note-owner-modal"]'
+- click: '[data-testid="fleet-note-owner-open"]'
+- assert_focus_on: '[data-testid="fleet-note-owner-title"]'
+- assert_not_visible: '[data-testid="fleet-note-owner-preview"]'
+- assert_not_visible: '[data-testid="fleet-note-owner-consent"]'
+- click: '[data-testid="fleet-note-owner-review"]'
+- assert_text:
+    selector: '[data-testid="fleet-note-owner-error"]'
+    contains: unique single-line title
+- assert_focus_on: '[data-testid="fleet-note-owner-title"]'
+- click: '[data-testid="fleet-note-owner-cancel"]'
 - assert_no_runtime_errors: null
 verification:
   review: reviewed
@@ -746,6 +779,55 @@ verification:
     - 152
     - 154
     - 155
+  - id: R7
+    requirement: Explain the temporary draft lifetime and require a fresh title, body and approval after closing the review.
+    ui_standard:
+    - UI-BTN-01
+    - UI-BTN-04
+    - UI-DLG-04
+    - UI-DLG-06
+    - UI-DLG-07
+    - UI-KEY-01
+    - UI-I18N-01
+    - UI-FOC-02
+    - UI-A11Y-01
+    - UI-A11Y-02
+    - UI-CHK-01
+    - UI-CHK-03
+    - UI-INP-01
+    - UI-INP-02
+    actions:
+    - 156
+    - 158
+    - 159
+    - 160
+    - 162
+    - 164
+    - 166
+    - 170
+    - 173
+    checkpoints:
+    - step: 157
+      expectation: The owner sees when this temporary draft will be discarded.
+    - step: 161
+      expectation: The new public text is present only in this review.
+    - step: 163
+      expectation: The old review is ready for an explicit decision.
+    - step: 165
+      expectation: Escape closes the review without submitting.
+    - step: 167
+      expectation: A new draft starts at its title.
+    - step: 168
+      expectation: The old body is absent.
+    - step: 169
+      expectation: The old consent is absent.
+    - step: 171
+      expectation: The reopened draft cannot be reviewed without new input.
+    - step: 172
+      expectation: The missing title receives focus.
+    - step: 174
+      expectation: The two review lifetimes finish without runtime errors.
+    results: [157, 161, 163, 165, 167, 168, 169, 171, 172, 174]
   visual:
   - check: Review owner consent and focus across the main window and Notes in both languages
     method: manual
@@ -765,7 +847,9 @@ verification:
       Vault, revoke subscription, interrupt before and after each database commit, reload, and restore a backup. Check redacted
       audits and one-time permissions. Confirm no Worker response or outbound write. With the draft title focused press Enter,
       or Control+Enter in the body, without any global accelerator. Only preview opens. Composition must not submit. Check Windows
-      and macOS do not advertise the owner mode.
+      and macOS do not advertise the owner mode. Hide and restore the window with a checked draft, then revoke and restore
+      the original subscription before a repaint during archive review. Both old approvals must stay unusable. Verify that
+      reopening starts empty and the ordinary Notes draft and public note remain untouched.
 ui_standard:
 - UI-A11Y-01
 - UI-A11Y-02

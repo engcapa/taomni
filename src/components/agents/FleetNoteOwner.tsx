@@ -14,9 +14,11 @@ import { useVaultStore as vault } from "../../stores/vaultStore";
 import { Button } from "../ui/Button";
 import { IconButton } from "../ui/IconButton";
 import { Modal } from "../ui/Modal";
+import { useNoteReview, type NoteReviewSession } from "./useNoteReview";
 
 interface Target extends NoteOwner {
   epoch: number;
+  opener: HTMLElement;
 }
 
 function current(target: Target) {
@@ -34,17 +36,14 @@ export function FleetNoteOwner() {
   const generation = fleet((s) => s.generation);
   const subscriptionId = fleet((s) => s.subscriptionId);
   const allowed = fleet((s) => s.windowLabel === "main" && s.connected && !s.loading && s.capabilities.includes("notes.ownerWrite"));
-  const [open, setOpen] = useState<{ target: Target; opener: HTMLElement }>();
-  useLayoutEffect(() => {
-    if (open && !current(open.target)) setOpen(undefined);
-  }, [open, generation, subscriptionId, allowed, unlocked, epoch]);
+  const { session, open } = useNoteReview(current);
   if (!allowed || !generation || !subscriptionId || !unlocked) return null;
   return <>
     <IconButton label={t("orchestration.noteOwnerOpen")} data-testid="fleet-note-owner-open"
-      className="taomni-btn px-1.5 py-1" onClick={(e) => setOpen({ opener: e.currentTarget, target: { epoch, generation, subscriptionId } })}>
+      className="taomni-btn px-1.5 py-1" onClick={(e) => open({ opener: e.currentTarget, epoch, generation, subscriptionId })}>
       <NotebookPen className="size-3.5" />
     </IconButton>
-    {open && current(open.target) && <Editor {...open} close={() => setOpen(undefined)} />}
+    {session && <Editor key={session.id} {...session} />}
   </>;
 }
 
@@ -70,7 +69,7 @@ const stateKeys = {
   changed: "orchestration.noteOwnerChanged", unverified: "orchestration.noteOwnerUnverified",
 } as const;
 
-function Editor({ target, opener, close }: { target: Target; opener: HTMLElement; close: () => void }) {
+function Editor({ target, current: active, close }: NoteReviewSession<Target>) {
   const t = useT();
   const { locale } = useLocale();
   const uid = useId();
@@ -90,7 +89,7 @@ function Editor({ target, opener, close }: { target: Target; opener: HTMLElement
   const title = useRef<HTMLInputElement>(null);
   const body = useRef<HTMLTextAreaElement>(null);
   const picker = useRef<HTMLSelectElement>(null);
-  const live = () => alive.current && current(target);
+  const live = () => alive.current && active();
   const entry = page?.items.find((item) => item.operationId === selected && item.state === "created");
   const creating = !view && !page && !receipt && !uncertain;
   const date = (n: number) => new Date(n).toLocaleString(locale);
@@ -224,7 +223,7 @@ function Editor({ target, opener, close }: { target: Target; opener: HTMLElement
     void act("review");
   };
 
-  return <Modal title={t("orchestration.noteOwnerOpen")} testId="fleet-note-owner-modal" returnFocus={opener}
+  return <Modal title={t("orchestration.noteOwnerOpen")} testId="fleet-note-owner-modal" returnFocus={target.opener}
     initialFocus='[data-testid="fleet-note-owner-title"]' onCancel={leave} closeLabel={t("orchestration.noteOwnerClose")}
     footer={<div className="flex flex-wrap gap-2">
       <Button ref={cancel} data-testid="fleet-note-owner-cancel" disabled={progress === "apply"} onClick={leave}>

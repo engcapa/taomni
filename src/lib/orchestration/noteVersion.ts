@@ -103,19 +103,56 @@ function validRow(target: VersionOwner, row: VersionRow) {
     && !(row.kind === "archive" && row.state === "reviewable");
 }
 
+// Bind each selectable row to the immutable, metadata-only page that
+// supplied it. No global catalogue of note IDs or bodies is retained.
+const visibleHistory = new WeakMap<VersionRow, VersionPage>();
+
 export async function noteVersions(target: VersionOwner, after?: string) {
   if (after !== undefined && !uuid(after)) throw new Error();
   const result = await send<VersionPage>(target, after ? { type: "history", after } : { type: "history" }, 3);
   if (result.status !== "versions" || !Array.isArray(result.items) || result.items.length > 10
     || typeof result.more !== "boolean" || (result.more && result.items.length !== 10)) throw new Error();
-  const seen = new Set<string>();
+  const seen = new Map<string, VersionRow>();
+  const heads = new Set<string>();
   let last = Date.now();
   for (const row of result.items) {
     if (!validRow(target, row) || seen.has(row.versionId) || row.versionId === after || row.authorizedAtMs > last) throw new Error();
-    seen.add(row.versionId);
+    if (row.state === "reviewable") {
+      if (heads.has(row.createdBy)) throw new Error();
+      heads.add(row.createdBy);
+    }
+    seen.set(row.versionId, row);
     last = row.authorizedAtMs;
   }
-  return result;
+  for (const row of result.items) {
+    const root = seen.get(row.createdBy);
+    if (root && (root.kind !== "create"
+      || (row.state === "reviewable" && root.authorizedAtMs > row.authorizedAtMs))) throw new Error();
+  }
+  for (const row of result.items) {
+    Object.freeze(row);
+    if (row.state === "reviewable") visibleHistory.set(row, result);
+  }
+  Object.freeze(result.items);
+  return Object.freeze(result);
+}
+
+// Older revision decisions can legitimately be unverified or retired.
+// Check their immutable identity when visible. Other pages remain with Core.
+function matchesHistory(page: VersionPage, view: VersionView) {
+  const rows = page.items;
+  if (rows.some((row) => row.versionId === view.operationId || row.createdBy === view.operationId)) return false;
+  const root = rows.find((row) => row.versionId === view.createdBy);
+  const copies = view.retention;
+  if (!copies) return true;
+  for (const entry of [...copies.entries, ...(copies.redo?.entries ?? [])]) {
+    if (root && entry.authorizedAtMs < root.authorizedAtMs) return false;
+    if (entry.versionId !== view.createdBy && rows.some((row) => row.createdBy === entry.versionId)) return false;
+    const prior = rows.find((row) => row.versionId === entry.versionId);
+    if (prior && (prior.kind === "archive" || prior.createdBy !== view.createdBy
+      || prior.authorizedAtMs !== entry.authorizedAtMs)) return false;
+  }
+  return true;
 }
 
 function valid(target: VersionOwner, view: VersionView) {
@@ -163,7 +200,9 @@ function issued(target: VersionOwner, view: VersionView) {
 }
 
 export async function openVersion(target: VersionOwner, row: VersionRow, mode: VersionMode) {
-  if (!validRow(target, row) || row.state !== "reviewable" || (mode === "undo" && !canUndo(row))
+  const page = visibleHistory.get(row);
+  if (!page || page.generation !== target.generation || page.subscriptionId !== target.subscriptionId
+    || !validRow(target, row) || row.state !== "reviewable" || (mode === "undo" && !canUndo(row))
     || (mode === "redo" && (!target.timeline || !canRedo(row)))) throw new Error();
   const view = await send<VersionView>(target, {
     type: "read", versionId: row.versionId, createdBy: row.createdBy, mode, confirmed: true,
@@ -173,6 +212,10 @@ export async function openVersion(target: VersionOwner, row: VersionRow, mode: V
     || view.hasPrevious !== canUndo(row)
     || (target.timeline && (view.hasNext !== canRedo(row) || view.retention?.redo?.entries.length !== row.redoDepth))
     || (target.multiple && view.retention?.entries.length !== row.undoDepth)) throw new Error();
+  if (!matchesHistory(page, view)) {
+    void dismissVersion(target, view.review, view).catch(() => undefined);
+    throw new Error();
+  }
   return issued(target, view);
 }
 

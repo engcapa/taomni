@@ -17,6 +17,7 @@ import { Button } from "../ui/Button";
 import { IconButton } from "../ui/IconButton";
 import { Modal } from "../ui/Modal";
 import { NoteRetentionReview } from "./NoteRetentionReview";
+import { useNoteReview, type NoteReviewSession } from "./useNoteReview";
 
 interface Target extends NoteOwner {
   multiple: boolean;
@@ -33,7 +34,7 @@ function matches(target: Target) {
     && !s.loading && s.connected && s.windowLabel === "main" && s.capabilities.includes("notes.ownerVersion")
     && (!target.multiple || (s.capabilities.includes("notes.ownerHistory") && s.capabilities.includes("notes.ownerWrite")))
     && (!target.timeline || (target.multiple && s.capabilities.includes("notes.ownerRedo")))
-    && (!target.retained || (target.timeline && s.capabilities.includes("notes.ownerRetained")))
+    && (!target.retained || (target.timeline === true && s.capabilities.includes("notes.ownerRetained")))
     && target.epoch === v.securityEpoch && v.state === "unlocked" && !v.transitionPending && !v.requiresUnlock;
 }
 
@@ -47,29 +48,25 @@ export function FleetNoteVersions() {
   const historyAllowed = fleet((s) => s.capabilities.includes("notes.ownerHistory") && s.capabilities.includes("notes.ownerWrite"));
   const timelineAllowed = fleet((s) => s.capabilities.includes("notes.ownerRedo"));
   const retained = fleet((s) => s.capabilities.includes("notes.ownerRetained"));
-  const [target, setTarget] = useState<Target>();
-  useLayoutEffect(() => {
-    if (target && !matches(target)) setTarget(undefined);
-  }, [target, epoch, unlocked, generation, subscriptionId, allowed, historyAllowed, timelineAllowed, retained]);
+  const { session, open } = useNoteReview(matches);
   if (!allowed || !generation || !subscriptionId || !unlocked) return null;
   return <>
     <IconButton data-testid="fleet-note-version-open" label={t("orchestration.noteVersionOpen")}
       className="taomni-btn px-1.5 py-1"
-      onClick={(e) => setTarget({ epoch, generation, subscriptionId, multiple: false, opener: e.currentTarget })}>
+      onClick={(e) => open({ epoch, generation, subscriptionId, multiple: false, opener: e.currentTarget })}>
       <FileClock className="size-3.5" />
     </IconButton>
     {historyAllowed && <IconButton data-testid="fleet-note-history-open" label={t("orchestration.noteHistoryOpen")}
       className="taomni-btn px-1.5 py-1"
-      onClick={(e) => setTarget({ epoch, generation, subscriptionId, multiple: true, opener: e.currentTarget })}>
+      onClick={(e) => open({ epoch, generation, subscriptionId, multiple: true, opener: e.currentTarget })}>
       <History className="size-3.5" />
     </IconButton>}
     {historyAllowed && timelineAllowed && <IconButton data-testid="fleet-note-timeline-open" label={t("orchestration.noteTimelineOpen")}
       className="taomni-btn px-1.5 py-1"
-      onClick={(e) => setTarget({ epoch, generation, subscriptionId, multiple: true, timeline: true, retained, opener: e.currentTarget })}>
+      onClick={(e) => open({ epoch, generation, subscriptionId, multiple: true, timeline: true, retained, opener: e.currentTarget })}>
       <Redo2 className="size-3.5" />
     </IconButton>}
-    {target && matches(target) && <Versions key={target.timeline ? "timeline" : target.multiple ? "history" : "version"}
-      target={target} close={() => setTarget(undefined)} />}
+    {session && <Versions key={session.id} {...session} />}
   </>;
 }
 
@@ -100,7 +97,7 @@ const kinds = {
   undo: "orchestration.noteVersionRestored", archive: "orchestration.noteVersionArchived",
 } as const;
 
-function Versions({ target, close }: { target: Target; close: () => void }) {
+function Versions({ target, current, close }: NoteReviewSession<Target>) {
   const t = useT();
   const { locale } = useLocale();
   const uid = useId();
@@ -125,7 +122,7 @@ function Versions({ target, close }: { target: Target; close: () => void }) {
   const prior = useRef<{ view: VersionView; observed: number } | undefined>(undefined);
   const busy = useRef<Action | undefined>(undefined);
   const alive = useRef(false);
-  const live = () => alive.current && matches(target);
+  const live = () => alive.current && current();
   const selected = page?.items.find((row) => row.state === "reviewable" && row.versionId === choice);
   const withdraw = (v: VersionView) => dismissVersion(target, v.review, v).catch(() => undefined);
   const time = (n: number) => new Date(n).toLocaleString(locale);
