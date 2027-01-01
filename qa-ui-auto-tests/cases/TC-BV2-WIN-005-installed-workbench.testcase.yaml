@@ -5,6 +5,7 @@ description: >-
   Use a private package signature and no Authenticode operation on the project binaries.
   Match separate real HTML documents using CEF pixels, require exclusive input ownership
   and verify exact committed text. Require local site receipts, close and restart.
+  Verify a shared CEF profile lease across tabs and a new lease after restart.
 modes: [native]
 native_platforms: [Windows]
 covers: [F-BROWSER-1, F-Modules-1]
@@ -63,7 +64,7 @@ verification:
     - {step: 7, expectation: The installed module is available in Settings.}
     - {step: 9, expectation: The packaged renderer loads.}
     - {step: 13, expectation: The site verifies the live TCP owner is the installed module. The first GET and its CEF pixels match.}
-    - {step: 18, expectation: Two real surfaces and the second document match.}
+    - {step: 18, expectation: Two real surfaces share one CEF profile lease and the second document matches.}
     - {step: 20, expectation: The original surface returns without a second GET.}
     - {step: 23, expectation: The third document replaces the first.}
     - {step: 24, expectation: Require trusted pointer and keyboard events and one exact Chinese composition. Check x你好 in the page and erase it.}
@@ -72,7 +73,7 @@ verification:
     - {step: 29, expectation: The isolated desktop restarts.}
     - {step: 32, expectation: The installed module remains enabled.}
     - {step: 34, expectation: The packaged renderer can reopen.}
-    - {step: 37, expectation: A fresh GET from the restarted module and first document pixels match after restart.}
+    - {step: 37, expectation: A fresh GET and the first document pixels match under a new CEF profile lease after restart.}
     - {step: 39, expectation: Closing the reopened document removes its surface and releases the profile owner.}
     - {step: 40, expectation: No runtime errors follow the restart.}
     results: [3, 7, 9, 13, 18, 20, 23, 24, 26, 27, 29, 32, 34, 37, 39, 40]

@@ -49,6 +49,24 @@ class InstalledBrowserPeer(TestCase):
             record.module_connections, record.tunnel_connections = module, tunnel
             self.assertEqual(network.verified_connections(record), (module, tunnel) == (4, 2))
 
+    def test_installed_tabs_share_one_lease_and_restart_needs_a_new_one(self):
+        with TemporaryDirectory() as root:
+            marker = Path(root) / ".cef-owner"
+            marker.write_bytes(b"a" * 36)
+            server = SimpleNamespace(initial_lease=None)
+            workbench.verify_active_lease(marker, server, "first")
+            workbench.verify_active_lease(marker, server, "second")
+            with self.assertRaises(workbench.StepError):
+                workbench.verify_active_lease(marker, server, "reopened")
+            marker.rename(Path(root) / "old")
+            marker.write_bytes(b"b" * 36)
+            with self.assertRaises(workbench.StepError):
+                workbench.verify_active_lease(marker, server, "restored")
+            workbench.verify_active_lease(marker, server, "reopened")
+            marker.write_bytes(b"")
+            with self.assertRaises(workbench.StepError):
+                workbench.verify_active_lease(marker, server, "reopened")
+
     def test_failure_waits_for_the_ui_and_does_not_delete_a_lease(self):
         with TemporaryDirectory() as root, patch.object(workbench.time, "sleep"):
             marker = Path(root) / ".cef-owner"
