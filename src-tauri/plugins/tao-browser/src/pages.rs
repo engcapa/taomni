@@ -21,11 +21,13 @@ mod connected;
 pub(super) mod contexts;
 #[cfg(test)]
 mod lifecycle;
+#[cfg(all(unix, feature = "posix-cef-release"))]
+pub mod posix;
 #[cfg(test)]
 mod tests;
 #[cfg(all(
     windows,
-    target_arch = "x86_64",
+    any(target_arch = "x86_64", target_arch = "aarch64"),
     any(test, feature = "windows-cef-candidate")
 ))]
 pub mod windows;

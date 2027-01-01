@@ -136,9 +136,17 @@ impl Inventory {
             || index.files.len() != 236
             || format!("{:x}", Sha256::digest(keys.as_bytes())) != NAMES
             || index.files[EXECUTABLE].sha256
-                != "9276dd95368eec72db195b27ab28c712b89defd6801c0845ddbb6445e71ed00b"
+                != if cfg!(target_arch = "aarch64") {
+                    "a544d40f34e8c413ed4a97b501d877239ebd1e80534020837df30422610ddd65"
+                } else {
+                    "9276dd95368eec72db195b27ab28c712b89defd6801c0845ddbb6445e71ed00b"
+                }
             || index.files["libcef.dll"].sha256
-                != "75d159c9ed66a0425742e417a9dbda917dc521f9a4275c51c6a9b1690cd23184"
+                != if cfg!(target_arch = "aarch64") {
+                    "7e264aefe04d0a63fafe8be3039a22dc934f122b2f7bbd19e749a532c3c3d696"
+                } else {
+                    "75d159c9ed66a0425742e417a9dbda917dc521f9a4275c51c6a9b1690cd23184"
+                }
             || index
                 .files
                 .values()

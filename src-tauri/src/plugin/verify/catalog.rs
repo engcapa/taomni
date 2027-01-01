@@ -11,7 +11,9 @@ use super::{TrustError, compare_versions, sha256_hex, validate_sequence};
 use crate::plugin::download::ModuleCatalog;
 
 const MAX_CATALOG_BYTES: usize = 8 * 1024 * 1024;
-pub(super) const PLATFORMS: [&str; 4] = [
+pub(super) const PLATFORMS: [&str; 6] = [
+    "linux-aarch64",
+    "windows-aarch64",
     "linux-x86_64",
     "windows-x86_64",
     "darwin-x86_64",

@@ -15,7 +15,7 @@ const runId = "42";
 const version = "0.6.0";
 const moduleManifest = { id: "taomni-plugin-mail", slug: "mail", version: "0.1.45", status: "stable",
   description: "Mail client", platforms: ["darwin-aarch64"], entry: { host: "taomni-plugin-mail" } };
-const coreNames = ["ubuntu-22.04", "windows-latest", "macos-aarch64", "macos-x86_64"]
+const coreNames = ["ubuntu-22.04", "windows-latest", "macos-aarch64", "macos-x86_64", "ubuntu-22.04-arm", "windows-11-arm"]
   .map((target) => `taomni-${version}-${target}`);
 const packageName = `module-signed-mail-darwin-aarch64-${runId}`;
 const producer = {
@@ -30,9 +30,9 @@ const checksum = (contents) => createHash("sha256").update(contents).digest("hex
 
 test("selects immutable identifiers from the same successful producer and the requested module set", () => {
   const result = selectCandidate(candidate);
-  assert.deepEqual(result.core, artifacts.slice(0, 4).map(({ id, name }) => ({ id, name })));
-  assert.equal(result.updater.id, 104);
-  assert.equal(result.packages[0].id, 105);
+  assert.deepEqual(result.core, artifacts.slice(0, 6).map(({ id, name }) => ({ id, name })));
+  assert.equal(result.updater.id, 106);
+  assert.equal(result.packages[0].id, 107);
   assert.deepEqual(result.modules, ["mail"]);
   assert.deepEqual(selectCandidate({ ...candidate, modules: [] }).packages, []);
   for (const overrides of [
@@ -132,7 +132,7 @@ test("release staging verifies bytes retained across retry attempts and requires
   const verified = JSON.parse(readFileSync(join(root, "release-candidate", "verified-assets.json"), "utf8"));
   assert.equal(verified.selection.runAttempt, "2");
   assert.equal(verified.updaterRunAttempt, "1");
-  assert.equal(verified.modules[0].artifactId, 105);
+  assert.equal(verified.modules[0].artifactId, 107);
   assert.equal(verified.modules[0].signatureSha256, checksum("unchanged detached signature"));
   put(`${pkgPath}/signed-module/${archive}`, "changed package");
   assert.match(verify().stderr, /Candidate module package differs/);

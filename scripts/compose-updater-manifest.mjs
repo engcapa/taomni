@@ -2,7 +2,7 @@ import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, statSyn
 import { basename, join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 
-const RELEASE_PLATFORMS = ["darwin-aarch64", "darwin-x86_64", "linux-x86_64", "windows-x86_64"];
+const RELEASE_PLATFORMS = ["darwin-aarch64", "darwin-x86_64", "linux-x86_64", "windows-x86_64", "linux-aarch64", "windows-aarch64"];
 
 function filesIn(directory) {
   return readdirSync(directory, { withFileTypes: true }).sort((a, b) => a.name.localeCompare(b.name)).flatMap((entry) => {
@@ -18,6 +18,8 @@ function artifactPlatform(name, version) {
   const platform = name.slice(prefix.length);
   if (platform === "macos-aarch64") return { os: "darwin", arch: "aarch64" };
   if (platform === "macos-x86_64") return { os: "darwin", arch: "x86_64" };
+  if (platform === "ubuntu-22.04-arm") return { os: "linux", arch: "aarch64" };
+  if (platform === "windows-11-arm") return { os: "windows", arch: "aarch64" };
   if (platform === "ubuntu-22.04") return { os: "linux", arch: "x86_64" };
   if (platform === "windows-latest" || platform === "windows-2022") return { os: "windows", arch: "x86_64" };
   throw new Error(`Unknown artifact platform: ${name}`);
@@ -81,6 +83,9 @@ export function composeUpdaterManifest({
       const signature = readFileSync(sig, "utf8").trim();
       if (!signature) throw new Error(`Empty signature: ${sig}`);
       const asset = type === "app" ? `Taomni_${version}_${arch}.app.tar.gz` : basename(bundle);
+      if (os !== "darwin" && /(?:^|[_.-])(?:arm64|aarch64)(?:[_.-]|$)/i.test(asset) !== (arch === "aarch64")) {
+        throw new Error(`Installer architecture does not match artifact: ${asset}`);
+      }
       if (names.has(asset)) throw new Error(`Conflicting updater asset filename: ${asset}`);
       names.add(asset);
       const entry = { signature, url: `${baseUrl}/${encodeURIComponent(asset)}` };
@@ -90,8 +95,10 @@ export function composeUpdaterManifest({
     }
   }
   // Keep installer-specific keys, but NSIS is always the Windows default.
-  const windows = entries.get("windows-x86_64-nsis") ?? entries.get("windows-x86_64-msi");
-  if (windows) register("windows-x86_64", windows);
+  for (const target of ["windows-x86_64", "windows-aarch64"]) {
+    const windows = entries.get(target + "-nsis") ?? entries.get(target + "-msi");
+    if (windows) register(target, windows);
+  }
   for (const key of requiredPlatforms) {
     if (!entries.has(key)) throw new Error(`missing required platform: ${key}`);
     if (requireMacosInstallers && key.startsWith("darwin-") && !installerPlatforms.has(key)) {

@@ -56,12 +56,14 @@ class PublicWorkbench(unittest.TestCase):
             self.assertEqual(case["modes"], ["native"])
             self.assertIn("crash-regression", case["tags"])
             self.assertEqual(set(case["native_platforms"]), {"macOS", "Windows", "Linux"})
-            self.assertEqual(case["steps"][9]["fill"]["value"], "${fixture.public_" + key + "}")
-            self.assertEqual(case["steps"][11:], [
+            self.assertEqual(case["steps"][3], {"assert_browser_public": "installed"})
+            self.assertEqual(case["steps"][10]["fill"]["value"], "${fixture.public_" + key + "}")
+            self.assertEqual(case["steps"][12:], [
                 {"assert_browser_public": key},
                 {"click": '[data-testid="bv2-close-tab"]'},
                 {"assert_browser_public": "closed"},
                 {"assert_browser_public": "complete"},
+                {"assert_visible": '[data-testid="bv2-workbench"]'},
                 {"assert_no_runtime_errors": None},
             ])
             with TemporaryDirectory() as root:

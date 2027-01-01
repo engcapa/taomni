@@ -31,7 +31,17 @@ fn manifest_and_host_stay_in_sync() {
         manifest["permissions"],
         json!(["fs.dataDir", "network.egress"])
     );
-    assert_eq!(manifest["platforms"], json!(["windows-x86_64"]));
+    assert_eq!(
+        manifest["platforms"],
+        json!([
+            "linux-aarch64",
+            "windows-aarch64",
+            "linux-x86_64",
+            "windows-x86_64",
+            "darwin-aarch64",
+            "darwin-x86_64"
+        ])
+    );
     assert_eq!(manifest["status"], "stable");
     assert_eq!(manifest["minCoreVersion"], "0.6.15");
     assert_eq!(

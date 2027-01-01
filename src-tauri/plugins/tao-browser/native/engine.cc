@@ -114,6 +114,12 @@ class Engine final : public CefApp, public CefBrowserProcessHandler, public CefT
     args->AppendSwitch("disable-default-apps");
 #else
     RequireFeatures(args);
+    if (lease_.route.kind == Route::Kind::Relay) {
+      args->AppendSwitch("disable-chrome-login-prompt");
+      args->AppendSwitch("disable-quic");
+      args->AppendSwitchWithValue("force-webrtc-ip-handling-policy", "disable_non_proxied_udp");
+      args->AppendSwitchWithValue("host-resolver-rules", "EXCLUDE 127.0.0.1, MAP * ~NOTFOUND");
+    }
 #endif
     for (const auto* key : {"disable-background-networking", "no-first-run", "disable-component-update",
                             "disable-software-rasterizer", "disable-webgl", "disable-webgl2"}) {

@@ -74,7 +74,7 @@ export function releaseBuildPlan(env, packageVersion) {
       throw new Error("release_mode=plugins only builds and signs module artifacts; publish them with Release Modules Batch or the module catalog workflow.");
     }
   }
-  if (!["all", "macos", "windows"].includes(platforms) || !["both", "aarch64", "x86_64"].includes(arch)) {
+  if (!["all", "macos", "windows", "arm64"].includes(platforms) || !["both", "aarch64", "x86_64"].includes(arch)) {
     throw new Error("Unsupported build platform or macOS architecture.");
   }
   if (!["macos-15", "macos-26"].includes(macosRunner)) {
@@ -85,7 +85,7 @@ export function releaseBuildPlan(env, packageVersion) {
     throw new Error("Tagged releases require every platform and both macOS architectures.");
   }
   const macosArchitectures = (moduleRehearsalRun || releaseMode === "plugins") ? [] : ["aarch64", "x86_64"].filter(
-    (target) => platforms !== "windows" && (arch === "both" || arch === target),
+    (target) => platforms !== "windows" && platforms !== "arm64" && (arch === "both" || arch === target),
   );
   if (manual && env.INPUT_MACOS_STATIC_KRB5 === "true" && (tag || !macosArchitectures.includes("aarch64"))) {
     throw new Error("Static Kerberos requires an artifact-only build that includes macOS ARM64.");
@@ -93,7 +93,10 @@ export function releaseBuildPlan(env, packageVersion) {
   const desktopPlatforms = [];
   // Keep the Linux bundle on the glibc 2.35 baseline.
   if (!moduleRehearsalRun && releaseMode !== "plugins" && platforms === "all") desktopPlatforms.push("ubuntu-22.04");
-  if (!moduleRehearsalRun && releaseMode !== "plugins" && platforms !== "macos") desktopPlatforms.push("windows-2022");
+  if (!moduleRehearsalRun && releaseMode !== "plugins") {
+    if (["all", "windows"].includes(platforms)) desktopPlatforms.push("windows-2022");
+    if (["all", "arm64"].includes(platforms)) desktopPlatforms.push("ubuntu-22.04-arm", "windows-11-arm");
+  }
   return {
     version: testVersion || packageVersion,
     tag: tag || "",
@@ -115,7 +118,10 @@ function firstReleaseSlugs() {
 }
 
 export function rehearsesFirstUpgrade(plan) {
-  return !plan.tag && !plan.candidate_run && JSON.stringify(JSON.parse(plan.modules).sort()) === JSON.stringify(firstReleaseSlugs());
+  // The catalog signer selects exactly legacy-upgrade.json from the signed
+  // artifacts, including when the joint candidate also builds other modules.
+  const requested = new Set(JSON.parse(plan.modules));
+  return !plan.tag && !plan.candidate_run && firstReleaseSlugs().every((slug) => requested.has(slug));
 }
 
 export function selectPublicationModules(plan, lookup = publishedModuleCatalogTag) {

@@ -43,13 +43,14 @@ meson setup build \
 meson compile -C build
 sudo meson install -C build
 sudo ldconfig
+multiarch="$(gcc -print-multiarch)"
 # Prefer /usr/local headers and libs over stock jammy packages.
 {
-  echo "PKG_CONFIG_PATH=/usr/local/lib/x86_64-linux-gnu/pkgconfig:/usr/local/lib/pkgconfig:${PKG_CONFIG_PATH:-}"
-  echo "LIBRARY_PATH=/usr/local/lib/x86_64-linux-gnu:/usr/local/lib:${LIBRARY_PATH:-}"
-  echo "LD_LIBRARY_PATH=/usr/local/lib/x86_64-linux-gnu:/usr/local/lib:${LD_LIBRARY_PATH:-}"
+  echo "PKG_CONFIG_PATH=/usr/local/lib/${multiarch}/pkgconfig:/usr/local/lib/pkgconfig:${PKG_CONFIG_PATH:-}"
+  echo "LIBRARY_PATH=/usr/local/lib/${multiarch}:/usr/local/lib:${LIBRARY_PATH:-}"
+  echo "LD_LIBRARY_PATH=/usr/local/lib/${multiarch}:/usr/local/lib:${LD_LIBRARY_PATH:-}"
 } >> "$GITHUB_ENV"
-export PKG_CONFIG_PATH="/usr/local/lib/x86_64-linux-gnu/pkgconfig:/usr/local/lib/pkgconfig:${PKG_CONFIG_PATH:-}"
+export PKG_CONFIG_PATH="/usr/local/lib/${multiarch}/pkgconfig:/usr/local/lib/pkgconfig:${PKG_CONFIG_PATH:-}"
 echo "libpipewire version: $(pkg-config --modversion libpipewire-0.3)"
 pkg-config --cflags --libs libpipewire-0.3
 # Sanity-check headers include the fields libspa 0.9 needs.

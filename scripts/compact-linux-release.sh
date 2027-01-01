@@ -14,7 +14,7 @@ if [[ -z "${TAURI_SIGNING_PRIVATE_KEY:-}" ]]; then
   exit 1
 fi
 
-python3 scripts/linux_appimage.py "${images[0]}" --runtime linux-appimage-runtime/runtime-x86_64 \
+python3 scripts/linux_appimage.py "${images[0]}" --runtime linux-appimage-runtime/runtime-$(uname -m) \
   --receipt "$receipt" --source-sha "$GITHUB_SHA"
 # Repacking changes the signed bytes. Replace the updater signature only after
 # content equivalence and the 100 MB limit pass; never publish the old signature.

@@ -34,7 +34,7 @@ export type PluginPermission = (typeof PLUGIN_PERMISSION_NAMES)[number];
 export type PluginKind = "remote-client" | "local-server" | "collaboration" | "media" | "auth" | "ai-local" | "mobile";
 export type PluginStatus = "stable" | "provisional";
 export type PluginLifecycle = "installed" | "enabled" | "disabled" | "uninstalled";
-export type PluginPlatform = "windows-x86_64" | "darwin-aarch64" | "darwin-x86_64" | "linux-x86_64";
+export type PluginPlatform = "windows-x86_64" | "windows-aarch64" | "linux-aarch64" | "darwin-aarch64" | "darwin-x86_64" | "linux-x86_64";
 
 export interface PluginEntry {
   host?: string;
@@ -110,7 +110,7 @@ const VERSION = /^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?(?:\+[0-9A-Za-z.-]+)?$/;
 const KINDS = new Set<PluginKind>(["remote-client", "local-server", "collaboration", "media", "auth", "ai-local", "mobile"]);
 const STATUSES = new Set<PluginStatus>(["stable", "provisional"]);
 const PERMISSIONS = new Set<string>(PLUGIN_PERMISSION_NAMES);
-const PLATFORMS = new Set<PluginPlatform>(["windows-x86_64", "darwin-aarch64", "darwin-x86_64", "linux-x86_64"]);
+const PLATFORMS = new Set<PluginPlatform>(["windows-x86_64", "windows-aarch64", "linux-aarch64", "darwin-aarch64", "darwin-x86_64", "linux-x86_64"]);
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return Boolean(value) && typeof value === "object" && !Array.isArray(value);
