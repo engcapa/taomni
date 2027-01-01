@@ -68,6 +68,26 @@ steps:
     selector: '[data-testid="fleet-acp-file-confirm"]'
     key: Space
 - assert_enabled: '[data-testid="fleet-plan-approve"]'
+- click: '[data-testid="agents-dispatch-open"]'
+- wait_for: '[data-testid="fleet-new-run-modal"]'
+- press:
+    selector: '[data-testid="fleet-new-run-objective"]'
+    key: Escape
+- assert_not_visible: '[data-testid="fleet-new-run-modal"]'
+- assert_not_visible: '[data-testid="fleet-acp-file-preview"]'
+- assert_not_visible: '[data-testid="fleet-acp-file-confirm"]'
+- assert_text:
+    selector: '[data-testid="fleet-acp-file-error"]'
+    contains: expired or changed
+- assert_disabled: '[data-testid="fleet-plan-approve"]'
+- assert_enabled: '[data-testid="fleet-acp-file-choose"]'
+- click: '[data-testid="fleet-acp-file-choose"]'
+- wait_for: '[data-testid="fleet-acp-file-confirm"]'
+- assert_disabled: '[data-testid="fleet-plan-approve"]'
+- press:
+    selector: '[data-testid="fleet-acp-file-confirm"]'
+    key: Space
+- assert_enabled: '[data-testid="fleet-plan-approve"]'
 - click: '[data-testid="fleet-plan-approve"]'
 - assert_not_visible: '[data-testid="fleet-acp-file-preview"]'
 - assert_not_visible: '[data-testid="fleet-plan-approve"]'
@@ -174,7 +194,8 @@ verification:
     - 31
     - 32
   - id: R3
-    requirement: Approve a fresh review by keyboard and clear the content once the plan leaves review.
+    requirement: Opening another plan and returning leaves the previous approval invalid. Approve a fresh review by keyboard and
+      clear the content once the plan leaves review.
     ui_standard:
     - UI-BTN-01
     - UI-BTN-04
@@ -182,33 +203,68 @@ verification:
     - UI-KEY-01
     - UI-FOC-02
     - UI-I18N-01
+    - UI-DLG-04
     actions:
     - 33
     - 36
     - 38
+    - 40
+    - 47
+    - 50
+    - 52
     checkpoints:
     - step: 34
-      expectation: A new choice requires a new review.
+      expectation: The selected text needs a new decision.
     - step: 35
-      expectation: The previous check mark was not inherited.
+      expectation: Unconfirmed content cannot be submitted.
     - step: 37
-      expectation: Keyboard consent enables approval.
+      expectation: The completed review permits submission before leaving.
     - step: 39
-      expectation: The sample text leaves the renderer on approval.
-    - step: 40
-      expectation: The same decision cannot be submitted twice.
+      expectation: The new plan opens separately.
     - step: 41
-      expectation: The task remains readable.
+      expectation: Escape returns to the original plan.
     - step: 42
+      expectation: Returning does not reveal the previous content.
+    - step: 43
+      expectation: Returning does not restore prior consent.
+    - step: 44
+      expectation: A warning explains that the review must be repeated or removed.
+    - step: 45
+      expectation: The user must decide how to continue before submission.
+    - step: 46
+      expectation: The original plan accepts a fresh selection.
+    - step: 48
+      expectation: A new choice requires a new review.
+    - step: 49
+      expectation: The previous check mark was not inherited.
+    - step: 51
+      expectation: Keyboard consent enables approval.
+    - step: 53
+      expectation: The sample text leaves the renderer on approval.
+    - step: 54
+      expectation: The same decision cannot be submitted twice.
+    - step: 55
+      expectation: The task remains readable.
+    - step: 56
       expectation: Preview, recovery and approval finish without renderer errors.
     results:
     - 34
     - 35
     - 37
     - 39
-    - 40
     - 41
     - 42
+    - 43
+    - 44
+    - 45
+    - 46
+    - 48
+    - 49
+    - 51
+    - 53
+    - 54
+    - 55
+    - 56
   visual:
   - check: Inspect the entire literal public text
     method: manual
@@ -217,10 +273,10 @@ verification:
   native:
   - check: Owned selection and a single supervised release
     method: external
-    reason: On matching Windows x64 and signed macOS builds, open the native chooser from main, cancel and check focus. Try a sibling,
-      link, private profile, changed source, relock and late reply. Check the EXC-FLEET-ACP-PICKER boundary. Use the TC-AGENT-065
-      and TC-AGENT-066 native fixtures to confirm the exact body once, no paths or files, no second release after interrupted output,
-      and no tool, network or workspace permissions.
+    reason: On matching Windows x64 and signed macOS builds, open the native chooser from main, cancel and check focus. Try a
+      sibling, link, private profile, changed source, relock and late reply. Check the EXC-FLEET-ACP-PICKER boundary. Use the
+      TC-AGENT-065 and TC-AGENT-066 native fixtures to confirm the exact body once, no paths or files, no second release after
+      interrupted output, and no tool, network or workspace permissions.
 ui_standard:
 - UI-BTN-01
 - UI-BTN-04

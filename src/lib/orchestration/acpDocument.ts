@@ -38,6 +38,9 @@ export interface DocumentPreview extends DocumentTarget {
 
 // Keep the path and content out of the store and the run.approve payload.
 export interface DocumentDecision extends DocumentTarget {
+  // Renderer-only lifetime check. approveDocument explicitly projects the
+  // fields accepted by Core and never forwards this callback.
+  current(): boolean;
   revision: string;
   epoch: number;
   workspace?: {
@@ -59,7 +62,8 @@ export function approveDocument(
   decision: DocumentDecision, current: DocumentTarget, revision: string, epoch: number, snapshot = false,
 ) {
   const { review, digest, confirmed, expiresAtMs } = decision;
-  if (decision.taskId !== current.taskId || decision.runId !== current.runId || decision.peerRef !== current.peerRef
+  if (typeof decision.current !== "function" || !decision.current()
+    || decision.taskId !== current.taskId || decision.runId !== current.runId || decision.peerRef !== current.peerRef
     || decision.generation !== current.generation || decision.revision !== revision || decision.epoch !== epoch
     || !documentWindow(expiresAtMs - 120_000, expiresAtMs) || !uuid(review) || confirmed !== true
     || typeof digest !== "string" || !/^[a-f0-9]{64}$/.test(digest)) return null;

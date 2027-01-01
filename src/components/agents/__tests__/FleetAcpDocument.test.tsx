@@ -145,7 +145,8 @@ it("clears the displayed body when a plan changes and refuses stale or cross-own
   const { target, task } = await open();
   const receipt = await invokeOrchestration<DocumentPreview>(picker, { request: target });
   const epoch = vault.getState().securityEpoch;
-  const review = { ...target, epoch, revision: task.revision, confirmed: true as const,
+  const review = { ...target, current: () => fleet.getState().selectedTaskId === task.id,
+    epoch, revision: task.revision, confirmed: true as const,
     digest: receipt.digest, review: receipt.review, expiresAtMs: receipt.expiresAtMs };
   for (const patch of [{ epoch: epoch + 1 }, { revision: "other" }, { taskId: "other" }, { runId: "other" },
     { peerRef: "e".repeat(64) }, { digest: "invalid" }, { expiresAtMs: 1 }, { confirmed: false as true }]) {
@@ -218,4 +219,30 @@ it("does not steal focus from a different control when the selection finishes as
   await screen.findByTestId("fleet-acp-file-confirm");
   await act(async () => { await new Promise((resolve) => requestAnimationFrame(resolve)); });
   expect(other).toHaveFocus();
+});
+
+it("requires a fresh file review after opening and leaving a different run", async () => {
+  const { target } = await open();
+  select();
+  fireEvent.click(await screen.findByTestId("fleet-acp-file-confirm"));
+  expect(button()).toBeEnabled();
+  fireEvent.click(screen.getByTestId("agents-dispatch-open"));
+  const objective = await screen.findByTestId("fleet-new-run-objective");
+  expect(screen.queryByTestId("fleet-acp-file-preview")).toBeNull();
+  fireEvent.keyDown(objective, { key: "Escape" });
+  await waitFor(() => expect(screen.queryByTestId("fleet-new-run-modal")).toBeNull());
+  expect(screen.queryByTestId("fleet-acp-file-confirm")).toBeNull();
+  expect(file("error")).toHaveTextContent("expired or changed");
+  expect(button()).toBeDisabled();
+  expect(calls()).toEqual([]);
+  expect(invoke.mock.calls.filter(([name]) => name === picker)).toEqual([
+    [picker, { request: target }],
+    [picker, { request: { ...target, dismiss: expect.stringMatching(/^[0-9a-f-]{36}$/) } }],
+  ]);
+  select();
+  const confirm = await screen.findByTestId("fleet-acp-file-confirm");
+  expect(confirm).not.toBeChecked();
+  expect(button()).toBeDisabled();
+  fireEvent.click(confirm);
+  expect(button()).toBeEnabled();
 });

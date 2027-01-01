@@ -266,7 +266,7 @@ export function subscriptionFixture(
       ...(new URLSearchParams(location.search).has("generator") ? ["worktree.setup"] : [])] } : {}),
     ...(fixture === "delegate-plan" ? { windowLabel: "main", capabilities: ["delegate.plan", "delegate.status", "run.plan", "run.tools", "model.review"] } : {}),
     ...(textOnly && new URLSearchParams(window.location.search).get("document") === "1"
-      ? { windowLabel: "main", capabilities: ["run.tools", "run.plan", "acp.document",
+      ? { windowLabel: "main", capabilities: ["run.tools", "run.plan", "run.approve", "acp.document",
         ...(linuxWorkspace ? ["acp.linuxWorkspace"] : []), ...(workspace ? ["acp.workspaceSnapshot"] : [])] } : {}),
     ...(recovery ? { windowLabel: "main", capabilities: ["run.plan", "run.tools", "acp.interrupt",
       ...(mixed || tree ? ["acp.cancel"] : [])] } : {}),

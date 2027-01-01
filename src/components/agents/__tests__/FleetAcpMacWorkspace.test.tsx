@@ -81,6 +81,7 @@ it("binds an isolated macOS workspace with distinct scope, peer identity and rev
   const view = (await chooseWorkspace(target))!;
   const epoch = vault.getState().securityEpoch;
   const decision: DocumentDecision = {
+    current: () => fleet.getState().selectedTaskId === task.id,
     ...target, review: view.review, confirmed: true, digest: view.digest, expiresAtMs: view.expiresAtMs,
     revision: task.revision, epoch, workspace: {
       reviewRef: view.reviewRef, entries: view.entries.map((e) => ({ ordinal: e.ordinal, digest: e.digest, confirmed: true })),

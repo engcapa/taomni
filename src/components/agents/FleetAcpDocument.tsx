@@ -1,14 +1,16 @@
 import { useLayoutEffect, useRef, useState } from "react";
 import { useT } from "../../lib/i18n";
 import {
-  chooseDocument, chooseWorkspace, removeDocument, type DocumentDecision, type DocumentPreview, type WorkspacePreview,
+  chooseDocument, chooseWorkspace, removeDocument,
+  type DocumentDecision, type DocumentPreview, type DocumentTarget, type WorkspacePreview,
 } from "../../lib/orchestration/acpDocument";
-import { workspaceAvailable, workspacePeer } from "../../lib/orchestration/acpPeer";
+import { workspacePeer } from "../../lib/orchestration/acpPeer";
 import type { OrchestrationTask } from "../../lib/orchestration/ipc";
 import { useOrchestrationStore as fleet } from "../../stores/orchestrationStore";
 import { useVaultStore as vault } from "../../stores/vaultStore";
 import { Button } from "../ui/Button";
 import { useDeadline } from "./FleetApproval";
+import { useAcpDocumentOwner, useDocumentConsent } from "./useAcpDocumentOwner";
 
 type Selection = {
   task: string;
@@ -22,6 +24,12 @@ type Selection = {
   checked: number[];
   confirmed: boolean;
 };
+
+type HeldReview = { target: DocumentTarget; review: string };
+
+function dismiss(item: HeldReview | null) {
+  if (item) void removeDocument(item.target, item.review).catch(() => {});
+}
 
 function absoluteProject(value: string) {
   return value.startsWith("/") || /^(?:\\\\\?\\)?[a-z]:[\\/]/i.test(value);
@@ -39,20 +47,18 @@ export function useAcpDocument(
   const preview = useRef<HTMLPreElement>(null);
   const request = useRef(0);
   const generation = fleet((s) => s.generation);
-  const withdraw = useRef<(() => void) | null>(null);
+  const held = useRef<HeldReview | null>(null);
+  const owner = useAcpDocumentOwner(task?.planOnly && task.acpTextPeerRef ? task.id : undefined);
   const peer = fleet((s) => s.acpV2Peer);
   const workspace = workspacePeer(peer);
   const memory = peer?.isolation === "macos-wasi-workspace-v1";
   const inline = peer?.isolation === "linux-bwrap-workspace-v1";
-  const capability = fleet((s) => s.connected && s.windowLabel === "main" && s.capabilities.includes("acp.document")
-    && workspaceAvailable(s.acpV2Peer, s.capabilities) && (!workspace || s.capabilities.includes("acp.workspaceSnapshot")));
   const loading = fleet((s) => s.loading);
   const epoch = vault((s) => s.securityEpoch);
-  const locked = vault((s) => s.state === "locked" || s.transitionPending || s.requiresUnlock);
-  const target = task?.planOnly && project && absoluteProject(project) && generation && peerRef && capability && !locked
+  const target = task?.planOnly && project && absoluteProject(project) && generation && peerRef && owner.binding
     ? { generation, runId: task.runId, taskId: task.id, peerRef } : null;
   const taskKey = task?.planOnly ? JSON.stringify([task.id, task.runId, generation]) : "";
-  const binding = target ? JSON.stringify([taskKey, project, task?.revision, epoch, peerRef, peer?.isolation]) : "";
+  const binding = target ? JSON.stringify([taskKey, project, task?.revision, epoch, peerRef, peer?.isolation, owner.binding]) : "";
   const item = selection && selection.task === taskKey ? selection : undefined;
   const picking = (item?.status === "picking" || item?.status === "removing") && item.binding === binding;
   const review = item?.status === "review" && item.binding === binding ? item : undefined;
@@ -61,9 +67,10 @@ export function useAcpDocument(
   const changed = expired || item?.status === "changed" || (item && item.binding !== binding);
   const snapshot = receipt && "entries" in receipt ? receipt : undefined;
   const complete = !!snapshot && snapshot.entries.every((entry) => review?.checked.includes(entry.ordinal));
+  const { current, revoke } = useDocumentConsent(review, owner.current);
   const decision: DocumentDecision | undefined = receipt && target && task && review?.confirmed
     && (workspace ? complete : !snapshot)
-    ? { ...target, epoch, revision: task.revision, review: receipt.review, digest: receipt.digest,
+    ? { ...target, current, epoch, revision: task.revision, review: receipt.review, digest: receipt.digest,
       ...(snapshot ? { workspace: {
         reviewRef: snapshot.reviewRef,
         entries: snapshot.entries.map(({ ordinal, digest }) => ({ ordinal, digest, confirmed: true as const })),
@@ -81,8 +88,8 @@ export function useAcpDocument(
     });
     return () => {
       request.current++;
-      withdraw.current?.();
-      withdraw.current = null;
+      dismiss(held.current);
+      held.current = null;
     };
   }, [taskKey, binding, expired]);
 
@@ -95,19 +102,21 @@ export function useAcpDocument(
     });
   }
   async function choose() {
-    if (!target || disabled || picking || selection?.status === "review") return;
+    if (!target || !owner.current() || disabled || picking || selection?.status === "review") return;
     const previous = document.activeElement;
     const ticket = ++request.current;
     setSelection({ task: taskKey, binding, status: "picking" });
     try {
       const result = workspace ? await chooseWorkspace(target) : await chooseDocument(target);
-      const revoke = workspace && result ? () => { void removeDocument(target, result.review).catch(() => {}); } : null;
-      if (request.current !== ticket) {
-        revoke?.();
+      const token = result ? { target, review: result.review } : null;
+      if (request.current !== ticket || !owner.current()) {
+        // A late response may only dismiss its own ticket. Never look up
+        // the replacement session's grant by task or by the latest peer.
+        if (held.current?.review !== token?.review) dismiss(token);
         return;
       }
-      withdraw.current?.();
-      withdraw.current = revoke;
+      if (held.current?.review !== token?.review) dismiss(held.current);
+      held.current = token;
       setSelection(result ? { task: taskKey, binding, status: "review", receipt: result, checked: [], confirmed: false } : undefined);
     } catch {
       if (request.current !== ticket) return;
@@ -116,9 +125,14 @@ export function useAcpDocument(
     returnFocus(previous);
   }
   async function clear() {
-    if (!target || picking || disabled) return;
+    if (!target || !owner.current() || picking || disabled) return;
     const previous = document.activeElement;
     const ticket = ++request.current;
+    // Consume the local dismissal before awaiting it. Invalidation while
+    // the IPC is pending must not issue it a second time.
+    revoke();
+    const previousReview = held.current;
+    held.current = null;
     if (receipt) {
       setSelection({ task: taskKey, binding, status: "removing" });
       try {
@@ -129,12 +143,16 @@ export function useAcpDocument(
       }
       if (ticket !== request.current) return;
     }
-    if (!receipt) withdraw.current?.();
-    withdraw.current = null;
+    if (!receipt) dismiss(previousReview);
     setSelection(undefined);
     returnFocus(previous);
   }
+  function revise(next: Extract<Selection, { status: "review" }>) {
+    revoke();
+    setSelection(next);
+  }
   function failed() {
+    revoke();
     setSelection((last) => last?.binding === binding ? { task: taskKey, binding, status: "changed" } : last);
   }
 
@@ -171,7 +189,7 @@ export function useAcpDocument(
         <label className="flex min-h-6 items-center gap-2">
           <input type="checkbox" className="taomni-checkbox" checked={review.checked.includes(entry.ordinal)}
             data-testid={`fleet-acp-workspace-row-${entry.ordinal}`} disabled={disabled}
-            onChange={(e) => setSelection({ ...review, confirmed: false, checked: e.target.checked
+            onChange={(e) => revise({ ...review, confirmed: false, checked: e.target.checked
               ? [...review.checked, entry.ordinal] : review.checked.filter((n) => n !== entry.ordinal) })} />
           {t("orchestration.acpWorkspaceFile", { number: entry.ordinal, bytes: entry.bytes })}
         </label>
@@ -179,7 +197,7 @@ export function useAcpDocument(
       <label className="flex min-h-6 items-center gap-2">
         <input type="checkbox" className="taomni-checkbox" data-testid="fleet-acp-workspace-confirm"
           checked={complete && review.confirmed} disabled={disabled || !complete}
-          onChange={(e) => setSelection({ ...review, confirmed: e.target.checked })} />
+          onChange={(e) => revise({ ...review, confirmed: e.target.checked })} />
         {t(inline ? "orchestration.acpLinuxWorkspaceConfirm"
           : memory ? "orchestration.acpMacWorkspaceConfirm" : "orchestration.acpWorkspaceConfirm")}
       </label>
@@ -195,7 +213,7 @@ export function useAcpDocument(
       <label className="flex min-h-6 items-center gap-2">
         <input type="checkbox" className="taomni-checkbox" data-testid="fleet-acp-file-confirm"
           checked={review.confirmed} disabled={disabled}
-          onChange={(event) => setSelection({ ...review, confirmed: event.target.checked })} />
+          onChange={(event) => revise({ ...review, confirmed: event.target.checked })} />
         {t("orchestration.acpFileConfirm")}
       </label>
     </>}
