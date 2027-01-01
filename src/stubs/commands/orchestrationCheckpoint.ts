@@ -4,13 +4,19 @@ export function checkpointFixture(params: Record<string, unknown>, requestId: st
   const review = "b7983e6e-8851-4785-8d38-b6e0bafea393";
   const base = { threadId, turnId, review };
   const prefix = "refs/taomni/checkpoints/" + threadId + "/";
-  if (new URLSearchParams(window.location.search).get("checkpointReceipt") === "1") {
+  const receipt = new URLSearchParams(window.location.search).get("checkpointReceipt");
+  if (receipt === "1" || receipt === "partial") {
     if (params.mode === "new_worktree") {
       return { ok: false, requestId, error: { messageKey: "orch.error.checkpointChanged" } };
     }
+    const skippedFiles = receipt === "partial" ? [
+      "oversized:src/main.ts", "oversized:src/index.ts", "oversized:private/example.md",
+      "symlink:docs/README.md", "lfs:assets/logo.png", "unreadable:src/App.tsx",
+      "unreadable:.env", "unrepresentable:ffeeab", "index_error:scripts/build.sh",
+    ] : [];
     return { ok: true, requestId, next: "idempotent_replay", result: {
       threadId, turnId, refName: prefix + turnId, treeOid: "c".repeat(40),
-      includedFiles: 1, skippedFiles: [], prunedRefs: [], completeness: "complete",
+      includedFiles: 1, skippedFiles, prunedRefs: [], completeness: skippedFiles.length ? "partial" : "complete",
     } };
   }
   if (quotaReview === undefined && confirmed === undefined) {

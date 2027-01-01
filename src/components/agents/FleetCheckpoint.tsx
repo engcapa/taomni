@@ -2,8 +2,10 @@ import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useT } from "../../lib/i18n";
 import { watchCheckpoint } from "../../stores/checkpointOwner";
 import { quotaReview, type Checkpoint, type QuotaReview } from "../../lib/orchestration/checkpoint";
+import { checkpointCoverage, type CheckpointCoverage } from "../../lib/orchestration/checkpointCoverage";
 import { fields } from "../../lib/orchestration/workerOperation";
 import { Button } from "../ui/Button";
+import { FleetCheckpointCoverage } from "./FleetCheckpointCoverage";
 
 interface Props {
   current: () => boolean;
@@ -17,7 +19,8 @@ type Dismissal = { status: "dismissed"; review: string; threadId: string; turnId
 
 export function FleetCheckpoint({ current: owned, taskId, repoRoot, busy, submit }: Props) {
   const t = useT();
-  const [checkpoint, setCheckpoint] = useState<Checkpoint>();
+  const [restoreTree, setRestoreTree] = useState<string>();
+  const [report, setReport] = useState<CheckpointCoverage>();
   const [review, setReview] = useState<QuotaReview>();
   const [confirmed, setConfirmed] = useState(false);
   const [expired, setExpired] = useState(false);
@@ -65,7 +68,7 @@ export function FleetCheckpoint({ current: owned, taskId, repoRoot, busy, submit
         button.focus({ preventScroll: true });
       }
     }
-  }, [review, busy, checkpoint]);
+  }, [review, busy, restoreTree]);
 
   useEffect(() => {
     if (!review || pending) return;
@@ -85,7 +88,8 @@ export function FleetCheckpoint({ current: owned, taskId, repoRoot, busy, submit
     setExpired(false);
     setConfirmed(false);
     setPending(allow === undefined ? "capture" : allow ? "replace" : "dismiss");
-    setCheckpoint(undefined);
+    setRestoreTree(undefined);
+    setReport(undefined);
     const n = ++ticket.current;
     const current = () => n === ticket.current && mounted.current && owned();
     stopWatching.current?.();
@@ -105,8 +109,9 @@ export function FleetCheckpoint({ current: owned, taskId, repoRoot, busy, submit
         throw new Error();
       }
       if (!publication?.confirm(result)) throw new Error();
+      setReport(checkpointCoverage(result));
+      setRestoreTree(result.treeOid);
       published = true;
-      setCheckpoint(result);
       return t("orchestration.skippedFiles", { count: result.skippedFiles.length })
         + (result.prunedRefs.length ? " · " + t("orchestration.checkpointRetired", { count: result.prunedRefs.length }) : "");
     }, current);
@@ -118,13 +123,13 @@ export function FleetCheckpoint({ current: owned, taskId, repoRoot, busy, submit
   }
 
   async function restore() {
-    if (!mounted.current || !owned() || !checkpoint || busy || pending) return;
+    if (!mounted.current || !owned() || !restoreTree || busy || pending) return;
     const n = ++ticket.current;
     const current = () => n === ticket.current && mounted.current && owned();
     setPending("restore");
     let verified = false;
     await submit<{ restoredPath: string }>("checkpoint.restore",
-      { repoRoot, treeOid: checkpoint.treeOid, mode: "new_worktree" }, (result) => {
+      { repoRoot, treeOid: restoreTree, mode: "new_worktree" }, (result) => {
         if (!fields(result, 1) || typeof result.restoredPath !== "string" || !result.restoredPath.trim()
           || /\p{Cc}/u.test(result.restoredPath)) throw new Error();
         verified = true;
@@ -135,7 +140,8 @@ export function FleetCheckpoint({ current: owned, taskId, repoRoot, busy, submit
     if (!verified) {
       stopWatching.current?.();
       restoreCapture.current = true;
-      setCheckpoint(undefined);
+      // Preserve only the original capture report for local inspection.
+      setRestoreTree(undefined);
     }
   }
 
@@ -166,11 +172,9 @@ export function FleetCheckpoint({ current: owned, taskId, repoRoot, busy, submit
         </Button>
       </div>
     </section>}
-    {checkpoint && <div>
-      <p className="break-all font-mono">{checkpoint.treeOid}</p>
-      <Button data-testid="fleet-restore" busy={pending === "restore"} onClick={() => void restore()}>
-        {t("orchestration.restore")}
-      </Button>
-    </div>}
+    {report && <FleetCheckpointCoverage key={report.turn} report={report} readOnly={!restoreTree} />}
+    {restoreTree && <Button data-testid="fleet-restore" busy={pending === "restore"} onClick={() => void restore()}>
+      {t("orchestration.restore")}
+    </Button>}
   </div>;
 }

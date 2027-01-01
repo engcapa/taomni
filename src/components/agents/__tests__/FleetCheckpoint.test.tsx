@@ -255,8 +255,8 @@ it("retains a confirmed review through unrelated progress on another task", asyn
   expect(await screen.findByTestId("fleet-tools-result")).toHaveTextContent("No Git references were changed");
 });
 
-async function openReceipt() {
-  window.history.replaceState({}, "", "/?fleetFixture=checkpoint-quota&checkpointReceipt=1");
+async function openReceipt(mode = "1") {
+  window.history.replaceState({}, "", "/?fleetFixture=checkpoint-quota&checkpointReceipt=" + mode);
   setLocale("en");
   render(<AgentsPlatformView />);
   fireEvent.click(await screen.findByTestId("fleet-run-tools"));
@@ -325,6 +325,7 @@ it.each(["checkpoint.capture", "checkpoint.restore"])("does not display a late %
   expect(screen.queryByTestId("fleet-restore")).toBeNull();
   expect(screen.queryByTestId("fleet-tools-result")).toBeNull();
   expect(screen.queryByTestId("fleet-tools-error")).toBeNull();
+  expect(screen.queryByTestId("fleet-checkpoint-coverage")).toBeNull();
   expect(requests(command)).toHaveLength(1);
   expect(busy).toBe("true");
   expect(screen.getByTestId("fleet-capture")).toBeEnabled();
@@ -353,14 +354,17 @@ it.each(["capture", "restore", "payload", "ambiguous"])("refuses a substituted %
   await waitFor(() => expect(screen.getByTestId("fleet-capture")).toBeEnabled());
   expect(screen.queryByTestId("fleet-tools-result")).toBeNull();
   expect(screen.getByTestId("fleet-tools-error")).toHaveTextContent("could not be verified");
+  if (stage === "capture") expect(screen.queryByTestId("fleet-checkpoint-coverage")).toBeNull();
+  else expect(id("coverage")).toHaveTextContent("Original capture only");
   expect(screen.queryByTestId("fleet-restore")).toBeNull();
 });
 
 // A committed checkpoint emits a delta. A generic resubscribe would
 // immediately revoke the capture whose receipt the operator needs.
-it.each(["event-first", "reply-first", "conflict", "wrong-tree", "other-turn", "gap", "mixed", "redacted", "wrong-id", "repeated"])(
+it.each(["event-first", "reply-first", "conflict", "wrong-tree", "wrong-skips", "wrong-candidates", "other-turn", "gap", "mixed", "redacted", "wrong-id", "repeated"])(
   "keeps a new checkout available only for its own contiguous publication event (%s)", async (variant) => {
-    window.history.replaceState({}, "", "/?fleetFixture=checkpoint-quota&checkpointReceipt=1");
+    const mode = variant === "wrong-skips" || variant === "wrong-candidates" ? "partial" : "1";
+    window.history.replaceState({}, "", "/?fleetFixture=checkpoint-quota&checkpointReceipt=" + mode);
     let published: Checkpoint | undefined;
     let emitted = false;
     const sync = () => fleet.getState().syncEventsSince();
@@ -382,6 +386,8 @@ it.each(["event-first", "reply-first", "conflict", "wrong-tree", "other-turn", "
         const first = BigInt(watermarkSeq) + (variant === "gap" ? 2n : 1n);
         const projection = { ...published };
         if (variant === "wrong-tree") projection.treeOid = "8".repeat(40);
+        if (variant === "wrong-skips") projection.skippedFiles = ["symlink:src/main.ts", ...published.skippedFiles.slice(1)];
+        if (variant === "wrong-candidates") projection.includedFiles++;
         if (variant === "other-turn") {
           projection.turnId = crypto.randomUUID();
           projection.refName = "refs/taomni/checkpoints/" + projection.threadId + "/" + projection.turnId;
@@ -415,6 +421,7 @@ it.each(["event-first", "reply-first", "conflict", "wrong-tree", "other-turn", "
     }
     if (variant !== "event-first") {
       expect(await screen.findByTestId("fleet-restore")).toBeEnabled();
+      if (mode === "partial") expect(id("coverage")).toHaveTextContent("Partial checkpoint");
       await act(sync);
     }
     expect(emitted).toBe(true);
@@ -427,6 +434,7 @@ it.each(["event-first", "reply-first", "conflict", "wrong-tree", "other-turn", "
     if (variant !== "event-first" && variant !== "reply-first") {
       expect(subscriptions()).toBe(starting + 1);
       expect(screen.queryByTestId("fleet-restore")).toBeNull();
+      expect(screen.queryByTestId("fleet-checkpoint-coverage")).toBeNull();
     }
     expect(requests("checkpoint.capture")).toHaveLength(1);
     expect(requests("checkpoint.restore")).toEqual([]);
@@ -458,3 +466,97 @@ it.each(["replace", "dismiss"])("does not reuse a pending %s decision after the 
   expect(requests("checkpoint.capture")).toHaveLength(2);
   expect(screen.getByTestId("fleet-capture")).toBeEnabled();
 });
+
+it("keeps complete checkpoint coverage explicit without offering a gap viewer", async () => {
+  const action = await openReceipt();
+  expect(id("coverage")).toHaveTextContent("Complete checkpoint");
+  expect(id("coverage")).toHaveTextContent("File candidates · 1");
+  expect(id("coverage")).toHaveTextContent("c".repeat(40));
+  expect(screen.queryByTestId("fleet-checkpoint-inspect")).toBeNull();
+  expect(action).toBeEnabled();
+});
+
+it("reviews partial checkpoint coverage locally by reason with bounded pages and no private labels", async () => {
+  const action = await openReceipt("partial");
+  const [first] = requests("checkpoint.capture");
+  expect(id("coverage")).toHaveTextContent("Partial checkpoint");
+  expect(id("coverage")).toHaveTextContent("HEAD");
+  expect(id("coverage")).toHaveTextContent(String(first.turnId));
+  expect(id("coverage")).not.toHaveTextContent("src/main.ts");
+  expect(action).toBeEnabled();
+  expect(id("inspect")).toHaveAttribute("aria-expanded", "false");
+  fireEvent.click(id("inspect"));
+  expect(id("reason")).toHaveAccessibleName("Skip reason");
+  expect(id("reason")).toHaveTextContent("All reasons · 9");
+  expect(id("reason")).toHaveTextContent("Over 10 MiB · 3");
+  expect(id("gaps")).toHaveTextContent("Paths hidden · 3");
+  expect(id("gaps")).toHaveTextContent("src/main.ts");
+  expect(id("gaps").querySelectorAll("li")).toHaveLength(5);
+  expect(id("coverage").outerHTML).not.toMatch(/private\/example|\.env|ffeeab/);
+  id("next").focus();
+  fireEvent.click(id("next"));
+  expect(id("prev")).toHaveFocus();
+  expect(id("next")).toBeDisabled();
+  expect(id("gaps")).toHaveTextContent("scripts/build.sh");
+  expect(id("gaps").querySelectorAll("li")).toHaveLength(1);
+  fireEvent.click(id("prev"));
+  expect(id("next")).toHaveFocus();
+  fireEvent.click(id("next"));
+  fireEvent.change(id("reason"), { target: { value: "oversized" } });
+  expect(id("gaps")).toHaveTextContent("Paths hidden · 1");
+  expect(id("gaps").querySelectorAll("li")).toHaveLength(2);
+  expect(id("gaps")).not.toHaveTextContent("scripts/build.sh");
+  expect(screen.queryByTestId("fleet-checkpoint-next")).toBeNull();
+  fireEvent.change(id("reason"), { target: { value: "unrepresentable" } });
+  expect(id("gaps").querySelectorAll("li")).toHaveLength(0);
+  expect(id("gaps")).toHaveTextContent("Paths hidden · 1");
+  act(() => setLocale("zh-CN"));
+  expect(id("reason")).toHaveAccessibleName("跳过原因");
+  expect(id("reason")).toHaveValue("unrepresentable");
+  expect(id("gaps")).toHaveTextContent("已隐藏路径 · 1");
+  expect(id("coverage").outerHTML).not.toMatch(/private\/example|\.env|ffeeab/);
+  fireEvent.click(id("inspect"));
+  expect(id("inspect")).toHaveAttribute("aria-expanded", "false");
+  expect(screen.queryByTestId("fleet-checkpoint-gaps")).toBeNull();
+  expect(requests("checkpoint.capture")).toEqual([first]);
+  expect(requests("checkpoint.restore")).toEqual([]);
+});
+
+it("keeps read-only original checkpoint coverage after rejection until another capture", async () => {
+  const action = await openReceipt("partial");
+  fireEvent.click(id("inspect"));
+  fireEvent.change(id("reason"), { target: { value: "oversized" } });
+  action.focus();
+  fireEvent.click(action);
+  expect(await screen.findByTestId("fleet-tools-error")).toHaveTextContent("Capture again for a fresh check");
+  expect(screen.queryByTestId("fleet-restore")).toBeNull();
+  expect(screen.getByTestId("fleet-capture")).toHaveFocus();
+  expect(id("coverage")).toHaveTextContent("Original capture only");
+  expect(id("reason")).toHaveValue("oversized");
+  fireEvent.change(id("reason"), { target: { value: "lfs" } });
+  expect(id("gaps")).toHaveTextContent("assets/logo.png");
+  expect(screen.queryByTestId("fleet-restore")).toBeNull();
+  expect(requests("checkpoint.restore")).toEqual([{ repoRoot: "billing-api", treeOid: "c".repeat(40), mode: "new_worktree" }]);
+  window.history.replaceState({}, "", "/?fleetFixture=checkpoint-quota");
+  fireEvent.click(screen.getByTestId("fleet-capture"));
+  expect(screen.queryByTestId("fleet-checkpoint-coverage")).toBeNull();
+  await screen.findByTestId("fleet-checkpoint-quota");
+  expect(screen.queryByTestId("fleet-restore")).toBeNull();
+  const [first, fresh] = requests("checkpoint.capture");
+  expect(fresh.turnId).not.toBe(first.turnId);
+});
+
+it.each(["vault", "capability", "subscription", "selected", "repository"])(
+  "clears read-only checkpoint coverage after a transient change of %s", async (kind) => {
+    const action = await openReceipt("partial");
+    fireEvent.click(action);
+    await screen.findByTestId("fleet-tools-error");
+    fireEvent.click(id("inspect"));
+    expect(id("gaps")).toHaveTextContent("src/main.ts");
+    act(() => changeAccess(kind));
+    expect(screen.queryByTestId("fleet-checkpoint-coverage")).toBeNull();
+    expect(screen.queryByTestId("fleet-restore")).toBeNull();
+    expect(document.body.textContent).not.toContain("src/main.ts");
+    expect(requests("checkpoint.restore")).toHaveLength(1);
+  },
+);
