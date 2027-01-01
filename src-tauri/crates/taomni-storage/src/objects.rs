@@ -19,7 +19,7 @@ pub enum Access {
 /// read-only but never receive the provider, credentials or physical locators.
 #[derive(Clone)]
 pub struct ObjectStore {
-    provider: Arc<dyn StorageProvider>,
+    provider: Option<Arc<dyn StorageProvider>>,
     pub(crate) namespace: Uuid,
     pub(crate) work: PathBuf,
     access: Access,
@@ -37,11 +37,30 @@ impl ObjectStore {
         }
         let work = ensure_dir(&work.join(namespace.simple().to_string())).await?;
         Ok(Self {
-            provider,
+            provider: Some(provider),
             namespace,
             work,
             access,
         })
+    }
+
+    /// Local pending operations remain recoverable even if the connection is
+    /// gone. This handle cannot list, fetch or publish any cloud object.
+    pub async fn local_drafts(namespace: Uuid, work: &Path) -> Result<Self> {
+        if namespace.is_nil() {
+            return Err(Error::Invalid);
+        }
+        let work = ensure_dir(&work.join(namespace.simple().to_string())).await?;
+        Ok(Self {
+            provider: None,
+            namespace,
+            work,
+            access: Access::Append,
+        })
+    }
+
+    fn remote(&self) -> Result<&dyn StorageProvider> {
+        self.provider.as_deref().ok_or(Error::Authorization)
     }
 
     pub(crate) fn require_write(&self) -> Result<()> {
@@ -58,7 +77,10 @@ impl ObjectStore {
         }
     }
     pub fn capabilities(&self, bytes: u64) -> Capabilities {
-        self.provider.capabilities(bytes)
+        self.provider
+            .as_ref()
+            .map(|p| p.capabilities(bytes))
+            .unwrap_or_default()
     }
     pub fn namespace(&self) -> Uuid {
         self.namespace
@@ -93,7 +115,7 @@ impl ObjectStore {
         let mut cursor = None;
         loop {
             ctx.check()?;
-            let page = self.provider.list(&full, cursor.as_deref(), ctx).await?;
+            let page = self.remote()?.list(&full, cursor.as_deref(), ctx).await?;
             for mut entry in page.entries {
                 if !entry.key.starts_with(&full) {
                     return Err(Error::Integrity);
@@ -137,7 +159,7 @@ impl ObjectStore {
             key: self.physical(&object.key)?,
             locator: object.locator.clone(),
         };
-        self.provider.download(&scoped, to, limit, ctx).await?;
+        self.remote()?.download(&scoped, to, limit, ctx).await?;
         let hash = Fingerprint::of_file(to, ctx).await?;
         if hash.length > limit {
             return Err(Error::Limit);
@@ -205,7 +227,7 @@ impl ObjectStore {
             return Err(Error::Integrity);
         }
         ctx.check()?;
-        let receipt = match self.provider.append(&physical, upload, ctx).await {
+        let receipt = match self.remote()?.append(&physical, upload, ctx).await {
             Ok(object) if object.key == physical && !object.locator.is_empty() => {
                 Some(object.locator)
             }

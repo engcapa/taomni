@@ -65,6 +65,14 @@ pub(super) fn root(app: &AppHandle) -> Result<PathBuf, String> {
     Ok(dir)
 }
 impl Settings {
+    pub(super) fn allow_reassignment(&self, connection: &str) -> Result<(), String> {
+        if self.spaces.iter().any(|s| s.connection == connection) {
+            Err("Feishu connection is used by centralized storage. Use the original account or add another connection.".into())
+        } else {
+            Ok(())
+        }
+    }
+
     pub fn load(app: &AppHandle) -> Result<Self, String> {
         match std::fs::read(root(app)?.join("spaces.json")) {
             Ok(bytes) => serde_json::from_slice(&bytes).map_err(|_| "INTEGRITY".into()),
@@ -175,7 +183,7 @@ pub(super) async fn objects(
 
 pub(super) async fn open(
     app: &AppHandle,
-    drive: Arc<Feishu>,
+    drive: Option<Arc<Feishu>>,
     binding: &Binding,
     writer: Uuid,
 ) -> Result<VersionedStore, String> {
@@ -185,7 +193,12 @@ pub(super) async fn open(
     })
     .await?;
     VersionedStore::from_binding(
-        objects(app, drive, binding.id).await?,
+        match drive {
+            Some(drive) => objects(app, drive, binding.id).await?,
+            None => ObjectStore::local_drafts(binding.id, &root(app)?.join("objects"))
+                .await
+                .map_err(|e| e.to_string())?,
+        },
         key,
         binding.protection,
         writer,
@@ -238,6 +251,13 @@ mod tests {
             protection: Protection::Encrypted,
         };
         assert!(b.check(&conn).is_ok());
+        let settings = Settings {
+            spaces: vec![b.clone()],
+            ..Default::default()
+        };
+        assert!(settings.allow_reassignment("c").is_err());
+        assert!(settings.allow_reassignment("other").is_ok());
+        assert!(Settings::default().allow_reassignment("c").is_ok());
         assert!(
             b.check(&FeishuConnection {
                 tenant_key: "other".into(),

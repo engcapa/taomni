@@ -127,3 +127,26 @@ it("keeps a failed upload available for local export and preserves the operation
   await click("retry");
   expect(action).toHaveBeenLastCalledWith(expect.any(String), { kind: "retry", operation: "staged" });
 });
+
+it("recovers a local draft after losing the shared grant without contacting another Drive", async () => {
+  const status = await storage.status();
+  vi.spyOn(storage, "status").mockResolvedValue({
+    ...status, active: null,
+    connections: [{ id: "old", registered: false, detached: true, account: "", label: "Feishu" }],
+    spaces: [{ id: "space", connection: "old", folder: "root", protection: "encrypted", available: false }],
+  });
+  const list = vi.spyOn(storage, "list");
+  const action = vi.spyOn(storage, "file").mockResolvedValue(null);
+  vi.spyOn(storage, "pending").mockResolvedValue([{
+    object: "obj", id: "local", parents: [], path: "pending.txt", created: 1, size: 7,
+    change: { kind: "save" }, writer: "writer", deleted: false,
+  }]);
+  render(<StoragePanel />);
+  fireEvent.change(await screen.findByTestId("storage-space"), { target: { value: "space" } });
+  await screen.findByTestId("storage-save-draft");
+  expect(get("retry")).toBeDisabled();
+  await click("save-draft");
+  expect(action).toHaveBeenCalledWith("space", { kind: "exportPending", operation: "local" });
+  expect(list).not.toHaveBeenCalled();
+  expect(screen.queryByTestId("storage-save-as")).toBeNull();
+});

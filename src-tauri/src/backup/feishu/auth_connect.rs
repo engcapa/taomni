@@ -287,6 +287,11 @@ pub(super) async fn connect(
                 "The selected Feishu account changed. Add another connection instead.".into(),
             );
         }
+        // Keep the profile lease through both credential and binding updates.
+        // A newly paired space may not inherit a different account or tenant.
+        let _reservation = changed
+            .then(|| crate::storage::guard_account_change(app, &conn.id))
+            .transpose()?;
         granted.app_id = conn.app_id.clone();
         granted.app_secret = secrets.app_secret.clone();
         granted.generation = secrets.generation + 1;

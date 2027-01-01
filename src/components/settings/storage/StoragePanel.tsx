@@ -114,11 +114,11 @@ export function StoragePanel() {
         </select>
       </label>
       <div className="flex flex-wrap gap-2">
-        <Button variant={current?.registered ? "default" : "primary"} data-testid="storage-connect" disabled={blocked || custom} onClick={() => connect()}>{t(current?.registered ? "centralStorage.reauth" : "centralStorage.connect")}</Button>
+        <Button variant={current?.registered ? "default" : "primary"} data-testid="storage-connect" disabled={blocked || custom || current?.detached} onClick={() => connect()}>{t(current?.registered ? "centralStorage.reauth" : "centralStorage.connect")}</Button>
         {current && <Button data-testid="storage-add-connection" disabled={blocked || custom} onClick={() => connect(true)}>{t("centralStorage.newAccount")}</Button>}
       </div>
-      {current?.registered && !custom && <>
-        <SpacePicker key={connection} connection={connection} disabled={blocked} run={run} select={setSelected} />
+      {(current?.registered || current?.detached || spaces.length > 0) && !custom && <>
+        {current?.registered && <SpacePicker key={connection} connection={connection} disabled={blocked} run={run} select={setSelected} />}
         {spaces.length > 0 && <label className={field}>{t("centralStorage.space")}
           <select data-testid="storage-space" className={backupInput} value={selected} disabled={blocked} onChange={(e) => { setSelected(e.target.value); setError(""); }}>
             <option value="">{t("centralStorage.choose")}</option>
@@ -134,7 +134,7 @@ export function StoragePanel() {
               await storage.file(space.id, { kind: "leave" }); setSelected("");
             })}>{t("centralStorage.leave")}</Button>
           </div>
-          {space.available && <SpaceFiles key={space.id} space={space} serial={serial} disabled={blocked} run={run} />}
+          <SpaceFiles key={space.id} space={space} serial={serial} disabled={blocked} run={run} />
         </div>}
       </>}
     </>}

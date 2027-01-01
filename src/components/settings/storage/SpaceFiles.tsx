@@ -18,6 +18,12 @@ export function SpaceFiles({ space, serial, run, disabled }: Props) {
   const [feedback, setFeedback] = useState("");
   const id = space.id;
   const refresh = useCallback(async () => {
+    if (!space.available) {
+      setFiles(undefined);
+      setHistory(undefined);
+      setDrafts(await storage.pending(id));
+      return;
+    }
     try {
       const data = await storage.list(id);
       setFiles(data);
@@ -29,7 +35,7 @@ export function SpaceFiles({ space, serial, run, disabled }: Props) {
     } finally {
       setHistory(undefined);
     }
-  }, [id]);
+  }, [id, space.available]);
 
   useEffect(() => { void run(refresh); }, [serial, refresh, run]);
 
@@ -70,7 +76,7 @@ export function SpaceFiles({ space, serial, run, disabled }: Props) {
   }
 
   const groups = new Map<string, Revision[]>();
-  for (const v of files?.heads ?? []) groups.set(v.object, [...groups.get(v.object) ?? [], v]);
+  for (const v of space.available ? files?.heads ?? [] : []) groups.set(v.object, [...groups.get(v.object) ?? [], v]);
   function copy(v: Revision) {
     return <Button data-testid="storage-copy" disabled={disabled} onClick={() => execute({ kind: "export", object: v.object, version: v.id })}>{t("centralStorage.copy")}</Button>;
   }
@@ -86,17 +92,17 @@ export function SpaceFiles({ space, serial, run, disabled }: Props) {
 
   return <div className="space-y-3" data-testid="storage-files">
     <p>{t(space.protection === "encrypted" ? "centralStorage.privateHint" : "centralStorage.publicHint")}</p>
-    <label className="grid grid-cols-[125px_minmax(0,1fr)] items-center gap-2">{t("centralStorage.name")}
+    {space.available && <><label className="grid grid-cols-[125px_minmax(0,1fr)] items-center gap-2">{t("centralStorage.name")}
       <input data-testid="storage-name" value={name} className={backupInput} disabled={disabled} placeholder={t("centralStorage.originalName")} onChange={(e) => setName(e.target.value)} />
     </label>
-    <Button data-testid="storage-save-as" variant="primary" disabled={disabled || !files} onClick={() => execute({ kind: "import", object: null, path: name, parents: [] })}>{t("centralStorage.upload")}</Button>
+    <Button data-testid="storage-save-as" variant="primary" disabled={disabled || !files} onClick={() => execute({ kind: "import", object: null, path: name, parents: [] })}>{t("centralStorage.upload")}</Button></>}
     {feedback && <p role="status">{feedback}</p>}
     {!!drafts.length && <div className="space-y-2 rounded border border-ui-warning-border bg-ui-warning-surface p-2">
       <strong>{t("centralStorage.pending")}</strong>
       {drafts.map((v) => <div key={v.id} className="flex flex-wrap items-center gap-2">
         <span className="break-all">{v.path} · {stamp(v)}</span>
         {v.change.kind === "save" && <Button data-testid="storage-save-draft" disabled={disabled} onClick={() => execute({ kind: "exportPending", operation: v.id })}>{t("centralStorage.copy")}</Button>}
-        <Button data-testid="storage-retry" disabled={disabled} onClick={() => execute({ kind: "retry", operation: v.id })}>{t("centralStorage.retry")}</Button>
+        <Button data-testid="storage-retry" disabled={disabled || !space.available} onClick={() => execute({ kind: "retry", operation: v.id })}>{t("centralStorage.retry")}</Button>
         <Button data-testid="storage-discard" disabled={disabled} onClick={() => execute({ kind: "discard", operation: v.id }, t("centralStorage.discardNote"))}>{t("centralStorage.discard")}</Button>
       </div>)}
     </div>}
@@ -136,12 +142,12 @@ export function SpaceFiles({ space, serial, run, disabled }: Props) {
         </section>}
       </div>;
     })}
-    <details>
+    {space.available && <details>
       <summary className="cursor-pointer text-theme-muted">{t("centralStorage.diagnostics")}</summary>
       <div className="mt-2 flex flex-wrap gap-2">
         <Button data-testid="storage-probe" disabled={disabled} onClick={() => probe(false)}>{t("centralStorage.probe")}</Button>
         <Button data-testid="storage-probe-large" disabled={disabled} onClick={() => probe(true)}>{t("centralStorage.multipart")}</Button>
       </div>
-    </details>
+    </details>}
   </div>;
 }

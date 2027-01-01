@@ -54,7 +54,7 @@ impl StorageJobs {
         }
         Err("STALE_BASE".into())
     }
-    pub(super) fn acquire(app: &AppHandle) -> Result<Lease, String> {
+    pub(super) fn lock_profile(app: &AppHandle) -> Result<std::fs::File, String> {
         let lock = std::fs::OpenOptions::new()
             .create(true)
             .read(true)
@@ -63,6 +63,10 @@ impl StorageJobs {
             .open(root(app)?.join("task.lock"))
             .map_err(|_| "LOCAL_IO")?;
         lock.try_lock().map_err(|_| "STORAGE_BUSY")?;
+        Ok(lock)
+    }
+    pub(super) fn acquire(app: &AppHandle) -> Result<Lease, String> {
+        let lock = Self::lock_profile(app)?;
         let jobs = app.state::<StorageJobs>().inner().clone();
         let id = Uuid::new_v4();
         let cancel = CancellationToken::new();

@@ -366,3 +366,57 @@ async fn reject_reused_operations_and_missing_payloads_during_fresh_rebuild() {
         vec![v.id]
     );
 }
+
+#[tokio::test]
+async fn account_changes_never_redirect_drafts_to_another_drive() {
+    let remote = Arc::new(Memory::default());
+    let root = tempfile::tempdir().unwrap();
+    let key = SpaceKey::generate().unwrap();
+    let code = key.recovery_code();
+    let id = key.namespace();
+    let writer = Uuid::new_v4();
+    let ctx = Context::default();
+    let a = VersionedStore::create(
+        remote.bind(id, root.path()).await,
+        key,
+        Protection::Encrypted,
+        writer,
+        &ctx,
+    )
+    .await
+    .unwrap();
+    let input = root.path().join("input");
+    fs::write(&input, b"irreplaceable draft").unwrap();
+    let version = a
+        .stage(
+            &Catalog::default(),
+            Mutation::create("draft".into()),
+            Some(&input),
+            &ctx,
+        )
+        .await
+        .unwrap();
+    drop(a);
+    fs::remove_file(&input).unwrap();
+    let detached = VersionedStore::from_binding(
+        ObjectStore::local_drafts(id, root.path()).await.unwrap(),
+        SpaceKey::parse(&code).unwrap(),
+        Protection::Encrypted,
+        writer,
+    )
+    .unwrap();
+    assert_eq!(detached.pending().unwrap()[0].id, version.id);
+    assert!(matches!(
+        detached.publish(version.id, &ctx).await,
+        Err(Error::Authorization)
+    ));
+    let copy = root.path().join("recovered");
+    detached
+        .export_pending(version.id, &copy, &ctx)
+        .await
+        .unwrap();
+    assert_eq!(fs::read(copy).unwrap(), b"irreplaceable draft");
+    detached.discard(version.id).unwrap();
+    assert!(detached.pending().unwrap().is_empty());
+    assert_eq!(remote.files.lock().unwrap().len(), 1);
+}

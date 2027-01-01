@@ -17,6 +17,17 @@ use tauri::{AppHandle, Manager, WebviewWindow};
 use uuid::Uuid;
 use zeroize::Zeroizing;
 
+/// Called with the Feishu connection lock held. Never wait for a transfer
+/// here, since it may itself be waiting to refresh the same grant.
+pub(crate) fn guard_account_change(
+    app: &AppHandle,
+    connection: &str,
+) -> Result<std::fs::File, String> {
+    let lock = StorageJobs::lock_profile(app)?;
+    Settings::load(app)?.allow_reassignment(connection)?;
+    Ok(lock)
+}
+
 fn admit(app: &AppHandle, window: &WebviewWindow) -> Result<(), String> {
     if !crate::windowing::origin::main_shell_allowed(app, window) {
         return Err("PERMISSION".into());
@@ -30,7 +41,7 @@ pub(crate) async fn storage_status(app: AppHandle, window: WebviewWindow) -> Res
     let settings = Settings::load(&app)?;
     let config = control::load(&app)?;
     let active = app.state::<StorageJobs>().progress();
-    let connections: Vec<_> = config
+    let mut connections: Vec<_> = config
         .connections
         .iter()
         .map(|c| {
@@ -38,6 +49,16 @@ pub(crate) async fn storage_status(app: AppHandle, window: WebviewWindow) -> Res
             "registered": !c.account_id.is_empty()})
         })
         .collect();
+    // Keep local recovery reachable if the shared account was removed.
+    for space in &settings.spaces {
+        if !connections
+            .iter()
+            .any(|entry| entry["id"] == space.connection)
+        {
+            connections.push(json!({"id":space.connection,"label":"Feishu","account":"",
+                "registered":false,"detached":true}));
+        }
+    }
     let spaces: Vec<_> = settings
         .spaces
         .iter()
@@ -279,10 +300,19 @@ pub(crate) async fn storage_run(
                 }
                 return Ok(Value::Null);
             }
+            if matches!(
+                action,
+                Action::Pending | Action::ExportPending { .. } | Action::Discard { .. }
+            ) {
+                let local = connection::open(&app, None, binding, writer).await?;
+                return files::execute(&app, &window, &local, action, ctx)
+                    .await
+                    .map_err(|e| e.to_string());
+            }
             let conn = lookup(&binding.connection)?;
             binding.check(conn)?;
             let drive = connection::drive(&app, &settings.proxy, conn, &binding.folder).await?;
-            let space = connection::open(&app, drive.clone(), binding, writer).await?;
+            let space = connection::open(&app, Some(drive.clone()), binding, writer).await?;
             if let Action::Probe { multipart } = action {
                 space.catalog(ctx).await.map_err(|e| e.to_string())?;
                 return Ok(json!(

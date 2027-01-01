@@ -7,7 +7,7 @@ export type Change = { kind: "move" | "remove" | "save" } | { kind: "resolve" | 
 export interface Space { id: string; connection: string; folder: string; protection: Protection; available: boolean }
 export interface StorageStatus {
   spaces: Space[];
-  connections: { id: string; label: string; account: string; registered: boolean }[];
+  connections: { id: string; label: string; account: string; registered: boolean; detached?: boolean }[];
   proxy: StorageProxy;
   active: { id: string; phase: string; done: number; total: number | null } | null;
 }
