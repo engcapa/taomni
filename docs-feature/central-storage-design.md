@@ -4,7 +4,7 @@
 
 **飞书版本能力的取舍**　优先验证飞书能否可靠返回版本号、按该版本读回原始字节，并支持跨客户端访问。满足条件时让飞书保存历史内容，Taomni 只维护必要的版本关系和目录。不能证明这些条件时，用不可变文件和版本清单提供相同的操作。两种方式都将恢复保存为新版本，保留原有历史。
 
-> V2 设计稿。统一存储层、飞书适配和普通文件入口已进入实施，详见[第一期实现说明](central-storage/implementation-status.md)和[实盘验证步骤](central-storage/feishu-validation.md)。基线为 `main` 与 `origin/main` 的 `164a0e52216776c7280ed1e6ad6a4ba4e353acea`。适用于 Windows、macOS、Linux 的 Tauri 桌面客户端。文中区分仓库事实、已确认范围、设计建议和需要真实服务验证的条件。
+> V2 设计稿。统一存储层、飞书适配、普通文件及 Notes 和 TOTP 手动同步已进入实施，详见[第一期实现说明](central-storage/implementation-status.md)和[实盘验证步骤](central-storage/feishu-validation.md)。基线为 `main` 与 `origin/main` 的 `164a0e52216776c7280ed1e6ad6a4ba4e353acea`。适用于 Windows、macOS、Linux 的 Tauri 桌面客户端。文中区分仓库事实、已确认范围、设计建议和需要真实服务验证的条件。
 
 ![统一存储服务向普通文件、插件和同步提供同一后端契约](central-storage/architecture.svg)
 

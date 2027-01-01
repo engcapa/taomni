@@ -113,7 +113,7 @@ fn combine(
                     sources,
                 });
                 match approval {
-                    Some(answer) => *answer.choices.get(&i).ok_or("CONFLICT")?,
+                    Some(answer) => *answer.choices.get(&i.to_string()).ok_or("CONFLICT")?,
                     None => 0,
                 }
             } else {
@@ -204,6 +204,12 @@ fn calculate(
     } else {
         incoming[0].clone()
     };
+    if approval
+        .as_ref()
+        .is_some_and(|a| a.choices.len() != review.conflicts.len())
+    {
+        return Err("CONFLICT".into());
+    }
     let mut target = merged.visible();
     owner.normalize(&mut target)?;
     let op = merged.op;

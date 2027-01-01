@@ -48,7 +48,9 @@ pub struct Packet {
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct Approval {
     pub proof: String,
-    pub choices: BTreeMap<usize, usize>,
+    // Both IPC envelopes use internally tagged serde enums. Their buffered
+    // maps preserve JSON object keys as strings, including numeric indices.
+    pub choices: BTreeMap<String, usize>,
 }
 
 #[derive(Serialize, Deserialize)]

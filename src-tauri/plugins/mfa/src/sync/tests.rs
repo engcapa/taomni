@@ -135,3 +135,53 @@ fn duplicate_totp_across_devices_keeps_existing_account() {
     assert_eq!(store::count_accounts(&b.db).unwrap(), 2);
     assert!(store::get_account(&b.db, &local).unwrap().is_some());
 }
+
+#[test]
+fn redacted_concurrent_metadata_can_be_resolved_through_tagged_host_rpc() {
+    let code = Key::generate(Kind::Totp).unwrap();
+    let a = Device::new(1, &code);
+    let b = Device::new(2, &code);
+    let account = a.add("totp");
+    a.add("hotp");
+    b.add("hotp");
+    b.call(Action::Receive {
+        packet: a.apply().unwrap(),
+    })
+    .unwrap();
+    assert!(b.apply().is_none());
+    a.db.execute(
+        "UPDATE mfa_accounts SET note='private one' WHERE id=?",
+        [account],
+    )
+    .unwrap();
+    b.db.execute(
+        "UPDATE mfa_accounts SET note='private two' WHERE kind='totp'",
+        [],
+    )
+    .unwrap();
+    b.call(Action::Receive {
+        packet: a.apply().unwrap(),
+    })
+    .unwrap();
+    let review = b.plan(None).review.unwrap();
+    assert_eq!(review.conflicts.len(), 1);
+    assert!(review.conflicts[0].sources[0].is_none());
+    assert!(review.conflicts[0].sources[1].is_some());
+    assert!(!serde_json::to_string(&review).unwrap().contains("private"));
+    let request: Request = serde_json::from_value(serde_json::json!({
+        "type":"run","id":b.id,"wrapped":b.wrapped,"action":{
+            "action":"plan","listed":b.call(Action::Status).unwrap().known,
+            "approval":{"proof":review.proof,"choices":{"0":1}}
+        }
+    }))
+    .unwrap();
+    let response = execute(&b.db, &b.vault, request).unwrap();
+    assert!(!response.to_string().contains(SEED));
+    assert!(!response.to_string().contains("private"));
+    let accounts = store::list_accounts(&b.db).unwrap();
+    assert!(
+        accounts
+            .iter()
+            .any(|x| x.kind == OtpKind::Totp && x.note == "private one")
+    );
+}

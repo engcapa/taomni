@@ -65,10 +65,13 @@ pub(super) async fn sync(
     ctx: &Context,
 ) -> Result<Review> {
     let mut listed = list(objects, ctx).await?;
-    if listed.is_empty() && !creating {
+    let status = owner.run(Action::Status).await?;
+    // A first upload may have been interrupted before the folder contained
+    // anything. Re-pairing can only replay a previously approved local packet.
+    // Never initialize a blank folder with a fresh join or an incomplete chain.
+    if listed.is_empty() && !creating && status.pending.is_none() {
         return Err("HISTORY_MISSING".into());
     }
-    let status = owner.run(Action::Status).await?;
     let mut known = status.known;
     if let Some(packet) = status.pending {
         // Never resurrect an old outbox under a directory with missing history.

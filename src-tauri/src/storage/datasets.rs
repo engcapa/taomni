@@ -242,3 +242,35 @@ pub(super) async fn execute(
         }
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn json_review_preserves_nonempty_choices_across_both_tagged_envelopes() {
+        let id = Uuid::new_v4();
+        let request: crate::storage::Request = serde_json::from_value(json!({
+            "kind":"dataset","action":{"op":"review","id":id,
+                "approval":{"proof":"preview","choices":{"0":1,"10":0}}}
+        }))
+        .unwrap();
+        let crate::storage::Request::Dataset {
+            action: Command::Review { approval, .. },
+        } = request
+        else {
+            panic!()
+        };
+        let action: Action =
+            serde_json::from_value(json!({"action":"plan","listed":[id],"approval":approval}))
+                .unwrap();
+        let Action::Plan {
+            approval: Some(a), ..
+        } = action
+        else {
+            panic!()
+        };
+        assert_eq!(a.choices["0"], 1);
+        assert_eq!(a.choices["10"], 0);
+    }
+}

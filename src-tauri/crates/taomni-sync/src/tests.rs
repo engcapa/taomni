@@ -40,7 +40,14 @@ impl Client {
             .insert(name.into(), value.into());
     }
     fn run(&self, a: Action) -> Outcome {
-        run(&self.dev, &self.db, &self.key, a).unwrap()
+        let wire = serde_json::to_value(a).unwrap();
+        run(
+            &self.dev,
+            &self.db,
+            &self.key,
+            serde_json::from_value(wire).unwrap(),
+        )
+        .unwrap()
     }
     fn receive(&self, p: &Packet) {
         self.run(Action::Receive {
@@ -59,7 +66,12 @@ impl Client {
         assert_eq!(review.conflicts.len(), choices.len());
         let out = self.plan(Some(Approval {
             proof: review.proof,
-            choices: choices.iter().copied().enumerate().collect(),
+            choices: choices
+                .iter()
+                .copied()
+                .enumerate()
+                .map(|(i, v)| (i.to_string(), v))
+                .collect(),
         }));
         if let Some(p) = &out.pending {
             self.run(Action::Ack { op: p.op });
