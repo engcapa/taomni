@@ -4,7 +4,8 @@ import { useT } from "../../lib/i18n";
 import { describePriorReturns } from "./returnTimeline";
 import { retiringMember, retirementSummary } from "./retiringMembers";
 import { departures, liveSpentEnds, originalPayers, requiredExits, type IndependentEvidence, type IndependentTarget } from "../../lib/orchestration/independentPeriods";
-import { maxReviewPeriods, parseReviewDepth, type ReturnInterval } from "../../lib/orchestration/returnPeriods";
+import { parseReviewDepth } from "../../lib/orchestration/returnPeriods";
+import { FleetReturnChoice, noReturn } from "./FleetReturnChoice";
 import { nanoUsd } from "../../lib/orchestration/nanoUsd";
 import type { PeriodProgress } from "../../lib/orchestration/periodScan";
 import {
@@ -38,12 +39,8 @@ const time = (n: number) => new Date(n).toISOString();
 
 export function FleetRestrictedRenewal({ subset, voluntary, replacement, generation, source, prior, evidence, turns, live, close, onRenewed }: Props) {
   const t = useT();
-  const [depth, setDepth] = useState("");
-  const [interval, setIntervalMode] = useState<ReturnInterval>("strict");
-  const retained = interval === "retained";
-  const rejoined = interval === "rejoined";
-  const repeated = interval === "repeated";
-  const absent = interval === "absent";
+  const [choice, changeChoice] = useState(noReturn);
+  const { readmit, interval, depth } = choice;
   const [omitted, setOmitted] = useState<string[]>([]);
   const [leaving, setLeaving] = useState<string[]>([]);
   const [amount, setAmount] = useState("");
@@ -51,7 +48,6 @@ export function FleetRestrictedRenewal({ subset, voluntary, replacement, generat
   const [stage, setStage] = useState<Stage>({ step: "input" });
   const [checked, setChecked] = useState<string[]>([]);
   const [agree, setAgree] = useState(false);
-  const [readmit, setReadmit] = useState<"unused" | "inactive" | "group">();
   // Core advertises voluntary exits even on a healthy, non-expiring
   // roster. The owner's current selection determines which path is open.
   const mayReadmit = !subset && canReviewReadmission(evidence);
@@ -89,7 +85,6 @@ export function FleetRestrictedRenewal({ subset, voluntary, replacement, generat
   const selectionReady = (!subset && !mandatory.length) || (subset && !!evidence.payerHistory
     && exitingAccounts.length > 0 && exitingAccounts.length < evidence.accounts.length && allSelected
     && (allowExtra || !extras.length));
-  const maxReductions = interval !== "strict" ? maxReviewPeriods : 7 - evidence.accounts.length;
   const depthChoice = readmit === "group" ? parseReviewDepth(interval, depth, evidence.accounts.length) : {};
   const validDepth = depthChoice !== undefined;
   const valid = validDepth && (!readmit || mayReadmit || replacing) && selectionReady && !!limitNano && resetAtMs > Date.now() && resetAtMs <= until;
@@ -376,7 +371,7 @@ export function FleetRestrictedRenewal({ subset, voluntary, replacement, generat
               || (!leaving.includes(row.accountAlias) && extras.length >= optionalLimit))}
             onChange={(e) => {
               const checked = e.target.checked;
-              setReadmit(undefined);
+              changeChoice(noReturn);
               setLeaving((old) => checked ? [...old, row.accountAlias]
                 : old.filter((alias) => alias !== row.accountAlias && (!required(row.accountAlias) || required(alias))));
             }} />
@@ -388,63 +383,8 @@ export function FleetRestrictedRenewal({ subset, voluntary, replacement, generat
       {mayReplace && <p data-testid="fleet-limited-replace" role="status">
         {t("orchestration.limitedReplacementHint", { leaving: exitingAccounts[0] })}
       </p>}
-      {(mayReadmit || mayReplace) && <label className="flex items-start gap-2">
-        <input type="checkbox" className="taomni-checkbox" data-testid="fleet-limited-readmit"
-          disabled={!!readmit && readmit !== "unused"} checked={readmit === "unused"}
-          onChange={(e) => setReadmit(e.target.checked ? "unused" : undefined)} />
-        <span>{t("orchestration.limitedReadmit")}</span>
-      </label>}
-      {(mayReadmit || mayReplace) && <label className="flex items-start gap-2">
-        <input type="checkbox" className="taomni-checkbox" data-testid="fleet-limited-readmit-paid"
-          disabled={!!readmit && readmit !== "inactive"} checked={readmit === "inactive"}
-          onChange={(e) => setReadmit(e.target.checked ? "inactive" : undefined)} />
-        <span>{t("orchestration.limitedReadmitPaid")}</span>
-      </label>}
-      {mayReadmit && evidence.accounts.length <= 5 && <label className="flex items-start gap-2">
-        <input type="checkbox" className="taomni-checkbox" data-testid="fleet-limited-readmit-group"
-          disabled={!!readmit && (readmit !== "group" || absent)} checked={readmit === "group" && !absent}
-          onChange={(e) => {
-            setDepth("");
-            setIntervalMode("strict");
-            setReadmit(e.target.checked ? "group" : undefined);
-          }} />
-        <span>{t("orchestration.limitedReadmitGroup")}</span>
-      </label>}
-      {mayReadmit && <label className="flex min-h-6 items-start gap-2">
-        <input type="checkbox" className="taomni-checkbox" data-testid="fleet-return-absent"
-          disabled={!!readmit && !absent} checked={absent}
-          onChange={(e) => {
-            setDepth("");
-            setIntervalMode(e.target.checked ? "absent" : "strict");
-            setReadmit(e.target.checked ? "group" : undefined);
-          }} />
-        <span>{t("orchestration.limitedAbsentChoice")}</span>
-      </label>}
-      {readmit === "group" && !absent && <label className="flex min-h-6 items-start gap-2">
-        <input type="checkbox" className="taomni-checkbox" data-testid="fleet-return-retained" checked={retained}
-          onChange={(e) => { setIntervalMode(e.target.checked ? "retained" : "strict"); setDepth(""); }} />
-        <span>{t("orchestration.limitedPeriodChoice")}</span>
-      </label>}
-      {readmit === "group" && !absent && evidence.accounts.length > 1 && <label className="flex min-h-6 items-start gap-2">
-        <input type="checkbox" className="taomni-checkbox" data-testid="fleet-return-rejoined" checked={rejoined}
-          onChange={(e) => { setIntervalMode(e.target.checked ? "rejoined" : "strict"); setDepth(""); }} />
-        <span>{t("orchestration.limitedRejoinedChoice")}</span>
-      </label>}
-      {readmit === "group" && !absent && evidence.accounts.length > 1 && <label className="flex min-h-6 items-start gap-2">
-        <input type="checkbox" className="taomni-checkbox" data-testid="fleet-return-repeated" checked={repeated}
-          onChange={(e) => { setIntervalMode(e.target.checked ? "repeated" : "strict"); setDepth(""); }} />
-        <span>{t("orchestration.limitedRepeatedChoice")}</span>
-      </label>}
-      {readmit === "group" && <label className="block">
-        {t(absent ? "orchestration.limitedAbsentDepth" : repeated ? "orchestration.limitedRepeatedDepth"
-          : rejoined ? "orchestration.limitedRejoinedDepth" : retained ? "orchestration.limitedPeriodDepth"
-          : "orchestration.limitedReductionDepth", { max: maxReductions })}
-        <input data-testid="fleet-return-depth" inputMode="numeric" className="taomni-input w-full"
-          autoComplete="off" spellCheck={false} aria-invalid={!validDepth} value={depth} onChange={(e) => setDepth(e.target.value)} />
-        {!validDepth && <span role="alert">{t(absent ? "orchestration.limitedAbsentInvalid"
-          : repeated ? "orchestration.limitedRepeatedInvalid" : interval !== "strict" ? "orchestration.limitedPeriodInvalid"
-          : "orchestration.limitedReductionInvalid", { max: maxReductions })}</span>}
-      </label>}
+      {(mayReadmit || mayReplace) && <FleetReturnChoice choice={choice} change={changeChoice}
+        active={evidence.accounts.length} mayReadmit={mayReadmit} validDepth={validDepth} />}
       <p data-testid="fleet-limited-hint">{t("orchestration.limitedHint", { time: time(until) })}</p>
       <Button disabled={!valid || expired} data-testid="fleet-limited-review"
         onClick={() => void inspect()}>{t("orchestration.limitedReview")}</Button>

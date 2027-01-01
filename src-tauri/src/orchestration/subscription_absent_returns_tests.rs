@@ -11,6 +11,7 @@ enum Step {
 
 fn close(f: &mut Joint, at: i64, previous: usize, costs: &[u128], step: Step) {
     let decision = match at {
+        300 => REDUCED,
         400 => "1111111111111111111111111111111111111111111111111111111111111111",
         500 => "2222222222222222222222222222222222222222222222222222222222222222",
         600 => "3333333333333333333333333333333333333333333333333333333333333333",
@@ -404,3 +405,6 @@ mod rejected;
 
 #[path = "subscription_extended_history_tests.rs"]
 mod extended;
+
+#[path = "subscription_single_gap_tests.rs"]
+mod single_gap;

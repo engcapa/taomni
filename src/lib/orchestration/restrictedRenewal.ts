@@ -70,7 +70,7 @@ function validSelection(s: Rebuild) {
   const replacement = Object.hasOwn(s, "replacePayer");
   if (replacement && (s.replacePayer !== true || modes.length !== 1 || s.readmitGroup
     || !Array.isArray(s.exitingAccounts) || s.exitingAccounts.length !== 1)) return false;
-  if (modes.length && (modes.length !== 1 || s[modes[0]] !== true || (s.readmitGroup && !s.absentPeriods && s.evidence.accounts.length > 5)
+  if (modes.length && (modes.length !== 1 || s[modes[0]] !== true || (s.readmitGroup && !s.absentPeriods && !s.singleGapPeriods && s.evidence.accounts.length > 5)
     || !canReviewReadmission(s.evidence) || Object.hasOwn(s, "exitingAccounts") !== replacement
     || Object.hasOwn(s, "voluntaryPayers") || Object.hasOwn(s, "combinedExit"))) return false;
   if (!validDepth(s, s.evidence.accounts.length)) return false;
@@ -118,7 +118,8 @@ function permitted(source: Rebuild, value: RestrictedReview) {
     || !Array.isArray(value.consents)) return false;
   const extra = value.consents.length - source.evidence.accounts.length;
   const returning = source.readmitGroup || source.readmitUnused || source.readmitInactive;
-  if (source.readmitGroup ? extra < (source.absentPeriods ? 1 : 2) || value.consents.length > 7
+  const groupSize = source.singleGapPeriods ? extra === 1 : extra >= (source.absentPeriods ? 1 : 2);
+  if (source.readmitGroup ? !groupSize || value.consents.length > 7
     : extra !== (departures(source.evidence)?.length ?? 0) + Number(!!returning)) return false;
   let total = 0n;
   let earliest = Infinity;
@@ -184,7 +185,7 @@ function permitted(source: Rebuild, value: RestrictedReview) {
   let combined = source.turns + prior;
   let previous = "";
   const history: ReductionPoint[] = [];
-  const periods = !!(source.reductions || source.reviewedPeriods || source.rejoinedPeriods || source.repeatedPeriods || source.absentPeriods);
+  const periods = Object.keys(depthFields(source)).length > 0;
   for (const row of returning ? value.consents.slice(source.evidence.accounts.length) : []) {
     if (!row || (row.type !== "readmit" && row.type !== "readmitInactive")
       || (!source.readmitGroup && (row.type === "readmitInactive") !== !!source.readmitInactive)
@@ -384,6 +385,7 @@ export async function confirmRestricted<T>(generation: string, source: Rebuild, 
   if (!fields(r, (source.evidence.expiredRoster ? 15 : mixed ? 14 : retireExpiredPayers ? 13 : source.exitingAccounts || retireInactive || retireUnused || retireLapsed ? 12 : previousAccounts ? 11 : previousFunding ? 10 : 9)
     + Number(!!source.voluntaryPayers) + Number(!!source.evidence.endedPayers) + Number(!!source.evidence.exhaustedPayers) + Number(names.length > 0)
     + Number(!!groupReview) + Object.keys(depthFields(source)).length)
+    || Object.hasOwn(r, "singleGapPeriods") !== !!source.singleGapPeriods || r.singleGapPeriods !== source.singleGapPeriods
     || Object.hasOwn(r, "absentPeriods") !== !!source.absentPeriods || r.absentPeriods !== source.absentPeriods
     || Object.hasOwn(r, "repeatedPeriods") !== !!source.repeatedPeriods || r.repeatedPeriods !== source.repeatedPeriods
     || Object.hasOwn(r, "rejoinedPeriods") !== !!source.rejoinedPeriods || r.rejoinedPeriods !== source.rejoinedPeriods

@@ -36,6 +36,8 @@ pub(in crate::orchestration) enum Readmission {
     Group,
     Series(usize),
     Window(usize),
+    // Exactly one departure at the oldest close, no other changes.
+    SingleGap(usize),
     Rejoined(usize),
     Repeated(usize),
     // At least one previous return must belong to someone still absent.
@@ -50,6 +52,7 @@ impl Readmission {
             Self::Group
                 | Self::Series(_)
                 | Self::Window(_)
+                | Self::SingleGap(_)
                 | Self::Rejoined(_)
                 | Self::Repeated(_)
                 | Self::Absent(_)

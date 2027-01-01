@@ -19,6 +19,7 @@ impl Readmission {
         match self {
             Self::Single(_) => Some(1),
             Self::Group if active < 6 => Some(1),
+            Self::SingleGap(n) if (2..=MAX_REVIEW_PERIODS).contains(&n) => Some(n),
             Self::Series(n) if (2..=7 - active).contains(&n) => Some(n),
             Self::Window(n) if active < 6 && (2..=MAX_REVIEW_PERIODS).contains(&n) => Some(n),
             Self::Rejoined(n)
@@ -224,7 +225,8 @@ impl OriginalFunding {
         let absent = matches!(mode, Readmission::Absent(_));
         let rejoined =
             absent || matches!(mode, Readmission::Rejoined(_) | Readmission::Repeated(_));
-        let interval = rejoined || matches!(mode, Readmission::Window(_));
+        let single_gap = matches!(mode, Readmission::SingleGap(_));
+        let interval = single_gap || rejoined || matches!(mode, Readmission::Window(_));
         let mut returns = Reentries::for_review(self, mode);
         let mut periods = Vec::new();
         let mut evidence = Vec::new();
@@ -233,6 +235,11 @@ impl OriginalFunding {
         for steps_back in 1..=depth {
             let current = predecessor.as_ref().unwrap_or(self);
             let (prior, removed, added) = current.predecessor(s, interval, rejoined)?;
+            // The owner names the exact span back to this single departure.
+            // Reject an earlier, wider prefix even if the same member left.
+            if single_gap && removed.len() != usize::from(steps_back == depth) {
+                return Err(reset_required());
+            }
             let removed = returns.observe(added, removed, steps_back, prior.previous)?;
             if interval {
                 periods.push(MembershipStep {
@@ -271,7 +278,7 @@ impl OriginalFunding {
         }
         if result.len() + self.members.len() > 7
             || result.is_empty()
-            || (mode.grouped() && !absent && result.len() < 2)
+            || (mode.grouped() && !absent && !single_gap && result.len() < 2)
             || (!mode.grouped() && result.len() != 1)
         {
             return Err(reset_required());
@@ -336,6 +343,7 @@ impl OriginalFunding {
                 Readmission::Group => "taomni.restricted.readmit-group.v1",
                 Readmission::Series(_) => "taomni.restricted.readmit-series.v1",
                 Readmission::Window(_) => "taomni.restricted.readmit-window.v1",
+                Readmission::SingleGap(_) => "taomni.restricted.readmit-single-gap.v1",
                 Readmission::Rejoined(_) => "taomni.restricted.readmit-rejoined.v1",
                 Readmission::Repeated(_) => "taomni.restricted.readmit-repeated.v1",
                 Readmission::Absent(_) => "taomni.restricted.readmit-absent.v1",
@@ -355,6 +363,7 @@ impl OriginalFunding {
             );
             record.source_review = match mode {
                 Readmission::Window(depth)
+                | Readmission::SingleGap(depth)
                 | Readmission::Rejoined(depth)
                 | Readmission::Repeated(depth)
                 | Readmission::Absent(depth) => {

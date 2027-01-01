@@ -17947,6 +17947,10 @@ controls:
   selector: '[data-testid="fleet-return-rejoined"]'
   kind: interactive
   optional: true
+- id: fleet-return-single-gap
+  selector: '[data-testid="fleet-return-single-gap"]'
+  kind: interactive
+  optional: true
 - id: fleet-return-absent
   selector: '[data-testid="fleet-return-absent"]'
   kind: interactive
@@ -26971,6 +26975,8 @@ R1976–R1980 的 TC-AGENT-353、355 在逐份预览和最终确认中核对记�
 R1971–R1975 的 TC-AGENT-355、356 核对公开 NDJSON 的末行换行、逐份摘要、与 JSON Lines 分开的追问同意、选择取消和拒绝后的焦点。仍须在三种隔离程序与桌面原生窗口实测。
 
 R1821–R1825 的 TC-AGENT-353、354 在离线 ACP 工作区复核公开 JSON Lines 的逐行结构、文件摘要、逐类审批、历史保留、取消与拒绝。真实程序、各系统原生选择器、跨轮传递与撤权仍须独立验证。
+
+R1991–R1995 的 TC-AGENT-357 核对单户退出后其余成员连续不变的审批、原付款、逐户确认和取消。签发来源、跨期变更、实际扣款及回滚仍须原生取证。
 
 R1986–R1990 的 TC-AGENT-342 说明旧日志的数据库清理顺序和乱序停止条件。原有日志、备份和剩余文件一并保留。
 

@@ -26,6 +26,9 @@ export function describePriorReturns(
     })).join(" ") : selected?.reductions ? t("orchestration.limitedReductionSummary", {
     count: selected.reductions,
   }) : "";
+  if (selected?.singleGapPeriods) {
+    return t("orchestration.limitedSingleGapSummary", { count: selected.singleGapPeriods }) + " " + changes;
+  }
   return selected?.absentPeriods
     ? t("orchestration.limitedAbsentSummary", { count: selected.absentPeriods }) + " " + changes
     : changes;

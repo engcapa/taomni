@@ -23,7 +23,7 @@ impl ReturningGroup {
         rows: &[Value],
     ) -> Result<Self> {
         let valid = match mode {
-            Readmission::Single(_) => candidates.len() == 1,
+            Readmission::Single(_) | Readmission::SingleGap(_) => candidates.len() == 1,
             Readmission::Absent(_) => (1..=6).contains(&candidates.len()),
             Readmission::Series(count) => (count..=6).contains(&candidates.len()),
             Readmission::Group
@@ -156,6 +156,13 @@ impl ReturningGroup {
         }
     }
 
+    pub(super) fn single_gap_periods(&self) -> Option<usize> {
+        match self.mode {
+            Some(Readmission::SingleGap(count)) => Some(count),
+            _ => None,
+        }
+    }
+
     pub(super) fn rejoined_periods(&self) -> Option<usize> {
         match self.mode {
             Some(Readmission::Rejoined(count)) => Some(count),
@@ -198,6 +205,7 @@ impl ReturningGroup {
                     Readmission::Group
                     | Readmission::Series(_)
                     | Readmission::Window(_)
+                    | Readmission::SingleGap(_)
                     | Readmission::Rejoined(_)
                     | Readmission::Repeated(_)
                     | Readmission::Absent(_),
@@ -225,6 +233,7 @@ impl ReturningGroup {
                 Readmission::Group
                 | Readmission::Series(_)
                 | Readmission::Window(_)
+                | Readmission::SingleGap(_)
                 | Readmission::Rejoined(_)
                 | Readmission::Repeated(_)
                 | Readmission::Absent(_),
@@ -235,6 +244,9 @@ impl ReturningGroup {
                 }
                 if let Some(count) = self.reviewed_periods() {
                     result["reviewedPeriods"] = json!(count);
+                }
+                if let Some(count) = self.single_gap_periods() {
+                    result["singleGapPeriods"] = json!(count);
                 }
                 if let Some(count) = self.absent_periods() {
                     result["absentPeriods"] = json!(count);
