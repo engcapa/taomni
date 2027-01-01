@@ -193,7 +193,8 @@ export function independentFixture(operation: Record<string, unknown>, run: Budg
   }
   resetIndependentExample();
   if (mode === "changed" || !row.reference) throw new Error();
-  return { ...header, status: "selected", asOfMs: Date.now(), route: {
+  const asOfMs = Date.now() - (mode === "priorSelection" ? 300000 : 0);
+  return { ...header, status: "selected", asOfMs, route: {
     accountAlias: row.accountAlias, provider: row.provider, endMs: row.reports[1].endMs,
     reference: row.reference, scopeKey: account.scopeKey, resetAtMs: account.resetAtMs,
     renewalReview: mode === "stale" ? "7".repeat(64) : account.renewalReview,

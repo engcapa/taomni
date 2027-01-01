@@ -53,7 +53,7 @@ type Reply = IndependentEvidence & PeriodProgress & Omit<IndependentTarget, "run
 type Outcome = { status: "limit" | "absent"; turns: number }
   | { status: "scanning"; progress: PeriodProgress }
   | { status: "compared"; progress: PeriodProgress; evidence: IndependentEvidence }
-  | { status: "selected"; route: IndependentRoute; progress: PeriodProgress };
+  | { status: "selected"; route: IndependentRoute; asOfMs: number; progress: PeriodProgress };
 
 const digest = (v: unknown) => typeof v === "string" && /^[0-9a-f]{64}$/.test(v);
 const date = (n: number) => Number.isSafeInteger(n) && n >= 0 && n <= 8.64e15;
@@ -343,6 +343,8 @@ export async function inspectIndependent(generation: string, target: Independent
     && route.endMs === end && route.endMs > Date.now() && route.reference === account.reference
     && digest(route.renewalReview) && route.renewalReview !== renewalReview
     && typeof route.scopeKey === "string" && route.resetAtMs <= view.asOfMs
-    && accountProvider(route.scopeKey, runId, route.resetAtMs) === account.provider) return { status, route, progress };
+    && accountProvider(route.scopeKey, runId, route.resetAtMs) === account.provider) {
+    return { status, route, asOfMs: view.asOfMs, progress };
+  }
   throw new Error();
 }

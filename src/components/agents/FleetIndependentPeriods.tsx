@@ -31,7 +31,8 @@ type Props = {
   onRenewed: (result?: { budget: Budget; id: string }) => void;
 };
 
-type State = { phase: "busy" | "paused"; progress?: PeriodProgress; choice?: IndependentChoice; previous?: string; retire?: Retirement }
+type Choice = IndependentChoice & { asOfMs: number; validUntilMs: number };
+type State = { phase: "busy" | "paused"; progress?: PeriodProgress; choice?: Choice; previous?: string; retire?: Retirement }
   | { phase: "compared"; progress: PeriodProgress; evidence: IndependentEvidence; selected?: string; limitAccount?: string; rebuild?: boolean; subset?: boolean }
   | { phase: "absent" | "limit"; turns: number }
   | { phase: "error" | "stopped" };
@@ -147,12 +148,12 @@ function History({ evidence, selected, onChoose, onLimit }: {
 }
 
 function deadline(state?: State) {
-  if (!state || !("progress" in state) || !state.progress) return;
-  const ends = state.phase === "compared"
-    ? state.evidence.accounts.filter((a) => a.current).map((a) => a.reports.at(-1)!.endMs)
-    : state.choice ? [state.choice.account.reports.at(-1)!.endMs] : [];
-  const unused = state.phase === "compared" ? departures(state.evidence)?.filter((a) => !a.lapsed).map((a) => a.resetAtMs) : undefined;
-  const spent = state.phase === "compared" ? liveSpentEnds(state.evidence) : [];
+  // Selection reuses the whole comparison, even before its first page arrives.
+  if (state?.phase === "busy" || state?.phase === "paused") return state.choice?.validUntilMs ?? state.progress?.expiresAtMs;
+  if (state?.phase !== "compared") return;
+  const ends = state.evidence.accounts.filter((a) => a.current).map((a) => a.reports.at(-1)!.endMs);
+  const unused = departures(state.evidence)?.filter((a) => !a.lapsed).map((a) => a.resetAtMs);
+  const spent = liveSpentEnds(state.evidence);
   return Math.min(state.progress.expiresAtMs, ...ends, ...spent, ...(unused ?? []));
 }
 
@@ -239,9 +240,13 @@ export function FleetIndependentPeriods(props: Props) {
     setState({ phase: "error" });
   }
 
-  function checkComparison() {
+  const comparedAt = state?.phase === "compared" ? state.evidence.asOfMs
+    : state?.phase === "busy" || state?.phase === "paused" ? state.choice?.asOfMs : undefined;
+
+  function checkComparison(since = comparedAt) {
     if (!owner.current()) return false;
-    if (cutoff !== undefined && Date.now() >= cutoff) {
+    const now = Date.now();
+    if ((cutoff !== undefined && now >= cutoff) || (since !== undefined && now < since)) {
       expireComparison();
       return false;
     }
@@ -281,7 +286,9 @@ export function FleetIndependentPeriods(props: Props) {
     if ((resume || account) && !checkComparison()) return;
     if (resume && (expired || state?.phase !== "paused" || ticket.current !== resume.ticket)) return;
     if (account && (!details || account !== choice || ticket.current !== details.progress.ticket)) return;
-    const selecting = account && details ? { account, progress: details.progress }
+    const selecting = account && details ? {
+      account, progress: details.progress, asOfMs: details.evidence.asOfMs, validUntilMs: cutoff!,
+    }
       : resume && state?.phase === "paused" ? state.choice : undefined;
     const previous = resume && state?.phase === "paused" ? state.previous : original;
     const retire = resume && state?.phase === "paused" ? state.retire ?? false : removeUnused;
@@ -322,7 +329,9 @@ export function FleetIndependentPeriods(props: Props) {
           setState({ phase: reply.status, turns: reply.turns });
           return;
         }
-        ticket.current = reply.progress.ticket;
+        // Core has consumed the selection ticket before either budget read.
+        ticket.current = reply.status === "selected" ? null : reply.progress.ticket;
+        if (selecting && !checkComparison()) return;
         if (reply.status === "compared") {
           if (reply.evidence.exhaustedPayers
             && (!canCloseSpent || !fleet.getState().capabilities.includes("billing.restrictedExhaustedPayers"))) throw new Error();
@@ -331,12 +340,14 @@ export function FleetIndependentPeriods(props: Props) {
           return;
         }
         if (reply.status === "selected") {
-          ticket.current = null;
+          if (!selecting || reply.asOfMs < selecting.asOfMs) {
+            expireComparison();
+            return;
+          }
           const budget = await readBudget(reply.route);
-          if (!current()) return;
+          if (!current() || !checkComparison(reply.asOfMs)) return;
           await readBudget(target);
-          if (!current()) return;
-          if (Date.now() >= Math.min(reply.route.endMs, reply.progress.expiresAtMs)) throw new Error();
+          if (!current() || !checkComparison(reply.asOfMs)) return;
           onOpen({ route: reply.route, budget, ownerKey: owner.key });
           return;
         }
