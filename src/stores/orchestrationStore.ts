@@ -230,7 +230,7 @@ export const useOrchestrationStore = create<OrchestrationUiState>((set, get, api
           : (snap.tasks[0]?.id ?? null);
       const feedRegistry = readLinks(snap);
       const capabilities = snap.capabilities?.filter((c) => (feedRegistry || c !== "feed.links")
-        && (snap.windowLabel === "main" || (c !== "race.select" && c !== "gate.create")));
+        && (snap.windowLabel === "main" || (c !== "race.select" && c !== "gate.create" && c !== "handoff.omitted")));
       set({
         loading: false,
         connected: true,

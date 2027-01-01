@@ -6,7 +6,7 @@ import {
 } from "../../lib/orchestration/taskHandoff";
 import { portableSelection, type TransferPreview } from "../../lib/orchestration/portableHandoff";
 import { portableExample, portableFixture } from "./orchestrationPortableHandoff";
-import type { OrchestrationResponse } from "../../lib/orchestration/ipc";
+import type { OrchestrationResponse, OrchestrationSubscriptionSnapshot } from "../../lib/orchestration/ipc";
 import type { DatabaseRecord } from "../../lib/orchestration/databaseSession";
 import type { StubState } from "./orchestrationSeed";
 
@@ -38,6 +38,19 @@ export function handoffHistory(args: Record<string, unknown>, state: { generatio
 }
 
 const mariaOwners = new WeakMap<object, string>();
+
+function omittedMode() {
+  const query = new URLSearchParams(location.search);
+  return query.get("fleetFixture") === "portable-handoff" ? query.get("inspectOmitted") : null;
+}
+
+export function subscribeOmittedHandoff(snapshot: OrchestrationSubscriptionSnapshot) {
+  const mode = omittedMode();
+  if (mode !== "on" && mode !== "denied") return;
+  snapshot.windowLabel = "main";
+  snapshot.subscriptionId = "sub-" + crypto.randomUUID().replaceAll("-", "");
+  snapshot.capabilities = [...(snapshot.capabilities ?? []), "handoff.omitted"];
+}
 
 export function subscribeReadHandoff(state: Pick<StubState, "tasks" | "fixtureApplied">, fixture: string | null, subscriptionId: string) {
   if (fixture === "portable-handoff") return portableFixture(state);
@@ -78,6 +91,22 @@ export function handoffFixture(s: StubState, cmd: string, params: Record<string,
   const token = s.seq.toString(16).padStart(32, "0");
   const target = s.tasks.find((task) => task.id === params.targetThread);
   if (!target || !s.runs.some((run) => run.id === params.runId && run.state === "active")) return fail;
+  if (cmd === "handoff.omitted") {
+    if (omittedMode() !== "on" || s.fixtureApplied !== "portable-handoff") return fail;
+    const entry = s.handoffs.find((item) => item.preview.handoffId === params.handoffId);
+    if (!entry || entry.deliveryState !== "awaiting_confirmation" || !("earlier" in entry.preview)) return fail;
+    const { selection, handoffId, sourceTaskId, previewHash, targetThread, expiresAtMs, omittedRanges } = entry.preview;
+    const source = s.tasks.find((task) => task.id === sourceTaskId);
+    const row = omittedRanges.find((item) => item.itemId === params.itemId);
+    if (!source || source.handoff?.handoffId !== handoffId || source.handoff.deliveryState !== "awaiting_confirmation" ||
+      expiresAtMs <= Date.now() || !selection.portable.includeRecent || row?.reason !== "budget_exceeded") return fail;
+    const current = portableSelection(source, target, "review", [], selection.portable);
+    const expected = { handoffId, previewHash, runId: selection.runId, sourceTaskId,
+      sourceRevision: selection.sourceRevision, targetThread, itemId: row.itemId };
+    if (!current || !matches(current, selection) || !matches(params, expected)) return fail;
+    const reviewSent = 33 - Number(row.itemId.slice("recent".length));
+    return success({ ...expected, reviewSent, originalBytes: row.originalBytes, expiresAtMs });
+  }
   if (cmd === "handoff.prepare") {
     const source = s.tasks.find((task) => task.id === params.sourceTaskId);
     if (!source || !Array.isArray(params.fields)) return fail;

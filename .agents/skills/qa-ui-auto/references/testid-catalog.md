@@ -4807,6 +4807,12 @@
 - `[data-testid="fleet-handoff-field-taskState"]` — interactive [optional] — F-WS-6.fleet-handoff-field-taskState
 - `[data-testid="fleet-handoff-preview"]` — display [optional] — F-WS-6.fleet-handoff-preview
 - `[data-testid="fleet-handoff-notice"]` — display [optional] — F-WS-6.fleet-handoff-notice
+- `[data-testid="fleet-handoff-omitted"]` — display [optional] — F-WS-6.fleet-handoff-omitted
+- `[data-testid="fleet-handoff-omitted-batch"]` — interactive [optional] — F-WS-6.fleet-handoff-omitted-batch
+- `[data-testid="fleet-handoff-omitted-batch-options"]` — display [optional] — F-WS-6.fleet-handoff-omitted-batch-options
+- `[data-testid="fleet-handoff-omitted-check"]` — interactive [optional] — F-WS-6.fleet-handoff-omitted-check
+- `[data-testid="fleet-handoff-omitted-result"]` — display [optional] — F-WS-6.fleet-handoff-omitted-result
+- `[data-testid="fleet-handoff-omitted-error"]` — display [optional] — F-WS-6.fleet-handoff-omitted-error
 - `[data-testid="fleet-handoff-approve"]` — interactive — F-WS-6.fleet-handoff-approve
 - `[data-testid="fleet-handoff-card"]` — display — F-WS-6.fleet-handoff-card
 - `[data-testid="fleet-handoff-confirmed"]` — display — F-WS-6.fleet-handoff-confirmed

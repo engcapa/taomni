@@ -3,6 +3,7 @@ import { useT } from "../../lib/i18n";
 import type { OrchestrationTask } from "../../lib/orchestration/ipc";
 import { portableCandidate } from "../../lib/orchestration/portableHandoff";
 import { PortableChoices, PortableDetails } from "./FleetPortableHandoff";
+import { FleetOmittedHandoff } from "./FleetOmittedHandoff";
 import { selectableHandoffFields } from "../../lib/orchestration/taskHandoff";
 import { useOrchestrationStore } from "../../stores/orchestrationStore";
 import { useVaultStore } from "../../stores/vaultStore";
@@ -81,7 +82,7 @@ function Transfer({ source, targets, generation, epoch }: Props) {
   function escape(event: KeyboardEvent<HTMLElement>) {
     if (event.key !== "Escape" || event.repeat || event.nativeEvent.isComposing ||
       event.nativeEvent.keyCode === 229 || event.defaultPrevented || (busy && !checking) ||
-      (event.target as HTMLElement).closest("select,[role=combobox]")) return;
+      (event.target as HTMLElement).closest(preview ? 'select,[role=combobox][aria-expanded="true"]' : "select,[role=combobox]")) return;
     event.preventDefault();
     event.stopPropagation();
     if (preview) void view.decide("revoke");
@@ -153,6 +154,8 @@ function Transfer({ source, targets, generation, epoch }: Props) {
                 </dl>
                 <p>{t("orchestration.transferLimit", { bytes: preview.totalBytes, budget: preview.budgetBytes })}</p>
               </>}
+              {view.inspectable && !busy && "earlier" in preview &&
+                <FleetOmittedHandoff preview={preview} current={view.inspectionCurrent} />}
               <p>{t("orchestration.transferExpiry", { time: new Date(preview.expiresAtMs).toLocaleTimeString() })}</p>
             </div>}
             <div className="flex flex-wrap gap-2">

@@ -1,4 +1,12 @@
 export const handoffEN = {
+  omittedHeading: "Check an omitted batch",
+  omittedHelp: "Only the annotation count is shown. This batch stays out of the handoff. Checking does not send anything or extend the preview.",
+  omittedBatch: "Omitted batch",
+  omittedPosition: "Batch {position}",
+  omittedCheck: "Check count",
+  omittedHide: "Hide count",
+  omittedPending: "Checking the selected batch…",
+  omittedError: "Could not verify this count. Check the preview and try again.",
   portableOptIn: "Share the implementation review with Codex",
   portableEligibility: "The original plan must link this completed implementation directly to the running verification task. The preview checks the approval and preserved work.",
   portableBoundary: "Only the local task mailbox receives this handoff. It sends nothing to a provider and grants no network access.",
@@ -91,6 +99,14 @@ export const handoffEN = {
 };
 
 export const handoffZHCN: typeof handoffEN = {
+  omittedHeading: "核对省略的批次",
+  omittedHelp: "仅显示标注条数。此批次仍不计入交接。核对不会发送交接，也不会延长预览期限。",
+  omittedBatch: "已省略的批次",
+  omittedPosition: "第 {position} 批",
+  omittedCheck: "核对条数",
+  omittedHide: "隐藏条数",
+  omittedPending: "正在核对所选批次…",
+  omittedError: "未能核实条数。请检查预览后重试。",
   portableOptIn: "向 Codex 移交实施阶段的审阅信息",
   portableEligibility: "原计划中，正在运行的验证任务须直接依赖本次已完成的实施任务。预览时会核实审批记录与保留的现场。",
   portableBoundary: "仅投递到本机的独立任务邮箱。此操作不会发给模型提供方，也不授予联网权限。",

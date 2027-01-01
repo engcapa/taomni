@@ -42,7 +42,7 @@ import { forgetSerialFixture, serialFixture } from "./orchestrationSerial";
 import { forgetInterfaceFixture, interfaceFixture } from "./orchestrationInterfaces";
 import { createSeedState, type StubState } from "./orchestrationSeed";
 import { phoneInvitationFixture } from "./orchestrationPhoneInvitation";
-import { handoffFixture } from "./orchestrationHandoff";
+import { handoffFixture, subscribeOmittedHandoff } from "./orchestrationHandoff";
 import { prChecksFixture, refreshFixture, resetPrChecksFixture } from "./orchestrationPrChecks";
 import { gateFixture, withGateFixture } from "./orchestrationGate";
 import { raceFixture, withRaceFixture } from "./orchestrationRace";
@@ -85,6 +85,7 @@ export async function invokeOrchestration<T>(cmd: string, args: Record<string, u
   }
   if (cmd === "orchestration_subscribe") {
     const snapshot = subscriptionFixture(state, SAMPLE_DIFF_LINES);
+    subscribeOmittedHandoff(snapshot);
     return withClineProbe(withReviewFixture(state, withRaceFixture(state, withGateFixture(state, snapshot)))) as T;
   }
   if (cmd === "orchestration_acp_background") {
@@ -148,6 +149,7 @@ export async function invokeOrchestration<T>(cmd: string, args: Record<string, u
     const requestId = req.requestId ?? "stub-req";
     const command = req.command ?? "";
     const params = req.params ?? {};
+    if (command === "handoff.omitted") return handoffFixture(state, command, params, requestId) as T;
     state.seq += 1;
     const now = Date.now();
     if (command === "gate.create" || command === "gate.resolve") return gateFixture(state, command, params, requestId) as T;

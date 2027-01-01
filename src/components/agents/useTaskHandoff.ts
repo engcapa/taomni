@@ -10,6 +10,7 @@ import {
 } from "../../lib/orchestration/portableHandoff";
 import { useOrchestrationStore as fleet } from "../../stores/orchestrationStore";
 import { useVaultStore as vault } from "../../stores/vaultStore";
+import { useWorkspacePlatformStore as workspace } from "../../stores/workspacePlatformStore";
 import { useDeadline } from "./FleetApproval";
 import {
   conflictsWithAcknowledgment, itemIdentity, reviewIdentity, handoffOwner, matchingDelivery, matchingRecipient, observedReview, precedingSummary,
@@ -29,6 +30,8 @@ export function useTaskHandoff(source: OrchestrationTask, targets: Orchestration
   const [draft, setDraft] = useState<PortableDraft | null>(null);
   const [preview, show] = useState<TransferPreview | null>(null);
   const [receipt, record] = useState<Pending | null>(null);
+  const [inspectable, allowInspection] = useState(false);
+  const inspection = useRef(false);
   const [busy, work] = useState<Action | null>(null);
   const [notice, report] = useState<Notice | null>(null);
   const [visible, reveal] = useState(!document.hidden);
@@ -58,7 +61,7 @@ export function useTaskHandoff(source: OrchestrationTask, targets: Orchestration
     handoffOwner(fleet.getState(), source, generation);
   const ready = () => owned() && !fleet.getState().loading;
 
-  function valid(review: TransferPreview | null) {
+  function valid(review: TransferPreview | null, observe = true) {
     const state = fleet.getState();
     const from = state.tasks.find((row) => row.id === source.id);
     if (sourceOwner.current && state.subscriptionId !== sourceOwner.current) return false;
@@ -66,7 +69,7 @@ export function useTaskHandoff(source: OrchestrationTask, targets: Orchestration
       !matchingRecipient(state, from, targetId, binding.current)) return false;
     if (!review) return true;
     if (observedReview(from.handoff, review)) {
-      previous.current = null;
+      if (observe) previous.current = null;
       return true;
     }
     // The prepare reply can beat the first list event. Once this review
@@ -75,7 +78,13 @@ export function useTaskHandoff(source: OrchestrationTask, targets: Orchestration
       previous.current === precedingSummary(state, from.handoff);
   }
 
+  function retireInspection() {
+    inspection.current = false;
+    allowInspection(false);
+  }
+
   function clearDraft() {
+    retireInspection();
     active.current = null;
     previous.current = null;
     binding.current = "";
@@ -162,11 +171,15 @@ export function useTaskHandoff(source: OrchestrationTask, targets: Orchestration
     check();
     const data = fleet.subscribe(check);
     const user = vault.subscribe(check);
+    const space = workspace.subscribe((next, prior) => {
+      if (inspection.current && next.activeWorkspaceId !== prior.activeWorkspaceId) retireInspection();
+    });
     document.addEventListener("visibilitychange", check);
     return () => {
       document.removeEventListener("visibilitychange", check);
       data();
       user();
+      space();
     };
   });
 
@@ -237,6 +250,7 @@ export function useTaskHandoff(source: OrchestrationTask, targets: Orchestration
     if (!valid(null)) return abandon("changed");
     const id = crypto.randomUUID();
     flight.current = id;
+    inspection.current = !!portable?.portable.includeRecent && fleet.getState().capabilities.includes("handoff.omitted");
     if (selection.fields.includes("mariadbReadIssue")) sourceOwner.current = fleet.getState().subscriptionId;
     const previousId = source.handoff?.handoffId;
     previous.current = precedingSummary(fleet.getState(), source.handoff);
@@ -249,6 +263,7 @@ export function useTaskHandoff(source: OrchestrationTask, targets: Orchestration
     if (!result || (portable && previousId === result.handoffId)) return abandon("unavailable");
     if (!valid(result)) return abandon("changed");
     active.current = result;
+    allowInspection(inspection.current && "earlier" in result && result.omittedRanges.length > 0);
     show(result);
     if (!("earlier" in result) && result.sourceRead && !await verifyRead(result, id)) return;
     if (flight.current !== id) return;
@@ -292,6 +307,7 @@ export function useTaskHandoff(source: OrchestrationTask, targets: Orchestration
     if (flight.current !== id) return;
     if (!ready() || !valid(preview)) return abandon("changed");
     if (preview.expiresAtMs <= Date.now()) return abandon("expired");
+    retireInspection();
     const mask = reviewIdentity(preview);
     submitted.current = { handoffId: preview.handoffId, recipient: preview.targetThread, mask };
     work(mode);
@@ -327,6 +343,8 @@ export function useTaskHandoff(source: OrchestrationTask, targets: Orchestration
     targetId, target, purpose, fields, selection, preview: expired ? null : preview, receipt, visible, summary,
     busy: busy ?? (loading ? "refresh" : null),
     notice, editable, select, choose: changePurpose, toggle, prepare, decide, refresh,
-    candidate, draft, editPortable,
+    candidate, draft, editPortable, inspectable,
+    inspectionCurrent: () => inspection.current && !!preview && active.current === preview && !flight.current &&
+      !submitted.current && !uncertain.current && ready() && valid(preview, false),
   };
 }

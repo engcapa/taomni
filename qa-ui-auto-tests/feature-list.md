@@ -20125,6 +20125,30 @@ controls:
   selector: '[data-testid="fleet-handoff-notice"]'
   kind: display
   optional: true
+- id: fleet-handoff-omitted
+  selector: '[data-testid="fleet-handoff-omitted"]'
+  kind: display
+  optional: true
+- id: fleet-handoff-omitted-batch
+  selector: '[data-testid="fleet-handoff-omitted-batch"]'
+  kind: interactive
+  optional: true
+- id: fleet-handoff-omitted-batch-options
+  selector: '[data-testid="fleet-handoff-omitted-batch-options"]'
+  kind: display
+  optional: true
+- id: fleet-handoff-omitted-check
+  selector: '[data-testid="fleet-handoff-omitted-check"]'
+  kind: interactive
+  optional: true
+- id: fleet-handoff-omitted-result
+  selector: '[data-testid="fleet-handoff-omitted-result"]'
+  kind: display
+  optional: true
+- id: fleet-handoff-omitted-error
+  selector: '[data-testid="fleet-handoff-omitted-error"]'
+  kind: display
+  optional: true
 - id: fleet-handoff-approve
   selector: '[data-testid="fleet-handoff-approve"]'
   kind: interactive
@@ -27849,6 +27873,8 @@ R1821–R1825 的 TC-AGENT-353、354 在离线 ACP 工作区复核公开 JSON Li
 合并主线 0d67fa60f 后，TC-AGENT-ORACLE-03 和 TC-AGENT-HBASE-FLAGS-03 另核对服务令牌与共享存储设备密钥。通用凭据入口拒绝读取或替换两者，撤回指定服务令牌不应影响存储登记。真实验收另列。
 
 合入 d5c1c8f09 后，TC-AGENT-296、326、MODULE-01、02、03 只接受 TaOffice Image 0.2.5、PDF 0.3.47、Visio 0.4.11。历史轮次保留原版本。六个目标的原生证据分别采集。
+
+R2631–R2635 的 TC-AGENT-OMITTED-01 检查双语批次选择、单项核对、过期、撤回和迟到响应。
 
 R2626–R2630 的 TC-AGENT-266 补单条省略核对、来源变更、过期与重复查询。
 
