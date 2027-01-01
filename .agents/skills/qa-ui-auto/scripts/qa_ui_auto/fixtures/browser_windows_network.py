@@ -127,17 +127,32 @@ def read_request(peer):
 # No worker connects to any remote service or receives a browser capability.
 HTTP_PAGE = """<!doctype html><meta charset="utf-8">
 <script>
-function restricted() {
+function restricted(scope = globalThis, checkDescriptor = false) {
   return ["RTCPeerConnection", "webkitRTCPeerConnection", "RTCIceTransport",
           "RTCDtlsTransport", "RTCSctpTransport", "WebTransport"]
-    .every(key => typeof globalThis[key] === "undefined");
+    .every(key => {
+      if (typeof scope[key] !== "undefined") return false;
+      if (!checkDescriptor) return true;
+      const descriptor = Object.getOwnPropertyDescriptor(scope, key);
+      return descriptor?.configurable === false && descriptor.writable === false &&
+             !Reflect.deleteProperty(scope, key) && !Reflect.set(scope, key, null);
+    });
 }
 function program(source) {
   return URL.createObjectURL(new Blob([restricted.toString(), "\\n", source],
                                       {type: "text/javascript"}));
 }
 async function verify() {
-  if (!restricted()) throw Error("Unexpected page transport");
+  if (!restricted(window, true)) throw Error("Unexpected page transport");
+  // Exercise synchronously created child contexts without any extra request.
+  const child = document.createElement("iframe");
+  child.hidden = true;
+  document.documentElement.appendChild(child);
+  try {
+    if (!restricted(child.contentWindow, true)) throw Error("Unexpected frame transport");
+  } finally {
+    child.remove();
+  }
   const first = program("postMessage({kind:'dedicated', ok:restricted()})");
   const second = program("onconnect=e=>e.ports[0].postMessage({kind:'shared', ok:restricted()})");
   const dedicated = new Worker(first);

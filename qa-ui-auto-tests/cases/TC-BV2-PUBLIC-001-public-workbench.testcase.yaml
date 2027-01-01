@@ -22,14 +22,24 @@ steps:
 - wait_for: '[data-testid="settings-browser-open"]'
 - click: '[data-testid="settings-browser-open"]'
 - wait_for: '[data-testid="bv2-workbench"]'
-- fill: {selector: '[data-testid="bv2-address"]', value: '${fixture.public_bing}'}
+- fill: {selector: '[data-testid="bv2-address"]', value: '${fixture.public_amap}'}
 - press: {selector: '[data-testid="bv2-address"]', key: Enter}
-- assert_browser_public: bing
+- assert_browser_public: amap
+- click: '[data-testid="bv2-private"] + button'
+- assert_browser_public: closed
+- fill: {selector: '[data-testid="bv2-address"]', value: '${fixture.public_aliyun}'}
+- press: {selector: '[data-testid="bv2-address"]', key: Enter}
+- assert_browser_public: aliyun
 - click: '[data-testid="bv2-private"] + button'
 - assert_browser_public: closed
 - fill: {selector: '[data-testid="bv2-address"]', value: '${fixture.public_baidu}'}
 - press: {selector: '[data-testid="bv2-address"]', key: Enter}
 - assert_browser_public: baidu
+- click: '[data-testid="bv2-private"] + button'
+- assert_browser_public: closed
+- fill: {selector: '[data-testid="bv2-address"]', value: '${fixture.public_bing}'}
+- press: {selector: '[data-testid="bv2-address"]', key: Enter}
+- assert_browser_public: bing
 - click: '[data-testid="bv2-private"] + button'
 - assert_browser_public: closed
 - fill: {selector: '[data-testid="bv2-address"]', value: '${fixture.public_gov}'}
@@ -72,11 +82,6 @@ steps:
 - assert_browser_public: ctrip
 - click: '[data-testid="bv2-private"] + button'
 - assert_browser_public: closed
-- fill: {selector: '[data-testid="bv2-address"]', value: '${fixture.public_amap}'}
-- press: {selector: '[data-testid="bv2-address"]', key: Enter}
-- assert_browser_public: amap
-- click: '[data-testid="bv2-private"] + button'
-- assert_browser_public: closed
 - fill: {selector: '[data-testid="bv2-address"]', value: '${fixture.public_weather}'}
 - press: {selector: '[data-testid="bv2-address"]', key: Enter}
 - assert_browser_public: weather
@@ -117,11 +122,6 @@ steps:
 - assert_browser_public: gitee
 - click: '[data-testid="bv2-private"] + button'
 - assert_browser_public: closed
-- fill: {selector: '[data-testid="bv2-address"]', value: '${fixture.public_aliyun}'}
-- press: {selector: '[data-testid="bv2-address"]', key: Enter}
-- assert_browser_public: aliyun
-- click: '[data-testid="bv2-private"] + button'
-- assert_browser_public: closed
 - assert_browser_public: complete
 - assert_no_runtime_errors: null
 verification:
@@ -140,46 +140,46 @@ verification:
     ui_standard: [UI-SRF-01]
     actions: [10, 11, 13, 15, 16, 18, 20, 21, 23, 25, 26, 28, 30, 31, 33, 35, 36, 38, 40, 41, 43, 45, 46, 48, 50, 51, 53, 55, 56, 58, 60, 61, 63, 65, 66, 68, 70, 71, 73, 75, 76, 78, 80, 81, 83, 85, 86, 88, 90, 91, 93, 95, 96, 98, 100, 101, 103, 105, 106, 108]
     checkpoints:
-    - {step: 12, expectation: Record the Bing search origin and native document and painted surface evidence.}
-    - {step: 14, expectation: The Bing search page closes and the browser profile is released.}
-    - {step: 17, expectation: Record the Baidu search origin and native document and painted surface evidence.}
-    - {step: 19, expectation: The Baidu search page closes and the browser profile is released.}
-    - {step: 22, expectation: Record the central government origin and native document and painted surface evidence.}
-    - {step: 24, expectation: The central government page closes and the browser profile is released.}
-    - {step: 27, expectation: Record the national news origin and native document and painted surface evidence.}
-    - {step: 29, expectation: The national news page closes and the browser profile is released.}
-    - {step: 32, expectation: Record the television origin and native document and painted surface evidence.}
-    - {step: 34, expectation: The television page closes and the browser profile is released.}
-    - {step: 37, expectation: Record the newspaper origin and native document and painted surface evidence.}
-    - {step: 39, expectation: The newspaper page closes and the browser profile is released.}
-    - {step: 42, expectation: Record the technology news origin and native document and painted surface evidence.}
-    - {step: 44, expectation: The technology news page closes and the browser profile is released.}
-    - {step: 47, expectation: Record the community video origin and native document and painted surface evidence.}
-    - {step: 49, expectation: The community video page closes and the browser profile is released.}
-    - {step: 52, expectation: Record the online retail origin and native document and painted surface evidence.}
-    - {step: 54, expectation: The online retail page closes and the browser profile is released.}
-    - {step: 57, expectation: Record the travel origin and native document and painted surface evidence.}
-    - {step: 59, expectation: The travel page closes and the browser profile is released.}
-    - {step: 62, expectation: Record the maps origin and native document and painted surface evidence.}
-    - {step: 64, expectation: The maps page closes and the browser profile is released.}
-    - {step: 67, expectation: Record the weather origin and native document and painted surface evidence.}
-    - {step: 69, expectation: The weather page closes and the browser profile is released.}
-    - {step: 72, expectation: Record the rail travel origin and native document and painted surface evidence.}
-    - {step: 74, expectation: The rail travel page closes and the browser profile is released.}
-    - {step: 77, expectation: Record the banking information origin and native document and painted surface evidence.}
-    - {step: 79, expectation: The banking information page closes and the browser profile is released.}
-    - {step: 82, expectation: Record the higher education origin and native document and painted surface evidence.}
-    - {step: 84, expectation: The higher education page closes and the browser profile is released.}
-    - {step: 87, expectation: Record the Palace Museum origin and native document and painted surface evidence.}
-    - {step: 89, expectation: The Palace Museum page closes and the browser profile is released.}
-    - {step: 92, expectation: Record the programming tutorials origin and native document and painted surface evidence.}
-    - {step: 94, expectation: The programming tutorials page closes and the browser profile is released.}
-    - {step: 97, expectation: Record the developer blogs origin and native document and painted surface evidence.}
-    - {step: 99, expectation: The developer blogs page closes and the browser profile is released.}
-    - {step: 102, expectation: Record the source hosting origin and native document and painted surface evidence.}
-    - {step: 104, expectation: The source hosting page closes and the browser profile is released.}
-    - {step: 107, expectation: Record the cloud services origin and native document and painted surface evidence.}
-    - {step: 109, expectation: The cloud services page closes and the browser profile is released.}
+    - {step: 12, expectation: Record the maps origin and native document and painted surface evidence.}
+    - {step: 14, expectation: The maps page closes and the browser profile is released.}
+    - {step: 17, expectation: Record the cloud services origin and native document and painted surface evidence.}
+    - {step: 19, expectation: The cloud services page closes and the browser profile is released.}
+    - {step: 22, expectation: Record the Baidu search origin and native document and painted surface evidence.}
+    - {step: 24, expectation: The Baidu search page closes and the browser profile is released.}
+    - {step: 27, expectation: Record the Bing search origin and native document and painted surface evidence.}
+    - {step: 29, expectation: The Bing search page closes and the browser profile is released.}
+    - {step: 32, expectation: Record the central government origin and native document and painted surface evidence.}
+    - {step: 34, expectation: The central government page closes and the browser profile is released.}
+    - {step: 37, expectation: Record the national news origin and native document and painted surface evidence.}
+    - {step: 39, expectation: The national news page closes and the browser profile is released.}
+    - {step: 42, expectation: Record the television origin and native document and painted surface evidence.}
+    - {step: 44, expectation: The television page closes and the browser profile is released.}
+    - {step: 47, expectation: Record the newspaper origin and native document and painted surface evidence.}
+    - {step: 49, expectation: The newspaper page closes and the browser profile is released.}
+    - {step: 52, expectation: Record the technology news origin and native document and painted surface evidence.}
+    - {step: 54, expectation: The technology news page closes and the browser profile is released.}
+    - {step: 57, expectation: Record the community video origin and native document and painted surface evidence.}
+    - {step: 59, expectation: The community video page closes and the browser profile is released.}
+    - {step: 62, expectation: Record the online retail origin and native document and painted surface evidence.}
+    - {step: 64, expectation: The online retail page closes and the browser profile is released.}
+    - {step: 67, expectation: Record the travel origin and native document and painted surface evidence.}
+    - {step: 69, expectation: The travel page closes and the browser profile is released.}
+    - {step: 72, expectation: Record the weather origin and native document and painted surface evidence.}
+    - {step: 74, expectation: The weather page closes and the browser profile is released.}
+    - {step: 77, expectation: Record the rail travel origin and native document and painted surface evidence.}
+    - {step: 79, expectation: The rail travel page closes and the browser profile is released.}
+    - {step: 82, expectation: Record the banking information origin and native document and painted surface evidence.}
+    - {step: 84, expectation: The banking information page closes and the browser profile is released.}
+    - {step: 87, expectation: Record the higher education origin and native document and painted surface evidence.}
+    - {step: 89, expectation: The higher education page closes and the browser profile is released.}
+    - {step: 92, expectation: Record the Palace Museum origin and native document and painted surface evidence.}
+    - {step: 94, expectation: The Palace Museum page closes and the browser profile is released.}
+    - {step: 97, expectation: Record the programming tutorials origin and native document and painted surface evidence.}
+    - {step: 99, expectation: The programming tutorials page closes and the browser profile is released.}
+    - {step: 102, expectation: Record the developer blogs origin and native document and painted surface evidence.}
+    - {step: 104, expectation: The developer blogs page closes and the browser profile is released.}
+    - {step: 107, expectation: Record the source hosting origin and native document and painted surface evidence.}
+    - {step: 109, expectation: The source hosting page closes and the browser profile is released.}
     - {step: 110, expectation: All twenty expected HTTPS origins loaded successfully and each produced nonblank native pixels.}
     - {step: 111, expectation: The workbench has no runtime errors.}
     results: [12, 14, 17, 19, 22, 24, 27, 29, 32, 34, 37, 39, 42, 44, 47, 49, 52, 54, 57, 59, 62, 64, 67, 69, 72, 74, 77, 79, 82, 84, 87, 89, 92, 94, 97, 99, 102, 104, 107, 109, 110, 111]

@@ -105,7 +105,7 @@ verification:
     - {step: 20, expectation: The installed workspace opens.}
     - {step: 23, expectation: The page channel pairs and the engine starts. The local TCP bridge must preserve end-to-end certificate rejection before HTTP. The selectable alert identifies a certificate failure without reporting a proxy or startup failure.}
     - {step: 25, expectation: The invalid surface and engine lease disappear without additional requests.}
-    - {step: 28, expectation: The origin verifies one direct GET from the installed host with no upstream request. The success pixel appears only after both workers confirm restricted RTC and WebTransport APIs.}
+    - {step: 28, expectation: The origin verifies one direct GET from the installed host with no upstream request. The success pixel requires immutable transport restrictions in the page and a freshly created child frame. Both workers must also confirm restricted RTC and WebTransport APIs.}
     - {step: 30, expectation: The direct surface and engine lease disappear without additional requests.}
     - {step: 32, expectation: The previously saved route is none.}
     - {step: 36, expectation: The new route is app.}

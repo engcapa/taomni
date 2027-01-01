@@ -19,8 +19,10 @@ from ..steps import StepError
 
 CASE = "TC-BV2-PUBLIC-001"
 SITES = {
-    "bing": "https://cn.bing.com/",
+    "amap": "https://www.amap.com/",
+    "aliyun": "https://www.aliyun.com/",
     "baidu": "https://www.baidu.com/",
+    "bing": "https://cn.bing.com/",
     "gov": "https://www.gov.cn/",
     "xinhua": "https://www.news.cn/",
     "cctv": "https://www.cctv.com/",
@@ -29,7 +31,6 @@ SITES = {
     "bilibili": "https://www.bilibili.com/",
     "jd": "https://www.jd.com/",
     "ctrip": "https://www.ctrip.com/",
-    "amap": "https://www.amap.com/",
     "weather": "https://www.weather.com.cn/",
     "rail": "https://www.12306.cn/index/",
     "boc": "https://www.boc.cn/",
@@ -38,7 +39,6 @@ SITES = {
     "runoob": "https://www.runoob.com/",
     "cnblogs": "https://www.cnblogs.com/",
     "gitee": "https://gitee.com/",
-    "aliyun": "https://www.aliyun.com/",
 }
 # Cross-host redirects are explicit. Never accept arbitrary suffixes, a search
 # result for a mistyped URL, or a different origin behind a captive portal.
