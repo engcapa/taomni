@@ -70,6 +70,7 @@ steps:
     equals:
     - fleet-task-item-T-141
     - fleet-task-item-T-143
+    - fleet-task-item-T-147
 - press: End
 - assert_focus_on: '[data-testid="fleet-filter-done"]'
 - press: Home
@@ -82,7 +83,106 @@ steps:
     - fleet-task-item-T-143
     - fleet-task-item-T-145
     - fleet-task-item-T-146
+    - fleet-task-item-T-147
 - screenshot: tc-agent-003.png
+- assert_no_runtime_errors: null
+- click: '[data-testid="fleet-feed-run-current"]'
+- assert_attribute:
+    selector: '[data-testid="fleet-feed-run-id"]'
+    name: value
+    equals: 'run-billing-1'
+- assert_items:
+    selector: '[data-testid^="fleet-task-item-"]'
+    attribute: data-testid
+    equals:
+    - fleet-task-item-T-141
+    - fleet-task-item-T-142
+    - fleet-task-item-T-143
+- assert_attribute:
+    selector: '[data-testid="fleet-run-tree"]'
+    name: role
+    equals: 'tree'
+- assert_attribute:
+    selector: '[data-testid="fleet-group"]'
+    name: aria-expanded
+    equals: 'true'
+- click: '[data-testid="fleet-group"]'
+- assert_focus_on: '[data-testid="fleet-group"]'
+- assert_attribute:
+    selector: '[data-testid="fleet-group"]'
+    name: aria-expanded
+    equals: 'false'
+- assert_count:
+    selector: '[data-testid^="fleet-task-item-"]'
+    equal: 0
+- assert_visible: '[data-testid="fleet-approval-card"]'
+- press: ArrowRight
+- assert_attribute:
+    selector: '[data-testid="fleet-group"]'
+    name: aria-expanded
+    equals: 'true'
+- press: ArrowRight
+- assert_focus_on: '[data-testid="fleet-task-item-T-141"]'
+- press: End
+- assert_focus_on: '[data-testid="fleet-task-item-T-143"]'
+- assert_attribute:
+    selector: '[data-testid="fleet-task-item-T-141"]'
+    name: aria-selected
+    equals: 'true'
+- press: ArrowLeft
+- assert_focus_on: '[data-testid="fleet-group"]'
+- press: Enter
+- assert_attribute:
+    selector: '[data-testid="fleet-group"]'
+    name: aria-expanded
+    equals: 'false'
+- press: Space
+- assert_attribute:
+    selector: '[data-testid="fleet-group"]'
+    name: aria-expanded
+    equals: 'true'
+- fill:
+    selector: '[data-testid="fleet-feed-run-id"]'
+    value: 'run-checkout-2'
+- assert_items:
+    selector: '[data-testid^="fleet-task-item-"]'
+    attribute: data-testid
+    equals:
+    - fleet-task-item-T-145
+    - fleet-task-item-T-146
+    - fleet-task-item-T-147
+- fill:
+    selector: '[data-testid="fleet-feed-search"]'
+    value: 'repo:billing'
+- assert_visible: '[data-testid="fleet-feed-empty"]'
+- press: Escape
+- assert_attribute:
+    selector: '[data-testid="fleet-feed-run-id"]'
+    name: value
+    equals: 'run-checkout-2'
+- assert_items:
+    selector: '[data-testid^="fleet-task-item-"]'
+    attribute: data-testid
+    equals:
+    - fleet-task-item-T-145
+    - fleet-task-item-T-146
+    - fleet-task-item-T-147
+- fill:
+    selector: '[data-testid="fleet-feed-run-id"]'
+    value: 'run-checkout'
+- assert_visible: '[data-testid="fleet-feed-empty"]'
+- click: '[data-testid="fleet-feed-reset"]'
+- assert_focus_on: '[data-testid="fleet-feed-search"]'
+- assert_items:
+    selector: '[data-testid^="fleet-task-item-"]'
+    attribute: data-testid
+    equals:
+    - fleet-task-item-T-141
+    - fleet-task-item-T-142
+    - fleet-task-item-T-143
+    - fleet-task-item-T-145
+    - fleet-task-item-T-146
+    - fleet-task-item-T-147
 - assert_no_runtime_errors: null
 verification:
   review: reviewed
@@ -131,7 +231,7 @@ verification:
     - step: 21
       expectation: No hidden stale result remains in the list.
     - step: 24
-      expectation: Only running rows remain after clearing search.
+      expectation: The running filter retains both running tasks and the ready handoff target.
     - step: 26
       expectation: End reaches the last status tab.
     - step: 28
@@ -145,6 +245,107 @@ verification:
     - 26
     - 28
     - 30
+  - id: R3
+    requirement: Fold only the current Run and navigate between its header and tasks.
+    ui_standard:
+    - UI-LST-02
+    - UI-LST-03
+    - UI-LST-06
+    - UI-A11Y-04
+    actions:
+    - 31
+    - 36
+    - 41
+    - 43
+    - 45
+    - 48
+    - 50
+    - 52
+    checkpoints:
+    - step: 32
+      expectation: The shortcut copies the selected task’s actual Run ID.
+    - step: 33
+      expectation: Only the three tasks in the billing Run remain.
+    - step: 34
+      expectation: The hierarchy has one keyboard navigation context.
+    - step: 35
+      expectation: The matching Run starts expanded.
+    - step: 37
+      expectation: The group keeps focus while its children are absent.
+    - step: 38
+      expectation: The collapsed header reports its state.
+    - step: 39
+      expectation: No task is rendered under the collapsed header.
+    - step: 40
+      expectation: The selected approval stays visible in task details.
+    - step: 42
+      expectation: Right expands the header in place.
+    - step: 44
+      expectation: Right moves to the first child.
+    - step: 46
+      expectation: End focuses the last filtered task.
+    - step: 47
+      expectation: Navigation keeps the original task selected.
+    - step: 49
+      expectation: Left returns to the parent.
+    - step: 51
+      expectation: Enter collapses the parent.
+    - step: 53
+      expectation: Space expands the parent.
+    results:
+    - 32
+    - 33
+    - 34
+    - 35
+    - 37
+    - 38
+    - 39
+    - 40
+    - 42
+    - 44
+    - 46
+    - 47
+    - 49
+    - 51
+    - 53
+  - id: R4
+    requirement: Combine an exact Run ID with repository search and recover from an empty match.
+    ui_standard:
+    - UI-LST-07
+    - UI-KEY-01
+    - UI-INP-03
+    actions:
+    - 54
+    - 56
+    - 58
+    - 61
+    - 63
+    checkpoints:
+    - step: 55
+      expectation: The other full ID selects only checkout tasks.
+    - step: 57
+      expectation: No task matches both filters.
+    - step: 59
+      expectation: Escape clears only the active search field.
+    - step: 60
+      expectation: All checkout tasks reappear.
+    - step: 62
+      expectation: A partial ID never selects a Run.
+    - step: 64
+      expectation: Clearing the filters puts focus in task search.
+    - step: 65
+      expectation: All six tasks return in their original order.
+    - step: 66
+      expectation: Folding, navigation and filtering raised no runtime errors.
+    results:
+    - 55
+    - 57
+    - 59
+    - 60
+    - 62
+    - 64
+    - 65
+    - 66
   visual:
   - check: Layout, contrast and clipping
     method: manual
@@ -156,3 +357,10 @@ verification:
 ui_standard:
 - UI-PAT-05
 - UI-TAB-02
+- UI-LST-02
+- UI-LST-03
+- UI-LST-06
+- UI-A11Y-04
+- UI-LST-07
+- UI-KEY-01
+- UI-INP-03

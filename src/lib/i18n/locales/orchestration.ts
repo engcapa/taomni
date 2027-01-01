@@ -1,8 +1,10 @@
 import { localInspectionEN, localInspectionZHCN } from "./orchestrationLocalInspection";
 import { automationEN, automationZHCN } from "./orchestrationAutomation";
+import { feedEN, feedZHCN } from "./orchestrationFeed";
 import { catalogEN, catalogZHCN } from "./orchestrationCatalog";
 
 const en = {
+  ...feedEN,
   ...catalogEN,
   ...localInspectionEN,
   checkCatalog: "Show agents and check host isolation",
@@ -392,6 +394,7 @@ const en = {
 };
 
 const zhCN: typeof en = {
+  ...feedZHCN,
   ...catalogZHCN,
   ...localInspectionZHCN,
   checkCatalog: "查看 Agent 目录并检查本机隔离",

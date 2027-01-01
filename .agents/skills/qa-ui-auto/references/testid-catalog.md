@@ -4685,6 +4685,10 @@
 - `[data-testid="fleet-runtime-health"]` — display — F-WS-6.fleet-runtime-health
 - `[data-testid="fleet-tab-feed"]` — interactive — F-WS-6.fleet-tab-feed
 - `[data-testid="fleet-tab-usage"]` — interactive — F-WS-6.fleet-tab-usage
+- `[data-testid="fleet-feed-run-id"]` — interactive [optional] — F-WS-6.fleet-feed-run-id
+- `[data-testid="fleet-feed-run-current"]` — interactive [optional] — F-WS-6.fleet-feed-run-current
+- `[data-testid="fleet-run-tree"]` — display [optional] — F-WS-6.fleet-run-tree
+- `[data-testid="fleet-feed-reset"]` — interactive [optional] — F-WS-6.fleet-feed-reset
 - `[data-testid="fleet-feed-list"]` — display — F-WS-6.fleet-feed-list
 - `[data-testid="fleet-notice"]` — display [optional] — F-WS-6.fleet-notice
 - `[data-testid="fleet-task-copy-open"]` — interactive [optional] — F-WS-6.fleet-task-copy-open
@@ -6695,7 +6699,7 @@
 - `[data-testid="fleet-run-modal"]` — display — F-WS-6.fleet-run-modal
 - `[data-testid="fleet-run-close"]` — interactive — F-WS-6.fleet-run-close
 - `[data-testid="fleet-back-to-list"]` — interactive — F-WS-6.fleet-back-to-list
-- `[data-testid="fleet-group"]` — display — F-WS-6.fleet-group
+- `[data-testid="fleet-group"]` — interactive — F-WS-6.fleet-group
 - `[data-testid="fleet-filter-blocked"]` — interactive — F-WS-6.fleet-filter-blocked
 - `[data-testid="fleet-plan-scope"]` — display — F-WS-6.fleet-plan-scope
 - `[data-testid="fleet-approval-impact"]` — display — F-WS-6.fleet-approval-impact

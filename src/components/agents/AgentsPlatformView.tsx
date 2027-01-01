@@ -16,6 +16,7 @@ import { Button } from "../ui/Button";
 import { IconButton } from "../ui/IconButton";
 import { SectionTabs, sectionTab } from "../ui/SectionTabs";
 import { FleetRunContext } from "./FleetRunContext";
+import { revealRun, useFeedLifetime } from "./feedView";
 import { FleetInbox } from "./FleetFeedList";
 import { FleetNewRunModal } from "./FleetNewRunModal";
 import { FleetModelArtifacts } from "./FleetModelArtifacts";
@@ -27,6 +28,7 @@ import { FleetUsageView } from "./FleetUsageView";
 export function AgentsPlatformView({ docked = false }: { docked?: boolean } = {}) {
   const t = useT();
   const store = useOrchestrationStore();
+  useFeedLifetime();
   const showDetail = store.compactDetail;
   const [automationOpen, setAutomationOpen] = useState(false);
 
@@ -95,6 +97,7 @@ export function AgentsPlatformView({ docked = false }: { docked?: boolean } = {}
       const current = useOrchestrationStore.getState();
       const task = current.tasks.find((row) => detail?.taskId ? row.id === detail.taskId : row.runId === detail?.runId);
       if (task) {
+        revealRun(task.runId);
         current.setSearchQuery("");
         current.setFilter("all");
         current.selectTask(task.id);

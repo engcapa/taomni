@@ -28,6 +28,7 @@ steps:
     equals:
     - fleet-task-item-T-145
     - fleet-task-item-T-146
+    - fleet-task-item-T-147
 - assert_count:
     selector: '[data-testid="fleet-group"]'
     equal: 1
@@ -51,6 +52,7 @@ steps:
     - fleet-task-item-T-143
     - fleet-task-item-T-145
     - fleet-task-item-T-146
+    - fleet-task-item-T-147
 - click: '[data-testid="fleet-task-item-T-141"]'
 - assert_text:
     selector: '[data-testid="fleet-approval-impact"]'
@@ -94,7 +96,7 @@ verification:
     - 14
     checkpoints:
     - step: 8
-      expectation: Repository filtering includes the two checkout tasks.
+      expectation: Repository filtering includes all three checkout tasks, including the ready handoff target.
     - step: 9
       expectation: Only one run remains.
     - step: 11

@@ -19650,6 +19650,22 @@ controls:
 - id: fleet-tab-usage
   selector: '[data-testid="fleet-tab-usage"]'
   kind: interactive
+- id: fleet-feed-run-id
+  selector: '[data-testid="fleet-feed-run-id"]'
+  kind: interactive
+  optional: true
+- id: fleet-feed-run-current
+  selector: '[data-testid="fleet-feed-run-current"]'
+  kind: interactive
+  optional: true
+- id: fleet-run-tree
+  selector: '[data-testid="fleet-run-tree"]'
+  kind: display
+  optional: true
+- id: fleet-feed-reset
+  selector: '[data-testid="fleet-feed-reset"]'
+  kind: interactive
+  optional: true
 - id: fleet-feed-list
   selector: '[data-testid="fleet-feed-list"]'
   kind: display
@@ -27531,7 +27547,7 @@ controls:
   kind: interactive
 - id: fleet-group
   selector: '[data-testid="fleet-group"]'
-  kind: display
+  kind: interactive
 - id: fleet-filter-blocked
   selector: '[data-testid="fleet-filter-blocked"]'
   kind: interactive
@@ -27616,6 +27632,8 @@ R1821–R1825 的 TC-AGENT-353、354 在离线 ACP 工作区复核公开 JSON Li
 合并主线 0d67fa60f 后，TC-AGENT-ORACLE-03 和 TC-AGENT-HBASE-FLAGS-03 另核对服务令牌与共享存储设备密钥。通用凭据入口拒绝读取或替换两者，撤回指定服务令牌不应影响存储登记。真实验收另列。
 
 合入 d5c1c8f09 后，TC-AGENT-296、326、MODULE-01、02、03 只接受 TaOffice Image 0.2.5、PDF 0.3.47、Visio 0.4.11。历史轮次保留原版本。六个目标的原生证据分别采集。
+
+R2496–R2500 的 TC-AGENT-003、025 核对含 T-147 的当前任务列表，补按完整 Run 编号筛选、组折叠与展开、键盘操作及重置。
 
 R2491–R2495 的 TC-AGENT-345 补多人续期确认后撤下旧预算、等待期间禁用重复操作、结果不明时回到读取入口，另验跨到期时刻的真实授权和回执。
 
