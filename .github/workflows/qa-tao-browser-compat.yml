@@ -1,0 +1,145 @@
+name: Installed Tao Browser comparison
+
+on:
+  workflow_call:
+    inputs:
+      group: {type: string, required: true}
+      target: {type: string, required: true}
+
+permissions:
+  contents: read
+
+jobs:
+  select:
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-24.04
+    outputs:
+      targets: ${{ steps.allow.outputs.targets }}
+    steps:
+      - id: allow
+        env:
+          CHECK: ${{ inputs.group }}
+          IMAGE: ${{ inputs.target }}
+        run: |
+          python - <<'PY'
+          import json, os
+          group, selected = os.environ["CHECK"], os.environ["IMAGE"]
+          targets = ["windows-2025", "macos-15", "macos-15-intel"]
+          if group not in ("controlled", "migration", "media", "diagnostic", "public", "rollback", "dock", "restricted"):
+              raise SystemExit("Explicit comparison group missing")
+          if group == "restricted":
+              targets = ["windows-2025"]
+          if selected != "all":
+              if selected not in targets:
+                  raise SystemExit("Unexpected runner for comparison")
+              targets = [selected]
+          with open(os.environ["GITHUB_OUTPUT"], "a") as stream:
+              print("targets=" + json.dumps(targets), file=stream)
+          PY
+
+  native:
+    needs: select
+    name: ${{ inputs.group }} on ${{ matrix.target }}
+    strategy:
+      fail-fast: false
+      matrix:
+        target: ${{ fromJSON(needs.select.outputs.targets) }}
+    runs-on: ${{ matrix.target }}
+    timeout-minutes: 310
+    defaults:
+      run:
+        shell: bash
+    env:
+      PYTHONPATH: .agents/skills/qa-ui-auto/scripts
+      PYTHONDONTWRITEBYTECODE: '1'
+      CARGO_PROFILE_RELEASE_LTO: 'false'
+      CARGO_PROFILE_RELEASE_CODEGEN_UNITS: '16'
+      CARGO_PROFILE_DEV_DEBUG: '0'
+      CARGO_PROFILE_TEST_DEBUG: '0'
+      CARGO_INCREMENTAL: '0'
+      CARGO_NET_RETRY: '5'
+      RUST_BACKTRACE: '1'
+      CMAKE_BUILD_PARALLEL_LEVEL: '4'
+      QA_GROUP: ${{ inputs.group }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: ./.github/actions/qa-runtime
+        with:
+          mode: native
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: arduino/setup-protoc@v3
+        with:
+          repo-token: ${{ secrets.GITHUB_TOKEN }}
+      - uses: ilammy/msvc-dev-cmd@v1
+        if: runner.os == 'Windows'
+        with:
+          arch: x64
+      - name: Prepare platform adapters
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: ./.github/actions/qa-runtime/browser-comparison.ps1
+      - name: Prepare Kerberos, OCR and Apple SDK
+        if: runner.os == 'macOS'
+        run: |
+          brew install krb5 ninja
+          echo "SHELL=/bin/zsh" >> "$GITHUB_ENV"
+          echo "LIBGSSAPI_IMPL=mit" >> "$GITHUB_ENV"
+          echo "LIBGSSAPI_PREFIX=$(brew --prefix krb5)" >> "$GITHUB_ENV"
+          echo "PKG_CONFIG_PATH=$(brew --prefix krb5)/lib/pkgconfig" >> "$GITHUB_ENV"
+          bash .github/actions/qa-runtime/install-macos-ocr.sh
+          xcodebuild -version
+      - uses: Swatinem/rust-cache@v2
+        with:
+          shared-key: browser-compat-${{ matrix.target }}
+          cache-workspace-crates: false
+          workspaces: |
+            src-tauri -> target/qa-ui-auto
+            src-tauri -> target
+      - name: Verify comparison dependencies
+        run: |
+          python -m pip install -r qa-ui-auto-tests/native/browser-v2/compat/requirements.txt
+          python -m pip check
+          python -m qa_ui_auto run --help
+          python .agents/skills/qa-ui-auto/scripts/setup_screenshot_ocr.py
+          python -B -m unittest discover -s qa-ui-auto-tests/native/browser-v2/compat
+          python -B -m unittest test_browser_compat_package test_browser_compat_runner test_browser_compat_transports test_browser_compat_lab
+          cmake --version
+          ninja --version
+          cargo --version
+          df -h
+      - name: Verify Windows driver
+        if: runner.os == 'Windows'
+        run: |
+          cargo install tauri-driver --version 2.0.4 --locked
+          tauri-driver --help
+          msedgedriver --version
+      - uses: actions/cache@v4
+        with:
+          path: ${{ runner.temp }}/tao-verified-sdk
+          key: tao-browser-sdk-158-8127-108-${{ matrix.target }}-${{ inputs.group == 'controlled' && 'with-reference' || 'cef' }}
+      - name: Install, qualify and run the selected native comparison
+        run: |
+          args=()
+          case "$QA_GROUP" in
+            public) args+=(--authorize-public) ;;
+            diagnostic) args+=(--authorize-diagnostic) ;;
+          esac
+          python -B qa-ui-auto-tests/native/browser-v2/compat/campaign.py "$QA_GROUP" "${args[@]}" \
+            --cache "$RUNNER_TEMP/tao-verified-sdk" --target src-tauri/target/browser-host \
+            --output qa-ui-auto-report/comparison
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: tao-browser-${{ inputs.group }}-${{ matrix.target }}-${{ github.run_id }}-${{ github.run_attempt }}
+          include-hidden-files: true
+          if-no-files-found: warn
+          retention-days: 14
+          path: |
+            qa-ui-auto-report/comparison/
+            !qa-ui-auto-report/comparison/**/native-appdata/**
+            !qa-ui-auto-report/comparison/**/native-appconfig/**
+            !qa-ui-auto-report/comparison/**/native-appcache/**
+            !qa-ui-auto-report/comparison/**/_workdirs/**

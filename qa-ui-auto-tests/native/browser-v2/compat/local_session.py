@@ -1,0 +1,193 @@
+"""Run real Linux Native cases on an owned desktop without impersonating a hosted image."""
+from __future__ import annotations
+
+from contextlib import ExitStack
+import hashlib
+import json
+import os
+from pathlib import Path
+import platform
+import re
+import signal
+import subprocess
+import sys
+import tempfile
+import time
+
+import yaml
+
+HERE = Path(__file__).resolve().parent
+ROOT = HERE.parents[3]
+SCRIPTS = ROOT / ".agents/skills/qa-ui-auto/scripts"
+sys.path.insert(0, str(SCRIPTS))
+from native_build import QA_APP_ID, qa_binary, verify_identity
+from qa_ui_auto.provenance import input_digest
+from qa_ui_auto.runner_receipt import verify_runner_receipt
+
+
+def require(test, reason):
+    if not test:
+        raise RuntimeError(reason)
+
+
+def isolated(env, home):
+    keep = {"PATH", "LANG", "LC_ALL", "TERM", "PYTHONPATH", "PYTHONDONTWRITEBYTECODE",
+            "RUST_BACKTRACE", "RUST_LOG", "TZ", "WEBKIT_DISABLE_DMABUF_RENDERER",
+            "TAOMNI_QA_BROWSER_COMPAT", "TAOMNI_QA_BROWSER_COMPAT_STAGE",
+            "TAOMNI_QA_BROWSER_CHROME", "TAOMNI_QA_BROWSER_PUBLIC", "TAOMNI_QA_BROWSER_DIAGNOSTIC",
+            "TAOMNI_QA_BROWSER_OS_INPUT"}
+    session = {name: env[name] for name in keep if name in env}
+    for name in ("config", "cache", "run", "data", "state", "work"):
+        (home / name).mkdir(mode=0o700)
+    session.update(HOME=str(home), TMPDIR=str(home / "work"), XDG_RUNTIME_DIR=str(home / "run"),
+                   XDG_DATA_HOME=str(home / "data"), XDG_STATE_HOME=str(home / "state"),
+                   XDG_CONFIG_HOME=str(home / "config"), XDG_CACHE_HOME=str(home / "cache"),
+                   LC_ALL="C.UTF-8", LANG="C.UTF-8", GDK_BACKEND="x11", XDG_SESSION_TYPE="x11",
+                   GTK_IM_MODULE="fcitx", QT_IM_MODULE="fcitx", XMODIFIERS="@im=fcitx")
+    return session
+
+
+def owned(stack, output, program, *args):
+    log = stack.enter_context((output / (program + ".log")).open("xb"))
+    process = subprocess.Popen([program, *args], stdin=subprocess.DEVNULL,
+                               stdout=log, stderr=subprocess.STDOUT, start_new_session=True)
+    def retire():
+        if process.poll() is not None:
+            return
+        process.terminate()
+        try:
+            process.wait(timeout=6)
+        except subprocess.TimeoutExpired:
+            process.kill()
+            process.wait(timeout=6)
+    stack.callback(retire)
+    return process
+
+
+def query(*args):
+    return subprocess.run(args, timeout=6, check=True, text=True,
+                          stdout=subprocess.PIPE, stderr=subprocess.PIPE).stdout.strip()
+
+
+def await_ready(process, test):
+    end = time.monotonic() + 15
+    while time.monotonic() < end and process.poll() is None:
+        try:
+            if test():
+                return
+        except (RuntimeError, OSError, subprocess.SubprocessError):
+            pass
+        time.sleep(.15)
+    raise RuntimeError(f"Private desktop process {process.args[0]} not ready")
+
+
+def keyboard(stack, output):
+    root = Path(os.environ["XDG_CONFIG_HOME"]) / "fcitx5"
+    root.mkdir(mode=0o700)
+    (root / "profile").write_text(
+        "[Groups/0]\nName=QA\nDefault Layout=us\nDefaultIM=pinyin\n"
+        "[Groups/0/Items/0]\nName=keyboard-us\nLayout=\n"
+        "[Groups/0/Items/1]\nName=pinyin\nLayout=\n[GroupOrder]\n0=QA\n", encoding="utf-8")
+    (root / "config").write_text(
+        "[Hotkey]\nEnumerateWithTriggerKeys=False\n[Hotkey/TriggerKeys]\n[Hotkey/AltTriggerKeys]\n"
+        "[Hotkey/ActivateKeys]\n[Hotkey/DeactivateKeys]\n"
+        "[Hotkey/EnumerateForwardKeys]\n[Hotkey/EnumerateBackwardKeys]\n", encoding="utf-8")
+    ime = owned(stack, output, "fcitx5")
+    await_ready(ime, lambda: query(
+        "gdbus", "call", "--session", "--dest", "org.freedesktop.DBus",
+        "--object-path", "/org/freedesktop/DBus",
+        "--method", "org.freedesktop.DBus.GetConnectionUnixProcessID",
+        "org.fcitx.Fcitx5") == f"(uint32 {ime.pid},)")
+    return ime
+
+
+def verify_report(output, ids, desktop, code):
+    files = list(output.glob("run-*/summary.json"))
+    require(len(files) == 1, "Missing or ambiguous run result")
+    path = files[0]
+    raw = path.read_bytes()
+    report = json.loads(raw)
+    receipt = json.loads(path.with_name("runner_receipt.json").read_bytes())
+    receipt_binding = [binding for binding in receipt["artifacts"] if binding["path"] == "summary.json"]
+    identity = report["native_identity"]
+    require(code in (0, 1) and code == report["exit_code"] == receipt["exitCode"]
+            and report["identity_stable"] and report["dry_run"] is False
+            and report["mode"] == "native" and report["platform"] == "Linux" and report["workers"] == 1
+            and identity["identifier"] == QA_APP_ID and identity["profile"] == "release"
+            and identity["binary_sha256"] == desktop["binary_sha256"]
+            and identity["source_sha256"] == desktop["source_sha256"] == report["identity"]["source_sha256"]
+            and sorted(report["selection"]["selected"]) == sorted(ids)
+            and sorted(c["id"] for c in report["cases"]) == sorted(ids)
+            and receipt["purpose"] == "native-runner" and verify_runner_receipt(receipt)["valid"]
+            and len(receipt_binding) == 1 and receipt_binding[0]["bytes"] == len(raw)
+            and receipt_binding[0]["sha256"] == "sha256:" + hashlib.sha256(raw).hexdigest(),
+            "Native results are stale, unbound or incomplete")
+    for row in report["cases"]:
+        case, = (ROOT / "qa-ui-auto-tests/cases").glob(row["id"] + "-*.testcase.yaml")
+        require(row["case_sha256"] == input_digest(case), "Test case changed during execution")
+    print("Verified local desktop, runner receipt, inputs and totals", report["totals"], flush=True)
+    require(code == 0 and report["totals"]["passed"] == len(ids), "Some native cases did not pass")
+
+
+def desktop(output, ids):
+    import psutil
+    screen = os.environ["DISPLAY"]
+    require(re.fullmatch(":[1-9][0-9]{1,4}", screen), "Unexpected virtual display")
+    pid = int(Path("/tmp/.X" + screen[1:] + "-lock").read_text())
+    server = psutil.Process(pid)
+    ancestors = {p.pid for p in psutil.Process().parents()}
+    require(server.name() == "Xvfb" and screen in server.cmdline() and server.uids().real == os.getuid()
+            and server.ppid() in ancestors and "XTEST" in query("xdpyinfo")
+            and Path(f"/proc/{pid}/ns/net").stat().st_ino == Path("/proc/self/ns/net").stat().st_ino,
+            "Unowned virtual display")
+    os.environ["TAOMNI_QA_BROWSER_XSERVER"] = str(pid)
+    binary = qa_binary(release=True)
+    build = verify_identity(binary)
+    require(build["identifier"] == QA_APP_ID and build["profile"] == "release", "Need QA Release")
+    config = output / "config.yaml"
+    config.write_text(yaml.safe_dump({
+        "app": {"base_url": "http://127.0.0.1:5000", "mode": "native", "native_binary": str(binary)},
+        "worker": {"parallel": 1}, "report": {"dir": str(output), "keep_runs": 0}
+    }), encoding="utf-8")
+    with ExitStack() as stack:
+        wm = owned(stack, output, "openbox", "--sm-disable")
+        await_ready(wm, lambda: "window id" in query("xprop", "-root", "_NET_SUPPORTING_WM_CHECK"))
+        query("xset", "s", "off")
+        ime = keyboard(stack, output)
+        facts = {"platform": platform.freedesktop_os_release()["PRETTY_NAME"], "kernel": platform.release(),
+                 "arch": platform.machine(), "server": "Xvfb", "display": screen, "wm": "Openbox",
+                 "ime": "fcitx5-pinyin", "network": "private" if os.getenv("TAOMNI_QA_BROWSER_LAB") else "public",
+                 "runner": "local", "hosted": False, "cases": list(ids)}
+        (output / "local-session.json").write_text(json.dumps(facts), encoding="utf-8")
+        code = subprocess.run([sys.executable, "-B", "-m", "qa_ui_auto", "run",
+                               "--mode", "native", "--config", str(config), "--require-pass",
+                               "--filter", ",".join(ids)], cwd=ROOT).returncode
+        require(server.is_running() and wm.poll() is None and ime.poll() is None,
+                "The owned desktop stopped before the test completed")
+        verify_report(output, ids, build, code)
+
+
+def execute(group, ids, output, env):
+    require(platform.system() == "Linux" and os.getuid() != 0 and not os.getenv("GITHUB_ACTIONS"),
+            "Expected an unprivileged local Linux desktop")
+    with tempfile.TemporaryDirectory(prefix="bv3-desktop-") as raw:
+        home = Path(raw).resolve()
+        session = isolated(env, home)
+        command = ["dbus-run-session", "--", "xvfb-run", "-a", "-s",
+                   "-screen 0 1920x1080x24 -nolisten tcp +extension XTEST +extension RANDR",
+                   sys.executable, "-B", str(Path(__file__).resolve()), "--desktop", str(output), *ids]
+        if group != "public":
+            command = [sys.executable, "-B", str(HERE / "linux_lab.py"), "--", *command]
+        subprocess.run(command, env=session, cwd=ROOT, check=True)
+
+
+if __name__ == "__main__":
+    from campaign import GROUPS
+    args = sys.argv[1:]
+    require(len(args) >= 3 and args[0] == "--desktop" and os.getuid() != 0
+            and not os.getenv("GITHUB_ACTIONS") and platform.system() == "Linux"
+            and any(set(args[2:]) <= set(group) for group in GROUPS.values())
+            and bool(os.getenv("TAOMNI_QA_BROWSER_PUBLIC")) != bool(os.getenv("TAOMNI_QA_BROWSER_LAB")),
+            "Use campaign.py to prepare a private desktop")
+    signal.signal(signal.SIGTERM, lambda *_: sys.exit(143))
+    desktop(Path(args[1]), args[2:])

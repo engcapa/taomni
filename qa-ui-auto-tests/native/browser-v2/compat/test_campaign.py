@@ -1,0 +1,133 @@
+"""Verify dispatch boundaries without launching a desktop, changing trust or sending packets."""
+from __future__ import annotations
+
+from datetime import datetime, timedelta, timezone
+import hashlib
+import os
+from pathlib import Path
+import sys
+import tempfile
+import unittest
+from unittest.mock import patch
+
+import yaml
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import campaign as qa
+import local_session
+import restricted
+
+
+class CampaignTest(unittest.TestCase):
+    def test_groups_cover_all_native_cases_and_never_share_diagnostic_or_public(self):
+        names = {name for group, ids in qa.GROUPS.items() if group != "dock" for name in ids}
+        expected = {*qa.native(*range(1, 14)), *qa.PUBLIC, qa.DRAFT}
+        expected.update(f"TC-BV2-WIN-{n:03}" for n in range(4, 8))
+        self.assertEqual(names, expected)
+        self.assertEqual(sum(len(ids) for k, ids in qa.GROUPS.items() if k != "dock"), len(names))
+        for group, ids in qa.GROUPS.items():
+            for cid in ids:
+                path, = (qa.ROOT / "qa-ui-auto-tests/cases").glob(cid + "-*.testcase.yaml")
+                case = yaml.safe_load(path.read_bytes())
+                self.assertIn("native", case["modes"])
+                self.assertEqual(group == "diagnostic", "browser_compat_diagnostic" in case["fixtures"])
+                self.assertEqual(group == "public", bool({"browser_public", "browser_compat_interruption"}
+                                                          & set(case["fixtures"])))
+            with self.assertRaises(ValueError):
+                qa.selection(group, [ids[0], ids[0]])
+        with self.assertRaises(ValueError):
+            qa.selection("controlled", [qa.PUBLIC[0]])
+
+    def test_authorization_cannot_leak_between_processes(self):
+        with patch.object(qa, "current", return_value="windows-x86_64"):
+            for group in qa.GROUPS:
+                options = {"diagnostic": group == "diagnostic", "public": group == "public"}
+                qa.check_scope(group, **options, env={})
+                for flag in ("diagnostic", "public"):
+                    with self.assertRaises(ValueError):
+                        qa.check_scope(group, env={}, **{**options, flag: not options[flag]})
+                for forbidden in (*qa.PINS.values(), "TAOMNI_QA_BROWSER_PUBLIC", "TAOMNI_QA_BROWSER_DIAGNOSTIC",
+                                  "TAOMNI_CEF_DATAGRAM_AUTHORITIES", "TAOMNI_CEF_WORKBENCH_PIN"):
+                    with self.assertRaises(ValueError):
+                        qa.check_scope(group, env={forbidden: "prior"}, **options)
+
+    def test_type_checked_stage_prevents_synthetic_media_or_faults_in_a_release(self):
+        with patch.object(qa, "read_receipt") as read:
+            record = {"mediaSource": False, "failureProbes": False, "dock": False,
+                      "current": {"pin": "first"}, "upgrade": {"pin": "next"}}
+            read.return_value = record
+            env = {}
+            qa.pinned_env(env, "public", "stage")
+            self.assertEqual(env[qa.PINS["current"]], "first")
+            self.assertEqual(env[qa.PINS["upgrade"]], "next")
+            for key in ("mediaSource", "failureProbes", "dock", "ports", "legacy"):
+                read.return_value = {**record, key: True}
+                with self.assertRaises(ValueError):
+                    qa.pinned_env({}, "public", "stage")
+        self.assertFalse(qa.enroll_windows("public"))
+        self.assertFalse(qa.enroll_windows("restricted"))
+
+    def test_private_linux_runner_never_inherits_personal_sessions_or_github_credentials(self):
+        with tempfile.TemporaryDirectory() as raw:
+            root = Path(raw).resolve()
+            session = local_session.isolated({
+                "PATH": "/bin", "HOME": "personal", "DISPLAY": ":0", "WAYLAND_DISPLAY": "user",
+                "DBUS_SESSION_BUS_ADDRESS": "unix:path=host", "HTTP_PROXY": "private",
+                "GITHUB_TOKEN": "personal", "XAUTHORITY": "private", "SSH_AUTH_SOCK": "private",
+                "TAOMNI_QA_BROWSER_DIAGNOSTIC": "1", "TAOMNI_QA_BROWSER_COMPAT_STAGE": "fixture",
+            }, root)
+            self.assertEqual(session["HOME"], str(root))
+            self.assertEqual(session["TAOMNI_QA_BROWSER_DIAGNOSTIC"], "1")
+            for forbidden in ("DISPLAY", "WAYLAND_DISPLAY", "DBUS_SESSION_BUS_ADDRESS", "HTTP_PROXY",
+                              "GITHUB_TOKEN", "XAUTHORITY", "SSH_AUTH_SOCK"):
+                self.assertNotIn(forbidden, session)
+
+    def test_manual_dispatch_is_opt_in_and_uses_the_standard_runner(self):
+        root = qa.ROOT / ".github/workflows"
+        workflow = yaml.safe_load((root / "qa-native.yml").read_bytes())
+        options = workflow.get(True, workflow.get("on"))["workflow_dispatch"]["inputs"]
+        choose = options["browser_compat_group"]
+        self.assertEqual(choose["default"], "none")
+        self.assertEqual(set(choose["options"]), set(qa.GROUPS) | {"none"})
+        self.assertIn("workflow_dispatch", workflow["jobs"]["browser-compatibility"]["if"])
+        self.assertIn("browser_compat_group == 'none'", workflow["jobs"]["native"]["if"])
+        sub = yaml.safe_load((root / "qa-tao-browser-compat.yml").read_bytes())
+        self.assertEqual(list(sub.get(True, sub.get("on"))), ["workflow_call"])
+        self.assertEqual(sub["permissions"], {"contents": "read"})
+        steps = sub["jobs"]["native"]["steps"]
+        launch = next(step["run"] for step in steps if "campaign.py" in step.get("run", ""))
+        self.assertIn("public) args+=(--authorize-public)", launch)
+        self.assertIn("diagnostic) args+=(--authorize-diagnostic)", launch)
+        self.assertNotIn("TAOMNI_QA_BROWSER_DIAGNOSTIC", sub["jobs"]["native"]["env"])
+
+    def test_https_controller_consumes_only_a_fresh_exact_loopback_leaf(self):
+        from cryptography import x509
+        from cryptography.hazmat.primitives import hashes, serialization
+        from cryptography.hazmat.primitives.asymmetric import ec
+        from cryptography.x509.oid import ExtendedKeyUsageOID, NameOID
+        import ipaddress
+        key = ec.generate_private_key(ec.SECP256R1())
+        def generate(name="localhost", net="127.0.0.1", minutes=10, ca=False):
+            now = datetime.now(timezone.utc)
+            subject = x509.Name([x509.NameAttribute(NameOID.COMMON_NAME, name)])
+            return (x509.CertificateBuilder().subject_name(subject).issuer_name(subject)
+                    .public_key(key.public_key()).serial_number(x509.random_serial_number())
+                    .not_valid_before(now - timedelta(minutes=1)).not_valid_after(now + timedelta(minutes=minutes))
+                    .add_extension(x509.BasicConstraints(ca=ca, path_length=None), critical=True)
+                    .add_extension(x509.KeyUsage(True, False, False, False, False, False, False, False, False), True)
+                    .add_extension(x509.ExtendedKeyUsage([ExtendedKeyUsageOID.SERVER_AUTH]), True)
+                    .add_extension(x509.SubjectAlternativeName([
+                        x509.DNSName("localhost"), x509.IPAddress(ipaddress.ip_address(net))]), False)
+                    .sign(key, hashes.SHA256()).public_bytes(serialization.Encoding.DER))
+        raw = generate()
+        self.assertEqual(restricted.leaf(raw)[1], hashlib.sha256(raw).hexdigest().upper())
+        for invalid in (raw + b"junk", generate(name="another"), generate(net="127.0.0.2"),
+                        generate(minutes=20), generate(ca=True)):
+            with self.assertRaises(ValueError):
+                restricted.leaf(invalid)
+        with self.assertRaises(ValueError):
+            restricted.isolated({"GITHUB_ACTIONS": "true"})
+
+
+if __name__ == "__main__":
+    unittest.main()

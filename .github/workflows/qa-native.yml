@@ -3,6 +3,16 @@ name: Native QA Smoke
 on:
   workflow_dispatch:
     inputs:
+      browser_compat_group:
+        description: Isolated signed Browser comparison. Public HTTPS and unsandboxed diagnostics are independent opt-ins.
+        type: choice
+        default: none
+        options: [none, controlled, migration, media, diagnostic, public, rollback, dock, restricted]
+      browser_compat_target:
+        description: Desktop for the selected Browser group. Restricted workbench requires Windows.
+        type: choice
+        default: all
+        options: [all, windows-2025, macos-15, macos-15-intel]
       browser_public_preflight:
         description: Check only the 22 fixed HTTPS homepages from Linux and macOS. No CEF execution or native pass.
         type: boolean
@@ -34,10 +44,17 @@ permissions:
   contents: read
 
 concurrency:
-  group: native-qa-${{ github.ref }}${{ inputs.browser_posix_blank && !inputs.browser_posix_build && (inputs.browser_blank_intel_cpu && '-intel-cpu' || inputs.browser_blank_macos_shutdown && '-mac-shutdown') || '' }}
+  group: native-qa-${{ github.ref }}${{ inputs.browser_compat_group && inputs.browser_compat_group != 'none' && format('-browser-{0}-{1}', inputs.browser_compat_group, inputs.browser_compat_target) || '' }}${{ inputs.browser_posix_blank && !inputs.browser_posix_build && (inputs.browser_blank_intel_cpu && '-intel-cpu' || inputs.browser_blank_macos_shutdown && '-mac-shutdown') || '' }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
+  browser-compatibility:
+    if: github.event_name == 'workflow_dispatch' && inputs.browser_compat_group && inputs.browser_compat_group != 'none' && !inputs.browser_public_preflight && !inputs.browser_posix_build && !inputs.browser_posix_blank
+    uses: ./.github/workflows/qa-tao-browser-compat.yml
+    with:
+      group: ${{ inputs.browser_compat_group }}
+      target: ${{ inputs.browser_compat_target }}
+
   browser-public-preflight:
     if: github.event_name == 'workflow_dispatch' && inputs.browser_public_preflight
     name: Public HTTPS reachability (${{ matrix.os }})
@@ -128,7 +145,7 @@ jobs:
           retention-days: 14
 
   native:
-    if: github.event_name != 'workflow_dispatch' || (!inputs.browser_public_preflight && !inputs.browser_posix_build && !inputs.browser_posix_blank)
+    if: github.event_name != 'workflow_dispatch' || ((!inputs.browser_compat_group || inputs.browser_compat_group == 'none') && !inputs.browser_public_preflight && !inputs.browser_posix_build && !inputs.browser_posix_blank)
     strategy:
       fail-fast: false
       matrix:
