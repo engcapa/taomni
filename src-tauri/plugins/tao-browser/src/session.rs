@@ -21,6 +21,7 @@ pub enum Event {
     Heartbeat,
     Opened(Owner),
     Page(Owner, Vec<u8>),
+    Transfer(Owner, Vec<u8>),
     Disconnected(Owner),
     Shutdown,
 }
@@ -159,6 +160,22 @@ impl<W: Write> Session<W> {
         self.write(id, body)
     }
 
+    fn transfer(&mut self, owner: &Owner, body: &[u8], now: Instant) -> io::Result<()> {
+        self.check_deadline(now)?;
+        if self.phase != Phase::Ready
+            || body.first() != Some(&b'D')
+            || !(6..=32769).contains(&body.len())
+        {
+            return Err(invalid());
+        }
+        let (&id, _) = self
+            .bindings
+            .iter()
+            .find(|(_, b)| b.opened && &b.owner == owner)
+            .ok_or_else(invalid)?;
+        self.write(id, body)
+    }
+
     pub fn stop(&mut self, now: Instant) -> io::Result<()> {
         self.check_deadline(now)?;
         if self.phase != Phase::Ready {
@@ -231,6 +248,9 @@ impl<W: Write> Session<W> {
                 b"end" if binding.opened => {
                     self.bindings.remove(&id);
                     Ok(Event::Disconnected(owner))
+                }
+                [b'D', rest @ ..] if binding.opened && (1..=32766).contains(&rest.len()) => {
+                    Ok(Event::Transfer(owner, rest.to_vec()))
                 }
                 // Packets::event owns the protocol version, kind and payload checks.
                 [b'T', b'B', ..] if binding.opened => {

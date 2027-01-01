@@ -17,6 +17,7 @@ struct EngineLease {
   Route route;
   // The installed owner opts in. Old candidates never see additional packets.
   bool tools = false;
+  bool web_downloads = false;
   bool devices = false;
   // Only an independently redeemed proposal may populate the diagnostic
   // callbacks. A diagnostic has no surface, first URL, tools or devices.

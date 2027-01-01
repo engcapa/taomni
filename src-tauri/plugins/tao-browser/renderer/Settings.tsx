@@ -135,6 +135,9 @@ export function Settings({ group, ...panel }: Panel & { group: string }) {
         onClick={() => void save({ action: "showCompleted", enabled: !identity.preferences.showCompleted })}>
         {identity.preferences.showCompleted ? t("Hide completed tasks", "隐藏已完成任务") : t("Show completed tasks", "显示已完成任务")}
       </Button>
+      {panel.downloads && <p>{t(
+        "Pause or cancel transfers here. To recover a verified partial after restart, request the same file from the original site and choose Resume.",
+        "可在此暂停或取消下载。重启后，从原站重新请求同一文件，再选择继续，以恢复已校验的分片。")}</p>}
       {panel.downloads ? <Downloads identityId={identity.id} hostInstance={state.hostInstance}
         service={panel.downloads} showCompleted={identity.preferences.showCompleted} t={t} /> :
         <p>{t("Web downloads are disabled.", "网页下载尚未开放。")}</p>}

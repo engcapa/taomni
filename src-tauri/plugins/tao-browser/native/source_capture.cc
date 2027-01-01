@@ -77,15 +77,18 @@ class CopyFilter final : public CefResponseFilter {
 }  // namespace
 
 void SourceCapture::Begin(const std::string& url) {
-  std::atomic_store(&candidate_, std::make_shared<Candidate>(WithoutFragment(url)));
+  std::lock_guard guard(pending_);
+  candidate_ = std::make_shared<Candidate>(WithoutFragment(url));
 }
 void SourceCapture::Commit(int document, const std::string& url) {
   document_ = document;
-  committed_ = std::atomic_exchange(&candidate_, std::shared_ptr<Candidate>());
+  std::lock_guard guard(pending_);
+  committed_ = std::move(candidate_);
   if (committed_ && committed_->url != WithoutFragment(url)) committed_.reset();
 }
 void SourceCapture::Abort() {
-  std::atomic_store(&candidate_, std::shared_ptr<Candidate>());
+  std::lock_guard guard(pending_);
+  candidate_.reset();
 }
 void SourceCapture::Reset() {
   Abort();
@@ -94,7 +97,8 @@ void SourceCapture::Reset() {
 }
 
 void SourceCapture::Bind(CefRefPtr<CefRequest> request) {
-  auto entry = std::atomic_load(&candidate_);
+  std::lock_guard guard(pending_);
+  auto entry = candidate_;
   if (!entry || !request || request->GetResourceType() != RT_MAIN_FRAME ||
       entry->url != WithoutFragment(request->GetURL())) return;
   auto id = request->GetIdentifier();

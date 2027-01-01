@@ -91,6 +91,7 @@ class Native final {
         fcntl(199, F_SETFD, FD_CLOEXEC) != 0) return 84;
 #endif
     lease.tools = !config_.diagnostic;
+    lease.web_downloads = !config_.diagnostic;
     lease.devices = !config_.diagnostic;
     lease.diagnostic = config_.diagnostic;
     lease.root_cache = config_.root;

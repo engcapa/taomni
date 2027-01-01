@@ -137,6 +137,10 @@ impl Driver {
         self.command(|session| session.send(owner, data, now))
     }
 
+    pub(crate) fn transfer(&mut self, owner: &Owner, data: &[u8], now: Instant) -> io::Result<()> {
+        self.command(|session| session.transfer(owner, data, now))
+    }
+
     pub fn stop(&mut self, now: Instant) -> io::Result<()> {
         self.command(|session| session.stop(now))
     }

@@ -1,5 +1,6 @@
 import * as React from "react";
 import { receiveBrowserLinks } from "./webLinks/browserHandoff";
+import { browserDownloads } from "./browserDownloads";
 import { browserDiagnostics, browserPages } from "./browserPage";
 import * as jsxRuntime from "react/jsx-runtime";
 import { createPortal, flushSync } from "react-dom";
@@ -34,6 +35,7 @@ export interface PluginFrontendApi {
   openBrowserLink?: (url: string) => Promise<void>;
   receiveBrowserLinks?: typeof receiveBrowserLinks;
   openPage?: ReturnType<typeof browserPages>;
+  downloads?: ReturnType<typeof browserDownloads>;
   requestDiagnostics?: ReturnType<typeof browserDiagnostics>;
   watchBrowserState?: (callback: () => void) => () => void;
   invoke: <T = unknown>(command: string, payload?: unknown, options?: { signal?: AbortSignal }) => Promise<T>;
@@ -143,6 +145,7 @@ export function createPluginFrontendApi(slug: string, isCurrent: () => boolean):
         };
       },
       ...(native ? {
+        downloads: browserDownloads(linkLifetime.signal, isCurrent, getLocale),
         openPage: browserPages(linkLifetime.signal, isCurrent, getLocale),
         requestDiagnostics: browserDiagnostics(linkLifetime.signal, isCurrent, getLocale),
       } : typeof __TAOMNI_BROWSER_FIXTURES__ !== "undefined" && __TAOMNI_BROWSER_FIXTURES__ ? {

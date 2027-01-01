@@ -296,6 +296,7 @@ class Engine final : public CefApp, public CefBrowserProcessHandler, public CefT
           !page.services.current) return false;
       page.context = context_;
       page.services.chrome_transport = lease_.route.Chrome();
+      page.services.web_downloads = lease_.web_downloads && !lease_.route.ephemeral;
       if (lease_.tools) {
         page.services.tool_flags = kDevTools | kSource | (lease_.devices ? kDevices : 0) |
                                    (lease_.route.ephemeral ? kPrivate : 0);

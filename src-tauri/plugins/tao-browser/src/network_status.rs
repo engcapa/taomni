@@ -166,6 +166,7 @@ impl Session {
                     "reviewRequired":review, "tabs":self.pages.count(id),
                     "downloads":self.pages.active_downloads(id), "reason":reason,
                     "denials":self.denials.summary(id),
+                    "transfers":self.pages.downloads.snapshot(id),
                     "actualSandbox":self.pages.sandbox(id), "diagnosticBlocked":diagnostic,
                 }),
             );
@@ -361,6 +362,9 @@ impl Session {
         self.store.save(&next, check)?;
         if removing || switching || disabling {
             self.pages.revoke_identity(id);
+            if removing {
+                self.pages.downloads.forget(id);
+            }
             self.routes.advance(id);
         }
         self.settings = next;

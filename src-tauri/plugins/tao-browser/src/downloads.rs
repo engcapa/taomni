@@ -1,12 +1,15 @@
 //! Response sink for trusted native callbacks. No URL, cookie, credential,
 //! chosen destination or reusable page capability goes into the journal.
+mod checkpoint;
+pub(crate) mod live;
+mod origin;
 use crate::store::{redirected, unique};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use std::{
     collections::HashSet,
     fs::{self, File, OpenOptions},
-    io::{Read, Write},
+    io::{Read, Seek, SeekFrom, Write},
     path::{Path, PathBuf},
     sync::{Arc, Mutex},
 };
@@ -69,7 +72,7 @@ struct Journal {
     checksum: Option<[u8; 32]>,
 }
 
-#[derive(Default)]
+#[derive(Default, Clone)]
 pub struct Manager {
     active: Arc<Mutex<HashSet<String>>>,
 }
@@ -91,13 +94,24 @@ impl Original {
         check_root(&self.task.root)?;
         check_root(self.directory.path())?;
         let mut source = checked(&self.staging(), false, received)?;
-        self.task.response(Response {
-            status: 200,
-            content_length: Some(received),
-            content_range: None,
-            etag: None,
-            identity_encoding: false,
-        })?;
+        if self.task.progress.phase == Phase::Connecting {
+            self.task.response(Response {
+                status: 200,
+                content_length: Some(received),
+                content_range: None,
+                etag: None,
+                identity_encoding: false,
+            })?;
+        } else if self.task.replayable
+            && self.task.checksum.is_some()
+            && self.task.progress.total == Some(received)
+        {
+            source
+                .seek(SeekFrom::Start(self.task.progress.received))
+                .map_err(|_| "download-read")?;
+        } else {
+            return Err("download-state");
+        }
         let mut buffer = [0; 65536];
         loop {
             let size = source.read(&mut buffer).map_err(|_| "download-read")?;
@@ -106,7 +120,10 @@ impl Original {
             }
             self.task.chunk(&buffer[..size])?;
         }
-        self.task.finish()?;
+        if let Err(error) = self.task.finish() {
+            let _ = self.task.discard();
+            return Err(error);
+        }
         drop(source);
         self.directory.close().map_err(|_| "download-cleanup")?;
         Ok(self.task)
@@ -164,10 +181,6 @@ fn checked(path: &Path, append: bool, limit: u64) -> Result<File> {
 }
 
 impl Manager {
-    pub(crate) fn active_count(&self) -> usize {
-        self.active.lock().unwrap_or_else(|e| e.into_inner()).len()
-    }
-
     pub fn original(
         &self,
         root: &Path,
@@ -470,6 +483,9 @@ impl Transfer {
         }
         self.file.take();
         self.cancel = None;
+        if self.replayable && self.journal.try_exists().map_err(|_| "download-journal")? {
+            fs::remove_file(&self.journal).map_err(|_| "download-journal")?;
+        }
         self.progress.phase = Phase::Ready;
         Ok(())
     }

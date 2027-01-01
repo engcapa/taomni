@@ -13,7 +13,7 @@ if(NOT TAO_CEF_API STREQUAL "15800" AND NOT (WIN32 AND TAO_CEF_API STREQUAL "156
   message(FATAL_ERROR "No matching SDK pin for this target")
 endif()
 add_library(tao_browser_page OBJECT
-  page.cc context.cc channel.cc downloads.cc transport.cc session.cc engine.cc
+  page.cc context.cc channel.cc downloads.cc download_range.cc transport.cc session.cc engine.cc
   devtools.cc views_dock.cc source_capture.cc source_text.cc source_view.cc page_source.cc
   media_access.cc stop_capture.cc web_policy.cc diagnostic_window.cc)
 option(TAO_VIEWS_DOCK_PROTOTYPE "Use a native Views opener in the dock qualification build" OFF)

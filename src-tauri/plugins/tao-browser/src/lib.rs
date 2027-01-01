@@ -142,6 +142,30 @@ impl Session {
                 }
                 Ok(self.state())
             }
+            "browser/openPage" if params.get("intent").is_some() => {
+                use downloads::live::Service;
+                let request: Service = serde_json::from_value(params).map_err(invalid)?;
+                let (host, identity) = request.owner();
+                if !self.pages.ready()
+                    || host.to_string() != self.host_instance
+                    || !self
+                        .settings
+                        .profile
+                        .identities
+                        .iter()
+                        .any(|item| item.id == identity.to_string() && item.enabled)
+                {
+                    return Err(reject("download-owner"));
+                }
+                check()?;
+                let downloads = &self.pages.downloads;
+                match request {
+                    Service::DownloadControl(op) => downloads.control(op),
+                    Service::PublishDownload(op) => downloads.publish(op),
+                }
+                .map_err(reject)?;
+                Ok(json!({"acknowledged":true}))
+            }
             "browser/openPage" => pages::Pages::open(
                 self,
                 serde_json::from_value(params).map_err(invalid)?,

@@ -1,5 +1,4 @@
 #include "web_policy.h"
-#include "include/cef_parser.h"
 #include <algorithm>
 #include <array>
 #include <charconv>
@@ -11,6 +10,9 @@
 #else
 #include <arpa/inet.h>
 #endif
+
+// Winsock 2 must precede the Windows headers pulled in by CEF.
+#include "include/cef_parser.h"
 
 namespace tao_browser {
 namespace {

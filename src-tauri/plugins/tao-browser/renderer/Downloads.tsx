@@ -8,7 +8,7 @@ type Phase = "connecting" | "receiving" | "verifying" | "paused" | "ready" | "pu
 type Action = "pause" | "resume" | "cancel" | "save" | "restart";
 type Task = {
   id: string; revision: number; phase: Phase; name: string; received: number; total?: number;
-  resumable: boolean; restartRequired: boolean;
+  resumable: boolean; restartRequired: boolean; pending?: boolean; waitingForPage?: boolean;
 };
 type Target = Owner & { id: string; revision: number };
 export type DownloadService = {
@@ -25,6 +25,8 @@ function TransferRow({ task, owner, service, t }: {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(false);
   const [confirm, setConfirm] = useState<Target>();
+  const [publish, setPublish] = useState<Target>();
+  const disabled = busy || !!task.pending;
   const target = { ...owner, id: task.id, revision: task.revision };
   const names = {
     connecting: t("Connecting", "正在连接"), receiving: t("Downloading", "正在下载"),
@@ -33,7 +35,7 @@ function TransferRow({ task, owner, service, t }: {
     failed: t("Download failed", "下载失败"),
   };
   async function submit(action: Action, original = target) {
-    if (busy) return;
+    if (disabled) return;
     setBusy(true);
     setError(false);
     try { await service.control(original, action); }
@@ -43,30 +45,38 @@ function TransferRow({ task, owner, service, t }: {
   const total = task.total;
   const known = total !== undefined && total > 0;
   const active = task.phase === "receiving" || task.phase === "connecting";
-  return <li>
+  return <li data-testid="bv2-transfer" data-phase={task.phase} aria-busy={disabled}>
     <bdi>{task.name}</bdi> · {names[task.phase]}
     <div className="tb-row">
       <span>{task.received} B{total !== undefined && <> / {total} B</>}
         {known && <> · {Math.floor(100 * task.received / total)}%</>}</span>
       {active && <progress aria-label={task.name} {...(known ? { max: total, value: task.received } : {})} />}
       {task.phase === "receiving" && task.resumable &&
-        <Button disabled={busy} onClick={() => void submit("pause")}>{t("Pause", "暂停")}</Button>}
+        <Button data-testid="bv2-transfer-pause" disabled={disabled} onClick={() => void submit("pause")}>{t("Pause", "暂停")}</Button>}
       {(task.phase === "paused" || task.phase === "failed") && task.resumable && !task.restartRequired &&
-        <Button disabled={busy} onClick={() => void submit("resume")}>{t("Resume", "继续")}</Button>}
+        <Button data-testid="bv2-transfer-resume" disabled={disabled} onClick={() => void submit("resume")}>{t("Resume", "继续")}</Button>}
       {task.phase === "ready" &&
-        <Button disabled={busy} onClick={() => void submit("save")}>{t("Save as…", "另存为…")}</Button>}
-      {task.phase !== "published" && task.phase !== "verifying" &&
-        <Button disabled={busy} onClick={() => void submit("cancel")}>{t("Cancel", "取消")}</Button>}
+        <Button data-testid="bv2-transfer-save" disabled={disabled} onClick={() => setPublish(target)}>{t("Save as…", "另存为…")}</Button>}
+      {task.phase !== "published" && task.phase !== "verifying" && !task.restartRequired &&
+        <Button data-testid="bv2-transfer-cancel" disabled={disabled} onClick={() => void submit("cancel")}>{t("Cancel", "取消")}</Button>}
       {task.phase === "failed" && task.restartRequired &&
-        <Button disabled={busy} onClick={() => setConfirm(target)}>{t("Restart download", "重新下载")}</Button>}
+        <Button data-testid="bv2-transfer-restart" disabled={disabled} onClick={() => setConfirm(target)}>{t("Discard partial file", "丢弃分片")}</Button>}
     </div>
+    {task.waitingForPage && <p role="status">{t("Reconnect a page with this identity before resuming.",
+      "请先用此身份重新连接网页，再手动续传。")}</p>}
     {task.phase === "failed" && <p role="alert">{task.restartRequired ?
-      t("The previous bytes cannot be reused. Restart to replace them.", "原分片无法安全续传。重新下载会替换原分片。") :
+      t("The partial file cannot be reused. Discard it, then request the download again.", "无法安全续传。请丢弃分片后重新发起下载。") :
       task.resumable ? t("Check the connection, then resume.", "检查网络连接后继续。") :
         t("Request a new download from the original page.", "请回到原页面重新发起下载。")}</p>}
     {error && <p role="alert">{t("Action failed. Check the task and try again.", "操作失败，请检查任务后重试。")}</p>}
+    {publish && <ConfirmDialog title={t("Save this web download?", "保存网页下载？")}
+      message={task.name + t(" · Untrusted files can damage your computer. Choose a new file name. Existing files are preserved.",
+        " · 未受信任的文件可能损害计算机。请选择新文件名，不会覆盖现有文件。")}
+      danger confirmLabel={t("Choose location", "选择位置")} cancelLabel={t("Cancel", "取消")}
+      onCancel={() => setPublish(undefined)}
+      onConfirm={() => { setPublish(undefined); void submit("save", publish); }} />}
     {confirm && <ConfirmDialog title={t("Discard downloaded bytes?", "丢弃已下载的分片？")} message={task.name}
-      danger confirmLabel={t("Restart", "重新下载")} cancelLabel={t("Cancel", "取消")}
+      danger confirmLabel={t("Discard", "丢弃")} cancelLabel={t("Cancel", "取消")}
       onCancel={() => setConfirm(undefined)}
       onConfirm={() => { setConfirm(undefined); void submit("restart", confirm); }} />}
   </li>;
@@ -106,7 +116,7 @@ export function Downloads({ identityId, hostInstance, service, showCompleted, t 
     <Button onClick={() => retry((n) => n + 1)}>{t("Retry", "重试")}</Button></p>;
   if (!tasks) return <p role="status">{t("Reading tasks…", "正在读取任务…")}</p>;
   const entries = tasks.filter((item) => showCompleted || item.phase !== "published");
-  return entries.length ? <ul>{entries.map((task) =>
+  return entries.length ? <ul data-testid="bv2-transfers">{entries.map((task) =>
     <TransferRow key={task.id} task={task} owner={{ identityId, hostInstance }} service={service} t={t} />
   )}</ul> : <p>{t("No downloads to show.", "暂无可显示的下载任务。")}</p>;
 }

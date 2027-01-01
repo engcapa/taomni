@@ -125,6 +125,7 @@ fn pair(
 pub(super) fn serve(
     listener: TcpListener,
     secrets: (Uuid, Uuid),
+    mut downloads: Option<crate::downloads::live::Connection>,
     page: Admission,
     root: Arc<super::contexts::Root>,
     platform: Arc<dyn Platform>,
@@ -164,6 +165,16 @@ pub(super) fn serve(
                 Err(_) => return Err(closed()),
             }
         }
+        if ready
+            && waiting_for_end.is_none()
+            && engine.sandbox_verified()
+            && let Some(transfers) = &mut downloads
+        {
+            transfers.activate()?;
+            if let Some(next) = transfers.pending()? {
+                engine.transfer(&next)?;
+            }
+        }
         let mut idle = true;
         if let Some(event) = engine.poll()? {
             idle = false;
@@ -173,11 +184,17 @@ pub(super) fn serve(
                     verified.store(engine.sandbox_verified(), Ordering::Release);
                     ready = true;
                 }
+                Event::Transfer(id, data) if &id == owner && ready && engine.sandbox_verified() => {
+                    downloads.as_ref().ok_or_else(closed)?.event(&data)?;
+                }
                 Event::Page(id, mut data) if &id == owner && ready => {
                     media.event(&mut data)?;
                     if data[3] == 3 {
                         // The renderer drops its WebSocket on the close receipt.
                         // Retain the session through end and, on the last page, Q.
+                        if let Some(transfers) = &downloads {
+                            transfers.deactivate()?;
+                        }
                         waiting_for_end = Some(now + TIMEOUT);
                     }
                     if let Err(e) = socket.send(Message::Binary(data.into())) {

@@ -43,6 +43,7 @@ class Installed final {
     if (!Configure(lease, GetTickCount64() + 5000)) return 82;
     if (!InScope(first_)) return 83;
     lease.tools = true;
+    lease.web_downloads = public_web_;
     lease.devices = public_web_;
     lease.route.worker_active = [this] { return active_.load() && Live(); };
     lease.admit = [this] { return network_ && gpu_ && Live(); };

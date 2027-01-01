@@ -25,6 +25,7 @@ mod bootstrap;
 mod channel;
 mod connected;
 pub(super) mod contexts;
+pub(crate) use contexts::directory as transfer_directory;
 mod diagnostics;
 pub(crate) mod launch;
 #[cfg(test)]
@@ -264,7 +265,7 @@ pub(super) struct Pages {
     workers: Vec<Worker>,
     owners: owners::Owners,
     diagnostics: diagnostics::Windows,
-    downloads: std::collections::HashMap<String, crate::downloads::Manager>,
+    pub(crate) downloads: crate::downloads::live::Registry,
 }
 
 impl Pages {
@@ -422,12 +423,17 @@ impl Pages {
         let stop = revoked.clone();
         let verified = Arc::new(AtomicBool::new(false));
         let receipt = verified.clone();
+        let downloads = (!page.ephemeral && platform.reviewed_launch()).then(|| {
+            this.downloads
+                .attach(session.store.data_path(), &page.owner)
+        });
         let handle = thread::Builder::new()
             .name("browser-page".into())
             .spawn(move || {
                 channel::serve(
                     listener,
                     (proof, token),
+                    downloads,
                     page,
                     root,
                     platform,
@@ -468,9 +474,7 @@ impl Pages {
     }
 
     pub(super) fn active_downloads(&self, id: &str) -> usize {
-        self.downloads
-            .get(id)
-            .map_or(0, |manager| manager.active_count())
+        self.downloads.active_count(id)
     }
 
     // Only a live worker with an admission receipt can report a route.

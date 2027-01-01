@@ -31,6 +31,7 @@ struct Services {
   std::function<bool(bool)> allow_unload;
   std::shared_ptr<const DownloadServices> downloads;
   bool chrome_transport = false;
+  bool web_downloads = false;
   int tool_flags = 0;
   ToolReply tool_reply;
   MediaEvent media_event;
@@ -57,7 +58,7 @@ class Page : public CefClient {
                        bool up, int clicks) = 0;
   virtual void Wheel(const CefMouseEvent& event, int dx, int dy) = 0;
   virtual void Compose(const CefString& text, int from, int to, bool commit) = 0;
-  virtual bool Download(uint32_t id, Downloads::Action action) = 0;
+  virtual bool Download(std::span<const uint8_t> body) = 0;
   virtual void Close(bool revoked) = 0;
 };
 

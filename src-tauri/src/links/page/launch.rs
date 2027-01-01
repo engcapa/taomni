@@ -22,6 +22,7 @@ use uuid::Uuid;
     deny_unknown_fields
 )]
 pub(super) enum Intent {
+    Download(super::download::Request),
     Cancel {
         request_id: Uuid,
     },

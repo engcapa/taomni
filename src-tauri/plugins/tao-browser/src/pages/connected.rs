@@ -73,7 +73,10 @@ impl Engine {
             }
             Some(event) => {
                 let owner = match &event {
-                    Event::Opened(id) | Event::Page(id, _) | Event::Disconnected(id) => id,
+                    Event::Opened(id)
+                    | Event::Page(id, _)
+                    | Event::Transfer(id, _)
+                    | Event::Disconnected(id) => id,
                     _ => return Err(refused()),
                 };
                 if self
@@ -266,6 +269,14 @@ impl Connection {
                 .ok_or_else(refused)?
                 .queued
                 .pop_front())
+        })
+    }
+
+    pub(super) fn transfer(&self, bytes: &[u8]) -> io::Result<()> {
+        self.with(|engine| {
+            engine
+                .driver()?
+                .transfer(&self.owner, bytes, Instant::now())
         })
     }
 

@@ -135,8 +135,8 @@ bool Channel::Emit(uint8_t kind, uint64_t frame, int w, int h, const void* data,
 void Channel::Reject() {
   if (!Emit(4, 0, 0, 0, nullptr, 0)) Shutdown();
 }
-bool Channel::Download(uint32_t id, Downloads::Action action) {
-  return CefCurrentlyOn(TID_UI) && !closed_ && page_ && page_->Download(id, action);
+bool Channel::Download(std::span<const uint8_t> body) {
+  return CefCurrentlyOn(TID_UI) && !closed_ && page_ && page_->Download(body);
 }
 
 void Channel::Shutdown() {

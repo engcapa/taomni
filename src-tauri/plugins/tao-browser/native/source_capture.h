@@ -4,6 +4,7 @@
 #include "include/cef_response.h"
 #include <map>
 #include <memory>
+#include <mutex>
 
 namespace tao_browser {
 
@@ -28,7 +29,8 @@ class SourceCapture {
  private:
   std::shared_ptr<Candidate> Find(CefRefPtr<CefRequest> request);
   const bool retain_;
-  std::shared_ptr<Candidate> candidate_;  // atomic shared_ptr operations only
+  std::mutex pending_;
+  std::shared_ptr<Candidate> candidate_;  // guarded by pending_
   std::shared_ptr<Candidate> committed_;  // UI only
   int document_ = 0;
   std::map<uint64_t, std::weak_ptr<Candidate>> io_;

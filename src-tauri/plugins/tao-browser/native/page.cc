@@ -221,8 +221,8 @@ class Client final : public Page,
     else if (text.empty()) host->ImeCancelComposition();
     else host->ImeSetComposition(text, {}, CefRange::InvalidRange(), CefRange(from, to));
   }
-  bool Download(uint32_t id, Downloads::Action action) override {
-    return Current() && downloads_.Control(id, action);
+  bool Download(std::span<const uint8_t> body) override {
+    return Current() && browser_ && downloads_.Control(body, browser_->GetMainFrame());
   }
   void Close(bool revoked) override {
     if (!browser_) return;
@@ -296,6 +296,7 @@ class Client final : public Page,
   bool OnResourceResponse(CefRefPtr<CefBrowser>, CefRefPtr<CefFrame>, CefRefPtr<CefRequest> request,
                           CefRefPtr<CefResponse> response) override {
     if (source_ && Current()) source_->Capture().Headers(request, response);
+    if (services_->downloads && Current()) downloads_.Headers(request, response);
     return false;
   }
   CefRefPtr<CefResponseFilter> GetResourceResponseFilter(CefRefPtr<CefBrowser>, CefRefPtr<CefFrame>,
@@ -414,7 +415,10 @@ class Client final : public Page,
   }
   bool OnBeforeDownload(CefRefPtr<CefBrowser>, CefRefPtr<CefDownloadItem> item, const CefString&,
                         CefRefPtr<CefBeforeDownloadCallback> cb) override {
-    return Interactive() && downloads_.Before(navigation_, item, cb);
+    // Destroying the uncalled callback after returning true cancels on
+    // both CEF runtime styles. Never yield to Chrome's default file picker.
+    if (Interactive()) downloads_.Before(navigation_, item, cb);
+    return true;
   }
   void OnDownloadUpdated(CefRefPtr<CefBrowser>, CefRefPtr<CefDownloadItem> item,
                          CefRefPtr<CefDownloadItemCallback> cb) override {

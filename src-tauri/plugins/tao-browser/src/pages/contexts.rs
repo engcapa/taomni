@@ -53,7 +53,7 @@ pub(super) fn ordinary(path: &Path) -> bool {
         && fs::canonicalize(path).is_ok_and(|p| p == path)
 }
 
-pub(super) fn directory(parent: &Path, name: &str) -> io::Result<PathBuf> {
+pub(crate) fn directory(parent: &Path, name: &str) -> io::Result<PathBuf> {
     if !ordinary(parent) {
         return Err(denied());
     }

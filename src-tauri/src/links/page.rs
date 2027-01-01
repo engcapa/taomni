@@ -10,6 +10,7 @@ use crate::{state::AppState, windowing::origin::local_origin_allowed};
 use serde::Deserialize;
 use serde_json::{Value, json};
 mod application;
+mod download;
 mod launch;
 mod prompt;
 mod relay;
@@ -342,6 +343,9 @@ pub(crate) async fn core_browser_page(
     let lease = WindowLease::acquire(&mut window.resources_table());
     let request = if request.get("intent").is_some() {
         match serde_json::from_value(request).map_err(|_| DENIED)? {
+            launch::Intent::Download(request) => {
+                return download::handle(app, window, lease, request).await;
+            }
             launch::Intent::Cancel { request_id } => {
                 lease.ledger.1.cancel(request_id);
                 return Ok(Value::Null);

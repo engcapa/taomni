@@ -22,7 +22,7 @@ class Channel final : public std::enable_shared_from_this<Channel> {
       Services services, Endpoint endpoint, std::string destination);
   bool Receive(std::span<const uint8_t> bytes);
   void Shutdown();
-  bool Download(uint32_t id, Downloads::Action action);
+  bool Download(std::span<const uint8_t> body);
 
  private:
   explicit Channel(Endpoint endpoint) : endpoint_(std::move(endpoint)) {}
