@@ -117,6 +117,15 @@ steps:
 - assert_text:
     selector: '[data-testid="backup-restart-stop"]'
     contains: Keep older journals as they are
+- assert_text:
+    selector: '[data-testid="backup-restart-stop"]'
+    contains: The cleanup order is notes, sessions, then Agent data
+- assert_text:
+    selector: '[data-testid="backup-restart-stop"]'
+    contains: skipping databases outside this restore
+- assert_text:
+    selector: '[data-testid="backup-restart-stop"]'
+    contains: A gap in this order stops cleanup even with an older journal
 - assert_no_runtime_errors: null
 verification:
   review: reviewed
@@ -239,6 +248,9 @@ verification:
     - 46
     - 47
     - 48
+    - 49
+    - 50
+    - 51
     checkpoints:
     - step: 35
       expectation: The starting decision has a permission template to withdraw.
@@ -265,12 +277,24 @@ verification:
     - step: 47
       expectation: Older journals must stay unchanged.
     - step: 48
+      expectation: State the order in which the application clears the remaining databases.
+    - step: 49
+      expectation: Keep omitted databases outside the cleanup.
+    - step: 50
+      expectation: A legacy journal cannot authorize an out-of-order remainder.
+    - step: 51
       expectation: No runtime error occurs in the window.
   visual:
   - check: Read both languages in light and dark themes with 10 and 18 px text.
     method: manual
     reason: Check wrapping, keyboard focus, IME composition and visible status changes in the owning window.
   native:
+  - check: Interrupt an older committed database-only cleanup on an isolated Windows profile.
+    method: external
+    reason: Use original legacy journals without staged object receipts. After consumption of the intent, compare
+      a valid remainder with an out-of-order gap in a separate profile. Check that a gap cannot change the profile
+      generation, move the earlier safety copy, consume a control or remove any remaining file. Repeat for both
+      optional companions separately. Do not fabricate an instruction or edit a journal.
   - check: Preserve the original journal digest at commit. Interrupt after removing the instruction. Try a new
       file with identical bytes, a different empty parent and a deletion out of order on separate private profiles.
     method: external

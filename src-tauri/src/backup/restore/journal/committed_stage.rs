@@ -187,6 +187,13 @@ impl Stage {
                 }
             }
         }
+        // The fixed cleanup always consumes a prefix. Older journals
+        // lack object receipts, but a missing later member while an earlier
+        // one survives is still incompatible with every legitimate restart.
+        // This check neither reconstructs an instruction nor attests identity.
+        if !allowed.ends_with(&files.iter().map(|file| file.name).collect::<Vec<_>>()) {
+            return Err(STOP.into());
+        }
         if let Some(original) = intent {
             // The producer only starts clearing files after consuming the
             // instruction. While it survives every original must match.

@@ -5,6 +5,9 @@ use crate::backup::control;
 use crate::runtime::generation;
 use committed_stage::Stage;
 
+#[path = "legacy_stage_tests.rs"]
+mod legacy;
+
 fn stage(profile: &Path) -> PathBuf {
     let pending = profile.join(PENDING_RESTORE_DIR);
     Directory::create(&pending).unwrap();
