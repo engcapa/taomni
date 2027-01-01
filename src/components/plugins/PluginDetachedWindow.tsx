@@ -1,4 +1,7 @@
 import { lazy, Suspense, useCallback, useEffect, useRef, useState } from "react";
+import type { DraftChild } from "../../../src-tauri/crates/taomni-plugin-api/frontend/browserDrafts";
+import { isDraftWindow, joinBrowserDrafts, type DraftPeer } from "../../lib/browserDrafts";
+import { Button } from "../ui/Button";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { broadcastReattach, clearDetachedHandoff, consumeDetachedHandoff } from "../../lib/detachedSession";
 import { closeCurrentDetachedWindow } from "../../lib/detachWindowing";
@@ -26,6 +29,33 @@ export function PluginDetachedWindow({ id }: { id: string }) {
     } catch { return null; }
   });
   usePluginFrontendRegistry(tab?.plugin?.slug ?? "");
+  const moving = isDraftWindow(id) && tab?.plugin?.slug === "tao-browser" && tab.plugin.kind === "tao-browser";
+  const label = useRef(t);
+  label.current = t;
+  const peer = useRef<DraftPeer | undefined>(undefined);
+  const [drafts, setDrafts] = useState<DraftChild>();
+  const [transferring, setTransferring] = useState(false);
+  const [unavailable, setUnavailable] = useState(false);
+  useEffect(() => {
+    if (!moving) return;
+    const channel = joinBrowserDrafts(id, setDrafts, () => setUnavailable(true));
+    peer.current = channel;
+    let disposed = false;
+    const lock = () => {
+      if (disposed) return;
+      channel.dispose();
+      setDrafts(undefined);
+      setUnavailable(true);
+    };
+    const listener = isTauriRuntime() ? import("@tauri-apps/api/event")
+      .then(({ listen }) => listen("browser-owner-revoked", lock)).catch(lock) : undefined;
+    return () => {
+      disposed = true;
+      peer.current = undefined;
+      channel.dispose();
+      void listener?.then((stop) => { if (stop) stop(); });
+    };
+  }, [id, moving]);
   const reattaching = useRef(false);
   const closing = useRef(false);
   useEffect(() => {
@@ -44,17 +74,29 @@ export function PluginDetachedWindow({ id }: { id: string }) {
     if (closing.current || (reattach && !tab)) return;
     closing.current = true;
     setError(null);
-    if (reattach) publish();
-    else clearDetachedHandoff("plugin", id);
     try {
+      if (moving && !returned) {
+        setTransferring(true);
+        const restored = await peer.current?.returnToOwner();
+        if (reattach && !restored) {
+          setError(label.current("plugins.draftRejected"));
+          return;
+        }
+        if (restored) setReturned(true);
+        else peer.current?.dispose();
+        clearDetachedHandoff("plugin", id);
+        try { sessionStorage.removeItem(`taomni.plugin-window.${id}`); } catch { /* locator only */ }
+      } else if (reattach && !moving) publish();
+      else clearDetachedHandoff("plugin", id);
       if (isTauriRuntime()) await closeCurrentDetachedWindow();
       else window.close();
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : String(reason));
     } finally {
+      setTransferring(false);
       closing.current = false;
     }
-  }, [id, publish, tab]);
+  }, [id, publish, tab, moving, returned]);
   useEffect(() => {
     if (!isTauriRuntime()) {
       // pagehide also fires on reload. Preview returns through the explicit
@@ -74,14 +116,19 @@ export function PluginDetachedWindow({ id }: { id: string }) {
   return <div data-testid="plugin-detached-window" className="flex h-screen min-h-0 flex-col">
     <header className="flex shrink-0 items-center gap-3 border-b border-[var(--taomni-divider)] p-2 text-ui-body">
       <span className="min-w-0 flex-1 truncate">{tab?.title}</span>
-      <button type="button" data-testid="plugin-tab-reattach" className="taomni-btn px-2 py-1" disabled={!tab} onClick={() => void closeWindow(true)}>{t(returned ? "plugins.closeWindow" : "plugins.reattach")}</button>
+      <Button data-testid="plugin-tab-reattach" disabled={!tab || (moving && (!drafts || unavailable))}
+        busy={transferring} onClick={() => void closeWindow(true)}>
+        {t(returned ? "plugins.closeWindow" : "plugins.reattach")}
+      </Button>
     </header>
+    {unavailable && <p role="alert" className="p-2 text-ui-body text-ui-danger">{t("plugins.draftUnavailable")}</p>}
     {error && <p role="alert" className="p-2 text-ui-body text-ui-danger">{error}</p>}
     <div className="min-h-0 flex-1">{returned
       ? <p data-testid="plugin-tab-returned" role="status" className="p-4 text-ui-body">{t("plugins.returned")}</p>
       : tab && tab.type !== "plugin" ? <Suspense fallback={null}>
         <DetachedTool tab={tab} onClose={() => void closeWindow()} />
       </Suspense>
-      : tab ? <PluginTabPane tab={tab} active /> : <p role="alert">{t("plugins.detachedMissing")}</p>}</div>
+      : moving && !drafts ? unavailable ? null : <p role="status" className="p-4 text-ui-body">{t("plugins.draftBusy")}</p>
+      : tab ? <PluginTabPane tab={tab} active componentProps={drafts ? { draftWindow: drafts } : undefined} /> : <p role="alert">{t("plugins.detachedMissing")}</p>}</div>
   </div>;
 }

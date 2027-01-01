@@ -30,3 +30,23 @@ def setup_mail(ctx):
 
 def setup_sockscap(ctx):
     _seed(ctx, "taomni.preview.modules.sockscap.v1")
+
+
+def setup_browser_drafts(ctx):
+    """Use the installed model in Browser and real signed files on the desktop."""
+    if (ctx.cfg.get("app") or {}).get("mode", "browser") == "browser":
+        _seed(ctx, "taomni.preview.modules.tao-browser.v1")
+        return
+    import os
+    from pathlib import Path
+    from .browser_compat.package import Package, check
+    check(ctx.cfg["app"]["mode"] == "native" and ctx.case_id == "TC-BV2-DRAFT-002"
+          and tuple(ctx.fixtures) == ("reset_db", "browser_draft_installation")
+          and os.getenv("TAOMNI_QA_BROWSER_COMPAT") == "1"
+          and not os.getenv("TAOMNI_QA_BROWSER_PUBLIC")
+          and not os.getenv("TAOMNI_QA_BROWSER_DIAGNOSTIC"),
+          "Draft moves require a controlled native comparison installation")
+    package = Package(ctx, release=False)
+    receipt = Path(ctx.case_dir) / "browser-draft-installation.json"
+    with receipt.open("x", encoding="utf-8") as out:
+        json.dump(package.descriptor, out, sort_keys=True)

@@ -198,6 +198,7 @@
         "browser_compat_devices",
         "browser_compat_diagnostic",
         "browser_compat_h3",
+        "browser_draft_installation",
         "browser_compat_installed",
         "browser_compat_interruption",
         "browser_compat_release",

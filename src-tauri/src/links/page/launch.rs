@@ -23,6 +23,9 @@ use uuid::Uuid;
 )]
 pub(super) enum Intent {
     Download(super::download::Request),
+    DraftChannel {
+        handoff: Uuid,
+    },
     Cancel {
         request_id: Uuid,
     },

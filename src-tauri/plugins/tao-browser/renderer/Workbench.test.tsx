@@ -321,3 +321,76 @@ it("drops a lost parent's source and pending copy without relaying a late receip
   expect(first.stream.dispose).not.toHaveBeenCalled();
   expect(first.writes.some((w) => w.action === "copy")).toBe(false);
 });
+
+it("moves pinned drafts only after adoption and merges the edited batch without a resolution", async () => {
+  let request!: Parameters<NonNullable<Api["openDrafts"]>>;
+  let finish!: () => void;
+  const { api } = setup({ openDrafts: (...args) => {
+    request = args;
+    return new Promise<void>((done) => { finish = done; });
+  } });
+  const address = await screen.findByTestId("bv2-address");
+  const click = (id: string) => fireEvent.click(screen.getByTestId("bv2-" + id));
+  const edit = (value: string) => fireEvent.change(address, { target: { value } });
+  edit("https://one.example.invalid/draft");
+  click("new-tab");
+  edit("https://two.example.invalid/old");
+  click("more"); click("pin");
+  const ids = () => screen.getAllByTestId("bv2-document-tab").map((el) => el.dataset.tabId);
+  const original = ids();
+  click("more"); click("move-group");
+  const [batch, adopt, restore] = request;
+  expect(batch.tabs.map((d) => d.id)).toEqual(original);
+  expect(batch.tabs.map((d) => d.pinned)).toEqual([true, false]);
+  expect(batch.selected).toBe(original[0]);
+  expect(ids()).toEqual(original);
+  act(() => expect(adopt()).toBe(true));
+  expect(ids()).toHaveLength(1);
+  expect(address).toHaveValue("");
+  edit("keep the new draft");
+  act(() => expect(restore({ ...batch, identity: "work" })).toBe(false));
+  await act(async () => {
+    expect(restore({ ...batch, tabs: [{ ...batch.tabs[0], draft: "edited in child" }, batch.tabs[1]] })).toBe(true);
+    finish();
+  });
+  expect(ids().slice(0, 2)).toEqual(original);
+  expect(ids()).toHaveLength(3);
+  expect(address).toHaveFocus();
+  expect(address).toHaveValue("edited in child");
+  fireEvent.click(screen.getAllByTestId("bv2-document-tab")[2].querySelector("button")!);
+  expect(address).toHaveValue("keep the new draft");
+  expect(screen.getByTestId("bv2-workbench")).toHaveAttribute("data-resolutions", "0");
+  expect(api.invoke).toHaveBeenCalledTimes(1);
+  expect(api.openPage).not.toHaveBeenCalled();
+});
+
+it("rejects stale acceptance, private tabs, live pages and an IME composition", async () => {
+  let request!: Parameters<NonNullable<Api["openDrafts"]>>;
+  const { go } = setup({ openDrafts: (...args) => {
+    request = args;
+    return new Promise<void>((_, fail) => args[3].addEventListener("abort", () => fail(Error("cancelled"))));
+  } });
+  const address = await screen.findByTestId("bv2-address");
+  const click = (id: string) => fireEvent.click(screen.getByTestId("bv2-" + id));
+  const unavailable = () => {
+    click("more");
+    expect(screen.getByTestId("bv2-move-group")).toBeDisabled();
+    expect(screen.getByTestId("bv2-move-draft")).toBeDisabled();
+    click("more");
+  };
+  fireEvent.compositionStart(address);
+  unavailable();
+  fireEvent.compositionEnd(address);
+  click("more"); click("move-draft");
+  fireEvent.change(address, { target: { value: "edited while opening" } });
+  expect(request[1]()).toBe(false);
+  click("cancel-move");
+  expect(request[3].aborted).toBe(true);
+  expect(request[1]()).toBe(false);
+  expect(address).toHaveValue("edited while opening");
+  click("private");
+  unavailable();
+  click("close-tab");
+  await go("https://live.example.org/");
+  unavailable();
+});

@@ -11,7 +11,10 @@ import { Workbench } from "./Workbench";
 import styles from "./browser.css?inline";
 import chrome from "./chrome.css?inline";
 
-type Props = { api: Api; active: boolean; settingsSection?: string };
+type Props = {
+  api: Api; active: boolean; settingsSection?: string;
+  draftWindow?: import("../../../crates/taomni-plugin-api/frontend/browserDrafts").DraftChild;
+};
 
 export default function BrowserView(props: Props) {
   const [revoked, setRevoked] = useState(false);
@@ -32,7 +35,7 @@ export default function BrowserView(props: Props) {
   </div>;
 }
 
-function SessionView({ api, active, settingsSection }: Props) {
+function SessionView({ api, active, settingsSection, draftWindow }: Props) {
   const t = useTranslator();
   const sections = groups(t);
   const [group, setGroup] = useState(settingsSection && Object.hasOwn(sections, settingsSection)
@@ -74,6 +77,16 @@ function SessionView({ api, active, settingsSection }: Props) {
       setInbox((queue) => [...queue, value]);
     });
   }, [api, state, busy, active, settingsSection]);
+  const start = draftWindow?.initial;
+  const initialized = useRef(false);
+  const valid = !start || (state?.hostInstance === start.host &&
+    state.settings.profile.identities.some((i) => i.id === start.identity && i.enabled));
+  useEffect(() => {
+    if (start && valid && !initialized.current) {
+      initialized.current = true;
+      choose(start.identity);
+    }
+  }, [start, valid, choose]);
   const destination = inbox[0];
   useEffect(() => {
     if (destination && active) {
@@ -128,7 +141,11 @@ function SessionView({ api, active, settingsSection }: Props) {
     {expired && <div className="tb-notice" role="alert">
       {t("The link expired. Try again at its source.", "链接已过期，请从原窗口重试。")}
     </div>}
-    {panel && <fieldset disabled={busy || !active} key={panel.state.hostInstance}>
+    {panel && !valid && <p role="alert">
+      {t("This draft belongs to a different browser session. Close the window and retry.",
+        "此草稿所属的浏览器会话已更改，请关闭窗口后重试。")}
+    </p>}
+    {panel && valid && <fieldset disabled={busy || !active} key={panel.state.hostInstance}>
       {!pages && <SectionTabs className="tb-tabs" aria-label={t("Browser settings", "浏览器设置")}>
         {Object.entries(sections).map(([id, label]) =>
           <Button key={id} variant="ghost" {...sectionTab(id === group)} data-testid={"bv2-" + id}
@@ -137,6 +154,8 @@ function SessionView({ api, active, settingsSection }: Props) {
       {!settingsSection && panel.state.settings.profile.identities
         .filter((i) => i.id === panel.identity.id || i.enabled).map((item) =>
           <Workbench key={item.id} {...panel} identity={item} api={api} openSettings={openSettings} reconnect={reload}
+            draftWindow={item.id === start?.identity ? draftWindow : undefined}
+            activateDrafts={() => { choose(item.id); setGroup("pages"); }}
             active={active && item.id === panel.identity.id && pages}
             destination={destination?.identityId === item.id ? destination : undefined}
             consumed={(failed) => { setExpired(failed); setInbox((queue) => queue.slice(1)); }} />)}

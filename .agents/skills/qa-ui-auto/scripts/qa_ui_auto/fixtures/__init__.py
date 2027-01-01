@@ -276,6 +276,7 @@ REGISTRY: dict[str, Fixture] = {
     "browser_windows_host": Fixture("browser_windows_host", browser_windows_host.setup),
     "browser_windows_workbench": Fixture("browser_windows_workbench", browser_windows_workbench.setup,
                                          browser_windows_workbench.teardown),
+    "browser_draft_installation": Fixture("browser_draft_installation", module_preview.setup_browser_drafts),
     **browser_compat.fixtures(Fixture),
     "browser_public": Fixture("browser_public", browser_public.setup),
     "browser_windows_network": Fixture("browser_windows_network", browser_windows_network.setup,

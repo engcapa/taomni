@@ -249,6 +249,10 @@ requires_plugin:
 # the strict report would count as failures. Export the variables locally (or
 # in a dedicated job) to select and execute these cases.
 opt_in:
+  browser_draft_installation:
+    modes: [native]
+    env: [TAOMNI_QA_BROWSER_COMPAT]
+    reason: Native draft transfers require a matching signed comparison package and release shell.
   browser_compat_installed:
     env: [TAOMNI_QA_BROWSER_COMPAT]
     reason: Requires an isolated signed browser installation, matching QA release build and controlled platform probes.

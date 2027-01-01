@@ -18,6 +18,7 @@ type Scenario = {
   camera?: "denied" | "unsupported";
   microphone?: "denied" | "unsupported";
   screen?: "denied" | "unsupported";
+  draftWindow?: "pending" | "failed";
   diagnostic?: "cancel" | "pending" | "ended" | "unsupported" | "failed";
   cleanupLocked?: boolean;
   tabs?: number;

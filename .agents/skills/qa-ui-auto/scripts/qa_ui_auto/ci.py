@@ -221,7 +221,7 @@ def capabilities(cases, mode: str) -> list[str]:
             # Performance budgets are only meaningful on optimised code; the
             # whole entry then uses the release QA build.
             if {"release_build_required", "browser_compat_installed", "browser_compat_release",
-                "browser_public"} & set(fixtures):
+                "browser_public", "browser_draft_installation"} & set(fixtures):
                 result.add("release")
     return sorted(result)
 
@@ -239,7 +239,7 @@ def platform_required(case, target: str, cache: dict) -> bool:
     return cache[key]
 
 
-def opt_in_gap(case, opt_in: dict, environ=None) -> str | None:
+def opt_in_gap(case, opt_in: dict, environ=None, *, mode=None) -> str | None:
     """Return the reason this case needs a credential the planner cannot supply.
 
     A fixture such as ``tao_real_provider`` is opt-in: without its key it skips
@@ -255,6 +255,8 @@ def opt_in_gap(case, opt_in: dict, environ=None) -> str | None:
         if not entry:
             continue
         entry = {**entry, **(entry.get("cases") or {}).get(case.id, {})}
+        if mode and entry.get("modes") and mode not in entry["modes"]:
+            continue
         variables = [str(name) for name in entry.get("env") or []]
         if any(str(environ.get(name, "")).strip() for name in variables):
             continue
@@ -428,7 +430,7 @@ def make_plan(args, *, cases=None, features=None) -> dict:
                         continue
                     # Opt-in credentials are a declared gap, not a runtime skip
                     # the strict report would count as a failure.
-                    opt_in_reason = opt_in_gap(case, opt_in)
+                    opt_in_reason = opt_in_gap(case, opt_in, mode=mode)
                     if opt_in_reason:
                         gaps.append({"case": cid, **combination, "reason": opt_in_reason})
                         # The workflow includes the crash suite on unrelated runs.

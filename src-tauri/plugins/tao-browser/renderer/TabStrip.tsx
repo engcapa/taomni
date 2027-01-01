@@ -16,6 +16,8 @@ export type Tab = {
   source?: { owner: Binding; parent: number; document: number; origin: string; snapshot: boolean; wrap: boolean };
   id: number;
   draft: string;
+  draftId?: string;
+  submitted?: boolean;
   preview?: Preview;
   error?: boolean | "admission" | "pairing" | "startup";
   ephemeral?: boolean;
@@ -98,6 +100,8 @@ export function TabStrip({ t, tabs, selected, select, close, add, addPrivate, mo
           const active = tab.id === selected;
           const Glyph = tab.source ? CodeXml : tab.status?.loading ? Loader2 : tab.pinned ? Pin : tab.ephemeral ? VenetianMask : Globe;
           return <div key={tab.id} className="tb-tab" data-current={active} data-pinned={!!tab.pinned}
+            data-testid="bv2-document-tab" data-tab-id={tab.draftId ?? "reader-" + tab.id} data-active={active}
+            data-phase={tab.source ? "source" : tab.port ? "live" : tab.preview ? "preview" : tab.submitted ? "submitted" : "blank"}
             data-kind={tab.source ? "source" : tab.ephemeral ? "private" : "web"}
             data-drop-side={drop?.id === tab.id ? drop.after ? "after" : "before" : undefined}
             onDragOver={(event) => {

@@ -11,6 +11,7 @@ use serde::Deserialize;
 use serde_json::{Value, json};
 mod application;
 mod download;
+mod drafts;
 mod launch;
 mod prompt;
 mod relay;
@@ -343,6 +344,13 @@ pub(crate) async fn core_browser_page(
     let lease = WindowLease::acquire(&mut window.resources_table());
     let request = if request.get("intent").is_some() {
         match serde_json::from_value(request).map_err(|_| DENIED)? {
+            launch::Intent::DraftChannel { handoff } => {
+                return tauri::async_runtime::spawn_blocking(move || {
+                    drafts::pair(&app, &window, &lease, handoff).map(Value::String)
+                })
+                .await
+                .map_err(|_| DENIED)?;
+            }
             launch::Intent::Download(request) => {
                 return download::handle(app, window, lease, request).await;
             }

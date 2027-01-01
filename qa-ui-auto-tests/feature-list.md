@@ -22298,6 +22298,21 @@ controls:
   - id: bv2-startup-note
     selector: '[data-testid="bv2-startup-note"]'
     kind: display
+  - id: bv2-move-draft
+    selector: '[data-testid="bv2-move-draft"]'
+    kind: interactive
+  - id: bv2-move-group
+    selector: '[data-testid="bv2-move-group"]'
+    kind: interactive
+  - id: bv2-cancel-move
+    selector: '[data-testid="bv2-cancel-move"]'
+    kind: interactive
+  - id: bv2-document-tab
+    selector: '[data-testid="bv2-document-tab"]'
+    kind: display
+  - id: bv2-move-error
+    selector: '[data-testid="bv2-move-error"]'
+    kind: display
   - id: bv2-route-accept
     selector: '[data-testid="bv2-route-accept"]'
     kind: interactive
@@ -24343,7 +24358,7 @@ TC-BV2-002, TC-BV2-004 and TC-BV2-APP-PROXY-002/003 use the full application pro
 
 TC-BV2-004 (Browser V2 application proxy/consumer ownership) verifies the global application toggle and loopback endpoint across the independent module store's custom, direct and application route selection and renderer reload. Each owner retains its own values; browser workspace selection stays absent. Separate native cases prove actual egress, process restart and denied writes.
 
-TC-BV2-DRAFT-002 moves two blank tabs to a child and back three times, including a transfer started immediately after switching tabs. On every focus change the address bar must show the selected tab's unsubmitted value. An edit made in the first child must survive the second trip as an inactive draft. Check tab IDs, pin, active tab and blank phases throughout.
+TC-BV2-DRAFT-002 moves two blank tabs to a child and back three times, including a transfer started immediately after switching tabs. On every focus change the address bar must show the selected tab's unsubmitted value. An edit made in the first child must survive the second trip as an inactive draft. Check tab IDs, pin, active tab and blank phases throughout. Finally move only the pinned draft, edit it and verify that the main window keeps the other draft and receives the update without resolving an address. Enter from Settings after enabling the Browser model or the signed native package.
 
 TC-BV2-DRAFT-001 restores an untitled editor and a retired HTML preview in a background workspace. It preserves the main and Explorer snapshots while the pending list has an unsupported format, then retries both without opening a page or replacing the workspace draft. A separate failed workspace migration must not read the retired preview in a source editor. Its original path remains recoverable on retry. Home and the originally selected workspace stay active until the user switches. The original tab shows the exact draft, accepts edits and survives a second reload. No preview frame or duplicate Notepad editor appears.
 

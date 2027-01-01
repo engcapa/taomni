@@ -268,6 +268,11 @@
 - `[data-testid="bv2-startup-mode"]` — interactive — F-BROWSER-1.bv2-startup-mode
 - `[data-testid="bv2-resume"]` — display — F-BROWSER-1.bv2-resume
 - `[data-testid="bv2-startup-note"]` — display — F-BROWSER-1.bv2-startup-note
+- `[data-testid="bv2-move-draft"]` — interactive — F-BROWSER-1.bv2-move-draft
+- `[data-testid="bv2-move-group"]` — interactive — F-BROWSER-1.bv2-move-group
+- `[data-testid="bv2-cancel-move"]` — interactive — F-BROWSER-1.bv2-cancel-move
+- `[data-testid="bv2-document-tab"]` — display — F-BROWSER-1.bv2-document-tab
+- `[data-testid="bv2-move-error"]` — display — F-BROWSER-1.bv2-move-error
 - `[data-testid="bv2-route-accept"]` — interactive — F-BROWSER-1.bv2-route-accept
 - `[data-testid="bv2-route-cancel"]` — interactive — F-BROWSER-1.bv2-route-cancel
 - `[data-testid="bv2-route-retry"]` — interactive — F-BROWSER-1.bv2-route-retry

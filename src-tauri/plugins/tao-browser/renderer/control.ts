@@ -85,6 +85,7 @@ export type Preview = {
 };
 export type Destination = { address: string; identityId: string; revision: number };
 export type Api = {
+  openDrafts?: import("../../../crates/taomni-plugin-api/frontend/browserDrafts").OpenDrafts;
   downloads?: DownloadService;
   watchBrowserState?: (callback: () => void) => () => void;
   onBrowserRevocation?: (callback: () => void) => () => void;

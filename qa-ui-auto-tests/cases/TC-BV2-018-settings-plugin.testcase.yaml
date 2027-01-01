@@ -8,7 +8,7 @@ modes: [browser]
 fixtures: [reset_db]
 covers: [F-BROWSER-1, F-Modules-1]
 tags: [p0, regression, modules, browser]
-ui_standard: [UI-A11Y-01, UI-DLG-02, UI-DLG-04, UI-DLG-06, UI-DLG-07, UI-DLG-10, UI-FBK-04, UI-FOC-02, UI-FRM-04, UI-ICO-05, UI-INP-02, UI-MNU-02, UI-PNL-04, UI-SEL-01, UI-SRF-01, UI-SRF-04, UI-TAB-02, UI-TAB-05]
+ui_standard: [UI-A11Y-01, UI-BTN-04, UI-DLG-02, UI-DLG-04, UI-DLG-06, UI-DLG-07, UI-DLG-10, UI-FBK-04, UI-FOC-02, UI-FRM-04, UI-ICO-05, UI-INP-02, UI-MNU-02, UI-MNU-10, UI-PNL-04, UI-SEL-01, UI-SRF-01, UI-SRF-04, UI-TAB-02, UI-TAB-05]
 timeout_sec: 150
 steps:
 - open: ${cfg.app.base_url}
@@ -43,6 +43,21 @@ steps:
 - assert_count: {selector: '[data-testid="bv2-view-source"]', equal: 0}
 - press: {selector: '[data-testid="bv2-open-settings"]', key: Escape}
 - press: {selector: '[data-testid="bv2-address"]', key: F12}
+- assert_count: {selector: '[data-testid="bv2-surface"]', equal: 0}
+- fill: {selector: '[data-testid="bv2-address"]', value: cancelled address}
+- seed_storage: {key: taomni.preview.tao-browser.compat.v1, value: '{"enabled":true,"draftWindow":"pending"}'}
+- click: '[data-testid="bv2-more"]'
+- click: '[data-testid="bv2-move-draft"]'
+- click: '[data-testid="bv2-cancel-move"]'
+- assert_focus_on: '[data-testid="bv2-address"]'
+- assert_attribute: {selector: '[data-testid="bv2-address"]', name: value, equals: cancelled address}
+- seed_storage: {key: taomni.preview.tao-browser.compat.v1, value: '{"enabled":true,"draftWindow":"failed"}'}
+- click: '[data-testid="bv2-more"]'
+- click: '[data-testid="bv2-move-draft"]'
+- assert_text: {selector: '[data-testid="bv2-move-error"]', contains: could not connect}
+- assert_attribute: {selector: '[data-testid="bv2-address"]', name: value, equals: cancelled address}
+- assert_attribute: {selector: '[data-testid="bv2-workbench"]', name: data-resolutions, equals: '0'}
+- seed_storage: {key: taomni.preview.tao-browser.compat.v1, value: '{"enabled":false}'}
 - assert_count: {selector: '[data-testid="bv2-surface"]', equal: 0}
 - screenshot: browser-new-tab.png
 - fill: {selector: '[data-testid="bv2-address"]', value: 'https://example.test/path'}
@@ -148,40 +163,40 @@ verification:
   - id: V-06-PREVIEW
     requirement: Explicit address preview and private drafts stay isolated and disabling removes the renderer.
     ui_standard: [UI-INP-02, UI-FOC-02, UI-PNL-04, UI-ICO-05, UI-MNU-02, UI-SRF-01]
-    actions: [22, 34, 35, 36, 38, 42, 44, 46, 51, 54, 55, 56, 59, 60, 61, 63, 64, 65, 66, 71, 73, 74, 76, 78, 80, 99, 101, 102, 103, 105, 107, 109, 110, 111, 112]
+    actions: [22, 49, 50, 51, 53, 57, 59, 61, 66, 69, 70, 71, 74, 75, 76, 78, 79, 80, 81, 86, 88, 89, 91, 93, 95, 114, 116, 117, 118, 120, 122, 124, 125, 126, 127]
     checkpoints:
     - {step: 23, expectation: The workbench mounts from Settings.}
     - {step: 24, expectation: The new tab opens in the workspace.}
     - {step: 25, expectation: Settings groups do not consume the browsing area.}
     - {step: 26, expectation: The navigation controls remain visible and unavailable without a loaded page.}
-    - {step: 37, expectation: Only the selected origin appears as a preview.}
-    - {step: 39, expectation: The current destination is bookmarked by this identity.}
-    - {step: 40, expectation: The bookmark displays the hostname only once.}
-    - {step: 41, expectation: The path remains visible separately from the site name.}
-    - {step: 45, expectation: Pinning preserves the current tab.}
-    - {step: 47, expectation: The new address input has focus.}
-    - {step: 48, expectation: The private draft is blank.}
-    - {step: 49, expectation: The previous destination is absent.}
-    - {step: 50, expectation: Private tabs show neither bookmark actions nor recent sites.}
-    - {step: 52, expectation: Closing the private tab restores the pinned address.}
-    - {step: 53, expectation: The saved bookmark still belongs to the original identity.}
-    - {step: 57, expectation: The Work identity created in Settings is available from the workbench.}
-    - {step: 58, expectation: The second identity does not inherit bookmarks.}
-    - {step: 62, expectation: Escape returns focus to the toolbar menu trigger.}
-    - {step: 69, expectation: The unconfigured custom selection persists without navigation.}
-    - {step: 72, expectation: Identity controls are active.}
-    - {step: 75, expectation: The search template editor retains its draft.}
-    - {step: 77, expectation: Privacy settings are active.}
-    - {step: 79, expectation: Download preferences are active.}
-    - {step: 81, expectation: About is active.}
-    - {step: 100, expectation: The identity retains its original draft after a settings round trip.}
-    - {step: 104, expectation: A second address can be previewed while browsing remains blocked.}
-    - {step: 106, expectation: Home restores the sibling draft without navigating.}
-    - {step: 108, expectation: End reselects the saved tab preview.}
-    - {step: 113, expectation: Disabled module shows the management notice.}
-    - {step: 114, expectation: No active renderer remains.}
-    - {step: 115, expectation: The shell has no runtime errors.}
-    results: [23, 24, 25, 26, 37, 39, 40, 41, 45, 47, 48, 49, 50, 52, 53, 57, 58, 62, 69, 72, 75, 77, 79, 81, 100, 104, 106, 108, 113, 114, 115]
+    - {step: 52, expectation: Only the selected origin appears as a preview.}
+    - {step: 54, expectation: The current destination is bookmarked by this identity.}
+    - {step: 55, expectation: The bookmark displays the hostname only once.}
+    - {step: 56, expectation: The path remains visible separately from the site name.}
+    - {step: 60, expectation: Pinning preserves the current tab.}
+    - {step: 62, expectation: The new address input has focus.}
+    - {step: 63, expectation: The private draft is blank.}
+    - {step: 64, expectation: The previous destination is absent.}
+    - {step: 65, expectation: Private tabs show neither bookmark actions nor recent sites.}
+    - {step: 67, expectation: Closing the private tab restores the pinned address.}
+    - {step: 68, expectation: The saved bookmark still belongs to the original identity.}
+    - {step: 72, expectation: The Work identity created in Settings is available from the workbench.}
+    - {step: 73, expectation: The second identity does not inherit bookmarks.}
+    - {step: 77, expectation: Escape returns focus to the toolbar menu trigger.}
+    - {step: 84, expectation: The unconfigured custom selection persists without navigation.}
+    - {step: 87, expectation: Identity controls are active.}
+    - {step: 90, expectation: The search template editor retains its draft.}
+    - {step: 92, expectation: Privacy settings are active.}
+    - {step: 94, expectation: Download preferences are active.}
+    - {step: 96, expectation: About is active.}
+    - {step: 115, expectation: The identity retains its original draft after a settings round trip.}
+    - {step: 119, expectation: A second address can be previewed while browsing remains blocked.}
+    - {step: 121, expectation: Home restores the sibling draft without navigating.}
+    - {step: 123, expectation: End reselects the saved tab preview.}
+    - {step: 128, expectation: Disabled module shows the management notice.}
+    - {step: 129, expectation: No active renderer remains.}
+    - {step: 130, expectation: The shell has no runtime errors.}
+    results: [23, 24, 25, 26, 52, 54, 55, 56, 60, 62, 63, 64, 65, 67, 68, 72, 73, 77, 84, 87, 90, 92, 94, 96, 115, 119, 121, 123, 128, 129, 130]
   - id: V-C01-OFFLINE
     requirement: Blank tabs and a destination-only preview cannot address DevTools or retain page source.
     ui_standard: [UI-MNU-02, UI-SRF-04, UI-A11Y-01]
@@ -191,27 +206,39 @@ verification:
     - {step: 29, expectation: The blank tab has no bv2-inspect-element action.}
     - {step: 30, expectation: The blank tab has no bv2-view-source action.}
     - {step: 33, expectation: A function key on an address draft never creates a page.}
-    - {step: 43, expectation: A restricted preview has neither page tools nor a source reader.}
-    results: [28, 29, 30, 33, 43]
+    - {step: 58, expectation: A restricted preview has neither page tools nor a source reader.}
+    results: [28, 29, 30, 33, 58]
+  - id: V-C01-DRAFT
+    requirement: Cancel a pending handoff and refuse an unavailable child without losing the current draft.
+    ui_standard: [UI-MNU-10, UI-FRM-04, UI-BTN-04, UI-FBK-04, UI-A11Y-01]
+    actions: [34, 35, 36, 37, 38, 41, 42, 43, 47]
+    checkpoints:
+    - {step: 39, expectation: Cancelling restores the original editor without navigation.}
+    - {step: 40, expectation: The untouched draft is still editable.}
+    - {step: 44, expectation: A blocked window reports an actionable failure.}
+    - {step: 45, expectation: The failure never takes the draft.}
+    - {step: 46, expectation: Neither attempt has resolved an address.}
+    - {step: 48, expectation: No page or session was silently started.}
+    results: [39, 40, 44, 45, 46, 48]
   - id: V-C06-POLICY
     requirement: The sandbox defaults to on for every identity while the offline engine stays unverified.
     ui_standard: [UI-SEL-01, UI-FRM-04, UI-DLG-02, UI-DLG-04, UI-DLG-06, UI-DLG-07, UI-DLG-10, UI-FBK-04]
-    actions: [68, 88, 89, 92, 94, 95, 97]
+    actions: [83, 103, 104, 107, 109, 110, 112]
     checkpoints:
-    - {step: 67, expectation: A proxy change has safe initial focus.}
-    - {step: 70, expectation: The unconfigured identity remains blocked.}
-    - {step: 82, expectation: The shared preference requires sandboxing.}
-    - {step: 83, expectation: The About page explains the scope.}
-    - {step: 84, expectation: A missing runtime is not classified as supported.}
-    - {step: 85, expectation: The missing qualification is named.}
-    - {step: 86, expectation: The offline module cannot request a real diagnostic.}
-    - {step: 87, expectation: No sandbox receipt is fabricated.}
-    - {step: 90, expectation: The original identity remains selectable.}
-    - {step: 91, expectation: The same sandbox preference applies to Default.}
-    - {step: 93, expectation: The Default identity still has its saved direct route.}
-    - {step: 96, expectation: Work retains its independent route.}
-    - {step: 98, expectation: Switching back cannot change the shared preference.}
-    results: [67, 70, 82, 83, 84, 85, 86, 87, 90, 91, 93, 96, 98]
+    - {step: 82, expectation: A proxy change has safe initial focus.}
+    - {step: 85, expectation: The unconfigured identity remains blocked.}
+    - {step: 97, expectation: The shared preference requires sandboxing.}
+    - {step: 98, expectation: The About page explains the scope.}
+    - {step: 99, expectation: A missing runtime is not classified as supported.}
+    - {step: 100, expectation: The missing qualification is named.}
+    - {step: 101, expectation: The offline module cannot request a real diagnostic.}
+    - {step: 102, expectation: No sandbox receipt is fabricated.}
+    - {step: 105, expectation: The original identity remains selectable.}
+    - {step: 106, expectation: The same sandbox preference applies to Default.}
+    - {step: 108, expectation: The Default identity still has its saved direct route.}
+    - {step: 111, expectation: Work retains its independent route.}
+    - {step: 113, expectation: Switching back cannot change the shared preference.}
+    results: [82, 85, 97, 98, 99, 100, 101, 102, 105, 106, 108, 111, 113]
   native:
   - {check: Signed browser settings and storage, method: external, reason: Real profile leases and package identity require an isolated native runner.}
   visual:

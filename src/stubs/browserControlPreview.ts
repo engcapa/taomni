@@ -67,7 +67,10 @@ export function browserControlPreview(command: string, payload: unknown, values:
       }])),
     } };
   }
-  if (command === "browser/state") return project();
+  if (command === "browser/state") {
+    if (!values.length) values.push(JSON.stringify(state));
+    return project();
+  }
   const data = payload as { ephemeral?: boolean; activeSurface?: string; identityId: string; hostInstance: string; revision: number; input: string;
     review?: { policyRevision: number; routeRevision: number; applicationRevision: string };
     edit: { id?: string; action: string; policyRevision: number; value: string; name: string; enabled: boolean; mode: string; url: string; title: string;

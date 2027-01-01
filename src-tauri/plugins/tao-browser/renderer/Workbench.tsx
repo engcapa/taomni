@@ -3,6 +3,8 @@ import { Button } from "../../../crates/taomni-plugin-api/frontend/ui/Button";
 import { ConfirmDialog } from "../../../crates/taomni-plugin-api/frontend/ui/ConfirmDialog";
 import { BookmarkDialog, BrowserHome } from "./BrowserHome";
 import { DeviceBar, activeTrack } from "./Devices";
+import { blankTab, received, useDraftMoves } from "./draftMoves";
+import type { DraftChild } from "../../../crates/taomni-plugin-api/frontend/browserDrafts";
 import { NavigationBar } from "./NavigationBar";
 import { TabStrip, reorder, togglePin, type Tab } from "./TabStrip";
 import type { Api, Panel, Preview, Destination } from "./control";
@@ -22,13 +24,21 @@ function failureStage(error: unknown): Tab["error"] {
   }
 }
 
-export function Workbench({ api, active, t, identity, state, save, choose, busy, destination, consumed, openSettings, reconnect }: Panel & {
+export function Workbench({ api, active, t, identity, state, save, choose, busy, destination, consumed, openSettings, reconnect,
+  draftWindow, activateDrafts }: Panel & {
+  draftWindow?: DraftChild;
+  activateDrafts: () => void;
   reconnect?: () => void;
   openSettings: (group: string) => void;
   api: Api; active: boolean; destination?: Destination; consumed: (failed: boolean) => void;
 }) {
-  const [tabs, setTabs] = useState<Tab[]>([{ id: 0, draft: "" }]);
-  const [selected, select] = useState(0);
+  const [tabs, setTabs] = useState<Tab[]>(() => {
+    let id = 0;
+    return draftWindow ? received(draftWindow.initial, () => id++) : [blankTab(0)];
+  });
+  const [selected, select] = useState(() => tabs.find((tab) => tab.draftId === draftWindow?.initial.selected)?.id ?? 0);
+  const [composing, setComposing] = useState(false);
+  const [resolutions, countResolution] = useState(0);
   const [copyRequest, setCopyRequest] = useState<Tab["source"]>();
   const [privateRevision, setPrivateRevision] = useState<number>();
   const root = useRef<HTMLElement>(null);
@@ -42,7 +52,7 @@ export function Workbench({ api, active, t, identity, state, save, choose, busy,
   useEffect(() => { setBookmarks(null); setFinding(undefined); }, [selected]);
   useEffect(() => { if (!identity.enabled) setRecent([]); }, [identity.enabled]);
   const [resolving, setResolving] = useState(false);
-  const sequence = useRef(0);
+  const sequence = useRef(tabs.length - 1);
   const workspace = useId();
   const pages = useRef(new Map<number, PagePort>());
   const closing = useRef(new Set<number>());
@@ -82,6 +92,19 @@ export function Workbench({ api, active, t, identity, state, save, choose, busy,
   const review = useReview(JSON.stringify([active, selected, identity.id, state.hostInstance, state.revision,
     policy?.policyRevision, policy?.applicationRevision, policy?.identities[identity.id]?.routeRevision,
     policy?.identities[identity.id]?.tabs, policy?.identities[identity.id]?.downloads]));
+  const drafts = useDraftMoves({
+    host: state.hostInstance, identity: identity.id, enabled: identity.enabled,
+    open: api.openDrafts, child: draftWindow, input, current: latest, sequence,
+    busy: busy || resolving || composing || !!review.data || !!bookmarks || !!mediaPrompt || !!copyRequest ||
+      privateRevision !== undefined || !!closing.current.size,
+    apply: (tabs, selected) => {
+      cancel();
+      latest.current = { ...latest.current, tabs, selected };
+      setTabs(tabs);
+      select(selected);
+    },
+    activate: activateDrafts,
+  });
   const bookmarked = identity.bookmarks.some((item) => item.url === preview?.address);
 
   function cancel() {
@@ -105,7 +128,7 @@ export function Workbench({ api, active, t, identity, state, save, choose, busy,
   function add(ephemeral = false) {
     if (tabs.length >= 32) return;
     const id = ++sequence.current;
-    setTabs([...tabs, { id, draft: "", ephemeral }]);
+    setTabs([...tabs, { ...blankTab(id), ephemeral }]);
     switchTab(id, true);
   }
   const last = useRef<Destination | null>(null);
@@ -117,7 +140,8 @@ export function Workbench({ api, active, t, identity, state, save, choose, busy,
       return;
     }
     const id = ++sequence.current;
-    setTabs((all) => [...all, { id, draft: destination.address }]);
+    const draft = blankTab(id, destination.address);
+    setTabs((all) => [...all, draft]);
     switchTab(id, true);
     consumed(false);
   }, [active, destination, state.revision]);
@@ -147,7 +171,7 @@ export function Workbench({ api, active, t, identity, state, save, choose, busy,
     const index = snapshot.tabs.findIndex((tab) => tab.id === target);
     if (index < 0) return;
     const rest = snapshot.tabs.filter((tab) => tab.id !== target && tab.source?.parent !== target);
-    const next = rest.length ? rest : [{ id: ++sequence.current, draft: "" }];
+    const next = rest.length ? rest : [blankTab(++sequence.current)];
     const id = next.some((item) => item.id === snapshot.selected) ? snapshot.selected
       : next.find((tab) => tab.id === reader?.parent)?.id ?? next[Math.min(index, next.length - 1)].id;
     latest.current = { ...snapshot, tabs: next, selected: id };
@@ -274,7 +298,8 @@ export function Workbench({ api, active, t, identity, state, save, choose, busy,
     const controller = new AbortController();
     pending.current = controller;
     setResolving(true);
-    patch({ draft: value, editing: false, error: false, preview: undefined });
+    countResolution((n) => n + 1);
+    patch({ draft: value, submitted: true, editing: false, error: false, preview: undefined });
     try {
       const result = await api.invoke<Preview>("browser/resolve", {
         input: value, hostInstance: state.hostInstance, revision: state.revision,
@@ -357,14 +382,16 @@ export function Workbench({ api, active, t, identity, state, save, choose, busy,
   const panel = { t, state, identity, choose, busy, save };
   return <section className="tb-browsing" ref={root} hidden={!active} onKeyDown={key}
     onKeyDownCapture={pageKey} onKeyUpCapture={pageKey}
-    data-testid={active ? "bv2-workbench" : undefined}>
+    onCompositionStart={(e) => { if (e.target === input.current) setComposing(true); }}
+    onCompositionEnd={() => setComposing(false)}
+    data-resolutions={resolutions} data-testid={active ? "bv2-workbench" : undefined}>
     {active && <>
       <TabStrip t={t} tabs={tabs} selected={selected} select={switchTab} close={close}
         add={() => add()} addPrivate={privateTab}
         move={(id, target, after) => setTabs((all) => reorder(all, id, target, after))} />
       {source ? <SourceTab t={t} source={source} code={code} privateTab={!!current.ephemeral}
         find={showFind} close={() => void close(selected)} command={sourceCommand} /> :
-      <NavigationBar panel={panel} dispatch={target(current)} current={current} field={input} ready={ready} resolving={resolving}
+      <NavigationBar panel={panel} drafts={drafts.actions} dispatch={target(current)} current={current} field={input} ready={ready} resolving={resolving}
         bookmarked={bookmarked} openSettings={openSettings} find={showFind}
         close={() => void close(selected)} pin={() => setTabs((all) => togglePin(all, selected))}
         toggleBookmark={() => {
@@ -377,6 +404,14 @@ export function Workbench({ api, active, t, identity, state, save, choose, busy,
         }}
         edit={(draft) => { cancel(); patch({ draft, editing: true, preview: undefined, error: false }); }}
         go={() => void resolve(current.draft)} cancel={cancel} />}
+      {drafts.stage === "opening" && <div role="status" className="tb-notice">
+        {t("Waiting for the new window…", "正在等待新窗口…")}
+        <Button onClick={drafts.cancel} data-testid="bv2-cancel-move">{t("Cancel", "取消")}</Button>
+      </div>}
+      {drafts.stage === "failed" && <p role="alert" data-testid="bv2-move-error">
+        {t("The draft window closed or could not connect. Check your tabs and retry.",
+          "草稿窗口已关闭或未能连接，请检查标签页后重试。")}
+      </p>}
       <DeviceBar tabs={tabs} selected={current} t={t} />
       {copyRequest && source === copyRequest && parent?.port && sourceReady(code) &&
         <ConfirmDialog danger title={t("Copy selected source?", "复制所选源码？")}

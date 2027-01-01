@@ -129,7 +129,9 @@ export function invokeModulePreview(command: string, args?: Record<string, unkno
     const run = () => {
       const latest = readPreview(key);
       if (latest?.lifecycle !== "enabled") throw Error("browser-stale");
+      const firstRead = args.command === "browser/state" && !latest.values.length;
       const result = browserControlPreview(String(args.command), args.payload, latest.values);
+      if (firstRead && latest.values.length) localStorage.setItem(key, JSON.stringify(latest));
       if (args.command === "browser/edit") {
         localStorage.setItem(key, JSON.stringify(latest));
         changed();

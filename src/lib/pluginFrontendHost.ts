@@ -1,4 +1,5 @@
 import * as React from "react";
+import { openBrowserDrafts } from "./browserDrafts";
 import { receiveBrowserLinks } from "./webLinks/browserHandoff";
 import { browserDownloads } from "./browserDownloads";
 import { browserDiagnostics, browserPages } from "./browserPage";
@@ -34,6 +35,7 @@ export interface PluginFrontendApi {
   /** Signed modules can request an ordinary GET link, never inspect browser data. */
   openBrowserLink?: (url: string) => Promise<void>;
   receiveBrowserLinks?: typeof receiveBrowserLinks;
+  openDrafts?: ReturnType<typeof openBrowserDrafts>;
   openPage?: ReturnType<typeof browserPages>;
   downloads?: ReturnType<typeof browserDownloads>;
   requestDiagnostics?: ReturnType<typeof browserDiagnostics>;
@@ -76,7 +78,7 @@ export class PluginRequestError extends Error {
 const TRANSFER_CHUNK_BYTES = 4 * 1024 * 1024;
 
 /** Each mounted tab owns cancellation; callbacks from an old activation fail closed. */
-export function createPluginFrontendApi(slug: string, isCurrent: () => boolean): PluginFrontendApi {
+export function createPluginFrontendApi(slug: string, isCurrent: () => boolean, tabId?: string): PluginFrontendApi {
   const linkLifetime = new AbortController();
   const requests = new Map<string, () => void>();
   const cleanups = new Set<() => void>();
@@ -125,6 +127,9 @@ export function createPluginFrontendApi(slug: string, isCurrent: () => boolean):
     calculatorRateUpdates: slug === "calculator",
     ...(slug === "tao-browser" ? {
       receiveBrowserLinks,
+      ...(tabId?.startsWith("plugin-") && !window.location.hash.startsWith("#plugin=") &&
+        !new URLSearchParams(window.location.search).has("plugin")
+        ? { openDrafts: openBrowserDrafts(tabId, () => !disposed && isCurrent(), linkLifetime.signal) } : {}),
       onBrowserRevocation: (callback: () => void) => {
         let stopped = false;
         const revoke = () => { if (!stopped && !disposed && isCurrent()) callback(); };
