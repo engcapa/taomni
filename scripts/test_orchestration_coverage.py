@@ -3,6 +3,7 @@
 import contextlib
 import importlib.util
 import io
+import sys
 from pathlib import Path
 import unittest
 from unittest.mock import Mock, patch
@@ -75,6 +76,56 @@ class ModeContract(unittest.TestCase):
         for modes in ['[native, native]', '[browser, desktop]', '[]', '[browser-lite]']:
             with self.subTest(modes=modes), self.assertRaises(ValueError):
                 COVERAGE.case_header(f'id: TC-AGENT-002\nmodes: {modes}\nsteps: []\n')
+
+
+class SelectionContract(unittest.TestCase):
+    def selection(self, overlay=None):
+        original = Path.read_text
+        out, err = io.StringIO(), io.StringIO()
+
+        def read(path, *args, **kwargs):
+            text = original(path, *args, **kwargs)
+            if overlay and path.name.startswith(overlay[0]):
+                self.assertIn(overlay[1], text)
+                return text.replace(overlay[1], overlay[2], 1)
+            return text
+
+        with patch.object(Path, "read_text", read), patch.object(sys, "argv", ["audit", "--case-ids"]), \
+                contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+            return COVERAGE.main(), out.getvalue(), err.getvalue()
+
+    def test_cases_are_ready_for_the_selected_planner(self):
+        status, csv, _ = self.selection()
+        self.assertEqual(status, 0)
+        self.assertEqual(csv.count("\n"), 1)
+        items = csv.rstrip("\n").split(",")
+        self.assertEqual(items, sorted(set(items)))
+        actual = {key for key in items if key.startswith("TC-AGENT-")}
+        self.assertTrue({f"TC-AGENT-{i:03}" for i in range(1, 355)} <= actual)
+        self.assertEqual(actual, {COVERAGE.case_header(path.read_text(encoding="utf-8"))[0]
+                                  for path in (HERE.parent / COVERAGE.QA / "cases").glob("TC-AGENT-*.testcase.yaml")})
+        extra = set(items) - actual
+        self.assertEqual(len(extra), 22)
+        self.assertTrue({"TC-MOBILE-022", "TC-MOBILE-003", "TC-TAO-HOME-027",
+                         "TC-AI-869-04-pending-owner-reattach-native", "TC-UIC-031-backup-restore-cancel"} <= extra)
+        self.assertFalse(any(key.startswith(("TC-RDPS-PERF-", "TC-ORCH-")) for key in items))
+
+    def test_incomplete_or_mismatched_inputs_never_emit_partial_lists(self):
+        for change in [
+            ("TC-MOBILE-022-", "modes: [browser]", "modes: [native]"),
+            ("TC-UIC-031-", "id: TC-UIC-031-backup-restore-cancel", "id: TC-UIC-031"),
+            ("TC-VOICE-004-", "id: TC-VOICE-004", "id: TC-VOICE-003"),
+            ("policy.yaml", "- TC-TAO-HOME-027", "- TC-TAO-HOME-027x"),
+            ("policy.yaml", "- TC-AGENT-354", "- TC-AGENT-355"),
+            ("dependencies.yaml", "TC-MFA-103:", "TC-MFA-103x:"),
+            ("dependencies.yaml", "TC-AGENT-354:", "TC-AGENT-355:"),
+            ("runtime-evidence-audit.md", "TC-AGENT-266(B)", "TC-AGENT-266(N)"),
+        ]:
+            with self.subTest(change=change):
+                status, csv, err = self.selection(change)
+                self.assertEqual(status, 1)
+                self.assertEqual(csv, "")
+                self.assertTrue(err)
 
 
 class InventoryContract(unittest.TestCase):

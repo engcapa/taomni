@@ -2,6 +2,7 @@
 """只读比对 Agent 设计覆盖清单和仓库声明，不能替代执行或签收。"""
 
 import argparse
+import contextlib
 from collections import Counter
 from functools import lru_cache
 from pathlib import Path
@@ -13,6 +14,32 @@ DOC = "docs-feature/taomni-agent-platform"
 ORCH = "src-tauri/src/orchestration"
 WORKER = ORCH + "/worker_sessions"
 QA = "qa-ui-auto-tests"
+# Delivery also relies on these existing journeys outside the Agent suite.
+# Keep the release-only RDP performance profile in its own G5 run.
+COMPANION_CASES = {
+    "TC-WS-011": "BN",
+    "TC-MOBILE-003": "N",
+    "TC-MOBILE-022": "B",
+    "TC-MODULES-013": "N",
+    "TC-MODULES-014": "N",
+    "TC-MODULES-015": "N",
+    "TC-MODULES-047": "N",
+    "TC-MODULES-061": "N",
+    "TC-MODULES-067": "N",
+    "TC-MODULES-110": "N",
+    "TC-MFA-103": "N",
+    "TC-VOICE-003": "B",
+    "TC-VOICE-004": "B",
+    "TC-UIC-031-backup-restore-cancel": "BN",
+    "TC-UIC-DLG-agent-public-headers-browser": "B",
+    "TC-UIC-DLG-agent-retained-conflicts-browser": "B",
+    "TC-UIC-DLG-agent-note-timeline-browser": "B",
+    "TC-TAO-HOME-027": "N",
+    "TC-AI-869-01-approval-window-routing-browser": "B",
+    "TC-AI-869-02-detached-window-approval-native": "N",
+    "TC-AI-869-03-closed-owner-fallback-native": "N",
+    "TC-AI-869-04-pending-owner-reattach-native": "N",
+}
 ROOTS = {
     "T": "src-tauri/src",
     "O": ORCH,
@@ -97,9 +124,9 @@ def case_header(text):
     # The catalog currently uses plain identifiers and either inline or block lists.
     # Reject other forms so a syntax change cannot silently change the declared modes.
     clean = re.sub(r'(?m)[ \t]+#[^\n]*|^#[^\n]*', '', text)
-    case_id = re.findall(r'(?m)^id:[ \t]*([A-Z0-9-]+)[ \t]*$', clean)
+    case_id = re.findall(r'(?m)^id:[ \t]*(TC-[A-Za-z0-9-]+)[ \t]*$', clean)
     modes = re.findall(r'(?m)^modes:([\s\S]*?)(?=^[\w_]+:|\Z)', clean)
-    if len(case_id) != 1 or len(modes) != 1:
+    if len(case_id) != 1 or len(re.findall(r"(?m)^id:", clean)) != 1 or len(modes) != 1:
         raise ValueError("无法读取唯一的用例 id 与 modes，请核对 YAML 表头")
     value = modes[0].strip()
     if value.startswith("[") and value.endswith("]"):
@@ -218,7 +245,26 @@ def plan_crosswalk(text, delivery, ac_rows, cases, errors):
     return entries
 
 
-def check(root, document, inspect_plan=None):
+def delivery_cases(root, read, errors):
+    cases = {}
+    prefixes = {"TC-AGENT-", "TC-MOBILE-", *COMPANION_CASES}
+    for path in sorted((root / QA / "cases").glob("TC-*.testcase.yaml")):
+        if not path.name.startswith(tuple(prefixes)):
+            continue
+        key, mode = case_header(read(f"{QA}/cases/{path.name}"))
+        stem = path.name.removesuffix(".testcase.yaml")
+        matches = [name for name in COMPANION_CASES if stem == name or stem.startswith(name + "-")]
+        if (key in cases or (stem != key and not stem.startswith(key + "-"))
+                or (matches and matches != [key])):
+            errors.append("用例重名或文件名错配 " + path.name)
+        cases[key] = mode
+    for key, mode in COMPANION_CASES.items():
+        if cases.get(key) != mode:
+            errors.append("交付关联用例缺失或模式错配 " + key)
+    return cases
+
+
+def check(root, document, inspect_plan=None, case_ids=None):
     errors = []
 
     @lru_cache(maxsize=None)
@@ -319,17 +365,12 @@ def check(root, document, inspect_plan=None):
             errors.append("计划缺少可选权限 " + action)
         if f'"{action}"' not in narrow:
             errors.append("收窄计划时需复核动作 " + action)
-    cases = {}
-    for pattern in ("TC-AGENT-*", "TC-MOBILE-*"):
-        for path in sorted((root / QA / "cases").glob(pattern + ".testcase.yaml")):
-            key, mode = case_header(path.read_text(encoding="utf-8"))
-            if key in cases or not path.name.startswith(key + "-"):
-                errors.append("用例重名或文件名错配 " + key)
-            cases[key] = mode
-    policy = set(re.findall(r"(?m)^\s*-\s+(TC-[A-Z0-9-]+)\s*$", read(QA + "/ci/policy.yaml")))
-    dependencies = set(re.findall(r"(?m)^(TC-[A-Z0-9-]+):", read(QA + "/ci/dependencies.yaml")))
+    cases = delivery_cases(root, read, errors)
+    policy = Counter(re.findall(r"(?m)^\s*-\s+(TC-[A-Za-z0-9-]+)\s*$",
+                                read(QA + "/ci/policy.yaml").split("\ncases:\n", 1)[1]))
+    dependencies = Counter(re.findall(r"(?m)^(TC-[A-Za-z0-9-]+):", read(QA + "/ci/dependencies.yaml")))
     mapped = plan_crosswalk(read(DOC + "/acceptance-plan-map.md"), delivery, ac_rows, cases, errors)
-    if (any(key.startswith("TC-ORCH-") for key in policy | dependencies)
+    if (any(key.startswith("TC-ORCH-") for key in policy.keys() | dependencies.keys())
             or any((root / QA / "cases").glob("TC-ORCH-*.testcase.yaml"))):
         errors.append("原计划编号已出现实际登记，请先复核历史映射")
     if inspect_plan is not None:
@@ -346,9 +387,13 @@ def check(root, document, inspect_plan=None):
     for key, mode in sorted(refs):
         compare(key + " 模式", cases.get(key), mode)
     active = {k for k in cases if k.startswith("TC-AGENT-")}
-    for key in sorted(active.union(k for k, _ in refs)):
-        if key not in policy or key not in dependencies:
-            errors.append("实际用例缺少登记 " + key)
+    selected = active.union(COMPANION_CASES, (key for key, _ in refs))
+    registered = {k for k in policy.keys() | dependencies.keys() if k.startswith("TC-AGENT-")}
+    for key in sorted(selected | registered):
+        if key not in cases or policy[key] != 1 or dependencies[key] != 1:
+            errors.append("实际用例缺失或登记不唯一 " + key)
+    if case_ids is not None and not errors:
+        case_ids.extend(sorted(selected))
     print(f"声明范围：{len(roots)} 主项、{len(tasks)} 子项、{len(ac)} AC、{len(domains)} 域、"
           f"{len(db)} 引擎策略、{len(actions)} 独立动作、{len(expected)} 预设")
     print(f"锚点 {len(anchors)}，引用用例 {len(refs)}，Agent 用例 {len(active)}，"
@@ -364,10 +409,19 @@ def main():
     parser.add_argument("--root", type=Path, default=Path(__file__).resolve().parents[1])
     parser.add_argument("--document", type=Path, default=Path(__file__).resolve().parents[1] /
                         DOC / "runtime-evidence-audit.md")
-    parser.add_argument("--inspect-plan", metavar="TC-ORCH-NNN", help="查看原计划的已登记入口和独立验证范围")
+    output = parser.add_mutually_exclusive_group()
+    output.add_argument("--case-ids", action="store_true", help="校验后仅向标准输出写入逗号分隔的交付用例 ID")
+    output.add_argument("--inspect-plan", metavar="TC-ORCH-NNN", help="查看原计划的已登记入口和独立验证范围")
     args = parser.parse_args()
     try:
-        return check(args.root.resolve(), args.document, args.inspect_plan)
+        if not args.case_ids:
+            return check(args.root.resolve(), args.document, args.inspect_plan)
+        selected = []
+        with contextlib.redirect_stdout(sys.stderr):
+            status = check(args.root.resolve(), args.document, case_ids=selected)
+        if not status:
+            print(",".join(selected))
+        return status
     except (OSError, ValueError, IndexError, KeyError) as error:
         print("请复核目录或声明格式变化", error, file=sys.stderr)
         return 1

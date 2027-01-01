@@ -132,6 +132,11 @@ verification:
     reason: Review the retained screenshot in the selected window and theme.
   native:
   - method: external
+    check: Reconcile the delivery selection against the hosted results for this revision.
+    reason: Keep the exact ID and mode list including the mobile browser and headless listener, approval windows and
+      coding handoff. Account for missing capabilities, skips and failures separately for each platform. Keep the G5
+      release performance run separate. A case ID in a plan proves no execution.
+  - method: external
     check: Reconcile the complete serial integration log with each 1, 3 and 5 Worker benchmark cohort.
     reason: Keep the original run, source SHA, runner, attempt, suite and CLI identities and the separate baseline on
       the same machine and repository. Retain failures and all worker observations, including startup, first status,

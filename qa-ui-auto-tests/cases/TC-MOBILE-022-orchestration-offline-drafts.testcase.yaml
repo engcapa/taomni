@@ -22,6 +22,10 @@ steps:
 - assert_file_contains: {path: '${fixture.mobile_draft_receipt}', contains: '"native_listener": false'}
 - assert_file_contains: {path: '${fixture.mobile_draft_receipt}', contains: '"commit_cancel_status_only_reconnect": true'}
 - assert_file_contains: {path: '${fixture.mobile_draft_receipt}', contains: '"explicit_candidate_check": true'}
+- assert_file_contains: {path: '${fixture.mobile_draft_receipt}', contains: '"real_browser_crypto": true'}
+- assert_file_contains: {path: '${fixture.mobile_draft_receipt}', contains: '"cold_offline_reload": true'}
+- assert_file_contains: {path: '${fixture.mobile_draft_receipt}', contains: '"explicit_rebind_and_post": true'}
+- assert_file_contains: {path: '${fixture.mobile_draft_receipt}', contains: '"reply_and_pairing_revocation": true'}
 - assert_no_runtime_errors: null
 verification:
   review: reviewed
@@ -33,7 +37,9 @@ verification:
     checkpoints:
     - {step: 2, expectation: 'Real browser storage and offline shell oracle asserts encrypted IndexedDB key and ciphertext, no API cache, local editing and no sensitive server snapshot or mutation replay.'}
     - {step: 3, expectation: All browser assertions passed.}
-    results: [2, 3]
+    - {step: 7, expectation: Browser encryption was exercised.}
+    - {step: 8, expectation: The offline shell was reopened from a cold start.}
+    results: [2, 3, 7, 8]
   - id: R2
     requirement: On reconnect, a changed version cannot be sent without explicit user rebind and Submit, while confirmed reply or device revocation removes the draft and blocks cold-start recovery.
     ui_standard: [UI-BTN-03, UI-INP-01]
@@ -42,8 +48,10 @@ verification:
     - {step: 2, expectation: 'Exactly one deliberate POST to the fixture contains current generation, dispatch, question, revision and live reply authority epoch; no approval POST; revoked controls and local draft are absent or disabled.'}
     - {step: 3, expectation: Passing receipt covers both revocation paths.}
     - {step: 4, expectation: Receipt distinguishes browser from real native service.}
-    - {step: 7, expectation: No runtime errors.}
-    results: [2, 3, 4, 7]
+    - {step: 9, expectation: An explicit rebind preceded the single reply.}
+    - {step: 10, expectation: Both reply and pairing revocation prevented recovery.}
+    - {step: 11, expectation: No runtime errors.}
+    results: [2, 3, 4, 9, 10, 11]
   - id: R3
     requirement: A commit binds the inspected branch and checkout. Cancellation and cold reconnect retain the same operation. Verification requires a deliberate click.
     ui_standard: [UI-BTN-03, UI-INP-01]
@@ -52,8 +60,8 @@ verification:
     - {step: 2, expectation: 'One explicit commit and cancel, disabled mutation controls while unresolved, status-only reconnect and one candidate-specific verification.'}
     - {step: 5, expectation: Exact operation survived cold reconnect without replay.}
     - {step: 6, expectation: Manual verification unlocked the controls after a terminal response.}
-    - {step: 7, expectation: No runtime errors.}
-    results: [2, 5, 6, 7]
+    - {step: 11, expectation: No runtime errors.}
+    results: [2, 5, 6, 11]
   visual:
   - check: Narrow phone viewport and local draft label.
     method: manual
