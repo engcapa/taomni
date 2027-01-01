@@ -782,19 +782,19 @@ verification:
     reason: The first run may regain only the marked estimate and keeps its whole reservation. Neither case authorizes settlement. Never invent an original dispatch pin or a provider amount.
   - check: Follow an approved account across at least four pages and repeat with a late provider statement or a change to a log's request ID alone.
     method: external
-    reason: Check each turn once. When an unassigned log or another dispatch's log matches this response, reject the old cursor and restart on page one.
-      Hide only the affected estimate, preserve its hold and retain original ownership. A signed debit belongs only to its original dispatch.
+    reason: Check each turn once. An unassigned log or another dispatch's log matching this response must invalidate the cursor.
+      Repeat with an estimate on page one and a second approved request on its dispatch. Pause before metering, then repeat after failure.
+      Reject the old cursor. Reopen on page one with only the affected estimate hidden, its hold intact and signed debits still on their original dispatch.
+      A request on a different dispatch outside the account or an unrelated operation must leave the original estimate and cursor usable.
   - check: Check real gateway and ledger timings using an authorized Codex account.
     method: external
     reason: Verify the original signed window, revocation, a held exit without logs, a late log and the provider statement.
       Reuse the response ID under another provider, session or label and a different request in this turn. The estimate must remain.
       During IPC revoke Vault access, hide and restore the main window, replace the subscription, close Settings or remove only account evidence access.
-      Reject the old first-page action and cursor. No stale estimate, private identifier or previous error may reappear.
-      Verify the hold remains intact and a fresh read starts on the first page.
+      Reject the old first-page action and cursor. No stale estimate, private identifier or previous error may reappear. Confirm an intact hold and restart on page one.
   - check: Verify that a longer unlogged turn remains fully held.
     method: external
-    reason: Use approved original dispatch windows across 33 and 64 fetches of small signed prices, including
-      repetitions. Only the two used endpoints may contribute to the estimate. Verify that exit without a log
-      keeps the entire hold, an incomplete independent log hides the estimate, and only complete matching rows
-      plus the original exit allow one reconciliation. Reopen and check the same balance.
+    reason: Use approved original dispatch windows across 33 and 64 fetches of small signed prices, including repetitions.
+      Only the two used endpoints may contribute to the estimate. Verify that exit without a log keeps the entire hold,
+      an incomplete independent log hides the estimate and only complete matching rows plus the original exit allow one reconciliation. Reopen and check the same balance.
 ui_standard: *id002

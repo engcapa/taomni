@@ -107,6 +107,19 @@ pub(super) fn services(tiers: [u32; 7]) -> Value {
     })
 }
 
+// Start with the approved requests. A second send can already be durable
+// before it has a meter. Both the preview and its page cursor must see it.
+pub(super) const INCOMPLETE_REQUESTS: &str = "SELECT e.dispatch_id FROM effects e
+    LEFT JOIN model_response_usage m ON m.operation_id=e.operation_id
+    LEFT JOIN dispatches d ON d.id=e.dispatch_id
+    WHERE e.kind='model.request'
+      AND (d.id IS NULL OR d.task_id<>e.task_id OR e.state<>'confirmed'
+        OR m.operation_id IS NULL OR m.provider<>'codex'
+        OR m.dispatch_id<>e.dispatch_id OR m.profile_generation<>:generation
+        OR m.epoch NOT BETWEEN 1 AND d.epoch
+        OR e.created_at NOT BETWEEN d.created_at AND e.updated_at
+        OR e.updated_at>:now)";
+
 pub(super) fn pending(
     store: &OrchestrationStore,
     key: &Key,

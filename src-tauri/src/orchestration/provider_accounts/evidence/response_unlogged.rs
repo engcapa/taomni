@@ -1,10 +1,11 @@
 //! A preview for a held turn with no attributed log. This path never
 //! emits settled record keys or substitutes a receipt for a missing log.
+use super::super::INCOMPLETE_REQUESTS;
 use super::{
     LIMIT, Observed, OrchestrationStore, Request, ResponseCounts, Value, Windows, json,
     pricing_authority,
 };
-use rusqlite::params;
+use rusqlite::named_params;
 
 impl Windows {
     pub(in super::super) fn estimate(
@@ -22,19 +23,13 @@ impl Windows {
         let complete: bool = store
             .conn
             .query_row(
-                "SELECT NOT EXISTS (SELECT 1 FROM usage_records WHERE dispatch_id=?1)
-                AND NOT EXISTS (
-                    SELECT 1 FROM effects e
-                    LEFT JOIN model_response_usage m ON m.operation_id=e.operation_id
-                    LEFT JOIN dispatches d ON d.id=e.dispatch_id
-                    WHERE e.dispatch_id=?1 AND e.kind='model.request'
-                      AND (d.id IS NULL OR d.task_id<>e.task_id OR e.state<>'confirmed'
-                        OR m.operation_id IS NULL OR m.provider<>'codex'
-                        OR m.dispatch_id<>e.dispatch_id OR m.profile_generation<>?2
-                        OR m.epoch NOT BETWEEN 1 AND d.epoch
-                        OR e.created_at NOT BETWEEN d.created_at AND e.updated_at
-                        OR e.updated_at>?3))",
-                params![dispatch, store.generation(), now],
+                &format!(
+                    "SELECT NOT EXISTS (SELECT 1 FROM usage_records WHERE dispatch_id=:dispatch)
+                     AND NOT EXISTS ({INCOMPLETE_REQUESTS} AND e.dispatch_id=:dispatch)"
+                ),
+                named_params! {
+                    ":dispatch": dispatch, ":generation": store.generation(), ":now": now
+                },
                 |row| row.get(0),
             )
             .ok()?;

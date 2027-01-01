@@ -127,6 +127,18 @@ fn r2417_a_detached_request_blocks_only_its_original_turn_on_a_shared_session() 
     });
 }
 
+fn next_page(f: &Fixture, page: &Value) -> Result<Value> {
+    accounts::execute(
+        &f.owner,
+        "main",
+        f.state.epoch,
+        serde_json::from_value(json!({"generation":"g","provider":"codex","evidence":{
+            "slotRef":page["slotRef"],"review":page["review"],"cursor":page["next"]
+        }}))
+        .unwrap(),
+    )
+}
+
 #[test]
 fn r2418_request_only_change_retires_the_unlogged_page_cursor() {
     runtime().block_on(async {
@@ -143,17 +155,7 @@ fn r2418_request_only_change_retires_the_unlogged_page_cursor() {
             page["items"][0]["gatewayUsage"]["responsesEstimate"]["referenceNanoUsd"],
             "1311"
         );
-        let next = || {
-            accounts::execute(
-                &f.owner,
-                "main",
-                f.state.epoch,
-                serde_json::from_value(json!({"generation":"g","provider":"codex","evidence":{
-                    "slotRef":page["slotRef"],"review":page["review"],"cursor":page["next"]
-                }}))
-                .unwrap(),
-            )
-        };
+        let next = || next_page(&f, &page);
         change(
             &f,
             "UPDATE usage_records SET request_id='another-unmatched-request'",
@@ -172,6 +174,95 @@ fn r2418_request_only_change_retires_the_unlogged_page_cursor() {
                 .get("responsesEstimate")
                 .is_none()
         );
+    });
+}
+
+fn first_page(f: &Fixture) -> Value {
+    for number in 2..=9 {
+        reserve(f, &format!("turn-{number}"));
+    }
+    let page = account_page(f, "main").unwrap();
+    assert_eq!(page["next"]["offset"], 8);
+    assert_eq!(
+        page["items"][0]["gatewayUsage"]["responsesEstimate"]["referenceNanoUsd"],
+        "1311"
+    );
+    assert_eq!(next_page(f, &page).unwrap()["offset"], 8);
+    page
+}
+
+fn verify_withdrawal(f: &Fixture, page: &Value, prior: i64) -> Value {
+    let fresh = account_page(f, "main").unwrap();
+    assert_eq!(fresh["review"], page["review"]);
+    let turn = &fresh["items"][0];
+    assert_eq!(turn["turnRef"], page["items"][0]["turnRef"]);
+    assert_eq!(turn["gatewayUsage"]["requests"], 1);
+    assert!(turn["gatewayUsage"].get("responsesEstimate").is_none());
+    assert!(turn["invoice"].is_null());
+    assert_eq!(positions(f, "reserved", None), prior);
+    assert_eq!(
+        next_page(f, page).unwrap_err().message_key,
+        "orch.error.previewStale"
+    );
+    assert_ne!(fresh["next"], page["next"]);
+    assert_eq!(next_page(f, &fresh).unwrap()["offset"], 8);
+    fresh
+}
+
+#[test]
+fn r2471_second_approved_request_retires_the_cursor_before_any_meter_is_written() {
+    runtime().block_on(async {
+        let catalog = TestCatalog::new();
+        let f = held(&catalog).await;
+        let page = first_page(&f);
+        let prior = positions(&f, "reserved", None);
+        // Exercise the actual approval and durable dispatch, with no transport.
+        let (registration, answer) =
+            review::request(f.state.clone(), responses_tests::projected()).unwrap();
+        let view = f.call("main", Value::Null).unwrap();
+        f.call("main", f.approve(&view)).unwrap();
+        let permit = answer.await.unwrap();
+        let mut receipt = access::Receipt::issue(&registration.challenge, &permit).unwrap();
+        let pending = verify_withdrawal(&f, &page, prior);
+        assert!(
+            !pending
+                .to_string()
+                .contains(view["operationId"].as_str().unwrap())
+        );
+        receipt.finalize("failed").unwrap();
+        verify_withdrawal(&f, &page, prior);
+    });
+}
+
+#[test]
+fn r2472_only_requests_on_the_same_dispatch_block_its_unlogged_estimate_and_cursor() {
+    runtime().block_on(async {
+        let catalog = TestCatalog::new();
+        let f = held(&catalog).await;
+        let page = first_page(&f);
+        let prior = positions(&f, "reserved", None);
+        change(
+            &f,
+            "INSERT INTO effects(operation_id,run_id,task_id,dispatch_id,request_id,kind,
+             target_ref,state,created_at,updated_at)
+             SELECT 'unmetered',run_id,task_id,'another-dispatch','another-request',kind,target_ref,
+                state,created_at,updated_at FROM effects WHERE kind='model.request'",
+        );
+        assert_eq!(next_page(&f, &page).unwrap()["offset"], 8);
+        change(
+            &f,
+            "UPDATE effects SET kind='other',dispatch_id=(
+            SELECT dispatch_id FROM model_response_usage) WHERE operation_id='unmetered'",
+        );
+        assert_eq!(next_page(&f, &page).unwrap()["offset"], 8);
+        change(
+            &f,
+            "UPDATE effects SET kind='model.request' WHERE operation_id='unmetered'",
+        );
+        let fresh = verify_withdrawal(&f, &page, prior);
+        for private in ["unmetered", "another-request", FIRST, &f.state.dispatch] {
+            assert!(!fresh.to_string().contains(private));
+        }
     });
 }
 

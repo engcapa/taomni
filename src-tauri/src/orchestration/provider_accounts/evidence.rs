@@ -103,12 +103,14 @@ impl Page {
         // profile label, a new default login and an imported log do not.
         // Hash compact ledger metadata as a stream. Do not load the account's
         // signed envelopes or a list of every turn to construct a page.
-        let mut stmt = store.conn.prepare(
+        // For measured Codex dispatches, collect blockers once per account
+        // read. Avoid scanning all effects for every reservation or turn.
+        let mut stmt = store.conn.prepare(&format!(
             "WITH owned AS (
-               SELECT DISTINCT dispatch_id FROM dispatch_billing_pins WHERE profile_generation=?1
-               AND json_extract(identity_json,'$.provider')=?2
-               AND json_extract(identity_json,'$.issuer')=?3
-               AND json_extract(identity_json,'$.account')=?4)
+               SELECT DISTINCT dispatch_id FROM dispatch_billing_pins WHERE profile_generation=:generation
+               AND json_extract(identity_json,'$.provider')=:provider
+               AND json_extract(identity_json,'$.issuer')=:issuer
+               AND json_extract(identity_json,'$.account')=:account)
              SELECT r.dispatch_id,r.turn_id,
                json_array(r.dispatch_id,r.turn_id,r.scope_key,r.state,r.reserved_nano,r.settled_nano,
                  r.reset_at_ms,r.updated_at_ms,d.created_at,
@@ -119,19 +121,24 @@ impl Page {
                  (SELECT max(b.rowid) FROM billing_turn_statements b
                    WHERE b.dispatch_id=r.dispatch_id AND b.reservation_turn_id=r.turn_id)),
                  EXISTS(SELECT 1 FROM usage_records u WHERE u.dispatch_id=r.dispatch_id),
-                 ?2='codex' AND EXISTS(SELECT 1 FROM model_response_usage m
+                 CASE WHEN :provider='codex' AND EXISTS(SELECT 1 FROM model_response_usage m
                       WHERE m.dispatch_id=r.dispatch_id AND m.provider='codex')
+                   THEN r.dispatch_id IN (
+                     {incomplete} AND e.dispatch_id IN (SELECT dispatch_id FROM owned))
+                 END
              FROM owned o JOIN dispatches d ON d.id=o.dispatch_id AND d.environment_id='local'
              JOIN budget_reservations r ON r.dispatch_id=o.dispatch_id
-             ORDER BY d.created_at DESC,r.dispatch_id,r.turn_id,r.scope_key"
-        ).map_err(|_|invalid())?;
+             ORDER BY d.created_at DESC,r.dispatch_id,r.turn_id,r.scope_key",
+            incomplete = response_log::INCOMPLETE_REQUESTS
+        )).map_err(|_|invalid())?;
         let mut stream = stmt
-            .query(params![
-                store.generation(),
-                identity.provider,
-                identity.issuer,
-                identity.account
-            ])
+            .query(rusqlite::named_params! {
+                ":generation": store.generation(),
+                ":provider": identity.provider,
+                ":issuer": identity.issuer,
+                ":account": identity.account,
+                ":now": now_ms(),
+            })
             .map_err(|_| invalid())?;
         let mut digest = Sha256::new();
         digest.update(b"taomni.account.turns.v1\0");
@@ -152,7 +159,11 @@ impl Page {
             // imported, corrected or attached to a different native turn.
             if prior.as_ref().is_none_or(|p| p.dispatch != key.dispatch) {
                 let has_logs = row.get::<_, bool>(3).map_err(|_| invalid())?;
-                if has_logs || row.get::<_, bool>(4).map_err(|_| invalid())? {
+                let incomplete: Option<bool> = row.get(4).map_err(|_| invalid())?;
+                if !has_logs && incomplete == Some(true) {
+                    digest.update(b"taomni.account.unlogged-incomplete.v1\0");
+                }
+                if has_logs || incomplete.is_some() {
                     response_log::checkpoint(
                         store,
                         &key.dispatch,
