@@ -448,8 +448,6 @@ impl OrchestrationStore {
                 "acp.textFollowup".into(),
                 #[cfg(any(all(windows, target_arch = "x86_64"), target_os = "macos"))]
                 "acp.contextFollowup".into(),
-                #[cfg(any(all(windows, target_arch = "x86_64"), target_os = "macos"))]
-                "acp.workspaceSnapshot".into(),
                 #[cfg(target_os = "linux")]
                 "local.inspect".into(),
                 #[cfg(target_os = "linux")]
@@ -506,15 +504,6 @@ impl OrchestrationStore {
                             "acp.turnDocument".to_owned(),
                             #[cfg(any(all(windows, target_arch = "x86_64"), target_os = "macos"))]
                             "acp.turnDocumentSeries".to_owned(),
-                            #[cfg(any(all(windows, target_arch = "x86_64"), target_os = "macos"))]
-                            "acp.turnWorkspace".to_owned(),
-                            #[cfg(any(all(windows, target_arch = "x86_64"), target_os = "macos"))]
-                            "acp.turnSources".to_owned(),
-                            #[cfg(any(all(windows, target_arch = "x86_64"), target_os = "macos"))]
-                            "acp.turnTables".to_owned(),
-                            "acp.turnRecords".to_owned(),
-                            "acp.turnJsonl".to_owned(),
-                            "acp.turnTsv".to_owned(),
                             "pr.checks".to_owned(),
                             "pr.refresh".to_owned(),
                             "pr.feedback".to_owned(),

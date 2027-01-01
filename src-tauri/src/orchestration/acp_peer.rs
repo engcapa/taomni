@@ -53,12 +53,12 @@ fn background_opt_in<'de, D: serde::Deserializer<'de>>(value: D) -> Result<Optio
 #[path = "acp_text_plan.rs"]
 pub(super) mod text_plan;
 
-const LINUX_TEXT: &str = "linux-bwrap-text-v1";
-const LINUX_WORKSPACE: &str = "linux-bwrap-workspace-v1";
-const MAC_TEXT: &str = "macos-wasi-text-v1";
-const MAC_WORKSPACE: &str = "macos-wasi-workspace-v1";
-const WINDOWS_TEXT: &str = "windows-lpac-text-v1";
-const WINDOWS_WORKSPACE: &str = "windows-lpac-workspace-v1";
+#[path = "acp_offline_capabilities.rs"]
+mod offline_grants;
+pub(super) use offline_grants::offline_capabilities;
+use offline_grants::{
+    LINUX_TEXT, LINUX_WORKSPACE, MAC_TEXT, MAC_WORKSPACE, WINDOWS_TEXT, WINDOWS_WORKSPACE,
+};
 
 fn unavailable() -> OrchestrationError {
     OrchestrationError::new(
@@ -81,37 +81,9 @@ fn digest(s: &str) -> bool {
             .all(|b| b.is_ascii_hexdigit() && !b.is_ascii_uppercase())
 }
 
-pub(super) fn offline_capabilities(peer: Option<&Value>) -> impl Iterator<Item = String> {
-    let workspace = cfg!(target_os = "linux")
-        && peer.is_some_and(|p| p["isolation"] == LINUX_WORKSPACE && p["inlineWorkspace"] == true);
-    (workspace || cfg!(target_os = "linux") && peer.is_some_and(|p| p["isolation"] == LINUX_TEXT))
-        .then_some([
-            "acp.document",
-            "acp.textOutput",
-            "acp.textFollowup",
-            "acp.contextFollowup",
-            "acp.turnDocument",
-            "acp.turnDocumentSeries",
-        ])
-        .into_iter()
-        .flatten()
-        .chain(
-            workspace
-                .then_some([
-                    "acp.workspaceSnapshot",
-                    "acp.turnWorkspace",
-                    "acp.turnSources",
-                    "acp.turnTables",
-                    "acp.turnRecords",
-                    "acp.turnJsonl",
-                    "acp.turnTsv",
-                    "acp.linuxWorkspace",
-                ])
-                .into_iter()
-                .flatten(),
-        )
-        .map(str::to_owned)
-}
+#[cfg(test)]
+#[path = "acp_workspace_capability_tests.rs"]
+mod workspace_capability_tests;
 
 pub(super) fn offline(agent: &str) -> bool {
     requested(agent)
