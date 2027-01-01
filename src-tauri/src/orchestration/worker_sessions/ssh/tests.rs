@@ -319,3 +319,104 @@ fn r1542_tree_equality_requires_a_single_canonical_oid_and_verified_exit() {
         }
     }
 }
+
+#[cfg(target_os = "linux")]
+#[test]
+fn r2066_subtree_is_a_bounded_literal_operator_path_only_for_the_tree_grant() {
+    let mut raw = entry(false);
+    let path = "docs/guide-v2.1";
+    raw["ssh"]["treeDirectory"] = json!(path);
+    assert!(catalog::parse(&json!([raw]).to_string()).is_err());
+    raw["ssh"]
+        .as_object_mut()
+        .unwrap()
+        .remove("expectedRevision");
+    raw["ssh"]["expectedTree"] = json!("d".repeat(40));
+    let target = catalog::parse(&json!([raw]).to_string()).unwrap().remove(0);
+    let pin = target.ssh.as_ref().unwrap();
+    assert!(revision::command(pin).is_err());
+    let command = revision::git_command(pin, Scope::SshTree).unwrap();
+    assert!(command.ends_with(
+        "--literal-pathspecs ls-tree -d --full-tree -z 'HEAD^{tree}' -- 'docs/guide-v2.1'"
+    ));
+    assert!(command.contains("GIT_NO_LAZY_FETCH=1"));
+    assert!(!command.contains(&"d".repeat(40)));
+    for bad in [
+        Value::Null,
+        json!(7),
+        json!(""),
+        json!("/tmp"),
+        json!("docs/"),
+        json!("docs//a"),
+        json!("docs/../next"),
+        json!("x/.git"),
+        json!("a:b"),
+        json!("a'"),
+        json!("*.txt"),
+        json!("a/--help"),
+        json!("x\n"),
+        json!("a/b/c/d/e/f/g/h/i"),
+        json!("a".repeat(97)),
+        json!(vec!["s".repeat(85); 3].join("/")),
+    ] {
+        let mut invalid = raw.clone();
+        invalid["ssh"]["treeDirectory"] = bad;
+        assert!(catalog::parse(&json!([invalid]).to_string()).is_err());
+    }
+    let mut other = raw;
+    other["ssh"]["treeDirectory"] = json!("docs/guide-v2.2");
+    let changed = catalog::parse(&json!([other]).to_string())
+        .unwrap()
+        .remove(0);
+    assert_ne!(target.digest(), changed.digest());
+}
+
+#[cfg(target_os = "linux")]
+#[test]
+fn r2067_subtree_requires_one_exact_tree_record_eof_and_a_verified_zero_exit() {
+    for width in [40, 64] {
+        let id = "b".repeat(width);
+        let path = "docs/manual";
+        let mut raw = entry(false);
+        raw["ssh"]
+            .as_object_mut()
+            .unwrap()
+            .remove("expectedRevision");
+        raw["ssh"]["expectedTree"] = json!(id);
+        raw["ssh"]["treeDirectory"] = json!(path);
+        let pin: Pin = serde_json::from_value(raw["ssh"].clone()).unwrap();
+        let line = format!("040000 tree {id}\t{path}\0");
+        for (data, status, want) in [
+            (line.clone(), 0, Some(true)),
+            (line.replace(&id, &"c".repeat(width)), 0, Some(false)),
+            (line.replace(&id, &"a".repeat(104 - width)), 0, None),
+            (line.replace(path, "docs/Manual"), 0, None),
+            (line.replace("040000 tree", "100644 blob"), 0, None),
+            (line.replace("040000 tree", "160000 commit"), 0, None),
+            (line.replace("040000 tree", "120000 blob"), 0, None),
+            (line.replace('\0', "\n"), 0, None),
+            (format!("{line}{line}"), 0, None),
+            (format!("{id}\n"), 0, None),
+            (line.clone(), 1, None),
+        ] {
+            let mut reply = revision::Reply::for_pin(&pin);
+            let answer = (|| {
+                reply.push(text(&data[..7]))?;
+                reply.push(text(&data[7..]))?;
+                reply.push(ChannelMsg::ExitStatus {
+                    exit_status: status,
+                })?;
+                reply.push(ChannelMsg::Eof)?;
+                assert!(reply.push(ChannelMsg::Close)?);
+                reply.matches(&id)
+            })();
+            assert_eq!(answer.ok(), want);
+        }
+        let mut empty = revision::Reply::for_pin(&pin);
+        empty.push(ChannelMsg::Eof).unwrap();
+        empty
+            .push(ChannelMsg::ExitStatus { exit_status: 0 })
+            .unwrap();
+        assert!(empty.matches(&id).is_err());
+    }
+}

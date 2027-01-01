@@ -36,6 +36,7 @@ pub(crate) fn supports(command: &str) -> bool {
             | "notes-read"
             | "ssh-revision"
             | "ssh-tree"
+            | "ssh-subtree"
             | "tunnel-health"
             | "sftp-verify"
             | "sftp-read-release"

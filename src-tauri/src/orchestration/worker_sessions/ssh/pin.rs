@@ -26,6 +26,12 @@ pub(in crate::orchestration::worker_sessions) struct Pin {
         skip_serializing_if = "Option::is_none",
         deserialize_with = "present"
     )]
+    pub tree_directory: Option<String>,
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "present"
+    )]
     pub file_name: Option<String>,
     #[serde(
         default,
@@ -72,7 +78,7 @@ pub(in crate::orchestration::worker_sessions) struct Authenticator {
     pub account_id: String,
 }
 
-fn present<'de, T: Deserialize<'de>, D: serde::Deserializer<'de>>(
+pub(super) fn present<'de, T: Deserialize<'de>, D: serde::Deserializer<'de>>(
     d: D,
 ) -> Result<Option<T>, D::Error> {
     T::deserialize(d).map(Some)
@@ -121,6 +127,14 @@ impl Pin {
                             && STANDARD_NO_PAD.encode(&v) == s
                     })
             })
+        {
+            return false;
+        }
+        if let Some(path) = &self.tree_directory
+            && (self.expected_tree.is_none()
+                || path.len() > 255
+                || !path.split('/').all(component)
+                || path.split('/').count() > 8)
         {
             return false;
         }

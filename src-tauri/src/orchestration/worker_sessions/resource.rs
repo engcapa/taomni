@@ -93,6 +93,17 @@ impl Resource {
     }
 
     pub(super) fn claim_view(&self) -> Option<&'static str> {
+        if let Self::Connection(remote) = self
+            && remote.source.target.scope() == Scope::SshTree
+            && remote
+                .source
+                .target
+                .ssh
+                .as_ref()
+                .is_some_and(|pin| pin.tree_directory.is_some())
+        {
+            return Some(ssh::tree::SUBTREE);
+        }
         #[cfg(target_os = "linux")]
         if let Self::Debug(plan) = self
             && plan.is_series()

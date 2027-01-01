@@ -475,6 +475,8 @@ orchestration::worker_sessions::redis::scores::tests::r1386_score_wire_is_one_ex
 orchestration::worker_sessions::ssh::tests::r1541_only_the_tree_grant_can_issue_the_fixed_tree_comparison
 orchestration::worker_sessions::ssh::tests::r1542_tree_equality_requires_a_single_canonical_oid_and_verified_exit
 orchestration::worker_sessions::ssh::tests::r178_catalog_limits_the_worktree_command_file_and_host_key_before_authentication
+orchestration::worker_sessions::ssh::tests::r2066_subtree_is_a_bounded_literal_operator_path_only_for_the_tree_grant
+orchestration::worker_sessions::ssh::tests::r2067_subtree_requires_one_exact_tree_record_eof_and_a_verified_zero_exit
 orchestration::worker_sessions::tests::diagnosis_tests::mysql_columns::r1651_column_diagnosis_cannot_cross_engines_purposes_or_index_actions
 orchestration::worker_sessions::tests::diagnosis_tests::mysql_columns::r1651_mysql_column_permissions_reach_only_the_approved_recipient_once
 orchestration::worker_sessions::tests::diagnosis_tests::mysql_columns::r1652_mysql_authority_requires_the_same_lease_audit_and_failure_receipt
@@ -507,6 +509,7 @@ orchestration::worker_sessions::tests::ssh_flows::text::r1587_status_does_not_gr
 orchestration::worker_sessions::tests::ssh_flows::tree::r1543_tree_rejects_other_grants_subscribers_and_changed_selections
 orchestration::worker_sessions::tests::ssh_flows::tree::r1544_tree_worker_receives_one_boolean_only_for_the_original_operation
 orchestration::worker_sessions::tests::ssh_flows::tree::r1545_tree_rechecks_owner_vault_and_both_durable_receipts
+orchestration::worker_sessions::tests::ssh_flows::tree::r2068_subtree_approval_and_one_time_worker_claim_cannot_be_reused_for_the_root
 orchestration::worker_sessions::tests::workbook_flows::public_sequences::r1996_public_xlsx_blocks_split_text_in_rows_and_columns
 orchestration::worker_sessions::tests::workbook_flows::public_sequences::r1996_public_xlsx_compares_both_grids_and_interleaved_addresses
 orchestration::worker_sessions::tests::workbook_flows::public_sequences::r1996_public_xlsx_preserves_typed_values_and_existing_pair_limits

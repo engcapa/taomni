@@ -5,6 +5,9 @@ pub(super) fn status(item: &Value) -> bool {
     let paired = item.get("view").is_some();
     (!paired
         || debug_steps::status(item)
+        || (item["view"] == ssh_tree::SUBTREE
+            && item["action"] == SSH_TREE
+            && item["operationId"].as_str().is_some_and(debug::id))
         || (item["view"] == "publicRename"
             && item["action"] == RENAME
             && item["operationId"].as_str().is_some_and(debug::id))

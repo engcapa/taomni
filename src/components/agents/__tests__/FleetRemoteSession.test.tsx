@@ -155,13 +155,13 @@ it("rejects opaque receipt, host, protocol, directory, size and credential subst
   }
 });
 
-function treeMode() {
-  window.history.replaceState({}, "", "/?fleetFixture=ssh-session&sshTree=1");
+function treeMode(mode = "1") {
+  window.history.replaceState({}, "", "/?fleetFixture=ssh-session&sshTree=" + mode);
   vault.setState({ state: "unlocked", requiresUnlock: false, transitionPending: false });
 }
 
-async function reviewTree() {
-  treeMode();
+async function reviewTree(mode = "1") {
+  treeMode(mode);
   await open(false);
   expect(id("db-session")).toHaveTextContent("SSH project tree");
   fireEvent.click(id("db-list"));
@@ -196,6 +196,44 @@ it("requires the tree grant even after accepting the host key and sends only the
   expect(id("db-notice")).toHaveTextContent("Could not verify");
   expect(screen.queryByTestId("fleet-remote-pin")).toBeNull();
   expect(JSON.stringify(fleet.getState())).not.toContain(ssh.expectedTree);
+});
+
+it("shows the operator's exact directory and returns it only with the second approval", async () => {
+  await reviewTree("subtree");
+  expect(id("remote-directory")).toHaveTextContent("docs/guide");
+  const message = screen.getByTestId("confirm-dialog-message");
+  expect(message).toHaveTextContent("docs/guide");
+  expect(message).toHaveTextContent("subtree");
+  expect(message).toHaveTextContent("without the path");
+  const { targetRef, ssh } = treeTarget();
+  const treeOwner = fleet.getState().subscriptionId;
+  await act(async () => { accept(); });
+  expect(operations().filter((op) => op.type === "start")).toEqual([{
+    type: "start", review: "430bd130-fa2f-4561-8e1f-a4bdc35f1252", confirmed: true, acknowledgeHostChange: true,
+    acknowledgeTree: { confirmed: true, treeOwner, targetRef, ...ssh, treeDirectory: "docs/guide" },
+  }]);
+  expect(screen.queryByTestId("fleet-remote-directory")).toBeNull();
+  expect(JSON.stringify(fleet.getState())).not.toContain("docs/guide");
+});
+
+it("rejects invalid subtree pins and refuses to review a different path or the whole tree", async () => {
+  const base = treeTarget();
+  const withDirectory = (treeDirectory: unknown) => ({ ...base, ssh: { ...base.ssh, treeDirectory } });
+  const route = { mode: "direct" } as const;
+  const list = (value: unknown) => ({ ...binding, status: "catalog", route, targets: [withDirectory(value)] });
+  for (const value of [null, 7, "", ".", "/docs", ".git", "../x", "a//b", "a/", "a..b", "x.", "-c", "docs/*", "x y",
+    "x\ny", "x".repeat(97), "x/".repeat(8) + "y", ("x".repeat(85) + "/").repeat(2) + "y".repeat(84)]) {
+    invoke.mockResolvedValueOnce(list(value));
+    await expect(readRemoteCatalog(binding, sshTreeAction)).rejects.toThrow();
+  }
+  const selected = { ...base, ssh: { ...base.ssh, treeDirectory: "docs/guide" } };
+  invoke.mockResolvedValueOnce(list("docs/guide"));
+  await expect(readRemoteCatalog(binding, sshTreeAction)).resolves.toMatchObject({ targets: [selected] });
+  for (const target of [base, withDirectory("docs/help")]) {
+    invoke.mockResolvedValueOnce({ ...binding, status: "review", route, target, treeOwner: "main",
+      review: "430bd130-fa2f-4561-8e1f-a4bdc35f1252", expiresAtMs: Date.now() + 45000, hostChanged: false });
+    await expect(reviewRemote(binding, selected, route, sshTreeAction, "main")).rejects.toThrow();
+  }
 });
 
 const familiar = "56c313b9-99ba-4266-80ad-421c341c8cee";

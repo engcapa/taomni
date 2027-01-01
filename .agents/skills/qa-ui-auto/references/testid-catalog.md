@@ -5701,6 +5701,7 @@
 - `[data-testid="fleet-sftp-text-hide"]` — interactive [optional] — F-WS-6.fleet-sftp-text-hide
 - `[data-testid="fleet-sftp-text-send"]` — interactive [optional] — F-WS-6.fleet-sftp-text-send
 - `[data-testid="fleet-sftp-release-consent"]` — interactive [optional] — F-WS-6.fleet-sftp-release-consent
+- `[data-testid="fleet-remote-directory"]` — display [optional] — F-WS-6.fleet-remote-directory
 - `[data-testid="fleet-remote-pin"]` — display [optional] — F-WS-6.fleet-remote-pin
 - `[data-testid="fleet-request-sftp-text"]` — interactive [optional] — F-WS-6.fleet-request-sftp-text
 - `[data-testid="fleet-approve-sftp-text"]` — interactive [optional] — F-WS-6.fleet-approve-sftp-text

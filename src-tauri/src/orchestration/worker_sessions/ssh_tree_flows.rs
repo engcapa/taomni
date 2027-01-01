@@ -228,3 +228,58 @@ async fn r1545_tree_rechecks_owner_vault_and_both_durable_receipts() {
         assert!(!f.invoke(claim(&op)).ok, "{reason}");
     }
 }
+
+#[tokio::test]
+async fn r2068_subtree_approval_and_one_time_worker_claim_cannot_be_reused_for_the_root() {
+    for same in [true, false] {
+        let mut target = row();
+        target["ssh"]["treeDirectory"] = json!("docs/guide");
+        ssh::CATALOG.set(Some(json!([target]).to_string()));
+        let f = Fixture::setup(target, "synthetic-db-value");
+        let view = pick(&f);
+        let review = f.remote_cached(view["review"].as_str().unwrap());
+        assert_eq!(view["target"]["ssh"]["treeDirectory"], "docs/guide");
+        let mut input = approval(&view);
+        let root = serde_json::from_value(input.clone()).unwrap();
+        assert!(ssh::tree::confirm(&f.owner, &review, Some(&root)).is_err());
+        input["treeDirectory"] = Value::Null;
+        assert!(serde_json::from_value::<ssh::tree::Consent>(input.clone()).is_err());
+        input["treeDirectory"] = json!("docs/other");
+        let other = serde_json::from_value(input.clone()).unwrap();
+        assert!(ssh::tree::confirm(&f.owner, &review, Some(&other)).is_err());
+        input["treeDirectory"] = json!("docs/guide");
+        let ack = serde_json::from_value(input).unwrap();
+        ssh::tree::confirm(&f.owner, &review, Some(&ack)).unwrap();
+        let op = Operation::new(review).unwrap();
+        op.start(&f.owner).unwrap();
+        let comparison = ssh::comparison::projection(&op.approval, Scope::SshTree, same).unwrap();
+        op.publish(comparison).unwrap();
+        let status = f
+            .invoke(json!({"action":"session.get","operationId":op.id}))
+            .result
+            .unwrap();
+        assert_eq!(status["view"], "gitSubtree");
+        assert!(!status.to_string().contains("docs/guide"));
+        assert!(!f.invoke(claim(&op)).ok);
+        let request = json!({"action":SSH_TREE,"operationId":op.id,"view":"gitSubtree"});
+        let mut extra = request.clone();
+        extra["treeDirectory"] = json!("docs/guide");
+        assert!(!f.invoke(extra).ok);
+        let result = f.invoke(request.clone()).result.unwrap();
+        assert_eq!(
+            result,
+            json!({"operationId":op.id,"action":SSH_TREE,"view":"gitSubtree",
+            "subtreeMatches":same,"exitCode":0})
+        );
+        assert!(!f.invoke(request).ok);
+    }
+    let f = setup();
+    let op = operation(&f);
+    op.publish(ssh::comparison::projection(&op.approval, Scope::SshTree, true).unwrap())
+        .unwrap();
+    assert!(
+        !f.invoke(json!({"operationId":op.id,"action":SSH_TREE,"view":"gitSubtree"}))
+            .ok
+    );
+    assert_eq!(f.invoke(claim(&op)).result.unwrap()["treeMatches"], true);
+}

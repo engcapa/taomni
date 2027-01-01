@@ -1,7 +1,7 @@
 id: TC-AGENT-339
 title: Approve a separate SSH comparison of the committed Git tree
-description: Verify the tree ID, review a changed host key separately, dismiss each decision and approve only the tree
-  scope. The renderer fixture never reports a successful SSH operation.
+description: Verify the tree ID, review a changed host key separately, dismiss each decision and approve only the tree scope.
+  The renderer fixture never reports a successful SSH operation.
 modes:
 - browser
 covers:
@@ -191,6 +191,54 @@ steps:
 - *id001
 - assert_not_visible: '[data-testid="fleet-db-notice"]'
 - assert_enabled: '[data-testid="fleet-db-list"]'
+- assert_no_runtime_errors: null
+- open: ${cfg.app.base_url}/?fleetFixture=ssh-session&sshTree=subtree
+- wait_for: '[data-testid="welcome-panel"]'
+- click: '[data-testid="home-open-agents"]'
+- wait_for: '[data-testid="fleet-task-item-T-141"]'
+- click: '[data-testid="fleet-task-item-T-141"]'
+- assert_text:
+    selector: '[data-testid="fleet-db-session"]'
+    contains: SSH project tree
+- assert_text:
+    selector: '[data-testid="fleet-db-history"]'
+    contains: restricted account
+- assert_enabled: '[data-testid="fleet-db-list"]'
+- click: '[data-testid="fleet-db-list"]'
+- select_option:
+    selector: '[data-testid="fleet-db-target"]'
+    value: eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee
+- assert_text:
+    selector: '[data-testid="fleet-db-selection"]'
+    contains: /srv/taomni/example
+- assert_text:
+    selector: '[data-testid="fleet-remote-pin"]'
+    contains: dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd
+- assert_text:
+    selector: '[data-testid="fleet-remote-directory"]'
+    contains: docs/guide
+- click: '[data-testid="fleet-db-review"]'
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: trusted channel
+- assert_focus_on: '[data-testid="confirm-dialog-cancel"]'
+- click: '[data-testid="confirm-dialog-confirm"]'
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: Compare only the subtree at docs/guide in HEAD
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: without the path or file contents
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd
+- assert_focus_on: '[data-testid="confirm-dialog-cancel"]'
+- click: '[data-testid="confirm-dialog-confirm"]'
+- assert_text:
+    selector: '[data-testid="fleet-db-notice"]'
+    contains: Could not verify
+- assert_not_visible: '[data-testid="fleet-remote-directory"]'
+- assert_not_visible: '[data-testid="fleet-db-selection"]'
 - assert_no_runtime_errors: null
 verification:
   review: reviewed
@@ -429,7 +477,8 @@ verification:
     - step: 80
       expectation: The renderer reports no runtime errors.
   - id: R5
-    requirement: Do not present an older operation as evidence for the current SSH tree comparison. Require an explicit read after a reused receipt.
+    requirement: Do not present an older operation as evidence for the current SSH tree comparison. Require an explicit read
+      after a reused receipt.
     ui_standard:
     - UI-BTN-01
     - UI-BTN-04
@@ -502,6 +551,84 @@ verification:
     - 105
     - 106
     - 107
+  - id: R6
+    requirement: Identify the exact pinned subtree before approving. Keep its path and ID out of the history even when the
+      service is unavailable.
+    ui_standard:
+    - UI-SEL-01
+    - UI-BTN-01
+    - UI-BTN-04
+    - UI-DLG-06
+    - UI-KEY-01
+    - UI-I18N-01
+    - UI-FOC-02
+    - UI-A11Y-01
+    - UI-I18N-04
+    actions:
+    - 108
+    - 110
+    - 112
+    - 116
+    - 117
+    - 121
+    - 124
+    - 129
+    checkpoints:
+    - step: 109
+      expectation: The desktop remains unlocked.
+    - step: 111
+      expectation: The original worker task is available.
+    - step: 113
+      expectation: The comparison is still a separate tree operation.
+    - step: 114
+      expectation: The existing operation is visible before a new decision.
+    - step: 115
+      expectation: The owner can inspect the catalog.
+    - step: 118
+      expectation: Only the approved project root can be reviewed.
+    - step: 119
+      expectation: The expected tree has not changed.
+    - step: 120
+      expectation: The separate relative directory appears with the project root and expected tree ID.
+    - step: 122
+      expectation: A host change still requires independent confirmation.
+    - step: 123
+      expectation: Cancellation is the default after an identity change.
+    - step: 125
+      expectation: The second approval identifies the pinned subtree.
+    - step: 126
+      expectation: The grant discloses only a match and successful exit.
+    - step: 127
+      expectation: The expected ID belongs to the selected subtree.
+    - step: 128
+      expectation: The second decision also defaults to cancellation.
+    - step: 130
+      expectation: No SSH outcome is inferred from an unavailable service.
+    - step: 131
+      expectation: The relative directory is removed after submission.
+    - step: 132
+      expectation: The host selection has been removed.
+    - step: 133
+      expectation: The unavailable service produces no runtime error.
+    results:
+    - 109
+    - 111
+    - 113
+    - 114
+    - 115
+    - 118
+    - 119
+    - 120
+    - 122
+    - 123
+    - 125
+    - 126
+    - 127
+    - 128
+    - 130
+    - 131
+    - 132
+    - 133
   visual:
   - check: Read both languages in light and dark themes with 10 and 18 px text.
     method: manual
@@ -509,28 +636,39 @@ verification:
   native:
   - check: Bind the started tree comparison to its first matching historical operation and subsequent updates.
     method: external
-    reason: On the authorized OpenSSH fixture collect the original operation and deadline for two comparisons in the same dispatch.
-      Delay history delivery. A previous operation, changed deadline or invalid timeline must not authorize a result, retry or cancellation.
-      Compare request counts with the SSH server and audit ledger. Refresh must never open a second session.
-  - check: Confirm the same pinned root tree in two separate operations with the original window. Try the previous operation ID and a revision claim while the next result is ready.
+    reason: On the authorized OpenSSH fixture collect the original operation and deadline for two comparisons in the same
+      dispatch. Delay history delivery. A previous operation, changed deadline or invalid timeline must not authorize a result,
+      retry or cancellation. Compare request counts with the SSH server and audit ledger. Refresh must never open a second
+      session.
+  - check: Confirm the same pinned root tree in two separate operations with the original window. Try the previous operation
+      ID and a revision claim while the next result is ready.
     method: external
-    reason: Only the new tree ID and action may return treeMatches with a successful exit exactly once. Neither the expected ID nor the returned tree ID or ticket is disclosed.
+    reason: Only the new tree ID and action may return treeMatches with a successful exit exactly once. Neither the expected
+      ID nor the returned tree ID or ticket is disclosed.
   - check: Interrupt the tree approval refresh by hiding the main window and briefly replacing its subscription.
     method: external
     reason: A revision or file scope on the updated task must invalidate the tree decision even if both capabilities are present.
-  - check: Restore the same Vault state and permission before the next render. Repeat during planning and approval, including an unrelated request ID.
+  - check: Restore the same Vault state and permission before the next render. Repeat during planning and approval, including
+      an unrelated request ID.
     method: external
-    reason: Use the matching native build and a restricted account. Check the original dispatch, run and task after refresh. Record any write already accepted before interruption. Never repeat it from the stale view.
-  - check: Hide and restore the owning window or revoke and restore permission while the catalog, host key or tree decision is open.
+    reason: Use the matching native build and a restricted account. Check the original dispatch, run and task after refresh.
+      Record any write already accepted before interruption. Never repeat it from the stale view.
+  - check: Hide and restore the owning window or revoke and restore permission while the catalog, host key or tree decision
+      is open.
     method: external
-    reason: Require a fresh target and both decisions even for a loss shorter than a repaint. Record that no stale confirmation releases credentials.
-  - check: Delay the approval response and compare the original request ID, task identity, project and revision with the refreshed main window.
+    reason: Require a fresh target and both decisions even for a loss shorter than a repaint. Record that no stale confirmation
+      releases credentials.
+  - check: Delay the approval response and compare the original request ID, task identity, project and revision with the refreshed
+      main window.
     method: external
-    reason: Check that a different receipt or restored older task never confirms approval. Review existing plans before any repeat submission.
+    reason: Check that a different receipt or restored older task never confirms approval. Review existing plans before any
+      repeat submission.
   - check: Replace the original main subscription and lock the Vault separately during planning, approval and return.
     method: external
-    reason: Verify an old selection cannot be submitted, a checked grant is cleared and a late receipt cannot change the new view. Re-read any plan already received by Core without retrying approval.
-  - check: Confirm that a revision or SFTP receipt cannot substitute for the tree selection. Check before credential release and at the final claim.
+    reason: Verify an old selection cannot be submitted, a checked grant is cleared and a late receipt cannot change the new
+      view. Re-read any plan already received by Core without retrying approval.
+  - check: Confirm that a revision or SFTP receipt cannot substitute for the tree selection. Check before credential release
+      and at the final claim.
     method: external
     reason: Check on a restricted hosted Linux connection with the matching desktop, CLI, task, audit and Vault session.
   - check: Use the isolated Linux OpenSSH fixture and a matching QA desktop and CLI to verify one-use delivery, cancellation,
@@ -538,6 +676,13 @@ verification:
     method: external
     reason: Only a restricted server and a real Vault session can prove the exact Git tree command, verified exit status,
       unchanged result after local edits, duplicate claim refusal and absence of raw output.
+  - check: Confirm the approved subtree on a signed build with isolated SSH credentials.
+    method: external
+    reason: Use a designated OpenSSH Git fixture with separate root and nested tree IDs. Change a sibling, then the selected
+      directory, and compare results. Check an absent directory, regular file, symlink, submodule, changed host key, cancelled
+      approval, Vault lock and permission withdrawal. Only the original worker can use ssh-subtree once. Reject ssh-tree reuse
+      in both directions. Verify the fixed command, EOF, confirmed zero exit and one redacted receipt. Retain no paths, IDs,
+      file contents, leases or credentials in QA evidence.
 ui_standard:
 - UI-BTN-01
 - UI-BTN-04

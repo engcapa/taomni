@@ -51,6 +51,15 @@ impl Comparison {
         }
         let action = self.scope.action();
         Ok(match self.scope {
+            Scope::SshTree
+                if target
+                    .ssh
+                    .as_ref()
+                    .is_some_and(|pin| pin.tree_directory.is_some()) =>
+            {
+                json!({"operationId":operation,"action":action,"view":super::tree::SUBTREE,
+                    "subtreeMatches":self.same,"exitCode":0})
+            }
             Scope::SshTree => {
                 json!({"operationId":operation,"action":action,"treeMatches":self.same,"exitCode":0})
             }

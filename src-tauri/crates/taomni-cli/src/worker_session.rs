@@ -195,6 +195,11 @@ pub(super) fn parse(
         }
         ("ssh-revision", Some(id)) => json!({"action":REVISION,"operationId":id}),
         ("ssh-tree", Some(id)) => json!({"action":SSH_TREE,"operationId":id}),
+        ("ssh-subtree", Some(id))
+            if seen.contains("--json") && !seen.contains("--retry-request") && debug::id(id) =>
+        {
+            json!({"action":SSH_TREE,"operationId":id,"view":ssh_tree::SUBTREE})
+        }
         ("notes-search", Some(id)) => json!({"action":NOTE_SEARCH,"operationId":id}),
         (
             command

@@ -23237,6 +23237,10 @@ controls:
   selector: '[data-testid="fleet-sftp-release-consent"]'
   kind: interactive
   optional: true
+- id: fleet-remote-directory
+  selector: '[data-testid="fleet-remote-directory"]'
+  kind: display
+  optional: true
 - id: fleet-remote-pin
   selector: '[data-testid="fleet-remote-pin"]'
   kind: display
@@ -26975,6 +26979,8 @@ R1976–R1980 的 TC-AGENT-353、355 在逐份预览和最终确认中核对记�
 R1971–R1975 的 TC-AGENT-355、356 核对公开 NDJSON 的末行换行、逐份摘要、与 JSON Lines 分开的追问同意、选择取消和拒绝后的焦点。仍须在三种隔离程序与桌面原生窗口实测。
 
 R1821–R1825 的 TC-AGENT-353、354 在离线 ACP 工作区复核公开 JSON Lines 的逐行结构、文件摘要、逐类审批、历史保留、取消与拒绝。真实程序、各系统原生选择器、跨轮传递与撤权仍须独立验证。
+
+R2066–R2070 的 TC-AGENT-339 分别核对整树和操作员预设的子目录。对照项目根目录、子目录、预期树 ID 和第二次确认，核对一次领取与越权拒绝。真实 OpenSSH、Git 和独立 Worker 另验。
 
 R2061–R2065 的 TC-AGENT-255、TC-AGENT-298 对照 42 项声明和当前协调者菜单筛选待批计划。替换的 PTY 程序或未通过文件核对的版本从候选中撤下。目录读取权短暂撤销后须重新查询。真实程序和主窗口另验。
 

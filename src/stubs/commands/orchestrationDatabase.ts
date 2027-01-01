@@ -130,11 +130,14 @@ export function databaseFixture(args: Record<string, unknown>, generation: strin
   throw new Error("orch.error.sessionReadUnavailable");
 }
 
-export function treeTarget() {
+export function treeTarget(subtree = new URLSearchParams(window.location.search).get("sshTree") === "subtree") {
   const { ssh, ...project } = remoteTarget(false);
   return {
     ...project, targetRef: "e".repeat(64), engine: "ssh", environment: "test",
-    ssh: { root: ssh.root, hostKeySha256: ssh.hostKeySha256, expectedTree: "d".repeat(64) },
+    ssh: {
+      root: ssh.root, hostKeySha256: ssh.hostKeySha256, expectedTree: "d".repeat(64),
+      ...(subtree ? { treeDirectory: "docs/guide" } : {}),
+    },
   } as const;
 }
 

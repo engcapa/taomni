@@ -16,13 +16,22 @@ pub(super) fn git_command(pin: &Pin, scope: Scope) -> Result<String> {
     if !pin.valid(super::super::Engine::Ssh) {
         return Err(Revoked);
     }
+    // Only the validated operator catalog can contribute a path. The -d
+    // listing must return the directory itself, never its children or blobs.
+    let command = match pin.tree_directory.as_deref() {
+        Some(path) if scope == Scope::SshTree => {
+            format!("--literal-pathspecs ls-tree -d --full-tree -z '{object}' -- '{path}'")
+        }
+        Some(_) => return Err(Revoked),
+        None => format!("rev-parse --verify --end-of-options '{object}'"),
+    };
     let root = &pin.root;
     Ok(format!(
         "cd '{root}' && test \"$(pwd -P)\" = '{root}' && test -d .git && test ! -L .git && \
         exec /usr/bin/env -i PATH=/usr/bin:/bin LC_ALL=C GIT_DIR=./.git GIT_CONFIG_NOSYSTEM=1 \
         GIT_NO_LAZY_FETCH=1 GIT_OPTIONAL_LOCKS=0 GIT_NO_REPLACE_OBJECTS=1 GIT_ALLOW_PROTOCOL= \
         GIT_TERMINAL_PROMPT=0 /usr/bin/git -c core.hooksPath=/dev/null -c core.fsmonitor=false \
-        rev-parse --verify --end-of-options '{object}'"
+        {command}"
     ))
 }
 
@@ -31,13 +40,26 @@ pub(super) struct Reply {
     data: Zeroizing<Vec<u8>>,
     eof: bool,
     status: Option<u32>,
+    directory: Option<String>,
 }
 
 impl Reply {
+    pub(super) fn for_pin(pin: &Pin) -> Self {
+        Self {
+            directory: pin.tree_directory.clone(),
+            ..Self::default()
+        }
+    }
+
     pub(super) fn push(&mut self, msg: ChannelMsg) -> Result<bool> {
+        // A single ls-tree record is "040000 tree <id>\t<path>\0".
+        let max = self
+            .directory
+            .as_ref()
+            .map_or(65, |path| 12 + 64 + 1 + path.len() + 1);
         match msg {
             ChannelMsg::Data { data }
-                if !self.eof && self.data.len().saturating_add(data.len()) <= 65 =>
+                if !self.eof && self.data.len().saturating_add(data.len()) <= max =>
             {
                 self.data.extend_from_slice(&data)
             }
@@ -56,10 +78,20 @@ impl Reply {
         if !self.eof || self.status != Some(0) {
             return Err(Failed);
         }
-        let id = std::str::from_utf8(&self.data)
-            .map_err(|_| Failed)?
-            .strip_suffix('\n')
-            .ok_or(Failed)?;
+        let reply = std::str::from_utf8(&self.data).map_err(|_| Failed)?;
+        let id = if let Some(path) = self.directory.as_deref() {
+            let (id, name) = reply
+                .strip_prefix("040000 tree ")
+                .and_then(|line| line.strip_suffix('\0'))
+                .and_then(|line| line.split_once('\t'))
+                .ok_or(Failed)?;
+            if name != path {
+                return Err(Failed);
+            }
+            id
+        } else {
+            reply.strip_suffix('\n').ok_or(Failed)?
+        };
         if !pin::hex_digest(id) || id.len() != expected.len() {
             return Err(Failed);
         }
@@ -93,7 +125,7 @@ pub(super) async fn compare_object(
         .map_err(|_| Unconfirmed)?;
     accepted(&mut channel).await?;
     channel.eof().await.map_err(|_| Unconfirmed)?;
-    let mut reply = Reply::default();
+    let mut reply = Reply::for_pin(pin);
     while let Some(msg) = channel.wait().await {
         if reply.push(msg)? {
             return reply.matches(expected);

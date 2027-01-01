@@ -255,7 +255,9 @@ function SessionPanel({ generation, task, epoch, readOnly, releaseOwner, current
             : t("orchestration.objectSizeConsent", common)
           : "ssh" in target
           ? target.engine === "ssh" ? "expectedTree" in target.ssh
-            ? t("orchestration.sshTreeConsent", { ...common, oid: target.ssh.expectedTree })
+            ? target.ssh.treeDirectory
+              ? t("orchestration.sshSubtreeConsent", { ...common, oid: target.ssh.expectedTree, directory: target.ssh.treeDirectory })
+              : t("orchestration.sshTreeConsent", { ...common, oid: target.ssh.expectedTree })
             : t("orchestration.sshRevisionConsent", { ...common, oid: target.ssh.expectedRevision })
             : bulletin && publicTimes ? t("orchestration.sftpTextConsent", {
               ...common, ...publicTimes, bytes: bulletin.ssh.bytes, digest: bulletin.ssh.fileSha256,
@@ -427,6 +429,10 @@ function SessionPanel({ generation, task, epoch, readOnly, releaseOwner, current
               </dd>
             </>}
           </> : "ssh" in target ? <>
+            {"expectedTree" in target.ssh && target.ssh.treeDirectory && <>
+              <dt>{t("orchestration.remoteTreeDirectory")}</dt>
+              <dd data-testid="fleet-remote-directory" className="break-all font-mono">{target.ssh.treeDirectory}</dd>
+            </>}
             <dt>{t(tree ? "orchestration.remoteTreeExpected" : target.engine === "ssh" ? "orchestration.remoteGitExpected" : "orchestration.remoteFileExpected")}</dt>
             <dd data-testid="fleet-remote-pin" className="break-all font-mono">{target.engine === "ssh"
               ? "expectedTree" in target.ssh ? target.ssh.expectedTree : target.ssh.expectedRevision

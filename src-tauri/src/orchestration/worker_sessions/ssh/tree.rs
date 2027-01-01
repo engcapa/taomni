@@ -5,6 +5,8 @@ use crate::orchestration::worker_sessions::{self as sessions, OrchestrationServi
 use serde::{Deserialize, Deserializer};
 use std::sync::Arc;
 
+pub(in crate::orchestration::worker_sessions) const SUBTREE: &str = "gitSubtree";
+
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub(in crate::orchestration::worker_sessions) struct Consent {
@@ -12,6 +14,8 @@ pub(in crate::orchestration::worker_sessions) struct Consent {
     tree_owner: String,
     target_ref: String,
     expected_tree: String,
+    #[serde(default, deserialize_with = "super::pin::present")]
+    tree_directory: Option<String>,
     root: String,
     host_key_sha256: String,
 }
@@ -47,6 +51,7 @@ pub(in crate::orchestration::worker_sessions) fn confirm(
         || target.scope() != Scope::SshTree
         || c.target_ref != reference
         || pin.expected_tree.as_ref() != Some(&c.expected_tree)
+        || pin.tree_directory != c.tree_directory
         || pin.root != c.root
         || pin.host_key_sha256 != c.host_key_sha256
     {

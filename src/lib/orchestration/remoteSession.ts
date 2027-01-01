@@ -21,7 +21,7 @@ export interface Project extends Endpoint {
 }
 export interface TreeTarget extends Endpoint {
   engine: "ssh";
-  ssh: { root: string; hostKeySha256: string; expectedTree: string; authenticator?: never };
+  ssh: { root: string; hostKeySha256: string; expectedTree: string; treeDirectory?: string; authenticator?: never };
 }
 interface File extends Endpoint {
   engine: "sftp";
@@ -84,7 +84,11 @@ function validTarget(t: RemoteTarget, action: DatabaseAction) {
     const parts = root.slice("/srv/taomni/".length).split("/");
     if (parts.length > 8 || !parts.every(validComponent)) return false;
     if ("expectedTree" in t.ssh) {
-      return action === sshTreeAction && fields(t.ssh, 3) && validDigest(t.ssh.expectedTree, true);
+      const subtree = Object.hasOwn(t.ssh, "treeDirectory");
+      const directory = t.ssh.treeDirectory;
+      if (subtree && (typeof directory !== "string" || directory.length > 255
+        || directory.split("/").length > 8 || !directory.split("/").every(validComponent))) return false;
+      return action === sshTreeAction && fields(t.ssh, subtree ? 4 : 3) && validDigest(t.ssh.expectedTree, true);
     }
     const enrolled = Object.hasOwn(t.ssh, "authenticator");
     return action === sshRevisionAction && (!enrolled || t.ssh.authenticator === "totp-v1")
@@ -195,11 +199,14 @@ export async function startTree(binding: OperationBinding, review: string, targe
   treeOwner: string, changed: boolean, previous: DatabaseRecord[]): Promise<RemoteStart> {
   if (!binding.dispatchId || !uuid(review) || !validTarget(target, sshTreeAction) || !validTreeOwner(treeOwner)
     || !("expectedTree" in target.ssh) || typeof changed !== "boolean") throw new Error();
-  const { root, hostKeySha256, expectedTree } = target.ssh;
+  const { root, hostKeySha256, expectedTree, treeDirectory } = target.ssh;
   const notBeforeMs = Date.now();
   const reply = await api.request<StartReply & { treeTarget: string }>(binding, {
     type: "start", review, confirmed: true, ...(changed ? { acknowledgeHostChange: true } : {}),
-    acknowledgeTree: { confirmed: true, treeOwner, targetRef: target.targetRef, root, hostKeySha256, expectedTree },
+    acknowledgeTree: {
+      confirmed: true, treeOwner, targetRef: target.targetRef, root, hostKeySha256, expectedTree,
+      ...(treeDirectory === undefined ? {} : { treeDirectory }),
+    },
   }, 5);
   if (reply.treeTarget !== target.targetRef) throw new Error();
   return checkedRemoteStart(binding, review, previous, notBeforeMs, reply);
