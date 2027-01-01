@@ -11,6 +11,8 @@ import { usd, validNano } from "./budgetPeriod";
 
 const PAGE_SIZE = 12;
 const MAX_REVIEW_ROWS = 4 * PAGE_SIZE;
+const EXTENDED_ROWS = 8 * PAGE_SIZE;
+const reviewVersion = (count: number) => count > MAX_REVIEW_ROWS ? "settlementExtendedV1" : "settlementWindowV1";
 type Cursor = { watermark: string; offset: number };
 type Charge = {
   provider: BillingProvider;
@@ -103,9 +105,9 @@ function containsInOrder(all: readonly string[], visible: readonly string[]) {
   return matched === visible.length;
 }
 
-async function rememberPage(known: PageChecks | undefined, offset: number, page: Page): Promise<PageChecks | undefined> {
+async function rememberPage(known: PageChecks | undefined, offset: number, page: Page, limit: number): Promise<PageChecks | undefined> {
   const slots = page.items.length + page.unavailable;
-  if (!known || !slots || offset + slots > MAX_REVIEW_ROWS || (!offset && !page.next)) return;
+  if (!known || !slots || offset + slots > limit || (!offset && !page.next)) return;
   const rows = await fingerprints(page.items).catch(() => undefined);
   if (!rows) return;
   const previous = known.get(offset);
@@ -237,6 +239,7 @@ interface HistoryProps {
   generation: string;
   settlement: boolean;
   complete: boolean;
+  extended: boolean;
   owned: () => boolean;
 }
 
@@ -248,15 +251,15 @@ type Read =
 
 type WindowResult = {
   generation: string;
-  review: "settlementWindowV1";
+  review: ReturnType<typeof reviewVersion>;
   end: Cursor;
   items: Charge[];
 };
 
-async function verifyWindow(value: WindowResult, generation: string, cursor: Cursor, count: number, checks?: PageChecks) {
-  if (!fields(value, 4) || value.generation !== generation || value.review !== "settlementWindowV1"
+async function verifyWindow(value: WindowResult, generation: string, cursor: Cursor, count: number, limit: number, checks?: PageChecks) {
+  if (!fields(value, 4) || value.generation !== generation || value.review !== reviewVersion(count)
     || !fields(value.end, 2) || value.end.offset !== cursor.offset || value.end.watermark !== cursor.watermark
-    || !Array.isArray(value.items) || value.items.length !== count || count > MAX_REVIEW_ROWS
+    || !Array.isArray(value.items) || value.items.length !== count || count > limit
     || count <= cursor.offset || count > cursor.offset + PAGE_SIZE || !value.items.every((item) => readable(item, true))) {
     throw new Error("Invalid billing window");
   }
@@ -273,7 +276,8 @@ async function verifyWindow(value: WindowResult, generation: string, cursor: Cur
   return { summary, count };
 }
 
-export function FleetBillingHistory({ generation, settlement, complete, owned }: HistoryProps) {
+export function FleetBillingHistory({ generation, settlement, complete, extended, owned }: HistoryProps) {
+  const limit = extended && complete ? EXTENDED_ROWS : MAX_REVIEW_ROWS;
   const t = useT();
   const [loaded, setLoaded] = useState<{ page: Page; cursor: Cursor | null; checks?: PageChecks }>();
   const [totals, setTotals] = useState<Totals>();
@@ -342,13 +346,14 @@ export function FleetBillingHistory({ generation, settlement, complete, owned }:
     const { cursor } = request;
     try {
       if (request.kind === "all") {
+        if (!complete || !settlement || request.count > limit) throw new Error("Invalid statement range");
         const result = await invoke<WindowResult>("orchestration_billing_history", {
-          generation, cursor: request.cursor, review: "settlementWindowV1",
+          generation, cursor: request.cursor, review: reviewVersion(request.count),
         });
         if (!current()) return;
         // Keep only per-account summaries. Neither the full set of rows nor
         // any figures from previously visited pages survive this read.
-        const totals = await verifyWindow(result, generation, request.cursor, request.count, loaded?.checks);
+        const totals = await verifyWindow(result, generation, request.cursor, request.count, limit, loaded?.checks);
         if (!current()) return;
         setTotals(totals);
       } else {
@@ -363,7 +368,7 @@ export function FleetBillingHistory({ generation, settlement, complete, owned }:
           return;
         }
         const known: PageChecks | undefined = request.kind === "first" ? new Map() : loaded?.checks;
-        const checks = complete && settlement ? await rememberPage(known, cursor?.offset ?? 0, result) : undefined;
+        const checks = complete && settlement ? await rememberPage(known, cursor?.offset ?? 0, result, limit) : undefined;
         if (!current()) return;
         setLoaded({ page: result, cursor, checks });
       }
@@ -397,7 +402,7 @@ export function FleetBillingHistory({ generation, settlement, complete, owned }:
         onClick={() => page?.next && void load({ kind: "next", cursor: page.next })}>
         {t("orchestration.billNext")}
       </Button>}
-      {((count > 0 && count <= MAX_REVIEW_ROWS && loaded?.checks) || (busy && paging === "all")) &&
+      {((count > 0 && count <= limit && loaded?.checks) || (busy && paging === "all")) &&
         <Button busy={busy} data-testid="usage-billing-window"
           onClick={() => position && void load({ kind: "all", cursor: position, count })}>
           {busy ? t("orchestration.billLoading") : t("orchestration.billVerifyAll", { count })}
@@ -409,7 +414,7 @@ export function FleetBillingHistory({ generation, settlement, complete, owned }:
         {page && (position || page.next) && <>{t("orchestration.billPageNumber", {
           page: 1 + (position?.offset ?? 0) / PAGE_SIZE,
         })} · </>}
-        {count > MAX_REVIEW_ROWS ? t("orchestration.billWindowLimit", { count: MAX_REVIEW_ROWS })
+        {count > limit ? t("orchestration.billWindowLimit", { count: limit })
           : count > 0 && !loaded?.checks ? t("orchestration.billWindowRefresh")
           : t(state === "failed" ? "orchestration.billError" : state === "busy" ? "orchestration.billLoading"
           : page && !page.items.length && !page.unavailable ? "orchestration.billEmpty" : "orchestration.billHistoryHint")}

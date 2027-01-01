@@ -74,6 +74,18 @@ fn seed_with_policy(
     two_turns: bool,
     configure: impl FnOnce(&mut OrchestrationStore, &str),
 ) -> (String, i64) {
+    seed_with_limit(s, f, bound, session, two_turns, 100, configure)
+}
+
+fn seed_with_limit(
+    s: &mut OrchestrationStore,
+    f: &Fixture,
+    bound: bool,
+    session: &str,
+    two_turns: bool,
+    limit: u128,
+    configure: impl FnOnce(&mut OrchestrationStore, &str),
+) -> (String, i64) {
     let (run, _) = s
         .create_run(
             "human",
@@ -87,7 +99,7 @@ fn seed_with_policy(
             100,
         )
         .unwrap();
-    s.set_budget_policy(SCOPE, 100, Some(200), 101).unwrap();
+    s.set_budget_policy(SCOPE, limit, Some(200), 101).unwrap();
     configure(s, &run);
     s.create_task(
         &CreateTaskParams {

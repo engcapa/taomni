@@ -88,6 +88,11 @@ orchestration::acp_peer::offline_grants::tests::r1968_unknown_and_inconsistent_m
 orchestration::acp_peer::offline_grants::tests::r1969_text_and_workspace_grants_are_distinct_and_never_repeated
 orchestration::acp_peer::workspace_capability_tests::r1966_workspace_formats_belong_only_to_the_selected_native_snapshot_mode
 orchestration::acp_peer::workspace_capability_tests::r1967_subscription_does_not_reintroduce_workspace_grants_without_the_original_peer
+orchestration::billing_receipts::tests::currency_tests::settlement_tests::window_tests::r2046_extended_history_requires_a_private_writer_and_all_preceding_grants
+orchestration::billing_receipts::tests::currency_tests::settlement_tests::window_tests::r2047_only_a_complete_fifth_through_eighth_page_can_end_the_extended_review
+orchestration::billing_receipts::tests::currency_tests::settlement_tests::window_tests::r2048_extended_review_drops_the_first_snapshot_and_rechecks_revocation_and_charges
+orchestration::billing_receipts::tests::currency_tests::settlement_tests::window_tests::r2049_extended_history_rejects_a_new_revision_between_signature_and_publication
+orchestration::billing_receipts::tests::currency_tests::settlement_tests::window_tests::r2050_same_watermark_keeps_live_holds_but_rejects_replaced_receipt_times
 orchestration::billing_receipts::tests::entitlement_tests::boundary_tests::scope_tests::trigger_tests::scan_tests::source_tests::window_tests::rollover_tests::independent::limit_tests::restricted::paid::predecessor::joint::inactive::readmit::group::choice::rejoined::absent::extended::r1601_unchanged_rosters_preserve_each_original_limit_across_eight_approvals
 orchestration::billing_receipts::tests::entitlement_tests::boundary_tests::scope_tests::trigger_tests::scan_tests::source_tests::window_tests::rollover_tests::independent::limit_tests::restricted::paid::predecessor::joint::inactive::readmit::group::choice::rejoined::absent::extended::r1602_current_payer_returns_bind_both_sides_of_the_original_gap
 orchestration::billing_receipts::tests::entitlement_tests::boundary_tests::scope_tests::trigger_tests::scan_tests::source_tests::window_tests::rollover_tests::independent::limit_tests::restricted::paid::predecessor::joint::inactive::readmit::group::choice::rejoined::absent::extended::r1602_multiple_returns_never_give_one_payer_an_extra_balance

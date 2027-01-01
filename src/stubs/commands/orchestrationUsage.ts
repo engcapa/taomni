@@ -49,19 +49,25 @@ const changedWindow = new WeakSet<object>();
 const pausedHistory = new WeakMap<object, (() => void) | null>();
 
 function windowFixture(args: Record<string, unknown>, generation: string, owner: object) {
-  const end = { watermark: "13", offset: 12 };
+  const extended = new URLSearchParams(location.search).get("billingWindow") === "extended";
+  const length = extended ? 49 : 13;
+  const end = { watermark: String(length), offset: length - 1 };
   const cursor = args.cursor as typeof end | null;
-  if (cursor !== null && (cursor?.offset !== end.offset || cursor.watermark !== end.watermark)) throw new Error();
-  const items = Array.from({ length: 13 }, (_, i) => {
-    const amount = i === 12 ? "500000000" : "250000000";
+  if (cursor !== null && (cursor?.watermark !== end.watermark || !Number.isInteger(cursor.offset)
+    || cursor.offset < 12 || cursor.offset > end.offset || cursor.offset % 12 !== 0)) throw new Error();
+  const items = Array.from({ length }, (_, i) => {
+    const amount = i === end.offset ? "500000000" : "250000000";
     return {
       provider: "claude-code", accountAlias: "1234567890abcdef", receiptId: "sample-receipt-" + (i + 1),
       revision: "1", cycleStartMs: 1796083200000, cycleEndMs: 1798761600000, meteredAtMs: 1796169600000,
       currency: "USD", grossNano: amount, discountNano: "0", coveredNano: null, planId: null, totalNano: amount,
-      budgetNano: amount, held: i === 12, ceiling: null, settlement: null,
+      budgetNano: amount, held: i === end.offset, ceiling: null, settlement: null,
     };
   });
-  if (args.review === "settlementWindowV1" && cursor) {
+  if (extended && args.review === "settlementExtendedV1" && cursor?.offset === end.offset) {
+    return { generation, review: args.review, end, items };
+  }
+  if (!extended && args.review === "settlementWindowV1" && cursor) {
     const changed = !changedWindow.has(owner);
     changedWindow.add(owner);
     if (new URLSearchParams(location.search).get("billingRecheck") === "account") {
@@ -72,8 +78,9 @@ function windowFixture(args: Record<string, unknown>, generation: string, owner:
     return { generation, review: args.review, end: changed ? { ...end, watermark: "14" } : end, items };
   }
   if (args.review !== "settlementV1") throw new Error("Unexpected statement window review");
-  return { generation, review: args.review, items: cursor ? items.slice(12) : items.slice(0, 12),
-    next: cursor ? null : end, unavailable: 0 };
+  const start = cursor?.offset ?? 0;
+  return { generation, review: args.review, items: items.slice(start, start + 12),
+    next: start === end.offset ? null : { ...end, offset: start + 12 }, unavailable: 0 };
 }
 
 export function billingHistoryFixture(args: Record<string, unknown>, generation: string, owner: object) {
@@ -90,7 +97,7 @@ export function billingHistoryFixture(args: Record<string, unknown>, generation:
     pausedHistory.get(owner)?.();
     pausedHistory.set(owner, null);
   }
-  if (new URLSearchParams(location.search).get("billingWindow") === "changed") {
+  if (["changed", "extended"].includes(new URLSearchParams(location.search).get("billingWindow") ?? "")) {
     return windowFixture(args, generation, owner);
   }
   if (args.review !== undefined && args.review !== "settlementV1") throw new Error("Unknown review");

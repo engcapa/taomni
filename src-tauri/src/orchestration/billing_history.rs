@@ -8,6 +8,11 @@ use rusqlite::params;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
+#[path = "billing_extended.rs"]
+mod extended;
+#[cfg(test)]
+pub(super) use extended::Extended;
+
 pub(crate) const COMMAND: &str = "orchestration_billing_history";
 const PAGE_SIZE: usize = 12;
 // One explicit read can recheck up to four full pages under the store
@@ -29,8 +34,11 @@ pub(crate) enum Review {
     Settlement,
     #[serde(rename = "settlementWindowV1")]
     SettlementWindow,
+    #[serde(rename = "settlementExtendedV1")]
+    SettlementExtended,
 }
 
+#[derive(PartialEq, Eq)]
 struct Fact {
     dispatch: String,
     turn: String,
@@ -54,6 +62,16 @@ fn project(
     {
         return Err(invalid());
     }
+    render(store, fact, &bill, net, review)
+}
+
+fn render(
+    store: &OrchestrationStore,
+    fact: &Fact,
+    bill: &Statement,
+    net: u128,
+    review: Option<Review>,
+) -> Result<Value, OrchestrationError> {
     // A verified invoice can still be held for missing exit evidence,
     // contradictory usage or an unsettled reservation in any scope.
     let settled:bool=store.conn.query_row(
@@ -77,11 +95,10 @@ fn project(
     Ok(row)
 }
 
-fn page(
+fn position(
     store: &OrchestrationStore,
-    cursor: Option<Cursor>,
-    review: Option<Review>,
-) -> Result<Value, OrchestrationError> {
+    cursor: Option<&Cursor>,
+) -> Result<(String, u32), OrchestrationError> {
     // Statements are append-only. Reject pagination across an import so that
     // replacing an older revision cannot shift an unseen charge off a page.
     let watermark = store
@@ -93,13 +110,63 @@ fn page(
         )
         .map_err(|_| invalid())?
         .to_string();
-    let offset = match cursor.as_ref() {
+    let offset = match cursor {
         None => 0,
         Some(c) if c.watermark == watermark && c.offset > 0 && c.offset % PAGE_SIZE as u32 == 0 => {
             c.offset
         }
         _ => return Err(invalid()),
     };
+    Ok((watermark, offset))
+}
+
+fn select_facts(
+    store: &OrchestrationStore,
+    start: u32,
+    limit: usize,
+) -> Result<Vec<Fact>, OrchestrationError> {
+    let mut query = store
+        .conn
+        .prepare(
+            "SELECT b.dispatch_id,b.reservation_turn_id,b.revision,
+          CASE WHEN length(CAST(b.envelope AS BLOB))<=?4 THEN b.envelope ELSE '' END,b.received_at_ms
+         FROM billing_turn_statements b JOIN billing_identities i ON i.dispatch_id=b.dispatch_id
+         WHERE i.profile_generation=?1 AND NOT EXISTS (
+            SELECT 1 FROM billing_turn_statements newer WHERE newer.dispatch_id=b.dispatch_id
+             AND newer.reservation_turn_id=b.reservation_turn_id AND newer.revision>b.revision)
+         ORDER BY b.rowid DESC LIMIT ?2 OFFSET ?3",
+        )
+        .map_err(|_| invalid())?;
+    let facts = query
+        .query_map(
+            params![
+                store.generation(),
+                limit as i64 + 1,
+                start,
+                super::trust::MAX_ENVELOPE as i64
+            ],
+            |r| {
+                Ok(Fact {
+                    dispatch: r.get(0)?,
+                    turn: r.get(1)?,
+                    revision: r.get(2)?,
+                    raw: r.get(3)?,
+                    received: r.get(4)?,
+                })
+            },
+        )
+        .map_err(|_| invalid())?
+        .collect::<rusqlite::Result<Vec<_>>>()
+        .map_err(|_| invalid())?;
+    Ok(facts)
+}
+
+fn page(
+    store: &OrchestrationStore,
+    cursor: Option<Cursor>,
+    review: Option<Review>,
+) -> Result<Value, OrchestrationError> {
+    let (watermark, offset) = position(store, cursor.as_ref())?;
     let whole = matches!(review, Some(Review::SettlementWindow));
     let (start, limit) = if whole {
         // Only a cursor into the final page is eligible. The extra row
@@ -111,30 +178,7 @@ fn page(
     } else {
         (offset, PAGE_SIZE)
     };
-    let mut query = store
-        .conn
-        .prepare(
-            "SELECT b.dispatch_id,b.reservation_turn_id,b.revision,b.envelope,b.received_at_ms
-         FROM billing_turn_statements b JOIN billing_identities i ON i.dispatch_id=b.dispatch_id
-         WHERE i.profile_generation=?1 AND NOT EXISTS (
-            SELECT 1 FROM billing_turn_statements newer WHERE newer.dispatch_id=b.dispatch_id
-             AND newer.reservation_turn_id=b.reservation_turn_id AND newer.revision>b.revision)
-         ORDER BY b.rowid DESC LIMIT ?2 OFFSET ?3",
-        )
-        .map_err(|_| invalid())?;
-    let facts = query
-        .query_map(params![store.generation(), limit as i64 + 1, start], |r| {
-            Ok(Fact {
-                dispatch: r.get(0)?,
-                turn: r.get(1)?,
-                revision: r.get(2)?,
-                raw: r.get(3)?,
-                received: r.get(4)?,
-            })
-        })
-        .map_err(|_| invalid())?
-        .collect::<rusqlite::Result<Vec<_>>>()
-        .map_err(|_| invalid())?;
+    let facts = select_facts(store, start, limit)?;
     if whole {
         if facts.len() <= offset as usize || facts.len() > limit {
             return Err(invalid());
@@ -183,6 +227,15 @@ pub(crate) fn read(
 ) -> Result<Value, OrchestrationError> {
     if window != "main" || generation != service.generation() || !service.is_primary_writer() {
         return Err(invalid());
+    }
+    if matches!(review, Some(Review::SettlementExtended)) {
+        return extended::Extended::prepare(
+            service,
+            epoch,
+            generation,
+            cursor.ok_or_else(invalid)?,
+        )?
+        .publish();
     }
     let store = service.store_guard()?;
     if generation != store.generation() || service.is_vault_locked() {

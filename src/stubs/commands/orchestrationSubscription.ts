@@ -279,7 +279,9 @@ export function subscriptionFixture(
     ...(usagePricingFixture() ? { capabilities: ["usage-ledger",
       ...(new URLSearchParams(window.location.search).get("settlement") ? ["billing.settlement"] : []),
       ...(new URLSearchParams(window.location.search).get("billingWindow") === "changed"
-        ? ["billing.settlementWindow"] : [])] } : {}),
+        ? ["billing.settlementWindow"] : []),
+      ...(new URLSearchParams(window.location.search).get("billingWindow") === "extended"
+        ? ["billing.settlementWindow", "billing.settlementExtended"] : [])] } : {}),
     ...(usagePricingFixture() && new URLSearchParams(window.location.search).get("inbox") === "1"
       ? { windowLabel: "main", capabilities: ["usage-ledger", "billing.inbox", "billing.delivery",
         ...(new URLSearchParams(window.location.search).has("issuerPickup") ? ["billing.deliveryPickup"] : [])] } : {}),

@@ -1,4 +1,4 @@
-import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { getLocale, setLocale } from "../../../lib/i18n";
 import { useOrchestrationStore as fleet } from "../../../stores/orchestrationStore";
@@ -351,4 +351,69 @@ it("allows a pending continuation to be hidden without publishing its rows or mo
   await act(async () => resume(response));
   expect(input).toHaveFocus();
   for (const id of [page, panel, all, previous, hide]) expect(screen.queryByTestId(id)).toBeNull();
+});
+
+const extendedGrant = [...grant, "billing.settlementExtended"];
+
+async function longLedger(count: number, capabilities = extendedGrant) {
+  const current = await whole();
+  const items = Array.from({ length: count }, (_, i) => ({ ...current.items[0], receiptId: "row-" + i }));
+  fleet.setState({ capabilities });
+  render(<FleetUsageView tasks={[]} />);
+  for (let i = 0; i < count; i += 12) {
+    const more = i + 12 < count;
+    invoke.mockResolvedValueOnce({ generation, review: "settlementV1", items: items.slice(i, i + 12), unavailable: 0,
+      next: more ? { watermark: "500", offset: i + 12 } : null });
+    if (i) fireEvent.click(screen.getByTestId(next));
+    else open();
+    await screen.findByTestId(page, {}, { timeout: 6000 });
+    if (more) expect(screen.queryByTestId(all)).toBeNull();
+  }
+  const end = { watermark: "500", offset: Math.floor((count - 1) / 12) * 12 };
+  return { generation, review: "settlementExtendedV1", end, items };
+}
+
+it.each([49, 61, 73, 96])("checks every row of an explicitly extended %i-statement review", async (count) => {
+  const reply = await longLedger(count);
+  invoke.mockResolvedValueOnce(reply);
+  fireEvent.click(screen.getByTestId(all));
+  expect(invoke).toHaveBeenLastCalledWith(history, { generation, review: reply.review, cursor: reply.end });
+  const totals = await screen.findByTestId(panel, {}, { timeout: 6000 });
+  expect(totals).toHaveTextContent("Settled (" + count + ") · USD " + String(count / 4));
+  expect(totals).not.toHaveTextContent("row-");
+});
+
+it("reports the extended bound without ever offering a truncated review", async () => {
+  await longLedger(97);
+  expect(screen.queryByTestId(all)).toBeNull();
+  expect(screen.getByTestId("usage-billing-history-status")).toHaveTextContent("96");
+});
+
+it.each(["changed", "version", "lost"])("withholds the extended response after %s", async (reason) => {
+  const reply = await longLedger(49);
+  if (reason === "changed") reply.items[47].receiptId = "replacement";
+  if (reason === "version") reply.review = "settlementWindowV1";
+  let finish!: () => void;
+  invoke.mockImplementationOnce(() => new Promise((resolve) => { finish = () => resolve(reply); }));
+  fireEvent.click(screen.getByTestId(all));
+  expect(screen.queryByTestId(page)).toBeNull();
+  if (reason === "lost") {
+    act(() => {
+      fleet.setState({ capabilities: grant });
+      fleet.setState({ capabilities: extendedGrant });
+    });
+  }
+  await act(async () => { finish(); });
+  if (reason !== "lost") {
+    const status = screen.getByTestId("usage-billing-history-status");
+    await waitFor(() => expect(status).toHaveAttribute("role", "alert"), { timeout: 6000 });
+  }
+  expect(screen.queryByTestId(panel)).toBeNull();
+  expect(screen.queryByTestId(page)).toBeNull();
+  expect(screen.queryByTestId(all)).toBeNull();
+});
+
+it("requires the original complete window capability as well as the extension", async () => {
+  await longLedger(49, ["usage-ledger", "billing.settlement", "billing.settlementExtended"]);
+  expect(screen.queryByTestId(all)).toBeNull();
 });
