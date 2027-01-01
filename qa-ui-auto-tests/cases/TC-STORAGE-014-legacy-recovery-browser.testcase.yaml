@@ -1,0 +1,187 @@
+id: TC-STORAGE-014
+title: 'Re-verify each individual Notes, TOTP and file recovery credential'
+description: 'Use only disposable preview spaces. Verify masking, removal and clipboard acknowledgements without reading or recording the synthetic credential values.'
+covers: [F-STORAGE-1]
+tags: [storage, settings, security, p0]
+modes: [browser]
+fixtures: [reset_db]
+timeout_sec: 140
+ui_standard: [UI-A11Y-03, UI-BTN-03, UI-CHK-03, UI-DLG-04, UI-FRM-01, UI-INP-04]
+steps:
+- open: ${cfg.app.base_url}
+- wait_for: '[data-testid="welcome-panel"]'
+- click: '[data-testid="ribbon-settings"]'
+- wait_for: '[data-testid="settings-panel"]'
+- click: '[data-testid="settings-group-toggle-central-storage"]'
+- click: '[data-testid="storage-connect"]:enabled'
+- click: '[data-testid="storage-browse"]:enabled'
+- click: '[data-testid="storage-dataset-create"]:enabled'
+- click: '[data-testid="storage-dataset-saved"]:enabled'
+- click: '[data-testid="storage-dataset-bind"]:enabled'
+- wait_for: '[data-testid="storage-dataset-apply"]:enabled'
+- click: '[data-testid="storage-dataset-apply"]:enabled'
+- wait_for: '[data-testid="storage-dataset-later"]:enabled'
+- assert_text: {selector: '[data-testid="storage-dataset-summary"]', contains: 'Sync completed'}
+- click: '[data-testid="storage-dataset-later"]:enabled'
+- select_option: {selector: '[data-testid="storage-dataset-kind"]', value: 'totp'}
+- click: '[data-testid="storage-dataset-create"]:enabled'
+- click: '[data-testid="storage-dataset-saved"]:enabled'
+- fill: {selector: '[data-testid="storage-dataset-password"]', value: 'qa-storage-disposable'}
+- click: '[data-testid="storage-dataset-bind"]:enabled'
+- wait_for: '[data-testid="storage-dataset-apply"]:enabled'
+- click: '[data-testid="storage-dataset-apply"]:enabled'
+- wait_for: '[data-testid="storage-dataset-later"]:enabled'
+- assert_text: {selector: '[data-testid="storage-dataset-summary"]', contains: 'Sync completed'}
+- click: '[data-testid="storage-dataset-later"]:enabled'
+- click: '[data-testid="storage-create"]:enabled'
+- wait_for: '[data-testid="storage-legacy-show"]'
+- assert_attribute: {selector: '[data-testid="storage-code"]', name: type, equals: 'password'}
+- assert_enabled: '[data-testid="storage-legacy-copy"]'
+- click: '[data-testid="storage-legacy-copy"]:enabled'
+- wait_for: '[data-testid="storage-legacy-copy"]:enabled'
+- assert_text: {selector: '[data-testid="storage-space-dialog"]', contains: 'Copied to the clipboard.'}
+- assert_attribute: {selector: '[data-testid="storage-code"]', name: type, equals: 'password'}
+- click: '[data-testid="storage-legacy-show"]:enabled'
+- assert_attribute: {selector: '[data-testid="storage-code"]', name: type, equals: 'text'}
+- click: '[data-testid="storage-legacy-show"]:enabled'
+- assert_attribute: {selector: '[data-testid="storage-code"]', name: type, equals: 'password'}
+- click: '[data-testid="storage-code-saved"]:enabled'
+- click: '[data-testid="storage-bind"]:enabled'
+- wait_for: '[data-testid="storage-save-as"]:enabled'
+- click: '[data-testid="storage-security-open"]:enabled'
+- wait_for: '[data-testid="vault-setup-dialog"]'
+- vault_first_run: qa-storage-disposable
+- wait_for: '[data-testid="storage-security-discover"]:enabled'
+- assert_count: {selector: '[data-testid="storage-reveal-notes"]', equal: 1}
+- assert_count: {selector: '[data-testid="storage-reveal-totp"]', equal: 1}
+- assert_count: {selector: '[data-testid="storage-reveal-files"]', equal: 1}
+- click: '[data-testid="storage-reveal-totp"]:enabled'
+- wait_for: '[data-testid="storage-security-password"]'
+- press: Escape
+- assert_focus_on: '[data-testid="storage-reveal-totp"]'
+- assert_count: {selector: '[data-testid="storage-recovery-code"]', equal: 0}
+- click: '[data-testid="storage-reveal-notes"]:enabled'
+- wait_for: '[data-testid="storage-security-password"]'
+- assert_attribute: {selector: '[data-testid="storage-security-password"]', name: type, equals: 'password'}
+- assert_disabled: '[data-testid="storage-security-submit"]'
+- wait_for: '[data-testid="storage-security-password"]'
+- fill: {selector: '[data-testid="storage-security-password"]', value: 'incorrect-qa-value'}
+- click: '[data-testid="storage-security-submit"]:enabled'
+- wait_for: '[data-testid="storage-security-dialog"] [role="alert"]'
+- assert_text: {selector: '[data-testid="storage-security-dialog"] [role="alert"]', contains: 'Incorrect master password'}
+- assert_count: {selector: '[data-testid="storage-recovery-code"]', equal: 0}
+- assert_disabled: '[data-testid="storage-security-submit"]'
+- wait_for: '[data-testid="storage-security-password"]'
+- fill: {selector: '[data-testid="storage-security-password"]', value: 'qa-storage-disposable'}
+- click: '[data-testid="storage-security-submit"]:enabled'
+- wait_for: '[data-testid="storage-recovery-show"]:enabled'
+- assert_attribute: {selector: '[data-testid="storage-recovery-code"]', name: type, equals: 'password'}
+- click: '[data-testid="storage-recovery-show"]:enabled'
+- assert_attribute: {selector: '[data-testid="storage-recovery-code"]', name: type, equals: 'text'}
+- assert_count: {selector: '[data-testid="storage-recovery-code"][value]:not([value=""]):not([value="••••••••"])', equal: 1}
+- click: '[data-testid="storage-recovery-show"]:enabled'
+- assert_attribute: {selector: '[data-testid="storage-recovery-code"]', name: type, equals: 'password'}
+- click: '[data-testid="storage-recovery-close"]:enabled'
+- assert_count: {selector: '[data-testid="storage-recovery-code"]', equal: 0}
+- click: '[data-testid="storage-reveal-totp"]:enabled'
+- wait_for: '[data-testid="storage-security-password"]'
+- assert_attribute: {selector: '[data-testid="storage-security-password"]', name: type, equals: 'password'}
+- assert_disabled: '[data-testid="storage-security-submit"]'
+- wait_for: '[data-testid="storage-security-password"]'
+- fill: {selector: '[data-testid="storage-security-password"]', value: 'qa-storage-disposable'}
+- click: '[data-testid="storage-security-submit"]:enabled'
+- wait_for: '[data-testid="storage-recovery-show"]:enabled'
+- assert_attribute: {selector: '[data-testid="storage-recovery-code"]', name: type, equals: 'password'}
+- click: '[data-testid="storage-recovery-show"]:enabled'
+- assert_attribute: {selector: '[data-testid="storage-recovery-code"]', name: type, equals: 'text'}
+- assert_count: {selector: '[data-testid="storage-recovery-code"][value]:not([value=""]):not([value="••••••••"])', equal: 1}
+- click: '[data-testid="storage-recovery-show"]:enabled'
+- assert_attribute: {selector: '[data-testid="storage-recovery-code"]', name: type, equals: 'password'}
+- click: '[data-testid="storage-recovery-close"]:enabled'
+- assert_count: {selector: '[data-testid="storage-recovery-code"]', equal: 0}
+- click: '[data-testid="storage-reveal-files"]:enabled'
+- wait_for: '[data-testid="storage-security-password"]'
+- assert_attribute: {selector: '[data-testid="storage-security-password"]', name: type, equals: 'password'}
+- assert_disabled: '[data-testid="storage-security-submit"]'
+- wait_for: '[data-testid="storage-security-password"]'
+- fill: {selector: '[data-testid="storage-security-password"]', value: 'qa-storage-disposable'}
+- click: '[data-testid="storage-security-submit"]:enabled'
+- wait_for: '[data-testid="storage-recovery-show"]:enabled'
+- assert_attribute: {selector: '[data-testid="storage-recovery-code"]', name: type, equals: 'password'}
+- click: '[data-testid="storage-recovery-copy"]:enabled'
+- wait_for: '[data-testid="storage-recovery-dialog"] [role="status"]'
+- assert_text: {selector: '[data-testid="storage-recovery-dialog"] [role="status"]', contains: 'Copied to the clipboard.'}
+- assert_attribute: {selector: '[data-testid="storage-recovery-code"]', name: type, equals: 'password'}
+- click: '[data-testid="storage-recovery-show"]:enabled'
+- assert_attribute: {selector: '[data-testid="storage-recovery-code"]', name: type, equals: 'text'}
+- assert_count: {selector: '[data-testid="storage-recovery-code"][value]:not([value=""]):not([value="••••••••"])', equal: 1}
+- click: '[data-testid="storage-recovery-show"]:enabled'
+- assert_attribute: {selector: '[data-testid="storage-recovery-code"]', name: type, equals: 'password'}
+- click: '[data-testid="storage-recovery-close"]:enabled'
+- assert_count: {selector: '[data-testid="storage-recovery-code"]', equal: 0}
+- assert_count: {selector: '[data-testid="storage-reveal-store"]', equal: 0}
+- assert_no_runtime_errors: null
+verification:
+  review: reviewed
+  native:
+  - check: Real Feishu, device permissions, OS dialogs and persistent keys
+    method: manual
+    reason: The browser exercises renderer transitions with an isolated synthetic store. Native and live evidence must be collected separately.
+  visual:
+  - check: Visible controls and state changes
+    method: automated
+    reason: 'Action state, masking and completion are asserted through the rendered controls.'
+  requirements:
+  - id: R1
+    ui_standard: [UI-CHK-03, UI-A11Y-03, UI-FRM-01]
+    requirement: 'Create each type of legacy space and retain separate controls for the existing credentials.'
+    actions: [3, 5, 6, 7, 8, 9, 10, 12, 15, 16, 17, 18, 19, 20, 22, 25, 26, 30, 34, 36, 38, 39, 41, 43]
+    checkpoints:
+    - {step: 14, expectation: 'The legacy Notes version was committed.'}
+    - {step: 24, expectation: 'The legacy TOTP version was committed.'}
+    - {step: 28, expectation: 'The newly generated file credential is masked by default.'}
+    - {step: 29, expectation: 'A separate copy control is available without revealing the credential.'}
+    - {step: 32, expectation: 'The browser acknowledges copying the disposable preview code.'}
+    - {step: 33, expectation: 'Copying a masked credential keeps the field hidden.'}
+    - {step: 35, expectation: 'Showing a new credential requires a deliberate action.'}
+    - {step: 37, expectation: 'Hiding it restores the protected field.'}
+    - {step: 45, expectation: 'A Notes credential is available.'}
+    - {step: 46, expectation: 'A TOTP credential is available.'}
+    - {step: 47, expectation: 'A file credential is available.'}
+    results: [14, 24, 28, 29, 32, 33, 35, 37, 45, 46, 47]
+  - id: R2
+    ui_standard: [UI-DLG-04, UI-INP-04, UI-FRM-01, UI-BTN-03]
+    requirement: 'Require a new masked password for every scope and remove each result before showing another.'
+    actions: [48, 50, 53, 58, 59, 65, 66, 69, 72, 74, 76, 81, 82, 85, 88, 90, 92, 97, 98, 101, 105, 108, 110]
+    checkpoints:
+    - {step: 51, expectation: 'Escape returns focus to the originating TOTP control.'}
+    - {step: 52, expectation: 'No credential remains available after cancellation.'}
+    - {step: 55, expectation: 'The local master password is masked.'}
+    - {step: 56, expectation: 'Empty credentials cannot reveal the notes code.'}
+    - {step: 61, expectation: 'A wrong password keeps the user in the verification dialog.'}
+    - {step: 62, expectation: 'An incorrect password reveals no recovery field.'}
+    - {step: 63, expectation: 'A failed password has been cleared.'}
+    - {step: 68, expectation: 'The retrieved notes credential starts masked.'}
+    - {step: 70, expectation: 'A deliberate reveal makes the notes code visible.'}
+    - {step: 71, expectation: 'The field contains a nonempty credential instead of the mask.'}
+    - {step: 73, expectation: 'Hiding the code restores the mask.'}
+    - {step: 75, expectation: 'Closing removes the notes code from the DOM.'}
+    - {step: 78, expectation: 'The local master password is masked.'}
+    - {step: 79, expectation: 'Empty credentials cannot reveal the totp code.'}
+    - {step: 84, expectation: 'The retrieved totp credential starts masked.'}
+    - {step: 86, expectation: 'A deliberate reveal makes the totp code visible.'}
+    - {step: 87, expectation: 'The field contains a nonempty credential instead of the mask.'}
+    - {step: 89, expectation: 'Hiding the code restores the mask.'}
+    - {step: 91, expectation: 'Closing removes the totp code from the DOM.'}
+    - {step: 94, expectation: 'The local master password is masked.'}
+    - {step: 95, expectation: 'Empty credentials cannot reveal the files code.'}
+    - {step: 100, expectation: 'The retrieved files credential starts masked.'}
+    - {step: 103, expectation: 'The retrieved synthetic credential can be copied without disclosure.'}
+    - {step: 104, expectation: 'An explicit copy does not reveal the credential in the form.'}
+    - {step: 106, expectation: 'A deliberate reveal makes the files code visible.'}
+    - {step: 107, expectation: 'The field contains a nonempty credential instead of the mask.'}
+    - {step: 109, expectation: 'Hiding the code restores the mask.'}
+    - {step: 111, expectation: 'Closing removes the files code from the DOM.'}
+    - {step: 112, expectation: 'Independent credentials are not silently converted into a shared code.'}
+    - {step: 113, expectation: 'No uncaught renderer errors occurred.'}
+    results: [51, 52, 55, 56, 61, 62, 63, 68, 70, 71, 73, 75, 78, 79, 84, 86, 87, 89, 91, 94, 95, 100, 103, 104, 106, 107, 109, 111, 112, 113]

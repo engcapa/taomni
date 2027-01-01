@@ -41,7 +41,7 @@ from .steps import REGISTRY as STEP_REGISTRY, StepContext, StepError
 from .deadline import BudgetedPage, Deadline, using_deadline
 from .provenance import input_digest, execution_identity, conditions_identity
 from .browser_evidence import BrowserEvidence, traces_ssh_terminal
-from . import browser_tracing, linux_launch_failure_receipt
+from . import browser_tracing, linux_launch_failure_receipt, storage_evidence
 from . import module_profile
 
 _browser = None
@@ -268,6 +268,8 @@ def _capture_failure(
     traceback_text: str | None = None,
 ) -> dict:
     case_dir.mkdir(parents=True, exist_ok=True)
+    if case_dir.name in storage_evidence.PRIVATE_CASES:
+        return storage_evidence.failure(step_index, verb)
     base = f"_failure-step{step_index}"
     artifacts: dict[str, str] = {}
 
@@ -505,13 +507,7 @@ def _native_run(cases: list[tc_mod.TestCase], cfg: dict, env: dict, report_root:
                         session.deadline = Deadline(5)
                         if nctx is not None:
                             nctx.restore_host_permissions()
-                        console = []
-                        with suppress(Exception):
-                            console = session.console_entries()
-                        (case_dir / "console.json").write_text(
-                            json.dumps(console[-500:], ensure_ascii=False, indent=1),
-                            encoding="utf-8",
-                        )
+                        storage_evidence.native_console(session, case_dir)
                         try:
                             session.close()
                         except Exception as exc:
@@ -591,8 +587,7 @@ def _native_run(cases: list[tc_mod.TestCase], cfg: dict, env: dict, report_root:
             if r["status"] == "failed":
                 r["failure"]["artifacts"] = failure_artifacts
             with suppress(Exception):
-                from .native_diagnostics import collect
-                collect(case_dir, report_root, failed=r["status"] == "failed")
+                storage_evidence.native_diagnostics(case_dir, report_root, r)
             r["duration_sec"] = time.time() - started
             results.append(r)
     return results
@@ -743,6 +738,8 @@ def _reap_matching_pids(
 
 def _capture_native_failure(session: Any, case_dir: Path) -> dict:
     """Capture the failing session before cleanup changes its state."""
+    if case_dir.name in storage_evidence.PRIVATE_CASES:
+        return {}
     artifacts: dict[str, str] = {}
     errors: list[dict[str, str]] = []
 

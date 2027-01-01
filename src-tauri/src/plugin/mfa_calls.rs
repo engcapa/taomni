@@ -41,10 +41,10 @@ impl PluginRegistry {
             OperationKind::DatasetSync,
             deadline,
             |permit| {
-                // A fresh plain pairing code always needs the master password. Only
-                // an opaque, vault-bound local grant may be reused by the coordinator.
+                // Both directions across the plain credential boundary require
+                // fresh verification on this exact host operation permit.
                 match payload["type"].as_str() {
-                    Some("pair") => services
+                    Some("pair" | "recover") => services
                         .vault
                         .verify_mfa_sync_password(password.unwrap_or_default(), permit)
                         .map_err(PluginError::HostRequest)?,

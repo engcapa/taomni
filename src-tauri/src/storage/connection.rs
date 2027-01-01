@@ -28,6 +28,8 @@ pub(super) struct Binding {
     pub tenant_key: String,
     pub folder: String,
     pub protection: Protection,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub managed: Option<Uuid>,
 }
 
 impl Binding {
@@ -49,7 +51,11 @@ pub(super) struct Settings {
     pub proxy: NetworkConfig,
     pub spaces: Vec<Binding>,
     #[serde(default)]
+    pub automatic_files: std::collections::BTreeSet<Uuid>,
+    #[serde(default)]
     pub datasets: Vec<super::datasets::Dataset>,
+    #[serde(default)]
+    pub stores: Vec<super::security::Enrollment>,
 }
 
 pub(super) fn root(app: &AppHandle) -> Result<PathBuf, String> {
@@ -72,6 +78,7 @@ impl Settings {
             .spaces
             .iter()
             .chain(self.datasets.iter().map(|d| &d.space))
+            .chain(self.stores.iter().map(|d| &d.binding))
             .any(|s| s.connection == connection)
         {
             Err("Feishu connection is used by centralized storage. Use the original account or add another connection.".into())
@@ -194,14 +201,16 @@ pub(super) async fn open(
     binding: &Binding,
     writer: Uuid,
 ) -> Result<VersionedStore, String> {
-    let key = credentials(writer, binding.id, |entry| {
-        let code = Zeroizing::new(entry.get_password().map_err(|_| "KEY_REQUIRED")?);
-        SpaceKey::parse(&code).map_err(|_| "KEY_REQUIRED".into())
-    })
-    .await?;
+    let code = super::security::secrets::load(app, writer, binding, true).await?;
+    let key = SpaceKey::parse(&code).map_err(|_| "KEY_REQUIRED")?;
     VersionedStore::from_binding(
         match drive {
-            Some(drive) => objects(app, drive, binding.id).await?,
+            Some(drive) => super::security::gate::guarded(
+                app,
+                objects(app, drive, binding.id).await?,
+                binding,
+                writer,
+            )?,
             None => ObjectStore::local_drafts(binding.id, &root(app)?.join("objects"))
                 .await
                 .map_err(|e| e.to_string())?,
@@ -265,6 +274,7 @@ mod tests {
             tenant_key: "t".into(),
             folder: "root".into(),
             protection: Protection::Encrypted,
+            managed: None,
         };
         assert!(b.check(&conn).is_ok());
         let settings = Settings {

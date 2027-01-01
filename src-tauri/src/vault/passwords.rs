@@ -49,6 +49,7 @@ impl Vault {
         .map_err(|e| e.to_string())?;
 
         inner.root_revision = db::get_meta(&inner.conn).map_err(|e| e.to_string())?;
+        inner.storage_session = uuid::Uuid::new_v4();
         inner.root_key = Some(root_key);
         let _ = db::touch_unlocked(&inner.conn, Self::now());
         Ok(())
@@ -99,6 +100,7 @@ impl Vault {
         }
 
         inner.root_revision = Some(meta);
+        inner.storage_session = uuid::Uuid::new_v4();
         inner.root_key = Some(root_key);
         let _ = db::touch_unlocked(&inner.conn, Self::now());
         Ok(())
@@ -139,6 +141,7 @@ impl Vault {
         }
 
         inner.root_revision = Some(meta);
+        inner.storage_session = uuid::Uuid::new_v4();
         inner.root_key = Some(root_key);
         let _ = db::touch_unlocked(&inner.conn, Self::now());
         Ok(())
@@ -146,6 +149,7 @@ impl Vault {
 
     pub fn lock(&self) -> Result<(), String> {
         let mut inner = self.inner.lock().map_err(|e| e.to_string())?;
+        inner.storage_session = uuid::Uuid::new_v4();
         inner.root_key = None;
         inner.root_revision = None;
         Ok(())
@@ -241,6 +245,7 @@ impl Vault {
 
         tx.commit().map_err(|e| e.to_string())?;
         inner.root_revision = db::get_meta(&inner.conn).map_err(|e| e.to_string())?;
+        inner.storage_session = uuid::Uuid::new_v4();
         inner.root_key = Some(new_key);
         Ok(())
     }

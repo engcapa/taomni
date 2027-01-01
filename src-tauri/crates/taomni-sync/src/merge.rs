@@ -1,17 +1,12 @@
 use super::*;
 
-fn overlay(head: &mut Snapshot, doc: &Document, rev: Uuid) -> usize {
+pub(super) fn overlay(head: &mut Snapshot, doc: &Document, rev: Uuid) -> usize {
     let mut count = 0;
     for (id, row) in &mut head.rows {
         if row[LIVE].value == "1" && !doc.contains_key(id) {
+            let removed = Cell::edit(rev, "0".into(), row.get(LIVE));
             row.clear();
-            row.insert(
-                LIVE.into(),
-                Cell {
-                    rev,
-                    value: "0".into(),
-                },
-            );
+            row.insert(LIVE.into(), removed);
             count += 1;
         }
     }
@@ -22,22 +17,13 @@ fn overlay(head: &mut Snapshot, doc: &Document, rev: Uuid) -> usize {
             if row.get(field).is_none_or(|c| &c.value != value) {
                 row.insert(
                     field.clone(),
-                    Cell {
-                        rev,
-                        value: value.clone(),
-                    },
+                    Cell::edit(rev, value.clone(), row.get(field)),
                 );
                 changed = true;
             }
         }
         if changed {
-            row.insert(
-                LIVE.into(),
-                Cell {
-                    rev,
-                    value: "1".into(),
-                },
-            );
+            row.insert(LIVE.into(), Cell::edit(rev, "1".into(), row.get(LIVE)));
             count += 1;
         }
     }
@@ -51,8 +37,9 @@ fn combine(
     local: &Document,
     review: &mut Review,
     approval: Option<&Approval>,
+    held: &mut BTreeSet<String>,
 ) -> Result<Snapshot> {
-    let op = Uuid::new_v4();
+    let op = Uuid::now_v7();
     let parents = heads
         .iter()
         .flat_map(|h| h.ids())
@@ -80,8 +67,12 @@ fn combine(
             for (_, row) in &rows {
                 let Some(cell) = row.get(name) else { continue };
                 if rows.iter().any(|(head, other)| {
-                    head.parents.contains(&cell.rev)
-                        && other.get(name).is_some_and(|c| c.rev != cell.rev)
+                    other.get(name).is_some_and(|c| {
+                        c.origin() != cell.origin()
+                            && (head.parents.contains(&cell.rev)
+                                || head.parents.contains(&cell.origin())
+                                || c.observed.contains(&cell.origin()))
+                    })
                 }) {
                     continue;
                 }
@@ -97,6 +88,7 @@ fn combine(
                     .and_then(|r| r.get(name))
                     .map(|c| &c.value);
                 if let Some(original) = base
+                    && variants.len() == 2
                     && let Some(value) = body::merge(
                         original,
                         &variants[0].0.value,
@@ -104,7 +96,7 @@ fn combine(
                         &mut budget,
                     )
                 {
-                    merged.insert(name.clone(), Cell { rev: op, value });
+                    merged.insert(name.clone(), Cell::edit(op, value, None));
                     review.merged_bodies += 1;
                     continue;
                 }
@@ -125,6 +117,7 @@ fn combine(
                     options.push(value);
                 }
                 let i = review.conflicts.len();
+                held.insert(id.clone());
                 review.conflicts.push(Conflict {
                     label,
                     base: base.cloned(),
@@ -160,9 +153,18 @@ pub(super) fn plan(
     base: Option<Snapshot>,
     mut incoming: Vec<Snapshot>,
     approval: Option<Approval>,
+    advance: Option<String>,
 ) -> Result<(Outcome, Option<Uuid>)> {
     let mut local = owner.read(db, key)?;
-    let result = calculate(owner, db, key, base, &mut incoming, approval, &local);
+    let result = calculate(
+        owner,
+        db,
+        key,
+        base,
+        &mut incoming,
+        (approval, advance),
+        &local,
+    );
     for fields in local.values_mut() {
         for value in fields.values_mut() {
             value.zeroize()
@@ -177,7 +179,7 @@ fn calculate(
     key: &Key,
     base: Option<Snapshot>,
     incoming: &mut Vec<Snapshot>,
-    approval: Option<Approval>,
+    request: (Option<Approval>, Option<String>),
     local: &Document,
 ) -> Result<(Outcome, Option<Uuid>)> {
     let excluded = owner.excluded(db)?;
@@ -185,7 +187,10 @@ fn calculate(
         serde_json::to_vec(&(&base, &incoming, local, excluded)).map_err(|_| "INTEGRITY")?,
     );
     let proof = key.identity(b"review", &basis)?;
-    if approval.as_ref().is_some_and(|a| a.proof != proof) {
+    let (approval, advance) = request;
+    if approval.as_ref().is_some_and(|a| a.proof != proof)
+        || advance.as_ref().is_some_and(|p| p != &proof)
+    {
         return Err("STALE_REVIEW".into());
     }
     let mut review = Review {
@@ -194,6 +199,9 @@ fn calculate(
         excluded,
         ..Default::default()
     };
+    let initial = advance.as_ref().and_then(|_| base.clone());
+    let prior = base.as_ref().map(|s| s.op);
+    let mut held = BTreeSet::new();
     let previous = if key.kind == Kind::Notes && !incoming.is_empty() {
         base.clone()
     } else {
@@ -206,6 +214,14 @@ fn calculate(
         .filter(|(id, row)| row[LIVE].value == "1" && !local.contains_key(*id))
         .count();
     review.uploads = overlay(&mut own, local, Uuid::nil());
+    if advance.is_some() {
+        held.extend(
+            own.rows
+                .iter()
+                .filter(|(_, r)| r[LIVE].rev.is_nil() && r[LIVE].value == "0")
+                .map(|(id, _)| id.clone()),
+        );
+    }
     if review.uploads > 0 {
         if !own.op.is_nil() {
             own.parents.insert(own.op);
@@ -233,6 +249,7 @@ fn calculate(
             local,
             &mut review,
             approval.as_ref(),
+            &mut held,
         )?
     } else {
         incoming[0].clone()
@@ -244,17 +261,34 @@ fn calculate(
         return Err("CONFLICT".into());
     }
     let mut target = merged.visible();
-    owner.normalize(&mut target)?;
+    if let Err(error) = owner.normalize(&mut target) {
+        if error != "TAG_CONFLICT" || approval.is_some() {
+            return Err(error);
+        }
+        review.tag_conflict = true;
+    }
+    if advance.is_some() {
+        return partial::advance(
+            owner,
+            db,
+            key,
+            initial.ok_or("FIRST_REVIEW")?,
+            local,
+            target,
+            (review, held, incoming),
+        );
+    }
     let op = merged.op;
     if target != merged.visible() {
         if !new {
             merged.parents.insert(op);
-            merged.op = Uuid::new_v4();
+            merged.op = Uuid::now_v7();
             new = true;
         }
         let op = merged.op;
         overlay(&mut merged, &target, op);
     }
+    review.checkpoint = Some(merged.op) != prior;
     review.additions = target.keys().filter(|id| !local.contains_key(*id)).count();
     review.updates = target
         .iter()

@@ -6,12 +6,12 @@
 	  Merged into the generated macOS Info.plist by tauri-build / tauri-bundler
 	  (both `tauri dev` and `tauri build`). Without these usage-description
 	  strings macOS TCC denies camera/microphone access. The strings are shown in
-	  the system permission prompt for voice input and MFA camera scanning.
+	  the system permission prompt for voice input, MFA and storage pairing.
 	-->
 	<key>NSMicrophoneUsageDescription</key>
 	<string>Taomni 需要使用麦克风以进行本地语音输入。</string>
 	<key>NSCameraUsageDescription</key>
-	<string>Taomni 需要使用摄像头以扫描 MFA 二维码。</string>
+	<string>Taomni 需要使用摄像头扫描 MFA 或飞书共享存储的设备配对二维码。</string>
 	<!-- Use the extension list for types without a standard UTI as well. -->
 	<key>CFBundleDocumentTypes</key>
 	<array>

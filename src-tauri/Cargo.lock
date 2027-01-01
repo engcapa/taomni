@@ -10528,6 +10528,20 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "ba467056f1b547ed52077911161fc86985becbc60e8e1857c8a144dab0def891"
 
 [[package]]
+name = "snow"
+version = "0.10.3"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "9cdc2f454d9ede9afabf52b058a4b871c856df58efb1ffa8ea1e67e32c40c42f"
+dependencies = [
+ "aes-gcm 0.11.1",
+ "curve25519-dalek 5.1.0",
+ "getrandom 0.4.3",
+ "rustc_version",
+ "sha2 0.11.0",
+ "subtle",
+]
+
+[[package]]
 name = "socket-pktinfo"
 version = "0.4.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -11315,6 +11329,7 @@ dependencies = [
  "schemars 1.2.2",
  "scopeguard",
  "security-framework 3.7.0",
+ "semver",
  "serde",
  "serde_json",
  "serde_yml",
@@ -11762,7 +11777,7 @@ dependencies = [
 
 [[package]]
 name = "taomni-plugin-mfa"
-version = "0.1.4"
+version = "0.1.6"
 dependencies = [
  "hex",
  "png 0.18.1",
@@ -12278,6 +12293,7 @@ dependencies = [
  "async-trait",
  "axum",
  "base64 0.22.1",
+ "ed25519-dalek 2.2.0",
  "futures-util",
  "hex",
  "hkdf",
@@ -12285,6 +12301,7 @@ dependencies = [
  "serde",
  "serde_json",
  "sha2 0.11.0",
+ "snow",
  "tempfile",
  "thiserror 2.0.23",
  "tokio",

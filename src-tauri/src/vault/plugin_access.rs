@@ -92,6 +92,7 @@ pub(super) fn verify_current_root(inner: &mut VaultInner) -> Result<(), PluginKe
     let meta = db::get_meta(&inner.conn).map_err(|_| PluginKeyError::Unavailable)?;
     let current = meta.is_some() && meta == inner.root_revision;
     if !current {
+        inner.storage_session = uuid::Uuid::new_v4();
         inner.root_key = None;
         inner.root_revision = None;
         return Err(PluginKeyError::VaultLocked);

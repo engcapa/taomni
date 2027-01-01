@@ -10,9 +10,9 @@ use std::{
     },
     time::Duration,
 };
-use taomni_storage::{Context, Error, VersionedStore};
 use tauri::{AppHandle, Emitter, Manager};
 use tokio::sync::{Notify, RwLock, RwLockReadGuard};
+use tokio::time::Instant;
 use uuid::Uuid;
 
 #[derive(Default, Clone, Serialize, PartialEq)]
@@ -23,6 +23,8 @@ pub(super) struct Health {
     pub error: Option<String>,
     // Only version IDs, never names or contents, cross the status boundary.
     pub heads: Vec<Uuid>,
+    pub checked_at: u64,
+    pub link_errors: BTreeMap<Uuid, String>,
 }
 
 // Associate each save with the dataset that owns it. Only a successful pass
@@ -69,8 +71,37 @@ pub(super) struct Worker {
 }
 
 impl Worker {
+    pub(super) async fn sync_now(&self, app: &AppHandle, id: Uuid) -> Result<(), String> {
+        let observed = self
+            .reports
+            .lock()
+            .map_err(|_| "LOCAL_IO")?
+            .dirty
+            .get(&id)
+            .copied();
+        let mut health = Health::default();
+        let result = process(app, id, &mut health, true).await;
+        if result.as_ref().err().map(String::as_str) == Some("STORAGE_BUSY") {
+            return result;
+        }
+        health.error = result.as_ref().err().cloned();
+        self.record(app, id, observed, health);
+        result
+    }
+
+    fn record(&self, app: &AppHandle, id: Uuid, observed: Option<Uuid>, mut health: Health) {
+        health.checked_at = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap_or_default()
+            .as_millis() as u64;
+        if let Ok(mut reports) = self.reports.lock() {
+            reports.finish(id, observed, health);
+        }
+        signal(app);
+    }
+
     pub(super) async fn foreground(&self) -> Result<RwLockReadGuard<'_, ()>, String> {
-        tokio::time::timeout(Duration::from_secs(3), self.admission.read())
+        tokio::time::timeout(Duration::from_secs(30), self.admission.read())
             .await
             .map_err(|_| "STORAGE_BUSY".into())
     }
@@ -112,16 +143,17 @@ impl Worker {
     }
 
     async fn run(&self, app: AppHandle) {
-        let mut delay = 90;
+        let mut delay = Duration::from_secs(IDLE);
+        let mut schedule = BTreeMap::<Uuid, (Instant, u64)>::new();
         loop {
-            tokio::select! {
+            let early = tokio::select! {
                 _ = self.wake.notified()=> {
                     // Coalesce save bursts, but never postpone a sync forever.
-                    tokio::time::sleep(Duration::from_secs(3)).await;
-                    delay=5;
+                    tokio::time::sleep(Duration::from_millis(1200)).await;
+                    true
                 },
-                _ = tokio::time::sleep(Duration::from_secs(delay))=>{}
-            }
+                _ = tokio::time::sleep(delay) => false
+            };
             if app.webview_windows().is_empty() {
                 self.started.store(false, Ordering::Release);
                 break;
@@ -129,11 +161,11 @@ impl Worker {
             let settings = match Settings::load(&app) {
                 Ok(s) => s,
                 Err(_) => {
-                    delay = 30;
+                    delay = Duration::from_secs(30);
                     continue;
                 }
             };
-            let ids = settings
+            let mut ids = settings
                 .spaces
                 .iter()
                 .map(|s| s.id)
@@ -147,9 +179,24 @@ impl Worker {
                         .iter()
                         .any(|d| d.space.id == *id && d.automatic)
                 });
+                ids.sort_by_key(|id| !reports.dirty.contains_key(id));
             }
-            let mut retry = false;
+            // A throttled or offline space has its own retry clock. Do not
+            // slow a healthy peer or poll manual datasets at the editing rate.
+            schedule.retain(|id, _| ids.contains(id));
             for id in ids {
+                if !early
+                    && schedule
+                        .get(&id)
+                        .is_some_and(|(at, _)| *at > Instant::now())
+                {
+                    continue;
+                }
+                let automatic = settings.automatic_files.contains(&id)
+                    || settings
+                        .datasets
+                        .iter()
+                        .any(|d| d.space.id == id && d.automatic);
                 let observed = self
                     .reports
                     .lock()
@@ -158,43 +205,54 @@ impl Worker {
                 let mut health = Health::default();
                 let result = {
                     let Ok(_pass) = self.admission.try_write() else {
-                        retry = true;
+                        schedule.insert(id, (Instant::now() + Duration::from_secs(1), 1));
                         continue;
                     };
-                    process(&app, id, &mut health).await
+                    process(&app, id, &mut health, false).await
                 };
                 if let Err(code) = result {
                     if code == "STORAGE_BUSY" {
-                        retry = true;
+                        schedule.insert(id, (Instant::now() + Duration::from_secs(1), 1));
                         continue;
                     }
-                    retry |= matches!(
-                        code.as_str(),
-                        "NETWORK"
-                            | "TIMEOUT"
-                            | "SYNC_PENDING"
-                            | "SYNC_AGAIN"
-                            | "RESULT_UNKNOWN"
-                            | "STALE_REVIEW"
-                    );
                     health.error = Some(code);
                 }
-                if let Ok(mut reports) = self.reports.lock() {
-                    reports.finish(id, observed, health);
-                }
-                signal(&app);
+                let last = schedule.get(&id).map_or(IDLE, |(_, delay)| *delay);
+                let interval = next_interval(automatic, last, health.error.as_deref());
+                schedule.insert(
+                    id,
+                    (Instant::now() + Duration::from_secs(interval), interval),
+                );
+                self.record(&app, id, observed, health);
                 // Give foreground work a turn between spaces.
                 tokio::time::sleep(Duration::from_millis(250)).await;
             }
-            delay = backoff(delay, retry);
+            delay = schedule
+                .values()
+                .map(|(at, _)| at.saturating_duration_since(Instant::now()))
+                .min()
+                .unwrap_or(Duration::from_secs(IDLE));
         }
+    }
+}
+
+const IDLE: u64 = 90;
+const EDITING: u64 = 5;
+
+fn next_interval(automatic: bool, previous: u64, error: Option<&str>) -> u64 {
+    match error {
+        Some("NETWORK" | "TIMEOUT" | "SYNC_PENDING" | "RESULT_UNKNOWN") => backoff(previous, true),
+        Some("SYNC_AGAIN" | "STALE_REVIEW") => 2,
+        Some("AUTH_REQUIRED" | "KEY_REQUIRED" | "VAULT_LOCKED" | "IDENTITY_CHANGED") => IDLE,
+        _ if automatic => EDITING,
+        _ => backoff(previous, false),
     }
 }
 
 fn backoff(delay: u64, retry: bool) -> u64 {
     if !retry {
-        90
-    } else if delay >= 90 {
+        IDLE
+    } else if delay <= EDITING || delay >= IDLE {
         10
     } else {
         (delay * 2).min(60)
@@ -205,8 +263,8 @@ pub(super) fn signal(app: &AppHandle) {
     let _ = app.emit("taomni://storage-status", ());
 }
 
-async fn process(app: &AppHandle, id: Uuid, health: &mut Health) -> Result<(), String> {
-    let lease = StorageJobs::acquire(app)?;
+async fn process(app: &AppHandle, id: Uuid, health: &mut Health, once: bool) -> Result<(), String> {
+    let lease = StorageJobs::acquire_for(app, None, !once)?;
     signal(app);
     let ctx = &lease.ctx;
     let mut settings = Settings::load(app)?;
@@ -220,7 +278,7 @@ async fn process(app: &AppHandle, id: Uuid, health: &mut Health) -> Result<(), S
             profile,
             id,
             ctx,
-            &mut health.pending,
+            (&mut health.pending, once),
         )
         .await;
         if ctx.cancel.is_cancelled() {
@@ -244,49 +302,15 @@ async fn process(app: &AppHandle, id: Uuid, health: &mut Health) -> Result<(), S
     binding.check(conn)?;
     let drive = connection::drive(app, &settings.proxy, conn, &binding.folder).await?;
     let store = connection::open(app, Some(drive), binding, profile).await?;
-    recover_files(app, &store, ctx, health)
-        .await
-        .map_err(|e| e.to_string())
-}
-
-async fn recover_files(
-    app: &AppHandle,
-    store: &VersionedStore,
-    ctx: &Context,
-    health: &mut Health,
-) -> taomni_storage::Result<()> {
-    let pending = store.pending()?;
-    let downloads = store.downloads()?;
-    health.pending = pending.len() + downloads.len();
-    let mut problem = None;
-    for v in pending {
-        if !store.retry_permitted(v.id)? {
-            continue;
+    let automatic = settings.automatic_files.contains(&id);
+    let result = files::recover_files(app, &store, ctx, health, automatic || once).await;
+    if ctx.cancel.is_cancelled() {
+        if settings.automatic_files.remove(&id) {
+            settings.save(app)?;
         }
-        match files::publish(store, v.id, ctx).await {
-            Ok(_) => health.pending -= 1,
-            Err(e @ (Error::Stale | Error::Conflict | Error::NameConflict)) => problem = Some(e),
-            Err(e) => return Err(e),
-        }
+        return Err("CANCELLED".into());
     }
-    let catalog = store.catalog(ctx).await?;
-    for object in catalog.objects() {
-        let heads = catalog.heads(object);
-        if heads.len() > 1 {
-            health.conflicts += 1
-        }
-        health.heads.extend(heads);
-    }
-    health.heads.sort();
-    for (op, job) in downloads {
-        let record = catalog.get(job.object, job.version)?;
-        files::download(app, store, op, record, &job.destination, ctx).await?;
-        health.pending -= 1;
-    }
-    if let Some(e) = problem {
-        return Err(e);
-    }
-    Ok(())
+    result.map_err(|e| e.to_string())
 }
 
 #[test]
@@ -294,7 +318,19 @@ fn transient_delay_is_bounded_and_clears_after_success() {
     assert_eq!(backoff(90, true), 10);
     assert_eq!(backoff(10, true), 20);
     assert_eq!(backoff(60, true), 60);
-    assert_eq!(backoff(20, false), 90);
+    assert_eq!(backoff(20, false), IDLE);
+    assert_eq!(backoff(IDLE, true), 10);
+}
+
+#[test]
+fn automatic_and_manual_schedules_recover_independently() {
+    assert_eq!(next_interval(true, IDLE, None), EDITING);
+    assert_eq!(next_interval(false, EDITING, None), IDLE);
+    assert_eq!(next_interval(true, EDITING, Some("NETWORK")), 10);
+    assert_eq!(next_interval(true, 10, Some("TIMEOUT")), 20);
+    assert_eq!(next_interval(true, 20, Some("CONFLICT")), EDITING);
+    assert_eq!(next_interval(true, 60, Some("SYNC_AGAIN")), 2);
+    assert_eq!(next_interval(true, EDITING, Some("VAULT_LOCKED")), IDLE);
 }
 
 #[test]

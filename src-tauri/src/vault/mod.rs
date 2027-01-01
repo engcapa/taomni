@@ -9,6 +9,7 @@ pub(crate) mod migration_check;
 mod password_key;
 mod passwords;
 pub mod plugin_access;
+mod storage_access;
 pub use commands::*;
 pub(crate) use core_access::MfaKeyAction;
 pub(crate) use data_access::VaultDataAccess;
@@ -44,7 +45,7 @@ pub const MFA_DATA_KEY_ENTRY_ID: &str = "mfa.data-key-v1";
 pub fn is_protected_entry(id: &str) -> bool {
     matches!(
         id,
-        MFA_DATA_KEY_ENTRY_ID | document_drafts::PDF_DRAFT_KEY_ID
+        MFA_DATA_KEY_ENTRY_ID | document_drafts::PDF_DRAFT_KEY_ID | storage_access::KEY_ID
     )
 }
 
@@ -83,6 +84,7 @@ struct VaultInner {
     /// Nonsecret crypto metadata at the successful unlock, excluding mutable
     /// timestamps. Compared under this mutex and an outer operation lease.
     root_revision: Option<db::MetaRow>,
+    storage_session: Uuid,
 }
 
 impl Vault {
@@ -94,6 +96,7 @@ impl Vault {
                 conn,
                 root_key: None,
                 root_revision: None,
+                storage_session: Uuid::new_v4(),
             }),
         })
     }
@@ -221,6 +224,9 @@ impl Vault {
         label: &str,
         plaintext: &str,
     ) -> Result<(), String> {
+        if id == storage_access::KEY_ID {
+            return Err(ERR_VAULT_ENTRY_PROTECTED.into());
+        }
         self.with_sensitive_data(OperationKind::WriteData, |inner| {
             let key = inner
                 .root_key
@@ -244,6 +250,9 @@ impl Vault {
     }
 
     pub fn get_fixed(&self, id: &str) -> Result<Option<Zeroizing<String>>, String> {
+        if id == storage_access::KEY_ID {
+            return Err(ERR_VAULT_ENTRY_PROTECTED.into());
+        }
         self.with_sensitive_data(OperationKind::ReadData, |inner| {
             let key = inner
                 .root_key
@@ -321,7 +330,7 @@ impl Vault {
                 .ok_or_else(|| ERR_VAULT_LOCKED.to_string())?;
             let entry = db::get_entry(&inner.conn, id)
                 .map_err(|e| e.to_string())?
-                .filter(|_| id != document_drafts::PDF_DRAFT_KEY_ID)
+                .filter(|_| id != document_drafts::PDF_DRAFT_KEY_ID && id != storage_access::KEY_ID)
                 .filter(|entry| kind.is_none_or(|kind| entry.kind == kind))
                 .ok_or_else(|| ERR_VAULT_NOT_FOUND.to_string())?;
             let nonce: [u8; crypto::NONCE_LEN] = entry
