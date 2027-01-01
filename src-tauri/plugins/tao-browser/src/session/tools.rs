@@ -36,11 +36,33 @@ pub(super) enum Command {
     },
 }
 
+#[derive(Deserialize)]
+#[serde(tag = "action", rename_all = "camelCase", deny_unknown_fields)]
+pub(super) enum SourceControl {
+    Close { document: u32 },
+    Copy { document: u32 },
+    SelectAll { document: u32 },
+    Original(Style),
+    Snapshot(Style),
+    Wrap(Style),
+    Unwrap(Style),
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(super) struct Style {
+    request: u32,
+    document: u32,
+    #[serde(rename = "dark")]
+    _dark: bool,
+}
+
 #[derive(Default)]
 pub(super) struct Tools {
     flags: u32,
     document: u32,
     last: u32,
+    source: u32,
     pending: BTreeMap<u32, (u32, u32)>,
 }
 
@@ -79,7 +101,11 @@ impl Tools {
             | Command::CloseDevTools { request, document } => (request, document, DEVTOOLS),
             Command::ViewSource { request, document } => (request, document, SOURCE),
         };
-        self.register(request, document, capability)
+        self.register(request, document, capability)?;
+        if capability == SOURCE {
+            self.source = document;
+        }
+        Ok(())
     }
 
     pub fn register(&mut self, request: u32, document: u32, capability: u32) -> io::Result<()> {
@@ -95,6 +121,33 @@ impl Tools {
         self.last = request;
         self.pending.insert(request, (document, capability));
         Ok(())
+    }
+
+    pub fn source_view(&self, document: u32) -> bool {
+        document > 0 && document == self.source && self.flags & SOURCE != 0
+    }
+
+    pub fn source_command(&mut self, command: SourceControl, visible: u32) -> io::Result<()> {
+        match command {
+            SourceControl::Close { document } if self.source_view(document) => {
+                self.source = 0;
+                Ok(())
+            }
+            SourceControl::Copy { document } | SourceControl::SelectAll { document }
+                if self.source_view(document) && visible == document =>
+            {
+                Ok(())
+            }
+            SourceControl::Original(style)
+            | SourceControl::Snapshot(style)
+            | SourceControl::Wrap(style)
+            | SourceControl::Unwrap(style)
+                if self.source_view(style.document) && visible == style.document =>
+            {
+                self.register(style.request, style.document, SOURCE)
+            }
+            _ => Err(invalid()),
+        }
     }
 
     // The CEF UI thread checks the live viewport, document and last paint.
@@ -202,5 +255,45 @@ mod tests {
         let mut injected = packet(7, 4, 4, 2, 0);
         injected.push(0);
         assert!(packets.event(&injected).is_err());
+    }
+
+    #[test]
+    fn source_controls_require_an_existing_view_and_never_accept_content() {
+        let mut packets = visible();
+        packets.event(&packet(6, 1, SOURCE, 1, 1)).unwrap();
+        let view = |sequence| {
+            json!({"kind":"visibility","sequence":sequence,"viewport":2,
+            "source":1,"visible":true,"width":10,"height":5})
+            .to_string()
+        };
+        assert!(packets.command(view(2).as_bytes(), 0).is_err());
+        let open = json!({"kind":"pageTool","action":"viewSource","document":1,
+            "request":1,"sequence":2,"viewport":1});
+        packets.command(open.to_string().as_bytes(), 0).unwrap();
+        packets.event(&packet(7, 2, 9, 1, 1)).unwrap();
+        packets.event(&packet(7, 3, 12, 1, 1)).unwrap();
+        packets.command(view(3).as_bytes(), 0).unwrap();
+        let mut command = json!({"kind":"sourceControl","action":"snapshot",
+            "document":1,"request":2,"dark":true,"sequence":4,"viewport":2});
+        for key in [
+            "url", "text", "filename", "source", "script", "frame", "owner",
+        ] {
+            let mut bad = command.clone();
+            bad[key] = "injected".into();
+            assert!(packets.command(bad.to_string().as_bytes(), 0).is_err());
+        }
+        packets.command(command.to_string().as_bytes(), 0).unwrap();
+        packets.event(&packet(7, 4, 11, 1, 2)).unwrap();
+        command =
+            json!({"kind":"sourceControl","action":"copy","sequence":5,"document":2,"viewport":2});
+        assert!(packets.command(command.to_string().as_bytes(), 0).is_err());
+        command["document"] = 1.into();
+        packets.command(command.to_string().as_bytes(), 0).unwrap();
+        command["sequence"] = 6.into();
+        command["action"] = "close".into();
+        packets.command(command.to_string().as_bytes(), 0).unwrap();
+        command["sequence"] = 7.into();
+        command["action"] = "copy".into();
+        assert!(packets.command(command.to_string().as_bytes(), 0).is_err());
     }
 }

@@ -11,6 +11,7 @@ pub(super) struct Packets {
     tools: super::tools::Tools,
     received: u32,
     viewport: u32,
+    source: u32,
     dimensions: Option<(u32, u32)>,
     last_frame: u32,
     pending: Option<u32>,
@@ -30,7 +31,10 @@ struct Command {
 #[serde(tag = "kind", rename_all = "camelCase", deny_unknown_fields)]
 enum Action {
     PageTool(super::tools::Command),
+    SourceControl(super::tools::SourceControl),
     Visibility {
+        #[serde(default)]
+        source: u32,
         visible: bool,
         width: u32,
         height: u32,
@@ -91,18 +95,21 @@ impl Packets {
         }
         match message.action {
             Action::Visibility {
+                source,
                 visible,
                 width,
                 height,
             } => {
-                if self.viewport >= LIMIT
+                if (source != 0 && (!visible || !self.tools.source_view(source)))
+                    || self.viewport >= LIMIT
                     || message.viewport != self.viewport + 1
                     || !(1..=4096).contains(&width)
                     || !(1..=4096).contains(&height)
                 {
                     return Err(invalid());
                 }
-                self.focused &= visible;
+                self.focused &= visible && source == self.source;
+                self.source = source;
                 self.dimensions = visible.then_some((width, height));
                 self.viewport = message.viewport;
             }
@@ -110,13 +117,14 @@ impl Packets {
                 self.tools.command(tool, self.last_frame)?;
             }
             _ if message.viewport != self.viewport => return Err(invalid()),
+            Action::SourceControl(command) => self.tools.source_command(command, self.source)?,
             Action::Ack { frame } if self.pending == Some(frame) => self.pending = None,
             Action::Close { .. } => {}
             _ if self.dimensions.is_none() => return Err(invalid()),
             Action::Navigate {
                 revision: current,
                 address,
-            } if revision <= u64::from(LIMIT) && current == revision => {
+            } if self.source == 0 && revision <= u64::from(LIMIT) && current == revision => {
                 web(&address).map_err(|_| invalid())?;
             }
             Action::Focus { focused } => self.focused = focused,
@@ -139,7 +147,8 @@ impl Packets {
                     && dx.unsigned_abs() <= 65536
                     && dy.unsigned_abs() <= 65536 => {}
             Action::Command { action, text } => match (action.as_str(), text) {
-                ("back" | "forward" | "reload" | "stop" | "endFind", None) => {}
+                ("back" | "forward" | "reload" | "stop", None) if self.source == 0 => {}
+                ("endFind", None) => {}
                 ("find" | "findPrevious", Some(query))
                     if !query.is_empty() && query.encode_utf16().count() <= 1024 => {}
                 _ => return Err(invalid()),

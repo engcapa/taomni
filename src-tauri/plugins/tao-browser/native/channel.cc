@@ -1,4 +1,5 @@
 #include "channel.h"
+#include "page_source.h"
 #include "include/cef_parser.h"
 #include "include/cef_task.h"
 #include <cstring>
@@ -159,6 +160,8 @@ bool Channel::Dispatch(Dict d) {
     if (static_cast<uint32_t>(view) != viewport_ + 1 || !Bool(d, "visible")) return false;
     ++viewport_;
     visible_ = d->GetBool("visible");
+    source_ = d->HasKey("source") ? Number(d, "source") : 0;
+    if (source_ < 0 || (source_ && (!visible_ || !(tool_flags_ & kSource)))) return false;
     if (!visible_) {
       focused_ = false;
       page_->Hide();
@@ -166,12 +169,13 @@ bool Channel::Dispatch(Dict d) {
     }
     width_ = Number(d, "width");
     height_ = Number(d, "height");
-    if (!page_->Show(width_, height_, focused_)) return false;
+    if (!page_->Show(width_, height_, focused_, source_)) return false;
     if (!initial_.empty()) return page_->Navigate(std::exchange(initial_, {}));
     return true;
   }
   if (kind == "pageTool") return DispatchTool(d, view);
   if (static_cast<uint32_t>(view) != viewport_) return false;
+  if (kind == "sourceControl") return DispatchSource(d);
   if (kind == "ack") {
     const int frame = Number(d, "frame");
     if (frame <= 0) return false;
@@ -203,7 +207,7 @@ bool Channel::Dispatch(Dict d) {
   }
   if (kind == "focus" && Bool(d, "focused")) {
     focused_ = d->GetBool("focused");
-    return page_->Show(width_, height_, focused_);
+    return page_->Show(width_, height_, focused_, source_);
   }
   if (kind == "ime" && focused_ && Bool(d, "commit") && d->GetType("text") == VTYPE_STRING) {
     auto text = d->GetString("text");
@@ -239,6 +243,31 @@ bool Channel::Dispatch(Dict d) {
     return false;
   page_->Pointer(mouse, button == 0 ? MBT_LEFT : button == 1 ? MBT_MIDDLE : MBT_RIGHT,
                  action == "up", action == "move" ? 0 : 1);
+  return true;
+}
+
+bool Channel::DispatchSource(Dict d) {
+  auto action = d->GetString("action").ToString();
+  int document = Number(d, "document");
+  if (!(tool_flags_ & kSource) || document <= 0) return false;
+  SourceCommand command{SourceAction::Close, document};
+  if (action == "close" || action == "copy" || action == "selectAll") {
+    if (d->GetSize() != 5) return false;
+    if (action == "copy") command.action = SourceAction::Copy;
+    if (action == "selectAll") command.action = SourceAction::SelectAll;
+  } else {
+    command.request = Number(d, "request");
+    if (d->GetSize() != 7 || !Bool(d, "dark") || last_request_ == INT_MAX ||
+        command.request != last_request_ + 1) return false;
+    last_request_ = command.request;
+    command.dark = d->GetBool("dark");
+    if (action == "original") command.action = SourceAction::Original;
+    else if (action == "snapshot") command.action = SourceAction::Snapshot;
+    else if (action == "wrap") command.action = SourceAction::Wrap;
+    else if (action == "unwrap") command.action = SourceAction::Unwrap;
+    else return false;
+  }
+  page_->SourceControl(command);
   return true;
 }
 

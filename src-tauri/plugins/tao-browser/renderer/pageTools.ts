@@ -2,12 +2,15 @@ import type { ModuleMenuItem } from "../../../crates/taomni-plugin-api/frontend/
 import type { Translate } from "./control";
 
 export type ToolAction = "showDevTools" | "toggleDevTools" | "closeDevTools" | "inspectElement" | "viewSource";
+export type SourceAction = "original" | "snapshot" | "wrap" | "unwrap" | "copy" | "selectAll" | "close";
+export type SourceReceipt = { document: number; code: number };
 export type Hit = { viewport: number; x: number; y: number; frame: number };
 export type ToolStatus = {
   document: number;
   devTools: boolean;
   source: boolean;
   devices: boolean;
+  reader?: SourceReceipt;
   open: boolean;
   pending?: ToolAction;
   error?: number;
@@ -46,9 +49,20 @@ export class PageTools {
     }
     const target = { request: ++this.request, document: doc, action };
     this.pending = target;
-    this.update({ pending: action, error: undefined });
+    this.update({ pending: action, error: undefined,
+      ...(action === "viewSource" && { reader: { document: doc, code: 9 } }) });
     return { kind: "pageTool", ...target, ...(action === "inspectElement" && hit &&
       { x: hit.x, y: hit.y, frame: hit.frame }) };
+  }
+
+  source(action: SourceAction, doc: number, dark = false) {
+    if (!this.status.source || doc < 1 || doc > this.lastDocument) return;
+    const command = { kind: "sourceControl", action, document: doc };
+    if (action === "close" || action === "selectAll" || action === "copy") return command;
+    if (this.pending || doc !== this.status.document || this.request >= 0x7fffffff) return;
+    this.pending = { request: ++this.request, document: doc, action: "viewSource" };
+    this.update({ pending: "viewSource", reader: { document: doc, code: 9 } });
+    return { ...command, request: this.request, dark };
   }
 
   receipt(code: number, doc: number, id: number) {
@@ -56,7 +70,10 @@ export class PageTools {
     const p = this.pending;
     if (!id) {
       if (code === 4 && this.status.devTools) return this.update({ open: false });
-      if (code === 19 && this.status.source) return;
+      if (code === 19 && this.status.source) {
+        if (!p && this.status.reader?.document === doc) this.update({ reader: { document: doc, code } });
+        return;
+      }
       throw Error("unsolicited");
     }
     if (!p || p.request !== id || p.document !== doc) throw Error("tool-owner");
@@ -64,6 +81,7 @@ export class PageTools {
     if (source ? (code < 5 || code === 8) : code > 8) throw Error("tool-capability");
     if (code === 1 || code === 3 || code === 9) return;
     this.pending = undefined;
+    if (source) return this.update({ pending: undefined, reader: { document: doc, code } });
     this.update({
       pending: undefined,
       error: doc === this.status.document && code >= 5 && code <= 8 ? code : undefined,

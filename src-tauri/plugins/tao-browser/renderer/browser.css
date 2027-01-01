@@ -127,3 +127,27 @@
 .tb-control .tb-frame:focus-within {
   outline: 2px solid var(--taomni-focus-ring);
 }
+.tb-reader {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  padding: 6px 10px;
+  gap: 6px;
+  background: var(--taomni-bg);
+  border-bottom: 1px solid var(--taomni-tab-border);
+  font-size: var(--taomni-fs-small);
+}
+.tb-reader bdi {
+  flex: 1 1 10em;
+  min-width: 3em;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  user-select: text;
+}
+.tb-reader button[aria-pressed="true"] {
+  color: var(--taomni-accent);
+  background: var(--taomni-control-hover);
+}
+.tb-control .tb-frame textarea[readonly] { cursor: text; }
+.tb-frame[data-source-hidden="true"] { visibility: hidden; }

@@ -30,6 +30,7 @@ export function pagePort(stream: PageStream): PagePort {
   let height = 0;
   let pending = 0;
   let visible = false;
+  let source = 0;
   let lastPaint = 0;
   const tools = new PageTools((status) => emit({ kind: "tools", tools: status } as Body));
 
@@ -134,14 +135,15 @@ export function pagePort(stream: PageStream): PagePort {
       }
       return () => { if (listener === callback) listener = undefined; };
     },
-    visible(show, w, h) {
+    visible(show, w, h, doc = 0) {
       if (ended) return;
       if (!show || !visible || w !== width || h !== height) lastPaint = 0;
       visible = show;
+      source = show ? doc : 0;
       width = w;
       height = h;
       viewport++;
-      write({ kind: "visibility", visible: show, width, height });
+      write({ kind: "visibility", visible: show, width, height, ...(source > 0 && { source }) });
     },
     hit(x, y, frame) {
       if (visible && lastPaint && lastPaint === frame && !pending && (x || y) &&
@@ -150,9 +152,16 @@ export function pagePort(stream: PageStream): PagePort {
       }
     },
     tool(action, doc, hit) {
-      if (!visible || stopping || ended) return false;
+      if (source || !visible || stopping || ended) return false;
       const valid = hit && hit.viewport === viewport && hit.frame === lastPaint && !pending;
       const message = tools.command(action, doc, valid ? hit : undefined);
+      if (!message) return false;
+      write(message);
+      return !ended;
+    },
+    source(action, doc, dark) {
+      if (ended || stopping || (action !== "close" && (!visible || source !== doc))) return false;
+      const message = tools.source(action, doc, dark);
       if (!message) return false;
       write(message);
       return !ended;
@@ -161,7 +170,7 @@ export function pagePort(stream: PageStream): PagePort {
     acknowledge,
     command(action, text) { if (visible) write({ kind: "command", action, text }); },
     async navigate(address, revision, signal) {
-      if (ended || signal.aborted || !visible || stopping) throw Error("inactive");
+      if (source || ended || signal.aborted || !visible || stopping) throw Error("inactive");
       write({ kind: "navigate", address, revision });
       if (ended) throw Error("disconnected");
     },

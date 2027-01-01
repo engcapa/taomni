@@ -248,7 +248,7 @@ class Engine final : public CefApp, public CefBrowserProcessHandler, public CefT
           !page.services.current) return false;
       page.context = context_;
       if (lease_.tools) {
-        page.services.tool_flags = kDevTools | (lease_.route.ephemeral ? kPrivate : 0);
+        page.services.tool_flags = kDevTools | kSource | (lease_.route.ephemeral ? kPrivate : 0);
       }
       page.services.current = [active = std::move(page.services.current),
                                route = lease_.route.current, qualified = lease_.qualified] {

@@ -6,7 +6,8 @@ import { TabStrip, reorder, togglePin, type Tab } from "./TabStrip";
 import type { Api, Panel, Preview, Destination } from "./control";
 import { RouteDialog, useReview } from "./Policy";
 import { pagePort } from "./channel";
-import { toolError, toolFocus, toolShortcut, type ToolDispatch } from "./pageTools";
+import { readerStatus, sourceReady, SourceTab } from "./SourceTab";
+import { isMac, toolError, toolFocus, toolShortcut, type SourceAction, type ToolDispatch } from "./pageTools";
 import { PageSurface, type PagePort, type Status } from "./PageSurface";
 
 function failureStage(error: unknown): Tab["error"] {
@@ -25,6 +26,7 @@ export function Workbench({ api, active, t, identity, state, save, choose, busy,
 }) {
   const [tabs, setTabs] = useState<Tab[]>([{ id: 0, draft: "" }]);
   const [selected, select] = useState(0);
+  const [copyRequest, setCopyRequest] = useState<Tab["source"]>();
   const [privateRevision, setPrivateRevision] = useState<number>();
   const root = useRef<HTMLElement>(null);
   const [bookmarks, setBookmarks] = useState<HTMLElement | null>(null);
@@ -58,6 +60,10 @@ export function Workbench({ api, active, t, identity, state, save, choose, busy,
   const latest = useRef({ tabs, selected, active });
   latest.current = { tabs, selected, active };
   const current = tabs.find((tab) => tab.id === selected)!;
+  const source = current.source;
+  const parent = source && tabs.find((tab) => tab.id === source.parent && tab.port?.owner === source.owner);
+  const code = readerStatus(current, parent);
+  useEffect(() => { setCopyRequest(undefined); }, [active, selected, source, code]);
   const preview = current.preview;
   const policy = state.networkStatus;
   const review = useReview(JSON.stringify([active, selected, identity.id, state.hostInstance, state.revision,
@@ -103,7 +109,13 @@ export function Workbench({ api, active, t, identity, state, save, choose, busy,
   async function close(target = selected) {
     if (closing.current.has(target)) return;
     if (target === selected) cancel();
-    const port = tabs.find((tab) => tab.id === target)?.port;
+    const closingTab = tabs.find((tab) => tab.id === target);
+    const port = closingTab?.port;
+    const reader = closingTab?.source;
+    if (reader) {
+      const owner = pages.current.get(reader.parent);
+      if (owner?.owner === reader.owner) owner.source?.("close", reader.document);
+    }
     if (port) {
       closing.current.add(target);
       try {
@@ -119,9 +131,10 @@ export function Workbench({ api, active, t, identity, state, save, choose, busy,
     const snapshot = latest.current;
     const index = snapshot.tabs.findIndex((tab) => tab.id === target);
     if (index < 0) return;
-    const rest = snapshot.tabs.filter((tab) => tab.id !== target);
+    const rest = snapshot.tabs.filter((tab) => tab.id !== target && tab.source?.parent !== target);
     const next = rest.length ? rest : [{ id: ++sequence.current, draft: "" }];
-    const id = snapshot.selected === target ? next[Math.min(index, next.length - 1)].id : snapshot.selected;
+    const id = next.some((item) => item.id === snapshot.selected) ? snapshot.selected
+      : next.find((tab) => tab.id === reader?.parent)?.id ?? next[Math.min(index, next.length - 1)].id;
     latest.current = { ...snapshot, tabs: next, selected: id };
     setTabs(next);
     select(id);
@@ -132,8 +145,39 @@ export function Workbench({ api, active, t, identity, state, save, choose, busy,
       const snapshot = latest.current;
       if (!snapshot.active || snapshot.selected !== tab.id || !tab.port ||
           pages.current.get(tab.id) !== tab.port || closing.current.has(tab.id)) return false;
-      return tab.port.tool?.(action, doc, hit) ?? false;
+      if (action !== "viewSource") return tab.port.tool?.(action, doc, hit) ?? false;
+      const existing = snapshot.tabs.find((entry) => entry.source?.parent === tab.id);
+      if (existing?.source?.owner === tab.port.owner && existing.source.document === doc) {
+        switchTab(existing.id);
+        return true;
+      }
+      if (!existing && snapshot.tabs.length >= 32) return false;
+      if (!tab.port.tool?.(action, doc)) return false;
+      const reader: Tab = { id: ++sequence.current, draft: "", ephemeral: tab.ephemeral, pinned: tab.pinned,
+        source: { owner: tab.port.owner, parent: tab.id, document: doc, origin: tab.status?.origin ?? "",
+          snapshot: false, wrap: false } };
+      setTabs((all) => {
+        const next = all.filter((entry) => entry.id !== existing?.id);
+        next.splice(next.findIndex((entry) => entry.id === tab.id) + 1, 0, reader);
+        return next;
+      });
+      switchTab(reader.id);
+      return true;
     };
+  }
+  function sourceCommand(action: SourceAction) {
+    if (!source || !parent?.port || pages.current.get(source.parent) !== parent.port ||
+        !latest.current.active || latest.current.selected !== current.id || code === 19) return;
+    if (action === "copy") {
+      if (sourceReady(code)) setCopyRequest(source);
+      return;
+    }
+    const dark = document.documentElement.classList.contains("dark");
+    if (parent.port.source?.(action, source.document, dark) && action !== "selectAll") {
+      setFinding(undefined);
+      patch({ source: { ...source, snapshot: action === "snapshot" || (action !== "original" && source.snapshot),
+        wrap: action === "wrap" || (action !== "unwrap" && source.wrap) } });
+    }
   }
   const consumedKeys = useRef(new Set<string>());
   function pageKey(event: KeyboardEvent) {
@@ -147,6 +191,17 @@ export function Workbench({ api, active, t, identity, state, save, choose, busy,
       }
       if (event.type === "keyup") return;
     }
+    if (source && active && sourceReady(readerStatus(current, parent)) && !copyRequest &&
+        !event.nativeEvent.isComposing && event.keyCode !== 229 && !event.defaultPrevented &&
+        toolFocus(event.target, root.current) && !event.shiftKey && !event.altKey &&
+        (isMac() ? event.metaKey && !event.ctrlKey : event.ctrlKey && !event.metaKey) &&
+        ["a", "c"].includes(event.key.toLowerCase())) {
+      event.preventDefault();
+      event.stopPropagation();
+      consumedKeys.current.add(code);
+      if (!event.repeat) sourceCommand(event.key.toLowerCase() === "a" ? "selectAll" : "copy");
+      return;
+    }
     const action = toolShortcut(event.nativeEvent);
     const tools = current.tools;
     if (!action || !tools || !active || !ready || !current.port || bookmarks || review.data ||
@@ -159,7 +214,7 @@ export function Workbench({ api, active, t, identity, state, save, choose, busy,
   }
   function key(event: KeyboardEvent) {
     if (!active || event.defaultPrevented || event.nativeEvent.isComposing || event.keyCode === 229
-      || event.altKey || event.repeat || privateRevision !== undefined || bookmarks) return;
+      || event.altKey || event.repeat || copyRequest || privateRevision !== undefined || bookmarks) return;
     if (event.key === "Tab" && event.ctrlKey && !event.metaKey) {
       event.preventDefault();
       event.stopPropagation();
@@ -171,7 +226,7 @@ export function Workbench({ api, active, t, identity, state, save, choose, busy,
     const mac = /Mac/.test(navigator.platform);
     if (mac ? !event.metaKey || event.ctrlKey : !event.ctrlKey || event.metaKey) return;
     const action = event.key.toLowerCase();
-    if (!["l", "t", "w", "f"].includes(action) || (action === "f" && !current.port)) return;
+    if (!["l", "t", "w", "f"].includes(action) || (action === "f" && !current.port && !sourceReady(code))) return;
     event.preventDefault();
     event.stopPropagation();
     if (action === "l") { input.current?.focus(); input.current?.select(); }
@@ -242,7 +297,7 @@ export function Workbench({ api, active, t, identity, state, save, choose, busy,
     else setPrivateRevision(state.revision);
   }
   function showFind() {
-    if (!current.port) return;
+    if (!current.port && !sourceReady(code)) return;
     setFinding(selected);
     root.current?.querySelector<HTMLInputElement>(".tb-find input")?.select();
   }
@@ -272,6 +327,8 @@ export function Workbench({ api, active, t, identity, state, save, choose, busy,
       <TabStrip t={t} tabs={tabs} selected={selected} select={switchTab} close={close}
         add={() => add()} addPrivate={privateTab}
         move={(id, target, after) => setTabs((all) => reorder(all, id, target, after))} />
+      {source ? <SourceTab t={t} source={source} code={code} privateTab={!!current.ephemeral}
+        find={showFind} close={() => void close(selected)} command={sourceCommand} /> :
       <NavigationBar panel={panel} dispatch={target(current)} current={current} field={input} ready={ready} resolving={resolving}
         bookmarked={bookmarked} openSettings={openSettings} find={showFind}
         close={() => void close(selected)} pin={() => setTabs((all) => togglePin(all, selected))}
@@ -284,7 +341,18 @@ export function Workbench({ api, active, t, identity, state, save, choose, busy,
           if (!current.ephemeral && document.activeElement instanceof HTMLElement) setBookmarks(document.activeElement);
         }}
         edit={(draft) => { cancel(); patch({ draft, editing: true, preview: undefined, error: false }); }}
-        go={() => void resolve(current.draft)} cancel={cancel} />
+        go={() => void resolve(current.draft)} cancel={cancel} />}
+      {copyRequest && source === copyRequest && parent?.port && sourceReady(code) &&
+        <ConfirmDialog danger title={t("Copy selected source?", "复制所选源码？")}
+          message={t("The selection may contain private data. Copy it to the system clipboard this time?",
+            "所选内容可能包含隐私信息。本次是否允许复制到系统剪贴板？")}
+          confirmLabel={t("Copy once", "仅本次复制")} cancelLabel={t("Cancel", "取消")}
+          onCancel={() => setCopyRequest(undefined)} onConfirm={() => {
+            const live = pages.current.get(copyRequest.parent);
+            if (latest.current.active && latest.current.selected === current.id && live?.owner === copyRequest.owner)
+              live.source?.("copy", copyRequest.document);
+            setCopyRequest(undefined);
+          }} />}
       {tabs.length >= 32 && <div className="tb-notice" role="status">
         {t("32 tabs open. Close a tab to open another.", "已打开 32 个标签页，关闭一个后可再新建。")}
       </div>}
@@ -310,12 +378,14 @@ export function Workbench({ api, active, t, identity, state, save, choose, busy,
               ? t("The browser engine did not start. Close this tab and try again.", "浏览器引擎未能启动，请关闭标签页后重试。")
               : t("Check the address or reload your settings.", "请检查地址或重新读取设置。")}
       </p>}
-      {!current.port && <BrowserHome panel={panel} current={current} recent={recent} clear={() => setRecent([])}
+      {!current.port && !source && <BrowserHome panel={panel} current={current} recent={recent} clear={() => setRecent([])}
         focus={() => { input.current?.focus(); input.current?.select(); }} open={(url) => void resolve(url)} />}
     </>}
     {tabs.map((tab) => tab.port && <PageSurface key={tab.port.owner.surfaceId} port={tab.port}
-      active={active && tab.id === selected && ready} t={t} finding={finding === tab.id}
-      tools={tab.tools} dispatch={target(tab)} onTools={(tools) => {
+      active={active && (tab.id === selected || tab === parent) && ready} t={t}
+      source={tab === parent ? source?.document : undefined} sourceReady={sourceReady(code)}
+      finding={finding === (tab === parent ? selected : tab.id)}
+      tools={tab === parent ? undefined : tab.tools} dispatch={target(tab)} onTools={(tools) => {
         if (pages.current.get(tab.id) === tab.port) patch({ tools }, tab.id);
       }}
       endFind={() => setFinding(undefined)} onStatus={(status) => statusChanged(tab, status)}

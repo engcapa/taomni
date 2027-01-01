@@ -11,6 +11,8 @@
 
 namespace tao_browser {
 
+struct SourceCommand;
+
 // Native supervisor only. No callback is supplied by page JS, a URL or IPC
 // payload. Request and auth checks run on the IO thread and must not block.
 struct Services {
@@ -38,10 +40,11 @@ class Page : public CefClient {
   static CefRefPtr<Page> Open(std::shared_ptr<Context> context,
                               std::shared_ptr<const Services> services);
   virtual void PageTool(const ToolRequest& request) = 0;
+  virtual void SourceControl(const SourceCommand& command) = 0;
   virtual bool Navigate(const std::string& url) = 0;
   enum class Command { Back, Forward, Reload, Stop, FindNext, FindPrevious, EndFind };
   virtual bool Execute(Command command, const CefString& text = {}) = 0;
-  virtual bool Show(int width, int height, bool focused) = 0;
+  virtual bool Show(int width, int height, bool focused, int source = 0) = 0;
   virtual void Hide() = 0;
   virtual void Acknowledge(uint64_t frame) = 0;
   virtual void Key(const CefKeyEvent& event) = 0;

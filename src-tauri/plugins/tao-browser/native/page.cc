@@ -1,5 +1,6 @@
 #include "page.h"
 #include "devtools.h"
+#include "page_source.h"
 #include "include/cef_parser.h"
 #include "include/cef_task.h"
 
@@ -35,6 +36,10 @@ class Client final : public Page,
 #endif
     settings.javascript_access_clipboard = STATE_DISABLED;
     settings.javascript_dom_paste = STATE_DISABLED;
+    if (services_->tool_flags & kSource) {
+      source_ = std::make_shared<PageSource>(!(services_->tool_flags & kPrivate), services_->tool_reply,
+          [this](int w, int h, const void* pixels) { Deliver(w, h, pixels); });
+    }
     tools_ = std::make_shared<DevTools>(services_->tool_reply, services_->tool_flags & kPrivate);
 #ifdef TAO_VIEWS_DOCK_PROTOTYPE
     if (services_->tool_flags & kDevTools) {
@@ -70,29 +75,42 @@ class Client final : public Page,
     auto fail = [&](ToolState state) {
       services_->tool_reply(state, request.request, request.document);
     };
-    if (!Interactive() || !document_ || request.document != document_ || navigating_)
+    if (!Interactive() || displaying_ || !document_ || request.document != document_ || navigating_)
       return fail(ToolState::Stale);
     if (request.action == Tool::Inspect &&
         (request.point.IsEmpty() || request.point.x < 0 || request.point.y < 0 ||
          request.point.x >= width_ || request.point.y >= height_ ||
          static_cast<uint64_t>(request.frame) != frame_ || pending_ || dirty_))
       return fail(ToolState::InvalidPoint);
+    if (request.action == Tool::Source && source_) {
+      return source_->Run(browser_->GetMainFrame(),
+          {SourceAction::Original, document_, request.request});
+    }
     if (request.action == Tool::Source || !(services_->tool_flags & kDevTools))
       return fail(ToolState::Unavailable);
     tools_->Run(browser_, request, dock_);
+  }
+  void SourceControl(const SourceCommand& command) override {
+    if (source_ && command.action == SourceAction::Close) return source_->Run(nullptr, command);
+    if (source_ && Interactive() && !navigating_ && displaying_ == command.document &&
+        command.document == document_) return source_->Run(browser_->GetMainFrame(), command);
+    if (command.request) services_->tool_reply(ToolState::Stale, command.request, command.document);
   }
   void OnBeforeDevToolsPopup(CefRefPtr<CefBrowser>, CefWindowInfo&, CefRefPtr<CefClient>& client,
       CefBrowserSettings& settings, CefRefPtr<CefDictionaryValue>&, bool* use_default) override {
     tools_->Prepare(client, settings, use_default);
   }
   bool Navigate(const std::string& url) override {
-    if (!Interactive() || !Allowed(url, "GET", true, true)) return false;
+    if (!Interactive() || displaying_ || !Allowed(url, "GET", true, true)) return false;
     browser_->GetMainFrame()->LoadURL(url);
     return true;
   }
   bool Execute(Command command, const CefString& text) override {
     if (!Interactive()) return false;
-    auto host = browser_->GetHost();
+    if (displaying_ && command != Command::FindNext && command != Command::FindPrevious &&
+        command != Command::EndFind) return false;
+    auto host = Target();
+    if (!host) return displaying_ != 0;
     switch (command) {
       case Command::Back:
         if (!browser_->CanGoBack()) return false;
@@ -118,14 +136,25 @@ class Client final : public Page,
     }
     return true;
   }
-  bool Show(int width, int height, bool focused) override {
+  bool Show(int width, int height, bool focused, int source) override {
     if (!browser_ || !Current() || width < 1 || width > 4096 || height < 1 || height > 4096)
       return false;
     width_ = width;
     height_ = height;
     visible_ = true;
     focused_ = focused;
+    if (displaying_ != source) {
+      find_.clear();
+      dirty_ = false;
+    }
+    displaying_ = source;
     auto host = browser_->GetHost();
+    if (source_) source_->Viewport(source, width, height, focused);
+    if (displaying_) {
+      host->SetFocus(false);
+      if (!dock_) host->WasHidden(true);
+      return source_ != nullptr;
+    }
     if (dock_) {
       host->SetFocus(focused);
       return true;
@@ -139,6 +168,7 @@ class Client final : public Page,
   void Hide() override {
     visible_ = focused_ = false;
     tools_->Background();
+    if (source_) source_->Viewport(0, width_, height_, false);
     if (!browser_) return;
     auto host = browser_->GetHost();
     host->ImeCancelComposition();
@@ -146,12 +176,19 @@ class Client final : public Page,
     if (!dock_) host->WasHidden(true);
   }
   void Key(const CefKeyEvent& event) override {
-    if (Interactive() && focused_) browser_->GetHost()->SendKeyEvent(event);
+    if (!Interactive() || !focused_) return;
+    if (displaying_) {
+      // Only viewport navigation reaches the inert reader. Clipboard
+      // actions require explicit, separate workbench gestures.
+      if (event.modifiers || event.windows_key_code < 33 || event.windows_key_code > 40) return;
+    }
+    if (auto host = Target()) host->SendKeyEvent(event);
   }
   void Pointer(const CefMouseEvent& event, cef_mouse_button_type_t button,
                bool up, int clicks) override {
     if (!Interactive() || !Inside(event) || clicks < 0 || clicks > 3) return;
-    auto host = browser_->GetHost();
+    auto host = Target();
+    if (!host || (displaying_ && button != MBT_LEFT)) return;
     if (!clicks) {
       host->SendMouseMoveEvent(event, false);
     } else if (button == MBT_LEFT || button == MBT_MIDDLE || button == MBT_RIGHT) {
@@ -161,10 +198,12 @@ class Client final : public Page,
     }
   }
   void Wheel(const CefMouseEvent& event, int dx, int dy) override {
-    if (Interactive() && Inside(event)) browser_->GetHost()->SendMouseWheelEvent(event, dx, dy);
+    if (Interactive() && Inside(event)) {
+      if (auto host = Target()) host->SendMouseWheelEvent(event, dx, dy);
+    }
   }
   void Compose(const CefString& text, int from, int to, bool commit) override {
-    if (!Interactive() || !focused_ || text.size() > 8192 || from < 0 || to < from ||
+    if (displaying_ || !Interactive() || !focused_ || text.size() > 8192 || from < 0 || to < from ||
         static_cast<size_t>(to) > text.size()) return;
     auto host = browser_->GetHost();
     if (commit) host->ImeCommitText(text, CefRange::InvalidRange(), 0);
@@ -190,7 +229,10 @@ class Client final : public Page,
   }
   void OnPaint(CefRefPtr<CefBrowser>, PaintElementType type, const RectList&,
                const void* pixels, int width, int height) override {
-    if (!Interactive() || type != PET_VIEW || !pixels || width != width_ || height != height_) return;
+    if (!displaying_ && type == PET_VIEW) Deliver(width, height, pixels);
+  }
+  void Deliver(int width, int height, const void* pixels) {
+    if (!Interactive() || !pixels || width != width_ || height != height_) return;
     if (pending_) {
       dirty_ = true;
       return;
@@ -203,13 +245,16 @@ class Client final : public Page,
   void Acknowledge(uint64_t frame) override {
     if (!frame || frame != pending_) return;
     pending_ = 0;
-    if (dirty_ && Interactive()) browser_->GetHost()->Invalidate(PET_VIEW);
+    if (dirty_ && Interactive()) {
+      if (auto host = Target()) host->Invalidate(PET_VIEW);
+    }
   }
   bool OnBeforeBrowse(CefRefPtr<CefBrowser>, CefRefPtr<CefFrame> frame,
                       CefRefPtr<CefRequest> request, bool, bool) override {
     if (!frame || !request || !Allowed(request->GetURL(), request->GetMethod(), true, frame->IsMain()))
       return true;
     if (frame->IsMain()) {
+      if (source_) source_->Capture().Begin(request->GetURL());
       ++navigation_;
       navigating_ = true;
       if (services_->tool_flags) services_->tool_capabilities(services_->tool_flags, 0);
@@ -228,9 +273,25 @@ class Client final : public Page,
   }
   ReturnValue OnBeforeResourceLoad(CefRefPtr<CefBrowser>, CefRefPtr<CefFrame> frame,
       CefRefPtr<CefRequest> request, CefRefPtr<CefCallback>) override {
-    return frame && request && Allowed(request->GetURL(), request->GetMethod(),
+    if (!frame || !request || !Allowed(request->GetURL(), request->GetMethod(),
         request->GetResourceType() == RT_MAIN_FRAME || request->GetResourceType() == RT_SUB_FRAME,
-        frame->IsMain()) ? RV_CONTINUE : RV_CANCEL;
+        frame->IsMain())) return RV_CANCEL;
+    if (source_ && frame->IsMain() && request->GetResourceType() == RT_MAIN_FRAME)
+      source_->Capture().Bind(request);
+    return RV_CONTINUE;
+  }
+  bool OnResourceResponse(CefRefPtr<CefBrowser>, CefRefPtr<CefFrame>, CefRefPtr<CefRequest> request,
+                          CefRefPtr<CefResponse> response) override {
+    if (source_ && Current()) source_->Capture().Headers(request, response);
+    return false;
+  }
+  CefRefPtr<CefResponseFilter> GetResourceResponseFilter(CefRefPtr<CefBrowser>, CefRefPtr<CefFrame>,
+      CefRefPtr<CefRequest> request, CefRefPtr<CefResponse>) override {
+    return source_ && Current() ? source_->Capture().Filter(request) : nullptr;
+  }
+  void OnResourceLoadComplete(CefRefPtr<CefBrowser>, CefRefPtr<CefFrame>, CefRefPtr<CefRequest> request,
+      CefRefPtr<CefResponse>, URLRequestStatus status, int64_t length) override {
+    if (source_) source_->Capture().Complete(request, status == UR_SUCCESS, length);
   }
   void OnProtocolExecution(CefRefPtr<CefBrowser>, CefRefPtr<CefFrame>,
                            CefRefPtr<CefRequest>, bool& allow) override { allow = false; }
@@ -253,6 +314,7 @@ class Client final : public Page,
         if (document_ == INT_MAX) return Close(true);
         ++document_;
         navigating_ = false;
+        if (source_) source_->Committed(document_, url);
         tools_->Committed(document_, url);
         services_->tool_capabilities(services_->tool_flags, document_);
       }
@@ -266,9 +328,11 @@ class Client final : public Page,
                    const CefString&, const CefString&) override {
     if (frame->IsMain() && Current() && code == ERR_ABORTED && navigating_ && services_->tool_flags) {
       navigating_ = false;
+      if (source_) source_->Capture().Abort();
       services_->tool_capabilities(services_->tool_flags, document_);
     }
     if (frame->IsMain() && code != ERR_ABORTED && Current()) {
+      if (source_) source_->LoadFailed();
       if (services_->load_error) services_->load_error(static_cast<int>(code));
       services_->failure("navigation");
     }
@@ -336,13 +400,21 @@ class Client final : public Page,
     browser_ = nullptr;
     downloads_.Revoke();
     auto dock = std::move(dock_);
-    tools_->Retire([closed = services_->closed, dock] {
-      if (dock) dock->CloseWindow();
-      closed();
-    });
+    auto finish = [closed = services_->closed, dock, tools = tools_] {
+      tools->Retire([closed, dock] {
+        if (dock) dock->CloseWindow();
+        closed();
+      });
+    };
+    if (source_) source_->Retire(std::move(finish));
+    else finish();
   }
 
  private:
+  CefRefPtr<CefBrowserHost> Target() {
+    if (displaying_) return source_ ? source_->Host() : nullptr;
+    return browser_->GetHost();
+  }
   bool Inside(const CefMouseEvent& event) const {
     return event.x >= 0 && event.y >= 0 && event.x < width_ && event.y < height_;
   }
@@ -359,6 +431,8 @@ class Client final : public Page,
   const std::shared_ptr<const Services> services_;
   Downloads downloads_;
   std::shared_ptr<DevTools> tools_;
+  std::shared_ptr<PageSource> source_;
+  int displaying_ = 0;
   CefRefPtr<ViewsDock> dock_;
   int document_ = 0;
   bool navigating_ = false;

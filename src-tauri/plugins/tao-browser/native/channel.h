@@ -27,6 +27,7 @@ class Channel final : public std::enable_shared_from_this<Channel> {
  private:
   explicit Channel(Endpoint endpoint) : endpoint_(std::move(endpoint)) {}
   bool Dispatch(CefRefPtr<CefDictionaryValue> input);
+  bool DispatchSource(CefRefPtr<CefDictionaryValue> input);
   bool DispatchTool(CefRefPtr<CefDictionaryValue> input, int view);
   bool Emit(uint8_t kind, uint64_t frame, int width, int height,
             const void* data, size_t length);
@@ -36,6 +37,7 @@ class Channel final : public std::enable_shared_from_this<Channel> {
   std::string initial_;
   std::string origin_;
   uint32_t sent_ = 0, received_ = 0, viewport_ = 0;
+  int source_ = 0;
   int width_ = 0, height_ = 0, tool_flags_ = 0, last_request_ = 0;
   bool visible_ = false, focused_ = false, closed_ = false;
 };

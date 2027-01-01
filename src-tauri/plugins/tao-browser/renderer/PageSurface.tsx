@@ -1,8 +1,8 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Search, X } from "lucide-react";
 import { IconButton } from "../../../crates/taomni-plugin-api/frontend/ui/IconButton";
 import { PageContextMenu, type Location } from "./PageContextMenu";
-import { isMac, type Hit, type ToolDispatch, type ToolStatus } from "./pageTools";
+import { isMac, type Hit, type SourceAction, type ToolDispatch, type ToolStatus } from "./pageTools";
 import type { Translate } from "./control";
 
 // Only an authenticated native owner may supply a PagePort. The page receives
@@ -33,7 +33,8 @@ export type PagePort = {
   subscribe: (receive: (event: Event) => void) => () => void;
   send: (input: Input) => void;
   acknowledge: (frame: number) => void;
-  visible: (visible: boolean, width: number, height: number) => void;
+  visible: (visible: boolean, width: number, height: number, source?: number) => void;
+  source?: (action: SourceAction, doc: number, dark?: boolean) => boolean;
   tool?: ToolDispatch;
   hit?: (x: number, y: number, frame: number) => Hit | undefined;
   command: (action: "back" | "forward" | "stop" | "reload" | "find" | "findPrevious" | "endFind", text?: string) => void;
@@ -58,7 +59,9 @@ export function pixels(width: number, height: number, bytes: Uint8Array) {
 }
 
 export function PageSurface({ port, active, t, onRevoked, onStatus, onVisit, finding, endFind,
-  tools, onTools, dispatch }: {
+  tools, onTools, dispatch, source, sourceReady }: {
+  source?: number;
+  sourceReady?: boolean;
   port: PagePort;
   active: boolean;
   t: Translate;
@@ -79,7 +82,7 @@ export function PageSurface({ port, active, t, onRevoked, onStatus, onVisit, fin
   useEffect(() => {
     setContext(undefined);
     secondary.current = null;
-  }, [port, active, tools?.document, failed]);
+  }, [port, active, tools?.document, failed, source]);
   const [status, setStatus] = useState<Status>();
   const [documentSequence, setDocumentSequence] = useState(0);
   const [loadError, setLoadError] = useState<"certificate" | "proxy" | "network" | null>(null);
@@ -90,7 +93,7 @@ export function PageSurface({ port, active, t, onRevoked, onStatus, onVisit, fin
     search.current?.focus();
     search.current?.select();
     return () => port.command("endFind");
-  }, [port, active, finding]);
+  }, [port, active, finding, source]);
   function dismissFind() {
     setQuery("");
     endFind?.();
@@ -175,20 +178,29 @@ export function PageSurface({ port, active, t, onRevoked, onStatus, onVisit, fin
       ctx.clearRect(0, 0, node.width, node.height);
     };
   }, [port, failed]);
-  useEffect(() => {
+  useLayoutEffect(() => {
+    const node = canvas.current;
+    if (node) {
+      node.getContext("2d")?.clearRect(0, 0, node.width, node.height);
+      delete node.dataset.frame;
+    }
+    setQuery("");
+  }, [source, active]);
+  useLayoutEffect(() => {
     const node = canvas.current;
     if (!node || failed) return;
     const refresh = () => {
       const { width, height } = node.getBoundingClientRect();
       const scale = Math.min(window.devicePixelRatio || 1, 4096 / Math.max(width, height, 1));
       visible.current = active && !document.hidden && width >= 1 && height >= 1;
-      port.visible(visible.current, Math.max(1, Math.floor(width * scale)), Math.max(1, Math.floor(height * scale)));
+      port.visible(visible.current, Math.max(1, Math.floor(width * scale)), Math.max(1, Math.floor(height * scale)), source);
     };
     const resize = new ResizeObserver(refresh);
     resize.observe(node);
     window.addEventListener("resize", refresh);
     document.addEventListener("visibilitychange", refresh);
     refresh();
+    if (source && active) field.current?.focus();
     return () => {
       composing.current = false;
       visible.current = false;
@@ -197,7 +209,12 @@ export function PageSurface({ port, active, t, onRevoked, onStatus, onVisit, fin
       document.removeEventListener("visibilitychange", refresh);
       port.visible(false, 1, 1);
     };
-  }, [active, port, failed]);
+  }, [active, port, failed, source]);
+  useEffect(() => {
+    if (active && source && sourceReady && !finding && document.activeElement === document.body) {
+      field.current?.focus();
+    }
+  }, [active, source, sourceReady, finding]);
   function point(e: { clientX: number; clientY: number }) {
     const node = canvas.current;
     if (!node || !visible.current || !active || failed) return;
@@ -260,7 +277,7 @@ export function PageSurface({ port, active, t, onRevoked, onStatus, onVisit, fin
   if (failed) return <p hidden={!active} role="alert">{t("Page closed. Reopen it explicitly.", "页面已关闭，请手动重新打开。")}</p>;
   return <section hidden={!active} className="tb-surface" aria-busy={status?.loading}
     data-document-sequence={documentSequence} data-page-origin={status?.origin}>
-    {loadError && <p role="alert" data-navigation-error={loadError} style={{ userSelect: "text" }}>
+    {!source && loadError && <p role="alert" data-navigation-error={loadError} style={{ userSelect: "text" }}>
       {loadError === "certificate"
         ? t("The certificate could not be verified. Check the address.", "无法验证网站证书，请检查地址。")
         : loadError === "proxy"
@@ -283,9 +300,10 @@ export function PageSurface({ port, active, t, onRevoked, onStatus, onVisit, fin
         }} />
       <IconButton label={t("Close find", "关闭查找")} onClick={dismissFind}><X size={14} /></IconButton>
     </div>}
-    <div className="tb-frame">
+    <div className="tb-frame" data-source-hidden={!!source && !sourceReady}>
       <canvas ref={canvas} aria-hidden="true" />
-      <textarea ref={field} aria-label={t("Page input", "网页输入")} spellCheck={false} autoComplete="off"
+      <textarea ref={field} readOnly={!!source}
+        aria-label={source ? t("Read-only page source", "只读网页源代码") : t("Page input", "网页输入")} spellCheck={false} autoComplete="off"
         onDrop={(e) => e.preventDefault()} onPaste={(e) => e.preventDefault()} onContextMenu={(e) => {
           e.preventDefault();
           e.stopPropagation();

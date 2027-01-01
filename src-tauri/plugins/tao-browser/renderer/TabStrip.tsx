@@ -1,4 +1,4 @@
-import { ChevronDown, ChevronLeft, ChevronRight, Globe, Loader2, Pin, Plus, VenetianMask, X } from "lucide-react";
+import { CodeXml, ChevronDown, ChevronLeft, ChevronRight, Globe, Loader2, Pin, Plus, VenetianMask, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { Button } from "../../../crates/taomni-plugin-api/frontend/ui/Button";
 import { IconButton } from "../../../crates/taomni-plugin-api/frontend/ui/IconButton";
@@ -6,11 +6,12 @@ import { ModuleActionMenu } from "../../../crates/taomni-plugin-api/frontend/ui/
 import { SectionTabs, sectionTab } from "../../../crates/taomni-plugin-api/frontend/ui/SectionTabs";
 import type { Preview, Translate } from "./control";
 import type { ToolStatus } from "./pageTools";
-import type { PagePort, Status } from "./PageSurface";
+import type { Binding, PagePort, Status } from "./PageSurface";
 
 export type Tab = {
   port?: PagePort;
   tools?: ToolStatus;
+  source?: { owner: Binding; parent: number; document: number; origin: string; snapshot: boolean; wrap: boolean };
   id: number;
   draft: string;
   preview?: Preview;
@@ -22,9 +23,10 @@ export type Tab = {
 };
 
 export function tabName(tab: Tab, t: Translate) {
-  const origin = tab.status?.origin || tab.preview?.origin;
+  const origin = tab.source?.origin || tab.status?.origin || tab.preview?.origin;
   const title = origin ? origin.replace(/^https?:\/\//, "").replace(/\/$/, "") : t("New tab", "新标签页");
-  return tab.ephemeral ? t("Private · ", "无痕 · ") + title : title;
+  return (tab.ephemeral ? t("Private · ", "无痕 · ") : "") +
+    (tab.source ? t("Source · ", "源码 · ") : "") + title;
 }
 
 export function reorder(tabs: Tab[], id: number, target: number, after: boolean) {
@@ -91,7 +93,7 @@ export function TabStrip({ t, tabs, selected, select, close, add, addPrivate, mo
         {tabs.map((tab) => {
           const title = tabName(tab, t);
           const active = tab.id === selected;
-          const Glyph = tab.status?.loading ? Loader2 : tab.pinned ? Pin : tab.ephemeral ? VenetianMask : Globe;
+          const Glyph = tab.source ? CodeXml : tab.status?.loading ? Loader2 : tab.pinned ? Pin : tab.ephemeral ? VenetianMask : Globe;
           return <div key={tab.id} className="tb-tab" data-current={active} data-pinned={!!tab.pinned}
             data-drop-side={drop?.id === tab.id ? drop.after ? "after" : "before" : undefined}
             onDragOver={(event) => {
