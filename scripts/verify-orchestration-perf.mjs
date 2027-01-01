@@ -15,10 +15,68 @@ function exact(row, keys) {
   assert.deepEqual(Object.keys(row).sort(), [...keys].sort(), "measurement fields changed");
 }
 
-function one(lines, prefix) {
-  const values = lines.filter((line) => line.startsWith(prefix));
-  assert.equal(values.length, 1, `expected one ${prefix} line`);
-  return JSON.parse(values[0].slice(prefix.length));
+// This is a closed serde_json wire format. Neither its field names nor
+// any accepted value needs a JSON escape. Count members before parsing so
+// duplicate members cannot silently overwrite earlier failed observations.
+function payload(line, prefix) {
+  assert.ok(line?.startsWith(prefix), `missing ${prefix} in benchmark stdout`);
+  const text = line.slice(prefix.length);
+  assert.ok(!text.includes("\\"), "unexpected JSON escape");
+  let fields = 0;
+  const result = JSON.parse(text, function (key, value) {
+    if (key && !Array.isArray(this)) ++fields;
+    return value;
+  });
+  assert.equal(fields, (text.match(/"\s*:/g) ?? []).length, "ambiguous measurement fields");
+  return result;
+}
+
+const benchmark = "orchestration::orchestration_perf::orchestration_perf_benchmark_1_3_5_workers";
+const required = [
+  benchmark,
+  "orchestration::orchestration_windowless_end_to_end_p0_p1_p2_flows",
+  "orchestration::orchestration_production_entry_full_lifecycle_e2e",
+  "orchestration::orchestration_provider_guard::orchestration_provider_isolation_and_budget_recovery",
+  "orchestration::orchestration_fleet_entry::orchestration_fleet_product_entry_plan_approve_cancel_revision_race_and_restart",
+  "orchestration::orchestration_fleet_entry::orchestration_r4_long_objective_dag_artifacts_builtin_isolation_and_recovery",
+];
+
+function integrationOutput(lines) {
+  // Hosted Linux runs one serial libtest harness with --show-output.
+  // Count every result, including future integration tests selected by the filter.
+  const starts = lines.filter((line) => /^running \d+ tests?$/.test(line));
+  const results = lines.filter((line) => line.startsWith("test result:"));
+  assert.equal(starts.length, 1, "expected one integration run");
+  assert.equal(results.length, 1, "expected one integration summary");
+  const count = Number(starts[0].split(" ")[1]);
+  const summary = /^test result: ok\. (\d+) passed; 0 failed; 0 ignored; 0 measured; \d+ filtered out; finished in \d+(?:\.\d+)?s$/.exec(results[0]);
+  assert.equal(Number(summary?.[1]), count, "inconsistent integration summary");
+  const start = lines.indexOf(starts[0]);
+  const end = lines.indexOf(results[0]);
+  const stdout = "---- " + benchmark + " stdout ----";
+  assert.equal(lines.filter((line) => line === stdout).length, 1, "missing or duplicate benchmark stdout");
+  const header = lines.indexOf(stdout);
+  assert.ok(start < header && header + 2 < end, "misplaced benchmark output");
+  const passed = new Set();
+  const outputs = [];
+  for (const [i, line] of lines.entries()) {
+    if (/^\s*ORCH_PERF_/.test(line)) outputs.push(i);
+    if (!line.startsWith("test ") || line.startsWith("test result:")) continue;
+    const name = /^test ([\w:]+) \.\.\. ok$/.exec(line)?.[1];
+    assert.ok(name && start < i && i < header && !passed.has(name), "invalid or duplicate integration outcome");
+    passed.add(name);
+  }
+  assert.equal(passed.size, count, "missing integration outcomes");
+  for (const name of required) assert.ok(passed.has(name), "missing " + name);
+  assert.equal(outputs.length, 2, "ambiguous benchmark output");
+  const [identity, measurements] = outputs;
+  assert.ok(header < identity && measurements < end
+    && !lines.slice(header + 1, measurements).some((line) => /^(---- |successes:|failures:)/.test(line)),
+  "misplaced benchmark stdout");
+  return {
+    context: payload(lines[identity], "ORCH_PERF_CONTEXT="),
+    metrics: payload(lines[measurements], "ORCH_PERF_METRICS="),
+  };
 }
 
 function verifySamples(values, size, median, tail, name, rounding = 0) {
@@ -94,17 +152,8 @@ function verifyIdentity(context, source) {
 
 export function extractMeasurements(log, source) {
   const lines = log.split(/\r?\n/);
-  const test = "orchestration_perf_benchmark_1_3_5_workers";
-  const outcomes = lines.filter((line) => line.startsWith("test ") && line.includes(test + " ... "));
-  assert.equal(outcomes.length, 1, "expected exactly one supervisor benchmark result");
-  assert.match(outcomes[0], /^test (?:\w+::)*orchestration_perf_benchmark_1_3_5_workers \.\.\. ok$/);
-  const results = lines.filter((line) => line.startsWith("test result:"));
-  assert.equal(results.length, 1, "expected a single integration run");
-  assert.match(results[0], /^test result: ok\. [1-9]\d* passed; 0 failed; 0 ignored;/);
-
-  const context = one(lines, "ORCH_PERF_CONTEXT=");
+  const { context, metrics } = integrationOutput(lines);
   verifyIdentity(context, source);
-  const metrics = one(lines, "ORCH_PERF_METRICS=");
   assert.deepEqual(metrics.map((row) => row.workers), [1, 3, 5]);
   for (const row of metrics) {
     exact(row, [
@@ -127,6 +176,12 @@ export function extractMeasurements(log, source) {
       verifySamples(row[key + "Ms"], query ? row.snapshotSamples : row.workers,
         row[key + "P50Ms"], row[key + "P95Ms"], key, rounding);
     }
+    // These two probes run sequentially inside the measured loop. Worker
+    // lifetimes overlap, so only compare their individual maxima to the wall.
+    const serialMs = [...row.dbSlotQueryMs, ...row.snapshotMs].reduce((sum, ms) => sum + ms, 0);
+    assert.ok(serialMs <= row.totalWallMs, "probe time exceeds supervisor phase");
+    assert.ok(row.startupToApprovalMs.at(-1) <= row.totalWallMs
+      && row.approvalToSettleMs.at(-1) <= row.totalWallMs, "worker time exceeds supervisor phase");
     verifyQuestionCohort(row.questionCohort, row.workers);
   }
   return { source, context, metrics };

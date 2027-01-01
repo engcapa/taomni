@@ -100,6 +100,36 @@ class InventoryContract(unittest.TestCase):
     def test_repository_has_all_documented_sources(self):
         self.assertEqual(self.review(), (0, ''))
 
+    def test_plan_mapping_keeps_both_first_plan_conditions_and_exact_modes(self):
+        name = "acceptance-plan-map.md"
+        content = (HERE.parent / COVERAGE.DOC / name).read_text(encoding="utf-8")
+        delivery = (HERE.parent / COVERAGE.DOC / "delivery.md").read_text(encoding="utf-8")
+        ledger = (HERE.parent / COVERAGE.DOC / "runtime-evidence-audit.md").read_text(encoding="utf-8")
+        rows = COVERAGE.groups(ledger, r"^\| AC-\d")
+        cases = dict(COVERAGE.CASE.findall(ledger))
+
+        def reviewed(text, plan=delivery):
+            errors = []
+            mapped = COVERAGE.plan_crosswalk(text, plan, rows, cases, errors)
+            return mapped, errors
+
+        mapped, errors = reviewed(content)
+        self.assertFalse(errors)
+        self.assertEqual(len(mapped), 19)
+        self.assertEqual([line.split()[5] for line in mapped if line.startswith("| TC-ORCH-001 ")],
+                         ["AC-01", "AC-02"])
+        for before, after in [
+            (mapped[0], ""), (mapped[1], mapped[0]), (mapped[3], mapped[3] + "\n" + mapped[3]),
+            ("TC-ORCH-001 | V-02", "TC-ORCH-002 | V-02"),
+            ("AC-16 | U/N", "AC-16 | U/B/N"), ("TC-AGENT-006(B)", "TC-AGENT-006(N)"),
+            ("TC-AGENT-006(B)", "TC-AGENT-013(N)"), ("TC-AGENT-006(B)", "TC-AGENT-006"),
+            ("TC-AGENT-006(B)", "TC-AGENT-006(B)、TC-AGENT-006(B)"),
+            ("无显示启动、重启恢复", ""),
+        ]:
+            with self.subTest(before=before, after=after):
+                self.assertTrue(reviewed(content.replace(before, after, 1))[1])
+        self.assertTrue(reviewed(content, delivery.replace("V-02 U/N", "V-01 U/N"))[1])
+
     def test_review_preserves_queues_leaf_scope_and_distinct_evidence(self):
         audit = 'final-p0-p2-audit.md'
         review = 'review-1531-1575.md'

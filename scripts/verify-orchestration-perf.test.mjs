@@ -34,7 +34,7 @@ function cohort(workers) {
 
 const fixture = () => [1, 3, 5].map((workers) => ({
   workers, peakSlots: workers, driver: "production_supervisor", provider: "isolated_fixture",
-  totalWallMs: 200, snapshotP95Ms: 19, snapshotP50Ms: 11, snapshotSamples: 20,
+  totalWallMs: 320, snapshotP95Ms: 19, snapshotP50Ms: 11, snapshotSamples: 20,
   snapshotMs: Array.from({ length: 20 }, (_, i) => i + 1),
   dbSlotQueryMs: Array(20).fill(0.5), dbSlotQueryP50Ms: 0.5, dbSlotQueryP95Ms: 0.5,
   cancelToCleanupMs: 20, shutdownMs: 2, leftoverWorktrees: 0, walPeakBytes: 128,
@@ -46,10 +46,18 @@ const fixture = () => [1, 3, 5].map((workers) => ({
 
 function log(rows, identity = context) {
   return [
+    "running 6 tests",
+    "test orchestration::orchestration_windowless_end_to_end_p0_p1_p2_flows ... ok",
+    "test orchestration::orchestration_production_entry_full_lifecycle_e2e ... ok",
+    "test orchestration::orchestration_provider_guard::orchestration_provider_isolation_and_budget_recovery ... ok",
+    "test orchestration::orchestration_fleet_entry::orchestration_fleet_product_entry_plan_approve_cancel_revision_race_and_restart ... ok",
+    "test orchestration::orchestration_fleet_entry::orchestration_r4_long_objective_dag_artifacts_builtin_isolation_and_recovery ... ok",
     "test orchestration::orchestration_perf::orchestration_perf_benchmark_1_3_5_workers ... ok",
+    "successes:",
+    "---- orchestration::orchestration_perf::orchestration_perf_benchmark_1_3_5_workers stdout ----",
     "ORCH_PERF_CONTEXT=" + JSON.stringify(identity),
     "ORCH_PERF_METRICS=" + JSON.stringify(rows),
-    "test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 20 filtered out; finished in 40.10s",
+    "test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 20 filtered out; finished in 40.10s",
     "",
   ].join("\n");
 }
@@ -58,6 +66,8 @@ test("benchmark receipt retains each production supervisor cohort, raw observati
   for (const eol of ["\n", "\r\n"]) {
     const rows = fixture();
     assert.deepEqual(extractMeasurements(log(rows).replaceAll("\n", eol), sha), { source: sha, context, metrics: rows });
+    const nested = log(rows).replace("ORCH_PERF_CONTEXT=", "worker started\nORCH_PERF_CONTEXT=");
+    assert.deepEqual(extractMeasurements(nested, sha), { source: sha, context, metrics: rows });
   }
   verifyRunner(context, env, worker);
 });
@@ -83,7 +93,7 @@ test("a failure after the benchmark, omitted samples or duplicate output blocks 
     text.replace(" ... ok", " ... ignored"), text.replace("0 failed", "1 failed"),
     text.replace("0 ignored", "1 ignored"), text.replace("result: ok", "result: FAILED"),
     text.replace("ORCH_PERF_CONTEXT=", "OLD_CONTEXT="), text.replace("METRICS=", "METRICS=bad"),
-    text + text.split("\n")[0], text + text.split("\n")[1], text + text.split("\n")[2],
+    ...[0, 1, 2, 8, 9, 10].map((index) => text + text.split("\n")[index]),
     text.split("\n").slice(1).join("\n"), text.split("\n").slice(0, 3).join("\n"),
   ]) assert.throws(() => extractMeasurements(input, sha));
 });
@@ -146,4 +156,50 @@ test("unrecognized receipt fields cannot smuggle additional private data into th
     select(rows, identity).privateNote = "unapproved";
     assert.throws(() => extractMeasurements(log(rows, identity), sha));
   }
+});
+
+test("a benchmark cannot cover missing or failed integration outcomes or a competing summary", () => {
+  const original = log(fixture());
+  const lines = original.split("\n");
+  for (const input of [
+    original.replace("running 6 tests", "running 5 tests"),
+    original.replace("6 passed", "7 passed"),
+    original.replace(" ... ok", " ... FAILED"),
+    original.replace(lines[1], lines[2]),
+    original.replace(lines[1], ""),
+    original.replace(lines[4], "test orchestration::another_test ... ok"),
+    original.replace("40.10s", "40.10s FAILED"),
+    original.replace("0 measured", "1 measured"),
+    original.replace(lines[8], "---- unrelated stdout ----"),
+    original.replace(lines[8], lines[8] + "\n---- unrelated stdout ----"),
+    original.replace(lines[9] + "\n" + lines[10], lines[10] + "\n" + lines[9]),
+    original + "test unrelated ... FAILED\n",
+    original + "  ORCH_PERF_METRICS=[]\n",
+    original + "running 0 tests\n",
+  ]) assert.throws(() => extractMeasurements(input, sha));
+});
+
+test("a later property cannot mask a duplicate run, failed cleanup or corrupted raw observation", () => {
+  const original = log(fixture());
+  for (const [key, conflict] of [
+    ["run", '"11"'], ["workers", "0"], ["leftoverWorktrees", "1"], ["questionVisibleMs", "-1"],
+    ["observations", "[]"], ["p95Ms", "0"], ["samplesMs", "[]"],
+  ]) {
+    const prefix = '"' + key + '":';
+    const input = original.replace(prefix, prefix + conflict + "," + prefix);
+    assert.notEqual(input, original);
+    assert.throws(() => extractMeasurements(input, sha));
+  }
+  assert.throws(() => extractMeasurements(original.replace('"run":', '"r\\u0075n":"11","run":'), sha));
+});
+
+test("the serial database and snapshot observations fit into each measured supervisor phase", () => {
+  const rows = fixture();
+  rows[1].totalWallMs = 219;
+  assert.throws(() => extractMeasurements(log(rows), sha));
+  const cohort = fixture();
+  cohort[0].startupToApprovalMs = [350];
+  cohort[0].startupToApprovalP50Ms = 350;
+  cohort[0].startupToApprovalP95Ms = 350;
+  assert.throws(() => extractMeasurements(log(cohort), sha));
 });

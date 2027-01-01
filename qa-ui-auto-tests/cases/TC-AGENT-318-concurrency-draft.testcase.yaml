@@ -312,6 +312,12 @@ verification:
     reason: Inspect the conflict capture and repeat at both font endpoints and in both themes in the original window.
   native:
   - method: external
+    check: Reconcile the complete serial integration log with each 1, 3 and 5 Worker benchmark cohort.
+    reason: Keep the original run, source SHA, runner, attempt, suite and CLI identities and the separate baseline on
+      the same machine and repository. Retain failures and all worker observations, including startup, first status,
+      question delivery, approval to execution and reopen. Check CPU, RSS, disk, WAL, cancellation and cleanup.
+      Reject truncated, mixed or contradictory results. The isolated fixture cannot prove real provider latency.
+  - method: external
     check: Verify keyboard, Vault, scheduler and process restart separately.
     reason: Use TC-AGENT-019, TC-AGENT-013 and the hosted supervisor benchmark with an isolated profile. Verify OS Enter,
       Escape, Space and IME composition including AppKit menu conflict checks and no duplicate dispatch. Exercise another

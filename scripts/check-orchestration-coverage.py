@@ -181,7 +181,44 @@ def check_catalog(catalog, preset_rows, audit, reviewed, compare, errors):
                 errors.append(label + "预设终端标识不匹配 " + item.key)
 
 
-def check(root, document):
+def plan_crosswalk(text, delivery, ac_rows, cases, errors):
+    """Resolve historical plans into partial evidence only. Never generate dispatch aliases."""
+    expected = []
+    for row in groups(delivery, r"^\| AC-\d"):
+        key = row.split()[1]
+        references = re.findall(r"\b(V-\d{2}) ([UBN/]+) (TC-ORCH-\d{3})\b", row)
+        if len(references) != 1 or references[0][0] != "V-" + key[3:]:
+            errors.append("交付计划缺少唯一的原计划、核验或层级 " + key)
+            continue
+        check_id, levels, plan = references[0]
+        expected.append((plan, check_id, key, levels))
+    counts = Counter(plan for plan, *_ in expected)
+    if counts != Counter(["TC-ORCH-001"] + [f"TC-ORCH-{i:03}" for i in range(1, 19)]):
+        errors.append("原计划须覆盖 18 个编号，其中 001 对应两项条件")
+    evidence = {row.split()[1]: set(CASE.findall(row)) for row in ac_rows}
+    entries = groups(text, r"^\| TC-ORCH-")
+    seen = []
+    for row in entries:
+        parts = [cell.strip() for cell in row.split("|")[1:-1]]
+        if len(parts) != 7 or not all(parts):
+            errors.append("计划映射缺少分项或独立验证 " + row.split()[1])
+            continue
+        plan, check_id, key, levels, references, covered, outstanding = parts
+        seen.append((plan, check_id, key, levels))
+        refs = references.split("、")
+        if len(set(refs)) != len(refs) or covered == outstanding:
+            errors.append("计划映射的登记入口或验证范围重复 " + key)
+        for ref in refs:
+            match = CASE.fullmatch(ref)
+            if (not match or match.groups() not in evidence.get(key, set())
+                    or cases.get(match[1]) != match[2]):
+                errors.append("计划映射与该条件的证据或模式不符 " + key + " " + ref)
+    if seen != expected:
+        errors.append("计划映射与交付计划的原编号、核验、条件或层级不一致")
+    return entries
+
+
+def check(root, document, inspect_plan=None):
     errors = []
 
     @lru_cache(maxsize=None)
@@ -291,6 +328,17 @@ def check(root, document):
             cases[key] = mode
     policy = set(re.findall(r"(?m)^\s*-\s+(TC-[A-Z0-9-]+)\s*$", read(QA + "/ci/policy.yaml")))
     dependencies = set(re.findall(r"(?m)^(TC-[A-Z0-9-]+):", read(QA + "/ci/dependencies.yaml")))
+    mapped = plan_crosswalk(read(DOC + "/acceptance-plan-map.md"), delivery, ac_rows, cases, errors)
+    if (any(key.startswith("TC-ORCH-") for key in policy | dependencies)
+            or any((root / QA / "cases").glob("TC-ORCH-*.testcase.yaml"))):
+        errors.append("原计划编号已出现实际登记，请先复核历史映射")
+    if inspect_plan is not None:
+        selected = [row for row in mapped if row.split()[1] == inspect_plan]
+        if not selected:
+            errors.append("未找到原计划 " + inspect_plan)
+        elif not errors:
+            print("原计划仅供对照，列出的登记用例不能代替整项验收。")
+            print(*selected, sep="\n")
     unparsed = re.findall(r'\bTC-(?:AGENT|MOBILE)-[A-Z0-9-]+', CASE.sub('', draft))
     if unparsed:
         errors.append("用例引用应注明对应模式 " + ", ".join(sorted(set(unparsed))))
@@ -316,9 +364,10 @@ def main():
     parser.add_argument("--root", type=Path, default=Path(__file__).resolve().parents[1])
     parser.add_argument("--document", type=Path, default=Path(__file__).resolve().parents[1] /
                         DOC / "runtime-evidence-audit.md")
+    parser.add_argument("--inspect-plan", metavar="TC-ORCH-NNN", help="查看原计划的已登记入口和独立验证范围")
     args = parser.parse_args()
     try:
-        return check(args.root.resolve(), args.document)
+        return check(args.root.resolve(), args.document, args.inspect_plan)
     except (OSError, ValueError, IndexError, KeyError) as error:
         print("请复核目录或声明格式变化", error, file=sys.stderr)
         return 1

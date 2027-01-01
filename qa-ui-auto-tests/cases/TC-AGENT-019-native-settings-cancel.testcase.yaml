@@ -131,6 +131,12 @@ verification:
     method: manual
     reason: Review the retained screenshot in the selected window and theme.
   native:
+  - method: external
+    check: Reconcile the complete serial integration log with each 1, 3 and 5 Worker benchmark cohort.
+    reason: Keep the original run, source SHA, runner, attempt, suite and CLI identities and the separate baseline on
+      the same machine and repository. Retain failures and all worker observations, including startup, first status,
+      question delivery, approval to execution and reopen. Check CPU, RSS, disk, WAL, cancellation and cleanup.
+      Reject truncated, mixed or contradictory results. The isolated fixture cannot prove real provider latency.
   - check: Native runtime boundary
     method: automated
     reason: The refreshed snapshot must come from the desktop orchestration service.
