@@ -53,6 +53,21 @@ steps:
 - assert_text:
     selector: '[data-testid="fleet-directory-summary"]'
     contains: Page 1 · 32 items
+- assert_text:
+    selector: '[data-testid="fleet-directory-rows"]'
+    contains: sample-30.md
+- click: '[data-testid="fleet-directory-next"]'
+- assert_text:
+    selector: '[data-testid="fleet-directory-summary"]'
+    contains: Page 2 · 2 items
+- assert_text:
+    selector: '[data-testid="fleet-directory-rows"]'
+    contains: sample-31.md
+- click: '[data-testid="fleet-directory-read"]'
+- assert_text:
+    selector: '[data-testid="fleet-directory-summary"]'
+    contains: Page 1 · 32 items
+- assert_disabled: '[data-testid="fleet-directory-previous"]'
 - click: '[data-testid="fleet-directory-clear"]'
 - assert_focus_on: '[data-testid="fleet-directory-path"]'
 - assert_not_visible: '[data-testid="fleet-directory-rows"]'
@@ -136,7 +151,9 @@ verification:
     - 13
     - 19
     - 23
-    - 25
+    - 26
+    - 29
+    - 32
     checkpoints:
     - step: 3
       expectation: The main desktop is ready.
@@ -166,9 +183,19 @@ verification:
       expectation: No further page is available.
     - step: 24
       expectation: Reread the original directory at the same revision.
-    - step: 26
-      expectation: Clearing restores the original input.
+    - step: 25
+      expectation: The original boundary remains visible on the way back.
     - step: 27
+      expectation: Revisiting the last page confirms the same count.
+    - step: 28
+      expectation: The first row of the next page follows the last row of page one.
+    - step: 30
+      expectation: An explicit read starts with the first page again.
+    - step: 31
+      expectation: The new read does not inherit the terminal offset.
+    - step: 33
+      expectation: Clearing restores the original input.
+    - step: 34
       expectation: Clear removes the projected rows.
     results:
     - 3
@@ -185,8 +212,13 @@ verification:
     - 21
     - 22
     - 24
-    - 26
+    - 25
     - 27
+    - 28
+    - 30
+    - 31
+    - 33
+    - 34
   - id: R2
     requirement: Separate empty, changed and successful reads. Verify keyboard completion and recovery.
     ui_standard:
@@ -198,38 +230,38 @@ verification:
     - UI-KEY-01
     - UI-I18N-01
     actions:
-    - 28
-    - 29
-    - 31
-    - 33
     - 35
     - 36
-    - 39
+    - 38
     - 40
     - 42
+    - 43
+    - 46
+    - 47
+    - 49
     checkpoints:
-    - step: 30
-      expectation: Enter reads the selected child directory without exposing contents.
-    - step: 32
-      expectation: Changing the path withdraws the earlier response.
-    - step: 34
-      expectation: Empty results are not a failure.
     - step: 37
-      expectation: Unavailable or changed folders require a fresh decision.
-    - step: 38
-      expectation: A failed read cannot disclose an earlier page.
+      expectation: Enter reads the selected child directory without exposing contents.
+    - step: 39
+      expectation: Changing the path withdraws the earlier response.
     - step: 41
+      expectation: Empty results are not a failure.
+    - step: 44
+      expectation: Unavailable or changed folders require a fresh decision.
+    - step: 45
+      expectation: A failed read cannot disclose an earlier page.
+    - step: 48
       expectation: A fresh request can recover.
-    - step: 43
+    - step: 50
       expectation: Closing tools discards the snapshot.
     results:
-    - 30
-    - 32
-    - 34
     - 37
-    - 38
+    - 39
     - 41
-    - 43
+    - 44
+    - 45
+    - 48
+    - 50
   - id: R3
     requirement: Request a directory capability and withdraw it before approval. File stat is never implied.
     ui_standard:
@@ -240,43 +272,43 @@ verification:
     - UI-KEY-01
     - UI-I18N-01
     actions:
-    - 44
-    - 46
-    - 47
-    - 49
-    - 52
-    - 54
-    - 56
-    - 58
-    checkpoints:
-    - step: 45
-      expectation: Create a new plan through Dispatch.
-    - step: 48
-      expectation: Listing names is optional and off initially.
-    - step: 50
-      expectation: The ceiling explicitly includes listing.
-    - step: 51
-      expectation: Metadata remains a separate capability.
-    - step: 53
-      expectation: The initial request cannot grant itself access.
-    - step: 55
-      expectation: The owner can approve the new capability.
-    - step: 57
-      expectation: Withdraw the directory grant before committing.
-    - step: 59
-      expectation: The narrower plan is recorded.
-    - step: 60
-      expectation: The full sequence has no runtime errors.
-    results:
-    - 45
-    - 48
-    - 50
     - 51
     - 53
+    - 54
+    - 56
+    - 59
+    - 61
+    - 63
+    - 65
+    checkpoints:
+    - step: 52
+      expectation: Create a new plan through Dispatch.
+    - step: 55
+      expectation: Listing names is optional and off initially.
+    - step: 57
+      expectation: The ceiling explicitly includes listing.
+    - step: 58
+      expectation: Metadata remains a separate capability.
+    - step: 60
+      expectation: The initial request cannot grant itself access.
+    - step: 62
+      expectation: The owner can approve the new capability.
+    - step: 64
+      expectation: Withdraw the directory grant before committing.
+    - step: 66
+      expectation: The narrower plan is recorded.
+    - step: 67
+      expectation: The full sequence has no runtime errors.
+    results:
+    - 52
     - 55
     - 57
-    - 59
+    - 58
     - 60
+    - 62
+    - 64
+    - 66
+    - 67
   visual:
   - check: Directory summaries, bilingual controls and long Unicode names
     method: manual

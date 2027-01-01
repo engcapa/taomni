@@ -5,12 +5,15 @@ import { getLocale, setLocale } from "../../../lib/i18n";
 import { useOrchestrationStore as fleet } from "../../../stores/orchestrationStore";
 import { useVaultStore as vault } from "../../../stores/vaultStore";
 import { invokeOrchestration, resetOrchestrationStub } from "../../../stubs/commands/orchestration";
+import { directoryFixture } from "../../../stubs/commands/orchestrationSubscription";
 import { AgentsPlatformView } from "../AgentsPlatformView";
 
 const invoke = vi.hoisted(() => vi.fn());
 vi.mock("@tauri-apps/api/core", () => ({ invoke }));
 vi.mock("@tauri-apps/api/event", () => ({ listen: vi.fn(async () => () => {}) }));
 const original = getLocale();
+// Page rendering now waits for WebCrypto as well as the IPC response.
+const pageWait = { timeout: 8000 };
 const url = window.location.href;
 const get = (name: string) => screen.getByTestId("fleet-directory-" + name);
 const find = (name: string) => screen.queryByTestId("fleet-directory-" + name);
@@ -21,7 +24,9 @@ const send = () => fireEvent.click(screen.getByTestId("confirm-dialog-confirm"))
 const sent = (name: string) => invoke.mock.calls.filter(([cmd, args]) =>
   cmd === "orchestration_workspace_job" && args.request.directoryScope?.type === name).map(([, args]) => args.request);
 
-beforeEach(() => {
+beforeEach(async () => {
+  const { webcrypto } = await vi.importActual<{ webcrypto: Crypto }>("node:crypto");
+  vi.stubGlobal("crypto", webcrypto);
   fleet.setState(fleet.getInitialState(), true);
   vault.setState({ ...vault.getInitialState(), state: "unlocked" }, true);
   invoke.mockReset().mockImplementation(invokeOrchestration);
@@ -29,6 +34,7 @@ beforeEach(() => {
 });
 afterEach(() => {
   cleanup();
+  vi.unstubAllGlobals();
   vi.restoreAllMocks();
   vault.setState(vault.getInitialState(), true);
   window.history.replaceState({}, "", url);
@@ -52,7 +58,7 @@ async function open(mode = "ready") {
 async function folder() {
   path("docs");
   click("read");
-  await screen.findByTestId("fleet-directory-rows");
+  await screen.findByTestId("fleet-directory-rows", {}, pageWait);
   expect(get("rows")).toHaveTextContent("report.md");
 }
 
@@ -69,12 +75,12 @@ it("requires a complete unchanged page and an independent approval before limiti
   expect(get("access-limit")).toBeDisabled();
   expect(get("access-stop")).toBeEnabled();
   click("read");
-  await screen.findByTestId("fleet-directory-rows");
+  await screen.findByTestId("fleet-directory-rows", {}, pageWait);
   expect(get("summary")).toHaveTextContent("32 items");
   expect(get("access-limit")).toBeDisabled();
   expect(get("access-hint")).toHaveTextContent("larger folder is insufficient");
   click("next");
-  await waitFor(() => expect(get("summary")).toHaveTextContent("Page 2"));
+  await waitFor(() => expect(get("summary")).toHaveTextContent("Page 2"), pageWait);
   expect(get("access-limit")).toBeDisabled();
   const message = await review();
   expect(get("access-busy")).toHaveTextContent("Reviewing");
@@ -147,7 +153,7 @@ it("recognizes an empty approved inventory and permits subsequent full withdrawa
   expect(find("summary")).toBeNull();
   fireEvent.compositionEnd(get("path"));
   fireEvent.keyDown(get("path"), { key: "Enter" });
-  await screen.findByTestId("fleet-directory-summary");
+  await screen.findByTestId("fleet-directory-summary", {}, pageWait);
   expect(get("access-limit")).toBeEnabled();
   act(() => setLocale("zh-CN"));
   click("access-limit");
@@ -288,4 +294,86 @@ it("discards the former page on a different permission receipt even with the sam
   expect(find("rows")).toBeNull();
   expect(get("read")).toBeDisabled();
   expect(sent("apply")).toHaveLength(0);
+});
+
+it("does not offer a partial first page for restriction after seeing the next page", async () => {
+  await open();
+  click("read");
+  await screen.findByTestId("fleet-directory-rows", {}, pageWait);
+  click("next");
+  await waitFor(() => expect(get("summary")).toHaveTextContent("Page 2"), pageWait);
+  invoke.mockImplementationOnce(async (_: string, { request }) => {
+    const reply = directoryFixture(request.params, request.requestId);
+    return { ...reply, result: { ...reply.result, nextOffset: null } };
+  });
+  click("previous");
+  await waitFor(() => expect(get("read")).toBeEnabled(), pageWait);
+  expect(get("access-limit")).toBeDisabled();
+  expect(find("rows")).toBeNull();
+  expect(get("error")).toHaveTextContent("Could not verify");
+  expect(get("access-stop")).toBeEnabled();
+  expect(sent("review")).toHaveLength(0);
+  expect(await review()).toHaveTextContent("Visible entries · 1");
+});
+
+it("checks the approved item count and single-page boundary while keeping withdrawal available", async () => {
+  await open();
+  await review();
+  send();
+  await status("Limited to one folder");
+  expect(get("access-state")).toHaveTextContent("Reviewed entries · 1");
+  for (const change of [{ entries: [] }, { entries: [{ name: "a", kind: "directory" }, { name: "b", kind: "directory" }] },
+    { entries: directoryFixture({ runId: "run-billing-1", taskId: "T-141", dispatchId: "disp-141", path: "." }, "test").result!.entries,
+      nextOffset: 32 }]) {
+    invoke.mockImplementationOnce(async (_: string, { request }) => {
+      const reply = directoryFixture(request.params, request.requestId);
+      return { ...reply, result: { ...reply.result, ...change } };
+    });
+    click("read");
+    await waitFor(() => expect(get("read")).toBeEnabled(), pageWait);
+    expect(find("summary")).toBeNull();
+    expect(find("rows")).toBeNull();
+    expect(get("error")).toHaveTextContent("Could not verify");
+    expect(get("access-stop")).toBeEnabled();
+  }
+  await folder();
+  click("access-stop");
+  await screen.findByTestId("confirm-dialog-confirm");
+  send();
+  await status("Listing access withdrawn");
+  expect(sent("apply")).toHaveLength(2);
+});
+
+it("recovers from the browser sample's overlap, false end and wrong restricted count through manual reads", async () => {
+  await open("continuity");
+  const read = async (action: string) => {
+    click(action);
+    await waitFor(() => expect(get("read")).toBeEnabled(), pageWait);
+  };
+  await read("read");
+  await read("next");
+  expect(find("rows")).toBeNull();
+  expect(get("error")).toHaveTextContent("Could not verify");
+  await read("read");
+  await read("next");
+  expect(get("summary")).toHaveTextContent("Page 2");
+  await read("previous");
+  expect(find("rows")).toBeNull();
+  expect(get("access-limit")).toBeDisabled();
+  await read("read");
+  await read("next");
+  await read("previous");
+  expect(get("summary")).toHaveTextContent("Page 1");
+  expect(get("access-limit")).toBeDisabled();
+  click("clear");
+  await review();
+  send();
+  await status("Limited to one folder");
+  await read("read");
+  expect(find("summary")).toBeNull();
+  expect(get("error")).toHaveTextContent("Could not verify");
+  expect(get("access-stop")).toBeEnabled();
+  await read("read");
+  expect(get("rows")).toHaveTextContent("report.md");
+  expect(sent("apply")).toHaveLength(1);
 });

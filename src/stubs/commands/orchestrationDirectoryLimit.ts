@@ -37,6 +37,33 @@ export function authorizeDirectoryFixture(owner: Owner | undefined, path: unknow
   return item?.mode === "plan" || (item?.mode === "restricted" && item.path === path);
 }
 
+// Each conflict occurs once in the explicit renderer sample. Subsequent
+// manual reads return the ordinary, unchanged directory for recovery.
+const conflicts = new WeakMap<Owner, "overlap" | "return" | "done">();
+export function directoryPageFixture<T extends { name: string; kind: string }>(
+  owner: Owner | undefined, entries: T[], offset: number,
+) {
+  const ordinary = {
+    nextOffset: offset === 0 && entries.length > 32 ? 32 : null, entries: entries.slice(offset, offset + 32),
+  };
+  if (!owner || option() !== "continuity") return ordinary;
+  const phase = conflicts.get(owner);
+  if (!phase && offset === 32 && entries.length === 34) {
+    conflicts.set(owner, "overlap");
+    return { nextOffset: null, entries: entries.slice(31, 33) };
+  }
+  if (phase === "overlap" && offset === 32) conflicts.set(owner, "return");
+  if (phase === "return" && offset === 0 && entries.length === 34) {
+    conflicts.set(owner, "done");
+    return { nextOffset: null, entries: ordinary.entries };
+  }
+  if (phase === "done" && samples.get(owner)?.mode === "restricted" && entries.length === 1) {
+    conflicts.delete(owner);
+    return { nextOffset: null, entries: [] };
+  }
+  return ordinary;
+}
+
 interface Envelope {
   type: "status" | "review" | "apply" | "dismiss";
   review: string;

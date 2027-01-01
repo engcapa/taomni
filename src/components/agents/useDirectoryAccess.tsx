@@ -120,17 +120,20 @@ export function useDirectoryAccess({ owner, page, listing, current, resetPage, i
 
   const initial = useEffectEvent(() => inspect(true));
   useLayoutEffect(() => {
-    if (!owner) return;
     let mounted = true;
     const hide = () => {
-      if (document.hidden || !current() || (!registered() && dialog.current)) invalidate("changed");
+      // Older directory-only subscriptions lack a scope receipt. Still
+      // retire their pages on an interruption, even within one render.
+      if (!owner) {
+        if (!current()) resetPage();
+      } else if (!current() || (!registered() && dialog.current)) invalidate("changed");
       else if (!registered()) close();
     };
     document.addEventListener("visibilitychange", hide);
     const offFleet = useOrchestrationStore.subscribe(hide);
     const offVault = useVaultStore.subscribe(hide);
     if (syncing) setStage("checking");
-    else queueMicrotask(() => {
+    else if (owner) queueMicrotask(() => {
       if (mounted) {
         if (document.hidden) invalidate("changed");
         else void initial();
@@ -265,5 +268,6 @@ export function useDirectoryAccess({ owner, page, listing, current, resetPage, i
       </Button>}
     </div>
   </section>;
-  return { panel, blocked, visible, pending: () => waiting.current };
+  const restrictedEntries = status?.mode === "restricted" ? status.entries : undefined;
+  return { panel, blocked, visible, restrictedEntries, pending: () => waiting.current };
 }

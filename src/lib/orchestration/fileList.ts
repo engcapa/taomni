@@ -1,4 +1,5 @@
 import { orchestrationRequest } from "./ipc";
+import { singleResult } from "./singleResult";
 
 type Entry = { kind: "regular-file" | "directory"; name: string };
 export interface DirectoryPage {
@@ -58,9 +59,47 @@ export function parseDirectory(raw: unknown, request: DirectoryRequest): Directo
   return view;
 }
 
+export interface DirectoryListing {
+  page: DirectoryPage;
+  // Keep at most 32 page digests for this view. No prior names or listings
+  // belong in the shared store, event log, or a subsequent directory review.
+  seen: ReadonlyMap<number, Uint8Array>;
+}
+
+// Responses are already checked against the individual request. The same
+// review describes one sorted snapshot even when returning to offset zero,
+// where the wire protocol requires omitting the cursor.
+export async function checkedDirectoryListing(
+  prior: DirectoryListing | undefined, response: DirectoryPage, paging: boolean, restrictedEntries?: number | null,
+): Promise<DirectoryListing> {
+  const page = { ...response, entries: response.entries.map(({ name, kind }) => ({ name, kind })) };
+  if (restrictedEntries !== undefined
+    && (page.offset !== 0 || page.nextOffset !== null || page.entries.length !== restrictedEntries)) throw new Error();
+
+  const current = prior?.page;
+  const same = current && current.path === page.path && current.review === page.review;
+  if (paging) {
+    if (!current || !same) throw new Error();
+    const [left, right] = current.offset < page.offset ? [current, page] : [page, current];
+    const last = left.entries.at(-1);
+    const first = right.entries[0];
+    if (left.nextOffset !== right.offset || !last || !first || !before(last.name, first.name)) throw new Error();
+  } else if (page.offset !== 0) throw new Error();
+
+  const data = bytes.encode(JSON.stringify([page.offset, page.nextOffset, page.entries]));
+  const digest = new Uint8Array(await crypto.subtle.digest("SHA-256", data));
+  const seen = new Map<number, Uint8Array>(same ? prior?.seen : undefined);
+  const earlier = seen.get(page.offset);
+  if (earlier && !earlier.every((value, index) => value === digest[index])) throw new Error();
+  seen.set(page.offset, digest);
+  return { page, seen };
+}
+
 export async function readDirectory(request: DirectoryRequest) {
+  if (typeof globalThis.crypto?.randomUUID !== "function" || typeof globalThis.crypto?.subtle?.digest !== "function") return null;
   const requestId = "directory-" + crypto.randomUUID();
   const response = await orchestrationRequest("domain.execute", { action: "fs.list", ...request }, requestId);
-  if (response.requestId !== requestId || !response.ok) return null;
+  // domain.execute sends continuation only inside result.nextOffset.
+  if (!singleResult(response, requestId)) return null;
   return parseDirectory(response.result, request);
 }

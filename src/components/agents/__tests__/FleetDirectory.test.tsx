@@ -1,8 +1,8 @@
-import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { AppDialogProvider } from "../../../lib/appDialogs";
 import { getLocale, setLocale } from "../../../lib/i18n";
-import { parseDirectory, safeDirectory } from "../../../lib/orchestration/fileList";
+import { checkedDirectoryListing, parseDirectory, safeDirectory, type DirectoryListing } from "../../../lib/orchestration/fileList";
 import { planScope } from "../../../lib/orchestration/runPlan";
 import { useOrchestrationStore as fleet } from "../../../stores/orchestrationStore";
 import { useVaultStore as vault } from "../../../stores/vaultStore";
@@ -23,10 +23,15 @@ const calls = (name: string) => invoke.mock.calls
   .filter(([cmd, args]) => cmd === "orchestration_request" && args.request.command === name)
   .map(([, args]) => args.request);
 const list = () => calls("domain.execute").filter((call) => call.params.action === "fs.list");
-const click = (id: string) => act(async () => { fireEvent.click(by(id)); });
+const click = async (id: string) => {
+  fireEvent.click(by(id));
+  await waitFor(() => expect(by("read")).toBeEnabled(), { timeout: 8000 });
+};
 const path = (value: string) => fireEvent.change(by("path"), { target: { value } });
 
-beforeEach(() => {
+beforeEach(async () => {
+  const { webcrypto } = await vi.importActual<{ webcrypto: Crypto }>("node:crypto");
+  vi.stubGlobal("crypto", webcrypto);
   window.history.replaceState({}, "", "/?fleetFixture=run-tools&directory=1");
   setLocale("en");
   fleet.setState(fleet.getInitialState(), true);
@@ -37,6 +42,8 @@ beforeEach(() => {
 
 afterEach(() => {
   cleanup();
+  vi.restoreAllMocks();
+  vi.unstubAllGlobals();
   vault.setState(vault.getInitialState(), true);
   setLocale(lang);
   window.history.replaceState({}, "", url);
@@ -235,4 +242,143 @@ it("only requests the extension in a supporting main window and keeps exclusive 
   expect(planScope(plan, { ...ctx, capabilities: ["run.plan", "run.tools"] })).toBeNull();
   expect(planScope({ ...plan, leadAgent: "Taomni Built-in" }, ctx)).toBeNull();
   expect(planScope({ ...plan, noteAction: "notes.read" }, ctx)).toBeNull();
+});
+
+function replacePage(patch: Record<string, unknown>) {
+  invoke.mockImplementationOnce(async (_: string, { request: req }) => ({
+    ok: true, requestId: req.requestId, seq: "10", result: { ...frame(), ...patch },
+  }));
+}
+
+it.each(["sample-30.md", "sample-15.md"])("refuses a locally sorted continuation starting at %s", async (name) => {
+  await open();
+  await click("read");
+  replacePage({ offset: 32, nextOffset: null, entries: [{ name, kind: "regular-file" }] });
+  await click("next");
+  expect(query("rows")).toBeNull();
+  expect(query("summary")).toBeNull();
+  expect(by("error")).toHaveTextContent("Could not verify");
+  expect(by("read")).toHaveFocus();
+  expect(list()).toHaveLength(2);
+  await click("read");
+  await click("next");
+  expect(by("rows")).toHaveTextContent("sample-32.md");
+  expect(list()[2].params).toEqual({ action: "fs.list", ...request });
+});
+
+it.each(["kind", "name", "continuation"])("rejects an altered %s on a returning page under the same review", async (field) => {
+  await open();
+  await click("read");
+  await click("next");
+  const change = field === "kind" ? { kind: "directory" } : { name: "sample-09a.md" };
+  replacePage(field === "continuation" ? { nextOffset: null } : {
+    entries: frame().entries.map((row, i) => i === 10 ? { ...row, ...change } : row),
+  });
+  await click("previous");
+  expect(query("rows")).toBeNull();
+  expect(by("error")).toHaveTextContent("Could not verify");
+  expect(by("read")).toHaveFocus();
+});
+
+it("accepts a changed first page on explicit reread only with a new directory review", async () => {
+  await open();
+  await click("read");
+  replacePage({ nextOffset: null, entries: [] });
+  await click("read");
+  expect(query("summary")).toBeNull();
+  expect(by("error")).toHaveTextContent("Could not verify");
+  await click("read");
+  replacePage({ review: "b".repeat(64), nextOffset: null, entries: [] });
+  await click("read");
+  expect(by("summary")).toHaveTextContent("No eligible names");
+  expect(query("error")).toBeNull();
+});
+
+it("checks UTF-8 order through three pages and rejects a changed non-adjacent terminal page", async () => {
+  await open();
+  const first = { entries: [...frame().entries.slice(0, 31), { name: "\ue000", kind: "directory" }] };
+  const middle = {
+    offset: 32, nextOffset: 64,
+    entries: Array.from({ length: 32 }, (_, i) => ({ kind: "regular-file", name: "\u{10000}" + String(i).padStart(2, "0") })),
+  };
+  const end = { offset: 64, nextOffset: null, entries: [{ name: "\u{10001}", kind: "regular-file" }] };
+  for (const [direction, patch, n] of [
+    ["read", first, 1], ["next", middle, 2], ["next", end, 3],
+    ["previous", middle, 2], ["previous", first, 1], ["next", middle, 2],
+  ] as const) {
+    replacePage(patch);
+    await click(direction);
+    expect(by("summary")).toHaveTextContent("Page " + n);
+  }
+  replacePage({ ...end, entries: [{ name: "\u{10002}", kind: "regular-file" }] });
+  await click("next");
+  expect(query("rows")).toBeNull();
+  expect(by("error")).toHaveTextContent("Could not verify");
+  expect(list()).toHaveLength(7);
+  expect(JSON.stringify(fleet.getState())).not.toContain("\u{10000}");
+});
+
+it("retires a directory-only listing during a transient lock and discards its delayed page", async () => {
+  await open();
+  await click("read");
+  let release!: () => void;
+  invoke.mockImplementationOnce((_: string, { request: req }) => new Promise((resolve) => {
+    release = () => resolve(directoryFixture(req.params, req.requestId));
+  }));
+  fireEvent.click(by("next"));
+  expect(by("read")).toBeDisabled();
+  act(() => {
+    vault.setState({ transitionPending: true });
+    vault.setState({ transitionPending: false });
+  });
+  await act(async () => { release(); });
+  await waitFor(() => expect(by("read")).toBeEnabled());
+  expect(query("rows")).toBeNull();
+  expect(query("summary")).toBeNull();
+  expect(list()).toHaveLength(2);
+  await click("read");
+  expect(by("summary")).toHaveTextContent("Page 1");
+});
+
+it("walks the 32 full pages in both directions without retaining old names or accepting a 33rd page", async () => {
+  let listing: DirectoryListing | undefined;
+  const review = frame().review;
+  const offsets = Array.from({ length: 32 }, (_, i) => i * 32);
+  for (const offset of [...offsets, ...offsets.slice(0, -1).reverse()]) {
+    const entries = Array.from({ length: 32 }, (_, i) => ({
+      name: "entry-" + String(offset + i).padStart(4, "0"), kind: "regular-file",
+    }));
+    const view = { ...frame(), entries, offset, nextOffset: offset === 992 ? null : offset + 32 };
+    const target = offset ? { ...request, offset, review } : request;
+    const parsed = parseDirectory(view, target)!;
+    listing = await checkedDirectoryListing(listing, parsed, !!listing);
+    expect(listing.page.offset).toBe(offset);
+    if (offset === 992) {
+      expect(parseDirectory({ ...view, nextOffset: 1024 }, target)).toBeNull();
+      expect(parseDirectory({ ...view, offset: 1024 }, { ...target, offset: 1024 })).toBeNull();
+    }
+  }
+  expect(listing?.seen.size).toBe(32);
+  expect([...listing!.seen.values()].every((digest) => digest.byteLength === 32)).toBe(true);
+  expect(JSON.stringify(listing!.page)).not.toContain("entry-1023");
+});
+
+it("checks the active view again after a delayed page digest and keeps a newly chosen directory", async () => {
+  await open();
+  await click("read");
+  let release!: () => void;
+  const digest = vi.spyOn(crypto.subtle, "digest").mockImplementationOnce(() => new Promise<ArrayBuffer>((resolve) => {
+    release = () => resolve(new ArrayBuffer(32));
+  }));
+  fireEvent.click(by("next"));
+  await waitFor(() => expect(digest).toHaveBeenCalledTimes(1));
+  await click("clear");
+  path("docs");
+  await click("read");
+  expect(by("rows")).toHaveTextContent("report.md");
+  await act(async () => { release(); });
+  expect(by("path")).toHaveValue("docs");
+  expect(by("rows")).toHaveTextContent("report.md");
+  expect(by("rows")).not.toHaveTextContent("sample-32.md");
+  expect(list()).toHaveLength(3);
 });

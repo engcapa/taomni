@@ -1,6 +1,8 @@
 import { useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useT } from "../../lib/i18n";
-import { readDirectory, safeDirectory, type DirectoryPage, type DirectoryTarget } from "../../lib/orchestration/fileList";
+import {
+  checkedDirectoryListing, readDirectory, safeDirectory, type DirectoryListing, type DirectoryTarget,
+} from "../../lib/orchestration/fileList";
 import { useOrchestrationStore } from "../../stores/orchestrationStore";
 import { useVaultStore } from "../../stores/vaultStore";
 import { Button } from "../ui/Button";
@@ -20,7 +22,7 @@ function active(target: DirectoryTarget, state: ReturnType<typeof useOrchestrati
 function directoryOwner(taskId: string, state: ReturnType<typeof useOrchestrationStore.getState>) {
   const task = state.tasks.find((item) => item.id === taskId);
   const run = task && state.runs.find((item) => item.id === task.runId);
-  return task && run ? JSON.stringify([task.agentId, task.state, task.branch, task.requestedScope,
+  return task && run ? JSON.stringify([task.agentId, task.revision, task.state, task.branch, task.requestedScope,
     run.projectId, run.leadAgent, run.baseRef]) : undefined;
 }
 
@@ -34,12 +36,12 @@ export function FleetDirectory(target: DirectoryTarget) {
   const loading = useOrchestrationStore((s) => s.loading);
   const revision = useOrchestrationStore((s) => s.tasks.find((item) => item.id === target.taskId)?.revision);
   const { runId, taskId, dispatchId } = target;
-  const principal = useOrchestrationStore((s) => enabled ? directoryOwner(taskId, s) : undefined);
+  const principal = useOrchestrationStore((s) => directoryOwner(taskId, s));
   const owner = useMemo(() => enabled && revision && subscription
     ? { runId, taskId, dispatchId, generation, subscriptionId: subscription, revision } : undefined,
   [enabled, revision, subscription, runId, taskId, dispatchId, generation]);
-  if (!allowed || locked || (enabled && (!owner || !principal))) return null;
-  return <Listing key={JSON.stringify([target, generation, epoch, enabled, enabled ? revision : null, principal])}
+  if (!allowed || locked || !principal || (enabled && !owner)) return null;
+  return <Listing key={JSON.stringify([target, generation, epoch, enabled, principal])}
     target={target} generation={generation} epoch={epoch} owner={owner} principal={principal} syncing={enabled && loading} />;
 }
 
@@ -48,13 +50,14 @@ function Listing({ target, generation, epoch, owner, principal, syncing }: {
   generation: string;
   epoch: number;
   owner?: DirectoryBinding;
-  principal?: string;
+  principal: string;
   syncing: boolean;
 }) {
   const t = useT();
   const id = useId();
   const [path, setPath] = useState(".");
-  const [page, setPage] = useState<DirectoryPage>();
+  const [listing, setListing] = useState<DirectoryListing>();
+  const page = listing?.page;
   const [failed, setFailed] = useState(false);
   const [busy, setBusy] = useState(false);
   const attempt = useRef(0);
@@ -75,17 +78,16 @@ function Listing({ target, generation, epoch, owner, principal, syncing }: {
   function current() {
     const s = useOrchestrationStore.getState();
     const vault = useVaultStore.getState();
-    return s.generation === generation && !!active(target, s) && vault.securityEpoch === epoch
+    return !document.hidden && s.generation === generation && !!active(target, s) && vault.securityEpoch === epoch
       && !vault.requiresUnlock && vault.state !== "locked" && !vault.transitionPending
-      && (!owner || (s.capabilities.includes("fs.limitListing")
-        && directoryOwner(target.taskId, s) === principal
-        && s.tasks.some((task) => task.id === owner.taskId && task.revision === owner.revision)));
+      && s.capabilities.includes("fs.limitListing") === !!owner
+      && directoryOwner(target.taskId, s) === principal;
   }
 
   function resetPage() {
     attempt.current += 1;
     pending.current = false;
-    setPage(undefined);
+    setListing(undefined);
     setFailed(false);
     setBusy(false);
   }
@@ -109,11 +111,12 @@ function Listing({ target, generation, epoch, owner, principal, syncing }: {
     try {
       const response = await readDirectory({ ...target, path, ...(offset ? { offset, review: prior?.review } : {}) });
       if (attempt.current !== token || !current()) return;
-      if (!response || (prior && response.review !== prior.review)) throw new Error();
-      setPage(response);
+      if (!response) throw new Error();
+      const checked = await checkedDirectoryListing(listing, response, offset !== undefined, access.restrictedEntries);
+      if (attempt.current === token && current()) setListing(checked);
     } catch {
       if (attempt.current === token && current()) {
-        setPage(undefined);
+        setListing(undefined);
         setFailed(true);
       }
     } finally {

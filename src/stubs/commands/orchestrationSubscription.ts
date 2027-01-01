@@ -2,7 +2,7 @@ import { subscribeReadHandoff } from "./orchestrationHandoff";
 import { stubSlotReview } from "./orchestrationSlots";
 import { sampleTask } from "./orchestrationSampleInput";
 import { subscribeGeminiPlan } from "./orchestrationGeminiPlan";
-import { authorizeDirectoryFixture, subscribeDirectoryLimit } from "./orchestrationDirectoryLimit";
+import { authorizeDirectoryFixture, directoryPageFixture, subscribeDirectoryLimit } from "./orchestrationDirectoryLimit";
 import { subscribeTaskNotice } from "./orchestrationTaskNotice";
 import { subscribeSerialFixture } from "./orchestrationSerial";
 import { subscribeInterfaceFixture } from "./orchestrationInterfaces";
@@ -546,7 +546,7 @@ export function directoryFixture(params: Record<string, unknown>, requestId: str
   ] : path === "docs" ? [{ name: "report.md", kind: "regular-file" }] : [];
   return { ok: true, requestId, seq: "10", result: {
     action: "fs.list", runId: params.runId, taskId: params.taskId, dispatchId: params.dispatchId, path, offset,
-    review, nextOffset: offset === 0 && entries.length > 32 ? 32 : null, entries: entries.slice(offset, offset + 32),
+    review, ...directoryPageFixture(owner, entries, offset),
   } };
 }
 
