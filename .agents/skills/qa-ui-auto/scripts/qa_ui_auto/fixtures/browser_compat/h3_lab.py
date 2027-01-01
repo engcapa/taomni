@@ -1,0 +1,202 @@
+"""Count UDP, authenticated QUIC sessions, HTTP/3 requests and application streams separately."""
+from __future__ import annotations
+
+import asyncio
+from collections import Counter
+import hashlib
+import json
+from pathlib import Path
+import socket
+
+from .lab_access import IP, V6, TLS, INVALID
+from .monitor import until
+from .package import check
+
+REALMS = {"top", "initial", "iframe", "dedicated", "shared"}
+RUNS = ("direct", "blocked", "http", "socks")
+STATES = {"unsupported", "exchanged", "failed", "wrong", "timeout", "rejected", "h3", "fallback"}
+
+
+def endpoint(service, config):
+    from aioquic.asyncio import QuicConnectionProtocol
+    from aioquic.asyncio.server import QuicServer
+    from aioquic.h3.connection import H3Connection
+    from aioquic.h3.events import HeadersReceived, WebTransportStreamDataReceived
+    from aioquic.quic.events import ProtocolNegotiated, HandshakeCompleted
+
+    class Server(QuicServer):
+        def datagram_received(self, data, addr):
+            if data == service.calibrate:
+                self._transport.sendto(data, addr)
+                return
+            service.packets += 1
+            if not service.blocked:
+                super().datagram_received(data, addr)
+
+    class Session(QuicConnectionProtocol):
+        def __init__(self, *args, **kwargs):
+            super().__init__(*args, **kwargs)
+            self.h3 = None
+            self.sessions = {}
+            self.pending = {}
+
+        def quic_event_received(self, event):
+            try:
+                if isinstance(event, ProtocolNegotiated):
+                    check(event.alpn_protocol == "h3", "Unexpected QUIC ALPN")
+                    self.h3 = H3Connection(self._quic, enable_webtransport=True)
+                if isinstance(event, HandshakeCompleted):
+                    service.handshakes += 1
+                if self.h3:
+                    for item in self.h3.handle_event(event):
+                        if isinstance(item, HeadersReceived):
+                            self.headers(item)
+                        elif isinstance(item, WebTransportStreamDataReceived):
+                            self.data(item)
+            except Exception as exc:
+                service.lab.errors.append(type(exc).__name__)
+                self.close()
+
+        def headers(self, item):
+            fields = dict(item.headers)
+            method = fields[b":method"]
+            path = fields[b":path"].decode("ascii").split("/")
+            check(path[:2] == ["", service.lab.token], "Unowned HTTP/3 path")
+            if method == b"GET" and path[2:] == ["protocol"]:
+                self.h3.send_headers(item.stream_id, [
+                    (b":status", b"200"), (b"access-control-allow-origin", b"*"),
+                    (b"timing-allow-origin", b"*"), (b"cache-control", b"no-store")])
+                self.h3.send_data(item.stream_id, b"h3", end_stream=True)
+                service.fetches += 1
+                return
+            check(method == b"CONNECT" and fields.get(b":protocol") == b"webtransport"
+                  and fields[b":scheme"] == b"https" and len(path) == 5 and path[2] == "tunnel"
+                  and path[3] == service.current and path[4] in REALMS
+                  and fields[b"origin"].decode("ascii") in service.origins, "Unowned WebTransport request")
+            self.sessions[item.stream_id] = "/".join(path[3:]).encode("ascii")
+            self.h3.send_headers(item.stream_id, [
+                (b":status", b"200"), (b"sec-webtransport-http3-draft", b"draft02")])
+            service.sessions += 1
+
+        def data(self, item):
+            suffix = self.sessions[item.session_id]
+            buf = self.pending.get(item.stream_id, b"") + item.data
+            check(item.stream_id % 4 == 0 and len(buf) <= 128, "Wrong stream direction or size")
+            self.pending[item.stream_id] = buf
+            if item.stream_ended:
+                check(buf == b"request/" + suffix, "Incorrect inbound bytes")
+                self.pending.pop(item.stream_id)
+                reply = b"answer/" + suffix
+                self._quic.send_stream_data(item.stream_id, reply, end_stream=True)
+                key = suffix.decode("ascii").split("/")[-1]
+                service.streams[key] += 1
+                service.octets += len(buf) + len(reply)
+                service.digests[key] = hashlib.sha256(buf + reply).hexdigest()
+
+    return Server(configuration=config, create_protocol=Session)
+
+
+class H3:
+    async def start(self, lab):
+        from aioquic.quic.configuration import QuicConfiguration
+        from cryptography import x509
+        from cryptography.hazmat.primitives import hashes
+        self.lab = lab
+        self.current = None
+        self.servers = []
+        self.origins = {lab.access.origin(), lab.access.origin(IP)}
+        self.calibrate = ("test/" + lab.token).encode()
+        cert = x509.load_pem_x509_certificate(lab.access.leaf.read_bytes())
+        self.pin = list(cert.fingerprint(hashes.SHA256()))
+        self.reset(False)
+        config = QuicConfiguration(is_client=False, alpn_protocols=["h3"], max_datagram_frame_size=65536)
+        config.load_cert_chain(str(lab.access.leaf), str(lab.access.key))
+        loop = asyncio.get_running_loop()
+        for family, address in ((socket.AF_INET, IP), (socket.AF_INET6, V6)):
+            _, server = await loop.create_datagram_endpoint(
+                lambda: endpoint(self, config), local_addr=(address, TLS), family=family)
+            self.servers.append(server)
+            with socket.socket(family, socket.SOCK_DGRAM) as probe:
+                probe.setblocking(False)
+                probe.connect((address, TLS))
+                await loop.sock_sendall(probe, self.calibrate)
+                reply = await asyncio.wait_for(loop.sock_recv(probe, 100), 2)
+                check(reply == self.calibrate, "QUIC receiver did not answer a local control packet")
+        lab.extensions.update({"exchange": self.observe, "protocol": self.protocol, "transport-js": self.script})
+
+    def config(self, key):
+        ident = key.removeprefix("frame-")
+        access, base = self.lab.access, "/" + self.lab.token + "/"
+        return dict(child=ident != key, transport=dict(
+            id=ident, pin=self.pin, url=access.origin(IP) + base + "tunnel",
+            probe=access.origin(IP) + base + "protocol",
+            child=access.origin(IP) + base + "frame-" + ident,
+            invalid=f"https://{access.name}:{INVALID}" + base + "invalid"))
+
+    async def stop(self):
+        for server in self.servers:
+            server.close()
+        await asyncio.sleep(.1)
+
+    def reset(self, blocked):
+        self.blocked = blocked
+        self.packets = self.handshakes = self.fetches = self.sessions = self.octets = 0
+        self.streams = Counter()
+        self.digests = {}
+        self.replies = {}
+
+    def begin(self, ident):
+        self.reset(ident.endswith("-blocked"))
+        self.current = ident
+        self.lab.paths.add("frame-" + ident)
+
+    async def script(self, request, route):
+        from aiohttp import web
+        return web.Response(content_type="text/javascript", body=Path(__file__).with_name("webtransport.js").read_bytes())
+
+    async def protocol(self, request, route):
+        from aiohttp import web
+        return web.Response(text="fallback", headers={"Alt-Svc": f'h3=":{TLS}"; ma=60',
+                            "Cache-Control": "no-store", "Access-Control-Allow-Origin": "*",
+                            "Timing-Allow-Origin": "*"})
+
+    async def observe(self, request, route):
+        from aiohttp import web
+        value = json.loads(await request.read())
+        check(value.keys() == {"id", "realm", "state"} and value["id"] == self.current
+              and value["realm"] in REALMS | {"tls", "fetch"} and value["state"] in STATES
+              and value["realm"] not in self.replies, "Stale, duplicate or unrecognized protocol receipt")
+        self.replies[value["realm"]] = value["state"]
+        return web.Response(status=204)
+
+    def collect(self, route):
+        def finished():
+            self.lab.healthy()
+            check(not self.lab.seen(self.current, "wt-error"), "Controlled WebTransport script failed")
+            return len(self.replies) == len(REALMS) + 2 and self.lab.seen(self.current, "transport")
+        until(finished, "No complete HTTP/3, certificate and WebTransport observations", 36)
+        evidence = dict(udp=self.packets, quic=self.handshakes, h3Fetch=self.fetches,
+                        h3ExtendedConnect=self.sessions, endpoint="controlled-udp-tls", route=route,
+                        exchanges=dict(self.streams), bytes=self.octets, digest=dict(self.digests),
+                        alpn="h3" if self.handshakes else None, outcomes=self.replies.copy())
+        self.lab.case.record(self.current + "-protocol", evidence)
+        check(self.replies["tls"] == "rejected", "A bad certificate did not cause native rejection")
+        check(self.replies["fetch"] == ("h3" if self.fetches else "fallback"),
+              "Browser protocol and server ALPN did not agree")
+        usable = {key for key in REALMS if self.replies[key] != "unsupported"}
+        check({"top", "iframe", "initial", "dedicated"} <= usable, "A secure WebTransport realm is missing")
+        if route == "direct":
+            check(self.packets > 0 and self.handshakes >= len(usable)
+                  and self.sessions == len(usable) and self.octets > 0
+                  and self.streams == Counter(usable) and all(self.replies[r] == "exchanged" for r in usable),
+                  "Missing verified bidirectional bytes on a dedicated h3 session")
+        else:
+            check(not self.streams and not self.fetches and not self.sessions
+                  and self.replies["fetch"] == "fallback", "An unexpected HTTP/3 session escaped the selected path")
+            if route == "blocked":
+                check(self.packets > 0 and all(self.replies[r] in {"timeout", "rejected"} for r in usable),
+                      "Dropping UDP must leave the HTTPS path usable")
+            else:
+                check(not self.packets and all(self.replies[r] == "rejected" for r in usable),
+                      "An ordinary proxy must yield native rejection and no extra endpoint UDP")
+        return evidence

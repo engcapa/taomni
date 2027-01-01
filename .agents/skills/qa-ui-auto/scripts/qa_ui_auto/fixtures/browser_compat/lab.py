@@ -151,7 +151,9 @@ class Lab:
             self.errors.append("invalid certificate accepted")
             return web.Response(status=403)
         route = self.proxies.routes.get(remote, "direct")
+        milestone = re.search(r"\bChrome/(\d{1,3})\.", request.headers.get("User-Agent", ""))
         self.rows.append(dict(task=key, method=request.method, v6=local[0] == V6, tls=request.secure,
+                              milestone=int(milestone[1]) if milestone else None,
                               route=route, seq=len(self.rows)+1))
         try:
             if key == "mark" and request.method == "POST":
