@@ -6517,6 +6517,7 @@
 - `[data-testid="usage-billing-conversion"]` — display [optional] — F-WS-6.usage-billing-conversion
 - `[data-testid="usage-billing-subtotals"]` — display [optional] — F-WS-6.usage-billing-subtotals
 - `[data-testid="usage-billing-page"]` — display [optional] — F-WS-6.usage-billing-page
+- `[data-testid="usage-billing-previous"]` — interactive [optional] — F-WS-6.usage-billing-previous
 - `[data-testid="usage-billing-next"]` — interactive [optional] — F-WS-6.usage-billing-next
 - `[data-testid="usage-billing-hide"]` — interactive [optional] — F-WS-6.usage-billing-hide
 - `[data-testid="usage-billing-statement"]` — interactive [optional] — F-WS-6.usage-billing-statement

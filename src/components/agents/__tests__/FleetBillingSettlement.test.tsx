@@ -361,3 +361,77 @@ it("retains amounts above a single statement limit and omits absent plans and ce
   expect(panel).not.toHaveTextContent("Subscription credit");
   expect(panel).not.toHaveTextContent("signed limits");
 });
+
+const previous = "usage-billing-previous";
+const next = "usage-billing-next";
+
+it("rereads earlier statements with their original limit and accepts a fresh reservation status", async () => {
+  const first = await reviewedPage();
+  const row = first.items[0];
+  const second = { watermark: "28", offset: 12 };
+  const third = { watermark: "28", offset: 24 };
+  const pageOne = { ...first, next: second };
+  const pageTwo = { ...first, next: third, items: [{ ...row, receiptId: "middle" }] };
+  const last = { ...first, items: [], unavailable: 3, next: null };
+  render(<FleetUsageView tasks={[]} />);
+  invoke.mockResolvedValueOnce(pageOne).mockResolvedValueOnce(pageTwo).mockResolvedValueOnce(last)
+    .mockResolvedValueOnce({ ...pageTwo, items: [{ ...row, receiptId: "middle", held: false }] })
+    .mockResolvedValueOnce(pageOne);
+  open();
+  fireEvent.click(await screen.findByTestId(next));
+  expect(await screen.findByTestId(subtotal)).toHaveTextContent("On hold (1)");
+  fireEvent.click(screen.getByTestId(next));
+  expect(await screen.findByTestId("usage-billing-page")).toHaveTextContent("Could not reverify on this page · 3");
+  expect(screen.queryByTestId(next)).toBeNull();
+  expect(screen.queryByText(/middle/)).toBeNull();
+  const back = screen.getByTestId(previous);
+  back.focus();
+  fireEvent.click(back);
+  expect(back).toHaveAttribute("aria-busy", "true");
+  expect(screen.queryByTestId("usage-billing-page")).toBeNull();
+  expect(await screen.findByTestId(subtotal)).toHaveTextContent("Settled (1)");
+  expect(screen.getByTestId(previous)).toHaveFocus();
+  expect(screen.getByTestId(next)).toBeEnabled();
+  act(() => setLocale("zh-CN"));
+  expect(screen.getByTestId(previous)).toHaveAccessibleName("上一页");
+  fireEvent.click(screen.getByTestId(previous));
+  expect(await screen.findByTestId(subtotal)).toHaveTextContent("待核对（1 笔）");
+  expect(screen.queryByTestId(previous)).toBeNull();
+  expect(screen.getByTestId("usage-billing-history")).toHaveFocus();
+  expect(invoke.mock.calls.filter(([cmd]) => cmd === history).map(([, args]) => args))
+    .toEqual([null, second, third, second, null].map((cursor) => ({ ...query, cursor })));
+});
+
+it.each([null, { watermark: "14", offset: 12 }])("requires the exact old continuation on a return to page one (%j)", async (continuation) => {
+  const page = await reviewedPage();
+  render(<FleetUsageView tasks={[]} />);
+  open();
+  fireEvent.click(await screen.findByTestId(next));
+  const back = await screen.findByTestId(previous);
+  invoke.mockResolvedValueOnce({ ...page, next: continuation });
+  fireEvent.click(back);
+  await screen.findByText(/History unavailable/);
+  for (const id of [previous, next, output, subtotal, "usage-billing-page"]) expect(screen.queryByTestId(id)).toBeNull();
+  expect(invoke.mock.calls.filter(([cmd]) => cmd === history)).toHaveLength(3);
+  open();
+  expect(await screen.findByTestId(subtotal)).toHaveTextContent("On hold (1)");
+});
+
+it("withdraws a pending return when the settlement grant is lost and regained in a single render", async () => {
+  const page = await reviewedPage();
+  render(<FleetUsageView tasks={[]} />);
+  open();
+  fireEvent.click(await screen.findByTestId(next));
+  const back = await screen.findByTestId(previous);
+  let resolve!: (page: unknown) => void;
+  invoke.mockImplementationOnce(() => new Promise((done) => { resolve = done; }));
+  fireEvent.click(back);
+  act(() => {
+    fleet.setState({ capabilities: ["usage-ledger"] });
+    fleet.setState({ capabilities: reviewed });
+  });
+  await act(async () => resolve(page));
+  for (const id of [previous, next, output, subtotal, "usage-billing-page"]) expect(screen.queryByTestId(id)).toBeNull();
+  open();
+  expect(await screen.findByTestId(subtotal)).toHaveTextContent("On hold (1)");
+});

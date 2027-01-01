@@ -9,6 +9,7 @@ import { validBilledCeiling, type BilledCeiling } from "../../lib/orchestration/
 import { Button } from "../ui/Button";
 import { usd, validNano } from "./budgetPeriod";
 
+const PAGE_SIZE = 12;
 type Cursor = { watermark: string; offset: number };
 type Charge = {
   provider: BillingProvider;
@@ -61,11 +62,11 @@ function matches(page: Page, generation: string, cursor: Cursor | null, settleme
   const count = page.items.length + page.unavailable;
   // Core reads one extra row before offering a continuation. The maximum
   // append-only statement rowid bounds all rows, including unavailable ones.
-  if (count > 12 || (cursor && (count === 0 || BigInt(cursor.offset + count) > BigInt(cursor.watermark)))
+  if (count > PAGE_SIZE || (cursor && (count === 0 || BigInt(cursor.offset + count) > BigInt(cursor.watermark)))
     || !page.items.every((item) => readable(item, settlement))) return false;
   const next = page.next;
   if (next === null) return true;
-  return count === 12 && fields(next, 2) && validNano(next.watermark)
+  return count === PAGE_SIZE && fields(next, 2) && validNano(next.watermark)
     && next.offset === (cursor?.offset ?? 0) + count && next.offset <= 4294967295
     && BigInt(next.watermark) > BigInt(next.offset) && BigInt(next.watermark) <= 9223372036854775807n
     && (!cursor || cursor.watermark === next.watermark);
@@ -185,12 +186,15 @@ interface HistoryProps {
 
 export function FleetBillingHistory({ generation, settlement, owned }: HistoryProps) {
   const t = useT();
-  const [page, setPage] = useState<Page>();
+  const [loaded, setLoaded] = useState<{ page: Page; cursor: Cursor | null }>();
+  const page = loaded?.page;
+  const position = loaded?.cursor;
   const [state, setState] = useState<"idle" | "busy" | "loaded" | "failed">("idle");
   const pending = useRef(false);
   const first = useRef<HTMLButtonElement>(null);
   const next = useRef<HTMLButtonElement>(null);
-  const [paging, setPaging] = useState(false);
+  const previous = useRef<HTMLButtonElement>(null);
+  const [paging, setPaging] = useState<"next" | "previous">();
   const [opened, setOpened] = useState(false);
   const busy = state === "busy";
   const active = useRef(false);
@@ -201,26 +205,35 @@ export function FleetBillingHistory({ generation, settlement, owned }: HistoryPr
 
   useEffect(() => {
     if (!paging || busy || document.activeElement !== document.body) return;
-    (next.current ?? first.current)?.focus();
+    const trigger = paging === "previous" ? previous : next;
+    (trigger.current ?? first.current)?.focus();
   }, [paging, busy]);
 
-  async function load(cursor: Cursor | null) {
+  function back(current: Cursor) {
+    // Core rejects offset zero. Reread page one with a null cursor, then
+    // require its continuation to lead to the page we just left.
+    const offset = current.offset - PAGE_SIZE;
+    void load(offset ? { watermark: current.watermark, offset } : null, current);
+  }
+
+  async function load(cursor: Cursor | null, returnTo?: Cursor) {
     if (pending.current || !active.current || !owned()) return;
     pending.current = true;
-    setPaging(cursor !== null);
-    setPage(undefined);
+    setPaging(returnTo ? "previous" : cursor ? "next" : undefined);
+    setLoaded(undefined);
     setState("busy");
     try {
       const result = await invoke<Page>("orchestration_billing_history", {
         generation, cursor, ...(settlement ? { review: "settlementV1" } : {}),
       });
       if (!active.current || !owned()) return;
-      if (!matches(result, generation, cursor, settlement)) {
+      if (!matches(result, generation, cursor, settlement)
+        || (returnTo && (result.next?.offset !== returnTo.offset || result.next.watermark !== returnTo.watermark))) {
         setState("failed");
         return;
       }
       setOpened(true);
-      setPage(result);
+      setLoaded({ page: result, cursor });
       setState("loaded");
     } catch {
       if (active.current && owned()) setState("failed");
@@ -234,18 +247,25 @@ export function FleetBillingHistory({ generation, settlement, owned }: HistoryPr
       <Button data-testid="usage-billing-history" ref={first} busy={busy && !paging} disabled={busy} onClick={() => void load(null)}>
         {t(opened || state === "failed" ? "orchestration.billRefresh" : "orchestration.billHistory")}
       </Button>
-      {(page?.next || (busy && paging)) && <Button ref={next} busy={busy} data-testid="usage-billing-next"
+      {(position || (busy && paging === "previous")) && <Button ref={previous} busy={busy}
+        data-testid="usage-billing-previous" onClick={() => position && back(position)}>
+        {t("orchestration.billPrevious")}
+      </Button>}
+      {(page?.next || (busy && paging === "next")) && <Button ref={next} busy={busy} data-testid="usage-billing-next"
         onClick={() => page?.next && void load(page.next)}>
         {t("orchestration.billNext")}
       </Button>}
       {opened && <Button data-testid="usage-billing-hide" onClick={() => {
-        setPage(undefined);
+        setLoaded(undefined);
         setState("idle");
         setOpened(false);
-        setPaging(false);
+        setPaging(undefined);
         first.current?.focus();
       }} disabled={busy}>{t("orchestration.billHide")}</Button>}
       <span data-testid="usage-billing-history-status" role={state === "failed" ? "alert" : "status"}>
+        {page && (position || page.next) && <>{t("orchestration.billPageNumber", {
+          page: 1 + (position?.offset ?? 0) / PAGE_SIZE,
+        })} · </>}
         {t(state === "failed" ? "orchestration.billError" : state === "busy" ? "orchestration.billLoading"
           : page && !page.items.length && !page.unavailable ? "orchestration.billEmpty" : "orchestration.billHistoryHint")}
       </span>

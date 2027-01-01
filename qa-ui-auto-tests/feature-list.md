@@ -26488,6 +26488,10 @@ controls:
   selector: '[data-testid="usage-billing-page"]'
   kind: display
   optional: true
+- id: usage-billing-previous
+  selector: '[data-testid="usage-billing-previous"]'
+  kind: interactive
+  optional: true
 - id: usage-billing-next
   selector: '[data-testid="usage-billing-next"]'
   kind: interactive

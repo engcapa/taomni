@@ -148,6 +148,19 @@ steps:
 - assert_not_visible: '[data-testid="usage-billing-subtotals"]'
 - assert_not_visible: '[data-testid="usage-billing-conversion"]'
 - assert_not_visible: '[data-testid="usage-billing-next"]'
+- assert_enabled: '[data-testid="usage-billing-previous"]'
+- assert_text:
+    selector: '[data-testid="usage-billing-history-status"]'
+    contains: Page 2
+- click: '[data-testid="usage-billing-previous"]'
+- assert_text:
+    selector: '[data-testid="usage-billing-history-status"]'
+    contains: Page 1
+- assert_text:
+    selector: '[data-testid="usage-billing-subtotals"]'
+    contains: On hold (1) · KWD 1.25 · USD 4.0625
+- assert_not_visible: '[data-testid="usage-billing-previous"]'
+- assert_focus_on: '[data-testid="usage-billing-history"]'
 - click: '[data-testid="usage-billing-history"]'
 - assert_text:
     selector: '[data-testid="usage-billing-conversion"]'
@@ -328,8 +341,9 @@ verification:
     - 54
     - 59
     - 61
-    - 66
     - 68
+    - 73
+    - 75
     checkpoints:
     - step: 55
       expectation: Two rows cannot fit after offset twelve under the original limit of thirteen.
@@ -348,18 +362,30 @@ verification:
     - step: 64
       expectation: The previous quote is gone.
     - step: 65
-      expectation: The last page has no cursor.
+      expectation: The last page has no forward cursor.
+    - step: 66
+      expectation: The last page can be reviewed in reverse.
     - step: 67
-      expectation: A new read starts from the latest page.
+      expectation: Unavailable entries still occupy their page.
     - step: 69
-      expectation: Hide clears the entire reviewed projection.
+      expectation: A return to the start uses a fresh read of page one.
     - step: 70
-      expectation: No previous rate remains mounted.
+      expectation: Recompute the held amount after checking the same continuation.
     - step: 71
-      expectation: Dismissal removes the page totals.
+      expectation: There is no earlier page.
     - step: 72
+      expectation: Focus returns to the first-page action when Previous disappears.
+    - step: 74
+      expectation: A new read starts from the latest page.
+    - step: 76
+      expectation: Hide clears the entire reviewed projection.
+    - step: 77
+      expectation: No previous rate remains mounted.
+    - step: 78
+      expectation: Dismissal removes the page totals.
+    - step: 79
       expectation: Keyboard focus returns to the original action.
-    - step: 73
+    - step: 80
       expectation: No renderer error was emitted.
     results:
     - 55
@@ -371,18 +397,30 @@ verification:
     - 63
     - 64
     - 65
+    - 66
     - 67
     - 69
     - 70
     - 71
     - 72
-    - 73
+    - 74
+    - 76
+    - 77
+    - 78
+    - 79
+    - 80
   visual:
   - check: Review exact amounts and focus in both languages
     method: manual
     reason: Check expanded dates, long numbers, screen reader output, both themes, font endpoints, IME, Enter, Escape and native
       menu routing in the main window.
   native:
+  - check: Return to an earlier page after a correction or release of a hold
+    method: external
+    reason: On the original unlocked subscription with at least three pages, walk back without caching the old rows.
+      Require a current held or settled state for the same revision. Import a new revision while on page two. A return
+      to the first page must discard the changed cursor and all amounts until an explicit refresh. Repeat without
+      conversion access and while withdrawing access.
   - check: Verify transient withdrawal of the original ledger authority
     method: external
     reason: In the isolated unlocked main window, briefly hide the window, change tabs, replace its subscription
