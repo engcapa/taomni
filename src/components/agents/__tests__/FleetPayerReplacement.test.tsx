@@ -201,4 +201,140 @@ it("does not offer replacement on the older capability set", async () => {
   click("limited-exit-2");
   absent("limited-replace");
   absent("limited-readmit-paid");
+  absent("return-replacement-gap");
+});
+
+async function earlierDeparture(paid = true) {
+  await open((paid ? "paid" : "1") + "&replacementGap=3");
+  absent("return-replacement-gap");
+  click(paid ? "limited-readmit-paid" : "limited-readmit");
+  expect(el("return-replacement-gap")).not.toBeChecked();
+  absent("return-single-gap");
+  click("return-replacement-gap");
+  expect(el("limited-review")).toBeDisabled();
+  edit("return-depth", "3");
+  expect(el("limited-review")).toBeEnabled();
+}
+
+async function approveEarlier(paid = true) {
+  await earlierDeparture(paid);
+  click("limited-review");
+  const summary = await ready("return-series");
+  const history = ["One account left 3 renewals ago", "All 2 accounts stayed", "3 accounts became 2", "2019-10-01", "2019-12-02"];
+  for (const text of history) expect(summary).toHaveTextContent(text);
+  expect(calls()[0]).toMatchObject({
+    type: "replacePayer", previousFunding: original, previousAccounts: 2, replacementGapPeriods: 3,
+    exitingAccounts: [leaving], readmit: paid ? "inactive" : "unused",
+  });
+  expect(calls()[0]).not.toHaveProperty("singleGapPeriods");
+  absent("return-capacity");
+  absent("omit-return-1");
+  expect(el("limited-member-1")).toHaveFocus();
+  click("limited-member-1");
+  click("limited-member-2");
+  expect(el("limited-agree")).toBeDisabled();
+  click("limited-member-3");
+  expect(el("limited-apply")).toBeDisabled();
+  click("limited-agree");
+  click("limited-apply");
+  const dialog = await screen.findByTestId("confirm-dialog-message");
+  for (const text of [leaving, returning, original, "No balance transfers", ...history,
+    paid ? "Only USD 2.500000001 remains" : "4.000000001"]) expect(dialog).toHaveTextContent(text);
+  expect(writes()).toHaveLength(0);
+}
+
+async function answerEarlier(fault?: string) {
+  invoke.mockImplementationOnce(async (_, { request }) => {
+    const result = acknowledgement(request.action.operation);
+    result.budget.restrictedFunding.accounts = 2;
+    if (fault === "approval") {
+      const rows = result.consents as { original: { reduction: { periods: { approvedAtMs: number }[] } } }[];
+      rows[2].original.reduction.periods[1].approvedAtMs++;
+    }
+    return { generation: request.generation, result: {
+      ...result, previousFunding: original, previousAccounts: 2, exitingAccounts: [leaving],
+      ...(fault === "group" ? { readmittedAccounts: [returning] } : { readmittedAccount: returning }),
+      ...(fault === "ordinary" ? {} : fault === "mode" ? { singleGapPeriods: 3 } : { replacementGapPeriods: fault === "depth" ? 2 : 3 }),
+    } };
+  });
+  await act(async () => { fireEvent.click(confirm()); });
+}
+
+it.each([true, false])("R2266 replaces one payer after a verified absence with paid history %s", async (paid) => {
+  await approveEarlier(paid);
+  await answerEarlier();
+  expect(await ready("limited-active")).toHaveTextContent("2 approved");
+  expect(writes()).toHaveLength(1);
+  expect(writes()[0]).toMatchObject({
+    replacementGapPeriods: 3, previousAccounts: 2, readmittedAccount: returning, exitingAccounts: [leaving],
+    consents: [{ type: "continue" }, { type: "leave" }, { type: paid ? "readmitInactive" : "readmit" }],
+  });
+  for (const key of ["groupReview", "readmittedAccounts", "singleGapPeriods", "combinedExit"]) {
+    expect(writes()[0]).not.toHaveProperty(key);
+  }
+});
+
+it.each(["ordinary", "mode", "depth", "group", "approval"])("R2266 retires an inconsistent %s replacement receipt without retry", async (fault) => {
+  await approveEarlier();
+  await answerEarlier(fault);
+  expect(await ready("tools-error")).toHaveTextContent("could not be verified");
+  absent("limited-active");
+  absent("return-series");
+  expect(writes()).toHaveLength(1);
+});
+
+it("R2266 clears the earlier length on changing the mode or either party and blocks invalid lengths", async () => {
+  await earlierDeparture();
+  for (const invalid of ["", "1", "03", "３", "4 ", "13"]) {
+    edit("return-depth", invalid);
+    expect(el("limited-review")).toBeDisabled();
+    expect(el("return-depth")).toHaveAttribute("aria-invalid", "true");
+  }
+  edit("return-depth", "3");
+  click("return-replacement-gap");
+  absent("return-depth");
+  click("return-replacement-gap");
+  expect(el("return-depth")).toHaveValue("");
+  edit("return-depth", "3");
+  click("limited-readmit-paid");
+  click("limited-readmit");
+  expect(el("return-replacement-gap")).not.toBeChecked();
+  click("return-replacement-gap");
+  edit("return-depth", "3");
+  click("limited-exit-2");
+  absent("return-replacement-gap");
+  click("limited-exit-1");
+  click("limited-readmit-paid");
+  expect(el("return-replacement-gap")).not.toBeChecked();
+  absent("return-depth");
+  expect(calls()).toEqual([]);
+});
+
+it("R2266 rejects a changed intermediate roster before presenting a replacement", async () => {
+  await earlierDeparture();
+  invoke.mockImplementation(async (command, args) => {
+    const response = await invokeOrchestration(command, args) as { result?: {
+      status: string; consents: { original: { reduction: { periods: { before: number }[] } } }[];
+    } };
+    if (response.result?.status === "review") response.result.consents[2].original.reduction.periods[1].before++;
+    return response;
+  });
+  click("limited-review");
+  await ready("limited-error");
+  absent("return-series");
+  absent("limited-member-1");
+  expect(writes()).toHaveLength(0);
+});
+
+it("R2266 shows the earlier departure in Chinese and cancels the original approval on Vault loss", async () => {
+  setLocale("zh-CN");
+  await earlierDeparture();
+  expect(el("return-replacement-gap").parentElement).toHaveTextContent("更早");
+  click("limited-review");
+  expect(await ready("return-series")).toHaveTextContent("第 3 次续期时仅一户退出");
+  act(() => vault.setState({ state: "locked" }));
+  absent("return-series");
+  absent("limited-member-1");
+  expect(writes()).toHaveLength(0);
+  expect(calls().at(-1)?.type).toBe("cancel");
 });

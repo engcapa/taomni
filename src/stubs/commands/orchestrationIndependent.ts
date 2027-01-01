@@ -265,7 +265,12 @@ export function restrictedFixture(op: Record<string, unknown>, run: Budget, acco
   const requested = query.get("reviewDuration");
   const duration = requested && /^(8|9|10|11|12)$/.test(requested) ? Number(requested) : undefined;
   const absentDuration = query.get("absentReturn") === "extended" ? duration ?? 8 : 5;
-  const singleGap = query.get("singleGap");
+  const replacingEarlier = Object.hasOwn(op, "replacementGapPeriods");
+  if (replacingEarlier && (!replacement || op.replacementGapPeriods !== 3 || query.get("replacementGap") !== "3"
+    || ["singleGapPeriods", "reductions", "reviewedPeriods", "rejoinedPeriods", "repeatedPeriods", "absentPeriods"]
+      .some((key) => Object.hasOwn(op, key)))) throw new Error();
+  if (replacement && query.has("replacementGap") && !replacingEarlier) throw new Error();
+  const singleGap = replacingEarlier ? returnPayer : query.get("singleGap");
   if (Object.hasOwn(op, "singleGapPeriods") && (returnPayer !== "all" || op.singleGapPeriods !== 3
     || (singleGap !== "paid" && singleGap !== "unused") || op.previousAccounts !== 2
     || ["reductions", "reviewedPeriods", "rejoinedPeriods", "repeatedPeriods", "absentPeriods"]
@@ -313,7 +318,8 @@ export function restrictedFixture(op: Record<string, unknown>, run: Budget, acco
     const selected = subset ? { exitingAccounts: (entries as string[]).slice(),
       ...(extra ? { voluntaryPayers: (extra as string[]).slice() } : {}) } : {};
     limited = { ...selected,
-      singleGap: op.singleGapPeriods === 3 && (singleGap === "paid" || singleGap === "unused") ? singleGap : undefined,
+      singleGap: (replacingEarlier || op.singleGapPeriods === 3)
+        && (singleGap === "paid" || singleGap === "unused") ? singleGap : undefined,
       absentHistory: op.absentPeriods === absentDuration,
       repeatedHistory: op.repeatedPeriods === (duration ?? 5), rejoinedHistory: op.rejoinedPeriods === (duration ?? 2),
       retainedHistory: op.reviewedPeriods === (duration ?? 2), series: op.reductions === 2, returnPayer, group: op.type === "recheckGroup" || subset || mixed()

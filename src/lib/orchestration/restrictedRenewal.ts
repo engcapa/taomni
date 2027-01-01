@@ -254,6 +254,7 @@ export async function inspectRestricted(generation: string, source: Rebuild, pre
     : source.replacePayer ? {
       type: "replacePayer", runId, scopeKey, renewalReview, terms, previousFunding: prior,
       previousAccounts: evidence.accounts.length, exitingAccounts: exits, readmit: source.readmitInactive ? "inactive" : "unused",
+      ...depthFields(source),
     } : source.readmitUnused || source.readmitInactive || source.readmitGroup ? {
       type: source.readmitGroup ? "readmitGroup" : source.readmitInactive ? "readmitInactive" : "readmitUnused",
       runId, scopeKey, renewalReview, terms, previousFunding: prior,
@@ -385,6 +386,8 @@ export async function confirmRestricted<T>(generation: string, source: Rebuild, 
   if (!fields(r, (source.evidence.expiredRoster ? 15 : mixed ? 14 : retireExpiredPayers ? 13 : source.exitingAccounts || retireInactive || retireUnused || retireLapsed ? 12 : previousAccounts ? 11 : previousFunding ? 10 : 9)
     + Number(!!source.voluntaryPayers) + Number(!!source.evidence.endedPayers) + Number(!!source.evidence.exhaustedPayers) + Number(names.length > 0)
     + Number(!!groupReview) + Object.keys(depthFields(source)).length)
+    || Object.hasOwn(r, "replacementGapPeriods") !== !!source.replacementGapPeriods
+    || r.replacementGapPeriods !== source.replacementGapPeriods
     || Object.hasOwn(r, "singleGapPeriods") !== !!source.singleGapPeriods || r.singleGapPeriods !== source.singleGapPeriods
     || Object.hasOwn(r, "absentPeriods") !== !!source.absentPeriods || r.absentPeriods !== source.absentPeriods
     || Object.hasOwn(r, "repeatedPeriods") !== !!source.repeatedPeriods || r.repeatedPeriods !== source.repeatedPeriods

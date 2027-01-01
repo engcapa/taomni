@@ -23,7 +23,9 @@ impl ReturningGroup {
         rows: &[Value],
     ) -> Result<Self> {
         let valid = match mode {
-            Readmission::Single(_) | Readmission::SingleGap(_) => candidates.len() == 1,
+            Readmission::Single(_)
+            | Readmission::SingleGap(_)
+            | Readmission::ReplacementGap(_, _) => candidates.len() == 1,
             Readmission::Absent(_) => (1..=6).contains(&candidates.len()),
             Readmission::Series(count) => (count..=6).contains(&candidates.len()),
             Readmission::Group
@@ -101,11 +103,17 @@ impl ReturningGroup {
         };
         match (self.mode, suffix) {
             (
-                Some(Readmission::Single(Retirement::Unused)),
+                Some(
+                    Readmission::Single(Retirement::Unused)
+                    | Readmission::ReplacementGap(Retirement::Unused, _),
+                ),
                 [Consent::Readmit { original, .. }],
             )
             | (
-                Some(Readmission::Single(Retirement::Inactive)),
+                Some(
+                    Readmission::Single(Retirement::Inactive)
+                    | Readmission::ReplacementGap(Retirement::Inactive, _),
+                ),
                 [Consent::ReadmitInactive { original, .. }],
             ) => self.choice.is_none() && original == record,
             _ => false,
@@ -163,6 +171,13 @@ impl ReturningGroup {
         }
     }
 
+    pub(super) fn replacement_gap_periods(&self) -> Option<usize> {
+        match self.mode {
+            Some(Readmission::ReplacementGap(_, count)) => Some(count),
+            _ => None,
+        }
+    }
+
     pub(super) fn rejoined_periods(&self) -> Option<usize> {
         match self.mode {
             Some(Readmission::Rejoined(count)) => Some(count),
@@ -199,7 +214,11 @@ impl ReturningGroup {
     pub(super) fn confirms(&self, one: Option<&String>, group: Option<&[String]>) -> bool {
         match (self.mode, one, group) {
             (None, None, None) => self.items.is_empty(),
-            (Some(Readmission::Single(_)), Some(alias), None) => self.aliases() == [alias.as_str()],
+            (
+                Some(Readmission::Single(_) | Readmission::ReplacementGap(_, _)),
+                Some(alias),
+                None,
+            ) => self.aliases() == [alias.as_str()],
             (
                 Some(
                     Readmission::Group
@@ -226,8 +245,11 @@ impl ReturningGroup {
             result["groupReview"] = json!(original);
         }
         match self.mode {
-            Some(Readmission::Single(_)) => {
-                result["readmittedAccount"] = json!(self.items[0].0.account_alias)
+            Some(Readmission::Single(_) | Readmission::ReplacementGap(_, _)) => {
+                result["readmittedAccount"] = json!(self.items[0].0.account_alias);
+                if let Some(count) = self.replacement_gap_periods() {
+                    result["replacementGapPeriods"] = json!(count);
+                }
             }
             Some(
                 Readmission::Group

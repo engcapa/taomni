@@ -20,6 +20,11 @@ impl Readmission {
             Self::Single(_) => Some(1),
             Self::Group if active < 6 => Some(1),
             Self::SingleGap(n) if (2..=MAX_REVIEW_PERIODS).contains(&n) => Some(n),
+            Self::ReplacementGap(Retirement::Unused | Retirement::Inactive, n)
+                if active >= 2 && (2..=MAX_REVIEW_PERIODS).contains(&n) =>
+            {
+                Some(n)
+            }
             Self::Series(n) if (2..=7 - active).contains(&n) => Some(n),
             Self::Window(n) if active < 6 && (2..=MAX_REVIEW_PERIODS).contains(&n) => Some(n),
             Self::Rejoined(n)
@@ -225,7 +230,10 @@ impl OriginalFunding {
         let absent = matches!(mode, Readmission::Absent(_));
         let rejoined =
             absent || matches!(mode, Readmission::Rejoined(_) | Readmission::Repeated(_));
-        let single_gap = matches!(mode, Readmission::SingleGap(_));
+        let single_gap = matches!(
+            mode,
+            Readmission::SingleGap(_) | Readmission::ReplacementGap(_, _)
+        );
         let interval = single_gap || rejoined || matches!(mode, Readmission::Window(_));
         let mut returns = Reentries::for_review(self, mode);
         let mut periods = Vec::new();
@@ -315,14 +323,46 @@ impl OriginalFunding {
         let run = self.scope.strip_prefix("run:").ok_or_else(reset_required)?;
         let (departed, chain) = self.candidates(s, mode, now)?;
         let count = departed.len();
-        let keys = departed
+        let mut keys = departed
             .iter()
             .map(|row| row.member.key.as_str())
             .collect::<BTreeSet<_>>();
-        if keys.len() != count {
+        let replacing = matches!(mode, Readmission::ReplacementGap(_, _));
+        if replacing {
+            keys.extend(self.members.iter().map(|member| member.key.as_str()));
+        }
+        if keys.len() != count + if replacing { self.members.len() } else { 0 } {
             return Err(reset_required());
         }
         let mut proofs = witnesses(s, run, &keys, now)?;
+        // Recheck the original dispatch pins for both sides of a replacement
+        // inside the writer too. A departing payer can be on a different
+        // provider and no longer appears in the newly funded member list.
+        let chain = if replacing {
+            let mut payers = Vec::with_capacity(self.members.len());
+            for member in &self.members {
+                let (identity, evidence) = proofs.remove(&member.key).ok_or_else(reset_required)?;
+                let scope = build_budget_scope_key(
+                    &identity.account,
+                    &identity.provider,
+                    "local",
+                    run,
+                    Some(member.end),
+                );
+                member.same(s, &scope)?;
+                payers.push((&member.key, evidence));
+            }
+            Some(hash(
+                &json!([
+                    "taomni.restricted.replacement-pins.v1",
+                    chain.ok_or_else(reset_required)?,
+                    payers
+                ])
+                .to_string(),
+            ))
+        } else {
+            chain
+        };
         let mut restored = Vec::with_capacity(count);
         for row in departed {
             let mut candidate = row.member;
@@ -335,7 +375,17 @@ impl OriginalFunding {
                 Retirement::Unused
             };
             let domain = match mode {
-                Readmission::Single(expected) if kind != expected => return Err(reset_required()),
+                Readmission::Single(expected) | Readmission::ReplacementGap(expected, _)
+                    if kind != expected =>
+                {
+                    return Err(reset_required());
+                }
+                Readmission::ReplacementGap(Retirement::Unused, _) => {
+                    "taomni.restricted.replace-unused-gap.v1"
+                }
+                Readmission::ReplacementGap(Retirement::Inactive, _) => {
+                    "taomni.restricted.replace-inactive-gap.v1"
+                }
                 Readmission::Single(Retirement::Unused) => "taomni.restricted.readmit.v1",
                 Readmission::Single(Retirement::Inactive) => {
                     "taomni.restricted.readmit-inactive.v1"
@@ -364,6 +414,7 @@ impl OriginalFunding {
             record.source_review = match mode {
                 Readmission::Window(depth)
                 | Readmission::SingleGap(depth)
+                | Readmission::ReplacementGap(_, depth)
                 | Readmission::Rejoined(depth)
                 | Readmission::Repeated(depth)
                 | Readmission::Absent(depth) => {

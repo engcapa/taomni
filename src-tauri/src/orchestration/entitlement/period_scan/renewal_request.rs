@@ -50,6 +50,8 @@ pub(in crate::orchestration::billing_receipts::entitlement) enum Operation {
         terms: Terms,
     },
     ReplacePayer {
+        #[serde(default, deserialize_with = "present_review_periods")]
+        replacement_gap_periods: Option<usize>,
         run_id: String,
         scope_key: String,
         renewal_review: String,
@@ -189,6 +191,8 @@ pub(in crate::orchestration::billing_receipts::entitlement) enum Operation {
         combined_exit: Option<bool>,
         #[serde(default, deserialize_with = "present_review")]
         readmitted_account: Option<String>,
+        #[serde(default, deserialize_with = "present_review_periods")]
+        replacement_gap_periods: Option<usize>,
         #[serde(default, deserialize_with = "present_exits")]
         readmitted_accounts: Option<Vec<String>>,
         #[serde(default, deserialize_with = "present_review")]
@@ -338,16 +342,20 @@ impl Operation {
                 previous_accounts,
                 exiting_accounts,
                 readmit,
+                replacement_gap_periods,
                 ..
             } => {
-                // One paying member must stay. Recover only the unique
-                // missing member of the immediately preceding grant.
+                // One paying member must stay. Earlier departures require
+                // a separate explicit span through every unchanged grant.
                 if !(2..=6).contains(previous_accounts) || *readmit == Retirement::Lapsed {
                     return Err(super::invalid());
                 }
                 let mut previous =
                     Previous::narrower(previous_funding, *previous_accounts, exiting_accounts)?;
-                previous.readmit = Some(Readmission::Single(*readmit));
+                previous.readmit = Some(match replacement_gap_periods {
+                    Some(count) => Readmission::ReplacementGap(*readmit, *count),
+                    None => Readmission::Single(*readmit),
+                });
                 Some(previous)
             }
             Operation::RecheckSubset {
@@ -475,6 +483,7 @@ impl Offer {
             retire_expired_payers,
             combined_exit,
             readmitted_account,
+            replacement_gap_periods,
             readmitted_accounts,
             group_review,
             reductions,
@@ -495,6 +504,7 @@ impl Offer {
             && self.returning.parent_review() == group_review.as_deref()
             && self.returning.reductions() == *reductions
             && self.returning.single_gap_periods() == *single_gap_periods
+            && self.returning.replacement_gap_periods() == *replacement_gap_periods
             && self.returning.reviewed_periods() == *reviewed_periods
             && self.returning.rejoined_periods() == *rejoined_periods
             && self.returning.repeated_periods() == *repeated_periods

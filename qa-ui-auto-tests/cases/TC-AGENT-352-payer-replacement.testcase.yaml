@@ -1,7 +1,7 @@
 id: TC-AGENT-352
-title: 原出资人一户退出并复核上期退出的一户
-description: Two current payers. Keep the first. Recheck the original payer who left at the last renewal. Only the two eligible
-  balances can fund the next period. Inspect and cancel before submitting.
+title: 一户退出时复核上期或更早退出的原出资人
+description: Keep one current payer and review the unique account that left at the last renewal or three renewals ago.
+  Only the two eligible balances can fund the next period. Inspect and cancel before submitting.
 modes:
 - browser
 covers:
@@ -159,6 +159,137 @@ steps:
 - press:
     selector: '[data-testid="fleet-limited-close"]'
     key: Enter
+- assert_focus_on: '[data-testid="fleet-limited-recheck"]'
+- assert_no_runtime_errors: null
+- open: ${cfg.app.base_url}/?fleetFixture=budget-renewal&signedCycle=sources-mismatch&periodWindows=1&localPeriod=1&accountPeriod=1&independentPeriods=restricted&paidLimit=1&continuation=group&returnPayer=paid&voluntaryPayers=1&replacementGap=3
+- vault_setup_from_settings: qa-agent-352
+- wait_for: '[data-testid="welcome-panel"]'
+- click: '[data-testid="home-open-agents"]'
+- wait_for: '[data-testid="fleet-task-item-T-141"]'
+- click: '[data-testid="fleet-task-item-T-141"]'
+- click: '[data-testid="fleet-run-tools"]'
+- wait_for: '[data-testid="fleet-budget-read"]'
+- click: '[data-testid="fleet-budget-read"]'
+- wait_for: '[data-testid="fleet-independent-read"]'
+- click: '[data-testid="fleet-independent-read"]'
+- wait_for: '[data-testid="fleet-independent-result"]'
+- press:
+    selector: '[data-testid="fleet-limited-recheck"]'
+    key: 'Enter'
+- wait_for: '[data-testid="fleet-limited-original-group"]'
+- press:
+    selector: '[data-testid="fleet-limited-subset"]'
+    key: 'Enter'
+- wait_for: '[data-testid="fleet-limited-selection"]'
+- fill:
+    selector: '[data-testid="fleet-limited-amount"]'
+    value: '5.500000002'
+- fill:
+    selector: '[data-testid="fleet-limited-end"]'
+    value: '2098-01-01T12:00'
+- press:
+    selector: '[data-testid="fleet-limited-exit-2"]'
+    key: 'Space'
+- assert_not_visible: '[data-testid="fleet-return-replacement-gap"]'
+- press:
+    selector: '[data-testid="fleet-limited-readmit-paid"]'
+    key: 'Space'
+- assert_not_visible: '[data-testid="fleet-return-single-gap"]'
+- press:
+    selector: '[data-testid="fleet-return-replacement-gap"]'
+    key: 'Space'
+- assert_text:
+    selector: '[data-testid="fleet-limited-editor"]'
+    contains: 'Count consecutive renewals from that departure'
+- assert_disabled: '[data-testid="fleet-limited-review"]'
+- fill:
+    selector: '[data-testid="fleet-return-depth"]'
+    value: '1'
+- assert_disabled: '[data-testid="fleet-limited-review"]'
+- fill:
+    selector: '[data-testid="fleet-return-depth"]'
+    value: '13'
+- assert_disabled: '[data-testid="fleet-limited-review"]'
+- fill:
+    selector: '[data-testid="fleet-return-depth"]'
+    value: '3'
+- assert_enabled: '[data-testid="fleet-limited-review"]'
+- press:
+    selector: '[data-testid="fleet-return-replacement-gap"]'
+    key: 'Space'
+- assert_not_visible: '[data-testid="fleet-return-depth"]'
+- press:
+    selector: '[data-testid="fleet-return-replacement-gap"]'
+    key: 'Space'
+- assert_disabled: '[data-testid="fleet-limited-review"]'
+- fill:
+    selector: '[data-testid="fleet-return-depth"]'
+    value: '3'
+- press:
+    selector: '[data-testid="fleet-limited-review"]'
+    key: 'Enter'
+- wait_for: '[data-testid="fleet-return-series"]'
+- assert_text:
+    selector: '[data-testid="fleet-return-series"]'
+    contains: 'Renewal 1 back · All 2 accounts stayed'
+- assert_text:
+    selector: '[data-testid="fleet-return-series"]'
+    contains: 'Renewal 2 back · All 2 accounts stayed'
+- assert_text:
+    selector: '[data-testid="fleet-return-series"]'
+    contains: '3 accounts became 2'
+- assert_text:
+    selector: '[data-testid="fleet-return-series"]'
+    contains: '2019-10-01T00:00:00.000Z'
+- assert_text:
+    selector: '[data-testid="fleet-limited-reduced"]'
+    contains: 'eeeeeeeeeeeeeeee'
+- assert_text:
+    selector: '[data-testid="fleet-limited-reduced"]'
+    contains: '7777777777777777'
+- assert_not_visible: '[data-testid="fleet-return-capacity"]'
+- assert_focus_on: '[data-testid="fleet-limited-member-1"]'
+- press:
+    selector: '[data-testid="fleet-limited-member-1"]'
+    key: 'Space'
+- press:
+    selector: '[data-testid="fleet-limited-member-2"]'
+    key: 'Space'
+- assert_disabled: '[data-testid="fleet-limited-agree"]'
+- press:
+    selector: '[data-testid="fleet-limited-member-3"]'
+    key: 'Space'
+- assert_disabled: '[data-testid="fleet-limited-apply"]'
+- press:
+    selector: '[data-testid="fleet-limited-agree"]'
+    key: 'Space'
+- press:
+    selector: '[data-testid="fleet-limited-apply"]'
+    key: 'Enter'
+- wait_for: '[data-testid="confirm-dialog-cancel"]'
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: 'One account left 3 renewals ago'
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: '2019-12-02T00:00:00.000Z'
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: 'Only USD 2.500000001 remains'
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: 'No balance transfers'
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: '5.500000002'
+- press:
+    selector: '[data-testid="confirm-dialog-cancel"]'
+    key: 'Escape'
+- assert_focus_on: '[data-testid="fleet-limited-apply"]'
+- assert_not_visible: '[data-testid="fleet-limited-active"]'
+- press:
+    selector: '[data-testid="fleet-limited-close"]'
+    key: 'Enter'
 - assert_focus_on: '[data-testid="fleet-limited-recheck"]'
 - assert_no_runtime_errors: null
 verification:
@@ -381,12 +512,96 @@ verification:
       expectation: The keyboard can start an independent review again.
     - step: 73
       expectation: No runtime errors occurred.
+  - id: R3
+    requirement: Authorize a replacement across unchanged renewals only after reviewing the exact span and both parties.
+    ui_standard: [UI-BTN-01, UI-CHK-01, UI-INP-01, UI-KEY-01, UI-DLG-04, UI-FOC-02, UI-I18N-01, UI-PAT-06]
+    actions: [74, 75, 77, 79, 80, 82, 84, 86, 88, 90, 91, 92, 94, 96, 99, 101, 103, 105, 107, 109, 110, 120, 121, 123, 125, 126, 133, 136]
+    results: [76, 78, 81, 83, 85, 87, 89, 93, 95, 97, 98, 100, 102, 104, 106, 108, 111, 112, 113, 114, 115, 116, 117, 118, 119, 122, 124, 127, 128, 129, 130, 131, 132, 134, 135, 137, 138]
+    checkpoints:
+    - step: 76
+      expectation: The account fixture has opened.
+    - step: 78
+      expectation: The original task is available.
+    - step: 81
+      expectation: The budget can be read.
+    - step: 83
+      expectation: The owner can inspect the funding history.
+    - step: 85
+      expectation: The independent period is loaded.
+    - step: 87
+      expectation: The original paying group is verified.
+    - step: 89
+      expectation: The owner can select one departing payer.
+    - step: 93
+      expectation: Checking a departure does not imply an earlier return.
+    - step: 95
+      expectation: The group readmission path cannot authorize a replacement.
+    - step: 97
+      expectation: The prompt counts the departure through the latest approval.
+    - step: 98
+      expectation: A missing interval blocks review.
+    - step: 100
+      expectation: An immediate replacement is a separate decision.
+    - step: 102
+      expectation: The owner cannot exceed twelve approvals.
+    - step: 104
+      expectation: The explicit three-approval choice can be reviewed.
+    - step: 106
+      expectation: Returning to the immediate choice clears the earlier span.
+    - step: 108
+      expectation: The old interval cannot be reused without fresh input.
+    - step: 111
+      expectation: The review displays the approvals in order.
+    - step: 112
+      expectation: The last renewal kept both original payers.
+    - step: 113
+      expectation: The intermediate roster is also unchanged.
+    - step: 114
+      expectation: Only one account left at the earliest renewal.
+    - step: 115
+      expectation: The original departure is dated.
+    - step: 116
+      expectation: The currently departing payer remains visible.
+    - step: 117
+      expectation: Only the original missing member may return.
+    - step: 118
+      expectation: A group subset is unavailable.
+    - step: 119
+      expectation: Focus starts on the first payer.
+    - step: 122
+      expectation: The returning member still requires independent consent.
+    - step: 124
+      expectation: The whole decision still needs approval.
+    - step: 127
+      expectation: The owner can cancel before writing.
+    - step: 128
+      expectation: The final decision includes the original span.
+    - step: 129
+      expectation: The last approval is independently dated.
+    - step: 130
+      expectation: The earlier payment stays with the returning account.
+    - step: 131
+      expectation: The departing balance cannot be transferred.
+    - step: 132
+      expectation: The requested amount uses the two remaining balances.
+    - step: 134
+      expectation: Cancelling returns focus to the original decision.
+    - step: 135
+      expectation: Cancelling does not authorize a replacement.
+    - step: 137
+      expectation: The owner can begin another independent review.
+    - step: 138
+      expectation: The review and cancellation complete without runtime errors.
   visual:
   - check: Inspect all original payments, roles, limits, deadlines and the last approval in both languages.
     method: manual
     reason: Check keyboard order, long identifiers, narrow layouts, font endpoints and both themes. Each role must stay next
       to the correct original account.
   native:
+  - check: Review the same accounts across two to twelve consecutive approvals.
+    method: external
+    reason: Verify each signed fee and the original approval. Repeat with a missing intermediate proof or changed identity,
+      confirm that no replacement is submitted twice and check the remaining limits after restart.
   - check: Reconcile a two to six payer renewal and the unique original member who left last time.
     method: external
     reason: Use a signed release with independent logins and bills. Run separately with no earlier payments and with signed
