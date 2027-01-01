@@ -173,18 +173,23 @@ export function handoffTarget(source: OrchestrationTask, row: OrchestrationTask)
     row.state === "running" && !!row.activeDispatchId && row.slotHeld === true && row.dispatchState === "active";
 }
 
-export function handoffSelection(source: OrchestrationTask, target: OrchestrationTask,
-  purpose: HandoffPurpose, fields: HandoffField[]): HandoffSelection | null {
-  const available = selectableHandoffFields(source, purpose);
+export function handoffRoute(source: OrchestrationTask, target: OrchestrationTask, purpose: HandoffPurpose) {
   if (!handoffTarget(source, target) || source.handoff?.deliveryState === "pending" ||
     ![source.revision, target.revision].every((v) => /^[1-9]\d*$/.test(v) && Number.isSafeInteger(Number(v))) ||
-    !fields.length || fields.some((field, i) => !available.includes(field) ||
-      (i > 0 && available.indexOf(field) <= available.indexOf(fields[i - 1]))) ||
     (purpose !== "diagnose" && purpose !== "review")) return null;
   return {
     runId: source.runId, sourceTaskId: source.id, sourceRevision: source.revision, targetThread: target.id,
-    targetRevision: target.revision, targetDispatch: target.activeDispatchId ?? "new", purpose, fields,
+    targetRevision: target.revision, targetDispatch: target.activeDispatchId ?? "new", purpose,
   };
+}
+
+export function handoffSelection(source: OrchestrationTask, target: OrchestrationTask,
+  purpose: HandoffPurpose, fields: HandoffField[]): HandoffSelection | null {
+  const available = selectableHandoffFields(source, purpose);
+  const route = handoffRoute(source, target, purpose);
+  if (!route || !fields.length || fields.some((field, i) => !available.includes(field) ||
+    (i > 0 && available.indexOf(field) <= available.indexOf(fields[i - 1])))) return null;
+  return { ...route, fields };
 }
 
 function selectionMatches(raw: unknown, expected: HandoffSelection) {
@@ -214,7 +219,8 @@ function validRead(value: unknown, source: OrchestrationTask, expires: number, n
 
 export function readHandoffPreview(response: OrchestrationResponse<unknown>, id: string,
   expected: HandoffSelection, agent: string, now: number, source: OrchestrationTask): HandoffPreview | null {
-  if (!source || !handoffSourceAllowed(source) || source.id !== expected.sourceTaskId ||
+  if ("portable" in expected || !Array.isArray(expected.fields) || !expected.fields.length ||
+    !source || !handoffSourceAllowed(source) || source.id !== expected.sourceTaskId ||
     source.runId !== expected.runId || source.revision !== expected.sourceRevision ||
     ![source.createdAtMs, source.updatedAtMs, now].every(Number.isSafeInteger) ||
     source.createdAtMs < 0 || source.updatedAtMs < source.createdAtMs || source.updatedAtMs > now ||
@@ -247,7 +253,8 @@ export function readHandoffPreview(response: OrchestrationResponse<unknown>, id:
   return p as HandoffPreview;
 }
 
-export function handoffDecision(p: HandoffPreview, deliveryMode: HandoffMode) {
+export function handoffDecision(p: Pick<HandoffPreview, "handoffId" | "targetThread" | "previewHash" | "selection">,
+  deliveryMode: HandoffMode) {
   return {
     handoffId: p.handoffId, targetThread: p.targetThread, previewHash: p.previewHash,
     runId: p.selection.runId, deliveryMode,

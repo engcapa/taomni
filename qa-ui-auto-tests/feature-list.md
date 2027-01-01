@@ -19905,6 +19905,26 @@ controls:
   selector: '[data-testid="fleet-handoff-open"]'
   kind: interactive
   optional: true
+- id: fleet-handoff-portable
+  selector: '[data-testid="fleet-handoff-portable"]'
+  kind: interactive
+  optional: true
+- id: fleet-handoff-budget
+  selector: '[data-testid="fleet-handoff-budget"]'
+  kind: interactive
+  optional: true
+- id: fleet-handoff-summary
+  selector: '[data-testid="fleet-handoff-summary"]'
+  kind: interactive
+  optional: true
+- id: fleet-handoff-recent
+  selector: '[data-testid="fleet-handoff-recent"]'
+  kind: interactive
+  optional: true
+- id: fleet-handoff-portable-counts
+  selector: '[data-testid="fleet-handoff-portable-counts"]'
+  kind: display
+  optional: true
 - id: fleet-handoff-target
   selector: '[data-testid="fleet-handoff-target"]'
   kind: interactive
@@ -27632,6 +27652,8 @@ R1821–R1825 的 TC-AGENT-353、354 在离线 ACP 工作区复核公开 JSON Li
 合并主线 0d67fa60f 后，TC-AGENT-ORACLE-03 和 TC-AGENT-HBASE-FLAGS-03 另核对服务令牌与共享存储设备密钥。通用凭据入口拒绝读取或替换两者，撤回指定服务令牌不应影响存储登记。真实验收另列。
 
 合入 d5c1c8f09 后，TC-AGENT-296、326、MODULE-01、02、03 只接受 TaOffice Image 0.2.5、PDF 0.3.47、Visio 0.4.11。历史轮次保留原版本。六个目标的原生证据分别采集。
+
+R2521–R2525 的 TC-AGENT-PORTABLE-01 在本人主窗口选择可移交事实、可调输入上限及近期已送审批次，复核省略信息、撤回和原投递回执。
 
 R2516–R2520 的 TC-AGENT-266 补跨提供方同计划的真实授权、保全记录、已送审批次、精确字节数和收件人核对。
 

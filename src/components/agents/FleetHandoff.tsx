@@ -1,6 +1,8 @@
 import { useLayoutEffect, useRef, useState, type KeyboardEvent } from "react";
 import { useT } from "../../lib/i18n";
 import type { OrchestrationTask } from "../../lib/orchestration/ipc";
+import { portableCandidate } from "../../lib/orchestration/portableHandoff";
+import { PortableChoices, PortableDetails } from "./FleetPortableHandoff";
 import { selectableHandoffFields } from "../../lib/orchestration/taskHandoff";
 import { useOrchestrationStore } from "../../stores/orchestrationStore";
 import { useVaultStore } from "../../stores/vaultStore";
@@ -16,7 +18,8 @@ type Props = {
   epoch: number;
 };
 
-function RecipientList({ targets, selected, change, disabled }: {
+function RecipientList({ source, targets, selected, change, disabled }: {
+  source: OrchestrationTask;
   targets: OrchestrationTask[];
   selected: string;
   change: (id: string) => void;
@@ -26,7 +29,7 @@ function RecipientList({ targets, selected, change, disabled }: {
   const label = t("orchestration.handoffTarget");
   const options = [
     { value: "", label: t("orchestration.transferPick") },
-    ...targets.map((row) => ({ value: row.id, label: `${row.agentId} · ${row.id}` })),
+    ...targets.map((row) => ({ value: row.id, label: `${row.agentId} · ${portableCandidate(source, row) ? row.title : row.id}` })),
   ];
   if (options.length > 12) {
     return <div className="space-y-1">
@@ -54,6 +57,10 @@ function Transfer({ source, targets, generation, epoch }: Props) {
   const showDetails = !checking && notice !== "readUnknown";
   const available = selectableHandoffFields(source, view.purpose);
   const summary = view.summary;
+  const portableReceipt = typeof receipt?.mask === "string" || summary?.fields[0] === "task";
+  const recipientTitle = useOrchestrationStore((s) => summary && portableReceipt
+    ? s.tasks.find((row) => row.id === summary.recipient)?.title : undefined);
+  const title = recipientTitle ?? view.target?.title ?? "Codex";
   const pending = summary?.deliveryState === "pending" || receipt?.deliveryState === "pending" &&
     !(summary?.handoffId === receipt.handoffId && summary.deliveryState === "injected");
   const allow = !busy && !preview && notice !== "receiptUnknown" && !pending;
@@ -100,19 +107,22 @@ function Transfer({ source, targets, generation, epoch }: Props) {
     {(opened || pending) && <section ref={root} className="space-y-2.5 break-words rounded border border-[var(--taomni-protocol-violet)] bg-[var(--taomni-panel-bg)] p-3 text-xs"
       data-testid="fleet-handoff-card" aria-busy={!!busy} onKeyDown={escape}>
       <h3 className="font-semibold text-[var(--taomni-protocol-violet)]">{t("orchestration.handoffTitle")}</h3>
-      <p className="text-[var(--taomni-text-muted)]">{t("orchestration.handoffPrivacyNote")}</p>
+      {!view.draft && !portableReceipt &&
+        <p className="text-[var(--taomni-text-muted)]">{t("orchestration.handoffPrivacyNote")}</p>}
       {pending ? <div role="status" tabIndex={-1} data-testid="fleet-handoff-confirmed" className="space-y-1">
-        <p className="font-medium text-[var(--taomni-info-text)]">{t("orchestration.handoffPendingAck")}</p>
-        <p>{t("orchestration.handoffTarget")} · {summary?.recipient ?? receipt?.recipient}</p>
-        <p className="break-all font-mono">{summary?.deliveryId ?? receipt?.deliveryId}</p>
+        <p className="font-medium text-[var(--taomni-info-text)]">
+          {t(portableReceipt ? "orchestration.portablePending" : "orchestration.handoffPendingAck")}
+        </p>
+        <p>{t("orchestration.handoffTarget")} · {portableReceipt ? title : summary?.recipient ?? receipt?.recipient}</p>
+        {!portableReceipt && <p className="break-all font-mono">{summary?.deliveryId ?? receipt?.deliveryId}</p>}
         <Button disabled={!!busy} data-testid="fleet-handoff-status" onClick={() => void view.refresh()}>
           {t("orchestration.transferRefresh")}
         </Button>
       </div> : <>
-        {summary?.deliveryState === "injected" && <p data-testid="fleet-handoff-injected" role="status"
+        {!view.draft && summary?.deliveryState === "injected" && <p data-testid="fleet-handoff-injected" role="status"
           className="text-[var(--taomni-success-text)]">
-          {t("orchestration.handoffInjected")} · {summary.recipient}
-          <span className="block break-all font-mono">{summary.deliveryId}</span>
+          {t("orchestration.handoffInjected")} · {portableReceipt ? title : summary.recipient}
+          {!portableReceipt && <span className="block break-all font-mono">{summary.deliveryId}</span>}
           <span className="block text-[var(--taomni-text-muted)]">{t("orchestration.transferReceiptLimit")}</span>
         </p>}
         {notice && <p role={notice === "rejected" ? "status" : "alert"} tabIndex={-1}
@@ -120,36 +130,41 @@ function Transfer({ source, targets, generation, epoch }: Props) {
         {notice === "receiptUnknown" ? <Button disabled={!!busy} data-testid="fleet-handoff-recheck"
           onClick={() => void view.refresh()}>{t("orchestration.transferRefresh")}</Button>
           : preview ? <>
-            {showDetails && <div data-testid="fleet-handoff-preview" tabIndex={-1} className="space-y-1.5 break-all">
-              <p className="font-medium">{t("orchestration.transferRoute", {
-                source: preview.sourceTaskId, revision: preview.selection.sourceRevision,
-                target: preview.targetThread, agent: preview.targetAgent, version: preview.selection.targetRevision,
-              })}</p>
-              <p>{text(preview.selection.purpose)} · {preview.selection.targetDispatch === "new"
-                ? t("orchestration.transferNew") : preview.selection.targetDispatch}</p>
-              {preview.sourceRead && <p className="text-[var(--taomni-text-muted)]" data-testid="fleet-handoff-read-origin">
-                {t("orchestration.transferReadOrigin", {
-                  operation: preview.sourceRead.operationId, dispatch: preview.sourceRead.dispatchId,
-                  time: new Date(preview.sourceRead.finishedAtMs).toLocaleString(),
-                })}
-              </p>}
-              <dl className="space-y-1">
-                {preview.selectedItems.map((item) => <div className="flex flex-wrap gap-x-2" key={item.itemId}>
-                  <dt>{text(item.itemId)}</dt>
-                  <dd className="font-medium">{text(item.content)} <code>({item.content})</code></dd>
-                </div>)}
-              </dl>
-              <p>{t("orchestration.transferLimit", { bytes: preview.totalBytes, budget: preview.budgetBytes })}</p>
+            {showDetails && <div data-testid="fleet-handoff-preview" tabIndex={-1}
+              className={`space-y-1.5 ${"earlier" in preview ? "break-words" : "break-all"}`}>
+              {"earlier" in preview ? <PortableDetails preview={preview} title={view.target?.title ?? "Codex"} /> : <>
+                <p className="font-medium">{t("orchestration.transferRoute", {
+                  source: preview.sourceTaskId, revision: preview.selection.sourceRevision,
+                  target: preview.targetThread, agent: preview.targetAgent, version: preview.selection.targetRevision,
+                })}</p>
+                <p>{text(preview.selection.purpose)} · {preview.selection.targetDispatch === "new"
+                  ? t("orchestration.transferNew") : preview.selection.targetDispatch}</p>
+                {preview.sourceRead && <p className="text-[var(--taomni-text-muted)]" data-testid="fleet-handoff-read-origin">
+                  {t("orchestration.transferReadOrigin", {
+                    operation: preview.sourceRead.operationId, dispatch: preview.sourceRead.dispatchId,
+                    time: new Date(preview.sourceRead.finishedAtMs).toLocaleString(),
+                  })}
+                </p>}
+                <dl className="space-y-1">
+                  {preview.selectedItems.map((item) => <div className="flex flex-wrap gap-x-2" key={item.itemId}>
+                    <dt>{text(item.itemId)}</dt>
+                    <dd className="font-medium">{text(item.content)} <code>({item.content})</code></dd>
+                  </div>)}
+                </dl>
+                <p>{t("orchestration.transferLimit", { bytes: preview.totalBytes, budget: preview.budgetBytes })}</p>
+              </>}
               <p>{t("orchestration.transferExpiry", { time: new Date(preview.expiresAtMs).toLocaleTimeString() })}</p>
             </div>}
             <div className="flex flex-wrap gap-2">
               <Button data-testid="fleet-handoff-revoke" disabled={!!busy && !checking}
                 onClick={() => void view.decide("revoke")}>{t("orchestration.transferRevoke")}</Button>
               {showDetails && <Button variant="primary" data-testid="fleet-handoff-approve" disabled={!!busy}
-                onClick={() => void view.decide("native")}>{t("orchestration.handoffApprove")}</Button>}
+                onClick={() => void view.decide("native")}>
+                {t("earlier" in preview ? "orchestration.portableApprove" : "orchestration.handoffApprove")}
+              </Button>}
             </div>
           </> : !targets.length ? <p role="status">{t("orchestration.transferNoTarget")}</p> : <>
-            <RecipientList targets={targets} selected={view.targetId} change={view.select} disabled={!view.editable} />
+            <RecipientList source={source} targets={targets} selected={view.targetId} change={view.select} disabled={!view.editable} />
             <label className="block space-y-1">
               <span>{t("orchestration.transferPurpose")}</span>
               <select className="taomni-input w-full" data-testid="fleet-handoff-purpose"
@@ -159,7 +174,9 @@ function Transfer({ source, targets, generation, epoch }: Props) {
                 <option value="review">{text("review")}</option>
               </select>
             </label>
-            <fieldset className="space-y-1" disabled={!view.editable || !view.target || !view.purpose}>
+            {view.candidate && <PortableChoices draft={view.draft} change={view.editPortable}
+              review={view.prepare} disabled={!view.editable} />}
+            {!view.draft && <fieldset className="space-y-1" disabled={!view.editable || !view.target || !view.purpose}>
               <legend>{t("orchestration.handoffData")}</legend>
               <p className="text-[var(--taomni-text-muted)]">{t("orchestration.transferInstructions")}</p>
               {available.includes("readIssue") && <p className="text-[var(--taomni-text-muted)]">
@@ -176,9 +193,11 @@ function Transfer({ source, targets, generation, epoch }: Props) {
                   checked={view.fields.includes(field)} onChange={() => view.toggle(field)} />
                 {text(field)}
               </label>)}
-            </fieldset>
+            </fieldset>}
             <Button data-testid="fleet-handoff-review" disabled={!view.editable || !view.selection}
-              onClick={() => void view.prepare()}>{t("orchestration.transferReview")}</Button>
+              onClick={() => void view.prepare()}>
+              {t(view.draft ? "orchestration.portablePreview" : "orchestration.transferReview")}
+            </Button>
           </>}
       </>}
       {busy && <p role="status">{t("orchestration.transferWorking")}</p>}

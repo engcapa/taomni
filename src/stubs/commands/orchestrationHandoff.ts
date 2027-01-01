@@ -4,6 +4,8 @@ import {
   handoffDecision, handoffSelection, isReadIssue, type HandoffCode, type HandoffField, type HandoffItem,
   type HandoffPreview, type HandoffPurpose,
 } from "../../lib/orchestration/taskHandoff";
+import { portableSelection, type TransferPreview } from "../../lib/orchestration/portableHandoff";
+import { portableExample, portableFixture } from "./orchestrationPortableHandoff";
 import type { OrchestrationResponse } from "../../lib/orchestration/ipc";
 import type { DatabaseRecord } from "../../lib/orchestration/databaseSession";
 import type { StubState } from "./orchestrationSeed";
@@ -38,6 +40,7 @@ export function handoffHistory(args: Record<string, unknown>, state: { generatio
 const mariaOwners = new WeakMap<object, string>();
 
 export function subscribeReadHandoff(state: Pick<StubState, "tasks" | "fixtureApplied">, fixture: string | null, subscriptionId: string) {
+  if (fixture === "portable-handoff") return portableFixture(state);
   const mismatched = fixture === "read-handoff-mismatch";
   if ((!mismatched && fixture !== "read-handoff" && fixture !== "mysql-read-handoff" && fixture !== "mariadb-read-handoff") || state.fixtureApplied === fixture) return;
   const mysql = fixture === "mysql-read-handoff";
@@ -59,7 +62,7 @@ export function subscribeReadHandoff(state: Pick<StubState, "tasks" | "fixtureAp
 }
 
 export type StubHandoff = {
-  preview: HandoffPreview;
+  preview: TransferPreview;
   deliveryState: "awaiting_confirmation" | "pending" | "rejected";
 };
 
@@ -78,6 +81,22 @@ export function handoffFixture(s: StubState, cmd: string, params: Record<string,
   if (cmd === "handoff.prepare") {
     const source = s.tasks.find((task) => task.id === params.sourceTaskId);
     if (!source || !Array.isArray(params.fields)) return fail;
+    if ("portable" in params) {
+      if (s.fixtureApplied !== "portable-handoff") return fail;
+      const choice = portableSelection(source, target, params.purpose as HandoffPurpose, params.fields, params.portable);
+      if (!choice || !matches(params, choice)) return fail;
+      const preview = portableExample(choice, token, !!source.requestedScope?.includes("worktree:write"));
+      for (const prior of s.handoffs) {
+        if (prior.preview.sourceTaskId === source.id && prior.deliveryState === "awaiting_confirmation") {
+          prior.deliveryState = "rejected";
+        }
+      }
+      s.handoffs.push({ preview: structuredClone(preview), deliveryState: "awaiting_confirmation" });
+      source.handoff = { recipient: target.id, fields: preview.selectedItems.map((item) => item.itemId),
+        omittedCount: preview.omittedRanges.length, deliveryState: preview.deliveryState,
+        handoffId: preview.handoffId, sourceTaskId: source.id };
+      return success(preview);
+    }
     const selection = handoffSelection(source, target, params.purpose as HandoffPurpose, params.fields as HandoffField[]);
     if (!selection) return fail;
     const owner = selection.fields.includes("mariadbReadIssue") ? mariaOwners.get(s) : undefined;
@@ -91,7 +110,9 @@ export function handoffFixture(s: StubState, cmd: string, params: Record<string,
       readIssue: "postgresRoute",
       mysqlReadIssue: "mysqlPermissions",
       mariadbReadIssue: "mariadbRoute",
-      operation: source.id === "T-145" ? "database" : "other",
+      operation: s.fixtureApplied === "portable-handoff" && source.runId === "run-checkout-2"
+        ? source.requestedScope?.includes("worktree:write") ? "workspaceChange" : "workspaceRead"
+        : source.id === "T-145" ? "database" : "other",
       errorCategory: source.failureReason ? "uncertain" : "noneRecorded",
       durationBucket: "oneToTenMinutes",
       taskState: source.state,
@@ -136,7 +157,9 @@ export function handoffFixture(s: StubState, cmd: string, params: Record<string,
   const source = s.tasks.find((task) => task.id === preview.sourceTaskId);
   if (!source?.handoff || source.handoff.handoffId !== preview.handoffId || preview.expiresAtMs <= Date.now() ||
     !matches(params, owner ? { ...decision, sourceSubscriptionId: owner } : decision) || target.agentId !== preview.targetAgent) return fail;
-  const selection = handoffSelection(source, target, preview.selection.purpose, preview.selection.fields);
+  const selection = "earlier" in preview
+    ? portableSelection(source, target, preview.selection.purpose, preview.selection.fields, preview.selection.portable)
+    : handoffSelection(source, target, preview.selection.purpose, preview.selection.fields);
   if (!selection || !matches(selection, preview.selection) ||
     (preview.sourceRead && (preview.sourceRead.dispatchId !== source.activeDispatchId || issuedReads.get(s)?.newer))) return fail;
   const deliveryState = params.deliveryMode === "native" ? "pending" : "rejected";

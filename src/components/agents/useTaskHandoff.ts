@@ -5,24 +5,29 @@ import {
   handoffDecision, selectableHandoffFields, handoffSelection, matchesHandoffRead, readHandoffPreview, readHandoffReceipt,
   type HandoffField, type HandoffMode, type HandoffPreview, type HandoffPurpose, type HandoffReceipt,
 } from "../../lib/orchestration/taskHandoff";
+import {
+  portableCandidate, portableSelection, readPortablePreview, type TransferPreview,
+} from "../../lib/orchestration/portableHandoff";
 import { useOrchestrationStore as fleet } from "../../stores/orchestrationStore";
 import { useVaultStore as vault } from "../../stores/vaultStore";
 import { useDeadline } from "./FleetApproval";
 import {
-  conflictsWithAcknowledgment, fieldMask, handoffOwner, matchingDelivery, matchingRecipient, observedReview, precedingSummary,
-  rememberAcknowledgment, taskBinding, type ExpectedDelivery,
+  conflictsWithAcknowledgment, itemIdentity, reviewIdentity, handoffOwner, matchingDelivery, matchingRecipient, observedReview, precedingSummary,
+  rememberAcknowledgment, recipientBinding, type ExpectedDelivery,
 } from "./handoffOwner";
 import { security } from "./useDisclosureOwner";
 
 type Notice = "changed" | "expired" | "rejected" | "unavailable" | "receiptUnknown" | "readUnknown";
 type Action = "prepare" | HandoffMode | "refresh" | "verify";
 type Pending = HandoffReceipt & ExpectedDelivery;
+export type PortableDraft = { budget: string; includeSummary: boolean; includeRecent: boolean };
 
 export function useTaskHandoff(source: OrchestrationTask, targets: OrchestrationTask[], generation: string, epoch: number) {
   const [targetId, pick] = useState("");
   const [purpose, choose] = useState<HandoffPurpose | "">("");
   const [fields, setFields] = useState<HandoffField[]>([]);
-  const [preview, show] = useState<HandoffPreview | null>(null);
+  const [draft, setDraft] = useState<PortableDraft | null>(null);
+  const [preview, show] = useState<TransferPreview | null>(null);
   const [receipt, record] = useState<Pending | null>(null);
   const [busy, work] = useState<Action | null>(null);
   const [notice, report] = useState<Notice | null>(null);
@@ -36,20 +41,24 @@ export function useTaskHandoff(source: OrchestrationTask, targets: Orchestration
   const sourceOwner = useRef<string | null>(null);
   const sourceBinding = () => sourceOwner.current ? { sourceSubscriptionId: sourceOwner.current } : {};
   const previous = useRef<string | null>(null);
-  const active = useRef<HandoffPreview | null>(null);
+  const active = useRef<TransferPreview | null>(null);
   const submitted = useRef<ExpectedDelivery | null>(null);
   const uncertain = useRef<ExpectedDelivery | null>(null);
   const acknowledged = useRef<ExpectedDelivery[]>([]);
   const expected = () => submitted.current ?? uncertain.current ?? receipt;
   const target = targets.find((row) => row.id === targetId);
-  const selection = target && purpose && handoffSelection(source, target, purpose, fields);
+  const candidate = !!target && purpose === "review" && portableCandidate(source, target);
+  const portable = target && purpose && draft && /^[0-9]{4,5}$/.test(draft.budget)
+    ? portableSelection(source, target, purpose, fields, { budgetTokens: Number(draft.budget),
+      includeSummary: draft.includeSummary, includeRecent: draft.includeRecent }) : null;
+  const selection = draft ? portable : target && purpose && handoffSelection(source, target, purpose, fields);
   const expired = useDeadline(preview?.expiresAtMs);
 
   const owned = () => alive.current && !document.hidden && security(vault.getState(), epoch) &&
     handoffOwner(fleet.getState(), source, generation);
   const ready = () => owned() && !fleet.getState().loading;
 
-  function valid(review: HandoffPreview | null) {
+  function valid(review: TransferPreview | null) {
     const state = fleet.getState();
     const from = state.tasks.find((row) => row.id === source.id);
     if (sourceOwner.current && state.subscriptionId !== sourceOwner.current) return false;
@@ -62,7 +71,8 @@ export function useTaskHandoff(source: OrchestrationTask, targets: Orchestration
     }
     // The prepare reply can beat the first list event. Once this review
     // appears, losing it or reverting to that earlier summary retires it.
-    return previous.current !== null && previous.current === precedingSummary(state, from.handoff);
+    return previous.current !== null && from.handoff?.handoffId !== review.handoffId &&
+      previous.current === precedingSummary(state, from.handoff);
   }
 
   function clearDraft() {
@@ -73,6 +83,7 @@ export function useTaskHandoff(source: OrchestrationTask, targets: Orchestration
     pick("");
     choose("");
     show(null);
+    setDraft(null);
     setFields([]);
   }
 
@@ -139,7 +150,7 @@ export function useTaskHandoff(source: OrchestrationTask, targets: Orchestration
         if (observed.deliveryState === "injected") {
           if (receipt) record(null);
         } else if (!receipt && observed.handoffId && observed.deliveryId) {
-          record({ recipient: observed.recipient, deliveryState: "pending", mask: fieldMask(observed.fields),
+          record({ recipient: observed.recipient, deliveryState: "pending", mask: itemIdentity(observed.fields, observed.omittedCount),
             handoffId: observed.handoffId, deliveryId: observed.deliveryId });
         }
         if (notice) report(null);
@@ -167,8 +178,9 @@ export function useTaskHandoff(source: OrchestrationTask, targets: Orchestration
   function select(id: string) {
     if (!editable || !ready()) return;
     const row = targets.find((t) => t.id === id);
-    binding.current = row ? taskBinding(row) : "";
+    binding.current = row ? recipientBinding(source, row) : "";
     pick(row?.id ?? "");
+    setDraft(null);
     setFields([]);
     report(null);
   }
@@ -176,12 +188,20 @@ export function useTaskHandoff(source: OrchestrationTask, targets: Orchestration
   function changePurpose(value: string) {
     if (!editable || !ready()) return;
     choose(value === "diagnose" || value === "review" ? value : "");
+    setDraft(null);
     setFields([]);
     report(null);
   }
 
+  function editPortable(value: PortableDraft | null) {
+    if (!editable || !candidate || !ready() || !valid(null)) return;
+    report(null);
+    setFields([]);
+    setDraft(value);
+  }
+
   function toggle(field: HandoffField) {
-    if (!editable || !target || !purpose || !ready()) return;
+    if (!editable || draft || !target || !purpose || !ready()) return;
     report(null);
     setFields((old) => selectableHandoffFields(source, purpose).filter((item) => field === item ? !old.includes(item) : old.includes(item)));
   }
@@ -218,17 +238,19 @@ export function useTaskHandoff(source: OrchestrationTask, targets: Orchestration
     const id = crypto.randomUUID();
     flight.current = id;
     if (selection.fields.includes("mariadbReadIssue")) sourceOwner.current = fleet.getState().subscriptionId;
+    const previousId = source.handoff?.handoffId;
     previous.current = precedingSummary(fleet.getState(), source.handoff);
     work("prepare");
     report(null);
     const response = await orchestrationRequest<unknown>("handoff.prepare", { ...selection, ...sourceBinding() }, id);
     if (flight.current !== id) return;
-    const result = readHandoffPreview(response, id, selection, target.agentId, Date.now(), source);
-    if (!result) return abandon("unavailable");
+    const result = portable ? readPortablePreview(response, id, portable, source, target, Date.now())
+      : readHandoffPreview(response, id, selection, target.agentId, Date.now(), source);
+    if (!result || (portable && previousId === result.handoffId)) return abandon("unavailable");
     if (!valid(result)) return abandon("changed");
     active.current = result;
     show(result);
-    if (result.sourceRead && !await verifyRead(result, id)) return;
+    if (!("earlier" in result) && result.sourceRead && !await verifyRead(result, id)) return;
     if (flight.current !== id) return;
     flight.current = null;
     work(null);
@@ -249,7 +271,7 @@ export function useTaskHandoff(source: OrchestrationTask, targets: Orchestration
     const sought = uncertain.current;
     if (sought && ready() && latest.subscriptionId !== before && observed?.handoffId === sought.handoffId &&
       observed.sourceTaskId === source.id && observed.recipient === sought.recipient &&
-      fieldMask(observed.fields) === sought.mask && (observed.omittedCount === undefined || observed.omittedCount === 0) &&
+      itemIdentity(observed.fields, observed.omittedCount) === sought.mask &&
       observed.deliveryId == null && !sought.deliveryId &&
       ["rejected", "awaiting_confirmation"].includes(observed.deliveryState ?? "")) {
       uncertain.current = null;
@@ -266,11 +288,11 @@ export function useTaskHandoff(source: OrchestrationTask, targets: Orchestration
     if (preview.expiresAtMs <= Date.now()) return abandon("expired");
     const id = crypto.randomUUID();
     flight.current = id;
-    if (mode === "native" && preview.sourceRead && !await verifyRead(preview, id)) return;
+    if (mode === "native" && !("earlier" in preview) && preview.sourceRead && !await verifyRead(preview, id)) return;
     if (flight.current !== id) return;
     if (!ready() || !valid(preview)) return abandon("changed");
     if (preview.expiresAtMs <= Date.now()) return abandon("expired");
-    const mask = fieldMask(preview.selection.fields);
+    const mask = reviewIdentity(preview);
     submitted.current = { handoffId: preview.handoffId, recipient: preview.targetThread, mask };
     work(mode);
     const response = await orchestrationRequest<unknown>("handoff.confirm", {
@@ -287,6 +309,7 @@ export function useTaskHandoff(source: OrchestrationTask, targets: Orchestration
     }
     active.current = null;
     show(null);
+    setDraft(null);
     setFields([]);
     const next = readHandoffReceipt(response, id, preview.handoffId, mode);
     if (!next) {
@@ -304,5 +327,6 @@ export function useTaskHandoff(source: OrchestrationTask, targets: Orchestration
     targetId, target, purpose, fields, selection, preview: expired ? null : preview, receipt, visible, summary,
     busy: busy ?? (loading ? "refresh" : null),
     notice, editable, select, choose: changePurpose, toggle, prepare, decide, refresh,
+    candidate, draft, editPortable,
   };
 }

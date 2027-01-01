@@ -4757,6 +4757,11 @@
 - `[data-testid="fleet-filter-done"]` — interactive — F-WS-6.fleet-filter-done
 - `[data-testid="fleet-filter-running"]` — interactive — F-WS-6.fleet-filter-running
 - `[data-testid="fleet-handoff-open"]` — interactive [optional] — F-WS-6.fleet-handoff-open
+- `[data-testid="fleet-handoff-portable"]` — interactive [optional] — F-WS-6.fleet-handoff-portable
+- `[data-testid="fleet-handoff-budget"]` — interactive [optional] — F-WS-6.fleet-handoff-budget
+- `[data-testid="fleet-handoff-summary"]` — interactive [optional] — F-WS-6.fleet-handoff-summary
+- `[data-testid="fleet-handoff-recent"]` — interactive [optional] — F-WS-6.fleet-handoff-recent
+- `[data-testid="fleet-handoff-portable-counts"]` — display [optional] — F-WS-6.fleet-handoff-portable-counts
 - `[data-testid="fleet-handoff-target"]` — interactive [optional] — F-WS-6.fleet-handoff-target
 - `[data-testid="fleet-handoff-purpose"]` — interactive [optional] — F-WS-6.fleet-handoff-purpose
 - `[data-testid="fleet-handoff-review"]` — interactive [optional] — F-WS-6.fleet-handoff-review

@@ -1,0 +1,327 @@
+id: TC-AGENT-PORTABLE-01
+title: Share selected implementation facts with the downstream Codex task
+description: Owner-only renderer rehearsal with an offline projection. No worker, account, network or native mailbox is used.
+modes:
+- browser
+covers:
+- F-WS-6
+fixtures:
+- reset_db
+tags:
+- p0
+- agents
+- regression
+timeout_sec: 160
+steps:
+- open: ${cfg.app.base_url}/?fleetFixture=portable-handoff
+- vault_first_run: qa-agent-portable-01
+- wait_for: '[data-testid="welcome-panel"]'
+- click: '[data-testid="home-open-agents"]'
+- wait_for: '[data-testid="fleet-task-item-T-145"]'
+- click: '[data-testid="fleet-task-item-T-145"]'
+- press:
+    selector: '[data-testid="fleet-handoff-open"]'
+    key: Enter
+- wait_for: '[data-testid="fleet-handoff-card"]'
+- select_option:
+    selector: '[data-testid="fleet-handoff-target"]'
+    value: T-147
+- assert_text:
+    selector: '[data-testid="fleet-handoff-target"]'
+    contains: 'Verify checkout changes'
+- select_option:
+    selector: '[data-testid="fleet-handoff-purpose"]'
+    value: diagnose
+- assert_not_visible: '[data-testid="fleet-handoff-portable"]'
+- select_option:
+    selector: '[data-testid="fleet-handoff-purpose"]'
+    value: review
+- assert_visible: '[data-testid="fleet-handoff-portable"]:not(:checked)'
+- click: '[data-testid="fleet-handoff-field-taskState"]'
+- assert_enabled: '[data-testid="fleet-handoff-review"]'
+- press:
+    selector: '[data-testid="fleet-handoff-portable"]'
+    key: Space
+- assert_not_visible: '[data-testid="fleet-handoff-field-taskState"]'
+- assert_attribute:
+    selector: '[data-testid="fleet-handoff-budget"]'
+    name: value
+    equals: '16000'
+- assert_visible: '[data-testid="fleet-handoff-summary"]:not(:checked)'
+- assert_visible: '[data-testid="fleet-handoff-recent"]:not(:checked)'
+- assert_text:
+    selector: '[data-testid="fleet-handoff-card"]'
+    contains: 'one byte per token'
+- fill:
+    selector: '[data-testid="fleet-handoff-budget"]'
+    value: '999'
+- assert_attribute:
+    selector: '[data-testid="fleet-handoff-budget"]'
+    name: aria-invalid
+    equals: 'true'
+- assert_disabled: '[data-testid="fleet-handoff-review"]'
+- fill:
+    selector: '[data-testid="fleet-handoff-budget"]'
+    value: '1000'
+- assert_enabled: '[data-testid="fleet-handoff-review"]'
+- click: '[data-testid="fleet-handoff-summary"]'
+- click: '[data-testid="fleet-handoff-recent"]'
+- click: '[data-testid="fleet-handoff-review"]'
+- wait_for: '[data-testid="fleet-handoff-preview"]'
+- assert_focus_on: '[data-testid="fleet-handoff-preview"]'
+- assert_text:
+    selector: '[data-testid="fleet-handoff-preview"]'
+    contains: 'Codex · Verify checkout changes'
+- assert_text:
+    selector: '[data-testid="fleet-handoff-preview"]'
+    contains: 'Worktree changes approved'
+- assert_text:
+    selector: '[data-testid="fleet-handoff-preview"]'
+    contains: 'Artifact preservation recorded'
+- assert_text:
+    selector: '[data-testid="fleet-handoff-portable-counts"]'
+    contains: '4 included, 28 omitted'
+- assert_text:
+    selector: '[data-testid="fleet-handoff-portable-counts"]'
+    contains: '7 earlier'
+- assert_text:
+    selector: '[data-testid="fleet-handoff-preview"]'
+    contains: 'Batch 1 · annotations 32'
+- assert_text:
+    selector: '[data-testid="fleet-handoff-preview"]'
+    contains: '918 of 1000 bytes'
+- assert_text:
+    selector: '[data-testid="fleet-handoff-preview"]'
+    contains: 'Only the local task mailbox'
+- assert_not_visible: '[data-testid="fleet-handoff-read-origin"]'
+- assert_not_visible: '[data-testid="fleet-handoff-confirmed"]'
+- screenshot: tc-agent-portable-01-review.png
+- press:
+    selector: '[data-testid="fleet-handoff-preview"]'
+    key: Escape
+- wait_for: '[data-testid="fleet-handoff-notice"]'
+- assert_text:
+    selector: '[data-testid="fleet-handoff-notice"]'
+    contains: 'Preview withdrawn'
+- assert_focus_on: '[data-testid="fleet-handoff-notice"]'
+- assert_not_visible: '[data-testid="fleet-handoff-approve"]'
+- assert_not_visible: '[data-testid="fleet-handoff-confirmed"]'
+- assert_disabled: '[data-testid="fleet-handoff-review"]'
+- click: '[data-testid="fleet-handoff-portable"]'
+- assert_attribute:
+    selector: '[data-testid="fleet-handoff-budget"]'
+    name: value
+    equals: '16000'
+- assert_visible: '[data-testid="fleet-handoff-summary"]:not(:checked)'
+- assert_visible: '[data-testid="fleet-handoff-recent"]:not(:checked)'
+- click: '[data-testid="fleet-handoff-review"]'
+- wait_for: '[data-testid="fleet-handoff-preview"]'
+- assert_not_visible: '[data-testid="fleet-handoff-portable-counts"]'
+- assert_enabled: '[data-testid="fleet-handoff-approve"]'
+- press:
+    selector: '[data-testid="fleet-handoff-approve"]'
+    key: Enter
+- wait_for: '[data-testid="fleet-handoff-confirmed"]'
+- wait_for: '[data-testid="fleet-handoff-status"]:enabled'
+- assert_text:
+    selector: '[data-testid="fleet-handoff-confirmed"]'
+    contains: 'Queued in the local mailbox'
+- assert_text:
+    selector: '[data-testid="fleet-handoff-confirmed"]'
+    contains: 'Verify checkout changes'
+- assert_not_visible: '[data-testid="fleet-handoff-injected"]'
+- click: '[data-testid="fleet-handoff-status"]'
+- wait_for: '[data-testid="fleet-handoff-status"]:enabled'
+- assert_text:
+    selector: '[data-testid="fleet-handoff-confirmed"]'
+    contains: 'Waiting for recipient confirmation'
+- assert_not_visible: '[data-testid="fleet-handoff-approve"]'
+- assert_not_visible: '[data-testid="fleet-handoff-injected"]'
+- assert_no_runtime_errors: null
+verification:
+  review: reviewed
+  requirements:
+  - id: R1
+    requirement: Choose the running Codex task, a review and the optional local handoff.
+    ui_standard:
+    - UI-A11Y-01
+    - UI-A11Y-02
+    - UI-INP-01
+    - UI-INP-02
+    - UI-INP-05
+    actions:
+    - 6
+    - 7
+    - 9
+    - 11
+    - 13
+    - 15
+    - 17
+    - 23
+    - 26
+    checkpoints:
+    - step: 10
+      expectation: The receiver is identified by the title of the active Codex task.
+    - step: 12
+      expectation: A diagnosis cannot select the review route.
+    - step: 14
+      expectation: The review choice starts off.
+    - step: 16
+      expectation: The ordinary field preview remains independently available.
+    - step: 18
+      expectation: The ordinary field list is no longer included.
+    - step: 19
+      expectation: The initial cap is 16000 tokens.
+    - step: 20
+      expectation: Sharing the preservation status requires explicit consent.
+    - step: 21
+      expectation: Recent review counts require separate consent.
+    - step: 22
+      expectation: The byte limit is a conservative transport bound.
+    - step: 24
+      expectation: A value below 1000 is invalid.
+    - step: 25
+      expectation: Invalid input prevents a preview.
+    - step: 27
+      expectation: The lower endpoint permits a preview.
+    results:
+    - 10
+    - 12
+    - 14
+    - 16
+    - 18
+    - 19
+    - 20
+    - 21
+    - 22
+    - 24
+    - 25
+    - 27
+  - id: R2
+    requirement: Check the complete message size, omitted tail and earlier window before withdrawing.
+    ui_standard:
+    - UI-INP-05
+    - UI-KEY-01
+    - UI-A11Y-03
+    - UI-BTN-02
+    actions:
+    - 28
+    - 29
+    - 30
+    - 44
+    checkpoints:
+    - step: 32
+      expectation: Keyboard focus enters the frozen preview.
+    - step: 33
+      expectation: The preview identifies the same verification task.
+    - step: 34
+      expectation: The implementation was approved for worktree changes.
+    - step: 35
+      expectation: The selected summary contains a preservation status.
+    - step: 36
+      expectation: The byte budget preserves the most recent four batches.
+    - step: 37
+      expectation: Older history outside the window is counted separately.
+    - step: 38
+      expectation: The newest count occurs first.
+    - step: 39
+      expectation: The size includes the full serialized local mailbox body.
+    - step: 40
+      expectation: The execution boundary is explicit.
+    - step: 41
+      expectation: The code handoff does not include a database read reference.
+    - step: 42
+      expectation: A preview carries no delivery receipt.
+    - step: 46
+      expectation: Escape withdraws only this review.
+    - step: 47
+      expectation: The withdrawal notice receives focus.
+    - step: 48
+      expectation: The old approval button is gone.
+    - step: 49
+      expectation: Withdrawal queues nothing.
+    - step: 50
+      expectation: Previous field choices are cleared.
+    results:
+    - 32
+    - 33
+    - 34
+    - 35
+    - 36
+    - 37
+    - 38
+    - 39
+    - 40
+    - 41
+    - 42
+    - 46
+    - 47
+    - 48
+    - 49
+    - 50
+  - id: R3
+    requirement: Confirm a fresh minimal preview and check the pending delivery without resending.
+    ui_standard:
+    - UI-A11Y-01
+    - UI-A11Y-03
+    - UI-BTN-02
+    actions:
+    - 51
+    - 55
+    - 59
+    - 65
+    checkpoints:
+    - step: 52
+      expectation: A new choice starts with the default budget.
+    - step: 53
+      expectation: The summary choice is reset.
+    - step: 54
+      expectation: The recent-batch choice is reset.
+    - step: 57
+      expectation: The unselected recent history stays out of the preview.
+    - step: 58
+      expectation: The reviewed local handoff can be explicitly queued.
+    - step: 62
+      expectation: The sender sees a local queue receipt.
+    - step: 63
+      expectation: The queue receipt identifies the original target.
+    - step: 64
+      expectation: The fixture cannot attest to recipient confirmation.
+    - step: 67
+      expectation: Refreshing preserves the pending state.
+    - step: 68
+      expectation: A pending delivery cannot be sent again.
+    - step: 69
+      expectation: Refresh cannot invent a receipt.
+    - step: 70
+      expectation: The review, withdrawal and status check complete without renderer errors.
+    results:
+    - 52
+    - 53
+    - 54
+    - 57
+    - 58
+    - 62
+    - 63
+    - 64
+    - 67
+    - 68
+    - 69
+    - 70
+  visual:
+  - check: Budget, target and counts in both locales
+    method: manual
+    reason: Verify readable text, focus, wrapping and contrast with the supported fonts and themes.
+  native:
+  - check: Source plan, preserved work, local mailbox and target acknowledgment
+    method: external
+    reason: A browser fixture does not verify Core permissions or actual recipient consumption.
+ui_standard:
+- UI-A11Y-01
+- UI-A11Y-02
+- UI-INP-01
+- UI-INP-02
+- UI-INP-05
+- UI-KEY-01
+- UI-A11Y-03
+- UI-BTN-02
