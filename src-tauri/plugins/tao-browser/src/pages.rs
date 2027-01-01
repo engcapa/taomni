@@ -21,6 +21,8 @@ mod connected;
 pub(super) mod contexts;
 #[cfg(test)]
 mod lifecycle;
+mod owners;
+mod temporary;
 #[cfg(test)]
 mod tests;
 #[cfg(all(
@@ -198,7 +200,7 @@ pub(super) struct Pages {
     generation: Uuid,
     platform: Option<Arc<dyn Platform>>,
     workers: Vec<Worker>,
-    root: Option<contexts::Ticket>,
+    owners: owners::Owners,
     downloads: std::collections::HashMap<String, crate::downloads::Manager>,
 }
 
@@ -208,13 +210,13 @@ impl Pages {
             generation,
             platform: None,
             workers: Vec::new(),
-            root: None,
+            owners: Default::default(),
             downloads: Default::default(),
         }
     }
 
     pub(super) fn bind(&mut self, platform: Arc<dyn Platform>) -> io::Result<()> {
-        if !platform.current(self.generation) || self.platform.is_some() || self.root.is_some() {
+        if !platform.current(self.generation) || self.platform.is_some() || !self.owners.idle() {
             return Err(io::Error::other("browser-stale-platform"));
         }
         self.platform = Some(platform);
@@ -222,9 +224,9 @@ impl Pages {
     }
 
     fn qualified(&self) -> Option<&Arc<dyn Platform>> {
-        self.platform.as_ref().filter(|p| {
-            p.current(self.generation) && self.root.as_ref().is_none_or(|root| root.available())
-        })
+        self.platform
+            .as_ref()
+            .filter(|p| p.current(self.generation) && self.owners.available())
     }
 
     pub(super) fn ready(&self) -> bool {
@@ -301,18 +303,15 @@ impl Pages {
             )?;
         }
         let this = &mut session.pages;
-        let root = match this.root.as_ref().and_then(contexts::Ticket::active) {
-            Some(root) => root,
-            None => {
-                if this.root.as_ref().is_some_and(|ticket| !ticket.available()) {
-                    return Err(denied());
-                }
-                let root = contexts::Root::claim(session.store.data_path(), &page.owner)
-                    .map_err(|_| denied())?;
-                this.root = Some(root.ticket());
-                root
-            }
-        };
+        let root = this
+            .owners
+            .acquire(
+                &session.store,
+                &session.settings.profile.default_id,
+                &page.owner,
+                page.ephemeral,
+            )
+            .map_err(|_| denied())?;
         if !page.ephemeral {
             // A fresh profile's default identity was originally in memory.
             // Persist its ID before associating any engine data with it.

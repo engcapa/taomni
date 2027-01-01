@@ -1,0 +1,216 @@
+//! One non-reusable directory per private or explicitly approved diagnostic
+//! engine. The proof is outside Chromium's writable root. Neither a directory
+//! name nor a dead socket alone is sufficient authority to delete data.
+use super::contexts::{directory, ordinary};
+use crate::store::{redirected, unique};
+use serde::{Deserialize, Serialize};
+use std::{
+    fs::{self, File},
+    io,
+    path::{Path, PathBuf},
+};
+use uuid::Uuid;
+
+pub(super) const VOLATILE: &str = "volatile";
+const OWNER: &str = ".temporary-owner.json";
+
+fn denied() -> io::Error {
+    io::Error::other("temporary-browser-profile-quarantined")
+}
+
+#[derive(Serialize, Deserialize, PartialEq)]
+#[serde(deny_unknown_fields)]
+struct Proof {
+    schema: u8,
+    launch: Uuid,
+    generation: Uuid,
+    directory: [u64; 2],
+}
+
+#[cfg(unix)]
+fn key(path: &Path) -> io::Result<[u64; 2]> {
+    use std::os::unix::fs::MetadataExt;
+    let item = fs::symlink_metadata(path)?;
+    if !item.is_dir() || item.ino() == 0 || item.mode() & 0o077 != 0 {
+        return Err(denied());
+    }
+    Ok([item.dev(), item.ino()])
+}
+
+#[cfg(windows)]
+fn key(path: &Path) -> io::Result<[u64; 2]> {
+    use std::os::windows::{fs::OpenOptionsExt, io::AsRawHandle};
+    use windows_sys::Win32::Storage::FileSystem::{
+        BY_HANDLE_FILE_INFORMATION, FILE_FLAG_BACKUP_SEMANTICS, FILE_FLAG_OPEN_REPARSE_POINT,
+        FILE_READ_ATTRIBUTES, GetFileInformationByHandle,
+    };
+    let file = fs::OpenOptions::new()
+        .access_mode(FILE_READ_ATTRIBUTES)
+        .custom_flags(FILE_FLAG_BACKUP_SEMANTICS | FILE_FLAG_OPEN_REPARSE_POINT)
+        .open(path)?;
+    let mut info = BY_HANDLE_FILE_INFORMATION::default();
+    // SAFETY: a live directory handle and initialized output storage.
+    if unsafe { GetFileInformationByHandle(file.as_raw_handle(), &mut info) } == 0
+        || !ordinary(path)
+        || (info.nFileIndexHigh == 0 && info.nFileIndexLow == 0)
+    {
+        return Err(denied());
+    }
+    Ok([
+        u64::from(info.dwVolumeSerialNumber),
+        (u64::from(info.nFileIndexHigh) << 32) | u64::from(info.nFileIndexLow),
+    ])
+}
+
+pub(super) struct Temporary {
+    path: PathBuf,
+    proof: Proof,
+}
+
+fn validate_tree(path: &Path) -> io::Result<()> {
+    let mut stack = vec![path.to_owned()];
+    let mut budget = 100000usize;
+    while let Some(dir) = stack.pop() {
+        if !ordinary(&dir) {
+            return Err(denied());
+        }
+        for child in fs::read_dir(dir)? {
+            budget = budget.checked_sub(1).ok_or_else(denied)?;
+            let child = child?.path();
+            let meta = fs::symlink_metadata(&child)?;
+            if redirected(&meta) || child.canonicalize()? != child {
+                return Err(denied());
+            }
+            if meta.is_dir() {
+                stack.push(child);
+            } else if !meta.is_file() || !unique(&File::open(child)?) {
+                return Err(denied());
+            }
+        }
+    }
+    Ok(())
+}
+
+impl Temporary {
+    pub(super) fn create(data: &Path, generation: Uuid) -> io::Result<Self> {
+        let base = directory(data, VOLATILE)?;
+        let launch = Uuid::new_v4();
+        let path = base.join(launch.to_string());
+        let mut builder = fs::DirBuilder::new();
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::DirBuilderExt;
+            builder.mode(0o700);
+        }
+        builder.create(&path)?;
+        if !ordinary(&path) || generation.is_nil() {
+            return Err(denied());
+        }
+        let proof = Proof {
+            schema: 1,
+            launch,
+            generation,
+            directory: key(&path)?,
+        };
+        let mut file = File::create_new(path.join(OWNER))?;
+        serde_json::to_writer(&mut file, &proof).map_err(io::Error::other)?;
+        file.sync_all()?;
+        Ok(Self { path, proof })
+    }
+    pub(super) fn path(&self) -> &Path {
+        &self.path
+    }
+
+    fn verify(path: PathBuf, generation: Uuid) -> io::Result<Self> {
+        let proof = path.join(OWNER);
+        if !ordinary(&path)
+            || !path
+                .parent()
+                .is_some_and(|base| base.ends_with(VOLATILE) && ordinary(base))
+            || !fs::symlink_metadata(&proof)
+                .is_ok_and(|m| m.is_file() && !redirected(&m) && m.len() <= 1024)
+            || proof.canonicalize()? != proof
+        {
+            return Err(denied());
+        }
+        let file = File::open(&proof)?;
+        if !unique(&file) {
+            return Err(denied());
+        }
+        let record: Proof = serde_json::from_reader(file).map_err(|_| denied())?;
+        if record.schema != 1
+            || record.generation != generation
+            || generation.is_nil()
+            || record.launch.get_version_num() != 4
+            || !path.ends_with(record.launch.to_string())
+            || record.directory != key(&path)?
+        {
+            return Err(denied());
+        }
+        Ok(Self {
+            path,
+            proof: record,
+        })
+    }
+
+    // Called only after confirmed process-tree exit and marker retirement.
+    pub(super) fn clean(&self) -> io::Result<()> {
+        let check = Self::verify(self.path.clone(), self.proof.generation)?;
+        if check.proof != self.proof {
+            return Err(denied());
+        }
+        for item in fs::read_dir(&self.path)? {
+            let item = item?;
+            if item.file_name() != OWNER && item.file_name() != "cef" {
+                return Err(denied());
+            }
+        }
+        let root = self.path.join("cef");
+        if root.try_exists()? {
+            validate_tree(&root)?;
+            if key(&self.path)? != self.proof.directory {
+                return Err(denied());
+            }
+            fs::remove_dir_all(root)?;
+        }
+        fs::remove_file(self.path.join(OWNER))?;
+        fs::remove_dir(&self.path)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn stray_files_live_owners_and_reused_directory_names_are_never_cleaned() {
+        let dir = tempfile::tempdir().unwrap();
+        let gen_id = Uuid::new_v4();
+        let data = dir.path().canonicalize().unwrap();
+        let session = Temporary::create(&data, gen_id).unwrap();
+        let other = Temporary::create(&data, gen_id).unwrap();
+        assert_ne!(session.path, other.path);
+        for name in [".cef-owner", "unrecognized"] {
+            let stray = session.path.join(name);
+            fs::write(&stray, "unrelated").unwrap();
+            assert!(session.clean().is_err());
+            assert_eq!(fs::read_to_string(&stray).unwrap(), "unrelated");
+            fs::remove_file(stray).unwrap();
+        }
+        assert!(Temporary::verify(other.path.clone(), Uuid::new_v4()).is_err());
+        let root = directory(&session.path, "cef").unwrap();
+        let original = data.join("private.txt");
+        fs::write(&original, b"preserve").unwrap();
+        fs::hard_link(&original, root.join("linked")).unwrap();
+        assert!(session.clean().is_err());
+        fs::remove_file(root.join("linked")).unwrap();
+        #[cfg(unix)]
+        {
+            std::os::unix::fs::symlink(&original, root.join("redirect")).unwrap();
+            assert!(session.clean().is_err());
+            fs::remove_file(root.join("redirect")).unwrap();
+        }
+        session.clean().unwrap();
+        assert_eq!(fs::read(original).unwrap(), b"preserve");
+        other.clean().unwrap();
+    }
+}

@@ -48,12 +48,12 @@ fn denied() -> io::Error {
     io::Error::other("browser-profile-unavailable")
 }
 
-fn ordinary(path: &Path) -> bool {
+pub(super) fn ordinary(path: &Path) -> bool {
     fs::symlink_metadata(path).is_ok_and(|v| v.is_dir() && !redirected(&v))
         && fs::canonicalize(path).is_ok_and(|p| p == path)
 }
 
-fn directory(parent: &Path, name: &str) -> io::Result<PathBuf> {
+pub(super) fn directory(parent: &Path, name: &str) -> io::Result<PathBuf> {
     if !ordinary(parent) {
         return Err(denied());
     }
@@ -91,6 +91,10 @@ impl Ticket {
             || self.released.load(Ordering::Acquire)
     }
 
+    pub(super) fn released(&self) -> bool {
+        self.released.load(Ordering::Acquire)
+    }
+
     pub(super) fn active(&self) -> Option<Arc<Root>> {
         self.root.upgrade()
     }
@@ -100,7 +104,9 @@ pub(super) struct Root {
     parent: PathBuf,
     path: PathBuf,
     marker: PathBuf,
-    file: File,
+    file: Option<File>,
+    temporary: Option<super::temporary::Temporary>,
+    borrowed: Option<super::owners::Borrowed>,
     nonce: String,
     host: Uuid,
     generation: Uuid,
@@ -136,7 +142,9 @@ impl Root {
             parent: data.to_owned(),
             path,
             marker,
-            file,
+            file: Some(file),
+            temporary: None,
+            borrowed: None,
             nonce,
             host: owner.host,
             generation: owner.generation,
@@ -144,6 +152,19 @@ impl Root {
             released: Arc::default(),
             pool: Arc::default(),
         }))
+    }
+
+    pub(super) fn temporary(data: &Path, owner: &Owner) -> io::Result<Arc<Self>> {
+        let temporary = super::temporary::Temporary::create(data, owner.generation)?;
+        let mut root = Self::claim(temporary.path(), owner)?;
+        Arc::get_mut(&mut root).ok_or_else(denied)?.temporary = Some(temporary);
+        Ok(root)
+    }
+
+    pub(super) fn adopt(mut self: Arc<Self>, data: &Path, owner: &Owner) -> io::Result<Arc<Self>> {
+        let root = Arc::get_mut(&mut self).ok_or_else(denied)?;
+        root.borrowed = super::owners::Borrowed::acquire(data, &root.path, owner.identity)?;
+        Ok(self)
     }
 
     pub(super) fn ticket(self: &Arc<Self>) -> Ticket {
@@ -154,8 +175,9 @@ impl Root {
     }
 
     fn marker_intact(&self) -> bool {
+        let Some(file) = &self.file else { return false };
         if !ordinary(&self.parent)
-            || !unique(&self.file)
+            || !unique(file)
             || !fs::symlink_metadata(&self.marker)
                 .is_ok_and(|m| m.is_file() && !redirected(&m) && m.len() == self.nonce.len() as u64)
             || !fs::canonicalize(&self.marker).is_ok_and(|p| p == self.marker)
@@ -163,7 +185,7 @@ impl Root {
             return false;
         }
         File::open(&self.marker)
-            .and_then(|other| same(&self.file, &other))
+            .and_then(|other| same(file, &other))
             .unwrap_or(false)
     }
 
@@ -196,8 +218,17 @@ impl Drop for Root {
     fn drop(&mut self) {
         if !self.uncertain.load(Ordering::Acquire)
             && self.marker_intact()
+            && self
+                .borrowed
+                .as_ref()
+                .is_none_or(|cache| cache.restore().is_ok())
             && fs::remove_file(&self.marker).is_ok()
         {
+            drop(self.file.take());
+            if let Some(temporary) = &self.temporary {
+                // A locked cache remains isolated for verified cleanup retry.
+                let _ = temporary.clean();
+            }
             self.released.store(true, Ordering::Release);
         }
     }

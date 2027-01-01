@@ -47,11 +47,9 @@ impl Installed {
             return Err(failed());
         }
         let index = Inventory::load(&install, pin)?;
-        runtime::recover(
-            &profile.join("plugins/tao-browser/data"),
-            generation,
-            &index,
-        )?;
+        let data = profile.join("plugins/tao-browser/data");
+        runtime::recover(&data, generation, &index)?;
+        super::super::owners::recover(&data, |base| runtime::recover(base, generation, &index))?;
         Ok(Self {
             fixtures,
             generation,
