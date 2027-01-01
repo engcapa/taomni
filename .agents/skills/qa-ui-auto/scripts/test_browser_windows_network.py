@@ -44,6 +44,28 @@ class InstalledNetwork(TestCase):
             with self.assertRaises(StepError):
                 fixture.receipt(path, b"A" * 64 + b"\n")
 
+    def test_desktop_update_is_rejected_and_a_browser_lookalike_still_fails(self):
+        from types import SimpleNamespace
+        from unittest.mock import Mock, patch
+
+        for desktop in (True, False):
+            n = SimpleNamespace(site=b"document.taomni.test:6053", authority=b"127.0.0.1:9948",
+                                desktop=Path("qa-desktop"), rejected_updates=[], reject=Mock())
+            server = SimpleNamespace(key="proxy", network=n)
+            peer = Peer(b"CONNECT github.com:443 HTTP/1.1\r\nHost: github.com:443\r\n\r\n")
+            peer.sendall = Mock()
+            peer.settimeout = Mock()
+            with patch.object(fixture, "desktop_connection", return_value=desktop):
+                fixture.Request(peer, ("127.0.0.1", 10000), server)
+            if desktop:
+                self.assertEqual(n.rejected_updates, [True])
+                self.assertTrue(peer.sendall.call_args.args[0].startswith(b"HTTP/1.1 403 "))
+                n.reject.assert_not_called()
+            else:
+                self.assertEqual(n.rejected_updates, [])
+                n.reject.assert_called_once_with("proxy-unexpected-authority")
+                peer.sendall.assert_not_called()
+
     def test_request_fragmentation_authority_and_credentials(self):
         head = b"GET /direct HTTP/1.1"
         host = b"Host: document.taomni.test:6053"

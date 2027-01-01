@@ -235,10 +235,7 @@ impl Watch {
         }
         Err(io::ErrorKind::TimedOut.into())
     }
-    fn audit(&mut self) -> io::Result<()> {
-        if self.failed {
-            return Err(failed());
-        }
+    fn signals(&mut self) -> io::Result<bool> {
         let mut changed = false;
         while let Some(event) = receive(&mut self.pipe)? {
             match event {
@@ -263,27 +260,34 @@ impl Watch {
                 }
             }
         }
-        if changed || self.last.elapsed() >= Duration::from_millis(45) {
+        Ok(changed)
+    }
+    fn audit(&mut self) -> io::Result<()> {
+        if self.failed {
+            return Err(failed());
+        }
+        if self.signals()? || self.last.elapsed() >= Duration::from_millis(45) {
             let until = Instant::now() + Duration::from_millis(900);
             loop {
                 let result = self.check(true);
+                // A second launch can be announced between draining the pipe
+                // and reading the Job. Compare the census with all queued
+                // intents before deciding whether a new token may settle.
+                let more = self.signals()?;
                 let observed = self
                     .census
                     .observed
                     .values()
                     .filter(|&&r| r == b'r')
                     .count();
-                if observed >= self.reports[3] as usize {
-                    result?;
-                    break;
+                let pending = observed < self.reports[3] as usize;
+                match result {
+                    Ok(()) if !pending && !more => break,
+                    Err(e) if !pending || e.kind() != io::ErrorKind::WouldBlock => return Err(e),
+                    _ => {}
                 }
                 if Instant::now() >= until {
                     return Err(failed());
-                }
-                if let Err(e) = result
-                    && e.kind() != io::ErrorKind::WouldBlock
-                {
-                    return Err(e);
                 }
                 // The engine mutex stays locked, so neither page commands
                 // nor frames are released while the new token settles.

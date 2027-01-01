@@ -98,6 +98,63 @@ mod tests {
         }
     }
     #[test]
+    fn scoped_connect_rejection_has_a_status_without_leaking_upstream_content() {
+        let upstream = TcpListener::bind("127.0.0.1:0").unwrap();
+        let route = Route::Proxy {
+            kind: "http",
+            host: "127.0.0.1",
+            port: upstream.local_addr().unwrap().port(),
+            username: "",
+            password: "",
+        };
+        let origin = "https://127.0.0.1:39287/secure".parse().unwrap();
+        let relay = LocalProxyForwarder::for_https_tunnel(&route, &origin).unwrap();
+        let auth = crate::basic_header(&relay.token().username, &relay.token().password);
+        let mut client = TcpStream::connect(relay.addr()).unwrap();
+        client
+            .set_read_timeout(Some(Duration::from_secs(3)))
+            .unwrap();
+        write!(client, "CONNECT 127.0.0.1:39287 HTTP/1.1\r\nHost: 127.0.0.1:39287\r\nProxy-Authorization: {auth}\r\n\r\n").unwrap();
+        upstream.set_nonblocking(true).unwrap();
+        let deadline = std::time::Instant::now() + Duration::from_secs(3);
+        let mut server = loop {
+            match upstream.accept() {
+                Ok((peer, _)) => break peer,
+                Err(e)
+                    if e.kind() == std::io::ErrorKind::WouldBlock
+                        && std::time::Instant::now() < deadline =>
+                {
+                    std::thread::sleep(Duration::from_millis(5));
+                }
+                Err(e) => panic!("upstream not reached: {e}"),
+            }
+        };
+        server.set_nonblocking(false).unwrap();
+        server
+            .set_read_timeout(Some(Duration::from_secs(3)))
+            .unwrap();
+        let mut head = String::new();
+        while !head.ends_with("\r\n\r\n") {
+            let mut b = [0];
+            server.read_exact(&mut b).unwrap();
+            head.push(b[0] as char);
+            assert!(head.len() < 8192);
+        }
+        assert!(head.starts_with("CONNECT 127.0.0.1:39287 HTTP/1.1\r\n"));
+        assert!(!head.to_ascii_lowercase().contains("proxy-authorization"));
+        server
+            .write_all(b"HTTP/1.1 503 Unavailable\r\nContent-Length: 6\r\n\r\nsecret")
+            .unwrap();
+        let mut response = String::new();
+        client.read_to_string(&mut response).unwrap();
+        assert_eq!(
+            response,
+            "HTTP/1.1 502 Bad Gateway\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"
+        );
+        assert!(!relay.denied_origin());
+    }
+
+    #[test]
     fn rejects_unrelated_requests_before_any_upstream_socket() {
         let listener = TcpListener::bind("127.0.0.1:0").unwrap();
         let route = Route::Proxy {

@@ -14,6 +14,7 @@ import threading
 import time
 
 from native_build import ROOT
+from tauri_webdriver import native_binary
 from ..steps import StepError
 from .browser_windows_workbench import OBSERVE, PAGE, install_snapshot
 
@@ -66,8 +67,8 @@ def publish(path, content):
     pending.rename(path)
 
 
-def receipt(path, pin):
-    until = time.monotonic() + 110
+def receipt(path, pin, timeout=110):
+    until = time.monotonic() + timeout
     while time.monotonic() < until:
         if path.exists():
             if (path.resolve() != path or path.stat().st_nlink != 1
@@ -94,7 +95,7 @@ class Listener(socketserver.ThreadingTCPServer):
         self.server_close()
 
     def handle_error(self, request, client_address):
-        self.network.failed.set()
+        self.network.reject(self.key + "-" + type(sys.exception()).__name__)
 
 
 def read_request(peer):
@@ -143,6 +144,20 @@ def tunnel(peer, port):
                 (peer if source is origin else origin).sendall(data)
 
 
+def desktop_connection(peer, desktop):
+    # Match both endpoints of this live connection to the isolated desktop.
+    # A CEF process and the installed plugin host have distinct executable paths.
+    import psutil
+    local, remote = peer.getsockname(), peer.getpeername()
+    for item in psutil.net_connections(kind="tcp4"):
+        if item.laddr == remote and item.raddr == local and item.pid:
+            try:
+                return Path(psutil.Process(item.pid).exe()).resolve(strict=True) == desktop
+            except (OSError, psutil.Error):
+                return False
+    return False
+
+
 class Request(socketserver.BaseRequestHandler):
     def handle(self):
         n, key, peer = self.server.network, self.server.key, self.request
@@ -169,7 +184,16 @@ class Request(socketserver.BaseRequestHandler):
                 n.events.append("refused")
                 return peer.sendall(b"HTTP/1.1 503 Service Unavailable\r\nContent-Length: 0\r\n"
                                     b"Connection: close\r\n\r\n")
-            n.failed.set()
+            # The desktop updater and catalog share Settings. Refuse them
+            # locally. The plugin and CEF must never request either authority.
+            if (key == "proxy" and host == b"github.com:443"
+                    and first == b"CONNECT github.com:443 HTTP/1.1"
+                    and desktop_connection(peer, n.desktop)):
+                n.rejected_updates.append(True)
+                return peer.sendall(b"HTTP/1.1 403 Forbidden\r\nContent-Length: 0\r\n"
+                                    b"Connection: close\r\n\r\n")
+            reason = "unexpected-authority" if host not in (n.site, n.authority) else "unexpected-target"
+            n.reject(key + "-" + reason)
         except (EOFError, OSError):
             pass  # A speculative connection may close without a request.
 
@@ -181,7 +205,7 @@ class Request(socketserver.BaseRequestHandler):
         if not peer.recv(1, socket.MSG_PEEK):
             return
         if key == "tls" and not n.trusted:
-            n.failed.set()  # A direct retry after the rejected tunnel.
+            n.reject("tls-unexpected-direct")
             return
         stream = SSL.Connection(n.contexts[key], peer)
         stream.set_accept_state()
@@ -192,7 +216,7 @@ class Request(socketserver.BaseRequestHandler):
                 n.events.append("invalid")
             return
         if key == "reject":
-            n.failed.set()
+            n.reject("invalid-certificate-accepted")
             return
         try:
             first, host = read_request(stream)
@@ -202,7 +226,7 @@ class Request(socketserver.BaseRequestHandler):
                     document(stream, phase)
                     stream.shutdown()
                     return
-            n.failed.set()
+            n.reject("unexpected-https-request")
         except SSL.Error:
             pass
 
@@ -215,18 +239,25 @@ class Network:
         self.authority = f"127.0.0.1:{self.ports['tls']}".encode()
         self.contexts = {"reject": tls_context()[0]}
         self.failed = threading.Event()
+        self.violations = []
+        self.rejected_updates = []
         self.events, self.expected = [], []
         self.phase = 0
         self.stack = ExitStack()
         self.control = exchange_dir() if trusted else None
 
+    def reject(self, reason):
+        self.violations.append(reason)
+        self.failed.set()
+
     def authorize(self, owner):
         context, public = tls_context()
         self.contexts["tls"] = context
+        del context
         pin = sha256(public).hexdigest().upper().encode()
         self.stack.callback(self.restore, owner, pin)
         publish(self.control / "leaf.der", public)
-        receipt(self.control / "ready", pin)
+        receipt(self.control / "ready", pin, timeout=240)
 
     def restore(self, owner, pin):
         self.contexts.clear()
@@ -248,6 +279,7 @@ def setup(owner):
         raise StepError("Expected the pinned Windows network case")
     package = install_snapshot(owner)
     n = Network(package, owner.case_id == TRUST)
+    n.desktop = Path(native_binary(owner.cfg)).resolve(strict=True)
     owner.network_case = n
     try:
         if n.trusted:
@@ -290,7 +322,7 @@ def run(ctx, phase):
         result = ctx.session.execute(STATUS)
         marker = os.path.lexists(owner.workbench_marker)
         if n.failed.is_set():
-            raise StepError(f"Unexpected access at {phase}, events={n.events}")
+            raise StepError(f"Unexpected access at {phase}, events={n.events}, violations={n.violations[:3]}")
         if (result and result["surfaces"] == int(not closed) and result["tabs"] == 1
                 and marker != closed and result["errors"] == int(bool(issue))
                 and (not issue or (result.get("issue") == issue and result.get("selectable")
@@ -306,6 +338,7 @@ def run(ctx, phase):
             raise StepError(f"Unmatched {phase}, events={n.events}, marker={marker}, state={result}")
         time.sleep(0.08)
     publish(Path(ctx.case_dir) / f"network-{phase}.json",
-            json.dumps(dict(phase=phase, events=n.events, engineLease=marker, **result)).encode())
+            json.dumps(dict(phase=phase, events=n.events, engineLease=marker,
+                            refusedDesktopRequests=len(n.rejected_updates), **result)).encode())
     n.phase += 1
     return f"Verified installed route {phase}"

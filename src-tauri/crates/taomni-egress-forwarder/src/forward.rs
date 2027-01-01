@@ -238,7 +238,7 @@ pub(super) async fn handle_client(
         respond(&mut client, "400 Bad Request", &[]).await;
         return Ok(());
     };
-    if let Some(scope) = restriction
+    if let Some(scope) = &restriction
         && !scope.admits(&parsed.method, &parsed.target)
     {
         respond(&mut client, "403 Forbidden", &[]).await;
@@ -269,6 +269,14 @@ pub(super) async fn handle_client(
                 match http_open_tunnel(&upstream, &format!("{}:{port}", host_for_url(&host))).await
                 {
                     Ok(pair) => pair,
+                    Err(_) if restriction.is_some() => {
+                        // A pinned CONNECT must finish with an explicit tunnel
+                        // failure. EOF looks like an empty origin response and
+                        // can trigger a retry in Chromium. Never relay the
+                        // upstream body or a proxy authentication challenge.
+                        respond(&mut client, "502 Bad Gateway", &[]).await;
+                        return Ok(());
+                    }
                     Err(_) => {
                         // Fail closed by closing the client connection without an
                         // HTTP response: WebKit then reports load-failed and the
