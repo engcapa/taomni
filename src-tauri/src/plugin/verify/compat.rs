@@ -1,4 +1,4 @@
-//! A QA desktop can open one exact preinstalled comparison package. No
+//! A QA desktop can open a pinned comparison package or a matched pair. No
 //! runtime switch, release key replacement, proxy exception or URL allowance.
 //! The older Windows workbench has an independent fixture-only contract.
 use super::{TrustError, archive::TreeDigests, host_platform, signature::SignatureVerifier};
@@ -60,7 +60,7 @@ impl Pin {
                 platform,
                 "linux-x86_64" | "darwin-x86_64" | "darwin-aarch64" | "windows-x86_64"
             )
-            || version != declaration()?.version && !(cfg!(test) && version == "0.2.1")
+            || version != declaration()?.version && version != "0.2.1"
             || ![digest, index, runtime].into_iter().all(hex)
             || public.is_empty()
             || public.len() > 1024
@@ -160,29 +160,123 @@ fn darwin(tree: &TreeDigests, files: usize) -> bool {
         })
 }
 
-pub(super) fn installed(path: &Path) -> Result<Option<SignatureVerifier>, TrustError> {
+fn candidates(current: &str, next: Option<&str>) -> Result<Vec<Pin>, TrustError> {
+    let first = Pin::parse(current)?;
+    if first.version != declaration()?.version {
+        return Err(invalid());
+    }
+    let Some(next) = next else {
+        return Ok(vec![first]);
+    };
+    let update = Pin::parse(next)?;
+    if update.version != "0.2.1"
+        || update.digest == first.digest
+        || update.public != first.public
+        || update.index != first.index
+        || update.runtime != first.runtime
+    {
+        return Err(invalid());
+    }
+    Ok(vec![first, update])
+}
+
+fn compiled() -> Result<Vec<Pin>, TrustError> {
     if !cfg!(debug_assertions) || !crate::qa_profile_active() {
-        return Ok(None);
+        return Ok(Vec::new());
     }
     let Some(raw) = option_env!("TAOMNI_CEF_COMPAT_PIN") else {
-        return Ok(None);
+        return Ok(Vec::new());
     };
-    if !path.ends_with(
-        Path::new(crate::QA_APP_ID)
-            .join("plugins/tao-browser/versions")
-            .join(declaration()?.version),
-    ) {
-        return Ok(None);
-    }
     if option_env!("TAOMNI_CEF_WORKBENCH_PIN").is_some() {
         return Err(invalid());
     }
-    Pin::parse(raw)?.key().map(Some)
+    candidates(raw, option_env!("TAOMNI_CEF_COMPAT_UPGRADE_PIN"))
+}
+
+pub(super) fn installed(path: &Path) -> Result<Option<SignatureVerifier>, TrustError> {
+    let root = Path::new(crate::QA_APP_ID).join("plugins/tao-browser/versions");
+    if !path.parent().is_some_and(|base| base.ends_with(&root)) {
+        return Ok(None);
+    }
+    compiled()?
+        .into_iter()
+        .find(|pin| path.ends_with(root.join(&pin.version)))
+        .map(Pin::key)
+        .transpose()
+}
+
+fn select(pins: Vec<Pin>, detached: &str) -> Result<Option<Pin>, TrustError> {
+    if pins.len() != 2 {
+        return Ok(None);
+    }
+    // This unverified text can only nominate a compiled candidate. The normal
+    // archive verifier authenticates the entire envelope, digest and tree.
+    let normalized = super::signature::signature_envelope(detached)?;
+    let hint = normalized.lines().nth(2);
+    Ok(pins.into_iter().find(|pin| {
+        let expected = format!(
+            "trusted comment: id={PLATFORM_HOST} version={} platform={} coreApiVersion=1 sha256={}",
+            pin.version, pin.platform, pin.digest
+        );
+        hint == Some(expected.as_str())
+    }))
+}
+
+// The offline form can rehearse a signed upgrade only on a QA desktop
+// built with both exact archive identities. Catalog, updater, normal
+// installations and the single-pin snapshot still use their original keys.
+pub(super) fn offline(detached: &str) -> Result<SignatureVerifier, TrustError> {
+    match select(compiled()?, detached)? {
+        Some(pin) => pin.key(),
+        None => SignatureVerifier::embedded(),
+    }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn offline_rehearsal_requires_an_exact_pair_before_signature_verification() {
+        let entry = |version: &str, sha: &str| {
+            format!(
+                "{}:{version}:{sha}:{}:{}:key",
+                host_platform(),
+                "b".repeat(64),
+                "c".repeat(64)
+            )
+        };
+        let base = declaration().unwrap().version;
+        let a = entry(&base, &"1".repeat(64));
+        let b = entry("0.2.1", &"2".repeat(64));
+        let request = format!(
+            "untrusted comment: QA\nignored\ntrusted comment: id={PLATFORM_HOST} version=0.2.1 platform={} coreApiVersion=1 sha256={}\nignored",
+            host_platform(),
+            "2".repeat(64)
+        );
+        let pair = || candidates(&a, Some(&b)).unwrap();
+        assert!(
+            select(candidates(&a, None).unwrap(), &request)
+                .unwrap()
+                .is_none()
+        );
+        assert_eq!(select(pair(), &request).unwrap().unwrap().version, "0.2.1");
+        assert!(
+            select(pair(), &request.replace("tao-browser", "other"))
+                .unwrap()
+                .is_none()
+        );
+        assert!(
+            select(pair(), &request.replace(&"2".repeat(64), &"3".repeat(64)))
+                .unwrap()
+                .is_none()
+        );
+        assert!(candidates(&b, Some(&a)).is_err());
+        assert!(candidates(&a, Some(&b.replace("key", "other"))).is_err());
+        assert!(candidates(&a, Some(&b.replace(&"b".repeat(64), &"d".repeat(64)))).is_err());
+        assert!(candidates(&a, Some(&b.replace(&"2".repeat(64), &"1".repeat(64)))).is_err());
+        assert!(select(pair(), &request).unwrap().unwrap().key().is_err());
+    }
+
     #[test]
     fn comparison_is_bound_to_the_cpu_version_archive_and_payload() {
         let raw = format!(

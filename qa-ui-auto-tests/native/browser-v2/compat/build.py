@@ -1,7 +1,7 @@
 """Create a disposable signed comparison pack, independent of release keys.
 
-All QA key material is generated in memory. The public pin and the installed
-tree are the only artifacts consumed by the isolated release desktop. No
+All QA key material is generated in memory. The isolated desktop accepts
+only the exact pinned archive pair or its verified installation. No
 request, URL, environment on the running desktop or test page selects a key.
 """
 from __future__ import annotations
@@ -88,11 +88,18 @@ def workspace(scratch: Path) -> Path:
     return staged
 
 
-def compile_host(core: Path, target: Path, pin: str) -> Path:
+def compile_host(core: Path, target: Path, pin: str, *, workbench: bool) -> Path:
     env = dict(os.environ, TAOMNI_CEF_RUNTIME_SHA256=pin, CARGO_TARGET_DIR=str(target))
-    require(not env.get("TAOMNI_CEF_WORKBENCH_PIN") and not env.get("TAOMNI_CEF_COMPAT_PIN"),
+    require(not any(env.get(key) for key in ("TAOMNI_CEF_WORKBENCH_PIN", "TAOMNI_CEF_COMPAT_PIN",
+                                                "TAOMNI_CEF_COMPAT_UPGRADE_PIN")),
             "do not reuse a desktop pin while constructing a new host")
-    feature = "windows-cef-candidate" if os.name == "nt" else "posix-cef-candidate"
+    if os.name == "nt":
+        feature = "windows-cef-candidate" if workbench else "windows-cef-comparison"
+        if workbench:
+            env.pop("TAOMNI_CEF_DATAGRAM_AUTHORITIES", None)
+    else:
+        require(not workbench, "the loopback workbench requires Windows")
+        feature = "posix-cef-candidate"
     subprocess.run(["cargo", "build", "--release", "--locked", "-p", NAME,
                     "--features", feature], cwd=core, env=env, check=True)
     result = target / "release" / HOST
@@ -204,6 +211,7 @@ def run_fixture(stage: Path, upgrade: bool) -> None:
     test = "verify_upgrade_and_retained_uninstall" if upgrade else "install_signed_engine"
     env = dict(os.environ, TAOMNI_CEF_COMPAT_STAGE=str(stage))
     env.pop("TAOMNI_CEF_COMPAT_PIN", None)
+    env.pop("TAOMNI_CEF_COMPAT_UPGRADE_PIN", None)
     env.pop("TAOMNI_CEF_WORKBENCH_PIN", None)
     run = subprocess.run(["cargo", "test", "--lib", "--locked", FIXTURE + test,
                           "--", "--exact", "--ignored", "--nocapture", "--test-threads", "1"],
@@ -235,12 +243,12 @@ def build(stage: Path, scratch: Path, cache: Path, target: Path,
     (stage / "cef-index.json").write_bytes(raw)
     subprocess.run(["pnpm.cmd" if os.name == "nt" else "pnpm", "exec", "vite", "build",
                     "--config", "src-tauri/plugins/tao-browser/vite.config.ts"], cwd=ROOT, check=True)
-    host = compile_host(CORE, target, pin)
+    host = compile_host(CORE, target, pin, workbench=ports is not None)
     signer = Signer()
     record = {"schema": 3, "platform": current(), "source": source, "dock": dock,
               "current": package(stage / "current", signer, host, raw, files, BASE)}
     if upgrade:
-        host = compile_host(workspace(scratch / "next"), target, pin)
+        host = compile_host(workspace(scratch / "next"), target, pin, workbench=ports is not None)
         record["upgrade"] = package(stage / "upgrade", signer, host, raw, files, UPDATE)
         require(record["upgrade"]["host"] != record["current"]["host"], "identical SDK hosts")
     if ports:
@@ -264,11 +272,12 @@ if __name__ == "__main__":
     parser.add_argument("--upgrade", action="store_true")
     parser.add_argument("--dock", action="store_true")
     parser.add_argument("--assemble-only", action="store_true")
+    parser.add_argument("--windows-workbench", action="store_true",
+                        help="pin exactly four loopback ports for WIN-005 to WIN-007 only")
     options = parser.parse_args()
     settings = None
-    if os.name == "nt":
-        # Every comparison binary uses a distinct QA inventory from the
-        # production archive, even if no fixture is selected for this run.
+    if options.windows_workbench:
+        require(os.name == "nt" and not options.upgrade, "invalid workbench target")
         settings = dict(zip(("site", "tls", "reject", "proxy"), range(39187, 39191)))
     build(options.stage.resolve(), options.scratch.resolve(), options.cache.resolve(), options.target.resolve(),
           dock=options.dock, upgrade=options.upgrade, ports=settings, assemble_only=options.assemble_only)

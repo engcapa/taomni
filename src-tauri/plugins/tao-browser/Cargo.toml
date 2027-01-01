@@ -8,6 +8,8 @@ publish = false
 [features]
 posix-cef-candidate = []
 windows-cef-candidate = []
+# A public-origin comparison must never activate the loopback workbench.
+windows-cef-comparison = ["windows-cef-candidate"]
 windows-cef-release = ["windows-cef-candidate"]
 windows-cef-local-qualification = ["windows-cef-candidate"]
 

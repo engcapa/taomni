@@ -1,6 +1,6 @@
-//! Explicit, local test binary only. The QA desktop itself has no installer
-//! RPC for this key. The operator builds, signs and stages an exact payload
-//! before starting the release workbench in a separate empty profile.
+//! Explicit test binary only. Rehearse the pinned offline installation
+//! and production rejection independently before the isolated QA desktop
+//! exercises its installer in a separate empty profile.
 use super::*;
 use crate::plugin::{
     host::{HostProcess, HostProfileConfig},

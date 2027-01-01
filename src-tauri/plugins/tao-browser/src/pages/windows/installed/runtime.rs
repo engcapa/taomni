@@ -102,7 +102,10 @@ fn names(base: &Path) -> io::Result<BTreeSet<String>> {
 }
 
 fn ports_allowed(ports: [u16; 4]) -> bool {
-    if cfg!(feature = "windows-cef-release") {
+    if cfg!(any(
+        feature = "windows-cef-release",
+        feature = "windows-cef-comparison"
+    )) {
         ports == [0; 4]
     } else {
         BTreeSet::from(ports).len() == 4 && ports.iter().all(|p| *p >= 1024)
@@ -111,7 +114,10 @@ fn ports_allowed(ports: [u16; 4]) -> bool {
 
 #[test]
 fn fixture_endpoints_cannot_change_the_compiled_host_mode() {
-    let release = cfg!(feature = "windows-cef-release");
+    let release = cfg!(any(
+        feature = "windows-cef-release",
+        feature = "windows-cef-comparison"
+    ));
     assert_eq!(ports_allowed([0; 4]), release);
     assert_eq!(ports_allowed([39181, 39182, 39183, 39184]), !release);
     assert!(!ports_allowed([39181, 39181, 39183, 39184]));

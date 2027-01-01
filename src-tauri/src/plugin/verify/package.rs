@@ -131,7 +131,7 @@ impl VerifiedPackage {
             archive,
             detached_signature,
             platform,
-            &SignatureVerifier::embedded()?,
+            &super::compat::offline(detached_signature)?,
             None,
         )
     }

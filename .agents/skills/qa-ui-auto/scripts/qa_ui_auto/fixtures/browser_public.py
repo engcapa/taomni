@@ -101,7 +101,13 @@ def setup(owner):
             or owner.cfg["app"]["mode"] != "native" or platform.system() not in ORIGIN
             or os.getenv("TAOMNI_QA_BROWSER_PUBLIC") != "1"):
         raise StepError("Public browsing requires an explicit TAOMNI_QA_BROWSER_PUBLIC=1 native run")
-    if platform.system() == "Windows":
+    if os.getenv("TAOMNI_QA_BROWSER_DIAGNOSTIC"):
+        raise StepError("Run public and diagnostic sessions separately")
+    if os.getenv("TAOMNI_QA_BROWSER_COMPAT_STAGE"):
+        from .browser_compat.package import Package
+        package = Package(owner, release=False)
+        owner.public_digest = package.record["current"]["sha256"]
+    elif platform.system() == "Windows":
         from .browser_windows_workbench import install_snapshot
         owner.public_digest = install_snapshot(owner)["workbench"]["sha256"]
     else:

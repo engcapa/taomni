@@ -1,0 +1,253 @@
+"""Observe only the isolated desktop's signed host and its engine descendants."""
+from __future__ import annotations
+
+from collections import Counter
+from dataclasses import dataclass
+import hashlib
+import os
+from pathlib import Path
+import platform
+import re
+import stat
+import time
+
+from ...steps import StepError
+from .package import HOST, check, obj, ordinary
+
+WINDOWS = platform.system() == "Windows"
+LINUX = platform.system() == "Linux"
+PROHIBITED = ("--remote-debugging", "--ignore-certificate-errors", "--disable-web-security",
+              "--allow-running-insecure-content", "--disable-gpu-sandbox", "--single-process",
+              "--enable-media-stream", "--allow-insecure-localhost", "--auto-select-desktop-capture-source")
+RESTRICTED = ("--force-webrtc-ip-handling-policy", "--disable-quic")
+NEEDED = {"gpu", "network", "renderer"}
+HOST_NAME = HOST[:15] if not WINDOWS else HOST
+
+
+def until(operation, reason, seconds=30, interval=.1):
+    deadline = time.monotonic() + seconds
+    while True:
+        state = operation()
+        if state:
+            return state
+        if time.monotonic() >= deadline:
+            raise StepError(reason)
+        time.sleep(interval)
+
+
+def identity(file):
+    info = ordinary(file)
+    check(info.st_size == 36 and info.st_ino != 0, "Unrecognized engine lease")
+    birth = getattr(info, "st_birthtime_ns", None)
+    if birth is None:
+        birth = info.st_ctime_ns
+    return info.st_dev, info.st_ino, birth
+
+
+def redact(value):
+    return hashlib.sha256(repr(value).encode()).hexdigest()[:24]
+
+
+def alive(proc):
+    import psutil
+    try:
+        return proc.is_running() and proc.status() != psutil.STATUS_ZOMBIE
+    except psutil.NoSuchProcess:
+        return False
+
+
+def process_key(proc):
+    return proc.pid, proc.create_time()
+
+
+def discover(bundle, version="current"):
+    import psutil
+    target = bundle.directory(version) / HOST
+    matches = []
+    for proc in psutil.process_iter(["name"]):
+        try:
+            if (proc.info["name"] or "") not in (HOST, HOST_NAME, HOST[:16]):
+                continue
+            if Path(proc.exe()).resolve() != target:
+                continue
+            parent = next((p for p in proc.parents() if Path(p.exe()).resolve() == bundle.binary), None)
+            check(parent and alive(parent) and alive(proc), "Signed host is outside the QA desktop")
+            matches.append((parent, proc))
+        except (psutil.NoSuchProcess, psutil.AccessDenied):
+            continue
+    check(len(matches) <= 1, "More than one active browser host in a single QA profile")
+    return matches[0] if matches else None
+
+
+def linux_security(proc, role, diagnostic, floor):
+    status = Path("/proc", str(proc.pid), "status").read_text(encoding="ascii", errors="replace")
+    fields = dict(row.split(":", 1) for row in status.splitlines() if ":" in row)
+    check(int(fields["NoNewPrivs"]) == 1 and all(int(fields[key], 16) == 0
+          for key in ("CapEff", "CapAmb", "CapInh", "CapPrm")), "A child retained privilege")
+    ns = Path("/proc", str(proc.pid), "ns/net").stat()
+    check(ns.st_ino != Path("/proc/self/ns/net").stat().st_ino, "Engine escaped the private network namespace")
+    filters = int(fields["Seccomp_filters"])
+    if role not in ("browser", "launcher"):
+        if diagnostic:
+            check(filters == floor, "Unsandboxed child does not match the isolation floor")
+        else:
+            extra = int(role in {"renderer", "zygote", "storage"})
+            check(int(fields["Seccomp"]) == 2 and filters > floor + extra,
+                  "A required child sandbox policy was not installed")
+    return filters
+
+
+def classify(args):
+    def field(prefix):
+        values = [arg[len(prefix):] for arg in args if arg.startswith(prefix)]
+        check(len(values) <= 1, "Duplicate child process role")
+        return values[0] if values else None
+    kind = field("--type=")
+    if kind is None:
+        return "browser"
+    if kind == "gpu-process":
+        return "gpu"
+    if kind == "utility":
+        return {"network.mojom.NetworkService": "network", "storage.mojom.StorageService": "storage",
+                "audio.mojom.AudioService": "audio", "video_capture.mojom.VideoCaptureService": "video"
+                }.get(field("--utility-sub-type="), "unknown")
+    return kind
+
+
+def runtime_roots(bundle):
+    data = bundle.home / "data"
+    result = {}
+    for item in [data, *(data / "engines").glob("*"), *(data / "volatile").glob("*")]:
+        marker = item / ".cef-owner"
+        if not os.path.lexists(marker):
+            continue
+        key = identity(marker)
+        check(key not in result, "Two profiles share the same lease identity")
+        if WINDOWS:
+            result[key] = item, None
+            continue
+        meta = obj(item / ".cef-execution")
+        candidates = list(item.glob(".cef-runtime-*"))
+        check(len(candidates) == 1 and meta.get("schema") == 1, "Missing unique POSIX execution tree")
+        root, = candidates
+        info = root.lstat()
+        check(stat.S_ISDIR(info.st_mode) and root.resolve() == root
+              and (info.st_dev, info.st_ino) == (meta["dev"], meta["ino"]), "Replaced execution tree")
+        result[key] = item, root
+    return result
+
+
+@dataclass
+class Census:
+    desktop: object
+    host: object
+    children: list
+    roles: dict
+    roots: dict
+    verified: dict
+
+    def proof(self):
+        return dict(desktop=redact(process_key(self.desktop)), host=redact(process_key(self.host)),
+                    leaseKeys=sorted(redact(key) for key in self.roots),
+                    trees=sorted(redact(key) for key in self.roles), roles=[dict(row) for row in self.roles.values()],
+                    verified=self.verified)
+
+    def interrupt(self, bundle):
+        # Signal only the byte-checked plugin, never an arbitrary PID, a
+        # process-group name, the QA desktop, or a renderer selected by URL.
+        from ...provenance import digest_file
+        pair = discover(bundle)
+        check(pair == (self.desktop, self.host) and alive(self.host) and self.children
+              and digest_file(Path(self.host.exe())) == bundle.record["current"]["host"]
+              and all(self.host in child.parents() for child in self.children if alive(child)),
+              "Refusing to interrupt an unknown process tree")
+        self.host.kill()
+        self.host.wait(timeout=12)
+        until(lambda: alive(self.desktop) and not any(map(alive, self.children)),
+              "The signed host was interrupted but its engine tree did not retire", 15)
+
+    def released(self, *, keep_host=True):
+        if not alive(self.desktop) or (keep_host and not alive(self.host)):
+            raise StepError("Desktop or original host ended before normal page release")
+        return (not any(map(alive, self.children))
+                and all(not os.path.lexists(path / ".cef-owner")
+                        and not os.path.lexists(path / ".cef-execution")
+                        and not any(path.glob(".cef-runtime-*")) for path, _ in self.roots.values())
+                and all(not os.path.lexists(path) for path in self.roles))
+
+
+def engine_tree(bundle, process, roots):
+    image = Path(process.exe()).resolve()
+    if WINDOWS:
+        root = image.parent.parent
+        check(re.fullmatch(r"TaomniCefQA-[a-f0-9]{32}", root.name)
+              and re.fullmatch(r"g-[a-f0-9]{12}", image.parent.name)
+              and image.name == "taomni_browser.exe", "Unexpected process in the installed Windows Job")
+        return root, image.name
+    allowed = [root for _, root in roots.values() if root is not None and image.is_relative_to(root)]
+    check(len(allowed) == 1, "Unexpected executable outside a leased engine tree")
+    return allowed[0], image.relative_to(allowed[0]).as_posix()
+
+
+def census(bundle, *, instances=1, diagnostic=False, chrome=True):
+    import psutil
+    pair = discover(bundle)
+    if not pair:
+        return None
+    desktop, host = pair
+    pending = host.children(recursive=True)
+    roots = runtime_roots(bundle)
+    if len(roots) != instances:
+        return None
+    inventory = obj(bundle.stage / "cef-index.json")["files"]
+    verified = {}
+    groups = {}
+    private = {runtime for path, runtime in roots.values() if path.parent.name == "volatile"}
+    floors = {}
+    images = set()
+    from ...provenance import digest_file
+    try:
+        for proc in pending:
+            if not alive(proc):
+                continue
+            root, member = engine_tree(bundle, proc, roots)
+            args = proc.cmdline()
+            role = classify(args)
+            check(role in {"browser", "gpu", "network", "storage", "audio", "video", "renderer", "zygote"},
+                  "A child type is outside the signed engine policy")
+            check(not any(arg.startswith(PROHIBITED) or (chrome and arg.startswith(RESTRICTED)) for arg in args),
+                  "Forbidden command-line policy in an installed browser")
+            image = Path(proc.exe()).resolve()
+            if image not in images:
+                check(member in inventory and digest_file(image) == inventory[member]["sha256"],
+                      "Engine image differs from the signed runtime")
+                images.add(image)
+            off = diagnostic and root in private
+            if role != "browser":
+                check(("--no-sandbox" in args) == off, "The engine's sandbox mode differs from the requested session")
+            roles = groups.setdefault(root, Counter())
+            roles[role] += 1
+            if LINUX:
+                if role != "browser":
+                    check(root in floors, "Missing independent browser sandbox floor")
+                floor = floors.get(root, 0)
+                filters = linux_security(proc, role, off, floor)
+                if role == "browser":
+                    floors[root] = max(filters, floor)
+            verified[redact(process_key(proc))] = {"role": role, "diagnostic": off}
+    except psutil.NoSuchProcess:
+        return None
+    check(len(groups) <= instances, "Unexpected additional engine execution tree")
+    if len(groups) != instances or any(not NEEDED <= set(row) for row in groups.values()):
+        return None
+    for tree, row in groups.items():
+        check(row["browser"] >= 1 and row["network"] == 1 and row["gpu"] == 1, "Ambiguous supervised process roles")
+        if LINUX and not (diagnostic and tree in private):
+            check(row["zygote"] >= 1, "No sandboxed zygote in the supervised process tree")
+    if diagnostic:
+        check(len(private) == 1, "A diagnostic requires exactly one disposable engine")
+    return Census(desktop, host, pending, groups, roots, verified)
+
+
+def sample(bundle, **options):
+    return until(lambda: census(bundle, **options), "Could not identify the complete signed process tree", 18, .25)

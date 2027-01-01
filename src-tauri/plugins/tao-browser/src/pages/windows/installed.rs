@@ -38,8 +38,9 @@ impl Installed {
     fn locate(generation: Uuid, root: &Path, pin: &str) -> io::Result<Self> {
         let profile = root.canonicalize()?;
         let qa = profile.ends_with("com.taomni.app.qa");
-        let fixtures = !cfg!(feature = "windows-cef-release");
-        if generation.is_nil() || !(qa || (!fixtures && profile.ends_with("com.taomni.app"))) {
+        let production = cfg!(feature = "windows-cef-release");
+        let fixtures = !production && !cfg!(feature = "windows-cef-comparison");
+        if generation.is_nil() || !(qa || (production && profile.ends_with("com.taomni.app"))) {
             return Err(failed());
         }
         let install = profile
