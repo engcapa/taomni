@@ -8,6 +8,12 @@ mod local_policy;
 mod network_status;
 mod pages;
 #[cfg(all(
+    feature = "posix-cef-candidate",
+    target_os = "linux",
+    target_arch = "x86_64"
+))]
+pub use pages::posix::serve_installed;
+#[cfg(all(
     windows,
     target_arch = "x86_64",
     any(test, feature = "windows-cef-candidate")

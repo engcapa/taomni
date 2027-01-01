@@ -190,6 +190,14 @@ impl Temporary {
     }
 }
 
+#[cfg(all(unix, feature = "posix-cef-candidate"))]
+pub(super) fn retire_interrupted(path: &Path, generation: Uuid) -> io::Result<()> {
+    if path.parent().is_some_and(|p| p.ends_with(VOLATILE)) {
+        Temporary::verify(path.to_owned(), generation)?.clean()?;
+    }
+    Ok(())
+}
+
 // The retirement marker is published only after positive exit verification.
 // Never infer a dead owner from an unavailable PID, a broken pipe or age.
 pub(super) fn retry(data: &Path, clean: bool) -> io::Result<usize> {

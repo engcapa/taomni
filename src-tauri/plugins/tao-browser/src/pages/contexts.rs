@@ -133,6 +133,11 @@ impl Root {
             .write(true)
             .create_new(true)
             .open(&marker)?;
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            file.set_permissions(fs::Permissions::from_mode(0o600))?;
+        }
         file.try_lock().map_err(|_| denied())?;
         file.write_all(nonce.as_bytes())?;
         file.sync_all()?;
@@ -238,6 +243,7 @@ impl Drop for Root {
     }
 }
 
+#[derive(Clone)]
 pub(crate) struct Context {
     pub(super) launch: Uuid,
     pub(super) relay: Option<Arc<super::relay::Relay>>,
@@ -247,10 +253,13 @@ pub(crate) struct Context {
 }
 
 impl Context {
-    #[cfg(all(
-        windows,
-        target_arch = "x86_64",
-        any(test, feature = "windows-cef-candidate")
+    #[cfg(any(
+        all(unix, feature = "posix-cef-candidate"),
+        all(
+            windows,
+            target_arch = "x86_64",
+            any(test, feature = "windows-cef-candidate")
+        )
     ))]
     pub(super) fn runtime_nonce(&self) -> io::Result<Uuid> {
         Uuid::parse_str(&self.root.nonce).map_err(|_| denied())

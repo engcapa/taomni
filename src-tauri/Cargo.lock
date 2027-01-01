@@ -11923,6 +11923,9 @@ name = "taomni-plugin-tao-browser"
 version = "0.2.0"
 dependencies = [
  "base64 0.22.1",
+ "cc",
+ "libc",
+ "pkg-config",
  "serde",
  "serde_json",
  "sha1 0.10.7",

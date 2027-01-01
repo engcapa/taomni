@@ -16,7 +16,11 @@ use taomni_browser_routing::portable::Network;
 use taomni_plugin_api::{ErrorCode, RpcError};
 use uuid::Uuid;
 
-#[cfg(any(test, target_os = "linux", target_os = "macos", windows))]
+#[cfg(any(
+    test,
+    all(feature = "posix-cef-candidate", unix),
+    all(feature = "windows-cef-candidate", windows)
+))]
 mod bootstrap;
 mod channel;
 mod connected;
@@ -25,8 +29,20 @@ mod diagnostics;
 pub(crate) mod launch;
 #[cfg(test)]
 mod lifecycle;
+#[cfg(all(
+    target_os = "linux",
+    target_arch = "x86_64",
+    feature = "posix-cef-candidate"
+))]
+mod linux;
 pub(crate) mod media;
 mod owners;
+#[cfg(all(
+    feature = "posix-cef-candidate",
+    target_os = "linux",
+    target_arch = "x86_64"
+))]
+pub(super) mod posix;
 mod relay;
 mod temporary;
 #[cfg(test)]

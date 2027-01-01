@@ -149,6 +149,11 @@ pub(super) fn serve(
         if !live() || !engine.current() || !ready && now >= until {
             return Err(closed());
         }
+        // A native warm-up can complete after the open receipt. Do not
+        // derive isolation from an issued launch or a successful pipe pair.
+        if ready && !verified.load(Ordering::Acquire) && engine.sandbox_verified() {
+            verified.store(true, Ordering::Release);
+        }
         if let Some(deadline) = flushing {
             match socket.flush() {
                 Ok(()) => flushing = None,

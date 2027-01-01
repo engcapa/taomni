@@ -50,8 +50,9 @@ class Client final : public Page,
       if (!dock_) return false;
     }
 #endif
+    warming_ = bool(services_->first_renderer);
     auto browser = dock_ ? dock_->Target() :
-        CefBrowserHost::CreateBrowserSync(window, this, "", settings, nullptr, context);
+        CefBrowserHost::CreateBrowserSync(window, this, warming_ ? "about:blank" : "", settings, nullptr, context);
     if (!browser) return false;
     browser_ = browser;
     auto bound = browser_->GetHost()->GetRequestContext();
@@ -106,6 +107,10 @@ class Client final : public Page,
   }
   bool Navigate(const std::string& url) override {
     if (!Interactive() || displaying_ || !Allowed(url, "GET", true, true)) return false;
+    if (warming_) {
+      after_warmup_ = url;
+      return true;
+    }
     browser_->GetMainFrame()->LoadURL(url);
     return true;
   }
@@ -257,6 +262,7 @@ class Client final : public Page,
   }
   bool OnBeforeBrowse(CefRefPtr<CefBrowser>, CefRefPtr<CefFrame> frame,
                       CefRefPtr<CefRequest> request, bool, bool) override {
+    if (warming_) return !frame || !frame->IsMain() || !request || request->GetURL() != "about:blank";
     if (!frame || !request || !Allowed(request->GetURL(), request->GetMethod(), true, frame->IsMain()))
       return true;
     if (media_) media_->Cancel(frame);
@@ -314,7 +320,7 @@ class Client final : public Page,
   }
   void OnLoadStart(CefRefPtr<CefBrowser> browser, CefRefPtr<CefFrame> frame,
                    TransitionType) override {
-    if (frame->IsMain() && Current()) {
+    if (frame->IsMain() && Current() && !warming_) {
       auto url = frame->GetURL().ToString();
       services_->navigation(navigation_, url, true, browser->CanGoBack(), browser->CanGoForward());
       if (services_->tool_flags && Allowed(url, "GET", true, true)) {
@@ -328,6 +334,13 @@ class Client final : public Page,
     }
   }
   void OnLoadEnd(CefRefPtr<CefBrowser>, CefRefPtr<CefFrame> frame, int status) override {
+    if (warming_ && frame->IsMain()) {
+      if (!Current() || frame->GetURL() != "about:blank" || !services_->first_renderer())
+        return Close(true);
+      warming_ = false;
+      if (!after_warmup_.empty()) frame->LoadURL(std::exchange(after_warmup_, {}));
+      return;
+    }
     if (frame->IsMain() && status >= 200 && status < 400 && Current() && services_->loaded &&
         Allowed(frame->GetURL(), "GET", true, true)) services_->loaded();
   }
@@ -457,6 +470,8 @@ class Client final : public Page,
   CefRefPtr<ViewsDock> dock_;
   int document_ = 0;
   bool navigating_ = false;
+  bool warming_ = false;
+  std::string after_warmup_;
   std::atomic<bool> revoked_{false};
   CefRefPtr<CefBrowser> browser_;
   CefString find_;

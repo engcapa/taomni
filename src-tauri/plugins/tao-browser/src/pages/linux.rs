@@ -1,0 +1,283 @@
+//! Linux x86-64 signed engine. Network namespace ownership is independent
+//! of the display backend and survives the initiating tab closing.
+use super::{bootstrap::Route, posix::inventory::Entry};
+use sha2::{Digest, Sha256};
+use std::{
+    collections::BTreeMap,
+    env,
+    ffi::OsString,
+    fs, io,
+    os::unix::{
+        fs::{MetadataExt, PermissionsExt},
+        net::UnixStream,
+    },
+    path::{Path, PathBuf},
+    process::{Child, Command},
+    thread,
+    time::{Duration, Instant},
+};
+
+mod census;
+mod gateway;
+
+pub(super) const PLATFORM: &str = "linux-x86_64";
+pub(super) const IMAGE: &str = "taomni_browser";
+const NAMES: &str = "5ddc2f912f5b8635b8301eb3987f1aade0df75455a55508d6bd128f9ab4adafc";
+
+fn refused() -> io::Error {
+    io::Error::other("browser-linux-policy")
+}
+
+pub(super) fn layout(files: &BTreeMap<String, Entry>) -> bool {
+    let mut names = Sha256::new();
+    for (name, file) in files {
+        if file.executable != (name == IMAGE) {
+            return false;
+        }
+        names.update(name.as_bytes());
+        names.update(b"\n");
+    }
+    files.len() == 232 && format!("{:x}", names.finalize()) == NAMES
+}
+
+pub(super) fn seal(base: &Path) -> io::Result<()> {
+    let executable = base.join(IMAGE);
+    if executable.metadata()?.permissions().mode() & 0o7777 != 0o500
+        || !base.join("libcef.so").is_file()
+    {
+        return Err(refused());
+    }
+    Ok(())
+}
+
+#[derive(Clone)]
+pub(super) struct Display {
+    name: &'static str,
+    variables: Vec<(&'static str, OsString)>,
+}
+
+impl Display {
+    pub fn probe() -> Result<Self, &'static str> {
+        let uid = unsafe { libc::getuid() };
+        if uid == 0 {
+            return Err("non-root-required");
+        }
+        let backend = env::var("GDK_BACKEND").ok();
+        let wayland = env::var_os("WAYLAND_DISPLAY").filter(|s| !s.is_empty());
+        let x = env::var_os("DISPLAY").filter(|s| !s.is_empty());
+        let name = if backend.as_deref() == Some("wayland")
+            || backend.as_deref() != Some("x11") && wayland.is_some()
+        {
+            let display = wayland.ok_or("wayland-unavailable")?;
+            let runtime = env::var_os("XDG_RUNTIME_DIR")
+                .map(PathBuf::from)
+                .ok_or("wayland-unavailable")?;
+            let path = runtime.join(display);
+            use std::os::unix::fs::FileTypeExt;
+            if !runtime.is_absolute()
+                || !runtime
+                    .symlink_metadata()
+                    .is_ok_and(|m| m.is_dir() && m.uid() == uid)
+                || !path
+                    .symlink_metadata()
+                    .is_ok_and(|m| m.file_type().is_socket() && m.uid() == uid)
+            {
+                return Err("wayland-unavailable");
+            }
+            "wayland"
+        } else if let Some(display) = x {
+            // No SSH displays or remote X servers in the per-engine network.
+            let x = display
+                .to_str()
+                .and_then(|s| s.strip_prefix(':'))
+                .ok_or("x11-unavailable")?;
+            let id = x
+                .split('.')
+                .next()
+                .filter(|s| !s.is_empty() && s.bytes().all(|b| b.is_ascii_digit()))
+                .ok_or("x11-unavailable")?;
+            if !Path::new(&format!("/tmp/.X11-unix/X{id}")).exists() {
+                return Err("x11-unavailable");
+            }
+            if wayland.is_some() || env::var("XDG_SESSION_TYPE").as_deref() == Ok("wayland") {
+                "xwayland"
+            } else {
+                "x11"
+            }
+        } else {
+            return Err("display-unavailable");
+        };
+        let mut variables = Vec::new();
+        for key in [
+            "XDG_RUNTIME_DIR",
+            "LANG",
+            "LC_CTYPE",
+            "XMODIFIERS",
+            "GTK_IM_MODULE",
+            "QT_IM_MODULE",
+            "DBUS_SESSION_BUS_ADDRESS",
+            "PULSE_SERVER",
+            "PIPEWIRE_REMOTE",
+        ] {
+            if let Some(value) = env::var_os(key) {
+                variables.push((key, value));
+            }
+        }
+        if name == "wayland" {
+            variables.push((
+                "WAYLAND_DISPLAY",
+                env::var_os("WAYLAND_DISPLAY").ok_or("wayland-unavailable")?,
+            ));
+        } else {
+            variables.push(("DISPLAY", env::var_os("DISPLAY").ok_or("x11-unavailable")?));
+            let auth = env::var_os("XAUTHORITY")
+                .map(PathBuf::from)
+                .or_else(|| env::var_os("HOME").map(|home| Path::new(&home).join(".Xauthority")));
+            if let Some(path) = auth
+                && path.is_absolute()
+                && path.is_file()
+            {
+                variables.push(("XAUTHORITY", path.into_os_string()));
+            }
+        }
+        Ok(Self { name, variables })
+    }
+    pub fn name(&self) -> &'static str {
+        self.name
+    }
+    pub fn configure(&self, command: &mut Command) -> io::Result<()> {
+        for (key, value) in &self.variables {
+            command.env(key, value);
+        }
+        command.env(
+            "GDK_BACKEND",
+            if self.name == "wayland" {
+                "wayland"
+            } else {
+                "x11"
+            },
+        );
+        Ok(())
+    }
+}
+
+pub(super) fn unavailable() -> Option<&'static str> {
+    if unsafe { libc::getuid() } == 0 {
+        return Some("non-root-required");
+    }
+    if !Path::new("/proc/self/ns/net").exists()
+        || fs::read_to_string("/proc/sys/kernel/unprivileged_userns_clone")
+            .is_ok_and(|s| s.trim() == "0")
+    {
+        return Some("user-namespace-unavailable");
+    }
+    if fs::OpenOptions::new()
+        .read(true)
+        .write(true)
+        .open("/dev/net/tun")
+        .is_err()
+    {
+        return Some("private-network-unavailable");
+    }
+    None
+}
+
+pub(super) fn diagnostic_blocked() -> Option<&'static str> {
+    unavailable()
+}
+
+pub(super) struct Guard {
+    link: gateway::Gateway,
+    census: census::Census,
+}
+impl Guard {
+    pub fn attach(
+        socket: &UnixStream,
+        route: Route,
+        pid: u32,
+        base: &Path,
+        diagnostic: bool,
+    ) -> io::Result<Self> {
+        let link = gateway::Gateway::receive(socket, route)?;
+        Ok(Self {
+            link,
+            census: census::Census::new(pid, base, diagnostic)?,
+        })
+    }
+    pub fn intent(&mut self, tag: u8) -> io::Result<()> {
+        self.census.intent(tag)
+    }
+    pub fn current(&self) -> bool {
+        self.link.current()
+    }
+    pub fn context(&self) -> io::Result<()> {
+        self.census.owner()
+    }
+    pub fn activate(&mut self) -> io::Result<()> {
+        self.census.establish()?;
+        self.link.activate()
+    }
+    pub fn audit(&mut self) -> io::Result<()> {
+        self.census.audit()
+    }
+    pub fn complete(&self, closed: u32) -> io::Result<()> {
+        self.census.complete(closed)
+    }
+    pub fn finish(&mut self) -> io::Result<()> {
+        self.link.finish().map(|_| ())
+    }
+}
+
+pub(super) fn reap(child: &mut Child, orderly: bool, limit: Duration) -> io::Result<Option<i32>> {
+    let pid = i32::try_from(child.id()).map_err(|_| refused())?;
+    let until = Instant::now() + limit;
+    if orderly {
+        while Instant::now() < until {
+            if let Some(status) = child.try_wait()? {
+                return Ok(status.code());
+            }
+            thread::sleep(Duration::from_millis(15));
+        }
+    }
+    if let Some(status) = child.try_wait()? {
+        return Ok(status.code());
+    }
+    // The unreaped child owns its non-reusable PGID. PR_SET_PDEATHSIG
+    // links the private init and its child even if either changed PGID.
+    if pid <= 1 || unsafe { libc::getpgid(pid) } != pid {
+        return Err(refused());
+    }
+    unsafe {
+        libc::kill(-pid, libc::SIGKILL);
+    }
+    let _ = child.kill();
+    Ok(child.wait()?.code())
+}
+
+pub(super) fn verify_retired(base: &Path) -> io::Result<()> {
+    let image = base.join(IMAGE);
+    let until = Instant::now() + Duration::from_secs(4);
+    loop {
+        let mut active = false;
+        for item in fs::read_dir("/proc")? {
+            let entry = item?;
+            if entry
+                .file_name()
+                .as_encoded_bytes()
+                .iter()
+                .all(u8::is_ascii_digit)
+                && fs::read_link(entry.path().join("exe")).is_ok_and(|exe| exe == image)
+            {
+                active = true;
+                break;
+            }
+        }
+        if !active {
+            return Ok(());
+        }
+        if Instant::now() >= until {
+            return Err(refused());
+        }
+        thread::sleep(Duration::from_millis(20));
+    }
+}

@@ -1,0 +1,23 @@
+#include "../posix/entry.h"
+#include "isolation.h"
+#include "include/cef_version.h"
+#include "include/cef_version_info.h"
+#include <fcntl.h>
+#include <string_view>
+#include <unistd.h>
+
+int main(int argc, char** argv) {
+  using namespace tao_browser;
+  CefMainArgs args(argc, argv);
+  if (argc != 1) {
+    if (!linux_host::CheckChild(argc, argv) ||
+        fcntl(posix_host::kControl, F_GETFD) >= 0) return 95;
+    const int result = CefExecuteProcess(args, nullptr, nullptr);
+    return result < 0 ? 96 : result;
+  }
+  if (!cef_api_hash(CEF_API_VERSION, 0) ||
+      std::string_view(cef_api_hash(CEF_API_VERSION, 0)) != CEF_API_HASH_PLATFORM ||
+      std::string_view(cef_version_full()) != CEF_VERSION ||
+      cef_api_version() != CEF_API_VERSION) return 97;
+  return posix_host::Run(args, nullptr);
+}

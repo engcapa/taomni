@@ -5,5 +5,14 @@ fn main() -> std::io::Result<()> {
     if cfg!(feature = "windows-cef-release") || option_env!("TAOMNI_CEF_RUNTIME_SHA256").is_some() {
         return taomni_plugin_tao_browser::windows::serve_installed();
     }
+    #[cfg(all(
+        feature = "posix-cef-candidate",
+        target_os = "linux",
+        target_arch = "x86_64"
+    ))]
+    {
+        return taomni_plugin_tao_browser::serve_installed();
+    }
+    #[allow(unreachable_code)]
     taomni_plugin_tao_browser::serve_stdio()
 }
