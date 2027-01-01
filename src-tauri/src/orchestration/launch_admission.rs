@@ -1,9 +1,69 @@
 //! One Vault epoch per supervisor tick. The task-local scope covers inline
 //! adapter calls, never the long-lived reader/writer or shutdown tasks.
-use super::{contract::OrchestrationError, service::OrchestrationService};
+use super::{
+    contract::{OrchestrationError, PrincipalRole},
+    ipc::ProxyLease,
+    scheduler::ClaimedDispatch,
+    service::OrchestrationService,
+    store::now_ms,
+    supervisor::OrchestrationSupervisor,
+};
 use std::{cell::Cell, sync::Arc};
 
+#[cfg(target_os = "linux")]
+#[path = "provider_isolation.rs"]
+mod isolation;
+
 pub(super) const COMMAND: &str = "supervisor.launch";
+
+#[cfg(target_os = "linux")]
+tokio::task_local! { static SUPERVISOR_STOP: tokio_util::sync::CancellationToken; }
+
+// Keep polling the launch on shutdown so it can retire a claimed task and
+// release its original reservations. Only the pending probe is cancelled.
+#[cfg(target_os = "linux")]
+pub(super) async fn with_supervisor_stop<F: Future>(
+    stop: &tokio_util::sync::CancellationToken,
+    launch: F,
+) -> F::Output {
+    SUPERVISOR_STOP.scope(stop.clone(), launch).await
+}
+
+impl OrchestrationSupervisor {
+    pub(super) async fn issue_launch_lease(
+        &self,
+        claim: &ClaimedDispatch,
+        role: &str,
+        agent: &str,
+        scope: &str,
+        spec: &str,
+    ) -> Result<ProxyLease, OrchestrationError> {
+        #[cfg(target_os = "linux")]
+        if self.managed {
+            isolation::before_lease(self, claim, role, agent, scope, spec).await?;
+        }
+        #[cfg(not(target_os = "linux"))]
+        let _ = (agent, scope, spec);
+        let principal_role = if role == "coordinator" {
+            PrincipalRole::Coordinator
+        } else {
+            PrincipalRole::Worker
+        };
+        issue(|| {
+            self.service.leases.issue(
+                format!("{role}:{}", claim.task_id),
+                principal_role,
+                self.service.generation(),
+                self.service.instance_id(),
+                Some(claim.run_id.clone()),
+                Some(claim.dispatch_id.clone()),
+                claim.epoch as u64,
+                "cli",
+                now_ms(),
+            )
+        })
+    }
+}
 
 struct Admission {
     service: Arc<OrchestrationService>,

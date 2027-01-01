@@ -35,6 +35,19 @@ impl Mounts {
     pub(super) fn verified(self) -> bool {
         self.worktree && self.hidden && self.read_only && self.cleaned
     }
+
+    // Only callers holding this non-deserializable result from measure_linux
+    // can compare it with the accompanying aggregate for the current target.
+    pub(in crate::orchestration) fn admits_provider(
+        self,
+        probe: &super::PlatformIsolationProbe,
+    ) -> bool {
+        self.verified()
+            && probe.platform == format!("linux-{}", std::env::consts::ARCH)
+            && probe.evidence_version == "probe.linux-bwrap.v4"
+            && probe.filesystem_sandbox == super::CapabilityLevel::Supported
+            && probe.network_isolation == super::CapabilityLevel::Supported
+    }
 }
 
 // Use errno, not just a failed write. A missing file or denied permission
@@ -121,5 +134,44 @@ mod tests {
             serde_json::to_value(checks).unwrap(),
             serde_json::json!({"worktree":true,"hidden":true,"readOnly":false,"cleaned":true})
         );
+    }
+
+    #[test]
+    fn r2561_provider_requires_all_controls_and_the_current_linux_report() {
+        use super::super::{CapabilityLevel, PlatformIsolationProbe};
+        let report = PlatformIsolationProbe {
+            platform: format!("linux-{}", std::env::consts::ARCH),
+            evidence_version: "probe.linux-bwrap.v4".into(),
+            filesystem_sandbox: CapabilityLevel::Supported,
+            network_isolation: CapabilityLevel::Supported,
+            process_tree_control: CapabilityLevel::Unverified,
+            notes: Vec::new(),
+        };
+        let full = Mounts::observed(Some(b"WHR"), true, true, true);
+        assert!(full.admits_provider(&report));
+        for missing in [
+            Mounts::observed(None, true, true, true),
+            Mounts::observed(Some(b"W-R"), true, true, true),
+            Mounts::observed(Some(b"WH-"), true, true, true),
+            Mounts::observed(Some(b"WHR"), false, true, true),
+            Mounts::observed(Some(b"WHR"), true, false, true),
+            Mounts::observed(Some(b"WHR"), true, true, false),
+        ] {
+            assert!(!missing.admits_provider(&report));
+        }
+        let mut stale = report.clone();
+        stale.evidence_version = "probe.linux-bwrap.v3".into();
+        assert!(!full.admits_provider(&stale));
+        let mut other = report.clone();
+        other.platform = "linux-other".into();
+        assert!(!full.admits_provider(&other));
+        for status in [CapabilityLevel::Unsupported, CapabilityLevel::Unverified] {
+            let mut files = report.clone();
+            files.filesystem_sandbox = status;
+            assert!(!full.admits_provider(&files));
+            let mut network = report.clone();
+            network.network_isolation = status;
+            assert!(!full.admits_provider(&network));
+        }
     }
 }

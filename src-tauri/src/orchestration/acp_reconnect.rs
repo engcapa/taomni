@@ -317,6 +317,10 @@ impl Ticket {
         if !reclaimed(&proof) {
             return Err(stale());
         }
+        // A replacement reuses its existing lease. It cannot borrow the
+        // initial process's host check, even for the same read-only turn.
+        self.current(&runtime.service)?;
+        runtime.verify_linux_isolation().await?;
         let plan = self.plan(runtime, old)?;
         let cwd = plan.worktree_cwd.to_str().ok_or_else(stale)?.to_owned();
         let peer = Arc::new(AcpActor::spawn(plan).await?);

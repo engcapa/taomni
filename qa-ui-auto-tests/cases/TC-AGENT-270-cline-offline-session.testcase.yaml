@@ -908,6 +908,16 @@ verification:
   - check: Recheck the original visible approval
     method: external
     reason: On an isolated Linux x64 desktop require probe.linux-bwrap.v4 with both filesystem and network checks. Verify a disposable writable worktree, hidden sibling, readable source with both overwrite and creation returning EROFS, unchanged source and successful cleanup. Repeat the file checks on Linux ARM64 without requesting Cline. Withhold each separately and verify that only the file can be inspected. Hide and restore the window while a review is pending. Confirm that it is cancelled and a new file review and explicit approval are required. Reject combined success and error replies.
+  - check: Require a fresh Linux check for managed provider launch and recovery
+    method: external
+    reason: Use a disposable approved Linux runner, synthetic credentials and an offline supervised protocol fixture.
+      Check the ordinary Claude Code, Codex and ACP worktree paths separately from Cline. Count one new mount and network
+      check before each initial lease, resident wake, strict reopen and hibernated restore. Also require one new check for
+      replacement of an eligible ACP v2 transport under its original lease. A prior successful desktop check or worker
+      cannot substitute for the current result. Withhold one control or the cleanup confirmation using the test fixture,
+      then repeat with a stale Vault epoch and a cancelled dispatch. Require no new lease or provider prompt on denial.
+      Reject a replacement without replaying the original prompt. Retain the prior stop and wake accounting rules from
+      TC-AGENT-013. Keep only redacted outcomes and counts. Verify Linux x64 and ARM64 separately where already supported.
 ui_standard:
 - UI-A11Y-01
 - UI-A11Y-02

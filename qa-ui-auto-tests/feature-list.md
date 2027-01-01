@@ -27765,6 +27765,8 @@ R1821–R1825 的 TC-AGENT-353、354 在离线 ACP 工作区复核公开 JSON Li
 
 合入 d5c1c8f09 后，TC-AGENT-296、326、MODULE-01、02、03 只接受 TaOffice Image 0.2.5、PDF 0.3.47、Visio 0.4.11。历史轮次保留原版本。六个目标的原生证据分别采集。
 
+R2561–R2565 的 TC-AGENT-270 补托管启动、常驻与休眠恢复、换传输和停止期间的隔离证据要求。
+
 R2556–R2560 的 TC-AGENT-RETAINED-PRIMARY-01 要求已核对的 Agent 主库原位和独立现场确认，仅提供占位模板与回执说明。
 
 R2551–R2555 的 TC-AGENT-RETAINED-MEMBER-01 要求在独立 Windows 样本核对仅原编号主库缺失时的只读回执。原件完整或多处缺失均退出，不允许改动现场。

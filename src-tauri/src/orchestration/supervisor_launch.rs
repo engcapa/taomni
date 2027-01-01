@@ -2,7 +2,7 @@
 
 use super::actor_io::ProcessExitProof;
 use super::adapters::LivenessState;
-use super::contract::{ErrorCode, OrchestrationError, PrincipalRole};
+use super::contract::{ErrorCode, OrchestrationError};
 use super::scheduler::ClaimedDispatch;
 use super::store::now_ms;
 use super::supervisor::{ActiveWorker, OrchestrationSupervisor};
@@ -91,12 +91,6 @@ impl OrchestrationSupervisor {
             }
         };
 
-        let principal_role = if role == "coordinator" {
-            PrincipalRole::Coordinator
-        } else {
-            PrincipalRole::Worker
-        };
-
         self.service.leases.revoke_for_dispatch_epoch(
             &claim.dispatch_id,
             &claim.run_id,
@@ -177,19 +171,10 @@ impl OrchestrationSupervisor {
                 }
             }
         }
-        let lease = match super::launch_admission::issue(|| {
-            self.service.leases.issue(
-                format!("{role}:{}", claim.task_id),
-                principal_role,
-                self.service.generation(),
-                self.service.instance_id(),
-                Some(claim.run_id.clone()),
-                Some(claim.dispatch_id.clone()),
-                claim.epoch as u64,
-                "cli",
-                now_ms(),
-            )
-        }) {
+        let lease = match self
+            .issue_launch_lease(&claim, &role, &agent_id, &scope_raw, &spec_raw)
+            .await
+        {
             Ok(l) => l,
             Err(err) => {
                 self.finalize_wake_delivery(&wake_ids, "delivery_unknown");
@@ -488,12 +473,6 @@ impl OrchestrationSupervisor {
         let read_only = is_scope_read_only(&scope_raw);
         let is_code_task = task_requires_git_repo(&spec_val, &scope_raw);
 
-        let principal_role = if role == "coordinator" {
-            PrincipalRole::Coordinator
-        } else {
-            PrincipalRole::Worker
-        };
-
         // R3-01: Adopt any pre-provisioned unowned worktree (e.g. from `race.create`) first!
         let offline_text = self.managed && super::acp_peer::offline(&agent_id);
         let pre_provisioned: Option<ProvisionedWorktree> = self
@@ -650,19 +629,10 @@ impl OrchestrationSupervisor {
         };
 
         self.service.leases.revoke_for_dispatch(&claim.dispatch_id);
-        let lease = match super::launch_admission::issue(|| {
-            self.service.leases.issue(
-                format!("{role}:{}", claim.task_id),
-                principal_role,
-                self.service.generation(),
-                self.service.instance_id(),
-                Some(claim.run_id.clone()),
-                Some(claim.dispatch_id.clone()),
-                claim.epoch as u64,
-                "cli",
-                now_ms(),
-            )
-        }) {
+        let lease = match self
+            .issue_launch_lease(&claim, &role, &agent_id, &scope_raw, &spec_raw)
+            .await
+        {
             Ok(l) => l,
             Err(err) => {
                 self.cleanup_failed_start(&claim, None, provisioned.as_ref(), None, &err)

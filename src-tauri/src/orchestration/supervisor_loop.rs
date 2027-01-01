@@ -241,7 +241,14 @@ async fn drain_claims(
     pump_handles: &mut Vec<tokio::task::JoinHandle<()>>,
 ) {
     loop {
-        match supervisor.tick_claim_and_launch().await {
+        #[cfg(target_os = "linux")]
+        if cancel.is_cancelled() {
+            break;
+        }
+        let launch = supervisor.tick_claim_and_launch();
+        #[cfg(target_os = "linux")]
+        let launch = super::launch_admission::with_supervisor_stop(cancel, launch);
+        match launch.await {
             Ok(Some(claim)) => {
                 if let Some(handle) =
                     spawn_worker_pump(supervisor.clone(), claim.dispatch_id, cancel.child_token())
