@@ -27,7 +27,8 @@ export type BrowserPageStream = {
 
 const maxFrame = 4096 * 4096 * 4 + 28;
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
-const invalid = () => new Error("Browser page channel unavailable");
+const invalid = (name = "BrowserAdmissionError") =>
+  Object.assign(new Error("Browser page channel unavailable"), { name });
 const aborted = () => new DOMException("Browser page closed", "AbortError");
 
 function requestTicket(request: BrowserPageRequest, lifetime: AbortSignal, pending: AbortSignal) {
@@ -67,16 +68,23 @@ export function browserPages(lifetime: AbortSignal, current: () => boolean) {
       || !uuid.test(ticket.owner.windowInstance) || !uuid.test(ticket.owner.generation)) throw invalid();
 
     return new Promise<BrowserPageStream>((resolve, reject) => {
-      const socket = new WebSocket("ws://127.0.0.1:" + ticket.port + "/page");
+      let socket: WebSocket;
+      try {
+        socket = new WebSocket("ws://127.0.0.1:" + ticket.port + "/page");
+      } catch {
+        reject(invalid("BrowserPairingError"));
+        return;
+      }
       socket.binaryType = "arraybuffer";
       const queue: Uint8Array[] = [];
       let queued = 0;
       let listener: Subscription | undefined;
       let phase: "challenge" | "paired" | "ready" | "closed" = "challenge";
-      const timer = window.setTimeout(() => end(true), 10000);
+      let timer = window.setTimeout(() => end(true), 10000);
       function cancel() { end(true, aborted()); }
-      function end(failed: boolean, error: Error = invalid()) {
+      function end(failed: boolean, error?: Error) {
         if (phase === "closed") return;
+        const failure = phase === "paired" ? "BrowserStartupError" : "BrowserPairingError";
         const pending = phase !== "ready";
         phase = "closed";
         window.clearTimeout(timer);
@@ -87,7 +95,7 @@ export function browserPages(lifetime: AbortSignal, current: () => boolean) {
         socket.close();
         const captured = listener;
         listener = undefined;
-        if (pending) reject(error);
+        if (pending) reject(error ?? invalid(failure));
         else if (failed) captured?.disconnected();
       }
       const stream: BrowserPageStream = {
@@ -124,8 +132,18 @@ export function browserPages(lifetime: AbortSignal, current: () => boolean) {
       socket.onmessage = ({ data }) => {
         if (!live()) return cancel();
         if (phase === "challenge" && data === ticket.serverProof) {
+          try {
+            socket.send(ticket.token);
+          } catch {
+            end(true);
+            return;
+          }
           phase = "paired";
-          socket.send(ticket.token);
+          // The verified host now holds the one-shot reply. Installation
+          // checks, native launch and sandbox admission run before "ready".
+          // Give them a separate, non-renewable deadline. Never retry a token.
+          window.clearTimeout(timer);
+          timer = window.setTimeout(() => end(true), 30000);
         } else if (phase === "paired" && data === "ready") {
           phase = "ready";
           attached = true;

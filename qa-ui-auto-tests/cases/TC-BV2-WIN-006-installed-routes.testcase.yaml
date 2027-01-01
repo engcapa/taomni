@@ -103,7 +103,7 @@ verification:
     - {step: 15, expectation: The application proxy port has been persisted.}
     - {step: 18, expectation: Settings discovers the installed module.}
     - {step: 20, expectation: The installed workspace opens.}
-    - {step: 23, expectation: The TLS handshake fails before HTTP and a selectable certificate error appears.}
+    - {step: 23, expectation: The page channel pairs and the engine starts. TLS fails before HTTP and the selectable localized alert identifies the certificate without reporting a startup failure.}
     - {step: 25, expectation: The invalid surface and engine lease disappear without additional requests.}
     - {step: 28, expectation: The origin receives one direct GET and the success pixel appears only after both workers confirm restricted RTC and WebTransport APIs.}
     - {step: 30, expectation: The direct surface and engine lease disappear without additional requests.}
@@ -118,7 +118,7 @@ verification:
     - {step: 55, expectation: The workspace returns.}
     - {step: 58, expectation: The independent proxy receives the request and its pixel confirms both worker checks.}
     - {step: 60, expectation: The independent surface and engine lease disappear without additional requests.}
-    - {step: 63, expectation: The proxy rejects CONNECT and a selectable proxy error appears without direct retry.}
+    - {step: 63, expectation: The proxy rejects CONNECT and a selectable localized proxy error appears without direct retry or a startup failure.}
     - {step: 65, expectation: The refused surface and engine lease disappear without additional requests.}
     - {step: 67, expectation: The previously saved route is custom.}
     - {step: 70, expectation: The new route is none.}

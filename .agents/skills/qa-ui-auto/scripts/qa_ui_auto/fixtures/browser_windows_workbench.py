@@ -132,6 +132,7 @@ if(canvas && canvas.width>=64 && canvas.height>=96)
  pixel=[...canvas.getContext("2d").getImageData(50,90,1,1).data].slice(0,3)
    .map(n=>n.toString(16).padStart(2,"0")).join("");
 return {pixel, surfaces:canvases.length, tabs:area.querySelectorAll('[role=tab]').length,
+  pageFailure:area.querySelector('[data-page-failure]')?.dataset.pageFailure,
   errors:area.querySelectorAll('[role=alert]').length};
 """
 
@@ -160,7 +161,7 @@ def run(ctx, phase):
                 and result["tabs"] == max(count, 1)
                 and result["pixel"] == PIXELS.get(phase, "345678" if phase == "input" else None)):
             break
-        if time.monotonic() - previous > 25:
+        if time.monotonic() - previous > (55 if phase in {"first", "reopened"} else 25):
             raise StepError(f"Unexpected workbench state at {phase}, observed {server.seen}, {result}")
         time.sleep(0.1)
     if phase == "input":

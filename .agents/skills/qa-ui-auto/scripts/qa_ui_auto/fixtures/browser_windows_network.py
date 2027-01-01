@@ -379,12 +379,14 @@ def run(ctx, phase):
                 n.expected.append("connect")
             n.expected.append(phase + "-result")
     issue = {"invalid": "certificate", "refused": "proxy"}.get(phase)
-    deadline = time.monotonic() + 24
+    deadline = time.monotonic() + (24 if closed else 55)
     stable = None
     while True:
         if n.udp:
             n.udp.check()
         result = ctx.session.execute(STATUS)
+        if result and result.get("pageFailure"):
+            raise StepError(f"Installed browser failed at {phase}, stage={result['pageFailure']}")
         marker = os.path.lexists(owner.workbench_marker)
         if n.failed.is_set():
             raise StepError(f"Unexpected access at {phase}, events={n.events}, violations={n.violations[:3]}")

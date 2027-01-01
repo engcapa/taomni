@@ -84,6 +84,29 @@ it("accepts a single Core destination without loading a page or writing a bookma
   expect(dispose).toHaveBeenCalled();
 });
 
+it.each([
+  ["BrowserAdmissionError", "admission", "could not be authorized"],
+  ["BrowserPairingError", "pairing", "connect to the local browser"],
+  ["BrowserStartupError", "startup", "engine did not start"],
+  ["Error", "other", "Check the address"],
+])("reports %s on its own tab without exposing internal details", async (name, stage, message) => {
+  const openPage = vi.fn().mockRejectedValue(Object.assign(new Error("private detail"), { name }));
+  const invoke = vi.fn().mockResolvedValueOnce({ ...state(), engine: "ready" })
+    .mockResolvedValueOnce({ address: "https://work.test/", origin: "https://work.test",
+      identityId: "main", effective: "direct" });
+  render(<BrowserView active api={{ invoke, openPage }} />);
+  const field = await screen.findByTestId("bv2-address");
+  fireEvent.change(field, { target: { value: "work.test" } });
+  fireEvent.click(screen.getByText("Go"));
+  const alert = await screen.findByRole("alert");
+  expect(alert.dataset.pageFailure).toBe(stage);
+  expect(alert.style.userSelect).toBe("text");
+  expect(alert.textContent).toContain(message);
+  expect(alert.textContent).not.toContain("private detail");
+  fireEvent.click(screen.getByTestId("bv2-new-tab"));
+  expect(screen.queryByRole("alert")).toBeNull();
+});
+
 it("closes a late page if its tab was switched during native open", async () => {
   let finish!: (page: unknown) => void;
   const openPage = vi.fn().mockImplementation(() => new Promise((resolve) => { finish = resolve; }));
