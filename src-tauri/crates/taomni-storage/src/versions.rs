@@ -82,6 +82,10 @@ fn persist(path: &Path, bytes: &[u8]) -> Result<()> {
     file.write_all(bytes)?;
     file.as_file().sync_all()?;
     file.persist_noclobber(path).map_err(|_| Error::Local)?;
+    // The payload rename precedes its pending record in this same directory.
+    // Keep both discoverable after a crash, including a successful cold stage.
+    #[cfg(unix)]
+    fs::File::open(path.parent().ok_or(Error::Local)?)?.sync_all()?;
     Ok(())
 }
 
@@ -385,6 +389,13 @@ impl VersionedStore {
         if let Some(committed) = catalog.operation(op) {
             if *committed != version {
                 return Err(Error::Ambiguous);
+            }
+            // After a crash the revision may be visible before the payload
+            // is readable. Never discard the last local copy on a name alone.
+            if let Some(content) = &version.content {
+                self.objects
+                    .reconcile(&content.key, content.wire, ctx)
+                    .await?;
             }
         } else {
             catalog.validate_change(&version)?;

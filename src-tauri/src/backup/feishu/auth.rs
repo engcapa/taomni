@@ -47,12 +47,19 @@ pub(super) async fn lock(
     }
     let dir = control::root(app)?.join("auth-locks");
     std::fs::create_dir_all(&dir).map_err(|_| "Cannot create Feishu connection lock directory")?;
+    lock_file(&dir.join(format!("{id}.lock")), cancel).await
+}
+
+async fn lock_file(
+    path: &std::path::Path,
+    cancel: &CancellationToken,
+) -> Result<CredentialLock, String> {
     let file = OpenOptions::new()
         .create(true)
         .read(true)
         .write(true)
         .truncate(false)
-        .open(dir.join(format!("{id}.lock")))
+        .open(path)
         .map_err(|_| "Cannot open Feishu connection lock")?;
     loop {
         if cancel.is_cancelled() {
@@ -158,35 +165,8 @@ async fn access_token_inner(
         return Err("Feishu identity changed. Reconnect the storage space.".into());
     }
     let mut stored = credentials::get_connection(&config.device.id, id)?;
-    if stored.authorization_required {
-        return Err(failure::tagged(
-            FailureKind::Authorization,
-            "Feishu authorization is no longer valid; authorize again",
-        ));
-    }
-    if stored.refresh_in_flight {
-        return Err(failure::tagged(
-            FailureKind::Authorization,
-            "Previous Feishu token refresh was interrupted or uncertain; authorize again before backing up",
-        ));
-    }
-    if !device_flow::missing_scopes(&stored.granted_scopes).is_empty() {
-        return Err(failure::tagged(
-            FailureKind::Authorization,
-            "Authorize all Feishu backup permissions before using this target",
-        ));
-    }
-    if !stored.access_token.is_empty()
-        && stored.expires_at > now_ms() + 120_000
-        && rejected != Some(stored.access_token.as_str())
-    {
+    if !requires_refresh(&stored, rejected)? {
         return Ok(stored.access_token.clone());
-    }
-    if stored.refresh_token.is_empty() || stored.refresh_expires_at <= now_ms() {
-        return Err(failure::tagged(
-            FailureKind::Authorization,
-            "Feishu authorization expired; connect the account again",
-        ));
     }
     if cancel.is_cancelled() {
         return Err(device_flow::CANCELLED.into());
@@ -224,5 +204,94 @@ async fn access_token_inner(
                 ),
             ))
         }
+    }
+}
+
+// Always evaluate the latest generation after taking the per-connection lock.
+// A failed request carrying an old token cannot rotate the new one again.
+fn requires_refresh(stored: &ConnectionSecrets, rejected: Option<&str>) -> Result<bool, String> {
+    use crate::backup::failure::{self, FailureKind};
+    if stored.authorization_required {
+        return Err(failure::tagged(
+            FailureKind::Authorization,
+            "Feishu authorization is no longer valid; authorize again",
+        ));
+    }
+    if stored.refresh_in_flight {
+        return Err(failure::tagged(
+            FailureKind::Authorization,
+            "Previous Feishu token refresh was interrupted or uncertain; authorize again before backing up",
+        ));
+    }
+    if !device_flow::missing_scopes(&stored.granted_scopes).is_empty() {
+        return Err(failure::tagged(
+            FailureKind::Authorization,
+            "Authorize all Feishu backup permissions before using this target",
+        ));
+    }
+    if !stored.access_token.is_empty()
+        && stored.expires_at > now_ms() + 120_000
+        && rejected != Some(stored.access_token.as_str())
+    {
+        return Ok(false);
+    }
+    if stored.refresh_token.is_empty() || stored.refresh_expires_at <= now_ms() {
+        return Err(failure::tagged(
+            FailureKind::Authorization,
+            "Feishu authorization expired; connect the account again",
+        ));
+    }
+    Ok(true)
+}
+
+#[cfg(test)]
+mod shared_grant {
+    use super::*;
+    fn valid() -> ConnectionSecrets {
+        ConnectionSecrets {
+            access_token: "current".into(),
+            refresh_token: "rotation".into(),
+            expires_at: now_ms() + 500_000,
+            refresh_expires_at: now_ms() + 900_000,
+            granted_scopes: required_scopes().into(),
+            ..Default::default()
+        }
+    }
+
+    #[test]
+    fn no_replay_after_interruption_or_denied_scope() {
+        let mut s = valid();
+        assert!(!requires_refresh(&s, None).unwrap());
+        s.refresh_in_flight = true;
+        assert!(requires_refresh(&s, None).is_err());
+        s.refresh_in_flight = false;
+        s.granted_scopes = "offline_access".into();
+        assert!(requires_refresh(&s, None).is_err());
+        s = valid();
+        s.authorization_required = true;
+        assert!(requires_refresh(&s, None).is_err());
+    }
+
+    #[tokio::test]
+    async fn backup_and_storage_rejected_together_share_one_rotation() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("same-grant.lock");
+        let cancel = CancellationToken::new();
+        let state = std::sync::Mutex::new(valid());
+        let consumer = || async {
+            let _lease = lock_file(&path, &cancel).await.unwrap();
+            tokio::task::yield_now().await;
+            let mut stored = state.lock().unwrap();
+            if requires_refresh(&stored, Some("current")).unwrap() {
+                stored.generation += 1;
+                stored.access_token = "refreshed".into();
+            }
+            stored.generation
+        };
+        let result = tokio::join!(consumer(), consumer());
+        assert_eq!(result, (1, 1));
+        let _lock = lock_file(&path, &cancel).await.unwrap();
+        cancel.cancel();
+        assert!(lock_file(&path, &cancel).await.is_err());
     }
 }

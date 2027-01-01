@@ -526,3 +526,4 @@ async fn rate_limits_are_cancellable_and_permission_and_quota_failures_do_not_re
     assert_eq!(result.err(), Some(Error::Cancelled));
     assert_eq!(calls.load(Ordering::SeqCst), 3);
 }
+mod restart;
