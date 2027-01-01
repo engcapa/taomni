@@ -18,16 +18,20 @@ def run(*args):
 
 
 class Backend:
-    def __init__(self):
+    def __init__(self, *, outer=False):
         import psutil
         from Xlib import display
-        screen = os.environ.get("DISPLAY")
+        screen = os.environ.get("TAOMNI_QA_BROWSER_INPUT_DISPLAY" if outer else "DISPLAY")
+        self.screen = screen
         server = psutil.Process(int(os.environ.get("TAOMNI_QA_BROWSER_XSERVER", "0")))
         check(screen and re.fullmatch(":[1-9][0-9]{1,4}", screen) and server.uids().real == os.getuid()
               and server.name() in ("Xvfb", "Xwayland") and screen in server.cmdline()
               and os.getenv("TAOMNI_QA_BROWSER_LAB") == str(Path("/proc/self/ns/net").stat().st_ino),
               "Physical input requires the dedicated comparison X server")
-        self.x = display.Display()
+        expected = "Xwayland" if os.getenv("TAOMNI_QA_BROWSER_DISPLAY") == "xwayland" else "Xvfb"
+        check(server.name() == expected and (outer or os.getenv("GDK_BACKEND") == "x11"),
+              "The actual X server differs from the selected backend")
+        self.x = display.Display(screen)
         self.root = self.x.screen().root
         check(self.x.has_extension("X-Resource") and self.x.has_extension("XTEST"),
               "No X-Resource owner or XTest support")
@@ -72,11 +76,14 @@ class Backend:
         box = read(str(window.handle))
         return tuple(box[k] for k in ("x", "y", "width", "height"))
 
+    def deliver(self, *args):
+        return run(*args)
+
     def key(self, combo):
         names = {"Control": "ctrl", "Shift": "shift", "Meta": "super", "Alt": "alt", "Enter": "Return",
                  "=": "equal", "0": "0", " ": "space", "[": "bracketleft", "]": "bracketright"}
         chord = "+".join(names.get(k, k) for k in combo)
-        run("xdotool", "key", "--delay", 48, chord)
+        self.deliver("xdotool", "key", "--delay", 48, chord)
 
     def click(self, window, x, y, button):
         run("xdotool", "mousemove", x, y)

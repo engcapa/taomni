@@ -47,10 +47,10 @@ def isolated(env, home):
     return session
 
 
-def owned(stack, output, program, *args):
-    log = stack.enter_context((output / (program + ".log")).open("xb"))
+def owned(stack, output, program, *args, env=None, logname=None):
+    log = stack.enter_context((output / ((logname or program) + ".log")).open("xb"))
     process = subprocess.Popen([program, *args], stdin=subprocess.DEVNULL,
-                               stdout=log, stderr=subprocess.STDOUT, start_new_session=True)
+                               stdout=log, stderr=subprocess.STDOUT, start_new_session=True, env=env)
     def retire():
         if process.poll() is not None:
             return
@@ -153,26 +153,38 @@ def desktop(output, ids):
         wm = owned(stack, output, "openbox", "--sm-disable")
         await_ready(wm, lambda: "window id" in query("xprop", "-root", "_NET_SUPPORTING_WM_CHECK"))
         query("xset", "s", "off")
+        backend = os.environ.get("TAOMNI_QA_BROWSER_DISPLAY", "x11")
+        children = []
+        if backend != "x11":
+            from linux_display import enter
+            children = enter(backend, stack, output, owned, query, await_ready)
         ime = keyboard(stack, output)
         facts = {"platform": platform.freedesktop_os_release()["PRETTY_NAME"], "kernel": platform.release(),
-                 "arch": platform.machine(), "server": "Xvfb", "display": screen, "wm": "Openbox",
+                 "arch": platform.machine(), "backend": backend, "seat": "Xvfb", "scale": 1,
+                 "display": os.getenv("DISPLAY") or os.environ["WAYLAND_DISPLAY"],
+                 "server": {"x11": "Xvfb", "xwayland": "Xwayland", "wayland": "Sway"}[backend],
+                 "wm": "Sway" if backend == "wayland" else "Openbox",
                  "ime": "fcitx5-pinyin", "network": "private" if os.getenv("TAOMNI_QA_BROWSER_LAB") else "public",
                  "runner": "local", "hosted": False, "cases": list(ids)}
         (output / "local-session.json").write_text(json.dumps(facts), encoding="utf-8")
         code = subprocess.run([sys.executable, "-B", "-m", "qa_ui_auto", "run",
                                "--mode", "native", "--config", str(config), "--require-pass",
                                "--filter", ",".join(ids)], cwd=ROOT).returncode
-        require(server.is_running() and wm.poll() is None and ime.poll() is None,
+        require(server.is_running() and wm.poll() is None and ime.poll() is None
+                and all(child.poll() is None for child in children),
                 "The owned desktop stopped before the test completed")
         verify_report(output, ids, build, code)
 
 
-def execute(group, ids, output, env):
+def execute(group, ids, output, env, *, display="x11"):
     require(platform.system() == "Linux" and os.getuid() != 0 and not os.getenv("GITHUB_ACTIONS"),
             "Expected an unprivileged local Linux desktop")
     with tempfile.TemporaryDirectory(prefix="bv3-desktop-") as raw:
         home = Path(raw).resolve()
         session = isolated(env, home)
+        require(display == "x11" or display in ("xwayland", "wayland") and group in ("controlled", "media", "dock"),
+                "Unrecognized local display or comparison group")
+        session["TAOMNI_QA_BROWSER_DISPLAY"] = display
         command = ["dbus-run-session", "--", "xvfb-run", "-a", "-s",
                    "-screen 0 1920x1080x24 -nolisten tcp +extension XTEST +extension RANDR",
                    sys.executable, "-B", str(Path(__file__).resolve()), "--desktop", str(output), *ids]

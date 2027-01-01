@@ -60,6 +60,8 @@ class Input:
         check(os.getenv("TAOMNI_QA_BROWSER_OS_INPUT") == "1" and case.number < 12
               and not os.getenv("TAOMNI_QA_BROWSER_PUBLIC"), "No isolated OS-input authorization")
         module = {"Windows": "windows", "Darwin": "macos", "Linux": "x11"}[platform.system()]
+        if module == "x11" and os.getenv("GDK_BACKEND") == "wayland":
+            module = "wayland"
         self.port = importlib.import_module(".input_" + module, __package__).Backend()
         case.stack.callback(self.port.close)
         self.case = case

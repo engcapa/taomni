@@ -98,6 +98,14 @@ def private_role(proc, args, role):
     return role
 
 
+def verify_display(args, backend):
+    platform = [arg.split("=", 1)[1] for arg in args if arg.startswith("--ozone-platform=")]
+    check(backend in ("x11", "xwayland", "wayland") and
+          platform == (["wayland"] if backend == "wayland" else ["x11"]),
+          "CEF and the isolated compositor use different backends")
+    return {"seat": backend, "ozone": platform[0]}
+
+
 def verify_tree(nodes):
     for root, roles in nodes.items():
         check(all(roles[name] == 1 for name in ("gpu-guard", "network-guard", "gpu-broker", "network-broker"))

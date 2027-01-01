@@ -97,5 +97,28 @@ class ComparisonTests(unittest.TestCase):
             self.assertEqual(path.read_bytes(), b"!bc")
 
 
+class DisplayTest(unittest.TestCase):
+    def test_compositor_requires_visible_xdg_shell_and_measured_client_area(self):
+        from qa_ui_auto.fixtures.browser_compat.input_wayland import views, client_rect
+        node = {"shell": "xdg_shell", "pid": 42, "visible": True,
+                "rect": {"x": 20, "y": 30}, "window_rect": {"x": 0, "y": 2, "width": 900, "height": 700}}
+        tree = {"nodes": [dict(node, shell="xwayland"), dict(node, visible=False)],
+                "floating_nodes": [{"nodes": [node]}]}
+        self.assertEqual(list(views(tree)), [node])
+        self.assertEqual(client_rect(node), (20, 32, 900, 700))
+        node["rect"]["y"] = 400
+        with self.assertRaises(StepError):
+            client_rect(node)
+
+    def test_gpu_ozone_confirmation_is_not_inferred_from_a_wayland_environment(self):
+        from qa_ui_auto.fixtures.browser_compat.posix_metrics import verify_display
+        for backend, ozone in (("wayland", "wayland"), ("xwayland", "x11"), ("x11", "x11")):
+            args = ["--ozone-platform=" + ozone]
+            self.assertEqual(verify_display(args, backend), {"seat": backend, "ozone": ozone})
+            for bad in ([], args * 2, ["--ozone-platform=headless"], ["--ozone-platform=auto"]):
+                with self.assertRaises(StepError):
+                    verify_display(bad, backend)
+
+
 if __name__ == "__main__":
     unittest.main()
