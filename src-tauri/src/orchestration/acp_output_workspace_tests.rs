@@ -316,6 +316,8 @@ async fn r801_no_paths_duplicates_private_files_or_overlarge_batches_may_be_revi
 #[path = "acp_output_source_tests.rs"]
 mod sources;
 
+#[path = "acp_output_jsonl_tests.rs"]
+mod jsonl;
 #[path = "acp_output_tsv_tests.rs"]
 mod tsv;
 

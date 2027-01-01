@@ -1,6 +1,6 @@
 import { invoke } from "@tauri-apps/api/core";
-import { addedInput, knownFiles, validOutput, validFollowUp, type AddedInput, type OfflineAnswer } from "./acpOutput";
-import { validTurnRecords } from "./acpTurnRecords";
+import { addedInput, disclosureMarker, knownFiles, validOutput, validFollowUp, type AddedInput, type OfflineAnswer } from "./acpOutput";
+import { validTurnRecords, validTurnJsonl } from "./acpTurnRecords";
 import { validTurnTable, validTurnTsv } from "./acpTurnTable";
 import { safeModelText } from "./plainModelText";
 
@@ -47,6 +47,10 @@ export function canSelectSources(capabilities: string[]) {
   return canSelectWorkspace(capabilities) && capabilities.includes("acp.turnSources");
 }
 
+export function canSelectJsonl(capabilities: string[]) {
+  return canSelectWorkspace(capabilities) && capabilities.includes("acp.turnJsonl");
+}
+
 export function canSelectTsv(capabilities: string[]) {
   return canSelectWorkspace(capabilities) && capabilities.includes("acp.turnTsv");
 }
@@ -64,12 +68,21 @@ function active(answer: OfflineAnswer, series: boolean) {
     && answer.conversation.turn < 8 && answer.expiresAtMs > Date.now();
 }
 
-type GroupKind = "workspace" | "source" | "table" | "record" | "tsv";
+// A picker can accept only its own response, path type, marker and
+// content grammar. A JSON object per line is distinct from a JSON array.
+const formats = {
+  workspace: { type: "pickTurnWorkspace", status: "turnWorkspaceReady", marker: undefined, path: /\.(txt|md)$/ },
+  source: { type: "pickTurnSources", status: "turnSourcesReady", marker: "sources", path: /\.(rs|py|ts|tsx|js|go|c|h|cpp)$/ },
+  table: { type: "pickTurnTables", status: "turnTablesReady", marker: "tables", path: /\.csv$/, check: validTurnTable },
+  record: { type: "pickTurnRecords", status: "turnRecordsReady", marker: "records", path: /\.json$/, check: validTurnRecords },
+  tsv: { type: "pickTurnTsv", status: "turnTsvReady", marker: "tsv", path: /\.tsv$/, check: validTurnTsv },
+  jsonl: { type: "pickTurnJsonl", status: "turnJsonlReady", marker: "jsonl", path: /\.jsonl$/, check: validTurnJsonl },
+} as const;
+
+type GroupKind = keyof typeof formats;
 
 function relative(path: unknown, kind: GroupKind = "workspace"): path is string {
-  const formats = kind === "tsv" ? /\.tsv$/ : kind === "record" ? /\.json$/ : kind === "table" ? /\.csv$/
-    : kind === "source" ? /\.(rs|py|ts|tsx|js|go|c|h|cpp)$/ : /\.(txt|md)$/;
-  if (!safeModelText(path, 512) || !formats.test(path) || /[\\:*?"<>|\p{Cc}\p{Cf}]/u.test(path)) return false;
+  if (!safeModelText(path, 512) || !formats[kind].path.test(path) || /[\\:*?"<>|\p{Cc}\p{Cf}]/u.test(path)) return false;
   const parts = path.split("/");
   return parts.length <= 16 && parts.every((part) => part && part === part.trim()
     && !part.startsWith(".") && !part.endsWith(".") && encoder.encode(part).length <= 160);
@@ -142,15 +155,16 @@ function approvals(preview: Selection, prior: AddedInput[], answer: OfflineAnswe
 }
 
 export function turnAction(answer: OfflineAnswer, text: string, preview?: Selection, series = false, workspace = false,
-  reviewedSources = false, reviewedTables = false, reviewedRecords = false, reviewedTsv = false) {
+  reviewedSources = false, reviewedTables = false, reviewedRecords = false, reviewedTsv = false, reviewedJsonl = false) {
   const original = answer.conversation?.original;
   const prior = knownFiles(answer);
   if (!validOutput(answer, answer) || !answer.conversation?.canFollow || !validFollowUp(text) || answer.expiresAtMs <= Date.now()) throw new Error();
   const sources = !!preview?.added.sources || prior.some((item) => item.sources);
   const tables = !!preview?.added.tables || prior.some((item) => item.tables);
   const records = !!preview?.added.records || prior.some((item) => item.records);
+  const jsonl = !!preview?.added.jsonl || prior.some((item) => item.jsonl);
   const tsv = !!preview?.added.tsv || prior.some((item) => item.tsv);
-  if (reviewedSources !== sources || reviewedTables !== tables || reviewedRecords !== records || reviewedTsv !== tsv) throw new Error();
+  if (reviewedSources !== sources || reviewedTables !== tables || reviewedRecords !== records || reviewedTsv !== tsv || reviewedJsonl !== jsonl) throw new Error();
   if (preview || prior.length) {
     if (!series && (prior.length > 1 || (preview && prior.length))) throw new Error();
     if (preview && (!active(answer, series) || preview.expiresAtMs <= Date.now()
@@ -163,8 +177,9 @@ export function turnAction(answer: OfflineAnswer, text: string, preview?: Select
       ? approvals(preview, prior, answer)
       : prior.length > 1 ? { kind: "reuseAll", known: prior, confirmed: true }
         : { kind: "reuse", added: prior[0], confirmed: true };
-    const consent = tsv
-      ? { type: "followTurnTsv", reviewedTsv: true, reviewedRecords: records, reviewedTables: tables, reviewedSources: sources }
+    const consent = jsonl
+      ? { type: "followTurnJsonl", reviewedJsonl: true, reviewedTsv: tsv, reviewedRecords: records, reviewedTables: tables, reviewedSources: sources }
+      : tsv ? { type: "followTurnTsv", reviewedTsv: true, reviewedRecords: records, reviewedTables: tables, reviewedSources: sources }
       : records ? { type: "followTurnRecords", reviewedRecords: true, reviewedTables: tables, reviewedSources: sources }
         : tables ? { type: "followTurnTables", reviewedTables: true, reviewedSources: sources }
           : sources ? { type: "followTurnSources", reviewedSources: true }
@@ -183,10 +198,10 @@ function exactFields(value: unknown, names: string[]): value is Record<string, u
 }
 
 async function verifyExcerpt(raw: unknown, ordinal: number, kind: GroupKind): Promise<Excerpt> {
+  const format = formats[kind];
   if (!exactFields(raw, ["ordinal", "digest", "relative", "text", "bytes"]) || raw.ordinal !== ordinal
     || !relative(raw.relative, kind) || !safeText(raw.text)
-    || (kind === "table" && !validTurnTable(raw.text)) || (kind === "record" && !validTurnRecords(raw.text))
-    || (kind === "tsv" && !validTurnTsv(raw.text))
+    || ("check" in format && !format.check(raw.text))
     || typeof raw.digest !== "string"
     || !/^[0-9a-f]{64}$/.test(raw.digest)) throw new Error();
   const { relative: name, text, digest, bytes } = raw;
@@ -202,17 +217,9 @@ export async function pickTurnWorkspace(answer: OfflineAnswer, sources = false, 
   return pickTurnGroup(answer, records ? "record" : tables ? "table" : sources ? "source" : "workspace");
 }
 
-const formats = {
-  workspace: ["pickTurnWorkspace", "turnWorkspaceReady"],
-  source: ["pickTurnSources", "turnSourcesReady"],
-  table: ["pickTurnTables", "turnTablesReady"],
-  record: ["pickTurnRecords", "turnRecordsReady"],
-  tsv: ["pickTurnTsv", "turnTsvReady"],
-} as const;
-
 export async function pickTurnGroup(answer: OfflineAnswer, kind: GroupKind): Promise<TurnWorkspace | null> {
   if (!Object.hasOwn(formats, kind)) throw new Error();
-  const [type, status] = formats[kind];
+  const { type, status, marker } = formats[kind];
   const original = answer.conversation?.original;
   if (original?.kind !== "snapshot" || !active(answer, true)) throw new Error();
   const scope = target(answer);
@@ -232,8 +239,7 @@ export async function pickTurnGroup(answer: OfflineAnswer, kind: GroupKind): Pro
     || added.release === answer.review || known.some((entry) => entry.release === added.release)) throw new Error();
   const pinned = Object.freeze({ ...added });
   try {
-    if (!!pinned.sources !== (kind === "source") || !!pinned.tables !== (kind === "table")
-      || !!pinned.records !== (kind === "record") || !!pinned.tsv !== (kind === "tsv")
+    if (disclosureMarker(pinned) !== marker
       || !Array.isArray(entries) || entries.length !== pinned.files
       || typeof expiresAtMs !== "number" || !Number.isSafeInteger(expiresAtMs)
       || expiresAtMs <= Date.now() || expiresAtMs > Math.min(answer.expiresAtMs, Date.now() + 120_000)) throw new Error();

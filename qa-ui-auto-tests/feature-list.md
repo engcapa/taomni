@@ -20776,6 +20776,18 @@ controls:
   selector: '[data-testid="fleet-turn-record-consent"]'
   kind: interactive
   optional: true
+- id: fleet-turn-jsonl-hint
+  selector: '[data-testid="fleet-turn-jsonl-hint"]'
+  kind: display
+  optional: true
+- id: fleet-turn-jsonl-pick
+  selector: '[data-testid="fleet-turn-jsonl-pick"]'
+  kind: interactive
+  optional: true
+- id: fleet-turn-jsonl-consent
+  selector: '[data-testid="fleet-turn-jsonl-consent"]'
+  kind: interactive
+  optional: true
 - id: fleet-turn-tsv-hint
   selector: '[data-testid="fleet-turn-tsv-hint"]'
   kind: display
@@ -26508,6 +26520,8 @@ R1790 复测补正 TC-AGENT-159、177。核查普通文件比对和存储请求�
 R1786–R1790 的 TC-AGENT-068、069、078、149、262 增加新草稿打断审批后 Escape 关闭、旧勾选失效、保留取消和空格重新批准。真实主窗、键盘和暂时失权另验。
 
 R1781–R1785 的 TC-AGENT-068、069、078、149、262 验证独立对象存储读取的原审批、逐页复核和单次领取。真实 AWS、MinIO、Azure、代理和中断场景待验。
+
+R1821–R1825 的 TC-AGENT-353、354 在离线 ACP 工作区复核公开 JSON Lines 的逐行结构、文件摘要、逐类审批、历史保留、取消与拒绝。真实程序、各系统原生选择器、跨轮传递与撤权仍须独立验证。
 
 R1816–R1820 的 TC-AGENT-342 增加原指令已移除时的剩余原件与清理顺序、禁止同内容替换、原样保留旧日志。真实 NTFS 文件身份、逐步中断、跨登录重启、备份完整性和权限待验。
 

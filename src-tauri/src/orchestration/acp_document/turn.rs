@@ -35,6 +35,7 @@ pub(in crate::orchestration) const PROSE_TYPES: &[&str] = &["txt", "md"];
 pub(in crate::orchestration) const RECORD_TYPES: &[&str] = &["json"];
 pub(in crate::orchestration) const TABLE_TYPES: &[&str] = &["csv"];
 
+pub(in crate::orchestration) const JSONL_TYPES: &[&str] = &["jsonl"];
 pub(in crate::orchestration) const TSV_TYPES: &[&str] = &["tsv"];
 
 mod formats;
@@ -86,6 +87,12 @@ pub(in crate::orchestration) struct Known {
         deserialize_with = "source_marker"
     )]
     tsv: Option<bool>,
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "source_marker"
+    )]
+    jsonl: Option<bool>,
 }
 
 impl Known {
@@ -99,6 +106,10 @@ impl Known {
 
     pub(in crate::orchestration) fn has_records(&self) -> bool {
         self.records == Some(true)
+    }
+
+    pub(in crate::orchestration) fn has_jsonl(&self) -> bool {
+        self.jsonl == Some(true)
     }
 
     pub(in crate::orchestration) fn has_tsv(&self) -> bool {
@@ -354,6 +365,7 @@ impl Permit {
             sources: (kind == Kind::Sources).then_some(true),
             tables: (kind == Kind::Tables).then_some(true),
             records: (kind == Kind::Records).then_some(true),
+            jsonl: (kind == Kind::Jsonl).then_some(true),
             tsv: (kind == Kind::Tsv).then_some(true),
         };
         Preview {

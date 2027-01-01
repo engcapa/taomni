@@ -20,7 +20,19 @@ const workspaceMessages = {
   removed: "orchestration.turnBatchRemoved",
 } as const;
 
-export function useTurnSelection(answer: OfflineAnswer, enabled: boolean, series: boolean, workspace: boolean, sources: boolean, tables: boolean, records: boolean, tsv: boolean, revoke: () => void) {
+type PickerAccess = {
+  enabled: boolean;
+  series: boolean;
+  workspace: boolean;
+  sources: boolean;
+  tables: boolean;
+  records: boolean;
+  tsv: boolean;
+  jsonl: boolean;
+};
+
+export function useTurnSelection(answer: OfflineAnswer, access: PickerAccess, revoke: () => void) {
+  const { enabled, series, workspace, sources, tables, records, tsv, jsonl } = access;
   const [preview, setPreview] = useState<Selection>();
   const [busy, setBusy] = useState(false);
   const [approved, setApproved] = useState(false);
@@ -29,9 +41,10 @@ export function useTurnSelection(answer: OfflineAnswer, enabled: boolean, series
   const workspacePicker = useRef<HTMLButtonElement>(null);
   const sourcesPicker = useRef<HTMLButtonElement>(null);
   const tablesPicker = useRef<HTMLButtonElement>(null);
+  const jsonlPicker = useRef<HTMLButtonElement>(null);
   const tsvPicker = useRef<HTMLButtonElement>(null);
   const recordsPicker = useRef<HTMLButtonElement>(null);
-  type Kind = "single" | "workspace" | "source" | "table" | "record" | "tsv";
+  type Kind = "single" | "workspace" | "source" | "table" | "record" | "tsv" | "jsonl";
   const lastPicker = useRef<Kind>("single");
   const checks = useRef<(HTMLInputElement | null)[]>([]);
   const [approvedRows, setApprovedRows] = useState<boolean[]>([]);
@@ -63,11 +76,12 @@ export function useTurnSelection(answer: OfflineAnswer, enabled: boolean, series
     if (!busy && !document.hidden && (!document.activeElement || document.activeElement === document.body
       || document.activeElement === button.current || document.activeElement === workspacePicker.current
       || document.activeElement === sourcesPicker.current || document.activeElement === tablesPicker.current
-      || document.activeElement === recordsPicker.current || document.activeElement === tsvPicker.current)) {
+      || document.activeElement === recordsPicker.current || document.activeElement === tsvPicker.current
+      || document.activeElement === jsonlPicker.current)) {
       if (preview && !expired) contents.current?.focus({ preventScroll: true });
       else if (status) {
         const picker = { single: button, workspace: workspacePicker, source: sourcesPicker,
-          table: tablesPicker, record: recordsPicker, tsv: tsvPicker }[lastPicker.current];
+          table: tablesPicker, record: recordsPicker, tsv: tsvPicker, jsonl: jsonlPicker }[lastPicker.current];
         picker.current?.focus({ preventScroll: true });
       }
     }
@@ -100,7 +114,7 @@ export function useTurnSelection(answer: OfflineAnswer, enabled: boolean, series
     const multiple = kind !== "single";
     if (multiple && (!series || !workspace)) return;
     if ((kind === "source" && !sources) || (kind === "table" && !tables) || (kind === "record" && !records)
-      || (kind === "tsv" && !tsv)) return;
+      || (kind === "tsv" && !tsv) || (kind === "jsonl" && !jsonl)) return;
     if (!enabled || document.hidden || picking.current || slot.current || (prior && !series)) return;
     const id = ++sequence.current;
     lastPicker.current = kind;
@@ -164,8 +178,9 @@ export function useTurnSelection(answer: OfflineAnswer, enabled: boolean, series
     });
   }
 
-  return { workspace, workspacePicker, sources, sourcesPicker, tables, tablesPicker, records, recordsPicker, tsv, tsvPicker, agreeRow, approvedRows, checks, complete,
-    feedback: status === "refused" && lastPicker.current === "tsv" ? "orchestration.turnTsvRefused" as const
+  return { workspace, workspacePicker, sources, sourcesPicker, tables, tablesPicker, records, recordsPicker, tsv, tsvPicker, jsonl, jsonlPicker, agreeRow, approvedRows, checks, complete,
+    feedback: status === "refused" && lastPicker.current === "jsonl" ? "orchestration.turnJsonlRefused" as const
+      : status === "refused" && lastPicker.current === "tsv" ? "orchestration.turnTsvRefused" as const
       : status === "refused" && lastPicker.current === "record" ? "orchestration.turnRecordsRefused" as const
       : status === "refused" && lastPicker.current === "table" ? "orchestration.turnTablesRefused" as const
       : status === "refused" && lastPicker.current === "source" ? "orchestration.turnSourcesRefused" as const
@@ -192,6 +207,11 @@ export function FleetAcpTurnFile({ selection, valid }: {
         <p data-testid="fleet-turn-batch-hint">{t("orchestration.turnBatchHint")}</p>
         <Button ref={selection.workspacePicker} variant="ghost" disabled={busy} data-testid="fleet-turn-batch-pick"
           onClick={() => void selection.choose("workspace")}>{t("orchestration.turnBatchPick")}</Button>
+        {selection.jsonl && <>
+          <p data-testid="fleet-turn-jsonl-hint">{t("orchestration.turnJsonlHint")}</p>
+          <Button ref={selection.jsonlPicker} variant="ghost" disabled={busy} data-testid="fleet-turn-jsonl-pick"
+            onClick={() => void selection.choose("jsonl")}>{t("orchestration.turnJsonlPick")}</Button>
+        </>}
         {selection.tsv && <>
           <p data-testid="fleet-turn-tsv-hint">{t("orchestration.turnTsvHint")}</p>
           <Button ref={selection.tsvPicker} variant="ghost" disabled={busy} data-testid="fleet-turn-tsv-pick"
@@ -217,7 +237,8 @@ export function FleetAcpTurnFile({ selection, valid }: {
     {status && <p role={status === "refused" || status === "unknown" || status === "expired" ? "alert" : "status"}
       data-testid="fleet-turn-file-status">{t(selection.feedback!)}</p>}
     {preview && "entries" in preview && <>
-      <p data-testid="fleet-turn-batch-summary">{t(preview.added.tsv ? "orchestration.turnTsvSummary"
+      <p data-testid="fleet-turn-batch-summary">{t(preview.added.jsonl ? "orchestration.turnJsonlSummary"
+        : preview.added.tsv ? "orchestration.turnTsvSummary"
         : preview.added.records ? "orchestration.turnRecordsSummary"
         : preview.added.tables ? "orchestration.turnTablesSummary"
         : preview.added.sources ? "orchestration.turnSourcesSummary" : "orchestration.turnBatchSummary", {

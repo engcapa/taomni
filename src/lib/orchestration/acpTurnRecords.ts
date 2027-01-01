@@ -3,8 +3,17 @@ import { measurementDecimal, measurementName } from "./acpTurnTable";
 // Keep the byte spelling and reject duplicate keys. JSON.parse would overwrite
 // a repeated field and coerce the reviewed decimal to a floating point number.
 export function validTurnRecords(text: string): boolean {
+  return measurements(text, false);
+}
+
+export function validTurnJsonl(text: string): boolean {
+  return measurements(text, true);
+}
+
+function measurements(text: string, lines: boolean): boolean {
   if (text.length > 4096 || /[^\x20-\x7e\r\n\t]|\r(?!\n)/.test(text)) return false;
-  const spacing = /[ \t\r\n]*/y;
+  const spacing = lines ? /[ \t]*/y : /[ \t\r\n]*/y;
+  const newline = text.includes("\r") ? "\r\n" : "\n";
   const field = /"([A-Za-z0-9]+)"/y;
   const cell = /true|false|[-.0-9]+/y;
   let offset = 0;
@@ -28,7 +37,16 @@ export function validTurnRecords(text: string): boolean {
     return match[1] ?? match[0];
   }
 
-  if (!consume("[")) return false;
+  function another() {
+    if (!lines) return consume(",");
+    skip();
+    if (!text.startsWith(newline, offset)) return false;
+    offset += newline.length;
+    // One trailing separator is allowed. A blank final row is not.
+    return offset < text.length;
+  }
+
+  if (!lines && !consume("[")) return false;
   let shape: Map<string, boolean> | undefined;
   let count = 0;
   do {
@@ -45,8 +63,8 @@ export function validTurnRecords(text: string): boolean {
     } while (consume(","));
     if (!consume("}") || row.size < 2 || (shape && shape.size !== row.size)) return false;
     shape = row;
-  } while (consume(","));
-  if (!consume("]")) return false;
+  } while (another());
+  if (!lines && !consume("]")) return false;
   skip();
   return offset === text.length;
 }

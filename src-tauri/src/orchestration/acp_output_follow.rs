@@ -434,6 +434,19 @@ impl Source<'_> {
             )
             | (
                 Some(initial),
+                Action::FollowTurnJsonl {
+                    review,
+                    text,
+                    confirmed: true,
+                    use_original: true,
+                    reviewed_jsonl: true,
+                    original,
+                    approval,
+                    ..
+                },
+            )
+            | (
+                Some(initial),
                 Action::FollowTurnTsv {
                     review,
                     text,
@@ -477,33 +490,54 @@ impl Source<'_> {
         };
         // Every future question sees all prior disclosures, even a reuse
         // with no fresh material. Never accept a legacy decision in that case.
-        let sources = previous.iter().any(|item| item.has_sources())
-            || extra.as_ref().is_some_and(|(added, _)| added.has_sources());
-        let tables = previous.iter().any(|item| item.has_tables())
-            || extra.as_ref().is_some_and(|(added, _)| added.has_tables());
-        let records = previous.iter().any(|item| item.has_records())
-            || extra.as_ref().is_some_and(|(added, _)| added.has_records());
-        let tsv = previous.iter().any(|item| item.has_tsv())
-            || extra.as_ref().is_some_and(|(added, _)| added.has_tsv());
+        let disclosed = |kind: fn(&turn::Known) -> bool| {
+            previous.iter().any(kind) || extra.as_ref().is_some_and(|(added, _)| kind(added))
+        };
+        let history = [
+            disclosed(turn::Known::has_sources),
+            disclosed(turn::Known::has_tables),
+            disclosed(turn::Known::has_records),
+            disclosed(turn::Known::has_tsv),
+            disclosed(turn::Known::has_jsonl),
+        ];
         let reviewed = match &request.action {
+            Action::FollowTurnJsonl {
+                reviewed_sources,
+                reviewed_tables,
+                reviewed_records,
+                reviewed_tsv,
+                ..
+            } => [
+                *reviewed_sources,
+                *reviewed_tables,
+                *reviewed_records,
+                *reviewed_tsv,
+                true,
+            ],
             Action::FollowTurnTsv {
                 reviewed_sources,
                 reviewed_tables,
                 reviewed_records,
                 ..
-            } => (*reviewed_sources, *reviewed_tables, *reviewed_records, true),
+            } => [
+                *reviewed_sources,
+                *reviewed_tables,
+                *reviewed_records,
+                true,
+                false,
+            ],
             Action::FollowTurnRecords {
                 reviewed_sources,
                 reviewed_tables,
                 ..
-            } => (*reviewed_sources, *reviewed_tables, true, false),
+            } => [*reviewed_sources, *reviewed_tables, true, false, false],
             Action::FollowTurnTables {
                 reviewed_sources, ..
-            } => (*reviewed_sources, true, false, false),
-            Action::FollowTurnSources { .. } => (true, false, false, false),
-            _ => (false, false, false, false),
+            } => [*reviewed_sources, true, false, false, false],
+            Action::FollowTurnSources { .. } => [true, false, false, false, false],
+            _ => [false; 5],
         };
-        if (sources, tables, records, tsv) != reviewed
+        if history != reviewed
             || s.conn.is_autocommit()
             || !valid(text)
             || answer.parts.is_empty()

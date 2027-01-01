@@ -32,14 +32,34 @@ export function offlineOutputFixture(args: Record<string, unknown>, state: StubS
   const sources = group ? query.get("turnSources") : null;
   const tables = group ? query.get("turnTables") : null;
   const records = group ? query.get("turnRecords") : null;
+  const jsonl = group ? query.get("turnJsonl") : null;
   const tsv = group ? query.get("turnTsv") : null;
-  const priorFile = tsv === "prior" ? { ...first, files: 2, tsv: true }
+  const priorFile = jsonl === "prior" ? { ...first, files: 2, jsonl: true }
+    : tsv === "prior" ? { ...first, files: 2, tsv: true }
     : records === "prior" ? { ...first, files: 2, records: true }
     : tables === "prior" ? { ...first, files: 2, tables: true }
     : sources === "prior" ? { ...first, files: 2, sources: true } : group === "prior" ? { ...first, files: 2 } : first;
   const earlier = documents ?? (prior ? [priorFile] : []);
   const added = earlier.length ? { turn: documents ? 6 : 3, release: "2".repeat(64), bytes: 51 } : first;
   if (fixture && (!earlier.length || series) && !last && action.review === "b".repeat(64)) {
+    if (jsonl && action.type === "pickTurnJsonl" && Object.keys(action).length === 3
+      && JSON.stringify(action.known) === JSON.stringify(earlier)) {
+      if (jsonl === "cancel") return Promise.resolve(null);
+      const entries = [
+        { ordinal: 1, relative: "data/sample.jsonl", text: "{\"sample\":1,\"value\":-3.00,\"ok\":true}\r\n{\"ok\":false,\"value\":0,\"sample\":2}\r\n", bytes: 73,
+          digest: "2f68e53c6ec5519501c6d4df167672db103700610ab56dd27870f14dc26be184" },
+        { ordinal: 2, relative: "total.jsonl", text: "{\"count\":5,\"ratio\":0.4}", bytes: 23,
+          digest: "59f537b7b6188d1991407072ca743203addbea0ee8df953149779bb8c6f682b0" },
+      ];
+      if (jsonl === "bad") entries[1].digest = "0".repeat(64);
+      if (jsonl === "mixed") entries[0].relative = "sample.json";
+      if (jsonl === "drift") entries[1] = { ordinal: 2, relative: "total.jsonl", text: "{\"count\":5,\"ratio\":0.4}\n{\"count\":1,\"ratio\":true}", bytes: 48,
+          digest: "65bb61cb608c07c14130898a8b9ac5890f565d1bb624c049b406daa2475e20d2" };
+      return { ...target, status: "turnJsonlReady", review: action.review, entries,
+        added: { ...added, files: entries.length, bytes: entries.reduce((sum, item) => sum + item.bytes, 0),
+          ...(jsonl === "missing" ? {} : { jsonl: true }) },
+        expiresAtMs: Math.min(expiresAtMs, Date.now() + 117_000) };
+    }
     if (tsv && action.type === "pickTurnTsv" && Object.keys(action).length === 3
       && JSON.stringify(action.known) === JSON.stringify(earlier)) {
       if (tsv === "cancel") return Promise.resolve(null);

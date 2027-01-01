@@ -1,7 +1,7 @@
 //! The original picker and its exact marker determine the only eligible format.
 use super::{
-    Known, PROSE_TYPES, RECORD_TYPES, Result, SOURCE_TYPES, TABLE_TYPES, TSV_TYPES, denied,
-    records, table,
+    JSONL_TYPES, Known, PROSE_TYPES, RECORD_TYPES, Result, SOURCE_TYPES, TABLE_TYPES, TSV_TYPES,
+    denied, records, table,
 };
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -9,6 +9,7 @@ pub(super) enum Kind {
     Prose,
     Sources,
     Tsv,
+    Jsonl,
     Tables,
     Records,
 }
@@ -18,6 +19,7 @@ impl Kind {
         match self {
             Self::Records => records::valid(text),
             Self::Tsv => table::valid_tsv(text),
+            Self::Jsonl => records::valid_lines(text),
             Self::Tables => table::valid(text),
             Self::Sources | Self::Prose => true,
         }
@@ -28,6 +30,7 @@ impl Kind {
             Self::Prose => PROSE_TYPES,
             Self::Sources => SOURCE_TYPES,
             Self::Tsv => TSV_TYPES,
+            Self::Jsonl => JSONL_TYPES,
             Self::Tables => TABLE_TYPES,
             Self::Records => RECORD_TYPES,
         }
@@ -36,19 +39,21 @@ impl Kind {
 
 impl Known {
     pub(super) fn kind(&self) -> Result<Kind> {
-        let kind = match (
-            self.has_sources(),
-            self.has_tables(),
-            self.has_records(),
-            self.has_tsv(),
-        ) {
-            (false, false, false, false) => return Ok(Kind::Prose),
-            (true, false, false, false) => Kind::Sources,
-            (false, true, false, false) => Kind::Tables,
-            (false, false, true, false) => Kind::Records,
-            (false, false, false, true) => Kind::Tsv,
-            _ => return Err(denied()),
+        let mut marked = [
+            (self.has_sources(), Kind::Sources),
+            (self.has_tables(), Kind::Tables),
+            (self.has_records(), Kind::Records),
+            (self.has_tsv(), Kind::Tsv),
+            (self.has_jsonl(), Kind::Jsonl),
+        ]
+        .into_iter()
+        .filter_map(|(present, kind)| present.then_some(kind));
+        let Some(kind) = marked.next() else {
+            return Ok(Kind::Prose);
         };
+        if marked.next().is_some() {
+            return Err(denied());
+        }
         self.files.map(|_| kind).ok_or_else(denied)
     }
 }

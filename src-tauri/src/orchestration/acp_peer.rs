@@ -103,6 +103,7 @@ pub(super) fn offline_capabilities(peer: Option<&Value>) -> impl Iterator<Item =
                     "acp.turnSources",
                     "acp.turnTables",
                     "acp.turnRecords",
+                    "acp.turnJsonl",
                     "acp.turnTsv",
                     "acp.linuxWorkspace",
                 ])
@@ -477,6 +478,7 @@ mod tests {
             "acp.turnSources",
             "acp.turnTables",
             "acp.turnRecords",
+            "acp.turnJsonl",
             "acp.turnTsv",
         ];
         private.sort_unstable();
@@ -543,6 +545,7 @@ mod tests {
             let peer = Pin::parse(&input.to_string()).unwrap();
             let caps: Vec<_> = offline_capabilities(Some(&peer.preview())).collect();
             assert_eq!(caps.len(), if supported { 6 } else { 0 });
+            assert!(!caps.iter().any(|v| v == "acp.turnJsonl"));
             assert!(!caps.iter().any(|v| v == "acp.turnTsv"));
             assert_eq!(
                 caps.iter().any(|v| v == "acp.turnDocumentSeries"),

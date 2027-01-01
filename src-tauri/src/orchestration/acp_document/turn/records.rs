@@ -65,9 +65,76 @@ pub(super) fn valid(text: &str) -> bool {
     (1..=128).contains(&rows.len()) && rows.windows(2).all(|pair| pair[0] == pair[1])
 }
 
+/// Each physical line must be exactly one object. Reuse the borrowing
+/// visitor, including its duplicate-field and raw-number checks. Never
+/// join lines into a JSON array or parse and reserialize the public text.
+pub(super) fn valid_lines(text: &str) -> bool {
+    if text.is_empty() || text.len() > super::LIMIT || !text.is_ascii() {
+        return false;
+    }
+    let separator = if text.contains('\r') { "\r\n" } else { "\n" };
+    let body = text.strip_suffix(separator).unwrap_or(text);
+    let mut first = None;
+    for (index, line) in body.split(separator).enumerate() {
+        if index == 128 || line.contains(['\r', '\n']) {
+            return false;
+        }
+        let Ok(row) = serde_json::from_str::<Shape<'_>>(line) else {
+            return false;
+        };
+        if let Some(known) = &first {
+            if known != &row {
+                return false;
+            }
+        } else {
+            first = Some(row);
+        }
+    }
+    first.is_some()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn r1821_json_lines_accept_only_complete_rows_with_the_same_public_measurement_types() {
+        let row = r#"{"x":-0.000,"valid":true}"#;
+        let second = r#"{"valid":false, "x":0}"#;
+        for newline in ["\n", "\r\n"] {
+            let pair = format!("{row}{newline}\t{second} ");
+            assert!(valid_lines(&pair));
+            assert!(valid_lines(&format!("{pair}{newline}")));
+            assert!(!valid_lines(&format!("{pair}{newline}{newline}")));
+            assert!(!valid_lines(&format!("{newline}{pair}")));
+        }
+        assert!(valid_lines(&format!("{row}\n").repeat(128)));
+        assert!(!valid_lines(&format!("{row}\n").repeat(129)));
+        assert!(valid_lines(&format!("{row: <4096}")));
+        assert!(!valid_lines(&format!("{row: <4097}")));
+        for bad in [
+            "",
+            " ",
+            "[]",
+            r#"{"x":1,"x":1,"valid":true}"#,
+            r#"{"\u0078":1,"valid":false}"#,
+            r#"{"x":1e1,"valid":true}"#,
+            r#"{"x":"1","valid":true}"#,
+            r#"{"x":1,"valid":0}"#,
+            r#"{"x":0,"y":true}"#,
+            r#"{"x":null,"valid":true}"#,
+            r#"{"user":4,"valid":true}"#,
+            r#"{"x":0,"valid":[]}"#,
+            r#"{"x":0,"valid":true},{"x":1,"valid":false}"#,
+            "{\n\"x\":1,\"valid\":true}",
+            "{\r\"x\":1,\"valid\":true}",
+        ] {
+            assert!(!valid_lines(&format!("{row}\n{bad}\n")), "{bad}");
+        }
+        assert!(!valid_lines(&format!("{row}\n{row}\r\n")));
+        assert!(!valid_lines(&format!("{row}\r\n{row}\n")));
+        assert!(!valid(&format!("{row}\n{row}")));
+    }
 
     #[test]
     fn r1416_record_names_bind_types_independently_of_key_order() {

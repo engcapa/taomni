@@ -5,9 +5,9 @@ import type { Selection } from "../../lib/orchestration/acpTurnFile";
 import { FleetAcpTurnFile, useTurnSelection } from "./FleetAcpTurnFile";
 import { Button } from "../ui/Button";
 
-export type FollowDraft = { text: string; current: () => boolean; submit: () => boolean; file?: Selection; reviewedSources?: boolean; reviewedTables?: boolean; reviewedRecords?: boolean; reviewedTsv?: boolean };
+export type FollowDraft = { text: string; current: () => boolean; submit: () => boolean; file?: Selection; reviewedSources?: boolean; reviewedTables?: boolean; reviewedRecords?: boolean; reviewedTsv?: boolean; reviewedJsonl?: boolean };
 
-export function FleetAcpFollowUp({ decide, answer, allowFile, series, workspace, sources = false, tables = false, records = false, tsv = false, cancel }: {
+export function FleetAcpFollowUp({ decide, answer, allowFile, series, workspace, sources = false, tables = false, records = false, tsv = false, jsonl = false, cancel }: {
   decide: (draft: FollowDraft) => Promise<void>;
   answer: OfflineAnswer;
   allowFile: boolean;
@@ -16,6 +16,7 @@ export function FleetAcpFollowUp({ decide, answer, allowFile, series, workspace,
   sources?: boolean;
   tables?: boolean;
   records?: boolean;
+  jsonl?: boolean;
   tsv?: boolean;
   cancel: () => void;
 }) {
@@ -25,7 +26,9 @@ export function FleetAcpFollowUp({ decide, answer, allowFile, series, workspace,
   const [agreed, setAgreed] = useState(false);
   const [reuse, setReuse] = useState(false);
   const reuseConsent = useRef<HTMLInputElement>(null);
+  const [jsonlOk, setJsonlOk] = useState(false);
   const [tsvOk, setTsvOk] = useState(false);
+  const jsonlConsent = useRef<HTMLInputElement>(null);
   const tsvConsent = useRef<HTMLInputElement>(null);
   const [recordOk, setRecordOk] = useState(false);
   const recordConsent = useRef<HTMLInputElement>(null);
@@ -40,8 +43,11 @@ export function FleetAcpFollowUp({ decide, answer, allowFile, series, workspace,
   const serial = useRef(0);
   const valid = validFollowUp(text);
 
-  const file = useTurnSelection(answer, allowFile, series, workspace, sources, tables, records, tsv, () => {
+  const file = useTurnSelection(answer, {
+    enabled: allowFile, series, workspace, sources, tables, records, tsv, jsonl,
+  }, () => {
     serial.current++;
+    setJsonlOk(false);
     setTsvOk(false);
     setRecordOk(false);
     setSourceOk(false);
@@ -53,14 +59,18 @@ export function FleetAcpFollowUp({ decide, answer, allowFile, series, workspace,
   const code = !!file.preview?.added.sources || knownFiles(answer).some((item) => item.sources);
   const measurements = !!file.preview?.added.tables || knownFiles(answer).some((item) => item.tables);
   const data = !!file.preview?.added.records || knownFiles(answer).some((item) => item.records);
+  const usesJsonl = !!file.preview?.added.jsonl || knownFiles(answer).some((item) => item.jsonl);
   const usesTsv = !!file.preview?.added.tsv || knownFiles(answer).some((item) => item.tsv);
-  const blocked = (usesTsv && (!tsv || !tsvOk)) || (data && (!records || !recordOk)) || (measurements && (!tables || !tableOk)) || (code && (!sources || !sourceOk)) || !file.complete || file.busy || file.expired || !valid
+  const blocked = (usesJsonl && (!jsonl || !jsonlOk)) || (usesTsv && (!tsv || !tsvOk))
+    || (data && (!records || !recordOk)) || (measurements && (!tables || !tableOk))
+    || (code && (!sources || !sourceOk)) || !file.complete || file.busy || file.expired || !valid
     || !agreed || (!!original && !reuse) || (!!(file.preview || file.prior) && !file.approved)
     || (file.needsRetention && !file.retained);
 
   function edit(value: string) {
     serial.current++;
     setText(value);
+    setJsonlOk(false);
     setTsvOk(false);
     setRecordOk(false);
     setTableOk(false);
@@ -74,12 +84,14 @@ export function FleetAcpFollowUp({ decide, answer, allowFile, series, workspace,
     if (blocked) return;
     const version = serial.current;
     const current = () => serial.current === version && input.current?.value === text && consent.current?.checked === true
+      && (!usesJsonl || (jsonl && jsonlConsent.current?.checked === true))
       && (!usesTsv || (tsv && tsvConsent.current?.checked === true))
       && (!data || (records && recordConsent.current?.checked === true))
       && (!measurements || (tables && tableConsent.current?.checked === true))
       && (!code || (sources && sourceConsent.current?.checked === true))
       && (!original || reuseConsent.current?.checked === true) && file.current();
     await decide({ text, current, submit: file.submit, file: file.preview,
+      ...(usesJsonl ? { reviewedJsonl: true } : {}),
       ...(usesTsv ? { reviewedTsv: true } : {}),
       ...(data ? { reviewedRecords: true } : {}),
       ...(code ? { reviewedSources: true } : {}), ...(measurements ? { reviewedTables: true } : {}) });
@@ -96,6 +108,13 @@ export function FleetAcpFollowUp({ decide, answer, allowFile, series, workspace,
     <p className="text-[var(--taomni-text-muted)]" data-testid="fleet-follow-hint">{t("orchestration.followHint")}</p>
     {text && !valid && <p id={errorId} role="alert" data-testid="fleet-follow-invalid">{t("orchestration.followInvalid")}</p>}
     {allowFile && <FleetAcpTurnFile selection={file} valid={valid} />}
+    {usesJsonl && <label className="flex min-h-6 items-center gap-2">
+      <input ref={jsonlConsent} type="checkbox" className="taomni-checkbox" data-testid="fleet-turn-jsonl-consent"
+        checked={jsonlOk} disabled={!jsonl || !valid || file.busy || !file.complete || !file.approved
+          || (file.needsRetention && !file.retained)}
+        onChange={(e) => { serial.current++; setJsonlOk(e.target.checked); }} />
+      {t("orchestration.turnJsonlConsent")}
+    </label>}
     {usesTsv && <label className="flex min-h-6 items-center gap-2">
       <input ref={tsvConsent} type="checkbox" className="taomni-checkbox" data-testid="fleet-turn-tsv-consent"
         checked={tsvOk} disabled={!tsv || !valid || file.busy || !file.complete || !file.approved

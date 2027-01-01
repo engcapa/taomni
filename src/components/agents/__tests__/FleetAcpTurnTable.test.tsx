@@ -46,6 +46,15 @@ afterEach(() => {
 
 const families = [
   {
+    label: "JSON Lines measurements", picker: "fleet-turn-jsonl-pick", consent: "fleet-turn-jsonl-consent",
+    hint: "fleet-turn-jsonl-hint", query: "turnJsonl", pick: "pickTurnJsonl", follow: "followTurnJsonl",
+    summary: "2 public JSON Lines files (96 bytes)", priorText: "2 public JSON Lines files", refused: "JSON Lines review failed",
+    contents: ["data/sample.jsonl", "total.jsonl", '"value":-3.00', '"ratio":0.4'],
+    review: ["data/sample.jsonl", '"value":-3.00', '"ratio":0.4', "all JSON Lines values are public"],
+    hidden: /sample\.jsonl|total\.jsonl|-3\.00|"ratio":0\.4/, invalid: "drift", sizes: [73, 23],
+    marker: { jsonl: true }, decisions: { reviewedJsonl: true, reviewedTsv: false, reviewedTables: false, reviewedRecords: false }, total: 96,
+  },
+  {
     label: "TSV measurements", picker: "fleet-turn-tsv-pick", consent: "fleet-turn-tsv-consent",
     hint: "fleet-turn-tsv-hint", query: "turnTsv", pick: "pickTurnTsv", follow: "followTurnTsv",
     summary: "2 public TSV files (42 bytes)", priorText: "2 public TSV files", refused: "TSV review failed",
@@ -78,7 +87,7 @@ describe.each(families)("$label", (family) => {
   const { picker, consent, follow } = family;
 
   async function open(mode: string, peer = "acp-linux-workspace", extension = "") {
-    const prior = mode === "prior" || extension.includes("turnSources=prior") || extension.includes("turnTables=prior");
+    const prior = mode === "prior" || extension.includes("turnSources=prior") || extension.includes("turnTables=prior") || extension.includes("turnTsv=prior");
     window.history.replaceState({}, "", "/?fleetFixture=" + peer + "&output=1&workspace=1&original=1&follow=1&turnSeries=1"
       + "&turnFile=" + (prior ? "known" : "pick") + "&turnWorkspace=choose&" + family.query + "=" + mode + extension);
     resetOrchestrationStub();
@@ -238,6 +247,30 @@ describe.each(families)("$label", (family) => {
     expect(el("fleet-output-read")).toBeEnabled();
   });
 
+  if (family.query === "turnJsonl") {
+    it("requires separate approval to retain TSV data while sharing new JSON Lines files", async () => {
+      await open("pick", "acp-text", "&turnTsv=prior");
+      expect(el("fleet-turn-file-prior")).toHaveTextContent("2 public TSV files");
+      await review();
+      click("fleet-turn-file-retain");
+      permissions.forEach(click);
+      click(consent);
+      expect(el(submit)).toBeDisabled();
+      click("fleet-turn-tsv-consent");
+      click(submit);
+      const message = await screen.findByTestId("confirm-dialog-message");
+      expect(message).toHaveTextContent("all JSON Lines values are public");
+      expect(message).toHaveTextContent("all TSV values are public");
+      await act(async () => { click(final); });
+      expect(actions("followTurnTsv")).toHaveLength(0);
+      expect(actions(follow)).toHaveLength(1);
+      expect(actions(follow)[0]).toMatchObject({
+        reviewedJsonl: true, reviewedTsv: true, reviewedRecords: false, reviewedTables: false, reviewedSources: false,
+        approval: { known: [{ tsv: true, files: 2 }], added: { jsonl: true, files: 2 } },
+      });
+    });
+  }
+
   if (family.query === "turnTsv") {
     it("keeps past CSV permission separate from a new TSV group", async () => {
       await open("pick", "acp-text", "&turnTables=prior");
@@ -261,7 +294,7 @@ describe.each(families)("$label", (family) => {
       });
     });
   }
-  if (family.query === "turnTsv") {
+  if (family.query === "turnTsv" || family.query === "turnJsonl") {
     it.each(["retained", "withdrawn"])("tracks an in-flight delivery when control is %s", async (mode) => {
       await open("pick");
       await review();
