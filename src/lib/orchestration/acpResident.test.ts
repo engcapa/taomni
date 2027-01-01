@@ -74,3 +74,86 @@ it("requires a Claude Code attempt with a single current adapter and no raw fiel
   expect(residentDelivery({ ...task, claudeResident: data }, "profile")).toBeNull();
   expect(residentDelivery({ ...claude, agentId: "Codex", codexResident: data }, "profile")).toBeNull();
 });
+
+const adapters = [
+  {
+    field: "acpResident",
+    labels: ["ACP", "AcP · Gemini", "acp-gemini", "acp v1", "acp-v1", "Gemini-X", "acp:project/实验:2", " Gemini : Custom:123 "],
+    invalid: ["ACP · Qwen", "ACP · Gemini preview", "acp-other", "acp-gemini-next", "acp-v2:custom",
+      "acp-v1:preview", "ACP v2 Preview", "gemini-", "gemini:a b", "acp:-option", "acp:foo\u2066bar"],
+  },
+  {
+    field: "codexResident",
+    labels: ["OpenAI Codex", "openai-codex:GPT-5", "codex : ft:gpt-5:project:ID", "gpt-5.1-codex", "Codex-Mini", "o3", "O4-mini"],
+    invalid: ["gpt-50", "gpt-5x", "gpt-5.", "gpt-5:preview", "o3example", "o4preview", "o3-", "codex-",
+      "codex:--model", "codex:two words", "codex:abc\u202ep", "code\u212a:wrong", "codex:bad\ud800"],
+  },
+  {
+    field: "claudeResident",
+    labels: ["Claude Code:sonnet", "claude-code:org/custom:latest", "claude:MyModel", "Claude : 模型/甲:v3", "claude-sonnet-4-5"],
+    invalid: ["claude:-h", "claude-", "claude-something --extra", "Claude Code:\ufeffmodel", "claude:abc\u0000next"],
+  },
+] as const;
+
+it.each(adapters)("uses the exact Core provider family for $field, including qualified and namespaced models", ({ field, labels }) => {
+  for (const agentId of labels) {
+    for (const source of adapters) {
+      const input = { ...task, agentId, acpResident: undefined, [source.field]: data };
+      expect(residentDelivery(input, "profile"), agentId).toEqual(source.field === field ? data : null);
+    }
+  }
+});
+
+it.each(adapters)("does not treat unknown or malformed names as $field", ({ field, invalid }) => {
+  for (const agentId of [...invalid, "pty:claude", "acp-v2", "acp-v2-preview", "DeepSeek API", "Taomni Built-in"]) {
+    expect(residentDelivery({ ...task, agentId, acpResident: undefined, [field]: data }, "profile"), agentId).toBeNull();
+  }
+});
+
+it.each(adapters)("retains only the original $field receipt between retry and claim", ({ field, labels }) => {
+  const final = { ...data, waiting: 0, recorded: 0, blocked: 1, uncertain: 1 };
+  const ready = {
+    ...task, agentId: labels[0], acpResident: undefined, [field]: final,
+    state: "ready", activeDispatchId: null, dispatchState: null, slotHeld: null,
+  };
+  expect(residentDelivery(ready, "profile")).toEqual(final);
+  for (const state of ["failed", "cancelled", "circuit_broken", "completed"]) {
+    expect(residentDelivery({ ...ready, state }, "profile")).toEqual(final);
+  }
+  for (const change of [
+    { [field]: { ...final, waiting: 1 } }, { [field]: { ...final, recorded: 1 } },
+    { attemptCount: 3 }, { activeDispatchId: "new" }, { activeDispatchId: final.dispatchId },
+    { dispatchState: "active" }, { slotHeld: true }, { activeDispatchId: undefined },
+    { state: "waiting_input" }, { state: "running" }, { state: "pending" }, { state: "blocked_dependency" },
+    { state: "running", activeDispatchId: "new", dispatchState: "active", slotHeld: true, attemptCount: 3 },
+    { acpRecovery: "reconnected" }, { planOnly: true }, { runId: "replacement" },
+  ]) expect(residentDelivery({ ...ready, ...change }, "profile")).toBeNull();
+  const next = { ...final, attempt: 3, dispatchId: "new", waiting: 1, written: 0, recovered: 0 };
+  expect(residentDelivery({ ...ready, [field]: next, state: "running", activeDispatchId: next.dispatchId,
+    dispatchState: "active", slotHeld: true, attemptCount: next.attempt }, "profile")).toEqual(next);
+});
+
+it("preserves uncertain and blocked counts while idle, stopping or fenced without reopening a pending reply", () => {
+  const receipt = { ...data, waiting: 0, recorded: 0, blocked: 1, uncertain: 2 };
+  for (const state of [
+    { state: "running", dispatchState: "active", slotHeld: false },
+    { state: "waiting_input", dispatchState: "active", slotHeld: false },
+    { state: "running", dispatchState: "stopping", slotHeld: true },
+    { state: "failed", dispatchState: "fenced", slotHeld: false },
+  ]) {
+    const row = { ...task, ...state, acpResident: receipt };
+    expect(residentDelivery(row, "profile")).toEqual(receipt);
+    expect(residentDelivery({ ...row, activeDispatchId: "different" }, "profile")).toBeNull();
+    expect(residentDelivery({ ...row, acpResident: { ...receipt, recorded: 1 } }, "profile")).toBeNull();
+    expect(residentDelivery({ ...row, acpResident: { ...receipt, waiting: 1 } }, "profile")).toBeNull();
+  }
+});
+
+it("keeps Core's legacy Codex source alias for existing evidence without inferring a new provider", () => {
+  const codexResident = { ...data, waiting: 0, recorded: 0 };
+  const closed = { ...task, agentId: " OpenAI-Codex ", state: "completed", acpResident: undefined, codexResident,
+    activeDispatchId: null, slotHeld: null, dispatchState: null };
+  expect(residentDelivery(closed, "profile")).toEqual(codexResident);
+  expect(residentDelivery({ ...closed, agentId: "openai codex:model" }, "profile")).toBeNull();
+  expect(residentDelivery({ ...closed, agentId: "openai-codex: \u0085项目/版本:3" }, "profile")).toEqual(codexResident);
+});

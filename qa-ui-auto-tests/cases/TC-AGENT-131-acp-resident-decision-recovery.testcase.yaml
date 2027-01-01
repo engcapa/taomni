@@ -87,6 +87,51 @@ steps:
 - assert_not_visible: '[data-testid="fleet-acp-resident-unknown"]'
 - assert_not_visible: '[data-testid="fleet-acp-resident-blocked"]'
 - assert_no_runtime_errors: null
+- open: ${cfg.app.base_url}/?fleetFixture=acp-resident&residentHistory=1
+- click: '[data-testid="home-open-agents"]'
+- wait_for: '[data-testid="fleet-task-item-T-142"]'
+- press:
+    selector: '[data-testid="fleet-task-item-T-142"]'
+    key: Space
+- wait_for: '[data-testid="fleet-acp-resident-recovered"]'
+- assert_text:
+    selector: '[data-testid="fleet-acp-resident"]'
+    contains: Read-only history · Attempt 2
+- assert_text:
+    selector: '[data-testid="fleet-acp-resident"]'
+    contains: Replies written to the original process 2
+- assert_text:
+    selector: '[data-testid="fleet-acp-resident-recovered"]'
+    contains: the supervisor recovered 1 from saved decisions
+- assert_text:
+    selector: '[data-testid="fleet-acp-resident"]'
+    contains: Approvals do not carry over to a retry
+- assert_not_visible: '[data-testid="fleet-task-stop"]'
+- press:
+    selector: '[data-testid="fleet-task-item-T-143"]'
+    key: Enter
+- wait_for: '[data-testid="fleet-acp-resident-unknown"]'
+- assert_text:
+    selector: '[data-testid="fleet-acp-resident"]'
+    contains: Read-only history · Attempt 2
+- assert_text:
+    selector: '[data-testid="fleet-acp-resident-blocked"]'
+    contains: Blocked replies 1
+- assert_not_visible: '[data-testid="fleet-acp-resident-recovered"]'
+- assert_not_visible: '[data-testid="fleet-task-stop"]'
+- press:
+    selector: '[data-testid="fleet-task-item-T-141"]'
+    key: Space
+- assert_text:
+    selector: '[data-testid="fleet-acp-resident"]'
+    contains: Current dispatch · Attempt 1
+- assert_text:
+    selector: '[data-testid="fleet-acp-resident"]'
+    contains: Decided, awaiting delivery 1
+- assert_not_visible: '[data-testid="fleet-acp-resident-unknown"]'
+- assert_not_visible: '[data-testid="fleet-acp-resident-blocked"]'
+- assert_enabled: '[data-testid="fleet-task-stop"]'
+- assert_no_runtime_errors: null
 verification:
   review: reviewed
   requirements:
@@ -223,6 +268,30 @@ verification:
     - 35
     - 36
     - 37
+  - id: R4
+    requirement: Keep the qualified model's prior approval deliveries distinct from the current dispatch and its pending decisions.
+    ui_standard: [UI-A11Y-01, UI-A11Y-02, UI-BTN-01, UI-I18N-01, UI-KEY-01, UI-PAT-06]
+    actions: [38, 39, 41, 48, 54]
+    results: [40, 42, 43, 44, 45, 46, 47, 49, 50, 51, 52, 53, 55, 56, 57, 58, 59, 60]
+    checkpoints:
+    - {step: 40, expectation: The qualified model fixture is ready for keyboard review.}
+    - {step: 42, expectation: The original dispatch has a recovered delivery while retry is queued.}
+    - {step: 43, expectation: The previous attempt is explicitly marked as read-only history.}
+    - {step: 44, expectation: Both original pipe writes remain visible.}
+    - {step: 45, expectation: The recovered decision is included in the original count.}
+    - {step: 46, expectation: The previous approval does not authorize the next dispatch.}
+    - {step: 47, expectation: A ready task has no live worker to stop.}
+    - {step: 49, expectation: A failed attempt exposes uncertain writes.}
+    - {step: 50, expectation: Failure leaves evidence only for that same attempt.}
+    - {step: 51, expectation: The blocked reply stays separate from a written reply.}
+    - {step: 52, expectation: The earlier task's saved decision is gone.}
+    - {step: 53, expectation: A failed attempt has no live worker to stop.}
+    - {step: 55, expectation: The active dispatch has its own attempt number.}
+    - {step: 56, expectation: A pending decision remains pending until the original writer responds.}
+    - {step: 57, expectation: The failed attempt contributes no uncertainty to the selected task.}
+    - {step: 58, expectation: The failed attempt contributes no blocked replies to the selected task.}
+    - {step: 59, expectation: The current task retains its ordinary stop action.}
+    - {step: 60, expectation: Switching between historical and current counts produces no uncaught errors.}
   visual:
   - check: Review translated status, focus and narrow layouts in the main task detail
     method: manual
@@ -243,6 +312,14 @@ verification:
       access, withdraw the request and replace the process or CLI before delivery. Verify no second response, no session/load
       or new launch after EOF, no released slot without exit evidence, and no hidden v2 fallback. Collect sanitized process
       and IPC receipts including the final tool result separately from the approval.
+  - check: Verify receipt ownership during retry and temporary loss of private access
+    method: external
+    reason: >-
+      In an isolated main desktop session use an approved qualified provider name such as Gemini : project/model:2.
+      Check the original attempt after failure, retry before claim and claim with a new dispatch.
+      Old counts must never become approvals or proof of delivery for the new dispatch.
+      While a refresh is pending, switch windows or lock and unlock the Vault. Check that published and late
+      counts disappear until a fresh authorized snapshot. Check both languages and verify no command is resent.
 ui_standard:
 - UI-A11Y-01
 - UI-A11Y-02

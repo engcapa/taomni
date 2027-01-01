@@ -1,5 +1,5 @@
 import { useT } from "../../lib/i18n";
-import { residentDelivery } from "../../lib/orchestration/acpResident";
+import { currentResidentAttempt, residentDelivery } from "../../lib/orchestration/acpResident";
 import type { OrchestrationTask } from "../../lib/orchestration/ipc";
 
 interface Props {
@@ -12,19 +12,22 @@ export function FleetAcpResident({ task, generation }: Props) {
   const t = useT();
   const data = residentDelivery(task, generation);
   if (!data) return null;
+  const current = currentResidentAttempt(task);
   const codex = task.codexResident !== undefined;
   const claude = task.claudeResident !== undefined;
   const title = claude ? "orchestration.claudeResidentTitle"
-    : codex ? "orchestration.codexResidentTitle" : "orchestration.acpResidentTitle";
+    : codex ? "orchestration.codexResidentTitle"
+    : current ? "orchestration.acpResidentTitle" : "orchestration.acpResidentHistoryTitle";
   const note = claude ? "orchestration.claudeResidentNote"
     : codex ? "orchestration.codexResidentNote" : "orchestration.acpResidentNote";
   return (
     <div className="min-w-0 space-y-1 break-words text-xs text-[var(--taomni-text)]"
       data-testid={claude ? "fleet-claude-resident" : codex ? "fleet-codex-resident" : "fleet-acp-resident"} role="status" aria-atomic="true">
-      <p className="font-medium">{t(title)}</p>
-      <p>{t("orchestration.acpResidentStatus", {
+      <p className="font-medium">{t(title)} · {t(current
+        ? "orchestration.residentCurrentAttempt" : "orchestration.residentHistoryAttempt", { count: data.attempt })}</p>
+      <p>{current ? t("orchestration.acpResidentStatus", {
         waiting: data.waiting, recorded: data.recorded, written: data.written,
-      })}</p>
+      }) : t("orchestration.residentHistoryWrites", { written: data.written })}</p>
       {data.recovered > 0 && (
         <p data-testid={claude ? "fleet-claude-resident-recovered" : codex ? "fleet-codex-resident-recovered" : "fleet-acp-resident-recovered"}>
           {t("orchestration.acpResidentRecovery", { count: data.recovered })}
@@ -40,7 +43,7 @@ export function FleetAcpResident({ task, generation }: Props) {
           {t("orchestration.acpResidentBlocked", { count: data.blocked })}
         </p>
       )}
-      <p className="text-[var(--taomni-text-muted)]">{t(note)}</p>
+      <p className="text-[var(--taomni-text-muted)]">{t(current ? note : "orchestration.residentHistoryNote")}</p>
     </div>
   );
 }

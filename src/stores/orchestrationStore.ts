@@ -2,6 +2,7 @@ import { slotLimitActions, slotSnapshot, type SlotLimitActions } from "./slotLim
 import { inputAcknowledged, inputGrant, inputTarget, sameInput, type InputDecision } from "../lib/orchestration/worktreeInput";
 import { acknowledgedDocument, approveDocument, type DocumentDecision } from "../lib/orchestration/acpDocument";
 import { useVaultStore } from "./vaultStore";
+import { watchResidentSnapshots } from "./residentSnapshot";
 import { checkpointCursor } from "./checkpointOwner";
 import { debugEventCursor } from "../lib/orchestration/debugEvents";
 import {
@@ -181,6 +182,7 @@ export const useOrchestrationStore = create<OrchestrationUiState>((set, get, api
 
   refresh: async () => {
     const version = ++refreshVersion;
+    const residentTasks = residentSnapshots.begin();
     set({ loading: true, error: null });
     try {
       const snap = await orchestrationSubscribe();
@@ -225,12 +227,12 @@ export const useOrchestrationStore = create<OrchestrationUiState>((set, get, api
         generation: snap.generation,
         watermarkSeq: snap.watermarkSeq,
         runs: snap.runs,
-        tasks: snap.tasks.map((task) => {
+        tasks: residentTasks(snap, snap.tasks.map((task) => {
           const open = snap.approvals.some((a) => a.taskId === task.id && a.dispatchId === task.activeDispatchId && a.state === "open");
           const ask = snap.questions.some((q) => q.dispatchId === task.activeDispatchId && q.status === "open");
           return { ...task, uiKind: open ? "approve" : ask ? "ask" :
             task.operationId || task.failureReason === "EFFECT_UNKNOWN" ? "unknown" : task.uiKind };
-        }),
+        })),
         approvals: snap.approvals,
         questions: snap.questions,
         ...slotSnapshot(snap, previous),
@@ -744,3 +746,6 @@ export const useOrchestrationStore = create<OrchestrationUiState>((set, get, api
   ...usagePricingActions(set, get, api.subscribe),
   ...usageImportActions(set, get, api.subscribe),
 }));
+
+const residentSnapshots = watchResidentSnapshots(useOrchestrationStore);
+import.meta.hot?.dispose(residentSnapshots.dispose);

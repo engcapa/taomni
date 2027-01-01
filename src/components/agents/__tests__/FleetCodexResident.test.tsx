@@ -65,18 +65,24 @@ it("renders uncertainty and blocked actions without implying that a tool ran", (
   expect(panel()).toHaveTextContent("不会重放审批决定");
 });
 
-it("removes delivery counts when the owning profile, window or Vault changes", () => {
+it("removes delivery counts when the owning profile, window or Vault changes", async () => {
   const generation = fleet.getState().generation;
   for (const change of [{ connected: false }, { windowLabel: "detached" }, { generation: "restored" }]) {
     act(() => fleet.setState(change));
     expect(panel()).toBeNull();
     act(() => fleet.setState({ connected: true, windowLabel: "main", generation }));
+    expect(panel()).toBeNull();
+    await act(async () => { await fleet.getState().refresh(); });
     expect(panel()).not.toBeNull();
   }
   act(() => vault.setState({ transitionPending: true }));
   expect(panel()).toBeNull();
   act(() => vault.setState({ transitionPending: false, state: "locked" }));
   expect(panel()).toBeNull();
+  act(() => vault.setState({ state: "unlocked" }));
+  expect(panel()).toBeNull();
+  await act(async () => { await fleet.getState().refresh(); });
+  expect(panel()).toHaveTextContent("Current dispatch · Attempt 1");
 });
 
 it("replaces a missed-delivery state only with new host evidence for the same attempt", () => {

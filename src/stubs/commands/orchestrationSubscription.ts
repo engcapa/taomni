@@ -87,6 +87,10 @@ export function subscriptionFixture(
   const codexResident = fixture === "codex-resident";
   const claudeResident = fixture === "claude-resident";
   const approvalDelivery = claudeResident || codexResident || fixture === "acp-resident";
+  const residentHistory = approvalDelivery && new URLSearchParams(location.search).get("residentHistory") === "1";
+  const residentAgent = residentHistory
+    ? claudeResident ? "Claude Code:sonnet" : codexResident ? "openai-codex:GPT-5" : "Gemini : project/model:2"
+    : claudeResident ? "Claude Code" : codexResident ? "Codex" : "ACP · Gemini";
   const mac = fixture === "acp-macos";
   const linuxText = fixture === "acp-linux" && !new URLSearchParams(location.search).has("workspace");
   const linuxWorkspace = fixture === "acp-linux-workspace" && new URLSearchParams(location.search).get("workspace") === "1";
@@ -188,6 +192,7 @@ export function subscriptionFixture(
   subscribeReadHandoff(state, fixture);
   const activeSlots = state.tasks.filter((t) => !(ptyExit && ["T-141", "T-142", "T-143"].includes(t.id))
     && !(output && t.id === "T-141")
+    && !(residentHistory && ["T-142", "T-143"].includes(t.id))
     && (t.state === "running" || ((approvalDelivery || navigateHeaders || discoverHeaders || publicScores) && t.id === "T-142"))).length;
   const snapshot: OrchestrationSubscriptionSnapshot = {
     subscriptionId: `sub-browser-${Date.now()}`,
@@ -386,11 +391,14 @@ export function subscriptionFixture(
         ...coordinatorPreview(task, coordinators),
       } : {}),
       ...(approvalDelivery && ["T-141", "T-142", "T-143"].includes(task.id) ? {
-        agentId: claudeResident ? "Claude Code" : codexResident ? "Codex" : "ACP · Gemini", state: "running" as const, uiKind: "work" as const,
-        dispatchState: "active" as const, slotHeld: true, attemptCount: 1,
+        agentId: residentAgent, attemptCount: residentHistory && task.id !== "T-141" ? 2 : 1,
+        ...(residentHistory && task.id !== "T-141"
+          ? { state: task.id === "T-142" ? "ready" as const : "failed" as const, uiKind: "work" as const,
+              dispatchState: null, activeDispatchId: null, slotHeld: null, retryBlocked: false }
+          : { state: "running" as const, uiKind: "work" as const, dispatchState: "active" as const, slotHeld: true }),
         [claudeResident ? "claudeResident" : codexResident ? "codexResident" : "acpResident"]: {
-          generation: state.generation, taskId: task.id, runId: task.runId, dispatchId: task.activeDispatchId!, attempt: 1,
-          waiting: Number(task.id === "T-141"), recorded: Number(task.id === "T-141"),
+          generation: state.generation, taskId: task.id, runId: task.runId, dispatchId: task.activeDispatchId!,
+          attempt: residentHistory && task.id !== "T-141" ? 2 : 1, waiting: Number(task.id === "T-141"), recorded: Number(task.id === "T-141"),
           written: task.id === "T-142" ? 2 : 0, recovered: Number(task.id === "T-142"),
           uncertain: Number(task.id === "T-143"), blocked: Number(task.id === "T-143"),
         },
