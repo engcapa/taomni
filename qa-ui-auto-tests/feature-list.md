@@ -18381,6 +18381,10 @@ controls:
   selector: '[data-testid="fleet-return-series"]'
   kind: display
   optional: true
+- id: fleet-return-remaining
+  selector: '[data-testid="fleet-return-remaining"]'
+  kind: interactive
+  optional: true
 - id: fleet-return-rejoined
   selector: '[data-testid="fleet-return-rejoined"]'
   kind: interactive
@@ -27572,6 +27576,8 @@ R1821–R1825 的 TC-AGENT-353、354 在离线 ACP 工作区复核公开 JSON Li
 合并主线 0d67fa60f 后，TC-AGENT-ORACLE-03 和 TC-AGENT-HBASE-FLAGS-03 另核对服务令牌与共享存储设备密钥。通用凭据入口拒绝读取或替换两者，撤回指定服务令牌不应影响存储登记。真实验收另列。
 
 合入 d5c1c8f09 后，TC-AGENT-296、326、MODULE-01、02、03 只接受 TaOffice Image 0.2.5、PDF 0.3.47、Visio 0.4.11。历史轮次保留原版本。六个目标的原生证据分别采集。
+
+R2436–R2440 的 TC-AGENT-345 补充原组共同退出、部分成员获批回归后单独恢复最后一户。原派发、期间成员、逐户同意和未用余额均须一致。
 
 R2431–R2435 的 TC-AGENT-314 与 TC-AGENT-RECORDS-01 增加每份一个 JSON 测量对象的选择。核对原文件中的多行正文、字段值、同批格式、历史批准和逐轮撤权。
 

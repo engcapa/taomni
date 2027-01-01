@@ -85,6 +85,8 @@ pub(in crate::orchestration::billing_receipts::entitlement) enum Operation {
         #[serde(default, deserialize_with = "present_review_periods")]
         single_gap_periods: Option<usize>,
         #[serde(default, deserialize_with = "present_review_periods")]
+        remaining_periods: Option<usize>,
+        #[serde(default, deserialize_with = "present_review_periods")]
         rejoined_periods: Option<usize>,
         #[serde(default, deserialize_with = "present_review_periods")]
         repeated_periods: Option<usize>,
@@ -203,6 +205,8 @@ pub(in crate::orchestration::billing_receipts::entitlement) enum Operation {
         reviewed_periods: Option<usize>,
         #[serde(default, deserialize_with = "present_review_periods")]
         single_gap_periods: Option<usize>,
+        #[serde(default, deserialize_with = "present_review_periods")]
+        remaining_periods: Option<usize>,
         #[serde(default, deserialize_with = "present_review_periods")]
         rejoined_periods: Option<usize>,
         #[serde(default, deserialize_with = "present_review_periods")]
@@ -426,6 +430,7 @@ impl Operation {
                         rejoined_periods,
                         repeated_periods,
                         absent_periods,
+                        remaining_periods,
                         ..
                     } => match (
                         *reductions,
@@ -434,14 +439,16 @@ impl Operation {
                         *rejoined_periods,
                         *repeated_periods,
                         *absent_periods,
+                        *remaining_periods,
                     ) {
-                        (None, None, None, None, None, None) => Readmission::Group,
-                        (None, Some(n), None, None, None, None) => Readmission::SingleGap(n),
-                        (Some(n), None, None, None, None, None) => Readmission::Series(n),
-                        (None, None, Some(n), None, None, None) => Readmission::Window(n),
-                        (None, None, None, Some(n), None, None) => Readmission::Rejoined(n),
-                        (None, None, None, None, Some(n), None) => Readmission::Repeated(n),
-                        (None, None, None, None, None, Some(n)) => Readmission::Absent(n),
+                        (None, None, None, None, None, None, None) => Readmission::Group,
+                        (None, Some(n), None, None, None, None, None) => Readmission::SingleGap(n),
+                        (Some(n), None, None, None, None, None, None) => Readmission::Series(n),
+                        (None, None, Some(n), None, None, None, None) => Readmission::Window(n),
+                        (None, None, None, Some(n), None, None, None) => Readmission::Rejoined(n),
+                        (None, None, None, None, Some(n), None, None) => Readmission::Repeated(n),
+                        (None, None, None, None, None, Some(n), None) => Readmission::Absent(n),
+                        (None, None, None, None, None, None, Some(n)) => Readmission::Remaining(n),
                         _ => return Err(super::invalid()),
                     },
                     Operation::ReadmitInactive { .. } => Readmission::Single(Retirement::Inactive),
@@ -492,6 +499,7 @@ impl Offer {
             group_review,
             reductions,
             single_gap_periods,
+            remaining_periods,
             reviewed_periods,
             rejoined_periods,
             repeated_periods,
@@ -508,6 +516,7 @@ impl Offer {
             && self.returning.parent_review() == group_review.as_deref()
             && self.returning.reductions() == *reductions
             && self.returning.single_gap_periods() == *single_gap_periods
+            && self.returning.remaining_periods() == *remaining_periods
             && self.returning.replacement_gap_periods() == *replacement_gap_periods
             && self.returning.reviewed_periods() == *reviewed_periods
             && self.returning.rejoined_periods() == *rejoined_periods

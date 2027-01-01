@@ -20,6 +20,7 @@ impl Readmission {
             Self::Single(_) => Some(1),
             Self::Group if active < 6 => Some(1),
             Self::SingleGap(n) if (2..=MAX_REVIEW_PERIODS).contains(&n) => Some(n),
+            Self::Remaining(n) if active >= 2 && (2..=MAX_REVIEW_PERIODS).contains(&n) => Some(n),
             Self::Replacement {
                 kind: Retirement::Unused | Retirement::Inactive,
                 gap,
@@ -230,8 +231,10 @@ impl OriginalFunding {
             .review_depth(self.members.len())
             .ok_or_else(reset_required)?;
         let absent = matches!(mode, Readmission::Absent(_));
-        let rejoined =
-            absent || matches!(mode, Readmission::Rejoined(_) | Readmission::Repeated(_));
+        let remaining = matches!(mode, Readmission::Remaining(_));
+        let rejoined = remaining
+            || absent
+            || matches!(mode, Readmission::Rejoined(_) | Readmission::Repeated(_));
         let single_gap = matches!(
             mode,
             Readmission::SingleGap(_) | Readmission::Replacement { gap: Some(_), .. }
@@ -249,6 +252,16 @@ impl OriginalFunding {
             // Reject an earlier, wider prefix even if the same member left.
             if single_gap && removed.len() != usize::from(steps_back == depth) {
                 return Err(reset_required());
+            }
+            // The oldest approval must be the common departure. Subsequent
+            // approvals can only retain or restore members of that group.
+            if remaining {
+                let oldest = steps_back == depth;
+                if (oldest && (removed.len() < 2 || !added.is_empty()))
+                    || (!oldest && !removed.is_empty())
+                {
+                    return Err(reset_required());
+                }
             }
             let removed = returns.observe(added, removed, steps_back, prior.previous)?;
             if interval {
@@ -288,7 +301,8 @@ impl OriginalFunding {
         }
         if result.len() + self.members.len() > 7
             || result.is_empty()
-            || (mode.grouped() && !absent && !single_gap && result.len() < 2)
+            || (remaining && result.len() != 1)
+            || (mode.grouped() && !remaining && !absent && !single_gap && result.len() < 2)
             || (!mode.grouped() && result.len() != 1)
         {
             return Err(reset_required());
@@ -329,25 +343,29 @@ impl OriginalFunding {
             .iter()
             .map(|row| row.member.key.as_str())
             .collect::<BTreeSet<_>>();
-        let replacing = matches!(mode, Readmission::Replacement { .. });
-        if replacing {
+        let full_roster = matches!(
+            mode,
+            Readmission::Replacement { .. } | Readmission::Remaining(_)
+        );
+        if full_roster {
             keys.extend(self.members.iter().map(|member| member.key.as_str()));
         }
-        if keys.len() != count + if replacing { self.members.len() } else { 0 } {
+        if keys.len() != count + if full_roster { self.members.len() } else { 0 } {
             return Err(reset_required());
         }
-        let mut proofs = dispatch_witnesses(s, run, &keys, now, replacing)?;
-        // Recheck the original dispatch pins for both sides of a replacement
-        // inside the writer too. A departing payer can be on a different
-        // provider and no longer appears in the newly funded member list.
-        let chain = if let Readmission::Replacement { leaving, gap, .. } = mode {
+        let mut proofs = dispatch_witnesses(s, run, &keys, now, full_roster)?;
+        // Recheck the original dispatch pins for everyone, including a
+        // payer who returned partway through the interval or is leaving.
+        let chain = if full_roster {
             let mut payers = Vec::with_capacity(self.members.len());
             let mut exits = 0;
             for member in &self.members {
                 let (identity, evidence) = proofs.remove(&member.key).ok_or_else(reset_required)?;
-                exits += usize::from(
-                    identity.account_alias(s.generation()).as_bytes() == leaving.as_slice(),
-                );
+                if let Readmission::Replacement { leaving, .. } = mode {
+                    exits += usize::from(
+                        identity.account_alias(s.generation()).as_bytes() == leaving.as_slice(),
+                    );
+                }
                 let scope = build_budget_scope_key(
                     &identity.account,
                     &identity.provider,
@@ -358,21 +376,31 @@ impl OriginalFunding {
                 member.same(s, &scope)?;
                 payers.push((&member.key, evidence));
             }
-            if exits != 1 || gap.is_some() != chain.is_some() {
-                return Err(reset_required());
-            }
-            Some(hash(
-                &json!([
-                    "taomni.restricted.replacement-pins.v2",
+            let evidence = match mode {
+                Readmission::Replacement { leaving, gap, .. }
+                    if exits == 1 && gap.is_some() == chain.is_some() =>
+                {
+                    json!([
+                        "taomni.restricted.replacement-pins.v2",
+                        self.group_digest,
+                        self.approved,
+                        leaving,
+                        gap,
+                        chain,
+                        payers
+                    ])
+                }
+                Readmission::Remaining(depth) if chain.is_some() => json!([
+                    "taomni.restricted.remaining-pins.v1",
                     self.group_digest,
                     self.approved,
-                    leaving,
-                    gap,
+                    depth,
                     chain,
                     payers
-                ])
-                .to_string(),
-            ))
+                ]),
+                _ => return Err(reset_required()),
+            };
+            Some(hash(&evidence.to_string()))
         } else {
             chain
         };
@@ -409,6 +437,7 @@ impl OriginalFunding {
                 Readmission::Series(_) => "taomni.restricted.readmit-series.v1",
                 Readmission::Window(_) => "taomni.restricted.readmit-window.v1",
                 Readmission::SingleGap(_) => "taomni.restricted.readmit-single-gap.v1",
+                Readmission::Remaining(_) => "taomni.restricted.readmit-remaining.v1",
                 Readmission::Rejoined(_) => "taomni.restricted.readmit-rejoined.v1",
                 Readmission::Repeated(_) => "taomni.restricted.readmit-repeated.v1",
                 Readmission::Absent(_) => "taomni.restricted.readmit-absent.v1",
@@ -429,6 +458,7 @@ impl OriginalFunding {
             record.source_review = match mode {
                 Readmission::Window(depth)
                 | Readmission::SingleGap(depth)
+                | Readmission::Remaining(depth)
                 | Readmission::Replacement {
                     gap: Some(depth), ..
                 }

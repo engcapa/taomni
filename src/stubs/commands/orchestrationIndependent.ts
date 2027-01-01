@@ -244,7 +244,12 @@ export function personalLimitFixture(op: Record<string, unknown>) {
 }
 
 type FullReturn = { retained: bigint; consents: unknown[] };
-let limited: { singleGap?: "paid" | "unused"; absentHistory?: boolean; repeatedHistory?: boolean; rejoinedHistory?: boolean; retainedHistory?: boolean; series?: boolean; full?: FullReturn; returnPayer?: "paid" | "unused" | "all"; exitingAccounts?: string[]; voluntaryPayers?: string[]; group: boolean; header: Header; terms: { limitNano: string; resetAtMs: number } } | undefined;
+let limited: {
+  singleGap?: "paid" | "unused"; remainingHistory?: "paid" | "unused"; absentHistory?: boolean;
+  repeatedHistory?: boolean; rejoinedHistory?: boolean; retainedHistory?: boolean; series?: boolean;
+  full?: FullReturn; returnPayer?: "paid" | "unused" | "all"; exitingAccounts?: string[]; voluntaryPayers?: string[];
+  group: boolean; header: Header; terms: { limitNano: string; resetAtMs: number };
+} | undefined;
 
 // Model the review only. A signed rollover or managed dispatch requires
 // the real writer and is deliberately unavailable to a browser example.
@@ -266,6 +271,13 @@ export function restrictedFixture(op: Record<string, unknown>, run: Budget, acco
   const requested = query.get("reviewDuration");
   const duration = requested && /^(8|9|10|11|12)$/.test(requested) ? Number(requested) : undefined;
   const absentDuration = query.get("absentReturn") === "extended" ? duration ?? 8 : 5;
+  const remaining = query.get("remainingReturn");
+  if (Object.hasOwn(op, "remainingPeriods")) {
+    if (returnPayer !== "all" || op.previousAccounts !== 2 || op.remainingPeriods !== (duration ?? 2)
+      || (remaining !== "paid" && remaining !== "unused")
+      || ["singleGapPeriods", "reductions", "reviewedPeriods", "rejoinedPeriods", "repeatedPeriods", "absentPeriods"]
+        .some((key) => Object.hasOwn(op, key))) throw new Error();
+  } else if (returnPayer && remaining !== null) throw new Error();
   const replacingEarlier = Object.hasOwn(op, "replacementGapPeriods");
   if (replacingEarlier && (!replacement || op.replacementGapPeriods !== 3 || query.get("replacementGap") !== "3"
     || ["singleGapPeriods", "reductions", "reviewedPeriods", "rejoinedPeriods", "repeatedPeriods", "absentPeriods"]
@@ -322,13 +334,16 @@ export function restrictedFixture(op: Record<string, unknown>, run: Budget, acco
       singleGap: (replacingEarlier || op.singleGapPeriods === 3)
         && (singleGap === "paid" || singleGap === "unused") ? singleGap : undefined,
       absentHistory: op.absentPeriods === absentDuration,
-      repeatedHistory: op.repeatedPeriods === (duration ?? 5), rejoinedHistory: op.rejoinedPeriods === (duration ?? 2),
+      remainingHistory: remaining === "paid" || remaining === "unused" ? remaining : undefined,
+      repeatedHistory: op.repeatedPeriods === (duration ?? 5),
+      rejoinedHistory: op.rejoinedPeriods === (duration ?? 2) || op.remainingPeriods === (duration ?? 2),
       retainedHistory: op.reviewedPeriods === (duration ?? 2), series: op.reductions === 2, returnPayer, group: op.type === "recheckGroup" || subset || mixed()
       || (returnPayer !== undefined && op.previousAccounts === 2), header, terms };
     return { ...header, terms, ...selected, ...(combined ? { combinedExit: true } : {}), status: "scanning" };
   }
   if (!limited || op.ticket !== limited.header.ticket) throw new Error();
-  const { header, terms, group, series, singleGap: gap, retainedHistory, rejoinedHistory, repeatedHistory, absentHistory, full, exitingAccounts, voluntaryPayers, returnPayer: limitedReturn } = limited;
+  const { header, terms, group, series, singleGap: gap, retainedHistory, rejoinedHistory, repeatedHistory,
+    remainingHistory, absentHistory, full, exitingAccounts, voluntaryPayers, returnPayer: limitedReturn } = limited;
   limited = undefined;
   if (op.type === "cancel") return { status: "cancelled", ticket: header.ticket };
   const end = Date.UTC(2098, 6, 1);
@@ -347,7 +362,7 @@ export function restrictedFixture(op: Record<string, unknown>, run: Budget, acco
   const earlier = paid && header.turns === 1 && new URLSearchParams(window.location.search).has("earlierPaid");
   const after = group ? 2 : 1;
   const view = evidence(header, account, "restricted", group);
-  const sole = !!gap || (absentHistory && query.get("absentReturn") === "single");
+  const sole = !!gap || !!remainingHistory || (absentHistory && query.get("absentReturn") === "single");
   const absentChain = (latest: 1 | 5) => {
     if (!absentHistory) return {};
     const prior = (step: number, before: number, after: number) => ({
@@ -394,7 +409,7 @@ export function restrictedFixture(op: Record<string, unknown>, run: Budget, acco
       periods.push(step(offset, 1, 2, 2), step(offset + 1, 2, 1), step(offset + 2, 2, 2),
         step(offset + 3, 1, 2, 5), step(offset + 4, 4, 1));
     } else if (rejoinedHistory) {
-      periods.push(step(offset, 1, 2, 2), step(offset + 1, 4, 1));
+      periods.push(step(offset, 1, 2, 2), step(offset + 1, remainingHistory ? 3 : 4, 1));
     } else {
       periods.push(step(offset, after + 2, after), step(offset + 1, after + 2, after + 2));
     }
@@ -403,7 +418,7 @@ export function restrictedFixture(op: Record<string, unknown>, run: Budget, acco
     return { reduction: { stepsBack, closedAtMs, approvedAtMs, periods } };
   };
   const history = continuousHistory();
-  const previousDebit = limitedReturn === "paid" || (limitedReturn === "all" && gap !== "unused");
+  const previousDebit = limitedReturn === "paid" || (limitedReturn === "all" && gap !== "unused" && remainingHistory !== "unused");
   const extraPayer = limitedReturn ? [{ type: previousDebit ? "readmitInactive" : "readmit", reference: "a".repeat(64), original: {
     accountAlias: "7".repeat(16), issuerAlias: "2".repeat(16), provider: "claude-code",
     limitNano: "4000000001", resetAtMs: end, sourceReview: "c".repeat(64),

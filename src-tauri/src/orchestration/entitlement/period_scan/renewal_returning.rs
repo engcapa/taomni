@@ -25,6 +25,7 @@ impl ReturningGroup {
         let valid = match mode {
             Readmission::Single(_)
             | Readmission::SingleGap(_)
+            | Readmission::Remaining(_)
             | Readmission::Replacement { .. } => candidates.len() == 1,
             Readmission::Absent(_) => (1..=6).contains(&candidates.len()),
             Readmission::Series(count) => (count..=6).contains(&candidates.len()),
@@ -178,6 +179,13 @@ impl ReturningGroup {
         }
     }
 
+    pub(super) fn remaining_periods(&self) -> Option<usize> {
+        match self.mode {
+            Some(Readmission::Remaining(count)) => Some(count),
+            _ => None,
+        }
+    }
+
     pub(super) fn rejoined_periods(&self) -> Option<usize> {
         match self.mode {
             Some(Readmission::Rejoined(count)) => Some(count),
@@ -223,6 +231,7 @@ impl ReturningGroup {
                     | Readmission::Series(_)
                     | Readmission::Window(_)
                     | Readmission::SingleGap(_)
+                    | Readmission::Remaining(_)
                     | Readmission::Rejoined(_)
                     | Readmission::Repeated(_)
                     | Readmission::Absent(_),
@@ -254,6 +263,7 @@ impl ReturningGroup {
                 | Readmission::Series(_)
                 | Readmission::Window(_)
                 | Readmission::SingleGap(_)
+                | Readmission::Remaining(_)
                 | Readmission::Rejoined(_)
                 | Readmission::Repeated(_)
                 | Readmission::Absent(_),
@@ -267,6 +277,9 @@ impl ReturningGroup {
                 }
                 if let Some(count) = self.single_gap_periods() {
                     result["singleGapPeriods"] = json!(count);
+                }
+                if let Some(count) = self.remaining_periods() {
+                    result["remainingPeriods"] = json!(count);
                 }
                 if let Some(count) = self.absent_periods() {
                     result["absentPeriods"] = json!(count);

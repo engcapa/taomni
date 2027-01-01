@@ -38,6 +38,9 @@ pub(in crate::orchestration) enum Readmission {
     Window(usize),
     // Exactly one departure at the oldest close, no other changes.
     SingleGap(usize),
+    // One original reduction, followed by partial returns of every
+    // departing member except the final candidate under review.
+    Remaining(usize),
     // An immediate replacement and one after an explicit interval both
     // bind the named exit. Neither can reuse an ordinary readmission.
     Replacement {
@@ -60,6 +63,7 @@ impl Readmission {
                 | Self::Series(_)
                 | Self::Window(_)
                 | Self::SingleGap(_)
+                | Self::Remaining(_)
                 | Self::Rejoined(_)
                 | Self::Repeated(_)
                 | Self::Absent(_)

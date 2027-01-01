@@ -40,9 +40,11 @@ pub(super) fn present_reentries<'de, D: serde::Deserializer<'de>>(
     d: D,
 ) -> std::result::Result<Option<Vec<Reentry>>, D::Error> {
     let members = Vec::<Reentry>::deserialize(d)?;
-    if !(1..=4).contains(&members.len()) {
+    // A seven-person roster can retain one payer and restore five while
+    // leaving one person for a later, separately approved final return.
+    if !(1..=5).contains(&members.len()) {
         return Err(serde::de::Error::custom(
-            "expected one to four returning payers",
+            "expected one to five returning payers",
         ));
     }
     Ok(Some(members))

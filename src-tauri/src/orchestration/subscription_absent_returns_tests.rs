@@ -3,6 +3,9 @@
 //! No account or alias supplied on the request can create a historical slot.
 use super::*;
 
+#[path = "subscription_remaining_tests.rs"]
+mod remaining;
+
 enum Step {
     Paid,
     Leave(Retirement),

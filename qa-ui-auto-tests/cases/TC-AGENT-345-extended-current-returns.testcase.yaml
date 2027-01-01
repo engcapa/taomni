@@ -1,6 +1,6 @@
 id: TC-AGENT-345
-title: Review eight approvals after two returns by one current contributor
-description: Check the original departures and returns, narrow the group, then cancel the final review. Independent payment
+title: Review eight approvals for repeated returns and the last member of a joint departure
+description: Check the original departures and returns, narrow one group and review one final member separately. Cancel each review. Independent payment
   and approval evidence requires a matching native build.
 modes:
 - browser
@@ -202,6 +202,129 @@ steps:
     selector: '[data-testid="fleet-limited-close"]'
     key: Enter
 - assert_focus_on: '[data-testid="fleet-limited-recheck"]'
+- assert_no_runtime_errors: null
+- open: ${cfg.app.base_url}/?fleetFixture=budget-renewal&signedCycle=sources-mismatch&periodWindows=1&localPeriod=1&accountPeriod=1&independentPeriods=restricted&paidLimit=1&continuation=group&returnPayer=all&remainingReturn=paid&reviewDuration=8
+- vault_setup_from_settings: qa-agent-345
+- wait_for: '[data-testid="welcome-panel"]'
+- click: '[data-testid="home-open-agents"]'
+- wait_for: '[data-testid="fleet-task-item-T-141"]'
+- click: '[data-testid="fleet-task-item-T-141"]'
+- click: '[data-testid="fleet-run-tools"]'
+- wait_for: '[data-testid="fleet-budget-read"]'
+- click: '[data-testid="fleet-budget-read"]'
+- wait_for: '[data-testid="fleet-independent-read"]'
+- click: '[data-testid="fleet-independent-read"]'
+- wait_for: '[data-testid="fleet-independent-result"]'
+- press:
+    selector: '[data-testid="fleet-limited-recheck"]'
+    key: 'Enter'
+- wait_for: '[data-testid="fleet-limited-original-group"]'
+- press:
+    selector: '[data-testid="fleet-limited-open"]'
+    key: 'Enter'
+- wait_for: '[data-testid="fleet-limited-editor"]'
+- assert_focus_on: '[data-testid="fleet-limited-amount"]'
+- fill:
+    selector: '[data-testid="fleet-limited-amount"]'
+    value: '5.000000002'
+- fill:
+    selector: '[data-testid="fleet-limited-end"]'
+    value: '2098-01-01T12:00'
+- wait_for: '[data-testid="fleet-return-remaining"]'
+- press:
+    selector: '[data-testid="fleet-return-single-gap"]'
+    key: 'Space'
+- fill:
+    selector: '[data-testid="fleet-return-depth"]'
+    value: '3'
+- assert_disabled: '[data-testid="fleet-return-remaining"]'
+- press:
+    selector: '[data-testid="fleet-return-single-gap"]'
+    key: 'Space'
+- assert_not_visible: '[data-testid="fleet-return-depth"]'
+- press:
+    selector: '[data-testid="fleet-return-remaining"]'
+    key: 'Space'
+- assert_disabled: '[data-testid="fleet-limited-review"]'
+- assert_disabled: '[data-testid="fleet-limited-readmit-group"]'
+- assert_disabled: '[data-testid="fleet-return-single-gap"]'
+- assert_not_visible: '[data-testid="fleet-return-rejoined"]'
+- fill:
+    selector: '[data-testid="fleet-return-depth"]'
+    value: '1'
+- assert_disabled: '[data-testid="fleet-limited-review"]'
+- fill:
+    selector: '[data-testid="fleet-return-depth"]'
+    value: '8'
+- press:
+    selector: '[data-testid="fleet-limited-review"]'
+    key: 'Enter'
+- wait_for: '[data-testid="fleet-return-series"]'
+- assert_text:
+    selector: '[data-testid="fleet-return-series"]'
+    contains: 'Several accounts left together 8 renewals ago'
+- assert_text:
+    selector: '[data-testid="fleet-return-series"]'
+    contains: '3 accounts became 1'
+- assert_text:
+    selector: '[data-testid="fleet-return-series"]'
+    contains: 'eeeeeeeeeeeeeeee (left 8 renewals back)'
+- assert_text:
+    selector: '[data-testid="fleet-return-series"]'
+    contains: 'rose from 1 to 2'
+- assert_text:
+    selector: '[data-testid="fleet-return-series"]'
+    contains: '2019-05-02T00:00:00.000Z'
+- assert_text:
+    selector: '[data-testid="fleet-return-series"]'
+    contains: '2019-12-01T00:00:00.000Z'
+- assert_text:
+    selector: '[data-testid="fleet-limited-editor"]'
+    contains: 'Only USD 2.500000001 remains'
+- assert_not_visible: '[data-testid="fleet-omit-return-1"]'
+- assert_not_visible: '[data-testid="fleet-limited-member-4"]'
+- assert_focus_on: '[data-testid="fleet-limited-member-1"]'
+- press:
+    selector: '[data-testid="fleet-limited-member-1"]'
+    key: 'Space'
+- press:
+    selector: '[data-testid="fleet-limited-member-2"]'
+    key: 'Space'
+- assert_disabled: '[data-testid="fleet-limited-agree"]'
+- press:
+    selector: '[data-testid="fleet-limited-member-3"]'
+    key: 'Space'
+- assert_disabled: '[data-testid="fleet-limited-apply"]'
+- press:
+    selector: '[data-testid="fleet-limited-agree"]'
+    key: 'Space'
+- press:
+    selector: '[data-testid="fleet-limited-apply"]'
+    key: 'Enter'
+- wait_for: '[data-testid="confirm-dialog-message"]'
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: 'Several accounts left together 8 renewals ago'
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: 'eeeeeeeeeeeeeeee (left 8 renewals back)'
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: '7777777777777777'
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: 'Only USD 2.500000001 remains'
+- assert_focus_on: '[data-testid="confirm-dialog-cancel"]'
+- press:
+    selector: '[data-testid="confirm-dialog-cancel"]'
+    key: 'Escape'
+- assert_focus_on: '[data-testid="fleet-limited-apply"]'
+- assert_not_visible: '[data-testid="fleet-limited-active"]'
+- press:
+    selector: '[data-testid="fleet-limited-close"]'
+    key: 'Enter'
+- assert_focus_on: '[data-testid="fleet-limited-recheck"]'
+- assert_not_visible: '[data-testid="fleet-return-series"]'
 - assert_no_runtime_errors: null
 verification:
   review: reviewed
@@ -443,6 +566,95 @@ verification:
     - 92
     - 94
     - 95
+  - id: R2
+    requirement: Restore only the last account from a joint departure after another account has already returned and paid.
+    ui_standard: [UI-BTN-01, UI-CHK-01, UI-INP-01, UI-KEY-01, UI-DLG-04, UI-FOC-02, UI-I18N-01, UI-PAT-06]
+    actions: [96, 97, 99, 101, 102, 104, 106, 108, 110, 113, 114, 116, 117, 119, 121, 126,
+      128, 129, 141, 142, 144, 146, 147, 154, 157]
+    results: [98, 100, 103, 105, 107, 109, 111, 112, 115, 118, 120, 122, 123, 124, 125, 127,
+      130, 131, 132, 133, 134, 135, 136, 137, 138, 139, 140, 143, 145, 148, 149, 150,
+      151, 152, 153, 155, 156, 158, 159, 160]
+    checkpoints:
+    - step: 98
+      expectation: The isolated profile has loaded.
+    - step: 100
+      expectation: The account fixture is available.
+    - step: 103
+      expectation: The owner can inspect the run budget.
+    - step: 105
+      expectation: Independent account checks are available.
+    - step: 107
+      expectation: The original periods can be compared.
+    - step: 109
+      expectation: The two current payers are verified.
+    - step: 111
+      expectation: The separate review opens without a prior decision.
+    - step: 112
+      expectation: Focus starts on the new amount.
+    - step: 115
+      expectation: The owner may request a separate check for one remaining account.
+    - step: 118
+      expectation: A single absence and a partial return cannot be combined.
+    - step: 120
+      expectation: The single-absence count is discarded.
+    - step: 122
+      expectation: Review requires a fresh count after switching.
+    - step: 123
+      expectation: The old group mode is unavailable during this choice.
+    - step: 124
+      expectation: A separate single departure is unavailable.
+    - step: 125
+      expectation: The multi-account prior return controls are hidden.
+    - step: 127
+      expectation: At least the common departure and one later return are required.
+    - step: 130
+      expectation: The owner can inspect all eight approvals.
+    - step: 131
+      expectation: The owner sees when the common departure happened.
+    - step: 132
+      expectation: The first approval retained one of three contributors.
+    - step: 133
+      expectation: The prior return is bound to a current payer.
+    - step: 134
+      expectation: The prior return restored just one member.
+    - step: 135
+      expectation: The common departure includes the approval time.
+    - step: 136
+      expectation: The renewed group is verified up to the latest close.
+    - step: 137
+      expectation: Only the last member’s own remaining limit can be used.
+    - step: 138
+      expectation: The sole missing contributor cannot be omitted.
+    - step: 139
+      expectation: There are three decisions and no duplicate of an earlier return.
+    - step: 140
+      expectation: The first current contributor receives focus.
+    - step: 143
+      expectation: The last returning member must still be checked.
+    - step: 145
+      expectation: Reviewing all members does not submit the renewal.
+    - step: 148
+      expectation: The owner can verify the final terms.
+    - step: 149
+      expectation: The scope of the final decision is unchanged.
+    - step: 150
+      expectation: The earlier return is still a current payer.
+    - step: 151
+      expectation: The last payer remains separately identified.
+    - step: 152
+      expectation: The last member cannot transfer historical charges.
+    - step: 153
+      expectation: The owner may decline without moving focus.
+    - step: 155
+      expectation: Dismissing the dialog returns to the review.
+    - step: 156
+      expectation: No renewal is applied after cancellation.
+    - step: 158
+      expectation: A fresh check is required for any later approval.
+    - step: 159
+      expectation: No prior history is shown after closing.
+    - step: 160
+      expectation: Review and cancellation raise no runtime errors.
   visual:
   - check: Check membership counts, dates, independent balances, keyboard and IME completion, both languages and both
       themes.
@@ -450,6 +662,12 @@ verification:
     reason: The exact order and focus after dismissal must be clear at both supported font-size endpoints in the owning
       window.
   native:
+  - check: Reconcile the last original member after a partial return.
+    method: external
+    reason: Use independently approved disposable accounts with original dispatch and signed period evidence. Verify a
+      joint departure, the partial return and the next paid close. Check the prior debits, approved balance and exact
+      history for both unused and previously paid limits. On a fresh review, remove the earlier return dispatch proof
+      or change the original group and verify no write. Repeat at seven members and twelve approvals. Keep redacted evidence.
   - check: Verify eight original approvals and charges before restoring contributors
     method: external
     reason: On the matching isolated build, use independently approved logins and payment records for retained, single-return

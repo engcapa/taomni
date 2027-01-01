@@ -30,6 +30,9 @@ export function describePriorReturns(
   if (gap) {
     return t("orchestration.limitedSingleGapSummary", { count: gap }) + " " + changes;
   }
+  if (selected?.remainingPeriods) {
+    return t("orchestration.limitedRemainingSummary", { count: selected.remainingPeriods }) + " " + changes;
+  }
   return selected?.absentPeriods
     ? t("orchestration.limitedAbsentSummary", { count: selected.absentPeriods }) + " " + changes
     : changes;
