@@ -60,6 +60,9 @@ steps:
 - click: '[data-testid="tao-home-history"]'
 - click: '[data-testid="tao-home-history-tab-workspaces"]'
 - click: '[data-testid="tao-home-history-popover"] [data-testid="tao-home-history-row"][data-title="entry-workspace"]'
+# Wait for the seeded workspace to restore repo-a before opening Git.
+# The tool rail mounts first and a late restore would replace the selected tab.
+- wait_for: '[data-testid="workspace-editor-view"][data-active-group="true"][data-doc-key$="repo-a/same.txt"] .cm-content'
 - wait_for: '[data-testid="code-workspace-tool-rail-git"]:not([disabled])'
 - press: {selector: '[data-testid="code-workspace-tool-rail-git"]', key: Enter}
 - wait_for: '[data-testid="workspace-change-row"][data-repo-root$="repo-b"][data-path="same.txt"]'
@@ -167,83 +170,83 @@ verification:
     - 16
     - 18
     - 19
-    - 21
-    - 23
+    - 22
     - 24
+    - 25
     checkpoints:
     - step: 14
       expectation: AI chip opened actual file text, not a shell/query snippet.
     - step: 15
       expectation: Activating the non-chat-capable file viewer hides the tab-bound conversation automatically; no hidden Hide button is clicked.
-    - step: 26
-      expectation: Git preview opens the same real worktree bytes.
     - step: 27
+      expectation: Git preview opens the same real worktree bytes.
+    - step: 28
       expectation: Git creates exactly one viewer in its scope and keeps the independent Notepad document.
     results:
     - 14
     - 15
-    - 26
     - 27
+    - 28
   - id: R2
     requirement: Right-click on a remote path offers SFTP and no local file command.
     actions:
-    - 29
     - 30
-    - 32
+    - 31
     - 33
-    - 35
-    - 37
+    - 34
+    - 36
     - 38
     - 39
-    - 41
+    - 40
+    - 42
     checkpoints:
-    - step: 36
+    - step: 37
       expectation: Shell independently printed the exact fixture remote path.
-    - step: 42
-      expectation: The remote context menu includes SFTP.
     - step: 43
-      expectation: No local file action is offered on the remote terminal.
+      expectation: The remote context menu includes SFTP.
     - step: 44
+      expectation: No local file action is offered on the remote terminal.
+    - step: 45
       expectation: SSH path click did not create another local viewer.
     results:
-    - 36
-    - 42
+    - 37
     - 43
     - 44
+    - 45
   - id: R3
     ui_standard: [UI-PAT-15]
     requirement: SFTP opens a controlled read-only copy in Tao Notepad, shows exact remote bytes and cleans it after final close.
     actions:
-    - 45
-    - 50
-    - 54
-    - 60
+    - 46
+    - 51
+    - 55
+    - 61
     checkpoints:
-    - step: 46
-      expectation: SFTP opens from the terminal menu.
     - step: 47
+      expectation: SFTP opens from the terminal menu.
+    - step: 48
       expectation: The remote terminal remains visible.
-    - step: 56
-      expectation: Viewer labels a read-only copy.
     - step: 57
-      expectation: Remote copy cannot save in place.
+      expectation: Viewer labels a read-only copy.
     - step: 58
-      expectation: Editor content matches actual remote fixture.
+      expectation: Remote copy cannot save in place.
     - step: 59
+      expectation: Editor content matches actual remote fixture.
+    - step: 60
       expectation: Independent VFS/native temp bytes match the SFTP payload.
-    - step: 62
-      expectation: Final host close removes exactly the observed controlled copy.
     - step: 63
+      expectation: Final host close removes exactly the observed controlled copy.
+    - step: 64
       expectation: Global entry lifecycle has no uncaught runtime error.
     results:
-    - 46
     - 47
-    - 56
+    - 48
     - 57
     - 58
     - 59
-    - 62
+    - 60
     - 63
+    - 64
   visual:
   - check: AI chip/Git preview/SFTP readonly views
     method: manual
