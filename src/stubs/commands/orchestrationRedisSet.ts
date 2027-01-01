@@ -10,8 +10,10 @@ export const setFixture = {
 
 interface State {
   ticket?: { review: string; owner: string; expiresAtMs: number };
-  uncertain?: boolean;
-  pending?: { started: number; state: "ready" | "reading" | "unconfirmed" | "revoked" | "expired" };
+  previous?: number;
+  uncertain?: number;
+  conflicting?: boolean;
+  pending?: { started: number; updated: number; state: "ready" | "reading" | "unconfirmed" | "revoked" | "expired" };
 }
 
 interface Command {
@@ -42,26 +44,42 @@ export function redisSetFixture(args: Record<string, unknown>, generation: strin
   const now = Date.now();
   if (active) {
     const operationId = "4e35223e-9792-404f-b1a7-d53798d8261f";
-    const row = state.pending ??= { started: now - 2000, state: query.get("setState") === "ready" ? "ready" : "reading" };
+    const row = state.pending ??= { started: now - 2000, updated: now, state: query.get("setState") === "ready" ? "ready" : "reading" };
     const expiresAtMs = row.started + 90000;
-    if ((row.state === "ready" || row.state === "reading") && now >= expiresAtMs) row.state = "expired";
-    if (command.type === "history") return { ...binding, status: "history", items: [{ operationId, dispatchId,
-      state: row.state, startedAtMs: row.started, updatedAtMs: now, expiresAtMs }] };
+    if ((row.state === "ready" || row.state === "reading") && now >= expiresAtMs) {
+      row.state = "expired";
+      row.updated = now;
+    }
+    if (command.type === "history") {
+      const status = state.conflicting ? "consumed" : row.state;
+      state.conflicting = false;
+      const items = [{ operationId, dispatchId, state: status, startedAtMs: row.started, updatedAtMs: row.updated, expiresAtMs }];
+      if (query.get("setReceipt") === "other") items.push({
+        operationId: "8aec21a5-8727-4373-b57b-8cfc71fca43f", dispatchId: "previous", state: "ready",
+        startedAtMs: row.started - 500, updatedAtMs: row.started, expiresAtMs: expiresAtMs - 500,
+      });
+      return { ...binding, status: "history", items };
+    }
     if (command.type === "cancel" && command.operationId === operationId && (row.state === "reading" || row.state === "ready")) {
       row.state = row.state === "ready" ? "revoked" : "unconfirmed";
+      row.updated = now;
+      state.conflicting = row.state === "revoked" && query.get("setReceipt") === "cancelConflict";
       return { ...binding, status: row.state === "revoked" ? "revoked" : "cancelling", operationId };
     }
     throw new Error();
   }
   if (command.type === "history") {
-    const items = (state.uncertain ? ["unconfirmed", "failed", "permissions"] : ["failed", "permissions"])
-      .map((reason, index) => ({
-        state: reason, dispatchId,
-        operationId: reason === "unconfirmed" ? "32f6b95c-729e-400a-82d2-ec2a3eb9ff5a"
-          : reason === "failed" ? "f986a041-dfd1-477f-940a-d98bdcab574d" : "32743112-9e4a-4d83-8fba-c88a9f08cb06",
-        startedAtMs: now - 205000 - index * 120000, updatedAtMs: now - 200000 - index * 120000,
-        expiresAtMs: now - 115000 - index * 120000,
-      }));
+    const previous = state.previous ??= now - 205000;
+    const items = ["failed", "permissions"].map((reason, index) => ({
+      state: reason, dispatchId,
+      operationId: reason === "failed" ? "f986a041-dfd1-477f-940a-d98bdcab574d" : "32743112-9e4a-4d83-8fba-c88a9f08cb06",
+      startedAtMs: previous - index * 120000, updatedAtMs: previous + 5000 - index * 120000,
+      expiresAtMs: previous + 90000 - index * 120000,
+    }));
+    if (state.uncertain) items.unshift({
+      state: "unconfirmed", dispatchId, operationId: "32f6b95c-729e-400a-82d2-ec2a3eb9ff5a",
+      startedAtMs: state.uncertain, updatedAtMs: state.uncertain, expiresAtMs: state.uncertain + 90000,
+    });
     return { ...binding, status: "history", items };
   }
   const target = structuredClone(setFixture);
@@ -80,7 +98,7 @@ export function redisSetFixture(args: Record<string, unknown>, generation: strin
     const ack = command.acknowledgePublicSet;
     if (command.type === "start" && command.confirmed && ticket.expiresAtMs > now && ack?.confirmed && ack.allMembersPublic
       && ack.setOwner === ticket.owner && ack.targetRef === target.targetRef && ack.key === target.redis.keys[0]
-      && JSON.stringify(ack.members) === JSON.stringify(target.redis.publicSet.members)) state.uncertain = true;
+      && JSON.stringify(ack.members) === JSON.stringify(target.redis.publicSet.members)) state.uncertain = now;
   }
   throw new Error("Redis TLS evidence requires an isolated hosted session");
 }

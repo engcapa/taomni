@@ -32,6 +32,7 @@ beforeEach(() => {
 
 afterEach(() => {
   cleanup();
+  vi.useRealTimers();
   vault.setState(vault.getInitialState(), true);
   setLocale(locale);
   window.history.replaceState({}, "", url);
@@ -285,4 +286,162 @@ it.each(["return", "move"])("honors focus after a pending Redis dismissal when t
   expect(intent === "move" ? other : names()[0]).toHaveFocus();
   expect(calls("start")).toHaveLength(0);
   expect(consent()).not.toBeChecked();
+});
+
+const originalOperation = "4e35223e-9792-404f-b1a7-d53798d8261f";
+
+it.each(["subscription", "grant", "slot", "dispatch", "vault", "disconnect"])(
+  "drops Redis set consent even if the original %s returns before render", async (cause) => {
+    await load();
+    selectMembers();
+    click("db-review");
+    const confirm = await screen.findByTestId("confirm-dialog-confirm");
+    const before = fleet.getState();
+    const safe = vault.getState();
+    await act(async () => {
+      if (cause === "subscription") fleet.setState({ subscriptionId: "alternate" });
+      if (cause === "grant") fleet.setState({ capabilities: before.capabilities.filter((cap) => cap !== "redis.setMembers") });
+      if (cause === "disconnect") fleet.setState({ connected: false });
+      if (cause === "vault") vault.setState({ transitionPending: true });
+      if (cause === "slot" || cause === "dispatch") {
+        const patch = cause === "slot" ? { slotHeld: false } : { activeDispatchId: "replacement" };
+        fleet.setState({ tasks: before.tasks.map((task) => task.id === "T-141" ? { ...task, ...patch } : task) });
+      }
+      fleet.setState(before, true);
+      vault.setState(safe, true);
+      confirm.click();
+    });
+    expect(calls("start")).toHaveLength(0);
+    expect(calls("dismiss")).toHaveLength(0);
+    expect(screen.queryByTestId("confirm-dialog-confirm")).toBeNull();
+    expect(absent("redis-set-members")).toBeNull();
+    await waitFor(() => expect(id("db-list")).toBeEnabled());
+  });
+
+it("refuses a changed Redis set deadline after start and rechecks without resending", async () => {
+  await load();
+  selectMembers();
+  click("db-review");
+  const confirm = await screen.findByTestId("confirm-dialog-confirm");
+  let startedAtMs = 0;
+  let replies = 0;
+  invoke.mockImplementation(async (cmd, args) => {
+    const req = args?.request;
+    if (cmd !== "orchestration_database_session") return invokeOrchestration(cmd, args);
+    const { command, ...binding } = req;
+    if (command.type === "start") {
+      startedAtMs = Date.now();
+      return { ...binding, status: "started", review: command.review, publicSetTarget: target.targetRef,
+        operationId: originalOperation, expiresAtMs: startedAtMs + 90_000 };
+    }
+    if (command.type === "history" && startedAtMs) {
+      return { ...binding, status: "history", items: [{
+        operationId: originalOperation, dispatchId: binding.dispatchId, state: "reading", startedAtMs,
+        updatedAtMs: startedAtMs, expiresAtMs: startedAtMs + (++replies === 1 ? 89_999 : 90_000),
+      }] };
+    }
+    return invokeOrchestration(cmd, args);
+  });
+  await act(async () => { fireEvent.click(confirm); });
+  expect(id("db-notice")).toHaveTextContent("Could not verify");
+  expect(id("db-history")).toBeEmptyDOMElement();
+  expect(id("db-list")).toBeDisabled();
+  expect(absent("db-cancel")).toBeNull();
+  expect(replies).toBe(1);
+  click("db-refresh");
+  await waitFor(() => expect(id("db-cancel")).toHaveTextContent("Cancel read"));
+  expect(id("db-history")).toHaveTextContent(originalOperation);
+  expect(calls("start")).toHaveLength(1);
+  expect(calls("cancel")).toHaveLength(0);
+});
+
+it("rejects a consumed claim after confirmed set withdrawal and recovers from history alone", async () => {
+  await open("&setState=ready&setReceipt=cancelConflict", true);
+  await act(async () => { click("db-cancel"); });
+  expect(id("db-notice")).toHaveTextContent("Could not verify");
+  expect(id("db-history")).toBeEmptyDOMElement();
+  expect(id("db-list")).toBeDisabled();
+  expect(absent("db-cancel")).toBeNull();
+  click("db-refresh");
+  await waitFor(() => expect(id("db-history")).toHaveTextContent("Access ended before release"));
+  expect(id("db-history")).toHaveTextContent(originalOperation);
+  expect(calls("cancel")).toEqual([{ type: "cancel", operationId: originalOperation }]);
+  expect(calls("start")).toHaveLength(0);
+});
+
+it("does not offer a previous dispatch's result and keeps only the current set withdrawal after losing its slot", async () => {
+  await open("&setState=ready&setReceipt=other", true);
+  expect(id("db-history").children).toHaveLength(1);
+  expect(id("db-history")).toHaveTextContent(originalOperation);
+  expect(id("db-notice")).toHaveTextContent("another dispatch");
+  act(() => fleet.setState({ tasks: fleet.getState().tasks.map((task) =>
+    task.id === "T-142" ? { ...task, slotHeld: false } : task) }));
+  await waitFor(() => expect(id("db-cancel")).toHaveTextContent("Withdraw result"));
+  expect(id("db-history")).toHaveTextContent("access is no longer confirmed");
+  expect(id("db-history")).not.toHaveTextContent("Ready for one pickup");
+  expect(id("db-history")).not.toHaveTextContent("Available until");
+  expect(id("db-history")).toHaveTextContent(originalOperation);
+  expect(absent("db-list")).toBeNull();
+  click("db-cancel");
+  await waitFor(() => expect(id("db-history")).toHaveTextContent("Access ended before release"));
+  expect(calls("cancel")).toEqual([{ type: "cancel", operationId: originalOperation }]);
+  expect(absent("db-cancel")).toBeNull();
+});
+
+it("does not revive a set result on clock rollback while a poll is pending", async () => {
+  await open();
+  vi.useFakeTimers({ toFake: ["Date", "setTimeout", "clearTimeout"] });
+  const now = Date.now();
+  window.history.replaceState({}, "", window.location.href + "&setState=ready");
+  await act(async () => { click("task-item-T-142"); });
+  expect(id("db-history")).toHaveTextContent("Ready for one pickup");
+  let finish!: () => void;
+  const gate = new Promise<void>((resolve) => { finish = resolve; });
+  invoke.mockImplementationOnce(async (cmd, args) => {
+    const row = await invokeOrchestration(cmd, args);
+    await gate;
+    return row;
+  });
+  await act(async () => { await vi.advanceTimersByTimeAsync(88_001); });
+  expect(absent("db-cancel")).toBeNull();
+  expect(id("db-notice")).toHaveTextContent("The collection window has ended");
+  expect(id("db-history")).not.toHaveTextContent("Available until");
+  vi.setSystemTime(now + 2000);
+  await act(async () => { click("db-refresh"); finish(); await gate; });
+  expect(absent("db-cancel")).toBeNull();
+  expect(id("db-history")).not.toHaveTextContent("Ready for one pickup");
+  expect(calls("cancel")).toHaveLength(0);
+  expect(calls("start")).toHaveLength(0);
+});
+
+it("ignores an earlier refresh after reconnection and distinguishes a consumed pickup from delivery", async () => {
+  await open("&setState=ready", true);
+  let finish!: () => void;
+  const gate = new Promise<void>((resolve) => { finish = resolve; });
+  const consumed = async (cmd: string, args: Record<string, unknown>) => {
+    const reply = await invokeOrchestration<{ items: { state: string }[] }>(cmd, args);
+    reply.items[0].state = "consumed";
+    return reply;
+  };
+  invoke.mockImplementationOnce(async (cmd, args) => {
+    const result = await consumed(cmd, args);
+    await gate;
+    return result;
+  });
+  click("db-refresh");
+  await act(async () => {
+    fleet.setState({ connected: false });
+    fleet.setState({ connected: true });
+  });
+  await act(async () => { finish(); await gate; });
+  expect(id("db-history")).toHaveTextContent("Ready for one pickup");
+  expect(id("db-cancel")).toBeEnabled();
+  invoke.mockImplementationOnce(consumed);
+  await act(async () => { click("db-refresh"); });
+  expect(id("db-history")).toHaveTextContent("cannot confirm that the worker received");
+  expect(absent("db-cancel")).toBeNull();
+  act(() => setLocale("zh-CN"));
+  expect(id("db-history")).toHaveTextContent("无法证明执行者已收到核对结果");
+  expect(calls("cancel")).toHaveLength(0);
+  expect(calls("start")).toHaveLength(0);
 });

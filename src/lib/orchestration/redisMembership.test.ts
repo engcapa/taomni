@@ -6,7 +6,8 @@ import {
   redisFlagAction, redisCountersAction, redisKeysAction, redisHashAction, redisSetAction,
   reviewDatabase, validSetTarget, type PublicSetTarget,
 } from "./databaseSession";
-import { reviewSet, decideSet } from "./redisMembership";
+import { reviewSet, decideSet, startSetReceipt } from "./redisMembership";
+import { createSelectionReceipts } from "./catalogSelection";
 import { planScope, type RunPlan } from "./runPlan";
 
 const invoke = vi.hoisted(() => vi.fn());
@@ -211,4 +212,53 @@ it("rejects expired approvals and unexpected proxy changes before opening any co
   await reviewSet(binding, row, proxy, owner);
   await expect(decideSet(binding, row, { ...proxy, url: "socks5h://elsewhere:1080" }, owner, review, true)).rejects.toThrow();
   expect(invoke.mock.calls.length).toBe(count + 1);
+});
+
+it("pins the Redis set operation to its dispatch and first receipt time, and refuses known operation IDs", async () => {
+  const session = createSelectionReceipts();
+  const now = Date.now();
+  const older = { operationId, state: "unconfirmed", dispatchId: "previous",
+    startedAtMs: now - 5000, updatedAtMs: now - 4000, expiresAtMs: now + 60_000 };
+  invoke.mockResolvedValueOnce({ ...binding, status: "history", items: [older] });
+  await session.history(binding);
+  const first = await approved();
+  invoke.mockResolvedValueOnce(started());
+  await expect(session.start((previous) => startSetReceipt(binding, first, route, owner, review, previous))).rejects.toThrow();
+  await expect(promise(first)).rejects.toThrow();
+  const second = await approved();
+  const next = { ...started(), operationId: "d9ea09ee-12c5-4c29-b891-eac320d345cf" };
+  invoke.mockResolvedValueOnce(next);
+  expect(await session.start((previous) => startSetReceipt(binding, second, route, owner, review, previous))).toBe(next.operationId);
+  const beginning = Date.now();
+  const row = { operationId: next.operationId, dispatchId: binding.dispatchId, state: "reading",
+    startedAtMs: beginning, updatedAtMs: beginning, expiresAtMs: next.expiresAtMs };
+  for (const patch of [{ startedAtMs: now - 1000 }, { expiresAtMs: row.expiresAtMs - 1 },
+    { dispatchId: "other" }, { operationId: review }]) {
+    invoke.mockResolvedValueOnce({ ...binding, status: "history", items: [{ ...row, ...patch }, older] });
+    await expect(session.history(binding)).rejects.toThrow();
+  }
+  invoke.mockResolvedValueOnce({ ...binding, status: "history", items: [row, older] });
+  expect(await session.history(binding)).toEqual([row, older]);
+  expect(invoke.mock.calls.filter(([, { request }]) => request.command.type === "start")).toHaveLength(2);
+});
+
+it("allows stopping a Redis set read after expiry and rejects re-publication during cancellation", async () => {
+  const session = createSelectionReceipts();
+  const now = Date.now();
+  const row = { operationId, dispatchId: binding.dispatchId, state: "reading",
+    startedAtMs: now - 4000, updatedAtMs: now - 4000, expiresAtMs: now - 500 };
+  const report = (state: string, updatedAtMs: number) => {
+    invoke.mockResolvedValueOnce({ ...binding, status: "history", items: [{ ...row, state, updatedAtMs }] });
+    return session.history(binding);
+  };
+  await report("reading", row.startedAtMs);
+  invoke.mockResolvedValueOnce({ ...binding, status: "cancelling", operationId });
+  await session.cancel(binding, operationId);
+  await expect(report("ready", now - 2000)).rejects.toThrow();
+  await report("cancelling", now - 1900);
+  await expect(report("consumed", now - 1800)).rejects.toThrow();
+  await expect(report("reading", now - 1700)).rejects.toThrow();
+  expect((await report("unconfirmed", now))[0].state).toBe("unconfirmed");
+  await expect(session.cancel(binding, operationId)).rejects.toThrow();
+  expect(invoke.mock.calls.filter(([, { request }]) => request.command.type === "cancel")).toHaveLength(1);
 });

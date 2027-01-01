@@ -1,8 +1,9 @@
 // Hold only the latest review for this particular public selection.
 // A stale dialog may never spend the decision of a newer owner or task.
 import { fields, operationApi, time, uuid } from "./workerOperation";
+import { checkedRemoteStart } from "./remoteSession";
 import {
-  validDatabaseRoute, validSetTarget, type DatabaseBinding, type DatabaseRoute, type PublicSetTarget,
+  validDatabaseRoute, validSetTarget, type DatabaseBinding, type DatabaseRecord, type DatabaseRoute, type PublicSetTarget,
 } from "./databaseSession";
 
 const { request, decide } = operationApi("orchestration_database_session");
@@ -45,27 +46,35 @@ export async function reviewSet(binding: DatabaseBinding, target: PublicSetTarge
   return { review, expiresAtMs, hostChanged: false };
 }
 
-export async function decideSet(binding: DatabaseBinding, target: PublicSetTarget, route: DatabaseRoute,
-  owner: string, review: string, approved: boolean) {
+function consume(binding: DatabaseBinding, target: PublicSetTarget, route: DatabaseRoute, owner: string, review: string) {
   const ticket = issued.get(target);
   if (!ticket || ticket.review !== review || !uuid(review)) throw new Error();
   issued.delete(target);
   if (!ticket.expiresAtMs || ticket.expiresAtMs <= Date.now() || ticket.snapshot !== snapshot(binding, route, owner, target)) {
     throw new Error();
   }
-  if (!approved) return decide(binding, review, false);
-  if (approved !== true) throw new Error();
+  return ticket.snapshot;
+}
+
+export async function startSetReceipt(binding: DatabaseBinding, target: PublicSetTarget, route: DatabaseRoute,
+  owner: string, review: string, previous: DatabaseRecord[]) {
+  const approved = consume(binding, target, route, owner, review);
   const acknowledgePublicSet = {
     confirmed: true, allMembersPublic: true, setOwner: owner,
     targetRef: target.targetRef, key: target.redis.keys[0], members: [...target.redis.publicSet.members],
   };
+  const notBeforeMs = Date.now();
   const receipt = await request<{
     status: string; operationId: string; expiresAtMs: number; review: string; publicSetTarget: string;
   }>(binding, { type: "start", review, confirmed: true, acknowledgePublicSet }, 5);
-  if (ticket.snapshot !== snapshot(binding, route, owner, target) || receipt.status !== "started" || receipt.review !== review
-    || receipt.publicSetTarget !== target.targetRef || !uuid(receipt.operationId) || receipt.operationId === review
-    || !time(receipt.expiresAtMs) || receipt.expiresAtMs <= Date.now() || receipt.expiresAtMs > Date.now() + 90_000) {
-    throw new Error();
-  }
-  return receipt.operationId;
+  if (approved !== snapshot(binding, route, owner, target) || receipt.publicSetTarget !== target.targetRef) throw new Error();
+  return checkedRemoteStart(binding, review, previous, notBeforeMs, receipt);
+}
+
+export async function decideSet(binding: DatabaseBinding, target: PublicSetTarget, route: DatabaseRoute,
+  owner: string, review: string, approved: boolean) {
+  if (approved === true) return (await startSetReceipt(binding, target, route, owner, review, [])).operationId;
+  consume(binding, target, route, owner, review);
+  if (approved !== false) throw new Error();
+  await decide(binding, review, false);
 }

@@ -125,7 +125,7 @@ it("resets each approval on edits, route changes, target changes and dismissal a
     expect(message).toHaveTextContent(fragment);
   }
   expect(screen.getByTestId("confirm-dialog-cancel")).toHaveFocus();
-  fireEvent.click(screen.getByTestId("confirm-dialog-cancel"));
+  await act(async () => { fireEvent.click(screen.getByTestId("confirm-dialog-cancel")); });
   await waitFor(() => expect(names()[0]).toHaveFocus());
   expect(consent()).not.toBeChecked();
   expect(id("db-notice")).toHaveTextContent("No connection was opened");

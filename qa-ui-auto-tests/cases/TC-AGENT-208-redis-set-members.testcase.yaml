@@ -308,6 +308,55 @@ steps:
 - assert_not_visible: '[data-testid="fleet-db-cancel"]'
 - assert_not_visible: '[data-testid="fleet-redis-set-members"]'
 - assert_no_runtime_errors: null
+- open: ${cfg.app.base_url}/?fleetFixture=redis-set-members&setState=ready&setReceipt=cancelConflict
+- click: '[data-testid="home-open-agents"]'
+- click: '[data-testid="fleet-task-item-T-142"]'
+- assert_text:
+    selector: '[data-testid="fleet-db-history"]'
+    contains: disp-142 · 4e35223e-9792-404f-b1a7-d53798d8261f
+- press:
+    selector: '[data-testid="fleet-db-cancel"]'
+    key: Space
+- assert_text:
+    selector: '[data-testid="fleet-db-notice"]'
+    contains: Could not verify this operation
+- assert_not_visible: '[data-testid="fleet-db-history"] > li'
+- assert_not_visible: '[data-testid="fleet-db-cancel"]'
+- assert_disabled: '[data-testid="fleet-db-list"]'
+- assert_focus_on: '[data-testid="fleet-db-refresh"]'
+- press:
+    selector: '[data-testid="fleet-db-refresh"]'
+    key: Space
+- assert_text:
+    selector: '[data-testid="fleet-db-history"]'
+    contains: Access ended before release
+- assert_text:
+    selector: '[data-testid="fleet-db-history"]'
+    contains: disp-142 · 4e35223e-9792-404f-b1a7-d53798d8261f
+- assert_not_visible: '[data-testid="fleet-db-cancel"]'
+- assert_not_visible: '[data-testid="fleet-redis-set-members"]'
+- assert_no_runtime_errors: null
+- open: ${cfg.app.base_url}/?fleetFixture=redis-set-members&setState=ready&setReceipt=other
+- click: '[data-testid="home-open-agents"]'
+- click: '[data-testid="fleet-task-item-T-142"]'
+- assert_text:
+    selector: '[data-testid="fleet-db-notice"]'
+    contains: A result from another dispatch is hidden
+- assert_count:
+    selector: '[data-testid="fleet-db-history"] > li'
+    equal: 1
+- assert_text:
+    selector: '[data-testid="fleet-db-history"]'
+    contains: disp-142 · 4e35223e-9792-404f-b1a7-d53798d8261f
+- click: '[data-testid="fleet-db-cancel"]'
+- assert_text:
+    selector: '[data-testid="fleet-db-history"]'
+    contains: Access ended before release
+- assert_count:
+    selector: '[data-testid="fleet-db-history"] > li'
+    equal: 1
+- assert_not_visible: '[data-testid="fleet-db-cancel"]'
+- assert_no_runtime_errors: null
 verification:
   review: reviewed
   requirements:
@@ -734,6 +783,48 @@ verification:
     - 151
     - 152
     - 153
+  - id: R7
+    requirement: Recheck a contradictory history after revocation and isolate earlier dispatches from the current set operation.
+    ui_standard: [UI-BTN-03, UI-BTN-04, UI-FOC-02, UI-KEY-01, UI-A11Y-02, UI-PAT-06]
+    actions: [154, 155, 156, 158, 164, 170, 171, 172, 176]
+    results: [157, 159, 160, 161, 162, 163, 165, 166, 167, 168, 169, 173, 174, 175, 177, 178, 179, 180]
+    checkpoints:
+    - step: 157
+      expectation: The history identifies the original dispatch and operation together.
+    - step: 159
+      expectation: Reject a consumed record after Core reports revocation.
+    - step: 160
+      expectation: No unverified outcome is displayed.
+    - step: 161
+      expectation: The unverified result cannot be withdrawn a second time.
+    - step: 162
+      expectation: No new read can start while the outcome is uncertain.
+    - step: 163
+      expectation: Return focus to the action that can verify history.
+    - step: 165
+      expectation: A fresh read reconciles the original withdrawal.
+    - step: 166
+      expectation: The receipt still identifies the same dispatch and operation.
+    - step: 167
+      expectation: Revocation is final.
+    - step: 168
+      expectation: No member approval carries over.
+    - step: 169
+      expectation: No runtime error occurred during the manual check.
+    - step: 173
+      expectation: An earlier result belongs to another dispatch.
+    - step: 174
+      expectation: Only the current pending result is offered.
+    - step: 175
+      expectation: The current result carries its own original identifiers.
+    - step: 177
+      expectation: Only the current withdrawal is acknowledged.
+    - step: 178
+      expectation: The other pending result remains hidden.
+    - step: 179
+      expectation: The old dispatch offers no withdrawal.
+    - step: 180
+      expectation: No runtime errors occur when history spans several dispatches.
   visual:
   - check: Inspect every member label, set key, recipient, route, digest and time limit in both themes and at the font-size
       endpoints

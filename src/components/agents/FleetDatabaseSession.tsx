@@ -3,6 +3,7 @@ import { useObservedOwner } from "./useObservedOwner";
 import { useEffect, useRef, useState } from "react";
 import { catalogPanels, hasCatalogPanel } from "./catalogPanels";
 import { FleetHealthTunnel } from "./FleetHealthTunnel";
+import { FleetRedisSetMembers } from "./FleetRedisSetMembers";
 import { FleetSshAuthentication } from "./FleetSshAuthentication";
 import { FleetSftpTextReview } from "./FleetSftpTextReview";
 import { startPublicText, textStatus } from "../../lib/orchestration/sftpPublicText";
@@ -13,7 +14,7 @@ import { useHbaseReader } from "./useHbaseReader";
 import { confirmAppDialog } from "../../lib/appDialogs";
 import { useLocale, useT } from "../../lib/i18n";
 import {
-  pgForeignKeyAction, validForeignKey, redisSetAction, validSetTarget,
+  pgForeignKeyAction, validForeignKey, redisSetAction,
   healthAction, isPublicHash, redisHashAction, startHashRead, bindHbaseReader, cancelDatabase, databaseStates, databaseTask, decideDatabase, liveRecord, readDatabaseCatalog, readDatabaseHistory,
   reviewDatabase, validDatabaseRoute, pgIndexesAction, mysqlIndexesAction, sshRevisionAction, sshTreeAction, databaseOptions, hbaseAction, redisAction, selectedDatabase, objectAction, objectFieldsAction, objectListAction, remoteAction, remoteSessionAction, sftpReleaseAction, sftpTextAction, type DatabaseRecord, type DatabaseRoute,
 } from "../../lib/orchestration/databaseSession";
@@ -29,7 +30,6 @@ import { useOrchestrationStore } from "../../stores/orchestrationStore";
 import { useVaultStore } from "../../stores/vaultStore";
 import { AcpProxyFields } from "../settings/AcpProxyFields";
 import { endpoint, Picker, table, type Target } from "./FleetDatabaseTarget";
-import { decideSet, reviewSet } from "../../lib/orchestration/redisMembership";
 import { Button } from "../ui/Button";
 
 interface Props {
@@ -41,22 +41,22 @@ interface Props {
 
 export function FleetDatabaseSession(props: Props) {
   const action = selectedDatabase(props.task.requestedScope);
-  const membership = action === redisSetAction;
   const relationship = action === pgForeignKeyAction;
   // Catalog panels own their more specific per-field reviews.
   const observeSession = remoteSessionAction(action) && !hasCatalogPanel(action);
-  const release = observeSession || action === redisHashAction || membership || relationship;
+  const release = observeSession || action === redisHashAction || relationship;
   const owner = useOrchestrationStore((s) => release ? s.subscriptionId : null);
   const unlocked = useVaultStore((s) => !release || (s.state === "unlocked" && !s.transitionPending && !s.requiresUnlock));
   const sessionOwner = useObservedOwner(observeSession ? props.task.id : undefined,
     props.readOnly && action !== sshTreeAction ? remoteHistoryOwner : remoteTaskOwner);
   if (observeSession && !sessionOwner.binding) return null;
+  if (action === redisSetAction) return <FleetRedisSetMembers {...props} />;
   if (hasCatalogPanel(action)) {
     const Panel = catalogPanels[action];
     return <Panel {...props} />;
   }
   if (release && (!owner || !unlocked)) return null;
-  const identity = membership || relationship || observeSession ? JSON.stringify([owner, props.generation, props.epoch, props.task.id,
+  const identity = relationship || observeSession ? JSON.stringify([owner, props.generation, props.epoch, props.task.id,
     props.task.runId, props.task.agentId, props.task.activeDispatchId, props.task.revision, props.readOnly, sessionOwner.binding]) : owner;
   if (action === healthAction && owner) return <FleetHealthTunnel key={identity} {...props}
     subscriber={owner} currentOwner={sessionOwner.current} />;
@@ -95,10 +95,9 @@ function SessionPanel({ generation, task, epoch, readOnly, releaseOwner, current
   const release = action === sftpReleaseAction;
   const text = action === sftpTextAction;
   const hashing = action === redisHashAction;
-  const membership = action === redisSetAction;
   const relationship = action === pgForeignKeyAction;
   const pinnedRemote = tree || release || text;
-  const publication = release || text || hashing || membership || relationship;
+  const publication = release || text || hashing || relationship;
   const storage = objectAction(action);
   const listing = action === objectListAction;
   const readingFields = action === objectFieldsAction;
@@ -113,17 +112,16 @@ function SessionPanel({ generation, task, epoch, readOnly, releaseOwner, current
   const bulletin = text && target && "ssh" in target && isPublicText(target) ? target : undefined;
   const publicTarget = published ?? bulletin;
   const hash = hashing && target?.engine === "redis" && isPublicHash(target) ? target : undefined;
-  const set = membership && target?.engine === "redis" && validSetTarget(target) ? target : undefined;
   const key = relationship && target?.engine === "postgresql" && validForeignKey(target) ? target : undefined;
   const tableConsent = useForeignKeyConsent(key, task, consentInput, !!busy || !validDatabaseRoute(route));
-  const redisConsent = useHashConsent(hash, task, consentInput, !!busy || !validDatabaseRoute(route), set);
+  const redisConsent = useHashConsent(hash, task, consentInput, !!busy || !validDatabaseRoute(route));
   const selection = relationship ? tableConsent : redisConsent;
   const stamp = published?.ssh.publicRelease ?? bulletin?.ssh.publicText;
   const publicTimes = stamp && {
     root: new Date(stamp.rootModifiedSeconds * 1000).toISOString(),
     file: new Date(stamp.fileModifiedSeconds * 1000).toISOString(),
   };
-  const canDisclose = hashing || membership || relationship ? selection.ready : enrolled ? ownerReady : !publication || (!!publicTarget && publicTarget.targetRef === publicConsent);
+  const canDisclose = hashing || relationship ? selection.ready : enrolled ? ownerReady : !publication || (!!publicTarget && publicTarget.targetRef === publicConsent);
   const indexes = target && !("object" in target) && !("ssh" in target) && target.engine !== "hbase" && !target.redis
     ? target.mysqlIndexes?.map(({ name, keyParts }) => t("orchestration.mysqlIndexWidth", { name, keyParts }))
       ?? target.indexes : undefined;
@@ -190,7 +188,7 @@ function SessionPanel({ generation, task, epoch, readOnly, releaseOwner, current
     if (pending.current || !live(kind === "list" || kind === "read")) return;
     if (kind === "read" && !canDisclose) return;
     if (publication) setPublicConsent(undefined);
-    if (hashing || membership || relationship) selection.reset();
+    if (hashing || relationship) selection.reset();
     pending.current = true;
     setBusy(kind);
     setNotice(undefined);
@@ -211,7 +209,6 @@ function SessionPanel({ generation, task, epoch, readOnly, releaseOwner, current
         const ticket = "object" in target ? await reviewStorage(binding, target, route, action)
           : "ssh" in target ? await reviewRemote(binding, target, route, action, tree ? releaseOwner ?? undefined : undefined)
           : key && releaseOwner ? await reviewForeignKey(binding, key, route, releaseOwner)
-          : set && releaseOwner ? await reviewSet(binding, set, route, releaseOwner)
           : { ...await reviewDatabase(binding, target, route, hash ? releaseOwner ?? undefined : undefined), hostChanged: false };
         if (!live(true)) return;
         const via = route.mode === "custom" ? route.url
@@ -271,10 +268,6 @@ function SessionPanel({ generation, task, epoch, readOnly, releaseOwner, current
             constraint: key.foreignKey.name, sourceOid: key.foreignKey.sourceOid, targetOid: key.foreignKey.targetOid,
             constraintOid: key.foreignKey.constraintOid, pairs: foreignKeyPairs(key).join("\n"),
           })
-          : set ? t("orchestration.redisSetConsent", {
-            ...common, key: set.redis.keys[0], members: set.redis.publicSet.members.join(", "),
-            digest: set.targetRef, run: task.runId, dispatch: binding.dispatchId ?? "",
-          })
           : hash ? t("orchestration.redisHashConsent", {
             ...common, key: hash.redis.keys[0], fields: hash.redis.publicHash.fields.join(", "),
             digest: hash.targetRef, run: task.runId, dispatch: binding.dispatchId ?? "",
@@ -301,7 +294,7 @@ function SessionPanel({ generation, task, epoch, readOnly, releaseOwner, current
             ok = await confirmAppDialog({
               signal: controller.signal, title: t("orchestration.dbReview"),
               message: enrolled ? message + "\n\n" + t("orchestration.sshAuthNecessary") : message,
-              confirmLabel: t(tree ? "orchestration.sshTreeConfirm" : relationship ? "orchestration.pgForeignKeyConfirm" : membership ? "orchestration.redisSetConfirm" : hashing ? "orchestration.redisHashConfirm" : text ? "orchestration.sftpTextConfirm" : release ? "orchestration.sftpReleaseConfirm" : remote || storage ? "orchestration.remoteConfirm" : "orchestration.dbConfirm"), danger: true,
+              confirmLabel: t(tree ? "orchestration.sshTreeConfirm" : relationship ? "orchestration.pgForeignKeyConfirm" : hashing ? "orchestration.redisHashConfirm" : text ? "orchestration.sftpTextConfirm" : release ? "orchestration.sftpReleaseConfirm" : remote || storage ? "orchestration.remoteConfirm" : "orchestration.dbConfirm"), danger: true,
             });
           }
         } finally {
@@ -321,7 +314,6 @@ function SessionPanel({ generation, task, epoch, readOnly, releaseOwner, current
           started = receipt.operationId;
         } else started = storage ? await decideStorage(binding, ticket.review, ok)
           : key && releaseOwner ? await decideForeignKey(binding, key, route, releaseOwner, ticket.review, ok)
-          : set && releaseOwner ? await decideSet(binding, set, route, releaseOwner, ticket.review, ok)
           : ok && hash && releaseOwner ? await startHashRead(binding, ticket.review, releaseOwner, hash)
           : remote ? await decideRemote(binding, ticket.review, ok, ok && ticket.hostChanged)
           : await decideDatabase(binding, ticket.review, ok);
@@ -373,7 +365,6 @@ function SessionPanel({ generation, task, epoch, readOnly, releaseOwner, current
       : text ? "orchestration.sftpTextHint"
       : release ? "orchestration.sftpReleaseHint"
       : relationship ? "orchestration.pgForeignKeyHint"
-      : membership ? "orchestration.redisSetHint"
       : hashing ? "orchestration.redisHashHint"
       : remote ? "orchestration.remoteSessionHint" : redis ? "orchestration.redisHint"
       : hbase ? "orchestration.hbaseHint"
@@ -392,8 +383,6 @@ function SessionPanel({ generation, task, epoch, readOnly, releaseOwner, current
       {t(notice === "authUnknown" ? "orchestration.sshAuthUnknown" : notice === "readerBound" ? "orchestration.hbaseBound" : notice === "readerUnknown"
         ? "orchestration.hbaseUnknown" : relationship && notice === "dismissed" ? "orchestration.pgForeignKeyDismissed"
         : relationship && notice === "invalid" ? "orchestration.pgForeignKeyUnknown"
-        : membership && notice === "dismissed" ? "orchestration.redisSetDismissed"
-        : membership && notice === "invalid" ? "orchestration.redisSetUnknown"
         : hashing && notice === "dismissed" ? "orchestration.redisHashDismissed"
         : hashing && notice === "invalid" ? "orchestration.redisHashUnknown"
         : publication && notice === "dismissed" ? "orchestration.sftpReleaseDismissed"
@@ -512,10 +501,6 @@ function SessionPanel({ generation, task, epoch, readOnly, releaseOwner, current
           : relationship && item.state === "permissions" ? "orchestration.pgForeignKeyPermissions"
           : relationship && item.state === "ready" ? "orchestration.pgForeignKeyReady"
           : relationship && item.state === "consumed" ? "orchestration.pgForeignKeyConsumed"
-          : membership && item.state === "failed" ? "orchestration.redisSetFailed"
-          : membership && item.state === "permissions" ? "orchestration.redisSetPermissions"
-          : membership && item.state === "ready" ? "orchestration.redisSetReady"
-          : membership && item.state === "consumed" ? "orchestration.redisSetConsumed"
           : hashing && item.state === "failed" ? "orchestration.redisHashFailed"
           : hashing && item.state === "permissions" ? "orchestration.redisHashPermissions"
           : remote ? remoteStatus(item.state, release) : redis && item.state === "reading" ? "orchestration.redisReading" : redis && item.state === "failed" ? "orchestration.redisFailed"
