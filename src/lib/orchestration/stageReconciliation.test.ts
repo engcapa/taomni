@@ -307,3 +307,57 @@ it("rejects still-pending evidence after registration even if its operation numb
   await expect(inspectStage(owner, row, page.archivedAtMs, "theirs", original)).rejects.toThrow();
   expect(actions().filter((a) => a.decision).map((a) => a.decision.type)).toEqual(["inspect", "review", "register"]);
 });
+
+it.each([-1, 60000])("R2467 refuses a receipt read outside its window at offset %i before IPC", async (offset) => {
+  const scope = await inspection("base");
+  const count = invoke.mock.calls.length;
+  vi.mocked(Date.now).mockReturnValue(now + offset);
+  await expect(reviewCopyReceipt(owner, scope, true, "base")).rejects.toThrow();
+  vi.mocked(Date.now).mockReturnValue(now);
+  await expect(reviewCopyReceipt(owner, scope, true, "base")).rejects.toThrow();
+  expect(invoke.mock.calls).toHaveLength(count);
+  const fresh = await opened("base");
+  expect(fresh.readback.text).toContain("original base");
+});
+
+it("R2467 rejects a pending copy whose review completes before issuance", async () => {
+  const scope = await inspection("ours");
+  invoke.mockImplementationOnce(async (cmd, args) => {
+    const reply = await invokeOrchestration(cmd, args);
+    vi.mocked(Date.now).mockReturnValue(now - 1);
+    return reply;
+  });
+  await expect(reviewCopyReceipt(owner, scope, true, "ours")).rejects.toThrow();
+  expect(actions().some((op) => op.decision?.type === "register")).toBe(false);
+});
+
+it.each(["before", "during"])("R2467 refuses rollback %s receipt hashing without an unknown submission", async (where) => {
+  const { scope, readback } = await opened();
+  const count = invoke.mock.calls.length;
+  const digest = vi.spyOn(crypto.subtle, "digest");
+  if (where === "before") vi.mocked(Date.now).mockReturnValue(now - 1);
+  const attempt = registerCopyReceipt(owner, scope, readback, consent, live);
+  if (where === "during") vi.mocked(Date.now).mockReturnValue(now - 1);
+  await expect(attempt).rejects.toThrow();
+  expect(digest.mock.calls.length > 0).toBe(where === "during");
+  expect(registrationReadback(scope, readback)).toBeUndefined();
+  vi.mocked(Date.now).mockReturnValue(now);
+  await expect(registerCopyReceipt(owner, scope, readback, consent, live)).rejects.toThrow();
+  expect(invoke.mock.calls).toHaveLength(count);
+  await dismissCopyReceipt(owner, readback);
+  expect(actions().at(-1).decision.type).toBe("dismiss");
+});
+
+it("R2467 honors an exact in-window receipt delivered after expiry but never repeats registration", async () => {
+  const { scope, readback } = await opened("theirs");
+  vi.mocked(Date.now).mockReturnValue(scope.expiresAtMs - 1);
+  invoke.mockImplementationOnce(async (cmd, args) => {
+    const reply = await invokeOrchestration(cmd, args);
+    vi.mocked(Date.now).mockReturnValue(scope.expiresAtMs + 1);
+    return reply;
+  });
+  const result = await registerCopyReceipt(owner, scope, readback, consent, live, "theirs");
+  expect(result.registeredAtMs).toBe(scope.expiresAtMs - 1);
+  await expect(registerCopyReceipt(owner, scope, readback, consent, live, "theirs")).rejects.toThrow();
+  expect(actions().filter((op) => op.decision?.type === "register")).toHaveLength(1);
+});

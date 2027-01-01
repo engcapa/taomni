@@ -269,3 +269,55 @@ it("releases the shared owner slot on an unavailable inventory", async () => {
   expect(query("modal")).toBeNull();
   expect(actions()).toHaveLength(0);
 });
+
+it.each(["focus", "timer", "save"])("R2468 drops approved text on rollback detected by %s and requires a new reading", async (event) => {
+  await launch();
+  vi.useFakeTimers();
+  const started = Date.now();
+  await open();
+  await preview();
+  await click("public");
+  await click("private");
+  expect(id("save")).toBeEnabled();
+  vi.setSystemTime(started - 10000);
+  if (event === "focus") act(() => { window.dispatchEvent(new Event("focus")); });
+  else if (event === "timer") act(() => { vi.advanceTimersByTime(1100); });
+  else await click("save");
+  expect(id("alert")).toHaveTextContent("review expired");
+  expect(query("text")).toBeNull();
+  expect(query("save")).toBeNull();
+  expect(query("recheck")).toBeNull();
+  expect(query("location")).toBeNull();
+  expect(actions().map((a) => a.type)).toEqual(["inspect", "review", "dismiss"]);
+  vi.setSystemTime(started);
+  await click("cancel");
+  expect(id("open")).toHaveFocus();
+  await open();
+  await offer(5);
+  expect(query("existing")).toBeNull();
+  expect(id("read")).not.toBeChecked();
+  expect(actions().at(-1).type).toBe("inspect");
+});
+
+it("R2468 keeps a valid save receipt when delivery crosses the original deadline", async () => {
+  await launch();
+  vi.useFakeTimers();
+  await open();
+  await preview();
+  let finish!: () => void;
+  const pause = new Promise<void>((resolve) => { finish = resolve; });
+  await click("public");
+  await click("private");
+  invoke.mockImplementationOnce(async (cmd, args) => {
+    const reply = await invokeOrchestration(cmd, args);
+    await pause;
+    return reply;
+  });
+  await click("save");
+  await act(async () => { vi.advanceTimersByTime(60001); });
+  expect(query("text")).toBeNull();
+  expect(id("cancel")).toBeDisabled();
+  await act(async () => { finish(); await pause; });
+  expect(id("receipt")).toHaveTextContent("Saved and verified");
+  expect(actions().map((a) => a.type)).toEqual(["inspect", "review", "save"]);
+});

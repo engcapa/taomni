@@ -2,12 +2,13 @@ import { useLayoutEffect, useRef, useState } from "react";
 import { getLocale, useT } from "../../lib/i18n";
 import {
   dismissCopyReceipt, dismissStage, inspectCopyReceipt, inspectStage, registerCopyReceipt, registrationReadback,
-  reviewCopyReceipt, reviewStage, type StagePreview, type StageReadback, type StageScope,
+  reviewCopyReceipt, reviewStage, stageResultUnknown, type StagePreview, type StageReadback, type StageScope,
   type ConflictSide, type ReceiptPreview, type ReceiptScope, type RecoveryOwner, type RegisteredCopy, type UnconfirmedStage,
 } from "../../lib/orchestration/stageRecovery";
 import type { Inventory } from "../../lib/orchestration/worktreeRecovery";
 import { Button } from "../ui/Button";
-import { useDeadline } from "./FleetApproval";
+import { stageTimeValid } from "../../lib/orchestration/stageWindow";
+import { useStageDeadline } from "./useStageDeadline";
 
 interface Props {
   owner: RecoveryOwner;
@@ -47,7 +48,7 @@ export function FleetCopyReceipt({ owner, page, prior, side, live, focusCancel, 
   const held = useRef<Pending | undefined>(undefined);
   const sequence = useRef(0);
   const mounted = useRef(false);
-  const expired = useDeadline(scope?.expiresAtMs);
+  const expired = useStageDeadline(scope);
 
   function current(id: number) {
     return mounted.current && sequence.current === id && live();
@@ -130,10 +131,11 @@ export function FleetCopyReceipt({ owner, page, prior, side, live, focusCancel, 
       }
     } catch {
       if (!current(id)) return;
-      if (step !== "register") dismiss(held.current);
-      else if (scope && view) setCheck(registrationReadback(scope, view, side));
+      const unknown = step === "register" && view && stageResultUnknown(view);
+      if (unknown && scope && view) setCheck(registrationReadback(scope, view, side));
+      else dismiss(step === "register" ? view : held.current);
       clear();
-      setNotice(step === "register" ? "unknown" : "changed");
+      setNotice(unknown ? "unknown" : scope && !stageTimeValid(scope) ? "expired" : "changed");
     } finally {
       release?.();
       if (mounted.current && sequence.current === id) {
@@ -221,10 +223,10 @@ function RegistrationReadback({ original, owner, page, side, live, focusCancel }
   const sequence = useRef(0);
   const pending = useRef(false);
   const held = useRef<StageScope | undefined>(undefined);
-  const expired = useDeadline(scope?.expiresAtMs);
+  const expired = useStageDeadline(scope);
 
   function dismiss(ticket?: StageScope) {
-    if (ticket) void dismissStage(owner, ticket.review, side).catch(() => undefined);
+    if (ticket) void dismissStage(owner, ticket, side).catch(() => undefined);
   }
 
   function retire() {
@@ -278,7 +280,7 @@ function RegistrationReadback({ original, owner, page, side, live, focusCancel }
         setOpened(result);
       }
     } catch {
-      if (current()) reset(scope && scope.expiresAtMs <= Date.now() ? "expired" : "missing");
+      if (current()) reset(scope && !stageTimeValid(scope) ? "expired" : "missing");
     } finally {
       if (sequence.current === id) {
         pending.current = false;

@@ -336,3 +336,81 @@ it("chains missing Save and receipt replies without reusing either old decision 
   expect(records()).toHaveLength(1);
   expect(calls().every((op) => op.side === "theirs")).toBe(true);
 });
+
+async function heldReceipt(options = "") {
+  const original = await lost("theirs", receiptOnly + options);
+  await click("recheck");
+  await tap("check");
+  await tap("read");
+  await tap("review");
+  await screen.findByTestId("fleet-receipt-text", {}, busy);
+  await tap("public");
+  await tap("only");
+  return original;
+}
+
+it.each(["before", "during", "failed"])("R2469 releases the approval with no unknown outcome on a %s digest interruption", async (phase) => {
+  const original = await heldReceipt();
+  const now = Date.now();
+  const clock = vi.spyOn(Date, "now").mockReturnValue(now);
+  if (phase === "before") {
+    clock.mockReturnValue(now - 120000);
+    // Core also checks the lifetime of a non-busy receipt on dismissal.
+    invoke.mockRejectedValueOnce(new Error("private detail"));
+  }
+  if (phase === "during") {
+    const digest = crypto.subtle.digest.bind(crypto.subtle);
+    vi.spyOn(crypto.subtle, "digest").mockImplementationOnce(async (algorithm, data) => {
+      const result = await digest(algorithm, data);
+      clock.mockReturnValue(now - 120000);
+      return result;
+    });
+  }
+  if (phase === "failed") vi.spyOn(crypto.subtle, "digest").mockRejectedValueOnce(new Error("private detail"));
+  await tap("register");
+  await screen.findByTestId("fleet-receipt-alert", {}, busy);
+  expect(receipt("alert")).toHaveTextContent(phase === "failed" ? "Cannot verify" : "review expired");
+  expect(receipt("alert")).not.toHaveTextContent(/unknown|private detail/i);
+  if (phase === "before") {
+    expect(receipt("alert")).toHaveTextContent("Verify the device time");
+    act(() => setLocale("zh-CN"));
+    expect(receipt("alert")).toHaveTextContent("请先核实系统时间");
+    expect(receipt("alert")).not.toHaveTextContent(/未知|private detail/);
+    expect(id("location")).toHaveTextContent(original.operationId);
+    act(() => setLocale("en"));
+  }
+  expect(id("location").textContent).toBe(original.destination);
+  expect(id("cancel")).toHaveFocus();
+  expect(calls().at(-1)).toMatchObject({ side: "theirs", action: {
+    operationId: original.operationId, decision: { type: "dismiss" },
+  } });
+  for (const control of ["text", "register", "recheck"]) expect(screen.queryByTestId("fleet-receipt-" + control)).toBeNull();
+  expect(saves()).toHaveLength(1);
+  expect(records()).toHaveLength(0);
+});
+
+it("R2469 withdraws a reopened receipt on clock rollback and keeps only a separate fresh read", async () => {
+  const original = await heldReceipt("&receiptLost=1");
+  await tap("register");
+  await screen.findByTestId("fleet-receipt-recheck", {}, busy);
+  await tap("recheck");
+  await screen.findByTestId("fleet-receipt-readback-read", {}, busy);
+  await tap("readback-read");
+  await tap("readback-open");
+  await screen.findByTestId("fleet-receipt-readback-result", {}, busy);
+  const now = Date.now();
+  const clock = vi.spyOn(Date, "now").mockReturnValue(now - 120000);
+  act(() => { document.dispatchEvent(new Event("visibilitychange")); });
+  expect(receipt("alert")).toHaveTextContent("check expired");
+  expect(receipt("alert")).toHaveTextContent("clock moved back");
+  expect(screen.queryByTestId("fleet-receipt-readback-text")).toBeNull();
+  expect(screen.queryByTestId("fleet-receipt-readback-result")).toBeNull();
+  expect(id("location").textContent).toBe(original.destination);
+  clock.mockReturnValue(now + 1);
+  await tap("recheck");
+  await screen.findByTestId("fleet-receipt-readback-read", {}, busy);
+  expect(receipt("readback-read")).not.toBeChecked();
+  expect(receipt("readback-open")).toBeDisabled();
+  expect(saves()).toHaveLength(1);
+  expect(records()).toHaveLength(1);
+});

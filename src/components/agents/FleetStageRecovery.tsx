@@ -2,14 +2,15 @@ import { useLayoutEffect, useRef, useState } from "react";
 import { getLocale, useT } from "../../lib/i18n";
 import {
   conflictSides, dismissStage, inspectStage, isConflictSide, reviewStage, saveStage, type ConflictSide, type RecoveryOwner,
-  stageReadback, type StagePreview, type StageReadback, type StageReceipt, type StageScope, type UnconfirmedStage,
+  stageReadback, stageResultUnknown, type StagePreview, type StageReadback, type StageReceipt, type StageScope, type UnconfirmedStage,
 } from "../../lib/orchestration/stageRecovery";
 import { listCheckouts, type Inventory } from "../../lib/orchestration/worktreeRecovery";
 import { useOrchestrationStore as fleet } from "../../stores/orchestrationStore";
 import { useVaultStore as vault } from "../../stores/vaultStore";
 import { Button } from "../ui/Button";
 import { Modal } from "../ui/Modal";
-import { useDeadline } from "./FleetApproval";
+import { stageTimeValid } from "../../lib/orchestration/stageWindow";
+import { useStageDeadline } from "./useStageDeadline";
 import { FleetCopyReceipt } from "./FleetCopyReceipt";
 import type { CheckoutReviewProps } from "./useCheckoutReview";
 
@@ -66,11 +67,11 @@ export function FleetStageRecovery(props: CheckoutReviewProps & { conflictCopy?:
   const opener = useRef<HTMLButtonElement>(null);
   const cancel = useRef<HTMLButtonElement>(null);
   const active = useRef<Step | undefined>(undefined);
-  const token = useRef<string | undefined>(undefined);
+  const token = useRef<StageScope | StagePreview | undefined>(undefined);
   const serial = useRef(0);
   const finish = useRef<(() => void) | undefined>(undefined);
   const restore = useRef(false);
-  const expired = useDeadline(scope?.expiresAtMs);
+  const expired = useStageDeadline(scope);
   const selected = page?.items.find((row) => row.worktreeId === choice && row.quarantined && row.state === "protected");
   const canLeave = busy !== "save";
   const display = !expired && !!scope && !!view && live(props, side);
@@ -79,8 +80,8 @@ export function FleetStageRecovery(props: CheckoutReviewProps & { conflictCopy?:
   const location = saved?.operationId ?? uncertain ?? (view?.status === "opened" ? view.operationId : undefined);
   const canCheck = !!check && !scope && !receiptOnly && !!failure && live(props, side);
 
-  function discard(id?: string | null, target?: ConflictSide) {
-    if (id) void dismissStage(owner, id, target).catch(() => {});
+  function discard(ticket?: StageScope | StagePreview, target?: ConflictSide) {
+    if (ticket?.review) void dismissStage(owner, ticket, target).catch(() => {});
   }
 
   function release() {
@@ -189,7 +190,7 @@ export function FleetStageRecovery(props: CheckoutReviewProps & { conflictCopy?:
   async function act(step: Step) {
     if (active.current || disabled || !live(props, side)) return;
     if (step === "recheck" && !canCheck) return;
-    if (scope && (step === "review" || step === "save") && scope.expiresAtMs <= Date.now()) {
+    if (scope && (step === "review" || step === "save") && !stageTimeValid(scope)) {
       leave(true);
       setFailure("expired");
       return;
@@ -216,13 +217,13 @@ export function FleetStageRecovery(props: CheckoutReviewProps & { conflictCopy?:
         if (!entry || (step === "recheck") !== !!original) throw new Error();
         const result = await inspectStage(owner, entry, page.archivedAtMs, side, original);
         if (!current()) {
-          if (result.status === "scope") discard(result.review, side);
+          if (result.status === "scope") discard(result, side);
           return;
         }
         clear();
         if (result.status === "scope") {
           if (check) setCheck(check);
-          token.current = result.review;
+          token.current = result;
           heldSide.current = side;
           setScope(result);
         } else if (result.status === "uncertain") {
@@ -231,19 +232,19 @@ export function FleetStageRecovery(props: CheckoutReviewProps & { conflictCopy?:
           if (receiptLive()) setInterrupted(result);
           setFailure("unknown");
         } else setFailure("blocked");
-      } else if (step === "review" && scope && !view && read && !expired && token.current === scope.review) {
+      } else if (step === "review" && scope && !view && read && !expired && token.current === scope) {
         const result = await reviewStage(owner, scope, side);
         if (!current()) {
-          discard(result.review, side);
+          discard(result, side);
           return;
         }
-        token.current = result.review ?? undefined;
+        token.current = result.review ? result : undefined;
         setRead(false);
         setApproved(false);
         setPrivateCopy(false);
         setView(result);
       } else if (step === "save" && !check && view?.status === "preview" && view.review && scope && !expired
-        && approved && privateCopy && token.current === view.review) {
+        && approved && privateCopy && token.current === view) {
         const result = await saveStage(owner, scope, view, side);
         if (current()) {
           clear();
@@ -252,13 +253,16 @@ export function FleetStageRecovery(props: CheckoutReviewProps & { conflictCopy?:
       }
     } catch {
       if (!current()) return;
-      if (step !== "save") discard(token.current, heldSide.current);
-      if (step === "save") {
-        const original = scope && view && stageReadback(scope, view, side);
+      const unknown = step === "save" && view && stageResultUnknown(view);
+      if (!unknown) discard(token.current, heldSide.current);
+      if (unknown && view) {
+        const original = scope && stageReadback(scope, view, side);
         clear();
         if (original) setCheck({ original, receiptEpoch: receiptLive() ? receiptVersion : undefined });
-        setUncertain(view?.operationId);
+        setUncertain(view.operationId);
         setFailure("unknown");
+      } else if (scope && !stageTimeValid(scope)) {
+        resetCheck("expired");
       } else if (check) {
         resetCheck("unmatched");
       } else {

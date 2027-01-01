@@ -278,6 +278,49 @@ steps:
 - assert_not_visible: '[data-testid="fleet-stage-copy-modal"]'
 - assert_focus_on: '[data-testid="fleet-stage-copy-open"]'
 - assert_no_runtime_errors: null
+- click: '[data-testid="fleet-stage-copy-open"]'
+- select_option:
+    selector: '[data-testid="fleet-stage-copy-version"]'
+    value: theirs
+- select_option:
+    selector: '[data-testid="fleet-stage-copy-choice"]'
+    value: wt-d-05
+- click: '[data-testid="fleet-stage-copy-inspect"]'
+- assert_text:
+    selector: '[data-testid="fleet-stage-copy-existing"]'
+    contains: cannot create a second copy
+- assert_disabled: '[data-testid="fleet-stage-copy-review"]'
+- press:
+    selector: '[data-testid="fleet-stage-copy-read"]'
+    key: Space
+- click: '[data-testid="fleet-stage-copy-back"]'
+- assert_not_visible: '[data-testid="fleet-stage-copy-text"]'
+- assert_not_visible: '[data-testid="fleet-stage-copy-read"]'
+- select_option:
+    selector: '[data-testid="fleet-stage-copy-version"]'
+    value: theirs
+- select_option:
+    selector: '[data-testid="fleet-stage-copy-choice"]'
+    value: wt-d-05
+- click: '[data-testid="fleet-stage-copy-inspect"]'
+- assert_disabled: '[data-testid="fleet-stage-copy-review"]'
+- press:
+    selector: '[data-testid="fleet-stage-copy-read"]'
+    key: Space
+- click: '[data-testid="fleet-stage-copy-review"]'
+- assert_text:
+    selector: '[data-testid="fleet-stage-copy-opened"]'
+    contains: No new file was created
+- assert_text:
+    selector: '[data-testid="fleet-stage-copy-text"]'
+    contains: The incoming side of the index
+- assert_not_visible: '[data-testid="fleet-stage-copy-save"]'
+- assert_not_visible: '[data-testid="fleet-receipt-register"]'
+- press:
+    selector: '[data-testid="fleet-stage-copy-cancel"]'
+    key: Escape
+- assert_focus_on: '[data-testid="fleet-stage-copy-open"]'
+- assert_no_runtime_errors: null
 verification:
   review: reviewed
   requirements:
@@ -567,7 +610,7 @@ verification:
     - 106
     - 107
   - id: R4
-    requirement: Follow the original incoming-side reservation to a separate receipt check and authorize only that receipt.
+    requirement: Check and authorize only the incoming-side receipt. Require fresh read approval after returning to the list.
     ui_standard:
     - UI-A11Y-01
     - UI-A11Y-02
@@ -606,6 +649,18 @@ verification:
     - 140
     - 142
     - 145
+    - 149
+    - 150
+    - 151
+    - 152
+    - 155
+    - 156
+    - 159
+    - 160
+    - 161
+    - 163
+    - 164
+    - 169
     checkpoints:
     - step: 117
       expectation: The owner can identify the exact original version.
@@ -649,6 +704,28 @@ verification:
       expectation: The opener receives keyboard focus.
     - step: 148
       expectation: The renderer remains stable.
+    - step: 153
+      expectation: The incoming copy now has a recorded receipt.
+    - step: 154
+      expectation: Earlier approval cannot reopen the private copy.
+    - step: 157
+      expectation: Returning to the list withdraws access to the body.
+    - step: 158
+      expectation: The original reading decision is gone.
+    - step: 162
+      expectation: Re-selecting the same entry requires fresh consent.
+    - step: 165
+      expectation: The existing receipt permits verification only.
+    - step: 166
+      expectation: The newly authorized review shows the same incoming version.
+    - step: 167
+      expectation: This review cannot create another copy.
+    - step: 168
+      expectation: The original registration cannot be repeated.
+    - step: 170
+      expectation: Escape restores focus to the original entry.
+    - step: 171
+      expectation: No stale operation caused an unhandled error.
     results:
     - 117
     - 121
@@ -671,12 +748,29 @@ verification:
     - 146
     - 147
     - 148
+    - 153
+    - 154
+    - 157
+    - 158
+    - 162
+    - 165
+    - 166
+    - 167
+    - 168
+    - 170
+    - 171
   visual:
   - check: Check English and Chinese in both themes, including 10 and 18 point text and a narrow dialog.
     method: manual
     reason: Verify the operation location, index position, selected conflict side, current explanation and focus remain readable
       at each stage.
   native:
+  - check: Withdraw private copy reviews before issuance and at expiry, including during receipt preparation.
+    method: external
+    reason: On a disposable Unix archive with a controlled test clock, verify the exact issue instant remains valid.
+      Move the clock before issuance while reading or before final submission. Confirm that text and consent disappear
+      and no save or registration reaches Core. Restore the time and obtain fresh consent for the same entry.
+      Delay a valid committed receipt past its deadline. Verify the recorded time, one submission and unchanged source.
   - check: Verify lost save replies, interruptions and stale permissions on a disposable Unix checkout.
     method: external
     reason: Use the matching desktop and Core to compare the operation, publication, index, original object and private file identity.

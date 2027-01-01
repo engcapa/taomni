@@ -79,31 +79,50 @@ it("rejects old or broadened checkout claims, role confusion and disclosure fiel
 });
 
 it("never accepts unverified text, invalid UTF-8 lengths, secrets or a substituted stage during review", async () => {
-  const { scope } = await inspect();
-  const view = await reviewStage(owner, scope);
-  for (const patch of [{ runId: "elsewhere" }, { inspection: crypto.randomUUID() }, { position: 2 },
-    { review: scope.review }, { operationId: view.review }, { status: "opened" }, { bytes: view.bytes + 1 },
-    { onlyStaged: 1 }, { storedAtMs: Date.now() }, { format: 3 }, { path: "member" },
-    { expiresAtMs: view.expiresAtMs - 1 }, { subscriptionId: "other" }, { quarantined: false }]) {
-    invoke.mockResolvedValueOnce({ ...view, ...patch });
+  // A decision can be attempted only once. Exercise every malformed reply
+  // with its own live inspection so replay protection cannot mask a bad field.
+  async function reject(patch: Record<string, unknown>) {
+    const { scope } = await inspect();
+    const count = invoke.mock.calls.length;
+    invoke.mockImplementationOnce(async (cmd, args) => {
+      const valid = await invokeOrchestration<Record<string, unknown>>(cmd, args);
+      if ("review" in patch) patch.review = scope.review;
+      if ("operationId" in patch) patch.operationId = valid.review;
+      if ("expiresAtMs" in patch) patch.expiresAtMs = scope.expiresAtMs - 1;
+      return { ...valid, ...patch };
+    });
     await expect(reviewStage(owner, scope)).rejects.toThrow();
+    expect(invoke.mock.calls).toHaveLength(count + 1);
   }
+  for (const patch of [{ runId: "elsewhere" }, { inspection: crypto.randomUUID() }, { position: 2 },
+    { review: null }, { operationId: null }, { status: "opened" }, { bytes: 1 },
+    { onlyStaged: 1 }, { storedAtMs: Date.now() }, { format: 3 }, { path: "member" },
+    { expiresAtMs: null }, { subscriptionId: "other" }, { quarantined: false }]) await reject(patch);
   for (const text of [" ", "a".repeat(8193), "\x1b[32m", "a\tb", "a\u202eb", "../src", "source.public.txt",
     "https://example.invalid", "Authorization", "api_key=m", "<img>", "file:\\x", "\udc00"]) {
-    invoke.mockResolvedValueOnce({ ...view, text, bytes: new TextEncoder().encode(text).length });
-    await expect(reviewStage(owner, scope)).rejects.toThrow();
+    await reject({ text, bytes: new TextEncoder().encode(text).length });
   }
 });
 
 it("requires an exact verifiable receipt before claiming the private copy is available", async () => {
   const { scope } = await inspect();
   const view = await reviewStage(owner, scope);
-  const receipt = await saveStage(owner, scope, view);
+  await saveStage(owner, scope, view);
   for (const patch of [{ runId: "wrong" }, { review: scope.review }, { operationId: crypto.randomUUID() },
     { format: 2 }, { position: 4 }, { bytes: view.bytes - 1 }, { quarantined: false }, { sourceChanged: true },
     { storedAtMs: scope.expiresAtMs }, { onlyStaged: true }, { text: view.text }, { destination: "unauthorized" }]) {
-    invoke.mockResolvedValueOnce({ ...receipt, ...patch });
-    await expect(saveStage(owner, scope, view)).rejects.toThrow();
+    resetOrchestrationStub();
+    const fresh = await inspect();
+    const proposal = await reviewStage(owner, fresh.scope);
+    const count = invoke.mock.calls.length;
+    invoke.mockImplementationOnce(async (cmd, args) => {
+      const receipt = await invokeOrchestration<Record<string, unknown>>(cmd, args);
+      if ("review" in patch) patch.review = fresh.scope.review;
+      if ("storedAtMs" in patch) patch.storedAtMs = fresh.scope.expiresAtMs;
+      return { ...receipt, ...patch };
+    });
+    await expect(saveStage(owner, fresh.scope, proposal)).rejects.toThrow();
+    expect(invoke.mock.calls).toHaveLength(count + 1);
   }
   const latest = await inspect();
   invoke.mockResolvedValueOnce({ ...view, inspection: latest.scope.review, expiresAtMs: latest.scope.expiresAtMs });
@@ -119,7 +138,46 @@ it("never borrows a compressed-index preservation decision or reuses the cancele
   const next = await inspect();
   const view = await reviewStage(owner, next.scope);
   await expect(saveStage({ ...owner, subscriptionId: "another" }, next.scope, view)).rejects.toThrow();
-  await dismissStage(owner, view.review!);
+  await dismissStage(owner, view);
+  const count = invoke.mock.calls.length;
   await expect(saveStage(owner, next.scope, view)).rejects.toThrow();
-  await expect(dismissStage(owner, view.review!)).rejects.toThrow();
+  await expect(dismissStage(owner, view)).rejects.toThrow();
+  expect(invoke.mock.calls).toHaveLength(count);
+});
+
+it("R2466 binds ordinary inspection and save to the original one-use objects before dispatch", async () => {
+  const { scope } = await inspect();
+  const issued = invoke.mock.calls.length;
+  await expect(reviewStage(owner, { ...scope })).rejects.toThrow();
+  expect(invoke.mock.calls).toHaveLength(issued);
+  const view = await reviewStage(owner, scope);
+  await expect(reviewStage(owner, scope)).rejects.toThrow();
+  await expect(saveStage(owner, { ...scope }, view)).rejects.toThrow();
+  await expect(saveStage(owner, scope, { ...view })).rejects.toThrow();
+  expect(invoke.mock.calls).toHaveLength(issued + 1);
+  await saveStage(owner, scope, view);
+  await expect(saveStage(owner, scope, view)).rejects.toThrow();
+  expect(invoke.mock.calls).toHaveLength(issued + 2);
+});
+
+it("R2466 withholds ordinary staged text when the reply arrives before the inspection clock", async () => {
+  const { scope } = await inspect();
+  const now = vi.spyOn(Date, "now").mockReturnValue(scope.expiresAtMs - 60000);
+  try {
+    invoke.mockImplementationOnce(async (cmd, args) => {
+      const result = await invokeOrchestration(cmd, args);
+      now.mockReturnValue(scope.expiresAtMs - 60001);
+      return result;
+    });
+    await expect(reviewStage(owner, scope)).rejects.toThrow();
+    now.mockReturnValue(scope.expiresAtMs - 60000);
+    const count = invoke.mock.calls.length;
+    await expect(reviewStage(owner, scope)).rejects.toThrow();
+    expect(invoke.mock.calls).toHaveLength(count);
+    const fresh = await inspect();
+    const view = await reviewStage(owner, fresh.scope);
+    expect((await saveStage(owner, fresh.scope, view)).storedAtMs).toBe(fresh.scope.expiresAtMs - 60000);
+  } finally {
+    now.mockRestore();
+  }
 });
