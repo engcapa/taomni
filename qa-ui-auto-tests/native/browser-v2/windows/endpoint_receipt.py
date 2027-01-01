@@ -34,7 +34,7 @@ def digest(file):
         return file_digest(source, "sha256").hexdigest()
 
 
-def counters(lines):
+def counters(lines, *, diagnostic=False):
     rows = [json.loads(line) for line in lines if line.startswith("{")]
     require(len(rows) == 1, "Missing or ambiguous ETW counters")
     row, = rows
@@ -43,7 +43,9 @@ def counters(lines):
     require(set(row) in (COUNTERS, COUNTERS | UDP_OWNERS, COUNTERS | UDP_OWNERS | ROUTES),
             "Unexpected counter schema")
     for name, value in row.items():
-        if name in {"traceDrained", "kernelNetwork", "retired", "tcpip"}:
+        if name == "kernelNetwork" and diagnostic:
+            require(type(value) is bool, "Invalid kernel coverage")
+        elif name in {"traceDrained", "kernelNetwork", "retired", "tcpip"}:
             require(value is True, f"Missing coverage for {name}")
         else:
             require(type(value) is int and value >= 0, "Invalid counter")
@@ -52,18 +54,23 @@ def counters(lines):
     if UDP_OWNERS <= row.keys():
         require(row["udpMessages"] == row["udpOwnerMatched"] + row["udpOwnerConflict"],
                 "Inconsistent UDP owner totals")
+    if not row["kernelNetwork"]:
+        require(not any(row[k] for k in ("kernelConnects", "kernelSends", "kernelDatagrams")),
+                "Unexpected counters for missing kernel session")
     return row
 
 
-def observation(text, number):
+def observation(text, number, *, diagnostic=False):
     lines = text.splitlines()
     require(lines.count("control 0") == 1, "Expected one successful observer calibration")
     calibration = lines.index("control 0")
-    baseline = counters(lines[:calibration])
+    baseline = counters(lines[:calibration], diagnostic=diagnostic)
     require(baseline["observedProcesses"] == 1 and baseline["outside"] == 0 and baseline["dns"]
-            and baseline["kernelSends"] and baseline["kernelConnects"] and baseline["tcpPosted"]
-            and baseline["connectedDatagrams"] and baseline["kernelDatagrams"] >= 2
+            and baseline["tcpPosted"] and baseline["connectedDatagrams"]
             and baseline["udpMessages"] >= 2, "Incomplete DNS/TCP/UDP controls")
+    if baseline["kernelNetwork"]:
+        require(baseline["kernelSends"] and baseline["kernelConnects"]
+                and baseline["kernelDatagrams"] >= 2, "Incomplete kernel controls")
     ready = f"ready {number}"
     require(lines.count(ready) == 1 and lines.index(ready) > calibration, "Ambiguous run number")
     start = lines.index(ready)
@@ -73,9 +80,11 @@ def observation(text, number):
             "Overlapping observations")
     require(section.count("module") == 1 and section.count("engine") == 1,
             "Expected per-process reports")
-    module = counters(section[section.index("module") + 1:section.index("engine")])
-    engine = counters(section[section.index("engine") + 1:])
+    module = counters(section[section.index("module") + 1:section.index("engine")], diagnostic=diagnostic)
+    engine = counters(section[section.index("engine") + 1:], diagnostic=diagnostic)
     require(baseline.keys() == module.keys() == engine.keys(), "Mixed observer versions")
+    require(baseline["kernelNetwork"] == module["kernelNetwork"] == engine["kernelNetwork"],
+            "Changed kernel coverage")
     if "udpOwnerMatched" in baseline:
         require(baseline["udpOwnerMatched"] >= 2 and not baseline["udpOwnerConflict"],
                 "UDP positive controls are not owned by the observer")
@@ -85,6 +94,39 @@ def observation(text, number):
     _, _, host_status, engine_status = lines[end].split()
     require(host_status in {"0", "5"} and engine_status in {"0", "5"}, "Observer did not finish")
     return module, engine, [int(host_status), int(engine_status)]
+
+
+def https_evidence(directory, files):
+    """Bind both worker challenges and the final teardown to the hashed run."""
+    def read(name):
+        path = directory / (name + ".json")
+        require(path in files, f"Missing HTTPS evidence for {name}")
+        return json.loads(path.read_bytes())
+
+    restoration = read("https-restored")
+    require(restoration.get("restored") is True and
+            re.fullmatch(r"[A-F0-9]{64}", restoration.get("certificateSha256", "")),
+            "Missing temporary trust restoration")
+    events, workers = [], {}
+    for phase, color in (("trusted", "56789a"), ("tunneled", "6789ab")):
+        for request in (phase, phase + "-result"):
+            if phase == "tunneled":
+                events.append("connect")
+            events.append(request)
+        page = read("network-" + phase)
+        pair = page["transportChecks"][phase]
+        require(set(pair) == {"dedicated", "shared"}
+                and all(v in ("absent", "blocked") for v in pair.values()),
+                "Incomplete secure worker checks")
+        workers[phase] = pair
+        for name, state, active in ((phase, page, True), ("end-" + phase, read("network-end-" + phase), False)):
+            require(state["phase"] == name and state["events"] == events
+                    and state["transportChecks"] == workers and state["udpControl"] is True
+                    and state["engineLease"] is active and state["surfaces"] == int(active)
+                    and state["tabs"] == 1 and state["errors"] == 0
+                    and state["pixel"] == (color if active else None),
+                    "Inconsistent HTTPS worker, route or lifecycle evidence")
+    return workers
 
 
 def run_record(directory, plan):
@@ -114,12 +156,11 @@ def run_record(directory, plan):
                 "Changed runner artifact")
         files.add(item)
     require(summary in files, "Summary not covered by runner receipt")
+    record = {"case": name, "desktop": binary["binary_sha256"], "caseDigest": case["case_sha256"],
+              "summary": digest(summary), "receipt": digest(receipt), "artifacts": len(files)}
     if name.endswith("007"):
-        restore = directory / name / "https-restored.json"
-        require(restore in files and json.loads(restore.read_bytes())["restored"] is True,
-                "Missing temporary trust restoration")
-    return {"case": name, "desktop": binary["binary_sha256"], "caseDigest": case["case_sha256"],
-            "summary": digest(summary), "receipt": digest(receipt), "artifacts": len(files)}
+        record["secureWorkers"] = https_evidence(directory / name, files)
+    return record
 
 
 def describe(record, module, engine, statuses):
@@ -127,6 +168,10 @@ def describe(record, module, engine, statuses):
     reasons = []
     if "udpOwnerMatched" not in module:
         reasons.append("missing-udp-owner-control")
+    if "routeClosedQuiet" not in module:
+        reasons.append("missing-route-controls")
+    if not module["kernelNetwork"] or not engine["kernelNetwork"]:
+        reasons.append("missing-kernel-network")
     for role, row, minimum in (("host", module, hosts), ("engine", engine, launches * 5)):
         if row["observedProcesses"] < minimum:
             reasons.append(role + "-process-coverage")
@@ -161,6 +206,8 @@ def main():
     parser.add_argument("run", type=Path)
     parser.add_argument("trace", type=Path)
     parser.add_argument("selection", type=Path)
+    parser.add_argument("--diagnostic", action="store_true",
+                        help="Report unprivileged traces as incomplete (exit 5), never as passing")
     args = parser.parse_args()
     run = args.run.resolve(strict=True)
     number = re.fullmatch(r"w([1-9][0-9]{0,3})", run.parent.name)
@@ -168,7 +215,8 @@ def main():
     record = run_record(run, json.loads(args.selection.read_bytes()))
     data = args.trace.read_bytes()
     record["trace"] = sha256(data).hexdigest()
-    evidence = describe(record, *observation(data.decode("utf-8-sig"), int(number[1])))
+    evidence = describe(record, *observation(data.decode("utf-8-sig"), int(number[1]),
+                                              diagnostic=args.diagnostic))
     print(json.dumps(evidence, sort_keys=True, indent=2))
     return 0 if evidence["strict"] else 5
 
