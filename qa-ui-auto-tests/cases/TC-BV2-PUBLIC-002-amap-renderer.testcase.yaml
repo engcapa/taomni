@@ -28,6 +28,7 @@ steps:
 - click: '[data-testid="bv2-close-tab"]'
 - assert_browser_public: closed
 - assert_browser_public: complete
+- assert_visible: '[data-testid="bv2-workbench"]'
 - assert_no_runtime_errors: null
 verification:
   review: reviewed
@@ -48,8 +49,9 @@ verification:
     - {step: 12, expectation: Record the maps origin and native document and painted surface evidence.}
     - {step: 14, expectation: The maps page closes and the browser profile is released.}
     - {step: 15, expectation: Amap loads at the expected HTTPS origin and produces nonblank native pixels.}
-    - {step: 16, expectation: The workbench has no runtime errors.}
-    results: [12, 14, 15, 16]
+    - {step: 16, expectation: The native workspace remains mounted after the last page and its process lease close.}
+    - {step: 17, expectation: The workbench has no runtime errors.}
+    results: [12, 14, 15, 16, 17]
   native:
   - {check: Installed public browser, method: automated, reason: Requires a matching signed desktop module and explicit permission for live public HTTPS traffic.}
   visual:

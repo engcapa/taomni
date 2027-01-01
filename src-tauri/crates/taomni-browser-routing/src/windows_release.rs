@@ -1,4 +1,4 @@
-//! Windows CEF 158 release contract. The independent signer also compiles this
+//! Native CEF 158 release contract. The independent signer also compiles this
 //! file from its trusted checkout. No key, network permission or QA exception
 //! is obtained from a running process, a renderer or a downloaded policy.
 use serde_json::{Value, json};
@@ -13,6 +13,23 @@ pub const INDEX: &str = "cef-index.json";
 // uses deterministic source paths. The index contains no fixture endpoints.
 pub const INDEX_SHA256: &str = "180d8efaa44d1a5444f90273ad894acb74c1667952a4627e293c2a1803cecf71";
 const RUNTIME_SHA256: &str = "3df716bd87fadcdbf627a2242a97d7d1cf3f9c0a7f1c8cfc55f3f9ff0edff420";
+
+pub const TARGETS: [&str; 6] = [
+    "linux-aarch64",
+    "windows-aarch64",
+    "linux-x86_64",
+    "windows-x86_64",
+    "darwin-aarch64",
+    "darwin-x86_64",
+];
+
+pub fn host(platform: &str) -> &'static str {
+    if platform.starts_with("windows-") {
+        HOST
+    } else {
+        "taomni-plugin-tao-browser"
+    }
+}
 
 fn stable_version(raw: &str) -> bool {
     raw.split('.').count() == 3
@@ -33,7 +50,8 @@ pub fn manifest_allowed(platform: &str, manifest: &Value) -> bool {
     let Some(description) = manifest["description"].as_str() else {
         return false;
     };
-    if platform != PLATFORM
+    let legacy = platform == PLATFORM && manifest["platforms"] == json!([PLATFORM]);
+    if !TARGETS.contains(&platform)
         || !stable_version(version)
         || !stable_version(minimum)
         || description.trim().is_empty()
@@ -46,8 +64,8 @@ pub fn manifest_allowed(platform: &str, manifest: &Value) -> bool {
             "id":"taomni-plugin-tao-browser", "slug":"tao-browser",
             "name":"Tao Browser", "description":description, "version":version,
             "minCoreVersion":minimum, "coreApiVersion":"1", "kind":"collaboration",
-            "status":"stable", "platforms":[PLATFORM],
-            "entry":{"host":HOST,"frontend":FRONTEND,"protocol":1},
+            "status":"stable", "platforms":if legacy {json!([PLATFORM])} else {json!(TARGETS)},
+            "entry":{"host":host(platform),"frontend":FRONTEND,"protocol":1},
             "tabs":[{"kind":"tao-browser","title":"Tao Browser"}],
             "commands":["browser/state","browser/edit","browser/resolve","browser/openPage","links/open","links/claim"],
             "permissions":["fs.dataDir","network.egress"],
@@ -81,4 +99,59 @@ pub fn payload_allowed(files: &BTreeMap<String, String>, archived: bool) -> bool
         }
     }
     count == 236 && format!("{:x}", runtime.finalize()) == RUNTIME_SHA256
+}
+
+// The index and every referenced file are independently authenticated by
+// the signed archive. The signer compares the SDK contents with the pinned
+// upstream archive and checks the machine type before accepting the index.
+pub fn payload_for_target(
+    platform: &str,
+    files: &BTreeMap<String, String>,
+    archived: bool,
+) -> bool {
+    if platform == PLATFORM {
+        return payload_allowed(files, archived);
+    }
+    if !TARGETS.contains(&platform) || files.contains_key("SHA256SUMS") != archived {
+        return false;
+    }
+    let required = ["module.json", host(platform), FRONTEND, INDEX];
+    if required.iter().any(|p| !files.contains_key(*p))
+        || files.iter().any(|(p, h)| {
+            h.len() != 64
+                || !h.bytes().all(|c| c.is_ascii_hexdigit())
+                || !(required.contains(&p.as_str())
+                    || p == "SHA256SUMS"
+                    || p.starts_with("runtime/"))
+        })
+    {
+        return false;
+    }
+    let has = |name: &str| files.contains_key(&format!("runtime/{name}"));
+    if !has("LICENSE.txt") || !has("CREDITS.html") {
+        return false;
+    }
+    match platform {
+        "windows-aarch64" => {
+            files.len() == 240 + usize::from(archived)
+                && has("taomni_browser.dll")
+                && files.get("runtime/taomni_browser.exe").map(String::as_str)
+                    == Some("a544d40f34e8c413ed4a97b501d877239ebd1e80534020837df30422610ddd65")
+                && files.get("runtime/libcef.dll").map(String::as_str)
+                    == Some("7e264aefe04d0a63fafe8be3039a22dc934f122b2f7bbd19e749a532c3c3d696")
+        }
+        "linux-aarch64" | "linux-x86_64" => {
+            has("tao_browser") && has("libcef.so") && has("icudtl.dat") && !has("chrome-sandbox")
+        }
+        "darwin-aarch64" | "darwin-x86_64" => {
+            has("tao_browser.app/Contents/MacOS/tao_browser")
+                && has(
+                    "tao_browser.app/Contents/Frameworks/Chromium Embedded Framework.framework/Chromium Embedded Framework",
+                )
+                && has(
+                    "tao_browser.app/Contents/Frameworks/tao_browser Helper (Renderer).app/Contents/MacOS/tao_browser Helper (Renderer)",
+                )
+        }
+        _ => false,
+    }
 }

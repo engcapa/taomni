@@ -212,7 +212,7 @@ pub(crate) struct Context {
 impl Context {
     #[cfg(all(
         windows,
-        target_arch = "x86_64",
+        any(target_arch = "x86_64", target_arch = "aarch64"),
         any(test, feature = "windows-cef-candidate")
     ))]
     pub(super) fn runtime_nonce(&self) -> io::Result<Uuid> {

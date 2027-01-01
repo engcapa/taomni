@@ -64,7 +64,7 @@ def public_manifest(rehearsal: bool) -> dict:
         data.update(status="stable", platforms=[PLATFORM], minCoreVersion="0.6.15",
                     description="Browse public websites with isolated identities, bookmarks and proxy settings.")
         data["permissions"].append("network.egress")
-    require(data["status"] == "stable" and data["platforms"] == [PLATFORM]
+    require(data["status"] == "stable" and (data["platforms"] == ["linux-aarch64", "windows-aarch64", "linux-x86_64", "windows-x86_64", "darwin-aarch64", "darwin-x86_64"] or (rehearsal and data["platforms"] == [PLATFORM]))
             and data["permissions"] == ["fs.dataDir", "network.egress"],
             "Windows release declaration is still provisional")
     data["entry"]["host"] = HOST

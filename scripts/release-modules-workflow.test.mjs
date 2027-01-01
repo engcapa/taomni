@@ -11,7 +11,7 @@ import { listStableModules } from "./release-version-utils.mjs";
 const repoRoot = join(import.meta.dirname, "..");
 const workflow = readFileSync(new URL("../.github/workflows/release-modules.yml", import.meta.url), "utf8").replace(/\r\n/g, "\n");
 
-test("Tao Browser release planning requires a reviewed Windows payload and the production frontend", (t) => {
+test("Tao Browser release planning requires all six reviewed payloads and the production frontend", (t) => {
   const root = mkdtempSync(join(tmpdir(), "taomni-browser-release-"));
   t.after(() => rmSync(root, { recursive: true, force: true }));
   const source = workflow.split("Inspect the stable module manifest and build targets")[1]
@@ -31,17 +31,21 @@ test("Tao Browser release planning requires a reviewed Windows payload and the p
         MACOS_RUNNER: "macos-15", REHEARSAL_BASELINE_RUN: "", BASELINE_TAG: "v0.6.0" },
     });
   };
-  const platform = ["windows-x86_64"];
-  assert.match(plan("provisional", platform).stderr, /reviewed stable Windows/);
-  assert.match(plan("stable", [...platform, "linux-x86_64"]).stderr, /reviewed stable Windows/);
+  const platform = ["linux-aarch64", "windows-aarch64", "linux-x86_64", "windows-x86_64", "darwin-aarch64", "darwin-x86_64"];
+  assert.match(plan("provisional", platform).stderr, /reviewed stable six-platform/);
+  assert.match(plan("stable", platform.slice(1)).stderr, /reviewed stable six-platform/);
   const ok = plan("stable", platform);
   assert.equal(ok.status, 0, ok.stderr);
   const outputs = readFileSync(output, "utf8");
   assert.match(outputs, /built_frontend=true/);
   const { include } = JSON.parse(outputs.match(/^matrix=(.*)$/m)[1]);
   assert.deepEqual(include.map(({ platform }) => platform), platform);
-  assert.match(workflow, /--features windows-cef-release --release --target x86_64-pc-windows-msvc --locked/);
-  assert.match(workflow, /tao-browser-runtime\/build\.py --output browser-runtime[\s\S]+windows\.py --runtime browser-runtime --attach unsigned-module/);
+  const action = readFileSync(join(repoRoot, ".github/actions/tao-browser-runtime/action.yml"), "utf8");
+  assert.match(action, /feature=windows-cef-release/);
+  assert.match(action, /feature=posix-cef-release/);
+  assert.match(action, /tao-browser-runtime\/build\.py --output browser-runtime/);
+  assert.match(workflow, /windows\.py --runtime browser-runtime --attach unsigned-module/);
+  assert.match(workflow, /portable\.py verify/);
   const signer = workflow.split("\n  sign:\n")[1].split("\n  publish:\n")[0];
   const staged = signer.indexOf("stage-vnc-frontend.py trusted-desktop-frontend");
   const inspected = signer.indexOf("--inspect-browser candidate/unsigned-module");

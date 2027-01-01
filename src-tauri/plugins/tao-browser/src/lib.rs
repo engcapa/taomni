@@ -5,9 +5,11 @@ pub mod downloads;
 pub mod egress;
 mod links;
 mod pages;
+#[cfg(all(unix, feature = "posix-cef-release"))]
+pub use pages::posix;
 #[cfg(all(
     windows,
-    target_arch = "x86_64",
+    any(target_arch = "x86_64", target_arch = "aarch64"),
     any(test, feature = "windows-cef-candidate")
 ))]
 pub use pages::windows;

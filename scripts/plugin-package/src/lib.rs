@@ -123,7 +123,15 @@ pub fn package(
     let staged = tempfile::tempdir_in(parent)?;
     let name = format!("{id}-{version}-{platform}.taomni-plugin");
     let archive = staged.path().join(&name);
-    write_payload_zip(&archive, payload, &files, |name| Some(name) == host)?;
+    write_payload_zip(&archive, payload, &files, |name| {
+        Some(name) == host
+            || (slug == "tao-browser"
+                && (name == "runtime/tao_browser"
+                    || (name.starts_with("runtime/tao_browser.app/Contents/")
+                        && (name.contains("/Contents/MacOS/")
+                            || name.ends_with("/Chromium Embedded Framework")
+                            || name.ends_with(".dylib")))))
+    })?;
     let digest = sha256(&archive)?;
     let comment = format!(
         "id={id} version={version} platform={platform} coreApiVersion={api} sha256={digest}"
