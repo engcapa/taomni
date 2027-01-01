@@ -69,7 +69,7 @@ on:
         type: boolean
         default: false
       case_ids:
-        description: Exact case IDs (selected, or additions to impacted)
+        description: Exact case IDs. Naming both TC-BV2-PUBLIC-002 and TC-BV2-PUBLIC-003 on full explicitly authorizes public Amap and Aliyun HTTPS.
         type: string
       features:
         description: Feature IDs (union with case IDs/tags)
@@ -446,7 +446,7 @@ jobs:
           QA_NIGHTLY_POLICY: ${{ (github.event_name == 'schedule' || inputs.nightly_policy) && 'true' || 'false' }}
           QA_NIGHT_LABEL: ${{ inputs.night_label }}
           QA_NIGHTLY_SAMPLE_PERCENT: ${{ inputs.nightly_sample_percent }}
-          # Preserve automatic suites except for explicitly scoped manual diagnostics.
+          TAOMNI_QA_BROWSER_PUBLIC: ${{ github.event_name == 'workflow_dispatch' && inputs.scope == 'selected' && inputs.module_profile == 'full' && inputs.native_release && inputs.head == github.sha && inputs.features == '' && inputs.tags == 'crash-regression' && inputs.case_ids == 'TC-RDPS-PERF-01-performance-budget,TC-BV2-PUBLIC-002,TC-BV2-PUBLIC-003' && '1' || '' }}
           QA_TAGS: ${{ (inputs.scope == 'selected' || inputs.scope == 'impacted') && !(github.event_name == 'workflow_dispatch' && inputs.scope == 'selected' && inputs.exact_cases && inputs.case_ids != '' && inputs.features == '' && inputs.tags == '') && format('{0},crash-regression,ui-contract', inputs.tags) || inputs.tags }}
         run: python -m qa_ui_auto.ci plan
       - name: Check whether Linux browser compatibility is the only signed Mail consumer

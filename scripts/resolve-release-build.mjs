@@ -118,7 +118,10 @@ function firstReleaseSlugs() {
 }
 
 export function rehearsesFirstUpgrade(plan) {
-  return !plan.tag && !plan.candidate_run && JSON.stringify(JSON.parse(plan.modules).sort()) === JSON.stringify(firstReleaseSlugs());
+  // The catalog signer selects exactly legacy-upgrade.json from the signed
+  // artifacts, including when the joint candidate also builds other modules.
+  const requested = new Set(JSON.parse(plan.modules));
+  return !plan.tag && !plan.candidate_run && firstReleaseSlugs().every((slug) => requested.has(slug));
 }
 
 export function selectPublicationModules(plan, lookup = publishedModuleCatalogTag) {

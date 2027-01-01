@@ -87,6 +87,9 @@ test("the first tagged build automatically selects the complete monolith upgrade
   assert(!rehearsesFirstUpgrade({ ...tagged, modules: JSON.stringify(slugs) }));
   assert(rehearsesFirstUpgrade({ tag: "", modules: JSON.stringify([...slugs].reverse()) }));
   assert(!rehearsesFirstUpgrade({ tag: "", modules: JSON.stringify(slugs.slice(1)) }));
+  const joint = { tag: "", modules: JSON.stringify([...slugs, "tao-browser"]) };
+  assert(rehearsesFirstUpgrade(joint));
+  assert(!rehearsesFirstUpgrade({ ...joint, candidate_run: "123" }));
   assert.deepEqual(slugs, ["ai-voice-local", "mail", "mfa", "rdp-client", "rdp-server", "screenshot", "servers", "sockscap", "vnc-client", "vnc-server"]);
   for (const slug of slugs) {
     const manifest = JSON.parse(readFileSync(new URL(`../src-tauri/plugins/${slug}/module.json`, import.meta.url), "utf8"));
