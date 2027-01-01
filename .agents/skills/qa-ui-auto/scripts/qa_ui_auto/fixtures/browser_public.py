@@ -19,8 +19,8 @@ from ..steps import StepError
 
 CASE = "TC-BV2-PUBLIC-001"
 SITES = {
-    "amap": "https://www.amap.com/",
-    "aliyun": "https://www.aliyun.com/",
+    "baidumap": "https://map.baidu.com/",
+    "tencentcloud": "https://cloud.tencent.com/",
     "baidu": "https://www.baidu.com/",
     "bing": "https://cn.bing.com/",
     "gov": "https://www.gov.cn/",
@@ -40,12 +40,23 @@ SITES = {
     "cnblogs": "https://www.cnblogs.com/",
     "gitee": "https://gitee.com/",
 }
+# Use a fresh process and profile for each previously observed renderer crash.
+# A failed renderer must never share a later test's lease or be counted in
+# the 20-site summary.
+REGRESSIONS = {
+    "TC-BV2-PUBLIC-002": {"amap": "https://www.amap.com/"},
+    "TC-BV2-PUBLIC-003": {"aliyun": "https://www.aliyun.com/"},
+}
+MATRICES = {CASE: SITES, **REGRESSIONS}
+ALL_SITES = {key: url for matrix in MATRICES.values() for key, url in matrix.items()}
+
 # Cross-host redirects are explicit. Never accept arbitrary suffixes, a search
 # result for a mistyped URL, or a different origin behind a captive portal.
 REDIRECTS = {
     "bing": ("www.bing.com", "bing.com"),
     "xinhua": ("www.xinhuanet.com",),
     "amap": ("amap.com",),
+    "baidumap": ("ditu.baidu.com",),
     "ctrip": ("you.ctrip.com",),
     "gitee": ("www.gitee.com",),
 }
@@ -86,7 +97,7 @@ def install_platform(owner):
 
 
 def setup(owner):
-    if (owner.case_id != CASE or tuple(owner.fixtures) != ("reset_db", "browser_public")
+    if (owner.case_id not in MATRICES or tuple(owner.fixtures) != ("reset_db", "browser_public")
             or owner.cfg["app"]["mode"] != "native" or platform.system() not in ORIGIN
             or os.getenv("TAOMNI_QA_BROWSER_PUBLIC") != "1"):
         raise StepError("Public browsing requires an explicit TAOMNI_QA_BROWSER_PUBLIC=1 native run")
@@ -97,7 +108,7 @@ def setup(owner):
         owner.public_digest = install_platform(owner)
     owner.public_rows = []
     owner.public_open = False
-    for key, address in SITES.items():
+    for key, address in MATRICES[owner.case_id].items():
         owner.values["public_" + key] = address
 
 
@@ -144,7 +155,7 @@ return row;
 
 
 def accepted(key, row):
-    hosts = (urlsplit(SITES[key]).hostname, *REDIRECTS.get(key, ()))
+    hosts = (urlsplit(ALL_SITES[key]).hostname, *REDIRECTS.get(key, ()))
     return (row["origin"].removesuffix("/") in {"https://" + host for host in hosts}
             and not row["error"] and not row["loading"] and row["lease"]
             and row["tabs"] == row["surfaces"] == 1 and row["document"] > 0
@@ -184,17 +195,18 @@ def visit(ctx, key):
     if recorded:
         with (Path(ctx.case_dir) / ("public-" + key + ".png")).open("xb") as stream:
             stream.write(base64.b64decode(preview, validate=True))
-    return dict(key=key, url=SITES[key], seconds=round(time.monotonic() - start, 2),
+    return dict(key=key, url=ALL_SITES[key], seconds=round(time.monotonic() - start, 2),
                 passed=bool(ready is not None and now - ready >= 0.8 and accepted(key, row) and recorded),
                 **row)
 
 
 def run(ctx, phase):
     owner = ctx.fixture_context
-    if (owner.case_id != CASE or Path(owner.case_dir).resolve() != Path(ctx.case_dir).resolve()
+    if (owner.case_id not in MATRICES or Path(owner.case_dir).resolve() != Path(ctx.case_dir).resolve()
             or ctx.session.execute("return location.origin") != ORIGIN[platform.system()]):
         raise StepError("Wrong native public browser owner")
     rows = owner.public_rows
+    sites = MATRICES[owner.case_id]
     folder = Path(ctx.case_dir)
     if owner.public_open:
         if phase != "closed":
@@ -211,8 +223,8 @@ def run(ctx, phase):
         owner.public_open = False
         rows[-1]["released"] = True
         return "Closed the native surface and released the profile"
-    if len(rows) < len(SITES):
-        if phase != tuple(SITES)[len(rows)]:
+    if len(rows) < len(sites):
+        if phase != tuple(sites)[len(rows)]:
             raise StepError("Out-of-order public browser check")
         row = visit(ctx, phase)
         rows.append(row)
@@ -220,7 +232,7 @@ def run(ctx, phase):
         with (folder / ("public-" + phase + ".json")).open("x", encoding="utf8") as stream:
             json.dump(row, stream)
         return f"Recorded {phase} successful={row['passed']} in {row['seconds']}s"
-    if phase != "complete" or len(rows) != 20:
+    if phase != "complete" or len(rows) != (20 if owner.case_id == CASE else 1):
         raise StepError("Incomplete public site matrix")
     failed = [row["key"] for row in rows if not (row["passed"] and row.get("released"))]
     record = dict(platform=platform.system(), package=owner.public_digest, sites=rows, failed=failed)
@@ -229,4 +241,4 @@ def run(ctx, phase):
     write_report(folder, record)
     if failed:
         raise StepError("Public navigation failed for " + ", ".join(failed))
-    return "Verified all 20 HTTPS documents, native surfaces and profile releases"
+    return f"Verified {len(rows)} HTTPS documents, native surfaces and profile releases"
