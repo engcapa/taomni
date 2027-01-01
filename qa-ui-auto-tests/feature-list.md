@@ -15364,6 +15364,22 @@ controls:
   selector: '[data-testid="backup-journal-result"]'
   kind: interactive
   optional: true
+- id: backup-journal-member
+  selector: '[data-testid="backup-journal-member"]'
+  kind: interactive
+  optional: true
+- id: backup-journal-verified
+  selector: '[data-testid="backup-journal-verified"]'
+  kind: interactive
+  optional: true
+- id: backup-journal-history
+  selector: '[data-testid="backup-journal-history"]'
+  kind: interactive
+  optional: true
+- id: backup-journal-apply
+  selector: '[data-testid="backup-journal-apply"]'
+  kind: display
+  optional: true
 - id: backup-journal-next
   selector: '[data-testid="backup-journal-next"]'
   kind: display
@@ -27340,6 +27356,8 @@ R1971–R1975 的 TC-AGENT-355、356 核对公开 NDJSON 的末行换行、逐�
 R1821–R1825 的 TC-AGENT-353、354 在离线 ACP 工作区复核公开 JSON Lines 的逐行结构、文件摘要、逐类审批、历史保留、取消与拒绝。真实程序、各系统原生选择器、跨轮传递与撤权仍须独立验证。
 
 合并主线 0d67fa60f 后，TC-AGENT-ORACLE-03 和 TC-AGENT-HBASE-FLAGS-03 另核对服务令牌与共享存储设备密钥。通用凭据入口拒绝读取或替换两者，撤回指定服务令牌不应影响存储登记。真实验收另列。
+
+R2216–R2220 的 TC-AGENT-144、150、156、337、342 区分预览、提交后状态和资料冲突。仅在发布前按原始编号核实单份副本与独立历史后显示权限模板，未执行命令。
 
 R2211–R2215 的 TC-AGENT-015 增加整页记录均未能核验后的下一批预览，分别核对空批、取消、重新确认及实际影响数。
 

@@ -49,7 +49,11 @@ it("keeps original and interrupted instructions distinct without accepting ident
   expect(screen.getByTestId("backup-journal-phase")).toHaveValue("before");
   expect(missing("guide")).toBeNull();
   fireEvent.change(screen.getByTestId("backup-journal-result"), { target: { value: "eligible" } });
-  expect(guide()).toHaveTextContent("--agent-journal-member <id>");
+  expect(guide()).not.toHaveTextContent("--confirm-review");
+  fireEvent.change(screen.getByTestId("backup-journal-member"), { target: { value: "3" } });
+  fireEvent.click(screen.getByTestId("backup-journal-verified"));
+  fireEvent.click(screen.getByTestId("backup-journal-history"));
+  expect(guide()).toHaveTextContent('--agent-journal-member "<id>" --ordinal 3');
   phase("partial");
   expect(guide()).not.toHaveTextContent("--agent-journal-member");
   expect(guide()).toHaveTextContent("Preserve the journal, instruction, staging, numbered files and both backup sets");

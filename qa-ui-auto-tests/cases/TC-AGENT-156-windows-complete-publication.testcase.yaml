@@ -40,7 +40,7 @@ steps:
     value: eligible
 - assert_text:
     selector: '[data-testid="backup-journal-next"]'
-    contains: --agent-journal-member <id> --ordinal <number>
+    contains: scope=agent-journal-members, committed=true, applied=false
 - select_option:
     selector: '[data-testid="backup-journal-phase"]'
     value: partial
@@ -382,7 +382,7 @@ verification:
     - step: 12
       expectation: Retain the original before-move scope.
     - step: 14
-      expectation: Retain single-file approval for the original phase.
+      expectation: The pre-rotation preview has its own scope and requires a fresh decision.
     - step: 16
       expectation: Retain the strictly incomplete stage.
     - step: 20

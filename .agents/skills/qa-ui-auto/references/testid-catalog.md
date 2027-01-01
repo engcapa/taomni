@@ -8206,6 +8206,10 @@
 - `[data-testid="backup-journal-trust"]` — display [optional] — F-BACKUP-1.backup-journal-trust
 - `[data-testid="backup-journal-command"]` — display [optional] — F-BACKUP-1.backup-journal-command
 - `[data-testid="backup-journal-result"]` — interactive [optional] — F-BACKUP-1.backup-journal-result
+- `[data-testid="backup-journal-member"]` — interactive [optional] — F-BACKUP-1.backup-journal-member
+- `[data-testid="backup-journal-verified"]` — interactive [optional] — F-BACKUP-1.backup-journal-verified
+- `[data-testid="backup-journal-history"]` — interactive [optional] — F-BACKUP-1.backup-journal-history
+- `[data-testid="backup-journal-apply"]` — display [optional] — F-BACKUP-1.backup-journal-apply
 - `[data-testid="backup-journal-next"]` — display [optional] — F-BACKUP-1.backup-journal-next
 - `[data-testid="backup-parent-inspect"]` — interactive [optional] — F-BACKUP-1.backup-parent-inspect
 - `[data-testid="backup-parent-failed"]` — display [optional] — F-BACKUP-1.backup-parent-failed

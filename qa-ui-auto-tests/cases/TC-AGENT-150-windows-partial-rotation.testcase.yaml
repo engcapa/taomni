@@ -40,7 +40,7 @@ steps:
     value: eligible
 - assert_text:
     selector: '[data-testid="backup-journal-next"]'
-    contains: --agent-journal-member <id> --ordinal <number>
+    contains: scope=agent-journal-members, committed=true, applied=false
 - select_option:
     selector: '[data-testid="backup-journal-phase"]'
     value: partial
@@ -347,7 +347,7 @@ verification:
     - step: 12
       expectation: The original pre-rotation action stays available.
     - step: 14
-      expectation: The original consent has its own scope.
+      expectation: The pre-rotation preview has its own scope and requires a fresh decision.
     - step: 16
       expectation: The independent partial rotation instructions are visible.
     - step: 17

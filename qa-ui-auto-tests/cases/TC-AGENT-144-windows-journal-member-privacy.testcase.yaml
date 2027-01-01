@@ -61,10 +61,47 @@ steps:
     contains: Only a listed Agent file with change=true can be selected
 - assert_text:
     selector: '[data-testid="backup-journal-next"]'
-    contains: --agent-journal-member <id> --ordinal <number> --verified-original-journal --verified-read-only-history
+    contains: scope=agent-journal-members, committed=true, applied=false
+- assert_not_visible: '[data-testid="backup-journal-apply"]'
+- select_option:
+    selector: '[data-testid="backup-journal-member"]'
+    value: '7'
 - assert_text:
     selector: '[data-testid="backup-journal-next"]'
-    contains: --confirm-review <review> before --json
+    contains: Row 7 · orchestration.db-wal
+- assert_disabled: '[data-testid="backup-journal-history"]'
+- click: '[data-testid="backup-journal-verified"]'
+- assert_enabled: '[data-testid="backup-journal-history"]'
+- assert_not_visible: '[data-testid="backup-journal-apply"]'
+- click: '[data-testid="backup-journal-history"]'
+- assert_text:
+    selector: '[data-testid="backup-journal-apply"]'
+    contains: --agent-journal-member "<id>" --ordinal 7 --verified-original-journal --verified-read-only-history
+- assert_text:
+    selector: '[data-testid="backup-journal-apply"]'
+    contains: --confirm-review "<review>" --json
+- select_option:
+    selector: '[data-testid="backup-journal-member"]'
+    value: '3'
+- assert_disabled: '[data-testid="backup-journal-history"]'
+- assert_not_visible: '[data-testid="backup-journal-apply"]'
+- click: '[data-testid="backup-journal-verified"]'
+- assert_not_visible: '[data-testid="backup-journal-apply"]'
+- click: '[data-testid="backup-journal-history"]'
+- assert_text:
+    selector: '[data-testid="backup-journal-apply"]'
+    contains: Template for 3 · orchestration.db-wal only
+- assert_text:
+    selector: '[data-testid="backup-journal-apply"]'
+    contains: --ordinal 3 --verified-original-journal
+- click: '[data-testid="backup-journal-verified"]'
+- assert_not_visible: '[data-testid="backup-journal-apply"]'
+- assert_disabled: '[data-testid="backup-journal-history"]'
+- click: '[data-testid="backup-journal-verified"]'
+- click: '[data-testid="backup-journal-history"]'
+- assert_text:
+    selector: '[data-testid="backup-journal-apply"]'
+    contains: --confirm-review "<review>" --json
 - press:
     selector: '[data-testid="backup-journal-result"]'
     key: Escape
@@ -114,9 +151,24 @@ steps:
 - assert_text:
     selector: '[data-testid="backup-journal-next"]'
     contains: Every additional member requires a fresh review and separate consent
+- assert_text:
+    selector: '[data-testid="backup-journal-next"]'
+    contains: All rows have review=null here, even those with change=true
+- assert_not_visible: '[data-testid="backup-journal-member"]'
+- assert_not_visible: '[data-testid="backup-journal-apply"]'
+- select_option:
+    selector: '[data-testid="backup-journal-result"]'
+    value: 'conflict'
+- assert_text:
+    selector: '[data-testid="backup-journal-next"]'
+    contains: Never supply another row’s review or infer permission from change=true
+- assert_not_visible: '[data-testid="backup-journal-apply"]'
 - select_option:
     selector: '[data-testid="backup-journal-result"]'
     value: verified
+- assert_text:
+    selector: '[data-testid="backup-journal-next"]'
+    contains: applied=false and current.remainingChanges=0
 - assert_text:
     selector: '[data-testid="backup-journal-next"]'
     contains: Check all rows show change=false and restoreAuthorized=false
@@ -151,6 +203,11 @@ steps:
 - select_option:
     selector: '[data-testid="backup-journal-result"]'
     value: eligible
+- select_option:
+    selector: '[data-testid="backup-journal-member"]'
+    value: '0'
+- click: '[data-testid="backup-journal-verified"]'
+- click: '[data-testid="backup-journal-history"]'
 - assert_text:
     selector: '[data-testid="backup-journal-next"]'
     contains: --confirm-review
@@ -244,8 +301,8 @@ verification:
   review: reviewed
   requirements:
   - id: R1
-    requirement: Reach offline guidance without reading a profile or proposing a write. Keep the exact committed and pre-rotation
-      boundaries visible.
+    requirement: Review a committed pre-rotation preview without opening a profile. Require a matching numbered file and
+      independent history before showing the single-file template.
     ui_standard:
     - UI-BTN-01
     - UI-BTN-03
@@ -257,6 +314,9 @@ verification:
     - UI-A11Y-02
     - UI-A11Y-03
     - UI-SEL-01
+    - UI-CHK-01
+    - UI-CHK-03
+    - UI-PAT-06
     - UI-FOC-02
     actions:
     - 1
@@ -266,6 +326,15 @@ verification:
     - 8
     - 18
     - 23
+    - 26
+    - 29
+    - 32
+    - 35
+    - 37
+    - 40
+    - 43
+    - 44
+    - 46
     checkpoints:
     - step: 3
       expectation: The disposable desktop is ready.
@@ -296,16 +365,44 @@ verification:
     - step: 20
       expectation: Prevent use of a private member or a desktop database.
     - step: 21
-      expectation: Require both independent declarations for one selected row.
+      expectation: Only a fresh preview may contain a review for each remaining change.
     - step: 22
-      expectation: Insert only that row’s new review.
+      expectation: No file has been selected or approved.
     - step: 24
-      expectation: Escape closes the guide and clears its local state.
+      expectation: The WAL keeps its original ordinal after the four Notes positions and any gaps.
     - step: 25
-      expectation: The original control regains keyboard focus.
-    - step: 26
-      expectation: No archive was staged.
+      expectation: Match the original journal and the exact row first.
     - step: 27
+      expectation: The read-only history requires a separate decision.
+    - step: 28
+      expectation: Verifying the journal alone cannot reveal the single-member template.
+    - step: 30
+      expectation: Require both independent declarations for one selected row.
+    - step: 31
+      expectation: Insert only that row’s new review.
+    - step: 33
+      expectation: Changing the selected row clears the prior declarations.
+    - step: 34
+      expectation: The old ordinal and approval are gone.
+    - step: 36
+      expectation: History for the previous WAL cannot be reused.
+    - step: 38
+      expectation: The selected WAL occupies the fourth position when there is no Notes database.
+    - step: 39
+      expectation: Only the newly selected ordinal appears in the placeholder command.
+    - step: 41
+      expectation: Revoking the journal declaration withdraws the command immediately.
+    - step: 42
+      expectation: The independent history declaration must be made again.
+    - step: 45
+      expectation: A newly reviewed decision is visible before Escape.
+    - step: 47
+      expectation: Escape closes the guide and clears its local state.
+    - step: 48
+      expectation: The original control regains keyboard focus.
+    - step: 49
+      expectation: No archive was staged.
+    - step: 50
       expectation: The local instructions and keyboard flow are stable.
     results:
     - 3
@@ -326,11 +423,25 @@ verification:
     - 22
     - 24
     - 25
-    - 26
     - 27
+    - 28
+    - 30
+    - 31
+    - 33
+    - 34
+    - 36
+    - 38
+    - 39
+    - 41
+    - 42
+    - 45
+    - 47
+    - 48
+    - 49
+    - 50
   - id: R2
-    requirement: Distinguish an unavailable history, changed approval, lost receipt and the single-member result. Recheck
-      actual state before a normal restart.
+    requirement: Distinguish missing or conflicting evidence, changed approval, lost receipts and a single-member submission.
+      Require a fresh preview before a normal restart.
     ui_standard:
     - UI-BTN-01
     - UI-BTN-03
@@ -344,69 +455,88 @@ verification:
     - UI-SEL-01
     - UI-FOC-02
     actions:
-    - 28
-    - 32
-    - 35
-    - 38
-    - 41
-    - 44
-    - 48
-    checkpoints:
-    - step: 29
-      expectation: The guide is expanded.
-    - step: 30
-      expectation: Keyboard focus moves to the small native result selector.
-    - step: 31
-      expectation: No historical approval or selected result is inherited.
-    - step: 33
-      expectation: An ordinal by itself cannot prove the source.
-    - step: 34
-      expectation: Keep every object for separate diagnosis.
-    - step: 36
-      expectation: A changed set invalidates all earlier approval tokens.
-    - step: 37
-      expectation: Require a new, independent comparison.
-    - step: 39
-      expectation: A lost reply cannot imply no change.
-    - step: 40
-      expectation: Avoid rollback of tightened permissions and automatic replay.
-    - step: 42
-      expectation: A successful change must identify one file without authorizing restore.
-    - step: 43
-      expectation: An earlier review cannot authorize a sibling after the change.
-    - step: 45
-      expectation: Use a fresh zero-remaining result.
-    - step: 46
-      expectation: Restore proceeds through the original recovery authority.
-    - step: 47
-      expectation: Additional failures retain their original evidence.
-    - step: 49
-      expectation: Closing the guide clears the template.
-    - step: 50
-      expectation: Closing the guide clears its result.
-    - step: 51
-      expectation: The initiating button keeps focus.
-    - step: 52
-      expectation: Switching between all six results leaves the view stable.
-    results:
-    - 29
-    - 30
-    - 31
-    - 33
-    - 34
-    - 36
-    - 37
-    - 39
-    - 40
-    - 42
-    - 43
-    - 45
-    - 46
-    - 47
-    - 49
-    - 50
     - 51
+    - 55
+    - 58
+    - 61
+    - 64
+    - 70
+    - 73
+    - 78
+    checkpoints:
+    - step: 52
+      expectation: The guide is expanded.
+    - step: 53
+      expectation: Keyboard focus moves to the small native result selector.
+    - step: 54
+      expectation: No historical approval or selected result is inherited.
+    - step: 56
+      expectation: An ordinal by itself cannot prove the source.
+    - step: 57
+      expectation: Keep every object for separate diagnosis.
+    - step: 59
+      expectation: A changed set invalidates all earlier approval tokens.
+    - step: 60
+      expectation: Require a new, independent comparison.
+    - step: 62
+      expectation: A lost reply cannot imply no change.
+    - step: 63
+      expectation: Avoid rollback of tightened permissions and automatic replay.
+    - step: 65
+      expectation: A successful change must identify one file without authorizing restore.
+    - step: 66
+      expectation: An earlier review cannot authorize a sibling after the change.
+    - step: 67
+      expectation: A submission receipt cannot grant another change.
+    - step: 68
+      expectation: No selectable row comes from a submission receipt.
+    - step: 69
+      expectation: An applied result with remaining changes is never a new preview.
+    - step: 71
+      expectation: Stop on missing reviews or conflicting evidence.
+    - step: 72
+      expectation: Conflicting evidence offers no permission template.
+    - step: 74
+      expectation: Require a separate preview before relying on the zero count.
+    - step: 75
+      expectation: Use a fresh zero-remaining result.
+    - step: 76
+      expectation: Restore proceeds through the original recovery authority.
+    - step: 77
+      expectation: Additional failures retain their original evidence.
+    - step: 79
+      expectation: Closing the guide clears the template.
+    - step: 80
+      expectation: Closing the guide clears its result.
+    - step: 81
+      expectation: The initiating button keeps focus.
+    - step: 82
+      expectation: Switching between all seven results leaves the view stable.
+    results:
     - 52
+    - 53
+    - 54
+    - 56
+    - 57
+    - 59
+    - 60
+    - 62
+    - 63
+    - 65
+    - 66
+    - 67
+    - 68
+    - 69
+    - 71
+    - 72
+    - 74
+    - 75
+    - 76
+    - 77
+    - 79
+    - 80
+    - 81
+    - 82
   - id: R3
     requirement: Cancel a historical inspection independently and reset offline guidance when the active scope changes.
     ui_standard:
@@ -420,105 +550,111 @@ verification:
     - UI-A11Y-02
     - UI-A11Y-03
     - UI-SEL-01
+    - UI-CHK-01
+    - UI-CHK-03
+    - UI-PAT-06
     - UI-FOC-02
     actions:
-    - 53
-    - 54
-    - 56
-    - 57
-    - 60
-    - 64
-    - 66
-    - 72
-    - 76
-    - 80
-    - 82
-    - 85
-    - 87
-    - 91
-    checkpoints:
-    - step: 55
-      expectation: The disposable desktop is ready.
-    - step: 58
-      expectation: The separate offline guide is reachable in Backup Settings.
-    - step: 59
-      expectation: No inspection or journal command appears automatically.
-    - step: 61
-      expectation: The guide is expanded.
-    - step: 62
-      expectation: Keyboard focus moves to the small native result selector.
-    - step: 63
-      expectation: No historical approval or selected result is inherited.
-    - step: 65
-      expectation: Select the instructions for a newly reviewed member.
-    - step: 67
-      expectation: The enclosing folder read can be cancelled.
-    - step: 68
-      expectation: Only the outstanding historical read is cancellable.
-    - step: 69
-      expectation: The guide is hidden during a separate operation.
-    - step: 70
-      expectation: No earlier approval instructions survive the scope change.
-    - step: 71
-      expectation: A second read cannot start.
-    - step: 73
-      expectation: Only the enclosing folder control regains focus.
-    - step: 74
-      expectation: Local instructions are available again after cancellation.
-    - step: 75
-      expectation: Cancellation never restores a stale selection.
-    - step: 77
-      expectation: The guide is expanded.
-    - step: 78
-      expectation: Keyboard focus moves to the small native result selector.
-    - step: 79
-      expectation: No historical approval or selected result is inherited.
-    - step: 81
-      expectation: A fresh local result can be selected.
-    - step: 83
-      expectation: A repeated enclosing folder scan is available after cancellation.
-    - step: 84
-      expectation: A completed history response remains separate from this offline guide.
-    - step: 86
-      expectation: The original inspection button regains focus after dismissal.
-    - step: 88
-      expectation: The guide is expanded.
-    - step: 89
-      expectation: Keyboard focus moves to the small native result selector.
-    - step: 90
-      expectation: No historical approval or selected result is inherited.
-    - step: 92
-      expectation: Neither inspection has staged or authorized a restore.
-    - step: 93
-      expectation: Cancellation, retry and scope changes are stable.
-    results:
-    - 55
-    - 58
-    - 59
-    - 61
-    - 62
-    - 63
-    - 65
-    - 67
-    - 68
-    - 69
-    - 70
-    - 71
-    - 73
-    - 74
-    - 75
-    - 77
-    - 78
-    - 79
-    - 81
     - 83
     - 84
     - 86
+    - 87
+    - 90
+    - 94
+    - 95
+    - 96
+    - 97
+    - 99
+    - 105
+    - 109
+    - 113
+    - 115
+    - 118
+    - 120
+    - 124
+    checkpoints:
+    - step: 85
+      expectation: The disposable desktop is ready.
+    - step: 88
+      expectation: The separate offline guide is reachable in Backup Settings.
+    - step: 89
+      expectation: No inspection or journal command appears automatically.
+    - step: 91
+      expectation: The guide is expanded.
+    - step: 92
+      expectation: Keyboard focus moves to the small native result selector.
+    - step: 93
+      expectation: No historical approval or selected result is inherited.
+    - step: 98
+      expectation: Select the instructions for a newly reviewed member.
+    - step: 100
+      expectation: The enclosing folder read can be cancelled.
+    - step: 101
+      expectation: Only the outstanding historical read is cancellable.
+    - step: 102
+      expectation: The guide is hidden during a separate operation.
+    - step: 103
+      expectation: No earlier approval instructions survive the scope change.
+    - step: 104
+      expectation: A second read cannot start.
+    - step: 106
+      expectation: Only the enclosing folder control regains focus.
+    - step: 107
+      expectation: Local instructions are available again after cancellation.
+    - step: 108
+      expectation: Cancellation never restores a stale selection.
+    - step: 110
+      expectation: The guide is expanded.
+    - step: 111
+      expectation: Keyboard focus moves to the small native result selector.
+    - step: 112
+      expectation: No historical approval or selected result is inherited.
+    - step: 114
+      expectation: A fresh local result can be selected.
+    - step: 116
+      expectation: A repeated enclosing folder scan is available after cancellation.
+    - step: 117
+      expectation: A completed history response remains separate from this offline guide.
+    - step: 119
+      expectation: The original inspection button regains focus after dismissal.
+    - step: 121
+      expectation: The guide is expanded.
+    - step: 122
+      expectation: Keyboard focus moves to the small native result selector.
+    - step: 123
+      expectation: No historical approval or selected result is inherited.
+    - step: 125
+      expectation: Neither inspection has staged or authorized a restore.
+    - step: 126
+      expectation: Cancellation, retry and scope changes are stable.
+    results:
+    - 85
     - 88
     - 89
-    - 90
+    - 91
     - 92
     - 93
+    - 98
+    - 100
+    - 101
+    - 102
+    - 103
+    - 104
+    - 106
+    - 107
+    - 108
+    - 110
+    - 111
+    - 112
+    - 114
+    - 116
+    - 117
+    - 119
+    - 121
+    - 122
+    - 123
+    - 125
+    - 126
   - id: R4
     requirement: Keep a failed enclosing-folder inspection separate from journal maintenance and do not recreate any lock.
     ui_standard:
@@ -534,56 +670,56 @@ verification:
     - UI-SEL-01
     - UI-FOC-02
     actions:
-    - 94
-    - 95
-    - 97
-    - 98
-    - 101
-    - 105
-    - 107
-    - 111
-    - 113
+    - 127
+    - 128
+    - 130
+    - 131
+    - 134
+    - 138
+    - 140
+    - 144
+    - 146
     checkpoints:
-    - step: 96
+    - step: 129
       expectation: The disposable desktop is ready.
-    - step: 99
+    - step: 132
       expectation: The separate offline guide is reachable in Backup Settings.
-    - step: 100
+    - step: 133
       expectation: No inspection or journal command appears automatically.
-    - step: 102
+    - step: 135
       expectation: A failed history read exposes an actionable diagnostic.
-    - step: 103
+    - step: 136
       expectation: Do not remove original recovery state.
-    - step: 104
+    - step: 137
       expectation: A failed history read cannot automatically enter journal maintenance.
-    - step: 106
+    - step: 139
       expectation: Clearing the error restores the original action.
-    - step: 108
+    - step: 141
       expectation: The guide is expanded.
-    - step: 109
+    - step: 142
       expectation: Keyboard focus moves to the small native result selector.
-    - step: 110
+    - step: 143
       expectation: No historical approval or selected result is inherited.
-    - step: 112
+    - step: 145
       expectation: An unresolved block requires independent recovery.
-    - step: 114
+    - step: 147
       expectation: No blocked record persists.
-    - step: 115
+    - step: 148
       expectation: The blocked path closes cleanly.
     results:
-    - 96
-    - 99
-    - 100
-    - 102
-    - 103
-    - 104
-    - 106
-    - 108
-    - 109
-    - 110
-    - 112
-    - 114
-    - 115
+    - 129
+    - 132
+    - 133
+    - 135
+    - 136
+    - 137
+    - 139
+    - 141
+    - 142
+    - 143
+    - 145
+    - 147
+    - 148
   visual:
   - check: Read the Windows offline instructions and navigate results in either language
     method: manual
@@ -620,3 +756,6 @@ ui_standard:
 - UI-I18N-04
 - UI-KEY-01
 - UI-SEL-01
+- UI-CHK-01
+- UI-CHK-03
+- UI-PAT-06

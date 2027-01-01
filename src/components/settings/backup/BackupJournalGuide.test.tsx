@@ -49,9 +49,10 @@ it("offers an inert preview for the original committed journal with no path, tok
   const command = screen.getByTestId("backup-journal-command");
   expect(command.textContent).toBe('taomni-cli orchestration profile-privacy --agent-journal-members --profile-dir "<data-directory>" --json');
   choose("eligible");
+  confirmMember();
   expect(next()).toHaveTextContent("Compare current.id and each ordinal, name and byte count");
-  expect(next()).toHaveTextContent("--agent-journal-member <id> --ordinal <number> --verified-original-journal --verified-read-only-history");
-  expect(next()).toHaveTextContent("--confirm-review <review> before --json");
+  expect(next()).toHaveTextContent('--agent-journal-member "<id>" --ordinal 3 --verified-original-journal --verified-read-only-history');
+  expect(next()).toHaveTextContent('--confirm-review "<review>" --json');
   expect(command).not.toHaveTextContent("--confirm-review");
   expect(command).not.toHaveTextContent("--verified");
   expect(controls.invoke).not.toHaveBeenCalled();
@@ -61,6 +62,7 @@ it("keeps blocked, expired, uncertain and verified outcomes separate across lang
   render(<BackupPreviousAgents />);
   open();
   choose("eligible");
+  confirmMember();
   for (const [result, message] of [
     ["blocked", "Never infer ownership from a number"],
     ["changed", "Discard all previous reviews"],
@@ -79,6 +81,7 @@ it("keeps blocked, expired, uncertain and verified outcomes separate across lang
   choose("applied");
   expect(next()).toHaveTextContent("journalChanged=false 和 restoreAuthorized=false");
   choose("eligible");
+  confirmMember();
   expect(next()).toHaveTextContent("只使用选中行最新的 review");
   choose("");
   expect(next()).toBeNull();
@@ -89,6 +92,7 @@ it("respects IME Escape, then restores focus and clears the prior explanation on
   render(<BackupPreviousAgents />);
   open();
   choose("eligible");
+  confirmMember();
   fireEvent.keyDown(select(), { key: "Escape", isComposing: true });
   fireEvent.keyDown(select(), { key: "Escape", keyCode: 229 });
   expect(next()).toHaveTextContent("--confirm-review");
@@ -110,6 +114,7 @@ it("drops the local guide when another scope starts and does not resume it after
   render(<BackupPreviousAgents />);
   open();
   choose("eligible");
+  confirmMember();
   const parent = screen.getByTestId("backup-parent-inspect");
   fireEvent.click(parent);
   expect(parent).toBeDisabled();
@@ -132,6 +137,7 @@ it("clears on Vault state, profile epoch, platform and owner changes without sta
   const hidden = () => expect(screen.queryByTestId("backup-journal-toggle")).toBeNull();
   open();
   choose("eligible");
+  confirmMember();
   act(() => vault.setState({ securityEpoch: vault.getState().securityEpoch + 1 }));
   expect(next()).toBeNull();
   expect(toggle()).toHaveAttribute("aria-expanded", "false");
@@ -159,6 +165,7 @@ it("withdraws every permission template while reviewing any restart failure and 
   render(<BackupPreviousAgents />);
   open();
   choose("eligible");
+  confirmMember();
   const problem = screen.getByTestId("backup-restart-problem");
   const chooseIssue = (value: string) => fireEvent.change(problem, { target: { value } });
   expect(problem).toHaveAccessibleName("Did recovery stop during a restart check?");
@@ -250,6 +257,7 @@ it.each(["hidden", "transition", "empty", "epoch"])("withdraws a restore templat
   render(<BackupPreviousAgents />);
   open();
   choose("eligible");
+  confirmMember();
   expect(next()).toHaveTextContent("--confirm-review");
   act(() => {
     const previous = vault.getState();
@@ -277,6 +285,7 @@ it("reserves unmodified Escape for one guide dismissal and keeps held or modifie
   render(<div onKeyDown={outer}><BackupPreviousAgents /></div>);
   open();
   choose("eligible");
+  confirmMember();
   for (const modifiers of [{ repeat: true }, { altKey: true }, { ctrlKey: true }, { metaKey: true }, { shiftKey: true }]) {
     fireEvent.keyDown(select(), { key: "Escape", ...modifiers });
     expect(next()).toBeVisible();
@@ -299,6 +308,7 @@ it.each([
   render(<BackupPreviousAgents />);
   open();
   choose("eligible");
+  confirmMember();
   const problem = screen.getByTestId("backup-restart-problem");
   fireEvent.change(problem, { target: { value: reason } });
   expect(problem).toHaveValue(reason);
@@ -318,6 +328,7 @@ it.each(["restart-problem", "journal-phase"])("withdraws templates if %s loses i
   render(<BackupPreviousAgents />);
   open();
   choose("eligible");
+  confirmMember();
   const picker = screen.getByTestId("backup-" + name);
   fireEvent.change(picker, { target: { value: "missing-choice" } });
   expect(screen.getByTestId("backup-restart-stop")).toHaveTextContent("Do not recreate an instruction");
@@ -325,5 +336,113 @@ it.each(["restart-problem", "journal-phase"])("withdraws templates if %s loses i
   expect(next()).toBeNull();
   fireEvent.keyDown(screen.getByTestId("backup-restart-problem"), { key: "Escape" });
   expect(toggle()).toHaveFocus();
+  expect(controls.invoke).not.toHaveBeenCalled();
+});
+
+function pick(ordinal: string) {
+  fireEvent.change(screen.getByTestId("backup-journal-member"), { target: { value: ordinal } });
+}
+function confirmMember(ordinal = "3") {
+  pick(ordinal);
+  fireEvent.click(screen.getByTestId("backup-journal-verified"));
+  fireEvent.click(screen.getByTestId("backup-journal-history"));
+}
+const template = () => screen.queryByTestId("backup-journal-apply");
+
+it("separates a fresh committed preview from a receipt with remaining files but no new review", () => {
+  render(<BackupPreviousAgents />);
+  open();
+  choose("eligible");
+  expect(next()).toHaveTextContent("scope=agent-journal-members");
+  expect(next()).toHaveTextContent("committed=true");
+  expect(next()).toHaveTextContent("applied=false");
+  expect(next()).toHaveTextContent("restoreAuthorized=false");
+  expect(next()).toHaveTextContent("current.guardedFiles");
+  expect(next()).toHaveTextContent("current.remainingChanges");
+  expect(next()).toHaveTextContent("64 lowercase hexadecimal characters");
+  expect(screen.getByTestId("backup-journal-member")).toHaveDisplayValue("Choose the exact ordinal and file…");
+  expect(next()).not.toHaveTextContent("--confirm-review");
+  confirmMember("0");
+  expect(template()).toBeVisible();
+  choose("applied");
+  expect(next()).toHaveTextContent("scope=agent-journal-member");
+  expect(next()).toHaveTextContent("review=null");
+  expect(next()).toHaveTextContent("change=true");
+  expect(next()).toHaveTextContent("verifiedOriginalJournal=true");
+  expect(next()).toHaveTextContent("verifiedReadOnlyHistory=true");
+  expect(template()).toBeNull();
+  expect(screen.queryByTestId("backup-journal-member")).toBeNull();
+  choose("conflict");
+  expect(next()).toHaveTextContent("Stop");
+  expect(next()).not.toHaveTextContent("--confirm-review");
+  act(() => setLocale("zh-CN"));
+  expect(next()).toHaveTextContent("停止");
+  choose("verified");
+  expect(next()).toHaveTextContent("applied=false");
+  expect(next()).toHaveTextContent("current.remainingChanges=0");
+  choose("eligible");
+  expect(screen.getByTestId("backup-journal-member")).toHaveValue("");
+  expect(template()).toBeNull();
+  expect(controls.invoke).not.toHaveBeenCalled();
+});
+
+it("uses sorted original ordinals across empty slots and requires a new choice for every row", () => {
+  render(<BackupPreviousAgents />);
+  open();
+  choose("eligible");
+  const members = screen.getByTestId("backup-journal-member");
+  expect(within(members).getAllByRole("option")).toHaveLength(9);
+  for (const offset of [0, 4]) {
+    for (const [index, suffix] of ["", "-journal", "-shm", "-wal"].entries()) {
+      const ordinal = String(index + offset);
+      const name = "orchestration.db" + suffix;
+      expect(within(members).getByRole("option", { name: ordinal + " · " + name })).toHaveValue(ordinal);
+      pick(ordinal);
+      const row = screen.getByTestId("backup-journal-verified");
+      const history = screen.getByTestId("backup-journal-history");
+      expect(row).not.toBeChecked();
+      expect(row).toHaveAccessibleName(new RegExp(ordinal + " · " + name));
+      expect(history).toBeDisabled();
+      expect(template()).toBeNull();
+      fireEvent.click(row);
+      expect(template()).toBeNull();
+      fireEvent.click(history);
+      const code = template()?.querySelector("code");
+      expect(code?.textContent).toBe('taomni-cli orchestration profile-privacy --agent-journal-member "<id>" --ordinal '
+        + ordinal + ' --verified-original-journal --verified-read-only-history --profile-dir "<data-directory>" --confirm-review "<review>" --json');
+      expect(code).not.toHaveTextContent(name);
+    }
+  }
+  pick("8");
+  expect(template()).toBeNull();
+  expect(screen.queryByTestId("backup-journal-history")).toBeNull();
+  expect(within(guide()).queryByRole("textbox")).toBeNull();
+  expect(controls.invoke).not.toHaveBeenCalled();
+});
+
+it("withdraws both declarations on a changed row and clears them before switching phases", () => {
+  render(<BackupPreviousAgents />);
+  open();
+  choose("eligible");
+  confirmMember("5");
+  fireEvent.click(screen.getByTestId("backup-journal-verified"));
+  expect(template()).toBeNull();
+  expect(screen.getByTestId("backup-journal-history")).not.toBeChecked();
+  expect(screen.getByTestId("backup-journal-history")).toBeDisabled();
+  fireEvent.click(screen.getByTestId("backup-journal-verified"));
+  expect(template()).toBeNull();
+  fireEvent.click(screen.getByTestId("backup-journal-history"));
+  act(() => setLocale("zh-CN"));
+  expect(template()).toHaveTextContent("只使用选中行最新的 review");
+  expect(template()).toHaveTextContent("--ordinal 5");
+  choose("blocked");
+  expect(template()).toBeNull();
+  choose("eligible");
+  confirmMember("3");
+  fireEvent.change(screen.getByTestId("backup-journal-phase"), { target: { value: "partial" } });
+  expect(template()).toBeNull();
+  fireEvent.change(screen.getByTestId("backup-journal-phase"), { target: { value: "before" } });
+  expect(select()).toHaveValue("");
+  expect(next()).toBeNull();
   expect(controls.invoke).not.toHaveBeenCalled();
 });

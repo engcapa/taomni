@@ -4,6 +4,7 @@ import { useId, useLayoutEffect, useRef, useState } from "react";
 import { useT } from "../../../lib/i18n";
 import { Button } from "../../ui/Button";
 import { BackupClosedGuide } from "./BackupClosedGuide";
+import { BackupJournalMember } from "./BackupJournalMember";
 import { BackupPublishedGuide } from "./BackupPublishedGuide";
 import { BackupReplacedGuide } from "./BackupReplacedGuide";
 import { BackupOriginalCopies } from "./BackupOriginalCopies";
@@ -148,7 +149,7 @@ export function BackupJournalGuide() {
               : phase === "tail" ? <BackupStagedTailGuide />
               : phase === "replaced" ? <BackupReplacedGuide />
               : phase === "uncommitted" ? <BackupUncommittedGuide />
-              : phase === "published" ? <BackupPublishedGuide /> : phase === "partial" ? <BackupRotationGuide /> : (
+              : phase === "published" ? <BackupPublishedGuide /> : phase === "partial" ? <BackupRotationGuide /> : phase === "before" && (
               <>
                 <code className="block select-text break-all" data-testid="backup-journal-command">
                   {'taomni-cli orchestration profile-privacy --agent-journal-members --profile-dir "<data-directory>" --json'}
@@ -157,7 +158,8 @@ export function BackupJournalGuide() {
                   <select className="taomni-input w-full" ref={choice}
                     data-testid="backup-journal-result" value={result} onChange={(event) => setResult(event.target.value)}>
                     <option value="">{t("orchestration.journalChoose")}</option>
-                    <option value="eligible">{t("orchestration.journalEligible")}</option>
+                    <option value="eligible">{t("orchestration.journalFresh")}</option>
+                    <option value="conflict">{t("orchestration.journalTemplateConflict")}</option>
                     <option value="blocked">{t("orchestration.journalBlocked")}</option>
                     <option value="changed">{t("orchestration.journalChanged")}</option>
                     <option value="incomplete">{t("orchestration.journalIncomplete")}</option>
@@ -166,13 +168,9 @@ export function BackupJournalGuide() {
                   </select>
                 </label>
                 {result && (
-                  <div className="space-y-2" role="status" data-testid="backup-journal-next">
-                    {result === "eligible" && (
-                      <>
-                        <p>{t("orchestration.journalCompare")}</p>
-                        <p className="select-text break-all">{t("orchestration.journalApprove")}</p>
-                      </>
-                    )}
+                  <div className="space-y-2" role={result === "eligible" ? undefined : "status"} data-testid="backup-journal-next">
+                    {result === "eligible" && <BackupJournalMember />}
+                    {result === "conflict" && <p className="text-ui-warning">{t("orchestration.journalTemplateStop")}</p>}
                     {result === "blocked" && <p className="text-ui-warning">{t("orchestration.journalBlockedHelp")}</p>}
                     {result === "changed" && <p>{t("orchestration.journalChangedHelp")}</p>}
                     {result === "incomplete" && <p className="text-ui-warning">{t("orchestration.journalIncompleteHelp")}</p>}
