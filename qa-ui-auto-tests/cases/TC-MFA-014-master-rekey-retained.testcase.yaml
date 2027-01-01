@@ -93,7 +93,7 @@ steps:
     equal: 0
 - click: '[data-testid="nav-mode-home"]'
 - click: '[data-testid="side-tab-tools"]'
-- click: '[data-testid="sidebar-tool-mfa"]'
+- assert_visible: '[data-testid="mfa-tab"]'
 - wait_for: '[data-testid="vault-unlock-dialog"]'
 - fill:
     selector: '[data-testid="vault-unlock-pw"]'
@@ -188,7 +188,6 @@ verification:
     - 33
     - 36
     - 37
-    - 38
     - 40
     - 41
     checkpoints:
@@ -200,6 +199,8 @@ verification:
       expectation: Explicit lock transitions to locked.
     - step: 35
       expectation: No background unlock dialog or sensitive MFA element remains after lock.
+    - step: 38
+      expectation: Tools restores the retained MFA manager.
     - step: 42
       expectation: The original password cannot unlock the rekeyed Vault.
     - step: 43
@@ -209,6 +210,7 @@ verification:
     - 32
     - 34
     - 35
+    - 38
     - 42
     - 43
   - id: R3

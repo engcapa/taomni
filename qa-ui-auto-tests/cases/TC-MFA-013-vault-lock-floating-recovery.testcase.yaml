@@ -49,7 +49,7 @@ steps:
 - assert_no_runtime_errors: null
 - click: '[data-testid="nav-mode-home"]'
 - click: '[data-testid="side-tab-tools"]'
-- click: '[data-testid="sidebar-tool-mfa"]'
+- assert_visible: '[data-testid="mfa-tab"]'
 - wait_for: '[data-testid="vault-unlock-dialog"]'
 - fill: {selector: '[data-testid="vault-unlock-pw"]', value: wrong-master-password}
 - click: '[data-testid="vault-unlock-confirm"]'
@@ -92,14 +92,15 @@ verification:
   - id: R2
     ui_standard: [UI-DLG-07]
     requirement: Lock receipt clears codes from both mounted views; a wrong unlock cannot restore them.
-    actions: [26, 28, 30, 34, 35, 36, 38, 39]
+    actions: [26, 28, 30, 34, 35, 38, 39]
     checkpoints:
     - {step: 31, expectation: The pinned floating view shows its locked gate.}
     - {step: 32, expectation: 'No background unlock dialog, code, QR image or exported secret remains in the document.'}
+    - {step: 36, expectation: Tools restores the retained MFA manager.}
     - {step: 37, expectation: Returning to the MFA tab requires unlock.}
     - {step: 40, expectation: A wrong password is refused.}
     - {step: 41, expectation: Both views remain free of codes after the refusal.}
-    results: [31, 32, 40, 41]
+    results: [31, 32, 36, 40, 41]
   - id: R3
     requirement: A verified unlock reloads one retained account at its advanced counter, and export still verifies the password.
     actions: [42, 43, 47, 48, 50, 51, 54, 55, 57, 59]
