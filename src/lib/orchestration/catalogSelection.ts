@@ -1,9 +1,11 @@
 // Only products with an independently bound target and owner may use this
 // lifecycle. Each product keeps its own ticket map and acknowledgement shape.
 import { fields, operationApi, time, uuid } from "./workerOperation";
+import { checkedRemoteStart } from "./remoteSession";
+import { checkedCatalogHistory, createCatalogReceipts } from "./catalogReceipts";
 import {
   readDatabaseCatalog, readDatabaseHistory, validDatabaseRoute,
-  type DatabaseBinding, type DatabaseRoute, type DatabaseTarget, type MariaTarget, type PanweiTarget, type ClickhouseTarget, type StarrocksTarget, type TrinoTarget,
+  type DatabaseBinding, type DatabaseRecord, type DatabaseRoute, type DatabaseTarget, type MariaTarget, type PanweiTarget, type ClickhouseTarget, type StarrocksTarget, type TrinoTarget,
   type PublicScoresTarget, type redisScoresAction,
   type PrestoTarget, type SqlserverTarget, type OracleTarget, type HbaseFlagsTarget, type PgStatsTarget,
   type mariaAction, type panweiAction, type clickhouseAction, type starrocksAction, type trinoAction, type prestoAction, type sqlserverAction, type oracleAction, type hbaseFlagsAction, type pgStatsAction,
@@ -28,7 +30,7 @@ export interface SelectionTicket {
 type Owner = "scoreOwner" | "mariadbOwner" | "panweiOwner" | "clickhouseOwner" | "starrocksOwner" | "trinoOwner" | "prestoOwner" | "sqlserverOwner" | "oracleOwner" | "flagsOwner" | "statsOwner";
 type Reference = "publicScoresTarget" | "mariadbTarget" | "panweiTarget" | "clickhouseTarget" | "starrocksTarget" | "trinoTarget" | "prestoTarget" | "sqlserverTarget" | "oracleTarget" | "flagsTarget" | "statsTarget";
 type Evidence = "acknowledgePublicScores" | "acknowledgeMariadb" | "acknowledgePanwei" | "acknowledgeClickhouse" | "acknowledgeStarrocks" | "acknowledgeTrino" | "acknowledgePresto" | "acknowledgeSqlserver" | "acknowledgeOracle" | "acknowledgeFlags" | "acknowledgeRelationStats";
-type CatalogTarget = PublicScoresTarget | MariaTarget | PanweiTarget | ClickhouseTarget | StarrocksTarget | TrinoTarget | PrestoTarget | SqlserverTarget | OracleTarget | HbaseFlagsTarget | PgStatsTarget;
+export type CatalogTarget = PublicScoresTarget | MariaTarget | PanweiTarget | ClickhouseTarget | StarrocksTarget | TrinoTarget | PrestoTarget | SqlserverTarget | OracleTarget | HbaseFlagsTarget | PgStatsTarget;
 
 // Narrow the actual target union before recording relational fields.
 // HBase and Redis scores bind the complete ordered assignment in their own policies.
@@ -50,9 +52,12 @@ interface Contract<T extends CatalogTarget, Consent> {
 
 export async function selectionHistory(binding: DatabaseBinding) {
   const result = await readDatabaseHistory(binding);
-  if (result.some((item, i) => item.updatedAtMs > Date.now() || item.updatedAtMs < item.startedAtMs
-    || (i > 0 && result[i - 1].updatedAtMs < item.updatedAtMs))) throw new Error();
+  checkedCatalogHistory(binding, result, []);
   return result;
+}
+
+export function createSelectionReceipts() {
+  return createCatalogReceipts(readDatabaseHistory, request);
 }
 
 export function catalogSelection<T extends CatalogTarget, Consent>(policy: Contract<T, Consent>) {
@@ -123,19 +128,21 @@ export function catalogSelection<T extends CatalogTarget, Consent>(policy: Contr
     await decide(current.binding, ticket.review, false);
   }
 
-  async function start(scope: Selection<T>, ticket: SelectionTicket, check: Consent) {
+  async function startReceipt(scope: Selection<T>, ticket: SelectionTicket, check: Consent, previous: DatabaseRecord[]) {
     const grant = issued.get(ticket);
     if (!grant) throw new Error();
     issued.delete(ticket);
     if (ticket.needsOracleReader || ticket.needsFlagsReader || grant.selection !== snapshot(scope) || ticket.expiresAtMs <= Date.now()) throw new Error();
+    const notBeforeMs = Date.now();
     const result = await request<Opening>(grant.binding, {
       type: "start", review: ticket.review, confirmed: true, [policy.evidence]: policy.confirm(scope, check),
     }, 5);
-    if (grant.selection !== snapshot(scope) || result.review !== ticket.review || result.status !== "started"
-      || result[policy.reference] !== scope.target.targetRef || !uuid(result.operationId)
-      || result.operationId === ticket.review || !time(result.expiresAtMs) || result.expiresAtMs <= Date.now()
-      || result.expiresAtMs > Date.now() + 90000) throw new Error();
-    return result.operationId;
+    if (grant.selection !== snapshot(scope) || result[policy.reference] !== scope.target.targetRef) throw new Error();
+    return checkedRemoteStart(grant.binding, ticket.review, previous, notBeforeMs, result);
+  }
+
+  async function start(scope: Selection<T>, ticket: SelectionTicket, check: Consent) {
+    return (await startReceipt(scope, ticket, check, [])).operationId;
   }
 
   async function bindReader(scope: Selection<T>, ticket: SelectionTicket, token: string) {
@@ -163,5 +170,5 @@ export function catalogSelection<T extends CatalogTarget, Consent>(policy: Contr
       || reply[policy.subscriber] !== scope.owner || grant.selection !== snapshot(scope)) throw new Error();
   }
 
-  return { action: policy.action, list, prepare, discard, start, bindReader };
+  return { action: policy.action, list, prepare, discard, start, startReceipt, bindReader };
 }

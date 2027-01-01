@@ -237,3 +237,21 @@ it("accepts public receipt status only, blocking member or score material in his
   invoke.mockResolvedValueOnce({ ...binding, status: "history", items: [row] });
   expect(await readDatabaseHistory(binding)).toEqual([row]);
 });
+
+it("pins a new score receipt to its own deadline and rejects reuse of a known operation", async () => {
+  const prior = await ticket();
+  const now = Date.now();
+  const old = { operationId, dispatchId: "past", state: "consumed" as const, startedAtMs: now - 130000,
+    updatedAtMs: now - 120000, expiresAtMs: now - 42000 };
+  invoke.mockResolvedValueOnce(opening());
+  await expect(service.startReceipt(source(), prior, checks, [old])).rejects.toThrow();
+  await expect(service.startReceipt(source(), prior, checks, [])).rejects.toThrow();
+  const fresh = await ticket();
+  const receipt = opening();
+  invoke.mockResolvedValueOnce(receipt);
+  const accepted = await service.startReceipt(source(), fresh, checks, []);
+  expect(accepted).toEqual({ operationId, dispatchId: binding.dispatchId, notBeforeMs: expect.any(Number),
+    expiresAtMs: receipt.expiresAtMs });
+  expect(accepted.notBeforeMs).toBeGreaterThanOrEqual(now);
+  expect(submitted("start")).toHaveLength(2);
+});

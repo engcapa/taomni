@@ -36,6 +36,7 @@ interface Ledger {
   rows: DatabaseRecord[];
   pending?: { review: string; mariadbOwner: string; expiresAtMs: number };
   unavailable: boolean;
+  shifted?: boolean;
 }
 
 const ledgers = new WeakMap<object, Map<string, Ledger>>();
@@ -78,7 +79,12 @@ export async function mariaFixture(args: Record<string, unknown>, generation: st
       state.unavailable = false;
       throw new Error();
     }
-    return { ...binding, status: "history", items: structuredClone(state.rows) };
+    const items = structuredClone(state.rows);
+    if (items[0]?.state === "permissions" && query.has("mariaReceiptDrift") && !state.shifted) {
+      state.shifted = true;
+      items[0].expiresAtMs--;
+    }
+    return { ...binding, status: "history", items };
   }
   if (item && (item.state === "reading" || item.state === "ready")) {
     if (command.type !== "cancel" || item.operationId !== command.operationId) throw new Error();

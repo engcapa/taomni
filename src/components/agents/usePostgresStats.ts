@@ -1,28 +1,29 @@
 import { pgStatsAction, type PgStatsTarget } from "../../lib/orchestration/databaseSession";
-import { discardStats, prepareStats, startStats, statsCatalog } from "../../lib/orchestration/postgresStats";
-import { type Authority, type SelectionProps, useCatalogSelection, useSelectionOwner } from "./useCatalogSelection";
+import { discardStats, prepareStats, startStatsReceipt, statsCatalog } from "../../lib/orchestration/postgresStats";
+import { useDatabaseOwner, useDatabaseSelection, type DatabaseAuthority } from "./useDatabaseSelection";
+import type { SelectionProps } from "./useCatalogSelection";
 import type { DisclosureTask } from "./useDisclosureOwner";
 
 export type StatsProps = SelectionProps;
 export function useStatsOwner(props: DisclosureTask) {
-  return useSelectionOwner(props, pgStatsAction);
+  return useDatabaseOwner(props, pgStatsAction);
 }
 
-const authority: Authority<PgStatsTarget> = {
+const authority: DatabaseAuthority<PgStatsTarget> = {
   action: pgStatsAction,
   list: statsCatalog,
   prepare: prepareStats,
   discard: discardStats,
-  start(scope, ticket, checks) {
-    return startStats(scope, ticket, {
+  startReceipt(scope, ticket, checks, previous) {
+    return startStatsReceipt(scope, ticket, {
       noBusinessAccess: checks.exactAuthority,
       acceptApproximation: checks.exactProjection,
-    });
+    }, previous);
   },
 };
 
 export function usePostgresStats(props: StatsProps) {
-  const view = useCatalogSelection(props, authority);
+  const view = useDatabaseSelection(props, authority);
   return {
     ...view,
     noBusinessAccess: view.exactAuthority, checkRole: view.checkAuthority,

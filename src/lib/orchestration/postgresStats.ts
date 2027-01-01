@@ -30,4 +30,6 @@ const policy = catalogSelection<PgStatsTarget, Consent>({
   },
 });
 
-export const { list: statsCatalog, prepare: prepareStats, discard: discardStats, start: startStats } = policy;
+export const {
+  list: statsCatalog, prepare: prepareStats, discard: discardStats, start: startStats, startReceipt: startStatsReceipt,
+} = policy;

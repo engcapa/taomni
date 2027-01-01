@@ -50,4 +50,5 @@ export const redisScores = {
   prepare: policy.prepare,
   discard: policy.discard,
   start: policy.start,
+  startReceipt: policy.startReceipt,
 } as const;

@@ -1,10 +1,11 @@
-import { CatalogReviewPanel } from "./CatalogControls";
+import { DatabaseCatalogPanel } from "./DatabaseCatalogPanel";
 import { useT } from "../../lib/i18n";
 import { databaseStates, mariaAction, type MariaTarget } from "../../lib/orchestration/databaseSession";
 import { endpoint } from "./FleetDatabaseTarget";
 import { type DisclosureTask } from "./useDisclosureOwner";
 import { mariaColumns } from "../../lib/orchestration/mariaColumns";
-import { type Authority, type SelectionProps, useCatalogSelection, useSelectionOwner } from "./useCatalogSelection";
+import type { SelectionProps } from "./useCatalogSelection";
+import { useDatabaseOwner, useDatabaseSelection, type DatabaseAuthority } from "./useDatabaseSelection";
 
 const notices = {
   dismissed: "orchestration.dbDismissed",
@@ -24,11 +25,8 @@ const states = {
 } as const;
 
 export function FleetMariaColumns(props: DisclosureTask) {
-  const { owner, runnable } = useSelectionOwner(props, mariaAction);
+  const { owner, runnable, key } = useDatabaseOwner(props, mariaAction);
   if (!owner) return null;
-  const { task, readOnly, generation, epoch } = props;
-  const key = JSON.stringify([owner, generation, epoch, task.runId, task.id, task.revision, task.agentId,
-    task.activeDispatchId, task.operationId, task.slotHeld, task.state, task.dispatchState, readOnly]);
   return <Panel key={key} {...props} owner={owner} runnable={runnable} />;
 }
 
@@ -83,19 +81,19 @@ const labels = {
   dismiss: "orchestration.mariaDismiss",
 } as const;
 
-const authority: Authority<MariaTarget> = {
+const authority: DatabaseAuthority<MariaTarget> = {
   ...mariaColumns,
-  start(scope, ticket, checks) {
-    return mariaColumns.start(scope, ticket, {
+  startReceipt(scope, ticket, checks, previous) {
+    return mariaColumns.startReceipt(scope, ticket, {
       exactAuthority: checks.exactAuthority,
       columnsOnly: checks.exactProjection,
-    });
+    }, previous);
   },
 };
 
 function Panel(props: SelectionProps & { runnable: boolean }) {
-  const view = useCatalogSelection(props, authority);
-  return <CatalogReviewPanel task={props.task} readOnly={props.readOnly} runnable={props.runnable}
+  const view = useDatabaseSelection(props, authority);
+  return <DatabaseCatalogPanel task={props.task} readOnly={props.readOnly} runnable={props.runnable}
     view={view} ids={ids} labels={labels} notices={notices} states={states}
     identity={view.target && <Identity target={view.target} />} />;
 }

@@ -2,7 +2,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-libra
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { AppDialogProvider } from "../../../lib/appDialogs";
 import { getLocale, setLocale } from "../../../lib/i18n";
-import { databaseAction, mariaAction, mysqlAction, mysqlIndexesAction } from "../../../lib/orchestration/databaseSession";
+import { databaseAction, mariaAction, mysqlAction, mysqlIndexesAction, type DatabaseRecord } from "../../../lib/orchestration/databaseSession";
 import { useOrchestrationStore as fleet } from "../../../stores/orchestrationStore";
 import { useVaultStore as vault } from "../../../stores/vaultStore";
 import { invokeOrchestration, resetOrchestrationStub } from "../../../stubs/commands/orchestration";
@@ -229,9 +229,9 @@ it("drops an outstanding preview when the selection closes before the review ret
   expect(calls("start")).toHaveLength(0);
 });
 
-it("invalidates even batched MySQL scope, Vault, run and owner round trips", async () => {
-  await open();
-  for (const patch of ["subscriber", "grant", "dispatch", "revision", "scope", "vault", "slot", "run"]) {
+it.each(["subscriber", "grant", "dispatch", "revision", "scope", "vault", "slot", "run"])(
+  "invalidates the MariaDB approval after a batched %s change and restoration", async (patch) => {
+    await open();
     await pick();
     press("review");
     await screen.findByTestId("fleet-maria-role");
@@ -254,8 +254,7 @@ it("invalidates even batched MySQL scope, Vault, run and owner round trips", asy
     await waitFor(() => expect(absent("maria-role")).toBeNull());
     expect(calls("start")).toHaveLength(0);
     await waitFor(() => expect(control("list")).toBeEnabled());
-  }
-}, 15000);
+  }, 15000);
 
 it("does not make a consumed release collectible again", async () => {
   await open("&mariaConsumed=1", true);
@@ -291,4 +290,67 @@ it("never resends cancellation after losing the withdrawal receipt", async () =>
   press("refresh");
   await waitFor(() => expect(control("history")).toHaveTextContent("Access ended"));
   expect(calls("cancel")).toHaveLength(1);
+});
+
+it("keeps the started MariaDB deadline through an inconsistent receipt and reconciles without resubmission", async () => {
+  await review("&mariaReceiptDrift=1");
+  accept();
+  press("start");
+  await waitFor(() => expect(control("notice")).toHaveTextContent("There is no automatic retry"));
+  expect(control("refresh")).toHaveFocus();
+  expect(control("list")).toBeDisabled();
+  expect(control("history")).not.toHaveTextContent("MariaDB identity");
+  expect(absent("maria-cancel")).toBeNull();
+  expect(absent("maria-start")).toBeNull();
+  press("refresh");
+  await waitFor(() => expect(control("history")).toHaveTextContent("MariaDB identity"));
+  expect(control("list")).toBeEnabled();
+  expect(calls("start")).toHaveLength(1);
+  expect(calls("cancel")).toHaveLength(0);
+});
+
+it("keeps a confirmed MariaDB withdrawal pending until history agrees with the same revocation", async () => {
+  await open("", true);
+  let replace = true;
+  invoke.mockImplementation(async (name, args) => {
+    const reply = await invokeOrchestration<{ items?: { state: string }[] }>(name, args);
+    if (replace && name === "orchestration_database_session" && args.request.command.type === "history"
+      && reply.items?.[0].state === "revoked") {
+      reply.items[0].state = "consumed";
+      replace = false;
+    }
+    return reply;
+  });
+  press("cancel");
+  await waitFor(() => expect(control("notice")).toHaveTextContent("There is no automatic retry"));
+  expect(control("history")).not.toHaveTextContent("cannot be confirmed or repeated");
+  expect(absent("maria-cancel")).toBeNull();
+  expect(control("list")).toBeDisabled();
+  press("refresh");
+  await waitFor(() => expect(control("history")).toHaveTextContent("Access ended before release"));
+  expect(calls("cancel")).toHaveLength(1);
+  expect(calls("start")).toHaveLength(0);
+});
+
+it("hides another dispatch's ready result and preserves earlier terminal metadata and the current withdrawal", async () => {
+  const now = Date.now();
+  const earlier = { dispatchId: "prior", startedAtMs: now - 6000, updatedAtMs: now - 4000, expiresAtMs: now + 80000 };
+  invoke.mockImplementation(async (name, args) => {
+    const reply = await invokeOrchestration<{ items: DatabaseRecord[] }>(name, args);
+    if (name === "orchestration_database_session" && args.request.command.type === "history") {
+      reply.items.push({ ...earlier, operationId: "667d4cbf-ad78-4441-a07c-7f940d73ab72", state: "ready" },
+        { ...earlier, operationId: "70babc33-c45e-4c90-a26d-e477f3783706", state: "consumed" });
+    }
+    return reply;
+  });
+  await open("", true);
+  expect(control("notice")).toHaveTextContent("A result from another dispatch is hidden");
+  expect(control("history")).not.toHaveTextContent("667d4cbf-ad78-4441-a07c-7f940d73ab72");
+  expect(control("history")).toHaveTextContent("70babc33-c45e-4c90-a26d-e477f3783706");
+  expect(control("history")).toHaveTextContent("Column metadata is ready");
+  press("cancel");
+  await waitFor(() => expect(control("history")).toHaveTextContent("Access ended"));
+  expect(control("history")).not.toHaveTextContent("Column metadata is ready");
+  expect(control("history")).toHaveTextContent("cannot be confirmed or repeated");
+  expect(calls("cancel")).toEqual([{ type: "cancel", operationId: "a90b3e73-76cf-48e1-89a8-45fff2f80698" }]);
 });

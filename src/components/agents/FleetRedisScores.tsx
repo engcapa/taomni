@@ -3,9 +3,10 @@ import { Button } from "../ui/Button";
 import { useT } from "../../lib/i18n";
 import { databaseStates, redisScoresAction, type PublicScoresTarget } from "../../lib/orchestration/databaseSession";
 import { redisScores } from "../../lib/orchestration/redisScores";
-import { CatalogReviewPanel } from "./CatalogControls";
+import { DatabaseCatalogPanel } from "./DatabaseCatalogPanel";
 import { endpoint } from "./FleetDatabaseTarget";
-import { useCatalogSelection, useSelectionOwner, type SelectionProps } from "./useCatalogSelection";
+import type { SelectionProps } from "./useCatalogSelection";
+import { useDatabaseOwner, useDatabaseSelection } from "./useDatabaseSelection";
 import type { DisclosureTask } from "./useDisclosureOwner";
 
 const ids = {
@@ -58,11 +59,8 @@ const states = {
 } as const;
 
 export function FleetRedisScores(props: DisclosureTask) {
-  const { owner, runnable } = useSelectionOwner(props, redisScoresAction);
+  const { owner, runnable, key } = useDatabaseOwner(props, redisScoresAction);
   if (!owner) return null;
-  const { generation, epoch, task, readOnly } = props;
-  const key = JSON.stringify([owner, generation, epoch, task.id, task.runId, task.agentId, task.activeDispatchId,
-    task.revision, task.operationId, task.slotHeld, task.state, task.dispatchState, readOnly]);
   return <ScoresPanel {...props} key={key} owner={owner} runnable={runnable} />;
 }
 
@@ -113,9 +111,9 @@ function ScoreIdentity({ target, reviewing, approved, approve }: {
 }
 
 function ScoresPanel(props: SelectionProps & { runnable: boolean }) {
-  const view = useCatalogSelection(props, redisScores);
+  const view = useDatabaseSelection(props, redisScores);
   const { ticket, target } = view;
-  return <CatalogReviewPanel task={props.task} readOnly={props.readOnly} runnable={props.runnable}
+  return <DatabaseCatalogPanel task={props.task} readOnly={props.readOnly} runnable={props.runnable}
     view={view} ids={ids} states={states} labels={labels} notices={notices}
     identity={target && <ScoreIdentity key={ticket?.review ?? target.targetRef} target={target}
       reviewing={!!ticket} approved={view.approved} approve={(alias, checked) => {

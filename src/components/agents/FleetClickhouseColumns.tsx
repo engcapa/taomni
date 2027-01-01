@@ -1,10 +1,11 @@
-import { CatalogReviewPanel } from "./CatalogControls";
+import { DatabaseCatalogPanel } from "./DatabaseCatalogPanel";
 import { useT } from "../../lib/i18n";
 import { databaseStates, clickhouseAction, type ClickhouseTarget } from "../../lib/orchestration/databaseSession";
 import { clickhouseColumns } from "../../lib/orchestration/clickhouseColumns";
 import { endpoint } from "./FleetDatabaseTarget";
 import { type DisclosureTask } from "./useDisclosureOwner";
-import { type SelectionProps, useCatalogSelection, useSelectionOwner } from "./useCatalogSelection";
+import type { SelectionProps } from "./useCatalogSelection";
+import { useDatabaseOwner, useDatabaseSelection } from "./useDatabaseSelection";
 
 const notices = {
   dismissed: "orchestration.dbDismissed",
@@ -24,11 +25,8 @@ const states = {
 } as const;
 
 export function FleetClickhouseColumns(props: DisclosureTask) {
-  const { owner, runnable } = useSelectionOwner(props, clickhouseAction);
+  const { owner, runnable, key } = useDatabaseOwner(props, clickhouseAction);
   if (!owner) return null;
-  const { task, readOnly, generation, epoch } = props;
-  const key = JSON.stringify([owner, generation, epoch, task.runId, task.id, task.revision, task.agentId,
-    task.activeDispatchId, task.operationId, task.slotHeld, task.state, task.dispatchState, readOnly]);
   return <Panel key={key} {...props} owner={owner} runnable={runnable} />;
 }
 
@@ -93,8 +91,8 @@ const labels = {
 } as const;
 
 function Panel(props: SelectionProps & { runnable: boolean }) {
-  const view = useCatalogSelection(props, clickhouseColumns);
-  return <CatalogReviewPanel task={props.task} readOnly={props.readOnly} runnable={props.runnable}
+  const view = useDatabaseSelection(props, clickhouseColumns);
+  return <DatabaseCatalogPanel task={props.task} readOnly={props.readOnly} runnable={props.runnable}
     view={view} ids={ids} labels={labels} notices={notices} states={states}
     identity={view.target && <Identity target={view.target} />} />;
 }

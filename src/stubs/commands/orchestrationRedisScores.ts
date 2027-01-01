@@ -23,7 +23,8 @@ interface State {
   ticket?: { review: string; owner: string; expiresAtMs: number };
   createdAt?: number;
   unknown?: number;
-  pending?: { time: number; state: "reading" | "ready" | "expired" | "revoked" | "unconfirmed" };
+  delayed?: boolean;
+  pending?: { time: number; updated: number; state: "reading" | "ready" | "expired" | "revoked" | "unconfirmed" };
 }
 interface Command {
   type: string;
@@ -59,16 +60,27 @@ export function redisScoresFixture(args: Record<string, unknown>, generation: st
   const createdAt = state.createdAt ??= now;
   if (pending) {
     const operationId = "5c594f33-5e21-4af0-a146-c1df33163bf9";
-    const row = state.pending ??= { time: now - 2000, state: query.has("scoreReady") ? "ready" : "reading" };
-    const expiresAtMs = row.time + 90000;
+    const first = !state.pending;
+    const row = state.pending ??= { time: now - 2000, updated: now, state: query.has("scoreReady") ? "ready" : "reading" };
+    const slow = query.has("scoreLateHistory");
+    const expiresAtMs = row.time + (slow ? 6000 : 90000);
     const active = row.state === "ready" || row.state === "reading";
-    if (active && now >= expiresAtMs) row.state = "expired";
-    if (command.type === "history") return {
-      ...binding, status: "history", items: [{ operationId, dispatchId, state: row.state,
-        startedAtMs: row.time, updatedAtMs: now, expiresAtMs }],
-    };
+    if (active && now >= expiresAtMs) {
+      row.state = "expired";
+      row.updated = now;
+    }
+    if (command.type === "history") {
+      const snapshot = { ...binding, status: "history", items: [{ operationId, dispatchId, state: row.state,
+        startedAtMs: row.time, updatedAtMs: row.updated, expiresAtMs }] };
+      if (slow && !first && !state.delayed && row.state === "ready") {
+        state.delayed = true;
+        return new Promise<typeof snapshot>((resolve) => window.setTimeout(() => resolve(snapshot), 8000));
+      }
+      return snapshot;
+    }
     if (command.type === "cancel" && command.operationId === operationId && active && now < expiresAtMs) {
       row.state = row.state === "ready" ? "revoked" : "unconfirmed";
+      row.updated = now;
       return { ...binding, operationId, status: row.state === "revoked" ? "revoked" : "cancelling" };
     }
     throw new Error();

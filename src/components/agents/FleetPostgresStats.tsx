@@ -1,4 +1,4 @@
-import { CatalogReviewPanel } from "./CatalogControls";
+import { DatabaseCatalogPanel } from "./DatabaseCatalogPanel";
 import { useT } from "../../lib/i18n";
 import { databaseStates, type PgStatsTarget } from "../../lib/orchestration/databaseSession";
 import { endpoint } from "./FleetDatabaseTarget";
@@ -23,11 +23,8 @@ const states = {
 } as const;
 
 export function FleetPostgresStats(props: DisclosureTask) {
-  const { owner, runnable } = useStatsOwner(props);
+  const { owner, runnable, key } = useStatsOwner(props);
   if (!owner) return null;
-  const { task, readOnly, generation, epoch } = props;
-  const key = JSON.stringify([owner, generation, epoch, task.runId, task.id, task.revision, task.agentId,
-    task.activeDispatchId, task.operationId, task.slotHeld, task.state, task.dispatchState, readOnly]);
   return <Panel key={key} {...props} owner={owner} runnable={runnable} />;
 }
 
@@ -73,7 +70,7 @@ const labels = {
 
 function Panel(props: StatsProps & { runnable: boolean }) {
   const view = usePostgresStats(props);
-  return <CatalogReviewPanel task={props.task} readOnly={props.readOnly} runnable={props.runnable}
+  return <DatabaseCatalogPanel task={props.task} readOnly={props.readOnly} runnable={props.runnable}
     view={view} ids={ids} labels={labels} notices={notices} states={states}
     identity={view.target && <Identity target={view.target} />} />;
 }

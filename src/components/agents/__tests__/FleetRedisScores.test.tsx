@@ -36,6 +36,7 @@ beforeEach(async () => {
 });
 afterEach(() => {
   cleanup();
+  vi.useRealTimers();
   vi.restoreAllMocks();
   vi.unstubAllGlobals();
   setLocale(originalLocale);
@@ -277,4 +278,59 @@ it("shows Chinese source, recipient, release and score controls", async () => {
   press("member");
   expect(control("progress")).toHaveTextContent("已同意 1 项");
   expect(control("start")).toBeDisabled();
+});
+
+it("retires an overdue Redis result despite a stalled poll and ignores its late ready reply", async () => {
+  await open("&scoreReady=1&scoreLateHistory=1");
+  vi.useFakeTimers({ toFake: ["Date", "setTimeout", "clearTimeout"] });
+  await act(async () => { fireEvent.click(item("task-item-T-142")); });
+  expect(control("history")).toHaveTextContent("Scores ready");
+  act(() => setLocale("zh-CN"));
+  await act(async () => { await vi.advanceTimersByTimeAsync(4100); });
+  expect(calls("history")).toHaveLength(3);
+  expect(control("notice")).toHaveTextContent("领取期限已过");
+  expect(absent("cancel")).toBeNull();
+  expect(control("history")).not.toHaveTextContent("分数已就绪");
+  expect(control("history")).not.toHaveTextContent("未在有效期内领取");
+  expect(control("list")).toBeDisabled();
+  act(() => setLocale("en"));
+  expect(control("notice")).toHaveTextContent("The collection window has ended");
+  await act(async () => { press("refresh"); });
+  expect(control("history")).toHaveTextContent("Expired before collection");
+  await act(async () => { await vi.advanceTimersByTimeAsync(10000); });
+  expect(control("list")).toBeEnabled();
+  expect(control("history")).toHaveTextContent("Expired before collection");
+  expect(control("history")).not.toHaveTextContent("Scores ready");
+  expect(absent("cancel")).toBeNull();
+  expect(calls("cancel")).toHaveLength(0);
+  expect(calls("start")).toHaveLength(0);
+});
+
+it.each(["subscriber", "vault"])("ignores an earlier Redis response after the %s changes and returns in one batch", async (cause) => {
+  await open("&scoreReady=1", true);
+  const reads = calls("history").length;
+  let release!: () => void;
+  const held = new Promise<void>((resolve) => { release = resolve; });
+  invoke.mockImplementationOnce(async (name, args) => {
+    const prior = await invokeOrchestration<{ items: { state: string }[] }>(name, args);
+    await held;
+    prior.items[0].state = "consumed";
+    return prior;
+  });
+  press("refresh");
+  const before = fleet.getState();
+  const secure = vault.getState();
+  await act(async () => {
+    if (cause === "subscriber") fleet.setState({ subscriptionId: "other-subscriber" });
+    else vault.setState({ transitionPending: true });
+    fleet.setState(before, true);
+    vault.setState(secure, true);
+  });
+  await act(async () => release());
+  expect(calls("history")).toHaveLength(reads + 2);
+  expect(control("history")).toHaveTextContent("Scores ready");
+  expect(control("history")).not.toHaveTextContent("Score access used");
+  expect(control("cancel")).toHaveTextContent("Withdraw result");
+  expect(calls("start")).toHaveLength(0);
+  expect(calls("cancel")).toHaveLength(0);
 });
