@@ -124,8 +124,9 @@ def released(case):
     until(lambda: case.live.released() and not runtime_roots(case.package) and not case.lab.proxies.tunnels
           and not any(os.path.lexists(path) for path in case.temporary),
           "The old sandboxed user process or lease survived closure", 20)
+    evidence = case.live.normal_exit(case.package)
     case.live = None
-    return dict(leases=0, engines=0, temporary=0)
+    return dict(leases=0, engines=0, temporary=0, **evidence)
 
 
 def blank(case, ctx):
@@ -164,8 +165,9 @@ def retired(case):
           and all(h != case.window.handle for h, _, _ in case.input.port.windows()),
           "Missing confirmed process, window and temporary-profile retirement", 25)
     check(case.bound == recovery.state_files(case.package), "Diagnostics changed ordinary identity settings")
+    evidence = case.live.normal_exit(case.package)
     case.window = case.live = None
-    return dict(cleaned=True, liveProcesses=0, retainedIdentity=True)
+    return dict(cleaned=True, liveProcesses=0, retainedIdentity=True, **evidence)
 
 
 def run(case, ctx, phase):

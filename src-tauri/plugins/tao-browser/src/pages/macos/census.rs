@@ -156,7 +156,16 @@ impl Guard {
         }
         Ok(())
     }
-    pub fn finish(&mut self) -> io::Result<()> {
-        Ok(())
+    pub fn finish(&mut self) -> io::Result<serde_json::Value> {
+        let counts: Vec<_> = b"zgnsrav"
+            .iter()
+            .map(|&tag| {
+                [
+                    self.intents.get(&tag).copied().unwrap_or_default(),
+                    self.observed.values().filter(|v| **v == tag).count() as u32,
+                ]
+            })
+            .collect();
+        Ok(serde_json::json!({"intent":counts}))
     }
 }

@@ -1,0 +1,30 @@
+{
+  "policy": {
+    "cef/libcef/browser/browser_host_base.cc": "3ac79c4a7321541993dc6c31977c9c006cfcf609be4e418145458876b4249090",
+    "cef/libcef/browser/context.cc": "a9e88134da559e0d85ac6366adef707683a311fe18984663996cf9a4ee55226a",
+    "cef/libcef/browser/media_access_query.cc": "121d47f10501cbc0891ec7c8f54886e41a597c1e1de53013154af81abcfa1b96",
+    "cef/libcef/browser/request_context_impl.cc": "b2483b97408e978a914d75623162ebb57525e57f0f55676b92e59ee668b282e8",
+    "content/browser/child_process_launcher_helper_linux.cc": "6e35d6e4febe9d345e7eced7358b5fd5f6017b096aebbbb2786ee421d2229fa3",
+    "content/browser/zygote_host/zygote_host_impl_linux.cc": "e6fc483cfdd45a0c33576f652979378c6e1482bb7568a53b22c5b58295c705ce",
+    "content/common/gpu_pre_sandbox_hook_linux.cc": "5f53c27194d2444ebbbce6a2c2fd21d29219654fdf205c7040ac73ff3e8b812d",
+    "content/zygote/zygote_linux.cc": "1e236a3008a57381be191306abdc4b4fbc40c24289cb249c1722bdf628e69e81",
+    "content/zygote/zygote_main_linux.cc": "238107f5584656172658f495e364676121a7bbf7d718c6c3de14f2541a8a642a",
+    "sandbox/linux/services/namespace_sandbox.cc": "d745137246df479c645860303977e833b5bd0372bf29e52e279428df4573bff2",
+    "sandbox/linux/services/namespace_sandbox.h": "c918e1b829c554eaa2c84575bfcec609c4453a03f65e930a6974a08742892db7",
+    "sandbox/linux/services/taomni_bootstrap_linux.h": "5ed5e9b8c35c848e9e49df6d909056f24e40534a88a77e0d1ad2aaa49ffe6afa",
+    "sandbox/linux/services/taomni_broker_linux.h": "ec2ac6b991d16cc3cbcafa58dac3234c498e72d118dc32ab013ab4bcbe572295",
+    "sandbox/linux/services/taomni_broker_lock_linux.h": "bcacf270df1fe07e67a32425e57c3e93e8b98f73ea5d9c65a4e9abfcdb42edea",
+    "sandbox/linux/services/taomni_gpu_paths_linux.h": "25d56a0257dfa9ac78ac20bf3b2506090e9da49955395b19a47c72a7c96b603a",
+    "sandbox/linux/services/taomni_namespace_linux.h": "4b5be5d8dcf50c8f1e75c39a9bc895387b4fa3f1f301c74ce456a4c81d1334ac",
+    "sandbox/linux/services/taomni_service_linux.h": "5b7bc10d9c529eb3444f70a620c0f27207a50cc93c51116c47d6cf7ae80fdfb1",
+    "sandbox/linux/services/taomni_zygote_policy_linux.h": "f1cfdb74b6aa1b3afb55d466ee260c5e16ec103f270841d8efe917c785728efa",
+    "sandbox/linux/syscall_broker/broker_process.cc": "dd8c74f6d07933bec5da6ba2fc147f53e56dd27c52d8c2c93c3d1a96b3a1d645",
+    "sandbox/policy/linux/bpf_gpu_policy_linux.cc": "8c2292b941200c9e6de44e10719cc30ccdb7bc8a3e1d10a15bb497aef31b7633",
+    "sandbox/policy/linux/sandbox_linux.cc": "d32190cb45683ad54ccdf227b0c0771612411c253b8c799c53be8d58363d3614",
+    "services/network/network_context.cc": "f521c30cfc195ff5723543fc26777641dc357b9ddcd6fb9bda0ce9dd1ec4184e",
+    "third_party/angle/src/common/vulkan/vulkan_icd.cpp": "b1ddee0a8f192f704fd2483bb01936a92d8c0f8fa5558b01a0963b0abc1e60ae",
+    "third_party/angle/src/libANGLE/renderer/vulkan/linux/xcb/DisplayVkXcb.cpp": "018de83c4374cf802bf40cd6d4b482ba3fbd50bce883f12e59788166ea63bee0",
+    "ui/ozone/platform/x11/ozone_platform_x11.cc": "a49a52f41431904e2cc7ef87c4db950ce250bbfa7fd351864c5666ff808a3498"
+  },
+  "gn": "726721a32e6a9aaf2fa22f68ae6c365eab15989d3f36a651d8fcc1d5e3e0c93e"
+}

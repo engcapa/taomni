@@ -18,6 +18,7 @@ export function detail(reason: string | undefined, t: Translate) {
     case "requires-packet-filter": return t("Network isolation is unavailable on this system.", "系统缺少所需的网络隔离能力。");
     case "requires-registered-peer-and-wfp": return t("Requires a verified network filter and approved peers.", "需核实网络筛选器并批准对端。");
     case "appcontainer-bootstrap-required": return t("This Windows build requires AppContainer.", "此 Windows 版本要求启用 AppContainer。");
+    case "namespace-sdk-requires-sandbox": return t("This Linux engine requires its namespace sandbox.", "当前 Linux 引擎要求启用命名空间沙箱。");
     case "signed-helper-sandbox-required": return t("This signed macOS helper requires the sandbox.", "此 macOS 签名辅助进程要求启用沙箱。");
     case "application-proxy-unavailable": return t("Check the application proxy and unlock its credentials.", "请检查应用代理并解锁凭据。");
     case "custom-proxy-missing": return t("Set the host and port for this identity.", "请填写此身份的代理主机和端口。");

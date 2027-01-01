@@ -143,7 +143,8 @@ def receipts(case, ctx, *, pages=1, engines=1):
     check(discover(case.package) == (case.active.desktop, case.active.host)
           and case.active.released() and state_files(case.package) == case.files,
           "Unstable host, release or preference proof")
-    return {"session": redact(state["session"]), "closed": state["closed"], "shutdown": state["retired"],
+    return {**case.active.normal_exit(case.package),
+            "session": redact(state["session"]), "closed": state["closed"], "shutdown": state["retired"],
             "engine": state["engine"]}
 
 

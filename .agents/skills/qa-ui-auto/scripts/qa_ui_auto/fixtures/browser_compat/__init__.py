@@ -111,6 +111,9 @@ def setup(owner, name):
 def teardown(owner):
     instance = owner.browser_comparison
     instance.stack.close()
+    if os.name == "posix":
+        from . import posix_metrics
+        instance.record("retirements", posix_metrics.collect(instance.package.home))
     instance.record("cleanup", {"completed": len(instance.events), "required": len(instance.plan)})
     check(len(instance.events) == len(instance.plan), "Native comparison did not complete every phase")
 

@@ -19,6 +19,7 @@ use std::{
 
 mod census;
 mod gateway;
+pub(super) const NAMESPACE_SDK: bool = cfg!(feature = "linux-namespace-comparison");
 
 pub(super) const PLATFORM: &str = "linux-x86_64";
 pub(super) const IMAGE: &str = "taomni_browser";
@@ -183,11 +184,11 @@ pub(super) fn unavailable() -> Option<&'static str> {
 }
 
 pub(super) fn diagnostic_blocked() -> Option<&'static str> {
-    unavailable()
+    unavailable().or_else(|| NAMESPACE_SDK.then_some("namespace-sdk-requires-sandbox"))
 }
 
 pub(super) struct Guard {
-    link: gateway::Gateway,
+    link: gateway::Boundary,
     census: census::Census,
 }
 impl Guard {
@@ -198,7 +199,10 @@ impl Guard {
         base: &Path,
         diagnostic: bool,
     ) -> io::Result<Self> {
-        let link = gateway::Gateway::receive(socket, route)?;
+        if diagnostic && NAMESPACE_SDK {
+            return Err(refused());
+        }
+        let link = gateway::Boundary::receive(socket, route)?;
         Ok(Self {
             link,
             census: census::Census::new(pid, base, diagnostic)?,
@@ -214,7 +218,8 @@ impl Guard {
         self.census.owner()
     }
     pub fn activate(&mut self) -> io::Result<()> {
-        self.census.establish()?;
+        let service = self.link.connect()?;
+        self.census.establish(service)?;
         self.link.activate()
     }
     pub fn audit(&mut self) -> io::Result<()> {
@@ -223,8 +228,14 @@ impl Guard {
     pub fn complete(&self, closed: u32) -> io::Result<()> {
         self.census.complete(closed)
     }
-    pub fn finish(&mut self) -> io::Result<()> {
-        self.link.finish().map(|_| ())
+    pub fn finish(&mut self) -> io::Result<serde_json::Value> {
+        let counts = self.link.finish()?;
+        Ok(serde_json::json!({
+            "namespaceSdk":NAMESPACE_SDK,
+            "intent":self.census.counts(),
+            "trafficOrder":["denied","link","dns","proxy","webTcp","quic","ice","turn","rtc"],
+            "outbound":counts.frames[0], "inbound":counts.frames[1],
+        }))
     }
 }
 

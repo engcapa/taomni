@@ -10,8 +10,8 @@ int main(int argc, char** argv) {
   using namespace tao_browser;
   CefMainArgs args(argc, argv);
   if (argc != 1) {
-    if (!linux_host::CheckChild(argc, argv) ||
-        fcntl(posix_host::kControl, F_GETFD) >= 0) return 95;
+    if (fcntl(posix_host::kControl, F_GETFD) >= 0 || fcntl(203, F_GETFD) >= 0 ||
+        !linux_host::CheckChild(argc, argv)) return 95;
     const int result = CefExecuteProcess(args, nullptr, nullptr);
     return result < 0 ? 96 : result;
   }

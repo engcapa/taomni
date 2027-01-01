@@ -1,7 +1,7 @@
 //! One supervisor thread owns launch, child reaping and the final verdict.
 //! Linux PR_SET_PDEATHSIG follows the creating thread, never the tab that
 //! happened to start a shared engine.
-use super::{Installed, failed, inventory::Runtime, system};
+use super::{Installed, failed, inventory::Runtime, observation::Observation, system};
 use crate::{
     pages::{
         EngineLease,
@@ -50,6 +50,7 @@ struct Prepared {
     route: Route,
     context: Context,
     runtime: Runtime,
+    observation: Observation,
     diagnostic: bool,
     #[cfg(target_os = "macos")]
     mandatory: Option<taomni_egress_forwarder::LocalProxyForwarder>,
@@ -150,6 +151,7 @@ impl Prepared {
             proof
         };
         let display = install.display.as_ref().map_err(|_| failed())?.clone();
+        let observation = Observation::create(&install.data)?;
         let runtime = Runtime::stage(&install.inventory, context, owner.generation)?;
         Ok(Self {
             packet,
@@ -158,6 +160,7 @@ impl Prepared {
             route,
             context: context.clone(),
             runtime,
+            observation,
             diagnostic: destination.is_none(),
             #[cfg(target_os = "macos")]
             mandatory,
@@ -177,14 +180,14 @@ impl Prepared {
             .env("LANG", "en_US.UTF-8")
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
-            .stderr(Stdio::null())
+            .stderr(Stdio::piped())
             .process_group(0);
         self.display.configure(&mut command)?;
         let control = channel.as_raw_fd();
         let lock = self.runtime.lock.as_raw_fd();
         if [control, lock]
             .iter()
-            .any(|fd| *fd < 3 || matches!(fd, 198 | 199))
+            .any(|fd| *fd < 3 || matches!(fd, 202 | 203))
         {
             return Err(failed());
         }
@@ -193,7 +196,7 @@ impl Prepared {
         unsafe {
             command.pre_exec(move || {
                 libc::umask(0o077);
-                if libc::dup2(control, 198) != 198 || libc::dup2(lock, 199) != 199 {
+                if libc::dup2(control, 202) != 202 || libc::dup2(lock, 203) != 203 {
                     return Err(io::Error::last_os_error());
                 }
                 Ok(())
@@ -214,9 +217,13 @@ impl Prepared {
             let (mut socket, peer) = UnixStream::pair()?;
             socket.set_read_timeout(Some(START))?;
             socket.set_write_timeout(Some(Duration::from_secs(2)))?;
+            self.observation.bind(&self.runtime.base)?;
             child = Some(self.spawn(&peer)?);
             drop(peer);
             let process = child.as_mut().ok_or_else(failed)?;
+            self.observation
+                .attach(process.stderr.take().ok_or_else(failed)?)?;
+            self.observation.at("handshake");
             let mut tag = [0];
             socket.read_exact(&mut tag)?;
             if tag != *b"B" {
@@ -228,6 +235,7 @@ impl Prepared {
             if ids != self.packet[28..124] {
                 return Err(failed());
             }
+            self.observation.at("isolation");
             guard = Some(system::Guard::attach(
                 &socket,
                 self.route,
@@ -235,6 +243,7 @@ impl Prepared {
                 &self.runtime.base,
                 self.diagnostic,
             )?);
+            self.observation.at("bootstrap");
             socket.set_read_timeout(Some(POLL))?;
             self.monitor(
                 &mut socket,
@@ -259,24 +268,41 @@ impl Prepared {
         let exit = child
             .map(|mut child| system::reap(&mut child, result.is_ok(), END))
             .transpose();
-        if exit.is_err() || system::verify_retired(&self.runtime.base).is_err() {
+        let status = exit.as_ref().ok().copied().flatten().flatten();
+        let mut retired = false;
+        let retirement = if exit.is_err() || system::verify_retired(&self.runtime.base).is_err() {
+            Err(io::Error::other("browser-engine-not-retired"))
+        } else {
+            self.runtime.retire()
+        };
+        if retirement.is_err() {
             self.context.quarantine();
-            return Err(failed());
+        } else {
+            retired = true;
         }
-        if let Err(e) = self.runtime.retire() {
-            self.context.quarantine();
-            return Err(e);
-        }
-        boundary?;
-        #[cfg(target_os = "macos")]
-        if denied {
-            return Err(io::Error::other("browser-unexpected-egress"));
-        }
-        result?;
-        if exit? != Some(Some(0)) {
-            return Err(io::Error::other("browser-abnormal-exit"));
-        }
-        Ok(())
+        let evidence = boundary.as_ref().ok().cloned().flatten();
+        let verdict = (|| {
+            result?;
+            retirement?;
+            boundary?;
+            #[cfg(target_os = "macos")]
+            if denied {
+                return Err(io::Error::other("browser-unexpected-egress"));
+            }
+            if exit? != Some(Some(0)) {
+                return Err(io::Error::other("browser-abnormal-exit"));
+            }
+            Ok(())
+        })();
+        self.observation.finish(
+            self.diagnostic,
+            state.verified.load(Ordering::Acquire),
+            verdict.as_ref().err(),
+            status,
+            retired,
+            evidence,
+        )?;
+        verdict
     }
 
     fn monitor(
@@ -295,6 +321,7 @@ impl Prepared {
         let until = Instant::now() + START;
         let mut closed = 0u32;
         loop {
+            self.observation.drain();
             let verified = state.verified.load(Ordering::Acquire);
             if !self.context.current()
                 || !guard.current()
@@ -333,6 +360,7 @@ impl Prepared {
                 }
                 Ok(1) => match event[0] {
                     b'A' if !admitted => {
+                        self.observation.at("context");
                         guard.context()?;
                         socket.write_all(b"A")?;
                         if let Some(token) = self.proof.take() {
@@ -351,9 +379,11 @@ impl Prepared {
                     tag @ (b'R' | b'D')
                         if admitted && !verified && (tag == b'D') == self.diagnostic =>
                     {
+                        self.observation.at("census");
                         guard.activate()?;
                         socket.write_all(&[tag])?;
                         state.verified.store(true, Ordering::Release);
+                        self.observation.at("live");
                         if let Some(control) = diagnostic {
                             control.verified();
                         }
@@ -363,6 +393,7 @@ impl Prepared {
                         closed = closed.checked_add(1).ok_or_else(failed)?
                     }
                     b'F' if verified && closed == state.issued.load(Ordering::Acquire) => {
+                        self.observation.at("shutdown");
                         // All pages have closed. Keep the packet boundary
                         // intact but expect child processes to begin exiting.
                         guard.complete(closed)?;

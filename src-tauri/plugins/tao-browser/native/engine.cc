@@ -154,7 +154,13 @@ class Engine final : public CefApp, public CefBrowserProcessHandler, public CefT
                             "disable-software-rasterizer", "disable-webgl", "disable-webgl2"}) {
       args->AppendSwitch(key);
     }
+#if defined(TAO_LINUX_NAMESPACE_SDK) && !defined(TAO_LINUX_IRIS)
+    // Explicit software compositor comparison. This keeps an isolated
+    // GPU process and its mandatory Chromium filter. No SwiftShader JIT.
+    args->AppendSwitchWithValue("use-gl", "disabled");
+#else
     args->AppendSwitchWithValue("use-gl", "angle");
+#endif
 #ifdef _WIN32
     if (network_.Standard()) {
       args->AppendSwitch("disable-d3d11-warp");
@@ -175,12 +181,16 @@ class Engine final : public CefApp, public CefBrowserProcessHandler, public CefT
     args->AppendSwitchWithValue("use-angle", "metal");
 #else
     const bool wayland = lease_.display == EngineLease::Display::Wayland;
+#if !defined(TAO_LINUX_NAMESPACE_SDK) || defined(TAO_LINUX_IRIS)
     args->AppendSwitchWithValue("use-angle", lease_.route.Chrome() ? "gl-egl" : "gl");
+#endif
     args->AppendSwitchWithValue("ozone-platform", wayland ? "wayland" :
         lease_.display == EngineLease::Display::X11 ? "x11" : "headless");
     if (!lease_.diagnostic) {
       args->AppendSwitch("no-unsandboxed-zygote");
+#ifndef TAO_LINUX_NAMESPACE_SDK
       args->AppendSwitch("gpu-sandbox-start-early");
+#endif
       args->AppendSwitchWithValue("gpu-sandbox-failures-fatal", "yes");
     }
 #endif

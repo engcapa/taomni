@@ -81,14 +81,14 @@ class Native final {
       return 83;
     EngineLease lease;
 #ifdef __linux__
-    if (config_.restricted || !linux_host::Enter(kControl)) return 84;
+    if (config_.restricted || !linux_host::Enter(kControl, config_.diagnostic)) return 84;
     if (std::getenv("WAYLAND_DISPLAY")) lease.display = EngineLease::Display::Wayland;
     else if (std::getenv("DISPLAY")) lease.display = EngineLease::Display::X11;
     else return 85;
     lease.route.relay_host = "10.0.2.2";
 #elif defined(__APPLE__)
     if (!config_.restricted || !config_.relay || config_.diagnostic ||
-        fcntl(199, F_SETFD, FD_CLOEXEC) != 0) return 84;
+        fcntl(203, F_SETFD, FD_CLOEXEC) != 0) return 84;
 #endif
     lease.tools = !config_.diagnostic;
     lease.web_downloads = !config_.diagnostic;

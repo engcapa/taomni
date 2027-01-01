@@ -1,5 +1,8 @@
 #include "isolation.h"
 #include "fork_policy.h"
+#ifdef TAO_LINUX_NAMESPACE_SDK
+#include "namespace_entry.h"
+#endif
 
 #include <arpa/inet.h>
 #include <fcntl.h>
@@ -70,8 +73,7 @@ bool Address(sockaddr& value, const char* text) {
   address->sin_family = AF_INET;
   return inet_pton(AF_INET, text, &address->sin_addr) == 1;
 }
-bool Transfer(int control, int tap) {
-  char tag = 'T';
+bool Transfer(int control, int tap, char tag) {
   struct iovec io{&tag, 1};
   alignas(cmsghdr) std::array<unsigned char, CMSG_SPACE(sizeof(tap))> buffer{};
   msghdr message{};
@@ -87,7 +89,9 @@ bool Transfer(int control, int tap) {
   return sendmsg(control, &message, MSG_NOSIGNAL) == 1;
 }
 
-bool Configure(int control) {
+}  // namespace
+
+bool ConfigureNetwork(int control) {
   int tap = open("/dev/net/tun", O_CLOEXEC | O_RDWR | O_NONBLOCK | O_NOFOLLOW);
   int sock = socket(AF_INET, SOCK_DGRAM | SOCK_CLOEXEC, 0);
   if (tap < 0 || sock < 0) return false;
@@ -103,13 +107,24 @@ bool Configure(int control) {
       Address(dev.ifr_netmask, "255.255.255.0") && ioctl(sock, SIOCSIFNETMASK, &dev) == 0 &&
       Flags(sock, dev) && Address(route.rt_dst, "0.0.0.0") &&
       Address(route.rt_genmask, "0.0.0.0") && Address(route.rt_gateway, "10.0.2.2") &&
-      ioctl(sock, SIOCADDRT, &route) == 0 && Transfer(control, tap);
+      ioctl(sock, SIOCADDRT, &route) == 0 && Transfer(control, tap, 'T');
   return close(tap) == 0 && close(sock) == 0 && ok;
 }
 
-bool DropCapabilities() {
+bool DropPrivileges() {
   __user_cap_header_struct header{_LINUX_CAPABILITY_VERSION_3, 0};
   __user_cap_data_struct sets[_LINUX_CAPABILITY_U32S_3]{};
+  // Each new user namespace starts with a new bounding set. Consume
+  // CAP_SETPCAP while it is still available, then clear all active sets.
+  __user_cap_data_struct before[_LINUX_CAPABILITY_U32S_3]{};
+  if (syscall(SYS_capget, &header, before)) return false;
+  if (before[0].effective & (1U << CAP_SETPCAP)) {
+    for (int capability = 0; capability < 64; ++capability) {
+      int bit = prctl(PR_CAPBSET_READ, capability, 0, 0, 0);
+      if (bit == -1 && errno == EINVAL && capability > CAP_SYS_ADMIN) break;
+      if (bit < 0 || (bit && prctl(PR_CAPBSET_DROP, capability, 0, 0, 0))) return false;
+    }
+  }
   if (syscall(SYS_capset, &header, sets) || syscall(SYS_capget, &header, sets)) return false;
   for (const auto& set : sets) {
     if (set.inheritable || set.permitted || set.effective) return false;
@@ -117,13 +132,14 @@ bool DropCapabilities() {
   return getuid() && getgid() && prctl(PR_GET_NO_NEW_PRIVS, 0, 0, 0, 0) == 1;
 }
 
+namespace {
 bool NoOrphan(int parent) {
   pollfd descriptor{parent, POLLIN, 0};
   return prctl(PR_SET_PDEATHSIG, SIGKILL) == 0 && poll(&descriptor, 1, 0) == 0 && !close(parent);
 }
 
 [[noreturn]] void Wait(int control, pid_t child, bool init) {
-  if (!DropCapabilities()) _exit(103);
+  if (!DropPrivileges()) _exit(103);
   close(control);
   close(STDIN_FILENO);
   close(STDOUT_FILENO);
@@ -141,10 +157,17 @@ bool NoOrphan(int parent) {
 }
 }  // namespace
 
-bool Enter(int control) {
+bool Enter(int control, bool diagnostic) {
+#ifdef TAO_LINUX_NAMESPACE_SDK
+  // This SDK requires Chromium's private namespace launcher. No
+  // unsandboxed entry exists, regardless of the local preference.
+  if (diagnostic) return false;
+#else
+  (void)diagnostic;
+#endif
   struct stat record{};
-  if (fstat(199, &record) || !S_ISREG(record.st_mode) || record.st_nlink != 1 ||
-      fcntl(199, F_SETFD, FD_CLOEXEC)) return false;
+  if (fstat(203, &record) || !S_ISREG(record.st_mode) || record.st_nlink != 1 ||
+      fcntl(203, F_SETFD, FD_CLOEXEC)) return false;
   const auto uid = getuid();
   const auto gid = getgid();
   const auto owner = getppid();
@@ -158,7 +181,14 @@ bool Enter(int control) {
       prctl(PR_SET_PDEATHSIG, SIGKILL) || getppid() != owner ||
       unshare(CLONE_NEWNS | CLONE_NEWNET | CLONE_NEWIPC | CLONE_NEWUTS | CLONE_NEWPID) ||
       mount(nullptr, "/", nullptr, MS_REC | MS_PRIVATE, nullptr) ||
-      !PrivateResolver() || !Configure(control)) return false;
+      !PrivateResolver()) return false;
+#ifdef TAO_LINUX_NAMESPACE_SDK
+  // Only the actual NetworkService will ever own an Internet interface.
+  int gate = NamespaceListener();
+  if (gate < 0 || !Transfer(control, gate, 'L') || close(gate)) return false;
+#else
+  if (!ConfigureNetwork(control)) return false;
+#endif
   int parent = static_cast<int>(syscall(SYS_pidfd_open, getpid(), 0));
   if (parent < 0) return false;
   pid_t child = fork();
@@ -166,7 +196,7 @@ bool Enter(int control) {
   if (child) Wait(control, child, false);
   if (!NoOrphan(parent) || getpid() != 1 ||
       mount("proc", "/proc", "proc", MS_NOSUID | MS_NODEV | MS_NOEXEC, nullptr) ||
-      !DropCapabilities()) _exit(107);
+      !DropPrivileges()) _exit(107);
   // PID 1 reaps adopted children. Exiting this process tears down the
   // kernel PID namespace, including helpers that have left the group.
   parent = static_cast<int>(syscall(SYS_pidfd_open, getpid(), 0));
@@ -174,11 +204,11 @@ bool Enter(int control) {
   child = fork();
   if (child < 0) _exit(109);
   if (child) Wait(control, child, true);
-  return close(199) == 0 && NoOrphan(parent) && getppid() == 1 && getpid() == 2 && DropCapabilities();
+  return close(203) == 0 && NoOrphan(parent) && getppid() == 1 && getpid() == 2 && DropPrivileges();
 }
 
 bool CheckChild(int argc, char** argv) {
-  if (argc < 2 || !DropCapabilities() || getpid() <= 2) return false;
+  if (argc < 2 || !DropPrivileges()) return false;
   // No browser entry is reachable through this branch. The authenticated
   // parent makes the mode decision and independently audits each process.
   std::string_view role;
@@ -197,7 +227,18 @@ bool CheckChild(int argc, char** argv) {
       if (option.starts_with(prefix)) return false;
     }
   }
-  if (role == "zygote") return diagnostic || fork_policy::install();
+#ifdef TAO_LINUX_NAMESPACE_SDK
+  if (diagnostic) return false;
+  if (role == "zygote") return NamespaceZygote() && fork_policy::install();
+  return NamespaceService(argc, argv);
+#else
+  // A sandboxed Linux zygote is init inside its own PID namespace.
+  // Other children must belong to an existing launcher.
+  if (role == "zygote" && !diagnostic)
+    return getpid() == 1 && getppid() == 0 && fork_policy::install();
+  if (getpid() <= 2 || getppid() <= 1) return false;
+  if (role == "zygote") return diagnostic;
   return role == "gpu-process" || role == "utility" || role == "renderer";
+#endif
 }
 }  // namespace tao_browser::linux_host

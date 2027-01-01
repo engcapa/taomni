@@ -12,6 +12,7 @@ use taomni_browser_routing::{portable::Network, portable::ProxyKind, proxy_endpo
 use taomni_plugin_api::{ErrorCode, RpcError};
 use uuid::Uuid;
 pub(super) mod inventory;
+mod observation;
 mod supervisor;
 
 fn failed() -> io::Error {
@@ -20,6 +21,7 @@ fn failed() -> io::Error {
 
 struct Installed {
     generation: Uuid,
+    data: std::path::PathBuf,
     inventory: Arc<inventory::Inventory>,
     display: Result<system::Display, &'static str>,
 }
@@ -41,6 +43,7 @@ impl Installed {
         owners::recover(&data, inventory::recover)?;
         Ok(Self {
             generation,
+            data,
             inventory,
             display: system::Display::probe(),
         })

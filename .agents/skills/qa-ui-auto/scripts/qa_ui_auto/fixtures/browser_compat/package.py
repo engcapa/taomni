@@ -121,7 +121,17 @@ class Package:
                                coreVersion=json.loads((ROOT / "package.json").read_bytes())["version"],
                                mediaSource=record.get("mediaSource", False),
                                dock=record["dock"], failureProbes=record.get("failureProbes", False), input="archive" if release else "installed",
+                               namespaceSdk=record.get("namespaceSdk"),
                                signature="ephemeral comparison", versions={})
+        if "namespaceSdk" in record:
+            sdk = record["namespaceSdk"]
+            check(target() == "linux-x86_64" and not os.getenv("GITHUB_ACTIONS")
+                  and set(sdk) == {"sha256", "policy", "graphics"}
+                  and sdk["graphics"] in ("iris", "software-compositor")
+                  and all(re.fullmatch("[a-f0-9]{64}", sdk[key]) for key in ("sha256", "policy"))
+                  and sdk["policy"] == digest_file(ROOT / "qa-ui-auto-tests/native/browser-v2/compat/linux-sdk-policy.json")
+                  and owner.case_id not in ("TC-BV2-COMPAT-006", "TC-BV2-COMPAT-007"),
+                  "Unattributed or unsupported Linux namespace package")
         migration = owner.case_id == "TC-BV2-COMPAT-001"
         self.active = "current"
         self.versions = ["current", "upgrade"] if release or require_pair else ["current"]

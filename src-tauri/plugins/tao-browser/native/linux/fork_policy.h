@@ -30,6 +30,16 @@ constexpr auto rules() {
   constexpr uint32_t allow = SECCOMP_RET_ALLOW;
   // Classic BPF cannot inspect a clone_args pointer. Decline that ABI
   // as unavailable so libc can use the filtered clone ABI for threads.
+#ifdef TAO_LINUX_NAMESPACE_SDK
+  // The signed protected variant creates each zygote child in a new
+  // network, user and PID namespace with one exact fork. It never uses
+  // a separate unshare() or an already privileged zygote.
+  constexpr auto clone_child = CLONE_NEWPID | CLONE_NEWUSER | CLONE_NEWNET | SIGCHLD;
+  constexpr bool split = false;
+#else
+  constexpr auto clone_child = CLONE_NEWPID | SIGCHLD;
+  constexpr bool split = true;
+#endif
   constexpr sock_filter tail[] = {
       BPF_STMT(BPF_LD | BPF_W | BPF_ABS, offsetof(seccomp_data, nr)),
       BPF_JUMP(BPF_JMP | BPF_JEQ | BPF_K, SYS_execve, 0, 1),
@@ -43,14 +53,14 @@ constexpr auto rules() {
       BPF_JUMP(BPF_JMP | BPF_JEQ | BPF_K, 0, 1, 0),
       BPF_STMT(BPF_RET | BPF_K, deny),
       BPF_STMT(BPF_LD | BPF_W | BPF_ABS, offsetof(seccomp_data, args)),
-      BPF_JUMP(BPF_JMP | BPF_JEQ | BPF_K, CLONE_NEWUSER, scope == Scope::Zygote ? 8 : 0, 0),
+      BPF_JUMP(BPF_JMP | BPF_JEQ | BPF_K, CLONE_NEWUSER, split && scope == Scope::Zygote ? 8 : 0, 0),
       BPF_STMT(BPF_RET | BPF_K, deny),
       BPF_JUMP(BPF_JMP | BPF_JEQ | BPF_K, SYS_clone, 0, 6),
       BPF_STMT(BPF_LD | BPF_W | BPF_ABS, offsetof(seccomp_data, args) + 4),
       BPF_JUMP(BPF_JMP | BPF_JEQ | BPF_K, 0, 1, 0),
       BPF_STMT(BPF_RET | BPF_K, deny),
       BPF_STMT(BPF_LD | BPF_W | BPF_ABS, offsetof(seccomp_data, args)),
-      BPF_JUMP(BPF_JMP | BPF_JEQ | BPF_K, CLONE_NEWPID | SIGCHLD, scope == Scope::Zygote ? 1 : 2, 0),
+      BPF_JUMP(BPF_JMP | BPF_JEQ | BPF_K, clone_child, scope == Scope::Zygote ? 1 : 2, 0),
       BPF_JUMP(BPF_JMP | BPF_JSET | BPF_K, kNamespaces, 1, 0),
       BPF_STMT(BPF_RET | BPF_K, allow),
       BPF_STMT(BPF_RET | BPF_K, deny),

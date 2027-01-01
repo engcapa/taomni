@@ -95,7 +95,8 @@ pub(super) struct Gateway {
 
 impl Gateway {
     pub fn receive(socket: &UnixStream, route: Route) -> io::Result<Self> {
-        let tap = receive(socket)?;
+        let tap = receive(socket, b'T')?;
+        certify(&tap)?;
         let guest = route.guest()?;
         let loopback = guest.is_some_and(|p| p.ip() == Ipv4Addr::new(10, 0, 2, 2));
         let state = Arc::new(AtomicU8::new(SEALED));
@@ -162,7 +163,7 @@ impl Drop for Gateway {
     }
 }
 
-fn receive(socket: &UnixStream) -> io::Result<File> {
+fn receive(socket: &UnixStream, expected: u8) -> io::Result<File> {
     let mut storage = [0usize; 8];
     let mut tag = [0u8; 1];
     let mut iov = libc::iovec {
@@ -197,13 +198,20 @@ fn receive(socket: &UnixStream) -> io::Result<File> {
             header = libc::CMSG_NXTHDR(&message, header);
         }
         if !valid
-            || tag != *b"T"
+            || tag[0] != expected
             || received.len() != 1
             || message.msg_flags & (libc::MSG_CTRUNC | libc::MSG_TRUNC) != 0
         {
             return Err(denied());
         }
-        let tap = received.pop().ok_or_else(denied)?;
+        received.pop().ok_or_else(denied)
+    }
+}
+
+fn certify(tap: &File) -> io::Result<()> {
+    // SAFETY: the received file is owned and both kernel output buffers
+    // are valid and correctly aligned for this fd inspection.
+    unsafe {
         let fd = tap.as_raw_fd();
         let mut interface: libc::ifreq = mem::zeroed();
         let flags = libc::fcntl(fd, libc::F_GETFL);
@@ -217,6 +225,104 @@ fn receive(socket: &UnixStream) -> io::Result<File> {
         {
             return Err(denied());
         }
-        Ok(tap)
+        Ok(())
+    }
+}
+/// A namespace SDK has a second, service-local network namespace. Before
+/// the first renderer receipt its only socket is a one-shot listener
+/// created in the browser namespace and transferred to the supervisor.
+pub(super) enum Boundary {
+    Pending(std::os::unix::net::UnixListener, Route),
+    Attached(Gateway),
+}
+
+impl Boundary {
+    pub fn receive(socket: &UnixStream, route: Route) -> io::Result<Self> {
+        use std::os::{fd::OwnedFd, linux::net::SocketAddrExt, unix::net::UnixListener};
+        if !super::NAMESPACE_SDK {
+            return Ok(Self::Attached(Gateway::receive(socket, route)?));
+        }
+        let fd = OwnedFd::from(receive(socket, b'L')?);
+        let listener = UnixListener::from(fd);
+        if listener.local_addr()?.as_abstract_name() != Some(b"tao-browser-network-v3") {
+            return Err(denied());
+        }
+        listener.set_nonblocking(true)?;
+        Ok(Self::Pending(listener, route))
+    }
+
+    pub fn connect(&mut self) -> io::Result<Option<u32>> {
+        let Self::Pending(listener, route) = self else {
+            return if super::NAMESPACE_SDK {
+                Err(denied())
+            } else {
+                Ok(None)
+            };
+        };
+        let mut request = libc::pollfd {
+            fd: listener.as_raw_fd(),
+            events: libc::POLLIN,
+            revents: 0,
+        };
+        // SAFETY: exactly one owned descriptor, one bounded timeout and no
+        // other thread reads from or closes this listener.
+        if unsafe { libc::poll(&mut request, 1, 2000) } != 1 || request.revents != libc::POLLIN {
+            return Err(denied());
+        }
+        let (stream, _) = listener.accept()?;
+        stream.set_read_timeout(Some(std::time::Duration::from_secs(2)))?;
+        let pid = peer(&stream)?;
+        let gate = Gateway::receive(&stream, *route)?;
+        if !matches!(listener.accept(), Err(e) if e.kind() == io::ErrorKind::WouldBlock) {
+            return Err(denied());
+        }
+        *self = Self::Attached(gate);
+        Ok(Some(pid))
+    }
+
+    pub fn activate(&self) -> io::Result<()> {
+        match self {
+            Self::Attached(gateway) => gateway.activate(),
+            Self::Pending(..) => Err(denied()),
+        }
+    }
+
+    pub fn current(&self) -> bool {
+        match self {
+            Self::Attached(gateway) => gateway.current(),
+            Self::Pending(..) => true,
+        }
+    }
+
+    pub fn finish(&mut self) -> io::Result<Counts> {
+        match self {
+            Self::Attached(gateway) => gateway.finish(),
+            Self::Pending(..) => Err(denied()),
+        }
+    }
+}
+
+fn peer(stream: &UnixStream) -> io::Result<u32> {
+    // SAFETY: SO_PEERCRED reports the peer in the receiving process's PID
+    // namespace. Check its signed image, guard and start time in Census.
+    unsafe {
+        let mut credentials: libc::ucred = mem::zeroed();
+        let expected = mem::size_of_val(&credentials) as libc::socklen_t;
+        let mut length = expected;
+        if libc::getsockopt(
+            stream.as_raw_fd(),
+            libc::SOL_SOCKET,
+            libc::SO_PEERCRED,
+            (&raw mut credentials).cast(),
+            &mut length,
+        ) != 0
+            || length != expected
+            || credentials.uid != libc::getuid()
+            || credentials.gid != libc::getgid()
+            || credentials.pid <= 1
+        {
+            return Err(denied());
+        }
+        Ok(credentials.pid as u32)
     }
 }

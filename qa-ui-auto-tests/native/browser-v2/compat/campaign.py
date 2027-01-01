@@ -94,14 +94,14 @@ def enroll_windows(group):
     return None
 
 
-def assemble(group, stage, scratch, cache, target):
+def assemble(group, stage, scratch, cache, target, kit=None):
     flags = options(group)
     require(group != "restricted", "Restricted workbench uses its original signed pair")
     authorities = enroll_windows(group)
     try:
         if authorities:
             os.environ["TAOMNI_CEF_DATAGRAM_AUTHORITIES"] = authorities
-        build(stage, scratch, cache, target, ports=None, assemble_only=True, **flags)
+        build(stage, scratch, cache, target, ports=None, assemble_only=True, kit=kit, **flags)
     finally:
         if authorities:
             del os.environ["TAOMNI_CEF_DATAGRAM_AUTHORITIES"]
@@ -114,12 +114,13 @@ def qualify(stage, *, upgrade):
         run_fixture(stage, True)
 
 
-def pinned_env(env, group, stage):
+def pinned_env(env, group, stage, kit=None):
     flags = options(group)
     record = read_receipt(stage, flags["upgrade"])
     require(all(record[entry] is flags[key] for entry, key in
                 (("mediaSource", "media"), ("dock", "dock"), ("failureProbes", "probe")))
             and ("legacy" in record) == flags["legacy"] and ("upgrade" in record) == flags["upgrade"]
+            and record.get("namespaceSdk") == (kit.identity if kit else None)
             and "ports" not in record, "Group does not match the comparison binaries")
     for name, env_name in PINS.items():
         if name in record:
@@ -175,6 +176,7 @@ def record_stage(group, stage, output, record):
     proof = {"group": group, "source": record["source"], "runtime": record["platform"],
              "dock": record["dock"], "mediaSource": record["mediaSource"],
              "failureProbes": record["failureProbes"], "trust": "disposable comparison key",
+             "namespaceSdk":record.get("namespaceSdk"),
              "versions": {k: {name: v for name, v in record[k].items() if name != "pin"}
                           for k in PINS if k in record}}
     for item in ["install_signed_engine", "verify_upgrade_and_retained_uninstall"]:
@@ -196,6 +198,9 @@ def main():
     parser.add_argument("--cache", type=Path, required=True)
     parser.add_argument("--target", type=Path, required=True)
     parser.add_argument("--reference", type=Path)
+    parser.add_argument("--namespace-kit", type=Path, help="Separate Linux namespace sandbox comparison")
+    parser.add_argument("--kit-sha256", help="Expected local assembly receipt SHA-256")
+    parser.add_argument("--iris", action="store_true", help="Select the independent Intel Iris comparison")
     parser.add_argument("--reuse-stage", type=Path, help="Existing verified local stage at this exact commit")
     parser.add_argument("--local", action="store_true", help="Isolated Linux session on the developer's host")
     args = parser.parse_args()
@@ -206,6 +211,12 @@ def main():
             (not args.local and os.getenv("GITHUB_ACTIONS") == "true" and
              os.getenv("RUNNER_ENVIRONMENT") == "github-hosted" and not args.reuse_stage and not args.reference),
             "Keep the local and hosted campaigns separate")
+    kit = None
+    if args.namespace_kit or args.kit_sha256 or args.iris:
+        require(args.namespace_kit and args.kit_sha256 and args.local and group not in ("restricted", "diagnostic"),
+                "The separate Linux namespace launcher requires normal sandboxing")
+        from linux_sdk import Kit
+        kit = Kit(args.namespace_kit, args.kit_sha256, iris=args.iris)
     env = base_env(group)
     output = args.output.resolve()
     output.mkdir(mode=0o700, parents=True, exist_ok=False)
@@ -221,9 +232,9 @@ def main():
             workbench(scratch, cache, env, output)
         else:
             if not args.reuse_stage:
-                flags = assemble(group, stage, scratch / "build", cache, target)
+                flags = assemble(group, stage, scratch / "build", cache, target, kit)
                 qualify(stage, upgrade=flags["upgrade"])
-            record = pinned_env(env, group, stage)
+            record = pinned_env(env, group, stage, kit)
             record_stage(group, stage, output, record)
         if any(case in native(3, 4) for case in ids):
             browser = args.reference or provision(cache, scratch / "chrome")

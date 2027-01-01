@@ -3,17 +3,42 @@ from __future__ import annotations
 
 import base64
 import hashlib
+import json
 from pathlib import Path
 import tempfile
 from types import SimpleNamespace
 import unittest
 from unittest.mock import Mock, patch
 
-from qa_ui_auto.fixtures.browser_compat import monitor, package
+from qa_ui_auto.fixtures.browser_compat import monitor, package, posix_metrics
 from qa_ui_auto.steps import StepError
 
 
 class PackageGuardTests(unittest.TestCase):
+    def test_posix_receipts_reject_unbound_traffic_and_free_form_errors(self):
+        evidence = dict(namespaceSdk=True, trafficOrder=posix_metrics.TRAFFIC,
+                        intent=[[1, 1] for _ in range(7)], outbound=[0]*9, inbound=[0]*9)
+        row = dict(schema=1, platform="linux-x86_64", phase="shutdown", diagnostic=False,
+                   failure=None, notices=[], exitCode=0, admitted=True, retired=True,
+                   binding="a"*64, evidence=evidence)
+        with patch.object(posix_metrics, "target", return_value="linux-x86_64"):
+            self.assertEqual(posix_metrics.project(json.dumps(row)),row)
+            for change in [dict(binding=""), dict(notices=["raw input"]), dict(url="page"),
+                           dict(exitCode=False), dict(failure="private/identity"),
+                           dict(evidence=dict(evidence, outbound=[True]*9)),
+                           dict(evidence=dict(evidence, trafficOrder=list(reversed(posix_metrics.TRAFFIC))))]:
+                with self.assertRaises(StepError):
+                    posix_metrics.project(json.dumps({**row, **change}))
+        with patch.object(monitor, "WINDOWS", False), patch.object(posix_metrics, "collect") as collect:
+            owner = monitor.Census(Mock(), Mock(), [], {}, {}, {}, ("a"*64,))
+            collect.return_value = [row]
+            self.assertEqual(owner.normal_exit(Mock()), {"nativeExit":[row]})
+            for values in [[], [row,row], [dict(row, exitCode=2)], [dict(row, retired=False)],
+                           [dict(row, notices=["cef-fatal"])], [dict(row,binding="b"*64)]]:
+                collect.return_value = values
+                with self.assertRaises(StepError):
+                    owner.normal_exit(Mock())
+
     def test_envelope_rejects_relabelled_platform_member_and_changed_payload(self):
         from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
         key = Ed25519PrivateKey.generate()

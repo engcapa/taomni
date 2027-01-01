@@ -9,7 +9,7 @@
 // This signed helper belongs only to the fixed-relay comparison bundle.
 // It can never be selected as a no-sandbox helper by a command-line flag.
 int main(int argc, char** argv) {
-  if (argc < 2 || !getuid() || fcntl(198, F_GETFD) != -1 || fcntl(199, F_GETFD) != -1) return 70;
+  if (argc < 2 || !getuid() || fcntl(202, F_GETFD) != -1 || fcntl(203, F_GETFD) != -1) return 70;
   std::string_view type;
   for (int i = 1; i < argc; ++i) {
     const std::string_view option(argv[i]);

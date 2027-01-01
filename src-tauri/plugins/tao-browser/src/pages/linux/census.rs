@@ -1,7 +1,10 @@
 //! Read the real tree, not just child-launch announcements. Pin each process
 //! by start time. A nested user namespace alone cannot satisfy capability or
 //! seccomp checks, and our entry filter never counts as Chromium's policy.
-use super::{IMAGE, refused};
+mod proof;
+mod topology;
+
+use super::{IMAGE, NAMESPACE_SDK, refused};
 use std::{
     collections::{BTreeMap, BTreeSet, VecDeque},
     fs, io,
@@ -42,16 +45,52 @@ enum Role {
     Init,
     Browser,
     Child(u8),
+    Keeper(u8),
+    Broker(u8),
 }
 
-fn classify(args: &[u8], diagnostic: bool) -> io::Result<Role> {
+fn arguments<'a>(args: &'a [u8], image: &str) -> io::Result<Vec<&'a str>> {
+    if args.is_empty() || args.len() > 128 * 1024 || image.is_empty() {
+        return Err(refused());
+    }
+    let cmd = std::str::from_utf8(args)
+        .map_err(|_| refused())?
+        .trim_end_matches('\0');
+    let rest = cmd
+        .strip_prefix(image)
+        .ok_or_else(|| gap("browser-child-program"))?;
+    // Chromium rewrites the process title as one string. Accept only the
+    // exact signed path and a single representation. The path can contain
+    // spaces, so never guess the executable by splitting at the first space.
+    let fields: Vec<_> = if rest.is_empty() {
+        Vec::new()
+    } else if let Some(raw) = rest.strip_prefix('\0') {
+        raw.split('\0').collect()
+    } else if let Some(raw) = rest.strip_prefix(' ') {
+        raw.split_ascii_whitespace().collect()
+    } else {
+        return Err(refused());
+    };
+    if fields.len() > 1024
+        || fields
+            .iter()
+            .any(|s| s.is_empty() || s.chars().any(char::is_control))
+    {
+        return Err(refused());
+    }
+    Ok(fields)
+}
+
+fn classify(fields: &[&str], diagnostic: bool) -> io::Result<Role> {
     let mut role = None;
     let mut subtype = None;
     let mut sandbox = None;
     let mut disabled = false;
     let mut fatal = false;
-    for arg in args.split(|v| *v == 0).skip(1) {
-        let s = std::str::from_utf8(arg).map_err(|_| refused())?;
+    for &s in fields {
+        if s == "--" || s.starts_with('-') && !s.starts_with("--") {
+            return Err(gap("browser-ambiguous-switch"));
+        }
         if s == "--no-sandbox" && !disabled {
             disabled = true;
             continue;
@@ -70,6 +109,13 @@ fn classify(args: &[u8], diagnostic: bool) -> io::Result<Role> {
             "--enable-media-stream",
             "--force-webrtc-ip-handling-policy",
             "--disable-quic",
+            "--host-resolver-rules",
+            "--allow-sandbox-debugging",
+            "--enable-unsafe-swiftshader",
+            "--allow-insecure-localhost",
+            "--disable-landlock-sandbox",
+            "--use-fake-ui-for-media-stream",
+            "--auto-accept-camera-and-microphone-capture",
         ]
         .iter()
         .any(|prefix| s.starts_with(prefix))
@@ -131,6 +177,20 @@ fn credentials(text: &str, role: Role, diagnostic: bool, floor: u32) -> io::Resu
             }));
         }
     }
+    if NAMESPACE_SDK && field(text, "CapBnd")?.bytes().any(|b| b != b'0') {
+        return Err(gap("browser-remaining-capability-bound"));
+    }
+    if matches!(role, Role::Broker(_) | Role::Keeper(_)) {
+        let expected = floor
+            + if matches!(role, Role::Keeper(_)) {
+                1
+            } else {
+                2
+            };
+        if field(text, "Seccomp")? != "2" || number(field(text, "Seccomp_filters")?)? < expected {
+            return Err(gap("browser-service-guard-filter"));
+        }
+    }
     if let Role::Child(tag) = role {
         let count = number(field(text, "Seccomp_filters")?)?;
         if diagnostic {
@@ -138,7 +198,12 @@ fn credentials(text: &str, role: Role, diagnostic: bool, floor: u32) -> io::Resu
                 return Err(gap("browser-diagnostic-seccomp-mismatch"));
             }
         } else {
-            let inherited = u32::from(matches!(tag, b'z' | b'r' | b's'));
+            let inherited = match tag {
+                b'z' => 1,
+                b'r' | b's' if NAMESPACE_SDK => 2,
+                b'r' | b's' => 1,
+                _ => 0,
+            };
             if field(text, "Seccomp")? != "2" || count <= floor + inherited {
                 return Err(gap(if tag == b'z' {
                     "browser-zygote-seccomp-unverified"
@@ -167,6 +232,8 @@ pub(super) struct Census {
     owner: u32,
     created: u64,
     binary: fs::Metadata,
+    image: String,
+    evidence: proof::Evidence,
     library: PathBuf,
     diagnostic: bool,
     floor: u32,
@@ -174,6 +241,7 @@ pub(super) struct Census {
     observed: BTreeMap<(u32, u64), Role>,
     critical: BTreeSet<(u32, u64)>,
     ready: bool,
+    network_pid: Option<u32>,
 }
 
 impl Census {
@@ -184,6 +252,8 @@ impl Census {
             owner: pid,
             created: start(&entry)?,
             binary: base.join(IMAGE).metadata()?,
+            image: base.join(IMAGE).to_str().ok_or_else(refused)?.to_owned(),
+            evidence: proof::Evidence::default(),
             library: base.join("libcef.so"),
             diagnostic,
             floor: number(field(&status, "Seccomp_filters")?)?,
@@ -191,6 +261,7 @@ impl Census {
             observed: BTreeMap::new(),
             critical: BTreeSet::new(),
             ready: false,
+            network_pid: None,
         })
     }
     pub fn owner(&self) -> io::Result<()> {
@@ -221,6 +292,7 @@ impl Census {
         let parent = Path::new("/proc/self");
         let mut todo = VecDeque::from([(self.owner, std::process::id(), Role::Guard)]);
         let mut seen = BTreeSet::new();
+        let mut topology = topology::Tree::default();
         let mut critical = BTreeSet::new();
         let mut roles = BTreeSet::new();
         let mut renderer = false;
@@ -242,7 +314,11 @@ impl Census {
                 Role::Guard => Role::Guard,
                 Role::Init if pids.last() == Some(&1) => Role::Init,
                 Role::Init => return Err(refused()),
-                _ => classify(&fs::read(entry.join("cmdline"))?, self.diagnostic)?,
+                _ => {
+                    let args = fs::read(entry.join("cmdline"))?;
+                    let fields = arguments(&args, &self.image)?;
+                    topology.classify(&entry, ppid, &fields, self.diagnostic)?
+                }
             };
             if role == Role::Browser && pids.last() != Some(&2) {
                 return Err(gap("browser-process-owner-changed"));
@@ -268,7 +344,11 @@ impl Census {
             }
             credentials(&status, role, self.diagnostic, self.floor)?;
             same_image(&entry.join("exe"), &self.binary)?;
+            topology.record(&entry, pid, ppid, role, &pids, &status, self.floor)?;
             if let Role::Child(tag) = role {
+                if tag == b'n' && self.network_pid.is_some_and(|service| service != pid) {
+                    return Err(gap("browser-network-identity"));
+                }
                 roles.insert(tag);
                 renderer |= tag == b'r';
                 if matches!(tag, b'g' | b'n' | b'z') {
@@ -325,11 +405,22 @@ impl Census {
         {
             return Err(gap("browser-incomplete-role-census"));
         }
+        if NAMESPACE_SDK {
+            topology.authenticate(&mut self.evidence)?;
+        } else if !self.diagnostic {
+            // The vendor zygote has no independent challenge endpoint.
+            // Extra seccomp filters alone cannot confer page admission.
+            return Err(gap("browser-zygote-policy-unattributed"));
+        }
         self.critical = critical;
         Ok(())
     }
 
-    pub fn establish(&mut self) -> io::Result<()> {
+    pub fn establish(&mut self, network_pid: Option<u32>) -> io::Result<()> {
+        if network_pid.is_some() != super::NAMESPACE_SDK {
+            return Err(gap("browser-network-handoff"));
+        }
+        self.network_pid = network_pid;
         let until = Instant::now() + Duration::from_secs(4);
         loop {
             match self.sample() {
@@ -347,6 +438,20 @@ impl Census {
             return Err(refused());
         }
         self.sample()
+    }
+    pub fn counts(&self) -> Vec<[u32; 2]> {
+        b"zgnsrav"
+            .iter()
+            .map(|&tag| {
+                [
+                    self.intent.get(&tag).copied().unwrap_or_default(),
+                    self.observed
+                        .values()
+                        .filter(|v| **v == Role::Child(tag))
+                        .count() as u32,
+                ]
+            })
+            .collect()
     }
     pub fn complete(&self, closed: u32) -> io::Result<()> {
         if !self.ready || self.diagnostic != (closed == 0) {
@@ -369,6 +474,31 @@ impl Census {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn classify(raw: &[u8], diagnostic: bool) -> io::Result<Role> {
+        super::classify(&arguments(raw, "cef")?, diagnostic)
+    }
+
+    #[test]
+    fn rewritten_titles_do_not_hide_untrusted_switches_or_programs() {
+        assert_eq!(
+            classify(b"cef --type=zygote\0\0", false).unwrap(),
+            Role::Child(b'z')
+        );
+        assert_eq!(
+            arguments(b"/app dir/cef --type=renderer", "/app dir/cef").unwrap(),
+            ["--type=renderer"]
+        );
+        for row in [
+            "cef1 --type=renderer",
+            "cef --type=zygote --no-zygote-sandbox",
+            "cef --type=gpu-process -disable-gpu-sandbox",
+            "cef --type=utility\0--service-sandbox-type=network",
+            "cef --type=zygote -- --type=zygote",
+        ] {
+            assert!(classify(row.as_bytes(), false).is_err());
+        }
+    }
 
     #[test]
     fn roles_do_not_admit_extra_switches_or_undifferentiated_services() {
@@ -397,11 +527,11 @@ mod tests {
         let uid = unsafe { libc::getuid() };
         let gid = unsafe { libc::getgid() };
         let status = format!(
-            "Uid: {uid} {uid} {uid} {uid}\nGid: {gid} {gid} {gid} {gid}\nNoNewPrivs: 1\nCapInh: 0\nCapPrm: 0\nCapEff: 0\nCapAmb: 0\nSeccomp: 2\nSeccomp_filters: 3"
+            "Uid: {uid} {uid} {uid} {uid}\nGid: {gid} {gid} {gid} {gid}\nNoNewPrivs: 1\nCapInh: 0\nCapPrm: 0\nCapEff: 0\nCapAmb: 0\nCapBnd: 0\nSeccomp: 2\nSeccomp_filters: 4"
         );
         assert!(credentials(&status, Role::Child(b'r'), false, 1).is_ok());
         assert!(credentials(&status, Role::Child(b'r'), true, 1).is_err());
-        assert!(credentials(&status, Role::Child(b'z'), false, 2).is_err());
+        assert!(credentials(&status, Role::Child(b'z'), false, 3).is_err());
         assert!(
             credentials(
                 &status.replace("CapEff: 0", "CapEff: 200000"),

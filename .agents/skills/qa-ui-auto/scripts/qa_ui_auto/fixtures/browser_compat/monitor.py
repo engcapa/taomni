@@ -13,6 +13,7 @@ import time
 
 from ...steps import StepError
 from .package import HOST, check, obj, ordinary
+from . import posix_metrics
 
 WINDOWS = platform.system() == "Windows"
 LINUX = platform.system() == "Linux"
@@ -148,6 +149,7 @@ class Census:
     roles: dict
     roots: dict
     verified: dict
+    executions: tuple = ()
 
     def proof(self):
         return dict(desktop=redact(process_key(self.desktop)), host=redact(process_key(self.host)),
@@ -168,6 +170,22 @@ class Census:
         self.host.wait(timeout=12)
         until(lambda: alive(self.desktop) and not any(map(alive, self.children)),
               "The signed host was interrupted but its engine tree did not retire", 15)
+
+    def normal_exit(self, bundle):
+        if WINDOWS:
+            return {}
+        receipts = posix_metrics.collect(bundle.home)
+        result = []
+        check(self.executions, "Missing signed execution binding")
+        for digest in self.executions:
+            rows = [r for r in receipts if r["binding"] == digest]
+            check(len(rows) == 1 and rows[0]["exitCode"] == 0
+                  and rows[0]["admitted"] and rows[0]["retired"] and rows[0]["failure"] is None
+                  and rows[0]["phase"] == "shutdown" and rows[0]["evidence"]
+                  and "cef-fatal" not in rows[0]["notices"],
+                  "Missing a unique, orderly CEF shutdown and signed runtime retirement")
+            result.append(rows[0])
+        return {"nativeExit": result}
 
     def released(self, *, keep_host=True):
         if not alive(self.desktop) or (keep_host and not alive(self.host)):
@@ -208,15 +226,26 @@ def census(bundle, *, instances=1, diagnostic=False, chrome=True):
     private = {runtime for path, runtime in roots.values() if path.parent.name == "volatile"}
     floors = {}
     images = set()
+    protected = LINUX and bool(bundle.record.get("namespaceSdk"))
+    executions = []
+    for _, root in roots.values():
+        if root:
+            info = root.lstat()
+            source = f"{root.name}/{info.st_dev}/{info.st_ino}".encode()
+            executions.append(hashlib.sha256(source).hexdigest())
     from ...provenance import digest_file
     try:
         for proc in pending:
             if not alive(proc):
                 continue
             root, member = engine_tree(bundle, proc, roots)
-            args = proc.cmdline()
+            args = posix_metrics.arguments(proc) if LINUX else proc.cmdline()
             role = classify(args)
-            check(role in {"browser", "gpu", "network", "storage", "audio", "video", "renderer", "zygote"},
+            valid = {"browser", "gpu", "network", "storage", "audio", "video", "renderer", "zygote"}
+            if protected:
+                role = posix_metrics.private_role(proc, args, role)
+                valid |= {"gpu-guard", "network-guard", "gpu-broker", "network-broker"}
+            check(role in valid,
                   "A child type is outside the signed engine policy")
             check(not any(arg.startswith(PROHIBITED) or (chrome and arg.startswith(RESTRICTED)) for arg in args),
                   "Forbidden command-line policy in an installed browser")
@@ -252,7 +281,9 @@ def census(bundle, *, instances=1, diagnostic=False, chrome=True):
             check(row["zygote"] >= 1, "No sandboxed zygote in the supervised process tree")
     if diagnostic:
         check(len(private) == 1, "A diagnostic requires exactly one disposable engine")
-    return Census(desktop, host, pending, groups, roots, verified)
+    if protected:
+        posix_metrics.verify_tree(groups)
+    return Census(desktop, host, pending, groups, roots, verified, tuple(executions))
 
 
 def sample(bundle, **options):
