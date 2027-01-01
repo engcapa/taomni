@@ -235,6 +235,15 @@ impl LocalProxyForwarder {
             .ok_or_else(|| proxy_failed("proxy-required"))
     }
 
+    /// Restrict CONNECT to the verified HTTPS authority. The browser retains
+    /// end-to-end TLS validation. No tunnel or plaintext fallback is permitted
+    /// for another origin.
+    pub fn for_https_tunnel(route: &Route<'_>, origin: &url::Url) -> Result<Self, ForwardError> {
+        let guard = origin::HttpOrigin::tunnel(origin)?;
+        Self::start_restricted(route, Some(Arc::new(guard)))?
+            .ok_or_else(|| proxy_failed("proxy-required"))
+    }
+
     pub fn denied_origin(&self) -> bool {
         self.restriction.as_ref().is_some_and(|r| r.denied())
     }

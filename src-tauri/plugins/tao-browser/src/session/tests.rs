@@ -89,6 +89,29 @@ fn paired(principal: &Owner, now: Instant) -> Session<Vec<u8>> {
 }
 
 #[test]
+fn navigation_outcomes_reach_only_the_bound_surface_and_never_carry_text() {
+    let now = Instant::now();
+    let a = owner();
+    for (kind, category, data) in [(5, 4, &[][..]), (5, 1, &b"url"[..]), (6, 0, &[][..])] {
+        let mut session = paired(&a, now);
+        session.open(a.clone(), now).unwrap();
+        session.accept(reply(1, b"open"), now).unwrap();
+        for (seq, value) in [1, 2, 3, 0].into_iter().enumerate() {
+            let mut outcome = packet(5, seq as u8 + 1, 0, 0, &[]);
+            outcome[12] = value;
+            assert_eq!(
+                session.accept(reply(1, &outcome), now).unwrap(),
+                Event::Page(a.clone(), outcome)
+            );
+        }
+        let mut bad = packet(kind, 5, 0, 0, data);
+        bad[12] = category;
+        assert!(session.accept(reply(1, &bad), now).is_err());
+        assert!(session.bindings.is_empty());
+    }
+}
+
+#[test]
 fn handles_are_native_monotone_and_owned_by_exact_surface() {
     let now = Instant::now();
     let a = owner();

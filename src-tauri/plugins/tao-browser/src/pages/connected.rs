@@ -25,6 +25,7 @@ struct Slot {
 
 struct Engine {
     first: Owner,
+    network: taomni_browser_routing::portable::Network,
     driver: Option<Driver>,
     lease: Box<dyn EngineLease>,
     slots: HashMap<Uuid, Slot>,
@@ -149,7 +150,7 @@ impl Connection {
             return Err(refused());
         }
         if let Some(engine) = guard.as_mut() {
-            if !engine.accepts(owner) || !engine.paired {
+            if !engine.accepts(owner) || !engine.paired || engine.network != page.network {
                 return Err(refused());
             }
             let next = engine.last.checked_add(1).ok_or_else(refused)?;
@@ -176,6 +177,7 @@ impl Connection {
                 platform.start(owner, &page.destination, &page.network, &context)?;
             *guard = Some(Engine {
                 first: owner.clone(),
+                network: page.network.clone(),
                 driver: Some(driver),
                 lease,
                 last: 1,

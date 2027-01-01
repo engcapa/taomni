@@ -30,6 +30,20 @@ function packet(kind: number, seq: number, viewport: number, frame = 0) {
   return buf;
 }
 
+it("keeps a failed navigation closable and rejects malformed error categories", () => {
+  const { port, receive, notify, stream } = setup();
+  port.visible(true, 1, 1);
+  [1, 2, 3, 0, 4].forEach((category, i) => {
+    const event = packet(5, i + 1, 1);
+    new DataView(event.buffer).setUint32(12, category, true);
+    receive(event);
+    if (i < 4) expect(stream.dispose).not.toHaveBeenCalled();
+  });
+  expect(notify.mock.calls.map(([e]) => e.kind === "navigation" ? e.outcome : e.kind))
+    .toEqual(["certificate", "proxy", "network", null, "crashed"]);
+  expect(stream.dispose).toHaveBeenCalledOnce();
+});
+
 it("acks obsolete layouts without displaying them and waits for native close or veto", async () => {
   const { port, sent, notify, receive, stream } = setup();
   port.visible(true, 1, 1);

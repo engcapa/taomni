@@ -57,6 +57,8 @@ struct Resolve {
     #[serde(default)]
     ephemeral: bool,
     input: String,
+    #[serde(default)]
+    application_route: Option<taomni_browser_routing::portable::Network>,
 }
 
 struct Session {
@@ -146,7 +148,7 @@ impl Session {
                     ("private".to_string(), url)
                 } else {
                     self.settings
-                        .resolve(&r.input, r.identity_id.as_deref(), None)
+                        .resolve_page(&r.input, r.identity_id.as_deref())
                         .map_err(reject)?
                 };
                 let network = if r.ephemeral {
@@ -162,7 +164,10 @@ impl Session {
                         .preferences
                         .network
                 };
-                let route = self.pages.route(network)?;
+                let route = self.pages.route(pages::effective_network(
+                    network,
+                    r.application_route.as_ref(),
+                ))?;
                 check()?;
                 Ok(
                     json!({"identityId":id,"address":url.as_str(),"origin":url.origin().ascii_serialization(),

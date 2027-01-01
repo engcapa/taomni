@@ -51,7 +51,10 @@ class Installed final {
         (!cache.empty() && !cache.starts_with(root + "\\"))) return 82;
     revision_ = fields[1];
     relay_port_ = static_cast<uint16_t>(fields[2]);
-    prefix_ = "http://document.taomni.test:" + std::to_string(fields[3]) + "/";
+    // The verified host chooses one origin per engine. TLS uses only the
+    // numeric loopback address present on the isolated test leaf.
+    prefix_ = (first_.starts_with("https://") ? "https://127.0.0.1:" :
+               "http://document.taomni.test:") + std::to_string(fields[3]) + "/";
     if (!first_.starts_with(prefix_)) return 83;
     EngineLease lease;
     lease.root_cache = root;

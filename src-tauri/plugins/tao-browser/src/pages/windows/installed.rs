@@ -55,6 +55,9 @@ pub fn serve_installed() -> io::Result<()> {
     let pin = option_env!("TAOMNI_CEF_RUNTIME_SHA256").ok_or_else(failed)?;
     crate::serve_factory(true, move |generation, root| {
         let native = Installed::locate(generation, root, pin)?;
+        TLS_PORTS
+            .set([native.index.tls, native.index.reject])
+            .map_err(|_| failed())?;
         Ok(Some(Arc::new(Windows(Arc::new(native)))))
     })
 }
@@ -103,11 +106,29 @@ fn receive(pipe: &mut File) -> io::Result<Option<u8>> {
     pipe.read_exact(&mut event)?;
     Ok(Some(event[0]))
 }
-fn allowed(port: u16, destination: &Url) -> bool {
-    destination
-        .as_str()
-        .starts_with(&format!("http://document.taomni.test:{port}/"))
-        && destination.as_str().len() <= 8192
+// Set exactly once, after verifying this executable and its signed inventory.
+// No environment variable or request can add another loopback endpoint.
+static TLS_PORTS: std::sync::OnceLock<[u16; 2]> = std::sync::OnceLock::new();
+
+pub(crate) fn tls_document(url: &Url) -> bool {
+    TLS_PORTS.get().is_some_and(|ports| pinned_tls(url, *ports))
+}
+
+fn pinned_tls(url: &Url, ports: [u16; 2]) -> bool {
+    url.scheme() == "https"
+        && url.host_str() == Some("127.0.0.1")
+        && url.port().is_some_and(|p| ports.contains(&p))
+        && url.username().is_empty()
+        && url.password().is_none()
+        && !taomni_egress_forwarder::is_reserved_address(url)
+}
+
+fn allowed(index: &Inventory, destination: &Url) -> bool {
+    destination.as_str().len() <= 8192
+        && (destination
+            .as_str()
+            .starts_with(&format!("http://document.taomni.test:{}/", index.site))
+            || pinned_tls(destination, [index.tls, index.reject]))
 }
 
 fn seed(profile: &Path) -> io::Result<()> {
@@ -225,10 +246,15 @@ impl Watch {
                 b'E' => {
                     let lo = receive(&mut self.pipe)?.ok_or_else(failed)?;
                     let hi = receive(&mut self.pipe)?.ok_or_else(failed)?;
-                    return Err(io::Error::other(format!(
-                        "CEF network error -{}",
-                        u16::from_le_bytes([lo, hi])
-                    )));
+                    let magnitude = u16::from_le_bytes([lo, hi]);
+                    if !(1..=999).contains(&magnitude) {
+                        return Err(failed());
+                    }
+                    // The page reports its own load failure. The sandbox,
+                    // process census and orderly close remain mandatory.
+                    changed = true;
+                    #[cfg(test)]
+                    eprintln!("CEF navigation error -{magnitude}");
                 }
                 b'X' => return Err(failed()),
                 intent => {
@@ -271,7 +297,7 @@ struct Active {
     watch: Mutex<Watch>,
     first: Owner,
     last: u32,
-    site: u16,
+    origin: url::Origin,
 }
 impl Observer for Active {
     fn admitted(&self, pid: u32) -> bool {
@@ -298,7 +324,8 @@ impl Observer for Active {
             || owner.host != self.first.host
             || owner.generation != self.first.generation
             || owner.route_revision != self.first.route_revision
-            || !allowed(self.site, url)
+            || url.origin() != self.origin
+            || crate::profile::page_web(url.as_str()).is_err()
         {
             return Err(failed());
         }
@@ -373,22 +400,29 @@ impl Supervisor for Installed {
         }
     }
     fn egress(&self, route: &super::Route<'_>, destination: &Url) -> io::Result<super::Egress> {
-        if !allowed(self.index.site, destination) {
+        if !allowed(&self.index, destination) {
             return Err(failed());
         }
         match route {
             super::Route::Direct => Ok(super::Egress::Direct),
             super::Route::Proxy { .. } => {
-                taomni_egress_forwarder::LocalProxyForwarder::for_http_get(route, destination)
-                    .map(super::Egress::Relay)
-                    .map_err(|_| failed())
+                let forwarder = if destination.scheme() == "https" {
+                    taomni_egress_forwarder::LocalProxyForwarder::for_https_tunnel(
+                        route,
+                        destination,
+                    )
+                } else {
+                    taomni_egress_forwarder::LocalProxyForwarder::for_http_get(route, destination)
+                };
+                forwarder.map(super::Egress::Relay).map_err(|_| failed())
             }
         }
     }
     fn launch(&self, job: &mut Job, req: Launch<'_>) -> io::Result<Attached> {
-        if !self.current(req.owner.generation) || !allowed(self.index.site, req.initial) {
+        if !self.current(req.owner.generation) || !allowed(&self.index, req.initial) {
             return Err(failed());
         }
+        let origin_port = req.initial.port().ok_or_else(failed)?;
         let runtime = Arc::new(Runtime::create(&self.index, &self.install)?);
         job.hold(runtime.clone())?;
         #[cfg(test)]
@@ -410,7 +444,7 @@ impl Supervisor for Installed {
             15807u32,
             req.owner.route_revision.try_into().map_err(|_| failed())?,
             req.relay_port.unwrap_or_default().into(),
-            self.index.site.into(),
+            origin_port.into(),
         ] {
             packet.extend_from_slice(&item.to_le_bytes());
         }
@@ -426,7 +460,7 @@ impl Supervisor for Installed {
             census: Census::new(job.observation_handle()?, channels.pid),
             runtime: Some(runtime),
             profile: req.root_cache.to_owned(),
-            port: req.relay_port.unwrap_or(self.index.site),
+            port: req.relay_port.unwrap_or(origin_port),
             pipe: channels.control.try_clone()?,
             reports: [0; 4],
             last: Instant::now(),
@@ -440,8 +474,30 @@ impl Supervisor for Installed {
             watch: Mutex::new(watch),
             first: req.owner.clone(),
             last: 1,
-            site: self.index.site,
+            origin: req.initial.origin(),
         });
         Ok(Attached { channels, observer })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn tls_access_requires_the_exact_pinned_loopback_origin() {
+        let allowed = |raw: &str| pinned_tls(&Url::parse(raw).unwrap(), [39181, 39182]);
+        assert!(allowed("https://127.0.0.1:39181/secure"));
+        assert!(allowed("https://127.0.0.1:39182/rejected"));
+        for other in [
+            "http://127.0.0.1:39181/",
+            "https://127.0.0.1:39183/",
+            "https://127.0.0.1:39181@other.test/",
+            "https://other@127.0.0.1:39181/",
+            "https://localhost:39181/",
+            "https://127.0.0.2:39182/",
+        ] {
+            assert!(!allowed(other));
+        }
+        assert!(crate::profile::web("https://127.0.0.1:39181/").is_err());
     }
 }

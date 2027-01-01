@@ -1,0 +1,59 @@
+"""Offline checks of network evidence. No socket, certificate store or desktop."""
+from io import BytesIO
+from pathlib import Path
+from tempfile import TemporaryDirectory
+from unittest import TestCase
+
+import yaml
+
+from qa_ui_auto.fixtures import browser_windows_network as fixture
+from qa_ui_auto.steps import StepError
+
+
+class Peer:
+    def __init__(self, data):
+        self.stream = BytesIO(data)
+
+    def recv(self, amount):
+        return self.stream.read(min(amount, 7))
+
+
+class InstalledNetwork(TestCase):
+    def test_direction_and_exact_phase_order_are_part_of_the_case(self):
+        for case, phases in fixture.FLOWS.items():
+            with self.subTest(case=case):
+                file, = (fixture.ROOT / "qa-ui-auto-tests/cases").glob(case + "-*.testcase.yaml")
+                raw = yaml.safe_load(file.read_bytes())
+                self.assertEqual(raw["native_platforms"], ["Windows"])
+                self.assertEqual(raw["modes"], ["native"])
+                self.assertEqual(raw["fixtures"], ["reset_db", "browser_windows_network"])
+                observed = tuple(s["assert_windows_network"] for s in raw["steps"]
+                                 if "assert_windows_network" in s)
+                self.assertEqual(observed, phases)
+                self.assertEqual(phases[1::2], tuple("end-" + p for p in phases[::2]))
+                for p in phases[::2]:
+                    self.assertIn(p, {"invalid", "refused"} | fixture.COLORS.keys())
+
+    def test_public_leaf_receipts_do_not_accept_wrong_or_partial_pins(self):
+        with TemporaryDirectory() as root:
+            path = Path(root).resolve() / "ready"
+            fixture.publish(path, b"A" * 64)
+            fixture.receipt(path, b"A" * 64)
+            with self.assertRaises(StepError):
+                fixture.receipt(path, b"B" * 64)
+            with self.assertRaises(StepError):
+                fixture.receipt(path, b"A" * 64 + b"\n")
+
+    def test_request_fragmentation_authority_and_credentials(self):
+        head = b"GET /direct HTTP/1.1"
+        host = b"Host: document.taomni.test:6053"
+        complete = head + b"\r\n" + host + b"\r\n"
+        self.assertEqual(fixture.read_request(Peer(complete + b"\r\n")), (head, host[6:]))
+        for extra in [b"host: other.test", b"Authorization: x", b"PRoXY-AUTHorization: x",
+                      b"Host : other.test", b"malformed", b": x", b"X: " + b"a" * 16400]:
+            with self.assertRaises(ValueError):
+                fixture.read_request(Peer(complete + extra + b"\r\n\r\n"))
+        with self.assertRaises(ValueError):
+            fixture.read_request(Peer(head + b"\r\n\r\n"))
+        with self.assertRaises(EOFError):
+            fixture.read_request(Peer(complete))

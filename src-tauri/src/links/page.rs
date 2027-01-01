@@ -16,6 +16,44 @@ use uuid::Uuid;
 
 const SLUG: &str = "tao-browser";
 
+// This projection is intentionally narrower than Settings. Never resolve a
+// password or publish a session, host name or vault reference to the module.
+fn application_route(config: &crate::proxy::AppProxyConfig, port: u16) -> Value {
+    let denied = || json!({"mode":"reconfigure"});
+    if config.enabled
+        && (config.mode != "manual"
+            || !config.username.is_empty()
+            || !config.password_ref.is_empty())
+    {
+        return denied();
+    }
+    match crate::proxy::resolve_strict_with_db(config, None, None) {
+        Ok(None) if !config.enabled => json!({"mode":"direct"}),
+        Ok(Some(proxy))
+            if proxy.host == "127.0.0.1" && proxy.port == port && proxy.kind == "http" =>
+        {
+            json!({"mode":"manual", "kind":"http", "host":"127.0.0.1", "port":port})
+        }
+        _ => denied(),
+    }
+}
+
+// A preview carries no authority. Re-read the committed Settings route on
+// the blocking worker at page admission, even if a preview was just produced.
+pub(crate) fn route_snapshot(payload: &mut Value) {
+    let Some(args) = payload.as_object_mut() else {
+        return;
+    };
+    args.remove("applicationRoute");
+    if let Some(port) = crate::plugin::verify::workbench_proxy() {
+        let route =
+            crate::proxy::AppProxyConfig::load_strict(&crate::proxy::default_app_proxy_path())
+                .map(|config| application_route(&config, port))
+                .unwrap_or_else(|_| json!({"mode":"reconfigure"}));
+        args.insert("applicationRoute".into(), route);
+    }
+}
+
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 struct Request {
@@ -97,16 +135,14 @@ fn open(
         "identityId":request.identity_id, "routeRevision":request.revision,
         "generation":state.core._profile.generation.as_str(),
     });
+    let mut params = json!({
+        "owner":owner, "address":request.address, "tabId":request.tab_id,
+        "ephemeral":request.ephemeral,
+    });
+    route_snapshot(&mut params);
     let reply = state
         .plugins
-        .invoke(
-            SLUG,
-            "browser/openPage",
-            json!({
-                "owner":owner, "address":request.address, "tabId":request.tab_id,
-                "ephemeral":request.ephemeral,
-            }),
-        )
+        .invoke(SLUG, "browser/openPage", params)
         .map_err(|_| DENIED)?;
     // If the activation or window changed, the unclaimed one-shot port
     // must expire without starting any navigation.
@@ -153,6 +189,30 @@ mod tests {
     use super::*;
 
     #[test]
+    fn application_snapshot_contains_no_credentials_or_unpinned_routes() {
+        let mut config = crate::proxy::AppProxyConfig::default();
+        assert_eq!(application_route(&config, 39001), json!({"mode":"direct"}));
+        config.enabled = true;
+        config.host = "127.0.0.1".into();
+        config.port = 39001;
+        let denied = json!({"mode":"reconfigure"});
+        assert_eq!(application_route(&config, 39002), denied);
+        assert_eq!(
+            application_route(&config, 39001),
+            json!({"mode":"manual", "kind":"http",
+            "host":"127.0.0.1", "port":39001})
+        );
+        config.password_ref = "vault:fixture".into();
+        assert_eq!(application_route(&config, 39001), denied);
+        config.password_ref.clear();
+        config.mode = "session".into();
+        assert_eq!(application_route(&config, 39001), denied);
+        let mut attempt = json!({"input":"a","applicationRoute":{"mode":"direct"}});
+        route_snapshot(&mut attempt);
+        assert_eq!(attempt, json!({"input":"a"}));
+    }
+
+    #[test]
     fn webview_cannot_pick_its_own_transport_or_owner() {
         let request = json!({"tabId":"workbench/1","hostInstance":Uuid::new_v4().to_string(),
             "ephemeral":true,"identityId":"private","address":"https://example.org/","revision":0});
@@ -161,6 +221,7 @@ mod tests {
             .check()
             .unwrap();
         for field in [
+            "applicationRoute",
             "owner",
             "port",
             "token",

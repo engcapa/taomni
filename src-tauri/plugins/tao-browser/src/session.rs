@@ -230,7 +230,8 @@ impl<W: Write> Session<W> {
                     self.bindings.remove(&id);
                     Ok(Event::Disconnected(owner))
                 }
-                [b'T', b'B', 1, 1..=4, ..] if binding.opened && body.len() >= 28 => {
+                // Packets::event owns the protocol version, kind and payload checks.
+                [b'T', b'B', ..] if binding.opened => {
                     binding.packets.event(body)?;
                     // Reuse the incoming allocation for large BGRA frames.
                     data.drain(..4);

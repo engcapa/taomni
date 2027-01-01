@@ -245,8 +245,12 @@ pub async fn plugin_invoke(
     let registry = state.plugins.clone();
     let request_id = request_id.unwrap_or_else(|| uuid::Uuid::new_v4().to_string());
     tauri::async_runtime::spawn_blocking(move || {
+        let mut payload = payload.unwrap_or(Value::Null);
+        if slug == "tao-browser" && command == "browser/resolve" {
+            crate::links::page::route_snapshot(&mut payload);
+        }
         registry
-            .invoke_with_id(&slug, &command, payload.unwrap_or(Value::Null), &request_id)
+            .invoke_with_id(&slug, &command, payload, &request_id)
             .map_err(|error| match error {
                 crate::plugin::PluginError::Rpc { code, message } => taomni_plugin_api::RpcError {
                     code,

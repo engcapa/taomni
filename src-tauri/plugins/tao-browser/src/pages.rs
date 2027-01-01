@@ -48,6 +48,8 @@ pub(super) struct Request {
     tab_id: String,
     address: String,
     ephemeral: bool,
+    #[serde(default)]
+    application_route: Option<Network>,
 }
 
 struct Admission {
@@ -93,7 +95,7 @@ impl Request {
         } else {
             let (chosen, url) = session
                 .settings
-                .resolve(&self.address, Some(&owner.identity_id), None)
+                .resolve_page(&self.address, Some(&owner.identity_id))
                 .map_err(|_| rejected())?;
             let entry = session
                 .settings
@@ -102,7 +104,9 @@ impl Request {
                 .iter()
                 .find(|v| v.enabled && v.id == owner.identity_id && v.id == chosen)
                 .ok_or_else(rejected)?;
-            (id(&chosen)?, entry.preferences.network.clone(), url)
+            let network =
+                effective_network(&entry.preferences.network, self.application_route.as_ref());
+            (id(&chosen)?, network.clone(), url)
         };
         if destination.as_str() != self.address {
             return Err(rejected());
@@ -120,6 +124,18 @@ impl Request {
             network,
             ephemeral: self.ephemeral,
         })
+    }
+}
+
+// Only Core can open a page. Resolve again for each new ticket, without
+// persisting the Settings route or substituting it for a private/manual tab.
+pub(super) fn effective_network<'a>(
+    selected: &'a Network,
+    snapshot: Option<&'a Network>,
+) -> &'a Network {
+    match (selected, snapshot) {
+        (Network::Application, Some(route)) => route,
+        _ => selected,
     }
 }
 

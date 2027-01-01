@@ -13,6 +13,7 @@ type Event = {
   owner: Binding; sequence: number;
 } & (
   | { kind: "status"; status: Status }
+  | { kind: "navigation"; outcome: "certificate" | "proxy" | "network" | null }
   | { kind: "paint"; width: number; height: number; bgra: Uint8Array; frame: number }
   | { kind: "revoked" | "crashed" }
 );
@@ -55,6 +56,7 @@ export function PageSurface({ port, active, t, onRevoked }: { port: PagePort; ac
   const field = useRef<HTMLTextAreaElement>(null);
   const [status, setStatus] = useState<Status>();
   const [failed, setFailed] = useState(false);
+  const [loadError, setLoadError] = useState<"certificate" | "proxy" | "network" | null>(null);
   const [query, setQuery] = useState("");
   const composing = useRef(false);
   const visible = useRef(false);
@@ -76,6 +78,7 @@ export function PageSurface({ port, active, t, onRevoked }: { port: PagePort; ac
     const node = canvas.current;
     if (!node || failed) return;
     const ctx = node.getContext("2d", { alpha: false });
+    setLoadError(null);
     let live = true;
     let sequence = 0;
     const revoke = () => {
@@ -93,6 +96,8 @@ export function PageSurface({ port, active, t, onRevoked }: { port: PagePort; ac
       sequence = event.sequence;
       if (event.kind === "status") {
         setStatus(event.status);
+      } else if (event.kind === "navigation") {
+        setLoadError(event.outcome);
       } else if (event.kind === "paint") {
         try {
           if (visible.current) {
@@ -165,6 +170,13 @@ export function PageSurface({ port, active, t, onRevoked }: { port: PagePort; ac
   }
   if (failed) return <p hidden={!active} role="alert">{t("Page closed. Reopen it explicitly.", "页面已关闭，请手动重新打开。")}</p>;
   return <section hidden={!active}>
+    {loadError && <p role="alert" data-navigation-error={loadError} style={{ userSelect: "text" }}>
+      {loadError === "certificate"
+        ? t("The certificate could not be verified. Check the address.", "无法验证网站证书，请检查地址。")
+        : loadError === "proxy"
+          ? t("The proxy connection failed. Check your proxy settings.", "代理连接失败，请检查代理设置。")
+          : t("The page could not load. Check your connection and try again.", "网页加载失败，请检查网络连接后重试。")}
+    </p>}
     <div className="tb-row">
       <Button disabled={!status?.canBack} onClick={() => port.command("back")}>{t("Back", "后退")}</Button>
       <Button disabled={!status?.canForward} onClick={() => port.command("forward")}>{t("Forward", "前进")}</Button>

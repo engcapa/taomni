@@ -71,6 +71,14 @@ impl Page {
                 assert!(color.is_none());
                 return;
             }
+            if data[3] == 5 {
+                assert_eq!(
+                    u32::from_le_bytes(data[12..16].try_into().unwrap()),
+                    0,
+                    "navigation error"
+                );
+                continue;
+            }
             if data[3] == 2 {
                 continue;
             }

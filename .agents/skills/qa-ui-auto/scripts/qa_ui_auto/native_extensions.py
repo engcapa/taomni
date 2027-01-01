@@ -131,6 +131,8 @@ def register(register_verb: RegisterVerb, verbs: dict[str, NativeVerb]) -> None:
     register_verb("assert_windows_browser_host")(assert_windows_browser_host)
     from .fixtures.browser_windows_workbench import run as assert_windows_workbench
     register_verb("assert_windows_workbench")(assert_windows_workbench)
+    from .fixtures.browser_windows_network import run as assert_windows_network
+    register_verb("assert_windows_network")(assert_windows_network)
     from .fixtures.browser_cef_surface import run as assert_cef_surface
     register_verb("assert_cef_surface")(assert_cef_surface)
     from .browser_residue_observation import run as assert_browser_residue

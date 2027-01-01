@@ -1,0 +1,311 @@
+"""Observe four exact loopback listeners alongside the installed browser."""
+from contextlib import ExitStack
+from hashlib import sha256
+import json
+import os
+from pathlib import Path
+import platform
+import re
+import select
+import socket
+import socketserver
+import sys
+import threading
+import time
+
+from native_build import ROOT
+from ..steps import StepError
+from .browser_windows_workbench import OBSERVE, PAGE, install_snapshot
+
+ROUTES = "TC-BV2-WIN-006"
+TRUST = "TC-BV2-WIN-007"
+FLOWS = {
+    ROUTES: ("invalid", "end-invalid", "direct", "end-direct", "application", "end-application",
+             "independent", "end-independent", "refused", "end-refused", "recovery", "end-recovery"),
+    TRUST: ("trusted", "end-trusted", "tunneled", "end-tunneled"),
+}
+COLORS = {"direct": "123456", "application": "234567", "independent": "345678",
+          "recovery": "456789", "trusted": "56789a", "tunneled": "6789ab"}
+MESSAGES = {
+    "certificate": ("The certificate could not be verified. Check the address.",
+                    "无法验证网站证书，请检查地址。"),
+    "proxy": ("The proxy connection failed. Check your proxy settings.",
+              "代理连接失败，请检查代理设置。"),
+}
+STATUS = OBSERVE.replace("return {pixel,", """
+const error=area.querySelector("[data-navigation-error]");
+return {issue:error?.dataset.navigationError, message:error?.innerText,
+  selectable:error && getComputedStyle(error).userSelect==="text", pixel,""")
+
+
+def tls_context():
+    # Import the existing leaf generator only in the Windows native case.
+    search = list(sys.path)
+    try:
+        sys.path.insert(0, str(ROOT / "qa-ui-auto-tests/native/browser-v2/windows"))
+        from origins import server_context
+        return server_context()
+    finally:
+        sys.path[:] = search
+
+
+def exchange_dir():
+    name = os.environ.get("TAOMNI_QA_CEF_HTTPS_CONTROL", "")
+    if not re.fullmatch("bv2-https-[a-f0-9]{32}", name):
+        raise StepError("An independent, authorized local HTTPS controller is required")
+    path = ROOT / "qa-ui-auto-report/_local" / name
+    if path.resolve(strict=True) != path or any(path.iterdir()):
+        raise StepError("Expected a new private exchange directory")
+    return path
+
+
+def publish(path, content):
+    pending = path.with_suffix(".writing")
+    with pending.open("xb") as f:
+        f.write(content)
+    pending.rename(path)
+
+
+def receipt(path, pin):
+    until = time.monotonic() + 110
+    while time.monotonic() < until:
+        if path.exists():
+            if (path.resolve() != path or path.stat().st_nlink != 1
+                    or path.read_bytes() != pin):
+                raise StepError("Wrong temporary localhost certificate receipt")
+            return
+        time.sleep(0.15)
+    raise StepError("Temporary localhost certificate receipt missing")
+
+
+class Listener(socketserver.ThreadingTCPServer):
+    allow_reuse_address = False
+    daemon_threads = False
+
+    def __init__(self, network, key):
+        self.network, self.key = network, key
+        super().__init__(("127.0.0.1", network.ports[key]), Request)
+        self.thread = threading.Thread(target=self.serve_forever, args=(0.05,), daemon=True)
+        self.thread.start()
+
+    def close(self):
+        self.shutdown()
+        self.thread.join()
+        self.server_close()
+
+    def handle_error(self, request, client_address):
+        self.network.failed.set()
+
+
+def read_request(peer):
+    data = bytearray()
+    while b"\r\n\r\n" not in data:
+        fragment = peer.recv(4096)
+        if not fragment:
+            raise EOFError()
+        data.extend(fragment)
+        if len(data) > 16384:
+            raise ValueError()
+    first, *fields = bytes(data).split(b"\r\n\r\n", 1)[0].split(b"\r\n")
+    hosts = []
+    for item in fields:
+        key, sep, value = item.partition(b":")
+        if (not sep or not key or key.strip() != key
+                or key.lower() in (b"authorization", b"proxy-authorization")):
+            raise ValueError()
+        if key.lower() == b"host":
+            hosts.append(value.strip())
+    if len(hosts) != 1:
+        raise ValueError()
+    return first, hosts[0]
+
+
+def document(peer, phase):
+    color = COLORS[phase]
+    body = PAGE.replace("INITIAL", color).encode("utf8")
+    time.sleep(0.16)
+    peer.sendall(b"HTTP/1.1 200 OK\r\nCache-Control: no-store\r\nConnection: close\r\n"
+                 b"Content-Security-Policy: default-src 'none'; script-src 'unsafe-inline'; "
+                 b"style-src 'unsafe-inline'\r\nContent-Type: text/html; charset=utf-8\r\n"
+                 b"Content-Length: " + str(len(body)).encode() + b"\r\n\r\n" + body)
+
+
+def tunnel(peer, port):
+    # Never resolve or connect to an authority derived from a request line.
+    with socket.create_connection(("127.0.0.1", port), timeout=4) as origin:
+        peer.sendall(b"HTTP/1.1 200 Connection Established\r\n\r\n")
+        deadline = time.monotonic() + 6
+        while time.monotonic() < deadline:
+            for source in select.select([peer, origin], [], [], 0.1)[0]:
+                data = source.recv(16384)
+                if not data:
+                    return
+                (peer if source is origin else origin).sendall(data)
+
+
+class Request(socketserver.BaseRequestHandler):
+    def handle(self):
+        n, key, peer = self.server.network, self.server.key, self.request
+        peer.settimeout(4)
+        try:
+            if key in ("tls", "reject"):
+                self.tls(n, key, peer)
+                return
+            first, host = read_request(peer)
+            if key == "site" and host == n.site:
+                for phase in ("direct", "recovery"):
+                    if first == b"GET /" + phase.encode() + b" HTTP/1.1":
+                        n.events.append(phase)
+                        return document(peer, phase)
+            if key == "proxy" and host == n.site:
+                for phase in ("application", "independent"):
+                    if first == b"GET http://" + n.site + b"/" + phase.encode() + b" HTTP/1.1":
+                        n.events.append(phase)
+                        return document(peer, phase)
+            if key == "proxy" and host == n.authority and first == b"CONNECT " + host + b" HTTP/1.1":
+                if n.trusted:
+                    n.events.append("connect")
+                    return tunnel(peer, n.ports["tls"])
+                n.events.append("refused")
+                return peer.sendall(b"HTTP/1.1 503 Service Unavailable\r\nContent-Length: 0\r\n"
+                                    b"Connection: close\r\n\r\n")
+            n.failed.set()
+        except (EOFError, OSError):
+            pass  # A speculative connection may close without a request.
+
+    def tls(self, n, key, peer):
+        from OpenSSL import SSL
+        peer.setblocking(True)
+        for option in (socket.SO_RCVTIMEO, socket.SO_SNDTIMEO):
+            peer.setsockopt(socket.SOL_SOCKET, option, 3500)
+        if not peer.recv(1, socket.MSG_PEEK):
+            return
+        if key == "tls" and not n.trusted:
+            n.failed.set()  # A direct retry after the rejected tunnel.
+            return
+        stream = SSL.Connection(n.contexts[key], peer)
+        stream.set_accept_state()
+        try:
+            stream.do_handshake()
+        except SSL.Error:
+            if key == "reject":
+                n.events.append("invalid")
+            return
+        if key == "reject":
+            n.failed.set()
+            return
+        try:
+            first, host = read_request(stream)
+            for phase in ("trusted", "tunneled"):
+                if host == n.authority and first == b"GET /" + phase.encode() + b" HTTP/1.1":
+                    n.events.append(phase)
+                    document(stream, phase)
+                    stream.shutdown()
+                    return
+            n.failed.set()
+        except SSL.Error:
+            pass
+
+
+class Network:
+    def __init__(self, package, trusted):
+        self.ports = {k: int(package[k]) for k in ("site", "proxy", "tls", "reject")}
+        self.trusted = trusted
+        self.site = f"document.taomni.test:{self.ports['site']}".encode()
+        self.authority = f"127.0.0.1:{self.ports['tls']}".encode()
+        self.contexts = {"reject": tls_context()[0]}
+        self.failed = threading.Event()
+        self.events, self.expected = [], []
+        self.phase = 0
+        self.stack = ExitStack()
+        self.control = exchange_dir() if trusted else None
+
+    def authorize(self, owner):
+        context, public = tls_context()
+        self.contexts["tls"] = context
+        pin = sha256(public).hexdigest().upper().encode()
+        self.stack.callback(self.restore, owner, pin)
+        publish(self.control / "leaf.der", public)
+        receipt(self.control / "ready", pin)
+
+    def restore(self, owner, pin):
+        self.contexts.clear()
+        publish(self.control / "completed", pin)
+        receipt(self.control / "restored", pin)
+        publish(Path(owner.case_dir) / "https-restored.json",
+                json.dumps({"certificateSha256": pin.decode(), "restored": True}).encode())
+
+    def listen(self):
+        for key in self.ports:
+            server = Listener(self, key)
+            self.stack.callback(server.close)
+
+
+def setup(owner):
+    if (owner.case_id not in FLOWS or tuple(owner.fixtures) != ("reset_db", "browser_windows_network")
+            or owner.cfg["app"]["mode"] != "native" or platform.system() != "Windows"
+            or platform.machine() != "AMD64"):
+        raise StepError("Expected the pinned Windows network case")
+    package = install_snapshot(owner)
+    n = Network(package, owner.case_id == TRUST)
+    owner.network_case = n
+    try:
+        if n.trusted:
+            n.authorize(owner)
+        n.listen()
+    except BaseException:
+        n.stack.close()
+        raise
+    owner.values.update(
+        route_site="http://" + n.site.decode(), route_secure="https://" + n.authority.decode(),
+        route_invalid="https://127.0.0.1:" + str(n.ports["reject"]),
+        route_proxy_port=str(n.ports["proxy"]),
+    )
+
+
+def teardown(owner):
+    n = getattr(owner, "network_case", None)
+    if n:
+        n.stack.close()
+        if n.failed.is_set() or n.events != n.expected:
+            raise StepError("Unapproved, late or missing local network activity")
+
+
+def run(ctx, phase):
+    owner = ctx.fixture_context
+    n = owner.network_case
+    if (owner.case_id not in FLOWS or n.phase >= len(FLOWS[owner.case_id])
+            or FLOWS[owner.case_id][n.phase] != phase
+            or ctx.session.execute("return location.origin") != "http://tauri.localhost"):
+        raise StepError("Unexpected Windows network operation")
+    closed = phase.startswith("end-")
+    if not closed:
+        if phase == "tunneled":
+            n.expected.append("connect")
+        n.expected.append(phase)
+    issue = {"invalid": "certificate", "refused": "proxy"}.get(phase)
+    deadline = time.monotonic() + 24
+    stable = None
+    while True:
+        result = ctx.session.execute(STATUS)
+        marker = os.path.lexists(owner.workbench_marker)
+        if n.failed.is_set():
+            raise StepError(f"Unexpected access at {phase}, events={n.events}")
+        if (result and result["surfaces"] == int(not closed) and result["tabs"] == 1
+                and marker != closed and result["errors"] == int(bool(issue))
+                and (not issue or (result.get("issue") == issue and result.get("selectable")
+                                   and result.get("message") in MESSAGES[issue]))
+                and (issue or result["pixel"] == COLORS.get(phase))
+                and n.events == n.expected):
+            stable = stable or time.monotonic()
+            if time.monotonic() - stable >= (0.6 if closed or issue else 0.12):
+                break
+        else:
+            stable = None
+        if time.monotonic() >= deadline:
+            raise StepError(f"Unmatched {phase}, events={n.events}, marker={marker}, state={result}")
+        time.sleep(0.08)
+    publish(Path(ctx.case_dir) / f"network-{phase}.json",
+            json.dumps(dict(phase=phase, events=n.events, engineLease=marker, **result)).encode())
+    n.phase += 1
+    return f"Verified installed route {phase}"

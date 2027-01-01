@@ -74,11 +74,24 @@ def setup(owner):
         raise StepError("Expected the Windows x64 desktop workbench case")
     if os.getenv("TAOMNI_QA_CEF_WINDOWS_OS_INPUT") != "1":
         raise StepError("This case requires prior foreground keyboard and IME approval")
+    package = install_snapshot(owner)
+    # The application verifies the full proof again during discovery.
+    server = ThreadingHTTPServer(("127.0.0.1", int(package["site"])), Document)
+    server.expected = "document.taomni.test:" + str(server.server_port)
+    server.seen, server.unexpected = [], False
+    owner.values["workbench_site"] = "http://" + server.expected
+    owner.workbench = server
+    owner.workbench_phase = 0
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+
+
+def install_snapshot(owner):
     root = snapshot()
     package = json.loads((root / "receipt.json").read_bytes())
     data = isolated_data_root(owner)
     identity = verify_identity(native_binary(owner.cfg))
-    pin = ":".join([package["workbench"]["sha256"], package["workbench"]["public"], str(package["site"])])
+    pin = ":".join([package["workbench"]["sha256"], package["workbench"]["public"],
+                    *(str(package[k]) for k in ("site", "tls", "reject", "proxy"))])
     if (identity["profile"] != "release" or identity["identifier"] != QA_APP_ID or
             identity["build_inputs"]["environment"].get("TAOMNI_CEF_WORKBENCH_PIN") != pin):
         raise StepError("The desktop build is not pinned to this workbench archive")
@@ -99,15 +112,8 @@ def setup(owner):
             or os.path.lexists(source / "data")):
         raise StepError("Unexpected installed version or retained archive")
     shutil.copytree(source, destination)
-    # The application verifies the full proof again during discovery.
-    server = ThreadingHTTPServer(("127.0.0.1", int(package["site"])), Document)
-    server.expected = "document.taomni.test:" + str(server.server_port)
-    server.seen, server.unexpected = [], False
-    owner.values["workbench_site"] = "http://" + server.expected
-    owner.workbench = server
     owner.workbench_marker = destination / "data/.cef-owner"
-    owner.workbench_phase = 0
-    threading.Thread(target=server.serve_forever, daemon=True).start()
+    return package
 
 
 def teardown(owner):

@@ -211,6 +211,10 @@ class Client final : public Page,
     if (frame->IsMain() && Current()) services_->navigation(navigation_, frame->GetURL().ToString(),
         true, browser->CanGoBack(), browser->CanGoForward());
   }
+  void OnLoadEnd(CefRefPtr<CefBrowser>, CefRefPtr<CefFrame> frame, int status) override {
+    if (frame->IsMain() && status >= 200 && status < 400 && Current() && services_->loaded &&
+        Allowed(frame->GetURL(), "GET", true, true)) services_->loaded();
+  }
   void OnLoadError(CefRefPtr<CefBrowser>, CefRefPtr<CefFrame> frame, ErrorCode code,
                    const CefString&, const CefString&) override {
     if (frame->IsMain() && code != ERR_ABORTED && Current()) {

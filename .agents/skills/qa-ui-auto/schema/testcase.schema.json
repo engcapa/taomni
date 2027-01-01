@@ -186,6 +186,7 @@
         "browser_cef_windows_engine",
         "browser_windows_host",
         "browser_windows_workbench",
+        "browser_windows_network",
         "browser_cef_surface",
         "browser_v0613",
         "browser_pre_v2",
@@ -3536,6 +3537,14 @@
         "assert_windows_workbench": {
           "enum": ["first", "second", "restored", "navigation", "input", "closed", "reopened", "finished"],
           "description": "TC-BV2-WIN-005 only. Match installed, pinned CEF pixels and the active desktop workspace."
+        },
+        "assert_windows_network": {
+          "enum": [
+            "invalid", "end-invalid", "direct", "end-direct", "application", "end-application",
+            "independent", "end-independent", "refused", "end-refused", "recovery", "end-recovery",
+            "trusted", "end-trusted", "tunneled", "end-tunneled"
+          ],
+          "description": "Match the installed Windows CEF surface, origin or refusal, proxy and profile owner."
         },
         "assert_windows_browser_host": {
           "enum": ["startup", "restart", "jobs"],
