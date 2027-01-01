@@ -11,6 +11,7 @@ import { nanoUsd } from "../../lib/orchestration/nanoUsd";
 import { FleetBudgetHistory } from "./FleetBudgetHistory";
 import { useEffect, useRef, useState } from "react";
 import { useT } from "../../lib/i18n";
+import { FleetRaceSelection } from "./FleetRaceSelection";
 import { FleetMobileOffer } from "./FleetMobileOffer";
 import { orchestrationRequest, type OrchestrationRun, type OrchestrationTask } from "../../lib/orchestration/ipc";
 import { useOrchestrationStore } from "../../stores/orchestrationStore";
@@ -40,7 +41,7 @@ export { nanoUsd };
 const field = "w-full rounded border border-[var(--taomni-card-border)] bg-[var(--taomni-bg)] p-2 text-[var(--taomni-text)]";
 export function FleetRunTools({ run, task, onClose }: Props) {
   const t = useT();
-  const { generation, subscriptionId, connected, tasks, windowLabel, refresh, capabilities } = useOrchestrationStore();
+  const { generation, subscriptionId, connected, windowLabel, refresh, capabilities } = useOrchestrationStore();
   const [amount, setAmount] = useState("");
   const [turn, setTurn] = useState("");
   const [turnMode, setTurnMode] = useState("strict");
@@ -198,7 +199,6 @@ export function FleetRunTools({ run, task, onClose }: Props) {
   const grantStatusUnknown = grantState === "unknown";
   const prKey = repoId + "#" + number;
   const cronBudgetValid = !!turnNano && (!limitNano || BigInt(turnNano) <= BigInt(limitNano));
-  const group = tasks.filter((row) => row.runId === runId);
   const ready = !task.planOnly && run.leadAgent !== "Taomni Built-in";
   const submit = async <T,>(command: string, params: Record<string, unknown>, format: (data: T) => string,
     stillCurrent: () => boolean = () => true) => {
@@ -242,7 +242,7 @@ export function FleetRunTools({ run, task, onClose }: Props) {
         return;
       }
       setMessage(format(response.result));
-      if (command.startsWith("race.") || command === "handover.decide") await refresh();
+      if (command === "race.create" || command === "handover.decide") await refresh();
     } catch {
       if (mounted.current && stillCurrent()) {
         if (params.historyBeforeMs !== undefined) {
@@ -519,9 +519,8 @@ export function FleetRunTools({ run, task, onClose }: Props) {
               { runId, repoRoot, baseRef: task.baseCommit ?? baseRef, objective, models: modelIds, perModelBudgetNano: limitNano },
               (r) => receipt(r.raceId))}>{t("orchestration.raceStart")}</Button>
         </>}
-        {group.filter((row) => row.openRaceId).map((row) => <Button key={row.id} disabled={row.state !== "completed"}
-          onClick={() => void submit<{ winnerTaskId: string }>("race.select", { raceId: row.openRaceId, winnerTaskId: row.id },
-            (r) => receipt(r.winnerTaskId))}>{t("orchestration.selectWinner", { name: row.title })}</Button>)}
+        <FleetRaceSelection runId={runId} taskId={task.id} busy={busy} pending={pending} setBusy={setBusy}
+          clear={() => { setMessage(""); setMessageScope(undefined); setError(""); }} />
         <div>
           <Button data-testid="fleet-pr-preview" onClick={() => {
             setPreview(undefined);

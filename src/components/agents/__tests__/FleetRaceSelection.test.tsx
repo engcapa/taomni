@@ -1,0 +1,293 @@
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { AppDialogProvider } from "../../../lib/appDialogs";
+import { getLocale, setLocale } from "../../../lib/i18n";
+import { ORCHESTRATION_PROTOCOL_V1, type OrchestrationSubscriptionSnapshot } from "../../../lib/orchestration/ipc";
+import { useOrchestrationStore as fleet } from "../../../stores/orchestrationStore";
+import { useVaultStore as vault } from "../../../stores/vaultStore";
+import { invokeOrchestration, resetOrchestrationStub } from "../../../stubs/commands/orchestration";
+import { AgentsPlatformView } from "../AgentsPlatformView";
+
+const invoke = vi.hoisted(() => vi.fn());
+vi.mock("@tauri-apps/api/core", () => ({ invoke }));
+vi.mock("@tauri-apps/api/event", () => ({ listen: vi.fn(async () => () => {}) }));
+const locale = getLocale();
+const url = window.location.href;
+const el = (name: string) => screen.getByTestId("fleet-" + name);
+const get = (name: string) => el("race-" + name);
+const absent = (name: string) => expect(screen.queryByTestId("fleet-race-" + name)).toBeNull();
+const click = (name: string) => fireEvent.click(get(name));
+const select = (value: string) => fireEvent.change(get("candidate"), { target: { value } });
+const dialog = () => screen.queryByTestId("confirm-dialog-message");
+const confirm = () => fireEvent.click(screen.getByTestId("confirm-dialog-confirm"));
+const commands = () => invoke.mock.calls.flatMap(([cmd, args]) => cmd === "orchestration_request" ? [args.request] : []);
+const submissions = () => commands().filter((request) => request.command === "race.select");
+const reads = () => invoke.mock.calls.filter(([cmd]) => cmd === "orchestration_subscribe").length;
+
+beforeEach(() => {
+  window.history.replaceState({}, "", "/?fleetFixture=race-select");
+  setLocale("en");
+  vault.setState({ ...vault.getInitialState(), state: "unlocked" }, true);
+  fleet.setState(fleet.getInitialState(), true);
+  resetOrchestrationStub();
+  invoke.mockReset().mockImplementation(invokeOrchestration);
+});
+
+afterEach(() => {
+  cleanup();
+  vault.setState(vault.getInitialState(), true);
+  window.history.replaceState({}, "", url);
+  setLocale(locale);
+});
+
+async function open() {
+  render(<AppDialogProvider><AgentsPlatformView /></AppDialogProvider>);
+  fireEvent.click(await screen.findByTestId("fleet-run-tools"));
+  await screen.findByTestId("fleet-tools-modal");
+}
+
+async function review(value = "T-201") {
+  select(value);
+  get("choose").focus();
+  click("choose");
+  await screen.findByTestId("confirm-dialog-message");
+}
+
+it("never preselects a completed contestant, then asks separately and restores focus on cancellation", async () => {
+  await open();
+  for (const button of screen.getAllByRole("button", { name: /Select winner/ })) expect(button).toBeDisabled();
+  expect(get("candidate")).toHaveValue("");
+  expect(get("contest")).toHaveTextContent("race-preview-01");
+  expect(get("contest")).toHaveTextContent("cedar");
+  expect(get("contest")).toHaveTextContent("maple");
+  expect(get("candidate").querySelector('[value="T-203"]')).toBeDisabled();
+  await review();
+  expect(dialog()).toHaveTextContent("run-billing-1");
+  expect(dialog()).toHaveTextContent("race-preview-01");
+  expect(dialog()).toHaveTextContent("T-201");
+  expect(dialog()).toHaveTextContent("disp-cedar");
+  expect(dialog()).toHaveTextContent("No merge");
+  expect(screen.getByTestId("confirm-dialog-cancel")).toHaveFocus();
+  expect(submissions()).toEqual([]);
+  fireEvent.click(screen.getByTestId("confirm-dialog-cancel"));
+  await waitFor(() => expect(get("choose")).toHaveFocus());
+  expect(el("tools-close")).toBeEnabled();
+  expect(submissions()).toEqual([]);
+});
+
+it("sends one pinned choice, verifies its readback and displays only the preserved count", async () => {
+  await open();
+  await review("T-202");
+  const before = reads();
+  const approve = screen.getByTestId("confirm-dialog-confirm");
+  const stop = fleet.subscribe((state, previous) => {
+    if (previous.loading && !state.loading) fleet.setState({ usageLoading: false });
+  });
+  fireEvent.click(approve);
+  fireEvent.click(approve);
+  const receipt = await screen.findByTestId("fleet-race-receipt").finally(stop);
+  expect(receipt).toHaveTextContent("T-202");
+  expect(receipt).toHaveTextContent("disp-maple");
+  expect(receipt).toHaveTextContent("Preserved worktrees · 2");
+  expect(receipt).toHaveTextContent("No merge");
+  expect(receipt).toHaveFocus();
+  expect(el("tools-modal")).not.toHaveTextContent("qa-private");
+  expect(el("tools-close")).toBeEnabled();
+  absent("choose");
+  expect(reads()).toBe(before + 1);
+  expect(submissions()).toHaveLength(1);
+  expect(submissions()[0].params).toEqual({
+    generation: "browser-stub-gen-1", runId: "run-billing-1", raceId: "race-preview-01",
+    winnerTaskId: "T-202", expectedDispatchId: "disp-maple",
+  });
+  expect(commands().filter((request) => /merge|delivery|publish|discard/.test(request.command))).toEqual([]);
+  act(() => fleet.setState({ subscriptionId: "another" }));
+  absent("receipt");
+});
+
+it("does not let completed labels or an old subscription without private dispatch evidence enable selection", async () => {
+  const snapshot = await invokeOrchestration<OrchestrationSubscriptionSnapshot>("orchestration_subscribe");
+  snapshot.tasks = snapshot.tasks.map((row) => ({ ...row, raceDispatchId: null }));
+  invoke.mockResolvedValueOnce(snapshot);
+  await open();
+  for (const button of screen.queryAllByRole("button", { name: /Select winner/ })) expect(button).toBeDisabled();
+  expect(get("blocked")).toHaveTextContent("No verified successful dispatch");
+  expect(submissions()).toEqual([]);
+});
+
+it("requires an explicitly identified main window even when the compatibility layer defaults its label", async () => {
+  const snapshot = await invokeOrchestration<OrchestrationSubscriptionSnapshot>("orchestration_subscribe");
+  delete snapshot.windowLabel;
+  invoke.mockResolvedValueOnce(snapshot);
+  await open();
+  expect(fleet.getState().windowLabel).toBe("main");
+  expect(fleet.getState().capabilities).not.toContain("race.select");
+  absent("choose");
+});
+
+it("rejects contradictory success without exposing any path and does not send another choice", async () => {
+  window.history.replaceState({}, "", "/?fleetFixture=race-select&raceReceipt=conflict");
+  await open();
+  await review();
+  confirm();
+  const receipt = await screen.findByTestId("fleet-race-receipt");
+  expect(receipt).toHaveAttribute("role", "alert");
+  expect(receipt).toHaveTextContent("Could not verify");
+  expect(el("tools-modal")).not.toHaveTextContent("qa-private");
+  expect(el("tools-modal")).not.toHaveTextContent("disp-other");
+  expect(submissions()).toHaveLength(1);
+  expect(get("choose")).toBeDisabled();
+});
+
+it("revokes an open confirmation even when the original subscription, actor or task returns in one render", async () => {
+  await open();
+  const state = fleet.getState();
+  const identity = vault.getState();
+  for (const change of [
+    { subscriptionId: "replacement" }, { selectedTaskId: "T-142" }, { capabilities: ["run.tools"] },
+    { windowLabel: "viewer" }, { connected: false }, { generation: "other" }, { error: "orch.error.resyncRequired" },
+    { runs: state.runs.map((row) => ({ ...row, state: "frozen" as const })) },
+    { tasks: state.tasks.map((row) => row.id === "T-201" ? { ...row, raceDispatchId: "disp-other" } : row) },
+    { tasks: state.tasks.map((row) => row.id === "T-202" ? { ...row, revision: "4" } : row) },
+  ]) {
+    await review();
+    const old = screen.getByTestId("confirm-dialog-confirm");
+    act(() => { fleet.setState(change); fleet.setState(state, true); });
+    fireEvent.click(old);
+    await waitFor(() => expect(dialog()).toBeNull());
+    expect(get("candidate")).toHaveValue("");
+    expect(get("choose")).toBeDisabled();
+  }
+  for (const change of [{ state: "locked" as const }, { transitionPending: true }, { securityEpoch: identity.securityEpoch + 1 }]) {
+    await review();
+    act(() => { vault.setState(change); vault.setState(identity, true); });
+    await waitFor(() => expect(dialog()).toBeNull());
+    expect(get("candidate")).toHaveValue("");
+  }
+  expect(submissions()).toEqual([]);
+});
+
+it("never applies a late reply or frees a later confirmation after its subscription has changed", async () => {
+  let finish!: () => void;
+  const hold = new Promise<void>((resolve) => { finish = resolve; });
+  invoke.mockImplementation(async (cmd, args) => {
+    if (args?.request?.command === "race.select") await hold;
+    return invokeOrchestration(cmd, args);
+  });
+  await open();
+  await review();
+  const before = reads();
+  confirm();
+  await waitFor(() => expect(submissions()).toHaveLength(1));
+  expect(el("tools-close")).toBeDisabled();
+  act(() => fleet.setState({ subscriptionId: "new-sub" }));
+  expect(get("candidate")).toHaveValue("");
+  await review("T-202");
+  await act(async () => { finish(); await hold; });
+  expect(dialog()).toHaveTextContent("disp-maple");
+  expect(el("tools-close")).toBeDisabled();
+  absent("receipt");
+  expect(reads()).toBe(before);
+  fireEvent.click(screen.getByTestId("confirm-dialog-cancel"));
+  await waitFor(() => expect(el("tools-close")).toBeEnabled());
+  expect(submissions()).toHaveLength(1);
+});
+
+it("does not claim success when the refreshed list still shows the old contest", async () => {
+  const openContest = await invokeOrchestration<OrchestrationSubscriptionSnapshot>("orchestration_subscribe");
+  await open();
+  await review();
+  invoke.mockImplementation(async (cmd, args) => cmd === "orchestration_subscribe" ? openContest : invokeOrchestration(cmd, args));
+  confirm();
+  expect(await screen.findByTestId("fleet-race-receipt")).toHaveTextContent("Could not verify");
+  expect(get("choose")).toBeDisabled();
+  expect(submissions()).toHaveLength(1);
+});
+
+it("can record a winner in a settled run with only two contestants and no other existing tree", async () => {
+  setLocale("zh-CN");
+  invoke.mockImplementation(async (cmd, args) => {
+    if (cmd === "orchestration_subscribe") {
+      const snap = await invokeOrchestration<OrchestrationSubscriptionSnapshot>(cmd, args);
+      snap.runs[0].state = "settled";
+      snap.tasks = snap.tasks.filter((task) => task.id !== "T-203");
+      return snap;
+    }
+    if (args?.request?.command === "race.select") {
+      const reply = await invokeOrchestration<{ result: { preservedLosingWorktrees: string[] } }>(cmd, args);
+      reply.result.preservedLosingWorktrees = [];
+      return reply;
+    }
+    return invokeOrchestration(cmd, args);
+  });
+  await open();
+  await review();
+  expect(dialog()).toHaveTextContent("不会合并或发布");
+  confirm();
+  const receipt = await screen.findByTestId("fleet-race-receipt");
+  expect(receipt).toHaveTextContent("已保留的工作树 · 0");
+  expect(receipt).toHaveTextContent("未合并或发布");
+  expect(submissions()).toHaveLength(1);
+});
+
+it("rejects a stale dispatch, generation, wrong run, failed contestant and replay in the browser fixture", async () => {
+  const params = { generation: "browser-stub-gen-1", runId: "run-billing-1", raceId: "race-preview-01",
+    winnerTaskId: "T-201", expectedDispatchId: "disp-cedar" };
+  const send = (changes: Partial<typeof params>) => invokeOrchestration<{ ok: boolean }>("orchestration_request", {
+    request: { protocol: ORCHESTRATION_PROTOCOL_V1, requestId: "test", command: "race.select", params: { ...params, ...changes } },
+  });
+  for (const patch of [{ generation: "old" }, { runId: "other" }, { raceId: "another" },
+    { expectedDispatchId: "disp-maple" }, { winnerTaskId: "T-203", expectedDispatchId: "disp-willow" }]) {
+    expect((await send(patch)).ok).toBe(false);
+  }
+  expect((await send({})).ok).toBe(true);
+  expect((await send({})).ok).toBe(false);
+});
+
+it("ignores an intervening subscription even if it changes back before the closed result arrives", async () => {
+  let finish!: () => void;
+  const hold = new Promise<void>((resolve) => { finish = resolve; });
+  await open();
+  const original = fleet.getState().subscriptionId;
+  const before = reads();
+  invoke.mockImplementation(async (cmd, args) => {
+    if (cmd === "orchestration_subscribe") await hold;
+    return invokeOrchestration(cmd, args);
+  });
+  await review();
+  confirm();
+  await waitFor(() => expect(reads()).toBe(before + 1));
+  expect(el("tools-close")).toBeDisabled();
+  expect(el("tools-modal")).toHaveTextContent("Checking the winner");
+  act(() => {
+    fleet.setState({ subscriptionId: "interrupted" });
+    fleet.setState({ subscriptionId: original });
+  });
+  await act(async () => { finish(); await hold; });
+  await waitFor(() => expect(el("tools-close")).toBeEnabled());
+  absent("receipt");
+  expect(submissions()).toHaveLength(1);
+});
+
+it("shows progress and leaves focus where the user moved it while waiting for a reply", async () => {
+  let finish!: () => void;
+  const hold = new Promise<void>((resolve) => { finish = resolve; });
+  await open();
+  invoke.mockImplementation(async (cmd, args) => {
+    if (args?.request?.command === "race.select") await hold;
+    return invokeOrchestration(cmd, args);
+  });
+  await review();
+  confirm();
+  await waitFor(() => expect(get("choose")).toHaveAttribute("aria-busy", "true"));
+  expect(get("choose")).toBeDisabled();
+  const close = el("tools-modal").querySelector<HTMLButtonElement>("header button")!;
+  close.focus();
+  expect(close).toHaveFocus();
+  fireEvent.click(close);
+  expect(el("tools-modal")).toBeInTheDocument();
+  await act(async () => { finish(); await hold; });
+  expect(await screen.findByTestId("fleet-race-receipt")).toHaveTextContent("Preserved worktrees · 2");
+  expect(close).toHaveFocus();
+  expect(submissions()).toHaveLength(1);
+});

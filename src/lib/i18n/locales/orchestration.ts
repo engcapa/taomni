@@ -1,3 +1,4 @@
+import { raceEN, raceZHCN } from "./orchestrationRace";
 import { reanchorEN, reanchorZHCN } from "./orchestrationReanchor";
 import { localInspectionEN, localInspectionZHCN } from "./orchestrationLocalInspection";
 import { automationEN, automationZHCN } from "./orchestrationAutomation";
@@ -80,7 +81,7 @@ const en = {
   skippedFiles: "Skipped files · {count}",
   raceStart: "Start parallel runs with write access",
   models: "Two or three model IDs, one per line. Each uses the limit above.",
-  selectWinner: "Select winner · {name}",
+  ...raceEN,
   prPreview: "Preview PR steps",
   inspectBranch: "Read owned branch HEAD",
   branchRefState: "{branch} · HEAD {head} · pinned base {base}",
@@ -469,7 +470,7 @@ const zhCN: typeof en = {
   skippedFiles: "跳过文件 {count} 个",
   raceStart: "授权写入并行竞速",
   models: "每行一个模型 ID，共两个或三个。每个模型使用上方限额。",
-  selectWinner: "选为胜者 · {name}",
+  ...raceZHCN,
   prPreview: "预览 PR 步骤",
   inspectBranch: "读取所属分支 HEAD",
   branchRefState: "{branch} · HEAD {head} · 固定基线 {base}",

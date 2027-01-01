@@ -1,0 +1,48 @@
+// Isolated renderer fixtures. No repository, provider or native process.
+import type { OrchestrationSubscriptionSnapshot, OrchestrationTask } from "../../lib/orchestration/ipc";
+import type { StubState } from "./orchestrationSeed";
+
+const enabled = () => new URLSearchParams(location.search).get("fleetFixture") === "race-select";
+const settled = new WeakSet<StubState>();
+const raceId = "race-preview-01";
+const runId = "run-billing-1";
+
+function contestants(state: StubState): OrchestrationTask[] {
+  const createdAtMs = state.runs[0].createdAtMs + 100;
+  return ["cedar", "maple", "willow"].map((model, index) => {
+    const done = index !== 2;
+    return {
+      id: "T-20" + (index + 1), title: "[Race " + model + "] Compare callbacks",
+      agentId: index === 0 ? "Codex" : "Claude Code", branch: "race/preview/" + model,
+      runId, createdAtMs, updatedAtMs: createdAtMs + 200, attemptCount: 1, retryFailureStreak: 0, revision: "3",
+      requestedScope: ["worktree:read", "worktree:write"], planOnly: false,
+      openRaceId: settled.has(state) ? null : raceId,
+      ...(!settled.has(state) && done ? { raceDispatchId: "disp-" + model } : {}),
+      activeDispatchId: null, slotHeld: false, dispatchState: null,
+      state: done ? "completed" : "failed", uiKind: done ? "done" : "work",
+    };
+  });
+}
+
+export function withRaceFixture(state: StubState, snapshot: OrchestrationSubscriptionSnapshot) {
+  if (!enabled()) return snapshot;
+  return {
+    ...snapshot, windowLabel: "main", capabilities: ["run.tools", "race.select"],
+    tasks: [...snapshot.tasks, ...contestants(state)],
+  };
+}
+
+export function raceFixture(state: StubState, params: Record<string, unknown>, requestId: string) {
+  const winner = enabled() && contestants(state).find((task) => task.id === params.winnerTaskId);
+  if (!winner || !winner.raceDispatchId || winner.state !== "completed" || winner.openRaceId !== raceId
+    || winner.raceDispatchId !== params.expectedDispatchId || params.generation !== state.generation
+    || params.raceId !== raceId || params.runId !== runId || Object.keys(params).length !== 5) {
+    return { ok: false, requestId, error: { code: "CONFLICT", retryable: false, messageKey: "orch.error.previewStale" } };
+  }
+  settled.add(state);
+  const conflict = new URLSearchParams(location.search).get("raceReceipt") === "conflict";
+  return { ok: true, requestId, seq: String(state.seq), result: {
+    raceId, winnerTaskId: winner.id, winnerDispatchId: conflict ? "disp-other" : winner.raceDispatchId,
+    preservedLosingWorktrees: ["/qa-private/unselected-A", "/qa-private/unselected-B"],
+  } };
+}

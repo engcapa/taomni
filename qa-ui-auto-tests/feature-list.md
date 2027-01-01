@@ -19655,6 +19655,30 @@ controls:
 - id: fleet-pr-preview
   selector: '[data-testid="fleet-pr-preview"]'
   kind: interactive
+- id: fleet-race-selection
+  selector: '[data-testid="fleet-race-selection"]'
+  kind: display
+  optional: true
+- id: fleet-race-contest
+  selector: '[data-testid="fleet-race-contest"]'
+  kind: display
+  optional: true
+- id: fleet-race-candidate
+  selector: '[data-testid="fleet-race-candidate"]'
+  kind: interactive
+  optional: true
+- id: fleet-race-choose
+  selector: '[data-testid="fleet-race-choose"]'
+  kind: interactive
+  optional: true
+- id: fleet-race-blocked
+  selector: '[data-testid="fleet-race-blocked"]'
+  kind: display
+  optional: true
+- id: fleet-race-receipt
+  selector: '[data-testid="fleet-race-receipt"]'
+  kind: display
+  optional: true
 - id: fleet-race-models
   selector: '[data-testid="fleet-race-models"]'
   kind: interactive
@@ -27776,6 +27800,8 @@ R1821–R1825 的 TC-AGENT-353、354 在离线 ACP 工作区复核公开 JSON Li
 合并主线 0d67fa60f 后，TC-AGENT-ORACLE-03 和 TC-AGENT-HBASE-FLAGS-03 另核对服务令牌与共享存储设备密钥。通用凭据入口拒绝读取或替换两者，撤回指定服务令牌不应影响存储登记。真实验收另列。
 
 合入 d5c1c8f09 后，TC-AGENT-296、326、MODULE-01、02、03 只接受 TaOffice Image 0.2.5、PDF 0.3.47、Visio 0.4.11。历史轮次保留原版本。六个目标的原生证据分别采集。
+
+R2586–R2590 的 TC-AGENT-RACE-01 覆盖明确选择、取消、独立确认和保留数量，补失效授权与宿主回执核对。
 
 R2581–R2585 的 TC-AGENT-035 增加宿主竞速选择的越权、旧派发、失败回滚与未选分支保全检查。
 

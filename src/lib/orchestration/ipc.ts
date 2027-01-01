@@ -112,6 +112,7 @@ export interface OrchestrationTask {
   retryBlocked?: boolean;
   planOnly?: boolean;
   openRaceId?: string | null;
+  raceDispatchId?: string | null;
   handoffSource?: boolean;
   handoffTarget?: boolean;
   feedLinks?: import("./feedLinks").FeedLinks;
