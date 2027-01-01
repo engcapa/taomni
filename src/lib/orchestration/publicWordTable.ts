@@ -1,7 +1,8 @@
 // Only common shape checks come from the owner-private reader. All public
 // selections belong to a separate Worker plan and native picker invocation.
 import { wordArea, wordFileInfo, wordLiterals, type WordFile, type WordTable } from "./localWordTable";
-import { safeWorkbookSequence, type Cell } from "./localWorkbook";
+import type { Cell } from "./localWorkbook";
+import { checkPublicText } from "./publicCellSequences";
 import { current, officeWorkerApi } from "./officeWorkerApi";
 import type { Audience } from "./publicWorkbook";
 import { fields, uuid } from "./workerOperation";
@@ -48,22 +49,6 @@ function original(b: Audience, chosen: ChosenWord) {
     && fields(chosen.file, 4) && wordFileInfo(chosen.file);
 }
 
-function sequence(cells: Cell[]) {
-  let previous = "";
-  let compact = "";
-  for (const { value } of cells) {
-    if (/[〈〉]/u.test(value)) throw new Error();
-    const plain = value.normalize("NFKC").replace(/\s/gu, "");
-    if (!plain) continue;
-    if (!safeWorkbookSequence(previous + plain)) throw new Error();
-    previous = plain;
-    compact += plain.replace(/[^\p{L}\p{N}]/gu, "");
-  }
-  if (/pass(?:word|code|phrase|wd)|bearer|token|secret|credential|(?:private|access|api)key|authorization|密钥|密码|验证码|令牌|口令|\p{N}{8}/iu.test(compact)) {
-    throw new Error();
-  }
-}
-
 function verify(b: Audience, choice: ChosenWord, view: WordDisclosure, index: number, range: string) {
   const table = choice.file.tables[index - 1];
   const area = publicWordArea(range, table);
@@ -74,8 +59,7 @@ function verify(b: Audience, choice: ChosenWord, view: WordDisclosure, index: nu
     || !sameTable(view.table, table) || range !== view.range) throw new Error();
   const cells = wordLiterals(view.cells, area.addresses);
   if (cells.reduce((total, cell) => total + encoder.encode(cell.value).length, 0) > 4096) throw new Error();
-  sequence(cells);
-  for (let col = 0; col < area.width; col++) sequence(cells.filter((_, n) => n % area.width === col));
+  checkPublicText(cells, area.width);
 }
 
 export async function chooseWord(b: Audience): Promise<ChosenWord | null> {

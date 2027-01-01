@@ -62,6 +62,71 @@ fn literal(s: &str) -> bool {
         .iter()
         .any(|p| lower.contains(*p))
 }
+
+// Both public XLSX and DOCX results must pass this text check. Retain
+// blank positions for column selection and never concatenate typed numbers.
+fn clean_text<'a>(cells: impl Iterator<Item = &'a Value>) -> Option<()> {
+    let mut joined = String::new();
+    let mut previous = String::new();
+    for cell in cells.filter(|cell| cell["kind"] == "text") {
+        let s = cell["value"].as_str()?;
+        let plain: String = s.chars().filter(|c| !c.is_whitespace()).collect();
+        if plain.is_empty() {
+            continue;
+        }
+        previous.push_str(&plain);
+        if !literal(&previous)
+            || previous.as_bytes().windows(24).any(|span| {
+                span.iter()
+                    .all(|c| c.is_ascii_alphanumeric() || b"_+=/-".contains(c))
+            })
+            || previous.chars().any(|c| {
+                matches!(
+                    c,
+                    '\u{00ad}' | '\u{061c}' | '\u{180e}' | '\u{fff9}'..='\u{fffb}'
+                )
+            })
+        {
+            return None;
+        }
+        previous = plain;
+        joined.extend(
+            s.chars()
+                .filter(|c| c.is_alphanumeric())
+                .map(|c| c.to_ascii_lowercase()),
+        );
+    }
+    let mut digits = 0;
+    for c in joined.chars() {
+        digits = if c.is_numeric() { digits + 1 } else { 0 };
+        if digits >= 8 {
+            return None;
+        }
+    }
+    (![
+        "password",
+        "passcode",
+        "passphrase",
+        "passwd",
+        "bearer",
+        "token",
+        "secret",
+        "credential",
+        "privatekey",
+        "accesskey",
+        "apikey",
+        "authorization",
+        "密钥",
+        "密码",
+        "验证码",
+        "令牌",
+        "口令",
+    ]
+    .iter()
+    .any(|word| joined.contains(*word)))
+    .then_some(())
+}
+
 pub(super) fn projection(range: &str, values: &[Value]) -> Option<()> {
     if range.len() > 21 {
         return None;
@@ -99,7 +164,14 @@ pub(super) fn projection(range: &str, values: &[Value]) -> Option<()> {
             _ => return None,
         }
     }
-    (1..=4096).contains(&total).then_some(())
+    if !(1..=4096).contains(&total) {
+        return None;
+    }
+    clean_text(values.iter())?;
+    for col in 0..width {
+        clean_text(values.iter().skip(col).step_by(width))?;
+    }
+    Some(())
 }
 pub(super) fn valid(request: &Value, result: &Value) -> bool {
     size(request, 2)
@@ -226,5 +298,54 @@ mod tests {
         assert!(!valid(&request, &result));
         result["cells"][0] = json!({"address":"XFD1048576","kind":"text","value":"Report"});
         assert!(valid(&request, &result));
+    }
+
+    #[test]
+    fn r1996_public_xlsx_rejects_fragmented_text_and_preserves_typed_cells() {
+        let (_, request) = invoke("").unwrap();
+        let check = |result| {
+            validate(
+                &request,
+                &json!({"ok":true,"seq":"1","requestId":"r","result":result}),
+                "r",
+            )
+        };
+        let mut result = sample();
+        assert!(check(result.clone()));
+        result["range"] = json!("Z1:AA3");
+        let positions = ["Z1", "AA1", "Z2", "AA2", "Z3", "AA3"];
+        for values in [
+            ["P a", "s.s", "Wo_rd", "A", "B", "C"],
+            ["验", "", "证", "码", "A", "B"],
+            ["ac", "East", "cess", "planned", "key", "West"],
+            ["12", "", "345", "", "678", "East"],
+            ["Auth", "A", "ori", "B", "zation", "C"],
+        ] {
+            result["cells"] = json!(
+                positions
+                    .iter()
+                    .zip(values)
+                    .map(|(address, value)| {
+                        let kind = if value.is_empty() { "blank" } else { "text" };
+                        json!({"address":address, "kind":kind,"value":value})
+                    })
+                    .collect::<Vec<_>>()
+            );
+            assert!(!check(result.clone()));
+        }
+        for (kind, value) in [("number", "123"), ("boolean", "true"), ("text", "Plan")] {
+            result["cells"] = json!(
+                positions
+                    .iter()
+                    .map(|address| json!({"address":address,"kind":kind,"value":value}))
+                    .collect::<Vec<_>>()
+            );
+            assert!(check(result.clone()));
+        }
+        result["cells"][0] = json!({"address":"Z1","kind":"text","value":"a pi"});
+        result["cells"][1] = json!({"address":"AA1","kind":"number","value":"42"});
+        result["cells"][2] = json!({"address":"Z2","kind":"boolean","value":"false"});
+        result["cells"][3] = json!({"address":"AA2","kind":"text","value":"k e y"});
+        assert!(!check(result));
     }
 }

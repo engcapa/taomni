@@ -4,68 +4,8 @@ use super::{Value, differences::id, size, workbook};
 
 pub(super) const ACTION: &str = "viewer.read_public_docx_table";
 
-fn clean<'a>(cells: impl Iterator<Item = &'a Value>) -> Option<()> {
-    let mut joined = String::new();
-    let mut previous = String::new();
-    for cell in cells {
-        let s = cell["value"].as_str()?;
-        let plain: String = s.chars().filter(|c| !c.is_whitespace()).collect();
-        if plain.is_empty() {
-            continue;
-        }
-        previous.push_str(&plain);
-        if previous.as_bytes().windows(24).any(|span| {
-            span.iter()
-                .all(|c| c.is_ascii_alphanumeric() || b"_+=/-".contains(c))
-        }) || previous.chars().any(|c| {
-            matches!(
-                c,
-                '\u{00ad}' | '\u{061c}' | '\u{180e}' | '\u{fff9}'..='\u{fffb}'
-            )
-        }) {
-            return None;
-        }
-        previous = plain;
-        joined.extend(
-            s.chars()
-                .filter(|c| c.is_alphanumeric())
-                .map(|c| c.to_ascii_lowercase()),
-        );
-    }
-    let mut digits = 0;
-    for c in joined.chars() {
-        digits = if c.is_numeric() { digits + 1 } else { 0 };
-        if digits >= 8 {
-            return None;
-        }
-    }
-    (![
-        "password",
-        "passcode",
-        "passphrase",
-        "passwd",
-        "bearer",
-        "token",
-        "secret",
-        "credential",
-        "privatekey",
-        "accesskey",
-        "apikey",
-        "authorization",
-        "密钥",
-        "密码",
-        "验证码",
-        "令牌",
-        "口令",
-    ]
-    .iter()
-    .any(|word| joined.contains(*word)))
-    .then_some(())
-}
-
 fn projection(range: &str, cells: &[Value]) -> Option<()> {
     workbook::projection(range, cells)?;
-    let (_, first) = workbook::position(cells.first()?["address"].as_str()?)?;
     let (row, last) = workbook::position(cells.last()?["address"].as_str()?)?;
     if row > 256
         || last > 32
@@ -74,11 +14,6 @@ fn projection(range: &str, cells: &[Value]) -> Option<()> {
             .any(|cell| !matches!(cell["kind"].as_str(), Some("text" | "blank")))
     {
         return None;
-    }
-    let width = last.checked_sub(first)? + 1;
-    clean(cells.iter())?;
-    for col in 0..width {
-        clean(cells.iter().skip(col).step_by(width))?;
     }
     Some(())
 }

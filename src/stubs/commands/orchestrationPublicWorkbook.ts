@@ -66,6 +66,12 @@ export async function publicWorkbookFixture(args: Record<string, unknown>, state
     const sheet = sample.sheets[cmd.sheet - 1];
     if (!sheet || saved.active !== current) throw new Error();
     const cells = projection(cmd.sheet, cmd.range);
+    if (query.has("publicSplit") && cmd.sheet === 1 && cmd.range === "A1:B3") {
+      // A typed, correctly addressed preview with a label down column A.
+      cells[0].value = "Ac";
+      cells[2].value = "cess";
+      cells[4].value = "Key";
+    }
     const proposal = current.proposal = crypto.randomUUID();
     current.before = Math.min(current.expires, Date.now() + 60000);
     const reply = { ...bound, proposal, status: "review", file: structuredClone(sample), sheet, range: cmd.range, cells,

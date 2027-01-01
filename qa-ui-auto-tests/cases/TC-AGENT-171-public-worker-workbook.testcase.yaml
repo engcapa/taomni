@@ -254,6 +254,47 @@ steps:
     contains: Waiting for one retrieval
 - assert_enabled: '[data-testid="fleet-worker-book-revoke"]'
 - assert_no_runtime_errors: null
+- open: ${cfg.app.base_url}/?fleetFixture=public-workbook&publicSplit=1
+- wait_for: '[data-testid="welcome-panel"]'
+- click: '[data-testid="home-open-agents"]'
+- wait_for: '[data-testid="fleet-task-item-T-141"]'
+- click: '[data-testid="fleet-task-item-T-141"]'
+- wait_for: '[data-testid="fleet-worker-book-choose"]:enabled'
+- click: '[data-testid="fleet-worker-book-choose"]'
+- wait_for: '[data-testid="fleet-worker-book-source"]'
+- select_option:
+    selector: '[data-testid="fleet-worker-book-sheet"]'
+    value: '1'
+- fill:
+    selector: '[data-testid="fleet-worker-book-range"]'
+    value: A1:B3
+- click: '[data-testid="fleet-worker-book-preview"]'
+- assert_text:
+    selector: '[data-testid="fleet-worker-book-notice"]'
+    contains: No range is available
+- assert_not_visible: '[data-testid="fleet-worker-book-values"]'
+- assert_not_visible: '[data-testid="fleet-worker-book-allow"]'
+- assert_not_visible: '[data-testid="fleet-worker-book-source"]'
+- assert_focus_on: '[data-testid="fleet-worker-book-choose"]'
+- assert_text:
+    selector: '[data-testid="fleet-worker-book-history"]'
+    contains: No deliveries recorded
+- click: '[data-testid="fleet-worker-book-choose"]'
+- wait_for: '[data-testid="fleet-worker-book-source"]'
+- select_option:
+    selector: '[data-testid="fleet-worker-book-sheet"]'
+    value: '2'
+- fill:
+    selector: '[data-testid="fleet-worker-book-range"]'
+    value: A1:B2
+- click: '[data-testid="fleet-worker-book-preview"]'
+- assert_text:
+    selector: '[data-testid="fleet-worker-book-values"]'
+    contains: 上海
+- assert_disabled: '[data-testid="fleet-worker-book-allow"]'
+- click: '[data-testid="fleet-worker-book-discard"]'
+- assert_focus_on: '[data-testid="fleet-worker-book-choose"]'
+- assert_no_runtime_errors: null
 verification:
   review: reviewed
   requirements:
@@ -679,6 +720,32 @@ verification:
     - 131
     - 132
     - 133
+  - id: R6
+    requirement: Reject three fragments down column A despite unrelated values in column B.
+    ui_standard: [UI-FRM-07, UI-FOC-02]
+    actions: [134, 136, 138, 140, 142, 143, 144, 151, 153, 154, 155, 158]
+    checkpoints:
+    - step: 145
+      expectation: Explain the rejected preview without echoing cell data.
+    - step: 146
+      expectation: Withhold the entire grid.
+    - step: 147
+      expectation: The rejected selection cannot be approved.
+    - step: 148
+      expectation: Discard the rejected source.
+    - step: 149
+      expectation: Return focus to the fresh selection button.
+    - step: 150
+      expectation: A rejected review creates no delivery.
+    - step: 156
+      expectation: Show the independently selected safe area.
+    - step: 157
+      expectation: Require fresh consent after rejection.
+    - step: 159
+      expectation: Leave the new selection without approving it.
+    - step: 160
+      expectation: Rejection and recovery leave no runtime errors.
+    results: [145, 146, 147, 148, 149, 150, 156, 157, 159, 160]
   visual:
   - check: Inspect the checkbox, complete values table and task-specific delivery history in both languages
     method: manual
@@ -698,6 +765,7 @@ verification:
       OS focus and no duplicate dispatch or menu accelerator. Exercise a secondary window, changed grants, repeated decisions,
       visually equal-width hidden columns, lease rotation, source replacement, Vault lock, restart, lost start and claim replies.
       Inspect audit, backups and restored profiles for no workbook content, target metadata or reusable permission. Check
+      that split labels across three cells, blanks and rows suppress the whole preview with no delivery. Check
       macOS and Windows do not offer this Worker permission. Do not contact a real provider or upload content.
 ui_standard:
 - UI-A11Y-01
@@ -715,6 +783,7 @@ ui_standard:
 - UI-FRM-01
 - UI-FRM-02
 - UI-FRM-03
+- UI-FRM-07
 - UI-I18N-01
 - UI-INP-01
 - UI-INP-02

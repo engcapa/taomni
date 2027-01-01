@@ -681,3 +681,6 @@ mod word_table;
 
 #[path = "archive_member_flows.rs"]
 mod archive_members;
+
+#[path = "workbook_sequences.rs"]
+mod public_sequences;

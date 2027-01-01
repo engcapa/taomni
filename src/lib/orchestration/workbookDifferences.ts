@@ -1,7 +1,8 @@
 // Independent Linux Worker comparison. Source names and both typed grids
 // stay in the owner's review. No private reader or single-range ticket fits.
 import { current, officeWorkerApi } from "./officeWorkerApi";
-import { checkedCells, workbookDetails, type Cell, type Sheet, type WorkbookDetails } from "./localWorkbook";
+import { checkPublicGrid, checkPublicText } from "./publicCellSequences";
+import { workbookDetails, type Cell, type Sheet, type WorkbookDetails } from "./localWorkbook";
 import { publicArea, type Audience, type Chosen } from "./publicWorkbook";
 import { fields, uuid } from "./workerOperation";
 
@@ -43,14 +44,6 @@ function pair(choice: Chosen, baseline: number, candidate: number) {
     Number.isInteger(index) && choice.file.sheets[index - 1]?.index === index);
 }
 
-function grid(list: Cell[], addresses: string[]) {
-  let size = 0;
-  for (const cell of checkedCells(list, addresses)) {
-    size += encoder.encode(cell.value).length;
-    if (size > 4096 || /[\\/:|%\x60\u3008\u3009\uff01-\uff5e]/.test(cell.value)) throw new Error();
-  }
-}
-
 function privacy(cells: Cell[]) {
   let previous = "";
   for (const { value } of cells) {
@@ -78,8 +71,10 @@ function verify(b: Audience, choice: Chosen, offer: Comparison, baseline: number
     || !fields(offer.baseline, 2) || offer.baseline.index !== baseline || offer.baseline.name !== choice.file.sheets[baseline - 1].name
     || !fields(offer.candidate, 2) || offer.candidate.index !== candidate || offer.candidate.name !== choice.file.sheets[candidate - 1].name
     || !Array.isArray(offer.differences) || offer.differences.length !== area.addresses.length) throw new Error();
-  grid(offer.before, area.addresses);
-  grid(offer.after, area.addresses);
+  checkPublicGrid(offer.before, area);
+  checkPublicGrid(offer.after, area);
+  checkPublicText(offer.before, area.width, offer.after);
+  // Keep the original adjacent checks for all kinds, including numeric pairs.
   privacy(offer.before);
   privacy(offer.after);
   privacy(offer.before.flatMap((cell, index) => [cell, offer.after[index]]));

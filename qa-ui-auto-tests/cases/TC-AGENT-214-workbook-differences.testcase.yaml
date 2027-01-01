@@ -252,6 +252,53 @@ steps:
     contains: Access ended before release
 - assert_focus_on: '[data-testid="fleet-compare-book-choose"]'
 - assert_no_runtime_errors: null
+- open: ${cfg.app.base_url}/?fleetFixture=workbook-differences&diffSplit=1
+- wait_for: '[data-testid="welcome-panel"]'
+- click: '[data-testid="home-open-agents"]'
+- wait_for: '[data-testid="fleet-task-item-T-141"]'
+- click: '[data-testid="fleet-task-item-T-141"]'
+- wait_for: '[data-testid="fleet-compare-book-choose"]:enabled'
+- click: '[data-testid="fleet-compare-book-choose"]'
+- wait_for: '[data-testid="fleet-compare-book-source"]'
+- select_option:
+    selector: '[data-testid="fleet-compare-book-baseline"]'
+    value: '1'
+- select_option:
+    selector: '[data-testid="fleet-compare-book-candidate"]'
+    value: '2'
+- fill:
+    selector: '[data-testid="fleet-compare-book-range"]'
+    value: A1:B2
+- click: '[data-testid="fleet-compare-book-preview"]'
+- assert_text:
+    selector: '[data-testid="fleet-compare-book-notice"]'
+    contains: Could not verify both areas
+- assert_not_visible: '[data-testid="fleet-compare-book-values"]'
+- assert_not_visible: '[data-testid="fleet-compare-book-allow"]'
+- assert_not_visible: '[data-testid="fleet-compare-book-source"]'
+- assert_focus_on: '[data-testid="fleet-compare-book-choose"]'
+- assert_text:
+    selector: '[data-testid="fleet-compare-book-history"]'
+    contains: No deliveries recorded
+- click: '[data-testid="fleet-compare-book-choose"]'
+- wait_for: '[data-testid="fleet-compare-book-source"]'
+- select_option:
+    selector: '[data-testid="fleet-compare-book-baseline"]'
+    value: '1'
+- select_option:
+    selector: '[data-testid="fleet-compare-book-candidate"]'
+    value: '2'
+- fill:
+    selector: '[data-testid="fleet-compare-book-range"]'
+    value: A1:B4
+- click: '[data-testid="fleet-compare-book-preview"]'
+- assert_text:
+    selector: '[data-testid="fleet-compare-book-values"]'
+    contains: 上海
+- assert_disabled: '[data-testid="fleet-compare-book-allow"]'
+- click: '[data-testid="fleet-compare-book-discard"]'
+- assert_focus_on: '[data-testid="fleet-compare-book-choose"]'
+- assert_no_runtime_errors: null
 verification:
   review: reviewed
   requirements:
@@ -615,6 +662,32 @@ verification:
     - 125
     - 126
     - 127
+  - id: R4
+    requirement: Reject a label that appears only when matching addresses from both sheets are interleaved down column A.
+    ui_standard: [UI-FRM-07, UI-FOC-02]
+    actions: [128, 130, 132, 134, 136, 137, 138, 139, 146, 148, 149, 150, 151, 154]
+    checkpoints:
+    - step: 140
+      expectation: Explain the rejected preview without echoing cell data.
+    - step: 141
+      expectation: Withhold the entire grid.
+    - step: 142
+      expectation: The rejected selection cannot be approved.
+    - step: 143
+      expectation: Discard the rejected source.
+    - step: 144
+      expectation: Return focus to the fresh selection button.
+    - step: 145
+      expectation: A rejected review creates no delivery.
+    - step: 152
+      expectation: Show the independently selected safe area.
+    - step: 153
+      expectation: Require fresh consent after rejection.
+    - step: 155
+      expectation: Leave the new selection without approving it.
+    - step: 156
+      expectation: Rejection and recovery leave no runtime errors.
+    results: [140, 141, 142, 143, 144, 145, 152, 153, 155, 156]
   visual:
   - check: Review the main window in both languages, themes and font-size endpoints
     method: manual
@@ -635,7 +708,8 @@ verification:
       plan, choose the checked-in public XLSX and test escape in the picker and cancellation in the panel. Test hidden rows,
       equal-width hidden columns, missing sheets, a secondary window, task switching, expired review, changed grants, revoked
       lease, lock and restart. Test a real interrupted response separately. Inspect status and restored backups for no spreadsheet
-      content or reusable authority. No comparison grant on Windows or macOS.
+      content or reusable authority. Test a split label across matching cells on separate sheets. Neither preview nor
+      delivery may survive. No comparison grant on Windows or macOS.
 ui_standard:
 - UI-A11Y-01
 - UI-A11Y-02
@@ -652,6 +726,7 @@ ui_standard:
 - UI-FRM-01
 - UI-FRM-02
 - UI-FRM-03
+- UI-FRM-07
 - UI-I18N-01
 - UI-INP-01
 - UI-INP-02

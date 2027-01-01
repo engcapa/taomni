@@ -219,3 +219,38 @@ it("accepts 64 cells and 4096 UTF-8 bytes per sheet but rejects one extra byte o
     await expect(compareSheets(owner, choice, 1, 2, range)).rejects.toThrow();
   }
 });
+
+it.each([
+  [["Pa", "ss", "word", "Stage"], ["North", "Zone", "New", "West"]],
+  [["North", "Zone", "New", "West"], ["Pa", "ss", "word", "Stage"]],
+  [["Ac", "s", "East", "Zone"], ["ces", "K e y", "West", "North"]],
+  [["Pa", "East", "wo", "Zone"], ["ss", "West", "rd", "North"]],
+  [["验", "East", "码", "Zone"], ["证", "West", "计划", "North"]],
+])("withholds a split label on either sheet or in interleaved address order (%j and %j)", async (left, right) => {
+  const { choice, offer } = fixture();
+  offer.differences.forEach(({ address }, i) => {
+    offer.before[i] = { address, kind: "text", value: left[i] };
+    offer.after[i] = { address, kind: "text", value: right[i] };
+    offer.differences[i].change = "valueChanged";
+  });
+  invoke.mockResolvedValueOnce({ ...base, ...offer, status: "comparison" });
+  await expect(compareSheets(owner, choice, 1, 2, offer.range)).rejects.toThrow();
+  await expect(checkComparison(owner, choice, offer)).rejects.toThrow();
+  await expect(approveComparison(owner, choice, offer, consent, () => true)).rejects.toThrow();
+  expect(invoke).toHaveBeenCalledTimes(1);
+});
+
+it("keeps numeric grids distinct while preserving the existing adjacent pair restriction", async () => {
+  const { choice, offer } = fixture();
+  offer.differences.forEach(({ address }, i) => {
+    offer.before[i] = { address, kind: "number", value: String(123 + i) };
+    offer.after[i] = { address, kind: "number", value: String(456 + i) };
+    offer.differences[i].change = "valueChanged";
+  });
+  invoke.mockResolvedValueOnce({ ...base, ...offer, status: "comparison" });
+  await expect(compareSheets(owner, choice, 1, 2, offer.range)).resolves.toMatchObject(offer);
+  offer.before[0].value = "1234";
+  offer.after[0].value = "5678";
+  invoke.mockResolvedValueOnce({ ...base, ...offer, status: "comparison" });
+  await expect(compareSheets(owner, choice, 1, 2, offer.range)).rejects.toThrow();
+});

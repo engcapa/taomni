@@ -294,3 +294,19 @@ it("requires current proposal consent and history free of spreadsheet contents",
   }] });
   await expect(publicReceipts(b)).rejects.toThrow();
 });
+
+it("withholds a label split down one column, clears the proposal and allows a fresh selection", async () => {
+  await open("&publicSplit=1");
+  await choice("1", "A1:B3");
+  click("preview");
+  expect(await shown("notice")).toHaveTextContent("No range is available");
+  expect(absent("values")).toBeNull();
+  expect(absent("source")).toBeNull();
+  expect(absent("allow")).toBeNull();
+  expect(id("choose")).toHaveFocus();
+  expect(id("history")).toHaveTextContent("No deliveries recorded");
+  await preview();
+  expect(id("values")).toHaveTextContent("上海");
+  expect(requests("review")).toHaveLength(2);
+  expect(requests("start")).toEqual([]);
+});

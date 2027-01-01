@@ -107,6 +107,14 @@ export async function workbookDifferenceFixture(args: Record<string, unknown>, s
     if (saved.active !== current || !baseline || !candidate || baseline === candidate) throw new Error();
     const before = projection(baseline.index, cmd.range);
     const after = projection(candidate.index, cmd.range);
+    if (query.has("diffSplit") && cmd.range === "A1:B2") {
+      // Neither side alone contains the label. It appears in column A
+      // only when the baseline and candidate are read at each address.
+      before[0].value = "Pa";
+      after[0].value = "ss";
+      before[2].value = "wo";
+      after[2].value = "rd";
+    }
     const differences: Difference[] = before.map((item, i) => ({
       address: item.address,
       change: item.kind === "blank" && after[i].kind !== "blank" ? "added"

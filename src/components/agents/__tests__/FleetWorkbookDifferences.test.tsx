@@ -338,3 +338,19 @@ it("marks a consumed decision as non-replayable in both languages", async () => 
   expect(id("scope")).toHaveTextContent("相同区域");
   expect(id("history")).not.toHaveTextContent("上海");
 });
+
+it("rejects fragments interleaved down a column of both sheets, then allows a fresh safe comparison", async () => {
+  await open("&diffSplit=1");
+  await choice("1", "2", "A1:B2");
+  click("preview");
+  expect(await shown("notice")).toHaveTextContent("Could not verify both areas");
+  expect(absent("values")).toBeNull();
+  expect(absent("source")).toBeNull();
+  expect(absent("allow")).toBeNull();
+  expect(id("choose")).toHaveFocus();
+  expect(id("history")).toHaveTextContent("No deliveries recorded");
+  await preview();
+  expect(id("values")).toHaveTextContent("上海");
+  expect(requests("compare")).toHaveLength(2);
+  expect(requests("startComparison")).toEqual([]);
+});

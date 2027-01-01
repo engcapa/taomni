@@ -3,7 +3,8 @@
 import { invoke } from "@tauri-apps/api/core";
 import { liveRecord, readDatabaseHistory, type DatabaseRecord } from "./databaseSession";
 import { fields, operationApi, time, uuid, type OperationBinding } from "./workerOperation";
-import { checkedCells, parseArea, workbookDetails, type Cell, type Sheet, type WorkbookDetails } from "./localWorkbook";
+import { checkPublicGrid } from "./publicCellSequences";
+import { parseArea, workbookDetails, type Cell, type Sheet, type WorkbookDetails } from "./localWorkbook";
 
 const endpoint = "orchestration_workbook_session";
 const api = operationApi(endpoint);
@@ -76,12 +77,7 @@ function verify(b: Audience, choice: Chosen, offer: Proposal, sheet: number, ran
     || !uuid(offer.proposal) || offer.proposal === choice.review || !current(offer.expiresAtMs, 60)
     || offer.expiresAtMs > choice.expiresAtMs || !fields(offer.sheet, 2) || offer.sheet.index !== sheet
     || !Number.isInteger(sheet) || offer.sheet.name !== choice.file.sheets[sheet - 1]?.name || offer.range !== range) throw new Error();
-  const cells = checkedCells(offer.cells, area.addresses);
-  let size = 0;
-  for (const cell of cells) {
-    size += encoder.encode(cell.value).length;
-    if (size > 4096 || /[\\/:|%\x60\u3008\u3009\uff01-\uff5e]/.test(cell.value)) throw new Error();
-  }
+  checkPublicGrid(offer.cells, area);
 }
 
 export async function publicChoose(b: Audience): Promise<Chosen | null> {

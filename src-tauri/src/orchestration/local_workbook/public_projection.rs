@@ -85,6 +85,7 @@ impl PublicFile {
             viewer::project_pair(&bytes, &left.sheet, &right.sheet, left.area, live)
                 .map_err(|_| denied())?;
         drop(bytes);
+        let width = left.area.width() as usize;
         let left = self.checked(left, before, live)?;
         let right = self.checked(right, after, live)?;
         // Do not combine two harmless fragments into a label or a key in
@@ -105,6 +106,10 @@ impl PublicFile {
             if !live() || !source::permitted(&joined, self.epoch) {
                 return Err(denied());
             }
+        }
+        guard_sequences(&left.cells, Some(&right.cells), width, self.epoch)?;
+        if !live() {
+            return Err(denied());
         }
         self.unchanged()?;
         Ok((left, right))
@@ -128,6 +133,11 @@ impl PublicFile {
         live: &dyn Fn() -> bool,
     ) -> Result<Rectangle> {
         self.public_cells(&cells, live)?;
+        guard_sequences(&cells, None, target.area.width() as usize, self.epoch)?;
+        if !live() {
+            return Err(denied());
+        }
+        self.unchanged()?;
         Ok(Rectangle {
             sheet: target.sheet,
             range: target.reference,
@@ -164,6 +174,7 @@ impl PublicFile {
         if !live() {
             return Err(denied());
         }
+        self.unchanged()?;
         Ok((table, cells))
     }
 
@@ -212,28 +223,42 @@ impl PublicFile {
                 return Err(denied());
             }
         }
-        self.unchanged()
+        Ok(())
     }
 }
 
-// Plain text and blanks only. A label can be split across runs, empty
-// cells, rows or a single column even when the per-cell checks succeed.
+// Word accepts only literal text and blanks. Do not widen this contract
+// when sharing the text checks with typed spreadsheet cells.
 fn guard_word_text(cells: &[viewer::Cell], width: usize, epoch: u64) -> Result<()> {
+    if !cells.iter().any(|v| v.kind == viewer::Kind::Text)
+        || cells.iter().any(|cell| match cell.kind {
+            viewer::Kind::Text => {
+                cell.value.trim().is_empty()
+                    || cell.value.len() > 256
+                    || cell.value.trim_start().starts_with(['=', '+', '-', '@'])
+            }
+            viewer::Kind::Blank => !cell.value.is_empty(),
+            _ => true,
+        })
+    {
+        return Err(denied());
+    }
+    guard_sequences(cells, None, width, epoch)
+}
+
+// Combine text fragments in display order and down each column. Typed
+// numbers and booleans are not text, but still undergo the original
+// per-cell and adjacent-value checks above.
+fn guard_sequences(
+    cells: &[viewer::Cell],
+    after: Option<&[viewer::Cell]>,
+    width: usize,
+    epoch: u64,
+) -> Result<()> {
     fn joined<'a>(cells: impl Iterator<Item = &'a viewer::Cell>, epoch: u64) -> Result<()> {
         let mut text = Zeroizing::new(String::new());
         let mut previous = Zeroizing::new(String::new());
-        for cell in cells {
-            match cell.kind {
-                viewer::Kind::Text
-                    if !cell.value.trim().is_empty()
-                        && cell.value.len() <= 256
-                        && !cell.value.trim_start().starts_with(['=', '+', '-', '@']) =>
-                {
-                    ()
-                }
-                viewer::Kind::Blank if cell.value.is_empty() => (),
-                _ => return Err(denied()),
-            }
+        for cell in cells.filter(|c| c.kind == viewer::Kind::Text) {
             let plain = Zeroizing::new(
                 cell.value
                     .chars()
@@ -291,13 +316,22 @@ fn guard_word_text(cells: &[viewer::Cell], width: usize, epoch: u64) -> Result<(
         || !(1..=64).contains(&cells.len())
         || !cells.len().is_multiple_of(width)
         || cells.len() / width > 8
-        || !cells.iter().any(|v| v.kind == viewer::Kind::Text)
+        || after.is_some_and(|right| {
+            right.len() != cells.len()
+                || cells.iter().zip(right).any(|(a, b)| a.address != b.address)
+        })
     {
         return Err(denied());
     }
-    joined(cells.iter(), epoch)?;
+    // Select addresses before interleaving the two grids so a column
+    // includes both values for each matching address, even across blanks.
+    let addresses = cells
+        .iter()
+        .enumerate()
+        .map(|(i, cell)| std::iter::once(cell).chain(after.map(|right| &right[i])));
+    joined(addresses.clone().flatten(), epoch)?;
     for col in 0..width {
-        joined(cells.iter().skip(col).step_by(width), epoch)?;
+        joined(addresses.clone().skip(col).step_by(width).flatten(), epoch)?;
     }
     Ok(())
 }
