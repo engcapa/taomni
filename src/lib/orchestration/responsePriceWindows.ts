@@ -41,3 +41,35 @@ export function validWindows(parts: ReferenceWindow[] | undefined, requests: num
   }
   return changes !== 1 && covered === requests && total === BigInt(nano);
 }
+
+const MAX_RATE = 1_000_000_000n;
+const MAX_TOTAL = 0xffff_ffffn;
+const MAX_OUTPUT = 65536n;
+type Projection = { referenceNanoUsd?: string; referenceWindows?: ReferenceWindow[] };
+
+// A token belongs to one request and one price window. Each subtotal
+// therefore needs its own whole tokens, even when the total alone fits.
+// This is a necessary bound, not a reconstruction of the original rates.
+export function fitsResponseUsage(price: Projection, requests: number, input: number, output: number) {
+  const { referenceNanoUsd: amount, referenceWindows: parts } = price;
+  if (!validNano(amount) || !Number.isSafeInteger(requests) || requests < 1 || requests > 16
+    || !Number.isSafeInteger(input) || input < 0 || !Number.isSafeInteger(output) || output < 0
+    || BigInt(output) > BigInt(requests) * MAX_OUTPUT) return false;
+  const tokens = BigInt(input) + BigInt(output);
+  // The meter checks input + output as one u32 per Responses request.
+  if (tokens > BigInt(requests) * MAX_TOTAL || BigInt(amount) > tokens * MAX_RATE) return false;
+  if (!Object.hasOwn(price, "referenceWindows")) return true;
+  if (!parts || !validWindows(parts, requests, amount)) return false;
+  let required = 0n;
+  let requiredInput = 0n;
+  for (const part of parts) {
+    const minimum = (BigInt(part.referenceNanoUsd) + MAX_RATE - 1n) / MAX_RATE;
+    const count = BigInt(part.requests);
+    if (minimum > count * MAX_TOTAL) return false;
+    required += minimum;
+    // Spare output allowance on a different request cannot pay this part.
+    const outputCap = count * MAX_OUTPUT;
+    if (minimum > outputCap) requiredInput += minimum - outputCap;
+  }
+  return required <= tokens && requiredInput <= BigInt(input);
+}

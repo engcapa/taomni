@@ -542,3 +542,14 @@ it("locates a provisional no-log estimate without adding it to either debit subt
   expect(absent("page-debits")).toBeNull();
   expect(absent(estimateId)).toBeNull();
 });
+
+it.each(["unlogged", "matched"])("hides a %s page if signed subtotals would reuse one token", async (mode) => {
+  if (mode === "unlogged") await unlogged("overlap");
+  else await inspect("overlap");
+  openEvidence();
+  await ready("evidence-error");
+  for (const id of ["evidence-list", estimateId, comparison, reference, windows, "response-budget"]) {
+    expect(absent(id)).toBeNull();
+  }
+  expect(select("evidence-active")).toBeEnabled();
+});

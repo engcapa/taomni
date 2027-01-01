@@ -2,7 +2,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { billingCurrency } from "./billingTerms";
 import { validNano } from "./nanoUsd";
 import type { Catalog, Identity, Provider } from "./providerAccounts";
-import { validWindows, type ReferenceWindow } from "./responsePriceWindows";
+import { fitsResponseUsage, type ReferenceWindow } from "./responsePriceWindows";
 import { fields } from "./workerOperation";
 
 type Invoice = {
@@ -169,13 +169,12 @@ function validResponsesService(service: ResponsesService | undefined, measured: 
 
 // A signed rate is bounded by one USD per token. Cached and reasoning
 // tokens are already included in the totals, even when split by lifetime.
-function validPrice(usage: GatewayUsage, service: ResponsesService | undefined, amount: unknown) {
+function validPrice(usage: GatewayUsage, service: ResponsesService | undefined, price: Partial<ResponseEstimate>) {
   const { inputTokens, outputTokens, requests } = usage;
-  return validNano(amount) && !!service && service.auto === 0
+  return !!service && service.auto === 0
     && Object.values(service).reduce((a, b) => a + b, 0) === requests
     && inputTokens !== null && outputTokens !== null
-    && Number.isSafeInteger(inputTokens) && Number.isSafeInteger(outputTokens)
-    && BigInt(amount) <= (BigInt(inputTokens) + BigInt(outputTokens)) * 1_000_000_000n;
+    && fitsResponseUsage(price, requests, inputTokens, outputTokens);
 }
 
 function validEstimate(usage: GatewayUsage, row: AccountTurn) {
@@ -185,8 +184,7 @@ function validEstimate(usage: GatewayUsage, row: AccountTurn) {
     || usage.cacheRead === null || !usage.responsesCache || usage.reasoning === null) return false;
   const split = Object.hasOwn(estimate, "referenceWindows");
   return fields(estimate, split ? 2 : 1)
-    && validPrice(usage, usage.responsesService, estimate.referenceNanoUsd)
-    && (!split || validWindows(estimate.referenceWindows, usage.requests, estimate.referenceNanoUsd));
+    && validPrice(usage, usage.responsesService, estimate);
 }
 
 function validComparison(usage: GatewayUsage, row: AccountTurn) {
@@ -197,7 +195,7 @@ function validComparison(usage: GatewayUsage, row: AccountTurn) {
   const matched = agree + different + partial;
   const priced = Object.hasOwn(result, "referenceNanoUsd");
   const split = Object.hasOwn(result, "referenceWindows");
-  if (split && (!priced || !validWindows(result.referenceWindows, agree, result.referenceNanoUsd))) return false;
+  if (split && !priced) return false;
   if (!fields(result, 3 + Number(hasService) + Number(priced) + Number(split)) || ![agree, different, partial].every(count)
     || !matched || matched > usage.requests || matched > row.records || agree + different > usage.measured) return false;
   // A complete match must include recorded input, output, cache reads,
@@ -209,7 +207,7 @@ function validComparison(usage: GatewayUsage, row: AccountTurn) {
   if (!all) return !hasService && !priced;
   if (hasService && !validResponsesService(service, agree)) return false;
   if (priced && (agree !== usage.requests || !hasService
-    || !validPrice(usage, service, result.referenceNanoUsd))) return false;
+    || !validPrice(usage, service, result))) return false;
   let outside = 0;
   for (const name of Object.keys(all) as (keyof ResponsesService)[]) {
     const remainder = all[name] - (service?.[name] ?? 0);

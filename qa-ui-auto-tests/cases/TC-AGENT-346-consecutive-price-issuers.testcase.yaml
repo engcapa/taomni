@@ -1,7 +1,8 @@
 id: TC-AGENT-346
 title: Review consecutive changes of Codex price issuer across an unused window
 description: Review two price issuer changes for an unlogged hold and a separate logged turn. Check the two original subtotals,
-  the independent debit and removal of the note. Renderer fixtures cannot establish signer trust or billing.
+  the independent debit and removal of the note. Renderer fixtures cannot establish signer trust or billing. Reject matching
+  totals that cannot be split across the reported requests.
 modes:
 - browser
 covers:
@@ -12,7 +13,7 @@ tags:
 - p0
 - agents
 - regression
-timeout_sec: 230
+timeout_sec: 340
 steps:
 - open: ${cfg.app.base_url}/?fleetFixture=account-limits&accountEvidence=1&responseUsage=1&responsesCache=split&responsesService=mixed&responseEstimate=chain
 - vault_setup_from_settings: qa-agent-346
@@ -65,7 +66,8 @@ steps:
     contains: Requests · 1 · USD 0.000000251
 - assert_text:
     selector: '[data-testid="fleet-login-issuer-change"]'
-    contains: There were 2 changes of price issuer since the previous window shown. Each request uses its original signed price.
+    contains: There were 2 changes of price issuer since the previous window shown. Each request uses its original signed
+      price.
 - assert_text:
     selector: '[data-testid="fleet-login-unused-refresh"]'
     contains: No requests from this turn used the verified prices
@@ -84,22 +86,36 @@ steps:
 - assert_focus_on: '[data-testid="fleet-login-evidence-active"]'
 - assert_no_runtime_errors: null
 - open: ${cfg.app.base_url}/?fleetFixture=account-limits&accountEvidence=1&responseUsage=1&responsesCache=split&responsesService=mixed&responseComparison=chain
-- vault_first_run: qa-agent-346
-- wait_for: '[data-testid="welcome-panel"]'
-- click: '[data-testid="home-open-agents"]'
-- wait_for: '[data-testid="fleet-task-item-T-141"]'
-- click: '[data-testid="fleet-task-item-T-141"]'
-- click: '[data-testid="fleet-settings-btn"]'
-- wait_for: '[data-testid="fleet-login-read"]'
-- select_option:
+- &id001
+  vault_first_run: qa-agent-346
+- &id002
+  wait_for: '[data-testid="welcome-panel"]'
+- &id003
+  click: '[data-testid="home-open-agents"]'
+- &id004
+  wait_for: '[data-testid="fleet-task-item-T-141"]'
+- &id005
+  click: '[data-testid="fleet-task-item-T-141"]'
+- &id006
+  click: '[data-testid="fleet-settings-btn"]'
+- &id007
+  wait_for: '[data-testid="fleet-login-read"]'
+- &id008
+  select_option:
     selector: '[data-testid="fleet-login-provider"]'
     value: codex
-- assert_not_visible: '[data-testid="fleet-login-evidence-list"]'
-- click: '[data-testid="fleet-login-read"]'
-- wait_for: '[data-testid="fleet-login-evidence-active"]'
-- assert_not_visible: '[data-testid="fleet-login-response-windows"]'
-- assert_not_visible: '[data-testid="fleet-login-issuer-change"]'
-- press:
+- &id009
+  assert_not_visible: '[data-testid="fleet-login-evidence-list"]'
+- &id010
+  click: '[data-testid="fleet-login-read"]'
+- &id011
+  wait_for: '[data-testid="fleet-login-evidence-active"]'
+- &id012
+  assert_not_visible: '[data-testid="fleet-login-response-windows"]'
+- &id013
+  assert_not_visible: '[data-testid="fleet-login-issuer-change"]'
+- &id014
+  press:
     selector: '[data-testid="fleet-login-evidence-active"]'
     key: Space
 - assert_text:
@@ -134,7 +150,8 @@ steps:
     contains: USD 0.000000001 above this estimate.
 - assert_text:
     selector: '[data-testid="fleet-login-issuer-change"]'
-    contains: There were 2 changes of price issuer since the previous window shown. Each request uses its original signed price.
+    contains: There were 2 changes of price issuer since the previous window shown. Each request uses its original signed
+      price.
 - assert_text:
     selector: '[data-testid="fleet-login-unused-refresh"]'
     contains: No requests from this turn used the verified prices
@@ -156,13 +173,59 @@ steps:
     key: Escape
 - assert_focus_on: '[data-testid="fleet-login-evidence-active"]'
 - assert_no_runtime_errors: null
+- open: ${cfg.app.base_url}/?fleetFixture=account-limits&accountEvidence=1&responseUsage=1&responsesCache=split&responsesService=mixed&responseEstimate=overlap
+- *id001
+- *id002
+- *id003
+- *id004
+- *id005
+- *id006
+- *id007
+- *id008
+- *id009
+- *id010
+- *id011
+- *id012
+- *id013
+- *id014
+- wait_for: '[data-testid="fleet-login-evidence-error"]'
+- assert_not_visible: '[data-testid="fleet-login-evidence-list"]'
+- assert_not_visible: '[data-testid="fleet-login-response-windows"]'
+- assert_not_visible: '[data-testid="fleet-login-response-estimate"]'
+- assert_not_visible: '[data-testid="fleet-login-response-reference"]'
+- assert_not_visible: '[data-testid="fleet-login-response-budget"]'
+- assert_not_visible: '[data-testid="fleet-login-issuer-change"]'
+- assert_no_runtime_errors: null
+- open: ${cfg.app.base_url}/?fleetFixture=account-limits&accountEvidence=1&responseUsage=1&responsesCache=split&responsesService=mixed&responseComparison=overlap
+- *id001
+- *id002
+- *id003
+- *id004
+- *id005
+- *id006
+- *id007
+- *id008
+- *id009
+- *id010
+- *id011
+- *id012
+- *id013
+- *id014
+- wait_for: '[data-testid="fleet-login-evidence-error"]'
+- assert_not_visible: '[data-testid="fleet-login-evidence-list"]'
+- assert_not_visible: '[data-testid="fleet-login-response-windows"]'
+- assert_not_visible: '[data-testid="fleet-login-response-estimate"]'
+- assert_not_visible: '[data-testid="fleet-login-response-reference"]'
+- assert_not_visible: '[data-testid="fleet-login-response-budget"]'
+- assert_not_visible: '[data-testid="fleet-login-issuer-change"]'
+- assert_no_runtime_errors: null
 verification:
   review: reviewed
   requirements:
   - id: R1
-    requirement: Identify two changes of price issuer across an unused window. Keep the provisional amount separate
-      from the original hold.
-    ui_standard: &id001
+    requirement: Identify two changes of price issuer across an unused window. Keep the provisional amount separate from the
+      original hold.
+    ui_standard: &id015
     - UI-A11Y-01
     - UI-A11Y-02
     - UI-A11Y-03
@@ -270,9 +333,9 @@ verification:
     - step: 37
       expectation: The renderer reports no runtime errors.
   - id: R2
-    requirement: Check both changes and the unused intermediary in a separate turn. Preserve the original debit and
-      clear the note on pagination.
-    ui_standard: *id001
+    requirement: Check both changes and the unused intermediary in a separate turn. Preserve the original debit and clear
+      the note on pagination.
+    ui_standard: *id015
     actions:
     - 38
     - 39
@@ -367,29 +430,149 @@ verification:
       expectation: Dismissal restores keyboard focus.
     - step: 74
       expectation: The renderer reports no runtime errors.
+  - id: R3
+    requirement: Reject a quote whose subtotals require more whole tokens than the meter reports, for both estimated and matched
+      usage.
+    ui_standard: *id015
+    actions:
+    - 75
+    - 76
+    - 78
+    - 80
+    - 81
+    - 83
+    - 85
+    - 89
+    - 98
+    - 99
+    - 101
+    - 103
+    - 104
+    - 106
+    - 108
+    - 112
+    results:
+    - 77
+    - 79
+    - 82
+    - 84
+    - 86
+    - 87
+    - 88
+    - 90
+    - 91
+    - 92
+    - 93
+    - 94
+    - 95
+    - 96
+    - 97
+    - 100
+    - 102
+    - 105
+    - 107
+    - 109
+    - 110
+    - 111
+    - 113
+    - 114
+    - 115
+    - 116
+    - 117
+    - 118
+    - 119
+    - 120
+    checkpoints:
+    - step: 77
+      expectation: The isolated profile is ready.
+    - step: 79
+      expectation: The Agent inventory is ready.
+    - step: 82
+      expectation: The main window can refresh login slots.
+    - step: 84
+      expectation: Switching providers drops the prior review.
+    - step: 86
+      expectation: The Responses provider has its own active login.
+    - step: 87
+      expectation: A newly loaded login must not carry price rows from the previous page.
+    - step: 88
+      expectation: No unreviewed price history is shown.
+    - step: 90
+      expectation: The conflicting price windows invalidate the complete account page.
+    - step: 91
+      expectation: No other turn from the rejected page remains.
+    - step: 92
+      expectation: The two subtotals stay hidden.
+    - step: 93
+      expectation: No provisional total is published.
+    - step: 94
+      expectation: No reference amount is published.
+    - step: 95
+      expectation: No budget comparison is shown.
+    - step: 96
+      expectation: The invalid change count stays hidden.
+    - step: 97
+      expectation: The renderer handles the invalid price without a runtime error.
+    - step: 100
+      expectation: The isolated profile is ready.
+    - step: 102
+      expectation: The Agent inventory is ready.
+    - step: 105
+      expectation: The main window can refresh login slots.
+    - step: 107
+      expectation: Switching providers drops the prior review.
+    - step: 109
+      expectation: The Responses provider has its own active login.
+    - step: 110
+      expectation: A newly loaded login must not carry price rows from the previous page.
+    - step: 111
+      expectation: No unreviewed price history is shown.
+    - step: 113
+      expectation: The conflicting price windows invalidate the complete account page.
+    - step: 114
+      expectation: No other turn from the rejected page remains.
+    - step: 115
+      expectation: The two subtotals stay hidden.
+    - step: 116
+      expectation: No provisional total is published.
+    - step: 117
+      expectation: No reference amount is published.
+    - step: 118
+      expectation: No budget comparison is shown.
+    - step: 119
+      expectation: The invalid change count stays hidden.
+    - step: 120
+      expectation: The renderer handles the invalid price without a runtime error.
   visual:
   - check: Read both languages in light and dark themes with 10 and 18 px text.
     method: manual
     reason: Check wrapping, keyboard focus, IME composition and visible status changes in the owning window.
   native:
-  - check: Restore a signed batch traversing all three configured transfers. Test a price observed before the transfer was scheduled. Then revoke a middle issuer and omit it from the batch.
+  - check: Restore a signed batch traversing all three configured transfers. Test a price observed before the transfer was
+      scheduled. Then revoke a middle issuer and omit it from the batch.
     method: external
-    reason: Verify original signatures against the original release endpoints, ordered issuer identities and first-observation timestamps. Compare used and unused windows on restart. A revoked intermediate cannot be skipped. Collect separate evidence of reviewed deployment and real billing.
+    reason: Verify original signatures against the original release endpoints, ordered issuer identities and first-observation
+      timestamps. Compare used and unused windows on restart. A revoked intermediate cannot be skipped. Collect separate evidence
+      of reviewed deployment and real billing.
   - check: Verify consecutive transitions on an isolated release build
     method: external
-    reason: Use three or four independent issuers with an approved release schedule. Compare turns with requests
-      in all windows and turns skipping one or two intermediate prices. Verify each original signature and rate.
-      Refuse missing evidence, out-of-order cutovers, changed boundary numbers and a revoked intermediate issuer
-      on reopen. Do not retain real request identifiers, keys or account content.
+    reason: Use three or four independent issuers with an approved release schedule. Compare turns with requests in all windows
+      and turns skipping one or two intermediate prices. Verify each original signature and rate. Refuse missing evidence,
+      out-of-order cutovers, changed boundary numbers and a revoked intermediate issuer on reopen. Do not retain real request
+      identifiers, keys or account content.
   - check: Verify the original account, provider logs and actual charges
     method: external
-    reason: With separate authorization, verify a held turn, late records, a partially reported charge and a corrected
-      final statement. Confirm the outstanding hold before exit and one reconciliation after exit. Verify the real owner
-      window, Vault withdrawal and subscription replacement on the same source.
+    reason: With separate authorization, verify a held turn, late records, a partially reported charge and a corrected final
+      statement. Confirm the outstanding hold before exit and one reconciliation after exit. Verify the real owner window,
+      Vault withdrawal and subscription replacement on the same source.
   - check: Recheck extended journals after multiple issuer transitions.
     method: external
-    reason: Include up to three ordered changes and repeated unused prices on an authorized build. Confirm
-      that each used price contributes exactly once per request. Verify absence of an estimate or reference
-      debit after revoking the middle issuer or exceeding the journal bound. Reopen with unchanged evidence
-      and confirm no duplicate debit.
-ui_standard: *id001
+    reason: Include up to three ordered changes and repeated unused prices on an authorized build. Confirm that each used
+      price contributes exactly once per request. Verify absence of an estimate or reference debit after revoking the middle
+      issuer or exceeding the journal bound. Reopen with unchanged evidence and confirm no duplicate debit.
+  - check: Reconcile signed window subtotals against original integer usage.
+    method: external
+    reason: Use an authorized metered account and a test issuer. Verify zero prices and the signed rate limit across a handover.
+      For both a held turn and a matched log, check per-request total and output bounds, the independently recorded amount
+      and the final charge. Retain redacted counts only.
+ui_standard: *id015

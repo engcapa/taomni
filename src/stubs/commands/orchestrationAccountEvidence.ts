@@ -93,6 +93,18 @@ export function accountEvidenceFixture(request: Record<string, unknown>, sample:
         ],
       };
     }
+    // The two amounts add up to exactly USD 94 for 94 tokens. They
+    // separately require 48 and 47 whole tokens at the maximum rate.
+    const impossible = {
+      referenceNanoUsd: "94000000000", referenceWindows: [
+        { requests: 1, referenceNanoUsd: "47000000001" },
+        { requests: 1, referenceNanoUsd: "46999999999", afterUnusedRefresh: true as const, issuerChanges: 2 },
+      ],
+    };
+    if (request.provider === "codex" && estimate === "overlap") {
+      items[0].invoice = null;
+      items[0].gatewayUsage.responsesEstimate = impossible;
+    }
     const comparison = query.get("responseComparison");
     if (request.provider === "codex" && (comparison === "contrast" || comparison === "invalid" || comparison === "partial")) {
       items[0].records = 2;
@@ -107,7 +119,7 @@ export function accountEvidenceFixture(request: Record<string, unknown>, sample:
       };
     }
     const windows = comparison === "windows" || comparison === "unused" || comparison === "handover"
-      || comparison === "chain" || comparison === "badWindows";
+      || comparison === "chain" || comparison === "overlap" || comparison === "badWindows";
     const debit = comparison === "higher" || windows ? "1312" : comparison === "equal" ? "1311" : comparison === "lower" ? "0" : null;
     if (request.provider === "codex" && (debit !== null
       || comparison === "priced" || comparison === "unpriced" || comparison === "badPrice")) {
@@ -132,6 +144,9 @@ export function accountEvidenceFixture(request: Record<string, unknown>, sample:
           },
         ] } : {}),
       };
+    }
+    if (comparison === "overlap" && items[0].gatewayUsage.responsesComparison) {
+      Object.assign(items[0].gatewayUsage.responsesComparison, impossible);
     }
     const writes = query.get("responsesCache");
     if (!claude && request.provider === "codex" && writes) {
