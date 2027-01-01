@@ -16,6 +16,8 @@ use taomni_browser_routing::portable::Network;
 use taomni_plugin_api::{ErrorCode, RpcError};
 use uuid::Uuid;
 
+#[cfg(any(test, target_os = "linux", target_os = "macos", windows))]
+mod bootstrap;
 mod channel;
 mod connected;
 pub(super) mod contexts;

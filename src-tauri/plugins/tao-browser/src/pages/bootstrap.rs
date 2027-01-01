@@ -1,0 +1,372 @@
+//! Wire contract of the private, inherited engine control channel. Its
+//! receiver is native/bootstrap.h. Never deserialize a surface command here.
+use super::{contexts::Context, relay::Relay};
+use crate::runtime::Owner;
+use std::{
+    io,
+    net::{IpAddr, Ipv4Addr, SocketAddr, ToSocketAddrs},
+    path::Path,
+    time::Duration,
+};
+use taomni_browser_routing::{
+    launch::VERSION,
+    portable::{Network, ProxyKind},
+    proxy_challenge::RELAY_REALM_PREFIX,
+    proxy_endpoint::Endpoint,
+    public_web,
+};
+use url::Url;
+use zeroize::Zeroizing;
+
+fn refused() -> io::Error {
+    io::Error::other("browser-unverified-route")
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum Route {
+    NativeDirect,
+    NativeProxy(ProxyKind, SocketAddr),
+    AuthenticatedRelay(u16),
+}
+
+impl Route {
+    pub fn resolve(network: &Network, relay: Option<&Relay>) -> io::Result<Self> {
+        match (network, relay) {
+            (Network::Direct, None) => Ok(Self::NativeDirect),
+            (Network::Manual { .. }, Some(relay)) if relay.port >= 1024 && relay.current() => {
+                Ok(Self::AuthenticatedRelay(relay.port))
+            }
+            (Network::Manual { kind, host, port }, None) => {
+                let endpoint = Endpoint::parse(
+                    match kind {
+                        ProxyKind::Http => "http",
+                        ProxyKind::Socks5 => "socks5",
+                    },
+                    host,
+                    *port,
+                )
+                .map_err(|_| refused())?;
+                // Only resolve the saved proxy itself, once, after review.
+                // Document names are never sent to this host resolver.
+                let ip = match endpoint.host.parse::<IpAddr>() {
+                    Ok(ip) => ip,
+                    Err(_) => {
+                        let (send, receive) = std::sync::mpsc::sync_channel(1);
+                        std::thread::Builder::new()
+                            .name("browser-proxy-resolve".into())
+                            .spawn(move || {
+                                let peer = (endpoint.host.as_str(), endpoint.port)
+                                    .to_socket_addrs()
+                                    .ok()
+                                    .and_then(|all| all.min_by_key(|s| s.is_ipv6()));
+                                let _ = send.send(peer);
+                            })?;
+                        receive
+                            .recv_timeout(Duration::from_secs(4))
+                            .ok()
+                            .flatten()
+                            .ok_or_else(refused)?
+                            .ip()
+                    }
+                }
+                .to_canonical();
+                if ip.is_unspecified()
+                    || ip.is_multicast()
+                    || matches!(ip, IpAddr::V4(v) if v.is_broadcast())
+                {
+                    return Err(refused());
+                }
+                Ok(Self::NativeProxy(*kind, SocketAddr::new(ip, *port)))
+            }
+            _ => Err(refused()),
+        }
+    }
+
+    pub fn endpoint(self) -> Option<SocketAddr> {
+        match self {
+            Self::NativeDirect => None,
+            Self::NativeProxy(_, peer) => Some(peer),
+            Self::AuthenticatedRelay(port) => Some((Ipv4Addr::LOCALHOST, port).into()),
+        }
+    }
+
+    // The Linux network namespace has no host loopback. Its gateway
+    // translates one approved 127.0.0.1 endpoint and no other host port.
+    pub fn guest(self) -> io::Result<Option<SocketAddr>> {
+        let Some(mut peer) = self.endpoint() else {
+            return Ok(None);
+        };
+        if cfg!(target_os = "linux") {
+            if peer.ip() == Ipv4Addr::LOCALHOST {
+                peer.set_ip(Ipv4Addr::new(10, 0, 2, 2).into());
+            } else if peer.ip().is_loopback()
+                || matches!(peer.ip(), IpAddr::V4(v) if v.octets()[..3] == [10,0,2])
+                || matches!(peer.ip(), IpAddr::V6(v) if v.segments()[..4] == [0xfd00,0,0,0])
+            {
+                return Err(refused());
+            }
+        }
+        Ok(Some(peer))
+    }
+
+    fn fields(self) -> io::Result<(u32, String)> {
+        let Some(peer) = self.guest()? else {
+            return Ok((1, String::new()));
+        };
+        if peer.port() == 0 {
+            return Err(refused());
+        }
+        match self {
+            Self::NativeProxy(ProxyKind::Http, _) => Ok((2, format!("http://{peer}"))),
+            Self::NativeProxy(ProxyKind::Socks5, _) => Ok((3, format!("socks5://{peer}"))),
+            Self::AuthenticatedRelay(port) if port >= 1024 => Ok((4, port.to_string())),
+            _ => Err(refused()),
+        }
+    }
+}
+
+fn append(out: &mut Vec<u8>, value: &str, limit: usize) -> io::Result<()> {
+    if value.len() > limit || value.chars().any(char::is_control) {
+        return Err(refused());
+    }
+    out.extend_from_slice(&(value.len() as u32).to_le_bytes());
+    out.extend_from_slice(value.as_bytes());
+    Ok(())
+}
+
+fn text(path: &Path) -> io::Result<&str> {
+    path.to_str()
+        .filter(|_| path.is_absolute())
+        .ok_or_else(refused)
+}
+
+pub(super) fn reserve(id: u32, target: &Url) -> io::Result<Vec<u8>> {
+    if id < 2 || !public_web::accepts(target) {
+        return Err(refused());
+    }
+    let mut packet = id.to_le_bytes().to_vec();
+    append(&mut packet, target.as_str(), 8192)?;
+    Ok(packet)
+}
+
+pub(super) struct Launch<'a> {
+    pub owner: &'a Owner,
+    pub context: &'a Context,
+    pub route: Route,
+    // None means an independent diagnostic window. It never carries
+    // a destination, persistent cache, authorization token or device grant.
+    pub destination: Option<&'a Url>,
+}
+
+impl Launch<'_> {
+    pub fn packet(&self) -> io::Result<Vec<u8>> {
+        let owner = self.owner;
+        let private = self.context.cache().is_none();
+        let diagnostic = self.destination.is_none();
+        let relay = matches!(self.route, Route::AuthenticatedRelay(_));
+        if owner.route_revision > i32::MAX as u64
+            || !self.context.admits(owner, private)
+            || self.context.relay.is_some() != relay
+            || diagnostic && (!private || relay)
+            || self
+                .destination
+                .is_some_and(|url| !public_web::accepts(url))
+        {
+            return Err(refused());
+        }
+        let (kind, server) = self.route.fields()?;
+        let mut packet = b"TAO3".to_vec();
+        for value in [
+            VERSION,
+            15807,
+            kind,
+            1, /* chromeDefault */
+            u32::from(private) | u32::from(diagnostic) << 1,
+            owner.route_revision as u32,
+        ] {
+            packet.extend_from_slice(&value.to_le_bytes());
+        }
+        let ids = [
+            self.context.launch,
+            owner.host,
+            owner.generation,
+            owner.identity,
+            owner.window,
+            owner.surface,
+        ];
+        for (i, id) in ids.iter().enumerate() {
+            if id.is_nil()
+                || ids[..i].contains(id)
+                || i == 0
+                    && (id.get_version_num() != 4 || id.get_variant() != uuid::Variant::RFC4122)
+            {
+                return Err(refused());
+            }
+            packet.extend_from_slice(id.as_bytes());
+        }
+        append(&mut packet, &server, 100)?;
+        append(&mut packet, text(self.context.root())?, 4096)?;
+        append(
+            &mut packet,
+            self.context.cache().map(text).transpose()?.unwrap_or(""),
+            4096,
+        )?;
+        append(
+            &mut packet,
+            self.destination.map(Url::as_str).unwrap_or(""),
+            8192,
+        )?;
+        Ok(packet)
+    }
+
+    pub fn proof(&self) -> io::Result<Zeroizing<[u8; 96]>> {
+        let mut proof = Zeroizing::new([0u8; 96]);
+        let relay = self.context.relay.as_ref().ok_or_else(refused)?;
+        if !relay.current()
+            || self.destination.is_none()
+            || self.route != Route::AuthenticatedRelay(relay.port)
+        {
+            return Err(refused());
+        }
+        for (field, value) in proof.chunks_exact_mut(32).zip([
+            relay
+                .token
+                .realm
+                .strip_prefix(RELAY_REALM_PREFIX)
+                .ok_or_else(refused)?,
+            &relay.token.username,
+            &relay.token.password,
+        ]) {
+            if value.len() != 32
+                || !value
+                    .bytes()
+                    .all(|v| v.is_ascii_hexdigit() && !v.is_ascii_uppercase())
+            {
+                return Err(refused());
+            }
+            field.copy_from_slice(value.as_bytes());
+        }
+        Ok(proof)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::super::contexts::Root;
+    use super::*;
+    use uuid::Uuid;
+
+    #[test]
+    fn direct_is_a_distinct_kind_not_a_zero_port_proxy() {
+        assert_eq!(
+            Route::resolve(&Network::Direct, None)
+                .unwrap()
+                .fields()
+                .unwrap(),
+            (1, String::new())
+        );
+        for network in [
+            Network::Application,
+            Network::Reconfigure,
+            Network::Manual {
+                host: "127.0.0.1".into(),
+                port: 0,
+                kind: ProxyKind::Http,
+            },
+        ] {
+            assert!(Route::resolve(&network, None).is_err());
+        }
+        for (kind, wire) in [(ProxyKind::Http, 2), (ProxyKind::Socks5, 3)] {
+            let route = Route::resolve(
+                &Network::Manual {
+                    host: "[2001:db8::1]".into(),
+                    port: 8443,
+                    kind,
+                },
+                None,
+            )
+            .unwrap();
+            let (id, server) = route.fields().unwrap();
+            assert_eq!(id, wire);
+            assert!(server.ends_with("://[2001:db8::1]:8443"));
+            assert!(
+                Route::resolve(
+                    &Network::Manual {
+                        kind,
+                        host: "user:secret@host".into(),
+                        port: 8443,
+                    },
+                    None
+                )
+                .is_err()
+            );
+        }
+        assert!(Route::AuthenticatedRelay(0).fields().is_err());
+    }
+
+    #[test]
+    fn diagnostic_has_no_origin_or_session_cache_and_replies_cannot_retarget_it() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut owner = Owner {
+            host: Uuid::new_v4(),
+            generation: Uuid::new_v4(),
+            identity: Uuid::new_v4(),
+            window: Uuid::new_v4(),
+            surface: Uuid::new_v4(),
+            route_revision: 24,
+        };
+        let root = Root::claim(&dir.path().canonicalize().unwrap(), &owner).unwrap();
+        let normal = root.context(&owner, false).unwrap();
+        let mut incognito = root.context(&owner, true).unwrap();
+        let target = Url::parse("https://example.org/path").unwrap();
+        let route = Route::NativeDirect;
+        assert!(
+            Launch {
+                owner: &owner,
+                context: &normal,
+                route,
+                destination: None
+            }
+            .packet()
+            .is_err()
+        );
+        let launch = Launch {
+            owner: &owner,
+            context: &incognito,
+            route,
+            destination: None,
+        };
+        let diagnostic = launch.packet().unwrap();
+        assert_eq!(&diagnostic[..4], b"TAO3");
+        assert_eq!(&diagnostic[20..24], &3_u32.to_le_bytes());
+        assert_eq!(&diagnostic[28..44], incognito.launch.as_bytes());
+        assert_eq!(&diagnostic[diagnostic.len() - 8..], &[0; 8]);
+        assert!(launch.proof().is_err());
+        let normal = Launch {
+            owner: &owner,
+            context: &normal,
+            route,
+            destination: Some(&target),
+        };
+        assert!(
+            normal
+                .packet()
+                .unwrap()
+                .ends_with(target.as_str().as_bytes())
+        );
+        assert!(reserve(1, &target).is_err());
+        assert!(reserve(2, &Url::parse("http://127.0.0.1").unwrap()).is_err());
+        incognito.launch = Uuid::nil();
+        owner.route_revision = u64::MAX;
+        assert!(
+            Launch {
+                owner: &owner,
+                context: &incognito,
+                route,
+                destination: None
+            }
+            .packet()
+            .is_err()
+        );
+    }
+}

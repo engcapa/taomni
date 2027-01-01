@@ -9,7 +9,16 @@ namespace tao_browser {
 // Construct only after a native profile lease and route resolution. The
 // directory is supplied by the host. An ephemeral identity has no path.
 struct Route {
-  enum class Kind { Blocked, Direct, Relay };
+  enum class Kind { Blocked, NativeDirect, NativeProxy, AuthenticatedRelay };
+  enum class Policy { RestrictedFixture, ChromeDefault };
+  Policy policy = Policy::RestrictedFixture;
+  // Fixed, canonical numeric endpoint. Never accept a PAC URL, bypass,
+  // credential or "direct://" in a proxy list.
+  std::string proxy_server;
+  std::string relay_host = "127.0.0.1";
+  bool Chrome() const { return policy == Policy::ChromeDefault; }
+  bool Valid() const;
+  std::function<bool()> worker_active;
   Kind kind = Kind::Blocked;
   uint16_t relay_port = 0;
   bool ephemeral = true;

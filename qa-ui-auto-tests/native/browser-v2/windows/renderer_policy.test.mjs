@@ -80,6 +80,9 @@ test("no renderer IPC or dynamic page source is accepted for the policy", () => 
   assert.equal((source.match(/->Eval\(/g) ?? []).length, 1);
   assert.ok(source.includes("->Eval(policy, {}, 1, result, exception)"));
   assert.ok(source.includes("Routing::MandatoryRelay && frame && !frame->IsMain()"));
+  assert.ok(source.includes("routing_ == Routing::Installed ? Routing::MandatoryRelay : routing_"));
+  const check = source.indexOf('routing_ == Routing::Installed && line->HasSwitch("tao-native-transport")) return;');
+  assert.ok(check > 0 && check < source.indexOf("context->Eval("));
   assert.ok(source.includes("const auto& policy = child ? relay_child : locked;"));
   assert.ok(source.includes('std::string(kTransportPolicy) + "(true)"'));
   assert.ok(source.includes('std::string(kTransportPolicy) + "(false)"'));

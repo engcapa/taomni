@@ -15,7 +15,7 @@ endif()
 add_library(tao_browser_page OBJECT
   page.cc context.cc channel.cc downloads.cc transport.cc session.cc engine.cc
   devtools.cc views_dock.cc source_capture.cc source_text.cc source_view.cc page_source.cc
-  media_access.cc stop_capture.cc)
+  media_access.cc stop_capture.cc web_policy.cc diagnostic_window.cc)
 option(TAO_VIEWS_DOCK_PROTOTYPE "Use a native Views opener in the dock qualification build" OFF)
 if(TAO_VIEWS_DOCK_PROTOTYPE)
   target_compile_definitions(tao_browser_page PRIVATE TAO_VIEWS_DOCK_PROTOTYPE)
@@ -46,6 +46,6 @@ if(TAO_WINDOWS_CANDIDATE)
   SET_LIBRARY_TARGET_PROPERTIES(taomni_browser)
   target_compile_features(taomni_browser PRIVATE cxx_std_20)
   target_compile_definitions(taomni_browser PRIVATE CEF_API_VERSION=15800)
-  target_link_libraries(taomni_browser PRIVATE libcef_dll_wrapper "${CEF_LIB_RELEASE}" ${CEF_STANDARD_LIBS})
+  target_link_libraries(taomni_browser PRIVATE libcef_dll_wrapper "${CEF_LIB_RELEASE}" ${CEF_STANDARD_LIBS} ws2_32)
   target_link_options(taomni_browser PRIVATE /Brepro /guard:cf /DYNAMICBASE /NXCOMPAT)
 endif()

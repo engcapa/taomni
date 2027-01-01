@@ -29,6 +29,7 @@ struct Services {
   std::function<void()> closed;
   std::function<bool(bool)> allow_unload;
   std::shared_ptr<const DownloadServices> downloads;
+  bool chrome_transport = false;
   int tool_flags = 0;
   ToolReply tool_reply;
   MediaEvent media_event;

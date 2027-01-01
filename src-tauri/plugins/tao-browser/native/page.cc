@@ -444,7 +444,8 @@ class Client final : public Page,
     if (!Current() || url.size() > 8192 || !CefParseURL(url, parts) ||
         !CefString(&parts.username).empty() || !CefString(&parts.password).empty()) return false;
     auto scheme = CefString(&parts.scheme).ToString();
-    return (scheme == "http" || scheme == "https") &&
+    return (scheme == "http" || scheme == "https" ||
+            (services_->chrome_transport && !navigation && (scheme == "ws" || scheme == "wss"))) &&
         services_->request(url.ToString(), method.ToString(), navigation, main);
   }
   const std::shared_ptr<const Services> services_;

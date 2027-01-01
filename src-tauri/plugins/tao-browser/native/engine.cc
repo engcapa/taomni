@@ -1,4 +1,5 @@
 #include "engine.h"
+#include "diagnostic_window.h"
 #include "child_policy.h"
 #ifdef _WIN32
 #include "windows_launch.h"
@@ -12,8 +13,11 @@
 namespace tao_browser {
 namespace {
 
-bool SafeFlags(CefRefPtr<CefCommandLine> args) {
-  for (const auto* key : {"no-sandbox", "disable-gpu-sandbox", "no-zygote-sandbox",
+bool SafeFlags(CefRefPtr<CefCommandLine> args, bool diagnostic) {
+  if (!args || args->HasSwitch("no-sandbox") != diagnostic) return false;
+  for (const auto* key : {"disable-gpu-sandbox", "no-zygote-sandbox",
+                          "disable-namespace-sandbox", "disable-seccomp-filter-sandbox",
+                          "disable-landlock-sandbox", "no-zygote", "zygote-cmd-prefix",
                           "single-process", "in-process-gpu", "disable-web-security",
                           "enable-media-stream", "use-fake-ui-for-media-stream",
                           "auto-select-desktop-capture-source", "auto-select-screen-capture-source",
@@ -81,7 +85,15 @@ class Engine final : public CefApp, public CefBrowserProcessHandler, public CefT
 
   void OnBeforeCommandLineProcessing(const CefString& type, CefRefPtr<CefCommandLine> args) override {
     if (!type.empty()) return;
-    if (!SafeFlags(args)) std::_Exit(73);
+    if (!SafeFlags(args, lease_.diagnostic)) std::_Exit(73);
+    if (lease_.route.Chrome()) {
+      for (const char* key : {"enable-quic", "disable-quic", "force-webrtc-ip-handling-policy",
+                              "host-resolver-rules", "proxy-server", "proxy-pac-url",
+                              "proxy-bypass-list", "no-proxy-server", "tao-restricted-fixture"}) {
+        if (args->HasSwitch(key)) std::_Exit(74);
+      }
+      args->AppendSwitch("disable-chrome-login-prompt");
+    }
 #ifdef _WIN32
     auto enabled = args->GetSwitchValue("enable-features").ToString();
     auto disabled = args->GetSwitchValue("disable-features").ToString();
@@ -99,15 +111,18 @@ class Engine final : public CefApp, public CefBrowserProcessHandler, public CefT
           args->HasSwitch("host-resolver-rules")) std::_Exit(74);
       // CEF 158 otherwise routes WebContents challenges to Chrome's login
       // dialog. OSR only answers the bound native relay, never a site login.
-      args->AppendSwitch("disable-chrome-login-prompt");
-      args->AppendSwitch("disable-quic");
-      args->AppendSwitchWithValue("force-webrtc-ip-handling-policy", "disable_non_proxied_udp");
+      if (!lease_.route.Chrome()) {
+        args->AppendSwitch("disable-chrome-login-prompt");
+        args->AppendSwitch("disable-quic");
+        args->AppendSwitchWithValue("force-webrtc-ip-handling-policy", "disable_non_proxied_udp");
+      }
       // For a fixed HTTP relay, DNS belongs to the upstream. Only the
       // loopback relay and the numeric network readiness check are local.
-      if (lease_.loopback_only || lease_.route.kind == Route::Kind::Relay) {
+      if (!lease_.route.Chrome() &&
+          (lease_.loopback_only || lease_.route.kind == Route::Kind::AuthenticatedRelay)) {
         const std::string rules = "EXCLUDE localhost, EXCLUDE 127.0.0.1, MAP * ~NOTFOUND";
         args->AppendSwitchWithValue("host-resolver-rules",
-          lease_.local_workbench && lease_.loopback_only && lease_.route.kind == Route::Kind::Direct
+          lease_.local_workbench && lease_.loopback_only && lease_.route.kind == Route::Kind::NativeDirect
             ? "MAP document.taomni.test 127.0.0.1, " + rules : rules);
       }
     }
@@ -116,6 +131,9 @@ class Engine final : public CefApp, public CefBrowserProcessHandler, public CefT
     args->AppendSwitch("disable-default-apps");
 #else
     RequireFeatures(args);
+    args->AppendSwitch("disable-extensions");
+    args->AppendSwitch("disable-component-extensions-with-background-pages");
+    args->AppendSwitch("disable-default-apps");
 #endif
     for (const auto* key : {"disable-background-networking", "no-first-run", "disable-component-update",
                             "disable-software-rasterizer", "disable-webgl", "disable-webgl2"}) {
@@ -135,23 +153,27 @@ class Engine final : public CefApp, public CefBrowserProcessHandler, public CefT
         disabled.empty() ? "NativeNotifications" : disabled + ",NativeNotifications");
     args->AppendSwitchWithValue("use-angle", "metal");
 #else
-    args->AppendSwitchWithValue("use-angle", "gl");
-    args->AppendSwitchWithValue("ozone-platform", "headless");
-    args->AppendSwitch("no-unsandboxed-zygote");
-    args->AppendSwitch("gpu-sandbox-start-early");
-    args->AppendSwitchWithValue("gpu-sandbox-failures-fatal", "yes");
+    const bool wayland = lease_.display == EngineLease::Display::Wayland;
+    args->AppendSwitchWithValue("use-angle", lease_.route.Chrome() ? "gl-egl" : "gl");
+    args->AppendSwitchWithValue("ozone-platform", wayland ? "wayland" :
+        lease_.display == EngineLease::Display::X11 ? "x11" : "headless");
+    if (!lease_.diagnostic) {
+      args->AppendSwitch("no-unsandboxed-zygote");
+      args->AppendSwitch("gpu-sandbox-start-early");
+      args->AppendSwitchWithValue("gpu-sandbox-failures-fatal", "yes");
+    }
 #endif
   }
 
   void OnBeforeChildProcessLaunch(CefRefPtr<CefCommandLine> args) override {
-    if (!SafeFlags(args)) std::_Exit(75);
+    if (!SafeFlags(args, lease_.diagnostic)) std::_Exit(75);
 #ifdef _WIN32
     if (DenyOptionalMetrics(network_, args)) return;
 #endif
     const auto type = args->GetSwitchValue("type");
     const auto service = args->GetSwitchValue("utility-sub-type");
     const auto sandbox = args->GetSwitchValue("service-sandbox-type");
-    const auto role = ChildRole(type.ToString(), service.ToString(), sandbox.ToString());
+    const auto role = ChildRole(type.ToString(), service.ToString(), sandbox.ToString(), lease_.devices);
     if (role == Role::Refused) {
 #ifdef _WIN32
       // A public site can prompt Chromium to request a utility outside our
@@ -175,7 +197,7 @@ class Engine final : public CefApp, public CefBrowserProcessHandler, public CefT
         !UseExistingGpuDirectory(args)) std::_Exit(87);
     if (role == Role::Gpu && network_.Standard()) {
       auto browser = CefCommandLine::GetGlobalCommandLine();
-      if (!browser || !SafeFlags(browser) ||
+      if (!browser || !SafeFlags(browser, lease_.diagnostic) ||
           !gpu_.BeginIntent(browser->GetSwitchValue("use-gl").ToString(),
                             browser->GetSwitchValue("use-angle").ToString(),
                             browser->HasSwitch("disable-gpu") || browser->HasSwitch("disable-gpu-compositing") ||
@@ -185,8 +207,9 @@ class Engine final : public CefApp, public CefBrowserProcessHandler, public CefT
         std::_Exit(88);
       }
     }
-    if (lease_.child_launch && !lease_.child_launch(role)) std::_Exit(89);
+    if (role == Role::Renderer && lease_.route.Chrome()) args->AppendSwitch("tao-native-transport");
 #endif
+    if (lease_.child_launch && !lease_.child_launch(role)) std::_Exit(89);
   }
 
   void OnContextInitialized() override {
@@ -222,6 +245,15 @@ class Engine final : public CefApp, public CefBrowserProcessHandler, public CefT
   }
 
   void Execute() override {
+    if (diagnostic_) {
+      if (!Current() || lease_.diagnostic_stop()) diagnostic_->Close();
+      if (diagnostic_->Closed()) {
+        complete_ = diagnostic_->Admitted() && Current();
+        return CefQuitMessageLoop();
+      }
+      if (!CefPostDelayedTask(TID_UI, this, 25)) std::_Exit(77);
+      return;
+    }
     if (!Current()) session_->Stop();
     if (!session_->Tick()) {
       complete_ = session_->Clean() && Current();
@@ -236,6 +268,7 @@ class Engine final : public CefApp, public CefBrowserProcessHandler, public CefT
     if (probe_) probe_->Cancel();
     probe_ = nullptr;
 #endif
+    diagnostic_ = nullptr;
     session_.reset();
     context_.reset();
     context_owner_ = nullptr;
@@ -244,11 +277,19 @@ class Engine final : public CefApp, public CefBrowserProcessHandler, public CefT
 
  private:
   void BindSession() {
+    if ((lease_.admit && !lease_.admit()) || !Current() || !context_->Verified())
+      return CefQuitMessageLoop();
+    if (lease_.diagnostic) {
+      diagnostic_ = DiagnosticWindow::Open(context_, lease_.diagnostic_visible);
+      if (!diagnostic_) return CefQuitMessageLoop();
+      return Execute();
+    }
     session_ = Session::Bind([this](uint32_t id, Session::Reservation& page) {
       if (!Current() || !context_->Verified() ||
           !lease_.take(id, page.services, page.destination, page.revision_current) ||
           !page.services.current) return false;
       page.context = context_;
+      page.services.chrome_transport = lease_.route.Chrome();
       if (lease_.tools) {
         page.services.tool_flags = kDevTools | kSource | (lease_.devices ? kDevices : 0) |
                                    (lease_.route.ephemeral ? kPrivate : 0);
@@ -273,6 +314,7 @@ class Engine final : public CefApp, public CefBrowserProcessHandler, public CefT
   CefRefPtr<CefRequestContext> context_owner_;
   std::shared_ptr<Context> context_;
   std::shared_ptr<Session> session_;
+  CefRefPtr<DiagnosticWindow> diagnostic_;
   bool complete_ = false;
   IMPLEMENT_REFCOUNTING(Engine);
 };
@@ -282,15 +324,20 @@ int RunEngine(const CefMainArgs& args, void* sandbox_info, EngineLease lease) {
 #ifdef _WIN32
   const bool standard = lease.network == WindowsNetworkSandbox::StandardAppContainer;
   if (lease.public_web && (!standard || lease.loopback_only || lease.local_workbench ||
-      !lease.child_launch || lease.route.kind != Route::Kind::Relay || lease.route.relay_port < 1024))
+      !lease.child_launch || (!lease.route.Chrome() &&
+      (lease.route.kind != Route::Kind::AuthenticatedRelay || lease.route.relay_port < 1024))))
     return 70;
   if (!sandbox_info || !lease.network_verified || ((lease.loopback_only || lease.compact_gpu_directory) && !standard) ||
       (standard && (!lease.graphics_verified || lease.network_startup.empty() ||
                     lease.network_startup == lease.root_cache)) ||
       !WindowsAngleSupported(CEF_API_VERSION, lease.angle, standard)) return 70;
 #endif
-  if (!lease.qualified || !lease.qualified() || !lease.take || lease.root_cache.empty() ||
-      !lease.route.current || !lease.route.current() || lease.route.kind == Route::Kind::Blocked ||
+  if (lease.diagnostic && (!lease.route.Chrome() || !lease.route.ephemeral || lease.tools ||
+      lease.devices || !lease.diagnostic_visible || !lease.diagnostic_stop ||
+      lease.route.kind == Route::Kind::AuthenticatedRelay)) return 71;
+  if (lease.route.Chrome() && (!lease.admit || !lease.child_launch)) return 71;
+  if (!lease.qualified || !lease.qualified() || lease.diagnostic == bool(lease.take) ||
+      lease.root_cache.empty() || !lease.route.current || !lease.route.current() || !lease.route.Valid() ||
       lease.route.ephemeral != lease.route.directory.empty() || !Transport::ProtectHandles()) return 71;
 #ifdef _WIN32
   // CEF has not launched a network child at the initial qualification check.
@@ -302,11 +349,11 @@ int RunEngine(const CefMainArgs& args, void* sandbox_info, EngineLease lease) {
 #endif
   CefSettings settings;
   settings.command_line_args_disabled = true;
-  settings.no_sandbox = false;
+  settings.no_sandbox = lease.diagnostic;
   // An OSR opener gets an independent native Chrome Views window. Visibility
   // and focus can then be verified without adopting another process' handle.
   settings.use_views_default_popup = lease.tools;
-  settings.windowless_rendering_enabled = true;
+  settings.windowless_rendering_enabled = !lease.diagnostic;
   settings.log_severity = LOGSEVERITY_DISABLE;
   CefString(&settings.root_cache_path) = lease.root_cache;
 #ifdef _WIN32

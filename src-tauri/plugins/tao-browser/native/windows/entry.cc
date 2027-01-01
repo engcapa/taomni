@@ -68,7 +68,7 @@ class Installed final {
     lease.tools = true;
     lease.route.directory = cache;
     lease.route.ephemeral = cache.empty();
-    lease.route.kind = Route::Kind::Relay;
+    lease.route.kind = Route::Kind::AuthenticatedRelay;
     lease.route.relay_port = relay_port_;
     lease.network_startup = startup;
     lease.public_web = public_web_;
@@ -188,7 +188,7 @@ CEF_BOOTSTRAP_EXPORT int RunWinMain(HINSTANCE instance, LPWSTR, int, void* sandb
   CefMainArgs args(instance);
   // Installed::Run requires a nonzero authenticated relay for every lease.
   const int code = CefExecuteProcess(
-      args, new WindowsRenderer(WindowsRenderer::Routing::MandatoryRelay), sandbox);
+      args, new WindowsRenderer(WindowsRenderer::Routing::Installed), sandbox);
   if (code >= 0) return code;
   auto command = CefCommandLine::CreateCommandLine();
   command->InitFromString(GetCommandLineW());

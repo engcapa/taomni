@@ -1,8 +1,8 @@
 #pragma once
 #include "session.h"
 #include "include/cef_app.h"
-#ifdef _WIN32
 #include "child_policy.h"
+#ifdef _WIN32
 #include "windows_network.h"
 #include "windows_graphics.h"
 #endif
@@ -18,6 +18,19 @@ struct EngineLease {
   // The installed owner opts in. Old candidates never see additional packets.
   bool tools = false;
   bool devices = false;
+  // Only an independently redeemed proposal may populate the diagnostic
+  // callbacks. A diagnostic has no surface, first URL, tools or devices.
+  bool diagnostic = false;
+  std::function<bool()> diagnostic_visible;
+  std::function<bool()> diagnostic_stop;
+  // Read-back barrier between installing context preferences and binding a
+  // session. No external event or page command may release it.
+  std::function<bool()> admit;
+  std::function<bool(Role)> child_launch;
+#ifdef __linux__
+  enum class Display { Headless, X11, Wayland };
+  Display display = Display::Headless;
+#endif
   // The policy owner supplies one approved initial destination and services
   // for each handle. It cannot substitute the identity's request context.
   std::function<bool(uint32_t, Services&, std::string&,
@@ -34,8 +47,6 @@ struct EngineLease {
   // Standard containers receive a separate empty, read-only startup
   // directory from the profile owner. No browser data path is inherited.
   CefString network_startup;
-  // A supervisor can correlate launch intent with the independent Job census.
-  std::function<bool(Role)> child_launch;
   // For isolated loopback qualification only. Real routes must supply
   // their own DNS policy and cannot obtain a lease through this flag.
   bool loopback_only = false;
