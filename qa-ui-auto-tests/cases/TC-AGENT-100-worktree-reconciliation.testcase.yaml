@@ -148,6 +148,40 @@ steps:
 - assert_not_visible: '[data-testid="fleet-checkout-apply"]'
 - assert_focus_on: '[data-testid="fleet-checkout-open"]'
 - assert_no_runtime_errors: null
+- open: ${cfg.app.base_url}/?fleetFixture=archived-run&artifacts=1&cleanup=1&checkoutLateProof=1
+- wait_for: '[data-testid="welcome-panel"]'
+- click: '[data-testid="home-open-agents"]'
+- wait_for: '[data-testid="fleet-task-item-T-143"]'
+- click: '[data-testid="fleet-task-item-T-143"]'
+- click: '[data-testid="fleet-checkout-open"]'
+- wait_for: '[data-testid="fleet-checkout-modal"]'
+- select_option:
+    selector: '[data-testid="fleet-checkout-choice"]'
+    value: wt-d-02
+- click: '[data-testid="fleet-checkout-inspect"]'
+- wait_for: '[data-testid="fleet-checkout-notice"]'
+- assert_text:
+    selector: '[data-testid="fleet-checkout-notice"]'
+    contains: Reopen the inventory
+- assert_not_visible: '[data-testid="fleet-checkout-modal"]'
+- assert_not_visible: '[data-testid="fleet-checkout-evidence"]'
+- assert_not_visible: '[data-testid="fleet-checkout-confirm"]'
+- assert_not_visible: '[data-testid="fleet-checkout-apply"]'
+- assert_focus_on: '[data-testid="fleet-checkout-open"]'
+- click: '[data-testid="fleet-checkout-open"]'
+- assert_disabled: '[data-testid="fleet-checkout-inspect"]'
+- select_option:
+    selector: '[data-testid="fleet-checkout-choice"]'
+    value: wt-d-01
+- click: '[data-testid="fleet-checkout-inspect"]'
+- assert_text:
+    selector: '[data-testid="fleet-checkout-apply"]'
+    contains: Record absence
+- assert_disabled: '[data-testid="fleet-checkout-apply"]'
+- click: '[data-testid="fleet-checkout-cancel"]'
+- assert_not_visible: '[data-testid="fleet-checkout-modal"]'
+- assert_focus_on: '[data-testid="fleet-checkout-open"]'
+- assert_no_runtime_errors: null
 verification:
   review: reviewed
   requirements:
@@ -408,6 +442,77 @@ verification:
     - 87
     - 88
     - 89
+  - id: R5
+    requirement: Reject removal evidence that first existed after inspection began and allow a fresh review.
+    ui_standard:
+    - UI-BTN-01
+    - UI-BTN-04
+    - UI-CHK-01
+    - UI-DLG-04
+    - UI-DLG-06
+    - UI-DLG-07
+    - UI-SEL-01
+    actions:
+    - 90
+    - 92
+    - 94
+    - 95
+    - 97
+    - 98
+    - 106
+    - 108
+    - 109
+    - 112
+    checkpoints:
+    - step: 91
+      expectation: The archived workspace is available.
+    - step: 93
+      expectation: The fixture has a completed checkout.
+    - step: 96
+      expectation: The user can choose an entry from the loaded page.
+    - step: 99
+      expectation: A late response cannot add evidence to an earlier inspection.
+    - step: 100
+      expectation: The notice explains how to resume.
+    - step: 101
+      expectation: The inconsistent review is closed.
+    - step: 102
+      expectation: Private repository and checkout paths are withheld.
+    - step: 103
+      expectation: No confirmation can be reused.
+    - step: 104
+      expectation: The stale removal receipt cannot be closed.
+    - step: 105
+      expectation: Keyboard focus returns to the inventory action.
+    - step: 107
+      expectation: Reopening requires a fresh selection.
+    - step: 110
+      expectation: A different checkout can still be reviewed for absence.
+    - step: 111
+      expectation: The new decision starts unconfirmed.
+    - step: 113
+      expectation: The user can withdraw the valid review.
+    - step: 114
+      expectation: Focus returns to the same action.
+    - step: 115
+      expectation: Late evidence and dismissal produced no runtime errors.
+    results:
+    - 91
+    - 93
+    - 96
+    - 99
+    - 100
+    - 101
+    - 102
+    - 103
+    - 104
+    - 105
+    - 107
+    - 110
+    - 111
+    - 113
+    - 114
+    - 115
   visual:
   - check: Evidence fits the main window and the safety action has focus
     method: manual

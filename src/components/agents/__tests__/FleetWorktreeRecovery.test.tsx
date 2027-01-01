@@ -154,6 +154,7 @@ it("validates paths, receipt source, target identity, decision kind and immutabl
   const entry = page.items[0];
   const original = await inspectCheckout(binding, entry, page) as Review;
   for (const patch of [
+    { repoRoot: "/private\u2060alias" }, { repoRoot: "/" + "界".repeat(1366) },
     { repoRoot: "../repo" }, { checkout: "/new/run/d-01" }, { checkout: "/x/../x/run-billing-1/d-01" },
     { branch: "refs/heads/main" }, { branch: "taomni/hidden.lock" }, { dispatchId: "different" },
     { verifiedAtMs: 1700000001000 }, { decision: "closeReceipt" }, { proof: "new" },
@@ -161,13 +162,18 @@ it("validates paths, receipt source, target identity, decision kind and immutabl
     invoke.mockResolvedValueOnce({ ...original, ...patch });
     await expect(inspectCheckout(binding, entry, page)).rejects.toThrow();
   }
-  const { review, dispatchId, taskId, worktreeId, decision, quarantined } = original;
-  const result = { ...binding, review, dispatchId, taskId, worktreeId, decision, quarantined,
-    filesChanged: false, status: "absenceRecorded" };
   for (const patch of [{ worktreeId: "new" }, { filesChanged: true }, { review: crypto.randomUUID() },
     { decision: "closeReceipt" }, { status: "receiptClosed" }, { generation: "other" }]) {
+    const fresh = await listCheckouts(binding);
+    const approved = await inspectCheckout(binding, fresh.items[0], fresh) as Review;
+    const { review, dispatchId, taskId, worktreeId, decision, quarantined } = approved;
+    const result = { ...binding, review, dispatchId, taskId, worktreeId, decision, quarantined,
+      filesChanged: false, status: "absenceRecorded" };
+    const count = commands().length;
     invoke.mockResolvedValueOnce({ ...result, ...patch });
-    await expect(reconcileCheckout(binding, original)).rejects.toThrow();
+    await expect(reconcileCheckout(binding, approved)).rejects.toThrow();
+    expect(commands()).toHaveLength(count + 1);
+    expect(commands().at(-1).type).toBe("apply");
   }
   invoke.mockResolvedValueOnce({ ...binding, ...page, items: [entry, entry], more: false });
   await expect(listCheckouts(binding)).rejects.toThrow();
@@ -224,4 +230,131 @@ it("closes the inventory on a future archive without showing a path or issuing a
   expect(id("notice")).toHaveTextContent("Reopen the inventory");
   expect(query("evidence")).toBeNull();
   expect(commands().map(({ type }) => type)).toEqual(["list"]);
+});
+
+it("withholds checkout paths when a delayed review cites a removal verified after inspection began", async () => {
+  window.history.replaceState({}, "", "/?fleetFixture=archived-run&artifacts=1&cleanup=1&checkoutLateProof=1");
+  await open();
+  select(2);
+  await click("inspect");
+  expect(query("evidence")).toBeNull();
+  expect(query("modal")).toBeNull();
+  expect(query("apply")).toBeNull();
+  expect(screen.queryByText("/disposable/source")).toBeNull();
+  expect(id("notice")).toHaveTextContent("Reopen the inventory");
+  await waitFor(() => expect(id("open")).toHaveFocus());
+  expect(commands().map(({ type }) => type)).toEqual(["list", "inspect"]);
+  await click("open");
+  select(1);
+  await click("inspect");
+  expect(id("apply")).toHaveTextContent("Record absence");
+  expect(id("confirm")).not.toBeChecked();
+  await click("cancel");
+  expect(commands().at(-1).type).toBe("dismiss");
+  expect(commands().some((op) => op.type === "apply")).toBe(false);
+});
+
+it.each(["archive", "intent", "verified", "exact"])("checks the %s timestamp against the original inspection", async (part) => {
+  const started = Date.now() - 5000;
+  invoke.mockImplementationOnce(async (name, args) => ({
+    ...await invokeOrchestration<object>(name, args), archivedAtMs: started + Number(part === "archive"),
+  }));
+  const page = await listCheckouts(binding);
+  const row = page.items[part === "intent" ? 0 : 1];
+  invoke.mockImplementationOnce(async (name, args) => ({
+    ...await invokeOrchestration<object>(name, args), expiresAtMs: started + 60000,
+    startedAtMs: started + Number(part === "intent"), verifiedAtMs: part === "intent" ? null : started + Number(part === "verified"),
+  }));
+  const result = inspectCheckout(binding, row, page);
+  if (part !== "exact") {
+    await expect(result).rejects.toThrow();
+    expect(commands().some((op) => op.type === "apply")).toBe(false);
+  } else {
+    const review = await result as Review;
+    await expect(reconcileCheckout(binding, review)).resolves.toBe("receiptClosed");
+  }
+});
+
+it("retires the original page on continuation and refuses a copied inventory before IPC", async () => {
+  const page = await listCheckouts(binding);
+  const next = await listCheckouts(binding, page);
+  const count = commands().length;
+  await expect(inspectCheckout(binding, page.items[0], page)).rejects.toThrow();
+  await expect(listCheckouts(binding, page)).rejects.toThrow();
+  await expect(inspectCheckout(binding, next.items[0], { ...next })).rejects.toThrow();
+  expect(commands()).toHaveLength(count);
+  await expect(inspectCheckout(binding, next.items[0], next)).resolves.toBeNull();
+});
+
+it("ignores a late inspection after a new checkout has replaced its approval", async () => {
+  const page = await listCheckouts(binding);
+  let resume!: () => void;
+  const waiting = new Promise<void>((resolve) => { resume = resolve; });
+  invoke.mockImplementationOnce(async (name, args) => {
+    const reply = await invokeOrchestration(name, args);
+    await waiting;
+    return reply;
+  });
+  const earlier = inspectCheckout(binding, page.items[0], page);
+  const current = await inspectCheckout(binding, page.items[1], page) as Review;
+  resume();
+  await expect(earlier).rejects.toThrow();
+  await expect(reconcileCheckout(binding, current)).resolves.toBe("receiptClosed");
+  expect(commands().filter((op) => op.type === "apply")).toHaveLength(1);
+});
+
+it("requires the exact checkout ticket and retains one withdrawal after expiry", async () => {
+  const page = await listCheckouts(binding);
+  const review = await inspectCheckout(binding, page.items[0], page) as Review;
+  const count = commands().length;
+  await expect(dismissCheckout(binding, { ...review })).rejects.toThrow();
+  await expect(reconcileCheckout(binding, { ...review })).rejects.toThrow();
+  await expect(listCheckouts(binding, page)).rejects.toThrow();
+  const clock = vi.spyOn(Date, "now").mockReturnValue(review.expiresAtMs);
+  try {
+    await expect(reconcileCheckout(binding, review)).rejects.toThrow();
+    expect(commands()).toHaveLength(count);
+    await dismissCheckout(binding, review);
+    await expect(dismissCheckout(binding, review)).rejects.toThrow();
+    expect(commands().filter((op) => op.type === "dismiss")).toHaveLength(1);
+  } finally {
+    clock.mockRestore();
+  }
+});
+
+it("prevents replay of a checkout update after its response was lost", async () => {
+  const page = await listCheckouts(binding);
+  const review = await inspectCheckout(binding, page.items[0], page) as Review;
+  invoke.mockRejectedValueOnce(new Error());
+  await expect(reconcileCheckout(binding, review)).rejects.toThrow();
+  await expect(reconcileCheckout(binding, review)).rejects.toThrow();
+  await expect(dismissCheckout(binding, review)).rejects.toThrow();
+  expect(commands().map((op) => op.type)).toEqual(["list", "inspect", "apply"]);
+});
+
+it("keeps an original epoch-zero archive and a 4096-byte repository location eligible", async () => {
+  invoke.mockImplementationOnce(async (name, args) => ({ ...await invokeOrchestration<object>(name, args), archivedAtMs: 0 }));
+  const page = await listCheckouts(binding);
+  invoke.mockImplementationOnce(async (name, args) => ({
+    ...await invokeOrchestration<object>(name, args), startedAtMs: 0, repoRoot: "/" + "界".repeat(1365),
+  }));
+  const review = await inspectCheckout(binding, page.items[0], page) as Review;
+  expect(Object.isFrozen(page)).toBe(true);
+  expect(Object.isFrozen(page.items)).toBe(true);
+  expect(Object.isFrozen(page.items[0])).toBe(true);
+  expect(Object.isFrozen(review)).toBe(true);
+  await expect(reconcileCheckout(binding, review)).resolves.toBe("absenceRecorded");
+});
+
+it("invalidates the original checkout ticket even if the next inspection is protected", async () => {
+  const page = await listCheckouts(binding);
+  const review = await inspectCheckout(binding, page.items[0], page) as Review;
+  await expect(inspectCheckout(binding, page.items[4], page)).resolves.toBeNull();
+  const count = commands().length;
+  await expect(reconcileCheckout(binding, review)).rejects.toThrow();
+  await expect(dismissCheckout(binding, review)).rejects.toThrow();
+  expect(commands()).toHaveLength(count);
+  const replacement = await inspectCheckout(binding, page.items[1], page) as Review;
+  await dismissCheckout(binding, replacement);
+  await expect(listCheckouts(binding, page)).resolves.toMatchObject({ more: false });
 });

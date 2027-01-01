@@ -409,8 +409,10 @@ export function checkoutFixture(request: ArchiveTarget & { command: { operation:
   const decision = known ? "closeReceipt" : "recordAbsence";
   const selected = { ...target, taskId, quarantined, worktreeId, decision, dispatchId };
   if (operation.type === "inspect") {
-    return { ...selected, status: "review", ...issue(generation, worktreeId, "cleanup"),
-      startedAtMs: 1700000000000, verifiedAtMs: known ? 1700000003000 : null,
+    const late = known && new URLSearchParams(location.search).get("checkoutLateProof") === "1";
+    const expires = Date.now() + (late ? 59000 : 60000);
+    return { ...selected, status: "review", ...issue(generation, worktreeId, "cleanup", expires),
+      startedAtMs: 1700000000000, verifiedAtMs: late ? expires - 59999 : known ? 1700000003000 : null,
       repoRoot: "/disposable/source", checkout: "/disposable/trees/" + request.runId + "/" + dispatchId,
       branch: "taomni/attempt/" + dispatchId, head: "a".repeat(40) };
   }
