@@ -17,6 +17,7 @@ pub enum OperationKind {
     InitializeEmptyStore,
     ResetStore,
     ExportSecret,
+    DatasetSync,
 }
 
 impl OperationKind {

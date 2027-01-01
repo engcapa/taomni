@@ -787,3 +787,48 @@ dialogs:
         expect: Discard returns the rail to the seven permanent entries.
       - assert_file_open_bytes: {path: '${fixture.file_open_root}/browser-link.html', sha256: '${fixture.file_open_browser_link_sha}'}
         expect: Closing with Discard leaves the original file on disk.
+  - slug: storage-space-browser
+    title: Creating a file space keeps focus in its recovery dialog
+    covers: [F-STORAGE-1]
+    fixtures: [reset_db]
+    modes: [browser]
+    native_evidence: Native Drive access requires a disposable authorized Feishu folder. TC-SYNC-008 covers the unauthenticated desktop panel.
+    tags: [settings, storage]
+    panel: storage-space-dialog
+    heading: Create file space
+    first: storage-space-mode
+    last: storage-bind-cancel
+    return_to: storage-create
+    open:
+      - open: ${cfg.app.base_url}
+      - wait_for: '[data-testid="welcome-panel"]'
+      - click: '[data-testid="ribbon-settings"]'
+      - wait_for: '[data-testid="settings-panel"]'
+      - click: '[data-testid="settings-group-toggle-central-storage"]'
+      - wait_for: '[data-testid="storage-connect"]:enabled'
+      - click: '[data-testid="storage-connect"]'
+      - click: '[data-testid="storage-browse"]:enabled'
+      - click: '[data-testid="storage-create"]:enabled'
+  - slug: storage-join-browser
+    title: Joining a file space keeps focus in its recovery dialog
+    covers: [F-STORAGE-1]
+    fixtures: [reset_db]
+    modes: [browser]
+    native_evidence: Native Drive access requires a disposable authorized Feishu folder. TC-SYNC-008 covers the unauthenticated desktop panel.
+    tags: [settings, storage]
+    panel: storage-space-dialog
+    heading: Join a space
+    first: storage-code
+    last: storage-bind-cancel
+    return_to: storage-join
+    open:
+      - open: ${cfg.app.base_url}
+      - wait_for: '[data-testid="welcome-panel"]'
+      - click: '[data-testid="ribbon-settings"]'
+      - wait_for: '[data-testid="settings-panel"]'
+      - click: '[data-testid="settings-group-toggle-central-storage"]'
+      - wait_for: '[data-testid="storage-connect"]:enabled'
+      - click: '[data-testid="storage-connect"]'
+      - click: '[data-testid="storage-browse"]:enabled'
+      - click: '[data-testid="storage-folder"]:enabled'
+      - click: '[data-testid="storage-join"]:enabled'

@@ -3,6 +3,7 @@
 
 pub mod commands;
 pub mod db;
+pub(crate) mod sync;
 
 pub use commands::*;
 pub use db::init_db;

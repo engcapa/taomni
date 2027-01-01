@@ -19,7 +19,7 @@ export function publishNotesChange(noteId: string): void {
   }
 }
 
-export function subscribeNotesChanges(onChange: (noteId: string) => void): () => void {
+export function subscribeNotesChanges(onChange: (noteId: string) => void, onBatch?: (ids: string[]) => void): () => void {
   let disposed = false;
   const seen = new Set<string>();
   const accept = (change: NotesChange) => {
@@ -31,8 +31,14 @@ export function subscribeNotesChanges(onChange: (noteId: string) => void): () =>
   const onLocal = (event: Event) => accept((event as CustomEvent<NotesChange>).detail);
   window.addEventListener(CHANGE_EVENT, onLocal);
   let unlisten: (() => void) | undefined;
+  let unlistenSync: (() => void) | undefined;
   let channel: BroadcastChannel | undefined;
   if (isTauriRuntime()) {
+    if (onBatch) {
+      void import("@tauri-apps/api/event").then(({ listen }) => listen<{ ids: string[] }>("taomni://notes-synced", ({ payload }) => {
+        if (!disposed && Array.isArray(payload?.ids)) onBatch(payload.ids.filter((id) => typeof id === "string"));
+      })).then((stop) => { if (disposed) stop(); else unlistenSync = stop; }).catch(console.warn);
+    }
     void import("@tauri-apps/api/event").then(({ listen }) => listen<NotesChange>(CHANGE_EVENT, (event) => accept(event.payload)))
       .then((stop) => { if (disposed) stop(); else unlisten = stop; }).catch(console.warn);
   } else {
@@ -45,6 +51,7 @@ export function subscribeNotesChanges(onChange: (noteId: string) => void): () =>
     disposed = true;
     window.removeEventListener(CHANGE_EVENT, onLocal);
     unlisten?.();
+    unlistenSync?.();
     channel?.close();
   };
 }

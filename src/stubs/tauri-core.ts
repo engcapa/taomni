@@ -120,6 +120,9 @@ export async function invoke<T>(cmd: string, args?: any, options?: InvokeOptions
   }
   if (cmd === "backup_list_history" || cmd === "backup_delete_item") return backupRestoreStub(cmd, args ?? {}) as T;
   if (cmd === "backup_get_default_dir") return "/preview/backups" as T;
+  if (["storage_status", "storage_connect", "storage_cancel", "storage_new_code", "storage_run"].includes(cmd)) {
+    return (await import("./storageStub")).storageStub(cmd, args ?? {}) as T;
+  }
   if (cmd.startsWith("backup_settings_") || ["backup_target_set_password", "backup_run_manual"].includes(cmd) || cmd.startsWith("backup_remote_") || cmd.startsWith("backup_feishu_")) {
     return await (await import("./remoteBackupStub")).remoteBackupStub(cmd, args) as T;
   }

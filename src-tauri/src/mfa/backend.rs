@@ -146,6 +146,97 @@ pub(crate) async fn run<T: DeserializeOwned + Send + 'static, A: Send + 'static>
     .await
 }
 
+async fn replicate(
+    state: &AppState,
+    payload: Value,
+    password: Option<zeroize::Zeroizing<String>>,
+) -> Result<Value, String> {
+    #[cfg(not(any(test, feature = "legacy-mfa")))]
+    state.legacy.mfa.require_module_owner()?;
+    #[cfg(any(test, feature = "legacy-mfa"))]
+    if state
+        .legacy
+        .mfa
+        .with_legacy(&state.plugins, &state.core.paths.data, |_| Ok(()))?
+        .is_some()
+    {
+        return Err(taomni_mfa_api::LEGACY_MIGRATION_REQUIRED.into());
+    }
+    on_host(state, move |registry| {
+        let invoke = |args| {
+            registry
+                .replicate_mfa(args, password.as_ref().map(|p| p.as_str()), deadline())
+                .map_err(error)
+        };
+        if password.is_some() {
+            let first = invoke(payload.clone());
+            if !first.as_ref().is_err_and(|e| e == INITIALIZATION_REQUIRED) {
+                return first;
+            }
+            registry
+                .invoke_scoped(
+                    "mfa",
+                    "mfa_initialize_empty",
+                    json!({}),
+                    &uuid::Uuid::new_v4().to_string(),
+                    OperationKind::InitializeEmptyStore,
+                    deadline(),
+                )
+                .map_err(error)?;
+        }
+        invoke(payload)
+    })
+    .await
+    .map_err(|e| match e.as_str() {
+        "KEY_REQUIRED"
+        | "LOCAL_IO"
+        | "INTEGRITY"
+        | "LIMIT"
+        | "STALE_REVIEW"
+        | "HISTORY_MISSING"
+        | "DUPLICATE_TOTP"
+        | "CONFLICT"
+        | "PENDING_WRITES"
+        | "VAULT_LOCKED"
+        | "VAULT_BAD_PASSWORD"
+        | "VAULT_PASSWORD_REQUIRED"
+        | taomni_mfa_api::LEGACY_MIGRATION_REQUIRED => e,
+        _ => "MFA_UNAVAILABLE".into(),
+    })
+}
+
+pub(crate) async fn pair_sync(
+    state: &AppState,
+    id: uuid::Uuid,
+    code: &str,
+    password: zeroize::Zeroizing<String>,
+) -> Result<String, String> {
+    decode(
+        replicate(
+            state,
+            json!({"type":"pair","id":id,"code":code}),
+            Some(password),
+        )
+        .await?,
+    )
+}
+
+pub(crate) async fn sync(
+    state: &AppState,
+    id: uuid::Uuid,
+    wrapped: &str,
+    action: taomni_sync::Action,
+) -> Result<taomni_sync::Outcome, String> {
+    decode(
+        replicate(
+            state,
+            json!({"type":"run","id":id,"wrapped":wrapped,"action":action}),
+            None,
+        )
+        .await?,
+    )
+}
+
 pub(crate) async fn export(
     state: &AppState,
     id: String,

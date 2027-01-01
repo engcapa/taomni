@@ -29,6 +29,7 @@ pub(super) enum Command {
     Export(String, ExportGrantId),
     Reset(ResetGrantId),
     Initialize,
+    Sync(super::sync::Request),
 }
 
 #[derive(Deserialize)]
@@ -91,6 +92,7 @@ fn decode<T: DeserializeOwned>(params: Option<Value>) -> Result<T, RpcError> {
 
 pub(super) fn parse(method: &str, params: Option<Value>) -> Result<Command, RpcError> {
     Ok(match method {
+        "sync/replicate" => Command::Sync(decode(params)?),
         "mfa_list" => {
             decode::<Empty>(params)?;
             Command::List
@@ -162,6 +164,7 @@ fn execute(
     command: Command,
 ) -> Result<Value, String> {
     let result = match command {
+        Command::Sync(request) => return super::sync::execute(conn, key, request),
         Command::List => serde_json::to_value(operations::list(conn)?),
         Command::Codes(ids) => serde_json::to_value(operations::codes(
             conn,

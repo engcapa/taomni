@@ -14,6 +14,7 @@ import { AiShellPanel } from "../AiShellPanel";
 import { ApplicationProxySettings } from "../ApplicationProxySettings";
 import { AppThemeSwitcher } from "../AppThemeSwitcher";
 import { AsrPanel } from "../AsrPanel";
+import { StoragePanel } from "../storage/StoragePanel";
 import { BackupSettingsPanel } from "../BackupSettingsPanel";
 import { BrowserModuleNotice, BrowserSettingsSlot } from "../BrowserModuleNotice";
 import { ChatHistoryPanel } from "../ChatHistoryPanel";
@@ -560,6 +561,19 @@ export function SettingsPanelView(inputs: SettingsPanelViewProps) {
               <section className="mb-5 rounded-md border border-[var(--taomni-divider)] bg-[var(--taomni-panel-bg)] p-4">
                 <BackupSettingsPanel />
               </section>
+            </SettingsAnchor>
+          </SettingsGroup>
+
+          <SettingsGroup
+            id="central-storage"
+            title={groupTitle("centralStorage.title")}
+            expanded={!!expandedGroups["central-storage"]}
+            onToggle={() => toggleGroup("central-storage")}
+            matchCount={matchCountByGroup["central-storage"] ?? 0}
+            searching={searching}
+          >
+            <SettingsAnchor id="central-storage">
+              <StoragePanel />
             </SettingsAnchor>
           </SettingsGroup>
 

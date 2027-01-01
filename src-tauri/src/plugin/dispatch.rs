@@ -100,6 +100,12 @@ impl PluginRegistry {
         request_id: &str,
         caller_cancelled: impl Fn() -> bool,
     ) -> Result<Value, PluginError> {
+        if command.starts_with("sync/") {
+            return Err(PluginError::CommandDenied {
+                slug: slug.into(),
+                command: command.into(),
+            });
+        }
         if caller_cancelled() {
             return Err(cancelled());
         }
@@ -139,6 +145,12 @@ impl PluginRegistry {
         kind: OperationKind,
         deadline: Instant,
     ) -> Result<Value, PluginError> {
+        if command.starts_with("sync/") || kind == OperationKind::DatasetSync {
+            return Err(PluginError::CommandDenied {
+                slug: slug.into(),
+                command: command.into(),
+            });
+        }
         self.invoke_scoped_inner(slug, command, request_id, kind, deadline, |_| Ok(payload))
     }
 
@@ -185,6 +197,14 @@ impl PluginRegistry {
         deadline: Instant,
         prepare: impl FnOnce(&mut OperationPermit) -> Result<Value, PluginError>,
     ) -> Result<Value, PluginError> {
+        if (command.starts_with("sync/") || kind == OperationKind::DatasetSync)
+            && !(slug == "mfa" && command == "sync/replicate" && kind == OperationKind::DatasetSync)
+        {
+            return Err(PluginError::CommandDenied {
+                slug: slug.into(),
+                command: command.into(),
+            });
+        }
         let record = self.call_record(slug, command)?;
         let pending = self.begin_call(slug, request_id)?;
         if pending.cancelled() {
@@ -405,6 +425,7 @@ mod tests {
     fn renderer_cannot_choose_a_snapshot_destination_or_lifecycle_context() {
         let registry = PluginRegistry::new("unused");
         for method in [
+            "sync/replicate",
             "backup/prepare",
             "backup/snapshot",
             "backup/release",

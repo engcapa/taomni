@@ -1,0 +1,95 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1224" height="618" viewBox="0 0 1224 618" role="img" aria-labelledby="title desc">
+<title id="title">Taomni 设置 · 集中存储与同步</title>
+<desc id="desc">左侧的便签和 MFA 共用存储位置，右侧可以分别选择存储位置。两个方案都允许单独启用、暂停和处理冲突。</desc>
+<style>
+  text{font:15px "Noto Sans CJK SC","Microsoft YaHei","PingFang SC",sans-serif;fill:#172942}
+  .h{font-size:22px;font-weight:700}.b{font-weight:700}.minor{font-size:14px;fill:#52647c}
+  .small{font-size:13px;fill:#53647a}.action{fill:#1553ad}.ok{fill:#0a6849}.warn{fill:#8f4a03}
+  .line{fill:none;stroke:#dde3eb}.border{fill:white;stroke:#c5cfdd}.btn{fill:white;stroke:#8798ad}
+  .white{fill:#fff;font-weight:600}.arrow{stroke:#546479;stroke-width:1.8;fill:none;stroke-linecap:round;stroke-linejoin:round}
+</style>
+<path d="M0 0H1224V618H0Z" fill="#f1f4f8"/>
+<text x="32" y="37" class="h">设置  /  集中存储与同步</text>
+<text x="1192" y="35" text-anchor="end" class="minor">入口方案比较　·　V1　·　示例数据</text>
+<g id="option-A" transform="translate(32 66)">
+  <text x="0" y="19" class="b">A　共用一个存储位置</text>
+  <text x="0" y="46" class="minor">一次配置连接和目录。便签和 MFA 各有开关和加密密钥。</text>
+  <rect x="0" y="68" width="568" height="433" rx="4" class="border"/>
+  <path d="M0 111H568M0 456H568" class="line"/>
+  <path d="M21 85l4 5-4 5M21 472l4 5-4 5" class="arrow"/>
+  <text x="42" y="96" class="minor">备份与恢复</text>
+  <text x="42" y="484" class="minor">网络</text>
+  <path d="M18 133l5 4 5-4" class="arrow"/>
+  <text x="42" y="141" class="b">集中存储与同步</text>
+  <text x="545" y="141" text-anchor="end" class="action">管理设备</text>
+  <text x="24" y="187" class="minor">存储位置</text>
+  <text x="148" y="187" class="b">飞书云盘 / 个人空间</text>
+  <rect x="454" y="164" width="90" height="32" rx="3" class="btn"/>
+  <text x="499" y="186" text-anchor="middle">管理位置</text>
+  <text x="148" y="213" class="small">已连接　·　2 台设备　·　跟随应用代理</text>
+  <path d="M24 231H544" class="line"/>
+  <g transform="translate(24 262)">
+    <rect x="0" y="-14" width="32" height="18" rx="9" fill="#1553ad"/>
+    <circle cx="23" cy="-5" r="6" fill="white"/>
+    <text x="43" y="0" class="b">Tao Notes</text>
+    <text x="205" y="0" class="warn">1 条冲突待处理</text>
+    <text x="43" y="24" class="small">两个版本均已保留，其他便签已同步</text>
+
+    <rect x="430" y="-15" width="90" height="32" rx="3" class="btn"/>
+    <text x="475" y="7" text-anchor="middle">比较版本</text>
+  </g>
+  <g transform="translate(24 336)">
+    <rect x="0" y="-14" width="32" height="18" rx="9" fill="#1553ad"/>
+    <circle cx="23" cy="-5" r="6" fill="white"/>
+    <text x="43" y="0" class="b">MFA 验证器</text>
+    <text x="205" y="0" class="ok">已同步</text>
+    <text x="43" y="24" class="small">仅同步 TOTP，HOTP 保留在本机</text>
+
+    <rect x="430" y="-15" width="90" height="32" rx="3" class="btn"/>
+    <text x="475" y="7" text-anchor="middle">暂停同步</text>
+  </g>
+  <path d="M24 384H544" class="line"/>
+  <text x="24" y="426" class="minor">上次检查 14:32　·　自动同步已开启</text>
+  <rect x="436" y="402" width="108" height="34" rx="3" fill="#1553ad"/>
+  <text x="490" y="425" text-anchor="middle" class="white">立即同步</text>
+</g>
+<g id="option-B" transform="translate(624 66)">
+  <text x="0" y="19" class="b">B　各功能单独选择位置</text>
+  <text x="0" y="46" class="minor">可将便签和 MFA 存到不同位置，分别管理连接和迁移。</text>
+  <rect x="0" y="68" width="568" height="433" rx="4" class="border"/>
+  <path d="M0 111H568M0 456H568" class="line"/>
+  <path d="M21 85l4 5-4 5M21 472l4 5-4 5" class="arrow"/>
+  <text x="42" y="96" class="minor">备份与恢复</text>
+  <text x="42" y="484" class="minor">网络</text>
+  <path d="M18 133l5 4 5-4" class="arrow"/>
+  <text x="42" y="141" class="b">集中存储与同步</text>
+  <text x="545" y="141" text-anchor="end" class="action">管理连接</text>
+  <text x="24" y="173" class="minor">本机已分别加入两个加密空间</text>
+  <path d="M24 188H544" class="line"/>
+  <g transform="translate(24 216)">
+    <rect x="0" y="-14" width="32" height="18" rx="9" fill="#1553ad"/>
+    <circle cx="23" cy="-5" r="6" fill="white"/>
+    <text x="43" y="0" class="b">Tao Notes</text>
+    <text x="205" y="0" class="warn">1 条冲突待处理</text>
+    <text x="43" y="24" class="small">两个版本均已保留，其他便签已同步</text>
+    <text x="43" y="48" class="action">飞书云盘 / 个人空间　·　管理位置</text>
+    <rect x="430" y="-15" width="90" height="32" rx="3" class="btn"/>
+    <text x="475" y="7" text-anchor="middle">比较版本</text>
+  </g>
+  <g transform="translate(24 312)">
+    <rect x="0" y="-14" width="32" height="18" rx="9" fill="#1553ad"/>
+    <circle cx="23" cy="-5" r="6" fill="white"/>
+    <text x="43" y="0" class="b">MFA 验证器</text>
+    <text x="205" y="0" class="ok">已同步</text>
+    <text x="43" y="24" class="small">仅同步 TOTP，HOTP 保留在本机</text>
+    <text x="43" y="48" class="action">飞书云盘 / 安全资料　·　管理位置</text>
+    <rect x="430" y="-15" width="90" height="32" rx="3" class="btn"/>
+    <text x="475" y="7" text-anchor="middle">暂停同步</text>
+  </g>
+  <path d="M24 384H544" class="line"/>
+  <text x="24" y="426" class="minor">上次检查 14:32　·　自动同步已开启</text>
+  <rect x="436" y="402" width="108" height="34" rx="3" fill="#1553ad"/>
+  <text x="490" y="425" text-anchor="middle" class="white">立即同步</text>
+</g>
+<text x="32" y="599" class="minor">两种方案均默认关闭。只在 Taomni 内编辑，已保存的便签和 TOTP 可离线使用。</text>
+</svg>

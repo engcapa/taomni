@@ -145,6 +145,40 @@ defaults:
     shell: bash
 
 jobs:
+  storage-recovery:
+    if: github.event_name == 'workflow_dispatch' && contains(inputs.case_ids, 'TC-STORAGE-') && contains(inputs.modes, 'native')
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, windows-2025, macos-15]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.head || github.sha }}
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri -> target
+          shared-key: storage-recovery
+      - name: Storage contracts and isolated process interruption
+        working-directory: src-tauri
+        run: |
+          set -eo pipefail
+          git rev-parse HEAD > recovery.log
+          cargo test -p taomni-storage --locked 2>&1 | tee -a recovery.log
+          cargo test --locked --lib -p taomni-sync -p taomni-plugin-mfa -p taomni-mfa-engine -p taomni-plugin-services 2>&1 | tee -a recovery.log
+          cargo test -p taomni-storage --locked --lib -- --ignored --exact feishu::tests::restart::restart_after_exit --nocapture 2>&1 | tee -a recovery.log
+          for phase in frozen part ack; do grep -F "recovered $phase exactly once" recovery.log; done
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: storage-recovery-${{ matrix.os }}
+          path: src-tauri/recovery.log
+          if-no-files-found: error
+
   zmodem-platforms:
     if: github.event_name == 'workflow_dispatch' && (contains(inputs.case_ids, 'TC-EXPLORER-005') || contains(inputs.case_ids, 'TC-105'))
     runs-on: ubuntu-24.04

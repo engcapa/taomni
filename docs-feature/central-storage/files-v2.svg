@@ -1,0 +1,56 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="542" viewBox="0 0 1200 542" role="img" aria-labelledby="title desc">
+<title id="title">普通文件的保存与版本历史 · V2</title>
+<desc id="desc">左侧比较普通文件空间的两种保护方式。右侧演示查看、另存和非破坏性地恢复一个历史版本。两种方式都不影响便签和 MFA 的加密。</desc>
+<style>
+  text{font:16px "Noto Sans CJK SC","Microsoft YaHei","PingFang SC",sans-serif;fill:#17324e}
+  .h{font-size:22px;font-weight:700}.b{font-weight:700}.sub{font-size:14px;fill:#506580}.act{font-size:15px;fill:#1353a5}.tag{font-size:14px;fill:#126049;font-weight:600}
+  .line{fill:none;stroke:#d9e2ed}.card{fill:#fff;stroke:#c6d2e2}.btn{fill:#fff;stroke:#a6b5c9}.ok{fill:#fff;font-weight:600;font-size:15px}
+</style>
+<path d="M0 0H1200V542H0Z" fill="#eff4f9"/>
+<text x="28" y="40" class="h">普通文件  /  集中保存与版本历史</text>
+<text x="1172" y="37" text-anchor="end" class="sub">设计示意　·　V2　·　示例数据</text>
+<g id="protection" transform="translate(28 66)">
+  <rect width="560" height="410" rx="6" class="card"/>
+  <text x="23" y="36" class="b">新建文件空间</text>
+  <text x="537" y="36" class="sub" text-anchor="end">飞书云盘　/　项目资料</text>
+  <path d="M0 54H560" class="line"/>
+  <text x="23" y="89" class="b">普通文件在云盘中怎样保存？</text>
+  <rect x="21" y="108" width="518" height="78" rx="4" stroke="#3171c1" fill="#f1f6ff"/>
+  <circle cx="43" cy="133" r="8" stroke="#1458a7" fill="#fff"/><circle cx="43" cy="133" r="4.5" fill="#1458a7"/>
+  <text x="65" y="139" class="b">A　加密保存</text>
+  <text x="65" y="165" class="sub">文件名和内容都加密。新电脑需在 Taomni 中解锁后打开。</text>
+  <rect x="21" y="198" width="518" height="78" rx="4" class="card"/>
+  <circle cx="43" cy="223" r="8" stroke="#76899e" fill="#fff"/>
+  <text x="65" y="229" class="b">B　保留原文件</text>
+  <text x="65" y="255" class="sub">有云盘访问权的人能直接下载各版原件，也能看到文件名。</text>
+  <text x="23" y="307" class="sub">创建后固定。要更换保护方式，请迁移到新空间。</text>
+  <path d="M0 337H560" class="line"/>
+  <rect x="335" y="355" width="78" height="36" rx="4" class="btn"/>
+  <text x="374" y="379" text-anchor="middle">取消</text>
+  <rect x="425" y="355" width="112" height="36" rx="4" fill="#1553a5"/>
+  <text x="481" y="379" text-anchor="middle" class="ok">创建空间</text>
+</g>
+<g id="history" transform="translate(612 66)">
+  <rect width="560" height="410" rx="6" class="card"/>
+  <text x="23" y="36" class="b">版本历史　/　预算.pdf</text>
+  <text x="537" y="36" class="sub" text-anchor="end">3 个版本</text>
+  <path d="M0 54H560" class="line"/>
+  <text x="23" y="85" class="sub">版本</text><text x="147" y="85" class="sub">保存时间</text><text x="338" y="85" class="sub">来源</text><text x="536" y="85" class="sub" text-anchor="end">大小</text>
+  <path d="M22 100H538M22 151H538" class="line"/>
+  <text x="23" y="132" class="b">v3</text><text x="65" y="132" class="tag">当前</text>
+  <text x="147" y="132">今天　14:30</text><text x="338" y="132">办公室</text><text x="536" y="132" text-anchor="end">836 KB</text>
+  <text x="23" y="183" class="b">v2</text><text x="147" y="183">今天　11:24</text><text x="338" y="183">笔记本</text><text x="536" y="183" text-anchor="end">800 KB</text>
+  <rect x="13" y="202" width="534" height="51" rx="3" fill="#e6f0ff" stroke="#5487c8"/>
+  <text x="23" y="234" class="b">v1</text><text x="65" y="234" class="act">已选</text>
+  <text x="147" y="234">昨天　18:10</text><text x="338" y="234">办公室</text><text x="536" y="234" text-anchor="end">764 KB</text>
+  <text x="23" y="288" class="b">将 v1 的内容恢复为新版本 v4</text>
+  <text x="23" y="314" class="sub">当前版本 v3 和更早的版本都会保留。保存前会再次检查冲突。</text>
+  <path d="M0 337H560" class="line"/>
+  <text x="23" y="379" class="act">只读打开</text>
+  <rect x="271" y="355" width="105" height="36" rx="4" class="btn"/>
+  <text x="323" y="379" text-anchor="middle">另存副本</text>
+  <rect x="388" y="355" width="149" height="36" rx="4" fill="#1553a5"/>
+  <text x="462" y="379" text-anchor="middle" class="ok">恢复为新版本</text>
+</g>
+<text x="28" y="514" class="sub">入口示例　文件 → 另存到集中存储 → 新建文件空间。A、B 仅影响普通文件，Notes 和 MFA 始终加密。</text>
+</svg>

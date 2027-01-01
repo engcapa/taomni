@@ -123,12 +123,16 @@ class BackupCloudFixtureTest(TestCase):
             root = Path(directory)
             ctx = SimpleNamespace(cfg={"app": {"mode": "native"}}, case_id="TC-BACKUP-AUTH-715",
                                   case_dir=root, report_root=root, values={})
-            expected = {f"XDG_{name}_HOME": str(root / name.lower()) for name in ("DATA", "CONFIG", "CACHE")}
+            from tauri_webdriver import native_isolation_env
+            with patch("tauri_webdriver.platform.system", return_value="Linux"):
+                isolation = native_isolation_env(root)
+            expected = {key: isolation[key] for key in ("XDG_DATA_HOME", "XDG_CONFIG_HOME", "XDG_CACHE_HOME")}
+            self.assertIn("NEWMOB_DATA_DIR", isolation)
             with patch.object(backup_cloud, "isolated_data_root", return_value=root), \
                     patch.object(backup_cloud, "setup_credential_store"), \
                     patch.object(backup_cloud.platform, "system", return_value="Linux"), \
                     patch.dict(backup_cloud.os.environ, {"GITHUB_ACTIONS": "true", **expected}), \
-                    patch("tauri_webdriver.native_isolation_env", return_value=expected), \
+                    patch("tauri_webdriver.native_isolation_env", return_value=isolation), \
                     patch("native_external_browser.ExternalBrowserOwner") as owner, \
                     patch("native_authorization_route.AuthorizationBrowserRoute") as route:
                 backup_cloud.setup(ctx)

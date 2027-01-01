@@ -49,7 +49,7 @@ def main():
     assert digest(archive) == package["sha256"], "Signed package artifact hash mismatch"
     if args.suite == "installed":
         selected, evidence_name = "plugin::signed_mfa_host_tests", "installed-mfa"
-        expected_tests = 3
+        expected_tests = 4
         listing_name = "selected-tests.txt"
     elif args.suite == "legacy-migration":
         selected, evidence_name = "plugin::migration_commit::tests::signed_legacy_mfa_", "legacy-mfa-migration"

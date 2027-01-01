@@ -4,6 +4,7 @@ import type { MfaRendererInput } from "../../lib/mfa/rendererContract";
 import { openSettingsSection } from "../../lib/settingsNavigation";
 import { usePluginFrontendRegistry } from "../../lib/usePluginFrontendRegistry";
 import { FLOATING_MFA_WIDTH } from "../../stores/app/layoutSlice";
+import { useVaultStore } from "../../stores/vaultStore";
 import { useAppStore } from "../../stores/appStore";
 import { PluginTabPane } from "./PluginTabPane";
 
@@ -20,6 +21,10 @@ export function MfaSessionPane({ tabId, active, unavailableActions, ...input }: 
   const t = useT();
   const { records, pending, status } = usePluginFrontendRegistry(SLUG);
   const record = records[SLUG];
+  const unlocked = useVaultStore((state) => state.state === "unlocked");
+  // Hidden tabs stay mounted. A portal from a background gate would capture
+  // the whole window as soon as the user locks the Vault in Settings.
+  if (!active && input.view === "manager" && !unlocked) return null;
   if (BundledMfa && status === "ready" && !pending.has(SLUG)
     && (!record || (record.lifecycle === "enabled" && !record.manifest?.entry.frontend))) {
     return <Suspense fallback={<p role="status">{t("plugins.loading")}</p>}><BundledMfa {...input} /></Suspense>;

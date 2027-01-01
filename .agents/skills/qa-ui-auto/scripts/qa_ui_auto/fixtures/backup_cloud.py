@@ -79,7 +79,10 @@ def setup(ctx: Any) -> None:
         from native_external_browser import ExternalBrowserOwner
         from native_authorization_route import AuthorizationBrowserRoute
         from tauri_webdriver import native_isolation_env
-        expected = native_isolation_env(Path(ctx.report_root))
+        # The desktop also receives NEWMOB_* overrides. Browser ownership is
+        # checked against the three run-owned XDG paths it actually inherits.
+        isolation = native_isolation_env(Path(ctx.report_root))
+        expected = {key: isolation[key] for key in ("XDG_DATA_HOME", "XDG_CONFIG_HOME", "XDG_CACHE_HOME")}
         route = AuthorizationBrowserRoute(Path(ctx.case_dir), expected)
         try:
             route.install()
