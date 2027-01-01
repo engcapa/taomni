@@ -298,8 +298,8 @@ class Request(socketserver.BaseRequestHandler):
                     return
             result = secure.report(first, host, n.authority)
             if result and result[0] not in n.workers:
-                phase, dedicated, shared = result
-                n.workers[phase] = {"dedicated": dedicated, "shared": shared}
+                phase, dedicated, shared, frame = result
+                n.workers[phase] = {"dedicated": dedicated, "shared": shared, "frame": frame}
                 n.events.append(phase + "-result")
                 stream.sendall(b"HTTP/1.1 204 No Content\r\nCache-Control: no-store\r\n"
                                b"Connection: close\r\n\r\n")

@@ -4,6 +4,8 @@
 
 用户从设置启用已验签的 Tao Browser，在工作台地址栏输入 HTTP 或 HTTPS 地址。Core 复查当前启用版本、窗口、工作台和 `network.egress` 权限，创建独占页面通道。普通模块调用无法取得该通道。其他模块的外链交接和正式发行各自保留原有条件。
 
+本轮可执行的是绑定 Windows x64 签名候选包的 QA Release 桌面。[正式安装校验](../../src-tauri/src/plugin/verify/package.rs)仍拒绝未获平台资格的浏览器联网权限。常规的 provisional 插件只声明 `fs.dataDir`。给运行进程设置测试环境变量不能让常规安装获得联网能力。Linux 与 macOS 共用用例，尚需各自完成实际引擎的验证和签名包激活。
+
 Windows x64 候选继续校验 CEF 文件、网络服务 AppContainer、GPU、子进程和退出状态。每次引擎启动固定公网或本地验证范围。公网地址无需列入测试站点清单。受控站点沿用包内固定端口，相关用例不访问公网。两类引擎不能通过重定向、页面请求或新增标签互换范围。
 
 网页可能触发 Chromium 请求未获准的辅助服务。当前 Windows 公网引擎在启动前拒绝这类可识别的服务请求，沿用已验证的程序路径阻止创建进程。实际进程清单与沙箱验证保持独立。网络和存储服务的角色或沙箱错误、异常命令行、未通过验证的实际子进程仍会导致停止。该处理不改变受控站点的验证策略。
@@ -46,3 +48,11 @@ python -m qa_ui_auto run --mode native --config <本机隔离配置> --filter TC
 | w172、w173 | 高德和阿里云分别在独立的桌面、独立的空资料目录复现渲染器 -36861 和浏览器 78。无法确认租约释放，两个用例均失败。 |
 
 比对 [CEF 8127 的属性写入实现](https://github.com/chromiumembedded/cef/blob/8127/libcef/renderer/v8_impl.cc#L2003-L2039) 后，`4d97007f1` 将页面传输限制改为每个新上下文内的固定操作。没有可从 IPC、地址、网页或配置填入脚本的参数。任一属性不能设置为只读且不可删除，或无法确认结果，渲染器就会停止。受控用例 `TC-BV2-WIN-006` 要求在主页面和新建子框架实际尝试改写及删除这些属性，仍要验证专用 Worker 和共享 Worker。
+
+## HTTPS 子框架的接口安装顺序
+
+在 Chromium 158 中，[CEF 上下文回调](https://github.com/chromiumembedded/cef/blob/8127/libcef/renderer/render_frame_observer.cc#L121-L154)早于 [Blink 条件接口安装](https://github.com/chromium/chromium/blob/158.0.8127.108/third_party/blink/renderer/bindings/core/v8/local_window_proxy.cc#L283-L295)。[WebTransport](https://github.com/chromium/chromium/blob/158.0.8127.108/third_party/blink/renderer/modules/webtransport/web_transport.idl#L5-L9) 仅在安全上下文可用。[接口安装器](https://github.com/chromium/chromium/blob/158.0.8127.108/third_party/blink/renderer/platform/bindings/idl_member_installer.cc#L572-L588)对延迟定义属性的结果直接调用 `ToChecked()`。在严格模式脚本同步创建的子框架上提前占用不可配置的属性名可能导致异常。两站的致命日志只指向 V8 空值，不能单凭日志确定具体调用点。
+
+Windows 已安装引擎在创建浏览器之前强制绑定经过认证的固定 HTTP 转发器。只在该引擎的安全子框架中，若 Blink 尚未定义 WebTransport，渲染策略允许 Blink 继续安装这个属性。此时网页可能取得构造器。与安全 Worker 相同，阻止会话依赖网络路由。主窗口、非安全子框架、已存在的 WebTransport 属性和所有窗口的 RTC 构造器继续执行不可改写检查。其他运行方式没有这项例外。
+
+受控 HTTPS 用例 `TC-BV2-WIN-007` 在严格模式下同步创建空白子框架，分别验证它和两类 Worker。每个上下文必须报告接口不存在或连接在会话阶段被拒绝。任一上下文连接成功、返回其他异常、缺失结果或向受控端口发送 UDP 数据均判失败。历史两项 Worker 回执不能满足新增的三项检查。

@@ -9,7 +9,8 @@ const source = readFileSync(new URL(
 ), "utf8");
 const literal = source.match(/kTransportPolicy\[\] = R"JS\(([\s\S]+?)\)JS";/);
 assert.ok(literal);
-const bootstrap = new Script(literal[1]);
+const bootstrap = new Script(literal[1] + "(false)");
+const childBootstrap = new Script(literal[1] + "(true)");
 const names = [
   "RTCPeerConnection", "webkitRTCPeerConnection", "RTCIceTransport",
   "RTCDtlsTransport", "RTCSctpTransport", "WebTransport",
@@ -39,17 +40,49 @@ test("the renderer verifies immutable properties for each fresh document", () =>
   }
 });
 
+test("only a pending secure child WebTransport binding is left to the mandatory relay", () => {
+  for (const policy of [bootstrap, childBootstrap]) {
+    for (const secure of [false, true]) {
+      for (const installed of [false, true]) {
+        const frame = createContext({ isSecureContext: secure });
+        if (installed) Object.defineProperty(frame, "WebTransport", {
+          configurable: true,
+          get() { throw Error("The constructor must never be read"); },
+        });
+        assert.equal(policy.runInContext(frame), true);
+        for (const name of names) {
+          if (name === "WebTransport" && policy === childBootstrap && secure && !installed) {
+            assert.equal(Object.hasOwn(frame, name), false);
+            // Model Blink's conditional installation from a strict parent.
+            assert.doesNotThrow(() => Object.defineProperty(frame, name, { value: class {} }));
+          } else {
+            assert.deepEqual(Object.getOwnPropertyDescriptor(frame, name), {
+              value: undefined, configurable: false, writable: false, enumerable: false,
+            });
+          }
+        }
+      }
+    }
+  }
+});
+
 test("an unchangeable transport constructor cannot be reported as blocked", () => {
   for (const name of names) {
     const frame = createContext();
     Object.defineProperty(frame, name, { value: "unavailable for replacement" });
     assert.equal(bootstrap.runInContext(frame), false);
+    frame.isSecureContext = true;
+    assert.equal(childBootstrap.runInContext(frame), false);
   }
 });
 
 test("no renderer IPC or dynamic page source is accepted for the policy", () => {
   assert.equal((source.match(/->Eval\(/g) ?? []).length, 1);
-  assert.ok(source.includes("->Eval(kTransportPolicy, {}, 1, result, exception)"));
+  assert.ok(source.includes("->Eval(policy, {}, 1, result, exception)"));
+  assert.ok(source.includes("Routing::MandatoryRelay && frame && !frame->IsMain()"));
+  assert.ok(source.includes("const auto& policy = child ? relay_child : locked;"));
+  assert.ok(source.includes('std::string(kTransportPolicy) + "(true)"'));
+  assert.ok(source.includes('std::string(kTransportPolicy) + "(false)"'));
   assert.ok(source.includes("!result->GetBoolValue()) std::_Exit(90)"));
   assert.doesNotMatch(source, /->SetValue\(|ExecuteJavaScript|CefV8Handler/);
 });

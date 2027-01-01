@@ -185,7 +185,9 @@ CEF_BOOTSTRAP_EXPORT int RunWinMain(HINSTANCE instance, LPWSTR, int, void* sandb
   using namespace tao_browser;
   if (!sandbox || !bootstrap::Compatible(version)) return 80;
   CefMainArgs args(instance);
-  const int code = CefExecuteProcess(args, new WindowsRenderer(), sandbox);
+  // Installed::Run requires a nonzero authenticated relay for every lease.
+  const int code = CefExecuteProcess(
+      args, new WindowsRenderer(WindowsRenderer::Routing::MandatoryRelay), sandbox);
   if (code >= 0) return code;
   auto command = CefCommandLine::CreateCommandLine();
   command->InitFromString(GetCommandLineW());
