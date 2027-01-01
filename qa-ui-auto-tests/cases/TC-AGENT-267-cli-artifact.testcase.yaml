@@ -140,6 +140,26 @@ steps:
 - press: Escape
 - assert_focus_on: '[data-testid="fleet-settings-btn"]'
 - assert_no_runtime_errors: null
+- click: '[data-testid="fleet-settings-btn"]'
+- assert_focus_on: '[data-testid="fleet-settings-slots-input"]'
+- assert_not_visible: '[data-testid="fleet-cli-path"]'
+- assert_not_visible: '[data-testid="fleet-cli-artifact-digest"]'
+- assert_not_visible: '[data-testid="fleet-cli-artifact-input"]'
+- press:
+    selector: '[data-testid="fleet-cli-inspect"]'
+    key: Enter
+- assert_text:
+    selector: '[data-testid="fleet-cli-artifact-help"]'
+    contains: exact installer format
+- assert_attribute:
+    selector: '[data-testid="fleet-cli-artifact-input"]'
+    name: value
+    equals: ''
+- assert_not_visible: '[data-testid="fleet-cli-artifact-status"]'
+- assert_disabled: '[data-testid="fleet-cli-change"]'
+- press: Escape
+- assert_focus_on: '[data-testid="fleet-settings-btn"]'
+- assert_no_runtime_errors: null
 verification:
   review: reviewed
   requirements:
@@ -359,12 +379,62 @@ verification:
     - 73
     - 75
     - 76
+  - id: R4
+    requirement: Reopen settings without retaining the previous Linux package digest.
+    ui_standard:
+    - UI-DLG-04
+    - UI-DLG-06
+    - UI-FOC-02
+    - UI-BTN-01
+    - UI-KEY-01
+    - UI-INP-02
+    actions:
+    - 77
+    - 82
+    - 87
+    checkpoints:
+    - step: 78
+      expectation: Focus starts in the new settings dialog.
+    - step: 79
+      expectation: No previous location is shown.
+    - step: 80
+      expectation: The previous digest is gone.
+    - step: 81
+      expectation: A new local review is required.
+    - step: 83
+      expectation: The reopened dialog identifies the original package platform.
+    - step: 84
+      expectation: No digest was pasted into the new review.
+    - step: 85
+      expectation: Reopening does not repeat a previous measurement.
+    - step: 86
+      expectation: No earlier shortcut approval survives.
+    - step: 88
+      expectation: Focus returns to the opener.
+    - step: 89
+      expectation: Reopening settings produces no runtime errors.
+    results:
+    - 78
+    - 79
+    - 80
+    - 81
+    - 83
+    - 84
+    - 85
+    - 86
+    - 88
+    - 89
   visual:
   - check: Read and compare using both keyboard and pointer
     method: manual
     reason: Check the 64-character digest, byte count, mismatch and busy feedback in English and Chinese, with light and dark themes,
       both font endpoints and narrow settings widths.
   native:
+  - check: CLI review across a transient loss of authority
+    method: external
+    reason: Withdraw visibility, the subscription and Vault access in separate runs. Restore before the next paint.
+      With the signed Linux artifacts supplied separately, change the review context during measurement. Never publish a late digest or reuse a prior installation decision.
+      Inspect actual side effects independently if an action had already started. Verify that no automatic retry occurs.
   - check: Source-bound Linux package inventory and local measurement
     method: external
     reason: Retain the original DEB, RPM, AppImage and source-bound release receipt. Compare each installed CLI against its own

@@ -137,6 +137,26 @@ steps:
 - press: Escape
 - assert_focus_on: '[data-testid="fleet-settings-btn"]'
 - assert_no_runtime_errors: null
+- click: '[data-testid="fleet-settings-btn"]'
+- assert_focus_on: '[data-testid="fleet-settings-slots-input"]'
+- assert_not_visible: '[data-testid="fleet-cli-path"]'
+- assert_not_visible: '[data-testid="fleet-cli-artifact-digest"]'
+- assert_not_visible: '[data-testid="fleet-cli-artifact-input"]'
+- press:
+    selector: '[data-testid="fleet-cli-inspect"]'
+    key: Enter
+- assert_text:
+    selector: '[data-testid="fleet-cli-artifact-help"]'
+    contains: DMG or update
+- assert_attribute:
+    selector: '[data-testid="fleet-cli-artifact-input"]'
+    name: value
+    equals: ''
+- assert_not_visible: '[data-testid="fleet-cli-artifact-status"]'
+- assert_not_visible: '[data-testid="fleet-cli-change"]'
+- press: Escape
+- assert_focus_on: '[data-testid="fleet-settings-btn"]'
+- assert_no_runtime_errors: null
 verification:
   review: reviewed
   requirements:
@@ -338,12 +358,62 @@ verification:
     - 67
     - 69
     - 70
+  - id: R3
+    requirement: Reopen settings without retaining the previous macOS package digest.
+    ui_standard:
+    - UI-DLG-04
+    - UI-DLG-06
+    - UI-FOC-02
+    - UI-BTN-01
+    - UI-KEY-01
+    - UI-INP-02
+    actions:
+    - 71
+    - 76
+    - 81
+    checkpoints:
+    - step: 72
+      expectation: Focus starts in the new settings dialog.
+    - step: 73
+      expectation: No previous location is shown.
+    - step: 74
+      expectation: The previous digest is gone.
+    - step: 75
+      expectation: A new local review is required.
+    - step: 77
+      expectation: The reopened dialog identifies the original package platform.
+    - step: 78
+      expectation: No digest was pasted into the new review.
+    - step: 79
+      expectation: Reopening does not repeat a previous measurement.
+    - step: 80
+      expectation: A temporary disk image still offers no shortcut.
+    - step: 82
+      expectation: Focus returns to the opener.
+    - step: 83
+      expectation: Reopening settings produces no runtime errors.
+    results:
+    - 72
+    - 73
+    - 74
+    - 75
+    - 77
+    - 78
+    - 79
+    - 80
+    - 82
+    - 83
   visual:
   - check: macOS installer and app path
     method: manual
     reason: Inspect long paths, comparison text, unavailable and temporary states in both themes, both languages and at both font
       endpoints.
   native:
+  - check: CLI review across a transient loss of authority
+    method: external
+    reason: Withdraw visibility, the subscription and Vault access in separate runs. Restore before the next paint.
+      Change the review context during the macOS app inspection. Discard the old path and comparison, and verify that a temporary disk image still has no shortcut action.
+      Inspect actual side effects independently if an action had already started. Verify that no automatic retry occurs.
   - check: Signed macOS disk image, updater and original shortcut
     method: external
     reason: Bind both architectures to the original app, mount and updater hashes, code signatures and assessment status. Check

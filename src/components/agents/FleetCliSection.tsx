@@ -1,7 +1,9 @@
 import { invoke } from "@tauri-apps/api/core";
-import { useEffect, useRef, useState } from "react";
+import { useLayoutEffect, useRef, useState } from "react";
 import { useT } from "../../lib/i18n";
-import { useOrchestrationStore } from "../../stores/orchestrationStore";
+import type { OrchestrationUiState } from "../../stores/orchestrationStore";
+import { useVaultStore } from "../../stores/vaultStore";
+import { useObservedOwner } from "./useObservedOwner";
 import { FleetCliArtifact, type CliArtifact, type CliComparison, validCliArtifact } from "./FleetCliArtifact";
 import { artifactRelease, FleetCliCompatibility } from "./FleetCliCompatibility";
 import { FleetCliHistory } from "./FleetCliHistory";
@@ -32,6 +34,10 @@ type Review = {
 };
 type Action = "inspect" | "install" | "remove" | "copy" | "fingerprint";
 
+function displayPath(value: unknown) {
+  return typeof value === "string" && !!value.trim() && !/[\p{Cc}\p{Bidi_Control}\u2028\u2029]/u.test(value);
+}
+
 function valid(value: Review, action: Action): boolean {
   return !!value && typeof value.state === "string" && Object.hasOwn(labels, value.state)
     && (value.executionIssue === undefined || (
@@ -39,25 +45,59 @@ function valid(value: Review, action: Action): boolean {
       && value.path === null && value.compatibility == null
       && ["missing", "stale", "foreign"].includes(value.state)
     ))
-    && typeof value.shim === "string" && !!value.shim
+    && displayPath(value.shim)
     && typeof value.revision === "string" && /^[a-f0-9]{64}$/.test(value.revision)
-    && ((typeof value.path === "string" && !!value.path)
+    && ((displayPath(value.path) && value.state !== "missing")
       || (value.path === null && ["missing", "foreign", "stale"].includes(value.state)))
     && (action === "fingerprint" ? validCliArtifact(value.artifact) : value.artifact === undefined)
     && (action !== "install" || value.state === "installed")
     && (action !== "remove" || ["missing", "temporary", "available"].includes(value.state));
 }
 
-export function FleetCliSection({ generation, disabled }: { generation: string; disabled: boolean }) {
+function cliSettingsOwner(state: OrchestrationUiState, generation: string) {
+  const user = useVaultStore.getState();
+  if (document.hidden || state.generation !== generation || !state.connected || state.loading || !state.subscriptionId
+    || state.windowLabel !== "main" || !state.settingsOpen || state.newRunOpen
+    || (user.state !== "empty" && user.state !== "unlocked") || user.requiresUnlock || user.transitionPending) return null;
+  return JSON.stringify([state.generation, state.subscriptionId, user.securityEpoch, user.state]);
+}
+
+type SectionProps = { generation: string; disabled: boolean };
+interface ReviewProps extends SectionProps {
+  current: () => boolean;
+  busy?: Action;
+  start: (action: Action) => boolean;
+  finish: () => void;
+}
+
+export function FleetCliSection({ generation, disabled }: SectionProps) {
+  const owner = useObservedOwner(generation, cliSettingsOwner);
+  // Keep an issued shortcut operation busy while discarding the old form.
+  // A new owner must inspect again after the call settles.
+  const [busy, setBusy] = useState<Action>();
+  const pending = useRef(false);
+  const start = (action: Action) => {
+    if (disabled || pending.current || !owner.current()) return false;
+    pending.current = true;
+    setBusy(action);
+    return true;
+  };
+  const finish = () => {
+    pending.current = false;
+    setBusy(undefined);
+  };
+  return owner.binding ? <CliReview key={owner.binding} generation={generation} disabled={disabled}
+    current={owner.current} busy={busy} start={start} finish={finish} /> : null;
+}
+
+function CliReview({ generation, disabled, current, busy, start, finish }: ReviewProps) {
   const t = useT();
   const [review, setReview] = useState<Review>();
   const [consent, setConsent] = useState(false);
   const [comparison, setComparison] = useState<CliComparison>();
   const [note, setNote] = useState("");
-  const [busy, setBusy] = useState<Action>();
-  const pending = useRef(false);
   const live = useRef(false);
-  useEffect(() => {
+  useLayoutEffect(() => {
     live.current = true;
     return () => { live.current = false; };
   }, []);
@@ -67,17 +107,13 @@ export function FleetCliSection({ generation, disabled }: { generation: string; 
   const release = review && artifactRelease(review.compatibility, review.path);
   const mismatch = comparison === "different" && change === "install";
   async function execute(action: Action, expected = "") {
-    const sameView = () => {
-      const current = useOrchestrationStore.getState();
-      return live.current && current.generation === generation && current.connected && current.windowLabel === "main";
-    };
-    if (disabled || pending.current || !sameView()) return;
+    const sameView = () => live.current && current();
+    if (!sameView()) return;
     if (action === "copy" && !review?.path) return;
     if (action === "fingerprint" && !release) return;
     if ((action === "install" || action === "remove") && (action !== change || !consent || mismatch)) return;
+    if (!start(action)) return;
     if (action !== "copy") setComparison(undefined);
-    pending.current = true;
-    setBusy(action);
     setNote("");
     setConsent(false);
     try {
@@ -91,6 +127,9 @@ export function FleetCliSection({ generation, disabled }: { generation: string; 
       });
       if (!sameView()) return;
       if (!valid(data, action) || (action !== "inspect" && data.shim !== review?.shim)) throw new Error();
+      if ((action === "install" || action === "remove") && data.revision === review?.revision) throw new Error();
+      if (action === "install" && (data.path !== review?.path
+        || artifactRelease(data.compatibility, data.path)?.line !== release?.line)) throw new Error();
       if (action === "fingerprint") {
         if (!release || !review || data.revision !== review.revision || data.path !== review.path
           || data.state !== review.state || artifactRelease(data.compatibility, data.path)?.line !== release.line) throw new Error();
@@ -104,8 +143,7 @@ export function FleetCliSection({ generation, disabled }: { generation: string; 
       setNote(t(action === "fingerprint" ? "orchestration.cliArtifactFailed"
         : action === "copy" ? "orchestration.cliCopyFailed" : "orchestration.cliFailed"));
     } finally {
-      pending.current = false;
-      if (live.current) setBusy(undefined);
+      finish();
     }
   }
 
@@ -149,6 +187,6 @@ export function FleetCliSection({ generation, disabled }: { generation: string; 
       </>}
     </>}
     {note && <p role="status" data-testid="fleet-cli-note">{note}</p>}
-    <FleetCliHistory generation={generation} disabled={disabled} />
+    <FleetCliHistory generation={generation} disabled={disabled} owned={current} />
   </section>;
 }

@@ -184,6 +184,26 @@ steps:
 - press: Escape
 - assert_focus_on: '[data-testid="fleet-settings-btn"]'
 - assert_no_runtime_errors: null
+- click: '[data-testid="fleet-settings-btn"]'
+- assert_focus_on: '[data-testid="fleet-settings-slots-input"]'
+- assert_not_visible: '[data-testid="fleet-cli-path"]'
+- assert_not_visible: '[data-testid="fleet-cli-artifact-digest"]'
+- assert_not_visible: '[data-testid="fleet-cli-artifact-input"]'
+- press:
+    selector: '[data-testid="fleet-cli-inspect"]'
+    key: Enter
+- assert_text:
+    selector: '[data-testid="fleet-cli-artifact-help"]'
+    contains: NSIS or MSI
+- assert_attribute:
+    selector: '[data-testid="fleet-cli-artifact-input"]'
+    name: value
+    equals: ''
+- assert_not_visible: '[data-testid="fleet-cli-artifact-status"]'
+- assert_disabled: '[data-testid="fleet-cli-change"]'
+- press: Escape
+- assert_focus_on: '[data-testid="fleet-settings-btn"]'
+- assert_no_runtime_errors: null
 verification:
   review: reviewed
   requirements:
@@ -462,12 +482,62 @@ verification:
     - 96
     - 98
     - 99
+  - id: R4
+    requirement: Reopen settings without retaining the previous Windows package digest.
+    ui_standard:
+    - UI-DLG-04
+    - UI-DLG-06
+    - UI-FOC-02
+    - UI-BTN-01
+    - UI-KEY-01
+    - UI-INP-02
+    actions:
+    - 100
+    - 105
+    - 110
+    checkpoints:
+    - step: 101
+      expectation: Focus starts in the new settings dialog.
+    - step: 102
+      expectation: No previous location is shown.
+    - step: 103
+      expectation: The previous digest is gone.
+    - step: 104
+      expectation: A new local review is required.
+    - step: 106
+      expectation: The reopened dialog identifies the original package platform.
+    - step: 107
+      expectation: No digest was pasted into the new review.
+    - step: 108
+      expectation: Reopening does not repeat a previous measurement.
+    - step: 109
+      expectation: No earlier shortcut approval survives.
+    - step: 111
+      expectation: Focus returns to the opener.
+    - step: 112
+      expectation: Reopening settings produces no runtime errors.
+    results:
+    - 101
+    - 102
+    - 103
+    - 104
+    - 106
+    - 107
+    - 108
+    - 109
+    - 111
+    - 112
   visual:
   - check: Windows path, digest, errors and repair
     method: manual
     reason: Verify long paths, digest wrapping, available actions and focus in Chinese and English, both themes and at both font
       endpoints.
   native:
+  - check: CLI review across a transient loss of authority
+    method: external
+    reason: Withdraw visibility, the subscription and Vault access in separate runs. Restore before the next paint.
+      Switch away during the Windows file check. Check that the digest, package comparison and shortcut confirmation are cleared and that a late result cannot change the new review.
+      Inspect actual side effects independently if an action had already started. Verify that no automatic retry occurs.
   - check: Real Windows release and installed pair
     method: external
     reason: Record every Authenticode status, original package and build hashes, Defender state and installed version. Confirm

@@ -74,7 +74,7 @@ export function FleetSettingsModal({ maxConcurrentSlots, onClose, onSave }: Flee
         {connected && main && generation && <FleetSerialInventory key={"serial-" + generation} generation={generation} disabled={saving} />}
         {connected && main && generation && <FleetInterfaceSummary key={"interfaces-" + generation} generation={generation} disabled={saving} />}
         <FleetProviderAccounts disabled={saving} />
-        {connected && main && generation && <FleetCliSection key={generation} generation={generation} disabled={saving} />}
+        <FleetCliSection generation={generation} disabled={saving} />
         <FleetP3ControlsSection />
         <FleetMobileDevicesSection />
       </div>

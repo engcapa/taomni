@@ -184,6 +184,17 @@ steps:
 - press: Escape
 - assert_focus_on: '[data-testid="fleet-settings-btn"]'
 - assert_no_runtime_errors: null
+- click: '[data-testid="fleet-settings-btn"]'
+- assert_focus_on: '[data-testid="fleet-settings-slots-input"]'
+- assert_not_visible: '[data-testid="fleet-cli-path"]'
+- assert_not_visible: '[data-testid="fleet-cli-note"]'
+- press:
+    selector: '[data-testid="fleet-cli-inspect"]'
+    key: Enter
+- assert_disabled: '[data-testid="fleet-cli-change"]'
+- press: Escape
+- assert_focus_on: '[data-testid="fleet-settings-btn"]'
+- assert_no_runtime_errors: null
 verification:
   review: reviewed
   requirements:
@@ -535,12 +546,49 @@ verification:
     - 123
     - 125
     - 126
+  - id: R7
+    requirement: Reopen settings without retaining the previous shortcut decision.
+    ui_standard:
+    - UI-DLG-04
+    - UI-DLG-06
+    - UI-FOC-02
+    - UI-BTN-01
+    - UI-KEY-01
+    actions:
+    - 127
+    - 131
+    - 133
+    checkpoints:
+    - step: 128
+      expectation: Focus starts in the new settings dialog.
+    - step: 129
+      expectation: No previous location is shown.
+    - step: 130
+      expectation: No old removal confirmation is retained.
+    - step: 132
+      expectation: No earlier shortcut approval survives.
+    - step: 134
+      expectation: Focus returns to the opener.
+    - step: 135
+      expectation: Reopening settings produces no runtime errors.
+    results:
+    - 128
+    - 129
+    - 130
+    - 132
+    - 134
+    - 135
   visual:
   - check: Settings diagnostic and independent shortcut repair
     method: manual
     reason: Verify readable recovery text, remedy wrapping, focus and unavailable controls in English and Chinese, light and dark
       themes and both font endpoints.
   native:
+  - check: CLI review across a transient loss of authority
+    method: external
+    reason: Withdraw visibility, the subscription and Vault access in separate runs. Restore before the next paint.
+      On a disposable noexec mount retain the safe refusal. Require a fresh inspection and personal consent for any removal.
+      Inspect actual side effects independently if an action had already started. Verify that no automatic retry occurs.
   - check: Actual Linux permissions and noexec mount
     method: external
     reason: Run the hosted Linux companion check on a private executable volume and a separate noexec /dev/shm. Verify a same-byte

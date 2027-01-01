@@ -1,7 +1,7 @@
 import { invoke } from "@tauri-apps/api/core";
-import { useEffect, useRef, useState } from "react";
+import { useLayoutEffect, useRef, useState } from "react";
 import { useT } from "../../lib/i18n";
-import { useOrchestrationStore } from "../../stores/orchestrationStore";
+import { fields } from "../../lib/orchestration/workerOperation";
 import { Button } from "../ui/Button";
 
 const labels = {
@@ -11,7 +11,13 @@ const labels = {
 } as const;
 type Receipt = { generation: string; requestId: string; state: keyof typeof labels };
 
-export function FleetCliHistory({ generation, disabled }: { generation: string; disabled: boolean }) {
+interface Props {
+  generation: string;
+  disabled: boolean;
+  owned: () => boolean;
+}
+
+export function FleetCliHistory({ generation, disabled, owned }: Props) {
   const t = useT();
   const [requestId, setRequestId] = useState("");
   const [state, setState] = useState<keyof typeof labels | "waiting" | "idle" | "error">("idle");
@@ -20,23 +26,20 @@ export function FleetCliHistory({ generation, disabled }: { generation: string; 
   const valid = /^(?!--)[A-Za-z0-9_.:-]{1,128}$/.test(requestId);
   const invalid = !!requestId && !valid;
   const busy = state === "waiting";
-  useEffect(() => {
+  useLayoutEffect(() => {
     live.current = true;
     return () => { live.current = false; };
   }, []);
 
   async function inspect() {
-    const current = () => {
-      const view = useOrchestrationStore.getState();
-      return live.current && view.connected && view.generation === generation && view.windowLabel === "main";
-    };
+    const current = () => live.current && owned();
     if (!valid || disabled || pending.current || !current()) return;
     pending.current = true;
     setState("waiting");
     try {
       const reply = await invoke<Receipt>("orchestration_cli_receipt", { generation, requestId });
       if (!current()) return;
-      if (reply?.requestId !== requestId || reply.generation !== generation
+      if (!fields(reply, 3) || reply.requestId !== requestId || reply.generation !== generation
         || typeof reply.state !== "string" || !Object.hasOwn(labels, reply.state)) {
         setState("error");
         return;

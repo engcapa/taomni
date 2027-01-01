@@ -16,7 +16,7 @@ const reply = { path: "/app/taomni-cli", shim: "/profile/cli-bin/taomni-cli", re
 
 beforeEach(() => {
   resetOrchestrationStub();
-  fleet.setState({ ...fleet.getInitialState(), generation: "g", connected: true }, true);
+  fleet.setState({ ...fleet.getInitialState(), generation: "g", connected: true, settingsOpen: true, subscriptionId: "primary" }, true);
   invoke.mockReset().mockImplementation(invokeOrchestration);
 });
 afterEach(() => {

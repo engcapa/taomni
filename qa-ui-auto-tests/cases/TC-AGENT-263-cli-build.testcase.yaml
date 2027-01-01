@@ -204,6 +204,21 @@ steps:
 - press: Escape
 - assert_focus_on: '[data-testid="fleet-settings-btn"]'
 - assert_no_runtime_errors: null
+- click: '[data-testid="fleet-settings-btn"]'
+- assert_focus_on: '[data-testid="fleet-settings-slots-input"]'
+- assert_not_visible: '[data-testid="fleet-cli-path"]'
+- assert_not_visible: '[data-testid="fleet-cli-pair-error"]'
+- press:
+    selector: '[data-testid="fleet-cli-inspect"]'
+    key: Enter
+- assert_text:
+    selector: '[data-testid="fleet-cli-pair-error"]'
+    contains: could not provide
+- assert_not_visible: '[data-testid="fleet-cli-pair-input"]'
+- assert_disabled: '[data-testid="fleet-cli-change"]'
+- press: Escape
+- assert_focus_on: '[data-testid="fleet-settings-btn"]'
+- assert_no_runtime_errors: null
 verification:
   review: reviewed
   requirements:
@@ -448,12 +463,56 @@ verification:
     - 87
     - 89
     - 90
+  - id: R4
+    requirement: Reopen settings without retaining the previous pasted companion report.
+    ui_standard:
+    - UI-DLG-04
+    - UI-DLG-06
+    - UI-FOC-02
+    - UI-BTN-01
+    - UI-KEY-01
+    - UI-INP-02
+    actions:
+    - 91
+    - 95
+    - 99
+    checkpoints:
+    - step: 92
+      expectation: Focus starts in the new settings dialog.
+    - step: 93
+      expectation: No previous location is shown.
+    - step: 94
+      expectation: The previous unsupported build warning is gone.
+    - step: 96
+      expectation: The fresh review still reports the unsupported release.
+    - step: 97
+      expectation: No prior build comparison can be reused.
+    - step: 98
+      expectation: No earlier shortcut approval survives.
+    - step: 100
+      expectation: Focus returns to the opener.
+    - step: 101
+      expectation: Reopening settings produces no runtime errors.
+    results:
+    - 92
+    - 93
+    - 94
+    - 96
+    - 97
+    - 98
+    - 100
+    - 101
   visual:
   - check: Public diagnostic and release comparison
     method: manual
     reason: Check wrapping of the path and command, keyboard focus, invalid field, cleared text and feedback with English and Chinese,
       both themes and both font endpoints.
   native:
+  - check: CLI review across a transient loss of authority
+    method: external
+    reason: Withdraw visibility, the subscription and Vault access in separate runs. Restore before the next paint.
+      Check the public compatibility report and the actual path again. The old report and original comparison must not reappear.
+      Inspect actual side effects independently if an action had already started. Verify that no automatic retry occurs.
   - check: Real CLI and packaging
     method: external
     reason: Check the exact Core line, stdout, exit codes and clean profile on Linux, Windows and macOS with a matching companion.
