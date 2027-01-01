@@ -148,5 +148,5 @@ export async function authorizeDirectory(
     || response.operationId === binding.context || response.operationId === view.review
     || approved.some((r) => r.profileOperationId === response.operationId)
     || !current(response.expiresAtMs) || response.expiresAtMs > view.expiresAtMs) return reject();
-  return response.operationId;
+  return { operationId: response.operationId, expiresAtMs: response.expiresAtMs };
 }

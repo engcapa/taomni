@@ -64,7 +64,7 @@ export async function sessionDirectoryFixture(args: Record<string, unknown>, sta
     active.state = "revoked";
     active.updatedAtMs = now;
     if (query.has("dirRevokeLost")) throw new Error();
-    return { ...base, status: "revoked", operationId: active.operationId };
+    return { ...base, status: query.has("dirAckDrift") ? "cancelling" : "revoked", operationId: active.operationId };
   }
   const view = plan.view;
   if (command.type === "dismiss") {
@@ -115,5 +115,6 @@ export async function sessionDirectoryFixture(args: Record<string, unknown>, sta
     state: consumed ? "consumed" : "ready", pagesReleased: query.has("dirUnknownPages") ? null : consumed || query.has("dirPage") ? 1 : 0 });
   plan.receipts = plan.receipts.slice(0, 20);
   if (query.has("dirLost")) throw new Error();
-  return { ...base, status: "started", operationId, review: view.review, expiresAtMs: view.expiresAtMs };
+  return { ...base, status: "started", operationId, review: view.review,
+    expiresAtMs: view.expiresAtMs - (query.has("dirAckDrift") ? 1 : 0) };
 }

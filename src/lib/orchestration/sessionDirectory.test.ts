@@ -131,7 +131,7 @@ it("commits the original subscription, page size, one-choice limit and complete 
   expect(await directoryDigest(offer)).toBe(digest);
   expect(await groupConsentDigest(offer)).not.toBe(digest);
   invoke.mockResolvedValueOnce(started);
-  expect(await authorizeDirectory(who, selected, offer, consent, true, () => true, sent)).toBe(started.operationId);
+  expect(await authorizeDirectory(who, selected, offer, consent, true, () => true, sent)).toEqual({ operationId: started.operationId, expiresAtMs: started.expiresAtMs });
   expect(sent).toHaveBeenCalledTimes(1);
   expect(invoke.mock.calls[0][1].request.profile.request.command).toEqual({
     type: "startDirectory", review: offer.review, confirmed: true, singleChoice: true,

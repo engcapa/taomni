@@ -754,6 +754,12 @@ verification:
       24 px targets and wrapping of mixed-direction names. Use Tab, Shift+Tab, arrows, Space, Enter, Escape and IME. Check
       focus after cancellation, refresh and approval. No new dialog or accelerator.
   native:
+  - check: Interrupt the original owner before and after a directory decision
+    method: external
+    reason: With a real disposable main-window task, hide and restore the window, revoke and restore its grant, switch
+      subscriptions and lock the Vault while history, approval or withdrawal is in flight. Old page counts, operation IDs
+      and controls must disappear. No delayed reply or stale click may restore a decision. Check a fresh owner read against
+      one durable operation with the same dispatch, start, expiry and terminal state. Do not repeat a lost command.
   - check: Confirm real owner authorization and source identity
     method: external
     reason: Use an isolated signed com.taomni.app.qa Linux build with disposable local development profiles approved through

@@ -8,6 +8,7 @@ import { useDisclosureOwner, type DisclosureTask } from "./useDisclosureOwner";
 import { useSessionDirectory } from "./useSessionDirectory";
 
 const notices = {
+  owner: "orchestration.sessionDirectoryOwner",
   changed: "orchestration.sessionDirectoryChanged",
   dismissed: "orchestration.sessionDirectoryDismissed",
   failed: "orchestration.publicProfileDenied",
@@ -67,7 +68,7 @@ function Directory(props: DisclosureTask & { subscriptionId: string; live: boole
     if (!focus || busy) return;
     const target = { open, refresh, source, preview, dismiss }[focus].current;
     setFocus(undefined);
-    (target && !target.disabled ? target : dismiss.current ?? refresh.current)?.focus();
+    if (!document.hidden) (target && !target.disabled ? target : dismiss.current ?? refresh.current)?.focus();
   }, [focus, busy, setFocus]);
 
   return (

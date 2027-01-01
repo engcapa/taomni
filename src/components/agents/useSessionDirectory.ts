@@ -11,9 +11,9 @@ import { useVaultStore as vault } from "../../stores/vaultStore";
 import { useDeadline } from "./FleetApproval";
 import { active, owned, security, type DisclosureTask } from "./useDisclosureOwner";
 
-type Session = DisclosureTask & { subscriptionId: string };
+type Session = DisclosureTask & { subscriptionId: string; live: boolean };
 type Action = "list" | "older" | "preview" | "start" | "refresh" | "withdraw";
-type Notice = "changed" | "failed" | "dismissed" | "unknown" | "lost";
+type Notice = "owner" | "changed" | "failed" | "dismissed" | "unknown" | "lost";
 type Focus = "open" | "source" | "preview" | "dismiss" | "refresh";
 
 export function useSessionDirectory(props: Session) {
@@ -38,7 +38,11 @@ export function useSessionDirectory(props: Session) {
   const pending = useRef<Action | undefined>(undefined);
   const binding = useRef<ProfileAudience | undefined>(undefined);
   const inspecting = useRef<Promise<DirectoryOffer> | undefined>(undefined);
-  const sent = useRef(false);
+  const sent = useRef<number | undefined>(undefined);
+  // Event handlers retain the render that exposed the operation. A store
+  // change and immediate restoration may be batched into a single render.
+  const owner = useRef(0);
+  const [ownerVersion, setOwnerVersion] = useState(0);
   const expired = useDeadline(offer?.expiresAtMs);
   const open = history?.find((r) => r.dispatchId === task.activeDispatchId && liveName(r));
   const row = page?.items.find((r) => r.operationId === source);
@@ -49,11 +53,16 @@ export function useSessionDirectory(props: Session) {
   const complete = !!offer && !expired && one && consent.size === selected.length
     && selected.every((t) => consent.get(t.source.operationId) === t.purpose);
 
-  function current(id: number, approving = false) {
+  function authorized() {
     const store = fleet.getState();
-    return mounted.current && serial.current === id && owned(store, props, publicDirectory)
+    return !document.hidden && owned(store, props, publicDirectory)
       && store.subscriptionId === subscriptionId && security(vault.getState(), epoch)
-      && (!approving || (!document.hidden && active(store, props)));
+      && active(store, props) === props.live;
+  }
+
+  function current(id: number, approving = false) {
+    return mounted.current && serial.current === id && owner.current === ownerVersion
+      && authorized() && (!approving || props.live);
   }
 
   function closeSelection() {
@@ -79,18 +88,36 @@ export function useSessionDirectory(props: Session) {
     if (sent.current) setHistory(undefined);
     setNotice(sent.current ? "unknown" : reason);
     setFocus(sent.current ? "refresh" : "open");
-    sent.current = false;
+    sent.current = undefined;
   }
 
   useLayoutEffect(() => {
     mounted.current = true;
-    // A batched remove/re-add of a dispatch must not revive a review.
+    let unavailable = false;
     const clearStale = () => {
-      if (binding.current && !current(serial.current, true)) discard("changed");
+      if (authorized()) {
+        unavailable = false;
+        return;
+      }
+      if (unavailable || !mounted.current) return;
+      unavailable = true;
+      setOwnerVersion(++owner.current);
+      serial.current++;
+      closeSelection();
+      setHistory(undefined);
+      // Do not expose a second start/withdrawal while an IPC may still
+      // complete. Its response cannot restore receipts or drive a poll.
+      if (!sent.current) {
+        pending.current = undefined;
+        setBusy(undefined);
+      }
+      setNotice(sent.current ? "unknown" : "owner");
+      setFocus("refresh");
     };
     const stopFleet = fleet.subscribe(clearStale);
     const stopVault = vault.subscribe(clearStale);
     document.addEventListener("visibilitychange", clearStale);
+    clearStale();
     return () => {
       stopFleet();
       stopVault();
@@ -172,7 +199,7 @@ export function useSessionDirectory(props: Session) {
     if (requesting && !target) return;
     const id = ++serial.current;
     pending.current = kind;
-    sent.current = false;
+    sent.current = undefined;
     setBusy(kind);
     setNotice(undefined);
     try {
@@ -199,24 +226,32 @@ export function useSessionDirectory(props: Session) {
         setFocus("dismiss");
         return;
       }
-      let expected: string | undefined;
+      let started: { operationId: string; expiresAtMs: number } | undefined;
+      let withdrawal: "revoked" | "cancelling" | undefined;
       const control = audience();
       if (kind === "start" && offer && target) {
         await reviewDirectory(target, selected, offer);
         if (!current(id, true)) return;
-        expected = await authorizeDirectory(target, selected, offer, consent, one,
-          () => current(id, true), () => { sent.current = true; });
+        started = await authorizeDirectory(target, selected, offer, consent, one,
+          () => current(id, true), () => { sent.current = id; });
       } else if (kind === "withdraw" && open) {
-        expected = open.operationId;
-        sent.current = true;
-        await revokeDirectory(control, expected);
+        sent.current = id;
+        withdrawal = await revokeDirectory(control, open.operationId);
       }
       if (!current(id)) return;
       const rows = await directoryHistory(control);
       if (!current(id)) return;
-      if (expected) {
-        const record = rows.find((r) => r.operationId === expected && r.dispatchId === control.dispatchId);
-        if (!record || (kind === "withdraw" && (record.state === "ready" || record.state === "reading"))) throw new Error();
+      if (started) {
+        const record = rows.find((r) => r.operationId === started.operationId);
+        if (!record || record.dispatchId !== control.dispatchId || record.expiresAtMs !== started.expiresAtMs
+          || history?.some((r) => r.operationId === started.operationId)) throw new Error();
+      }
+      if (withdrawal && open) {
+        const result = rows.find((r) => r.operationId === open.operationId);
+        if (!result || result.dispatchId !== control.dispatchId || result.startedAtMs !== open.startedAtMs
+          || result.expiresAtMs !== open.expiresAtMs || result.updatedAtMs < open.updatedAtMs
+          || (withdrawal === "revoked" ? result.state !== "revoked"
+            : !["cancelling", "cancelled", "revoked"].includes(result.state))) throw new Error();
       }
       closeSelection();
       setHistory(rows);
@@ -229,8 +264,8 @@ export function useSessionDirectory(props: Session) {
       setNotice(uncertain ? "unknown" : kind === "refresh" ? "lost" : kind === "list" ? "failed" : "changed");
       setFocus(uncertain || kind === "refresh" ? "refresh" : "open");
     } finally {
-      if (mounted.current && id === serial.current) {
-        sent.current = false;
+      if (mounted.current && (id === serial.current || id === sent.current)) {
+        sent.current = undefined;
         pending.current = undefined;
         setBusy(undefined);
       }

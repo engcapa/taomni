@@ -41,6 +41,7 @@ afterEach(() => {
   vault.setState(vault.getInitialState(), true);
   setLocale(locale);
   vi.useRealTimers();
+  vi.restoreAllMocks();
   vi.unstubAllGlobals();
   window.history.replaceState({}, "", original);
 });
@@ -355,3 +356,132 @@ it("expires the review before a late owner can accept it", async () => {
   expect(absent("review")).toBeNull();
   expect(requests("startDirectory")).toHaveLength(0);
 }, 7000);
+
+
+function interruptDirectory(cause: string) {
+  if (cause === "hidden") {
+    const hidden = vi.spyOn(document, "hidden", "get").mockReturnValue(true);
+    document.dispatchEvent(new Event("visibilitychange"));
+    hidden.mockRestore();
+    document.dispatchEvent(new Event("visibilitychange"));
+  } else if (cause === "vault") {
+    const before = vault.getState();
+    vault.setState({ state: "locked", requiresUnlock: true });
+    vault.setState(before, true);
+  } else {
+    const before = fleet.getState();
+    if (cause === "subscription") fleet.setState({ subscriptionId: "other" });
+    if (cause === "permission") fleet.setState({ capabilities: before.capabilities.filter((c) => c !== publicDirectory) });
+    if (cause === "run") fleet.setState({ runs: [] });
+    if (cause === "window") fleet.setState({ windowLabel: "detached" });
+    fleet.setState(before, true);
+  }
+}
+
+it.each(["hidden", "subscription", "permission", "vault", "run", "window"])(
+  "requires fresh directory history before withdrawal after transient %s loss", async (cause) => {
+    await open("&dirPage=1");
+    await preview();
+    agree();
+    const stale = await shown("revoke");
+    const count = requests("history").length;
+    act(() => {
+      interruptDirectory(cause);
+      stale.click();
+    });
+    expect(requests("cancel")).toHaveLength(0);
+    expect(absent("history")).toBeNull();
+    expect(absent("revoke")).toBeNull();
+    expect(id("open")).toBeDisabled();
+    expect(requests("history")).toHaveLength(count);
+    click("refresh");
+    await shown("revoke");
+    expect(id("history")).toHaveTextContent("decision · 1");
+    click("revoke");
+    await waitFor(() => expect(id("history")).toHaveTextContent("Access withdrawn"));
+    expect(requests("cancel")).toHaveLength(1);
+  }
+);
+
+it.each(["history", "startDirectory", "cancel"])(
+  "discards late %s readback across a transient owner change and never submits twice", async (command) => {
+    await open("&dirPage=1");
+    if (command !== "history") await preview();
+    if (command === "cancel") {
+      agree();
+      await shown("revoke");
+    }
+    const prior = requests(command).length;
+    let finish!: () => void;
+    const paused = new Promise<void>((resolve) => { finish = resolve; });
+    invoke.mockImplementation(async (name, args) => {
+      const value = await invokeOrchestration(name, args);
+      if (name === endpoint && args.request.profile?.request?.command.type === command) await paused;
+      return value;
+    });
+    if (command === "history") click("refresh");
+    else if (command === "cancel") click("revoke");
+    else agree();
+    await waitFor(() => expect(requests(command).length).toBe(prior + 1));
+    act(() => interruptDirectory("subscription"));
+    expect(absent("review")).toBeNull();
+    expect(absent("history")).toBeNull();
+    if (command !== "history") {
+      expect(id("refresh")).toBeDisabled();
+      expect(id("notice")).toHaveTextContent("The result is uncertain");
+    }
+    await act(async () => { finish(); });
+    expect(requests(command)).toHaveLength(prior + 1);
+    expect(id("open")).toBeDisabled();
+    expect(absent("history")).toBeNull();
+    expect(absent("revoke")).toBeNull();
+    expect(id("refresh")).toBeEnabled();
+    click("refresh");
+    if (command === "startDirectory") await shown("revoke");
+    else await waitFor(() => expect(id("open")).toBeEnabled());
+    expect(requests("cancel")).toHaveLength(command === "cancel" ? 1 : 0);
+    expect(requests("startDirectory")).toHaveLength(command === "history" ? 0 : 1);
+  }
+);
+
+it("requires an exact grant expiry and accepts a completed cancellation after a pending reply", async () => {
+  await open("&dirAckDrift=1&dirPage=1");
+  await preview();
+  agree();
+  expect(await shown("notice")).toHaveTextContent("The result is uncertain");
+  expect(absent("history")).toBeNull();
+  expect(absent("revoke")).toBeNull();
+  expect(id("open")).toBeDisabled();
+  click("refresh");
+  await shown("revoke");
+  click("revoke");
+  await waitFor(() => expect(id("history")).toHaveTextContent("Access withdrawn"));
+  expect(requests("startDirectory")).toHaveLength(1);
+  expect(requests("cancel")).toHaveLength(1);
+});
+
+it.each(["startedAtMs", "expiresAtMs", "state"])(
+  "blocks withdrawal success after a contradictory %s receipt", async (field) => {
+    await open("&dirPage=1");
+    await preview();
+    agree();
+    await shown("revoke");
+    invoke.mockImplementation(async (name, args) => {
+      const value = await invokeOrchestration(name, args);
+      if (name === endpoint && args.request.profile?.request?.command.type === "history") {
+        const row = (value as { items: Record<string, unknown>[] }).items[0];
+        if (row.state === "revoked") row[field] = field === "state" ? "consumed" : Number(row[field]) - 1;
+      }
+      return value;
+    });
+    click("revoke");
+    expect(await shown("notice")).toHaveTextContent("The result is uncertain");
+    expect(absent("history")).toBeNull();
+    expect(absent("revoke")).toBeNull();
+    expect(id("open")).toBeDisabled();
+    invoke.mockImplementation(invokeOrchestration);
+    click("refresh");
+    await waitFor(() => expect(id("history")).toHaveTextContent("Access withdrawn"));
+    expect(requests("cancel")).toHaveLength(1);
+  }
+);

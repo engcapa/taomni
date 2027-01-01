@@ -321,6 +321,50 @@ steps:
 - assert_not_visible: '[data-testid="fleet-sessions-dir-review"]'
 - assert_not_visible: '[data-testid="fleet-sessions-dir-revoke"]'
 - assert_no_runtime_errors: null
+- open: ${cfg.app.base_url}/?fleetFixture=session-directory&dirAckDrift=1&dirPage=1
+- click: '[data-testid="home-open-agents"]'
+- wait_for: '[data-testid="fleet-task-item-T-141"]'
+- click: '[data-testid="fleet-task-item-T-141"]'
+- wait_for: '[data-testid="fleet-sessions-dir-open"]:enabled'
+- click: '[data-testid="fleet-sessions-dir-open"]'
+- wait_for: '[data-testid="fleet-sessions-dir-source"]'
+- select_option:
+    selector: '[data-testid="fleet-sessions-dir-source"]'
+    value: ca455ef4-b017-415d-a927-000000004000
+- select_option:
+    selector: '[data-testid="fleet-sessions-dir-purpose"]'
+    value: frontend
+- click: '[data-testid="fleet-sessions-dir-add"]'
+- select_option:
+    selector: '[data-testid="fleet-sessions-dir-source"]'
+    value: ca455ef4-b017-415d-a927-000000003997
+- select_option:
+    selector: '[data-testid="fleet-sessions-dir-purpose"]'
+    value: api
+- click: '[data-testid="fleet-sessions-dir-add"]'
+- click: '[data-testid="fleet-sessions-dir-preview"]'
+- wait_for: '[data-testid="fleet-sessions-dir-review"]'
+- click: '[data-testid="fleet-sessions-dir-agree-1"]'
+- click: '[data-testid="fleet-sessions-dir-agree-2"]'
+- assert_disabled: '[data-testid="fleet-sessions-dir-allow"]'
+- click: '[data-testid="fleet-sessions-dir-one"]'
+- click: '[data-testid="fleet-sessions-dir-allow"]'
+- wait_for: '[data-testid="fleet-sessions-dir-notice"]'
+- assert_text:
+    selector: '[data-testid="fleet-sessions-dir-notice"]'
+    contains: The result is uncertain
+- assert_disabled: '[data-testid="fleet-sessions-dir-open"]'
+- click: '[data-testid="fleet-sessions-dir-refresh"]'
+- wait_for: '[data-testid="fleet-sessions-dir-revoke"]'
+- assert_text:
+    selector: '[data-testid="fleet-sessions-dir-history"]'
+    contains: decision · 1
+- click: '[data-testid="fleet-sessions-dir-revoke"]'
+- assert_text:
+    selector: '[data-testid="fleet-sessions-dir-history"]'
+    contains: Access withdrawn
+- assert_not_visible: '[data-testid="fleet-sessions-dir-revoke"]'
+- assert_no_runtime_errors: null
 verification:
   review: reviewed
   requirements:
@@ -699,6 +743,78 @@ verification:
     - 187
     - 188
     - 189
+  - id: R4
+    requirement: Reconcile a changed grant expiry only by manual history refresh and verify a pending cancellation.
+    ui_standard:
+    - UI-A11Y-02
+    - UI-A11Y-03
+    - UI-FOC-02
+    - UI-BTN-03
+    - UI-BTN-04
+    - UI-I18N-01
+    - UI-KEY-01
+    - UI-CHK-01
+    - UI-CHK-02
+    - UI-CHK-03
+    actions:
+    - 190
+    - 191
+    - 193
+    - 195
+    - 197
+    - 198
+    - 199
+    - 200
+    - 201
+    - 202
+    - 203
+    - 205
+    - 206
+    - 208
+    - 209
+    - 213
+    - 216
+    checkpoints:
+    - step: 192
+      expectation: Only the scoped directory task is selected.
+    - step: 194
+      expectation: The owner can open a fresh catalog.
+    - step: 196
+      expectation: A current catalog is available.
+    - step: 204
+      expectation: Two purposes are ready for independent approval.
+    - step: 207
+      expectation: Both approvals still require the single-choice decision.
+    - step: 210
+      expectation: A mismatched expiry cannot confirm a grant.
+    - step: 211
+      expectation: Contradictory receipts produce an uncertain outcome.
+    - step: 212
+      expectation: Another grant stays disabled until manual recovery.
+    - step: 214
+      expectation: The owner can withdraw only after a fresh history read.
+    - step: 215
+      expectation: Exactly one page was released.
+    - step: 217
+      expectation: A pending cancellation can resolve to a matching terminal withdrawal.
+    - step: 218
+      expectation: No second withdrawal is exposed.
+    - step: 219
+      expectation: No runtime errors occurred.
+    results:
+    - 192
+    - 194
+    - 196
+    - 204
+    - 207
+    - 210
+    - 211
+    - 212
+    - 214
+    - 215
+    - 217
+    - 218
+    - 219
   visual:
   - check: Review the inline owner panel and existing plan dialog in English and Chinese
     method: manual
@@ -706,6 +822,12 @@ verification:
       24 px targets and wrapping of mixed-direction names. Use Tab, Shift+Tab, arrows, Space, Enter, Escape and IME. Check
       focus after cancellation, refresh and approval. No new dialog or accelerator.
   native:
+  - check: Interrupt the original owner before and after a directory decision
+    method: external
+    reason: With a real disposable main-window task, hide and restore the window, revoke and restore its grant, switch
+      subscriptions and lock the Vault while history, approval or withdrawal is in flight. Old page counts, operation IDs
+      and controls must disappear. No delayed reply or stale click may restore a decision. Check a fresh owner read against
+      one durable operation with the same dispatch, start, expiry and terminal state. Do not repeat a lost command.
   - check: Confirm real owner authorization and source identity
     method: external
     reason: Use an isolated signed com.taomni.app.qa Linux build with disposable local development profiles approved through

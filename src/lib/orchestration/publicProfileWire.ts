@@ -105,10 +105,11 @@ export function profileGateway(route: "share" | "shareNames" | "shareDirectory")
     if (data.status !== "dismissed" || data.review !== (review ?? null)) reject();
   }
 
-  async function revoke(b: ProfileAudience, id: string) {
+  async function revoke(b: ProfileAudience, id: string): Promise<"cancelling" | "revoked"> {
     if (!key(id) || !b.dispatchId) return reject();
     const data = await request(b, { type: "cancel", operationId: id }, ["operationId"]);
-    if (data.operationId !== id || (data.status !== "revoked" && data.status !== "cancelling")) reject();
+    if (data.operationId !== id || (data.status !== "revoked" && data.status !== "cancelling")) return reject();
+    return data.status;
   }
 
   async function history(b: ProfileAudience): Promise<ProfileReceipt[]> {
