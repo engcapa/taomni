@@ -1,11 +1,13 @@
 import { useEffect, useRef, useState } from "react";
 import { useT } from "../../lib/i18n";
-import { readPtyPresets, type PtyPreset } from "../../lib/orchestration/ptyReview";
+import type { PtyPreset } from "../../lib/orchestration/ptyReview";
+import { catalogPlan, type CatalogLead } from "../../lib/orchestration/catalogPlan";
 import { catalogPins, filterCatalog, type CatalogEntry, type CatalogFilter } from "../../lib/orchestration/agentCatalog";
 
-type Status = CatalogFilter | "program";
+type Status = CatalogFilter | "program" | "plan";
 const states = {
   all: "orchestration.catalogAll",
+  plan: "orchestration.catalogPlan",
   supported: "orchestration.catalogSupported",
   unverified: "orchestration.catalogUnverified",
   unsupported: "orchestration.catalogUnsupported",
@@ -20,26 +22,21 @@ interface Props {
   agents: readonly CatalogEntry[];
   selected: string;
   programs?: readonly PtyPreset[];
+  leads: readonly CatalogLead[];
+  held?: boolean;
   onClose: () => void;
 }
 
-export function FleetCatalogList({ agents, selected, programs, onClose }: Props) {
+export function FleetCatalogList({ agents, selected, programs, leads, held, onClose }: Props) {
   const t = useT();
   const [query, setQuery] = useState("");
   const [filter, setFilter] = useState("");
   const [composing, setComposing] = useState(false);
   const list = useRef<HTMLUListElement>(null);
   const [status, setStatus] = useState<Status>("all");
-  // Only the independently configured terminal route has a program version.
-  // No catalog row can turn its bare ID into a launchable lead.
-  const programVersions = new Map<string, string>();
-  for (const preset of readPtyPresets(programs)) {
-    const entry = agents.find((agent) => agent.id === preset.id && agent.name === preset.name);
-    if (entry?.declaredBoundary && entry.transport === "pty" && entry.support === "unverified"
-      && entry.executionBoundary === "not_dispatchable") programVersions.set(entry.id, preset.version);
-  }
-  const visible = status === "program"
-    ? filterCatalog(agents, filter).filter((agent) => programVersions.has(agent.id))
+  const { choices, listed } = catalogPlan(agents, leads, programs, held ? selected : undefined);
+  const visible = status === "program" || status === "plan"
+    ? filterCatalog(agents, filter).filter((agent) => (status === "program" ? listed : choices).has(agent.id))
     : filterCatalog(agents, filter, status);
   const known = agents.filter((agent) => catalogPins.has(agent.id));
   const count = (boundary: CatalogFilter) => filterCatalog(known, "", boundary).length;
@@ -98,13 +95,16 @@ export function FleetCatalogList({ agents, selected, programs, onClose }: Props)
     </label>
     <p role="status" data-testid="fleet-catalog-count" className="text-[var(--taomni-text-muted)]">
       {visible.length ? t("orchestration.catalogFound", { shown: visible.length, total: agents.length })
+        : status === "plan" && !choices.size ? t("orchestration.catalogPlanEmpty")
+        : status === "program" && !listed.size ? t("orchestration.catalogProgramEmpty")
         : t("orchestration.catalogEmpty")}
+      {status === "plan" && visible.length > 0 && <span className="block">{t("orchestration.catalogPlanHint")}</span>}
     </p>
     {visible.length > 0 && <ul ref={list} tabIndex={0} data-testid="fleet-catalog-rows"
       aria-label={t("orchestration.checkCatalog")}
       className="max-h-40 overflow-y-auto rounded border border-[var(--taomni-card-border)]">
       {visible.map((agent) => <li key={agent.id}
-        aria-current={agent.name === selected || agent.id === selected || undefined}
+        aria-current={((agent.name === selected || agent.id === selected) && choices.has(agent.id) && agent.transport !== "pty") || undefined}
         className="flex flex-wrap justify-between gap-1 px-2 py-1 aria-[current=true]:bg-[var(--taomni-selected)]">
         <span>{agent.name}</span>
         <span className="break-words text-[var(--taomni-text-muted)]">{agent.id}</span>
@@ -112,9 +112,10 @@ export function FleetCatalogList({ agents, selected, programs, onClose }: Props)
         <span>{t(states[agent.executionBoundary])}
           {!agent.declaredBoundary && <span> · {t(states.legacy)}</span>}
         </span>
-        {programVersions.has(agent.id) && <span className="break-all">
-          {t(selected === "pty:" + agent.id ? "orchestration.catalogSelectedPty" : "orchestration.catalogConfiguredPty",
-            { version: programVersions.get(agent.id)! })}
+        {listed.has(agent.id) && <span className="break-all">
+          {t(selected !== "pty:" + agent.id ? "orchestration.catalogConfiguredPty"
+            : choices.has(agent.id) ? "orchestration.catalogSelectedPty" : "orchestration.catalogHeldPty",
+            { version: listed.get(agent.id)! })}
         </span>}
       </li>)}
     </ul>}

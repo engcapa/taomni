@@ -197,7 +197,7 @@ export function subscriptionFixture(
       || fixture === "wsl-list" ? { windowLabel: "main" } : {}),
     // Explicit browser-only renderer fixture. It does not simulate actual
     // provider dispatch or mobile authority.
-    ...((recovery || job || databaseReview || fixture === "history-index" || fixture === "checkpoint-quota" || fixture === "run-tools" || fixture === "frozen-run" || fixture === "acp-peer" || textOnly || ptyReview)
+    ...((recovery || job || databaseReview || fixture === "history-index" || fixture === "checkpoint-quota" || fixture === "run-tools" || fixture === "catalog-review" || fixture === "frozen-run" || fixture === "acp-peer" || textOnly || ptyReview)
       ? { windowLabel: "main", capabilities: ["run.tools", "run.plan", "document.proposals", ...(ptyReview || remote || storage ? ["run.approve"] : []), ...(directory ? ["fs.list"] : []), ...(branches ? ["git.list_branches"] : []),
         ...(output ? ["acp.textOutput"] : []),
         ...(linuxWorkspace ? ["acp.linuxWorkspace"] : []),

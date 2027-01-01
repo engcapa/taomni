@@ -24,7 +24,7 @@ beforeEach(() => {
   setLocale("en");
   path();
   fleet.setState({ ...fleet.getInitialState(), generation: "browser-stub", connected: true,
-    windowLabel: "main", subscriptionId: "test-sub" }, true);
+    windowLabel: "main", subscriptionId: "test-sub", capabilities: ["run.tools", "run.plan"] }, true);
   vault.setState({ ...vault.getInitialState(), state: "unlocked" }, true);
   invoke.mockReset().mockImplementation(invokeOrchestration);
 });
@@ -38,7 +38,7 @@ afterEach(() => {
 });
 
 async function show() {
-  render(<FleetAgentCapabilities selected="Codex" />);
+  render(<FleetAgentCapabilities selected="Codex" leads={[{ value: "Codex", disabled: false }]} />);
   fireEvent.click(element("check"));
   return await screen.findByRole("searchbox");
 }
@@ -242,4 +242,21 @@ it.each(["subscription", "vault", "hidden"])("discards a late catalog after a tr
   fireEvent.click(element("check"));
   await screen.findByTestId(tag("rows"));
   expect(queryCalls()).toHaveLength(4);
+});
+
+it("keeps the catalog unavailable without read access or a subscriber, and retries only on request", async () => {
+  const original = fleet.getState();
+  fleet.setState({ capabilities: [] });
+  render(<FleetAgentCapabilities selected="Codex" />);
+  expect(element("check")).toBeDisabled();
+  fireEvent.click(element("check"));
+  act(() => fleet.setState({ capabilities: ["run.tools"], subscriptionId: null }));
+  expect(element("check")).toBeDisabled();
+  fireEvent.click(element("check"));
+  act(() => fleet.setState(original, true));
+  expect(element("check")).toBeEnabled();
+  expect(queryCalls()).toEqual([]);
+  fireEvent.click(element("check"));
+  await screen.findByRole("searchbox");
+  expect(queryCalls()).toEqual(["agent.catalog", "platform.probe"]);
 });

@@ -449,7 +449,8 @@ export function FleetNewRunModal({ onClose, onSubmit, restoredObjective }: Fleet
             checked={documentEdit} disabled={exclusive || !connected || submitting} onChange={(e) => setDocumentEdit(e.target.checked)} />
           {t("orchestration.requestDocumentEdit")}
         </label>}
-        {capabilities.includes("run.tools") && <FleetAgentCapabilities key={generation} selected={leadAgent} programs={presets} />}
+        {capabilities.includes("run.tools") && <FleetAgentCapabilities key={generation} selected={leadAgent}
+          programs={presets} leads={submitting ? [] : agentOptions} held={stale || (terminal && program.blocked)} />}
         {error && <p role="alert">{branches ? t("orchestration.branchesError") : error === "orch.error.delegatePlanChanged" ? t("orchestration.delegateStale") : builtIn && /^orch\.error\.(invalidPath|git|invalidCommit)/.test(error) ? t("orchestration.gitUnavailable") : error}</p>}
         {builtIn && !projectId.trim().startsWith("/") && <p>{t("orchestration.localPath")}</p>}
         {objective.trim() && (

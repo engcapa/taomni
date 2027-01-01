@@ -1,7 +1,12 @@
 export const catalogEN = {
+  catalogPlan: "Coordinators for a reviewed plan",
+  catalogPlanHint: "Choose in the Coordinator Agent menu. Host checks and approval still apply.",
+  catalogPlanEmpty: "No presets available for a reviewed plan in this window. Check planning access and program settings.",
   catalogProgram: "Separate PTY program listed",
+  catalogProgramEmpty: "No separate PTY programs are listed for this plan. Check the host configuration.",
   catalogConfiguredPty: "Separate PTY program · {version} · Approval required",
   catalogSelectedPty: "Selected PTY program · {version} · Approval required",
+  catalogHeldPty: "Separate PTY program · {version} · Review the selection and file checks",
   catalogByStatus: "Filter by protocol or execution status",
   catalogAll: "All statuses",
   catalogSupported: "Protocol supported",
@@ -17,9 +22,14 @@ export const catalogEN = {
 };
 
 export const catalogZHCN: typeof catalogEN = {
+  catalogPlan: "待批计划可选的协调者",
+  catalogPlanHint: "请在上方「协调者 Agent」中选择。启动前仍需核对环境并获得批准。",
+  catalogPlanEmpty: "当前窗口没有可用于待批计划的预设。请检查计划权限与程序配置。",
   catalogProgram: "已另列 PTY 程序",
+  catalogProgramEmpty: "当前计划未列出独立 PTY 程序。请检查宿主配置。",
   catalogConfiguredPty: "独立 PTY 程序 · {version} · 需另行批准",
   catalogSelectedPty: "已选择 PTY 程序 · {version} · 需另行批准",
+  catalogHeldPty: "独立 PTY 程序 · {version} · 请复核所选程序和文件检查结果",
   catalogByStatus: "按协议支持或执行状态筛选",
   catalogAll: "全部状态",
   catalogSupported: "协议已支持",

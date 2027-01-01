@@ -7,6 +7,7 @@ import { useOrchestrationStore } from "../../stores/orchestrationStore";
 import { Button } from "../ui/Button";
 import { FleetClineProbe } from "./FleetClineProbe";
 import { readCatalog, type CatalogEntry, type SupportLevel } from "../../lib/orchestration/agentCatalog";
+import type { CatalogLead } from "../../lib/orchestration/catalogPlan";
 import type { PtyPreset } from "../../lib/orchestration/ptyReview";
 import { FleetCatalogList } from "./FleetCatalogList";
 
@@ -14,14 +15,25 @@ function catalogOwner() {
   const fleet = useOrchestrationStore.getState();
   const vault = useVaultStore.getState();
   return JSON.stringify([fleet.generation, fleet.connected, fleet.windowLabel, fleet.subscriptionId,
+    fleet.newRunOpen, fleet.capabilities.includes("run.tools"),
     vault.state, vault.requiresUnlock, vault.transitionPending, vault.securityEpoch, document.hidden]);
 }
 
-export function FleetAgentCapabilities({ selected, programs }: { selected: string; programs?: readonly PtyPreset[] }) {
+interface Props {
+  selected: string;
+  programs?: readonly PtyPreset[];
+  leads?: readonly CatalogLead[];
+  held?: boolean;
+}
+
+export function FleetAgentCapabilities({ selected, programs, leads = [], held }: Props) {
   const t = useT();
-  const { generation, connected, windowLabel, subscriptionId } = useOrchestrationStore();
+  const { generation, connected, windowLabel, subscriptionId, capabilities } = useOrchestrationStore();
   const epoch = useVaultStore((s) => s.securityEpoch);
   const locked = useVaultStore((s) => s.requiresUnlock || s.transitionPending || s.state === "locked");
+  const unlocked = useVaultStore((s) => s.state === "unlocked");
+  const available = connected && !!generation && !!subscriptionId && capabilities.includes("run.tools") && !locked;
+  const canPlan = available && unlocked && windowLabel === "main" && capabilities.includes("run.plan");
   const [busy, setBusy] = useState(false);
   const [open, setOpen] = useState(false);
   const [agents, setAgents] = useState<CatalogEntry[]>([]);
@@ -68,7 +80,7 @@ export function FleetAgentCapabilities({ selected, programs }: { selected: strin
     setReport(undefined);
   };
   const load = async () => {
-    if (revision !== owner.current || document.hidden || !connected || busy || pending.current || locked) return;
+    if (revision !== owner.current || document.hidden || !available || busy || pending.current) return;
     if (open) { close(); return; }
     const ticket = ++version.current;
     pending.current = true;
@@ -76,7 +88,7 @@ export function FleetAgentCapabilities({ selected, programs }: { selected: strin
       const state = useOrchestrationStore.getState();
       const vault = useVaultStore.getState();
       return revision === owner.current && !document.hidden && version.current === ticket && state.connected && state.generation === generation
-        && state.windowLabel === windowLabel && state.subscriptionId === subscriptionId
+        && state.windowLabel === windowLabel && state.subscriptionId === subscriptionId && state.capabilities.includes("run.tools")
         && !vault.requiresUnlock && !vault.transitionPending
         && vault.state !== "locked" && vault.securityEpoch === epoch;
     };
@@ -113,7 +125,7 @@ export function FleetAgentCapabilities({ selected, programs }: { selected: strin
 
   return <div>
     <Button ref={toggle} variant="link" data-testid="fleet-catalog-check" busy={busy}
-      disabled={!connected || locked} aria-expanded={open} onClick={() => void load()}>
+      disabled={!available} aria-expanded={open} onClick={() => void load()}>
       {t(open ? "orchestration.hideCatalog" : "orchestration.checkCatalog")}
     </Button>
     {error && <p role="alert">{error}</p>}
@@ -149,7 +161,8 @@ export function FleetAgentCapabilities({ selected, programs }: { selected: strin
         && agent.executionBoundary === "not_dispatchable") &&
         <FleetClineProbe key={selected} isolated={probe.filesystemSandbox === "supported"
           && probe.networkIsolation === "supported"} />}
-      {agents.length > 0 && <FleetCatalogList agents={agents} selected={selected} programs={programs} onClose={() => {
+      {agents.length > 0 && <FleetCatalogList agents={agents} selected={selected} held={held}
+        programs={canPlan ? programs : undefined} leads={canPlan ? leads : []} onClose={() => {
         close();
         toggle.current?.focus();
       }} />}

@@ -11,7 +11,7 @@ vi.mock("@tauri-apps/api/core", () => ({ invoke }));
 vi.mock("@tauri-apps/api/event", () => ({ listen: vi.fn(async () => () => undefined) }));
 beforeEach(() => {
   resetOrchestrationStub();
-  fleet.setState(fleet.getInitialState(), true);
+  fleet.setState({ ...fleet.getInitialState(), subscriptionId: "current", capabilities: ["run.tools"] }, true);
   invoke.mockReset().mockImplementation(invokeOrchestration);
 });
 afterEach(cleanup);
