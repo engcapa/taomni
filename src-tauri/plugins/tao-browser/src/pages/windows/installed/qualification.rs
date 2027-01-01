@@ -233,6 +233,7 @@ fn installed_engine_navigates_two_pages_and_closes() {
     session
         .pages
         .bind(Arc::new(Windows(Arc::new(Installed {
+            fixtures: true,
             generation,
             install,
             index,

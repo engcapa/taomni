@@ -33,8 +33,14 @@ bool Compatible(const cef_version_info_t* v) {
          match(cef_version_full(), CEF_VERSION) && cef_api_version() == CEF_API_VERSION;
 }
 
-// An isolated candidate may only visit its installation's controlled origin.
-// Neither a navigation message nor a redirect can expand that origin.
+// The verified host chooses an immutable scope before the first document.
+// A fixture cannot navigate into the Internet scope (or vice versa).
+constexpr uint32_t kPublicWeb = 0xffffffffu;
+
+bool WebUrl(std::string_view url) {
+  return url.starts_with("https://") || url.starts_with("http://");
+}
+
 class Installed final {
  public:
   int Run(const CefMainArgs& args, void* sandbox) {
@@ -43,28 +49,29 @@ class Installed final {
     std::array<uint32_t, 4> fields{};
     std::string root, cache, startup;
     if (!control_.Bytes(fields.data(), sizeof(fields), until) || fields[0] != 15807 ||
-        fields[1] > 0x7fffffff || fields[2] > 65535 || (fields[2] && fields[2] < 1024) ||
-        fields[3] < 1024 || fields[3] > 65535 ||
+        fields[1] > 0x7fffffff || fields[2] > 65535 || fields[2] < 1024 ||
+        (fields[3] != kPublicWeb && (fields[3] < 1024 || fields[3] > 65535)) ||
         !control_.Text(root, 1024, until) || !control_.Text(cache, 1024, until) ||
         !control_.Text(startup, 1024, until) || !control_.Text(first_, 8192, until) ||
         root.empty() || startup.empty() || startup == root ||
         (!cache.empty() && !cache.starts_with(root + "\\"))) return 82;
     revision_ = fields[1];
     relay_port_ = static_cast<uint16_t>(fields[2]);
-    // The verified host chooses one origin per engine. TLS uses only the
-    // numeric loopback address present on the isolated test leaf.
-    prefix_ = (first_.starts_with("https://") ? "https://127.0.0.1:" :
-               "http://document.taomni.test:") + std::to_string(fields[3]) + "/";
-    if (!first_.starts_with(prefix_)) return 83;
+    public_web_ = fields[3] == kPublicWeb;
+    if (!public_web_) {
+      prefix_ = (first_.starts_with("https://") ? "https://127.0.0.1:" :
+                 "http://document.taomni.test:") + std::to_string(fields[3]) + "/";
+    }
+    if (!InScope(first_)) return 83;
     EngineLease lease;
     lease.root_cache = root;
     lease.route.directory = cache;
     lease.route.ephemeral = cache.empty();
-    lease.route.kind = relay_port_ ? Route::Kind::Relay : Route::Kind::Direct;
+    lease.route.kind = Route::Kind::Relay;
     lease.route.relay_port = relay_port_;
     lease.network_startup = startup;
     lease.loopback_only = true;
-    lease.local_workbench = true;
+    lease.local_workbench = !public_web_;
     lease.compact_gpu_directory = true;
     lease.network = WindowsNetworkSandbox::StandardAppContainer;
     lease.angle = WindowsAngle::D3D11;
@@ -95,12 +102,15 @@ class Installed final {
         if (!control_.Bytes(&reserved, sizeof(reserved), deadline) || reserved != id ||
             !control_.Text(target, 8192, deadline)) return false;
       }
-      if (!target.starts_with(prefix_)) return false;
+      if (!InScope(target)) return false;
       last_ = id;
       current = [this](uint64_t value) { return value == revision_ && Live(); };
       services.current = [this] { return Live(); };
       services.request = [this](const std::string& url, const std::string& method, bool, bool) {
-        return Live() && method == "GET" && url.starts_with(prefix_);
+        if (!Live() || !InScope(url)) return false;
+        if (method == "GET") return true;
+        return public_web_ && (method == "HEAD" || method == "OPTIONS" || method == "POST" ||
+            method == "PUT" || method == "PATCH" || method == "DELETE");
       };
       if (relay_port_) services.proxy_auth = [this](const std::string& host, int port,
           const std::string& realm, const std::string& scheme, CefRefPtr<CefAuthCallback> callback) {
@@ -127,6 +137,11 @@ class Installed final {
   }
 
  private:
+  bool InScope(const std::string& url) const {
+    // Page::Allowed validates the parsed scheme and credentials. The
+    // authenticated host checks the exact destination on every connection.
+    return public_web_ ? WebUrl(url) : !prefix_.empty() && url.starts_with(prefix_);
+  }
   bool Live() const { return !failed_ && control_.Live() && session_.Live(); }
   bool Check(bool gpu) {
     auto& done = gpu ? gpu_ : network_;
@@ -157,6 +172,7 @@ class Installed final {
   std::atomic<bool> network_{false}, gpu_{false}, failed_{false};
   WindowsRelay proxy_;
   uint16_t relay_port_ = 0;
+  bool public_web_ = false;
   uint32_t last_ = 0, revision_ = 0;
   std::string first_, prefix_;
 };

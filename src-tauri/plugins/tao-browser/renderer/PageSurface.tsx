@@ -55,6 +55,7 @@ export function PageSurface({ port, active, t, onRevoked }: { port: PagePort; ac
   const canvas = useRef<HTMLCanvasElement>(null);
   const field = useRef<HTMLTextAreaElement>(null);
   const [status, setStatus] = useState<Status>();
+  const [documentSequence, setDocumentSequence] = useState(0);
   const [failed, setFailed] = useState(false);
   const [loadError, setLoadError] = useState<"certificate" | "proxy" | "network" | null>(null);
   const [query, setQuery] = useState("");
@@ -79,6 +80,9 @@ export function PageSurface({ port, active, t, onRevoked }: { port: PagePort; ac
     if (!node || failed) return;
     const ctx = node.getContext("2d", { alpha: false });
     setLoadError(null);
+    setDocumentSequence(0);
+    setStatus(undefined);
+    delete node.dataset.frame;
     let live = true;
     let sequence = 0;
     const revoke = () => {
@@ -98,6 +102,7 @@ export function PageSurface({ port, active, t, onRevoked }: { port: PagePort; ac
         setStatus(event.status);
       } else if (event.kind === "navigation") {
         setLoadError(event.outcome);
+        if (event.outcome === null) setDocumentSequence((n) => n + 1);
       } else if (event.kind === "paint") {
         try {
           if (visible.current) {
@@ -105,6 +110,7 @@ export function PageSurface({ port, active, t, onRevoked }: { port: PagePort; ac
             if (node.width !== event.width) node.width = event.width;
             if (node.height !== event.height) node.height = event.height;
             ctx.putImageData(new ImageData(rgba, event.width, event.height), 0, 0);
+            node.dataset.frame = String(event.frame);
           }
           port.acknowledge(event.frame);
         } catch { revoke(); }
@@ -169,7 +175,7 @@ export function PageSurface({ port, active, t, onRevoked }: { port: PagePort; ac
     if (e.keyCode >= 1 && e.keyCode <= 255) port.send({ kind: "key", code: e.code, keyCode: e.keyCode, down, modifiers });
   }
   if (failed) return <p hidden={!active} role="alert">{t("Page closed. Reopen it explicitly.", "页面已关闭，请手动重新打开。")}</p>;
-  return <section hidden={!active}>
+  return <section hidden={!active} aria-busy={status?.loading} data-document-sequence={documentSequence}>
     {loadError && <p role="alert" data-navigation-error={loadError} style={{ userSelect: "text" }}>
       {loadError === "certificate"
         ? t("The certificate could not be verified. Check the address.", "无法验证网站证书，请检查地址。")

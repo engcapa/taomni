@@ -110,6 +110,7 @@ from . import browser_cef_linux, browser_core_only, browser_module_grant, browse
 from . import browser_cef_windows
 from . import browser_windows_host
 from . import browser_windows_workbench
+from . import browser_public
 from . import browser_windows_network
 from . import browser_cef_surface
 from . import backup_cloud
@@ -275,6 +276,7 @@ REGISTRY: dict[str, Fixture] = {
     "browser_windows_host": Fixture("browser_windows_host", browser_windows_host.setup),
     "browser_windows_workbench": Fixture("browser_windows_workbench", browser_windows_workbench.setup,
                                          browser_windows_workbench.teardown),
+    "browser_public": Fixture("browser_public", browser_public.setup),
     "browser_windows_network": Fixture("browser_windows_network", browser_windows_network.setup,
                                        browser_windows_network.teardown),
     "browser_cef_surface": Fixture("browser_cef_surface", browser_cef_surface.setup),

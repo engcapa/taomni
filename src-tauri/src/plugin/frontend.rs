@@ -56,12 +56,28 @@ impl PluginRegistry {
         slug: &str,
         kind: Option<&str>,
     ) -> Result<Arc<dyn Send + Sync>, PluginError> {
+        self.frontend_activation(slug, kind, false)
+    }
+
+    /// An address typed in the installed browser needs the signed egress
+    /// permission. This does not authorize external link handoff.
+    pub(crate) fn browser_page_activation(&self) -> Result<Arc<dyn Send + Sync>, PluginError> {
+        self.frontend_activation("tao-browser", Some("tao-browser"), true)
+    }
+
+    fn frontend_activation(
+        &self,
+        slug: &str,
+        kind: Option<&str>,
+        egress: bool,
+    ) -> Result<Arc<dyn Send + Sync>, PluginError> {
         let _lifecycle = self
             .lifecycle
             .lock()
             .expect("plugin lifecycle lock poisoned");
         let record = self.enabled_record(slug)?;
         if record.reason.is_some()
+            || (egress && !record.manifest.permissions.contains("network.egress"))
             || record.manifest.entry.frontend.is_none()
             || record.manifest.slug != slug
             || record.manifest.id != format!("taomni-plugin-{slug}")
