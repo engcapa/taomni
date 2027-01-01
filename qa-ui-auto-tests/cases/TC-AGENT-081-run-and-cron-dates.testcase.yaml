@@ -12,7 +12,7 @@ tags:
 - p0
 - agents
 - regression
-timeout_sec: 135
+timeout_sec: 210
 steps:
 - open: ${cfg.app.base_url}/?fleetFixture=budget-renewal&signedCycle=1&pendingTurns=1
 - vault_first_run: qa-agent-081
@@ -88,6 +88,79 @@ steps:
 - assert_not_visible: '[data-testid="fleet-period-offer"]'
 - click: '[data-testid="fleet-automation-close"]'
 - assert_not_visible: '[data-testid="fleet-automation-modal"]'
+- assert_no_runtime_errors: null
+- open: ${cfg.app.base_url}/?fleetFixture=budget-renewal&budgetReceipts=mixed
+- wait_for: '[data-testid="welcome-panel"]'
+- click: '[data-testid="home-open-agents"]'
+- wait_for: '[data-testid="fleet-task-item-T-141"]'
+- click: '[data-testid="fleet-task-item-T-141"]'
+- click: '[data-testid="fleet-run-tools"]'
+- wait_for: '[data-testid="fleet-budget-read"]'
+- click: '[data-testid="fleet-budget-read"]'
+- assert_text:
+    selector: '[data-testid="fleet-tools-error"]'
+    contains: Missing or invalid response
+- assert_not_visible: '[data-testid="fleet-budget-history"]'
+- assert_not_visible: '[data-testid="fleet-budget-renew"]'
+- click: '[data-testid="fleet-budget-read"]'
+- wait_for: '[data-testid="fleet-budget-renew"]'
+- select_option:
+    selector: '[data-testid="fleet-budget-target"]'
+    value: composite
+- wait_for: '[data-testid="fleet-composite-retry"]'
+- assert_not_visible: '[data-testid="fleet-composite-policy"]'
+- assert_disabled: '[data-testid="fleet-budget-read"]'
+- click: '[data-testid="fleet-composite-retry"]'
+- wait_for: '[data-testid="fleet-composite-policy"]'
+- select_option:
+    selector: '[data-testid="fleet-composite-policy"]'
+    value: acct:demo|src:codex|env:local|run:*|reset:1546300800000
+- click: '[data-testid="fleet-budget-read"]'
+- assert_text:
+    selector: '[data-testid="fleet-budget-history"]'
+    contains: $1.5
+- fill:
+    selector: '[data-testid="fleet-limit"]'
+    value: '2'
+- fill:
+    selector: '[data-testid="fleet-budget-reset-date"]'
+    value: 2099-01-01T00:00
+- click: '[data-testid="fleet-budget-renew-confirm"]'
+- assert_enabled: '[data-testid="fleet-budget-renew"]'
+- click: '[data-testid="fleet-budget-renew"]'
+- assert_text:
+    selector: '[data-testid="fleet-tools-error"]'
+    contains: Read this budget again
+- assert_not_visible: '[data-testid="fleet-tools-result"]'
+- assert_not_visible: '[data-testid="fleet-budget-renew"]'
+- click: '[data-testid="fleet-budget-read"]'
+- assert_text:
+    selector: '[data-testid="fleet-budget-history"]'
+    contains: $2.5
+- assert_not_visible: '[data-testid="fleet-budget-renew"]'
+- click: '[data-testid="fleet-tools-close"]'
+- assert_not_visible: '[data-testid="fleet-tools-modal"]'
+- click: '[data-testid="fleet-automation-open"]'
+- wait_for: '[data-testid="fleet-automation-select"]'
+- select_option:
+    selector: '[data-testid="fleet-automation-select"]'
+    value: cron-archived-history
+- click: '[data-testid="fleet-automation-budget-read"]'
+- assert_text:
+    selector: '[data-testid="fleet-automation-budget"]'
+    contains: Limit 2 · Settled 1
+- fill:
+    selector: '[data-testid="fleet-automation-limit"]'
+    value: '4'
+- click: '[data-testid="fleet-automation-budget-save"]'
+- assert_text:
+    selector: '[data-testid="fleet-automation-budget"]'
+    contains: Read this budget again
+- click: '[data-testid="fleet-automation-budget-read"]'
+- assert_text:
+    selector: '[data-testid="fleet-automation-budget"]'
+    contains: Limit 4 · Settled 1
+- click: '[data-testid="fleet-automation-close"]'
 - assert_no_runtime_errors: null
 verification:
   review: reviewed
@@ -225,11 +298,124 @@ verification:
     - 48
     - 50
     - 51
+  - id: R3
+    requirement: Reject stale and contradictory budget replies. Check the current period and the schedule limit by reading again after a lost confirmation.
+    ui_standard:
+    - UI-BTN-01
+    - UI-BTN-04
+    - UI-SEL-01
+    - UI-CHK-01
+    - UI-INP-01
+    - UI-INP-02
+    - UI-I18N-01
+    actions:
+    - 52
+    - 54
+    - 56
+    - 57
+    - 59
+    - 63
+    - 65
+    - 69
+    - 71
+    - 72
+    - 74
+    - 75
+    - 76
+    - 78
+    - 82
+    - 85
+    - 87
+    - 89
+    - 90
+    - 92
+    - 93
+    - 95
+    - 97
+    checkpoints:
+    - step: 53
+      expectation: The original login is still active.
+    - step: 55
+      expectation: The billing Run is ready to open.
+    - step: 58
+      expectation: The Run budget can be read.
+    - step: 60
+      expectation: An old receipt for the same Run is rejected.
+    - step: 61
+      expectation: The stale balance cannot supply a closing statement.
+    - step: 62
+      expectation: A new period cannot be opened from an old balance.
+    - step: 64
+      expectation: A new read restores the correct period.
+    - step: 66
+      expectation: The policy page contains both success and error.
+    - step: 67
+      expectation: No account names appear in a conflicting response.
+    - step: 68
+      expectation: No invalid account can be queried.
+    - step: 70
+      expectation: A new policy page can be selected.
+    - step: 73
+      expectation: The selected account has its own closed period.
+    - step: 77
+      expectation: The account holder has confirmed the new period.
+    - step: 79
+      expectation: A conflicting write response requires a fresh read.
+    - step: 80
+      expectation: Conflicting flags cannot prove success.
+    - step: 81
+      expectation: The same renewal cannot be replayed from old consent.
+    - step: 83
+      expectation: A fresh balance shows the single applied closure.
+    - step: 84
+      expectation: The renewed period is current.
+    - step: 86
+      expectation: The Run tools have closed.
+    - step: 88
+      expectation: The user can review a separate archived-origin schedule.
+    - step: 91
+      expectation: The archived schedule has an independent limit.
+    - step: 94
+      expectation: A reply to a previous change cannot confirm this one.
+    - step: 96
+      expectation: An explicit read shows the new schedule limit.
+    - step: 98
+      expectation: All four recoveries finish without runtime errors.
+    results:
+    - 53
+    - 55
+    - 58
+    - 60
+    - 61
+    - 62
+    - 64
+    - 66
+    - 67
+    - 68
+    - 70
+    - 73
+    - 77
+    - 79
+    - 80
+    - 81
+    - 83
+    - 84
+    - 86
+    - 88
+    - 91
+    - 94
+    - 96
+    - 98
   visual:
   - check: Review UTC dates, totals and the separate budget choice
     method: manual
     reason: Inspect both languages, light and dark themes, both font sizes, focus return, keyboard controls and input method composition.
   native:
+  - check: Verify the ledger after lost confirmations for a composite period and a schedule change
+    method: external
+    reason: Use a disposable account on the matched QA writer. Interrupt the acknowledgement after commit and read each scope again.
+      Verify exactly one write per action against the original and renewed periods, the schedule limit and the independent audit log.
+      Older replies and a changed Vault owner must never reveal a balance or confirm a change. Keep raw identities out of retained evidence.
   - check: Signed closing period per turn
     method: external
     reason: Use a matching QA writer, two consecutive subscription reports, approved Run and cron occurrence records and independent

@@ -53,7 +53,9 @@ async function mount(tools: (request: Request) => Promise<unknown>) {
   invoke.mockImplementation(async (cmd, args) => {
     if (cmd === "orchestration_subscribe") return snap;
     const request = args?.request as Request | undefined;
-    if (request?.command.startsWith("budget.")) return tools(request);
+    if (request?.command.startsWith("budget.")) {
+      return { requestId: request.requestId, ...await tools(request) as object };
+    }
     return invokeOrchestration(cmd, args);
   });
   render(<AgentsPlatformView />);
@@ -259,6 +261,25 @@ describe("Fleet explicit budget period renewal", () => {
     expect(screen.getByTestId("fleet-budget-history")).toHaveTextContent("$2.5");
     expect(screen.getByTestId("fleet-budget-late-carry")).toHaveTextContent("$0");
     expect(writes()).toEqual([{ scopeKey, limitNano: "3000000000", resetAtMs: Date.parse(next), renewExpectedResetAtMs: base.resetAtMs, renewalReview: base.renewalReview }]);
+  });
+
+  it("does not display a balance with a matching request id but no scope", async () => {
+    await mount(async () => ({ ok: true, result: { ...budgetFixture(), scopeKey: undefined } }));
+    fireEvent.click(screen.getByTestId("fleet-budget-read"));
+    await waitFor(() => expect(screen.getByTestId("fleet-budget-read")).toBeEnabled());
+    expect(screen.queryByTestId("fleet-tools-result")).toBeNull();
+    expect(screen.getByTestId("fleet-tools-error")).toHaveTextContent("Missing or invalid response");
+    expect(screen.queryByTestId("fleet-budget-renew")).toBeNull();
+    expect(writes()).toEqual([]);
+  });
+
+  it("does not put an unrecognized rejection detail in the budget dialog", async () => {
+    await mount(async () => ({ ok: false, error: { code: "SCOPE_DENIED", messageKey: "private account example" } }));
+    fireEvent.click(screen.getByTestId("fleet-budget-read"));
+    const warning = await screen.findByTestId("fleet-tools-error");
+    expect(warning).not.toHaveTextContent("private account example");
+    expect(warning).toHaveTextContent("Budget request declined");
+    expect(writes()).toEqual([]);
   });
 
   it("rejects mismatched and incomplete status without fabricating consent or history", async () => {

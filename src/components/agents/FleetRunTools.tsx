@@ -1,5 +1,6 @@
 import { useSubscriptionBoundary } from "./FleetSubscriptionBoundary";
 import { FleetHistorySearch } from "./FleetHistorySearch";
+import { budgetRejection, budgetRequest } from "../../lib/orchestration/budgetRequest";
 import { captureError } from "../../lib/orchestration/checkpoint";
 import { useVaultStore } from "../../stores/vaultStore";
 import { checkpointTaskOwner } from "../../stores/checkpointOwner";
@@ -202,11 +203,11 @@ export function FleetRunTools({ run, task, onClose }: Props) {
   const submit = async <T,>(command: string, params: Record<string, unknown>, format: (data: T) => string,
     stillCurrent: () => boolean = () => true) => {
     const gitCheckpoint = command === "checkpoint.capture" || command === "checkpoint.restore";
-    const funded = composite && command.startsWith("budget.");
-    if (pending.current || !connected || ((gitCheckpoint || funded) && !stillCurrent())) return;
+    const isBudget = command === "budget.status" || command === "budget.set";
+    if (pending.current || !connected || ((gitCheckpoint || isBudget) && !stillCurrent())) return;
     pending.current = true;
     setBusy(true);
-    if (command !== "budget.status" && command !== "budget.set") {
+    if (!isBudget) {
       setBudgetSnapshot(undefined);
       setRenewConfirmed(false);
     }
@@ -214,8 +215,9 @@ export function FleetRunTools({ run, task, onClose }: Props) {
     setMessageScope(gitCheckpoint ? checkpointScope : undefined);
     setError("");
     try {
-      const reference = gitCheckpoint ? "checkpoint-" + crypto.randomUUID() : funded ? "budget-" + crypto.randomUUID() : undefined;
-      const response = await orchestrationRequest<T>(command, params, reference);
+      const reference = gitCheckpoint ? "checkpoint-" + crypto.randomUUID() : undefined;
+      const response = isBudget ? await budgetRequest<T>(command, params)
+        : await orchestrationRequest<T>(command, params, reference);
       if (!mounted.current || generation !== useOrchestrationStore.getState().generation || !stillCurrent()) return;
       if (reference && response.requestId !== reference) throw new Error("Unconfirmed request");
       if (gitCheckpoint && (typeof response.ok !== "boolean" || (response.ok ? !!response.error : response.result != null))) {
@@ -228,15 +230,10 @@ export function FleetRunTools({ run, task, onClose }: Props) {
           setError(t("orchestration.historyChanged"));
           return;
         }
-        setError(gitCheckpoint ? t(captureError(key))
+        setError(isBudget ? t(budgetRejection(key)) : gitCheckpoint ? t(captureError(key))
           : key === "orch.error.deliveryChanged" ? t("orchestration.deliveryChanged")
           : key === "orch.error.deliveryUnconfirmed" ? t("orchestration.deliveryUnknown")
           : key === "orch.error.deliveryUnavailable" ? t("orchestration.deliveryUnavailable")
-          : key === "orch.error.budgetClosingChanged" ? t("orchestration.budgetClosingChanged")
-          : key === "orch.error.budgetFundingRestricted" ? t("orchestration.limitedBlocked")
-          : key === "orch.error.budgetResetRequired" ? t("orchestration.budgetResetRequired")
-          : key === "orch.error.budgetPreviousPeriodUnresolved" ? t("orchestration.budgetPreviousPeriodUnresolved")
-          : key === "orch.error.budgetActorRecoveryRequired" ? t("orchestration.budgetActorRecoveryRequired")
           : params.action === "git.branch" && (key === "orch.error.branchIdentityChanged" || key === "orch.error.worktreeNotBound")
             ? t("orchestration.branchReadChanged")
           : params.action === "git.branch" && key === "orch.error.branchReadUnsupported" ? t("orchestration.branchReadUnsupported")
@@ -254,7 +251,7 @@ export function FleetRunTools({ run, task, onClose }: Props) {
           return;
         }
         setError(t(command === "handover.decide" ? "orchestration.phoneChanged" : gitCheckpoint ? "orchestration.checkpointUnknown" : command === "budget.set" && params.renewExpectedResetAtMs !== undefined
-          ? "orchestration.budgetRenewalUnconfirmed" : "orchestration.readFailure"));
+          ? "orchestration.budgetRenewalUnconfirmed" : command === "budget.set" ? "orchestration.budgetChangeUnconfirmed" : "orchestration.readFailure"));
       }
     } finally {
       pending.current = false;
@@ -278,7 +275,7 @@ export function FleetRunTools({ run, task, onClose }: Props) {
     invalidateBudget();
     void submit<Budget>("budget.status", { scopeKey }, (r) => {
       if (!readableBudget(r, scopeKey)) throw new Error("Invalid budget status");
-      if (r.scopeKey === scopeKey) setBudgetSnapshot({ key: budgetKey, budget: r });
+      setBudgetSnapshot({ key: budgetKey, budget: r });
       if (typeof r.resetAtMs === "number" && r.resetAtMs > Date.now()) setBudgetReset("");
       setMessageScope(budgetKey);
       return t("orchestration.balance", { limit: usd(r.limitNano), spent: usd(r.settledNano),

@@ -56,8 +56,16 @@ function seedBudgets() {
     [archivedScopeKey, { ...seedBudget(archivedScopeKey), resetAtMs: Date.UTC(2099, 0, 1), blocked: false, blockReason: undefined }]]);
 }
 let budgets = seedBudgets();
+const damagedReceipts = new Set<string>();
+function damageOnce(action: string) {
+  if (new URLSearchParams(window.location.search).get("budgetReceipts") !== "mixed"
+    || damagedReceipts.has(action)) return false;
+  damagedReceipts.add(action);
+  return true;
+}
 
 export function resetBudgetRenewalFixture() {
+  damagedReceipts.clear();
   scan = undefined;
   localTerms = undefined;
   localStale = false;
@@ -427,7 +435,9 @@ export function handleBudgetRenewalFixture(command: string, params: Record<strin
   if (command === "budget.status" && params.compositeForRun === "run-billing-1") {
     const scopes = accountPeriod() && independentMode() && independentMode() !== "duplicate" ? [accountKey]
       : accountPeriod() ? [compositeKey, accountKey] : [compositeKey];
-    return { ok: true, requestId, result: { runId: params.compositeForRun, scopes, more: false } };
+    const result = { runId: params.compositeForRun, scopes, more: false };
+    if (damageOnce("policies")) return { ...rejected("orch.error.invalidBudget"), ok: true, result };
+    return { ok: true, requestId, result };
   }
   if (typeof params.scopeKey !== "string") return rejected("orch.error.previewOnly");
   if (params.scopeKey === accountKey && !accountPeriod()) return rejected("orch.error.previewOnly");
@@ -443,6 +453,7 @@ export function handleBudgetRenewalFixture(command: string, params: Record<strin
           settledNano: "1750000000", increaseNano: "750000000" } },
         renewalReview: "5".repeat(64) });
     }
+    if (params.scopeKey === scopeKey && damageOnce("balance")) return { ok: true, requestId: "earlier", result };
     return { ok: true, requestId: params.scopeKey === accountKey && independentMode() === "earlier" ? "earlier" : requestId, result };
   }
 
@@ -451,7 +462,8 @@ export function handleBudgetRenewalFixture(command: string, params: Record<strin
   const { renewExpectedResetAtMs, resetAtMs, limitNano } = params;
   if (params.scopeKey === archivedScopeKey && Object.keys(params).length === 2 && typeof limitNano === "string" && /^[1-9]\d{0,17}$/.test(limitNano) && budget.resetAtMs > Date.now()) {
     budgets.set(archivedScopeKey, { ...budget, limitNano });
-    return { ok: true, requestId, result: { scopeKey: archivedScopeKey, limitNano } };
+    return { ok: true, requestId: damageOnce("schedule") ? "earlier" : requestId,
+      result: { scopeKey: archivedScopeKey, limitNano } };
   }
   const composite = params.scopeKey === compositeKey || params.scopeKey === accountKey;
   if (params.renewalReview !== budget.renewalReview) return rejected("orch.error.budgetClosingChanged");
@@ -510,7 +522,7 @@ export function handleBudgetRenewalFixture(command: string, params: Record<strin
         reservedNano: budget.reservedNano, unknownNano: budget.unknownNano },
     } };
   budgets.set(params.scopeKey, renewed);
-  return { ok: true, requestId, result: {
+  return { ok: true, requestId, ...(damageOnce("renewal") ? { error: rejected("orch.error.invalidBudget").error } : {}), result: {
     ...projectBudgetHistory(structuredClone(renewed)), ...(signed ? { subscriptionBoundaryReview: review } : {}),
     ...(local ? { subscriptionRollover: local } : {}),
   } };

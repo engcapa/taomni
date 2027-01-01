@@ -53,9 +53,9 @@ it("keeps exact nano-USD and restores a captured tree only into a new worktree",
   invoke.mockImplementation(async (cmd, args) => {
     if (cmd === "orchestration_subscribe") return snap;
     const request = args?.request as Request | undefined;
-    if (request?.command === "budget.set") return { ok: true, result: request.params };
-    if (request?.command === "budget.status") return { ok: true, result: {
-      limitNano: "1000000001", settledNano: "100", reservedNano: "200",
+    if (request?.command === "budget.set") return { ok: true, requestId: request.requestId, result: request.params };
+    if (request?.command === "budget.status") return { ok: true, requestId: request.requestId, result: {
+      scopeKey: request.params.scopeKey, limitNano: "1000000001", settledNano: "100", reservedNano: "200",
       unknownNano: "300000000", resetAtMs: 1700000000000, blockReason: "orch.error.budgetResetRequired",
     } };
     if (request?.command === "checkpoint.capture") return { ok: true, requestId: request.requestId, result: {
@@ -282,7 +282,7 @@ it("clears the private restore path on a subscription change without clearing a 
     if (req?.command === "checkpoint.restore") {
       return { ok: true, requestId: req.requestId, result: { restoredPath: "/private/checkout" } };
     }
-    if (req?.command === "budget.set") return { ok: true, result: req.params };
+    if (req?.command === "budget.set") return { ok: true, requestId: req.requestId, result: req.params };
     return invokeOrchestration(cmd, args);
   });
   fireEvent.click(action);

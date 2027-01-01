@@ -57,7 +57,7 @@ function validReset(value: unknown): value is number {
 }
 
 export function readableBudget(budget: Budget, scopeKey: string): boolean {
-  return !!budget && (budget.scopeKey === undefined || budget.scopeKey === scopeKey)
+  return !!budget && budget.scopeKey === scopeKey
     && [budget.limitNano, budget.settledNano, budget.reservedNano, budget.unknownNano].every(validNano)
     && (budget.resetAtMs == null || validReset(budget.resetAtMs))
     && (budget.restrictedFunding === undefined || (!!budget.restrictedFunding
@@ -71,7 +71,7 @@ export function readableBudget(budget: Budget, scopeKey: string): boolean {
 // Old Core status has no historical-ledger evidence. It is displayable but
 // cannot authorize renewal; even an empty history must be explicit.
 export function completeBudgetPeriod(budget: Budget, scopeKey: string): boolean {
-  return readableBudget(budget, scopeKey) && budget.scopeKey === scopeKey
+  return readableBudget(budget, scopeKey)
     && validNano(budget.historicalSettledNano) && validNano(budget.lateSettledCarryNano)
     && typeof budget.previousPeriodUnresolved === "boolean"
     && typeof budget.actorRecoveryRequired === "boolean"

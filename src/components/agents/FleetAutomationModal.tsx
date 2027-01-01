@@ -2,6 +2,7 @@ import { useSubscriptionBoundary } from "./FleetSubscriptionBoundary";
 import { FleetBudgetHistory } from "./FleetBudgetHistory";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useT } from "../../lib/i18n";
+import { budgetRejection, budgetRequest } from "../../lib/orchestration/budgetRequest";
 import { orchestrationRequest, type AutomationTrigger } from "../../lib/orchestration/ipc";
 import { useOrchestrationStore } from "../../stores/orchestrationStore";
 import { useVaultStore } from "../../stores/vaultStore";
@@ -50,15 +51,18 @@ function IndependentBudget({ trigger, generation }: { trigger: AutomationTrigger
   const canRenew = reviewed && !boundary.busy && !boundary.localPending && !boundary.pending && !boundary.expired && !budget.previousPeriodUnresolved && (carry ||
     (!budget.actorRecoveryRequired && budget.reservedNano === "0" && budget.unknownNano === "0"))
     && validDate && typeof old === "number" && resetAtMs > old && !!limitNano;
-  async function request<T>(command: string, params: Record<string, unknown>, apply: (value: T) => void) {
+  async function request<T>(command: "budget.status" | "budget.set", params: Record<string, unknown>, apply: (value: T) => void) {
     if (busy || !current()) return;
     setBusy(true); setError(""); setMessage(""); setConsent(false);
     try {
-      const response = await orchestrationRequest<T>(command, params);
+      const response = await budgetRequest<T>(command, params).catch(() => {
+        throw new Error(t(command === "budget.status" ? "orchestration.readFailure"
+          : params.renewExpectedResetAtMs !== undefined ? "orchestration.budgetRenewalUnconfirmed"
+          : "orchestration.budgetChangeUnconfirmed"));
+      });
       if (!current()) return;
       if (!response.ok || !response.result) {
-        throw new Error(response.error?.messageKey === "orch.error.budgetClosingChanged"
-          ? t("orchestration.budgetClosingChanged") : response.error?.messageKey ?? t("orchestration.readFailure"));
+        throw new Error(t(budgetRejection(response.error?.messageKey)));
       }
       apply(response.result);
     } catch (e) {
@@ -73,7 +77,7 @@ function IndependentBudget({ trigger, generation }: { trigger: AutomationTrigger
     setBudget(undefined);
     if (!scopeKey) return;
     void request<Budget>("budget.status", { scopeKey }, (value) => {
-      if (value.scopeKey !== scopeKey || !readableBudget(value, scopeKey)) throw new Error(t("orchestration.readFailure"));
+      if (!readableBudget(value, scopeKey)) throw new Error(t("orchestration.readFailure"));
       setBudget(value);
     });
   };
@@ -92,7 +96,7 @@ function IndependentBudget({ trigger, generation }: { trigger: AutomationTrigger
         }
         setBudget(value); setDate(""); setMessage(t(carry ? "orchestration.budgetCarried" : "orchestration.budgetRenewed"));
       } else {
-        if (value.scopeKey !== scopeKey || value.limitNano !== limitNano) throw new Error(t("orchestration.readFailure"));
+        if (value.scopeKey !== scopeKey || value.limitNano !== limitNano) throw new Error(t("orchestration.budgetChangeUnconfirmed"));
         setMessage(t("orchestration.receipt", { id: scopeKey }));
       }
     });

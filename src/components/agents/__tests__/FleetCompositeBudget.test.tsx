@@ -105,6 +105,128 @@ async function choose() {
   expect(id("budget-read")).toBeEnabled();
 }
 
+const conflicting = { error: { code: "IPC", messageKey: "private transport detail", retryable: true } };
+function alterReceipt(command: string, changes: Record<string, unknown>) {
+  invoke.mockImplementation(async (name, args) => {
+    const response = await invokeOrchestration(name, args);
+    return args?.request?.command === command ? { ...response as object, ...changes } : response;
+  });
+}
+
+it.each([
+  { name: "conflicting error", changes: conflicting },
+  { name: "non-boolean success", changes: { ok: "false" } },
+])("keeps account names hidden on a page with $name", async ({ changes }) => {
+  alterReceipt("budget.status", changes);
+  picker();
+  await waitFor(() => expect(screen.queryByRole("status")).toBeNull());
+  expect(screen.queryByTestId("fleet-composite-policy")).toBeNull();
+  expect(screen.getByTestId("fleet-composite-retry")).toBeEnabled();
+});
+
+it.each([
+  { target: "run", changes: { requestId: "earlier" } },
+  { target: "trigger", changes: { requestId: undefined } },
+  { target: "composite", changes: conflicting },
+])("requires a single matching receipt before showing the $target period", async ({ target, changes }) => {
+  if (target === "composite") await choose();
+  else {
+    render(<AgentsPlatformView />);
+    fireEvent.click(await screen.findByTestId("fleet-run-tools"));
+    change("budget-target", target);
+  }
+  alterReceipt("budget.status", changes);
+  fireEvent.click(id("budget-read"));
+  await waitFor(() => expect(id("budget-read")).toBeEnabled());
+  expect(screen.queryByTestId("fleet-budget-history")).toBeNull();
+  expect(screen.queryByTestId("fleet-budget-renew")).toBeNull();
+  expect(id("tools-error")).toHaveTextContent("Missing or invalid response");
+  expect(mutations()).toHaveLength(0);
+});
+
+it("does not retry a conflicting success or mark it settled, even when the ledger actually changed", async () => {
+  await choose();
+  fireEvent.click(id("budget-read"));
+  await screen.findByTestId("fleet-budget-renew");
+  change("limit", "2");
+  change("budget-reset-date", "2099-01-01T00:00");
+  fireEvent.click(id("budget-renew-confirm"));
+  alterReceipt("budget.set", conflicting);
+  fireEvent.click(id("budget-renew"));
+  await waitFor(() => expect(id("budget-read")).toBeEnabled());
+  expect(screen.queryByTestId("fleet-tools-result")).toBeNull();
+  expect(id("tools-error")).toHaveTextContent("Read this budget again");
+  expect(screen.queryByTestId("fleet-budget-renew")).toBeNull();
+  fireEvent.click(id("budget-read"));
+  expect(await screen.findByTestId("fleet-tools-result")).toHaveTextContent("Limit 2");
+  expect(mutations()).toHaveLength(1);
+});
+
+async function openArchived() {
+  render(<AgentsPlatformView />);
+  fireEvent.click(await screen.findByTestId("fleet-automation-open"));
+  await screen.findByTestId("fleet-automation-select");
+  change("automation-select", "cron-archived-history");
+}
+
+it("ignores old balances for the same archived schedule", async () => {
+  await openArchived();
+  alterReceipt("budget.status", { requestId: "prior" });
+  fireEvent.click(id("automation-budget-read"));
+  await waitFor(() => expect(id("automation-budget-read")).toBeEnabled());
+  expect(id("automation-budget")).not.toHaveTextContent("Limit 2");
+  expect(id("automation-budget")).toHaveTextContent("Missing or invalid response");
+});
+
+it("requires a fresh read after an ambiguous change to an archived schedule limit", async () => {
+  await openArchived();
+  fireEvent.click(id("automation-budget-read"));
+  await waitFor(() => expect(id("automation-budget")).toHaveTextContent("Limit 2"));
+  change("automation-limit", "4");
+  alterReceipt("budget.set", { requestId: "earlier" });
+  fireEvent.click(id("automation-budget-save"));
+  await waitFor(() => expect(id("automation-budget-read")).toBeEnabled());
+  expect(id("automation-budget")).toHaveTextContent("Read this budget again");
+  fireEvent.click(id("automation-budget-read"));
+  await waitFor(() => expect(id("automation-budget")).toHaveTextContent("Limit 4"));
+  expect(mutations()).toHaveLength(1);
+});
+
+it("recovers all four mixed receipts through explicit reads without repeating a write", async () => {
+  window.history.replaceState({}, "", "/?fleetFixture=budget-renewal&budgetReceipts=mixed");
+  render(<AgentsPlatformView />);
+  fireEvent.click(await screen.findByTestId("fleet-run-tools"));
+  fireEvent.click(id("budget-read"));
+  expect(await screen.findByTestId("fleet-tools-error")).toHaveTextContent("Missing or invalid response");
+  fireEvent.click(id("budget-read"));
+  await screen.findByTestId("fleet-budget-renew");
+  change("budget-target", "composite");
+  fireEvent.click(await screen.findByTestId("fleet-composite-retry"));
+  await screen.findByTestId("fleet-composite-policy");
+  change("composite-policy", raw);
+  fireEvent.click(id("budget-read"));
+  await screen.findByTestId("fleet-budget-renew");
+  change("limit", "2");
+  change("budget-reset-date", "2099-01-01T00:00");
+  fireEvent.click(id("budget-renew-confirm"));
+  fireEvent.click(id("budget-renew"));
+  await waitFor(() => expect(id("tools-error")).toHaveTextContent("Read this budget again"));
+  fireEvent.click(id("budget-read"));
+  expect(await screen.findByTestId("fleet-budget-history")).toHaveTextContent("$2.5");
+  fireEvent.click(id("tools-close"));
+  fireEvent.click(id("automation-open"));
+  await screen.findByTestId("fleet-automation-select");
+  change("automation-select", "cron-archived-history");
+  fireEvent.click(id("automation-budget-read"));
+  await waitFor(() => expect(id("automation-budget")).toHaveTextContent("Limit 2"));
+  change("automation-limit", "4");
+  fireEvent.click(id("automation-budget-save"));
+  await waitFor(() => expect(id("automation-budget")).toHaveTextContent("Read this budget again"));
+  fireEvent.click(id("automation-budget-read"));
+  await waitFor(() => expect(id("automation-budget")).toHaveTextContent("Limit 4"));
+  expect(mutations().map(({ params }) => params.scopeKey)).toEqual([raw, "trigger:cron-archived-history"]);
+});
+
 function withdraw(reason: string) {
   const before = fleet.getState();
   if (reason === "vault") {

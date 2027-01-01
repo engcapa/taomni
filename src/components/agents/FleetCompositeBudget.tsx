@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { useT } from "../../lib/i18n";
-import { orchestrationRequest } from "../../lib/orchestration/ipc";
+import { budgetRequest } from "../../lib/orchestration/budgetRequest";
 import { fields } from "../../lib/orchestration/workerOperation";
 import { Button } from "../ui/Button";
 
@@ -44,11 +44,10 @@ export function FleetCompositeBudget({ runId, selected, onSelect, owned }: Props
   useEffect(() => {
     if (!owned()) return;
     let live = true;
-    const requestId = "composite-" + crypto.randomUUID();
     const valid = () => live && current === version.current && owned();
-    void orchestrationRequest<Page>("budget.status", { compositeForRun: runId, ...(after ? { after } : {}) }, requestId)
-      .then(({ ok, result, requestId: reply }) => {
-        if (valid()) setPage(ok && reply === requestId && matchesPage(result, runId, after) ? result : null);
+    void budgetRequest<Page>("budget.status", { compositeForRun: runId, ...(after ? { after } : {}) })
+      .then(({ ok, result }) => {
+        if (valid()) setPage(ok && matchesPage(result, runId, after) ? result : null);
       }).catch(() => { if (valid()) setPage(null); });
     return () => { live = false; };
   }, [runId, after, cursors, current, owned]);

@@ -1,6 +1,6 @@
 import { useLayoutEffect, useRef, useState } from "react";
 import { useT } from "../../lib/i18n";
-import { orchestrationRequest } from "../../lib/orchestration/ipc";
+import { budgetRequest } from "../../lib/orchestration/budgetRequest";
 import {
   cancelIndependent, departures, inspectIndependent, liveSpentEnds, originalPayers, type Retirement, type IndependentAccount, type IndependentChoice,
   type IndependentEvidence, type IndependentRoute, type IndependentTarget,
@@ -38,9 +38,8 @@ type State = { phase: "busy" | "paused"; progress?: PeriodProgress; choice?: Ind
 
 async function readBudget(expected: Pick<IndependentRoute, "scopeKey" | "renewalReview" | "resetAtMs">) {
   const { scopeKey, renewalReview, resetAtMs } = expected;
-  const id = "independent-budget-" + crypto.randomUUID();
-  const { ok, result, requestId } = await orchestrationRequest<Budget>("budget.status", { scopeKey }, id);
-  if (!ok || requestId !== id || !result || !completeBudgetPeriod(result, scopeKey) || result.renewalReview !== renewalReview
+  const { ok, result } = await budgetRequest<Budget>("budget.status", { scopeKey });
+  if (!ok || !result || !completeBudgetPeriod(result, scopeKey) || result.renewalReview !== renewalReview
     || result.resetAtMs !== resetAtMs || result.reservedNano !== "0" || result.unknownNano !== "0"
     || result.actorRecoveryRequired || result.previousPeriodUnresolved || result.carryReview) throw new Error();
   return result;

@@ -55,6 +55,10 @@ afterEach(() => {
 async function select(key = scopeKey) {
   render(<AgentsPlatformView />);
   fireEvent.click(await ready("run-tools"));
+  await selectAccount(key);
+}
+
+async function selectAccount(key: string) {
   change("budget-target", "composite");
   await ready("composite-policy");
   change("composite-policy", key);
@@ -234,6 +238,11 @@ it("drops stale grants on expiry, subscription change, capability removal and Va
   await ready("account-cycles");
   act(() => fleet.setState({ subscriptionId: "later" }));
   expect(absent("account-cycles")).toBeNull();
+  expect(absent("composite-selected")).toBeNull();
+  expect(absent("shared-cycle-check")).toBeNull();
+  expect(el("budget-target")).toHaveValue("run");
+  await selectAccount(scopeKey);
+  enter();
   click("shared-cycle-check");
   await ready("account-cycles");
   act(() => vault.setState({ transitionPending: true }));
@@ -255,7 +264,18 @@ it.each(["count", "capability", "subscription"])("rejects a changed %s on the fi
     return result;
   });
   click("budget-renew");
-  await screen.findByText(/Could not confirm the closing amounts/);
+  if (fault === "subscription") {
+    // The replacement subscriber must not receive the former owner's receipt or error.
+    await waitFor(() => expect(el("budget-target")).toHaveValue("run"));
+    await waitFor(() => expect(el("budget-read")).toBeEnabled());
+    expect(absent("composite-selected")).toBeNull();
+    expect(absent("tools-result")).toBeNull();
+    expect(absent("tools-error")).toBeNull();
+    expect(absent("budget-history")).toBeNull();
+    expect(absent("budget-renew-confirm")).toBeNull();
+  } else {
+    await screen.findByText(/Could not confirm the closing amounts/);
+  }
   expect(writes()).toHaveLength(1);
   expect(absent("account-cycles")).toBeNull();
 });
