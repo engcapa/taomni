@@ -1,18 +1,21 @@
 """Checks of the local HTML observation contract, separate from app QA evidence."""
 from copy import deepcopy
+import errno
 import json
 from pathlib import Path
 import shutil
+import socket
 import subprocess
 import tempfile
 import time
 import unittest
+from unittest.mock import Mock, patch
 
 import yaml
 
-from qa_ui_auto.fixtures.html_network_test import Servers, check_listeners, fixture_files
+from qa_ui_auto.fixtures.html_network_test import Servers, check_listeners, check_reserved_port, fixture_files
 from qa_ui_auto.html_offline_observation import (
-    NATIVE, PARENT, OBSERVATIONS, READ, STATES, check_lifecycle, matches,
+    NATIVE, PARENT, OBSERVATIONS, READ, STATES, await_macos_startup, check_lifecycle, matches,
     verify_controls, verify_interval, verify_receiver,
 )
 from qa_ui_auto.html_preview_observation import (
@@ -30,6 +33,78 @@ def focused():
 
 
 class OfflineObservations(unittest.TestCase):
+    @patch("qa_ui_auto.html_offline_observation.time")
+    def test_macos_startup_preserves_denials_and_requires_quiet_before_entry(self, clock):
+        ticks = 0
+
+        def advance(seconds):
+            nonlocal ticks
+            ticks += round(seconds * 1000)
+
+        clock.sleep.side_effect = advance
+        clock.monotonic.side_effect = lambda: ticks / 1000
+        with tempfile.TemporaryDirectory() as tmp:
+            server = Servers(Path(tmp), "startup")
+            try:
+                check_listeners(server)
+                until = time.monotonic() + 2
+                while len(controls := read_events(server.log)) < 10 and time.monotonic() < until:
+                    time.sleep(.01)
+            finally:
+                server.close()
+        denied = dict(event="forbidden-connect", service="release", route="app", path="443")
+        marker = dict(event="preview-boundary")
+        ready = Mock()
+
+        def burst():
+            return controls + [denied] * (3 if ticks >= 4400 else 0)
+
+        await_macos_startup(burst, ready)
+        self.assertGreaterEqual(ticks, 4900)
+        self.assertGreater(ready.call_count, 1)
+        self.assertEqual(verify_interval(burst() + [marker], "native"), 3)
+        with self.assertRaisesRegex(StepError, "new traffic"):
+            verify_interval(burst() + [marker, denied], "native")
+        await_macos_startup(lambda: controls, ready)
+        with self.assertRaisesRegex(StepError, "unexpected network"):
+            await_macos_startup(lambda: controls + [dict(denied, route="custom")], ready)
+        with self.assertRaisesRegex(StepError, "history changed"):
+            await_macos_startup(Mock(side_effect=[controls + [denied], controls]), ready)
+        with self.assertRaisesRegex(StepError, "lost focus"):
+            await_macos_startup(burst, Mock(side_effect=[None, StepError("lost focus")]))
+        with self.assertRaisesRegex(StepError, "did not settle"):
+            await_macos_startup(lambda: controls + [denied] * (ticks // 200), ready)
+
+    def test_unsupported_acceptconn_requires_bound_non_listening_socket(self):
+        with socket.socket() as reserved:
+            reserved.bind(("127.0.0.1", 0))
+            unsupported = Mock(wraps=reserved)
+            unsupported.getsockopt.side_effect = OSError(errno.ENOPROTOOPT, "unsupported")
+            check_reserved_port(unsupported)
+            self.assertIsNone(reserved.gettimeout())
+            reserved.listen()
+            with self.assertRaisesRegex(RuntimeError, "unexpectedly listens"):
+                check_reserved_port(unsupported)
+            self.assertIsNone(reserved.gettimeout())
+            with socket.create_connection(reserved.getsockname(), timeout=5):
+                with self.assertRaisesRegex(RuntimeError, "accepted a connection"):
+                    check_reserved_port(unsupported)
+            self.assertIsNone(reserved.gettimeout())
+
+    def test_unavailable_endpoint_rejects_uncertain_results(self):
+        endpoint = Mock()
+        endpoint.getsockopt.side_effect = OSError(errno.EBADF, "closed")
+        with self.assertRaises(OSError):
+            check_reserved_port(endpoint)
+        endpoint.getsockopt.side_effect = OSError(errno.ENOPROTOOPT, "unsupported")
+        endpoint.getsockname.return_value = ("192.0.2.1", 30004)
+        with self.assertRaisesRegex(RuntimeError, "loopback"):
+            check_reserved_port(endpoint)
+        endpoint.getsockname.return_value = ("127.0.0.1", 30004)
+        endpoint.accept.side_effect = TimeoutError("no answer")
+        with self.assertRaises(TimeoutError):
+            check_reserved_port(endpoint)
+
     def test_control_matrix_rejects_missing_evidence_and_any_new_listener_event(self):
         with tempfile.TemporaryDirectory() as tmp:
             server = Servers(Path(tmp), "receipt")

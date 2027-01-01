@@ -7,6 +7,7 @@ publish = false
 
 [features]
 windows-cef-candidate = []
+windows-cef-release = ["windows-cef-candidate"]
 windows-cef-local-qualification = ["windows-cef-candidate"]
 
 [dependencies]

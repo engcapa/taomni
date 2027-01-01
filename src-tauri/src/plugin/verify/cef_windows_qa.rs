@@ -1,6 +1,6 @@
 //! Opt-in Windows QA bridge for exercising the shipping ZIP verifier and
-//! installer. Never compiled into a desktop binary. Does not execute payloads.
-//! The runner owns the temporary directory and deletes it after the engine exits.
+//! installer. Never compiled into a desktop binary. Only an explicit public
+//! rehearsal can start a verified release host in a disposable profile.
 
 use std::fs::{self, File};
 use std::path::{Path, PathBuf};
@@ -12,6 +12,7 @@ use crate::plugin::data_contract::{require_directory, require_file};
 use crate::plugin::install::{ModuleInstaller, UninstalledModule};
 use crate::plugin::{ModuleManifest, PluginStatus};
 
+mod public_release;
 mod updates;
 mod workbench;
 

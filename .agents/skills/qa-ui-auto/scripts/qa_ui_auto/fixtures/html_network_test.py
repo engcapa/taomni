@@ -6,6 +6,7 @@ setup failure is a failed fixture, not a passing skip.
 """
 from __future__ import annotations
 
+import errno
 import hashlib
 import http.client
 import json
@@ -223,7 +224,39 @@ def check_listeners(servers: Servers) -> None:
                 raise RuntimeError("HTML network listener failed its own positive control")
         finally:
             client.close()
-    if servers.invalid.getsockopt(socket.SOL_SOCKET, socket.SO_ACCEPTCONN):
+    check_reserved_port(servers.invalid)
+
+
+def check_reserved_port(reserved: socket.socket) -> None:
+    """Keep the reservation open and require positive evidence that it cannot accept."""
+    try:
+        listening = reserved.getsockopt(socket.SOL_SOCKET, socket.SO_ACCEPTCONN)
+    except OSError as failure:
+        # Darwin exposes the constant even when getsockopt rejects it.
+        # XNU accept(2) checks SO_ACCEPTCONN before the pending queue.
+        # EINVAL means this bound TCP socket is not listening. A listening
+        # socket with an empty queue returns EWOULDBLOCK and must fail.
+        if failure.errno != errno.ENOPROTOOPT:
+            raise
+        host, port = reserved.getsockname()
+        if host != "127.0.0.1" or not port:
+            raise RuntimeError("invalid loopback port reservation") from failure
+        previous = reserved.gettimeout()
+        reserved.setblocking(False)
+        try:
+            try:
+                connection, _ = reserved.accept()
+            except BlockingIOError as error:
+                raise RuntimeError("reserved unavailable proxy port unexpectedly listens") from error
+            except OSError as error:
+                if error.errno in (errno.EINVAL, getattr(socket, "WSAEINVAL", errno.EINVAL)):
+                    return
+                raise
+            connection.close()
+            raise RuntimeError("reserved unavailable proxy port accepted a connection")
+        finally:
+            reserved.settimeout(previous)
+    if listening:
         raise RuntimeError("reserved unavailable proxy port unexpectedly listens")
 
 

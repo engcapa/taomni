@@ -51,6 +51,7 @@ jobs:
             rdp-client) dependencies=(src/lib/rdpViewerHost.ts src/lib/rdpViewerContract.ts) ;;
             mail) dependencies=(src/lib/mail src/lib/mailHtml ':(glob)src/lib/mail*.ts') ;;
             mfa) dependencies=(src/lib/mfa) ;;
+            tao-browser) dependencies=(src-tauri/crates/taomni-plugin-api/frontend/ui src/styles/ui-foundations.css src/styles/ui-typography.css src/styles/modal.css) ;;
             screenshot) dependencies=(vite-plugins/screenshotOcr.ts scripts/stage-vnc-frontend.py) ;;
             sockscap) dependencies=(src/lib/sockscap src/lib/sockscap.ts src/lib/sessionPaths.ts src/lib/sockscapPreflight.ts) ;;
             rdp-server|vnc-server|servers) dependencies=(vite-plugins/serverSettings.ts src/lib/servers) ;;

@@ -10,6 +10,75 @@ import { listStableModules } from "./release-version-utils.mjs";
 const repoRoot = join(import.meta.dirname, "..");
 const workflow = readFileSync(new URL("../.github/workflows/release-modules.yml", import.meta.url), "utf8").replace(/\r\n/g, "\n");
 
+test("Tao Browser release planning requires a reviewed Windows payload and the production frontend", (t) => {
+  const root = mkdtempSync(join(tmpdir(), "taomni-browser-release-"));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const source = workflow.split("Inspect the stable module manifest and build targets")[1]
+    .split("python - <<'PY'\n")[1].split("\n          PY\n")[0].replace(/^ {10}/gm, "");
+  const directory = join(root, "src-tauri/plugins/tao-browser");
+  mkdirSync(directory, { recursive: true });
+  const output = join(root, "outputs");
+  const gitDir = spawnSync("git", ["rev-parse", "--absolute-git-dir"], { encoding: "utf8" }).stdout.trim();
+  writeFileSync(join(directory, "Cargo.toml"), '[package]\nname="taomni-plugin-tao-browser"\n');
+  const plan = (status, platforms) => {
+    const raw = readFileSync(join(repoRoot, "src-tauri/plugins/tao-browser/module.json"), "utf8");
+    writeFileSync(join(directory, "module.json"), JSON.stringify({ ...JSON.parse(raw), status, platforms }));
+    writeFileSync(output, "");
+    return spawnSync(process.platform === "win32" ? "python" : "python3", ["-"], {
+      input: source, encoding: "utf8", cwd: root, env: { ...process.env, GIT_DIR: gitDir,
+        GITHUB_OUTPUT: output, MODULE_SLUG: "tao-browser", RELEASE_TAG: "", PACKAGE_ONLY: "true",
+        MACOS_RUNNER: "macos-15", REHEARSAL_BASELINE_RUN: "", BASELINE_TAG: "v0.6.0" },
+    });
+  };
+  const platform = ["windows-x86_64"];
+  assert.match(plan("provisional", platform).stderr, /reviewed stable Windows/);
+  assert.match(plan("stable", [...platform, "linux-x86_64"]).stderr, /reviewed stable Windows/);
+  const ok = plan("stable", platform);
+  assert.equal(ok.status, 0, ok.stderr);
+  const outputs = readFileSync(output, "utf8");
+  assert.match(outputs, /built_frontend=true/);
+  const { include } = JSON.parse(outputs.match(/^matrix=(.*)$/m)[1]);
+  assert.deepEqual(include.map(({ platform }) => platform), platform);
+  assert.match(workflow, /--features windows-cef-release --release --target x86_64-pc-windows-msvc --locked/);
+  assert.match(workflow, /tao-browser-runtime\/build\.py --output browser-runtime[\s\S]+windows\.py --runtime browser-runtime --attach unsigned-module/);
+  const signer = workflow.split("\n  sign:\n")[1].split("\n  publish:\n")[0];
+  const staged = signer.indexOf("stage-vnc-frontend.py trusted-desktop-frontend");
+  const inspected = signer.indexOf("--inspect-browser candidate/unsigned-module");
+  assert.ok(staged >= 0 && staged < inspected && inspected < signer.indexOf("TAURI_SIGNING_PRIVATE_KEY:"));
+  assert.match(signer, /releaseDeclarationMatches == true/);
+  assert.doesNotMatch(workflow, /TAOMNI_CEF_WORKBENCH_PIN|TAOMNI_CEF_WINDOWS_RUNTIME_RUN_ID|--features windows-cef-candidate/);
+});
+
+test("Tao Browser release planning binds the renderer bytes and both source revisions", (t) => {
+  const root = mkdtempSync(join(tmpdir(), "taomni-browser-frontend-"));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const frontend = join(root, "built");
+  const payload = join(root, "payload");
+  mkdirSync(frontend);
+  mkdirSync(payload);
+  writeFileSync(join(payload, "module.json"), readFileSync(join(repoRoot, "src-tauri/plugins/tao-browser/module.json")));
+  const entry = join(frontend, "index.js");
+  const source = "1".repeat(40);
+  const tooling = "2".repeat(40);
+  const renderer = "export const fixture = 1;";
+  const stage = (destination, revision = source, builder = tooling) => spawnSync(
+    process.platform === "win32" ? "python" : "python3",
+    [join(repoRoot, "scripts/stage-vnc-frontend.py"), frontend, destination, revision, builder, "tao-browser"],
+    { encoding: "utf8" },
+  );
+  writeFileSync(entry, renderer);
+  const receipt = stage("--receipt");
+  assert.equal(receipt.status, 0, receipt.stderr);
+  assert.match(stage(payload, tooling).stderr, /Frontend receipt does not match/);
+  assert.match(stage(payload, source, source).stderr, /Frontend receipt does not match/);
+  writeFileSync(entry, renderer + " ");
+  assert.match(stage(payload).stderr, /Frontend receipt does not match/);
+  writeFileSync(entry, renderer);
+  const accepted = stage(payload);
+  assert.equal(accepted.status, 0, accepted.stderr);
+  assert.equal(readFileSync(join(payload, "frontend/index.js"), "utf8"), renderer);
+});
+
 test("release planning accepts a renderer without Cargo and builds a declared host", (t) => {
   const root = mkdtempSync(join(tmpdir(), "taomni-module-source-"));
   t.after(() => rmSync(root, { recursive: true, force: true }));

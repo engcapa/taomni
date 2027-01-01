@@ -89,6 +89,11 @@ impl ReleaseSigner {
     }
 
     #[cfg(test)]
+    pub(crate) fn test_public_key(&self) -> String {
+        self.public.to_box().unwrap().to_string()
+    }
+
+    #[cfg(test)]
     pub(crate) fn test_verifier(&self) -> &VerifyingKey {
         &self.verifier
     }

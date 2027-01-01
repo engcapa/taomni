@@ -8,6 +8,7 @@ pub mod proxy_challenge;
 pub mod proxy_endpoint;
 pub mod public_web;
 pub mod startup;
+pub mod windows_release;
 use serde::{Deserialize, Serialize};
 use url::{Host, Url};
 
