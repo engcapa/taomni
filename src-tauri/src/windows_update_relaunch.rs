@@ -50,36 +50,59 @@ fn shell_launch(exe: &Path, directory: &Path, args: BSTR) -> windows::core::Resu
     // automation object executes in the shell process and inherits its PATH.
     unsafe {
         let windows: IShellWindows = CoCreateInstance(&ShellWindows, None, CLSCTX_LOCAL_SERVER)?;
-        #[cfg(test)]
-        eprintln!("Explorer handoff step 1");
         let mut hwnd = 0;
-        let desktop = windows.FindWindowSW(
-            &VARIANT::from(CSIDL_DESKTOP as i32),
-            &VARIANT::default(),
-            SWC_DESKTOP,
-            &mut hwnd,
-            SWFO_NEEDDISPATCH,
-        )?;
+        let desktop = windows
+            .FindWindowSW(
+                &VARIANT::from(CSIDL_DESKTOP as i32),
+                &VARIANT::default(),
+                SWC_DESKTOP,
+                &mut hwnd,
+                SWFO_NEEDDISPATCH,
+            )
+            .or_else(|first| {
+                #[cfg(test)]
+                eprintln!(
+                    "No desktop at CSIDL_DESKTOP: {first:?}, count={:?}",
+                    windows.Count()
+                );
+                // Some shells expose the desktop only with an empty location.
+                windows.FindWindowSW(
+                    &VARIANT::default(),
+                    std::ptr::null(),
+                    SWC_DESKTOP,
+                    &mut hwnd,
+                    SWFO_NEEDDISPATCH,
+                )
+            });
         #[cfg(test)]
-        eprintln!("Explorer handoff step 2");
-        let services: IServiceProvider = desktop.cast()?;
-        #[cfg(test)]
-        eprintln!("Explorer handoff step 3");
+        if desktop.is_err() {
+            eprintln!(
+                "No empty-location desktop, shell server available: {:?}",
+                CoCreateInstance::<_, IShellDispatch2>(
+                    &windows::Win32::UI::Shell::Shell,
+                    None,
+                    CLSCTX_LOCAL_SERVER
+                )
+                .map(|_| ())
+            );
+            for i in 1..=5 {
+                std::thread::sleep(std::time::Duration::from_millis(250));
+                let found = windows.FindWindowSW(
+                    &VARIANT::default(),
+                    &VARIANT::default(),
+                    SWC_DESKTOP,
+                    &mut hwnd,
+                    SWFO_NEEDDISPATCH,
+                );
+                eprintln!("Desktop lookup {i} {:?}, hwnd={hwnd}", found.map(|_| ()));
+            }
+        }
+        let services: IServiceProvider = desktop?.cast()?;
         let browser: IShellBrowser = services.QueryService(&SID_STopLevelBrowser)?;
-        #[cfg(test)]
-        eprintln!("Explorer handoff step 4");
         let view = browser.QueryActiveShellView()?;
-        #[cfg(test)]
-        eprintln!("Explorer handoff step 5");
         let background: IDispatch = view.GetItemObject(SVGIO_BACKGROUND)?;
-        #[cfg(test)]
-        eprintln!("Explorer handoff step 6");
         let folder: IShellFolderViewDual = background.cast()?;
-        #[cfg(test)]
-        eprintln!("Explorer handoff step 7");
         let shell: IShellDispatch2 = folder.Application()?.cast()?;
-        #[cfg(test)]
-        eprintln!("Explorer handoff step 8");
         shell.ShellExecute(
             &wide_path(exe),
             &VARIANT::from(args),
