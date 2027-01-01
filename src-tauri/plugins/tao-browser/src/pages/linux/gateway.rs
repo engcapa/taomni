@@ -237,9 +237,9 @@ pub(super) enum Boundary {
 }
 
 impl Boundary {
-    pub fn receive(socket: &UnixStream, route: Route) -> io::Result<Self> {
+    pub fn receive(socket: &UnixStream, route: Route, diagnostic: bool) -> io::Result<Self> {
         use std::os::{fd::OwnedFd, linux::net::SocketAddrExt, unix::net::UnixListener};
-        if !super::NAMESPACE_SDK {
+        if diagnostic || !super::NAMESPACE_SDK {
             return Ok(Self::Attached(Gateway::receive(socket, route)?));
         }
         let fd = OwnedFd::from(receive(socket, b'L')?);
@@ -253,11 +253,9 @@ impl Boundary {
 
     pub fn connect(&mut self) -> io::Result<Option<u32>> {
         let Self::Pending(listener, route) = self else {
-            return if super::NAMESPACE_SDK {
-                Err(denied())
-            } else {
-                Ok(None)
-            };
+            // The census independently requires a service PID for a
+            // normal namespace launch and forbids one in diagnostics.
+            return Ok(None);
         };
         let mut request = libc::pollfd {
             fd: listener.as_raw_fd(),

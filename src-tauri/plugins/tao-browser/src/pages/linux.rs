@@ -190,7 +190,7 @@ pub(super) fn unavailable() -> Option<&'static str> {
 }
 
 pub(super) fn diagnostic_blocked() -> Option<&'static str> {
-    unavailable().or_else(|| NAMESPACE_SDK.then_some("namespace-sdk-requires-sandbox"))
+    unavailable()
 }
 
 pub(super) struct Guard {
@@ -205,10 +205,7 @@ impl Guard {
         base: &Path,
         diagnostic: bool,
     ) -> io::Result<Self> {
-        if diagnostic && NAMESPACE_SDK {
-            return Err(refused());
-        }
-        let link = gateway::Boundary::receive(socket, route)?;
+        let link = gateway::Boundary::receive(socket, route, diagnostic)?;
         Ok(Self {
             link,
             census: census::Census::new(pid, base, diagnostic)?,

@@ -130,7 +130,8 @@ class Package:
                   and sdk["graphics"] in ("iris", "software-compositor")
                   and all(re.fullmatch("[a-f0-9]{64}", sdk[key]) for key in ("sha256", "policy"))
                   and sdk["policy"] == digest_file(ROOT / "qa-ui-auto-tests/native/browser-v2/compat/linux-sdk-policy.json")
-                  and owner.case_id not in ("TC-BV2-COMPAT-006", "TC-BV2-COMPAT-007"),
+                  and ((owner.case_id in ("TC-BV2-COMPAT-006", "TC-BV2-COMPAT-007")) ==
+                       (os.getenv("TAOMNI_QA_BROWSER_DIAGNOSTIC") == "1")),
                   "Unattributed or unsupported Linux namespace package")
         migration = owner.case_id == "TC-BV2-COMPAT-001"
         self.active = "current"

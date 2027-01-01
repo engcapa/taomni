@@ -158,13 +158,8 @@ bool NoOrphan(int parent) {
 }  // namespace
 
 bool Enter(int control, bool diagnostic) {
-#ifdef TAO_LINUX_NAMESPACE_SDK
-  // This SDK requires Chromium's private namespace launcher. No
-  // unsandboxed entry exists, regardless of the local preference.
-  if (diagnostic) return false;
-#else
-  (void)diagnostic;
-#endif
+  // Even the explicit diagnostic keeps the outer non-root, PID, mount
+  // and network boundaries. Its CEF children are direct exec descendants.
   struct stat record{};
   if (fstat(203, &record) || !S_ISREG(record.st_mode) || record.st_nlink != 1 ||
       fcntl(203, F_SETFD, FD_CLOEXEC)) return false;
@@ -183,10 +178,15 @@ bool Enter(int control, bool diagnostic) {
       mount(nullptr, "/", nullptr, MS_REC | MS_PRIVATE, nullptr) ||
       !PrivateResolver()) return false;
 #ifdef TAO_LINUX_NAMESPACE_SDK
-  // Only the actual NetworkService will ever own an Internet interface.
-  int gate = NamespaceListener();
-  if (gate < 0 || !Transfer(control, gate, 'L') || close(gate)) return false;
+  if (!diagnostic) {
+    // Only the actual sandboxed NetworkService owns an Internet interface.
+    int gate = NamespaceListener();
+    if (gate < 0 || !Transfer(control, gate, 'L') || close(gate)) return false;
+  } else if (!ConfigureNetwork(control)) {
+    return false;
+  }
 #else
+  (void)diagnostic;
   if (!ConfigureNetwork(control)) return false;
 #endif
   int parent = static_cast<int>(syscall(SYS_pidfd_open, getpid(), 0));
@@ -212,10 +212,13 @@ bool CheckChild(int argc, char** argv) {
   // No browser entry is reachable through this branch. The authenticated
   // parent makes the mode decision and independently audits each process.
   std::string_view role;
-  bool diagnostic = false;
+  bool diagnostic = false, direct_exec = false;
   for (int i = 1; i < argc; ++i) {
     const std::string_view option(argv[i]);
-    if (option == "--no-sandbox") diagnostic = true;
+    if (option == "--no-sandbox" && !diagnostic) diagnostic = true;
+    else if (option.starts_with("--no-sandbox")) return false;
+    if (option == "--no-zygote" && !direct_exec) direct_exec = true;
+    else if (option.starts_with("--no-zygote")) return false;
     if (option.starts_with("--type=")) {
       if (!role.empty()) return false;
       role = option.substr(7);
@@ -227,17 +230,20 @@ bool CheckChild(int argc, char** argv) {
       if (option.starts_with(prefix)) return false;
     }
   }
+  if (diagnostic) {
+    return getpid() > 2 && getppid() == 2 &&
+           (role == "gpu-process" || role == "utility" || role == "renderer");
+  }
+  if (direct_exec) return false;
 #ifdef TAO_LINUX_NAMESPACE_SDK
-  if (diagnostic) return false;
   if (role == "zygote") return NamespaceZygote() && fork_policy::install();
   return NamespaceService(argc, argv);
 #else
   // A sandboxed Linux zygote is init inside its own PID namespace.
   // Other children must belong to an existing launcher.
-  if (role == "zygote" && !diagnostic)
+  if (role == "zygote")
     return getpid() == 1 && getppid() == 0 && fork_policy::install();
   if (getpid() <= 2 || getppid() <= 1) return false;
-  if (role == "zygote") return diagnostic;
   return role == "gpu-process" || role == "utility" || role == "renderer";
 #endif
 }

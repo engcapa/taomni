@@ -16,11 +16,19 @@
 namespace tao_browser {
 namespace {
 
-bool SafeFlags(CefRefPtr<CefCommandLine> args, bool diagnostic) {
+bool SafeFlags(CefRefPtr<CefCommandLine> args, bool diagnostic, bool child = false) {
   if (!args || args->HasSwitch("no-sandbox") != diagnostic) return false;
+  if (args->HasSwitch("no-zygote")) {
+#if defined(__linux__)
+    if (!child || !diagnostic || !args->GetSwitchValue("no-zygote").empty()) return false;
+#else
+    (void)child;
+    return false;
+#endif
+  }
   for (const auto* key : {"disable-gpu-sandbox", "no-zygote-sandbox",
                           "disable-namespace-sandbox", "disable-seccomp-filter-sandbox",
-                          "disable-landlock-sandbox", "no-zygote", "zygote-cmd-prefix",
+                          "disable-landlock-sandbox", "zygote-cmd-prefix",
                           "single-process", "in-process-gpu", "disable-web-security",
                           "enable-media-stream", "use-fake-ui-for-media-stream",
                           "auto-accept-camera-and-microphone-capture",
@@ -186,7 +194,12 @@ class Engine final : public CefApp, public CefBrowserProcessHandler, public CefT
 #endif
     args->AppendSwitchWithValue("ozone-platform", wayland ? "wayland" :
         lease_.display == EngineLease::Display::X11 ? "x11" : "headless");
-    if (!lease_.diagnostic) {
+    if (lease_.diagnostic) {
+      // Chromium's explicit no-sandbox mode supports direct exec. Never
+      // create an unprotected zygote. The normal SDK launcher continues
+      // to require nested namespaces and its full kernel proof.
+      args->AppendSwitch("no-zygote");
+    } else {
       args->AppendSwitch("no-unsandboxed-zygote");
 #ifndef TAO_LINUX_NAMESPACE_SDK
       args->AppendSwitch("gpu-sandbox-start-early");
@@ -197,7 +210,7 @@ class Engine final : public CefApp, public CefBrowserProcessHandler, public CefT
   }
 
   void OnBeforeChildProcessLaunch(CefRefPtr<CefCommandLine> args) override {
-    if (!SafeFlags(args, lease_.diagnostic)) std::_Exit(75);
+    if (!SafeFlags(args, lease_.diagnostic, true)) std::_Exit(75);
 #ifdef _WIN32
     if (DenyOptionalMetrics(network_, args)) return;
 #endif
@@ -205,6 +218,7 @@ class Engine final : public CefApp, public CefBrowserProcessHandler, public CefT
     const auto service = args->GetSwitchValue("utility-sub-type");
     const auto sandbox = args->GetSwitchValue("service-sandbox-type");
     const auto role = ChildRole(type.ToString(), service.ToString(), sandbox.ToString(), lease_.devices);
+    if (role == Role::Zygote && lease_.diagnostic) std::_Exit(76);
     if (role == Role::Refused) {
 #ifdef _WIN32
       // A public site can prompt Chromium to request a utility outside our

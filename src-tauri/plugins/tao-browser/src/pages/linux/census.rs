@@ -86,6 +86,7 @@ fn classify(fields: &[&str], diagnostic: bool) -> io::Result<Role> {
     let mut subtype = None;
     let mut sandbox = None;
     let mut disabled = false;
+    let mut direct_exec = false;
     let mut fatal = false;
     for &s in fields {
         if s == "--" || s.starts_with('-') && !s.starts_with("--") {
@@ -95,12 +96,16 @@ fn classify(fields: &[&str], diagnostic: bool) -> io::Result<Role> {
             disabled = true;
             continue;
         }
+        if s == "--no-zygote" && !direct_exec && diagnostic {
+            direct_exec = true;
+            continue;
+        }
         if [
             "--disable-gpu-sandbox",
             "--single-process",
             "--in-process-gpu",
             "--ignore-certificate-errors",
-            "--no-zygote-sandbox",
+            "--no-zygote",
             "--disable-namespace-sandbox",
             "--disable-seccomp-filter-sandbox",
             "--no-sandbox",
@@ -137,7 +142,7 @@ fn classify(fields: &[&str], diagnostic: bool) -> io::Result<Role> {
             }
         }
     }
-    if role.is_none() && subtype.is_none() && sandbox.is_none() && !disabled {
+    if role.is_none() && subtype.is_none() && sandbox.is_none() && !disabled && !direct_exec {
         return Ok(Role::Browser);
     }
     if diagnostic != disabled {
@@ -146,7 +151,7 @@ fn classify(fields: &[&str], diagnostic: bool) -> io::Result<Role> {
     let tag = match (role, subtype, sandbox) {
         (Some("renderer"), None, None) => b'r',
         (Some("gpu-process"), None, None) if diagnostic || fatal => b'g',
-        (Some("zygote"), None, None) => b'z',
+        (Some("zygote"), None, None) if !diagnostic => b'z',
         (Some("utility"), Some("network.mojom.NetworkService"), Some("network")) => b'n',
         (Some("utility"), Some("storage.mojom.StorageService"), Some("utility")) => b's',
         (Some("utility"), Some("audio.mojom.AudioService"), Some("audio")) if !diagnostic => b'a',
@@ -344,7 +349,11 @@ impl Census {
             }
             credentials(&status, role, self.diagnostic, self.floor)?;
             same_image(&entry.join("exe"), &self.binary)?;
-            topology.record(&entry, pid, ppid, role, &pids, &status, self.floor)?;
+            if self.diagnostic {
+                topology.record_diagnostic(&entry, pid, ppid, role)?;
+            } else {
+                topology.record(&entry, pid, ppid, role, &pids, &status, self.floor)?;
+            }
             if let Role::Child(tag) = role {
                 if tag == b'n' && self.network_pid.is_some_and(|service| service != pid) {
                     return Err(gap("browser-network-identity"));
@@ -405,9 +414,11 @@ impl Census {
         {
             return Err(gap("browser-incomplete-role-census"));
         }
-        if NAMESPACE_SDK {
+        if self.diagnostic {
+            topology.complete_diagnostic()?;
+        } else if NAMESPACE_SDK {
             topology.authenticate(&mut self.evidence)?;
-        } else if !self.diagnostic {
+        } else {
             // The vendor zygote has no independent challenge endpoint.
             // Extra seccomp filters alone cannot confer page admission.
             return Err(gap("browser-zygote-policy-unattributed"));
@@ -417,7 +428,7 @@ impl Census {
     }
 
     pub fn establish(&mut self, network_pid: Option<u32>) -> io::Result<()> {
-        if network_pid.is_some() != super::NAMESPACE_SDK {
+        if network_pid.is_some() != (super::NAMESPACE_SDK && !self.diagnostic) {
             return Err(gap("browser-network-handoff"));
         }
         self.network_pid = network_pid;
@@ -521,6 +532,24 @@ mod tests {
             .is_err()
         );
         assert!(classify(b"cef\0--type=renderer\0--no-sandbox\0", true).is_ok());
+    }
+    #[test]
+    fn direct_child_switches_require_diagnostic_mode_and_a_concrete_role() {
+        for argv in [
+            "cef --type=renderer --no-zygote",
+            "cef --no-zygote --no-sandbox",
+            "cef --type=zygote --no-sandbox",
+            "cef --type=renderer --no-zygote-sandbox --no-sandbox",
+            "cef --type=renderer --no-zygote=1 --no-sandbox",
+            "cef --type=renderer --no-zygote --no-zygote --no-sandbox",
+        ] {
+            assert!(classify(argv.as_bytes(), false).is_err());
+            assert!(classify(argv.as_bytes(), true).is_err());
+        }
+        assert_eq!(
+            classify(b"cef --type=renderer --no-sandbox --no-zygote", true).unwrap(),
+            Role::Child(b'r')
+        );
     }
     #[test]
     fn kernel_privileges_and_inherited_policies_are_never_positive_sandbox_evidence() {

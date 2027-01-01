@@ -217,8 +217,8 @@ def main():
             "Alternate local displays require a controlled native group")
     kit = None
     if args.namespace_kit or args.kit_sha256 or args.iris:
-        require(args.namespace_kit and args.kit_sha256 and args.local and group not in ("restricted", "diagnostic"),
-                "The separate Linux namespace launcher requires normal sandboxing")
+        require(args.namespace_kit and args.kit_sha256 and args.local and group != "restricted",
+                "The Linux namespace launcher requires a local signed comparison")
         from linux_sdk import Kit
         kit = Kit(args.namespace_kit, args.kit_sha256, iris=args.iris)
     env = base_env(group)

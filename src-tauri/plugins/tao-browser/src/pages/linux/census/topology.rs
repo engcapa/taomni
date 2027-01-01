@@ -26,7 +26,7 @@ impl Tree {
         fields: &[&str],
         diagnostic: bool,
     ) -> io::Result<Role> {
-        if !NAMESPACE_SDK {
+        if diagnostic || !NAMESPACE_SDK {
             return classify(fields, diagnostic);
         }
         let parent = self
@@ -55,6 +55,56 @@ impl Tree {
             (Role::Keeper(owner), Role::Child(tag)) if owner == tag => Ok(result),
             _ => Err(gap("browser-unexpected-parent")),
         }
+    }
+
+    // Direct exec uses the private per-launch namespaces. Verify the
+    // browser is the sole creator of all CEF children in that namespace.
+    pub fn record_diagnostic(
+        &mut self,
+        entry: &Path,
+        pid: u32,
+        parent: u32,
+        role: Role,
+    ) -> io::Result<()> {
+        let scopes = [ns(entry, "user")?, ns(entry, "net")?, ns(entry, "pid")?];
+        let owner = self.roles.get(&parent).copied();
+        let valid = match (owner, role) {
+            (None, Role::Guard) => self.roles.is_empty(),
+            (Some(Role::Guard), Role::Init) => self
+                .groups
+                .get(&parent)
+                .is_some_and(|ns| ns[..2] == scopes[..2] && ns[2] != scopes[2]),
+            (Some(Role::Init), Role::Browser)
+            | (Some(Role::Browser), Role::Child(b'r' | b's' | b'n' | b'g')) => {
+                self.groups.get(&parent) == Some(&scopes)
+            }
+            _ => false,
+        };
+        if !valid || self.roles.insert(pid, role).is_some() {
+            return Err(gap("browser-diagnostic-parent"));
+        }
+        self.groups.insert(pid, scopes);
+        Ok(())
+    }
+    pub fn complete_diagnostic(&self) -> io::Result<()> {
+        for required in [
+            Role::Guard,
+            Role::Init,
+            Role::Browser,
+            Role::Child(b'n'),
+            Role::Child(b'g'),
+        ] {
+            if self
+                .roles
+                .values()
+                .filter(|role| **role == required)
+                .count()
+                != 1
+            {
+                return Err(gap("browser-diagnostic-owner"));
+            }
+        }
+        Ok(())
     }
 
     fn guard(&self, parent: u32, pid: u32) -> io::Result<()> {

@@ -242,7 +242,8 @@ def census(bundle, *, instances=1, diagnostic=False, chrome=True):
             args = posix_metrics.arguments(proc) if LINUX else proc.cmdline()
             role = classify(args)
             valid = {"browser", "gpu", "network", "storage", "audio", "video", "renderer", "zygote"}
-            if protected:
+            off = diagnostic and root in private
+            if protected and not off:
                 role = posix_metrics.private_role(proc, args, role)
                 valid |= {"gpu-guard", "network-guard", "gpu-broker", "network-broker"}
             check(role in valid,
@@ -257,7 +258,9 @@ def census(bundle, *, instances=1, diagnostic=False, chrome=True):
                 check(member in inventory and digest_file(image) == inventory[member]["sha256"],
                       "Engine image differs from the signed runtime")
                 images.add(image)
-            off = diagnostic and root in private
+            if LINUX:
+                check((off or not any(arg.startswith("--no-zygote") for arg in args))
+                      and (not off or role != "zygote"), "Diagnostic and normal child launch modes were mixed")
             if role != "browser":
                 check(("--no-sandbox" in args) == off, "The engine's sandbox mode differs from the requested session")
             roles = groups.setdefault(root, Counter())
@@ -285,7 +288,12 @@ def census(bundle, *, instances=1, diagnostic=False, chrome=True):
     if diagnostic:
         check(len(private) == 1, "A diagnostic requires exactly one disposable engine")
     if protected:
-        posix_metrics.verify_tree(groups)
+        posix_metrics.verify_tree({root: rows for root, rows in groups.items() if not (diagnostic and root in private)})
+        if diagnostic:
+            root, = private
+            row = groups[root]
+            check(row["browser"] == 3 and set(row) <= {"browser", "renderer", "storage", "gpu", "network"}
+                  and row["renderer"] >= 1, "Diagnostic failed the isolated direct-exec census")
     return Census(desktop, host, pending, groups, roots, verified, tuple(executions))
 
 
