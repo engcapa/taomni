@@ -1,11 +1,11 @@
 id: TC-STORAGE-005
-title: Approve the initial TOTP snapshot inside an installed signed MFA host
+title: Migrate TOTP and upload later account edits from an installed signed MFA host
 description: >-
   Install and verify a signed renderer, prepare a Vault with two existing synthetic accounts,
   postpone and then complete pairing against a loopback Drive. Reopen the manager to
   check both accounts and the advanced local HOTP counter.
 covers: [F-STORAGE-1, F-MFA-1, F-Modules-1, F-BACKUP-2]
-ui_standard: [UI-FRM-01, UI-BTN-03]
+ui_standard: [UI-FRM-01, UI-BTN-03, UI-CHK-03, UI-OTH-03]
 tags: [storage, mfa, modules, native-boundary, p0]
 modes: [native]
 native_platforms: [Linux, Windows, macOS]
@@ -75,12 +75,19 @@ steps:
 - assert_text: {selector: '[data-testid="storage-dataset-summary"]', contains: Sync completed}
 - assert_file_contains: {path: '${fixture.backup_service_events}', contains: download_sha256=}
 - click: '[data-testid="storage-dataset-later"]'
+- assert_file_contains: {path: '${fixture.backup_service_events}', contains: sync_distinct_readbacks=1}
+- click: '[data-testid="storage-auto"][aria-checked="false"]:not([aria-busy="true"])'
+- wait_for: '[data-testid="storage-auto"][aria-checked="true"]:not([aria-busy="true"])'
 - click: '[data-testid="nav-mode-home"]'
 - click: '[data-testid="side-tab-tools"]'
 - click: '[data-testid="sidebar-tool-mfa"]'
 - wait_for: '[data-testid="mfa-account-row"][data-issuer="Existing TOTP"]'
 - assert_count: {selector: '[data-testid="mfa-account-row"]', equal: 2}
 - assert_text_equals: {selector: '[data-testid="mfa-account-row"][data-issuer="Signed Module HOTP"] [data-testid="mfa-account-code"]', equals: 287 082}
+- click: '[data-testid="mfa-account-row"][data-issuer="Existing TOTP"] [data-testid="mfa-account-pin"]'
+- wait_for: '[data-testid="mfa-account-row"][data-issuer="Existing TOTP"][data-pinned="true"]'
+- assert_file_contains: {path: '${fixture.backup_service_events}', contains: sync_distinct_readbacks=2, timeout_sec: 35}
+- wait_for: {selector: '[data-testid="storage-indicator"][data-state="statusReady"]', timeout_sec: 30}
 - assert_no_runtime_errors: null
 verification:
   review: reviewed
@@ -106,7 +113,7 @@ verification:
   - id: R2
     ui_standard: [UI-FRM-01, UI-BTN-03]
     requirement: Require a password and review before committing the first migration.
-    actions: [35, 36, 38, 40, 45, 46, 47, 50, 52, 53, 57, 58, 59, 63, 64, 65, 66]
+    actions: [35, 36, 38, 40, 45, 46, 47, 50, 52, 53, 57, 58, 59, 63, 67, 68, 69]
     checkpoints:
     - {step: 42, expectation: First listing fails visibly}
     - {step: 43, expectation: Grant refreshed}
@@ -117,7 +124,18 @@ verification:
     - {step: 56, expectation: Password field removed}
     - {step: 61, expectation: Upload completed after approval}
     - {step: 62, expectation: Drive observed download for verification}
-    - {step: 68, expectation: Both accounts retained}
-    - {step: 69, expectation: HOTP counter unchanged}
-    - {step: 70, expectation: No runtime errors}
-    results: [42, 43, 44, 49, 51, 55, 56, 61, 62, 68, 69, 70]
+    - {step: 71, expectation: Both accounts retained}
+    - {step: 72, expectation: HOTP counter unchanged}
+    - {step: 77, expectation: No runtime errors}
+    results: [42, 43, 44, 49, 51, 55, 56, 61, 62, 71, 72, 77]
+  - id: R3
+    requirement: Enabling automatic sync sends a later TOTP pin change without reopening settings.
+    ui_standard: [UI-CHK-03, UI-OTH-03]
+    actions: [65, 73]
+    checkpoints:
+    - {step: 64, expectation: One distinct initial batch}
+    - {step: 66, expectation: Automatic synchronization is enabled}
+    - {step: 74, expectation: The signed renderer shows the saved pin}
+    - {step: 75, expectation: Drive verifies a second distinct encrypted batch}
+    - {step: 76, expectation: Global status returns to ready}
+    results: [64, 66, 74, 75, 76]

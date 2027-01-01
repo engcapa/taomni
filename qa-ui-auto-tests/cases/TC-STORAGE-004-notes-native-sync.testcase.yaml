@@ -1,13 +1,13 @@
 id: TC-STORAGE-004
-title: Native Notes pairing commits an encrypted baseline and reopens the checkpoint
+title: Native Notes pairing recovers a local edit after the Drive service becomes unavailable
 description: The isolated loopback Drive returns an expired grant and a transient list failure. A fresh Notes database still needs an authenticated initial version.
 covers: [F-STORAGE-1, F-TAO-1]
-ui_standard: [UI-CHK-03, UI-A11Y-03, UI-FRM-01, UI-FRM-06]
+ui_standard: [UI-CHK-03, UI-A11Y-03, UI-FRM-01, UI-FRM-06, UI-OTH-03]
 tags: [storage, settings, notes, p1]
 modes: [native]
 native_platforms: [Linux, Windows, macOS]
 fixtures: [reset_db, backup_cloud]
-timeout_sec: 180
+timeout_sec: 270
 steps:
 - open: ${cfg.app.base_url}
 - wait_for: {selector: '[data-testid="welcome-panel"]', timeout_sec: 60}
@@ -44,9 +44,27 @@ steps:
 - click: '[data-testid="storage-dataset-later"]'
 - wait_for: '[data-testid="storage-indicator"]'
 - assert_attribute: {selector: '[data-testid="storage-auto"]', name: aria-checked, equals: 'false'}
-- click: '[data-testid="storage-auto"][aria-checked="false"]'
+- click: '[data-testid="storage-auto"][aria-checked="false"]:not([aria-busy="true"])'
 - wait_for: '[data-testid="storage-auto"][aria-checked="true"]:not([aria-busy="true"])'
-- click: '[data-testid="storage-auto"]'
+- assert_file_contains: {path: '${fixture.backup_service_events}', contains: sync_distinct_readbacks=1}
+- host_write_file: {path: '${fixture.backup_service_mode}', text: storage-offline}
+- click: '[data-testid="nav-mode-home"]'
+- click: '[data-testid="rail-chat-button"]'
+- click: '[data-testid="tao-hub-tab-notes"]'
+- click: '[data-testid="notes-new"]'
+- fill: {selector: '[data-testid="note-editor-title"]', value: Offline native save}
+- fill: {selector: '[data-testid="note-editor-body"]', value: Keep the local edit}
+- blur: '[data-testid="note-editor-body"]'
+- click: '[data-testid="note-editor-back"]'
+- click: '[data-testid="rail-chat-button"]'
+- assert_file_contains: {path: '${fixture.backup_service_events}', contains: storage_offline, timeout_sec: 30}
+- wait_for: {selector: '[data-testid="storage-indicator"][data-state="statusOffline"]', timeout_sec: 30}
+- host_write_file: {path: '${fixture.backup_service_mode}', text: normal}
+- assert_file_contains: {path: '${fixture.backup_service_events}', contains: sync_distinct_readbacks=2, timeout_sec: 75}
+- wait_for: {selector: '[data-testid="storage-indicator"][data-state="statusReady"]', timeout_sec: 30}
+- click: '[data-testid="storage-indicator"]'
+- wait_for: '[data-testid="storage-auto"][aria-checked="true"]:not([aria-busy="true"])'
+- click: '[data-testid="storage-auto"]:not([aria-busy="true"])'
 - wait_for: '[data-testid="storage-auto"][aria-checked="false"]:not([aria-busy="true"])'
 - click: '[data-testid="storage-dataset-leave"]:enabled'
 - click: '[data-testid="confirm-dialog-confirm"]'
@@ -77,22 +95,34 @@ verification:
   - id: R2
     ui_standard: [UI-FRM-01]
     requirement: Only the reviewed snapshot commits and an existing pairing can be opened and detached.
-    actions: [21, 22, 25, 29, 30, 33, 40, 41]
+    actions: [21, 22, 25, 29, 30, 33, 58, 59]
     checkpoints:
     - {step: 24, expectation: Preview precedes upload}
     - {step: 27, expectation: First upload completed}
     - {step: 28, expectation: Server recorded readback}
     - {step: 32, expectation: Second review works}
-    - {step: 43, expectation: Pairing removed}
-    - {step: 44, expectation: No runtime errors}
-    results: [24, 27, 28, 32, 43, 44]
+    - {step: 61, expectation: Pairing removed}
+    - {step: 62, expectation: No runtime errors}
+    results: [24, 27, 28, 32, 61, 62]
   - id: R3
     requirement: A paired space is visible globally, remains manual after migration and permits opting in and back out.
     ui_standard: [UI-CHK-03, UI-A11Y-03]
-    actions: [33, 36, 38]
+    actions: [33, 36, 56]
     checkpoints:
     - {step: 34, expectation: Status bar contains the storage indicator}
     - {step: 35, expectation: Manual by default}
     - {step: 37, expectation: Automatic mode persists}
-    - {step: 39, expectation: Manual mode restored}
-    results: [34, 35, 37, 39]
+    - {step: 57, expectation: Manual mode restored}
+    results: [34, 35, 37, 57]
+  - id: R4
+    requirement: A saved note stays queued during a Drive outage and a distinct packet is verified without a manual sync.
+    ui_standard: [UI-OTH-03]
+    actions: [39, 40, 41, 42, 43, 44, 45, 46, 47, 48, 51, 54]
+    checkpoints:
+    - {step: 38, expectation: Baseline was read back}
+    - {step: 49, expectation: Drive actually received requests during the outage}
+    - {step: 50, expectation: Global status reports the failed connection}
+    - {step: 52, expectation: Drive verifies a second distinct encrypted batch}
+    - {step: 53, expectation: Successful retry clears the waiting state}
+    - {step: 55, expectation: Status opens the still enabled dataset}
+    results: [38, 49, 50, 52, 53, 55]
