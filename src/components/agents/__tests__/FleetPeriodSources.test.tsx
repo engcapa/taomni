@@ -268,3 +268,88 @@ it("will not substitute a saved manual date when a complete mixed-source approva
   expect(el("budget-renew")).toBeDisabled();
   expect(writes()).toEqual([]);
 });
+
+function brieflyWithdraw(name: string) {
+  const caps = fleet.getState().capabilities;
+  expect(caps).toContain(name);
+  fleet.setState({ capabilities: caps.filter((s) => s !== name) });
+  fleet.setState({ capabilities: caps });
+}
+
+async function chooseBoth(automation = false) {
+  await open(automation);
+  change(automation ? "automation-limit" : "limit", "4");
+  change(automation ? "automation-reset-date" : "budget-reset-date", "2098-01-01T12:00");
+  click("period-source-lookup");
+  if (automation) fireEvent.click(await ready("period-continue"));
+  await ready("period-sources");
+  click("period-source-row-1");
+  click("period-source-row-2");
+  click(automation ? "automation-renew-confirm" : "budget-renew-confirm");
+  const submit = el(automation ? "automation-renew" : "budget-renew");
+  expect(submit).toBeEnabled();
+  return submit;
+}
+
+it.each([false, true])("withdraws mixed-source approval before a queued renewal, automation %s", async (automation) => {
+  const submit = await chooseBoth(automation);
+  const ticket = actions().at(-1).ticket;
+  act(() => {
+    brieflyWithdraw(automation ? "billing.triggerBoundary" : "billing.sourceBoundary");
+    submit.click();
+  });
+  expect(writes()).toEqual([]);
+  expect(actions().filter((step) => step.type === "cancel")).toEqual([{ type: "cancel", ticket }]);
+  expect(absent("period-sources")).toBeNull();
+  expect(el(automation ? "automation-renew-confirm" : "budget-renew-confirm")).not.toBeChecked();
+  expect(submit).toBeDisabled();
+  click("period-source-lookup");
+  if (automation) fireEvent.click(await ready("period-continue"));
+  await ready("period-sources");
+  expect(el("period-source-count")).toHaveTextContent("0 of 2 accounts");
+  expect(actions().at(-1).ticket).not.toBe(ticket);
+});
+
+it("will not submit a mixed-source ticket past its deadline if the expiry timer has not run", async () => {
+  const submit = await chooseBoth();
+  vi.useFakeTimers();
+  vi.setSystemTime(Date.now() + 300001);
+  fireEvent.click(submit);
+  expect(writes()).toEqual([]);
+});
+
+it("stops a paused mixed-source ticket at the first interruption even if the selection recovers", async () => {
+  await open(true);
+  click("period-source-lookup");
+  const resume = await ready("period-continue");
+  act(() => {
+    brieflyWithdraw("billing.periodScan");
+    resume.click();
+  });
+  expect(actions().map((step) => step.type)).toEqual(["beginSources", "cancel"]);
+  expect(absent("period-continue")).toBeNull();
+  expect(absent("period-sources")).toBeNull();
+});
+
+it("refuses interrupted mixed-source receipts after the review has handed its ticket to the writer", async () => {
+  const submit = await chooseBoth();
+  invoke.mockImplementation(async (cmd, args) => {
+    const value = await invokeOrchestration(cmd, args);
+    if (args?.request?.command === "budget.set") act(() => brieflyWithdraw("billing.sourceBoundary"));
+    return value;
+  });
+  fireEvent.click(submit);
+  await waitFor(() => expect(el("budget-read")).toBeEnabled());
+  expect(writes()).toHaveLength(1);
+  expect(actions().filter((op) => op.type === "cancel")).toEqual([]);
+  expect(absent("tools-result")).toBeNull();
+  expect(el("tools-error")).toHaveTextContent("Could not confirm the closing amounts");
+});
+
+it("ignores unrelated changes during a mixed-source review", async () => {
+  const submit = await chooseBoth();
+  act(() => brieflyWithdraw("billing.triggerBoundary"));
+  fireEvent.click(submit);
+  await screen.findByText(/Dispatch and resume remain blocked/);
+  expect(writes()).toHaveLength(1);
+});

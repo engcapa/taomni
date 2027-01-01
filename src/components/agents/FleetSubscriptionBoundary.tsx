@@ -11,6 +11,7 @@ import { useOrchestrationStore as fleet } from "../../stores/orchestrationStore"
 import { useVaultStore as vault } from "../../stores/vaultStore";
 import { Button } from "../ui/Button";
 import { useDeadline } from "./FleetApproval";
+import { observePeriodAuthority, type PeriodAuthority } from "./periodAuthority";
 import { usePeriodRollover } from "./FleetPeriodRollover";
 import { FleetPeriodWindows } from "./FleetPeriodWindows";
 import { FleetPeriodSources, sourceConsents, validSources, type SourceBoundary } from "./FleetPeriodSources";
@@ -41,7 +42,7 @@ type Choice = { separate?: boolean } & ({ key: string; state: "failed" | "absent
   | { key: string; state: "busy"; progress?: PeriodProgress }
   | { key: string; state: "paused"; progress: PeriodProgress }
   | { key: string; state: "limit"; turns: number }
-  | { key: string; state: "ready"; boundary: Boundary; selected: boolean; reviews?: string[]; progress?: PeriodProgress });
+  | { key: string; state: "ready"; authority: PeriodAuthority; boundary: Boundary; selected: boolean; reviews?: string[]; progress?: PeriodProgress });
 
 const revision = (raw: unknown) => validNano(raw) && raw !== "0" && BigInt(raw) <= 9223372036854775807n;
 
@@ -137,6 +138,9 @@ export function useSubscriptionBoundary({ runId, trigger, generation, epoch, bud
   const [choice, setChoice] = useState<Choice>();
   const current = useRef(0);
   const outstanding = useRef<string | null>(null);
+  const reading = useRef<PeriodAuthority | undefined>(undefined);
+  const writing = useRef<PeriodAuthority | undefined>(undefined);
+  useLayoutEffect(() => () => { writing.current?.dispose(); }, []);
   const lookup = useRef<HTMLButtonElement>(null);
   const sourceLookup = useRef<HTMLButtonElement>(null);
   const cancel = useRef<HTMLButtonElement>(null);
@@ -165,6 +169,8 @@ export function useSubscriptionBoundary({ runId, trigger, generation, epoch, bud
   const clearConsent = useEffectEvent(onChange);
 
   function release() {
+    reading.current?.dispose();
+    reading.current = undefined;
     const ticket = outstanding.current;
     outstanding.current = null;
     if (ticket) void cancelPeriod(generation, ticket).catch(() => {});
@@ -210,12 +216,10 @@ export function useSubscriptionBoundary({ runId, trigger, generation, epoch, bud
     if (resume && (expired || item?.state !== "paused" || outstanding.current !== resume.ticket)) return;
     if (!resume) release();
     const ticket = ++current.current;
-    onChange();
-    setChoice({ key, state: "busy", progress: resume, separate });
-    const live = () => {
+    const permitted = () => {
       const secret = vault.getState();
       const owner = fleet.getState();
-      return ticket === current.current && epoch === secret.securityEpoch && !secret.requiresUnlock
+      return epoch === secret.securityEpoch && !secret.requiresUnlock
         && !secret.transitionPending && secret.state !== "locked" && owner.connected && generation === owner.generation
         && owner.windowLabel === "main" && owner.capabilities.includes("billing.boundary")
         && (!trigger || independent === owner.capabilities.includes("billing.triggerBoundary"))
@@ -224,6 +228,19 @@ export function useSubscriptionBoundary({ runId, trigger, generation, epoch, bud
         && (!byTurn || (owner.capabilities.includes("billing.turnBoundary")
           && groups === owner.capabilities.includes("billing.sharedBoundary")));
     };
+    if (!resume) {
+      reading.current = observePeriodAuthority(permitted, () => {
+        current.current++;
+        release();
+        onChange();
+        setChoice({ key, state: "cancelled", separate });
+      });
+    }
+    const authority = reading.current;
+    if (!authority?.current()) return;
+    const live = () => ticket === current.current && authority.current();
+    onChange();
+    setChoice({ key, state: "busy", progress: resume, separate });
     try {
       const target = direct ? { trigger: direct, scopeKey, renewalReview } : { runId, scopeKey, renewalReview };
       if (paged) {
@@ -237,13 +254,14 @@ export function useSubscriptionBoundary({ runId, trigger, generation, epoch, bud
           if (result.status === "standard") break;
           if (!("progress" in result)) {
             outstanding.current = null;
+            release();
             setChoice(result.status === "limit" ? { key, state: "limit", turns: result.turns, separate } : { key, state: "absent", separate });
             return;
           }
           outstanding.current = result.progress.ticket;
           if (result.status === "ready") {
             if (!valid(result.boundary, budget, provider, shared, !!direct, result.progress.turns, separate)) throw new Error();
-            setChoice({ key, state: "ready", boundary: result.boundary, selected: false, progress: result.progress, separate });
+            setChoice({ key, state: "ready", authority, boundary: structuredClone(result.boundary), selected: false, progress: result.progress, separate });
             return;
           }
           if (!cursor && result.progress.turns > 128) {
@@ -257,7 +275,9 @@ export function useSubscriptionBoundary({ runId, trigger, generation, epoch, bud
       if (separate) throw new Error();
       const boundary = await read(generation, target, budget, provider, shared);
       if (!live()) return;
-      setChoice(boundary ? { key, state: "ready", boundary, selected: false } : { key, state: "absent" });
+      if (!boundary) release();
+      setChoice(boundary ? { key, state: "ready", authority, boundary: structuredClone(boundary), selected: false }
+        : { key, state: "absent" });
     } catch {
       if (live()) {
         release();
@@ -337,14 +357,16 @@ export function useSubscriptionBoundary({ runId, trigger, generation, epoch, bud
       {"sources" in offer ? <FleetPeriodSources offer={offer} first={select}
         reviews={item?.state === "ready" ? item.reviews ?? [] : []}
         onChange={(reviews) => {
+          if (item?.state !== "ready" || !item.authority.current()) return;
           onChange();
           const all = offer.sources.every((row) => reviews.includes(row.review));
-          setChoice({ key, state: "ready", boundary: offer, selected: all, progress, separate: true, reviews });
+          setChoice({ ...item, selected: all, reviews });
         }} /> : <label className="flex min-h-6 items-center gap-2">
         <input ref={select} type="checkbox" className="taomni-checkbox" data-testid="fleet-period-select" checked={selected}
           onChange={(e) => {
+            if (item?.state !== "ready" || !item.authority.current()) return;
             onChange();
-            setChoice({ key, state: "ready", boundary: offer, selected: e.target.checked, progress });
+            setChoice({ ...item, selected: e.target.checked });
           }} />
         {t("accounts" in offer ? "orchestration.periodSharedSelect" : "orchestration.periodSelect")}
       </label>}
@@ -356,17 +378,32 @@ export function useSubscriptionBoundary({ runId, trigger, generation, epoch, bud
       && <FleetPeriodWindows key={key} generation={generation} epoch={epoch} budget={budget}
         target={{ ...(direct ? { trigger: direct } : { runId }), scopeKey, renewalReview, resetAtMs: budget.resetAtMs }} />}
   </div> : null;
+  const approval = item?.state === "ready" && item.selected ? item.authority : undefined;
+  function submitted() {
+    if (local.decision) return local.submitted();
+    if (!approval || approval !== reading.current || !offer || writing.current
+      || outstanding.current !== (progress?.ticket ?? null)
+      || Math.min(offer.endMs, progress?.expiresAtMs ?? Infinity) <= Date.now() || !approval.submit()) return false;
+    writing.current = approval;
+    reading.current = undefined;
+    outstanding.current = null;
+    return true;
+  }
+
+  function finished() {
+    local.finished();
+    if (!approval || writing.current !== approval) return;
+    approval.dispose();
+    writing.current = undefined;
+  }
+
   return {
     control, selected, pending, localPending: local.pending, localControl: local.control,
     busy: busy || local.busy, expired: ((selected || pending) && expired) || local.expired,
     end: selected ? offer?.endMs : undefined,
-    submitted: () => {
-      if (local.decision && !local.submitted()) return false;
-      outstanding.current = null;
-      return true;
-    },
-    finished: local.finished,
-    acknowledged: (receipt: Budget) => local.receiptAllowed() && matchesRollover(receipt.subscriptionRollover, local.receipt)
+    submitted, finished,
+    acknowledged: (receipt: Budget) => (!approval || (writing.current === approval && approval.current()))
+      && local.receiptAllowed() && matchesRollover(receipt.subscriptionRollover, local.receipt)
       && receipt.subscriptionBoundaryReview === (local.decision?.review ?? (selected && !expired ? offer?.review : undefined)),
     decision: local.decision ?? (selected && offer && !expired ? {
       ...(direct ? { trigger: direct, coverage: offer.coverage } : { runId }),
