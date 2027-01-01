@@ -506,3 +506,56 @@ it.each(["unrelated", "malformed", "duplicate", "combined", "omitted"])(
     expect(calls("ack")).toHaveLength(0);
   }
 );
+
+it.each(["postgres", "mysql"] as const)("rechecks %s field ownership on a restored delivery without a local decision", async engine => {
+  const mysql = engine === "mysql";
+  const field = mysql ? "mysqlReadIssue" : "readIssue";
+  const other = mysql ? "readIssue" : "mysqlReadIssue";
+  window.history.replaceState({}, "", "/?fleetFixture=" + (mysql ? "mysql-read-handoff" : "read-handoff"));
+  await open();
+  const delivered = {
+    sourceTaskId: "T-145", recipient: "T-147", handoffId: "ho-" + "b".repeat(32),
+    deliveryId: "del-" + "d".repeat(32), deliveryState: "injected" as const, fields: [other],
+  };
+  changeTask("T-145", { handoff: delivered });
+  expect(absent("injected")).toBeNull();
+  changeTask("T-145", { handoff: { ...delivered, fields: [field] } });
+  expect(item("injected")).toHaveTextContent("T-147");
+  changeTask("T-147", { state: "completed", handoffTarget: false });
+  expect(item("injected")).toHaveTextContent("T-147");
+  changeTask("T-147", { requestedScope: ["db.mysql.describe"] });
+  expect(absent("injected")).toBeNull();
+  expect(calls("confirm")).toHaveLength(0);
+  expect(calls("ack")).toHaveLength(0);
+});
+
+it.each([
+  { parentTaskId: "other" }, { operationId: "private" }, { planOnly: true },
+  { agentId: "unexpected" }, { requestedScope: ["db.postgres.describe"] },
+])("does not present a restored delivery for an incompatible recipient %j", async patch => {
+  await open();
+  changeTask("T-147", patch);
+  changeTask("T-145", { handoff: {
+    sourceTaskId: "T-145", recipient: "T-147", handoffId: "ho-" + "b".repeat(32),
+    deliveryId: "del-" + "d".repeat(32), deliveryState: "injected", fields: ["operation"],
+  } });
+  expect(absent("injected")).toBeNull();
+  expect(calls("ack")).toHaveLength(0);
+});
+
+it("keeps a restored PostgreSQL task with a MySQL queue entry unconfirmed across refresh", async () => {
+  window.history.replaceState({}, "", "/?fleetFixture=read-handoff-mismatch");
+  await open();
+  const notice = await screen.findByTestId("fleet-handoff-notice");
+  expect(notice).toHaveTextContent("Outcome unknown");
+  expect(absent("confirmed")).toBeNull();
+  expect(absent("approve")).toBeNull();
+  press("recheck");
+  await waitFor(() => expect(item("recheck")).toBeEnabled());
+  expect(item("notice")).toHaveTextContent("Outcome unknown");
+  expect(absent("confirmed")).toBeNull();
+  expect(absent("injected")).toBeNull();
+  expect(calls("prepare")).toHaveLength(0);
+  expect(calls("confirm")).toHaveLength(0);
+  expect(calls("ack")).toHaveLength(0);
+});

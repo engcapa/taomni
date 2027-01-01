@@ -8,12 +8,18 @@ import type { OrchestrationResponse } from "../../lib/orchestration/ipc";
 import type { StubState } from "./orchestrationSeed";
 
 export function subscribeReadHandoff(state: Pick<StubState, "tasks" | "fixtureApplied">, fixture: string | null) {
-  if ((fixture !== "read-handoff" && fixture !== "mysql-read-handoff") || state.fixtureApplied === fixture) return;
+  const mismatched = fixture === "read-handoff-mismatch";
+  if ((!mismatched && fixture !== "read-handoff" && fixture !== "mysql-read-handoff") || state.fixtureApplied === fixture) return;
   const mysql = fixture === "mysql-read-handoff";
   state.fixtureApplied = fixture;
   state.tasks = state.tasks.map((task) => task.id === "T-145" ? {
     ...task, state: "running", dispatchState: "active", slotHeld: true,
     requestedScope: ["worktree:read", mysql ? "db.mysql.describe" : "db.postgres.describe"],
+    // A contradictory subscription after reopening, with no receiver.
+    ...(mismatched && { handoff: {
+      sourceTaskId: task.id, recipient: "T-147", fields: ["mysqlReadIssue"],
+      deliveryState: "pending", handoffId: "ho-" + "b".repeat(32), deliveryId: "del-" + "d".repeat(32),
+    } }),
     summary: mysql ? "Example MySQL column check for an independent worker."
       : "Example PostgreSQL column check for an independent worker.",
   } : task);

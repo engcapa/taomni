@@ -9,15 +9,23 @@ export function isReadIssue(field: HandoffField) {
   return field === "readIssue" || field === "mysqlReadIssue";
 }
 
-export function selectableHandoffFields(source: OrchestrationTask, purpose: string): readonly HandoffField[] {
-  const scope = source.requestedScope ?? [];
-  if (purpose !== "diagnose" || source.handoffSource !== true || source.planOnly || source.parentTaskId ||
-    source.state !== "running" || source.dispatchState !== "active" || source.slotHeld !== true ||
-    !source.activeDispatchId || scope.length !== 2 || !scope.includes("worktree:read")) return handoffFields;
+// A completed delivery can outlive the dispatch. Its field names must still
+// agree with the engine and the exact two permissions of the source task.
+export function handoffSourceFields(source: OrchestrationTask): readonly HandoffField[] {
+  const scope = source.requestedScope;
+  if (source.handoffSource !== true || source.planOnly || source.parentTaskId || !Array.isArray(scope) ||
+    scope.length !== 2 || !scope.includes("worktree:read")) return handoffFields;
   if (scope.includes("db.postgres.describe")) return postgresFields;
   if (scope.includes("db.mysql.describe")) return mysqlFields;
   return handoffFields;
 }
+
+export function selectableHandoffFields(source: OrchestrationTask, purpose: string): readonly HandoffField[] {
+  if (purpose !== "diagnose" || source.state !== "running" || source.dispatchState !== "active" ||
+    source.slotHeld !== true || !source.activeDispatchId) return handoffFields;
+  return handoffSourceFields(source);
+}
+
 export type HandoffPurpose = "diagnose" | "review";
 export type HandoffMode = "native" | "revoke";
 export type HandoffSelection = {
@@ -147,10 +155,16 @@ function matchesTaskFact(source: OrchestrationTask, item: HandoffItem) {
   }
 }
 
+// An existing delivery can be shown after the receiver finishes. Only a
+// new transfer requires current dispatch eligibility as well.
+export function handoffRecipientIdentity(source: OrchestrationTask, row: OrchestrationTask) {
+  return handoffSourceAllowed(source) && row.runId === source.runId && row.id !== source.id &&
+    Array.isArray(row.requestedScope) && row.requestedScope.every((s) => codeScopes.has(s)) &&
+    !row.parentTaskId && !row.planOnly && !row.operationId && ["Codex", "Claude Code", "ACP · Gemini"].includes(row.agentId);
+}
+
 export function handoffTarget(source: OrchestrationTask, row: OrchestrationTask) {
-  if (!handoffSourceAllowed(source) || row.handoffTarget !== true || row.runId !== source.runId || row.id === source.id ||
-    !Array.isArray(row.requestedScope) || !row.requestedScope.every((s) => codeScopes.has(s)) ||
-    row.parentTaskId || row.planOnly || row.operationId || !["Codex", "Claude Code", "ACP · Gemini"].includes(row.agentId)) return false;
+  if (row.handoffTarget !== true || !handoffRecipientIdentity(source, row)) return false;
   return row.state === "ready" && !row.activeDispatchId && row.attemptCount === 0 ||
     row.state === "running" && !!row.activeDispatchId && row.slotHeld === true && row.dispatchState === "active";
 }
@@ -183,13 +197,15 @@ function itemMatches(raw: unknown, field: HandoffField): raw is HandoffItem {
     typeof raw.content === "string" && (codes[field] as readonly string[]).includes(raw.content);
 }
 
-function validRead(value: unknown, dispatch: string | null | undefined, expires: number, now: number) {
+function validRead(value: unknown, source: OrchestrationTask, expires: number, now: number) {
+  const dispatch = source.activeDispatchId;
   if (!dispatch || !shape(value, ["operationId", "dispatchId", "startedAtMs", "finishedAtMs"]) ||
     value.dispatchId !== dispatch ||
     !identifier(value.operationId, /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/)) return false;
   const { startedAtMs: start, finishedAtMs: end } = value;
   return typeof start === "number" && Number.isSafeInteger(start) && typeof end === "number" &&
-    Number.isSafeInteger(end) && start > 0 && start <= end && end <= now && expires - start <= 90_000;
+    Number.isSafeInteger(end) && start > 0 && source.createdAtMs <= start && start <= end && end <= now &&
+    expires - start <= 90_000;
 }
 
 export function readHandoffPreview(response: OrchestrationResponse<unknown>, id: string,
@@ -213,7 +229,7 @@ export function readHandoffPreview(response: OrchestrationResponse<unknown>, id:
     p.targetThread !== expected.targetThread || p.targetAgent !== agent || !selectionMatches(p.selection, expected) ||
     typeof p.expiresAtMs !== "number" || !Number.isSafeInteger(p.expiresAtMs) ||
     p.expiresAtMs <= now || p.expiresAtMs > now + 120_000 ||
-    (diagnostic && (expected.purpose !== "diagnose" || !validRead(p.sourceRead, source.activeDispatchId, p.expiresAtMs, now))) ||
+    (diagnostic && (expected.purpose !== "diagnose" || !validRead(p.sourceRead, source, p.expiresAtMs, now))) ||
     p.deliveryState !== "awaiting_confirmation" || p.budgetBytes !== 256 ||
     !Array.isArray(p.omittedRanges) || p.omittedRanges.length || !Array.isArray(p.selectedItems) ||
     p.selectedItems.length !== expected.fields.length) return null;

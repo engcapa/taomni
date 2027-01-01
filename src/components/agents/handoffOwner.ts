@@ -2,7 +2,9 @@
 // refresh may replace its subscription after prepare, but only the actual
 // review for this pair can continue on that new subscription.
 import type { OrchestrationTask } from "../../lib/orchestration/ipc";
-import { handoffFields, handoffSourceAllowed, handoffTarget, type HandoffPreview } from "../../lib/orchestration/taskHandoff";
+import {
+  handoffFields, handoffRecipientIdentity, handoffSourceAllowed, handoffSourceFields, handoffTarget, type HandoffPreview,
+} from "../../lib/orchestration/taskHandoff";
 import type { useOrchestrationStore } from "../../stores/orchestrationStore";
 
 type State = ReturnType<typeof useOrchestrationStore.getState>;
@@ -101,7 +103,9 @@ export function matchingDelivery(source: OrchestrationTask, summary: Summary, ex
     !summary.recipient || summary.recipient === sourceId ||
     (summary.deliveryState !== "pending" && summary.deliveryState !== "injected")) return false;
   const recipients = tasks.filter((row) => row.id === summary.recipient);
-  if (recipients.length !== 1 || recipients[0].runId !== source.runId) return false;
+  if (recipients.length !== 1 || !handoffRecipientIdentity(source, recipients[0])) return false;
+  const allowed: readonly string[] = handoffSourceFields(source);
+  if (!summary.fields.every((field) => allowed.includes(field))) return false;
   return !expected || (mask === expected.mask && summary.handoffId === expected.handoffId && summary.recipient === expected.recipient &&
     (!expected.deliveryId || summary.deliveryId === expected.deliveryId));
 }

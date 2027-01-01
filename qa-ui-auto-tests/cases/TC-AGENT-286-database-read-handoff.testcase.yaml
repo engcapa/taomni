@@ -172,6 +172,26 @@ steps:
 - assert_not_visible: '[data-testid="fleet-handoff-injected"]'
 - screenshot: tc-agent-286-waiting.png
 - assert_no_runtime_errors: null
+- open: ${cfg.app.base_url}/?fleetFixture=read-handoff-mismatch
+- wait_for: '[data-testid="welcome-panel"]'
+- click: '[data-testid="home-open-agents"]'
+- wait_for: '[data-testid="fleet-task-item-T-145"]'
+- click: '[data-testid="fleet-task-item-T-145"]'
+- wait_for: '[data-testid="fleet-handoff-notice"]'
+- assert_text:
+    selector: '[data-testid="fleet-handoff-notice"]'
+    contains: Outcome unknown
+- assert_not_visible: '[data-testid="fleet-handoff-confirmed"]'
+- assert_not_visible: '[data-testid="fleet-handoff-approve"]'
+- assert_enabled: '[data-testid="fleet-handoff-recheck"]'
+- click: '[data-testid="fleet-handoff-recheck"]'
+- assert_enabled: '[data-testid="fleet-handoff-recheck"]'
+- assert_text:
+    selector: '[data-testid="fleet-handoff-notice"]'
+    contains: Outcome unknown
+- assert_not_visible: '[data-testid="fleet-handoff-confirmed"]'
+- assert_not_visible: '[data-testid="fleet-handoff-injected"]'
+- assert_no_runtime_errors: null
 verification:
   review: reviewed
   requirements:
@@ -427,6 +447,52 @@ verification:
     - 89
     - 90
     - 92
+  - id: R4
+    requirement: Refuse a recovered queue entry with a diagnostic field from a different database engine, including after refreshing.
+    ui_standard: *id001
+    actions:
+    - 93
+    - 95
+    - 97
+    - 103
+    checkpoints:
+    - step: 94
+      expectation: The owner reopens the application.
+    - step: 96
+      expectation: The PostgreSQL source can be selected.
+    - step: 98
+      expectation: The prior queue entry has no local approval to compare.
+    - step: 99
+      expectation: The MySQL field does not agree with this source.
+    - step: 100
+      expectation: The owner sees no confirmed delivery.
+    - step: 101
+      expectation: A mismatched queue cannot be approved.
+    - step: 102
+      expectation: The owner can request another status check.
+    - step: 104
+      expectation: The new subscription permits further status checks.
+    - step: 105
+      expectation: The conflicting queue remains unverified.
+    - step: 106
+      expectation: Checking again does not issue a new delivery.
+    - step: 107
+      expectation: No consumption is attributed to this task.
+    - step: 108
+      expectation: No renderer exception is recorded.
+    results:
+    - 94
+    - 96
+    - 98
+    - 99
+    - 100
+    - 101
+    - 102
+    - 104
+    - 105
+    - 106
+    - 107
+    - 108
   visual:
   - check: Read category and private receipt remain visually distinct
     method: manual
@@ -438,7 +504,9 @@ verification:
     reason: In a disposable QA run compare the approved operation scope, duration bucket, state and failure category
       with the original task revision. Check database issue provenance independently. Change only the selected fields,
       omission count or recipient while confirmation is pending. No wrong delivery may appear successful. Retain the
-      original mailbox and consumer results without raw failure strings, database contents or credentials.
+      original mailbox and consumer results without raw failure strings, database contents or credentials. Reopen the
+      owner window after the receiver finishes. Check the original run, recipient identity and database scope. A read
+      cannot predate its source task. Repeat with TC-AGENT-347 for the other engine, without inferring a new approval.
   - check: Real approved PostgreSQL read, independent recipient and private evidence
     method: external
     reason: On the same Linux QA build use an isolated credential and disposable service. Check a route failure and an access failure

@@ -49,6 +49,15 @@ describe("receipt-backed database issue", () => {
     }
   });
 
+  it.each([false, true])("rejects a fresh read older than its source task for mysql=%s", (mysql) => {
+    const { read, preview, source } = setup(mysql);
+    const start = preview.sourceRead!.startedAtMs;
+    Object.assign(source, { createdAtMs: start, updatedAtMs: start + 1 });
+    expect(read()).toEqual(preview);
+    source.createdAtMs += 1;
+    expect(read()).toBeNull();
+  });
+
   it("checks the exact evidence shape, timestamps and bounded contents", () => {
     const attacks: ((p: HandoffPreview) => void)[] = [
       (p) => { delete p.sourceRead; },
