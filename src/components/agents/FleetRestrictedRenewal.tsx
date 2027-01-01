@@ -4,7 +4,7 @@ import { useT } from "../../lib/i18n";
 import { describePriorReturns } from "./returnTimeline";
 import { retiringMember, retirementSummary } from "./retiringMembers";
 import { departures, liveSpentEnds, originalPayers, requiredExits, type IndependentEvidence, type IndependentTarget } from "../../lib/orchestration/independentPeriods";
-import { maxReviewPeriods } from "../../lib/orchestration/returnPeriods";
+import { maxReviewPeriods, parseReviewDepth, type ReturnInterval } from "../../lib/orchestration/returnPeriods";
 import { nanoUsd } from "../../lib/orchestration/nanoUsd";
 import type { PeriodProgress } from "../../lib/orchestration/periodScan";
 import {
@@ -38,7 +38,7 @@ const time = (n: number) => new Date(n).toISOString();
 export function FleetRestrictedRenewal({ subset, voluntary, generation, source, prior, evidence, turns, live, close, onRenewed }: Props) {
   const t = useT();
   const [depth, setDepth] = useState("");
-  const [interval, setIntervalMode] = useState<"strict" | "retained" | "rejoined" | "repeated" | "absent">("strict");
+  const [interval, setIntervalMode] = useState<ReturnInterval>("strict");
   const retained = interval === "retained";
   const rejoined = interval === "rejoined";
   const repeated = interval === "repeated";
@@ -84,9 +84,8 @@ export function FleetRestrictedRenewal({ subset, voluntary, generation, source, 
     && exitingAccounts.length > 0 && exitingAccounts.length < evidence.accounts.length && allSelected
     && (allowExtra || !extras.length));
   const maxReductions = interval !== "strict" ? maxReviewPeriods : 7 - evidence.accounts.length;
-  const validDepth = (interval === "strict" && !depth)
-    || (readmit === "group" && /^[2-9]$/.test(depth)
-      && Number(depth) >= (absent ? 3 : repeated ? 4 : 2) && Number(depth) <= maxReductions);
+  const depthChoice = readmit === "group" ? parseReviewDepth(interval, depth, evidence.accounts.length) : {};
+  const validDepth = depthChoice !== undefined;
   const valid = validDepth && (!readmit || mayReadmit) && selectionReady && !!limitNano && resetAtMs > Date.now() && resetAtMs <= until;
   const deadline = Math.min(until, offer?.expiresAtMs ?? progress?.expiresAtMs ?? Infinity,
     offer?.validUntilMs ?? Infinity, !draft && Number.isSafeInteger(resetAtMs) ? resetAtMs : Infinity);
@@ -158,12 +157,7 @@ export function FleetRestrictedRenewal({ subset, voluntary, generation, source, 
       : readmit === "inactive" ? { readmitInactive: true as const }
       : readmit === "unused" ? { readmitUnused: true as const } : {};
     const selected = { ...source, ...returning, terms: { limitNano, resetAtMs }, turns, evidence,
-      ...(readmit === "group" && depth
-        ? absent ? { absentPeriods: Number(depth) }
-          : repeated ? { repeatedPeriods: Number(depth) }
-          : rejoined ? { rejoinedPeriods: Number(depth) }
-          : retained ? { reviewedPeriods: Number(depth) } : { reductions: Number(depth) }
-        : {}),
+      ...depthChoice,
       ...(subset ? { exitingAccounts } : {}),
       ...(optional.length ? { voluntaryPayers: optional } : {}) };
     const id = ++sequence.current;

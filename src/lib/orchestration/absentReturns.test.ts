@@ -25,11 +25,11 @@ function valid(points: ReductionPoint[]) {
   return validReturnHistory(mode, 800, active.length, points, active, missing);
 }
 
-it("requires a distinct 3 to 8 renewal decision and never infers it from an older mode", () => {
-  for (const n of [3, 4, 5, 6, 7, 8]) {
+it("requires a distinct 3 to 12 renewal decision and never infers it from an older mode", () => {
+  for (const n of [3, 4, 5, 6, 7, 8, 9, 10, 11, 12]) {
     for (const current of [1, 2, 6]) expect(validDepth({ ...mode, absentPeriods: n }, current)).toBe(true);
   }
-  for (const n of [0, 2, 3.5, 9, Infinity, NaN]) expect(validDepth({ ...mode, absentPeriods: n }, 1)).toBe(false);
+  for (const n of [0, 2, 3.5, 13, Infinity, NaN]) expect(validDepth({ ...mode, absentPeriods: n }, 1)).toBe(false);
   for (const current of [0, 7, 1.2]) expect(validDepth(mode, current)).toBe(false);
   expect(validDepth({ absentPeriods: 4 }, 1)).toBe(false);
   for (const extra of [{ reductions: 3 }, { repeatedPeriods: 5 }, { reviewedPeriods: 5 }, { rejoinedPeriods: 5 }]) {
@@ -39,9 +39,10 @@ it("requires a distinct 3 to 8 renewal decision and never infers it from an olde
   expect(depthFields(mode)).toEqual({ absentPeriods: 5 });
 });
 
-it.each([7, 8])("binds an extended %i-renewal history to all members", (depth) => {
+it.each([7, 8, 9, 10, 11, 12])("binds an extended %i-renewal history to all members", (depth) => {
   expect(validDepth({ readmitGroup: true, reductions: depth }, 2)).toBe(false);
   const offset = depth - 5;
+  const closing = 800 + 100 * offset;
   const rows = [point(1), point(5)];
   for (const row of rows) {
     row.stepsBack += offset;
@@ -60,10 +61,10 @@ it.each([7, 8])("binds an extended %i-renewal history to all members", (depth) =
   // a relabelled history for a currently absent contributor.
   for (const key of ["repeatedPeriods", "rejoinedPeriods", "reviewedPeriods"]) {
     expect(validDepth({ readmitGroup: true, [key]: depth }, 2)).toBe(true);
-    expect(validReturnHistory({ [key]: depth }, 1100, 2, rows, active, missing)).toBe(false);
+    expect(validReturnHistory({ [key]: depth }, closing, 2, rows, active, missing)).toBe(false);
     expect(validDepth({ readmitGroup: true, [key]: depth, absentPeriods: depth }, 2)).toBe(false);
   }
-  const check = () => validReturnHistory({ absentPeriods: depth }, 1100, 2, rows, active, missing);
+  const check = () => validReturnHistory({ absentPeriods: depth }, closing, 2, rows, active, missing);
   expect(check()).toBe(true);
   rows[1].periods![0].closedAtMs--;
   expect(check()).toBe(false);

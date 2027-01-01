@@ -5,7 +5,7 @@ type Reentry = { accountAlias: string; leftStepsBack: number };
 type PastReturn = Reentry & { latestExit?: number };
 type Membership = Dates & { before: number; after: number; rejoined?: Reentry[]; pastReturns?: PastReturn[] };
 export type ReductionPoint = Dates & { stepsBack: number; periods?: Membership[] };
-export const maxReviewPeriods = 8;
+export const maxReviewPeriods = 12;
 export type ReturnDepth = {
   reductions?: number; reviewedPeriods?: number; rejoinedPeriods?: number; repeatedPeriods?: number; absentPeriods?: number;
 };
@@ -28,6 +28,21 @@ export function validDepth(selection: ReturnDepth & { readmitGroup?: true }, act
     : repeated ? selection.repeatedPeriods : selection.rejoinedPeriods;
   return selection.readmitGroup === true && typeof count === "number" && Number.isInteger(count)
     && count >= (repeated ? 4 : 2) && count <= (strict ? 7 - active : maxReviewPeriods);
+}
+
+const intervalFields = {
+  strict: "reductions", retained: "reviewedPeriods", rejoined: "rejoinedPeriods",
+  repeated: "repeatedPeriods", absent: "absentPeriods",
+} as const satisfies Record<string, keyof ReturnDepth>;
+export type ReturnInterval = keyof typeof intervalFields;
+
+// Only the ordinary last-close review can omit a depth. Send exactly the
+// validated choice, without normalizing whitespace or alternative numerals.
+export function parseReviewDepth(mode: ReturnInterval, input: string, active: number): ReturnDepth | undefined {
+  if (mode === "strict" && input === "") return active >= 1 && active <= 5 && Number.isInteger(active) ? {} : undefined;
+  if (!/^[1-9][0-9]?$/.test(input)) return undefined;
+  const choice: ReturnDepth = { [intervalFields[mode]]: Number(input) };
+  return validDepth({ readmitGroup: true, ...choice }, active) ? choice : undefined;
 }
 
 export function depthFields({ reductions, reviewedPeriods, rejoinedPeriods, repeatedPeriods, absentPeriods }: ReturnDepth) {

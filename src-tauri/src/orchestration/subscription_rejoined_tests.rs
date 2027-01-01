@@ -118,7 +118,7 @@ fn r1406_restore_only_missing_members_after_an_earlier_partial_return() {
 fn r1406_no_implicit_opt_in_or_ambiguous_history_format() {
     let f = rejoined();
     let before = status(&f.d);
-    for invalid in [Value::Null, json!(1), json!(9), json!("2"), json!(2.5)] {
+    for invalid in [Value::Null, json!(1), json!(13), json!("2"), json!(2.5)] {
         let mut op = review(&f, 300, 2);
         op["rejoinedPeriods"] = invalid;
         malformed_renewal(op);

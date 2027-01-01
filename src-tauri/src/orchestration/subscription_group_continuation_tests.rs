@@ -143,18 +143,13 @@ impl Payer {
     }
 
     fn settle_payment(&self, d: &Data, cost: usize, period: usize, number: usize) {
-        let (turn, at) = match period {
-            1 => ("turn-1", 104),
-            2 => ("turn-2", 204),
-            3 => ("turn-3", 304),
-            4 => ("turn-4", 404),
-            5 => ("turn-5", 504),
-            6 => ("turn-6", 604),
-            7 => ("turn-7", 704),
-            8 => ("turn-8", 804),
-            9 => ("turn-9", 904),
-            _ => panic!("unexpected signed billing period"),
-        };
+        assert!(
+            (1..=13).contains(&period),
+            "unexpected signed billing period"
+        );
+        let at = 100 * period as i64 + 4;
+        let turn = format!("turn-{period}");
+        let turn = turn.as_str();
         let native = format!("{}-{turn}", self.session);
         let receipt = format!("invoice-{native}");
         let cap = self.scope(&d.run);

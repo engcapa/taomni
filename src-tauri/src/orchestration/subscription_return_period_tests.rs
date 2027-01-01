@@ -73,7 +73,7 @@ fn r1356_null_fractional_or_cross_mode_interval_is_not_an_explicit_choice() {
     for (mode, count) in [
         ("readmitGroup", json!(null)),
         ("readmitGroup", json!(1)),
-        ("readmitGroup", json!(9)),
+        ("readmitGroup", json!(13)),
         ("readmitGroup", json!("2")),
         ("readmitGroup", json!(2.5)),
         ("readmitInactive", json!(2)),

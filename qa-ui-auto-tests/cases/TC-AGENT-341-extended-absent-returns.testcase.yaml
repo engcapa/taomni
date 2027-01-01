@@ -71,10 +71,10 @@ steps:
 - assert_disabled: '[data-testid="fleet-limited-readmit-group"]'
 - assert_text:
     selector: '[data-testid="fleet-limited-editor"]'
-    contains: Enter 3 to 8 consecutive renewals
+    contains: Enter 3 to 12 consecutive renewals
 - fill:
     selector: '[data-testid="fleet-return-depth"]'
-    value: '9'
+    value: '13'
 - assert_disabled: '[data-testid="fleet-limited-review"]'
 - fill:
     selector: '[data-testid="fleet-return-depth"]'
@@ -142,7 +142,7 @@ verification:
   review: reviewed
   requirements:
   - id: R1
-    requirement: Select the distinct absence review and enter its maximum exact depth.
+    requirement: Select the distinct absence review and enter eight consecutive approvals.
     ui_standard: &id002
     - UI-A11Y-01
     - UI-A11Y-02
@@ -262,9 +262,9 @@ verification:
     - step: 40
       expectation: The interval is specific to the absence review.
     - step: 42
-      expectation: Reject more than eight periods.
+      expectation: Reject more than twelve periods.
     - step: 44
-      expectation: Read the five complete consecutive periods.
+      expectation: Read all eight consecutive periods.
     - step: 46
       expectation: Read the requested number of renewal decisions together.
     - step: 47

@@ -94,7 +94,7 @@ steps:
 - assert_disabled: '[data-testid="fleet-limited-review"]'
 - fill:
     selector: '[data-testid="fleet-return-depth"]'
-    value: '9'
+    value: '13'
 - assert_disabled: '[data-testid="fleet-limited-review"]'
 - fill:
     selector: '[data-testid="fleet-return-depth"]'
@@ -248,7 +248,7 @@ steps:
 - assert_disabled: '[data-testid="fleet-limited-review"]'
 - fill:
     selector: '[data-testid="fleet-return-depth"]'
-    value: '9'
+    value: '13'
 - assert_disabled: '[data-testid="fleet-limited-review"]'
 - fill:
     selector: '[data-testid="fleet-return-depth"]'
@@ -453,7 +453,7 @@ verification:
     - step: 48
       expectation: The requested count may not use leading zeroes.
     - step: 50
-      expectation: Reject more than eight periods.
+      expectation: Reject more than twelve periods.
     - step: 52
       expectation: Accept two consecutive periods.
     - step: 54
@@ -645,7 +645,7 @@ verification:
     - step: 116
       expectation: The requested count may not use leading zeroes.
     - step: 118
-      expectation: Reject more than eight periods.
+      expectation: Reject more than twelve periods.
     - step: 120
       expectation: Accept two consecutive periods.
     - step: 122

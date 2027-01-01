@@ -53,7 +53,7 @@ fn r1486_depth_and_nullable_or_malformed_intervals_fail_at_the_wire() {
     for bad in [
         Value::Null,
         json!(2),
-        json!(9),
+        json!(13),
         json!("3"),
         json!(3.1),
         json!(true),

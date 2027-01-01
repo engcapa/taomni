@@ -258,17 +258,19 @@ export function restrictedFixture(op: Record<string, unknown>, run: Budget, acco
   const returnPayer = op.type === "readmitGroup" ? "all"
     : op.type === "readmitInactive" ? "paid" : op.type === "readmitUnused" ? "unused" : undefined;
   const query = new URLSearchParams(location.search);
-  const extended = query.get("reviewDuration") === "8";
-  if (Object.hasOwn(op, "absentPeriods") && (returnPayer !== "all" || op.absentPeriods !== (query.get("absentReturn") === "extended" ? 8 : 5)
+  const requested = query.get("reviewDuration");
+  const duration = requested && /^(8|9|10|11|12)$/.test(requested) ? Number(requested) : undefined;
+  const absentDuration = query.get("absentReturn") === "extended" ? duration ?? 8 : 5;
+  if (Object.hasOwn(op, "absentPeriods") && (returnPayer !== "all" || op.absentPeriods !== absentDuration
     || ["reductions", "reviewedPeriods", "rejoinedPeriods", "repeatedPeriods"].some((key) => Object.hasOwn(op, key))
     || op.previousAccounts !== 2 || !query.has("absentReturn"))) throw new Error();
-  if (Object.hasOwn(op, "repeatedPeriods") && (returnPayer !== "all" || op.repeatedPeriods !== (extended ? 8 : 5)
+  if (Object.hasOwn(op, "repeatedPeriods") && (returnPayer !== "all" || op.repeatedPeriods !== (duration ?? 5)
     || Object.hasOwn(op, "reductions") || Object.hasOwn(op, "reviewedPeriods") || op.previousAccounts !== 2
     || Object.hasOwn(op, "rejoinedPeriods") || !query.has("repeatedReturn"))) throw new Error();
-  if (Object.hasOwn(op, "rejoinedPeriods") && (returnPayer !== "all" || op.rejoinedPeriods !== (extended ? 8 : 2)
+  if (Object.hasOwn(op, "rejoinedPeriods") && (returnPayer !== "all" || op.rejoinedPeriods !== (duration ?? 2)
     || Object.hasOwn(op, "reductions") || Object.hasOwn(op, "reviewedPeriods") || op.previousAccounts !== 2
     || !query.has("partialReturn"))) throw new Error();
-  if (Object.hasOwn(op, "reviewedPeriods") && (returnPayer !== "all" || op.reviewedPeriods !== (extended ? 8 : 2)
+  if (Object.hasOwn(op, "reviewedPeriods") && (returnPayer !== "all" || op.reviewedPeriods !== (duration ?? 2)
     || Object.hasOwn(op, "reductions") || !query.has("unchangedGroup"))) throw new Error();
   if (Object.hasOwn(op, "reductions") && (returnPayer !== "all" || op.reductions !== 2 || !query.has("previousCuts"))) throw new Error();
   if (returnPayer && (!query.has("returnPayer") || (query.get("returnPayer") === "paid") !== (returnPayer === "paid")
@@ -301,9 +303,9 @@ export function restrictedFixture(op: Record<string, unknown>, run: Budget, acco
         : !["1".repeat(16), "e".repeat(16)].includes(entries[0])))) throw new Error();
     const selected = subset ? { exitingAccounts: (entries as string[]).slice(),
       ...(extra ? { voluntaryPayers: (extra as string[]).slice() } : {}) } : {};
-    limited = { ...selected, absentHistory: op.absentPeriods === 5 || op.absentPeriods === 8,
-      repeatedHistory: op.repeatedPeriods === (extended ? 8 : 5), rejoinedHistory: op.rejoinedPeriods === (extended ? 8 : 2),
-      retainedHistory: op.reviewedPeriods === (extended ? 8 : 2), series: op.reductions === 2, returnPayer, group: op.type === "recheckGroup" || subset || mixed()
+    limited = { ...selected, absentHistory: op.absentPeriods === absentDuration,
+      repeatedHistory: op.repeatedPeriods === (duration ?? 5), rejoinedHistory: op.rejoinedPeriods === (duration ?? 2),
+      retainedHistory: op.reviewedPeriods === (duration ?? 2), series: op.reductions === 2, returnPayer, group: op.type === "recheckGroup" || subset || mixed()
       || (returnPayer !== undefined && op.previousAccounts === 2), header, terms };
     return { ...header, terms, ...selected, ...(combined ? { combinedExit: true } : {}), status: "scanning" };
   }
@@ -333,7 +335,7 @@ export function restrictedFixture(op: Record<string, unknown>, run: Budget, acco
     const prior = (step: number, before: number, after: number) => ({
       closedAtMs: Date.UTC(2019, 12 - step, 1), approvedAtMs: Date.UTC(2019, 12 - step, 2), before, after,
     });
-    const offset = query.get("absentReturn") === "extended" ? 3 : 0;
+    const offset = absentDuration - 5;
     const leftAgain = (step: number) => ({
       accountAlias: "7".repeat(16), leftStepsBack: step + offset, latestExit: 1 + offset,
     });
@@ -354,7 +356,7 @@ export function restrictedFixture(op: Record<string, unknown>, run: Budget, acco
   const continuousHistory = () => {
     if (!repeatedHistory && !rejoinedHistory && !retainedHistory) return {};
     const length = repeatedHistory ? 5 : 2;
-    const offset = extended ? 8 - length : 0;
+    const offset = (duration ?? length) - length;
     const step = (index: number, before: number, after: number, exit?: number) => ({
       before, after,
       closedAtMs: Date.UTC(2019, 11 - index, 1),

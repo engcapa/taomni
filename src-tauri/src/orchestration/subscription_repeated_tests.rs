@@ -165,7 +165,7 @@ fn r1446_old_depth_and_incomplete_or_combined_approvals_do_not_expand() {
     for bad in [
         Value::Null,
         json!(1),
-        json!(9),
+        json!(13),
         json!(true),
         json!("5"),
         json!(5.5),

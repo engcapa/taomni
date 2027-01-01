@@ -22,7 +22,7 @@ async function choose() {
   expect(el("return-repeated")).not.toBeChecked();
   click("return-repeated");
   expect(el("limited-review")).toBeDisabled();
-  for (const invalid of ["3", "05", "9", "-5"]) {
+  for (const invalid of ["3", "05", "13", "-5"]) {
     edit("return-depth", invalid);
     expect(el("limited-review")).toBeDisabled();
   }
@@ -104,7 +104,7 @@ it("drops depth between distinct histories and describes two separate absences i
   click("return-repeated");
   expect(el("return-retained")).not.toBeChecked();
   expect(el("return-depth")).toHaveValue("");
-  for (const invalid of ["3", "05", "9", "-5"]) {
+  for (const invalid of ["3", "05", "13", "-5"]) {
     edit("return-depth", invalid);
     expect(el("limited-review")).toBeDisabled();
   }

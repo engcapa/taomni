@@ -98,7 +98,7 @@ steps:
 - assert_disabled: '[data-testid="fleet-limited-review"]'
 - fill:
     selector: '[data-testid="fleet-return-depth"]'
-    value: '9'
+    value: '13'
 - assert_disabled: '[data-testid="fleet-limited-review"]'
 - fill:
     selector: '[data-testid="fleet-return-depth"]'
@@ -444,7 +444,7 @@ verification:
     - step: 50
       expectation: The requested count may not use leading zeroes.
     - step: 52
-      expectation: Reject more than eight periods.
+      expectation: Reject more than twelve periods.
     - step: 54
       expectation: Read the five complete consecutive periods.
     - step: 56

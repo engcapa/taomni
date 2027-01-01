@@ -87,7 +87,7 @@ steps:
 - assert_disabled: '[data-testid="fleet-limited-review"]'
 - assert_text:
     selector: '[data-testid="fleet-limited-editor"]'
-    contains: Enter 4 to 8 consecutive renewals
+    contains: Enter 4 to 12 consecutive renewals
 - fill:
     selector: '[data-testid="fleet-return-depth"]'
     value: '3'
@@ -98,7 +98,7 @@ steps:
 - assert_disabled: '[data-testid="fleet-limited-review"]'
 - fill:
     selector: '[data-testid="fleet-return-depth"]'
-    value: '9'
+    value: '13'
 - assert_disabled: '[data-testid="fleet-limited-review"]'
 - fill:
     selector: '[data-testid="fleet-return-depth"]'
@@ -318,7 +318,7 @@ verification:
     - step: 50
       expectation: The requested count may not use leading zeroes.
     - step: 52
-      expectation: Reject more than eight periods.
+      expectation: Reject more than twelve periods.
     - step: 54
       expectation: Review eight complete renewals.
     - step: 56
@@ -453,7 +453,7 @@ verification:
   - check: Verify eight original approvals and charges before restoring contributors
     method: external
     reason: On the matching isolated build, use independently approved logins and payment records for retained, single-return
-      and repeated-return histories. Keep all seven original limits distinct. Check the full review, smaller selection
+      and repeated-return histories at eight, nine, ten, eleven and twelve approvals. Keep all seven original limits distinct. Check the full review, smaller selection
       and expiry, withdraw the Vault session, replace an approval and reopen. Record the unchanged ledger after denial
       or cancellation and one authorized commit after a fresh review.
 ui_standard:
