@@ -172,6 +172,12 @@ impl OrchestrationService {
             snapshot.capabilities.push("plugin.calculatorRates".into());
             if crate::plugin::current_platform() != "unsupported" {
                 snapshot.capabilities.push("plugin.ownerActivation".into());
+                // A client paired with an earlier Core must not present the
+                // new target. The owner and signed installation are checked
+                // independently by the activation command.
+                snapshot
+                    .capabilities
+                    .push("plugin.ownerVisioActivation".into());
                 // Advertises the review protocol only. The native launch mode,
                 // renderer activity and data lease are checked independently.
                 snapshot.capabilities.push("plugin.ownerImageReview".into());

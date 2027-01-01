@@ -403,3 +403,62 @@ it("never reports a lifecycle success outside the explicit browser example", asy
   await expect(invokePlugin(moduleActivationCommand)).rejects.toThrow("requires the desktop app");
   await expect(invokePlugin("plugin_set_enabled")).rejects.toThrow("requires the desktop app");
 });
+
+it("keeps Visio unavailable on earlier registries and adds no fallback to the document editors", async () => {
+  await open();
+  expect(item("target").querySelector('option[value="taoffice-visio"]')).toBeNull();
+  select("taoffice-visio");
+  expect(item("target")).toHaveValue("");
+  expect(item("check")).toBeDisabled();
+  expect(operations()).toHaveLength(0);
+});
+
+it("checks the signed diagram renderer, keeps drafts and never offers Image disable", async () => {
+  await open("normal&visioReview=1&imageReview=enabled");
+  expect(item("target")).toHaveTextContent("TaOffice Visio 0.4.10");
+  await preview("taoffice-visio");
+  expect(item("identity")).toHaveTextContent("taomni-plugin-taoffice-visio");
+  expect(item("digest")).toHaveTextContent("c".repeat(64));
+  expect(item("detail")).toHaveTextContent("diagram editor");
+  expect(item("detail")).toHaveTextContent("document versions and drafts");
+  act(() => setLocale("zh-CN"));
+  expect(item("detail")).toHaveTextContent("图表编辑器");
+  act(() => setLocale("en"));
+  click("cancel");
+  await status("Review cancelled");
+  const old = operations("cancel")[0].binding;
+  await preview("taoffice-visio");
+  expect(operations("review")[1].binding.operation).not.toBe(old.operation);
+  submit();
+  await status("Activation verified");
+  expect(operations("enable")).toHaveLength(1);
+  expect(operations("enable")[0].command.approval).toMatchObject({
+    moduleId: "taomni-plugin-taoffice-visio", version: "0.4.10", archiveSha256: "c".repeat(64),
+    permission: "fs.readUserFile", confirmed: true,
+  });
+  click("check");
+  await status("found this signed module enabled");
+  absent("disable-review");
+  absent("disable");
+  expect(operations("reviewDisable")).toHaveLength(0);
+  expect(invoke.mock.calls.some(([name]) => ["plugin_set_enabled", "plugin_invoke", "plugin_install_archive"].includes(name))).toBe(false);
+});
+
+it("retires a Visio confirmation across a transient loss of its own capability", async () => {
+  await open("normal&visioReview=1");
+  expect(item("target")).toHaveTextContent("TaOffice Visio 0.4.10");
+  await preview("taoffice-visio");
+  click("confirm");
+  const capabilities = fleet.getState().capabilities;
+  const button = item("enable");
+  act(() => {
+    fleet.setState({ capabilities: capabilities.filter((cap) => cap !== "plugin.ownerVisioActivation") });
+    fleet.setState({ capabilities });
+    button.click();
+  });
+  expect(operations("enable")).toHaveLength(0);
+  expect(operations("cancel")).toHaveLength(1);
+  absent("confirm");
+  click("toggle");
+  expect(item("target")).toHaveValue("");
+});

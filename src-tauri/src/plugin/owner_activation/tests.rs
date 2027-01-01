@@ -8,6 +8,7 @@ fn manifest(t: Target) -> ModuleManifest {
     let raw = match t {
         Target::Image => include_str!("../../../plugins/taoffice-image/module.json"),
         Target::Pdf => include_str!("../../../plugins/taoffice-pdf/module.json"),
+        Target::Visio => include_str!("../../../plugins/taoffice-visio/module.json"),
     };
     serde_json::from_str(raw).unwrap()
 }
@@ -30,7 +31,7 @@ fn r1326_only_actual_reviewed_renderer_manifests_are_eligible() {
 
 #[test]
 fn r1326_host_commands_permissions_and_unreviewed_guards_fail_closed() {
-    for target in [Target::Image, Target::Pdf] {
+    for target in [Target::Image, Target::Pdf, Target::Visio] {
         for (key, value) in [
             ("permissions", json!([])),
             ("permissions", json!([PERMISSION, "network.egress"])),
@@ -69,7 +70,7 @@ fn r1326_host_commands_permissions_and_unreviewed_guards_fail_closed() {
 
 #[test]
 fn r1326_document_types_and_backup_paths_cannot_be_expanded() {
-    for target in [Target::Image, Target::Pdf] {
+    for target in [Target::Image, Target::Pdf, Target::Visio] {
         let mut m = manifest(target);
         m.document.as_mut().unwrap().extensions.push("zip".into());
         assert!(!target.accepts(&m));

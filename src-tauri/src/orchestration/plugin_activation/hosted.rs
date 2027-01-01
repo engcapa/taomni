@@ -15,6 +15,7 @@ pub(super) fn artifact(target: Target) -> VerifiedPackage {
     let var = match target {
         Target::Image => "TAOMNI_SIGNED_IMAGE_PACKAGE_DIR",
         Target::Pdf => "TAOMNI_SIGNED_PDF_PACKAGE_DIR",
+        Target::Visio => "TAOMNI_SIGNED_VISIO_PACKAGE_DIR",
     };
     let dir = PathBuf::from(env::var_os(var).expect("isolated signed package"));
     let meta = fs::symlink_metadata(&dir).unwrap();
@@ -64,6 +65,16 @@ fn review(c: &Client) -> Value {
 #[test]
 #[ignore = "trusted signed Image and PDF packages, isolated Vault, native profile only"]
 fn orchestration_native_owner_activation_requires_original_signed_disabled_renderer() {
+    verify_activations(&[Target::Image, Target::Pdf]);
+}
+
+#[test]
+#[ignore = "trusted signed Visio package, isolated Vault, native profile only"]
+fn orchestration_native_owner_activation_requires_original_signed_visio_renderer() {
+    verify_activations(&[Target::Visio]);
+}
+
+fn verify_activations(targets: &[Target]) {
     assert_eq!(
         env::var("TAOMNI_OWNER_MODULE_QA").unwrap(),
         "isolated-signed-registry"
@@ -76,12 +87,12 @@ fn orchestration_native_owner_activation_requires_original_signed_disabled_rende
     let service =
         Arc::new(OrchestrationService::open_persistent(&profile, "hosted-activation").unwrap());
     service.attach_live_plugin_registry(registry.clone());
-    for target in [Target::Image, Target::Pdf] {
+    for &target in targets {
         let p = artifact(target);
         registry.install_verified(&p).unwrap();
         registry.set_enabled(target.slug(), false).unwrap();
     }
-    for target in [Target::Image, Target::Pdf] {
+    for (position, &target) in targets.iter().enumerate() {
         let fresh = || super::tests::client(service.clone(), registry.clone(), target);
         let cancelled = fresh();
         let first = review(&cancelled);
@@ -184,18 +195,17 @@ fn orchestration_native_owner_activation_requires_original_signed_disabled_rende
             reopened.get(target.slug()).unwrap().state,
             LifecycleState::Enabled
         );
-        let expected = if target == Target::Image {
-            LifecycleState::Disabled
-        } else {
-            LifecycleState::Enabled
-        };
-        assert_eq!(reopened.get(Target::Pdf.slug()).unwrap().state, expected);
-        assert_eq!(
-            reopened.get(Target::Image.slug()).unwrap().state,
-            LifecycleState::Enabled
-        );
+        for (i, other) in targets.iter().enumerate() {
+            let expected = if i <= position {
+                LifecycleState::Enabled
+            } else {
+                LifecycleState::Disabled
+            };
+            assert_eq!(reopened.get(other.slug()).unwrap().state, expected);
+        }
     }
+    let n = targets.len();
     println!(
-        "owner_module_activation signed=2 enabled=2 cancelled=2 aba_denied=2 stale_denied=2 tamper_denied=2 lock_denied=2 replay_denied=2 reopened=2"
+        "owner_module_activation signed={n} enabled={n} cancelled={n} aba_denied={n} stale_denied={n} tamper_denied={n} lock_denied={n} replay_denied={n} reopened={n}"
     );
 }

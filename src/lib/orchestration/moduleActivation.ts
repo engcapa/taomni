@@ -3,18 +3,20 @@ import { fields, time, uuid } from "./workerOperation";
 
 export const moduleActivationCapability = "plugin.ownerActivation";
 export const imageReviewCapability = "plugin.ownerImageReview";
+export const visioActivationCapability = "plugin.ownerVisioActivation";
 export const moduleActivationCommand = "plugin_owner_activation";
 export const modulePermission = "fs.readUserFile";
 
 export const modulesForActivation = {
   "taoffice-image": { moduleId: "taomni-plugin-taoffice-image", name: "TaOffice Image", version: "0.2.4" },
   "taoffice-pdf": { moduleId: "taomni-plugin-taoffice-pdf", name: "TaOffice PDF", version: "0.3.46" },
+  "taoffice-visio": { moduleId: "taomni-plugin-taoffice-visio", name: "TaOffice Visio", version: "0.4.10" },
 } as const;
 
 export type ActivationTarget = keyof typeof modulesForActivation;
 
 export const targetAllowed = (value: unknown): value is ActivationTarget =>
-  value === "taoffice-image" || value === "taoffice-pdf";
+  value === "taoffice-image" || value === "taoffice-pdf" || value === "taoffice-visio";
 
 export interface ActivationBinding {
   module: ActivationTarget;

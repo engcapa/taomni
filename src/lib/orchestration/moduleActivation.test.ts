@@ -1,3 +1,4 @@
+import visio from "../../../src-tauri/plugins/taoffice-visio/module.json";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import {
   cancelModuleReview, enableModule, inspectModule, moduleActivationCommand, nextActivation, reviewModule, sameModule,
@@ -47,7 +48,7 @@ it("uses only the dedicated command with the original owner and complete signed 
   ]);
 });
 
-it("matches a real compact subscription format and both pinned module IDs", async () => {
+it("matches a real compact subscription format and the original PDF module ID", async () => {
   const op = nextActivation("platform-dev:namespace:CP1", binding.subscriptionId, "taoffice-pdf");
   reply({ status: "disabled", package: pdf }, op);
   await expect(inspectModule(op)).resolves.toEqual({ status: "disabled", package: pdf });
@@ -142,4 +143,27 @@ it("never interprets a status read as a credential or a delayed read as cancella
   reply({ status: "cancelled" });
   await cancelModuleReview(binding);
   expect(invoke).toHaveBeenLastCalledWith(moduleActivationCommand, { request: { binding, command: { type: "cancel" } } });
+});
+
+it("recognizes only the reviewed TaOffice Visio version, permission and original archive", async () => {
+  const op = nextActivation(binding.generation, binding.subscriptionId, "taoffice-visio");
+  const diagram = {
+    ...item, moduleId: visio.id, version: visio.version, archiveSha256: "c".repeat(64),
+  };
+  expect(visio.permissions).toEqual([diagram.permission]);
+  reply({ status: "disabled", package: diagram }, op);
+  await expect(inspectModule(op)).resolves.toEqual({ status: "disabled", package: diagram });
+  const grant = { ...review, package: diagram };
+  reply(grant, op);
+  await expect(reviewModule(op)).resolves.toEqual(grant);
+  for (const changed of [item, pdf, { ...diagram, version: "0.4.9" }, { ...diagram, permission: "fs.writeUserFile" }]) {
+    reply({ status: "disabled", package: changed }, op);
+    await expect(inspectModule(op)).rejects.toThrow();
+  }
+  const reads = invoke.mock.calls.length;
+  await expect(enableModule(binding, grant, true)).rejects.toThrow();
+  await expect(enableModule(op, review, true)).rejects.toThrow();
+  expect(invoke).toHaveBeenCalledTimes(reads);
+  reply({ status: "activated", package: { ...diagram, archiveSha256: "e".repeat(64) } }, op);
+  await expect(enableModule(op, grant, true)).rejects.toThrow();
 });

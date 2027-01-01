@@ -561,6 +561,7 @@ controls:
     kind: display
     aliases:
     - '[data-testid="module-status-taoffice-pdf"]'
+    - '[data-testid="module-status-taoffice-visio"]'
   - id: module-action-rollback-hello-plugin
     selector: '[data-testid="module-action-rollback-hello-plugin"]'
     kind: interactive
@@ -27364,6 +27365,8 @@ R1971–R1975 的 TC-AGENT-355、356 核对公开 NDJSON 的末行换行、逐�
 R1821–R1825 的 TC-AGENT-353、354 在离线 ACP 工作区复核公开 JSON Lines 的逐行结构、文件摘要、逐类审批、历史保留、取消与拒绝。真实程序、各系统原生选择器、跨轮传递与撤权仍须独立验证。
 
 合并主线 0d67fa60f 后，TC-AGENT-ORACLE-03 和 TC-AGENT-HBASE-FLAGS-03 另核对服务令牌与共享存储设备密钥。通用凭据入口拒绝读取或替换两者，撤回指定服务令牌不应影响存储登记。真实验收另列。
+
+R2256–R2260 的 TC-AGENT-MODULE-02、03 分开核对签名原生安装和浏览器样例。主窗口逐次确认同一份已停用 Visio 0.4.10 的身份、摘要、权限、编辑器影响和启用回执。
 
 R2251–R2255 的 TC-AGENT-332、338 覆盖 Codex 本页无日志暂估、可配对的已结算请求合计和差额筛选。未配对回合不混入对照。
 

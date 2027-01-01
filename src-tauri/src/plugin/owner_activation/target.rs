@@ -1,4 +1,4 @@
-//! Two reviewed frontend-only packages. An empty command list alone is
+//! Three reviewed frontend-only packages. An empty command list alone is
 //! never proof of a limited renderer. All executable and data surfaces are pinned.
 use crate::plugin::{
     LifecycleState, ModuleManifest, PluginKind, PluginRecord, PluginStatus, SnapshotMode,
@@ -15,12 +15,15 @@ pub(crate) enum Target {
     Image,
     #[serde(rename = "taoffice-pdf")]
     Pdf,
+    #[serde(rename = "taoffice-visio")]
+    Visio,
 }
 impl Target {
     pub(crate) fn slug(self) -> &'static str {
         match self {
             Self::Image => "taoffice-image",
             Self::Pdf => "taoffice-pdf",
+            Self::Visio => "taoffice-visio",
         }
     }
 
@@ -28,6 +31,7 @@ impl Target {
         match self {
             Self::Image => "taomni-plugin-taoffice-image",
             Self::Pdf => "taomni-plugin-taoffice-pdf",
+            Self::Visio => "taomni-plugin-taoffice-visio",
         }
     }
 
@@ -35,6 +39,7 @@ impl Target {
         match self {
             Self::Image => "0.2.4",
             Self::Pdf => "0.3.46",
+            Self::Visio => "0.4.10",
         }
     }
 
@@ -61,6 +66,16 @@ impl Target {
                         ]
                     && types.file_kinds == ["pdf"]
                     && types.extensions == ["pdf"]
+            }
+            Self::Visio => {
+                m.name == "TaOffice Visio"
+                    && m.backup_paths
+                        == [
+                            "plugins/taoffice-visio/data/document-versions",
+                            "plugins/taoffice-visio/data/document-drafts",
+                        ]
+                    && types.file_kinds == ["visio"]
+                    && types.extensions == ["vsdx", "vsdm", "vstx", "vsd", "vss", "vst", "drawio"]
             }
         }
     }
@@ -98,5 +113,76 @@ impl Target {
             LifecycleState::Disabled
         };
         record.state == state && record.reason.is_none() && self.accepts(&record.manifest)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    fn visio() -> (Target, ModuleManifest) {
+        let target = serde_json::from_value(json!("taoffice-visio")).unwrap();
+        let manifest =
+            serde_json::from_str(include_str!("../../../plugins/taoffice-visio/module.json"))
+                .unwrap();
+        (target, manifest)
+    }
+
+    #[test]
+    fn r2256_only_the_reviewed_diagram_editor_can_use_its_binding() {
+        let (target, manifest) = visio();
+        assert_eq!(
+            target.accepts(&manifest),
+            current_platform() != "unsupported"
+        );
+        assert!(!Target::Image.accepts(&manifest));
+        assert!(!Target::Pdf.accepts(&manifest));
+        assert_eq!(serde_json::to_value(target).unwrap(), "taoffice-visio");
+        for invalid in [
+            "taoffice-word",
+            "taoffice-visio/",
+            "TaOffice-Visio",
+            "../taoffice-visio",
+        ] {
+            assert!(serde_json::from_value::<Target>(json!(invalid)).is_err());
+        }
+    }
+
+    #[test]
+    fn r2256_diagram_types_and_backups_must_match_the_original_renderer() {
+        let (target, manifest) = visio();
+        for (field, value) in [
+            ("version", json!("0.4.9")),
+            ("name", json!("TaOffice PDF")),
+            ("slug", json!("taoffice-pdf")),
+            ("backupPaths", json!([])),
+            (
+                "backupPaths",
+                json!([
+                    "plugins/taoffice-pdf/data/document-versions",
+                    "plugins/taoffice-pdf/data/document-drafts"
+                ]),
+            ),
+            ("permissions", json!(["fs.readUserFile", "network.egress"])),
+            ("commands", json!(["diagram.open"])),
+            (
+                "entry",
+                json!({"frontend":ENTRY,"protocol":1,"host":"sidecar"}),
+            ),
+            (
+                "document",
+                json!({"fileKinds":["visio"],"extensions":["vsdx"]}),
+            ),
+            (
+                "document",
+                json!({"fileKinds":["visio"],"extensions":["vsdx","vsdm","vstx","vsd","vss","vst","drawio","pdf"]}),
+            ),
+        ] {
+            let mut raw = serde_json::to_value(&manifest).unwrap();
+            raw[field] = value;
+            let changed = serde_json::from_value(raw).unwrap();
+            assert!(!target.accepts(&changed), "{field}");
+        }
     }
 }

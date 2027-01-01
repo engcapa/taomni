@@ -19,6 +19,12 @@ pub(super) fn client(
         s.capabilities.iter().any(|v| v == "plugin.ownerActivation"),
         crate::plugin::current_platform() != "unsupported"
     );
+    assert_eq!(
+        s.capabilities
+            .iter()
+            .any(|v| v == "plugin.ownerVisioActivation"),
+        crate::plugin::current_platform() != "unsupported"
+    );
     let b = Binding {
         generation: service.generation().to_owned(),
         subscription_id: s.subscription_id,
@@ -134,7 +140,7 @@ fn r1326_no_worker_dispatch_or_existing_plugin_invoke_permission_enables_modules
         assert!(!c.service.execute(&actor, request).ok);
     }
     let mut map = default_core_plugin_registry();
-    for t in [Target::Image, Target::Pdf] {
+    for t in [Target::Image, Target::Pdf, Target::Visio] {
         map.set_plugin_enabled(t.slug(), true);
         assert!(
             map.authorize_plugin_command(
@@ -159,7 +165,7 @@ fn r1326_only_original_main_subscription_and_generation_can_begin() {
         !other
             .capabilities
             .iter()
-            .any(|v| v == "plugin.ownerActivation")
+            .any(|v| v == "plugin.ownerActivation" || v == "plugin.ownerVisioActivation")
     );
     for invalid in [
         Binding {
@@ -245,7 +251,7 @@ fn r1326_relocking_never_reassigns_the_old_review_on_unlock() {
         !locked
             .capabilities
             .iter()
-            .any(|v| v == "plugin.ownerActivation")
+            .any(|v| v == "plugin.ownerActivation" || v == "plugin.ownerVisioActivation")
     );
     c.service.on_vault_unlocked();
     assert!(!c.live());

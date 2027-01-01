@@ -4,7 +4,7 @@ import { getLocale, useT } from "../../lib/i18n";
 import {
   cancelImageDisable, disableImage, imageReviewCapability, reviewImageDisable, type DisableReview,
   cancelModuleReview, enableModule, inspectModule, moduleActivationCapability, modulesForActivation,
-  nextActivation, reviewModule, sameModule, targetAllowed,
+  nextActivation, reviewModule, sameModule, targetAllowed, visioActivationCapability,
   type ActivationBinding, type ActivationTarget, type ModuleEvidence, type ModuleReview,
 } from "../../lib/orchestration/moduleActivation";
 import { PLUGIN_REGISTRY_CHANGED, subscribePluginRegistryChanges } from "../../lib/pluginRegistryEvents";
@@ -41,7 +41,7 @@ const labels = {
 } as const;
 
 type Status = keyof typeof labels;
-type Owner = { generation: string; subscriptionId: string; epoch: number; imageReview: boolean };
+type Owner = { generation: string; subscriptionId: string; epoch: number; imageReview: boolean; visio: boolean };
 interface Pending {
   binding: ActivationBinding;
   disabling: boolean;
@@ -49,6 +49,7 @@ interface Pending {
   timer?: ReturnType<typeof setTimeout>;
 }
 const imageCapability = (s: ReturnType<typeof fleet.getState>) => s.capabilities.includes(imageReviewCapability);
+const visioCapability = (s: ReturnType<typeof fleet.getState>) => s.capabilities.includes(visioActivationCapability);
 function withdrawReview(work: Pending) {
   return work.disabling ? cancelImageDisable(work.binding) : cancelModuleReview(work.binding);
 }
@@ -62,7 +63,7 @@ const security = (s: ReturnType<typeof vault.getState>) =>
 function current(owner: Owner) {
   const store = fleet.getState();
   return subscriber(store) === owner.subscriptionId && store.generation === owner.generation
-    && imageCapability(store) === owner.imageReview
+    && imageCapability(store) === owner.imageReview && visioCapability(store) === owner.visio
     && security(vault.getState()) === owner.epoch;
 }
 
@@ -71,13 +72,14 @@ export function FleetModuleActivation() {
   const subscriptionId = fleet(subscriber);
   const epoch = vault(security);
   const imageReview = fleet(imageCapability);
+  const visio = fleet(visioCapability);
   if (!generation || !subscriptionId || epoch === null) return null;
-  return <ModulePanel key={JSON.stringify([generation, subscriptionId, epoch, imageReview])}
-    generation={generation} subscriptionId={subscriptionId} epoch={epoch} imageReview={imageReview} />;
+  return <ModulePanel key={JSON.stringify([generation, subscriptionId, epoch, imageReview, visio])}
+    generation={generation} subscriptionId={subscriptionId} epoch={epoch} imageReview={imageReview} visio={visio} />;
 }
 
-function ModulePanel({ generation, subscriptionId, epoch, imageReview }: Owner) {
-  const owner = { generation, subscriptionId, epoch, imageReview };
+function ModulePanel({ generation, subscriptionId, epoch, imageReview, visio }: Owner) {
+  const owner = { generation, subscriptionId, epoch, imageReview, visio };
   const t = useT();
   const panel = useId();
   const scope = useId();
@@ -126,7 +128,7 @@ function ModulePanel({ generation, subscriptionId, epoch, imageReview }: Owner) 
   }, [detach]);
 
   useLayoutEffect(() => {
-    const ownerNow = { generation, subscriptionId, epoch, imageReview };
+    const ownerNow = { generation, subscriptionId, epoch, imageReview, visio };
     const revoke = () => {
       if (current(ownerNow)) return;
       reset("ready");
@@ -137,7 +139,7 @@ function ModulePanel({ generation, subscriptionId, epoch, imageReview }: Owner) 
     const stopFleet = fleet.subscribe(revoke);
     const stopVault = vault.subscribe(revoke);
     return () => { stopFleet(); stopVault(); detach(); };
-  }, [generation, subscriptionId, epoch, imageReview, reset, detach]);
+  }, [generation, subscriptionId, epoch, imageReview, visio, reset, detach]);
 
   useEffect(() => {
     if (!open) return;
@@ -212,7 +214,7 @@ function ModulePanel({ generation, subscriptionId, epoch, imageReview }: Owner) 
     const disable = action === "disable";
     if (!module || !open || active.current || !tracking || !current(owner)) return;
     if (preview && (!evidence || status !== (disable ? "enabled" : "disabled"))) return;
-    if (disable && !canReviewImage) return;
+    if ((disable && !canReviewImage) || (module === "taoffice-visio" && !visio)) return;
     let binding: ActivationBinding;
     try { binding = nextActivation(generation, subscriptionId, module); }
     catch { reset("unavailable"); return; }
@@ -336,12 +338,12 @@ function ModulePanel({ generation, subscriptionId, epoch, imageReview }: Owner) 
                 value={module} disabled={busy || !!review} aria-describedby={scope} onChange={(e) => {
                   if (active.current) return;
                   const value = e.currentTarget.value;
-                  selected.current = targetAllowed(value) ? value : "";
+                  selected.current = targetAllowed(value) && (value !== "taoffice-visio" || visio) ? value : "";
                   setModule(selected.current);
                   reset(tracking === false ? "observer" : "ready");
                 }}>
                 <option value="">{t("orchestration.moduleActivationPick")}</option>
-                {Object.entries(modulesForActivation).map(([slug, m]) =>
+                {Object.entries(modulesForActivation).filter(([slug]) => slug !== "taoffice-visio" || visio).map(([slug, m]) =>
                   <option key={slug} value={slug}>{m.name} {m.version}</option>)}
               </select>
             </label>
@@ -374,6 +376,7 @@ function ModulePanel({ generation, subscriptionId, epoch, imageReview }: Owner) 
             <p id={consent} data-testid="fleet-module-permission">{t("orchestration.moduleActivationPermission")}</p>
             <p data-testid="fleet-module-detail">
               {t(disabling || status === "deactivated" ? "orchestration.moduleDisableEffect"
+                : module === "taoffice-visio" ? "orchestration.moduleActivationVisio"
                 : module === "taoffice-pdf" ? "orchestration.moduleActivationPdf" : "orchestration.moduleActivationImage")}
             </p>
           </div>}

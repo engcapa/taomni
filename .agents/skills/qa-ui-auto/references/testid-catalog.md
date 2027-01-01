@@ -7063,6 +7063,7 @@
 - `[data-testid="module-version-hello-plugin"]` — display — F-Modules-1.module-version-hello-plugin
 - `[data-testid="module-status-hello-plugin"]` — display — F-Modules-1.module-status-hello-plugin
   ↳ `[data-testid="module-status-taoffice-pdf"]` — alias
+  ↳ `[data-testid="module-status-taoffice-visio"]` — alias
 - `[data-testid="module-action-rollback-hello-plugin"]` — interactive — F-Modules-1.module-action-rollback-hello-plugin
   ↳ `[data-testid="module-action-rollback-rdp-client"]` — alias
   ↳ `[data-testid="module-action-rollback-rdp-client"]:enabled` — alias
