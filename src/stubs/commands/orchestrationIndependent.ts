@@ -255,7 +255,10 @@ export function restrictedFixture(op: Record<string, unknown>, run: Budget, acco
   const retiring = combined || op.type === "recheckUnused" || op.type === "recheckInactive" || op.type === "recheckLapsed";
   if (!combined && retiring && op.type !== retirement()) throw new Error();
   const expired = roster || op.type === "recheckExpiredPayers";
-  const returnPayer = op.type === "readmitGroup" ? "all"
+  const replacement = op.type === "replacePayer";
+  if (replacement && (op.previousAccounts !== 2 || !["unused", "inactive"].includes(String(op.readmit)))) throw new Error();
+  const returnPayer = replacement ? op.readmit === "inactive" ? "paid" : "unused"
+    : op.type === "readmitGroup" ? "all"
     : op.type === "readmitInactive" ? "paid" : op.type === "readmitUnused" ? "unused" : undefined;
   const query = new URLSearchParams(location.search);
   const requested = query.get("reviewDuration");
@@ -277,11 +280,11 @@ export function restrictedFixture(op: Record<string, unknown>, run: Budget, acco
     || (query.get("returnPayer") === "all") !== (returnPayer === "all")
     || !run.restrictedFunding
     || op.previousFunding !== run.restrictedFunding.review || op.previousAccounts !== run.restrictedFunding.accounts
-    || op.exitingAccounts !== undefined || op.voluntaryPayers !== undefined)) throw new Error();
+    || (op.exitingAccounts !== undefined) !== replacement || op.voluntaryPayers !== undefined)) throw new Error();
   if (returnPayer || expired || op.type === "begin" || op.type === "recheck" || op.type === "recheckGroup" || op.type === "recheckSubset" || retiring) {
     if (endedPayers() !== (op.includeEndedSubscriptions === true)) throw new Error();
     if (roster !== expiredRoster() || retiring !== new URLSearchParams(location.search).has("unusedLimit")) throw new Error();
-    const subset = expired || combined || op.type === "recheckSubset";
+    const subset = replacement || expired || combined || op.type === "recheckSubset";
     if (expired !== paidExpiry() || (expired && (!Array.isArray(op.exitingAccounts)
       || !op.exitingAccounts.includes("e".repeat(16))))) throw new Error();
     if ((op.type === "recheckGroup" || subset || retiring) && (!run.restrictedFunding || op.previousFunding !== run.restrictedFunding.review
@@ -401,7 +404,8 @@ export function restrictedFixture(op: Record<string, unknown>, run: Budget, acco
   header.checked = header.turns;
   const capacity = threePayers() && !voluntaryPayers ? 5000000002n
     : exitingAccounts?.includes("1".repeat(16)) ? 2000000001n : 3000000001n;
-  if (exitingAccounts && BigInt(terms.limitNano) > capacity) {
+  const restored = limitedReturn === "paid" ? 2500000001n : limitedReturn === "unused" ? 4000000001n : 0n;
+  if (exitingAccounts && BigInt(terms.limitNano) > capacity + restored) {
     throw new Error("The retained payer cannot cover this total");
   }
   limited = { group, header, terms, exitingAccounts, voluntaryPayers, returnPayer: limitedReturn };

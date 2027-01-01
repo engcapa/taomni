@@ -5,6 +5,9 @@ use super::*;
 #[path = "subscription_return_choice_tests.rs"]
 mod choice;
 
+#[path = "subscription_replacement_tests.rs"]
+mod replacement;
+
 fn mixed(count: usize) -> Joint {
     reduced_from(fund_first_pair(count, true))
 }

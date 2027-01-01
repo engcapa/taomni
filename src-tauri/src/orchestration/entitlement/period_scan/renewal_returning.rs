@@ -92,6 +92,26 @@ impl ReturningGroup {
         Ok(())
     }
 
+    // This decision is neither a subset of a group return nor an
+    // additional retirement. Match the unique former member and its
+    // exact evidence after the current payers' closing rows.
+    pub(super) fn single_replacement(&self, suffix: &[Consent]) -> bool {
+        let [(record, _, _)] = self.items.as_slice() else {
+            return false;
+        };
+        match (self.mode, suffix) {
+            (
+                Some(Readmission::Single(Retirement::Unused)),
+                [Consent::Readmit { original, .. }],
+            )
+            | (
+                Some(Readmission::Single(Retirement::Inactive)),
+                [Consent::ReadmitInactive { original, .. }],
+            ) => self.choice.is_none() && original == record,
+            _ => false,
+        }
+    }
+
     pub(super) fn recheck(
         &self,
         s: &OrchestrationStore,

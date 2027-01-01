@@ -22,7 +22,7 @@ type Consent = { type: "readmit"; original: Returning; reference: string }
 );
 type Selection = { exitingAccounts?: string[]; voluntaryPayers?: string[]; combinedExit?: true };
 export type Rebuild = IndependentTarget & Selection & ReturnDepth & {
-  readmitUnused?: true; readmitInactive?: true; readmitGroup?: true;
+  readmitUnused?: true; readmitInactive?: true; readmitGroup?: true; replacePayer?: true;
   terms: Terms; evidence: IndependentEvidence; turns: number;
 };
 export type RestrictedReview = PeriodProgress & Selection & {
@@ -67,8 +67,11 @@ export function canReviewReadmission(e: IndependentEvidence) {
 
 function validSelection(s: Rebuild) {
   const modes = (["readmitUnused", "readmitInactive", "readmitGroup"] as const).filter((key) => Object.hasOwn(s, key));
+  const replacement = Object.hasOwn(s, "replacePayer");
+  if (replacement && (s.replacePayer !== true || modes.length !== 1 || s.readmitGroup
+    || !Array.isArray(s.exitingAccounts) || s.exitingAccounts.length !== 1)) return false;
   if (modes.length && (modes.length !== 1 || s[modes[0]] !== true || (s.readmitGroup && !s.absentPeriods && s.evidence.accounts.length > 5)
-    || !canReviewReadmission(s.evidence) || Object.hasOwn(s, "exitingAccounts")
+    || !canReviewReadmission(s.evidence) || Object.hasOwn(s, "exitingAccounts") !== replacement
     || Object.hasOwn(s, "voluntaryPayers") || Object.hasOwn(s, "combinedExit"))) return false;
   if (!validDepth(s, s.evidence.accounts.length)) return false;
   const exits = s.exitingAccounts;
@@ -247,7 +250,10 @@ export async function inspectRestricted(generation: string, source: Rebuild, pre
   const mixed = !!(exits && departures(evidence));
   const r = await request<Page & IndependentEvidence & RestrictedReview>(generation, previous
     ? { type: "advance", ticket: previous.ticket, checked: previous.checked }
-    : source.readmitUnused || source.readmitInactive || source.readmitGroup ? {
+    : source.replacePayer ? {
+      type: "replacePayer", runId, scopeKey, renewalReview, terms, previousFunding: prior,
+      previousAccounts: evidence.accounts.length, exitingAccounts: exits, readmit: source.readmitInactive ? "inactive" : "unused",
+    } : source.readmitUnused || source.readmitInactive || source.readmitGroup ? {
       type: source.readmitGroup ? "readmitGroup" : source.readmitInactive ? "readmitInactive" : "readmitUnused",
       runId, scopeKey, renewalReview, terms, previousFunding: prior,
       previousAccounts: evidence.accounts.length, ...depthFields(source) }

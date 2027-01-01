@@ -1,0 +1,416 @@
+id: TC-AGENT-352
+title: 原出资人一户退出并复核上期退出的一户
+description: Two current payers. Keep the first. Recheck the original payer who left at the last renewal. Only the two eligible
+  balances can fund the next period. Inspect and cancel before submitting.
+modes:
+- browser
+covers:
+- F-WS-6
+fixtures:
+- reset_db
+tags:
+- p0
+- agents
+- regression
+timeout_sec: 240
+steps:
+- open: ${cfg.app.base_url}/?fleetFixture=budget-renewal&signedCycle=sources-mismatch&periodWindows=1&localPeriod=1&accountPeriod=1&independentPeriods=restricted&paidLimit=1&continuation=group&returnPayer=paid&voluntaryPayers=1
+- vault_setup_from_settings: qa-agent-352
+- wait_for: '[data-testid="welcome-panel"]'
+- click: '[data-testid="home-open-agents"]'
+- wait_for: '[data-testid="fleet-task-item-T-141"]'
+- click: '[data-testid="fleet-task-item-T-141"]'
+- click: '[data-testid="fleet-run-tools"]'
+- wait_for: '[data-testid="fleet-budget-read"]'
+- click: '[data-testid="fleet-budget-read"]'
+- wait_for: '[data-testid="fleet-independent-read"]'
+- click: '[data-testid="fleet-independent-read"]'
+- wait_for: '[data-testid="fleet-independent-result"]'
+- assert_text:
+    selector: '[data-testid="fleet-independent-result"]'
+    contains: The latest verified period has ended
+- assert_not_visible: '[data-testid="fleet-direct-open-1"]'
+- assert_not_visible: '[data-testid="fleet-limited-subset"]'
+- press:
+    selector: '[data-testid="fleet-limited-recheck"]'
+    key: Enter
+- wait_for: '[data-testid="fleet-limited-original-group"]'
+- assert_text:
+    selector: '[data-testid="fleet-limited-original-group"]'
+    contains: '6666666666666666666666666666666666666666666666666666666666666666'
+- assert_text:
+    selector: '[data-testid="fleet-limited-open"]'
+    contains: all original accounts
+- press:
+    selector: '[data-testid="fleet-limited-subset"]'
+    key: Enter
+- wait_for: '[data-testid="fleet-limited-selection"]'
+- assert_focus_on: '[data-testid="fleet-limited-amount"]'
+- assert_text:
+    selector: '[data-testid="fleet-limited-selection"]'
+    contains: Keep at least one payer
+- assert_text:
+    selector: '[data-testid="fleet-limited-selection"]'
+    contains: '1111111111111111'
+- assert_text:
+    selector: '[data-testid="fleet-limited-selection"]'
+    contains: eeeeeeeeeeeeeeee
+- fill:
+    selector: '[data-testid="fleet-limited-amount"]'
+    value: '5.500000002'
+- fill:
+    selector: '[data-testid="fleet-limited-end"]'
+    value: 2098-01-01T12:00
+- assert_disabled: '[data-testid="fleet-limited-review"]'
+- assert_not_visible: '[data-testid="fleet-limited-replace"]'
+- press:
+    selector: '[data-testid="fleet-limited-exit-2"]'
+    key: Space
+- assert_text:
+    selector: '[data-testid="fleet-limited-replace"]'
+    contains: eeeeeeeeeeeeeeee
+- assert_text:
+    selector: '[data-testid="fleet-limited-replace"]'
+    contains: No balance transfers
+- assert_disabled: '[data-testid="fleet-limited-exit-1"]'
+- press:
+    selector: '[data-testid="fleet-limited-readmit-paid"]'
+    key: Space
+- assert_disabled: '[data-testid="fleet-limited-readmit"]'
+- assert_not_visible: '[data-testid="fleet-limited-readmit-group"]'
+- press:
+    selector: '[data-testid="fleet-limited-exit-2"]'
+    key: Space
+- assert_not_visible: '[data-testid="fleet-limited-readmit-paid"]'
+- assert_disabled: '[data-testid="fleet-limited-review"]'
+- press:
+    selector: '[data-testid="fleet-limited-exit-2"]'
+    key: Space
+- assert_enabled: '[data-testid="fleet-limited-readmit"]'
+- press:
+    selector: '[data-testid="fleet-limited-readmit-paid"]'
+    key: Space
+- assert_enabled: '[data-testid="fleet-limited-review"]'
+- press:
+    selector: '[data-testid="fleet-limited-review"]'
+    key: Enter
+- wait_for: '[data-testid="fleet-limited-reduced"]'
+- assert_text:
+    selector: '[data-testid="fleet-limited-reduced"]'
+    contains: eeeeeeeeeeeeeeee
+- assert_text:
+    selector: '[data-testid="fleet-limited-reduced"]'
+    contains: '7777777777777777'
+- assert_text:
+    selector: '[data-testid="fleet-limited-summary"]'
+    contains: '5.500000002'
+- assert_text:
+    selector: '[data-testid="fleet-limited-editor"]'
+    contains: The unused USD 2.000000001 stays with this account
+- assert_text:
+    selector: '[data-testid="fleet-limited-editor"]'
+    contains: '2.500000001'
+- assert_focus_on: '[data-testid="fleet-limited-member-1"]'
+- press:
+    selector: '[data-testid="fleet-limited-member-1"]'
+    key: Space
+- press:
+    selector: '[data-testid="fleet-limited-member-2"]'
+    key: Space
+- assert_disabled: '[data-testid="fleet-limited-agree"]'
+- press:
+    selector: '[data-testid="fleet-limited-member-3"]'
+    key: Space
+- assert_enabled: '[data-testid="fleet-limited-agree"]'
+- assert_disabled: '[data-testid="fleet-limited-apply"]'
+- press:
+    selector: '[data-testid="fleet-limited-agree"]'
+    key: Space
+- press:
+    selector: '[data-testid="fleet-limited-apply"]'
+    key: Enter
+- wait_for: '[data-testid="confirm-dialog-cancel"]'
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: '6666666666666666666666666666666666666666666666666666666666666666'
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: '1111111111111111'
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: eeeeeeeeeeeeeeee
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: '7777777777777777'
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: No balance transfers
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: '5.500000002'
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: '2098'
+- press:
+    selector: '[data-testid="confirm-dialog-cancel"]'
+    key: Escape
+- assert_focus_on: '[data-testid="fleet-limited-apply"]'
+- assert_not_visible: '[data-testid="fleet-limited-active"]'
+- press:
+    selector: '[data-testid="fleet-limited-close"]'
+    key: Enter
+- assert_focus_on: '[data-testid="fleet-limited-recheck"]'
+- assert_no_runtime_errors: null
+verification:
+  review: reviewed
+  requirements:
+  - id: R1
+    requirement: Pair one voluntary departure with a fresh decision on the former payer. Preserve each personal balance.
+    ui_standard:
+    - UI-A11Y-01
+    - UI-A11Y-02
+    - UI-BTN-01
+    - UI-BTN-04
+    - UI-CHK-01
+    - UI-CHK-03
+    - UI-DLG-04
+    - UI-DLG-06
+    - UI-DLG-07
+    - UI-FOC-02
+    - UI-I18N-01
+    - UI-INP-01
+    - UI-INP-02
+    - UI-INP-06
+    - UI-INP-07
+    - UI-KEY-01
+    - UI-PAT-06
+    actions:
+    - 1
+    - 2
+    - 4
+    - 6
+    - 7
+    - 9
+    - 11
+    - 16
+    - 20
+    - 26
+    - 27
+    - 30
+    - 34
+    - 37
+    - 40
+    - 42
+    - 44
+    results:
+    - 3
+    - 5
+    - 8
+    - 10
+    - 12
+    - 13
+    - 14
+    - 15
+    - 17
+    - 18
+    - 19
+    - 21
+    - 22
+    - 23
+    - 24
+    - 25
+    - 28
+    - 29
+    - 31
+    - 32
+    - 33
+    - 35
+    - 36
+    - 38
+    - 39
+    - 41
+    - 43
+    - 45
+    - 46
+    - 47
+    - 48
+    - 49
+    - 50
+    - 51
+    checkpoints:
+    - step: 3
+      expectation: The isolated profile has loaded.
+    - step: 5
+      expectation: The original task is available.
+    - step: 8
+      expectation: The original run has its own budget.
+    - step: 10
+      expectation: Disjoint periods may be inspected separately.
+    - step: 12
+      expectation: The comparison covers both participants.
+    - step: 13
+      expectation: The expired participant is separately labelled.
+    - step: 14
+      expectation: An expired participant cannot create or remove a new ceiling.
+    - step: 15
+      expectation: An ordinary comparison grants no exit.
+    - step: 17
+      expectation: The two original payers have current reports and can be reviewed.
+    - step: 18
+      expectation: Bind every payer to the previous approval.
+    - step: 19
+      expectation: The unchanged group remains a separate option.
+    - step: 21
+      expectation: The separate editor requires an explicit exit.
+    - step: 22
+      expectation: Begin with a new amount.
+    - step: 23
+      expectation: The owner can never remove all accounts.
+    - step: 24
+      expectation: Show the account without earlier charges.
+    - step: 25
+      expectation: Show the other account with earlier charges.
+    - step: 28
+      expectation: There is no default exit even when the terms are valid.
+    - step: 29
+      expectation: No return can be paired before an exit is chosen.
+    - step: 31
+      expectation: Name the second payer as the departing one.
+    - step: 32
+      expectation: The departing balance stays with that account.
+    - step: 33
+      expectation: At least one of the current payers must remain.
+    - step: 35
+      expectation: The alternative for a member with no payments is disabled.
+    - step: 36
+      expectation: The owner cannot combine a group selection with this exit.
+    - step: 38
+      expectation: Cancelling the departure removes any pending return.
+    - step: 39
+      expectation: No combined request can be submitted without a departure.
+    - step: 41
+      expectation: The previous decision did not survive the changed selection.
+    - step: 43
+      expectation: A new review can be requested independently of the voluntary exit capability.
+    - step: 45
+      expectation: The exact sum of the continuing and returning balances is reviewable.
+    - step: 46
+      expectation: Identify the departing payer in the summary.
+    - step: 47
+      expectation: Identify the returning original member separately.
+    - step: 48
+      expectation: The ceiling excludes every nanodollar left by the departing payer.
+    - step: 49
+      expectation: No released amount may be transferred.
+    - step: 50
+      expectation: The original payments still reduce the returning balance.
+    - step: 51
+      expectation: Start keyboard consent at the current account.
+  - id: R2
+    requirement: Require three distinct decisions and separate approval. Cancel by keyboard and return focus.
+    ui_standard:
+    - UI-A11Y-01
+    - UI-A11Y-02
+    - UI-BTN-01
+    - UI-BTN-04
+    - UI-CHK-01
+    - UI-CHK-03
+    - UI-DLG-04
+    - UI-DLG-06
+    - UI-DLG-07
+    - UI-FOC-02
+    - UI-I18N-01
+    - UI-INP-01
+    - UI-INP-02
+    - UI-INP-06
+    - UI-INP-07
+    - UI-KEY-01
+    - UI-PAT-06
+    actions:
+    - 52
+    - 53
+    - 55
+    - 58
+    - 59
+    - 68
+    - 71
+    results:
+    - 54
+    - 56
+    - 57
+    - 60
+    - 61
+    - 62
+    - 63
+    - 64
+    - 65
+    - 66
+    - 67
+    - 69
+    - 70
+    - 72
+    - 73
+    checkpoints:
+    - step: 54
+      expectation: Closing both current accounts is insufficient without the returning member.
+    - step: 56
+      expectation: All three distinct decisions are present.
+    - step: 57
+      expectation: The new ceiling needs separate approval.
+    - step: 60
+      expectation: Review the exact decision before submitting it.
+    - step: 61
+      expectation: Bind the close to the original approval.
+    - step: 62
+      expectation: Identify the continuing member.
+    - step: 63
+      expectation: Identify the departing member.
+    - step: 64
+      expectation: Identify the returning member.
+    - step: 65
+      expectation: Explain the separate personal balances.
+    - step: 66
+      expectation: Check the requested amount.
+    - step: 67
+      expectation: Check the requested end date.
+    - step: 69
+      expectation: Return to the authorization control after cancelling.
+    - step: 70
+      expectation: Cancellation did not authorize a period.
+    - step: 72
+      expectation: The keyboard can start an independent review again.
+    - step: 73
+      expectation: No runtime errors occurred.
+  visual:
+  - check: Inspect all original payments, roles, limits, deadlines and the last approval in both languages.
+    method: manual
+    reason: Check keyboard order, long identifiers, narrow layouts, font endpoints and both themes. Each role must stay next
+      to the correct original account.
+  native:
+  - check: Reconcile a two to six payer renewal and the unique original member who left last time.
+    method: external
+    reason: Use a signed release with independent logins and bills. Run separately with no earlier payments and with signed
+      earlier payments. Verify the exact remaining ceiling, rejection one nanodollar above, no transferred balances, unchanged
+      personal limits and the actual admitted set across restart.
+  - check: Change either identity, charge, subscription, Vault state or permission before writing.
+    method: external
+    reason: Collect evidence of rollback, stale ticket refusal and replay prevention. A new login, expired limit, multiple
+      former members or mismatched receipt must never authorize the next period.
+ui_standard:
+- UI-A11Y-01
+- UI-A11Y-02
+- UI-BTN-01
+- UI-BTN-04
+- UI-CHK-01
+- UI-CHK-03
+- UI-DLG-04
+- UI-DLG-06
+- UI-DLG-07
+- UI-FOC-02
+- UI-I18N-01
+- UI-INP-01
+- UI-INP-02
+- UI-INP-06
+- UI-INP-07
+- UI-KEY-01
+- UI-PAT-06

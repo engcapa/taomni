@@ -17566,6 +17566,10 @@ controls:
   selector: '[data-testid="fleet-return-retained"]'
   kind: interactive
   optional: true
+- id: fleet-limited-replace
+  selector: '[data-testid="fleet-limited-replace"]'
+  kind: display
+  optional: true
 - id: fleet-limited-readmit-group
   selector: '[data-testid="fleet-limited-readmit-group"]'
   kind: interactive
@@ -26504,6 +26508,8 @@ R1790 复测补正 TC-AGENT-159、177。核查普通文件比对和存储请求�
 R1786–R1790 的 TC-AGENT-068、069、078、149、262 增加新草稿打断审批后 Escape 关闭、旧勾选失效、保留取消和空格重新批准。真实主窗、键盘和暂时失权另验。
 
 R1781–R1785 的 TC-AGENT-068、069、078、149、262 验证独立对象存储读取的原审批、逐页复核和单次领取。真实 AWS、MinIO、Azure、代理和中断场景待验。
+
+R1811–R1815 的 TC-AGENT-201、280、352 核对多项能力共存时的独立回归、原名单内一户退出和一户回归、三方同意、余额边界与取消回焦。跨期签名、退出后准入、重启和真实扣款待验。
 
 R1806–R1810 的 TC-AGENT-030、336、338、340、344、346 增加批量补回原件、四方交接、同号不同签发方、首次观察早于交接、整批回滚和无日志冻结核对。真实签发方、隔离档案重启及独立账单待验。
 

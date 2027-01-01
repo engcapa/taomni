@@ -200,6 +200,7 @@ export function FleetIndependentPeriods(props: Props) {
   const canCheckRoster = fleet((s) => permitsExpiredRoster(s.capabilities));
   const canExpire = fleet((s) => s.capabilities.includes("billing.restrictedLapsed"));
   const mixed = fleet((s) => s.capabilities.includes("billing.restrictedMixed"));
+  const replacement = fleet((s) => s.capabilities.includes("billing.restrictedReplacement"));
   const subsets = fleet((s) => s.capabilities.includes("billing.restrictedSubset"));
   const groups = fleet((s) => s.capabilities.includes("billing.restrictedGroup"));
   const count = groups && prior && Number.isSafeInteger(prior.accounts) && prior.accounts >= 2 && prior.accounts <= 7
@@ -207,7 +208,7 @@ export function FleetIndependentPeriods(props: Props) {
   const eligible = permitsRebuild && continues && prior && (prior.accounts === 1 || count !== undefined)
     && prior.resetAtMs === target.resetAtMs && !props.budget.carryReview
     && !props.budget.actorRecoveryRequired && !props.budget.previousPeriodUnresolved ? prior.review : undefined;
-  const origin = eligible && JSON.stringify([eligible, count, count && subsets, count && canRetire, count && canExclude, count && canExpire, count && canCheckExpiry, count && mixed, count && canCheckRoster, count && voluntary, count && canCheckEnded, count && canCloseSpent]);
+  const origin = eligible && JSON.stringify([eligible, count, count && subsets, count && replacement, count && canRetire, count && canExclude, count && canExpire, count && canCheckExpiry, count && mixed, count && canCheckRoster, count && voluntary, count && canCheckEnded, count && canCloseSpent]);
   const allowsRebuild = permitsRebuild && details && (!details.subset || (subsets && (!departures(details.evidence) || mixed)))
     && eligibleForRebuild(details.evidence)
     && (!details.evidence.previousFunding || (details.evidence.previousFunding === eligible
@@ -342,7 +343,7 @@ export function FleetIndependentPeriods(props: Props) {
   if (details?.rebuild && allowsRebuild) {
     return <div className="space-y-2 break-words">
       <History evidence={details.evidence} onChoose={() => {}} />
-      <FleetRestrictedRenewal voluntary={voluntary} subset={details.subset} key={details.progress.ticket} generation={generation} source={target}
+      <FleetRestrictedRenewal replacement={replacement} voluntary={voluntary} subset={details.subset} key={details.progress.ticket} generation={generation} source={target}
         prior={props.budget} turns={details.progress.turns} evidence={details.evidence}
         live={() => owner.current() && fleet.getState().capabilities.includes("billing.restrictedRenewal")
           && (!details.evidence.previousFunding || fleet.getState().capabilities.includes("billing.restrictedContinuation"))

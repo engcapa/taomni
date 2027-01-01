@@ -19,6 +19,7 @@ import { useDeadline } from "./FleetApproval";
 type Props = {
   subset?: boolean;
   voluntary?: boolean;
+  replacement?: boolean;
   generation: string;
   source: IndependentTarget;
   prior: Budget;
@@ -35,7 +36,7 @@ type Stage = { step: "input" | "failed" | "sending" | "expired" }
 
 const time = (n: number) => new Date(n).toISOString();
 
-export function FleetRestrictedRenewal({ subset, voluntary, generation, source, prior, evidence, turns, live, close, onRenewed }: Props) {
+export function FleetRestrictedRenewal({ subset, voluntary, replacement, generation, source, prior, evidence, turns, live, close, onRenewed }: Props) {
   const t = useT();
   const [depth, setDepth] = useState("");
   const [interval, setIntervalMode] = useState<ReturnInterval>("strict");
@@ -51,7 +52,9 @@ export function FleetRestrictedRenewal({ subset, voluntary, generation, source, 
   const [checked, setChecked] = useState<string[]>([]);
   const [agree, setAgree] = useState(false);
   const [readmit, setReadmit] = useState<"unused" | "inactive" | "group">();
-  const mayReadmit = !subset && !voluntary && canReviewReadmission(evidence);
+  // Core advertises voluntary exits even on a healthy, non-expiring
+  // roster. The owner's current selection determines which path is open.
+  const mayReadmit = !subset && canReviewReadmission(evidence);
   const first = useRef<HTMLInputElement>(null);
   const back = useRef<HTMLButtonElement>(null);
   const anchor = useRef<HTMLInputElement>(null);
@@ -71,6 +74,9 @@ export function FleetRestrictedRenewal({ subset, voluntary, generation, source, 
   const until = Math.min(...liveSpentEnds(evidence), ...evidence.accounts.filter((a) => a.current).map((a) => a.reports.at(-1)!.endMs),
     ...(departures(evidence) ?? []).filter((a) => !a.lapsed).map((a) => a.resetAtMs));
   const exitingAccounts = evidence.accounts.map((row) => row.accountAlias).filter((alias) => leaving.includes(alias));
+  const mayReplace = subset && replacement && exitingAccounts.length === 1
+    && !!evidence.payerHistory && canReviewReadmission(evidence);
+  const replacing = mayReplace && (readmit === "inactive" || readmit === "unused");
   const due = evidence.expiredPayers;
   const mandatory = requiredExits(evidence);
   const required = (alias: string) => mandatory.includes(alias);
@@ -86,7 +92,7 @@ export function FleetRestrictedRenewal({ subset, voluntary, generation, source, 
   const maxReductions = interval !== "strict" ? maxReviewPeriods : 7 - evidence.accounts.length;
   const depthChoice = readmit === "group" ? parseReviewDepth(interval, depth, evidence.accounts.length) : {};
   const validDepth = depthChoice !== undefined;
-  const valid = validDepth && (!readmit || mayReadmit) && selectionReady && !!limitNano && resetAtMs > Date.now() && resetAtMs <= until;
+  const valid = validDepth && (!readmit || mayReadmit || replacing) && selectionReady && !!limitNano && resetAtMs > Date.now() && resetAtMs <= until;
   const deadline = Math.min(until, offer?.expiresAtMs ?? progress?.expiresAtMs ?? Infinity,
     offer?.validUntilMs ?? Infinity, !draft && Number.isSafeInteger(resetAtMs) ? resetAtMs : Infinity);
   const expired = useDeadline(deadline);
@@ -159,6 +165,7 @@ export function FleetRestrictedRenewal({ subset, voluntary, generation, source, 
     const selected = { ...source, ...returning, terms: { limitNano, resetAtMs }, turns, evidence,
       ...depthChoice,
       ...(subset ? { exitingAccounts } : {}),
+      ...(replacing ? { replacePayer: true as const } : {}),
       ...(optional.length ? { voluntaryPayers: optional } : {}) };
     const id = ++sequence.current;
     started.current = true;
@@ -272,7 +279,9 @@ export function FleetRestrictedRenewal({ subset, voluntary, generation, source, 
   }
 
   const inactiveRows = departures(evidence);
-  const earlier = subset && inactiveRows ? t("orchestration.mixedSummary", {
+  const earlier = replacing && offer ? t("orchestration.limitedReplacement", {
+    leaving: exitingAccounts[0], returning: returningAliases(offer)[0], review: evidence.previousFunding!,
+  }) : subset && inactiveRows ? t("orchestration.mixedSummary", {
     count: evidence.accounts.length + inactiveRows.length, skipped: inactiveRows.length, paid: evidence.accounts.length,
     leaving: exitingAccounts.length, remaining: evidence.accounts.length - exitingAccounts.length, review: evidence.previousFunding!,
   }) : inactiveRows ? retirementSummary(t, evidence) : subset ? t("orchestration.limitedReduced", {
@@ -367,6 +376,7 @@ export function FleetRestrictedRenewal({ subset, voluntary, generation, source, 
               || (!leaving.includes(row.accountAlias) && extras.length >= optionalLimit))}
             onChange={(e) => {
               const checked = e.target.checked;
+              setReadmit(undefined);
               setLeaving((old) => checked ? [...old, row.accountAlias]
                 : old.filter((alias) => alias !== row.accountAlias && (!required(row.accountAlias) || required(alias))));
             }} />
@@ -375,13 +385,16 @@ export function FleetRestrictedRenewal({ subset, voluntary, generation, source, 
             : "orchestration.limitedExit", { provider: row.provider, account: row.accountAlias, issuer: row.issuerAlias })}
         </label>)}
       </fieldset>}
-      {mayReadmit && <label className="flex items-start gap-2">
+      {mayReplace && <p data-testid="fleet-limited-replace" role="status">
+        {t("orchestration.limitedReplacementHint", { leaving: exitingAccounts[0] })}
+      </p>}
+      {(mayReadmit || mayReplace) && <label className="flex items-start gap-2">
         <input type="checkbox" className="taomni-checkbox" data-testid="fleet-limited-readmit"
           disabled={!!readmit && readmit !== "unused"} checked={readmit === "unused"}
           onChange={(e) => setReadmit(e.target.checked ? "unused" : undefined)} />
         <span>{t("orchestration.limitedReadmit")}</span>
       </label>}
-      {mayReadmit && <label className="flex items-start gap-2">
+      {(mayReadmit || mayReplace) && <label className="flex items-start gap-2">
         <input type="checkbox" className="taomni-checkbox" data-testid="fleet-limited-readmit-paid"
           disabled={!!readmit && readmit !== "inactive"} checked={readmit === "inactive"}
           onChange={(e) => setReadmit(e.target.checked ? "inactive" : undefined)} />

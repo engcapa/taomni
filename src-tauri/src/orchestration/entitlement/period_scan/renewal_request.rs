@@ -49,6 +49,16 @@ pub(in crate::orchestration::billing_receipts::entitlement) enum Operation {
         previous_accounts: usize,
         terms: Terms,
     },
+    ReplacePayer {
+        run_id: String,
+        scope_key: String,
+        renewal_review: String,
+        previous_funding: String,
+        previous_accounts: usize,
+        exiting_accounts: [String; 1],
+        readmit: Retirement,
+        terms: Terms,
+    },
     ReadmitUnused {
         run_id: String,
         scope_key: String,
@@ -319,6 +329,23 @@ impl Operation {
                 .with_voluntary(voluntary_payers.as_deref())?
                 .signed_ends(*include_ended_subscriptions)?,
             ),
+            Operation::ReplacePayer {
+                previous_funding,
+                previous_accounts,
+                exiting_accounts,
+                readmit,
+                ..
+            } => {
+                // One paying member must stay. Recover only the unique
+                // missing member of the immediately preceding grant.
+                if !(2..=6).contains(previous_accounts) || *readmit == Retirement::Lapsed {
+                    return Err(super::invalid());
+                }
+                let mut previous =
+                    Previous::narrower(previous_funding, *previous_accounts, exiting_accounts)?;
+                previous.readmit = Some(Readmission::Single(*readmit));
+                Some(previous)
+            }
             Operation::RecheckSubset {
                 previous_funding,
                 previous_accounts,

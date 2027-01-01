@@ -381,6 +381,7 @@ impl OrchestrationStore {
                 "billing.restrictedContinuation".into(),
                 "billing.restrictedGroup".into(),
                 "billing.restrictedSubset".into(),
+                "billing.restrictedReplacement".into(),
                 "billing.restrictedUnused".into(),
                 "billing.restrictedInactive".into(),
                 "billing.restrictedMixed".into(),

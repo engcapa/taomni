@@ -164,25 +164,33 @@ impl Offer {
             }
             return Ok((self.members.clone(), self.scopes.clone()));
         };
-        // A mixed review stores the mandatory, ordered retirement
-        // decisions after the individual closing payments. Never zip
-        // them away without authenticating that exact suffix.
-        if self.members.len().checked_add(self.unused.len()) != Some(self.consents.len())
-            || self
-                .predecessor
-                .as_ref()
-                .is_none_or(|old| old.retiring() != !self.unused.is_empty())
-        {
-            return Err(changed());
-        }
-        let (closing, retiring) = self.consents.split_at(self.members.len());
-        for (row, entry) in retiring.iter().zip(&self.unused) {
-            match (row, self.retirement()?) {
-                (Consent::Unused { original, .. }, Retirement::Unused)
-                | (Consent::Inactive { original, .. }, Retirement::Inactive)
-                | (Consent::Lapsed { original, .. }, Retirement::Lapsed)
-                    if original == entry => {}
-                _ => return Err(changed()),
+        // Closing decisions must cover all current accounts, including
+        // the one leaving. Never zip away the returning or retiring rows.
+        let previous = self.predecessor.as_ref().ok_or_else(changed)?;
+        let (closing, suffix) = self
+            .consents
+            .split_at_checked(self.members.len())
+            .ok_or_else(changed)?;
+        if previous.readmit.is_some() {
+            if exits.len() != 1
+                || previous.retiring()
+                || !self.unused.is_empty()
+                || !self.returning.single_replacement(suffix)
+            {
+                return Err(changed());
+            }
+        } else {
+            if suffix.len() != self.unused.len() || previous.retiring() != !self.unused.is_empty() {
+                return Err(changed());
+            }
+            for (row, entry) in suffix.iter().zip(&self.unused) {
+                match (row, self.retirement()?) {
+                    (Consent::Unused { original, .. }, Retirement::Unused)
+                    | (Consent::Inactive { original, .. }, Retirement::Inactive)
+                    | (Consent::Lapsed { original, .. }, Retirement::Lapsed)
+                        if original == entry => {}
+                    _ => return Err(changed()),
+                }
             }
         }
         let mut expected = exits.iter();

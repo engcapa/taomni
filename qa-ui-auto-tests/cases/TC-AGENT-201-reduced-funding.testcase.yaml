@@ -700,6 +700,9 @@ verification:
     method: external
     reason: Change a departing payer during review or revoke the Vault. Record rollback, stale ticket refusal, unmodified personal
       policies and the absence of any new grant.
+  - check: Verify existing decisions with all renewal capabilities present
+    method: external
+    reason: When several capabilities are advertised, confirm the original subset alone by leaving both return choices off. Verify that no former payer is admitted or charged.
 ui_standard:
 - UI-A11Y-01
 - UI-A11Y-02

@@ -4047,6 +4047,7 @@
 - `[data-testid="fleet-return-absent"]` — interactive [optional] — F-WS-6.fleet-return-absent
 - `[data-testid="fleet-return-repeated"]` — interactive [optional] — F-WS-6.fleet-return-repeated
 - `[data-testid="fleet-return-retained"]` — interactive [optional] — F-WS-6.fleet-return-retained
+- `[data-testid="fleet-limited-replace"]` — display [optional] — F-WS-6.fleet-limited-replace
 - `[data-testid="fleet-limited-readmit-group"]` — interactive [optional] — F-WS-6.fleet-limited-readmit-group
 - `[data-testid="fleet-limited-readmit-paid"]` — interactive [optional] — F-WS-6.fleet-limited-readmit-paid
 - `[data-testid="fleet-limited-readmit"]` — interactive [optional] — F-WS-6.fleet-limited-readmit

@@ -752,6 +752,9 @@ verification:
     method: external
     reason: Replace the login, withdraw a pin, block the policy, lock the Vault and mutate a charge during review in separate runs.
       Require one failure without a grant, audit pair, orphan hold or replay.
+  - check: Verify existing decisions with all renewal capabilities present
+    method: external
+    reason: Also publish voluntary exits and replacement support. Verify that the ordinary readmission path stays available. All current payers must remain unless a separate exit was explicitly chosen.
 ui_standard:
 - UI-A11Y-01
 - UI-A11Y-02
