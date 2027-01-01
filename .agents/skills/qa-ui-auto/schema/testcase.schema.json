@@ -3557,6 +3557,7 @@
             "adjacent", "after-lock", "agent", "always", "atlas",
             "authenticated", "automatic", "automatic-denial", "backup", "base",
             "baseline", "before-close", "blank", "blocked", "blocked-input",
+            "bound-cancelled", "bound-manual", "bound-reset", "bound-session", "bound-test",
             "cache-hit", "camera", "cancel-prefix", "cancelled", "changed",
             "chrome-blocked", "chrome-direct", "chrome-direct-relay", "chrome-http", "chrome-http-relay",
             "chrome-socks", "chrome-socks-relay", "cleaned", "closed", "cold-cache",
@@ -3599,15 +3600,16 @@
           "enum": [
             "after-layout", "arm-blocked", "arm-direct", "arm-direct-relay", "arm-http",
             "arm-http-relay", "arm-restricted", "arm-socks", "arm-socks-relay", "bad-signature",
-            "bind", "cancel-final", "cancel-start", "choose-custom", "choose-off",
-            "close-parent", "close-window", "composition", "confirm-off", "console",
-            "corrupt", "damage-previous", "decline", "end-window", "expire",
-            "inspect", "interrupt", "interrupt-child", "layout-input", "network",
-            "occupy", "offline", "open-key", "ordinary", "post",
-            "presentation", "proxy-ordinary", "redirect", "refuse", "refuse-sandbox",
-            "release-directory", "repair", "repeat", "request-media", "restore-previous",
-            "restore-signature", "save-custom", "scroll-zoom", "select-text", "source-key",
-            "start-download", "store-secret", "toggle", "visit-local", "wrong-password"
+            "bind", "bound-stage", "cancel-final", "cancel-start", "choose-custom",
+            "choose-off", "close-parent", "close-window", "composition", "confirm-off",
+            "console", "corrupt", "damage-previous", "decline", "end-window",
+            "expire", "inspect", "interrupt", "interrupt-child", "layout-input",
+            "network", "occupy", "offline", "open-key", "ordinary",
+            "post", "presentation", "proxy-ordinary", "redirect", "refuse",
+            "refuse-sandbox", "release-directory", "repair", "repeat", "request-media",
+            "restore-previous", "restore-signature", "save-custom", "scroll-zoom", "select-text",
+            "source-key", "start-download", "store-secret", "toggle", "visit-local",
+            "wrong-password"
           ],
           "description": "Perform an ordered, case-specific native interaction in the owned QA environment."
         },

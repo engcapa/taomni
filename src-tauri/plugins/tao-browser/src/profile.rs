@@ -20,6 +20,10 @@ pub(crate) struct Settings {
     pub profile: Profile,
     // Retain an independent proxy when switching to direct/application.
     custom: BTreeMap<String, Network>,
+    // Runtime overlay from the local SDK writer lease. Keep the strict V2
+    // wire format on disk even when an independent proxy is configured.
+    #[serde(skip)]
+    pub(crate) bindings: BTreeMap<String, Uuid>,
 }
 
 #[derive(Deserialize)]
@@ -69,6 +73,9 @@ pub(crate) enum Edit {
         mode: Mode,
     },
     ResetNetwork,
+    BindProxy {
+        binding: Uuid,
+    },
     SaveProxy {
         kind: ProxyKind,
         host: String,
@@ -206,16 +213,34 @@ impl Default for Settings {
                 history_included: false,
             },
             custom: BTreeMap::new(),
+            bindings: BTreeMap::new(),
         }
     }
 }
 
 impl Settings {
+    pub(super) fn can_bind(&self, id: &str) -> bool {
+        !self.custom.contains_key(id) && self.profile.identities.iter().any(|i| i.id == id)
+    }
+
     pub fn validate(&self) -> Result<()> {
         let p = &self.profile;
         p.validate()?;
         if p.history_included || p.identities.len() > 128 {
             return Err("invalid-profile");
+        }
+        if self.bindings.iter().any(|(id, key)| {
+            key.get_version_num() != 4
+                || self.custom.contains_key(id)
+                || !p.identities.iter().any(|i| i.id == *id)
+        }) || self
+            .bindings
+            .values()
+            .collect::<std::collections::BTreeSet<_>>()
+            .len()
+            != self.bindings.len()
+        {
+            return Err("invalid-proxy-binding");
         }
         for (id, value) in &self.custom {
             let Network::Manual { kind, host, port } = value else {
@@ -271,6 +296,7 @@ impl Settings {
                 }
                 p.identities.retain(|item| item.id != id);
                 self.custom.remove(id);
+                self.bindings.remove(id);
                 if p.last_id.as_deref() == Some(id) {
                     p.last_id = None;
                 }
@@ -286,9 +312,18 @@ impl Settings {
             }
             Edit::ResetNetwork => {
                 self.custom.remove(id);
+                self.bindings.remove(id);
                 i.preferences.network = Network::Direct;
             }
+            Edit::BindProxy { binding } => {
+                self.custom.remove(id);
+                self.bindings.insert(id.to_owned(), binding);
+                // No endpoint from a prior machine or missing local key can
+                // become a direct route on restore or a version rollback.
+                i.preferences.network = Network::Reconfigure;
+            }
             Edit::SaveProxy { kind, host, port } => {
+                self.bindings.remove(id);
                 let route = manual(kind, &host, port)?;
                 self.custom.insert(id.into(), route.clone());
                 i.preferences.network = route;

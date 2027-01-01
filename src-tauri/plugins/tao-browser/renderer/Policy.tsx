@@ -59,6 +59,7 @@ export function RouteDialog({ review, name, t }: {
       </Button>
     </>}>
     <p><bdi>{name}</bdi> · {routeName(data.previous, t)} → {routeName(data.next, t)}</p>
+    {data.endpoint && <p><bdi>{data.endpoint}</bdi></p>}
     <p>{t("Affected tabs", "关联标签")} {data.tabs} · {t("Active downloads", "活动下载")} {data.downloads}</p>
     <p>{t("Real-time communication can use network interfaces outside the web proxy and reveal your public IP to peers. Switching disconnects existing connections for this identity.",
       "实时通信可能使用网页代理以外的网络接口，向对端暴露出口 IP。切换会断开当前身份的现有连接。")}</p>

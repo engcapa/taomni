@@ -23,6 +23,7 @@ use uuid::Uuid;
 )]
 pub(super) enum Intent {
     Download(super::download::Request),
+    IndependentProxy(super::proxy_editor::Request),
     DraftChannel {
         handoff: Uuid,
     },
@@ -128,11 +129,32 @@ pub(super) fn approve(
     proposal: Proposal,
     mode: Mode,
 ) -> Result<(), &'static str> {
-    let snapshot = application::Snapshot::read(state, params);
-    if !proposal.permits(mode) || params["appSnapshot"] != snapshot.value {
+    let expected = super::snapshot(state, params);
+    if !proposal.permits(mode) || params["appSnapshot"] != expected {
         return Err(STALE);
     }
     let relay = if proposal.route == RouteKind::AuthenticatedRelay && proposal.reuse.is_none() {
+        let snapshot = if let Some(binding) = proposal.proxy_binding {
+            let identity = serde_json::from_value(params["owner"]["identityId"].clone())
+                .map_err(|_| DENIED)?;
+            let key = super::independent::Key { identity, binding };
+            let proxy = key.read(state)?.resolve(state, key)?;
+            if expected["independent"][binding.to_string()] != proxy.value {
+                return Err(STALE);
+            }
+            proxy
+        } else {
+            let app = application::Snapshot::read(state, params);
+            let mut projection = expected;
+            projection
+                .as_object_mut()
+                .ok_or(STALE)?
+                .remove("independent");
+            if projection != app.value {
+                return Err(STALE);
+            }
+            app
+        };
         Some(relay::prepare(snapshot, proposal.review.launch_id)?)
     } else {
         None

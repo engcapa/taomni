@@ -1,5 +1,6 @@
 //! A route revision belongs to one identity. Editing a bookmark or the
 //! machine-wide prompt must not invalidate other identities' live ports.
+mod independent;
 use crate::{
     Change, Session,
     local_policy::{Risk, fingerprint, stale},
@@ -23,6 +24,8 @@ pub(super) struct Application {
     pub revision: String,
     #[serde(default)]
     pub authenticated: bool,
+    #[serde(default)]
+    independent: std::collections::BTreeMap<Uuid, independent::Bound>,
 }
 
 #[derive(Deserialize, Default)]
@@ -90,18 +93,18 @@ impl Session {
         let Some(snapshot) = snapshot else {
             return Ok(());
         };
-        if snapshot.revision.is_empty()
-            || snapshot.revision.len() > 128
-            || !snapshot.revision.bytes().all(|b| b.is_ascii_hexdigit())
-            || matches!(snapshot.network, Network::Application)
-            || snapshot.authenticated && !matches!(snapshot.network, Network::Manual { .. })
-        {
+        if !snapshot.valid() {
             return Err(stale());
         }
-        if self.routes.app.as_ref().is_some_and(|old| old != &snapshot) {
+        if let Some(old) = self.routes.app.take().filter(|old| old != &snapshot) {
             self.launches.clear();
             for item in &self.settings.profile.identities {
-                if item.preferences.network == Network::Application {
+                if old.changed(
+                    &snapshot,
+                    &self.settings,
+                    &item.id,
+                    &item.preferences.network,
+                ) {
                     self.pages.revoke_identity(&item.id);
                     self.routes.advance(&item.id);
                 }
@@ -117,12 +120,14 @@ impl Session {
         for item in &self.settings.profile.identities {
             let id = &item.id;
             let selected = &item.preferences.network;
-            let network = self.routes.route(selected);
+            let network = self.routes.route_for(&self.settings, id, selected);
             let risk = Risk::for_network(network);
             let review = risk.is_some_and(|class| {
-                !self
-                    .local
-                    .accepted(id, class, &self.routes.binding(selected))
+                !self.local.accepted(
+                    id,
+                    class,
+                    &self.routes.binding_for(&self.settings, id, selected),
+                )
             });
             let route = if !item.enabled || risk.is_none() {
                 "blocked"
@@ -134,6 +139,8 @@ impl Session {
             } else if risk.is_none() {
                 Some(if *selected == Network::Application {
                     "application-proxy-unavailable"
+                } else if self.settings.bindings.contains_key(id) {
+                    "independent-proxy-unavailable"
                 } else {
                     "custom-proxy-missing"
                 })
@@ -149,9 +156,7 @@ impl Session {
             } else {
                 self.pages.last_failure(id)
             };
-            let diagnostic = if *selected == Network::Application
-                && self.routes.app.as_ref().is_some_and(|a| a.authenticated)
-            {
+            let diagnostic = if self.routes.authenticated(&self.settings, id, selected) {
                 Some("authenticated-route")
             } else if route == "blocked" {
                 Some("route-unavailable")
@@ -165,6 +170,7 @@ impl Session {
                     "resolvedRoute":route,
                     "reviewRequired":review, "tabs":self.pages.count(id),
                     "downloads":self.pages.active_downloads(id), "reason":reason,
+                    "independent":self.routes.independent(&self.settings, id),
                     "denials":self.denials.summary(id),
                     "resume":self.recovery.status(id),
                     "transfers":self.pages.downloads.snapshot(id),
@@ -196,10 +202,11 @@ impl Session {
         let Some(window) = window.filter(|id| !id.is_nil()) else {
             return Ok(None);
         };
-        let Some(risk) = Risk::for_network(self.routes.route(selected)) else {
+        let Some(risk) = Risk::for_network(self.routes.route_for(&self.settings, id, selected))
+        else {
             return Ok(None);
         };
-        let binding = self.routes.binding(selected);
+        let binding = self.routes.binding_for(&self.settings, id, selected);
         if self.local.accepted(id, risk, &binding) {
             return Ok(None);
         }
@@ -242,8 +249,9 @@ impl Session {
         key: Option<Uuid>,
         selected: &Network,
     ) -> Result<(), RpcError> {
-        let binding = self.routes.binding(selected);
-        let risk = Risk::for_network(self.routes.route(selected)).ok_or_else(stale)?;
+        let binding = self.routes.binding_for(&self.settings, id, selected);
+        let risk = Risk::for_network(self.routes.route_for(&self.settings, id, selected))
+            .ok_or_else(stale)?;
         if key.is_none() && self.local.accepted(id, risk, &binding) {
             return Ok(());
         }
@@ -332,6 +340,7 @@ impl Session {
             self.routes.reviews.clear();
             return Ok(self.state());
         }
+        let binding = matches!(change.edit, Edit::BindProxy { .. });
         let reviewing_current =
             change.review.is_some() && matches!(change.edit, Edit::Network { .. });
         let removing = matches!(change.edit, Edit::Remove);
@@ -345,7 +354,21 @@ impl Session {
             .iter()
             .find(|i| i.id == *id)
             .map(|i| &i.preferences.network);
-        let switching = after.is_some_and(|route| route != before);
+        let switching = after.is_some_and(|route| {
+            route != before
+                || (*route == Network::Reconfigure
+                    && self.settings.bindings.get(id) != next.bindings.get(id))
+        });
+        if binding
+            && (!switching
+                || change.review.is_none()
+                || !matches!(
+                    self.routes.route_for(&next, id, &Network::Reconfigure),
+                    Network::Manual { .. }
+                ))
+        {
+            return Err(stale());
+        }
         let mut accepted = None;
         if let Some(review) = change.review {
             let proposed = after
@@ -359,10 +382,15 @@ impl Session {
                         .identities
                         .iter()
                         .any(|item| item.id == *id && item.enabled)
-                    || Risk::for_network(self.routes.route(proposed)).is_none_or(|risk| {
-                        self.local
-                            .accepted(id, risk, &self.routes.binding(proposed))
-                    }))
+                    || Risk::for_network(self.routes.route_for(&next, id, proposed)).is_none_or(
+                        |risk| {
+                            self.local.accepted(
+                                id,
+                                risk,
+                                &self.routes.binding_for(&next, id, proposed),
+                            )
+                        },
+                    ))
             {
                 return Err(stale());
             }
@@ -376,8 +404,8 @@ impl Session {
                 return Err(stale());
             }
             if self.pages.ready() {
-                accepted = Risk::for_network(self.routes.route(proposed))
-                    .map(|risk| (risk, self.routes.binding(proposed)));
+                accepted = Risk::for_network(self.routes.route_for(&next, id, proposed))
+                    .map(|risk| (risk, self.routes.binding_for(&next, id, proposed)));
             }
         } else if switching && self.pages.ready() {
             return Err(RpcError::new(
@@ -385,8 +413,19 @@ impl Session {
                 "browser-review-required",
             ));
         }
-        if removing {
+        let retiring = self.settings.bindings.contains_key(id)
+            && next.bindings.get(id) != self.settings.bindings.get(id);
+        // An interrupted replacement must never resurrect a previously
+        // configured credential. Retire its local lease before publishing
+        // portable Reconfigure. Do not admit pages on either write failure.
+        if removing || retiring {
             self.local.forget(&self.store, id)?;
+            if self.settings.bindings.remove(id).is_some() {
+                self.pages.revoke_identity(id);
+                self.routes.advance(id);
+                self.launches.clear();
+                self.routes.reviews.clear();
+            }
         }
         if self.settings.profile.startup != next.profile.startup {
             self.recovery
@@ -394,17 +433,22 @@ impl Session {
         } else {
             self.store.save(&next, check)?;
         }
-        if removing || switching || disabling {
+        if !retiring && (removing || switching || disabling) {
             self.pages.revoke_identity(id);
-            if removing {
-                self.pages.downloads.forget(id);
-            }
             self.routes.advance(id);
+        }
+        if removing {
+            self.pages.downloads.forget(id);
         }
         self.settings = next;
         self.revision += 1;
         self.launches.clear();
         self.routes.reviews.clear();
+        if binding {
+            let key = self.settings.bindings.remove(id).ok_or_else(stale)?;
+            self.local.bind(&self.store, id, key)?;
+            self.settings.bindings.insert(id.into(), key);
+        }
         if removing || disabling {
             self.recovery.forget(id)?;
         }

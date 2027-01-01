@@ -234,3 +234,85 @@ fn revision_changes_only_for_affected_routes_and_credential_rotation_invalidates
     assert_eq!(s.routes.revision(&main), 2);
     assert_eq!(s.routes.revision(&other), 0);
 }
+
+#[test]
+fn only_the_bound_identity_can_use_a_local_proxy_and_rotation_fails_closed() {
+    let (root, mut s) = fresh();
+    let id = s.settings.profile.default_id.clone();
+    edit(&mut s, json!({"action":"create","name":"Other"})).unwrap();
+    let other = s.settings.profile.identities[1].id.clone();
+    let key = Uuid::new_v4();
+    let projection = |owner: &str| {
+        json!({"revision":"ab","network":{"mode":"direct"},
+        "independent":{key.to_string():{"identityId":owner,"session":true,"authenticated":true,
+        "revision":"1".repeat(64),"network":{"mode":"manual","kind":"http","host":"proxy.test","port":8080}}}})
+    };
+    let commit = |s: &mut Session, owner: &str| {
+        s.handle("browser/edit",json!({
+        "identityId":id,"hostInstance":s.host_instance,"revision":s.revision,
+        "edit":{"action":"bindProxy","binding":key},"appSnapshot":projection(owner),
+        "review":{"policyRevision":0,"routeRevision":0,"applicationRevision":"ab","tabs":0,"downloads":0}
+    }),||Ok(()))
+    };
+    assert!(commit(&mut s, &other).is_err());
+    let reply = commit(&mut s, &id).unwrap();
+    assert_eq!(
+        reply["networkStatus"]["identities"][&id]["diagnosticBlocked"],
+        "authenticated-route"
+    );
+    let selected = Network::Reconfigure;
+    assert!(matches!(
+        s.routes.route_for(&s.settings, &id, &selected),
+        Network::Manual { .. }
+    ));
+    assert_eq!(
+        s.routes.route_for(&s.settings, &other, &selected),
+        &selected
+    );
+    let disk = fs::read_to_string(s.store.data_path().join("preferences.json")).unwrap();
+    assert!(!disk.contains("proxy.test") && !disk.contains("\"port\":"));
+    assert!(!disk.contains("bindings") && !disk.contains(&key.to_string()));
+    let portable: Settings = serde_json::from_str(&disk).unwrap();
+    assert!(portable.bindings.is_empty());
+    assert_eq!(
+        portable.profile.identities[0].preferences.network,
+        Network::Reconfigure
+    );
+    let mut forged = json!(portable);
+    forged["bindings"] = json!({id.clone():key});
+    assert!(serde_json::from_value::<Settings>(forged).is_err());
+    assert_eq!(reply["settings"]["bindings"][&id], key.to_string());
+    let root = root.path().canonicalize().unwrap();
+    let reopened = Session::leased(&root, s.local.generation).unwrap();
+    assert_eq!(reopened.settings.bindings.get(&id), Some(&key));
+    let restored = Session::leased(&root, Uuid::new_v4()).unwrap();
+    assert!(restored.settings.bindings.is_empty());
+    let before = s.routes.revision(&id);
+    for (app, keys) in [(true, vec![]), (false, vec![Uuid::new_v4()])] {
+        s.handle(
+            "browser/openPage",
+            json!({"intent":"suspendRoutes","application":app,"bindings":keys}),
+            || Ok(()),
+        )
+        .unwrap();
+        assert_eq!(s.routes.revision(&id), before);
+    }
+    s.handle(
+        "browser/openPage",
+        json!({"intent":"suspendRoutes","application":false,"bindings":[key]}),
+        || Ok(()),
+    )
+    .unwrap();
+    assert_eq!(s.routes.revision(&id), before + 1);
+    assert_eq!(s.routes.route_for(&s.settings, &id, &selected), &selected);
+    assert_eq!(s.routes.revision(&other), 0);
+    edit(&mut s, json!({"action":"resetNetwork"})).unwrap();
+    assert!(s.settings.bindings.is_empty());
+    assert!(
+        Session::leased(&root, s.local.generation)
+            .unwrap()
+            .settings
+            .bindings
+            .is_empty()
+    );
+}

@@ -1,7 +1,7 @@
 //! Resolve the committed Settings selection inside Core. The activated
 //! host receives an endpoint, a revision and the requirement for a relay.
 //! A failed resolution is itself a new, blocked snapshot.
-use super::{route_guard, suspend_application};
+use super::{independent, route_guard, suspend_routes};
 use crate::{
     proxy::{self, AppProxyConfig, ResolvedProxy},
     state::AppState,
@@ -29,7 +29,7 @@ fn settings(state: &AppState) -> Result<AppProxyConfig, String> {
     AppProxyConfig::load_strict(&state.core.paths.config.join("taomni/proxy.json"))
 }
 
-fn expand(state: &AppState, config: &AppProxyConfig) -> Result<AppProxyConfig, String> {
+pub(super) fn expand(state: &AppState, config: &AppProxyConfig) -> Result<AppProxyConfig, String> {
     if !config.enabled || config.mode != "session" {
         return Ok(config.clone());
     }
@@ -41,7 +41,11 @@ fn expand(state: &AppState, config: &AppProxyConfig) -> Result<AppProxyConfig, S
     proxy::session_proxy_config(&db, config.session_id.trim())
 }
 
-fn revision(config: &AppProxyConfig, active: &AppProxyConfig, credential: &[u8]) -> String {
+pub(super) fn revision(
+    config: &AppProxyConfig,
+    active: &AppProxyConfig,
+    credential: &[u8],
+) -> String {
     let mut digest = Sha256::new();
     digest.update(serde_json::to_vec(&(config, active)).expect("proxy configuration serializes"));
     digest.update(credential);
@@ -78,7 +82,7 @@ impl Snapshot {
         })
     }
 
-    fn resolved(
+    pub(super) fn resolved(
         revision: String,
         proxy: Option<ResolvedProxy>,
         fixture: Option<u16>,
@@ -124,16 +128,19 @@ impl Drop for Publication<'_> {
 fn protect<'a>(
     state: &AppState,
     app: &'a tauri::AppHandle,
-    selected: impl FnOnce(&AppProxyConfig) -> bool,
+    selected: impl Fn(&AppProxyConfig) -> bool,
 ) -> Result<Publication<'a>, String> {
     let guard = route_guard()?;
-    let changed = state.plugins.browser_host_running()
-        && state.plugins.browser_policy_supported()
-        && settings(state)
+    let mut changed = false;
+    if state.plugins.browser_host_running() && state.plugins.browser_policy_supported() {
+        let application = settings(state)
             .map(|c| c.enabled && selected(&c))
             .unwrap_or(true);
-    if changed {
-        suspend_application(state)?;
+        let bindings = independent::affected(state, selected).ok();
+        changed = application || bindings.as_ref().is_none_or(|keys| !keys.is_empty());
+        if changed {
+            suspend_routes(state, application, bindings)?;
+        }
     }
     Ok(Publication {
         _routes: guard,

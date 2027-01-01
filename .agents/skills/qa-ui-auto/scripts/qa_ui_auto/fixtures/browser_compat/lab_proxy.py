@@ -22,6 +22,7 @@ class Proxies:
         self.routes = {}
         self.tunnels = {}
         self.listeners = []
+        self.allow_draft = False
         self.refuse = False
         self.offline = False
         self.user = "probe"
@@ -107,6 +108,14 @@ class Proxies:
                 if not dest:
                     return
                 name, port = dest
+                if self.allow_draft and kind == "auth" and (name, port) == ("www.google.com", 443):
+                    # A single Settings connectivity check ends at this
+                    # authenticated loopback stub. Never resolve or forward it.
+                    self.allow_draft = False
+                    self.connects.append("draft-only")
+                    writer.write(b"HTTP/1.1 200 Connection Established\r\n\r\n")
+                    await writer.drain()
+                    return
                 ports = (HTTP,) if kind == "socks" and not self.lab.access.secure else (TLS, INVALID)
                 if name not in (self.lab.access.name, IP, V6) or port not in ports or self.refuse:
                     self.connects.append("refused" if self.refuse else "unrelated")

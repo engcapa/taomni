@@ -19,6 +19,7 @@ import { formatShortcutDisplay } from "./notepad/commands/keymap";
 import { PLUGIN_CORE_API_VERSION } from "./pluginRegistry";
 import { isTauriRuntime } from "./runtime";
 import { AnchoredMenu } from "../components/ui/AnchoredMenu";
+import { BrowserProxyEditor } from "../components/settings/BrowserProxyEditor";
 import { ReferenceRateNetworkSettings } from "../components/plugins/ReferenceRateNetworkSettings";
 
 import { WorkspaceFileSlot } from "../components/documentworkspace/WorkspaceFileSlot";
@@ -38,6 +39,7 @@ export interface PluginFrontendApi {
   openDrafts?: ReturnType<typeof openBrowserDrafts>;
   openPage?: ReturnType<typeof browserPages>;
   downloads?: ReturnType<typeof browserDownloads>;
+  IndependentProxyEditor?: typeof BrowserProxyEditor;
   requestDiagnostics?: ReturnType<typeof browserDiagnostics>;
   watchBrowserState?: (callback: () => void) => () => void;
   onBrowserRevocation?: (callback: () => void) => () => void;
@@ -161,6 +163,7 @@ export function createPluginFrontendApi(slug: string, isCurrent: () => boolean, 
         };
       },
       ...(native ? {
+        IndependentProxyEditor: BrowserProxyEditor,
         downloads: browserDownloads(linkLifetime.signal, isCurrent, getLocale),
         openPage: browserPages(linkLifetime.signal, isCurrent, getLocale),
         requestDiagnostics: browserDiagnostics(linkLifetime.signal, isCurrent, getLocale),

@@ -95,6 +95,7 @@ function SessionView({ api, active, settingsSection, draftWindow }: Props) {
     }
   }, [destination, active, choose]);
   const panel = state && identity && { state, identity, t, save, choose, busy, reload,
+    IndependentProxyEditor: active && state.engine === "ready" ? api.IndependentProxyEditor : undefined,
     requestDiagnostics: api.requestDiagnostics,
     downloads: state.engine === "ready" ? api.downloads : undefined };
   const message = error === "browser-stale" ? t("Settings changed in another window. Reload to review them.",

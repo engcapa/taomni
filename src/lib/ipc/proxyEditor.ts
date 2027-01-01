@@ -1,7 +1,7 @@
 import { invoke } from "@tauri-apps/api/core";
 import type { AppProxyConfig } from "./proxy";
 
-export type ProxyArea = "application";
+export type ProxyArea = "application" | "browser";
 export interface SafeProxyFields {
   projectionVersion?: 1;
   area?: ProxyArea;

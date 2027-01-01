@@ -262,8 +262,24 @@ pub async fn plugin_invoke(
             )?;
         }
         let result = registry.invoke_with_id(&slug, &command, payload, &request_id);
-        if result.is_ok() && slug == "tao-browser" && command == "browser/edit" {
-            let _ = window.app_handle().emit("browser-policy-changed", ());
+        if let Ok(receipt) = &result
+            && slug == "tao-browser"
+            && matches!(command.as_str(), "browser/state" | "browser/edit")
+        {
+            let state = window.state::<AppState>();
+            if state.plugins.browser_policy_supported()
+                && state.plugins.browser_page_activation().is_ok()
+            {
+                crate::links::page::collect_browser_proxies(&state, receipt).map_err(|_| {
+                    taomni_plugin_api::RpcError::new(
+                        taomni_plugin_api::ErrorCode::InvalidState,
+                        "browser-proxy-cleanup",
+                    )
+                })?;
+            }
+            if command == "browser/edit" {
+                let _ = window.app_handle().emit("browser-policy-changed", ());
+            }
         }
         result.map_err(|error| match error {
             crate::plugin::PluginError::Rpc { code, message } => taomni_plugin_api::RpcError {

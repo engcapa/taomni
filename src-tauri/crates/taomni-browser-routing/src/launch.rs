@@ -52,6 +52,8 @@ pub struct Proposal {
     pub policy_revision: u64,
     pub route_revision: u64,
     pub route: RouteKind,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub proxy_binding: Option<Uuid>,
     pub reuse: Option<Uuid>,
     pub ask: bool,
     pub diagnostic_blocked: Option<String>,
@@ -63,6 +65,9 @@ impl Proposal {
         if !self.review.valid()
             || self.ticket.get_version_num() != 4
             || self.route == RouteKind::Blocked
+            || self.proxy_binding.is_some_and(|key| {
+                key.get_version_num() != 4 || self.route != RouteKind::AuthenticatedRelay
+            })
             || self.route_revision > i32::MAX as u64
             || self.identity_name.len() > 512
             || self.identity_name.chars().any(char::is_control)
@@ -126,6 +131,7 @@ mod tests {
             policy_revision: 8,
             route_revision: 9,
             route: RouteKind::NativeDirect,
+            proxy_binding: None,
             reuse: None,
             ask: false,
             diagnostic_blocked: None,

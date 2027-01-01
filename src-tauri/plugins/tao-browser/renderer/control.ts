@@ -25,6 +25,7 @@ export type RouteLabel = Effective | "application";
 export type SandboxPrompt = "always" | "askEachLaunch";
 export type Capability = { state: "available" | "unsupported" | "denied" | "unknown"; reason?: string };
 export type RouteStatus = {
+  independent?: { configured: true; network: Proxy | null; authenticated?: boolean; session?: boolean } | null;
   resume?: { failed: true } | { id: string; address: string; failed?: false } | null;
   denials?: { id: string; origin: string; top: string; device: Device }[] | null;
   routeRevision: number; effectiveRoute: Effective | "notRunning" | "unknown"; resolvedRoute?: Effective; reviewRequired: boolean; tabs: number;
@@ -43,7 +44,7 @@ export type NetworkStatus = {
   capabilities: Record<"nativeDirect" | "proxy" | "webRtc" | "webTransport" | "devices" |
     "sandboxDiagnostic" | "display" | "observation", Capability> & Partial<Record<Device, Capability>>;
 };
-export type RouteReview = { previous: RouteLabel; next: Effective; tabs: number; downloads: number };
+export type RouteReview = { endpoint?: string; previous: RouteLabel; next: Effective; tabs: number; downloads: number };
 export type Review = Pick<NetworkStatus, "policyRevision" | "applicationRevision"> &
   Pick<RouteStatus, "routeRevision" | "tabs" | "downloads">;
 export type State = {
@@ -85,6 +86,7 @@ export type Preview = {
 };
 export type Destination = { address: string; identityId: string; revision: number };
 export type Api = {
+  IndependentProxyEditor?: import("../../../crates/taomni-plugin-api/frontend/browserProxy").IndependentProxyEditor;
   openDrafts?: import("../../../crates/taomni-plugin-api/frontend/browserDrafts").OpenDrafts;
   downloads?: DownloadService;
   watchBrowserState?: (callback: () => void) => () => void;
@@ -100,6 +102,7 @@ export type Api = {
   invoke<T>(method: string, params?: unknown, options?: { signal?: AbortSignal }): Promise<T>;
 };
 export type Panel = {
+  IndependentProxyEditor?: Api["IndependentProxyEditor"];
   requestDiagnostics?: Api["requestDiagnostics"];
   downloads?: DownloadService;
   t: Translate;

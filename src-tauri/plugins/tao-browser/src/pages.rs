@@ -168,7 +168,9 @@ impl Request {
                 .find(|v| v.enabled && v.id == owner.identity_id && v.id == chosen)
                 .ok_or_else(rejected)?;
             let network = effective_network(
-                session.routes.route(&entry.preferences.network),
+                session
+                    .routes
+                    .route_for(&session.settings, &entry.id, &entry.preferences.network),
                 self.application_route.as_ref(),
             );
             (id(&chosen)?, network.clone(), url)

@@ -99,10 +99,10 @@ impl Session {
         Self::leased(root, Uuid::new_v4())
     }
     fn leased(root: &std::path::Path, generation: Uuid) -> io::Result<Self> {
-        let (store, settings) = Store::open(root)?;
+        let (store, mut settings) = Store::open(root)?;
         Ok(Self {
             recovery: recovery::Recovery::open(&store, &settings, generation),
-            local: local_policy::Local::read(&store, &settings, generation),
+            local: local_policy::Local::read(&store, &mut settings, generation),
             denials: pages::media::Denials::open(&store),
             routes: network_status::Routes::default(),
             launches: Default::default(),
@@ -122,9 +122,13 @@ impl Session {
     }
     fn state(&self) -> Value {
         let ready = self.pages.ready();
+        let mut settings = json!(self.settings);
+        if !self.settings.bindings.is_empty() {
+            settings["bindings"] = json!(self.settings.bindings);
+        }
         json!({"hostInstance": self.host_instance, "revision":self.revision,
             "networkStatus": self.network_status(),
-            "version":env!("CARGO_PKG_VERSION"),"settings":self.settings,
+            "version":env!("CARGO_PKG_VERSION"),"settings":settings,
             "engine":if ready {"ready"} else {"blocked"},
             "reason":if ready {None} else {Some("G-CEF-01")},"agent":false})
     }
@@ -148,6 +152,11 @@ impl Session {
             // Reserved for Core. Generic module dispatch cannot call
             // browser/openPage, and the public window endpoint parses
             // only its own typed launch, cancellation and download requests.
+            "browser/openPage" if params["intent"] == "suspendRoutes" => {
+                check()?;
+                self.suspend_routes(params)?;
+                Ok(json!({"retired":true}))
+            }
             "browser/openPage" if params == json!({"intent":"retireVault"}) => {
                 check()?;
                 self.launches.clear();
@@ -208,12 +217,15 @@ impl Session {
                             return false;
                         };
                         let selected = &identity.preferences.network;
-                        let target = self.routes.route(selected);
+                        let target = self.routes.route_for(&self.settings, id, selected);
                         self.pages.ready()
                             && self.pages.route(target).is_ok_and(|v| v != "blocked")
                             && local_policy::Risk::for_network(target).is_some_and(|risk| {
-                                self.local
-                                    .accepted(id, risk, &self.routes.binding(selected))
+                                self.local.accepted(
+                                    id,
+                                    risk,
+                                    &self.routes.binding_for(&self.settings, id, selected),
+                                )
                             })
                     })
                     .map_err(reject)
@@ -257,7 +269,7 @@ impl Session {
                         .network
                 };
                 let network = network.clone();
-                let effective = self.routes.route(&network);
+                let effective = self.routes.route_for(&self.settings, &id, &network);
                 let route = self.pages.route(pages::effective_network(
                     effective,
                     r.application_route.as_ref(),

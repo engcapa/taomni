@@ -15,6 +15,10 @@ fn access<T>(
     apply: impl FnOnce(&mut Book, Owner, &AppProxyConfig) -> Result<T, String>,
 ) -> Result<T, String> {
     match area {
+        // Browser authority also requires a signed live host and a matching
+        // identity, window instance and committed route. It cannot travel
+        // through a general application editor command.
+        Area::Browser => Err("proxy-editor-owner".into()),
         Area::Application => application::Application::from_state(state, db).edit(caller, apply),
     }
 }

@@ -12,8 +12,11 @@ use serde_json::{Value, json};
 mod application;
 mod download;
 mod drafts;
+mod independent;
+pub(crate) use independent::collect as collect_browser_proxies;
 mod launch;
 mod prompt;
+mod proxy_editor;
 mod relay;
 pub(crate) use application::{before_credential_write, before_session_write};
 pub(super) use launch::Launches;
@@ -32,15 +35,21 @@ pub(crate) fn route_guard() -> Result<std::sync::MutexGuard<'static, ()>, &'stat
 }
 
 pub(crate) fn suspend_application(state: &AppState) -> Result<(), String> {
+    suspend_routes(state, true, Some(Vec::new()))
+}
+
+fn suspend_routes(
+    state: &AppState,
+    application: bool,
+    bindings: Option<Vec<Uuid>>,
+) -> Result<(), String> {
     if state.plugins.browser_host_running() && state.plugins.browser_policy_supported() {
         state
             .plugins
             .invoke(
                 SLUG,
-                "browser/state",
-                json!({"appSnapshot":{
-                    "revision":Uuid::new_v4().simple().to_string(), "network":{"mode":"reconfigure"}
-                }}),
+                "browser/openPage",
+                json!({"intent":"suspendRoutes", "application":application, "bindings":bindings}),
             )
             .map_err(|_| "browser-route-busy".to_string())?;
     }
@@ -94,7 +103,13 @@ pub(crate) fn route_snapshot(payload: &mut Value, activated: bool) {
 }
 
 pub(super) fn snapshot(state: &AppState, payload: &Value) -> Value {
-    application::Snapshot::read(state, payload).value.clone()
+    let mut value = application::Snapshot::read(state, payload).value.clone();
+    if let Ok(entries) = independent::projections(state)
+        && entries.as_object().is_some_and(|items| !items.is_empty())
+    {
+        value["independent"] = entries;
+    }
+    value
 }
 
 /// Only the local desktop can supply the native owner. Never forward a
@@ -114,6 +129,9 @@ pub(crate) fn control_payload(
     let activated = state.plugins.browser_page_activation().is_ok();
     if payload.is_null() && command == "browser/state" {
         *payload = json!({});
+    }
+    if command == "browser/edit" && payload["edit"]["action"] == "bindProxy" {
+        return Err(denied());
     }
     let args = payload.as_object_mut().ok_or_else(denied)?;
     if [
@@ -344,6 +362,9 @@ pub(crate) async fn core_browser_page(
     let lease = WindowLease::acquire(&mut window.resources_table());
     let request = if request.get("intent").is_some() {
         match serde_json::from_value(request).map_err(|_| DENIED)? {
+            launch::Intent::IndependentProxy(request) => {
+                return proxy_editor::handle(app, window, lease, request).await;
+            }
             launch::Intent::DraftChannel { handoff } => {
                 return tauri::async_runtime::spawn_blocking(move || {
                     drafts::pair(&app, &window, &lease, handoff).map(Value::String)

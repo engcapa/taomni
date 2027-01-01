@@ -11,6 +11,7 @@ fn normal() -> Proposal {
             immediate: false,
         },
         route: RouteKind::NativeDirect,
+        proxy_binding: None,
         ticket: Uuid::new_v4(),
         policy_revision: 3,
         route_revision: 8,

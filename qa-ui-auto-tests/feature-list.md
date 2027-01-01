@@ -22313,6 +22313,66 @@ controls:
   - id: bv2-move-error
     selector: '[data-testid="bv2-move-error"]'
     kind: display
+  - id: bv2-proxy-advanced
+    selector: '[data-testid="bv2-proxy-advanced"]'
+    kind: interactive
+  - id: bv2-bound-host
+    selector: '[data-testid="bv2-bound-host"]'
+    kind: interactive
+  - id: bv2-bound-port
+    selector: '[data-testid="bv2-bound-port"]'
+    kind: interactive
+  - id: bv2-bound-username
+    selector: '[data-testid="bv2-bound-username"]'
+    kind: interactive
+  - id: bv2-bound-password
+    selector: '[data-testid="bv2-bound-password"]'
+    kind: interactive
+  - id: bv2-bound-password-store
+    selector: '[data-testid="bv2-bound-password-store"]'
+    kind: interactive
+  - id: bv2-bound-password-clear
+    selector: '[data-testid="bv2-bound-password-clear"]'
+    kind: interactive
+  - id: bv2-bound-mode-session
+    selector: '[data-testid="bv2-bound-mode-session"]'
+    kind: interactive
+  - id: bv2-bound-mode-manual
+    selector: '[data-testid="bv2-bound-mode-manual"]'
+    kind: interactive
+  - id: bv2-bound-kind-http
+    selector: '[data-testid="bv2-bound-kind-http"]'
+    kind: interactive
+  - id: bv2-bound-kind-socks5
+    selector: '[data-testid="bv2-bound-kind-socks5"]'
+    kind: interactive
+  - id: bv2-bound-session
+    selector: '[data-testid="bv2-bound-session"]'
+    kind: interactive
+  - id: bv2-bound-test
+    selector: '[data-testid="bv2-bound-test"]'
+    kind: interactive
+  - id: bv2-bound-cancel
+    selector: '[data-testid="bv2-bound-cancel"]'
+    kind: interactive
+  - id: bv2-bound-save
+    selector: '[data-testid="bv2-bound-save"]'
+    kind: interactive
+  - id: bv2-bound-retry
+    selector: '[data-testid="bv2-bound-retry"]'
+    kind: interactive
+  - id: bv2-proxy-summary
+    selector: '[data-testid="bv2-proxy-summary"]'
+    kind: display
+  - id: bv2-bound-editor
+    selector: '[data-testid="bv2-bound-editor"]'
+    kind: display
+  - id: bv2-bound-error
+    selector: '[data-testid="bv2-bound-error"]'
+    kind: display
+  - id: bv2-bound-feedback
+    selector: '[data-testid="bv2-bound-feedback"]'
+    kind: display
   - id: bv2-route-accept
     selector: '[data-testid="bv2-route-accept"]'
     kind: interactive

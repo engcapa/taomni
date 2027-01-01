@@ -1,3 +1,4 @@
+mod browser_proxy;
 mod commands;
 mod core_access;
 pub mod crypto;
@@ -44,7 +45,7 @@ pub const MFA_DATA_KEY_ENTRY_ID: &str = "mfa.data-key-v1";
 pub fn is_protected_entry(id: &str) -> bool {
     matches!(
         id,
-        MFA_DATA_KEY_ENTRY_ID | document_drafts::PDF_DRAFT_KEY_ID
+        MFA_DATA_KEY_ENTRY_ID | document_drafts::PDF_DRAFT_KEY_ID | browser_proxy::KEY_ID
     )
 }
 
@@ -340,7 +341,7 @@ impl Vault {
                 .ok_or_else(|| ERR_VAULT_LOCKED.to_string())?;
             let entry = db::get_entry(&inner.conn, id)
                 .map_err(|e| e.to_string())?
-                .filter(|_| id != document_drafts::PDF_DRAFT_KEY_ID)
+                .filter(|_| id != document_drafts::PDF_DRAFT_KEY_ID && id != browser_proxy::KEY_ID)
                 .filter(|entry| kind.is_none_or(|kind| entry.kind == kind))
                 .ok_or_else(|| ERR_VAULT_NOT_FOUND.to_string())?;
             let nonce: [u8; crypto::NONCE_LEN] = entry

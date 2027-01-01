@@ -40,7 +40,7 @@ impl Risk {
 // The opaque revision changes on application endpoint or credential rotation.
 // No username, credential reference or secret is persisted in this file.
 pub(super) fn fingerprint(selected: &Network, effective: &Network, app_revision: &str) -> String {
-    let revision = if matches!(selected, Network::Application) {
+    let revision = if matches!(selected, Network::Application | Network::Reconfigure) {
         app_revision
     } else {
         ""
@@ -62,11 +62,20 @@ struct Acceptance {
 
 #[derive(Clone, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct Proxy {
+    generation: uuid::Uuid,
+    binding: uuid::Uuid,
+}
+
+#[derive(Clone, Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
 struct Policy {
     schema: u8,
     revision: u64,
     sandbox_prompt: SandboxPrompt,
     identities: BTreeMap<String, Acceptance>,
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    proxies: BTreeMap<String, Proxy>,
 }
 
 impl Default for Policy {
@@ -76,6 +85,7 @@ impl Default for Policy {
             revision: 0,
             sandbox_prompt: SandboxPrompt::Always,
             identities: BTreeMap::new(),
+            proxies: BTreeMap::new(),
         }
     }
 }
@@ -84,6 +94,19 @@ impl Policy {
     fn valid(&self) -> bool {
         self.schema == 1
             && self.revision < MAX_REVISION
+            && self.proxies.len() <= 128
+            && self
+                .proxies
+                .values()
+                .map(|v| v.binding)
+                .collect::<BTreeSet<_>>()
+                .len()
+                == self.proxies.len()
+            && self.proxies.iter().all(|(id, proxy)| {
+                uuid::Uuid::parse_str(id).is_ok_and(|v| !v.is_nil() && v.to_string() == *id)
+                    && proxy.binding.get_version_num() == 4
+                    && !proxy.generation.is_nil()
+            })
             && self.identities.len() <= 128
             && self.identities.iter().all(|(id, item)| {
                 uuid::Uuid::parse_str(id).is_ok_and(|v| !v.is_nil() && v.to_string() == *id)
@@ -109,7 +132,7 @@ pub(super) fn stale() -> RpcError {
 }
 
 impl Local {
-    pub fn read(store: &Store, settings: &Settings, generation: uuid::Uuid) -> Self {
+    pub fn read(store: &Store, settings: &mut Settings, generation: uuid::Uuid) -> Self {
         let policy = match store.read(FILE) {
             Ok(None) => Some(Policy::default()),
             Ok(Some(data)) => serde_json::from_slice::<Policy>(&data)
@@ -119,6 +142,14 @@ impl Local {
         };
         let repair_required = policy.is_none();
         let mut saved = policy.unwrap_or_default();
+        saved
+            .proxies
+            .retain(|id, entry| entry.generation == generation && settings.can_bind(id));
+        settings.bindings = saved
+            .proxies
+            .iter()
+            .map(|(id, v)| (id.clone(), v.binding))
+            .collect();
         saved.identities.retain(|id, entry| {
             // Core rotates this SDK lease before a restore, including a
             // same-device restore of byte-identical preferences.
@@ -180,9 +211,25 @@ impl Local {
         self.commit(store, next, check)
     }
 
+    pub fn bind(&mut self, store: &Store, id: &str, binding: uuid::Uuid) -> Result<(), RpcError> {
+        if self.repair_required || self.generation.is_nil() {
+            return Err(stale());
+        }
+        let mut next = self.saved.clone();
+        next.proxies.insert(
+            id.into(),
+            Proxy {
+                generation: self.generation,
+                binding,
+            },
+        );
+        self.commit(store, next, || Ok(()))
+    }
+
     pub fn forget(&mut self, store: &Store, id: &str) -> Result<(), RpcError> {
         let mut next = self.saved.clone();
-        if next.identities.remove(id).is_some() {
+        let unbound = next.proxies.remove(id).is_some();
+        if next.identities.remove(id).is_some() || unbound {
             // Removing consent before a profile edit is conservative if that edit fails.
             self.commit(store, next, || Ok(()))?;
         }

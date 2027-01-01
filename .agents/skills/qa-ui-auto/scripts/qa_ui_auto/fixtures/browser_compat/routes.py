@@ -13,13 +13,14 @@ from .desktop_input import Input
 from .lab import Lab
 from .lab_access import IP, V6, SYSTEM_NAME, TLS
 from .monitor import alive, discover, runtime_roots, sample, until
-from .package import check
+from .package import check, obj, read
 from .recovery import state_files
 from .route_download import Payload
 
 
 PAGES = {"direct": "direct", "http": "http", "socks": "socks", "repaired": "socks",
          "disabled-app": "direct", "enabled-app": "http", "restart": "http",
+         "bound-manual": "auth", "bound-session": "auth",
          "authenticated": "auth", "unlocked": "auth", "explicit": "direct"}
 DENIALS = {"refused": "refused", "offline": "offline", "wrong": "bad-password"}
 
@@ -32,7 +33,8 @@ def plan(_):
             "!offline", "offline", "closed", "!repair", "repaired", "closed", "disabled-app",
             "changed", "enabled-app", "closed", "restart", "closed", "!wrong-password", "wrong",
             "closed", "!store-secret", "authenticated", "locked", "unlocked", "changed", "explicit",
-            "closed", "complete")
+            "closed", "!bound-stage", "bound-test", "bound-cancelled", "bound-manual", "closed",
+            "bound-session", "closed", "bound-reset", "complete")
 
 
 class Forbidden:
@@ -179,8 +181,60 @@ def password(case, ctx, correct):
     return {"cleared": True, "expected": "valid" if correct else "rejected"}
 
 
+def bindings(case):
+    data = case.package.home / "data"
+    base = data / "proxy-local-v1"
+    check(base.resolve() == base, "Unowned proxy control directory")
+    names = list(base.glob("*.sealed"))
+    metadata = obj(case.package.preferences())
+    check(set(metadata) == {"profile", "custom"}, "Portable settings are no longer readable by V2")
+    keys = {k: value["binding"] for k, value in obj(data / "local-policy-v1.json").get("proxies", {}).items()}
+    check(sorted(item.name for item in names) == sorted(f"{k}.{v}.sealed" for k, v in keys.items()),
+          "Proxy ownership and sealed records differ")
+    for blob in (*state_files(case.package), *(read(path) for path in names)):
+        check(case.lab.proxies.secret.encode("ascii") not in blob and b"vault:" not in blob,
+              "Credential or storage key persisted in browser data")
+    return set(names)
+
+
+def independent(case, ctx, phase):
+    proxy = case.lab.proxies
+    if phase == "bound-stage":
+        case.committed = state_files(case.package)
+        check(not bindings(case) and not runtime_roots(case.package), "A draft already changed the route")
+        ctx.session.fill('[data-testid=bv2-bound-password]', proxy.secret)
+        ctx.session.click('[data-testid=bv2-bound-password-store]:enabled')
+        until(lambda: ctx.session.execute("""
+          const input = document.querySelector('[data-testid=bv2-bound-password]');
+          return !!input && !input.value && !input.disabled &&
+            !!document.querySelector('[data-testid=bv2-bound-save]:enabled');
+        """), "No live staged credential")
+        proxy.allow_draft = True
+        return {"staged": True, "committed": False}
+    if phase in ("bound-test", "bound-cancelled"):
+        check(proxy.connects.count("draft-only") == 1 and not proxy.allow_draft and not proxy.tunnels
+              and not bindings(case) and case.committed == state_files(case.package)
+              and not runtime_roots(case.package) and len(case.lab.rows) == case.cursor,
+              "A draft check or cancelled route review published the proxy or opened a page")
+        return {"localDraftChecks": 1, "committed": False, "pages": 0}
+    if phase == "bound-reset":
+        check(not bindings(case) and not runtime_roots(case.package), "Reset retained an identity-owned secret")
+        return {"retainedBindings": 0}
+    evidence = connected(case, ctx, phase)
+    files = bindings(case)
+    check(len(files) == 1, "Expected exactly one independent proxy")
+    if phase == "bound-manual":
+        case.manual = files
+    else:
+        check(phase == "bound-session" and files.isdisjoint(case.manual),
+              "Selecting the saved session did not retire the manual credential")
+    return dict(evidence, sealed=1)
+
+
 def run(case, ctx, phase):
     lab, payload = case.lab, case.payload
+    if phase.startswith("bound-"):
+        return independent(case, ctx, phase)
     if phase == "lures":
         info = verify_boundary(case)
         case.lure_dns = info.get("positiveDNS", 0)

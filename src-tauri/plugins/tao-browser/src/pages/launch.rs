@@ -106,11 +106,10 @@ pub(super) fn exchange(
     let command = request.launch.take().ok_or_else(rejected)?;
     let now = Instant::now();
     let policy = session.local.revision();
-    let authenticated = matches!(selected, Network::Application)
-        && request
-            .app_snapshot
-            .as_ref()
-            .is_some_and(|snapshot| snapshot.authenticated);
+    let authenticated =
+        session
+            .routes
+            .authenticated(&session.settings, &request.owner.identity_id, selected);
     let route = match page.network {
         Network::Direct if !authenticated => RouteKind::NativeDirect,
         Network::Manual { .. } if authenticated => RouteKind::AuthenticatedRelay,
@@ -145,6 +144,11 @@ pub(super) fn exchange(
             let proposal = Proposal {
                 review,
                 route,
+                proxy_binding: if authenticated && *selected == Network::Reconfigure {
+                    Some(*session.settings.bindings.get(id).ok_or_else(stale)?)
+                } else {
+                    None
+                },
                 ticket: Uuid::new_v4(),
                 policy_revision: policy,
                 route_revision: page.owner.route_revision,
@@ -205,6 +209,7 @@ mod tests {
                 immediate: false,
             },
             route: RouteKind::NativeDirect,
+            proxy_binding: None,
             ticket: Uuid::new_v4(),
             policy_revision: 2,
             route_revision: 1,

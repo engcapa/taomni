@@ -19,7 +19,7 @@ const config: AppProxyConfig = {
 beforeEach(() => { invoke.mockReset(); });
 
 describe("Core application proxy wire format", () => {
-  it.each(["web", "local-html", null, undefined])("does not reuse an editor from %s", async area => {
+  it.each(["web", "local-html", "browser", null, undefined])("does not reuse an editor from %s", async area => {
     const foreign = { ...config, area } as unknown as AppProxyConfig;
     const safe = decodeProxy(foreign);
     expect(safe).toMatchObject({ host: "", username: "", password_ref: "", session_id: "" });
