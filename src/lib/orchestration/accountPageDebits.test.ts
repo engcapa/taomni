@@ -86,3 +86,23 @@ it("R2251 counts a complete zero estimate and keeps all unpaired debits out of s
   expect(summary.statement).toBe("5");
   expect(summary.local).toBe("2");
 });
+
+it("R2301 keeps instance and full credential generation together even when signed differences cancel", () => {
+  const version = "9007199254740993";
+  const first = { ...priced(1, "9007199254740993", "9007199254740994"), credentialGeneration: version };
+  const second = { ...priced(2, "2", "1"), credentialGeneration: version, instanceAlias: "b".repeat(16), sameCredential: false };
+  const third = { ...priced(3, "2", "0"), credentialGeneration: "9007199254740992", sameCredential: false };
+  const fourth = { ...priced(4, "3", "5"), credentialGeneration: version, sameCredential: false };
+  const summary = pageDebits([first, second, third, fourth])!;
+  expect(summary.comparison?.debit).toBe(summary.comparison?.reference);
+  expect(summary.origins.map(({ id, items }) => [id, items.length])).toEqual([["1", 2], ["2", 1], ["3", 1]]);
+  const [a, b, c] = summary.origins;
+  expect(summary.matching("variance", a).map(({ index }) => index)).toEqual([0, 3]);
+  expect(summary.matching("local", b)).toEqual([]);
+  expect(summary.matching("previous", c).map(({ index }) => index)).toEqual([2]);
+  expect(pageDebits(a.items)?.comparison).toEqual({
+    requests: 4, reference: "9007199254740996", debit: "9007199254740999", above: 2, below: 0,
+  });
+  expect(pageDebits(b.items)?.statement).toBe("1");
+  expect(pageDebits(c.items)?.statement).toBe("0");
+});

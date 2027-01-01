@@ -197,12 +197,12 @@ function signedDelta(debit: string, reference: string) {
   return delta > 0n ? "+" + decimal(delta.toString()) : "-" + decimal((-delta).toString());
 }
 
-function ResponseSummary({ summary }: { summary: NonNullable<ReturnType<typeof pageDebits>> }) {
+type Totals = NonNullable<ReturnType<typeof pageDebits>>;
+
+function ResponseSummary({ summary }: { summary: Totals }) {
   const t = useT();
   const { counts, estimate, comparison } = summary;
-  if (!estimate && !comparison) return null;
-  return <div data-testid="fleet-login-response-summary" className="space-y-1 break-words tabular-nums">
-    <p className="font-medium">{t("orchestration.pageResponses")}</p>
+  return <>
     {estimate && <p>{t("orchestration.pageProvisional", {
       count: counts.unlogged, requests: estimate.requests, amount: decimal(estimate.reference),
     })}</p>}
@@ -219,47 +219,89 @@ function ResponseSummary({ summary }: { summary: NonNullable<ReturnType<typeof p
       <p>{t("orchestration.pageDifferences", {
         above: comparison.above, below: comparison.below, equal: counts.compared - counts.variance,
       })}</p>
-      <p className="text-[var(--taomni-text-muted)]">{t("orchestration.pageComparedNote")}</p>
     </>}
-  </div>;
+  </>;
+}
+
+function Settled({ summary, scoped = false }: { summary: Totals; scoped?: boolean }) {
+  const t = useT();
+  const { counts, statement, local } = summary;
+  return <>
+    {statement !== null && <p>{t("orchestration.pageStatementSum", {
+      count: counts.statement, amount: decimal(statement),
+    })}</p>}
+    {local !== null && <p>{t("orchestration.pageLocalSum", {
+      count: counts.local, amount: decimal(local),
+    })}</p>}
+    {statement === null && local === null && <p>{t(scoped
+      ? "orchestration.pageOriginEmpty" : "orchestration.pageNoDebit")}</p>}
+  </>;
 }
 
 function PageLedger({ page }: { page: AccountPage }) {
   const t = useT();
   const [filter, setFilter] = useState<TurnFilter>("all");
+  const [source, setSource] = useState("all");
   const summary = pageDebits(page.items);
   if (!summary) return <p role="alert">{t("orchestration.evidenceError")}</p>;
-  const { counts, statement, local } = summary;
+  const { counts, origins } = summary;
+  const origin = origins.find(({ id }) => id === source);
+  const subtotal = origin && pageDebits(origin.items);
+  if (source !== "all" && !subtotal) return <p role="alert">{t("orchestration.evidenceError")}</p>;
+  const visible = summary.matching(filter, origin);
+  const describe = (entry: Totals["origins"][number]) => t("orchestration.pageOriginName", {
+    instance: entry.instanceAlias, version: entry.credentialGeneration,
+  });
   const options = (Object.keys(filterLabels) as TurnFilter[]).filter((key) => counts[key] > 0);
   return <>
     <div data-testid="fleet-login-page-debits" className="space-y-1 break-words tabular-nums">
       <p>{t("orchestration.pageDebits")}</p>
-      {statement !== null && <p>{t("orchestration.pageStatementSum", {
-        count: counts.statement, amount: decimal(statement),
-      })}</p>}
-      {local !== null && <p>{t("orchestration.pageLocalSum", {
-        count: counts.local, amount: decimal(local),
-      })}</p>}
-      {statement === null && local === null && <p>{t("orchestration.pageNoDebit")}</p>}
+      <Settled summary={summary} />
       <p className="text-[var(--taomni-text-muted)]">{t("orchestration.pageExcluded", {
         held: counts.pending, mixed: counts.mixed, released: counts.released,
       })}</p>
     </div>
-    <ResponseSummary summary={summary} />
+    {(summary.estimate || summary.comparison) && <div data-testid="fleet-login-response-summary"
+      className="space-y-1 break-words tabular-nums">
+      <p className="font-medium">{t("orchestration.pageResponses")}</p>
+      <ResponseSummary summary={summary} />
+      {summary.comparison && <p className="text-[var(--taomni-text-muted)]">{t("orchestration.pageComparedNote")}</p>}
+    </div>}
+    {origins.length > 1 && <label className="block">
+      <span>{t("orchestration.pageOrigin")}</span>
+      <select data-testid="fleet-login-origin-filter" value={source} className="taomni-input w-full"
+        onChange={(event) => {
+          const value = event.target.value;
+          if (value === "all" || origins.some(({ id }) => id === value)) setSource(value);
+        }}>
+        <option value="all">{t("orchestration.pageOriginAll")}</option>
+        {origins.map((entry) => <option key={entry.id} value={entry.id}>{describe(entry)}</option>)}
+      </select>
+    </label>}
     {options.length > 2 && <label className="block">
-      <span>{t("orchestration.pageFilter")}</span>
+      <span>{t(subtotal ? "orchestration.pageOriginFilter" : "orchestration.pageFilter")}</span>
       <select data-testid="fleet-login-page-filter" value={filter} className="taomni-input w-full"
         onChange={(event) => {
           const next = options.find((key) => key === event.target.value);
           if (next) setFilter(next);
         }}>
         {options.map((key) => <option key={key} value={key}>
-          {t(filterLabels[key], { count: counts[key] })}
+          {t(filterLabels[key], { count: subtotal?.counts[key] ?? counts[key] })}
         </option>)}
       </select>
     </label>}
+    {origin && subtotal && <div data-testid="fleet-login-origin-summary"
+      className="space-y-1 break-words border-l-2 border-[var(--taomni-card-border)] pl-2 tabular-nums">
+      <p className="font-medium">{describe(origin)}</p>
+      <p role="status">
+        {t("orchestration.pageOriginTotals", { count: subtotal.counts.all, shown: visible.length })}
+        {!visible.length && <span className="block">{t("orchestration.pageOriginNoMatch")}</span>}
+      </p>
+      <Settled summary={subtotal} scoped />
+      <ResponseSummary summary={subtotal} />
+    </div>}
     <ol className="space-y-2" data-testid="fleet-login-evidence-list" start={page.offset + 1}>
-      {summary.matching(filter).map(({ turn, index }) => (
+      {visible.map(({ turn, index }) => (
         <Row key={turn.turnRef} turn={turn} position={page.offset + index + 1} />
       ))}
     </ol>
@@ -400,6 +442,10 @@ function EvidenceView({ catalog, current, candidate, origins }: Props & {
     </div>
     {view && <p className="break-all" data-testid="fleet-login-evidence-account">
       {t("orchestration.evidenceAccount", { provider: catalog.provider, alias: view.target.accountAlias })}
+      <span className="block">{t(view.target.active
+        ? "orchestration.evidenceActiveLogin" : "orchestration.evidenceSelectedLogin", {
+        instance: view.target.instanceAlias, version: view.target.credentialGeneration,
+      })}</span>
     </p>}
     {busy && <p role="status">{t("orchestration.evidenceLoading")}</p>}
     {view?.state === "error" && <p role="alert" data-testid="fleet-login-evidence-error">{t("orchestration.evidenceError")}</p>}

@@ -20161,6 +20161,14 @@ controls:
   selector: '[data-testid="fleet-login-message-cache"]'
   kind: display
   optional: true
+- id: fleet-login-origin-filter
+  selector: '[data-testid="fleet-login-origin-filter"]'
+  kind: interactive
+  optional: true
+- id: fleet-login-origin-summary
+  selector: '[data-testid="fleet-login-origin-summary"]'
+  kind: display
+  optional: true
 - id: fleet-login-response-summary
   selector: '[data-testid="fleet-login-response-summary"]'
   kind: display
@@ -27393,6 +27401,8 @@ R1821–R1825 的 TC-AGENT-353、354 在离线 ACP 工作区复核公开 JSON Li
 合并主线 0d67fa60f 后，TC-AGENT-ORACLE-03 和 TC-AGENT-HBASE-FLAGS-03 另核对服务令牌与共享存储设备密钥。通用凭据入口拒绝读取或替换两者，撤回指定服务令牌不应影响存储登记。真实验收另列。
 
 合入 d5c1c8f09 后，TC-AGENT-296、326、MODULE-01、02、03 只接受 TaOffice Image 0.2.5、PDF 0.3.47、Visio 0.4.11。历史轮次保留原版本。六个目标的原生证据分别采集。
+
+R2301–R2305 的 TC-AGENT-103 按原实例和凭据代次复核本页计费与暂估，交叉筛选保留原行号和全页金额。
 
 R2296–R2300 的 TC-AGENT-294、TC-AGENT-CSV-01 分列两种 CSV 先后顺序的托管取证。原六组回合与新增双向回执分别核对。
 

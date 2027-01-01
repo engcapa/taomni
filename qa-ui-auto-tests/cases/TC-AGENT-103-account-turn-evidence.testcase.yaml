@@ -198,6 +198,76 @@ steps:
     contains: 1–8 of 9
 - assert_disabled: '[data-testid="fleet-login-select"]'
 - assert_no_runtime_errors: null
+- open: ${cfg.app.base_url}/?fleetFixture=account-limits&accountEvidence=1&responseUsage=1&responsesCache=split&responsesService=mixed&responseEstimate=windows
+- vault_setup_from_settings: qa-agent-103
+- wait_for: '[data-testid="welcome-panel"]'
+- click: '[data-testid="home-open-agents"]'
+- wait_for: '[data-testid="fleet-task-item-T-141"]'
+- click: '[data-testid="fleet-task-item-T-141"]'
+- click: '[data-testid="fleet-settings-btn"]'
+- wait_for: '[data-testid="fleet-login-read"]'
+- select_option: { selector: '[data-testid="fleet-login-provider"]', value: 'codex' }
+- click: '[data-testid="fleet-login-read"]'
+- wait_for: '[data-testid="fleet-login-evidence-active"]'
+- click: '[data-testid="fleet-login-evidence-active"]'
+- assert_text: { selector: '[data-testid="fleet-login-evidence-account"]', contains: 'Active login · Instance 1111111111111111 · Credential v3' }
+- wait_for: '[data-testid="fleet-login-origin-filter"]'
+- select_option: { selector: '[data-testid="fleet-login-origin-filter"]', value: '1' }
+- assert_text: { selector: '[data-testid="fleet-login-origin-summary"]', contains: 'Instance 1111111111111111 · Credential v2' }
+- assert_text: { selector: '[data-testid="fleet-login-origin-summary"]', contains: 'Turns 1 · Requests 2 · Provisional USD 0.000001562' }
+- assert_text: { selector: '[data-testid="fleet-login-origin-summary"]', contains: 'No settled debits for this credential' }
+- select_option: { selector: '[data-testid="fleet-login-page-filter"]', value: 'statement' }
+- assert_count: { selector: '[data-testid="fleet-login-evidence-list"] > li', equal: 0 }
+- assert_text: { selector: '[data-testid="fleet-login-origin-summary"]', contains: 'No turns match both filters' }
+- assert_text: { selector: '[data-testid="fleet-login-page-debits"]', contains: 'Turns 1 · USD 0.008' }
+- select_option: { selector: '[data-testid="fleet-login-origin-filter"]', value: '2' }
+- assert_count: { selector: '[data-testid="fleet-login-evidence-list"] > li', equal: 1 }
+- assert_text: { selector: '[data-testid="fleet-login-origin-summary"]', contains: 'With a matching signed statement · Turns 1 · USD 0.008' }
+- assert_text: { selector: '[data-testid="fleet-login-origin-summary"]', contains: 'Without a signed statement · Turns 4 · USD 0.032' }
+- assert_text: { selector: '[data-testid="fleet-login-response-summary"]', contains: 'Provisional USD 0.000001562' }
+- click: '[data-testid="fleet-login-evidence-next"]'
+- assert_text: { selector: '[data-testid="fleet-login-evidence-count"]', contains: '9–9 of 9' }
+- assert_not_visible: '[data-testid="fleet-login-origin-summary"]'
+- assert_not_visible: '[data-testid="fleet-login-origin-filter"]'
+- assert_no_runtime_errors: null
+- open: ${cfg.app.base_url}/?fleetFixture=account-rotation&accountEvidence=1&responseUsage=1&responsesCache=split&responsesService=mixed&responseComparison=higher&evidenceOrigin=missingStatement
+- vault_first_run: qa-agent-103
+- wait_for: '[data-testid="welcome-panel"]'
+- click: '[data-testid="home-open-agents"]'
+- wait_for: '[data-testid="fleet-task-item-T-141"]'
+- click: '[data-testid="fleet-task-item-T-141"]'
+- click: '[data-testid="fleet-settings-btn"]'
+- wait_for: '[data-testid="fleet-login-read"]'
+- select_option: { selector: '[data-testid="fleet-login-provider"]', value: 'codex' }
+- click: '[data-testid="fleet-login-read"]'
+- wait_for: '[data-testid="fleet-login-evidence-active"]'
+- click: '[data-testid="fleet-login-evidence-active"]'
+- assert_text: { selector: '[data-testid="fleet-login-evidence-account"]', contains: 'Active login · Instance 1111111111111111 · Credential v3' }
+- wait_for: '[data-testid="fleet-login-origin-filter"]'
+- select_option: { selector: '[data-testid="fleet-login-origin-filter"]', value: '1' }
+- assert_text: { selector: '[data-testid="fleet-login-origin-summary"]', contains: 'Instance 1111111111111111 · Credential v2' }
+- assert_text: { selector: '[data-testid="fleet-login-origin-summary"]', contains: 'Without a signed statement · Turns 1 · USD 0.000001312' }
+- click: '[data-testid="fleet-login-evidence-target"]'
+- assert_text: { selector: '[data-testid="fleet-login-evidence-account"]', contains: 'Selected login · Instance 1111111111111111 · Credential v4' }
+- assert_text: { selector: '[data-testid="fleet-login-page-debits"]', contains: 'Turns 2 · USD 0.008001312' }
+- assert_not_visible: '[data-testid="fleet-login-origin-summary"]'
+- select_option: { selector: '[data-testid="fleet-login-page-filter"]', value: 'variance' }
+- select_option: { selector: '[data-testid="fleet-login-origin-filter"]', value: '1' }
+- assert_count: { selector: '[data-testid="fleet-login-evidence-list"] > li', equal: 1 }
+- assert_text: { selector: '[data-testid="fleet-login-origin-summary"]', contains: 'With a matching signed statement · Turns 1 · USD 0.000001312' }
+- assert_text: { selector: '[data-testid="fleet-login-origin-summary"]', contains: 'Net difference (debit minus reference) · USD +0.000000001' }
+- select_option: { selector: '[data-testid="fleet-login-origin-filter"]', value: '2' }
+- assert_count: { selector: '[data-testid="fleet-login-evidence-list"] > li', equal: 0 }
+- assert_text: { selector: '[data-testid="fleet-login-origin-summary"]', contains: 'No turns match both filters' }
+- assert_text: { selector: '[data-testid="fleet-login-origin-summary"]', contains: 'With a matching signed statement · Turns 1 · USD 0.008' }
+- select_option: { selector: '[data-testid="fleet-login-page-filter"]', value: 'statement' }
+- assert_count: { selector: '[data-testid="fleet-login-evidence-list"] > li', equal: 1 }
+- assert_text: { selector: '[data-testid="fleet-login-evidence-list"]', contains: 'Credential v3' }
+- assert_text: { selector: '[data-testid="fleet-login-origin-summary"]', contains: 'Turns 7 · Shown 1' }
+- click: '[data-testid="fleet-login-evidence-close"]'
+- assert_not_visible: '[data-testid="fleet-login-origin-summary"]'
+- assert_not_visible: '[data-testid="fleet-login-origin-filter"]'
+- assert_no_runtime_errors: null
 verification:
   review: reviewed
   requirements:
@@ -545,6 +615,61 @@ verification:
     - 110
     - 111
     - 112
+  - id: R6
+    requirement: Separate the unlogged estimate from the signed and local debits of another credential.
+    ui_standard: [UI-BTN-01, UI-SEL-01, UI-PAT-06, UI-I18N-01, UI-A11Y-02, UI-A11Y-03]
+    actions: [113, 114, 116, 118, 119, 121, 122, 124, 127, 131, 135, 140]
+    results: [115, 117, 120, 123, 125, 126, 128, 129, 130, 132, 133, 134, 136, 137, 138, 139, 141, 142, 143, 144]
+    checkpoints:
+    - { step: 115, expectation: The disposable Vault is available. }
+    - { step: 117, expectation: The Fleet sample is ready. }
+    - { step: 120, expectation: Account settings are available. }
+    - { step: 123, expectation: Codex account evidence is available. }
+    - { step: 125, expectation: The inspection uses the active login. }
+    - { step: 126, expectation: The page contains multiple original credentials. }
+    - { step: 128, expectation: The selected group belongs to the original v2 credential. }
+    - { step: 129, expectation: Both price windows contribute to one estimate. }
+    - { step: 130, expectation: The provisional amount stays outside debits. }
+    - { step: 132, expectation: A held estimate cannot appear as a signed debit. }
+    - { step: 133, expectation: The empty intersection is explained. }
+    - { step: 134, expectation: Changing the original credential leaves the page total intact. }
+    - { step: 136, expectation: The original v3 credential has one settled signed turn. }
+    - { step: 137, expectation: The signed debit belongs only to the v3 credential. }
+    - { step: 138, expectation: Unsigned debits remain separate. }
+    - { step: 139, expectation: The full-page estimate remains available. }
+    - { step: 141, expectation: The single remaining turn is on the next page. }
+    - { step: 142, expectation: No credential subtotal remains after leaving this page. }
+    - { step: 143, expectation: No stale credential choices remain. }
+    - { step: 144, expectation: No runtime errors occurred. }
+  - id: R7
+    requirement: Inspect the same account through a successor login while retaining each signed turn’s original credential.
+    ui_standard: [UI-BTN-01, UI-SEL-01, UI-PAT-06, UI-I18N-01, UI-A11Y-02, UI-A11Y-03]
+    actions: [145, 146, 148, 150, 151, 153, 154, 156, 159, 162, 166, 167, 171, 175, 179]
+    results: [147, 149, 152, 155, 157, 158, 160, 161, 163, 164, 165, 168, 169, 170, 172, 173, 174, 176, 177, 178, 180, 181, 182]
+    checkpoints:
+    - { step: 147, expectation: The disposable Vault is available. }
+    - { step: 149, expectation: The Fleet sample is ready. }
+    - { step: 152, expectation: Account settings are available. }
+    - { step: 155, expectation: Codex account evidence is available. }
+    - { step: 157, expectation: The inspection uses the active login. }
+    - { step: 158, expectation: The page contains multiple original credentials. }
+    - { step: 160, expectation: The selected group belongs to the original v2 credential. }
+    - { step: 161, expectation: The original login sees a debit awaiting its signed statement. }
+    - { step: 163, expectation: The successor has a distinct target within the same account. }
+    - { step: 164, expectation: The new statement updates the full page. }
+    - { step: 165, expectation: A fresh read resets the selected original credential. }
+    - { step: 168, expectation: Only the newly signed v2 turn has paired logs and a difference. }
+    - { step: 169, expectation: The debit is now signed for its original credential. }
+    - { step: 170, expectation: The one-nanodollar variance keeps its sign. }
+    - { step: 172, expectation: The other signed turn lacks a complete reference. }
+    - { step: 173, expectation: The page does not silently show unrelated turns. }
+    - { step: 174, expectation: The second credential keeps its own subtotal. }
+    - { step: 176, expectation: Changing just the turn filter reveals the other signed turn. }
+    - { step: 177, expectation: The visible row keeps its dispatch-time credential. }
+    - { step: 178, expectation: The selected credential has seven turns and the signed filter shows one. }
+    - { step: 180, expectation: No credential subtotal remains after leaving this page. }
+    - { step: 181, expectation: No stale credential choices remain. }
+    - { step: 182, expectation: No runtime errors occurred. }
   visual:
   - check: Inspect each account’s turn records, balances and long aliases
     method: manual

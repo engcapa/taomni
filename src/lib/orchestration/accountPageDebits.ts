@@ -4,6 +4,15 @@ import type { AccountTurn } from "./providerAccountEvidence";
 export type TurnGroup = "statement" | "local" | "pending" | "mixed" | "released";
 export type TurnFilter = TurnGroup | "all" | "unlogged" | "previous" | "compared" | "variance";
 
+type Origin = Pick<AccountTurn, "instanceAlias" | "credentialGeneration"> & {
+  id: string;
+  items: AccountTurn[];
+};
+
+function sameOrigin(turn: AccountTurn, origin: Origin) {
+  return turn.instanceAlias === origin.instanceAlias && turn.credentialGeneration === origin.credentialGeneration;
+}
+
 function turnGroup(turn: AccountTurn): TurnGroup {
   switch (turn.status) {
     case "settled": return turn.invoice ? "statement" : "local";
@@ -25,6 +34,7 @@ export function pageDebits(items: readonly AccountTurn[]) {
   const totals = { statement: 0n, local: 0n };
   const estimates = { requests: 0, reference: 0n };
   const matched = { requests: 0, reference: 0n, debit: 0n, above: 0, below: 0 };
+  const origins: Origin[] = [];
   const rows = items.map((turn, index) => ({
     turn, index, group: turnGroup(turn), unlogged: !!turn.gatewayUsage?.responsesEstimate,
     compared: false, variance: false,
@@ -34,6 +44,14 @@ export function pageDebits(items: readonly AccountTurn[]) {
     const { turn, group } = row;
     counts[group]++;
     if (!turn.sameCredential) counts.previous++;
+    // A verified account page can include several instances using the
+    // same generation. Keep the ordinal local to these eight rows.
+    const origin = origins.find((entry) => sameOrigin(turn, entry));
+    if (origin) origin.items.push(turn);
+    else origins.push({
+      id: String(origins.length + 1), instanceAlias: turn.instanceAlias,
+      credentialGeneration: turn.credentialGeneration, items: [turn],
+    });
 
     const usage = turn.gatewayUsage;
     const price = usage?.responsesComparison;
@@ -70,6 +88,7 @@ export function pageDebits(items: readonly AccountTurn[]) {
   counts.variance = matched.above + matched.below;
   return {
     counts,
+    origins,
     statement: counts.statement ? totals.statement.toString() : null,
     local: counts.local ? totals.local.toString() : null,
     estimate: counts.unlogged ? { requests: estimates.requests, reference: estimates.reference.toString() } : null,
@@ -77,10 +96,11 @@ export function pageDebits(items: readonly AccountTurn[]) {
       requests: matched.requests, reference: matched.reference.toString(), debit: matched.debit.toString(),
       above: matched.above, below: matched.below,
     } : null,
-    matching(filter: TurnFilter) {
-      return rows.filter(({ group, turn, unlogged, compared, variance }) => filter === "all" || filter === group
-        || (filter === "previous" && !turn.sameCredential) || (filter === "unlogged" && unlogged)
-        || (filter === "compared" && compared) || (filter === "variance" && variance));
+    matching(filter: TurnFilter, origin?: Origin) {
+      return rows.filter(({ group, turn, unlogged, compared, variance }) =>
+        (!origin || sameOrigin(turn, origin)) && (filter === "all" || filter === group
+          || (filter === "previous" && !turn.sameCredential) || (filter === "unlogged" && unlogged)
+          || (filter === "compared" && compared) || (filter === "variance" && variance)));
     },
   };
 }

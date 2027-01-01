@@ -4837,6 +4837,8 @@
 - `[data-testid="fleet-login-select"]` — interactive [optional] — F-WS-6.fleet-login-select
 - `[data-testid="fleet-login-message-profile"]` — display [optional] — F-WS-6.fleet-login-message-profile
 - `[data-testid="fleet-login-message-cache"]` — display [optional] — F-WS-6.fleet-login-message-cache
+- `[data-testid="fleet-login-origin-filter"]` — interactive [optional] — F-WS-6.fleet-login-origin-filter
+- `[data-testid="fleet-login-origin-summary"]` — display [optional] — F-WS-6.fleet-login-origin-summary
 - `[data-testid="fleet-login-response-summary"]` — display [optional] — F-WS-6.fleet-login-response-summary
 - `[data-testid="fleet-login-response-estimate"]` — display — F-WS-6.fleet-login-response-estimate
 - `[data-testid="fleet-login-issuer-change"]` — display — F-WS-6.fleet-login-issuer-change
