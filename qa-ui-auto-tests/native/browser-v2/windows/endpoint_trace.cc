@@ -2,6 +2,7 @@
 // packets, DNS names, request contents, or a system-wide ETL. Verify the
 // providers using only cache-only DNS and numeric loopback positive controls.
 #define WIN32_LEAN_AND_MEAN
+#define NOMINMAX
 #define UNICODE
 #define _UNICODE
 #include <winsock2.h>
@@ -10,6 +11,8 @@
 #include <windns.h>
 #include <evntrace.h>
 #include <evntcons.h>
+#include <fcntl.h>
+#include <io.h>
 #include <algorithm>
 #include <array>
 #include <atomic>
@@ -37,10 +40,13 @@ struct Counts {
   std::atomic_ulong queries{}, udp{}, tcp{}, outside{}, malformed{}, datagrams{}, connects{}, sends{};
   std::atomic_ulong route_checks{}, connected_datagrams{};
   std::atomic_ulong udp_messages{}, tcp_posted{};
-  bool kernel = false;
-} sample;
+  std::atomic_ulong kernel_connects{}, kernel_sends{}, kernel_datagrams{};
+  bool kernel = false, transport = false;
+  std::set<std::pair<DWORD, uint64_t>> udp_endpoints;
+  std::set<DWORD> emitting;
+};
 
-bool CandidatePath(const std::wstring& file, const std::wstring& image) {
+bool CandidatePath(const std::wstring& file, const std::wstring& image, std::wstring_view report) {
   namespace fs = std::filesystem;
   const fs::path path(file);
   if (path.filename() != image) return false;
@@ -66,24 +72,27 @@ bool CandidatePath(const std::wstring& file, const std::wstring& image) {
   const auto name = base.filename().wstring();
   std::error_code error;
   const auto reports = fs::current_path(error) / L"qa-ui-auto-report";
-  return !error && base.parent_path() == reports && name.size() > 1 && name[0] == L'w' &&
+  return !error && base.parent_path() == reports && (report.empty() || name == report) &&
+         name.size() > 1 && name[0] == L'w' &&
          name.find_first_not_of(L"0123456789", 1) == name.npos &&
          fs::is_regular_file(path.parent_path() / L".taomni-trust/package.taomni-plugin", error);
 }
 
 // Kernel providers do not all honour executable-name filters. Reject
 // every event except the observer's own control or a pinned process from
-// the disposable QA installation, before touching any provider payload.
+// the disposable QA installation before reading addresses or socket data.
 class Selection {
  public:
   void Control() { selected_.insert(GetCurrentProcessId()); }
-  void Observe(const std::wstring& name) {
+  void Observe(const std::wstring& name, std::wstring_view report = {}, Selection* parent = nullptr) {
     HANDLE snapshot = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS,0);
     if (snapshot == INVALID_HANDLE_VALUE) { ++sample.malformed; return; }
     PROCESSENTRY32W entry{};
     entry.dwSize = sizeof(entry);
     if (Process32FirstW(snapshot,&entry)) do {
       if (entry.szExeFile != name || Accept(entry.th32ProcessID)) continue;
+      if (parent && !parent->Accept(entry.th32ParentProcessID) &&
+          !Accept(entry.th32ParentProcessID)) continue;
       HANDLE h = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION | SYNCHRONIZE,
                              FALSE,entry.th32ProcessID);
       if (!h) continue;
@@ -92,7 +101,7 @@ class Selection {
       bool kept = false;
       if (QueryFullProcessImageNameW(h,0,buffer,&len) && WaitForSingleObject(h,0)==WAIT_TIMEOUT) {
         const std::wstring file(buffer,len);
-        if (CandidatePath(file, name)) {
+        if (CandidatePath(file, name, report)) {
           std::lock_guard lock(mutex_);
           selected_.insert(entry.th32ProcessID);
           handles_.push_back(h);
@@ -107,19 +116,60 @@ class Selection {
     std::lock_guard lock(mutex_);
     return selected_.contains(pid);
   }
+  size_t Count() const { return selected_.size(); }  // Only after joining both threads.
+  bool Retired() const {
+    return std::all_of(handles_.begin(), handles_.end(), [](HANDLE h) {
+      return WaitForSingleObject(h,0) == WAIT_OBJECT_0;
+    });
+  }
+  Counts sample;
   ~Selection() { for (auto h : handles_) CloseHandle(h); }
  private:
   std::mutex mutex_;
   std::set<DWORD> selected_;
   std::vector<HANDLE> handles_;
-} selection;
+};
 
 // ProcessTrace invokes this callback serially. Retain only protocol state
 // and anonymous counts for the named QA executable, never packet data.
-std::set<std::pair<DWORD, uint64_t>> udp_endpoints;
-std::set<DWORD> emitting;
+void KernelEvent(PEVENT_RECORD record, Selection& selection) {
+  auto& sample = selection.sample;
+  // The event can be delivered on a system thread. In the Kernel-Network
+  // manifest the first UInt32 names the owner of a TCP/UDP operation.
+  const auto id = record->EventHeader.EventDescriptor.Id;
+  if (id != 10 && id != 12 && id != 26 && id != 28 && id != 42 && id != 58) return;
+  const auto* data = static_cast<const char*>(record->UserData);
+  if (!data || record->UserDataLength < sizeof(DWORD)) {
+    if (selection.Accept(record->EventHeader.ProcessId)) ++sample.malformed;
+    return;
+  }
+  DWORD owner = 0;
+  std::memcpy(&owner, data, sizeof(owner));
+  if (!selection.Accept(owner)) return;
+  if (id == 42 || id == 58) {
+    ++sample.kernel_datagrams;
+    ++sample.datagrams;
+    return;
+  }
+  const bool ipv6 = id == 26 || id == 28;
+  if (record->UserDataLength < (ipv6 ? 44 : 20)) {
+    ++sample.malformed;
+    return;
+  }
+  if (id == 12 || id == 28) ++sample.kernel_connects;
+  else ++sample.kernel_sends;
+  ++sample.tcp;
+  uint32_t peer = 0;
+  std::memcpy(&peer, data + 8, sizeof(peer));
+  if (ipv6 || peer != htonl(INADDR_LOOPBACK)) ++sample.outside;
+}
+
 void WINAPI Record(PEVENT_RECORD record) {
+  auto& selection = *static_cast<Selection*>(record->UserContext);
+  auto& sample = selection.sample;
+  auto& udp_endpoints = sample.udp_endpoints;
   const auto& header = record->EventHeader;
+  if (IsEqualGUID(header.ProviderId, net)) return KernelEvent(record, selection);
   if (!selection.Accept(header.ProcessId)) return;
   const auto id = header.EventDescriptor.Id;
   if (IsEqualGUID(header.ProviderId, tcpip)) {
@@ -138,7 +188,7 @@ void WINAPI Record(PEVENT_RECORD record) {
     uint64_t endpoint = 0;
     if (id >= 1000 && id <= 1033 && data && size >= 8 + 2*ptr) {
       std::memcpy(&endpoint, data+8+ptr, ptr);
-      emitting.insert(header.ProcessId);
+      sample.emitting.insert(header.ProcessId);
       const auto key = std::make_pair(header.ProcessId,endpoint);
       if (id == 1001) udp_endpoints.erase(key);
       if (id == 1003) {
@@ -195,20 +245,6 @@ void WINAPI Record(PEVENT_RECORD record) {
     if (meta[1] == SOCK_STREAM || meta[2] == IPPROTO_TCP) ++sample.tcp;
     return;
   }
-  if (!IsEqualGUID(header.ProviderId, net)) return;
-  if (id == 42 || id == 58) {
-    ++sample.datagrams;
-    return;
-  }
-  if (id != 10 && id != 12 && id != 26 && id != 28) return;
-  ++sample.tcp;
-  if (!record->UserData || record->UserDataLength < 20) {
-    ++sample.malformed;
-    return;
-  }
-  uint32_t peer = 0;
-  std::memcpy(&peer, static_cast<const char*>(record->UserData) + 8, sizeof(peer));
-  if (id >= 26 || peer != htonl(INADDR_LOOPBACK)) ++sample.outside;
 }
 
 struct Properties {
@@ -219,9 +255,10 @@ struct Properties {
 
 class Session final {
  public:
-  explicit Session(const wchar_t* image) : image_(image) {}
+  Session(const wchar_t* image, Selection& owner) : selection_(owner), image_(image) {}
   ~Session() { Stop(); }
   ULONG Start() {
+    auto& sample = selection_.sample;
     auto& p = props_.trace;
     p.Wnode.BufferSize = sizeof(props_);
     p.Wnode.Flags = WNODE_FLAG_TRACED_GUID;
@@ -240,6 +277,7 @@ class Session final {
     input.LoggerName = name_.data();
     input.ProcessTraceMode = PROCESS_TRACE_MODE_REAL_TIME | PROCESS_TRACE_MODE_EVENT_RECORD;
     input.EventRecordCallback = Record;
+    input.Context = &selection_;
     stream_ = OpenTraceW(&input);
     if (stream_ == INVALID_PROCESSTRACE_HANDLE) {
       result = GetLastError();
@@ -263,6 +301,7 @@ class Session final {
         if (!IsEqualGUID(provider,net) && !IsEqualGUID(provider,tcpip)) return result;
       } else {
         if (IsEqualGUID(provider,net)) sample.kernel = true;
+        if (IsEqualGUID(provider,tcpip)) sample.transport = true;
         std::printf("provider enabled id=%08lx\n", provider.Data1);
       }
     }
@@ -281,10 +320,11 @@ class Session final {
   }
 
  private:
+  Selection& selection_;
   Properties props_;
   std::wstring image_;
   std::wstring name_ = L"TaomniCefQa-" + std::to_wstring(GetCurrentProcessId()) +
-                       L"-" + std::to_wstring(GetTickCount64());
+                       L"-" + std::to_wstring(GetTickCount64()) + L"-" + image_;
   TRACEHANDLE trace_{}, stream_ = INVALID_PROCESSTRACE_HANDLE;
   bool started_ = false;
   ULONG status_{};
@@ -315,9 +355,39 @@ bool PositiveControls() {
   for (SOCKET s : {server, client, datagram, receiver}) closesocket(s);
   return ok;
 }
+
+int Report(Selection& selection, bool ok, bool control) {
+  const auto& sample = selection.sample;
+  for (auto pid : sample.emitting) std::printf("emitter=%lu\n",pid);
+  std::printf("datagrams=%lu connects=%lu sends=%lu\n",sample.datagrams.load(),sample.connects.load(),sample.sends.load());
+  const bool retired = selection.Retired();
+  const bool kernel_traffic = sample.kernel && sample.kernel_connects && sample.kernel_sends;
+  std::printf("{\"traceDrained\":%s,\"kernelNetwork\":%s,\"ipv6RouteChecks\":%lu,"
+      "\"observedProcesses\":%zu,\"retired\":%s,\"tcpip\":%s,"
+      "\"kernelConnects\":%lu,\"kernelSends\":%lu,\"kernelDatagrams\":%lu,"
+      "\"otherOutside\":%lu,\"connectedDatagrams\":%lu,"
+      "\"tcpPosted\":%lu,\"udpMessages\":%lu,\"datagramEvents\":%lu,"
+      "\"tcp\":%lu,\"udp\":%lu,\"dns\":%lu,\"outside\":%lu,\"malformed\":%lu}\n",
+      ok ? "true" : "false", sample.kernel ? "true" : "false", sample.route_checks.load(),
+      selection.Count(), retired ? "true" : "false", sample.transport ? "true" : "false",
+      sample.kernel_connects.load(),sample.kernel_sends.load(),sample.kernel_datagrams.load(),
+      sample.outside.load()-sample.route_checks.load(),sample.connected_datagrams.load(),
+      sample.tcp_posted.load(), sample.udp_messages.load(),
+      sample.datagrams.load(), sample.tcp.load(),sample.udp.load(),sample.queries.load(),
+      sample.outside.load(),sample.malformed.load());
+  return (ok && retired && sample.tcp && sample.connects && sample.sends && !sample.outside &&
+          !sample.malformed && sample.transport && sample.tcp_posted &&
+          (control ? (sample.queries && sample.udp && sample.connected_datagrams &&
+                      sample.datagrams > sample.connected_datagrams && sample.udp_messages >= 2 &&
+                      (!sample.kernel || (kernel_traffic && sample.kernel_datagrams >= 2)))
+                   : (kernel_traffic && !sample.queries && !sample.datagrams && !sample.udp_messages))) ? 0 : 5;
+}
+
+#include "endpoint_operator.h"
 }  // namespace
 
 int wmain(int argc, wchar_t** argv) {
+  if (argc == 4 && !wcscmp(argv[1], L"--watch")) return Watch(argv[2], argv[3]);
   const bool control = argc == 1;
   const bool cef = argc == 2 && !wcscmp(argv[1], L"--cef");
   const bool host = argc == 2 && !wcscmp(argv[1], L"--host");
@@ -326,8 +396,9 @@ int wmain(int argc, wchar_t** argv) {
   if (WSAStartup(MAKEWORD(2,2), &data)) return 3;
   const std::wstring image = control ? L"bv2-endpoint-observer.exe" :
                  cef ? L"taomni_browser.exe" : L"taomni-plugin-tao-browser.exe";
+  Selection selection;
   if (control) selection.Control();
-  Session events(image.c_str());
+  Session events(image.c_str(),selection);
   if (auto result = events.Start()) {
     std::printf("ETW unavailable code=%lu\n", result);
     return 4;
@@ -346,17 +417,5 @@ int wmain(int argc, wchar_t** argv) {
   ok = events.Stop() && ok;
   if (watcher.joinable()) {watcher.request_stop(); watcher.join();}
   WSACleanup();
-  for (auto pid : emitting) std::printf("emitter=%lu\n",pid);
-  std::printf("datagrams=%lu connects=%lu sends=%lu\n",sample.datagrams.load(),sample.connects.load(),sample.sends.load());
-  std::printf("{\"traceDrained\":%s,\"kernelNetwork\":%s,\"ipv6RouteChecks\":%lu,"
-      "\"tcpPosted\":%lu,\"udpMessages\":%lu,\"datagramEvents\":%lu,"
-      "\"tcp\":%lu,\"udp\":%lu,\"dns\":%lu,\"outside\":%lu,\"malformed\":%lu}\n",
-      ok ? "true" : "false", sample.kernel ? "true" : "false", sample.route_checks.load(),
-      sample.tcp_posted.load(), sample.udp_messages.load(),
-      sample.datagrams.load(), sample.tcp.load(),sample.udp.load(),sample.queries.load(),
-      sample.outside.load(),sample.malformed.load());
-  return (ok && sample.tcp && sample.connects && sample.sends && !sample.outside && !sample.malformed &&
-          (control ? (sample.queries && sample.udp && sample.connected_datagrams &&
-                      sample.datagrams > sample.connected_datagrams)
-                   : (sample.kernel && !sample.queries && !sample.datagrams && !sample.udp_messages))) ? 0 : 5;
+  return Report(selection,ok,control);
 }

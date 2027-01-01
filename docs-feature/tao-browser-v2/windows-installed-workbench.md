@@ -6,7 +6,7 @@ Taomni 自研的 `taomni-plugin-tao-browser.exe` 和 `taomni_browser.dll` 保持
 
 完整的 `.taomni-plugin` 仍需独立的 `.minisig`。Core 校验签名、模块元数据、清单、归档摘要和已安装文件，并保留原包作为后续核验依据。正式目录、更新器和模块继续使用现有发布公钥。未绑定安装证明的独立程序仍走原来的 WinVerifyTrust 检查。验签失败没有备用启动路径。
 
-本地候选只对启用了调试断言的 Windows x64 QA 桌面有效。构建固定一份包的 SHA-256、一次性签名公钥和本地站点端口。应用标识必须是 `com.taomni.app.qa`，激活版本必须是 `tao-browser/versions/0.1.0`。临时私钥仅用于两份 QA 包，正式验签器必须拒绝它们。升级包只用于验证安装、回退和数据保留，不能由本次固定的桌面直接启动。
+本地候选只对启用了调试断言的 Windows x64 QA 桌面有效。构建固定一份包的 SHA-256、一次性模块签名公钥、HTTP、HTTPS、错误证书和代理的四个不同本地端口。应用标识必须是 `com.taomni.app.qa`，激活版本必须是 `tao-browser/versions/0.1.0`。临时私钥仅用于两份 QA 包，正式验签器必须拒绝它们。升级包只用于验证安装、回退和数据保留，不能由本次固定的桌面直接启动。
 
 ## 运行链路
 
@@ -14,7 +14,9 @@ Taomni 自研的 `taomni-plugin-tao-browser.exe` 和 `taomni_browser.dll` 保持
 2. 在全新 QA 档案中启动桌面，从设置手动启用模块并打开工作台。SDK 宿主校验内置的清单摘要和全部 236 个运行文件。每次引擎启动只物化已核验的短路径副本，持有禁止写入和替换的句柄至退出确认。
 3. CEF 158.0.7 使用 D3D11 和单独批准的标准 AppContainer 网络策略。核对实际网络服务 SID、低完整性、只读执行权限、数据隔离、GPU 和子进程角色。工作目录与用户数据分开。只给网络服务的两个空启动目录授予不继承的读执行权限。拒绝自动降级。
 4. 每个页面持有数据目录租约。最后一个页面收到结束回执、引擎及 Job 回收后释放 `.cef-owner`。同一宿主里的第二个标签仍开着时不能释放。无法确认退出或标记被替换时继续阻止使用，禁止删除旧标记重试。
-5. 此版本仅允许固定的 `http://document.taomni.test:<port>/`，在本机映射到回环。自定义 HTTP 代理只能连接固定的本机上游。未授权的目标、方法、CONNECT 或代理失败均不能转为直连。普通生产构建仍关闭引擎，不接管外部链接。
+5. 当前仅允许映射到回环的 `http://document.taomni.test:<site>/` 和 `https://127.0.0.1:<tls 或 reject>/`。引擎首个页面固定源，切换源前先关闭全部标签。导入、书签、私密页面和外部链接仍拒绝受保护的本机地址。普通生产构建关闭引擎。
+6. 应用代理每次解析和打开时从 Core 严格读取。关闭时直连，开启时只接受无凭据、指向固定回环端口的 HTTP 代理。无法读取、需要密码或不符合约束均阻止连接。独立代理单独保存。只准向指定 HTTP 源发送 GET，或者向指定 HTTPS 主机和端口发送 CONNECT。代理拒绝时禁止直连重试。
+7. 证书拒绝、代理拒绝和其他网络故障使用当前标签的加载结果事件。事件只带类别，不带失败 URL 和响应正文。错误可选取，用户可关闭页面。协议异常、出口异常、沙箱不满足或进程未回收继续阻止使用。
 
 ## 复核步骤
 
@@ -22,13 +24,17 @@ Taomni 自研的 `taomni-plugin-tao-browser.exe` 和 `taomni_browser.dll` 保持
 
 1. 生产配置构建插件前端。CMake 为插件的 `native` 目录启用 `TAO_WINDOWS_CANDIDATE`、`USE_SANDBOX` 和 Release，将构建目录设为 `qa-ui-auto-report/_local/bv2-product-win158`。执行 `product_stage.py`，保留其输出的 `indexSha256`。
 2. 以该摘要为编译变量 `TAOMNI_CEF_RUNTIME_SHA256`，在 `qa-ui-auto-report/_local` 下的独立 Cargo 目标目录构建 `taomni-plugin-tao-browser` 的 `windows-cef-candidate` release。用 `product_package.py --host <exe>` 产生新目录，再用 `product_package.py --verify <目录>` 运行 Core 安装器及回退。每次使用新目录，不能混用不同签名和摘要。
-3. 将回执的 `workbench.sha256`、`workbench.public` 和 `site` 以 ASCII 冒号依次连接，作为 `TAOMNI_CEF_WORKBENCH_PIN` 构建 QA 桌面并检查构建身份。设置 `TAOMNI_CEF_WORKBENCH_SNAPSHOT` 为上一步的目录名。确认允许短时使用前台键鼠后才设置 `TAOMNI_QA_CEF_WINDOWS_OS_INPUT=1`。运行 native release 用例 `TC-BV2-WIN-005`，核对真实站点请求、画面、中文精确值、输入法恢复、退出、重启和再次访问。
+3. 将回执的 `workbench.sha256`、`workbench.public`、`site`、`tls`、`reject` 和 `proxy` 以 ASCII 冒号依次连接，作为 `TAOMNI_CEF_WORKBENCH_PIN` 构建 QA 桌面并检查构建身份。设置 `TAOMNI_CEF_WORKBENCH_SNAPSHOT` 为上一步的目录名。确认允许短时使用前台键鼠后才设置 `TAOMNI_QA_CEF_WINDOWS_OS_INPUT=1`。运行 native release 用例 `TC-BV2-WIN-005`，核对真实站点请求、画面、中文精确值、输入法恢复、退出、重启和再次访问。
 4. 使用同一清单摘要构建 `windows-cef-local-qualification`，单独执行忽略的 `installed_engine_navigates` 测试，核对直连、代理、再直连的五份受控文档、进程回收以及关闭后的标记。它使用真实引擎和 SDK 会话，系统键鼠证据来自第 3 步。
 5. 用 MSVC C++20 编译 `endpoint_trace.cc` 为 `bv2-endpoint-observer.exe`。先执行无参数对照，检查本机 TCP、两种 UDP 发送及不出网的 DNS 查询。再分别用 `--cef` 或 `--host` 观察引擎或隔离 QA 桌面宿主。收到 `ready` 后开始对应测试，全部进程退出再向观察器标准输入写入 `Q`。宿主观察从仓库根启动，限定 `qa-ui-auto-report/w<编号>/run-*/native-appdata` 下的已安装版本。不得把仅有端点采样、不可用的提供程序、丢失事件或未覆盖进程当作完整出口证明。
 
+6. 运行 `TC-BV2-WIN-006`。该用例使用未受信任的独立站点证书，要求在 HTTP 前拒绝。随后从工作台检查直连、跟随应用、独立代理、隧道拒绝和直连恢复。每次同时核对实际请求、对应画面或可选取的本地化错误，以及关闭后的进程租约。无需操作系统证书权限。
+7. `TC-BV2-WIN-007` 另需独立的已授权本地 HTTPS 控制器。在 `qa-ui-auto-report/_local` 下创建空目录 `bv2-https-<32 位小写十六进制随机数>`，只把目录名放入 `TAOMNI_QA_CEF_HTTPS_CONTROL`。夹具只交出 `leaf.der` 公钥。控制器核对有效期、非 CA、仅数字签名、仅 ServerAuth、仅 localhost 及 127.0.0.1、无私钥且原先不受信任。仅限当前用户临时信任。控制器验证后写 `ready`，服务关闭后夹具写 `completed`，控制器立即移除并复核后写 `restored`。三份内容都是同一公钥证书的大写 SHA-256，无换行。异常或超时也必须恢复。不得向模块、桌面或用例授予管理信任库的权限。
+8. 可选的 `--watch <32 位随机十六进制串> <控制进程 PID>` 只接受本机会话管道中的 32 位小端报告编号，0 用于结束当前观察或退出。先核对正对照，再启动对应编号的桌面用例。仅接收该报告目录内的宿主和它启动的临时浏览器进程树，分开报告两者。观察器只能按独立授权运行。无进程、缺失提供程序、对照失败、事件丢失或没有真实内核连接和发送证据均不能通过。测试控制程序、桌面和浏览器保持普通用户权限。
+
 ## 发布判断
 
-Windows 事件中的 IPv6 UDP `connect` 与 UDP 实际发送分开统计。[Chromium 的主机解析器](https://github.com/chromium/chromium/blob/main/net/dns/host_resolver_manager.cc)在选择本地源地址时会创建数据报套接字并查询本地地址。即便匹配该探测地址，也要保留非回环记录和严格失败结果。观察器不记录包内容、查询名或其他进程的地址。内核网络事件不可用时必须报告覆盖缺口。
+Windows 事件中的 IPv6 UDP `connect` 与 UDP 实际发送分开统计。[Chromium 的主机解析器](https://github.com/chromium/chromium/blob/158.0.8127.108/net/dns/host_resolver_manager.cc#L1490)在选择本地源地址时会创建数据报套接字并查询本地地址。即便匹配该探测地址，也要保留非回环记录和严格失败结果。观察器不记录包内容、查询名或其他进程的地址。内核网络事件不可用时必须报告覆盖缺口。
 
 这条链路用于已安装候选的隔离验收。仍须分别验证操作系统出口、受控 HTTPS、正式目录与升级分发、完整桌面安装及各平台回归。保持 G-CEF-01 关闭。
 
