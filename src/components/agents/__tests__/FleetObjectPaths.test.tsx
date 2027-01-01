@@ -348,14 +348,59 @@ it("makes the last ready result read-only at the deadline and waits for the fina
   await act(async () => { await vi.advanceTimersByTimeAsync(101); });
   expect(absent("cancel")).toBeNull();
   expect(control("list")).toBeDisabled();
-  expect(control("notice")).toHaveTextContent("retrieval window has closed");
+  const ended = "The collection window has ended. Refresh history to check whether the worker collected the result.";
+  expect(control("notice")).toHaveTextContent(ended);
   expect(control("history")).not.toHaveTextContent("Public values ready");
   expect(control("history")).not.toHaveTextContent("Available until");
   expect(control("history")).not.toHaveTextContent("Expired before collection");
+  vi.setSystemTime(deadline - 1000);
+  await act(async () => { press("refresh"); });
+  expect(absent("cancel")).toBeNull();
+  expect(control("notice")).toHaveTextContent(ended);
+  expect(control("history")).not.toHaveTextContent("Available until");
+  act(() => setLocale("zh-CN"));
+  expect(control("notice")).toHaveTextContent("领取期限已过，请刷新记录，核实执行者是否已领取结果。");
+  expect(control("notice")).not.toHaveTextContent("数据库");
+  act(() => setLocale("en"));
   expect(calls("cancel")).toHaveLength(0);
+  vi.setSystemTime(deadline + 1);
   await act(async () => { press("refresh"); });
   expect(control("history")).toHaveTextContent("Expired before collection");
   expect(control("list")).toBeEnabled();
+});
+
+it("keeps the earlier dispatch's spent receipt and only offers the current result for withdrawal", async () => {
+  await open("Prior", true);
+  expect(control("history")).not.toHaveTextContent("26a11e95-33bd-4db9-8ea1-d43621832f96");
+  expect(control("history")).toHaveTextContent("267fb973-5c65-42df-b159-a6a1366f9d75");
+  expect(control("history")).toHaveTextContent("Public values ready for one retrieval");
+  expect(control("notice")).toHaveTextContent("another dispatch");
+  await act(async () => { press("cancel"); });
+  expect(control("history")).not.toHaveTextContent("Public values ready");
+  expect(control("history")).not.toHaveTextContent("Available until");
+  expect(control("history")).toHaveTextContent("Delivery to the worker is unconfirmed");
+  expect(control("history")).toHaveTextContent("Access ended before release");
+  expect(control("list")).toBeEnabled();
+  expect(calls("cancel")).toEqual([{ type: "cancel", operationId: "190f421d-58e1-4f80-8d5c-c8e15ece5922" }]);
+});
+
+it("withdraws a pending result after losing the worker slot without advertising it as collectible", async () => {
+  await open("", true);
+  await act(async () => {
+    fleet.setState((state) => ({
+      tasks: state.tasks.map((task) => task.id === "T-142" ? { ...task, slotHeld: false } : task),
+    }));
+  });
+  expect(control("list")).toBeDisabled();
+  expect(control("history")).not.toHaveTextContent("Public values ready");
+  expect(control("history")).not.toHaveTextContent("Available until");
+  expect(item("object-paths")).toHaveTextContent("no active authorized worker");
+  expect(control("cancel")).toBeEnabled();
+  await act(async () => { press("cancel"); });
+  expect(control("history")).toHaveTextContent("Access ended before release");
+  expect(control("list")).toBeDisabled();
+  expect(calls("cancel")).toHaveLength(1);
+  expect(calls("start")).toHaveLength(0);
 });
 
 it("rechecks the original operation after a brief owner replacement and discards the earlier pending history", async () => {

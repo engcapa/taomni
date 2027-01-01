@@ -1,13 +1,12 @@
 import { useState } from "react";
 import { Button } from "../ui/Button";
-import { CatalogReviewPanel } from "./CatalogControls";
+import { DatabaseCatalogPanel } from "./DatabaseCatalogPanel";
 import { useT } from "../../lib/i18n";
 import { databaseStates, objectPathsAction } from "../../lib/orchestration/databaseSession";
 import { createObjectPathSession } from "../../lib/orchestration/objectPaths";
 import type { ObjectPathsTarget } from "../../lib/orchestration/storageSession";
 import type { ObjectPath } from "../../lib/orchestration/objectPathPolicy";
 import { remoteHistoryOwner, remoteTaskOwner } from "../../stores/remoteSessionOwner";
-import { useDeadline } from "./FleetApproval";
 import { endpoint } from "./FleetDatabaseTarget";
 import type { DisclosureTask } from "./useDisclosureOwner";
 import { type SelectionProps, useCatalogSelection, useSelectionOwner } from "./useCatalogSelection";
@@ -140,13 +139,13 @@ function Panel(props: SelectionProps & { runnable: boolean }) {
   const [session] = useState(createObjectPathSession);
   const view = useCatalogSelection(props, session);
   const { target, ticket } = view;
-  const elapsed = useDeadline(view.live?.state === "ready" ? view.live.expiresAtMs : undefined);
-  // Core can still be finalizing a pickup at the deadline. Keep polling,
-  // without advertising availability or guessing which terminal state won.
-  const display = elapsed ? { ...view, notice: "lost" as const, history: undefined, live: undefined } : view;
-  return <CatalogReviewPanel task={props.task} readOnly={props.readOnly} runnable={props.runnable}
-    view={display} ids={ids} labels={labels} states={states}
-    notices={elapsed ? { ...notices, lost: "orchestration.objectPathsClosing" } : notices}
+  // A worker without its slot cannot collect a result. Keep the live
+  // operation for polling and for the original owner's withdrawal.
+  const inactive = !props.runnable && view.live?.state === "ready";
+  const history = inactive ? view.history?.filter((row) => row !== view.live) : view.history;
+  const display = inactive ? { ...view, history: history?.length ? history : undefined } : view;
+  return <DatabaseCatalogPanel task={props.task} readOnly={props.readOnly} runnable={props.runnable}
+    view={display} ids={ids} labels={labels} states={states} notices={notices}
     identity={target && <>
       <Identity target={target} />
       <Mappings key={ticket?.review ?? target.targetRef} rows={target.object.paths.select}

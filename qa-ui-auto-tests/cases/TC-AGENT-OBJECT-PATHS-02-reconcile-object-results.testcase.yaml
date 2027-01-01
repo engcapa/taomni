@@ -1,7 +1,7 @@
 id: TC-AGENT-OBJECT-PATHS-02
 title: Reconcile expiry, interruption and unconfirmed versioned object receipts
 description: Use isolated browser replies to exercise late and lost requests, original cancellation and withdrawal, expiry,
-  conflicting deadlines and consumed receipts. No remote storage requests are made.
+  conflicting deadlines, earlier dispatches and consumed receipts. No remote storage requests are made.
 modes:
 - browser
 covers:
@@ -186,6 +186,48 @@ steps:
     selector: '[data-testid="fleet-object-paths-history"]'
     contains: Access ended before release
 - wait_for: '[data-testid="fleet-object-paths-list"]:enabled'
+- assert_no_runtime_errors: null
+- open: ${cfg.app.base_url}/?fleetFixture=object-paths&pathsPrior=1
+- click: '[data-testid="home-open-agents"]'
+- click: '[data-testid="fleet-task-item-T-142"]'
+- wait_for: '[data-testid="fleet-object-paths-cancel"]:enabled'
+- assert_text:
+    selector: '[data-testid="fleet-object-paths-notice"]'
+    contains: A result from another dispatch is hidden
+- assert_count:
+    selector: '[data-testid="fleet-object-paths-history"] li'
+    equal: 2
+- assert_text:
+    selector: '[data-testid="fleet-object-paths-history"] li:first-child'
+    contains: Public values ready for one retrieval
+- assert_text:
+    selector: '[data-testid="fleet-object-paths-history"] li:first-child'
+    contains: disp-142
+- assert_text:
+    selector: '[data-testid="fleet-object-paths-history"] li:nth-child(2)'
+    contains: Delivery to the worker is unconfirmed
+- press:
+    selector: '[data-testid="fleet-object-paths-cancel"]'
+    key: Space
+- wait_for: '[data-testid="fleet-object-paths-list"]:enabled'
+- assert_not_visible: '[data-testid="fleet-object-paths-cancel"]'
+- assert_count:
+    selector: '[data-testid="fleet-object-paths-history"] li'
+    equal: 2
+- assert_text:
+    selector: '[data-testid="fleet-object-paths-history"] li:first-child'
+    contains: Access ended before release
+- assert_text:
+    selector: '[data-testid="fleet-object-paths-history"] li:nth-child(2)'
+    contains: Delivery to the worker is unconfirmed
+- click: '[data-testid="fleet-object-paths-refresh"]'
+- wait_for: '[data-testid="fleet-object-paths-refresh"]:enabled'
+- assert_text:
+    selector: '[data-testid="fleet-object-paths-notice"]'
+    contains: A result from another dispatch is hidden
+- assert_count:
+    selector: '[data-testid="fleet-object-paths-history"] li'
+    equal: 2
 - assert_no_runtime_errors: null
 verification:
   review: reviewed
@@ -501,6 +543,70 @@ verification:
     - 117
     - 118
     - 119
+  - id: R5
+    requirement: Hide a former dispatch's pending result and retain its final receipt alongside the current withdrawal.
+    ui_standard:
+    - UI-BTN-01
+    - UI-BTN-03
+    - UI-BTN-04
+    - UI-FOC-02
+    - UI-KEY-01
+    - UI-I18N-01
+    - UI-A11Y-01
+    - UI-A11Y-02
+    actions:
+    - 120
+    - 121
+    - 122
+    - 129
+    - 135
+    checkpoints:
+    - step: 123
+      expectation: The original owner can withdraw the current result.
+    - step: 124
+      expectation: A dedicated notice explains why an older pending result is hidden.
+    - step: 125
+      expectation: Of three recorded operations, only two belong in this history view.
+    - step: 126
+      expectation: Only the current worker has a pending result.
+    - step: 127
+      expectation: The pending result identifies the current dispatch.
+    - step: 128
+      expectation: The previous worker's spent receipt remains visible.
+    - step: 130
+      expectation: After keyboard withdrawal a new review can be opened.
+    - step: 131
+      expectation: No other pending result can be withdrawn.
+    - step: 132
+      expectation: Withdrawal does not reveal the earlier pending result.
+    - step: 133
+      expectation: The current operation has ended before release.
+    - step: 134
+      expectation: The previous spent receipt has not changed.
+    - step: 136
+      expectation: The manual history check has finished.
+    - step: 137
+      expectation: The older pending result stays hidden on refresh.
+    - step: 138
+      expectation: Only the two final records are visible.
+    - step: 139
+      expectation: No runtime error or unhandled withdrawal.
+    results:
+    - 123
+    - 124
+    - 125
+    - 126
+    - 127
+    - 128
+    - 130
+    - 131
+    - 132
+    - 133
+    - 134
+    - 136
+    - 137
+    - 138
+    - 139
   visual:
   - check: Review the inline nested values panel and existing plan dialog at both font-size endpoints under both themes
     method: manual
@@ -520,8 +626,9 @@ verification:
       on direct, settings and feature proxy routes. Reject credentials on redirects, an alternate role, object or version,
       changed authorization, replacement lease and retries. Only public names and typed values may be released once. Verify
       cancellation, lost receipts, expiry and no post-restart delivery. Delay the final status past the original pickup
-      deadline. Availability and withdrawal must disappear while the owner waits for the recorded outcome. A request
-      still reading can be stopped. Check ordered status-only events preserve the owner.
+      deadline. Availability and withdrawal must disappear while the owner waits for the recorded outcome. A clock
+      rollback cannot reopen the same result. If the worker loses its slot first, the original owner can still
+      withdraw the pending result. A request still reading can be stopped. Check ordered status-only events preserve the owner.
       Unsubscribe before and after the read. A new owner cannot use an old review or collect any pending values. Check Windows
       and macOS refusal, IME, keyboard and window ownership separately. Retain matching SHA, build, case and runner evidence
       without credentials, object material or version IDs.

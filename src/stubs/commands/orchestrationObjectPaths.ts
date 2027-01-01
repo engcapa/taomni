@@ -67,6 +67,15 @@ function stateFor(scope: object, generation: string, dispatchId: string, flags: 
       state: flags.has("pathsConsumed") ? "consumed" : flags.has("pathsReading") ? "reading" : "ready",
       startedAtMs: now - 2000, updatedAtMs: now, expiresAtMs: now + 88000,
     });
+    if (flags.has("pathsPrior")) {
+      state.items.push({
+        operationId: "26a11e95-33bd-4db9-8ea1-d43621832f96", dispatchId: "prior-142", state: "ready",
+        startedAtMs: now - 7000, updatedAtMs: now - 6000, expiresAtMs: now + 83000,
+      }, {
+        operationId: "267fb973-5c65-42df-b159-a6a1366f9d75", dispatchId: "prior-142", state: "consumed",
+        startedAtMs: now - 9000, updatedAtMs: now - 8000, expiresAtMs: now + 81000,
+      });
+    }
   }
   sessions.set(key, state);
   return state;
