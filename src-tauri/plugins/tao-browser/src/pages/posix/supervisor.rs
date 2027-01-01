@@ -28,6 +28,7 @@ use std::{
     time::{Duration, Instant},
 };
 use taomni_browser_routing::portable::Network;
+use taomni_egress_forwarder::LocalProxyForwarder;
 use url::Url;
 use zeroize::Zeroizing;
 
@@ -52,8 +53,8 @@ struct Prepared {
     runtime: Runtime,
     observation: Observation,
     diagnostic: bool,
-    #[cfg(target_os = "macos")]
-    mandatory: Option<taomni_egress_forwarder::LocalProxyForwarder>,
+    restricted: bool,
+    mandatory: Option<LocalProxyForwarder>,
 }
 
 struct Pipes {
@@ -117,6 +118,19 @@ impl Drop for Lease {
     }
 }
 
+fn restricted_egress(
+    network: &Network,
+    context: &Context,
+) -> io::Result<(Route, Option<LocalProxyForwarder>)> {
+    if let Some(relay) = context.relay.as_deref() {
+        return Ok((Route::resolve(network, Some(relay))?, None));
+    }
+    let exit = crate::egress::resolve(network, || crate::egress::AppPolicy::Unavailable)
+        .map_err(|_| failed())?;
+    let proxy = LocalProxyForwarder::for_public_web(&exit).map_err(|_| failed())?;
+    Ok((Route::AuthenticatedRelay(proxy.addr().port()), Some(proxy)))
+}
+
 impl Prepared {
     fn new(
         install: &Installed,
@@ -125,26 +139,27 @@ impl Prepared {
         network: &Network,
         destination: Option<&Url>,
     ) -> io::Result<Self> {
-        #[cfg(target_os = "linux")]
-        let route = Route::resolve(network, context.relay.as_deref())?;
-        #[cfg(target_os = "macos")]
-        let (route, mandatory) = system::egress(network, context)?;
+        let (route, mandatory) = if install.restricted {
+            restricted_egress(network, context)?
+        } else {
+            (Route::resolve(network, context.relay.as_deref())?, None)
+        };
         let launch = Launch {
             owner,
             context,
             route,
             destination,
         };
-        #[cfg(target_os = "linux")]
-        let packet = launch.packet()?;
-        #[cfg(target_os = "macos")]
-        let packet = launch.restricted()?;
+        let packet = if install.restricted {
+            launch.restricted()?
+        } else {
+            launch.packet()?
+        };
         let proof = context
             .relay
             .is_some()
             .then(|| launch.proof())
             .transpose()?;
-        #[cfg(target_os = "macos")]
         let proof = if let Some(proxy) = &mandatory {
             Some(bootstrap::token_proof(proxy.token())?)
         } else {
@@ -162,7 +177,7 @@ impl Prepared {
             runtime,
             observation,
             diagnostic: destination.is_none(),
-            #[cfg(target_os = "macos")]
+            restricted: install.restricted,
             mandatory,
         })
     }
@@ -242,6 +257,7 @@ impl Prepared {
                 process.id(),
                 &self.runtime.base,
                 self.diagnostic,
+                self.restricted,
             )?);
             self.observation.at("bootstrap");
             socket.set_read_timeout(Some(POLL))?;
@@ -260,7 +276,6 @@ impl Prepared {
         // Revoke forwarding before signalling the process tree. Even a
         // failed admission must drain the exact launch before releasing data.
         let boundary = guard.as_mut().map(system::Guard::finish).transpose();
-        #[cfg(target_os = "macos")]
         let denied = self
             .mandatory
             .take()
@@ -285,7 +300,6 @@ impl Prepared {
             result?;
             retirement?;
             boundary?;
-            #[cfg(target_os = "macos")]
             if denied {
                 return Err(io::Error::other("browser-unexpected-egress"));
             }

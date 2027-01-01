@@ -22,6 +22,25 @@ fn refused() -> io::Error {
     io::Error::other("browser-unverified-route")
 }
 
+/// The extra *restriction* is sampled once before the first engine. Only a
+/// separate signed lab host in a disposable profile understands the marker.
+/// An invalid marker must never select the native transport.
+#[cfg(any(feature = "posix-cef-candidate", windows))]
+pub(super) fn restricted_control(data: &Path) -> io::Result<bool> {
+    if option_env!("TAOMNI_CEF_COMPARISON_CONTROLS") != Some("restricted-pair-v1") {
+        return Ok(false);
+    }
+    if !data.ends_with("com.taomni.app.qa/plugins/tao-browser/data") {
+        return Err(refused());
+    }
+    let marker = data.join(".qa-restrict-fixture");
+    match marker.symlink_metadata() {
+        Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(false),
+        Ok(info) if info.is_file() && info.len() == 0 => Ok(true),
+        _ => Err(refused()),
+    }
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) enum Route {
     NativeDirect,
@@ -165,7 +184,6 @@ impl Launch<'_> {
 
     // Reserved for a platform build that explicitly reports restricted
     // transport (never an attempt to recover from Chrome route failure).
-    #[cfg(any(test, target_os = "macos", windows))]
     pub fn restricted(&self) -> io::Result<Vec<u8>> {
         self.encode(true)
     }

@@ -175,6 +175,11 @@ if (p.gather) {
   pc.onicecandidate = event => { if (!event.candidate) pc.close(); };
   pc.createOffer().then(offer => pc.setLocalDescription(offer)).catch(() => emit("rtc-failure"));
 }
+if (task === "restricted") {
+  const script = document.createElement("script");
+  script.src = p.base + "denial-js";
+  document.head.append(script);
+}
 if (p.transport || p.rtc) {
   const script = document.createElement("script");
   script.src = p.base + "transport-js";

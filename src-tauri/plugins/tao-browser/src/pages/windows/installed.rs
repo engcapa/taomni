@@ -56,7 +56,13 @@ impl Installed {
         super::super::owners::recover(&data, |base| runtime::recover(base, generation, &index))?;
         Ok(Self {
             fixtures,
-            peers: filter::Peers::installed(qa),
+            peers: if cfg!(feature = "windows-cef-comparison")
+                && super::super::bootstrap::restricted_control(&data)?
+            {
+                None
+            } else {
+                filter::Peers::installed(qa)
+            },
             generation,
             install,
             index,

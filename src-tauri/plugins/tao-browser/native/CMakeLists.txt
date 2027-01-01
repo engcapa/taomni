@@ -87,6 +87,9 @@ if(TAO_POSIX_CANDIDATE)
     ADD_LOGICAL_TARGET("libcef_lib" "${CEF_LIB_DEBUG}" "${CEF_LIB_RELEASE}")
     add_executable(${CEF_TARGET} linux/main.cc linux/isolation.cc posix/entry.cc
       $<TARGET_OBJECTS:tao_browser_page>)
+    if(TAO_QA_FAILURE_PROBES)
+      target_compile_definitions(${CEF_TARGET} PRIVATE TAO_QA_FAILURE_PROBES)
+    endif()
     if(TAO_LINUX_NAMESPACE_SDK)
       if(NOT IS_ABSOLUTE "${TAO_LINUX_NAMESPACE_SDK}" OR
          NOT EXISTS "${TAO_LINUX_NAMESPACE_SDK}/taomni_service_linux.h")

@@ -20,6 +20,7 @@ fn failed() -> io::Error {
 }
 
 struct Installed {
+    restricted: bool,
     generation: Uuid,
     data: std::path::PathBuf,
     inventory: Arc<inventory::Inventory>,
@@ -42,6 +43,7 @@ impl Installed {
         inventory::recover(&data)?;
         owners::recover(&data, inventory::recover)?;
         Ok(Self {
+            restricted: super::bootstrap::restricted_control(&data)? || cfg!(target_os = "macos"),
             generation,
             data,
             inventory,
@@ -76,7 +78,7 @@ impl Platform for Installed {
     fn transport(&self) -> &'static str {
         if self.available().is_some() {
             "unavailable"
-        } else if cfg!(target_os = "macos") {
+        } else if self.restricted {
             "restrictedFixture"
         } else {
             "chromeDefault"
@@ -88,7 +90,7 @@ impl Platform for Installed {
             Ok(display) => caps["display"] = json!({"state":"available","reason":display.name()}),
             Err(reason) => caps["display"] = json!({"state":"unsupported","reason":reason}),
         }
-        if cfg!(target_os = "macos") {
+        if self.restricted {
             for key in ["nativeDirect", "webRtc", "webTransport"] {
                 caps[key] = json!({"state":"unsupported","reason":"requires-packet-filter"});
             }
@@ -104,7 +106,11 @@ impl Platform for Installed {
                 caps[key] = json!({"state":"unsupported","reason":reason});
             }
         }
-        if let Some(reason) = self.available().or_else(system::diagnostic_blocked) {
+        if let Some(reason) = self
+            .available()
+            .or_else(system::diagnostic_blocked)
+            .or(self.restricted.then_some("restricted-comparison"))
+        {
             caps["sandboxDiagnostic"] = json!({"state":"unsupported","reason":reason});
         } else {
             caps["sandboxDiagnostic"] =
@@ -133,6 +139,7 @@ impl Platform for Installed {
     fn diagnostic_blocked(&self, network: &Network) -> Option<&'static str> {
         self.available()
             .or_else(system::diagnostic_blocked)
+            .or(self.restricted.then_some("restricted-comparison"))
             .or_else(|| self.route(network).is_err().then_some("route-unavailable"))
     }
 

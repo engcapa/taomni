@@ -17,6 +17,9 @@ use std::{
 pub enum Path {
     Direct,
     Fixed(SocketAddr),
+    /// The negative control has a mandatory TCP relay, including for name
+    /// resolution. There is no ICE, TURN or DNS exception for this path.
+    Restricted(SocketAddr),
 }
 
 #[derive(Debug, PartialEq, Eq, Clone, Copy)]
@@ -76,13 +79,17 @@ impl Gate {
         }
         match self.path {
             Path::Direct if web_peer(peer) => Traffic::WebTcp,
-            Path::Fixed(proxy) if peer == proxy => Traffic::Proxy,
+            Path::Fixed(proxy) | Path::Restricted(proxy) if peer == proxy => Traffic::Proxy,
             _ => Traffic::Denied,
         }
     }
 
     pub fn udp(&mut self, flow: Flow, direction: Direction, bytes: &[u8], now: Instant) -> Traffic {
-        if !self.active || flow.local.port() == 0 || !web_peer(flow.peer) {
+        if !self.active
+            || matches!(self.path, Path::Restricted(_))
+            || flow.local.port() == 0
+            || !web_peer(flow.peer)
+        {
             return Traffic::Denied;
         }
         self.udp
@@ -98,6 +105,7 @@ impl Gate {
             Some(ethernet::Packet::Tcp(peer)) => self.tcp(peer),
             Some(ethernet::Packet::Udp(flow, data)) => {
                 if self.active
+                    && !matches!(self.path, Path::Restricted(_))
                     && flow.peer == SocketAddr::new(Ipv4Addr::new(10, 0, 2, 3).into(), 53)
                     && flow.local.port() != 0
                     && (direction == Direction::In || question(data))

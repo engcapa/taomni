@@ -47,9 +47,20 @@ class CampaignTest(unittest.TestCase):
                     with self.assertRaises(ValueError):
                         qa.check_scope(group, env={}, **{**options, flag: not options[flag]})
                 for forbidden in (*qa.PINS.values(), "TAOMNI_QA_BROWSER_PUBLIC", "TAOMNI_QA_BROWSER_DIAGNOSTIC",
-                                  "TAOMNI_CEF_DATAGRAM_AUTHORITIES", "TAOMNI_CEF_WORKBENCH_PIN"):
+                                  "TAOMNI_CEF_DATAGRAM_AUTHORITIES", "TAOMNI_CEF_COMPARISON_CONTROLS",
+                                  "TAOMNI_CEF_WORKBENCH_PIN"):
                     with self.assertRaises(ValueError):
                         qa.check_scope(group, env={forbidden: "prior"}, **options)
+
+    def test_restriction_is_compiled_only_for_the_controlled_build(self):
+        key = "TAOMNI_CEF_COMPARISON_CONTROLS"
+        for name in qa.GROUPS.keys() - {"restricted"}:
+            observed = []
+            with patch.dict(os.environ, {}, clear=True), patch.object(
+                    qa, "build", side_effect=lambda *_a, **_k: observed.append(os.environ.get(key))):
+                qa.assemble(name, None, None, None, None)
+                self.assertEqual(observed, ["restricted-pair-v1" if name == "controlled" else None])
+                self.assertNotIn(key, os.environ)
 
     def test_type_checked_stage_prevents_synthetic_media_or_faults_in_a_release(self):
         with patch.object(qa, "read_receipt") as read:

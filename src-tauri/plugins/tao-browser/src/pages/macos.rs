@@ -1,6 +1,6 @@
 //! Native Apple Silicon and Intel engine inventory and AppKit ownership.
 //! The fixed-relay build never claims a native direct or real-time grant.
-use super::{bootstrap::Route, contexts::Context, posix::inventory::Entry};
+use super::{bootstrap::Route, posix::inventory::Entry};
 use std::{
     collections::BTreeMap,
     io,
@@ -10,8 +10,6 @@ use std::{
     thread,
     time::{Duration, Instant},
 };
-use taomni_browser_routing::portable::Network;
-use taomni_egress_forwarder::LocalProxyForwarder;
 mod census;
 pub(super) use census::Guard;
 pub(super) use census::verify_retired;
@@ -166,19 +164,6 @@ pub(super) fn unavailable() -> Option<&'static str> {
 }
 pub(super) fn diagnostic_blocked() -> Option<&'static str> {
     Some("signed-helper-sandbox-required")
-}
-
-pub(super) fn egress(
-    network: &Network,
-    context: &Context,
-) -> io::Result<(Route, Option<LocalProxyForwarder>)> {
-    if let Some(relay) = context.relay.as_deref() {
-        return Ok((Route::resolve(network, Some(relay))?, None));
-    }
-    let exit = crate::egress::resolve(network, || crate::egress::AppPolicy::Unavailable)
-        .map_err(|_| denied())?;
-    let proxy = LocalProxyForwarder::for_public_web(&exit).map_err(|_| denied())?;
-    Ok((Route::AuthenticatedRelay(proxy.addr().port()), Some(proxy)))
 }
 
 pub(super) fn reap(child: &mut Child, orderly: bool, limit: Duration) -> io::Result<Option<i32>> {

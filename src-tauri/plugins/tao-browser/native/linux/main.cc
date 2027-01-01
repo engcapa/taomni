@@ -1,5 +1,8 @@
 #include "../posix/entry.h"
 #include "isolation.h"
+#ifdef TAO_QA_FAILURE_PROBES
+#include "../windows_renderer.h"
+#endif
 #include "include/cef_version.h"
 #include "include/cef_version_info.h"
 #include <fcntl.h>
@@ -12,7 +15,13 @@ int main(int argc, char** argv) {
   if (argc != 1) {
     if (fcntl(posix_host::kControl, F_GETFD) >= 0 || fcntl(203, F_GETFD) >= 0 ||
         !linux_host::CheckChild(argc, argv)) return 95;
-    const int result = CefExecuteProcess(args, nullptr, nullptr);
+    CefRefPtr<CefApp> app;
+#ifdef TAO_QA_FAILURE_PROBES
+    // The paired fixture uses the same immutable V8 policy as Windows.
+    // Authentication and the TAP boundary are owned by the browser parent.
+    app = new WindowsRenderer(WindowsRenderer::Routing::Installed);
+#endif
+    const int result = CefExecuteProcess(args, app, nullptr);
     return result < 0 ? 96 : result;
   }
   if (!cef_api_hash(CEF_API_VERSION, 0) ||

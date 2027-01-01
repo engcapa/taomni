@@ -204,8 +204,9 @@ impl Guard {
         pid: u32,
         base: &Path,
         diagnostic: bool,
+        restricted: bool,
     ) -> io::Result<Self> {
-        let link = gateway::Boundary::receive(socket, route, diagnostic)?;
+        let link = gateway::Boundary::receive(socket, route, diagnostic, restricted)?;
         Ok(Self {
             link,
             census: census::Census::new(pid, base, diagnostic)?,

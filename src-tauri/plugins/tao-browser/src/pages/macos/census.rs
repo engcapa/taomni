@@ -57,11 +57,12 @@ impl Guard {
         pid: u32,
         base: &Path,
         diagnostic: bool,
+        restricted: bool,
     ) -> io::Result<Self> {
         let Route::AuthenticatedRelay(relay) = route else {
             return Err(denied());
         };
-        if diagnostic || pid <= 1 || relay < 1024 {
+        if !restricted || diagnostic || pid <= 1 || relay < 1024 {
             return Err(denied());
         }
         Ok(Self {

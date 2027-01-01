@@ -3,7 +3,7 @@ from __future__ import annotations
 
 import time
 
-from . import chrome_reference, h3_lab, rtc_lab
+from . import chrome_reference, h3_lab, rtc_lab, transport_denial
 from .desktop import painted
 from .lab import Lab
 from .monitor import runtime_roots, sample, until
@@ -17,7 +17,7 @@ def runs(number):
 def plan(number):
     reference = ["chrome-" + key for key in runs(number)]
     comparisons = [key for name in runs(number) for key in ("!arm-" + name, "tao-" + name, "quiet")]
-    return (*reference, *comparisons, "matched")
+    return (*reference, "!arm-restricted", "restricted", "restricted-closed", *comparisons, "matched")
 
 
 def prepare(case):
@@ -27,6 +27,7 @@ def prepare(case):
     case.results = {}
     case.old = []
     case.live = None
+    transport_denial.prepare(case)
 
 
 def route(key):
@@ -98,6 +99,7 @@ def compare(number, key, expected, actual):
 def product(case, ctx, key):
     content = painted(case, ctx, "tao-" + key, route=web(key))
     case.live = sample(case.package)
+    transport_denial.separate(case, case.live)
     check(all(set(prev.roles).isdisjoint(case.live.roles)
               and set(prev.roots).isdisjoint(case.live.roots) for prev in case.old),
           "A prior execution tree or lease was reused")
@@ -119,14 +121,22 @@ def quiet(case):
         time.sleep(.6)
         check(count == case.lab.service.packets, "Old UDP packets survived route retirement")
         result = dict(latePackets=0)
+    result.update(case.live.normal_exit(case.package))
     case.old.append(case.live)
     case.live = None
     return dict(result, tunnels=0, oldProcesses=0)
 
 
 def run(case, ctx, phase):
+    if phase == "restricted":
+        return transport_denial.observe(case, ctx)
+    if phase == "restricted-closed":
+        return transport_denial.retired(case)
     if phase.startswith("chrome-"):
         return reference(case, phase[7:])
+    if phase == "arm-restricted":
+        check(tuple(case.references) == runs(case.number), "Missing positive comparison")
+        return begin(case, "restricted")
     if phase.startswith("arm-"):
         return begin(case, "tao-" + phase[4:])
     if phase.startswith("tao-"):

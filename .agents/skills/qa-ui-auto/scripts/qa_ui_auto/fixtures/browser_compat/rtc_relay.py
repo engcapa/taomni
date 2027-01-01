@@ -74,6 +74,7 @@ class Server(asyncio.DatagramProtocol):
             if packet == self.owner.calibrate:
                 self.transport.sendto(packet, address)
                 return
+            self.counts["received"] += 1
             check(self.owner.current and 4 <= len(packet) <= 2304, "Unexpected datagram")
             if 0x40 <= packet[0] < 0x80:
                 channel, size = struct.unpack_from("!HH", packet)

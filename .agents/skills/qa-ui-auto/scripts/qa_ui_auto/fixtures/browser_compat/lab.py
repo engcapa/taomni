@@ -215,7 +215,7 @@ class Lab:
         args.update(self.options.get(key, {}))
         if key == "duet":
             args["entry"] = ("magnolia", "lilac")[self.count(key)-1]
-        if self.service:
+        if self.service and key != "restricted":
             args.update(self.service.config(key))
         html = (Path(__file__).with_name("document.html").read_text(encoding="utf-8")
                 .replace("$PARAMETERS", json.dumps(args, ensure_ascii=True, separators=(",", ":")))

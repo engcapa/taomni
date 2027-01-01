@@ -24,7 +24,7 @@ def prepare(case):
     Input(case)
 
 
-def painted(case, ctx, key, *, tabs=1, surfaces=1, route="direct", number=1, lease=True):
+def painted(case, ctx, key, *, tabs=1, surfaces=1, route="direct", number=1, lease=True, policy="chromeDefault"):
     lab = case.lab
     lab.wait(key, minimum=number)
     def complete():
@@ -33,7 +33,7 @@ def painted(case, ctx, key, *, tabs=1, surfaces=1, route="direct", number=1, lea
         if (row["tabs"] == tabs and row["surfaces"] == surfaces
                 and row["mount"] and row["frame"] > 0 and row["document"] > 0 and not row["loading"]
                 and (row["lease"] or not lease) and row["sandbox"] == "enabled"
-                and row["transport"] == "chromeDefault"
+                and row["transport"] == policy
                 and row["colors"] >= 6 and row["detail"] >= 150
                 and row["width"] >= 128 and row["height"] >= 96):
             return row

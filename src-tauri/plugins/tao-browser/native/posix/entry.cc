@@ -81,7 +81,12 @@ class Native final {
       return 83;
     EngineLease lease;
 #ifdef __linux__
-    if (config_.restricted || !linux_host::Enter(kControl, config_.diagnostic)) return 84;
+#ifdef TAO_QA_FAILURE_PROBES
+    if (config_.restricted && (!config_.relay || config_.diagnostic)) return 84;
+#else
+    if (config_.restricted) return 84;
+#endif
+    if (!linux_host::Enter(kControl, config_.diagnostic)) return 84;
     const auto* backend = std::getenv("GDK_BACKEND");
     if (backend && std::string_view(backend) == "wayland" && std::getenv("WAYLAND_DISPLAY"))
       lease.display = EngineLease::Display::Wayland;

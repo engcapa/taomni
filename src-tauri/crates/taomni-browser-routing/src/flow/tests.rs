@@ -173,6 +173,16 @@ fn dns_is_not_an_open_udp_exception_and_fragments_never_reach_the_gateway() {
     let t = Instant::now();
     let query = packet(b"\0\x02\x01\0\0\x01\0\0\0\0\0\0\x07example\x03org\0\0\x01\0\x01");
     assert_eq!(gate.ethernet(&query, Out, t), Dns);
+    let relay = "10.0.2.2:8080".parse().unwrap();
+    let mut control = Gate::new(Path::Restricted(relay));
+    control.activate();
+    assert_eq!(control.ethernet(&query, Out, t), Denied);
+    assert_eq!(control.tcp(relay), Proxy);
+    assert_eq!(control.tcp(flow().peer), Denied);
+    for packet in [stun(1, &[]), stun(3, &[]), initial()] {
+        assert_eq!(control.udp(flow(), Out, &packet, t), Denied);
+        assert_eq!(control.udp(flow(), In, &packet, t), Denied);
+    }
     for len in 0..query.len() {
         assert_eq!(gate.ethernet(&query[..len], Out, t), Denied);
     }

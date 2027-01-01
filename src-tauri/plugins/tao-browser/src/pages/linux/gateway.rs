@@ -94,10 +94,18 @@ pub(super) struct Gateway {
 }
 
 impl Gateway {
-    pub fn receive(socket: &UnixStream, route: Route) -> io::Result<Self> {
+    pub fn receive(socket: &UnixStream, route: Route, restricted: bool) -> io::Result<Self> {
         let tap = receive(socket, b'T')?;
         certify(&tap)?;
         let guest = route.guest()?;
+        let path = if restricted {
+            if !matches!(route, Route::AuthenticatedRelay(_)) {
+                return Err(denied());
+            }
+            Path::Restricted(guest.ok_or_else(denied)?)
+        } else {
+            guest.map_or(Path::Direct, Path::Fixed)
+        };
         let loopback = guest.is_some_and(|p| p.ip() == Ipv4Addr::new(10, 0, 2, 2));
         let state = Arc::new(AtomicU8::new(SEALED));
         let watch = state.clone();
@@ -108,7 +116,7 @@ impl Gateway {
                     state: watch.clone(),
                     active: false,
                     counts: Counts::default(),
-                    gate: Gate::new(guest.map_or(Path::Direct, Path::Fixed)),
+                    gate: Gate::new(path),
                 };
                 // SAFETY: the owner and TAP are exclusively owned here. All
                 // callbacks complete and libslirp is destroyed before return.
@@ -232,15 +240,20 @@ fn certify(tap: &File) -> io::Result<()> {
 /// the first renderer receipt its only socket is a one-shot listener
 /// created in the browser namespace and transferred to the supervisor.
 pub(super) enum Boundary {
-    Pending(std::os::unix::net::UnixListener, Route),
+    Pending(std::os::unix::net::UnixListener, Route, bool),
     Attached(Gateway),
 }
 
 impl Boundary {
-    pub fn receive(socket: &UnixStream, route: Route, diagnostic: bool) -> io::Result<Self> {
+    pub fn receive(
+        socket: &UnixStream,
+        route: Route,
+        diagnostic: bool,
+        restricted: bool,
+    ) -> io::Result<Self> {
         use std::os::{fd::OwnedFd, linux::net::SocketAddrExt, unix::net::UnixListener};
         if diagnostic || !super::NAMESPACE_SDK {
-            return Ok(Self::Attached(Gateway::receive(socket, route)?));
+            return Ok(Self::Attached(Gateway::receive(socket, route, restricted)?));
         }
         let fd = OwnedFd::from(receive(socket, b'L')?);
         let listener = UnixListener::from(fd);
@@ -248,11 +261,11 @@ impl Boundary {
             return Err(denied());
         }
         listener.set_nonblocking(true)?;
-        Ok(Self::Pending(listener, route))
+        Ok(Self::Pending(listener, route, restricted))
     }
 
     pub fn connect(&mut self) -> io::Result<Option<u32>> {
-        let Self::Pending(listener, route) = self else {
+        let Self::Pending(listener, route, restricted) = self else {
             // The census independently requires a service PID for a
             // normal namespace launch and forbids one in diagnostics.
             return Ok(None);
@@ -270,7 +283,7 @@ impl Boundary {
         let (stream, _) = listener.accept()?;
         stream.set_read_timeout(Some(std::time::Duration::from_secs(2)))?;
         let pid = peer(&stream)?;
-        let gate = Gateway::receive(&stream, *route)?;
+        let gate = Gateway::receive(&stream, *route, *restricted)?;
         if !matches!(listener.accept(), Err(e) if e.kind() == io::ErrorKind::WouldBlock) {
             return Err(denied());
         }

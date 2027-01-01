@@ -252,6 +252,8 @@ class Engine final : public CefApp, public CefBrowserProcessHandler, public CefT
         std::_Exit(88);
       }
     }
+#endif
+#if defined(_WIN32) || (defined(__linux__) && defined(TAO_QA_FAILURE_PROBES))
     if (role == Role::Renderer && lease_.route.Chrome()) args->AppendSwitch("tao-native-transport");
 #endif
     if (lease_.child_launch && !lease_.child_launch(role)) std::_Exit(89);

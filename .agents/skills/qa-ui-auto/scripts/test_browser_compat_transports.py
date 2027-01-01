@@ -6,7 +6,7 @@ from types import SimpleNamespace
 import unittest
 from unittest.mock import Mock
 
-from qa_ui_auto.fixtures.browser_compat import h3_lab, rtc_lab, rtc_relay, transports
+from qa_ui_auto.fixtures.browser_compat import h3_lab, rtc_lab, rtc_relay, transport_denial, transports
 from qa_ui_auto.steps import StepError
 
 
@@ -31,6 +31,26 @@ def report(route):
 
 
 class TransportTests(unittest.TestCase):
+    def test_restricted_receiver_and_uncompleted_sessions_are_also_counted(self):
+        run = report("direct")
+        run.current = "restricted"
+        case = SimpleNamespace(number=3, lab=SimpleNamespace(healthy=lambda: None, service=run))
+        run.reset(False)
+        transport_denial.no_packets(case)
+        for field in ("packets", "ipv6_packets", "handshakes", "sessions", "fetches"):
+            setattr(run, field, 1)
+            with self.assertRaises(StepError):
+                transport_denial.no_packets(case)
+            setattr(run, field, 0)
+        case.number = 4
+        server = SimpleNamespace(counts={}, clients={})
+        case.lab.service = SimpleNamespace(current="restricted", servers={1: server}, traffic={},
+                                           peer=None, pulses=0)
+        transport_denial.no_packets(case)
+        server.counts["received"] = 1
+        with self.assertRaises(StepError):
+            transport_denial.no_packets(case)
+
     def test_a_listening_ipv6_server_is_not_a_receipt(self):
         for route in ("direct", "blocked"):
             run = report(route)
