@@ -1,3 +1,4 @@
+import screenshot from "../../../../src-tauri/plugins/screenshot/module.json";
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { AppDialogProvider } from "../../../lib/appDialogs";
@@ -145,10 +146,13 @@ it("rejects a stale owner, changed digest or lease and never displays an unconfi
     context: owner.context, review: crypto.randomUUID(), expiresAtMs: Date.now() + 100000,
     name: "Sample.png", digest: "b".repeat(64), bytes: 300, width: 300, height: 120, version: "0.1.6",
   };
+  invoke.mockResolvedValueOnce({ ...item, version: screenshot.version });
+  await expect(choosePng(owner)).resolves.toEqual(item);
   for (const patch of [
     { context: crypto.randomUUID() }, { path: "no" }, { review: "old" }, { name: "../s.png" },
     { name: "s\u202eample.png" }, { bytes: 4194305 }, { width: 3073 }, { height: 0 }, { width: 3000, height: 3000 },
-    { version: "0.1.5" }, { expiresAtMs: Date.now() - 10 }, { digest: "b".repeat(63) },
+    { version: "0.1.5" }, { version: "0.1.7" }, { version: "0.1.6+other" },
+    { expiresAtMs: Date.now() - 10 }, { digest: "b".repeat(63) },
   ]) {
     invoke.mockResolvedValueOnce({ ...item, ...patch });
     await expect(choosePng(owner)).rejects.toThrow();

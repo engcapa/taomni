@@ -709,6 +709,11 @@ verification:
     reason: Use both themes, English and Chinese and both font endpoints. Check the dashed rectangle, label wrapping, pointer loss,
       numeric keyboard entry, IME Escape and Enter, native select handling, stop focus and both cancel defaults.
   native:
+  - check: Verify the packaged Screenshot 0.1.6 host before releasing region pixels
+    method: external
+    reason: Require taomni-plugin-screenshot.exe on Windows and the unsuffixed executable on macOS and Linux. Reject
+      another platform, an added or substituted command, changed storage or a new permission. Repeat with the host
+      replaced after selection. No pixels may be delivered after invalidation and recording must never start.
   - check: Signed Screenshot, OS permission, ownership and lifecycle
     method: external
     reason: Run TC-MODULES-061 on isolated supported displays. Separately verify repositioning, hot-plug, rotation, Retina alignment,

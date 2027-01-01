@@ -2,6 +2,9 @@ import { invoke } from "@tauri-apps/api/core";
 import { isTauriRuntime } from "../runtime";
 import { fields, time, uuid } from "./workerOperation";
 
+// File and region reviews must agree with the same signed Screenshot host.
+export const reviewedOcrVersion = "0.1.6";
+
 export interface OcrBinding { generation: string; context: string }
 export interface OcrChoice {
   context: string;
@@ -49,7 +52,7 @@ export async function choosePng(owner: OcrBinding) {
   const data = await requestOcr<OcrChoice & { cancelled?: true }>(owner, { type: "choose" });
   if (!data || data.context !== owner.context) throw unavailable();
   if (fields(data, 2) && data.cancelled === true) return null;
-  if (!fields(data, 9) || !uuid(data.review) || data.version !== "0.1.6" || !valid(data.name)
+  if (!fields(data, 9) || !uuid(data.review) || data.version !== reviewedOcrVersion || !valid(data.name)
     || typeof data.digest !== "string" || !/^[0-9a-f]{64}$/.test(data.digest) || !liveOcr(data.expiresAtMs)
     || !Number.isSafeInteger(data.bytes) || data.bytes < 45 || data.bytes > maxBytes
     || ![data.width, data.height].every((value) => Number.isInteger(value) && value > 0 && value <= 3072)

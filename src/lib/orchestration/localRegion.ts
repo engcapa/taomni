@@ -1,6 +1,6 @@
 import { fields, uuid } from "./workerOperation";
 import {
-  checkPixels, liveOcr, recognizeLocal, requestOcr, verifyOcr,
+  checkPixels, liveOcr, recognizeLocal, requestOcr, reviewedOcrVersion, verifyOcr,
   type OcrBinding, type Pixels, type RegionRect,
 } from "./localOcr";
 
@@ -58,7 +58,7 @@ function displayIsValid(d: Display, index: number, group: Display[]) {
 
 function active(owner: OcrBinding, info: ScreenReview, signal: AbortSignal) {
   if (signal.aborted || !fields(info, 6) || info.context !== owner.context || !uuid(info.review)
-    || !liveOcr(info.expiresAtMs) || info.version !== "0.1.6"
+    || !liveOcr(info.expiresAtMs) || info.version !== reviewedOcrVersion
     || !Array.isArray(info.displays) || !info.displays.length || info.displays.length > 8
     || !info.displays.every(displayIsValid)) throw denied();
 }

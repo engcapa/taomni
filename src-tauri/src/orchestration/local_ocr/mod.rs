@@ -9,7 +9,7 @@ use super::{
     service::OrchestrationService,
     store::now_ms,
 };
-use crate::plugin::{FrontendPin, LifecycleState, ModuleManifest, PluginRegistry};
+use crate::plugin::{FrontendPin, LifecycleState, PluginRegistry};
 use base64::{Engine, engine::general_purpose::STANDARD};
 use image_input::Choice;
 use serde::Deserialize;
@@ -27,6 +27,8 @@ use taomni_screenshot_api::SLUG;
 use uuid::Uuid;
 
 mod image_input;
+mod package;
+use package::supports;
 mod region;
 
 pub(super) use region::available as region_available;
@@ -59,19 +61,6 @@ fn denied() -> OrchestrationError {
         false,
         "orch.error.localOcrUnavailable",
     )
-}
-
-fn supports(m: &ModuleManifest) -> bool {
-    m.slug == SLUG
-        && m.id == "taomni-plugin-screenshot"
-        && m.version == VERSION
-        && m.core_api_version == "1"
-        && m.entry.frontend.as_deref() == Some(ASSETS[0])
-        && m.entry.host.as_deref() == Some("taomni-plugin-screenshot")
-        && m.entry.protocol == 1
-        && m.permissions.is_empty()
-        && m.vault_fixed_keys.is_empty()
-        && m.commands.contains(taomni_screenshot_api::RECOGNIZE)
 }
 
 fn registry(owner: &OrchestrationService) -> Result<Arc<PluginRegistry>> {

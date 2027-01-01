@@ -1,5 +1,6 @@
 use super::*;
 use crate::orchestration::store::{OrchestrationStore, snapshot::Directory};
+use crate::plugin::ModuleManifest;
 use image::{ExtendedColorType, ImageEncoder, codecs::png::PngEncoder};
 use std::fs;
 
@@ -60,9 +61,46 @@ fn r326_private_ocr_has_no_path_input_or_cloud_delivery_and_only_the_pinned_mani
     ] {
         assert!(request(command).is_err());
     }
-    let record: ModuleManifest =
+    let mut record: ModuleManifest =
         serde_json::from_str(include_str!("../../../plugins/screenshot/module.json")).unwrap();
-    assert!(supports(&record));
+    let source = record.entry.host.clone().unwrap();
+    if cfg!(windows) {
+        assert!(!supports(&record));
+        record.entry.host = Some(format!("{source}.exe"));
+    }
+    assert_eq!(
+        supports(&record),
+        record.platforms.contains(crate::plugin::current_platform())
+    );
+    for update in [
+        (|m: &mut ModuleManifest| m.platforms.clear()) as fn(&mut ModuleManifest),
+        |m| m.min_core_version = Some("9.0.0".into()),
+        |m| m.vault_fixed_keys.push("other".into()),
+        |m| m.data_schema_version += 1,
+        |m| m.data_dir = "plugins/other".into(),
+        |m| m.removal_candidate = true,
+        |m| m.version = "0.1.7".into(),
+        |m| m.version = "0.1.6+unreviewed".into(),
+        |m| m.backup_paths.push("extra".into()),
+        |m| {
+            m.commands.insert("screenshot/upload".into());
+        },
+        |m| {
+            m.commands.remove(taomni_screenshot_api::PROBE_OCR);
+            m.commands.insert("screenshot/another".into());
+        },
+    ] {
+        let mut changed = record.clone();
+        update(&mut changed);
+        assert!(!supports(&changed));
+    }
+    let mut swapped = record.clone();
+    swapped.entry.host = Some(if cfg!(windows) {
+        source
+    } else {
+        format!("{source}.exe")
+    });
+    assert!(!supports(&swapped));
     let mut other = record.clone();
     other.version = "0.1.5".into();
     assert!(!supports(&other));

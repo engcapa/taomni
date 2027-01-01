@@ -293,6 +293,11 @@ verification:
     reason: Check long names and digests, IME and Escape handling, focus on stop and clear, both themes and font endpoints, English
       and Chinese labels. Confirm the system picker belongs to the current main window.
   native:
+  - check: Verify the packaged Screenshot 0.1.6 host before releasing file pixels
+    method: external
+    reason: Require taomni-plugin-screenshot.exe on Windows and the unsuffixed executable on macOS and Linux. Reject
+      another platform, an added or substituted command, changed storage or a new permission. Repeat with the host
+      replaced after selection. No pixels may be delivered after invalidation and recording must never start.
   - check: Native single-file release, signed OCR and revocation
     method: external
     reason: Run TC-MODULES-061. Separately check chooser cancellation, alias, same-content replacement, offline loading, rejected
