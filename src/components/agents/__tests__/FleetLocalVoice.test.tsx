@@ -1,3 +1,4 @@
+import moduleManifest from "../../../../src-tauri/plugins/ai-voice-local/module.json";
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { AppDialogProvider } from "../../../lib/appDialogs";
@@ -28,7 +29,7 @@ const owner = { context: crypto.randomUUID(), generation: "g", subscriptionId: "
 const choice = (): VoiceChoice => ({
   context: owner.context, review: crypto.randomUUID(), expiresAtMs: Date.now() + 100000,
   name: "Brief.wav", bytes: 96044, samples: 48000, model: "whisper-base",
-  language: "en", digest: "b".repeat(64), moduleVersion: "0.1.0",
+  language: "en", digest: "b".repeat(64), moduleVersion: "0.1.1",
 });
 
 beforeEach(() => {
@@ -59,7 +60,7 @@ async function review() {
   id("choose").focus();
   click("choose");
   const text = await screen.findByTestId("confirm-dialog-message");
-  for (const hint of ["Brief.wav", "3.000 s", "48000", "96044", "whisper-base", "0.1.0", "b".repeat(64)]) {
+  for (const hint of ["Brief.wav", "3.000 s", "48000", "96044", "whisper-base", moduleManifest.version, "b".repeat(64)]) {
     expect(text).toHaveTextContent(hint);
   }
   expect(screen.getByTestId("confirm-dialog-cancel")).toHaveFocus();
@@ -211,13 +212,19 @@ it("subscription replacement cancels an open decision and raw capabilities canno
   expect(localCapabilities([], "main", settings)).toContain("voice.ownerTranscribe");
 });
 
+it("accepts a file review from the reviewed module manifest", async () => {
+  const item = { ...choice(), moduleVersion: moduleManifest.version };
+  invoke.mockResolvedValueOnce(item);
+  await expect(chooseWave(owner)).resolves.toEqual(item);
+});
+
 it("rejects changed file receipts and unknown names, durations, fields, models and language routes", async () => {
   const item = choice();
   for (const patch of [
     { context: crypto.randomUUID() }, { path: "private" }, { review: "raw" }, { digest: "b".repeat(63) },
     { name: "folder/file.wav" }, { name: "File.ogg" }, { name: "a\u202e.wav" }, { bytes: 96045 },
     { samples: 3999, bytes: 8042 }, { samples: 480001, bytes: 960046 }, { language: "voice" },
-    { moduleVersion: "0.1.1" }, { model: "local-auto" }, { expiresAtMs: Date.now() - 10 },
+    { moduleVersion: "0.1.0" }, { moduleVersion: "0.1.2" }, { moduleVersion: "0.1.1+unreviewed" }, { model: "local-auto" }, { expiresAtMs: Date.now() - 10 },
   ]) {
     invoke.mockResolvedValueOnce({ ...item, ...patch });
     await expect(chooseWave(owner)).rejects.toThrow();

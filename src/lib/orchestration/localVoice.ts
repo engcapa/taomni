@@ -3,6 +3,9 @@
 import { invoke } from "@tauri-apps/api/core";
 import { fields, time, uuid } from "./workerOperation";
 
+// A change requires review of the signed host and both local speech commands.
+export const reviewedVoiceVersion = "0.1.1";
+
 export interface VoiceOwner {
   generation: string;
   subscriptionId: string;
@@ -22,7 +25,7 @@ export interface VoiceChoice extends VoiceBinding {
   samples: number;
   model: "whisper-base" | "whisper-base-q8";
   language: string;
-  moduleVersion: "0.1.0";
+  moduleVersion: typeof reviewedVoiceVersion;
 }
 
 export type VoiceCommand =
@@ -49,7 +52,7 @@ function valid(owner: VoiceOwner, item: VoiceChoice) {
   if (!fields(item, 10) || item.context !== owner.context || !live(item.expiresAtMs) || !uuid(item.review)) return false;
   if (typeof item.name !== "string" || !/\.wav$/i.test(item.name) || item.name.length < 5 || bytes.encode(item.name).length > 160
     || /^[. ]|[\p{Cc}\p{Cf}\p{Zl}\p{Zp}\\/:*?"<>|]/u.test(item.name)) return false;
-  return item.moduleVersion === "0.1.0" && ["whisper-base", "whisper-base-q8"].includes(item.model)
+  return item.moduleVersion === reviewedVoiceVersion && ["whisper-base", "whisper-base-q8"].includes(item.model)
     && ["auto", "zh", "en", "ja", "ko", "fr", "de", "es", "it"].includes(item.language)
     && Number.isSafeInteger(item.samples) && item.samples >= 4_000 && item.samples <= 480_000
     && item.bytes === 44 + 2 * item.samples && typeof item.digest === "string" && /^[0-9a-f]{64}$/.test(item.digest);
@@ -71,7 +74,7 @@ export interface VoiceModelReport extends Pick<VoiceChoice, "model" | "moduleVer
 export async function inspectVoiceModel(owner: VoiceOwner) {
   const start = Date.now();
   const report = await request<VoiceModelReport>(owner, { type: "inspectModel", confirmed: true });
-  if (!fields(report, 8) || report.context !== owner.context || report.moduleVersion !== "0.1.0"
+  if (!fields(report, 8) || report.context !== owner.context || report.moduleVersion !== reviewedVoiceVersion
     || !time(report.checkedAtMs) || report.checkedAtMs < start || report.checkedAtMs > Date.now()
     || Date.now() - report.checkedAtMs >= 30000 || Date.now() - start >= 120000
     || !["access", "mismatch", "verified"].includes(report.status)

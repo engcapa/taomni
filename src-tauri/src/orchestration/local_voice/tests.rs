@@ -77,16 +77,28 @@ fn r671_owner_envelope_accepts_no_path_provider_cloud_or_untrusted_text_and_both
 
 #[test]
 fn r671_only_the_fixed_local_voice_package_without_extra_rpc_or_data_permissions_is_eligible() {
-    let manifest: ModuleManifest =
+    let mut manifest: ModuleManifest =
         serde_json::from_str(include_str!("../../../plugins/ai-voice-local/module.json")).unwrap();
+    let source_host = manifest.entry.host.clone().unwrap();
+    if cfg!(windows) {
+        assert!(!agent_voice::supports(&manifest));
+        manifest.entry.host = Some(format!("{source_host}.exe"));
+    }
     assert_eq!(
         agent_voice::supports(&manifest),
         manifest
             .platforms
             .contains(crate::plugin::current_platform())
     );
+    for version in ["0.1.0", "0.1.2", "0.1.1+unreviewed"] {
+        let mut changed = manifest.clone();
+        changed.version = version.into();
+        assert!(!agent_voice::supports(&changed), "{version}");
+    }
     for mode in [
         "host",
+        "other-platform",
+        "minimum",
         "entry",
         "version",
         "role",
@@ -100,6 +112,14 @@ fn r671_only_the_fixed_local_voice_package_without_extra_rpc_or_data_permissions
         let mut changed = manifest.clone();
         match mode {
             "host" => changed.entry.host = None,
+            "other-platform" => {
+                changed.entry.host = Some(if cfg!(windows) {
+                    source_host.clone()
+                } else {
+                    format!("{source_host}.exe")
+                });
+            }
+            "minimum" => changed.min_core_version = Some("9.0.0".into()),
             "entry" => changed.entry.frontend = Some("frontend/app.js".into()),
             "version" => changed.version = "0.0.1".into(),
             "role" => changed.slug = "voice".into(),

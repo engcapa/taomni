@@ -1,3 +1,4 @@
+import moduleManifest from "../../../../src-tauri/plugins/ai-voice-local/module.json";
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { AppDialogProvider } from "../../../lib/appDialogs";
@@ -148,11 +149,16 @@ it("rejects unknown, stale or mixed model receipts", async () => {
   const owner = { context: crypto.randomUUID(), generation: "g", subscriptionId: "s" };
   const [expectedBytes, expectedSha256] = voiceWeights["whisper-base"];
   const report: VoiceModelReport = { context: owner.context, status: "verified", checkedAtMs: Date.now(),
-    model: "whisper-base", language: "en", moduleVersion: "0.1.0", expectedBytes, expectedSha256 };
+    model: "whisper-base", language: "en", moduleVersion: "0.1.1", expectedBytes, expectedSha256 };
+  invoke.mockImplementationOnce(async () => ({
+    ...report, moduleVersion: moduleManifest.version, checkedAtMs: Date.now(),
+  }));
+  await expect(inspectVoiceModel(owner)).resolves.toMatchObject({ moduleVersion: moduleManifest.version });
   for (const changed of [
     { status: "ready" }, { expectedBytes: expectedBytes - 1 }, { language: "cloud" },
     { checkedAtMs: Date.now() - 10000 }, { checkedAtMs: Date.now() + 60000 }, { context: crypto.randomUUID() },
-    { model: "whisper-base-q8" }, { model: "unknown" }, { moduleVersion: "0.1.1" },
+    { model: "whisper-base-q8" }, { model: "unknown" },
+    { moduleVersion: "0.1.0" }, { moduleVersion: "0.1.2" }, { moduleVersion: "0.1.1+unreviewed" },
     { expectedSha256: "b".repeat(64) }, { review: crypto.randomUUID() }, { text: "payload" }, { path: "/private" },
   ]) {
     invoke.mockImplementationOnce(async () => ({ ...report, checkedAtMs: Date.now(), ...changed }));

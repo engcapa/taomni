@@ -55,7 +55,7 @@ steps:
     contains: 96044 bytes
 - assert_text:
     selector: '[data-testid="confirm-dialog-message"]'
-    contains: Signed Local Voice 0.1.0
+    contains: Signed Local Voice 0.1.1
 - assert_text:
     selector: '[data-testid="confirm-dialog-message"]'
     contains: whisper-base
@@ -760,6 +760,11 @@ verification:
       model changes, expired approvals, host replacement, busy decoder, renderer recovery, Vault lock, subscription loss and
       deletion of the permission record. Inspect the absence of speech or text in events, logs, clipboard, chat, workers,
       export, external connections and secondary windows. Keep the actual OS dialog and signed-release evidence separate.
+  - check: Compare the signed Local Voice 0.1.1 host with the reviewed file details on each platform
+    method: external
+    reason: Verify the packaged Windows executable and the unsuffixed Linux and macOS hosts. Reject a renamed binary,
+      an unexpected command, an older or unreviewed package and an in-place replacement after selection. No samples
+      may be sent after the original review expires or the owner loses access.
 ui_standard:
 - UI-A11Y-01
 - UI-A11Y-02

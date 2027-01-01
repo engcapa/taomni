@@ -11,19 +11,24 @@ use taomni_plugin_api::services::HostInstanceId;
 use taomni_plugin_stream::routed_tcp::Endpoint;
 use tokio_util::sync::CancellationToken;
 
-pub(crate) const VERSION: &str = "0.1.0";
+pub(crate) const VERSION: &str = "0.1.1";
+#[cfg(windows)]
+const HOST: &str = "taomni-plugin-ai-voice-local.exe";
+#[cfg(not(windows))]
+const HOST: &str = "taomni-plugin-ai-voice-local";
 
 pub(crate) fn supports(m: &ModuleManifest) -> bool {
     m.slug == SLUG
         && m.id == "taomni-plugin-ai-voice-local"
         && m.version == VERSION
         && m.core_api_version == "1"
+        && m.min_core_version.is_none()
         && m.kind == crate::plugin::PluginKind::Media
         && m.status == crate::plugin::PluginStatus::Stable
         && m.snapshot == crate::plugin::SnapshotMode::File
         && !m.removal_candidate
         && m.platforms.contains(current_platform())
-        && m.entry.host.as_deref() == Some("taomni-plugin-ai-voice-local")
+        && m.entry.host.as_deref() == Some(HOST)
         && m.entry.protocol == 1
         && m.entry.frontend.is_none()
         && m.tabs.is_empty()

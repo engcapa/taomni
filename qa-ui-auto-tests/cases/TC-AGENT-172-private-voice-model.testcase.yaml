@@ -42,7 +42,7 @@ steps:
 - assert_not_visible: '[data-testid="fleet-voice-text"]'
 - assert_text:
     selector: '[data-testid="fleet-voice-model"]'
-    contains: whisper-base · en
+    contains: whisper-base · en · Local Voice 0.1.1
 - assert_text:
     selector: '[data-testid="fleet-voice-model"]'
     contains: 147951465 bytes
@@ -84,7 +84,7 @@ steps:
 - assert_not_visible: '[data-testid="fleet-voice-text"]'
 - assert_text:
     selector: '[data-testid="fleet-voice-model"]'
-    contains: whisper-base-q8 · en
+    contains: whisper-base-q8 · en · Local Voice 0.1.1
 - assert_text:
     selector: '[data-testid="fleet-voice-model"]'
     contains: 81768585 bytes
@@ -722,6 +722,10 @@ verification:
     reason: Exercise the Linux model staging gate and real per-platform downloads with proxy modes, cancellation, restart,
       a permissive umask, legacy partials and private files. Preserve valid installed revisions and verify real access controls
       and disk identities.
+  - check: Repeat both model checks after replacing the signed Local Voice 0.1.1 host
+    method: external
+    reason: Compare the observed module, catalog size, digest and locale on each platform. Reject stale observations,
+      unexpected hosts, a changed minimum Core version and extra commands. A prior result cannot authorize audio.
 ui_standard:
 - UI-A11Y-01
 - UI-A11Y-02

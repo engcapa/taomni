@@ -1,6 +1,6 @@
 // Explicit browser examples only. No audio, native picker, speech engine
 // or account is accessed by this fixture.
-import { voiceWeights, type VoiceChoice, type VoiceCommand, type VoiceOwner } from "../../lib/orchestration/localVoice";
+import { reviewedVoiceVersion, voiceWeights, type VoiceChoice, type VoiceCommand, type VoiceOwner } from "../../lib/orchestration/localVoice";
 
 interface Demo {
   item: VoiceChoice;
@@ -30,7 +30,7 @@ export async function voiceFixture(args: Record<string, unknown>, owner: { gener
     const [expectedBytes, expectedSha256] = voiceWeights[model];
     if (query.has("waitModel")) await new Promise((resolve) => window.setTimeout(resolve, 2000));
     if (query.has("modelLost")) throw new Error();
-    return { context, model, language: "en", moduleVersion: "0.1.0", checkedAtMs: Date.now(),
+    return { context, model, language: "en", moduleVersion: reviewedVoiceVersion, checkedAtMs: Date.now(),
       expectedBytes, expectedSha256: query.has("wrongModel") ? "e".repeat(64) : expectedSha256,
       status: query.has("modelMissing") ? "access" : query.has("badModel") ? "mismatch" : "verified" };
   }
@@ -41,7 +41,7 @@ export async function voiceFixture(args: Record<string, unknown>, owner: { gener
     const item: VoiceChoice = {
       context, review: crypto.randomUUID(), expiresAtMs: Date.now() + 120000,
       name: "Brief.wav", digest: "b".repeat(64), samples: 48_000, bytes: 96_044,
-      model: "whisper-base", language: "en", moduleVersion: "0.1.0",
+      model: "whisper-base", language: "en", moduleVersion: reviewedVoiceVersion,
     };
     records.set(owner, { item, phase: "review", subscription: subscriptionId, checks: 0 });
     return { ...item };
