@@ -7,6 +7,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from unittest.mock import patch
 
 import yaml
 
@@ -15,7 +16,9 @@ from qa_ui_auto.feature_catalog import load_features
 from qa_ui_auto.testcase import discover
 
 ROOT = Path(__file__).resolve().parents[4]
+PUBLIC_CRASHES = {"TC-BV2-PUBLIC-002", "TC-BV2-PUBLIC-003"}
 EXPECTED = {
+    *PUBLIC_CRASHES,
     "TC-BROWSER-008",
     "TC-NATIVE-CORE-001", "TC-TAOFFICE-203",
     "TC-IDE-C8-08-code-style-dialog-lifecycle-browser",
@@ -44,6 +47,7 @@ BROWSER_ONLY = {
     "TC-TAOFFICE-120", "TC-TAOFFICE-122",
 }
 NATIVE_ONLY = {
+    *PUBLIC_CRASHES,
     "TC-NATIVE-CORE-001", "TC-TAOFFICE-203",
     "TC-WS-051", "TC-WS-054", "TC-WS-056", "TC-MOBILE-013", "TC-FILE-OPEN-002",
     "TC-FILE-OPEN-007", "TC-FILE-OPEN-009", "TC-FILE-OPEN-011", "TC-TAO-HOME-002",
@@ -110,6 +114,7 @@ class CrashRegressionTests(unittest.TestCase):
                 self.assertTrue(any("assert_no_runtime_errors" in step for step in case.steps))
                 self.assertIsNone(case.skip)
 
+    @patch.dict(os.environ, TAOMNI_QA_BROWSER_PUBLIC="1")
     def test_full_tag_plans_all_three_packaged_release_webviews_and_browser_cases(self):
         args = argparse.Namespace(scope="selected", head="", base="", platforms="linux,windows,macos",
                                   modes="browser,native", case_ids="", features="", tags="crash-regression",
@@ -124,6 +129,7 @@ class CrashRegressionTests(unittest.TestCase):
             self.assertEqual(set(entry["selected_ids"]), expected)
             self.assertEqual("release" in entry["capabilities"], entry["mode"] == "native")
 
+    @patch.dict(os.environ, TAOMNI_QA_BROWSER_PUBLIC="1")
     def test_single_mode_tag_keeps_every_applicable_crash_without_scheduling_other_mode(self):
         for mode, excluded in (("browser", NATIVE_ONLY), ("native", BROWSER_ONLY)):
             with self.subTest(mode=mode):
@@ -140,6 +146,33 @@ class CrashRegressionTests(unittest.TestCase):
                         expected -= LINUX_WINDOWS_NATIVE_ONLY
                     self.assertEqual(set(entry["selected_ids"]), expected)
                 self.assertEqual(bool(plan["builds"]), mode == "native")
+
+    @patch.dict(os.environ, TAOMNI_QA_BROWSER_PUBLIC="")
+    def test_unprovisioned_public_crashes_have_exact_gaps_and_strict_literal_ids(self):
+        args = argparse.Namespace(scope="selected", head="", base="", platforms="linux,windows,macos",
+                                  modes="native", case_ids="", features="", tags="crash-regression,ui-contract",
+                                  shards="1", browser_workers=2)
+        def plan():
+            return make_plan(args, cases=self.cases, features=self.features)
+
+        result = plan()
+        self.assertCountEqual([(g["case"], g["platform"], g["mode"]) for g in result["gaps"]],
+                              [(case, platform, "native") for case in PUBLIC_CRASHES
+                               for platform in ("linux", "windows", "macos")])
+        self.assertTrue(all("public HTTPS" in g["reason"] for g in result["gaps"]))
+        for entry in result["entries"]:
+            expected = EXPECTED - BROWSER_ONLY - PUBLIC_CRASHES
+            if entry["platform_key"] == "macos":
+                expected -= LINUX_WINDOWS_NATIVE_ONLY
+            self.assertEqual(set(entry["selected_ids"]) & EXPECTED, expected)
+        for case in PUBLIC_CRASHES:
+            args.case_ids = case
+            with self.assertRaisesRegex(ValueError, "explicit cases unavailable.*" + case):
+                plan()
+        args.case_ids = ""
+        args.tags = "public-network,crash-regression"
+        with self.assertRaisesRegex(ValueError, "explicit cases unavailable.*TC-BV2-PUBLIC-002"):
+            plan()
 
     def test_literal_case_ids_still_fail_when_the_requested_mode_cannot_execute_them(self):
         for mode, case_id in (("browser", "TC-FILE-OPEN-007"), ("native", "TC-FILE-OPEN-004")):

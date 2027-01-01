@@ -1,12 +1,14 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import { ArrowLeft, ShieldAlert } from "lucide-react";
 import { Button } from "../../../crates/taomni-plugin-api/frontend/ui/Button";
 import { SectionTabs, sectionTab } from "../../../crates/taomni-plugin-api/frontend/ui/SectionTabs";
-import { ThemedSelect } from "../../../crates/taomni-plugin-api/frontend/ui/ThemedSelect";
+import { IdentityPicker } from "./NavigationBar";
 import selectStyles from "../../../crates/taomni-plugin-api/frontend/ui/themedSelect.css?inline";
 import { useControl, useTranslator, type Api, type Destination } from "./control";
 import { Settings, groups } from "./Settings";
 import { Workbench } from "./Workbench";
 import styles from "./browser.css?inline";
+import chrome from "./chrome.css?inline";
 
 export default function BrowserView({ api, active, settingsSection }: {
   api: Api; active: boolean; settingsSection?: string;
@@ -16,6 +18,19 @@ export default function BrowserView({ api, active, settingsSection }: {
   const [group, setGroup] = useState(settingsSection && Object.hasOwn(sections, settingsSection)
     ? settingsSection : settingsSection ? "browser-search" : "pages");
   const { state, identity, busy, error, reload, save, choose } = useControl(api, active);
+  const returnButton = useRef<HTMLButtonElement>(null);
+  const enteringSettings = useRef(false);
+  const pages = !settingsSection && group === "pages";
+  const openSettings = (id: string) => {
+    enteringSettings.current = true;
+    setGroup(id);
+  };
+  useEffect(() => {
+    if (enteringSettings.current && active && !pages) {
+      returnButton.current?.focus();
+      enteringSettings.current = false;
+    }
+  }, [active, pages]);
   const [inbox, setInbox] = useState<Destination[]>([]);
   const [expired, setExpired] = useState(false);
   useEffect(() => {
@@ -42,35 +57,45 @@ export default function BrowserView({ api, active, settingsSection }: {
     "其他窗口已修改设置。请重新读取后再操作。") :
     error === "browser-write-failed" ? t("Could not save. Check available storage.", "无法保存，请检查存储空间。") :
       t("Check the settings or reload and try again.", "请检查设置，或重新读取后重试。");
-  return <div className="tb-control" data-testid="bv2-control">
-    <style>{selectStyles + styles}</style>
-    <header className="tb-row">
-      <strong>Tao Browser</strong>
-      {panel && <ThemedSelect label={t("Identity", "身份")} testId="bv2-identity" disabled={busy}
-        options={panel.state.settings.profile.identities.map((i) => ({
-          value: i.id, label: i.name + (i.enabled ? "" : t(" (disabled)", "（已停用）")),
-        }))} value={panel.identity.id} onChange={choose} />}
+  return <div className={pages ? "tb-control tb-workspace" : "tb-control tb-settings"} data-testid="bv2-control">
+    <style>{selectStyles + styles + chrome}</style>
+    {pages && !panel && !error && <div className="tb-notice" role="status" aria-busy="true">
+      {t("Opening browser…", "正在打开浏览器…")}
+    </div>}
+    {(!pages || (!panel && error)) && <header className="tb-row tb-settings-heading">
+      {!settingsSection && panel &&
+        <Button ref={returnButton} variant="ghost" onClick={() => setGroup("pages")} data-testid="bv2-pages">
+          <ArrowLeft size={14} aria-hidden="true" />{t("Back to tabs", "返回标签页")}
+        </Button>}
+      <strong>{t("Browser settings", "浏览器设置")}</strong>
+      {panel && <IdentityPicker {...panel} />}
       <Button onClick={reload} busy={busy}>{t("Reload settings", "重新读取设置")}</Button>
-    </header>
-    {state?.engine !== "ready" && <p role="status" data-testid="bv2-gate">{t("Browsing blocked pending sandbox and graphics verification.",
-      "沙箱与图形验收尚未通过，已阻止网页加载。")} G-CEF-01</p>}
-    {error && <p role="alert">{message}</p>}
-    {expired && <p role="alert">{t("The link expired. Try again at its source.", "链接已过期，请从原窗口重试。")}</p>}
+    </header>}
+    {state?.engine === "blocked" && <div className="tb-notice tb-offline" role="status" data-testid="bv2-gate">
+      <ShieldAlert size={14} aria-hidden="true" />
+      {pages ? t("Preview only. Web browsing is unavailable on this device.",
+        "当前仅可预览网址，此设备尚未开放网页浏览。")
+        : t("Browsing requires sandbox and graphics verification.", "沙箱与图形验收尚未完成，已阻止网页加载。") + " G-CEF-01"}
+    </div>}
+    {error && <div className="tb-notice" role="alert">{message}
+      {pages && panel && <Button onClick={reload} busy={busy}>{t("Reload settings", "重新读取设置")}</Button>}
+    </div>}
+    {expired && <div className="tb-notice" role="alert">
+      {t("The link expired. Try again at its source.", "链接已过期，请从原窗口重试。")}
+    </div>}
     {panel && <fieldset disabled={busy || !active} key={panel.state.hostInstance}>
-      <SectionTabs className="tb-tabs" aria-label={t("Browser", "浏览器")}>
-        {Object.entries(settingsSection ? sections : { pages: t("Pages", "网页"), ...sections }).map(([id, label]) =>
-          <Button key={id} {...sectionTab(id === group)} data-testid={"bv2-" + id}
+      {!pages && <SectionTabs className="tb-tabs" aria-label={t("Browser settings", "浏览器设置")}>
+        {Object.entries(sections).map(([id, label]) =>
+          <Button key={id} variant="ghost" {...sectionTab(id === group)} data-testid={"bv2-" + id}
             onClick={() => setGroup(id)}>{label}</Button>)}
-      </SectionTabs>
-      {!settingsSection && <div hidden={group !== "pages"}>
-        {panel.state.settings.profile.identities.filter((i) => i.id === panel.identity.id || i.enabled).map((item) =>
-          <div hidden={item.id !== panel.identity.id} key={item.id}>
-            <Workbench {...panel} identity={item} api={api} active={active && item.id === panel.identity.id && group === "pages"}
-              destination={destination?.identityId === item.id ? destination : undefined}
-              consumed={(failed) => { setExpired(failed); setInbox((queue) => queue.slice(1)); }} />
-          </div>)}
-      </div>}
-      {active && group !== "pages" && <section>
+      </SectionTabs>}
+      {!settingsSection && panel.state.settings.profile.identities
+        .filter((i) => i.id === panel.identity.id || i.enabled).map((item) =>
+          <Workbench key={item.id} {...panel} identity={item} api={api} openSettings={openSettings}
+            active={active && item.id === panel.identity.id && pages}
+            destination={destination?.identityId === item.id ? destination : undefined}
+            consumed={(failed) => { setExpired(failed); setInbox((queue) => queue.slice(1)); }} />)}
+      {active && !pages && <section>
         <Settings {...panel} group={group} key={[group, panel.identity.id, panel.state.revision].join("/")} />
       </section>}
     </fieldset>}

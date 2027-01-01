@@ -8,7 +8,7 @@ modes: [browser]
 fixtures: [reset_db]
 covers: [F-BROWSER-1, F-Modules-1]
 tags: [p0, regression, modules, browser]
-ui_standard: [UI-INP-02, UI-TAB-02, UI-TAB-05, UI-FOC-02, UI-FBK-04]
+ui_standard: [UI-INP-02, UI-TAB-02, UI-TAB-05, UI-FOC-02, UI-FBK-04, UI-PNL-04, UI-ICO-05, UI-MNU-02, UI-SRF-01]
 timeout_sec: 150
 steps:
 - open: ${cfg.app.base_url}
@@ -34,17 +34,39 @@ steps:
 - assert_text: {selector: '[data-testid="bv2-identity"]', contains: Default}
 - click: '[data-testid="settings-browser-open"]'
 - wait_for: '[data-testid="bv2-workbench"]'
+- wait_for: '[data-testid="bv2-home"]'
+- assert_not_visible: '[data-testid="bv2-control"] [data-testid="bv2-browser-network"]'
+- assert_count: {selector: '[data-testid="bv2-navigation"] [data-testid="bv2-back"]:disabled', equal: 1}
+- screenshot: browser-new-tab.png
 - fill: {selector: '[data-testid="bv2-address"]', value: 'https://example.test/path'}
 - press: {selector: '[data-testid="bv2-address"]', key: Enter}
 - assert_text: {selector: '[data-testid="bv2-destination"]', contains: 'https://example.test'}
+- click: '[data-testid="bv2-star"]'
+- wait_for: '[data-testid="bv2-star"][aria-pressed=true]'
+- assert_text_equals: {selector: '[data-testid="bv2-home"] .tb-sites li bdi', equals: 'example.test'}
+- assert_text_equals: {selector: '[data-testid="bv2-home"] .tb-sites li span', equals: '/path'}
+- click: '[data-testid="bv2-more"]'
+- click: '[data-testid="bv2-pin"]'
+- assert_count: {selector: '[data-testid="bv2-tab-strip"] [data-pinned=true] [role=tab][aria-selected=true]', equal: 1}
 - click: '[data-testid="bv2-private"]'
 - assert_focus_on: '[data-testid="bv2-address"]'
 - assert_attribute: {selector: '[data-testid="bv2-address"]', name: value, equals: ''}
 - assert_count: {selector: '[data-testid="bv2-destination"]', equal: 0}
+- assert_count: {selector: '[data-testid="bv2-star"], [data-testid="bv2-recent"]', equal: 0}
+- click: '[data-testid="bv2-close-tab"]'
+- assert_attribute: {selector: '[data-testid="bv2-address"]', name: value, equals: 'https://example.test/path'}
+- assert_attribute: {selector: '[data-testid="bv2-star"]', name: aria-pressed, equals: 'true'}
+- click: '[data-testid="bv2-private"]'
 - press: {selector: '[data-testid="bv2-identity"]', key: End}
 - press: {selector: '[data-testid="bv2-identity"]', key: Enter}
 - assert_text: {selector: '[data-testid="bv2-identity"]', contains: Work}
-- click: '[data-testid="bv2-browser-network"]'
+- assert_count: {selector: '[data-testid="bv2-home"] .tb-sites li', equal: 0}
+- fill: {selector: '[data-testid="bv2-address"]', value: 'pending.test'}
+- click: '[data-testid="bv2-more"]'
+- press: {selector: '[data-testid="bv2-open-settings"]', key: Escape}
+- assert_focus_on: '[data-testid="bv2-more"]'
+- click: '[data-testid="bv2-more"]:enabled'
+- click: '[data-testid="bv2-open-network"]'
 - press: {selector: '[data-testid="bv2-proxy-mode"]', key: End}
 - press: {selector: '[data-testid="bv2-proxy-mode"]', key: Enter}
 - assert_attribute: {selector: '[data-testid="bv2-proxy-mode"]', name: data-value, equals: custom}
@@ -60,9 +82,14 @@ steps:
 - click: '[data-testid="bv2-browser-about"]'
 - assert_attribute: {selector: '[data-testid="bv2-browser-about"]', name: aria-selected, equals: 'true'}
 - click: '[data-testid="bv2-pages"]'
+- assert_attribute: {selector: '[data-testid="bv2-address"]', name: value, equals: 'pending.test'}
 - click: '[data-testid="bv2-new-tab"]'
 - fill: {selector: '[data-testid="bv2-address"]', value: 'https://next.test/'}
 - click: '[data-testid="bv2-resolve"]'
+- assert_text: {selector: '[data-testid="bv2-destination"]', contains: 'https://next.test'}
+- press: {selector: '[data-testid="bv2-tab-strip"] [role=tab][aria-selected=true]', key: Home}
+- assert_attribute: {selector: '[data-testid="bv2-address"]', name: value, equals: 'pending.test'}
+- press: {selector: '[data-testid="bv2-tab-strip"] [role=tab][aria-selected=true]', key: End}
 - assert_text: {selector: '[data-testid="bv2-destination"]', contains: 'https://next.test'}
 - seed_storage: {key: taomni.preview.modules.tao-browser.v1, value: '{"lifecycle":"disabled","values":[]}'}
 - reload_window: null
@@ -92,26 +119,41 @@ verification:
     results: [5, 6, 11, 12, 13, 14, 15, 17, 20, 21]
   - id: V-06-PREVIEW
     requirement: Explicit address preview and private drafts stay isolated and disabling removes the renderer.
-    ui_standard: [UI-INP-02, UI-FOC-02]
-    actions: [22, 24, 25, 27, 31, 32, 34, 35, 36, 38, 40, 41, 43, 45, 47, 49, 50, 51, 52, 54, 55, 56, 57]
+    ui_standard: [UI-INP-02, UI-FOC-02, UI-PNL-04, UI-ICO-05, UI-MNU-02, UI-SRF-01]
+    actions: [22, 27, 28, 29, 31, 35, 36, 38, 43, 46, 47, 48, 51, 52, 53, 55, 56, 57, 58, 60, 62, 63, 65, 67, 69, 71, 73, 74, 75, 77, 79, 81, 82, 83, 84]
     checkpoints:
     - {step: 23, expectation: The workbench mounts from Settings.}
-    - {step: 26, expectation: Only the selected origin appears as a preview.}
-    - {step: 28, expectation: The new address input has focus.}
-    - {step: 29, expectation: The private draft is blank.}
-    - {step: 30, expectation: The previous destination is absent.}
-    - {step: 33, expectation: The Work identity created in Settings is available from the workbench.}
-    - {step: 37, expectation: The unconfigured custom selection persists without navigation.}
-    - {step: 39, expectation: Identity controls are active.}
-    - {step: 42, expectation: The search template editor retains its draft.}
-    - {step: 44, expectation: Privacy settings are active.}
-    - {step: 46, expectation: Download preferences are active.}
-    - {step: 48, expectation: About is active.}
-    - {step: 53, expectation: A second address can be previewed while browsing remains blocked.}
-    - {step: 58, expectation: Disabled module shows the management notice.}
-    - {step: 59, expectation: No active renderer remains.}
-    - {step: 60, expectation: The shell has no runtime errors.}
-    results: [23, 26, 28, 29, 30, 33, 37, 39, 42, 44, 46, 48, 53, 58, 59, 60]
+    - {step: 24, expectation: The new tab opens in the workspace.}
+    - {step: 25, expectation: Settings groups do not consume the browsing area.}
+    - {step: 26, expectation: The navigation controls remain visible and unavailable without a loaded page.}
+    - {step: 30, expectation: Only the selected origin appears as a preview.}
+    - {step: 32, expectation: The current destination is bookmarked by this identity.}
+    - {step: 33, expectation: The bookmark displays the hostname only once.}
+    - {step: 34, expectation: The path remains visible separately from the site name.}
+    - {step: 37, expectation: Pinning preserves the current tab.}
+    - {step: 39, expectation: The new address input has focus.}
+    - {step: 40, expectation: The private draft is blank.}
+    - {step: 41, expectation: The previous destination is absent.}
+    - {step: 42, expectation: Private tabs show neither bookmark actions nor recent sites.}
+    - {step: 44, expectation: Closing the private tab restores the pinned address.}
+    - {step: 45, expectation: The saved bookmark still belongs to the original identity.}
+    - {step: 49, expectation: The Work identity created in Settings is available from the workbench.}
+    - {step: 50, expectation: The second identity does not inherit bookmarks.}
+    - {step: 54, expectation: Escape returns focus to the toolbar menu trigger.}
+    - {step: 59, expectation: The unconfigured custom selection persists without navigation.}
+    - {step: 61, expectation: Identity controls are active.}
+    - {step: 64, expectation: The search template editor retains its draft.}
+    - {step: 66, expectation: Privacy settings are active.}
+    - {step: 68, expectation: Download preferences are active.}
+    - {step: 70, expectation: About is active.}
+    - {step: 72, expectation: The identity retains its original draft after a settings round trip.}
+    - {step: 76, expectation: A second address can be previewed while browsing remains blocked.}
+    - {step: 78, expectation: Home restores the sibling draft without navigating.}
+    - {step: 80, expectation: End reselects the saved tab preview.}
+    - {step: 85, expectation: Disabled module shows the management notice.}
+    - {step: 86, expectation: No active renderer remains.}
+    - {step: 87, expectation: The shell has no runtime errors.}
+    results: [23, 24, 25, 26, 30, 32, 33, 34, 37, 39, 40, 41, 42, 44, 45, 49, 50, 54, 59, 61, 64, 66, 68, 70, 72, 76, 78, 80, 85, 86, 87]
   native:
   - {check: Signed browser settings and storage, method: external, reason: Real profile leases and package identity require an isolated native runner.}
   visual:

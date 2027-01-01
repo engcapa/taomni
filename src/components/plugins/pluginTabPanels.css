@@ -1,0 +1,36 @@
+/* Modules with a top tab strip may reserve its trailing edge. The host keeps
+   the actual window control and the tab it acts on, including during reload. */
+.plugin-window-actions > button > svg { display: none; }
+.plugin-window-frame:has(.taomni-inline-window-actions) {
+  position: relative;
+  --taomni-plugin-window-inset: 32px;
+}
+.plugin-window-frame:has(.taomni-inline-window-actions) > .plugin-window-actions {
+  position: absolute;
+  z-index: var(--taomni-z-sticky);
+  inset-inline-end: 6px;
+  top: 6px;
+  padding: 0;
+  border: 0;
+}
+.plugin-window-frame:has(.taomni-inline-window-actions) > .plugin-window-actions > button {
+  width: 26px;
+  height: var(--taomni-control-h-md);
+  border-color: transparent;
+  background: transparent;
+  padding: 0;
+}
+.plugin-window-frame:has(.taomni-inline-window-actions) > .plugin-window-actions > button:hover {
+  background: var(--taomni-control-hover);
+}
+.plugin-window-frame:has(.taomni-inline-window-actions) > .plugin-window-actions > button > svg {
+  display: block;
+}
+.plugin-window-frame:has(.taomni-inline-window-actions) > .plugin-window-actions > button > span {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}

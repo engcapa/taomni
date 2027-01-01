@@ -58,6 +58,7 @@ def derived_crash_plugin_cases():
 
 
 class ModuleProfileSelectionTests(unittest.TestCase):
+    @patch.dict(os.environ, TAOMNI_QA_BROWSER_PUBLIC="1")
     def test_both_installation_states_preserve_applicable_crash_cases(self):
         options = dict(scope="selected", tags="crash-regression", native_release=True, shards="3")
         core = make_plan(args(**options, module_profile="core-only"))
@@ -158,6 +159,7 @@ class MacosRunnerSelectionTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, f"unavailable.*{about}"):
             make_plan(args(**options, case_ids=about))
 
+    @patch.dict(os.environ, TAOMNI_QA_BROWSER_PUBLIC="1")
     def test_macos_26_arm64_recovery_keeps_cases_crash_selection_and_release_architecture(self):
         selected = dict(scope="selected", platforms="macos", modes="native",
                         case_ids="TC-EXPLORER-006,TC-EXPLORER-010,TC-EXPLORER-013,TC-EXPLORER-012,"

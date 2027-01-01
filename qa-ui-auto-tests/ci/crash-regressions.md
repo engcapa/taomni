@@ -6,6 +6,7 @@
 
 | 用例 | 保护的状态与结果 | 模式 |
 | --- | --- | --- |
+| TC-BV2-PUBLIC-002/003 | 高德地图与阿里云的 CEF 子框架崩溃回归。每站独立验证签名包、主文档、真实画面、关闭及租约释放。需要显式授权公网和本平台签名引擎。默认回归缺少该条件时逐平台列出缺口，点名用例时直接拒绝不可执行的计划。 | native/release |
 | TC-BROWSER-008 | 本地 HTML 迁入浏览器后，验证预览、源码保存、批量关闭取消和切换代理时的草稿保留 | browser/native |
 | TC-NATIVE-CORE-001 | 基座 WebView 验证 WebAssembly 字节码，真实本地 PTY 返回命令输出 | native |
 | TC-WS-038 | 原始隐藏编辑器恢复崩溃路径；活动终端、草稿、Project/Documentation 及侧栏偏好保留 | browser/native |

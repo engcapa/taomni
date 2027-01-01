@@ -1,0 +1,56 @@
+id: TC-BV2-PUBLIC-002
+title: Render and release Amap after the Windows V8 crash in the installed native browser workspace
+description: >-
+  Use a disposable QA profile and explicit public network opt-in. Open the signed
+  platform module from Settings. Each address starts with an empty tab and no
+  retained page owner. Reproduce the renderer failure on Amap and check a successful close.
+  Never enter personal data, click an advertisement, sign in or submit a form.
+modes: [native]
+native_platforms: [Windows, Linux, macOS]
+covers: [F-BROWSER-1, F-Modules-1]
+fixtures: [reset_db, browser_public]
+tags: [browser, modules, lifecycle, public-network, crash-regression]
+ui_standard: [UI-SRF-01]
+timeout_sec: 180
+steps:
+- open: ${cfg.app.base_url}
+- vault_first_run: bv2-qa-only-public
+- wait_for: '[data-testid="status-bar"]'
+- click: '[data-testid="ribbon-settings"]'
+- fill: {selector: '[data-testid="settings-search-input"]', value: browser proxy}
+- click: '[data-testid="module-action-enable-tao-browser"]:enabled'
+- wait_for: '[data-testid="settings-browser-open"]'
+- click: '[data-testid="settings-browser-open"]'
+- wait_for: '[data-testid="bv2-workbench"]'
+- fill: {selector: '[data-testid="bv2-address"]', value: '${fixture.public_amap}'}
+- press: {selector: '[data-testid="bv2-address"]', key: Enter}
+- assert_browser_public: amap
+- click: '[data-testid="bv2-close-tab"]'
+- assert_browser_public: closed
+- assert_browser_public: complete
+- assert_no_runtime_errors: null
+verification:
+  review: reviewed
+  requirements:
+  - id: V-PUBLIC-INSTALLED
+    requirement: Open the verified package using the isolated desktop and the actual module controls.
+    actions: [1, 2, 4, 5, 6, 8]
+    checkpoints:
+    - {step: 3, expectation: The isolated desktop opens.}
+    - {step: 7, expectation: The installed browser can be opened from Settings.}
+    - {step: 9, expectation: The packaged workspace is visible.}
+    results: [3, 7, 9]
+  - id: V-PUBLIC-DOCUMENTS
+    requirement: Verify successful public HTTPS navigation and actual CEF content inside the host-owned surface for every address.
+    ui_standard: [UI-SRF-01]
+    actions: [10, 11, 13]
+    checkpoints:
+    - {step: 12, expectation: Record the maps origin and native document and painted surface evidence.}
+    - {step: 14, expectation: The maps page closes and the browser profile is released.}
+    - {step: 15, expectation: Amap loads at the expected HTTPS origin and produces nonblank native pixels.}
+    - {step: 16, expectation: The workbench has no runtime errors.}
+    results: [12, 14, 15, 16]
+  native:
+  - {check: Installed public browser, method: automated, reason: Requires a matching signed desktop module and explicit permission for live public HTTPS traffic.}
+  visual:
+  - {check: Public document pixels, method: automated, reason: Sample each visible canvas after a successful main document and retain a thumbnail with each site receipt.}

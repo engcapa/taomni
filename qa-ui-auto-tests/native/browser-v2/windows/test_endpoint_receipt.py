@@ -126,7 +126,7 @@ class EndpointReceipt(TestCase):
             for phase, color in [("trusted", "56789a"), ("tunneled", "6789ab")]:
                 events.extend(["trusted", "trusted-result"] if phase == "trusted"
                               else ["connect", "tunneled", "connect", "tunneled-result"])
-                workers[phase] = {"dedicated": "blocked", "shared": "absent"}
+                workers[phase] = {"dedicated": "blocked", "shared": "absent", "frame": "blocked"}
                 common = dict(events=events, transportChecks=workers, udpControl=True, tabs=1, errors=0)
                 write("network-" + phase, phase=phase, engineLease=True, surfaces=1, pixel=color, **common)
                 closing = write("network-end-" + phase, phase="end-" + phase,
@@ -141,11 +141,13 @@ class EndpointReceipt(TestCase):
                 with self.assertRaisesRegex(ValueError, "Inconsistent HTTPS"):
                     https_evidence(root, files)
             page = root / "network-trusted.json"
-            altered = json.loads(page.read_bytes())
-            altered["transportChecks"]["trusted"]["shared"] = "connected"
-            page.write_text(json.dumps(altered), encoding="utf8")
-            with self.assertRaisesRegex(ValueError, "Incomplete secure worker"):
-                https_evidence(root, files)
+            original = page.read_bytes()
+            for context in ("shared", "frame", "dedicated"):
+                altered = json.loads(original)
+                altered["transportChecks"]["trusted"][context] = "connected"
+                page.write_text(json.dumps(altered), encoding="utf8")
+                with self.assertRaisesRegex(ValueError, "Incomplete secure worker"):
+                    https_evidence(root, files)
 
     def test_closed_quiet_route_is_diagnostic_and_never_clears_strict_failure(self):
         def lifetime(line, quiet=0, sent=0, pending=0):

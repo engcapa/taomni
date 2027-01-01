@@ -28,6 +28,7 @@ it("shows six settings, selects the requested section and keeps edits attached t
   expect((await screen.findByTestId("bv2-proxy-mode")).getAttribute("data-value")).toBe("none");
   expect(screen.getAllByRole("tab")).toHaveLength(6);
   expect(screen.queryByTestId("bv2-workbench")).toBeNull();
+  expect(screen.getByTestId("bv2-gate").textContent).toContain("G-CEF-01");
   fireEvent.click(screen.getByTestId("bv2-browser-identities"));
   fireEvent.change(screen.getByTestId("bv2-new-identity"), { target: { value: "Work" } });
   fireEvent.click(screen.getByTestId("bv2-create"));
@@ -64,7 +65,7 @@ it("ignores IME Enter, cancels old completions and isolates a blank private draf
   expect((await screen.findByTestId("bv2-destination")).textContent).toContain("https://private.test");
   expect(invoke.mock.calls[2][1]).toEqual({ hostInstance: "host", revision: 4, ephemeral: true, input: "private.test" });
   expect(screen.queryByText("Bookmark")).toBeNull();
-  fireEvent.click(screen.getByText("Close tab"));
+  fireEvent.click(screen.getByTestId("bv2-close-tab"));
   expect(field.value).toBe("old.test");
   expect(screen.queryByTestId("bv2-destination")).toBeNull();
 });
@@ -79,7 +80,7 @@ it("accepts a single Core destination without loading a page or writing a bookma
   act(() => deliver({ address: "https://work.test/", identityId: "main", revision: 4 }));
   expect(field.value).toBe("https://work.test/");
   expect(invoke).toHaveBeenCalledTimes(1);
-  expect(screen.getByTestId("bv2-gate").textContent).toContain("G-CEF-01");
+  expect(screen.getByTestId("bv2-gate").textContent).toContain("Preview only");
   view.unmount();
   expect(dispose).toHaveBeenCalled();
 });
@@ -97,7 +98,7 @@ it.each([
   render(<BrowserView active api={{ invoke, openPage }} />);
   const field = await screen.findByTestId("bv2-address");
   fireEvent.change(field, { target: { value: "work.test" } });
-  fireEvent.click(screen.getByText("Go"));
+  fireEvent.click(screen.getByRole("button", { name: "Go" }));
   const alert = await screen.findByRole("alert");
   expect(alert.dataset.pageFailure).toBe(stage);
   expect(alert.style.userSelect).toBe("text");
@@ -116,7 +117,7 @@ it("closes a late page if its tab was switched during native open", async () => 
   render(<BrowserView active api={{ invoke, openPage }} />);
   const field = await screen.findByTestId("bv2-address") as HTMLInputElement;
   fireEvent.change(field, { target: { value: "work.test" } });
-  fireEvent.click(screen.getByText("Go"));
+  fireEvent.click(screen.getByRole("button", { name: "Go" }));
   await waitFor(() => expect(openPage).toHaveBeenCalledOnce());
   fireEvent.click(screen.getByTestId("bv2-new-tab"));
   expect(openPage.mock.calls[0][1].aborted).toBe(true);
@@ -137,7 +138,8 @@ it("keeps a canceled proxy draft, surfaces save failure and confirms private dir
   expect(screen.getByTestId("confirm-dialog-message").textContent).toContain("directly");
   fireEvent.click(screen.getByTestId("confirm-dialog-cancel"));
   expect(screen.queryByText(/Private ·/)).toBeNull();
-  fireEvent.click(screen.getByTestId("bv2-browser-network"));
+  fireEvent.click(screen.getByTestId("bv2-more"));
+  fireEvent.click(screen.getByTestId("bv2-open-network"));
   fireEvent.click(screen.getByTestId("bv2-proxy-edit"));
   const host = screen.getByTestId("bv2-proxy-host") as HTMLInputElement;
   expect(document.activeElement).toBe(host);

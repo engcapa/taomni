@@ -60,19 +60,23 @@ class InstalledNetwork(TestCase):
                 if phase in {"trusted", "tunneled"}:
                     self.assertIn(b"connect-src 'self'\r\nAlt-Svc: h3=\":9948\"; ma=60", headers)
                     self.assertIn(b"new WebTransport(endpoint)", body)
+                    self.assertIn(b'frameProbe(endpoint) {\n  "use strict";', body)
+                    self.assertIn(b"await probe(endpoint, child.contentWindow)", body)
+                    self.assertIn(b"frameProbe(endpoint)]", body)
                     self.assertIn(b"isSecureContext", body)
                     self.assertLess(body.index(b"await fetch("), body.index(marker))
                 else:
                     self.assertNotIn(b"Alt-Svc", headers)
                     self.assertNotIn(b"fetch(", body)
 
-    def test_secure_receipt_only_accepts_both_worker_outcomes_on_the_tls_authority(self):
+    def test_secure_receipt_requires_both_workers_and_frame_on_the_tls_authority(self):
         origin = b"127.0.0.1:9948"
-        get = b"GET /trusted/result/blocked/absent HTTP/1.1"
+        get = b"GET /trusted/result/blocked/absent/blocked HTTP/1.1"
         parse = fixture.secure.report
-        self.assertEqual(parse(get, origin, origin), ("trusted", "blocked", "absent"))
+        self.assertEqual(parse(get, origin, origin), ("trusted", "blocked", "absent", "blocked"))
         self.assertIsNone(parse(get, b"127.0.0.1:9949", origin))
         for bad in (get.replace(b"blocked", b"error"), get.replace(b"/absent", b""),
+                    get.replace(b"/blocked HTTP", b" HTTP"), get.replace(b"/blocked HTTP", b"/ok HTTP"),
                     get.replace(b"trusted", b"outside"), get + b" ", get.replace(b"GET", b"POST")):
             self.assertIsNone(parse(bad, origin, origin))
 

@@ -3,6 +3,10 @@ name: Native QA Smoke
 on:
   workflow_dispatch:
     inputs:
+      browser_public_preflight:
+        description: Check only the 22 fixed HTTPS homepages from Linux and macOS. No CEF execution or native pass.
+        type: boolean
+        default: false
       browser_posix_build:
         description: Only compile CEF 158 on Linux and macOS and test local pipes, without launching CEF
         type: boolean
@@ -34,8 +38,45 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
+  browser-public-preflight:
+    if: github.event_name == 'workflow_dispatch' && inputs.browser_public_preflight
+    name: Public HTTPS reachability (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, macos-15]
+    env:
+      PYTHONPATH: .agents/skills/qa-ui-auto/scripts
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m pip install pyyaml==6.0.2 jsonschema==4.25.1 numpy==2.4.4 Pillow==12.1.1
+      - name: Verify public case definitions and network boundaries offline
+        run: |
+          python -m unittest test_browser_public
+          python -m unittest discover -s qa-ui-auto-tests/native/browser-v2/public
+      - name: Record direct HTTPS responses without following redirects
+        env:
+          QA_BROWSER_PUBLIC_PREFLIGHT: '1'
+        run: python qa-ui-auto-tests/native/browser-v2/public/hosted_preflight.py
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: browser-public-preflight-${{ matrix.os }}-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/browser-public-preflight.json
+          if-no-files-found: error
+          retention-days: 14
+
   browser-posix-build:
-    if: github.event_name == 'workflow_dispatch' && (inputs.browser_posix_build || inputs.browser_posix_blank)
+    if: github.event_name == 'workflow_dispatch' && !inputs.browser_public_preflight && (inputs.browser_posix_build || inputs.browser_posix_blank)
     name: Browser native build (${{ matrix.sdk }}${{ matrix.variant }})
     runs-on: ${{ matrix.sdk == 'linux64' && 'ubuntu-22.04' || matrix.sdk == 'macosarm64' && 'macos-26' || 'macos-15-intel' }}
     timeout-minutes: 35
@@ -87,7 +128,7 @@ jobs:
           retention-days: 14
 
   native:
-    if: github.event_name != 'workflow_dispatch' || (!inputs.browser_posix_build && !inputs.browser_posix_blank)
+    if: github.event_name != 'workflow_dispatch' || (!inputs.browser_public_preflight && !inputs.browser_posix_build && !inputs.browser_posix_blank)
     strategy:
       fail-fast: false
       matrix:

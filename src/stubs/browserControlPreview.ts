@@ -7,7 +7,7 @@ type Item = {
 function identity(name: string): Item {
   return {
     id: crypto.randomUUID(), name, enabled: true, bookmarks: [],
-    preferences: { search: "https://www.google.com/search?q={query}", network: { mode: "direct" }, showCompleted: true },
+    preferences: { search: "https://www.bing.com/search?q={query}", network: { mode: "direct" }, showCompleted: true },
   };
 }
 function fresh() {
