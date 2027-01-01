@@ -164,6 +164,17 @@ verification:
   - check: Packaged desktop behavior
     method: external
     reason: Browser preview uses seeded projections. Native IPC, disk and process effects require separate evidence.
+  - check: Registered worktree and pull request scope
+    method: external
+    reason: >-
+      In a packaged desktop with two disposable runs, provision an actual local worktree
+      for only one attempt. Verify that reservations, quarantined paths, detached windows,
+      locked Vaults and read-only followers expose no registration keys. Register an
+      authorized GitHub watch for the root task, then verify the exact repository and
+      number appear only with that task. Check that pause alone does not imply removal.
+      Compare the result after a refresh, a generation change and archival. Record only
+      redacted key counts, the build and the platform. Disk and remote state need separate
+      evidence from the registry itself.
 ui_standard:
 - UI-LST-06
 - UI-PAT-06
