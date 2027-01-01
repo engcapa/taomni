@@ -1,9 +1,7 @@
 // No CEF, URL, external command or user-supplied arguments. This inert
 // executable is mounted at the signed client's path in a throwaway box.
 #include "service_guard.h"
-#ifdef TAO_LINUX_IRIS
 #include <thread>
-#endif
 
 namespace {
 void insist(bool ok) {
@@ -36,7 +34,6 @@ void policy() {
   insist(getpid() == 1 && getppid() == 0 &&
          prctl(PR_GET_PDEATHSIG, &sig, 0, 0, 0) == 0 && sig == SIGKILL &&
          qa::roles::unprivileged() && qa::roles::single_thread());
-#ifdef TAO_LINUX_IRIS
   // A joined thread is not proof its local /proc entry has disappeared.
   // First prove the entry was addressable using the thread's own TID.
   std::string task;
@@ -49,7 +46,6 @@ void policy() {
   transient.join();
   for (int i = 0; i < 100 && access(task.c_str(), F_OK) == 0; ++i) usleep(1000);
   insist(access(task.c_str(), F_OK) == -1 && errno == ENOENT && qa::roles::single_thread());
-#endif
   insist(send(0, "I", 1, MSG_NOSIGNAL) == 1);
   char reply[2]{};
   insist(recv(0, reply, sizeof(reply), 0) == 1 && reply[0] == 'Q');
