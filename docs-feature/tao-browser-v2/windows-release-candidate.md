@@ -2,9 +2,25 @@
 
 2027-01-01 · [工作台](compact-workbench.md) · [联网范围](public-workbench.md) · [G-CEF-01](g-cef-01-review.md)
 
-## 发布状态
+## v0.6.15 平台规则
 
-Windows x64 首发候选支持普通 HTTP 和 HTTPS 公网浏览，地址栏不依赖验收站点列表。按 2027-01-01 的首发决定，[源清单](../../src-tauri/plugins/tao-browser/module.json)将 0.1.0 声明为 stable，最低 Core 为 0.6.15。用户仍需安装并启用插件。旧控制包只保留本地设置权限。正式签名和目录发布尚未执行。Linux 和 macOS 本次不分发 CEF 宿主。
+本次发布要求 Windows、Linux 和 macOS 的 x86_64、ARM64 共六份签名包。工作流按目标固定 CEF 158.0.7 SDK 及其 SHA-256。签名前校验宿主、客户端架构和上游运行文件。macOS 使用固定证书从内到外签署库、框架、辅助应用和主应用，再更新包内文件清单。Linux 保留 Chromium 用户命名空间沙箱。Windows ARM64 使用独立的引导程序和 libcef 摘要。所有平台都由 Core 验证离线签名和安装文件。
+
+### Windows x64 托管构建
+
+[对照构建 53168621985](https://github.com/engcapa/taomni/actions/runs/53168621985) 在 Windows Server 2022 镜像 20261213.394.1，Visual Studio 17.14.46，MSVC 19.44.35230.0 上构建原始提交 `0d67fa60f` 和两次六平台候选。三份 DLL 一致，SDK 归档校验未变。发布校验采用以下固定值。
+
+| 项目 | SHA-256 |
+| --- | --- |
+| taomni_browser.dll，1,246,208 字节 | `9962aa1a4058fb0c761edac08049adf9bf0516eae48212818c07b26cbfd25aa1` |
+| cef-index.json，236 项 | `6c343ba765cffa9d2c50b443d56f0016650f6f3e66788e5795072203c053f1e1` |
+| runtime/ 文件校验表 | `ad91d3df6c2f3807f1f6259cfa16e837a2ef23e8cfe711efb7d4500360a0080d` |
+
+下述记录仅描述早期 Windows x64 资格验证。其他架构的功能结果需单独查阅对应工作流。
+
+## 早期发布状态
+
+Windows x64 首发候选支持普通 HTTP 和 HTTPS 公网浏览，地址栏不依赖验收站点列表。按 2027-01-01 的首发决定，[源清单](../../src-tauri/plugins/tao-browser/module.json)将 0.1.0 声明为 stable，最低 Core 为 0.6.15。用户仍需安装并启用插件。旧控制包只保留本地设置权限。正式签名和目录发布尚未执行。该轮候选仅验证 Windows x64。
 
 ### 其他平台对首发的影响
 

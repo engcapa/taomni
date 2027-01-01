@@ -11,8 +11,8 @@ pub const FRONTEND: &str = "frontend/index.js";
 pub const INDEX: &str = "cef-index.json";
 // The 235 vendor files match the installed workbench. The release client
 // uses deterministic source paths. The index contains no fixture endpoints.
-pub const INDEX_SHA256: &str = "180d8efaa44d1a5444f90273ad894acb74c1667952a4627e293c2a1803cecf71";
-const RUNTIME_SHA256: &str = "3df716bd87fadcdbf627a2242a97d7d1cf3f9c0a7f1c8cfc55f3f9ff0edff420";
+pub const INDEX_SHA256: &str = "6c343ba765cffa9d2c50b443d56f0016650f6f3e66788e5795072203c053f1e1";
+const RUNTIME_SHA256: &str = "ad91d3df6c2f3807f1f6259cfa16e837a2ef23e8cfe711efb7d4500360a0080d";
 
 pub const TARGETS: [&str; 6] = [
     "linux-aarch64",

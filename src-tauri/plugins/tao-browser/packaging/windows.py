@@ -14,7 +14,7 @@ MODULE = Path(__file__).resolve().parents[1]
 ROOT = MODULE.parents[2]
 HOST = "taomni-plugin-tao-browser.exe"
 PLATFORM = "windows-x86_64"
-INDEX = "180d8efaa44d1a5444f90273ad894acb74c1667952a4627e293c2a1803cecf71"
+INDEX = "6c343ba765cffa9d2c50b443d56f0016650f6f3e66788e5795072203c053f1e1"
 
 
 def require(value: bool, message: str) -> None:
