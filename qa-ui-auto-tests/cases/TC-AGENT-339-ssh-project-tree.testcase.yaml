@@ -389,6 +389,9 @@ verification:
     method: manual
     reason: Check wrapping, keyboard focus, IME composition and visible status changes in the owning window.
   native:
+  - check: Confirm the same pinned root tree in two separate operations with the original window. Try the previous operation ID and a revision claim while the next result is ready.
+    method: external
+    reason: Only the new tree ID and action may return treeMatches with a successful exit exactly once. Neither the expected ID nor the returned tree ID or ticket is disclosed.
   - check: Interrupt the tree approval refresh by hiding the main window and briefly replacing its subscription.
     method: external
     reason: A revision or file scope on the updated task must invalidate the tree decision even if both capabilities are present.

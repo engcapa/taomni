@@ -102,10 +102,7 @@ fn r178_revision_requires_one_oid_a_verified_exit_and_a_complete_channel() {
             assert!(!state.push(msg).unwrap());
         }
         assert!(state.push(ChannelMsg::Close).unwrap());
-        assert!(matches!(
-            state.result(&id),
-            Ok(Projection::RevisionMatch(true))
-        ));
+        assert!(state.matches(&id).unwrap());
     }
     for invalid in [
         "a".repeat(40),
@@ -120,7 +117,7 @@ fn r178_revision_requires_one_oid_a_verified_exit_and_a_complete_channel() {
             .push(ChannelMsg::ExitStatus { exit_status: 0 })
             .unwrap();
         state.push(ChannelMsg::Eof).unwrap();
-        assert!(state.result(&id).is_err());
+        assert!(state.matches(&id).is_err());
     }
     let mut partial = revision::Reply::default();
     assert!(partial.push(text(&"a".repeat(66))).is_err());
@@ -136,7 +133,7 @@ fn r178_revision_requires_one_oid_a_verified_exit_and_a_complete_channel() {
             .push(ChannelMsg::ExitStatus { exit_status: 0 })
             .is_err()
     );
-    assert!(partial.result(&id).is_err());
+    assert!(partial.matches(&id).is_err());
 }
 
 #[tokio::test]

@@ -167,8 +167,14 @@ async fn r731_public_text_is_a_dedicated_scope_and_legacy_start_never_opens_a_se
     );
     let op = f.remote_operation();
     assert!(op.publish(capture(&op, 400).await).is_err());
-    assert!(op.publish(Projection::FileMatch(true)).is_err());
-    assert!(op.hold_public_text(Projection::FileMatch(true)).is_err());
+    assert!(
+        op.publish(op.sample_comparison(Scope::SftpVerify, true))
+            .is_err()
+    );
+    assert!(
+        op.hold_public_text(op.sample_comparison(Scope::SftpVerify, true))
+            .is_err()
+    );
     assert!(ssh::sample(&op.approval, BODY.as_bytes()).await.is_err());
     assert!(f.remote_request(review(&op)).is_err());
     op.finish("cancelled");

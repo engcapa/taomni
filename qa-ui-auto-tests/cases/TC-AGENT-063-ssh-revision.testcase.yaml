@@ -306,6 +306,9 @@ verification:
     reason: Check complete fingerprints, wrapped text, both languages, font endpoints, both themes, keyboard focus, dialog stacking,
       IME and Vault transition.
   native:
+  - check: Use the hosted OpenSSH account to compare the same commit twice. Keep both operation IDs and try the first ID and the tree action against the second ready read.
+    method: external
+    reason: Only the second revision action and its own ID may claim once. Verify a boolean and a zero exit status without host, repository, digest, approval or stdout.
   - check: Interrupt host-key confirmation or the second revision decision by hiding the main window and briefly replacing its subscription.
     method: external
     reason: Discard the old commit pin and both dialogs. Require a new catalog and an explicit host decision.

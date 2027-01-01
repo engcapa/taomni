@@ -234,7 +234,7 @@ impl OrchestrationService {
                     || !hbase_flags::bound(approval,output)
                     || !redis::scores::bound(approval,output)
                     || !objects::paths::bound(approval,output)
-                    || !ssh::tree::bound(approval,output) {
+                    || !ssh::comparison::bound(approval,&op.id,output) {
                     return Err(denied());
                 }
                 if access.scope==Scope::PostgresForeignKey &&

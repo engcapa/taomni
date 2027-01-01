@@ -123,10 +123,26 @@ async fn r1544_tree_worker_receives_one_boolean_only_for_the_original_operation(
     for same in [true, false] {
         let f = setup();
         let op = operation(&f);
-        let comparison = ssh::tree::projection(&op.approval, same).unwrap();
-        assert!(op.publish(Projection::RevisionMatch(true)).is_err());
-        assert!(op.publish(Projection::FileMatch(true)).is_err());
+        let comparison = ssh::comparison::projection(&op.approval, Scope::SshTree, same).unwrap();
+        assert!(
+            op.publish(op.sample_comparison(Scope::SshRevision, true))
+                .is_err()
+        );
+        assert!(
+            op.publish(op.sample_comparison(Scope::SftpVerify, true))
+                .is_err()
+        );
+        for bad in op.altered_comparisons() {
+            assert!(op.publish(bad).is_err());
+            assert!(op.data.lock().unwrap().is_none());
+        }
         op.publish(comparison).unwrap();
+        for bad in op.altered_comparisons() {
+            let original = op.data.lock().unwrap().replace(bad).unwrap();
+            assert!(!f.invoke(claim(&op)).ok);
+            assert!(op.data.lock().unwrap().replace(original).is_some());
+            op.ensure_current().unwrap();
+        }
         let status = f
             .invoke(json!({"action":"session.get","operationId":op.id}))
             .result
@@ -169,7 +185,7 @@ async fn r1545_tree_rechecks_owner_vault_and_both_durable_receipts() {
     ] {
         let f = setup();
         let op = operation(&f);
-        let result = ssh::tree::projection(&op.approval, true).unwrap();
+        let result = ssh::comparison::projection(&op.approval, Scope::SshTree, true).unwrap();
         if reason != "owner" {
             op.publish(result).unwrap();
         }
@@ -206,7 +222,7 @@ async fn r1545_tree_rechecks_owner_vault_and_both_durable_receipts() {
         }
         assert!(op.ensure_current().is_err(), "{reason}");
         assert!(
-            ssh::tree::projection(&op.approval, true).is_err(),
+            ssh::comparison::projection(&op.approval, Scope::SshTree, true).is_err(),
             "{reason}"
         );
         assert!(!f.invoke(claim(&op)).ok, "{reason}");

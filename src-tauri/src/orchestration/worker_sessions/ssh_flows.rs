@@ -67,12 +67,13 @@ async fn r178_ssh_and_sftp_require_their_own_endpoint_current_lease_and_opaque_r
         let credential = op.approval.remote().unwrap().source.credential().unwrap();
         assert_eq!(credential.as_str(), "synthetic-db-value");
         assert!(op.publish(Projection::Flag(true)).is_err());
-        op.publish(if sftp {
-            Projection::FileMatch(false)
+        let scope = if sftp {
+            Scope::SftpVerify
         } else {
-            Projection::RevisionMatch(true)
-        })
-        .unwrap();
+            Scope::SshRevision
+        };
+        op.publish(ssh::comparison::projection(&op.approval, scope, !sftp).unwrap())
+            .unwrap();
         let read = json!({"action":action,"operationId":op.id});
         for invalid in [
             json!({"action":other,"operationId":op.id}),
@@ -109,7 +110,9 @@ async fn r178_ssh_and_sftp_require_their_own_endpoint_current_lease_and_opaque_r
 async fn r178_mismatched_host_invalidates_ready_data_and_all_old_reviews_across_acknowledgement() {
     let f = remote(false);
     let active = f.remote_operation();
-    active.publish(Projection::RevisionMatch(true)).unwrap();
+    active
+        .publish(ssh::comparison::projection(&active.approval, Scope::SshRevision, true).unwrap())
+        .unwrap();
     let earlier = f.remote_review().unwrap();
     let earlier = f.remote_cached(earlier["review"].as_str().unwrap());
     ssh::tests::present_other_key(&active.approval).await;
@@ -137,7 +140,9 @@ async fn r178_mismatched_host_invalidates_ready_data_and_all_old_reviews_across_
     );
     let fresh = f.remote_operation();
     assert!(fresh.approval.resource.trust().unwrap().blocked());
-    fresh.publish(Projection::RevisionMatch(false)).unwrap();
+    fresh
+        .publish(ssh::comparison::projection(&fresh.approval, Scope::SshRevision, false).unwrap())
+        .unwrap();
     assert!(earlier.check().is_err());
     assert_eq!(f.remote_review().unwrap()["hostChanged"], false);
     assert!(
@@ -166,7 +171,10 @@ async fn r178_remote_rejects_changed_configuration_cross_kind_credentials_and_ca
     );
     f.remote_request(json!({"type":"cancel","operationId":op.id}))
         .unwrap();
-    assert!(op.publish(Projection::FileMatch(true)).is_err());
+    assert!(
+        op.publish(op.sample_comparison(Scope::SftpVerify, true))
+            .is_err()
+    );
     op.finish("unconfirmed");
     let next = f.remote_operation();
     let mut new = ssh::tests::entry(true);
@@ -235,6 +243,12 @@ async fn r1566_ssh_and_sftp_reading_requires_the_original_live_confirmation() {
             let f = remote(sftp);
             let op = f.remote_operation();
             assert_eq!(ssh::reading_id(&op.approval).unwrap(), op.id);
+            let scope = if sftp {
+                Scope::SftpVerify
+            } else {
+                Scope::SshRevision
+            };
+            let projection = ssh::comparison::projection(&op.approval, scope, true).unwrap();
             let change = match cause {
                 "actor" => "UPDATE audit_log SET actor='another-window' WHERE operation_id=?1",
                 "policy" => {
@@ -259,11 +273,6 @@ async fn r1566_ssh_and_sftp_reading_requires_the_original_live_confirmation() {
             }
             assert!(ssh::reading_id(&op.approval).is_err(), "{cause}");
             assert!(op.ensure_current().is_err(), "{cause}");
-            let projection = if sftp {
-                Projection::FileMatch(true)
-            } else {
-                Projection::RevisionMatch(true)
-            };
             assert!(op.publish(projection).is_err(), "{cause}");
         }
     }
@@ -276,11 +285,12 @@ async fn r1567_ready_remote_result_never_reopens_a_login_or_survives_changed_evi
             let f = remote(sftp);
             let op = f.remote_operation();
             let action = if sftp { SFTP_VERIFY } else { REVISION };
-            let projection = if sftp {
-                Projection::FileMatch(true)
+            let scope = if sftp {
+                Scope::SftpVerify
             } else {
-                Projection::RevisionMatch(true)
+                Scope::SshRevision
             };
+            let projection = ssh::comparison::projection(&op.approval, scope, true).unwrap();
             op.publish(projection).unwrap();
             op.ensure_current().unwrap();
             assert!(ssh::reading_id(&op.approval).is_err());
@@ -309,3 +319,71 @@ async fn r1567_ready_remote_result_never_reopens_a_login_or_survives_changed_evi
 #[cfg(target_os = "linux")]
 #[path = "ssh_tree_flows.rs"]
 mod tree;
+
+#[tokio::test]
+async fn r1771_a_late_result_cannot_replace_a_second_read_of_the_same_target() {
+    for sftp in [false, true] {
+        let f = remote(sftp);
+        let scope = if sftp {
+            Scope::SftpVerify
+        } else {
+            Scope::SshRevision
+        };
+        let other = if sftp {
+            Scope::SshRevision
+        } else {
+            Scope::SftpVerify
+        };
+        let first = f.remote_operation();
+        let project = |same| ssh::comparison::projection(&first.approval, scope, same).unwrap();
+        assert!(ssh::comparison::projection(&first.approval, other, true).is_err());
+        let late = project(true);
+        first.publish(project(false)).unwrap();
+        let read = |op: &Operation| json!({"action":scope.action(), "operationId":op.id});
+        assert_eq!(f.invoke(read(&first)).result.unwrap()["matches"], false);
+        let second = f.remote_operation();
+        assert_ne!(first.id, second.id);
+        assert_eq!(
+            first.approval.resource.digest(),
+            second.approval.resource.digest()
+        );
+        assert!(second.publish(late).is_err());
+        assert!(second.data.lock().unwrap().is_none());
+        let valid = ssh::comparison::projection(&second.approval, scope, true).unwrap();
+        second.publish(valid).unwrap();
+        let reply = f.invoke(read(&second)).result.unwrap();
+        assert_eq!(reply["operationId"], second.id);
+        assert_eq!(reply["matches"], true);
+        assert_eq!(reply.as_object().unwrap().len(), if sftp { 3 } else { 4 });
+        assert!(!f.invoke(read(&second)).ok);
+    }
+}
+
+#[tokio::test]
+async fn r1772_revision_and_file_claims_require_the_original_ticket_operation_and_target() {
+    for sftp in [false, true] {
+        let f = remote(sftp);
+        let op = f.remote_operation();
+        let scope = if sftp {
+            Scope::SftpVerify
+        } else {
+            Scope::SshRevision
+        };
+        let claim = json!({"action":scope.action(),"operationId":op.id});
+        for bad in op.altered_comparisons() {
+            assert!(op.publish(bad).is_err());
+            assert!(op.data.lock().unwrap().is_none());
+            assert_eq!(ssh::reading_id(&op.approval).unwrap(), op.id);
+        }
+        let valid = ssh::comparison::projection(&op.approval, scope, false).unwrap();
+        op.publish(valid).unwrap();
+        for bad in op.altered_comparisons() {
+            let original = op.data.lock().unwrap().replace(bad).unwrap();
+            assert!(!f.invoke(claim.clone()).ok);
+            assert!(op.data.lock().unwrap().replace(original).is_some());
+            op.ensure_current().unwrap();
+        }
+        assert_eq!(f.invoke(claim.clone()).result.unwrap()["matches"], false);
+        assert!(!f.invoke(claim).ok);
+    }
+}

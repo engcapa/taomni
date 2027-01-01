@@ -272,6 +272,9 @@ verification:
     reason: Check complete fingerprints, wrapped text, both languages, font endpoints, both themes, keyboard focus, dialog stacking,
       IME and Vault transition.
   native:
+  - check: Approve two independent SFTP comparisons against the same regular file. After consuming the first, try its ID and a revision claim while the second read is ready.
+    method: external
+    reason: Only the second file action with the original current ID may return one boolean once. No exit code, path, digest, approval or bytes may reach the worker.
   - check: Interrupt file verification or catalog delivery by hiding the main window and briefly replacing its subscription.
     method: external
     reason: Never reuse the old size, digest, identity or selected route. A new catalog must be read before another verification.

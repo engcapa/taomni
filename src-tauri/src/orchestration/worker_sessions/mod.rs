@@ -608,7 +608,7 @@ impl Operation {
                     || !hbase_flags::bound(review,&projection)
                     || !redis::scores::bound(review,&projection)
                     || !objects::paths::bound(review,&projection)
-                    || !ssh::tree::bound(review,&projection) {
+                    || !ssh::comparison::bound(review,&self.id,&projection) {
                     return Err(denied());
                 }
                 if review.access.scope==Scope::PostgresForeignKey &&

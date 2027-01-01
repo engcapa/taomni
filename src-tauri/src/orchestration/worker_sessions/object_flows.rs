@@ -90,7 +90,10 @@ async fn r198_exact_object_ticket_cannot_be_used_for_a_second_operation_or_anoth
                 .as_str(),
             "synthetic-db-value"
         );
-        assert!(op.publish(Projection::FileMatch(true)).is_err());
+        assert!(
+            op.publish(op.sample_comparison(Scope::SftpVerify, true))
+                .is_err()
+        );
         if verify {
             assert!(op.publish(Projection::ObjectSize(4)).is_err());
             op.publish(Projection::ObjectMatch(true)).unwrap();

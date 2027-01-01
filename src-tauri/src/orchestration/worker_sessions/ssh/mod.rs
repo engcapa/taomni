@@ -19,6 +19,7 @@ use tokio_util::sync::CancellationToken;
 
 #[cfg(target_os = "linux")]
 mod challenge;
+pub(super) mod comparison;
 mod pin;
 #[cfg(target_os = "linux")]
 pub(super) mod public_text;
@@ -233,7 +234,7 @@ async fn exchange(review: &Arc<Review>) -> Result<Projection> {
         return Err(Revoked);
     }
     let output = match review.access.scope {
-        Scope::SshRevision => revision::compare(channel, pin).await?,
+        Scope::SshRevision => revision::compare(channel, pin, review).await?,
         Scope::SshTree => tree::compare(channel, pin, review).await?,
         Scope::SftpVerify => sftp::compare(channel, pin, review).await?,
         #[cfg(target_os = "linux")]

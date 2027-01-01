@@ -26,14 +26,18 @@ async fn orchestration_native_independent_ssh_revision_and_sftp_file() {
     let approved = call(pick.clone()).await.unwrap();
     redacted(&approved);
     assert_eq!(approved["hostChanged"], false);
-    let mut decision = json!({"type":"start","review":approved["review"],"confirmed":true});
-    if tree {
-        assert_eq!(approved["treeOwner"], pick["treeOwner"]);
-        let pin = target.ssh.as_ref().unwrap();
-        decision["acknowledgeTree"] = json!({"confirmed":true,"targetRef":target.digest(),
+    let decide = |approved: &Value| {
+        let mut decision = json!({"type":"start","review":approved["review"],"confirmed":true});
+        if tree {
+            assert_eq!(approved["treeOwner"], pick["treeOwner"]);
+            let pin = target.ssh.as_ref().unwrap();
+            decision["acknowledgeTree"] = json!({"confirmed":true,"targetRef":target.digest(),
             "treeOwner":pick["treeOwner"],"expectedTree":pin.expected_tree,"root":pin.root,
             "hostKeySha256":pin.host_key_sha256});
-    }
+        }
+        decision
+    };
+    let decision = decide(&approved);
     let started = call(decision.clone()).await.unwrap();
     if tree {
         assert_eq!(started["treeTarget"], target.digest());
@@ -54,27 +58,36 @@ async fn orchestration_native_independent_ssh_revision_and_sftp_file() {
         "link" => "permissions",
         _ => panic!("unexpected mode"),
     };
-    tokio::time::timeout(Duration::from_secs(20), async {
-        loop {
-            let response = call(json!({"type":"history"})).await.unwrap();
-            let item = &response["items"][0];
-            assert_eq!(item["operationId"], id);
-            if item["state"] == expected {
-                break;
+    let wait_for = async |id: &str, expected: &str| {
+        tokio::time::timeout(Duration::from_secs(20), async {
+            loop {
+                let response = call(json!({"type":"history"})).await.unwrap();
+                let item = &response["items"][0];
+                assert_eq!(item["operationId"], id);
+                if item["state"] == expected {
+                    break;
+                }
+                assert!(
+                    item["state"] == "reading" || item["state"] == "cancelling",
+                    "{item:?}"
+                );
+                tokio::time::sleep(Duration::from_millis(50)).await;
             }
-            assert!(
-                item["state"] == "reading" || item["state"] == "cancelling",
-                "{item:?}"
-            );
-            tokio::time::sleep(Duration::from_millis(50)).await;
-        }
-    })
-    .await
-    .unwrap();
+        })
+        .await
+        .unwrap();
+    };
+    wait_for(id, expected).await;
     let action = target.scope().action();
     let read = json!({"action":action,"operationId":id});
     if expected == "ready" {
+        for other in [REVISION, SSH_TREE, SFTP_VERIFY] {
+            if other != action {
+                assert!(!f.invoke(json!({"action":other,"operationId":id})).ok);
+            }
+        }
         let response = f.invoke(read.clone()).result.unwrap();
+        assert_eq!(response["operationId"], id);
         assert_eq!(
             response[if tree { "treeMatches" } else { "matches" }],
             mode == "match"
@@ -91,7 +104,31 @@ async fn orchestration_native_independent_ssh_revision_and_sftp_file() {
         assert!(!response.to_string().contains("release.bin"));
         assert!(!response.to_string().contains("127.0.0.1"));
     }
-    assert!(!f.invoke(read).ok);
+    assert!(!f.invoke(read.clone()).ok);
+    if mode == "match" {
+        // A second real connection to the same approved target must not
+        // accept the first operation ID, even while its own result is ready.
+        let another = call(pick.clone()).await.unwrap();
+        assert_ne!(another["review"], approved["review"]);
+        let started = call(decide(&another)).await.unwrap();
+        let next_id = started["operationId"].as_str().unwrap();
+        assert_ne!(next_id, id);
+        wait_for(next_id, "ready").await;
+        assert!(!f.invoke(read).ok);
+        let claim = json!({"action":action, "operationId":next_id});
+        let reply = f.invoke(claim.clone()).result.unwrap();
+        assert_eq!(reply["operationId"], next_id);
+        assert_eq!(reply["action"], action);
+        assert_eq!(reply[if tree { "treeMatches" } else { "matches" }], true);
+        assert_eq!(
+            reply.as_object().unwrap().len(),
+            if action == SFTP_VERIFY { 3 } else { 4 }
+        );
+        if action != SFTP_VERIFY {
+            assert_eq!(reply["exitCode"], 0);
+        }
+        assert!(!f.invoke(claim).ok);
+    }
     if mode == "replaced" {
         let next = call(pick).await.unwrap();
         assert_eq!(next["hostChanged"], true);

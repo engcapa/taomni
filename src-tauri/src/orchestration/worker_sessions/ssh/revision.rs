@@ -52,11 +52,6 @@ impl Reply {
         Ok(false)
     }
 
-    #[cfg(test)]
-    pub(super) fn result(self, expected: &str) -> Result<Projection> {
-        self.matches(expected).map(Projection::RevisionMatch)
-    }
-
     pub(super) fn matches(self, expected: &str) -> Result<bool> {
         if !self.eof || self.status != Some(0) {
             return Err(Failed);
@@ -72,10 +67,13 @@ impl Reply {
     }
 }
 
-pub(super) async fn compare(channel: SessionChannel, pin: &Pin) -> Result<Projection> {
-    compare_object(channel, pin, Scope::SshRevision)
-        .await
-        .map(Projection::RevisionMatch)
+pub(super) async fn compare(
+    channel: SessionChannel,
+    pin: &Pin,
+    review: &Arc<Review>,
+) -> Result<Projection> {
+    let same = compare_object(channel, pin, Scope::SshRevision).await?;
+    comparison::complete(review, Scope::SshRevision, same).await
 }
 
 pub(super) async fn compare_object(

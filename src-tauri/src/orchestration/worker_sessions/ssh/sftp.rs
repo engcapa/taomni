@@ -139,5 +139,5 @@ pub(super) async fn compare(
     }
     file.close().await.map_err(|_| Unconfirmed)?;
     sftp.close().await.map_err(|_| Unconfirmed)?;
-    Ok(Projection::FileMatch(matches))
+    comparison::complete(review, Scope::SftpVerify, matches).await
 }

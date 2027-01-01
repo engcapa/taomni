@@ -64,9 +64,7 @@ pub(super) enum Projection {
     SetMembers(super::redis::SetMembers),
     PublicScores(super::redis::scores::Batch),
     Health(super::tunnel::Health),
-    RevisionMatch(bool),
-    TreeMatch(super::ssh::tree::Comparison),
-    FileMatch(bool),
+    RemoteMatch(super::ssh::comparison::Comparison),
     #[cfg(target_os = "linux")]
     Release(super::ssh::Release),
     #[cfg(target_os = "linux")]
@@ -114,10 +112,10 @@ impl Projection {
                 Ok(json!({"operationId":id,"action":action,"keys":items}))
             }
             (Self::Health(value), Scope::TunnelHealth) => value.response(t, id),
-            (Self::TreeMatch(result), Scope::SshTree) => result.response(t, id),
-            (Self::RevisionMatch(same), Scope::SshRevision) => {
-                Ok(json!({"operationId":id,"action":action,"matches":same,"exitCode":0}))
-            }
+            (
+                Self::RemoteMatch(result),
+                Scope::SshTree | Scope::SshRevision | Scope::SftpVerify,
+            ) => result.response(t, id),
             (Self::ObjectSize(bytes), Scope::ObjectSize) if *bytes <= super::objects::MAX_SIZE => {
                 Ok(json!({"operationId":id,"action":action,"bytes":bytes}))
             }
@@ -138,9 +136,6 @@ impl Projection {
             (Self::Release(value), Scope::SftpRelease) => value.response(t, id),
             #[cfg(target_os = "linux")]
             (Self::PublicText(text), Scope::SftpPublicText) => text.response(t, id),
-            (Self::FileMatch(same), Scope::SftpVerify) => {
-                Ok(json!({"operationId":id,"action":action,"matches":same}))
-            }
             (Self::HashFlags(values), Scope::RedisHashFlags) => values.response(t, id),
             (Self::SetMembers(values), Scope::RedisSetMembers) => values.response(t, id),
             (Self::PublicScores(values), Scope::RedisPublicScores) => values.response(t, id),

@@ -207,7 +207,10 @@ async fn r861_a_single_ready_flag_is_bound_to_one_original_operation_without_exp
     let op = activate(&f, &subscriber);
     let query = claim(&op);
     assert!(!f.invoke(query.clone()).ok);
-    assert!(op.publish(Projection::RevisionMatch(true)).is_err());
+    assert!(
+        op.publish(op.sample_comparison(Scope::SshRevision, true))
+            .is_err()
+    );
     let data = exchange(&f, &subscriber, &op).await;
     op.publish(data).unwrap();
     assert!(

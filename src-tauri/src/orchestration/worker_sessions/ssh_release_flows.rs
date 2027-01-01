@@ -52,7 +52,10 @@ async fn r641_release_is_separate_from_verification_and_only_the_original_worker
     redacted(&preview);
     let previous = f.remote_cached(preview["review"].as_str().unwrap());
     let op = f.remote_operation();
-    assert!(op.publish(Projection::FileMatch(true)).is_err());
+    assert!(
+        op.publish(op.sample_comparison(Scope::SftpVerify, true))
+            .is_err()
+    );
     assert!(
         op.publish(ssh::sample(&previous, BODY).await.unwrap())
             .is_err()
@@ -153,7 +156,8 @@ async fn r641_ordinary_verify_cannot_review_or_claim_published_content_for_the_s
     );
     let op = f.remote_operation();
     assert!(ssh::sample(&op.approval, BODY).await.is_err());
-    op.publish(Projection::FileMatch(true)).unwrap();
+    op.publish(ssh::comparison::projection(&op.approval, Scope::SftpVerify, true).unwrap())
+        .unwrap();
     assert!(!f.invoke(read(&op)).ok);
     let answer = f
         .invoke(json!({"action":SFTP_VERIFY,"operationId":op.id}))

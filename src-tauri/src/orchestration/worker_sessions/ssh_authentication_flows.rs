@@ -135,7 +135,10 @@ async fn r746_no_mfa_from_arbitrary_worker_messages_an_ordinary_pin_or_an_unchec
     let op = f.remote_operation();
     assert!(authentication::begin(&op, Arc::new(AtomicBool::new(false))).is_err());
     assert!(review(&f, &op).is_err());
-    assert!(op.publish(Projection::RevisionMatch(true)).is_err());
+    assert!(
+        op.publish(op.sample_comparison(Scope::SshRevision, true))
+            .is_err()
+    );
     let raw = request(
         &f,
         json!({"type":"reviewAuthentication","operationId":op.id}),
@@ -211,11 +214,15 @@ async fn r746_review_rotation_and_consumption_are_bound_to_the_live_operation_an
     assert!(review(&f, &op).is_err());
     assert!(apply(&f, valid).is_err());
     assert_eq!(history(&f), "authenticating");
-    assert!(op.publish(Projection::RevisionMatch(true)).is_err());
+    assert!(
+        op.publish(op.sample_comparison(Scope::SshRevision, true))
+            .is_err()
+    );
     assert!(!f.invoke(read(&op)).ok);
     wait.verify_driver_outcome(&op).unwrap();
     assert_eq!(history(&f), "reading");
-    op.publish(Projection::RevisionMatch(true)).unwrap();
+    op.publish(ssh::comparison::projection(&op.approval, Scope::SshRevision, true).unwrap())
+        .unwrap();
     let reply = f.invoke(read(&op)).result.unwrap();
     assert_eq!(reply["matches"], true);
     assert_eq!(reply.as_object().unwrap().len(), 4);
@@ -270,7 +277,8 @@ async fn r746_cancellation_revocation_and_host_changes_block_an_approved_but_unu
         }
         assert!(wait.verify_driver_outcome(&op).is_err(), "{change}");
         assert!(
-            op.publish(Projection::RevisionMatch(true)).is_err(),
+            op.publish(op.sample_comparison(Scope::SshRevision, true))
+                .is_err(),
             "{change}"
         );
         assert!(!f.invoke(read(&op)).ok);
@@ -340,7 +348,10 @@ async fn r746_restart_and_duplicate_proofs_invalidate_even_a_ready_revision() {
             assert_eq!(history(&f), "interrupted");
         } else {
             wait.verify_driver_outcome(&op).unwrap();
-            op.publish(Projection::RevisionMatch(true)).unwrap();
+            op.publish(
+                ssh::comparison::projection(&op.approval, Scope::SshRevision, true).unwrap(),
+            )
+            .unwrap();
             f.owner
                 .store_guard()
                 .unwrap()
@@ -378,7 +389,10 @@ async fn r746_reopening_the_main_window_never_inherits_an_earlier_factor_decisio
         assert!(apply(&f, other).is_err());
         assert!(apply(&f, msg).is_err());
         assert!(wait.verify_driver_outcome(&op).is_err());
-        assert!(op.publish(Projection::RevisionMatch(true)).is_err());
+        assert!(
+            op.publish(op.sample_comparison(Scope::SshRevision, true))
+                .is_err()
+        );
     }
 }
 
@@ -394,7 +408,10 @@ async fn r1586_factor_wait_allows_status_but_never_reopens_a_credential_read() {
         assert_eq!(f.invoke(status.clone()).result.unwrap()["state"], "reading");
         op.ensure_current().unwrap();
         assert!(ssh::reading_id(&op.approval).is_err());
-        assert!(op.publish(Projection::RevisionMatch(true)).is_err());
+        assert!(
+            op.publish(op.sample_comparison(Scope::SshRevision, true))
+                .is_err()
+        );
         assert_eq!(
             f.owner
                 .store_guard()
