@@ -64,6 +64,11 @@ function windowFixture(args: Record<string, unknown>, generation: string, owner:
   if (args.review === "settlementWindowV1" && cursor) {
     const changed = !changedWindow.has(owner);
     changedWindow.add(owner);
+    if (new URLSearchParams(location.search).get("billingRecheck") === "account") {
+      if (changed) items[0].accountAlias = "fedcba0987654321";
+      else items[12].held = false;
+      return { generation, review: args.review, end, items };
+    }
     return { generation, review: args.review, end: changed ? { ...end, watermark: "14" } : end, items };
   }
   if (args.review !== "settlementV1") throw new Error("Unexpected statement window review");

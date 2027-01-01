@@ -73,6 +73,55 @@ function matches(page: Page, generation: string, cursor: Cursor | null, settleme
     && (!cursor || cursor.watermark === next.watermark);
 }
 
+// Keep only ordered fingerprints of fields fixed by the signed revision.
+// A reservation can settle between views without a new statement, so the
+// held flag must come from the new transaction. Nothing goes into a store.
+type PageChecks = ReadonlyMap<number, { slots: number; rows: readonly string[] }>;
+
+async function fingerprints(items: Charge[]) {
+  const encoder = new TextEncoder();
+  return Promise.all(items.map(async (row) => {
+    const { ceiling, settlement } = row;
+    const text = JSON.stringify([
+      row.provider, row.accountAlias, row.receiptId, row.revision,
+      row.cycleStartMs, row.cycleEndMs, row.meteredAtMs, row.currency,
+      row.grossNano, row.discountNano, row.planId, row.coveredNano, row.totalNano, row.budgetNano,
+      Object.hasOwn(row, "ceiling"), ceiling && [ceiling.totalNanoUsd, ceiling.breached],
+      settlement && [settlement.effectiveAtMs, settlement.usdNumerator, settlement.sourceDenominator,
+        settlement.grossNanoUsd, settlement.grossRoundedUp, settlement.netRoundedUp],
+    ]);
+    const bytes = await crypto.subtle.digest("SHA-256", encoder.encode(text));
+    return Array.from(new Uint8Array(bytes), (v) => v.toString(16).padStart(2, "0")).join("");
+  }));
+}
+
+// The page projection omits unavailable rows, without exposing their
+// positions. A later complete projection may fill in the gaps only.
+function containsInOrder(all: readonly string[], visible: readonly string[]) {
+  let matched = 0;
+  for (const row of all) if (matched < visible.length && row === visible[matched]) matched++;
+  return matched === visible.length;
+}
+
+async function rememberPage(known: PageChecks | undefined, offset: number, page: Page): Promise<PageChecks | undefined> {
+  const slots = page.items.length + page.unavailable;
+  if (!known || !slots || offset + slots > MAX_REVIEW_ROWS || (!offset && !page.next)) return;
+  const rows = await fingerprints(page.items).catch(() => undefined);
+  if (!rows) return;
+  const previous = known.get(offset);
+  if (previous) {
+    if (previous.slots !== slots) throw new Error("Changed statement page size");
+    if (containsInOrder(previous.rows, rows)) return known;
+    if (!containsInOrder(rows, previous.rows)) {
+      // Two incomplete pages may omit different statements. Keep individual
+      // pages readable, but require a fresh pass before offering a sum.
+      if (previous.rows.length < slots && rows.length < slots) return;
+      throw new Error("Changed statement page");
+    }
+  }
+  return new Map(known).set(offset, { slots, rows });
+}
+
 function emptyAmounts() {
   return { count: 0, gross: 0n, discount: 0n, credit: 0n, budget: 0n, limited: 0, breached: 0 };
 }
@@ -204,19 +253,29 @@ type WindowResult = {
   items: Charge[];
 };
 
-function verifyWindow(value: WindowResult, generation: string, cursor: Cursor, count: number) {
+async function verifyWindow(value: WindowResult, generation: string, cursor: Cursor, count: number, checks?: PageChecks) {
   if (!fields(value, 4) || value.generation !== generation || value.review !== "settlementWindowV1"
     || !fields(value.end, 2) || value.end.offset !== cursor.offset || value.end.watermark !== cursor.watermark
     || !Array.isArray(value.items) || value.items.length !== count || count > MAX_REVIEW_ROWS
     || count <= cursor.offset || count > cursor.offset + PAGE_SIZE || !value.items.every((item) => readable(item, true))) {
     throw new Error("Invalid billing window");
   }
-  return { summary: subtotals(value.items), count };
+  const summary = subtotals(value.items);
+  // Repeated receipt labels cannot identify a unique line. Retain the
+  // existing warning, without publishing any amount.
+  if (!summary) return { summary, count };
+  const all = await fingerprints(value.items);
+  for (let offset = 0; offset < count; offset += PAGE_SIZE) {
+    const page = checks?.get(offset);
+    const rows = all.slice(offset, offset + PAGE_SIZE);
+    if (!page || page.slots !== rows.length || !containsInOrder(rows, page.rows)) throw new Error("Changed statement window");
+  }
+  return { summary, count };
 }
 
 export function FleetBillingHistory({ generation, settlement, complete, owned }: HistoryProps) {
   const t = useT();
-  const [loaded, setLoaded] = useState<{ page: Page; cursor: Cursor | null }>();
+  const [loaded, setLoaded] = useState<{ page: Page; cursor: Cursor | null; checks?: PageChecks }>();
   const [totals, setTotals] = useState<Totals>();
   const page = loaded?.page;
   const position = loaded?.cursor;
@@ -289,7 +348,9 @@ export function FleetBillingHistory({ generation, settlement, complete, owned }:
         if (!current()) return;
         // Keep only per-account summaries. Neither the full set of rows nor
         // any figures from previously visited pages survive this read.
-        setTotals(verifyWindow(result, generation, request.cursor, request.count));
+        const totals = await verifyWindow(result, generation, request.cursor, request.count, loaded?.checks);
+        if (!current()) return;
+        setTotals(totals);
       } else {
         const result = await invoke<Page>("orchestration_billing_history", {
           generation, cursor, ...(settlement ? { review: "settlementV1" } : {}),
@@ -301,7 +362,10 @@ export function FleetBillingHistory({ generation, settlement, complete, owned }:
           setState("failed");
           return;
         }
-        setLoaded({ page: result, cursor });
+        const known: PageChecks | undefined = request.kind === "first" ? new Map() : loaded?.checks;
+        const checks = complete && settlement ? await rememberPage(known, cursor?.offset ?? 0, result) : undefined;
+        if (!current()) return;
+        setLoaded({ page: result, cursor, checks });
       }
       setOpened(true);
       setState("loaded");
@@ -333,7 +397,7 @@ export function FleetBillingHistory({ generation, settlement, complete, owned }:
         onClick={() => page?.next && void load({ kind: "next", cursor: page.next })}>
         {t("orchestration.billNext")}
       </Button>}
-      {((count > 0 && count <= MAX_REVIEW_ROWS) || (busy && paging === "all")) &&
+      {((count > 0 && count <= MAX_REVIEW_ROWS && loaded?.checks) || (busy && paging === "all")) &&
         <Button busy={busy} data-testid="usage-billing-window"
           onClick={() => position && void load({ kind: "all", cursor: position, count })}>
           {busy ? t("orchestration.billLoading") : t("orchestration.billVerifyAll", { count })}
@@ -346,6 +410,7 @@ export function FleetBillingHistory({ generation, settlement, complete, owned }:
           page: 1 + (position?.offset ?? 0) / PAGE_SIZE,
         })} · </>}
         {count > MAX_REVIEW_ROWS ? t("orchestration.billWindowLimit", { count: MAX_REVIEW_ROWS })
+          : count > 0 && !loaded?.checks ? t("orchestration.billWindowRefresh")
           : t(state === "failed" ? "orchestration.billError" : state === "busy" ? "orchestration.billLoading"
           : page && !page.items.length && !page.unavailable ? "orchestration.billEmpty" : "orchestration.billHistoryHint")}
       </span>

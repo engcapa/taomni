@@ -16,7 +16,9 @@ const generation = "browser-stub-gen-1";
 const history = "orchestration_billing_history";
 const open = () => fireEvent.click(screen.getByTestId("usage-billing-history"));
 
-beforeEach(() => {
+beforeEach(async () => {
+  const { webcrypto } = await vi.importActual<{ webcrypto: Crypto }>("node:crypto");
+  vi.stubGlobal("crypto", webcrypto);
   window.history.replaceState({}, "", "/?fleetFixture=usage-pricing&settlement=valid&billingWindow=changed");
   setLocale("en");
   resetOrchestrationStub();
@@ -29,6 +31,7 @@ beforeEach(() => {
 
 afterEach(() => {
   cleanup();
+  vi.unstubAllGlobals();
   vault.setState(vault.getInitialState(), true);
   window.history.replaceState({}, "", original);
   setLocale(locale);
@@ -46,8 +49,11 @@ const full = { generation, cursor, review: "settlementWindowV1" };
 async function openLast() {
   open();
   expect(screen.queryByTestId(all)).toBeNull();
-  fireEvent.click(await screen.findByTestId(next));
-  await screen.findByTestId(previous);
+  // The page is published only after the original statement checks finish.
+  const advance = await screen.findByTestId(next, {}, { timeout: 6000 });
+  expect(advance).toBeEnabled();
+  fireEvent.click(advance);
+  await screen.findByTestId(previous, {}, { timeout: 6000 });
   return screen.getByTestId(all);
 }
 
@@ -101,6 +107,102 @@ it("rejects missing or extra rows, altered terms, extra fields, a foreign versio
     expect(screen.queryByTestId(panel)).toBeNull();
     expect(screen.queryByTestId(page)).toBeNull();
   }
+});
+
+it("withholds a total when the same cursor now names a different signed statement", async () => {
+  const current = await whole();
+  const items = current.items;
+  render(<FleetUsageView tasks={[]} />);
+  for (const [index, patch] of [
+    [0, { accountAlias: "a".repeat(16) }], [1, { receiptId: "new-receipt" }], [4, { revision: "2" }],
+    [12, { meteredAtMs: 1796169600001 }], [12, { cycleStartMs: 1796083200001 }],
+    [7, { grossNano: "350000000", discountNano: "100000000" }],
+    [2, { coveredNano: "0", planId: "another-plan" }],
+    [8, { ceiling: { totalNanoUsd: "300000000", breached: true } }],
+  ] as const) {
+    const button = await openLast();
+    const replaced = items.map((row, position) => position === index ? { ...row, ...patch } : row);
+    invoke.mockResolvedValueOnce({ ...current, end: cursor, items: replaced });
+    fireEvent.click(button);
+    await screen.findByText(/History unavailable/);
+    expect(screen.queryByTestId(panel)).toBeNull();
+    expect(screen.queryByTestId(page)).toBeNull();
+    expect(screen.queryByText(/another-plan|new-receipt/)).toBeNull();
+  }
+});
+
+it("binds the order of each reviewed page but accepts a newly settled hold and reordered object keys", async () => {
+  const current = await whole();
+  const rows = current.items;
+  render(<FleetUsageView tasks={[]} />);
+  const button = await openLast();
+  invoke.mockResolvedValueOnce({ ...current, end: cursor, items: [rows[1], rows[0], ...rows.slice(2)] });
+  fireEvent.click(button);
+  await screen.findByText(/History unavailable/);
+  expect(screen.queryByTestId(panel)).toBeNull();
+  const retry = await openLast();
+  const settled = rows.map((row) => ({ ...Object.fromEntries(Object.entries(row).reverse()), held: false }));
+  invoke.mockResolvedValueOnce({ ...current, end: cursor, items: settled });
+  fireEvent.click(retry);
+  const view = await screen.findByTestId(panel);
+  expect(view).toHaveTextContent("Settled (13) · USD 3.5");
+  expect(view).not.toHaveTextContent("On hold");
+});
+
+it("rechecks the visible rows of an earlier partial page while allowing missing evidence to arrive", async () => {
+  const current = await whole();
+  const rows = current.items;
+  render(<FleetUsageView tasks={[]} />);
+  for (const replace of [true, false]) {
+    const visible = [rows[0], ...rows.slice(2, 12)];
+    invoke.mockResolvedValueOnce({ generation, review: "settlementV1", items: visible, unavailable: 1, next: cursor });
+    const button = await openLast();
+    const items = rows.map((row, i) => replace && i === 2 ? { ...row, revision: "3" } : row);
+    invoke.mockResolvedValueOnce({ ...current, end: cursor, items });
+    fireEvent.click(button);
+    if (replace) {
+      await screen.findByText(/History unavailable/);
+      expect(screen.queryByTestId(panel)).toBeNull();
+    } else {
+      expect(await screen.findByTestId(panel)).toHaveTextContent("Verified all 13 current statements together");
+    }
+  }
+});
+
+it("rejects a changed prior receipt on back navigation before any total is requested", async () => {
+  const current = await whole();
+  render(<FleetUsageView tasks={[]} />);
+  await openLast();
+  const items = current.items.slice(0, 12).map((row, i) => i === 2 ? { ...row, receiptId: "foreign" } : row);
+  invoke.mockResolvedValueOnce({ generation, review: "settlementV1", items, unavailable: 0, next: cursor });
+  fireEvent.click(screen.getByTestId(previous));
+  await screen.findByText(/History unavailable/);
+  expect(screen.queryByTestId(page)).toBeNull();
+  expect(screen.queryByTestId(panel)).toBeNull();
+  expect(invoke).not.toHaveBeenCalledWith(history, full);
+});
+
+it("uses the current combined read after explicit recovery from a same-cursor account substitution", async () => {
+  window.history.replaceState({}, "", window.location.href + "&billingRecheck=account");
+  render(<FleetUsageView tasks={[]} />);
+  fireEvent.click(await openLast());
+  await screen.findByText(/History unavailable/);
+  expect(screen.queryByTestId(panel)).toBeNull();
+  fireEvent.click(await openLast());
+  expect(await screen.findByTestId(panel)).toHaveTextContent("Settled (13) · USD 3.5");
+  expect(screen.queryByTestId(page)).toBeNull();
+});
+
+it("never publishes a total when the original statement checks cannot be retained", async () => {
+  vi.stubGlobal("crypto", { randomUUID: crypto.randomUUID.bind(crypto) });
+  render(<FleetUsageView tasks={[]} />);
+  open();
+  fireEvent.click(await screen.findByTestId(next));
+  await screen.findByTestId(previous);
+  expect(screen.getByTestId(panel)).toHaveTextContent("On hold (1)");
+  expect(screen.queryByTestId(all)).toBeNull();
+  expect(screen.getByTestId("usage-billing-history-status")).toHaveTextContent("Refresh to verify all statements");
+  expect(invoke).not.toHaveBeenCalledWith(history, full);
 });
 
 it("does not add repeated receipt labels across pages or keep per-invoice details", async () => {
