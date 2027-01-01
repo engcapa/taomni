@@ -5,7 +5,7 @@ covers: [F-STORAGE-1, F-BACKUP-2]
 ui_standard: [UI-FRM-01, UI-FRM-06, UI-OTH-03]
 tags: [storage, settings, p1]
 modes: [native]
-native_platforms: [Linux]
+native_platforms: [Linux, Windows, macOS]
 fixtures: [reset_db, backup_cloud, file_open_files]
 timeout_sec: 240
 steps:

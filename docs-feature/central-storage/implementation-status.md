@@ -57,6 +57,6 @@
 
 在 `src-tauri/` 运行 `cargo test -p taomni-storage --locked`、`cargo clippy -p taomni-storage --all-targets --locked --no-deps -- -D warnings`、`cargo fmt -p taomni-storage --check` 和 `cargo check -p taomni --lib --locked`。回环服务覆盖 HTTP 鉴权重试、目录分页、分片恢复、下载范围异常、丢回执、权限与配额、限流取消，以及三个独立客户端重建两种模式的文件历史。
 
-在仓库根目录运行 `pnpm build`、`pnpm exec vitest run src/components/settings/storage/StoragePanel.test.tsx src/components/settings/RemoteBackupPanel.test.tsx src/components/settings/SettingsPanel.test.tsx src/components/settings/settingsSearch.test.ts`。托管用例为 `TC-SYNC-008`、`TC-SYNC-009`、`TC-STORAGE-001` 和两个 `TC-UIC-DLG-storage-…`。另在隔离的 Linux 调试版 QA 配置运行 `TC-STORAGE-002`，核对真实文件选择器、凭据服务、模拟授权续期和恢复后的文件摘要。只用合成数据执行真实飞书验证。
+在仓库根目录运行 `pnpm build`、`pnpm exec vitest run src/components/settings/storage/StoragePanel.test.tsx src/components/settings/RemoteBackupPanel.test.tsx src/components/settings/SettingsPanel.test.tsx src/components/settings/settingsSearch.test.ts`。托管用例为 `TC-SYNC-008`、`TC-SYNC-009`、`TC-STORAGE-001` 和两个 `TC-UIC-DLG-storage-…`。另分别在 Linux、Windows 和 macOS 隔离调试版 QA 配置运行 `TC-STORAGE-002`，核对真实文件选择器、凭据服务、模拟授权续期和恢复后的文件摘要。只用合成数据执行真实飞书验证。
 
-数据集单元测试可运行 `cargo test --locked --lib -p taomni-sync -p taomni-plugin-mfa` 和 `cargo test --locked --lib -p taomni -- notes::sync:: storage::datasets:: storage::connection:: backup::feishu::`。界面验证见 TC-STORAGE-003、TC-STORAGE-004、TC-MFA-013 和 TC-MFA-014。签名宿主和旧库迁移交给 QA Signed MFA Installation 工作流。
+数据集单元测试可运行 `cargo test --locked --lib -p taomni-sync -p taomni-plugin-mfa` 和 `cargo test --locked --lib -p taomni -- notes::sync:: storage::datasets:: storage::connection:: backup::feishu::`。界面验证见 TC-STORAGE-003、TC-STORAGE-004、TC-STORAGE-005、TC-MFA-013 和 TC-MFA-014。签名宿主和旧库迁移交给 QA Signed MFA Installation 工作流。

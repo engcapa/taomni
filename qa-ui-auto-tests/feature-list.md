@@ -13882,7 +13882,7 @@ controls:
   kind: display
 -->
 
-- TC-SYNC-008 验证无备份目标时独立设置的代理。TC-SYNC-009 验证文件空间创建、保护方式和恢复历史。TC-STORAGE-001 验证错误恢复码、重试与退出。创建与加入的键盘流程由两个 TC-UIC-DLG-storage 用例覆盖。TC-STORAGE-002 通过 Linux 调试版的本机回环服务检查系统凭据、文件对话框和还原字节。TC-STORAGE-003 覆盖 TOTP 配对、排除 HOTP 和手动确认。TC-STORAGE-004 覆盖本机 Notes 的原生加密迁移与重复预览。TC-STORAGE-005 在 Linux 安装签名 MFA 模块，验证已有账户配对、暂缓、提交、回读与 HOTP 计数保留。实盘授权、原件可见范围与历史保留需要测试租户验证。
+- TC-SYNC-008 验证无备份目标时独立设置的代理。TC-SYNC-009 验证文件空间创建、保护方式和恢复历史。TC-STORAGE-001 验证错误恢复码、重试与退出。创建与加入的键盘流程由两个 TC-UIC-DLG-storage 用例覆盖。TC-STORAGE-002 通过三平台调试版的本机回环服务检查系统凭据、文件对话框和还原字节。TC-STORAGE-003 覆盖 TOTP 配对、排除 HOTP 和手动确认。TC-STORAGE-004 覆盖本机 Notes 的原生加密迁移与重复预览。TC-STORAGE-005 在三平台安装签名 MFA 模块，验证已有账户配对、暂缓、提交、回读与 HOTP 计数保留。实盘授权、原件可见范围与历史保留需要测试租户验证。
 
 ### 27.4a 云端备份连接（开发中）
 

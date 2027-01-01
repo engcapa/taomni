@@ -8,7 +8,7 @@ covers: [F-STORAGE-1, F-MFA-1, F-Modules-1, F-BACKUP-2]
 ui_standard: [UI-FRM-01, UI-BTN-03]
 tags: [storage, mfa, modules, native-boundary, p0]
 modes: [native]
-native_platforms: [Linux]
+native_platforms: [Linux, Windows, macOS]
 fixtures: [reset_db, module_signed_mfa_archive, backup_cloud]
 timeout_sec: 360
 steps:

@@ -5,7 +5,7 @@ covers: [F-STORAGE-1, F-TAO-1]
 ui_standard: [UI-FRM-01, UI-FRM-06]
 tags: [storage, settings, notes, p1]
 modes: [native]
-native_platforms: [Linux]
+native_platforms: [Linux, Windows, macOS]
 fixtures: [reset_db, backup_cloud]
 timeout_sec: 180
 steps:
