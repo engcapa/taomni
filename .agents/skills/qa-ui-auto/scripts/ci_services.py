@@ -20,6 +20,7 @@ import zipfile
 import yaml
 
 from qa_ui_auto.ci import write_json
+from qa_ui_auto.console_process import console_kwargs
 from ci_mysql import initialize_mysql
 
 # Scriptable RFB server shared with the VNC skill: it logs every client message
@@ -34,7 +35,8 @@ def command(argv, **kwargs):
     # Deliberately do not log argv: account setup contains disposable passwords.
     try:
         result = subprocess.run([str(a) for a in argv], capture_output=True, text=True,
-                                encoding="utf-8", errors="replace", timeout=kwargs.pop("timeout", 180), **kwargs)
+                                encoding="utf-8", errors="replace", timeout=kwargs.pop("timeout", 180),
+                                **console_kwargs(), **kwargs)
     except FileNotFoundError as error:
         # Identify the missing executable without exposing credential arguments.
         raise RuntimeError(f"Required service executable is missing: {argv[0]}") from error
@@ -291,11 +293,13 @@ class Services:
 
     def start_process(self, argv, name):
         log = self.stack.enter_context((self.root / f"{name}.log").open("w", encoding="utf-8"))
-        process = subprocess.Popen([str(a) for a in argv], stdout=log, stderr=subprocess.STDOUT)
+        process = subprocess.Popen([str(a) for a in argv], stdout=log, stderr=subprocess.STDOUT,
+                                   **console_kwargs())
         def stop():
             if process.poll() is None:
                 if platform.system() == "Windows":
-                    subprocess.run(["taskkill", "/PID", str(process.pid), "/T", "/F"], capture_output=True)
+                    subprocess.run(["taskkill", "/PID", str(process.pid), "/T", "/F"],
+                                   capture_output=True, **console_kwargs())
                 else:
                     process.terminate()
                 try:
@@ -364,7 +368,7 @@ class Services:
                        "New-LocalUser -Name $env:QA_SERVICE_USER -Password $pw -PasswordNeverExpires | Out-Null; "
                        "$cred=[PSCredential]::new($env:QA_SERVICE_USER,$pw); "
                        "Start-Process $env:WINDIR\\System32\\cmd.exe -Credential $cred -LoadUserProfile "
-                       "-ArgumentList '/c exit 0' -Wait")
+                       "-WindowStyle Hidden -ArgumentList '/c exit 0' -Wait")
             self.cleanup_action("local-ssh-user", lambda: powershell("Remove-LocalUser -Name $env:QA_SERVICE_USER"))
             remote_dir = f"C:/qa-temp-{user}"
             powershell(f"New-Item -ItemType Directory -Force '{remote_dir}' | Out-Null; "

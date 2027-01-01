@@ -6,6 +6,7 @@ import subprocess
 from installed_desktop_mode_lease import observe_desktop_owner
 from installed_windows_mfa import capture_window, installed_windows_desktop, verify_mfa_controls
 from modular_bundle_inventory import write_json
+from qa_ui_auto.console_process import console_kwargs
 from qa_ui_auto.fixtures.module_legacy_mfa import APP_ID, PASSWORD
 from qa_ui_auto.fixtures.module_marketplace import ORIGIN
 from qa_ui_auto.module_marketplace_observation import observe_legacy_roster
@@ -17,7 +18,7 @@ def controls(owner, phase, evidence, **inputs):
         "powershell.exe", "-NoProfile", "-NonInteractive", "-Sta", "-File", str(script),
         "-OwnerId", str(owner.pid), "-Phase", phase,
     ], input=json.dumps(inputs), capture_output=True, text=True, encoding="utf-8", errors="replace",
-       timeout=315 if phase == "open-store" else 90)
+       timeout=315 if phase == "open-store" else 90, **console_kwargs())
     if result.returncode:
         (evidence / f"{phase}-error.log").write_text(result.stderr, encoding="utf-8")
         if phase == "open-store" and owner.poll() is None:

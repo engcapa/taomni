@@ -8,6 +8,8 @@ import re
 import subprocess
 from pathlib import Path
 
+from .console_process import console_kwargs
+
 
 def digest_file(path: Path) -> str:
     digest = hashlib.sha256()
@@ -19,7 +21,7 @@ def digest_file(path: Path) -> str:
 
 def repository_files(root: Path) -> list[str]:
     raw = subprocess.check_output(
-        ["git", "ls-files", "-z", "--cached", "--others", "--exclude-standard"], cwd=root,
+        ["git", "ls-files", "-z", "--cached", "--others", "--exclude-standard"], cwd=root, **console_kwargs(),
     )
     return sorted(set(raw.decode("utf-8").split("\0")) - {""})
 

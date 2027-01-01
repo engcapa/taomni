@@ -22,7 +22,7 @@ PROJECT = Path(__file__).resolve().parent
 ROOT = PROJECT.parents[3]
 WORK = ROOT / "qa-ui-auto-report/_local/bv2-cef-qa"
 sys.path.insert(0, str(ROOT / "qa-ui-auto-tests/native/runbooks"))
-from verify_cef_catalog_windows import check_tree, file_digest, publish_verified
+from verify_cef_catalog_windows import NO_WINDOW, check_tree, file_digest, publish_verified
 from verify_cef_windows import (
     COMPARISON, NOTICES, PINS, SANDBOX_HASH, VERSION, WINDOWS_SDK,
     check_distribution, inspect, notices, relative, require,
@@ -173,7 +173,8 @@ def compile_client(sdk: Path, build: Path, *, link_version: str | None = None,
     ]
     with log.open("xb") as output:
         for command in commands:
-            subprocess.run(command, check=True, timeout=900, stdout=output, stderr=subprocess.STDOUT)
+            subprocess.run(command, check=True, timeout=900, stdout=output, stderr=subprocess.STDOUT,
+                           creationflags=NO_WINDOW)
     host = build / HOST
     check_bootstrap(host)
     check_host_imports(host)
@@ -183,7 +184,7 @@ def compile_client(sdk: Path, build: Path, *, link_version: str | None = None,
 def check_host_imports(host: Path) -> None:
     """Require the comparison supervisor to remain independent of the engine."""
     result = subprocess.run(["dumpbin.exe", "/DEPENDENTS", str(host)], check=True,
-                            timeout=45, stdout=subprocess.PIPE)
+                            timeout=45, stdout=subprocess.PIPE, creationflags=NO_WINDOW)
     imports = {line.strip().lower() for line in result.stdout.splitlines()
                if line.strip().lower().endswith(b".dll")}
     require(imports == {b"bcrypt.dll", b"wintrust.dll", b"shell32.dll", b"kernel32.dll"},
@@ -200,7 +201,7 @@ def authenticode(runtime: Path, pin: str | None = None, *, trusted: bool = False
     if trusted:
         require(pin is not None, "an independent QA pin is required")
         args += ["-RequireWindowsTrust"]
-    result = subprocess.run(args, check=True, stdout=subprocess.PIPE, timeout=180)
+    result = subprocess.run(args, check=True, stdout=subprocess.PIPE, timeout=180, creationflags=NO_WINDOW)
     observation = json.loads(result.stdout)
     require(set(observation["qaImages"]) == QA_IMAGES and observation["microsoftImage"] == VENDOR,
             "unexpected signing inventory")
@@ -345,7 +346,7 @@ def check_rejections(candidate: Path, record: dict) -> dict:
             result = subprocess.run(
                 [str(shell), "-NoProfile", "-NonInteractive", "-File", str(PROJECT / "sign-qa.ps1"),
                  "-Runtime", str(root), "-VerifyPin", bad_pin],
-                capture_output=True, timeout=120,
+                capture_output=True, timeout=120, creationflags=NO_WINDOW,
             )
             require(result.returncode == 1 and reason.encode() in result.stderr,
                     "unexpected negative-control result: " + label)

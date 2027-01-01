@@ -17,13 +17,15 @@ import tempfile
 import time
 from pathlib import Path
 
+from .console_process import console_kwargs
+
 SYSTEM = platform.system()
 
 
 def _run(argv: list[str], *, env: dict | None = None, timeout: float = 30.0,
          input_bytes: bytes | None = None) -> bytes:
     result = subprocess.run(argv, input=input_bytes, capture_output=True, timeout=timeout,
-                            env={**os.environ, **(env or {})})
+                            env={**os.environ, **(env or {})}, **console_kwargs())
     if result.returncode:
         raise RuntimeError(f"{Path(argv[0]).name} failed ({result.returncode}): "
                            f"{result.stderr.decode('utf-8', 'replace')[-1500:]}")

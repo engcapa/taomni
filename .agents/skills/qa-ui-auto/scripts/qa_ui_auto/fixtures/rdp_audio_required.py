@@ -32,6 +32,8 @@ import time
 from pathlib import Path
 from typing import Any
 
+from ..console_process import console_kwargs
+
 _PROCESSES: list[subprocess.Popen] = []
 _NULL_SINK = "taomni_rdp_null"
 _MODULES: list[str] = []
@@ -139,7 +141,7 @@ def _windows_microphone_consent() -> str:
         return "microphone consent unchanged (local run)"
     result = subprocess.run(
         ["powershell", "-NoProfile", "-NonInteractive", "-Command", _WINDOWS_MIC_CONSENT],
-        capture_output=True, text=True, timeout=60,
+        capture_output=True, text=True, timeout=60, **console_kwargs(),
     )
     if result.returncode:
         return "microphone consent not granted: " + (result.stderr or result.stdout)[-300:]
@@ -160,7 +162,7 @@ def _restore_windows_microphone_consent() -> None:
         else:
             lines.append(f"Set-ItemProperty -Path '{quoted}' -Name Value -Value '{str(value).replace(chr(39), chr(39) * 2)}' -Type String")
     subprocess.run(["powershell", "-NoProfile", "-NonInteractive", "-Command", "\n".join(lines)],
-                   capture_output=True, text=True, timeout=60)
+                   capture_output=True, text=True, timeout=60, **console_kwargs())
     _MIC_CONSENT_PREVIOUS.clear()
 
 
@@ -169,7 +171,7 @@ def _windows(ctx: Any) -> str:
 
     result = subprocess.run(
         ["powershell", "-NoProfile", "-NonInteractive", "-Command", _WINDOWS_AUDIO],
-        capture_output=True, text=True, timeout=120,
+        capture_output=True, text=True, timeout=120, **console_kwargs(),
     )
     if result.returncode:
         raise FixtureSkip("could not start the Windows Audio services (elevation required?): "

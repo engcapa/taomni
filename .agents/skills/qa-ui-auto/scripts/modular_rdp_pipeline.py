@@ -12,6 +12,7 @@ import subprocess
 import time
 
 from modular_bundle_inventory import digest, write_json
+from qa_ui_auto.console_process import console_kwargs
 from qa_ui_auto.fixtures.module_legacy_mfa import isolated_desktop
 from qa_ui_auto.native_steps import NativeStepContext, run_native_step
 from qa_ui_auto.rdp_helpers.report_assertions import P95_METRIC, report_expectations
@@ -71,6 +72,7 @@ def trial_server(binary, route, directory, sample_point=None):
             [str(binary), "--ignored", "--exact", SERVER, "--nocapture"],
             env=environment,
             stdin=subprocess.PIPE, stdout=log, stderr=subprocess.STDOUT, start_new_session=not windows,
+            **console_kwargs(),
         )
     try:
         encoder = wait_for_listener(process, directory / "encoder.json")
@@ -84,7 +86,7 @@ def trial_server(binary, route, directory, sample_point=None):
         except subprocess.TimeoutExpired:
             if windows:
                 subprocess.run(["taskkill.exe", "/PID", str(process.pid), "/T", "/F"],
-                               capture_output=True, timeout=10)
+                               capture_output=True, timeout=10, **console_kwargs())
             else:
                 os.killpg(process.pid, signal.SIGKILL)
             process.wait(timeout=10)

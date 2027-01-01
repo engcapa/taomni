@@ -533,6 +533,7 @@ class NativeIsolationTest(unittest.TestCase):
                 kill.assert_called_once_with(
                     ["taskkill", "/PID", "31415", "/T", "/F"],
                     capture_output=True, text=True, timeout=20,
+                    **({"creationflags": subprocess.CREATE_NO_WINDOW} if os.name == "nt" else {}),
                 )
                 process.wait.assert_called_once_with(timeout=5)
                 self.assertIsNone(driver.proc)

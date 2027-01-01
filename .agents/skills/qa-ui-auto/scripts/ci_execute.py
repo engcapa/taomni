@@ -17,6 +17,7 @@ from typing import TYPE_CHECKING
 
 import yaml
 
+from qa_ui_auto.console_process import console_kwargs
 from qa_ui_auto.ci import selection_digest, selection_entry, write_json
 from qa_ui_auto.ci_sharding import execution_workers
 
@@ -124,7 +125,7 @@ def main():
         if process.poll() is not None:
             return
         if sys.platform == "win32":
-            subprocess.run(["taskkill", "/PID", str(process.pid), "/T", "/F"], capture_output=True)
+            subprocess.run(["taskkill", "/PID", str(process.pid), "/T", "/F"], capture_output=True, **console_kwargs())
         else:
             os.killpg(process.pid, signal.SIGTERM)
         try:
@@ -137,7 +138,7 @@ def main():
             process.wait()
 
     def launch(stack, command, **kwargs):
-        process = subprocess.Popen(command, start_new_session=sys.platform != "win32", **kwargs)
+        process = subprocess.Popen(command, start_new_session=sys.platform != "win32", **kwargs, **console_kwargs())
         stack.callback(stop, process)
         return process
 
