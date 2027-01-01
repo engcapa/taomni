@@ -76,7 +76,7 @@ def sign_adhoc(app: Path) -> None:
                         str(path)], check=True)
 
 
-def windows(cache: Path, root: Path, dock: bool, probe: bool = False) -> tuple[bytes, dict]:
+def windows(cache: Path, root: Path, dock: bool, probe: bool = False, media: bool = False) -> tuple[bytes, dict]:
     spec = importlib.util.spec_from_file_location("tao_runtime",
         ROOT / ".github/actions/tao-browser-runtime/build.py")
     action = importlib.util.module_from_spec(spec)
@@ -93,7 +93,7 @@ def windows(cache: Path, root: Path, dock: bool, probe: bool = False) -> tuple[b
     env["_CL_"] = (rf'/experimental:deterministic "/pathmap:{sdk}=X:\cef" '
                    rf'"/pathmap:{MODULE / "native"}=X:\tao-browser" '
                    rf'"/pathmap:{objects}=X:\build"')
-    compile_client(sdk, objects, args, dock, env, probe)
+    compile_client(sdk, objects, args, dock, env, probe, media)
     client = runtime / "taomni_browser.dll"
     shutil.copyfile(objects / client.name, client)
     files, index = {}, {}
@@ -119,10 +119,11 @@ def windows(cache: Path, root: Path, dock: bool, probe: bool = False) -> tuple[b
     return raw, files
 
 
-def compile_client(sdk: Path, objects: Path, args: list[str], dock: bool, env: dict, probe: bool) -> None:
+def compile_client(sdk: Path, objects: Path, args: list[str], dock: bool, env: dict, probe: bool, media: bool) -> None:
     subprocess.run([
         "cmake", "-G", "Ninja", "-S", str(MODULE / "native"), "-B", str(objects),
         f"-DCEF_ROOT={sdk}", "-DCMAKE_BUILD_TYPE=Release", "-DUSE_SANDBOX=ON",
+        "-DTAO_QA_MEDIA_SOURCE=" + ("ON" if media else "OFF"),
         "-DTAO_QA_DEVTOOLS_PROBE=" + ("ON" if probe else "OFF"),
         "-DTAO_VIEWS_DOCK_PROTOTYPE=" + ("ON" if dock else "OFF"), *args,
     ], check=True)
@@ -130,13 +131,13 @@ def compile_client(sdk: Path, objects: Path, args: list[str], dock: bool, env: d
                    check=True, env=env)
 
 
-def prepare(cache: Path, root: Path, dock: bool, probe: bool = False) -> tuple[bytes, dict]:
+def prepare(cache: Path, root: Path, dock: bool, probe: bool = False, media: bool = False) -> tuple[bytes, dict]:
     target = current()
     require(root.resolve() == root and cache.resolve() == cache and not root.exists(),
             "use an empty, canonical runtime directory")
     root.mkdir(mode=0o700, parents=True)
     if target.startswith("windows"):
-        return windows(cache, root, dock, probe)
+        return windows(cache, root, dock, probe, media)
     slug = {"linux-x86_64": "linux64", "darwin-x86_64": "macosx64",
             "darwin-aarch64": "macosarm64"}[target]
     require(posix_runtime.CEF == vendor.VERSION, "unreviewed SDK change")
@@ -146,7 +147,7 @@ def prepare(cache: Path, root: Path, dock: bool, probe: bool = False) -> tuple[b
     args = ["-DTAO_POSIX_CANDIDATE=ON", "-DCMAKE_CXX_COMPILER=clang++", "-DCMAKE_C_COMPILER=clang"]
     if target.startswith("darwin"):
         args.append("-DCMAKE_OSX_ARCHITECTURES=" + platform.machine())
-    compile_client(sdk, objects, args, dock, os.environ.copy(), probe)
+    compile_client(sdk, objects, args, dock, os.environ.copy(), probe, media)
     if target.startswith("darwin"):
         sign_adhoc(objects / "Release" / (posix_runtime.APP + ".app"))
     return posix_runtime.inventory(sdk, objects / "Release", target)

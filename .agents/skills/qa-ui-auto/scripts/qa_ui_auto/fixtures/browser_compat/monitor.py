@@ -18,7 +18,9 @@ WINDOWS = platform.system() == "Windows"
 LINUX = platform.system() == "Linux"
 PROHIBITED = ("--remote-debugging", "--ignore-certificate-errors", "--disable-web-security",
               "--allow-running-insecure-content", "--disable-gpu-sandbox", "--single-process",
-              "--enable-media-stream", "--allow-insecure-localhost", "--auto-select-desktop-capture-source")
+              "--enable-media-stream", "--allow-insecure-localhost", "--use-fake-ui-for-media-stream",
+              "--auto-accept-camera-and-microphone-capture", "--auto-select-screen-capture-source",
+              "--auto-select-tab-capture-source-by-title", "--auto-select-desktop-capture-source")
 RESTRICTED = ("--force-webrtc-ip-handling-policy", "--disable-quic")
 NEEDED = {"gpu", "network", "renderer"}
 HOST_NAME = HOST[:15] if not WINDOWS else HOST
@@ -217,6 +219,9 @@ def census(bundle, *, instances=1, diagnostic=False, chrome=True):
                   "A child type is outside the signed engine policy")
             check(not any(arg.startswith(PROHIBITED) or (chrome and arg.startswith(RESTRICTED)) for arg in args),
                   "Forbidden command-line policy in an installed browser")
+            if any(arg.startswith("--use-fake-device-for-media-stream") for arg in args):
+                check(not diagnostic and bundle.record.get("mediaSource"),
+                      "A synthetic device was present outside its own qualification")
             image = Path(proc.exe()).resolve()
             if image not in images:
                 check(member in inventory and digest_file(image) == inventory[member]["sha256"],

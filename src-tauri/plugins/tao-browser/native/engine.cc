@@ -20,6 +20,11 @@ bool SafeFlags(CefRefPtr<CefCommandLine> args, bool diagnostic) {
                           "disable-landlock-sandbox", "no-zygote", "zygote-cmd-prefix",
                           "single-process", "in-process-gpu", "disable-web-security",
                           "enable-media-stream", "use-fake-ui-for-media-stream",
+                          "auto-accept-camera-and-microphone-capture",
+                          "auto-select-tab-capture-source-by-title",
+#ifndef TAO_QA_MEDIA_SOURCE
+                          "use-fake-device-for-media-stream",
+#endif
                           "auto-select-desktop-capture-source", "auto-select-screen-capture-source",
                           "allow-sandbox-debugging", "remote-debugging-port",
                           "remote-debugging-pipe", "enable-unsafe-swiftshader",
@@ -86,6 +91,13 @@ class Engine final : public CefApp, public CefBrowserProcessHandler, public CefT
   void OnBeforeCommandLineProcessing(const CefString& type, CefRefPtr<CefCommandLine> args) override {
     if (!type.empty()) return;
     if (!SafeFlags(args, lease_.diagnostic)) std::_Exit(73);
+#ifdef TAO_QA_MEDIA_SOURCE
+    // A separate, pinned QA executable. Provide audio and video samples
+    // without access to the user's devices. Do not automate permissions.
+    if (!lease_.devices || !lease_.route.Chrome() || lease_.diagnostic ||
+        args->HasSwitch("use-fake-device-for-media-stream")) std::_Exit(73);
+    args->AppendSwitch("use-fake-device-for-media-stream");
+#endif
     if (lease_.route.Chrome()) {
       for (const char* key : {"enable-quic", "disable-quic", "force-webrtc-ip-handling-policy",
                               "host-resolver-rules", "proxy-server", "proxy-pac-url",
