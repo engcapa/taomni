@@ -3,7 +3,7 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { AppDialogProvider } from "../../../lib/appDialogs";
 import { getLocale, setLocale } from "../../../lib/i18n";
 import {
-  costReport, currentReport, providerKey, utcDate, utcDay, utcToday, validCostScope, type CostJob, type CostView,
+  costRecheck, costReport, currentReport, recoveredReport, providerKey, utcDate, utcDay, utcToday, validCostScope, type CostJob, type CostView,
 } from "../../../lib/orchestration/costReport";
 import { useOrchestrationStore as fleet } from "../../../stores/orchestrationStore";
 import { useVaultStore as vault } from "../../../stores/vaultStore";
@@ -317,4 +317,112 @@ it("requires an unlocked usage owner and a live subscription before accepting a 
   });
   expect(screen.queryByTestId("usage-cost-open")).toBeNull();
   expect(commands()).toEqual([]);
+});
+
+it.each(["project", "review", "preview", "route"])("retains the original %s across two contradictory refreshes", async field => {
+  const original = pending();
+  const other = snapshot({
+    ...original,
+    ...(field === "project" && { selection: { ...selection, project: "proj_replacement" } }),
+    ...(field === "review" && { review: "22345678-1234-4234-8234-123456789012" }),
+    ...(field === "route" && { route: { mode: "settings" as const } }),
+  });
+  if (field === "preview") other.previewOnly = true;
+  let result = snapshot(original);
+  invoke.mockImplementation((name, args) => name === endpoint ? result : invokeOrchestration(name, args));
+  view();
+  click("open");
+  await screen.findByTestId("usage-cost-key");
+  fill("key", "sk-admin-exercise_only");
+  result = other;
+  for (let i = 0; i < 2; i++) {
+    await act(async () => click("refresh"));
+    expect(id("error")).toBeVisible();
+    expect(screen.queryByTestId("usage-cost-target")).toBeNull();
+    expect(screen.queryByTestId("usage-cost-send")).toBeNull();
+  }
+  result = snapshot(original);
+  click("refresh");
+  expect(await screen.findByTestId("usage-cost-target")).toHaveTextContent(selection.project);
+  expect(id("key")).toHaveValue("");
+  expect(commands().map(action => action.type)).toEqual(["status", "status", "status", "status"]);
+  expect(JSON.stringify(commands())).not.toContain("exercise_only");
+});
+
+it("does not replace a terminal statement with a different balanced ledger or progress", () => {
+  const original: CostJob = {
+    ...pending(), status: "ready", pages: 1, bytes: 128, total: 128,
+    summary: {
+      reportedDays: 1, amountNano: "8", listNano: null, refreshedAtMs: null,
+      days: Array.from({ length: 7 }, (_, i) => ({ startMs: selection.startMs + i * utcDay,
+        amountNano: i === 1 ? "8" : null, listNano: null })),
+    },
+  };
+  const accepts = (item: CostJob) => currentReport(snapshot(item), generation, { type: "status" }, snapshot(original));
+  expect(accepts(structuredClone(original))).toBe(true);
+  const moved = structuredClone(original);
+  moved.summary!.days[1].amountNano = null;
+  moved.summary!.days[2].amountNano = "8";
+  expect(accepts(moved)).toBe(false);
+  expect(accepts({ ...original, pages: 2 })).toBe(false);
+  expect(accepts({ ...original, total: null })).toBe(false);
+  const failed: CostJob = { ...pending(), status: "failed", reason: "route" };
+  expect(currentReport(snapshot({ ...failed, reason: "permission" }), generation,
+    { type: "status" }, snapshot(failed))).toBe(false);
+});
+
+it("checks a lost submit, cancellation or clear against the original receipt without retaining an admin key", () => {
+  const job = pending();
+  const original = snapshot(job);
+  const start = costRecheck(original, { type: "start", review: token, key: "sk-admin-exercise_only", confirmed: true });
+  expect(start.action).toEqual({ type: "start", review: token });
+  expect(JSON.stringify(start)).not.toContain("exercise_only");
+  const reading = snapshot({ ...job, status: "reading", bytes: 11 });
+  expect(recoveredReport(reading, start)).toBe(true);
+  expect(recoveredReport({ ...reading, previewOnly: true }, start)).toBe(false);
+  expect(recoveredReport(snapshot({ ...job, status: "reading", selection: { ...selection, project: "proj_foreign" } }), start)).toBe(false);
+  const stop = costRecheck(original, { type: "cancel", review: token });
+  const cancelled = snapshot({ ...job, status: "cancelled" });
+  expect(recoveredReport(cancelled, stop)).toBe(true);
+  expect(recoveredReport(reading, stop)).toBe(false);
+  const clear = costRecheck(cancelled, { type: "clear", review: token });
+  expect(recoveredReport({ ...cancelled, job: null }, clear)).toBe(true);
+  expect(recoveredReport({ ...cancelled, generation: "other", job: null }, clear)).toBe(false);
+  const review = costRecheck({ ...original, job: null }, { type: "review", selection, route: job.route });
+  expect(recoveredReport(original, review)).toBe(true);
+  expect(recoveredReport(snapshot({ ...job, selection: { ...selection, provider: "anthropic", project: "wrkspc_unrelated" } }), review)).toBe(false);
+});
+
+it("recovers only the original browser review after two foreign status replies without resubmitting", async () => {
+  view();
+  await open();
+  fill("project", "proj_recheck");
+  click("review");
+  expect(await screen.findByTestId("usage-cost-target")).toHaveTextContent("proj_recheck");
+  for (let i = 0; i < 2; i++) {
+    await act(async () => click("refresh"));
+    expect(id("error")).toHaveTextContent("same request");
+    expect(screen.queryByTestId("usage-cost-send")).toBeNull();
+    expect(screen.queryByText(/proj_unrelated/)).toBeNull();
+  }
+  act(() => setLocale("zh-CN"));
+  expect(id("error")).toHaveTextContent("刷新只会核对原请求");
+  click("refresh");
+  expect(await screen.findByTestId("usage-cost-target")).toHaveTextContent("proj_recheck");
+  expect(commands().map(command => command.type)).toEqual(["status", "review", "status", "status", "status"]);
+});
+
+it("requires an explicit close and reopen to inspect a different current provider job", async () => {
+  const field = await keyInput();
+  const other = snapshot({ ...pending(), selection: { ...selection, project: "proj_new" } });
+  invoke.mockImplementation((name, args) => name === endpoint ? other : invokeOrchestration(name, args));
+  await act(async () => click("refresh"));
+  expect(field).toHaveValue("");
+  expect(id("error")).toBeVisible();
+  click("open");
+  click("open");
+  expect(await screen.findByTestId("usage-cost-target")).toHaveTextContent("proj_new");
+  expect(id("key")).toHaveValue("");
+  expect(id("send")).toBeDisabled();
+  expect(commands().map(action => action.type)).toEqual(["status", "status", "status"]);
 });

@@ -2,8 +2,8 @@ import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { confirmAppDialog } from "../../lib/appDialogs";
 import { useLocale, useT } from "../../lib/i18n";
 import {
-  costReport, providerKey, utcDate, utcDay, utcToday, validCostScope,
-  type CostAction, type CostJob, type CostProvider, type CostSelection, type CostView,
+  costRecheck, costReport, recoveredReport, providerKey, utcDate, utcDay, utcToday, validCostScope,
+  type CostAction, type CostRecheck, type CostJob, type CostProvider, type CostSelection, type CostView,
 } from "../../lib/orchestration/costReport";
 import { validModelRoute, type ModelRoute } from "../../lib/orchestration/modelReview";
 import { useUsageOwner } from "./useUsageOwner";
@@ -88,6 +88,7 @@ function Report({ generation, owned }: { generation: string; owned: () => boolea
   const clear = useRef<HTMLButtonElement>(null);
   const mounted = useRef(false);
   const pending = useRef(false);
+  const recheck = useRef<CostRecheck | null>(null);
   const decision = useRef<AbortController | null>(null);
   const operation = useRef(0);
   const job = view?.job;
@@ -112,6 +113,7 @@ function Report({ generation, owned }: { generation: string; owned: () => boolea
     mounted.current = true;
     return () => {
       mounted.current = false;
+      recheck.current = null;
       operation.current++;
       decision.current?.abort();
       if (key.current) key.current.value = "";
@@ -177,14 +179,19 @@ function Report({ generation, owned }: { generation: string; owned: () => boolea
       } else {
         command = action;
       }
+      const prior = recheck.current;
+      if (view) recheck.current = costRecheck(view, command);
       const response = costReport(generation, command, view);
       erase();
       const next = await response;
       if (!live() || id !== operation.current) return;
+      if (prior && !recoveredReport(next, prior)) throw new Error();
+      recheck.current = null;
       setView(next);
       setRoute(next.route);
     } catch {
-      if (live()) {
+      if (live() && id === operation.current) {
+        if (!recheck.current && view) recheck.current = costRecheck(view, { type: "status" });
         setError(action.type === "review" ? "orchestration.costReviewFailed" : "orchestration.costInvalid");
         setView(undefined);
       }
@@ -199,6 +206,7 @@ function Report({ generation, owned }: { generation: string; owned: () => boolea
     if (expanded) {
       ++operation.current;
       setExpanded(false);
+      recheck.current = null;
       erase();
       setView(undefined);
       setError(undefined);

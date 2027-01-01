@@ -39,12 +39,18 @@ export function costFixture(args: Record<string, unknown>, state: { generation: 
   const job = view.job;
   if (command.type === "review") {
     if (job || !validCostScope(command.selection)) throw new Error("Invalid scope");
+    fixture.polls = 0;
     view.job = {
       review: "11111111-2222-4333-8444-" + String(++counter).padStart(12, "0"),
       selection: command.selection, route: command.route, expiresAtMs: Date.now() + 90000,
       status: "pending", reason: null, summary: null, pages: 0, bytes: 0, total: null,
     };
   } else if (command.type === "status") {
+    if (job?.status === "pending" && job.selection.project === "proj_recheck" && fixture.polls++ < 2) {
+      // Exercise repeated incompatible status replies without changing the
+      // original pending projection or sending any data to a provider.
+      return structuredClone({ ...view, job: { ...job, selection: { ...job.selection, project: "proj_unrelated" } } });
+    }
     if (job?.status === "reading" && ++fixture.polls >= 2 && job.selection.project !== "proj_pause") finish(job);
   } else if (!job || command.review !== job.review) {
     throw new Error("Missing preview");

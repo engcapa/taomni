@@ -161,6 +161,45 @@ steps:
 - wait_for: '[data-testid="usage-cost-project"]'
 - assert_disabled: '[data-testid="usage-cost-review"]'
 - assert_no_runtime_errors: null
+- fill:
+    selector: '[data-testid="usage-cost-project"]'
+    value: proj_recheck
+- assert_enabled: '[data-testid="usage-cost-review"]'
+- click: '[data-testid="usage-cost-review"]'
+- wait_for: '[data-testid="usage-cost-target"]'
+- assert_text:
+    selector: '[data-testid="usage-cost-target"]'
+    contains: proj_recheck
+- click: '[data-testid="usage-cost-refresh"]'
+- wait_for: '[data-testid="usage-cost-error"]'
+- assert_text:
+    selector: '[data-testid="usage-cost-error"]'
+    contains: same request
+- assert_not_visible: '[data-testid="usage-cost-target"]'
+- assert_not_visible: '[data-testid="usage-cost-send"]'
+- assert_not_visible: '[data-testid="usage-cost-key"]'
+- assert_enabled: '[data-testid="usage-cost-refresh"]'
+- click: '[data-testid="usage-cost-refresh"]'
+- wait_for: '[data-testid="usage-cost-error"]'
+- assert_text:
+    selector: '[data-testid="usage-cost-error"]'
+    contains: same request
+- assert_not_visible: '[data-testid="usage-cost-target"]'
+- assert_not_visible: '[data-testid="usage-cost-send"]'
+- assert_not_visible: '[data-testid="usage-cost-key"]'
+- assert_enabled: '[data-testid="usage-cost-refresh"]'
+- click: '[data-testid="usage-cost-refresh"]'
+- wait_for: '[data-testid="usage-cost-target"]'
+- assert_text:
+    selector: '[data-testid="usage-cost-target"]'
+    contains: proj_recheck
+- assert_not_visible: '[data-testid="usage-cost-results"]'
+- assert_not_visible: '[data-testid="usage-cost-error"]'
+- click: '[data-testid="usage-cost-cancel"]'
+- wait_for: '[data-testid="usage-cost-clear"]'
+- click: '[data-testid="usage-cost-clear"]'
+- wait_for: '[data-testid="usage-cost-project"]'
+- assert_no_runtime_errors: null
 verification:
   review: reviewed
   requirements:
@@ -390,6 +429,90 @@ verification:
     - 85
     - 86
     - 87
+  - id: R5
+    requirement: Keep the original cost review through repeated incompatible status replies. Recover by checking the original scope without submitting a new request.
+    ui_standard:
+    - UI-BTN-01
+    - UI-BTN-04
+    - UI-INP-01
+    - UI-INP-06
+    - UI-I18N-01
+    actions:
+    - 88
+    - 90
+    - 93
+    - 100
+    - 107
+    - 112
+    - 114
+    checkpoints:
+    - step: 89
+      expectation: The owner can review the chosen project.
+    - step: 91
+      expectation: The pending scope is visible before refreshing.
+    - step: 92
+      expectation: The original project is shown.
+    - step: 94
+      expectation: The first incompatible status is rejected.
+    - step: 95
+      expectation: The first warning explains the original scope is retained.
+    - step: 96
+      expectation: The first replacement project is not displayed.
+    - step: 97
+      expectation: The first replacement cannot be submitted.
+    - step: 98
+      expectation: The first failure leaves no key input.
+    - step: 99
+      expectation: The owner can refresh after the first failure.
+    - step: 101
+      expectation: The second incompatible status is rejected.
+    - step: 102
+      expectation: The second warning explains the original scope is retained.
+    - step: 103
+      expectation: The second replacement project is not displayed.
+    - step: 104
+      expectation: The second replacement cannot be submitted.
+    - step: 105
+      expectation: The second failure leaves no key input.
+    - step: 106
+      expectation: The owner can refresh after the second failure.
+    - step: 108
+      expectation: A status matching the original review can be restored.
+    - step: 109
+      expectation: The project is still the one chosen before both failures.
+    - step: 110
+      expectation: A status read does not send the report request.
+    - step: 111
+      expectation: The conflicting status warning has cleared.
+    - step: 113
+      expectation: The original browser review can be cancelled.
+    - step: 115
+      expectation: The report scope can be chosen again after clearing.
+    - step: 116
+      expectation: The two failures and recovery produce no runtime errors.
+    results:
+    - 89
+    - 91
+    - 92
+    - 94
+    - 95
+    - 96
+    - 97
+    - 98
+    - 99
+    - 101
+    - 102
+    - 103
+    - 104
+    - 105
+    - 106
+    - 108
+    - 109
+    - 110
+    - 111
+    - 113
+    - 115
+    - 116
   visual:
   - check: Daily amount and consent usability
     method: manual
@@ -397,6 +520,12 @@ verification:
       days, long identifiers, indeterminate progress and focus. Use Tab, Space, Return and Escape with and without an active IME.
       Check delivery through the native macOS menus separately.
   native:
+  - check: Recover a lost status or submission reply using the original job only.
+    method: external
+    reason: On the same native QA build exercise a disposable provider account and controlled request interruptions.
+      Verify the original provider, project, route and UTC bounds, and compare daily values after completion. Two
+      mismatched statuses must not change the target. A lost submit reply must not send another request. Check that
+      inputs are empty after recovery and that no credentials are recorded. Retain only redacted request counts.
   - check: Withdraw the original one-use input and confirmation on owner loss
     method: external
     reason: In an isolated QA main window, verify the panel is absent before Vault unlock or without a subscription.

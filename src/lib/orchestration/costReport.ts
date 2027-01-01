@@ -111,7 +111,23 @@ function validJob(job: CostJob) {
   return job.summary === null;
 }
 
-export function currentReport(view: CostView, generation: string, action: CostAction, previous?: CostView) {
+// Once Core closes a job, only clearing it can change that statement.
+// Compare the per-day figures as well as totals: a balanced adjustment
+// can move a charge between days without changing the period total.
+function sameStatement(old: CostJob, job: CostJob) {
+  if (old.status !== job.status || old.reason !== job.reason || old.pages !== job.pages ||
+    old.bytes !== job.bytes || old.total !== job.total) return false;
+  const a = old.summary, b = job.summary;
+  if (!a || !b) return a === b;
+  return a.refreshedAtMs === b.refreshedAtMs && a.reportedDays === b.reportedDays &&
+    a.amountNano === b.amountNano && a.listNano === b.listNano && a.days.length === b.days.length &&
+    a.days.every((day, i) => day.startMs === b.days[i].startMs && day.amountNano === b.days[i].amountNano &&
+      day.listNano === b.days[i].listNano);
+}
+
+type CheckAction = Exclude<CostAction, { type: "start" }> | { type: "start"; review: string };
+
+export function currentReport(view: CostView, generation: string, action: CheckAction, previous?: CostView) {
   if (!view || (view.previewOnly !== undefined && view.previewOnly !== true)
     || !fields(view, view.previewOnly ? 4 : 3) || view.generation !== generation || !validRoute(view.route)
     || (previous && (previous.previewOnly !== view.previewOnly || previous.generation !== generation))) return false;
@@ -129,13 +145,31 @@ export function currentReport(view: CostView, generation: string, action: CostAc
   if (action.type === "status") {
     if (old.status === "cancelling") return job.status === "cancelling" || job.status === "cancelled";
     if (old.status === "reading") return job.status !== "pending" && job.status !== "expired";
-    return old.status === job.status || (old.status === "pending" && job.status === "expired");
+    if (old.status === "pending") return job.status === "pending" || job.status === "expired";
+    return sameStatement(old, job);
   }
   if (action.review !== job.review) return false;
   if (action.type === "cancel") return job.status === "cancelled" || job.status === "cancelling";
   return old.status === "pending" && (action.type === "exercise") === !!view.previewOnly
     && (job.status === "reading" || job.status === "ready" || job.status === "failed")
     && sameRoute(view.route, job.route);
+}
+
+// Save the comparison only, never the submitted administrator key. A lost
+// start or cancel reply can be recovered by a status read, never a replay.
+export type CostRecheck = { previous: CostView; action: CheckAction };
+
+export function costRecheck(previous: CostView, action: CostAction): CostRecheck {
+  return { previous, action: action.type === "start" ? { type: "start", review: action.review } : action };
+}
+
+export function recoveredReport(next: CostView, check: CostRecheck) {
+  const { previous, action } = check;
+  if (next.job && action.type === "review") {
+    return currentReport(next, previous.generation, action, previous);
+  }
+  if (currentReport(next, previous.generation, { type: "status" }, previous)) return true;
+  return action.type !== "status" && currentReport(next, previous.generation, action, previous);
 }
 
 export async function costReport(generation: string, command: CostAction, previous?: CostView) {
