@@ -2,6 +2,7 @@ import { slotLimitActions, slotSnapshot, type SlotLimitActions } from "./slotLim
 import { inputAcknowledged, inputGrant, inputTarget, sameInput, type InputDecision } from "../lib/orchestration/worktreeInput";
 import { acknowledgedDocument, approveDocument, type DocumentDecision } from "../lib/orchestration/acpDocument";
 import { useVaultStore } from "./vaultStore";
+import { checkpointCursor } from "./checkpointOwner";
 import { debugEventCursor } from "../lib/orchestration/debugEvents";
 import {
   clearPrivateUsage, invalidateUsageRequests, usageSummaryActions, type UsageSummaryActions,
@@ -265,7 +266,8 @@ export const useOrchestrationStore = create<OrchestrationUiState>((set, get, api
       if (resp.ok) {
         const events = resp.result?.events ?? [];
         if (events.length > 0) {
-          const cursor = debugEventCursor(state, get(), vault, useVaultStore.getState(), resp, requestId);
+          const cursor = checkpointCursor(state, get(), resp, requestId)
+            ?? debugEventCursor(state, get(), vault, useVaultStore.getState(), resp, requestId);
           if (cursor !== undefined) set({ watermarkSeq: cursor, syncedAt: Date.now() });
           else await get().refresh();
         }

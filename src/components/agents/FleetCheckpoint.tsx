@@ -1,47 +1,42 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useT } from "../../lib/i18n";
-import { quotaReview, validCapture, type Checkpoint, type QuotaReview } from "../../lib/orchestration/checkpoint";
-import { useOrchestrationStore } from "../../stores/orchestrationStore";
-import { useVaultStore } from "../../stores/vaultStore";
+import { watchCheckpoint } from "../../stores/checkpointOwner";
+import { quotaReview, type Checkpoint, type QuotaReview } from "../../lib/orchestration/checkpoint";
+import { fields } from "../../lib/orchestration/workerOperation";
 import { Button } from "../ui/Button";
 
 interface Props {
-  generation: string;
-  runId: string;
+  current: () => boolean;
   taskId: string;
   repoRoot: string;
-  epoch: number;
   busy: boolean;
   submit: <T>(command: string, params: Record<string, unknown>, format: (data: T) => string, current: () => boolean) => Promise<void>;
 }
 
 type Dismissal = { status: "dismissed"; review: string; threadId: string; turnId: string };
 
-export function FleetCheckpoint({ generation, runId, taskId, repoRoot, epoch, busy, submit }: Props) {
+export function FleetCheckpoint({ current: owned, taskId, repoRoot, busy, submit }: Props) {
   const t = useT();
   const [checkpoint, setCheckpoint] = useState<Checkpoint>();
   const [review, setReview] = useState<QuotaReview>();
   const [confirmed, setConfirmed] = useState(false);
   const [expired, setExpired] = useState(false);
+  const [pending, setPending] = useState<"capture" | "dismiss" | "replace" | "restore">();
   const mounted = useRef(false);
   const cancel = useRef<HTMLButtonElement>(null);
   const opener = useRef<HTMLButtonElement>(null);
   const ticket = useRef(0);
+  const stopWatching = useRef<(() => void) | undefined>(undefined);
   const restoreCapture = useRef(false);
   const focusedReview = useRef<string | null>(null);
 
-  function live() {
-    const vault = useVaultStore.getState();
-    const fleet = useOrchestrationStore.getState();
-    return mounted.current && fleet.generation === generation && fleet.windowLabel === "main" && fleet.connected
-      && fleet.capabilities.includes("run.tools") && fleet.tasks.some((item) => item.id === taskId && item.runId === runId)
-      && fleet.runs.some((row) => row.id === runId && row.projectId === repoRoot && row.state !== "frozen" && row.state !== "archived")
-      && vault.state !== "locked" && !vault.requiresUnlock && !vault.transitionPending && vault.securityEpoch === epoch;
-  }
-
-  useEffect(() => {
+  useLayoutEffect(() => {
     mounted.current = true;
-    return () => { mounted.current = false; ticket.current++; };
+    return () => {
+      mounted.current = false;
+      ticket.current++;
+      stopWatching.current?.();
+    };
   }, []);
 
   function expire() {
@@ -70,16 +65,17 @@ export function FleetCheckpoint({ generation, runId, taskId, repoRoot, epoch, bu
         button.focus({ preventScroll: true });
       }
     }
-  }, [review, busy]);
+  }, [review, busy, checkpoint]);
 
   useEffect(() => {
-    if (!review) return;
+    if (!review || pending) return;
     const timer = setTimeout(expire, Math.max(0, review.expiresAtMs - Date.now()));
     return () => clearTimeout(timer);
-  }, [review]);
+  }, [review, pending]);
 
   async function capture(allow?: boolean) {
-    if (!live() || (allow !== undefined && (!review || (allow && !confirmed)))) return;
+    if (!mounted.current || !owned() || busy || pending) return;
+    if (allow === undefined ? !!review : !review || (allow && !confirmed)) return;
     if (review && !quotaReview(review, { threadId: taskId, turnId: review.turnId })) {
       expire();
       return;
@@ -88,13 +84,17 @@ export function FleetCheckpoint({ generation, runId, taskId, repoRoot, epoch, bu
     const request = { repoRoot, ...target, ...(review ? { quotaReview: review.review, confirmed: allow } : {}) };
     setExpired(false);
     setConfirmed(false);
-    setReview(undefined);
+    setPending(allow === undefined ? "capture" : allow ? "replace" : "dismiss");
     setCheckpoint(undefined);
     const n = ++ticket.current;
-    const current = () => n === ticket.current && live();
+    const current = () => n === ticket.current && mounted.current && owned();
+    stopWatching.current?.();
+    const publication = allow === false ? undefined : watchCheckpoint(target, review, owned);
+    stopWatching.current = publication?.close;
+    let published = false;
     await submit<QuotaReview | Checkpoint | Dismissal>("checkpoint.capture", request, (result) => {
       if ("status" in result) {
-        if (result.status === "quotaReview" && !review && quotaReview(result, target)) {
+        if (result.status === "quotaReview" && !review && !publication?.notified() && quotaReview(result, target)) {
           setReview(result);
           return "";
         }
@@ -104,15 +104,43 @@ export function FleetCheckpoint({ generation, runId, taskId, repoRoot, epoch, bu
         }
         throw new Error();
       }
-      if (allow === false || !validCapture(result, target, review)) throw new Error();
+      if (!publication?.confirm(result)) throw new Error();
+      published = true;
       setCheckpoint(result);
       return t("orchestration.skippedFiles", { count: result.skippedFiles.length })
         + (result.prunedRefs.length ? " · " + t("orchestration.checkpointRetired", { count: result.prunedRefs.length }) : "");
     }, current);
+    if (!published) publication?.close();
+    if (current()) {
+      if (review) setReview(undefined);
+      setPending(undefined);
+    }
+  }
+
+  async function restore() {
+    if (!mounted.current || !owned() || !checkpoint || busy || pending) return;
+    const n = ++ticket.current;
+    const current = () => n === ticket.current && mounted.current && owned();
+    setPending("restore");
+    let verified = false;
+    await submit<{ restoredPath: string }>("checkpoint.restore",
+      { repoRoot, treeOid: checkpoint.treeOid, mode: "new_worktree" }, (result) => {
+        if (!fields(result, 1) || typeof result.restoredPath !== "string" || !result.restoredPath.trim()
+          || /\p{Cc}/u.test(result.restoredPath)) throw new Error();
+        verified = true;
+        return t("orchestration.receipt", { id: result.restoredPath });
+      }, current);
+    if (!current()) return;
+    setPending(undefined);
+    if (!verified) {
+      stopWatching.current?.();
+      restoreCapture.current = true;
+      setCheckpoint(undefined);
+    }
   }
 
   return <div className="min-w-0 space-y-2">
-    <Button ref={opener} data-testid="fleet-capture" disabled={!!review} onClick={() => void capture()}>
+    <Button ref={opener} data-testid="fleet-capture" busy={pending === "capture"} disabled={!!review} onClick={() => void capture()}>
       {t("orchestration.capture")}
     </Button>
     {expired && <p role="alert">{t("orchestration.checkpointChanged")}</p>}
@@ -129,23 +157,20 @@ export function FleetCheckpoint({ generation, runId, taskId, repoRoot, epoch, bu
         {t("orchestration.checkpointConsent")}
       </label>
       <div className="flex flex-wrap gap-2">
-        <Button ref={cancel} data-testid="fleet-checkpoint-dismiss" onClick={() => void capture(false)}>
+        <Button ref={cancel} data-testid="fleet-checkpoint-dismiss" busy={pending === "dismiss"} onClick={() => void capture(false)}>
           {t("orchestration.newRunCancel")}
         </Button>
-        <Button data-testid="fleet-checkpoint-replace" variant="danger" disabled={!confirmed} onClick={() => void capture(true)}>
+        <Button data-testid="fleet-checkpoint-replace" variant="danger"
+          busy={pending === "replace"} disabled={!confirmed} onClick={() => void capture(true)}>
           {t("orchestration.checkpointReplace")}
         </Button>
       </div>
     </section>}
     {checkpoint && <div>
       <p className="break-all font-mono">{checkpoint.treeOid}</p>
-      <Button data-testid="fleet-restore" onClick={() => {
-        if (live()) void submit<{ restoredPath: string }>("checkpoint.restore",
-          { repoRoot, treeOid: checkpoint.treeOid, mode: "new_worktree" }, (r) => {
-            if (typeof r.restoredPath !== "string" || !r.restoredPath.trim()) throw new Error();
-            return t("orchestration.receipt", { id: r.restoredPath });
-          }, live);
-      }}>{t("orchestration.restore")}</Button>
+      <Button data-testid="fleet-restore" busy={pending === "restore"} onClick={() => void restore()}>
+        {t("orchestration.restore")}
+      </Button>
     </div>}
   </div>;
 }

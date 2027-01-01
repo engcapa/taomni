@@ -44,7 +44,9 @@ steps:
 - assert_not_visible: '[data-testid="fleet-restore"]'
 - click: '[data-testid="fleet-checkpoint-consent"]'
 - assert_enabled: '[data-testid="fleet-checkpoint-replace"]'
-- click: '[data-testid="fleet-checkpoint-dismiss"]'
+- press:
+    selector: '[data-testid="fleet-checkpoint-dismiss"]'
+    key: Enter
 - assert_text:
     selector: '[data-testid="fleet-tools-result"]'
     contains: No Git references were changed
@@ -76,11 +78,23 @@ steps:
     selector: '[data-testid="fleet-tools-result"]'
     contains: Skipped files
 - assert_enabled: '[data-testid="fleet-restore"]'
-- click: '[data-testid="fleet-restore"]'
+- press:
+    selector: '[data-testid="fleet-restore"]'
+    key: Enter
 - assert_text:
     selector: '[data-testid="fleet-tools-error"]'
     contains: Capture again for a fresh check
 - assert_not_visible: '[data-testid="fleet-tools-result"]'
+- assert_not_visible: '[data-testid="fleet-restore"]'
+- assert_focus_on: '[data-testid="fleet-capture"]'
+- press:
+    selector: '[data-testid="fleet-capture"]'
+    key: Enter
+- assert_text:
+    selector: '[data-testid="fleet-tools-result"]'
+    contains: Skipped files
+- assert_not_visible: '[data-testid="fleet-tools-error"]'
+- assert_enabled: '[data-testid="fleet-restore"]'
 - click: '[data-testid="fleet-tools-close"]'
 - assert_not_visible: '[data-testid="fleet-restore"]'
 - assert_no_runtime_errors: null
@@ -215,7 +229,8 @@ verification:
     - 43
     - 44
     - 47
-    - 50
+    - 52
+    - 56
     checkpoints:
     - step: 39
       expectation: The sample receipt fixture uses the same isolated profile.
@@ -229,9 +244,19 @@ verification:
       expectation: The renderer cannot create a worktree from a stale ref.
     - step: 49
       expectation: A failed restore never claims a new local path.
+    - step: 50
+      expectation: The rejected restore target is withdrawn immediately.
     - step: 51
+      expectation: Focus returns to capture without selecting a new tree.
+    - step: 53
+      expectation: Explicit keyboard capture obtains another receipt.
+    - step: 54
+      expectation: The fresh result clears the previous error.
+    - step: 55
+      expectation: Only a fresh capture enables another restore attempt.
+    - step: 57
       expectation: The checkpoint selection cannot survive closing the tools.
-    - step: 52
+    - step: 58
       expectation: The rejected operation leaves the UI responsive.
     results:
     - 39
@@ -240,8 +265,13 @@ verification:
     - 46
     - 48
     - 49
+    - 50
     - 51
-    - 52
+    - 53
+    - 54
+    - 55
+    - 57
+    - 58
   visual:
   - check: Long Git object identifiers and multiple candidates
     method: manual
@@ -251,7 +281,11 @@ verification:
     method: external
     reason: On a disposable checkout require orchestration_native_managed_checkpoint_review_and_transaction and temp_index_checkpoint_restores_managed_worktree_and_enforces_r3_03_in_place_guards.
       Check multiple repositories, SHA-1 and SHA-256, checkout replacement, review pins, archive and restore, locked refs, interruption
-      and the private index. Confirm a recheck after Vault lock and no overwrite of other refs.
+      and the private index. On an isolated main window confirm the quota selection. Interrupt run.tools, the original
+      subscription, visibility and Vault access in separate trials. Restore each before the next paint and require an unchecked
+      new review with a different turn. Verify no stale click reaches Core and no other refs change. Repeat while capture
+      and restore are in flight. Inspect the actual Git state separately and require no automatic retries or late path
+      disclosure. Check busy indicators, focus, both locales, and successful restore only in a new worktree.
 ui_standard:
 - UI-BTN-01
 - UI-BTN-04

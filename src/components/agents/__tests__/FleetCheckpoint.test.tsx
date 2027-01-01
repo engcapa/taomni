@@ -8,7 +8,7 @@ import { useOrchestrationStore as fleet } from "../../../stores/orchestrationSto
 import { invokeOrchestration, resetOrchestrationStub } from "../../../stubs/commands/orchestration";
 import { AgentsPlatformView } from "../AgentsPlatformView";
 
-type Request = { command: string; params: Record<string, unknown> };
+type Request = { requestId: string; command: string; params: Record<string, unknown> };
 const invoke = vi.hoisted(() => vi.fn<(cmd: string, args?: Record<string, unknown>) => Promise<unknown>>());
 const eventListeners = vi.hoisted(() => new Map<string, (ev: { payload: unknown }) => void>());
 vi.mock("@tauri-apps/api/core", () => ({ invoke }));
@@ -58,12 +58,12 @@ it("keeps exact nano-USD and restores a captured tree only into a new worktree",
       limitNano: "1000000001", settledNano: "100", reservedNano: "200",
       unknownNano: "300000000", resetAtMs: 1700000000000, blockReason: "orch.error.budgetResetRequired",
     } };
-    if (request?.command === "checkpoint.capture") return { ok: true, result: {
+    if (request?.command === "checkpoint.capture") return { ok: true, requestId: request.requestId, result: {
       threadId: request.params.threadId, turnId: request.params.turnId,
       refName: "refs/taomni/checkpoints/" + request.params.threadId + "/" + request.params.turnId,
       treeOid: "a".repeat(40), skippedFiles: [], prunedRefs: [], includedFiles: 1, completeness: "complete",
     } };
-    if (request?.command === "checkpoint.restore") return { ok: true, result: { restoredPath: "/new-tree" } };
+    if (request?.command === "checkpoint.restore") return { ok: true, requestId: request.requestId, result: { restoredPath: "/new-tree" } };
     return invokeOrchestration(cmd, args);
   });
   render(<AgentsPlatformView />);
@@ -178,8 +178,283 @@ it("submits only the reviewed tree to restore and reports a changed ref without 
   render(<AgentsPlatformView />);
   fireEvent.click(await screen.findByTestId("fleet-run-tools"));
   fireEvent.click(await screen.findByTestId("fleet-capture"));
-  fireEvent.click(await screen.findByTestId("fleet-restore"));
+  const restore = await screen.findByTestId("fleet-restore");
+  restore.focus();
+  fireEvent.click(restore);
   expect(await screen.findByTestId("fleet-tools-error")).toHaveTextContent("Capture again for a fresh check");
   expect(screen.queryByTestId("fleet-tools-result")).toBeNull();
   expect(requests("checkpoint.restore")).toEqual([{ repoRoot: "billing-api", treeOid: "c".repeat(40), mode: "new_worktree" }]);
+  expect(screen.queryByTestId("fleet-restore")).toBeNull();
+  expect(screen.getByTestId("fleet-capture")).toHaveFocus();
+  fireEvent.click(screen.getByTestId("fleet-capture"));
+  expect(await screen.findByTestId("fleet-restore")).toBeEnabled();
+  expect(screen.queryByTestId("fleet-tools-error")).toBeNull();
+});
+
+function changeAccess(kind: string) {
+  const { subscriptionId, capabilities, tasks, runs, selectedTaskId } = fleet.getState();
+  const selected = tasks.find((item) => item.id === selectedTaskId)!;
+  if (kind === "hidden") {
+    const hidden = vi.spyOn(document, "hidden", "get").mockReturnValue(true);
+    document.dispatchEvent(new Event("visibilitychange"));
+    hidden.mockRestore();
+    document.dispatchEvent(new Event("visibilitychange"));
+  } else if (kind === "vault") {
+    vault.setState({ transitionPending: true });
+    vault.setState({ transitionPending: false });
+  } else if (kind === "subscription") {
+    fleet.setState({ subscriptionId: "different-owner" });
+    fleet.setState({ subscriptionId });
+  } else if (kind === "capability") {
+    fleet.setState({ capabilities: capabilities.filter((item) => item !== "run.tools") });
+    fleet.setState({ capabilities });
+  } else if (kind === "selected") {
+    fleet.setState({ selectedTaskId: null });
+    fleet.setState({ selectedTaskId });
+  } else if (kind === "repository" || kind === "policy") {
+    const patch = kind === "repository" ? { projectId: "another-project" } : { policyVersion: "changed" };
+    fleet.setState({ runs: runs.map((row) => row.id === selected.runId ? { ...row, ...patch } : row) });
+    fleet.setState({ runs });
+  } else {
+    const patch = kind === "revision" ? { revision: "12345" } : { activeDispatchId: "other-dispatch" };
+    fleet.setState({ tasks: kind === "duplicate" ? [...tasks, selected]
+      : tasks.map((row) => row === selected ? { ...row, ...patch } : row) });
+    fleet.setState({ tasks });
+  }
+}
+
+it.each(["hidden", "vault", "subscription", "capability", "selected", "repository", "policy", "revision", "duplicate", "dispatch"])(
+  "requires a fresh quota decision after a transient change of %s", async (kind) => {
+    await openReview();
+    fireEvent.click(id("consent"));
+    const action = id("replace");
+    act(() => {
+      changeAccess(kind);
+      action.click();
+    });
+    expect(requests("checkpoint.capture")).toHaveLength(1);
+    expect(screen.queryByTestId("fleet-checkpoint-quota")).toBeNull();
+    fireEvent.click(screen.getByTestId("fleet-capture"));
+    await screen.findByTestId("fleet-checkpoint-consent");
+    expect(id("consent")).not.toBeChecked();
+    expect(id("dismiss")).toHaveFocus();
+    const [original, fresh] = requests("checkpoint.capture");
+    expect(fresh.turnId).not.toBe(original.turnId);
+    expect(fresh).not.toHaveProperty("quotaReview");
+  },
+);
+
+it("retains a confirmed review through unrelated progress on another task", async () => {
+  await openReview();
+  fireEvent.click(id("consent"));
+  const { selectedTaskId, tasks } = fleet.getState();
+  act(() => fleet.setState({ tasks: tasks.map((task) => task.id === selectedTaskId ? { ...task }
+    : { ...task, progressNote: "working" }) }));
+  expect(id("replace")).toBeEnabled();
+  fireEvent.click(id("dismiss"));
+  expect(await screen.findByTestId("fleet-tools-result")).toHaveTextContent("No Git references were changed");
+});
+
+async function openReceipt() {
+  window.history.replaceState({}, "", "/?fleetFixture=checkpoint-quota&checkpointReceipt=1");
+  setLocale("en");
+  render(<AgentsPlatformView />);
+  fireEvent.click(await screen.findByTestId("fleet-run-tools"));
+  fireEvent.click(await screen.findByTestId("fleet-capture"));
+  return screen.findByTestId("fleet-restore");
+}
+
+it("withdraws a captured tree and its result even when the capability immediately returns", async () => {
+  const action = await openReceipt();
+  act(() => {
+    changeAccess("capability");
+    action.click();
+  });
+  expect(requests("checkpoint.restore")).toHaveLength(0);
+  expect(screen.queryByTestId("fleet-restore")).toBeNull();
+  expect(screen.queryByTestId("fleet-tools-result")).toBeNull();
+});
+
+it("clears the private restore path on a subscription change without clearing a later budget result", async () => {
+  const action = await openReceipt();
+  invoke.mockImplementation(async (cmd, args) => {
+    const req = args?.request as Request | undefined;
+    if (req?.command === "checkpoint.restore") {
+      return { ok: true, requestId: req.requestId, result: { restoredPath: "/private/checkout" } };
+    }
+    if (req?.command === "budget.set") return { ok: true, result: req.params };
+    return invokeOrchestration(cmd, args);
+  });
+  fireEvent.click(action);
+  expect(await screen.findByTestId("fleet-tools-result")).toHaveTextContent("/private/checkout");
+  act(() => changeAccess("subscription"));
+  expect(screen.queryByText(/private\/checkout/)).toBeNull();
+  fireEvent.change(screen.getByTestId("fleet-limit"), { target: { value: "2.5" } });
+  fireEvent.click(screen.getByTestId("fleet-budget-set"));
+  const message = await screen.findByTestId("fleet-tools-result");
+  act(() => changeAccess("capability"));
+  expect(message).toBeInTheDocument();
+});
+
+it.each(["checkpoint.capture", "checkpoint.restore"])("does not display a late %s reply after a Vault transition", async (command) => {
+  window.history.replaceState({}, "", "/?fleetFixture=checkpoint-quota&checkpointReceipt=1");
+  let finish!: () => void;
+  const gate = new Promise<void>((resolve) => { finish = resolve; });
+  invoke.mockImplementation(async (cmd, args) => {
+    const req = args?.request as Request | undefined;
+    if (req?.command === command) {
+      await gate;
+      if (command === "checkpoint.restore") {
+        return { ok: true, requestId: req.requestId, result: { restoredPath: "/private/checkout" } };
+      }
+    }
+    return invokeOrchestration(cmd, args);
+  });
+  render(<AgentsPlatformView />);
+  fireEvent.click(await screen.findByTestId("fleet-run-tools"));
+  const capture = await screen.findByTestId("fleet-capture");
+  fireEvent.click(capture);
+  const pending = command === "checkpoint.capture" ? capture : await screen.findByTestId("fleet-restore");
+  if (pending !== capture) fireEvent.click(pending);
+  const busy = pending.getAttribute("aria-busy");
+  await act(async () => {
+    changeAccess("vault");
+    finish();
+    await gate;
+  });
+  expect(screen.queryByTestId("fleet-restore")).toBeNull();
+  expect(screen.queryByTestId("fleet-tools-result")).toBeNull();
+  expect(screen.queryByTestId("fleet-tools-error")).toBeNull();
+  expect(requests(command)).toHaveLength(1);
+  expect(busy).toBe("true");
+  expect(screen.getByTestId("fleet-capture")).toBeEnabled();
+});
+
+it.each(["capture", "restore", "payload", "ambiguous"])("refuses a substituted %s receipt", async (stage) => {
+  window.history.replaceState({}, "", "/?fleetFixture=checkpoint-quota&checkpointReceipt=1");
+  setLocale("en");
+  invoke.mockImplementation(async (cmd, args) => {
+    const req = args?.request as Request | undefined;
+    if (req?.command === "checkpoint.capture" && stage === "capture") {
+      const reply = await invokeOrchestration<Record<string, unknown>>(cmd, args);
+      return { ...reply, requestId: "previous-capture" };
+    }
+    if (req?.command === "checkpoint.restore") {
+      return { ok: true, requestId: stage === "restore" ? "previous-restore" : req.requestId,
+        ...(stage === "ambiguous" && { error: { messageKey: "orch.error.checkpointChanged" } }),
+        result: { restoredPath: "/private/checkout", ...(stage === "payload" && { other: true }) } };
+    }
+    return invokeOrchestration(cmd, args);
+  });
+  render(<AgentsPlatformView />);
+  fireEvent.click(await screen.findByTestId("fleet-run-tools"));
+  fireEvent.click(await screen.findByTestId("fleet-capture"));
+  if (stage !== "capture") fireEvent.click(await screen.findByTestId("fleet-restore"));
+  await waitFor(() => expect(screen.getByTestId("fleet-capture")).toBeEnabled());
+  expect(screen.queryByTestId("fleet-tools-result")).toBeNull();
+  expect(screen.getByTestId("fleet-tools-error")).toHaveTextContent("could not be verified");
+  expect(screen.queryByTestId("fleet-restore")).toBeNull();
+});
+
+// A committed checkpoint emits a delta. A generic resubscribe would
+// immediately revoke the capture whose receipt the operator needs.
+it.each(["event-first", "reply-first", "conflict", "wrong-tree", "other-turn", "gap", "mixed", "redacted", "wrong-id", "repeated"])(
+  "keeps a new checkout available only for its own contiguous publication event (%s)", async (variant) => {
+    window.history.replaceState({}, "", "/?fleetFixture=checkpoint-quota&checkpointReceipt=1");
+    let published: Checkpoint | undefined;
+    let emitted = false;
+    const sync = () => fleet.getState().syncEventsSince();
+    invoke.mockImplementation(async (cmd, args) => {
+      const req = args?.request as Request | undefined;
+      if (req?.command === "checkpoint.capture") {
+        const reply = await invokeOrchestration<{ result: Checkpoint }>(cmd, args);
+        published = reply.result;
+        if (variant === "event-first" || variant === "conflict") {
+          await sync();
+          expect(screen.queryByTestId("fleet-restore")).toBeNull();
+          if (variant === "conflict") return { ...reply, result: { ...published, treeOid: "6".repeat(40) } };
+        }
+        return reply;
+      }
+      if (req?.command === "events.since" && published && (!emitted || variant === "repeated")) {
+        emitted = true;
+        const { generation, watermarkSeq } = fleet.getState();
+        const first = BigInt(watermarkSeq) + (variant === "gap" ? 2n : 1n);
+        const projection = { ...published };
+        if (variant === "wrong-tree") projection.treeOid = "8".repeat(40);
+        if (variant === "other-turn") {
+          projection.turnId = crypto.randomUUID();
+          projection.refName = "refs/taomni/checkpoints/" + projection.threadId + "/" + projection.turnId;
+        }
+        const event = {
+          seq: String(first), generation, runId: null, entityId: published.threadId, revision: "1",
+          eventType: "checkpoint.captured", createdAtMs: Date.now(), projection,
+        };
+        const events = [variant === "redacted" ? { ...event, eventType: "projection.invalidated", projection: null } : event];
+        if (variant === "mixed") events.push({ ...event, eventType: "task.updated", seq: String(first + 1n) });
+        return { ok: true, requestId: variant === "wrong-id" ? "other" : req.requestId,
+          seq: events[events.length - 1].seq, result: { events } };
+      }
+      return invokeOrchestration(cmd, args);
+    });
+    render(<AgentsPlatformView />);
+    fireEvent.click(await screen.findByTestId("fleet-run-tools"));
+    const button = await screen.findByTestId("fleet-capture");
+    const before = fleet.getState();
+    const subscriptions = () => invoke.mock.calls.filter(([cmd]) => cmd === "orchestration_subscribe").length;
+    const starting = subscriptions();
+    await act(async () => { fireEvent.click(button); });
+    expect(published).toBeDefined();
+    if (variant === "conflict") {
+      expect(emitted).toBe(true);
+      expect(subscriptions()).toBe(starting);
+      expect(screen.queryByTestId("fleet-restore")).toBeNull();
+      expect(screen.getByTestId("fleet-tools-error")).toBeInTheDocument();
+      expect(requests("checkpoint.restore")).toEqual([]);
+      return;
+    }
+    if (variant !== "event-first") {
+      expect(await screen.findByTestId("fleet-restore")).toBeEnabled();
+      await act(sync);
+    }
+    expect(emitted).toBe(true);
+    if (variant === "event-first" || variant === "reply-first" || variant === "repeated") {
+      expect(subscriptions()).toBe(starting);
+      expect(fleet.getState().watermarkSeq).toBe(String(BigInt(before.watermarkSeq) + 1n));
+      expect(await screen.findByTestId("fleet-restore")).toBeEnabled();
+      if (variant === "repeated") await act(sync);
+    }
+    if (variant !== "event-first" && variant !== "reply-first") {
+      expect(subscriptions()).toBe(starting + 1);
+      expect(screen.queryByTestId("fleet-restore")).toBeNull();
+    }
+    expect(requests("checkpoint.capture")).toHaveLength(1);
+    expect(requests("checkpoint.restore")).toEqual([]);
+  },
+);
+
+it.each(["replace", "dismiss"])("does not reuse a pending %s decision after the tools lose ownership", async (action) => {
+  await openReview();
+  if (action === "replace") fireEvent.click(id("consent"));
+  let finish!: () => void;
+  const gate = new Promise<void>((resolve) => { finish = resolve; });
+  invoke.mockImplementation(async (cmd, args) => {
+    const req = args?.request as Request | undefined;
+    if (req?.command === "checkpoint.capture") await gate;
+    return invokeOrchestration(cmd, args);
+  });
+  const button = id(action);
+  fireEvent.click(button);
+  expect(button).toHaveAttribute("aria-busy", "true");
+  expect(button).toBeDisabled();
+  await act(async () => {
+    changeAccess("subscription");
+    finish();
+    await gate;
+  });
+  expect(screen.queryByTestId("fleet-checkpoint-consent")).toBeNull();
+  expect(screen.queryByTestId("fleet-tools-result")).toBeNull();
+  expect(screen.queryByTestId("fleet-tools-error")).toBeNull();
+  expect(requests("checkpoint.capture")).toHaveLength(2);
+  expect(screen.getByTestId("fleet-capture")).toBeEnabled();
 });

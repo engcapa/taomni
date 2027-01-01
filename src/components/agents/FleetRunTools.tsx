@@ -2,6 +2,8 @@ import { useSubscriptionBoundary } from "./FleetSubscriptionBoundary";
 import { FleetHistorySearch } from "./FleetHistorySearch";
 import { captureError } from "../../lib/orchestration/checkpoint";
 import { useVaultStore } from "../../stores/vaultStore";
+import { checkpointTaskOwner } from "../../stores/checkpointOwner";
+import { useObservedOwner } from "./useObservedOwner";
 import { FleetCheckpoint } from "./FleetCheckpoint";
 import { nanoUsd } from "../../lib/orchestration/nanoUsd";
 import { FleetBudgetHistory } from "./FleetBudgetHistory";
@@ -66,6 +68,16 @@ export function FleetRunTools({ run, task, onClose }: Props) {
   const [message, setMessage] = useState("");
   const [messageScope, setMessageScope] = useState<string>();
   const [error, setError] = useState("");
+  const checkpoint = useObservedOwner(task.id, checkpointTaskOwner);
+  const checkpointScope = checkpoint.binding ? "checkpoint-" + checkpoint.binding : undefined;
+  const withdrawn = messageScope?.startsWith("checkpoint-") && messageScope !== checkpointScope;
+  useEffect(() => {
+    if (withdrawn) {
+      setMessage("");
+      setMessageScope(undefined);
+      setError("");
+    }
+  }, [withdrawn]);
   const [busy, setBusy] = useState(false);
   const pending = useRef(false);
   const mounted = useRef(false);
@@ -189,7 +201,9 @@ export function FleetRunTools({ run, task, onClose }: Props) {
   const ready = !task.planOnly && run.leadAgent !== "Taomni Built-in";
   const submit = async <T,>(command: string, params: Record<string, unknown>, format: (data: T) => string,
     stillCurrent: () => boolean = () => true) => {
-    if (pending.current || !connected || (composite && command.startsWith("budget.") && !stillCurrent())) return;
+    const gitCheckpoint = command === "checkpoint.capture" || command === "checkpoint.restore";
+    const funded = composite && command.startsWith("budget.");
+    if (pending.current || !connected || ((gitCheckpoint || funded) && !stillCurrent())) return;
     pending.current = true;
     setBusy(true);
     if (command !== "budget.status" && command !== "budget.set") {
@@ -197,13 +211,16 @@ export function FleetRunTools({ run, task, onClose }: Props) {
       setRenewConfirmed(false);
     }
     setMessage("");
-    setMessageScope(undefined);
+    setMessageScope(gitCheckpoint ? checkpointScope : undefined);
     setError("");
     try {
-      const reference = composite && command.startsWith("budget.") ? "budget-" + crypto.randomUUID() : undefined;
+      const reference = gitCheckpoint ? "checkpoint-" + crypto.randomUUID() : funded ? "budget-" + crypto.randomUUID() : undefined;
       const response = await orchestrationRequest<T>(command, params, reference);
       if (!mounted.current || generation !== useOrchestrationStore.getState().generation || !stillCurrent()) return;
-      if (reference && response.requestId !== reference) throw new Error("Unconfirmed budget request");
+      if (reference && response.requestId !== reference) throw new Error("Unconfirmed request");
+      if (gitCheckpoint && (typeof response.ok !== "boolean" || (response.ok ? !!response.error : response.result != null))) {
+        throw new Error("Conflicting checkpoint receipt");
+      }
       if (!response.ok || !response.result) {
         const key = response.error?.messageKey;
         if (params.historyBeforeMs !== undefined) {
@@ -211,7 +228,7 @@ export function FleetRunTools({ run, task, onClose }: Props) {
           setError(t("orchestration.historyChanged"));
           return;
         }
-        setError(command === "checkpoint.capture" || command === "checkpoint.restore" ? t(captureError(key))
+        setError(gitCheckpoint ? t(captureError(key))
           : key === "orch.error.deliveryChanged" ? t("orchestration.deliveryChanged")
           : key === "orch.error.deliveryUnconfirmed" ? t("orchestration.deliveryUnknown")
           : key === "orch.error.deliveryUnavailable" ? t("orchestration.deliveryUnavailable")
@@ -236,7 +253,7 @@ export function FleetRunTools({ run, task, onClose }: Props) {
           setError(t("orchestration.historyChanged"));
           return;
         }
-        setError(t(command === "handover.decide" ? "orchestration.phoneChanged" : command === "checkpoint.capture" ? "orchestration.checkpointUnknown" : command === "budget.set" && params.renewExpectedResetAtMs !== undefined
+        setError(t(command === "handover.decide" ? "orchestration.phoneChanged" : gitCheckpoint ? "orchestration.checkpointUnknown" : command === "budget.set" && params.renewExpectedResetAtMs !== undefined
           ? "orchestration.budgetRenewalUnconfirmed" : "orchestration.readFailure"));
       }
     } finally {
@@ -500,9 +517,8 @@ export function FleetRunTools({ run, task, onClose }: Props) {
           key={JSON.stringify([generation, epoch, runId, repoRoot, task.id, run.state])}
           generation={generation} subscriptionId={subscriptionId} epoch={epoch} run={run} busy={busy} submit={submit}
           clearProblem={() => setError((value) => value === t("orchestration.phoneChanged") ? "" : value)} />}
-        {windowLabel === "main" && connected && !locked && <FleetCheckpoint
-          key={JSON.stringify([generation, epoch, runId, repoRoot, task.id, task.revision, run.state])}
-          generation={generation} epoch={epoch} runId={runId} repoRoot={repoRoot} taskId={task.id} busy={busy} submit={submit} />}
+        {checkpointScope && <FleetCheckpoint key={checkpointScope} current={checkpoint.current}
+          repoRoot={repoRoot} taskId={task.id} busy={busy} submit={submit} />}
         {ready && task.requestedScope?.includes("worktree:write") && run.state === "active" && <>
           <label className="block">{t("orchestration.models")}
             <textarea className={field} data-testid="fleet-race-models" rows={3} value={models} onChange={(e) => setModels(e.target.value)} />
@@ -583,8 +599,8 @@ export function FleetRunTools({ run, task, onClose }: Props) {
       </fieldset>
       {windowLabel === "main" && connected && !locked && <FleetHistorySearch
         key={JSON.stringify([generation, runId, epoch])} runId={runId} generation={generation} epoch={epoch} />}
-      {message && (!messageScope || messageScope === branchKey || messageScope === budgetKey) && <p role="status" data-testid="fleet-tools-result">{message}</p>}
-      {error && <p role="alert" data-testid="fleet-tools-error">{error}</p>}
+      {message && (!messageScope || messageScope === branchKey || messageScope === budgetKey || messageScope === checkpointScope) && <p role="status" data-testid="fleet-tools-result">{message}</p>}
+      {error && !withdrawn && <p role="alert" data-testid="fleet-tools-error">{error}</p>}
     </div>
   </Modal>;
 }
