@@ -1,10 +1,13 @@
 //! Keep restart cleanup bound to the fixed database set observed before
 //! generation recovery. A private remainder grants no offline repair rights.
+use super::super::resume::{cleanup_directory, cleanup_file};
 use super::{
     Directory, PENDING_RESTORE_DIR, Path, PathBuf, RESTORE_INTENT_FILE, RestoreIntent,
     RestoreJournal, no_symlink_ancestors,
     source::{self, Stamp},
 };
+use serde::{Deserialize, Deserializer};
+use sha2::{Digest, Sha256};
 use std::fs;
 
 const STOP: &str = concat!(
@@ -13,6 +16,25 @@ const STOP: &str = concat!(
     "Do not recreate removed files or clear the staging folder manually."
 );
 type Result<T> = std::result::Result<T, String>;
+
+// Omission denotes the old schema. An explicit null cannot be treated
+// as permission to discard the original evidence.
+pub(super) fn read_objects<'de, D: Deserializer<'de>>(
+    de: D,
+) -> std::result::Result<Option<Vec<String>>, D::Error> {
+    Vec::<String>::deserialize(de).map(Some)
+}
+
+fn valid_objects(objects: &[String], n: usize) -> bool {
+    objects.len() == n + 2
+        && objects.iter().enumerate().all(|(i, key)| {
+            key.len() == 64
+                && key
+                    .bytes()
+                    .all(|b| b.is_ascii_hexdigit() && !b.is_ascii_uppercase())
+                && !objects[..i].contains(key)
+        })
+}
 
 // Same removal order as the original Windows direct restore.
 const PRIMARIES: [&str; 3] = ["notes.db", "taomni.db", "orchestration.db"];
@@ -119,6 +141,7 @@ struct Primary {
 }
 
 pub(super) struct Stage {
+    complete_instruction: bool,
     pending: Folder,
     databases: Folder,
     files: Vec<Primary>,
@@ -131,11 +154,21 @@ impl Stage {
         intent: Option<&Stamp>,
     ) -> Result<Option<Self>> {
         let Some(allowed) = roles(root, journal)? else {
-            return Ok(None);
+            return if journal.staged_objects_v1.is_none() {
+                Ok(None)
+            } else {
+                Err(STOP.into())
+            };
         };
-        Self::observe(root, &allowed, intent)
-            .map(Some)
-            .map_err(|_| STOP.into())
+        let stage = Self::observe(root, &allowed, intent).map_err(|_| STOP)?;
+        if let Some(original) = &journal.staged_objects_v1 {
+            if !valid_objects(original, allowed.len())
+                || !original.ends_with(&stage.objects(journal).map_err(|_| STOP)?)
+            {
+                return Err(STOP.into());
+            }
+        }
+        Ok(Some(stage))
     }
 
     fn observe(root: &Path, allowed: &[&'static str], intent: Option<&Stamp>) -> Result<Self> {
@@ -181,12 +214,60 @@ impl Stage {
             }
         }
         let stage = Self {
+            complete_instruction: intent.is_some(),
             pending,
             databases,
             files,
         };
         stage.verify()?;
         Ok(stage)
+    }
+
+    // Store a digest for each role in removal order. A restart can see
+    // only the original sequence or the suffix after completed removals.
+    // The rotation binds the sequence to this one restore attempt.
+    fn objects(&self, journal: &RestoreJournal) -> Result<Vec<String>> {
+        self.verify()?;
+        let mut base = Sha256::new();
+        base.update(b"taomni.restore.staged-objects.v1\0");
+        base.update(
+            serde_json::to_vec(journal.agent_copies.as_ref().ok_or(STOP)?).map_err(|_| STOP)?,
+        );
+        let mut objects = Vec::new();
+        for file in &self.files {
+            let held = file.stamp.reopen(&file.path)?;
+            let mut key = base.clone();
+            key.update(file.name.as_bytes());
+            key.update([0]);
+            key.update(cleanup_file(&held)?);
+            key.update(file.stamp.len().to_le_bytes());
+            key.update(file.stamp.hash().as_bytes());
+            file.stamp.verify_held(&file.path, &held)?;
+            objects.push(hex::encode(key.finalize()));
+        }
+        for (name, folder) in [("databases", &self.databases), ("pending", &self.pending)] {
+            if let Some(dir) = &folder.held {
+                let mut key = base.clone();
+                key.update(name.as_bytes());
+                key.update([0]);
+                key.update(cleanup_directory(&folder.path)?);
+                dir.verify()?;
+                objects.push(hex::encode(key.finalize()));
+            }
+        }
+        self.verify()?;
+        Ok(objects)
+    }
+
+    pub(super) fn original_objects(&self, journal: &RestoreJournal) -> Result<Vec<String>> {
+        let objects = self.objects(journal).map_err(|_| STOP)?;
+        if !self.complete_instruction
+            || journal.staged_objects_v1.is_some()
+            || !valid_objects(&objects, journal.entries.len() / 4)
+        {
+            return Err(STOP.into());
+        }
+        Ok(objects)
     }
 
     pub(super) fn check(&self) -> Result<()> {

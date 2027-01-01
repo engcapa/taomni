@@ -71,6 +71,8 @@ struct State {
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct Journal {
+    #[serde(default, deserialize_with = "present")]
+    staged_objects_v1: Option<Vec<String>>,
     agent_copies: Rotation,
     entries: Vec<Rollback>,
     committed: bool,
@@ -403,6 +405,20 @@ fn roles(
     }
     let state: State = serde_json::from_slice(state).ok()?;
     let journal: Journal = serde_json::from_slice(journal).ok()?;
+    // These digests belong to the committing app's cleanup. Validate
+    // the shape but never grant a repair, infer an archive or authorize
+    // a missing object from the new field.
+    if let Some(objects) = &journal.staged_objects_v1
+        && (!committed
+            || objects.len() != journal.entries.len() / 4 + 2
+            || !(3..=5).contains(&objects.len())
+            || objects
+                .iter()
+                .enumerate()
+                .any(|(i, key)| !digest(key) || objects[..i].contains(key)))
+    {
+        return None;
+    }
     let rotation = journal.agent_copies;
     let id = rotation.directory.strip_prefix("restore-")?;
     if journal.committed != committed

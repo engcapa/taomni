@@ -108,6 +108,15 @@ steps:
 - assert_count:
     selector: '[data-testid="backup-journal-guide"] code'
     equal: 0
+- assert_text:
+    selector: '[data-testid="backup-restart-stop"]'
+    contains: New journals check the remaining originals in cleanup order
+- assert_text:
+    selector: '[data-testid="backup-restart-stop"]'
+    contains: Even an identical copy is a different file
+- assert_text:
+    selector: '[data-testid="backup-restart-stop"]'
+    contains: Keep older journals as they are
 - assert_no_runtime_errors: null
 verification:
   review: reviewed
@@ -227,6 +236,9 @@ verification:
     - 43
     - 44
     - 45
+    - 46
+    - 47
+    - 48
     checkpoints:
     - step: 35
       expectation: The starting decision has a permission template to withdraw.
@@ -247,12 +259,24 @@ verification:
     - step: 44
       expectation: No command template is left.
     - step: 45
+      expectation: A new journal checks original objects in removal order.
+    - step: 46
+      expectation: A copy with identical bytes cannot stand in for an original file.
+    - step: 47
+      expectation: Older journals must stay unchanged.
+    - step: 48
       expectation: No runtime error occurs in the window.
   visual:
   - check: Read both languages in light and dark themes with 10 and 18 px text.
     method: manual
     reason: Check wrapping, keyboard focus, IME composition and visible status changes in the owning window.
   native:
+  - check: Preserve the original journal digest at commit. Interrupt after removing the instruction. Try a new
+      file with identical bytes, a different empty parent and a deletion out of order on separate private profiles.
+    method: external
+    reason: Compare actual NTFS file IDs, generation, backups, remaining staged members, logon and ACL before restart
+      and after each refusal. Verify successful recovery of each original suffix and absence of newly issued records
+      for older journals. Existing independent permission checks still need their own evidence.
   - check: On hosted Windows, stop before and after each move and publication. Verify exact old and new families, unchanged
       controls on preflight failure, recovery after interruption and a second clean start.
     method: external

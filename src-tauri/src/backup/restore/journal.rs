@@ -31,6 +31,12 @@ struct RollbackEntry {
 }
 #[derive(Serialize, Deserialize)]
 struct RestoreJournal {
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "committed_stage::read_objects"
+    )]
+    staged_objects_v1: Option<Vec<String>>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     agent_copies: Option<agent_copies::Rotation>,
     entries: Vec<RollbackEntry>,
@@ -206,6 +212,7 @@ pub fn apply_pending_restore(app_data: &Path) -> Result<(), String> {
         None
     };
     let mut journal = RestoreJournal {
+        staged_objects_v1: None,
         agent_copies: agent_directories
             .as_ref()
             .map(|(_, rolling, _)| agent_copies::Rotation::capture(&safety, &legacy, rolling))
@@ -412,10 +419,18 @@ pub fn apply_pending_restore(app_data: &Path) -> Result<(), String> {
         return Err(format!("Restore failed and was rolled back: {error}"));
     }
     journal.committed = true;
+    // Only this committing owner still has the authenticated instruction
+    // and the entire original staged set. Restart may check, never enroll.
+    let staged = committed_stage::Stage::capture(app_data, &journal, Some(&intent_stamp))?;
+    if let Some(ref stage) = staged {
+        journal.staged_objects_v1 = Some(stage.original_objects(&journal)?);
+        original.recheck(&journal_path)?;
+        intent_stamp.recheck(&intent_path)?;
+        stage.check()?;
+    }
     super::super::control::write_json(&journal_path, &journal)?;
     let published = source::Stamp::capture(&journal_path)?;
     published.verify_serialized(&journal)?;
-    let staged = committed_stage::Stage::capture(app_data, &journal, Some(&intent_stamp))?;
     let finished = agent_copies::finish_checked(app_data, &journal, || {
         if let Some(ref stage) = staged {
             stage.check()?;

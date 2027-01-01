@@ -95,6 +95,7 @@ fn uncommitted(profile: &Path) -> (RestoreJournal, PathBuf) {
         });
     }
     let journal = RestoreJournal {
+        staged_objects_v1: None,
         committed: false,
         entries,
         agent_copies: None,

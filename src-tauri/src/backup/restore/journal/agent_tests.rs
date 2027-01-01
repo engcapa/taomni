@@ -77,6 +77,7 @@ fn backup_set(root: &Path) -> (RestoreJournal, PathBuf, PathBuf) {
     }
     (
         RestoreJournal {
+            staged_objects_v1: None,
             entries,
             committed: true,
             agent_copies: Some(rotation),

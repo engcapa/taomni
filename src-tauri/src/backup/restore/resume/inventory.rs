@@ -92,7 +92,7 @@ fn plan(archive: &BackupManifest) -> Result<(Plan, u64)> {
 // Each digest covers the actual file or directory identity. Same-name
 // replacements containing the same bytes still require a fresh review.
 #[cfg(unix)]
-fn identity(file: &File, dir: bool) -> Result<Vec<u8>> {
+fn object_identity(file: &File, dir: bool, stable_folder: bool) -> Result<Vec<u8>> {
     use std::os::unix::fs::MetadataExt;
     let meta = file.metadata().map_err(|_| FAILED)?;
     if meta.uid() != unsafe { libc::geteuid() }
@@ -101,6 +101,14 @@ fn identity(file: &File, dir: bool) -> Result<Vec<u8>> {
         || !dir && (!meta.is_file() || meta.nlink() != 1)
     {
         return Err(FAILED.into());
+    }
+    if stable_folder {
+        // Unlinking an authorized child changes directory timestamps.
+        // Keep the device and inode. Directory::verify still checks access.
+        return Ok([meta.dev(), meta.ino()]
+            .into_iter()
+            .flat_map(u64::to_le_bytes)
+            .collect());
     }
     Ok([
         meta.dev(),
@@ -118,7 +126,7 @@ fn identity(file: &File, dir: bool) -> Result<Vec<u8>> {
 }
 
 #[cfg(windows)]
-fn identity(file: &File, dir: bool) -> Result<Vec<u8>> {
+fn object_identity(file: &File, dir: bool, stable_folder: bool) -> Result<Vec<u8>> {
     use std::os::windows::io::AsRawHandle;
     use winapi::um::fileapi::{BY_HANDLE_FILE_INFORMATION, GetFileInformationByHandle};
     let mut raw = std::mem::MaybeUninit::<BY_HANDLE_FILE_INFORMATION>::uninit();
@@ -134,6 +142,18 @@ fn identity(file: &File, dir: bool) -> Result<Vec<u8>> {
         || m.nFileIndexHigh == 0 && m.nFileIndexLow == 0
     {
         return Err(FAILED.into());
+    }
+    if stable_folder {
+        return Ok([
+            m.dwVolumeSerialNumber,
+            m.nFileIndexHigh,
+            m.nFileIndexLow,
+            m.ftCreationTime.dwHighDateTime,
+            m.ftCreationTime.dwLowDateTime,
+        ]
+        .into_iter()
+        .flat_map(u32::to_le_bytes)
+        .collect());
     }
     Ok([
         m.dwVolumeSerialNumber,
@@ -153,8 +173,23 @@ fn identity(file: &File, dir: bool) -> Result<Vec<u8>> {
 }
 
 #[cfg(not(any(unix, windows)))]
-fn identity(_file: &File, _dir: bool) -> Result<Vec<u8>> {
+fn object_identity(_file: &File, _dir: bool, _stable_folder: bool) -> Result<Vec<u8>> {
     Err(FAILED.into())
+}
+
+fn identity(file: &File, dir: bool) -> Result<Vec<u8>> {
+    object_identity(file, dir, false)
+}
+
+// Only use for comparing staged objects across a committed cleanup.
+// Do not carry per-login evidence across processes or weaken the full
+// directory checks used by the original resume inventory.
+pub(in crate::backup::restore) fn cleanup_directory(path: &Path) -> Result<Vec<u8>> {
+    object_identity(&open(path, true)?, true, true)
+}
+
+pub(in crate::backup::restore) fn cleanup_file(file: &File) -> Result<Vec<u8>> {
+    identity(file, false)
 }
 
 fn open(path: &Path, dir: bool) -> Result<File> {

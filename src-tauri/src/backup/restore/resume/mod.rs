@@ -8,6 +8,7 @@ use crate::orchestration::store::snapshot::Directory;
 use std::path::Path;
 
 mod inventory;
+pub(super) use inventory::{cleanup_directory, cleanup_file};
 #[cfg(test)]
 mod tests;
 

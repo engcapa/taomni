@@ -296,3 +296,42 @@ mod closed;
 
 #[path = "pending_journal_tests.rs"]
 mod pending;
+
+#[test]
+fn r1818_cleanup_evidence_does_not_authorize_repairs_or_reconstruct_an_archive() {
+    let mut f = Fixture::new();
+    let before = f.plan().unwrap();
+    let keys = ["0", "1", "2", "3", "4"].map(|v| v.repeat(64));
+    f.journal["staged_objects_v1"] = json!(keys);
+    let after = f.plan().unwrap();
+    assert_eq!(after.stage, before.stage);
+    assert_eq!(after.numbered.len(), before.numbered.len());
+    let closed = parse_closed(
+        Path::new(ROOT),
+        f.state.to_string().as_bytes(),
+        f.journal.to_string().as_bytes(),
+    )
+    .unwrap();
+    assert!(closed.stage.is_empty());
+    for invalid in [
+        Value::Null,
+        json!([]),
+        json!(&keys[..4]),
+        json!(vec![&keys[0]; 5]),
+        json!(["a", "b", "c", "d", "e"]),
+    ] {
+        f.journal["staged_objects_v1"] = invalid;
+        assert!(f.plan().is_none());
+    }
+    f.journal["staged_objects_v1"] = json!(keys);
+    f.journal["committed"] = json!(false);
+    assert!(
+        parse_uncommitted(
+            Path::new(ROOT),
+            f.state.to_string().as_bytes(),
+            f.intent.to_string().as_bytes(),
+            f.journal.to_string().as_bytes()
+        )
+        .is_none()
+    );
+}

@@ -179,6 +179,9 @@ it("withdraws every permission template while reviewing any restart failure and 
     if (key === "cleanup") {
       expect(stop).toHaveTextContent("every staged database must match its entry");
       expect(stop).toHaveTextContent("never recreate a removed file");
+      expect(stop).toHaveTextContent("New journals check the remaining originals in cleanup order");
+      expect(stop).toHaveTextContent("Even an identical copy is a different file");
+      expect(stop).toHaveTextContent("Keep older journals as they are");
       expect(stop).toHaveTextContent("Do not empty the folder");
     }
     if (key === "rotation") {
@@ -207,6 +210,9 @@ it("withdraws every permission template while reviewing any restart failure and 
   expect(guide()).toHaveTextContent("原清理流程结束前，保留恢复日志");
   expect(guide()).toHaveTextContent("每个暂存数据库都要与清单一致");
   expect(guide()).toHaveTextContent("不要补建已移除的文件");
+  expect(guide()).toHaveTextContent("新日志按清理顺序核对剩余原件");
+  expect(guide()).toHaveTextContent("内容相同的副本也不能替代原件");
+  expect(guide()).toHaveTextContent("请原样保留旧日志");
   expect(guide()).toHaveTextContent("不要手动清空目录");
   expect(guide()).not.toHaveTextContent("taomni-cli");
   chooseIssue("inventory");

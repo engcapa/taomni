@@ -291,3 +291,139 @@ fn r1644_initial_cleanup_without_a_handoff_never_sweeps_an_unobserved_child_or_a
         assert_eq!(fs::read(databases.join(DATABASE)).unwrap(), b"archive");
     }
 }
+
+fn commit_three(profile: &Path) -> (RestoreJournal, PathBuf, PathBuf) {
+    let (mut journal, _, safety) = backup_set(profile);
+    write(&profile.join(DATABASE), b"live");
+    let databases = stage(profile);
+    let mut archive = manifest(b"archive");
+    for name in ["taomni.db", "notes.db"] {
+        include(&mut journal, profile, &safety, name);
+        write(&databases.join(name), b"companion");
+        archive.add_file(format!("databases/{name}"), bytes_sha256(b"companion"), 9);
+    }
+    let path = profile.join(RESTORE_INTENT_FILE);
+    let intent = RestoreIntent {
+        resumed_staging: None,
+        staged_at: 42,
+        manifest: archive,
+    };
+    control::write_json(&path, &intent).unwrap();
+    let original = source::Stamp::capture(&path).unwrap();
+    let observed = Stage::capture(profile, &journal, Some(&original))
+        .unwrap()
+        .unwrap();
+    journal.staged_objects_v1 = Some(observed.original_objects(&journal).unwrap());
+    assert_eq!(journal.staged_objects_v1.as_ref().unwrap().len(), 5);
+    control::write_json(&profile.join(JOURNAL_FILE), &journal).unwrap();
+    drop(observed);
+    fs::remove_file(path).unwrap();
+    (journal, databases, safety)
+}
+
+#[test]
+fn r1816_new_commits_resume_only_after_a_prefix_of_the_original_five_objects() {
+    for stop in 0..=5 {
+        let (_temp, profile) = root();
+        let (journal, databases, _) = commit_three(&profile);
+        let mut seen = Stage::capture(&profile, &journal, None).unwrap().unwrap();
+        let mut count = 0;
+        let result = seen.clear(|| {
+            if count == stop {
+                return Err("interrupted".into());
+            }
+            count += 1;
+            Ok(())
+        });
+        assert_eq!(result.is_ok(), stop == 5);
+        assert_eq!(count, stop);
+        drop(seen);
+        apply_pending_restore(&profile).unwrap();
+        assert!(!profile.join(JOURNAL_FILE).exists());
+        assert!(!databases.parent().unwrap().exists());
+        assert_eq!(fs::read(profile.join(DATABASE)).unwrap(), b"live");
+    }
+}
+
+#[test]
+fn r1817_restart_rejects_wrong_removal_order_and_identical_content_replacements_before_rebinding() {
+    for case in 0..6 {
+        let (_temp, profile) = root();
+        let (_, databases, safety) = commit_three(&profile);
+        let path = profile.join(JOURNAL_FILE);
+        let original = source::Stamp::capture(&path).unwrap();
+        let epoch = generation::current(&profile).unwrap();
+        let db = databases.join(DATABASE);
+        match case {
+            0 => fs::remove_file(&db).unwrap(),
+            1 => {
+                fs::rename(&db, profile.join("saved")).unwrap();
+                write(&db, b"archive");
+            }
+            2 => {
+                fs::remove_file(databases.join("notes.db")).unwrap();
+                fs::remove_file(&db).unwrap();
+            }
+            3 => {
+                fs::rename(&databases, profile.join("preserved")).unwrap();
+                Directory::create(&databases).unwrap();
+            }
+            4 => {
+                let pending = databases.parent().unwrap();
+                fs::rename(pending, profile.join("preserved")).unwrap();
+                Directory::create(pending).unwrap();
+            }
+            _ => fs::write(&db, b"changed").unwrap(),
+        }
+        let error = apply_pending_restore(&profile).unwrap_err();
+        assert!(
+            error.contains("committed Agent staging cleanup"),
+            "{case} {error}"
+        );
+        assert!(!error.contains(profile.to_str().unwrap()));
+        original.recheck(&path).unwrap();
+        assert_eq!(generation::current(&profile).unwrap(), epoch);
+        assert!(!safety.join("previous-agent").exists());
+        assert!(profile.join(PENDING_RESTORE_DIR).is_dir());
+        if case == 1 {
+            assert_eq!(fs::read(&db).unwrap(), b"archive");
+        }
+        if case == 5 {
+            assert_eq!(fs::read(&db).unwrap(), b"changed");
+        }
+    }
+}
+
+#[test]
+fn r1818_restart_cannot_enroll_a_legacy_set_or_reinterpret_a_malformed_receipt() {
+    let (_temp, profile) = root();
+    let (mut journal, _, _) = commit_three(&profile);
+    let mut doc = serde_json::to_value(&journal).unwrap();
+    doc["staged_objects_v1"] = serde_json::Value::Null;
+    assert!(serde_json::from_value::<RestoreJournal>(doc).is_err());
+    let original = journal.staged_objects_v1.take().unwrap();
+    let legacy = Stage::capture(&profile, &journal, None).unwrap().unwrap();
+    assert!(legacy.original_objects(&journal).is_err());
+    drop(legacy);
+    for case in 0..6 {
+        let mut changed = original.clone();
+        match case {
+            0 => {
+                changed.pop();
+            }
+            1 => changed.swap(0, 1),
+            2 => changed[1] = changed[0].clone(),
+            3 => changed[0] = "A".repeat(64),
+            4 => changed[2] = "0".repeat(64),
+            _ => changed.push("f".repeat(64)),
+        }
+        journal.staged_objects_v1 = Some(changed);
+        assert!(Stage::capture(&profile, &journal, None).is_err());
+    }
+    journal.staged_objects_v1 = Some(original);
+    journal.committed = false;
+    assert!(Stage::capture(&profile, &journal, None).is_err());
+    journal.committed = true;
+    journal.plugin_owners.push("other".into());
+    assert!(Stage::capture(&profile, &journal, None).is_err());
+}

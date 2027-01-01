@@ -142,6 +142,7 @@ mod tests {
             resumed_staging: None,
         };
         let journal = RestoreJournal {
+            staged_objects_v1: None,
             committed: true,
             entries,
             plugin_owners: vec![],
