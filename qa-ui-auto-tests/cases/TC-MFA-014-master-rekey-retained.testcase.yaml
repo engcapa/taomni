@@ -92,8 +92,8 @@ steps:
     selector: '[data-testid="vault-unlock-dialog"], [data-testid="mfa-account-code"], [data-testid="mfa-floating-code"], [data-testid="mfa-qr-secret"], [data-testid="mfa-qr-image"]'
     equal: 0
 - click: '[data-testid="nav-mode-home"]'
-- click: '[data-testid="side-tab-sessions"]'
-- click: '[data-testid="tab-item"][data-tab-type="mfa"]'
+- click: '[data-testid="side-tab-tools"]'
+- click: '[data-testid="sidebar-tool-mfa"]'
 - wait_for: '[data-testid="vault-unlock-dialog"]'
 - fill:
     selector: '[data-testid="vault-unlock-pw"]'
