@@ -123,6 +123,30 @@ steps:
 - assert_enabled: '[data-testid="fleet-plan-approve"]'
 - click: '[data-testid="fleet-plan-cancel"]'
 - assert_not_visible: '[data-testid="fleet-approve-ssh-tree"]'
+- click: '[data-testid="agents-dispatch-open"]'
+- wait_for: '[data-testid="fleet-new-run-modal"]'
+- fill:
+    selector: '[data-testid="fleet-new-run-project"]'
+    value: sample
+- fill:
+    selector: '[data-testid="fleet-new-run-objective"]'
+    value: Compare the approved tree
+- click: '[data-testid="fleet-request-ssh-tree"]'
+- assert_text:
+    selector: '[data-testid="fleet-plan-scope"]'
+    contains: ssh.verify_tree
+- click: '[data-testid="fleet-new-run-submit"]'
+- wait_for: '[data-testid="fleet-approve-ssh-tree"]'
+- assert_disabled: '[data-testid="fleet-plan-approve"]'
+- click: '[data-testid="fleet-approve-ssh-tree"]'
+- assert_enabled: '[data-testid="fleet-plan-approve"]'
+- click: '[data-testid="fleet-plan-approve"]'
+- wait_for: '[data-testid="fleet-db-session"]'
+- assert_text:
+    selector: '[data-testid="fleet-db-session"]'
+    contains: The task has no active authorized worker
+- assert_not_visible: '[data-testid="fleet-approve-ssh-tree"]'
+- assert_not_visible: '[data-testid="fleet-db-list"]'
 - assert_no_runtime_errors: null
 verification:
   review: reviewed
@@ -286,7 +310,6 @@ verification:
     - 59
     - 61
     - 63
-    - 64
     checkpoints:
     - step: 45
       expectation: The independent plan entry opens.
@@ -310,13 +333,68 @@ verification:
       expectation: Only a new explicit decision re-enables approval.
     - step: 63
       expectation: Cancelled work cannot retain the old personal approval.
-    - step: 64
+  - id: R4
+    requirement: Recreate the same request after cancellation. Require fresh approval and review history without connecting.
+    ui_standard:
+    - UI-BTN-01
+    - UI-BTN-04
+    - UI-CHK-01
+    - UI-CHK-03
+    - UI-INP-01
+    - UI-I18N-01
+    - UI-I18N-04
+    - UI-A11Y-01
+    actions:
+    - 64
+    - 66
+    - 67
+    - 68
+    - 70
+    - 73
+    - 75
+    results:
+    - 65
+    - 69
+    - 71
+    - 72
+    - 74
+    - 76
+    - 77
+    - 78
+    - 79
+    - 80
+    checkpoints:
+    - step: 65
+      expectation: Start a new request for the same project after cancelling the first plan.
+    - step: 69
+      expectation: Re-select only the committed tree.
+    - step: 71
+      expectation: The fresh plan has its own permission control.
+    - step: 72
+      expectation: The previous grant cannot carry over.
+    - step: 74
+      expectation: Checking the new permission enables the decision.
+    - step: 76
+      expectation: The refreshed task opens its own session.
+    - step: 77
+      expectation: Explain why only history is available before dispatch.
+    - step: 78
+      expectation: Approval cannot be submitted a second time.
+    - step: 79
+      expectation: A plan approval by itself cannot select a remote account.
+    - step: 80
       expectation: The renderer reports no runtime errors.
   visual:
   - check: Read both languages in light and dark themes with 10 and 18 px text.
     method: manual
     reason: Check wrapping, keyboard focus, IME composition and visible status changes in the owning window.
   native:
+  - check: Hide and restore the owning window or revoke and restore permission while the catalog, host key or tree decision is open.
+    method: external
+    reason: Require a fresh target and both decisions even for a loss shorter than a repaint. Record that no stale confirmation releases credentials.
+  - check: Delay the approval response and compare the original request ID, task identity, project and revision with the refreshed main window.
+    method: external
+    reason: Check that a different receipt or restored older task never confirms approval. Review existing plans before any repeat submission.
   - check: Replace the original main subscription and lock the Vault separately during planning, approval and return.
     method: external
     reason: Verify an old selection cannot be submitted, a checked grant is cleared and a late receipt cannot change the new view. Re-read any plan already received by Core without retrying approval.

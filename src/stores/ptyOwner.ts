@@ -1,10 +1,10 @@
+import { ownedRequest, type Subscribe } from "./observedOwner";
 import type { OrchestrationUiState } from "./orchestrationStore";
 import { useVaultStore } from "./vaultStore";
 import { readPtyPresets, type PtyPreset } from "../lib/orchestration/ptyReview";
 import type { OrchestrationTask } from "../lib/orchestration/ipc";
 
 type State = OrchestrationUiState;
-type Subscribe = (listener: () => void) => () => void;
 
 export function ptyScopes(scopes?: string[]) {
   return scopes?.length === 2 && scopes.includes("worktree:read") && scopes.includes("pty.review");
@@ -57,42 +57,8 @@ export function ptyTaskOwner(state: State, taskId: string, selected = true) {
     task.activeDispatchId, task.requestedScope]);
 }
 
-// Observe loss synchronously, even when React batches the restoration.
-// A routine list refresh may legitimately replace a nonempty subscription.
-export function observePty(subscribe: Subscribe, check: () => void) {
-  const offFleet = subscribe(check);
-  const offVault = useVaultStore.subscribe(check);
-  document.addEventListener("visibilitychange", check);
-  return () => {
-    offFleet();
-    offVault();
-    document.removeEventListener("visibilitychange", check);
-  };
-}
-
-// Capture authority before IPC and keep observing it until the call
-// resolves. An identical later projection cannot revive a lost request.
-export async function withPtyOwner<T>(
-  subscribe: Subscribe, read: () => string | null, work: () => Promise<T>,
-) {
-  const initial = read();
-  if (!initial) return null;
-  let invalid = false;
-  const dispose = observePty(subscribe, () => { if (read() !== initial) invalid = true; });
-  try {
-    const result = await work();
-    return !invalid && read() === initial ? result : null;
-  } finally {
-    dispose();
-  }
-}
-
 export function ptyRequest<T extends { requestId?: string }>(
   subscribe: Subscribe, read: () => string | null, send: (requestId: string) => Promise<T>,
 ) {
-  return withPtyOwner(subscribe, read, async () => {
-    const requestId = "pty-review-" + crypto.randomUUID();
-    const reply = await send(requestId);
-    return reply?.requestId === requestId ? reply : null;
-  });
+  return ownedRequest(subscribe, read, "pty-review-", send);
 }

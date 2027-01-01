@@ -1,3 +1,5 @@
+import { treePlanOwner } from "../../stores/sshTreeOwner";
+import { useObservedOwner } from "./useObservedOwner";
 import { deepSeekAgent, safeDeepSeekText } from "../../lib/orchestration/deepSeekReview";
 import { peerDescription, workspaceAvailable, workspacePeer } from "../../lib/orchestration/acpPeer";
 import { canPlanLocal, debugSeries, debugStep, chat, includeGraph, selectedDirectory, publicArchive, publicWordTable, workbookDifferences, publicCells, publicProfile, publicProfiles, publicDirectory, documentOutline, followChapter, isNote, localTitles, localActions, type LocalAction } from "../../lib/orchestration/localPlan";
@@ -79,6 +81,7 @@ export function FleetNewRunModal({ onClose, onSubmit, restoredObjective }: Fleet
     ? "orchestration.acpWorkspaceReadOnly" : "orchestration.acpTextOnly";
   const stale = (terminal || v2 || deepSeek) && (!binding || pinned !== binding || (terminal && !terminalOwner.binding));
   useEffect(() => { if (stale) setPinned(undefined); }, [stale]);
+  const [treeUnconfirmed, setTreeUnconfirmed] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const program = usePtyProgramCheck(stale ? undefined : preset, submitting, terminalOwner.current);
   const canRequestRedis = !deepSeek && !builtIn && !terminal && !textOnly && windowLabel === "main" && capabilities.includes("run.plan") && capabilities.includes("run.tools");
@@ -99,10 +102,11 @@ export function FleetNewRunModal({ onClose, onSubmit, restoredObjective }: Fleet
   const invalidText = deepSeek ? !safeDeepSeekText(objective.trim(), 16384)
     : gemini && !safeGeminiText(objective.trim(), 16384);
   const dbBinding = JSON.stringify([generation, vaultEpoch, leadAgent, binding]);
+  const treeOwner = useObservedOwner(leadAgent, treePlanOwner);
   const sessionBinding = (action: DatabaseAction) => action === sshTreeAction
-    ? JSON.stringify([dbBinding, subscriptionId]) : dbBinding;
+    ? JSON.stringify([dbBinding, subscriptionId, treeOwner.binding]) : dbBinding;
   const canRequestDatabase = (action: DatabaseAction) => canRequestRedis && connected && !locked && !stale
-    && (action !== sshTreeAction || (unlocked && !!subscriptionId))
+    && (action !== sshTreeAction || !!treeOwner.binding)
     && restoredObjective === undefined && canPlanDatabase(leadAgent, capabilities, action);
   const database = !!dbDraft && canRequestDatabase(dbDraft.action) && dbDraft.binding === sessionBinding(dbDraft.action);
   const jobOptions = localActions.filter((action) => !textOnly && connected && !locked && !stale
@@ -117,7 +121,7 @@ export function FleetNewRunModal({ onClose, onSubmit, restoredObjective }: Fleet
   const canPropose = canRequestRedis && capabilities.includes("document.proposals");
   const canInspect = capabilities.includes("local.inspect");
   const trimmedProject = projectId.trim();
-  const valid = connected && (!deepSeek || selectedModel) && !locked && !invalidText && (!modelReview || selectedModel) && (!dbDraft || database) && (!jobDraft || !!job) && delegation.valid && !stale && (!terminal || (!program.blocked && validPrompt(objective))) && !!objective.trim() && !!trimmedProject && !!baseRef.trim() &&
+  const valid = !treeUnconfirmed && connected && (!deepSeek || selectedModel) && !locked && !invalidText && (!modelReview || selectedModel) && (!dbDraft || database) && (!jobDraft || !!job) && delegation.valid && !stale && (!terminal || (!program.blocked && validPrompt(objective))) && !!objective.trim() && !!trimmedProject && !!baseRef.trim() &&
     (!builtIn || (canInspect && trimmedProject.startsWith("/")));
 
   const chooseAgent = (agent: string) => {
@@ -145,10 +149,11 @@ export function FleetNewRunModal({ onClose, onSubmit, restoredObjective }: Fleet
   ];
 
   const handleDispatch = async () => {
-    if (!valid || submitting || (terminal && !terminalOwner.current())) return;
+    if (!valid || submitting || (terminal && !terminalOwner.current())
+      || (dbDraft?.action === sshTreeAction && !treeOwner.current())) return;
     setSubmitting(true);
     try {
-      await onSubmit({
+      const ok = await onSubmit({
         objective, projectId, baseRef, leadAgent, allowWrite: !builtIn && !terminal && !textOnly && write,
         requestRedisVersion: canRequestRedis && redis,
         requestSqliteDescription: canRequestRedis && sqlite,
@@ -186,6 +191,7 @@ export function FleetNewRunModal({ onClose, onSubmit, restoredObjective }: Fleet
         ...(v2 && peer ? { acpPeerRef: peer.peerRef } : {}),
         ...(preset ? { ptyPeerRef: preset.peerRef } : {}),
       });
+      if (!ok && dbDraft?.action === sshTreeAction && treeOwner.current()) setTreeUnconfirmed(true);
     } finally {
       setSubmitting(false);
     }
@@ -370,7 +376,8 @@ export function FleetNewRunModal({ onClose, onSubmit, restoredObjective }: Fleet
               onChange={(event) => setDbDraft(event.target.checked ? { action, binding: sessionBinding(action) } : undefined)} />
             {t(databaseOptions[action].plan)}
           </label>)}
-        {dbDraft && <p role={database ? "status" : "alert"}>{t(database
+        {treeUnconfirmed && <p role="alert">{t("orchestration.sshTreeUnconfirmed")}</p>}
+        {dbDraft && !treeUnconfirmed && <p role={database ? "status" : "alert"}>{t(database
           ? dbDraft.action === objectPathsAction ? "orchestration.objectPathsHint"
             : dbDraft.action === objectFieldsAction ? "orchestration.objectFieldsHint"
             : dbDraft.action === objectListAction ? "orchestration.objectListHint"
@@ -396,6 +403,7 @@ export function FleetNewRunModal({ onClose, onSubmit, restoredObjective }: Fleet
             : dbDraft.action === redisScoresAction ? "orchestration.redisScoresHint"
             : dbDraft.action === redisHashAction ? "orchestration.redisHashHint"
             : redisAction(dbDraft.action) ? "orchestration.redisHint" : "orchestration.dbPlanHint"
+          : dbDraft.action === sshTreeAction ? "orchestration.sshTreeDraftChanged"
           : (remoteAction(dbDraft.action) || objectAction(dbDraft.action)) ? "orchestration.remoteSessionChanged" : "orchestration.dbChanged")}</p>}
         {canRequestRedis && <label className="flex min-h-6 items-center gap-2">
           <input className="taomni-checkbox" type="checkbox" data-testid="fleet-request-redis-version"

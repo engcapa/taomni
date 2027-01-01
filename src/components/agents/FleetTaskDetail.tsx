@@ -1,3 +1,5 @@
+import { treeTaskOwner } from "../../stores/sshTreeOwner";
+import { useObservedOwner } from "./useObservedOwner";
 import { deepSeekAgent } from "../../lib/orchestration/deepSeekReview";
 import { FleetHandoff } from "./FleetHandoff";
 import { FleetWorktreeRecovery } from "./FleetWorktreeRecovery";
@@ -165,11 +167,13 @@ export function FleetTaskDetail({
     ? JSON.stringify([generation, epoch, task.runId, task.id, task.revision, task.agentId, job, headerAllowed, headersAllowed, stepsAllowed, renameAllowed]) : null;
   const jobPending = job && (!jobPlan || jobPlan !== jobTarget);
   useEffect(() => { setJobTarget(null); }, [jobPlan]);
-  const treeOwner = useOrchestrationStore((s) => database === sshTreeAction ? s.subscriptionId : undefined);
-  const ownerReady = useVaultStore((s) => database !== sshTreeAction || (s.state === "unlocked" && !!treeOwner));
+  const treeOwner = useObservedOwner(database === sshTreeAction && task?.planOnly ? task.id : undefined, treeTaskOwner);
+  const ownerReady = database !== sshTreeAction || !!treeOwner.binding;
   const dbPlan = connected && task && dbAllowed && label === "main" && !locked && !dbFailed && ownerReady
-    ? JSON.stringify([generation, epoch, task.runId, task.id, task.revision, task.agentId, database, treeOwner]) : null;
-  const dbPending = database && (!dbPlan || dbPlan !== dbTarget);
+    ? JSON.stringify([generation, epoch, task.runId, task.id, task.revision, task.agentId, database, treeOwner.binding]) : null;
+  const [unconfirmedTree, setUnconfirmedTree] = useState<string | null>(null);
+  const treeFailed = database === sshTreeAction && !!dbPlan && unconfirmedTree === dbPlan;
+  const dbPending = database && (treeFailed || !dbPlan || dbPlan !== dbTarget);
   useEffect(() => { setDbTarget(null); }, [dbPlan]);
   const ptyPreset = useOrchestrationStore((s) => s.ptyPresets.find((p) => "pty:" + p.id === task?.agentId));
   const terminal = terminalTask(task);
@@ -449,10 +453,11 @@ export function FleetTaskDetail({
               : headersAllowed ? "orchestration.headersApproval"
               : headerAllowed ? "orchestration.headerApproval" : localApprovals[job])}
           </label> : <p role="alert">{t("orchestration.jobChanged")}</p>)}
-          {database && (dbPlan ? <label className="flex min-h-6 items-center gap-2">
+          {treeFailed && <p role="alert">{t("orchestration.sshTreeUnconfirmed")}</p>}
+          {database && !treeFailed && (dbPlan ? <label className="flex min-h-6 items-center gap-2">
             <input className="taomni-checkbox" type="checkbox" data-testid={"fleet-approve-" + databaseOptions[database].id}
               checked={dbTarget === dbPlan} disabled={Boolean(busyAction)}
-              onChange={(event) => setDbTarget(event.target.checked ? dbPlan : null)} />
+              onChange={(event) => setDbTarget(event.target.checked && (database !== sshTreeAction || treeOwner.current()) ? dbPlan : null)} />
             {t(databaseOptions[database].approve)}
           </label> : <p role="alert">{t(remoteAction(database) || objectAction(database) ? "orchestration.remoteSessionChanged" : "orchestration.dbChanged")}</p>)}
           {delegation.control}
@@ -510,7 +515,8 @@ export function FleetTaskDetail({
                 busy={busyAction === "plan-approve"}
                 disabled={!connected || branches.pending || directoryUnverified || textPending || attachment.missing || sample.missing || delegation.missing || dbPending || jobPending || needsPtyReview || Boolean(busyAction) || (requestsModel && (!modelPlan || modelTarget !== modelPlan))}
                 onClick={() => {
-                  if ((terminal && !terminalOwner.current()) || !canMutateCurrentRun() || branches.pending || directoryUnverified || textPending || attachment.missing || sample.missing || delegation.missing || dbPending || jobPending || needsPtyReview || (requestsModel && (!modelPlan || modelTarget !== modelPlan))) return;
+                  if ((database === sshTreeAction && !treeOwner.current()) || (terminal && !terminalOwner.current())
+                    || !canMutateCurrentRun() || branches.pending || directoryUnverified || textPending || attachment.missing || sample.missing || delegation.missing || dbPending || jobPending || needsPtyReview || (requestsModel && (!modelPlan || modelTarget !== modelPlan))) return;
                   const input = sample.submit();
                   if (sample.active && !input) return;
                   setBusyAction("plan-approve");
@@ -532,6 +538,7 @@ export function FleetTaskDetail({
                   void approvePlan(run.id, "approve", run.projectId, run.baseRef, scope, delegation.review, attachment.decision,
                     ...(input ? [input] as const : [] as const))
                     .then((ok) => {
+                      if (!ok && database === sshTreeAction && treeOwner.current()) setUnconfirmedTree(dbPlan);
                       if (!ok && attachment.decision) attachment.failed();
                       if (input) sample.resolved(ok);
                     })

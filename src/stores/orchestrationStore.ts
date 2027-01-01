@@ -18,7 +18,9 @@ import { canApproveLocal, localAction, localCapabilities } from "../lib/orchestr
 import { databaseCapabilities, databaseTask, selectedDatabase, sshTreeAction } from "../lib/orchestration/databaseSession";
 import { canDelegate, delegateReceipt, delegateScope, delegationReview, invalidDelegateReview } from "../lib/orchestration/delegatePlan";
 import { planScope, type RunPlan } from "../lib/orchestration/runPlan";
-import { ptyProgramOwner, ptyRequest, ptyScopes, ptyTaskOwner, terminalTask, withPtyOwner } from "./ptyOwner";
+import { ptyProgramOwner, ptyRequest, ptyScopes, ptyTaskOwner, terminalTask } from "./ptyOwner";
+import { ownedRequest, withObservedOwner } from "./observedOwner";
+import { refreshTree, treePlanOwner, treeTaskOwner } from "./sshTreeOwner";
 import { readPtyPresets, type PtyPreset } from "../lib/orchestration/ptyReview";
 import { readAcpPeer, textApproval, workspaceAvailable, workspacePeer, type AcpPeer } from "../lib/orchestration/acpPeer";
 import {
@@ -308,6 +310,7 @@ export const useOrchestrationStore = create<OrchestrationUiState>((set, get, api
     if (!requestedScope) return false;
     const epoch = useVaultStore.getState().securityEpoch;
     const tree = input.remoteCheck === sshTreeAction;
+    const beforeTree = tree ? get() : null;
     const terminal = ptyPeerRef !== undefined;
     const program = terminal ? ptyProgramOwner(get(), leadAgent, false) : null;
     if (terminal && !program) return false;
@@ -331,7 +334,9 @@ export const useOrchestrationStore = create<OrchestrationUiState>((set, get, api
       objective: trimmed,
       leadAgent: leadAgent.trim() || "Claude Code",
     }, requestId);
-    const runResp = terminal ? await ptyRequest(api.subscribe, () => ptyProgramOwner(get(), leadAgent), submit) : await submit();
+    const runResp = terminal ? await ptyRequest(api.subscribe, () => ptyProgramOwner(get(), leadAgent), submit)
+      : tree ? await ownedRequest(api.subscribe, () => treePlanOwner(get(), leadAgent), "ssh-tree-plan-", submit)
+      : await submit();
     if (!runResp || generation !== get().generation) return false;
     if (boundPlan && (get().subscriptionId !== subscription || !currentPlan())) return false;
     if (!runResp.ok || !runResp.result?.runId || (continuationOf && (
@@ -342,21 +347,26 @@ export const useOrchestrationStore = create<OrchestrationUiState>((set, get, api
     const runId = runResp.result.runId;
     if (atomic) {
       if (terminal) {
-        const refreshed = await withPtyOwner(api.subscribe, () => ptyProgramOwner(get(), leadAgent, false), async () => {
+        const refreshed = await withObservedOwner(api.subscribe, () => ptyProgramOwner(get(), leadAgent, false), async () => {
           await get().refresh();
           return true;
         });
         if (!refreshed) return false;
+      } else if (tree) {
+        if (!runResp.result.taskId || beforeTree?.runs.some((r) => r.id === runId)
+          || beforeTree?.tasks.some((t) => t.id === runResp.result?.taskId || t.runId === runId)
+          || !await refreshTree(api.subscribe, get, leadAgent)) return false;
       } else await get().refresh();
       if (generation !== get().generation || (boundPlan && !currentPlan())) return false;
-      if (terminal) {
+      if (boundPlan) {
         const latest = get();
         const id = runResp.result.taskId;
         const task = latest.tasks.find((item) => item.id === id);
         const run = latest.runs.find((item) => item.id === runId);
         if (!id || !task?.planOnly || task.runId !== runId || task.agentId !== leadAgent
           || run?.projectId !== trimmedProject || run.objective !== trimmed || run.baseRef !== (baseRef.trim() || "main")
-          || !ptyTaskOwner(latest, id, false) || ptyProgramOwner(latest, leadAgent, false) !== program) return false;
+          || (tree ? !treeTaskOwner(latest, id, false)
+            : !ptyTaskOwner(latest, id, false) || ptyProgramOwner(latest, leadAgent, false) !== program)) return false;
       }
       set({ compactDetail: true, selectedTaskId: runResp.result.taskId ?? null, page: "feed", filter: "all", searchQuery: "", newRunOpen: false });
       return true;
@@ -425,18 +435,10 @@ export const useOrchestrationStore = create<OrchestrationUiState>((set, get, api
     const branchEpoch = useVaultStore.getState().securityEpoch;
     const tree = decision === "approve" && (approvedScope?.includes(sshTreeAction)
       || planned.some((task) => task.requestedScope?.includes(sshTreeAction)));
-    const currentTree = (sameSubscription: boolean) => {
-      const now = get();
-      const vault = useVaultStore.getState();
-      return now.connected && !now.loading && now.windowLabel === "main" && !!now.subscriptionId
-        && (!sameSubscription || now.subscriptionId === state.subscriptionId)
-        && now.generation === generation && databaseTask(planned[0], now.capabilities)
-        && vault.state === "unlocked" && !vault.transitionPending && !vault.requiresUnlock
-        && vault.securityEpoch === branchEpoch;
-    };
+    const originalTree = tree && planned.length === 1 ? treeTaskOwner(state, planned[0].id) : null;
     if (tree) {
       const run = state.runs.find((item) => item.id === runId);
-      if (database !== sshTreeAction || planned.length !== 1 || !currentTree(true)
+      if (database !== sshTreeAction || planned.length !== 1 || !originalTree
         || state.error === "orch.error.sessionReadUnavailable" || !run || run.state !== "active"
         || run.projectId !== expectedProjectId || run.baseRef !== expectedBaseRef
         || input || delegateReview || attachment) return false;
@@ -515,14 +517,16 @@ export const useOrchestrationStore = create<OrchestrationUiState>((set, get, api
       if (planned.length !== 1 || !run || run.projectId !== expectedProjectId || run.baseRef !== expectedBaseRef
         || !ptyScopes(approvedScope) || input || delegateReview || attachment || !ptyTaskOwner(state, planned[0].id)) return false;
     }
-    const resp = terminal ? await ptyRequest(api.subscribe, () => ptyTaskOwner(get(), planned[0].id), submit) : await submit();
+    const resp = terminal ? await ptyRequest(api.subscribe, () => ptyTaskOwner(get(), planned[0].id), submit)
+      : tree ? await ownedRequest(api.subscribe, () => treeTaskOwner(get(), planned[0].id), "ssh-tree-approve-", submit)
+      : await submit();
     if (!resp) return false;
     if (terminal && resp.ok && (resp.result?.runId !== runId || resp.result.decision !== "approve"
       || resp.result.affectedTasks !== 1)) {
       await get().refresh();
       return false;
     }
-    if (generation !== get().generation || (tree && !currentTree(true))) return false;
+    if (generation !== get().generation || (tree && originalTree !== treeTaskOwner(get(), planned[0].id))) return false;
     if (input && (resp.error?.code === "IPC" || (resp.ok && (!inputAcknowledged(input, resp.result)
       || !sameInput(input.target, inputTarget(get(), useVaultStore.getState(), input.target.taskId)))))) {
       set({ error: "orch.error.inputReceiptMissing" });
@@ -550,9 +554,9 @@ export const useOrchestrationStore = create<OrchestrationUiState>((set, get, api
       set({ error: input ? "orch.error.inputRejected" : resp.error?.messageKey ?? "orch.error.planApproveFailed" });
       return false;
     }
+    if (tree) return !!await refreshTree(api.subscribe, get, planned[0].agentId, planned[0].id);
     await get().refresh();
-    // A successful refresh installs a new subscription by design.
-    return !tree || currentTree(false);
+    return true;
   },
 
   decideApproval: async (approval, decision) => {

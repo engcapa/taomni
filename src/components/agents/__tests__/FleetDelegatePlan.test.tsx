@@ -172,6 +172,10 @@ it("keeps the preset selector keyboard-accessible when many agents are configure
   }));
   expect(ptyPresets).toHaveLength(37);
   act(() => fleet.setState({ ptyPresets }));
+  expect(vault.getState().state).toBe("empty");
+  expect(control("new-run-agent").querySelector("option[value^='pty:']")).toBeNull();
+  expect(control("new-run-agent")).not.toHaveAttribute("role", "combobox");
+  act(() => vault.setState({ state: "unlocked" }));
   const agent = control("new-run-agent");
   expect(agent).toHaveAttribute("role", "combobox");
   agent.focus();
