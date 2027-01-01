@@ -120,6 +120,46 @@ steps:
 - assert_disabled: '[data-testid="fleet-plan-approve"]'
 - assert_enabled: '[data-testid="fleet-plan-cancel"]'
 - assert_no_runtime_errors: null
+- click: '[data-testid="fleet-task-item-T-142"]'
+- wait_for: '[data-testid="fleet-pty-read"]:enabled'
+- assert_not_visible: '[data-testid="fleet-pty-tail"]'
+- press:
+    selector: '[data-testid="fleet-pty-read"]'
+    key: Enter
+- wait_for: '[data-testid="fleet-pty-fail"]:enabled'
+- assert_text:
+    selector: '[data-testid="fleet-pty-status"]'
+    contains: exited with code 2
+- assert_text:
+    selector: '[data-testid="fleet-pty-status"]'
+    contains: Success requires exit code 0
+- assert_disabled: '[data-testid="fleet-pty-accept"]'
+- assert_not_visible: '[data-testid="fleet-pty-send"]'
+- press:
+    selector: '[data-testid="fleet-pty-fail"]'
+    key: Enter
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: T-142
+- assert_focus_on: '[data-testid="confirm-dialog-cancel"]'
+- press:
+    selector: '[data-testid="confirm-dialog-cancel"]'
+    key: Escape
+- assert_focus_on: '[data-testid="fleet-pty-fail"]'
+- assert_not_visible: '[data-testid="confirm-dialog-message"]'
+- click: '[data-testid="fleet-task-item-T-143"]'
+- wait_for: '[data-testid="fleet-pty-read"]:enabled'
+- assert_not_visible: '[data-testid="fleet-pty-tail"]'
+- click: '[data-testid="fleet-pty-read"]'
+- wait_for: '[data-testid="fleet-pty-accept"]:enabled'
+- assert_text:
+    selector: '[data-testid="fleet-pty-status"]'
+    contains: exited with code 0
+- assert_text:
+    selector: '[data-testid="fleet-pty-tail"]'
+    contains: Disposable analysis
+- assert_not_visible: '[data-testid="fleet-pty-send"]'
+- assert_no_runtime_errors: null
 verification:
   review: reviewed
   requirements:
@@ -315,6 +355,30 @@ verification:
     - 69
     - 70
     - 71
+  - id: R4
+    requirement: Returning to a supervised exit requires a new read. Only the matching final result is eligible for a manual report.
+    ui_standard: [UI-BTN-01, UI-BTN-03, UI-BTN-04, UI-DLG-06, UI-FOC-02, UI-I18N-01, UI-KEY-01, UI-PAT-06]
+    actions: [72, 75, 81, 84, 87, 90]
+    results: [73, 74, 76, 77, 78, 79, 80, 82, 83, 85, 86, 88, 89, 91, 92, 93, 94, 95]
+    checkpoints:
+    - {step: 73, expectation: The operator may request a fresh read.}
+    - {step: 74, expectation: Navigation cannot reveal the prior terminal output.}
+    - {step: 76, expectation: The same final frame allows a manual failure report.}
+    - {step: 77, expectation: The original exit code is still present.}
+    - {step: 78, expectation: The disabled success action has a reason.}
+    - {step: 79, expectation: A nonzero exit cannot be accepted.}
+    - {step: 80, expectation: Terminal input cannot resume.}
+    - {step: 82, expectation: The dialog names the selected task.}
+    - {step: 83, expectation: Initial focus is on Cancel.}
+    - {step: 85, expectation: Dismissal restores focus to the failure control.}
+    - {step: 86, expectation: Dismissal closes the report dialog.}
+    - {step: 88, expectation: An independent terminal has its own review.}
+    - {step: 89, expectation: No text carries over from the last task.}
+    - {step: 91, expectation: A verified write and zero exit allow a new decision.}
+    - {step: 92, expectation: The other exit code has no effect.}
+    - {step: 93, expectation: Only the selected task output appears.}
+    - {step: 94, expectation: The ended process cannot receive input.}
+    - {step: 95, expectation: No unhandled renderer errors occurred.}
   visual:
   - check: Read-only terminal tail, prompt and recovery controls
     method: manual
@@ -332,12 +396,19 @@ verification:
       or host connection, read-only mount, exact one-line write, real exit, cancellation, revocation, partial delivery and no replay
       after restart. Repeat compatibility checks for each pinned preset version. Collect exit and receipt metadata without raw
       terminal content.
+  - check: Compare the first authorized line and supervised exit on every configured terminal
+    method: external
+    reason: On a disposable Linux runner verify the exact objective before the first write, separate follow-up review,
+      uncertain and partial writes, fresh tickets after exit, unchanged final output and no reactivation after reporting.
+      Check switching away and returning before settlement. Keep no terminal text or review tickets in collected evidence.
 ui_standard:
 - UI-BTN-01
+- UI-BTN-03
 - UI-BTN-04
 - UI-CHK-01
 - UI-CHK-03
 - UI-DLG-06
+- UI-FOC-02
 - UI-I18N-01
 - UI-INP-01
 - UI-KEY-01

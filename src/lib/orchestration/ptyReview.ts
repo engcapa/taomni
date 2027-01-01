@@ -1,4 +1,5 @@
 import { catalogPins } from "./agentCatalog";
+import { fields, uuid } from "./workerOperation";
 
 export interface PtyPreset {
   id: string;
@@ -11,7 +12,7 @@ export interface PtyPreset {
 }
 
 const digest = (s: unknown): s is string => typeof s === "string" && /^[a-f0-9]{64}$/.test(s);
-const safe = (v: string) => !/[\u0000-\u0008\u000b-\u001f\u007f-\u009f\u061c\u200b-\u200f\u2028-\u202e\u2060-\u206f\ufeff]/.test(v);
+const safe = (v: string) => !/[\u0000-\u0008\u000b-\u001f\u007f-\u009f\u061c\u200b-\u200f\u2028-\u202e\u2060-\u206f\ud800-\udfff\ufeff]/u.test(v);
 const secret = /-----begin |sk-ant-|sk-proj-|ghp_|github_pat_|xoxb-|bearer |lease-|password=|api_key=/i;
 const size = (v: string) => new TextEncoder().encode(v).length;
 
@@ -128,7 +129,7 @@ function validViewport(view: PtyFrame, preset: PtyPreset) {
   let visible = false;
   for (const row of grid.rows) {
     if (typeof row !== "string" || row.length > 3072 || !safe(row) || /[\t\n]/.test(row)
-      || /[\ud800-\udfff]/u.test(row) || secret.test(row) || /[\x20-\x7e]{121}/.test(row)) return false;
+      || secret.test(row) || /[\x20-\x7e]{121}/.test(row)) return false;
     const bytes = size(row);
     if (bytes > 3072 || (total += bytes) > 32768) return false;
     if (row.trim()) visible = true;
@@ -163,9 +164,11 @@ function samePreview(view: PtyFrame, { previous, prompt }: Proposal) {
     && sameViewport(view.viewport, previous.viewport);
 }
 
-export function validFrame(view: PtyFrame, target: PtyTarget, proposal?: Proposal): boolean {
-  if (!sameTarget(view, target) || !validViewport(view, target.preset) || !Number.isSafeInteger(view.expiresAtMs)
-    || view.expiresAtMs < 0 || view.expiresAtMs > 8_640_000_000_000_000
+export function validFrame(view: PtyFrame, target: PtyTarget, proposal?: Proposal, objective?: string): boolean {
+  if (!sameTarget(view, target)
+    || !fields(view, 22 + Number(Object.hasOwn(view, "viewport")) + Number(Object.hasOwn(view, "shellHint")))
+    || !validViewport(view, target.preset) || !Number.isSafeInteger(view.expiresAtMs)
+    || view.expiresAtMs < 0 || view.expiresAtMs > Date.now() + 60_000
     || !Number.isInteger(view.writtenCount) || view.writtenCount < 0 || view.writtenCount > view.maxInputs
     || (view.turnNano !== null && (typeof view.turnNano !== "string" || !/^[1-9][0-9]{0,37}$/.test(view.turnNano)))
     || typeof view.canPropose !== "boolean" || (view.written && !view.writtenCount)
@@ -180,7 +183,10 @@ export function validFrame(view: PtyFrame, target: PtyTarget, proposal?: Proposa
   }
   if (view.canPropose && view.status !== "written") return false;
   if (view.canSend ? (typeof view.prompt !== "string" || !validPrompt(view.prompt)) : view.prompt !== null) return false;
-  if (proposal ? !samePreview(view, proposal) : (view.canSend && view.status !== "waiting")) return false;
+  // The first prompt is the approved objective, verbatim. Only a separate
+  // follow-up preview can authorize a different line on this dispatch.
+  if (proposal ? !samePreview(view, proposal)
+    : (view.canSend && (view.status !== "waiting" || view.prompt !== objective))) return false;
   if (view.status === "exited") {
     return view.exitCode !== null && Number.isInteger(view.exitCode) && view.exitCode >= 0 && view.exitCode <= 255
       && view.canAccept === (view.written && view.exitCode === 0);
@@ -190,9 +196,9 @@ export function validFrame(view: PtyFrame, target: PtyTarget, proposal?: Proposa
 
 export function matchesDecision(raw: unknown, target: PtyTarget, frame: PtyFrame, action: PtyAction) {
   const value = raw as Receipt;
-  if (!sameTarget(value, target) || value.review !== frame.review) return false;
+  if (!fields(value, 11) || !sameTarget(value, target) || !sameTarget(frame, target) || value.review !== frame.review) return false;
   if (action === "send") return frame.canSend && value.status === "written" && value.ordinal === frame.writtenCount + 1
-    && typeof value.operationId === "string" && /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/.test(value.operationId);
+    && uuid(value.operationId);
   return value.writtenCount === frame.writtenCount && frame.status === "exited" && value.status === "reportAccepted" && (action === "fail"
     ? value.outcome === "failed" : frame.canAccept && value.outcome === "succeeded");
 }

@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 import { catalogPins, readCatalog } from "./agentCatalog";
-import { readPtyPresets, validPrompt } from "./ptyReview";
+import { matchesDecision, readPtyPresets, validFrame, validPrompt, type PtyFrame } from "./ptyReview";
 import { planScope } from "./runPlan";
 
 const presets = [...catalogPins].filter(([, [, transport]]) => transport === "pty")
@@ -55,4 +55,32 @@ it("excludes directional control characters from the one-line prompt", () => {
   for (const marker of ["\u061c", "\u2064", "\u202e"]) {
     expect(validPrompt("sample" + marker + " message")).toBe(false);
   }
+});
+
+it("reviews only the approved objective and the matching UUID v4 receipt for each of the 37 terminal entries", () => {
+  expect(presets).toHaveLength(37);
+  for (const preset of presets) {
+    const request = { generation: "g", taskId: "task-" + preset.id, dispatchId: "dispatch-" + preset.id };
+    const target = { ...request, preset };
+    const session = { ...request, agentId: "pty:" + preset.id, peerRef: preset.peerRef, version: preset.version,
+      maxInputs: 1, review: "c".repeat(64) };
+    const frame: PtyFrame = { ...session, status: "waiting", canSend: true, prompt: run.objective,
+      expiresAtMs: Date.now() + 60000, text: "Ready", bytes: 5, hints: 0, truncated: false, canAccept: false,
+      canPropose: false, written: false, writtenCount: 0, turnNano: null, exitCode: null };
+    const receipt = { ...session, status: "written", ordinal: 1, operationId: "10000000-0000-4000-8000-000000000000" };
+    expect(validFrame(frame, target, undefined, run.objective)).toBe(true);
+    expect(validFrame(frame, target, undefined, run.objective + ".")).toBe(false);
+    expect(validFrame(frame, target)).toBe(false);
+    expect(matchesDecision(receipt, target, frame, "send")).toBe(true);
+    for (const patch of [
+      { agentId: preset.id }, { ordinal: 2 }, { peerRef: "0".repeat(64) },
+      { operationId: "10000000-0000-4000-7000-000000000000" }, { outcome: "succeeded" },
+    ]) expect(matchesDecision({ ...receipt, ...patch }, target, frame, "send")).toBe(false);
+  }
+});
+
+it("distinguishes malformed surrogate halves from literal replacement text and supplementary characters", () => {
+  for (const text of ["\ud800", "\udfff"]) expect(validPrompt("Public " + text)).toBe(false);
+  expect(validPrompt("Public \ufffd")).toBe(true);
+  expect(validPrompt("Public 🧪")).toBe(true);
 });

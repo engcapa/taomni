@@ -9,6 +9,7 @@ import { useOrchestrationStore } from "../../stores/orchestrationStore";
 import { Button } from "../ui/Button";
 import { useDeadline } from "./FleetApproval";
 import { FleetPtyCapture } from "./FleetPtyCapture";
+import { finalScreen, markReported, recordProgress, reported } from "./ptyExitEvidence";
 
 const command = "orchestration_pty_review";
 const titles = {
@@ -45,15 +46,18 @@ export function FleetPtyReview({ owner, ...target }: PtyTarget & { owner: () => 
   const [frame, setFrame] = useState<PtyFrame>();
   const [status, setStatus] = useState<keyof typeof labels>();
   const active = useRef(false);
-  const written = useRef(0);
   const dialog = useRef<AbortController | null>(null);
   const reading = useRef<HTMLButtonElement>(null);
+  const receipt = useRef<HTMLParagraphElement>(null);
   const pending = useRef(false);
   const shellHintId = useId();
+  const statusId = useId();
   const expired = useDeadline(frame?.expiresAtMs);
   const { preset, taskId, dispatchId, generation } = target;
   const request = { taskId, dispatchId, generation };
   const current = () => active.current && owner();
+  const reportAccepted = reported(target);
+  const message = reportAccepted ? "reportAccepted" : status;
   useLayoutEffect(() => {
     active.current = true;
     const off = useOrchestrationStore.subscribe((state, previous) => {
@@ -81,9 +85,9 @@ export function FleetPtyReview({ owner, ...target }: PtyTarget & { owner: () => 
       setStatus("expired");
     }
     if (!busy && (status || expired) && document.activeElement === document.body) {
-      reading.current?.focus({ preventScroll: true });
+      (reportAccepted ? receipt.current : reading.current)?.focus({ preventScroll: true });
     }
-  }, [status, expired, busy]);
+  }, [status, expired, busy, reportAccepted]);
 
   useLayoutEffect(() => {
     if (!browsing && restore.current) {
@@ -100,7 +104,7 @@ export function FleetPtyReview({ owner, ...target }: PtyTarget & { owner: () => 
   }
 
   async function inspect(prompt?: string) {
-    if (!current() || browsing || pending.current) return;
+    if (!current() || browsing || pending.current || reported(target)) return;
     const proposal = prompt !== undefined && frame ? { previous: frame, prompt } : undefined;
     if (prompt !== undefined && (history || !proposal || !proposal.previous.canPropose || expired || !validPrompt(prompt))) return;
     capture.current = null;
@@ -111,10 +115,18 @@ export function FleetPtyReview({ owner, ...target }: PtyTarget & { owner: () => 
       const args = proposal ? { ...request, propose: { prompt, review: proposal.previous.review } } : request;
       const view = await invoke<PtyFrame>(command, { request: args });
       if (!current()) return;
-      if (!validFrame(view, target, proposal) || view.writtenCount < written.current) throw new Error();
-      written.current = view.writtenCount;
-      setFrame(structuredClone(view));
-      setStatus(view.status);
+      const { tasks, runs } = useOrchestrationStore.getState();
+      const task = tasks.find((row) => row.id === taskId && row.activeDispatchId === dispatchId);
+      const objective = runs.find((row) => row.id === task?.runId)?.objective;
+      if (!validFrame(view, target, proposal, objective)) throw new Error();
+      if (view.expiresAtMs <= Date.now()) { setStatus("expired"); return; }
+      const snapshot = structuredClone(view);
+      const digest = snapshot.status === "exited" ? await finalScreen(snapshot) : undefined;
+      if (!current()) return;
+      if (snapshot.expiresAtMs <= Date.now()) { setStatus("expired"); return; }
+      if (!recordProgress(target, snapshot.writtenCount, digest)) throw new Error();
+      setFrame(snapshot);
+      setStatus(snapshot.status);
     } catch {
       if (current()) setStatus("invalid");
     } finally {
@@ -128,7 +140,7 @@ export function FleetPtyReview({ owner, ...target }: PtyTarget & { owner: () => 
   }
 
   async function decide(action: PtyAction) {
-    if (pending.current || browsing || history || !frame || !current() || expired) return;
+    if (pending.current || browsing || history || !frame || !current() || reported(target) || expired) return;
     if (action === "send" ? !frame.canSend : frame.status !== "exited" || (action === "accept" && !frame.canAccept)) return;
     pending.current = true;
     try {
@@ -153,7 +165,9 @@ export function FleetPtyReview({ owner, ...target }: PtyTarget & { owner: () => 
       } });
       if (!current()) return;
       if (!matchesDecision(reply, target, frame, action)) throw new Error();
-      if (action === "send") written.current = frame.writtenCount + 1;
+      if (action === "send") {
+        if (!recordProgress(target, frame.writtenCount + 1)) throw new Error();
+      } else markReported(target);
       setStatus(action === "send" ? "written" : "reportAccepted");
       if (action !== "send") await useOrchestrationStore.getState().refresh();
     } catch {
@@ -179,12 +193,19 @@ export function FleetPtyReview({ owner, ...target }: PtyTarget & { owner: () => 
     className="min-w-0 space-y-2 rounded border border-[var(--taomni-card-border)] p-3 text-xs">
     <legend className="font-medium">{t("orchestration.ptyTitle")} · {preset.name} · {preset.version}</legend>
     <p>{t("orchestration.ptyExplanation")}</p>
-    <Button ref={reading} busy={busy} data-testid="fleet-pty-read" onClick={() => void inspect()}>
+    <Button ref={reading} busy={busy} disabled={reportAccepted} aria-describedby={reportAccepted ? statusId : undefined}
+      data-testid="fleet-pty-read" onClick={() => void inspect()}>
       {t("orchestration.ptyRead")}
     </Button>
-    {status && <p role={status === "invalid" || status === "unknown" || status === "expired" ? "alert" : "status"}
+    {message && <p id={statusId} ref={receipt} tabIndex={reportAccepted ? -1 : undefined}
+      role={message === "invalid" || message === "unknown" || message === "expired" ? "alert" : "status"}
       aria-describedby={frame?.shellHint && !expired ? shellHintId : undefined}
-      data-testid="fleet-pty-status">{t(labels[status], { code: frame?.exitCode ?? "" })}</p>}
+      data-testid="fleet-pty-status">
+      {t(labels[message], { code: frame?.exitCode ?? "" })}
+      {message === "exited" && frame && !frame.canAccept && " " + t(frame.exitCode !== 0
+        ? "orchestration.ptyExitNonzero" : frame.writtenCount
+          ? "orchestration.ptyExitUncertain" : "orchestration.ptyExitUnwritten")}
+    </p>}
     {frame && !expired && <>
       <p data-testid="fleet-pty-size">{t("orchestration.ptyStats", { bytes: frame.bytes, hints: frame.hints })}
         {frame.truncated && (history || !frame.viewport) && " · " + t("orchestration.ptyTruncated")}</p>
@@ -216,8 +237,10 @@ export function FleetPtyReview({ owner, ...target }: PtyTarget & { owner: () => 
           </Button>
         </>}
         {frame.status === "exited" && <div className="flex flex-wrap gap-2">
-          <Button data-testid="fleet-pty-fail" onClick={() => void decide("fail")}>{t(titles.fail)}</Button>
-          <Button data-testid="fleet-pty-accept" disabled={!frame.canAccept} onClick={() => void decide("accept")}>
+          <Button data-testid="fleet-pty-fail" aria-describedby={frame.canAccept ? undefined : statusId}
+            onClick={() => void decide("fail")}>{t(titles.fail)}</Button>
+          <Button data-testid="fleet-pty-accept" disabled={!frame.canAccept} aria-describedby={frame.canAccept ? undefined : statusId}
+            onClick={() => void decide("accept")}>
             {t(titles.accept)}
           </Button>
         </div>}

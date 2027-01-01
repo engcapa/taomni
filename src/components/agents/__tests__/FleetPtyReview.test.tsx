@@ -1,4 +1,4 @@
-import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { AppDialogProvider } from "../../../lib/appDialogs";
 import { getLocale, setLocale } from "../../../lib/i18n";
@@ -85,10 +85,13 @@ it("reviews an exact text snapshot and never sends the prompt on Escape or witho
   fireEvent.click(screen.getByTestId("fleet-task-item-T-142"));
   await read();
   expect(control("status")).toHaveTextContent("exited with code 2");
+  expect(control("status")).toHaveTextContent("Success requires exit code 0");
   expect(control("accept")).toBeDisabled();
   expect(control("fail")).toBeEnabled();
   act(() => setLocale("zh-CN"));
   expect(control("status")).toHaveTextContent("退出码为 2");
+  expect(control("status")).toHaveTextContent("退出码为 0 才能报告成功");
+  expect(control("fail")).toHaveAccessibleDescription(/退出码为 0 才能报告成功/);
 });
 
 it("returns focus on cancellation and needs the original session's result receipt after a clean exit", async () => {
@@ -305,4 +308,183 @@ it("accepts only bounded prompt text and path-free distinct preset descriptors",
   expect(readPtyPresets([ptyPreset])).toEqual([ptyPreset]);
   expect(readPtyPresets([ptyPreset, ptyPreset])).toEqual([]);
   expect(readPtyPresets([{ ...ptyPreset, executable: "/private" }])).toEqual([]);
+});
+
+async function inspect(reply: unknown) {
+  invoke.mockResolvedValueOnce(reply);
+  await act(async () => { fireEvent.click(control("read")); });
+  await waitFor(() => expect(control("read")).toBeEnabled());
+}
+
+function exitFrame() {
+  return { ...frame(), status: "exited", canSend: false, prompt: null, written: false, writtenCount: 0,
+    exitCode: 0, canAccept: false, text: "Finished terminal output" };
+}
+
+function rejected() {
+  expect(control("status")).toHaveTextContent("could not be verified");
+  for (const name of ["tail", "prompt", "follow", "send", "accept", "fail"]) expect(query(name)).toBeNull();
+}
+
+it.each(["substitution", "expiry", "additional field", "invalid text"])(
+  "rejects a first line with %s and recovers only from a new review", async (cause) => {
+    const patch = cause === "substitution" ? { prompt: "Explain another public example" }
+      : cause === "expiry" ? { expiresAtMs: Date.now() + 120000 }
+        : cause === "additional field" ? { raw: "private" } : { text: "Output \ud800" };
+    await inspect({ ...frame(), ...patch });
+    rejected();
+    await read();
+    expect(control("prompt")).toHaveTextContent(requestedPrompt());
+    expect(control("send")).toBeEnabled();
+    expect(actions().some(([, args]) => args.request.answer)).toBe(false);
+  });
+
+it.each(["same card", "reopened", "refreshed"])("never revives the original input after an observed exit on a %s task", async (where) => {
+  await inspect(exitFrame());
+  expect(control("fail")).toBeEnabled();
+  if (where === "reopened") {
+    fireEvent.click(screen.getByTestId("fleet-task-item-T-145"));
+    fireEvent.click(screen.getByTestId("fleet-task-item-T-141"));
+  }
+  if (where === "refreshed") await act(async () => { await fleet.getState().refresh(); });
+  await inspect(frame());
+  rejected();
+  await inspect({ ...exitFrame(), review: "b".repeat(64) });
+  expect(control("fail")).toBeEnabled();
+  expect(control("accept")).toBeDisabled();
+  expect(actions().some(([, args]) => args.request.answer)).toBe(false);
+});
+
+it.each(["exit code", "count", "bytes", "output"])("rejects a changed final %s even with a fresh ticket", async (field) => {
+  await inspect(exitFrame());
+  const patch = field === "exit code" ? { exitCode: 9 } : field === "bytes" ? { bytes: 124 }
+    : field === "count" ? { written: true, writtenCount: 1, canAccept: true } : { text: "Modified terminal output" };
+  await inspect({ ...exitFrame(), ...patch, review: "a".repeat(64) });
+  rejected();
+  expect(actions()).toHaveLength(2);
+});
+
+it("keeps a replacement dispatch independent of the previous supervisor exit", async () => {
+  await inspect(exitFrame());
+  act(() => fleet.setState((state) => ({ tasks: state.tasks.map((row) => row.id === request.taskId
+    ? { ...row, activeDispatchId: "new-dispatch", attemptCount: row.attemptCount + 1 } : row) })));
+  await inspect({ ...frame(), dispatchId: "new-dispatch" });
+  expect(control("send")).toBeEnabled();
+  expect(query("accept")).toBeNull();
+});
+
+it("keeps the confirmed input count when returning to the same dispatch", async () => {
+  await read();
+  fireEvent.click(control("send"));
+  invoke.mockResolvedValueOnce({ ...base, status: "written", ordinal: 1, operationId: "10000000-0000-4000-8000-000000000000" });
+  await act(async () => { fireEvent.click(screen.getByTestId("confirm-dialog-confirm")); });
+  expect(control("status")).toHaveTextContent("written once");
+  fireEvent.click(screen.getByTestId("fleet-task-item-T-145"));
+  fireEvent.click(screen.getByTestId("fleet-task-item-T-141"));
+  await inspect(frame());
+  rejected();
+  await inspect({ ...exitFrame(), written: true, writtenCount: 1, canAccept: true });
+  expect(control("accept")).toBeEnabled();
+  expect(actions().filter(([, args]) => !!args.request.answer)).toHaveLength(1);
+});
+
+it("compares the final viewport and shell phase without retaining the old prompt or requiring its old ticket", async () => {
+  act(() => fleet.setState({ ptyPresets: [{ ...ptyPreset, viewport: true }] }));
+  const viewport = { rows: ["Complete", ...Array(31).fill("")], columns: 120, cursorRow: 1,
+    cursorColumn: 9, cursorVisible: true, alternate: false };
+  const snapshot = { ...exitFrame(), viewport, shellHint: { ordinal: 1, phase: "commandEnd" } };
+  await inspect(snapshot);
+  expect(control("screen")).toHaveTextContent("Complete");
+  const { tasks } = fleet.getState();
+  act(() => { fleet.setState({ tasks: [] }); fleet.setState({ tasks }); });
+  for (const patch of [{ viewport: { ...viewport, alternate: true } },
+    { shellHint: { ordinal: 1, phase: "outputStart" } }]) {
+    await inspect({ ...snapshot, ...patch });
+    rejected();
+    expect(query("screen")).toBeNull();
+  }
+  await inspect({ ...snapshot, review: "d".repeat(64) });
+  expect(control("screen")).toHaveTextContent("Complete");
+  expect(control("fail")).toBeEnabled();
+});
+
+it("explains unavailable success separately from the exit code and preserves a manual failure report", async () => {
+  await inspect(exitFrame());
+  expect(control("status")).toHaveTextContent("No input was confirmed");
+  expect(control("accept")).toHaveAccessibleDescription(/No input was confirmed/);
+  expect(control("accept")).toBeDisabled();
+  expect(control("fail")).toBeEnabled();
+  act(() => setLocale("zh-CN"));
+  expect(control("status")).toHaveTextContent("没有已确认写入的输入");
+  act(() => setLocale("en"));
+  fireEvent.click(control("fail"));
+  expect(await screen.findByTestId("confirm-dialog-cancel")).toHaveFocus();
+  invoke.mockResolvedValueOnce({ ...base, writtenCount: 0, status: "reportAccepted", outcome: "failed" });
+  await act(async () => { fireEvent.click(screen.getByTestId("confirm-dialog-confirm")); });
+  expect(control("status")).toHaveTextContent("Waiting for settlement");
+  expect(control("read")).toBeDisabled();
+  expect(control("read")).toHaveAccessibleDescription(/Waiting for settlement/);
+  expect(actions().at(-1)?.[1].request.answer.action).toBe("fail");
+  fireEvent.click(screen.getByTestId("fleet-task-item-T-145"));
+  fireEvent.click(screen.getByTestId("fleet-task-item-T-141"));
+  expect(control("read")).toBeDisabled();
+  expect(query("fail")).toBeNull();
+  expect(JSON.stringify(fleet.getState())).not.toContain("Finished terminal output");
+});
+
+it("keeps a previously confirmed line distinct from an uncertain later input", async () => {
+  act(() => fleet.setState({ ptyPresets: [{ ...ptyPreset, maxInputs: 3 }] }));
+  await inspect({ ...exitFrame(), writtenCount: 1, maxInputs: 3 });
+  expect(control("status")).toHaveTextContent("The last input could not be confirmed");
+  expect(control("fail")).toBeEnabled();
+  expect(control("accept")).toBeDisabled();
+  expect(query("send")).toBeNull();
+  expect(query("follow")).toBeNull();
+});
+
+it.each(["extra field", "old operation format"])("treats a write receipt with %s as uncertain", async (cause) => {
+  await read();
+  fireEvent.click(control("send"));
+  const receipt = { ...base, status: "written", ordinal: 1, operationId: "10000000-0000-4000-8000-000000000000" };
+  invoke.mockResolvedValueOnce(cause === "extra field" ? { ...receipt, text: "private" }
+    : { ...receipt, operationId: "10000000-0000-1000-8000-000000000000" });
+  await act(async () => { fireEvent.click(screen.getByTestId("confirm-dialog-confirm")); });
+  expect(control("status")).toHaveTextContent("Input delivery is uncertain");
+  expect(query("send")).toBeNull();
+  expect(actions()).toHaveLength(2);
+});
+
+it("keeps the result unverified if a mixed report receipt carries input information", async () => {
+  await inspect(exitFrame());
+  fireEvent.click(control("fail"));
+  invoke.mockResolvedValueOnce({ ...base, writtenCount: 0, status: "reportAccepted", outcome: "failed", ordinal: 1 });
+  await act(async () => { fireEvent.click(screen.getByTestId("confirm-dialog-confirm")); });
+  rejected();
+  expect(control("read")).toBeEnabled();
+  expect(actions()).toHaveLength(2);
+});
+
+it.each(["vault", "subscription"])("discards an exit if it loses the %s while comparing the final screen", async (cause) => {
+  let finish!: (value: ArrayBuffer) => void;
+  const digest = vi.spyOn(crypto.subtle, "digest").mockImplementationOnce(() =>
+    new Promise((resolve) => { finish = resolve; }));
+  try {
+    invoke.mockResolvedValueOnce(exitFrame());
+    await act(async () => { fireEvent.click(control("read")); });
+    expect(digest).toHaveBeenCalledOnce();
+    expect(query("tail")).toBeNull();
+    if (cause === "subscription") {
+      const { subscriptionId } = fleet.getState();
+      act(() => { fleet.setState({ subscriptionId: null }); fleet.setState({ subscriptionId }); });
+    } else {
+      act(() => { vault.setState({ transitionPending: true }); vault.setState({ transitionPending: false }); });
+    }
+    await act(async () => { finish(new ArrayBuffer(32)); });
+    expect(query("fail")).toBeNull();
+    expect(query("tail")).toBeNull();
+    await read();
+    expect(control("send")).toBeEnabled();
+  } finally {
+    digest.mockRestore();
+  }
 });
