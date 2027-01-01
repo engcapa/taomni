@@ -133,6 +133,39 @@ pub(super) async fn execute(
     }
     let catalog = store.catalog(ctx).await?;
     let (request, source) = match action {
+        Action::ReadText {
+            object, version, ..
+        } => {
+            let record = catalog.get(object, version)?;
+            let text = store.read_text(record, ctx).await?;
+            return Ok(Value::String(text));
+        }
+        Action::SaveText {
+            object,
+            base,
+            path,
+            text,
+            ..
+        } => {
+            if object.is_some() != base.is_some() {
+                return Err(Error::Invalid);
+            }
+            let operation = Uuid::new_v4();
+            let change = Mutation {
+                operation,
+                object: object.unwrap_or_else(Uuid::new_v4),
+                parents: base.into_iter().collect(),
+                path,
+                change: Change::Save,
+            };
+            store.permit_retry(operation)?;
+            let text = zeroize::Zeroizing::new(text);
+            if let Err(e) = store.stage_text(&catalog, change, &text, ctx).await {
+                store.pause(operation)?;
+                return Err(e);
+            }
+            return Ok(summary(&publish(store, operation, ctx).await?));
+        }
         Action::List => {
             let mut heads = vec![];
             for id in catalog.objects() {

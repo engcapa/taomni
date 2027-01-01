@@ -10,6 +10,7 @@ use uuid::Uuid;
 pub(super) struct Progress {
     id: Uuid,
     phase: &'static str,
+    task: Option<Uuid>,
     done: u64,
     total: Option<u64>,
 }
@@ -69,6 +70,9 @@ impl StorageJobs {
         Ok(lock)
     }
     pub(super) fn acquire(app: &AppHandle) -> Result<Lease, String> {
+        Self::acquire_for(app, None)
+    }
+    pub(super) fn acquire_for(app: &AppHandle, task: Option<Uuid>) -> Result<Lease, String> {
         let lock = Self::lock_profile(app)?;
         let jobs = app.state::<StorageJobs>().inner().clone();
         let id = Uuid::new_v4();
@@ -82,6 +86,7 @@ impl StorageJobs {
                 progress: Progress {
                     id,
                     phase: "connecting",
+                    task,
                     done: 0,
                     total: None,
                 },
@@ -96,6 +101,7 @@ impl StorageJobs {
                 a.progress = Progress {
                     id,
                     phase,
+                    task,
                     done,
                     total,
                 };

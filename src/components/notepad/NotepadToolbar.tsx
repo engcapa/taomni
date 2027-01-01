@@ -22,6 +22,7 @@ import {
   Undo2,
   WrapText,
 } from "lucide-react";
+import { NotepadDriveButton } from "./NotepadDriveButton";
 import { useViewerLabels } from "../viewer/viewerLabels";
 import "./notepad-toolbar-statusbar.css";
 
@@ -75,6 +76,7 @@ function NotepadToolButton({
 }
 
 export function NotepadToolbar({
+  docKey,
   dirty,
   readOnly,
   saving,
@@ -88,6 +90,7 @@ export function NotepadToolbar({
   embeddedInWorkspace = false,
   onCommand,
 }: {
+  docKey?: string;
   dirty: boolean;
   readOnly: boolean;
   large: boolean;
@@ -125,6 +128,7 @@ export function NotepadToolbar({
       >
         <Save size={15} />
       </NotepadToolButton>
+      {docKey && <NotepadDriveButton docKey={docKey} />}
       <NotepadToolButton
         testId="notepad-tool-saveall"
         legacyTestId="notepad-tool-save-all"

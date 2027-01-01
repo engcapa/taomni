@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { lazy, Suspense, useCallback, useEffect, useState } from "react";
 import { useT } from "../../../lib/i18n";
 import { confirmAppDialog, promptAppDialog } from "../../../lib/appDialogs";
 import { storage, type Revision, type FileAction, type FileIndex, type StorageHealth, type Space } from "../../../lib/storage";
@@ -6,11 +6,15 @@ import { Button } from "../../ui/Button";
 import { backupInput } from "../backup/BackupRangeEditor";
 import type { Task } from "./StoragePanel";
 
+import type { OpenDocument } from "./StorageTextEditor";
+const Editor = lazy(() => import("./StorageTextEditor").then((m) => ({ default: m.StorageTextEditor })));
+
 type Props = { space: Space; health?: StorageHealth; serial: number; run: Task; disabled: boolean };
 const stamp = (v: Revision) => new Date(v.created).toLocaleString() + " · " + v.id.slice(0, 8);
 
 export function SpaceFiles({ space, health, serial, run, disabled }: Props) {
   const t = useT();
+  const [editor, setEditor] = useState<OpenDocument>();
   const [downloads, setDownloads] = useState<{ id: string; version: string }[]>([]);
   const [files, setFiles] = useState<FileIndex>();
   const [drafts, setDrafts] = useState<Revision[]>([]);
@@ -89,6 +93,14 @@ export function SpaceFiles({ space, health, serial, run, disabled }: Props) {
     return <Button data-testid="storage-copy" disabled={disabled} onClick={() => execute({ kind: "export", object: v.object, version: v.id })}>{t("centralStorage.copy")}</Button>;
   }
 
+  function edit(v: Revision, history: boolean) {
+    if (v.deleted || (v.size ?? 0) > 4 * 1024 * 1024) return null;
+    return <Button disabled={disabled} data-testid={history ? "storage-view-version" : "storage-edit-text"}
+      onClick={(event) => setEditor({ target: event.currentTarget, path: v.path, cloud: { space, version: v, history } })}>
+      {t("centralStorage.openText")}
+    </Button>;
+  }
+
   function probe(multipart: boolean) {
     void run(async () => {
       if (!await confirmAppDialog({ message: t("centralStorage.probeNote"), danger: true })) return;
@@ -104,6 +116,16 @@ export function SpaceFiles({ space, health, serial, run, disabled }: Props) {
       <input data-testid="storage-name" value={name} className={backupInput} disabled={disabled} placeholder={t("centralStorage.originalName")} onChange={(e) => setName(e.target.value)} />
     </label>
     <Button data-testid="storage-save-as" variant="primary" disabled={disabled || !files} onClick={() => execute({ kind: "import", object: null, path: name, parents: [] })}>{t("centralStorage.upload")}</Button></>}
+    {space.available && <Button data-testid="storage-new-text" disabled={disabled || !files}
+      onClick={(e) => setEditor({ target: e.currentTarget, path: name, cloud: { space, version: null } })}>
+      {t("centralStorage.newText")}
+    </Button>}
+    {editor && <Suspense fallback={<p role="status">{t("centralStorage.busy")}</p>}>
+      <Editor source={editor} close={(changed) => {
+        setEditor(undefined);
+        if (changed) { setName(""); void run(refresh); }
+      }} />
+    </Suspense>}
     {feedback && <p role="status">{feedback}</p>}
     {downloads.map((job) => <div key={job.id} className="flex flex-wrap items-center gap-2">
       <span>{t("centralStorage.resuming")} · {job.version.slice(0, 8)}</span>
@@ -131,6 +153,7 @@ export function SpaceFiles({ space, health, serial, run, disabled }: Props) {
           <p className="text-theme-muted">{v.deleted ? t("centralStorage.deleted") : (v.size ?? 0).toLocaleString() + " B"} · {stamp(v)}</p>
           <div className="flex flex-wrap gap-2">
             {!v.deleted && copy(v)}
+            {edit(v, conflict)}
             {!conflict && !v.deleted && <>
               <Button data-testid="storage-save-next" disabled={disabled} onClick={() => execute({ kind: "import", object, path: v.path, parents })}>{t("centralStorage.next")}</Button>
               <Button data-testid="storage-move" disabled={disabled} onClick={() => rename(v)}>{t("centralStorage.move")}</Button>
@@ -148,6 +171,7 @@ export function SpaceFiles({ space, health, serial, run, disabled }: Props) {
             <span className="break-all">{v.path} · {stamp(v)} · {v.writer.slice(0, 8)} · {v.deleted ? t("centralStorage.deleted") : (v.size ?? 0).toLocaleString() + " B"}</span>
             {parents.includes(v.id) && <strong>{t("centralStorage.current")}</strong>}
             {!v.deleted && copy(v)}
+            {edit(v, true)}
             {!conflict && !v.deleted && current.id !== v.id &&
               <Button data-testid="storage-restore" disabled={disabled} onClick={() => execute({ kind: "update", object, parents, path: current.path, change: { kind: "restore", from: v.id } }, current.path + "\n" + stamp(current) + " ← " + stamp(v) + "\n" + t("centralStorage.restoreNote"))}>{t("centralStorage.restore")}</Button>}
           </div>)}

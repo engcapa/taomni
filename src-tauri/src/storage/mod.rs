@@ -153,6 +153,18 @@ pub(crate) enum Request {
 #[derive(Deserialize)]
 #[serde(tag = "kind", rename_all = "camelCase")]
 pub(crate) enum Action {
+    ReadText {
+        object: Uuid,
+        version: Uuid,
+        task: Uuid,
+    },
+    SaveText {
+        object: Option<Uuid>,
+        base: Option<Uuid>,
+        path: String,
+        text: String,
+        task: Uuid,
+    },
     Downloads,
     StopDownload {
         operation: Uuid,
@@ -204,7 +216,14 @@ pub(crate) async fn storage_run(
         app.state::<StorageJobs>().worker().wake(&app);
         return Ok(Value::Null);
     }
-    let lease = StorageJobs::acquire(&app)?;
+    let task = match &request {
+        Request::Space {
+            action: Action::ReadText { task, .. } | Action::SaveText { task, .. },
+            ..
+        } => Some(*task),
+        _ => None,
+    };
+    let lease = StorageJobs::acquire_for(&app, task)?;
     let ctx = &lease.ctx;
     let mut settings = Settings::load(&app)?;
     let config = control::load(&app)?;

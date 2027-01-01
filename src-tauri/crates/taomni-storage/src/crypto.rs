@@ -124,18 +124,30 @@ impl SpaceKey {
         mode: Transform,
         ctx: &Context,
     ) -> Result<Fingerprint> {
-        let mut input = tokio::fs::File::open(source).await?;
+        let input = tokio::fs::File::open(source).await?;
+        let len = input.metadata().await?.len();
         let mut output = tokio::fs::File::create(to).await?;
+        let fp = self.stream(id, input, len, &mut output, mode, ctx).await?;
+        output.sync_all().await?;
+        Ok(fp)
+    }
+
+    pub(crate) async fn stream(
+        &self,
+        id: Uuid,
+        mut input: impl tokio::io::AsyncRead + Unpin,
+        len: u64,
+        mut output: impl tokio::io::AsyncWrite + Unpin,
+        mode: Transform,
+        ctx: &Context,
+    ) -> Result<Fingerprint> {
         let (length, codec) = match mode {
-            Transform::Plain => (input.metadata().await?.len(), None),
+            Transform::Plain => (len, None),
             Transform::Encrypt => {
                 let salt = random::<32>()?;
                 output.write_all(MAGIC).await?;
                 output.write_all(&salt).await?;
-                (
-                    input.metadata().await?.len(),
-                    Some(self.cipher(b"payload", &salt)?),
-                )
+                (len, Some(self.cipher(b"payload", &salt)?))
             }
             Transform::Decrypt(length) => {
                 let mut header = [0; 36];
@@ -198,7 +210,6 @@ impl SpaceKey {
             return Err(Error::Integrity);
         }
         output.flush().await?;
-        output.sync_all().await?;
         Ok(Fingerprint {
             length,
             sha256: hash.finalize().into(),

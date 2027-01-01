@@ -45,9 +45,9 @@ steps:
 - wait_for: '[data-testid="storage-indicator"]'
 - assert_attribute: {selector: '[data-testid="storage-auto"]', name: aria-checked, equals: 'false'}
 - click: '[data-testid="storage-auto"][aria-checked="false"]'
-- wait_for: '[data-testid="storage-auto"][aria-checked="true"][aria-busy="false"]'
+- wait_for: '[data-testid="storage-auto"][aria-checked="true"]:not([aria-busy="true"])'
 - click: '[data-testid="storage-auto"]'
-- wait_for: '[data-testid="storage-auto"][aria-checked="false"][aria-busy="false"]'
+- wait_for: '[data-testid="storage-auto"][aria-checked="false"]:not([aria-busy="true"])'
 - click: '[data-testid="storage-dataset-leave"]:enabled'
 - click: '[data-testid="confirm-dialog-confirm"]'
 - wait_for: '[data-testid="storage-dataset-create"]:enabled'

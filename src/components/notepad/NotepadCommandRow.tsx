@@ -107,6 +107,7 @@ export function NotepadCommandRow({
 
       {ui.toolbar && (
         <NotepadToolbar
+          docKey={docKey}
           dirty={document.dirty}
           readOnly={effectiveReadOnly}
           large={document.large}

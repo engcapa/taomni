@@ -1,0 +1,81 @@
+id: TC-STORAGE-007
+title: Edit and reopen a protected text file with immutable history (native)
+description: Exercise a new file, direct read, cancellation of discard and a second save.
+covers: [F-STORAGE-1]
+ui_standard: [UI-DLG-04, UI-FRM-06, UI-BTN-03]
+tags: [settings, storage, p1]
+modes: [native]
+native_platforms: [Linux, Windows, macOS]
+fixtures: [reset_db, backup_cloud, file_open_files]
+timeout_sec: 200
+steps:
+- open: ${cfg.app.base_url}
+- wait_for: {selector: '[data-testid="welcome-panel"]', timeout_sec: 60}
+- click: '[data-testid="ribbon-settings"]'
+- wait_for: '[data-testid="settings-panel"]'
+- click: '[data-testid="settings-group-toggle-general"]'
+- click: '[data-testid="settings-language-en"]'
+- click: '[data-testid="settings-group-toggle-general"]'
+- click: '[data-testid="settings-group-toggle-central-storage"]'
+- wait_for: '[data-testid="storage-proxy"]:enabled'
+- select_option: {selector: '[data-testid="storage-proxy"]', value: none}
+- wait_for: '[data-testid="storage-proxy"][data-mode="none"]:enabled'
+- click: '[data-testid="storage-browse"]:enabled'
+- wait_for: {selector: '[data-testid="storage-panel"] [role="alert"]', timeout_sec: 45}
+- assert_text: {selector: '[data-testid="storage-panel"] [role="alert"]', contains: Cannot reach Feishu}
+- assert_file_contains: {path: '${fixture.backup_service_events}', contains: refresh_ok}
+- assert_file_contains: {path: '${fixture.backup_service_events}', contains: transient_list_failure}
+- click: '[data-testid="storage-browse"]:enabled'
+- click: '[data-testid="storage-create"]:enabled'
+- wait_for: '[data-testid="storage-code-saved"]'
+- assert_disabled: '[data-testid="storage-bind"]'
+- click: '[data-testid="storage-code-saved"]'
+- click: '[data-testid="storage-bind"]:enabled'
+- wait_for: {selector: '[data-testid="storage-save-as"]:enabled', timeout_sec: 45}
+- assert_text: {selector: '[data-testid="storage-files"]', contains: Names and content are encrypted}
+- click: '[data-testid="storage-new-text"]:enabled'
+- wait_for: '[data-testid="storage-editor-path"]'
+- fill: {selector: '[data-testid="storage-editor-path"]', value: archive/notes.md}
+- fill: {selector: '[data-testid="storage-editor-pane"] .cm-content', value: First}
+- click: '[data-testid="storage-editor-save"]:enabled'
+- wait_for: {selector: '[data-testid="storage-editor-copy"]:enabled', timeout_sec: 45}
+- assert_text: {selector: '[data-testid="storage-editor-status"]', contains: Version saved}
+- click: '[data-testid="storage-editor-close"]:enabled'
+- click: '[data-testid="storage-edit-text"]:enabled'
+- wait_for: '[data-testid="storage-editor-pane"] .cm-content'
+- assert_text: {selector: '[data-testid="storage-editor-pane"]', contains: First}
+- fill: {selector: '[data-testid="storage-editor-pane"] .cm-content', value: Edited}
+- click: '[data-testid="storage-editor-close"]:enabled'
+- click: '[data-testid="storage-editor-keep"]'
+- assert_text: {selector: '[data-testid="storage-editor-pane"]', contains: Edited}
+- click: '[data-testid="storage-editor-save"]:enabled'
+- wait_for: {selector: '[data-testid="storage-editor-close"]:enabled', timeout_sec: 45}
+- assert_text: {selector: '[data-testid="storage-editor-status"]', contains: Version saved}
+- click: '[data-testid="storage-editor-close"]:enabled'
+- click: '[data-testid="storage-history"]:enabled'
+- wait_for: '[data-testid="storage-restore"]'
+- assert_count: {selector: '[data-testid="storage-versions"] [data-testid="storage-view-version"]', equal: 2}
+- assert_no_runtime_errors: null
+verification:
+  review: reviewed
+  native:
+  - check: Cloud text IPC and version records
+    method: automated
+    reason: TC-STORAGE-007 uses the real profile, keychain and loopback provider.
+  visual:
+  - check: Current and saved text
+    method: automated
+    reason: Inspect the editor content and save confirmation.
+  requirements:
+  - id: R1
+    requirement: Saves require an explicit action and a cancelled discard retains edits. Both versions remain accessible.
+    ui_standard: [UI-DLG-04, UI-FRM-06, UI-BTN-03]
+    actions: [25, 27, 28, 29, 32, 33, 36, 37, 38, 40, 43, 44]
+    checkpoints:
+    - {step: 31, expectation: First version saved}
+    - {step: 35, expectation: Original body loaded from storage}
+    - {step: 39, expectation: Edits survive cancelled discard}
+    - {step: 42, expectation: Next version saved}
+    - {step: 46, expectation: Two historical versions}
+    - {step: 47, expectation: No runtime errors}
+    results: [31, 35, 39, 42, 46, 47]

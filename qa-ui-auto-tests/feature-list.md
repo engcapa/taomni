@@ -13701,7 +13701,58 @@ files:
 - src/components/statusbar/StorageIndicator.tsx
 - src-tauri/src/storage/background.rs
 - src-tauri/crates/taomni-storage/src/versions/recovery.rs
+- src/components/settings/storage/StorageTextEditor.tsx
+- src/components/settings/storage/editorText.ts
+- src/components/notepad/NotepadDriveButton.tsx
+- src-tauri/crates/taomni-storage/src/versions/editor.rs
 controls:
+- id: storage-new-text
+  selector: '[data-testid="storage-new-text"]'
+  kind: interactive
+- id: storage-edit-text
+  selector: '[data-testid="storage-edit-text"]'
+  kind: interactive
+- id: storage-view-version
+  selector: '[data-testid="storage-view-version"]'
+  kind: interactive
+- id: storage-editor-space
+  selector: '[data-testid="storage-editor-space"]'
+  kind: interactive
+- id: storage-editor-path
+  selector: '[data-testid="storage-editor-path"]'
+  kind: interactive
+- id: storage-editor-copy
+  selector: '[data-testid="storage-editor-copy"]'
+  kind: interactive
+- id: storage-editor-close
+  selector: '[data-testid="storage-editor-close"]'
+  kind: interactive
+- id: storage-editor-cancel
+  selector: '[data-testid="storage-editor-cancel"]'
+  kind: interactive
+- id: storage-editor-save
+  selector: '[data-testid="storage-editor-save"]'
+  kind: interactive
+- id: storage-editor-discard
+  selector: '[data-testid="storage-editor-discard"]'
+  kind: interactive
+- id: storage-editor-keep
+  selector: '[data-testid="storage-editor-keep"]'
+  kind: interactive
+- id: storage-editor-status
+  selector: '[data-testid="storage-editor-status"]'
+  kind: display
+- id: storage-editor-pane
+  aliases:
+  - '[data-testid="storage-editor-pane"] .cm-content'
+  selector: '[data-testid="storage-editor-pane"]'
+  kind: interactive
+- id: storage-editor
+  selector: '[data-testid="storage-editor"]'
+  kind: display
+- id: notepad-drive
+  selector: '[data-testid="notepad-drive"]'
+  kind: interactive
 - id: storage-auto
   selector: '[data-testid="storage-auto"]'
   kind: interactive

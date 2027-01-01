@@ -40,7 +40,7 @@ export interface StorageStatus {
   spaces: Space[];
   connections: { id: string; label: string; account: string; registered: boolean; detached?: boolean }[];
   proxy: StorageProxy;
-  active: { id: string; phase: string; done: number; total: number | null } | null;
+  active: { id: string; task?: string | null; phase: string; done: number; total: number | null } | null;
 }
 export interface Revision {
   id: string;
@@ -67,11 +67,14 @@ export type FileAction =
   | { kind: "update"; object: string; change: Change; path: string; parents: string[] }
   | { kind: "stopDownload" | "retry" | "discard" | "exportPending"; operation: string }
   | { kind: "leave" };
-type Query = FileAction | { kind: "downloads" } | { kind: "list" | "pending" } | { kind: "history"; object: string; offset: number } | { kind: "probe"; multipart: boolean };
+export type EditorQuery =
+  | { kind: "readText"; task: string; object: string; version: string }
+  | { kind: "saveText"; task: string; object: string | null; base: string | null; path: string; text: string };
+type Query = FileAction | EditorQuery | { kind: "downloads" } | { kind: "list" | "pending" } | { kind: "history"; object: string; offset: number } | { kind: "probe"; multipart: boolean };
 function request<T>(value: Record<string, unknown>) {
   const action = value.action as { kind?: string; op?: string; approval?: unknown } | undefined;
   const wake = value.kind === "space"
-    ? !["downloads", "pending", "list", "history", "probe", "exportPending"].includes(action?.kind ?? "")
+    ? !["readText", "downloads", "pending", "list", "history", "probe", "exportPending"].includes(action?.kind ?? "")
     : value.kind === "dataset"
       ? action?.op !== "code" && (action?.op !== "review" || !!action.approval)
       : value.kind === "bind" || value.kind === "proxy";
@@ -87,6 +90,9 @@ function dataset<T>(action: SyncAction) {
   return request<T>({ kind: "dataset", action });
 }
 export const storage = {
+  readText: (id: string, version: Revision, task: string) => space<string>(id, { kind: "readText", object: version.object, version: version.id, task }),
+  saveText: (id: string, path: string, text: string, version: Revision | null, task: string) =>
+    space<Revision>(id, { kind: "saveText", object: version?.object ?? null, base: version?.id ?? null, path, text, task }),
   wake: () => request<void>({ kind: "wake" }),
   automatic: (id: string, enabled: boolean) => dataset<void>({ op: "automatic", id, enabled }),
   downloads: (id: string) => space<{ id: string; version: string }[]>(id, { kind: "downloads" }),

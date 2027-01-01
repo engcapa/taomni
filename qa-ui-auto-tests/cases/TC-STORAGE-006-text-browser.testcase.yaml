@@ -1,0 +1,68 @@
+id: TC-STORAGE-006
+title: Edit and reopen a protected text file with immutable history (browser)
+description: Exercise a new file, direct read, cancellation of discard and a second save.
+covers: [F-STORAGE-1]
+ui_standard: [UI-DLG-04, UI-FRM-06, UI-BTN-03]
+tags: [settings, storage, p1]
+modes: [browser]
+fixtures: [reset_db]
+timeout_sec: 200
+steps:
+- open: ${cfg.app.base_url}
+- wait_for: '[data-testid="welcome-panel"]'
+- click: '[data-testid="ribbon-settings"]'
+- wait_for: '[data-testid="settings-panel"]'
+- click: '[data-testid="settings-group-toggle-central-storage"]'
+- wait_for: '[data-testid="storage-connect"]:enabled'
+- click: '[data-testid="storage-connect"]'
+- click: '[data-testid="storage-browse"]:enabled'
+- click: '[data-testid="storage-create"]:enabled'
+- click: '[data-testid="storage-code-saved"]'
+- click: '[data-testid="storage-bind"]:enabled'
+- wait_for: '[data-testid="storage-new-text"]:enabled'
+- click: '[data-testid="storage-new-text"]:enabled'
+- wait_for: '[data-testid="storage-editor-path"]'
+- fill: {selector: '[data-testid="storage-editor-path"]', value: archive/notes.md}
+- fill: {selector: '[data-testid="storage-editor-pane"] .cm-content', value: First}
+- click: '[data-testid="storage-editor-save"]:enabled'
+- wait_for: {selector: '[data-testid="storage-editor-copy"]:enabled', timeout_sec: 45}
+- assert_text: {selector: '[data-testid="storage-editor-status"]', contains: Version saved}
+- click: '[data-testid="storage-editor-close"]:enabled'
+- click: '[data-testid="storage-edit-text"]:enabled'
+- wait_for: '[data-testid="storage-editor-pane"] .cm-content'
+- assert_text: {selector: '[data-testid="storage-editor-pane"]', contains: First}
+- fill: {selector: '[data-testid="storage-editor-pane"] .cm-content', value: Edited}
+- click: '[data-testid="storage-editor-close"]:enabled'
+- click: '[data-testid="storage-editor-keep"]'
+- assert_text: {selector: '[data-testid="storage-editor-pane"]', contains: Edited}
+- click: '[data-testid="storage-editor-save"]:enabled'
+- wait_for: {selector: '[data-testid="storage-editor-close"]:enabled', timeout_sec: 45}
+- assert_text: {selector: '[data-testid="storage-editor-status"]', contains: Version saved}
+- click: '[data-testid="storage-editor-close"]:enabled'
+- click: '[data-testid="storage-history"]:enabled'
+- wait_for: '[data-testid="storage-restore"]'
+- assert_count: {selector: '[data-testid="storage-versions"] [data-testid="storage-view-version"]', equal: 2}
+- assert_no_runtime_errors: null
+verification:
+  review: reviewed
+  native:
+  - check: Cloud text IPC and version records
+    method: automated
+    reason: TC-STORAGE-007 uses the real profile, keychain and loopback provider.
+  visual:
+  - check: Current and saved text
+    method: automated
+    reason: Inspect the editor content and save confirmation.
+  requirements:
+  - id: R1
+    requirement: Saves require an explicit action and a cancelled discard retains edits. Both versions remain accessible.
+    ui_standard: [UI-DLG-04, UI-FRM-06, UI-BTN-03]
+    actions: [13, 15, 16, 17, 20, 21, 24, 25, 26, 28, 31, 32]
+    checkpoints:
+    - {step: 19, expectation: First version saved}
+    - {step: 23, expectation: Original body loaded from storage}
+    - {step: 27, expectation: Edits survive cancelled discard}
+    - {step: 30, expectation: Next version saved}
+    - {step: 34, expectation: Two historical versions}
+    - {step: 35, expectation: No runtime errors}
+    results: [19, 23, 27, 30, 34, 35]
