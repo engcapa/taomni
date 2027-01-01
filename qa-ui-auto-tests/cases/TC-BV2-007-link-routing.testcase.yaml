@@ -106,9 +106,9 @@ steps:
 - click: '[data-testid="session-save"]'
 - wait_for: '[data-testid="session-tree-item"][data-session-name="BV2 saved document"]'
 - assert_system_open: {url: 'https://example.test/saved-document', log: '${fixture.browser_site_system_log}', count: 0, timeout_sec: 3}
-- click: '[data-testid="app-main-menu"]'
-- hover: '[data-testid="context-menu-item-view"]'
-- click: '[data-testid="context-menu-item-toggle-quick-connect"]'
+- assert_not_visible: '[data-testid="quick-connect"]'
+- activate_app_menu: {submenu: view, item: toggle-quick-connect, macos_action: toggle-quick-connect}
+- wait_for: '[data-testid="qc-input"]'
 - wait_for: '[data-testid="quick-connect"]'
 - assert_count: {selector: '[data-testid="qc-recent"]', equal: 0}
 - dblclick: '[data-testid="session-tree-item"][data-session-name="BV2 saved document"]'
@@ -229,10 +229,12 @@ verification:
   - id: LINK-BOOKMARK-ASK
     requirement: Default ask keeps the saved URL frozen. Escape leaves the system receiver and recent entries empty. A second deliberate choice adds one handoff and one recent.
     ui_standard: [UI-DLG-04, UI-DLG-06, UI-DLG-07, UI-FRM-04, UI-FRM-05]
-    actions: [70, 72, 83, 86, 87, 88, 91, 95, 99, 102]
+    actions: [70, 72, 83, 87, 91, 95, 99, 102]
     checkpoints:
     - {step: 74, expectation: 'The General web link preference defaults to ask.'}
     - {step: 75, expectation: 'The default shows no modified marker.'}
+    - {step: 86, expectation: 'Quick Connect is hidden before the menu action.'}
+    - {step: 88, expectation: 'The desktop View menu reveals the Quick Connect input, using AppKit on native macOS.'}
     - {step: 90, expectation: 'Saving alone creates no recent entry.'}
     - {step: 93, expectation: 'Cancel receives initial focus.'}
     - {step: 94, expectation: 'The first decision shows the exact saved URL.'}
@@ -244,7 +246,7 @@ verification:
     - {step: 104, expectation: 'The first confirmed open reaches the receiver exactly once.'}
     - {step: 107, expectation: 'Only the confirmed session is recent.'}
     - {step: 108, expectation: 'The receipt belongs to the saved bookmark.'}
-    results: [74, 75, 90, 93, 94, 96, 97, 98, 101, 103, 104, 107, 108]
+    results: [74, 75, 86, 88, 90, 93, 94, 96, 97, 98, 101, 103, 104, 107, 108]
   - id: LINK-SAVED-SESSION
     ui_standard: [UI-FRM-04, UI-FRM-05]
     requirement: Saving only records the bookmark. A confirmed double-click and a subsequent Quick Connect each dispatch once.
