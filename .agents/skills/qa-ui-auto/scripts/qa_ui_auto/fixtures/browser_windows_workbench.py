@@ -140,12 +140,12 @@ if (location.origin !== "http://tauri.localhost") return null;
 const workspaces = document.querySelectorAll("[data-testid=bv2-workbench]");
 if (workspaces.length !== 1) return null;
 const root = workspaces[0];
-const close = root.querySelectorAll("[data-testid=bv2-private] + button");
+const close = root.querySelectorAll("button[data-testid=bv2-close-tab]");
 const tabs = root.querySelectorAll("[role=tab]").length;
 const surfaces = root.querySelectorAll("canvas").length;
 if (!tabs || tabs > 2 || surfaces > tabs || close.length !== 1 ||
     close[0].disabled || !close[0].getClientRects().length ||
-    !["Close tab", "关闭标签"].includes(close[0].innerText.trim())) return null;
+    !["Close tab", "关闭标签"].includes(close[0].getAttribute("aria-label"))) return null;
 const clicked = surfaces > 0 && tabs < PREVIOUS_TABS;
 if (clicked) close[0].click();
 return {tabs, surfaces, clicked};

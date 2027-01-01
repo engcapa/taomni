@@ -4,6 +4,7 @@ from html import escape
 from pathlib import Path
 
 LABELS = {
+    "baidumap": "百度地图 · 地图", "tencentcloud": "腾讯云 · 云服务",
     "bing": "必应中国 · 搜索", "baidu": "百度 · 搜索", "gov": "中国政府网 · 政务",
     "xinhua": "新华网 · 新闻", "cctv": "央视网 · 电视", "people": "人民网 · 报刊",
     "ithome": "IT 之家 · 科技", "bilibili": "哔哩哔哩 · 视频", "jd": "京东 · 电商",

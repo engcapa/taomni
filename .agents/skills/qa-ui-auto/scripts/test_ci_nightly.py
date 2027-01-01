@@ -135,6 +135,7 @@ class NightlyPlanTests(unittest.TestCase):
 
 
 class OptInGapTests(unittest.TestCase):
+    @patch.dict(os.environ, TAOMNI_QA_BROWSER_PUBLIC="")
     def test_scope_all_reports_opt_in_cases_as_declared_gaps(self):
         env = {name: '' for name in ('TAOMNI_QA_DEEPSEEK_KEY', 'TAOMNI_QA_DEEPSEEK_KEY_FILE',
                                      'TAOMNI_QA_OPENCODE_KEY', 'TAOMNI_QA_OPENCODE_KEY_FILE',
@@ -144,10 +145,13 @@ class OptInGapTests(unittest.TestCase):
         opt_in_gaps = [gap for gap in plan['gaps']
                         if 'credential' in gap['reason'] or 'opt-in' in gap['reason']]
         self.assertTrue(opt_in_gaps)
-        self.assertTrue(all(gap['case'].startswith('TC-TAO-HOME-') for gap in opt_in_gaps))
+        self.assertEqual({g["case"] for g in opt_in_gaps if not g["case"].startswith("TC-TAO-HOME-")},
+                         {"TC-BV2-PUBLIC-001", "TC-BV2-PUBLIC-002", "TC-BV2-PUBLIC-003"})
+        self.assertTrue(any(g["case"].startswith("TC-TAO-HOME-") for g in opt_in_gaps))
         selected = {case_id for entry in plan['entries'] for case_id in entry['selected_ids']}
         self.assertFalse({gap['case'] for gap in opt_in_gaps} & selected)
 
+    @patch.dict(os.environ, TAOMNI_QA_BROWSER_PUBLIC="1")
     def test_configured_provider_keeps_the_cases_out_of_gaps(self):
         with patch.dict(os.environ, {'TAOMNI_QA_DEEPSEEK_KEY': 'test-key',
                                      'TAOMNI_QA_DEEPSEEK_KEY_FILE': ''}, clear=False):

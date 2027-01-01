@@ -40,10 +40,45 @@ class PublicWorkbench(unittest.TestCase):
                                             "value": "$" + "{fixture.public_" + name + "}"})
             self.assertEqual(submit["press"], {"selector": fill["fill"]["selector"], "key": "Enter"})
             self.assertEqual(visit, {"assert_browser_public": name})
-            self.assertEqual(close, {"click": '[data-testid="bv2-private"] + button'})
+            self.assertEqual(close, {"click": '[data-testid="bv2-close-tab"]'})
             self.assertEqual(closed, {"assert_browser_public": "closed"})
         self.assertEqual(case["steps"][-2:], [{"assert_browser_public": "complete"},
                                               {"assert_no_runtime_errors": None}])
+
+    def test_each_crash_has_an_isolated_native_case_and_its_own_verdict(self):
+        self.assertEqual(len(public.ALL_SITES), 22)
+        self.assertEqual(set(public.REGRESSIONS), {"TC-BV2-PUBLIC-002", "TC-BV2-PUBLIC-003"})
+        for case_id, sites in public.REGRESSIONS.items():
+            key, = sites
+            self.assertNotIn(key, public.SITES)
+            file, = (ROOT / "qa-ui-auto-tests/cases").glob(case_id + "-*.testcase.yaml")
+            case = yaml.safe_load(file.read_bytes())
+            self.assertEqual(case["modes"], ["native"])
+            self.assertIn("crash-regression", case["tags"])
+            self.assertEqual(set(case["native_platforms"]), {"macOS", "Windows", "Linux"})
+            self.assertEqual(case["steps"][9]["fill"]["value"], "${fixture.public_" + key + "}")
+            self.assertEqual(case["steps"][11:], [
+                {"assert_browser_public": key},
+                {"click": '[data-testid="bv2-close-tab"]'},
+                {"assert_browser_public": "closed"},
+                {"assert_browser_public": "complete"},
+                {"assert_no_runtime_errors": None},
+            ])
+            with TemporaryDirectory() as root:
+                owner = SimpleNamespace(case_dir=root, case_id=case_id, public_open=False,
+                                        public_rows=[], public_digest="a" * 64)
+                ctx = SimpleNamespace(case_dir=root, fixture_context=owner, session=Mock())
+                ctx.session.execute.return_value = public.ORIGIN[public.platform.system()]
+                with self.assertRaisesRegex(StepError, "Out-of-order"):
+                    public.run(ctx, "bing")
+                owner.public_rows.append(dict(key=key, passed=True, released=True))
+                public.run(ctx, "complete")
+                report = json.loads((Path(root) / "public-matrix.json").read_bytes())
+                self.assertEqual(report["sites"], owner.public_rows)
+                self.assertEqual(report["failed"], [])
+                html = (Path(root) / "public-matrix.html").read_text(encoding="utf8")
+                self.assertIn("1 / 1", html)
+                self.assertEqual(html.count("<article>"), 1)
 
     def test_site_failure_is_reported_without_a_webdriver_error_envelope(self):
         with TemporaryDirectory() as root:

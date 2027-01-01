@@ -377,6 +377,7 @@ def make_plan(args, *, cases=None, features=None) -> dict:
         reasons.setdefault(cid, ["prerequisite"])
     entries, gaps, not_applicable, reachable, declared_applicable = [], [], [], set(), set()
     pr_excluded = set()
+    opt_in_crashes = set()
     for platform_key in platforms:
         target, default_runner, arch = PLATFORMS[platform_key]
         if platform_key == "macos":
@@ -427,6 +428,12 @@ def make_plan(args, *, cases=None, features=None) -> dict:
                     opt_in_reason = opt_in_gap(case, opt_in)
                     if opt_in_reason:
                         gaps.append({"case": cid, **combination, "reason": opt_in_reason})
+                        # The workflow includes the crash suite on unrelated runs.
+                        # Report missing opt-in fixtures there, but never turn a
+                        # literal, feature or specific tag request into a gap.
+                        if (cid not in requested and not wanted_features.intersection(case.covers)
+                                and wanted_tags.intersection(case.tags) == {"crash-regression"}):
+                            opt_in_crashes.add(cid)
                         continue
                     eligible.append(case)
                 if nightly_enabled and mode == "native" and eligible:
@@ -516,10 +523,10 @@ def make_plan(args, *, cases=None, features=None) -> dict:
     for entry in entries:
         entry["rdp_unit_contracts"] = entry["id"] == rdp_unit_owner
     # Feature/tag selectors include members declared for other modes or
-    # platforms. Literal case IDs and unavailable eligible cases remain strict.
+    # platforms. Literal IDs remain strict, even for opt-in crash regressions.
     selector_inapplicable = explicit - requested - declared_applicable
     profile_inapplicable = requires_plugin.keys() if installation_profile == "core-only" else set()
-    unreachable = explicit - reachable - selector_inapplicable - profile_inapplicable - pr_excluded
+    unreachable = explicit - reachable - selector_inapplicable - profile_inapplicable - pr_excluded - opt_in_crashes
     if unreachable:
         raise ValueError(f"explicit cases unavailable in requested combinations: {sorted(unreachable)}")
     if not entries and scope != "impacted":

@@ -22125,6 +22125,63 @@ controls:
   - id: bv2-new-tab
     selector: '[data-testid="bv2-new-tab"]'
     kind: interactive
+  - id: bv2-home
+    selector: '[data-testid="bv2-home"]'
+    kind: display
+  - id: bv2-tab-strip
+    selector: '[data-testid="bv2-tab-strip"]'
+    kind: display
+  - id: bv2-navigation
+    selector: '[data-testid="bv2-navigation"]'
+    kind: display
+  - id: bv2-recent
+    selector: '[data-testid="bv2-recent"]'
+    kind: display
+  - id: bv2-bookmark-dialog
+    selector: '[data-testid="bv2-bookmark-dialog"]'
+    kind: display
+  - id: bv2-close-tab
+    selector: '[data-testid="bv2-close-tab"]'
+    kind: interactive
+  - id: bv2-all-tabs
+    selector: '[data-testid="bv2-all-tabs"]'
+    kind: interactive
+  - id: bv2-more
+    selector: '[data-testid="bv2-more"]'
+    kind: interactive
+  - id: bv2-open-network
+    selector: '[data-testid="bv2-open-network"]'
+    kind: interactive
+  - id: bv2-open-settings
+    selector: '[data-testid="bv2-open-settings"]'
+    kind: interactive
+  - id: bv2-pin
+    selector: '[data-testid="bv2-pin"]'
+    kind: interactive
+  - id: bv2-find
+    selector: '[data-testid="bv2-find"]'
+    kind: interactive
+  - id: bv2-bookmarks
+    selector: '[data-testid="bv2-bookmarks"]'
+    kind: interactive
+  - id: bv2-bookmark-close
+    selector: '[data-testid="bv2-bookmark-close"]'
+    kind: interactive
+  - id: bv2-downloads
+    selector: '[data-testid="bv2-downloads"]'
+    kind: interactive
+  - id: bv2-reload
+    selector: '[data-testid="bv2-reload"]'
+    kind: interactive
+  - id: bv2-back
+    selector: '[data-testid="bv2-back"]'
+    kind: interactive
+  - id: bv2-forward
+    selector: '[data-testid="bv2-forward"]'
+    kind: interactive
+  - id: bv2-star
+    selector: '[data-testid="bv2-star"]'
+    kind: interactive
   - id: bv2-resolve
     selector: '[data-testid="bv2-resolve"]'
     kind: interactive
@@ -24006,7 +24063,7 @@ TC-BROWSER-063 checks six remaining Browser groups, one offline HTML entry under
 TC-BV2-012 (F-BROWSER-1, F-Modules-1) pairs a signed offline surface in the QA workspace. Check invalid pairing, document address restrictions, visible canvas pixels, tab ownership and focus return on exit.
 The separately authorized Windows run sets `TAOMNI_QA_CEF_WINDOWS_OS_INPUT=1` to verify a guarded system click, English input, one trusted IME commit and the exact CEF notebook result. Standard WebView runs cannot satisfy the OS input check.
 
-TC-BV2-018 (F-BROWSER-1, F-Modules-1) checks the optional browser control renderer, direct identity defaults, private drafts, settings discovery and disable recovery without running CEF.
+TC-BV2-018 (F-BROWSER-1, F-Modules-1) opens the module from Settings and checks the compact tab strip, persistent navigation, keyboard selection, pinning, bookmark and private isolation, menu focus, identity-owned drafts, settings return and disable recovery. The preview never launches CEF. TC-BV2-WIN-005 checks the installed workspace, real page, tab lifecycle and exact input. TC-BV2-WIN-006/007 and TC-BV2-PUBLIC-001/002/003 close the selected tab using its own control.
 TC-BV2-021 and TC-UIC-DLG-bv2-proxy-editor cover the identity proxy editor, draft preservation, local reset, keyboard focus and direct-mode confirmation. Native route activation is still blocked.
 
 TC-BV2-WIN-001 (F-BROWSER-1, F-Modules-1) pairs a Windows Core-only restart with separately signed CEF OSR evidence. Require the isolated LPAC startup directory, one network and GPU process, D3D11 selection, the blank and document buffers, and a changed frame after a fixed CEF click and key. SDK-only resolver checks and standard AppContainer tokens cannot qualify. OS input and workbench embedding remain separate checks.
@@ -24019,6 +24076,8 @@ TC-BV2-WIN-006 (F-BROWSER-1, F-Modules-1) checks a rejected certificate, direct 
 TC-BV2-WIN-007 (F-BROWSER-1, F-Modules-1) checks direct HTTPS through a single-origin TCP bridge with no upstream proxy, then a fixed upstream CONNECT tunnel in the installed workspace. Both route cases verify the live TCP owner of each site and proxy request. A local HTTP/3 alternative and secure dedicated and shared workers challenge RTC and WebTransport policy against a calibrated UDP listener. Requires an authorized local controller to trust and remove only the disposable localhost public leaf and verify restoration.
 
 TC-BV2-PUBLIC-001 (F-BROWSER-1, F-Modules-1) opens 20 public HTTPS sites from the installed native workbench on Windows, Linux or macOS. Requires explicit public network opt-in and a verified platform package. Check the actual document origin, successful navigation, CEF pixels and profile release for every site. No account, payment or form submission.
+
+TC-BV2-PUBLIC-002 and TC-BV2-PUBLIC-003 (F-BROWSER-1, F-Modules-1) exercise the Amap and Alibaba Cloud renderer failures in separate disposable native sessions. Require successful content, frame, close and profile release for each site, with the same network opt-in.
 TC-BV2-WIN-004 (F-BROWSER-1, F-Modules-1) checks role uniqueness, real endpoint sampling and denied TCP and UDP destinations. It tests the candidate Windows host with inert processes. It checks pipe owners, local drive paths, scoped proxy tickets, authenticated HTTP and SOCKS5 upstreams with domain forwarding, two-tab disconnection, explicit recovery, final replies and Core isolation without a CEF installation, certificate prompt or external origin. Unconfirmed shutdown must block new page tickets and retain the profile marker.
 The same case checks offline Authenticode validation of an inbox system image, refusal of a mismatched file handle and rejection of an unsigned executable before the host creates a work tree or starts a child.
 

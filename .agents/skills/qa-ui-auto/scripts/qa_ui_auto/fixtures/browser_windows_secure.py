@@ -10,12 +10,13 @@ import socket
 
 
 SECURE_PAGE = """<!doctype html><meta charset="utf-8"><script>
-function rtcAbsent() {
+function rtcAbsent(scope = globalThis) {
   return ["RTCPeerConnection","webkitRTCPeerConnection","RTCIceTransport",
-          "RTCDtlsTransport","RTCSctpTransport"].every(k => typeof globalThis[k] === "undefined");
+          "RTCDtlsTransport","RTCSctpTransport"].every(k => typeof scope[k] === "undefined");
 }
-async function probe(endpoint) {
-  if (!self.isSecureContext || !rtcAbsent()) throw Error("unexpected RTC");
+async function probe(endpoint, scope = globalThis) {
+  if (!scope.isSecureContext || !rtcAbsent(scope)) throw Error("unexpected RTC");
+  const { WebTransport } = scope;
   if (typeof WebTransport === "undefined") return "absent";
   const session = new WebTransport(endpoint);
   session.closed.catch(() => {});
@@ -28,6 +29,20 @@ async function probe(endpoint) {
     session.close();
   }
   throw Error("unexpected WebTransport session");
+}
+async function frameProbe(endpoint) {
+  "use strict";
+  // Blink installs secure APIs after CEF's context notification. A strict
+  // synchronous parent must be able to create the frame and still be unable
+  // to send a single UDP datagram, even when it can see the constructor.
+  const child = document.createElement("iframe");
+  child.hidden = true;
+  document.documentElement.appendChild(child);
+  try {
+    return await probe(endpoint, child.contentWindow);
+  } finally {
+    child.remove();
+  }
 }
 async function run() {
   if (!isSecureContext || !rtcAbsent() || typeof WebTransport !== "undefined"
@@ -50,7 +65,8 @@ async function run() {
     });
   }
   try {
-    const results = await Promise.all([reply(dedicated, dedicated), reply(shared, shared.port)]);
+    const results = await Promise.all([reply(dedicated, dedicated), reply(shared, shared.port),
+                                       frameProbe(endpoint)]);
     const response = await fetch(location.pathname + "/result/" + results.join("/"),
       {cache:"no-store", redirect:"error", credentials:"omit"});
     if (response.status !== 204) throw Error("receipt");
@@ -69,7 +85,8 @@ run().catch(() => document.documentElement.style.background = "#ad1024");
 def report(first, host, authority):
     if host != authority:
         return None
-    match = re.fullmatch(rb"GET /(trusted|tunneled)/result/(absent|blocked)/(absent|blocked) HTTP/1\.1", first)
+    match = re.fullmatch(rb"GET /(trusted|tunneled)/result/(absent|blocked)/(absent|blocked)"
+                         rb"/(absent|blocked) HTTP/1\.1", first)
     if not match:
         return None
     return tuple(x.decode("ascii") for x in match.groups())

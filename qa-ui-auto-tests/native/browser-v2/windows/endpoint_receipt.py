@@ -237,7 +237,7 @@ def input_evidence(directory, files):
 
 
 def https_evidence(directory, files):
-    """Bind both worker challenges and the final teardown to the hashed run."""
+    """Bind both workers, a secure subframe and final teardown to the hashed run."""
     def read(name):
         path = directory / (name + ".json")
         require(path in files, f"Missing HTTPS evidence for {name}")
@@ -255,9 +255,9 @@ def https_evidence(directory, files):
             events.append(request)
         page = read("network-" + phase)
         pair = page["transportChecks"][phase]
-        require(set(pair) == {"dedicated", "shared"}
+        require(set(pair) == {"dedicated", "shared", "frame"}
                 and all(v in ("absent", "blocked") for v in pair.values()),
-                "Incomplete secure worker checks")
+                "Incomplete secure worker or frame checks")
         workers[phase] = pair
         for name, state, active in ((phase, page, True), ("end-" + phase, read("network-end-" + phase), False)):
             require(state["phase"] == name and state["events"] == events

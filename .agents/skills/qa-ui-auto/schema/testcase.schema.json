@@ -3543,9 +3543,9 @@
           "enum": [
             "bing", "baidu", "gov", "xinhua", "cctv", "people", "ithome", "bilibili", "jd", "ctrip",
             "amap", "weather", "rail", "boc", "pku", "museum", "runoob", "cnblogs", "gitee", "aliyun",
-            "closed", "complete"
+            "baidumap", "tencentcloud", "closed", "complete"
           ],
-          "description": "TC-BV2-PUBLIC-001 only. Record native public documents, release each profile and verify the aggregate."
+          "description": "TC-BV2-PUBLIC-001 through 003. Record public documents, release each profile and verify the aggregate."
         },
         "assert_windows_network": {
           "enum": [
