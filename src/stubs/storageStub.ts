@@ -20,10 +20,16 @@ function sync(action: SyncAction) {
   }
   const d = datasets.find((item) => item.id === id);
   if (!d) throw "NOT_FOUND";
+  if (action.op === "automatic") {
+    if (!d.confirmed) throw "FIRST_REVIEW";
+    d.automatic = action.enabled;
+    return;
+  }
   const uploads = applied.has(id) ? 0 : 2;
   if (action.op === "review" && action.approval) {
     if (action.approval.proof !== id) throw "STALE_REVIEW";
     applied.add(id);
+    d.confirmed = true;
   }
   return { id, review: { local: 2, excluded: d.kind === "totp" ? 1 : 0, additions: 0, updates: 0, deletions: 0, removals: 0, uploads, conflicts: [], proof: id } };
 }
@@ -39,12 +45,12 @@ function heads(records: Revision[]) {
   return records.filter((v) => !parents.has(v.id));
 }
 
-type Action = FileAction | { kind: "list" | "probe" | "pending" } | { kind: "history"; object: string; offset: number };
+type Action = FileAction | { kind: "list" | "probe" | "pending" | "downloads" } | { kind: "history"; object: string; offset: number };
 
 function file(id: string, action: Action) {
   const records = catalog.get(id);
   if (!records) throw new Error("NOT_FOUND");
-  if (action.kind === "pending") return [];
+  if (action.kind === "pending" || action.kind === "downloads") return [];
   if (action.kind === "list") return { heads: heads(records), pending: [] };
   if (action.kind === "history") return { versions: records.filter((v) => v.object === action.object).reverse().slice(action.offset), more: false };
   if (action.kind === "probe") return { sameFile: true, distinctVersions: false, historicalBytes: false, currentUnchanged: true };
@@ -75,6 +81,7 @@ export function storageStub(command: string, args: Record<string, unknown>) {
   if (command === "storage_cancel") return;
   if (command === "storage_new_code") return "browser-preview-" + crypto.randomUUID();
   const req = args.request as { kind: string; connection: string; parent: string; proxy: StorageStatus["proxy"]; create: Space["protection"]; code: string; id: string; action: Action; folder: string };
+  if (req.kind === "wake") return;
   if (req.kind === "dataset") return sync((args.request as { action: SyncAction }).action);
   if (req.kind === "proxy") { proxy = req.proxy; return; }
   if (req.kind === "folders") return req.folder || req.parent ? [] : [{ name: "Example", token: "sample" }];

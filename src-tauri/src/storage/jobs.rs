@@ -20,7 +20,7 @@ struct Active {
 }
 
 #[derive(Default, Clone)]
-pub(crate) struct StorageJobs(Arc<Mutex<Option<Active>>>);
+pub(crate) struct StorageJobs(Arc<Mutex<Option<Active>>>, Arc<super::background::Worker>);
 
 pub(super) struct Lease {
     jobs: StorageJobs,
@@ -38,6 +38,9 @@ impl Drop for Lease {
 }
 
 impl StorageJobs {
+    pub(super) fn worker(&self) -> &Arc<super::background::Worker> {
+        &self.1
+    }
     pub(super) fn progress(&self) -> Option<Progress> {
         self.0.lock().ok()?.as_ref().map(|a| a.progress.clone())
     }

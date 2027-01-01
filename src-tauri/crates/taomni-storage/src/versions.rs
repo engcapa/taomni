@@ -1,3 +1,4 @@
+mod recovery;
 use crate::{
     Catalog, Context, Error, Fingerprint, ObjectStore, Protection, Result, SpaceKey, Upload,
     Version,
@@ -434,7 +435,7 @@ impl VersionedStore {
     /// Does not delete remote content, even if a previous upload was uncertain.
     pub fn discard(&self, op: Uuid) -> Result<()> {
         self.objects.require_write()?;
-        for ext in ["pending", "payload"] {
+        for ext in ["resume", "pending", "payload"] {
             if let Err(e) = fs::remove_file(self.local(op, ext))
                 && e.kind() != std::io::ErrorKind::NotFound
             {

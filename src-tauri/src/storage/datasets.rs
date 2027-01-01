@@ -18,6 +18,14 @@ pub(super) struct Dataset {
     pub kind: Kind,
     pub space: Binding,
     pub creating: bool,
+    #[serde(default)]
+    pub confirmed: bool,
+    #[serde(default)]
+    pub automatic: bool,
+    // A crash can occur after the SQL transaction but before Drive confirms
+    // receipt. Recovery may only replay that immutable, approved packet.
+    #[serde(default)]
+    pub recovering: bool,
 }
 
 #[derive(Deserialize)]
@@ -33,6 +41,10 @@ pub(crate) enum Command {
         create: bool,
         code: String,
         password: Option<String>,
+    },
+    Automatic {
+        id: Uuid,
+        enabled: bool,
     },
     Review {
         id: Uuid,
@@ -196,6 +208,9 @@ pub(super) async fn execute(
             settings.datasets.push(Dataset {
                 kind: dataset,
                 creating: create,
+                confirmed: false,
+                automatic: false,
+                recovering: false,
                 space: Binding {
                     id,
                     connection,
@@ -209,12 +224,26 @@ pub(super) async fn execute(
             settings.save(app)?;
             Ok(json!({"id":id,"review":review}))
         }
-        Command::Review { id, approval } => {
+        Command::Automatic { id, enabled } => {
             let dataset = settings
                 .datasets
                 .iter_mut()
                 .find(|d| d.space.id == id)
                 .ok_or("NOT_FOUND")?;
+            if enabled && !dataset.confirmed {
+                return Err("FIRST_REVIEW".into());
+            }
+            dataset.automatic = enabled;
+            settings.save(app)?;
+            Ok(Value::Null)
+        }
+        Command::Review { id, approval } => {
+            let index = settings
+                .datasets
+                .iter()
+                .position(|d| d.space.id == id)
+                .ok_or("NOT_FOUND")?;
+            let dataset = &settings.datasets[index];
             let binding = &dataset.space;
             let conn = lookup(&binding.connection)?;
             binding.check(conn)?;
@@ -233,9 +262,26 @@ pub(super) async fn execute(
                 grant,
             };
             let commit = approval.is_some();
-            let review = transport::sync(&owner, &objects, dataset.creating, approval, ctx).await?;
-            if commit && dataset.creating {
-                dataset.creating = false;
+            let creating = dataset.creating;
+            if commit {
+                settings.datasets[index].recovering = true;
+                settings.save(app)?;
+            }
+            let result = transport::sync(&owner, &objects, creating, approval, ctx).await;
+            if ctx.cancel.is_cancelled() || matches!(&result, Err(e) if e=="CANCELLED") {
+                settings.datasets[index].recovering = false;
+                settings.datasets[index].automatic = false;
+                settings.save(app)?;
+                return Err("CANCELLED".into());
+            }
+            let review = result?;
+            let d = &mut settings.datasets[index];
+            if commit || d.recovering {
+                if commit {
+                    d.creating = false;
+                    d.confirmed = true;
+                }
+                d.recovering = false;
                 settings.save(app)?;
             }
             Ok(json!({"id":id,"review":review}))
@@ -243,9 +289,113 @@ pub(super) async fn execute(
     }
 }
 
+fn safe_to_commit(review: &taomni_sync::Review) -> Result<bool> {
+    if !review.conflicts.is_empty() {
+        return Err("CONFLICT".into());
+    }
+    if review.removals > 0 || review.deletions > 0 {
+        return Err("DELETE_REVIEW".into());
+    }
+    Ok(review.uploads > 0 || review.additions > 0 || review.updates > 0)
+}
+
+pub(super) async fn background(
+    app: &AppHandle,
+    settings: &mut Settings,
+    config: &ControlConfig,
+    profile: Uuid,
+    id: Uuid,
+    ctx: &Context,
+    pending: &mut usize,
+) -> Result<()> {
+    let index = settings
+        .datasets
+        .iter()
+        .position(|d| d.space.id == id)
+        .ok_or("NOT_FOUND")?;
+    let dataset = &settings.datasets[index];
+    let binding = &dataset.space;
+    let conn = config
+        .connections
+        .iter()
+        .find(|c| c.id == binding.connection && !c.account_id.is_empty())
+        .ok_or("AUTH_REQUIRED")?;
+    binding.check(conn)?;
+    let provider = connection::drive(app, &settings.proxy, conn, &binding.folder).await?;
+    let objects = connection::objects(app, provider, id).await?;
+    let automatic = dataset.confirmed && dataset.automatic && !dataset.creating;
+    if !automatic && !dataset.recovering {
+        // Manual mode checks availability without decrypting any records.
+        objects.list("s1-", ctx).await.map_err(|e| e.to_string())?;
+        return Ok(());
+    }
+    *pending = usize::from(dataset.recovering);
+    let grant = connection::keychain(SERVICE, profile, id, |entry| {
+        entry
+            .get_password()
+            .map(Zeroizing::new)
+            .map_err(|_| "KEY_REQUIRED".into())
+    })
+    .await?;
+    let owner = Owner {
+        app,
+        kind: dataset.kind,
+        id,
+        grant,
+    };
+    if !automatic && owner.run(Action::Status).await?.pending.is_none() {
+        settings.datasets[index].recovering = false;
+        return settings.save(app);
+    }
+    let preview = transport::sync(&owner, &objects, dataset.creating, None, ctx).await?;
+    if dataset.recovering {
+        settings.datasets[index].recovering = false;
+        settings.save(app)?;
+    }
+    *pending = 0;
+    if !automatic {
+        return Ok(());
+    }
+    *pending = preview.uploads + preview.additions + preview.updates + preview.deletions;
+    if !safe_to_commit(&preview)? {
+        return Ok(());
+    }
+    ctx.check().map_err(|e| e.to_string())?;
+    // Re-list and recheck the exact proof in the owner's transaction. Neither
+    // choices nor a delete acknowledgement may be manufactured by this path.
+    let approval = Approval {
+        proof: preview.proof,
+        ..Default::default()
+    };
+    transport::sync(&owner, &objects, false, Some(approval), ctx).await?;
+    *pending = 0;
+    Ok(())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn automatic_approval_never_resolves_conflicts_or_propagates_deletions() {
+        let mut review = taomni_sync::Review::default();
+        assert!(!safe_to_commit(&review).unwrap());
+        review.updates = 1;
+        assert!(safe_to_commit(&review).unwrap());
+        review.deletions = 1;
+        assert_eq!(safe_to_commit(&review).unwrap_err(), "DELETE_REVIEW");
+        review.deletions = 0;
+        review.removals = 1;
+        assert_eq!(safe_to_commit(&review).unwrap_err(), "DELETE_REVIEW");
+        review.conflicts.push(taomni_sync::Conflict {
+            label: String::new(),
+            field: "body".into(),
+            base: None,
+            options: vec![],
+            sources: vec![],
+        });
+        assert_eq!(safe_to_commit(&review).unwrap_err(), "CONFLICT");
+    }
 
     #[test]
     fn json_review_preserves_nonempty_choices_across_both_tagged_envelopes() {

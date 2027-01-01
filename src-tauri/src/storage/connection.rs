@@ -277,6 +277,9 @@ mod tests {
                 kind: taomni_sync::Kind::Notes,
                 space: b.clone(),
                 creating: false,
+                confirmed: false,
+                automatic: false,
+                recovering: false,
             }],
             ..Default::default()
         };

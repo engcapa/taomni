@@ -2,7 +2,7 @@ id: TC-STORAGE-004
 title: Native Notes pairing commits an encrypted baseline and reopens the checkpoint
 description: The isolated loopback Drive returns an expired grant and a transient list failure. A fresh Notes database still needs an authenticated initial version.
 covers: [F-STORAGE-1, F-TAO-1]
-ui_standard: [UI-FRM-01, UI-FRM-06]
+ui_standard: [UI-CHK-03, UI-A11Y-03, UI-FRM-01, UI-FRM-06]
 tags: [storage, settings, notes, p1]
 modes: [native]
 native_platforms: [Linux, Windows, macOS]
@@ -42,6 +42,12 @@ steps:
 - wait_for: '[data-testid="storage-dataset-apply"]:enabled'
 - assert_text: {selector: '[data-testid="storage-dataset-summary"]', contains: Review existing data}
 - click: '[data-testid="storage-dataset-later"]'
+- wait_for: '[data-testid="storage-indicator"]'
+- assert_attribute: {selector: '[data-testid="storage-auto"]', name: aria-checked, equals: 'false'}
+- click: '[data-testid="storage-auto"][aria-checked="false"]'
+- wait_for: '[data-testid="storage-auto"][aria-checked="true"][aria-busy="false"]'
+- click: '[data-testid="storage-auto"]'
+- wait_for: '[data-testid="storage-auto"][aria-checked="false"][aria-busy="false"]'
 - click: '[data-testid="storage-dataset-leave"]:enabled'
 - click: '[data-testid="confirm-dialog-confirm"]'
 - wait_for: '[data-testid="storage-dataset-create"]:enabled'
@@ -71,12 +77,22 @@ verification:
   - id: R2
     ui_standard: [UI-FRM-01]
     requirement: Only the reviewed snapshot commits and an existing pairing can be opened and detached.
-    actions: [21, 22, 25, 29, 30, 33, 34, 35]
+    actions: [21, 22, 25, 29, 30, 33, 40, 41]
     checkpoints:
     - {step: 24, expectation: Preview precedes upload}
     - {step: 27, expectation: First upload completed}
     - {step: 28, expectation: Server recorded readback}
     - {step: 32, expectation: Second review works}
-    - {step: 37, expectation: Pairing removed}
-    - {step: 38, expectation: No runtime errors}
-    results: [24, 27, 28, 32, 37, 38]
+    - {step: 43, expectation: Pairing removed}
+    - {step: 44, expectation: No runtime errors}
+    results: [24, 27, 28, 32, 43, 44]
+  - id: R3
+    requirement: A paired space is visible globally, remains manual after migration and permits opting in and back out.
+    ui_standard: [UI-CHK-03, UI-A11Y-03]
+    actions: [33, 36, 38]
+    checkpoints:
+    - {step: 34, expectation: Status bar contains the storage indicator}
+    - {step: 35, expectation: Manual by default}
+    - {step: 37, expectation: Automatic mode persists}
+    - {step: 39, expectation: Manual mode restored}
+    results: [34, 35, 37, 39]

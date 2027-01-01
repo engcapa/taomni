@@ -13697,7 +13697,23 @@ files:
 - src-tauri/crates/taomni-storage/src/versions.rs
 - src/components/settings/storage/BodyDiff.tsx
 - src-tauri/crates/taomni-sync/src/body.rs
+- src/lib/storageSignals.ts
+- src/components/statusbar/StorageIndicator.tsx
+- src-tauri/src/storage/background.rs
+- src-tauri/crates/taomni-storage/src/versions/recovery.rs
 controls:
+- id: storage-auto
+  selector: '[data-testid="storage-auto"]'
+  kind: interactive
+- id: storage-indicator
+  selector: '[data-testid="storage-indicator"]'
+  kind: interactive
+- id: storage-resume
+  selector: '[data-testid="storage-resume"]'
+  kind: interactive
+- id: storage-stop-download
+  selector: '[data-testid="storage-stop-download"]'
+  kind: interactive
 - id: storage-body-diff
   selector: '[data-testid="storage-body-diff"]'
   kind: display

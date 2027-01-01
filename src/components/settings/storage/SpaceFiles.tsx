@@ -1,16 +1,17 @@
 import { useCallback, useEffect, useState } from "react";
 import { useT } from "../../../lib/i18n";
 import { confirmAppDialog, promptAppDialog } from "../../../lib/appDialogs";
-import { storage, type Revision, type FileAction, type FileIndex, type Space } from "../../../lib/storage";
+import { storage, type Revision, type FileAction, type FileIndex, type StorageHealth, type Space } from "../../../lib/storage";
 import { Button } from "../../ui/Button";
 import { backupInput } from "../backup/BackupRangeEditor";
 import type { Task } from "./StoragePanel";
 
-type Props = { space: Space; serial: number; run: Task; disabled: boolean };
+type Props = { space: Space; health?: StorageHealth; serial: number; run: Task; disabled: boolean };
 const stamp = (v: Revision) => new Date(v.created).toLocaleString() + " · " + v.id.slice(0, 8);
 
-export function SpaceFiles({ space, serial, run, disabled }: Props) {
+export function SpaceFiles({ space, health, serial, run, disabled }: Props) {
   const t = useT();
+  const [downloads, setDownloads] = useState<{ id: string; version: string }[]>([]);
   const [files, setFiles] = useState<FileIndex>();
   const [drafts, setDrafts] = useState<Revision[]>([]);
   const [name, setName] = useState("");
@@ -22,9 +23,11 @@ export function SpaceFiles({ space, serial, run, disabled }: Props) {
       setFiles(undefined);
       setHistory(undefined);
       setDrafts(await storage.pending(id));
+      setDownloads(await storage.downloads(id));
       return;
     }
     try {
+      setDownloads(await storage.downloads(id));
       const data = await storage.list(id);
       setFiles(data);
       setDrafts(data.pending);
@@ -37,7 +40,10 @@ export function SpaceFiles({ space, serial, run, disabled }: Props) {
     }
   }, [id, space.available]);
 
-  useEffect(() => { void run(refresh); }, [serial, refresh, run]);
+  // A successful background pass changes this key only for new heads or
+  // a queue transition. Do not reset the open history on every health check.
+  const generation = health && !health.error ? [health.pending, ...health.heads].join("/") : "";
+  useEffect(() => { void run(refresh); }, [serial, refresh, run, generation]);
 
   function execute(action: FileAction, question?: string) {
     void run(async () => {
@@ -50,10 +56,12 @@ export function SpaceFiles({ space, serial, run, disabled }: Props) {
         if (action.kind === "import") setName("");
       } catch (error) {
         // A failed transfer can still have an encrypted local revision.
+        if (action.kind === "export") setDownloads(await storage.downloads(id).catch(() => downloads));
         if (!copyOnly) setDrafts(await storage.pending(id).catch(() => drafts));
         throw error;
       }
-      if (action.kind === "discard") setDrafts(await storage.pending(id));
+      if (action.kind === "stopDownload") setDownloads(await storage.downloads(id));
+      else if (action.kind === "discard") setDrafts(await storage.pending(id));
       else if (!copyOnly) await refresh();
     });
   }
@@ -97,6 +105,11 @@ export function SpaceFiles({ space, serial, run, disabled }: Props) {
     </label>
     <Button data-testid="storage-save-as" variant="primary" disabled={disabled || !files} onClick={() => execute({ kind: "import", object: null, path: name, parents: [] })}>{t("centralStorage.upload")}</Button></>}
     {feedback && <p role="status">{feedback}</p>}
+    {downloads.map((job) => <div key={job.id} className="flex flex-wrap items-center gap-2">
+      <span>{t("centralStorage.resuming")} · {job.version.slice(0, 8)}</span>
+      <Button data-testid="storage-stop-download" disabled={disabled}
+        onClick={() => execute({ kind: "stopDownload", operation: job.id })}>{t("centralStorage.stopDownload")}</Button>
+    </div>)}
     {!!drafts.length && <div className="space-y-2 rounded border border-ui-warning-border bg-ui-warning-surface p-2">
       <strong>{t("centralStorage.pending")}</strong>
       {drafts.map((v) => <div key={v.id} className="flex flex-wrap items-center gap-2">

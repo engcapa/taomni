@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useT } from "../../../lib/i18n";
 import { storage, type StorageStatus, type StorageProxy } from "../../../lib/storage";
+import { watchStorage } from "../../../lib/storageSignals";
 import { confirmAppDialog } from "../../../lib/appDialogs";
 import { authBlocking, observeBackupControl, useBackupControlStore } from "../../../stores/backupControlStore";
 import { Button } from "../../ui/Button";
@@ -42,6 +43,9 @@ export function StoragePanel() {
   }, []);
 
   useEffect(observeBackupControl, []);
+  useEffect(() => watchStorage(() => {
+    if (!lock.current) void refresh().catch((e) => setError(String(e)));
+  }), [refresh]);
   useEffect(() => {
     void refresh().catch((e) => setError(String(e)));
     return () => { revision.current++; };
@@ -100,6 +104,17 @@ export function StoragePanel() {
     </div>}
     {!status && <Button onClick={() => void run(refresh)}>{t("centralStorage.refresh")}</Button>}
     {status && <>
+      {(spaces.length > 0 || !!status.datasets?.length) && <div className="space-y-1" aria-live="polite">
+        <p className="text-theme-muted">{t("centralStorage.autoResume")}</p>
+        {[...spaces, ...(status.datasets ?? []).filter((d) => d.connection === connection)].map(({ id }) => {
+          const state = status.health?.[id];
+          return state && (state.error || state.conflicts || state.pending) ? <p key={id} className="select-text text-ui-warning">
+            {id.slice(0, 8)} · {state.error ? showError(state.error) : state.conflicts ? t("centralStorage.conflict") : t("centralStorage.statusWaiting")}
+            {!!state.pending && " · " + t("centralStorage.queue") + " " + state.pending}
+          </p> : null;
+        })}
+        <Button data-testid="storage-resume" disabled={blocked} onClick={() => void run(storage.wake)}>{t("centralStorage.retryNow")}</Button>
+      </div>}
       <label className={field}>{t("remoteBackup.proxyLabel")}
         <select data-testid="storage-proxy" data-mode={custom ? "custom" : status.proxy.mode} className={backupInput} disabled={blocked} value={custom ? "custom" : status.proxy.mode} onChange={(e) => proxy({ ...status.proxy, mode: e.target.value as StorageProxy["mode"] })}>
           <option value="app">{t("remoteBackup.useAppProxy")}</option>
@@ -140,7 +155,7 @@ export function StoragePanel() {
               await storage.file(space.id, { kind: "leave" }); setSelected("");
             })}>{t("centralStorage.leave")}</Button>
           </div>
-          <SpaceFiles key={space.id} space={space} serial={serial} disabled={blocked} run={run} />
+          <SpaceFiles key={space.id} health={status.health?.[space.id]} space={space} serial={serial} disabled={blocked} run={run} />
         </div>}
       </>}
     </>}

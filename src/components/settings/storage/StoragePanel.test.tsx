@@ -223,3 +223,22 @@ it("does not commit a propagated deletion when its second confirmation is cancel
   expect(submit).not.toHaveBeenCalled();
   expect(await screen.findByTestId("storage-dataset-summary")).toHaveTextContent("Review existing data");
 });
+
+it("requires the first approved baseline before opting into background sync", async () => {
+  render(<StoragePanel />);
+  await click("connect");
+  await click("browse");
+  await click("dataset-create");
+  await click("dataset-saved");
+  await click("dataset-bind");
+  await screen.findByTestId("storage-dataset-summary");
+  expect(screen.queryByTestId("storage-auto")).toBeNull();
+  await click("dataset-apply");
+  await waitFor(() => expect(get("dataset-summary")).toHaveTextContent("Sync completed"));
+  await click("dataset-later");
+  expect(get("auto")).toHaveAttribute("aria-checked", "false");
+  await click("auto");
+  await waitFor(() => expect(get("auto")).toHaveAttribute("aria-checked", "true"));
+  await click("auto");
+  await waitFor(() => expect(get("auto")).toHaveAttribute("aria-checked", "false"));
+});

@@ -5685,6 +5685,10 @@
 
 ## settings/storage (F-STORAGE-1)
 
+- `[data-testid="storage-auto"]` — interactive — F-STORAGE-1.storage-auto
+- `[data-testid="storage-indicator"]` — interactive — F-STORAGE-1.storage-indicator
+- `[data-testid="storage-resume"]` — interactive — F-STORAGE-1.storage-resume
+- `[data-testid="storage-stop-download"]` — interactive — F-STORAGE-1.storage-stop-download
 - `[data-testid="storage-body-diff"]` — display — F-STORAGE-1.storage-body-diff
 - `[data-testid="settings-group-toggle-central-storage"]` — interactive — F-STORAGE-1.settings-group-toggle-central-storage
 - `[data-testid="storage-add-connection"]` — interactive — F-STORAGE-1.storage-add-connection

@@ -2,6 +2,8 @@ import { useState, useRef } from "react";
 import { storage, type Dataset, type DatasetKind, type SyncPlan } from "../../../lib/storage";
 import { useT } from "../../../lib/i18n";
 import { confirmAppDialog } from "../../../lib/appDialogs";
+import { CloudSync } from "lucide-react";
+import { SettingsSwitch } from "../../ui/SettingsSwitch";
 import { Button } from "../../ui/Button";
 import { BodyDiff } from "./BodyDiff";
 import { Modal } from "../../ui/Modal";
@@ -89,7 +91,13 @@ export function DatasetList({ datasets, disabled, run, preview }: SyncProps) {
   const t = useT();
   return <>{datasets.map((d) => <div key={d.id} className="space-y-2 rounded-md border border-theme-border p-3">
     <strong>{t("centralStorage." + d.kind)} · {d.id.slice(0, 8)}</strong>
-    <p className="text-theme-muted">{t(d.available ? "centralStorage.manual" : "centralStorage.IDENTITY_CHANGED")}</p>
+    {!d.available && <p role="alert">{t("centralStorage.IDENTITY_CHANGED")}</p>}
+    {!d.automatic && <p className="text-theme-muted">{t("centralStorage.manual")}</p>}
+    {d.confirmed && d.available
+      ? <SettingsSwitch data-testid="storage-auto" icon={<CloudSync size={16} />} checked={!!d.automatic}
+        label={t("centralStorage.automatic")} description={t("centralStorage.autoHint")} saving={disabled}
+        onToggle={() => run(async () => { await storage.automatic(d.id, !d.automatic); })} />
+      : <p>{t("centralStorage.FIRST_REVIEW")}</p>}
     <div className="flex flex-wrap gap-2">
       <Button data-testid="storage-dataset-review" disabled={disabled || !d.available} onClick={(e) => {
         const target = e.currentTarget;

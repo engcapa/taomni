@@ -11,7 +11,7 @@ fn summary(v: &Version) -> Value {
         "size":v.size(),"writer":v.writer,"deleted":v.deleted(),"change":v.change})
 }
 
-fn allowed(app: &AppHandle, path: &Path, save: bool) -> Result<()> {
+pub(super) fn allowed(app: &AppHandle, path: &Path, save: bool) -> Result<()> {
     let canonical = if save {
         path.parent().ok_or(Error::Invalid)?.canonicalize()?
     } else {
@@ -78,7 +78,8 @@ async fn destination(
     ctx.check()?;
     super::admit(app, window).map_err(|_| Error::Permission)?;
     allowed(app, &target, true)?;
-    Ok(target)
+    let parent = target.parent().ok_or(Error::Invalid)?.canonicalize()?;
+    Ok(parent.join(target.file_name().ok_or(Error::Invalid)?))
 }
 
 pub(super) async fn execute(
@@ -104,7 +105,26 @@ pub(super) async fn execute(
             store.export_pending(operation, &target, ctx).await?;
             return Ok(Value::Null);
         }
-        Action::Retry { operation } => return Ok(summary(&store.publish(operation, ctx).await?)),
+        Action::Retry { operation } => {
+            if !store.pending()?.iter().any(|v| v.id == operation) {
+                return Err(Error::Missing);
+            }
+            store.permit_retry(operation)?;
+            return Ok(summary(&publish(store, operation, ctx).await?));
+        }
+        Action::StopDownload { operation } => {
+            store.stop_download(operation)?;
+            return Ok(Value::Null);
+        }
+        Action::Downloads => {
+            return Ok(json!(
+                store
+                    .downloads()?
+                    .iter()
+                    .map(|(id, d)| json!({"id":id,"version":d.version}))
+                    .collect::<Vec<_>>()
+            ));
+        }
         Action::Discard { operation } => {
             store.discard(operation)?;
             return Ok(Value::Null);
@@ -176,13 +196,72 @@ pub(super) async fn execute(
         Action::Export { object, version } => {
             let record = catalog.get(object, version)?;
             let target = destination(app, window, record, ctx).await?;
-            store.export(record, &target, ctx).await?;
+            let op = store.start_download(object, version, target.clone())?;
+            download(app, store, op, record, &target, ctx).await?;
             return Ok(Value::Null);
         }
         _ => return Err(Error::Invalid),
     };
-    let version = store
-        .stage(&catalog, request, source.as_deref(), ctx)
-        .await?;
-    Ok(summary(&store.publish(version.id, ctx).await?))
+    stage_and_publish(store, &catalog, request, source.as_deref(), ctx).await
+}
+
+pub(super) async fn stage_and_publish(
+    store: &VersionedStore,
+    catalog: &taomni_storage::Catalog,
+    request: Mutation,
+    source: Option<&Path>,
+    ctx: &Context,
+) -> Result<Value> {
+    let op = request.operation;
+    store.permit_retry(op)?;
+    if let Err(e) = store.stage(catalog, request, source, ctx).await {
+        store.pause(op)?;
+        return Err(e);
+    }
+    Ok(summary(&publish(store, op, ctx).await?))
+}
+
+fn transient(e: &Error) -> bool {
+    matches!(
+        e,
+        Error::Network
+            | Error::Timeout
+            | Error::RateLimited
+            | Error::Unknown
+            | Error::Authorization
+            | Error::Quota
+    )
+}
+
+pub(super) async fn publish(store: &VersionedStore, op: Uuid, ctx: &Context) -> Result<Version> {
+    let result = store.publish(op, ctx).await;
+    if let Err(ref e) = result
+        && (!transient(e) || ctx.cancel.is_cancelled())
+    {
+        store.pause(op)?;
+    }
+    result
+}
+
+pub(super) async fn download(
+    app: &AppHandle,
+    store: &VersionedStore,
+    op: Uuid,
+    record: &Version,
+    target: &Path,
+    ctx: &Context,
+) -> Result<()> {
+    let result = async {
+        allowed(app, target, true)?;
+        let parent = target.parent().ok_or(Error::Invalid)?;
+        if parent.canonicalize()? != parent || target.try_exists()? {
+            return Err(Error::Permission);
+        }
+        store.export(record, target, ctx).await
+    }
+    .await;
+    if !result.as_ref().is_err_and(transient) || ctx.cancel.is_cancelled() {
+        store.stop_download(op)?;
+    }
+    result
 }
