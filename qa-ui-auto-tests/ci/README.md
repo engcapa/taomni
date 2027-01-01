@@ -214,6 +214,13 @@ stay complete. The policy is recorded in
 deferred IDs), so a night can be reproduced locally with
 `QA_NIGHTLY_POLICY=true QA_NIGHT_LABEL=YYYY-MM-DD python -m qa_ui_auto.ci plan`.
 
+To check a weekday plan, compare each platform and Linux desktop profile with
+the full plan for those same platforms. Combine its shards before counting
+unique cases. The selected set includes mandatory cases, shared cases in the
+current window and their prerequisites. All other eligible native cases must
+appear in the deferred list. The 20% rotation applies only to shared cases.
+A case running on two platforms contributes to both platform totals.
+
 Windows runs on every scheduled run, which starts at 01:00 Beijing on Friday,
 Saturday and Sunday. The night label is the UTC date of the nominal trigger, so
 those runs carry the Thursday, Friday and Saturday labels

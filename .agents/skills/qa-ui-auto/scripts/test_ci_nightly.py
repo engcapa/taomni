@@ -2,10 +2,13 @@
 import argparse
 import datetime as dt
 import os
+from pathlib import Path
 import unittest
 from unittest.mock import patch
 
-from qa_ui_auto import nightly
+import yaml
+
+from qa_ui_auto import ci, nightly
 from qa_ui_auto.ci import make_plan
 
 
@@ -106,18 +109,57 @@ class TierBSelectionTests(unittest.TestCase):
 
 class NightlyPlanTests(unittest.TestCase):
     def test_weekday_night_skips_windows_and_samples_native_only(self):
-        plan = make_plan(args(scope='all', nightly_policy=True, night_label='2026-11-24'))
-        self.assertEqual(plan['nightly']['platforms'], ['linux', 'macos'])
-        self.assertFalse(plan['nightly']['windows'])
-        entries = {entry['id']: entry for entry in plan['entries']}
-        self.assertNotIn('windows-native', entries)
-        self.assertTrue(any(key.startswith('linux-native') for key in entries))
-        # Browser entries are not sampled; native entries are.
-        native_ids = [case_id for entry in plan['entries'] if entry['mode'] == 'native'
-                      for case_id in entry['selected_ids']]
-        self.assertLess(len(native_ids), 300)
-        self.assertTrue(any(reason.startswith('nightly: ')
-                            for reason in plan['reasons'][native_ids[0]]))
+        cases = ci.discover(Path("qa-ui-auto-tests/cases"))
+        by_id = {case.id: case for case in cases}
+        deps = yaml.safe_load(ci.DEPENDENCIES.read_text(encoding="utf-8"))
+        night = dt.date(2026, 11, 24)
+        plan = make_plan(args(scope='all', nightly_policy=True, night_label=night.isoformat()), cases=cases)
+        full = make_plan(args(scope='all', platforms='linux,macos'), cases=cases)
+        daily = plan['nightly']
+        self.assertEqual(daily['platforms'], ['linux', 'macos'])
+        self.assertFalse(daily['windows'])
+        self.assertEqual(daily['sample_percent'], 20)
+        self.assertEqual({e['platform_key'] for e in plan['entries']}, {'linux', 'macos'})
+
+        # A case can run on several platforms. Reassemble shards and desktop
+        # variants per profile before checking membership against the full plan.
+        def groups(source):
+            result = {}
+            for entry in source['entries']:
+                key = (entry['platform_key'], entry['mode'], entry['linux_profile'] or '-')
+                result.setdefault(key, set()).update(entry['selected_ids'])
+            return result
+
+        actual = groups(plan)
+        eligible = groups(full)
+        records = daily['entries']
+        self.assertEqual(set(records), {'/'.join(k) for k in eligible if k[1] == 'native'})
+        self.assertEqual(set(actual) - set(eligible), set())
+        self.assertTrue(any(k[:2] == ('linux', 'native') for k in actual))
+        self.assertTrue(any(r['deferred'] for r in records.values()))
+        window = night.toordinal() % 5
+        for key, ids in eligible.items():
+            with self.subTest(profile=key):
+                if key[1] == 'browser':
+                    self.assertEqual(actual.get(key), ids)
+                    continue
+                record = records['/'.join(key)]
+                platform = ci.PLATFORMS[key[0]][0]
+                self.assertEqual(record['platform'], platform)
+                mandatory = {i for i in ids if 'crash-regression' in by_id[i].tags
+                             or any(ci.native_support(by_id[i], target) is not None
+                                    for target in nightly.PLATFORMS if target != platform)}
+                sampled = {i for i in ids - mandatory if nightly.assigned_window(i, 5) == window}
+                expected = set(ci.dependency_order(mandatory | sampled, deps, set(by_id))) & ids
+                self.assertEqual(actual.get(key, set()), expected)
+                self.assertCountEqual(record['deferred'], ids - expected)
+                self.assertEqual(record['selected'], len(expected))
+                self.assertEqual(record['always'], len(mandatory))
+                self.assertEqual(record['sampled'], len(sampled))
+                self.assertEqual(record['prerequisites'], len(expected - mandatory - sampled))
+                self.assertEqual(record['window'], f'{window + 1}/5')
+                for case_id in expected:
+                    self.assertTrue(any(r.startswith('nightly: ') for r in plan['reasons'][case_id]), case_id)
 
     def test_weekend_night_keeps_windows_and_full_percent_restores_coverage(self):
         plan = make_plan(args(scope='all', nightly_policy=True, night_label='2026-11-20',
