@@ -14,7 +14,9 @@ if (process.env.TAOMNI_REQUIRE_NSIS_TESTS === "1" && !native) throw new Error("N
 
 function fixture(t) {
   const root = mkdtempSync(join(tmpdir(), "taomni nsis runtime "));
-  t.after(() => rmSync(root, { recursive: true, force: true }));
+  // Windows on ARM can retain the emulated NSIS image briefly after exit.
+  // Retry only cleanup. A persistent lock or any failed assertion still fails CI.
+  t.after(() => rmSync(root, { recursive: true, force: true, maxRetries: 12, retryDelay: 150 }));
   const destination = join(root, "install");
   const installer = join(root, "setup.exe");
   const script = join(root, "test.nsi");
