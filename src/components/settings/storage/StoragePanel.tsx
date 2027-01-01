@@ -43,9 +43,20 @@ export function StoragePanel() {
   }, []);
 
   useEffect(observeBackupControl, []);
-  useEffect(() => watchStorage(() => {
-    if (!lock.current) void refresh().catch((e) => setError(String(e)));
-  }), [refresh]);
+  useEffect(() => {
+    // A quick background pass emits start and finish. Coalesce those signals
+    // so it cannot move or disable the control under an in-flight click.
+    // Foreground work and cancellation keep their immediate progress UI.
+    let timer: number | undefined;
+    const stop = watchStorage(() => {
+      if (lock.current || timer !== undefined) return;
+      timer = window.setTimeout(() => {
+        timer = undefined;
+        if (!lock.current) void refresh().catch((e) => setError(String(e)));
+      }, 300);
+    });
+    return () => { stop(); window.clearTimeout(timer); };
+  }, [refresh]);
   useEffect(() => {
     void refresh().catch((e) => setError(String(e)));
     return () => { revision.current++; };

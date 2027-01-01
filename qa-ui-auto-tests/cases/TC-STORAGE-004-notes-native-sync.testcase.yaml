@@ -42,7 +42,7 @@ steps:
 - wait_for: '[data-testid="storage-dataset-apply"]:enabled'
 - assert_text: {selector: '[data-testid="storage-dataset-summary"]', contains: Review existing data}
 - click: '[data-testid="storage-dataset-later"]'
-- wait_for: '[data-testid="storage-indicator"]'
+- wait_for: {selector: '[data-testid="storage-indicator"][data-state="statusManual"]', timeout_sec: 30}
 - assert_attribute: {selector: '[data-testid="storage-auto"]', name: aria-checked, equals: 'false'}
 - click: '[data-testid="storage-auto"][aria-checked="false"]:not([aria-busy="true"])'
 - wait_for: '[data-testid="storage-auto"][aria-checked="true"]:not([aria-busy="true"])'
@@ -109,7 +109,7 @@ verification:
     ui_standard: [UI-CHK-03, UI-A11Y-03]
     actions: [33, 36, 56]
     checkpoints:
-    - {step: 34, expectation: Status bar contains the storage indicator}
+    - {step: 34, expectation: The first health check completes in manual mode}
     - {step: 35, expectation: Manual by default}
     - {step: 37, expectation: Automatic mode persists}
     - {step: 57, expectation: Manual mode restored}
