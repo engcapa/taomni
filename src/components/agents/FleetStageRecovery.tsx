@@ -371,7 +371,7 @@ export function FleetStageRecovery(props: CheckoutReviewProps & { conflictCopy?:
         {saved && <p data-testid="fleet-stage-copy-receipt" role="status">{t("orchestration.stageCopySaved", {
           time: date(saved.storedAtMs), bytes: saved.bytes, position: saved.position,
         })}</p>}
-        {receiptOnly && <FleetCopyReceipt key={receiptOnly.operationId} owner={owner} prior={receiptOnly} side={side}
+        {receiptOnly && <FleetCopyReceipt key={receiptOnly.operationId} owner={owner} page={page} prior={receiptOnly} side={side}
           live={receiptLive}
           focusCancel={() => cancel.current?.focus({ preventScroll: true })} lock={lockReceipt} />}
         {check && !scope && <p>{t("orchestration.stageReceiptDetails", {

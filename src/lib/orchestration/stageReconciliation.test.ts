@@ -2,7 +2,7 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { invokeOrchestration, resetOrchestrationStub } from "../../stubs/commands/orchestration";
 import {
   conflictSides, copyReceiptDigest, dismissCopyReceipt, inspectCopyReceipt, inspectStage, registerCopyReceipt,
-  reviewCopyReceipt, reviewStage, type ConflictSide, type RecoveryOwner,
+  registrationReadback, reviewCopyReceipt, reviewStage, type ConflictSide, type RecoveryOwner,
 } from "./stageRecovery";
 import { listCheckouts } from "./worktreeRecovery";
 
@@ -69,6 +69,7 @@ it("reconciles only the original pending operation on stage zero and each separa
     ids.add(scope.operationId);
     const registered = await registerCopyReceipt(owner, scope, readback, consent, live, side);
     expect(registered.filesChanged).toBe(false);
+    expect(registrationReadback(scope, readback, side)).toBeUndefined();
     expect(registered.quarantined).toBe(true);
     expect(registered.operationId).toBe(scope.operationId);
     expect(registered.flushedAtMs).toBe(scope.flushedAtMs);
@@ -195,6 +196,7 @@ it("requires two new approvals and live authority after computing the digest", a
   await expect(registerCopyReceipt(owner, scope, readback, consent, () => false)).rejects.toThrow();
   const changed = vi.fn().mockReturnValueOnce(true).mockReturnValue(false);
   await expect(registerCopyReceipt(owner, scope, readback, consent, changed)).rejects.toThrow();
+  expect(registrationReadback(scope, readback)).toBeUndefined();
   await expect(registerCopyReceipt(owner, scope, readback, consent, live)).rejects.toThrow();
   expect(actions().some((entry) => entry.decision?.type === "register")).toBe(false);
 });
@@ -226,4 +228,82 @@ it("treats any changed completion as unknown without resending the registration"
     await expect(registerCopyReceipt(owner, scope, readback, consent, live, "theirs")).rejects.toThrow();
     expect(invoke.mock.calls).toHaveLength(count);
   }
+});
+
+async function missingAcknowledgement(side?: ConflictSide, fixture = "&receiptLost=1") {
+  window.history.replaceState({}, "", path + fixture);
+  const page = await listCheckouts(owner);
+  const row = page.items[side ? 4 : 6];
+  const { scope, readback } = await opened(side);
+  expect(registrationReadback(scope, readback, side)).toBeUndefined();
+  await expect(registerCopyReceipt(owner, scope, readback, consent, live, side)).rejects.toThrow();
+  expect(registrationReadback({ ...scope }, readback, side)).toBeUndefined();
+  expect(registrationReadback(scope, { ...readback }, side)).toBeUndefined();
+  expect(registrationReadback(scope, readback, side ? undefined : "theirs")).toBeUndefined();
+  const original = registrationReadback(scope, readback, side);
+  if (!original) throw new Error();
+  expect(registrationReadback(scope, readback, side)).toBeUndefined();
+  expect(Object.isFrozen(original)).toBe(true);
+  expect(original.operationId).toBe(scope.operationId);
+  expect(original.purpose).toBe("registration");
+  for (const value of [scope.review, readback.review, "paragraph"]) expect(JSON.stringify(original)).not.toContain(value);
+  return { original, page, row, scope, readback };
+}
+
+it("binds the unknown registration to one owner, retained item, operation, side and fresh inspection", async () => {
+  const { original, page, row, scope, readback } = await missingAcknowledgement("ours");
+  const before = invoke.mock.calls.length;
+  await expect(inspectStage(owner, row, page.archivedAtMs, "ours", { ...original })).rejects.toThrow();
+  await expect(inspectStage(owner, row, page.archivedAtMs, "theirs", original)).rejects.toThrow();
+  await expect(inspectStage(owner, page.items[6], page.archivedAtMs, "ours", original)).rejects.toThrow();
+  await expect(inspectStage({ ...owner, subscriptionId: "next" }, row, page.archivedAtMs, "ours", original)).rejects.toThrow();
+  await expect(inspectStage({ ...owner, generation: "next" }, row, page.archivedAtMs, "ours", original)).rejects.toThrow();
+  expect(invoke.mock.calls).toHaveLength(before);
+  const inspect = () => inspectStage(owner, row, page.archivedAtMs, "ours", original);
+  for (const patch of [
+    { review: scope.review }, { review: readback.review }, { side: "theirs" }, { generation: "next" },
+    { position: 2 }, { format: 3 }, { taskId: "T-147" }, { preservedAtMs: scope.preservedAtMs + 1 },
+    { stored: fresh() }, { stored: null }, { quarantined: false }, { expiresAtMs: now + 59000 },
+  ]) {
+    alter(patch);
+    await expect(inspect()).rejects.toThrow();
+  }
+  expect(actions().every((a) => !["review", "save"].includes(a.type))).toBe(true);
+  const result = await inspect();
+  if (result.status !== "scope") throw new Error();
+  expect(result.stored).toBe(scope.operationId);
+  expect((await reviewStage(owner, result, "ours")).text).toBe(readback.text);
+  expect(actions().filter((a) => a.decision?.type === "register")).toHaveLength(1);
+});
+
+it("requires the same placement, bytes and a registration inside the exact decision window after a late check", async () => {
+  const { original, page, row, scope, readback } = await missingAcknowledgement();
+  vi.mocked(Date.now).mockReturnValue(now + 120000);
+  const inspect = async () => {
+    const result = await inspectStage(owner, row, page.archivedAtMs, undefined, original);
+    if (result.status !== "scope") throw new Error();
+    return result;
+  };
+  for (const patch of [
+    { storedAtMs: now - 1 }, { storedAtMs: scope.expiresAtMs }, { storedAtMs: scope.expiresAtMs + 1 },
+    { onlyStaged: !readback.onlyStaged }, { bytes: readback.bytes - 1 }, { operationId: fresh() },
+    { text: readback.text.replace("Public", "Hidden") }, { status: "preview" }, { review: fresh() },
+  ]) {
+    const checked = await inspect();
+    alter(patch);
+    await expect(reviewStage(owner, checked)).rejects.toThrow();
+  }
+  for (const storedAtMs of [now, scope.expiresAtMs - 1]) {
+    const checked = await inspect();
+    alter({ storedAtMs });
+    expect((await reviewStage(owner, checked)).storedAtMs).toBe(storedAtMs);
+  }
+  expect(actions().filter((a) => a.decision?.type === "register")).toHaveLength(1);
+  expect(actions().some((a) => a.type === "save")).toBe(false);
+});
+
+it("rejects still-pending evidence after registration even if its operation number is unchanged", async () => {
+  const { original, row, page } = await missingAcknowledgement("theirs", "&receiptReplaced=1");
+  await expect(inspectStage(owner, row, page.archivedAtMs, "theirs", original)).rejects.toThrow();
+  expect(actions().filter((a) => a.decision).map((a) => a.decision.type)).toEqual(["inspect", "review", "register"]);
 });

@@ -20867,6 +20867,30 @@ controls:
   selector: '[data-testid="fleet-stage-copy-limits"]'
   kind: display
   optional: true
+- id: fleet-receipt-recheck
+  selector: '[data-testid="fleet-receipt-recheck"]'
+  kind: interactive
+  optional: true
+- id: fleet-receipt-readback-scope
+  selector: '[data-testid="fleet-receipt-readback-scope"]'
+  kind: display
+  optional: true
+- id: fleet-receipt-readback-read
+  selector: '[data-testid="fleet-receipt-readback-read"]'
+  kind: interactive
+  optional: true
+- id: fleet-receipt-readback-open
+  selector: '[data-testid="fleet-receipt-readback-open"]'
+  kind: interactive
+  optional: true
+- id: fleet-receipt-readback-result
+  selector: '[data-testid="fleet-receipt-readback-result"]'
+  kind: display
+  optional: true
+- id: fleet-receipt-readback-text
+  selector: '[data-testid="fleet-receipt-readback-text"]'
+  kind: display
+  optional: true
 - id: fleet-receipt-warning
   selector: '[data-testid="fleet-receipt-warning"]'
   kind: display
@@ -27536,6 +27560,8 @@ R1821–R1825 的 TC-AGENT-353、354 在离线 ACP 工作区复核公开 JSON Li
 合并主线 0d67fa60f 后，TC-AGENT-ORACLE-03 和 TC-AGENT-HBASE-FLAGS-03 另核对服务令牌与共享存储设备密钥。通用凭据入口拒绝读取或替换两者，撤回指定服务令牌不应影响存储登记。真实验收另列。
 
 合入 d5c1c8f09 后，TC-AGENT-296、326、MODULE-01、02、03 只接受 TaOffice Image 0.2.5、PDF 0.3.47、Visio 0.4.11。历史轮次保留原版本。六个目标的原生证据分别采集。
+
+R2411–R2415 的 TC-AGENT-216 新增补登记回复中断后的查回。确认原工作树、冲突侧、操作号、保存位置和期限，重新同意读取后核对原字节。失权或证据不符时撤下正文，禁止再写或补登记。
 
 R2406–R2410 的 TC-AGENT-107 核对同一范围的迟到重复请求。仅有多个候选时保留原挂接与冻结下限，禁止自动改绑。
 

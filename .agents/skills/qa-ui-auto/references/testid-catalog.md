@@ -5005,6 +5005,12 @@
 - `[data-testid="fleet-stage-copy-existing"]` — display [optional] — F-WS-6.fleet-stage-copy-existing
 - `[data-testid="fleet-stage-copy-inspect"]` — interactive [optional] — F-WS-6.fleet-stage-copy-inspect
 - `[data-testid="fleet-stage-copy-limits"]` — display [optional] — F-WS-6.fleet-stage-copy-limits
+- `[data-testid="fleet-receipt-recheck"]` — interactive [optional] — F-WS-6.fleet-receipt-recheck
+- `[data-testid="fleet-receipt-readback-scope"]` — display [optional] — F-WS-6.fleet-receipt-readback-scope
+- `[data-testid="fleet-receipt-readback-read"]` — interactive [optional] — F-WS-6.fleet-receipt-readback-read
+- `[data-testid="fleet-receipt-readback-open"]` — interactive [optional] — F-WS-6.fleet-receipt-readback-open
+- `[data-testid="fleet-receipt-readback-result"]` — display [optional] — F-WS-6.fleet-receipt-readback-result
+- `[data-testid="fleet-receipt-readback-text"]` — display [optional] — F-WS-6.fleet-receipt-readback-text
 - `[data-testid="fleet-receipt-warning"]` — display [optional] — F-WS-6.fleet-receipt-warning
 - `[data-testid="fleet-receipt-check"]` — interactive [optional] — F-WS-6.fleet-receipt-check
 - `[data-testid="fleet-receipt-origin"]` — display [optional] — F-WS-6.fleet-receipt-origin

@@ -286,6 +286,163 @@ steps:
 - assert_not_visible: '[data-testid="fleet-stage-copy-modal"]'
 - assert_focus_on: '[data-testid="fleet-stage-copy-open"]'
 - assert_no_runtime_errors: null
+- open: ${cfg.app.base_url}/?fleetFixture=archived-run&artifacts=1&cleanup=1&retained=1&retainedTree=1&retainedIndex=1&stageRecovery=1&retainedConflicts=1&conflictRecovery=1&stagePending=1&copyReconciliation=1&receiptLost=1
+- wait_for: '[data-testid="home-open-agents"]'
+- click: '[data-testid="home-open-agents"]'
+- wait_for: '[data-testid="fleet-task-item-T-143"]'
+- click: '[data-testid="fleet-task-item-T-143"]'
+- press:
+    selector: '[data-testid="fleet-stage-copy-open"]'
+    key: Enter
+- select_option:
+    selector: '[data-testid="fleet-stage-copy-version"]'
+    value: theirs
+- select_option:
+    selector: '[data-testid="fleet-stage-copy-choice"]'
+    value: wt-d-05
+- press:
+    selector: '[data-testid="fleet-stage-copy-inspect"]'
+    key: Enter
+- press:
+    selector: '[data-testid="fleet-receipt-check"]'
+    key: Enter
+- wait_for: '[data-testid="fleet-receipt-origin"]'
+- press:
+    selector: '[data-testid="fleet-receipt-read"]'
+    key: Space
+- press:
+    selector: '[data-testid="fleet-receipt-review"]'
+    key: Enter
+- wait_for: '[data-testid="fleet-receipt-text"]'
+- assert_text:
+    selector: '[data-testid="fleet-receipt-text"]'
+    contains: The incoming side of the index
+- press:
+    selector: '[data-testid="fleet-receipt-public"]'
+    key: Space
+- press:
+    selector: '[data-testid="fleet-receipt-only"]'
+    key: Space
+- press:
+    selector: '[data-testid="fleet-receipt-register"]'
+    key: Enter
+- wait_for: '[data-testid="fleet-receipt-recheck"]'
+- assert_text:
+    selector: '[data-testid="fleet-receipt-alert"]'
+    contains: Receipt status unknown
+- assert_not_visible: '[data-testid="fleet-receipt-register"]'
+- assert_not_visible: '[data-testid="fleet-receipt-text"]'
+- assert_not_visible: '[data-testid="fleet-receipt-readback-result"]'
+- assert_not_visible: '[data-testid="fleet-stage-copy-save"]'
+- press:
+    selector: '[data-testid="fleet-receipt-recheck"]'
+    key: Enter
+- wait_for: '[data-testid="fleet-receipt-readback-scope"]'
+- assert_text:
+    selector: '[data-testid="fleet-receipt-readback-scope"]'
+    contains: Checkout wt-d-05
+- assert_text:
+    selector: '[data-testid="fleet-stage-copy-selected"]'
+    contains: Incoming side (theirs, stage 3)
+- assert_focus_on: '[data-testid="fleet-stage-copy-cancel"]'
+- assert_disabled: '[data-testid="fleet-receipt-readback-open"]'
+- assert_not_visible: '[data-testid="fleet-receipt-readback-result"]'
+- assert_not_visible: '[data-testid="fleet-receipt-readback-text"]'
+- press:
+    selector: '[data-testid="fleet-receipt-readback-read"]'
+    key: Space
+- assert_enabled: '[data-testid="fleet-receipt-readback-open"]'
+- press:
+    selector: '[data-testid="fleet-receipt-readback-open"]'
+    key: Enter
+- wait_for: '[data-testid="fleet-receipt-readback-result"]'
+- assert_text:
+    selector: '[data-testid="fleet-receipt-readback-result"]'
+    contains: Receipt verified for the original operation
+- assert_text:
+    selector: '[data-testid="fleet-receipt-readback-result"]'
+    contains: The checkout remains quarantined
+- assert_text:
+    selector: '[data-testid="fleet-receipt-readback-text"]'
+    contains: The incoming side of the index
+- assert_not_visible: '[data-testid="fleet-receipt-saved"]'
+- assert_not_visible: '[data-testid="fleet-receipt-register"]'
+- assert_not_visible: '[data-testid="fleet-stage-copy-save"]'
+- assert_focus_on: '[data-testid="fleet-stage-copy-cancel"]'
+- press:
+    selector: '[data-testid="fleet-stage-copy-cancel"]'
+    key: Escape
+- assert_not_visible: '[data-testid="fleet-receipt-readback-text"]'
+- assert_focus_on: '[data-testid="fleet-stage-copy-open"]'
+- assert_no_runtime_errors: null
+- open: ${cfg.app.base_url}/?fleetFixture=archived-run&artifacts=1&cleanup=1&retained=1&retainedTree=1&retainedIndex=1&stageRecovery=1&retainedConflicts=1&conflictRecovery=1&stagePending=1&copyReconciliation=1&receiptReplaced=1
+- wait_for: '[data-testid="home-open-agents"]'
+- click: '[data-testid="home-open-agents"]'
+- wait_for: '[data-testid="fleet-task-item-T-143"]'
+- click: '[data-testid="fleet-task-item-T-143"]'
+- press:
+    selector: '[data-testid="fleet-stage-copy-open"]'
+    key: Enter
+- select_option:
+    selector: '[data-testid="fleet-stage-copy-version"]'
+    value: theirs
+- select_option:
+    selector: '[data-testid="fleet-stage-copy-choice"]'
+    value: wt-d-05
+- press:
+    selector: '[data-testid="fleet-stage-copy-inspect"]'
+    key: Enter
+- press:
+    selector: '[data-testid="fleet-receipt-check"]'
+    key: Enter
+- wait_for: '[data-testid="fleet-receipt-origin"]'
+- press:
+    selector: '[data-testid="fleet-receipt-read"]'
+    key: Space
+- press:
+    selector: '[data-testid="fleet-receipt-review"]'
+    key: Enter
+- wait_for: '[data-testid="fleet-receipt-text"]'
+- assert_text:
+    selector: '[data-testid="fleet-receipt-text"]'
+    contains: The incoming side of the index
+- press:
+    selector: '[data-testid="fleet-receipt-public"]'
+    key: Space
+- press:
+    selector: '[data-testid="fleet-receipt-only"]'
+    key: Space
+- press:
+    selector: '[data-testid="fleet-receipt-register"]'
+    key: Enter
+- wait_for: '[data-testid="fleet-receipt-recheck"]'
+- assert_text:
+    selector: '[data-testid="fleet-receipt-alert"]'
+    contains: Receipt status unknown
+- assert_not_visible: '[data-testid="fleet-receipt-register"]'
+- assert_not_visible: '[data-testid="fleet-receipt-text"]'
+- assert_not_visible: '[data-testid="fleet-receipt-readback-result"]'
+- assert_not_visible: '[data-testid="fleet-stage-copy-save"]'
+- press:
+    selector: '[data-testid="fleet-receipt-recheck"]'
+    key: Enter
+- assert_text:
+    selector: '[data-testid="fleet-receipt-alert"]'
+    contains: Could not verify
+- assert_enabled: '[data-testid="fleet-receipt-recheck"]'
+- assert_not_visible: '[data-testid="fleet-receipt-readback-scope"]'
+- assert_not_visible: '[data-testid="fleet-receipt-readback-open"]'
+- assert_not_visible: '[data-testid="fleet-receipt-readback-text"]'
+- assert_not_visible: '[data-testid="fleet-receipt-readback-result"]'
+- assert_not_visible: '[data-testid="fleet-receipt-check"]'
+- assert_not_visible: '[data-testid="fleet-receipt-register"]'
+- assert_not_visible: '[data-testid="fleet-stage-copy-save"]'
+- assert_focus_on: '[data-testid="fleet-stage-copy-cancel"]'
+- press:
+    selector: '[data-testid="fleet-stage-copy-cancel"]'
+    key: Escape
+- assert_not_visible: '[data-testid="fleet-stage-copy-modal"]'
+- assert_no_runtime_errors: null
 verification:
   review: reviewed
   requirements:
@@ -714,6 +871,65 @@ verification:
     - 171
     - 172
     - 173
+  - id: R6
+    requirement: Check a missing registration reply in the original dialog and obtain new consent before comparing the recorded copy.
+    ui_standard: [UI-A11Y-02, UI-BTN-01, UI-CHK-01, UI-CHK-02, UI-DLG-04, UI-FOC-02, UI-I18N-01, UI-KEY-01, UI-SEL-01]
+    actions: [174, 176, 178, 179, 180, 181, 182, 183, 185, 186, 189, 190, 191, 198, 206, 208, 217, 221, 223, 225, 226, 227, 228, 229, 230, 232, 233, 236, 237, 238, 245, 256]
+    results: [175, 177, 184, 187, 188, 192, 193, 194, 195, 196, 197, 199, 200, 201, 202, 203, 204, 205, 207, 209, 210, 211, 212, 213, 214, 215, 216, 218, 219, 220, 222, 224, 231, 234, 235, 239, 240, 241, 242, 243, 244, 246, 247, 248, 249, 250, 251, 252, 253, 254, 255, 257, 258]
+    checkpoints:
+    - {step: 175, expectation: The archived fixture is ready.}
+    - {step: 177, expectation: The archived task is present.}
+    - {step: 184, expectation: The original operation has committed proof.}
+    - {step: 187, expectation: Comparison requires separate read consent.}
+    - {step: 188, expectation: The owner reviews the original incoming entry.}
+    - {step: 192, expectation: The interrupted registration offers a read-only check in the same dialog.}
+    - {step: 193, expectation: An ambiguous reply never confirms the registration.}
+    - {step: 194, expectation: Registration cannot be submitted again.}
+    - {step: 195, expectation: The previous review no longer exposes text.}
+    - {step: 196, expectation: No verification has succeeded yet.}
+    - {step: 197, expectation: The check cannot write a private file.}
+    - {step: 199, expectation: The operation number matches the original incoming entry.}
+    - {step: 200, expectation: Only the original checkout can be read.}
+    - {step: 201, expectation: The original conflict side is still selected.}
+    - {step: 202, expectation: Cancel receives focus before a new read.}
+    - {step: 203, expectation: Previous read consent does not carry over.}
+    - {step: 204, expectation: The operation number alone cannot confirm the receipt.}
+    - {step: 205, expectation: No text is disclosed on inspection.}
+    - {step: 207, expectation: Explicit consent enables a read-only comparison.}
+    - {step: 209, expectation: A separate read confirms matching evidence within the original registration window.}
+    - {step: 210, expectation: The outcome describes the original receipt.}
+    - {step: 211, expectation: The check preserves quarantine.}
+    - {step: 212, expectation: Only the matching incoming text appears.}
+    - {step: 213, expectation: Readback is not a new registration.}
+    - {step: 214, expectation: A verified read grants no new decision.}
+    - {step: 215, expectation: Readback cannot create another copy.}
+    - {step: 216, expectation: Focus returns to the safe action.}
+    - {step: 218, expectation: Closing the dialog removes the verified text.}
+    - {step: 219, expectation: Focus returns to the original opener.}
+    - {step: 220, expectation: The matched example finishes without errors.}
+    - {step: 222, expectation: The archived fixture is ready.}
+    - {step: 224, expectation: The archived task is present.}
+    - {step: 231, expectation: The original operation has committed proof.}
+    - {step: 234, expectation: Comparison requires separate read consent.}
+    - {step: 235, expectation: The owner reviews the original incoming entry.}
+    - {step: 239, expectation: The interrupted registration offers a read-only check in the same dialog.}
+    - {step: 240, expectation: An ambiguous reply never confirms the registration.}
+    - {step: 241, expectation: Registration cannot be submitted again.}
+    - {step: 242, expectation: The previous review no longer exposes text.}
+    - {step: 243, expectation: No verification has succeeded yet.}
+    - {step: 244, expectation: The check cannot write a private file.}
+    - {step: 246, expectation: An uncommitted operation remains unconfirmed after inspection.}
+    - {step: 247, expectation: Only a new read-only check is available.}
+    - {step: 248, expectation: No matching receipt was found.}
+    - {step: 249, expectation: No text request is available without matched metadata.}
+    - {step: 250, expectation: Unverified bytes remain hidden.}
+    - {step: 251, expectation: A missing receipt cannot confirm success.}
+    - {step: 252, expectation: The check cannot restart the registration process.}
+    - {step: 253, expectation: The previous registration stays consumed.}
+    - {step: 254, expectation: The pending copy cannot be rewritten.}
+    - {step: 255, expectation: Cancel remains available when the readback does not match.}
+    - {step: 257, expectation: Escape closes the original dialog.}
+    - {step: 258, expectation: The pending example finishes without errors.}
   visual:
   - check: Inspect the owner dialog, plain text and separate acknowledgements at both font-size endpoints
     method: manual
@@ -735,6 +951,14 @@ verification:
       again before registration. Keep the original location and warning available, dismiss the original side, hide the text
       and do not register or repeat Save. Check audit and backup redaction and Windows refusal. Require matching source SHA, build,
       case digest, runner and redacted outcomes. Never use a real personal file.
+  - check: Verify an interrupted registration against the original stored receipt on a disposable checkout
+    method: external
+    reason: >-
+      On supported isolated hosts separately interrupt delivery before and after the original receipt commits.
+      For stage zero and each conflict side compare the original operation, stored timestamp and file identity
+      with the read-only result. Withdraw grants and close the window during a delayed response. Check that
+      neither the read nor the original approval reopens after access returns. Count register and Save calls
+      separately and require unchanged file contents, inode, Git state and quarantine.
 ui_standard:
 - UI-A11Y-01
 - UI-A11Y-02

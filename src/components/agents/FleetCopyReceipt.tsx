@@ -1,14 +1,17 @@
 import { useLayoutEffect, useRef, useState } from "react";
 import { getLocale, useT } from "../../lib/i18n";
 import {
-  dismissCopyReceipt, inspectCopyReceipt, registerCopyReceipt, reviewCopyReceipt,
+  dismissCopyReceipt, dismissStage, inspectCopyReceipt, inspectStage, registerCopyReceipt, registrationReadback,
+  reviewCopyReceipt, reviewStage, type StagePreview, type StageReadback, type StageScope,
   type ConflictSide, type ReceiptPreview, type ReceiptScope, type RecoveryOwner, type RegisteredCopy, type UnconfirmedStage,
 } from "../../lib/orchestration/stageRecovery";
+import type { Inventory } from "../../lib/orchestration/worktreeRecovery";
 import { Button } from "../ui/Button";
 import { useDeadline } from "./FleetApproval";
 
 interface Props {
   owner: RecoveryOwner;
+  page: Inventory;
   prior: UnconfirmedStage;
   side?: ConflictSide;
   live: () => boolean;
@@ -29,11 +32,12 @@ const date = (ms: number) => new Date(ms).toLocaleString(getLocale());
 
 // This is a different owner decision inside the existing recovery dialog.
 // It has no Save button or file path. The original modal owns cancellation.
-export function FleetCopyReceipt({ owner, prior, side, live, focusCancel, lock }: Props) {
+export function FleetCopyReceipt({ owner, page, prior, side, live, focusCancel, lock }: Props) {
   const t = useT();
   const [scope, setScope] = useState<ReceiptScope>();
   const [view, setView] = useState<ReceiptPreview>();
   const [saved, setSaved] = useState<RegisteredCopy>();
+  const [check, setCheck] = useState<StageReadback>();
   const [read, setRead] = useState(false);
   const [approved, setApproved] = useState(false);
   const [recordOnly, setRecordOnly] = useState(false);
@@ -127,6 +131,7 @@ export function FleetCopyReceipt({ owner, prior, side, live, focusCancel, lock }
     } catch {
       if (!current(id)) return;
       if (step !== "register") dismiss(held.current);
+      else if (scope && view) setCheck(registrationReadback(scope, view, side));
       clear();
       setNotice(step === "register" ? "unknown" : "changed");
     } finally {
@@ -137,6 +142,9 @@ export function FleetCopyReceipt({ owner, prior, side, live, focusCancel, lock }
       }
     }
   }
+
+  if (check) return <RegistrationReadback original={check} owner={owner} page={page}
+    side={side} live={live} focusCancel={focusCancel} />;
 
   return (
     <section className="space-y-3 break-words" aria-busy={!!busy}>
@@ -190,6 +198,128 @@ export function FleetCopyReceipt({ owner, prior, side, live, focusCancel, lock }
         time: date(saved.registeredAtMs), flushed: date(saved.flushedAtMs), bytes: saved.bytes, position: saved.position,
       })}</p>}
       {notice && <p data-testid="fleet-receipt-alert" role="alert">{t(labels[notice])}</p>}
+    </section>
+  );
+}
+
+type ReadbackProps = Pick<Props, "owner" | "page" | "side" | "live" | "focusCancel"> & { original: StageReadback };
+const readbackLabels = {
+  unknown: "orchestration.stageReceiptReadbackUnknown",
+  missing: "orchestration.stageReceiptReadbackMissing",
+  expired: "orchestration.stageReceiptReadbackExpired",
+} as const;
+
+// The registration decision has been consumed. Only inspect the original
+// operation, then ask separately before opening an already recorded copy.
+function RegistrationReadback({ original, owner, page, side, live, focusCancel }: ReadbackProps) {
+  const t = useT();
+  const [scope, setScope] = useState<StageScope>();
+  const [opened, setOpened] = useState<StagePreview>();
+  const [read, setRead] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [notice, setNotice] = useState<keyof typeof readbackLabels>("unknown");
+  const sequence = useRef(0);
+  const pending = useRef(false);
+  const held = useRef<StageScope | undefined>(undefined);
+  const expired = useDeadline(scope?.expiresAtMs);
+
+  function dismiss(ticket?: StageScope) {
+    if (ticket) void dismissStage(owner, ticket.review, side).catch(() => undefined);
+  }
+
+  function retire() {
+    ++sequence.current;
+    pending.current = false;
+    dismiss(held.current);
+    held.current = undefined;
+  }
+
+  function reset(reason: keyof typeof readbackLabels) {
+    retire();
+    setBusy(false);
+    setRead(false);
+    setScope(undefined);
+    setOpened(undefined);
+    setNotice(reason);
+  }
+
+  useLayoutEffect(() => retire, [owner.generation, owner.runId, owner.subscriptionId, original, side]);
+  useLayoutEffect(() => {
+    if (expired) reset("expired");
+  }, [expired]);
+  useLayoutEffect(() => {
+    if (!busy) focusCancel();
+  }, [busy, notice, scope, opened]);
+
+  async function verify() {
+    if (pending.current || opened || expired || !live() || (scope && (!read || held.current !== scope))) return;
+    const id = ++sequence.current;
+    const current = () => sequence.current === id && live();
+    pending.current = true;
+    setBusy(true);
+    try {
+      if (!scope) {
+        const row = page.items.find((item) => item.worktreeId === original.worktreeId);
+        if (!row || page.runId !== owner.runId || page.generation !== owner.generation) throw new Error();
+        const result = await inspectStage(owner, row, page.archivedAtMs, side, original);
+        if (result.status !== "scope") throw new Error();
+        if (!current()) {
+          dismiss(result);
+          return;
+        }
+        held.current = result;
+        setScope(result);
+      } else {
+        const result = await reviewStage(owner, scope, side);
+        if (!current()) return;
+        if (result.status !== "opened" || result.storedAtMs === null) throw new Error();
+        held.current = undefined;
+        setRead(false);
+        setOpened(result);
+      }
+    } catch {
+      if (current()) reset(scope && scope.expiresAtMs <= Date.now() ? "expired" : "missing");
+    } finally {
+      if (sequence.current === id) {
+        pending.current = false;
+        setBusy(false);
+      }
+    }
+  }
+
+  if (!live() || expired) return null;
+  return (
+    <section className="space-y-3 break-words" aria-busy={busy}>
+      {!scope ? <>
+        <p data-testid="fleet-receipt-alert" role="alert">{t(readbackLabels[notice])}</p>
+        <Button data-testid="fleet-receipt-recheck" disabled={busy} busy={busy}
+          onClick={() => void verify()}>{t("orchestration.stageReceiptRecheck")}</Button>
+      </> : <>
+        <p data-testid="fleet-receipt-readback-scope" className="select-text break-all">
+          {t("orchestration.stageReceiptDetails", {
+            task: scope.taskId, dispatch: scope.dispatchId, checkout: scope.worktreeId, format: scope.format, position: scope.position,
+          })}
+        </p>
+        {!opened ? <>
+          <p>{t("orchestration.stageReceiptReadbackScope", { expiry: date(scope.expiresAtMs) })}</p>
+          <label className="flex min-h-6 items-start gap-2">
+            <input type="checkbox" className="taomni-checkbox" data-testid="fleet-receipt-readback-read" checked={read}
+              disabled={busy} onChange={(event) => setRead(event.target.checked)} />
+            {t("orchestration.stageReceiptRead")}
+          </label>
+          <Button data-testid="fleet-receipt-readback-open" disabled={!read || busy} busy={busy}
+            onClick={() => void verify()}>{t("orchestration.stageCopyReview")}</Button>
+        </> : opened.storedAtMs !== null && <>
+          <p data-testid="fleet-receipt-readback-result" role="status">
+            {t("orchestration.stageReceiptReadbackResult", {
+              time: date(opened.storedAtMs), bytes: opened.bytes, position: opened.position,
+            })}
+          </p>
+          <pre data-testid="fleet-receipt-readback-text" tabIndex={0} aria-label={t("orchestration.stageReceiptText")}
+            className="max-h-56 select-text overflow-auto whitespace-pre-wrap break-all">{opened.text}</pre>
+        </>}
+      </>}
+      {busy && <p data-testid="fleet-receipt-progress" role="status">{t("orchestration.stageReceiptChecking")}</p>}
     </section>
   );
 }

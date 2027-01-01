@@ -77,9 +77,10 @@ function same(owner: RecoveryOwner, reply: RecoveryOwner) {
   return owner.generation === reply.generation && owner.runId === reply.runId && owner.subscriptionId === reply.subscriptionId;
 }
 
-// A lost Save reply can only lead to a fresh inspection. Retain the
-// operation identity and a local digest, never the text or either ticket.
+// Lost Save and registration replies allow a fresh inspection only.
+// Retain operation metadata and local digests, never the text or tickets.
 export interface StageReadback extends Item {
+  purpose: "save" | "registration";
   taskId: string;
   dispatchId: string;
   preservedAtMs: number;
@@ -88,29 +89,41 @@ export interface StageReadback extends Item {
 }
 interface ReadbackDigests {
   text: string;
-  inspection: string;
-  approval: string;
+  tickets: string[];
 }
 const signatures = new WeakMap<StageReadback, Promise<ReadbackDigests | null>>();
 const originalCopy = new WeakMap<StageScope | ReceiptScope, StageReadback>();
 
 export function stageReadback(source: StageScope, view: StagePreview, side?: ConflictSide) {
   if (source.stored !== null || view.status !== "preview" || !view.review || view.inspection !== source.review
-    || !bound(source, view) || typeof globalThis.crypto?.subtle?.digest !== "function") return;
+    || !bound(source, view)) return;
+  return rememberReadback(source, view, side);
+}
+
+function rememberReadback(source: StageScope | ReceiptScope, view: StagePreview | ReceiptPreview, side?: ConflictSide) {
+  if (!view.review || typeof globalThis.crypto?.subtle?.digest !== "function") return;
   const { generation, runId, subscriptionId, taskId, dispatchId, worktreeId, position, format, preservedAtMs, expiresAtMs } = source;
   const { operationId, bytes, onlyStaged } = view;
   const item: StageReadback = Object.freeze({
     generation, runId, subscriptionId, taskId, dispatchId, worktreeId, position, format, preservedAtMs, expiresAtMs,
     operationId, bytes, onlyStaged, side, quarantined: true,
+    purpose: source.status === "receiptScope" ? "registration" : "save",
   });
-  signatures.set(item, Promise.all([textDigest(view.text), textDigest(source.review), textDigest(view.review)])
-    .then(([text, inspection, approval]) => ({ text, inspection, approval })).catch(() => null));
+  // After two interrupted decisions, neither inspection nor either approval
+  // can be borrowed for the final, read-only check.
+  const ancestor = originalCopy.get(source);
+  signatures.set(item, Promise.all([
+    textDigest(view.text), textDigest(source.review), textDigest(view.review), ancestor && signatures.get(ancestor),
+  ]).then(([text, inspection, approval, earlier]) => {
+    if (ancestor && earlier?.text !== text) return null;
+    return { text, tickets: [inspection, approval, ...(earlier?.tickets ?? [])] };
+  }).catch(() => null));
   return item;
 }
 
 async function requireFreshTicket(original: StageReadback, ticket: { review: string; expiresAtMs: number }) {
   const [expected, id] = await Promise.all([signatures.get(original), textDigest(ticket.review)]);
-  if (!expected || id === expected.inspection || id === expected.approval || Date.now() >= ticket.expiresAtMs) {
+  if (!expected || expected.tickets.includes(id) || Date.now() >= ticket.expiresAtMs) {
     throw new Error();
   }
 }
@@ -196,7 +209,7 @@ export async function inspectStage(
   if (response.worktreeId !== row.worktreeId) throw new Error();
   if (response.status === "unavailable" && fields(response, 5) && !original) return response;
   if (response.status === "uncertain" && fields(response, 6) && uuid(response.operationId)) {
-    if (original && response.operationId !== original.operationId) throw new Error();
+    if (original && (original.purpose === "registration" || response.operationId !== original.operationId)) throw new Error();
     uncertain.set(response, { taskId: row.taskId, archivedAtMs, side, original });
     Object.freeze(response);
     return response;
@@ -229,8 +242,11 @@ export async function reviewStage(owner: RecoveryOwner, source: StageScope, side
   Object.freeze(response);
   const original = originalCopy.get(source);
   if (original) {
+    // An interrupted Save may be reconciled later. A lost registration
+    // must itself have been committed inside that registration's window.
     if (response.status !== "opened" || response.storedAtMs === null
-      || response.storedAtMs < original.expiresAtMs - 60000) throw new Error();
+      || response.storedAtMs < original.expiresAtMs - 60000
+      || (original.purpose === "registration" && response.storedAtMs >= original.expiresAtMs)) throw new Error();
     await verifyReadback(original, response);
   }
   if (side) {
@@ -314,7 +330,14 @@ interface ReceiptBinding {
   dismissed: boolean;
 }
 const receiptScopes = new WeakMap<ReceiptScope, ReceiptBinding>();
-const readbacks = new WeakMap<ReceiptPreview, ReceiptBinding & { scope: ReceiptScope }>();
+const readbacks = new WeakMap<ReceiptPreview, ReceiptBinding & { scope: ReceiptScope; unknown?: boolean }>();
+
+export function registrationReadback(scope: ReceiptScope, view: ReceiptPreview, side?: ConflictSide) {
+  const issued = readbacks.get(view);
+  if (!issued?.unknown || issued.dismissed || issued.scope !== scope || issued.side !== side) return;
+  issued.unknown = false;
+  return rememberReadback(scope, view, side);
+}
 
 function receiptAction(source: UnconfirmedStage | ExistingCopy, decision: ReceiptDecision): RecoveryAction {
   return { type: "reconcile", worktreeId: source.worktreeId, operationId: source.operationId, decision };
@@ -416,15 +439,20 @@ export async function registerCopyReceipt(
   issued.used = true;
   const displayDigest = await copyReceiptDigest(scope, view, side);
   if (!live() || original.dismissed || issued.dismissed || view.expiresAtMs <= Date.now()) throw new Error();
-  const result = await send<RegisteredCopy>(owner, side, receiptAction(scope, {
-    type: "register", review: view.review, position: scope.position, confirmed: true,
-    acknowledgePublic: true, acknowledgeReceiptOnly: true, displayDigest,
-  }));
-  if (result.status !== "registered" || !fields(result, 16) || !originMatches(scope, result) || result.review !== view.review
-    || result.onlyStaged !== view.onlyStaged || result.bytes !== view.bytes || result.filesChanged !== false
-    || !time(result.registeredAtMs) || result.registeredAtMs < scope.expiresAtMs - 60000
-    || result.registeredAtMs >= scope.expiresAtMs || result.registeredAtMs > Date.now()) throw new Error();
-  return result;
+  try {
+    const result = await send<RegisteredCopy>(owner, side, receiptAction(scope, {
+      type: "register", review: view.review, position: scope.position, confirmed: true,
+      acknowledgePublic: true, acknowledgeReceiptOnly: true, displayDigest,
+    }));
+    if (result.status !== "registered" || !fields(result, 16) || !originMatches(scope, result) || result.review !== view.review
+      || result.onlyStaged !== view.onlyStaged || result.bytes !== view.bytes || result.filesChanged !== false
+      || !time(result.registeredAtMs) || result.registeredAtMs < scope.expiresAtMs - 60000
+      || result.registeredAtMs >= scope.expiresAtMs || result.registeredAtMs > Date.now()) throw new Error();
+    return result;
+  } catch {
+    issued.unknown = live() && !original.dismissed && !issued.dismissed;
+    throw new Error();
+  }
 }
 
 export async function dismissCopyReceipt(owner: RecoveryOwner, item: ReceiptScope | ReceiptPreview, side?: ConflictSide) {

@@ -296,3 +296,43 @@ it("clears expired read consent and allows a fresh inspection of the same operat
     now.mockRestore();
   }
 });
+
+it("chains missing Save and receipt replies without reusing either old decision or authorizing another write", async () => {
+  const original = await lost("theirs", receiptOnly + "&receiptLost=1");
+  await click("recheck");
+  await tap("check");
+  await tap("read");
+  await tap("review");
+  await screen.findByTestId("fleet-receipt-text", {}, busy);
+  await tap("public");
+  await tap("only");
+  await tap("register");
+  await screen.findByTestId("fleet-receipt-recheck", {}, busy);
+  const old = [
+    calls()[1].action.review, saves()[0].action.review,
+    calls().find((op) => op.action.decision?.type === "review").action.decision.review,
+    records()[0].action.decision.review,
+  ];
+  expect(new Set(old).size).toBe(4);
+  for (const ticket of old) {
+    replace({ review: ticket });
+    await tap("recheck");
+    await waitFor(() => expect(receipt("recheck")).toBeEnabled(), busy);
+    expect(receipt("alert")).toHaveTextContent("Could not verify");
+    expect(screen.queryByTestId("fleet-receipt-readback-open")).toBeNull();
+    expect(screen.queryByTestId("fleet-receipt-register")).toBeNull();
+    expect(missing("save")).toBeNull();
+    expect(missing("recheck")).toBeNull();
+  }
+  await tap("recheck");
+  await screen.findByTestId("fleet-receipt-readback-read", {}, busy);
+  expect(receipt("readback-read")).not.toBeChecked();
+  await tap("readback-read");
+  await tap("readback-open");
+  await screen.findByTestId("fleet-receipt-readback-result", {}, busy);
+  expect(receipt("readback-text").textContent).toBe(original.text);
+  expect(id("location").textContent).toBe(original.destination);
+  expect(saves()).toHaveLength(1);
+  expect(records()).toHaveLength(1);
+  expect(calls().every((op) => op.side === "theirs")).toBe(true);
+});

@@ -357,3 +357,169 @@ it("requires a new inspection after a missing Save reply and recognizes an alrea
   expect(commands().filter((op) => op.action?.type === "save")).toHaveLength(1);
   expect(decisions()).toEqual([]);
 });
+
+async function lostRegistration(side = "ordinary", fixture = "&receiptLost=1") {
+  await launch(enabled + fixture);
+  await preview(side);
+  const where = initial("location").textContent;
+  const text = id("text").textContent;
+  await approve();
+  expect(await screen.findByTestId("fleet-receipt-alert")).toHaveTextContent("Receipt status unknown");
+  expect(id("recheck")).toBeEnabled();
+  expect(absent("text")).toBeNull();
+  expect(absent("register")).toBeNull();
+  expect(absent("saved")).toBeNull();
+  expect(missing("save")).toBeNull();
+  expect(commands().at(-1)?.action.decision.type).toBe("register");
+  return { where, text };
+}
+
+async function newRead() {
+  await click("recheck");
+  expect(await screen.findByTestId("fleet-receipt-readback-open")).toBeDisabled();
+  expect(id("readback-read")).not.toBeChecked();
+  expect(absent("readback-text")).toBeNull();
+  expect(absent("readback-result")).toBeNull();
+  expect(initial("cancel")).toHaveFocus();
+  await click("readback-read");
+  expect(id("readback-open")).toBeEnabled();
+}
+
+it.each(["ordinary", "base", "ours", "theirs"])("registration readback binds the original %s side and needs new read consent", async (side) => {
+  const { where, text } = await lostRegistration(side);
+  const boundary = commands().length;
+  await newRead();
+  expect(id("readback-scope")).toHaveTextContent(side === "ordinary" ? "Checkout wt-d-07" : "Checkout wt-d-05");
+  expect(initial("location").textContent).toBe(where);
+  await click("readback-open");
+  expect(await screen.findByTestId("fleet-receipt-readback-result")).toHaveTextContent("Receipt verified");
+  expect(id("readback-text").textContent).toBe(text);
+  expect(id("readback-text")).toHaveAccessibleName("Verified text in the existing private copy");
+  expect(initial("cancel")).toHaveFocus();
+  expect(initial("location").textContent).toBe(where);
+  expect(absent("register")).toBeNull();
+  expect(absent("saved")).toBeNull();
+  expect(absent("alert")).toBeNull();
+  expect(missing("save")).toBeNull();
+  const follow = commands().slice(boundary);
+  expect(follow.map((op) => op.action.type)).toEqual(["inspect", "review"]);
+  for (const op of follow) {
+    expect(op.side ?? "ordinary").toBe(side);
+    expect(op.subscriptionId).toBe(registrations()[0].subscriptionId);
+    expect(op.action.worktreeId).toBe(registrations()[0].action.worktreeId);
+  }
+  expect(JSON.stringify(commands())).not.toMatch(/public\.txt|paragraph|sourcePath|outputPath/);
+  expect(JSON.stringify(fleet.getState())).not.toContain("paragraph");
+  act(() => setLocale("zh-CN"));
+  expect(id("readback-result")).toHaveTextContent("已核对原操作的回执");
+  fireEvent.keyDown(initial("modal"), { key: "Escape" });
+  expect(absent("readback-text")).toBeNull();
+  expect(initial("open")).toHaveFocus();
+  expect(registrations()).toHaveLength(1);
+});
+
+it.each(["&receiptReplaced=1", "&receiptLost=1&stageOtherCopy=1"])(
+  "registration readback never offers another receipt or Save for %s", async (fixture) => {
+    const { where } = await lostRegistration("ours", fixture);
+    for (let attempt = 1; attempt <= 2; attempt++) {
+      await click("recheck");
+      await waitFor(() => expect(id("recheck")).toBeEnabled());
+      expect(id("alert")).toHaveTextContent("Could not verify");
+      expect(initial("location").textContent).toBe(where);
+      for (const key of ["check", "saved", "register", "readback-text", "readback-open", "readback-result"]) {
+        expect(absent(key)).toBeNull();
+      }
+      expect(missing("save")).toBeNull();
+      expect(missing("recheck")).toBeNull();
+      expect(commands().filter((op) => op.action?.type === "inspect")).toHaveLength(1 + attempt);
+    }
+    expect(commands().some((op) => op.action?.type === "save" || op.action?.type === "review")).toBe(false);
+    expect(decisions()).toHaveLength(3);
+    expect(registrations()).toHaveLength(1);
+  },
+);
+
+it("registration readback drops substituted bytes, resets consent and allows only another fresh comparison", async () => {
+  const { text } = await lostRegistration("base");
+  await newRead();
+  invoke.mockImplementationOnce(async (cmd: string, args: Record<string, unknown>) => ({
+    ...await invokeOrchestration<Record<string, unknown>>(cmd, args), text: text!.replace("Public", "Hidden"),
+  }));
+  await click("readback-open");
+  await screen.findByTestId("fleet-receipt-recheck");
+  expect(id("alert")).toHaveTextContent("Could not verify");
+  expect(absent("readback-text")).toBeNull();
+  expect(absent("readback-result")).toBeNull();
+  await newRead();
+  await click("readback-open");
+  expect((await screen.findByTestId("fleet-receipt-readback-text")).textContent).toBe(text);
+  expect(registrations()).toHaveLength(1);
+  expect(commands().some((op) => op.action?.type === "save")).toBe(false);
+});
+
+it.each(["cancel", "grant", "subscription", "vault"])(
+  "registration readback discards a late verification after transient %s loss", async (cause) => {
+    await lostRegistration("ours");
+    await newRead();
+    let finish!: () => void;
+    const wait = new Promise<void>((resolve) => { finish = resolve; });
+    invoke.mockImplementationOnce(async (cmd: string, args: Record<string, unknown>) => {
+      const reply = await invokeOrchestration(cmd, args);
+      await wait;
+      return reply;
+    });
+    await click("readback-open");
+    expect(id("readback-open")).toBeDisabled();
+    expect(initial("cancel")).toBeEnabled();
+    expect(absent("readback-result")).toBeNull();
+    const { subscriptionId, capabilities } = fleet.getState();
+    if (cause === "cancel") await previous("cancel");
+    if (cause === "grant") act(() => {
+      fleet.setState({ capabilities: capabilities.filter((cap) => cap !== "worktree.copyReconciliation") });
+      fleet.setState({ capabilities });
+    });
+    if (cause === "subscription") act(() => {
+      fleet.setState({ subscriptionId: "next" });
+      fleet.setState({ subscriptionId });
+    });
+    if (cause === "vault") act(() => {
+      vault.setState({ transitionPending: true });
+      vault.setState({ transitionPending: false });
+    });
+    await act(async () => { finish(); await wait; });
+    expect(absent("readback-result")).toBeNull();
+    expect(absent("readback-text")).toBeNull();
+    expect(absent("register")).toBeNull();
+    expect(absent("recheck")).toBeNull();
+    if (cause === "grant") expect(initial("alert")).toBeVisible();
+    else expect(missing("modal")).toBeNull();
+    expect(commands().at(-1)).toMatchObject({ side: "ours", subscriptionId, action: { type: "dismiss" } });
+    expect(registrations()).toHaveLength(1);
+  },
+);
+
+it("registration readback discards expired consent, dismisses the old token and removes an expired result", async () => {
+  await lostRegistration("theirs");
+  await newRead();
+  const { subscriptionId } = fleet.getState();
+  const now = Date.now();
+  const time = vi.spyOn(Date, "now").mockReturnValue(now + 60_010);
+  try {
+    act(() => setLocale("zh-CN"));
+    expect(id("alert")).toHaveTextContent("核对已过期");
+    expect(commands().at(-1)).toMatchObject({ side: "theirs", subscriptionId, action: { type: "dismiss" } });
+    expect(absent("readback-read")).toBeNull();
+    await newRead();
+    await click("readback-open");
+    await screen.findByTestId("fleet-receipt-readback-result");
+    time.mockReturnValue(now + 120_020);
+    act(() => setLocale("en"));
+    expect(absent("readback-text")).toBeNull();
+    expect(absent("readback-result")).toBeNull();
+    expect(id("recheck")).toBeEnabled();
+    expect(registrations()).toHaveLength(1);
+    expect(commands().filter((op) => op.action?.type === "dismiss")).toHaveLength(1);
+  } finally {
+    time.mockRestore();
+  }
+});
