@@ -199,6 +199,24 @@ fn public_session(interrupt: bool) {
             interrupted = Some((copy, fs::read(&preferences).unwrap()));
         } else {
             observe_public_document(&ticket, start, None);
+            // The close receipt retires the surface. The last worker still
+            // has to consume the terminal reply and verify the CEF job exit.
+            // Killing the host here would interrupt a second session.
+            let closing = Instant::now();
+            while marker.try_exists().unwrap() {
+                assert!(
+                    closing.elapsed() < Duration::from_secs(15),
+                    "CEF did not release the installed profile after closing the last page"
+                );
+                std::thread::sleep(Duration::from_millis(20));
+            }
+            let live = host.invoke("browser/state", Some(json!({}))).unwrap();
+            assert_eq!(live["hostInstance"], state["hostInstance"]);
+            assert_eq!(live["engine"], "ready");
+            println!(
+                "Last page released its profile in {} ms with the same host alive.",
+                closing.elapsed().as_millis()
+            );
             host.stop_confirmed(Instant::now() + Duration::from_secs(8))
                 .unwrap();
             assert!(!marker.try_exists().unwrap());
