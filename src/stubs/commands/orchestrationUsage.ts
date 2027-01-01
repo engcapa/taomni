@@ -89,7 +89,7 @@ export function documentHistoryFixture(args: Record<string, unknown>, generation
     generation, taskId: args.taskId, readOnly: true, more: false,
     items: ["staged", "published_unrecorded", "restored", "ready", "unknown"].map((state, i) => ({
       id: "12345678-1234-4123-8123-12345678901" + i, createdAtMs: 1796000000000 - i,
-      path: "notes/preview-" + i + ".md", state, review: i < 2 ? "a".repeat(64) : null,
+      path: "notes/preview-" + i + ".md", state, review: i < 2 ? ["b", "a"][i].repeat(64) : null,
     })),
   };
 }

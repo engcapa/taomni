@@ -19546,6 +19546,10 @@ controls:
   selector: '[data-testid="fleet-document-history"]'
   kind: interactive
   optional: true
+- id: fleet-document-decisions
+  selector: '[data-testid="fleet-document-decisions"]'
+  kind: interactive
+  optional: true
 - id: fleet-document-report
   selector: '[data-testid="fleet-document-report"]'
   kind: display

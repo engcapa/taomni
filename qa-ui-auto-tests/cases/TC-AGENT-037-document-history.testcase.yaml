@@ -62,6 +62,35 @@ steps:
     key: Space
 - wait_for: '[data-testid="fleet-document-report"]'
 - assert_no_runtime_errors: null
+- assert_text:
+    selector: '[data-testid="fleet-document-decisions"]'
+    contains: Only show available recovery decisions (2)
+- press:
+    selector: '[data-testid="fleet-document-decisions"]'
+    key: Space
+- assert_count:
+    selector: '[data-testid="fleet-document-report"] li'
+    equal: 2
+- assert_visible: '[data-testid="fleet-undo-cancel-stage"]'
+- assert_visible: '[data-testid="fleet-undo-record"]'
+- assert_focus_on: '[data-testid="fleet-document-decisions"]'
+- click: '[data-testid="fleet-undo-record"]'
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: "2026-11-30T00:53:19.999Z"
+- click: '[data-testid="confirm-dialog-cancel"]'
+- assert_count:
+    selector: '[data-testid="fleet-document-report"] li'
+    equal: 2
+- assert_focus_on: '[data-testid="fleet-undo-record"]'
+- click: '[data-testid="fleet-document-decisions"]'
+- assert_count:
+    selector: '[data-testid="fleet-document-report"] li'
+    equal: 5
+- assert_text:
+    selector: '[data-testid="fleet-document-report"]'
+    contains: Do not retry automatically
+- assert_no_runtime_errors: null
 verification:
   review: reviewed
   requirements:
@@ -98,7 +127,27 @@ verification:
     - {step: 32, expectation: Space reopens the document report from the restored opener.}
     - {step: 33, expectation: No renderer exceptions.}
     results: [20, 21, 23, 25, 27, 28, 29, 30, 32, 33]
+  - id: R3
+    requirement: Separate the two available decisions and distinguish the edit time before a receipt repair.
+    ui_standard: [UI-BTN-01, UI-BTN-04, UI-DLG-06, UI-PAT-06, UI-KEY-01, UI-I18N-01]
+    actions: [35, 40, 42, 45]
+    checkpoints:
+    - {step: 34, expectation: Only two recent edits carry a usable decision.}
+    - {step: 36, expectation: Space limits the list to two rows.}
+    - {step: 37, expectation: The staged-file decision remains available.}
+    - {step: 38, expectation: The publication decision also remains available.}
+    - {step: 39, expectation: Keyboard focus stays on the filter.}
+    - {step: 41, expectation: The exact UTC timestamp belongs to the second edit.}
+    - {step: 43, expectation: Cancelling keeps the filtered view.}
+    - {step: 44, expectation: Focus returns to the original decision.}
+    - {step: 46, expectation: Resetting the filter restores the five original rows.}
+    - {step: 47, expectation: Unverified records keep their warning.}
+    - {step: 48, expectation: No runtime errors.}
+    results: [34, 36, 37, 38, 39, 41, 43, 44, 46, 47, 48]
   visual:
+  - check: Invalidate the window-local dialog before any stale confirmation
+    method: external
+    reason: On a Unix checkout open both kinds of decision separately. Interrupt the subscription, hide the window, freeze the run or begin a Vault transition then restore access immediately. Require the dialog and history to disappear, verify zero new recovery requests and unchanged files. Drop ownership after a real submission and require a fresh manual check with no resubmission. Archived history must stay read-only.
   - check: Relative path wrapping and status readability
     method: manual
     reason: Inspect both themes and 10/18 font settings with long relative paths.

@@ -4560,6 +4560,7 @@
 - `[data-testid="fleet-undo-cancel-stage"]` — interactive [optional] — F-WS-6.fleet-undo-cancel-stage
 - `[data-testid="fleet-undo-record"]` — interactive [optional] — F-WS-6.fleet-undo-record
 - `[data-testid="fleet-document-history"]` — interactive [optional] — F-WS-6.fleet-document-history
+- `[data-testid="fleet-document-decisions"]` — interactive [optional] — F-WS-6.fleet-document-decisions
 - `[data-testid="fleet-document-report"]` — display [optional] — F-WS-6.fleet-document-report
 - `[data-testid="fleet-approve-document-edit"]` — interactive [optional] — F-WS-6.fleet-approve-document-edit
 - `[data-testid="fleet-approval-prev"]` — interactive [optional] — F-WS-6.fleet-approval-prev
