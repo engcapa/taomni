@@ -83,7 +83,7 @@ function IndependentBudget({ trigger, generation }: { trigger: AutomationTrigger
   };
   const save = (renew: boolean) => {
     if (!scopeKey || !editable || !limitNano || (renew && (!canRenew || !consent))) return;
-    if (renew && boundary.decision) boundary.submitted();
+    if (renew && boundary.decision && !boundary.submitted()) return;
     setBudget(undefined);
     const params = { scopeKey, limitNano, ...(renew ? { renewExpectedResetAtMs: old, resetAtMs, renewalReview: budget?.renewalReview,
       ...(boundary.decision ? { subscriptionBoundary: boundary.decision } : {}),
@@ -99,7 +99,7 @@ function IndependentBudget({ trigger, generation }: { trigger: AutomationTrigger
         if (value.scopeKey !== scopeKey || value.limitNano !== limitNano) throw new Error(t("orchestration.budgetChangeUnconfirmed"));
         setMessage(t("orchestration.receipt", { id: scopeKey }));
       }
-    });
+    }).finally(boundary.finished);
   };
   return <section className="space-y-2 border-t border-[var(--taomni-card-border)] pt-3" data-testid="fleet-automation-budget">
     <p>{t("orchestration.budgetTarget")} · {scopeKey ?? t("orchestration.automationInvalidBudget")}</p>

@@ -357,3 +357,97 @@ it("keeps a pending appointment outside the shared allowance and binds its posit
   });
   expect(JSON.stringify(choice)).not.toMatch(/slotRef|nextWindow|proofId|scheduleSeries/);
 });
+
+function interrupt(capability: string, beforeRestore?: () => void) {
+  const capabilities = fleet.getState().capabilities;
+  expect(capabilities).toContain(capability);
+  fleet.setState({ capabilities: capabilities.filter((value) => value !== capability) });
+  beforeRestore?.();
+  fleet.setState({ capabilities });
+}
+
+it.each(["billing.accountSharedCycles", "billing.accountProjectRotations", "billing.accountProjectsRollover",
+  "billing.periodScan", "billing.accountRollover"])("withdraws an approved allowance across a transient %s loss", async (name) => {
+  await open();
+  grant();
+  click("budget-renew-confirm");
+  const submit = el("budget-renew");
+  expect(submit).toBeEnabled();
+  const ticket = actions().at(-1).ticket;
+  act(() => {
+    interrupt(name);
+    submit.click();
+  });
+  expect(writes()).toHaveLength(0);
+  expect(actions().filter((op) => op.type === "cancel")).toEqual([{ type: "cancel", ticket }]);
+  expect(absent("account-cycles")).toBeNull();
+  expect(el("budget-renew")).toBeDisabled();
+  click("shared-cycle-check");
+  await ready("account-cycles");
+  expect(actions().at(-1).ticket).not.toBe(ticket);
+  for (const id of votes) expect(el(id)).not.toBeChecked();
+});
+
+it("drops a paused rollover after shared cycle authority is interrupted", async () => {
+  example("runs-projects-rotations-cycles-bulk");
+  await select();
+  enter();
+  click("shared-cycle-check");
+  const resume = await ready("local-period-continue");
+  act(() => {
+    interrupt("billing.accountSharedCycles");
+    resume.click();
+  });
+  expect(actions().map((op) => op.type)).toEqual(["beginAccountSharedCycles", "cancel"]);
+  expect(absent("account-cycles")).toBeNull();
+  expect(absent("local-period-continue")).toBeNull();
+});
+
+it("cancels an interrupted first-page ticket without scanning the next page", async () => {
+  await select();
+  enter();
+  invoke.mockImplementation(async (cmd, args) => {
+    const value = await invokeOrchestration(cmd, args);
+    if (args?.request?.action?.operation?.type === "beginAccountSharedCycles") {
+      act(() => interrupt("billing.accountProjectRotations"));
+    }
+    return value;
+  });
+  await act(async () => { click("shared-cycle-check"); });
+  expect(actions().map((op) => op.type)).toEqual(["beginAccountSharedCycles", "cancel"]);
+  expect(absent("account-cycles")).toBeNull();
+  expect(el("shared-cycle-check")).toBeEnabled();
+});
+
+it("withholds an interrupted allowance receipt after the form is cleared without repeating the write", async () => {
+  await open();
+  grant();
+  click("budget-renew-confirm");
+  invoke.mockImplementation(async (cmd, args) => {
+    const value = await invokeOrchestration(cmd, args);
+    if (args?.request?.command === "budget.set") act(() => interrupt("billing.accountSharedCycles"));
+    return value;
+  });
+  click("budget-renew");
+  await waitFor(() => expect(el("budget-read")).toBeEnabled());
+  expect(writes()).toHaveLength(1);
+  expect(actions().filter((op) => op.type === "cancel")).toHaveLength(0);
+  expect(absent("tools-result")).toBeNull();
+  expect(el("tools-error")).toHaveTextContent("Could not confirm the closing amounts");
+});
+
+it("preserves an approved allowance across unrelated capability updates", async () => {
+  await open();
+  grant();
+  click("budget-renew-confirm");
+  const capabilities = fleet.getState().capabilities;
+  act(() => {
+    fleet.setState({ capabilities: [...capabilities, "other.scope"] });
+    fleet.setState({ capabilities });
+  });
+  expect(el("budget-renew")).toBeEnabled();
+  click("budget-renew");
+  await waitFor(() => expect(el("budget-read")).toBeEnabled());
+  expect(writes()).toHaveLength(1);
+  expect(el("tools-result")).toBeVisible();
+});

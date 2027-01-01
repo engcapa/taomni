@@ -8,13 +8,14 @@ import {
 import { useOrchestrationStore as fleet } from "../../stores/orchestrationStore";
 import { useVaultStore as vault } from "../../stores/vaultStore";
 import { Button } from "../ui/Button";
+import { observePeriodAuthority, type PeriodAuthority } from "./periodAuthority";
 import { FleetSharedCycles } from "./FleetSharedCycles";
 import { FleetLoginRotations } from "./FleetLoginRotations";
 import { useDeadline } from "./FleetApproval";
 import { usd, type Budget } from "./budgetPeriod";
 
 type Ready = {
-  phase: "ready"; progress: PeriodProgress; offer: LocalOffer; approved: string[];
+  phase: "ready"; authority: PeriodAuthority; progress: PeriodProgress; offer: LocalOffer; approved: string[];
   carry: boolean; allRuns: boolean; allProjects: boolean; allRotations: boolean; includeSharedCycles: boolean;
 };
 type State = Ready
@@ -213,6 +214,9 @@ export function usePeriodRollover({
   const idle = rotated && idleAvailable && includeIdle;
   const sequence = useRef(0);
   const loading = useRef(false);
+  const reviewing = useRef<PeriodAuthority | undefined>(undefined);
+  const awaitingReceipt = useRef<PeriodAuthority | undefined>(undefined);
+  useLayoutEffect(() => () => { awaitingReceipt.current?.dispose(); }, []);
   const ticket = useRef<string | null>(null);
   const read = useRef<HTMLButtonElement>(null);
   const readProjects = useRef<HTMLButtonElement>(null);
@@ -231,6 +235,8 @@ export function usePeriodRollover({
 
   function release() {
     sequence.current++;
+    reviewing.current?.dispose();
+    reviewing.current = undefined;
     loading.current = false;
     reviewFocus.current = null;
     const id = ticket.current;
@@ -298,17 +304,27 @@ export function usePeriodRollover({
       onStart();
     }
     const key = ++sequence.current;
-    const live = () => {
+    const permittedNow = () => {
       const secure = vault.getState();
       const owner = fleet.getState();
-      return key === sequence.current && (!sharedPeriods || owner.capabilities.includes("billing.accountSharedCycles"))
+      return (!sharedPeriods || owner.capabilities.includes("billing.accountSharedCycles"))
         && (!reviewIdle || owner.capabilities.includes("billing.accountIdleWindows"))
         && (!changes || owner.capabilities.includes("billing.accountProjectRotations"))
         && (!acrossProjects
         || (secure.state === "unlocked" && projects === projectAccess(owner, anchor))) && secure.securityEpoch === epoch && !secure.requiresUnlock
         && !secure.transitionPending && secure.state !== "locked" && enabled(owner, generation, trigger, !!(provider || shared), !!shared);
     };
-    if (!live()) return;
+    if (!previous) {
+      reviewing.current = observePeriodAuthority(permittedNow, () => {
+        release();
+        onChange();
+        setIncludeIdle(false);
+        setState({ phase: "stale" });
+      });
+    }
+    const authority = reviewing.current;
+    if (!authority || !authority.current()) return;
+    const live = () => key === sequence.current && authority.current();
     loading.current = true;
     setScope(mode);
     reviewFocus.current = (sharedPeriods ? readCycles : changes ? readRotations : acrossProjects ? readProjects : read).current?.ownerDocument.activeElement ?? null;
@@ -323,13 +339,15 @@ export function usePeriodRollover({
           return;
         }
         if (!("progress" in reply)) {
+          authority.dispose();
+          reviewing.current = undefined;
           ticket.current = null;
           setState(reply.status === "absent" ? { phase: "absent" } : { phase: "limit", turns: reply.turns });
           return;
         }
         ticket.current = reply.progress.ticket;
         if (reply.status === "ready") {
-          setState({ phase: "ready", progress: reply.progress, offer: reply.offer, approved: [], carry: false, allRuns: false, allProjects: false, allRotations: false, includeSharedCycles: false });
+          setState({ phase: "ready", authority, progress: reply.progress, offer: reply.offer, approved: [], carry: false, allRuns: false, allProjects: false, allRotations: false, includeSharedCycles: false });
           return;
         }
         if (!cursor && reply.progress.turns > 128) {
@@ -419,25 +437,35 @@ export function usePeriodRollover({
     {state?.phase === "limit" && <p role="alert">{t("orchestration.windowsLimit", { turns: state.turns, limit: PERIOD_LIMIT })}</p>}
     {state?.phase === "stale" && <p role="status" data-testid="fleet-local-period-stale">{t("orchestration.localPeriodChanged")}</p>}
     {ready && <LocalReview state={ready} target={target} first={first} onChange={(next) => {
+      if (reviewing.current !== ready.authority || !ready.authority.current()) return;
       onChange();
       setState(next);
     }} />}
   </div> : null;
 
-  // The parent clears its terms on submission. A late receipt must still
-  // belong to the live subscription that authorized this wider review.
+  // The form clears its terms immediately on submission. Transfer only
+  // the original live approval, then observe it until budget.set settles.
+  function submitted() {
+    if (!decision || !ready || reviewing.current !== ready.authority
+      || ticket.current !== ready.progress.ticket || awaitingReceipt.current
+      || Math.min(ready.progress.expiresAtMs, ready.offer.terms.resetAtMs) <= Date.now()
+      || !ready.authority.submit()) return false;
+    awaitingReceipt.current = ready.authority;
+    reviewing.current = undefined;
+    ticket.current = null;
+    return true;
+  }
+
   function receiptAllowed() {
-    if (!decision?.allProjects) return true;
-    const owner = fleet.getState();
-    const secure = vault.getState();
-    return (!decision.includeSharedCycles || (split && owner.capabilities.includes("billing.accountSharedCycles")))
-      && (!decision.includeIdleWindows || (idle && owner.capabilities.includes("billing.accountIdleWindows")))
-      && (!decision.allRotations || (rotated && owner.capabilities.includes("billing.accountProjectRotations")))
-      && !!projects && projects === projectAccess(owner, anchor)
-      && enabled(owner, generation, false, true, true) && secure.securityEpoch === epoch
-      && !secure.requiresUnlock && !secure.transitionPending && secure.state === "unlocked";
+    return !decision || (!!ready && awaitingReceipt.current === ready.authority && ready.authority.current());
+  }
+
+  function finished() {
+    if (!ready || awaitingReceipt.current !== ready.authority) return;
+    ready.authority.dispose();
+    awaitingReceipt.current = undefined;
   }
 
   return { control, active, busy, expired: active && expired, pending: active && !decision, receiptAllowed,
-    decision, receipt: decision ? ready?.offer.receipt : undefined, submitted: () => { ticket.current = null; } };
+    decision, receipt: decision ? ready?.offer.receipt : undefined, submitted, finished };
 }

@@ -297,10 +297,23 @@ steps:
     contains: Generation 3 · revisions 1–3 · turns 129
 - press:
     selector: '[data-testid="fleet-account-cycle-1"]'
+    key: Space
+- wait_for: '[data-testid="fleet-account-cycle-1"]:checked'
+- press:
+    selector: '[data-testid="fleet-account-cycle-1"]'
     key: Escape
 - assert_focus_on: '[data-testid="fleet-shared-cycle-check"]'
 - assert_not_visible: '[data-testid="fleet-account-cycles"]'
 - assert_disabled: '[data-testid="fleet-budget-renew"]'
+- click: '[data-testid="fleet-shared-cycle-check"]'
+- wait_for: '[data-testid="fleet-local-period-continue"]'
+- click: '[data-testid="fleet-local-period-continue"]'
+- wait_for: '[data-testid="fleet-account-cycle-1"]:not(:checked)'
+- assert_disabled: '[data-testid="fleet-budget-renew-confirm"]'
+- assert_focus_on: '[data-testid="fleet-local-period-account-1"]'
+- click: '[data-testid="fleet-local-period-dismiss"]'
+- assert_not_visible: '[data-testid="fleet-account-cycles"]'
+- assert_focus_on: '[data-testid="fleet-shared-cycle-check"]'
 - press:
     selector: '[data-testid="fleet-tools-close"]'
     key: Escape
@@ -677,7 +690,11 @@ verification:
     - 172
     - 174
     - 177
-    - 181
+    - 179
+    - 183
+    - 185
+    - 189
+    - 192
     checkpoints:
     - step: 152
       expectation: Use the isolated workspace.
@@ -706,14 +723,28 @@ verification:
     - step: 176
       expectation: The first login receives its original contribution.
     - step: 178
-      expectation: Escape returns focus to the original review action.
-    - step: 179
-      expectation: Withdraw all outstanding period votes.
+      expectation: Record a vote for this review before cancelling it.
     - step: 180
-      expectation: No approval survives cancellation.
+      expectation: Escape returns focus to the original review action.
+    - step: 181
+      expectation: Withdraw all outstanding period votes.
     - step: 182
+      expectation: No approval survives cancellation.
+    - step: 184
+      expectation: The next review pauses with a new ticket.
+    - step: 186
+      expectation: The first cycle is unchecked on reopening.
+    - step: 187
+      expectation: The old vote cannot complete the new renewal.
+    - step: 188
+      expectation: Focus starts on the account of the new review.
+    - step: 190
+      expectation: The second review closes without applying a renewal.
+    - step: 191
+      expectation: Focus returns to the original review action.
+    - step: 193
       expectation: Return to the action that opened the review.
-    - step: 183
+    - step: 194
       expectation: The original window stays stable throughout the review.
     results:
     - 152
@@ -730,10 +761,17 @@ verification:
     - 175
     - 176
     - 178
-    - 179
     - 180
+    - 181
     - 182
-    - 183
+    - 184
+    - 186
+    - 187
+    - 188
+    - 190
+    - 191
+    - 193
+    - 194
   visual:
   - check: Inspect the original main window at both font-size endpoints in each theme
     method: manual
@@ -741,6 +779,12 @@ verification:
       visible focus after cancellation, IME composition, no repeated submission and preserved edit focus. Check macOS menu
       ownership and confirm the Linux-only action stays hidden on other native platforms.
   native:
+  - check: Interrupt each required permission between the first page and final settlement
+    method: external
+    reason: Revoke and immediately restore authority before continuing a paused scan and after all votes are checked.
+      Confirm one cancellation and no write. Repeat while budget.set is pending. Inspect the ledger independently,
+      verify the prior receipt cannot refresh the form, and confirm no second write or cancellation. A change to an
+      unrelated permission must preserve consent. Verify the same behavior after a window hide or subscription change.
   - check: Use the matching Linux binary and a disposable private profile
     method: external
     reason: Run native_agent_shared_cycle_checks_each_login_and_rolls_over_one_signed_allowance_once. Capture runner and source

@@ -294,7 +294,7 @@ export function FleetRunTools({ run, task, onClose }: Props) {
     if (!currentBudget() || pending.current || !canEditPeriod || !expiredBudget || renewalBlocked || !renewConfirmed
       || !observedBudget || typeof oldReset !== "number" || nextReset <= Date.now()) return;
     // Hand the active ticket to budget.set before resetting the form.
-    if (boundary.decision) boundary.submitted();
+    if (boundary.decision && !boundary.submitted()) return;
     invalidateBudget();
     void submit<Budget>("budget.set", { scopeKey, limitNano, resetAtMs: nextReset, renewExpectedResetAtMs: oldReset,
       renewalReview: observedBudget.renewalReview, ...(carry ? { carryReview: observedBudget.carryReview } : {}),
@@ -308,7 +308,7 @@ export function FleetRunTools({ run, task, onClose }: Props) {
       setBudgetReset("");
       setMessageScope(budgetKey);
       return t(carry ? "orchestration.budgetCarried" : "orchestration.budgetRenewed");
-    }, currentBudget);
+    }, currentBudget).finally(boundary.finished);
   };
   const review = (step: string) => submit<Delivery>("pr.delivery", {
     mode: "preview", step, runId, title: step === "push" ? "push" : title, repoId,
