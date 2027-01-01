@@ -2,6 +2,7 @@
 // operator and CLI output stay outside the renderer.
 import { useState } from "react";
 import { useT } from "../../../lib/i18n";
+import { BackupRetainedPrimary } from "./BackupRetainedPrimary";
 
 const outcomes = {
   matched: "orchestration.retainedMemberMatched",
@@ -63,5 +64,6 @@ function CompareMember() {
     </label>
     {result && <p data-testid="backup-retained-member-outcome" className="text-ui-warning"
       role={result === "matched" ? "status" : "alert"}>{t(outcomes[result])}</p>}
+    {result === "matched" && <BackupRetainedPrimary />}
   </>;
 }

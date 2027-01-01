@@ -8296,6 +8296,11 @@
 - `[data-testid="backup-retained-record"]` — display [optional] — F-BACKUP-1.backup-retained-record
 - `[data-testid="backup-retained-record-result"]` — interactive [optional] — F-BACKUP-1.backup-retained-record-result
 - `[data-testid="backup-retained-record-outcome"]` — display [optional] — F-BACKUP-1.backup-retained-record-outcome
+- `[data-testid="backup-retained-primary-slot"]` — interactive [optional] — F-BACKUP-1.backup-retained-primary-slot
+- `[data-testid="backup-retained-primary-scene"]` — interactive [optional] — F-BACKUP-1.backup-retained-primary-scene
+- `[data-testid="backup-retained-primary-command"]` — display [optional] — F-BACKUP-1.backup-retained-primary-command
+- `[data-testid="backup-retained-primary-result"]` — interactive [optional] — F-BACKUP-1.backup-retained-primary-result
+- `[data-testid="backup-retained-primary-outcome"]` — display [optional] — F-BACKUP-1.backup-retained-primary-outcome
 - `[data-testid="backup-retained-member-evidence"]` — interactive [optional] — F-BACKUP-1.backup-retained-member-evidence
 - `[data-testid="backup-retained-member-command"]` — display [optional] — F-BACKUP-1.backup-retained-member-command
 - `[data-testid="backup-retained-member-result"]` — interactive [optional] — F-BACKUP-1.backup-retained-member-result
