@@ -53,6 +53,7 @@ export function handoffFixture(s: StubState, cmd: string, params: Record<string,
       durationBucket: "oneToTenMinutes",
       taskState: source.state,
     };
+    if (new URLSearchParams(location.search).has("handoffFactDrift")) examples.operation = "connection";
     const selectedItems: HandoffItem[] = selection.fields.map((itemId) => ({
       itemId, kind: isReadIssue(itemId) ? "read_receipt" : "task_fact", content: examples[itemId], label: "internal", priority: 1,
     }));

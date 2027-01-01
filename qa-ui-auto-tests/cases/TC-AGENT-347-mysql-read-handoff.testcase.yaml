@@ -433,6 +433,12 @@ verification:
     reason: Check English and Chinese, both themes, font endpoints, keyboard focus on preview and withdrawal, long dispatch IDs,
       wrapping and disabled states in the owning window.
   native:
+  - method: external
+    check: Verify every selected category and delivery against the original source and independent recipient.
+    reason: In a disposable QA run compare the approved operation scope, duration bucket, state and failure category
+      with the original task revision. Check database issue provenance independently. Change only the selected fields,
+      omission count or recipient while confirmation is pending. No wrong delivery may appear successful. Retain the
+      original mailbox and consumer results without raw failure strings, database contents or credentials.
   - check: Real approved MySQL read, independent recipient and private evidence
     method: external
     reason: On the same Linux QA build use an isolated credential and disposable service. Check a route failure and a surplus column grant

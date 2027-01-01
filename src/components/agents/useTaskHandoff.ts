@@ -8,13 +8,13 @@ import { useOrchestrationStore as fleet } from "../../stores/orchestrationStore"
 import { useVaultStore as vault } from "../../stores/vaultStore";
 import { useDeadline } from "./FleetApproval";
 import {
-  handoffOwner, matchingDelivery, matchingRecipient, observedReview, precedingSummary, taskBinding, type ExpectedDelivery,
+  fieldMask, handoffOwner, matchingDelivery, matchingRecipient, observedReview, precedingSummary, taskBinding, type ExpectedDelivery,
 } from "./handoffOwner";
 import { security } from "./useDisclosureOwner";
 
 type Notice = "changed" | "expired" | "rejected" | "unavailable" | "receiptUnknown";
 type Action = "prepare" | HandoffMode | "refresh";
-type Pending = HandoffReceipt & { recipient: string };
+type Pending = HandoffReceipt & ExpectedDelivery;
 
 export function useTaskHandoff(source: OrchestrationTask, targets: OrchestrationTask[], generation: string, epoch: number) {
   const [targetId, pick] = useState("");
@@ -104,7 +104,7 @@ export function useTaskHandoff(source: OrchestrationTask, targets: Orchestration
       const observed = fleet.getState().tasks.find((row) => row.id === source.id)?.handoff;
       const waiting = expected();
       if (observed?.deliveryState === "pending" || (waiting && observed?.deliveryState === "injected")) {
-        if (!matchingDelivery(source.id, observed, waiting)) {
+        if (!matchingDelivery(source, observed, waiting, fleet.getState().tasks)) {
           if (waiting) uncertain.current = waiting;
           if (receipt) record(null);
           if (targetId || active.current || receipt) abandon("receiptUnknown");
@@ -120,7 +120,7 @@ export function useTaskHandoff(source: OrchestrationTask, targets: Orchestration
         if (observed.deliveryState === "injected") {
           if (receipt) record(null);
         } else if (!receipt && observed.handoffId && observed.deliveryId) {
-          record({ recipient: observed.recipient, deliveryState: "pending",
+          record({ recipient: observed.recipient, deliveryState: "pending", mask: fieldMask(observed.fields),
             handoffId: observed.handoffId, deliveryId: observed.deliveryId });
         }
         if (notice) report(null);
@@ -179,7 +179,7 @@ export function useTaskHandoff(source: OrchestrationTask, targets: Orchestration
     if (flight.current !== id) return;
     flight.current = null;
     work(null);
-    const result = readHandoffPreview(response, id, selection, target.agentId, Date.now(), source.activeDispatchId);
+    const result = readHandoffPreview(response, id, selection, target.agentId, Date.now(), source);
     if (!result) return abandon("unavailable");
     if (!valid(result)) return abandon("changed");
     active.current = result;
@@ -201,6 +201,7 @@ export function useTaskHandoff(source: OrchestrationTask, targets: Orchestration
     const sought = uncertain.current;
     if (sought && ready() && latest.subscriptionId !== before && observed?.handoffId === sought.handoffId &&
       observed.sourceTaskId === source.id && observed.recipient === sought.recipient &&
+      fieldMask(observed.fields) === sought.mask && (observed.omittedCount === undefined || observed.omittedCount === 0) &&
       ["rejected", "awaiting_confirmation"].includes(observed.deliveryState ?? "") && !sought.deliveryId) {
       uncertain.current = null;
       if (observed.deliveryState === "rejected") report("rejected");
@@ -214,7 +215,8 @@ export function useTaskHandoff(source: OrchestrationTask, targets: Orchestration
     if (preview.expiresAtMs <= Date.now()) return abandon("expired");
     const id = crypto.randomUUID();
     flight.current = id;
-    submitted.current = { handoffId: preview.handoffId, recipient: preview.targetThread };
+    const mask = fieldMask(preview.selection.fields);
+    submitted.current = { handoffId: preview.handoffId, recipient: preview.targetThread, mask };
     work(mode);
     const response = await orchestrationRequest<unknown>("handoff.confirm", handoffDecision(preview, mode), id);
     if (flight.current !== id) return;
@@ -234,12 +236,12 @@ export function useTaskHandoff(source: OrchestrationTask, targets: Orchestration
       uncertain.current = sent;
       return abandon("receiptUnknown");
     }
-    if (next.deliveryState === "pending") record({ ...next, recipient: preview.targetThread });
+    if (next.deliveryState === "pending") record({ ...next, recipient: preview.targetThread, mask });
     else report("rejected");
     await refresh();
   }
 
-  const summary = matchingDelivery(source.id, source.handoff, expected()) ? source.handoff : null;
+  const summary = matchingDelivery(source, source.handoff, expected(), fleet.getState().tasks) ? source.handoff : null;
   return {
     targetId, target, purpose, fields, selection, preview: expired ? null : preview, receipt, visible, summary,
     busy: busy ?? (loading ? "refresh" : null),

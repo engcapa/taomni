@@ -441,7 +441,7 @@ it.each(["prepare", "confirm"])("withdraws a delayed %s on hide and never repeat
   expect(calls("ack")).toEqual([]);
 });
 
-it.each(["source", "recipient", "review", "delivery"])(
+it.each(["source", "recipient", "review", "delivery", "fields", "order", "omitted"])(
   "never treats a mismatched %s as the outcome of this confirmation", async (problem) => {
     await open();
     await preview();
@@ -461,6 +461,9 @@ it.each(["source", "recipient", "review", "delivery"])(
       ...(problem === "recipient" ? { recipient: "T-143" } : {}),
       ...(problem === "review" ? { handoffId: "ho-" + "f".repeat(32) } : {}),
       ...(problem === "delivery" ? { deliveryId: "private-text" } : {}),
+      ...(problem === "fields" ? { fields: ["errorCategory", "taskState"] } : {}),
+      ...(problem === "order" ? { fields: [...initial.fields].reverse() } : {}),
+      ...(problem === "omitted" ? { omittedCount: 1 } : {}),
     } });
     await act(async () => { release(); await wait; });
     expect(absent("confirmed")).toBeNull();
@@ -474,4 +477,32 @@ it.each(["source", "recipient", "review", "delivery"])(
     expect(calls("confirm")).toHaveLength(1);
     expect(calls("ack")).toEqual([]);
   },
+);
+
+it("withholds approval for a known category that disagrees with the original task even when byte totals match", async () => {
+  window.history.replaceState({}, "", "/?handoffFactDrift=1");
+  await open();
+  choose();
+  press("review");
+  expect(await screen.findByTestId("fleet-handoff-notice")).toHaveTextContent("Could not verify the preview");
+  expect(absent("preview")).toBeNull();
+  expect(absent("approve")).toBeNull();
+  expect(calls("prepare")).toHaveLength(1);
+  expect(calls("confirm")).toHaveLength(0);
+});
+
+it.each(["unrelated", "malformed", "duplicate", "combined", "omitted"])(
+  "never displays an unbound %s delivery as consumed", async (kind) => {
+    await open();
+    changeTask("T-145", { handoff: {
+      sourceTaskId: "T-145", recipient: kind === "unrelated" ? "T-141" : "T-147",
+      handoffId: "ho-" + "b".repeat(32), deliveryId: "del-" + "d".repeat(32), deliveryState: "injected",
+      fields: kind === "combined" ? ["readIssue", "mysqlReadIssue"] : kind === "duplicate"
+        ? ["operation", "operation"] : kind === "malformed" ? ["private-text"] : ["operation"],
+      omittedCount: kind === "omitted" ? 1 : 0,
+    } });
+    expect(absent("injected")).toBeNull();
+    expect(item("card")).not.toHaveTextContent("private-text");
+    expect(calls("ack")).toHaveLength(0);
+  }
 );

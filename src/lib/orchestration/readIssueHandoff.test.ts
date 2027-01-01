@@ -16,19 +16,19 @@ function setup(mysql = false) {
   const selected = handoffSelection(source, target, "diagnose", [mysql ? "mysqlReadIssue" : "readIssue"])!;
   const response = handoffFixture(state, "handoff.prepare", selected, "request");
   const preview = response.result as HandoffPreview;
-  const read = () => readHandoffPreview(response, "request", selected, target.agentId, Date.now(), source.activeDispatchId);
+  const read = () => readHandoffPreview(response, "request", selected, target.agentId, Date.now(), source);
   return { source, target, selected, response, preview, read };
 }
 
 describe("receipt-backed database issue", () => {
   it("shows only one current worker and one bounded projection", () => {
-    const { read, preview, selected, response, target } = setup();
+    const { read, preview, selected, response, target, source } = setup();
     expect(read()).toEqual(preview);
     expect(preview.selectedItems).toEqual([{
       itemId: "readIssue", kind: "read_receipt", label: "internal", content: "postgresRoute", priority: 1,
     }]);
-    expect(readHandoffPreview(response, "request", selected, target.agentId, Date.now())).toBeNull();
-    expect(readHandoffPreview(response, "request", selected, target.agentId, Date.now(), "replacement")).toBeNull();
+    expect(readHandoffPreview(response, "request", selected, target.agentId, Date.now(), { ...source, activeDispatchId: null })).toBeNull();
+    expect(readHandoffPreview(response, "request", selected, target.agentId, Date.now(), { ...source, activeDispatchId: "replacement" })).toBeNull();
     preview.selectedItems[0].content = "postgresPermissions";
     preview.totalBytes = "postgresPermissions".length;
     expect(read()).toEqual(preview);

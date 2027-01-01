@@ -128,6 +128,7 @@ export function createSeedState(): StubState {
       {
         id: "T-146",
         handoffSource: true,
+        requestedScope: [],
         usage: { input: 27300, cached: 12000, cacheWrite: 3800, output: 4800, nanoUsd: "640000000", observedAtMs: now },
         runId: "run-checkout-2",
         title: "Reconcile external release outcome",

@@ -88,8 +88,68 @@ function identifier(value: unknown, pattern: RegExp) {
   return typeof value === "string" && pattern.test(value);
 }
 
+// Mirror handoff_review.rs and handoff_fields.rs using the original owner
+// snapshot. Only the finite category leaves this function. In particular,
+// neither a failure string nor a scope entry is copied into the preview.
+const codeScopes = new Set(["worktree:read", "worktree:write", "worktree:exec", "model.request"]);
+
+export function handoffSourceAllowed(task: OrchestrationTask) {
+  return task.handoffSource === true && Array.isArray(task.requestedScope)
+    && task.requestedScope.every((s) => typeof s === "string" && (codeScopes.has(s)
+      || /^(?:db|hbase|redis|git|storage|fs|sftp|ssh|tunnel|terminal|workspace)\.[^\s]+$/.test(s)));
+}
+
+function operation(scope: string[]): HandoffCode {
+  const kinds = new Set<HandoffCode>();
+  for (const action of scope) {
+    if (action === "worktree:read") continue;
+    if (action === "worktree:write") kinds.add("workspaceChange");
+    else if (action === "model.request") kinds.add("modelRequest");
+    else {
+      switch (action.split(".", 1)[0]) {
+        case "db": case "hbase": case "redis": kinds.add("database"); break;
+        case "fs": case "sftp": case "storage": kinds.add("files"); break;
+        case "git": kinds.add("revisionControl"); break;
+        case "ssh": case "tunnel": case "terminal": kinds.add("connection"); break;
+        default: kinds.add("other");
+      }
+    }
+  }
+  if (!kinds.size && scope.includes("worktree:read")) return "workspaceRead";
+  return kinds.size === 1 ? [...kinds][0] : "other";
+}
+
+function errorCategory(reason: string | null | undefined): HandoffCode | null {
+  if (reason == null) return "noneRecorded";
+  if (typeof reason !== "string") return null;
+  switch (reason) {
+    case "EFFECT_UNKNOWN": case "EXIT_UNVERIFIED": case "WORKER_LOST": return "uncertain";
+    case "TIMEOUT": case "WORKER_TIMEOUT": case "DEADLINE_EXCEEDED": return "timeout";
+    case "POLICY_DENIED": case "PERMISSION_DENIED": case "CAPABILITY_DENIED": return "denied";
+    case "BUDGET_EXCEEDED": case "RATE_LIMITED": return "limit";
+    default: return "unclassified";
+  }
+}
+
+function matchesTaskFact(source: OrchestrationTask, item: HandoffItem) {
+  switch (item.itemId) {
+    case "operation": return item.content === operation(source.requestedScope ?? []);
+    case "taskState": return item.content === source.state;
+    case "errorCategory": return item.content === errorCategory(source.failureReason);
+    case "durationBucket": {
+      const elapsed = source.updatedAtMs - source.createdAtMs;
+      return item.content === (elapsed < 60_000 ? "underMinute" : elapsed < 600_000 ? "oneToTenMinutes"
+        : elapsed < 3_600_000 ? "tenToSixtyMinutes" : "hourOrLonger");
+    }
+    // A database receipt has its own provenance. Task metadata cannot
+    // establish the outcome of a Worker read.
+    case "readIssue": case "mysqlReadIssue": return true;
+  }
+}
+
 export function handoffTarget(source: OrchestrationTask, row: OrchestrationTask) {
-  if (source.handoffSource !== true || row.handoffTarget !== true || row.runId !== source.runId || row.id === source.id ||
+  if (!handoffSourceAllowed(source) || row.handoffTarget !== true || row.runId !== source.runId || row.id === source.id ||
+    !Array.isArray(row.requestedScope) || !row.requestedScope.every((s) => codeScopes.has(s)) ||
     row.parentTaskId || row.planOnly || row.operationId || !["Codex", "Claude Code", "ACP · Gemini"].includes(row.agentId)) return false;
   return row.state === "ready" && !row.activeDispatchId && row.attemptCount === 0 ||
     row.state === "running" && !!row.activeDispatchId && row.slotHeld === true && row.dispatchState === "active";
@@ -133,7 +193,12 @@ function validRead(value: unknown, dispatch: string | null | undefined, expires:
 }
 
 export function readHandoffPreview(response: OrchestrationResponse<unknown>, id: string,
-  expected: HandoffSelection, agent: string, now: number, dispatch?: string | null): HandoffPreview | null {
+  expected: HandoffSelection, agent: string, now: number, source: OrchestrationTask): HandoffPreview | null {
+  if (!source || !handoffSourceAllowed(source) || source.id !== expected.sourceTaskId ||
+    source.runId !== expected.runId || source.revision !== expected.sourceRevision ||
+    ![source.createdAtMs, source.updatedAtMs, now].every(Number.isSafeInteger) ||
+    source.createdAtMs < 0 || source.updatedAtMs < source.createdAtMs || source.updatedAtMs > now ||
+    !expected.fields.every((field) => selectableHandoffFields(source, expected.purpose).includes(field))) return null;
   const reads = expected.fields.filter(isReadIssue);
   if (reads.length > 1) return null;
   const diagnostic = reads.length === 1;
@@ -148,14 +213,14 @@ export function readHandoffPreview(response: OrchestrationResponse<unknown>, id:
     p.targetThread !== expected.targetThread || p.targetAgent !== agent || !selectionMatches(p.selection, expected) ||
     typeof p.expiresAtMs !== "number" || !Number.isSafeInteger(p.expiresAtMs) ||
     p.expiresAtMs <= now || p.expiresAtMs > now + 120_000 ||
-    (diagnostic && (expected.purpose !== "diagnose" || !validRead(p.sourceRead, dispatch, p.expiresAtMs, now))) ||
+    (diagnostic && (expected.purpose !== "diagnose" || !validRead(p.sourceRead, source.activeDispatchId, p.expiresAtMs, now))) ||
     p.deliveryState !== "awaiting_confirmation" || p.budgetBytes !== 256 ||
     !Array.isArray(p.omittedRanges) || p.omittedRanges.length || !Array.isArray(p.selectedItems) ||
     p.selectedItems.length !== expected.fields.length) return null;
   let bytes = 0;
   for (const [index, field] of expected.fields.entries()) {
     const item: unknown = p.selectedItems[index];
-    if (!itemMatches(item, field)) return null;
+    if (!itemMatches(item, field) || !matchesTaskFact(source, item)) return null;
     bytes += item.content.length;
   }
   if (!bytes || bytes > p.budgetBytes || bytes !== p.totalBytes) return null;

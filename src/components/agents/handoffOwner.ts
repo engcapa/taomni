@@ -2,7 +2,7 @@
 // refresh may replace its subscription after prepare, but only the actual
 // review for this pair can continue on that new subscription.
 import type { OrchestrationTask } from "../../lib/orchestration/ipc";
-import { handoffTarget, type HandoffPreview } from "../../lib/orchestration/taskHandoff";
+import { handoffFields, handoffSourceAllowed, handoffTarget, type HandoffPreview } from "../../lib/orchestration/taskHandoff";
 import type { useOrchestrationStore } from "../../stores/orchestrationStore";
 
 type State = ReturnType<typeof useOrchestrationStore.getState>;
@@ -21,7 +21,7 @@ function unique(tasks: OrchestrationTask[], task: OrchestrationTask) {
 export function handoffOwner(state: State, source: OrchestrationTask, generation: string | null) {
   if (!generation || !state.connected || !state.subscriptionId || state.error || state.generation !== generation ||
     state.windowLabel !== "main" || state.page !== "feed" || state.selectedTaskId !== source.id ||
-    source.handoffSource !== true || !unique(state.tasks, source)) return false;
+    !handoffSourceAllowed(source) || !unique(state.tasks, source)) return false;
   const runs = state.runs.filter((row) => row.id === source.runId);
   const current = state.tasks.find((row) => row.id === source.id);
   return runs.length === 1 && runs[0].state === "active" && !!current && taskBinding(current) === taskBinding(source);
@@ -64,7 +64,25 @@ export function observedReview(summary: Summary, preview: HandoffPreview) {
     (summary.omittedCount === undefined || summary.omittedCount === preview.omittedRanges.length);
 }
 
+// Keep only a bounded identity for the approved field IDs. Never retain
+// field values, issue details, source operation or review text on lock.
+const identifiers: readonly string[] = [...handoffFields, "readIssue", "mysqlReadIssue"];
+
+export function fieldMask(fields: readonly string[]) {
+  if (!Array.isArray(fields) || !fields.length || fields.length > handoffFields.length + 1) return 0;
+  let mask = 0;
+  let last = -1;
+  for (const field of fields) {
+    const index = identifiers.indexOf(field);
+    if (index <= last || (index > handoffFields.length && last === handoffFields.length)) return 0;
+    mask |= 1 << index;
+    last = index;
+  }
+  return mask;
+}
+
 export interface ExpectedDelivery {
+  mask: number;
   handoffId: string;
   recipient: string;
   deliveryId?: string;
@@ -72,12 +90,18 @@ export interface ExpectedDelivery {
 
 // A subscription event can beat the command reply. Check both identifiers
 // when a receipt was already observed. Never render unverified delivery text.
-export function matchingDelivery(sourceId: string, summary: Summary, expected: ExpectedDelivery | null) {
+export function matchingDelivery(source: OrchestrationTask, summary: Summary, expected: ExpectedDelivery | null,
+  tasks: OrchestrationTask[]) {
+  const sourceId = source.id;
+  const mask = summary && fieldMask(summary.fields);
+  if (!mask || (summary?.omittedCount !== undefined && summary.omittedCount !== 0)) return false;
   if (!summary || summary.sourceTaskId !== sourceId || typeof summary.handoffId !== "string" ||
     !/^ho-[a-f0-9]{32}$/.test(summary.handoffId) || typeof summary.deliveryId !== "string" ||
     !/^del-[a-f0-9]{32}$/.test(summary.deliveryId) || typeof summary.recipient !== "string" ||
     !summary.recipient || summary.recipient === sourceId ||
     (summary.deliveryState !== "pending" && summary.deliveryState !== "injected")) return false;
-  return !expected || (summary.handoffId === expected.handoffId && summary.recipient === expected.recipient &&
+  const recipients = tasks.filter((row) => row.id === summary.recipient);
+  if (recipients.length !== 1 || recipients[0].runId !== source.runId) return false;
+  return !expected || (mask === expected.mask && summary.handoffId === expected.handoffId && summary.recipient === expected.recipient &&
     (!expected.deliveryId || summary.deliveryId === expected.deliveryId));
 }
