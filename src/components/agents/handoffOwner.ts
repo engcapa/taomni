@@ -90,6 +90,15 @@ export interface ExpectedDelivery {
   deliveryId?: string;
 }
 
+// The list projects only the latest handoff. A new transfer may replace a
+// completed one, but neither identifier of an acknowledgment can be reused.
+export function conflictsWithAcknowledgment(source: OrchestrationTask, summary: Summary,
+  acknowledged: ExpectedDelivery | null, tasks: OrchestrationTask[]) {
+  return !!summary && !!acknowledged &&
+    (summary.handoffId === acknowledged.handoffId || summary.deliveryId === acknowledged.deliveryId) &&
+    (summary.deliveryState !== "injected" || !matchingDelivery(source, summary, acknowledged, tasks));
+}
+
 // A subscription event can beat the command reply. Check both identifiers
 // when a receipt was already observed. Never render unverified delivery text.
 export function matchingDelivery(source: OrchestrationTask, summary: Summary, expected: ExpectedDelivery | null,

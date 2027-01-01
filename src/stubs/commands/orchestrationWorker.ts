@@ -1,5 +1,6 @@
 import { samplePreview } from "./orchestrationSampleInput";
 import { sqliteOwnerFixture } from "./orchestrationSqliteReceipt";
+import { handoffHistory } from "./orchestrationHandoff";
 import { selectedDirectoryFixture } from "./orchestrationSelectedDirectory";
 import { includeGraphFixture } from "./orchestrationIncludeGraph";
 import { directoryLimitFixture } from "./orchestrationDirectoryLimit";
@@ -29,7 +30,7 @@ export function workerFixture(cmd: string, args: Record<string, unknown>, state:
     case "orchestration_storage_session": return storageFixture(args, state.generation, state);
     case "orchestration_remote_session": return remoteFixture(args, state.generation);
     case "orchestration_database_session": return (args.request as { sqliteApproval?: unknown })?.sqliteApproval
-      ? sqliteOwnerFixture(args, state) : databaseFixture(args, state.generation, state);
+      ? sqliteOwnerFixture(args, state) : handoffHistory(args, state) ?? databaseFixture(args, state.generation, state);
     case "orchestration_note_session": return (args.request as { owner?: unknown })?.owner
       ? noteOwnerFixture(args, state) : noteFixture(args, state);
   }

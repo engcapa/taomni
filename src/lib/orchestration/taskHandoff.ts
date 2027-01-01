@@ -1,4 +1,5 @@
 import type { OrchestrationResponse, OrchestrationTask } from "./ipc";
+import type { DatabaseRecord } from "./databaseSession";
 
 export const handoffFields = ["operation", "durationBucket", "errorCategory", "taskState"] as const;
 const postgresFields = [...handoffFields, "readIssue"] as const;
@@ -149,8 +150,8 @@ function matchesTaskFact(source: OrchestrationTask, item: HandoffItem) {
       return item.content === (elapsed < 60_000 ? "underMinute" : elapsed < 600_000 ? "oneToTenMinutes"
         : elapsed < 3_600_000 ? "tenToSixtyMinutes" : "hourOrLonger");
     }
-    // A database receipt has its own provenance. Task metadata cannot
-    // establish the outcome of a Worker read.
+    // Verify these against history in matchesHandoffRead. A task snapshot
+    // alone cannot establish the outcome of a Worker read.
     case "readIssue": case "mysqlReadIssue": return true;
   }
 }
@@ -248,6 +249,30 @@ export function handoffDecision(p: HandoffPreview, deliveryMode: HandoffMode) {
     handoffId: p.handoffId, targetThread: p.targetThread, previewHash: p.previewHash,
     runId: p.selection.runId, deliveryMode,
   };
+}
+
+// The owner receives a bounded, typed history sorted by update time and
+// then row ID. An older dispatch can finish after this read. Compare starts
+// first, and use the returned ordering for ties. Core rechecks the original
+// audit record, action, lease and insertion order inside its write transaction.
+export function matchesHandoffRead(preview: HandoffPreview, rows: DatabaseRecord[], now: number) {
+  const read = preview.sourceRead;
+  const items = preview.selectedItems.filter((item) => isReadIssue(item.itemId));
+  if (!read || items.length !== 1 || preview.selection.purpose !== "diagnose" ||
+    !Number.isSafeInteger(now) || now < read.finishedAtMs || now >= preview.expiresAtMs) return false;
+  const item = items[0];
+  if (item.kind !== "read_receipt" || !preview.selection.fields.includes(item.itemId)) return false;
+  const index = rows.findIndex((row) => row.operationId === read.operationId);
+  const row = rows[index];
+  if (!row || row.dispatchId !== read.dispatchId || row.startedAtMs !== read.startedAtMs ||
+    row.updatedAtMs !== read.finishedAtMs || row.expiresAtMs !== preview.expiresAtMs ||
+    (row.state !== "permissions" && row.state !== "route")) return false;
+  if (rows.some((other, i) => i !== index && (other.operationId === row.operationId ||
+    other.startedAtMs > row.startedAtMs || (other.startedAtMs === row.startedAtMs && i < index &&
+      (other.dispatchId === row.dispatchId || other.updatedAtMs === row.updatedAtMs))))) return false;
+  return item.content === (item.itemId === "readIssue"
+    ? row.state === "permissions" ? "postgresPermissions" : "postgresRoute"
+    : row.state === "permissions" ? "mysqlPermissions" : "mysqlRoute");
 }
 
 export function readHandoffReceipt(response: OrchestrationResponse<unknown>, id: string, handoff: string,

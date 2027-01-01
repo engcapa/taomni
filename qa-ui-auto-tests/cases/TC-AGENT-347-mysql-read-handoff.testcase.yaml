@@ -172,6 +172,60 @@ steps:
 - assert_not_visible: '[data-testid="fleet-handoff-injected"]'
 - screenshot: tc-agent-347-waiting.png
 - assert_no_runtime_errors: null
+- open: ${cfg.app.base_url}/?fleetFixture=mysql-read-handoff&handoffRead=newer
+- wait_for: '[data-testid="welcome-panel"]'
+- click: '[data-testid="home-open-agents"]'
+- wait_for: '[data-testid="fleet-task-item-T-145"]'
+- click: '[data-testid="fleet-task-item-T-145"]'
+- wait_for: '[data-testid="fleet-handoff-card"]'
+- select_option:
+    selector: '[data-testid="fleet-handoff-target"]'
+    value: T-147
+- select_option:
+    selector: '[data-testid="fleet-handoff-purpose"]'
+    value: diagnose
+- click: '[data-testid="fleet-handoff-field-taskState"]'
+- click: '[data-testid="fleet-handoff-field-mysqlReadIssue"]'
+- assert_enabled: '[data-testid="fleet-handoff-review"]'
+- press:
+    selector: '[data-testid="fleet-handoff-review"]'
+    key: Space
+- assert_text:
+    selector: '[data-testid="fleet-handoff-preview"]'
+    contains: mysqlPermissions
+- assert_text:
+    selector: '[data-testid="fleet-handoff-read-origin"]'
+    contains: disp-145
+- assert_enabled: '[data-testid="fleet-handoff-approve"]'
+- press:
+    selector: '[data-testid="fleet-handoff-approve"]'
+    key: Enter
+- assert_text:
+    selector: '[data-testid="fleet-handoff-notice"]'
+    contains: Could not verify the original read
+- assert_focus_on: '[data-testid="fleet-handoff-notice"]'
+- assert_not_visible: '[data-testid="fleet-handoff-preview"]'
+- assert_not_visible: '[data-testid="fleet-handoff-read-origin"]'
+- assert_not_visible: '[data-testid="fleet-handoff-approve"]'
+- assert_not_visible: '[data-testid="fleet-handoff-confirmed"]'
+- assert_not_visible: '[data-testid="fleet-handoff-injected"]'
+- assert_enabled: '[data-testid="fleet-handoff-revoke"]'
+- press:
+    selector: '[data-testid="fleet-handoff-notice"]'
+    key: Escape
+- assert_text:
+    selector: '[data-testid="fleet-handoff-notice"]'
+    contains: Outcome unknown
+- assert_enabled: '[data-testid="fleet-handoff-recheck"]'
+- press:
+    selector: '[data-testid="fleet-handoff-recheck"]'
+    key: Space
+- assert_text:
+    selector: '[data-testid="fleet-handoff-notice"]'
+    contains: selection changed
+- assert_not_visible: '[data-testid="fleet-handoff-confirmed"]'
+- assert_not_visible: '[data-testid="fleet-handoff-injected"]'
+- assert_no_runtime_errors: null
 verification:
   review: reviewed
   requirements:
@@ -427,12 +481,104 @@ verification:
     - 89
     - 90
     - 92
+  - id: R4
+    requirement: Recheck the original source before approval. Stop when another read supersedes it.
+    ui_standard:
+    - UI-BTN-01
+    - UI-SEL-01
+    - UI-CHK-01
+    - UI-KEY-01
+    - UI-FOC-02
+    - UI-I18N-01
+    - UI-A11Y-01
+    actions:
+    - 93
+    - 95
+    - 97
+    - 99
+    - 100
+    - 101
+    - 102
+    - 104
+    - 108
+    - 117
+    - 120
+    checkpoints:
+    - step: 94
+      expectation: The main window is available.
+    - step: 96
+      expectation: The original MySQL task is visible.
+    - step: 98
+      expectation: The source can prepare a handoff.
+    - step: 103
+      expectation: A task fact and one diagnostic field are selected.
+    - step: 105
+      expectation: The original diagnostic code matches its receipt during preparation.
+    - step: 106
+      expectation: Only the owner sees the dispatch reference.
+    - step: 107
+      expectation: The owner may request confirmation while the preview is valid.
+    - step: 109
+      expectation: The changed read cannot authorize a delivery.
+    - step: 110
+      expectation: Focus moves to the source verification warning.
+    - step: 111
+      expectation: The conflicting diagnostic code stays hidden.
+    - step: 112
+      expectation: No private operation reference is shown.
+    - step: 113
+      expectation: The owner cannot confirm the changed source.
+    - step: 114
+      expectation: The conflicting facts never appear queued.
+    - step: 115
+      expectation: No recipient acknowledgment is inferred.
+    - step: 116
+      expectation: The owner can still request withdrawal of the original preview.
+    - step: 118
+      expectation: The newer read also invalidates the original approval in the simulated service.
+    - step: 119
+      expectation: Only status lookup can resolve the stale request.
+    - step: 121
+      expectation: The original review is still awaiting confirmation. The user must select again.
+    - step: 122
+      expectation: Withdrawal cannot enqueue a delivery.
+    - step: 123
+      expectation: The source never acknowledges on behalf of the recipient.
+    - step: 124
+      expectation: No renderer error occurs.
+    results:
+    - 94
+    - 96
+    - 98
+    - 103
+    - 105
+    - 106
+    - 107
+    - 109
+    - 110
+    - 111
+    - 112
+    - 113
+    - 114
+    - 115
+    - 116
+    - 118
+    - 119
+    - 121
+    - 122
+    - 123
+    - 124
   visual:
   - check: Read category and private receipt remain visually distinct
     method: manual
     reason: Check English and Chinese, both themes, font endpoints, keyboard focus on preview and withdrawal, long dispatch IDs,
       wrapping and disabled states in the owning window.
   native:
+  - check: Compare the diagnostic history with the original confirmation and the recipient's queue.
+    method: external
+    reason: Verify the operation, dispatch, start, finish, deadline and failure reason at both checks. Interrupt the source
+      or start a newer read while approval is open. Check withdrawal separately. Compare delivery and handoff IDs with
+      the independent mailbox acknowledgment. Receipt alone cannot prove that a worker acted on the contents.
   - method: external
     check: Verify every selected category and delivery against the original source and independent recipient.
     reason: In a disposable QA run compare the approved operation scope, duration bucket, state and failure category

@@ -50,6 +50,8 @@ function Transfer({ source, targets, generation, epoch }: Props) {
   const [opened, setOpen] = useState(source.uiKind === "handoff" || !!source.handoff);
   const view = useTaskHandoff(source, targets, generation, epoch);
   const { preview, busy, notice, receipt } = view;
+  const checking = busy === "verify";
+  const showDetails = !checking && notice !== "readUnknown";
   const available = selectableHandoffFields(source, view.purpose);
   const summary = view.summary;
   const pending = summary?.deliveryState === "pending" || receipt?.deliveryState === "pending" &&
@@ -61,16 +63,17 @@ function Transfer({ source, targets, generation, epoch }: Props) {
 
   useLayoutEffect(() => {
     if (busy) return;
-    if (preview) root.current?.querySelector<HTMLElement>('[data-testid="fleet-handoff-preview"]')?.focus();
+    if (preview) root.current?.querySelector<HTMLElement>(notice === "readUnknown"
+      ? '[data-testid="fleet-handoff-notice"]' : '[data-testid="fleet-handoff-preview"]')?.focus();
     if (!preview && previous.current) {
       root.current?.querySelector<HTMLElement>('[role="alert"], [role="status"], select:not(:disabled)')?.focus();
     }
     previous.current = !!preview;
-  }, [busy, preview]);
+  }, [busy, preview, notice]);
 
   function escape(event: KeyboardEvent<HTMLElement>) {
     if (event.key !== "Escape" || event.repeat || event.nativeEvent.isComposing ||
-      event.nativeEvent.keyCode === 229 || event.defaultPrevented || busy ||
+      event.nativeEvent.keyCode === 229 || event.defaultPrevented || (busy && !checking) ||
       (event.target as HTMLElement).closest("select,[role=combobox]")) return;
     event.preventDefault();
     event.stopPropagation();
@@ -109,13 +112,15 @@ function Transfer({ source, targets, generation, epoch }: Props) {
         {summary?.deliveryState === "injected" && <p data-testid="fleet-handoff-injected" role="status"
           className="text-[var(--taomni-success-text)]">
           {t("orchestration.handoffInjected")} · {summary.recipient}
+          <span className="block break-all font-mono">{summary.deliveryId}</span>
+          <span className="block text-[var(--taomni-text-muted)]">{t("orchestration.transferReceiptLimit")}</span>
         </p>}
         {notice && <p role={notice === "rejected" ? "status" : "alert"} tabIndex={-1}
           className="text-[var(--taomni-text-muted)]" data-testid="fleet-handoff-notice">{text(notice)}</p>}
         {notice === "receiptUnknown" ? <Button disabled={!!busy} data-testid="fleet-handoff-recheck"
           onClick={() => void view.refresh()}>{t("orchestration.transferRefresh")}</Button>
           : preview ? <>
-            <div data-testid="fleet-handoff-preview" tabIndex={-1} className="space-y-1.5 break-all">
+            {showDetails && <div data-testid="fleet-handoff-preview" tabIndex={-1} className="space-y-1.5 break-all">
               <p className="font-medium">{t("orchestration.transferRoute", {
                 source: preview.sourceTaskId, revision: preview.selection.sourceRevision,
                 target: preview.targetThread, agent: preview.targetAgent, version: preview.selection.targetRevision,
@@ -136,12 +141,12 @@ function Transfer({ source, targets, generation, epoch }: Props) {
               </dl>
               <p>{t("orchestration.transferLimit", { bytes: preview.totalBytes, budget: preview.budgetBytes })}</p>
               <p>{t("orchestration.transferExpiry", { time: new Date(preview.expiresAtMs).toLocaleTimeString() })}</p>
-            </div>
+            </div>}
             <div className="flex flex-wrap gap-2">
-              <Button data-testid="fleet-handoff-revoke" disabled={!!busy}
+              <Button data-testid="fleet-handoff-revoke" disabled={!!busy && !checking}
                 onClick={() => void view.decide("revoke")}>{t("orchestration.transferRevoke")}</Button>
-              <Button variant="primary" data-testid="fleet-handoff-approve" disabled={!!busy}
-                onClick={() => void view.decide("native")}>{t("orchestration.handoffApprove")}</Button>
+              {showDetails && <Button variant="primary" data-testid="fleet-handoff-approve" disabled={!!busy}
+                onClick={() => void view.decide("native")}>{t("orchestration.handoffApprove")}</Button>}
             </div>
           </> : !targets.length ? <p role="status">{t("orchestration.transferNoTarget")}</p> : <>
             <RecipientList targets={targets} selected={view.targetId} change={view.select} disabled={!view.editable} />

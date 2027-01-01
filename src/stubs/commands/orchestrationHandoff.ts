@@ -5,7 +5,35 @@ import {
   type HandoffPreview, type HandoffPurpose,
 } from "../../lib/orchestration/taskHandoff";
 import type { OrchestrationResponse } from "../../lib/orchestration/ipc";
+import type { DatabaseRecord } from "../../lib/orchestration/databaseSession";
 import type { StubState } from "./orchestrationSeed";
+
+const issuedReads = new WeakMap<object, { original: DatabaseRecord; seen: boolean; newer?: DatabaseRecord }>();
+
+export function handoffHistory(args: Record<string, unknown>, state: { generation: string }) {
+  const query = new URLSearchParams(window.location.search);
+  const fixture = query.get("fleetFixture");
+  if (fixture !== "read-handoff" && fixture !== "mysql-read-handoff") return;
+  const { generation, taskId, dispatchId, command } = args.request as {
+    generation: string; taskId: string; dispatchId: string; command: { type: string };
+  };
+  if (generation !== state.generation || taskId !== "T-145" || dispatchId !== "disp-145" || command.type !== "history") return;
+  const issued = issuedReads.get(state);
+  const items: DatabaseRecord[] = [];
+  if (issued) {
+    const row = { ...issued.original };
+    if (query.get("handoffRead") === "category") row.state = row.state === "route" ? "permissions" : "route";
+    if (query.get("handoffRead") === "newer" && issued.seen) {
+      const now = Date.now();
+      issued.newer ??= { ...row, operationId: "e9719053-1122-493f-be92-ed290de03df9",
+        startedAtMs: now - 1500, updatedAtMs: now - 500, expiresAtMs: now + 45000, state: "revoked" };
+      items.push(issued.newer);
+    }
+    items.push(row);
+    issued.seen = true;
+  }
+  return { generation, taskId, dispatchId, status: "history", items };
+}
 
 export function subscribeReadHandoff(state: Pick<StubState, "tasks" | "fixtureApplied">, fixture: string | null) {
   const mismatched = fixture === "read-handoff-mismatch";
@@ -73,6 +101,13 @@ export function handoffFixture(s: StubState, cmd: string, params: Record<string,
         startedAtMs: now - 15_000, finishedAtMs: now - 5_000,
       } } : {}),
     };
+    if (preview.sourceRead) {
+      const { operationId, dispatchId, startedAtMs, finishedAtMs } = preview.sourceRead;
+      issuedReads.set(s, { seen: false, original: {
+        operationId, dispatchId, startedAtMs, updatedAtMs: finishedAtMs, expiresAtMs: preview.expiresAtMs,
+        state: diagnostic === "mysqlReadIssue" ? "permissions" : "route",
+      } });
+    }
     for (const prior of s.handoffs) {
       if (prior.preview.sourceTaskId === source.id && prior.deliveryState === "awaiting_confirmation") {
         prior.deliveryState = "rejected";
@@ -92,7 +127,7 @@ export function handoffFixture(s: StubState, cmd: string, params: Record<string,
     !matches(params, handoffDecision(preview, params.deliveryMode)) || target.agentId !== preview.targetAgent) return fail;
   const selection = handoffSelection(source, target, preview.selection.purpose, preview.selection.fields);
   if (!selection || !matches(selection, preview.selection) ||
-    (preview.sourceRead && preview.sourceRead.dispatchId !== source.activeDispatchId)) return fail;
+    (preview.sourceRead && (preview.sourceRead.dispatchId !== source.activeDispatchId || issuedReads.get(s)?.newer))) return fail;
   const deliveryState = params.deliveryMode === "native" ? "pending" : "rejected";
   const deliveryId = deliveryState === "pending" ? "del-" + token : "";
   entry.deliveryState = deliveryState;

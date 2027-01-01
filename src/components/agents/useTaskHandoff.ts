@@ -1,19 +1,21 @@
 import { useLayoutEffect, useRef, useState } from "react";
 import { orchestrationRequest, type OrchestrationTask } from "../../lib/orchestration/ipc";
+import { readDatabaseHistory } from "../../lib/orchestration/databaseSession";
 import {
-  handoffDecision, selectableHandoffFields, handoffSelection, readHandoffPreview, readHandoffReceipt,
+  handoffDecision, selectableHandoffFields, handoffSelection, matchesHandoffRead, readHandoffPreview, readHandoffReceipt,
   type HandoffField, type HandoffMode, type HandoffPreview, type HandoffPurpose, type HandoffReceipt,
 } from "../../lib/orchestration/taskHandoff";
 import { useOrchestrationStore as fleet } from "../../stores/orchestrationStore";
 import { useVaultStore as vault } from "../../stores/vaultStore";
 import { useDeadline } from "./FleetApproval";
 import {
-  fieldMask, handoffOwner, matchingDelivery, matchingRecipient, observedReview, precedingSummary, taskBinding, type ExpectedDelivery,
+  conflictsWithAcknowledgment, fieldMask, handoffOwner, matchingDelivery, matchingRecipient, observedReview, precedingSummary,
+  taskBinding, type ExpectedDelivery,
 } from "./handoffOwner";
 import { security } from "./useDisclosureOwner";
 
-type Notice = "changed" | "expired" | "rejected" | "unavailable" | "receiptUnknown";
-type Action = "prepare" | HandoffMode | "refresh";
+type Notice = "changed" | "expired" | "rejected" | "unavailable" | "receiptUnknown" | "readUnknown";
+type Action = "prepare" | HandoffMode | "refresh" | "verify";
 type Pending = HandoffReceipt & ExpectedDelivery;
 
 export function useTaskHandoff(source: OrchestrationTask, targets: OrchestrationTask[], generation: string, epoch: number) {
@@ -33,6 +35,7 @@ export function useTaskHandoff(source: OrchestrationTask, targets: Orchestration
   const active = useRef<HandoffPreview | null>(null);
   const submitted = useRef<ExpectedDelivery | null>(null);
   const uncertain = useRef<ExpectedDelivery | null>(null);
+  const acknowledged = useRef<ExpectedDelivery | null>(null);
   const expected = () => submitted.current ?? uncertain.current ?? receipt;
   const target = targets.find((row) => row.id === targetId);
   const selection = target && purpose && handoffSelection(source, target, purpose, fields);
@@ -101,11 +104,22 @@ export function useTaskHandoff(source: OrchestrationTask, targets: Orchestration
         }
         return;
       }
-      const observed = fleet.getState().tasks.find((row) => row.id === source.id)?.handoff;
+      const state = fleet.getState();
+      const observed = state.tasks.find((row) => row.id === source.id)?.handoff;
       const waiting = expected();
-      if (observed?.deliveryState === "pending" || (waiting && observed?.deliveryState === "injected")) {
-        if (!matchingDelivery(source, observed, waiting, fleet.getState().tasks)) {
-          if (waiting) uncertain.current = waiting;
+      const conflict = conflictsWithAcknowledgment(source, observed, acknowledged.current, state.tasks);
+      const matches = matchingDelivery(source, observed, waiting, state.tasks);
+      if (!conflict && matches && observed?.deliveryState === "injected" && observed.handoffId && observed.deliveryId) {
+        acknowledged.current = { handoffId: observed.handoffId, deliveryId: observed.deliveryId,
+          recipient: observed.recipient, mask: fieldMask(observed.fields) };
+      }
+      // A previous acknowledgment may still be visible before the first
+      // event for a newly prepared delivery on this subscription.
+      const earlier = waiting && observed?.handoffId !== waiting.handoffId &&
+        previous.current === precedingSummary(state, observed);
+      if (conflict || observed?.deliveryState === "pending" || (waiting && !earlier && observed?.deliveryState === "injected")) {
+        if (conflict || !matches || !observed) {
+          if (waiting || conflict) uncertain.current = waiting ?? acknowledged.current;
           if (receipt) record(null);
           if (targetId || active.current || receipt) abandon("receiptUnknown");
           else report("receiptUnknown");
@@ -141,7 +155,7 @@ export function useTaskHandoff(source: OrchestrationTask, targets: Orchestration
   });
 
   useLayoutEffect(() => {
-    if (expired && !flight.current) abandon("expired");
+    if (expired && (!flight.current || busy === "verify")) abandon("expired");
   }, [expired]);
 
   const editable = visible && !loading && !busy && !preview && !receipt && notice !== "receiptUnknown";
@@ -167,6 +181,32 @@ export function useTaskHandoff(source: OrchestrationTask, targets: Orchestration
     setFields((old) => selectableHandoffFields(source, purpose).filter((item) => field === item ? !old.includes(item) : old.includes(item)));
   }
 
+  // A database history request is read-only. Withdrawal can supersede it
+  // until the actual handoff.confirm request has been sent.
+  async function verifyRead(review: HandoffPreview, id: string) {
+    const read = review.sourceRead;
+    if (!read) return false;
+    work("verify");
+    let verified = false;
+    try {
+      const rows = await readDatabaseHistory({ generation, taskId: source.id, dispatchId: read.dispatchId });
+      verified = matchesHandoffRead(review, rows, Date.now());
+    } catch {
+      // Preserve only what is needed to withdraw the original preview.
+    }
+    if (flight.current !== id) return false;
+    if (!ready() || !valid(review)) { abandon("changed"); return false; }
+    if (review.expiresAtMs <= Date.now()) { abandon("expired"); return false; }
+    if (verified) return true;
+    const hidden = { ...review, sourceRead: undefined, selectedItems: [] };
+    active.current = hidden;
+    show(hidden);
+    report("readUnknown");
+    flight.current = null;
+    work(null);
+    return false;
+  }
+
   async function prepare() {
     if (!target || !selection || !editable || flight.current || !ready()) return;
     if (!valid(null)) return abandon("changed");
@@ -177,13 +217,15 @@ export function useTaskHandoff(source: OrchestrationTask, targets: Orchestration
     report(null);
     const response = await orchestrationRequest<unknown>("handoff.prepare", selection, id);
     if (flight.current !== id) return;
-    flight.current = null;
-    work(null);
     const result = readHandoffPreview(response, id, selection, target.agentId, Date.now(), source);
     if (!result) return abandon("unavailable");
     if (!valid(result)) return abandon("changed");
     active.current = result;
     show(result);
+    if (result.sourceRead && !await verifyRead(result, id)) return;
+    if (flight.current !== id) return;
+    flight.current = null;
+    work(null);
   }
 
   async function refresh() {
@@ -210,11 +252,17 @@ export function useTaskHandoff(source: OrchestrationTask, targets: Orchestration
   }
 
   async function decide(mode: HandoffMode) {
-    if (!preview || active.current !== preview || flight.current || receipt || !ready()) return;
+    if (!preview || active.current !== preview || receipt || submitted.current || !ready() ||
+      (flight.current && !(mode === "revoke" && busy === "verify")) ||
+      (notice === "readUnknown" && mode !== "revoke")) return;
     if (!valid(preview)) return abandon("changed");
     if (preview.expiresAtMs <= Date.now()) return abandon("expired");
     const id = crypto.randomUUID();
     flight.current = id;
+    if (mode === "native" && preview.sourceRead && !await verifyRead(preview, id)) return;
+    if (flight.current !== id) return;
+    if (!ready() || !valid(preview)) return abandon("changed");
+    if (preview.expiresAtMs <= Date.now()) return abandon("expired");
     const mask = fieldMask(preview.selection.fields);
     submitted.current = { handoffId: preview.handoffId, recipient: preview.targetThread, mask };
     work(mode);
@@ -241,7 +289,8 @@ export function useTaskHandoff(source: OrchestrationTask, targets: Orchestration
     await refresh();
   }
 
-  const summary = matchingDelivery(source, source.handoff, expected(), fleet.getState().tasks) ? source.handoff : null;
+  const summary = notice !== "receiptUnknown" && matchingDelivery(source, source.handoff, expected(), fleet.getState().tasks)
+    ? source.handoff : null;
   return {
     targetId, target, purpose, fields, selection, preview: expired ? null : preview, receipt, visible, summary,
     busy: busy ?? (loading ? "refresh" : null),

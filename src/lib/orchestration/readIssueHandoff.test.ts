@@ -1,8 +1,9 @@
 import { describe, expect, it } from "vitest";
 import { createSeedState } from "../../stubs/commands/orchestrationSeed";
 import { handoffFixture } from "../../stubs/commands/orchestrationHandoff";
-import { handoffSelection, readHandoffPreview, type HandoffPreview } from "./taskHandoff";
+import { handoffSelection, matchesHandoffRead, readHandoffPreview, type HandoffPreview } from "./taskHandoff";
 import type { OrchestrationTask } from "./ipc";
+import type { DatabaseRecord } from "./databaseSession";
 
 function setup(mysql = false) {
   const state = createSeedState();
@@ -125,5 +126,49 @@ describe("independent MySQL column diagnosis", () => {
       change(preview);
       expect(read()).toBeNull();
     }
+  });
+});
+
+describe("independent verification of a diagnostic preview against the original receipt", () => {
+  function sample(mysql: boolean) {
+    const { preview } = setup(mysql);
+    const { operationId, dispatchId, startedAtMs, finishedAtMs } = preview.sourceRead!;
+    const row: DatabaseRecord = { operationId, dispatchId, startedAtMs, updatedAtMs: finishedAtMs,
+      state: mysql ? "permissions" : "route", expiresAtMs: preview.expiresAtMs };
+    return { preview, row };
+  }
+
+  it.each([false, true])("matches the exact read at preparation and before sending (mysql=%s)", (mysql) => {
+    const { row, preview } = sample(mysql);
+    const match = (rows: DatabaseRecord[]) => matchesHandoffRead(preview, rows, Date.now());
+    expect(match([row])).toBe(true);
+    expect(match([])).toBe(false);
+    expect(match([row, row])).toBe(false);
+    for (const change of [
+      { operationId: crypto.randomUUID() }, { dispatchId: "other" },
+      { startedAtMs: row.startedAtMs + 1 }, { updatedAtMs: row.updatedAtMs - 1 },
+      { expiresAtMs: row.expiresAtMs - 1 }, { state: "failed" as const }, { state: "consumed" as const },
+    ]) expect(match([{ ...row, ...change }])).toBe(false);
+    const changed = { ...row, state: mysql ? "route" as const : "permissions" as const };
+    expect(match([changed])).toBe(false);
+    preview.selectedItems[0].content = mysql ? "mysqlRoute" : "postgresPermissions";
+    expect(match([row])).toBe(false);
+    expect(match([changed])).toBe(true);
+    preview.selectedItems[0].itemId = mysql ? "readIssue" : "mysqlReadIssue";
+    expect(match([changed])).toBe(false);
+  });
+
+  it.each([false, true])("uses original start order when an older operation finishes later (mysql=%s)", (mysql) => {
+    const { row, preview } = sample(mysql);
+    const old = { ...row, operationId: crypto.randomUUID(), startedAtMs: row.startedAtMs - 1000,
+      updatedAtMs: row.updatedAtMs + 1, expiresAtMs: row.expiresAtMs - 1000, dispatchId: "previous", state: "revoked" as const };
+    const match = (rows: DatabaseRecord[]) => matchesHandoffRead(preview, rows, Date.now());
+    expect(match([old, row])).toBe(true);
+    expect(match([{ ...row, operationId: old.operationId }, row])).toBe(false);
+    expect(match([row, { ...row, operationId: old.operationId }])).toBe(true);
+    expect(match([row, { ...row, operationId: old.operationId, state: "revoked",
+      startedAtMs: row.startedAtMs + 1, updatedAtMs: row.updatedAtMs - 1 }])).toBe(false);
+    expect(matchesHandoffRead(preview, [row], row.expiresAtMs - 1)).toBe(true);
+    expect(matchesHandoffRead(preview, [row], row.expiresAtMs)).toBe(false);
   });
 });
