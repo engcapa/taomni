@@ -230,8 +230,25 @@ fn r1026_rename_rejects_reserved_sensitive_collision_and_ambiguous_symbols() {
         q.verify_headers(PREVIEW, SOURCE.as_bytes(), &originals)
             .is_err()
     );
-    assert!(
+    // A dry-run rename may propose direct dependencies for separate review.
+    // It cannot use ordinary lookup, skip a header, or accept a name collision.
+    assert_eq!(
         q.dependency_names(PREVIEW, SOURCE.as_bytes(), false)
+            .unwrap(),
+        ["bridge.hpp"]
+    );
+    assert_eq!(
+        q.dependency_names(PREVIEW, BRIDGE.as_bytes(), true)
+            .unwrap(),
+        ["math.hpp"]
+    );
+    assert!(
+        q.dependency_names(Recipe::CppReferences, SOURCE.as_bytes(), false)
+            .is_err()
+    );
+    let collision = format!("{SOURCE}int amount = 0;\n");
+    assert!(
+        q.dependency_names(PREVIEW, collision.as_bytes(), false)
             .is_err()
     );
     assert!(
@@ -241,6 +258,11 @@ fn r1026_rename_rejects_reserved_sensitive_collision_and_ambiguous_symbols() {
     assert!(q.verify_group(PREVIEW, SOURCE.as_bytes(), &[]).is_err());
     let mut not_dry = query();
     not_dry.dry_run = false;
+    assert!(
+        not_dry
+            .dependency_names(PREVIEW, SOURCE.as_bytes(), false)
+            .is_err()
+    );
     assert!(
         not_dry
             .verify_group(PREVIEW, SOURCE.as_bytes(), &originals)

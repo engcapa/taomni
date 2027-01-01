@@ -372,6 +372,11 @@ verification:
     method: manual
     reason: Use both themes, font endpoints, a narrow pane, keyboard completion, IME, focus return and actual dialog ownership.
   native:
+  - check: Compare the offline ACP permissions in a Linux private workspace, a text-only session and a detached window.
+    method: external
+    reason: Verify the advertised turnTsv permission occurs once only in the authorized workspace.
+      Confirm the text-only session and detached window cannot inherit it. Granting table or record review
+      alone must never allow a TSV file to reach the original program.
   - check: Verify the original approved TSV measurements on Windows LPAC, macOS WASI and Linux offline workspace actors
     method: external
     reason: Require orchestration_native_offline_turn_file_keeps_the_original_snapshot_unchanged. Observe four eight-turn trials.

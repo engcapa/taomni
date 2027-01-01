@@ -462,12 +462,15 @@ mod tests {
         let mut implicit = grouped.preview();
         implicit.as_object_mut().unwrap().remove("inlineWorkspace");
         assert_eq!(offline_capabilities(Some(&implicit)).count(), 0);
-        let private: Vec<_> = offline_capabilities(Some(&grouped.preview())).collect();
-        assert_eq!(
-            private.len(),
-            if cfg!(target_os = "linux") { 12 } else { 0 }
-        );
-        for cap in [
+        let mut private: Vec<_> = offline_capabilities(Some(&grouped.preview())).collect();
+        // Check every grant, including duplicates, without relying on wire order.
+        let mut expected = vec![
+            "acp.document",
+            "acp.textOutput",
+            "acp.textFollowup",
+            "acp.contextFollowup",
+            "acp.turnDocument",
+            "acp.turnDocumentSeries",
             "acp.linuxWorkspace",
             "acp.workspaceSnapshot",
             "acp.turnWorkspace",
@@ -475,12 +478,13 @@ mod tests {
             "acp.turnTables",
             "acp.turnRecords",
             "acp.turnTsv",
-            "acp.turnDocumentSeries",
-        ] {
-            assert_eq!(
-                private.iter().filter(|v| **v == cap).count(),
-                usize::from(cfg!(target_os = "linux"))
-            );
+        ];
+        private.sort_unstable();
+        expected.sort_unstable();
+        if cfg!(target_os = "linux") {
+            assert_eq!(private, expected);
+        } else {
+            assert!(private.is_empty());
         }
         for prior in [LINUX_TEXT, WINDOWS_WORKSPACE, MAC_WORKSPACE] {
             data["isolation"] = json!(prior);
@@ -539,6 +543,7 @@ mod tests {
             let peer = Pin::parse(&input.to_string()).unwrap();
             let caps: Vec<_> = offline_capabilities(Some(&peer.preview())).collect();
             assert_eq!(caps.len(), if supported { 6 } else { 0 });
+            assert!(!caps.iter().any(|v| v == "acp.turnTsv"));
             assert_eq!(
                 caps.iter().any(|v| v == "acp.turnDocumentSeries"),
                 supported

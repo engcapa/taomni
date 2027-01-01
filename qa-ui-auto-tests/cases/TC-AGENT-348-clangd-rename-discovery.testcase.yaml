@@ -743,6 +743,11 @@ verification:
       24 px targets and labels. Exercise Tab, Shift+Tab, arrows, Space, Enter, Escape and IME without duplicate decisions.
       Check focus after dismiss, changing members and closing the preview. Keep the existing dialog, no new shortcuts.
   native:
+  - check: Inspect a public source that includes bridge.hpp, where only bridge.hpp names math.hpp.
+    method: external
+    reason: Verify each direct include appears only after approval of its parent. Reject the rename selection
+      on ordinary reference lookup, without dry run or with an existing replacement. Inspect the original
+      bytes and verify zero file changes and no early launch for each rejected request.
   - check: Verify the exact edits with the isolated language service and the original worker
     method: external
     reason: Run orchestration_native_clangd_rename_previews_preserve_all_files_and_allow_one_explicit_lease_claim on a disposable
