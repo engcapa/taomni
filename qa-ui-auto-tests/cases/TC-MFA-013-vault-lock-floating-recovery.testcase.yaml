@@ -7,6 +7,7 @@ description: >-
   account at the same counter. Export still rechecks the master password.
   Browser proves renderer gating; native additionally exercises the production
   admission coordinator, Vault data key and encrypted mfa.db through Rust IPC.
+ui_standard: [UI-DLG-07]
 covers: [F-MFA-1, F-WS-3]
 tags: [mfa, vault, lifecycle, modules, p0]
 modes: [browser, native]
@@ -44,7 +45,7 @@ steps:
 - wait_for: '[data-testid="vault-lock-button"]'
 - click: '[data-testid="vault-lock-button"]'
 - assert_visible: '[data-testid="mfa-floating-locked"]'
-- assert_count: {selector: '[data-testid="mfa-account-code"], [data-testid="mfa-floating-code"], [data-testid="mfa-qr-secret"], [data-testid="mfa-qr-image"]', equal: 0}
+- assert_count: {selector: '[data-testid="vault-unlock-dialog"], [data-testid="mfa-account-code"], [data-testid="mfa-floating-code"], [data-testid="mfa-qr-secret"], [data-testid="mfa-qr-image"]', equal: 0}
 - assert_no_runtime_errors: null
 - click: '[data-testid="nav-mode-home"]'
 - click: '[data-testid="side-tab-sessions"]'
@@ -89,11 +90,12 @@ verification:
     - {step: 25, expectation: The floating view is pinned before switching to Settings.}
     results: [18, 20, 23, 25]
   - id: R2
+    ui_standard: [UI-DLG-07]
     requirement: Lock receipt clears codes from both mounted views; a wrong unlock cannot restore them.
     actions: [26, 28, 30, 34, 35, 36, 38, 39]
     checkpoints:
     - {step: 31, expectation: The pinned floating view shows its locked gate.}
-    - {step: 32, expectation: 'No code, QR image or exported secret remains in the document.'}
+    - {step: 32, expectation: 'No background unlock dialog, code, QR image or exported secret remains in the document.'}
     - {step: 37, expectation: Returning to the MFA tab requires unlock.}
     - {step: 40, expectation: A wrong password is refused.}
     - {step: 41, expectation: Both views remain free of codes after the refusal.}
