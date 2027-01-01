@@ -15,7 +15,7 @@ export function branchesFixture(params: Record<string, unknown>, requestId: stri
   const offset = cursor ? cursor.offset : 0;
   const names = ["feature/docs.v2", "main", ...Array.from({ length: 15 }, (_, i) => "release/r" + String(i).padStart(2, "0")),
     "taomni/attempt/current", "topic/review"];
-  return { ok: true, requestId, result: {
+  return { ok: true, requestId, seq: "32", result: {
     action: "git.list_branches", runId: params.runId, taskId: params.taskId, dispatchId: params.dispatchId,
     review: "a".repeat(64), offset, total: names.length, next: offset ? null : { offset: 16, proof },
     entries: names.slice(offset, offset + 16).map((name) => ({ name, current: name === "taomni/attempt/current" })),

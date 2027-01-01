@@ -132,6 +132,126 @@ it("discards a late result after clear, capability removal, window ownership cha
   }
 });
 
+it("forgets the page and confirmation when subscription or capability is revoked between renders", async () => {
+  await open();
+  await confirm();
+  await ready("list");
+  const { subscriptionId, capabilities } = fleet.getState();
+  act(() => {
+    fleet.setState({ subscriptionId: "new" });
+    fleet.setState({ subscriptionId });
+  });
+  expect(query("list")).toBeNull();
+  expect(query("next")).toBeNull();
+  click("read");
+  await screen.findByTestId("confirm-dialog-confirm");
+  act(() => {
+    fleet.setState({ capabilities: capabilities.filter((value) => value !== branchList) });
+    fleet.setState({ capabilities });
+  });
+  await waitFor(() => expect(screen.queryByTestId("confirm-dialog-confirm")).toBeNull());
+  expect(lists()).toHaveLength(1);
+  expect(by("read")).toBeEnabled();
+});
+
+it("allows non-secret names with an empty profile but retires them across initialization and lock", async () => {
+  await open();
+  expect(vault.getState().state).toBe("empty");
+  await confirm();
+  await ready("list");
+  fireEvent.change(by("filter"), { target: { value: "release" } });
+  act(() => vault.setState({ state: "unlocked" }));
+  expect(query("filter")).toBeNull();
+  expect(query("list")).toBeNull();
+  if (!screen.queryByTestId("fleet-tools-modal")) fireEvent.click(await screen.findByTestId("fleet-run-tools"));
+  await ready("read");
+  await confirm();
+  await ready("list");
+  expect(by("filter")).toHaveValue("");
+  act(() => vault.setState({ state: "locked" }));
+  expect(query("read")).toBeNull();
+  expect(query("list")).toBeNull();
+  expect(lists()).toHaveLength(2);
+});
+
+it("drops a late continuation after a transient lock and discards names on visibility loss", async () => {
+  await open();
+  await confirm();
+  await ready("list");
+  let release!: () => void;
+  invoke.mockImplementationOnce((_cmd, args) => new Promise((resolve) => {
+    release = () => resolve(branchesFixture(args.request.params, args.request.requestId));
+  }));
+  click("next");
+  act(() => {
+    vault.setState({ transitionPending: true });
+    vault.setState({ transitionPending: false });
+  });
+  await act(async () => release());
+  expect(query("list")).toBeNull();
+  await confirm();
+  await ready("list");
+  const hidden = vi.spyOn(document, "hidden", "get").mockReturnValue(true);
+  try {
+    act(() => { document.dispatchEvent(new Event("visibilitychange")); });
+    expect(query("list")).toBeNull();
+    expect(query("read")).toBeNull();
+  } finally {
+    hidden.mockRestore();
+    act(() => { document.dispatchEvent(new Event("visibilitychange")); });
+  }
+  expect(query("list")).toBeNull();
+  expect(by("read")).toBeEnabled();
+});
+
+it("rejects contradictory success, malformed sequence and unexpected envelope fields", async () => {
+  await open();
+  for (const invalid of [{ error: {} }, { next: "other" }, { seq: "00" }, { seq: "18446744073709551616" }]) {
+    click("read");
+    const ok = await screen.findByTestId("confirm-dialog-confirm");
+    invoke.mockImplementationOnce(async (_cmd, args) => ({
+      ...branchesFixture(args.request.params, args.request.requestId), ...invalid,
+    }));
+    fireEvent.click(ok);
+    await ready("error");
+    expect(query("list")).toBeNull();
+  }
+});
+
+it("distinguishes a filter miss on the loaded page from an absent local branch without another disclosure", async () => {
+  await open();
+  await confirm();
+  await ready("list");
+  fireEvent.change(by("filter"), { target: { value: "TOPIC/" } });
+  expect(by("matches")).toHaveTextContent("0 matches in 16 loaded names");
+  expect(by("count")).toHaveTextContent("Local branch names loaded · 16 of 19");
+  expect(by("matches")).toHaveTextContent("More names are available");
+  expect(query("list")).toBeNull();
+  expect(lists()).toHaveLength(1);
+  click("next");
+  await waitFor(() => expect(by("matches")).toHaveTextContent("1 match in 19 loaded names"));
+  expect(by("matches")).not.toHaveTextContent("More names are available");
+  expect(by("list").children).toHaveLength(1);
+  expect(by("list")).toHaveTextContent("topic/review");
+  expect(by("filter")).toHaveValue("TOPIC/");
+  expect(lists()[1].params).toEqual({ ...request, cursor: { offset: 16, proof: "b".repeat(64) } });
+  expect(JSON.stringify(fleet.getState())).not.toContain("TOPIC/");
+  act(() => setLocale("zh-CN"));
+  fireEvent.change(by("filter"), { target: { value: "taomni/" } });
+  expect(by("list").querySelector('[aria-current="true"]')).toHaveTextContent("当前分支");
+  expect(by("matches")).toHaveTextContent("已加载 19 个分支名，匹配 1 个");
+  expect(by("count")).toHaveTextContent("已加载 19 / 19 个本地分支名");
+  fireEvent.keyDown(by("filter"), { key: "Escape", keyCode: 229 });
+  expect(by("filter")).toHaveValue("taomni/");
+  fireEvent.keyDown(by("filter"), { key: "Escape" });
+  expect(query("filter")).toBeNull();
+  expect(query("list")).toBeNull();
+  expect(by("read")).toHaveFocus();
+  await confirm();
+  await ready("list");
+  expect(by("filter")).toHaveValue("");
+});
+
 it("rejects partial, substituted or unsafe projections even when the current-page counts look plausible", () => {
   const initial = branchesFixture(request, "x").result!;
   const first = parseBranches(initial, target)!;
@@ -192,6 +312,39 @@ async function plan() {
   expect(calls("run.plan")[0].params.requestedScope).toEqual(["worktree:read", branchList]);
   return approve;
 }
+
+it("requires a fresh plan decision after transient subscription or branch grant loss", async () => {
+  fireEvent.click(await plan());
+  const { capabilities, subscriptionId } = fleet.getState();
+  const apply = screen.getByTestId("fleet-plan-approve");
+  expect(apply).toBeEnabled();
+  act(() => {
+    fleet.setState({ subscriptionId: "replacement" });
+    fleet.setState({ subscriptionId });
+    fireEvent.click(apply);
+  });
+  expect(calls("run.approve")).toHaveLength(0);
+  expect(screen.getByTestId("fleet-approve-branches")).not.toBeChecked();
+  fireEvent.click(screen.getByTestId("fleet-approve-branches"));
+  act(() => {
+    fleet.setState({ capabilities: capabilities.filter((value) => value !== branchList) });
+    fleet.setState({ capabilities });
+  });
+  expect(screen.getByTestId("fleet-plan-approve")).toBeDisabled();
+});
+
+it("does not accept a contradictory branch approval envelope or refresh the plan as confirmed", async () => {
+  fireEvent.click(await plan());
+  const runId = fleet.getState().tasks.find((v) => v.planOnly)!.runId;
+  invoke.mockImplementation(async (cmd, args) => args?.request?.command === "run.approve"
+    ? { ok: true, requestId: args.request.requestId, seq: "1", next: "observe_run", error: {},
+      result: { runId, decision: "approve", affectedTasks: 1, branchListApproved: true } }
+    : invokeOrchestration(cmd, args));
+  await act(async () => { fireEvent.click(screen.getByTestId("fleet-plan-approve")); });
+  expect(calls("run.approve")).toHaveLength(1);
+  expect(fleet.getState().error).toBe("orch.error.branchListReceiptMissing");
+  expect(screen.getByTestId("fleet-plan-approve")).toBeDisabled();
+});
 
 it("requires separate personal approval and rejects an unbound success receipt", async () => {
   const approve = await plan();

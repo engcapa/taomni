@@ -260,11 +260,15 @@ export async function invokeOrchestration<T>(cmd: string, args: Record<string, u
         ok: true,
         requestId,
         seq: String(state.seq),
-        ...(decision === "approve" && planned[0].requestedScope?.includes("model.request") ? { next: "observe_run" } : {}),
+        ...(decision === "approve" && planned[0].requestedScope?.some((action) =>
+          action === "model.request" || action === "git.list_branches") ? { next: "observe_run" } : {}),
         result: { runId, decision, affectedTasks: planned.length,
           ...(decision === "approve" && Array.isArray(params.approvedScope) && params.approvedScope.includes("git.list_branches") ? { branchListApproved: true } : {}),
           ...(decision === "approve" && Array.isArray(params.approvedScope) && params.approvedScope.includes("fs.list") ? { directoryApproved: true } : {}),
           ...(await documentExampleReceipt(params.acpDocumentReview)) },
+        ...(decision === "approve" && planned[0].requestedScope?.includes("git.list_branches")
+          && new URLSearchParams(location.search).get("branchApproval") === "conflict"
+          ? { error: { code: "CONFLICT", retryable: false, messageKey: "orch.error.previewStale" } } : {}),
       } as unknown as T;
     }
 

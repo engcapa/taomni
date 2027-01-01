@@ -12,7 +12,7 @@ tags:
 - p0
 - agents
 - regression
-timeout_sec: 150
+timeout_sec: 240
 steps:
 - open: ${cfg.app.base_url}/?fleetFixture=run-tools&branches=1
 - vault_first_run: qa-agent-105
@@ -153,6 +153,97 @@ steps:
 - click: '[data-testid="fleet-tools-close"]'
 - assert_not_visible: '[data-testid="fleet-branches-list"]'
 - assert_focus_on: '[data-testid="fleet-run-tools"]'
+- assert_no_runtime_errors: null
+- open: ${cfg.app.base_url}/?fleetFixture=run-tools&branches=1
+- vault_first_run: qa-agent-105
+- wait_for: '[data-testid="welcome-panel"]'
+- click: '[data-testid="home-open-agents"]'
+- wait_for: '[data-testid="fleet-task-item-T-141"]'
+- click: '[data-testid="fleet-task-item-T-141"]'
+- click: '[data-testid="fleet-run-tools"]'
+- wait_for: '[data-testid="fleet-branches-read"]'
+- assert_not_visible: '[data-testid="fleet-branches-filter"]'
+- click: '[data-testid="fleet-branches-read"]'
+- assert_focus_on: '[data-testid="confirm-dialog-cancel"]'
+- click: '[data-testid="confirm-dialog-confirm"]'
+- assert_text:
+    selector: '[data-testid="fleet-branches-count"]'
+    contains: 16 of 19
+- fill:
+    selector: '[data-testid="fleet-branches-filter"]'
+    value: TOPIC/
+- assert_text:
+    selector: '[data-testid="fleet-branches-matches"]'
+    contains: 0 matches in 16 loaded names
+- assert_text:
+    selector: '[data-testid="fleet-branches-matches"]'
+    contains: More names are available
+- assert_not_visible: '[data-testid="fleet-branches-list"]'
+- assert_enabled: '[data-testid="fleet-branches-next"]'
+- press:
+    selector: '[data-testid="fleet-branches-next"]'
+    key: Space
+- assert_text:
+    selector: '[data-testid="fleet-branches-matches"]'
+    contains: 1 match in 19 loaded names
+- assert_text:
+    selector: '[data-testid="fleet-branches-list"]'
+    contains: topic/review
+- assert_not_visible: '[data-testid="fleet-branches-next"]'
+- fill:
+    selector: '[data-testid="fleet-branches-filter"]'
+    value: taomni/
+- assert_text:
+    selector: '[data-testid="fleet-branches-list"]'
+    contains: "taomni/attempt/current \xB7 Current"
+- press:
+    selector: '[data-testid="fleet-branches-filter"]'
+    key: Escape
+- assert_not_visible: '[data-testid="fleet-branches-filter"]'
+- assert_not_visible: '[data-testid="fleet-branches-list"]'
+- assert_not_visible: '[data-testid="fleet-branches-matches"]'
+- assert_focus_on: '[data-testid="fleet-branches-read"]'
+- click: '[data-testid="fleet-branches-read"]'
+- assert_focus_on: '[data-testid="confirm-dialog-cancel"]'
+- click: '[data-testid="confirm-dialog-confirm"]'
+- assert_text:
+    selector: '[data-testid="fleet-branches-count"]'
+    contains: 16 of 19
+- assert_not_visible: '[data-testid="fleet-branches-matches"]'
+- assert_text:
+    selector: '[data-testid="fleet-branches-list"]'
+    contains: feature/docs.v2
+- click: '[data-testid="fleet-branches-clear"]'
+- assert_not_visible: '[data-testid="fleet-branches-filter"]'
+- assert_no_runtime_errors: null
+- open: ${cfg.app.base_url}/?fleetFixture=run-tools&branches=1&branchApproval=conflict
+- vault_first_run: qa-agent-105
+- wait_for: '[data-testid="welcome-panel"]'
+- click: '[data-testid="home-open-agents"]'
+- wait_for: '[data-testid="agents-dispatch-open"]'
+- click: '[data-testid="agents-dispatch-open"]'
+- wait_for: '[data-testid="fleet-new-run-modal"]'
+- fill:
+    selector: '[data-testid="fleet-new-run-project"]'
+    value: /qa/local
+- fill:
+    selector: '[data-testid="fleet-new-run-objective"]'
+    value: Review names before switching
+- click: '[data-testid="fleet-request-branches"]'
+- assert_text:
+    selector: '[data-testid="fleet-plan-scope"]'
+    contains: git.list_branches
+- click: '[data-testid="fleet-new-run-submit"]'
+- wait_for: '[data-testid="fleet-approve-branches"]:not(:checked)'
+- click: '[data-testid="fleet-approve-branches"]'
+- assert_enabled: '[data-testid="fleet-plan-approve"]'
+- click: '[data-testid="fleet-plan-approve"]'
+- assert_text:
+    selector: '[data-testid="fleet-error-banner"]'
+    contains: Could not verify the branch-list approval
+- assert_disabled: '[data-testid="fleet-plan-approve"]'
+- assert_not_visible: '[data-testid="fleet-approve-branches"]'
+- assert_not_visible: '[data-testid="fleet-branches-list"]'
 - assert_no_runtime_errors: null
 verification:
   review: reviewed
@@ -456,12 +547,192 @@ verification:
     - 94
     - 95
     - 96
+  - id: R5
+    requirement: Filter only approved names on loaded pages and discard the search with the disclosure.
+    ui_standard:
+    - UI-BTN-01
+    - UI-BTN-03
+    - UI-BTN-04
+    - UI-DLG-01
+    - UI-DLG-04
+    - UI-DLG-06
+    - UI-DLG-07
+    - UI-KEY-01
+    - UI-I18N-01
+    - UI-I18N-04
+    - UI-A11Y-01
+    - UI-A11Y-02
+    - UI-A11Y-03
+    - UI-INP-01
+    actions:
+    - 97
+    - 98
+    - 100
+    - 102
+    - 103
+    - 106
+    - 108
+    - 110
+    - 115
+    - 119
+    - 121
+    - 126
+    - 128
+    - 132
+    checkpoints:
+    - step: 99
+      expectation: The example profile is ready.
+    - step: 101
+      expectation: The owner can open the source task.
+    - step: 104
+      expectation: The task can request local names.
+    - step: 105
+      expectation: Filtering is unavailable before confirmation.
+    - step: 107
+      expectation: The default decision is cancel.
+    - step: 109
+      expectation: Only the original first page is available.
+    - step: 111
+      expectation: A miss is limited to the first page.
+    - step: 112
+      expectation: The owner can explicitly continue.
+    - step: 113
+      expectation: Unmatched names are hidden.
+    - step: 114
+      expectation: Filtering does not disable paging.
+    - step: 116
+      expectation: The same filter now covers every loaded page.
+    - step: 117
+      expectation: Case-insensitive matching preserves the original branch name.
+    - step: 118
+      expectation: The last page has no continuation.
+    - step: 120
+      expectation: The approved current marker is retained.
+    - step: 122
+      expectation: Closing the disclosure removes the filter element.
+    - step: 123
+      expectation: Closing the disclosure removes the list element.
+    - step: 124
+      expectation: Closing the disclosure removes the matches element.
+    - step: 125
+      expectation: Focus returns to the read action.
+    - step: 127
+      expectation: The default decision is cancel.
+    - step: 129
+      expectation: Only the original first page is available.
+    - step: 130
+      expectation: The next review has no previous search.
+    - step: 131
+      expectation: Earlier names appear without an inherited filter.
+    - step: 133
+      expectation: Clear removes the query with the approved list.
+    - step: 134
+      expectation: The filtering scenario finishes without runtime errors.
+    results:
+    - 99
+    - 101
+    - 104
+    - 105
+    - 107
+    - 109
+    - 111
+    - 112
+    - 113
+    - 114
+    - 116
+    - 117
+    - 118
+    - 120
+    - 122
+    - 123
+    - 124
+    - 125
+    - 127
+    - 129
+    - 130
+    - 131
+    - 133
+    - 134
+  - id: R6
+    requirement: Reject a contradictory decision before any branch disclosure.
+    ui_standard:
+    - UI-BTN-01
+    - UI-BTN-03
+    - UI-BTN-04
+    - UI-DLG-01
+    - UI-DLG-04
+    - UI-DLG-06
+    - UI-DLG-07
+    - UI-KEY-01
+    - UI-I18N-01
+    - UI-I18N-04
+    - UI-A11Y-01
+    - UI-A11Y-02
+    - UI-A11Y-03
+    - UI-CHK-01
+    - UI-CHK-02
+    - UI-CHK-03
+    - UI-CHK-05
+    - UI-INP-01
+    - UI-SEL-01
+    actions:
+    - 135
+    - 136
+    - 138
+    - 140
+    - 142
+    - 143
+    - 144
+    - 146
+    - 148
+    - 150
+    checkpoints:
+    - step: 137
+      expectation: The example is ready.
+    - step: 139
+      expectation: The plan creator is available.
+    - step: 141
+      expectation: A new plan can target a separate repository.
+    - step: 145
+      expectation: The scope includes the personal read action.
+    - step: 147
+      expectation: No approval was inherited from the previous plan.
+    - step: 149
+      expectation: The original owner can approve.
+    - step: 151
+      expectation: A contradictory success receipt does not settle approval.
+    - step: 152
+      expectation: An unverified decision cannot be repeated.
+    - step: 153
+      expectation: The checkbox remains withdrawn pending a refresh.
+    - step: 154
+      expectation: Approval never loads branch names automatically.
+    - step: 155
+      expectation: The unresolved decision remains contained.
+    results:
+    - 137
+    - 139
+    - 141
+    - 145
+    - 147
+    - 149
+    - 151
+    - 152
+    - 153
+    - 154
+    - 155
   visual:
   - check: Inspect local names, project roots, the current branch marker and confirmation ownership
     method: manual
     reason: Use English and Simplified Chinese, light and dark themes, both font-size endpoints and narrow settings windows.
       Check exact target text, wrapped branch names and that the current marker is visible independently of color.
   native:
+  - check: Verify the search never leaves the original main-window review
+    method: external
+    reason: Load a partial page. Enter an unmatched string and inspect the next request, logs and retained state.
+      Only the authorized cursor and existing target should be sent. Rotate the subscription during confirmation and
+      relock the Vault between page requests. Hide and show the window while its response is pending. Verify earlier
+      names and search text disappear, delayed replies are discarded and reopening requires a new decision.
   - check: Verify the Unix local projection with already provisioned linked worktrees
     method: external
     reason: Use isolated matching macOS and Linux QA writers and an explicitly approved, pinned local repository. Compare

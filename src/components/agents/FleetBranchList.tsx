@@ -1,34 +1,47 @@
-import { useLayoutEffect, useRef, useState } from "react";
+import { useCallback, useLayoutEffect, useRef, useState } from "react";
 import { confirmAppDialog } from "../../lib/appDialogs";
 import { useT } from "../../lib/i18n";
 import { branchList, readBranches, type BranchPage, type BranchTarget } from "../../lib/orchestration/branchList";
-import { useOrchestrationStore as fleet } from "../../stores/orchestrationStore";
+import type { OrchestrationUiState } from "../../stores/orchestrationStore";
+import { useObservedOwner } from "./useObservedOwner";
 import { useVaultStore as vault } from "../../stores/vaultStore";
 import { Button } from "../ui/Button";
 
 type Props = BranchTarget & { project: string; base: string; revision: string };
-function active(target: Props, state: ReturnType<typeof fleet.getState>) {
-  const task = state.tasks.find((item) => item.id === target.taskId);
-  return target.project.startsWith("/") && state.connected && state.windowLabel === "main" && state.page === "feed"
-    && state.selectedTaskId === target.taskId && state.capabilities.includes(branchList)
-    && state.runs.some((run) => run.id === target.runId && run.state === "active"
-      && run.projectId === target.project && run.baseRef === target.base)
-    && task?.runId === target.runId && task.activeDispatchId === target.dispatchId
-    && task.revision === target.revision && task.dispatchState === "active" && !task.planOnly && task.requestedScope?.length === 2
-    && task.requestedScope.includes("worktree:read") && task.requestedScope.includes(branchList);
+function owner(target: Props, state: OrchestrationUiState) {
+  const user = vault.getState();
+  // Core permits an empty Vault for non-secret local metadata. A change in
+  // initialization status still ends the original disclosure.
+  if ((user.state !== "empty" && user.state !== "unlocked") || user.transitionPending || user.requiresUnlock || document.hidden
+    || !target.project.startsWith("/") || !state.connected || !state.generation || !state.subscriptionId
+    || state.windowLabel !== "main" || state.page !== "feed" || state.error || state.loading
+    || state.newRunOpen || state.settingsOpen || state.selectedTaskId !== target.taskId
+    || !state.capabilities.includes(branchList)) return null;
+  const tasks = state.tasks.filter((item) => item.id === target.taskId);
+  const runs = state.runs.filter((row) => row.id === target.runId);
+  if (tasks.length !== 1 || runs.length !== 1) return null;
+  const task = tasks[0];
+  const run = runs[0];
+  if (run.state !== "active" || run.projectId !== target.project || run.baseRef !== target.base
+    || task.runId !== target.runId || task.activeDispatchId !== target.dispatchId
+    || task.revision !== target.revision || task.dispatchState !== "active" || task.planOnly
+    || task.requestedScope?.length !== 2 || !task.requestedScope.includes("worktree:read")
+    || !task.requestedScope.includes(branchList)) return null;
+  return JSON.stringify([state.generation, state.subscriptionId, user.state, user.securityEpoch, target,
+    run.createdAtMs, run.policyVersion, run.leadAgent, task.agentId, task.branch,
+    task.createdAtMs, task.updatedAtMs, task.state, task.requestedScope]);
 }
 
 export function FleetBranchList(target: Props) {
-  const generation = fleet((s) => s.generation);
-  const epoch = vault((s) => s.securityEpoch);
-  const allowed = fleet((s) => active(target, s));
-  const locked = vault((s) => s.state === "locked" || s.transitionPending || s.requiresUnlock);
-  if (!allowed || locked || !generation) return null;
-  return <Listing key={JSON.stringify([target, generation, epoch])} target={target} generation={generation} epoch={epoch} />;
+  const resolve = useCallback((state: OrchestrationUiState) => owner(target, state), [target]);
+  const authority = useObservedOwner(target.taskId, resolve);
+  if (!authority.binding) return null;
+  return <Listing key={authority.binding} target={target} authorized={authority.current} />;
 }
 
-function Listing({ target, generation, epoch }: { target: Props; generation: string; epoch: number }) {
+function Listing({ target, authorized }: { target: Props; authorized(): boolean }) {
   const t = useT();
+  const [filter, setFilter] = useState("");
   const [page, setPage] = useState<BranchPage>();
   const [state, setState] = useState<"idle" | "confirm" | "reading" | "failed">("idle");
   const pending = useRef<AbortController | null>(null);
@@ -36,6 +49,8 @@ function Listing({ target, generation, epoch }: { target: Props; generation: str
   const summary = useRef<HTMLParagraphElement>(null);
   const cancel = useRef<HTMLButtonElement>(null);
   const restoring = useRef(false);
+  const term = filter.trim().toLowerCase();
+  const matched = page?.entries.filter((item) => item.name.toLowerCase().includes(term)) ?? [];
   const busy = state === "confirm" || state === "reading";
   useLayoutEffect(() => () => {
     pending.current?.abort();
@@ -52,24 +67,20 @@ function Listing({ target, generation, epoch }: { target: Props; generation: str
     pending.current?.abort();
     pending.current = null;
     restoring.current = true;
+    setFilter("");
     setState("idle");
     setPage(undefined);
     read.current?.focus({ preventScroll: true });
   }
 
   async function request(previous?: BranchPage) {
-    if (pending.current || (previous && !previous.next)) return;
+    if (!authorized() || pending.current || (previous && !previous.next)) return;
     const controller = new AbortController();
     pending.current = controller;
-    const current = () => {
-      const user = vault.getState();
-      const ui = fleet.getState();
-      return !controller.signal.aborted && pending.current === controller
-        && ui.generation === generation && active(target, ui) && user.securityEpoch === epoch
-        && user.state !== "locked" && !user.requiresUnlock && !user.transitionPending;
-    };
+    const current = () => !controller.signal.aborted && pending.current === controller && authorized();
     try {
       if (!previous) {
+        setFilter("");
         setState("confirm");
         setPage(undefined);
         const allow = await confirmAppDialog({
@@ -95,6 +106,7 @@ function Listing({ target, generation, epoch }: { target: Props; generation: str
     } catch {
       if (current()) {
         setPage(undefined);
+        setFilter("");
         setState("failed");
       }
     } finally {
@@ -104,7 +116,7 @@ function Listing({ target, generation, epoch }: { target: Props; generation: str
 
   return <section className="space-y-2" data-testid="fleet-branches" onKeyDown={(event) => {
     if (state === "confirm" || (!page && state === "idle") || event.key !== "Escape"
-      || event.repeat || event.nativeEvent.isComposing || event.keyCode === 229) return;
+      || event.defaultPrevented || event.repeat || event.nativeEvent.isComposing || event.nativeEvent.keyCode === 229) return;
     event.preventDefault();
     event.stopPropagation();
     clear();
@@ -122,14 +134,26 @@ function Listing({ target, generation, epoch }: { target: Props; generation: str
     {state === "failed" && <p role="alert" data-testid="fleet-branches-error">{t("orchestration.branchesError")}</p>}
     {page && <>
       <p ref={summary} tabIndex={-1} role="status" data-testid="fleet-branches-count">
-        {t("orchestration.branchesCount", { shown: page.entries.length, count: page.total })}
+        {t(term ? "orchestration.branchesLoaded" : "orchestration.branchesCount",
+            { shown: page.entries.length, count: page.total })}
       </p>
-      <ul data-testid="fleet-branches-list" tabIndex={0} aria-label={t("orchestration.branchesRead")}
+      <label className="block space-y-1">
+        <span>{t("orchestration.branchesFilter")}</span>
+        <input className="taomni-input w-full" type="text" value={filter} disabled={busy} autoComplete="off"
+          autoCapitalize="none" spellCheck={false} maxLength={256} data-testid="fleet-branches-filter"
+          onChange={(event) => setFilter(event.currentTarget.value)} />
+      </label>
+      {term && <p role="status" data-testid="fleet-branches-matches">
+        {t(matched.length === 1 ? "orchestration.branchesOne" : "orchestration.branchesMany",
+          { count: matched.length, loaded: page.entries.length })}
+        {page.next && <> {t("orchestration.branchesPartial")}</>}
+      </p>}
+      {matched.length > 0 && <ul data-testid="fleet-branches-list" tabIndex={0} aria-label={t("orchestration.branchesRead")}
         className="max-h-60 space-y-1 overflow-auto break-all">
-        {page.entries.map((row) => <li key={row.name} aria-current={row.current ? "true" : undefined}>
+        {matched.map((row) => <li key={row.name} aria-current={row.current ? "true" : undefined}>
           <span className="font-mono">{row.name}</span>{row.current && <strong> · {t("orchestration.branchesCurrent")}</strong>}
         </li>)}
-      </ul>
+      </ul>}
     </>}
   </section>;
 }

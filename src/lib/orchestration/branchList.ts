@@ -65,6 +65,8 @@ export async function readBranches(target: BranchTarget, previous?: BranchPage) 
   const result = await orchestrationRequest("domain.execute", {
     action: branchList, ...target, confirmed: true, ...(previous ? { cursor: previous.next } : {}),
   }, requestId);
-  if (result.requestId !== requestId || !result.ok) return null;
+  if (!fields(result, 4) || result.requestId !== requestId || result.ok !== true
+    || typeof result.seq !== "string" || !/^[1-9]\d{0,19}$/.test(result.seq)
+    || BigInt(result.seq) > 0xffffffffffffffffn) return null;
   return parseBranches(result.result, target, previous);
 }

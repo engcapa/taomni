@@ -509,7 +509,7 @@ export function FleetTaskDetail({
                 disabled={!connected || branches.pending || directoryUnverified || textPending || attachment.missing || sample.missing || delegation.missing || dbPending || jobPending || needsPtyReview || Boolean(busyAction) || modelPlan.missing}
                 onClick={() => {
                   if ((remoteSessionAction(database) && !remoteOwner.current()) || (terminal && !terminalOwner.current())
-                    || !canMutateCurrentRun() || branches.pending || directoryUnverified || textPending || attachment.missing || sample.missing || delegation.missing || dbPending || jobPending || needsPtyReview || !modelPlan.current()) return;
+                    || !canMutateCurrentRun() || !branches.current() || directoryUnverified || textPending || attachment.missing || sample.missing || delegation.missing || dbPending || jobPending || needsPtyReview || !modelPlan.current()) return;
                   const input = sample.submit();
                   if (sample.active && !input) return;
                   setBusyAction("plan-approve");
@@ -530,7 +530,10 @@ export function FleetTaskDetail({
                   }
                   if (fileStatPlan && fileStatTarget === fileStatPlan) scope.push("fs.stat");
                   if (directoryPlan && directoryTarget === directoryPlan) scope.push("fs.list");
-                  if (branches.approved) scope.push("git.list_branches");
+                  if (branches.approved) {
+                    scope.push("git.list_branches");
+                    branches.consume();
+                  }
                   void approvePlan(run.id, "approve", run.projectId, run.baseRef, scope, delegation.review, attachment.decision,
                     ...(input ? [input] as const : [] as const))
                     .then((ok) => {

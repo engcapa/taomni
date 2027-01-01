@@ -17945,6 +17945,14 @@ controls:
   selector: '[data-testid="fleet-branches-clear"]'
   kind: interactive
   optional: true
+- id: fleet-branches-filter
+  selector: '[data-testid="fleet-branches-filter"]'
+  kind: interactive
+  optional: true
+- id: fleet-branches-matches
+  selector: '[data-testid="fleet-branches-matches"]'
+  kind: display
+  optional: true
 - id: fleet-branches-count
   selector: '[data-testid="fleet-branches-count"]'
   kind: display
@@ -27528,6 +27536,8 @@ R1821–R1825 的 TC-AGENT-353、354 在离线 ACP 工作区复核公开 JSON Li
 合并主线 0d67fa60f 后，TC-AGENT-ORACLE-03 和 TC-AGENT-HBASE-FLAGS-03 另核对服务令牌与共享存储设备密钥。通用凭据入口拒绝读取或替换两者，撤回指定服务令牌不应影响存储登记。真实验收另列。
 
 合入 d5c1c8f09 后，TC-AGENT-296、326、MODULE-01、02、03 只接受 TaOffice Image 0.2.5、PDF 0.3.47、Visio 0.4.11。历史轮次保留原版本。六个目标的原生证据分别采集。
+
+R2401–R2405 的 TC-AGENT-105 只在本机筛选已加载的分支名，单独提示未加载页。失权、切窗或订阅变化后清除名称和筛选词。
 
 R2396–R2400 的 TC-AGENT-119 在原会话重连后区分直属终端、工具及子会话的可取消和不可选数量，原报告不符时停止确认。
 

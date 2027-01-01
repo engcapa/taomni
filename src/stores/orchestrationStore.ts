@@ -4,6 +4,7 @@ import { acknowledgedDocument, approveDocument, type DocumentDecision } from "..
 import { useVaultStore } from "./vaultStore";
 import { watchResidentSnapshots } from "./residentSnapshot";
 import { approveModelPlan, reconcileModelPlans, type ModelPlanChecks } from "./modelPlanOwner";
+import { approveBranchPlan } from "./branchPlanOwner";
 import { checkpointCursor } from "./checkpointOwner";
 import { debugEventCursor } from "../lib/orchestration/debugEvents";
 import {
@@ -447,7 +448,6 @@ export const useOrchestrationStore = create<OrchestrationUiState>((set, get, api
       return approveModelPlan(api, runId, expectedProjectId, expectedBaseRef, approvedScope);
     }
     const job = decision === "approve" && localAction(approvedScope);
-    const branchEpoch = useVaultStore.getState().securityEpoch;
     const remote = decision === "approve" && (approvedScope?.some(remoteSessionAction)
       || planned.some((task) => task.requestedScope?.some(remoteSessionAction)));
     const originalRemote = remote && planned.length === 1 ? remoteTaskOwner(state, planned[0].id) : null;
@@ -458,17 +458,10 @@ export const useOrchestrationStore = create<OrchestrationUiState>((set, get, api
         || run.projectId !== expectedProjectId || run.baseRef !== expectedBaseRef
         || input || delegateReview || attachment) return false;
     }
-    const branches = decision === "approve" && planned.some((task) => task.requestedScope?.includes("git.list_branches"));
-    if (branches || (decision === "approve" && approvedScope?.includes("git.list_branches"))) {
-      const vault = useVaultStore.getState();
-      const run = state.runs.find((item) => item.id === runId);
-      if (!branches || state.windowLabel !== "main" || state.loading || !state.capabilities.includes("git.list_branches")
-        || state.error === "orch.error.branchListReceiptMissing" || planned.length !== 1 || vault.state === "locked"
-        || vault.transitionPending || vault.requiresUnlock || !run || run.state !== "active"
-        || run.projectId !== expectedProjectId || run.baseRef !== expectedBaseRef || !run.projectId.startsWith("/")
-        || planned[0].requestedScope?.length !== 2 || !planned[0].requestedScope.includes("worktree:read")
-        || approvedScope?.length !== 2 || !approvedScope.includes("git.list_branches")
-        || !approvedScope.includes("worktree:read") || delegateReview || attachment) return false;
+    if (decision === "approve" && (approvedScope?.includes("git.list_branches")
+      || planned.some((task) => task.requestedScope?.includes("git.list_branches")))) {
+      if (input || attachment || delegateReview != null) return false;
+      return approveBranchPlan(api, runId, expectedProjectId, expectedBaseRef, approvedScope);
     }
     const directory = decision === "approve" && approvedScope?.includes("fs.list");
     if (directory) {
@@ -545,14 +538,6 @@ export const useOrchestrationStore = create<OrchestrationUiState>((set, get, api
     if (input && (resp.error?.code === "IPC" || (resp.ok && (!inputAcknowledged(input, resp.result)
       || !sameInput(input.target, inputTarget(get(), useVaultStore.getState(), input.target.taskId)))))) {
       set({ error: "orch.error.inputReceiptMissing" });
-      return false;
-    }
-    if (branches && resp.ok && (resp.result?.runId !== runId || resp.result?.decision !== decision
-      || get().windowLabel !== "main" || !get().capabilities.includes("git.list_branches")
-      || useVaultStore.getState().securityEpoch !== branchEpoch || useVaultStore.getState().transitionPending
-      || useVaultStore.getState().requiresUnlock || useVaultStore.getState().state === "locked"
-      || resp.result?.affectedTasks !== 1 || resp.result?.branchListApproved !== true)) {
-      set({ error: "orch.error.branchListReceiptMissing" });
       return false;
     }
     if (directory && resp.ok && (resp.result?.runId !== runId || resp.result?.decision !== decision

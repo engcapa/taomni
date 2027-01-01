@@ -4243,6 +4243,8 @@
 - `[data-testid="fleet-branches-read"]` — interactive [optional] — F-WS-6.fleet-branches-read
 - `[data-testid="fleet-branches-next"]` — interactive [optional] — F-WS-6.fleet-branches-next
 - `[data-testid="fleet-branches-clear"]` — interactive [optional] — F-WS-6.fleet-branches-clear
+- `[data-testid="fleet-branches-filter"]` — interactive [optional] — F-WS-6.fleet-branches-filter
+- `[data-testid="fleet-branches-matches"]` — display [optional] — F-WS-6.fleet-branches-matches
 - `[data-testid="fleet-branches-count"]` — display [optional] — F-WS-6.fleet-branches-count
 - `[data-testid="fleet-branches-error"]` — display [optional] — F-WS-6.fleet-branches-error
 - `[data-testid="fleet-branches-list"]` — display [optional] — F-WS-6.fleet-branches-list
