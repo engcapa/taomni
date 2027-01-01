@@ -25,102 +25,102 @@ steps:
 - fill: {selector: '[data-testid="bv2-address"]', value: '${fixture.public_baidumap}'}
 - press: {selector: '[data-testid="bv2-address"]', key: Enter}
 - assert_browser_public: baidumap
-- click: '[data-testid="bv2-private"] + button'
+- click: '[data-testid="bv2-close-tab"]'
 - assert_browser_public: closed
 - fill: {selector: '[data-testid="bv2-address"]', value: '${fixture.public_tencentcloud}'}
 - press: {selector: '[data-testid="bv2-address"]', key: Enter}
 - assert_browser_public: tencentcloud
-- click: '[data-testid="bv2-private"] + button'
+- click: '[data-testid="bv2-close-tab"]'
 - assert_browser_public: closed
 - fill: {selector: '[data-testid="bv2-address"]', value: '${fixture.public_baidu}'}
 - press: {selector: '[data-testid="bv2-address"]', key: Enter}
 - assert_browser_public: baidu
-- click: '[data-testid="bv2-private"] + button'
+- click: '[data-testid="bv2-close-tab"]'
 - assert_browser_public: closed
 - fill: {selector: '[data-testid="bv2-address"]', value: '${fixture.public_bing}'}
 - press: {selector: '[data-testid="bv2-address"]', key: Enter}
 - assert_browser_public: bing
-- click: '[data-testid="bv2-private"] + button'
+- click: '[data-testid="bv2-close-tab"]'
 - assert_browser_public: closed
 - fill: {selector: '[data-testid="bv2-address"]', value: '${fixture.public_gov}'}
 - press: {selector: '[data-testid="bv2-address"]', key: Enter}
 - assert_browser_public: gov
-- click: '[data-testid="bv2-private"] + button'
+- click: '[data-testid="bv2-close-tab"]'
 - assert_browser_public: closed
 - fill: {selector: '[data-testid="bv2-address"]', value: '${fixture.public_xinhua}'}
 - press: {selector: '[data-testid="bv2-address"]', key: Enter}
 - assert_browser_public: xinhua
-- click: '[data-testid="bv2-private"] + button'
+- click: '[data-testid="bv2-close-tab"]'
 - assert_browser_public: closed
 - fill: {selector: '[data-testid="bv2-address"]', value: '${fixture.public_cctv}'}
 - press: {selector: '[data-testid="bv2-address"]', key: Enter}
 - assert_browser_public: cctv
-- click: '[data-testid="bv2-private"] + button'
+- click: '[data-testid="bv2-close-tab"]'
 - assert_browser_public: closed
 - fill: {selector: '[data-testid="bv2-address"]', value: '${fixture.public_people}'}
 - press: {selector: '[data-testid="bv2-address"]', key: Enter}
 - assert_browser_public: people
-- click: '[data-testid="bv2-private"] + button'
+- click: '[data-testid="bv2-close-tab"]'
 - assert_browser_public: closed
 - fill: {selector: '[data-testid="bv2-address"]', value: '${fixture.public_ithome}'}
 - press: {selector: '[data-testid="bv2-address"]', key: Enter}
 - assert_browser_public: ithome
-- click: '[data-testid="bv2-private"] + button'
+- click: '[data-testid="bv2-close-tab"]'
 - assert_browser_public: closed
 - fill: {selector: '[data-testid="bv2-address"]', value: '${fixture.public_bilibili}'}
 - press: {selector: '[data-testid="bv2-address"]', key: Enter}
 - assert_browser_public: bilibili
-- click: '[data-testid="bv2-private"] + button'
+- click: '[data-testid="bv2-close-tab"]'
 - assert_browser_public: closed
 - fill: {selector: '[data-testid="bv2-address"]', value: '${fixture.public_jd}'}
 - press: {selector: '[data-testid="bv2-address"]', key: Enter}
 - assert_browser_public: jd
-- click: '[data-testid="bv2-private"] + button'
+- click: '[data-testid="bv2-close-tab"]'
 - assert_browser_public: closed
 - fill: {selector: '[data-testid="bv2-address"]', value: '${fixture.public_ctrip}'}
 - press: {selector: '[data-testid="bv2-address"]', key: Enter}
 - assert_browser_public: ctrip
-- click: '[data-testid="bv2-private"] + button'
+- click: '[data-testid="bv2-close-tab"]'
 - assert_browser_public: closed
 - fill: {selector: '[data-testid="bv2-address"]', value: '${fixture.public_weather}'}
 - press: {selector: '[data-testid="bv2-address"]', key: Enter}
 - assert_browser_public: weather
-- click: '[data-testid="bv2-private"] + button'
+- click: '[data-testid="bv2-close-tab"]'
 - assert_browser_public: closed
 - fill: {selector: '[data-testid="bv2-address"]', value: '${fixture.public_rail}'}
 - press: {selector: '[data-testid="bv2-address"]', key: Enter}
 - assert_browser_public: rail
-- click: '[data-testid="bv2-private"] + button'
+- click: '[data-testid="bv2-close-tab"]'
 - assert_browser_public: closed
 - fill: {selector: '[data-testid="bv2-address"]', value: '${fixture.public_boc}'}
 - press: {selector: '[data-testid="bv2-address"]', key: Enter}
 - assert_browser_public: boc
-- click: '[data-testid="bv2-private"] + button'
+- click: '[data-testid="bv2-close-tab"]'
 - assert_browser_public: closed
 - fill: {selector: '[data-testid="bv2-address"]', value: '${fixture.public_pku}'}
 - press: {selector: '[data-testid="bv2-address"]', key: Enter}
 - assert_browser_public: pku
-- click: '[data-testid="bv2-private"] + button'
+- click: '[data-testid="bv2-close-tab"]'
 - assert_browser_public: closed
 - fill: {selector: '[data-testid="bv2-address"]', value: '${fixture.public_museum}'}
 - press: {selector: '[data-testid="bv2-address"]', key: Enter}
 - assert_browser_public: museum
-- click: '[data-testid="bv2-private"] + button'
+- click: '[data-testid="bv2-close-tab"]'
 - assert_browser_public: closed
 - fill: {selector: '[data-testid="bv2-address"]', value: '${fixture.public_runoob}'}
 - press: {selector: '[data-testid="bv2-address"]', key: Enter}
 - assert_browser_public: runoob
-- click: '[data-testid="bv2-private"] + button'
+- click: '[data-testid="bv2-close-tab"]'
 - assert_browser_public: closed
 - fill: {selector: '[data-testid="bv2-address"]', value: '${fixture.public_cnblogs}'}
 - press: {selector: '[data-testid="bv2-address"]', key: Enter}
 - assert_browser_public: cnblogs
-- click: '[data-testid="bv2-private"] + button'
+- click: '[data-testid="bv2-close-tab"]'
 - assert_browser_public: closed
 - fill: {selector: '[data-testid="bv2-address"]', value: '${fixture.public_gitee}'}
 - press: {selector: '[data-testid="bv2-address"]', key: Enter}
 - assert_browser_public: gitee
-- click: '[data-testid="bv2-private"] + button'
+- click: '[data-testid="bv2-close-tab"]'
 - assert_browser_public: closed
 - assert_browser_public: complete
 - assert_no_runtime_errors: null

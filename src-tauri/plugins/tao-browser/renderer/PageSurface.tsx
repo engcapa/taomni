@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
-import { Button } from "../../../crates/taomni-plugin-api/frontend/ui/Button";
+import { Search, X } from "lucide-react";
+import { IconButton } from "../../../crates/taomni-plugin-api/frontend/ui/IconButton";
 import type { Translate } from "./control";
 
 // Only an authenticated native owner may supply a PagePort. The page receives
@@ -8,7 +9,7 @@ export type Binding = {
   hostInstance: string; generation: string; windowInstance: string; surfaceId: string;
   identityId: string; routeRevision: number;
 };
-type Status = { loading: boolean; canBack: boolean; canForward: boolean; origin: string };
+export type Status = { loading: boolean; canBack: boolean; canForward: boolean; origin: string };
 type Event = {
   owner: Binding; sequence: number;
 } & (
@@ -51,7 +52,16 @@ export function pixels(width: number, height: number, bytes: Uint8Array) {
   return rgba;
 }
 
-export function PageSurface({ port, active, t, onRevoked }: { port: PagePort; active: boolean; t: Translate; onRevoked?: () => void }) {
+export function PageSurface({ port, active, t, onRevoked, onStatus, onVisit, finding, endFind }: {
+  port: PagePort;
+  active: boolean;
+  t: Translate;
+  onRevoked?: () => void;
+  onStatus?: (status: Status) => void;
+  onVisit?: (origin: string) => void;
+  finding?: boolean;
+  endFind?: () => void;
+}) {
   const canvas = useRef<HTMLCanvasElement>(null);
   const field = useRef<HTMLTextAreaElement>(null);
   const [status, setStatus] = useState<Status>();
@@ -59,6 +69,18 @@ export function PageSurface({ port, active, t, onRevoked }: { port: PagePort; ac
   const [failed, setFailed] = useState(false);
   const [loadError, setLoadError] = useState<"certificate" | "proxy" | "network" | null>(null);
   const [query, setQuery] = useState("");
+  const search = useRef<HTMLInputElement>(null);
+  useEffect(() => {
+    if (!active || !finding) return;
+    search.current?.focus();
+    search.current?.select();
+    return () => port.command("endFind");
+  }, [port, active, finding]);
+  function dismissFind() {
+    setQuery("");
+    endFind?.();
+    field.current?.focus();
+  }
   const composing = useRef(false);
   const visible = useRef(false);
   const lastComposition = useRef<string | null>(null);
@@ -85,6 +107,14 @@ export function PageSurface({ port, active, t, onRevoked }: { port: PagePort; ac
     delete node.dataset.frame;
     let live = true;
     let sequence = 0;
+    let committed = false;
+    let lastStatus: Status | undefined;
+    function reportVisit() {
+      // Wait for a successful document and its committed, validated origin.
+      if (!committed || lastStatus?.loading || !lastStatus?.origin) return;
+      committed = false;
+      onVisit?.(lastStatus.origin);
+    }
     const revoke = () => {
       live = false;
       visible.current = false;
@@ -99,9 +129,14 @@ export function PageSurface({ port, active, t, onRevoked }: { port: PagePort; ac
       if (event.sequence !== sequence + 1) { revoke(); return; }
       sequence = event.sequence;
       if (event.kind === "status") {
+        lastStatus = event.status;
         setStatus(event.status);
+        onStatus?.(event.status);
+        reportVisit();
       } else if (event.kind === "navigation") {
+        committed = event.outcome === null;
         setLoadError(event.outcome);
+        reportVisit();
         if (event.outcome === null) setDocumentSequence((n) => n + 1);
       } else if (event.kind === "paint") {
         try {
@@ -167,7 +202,7 @@ export function PageSurface({ port, active, t, onRevoked }: { port: PagePort; ac
   }
   function key(e: React.KeyboardEvent<HTMLTextAreaElement>, down: boolean) {
     if (!active || !visible.current || composing.current || e.nativeEvent.isComposing || e.keyCode === 229) return;
-    if ((e.ctrlKey || e.metaKey) && ["l", "t", "w"].includes(e.key.toLowerCase())) return;
+    if ((e.ctrlKey || e.metaKey) && ["l", "t", "w", "f"].includes(e.key.toLowerCase())) return;
     if (e.key === "Tab") return;
     const modifiers = Number(e.shiftKey) + 2 * Number(e.ctrlKey) + 4 * Number(e.altKey) + 8 * Number(e.metaKey);
     if (e.key.length > 1 || e.metaKey || e.ctrlKey) e.preventDefault();
@@ -175,7 +210,8 @@ export function PageSurface({ port, active, t, onRevoked }: { port: PagePort; ac
     if (e.keyCode >= 1 && e.keyCode <= 255) port.send({ kind: "key", code: e.code, keyCode: e.keyCode, down, modifiers });
   }
   if (failed) return <p hidden={!active} role="alert">{t("Page closed. Reopen it explicitly.", "页面已关闭，请手动重新打开。")}</p>;
-  return <section hidden={!active} aria-busy={status?.loading} data-document-sequence={documentSequence}>
+  return <section hidden={!active} className="tb-surface" aria-busy={status?.loading}
+    data-document-sequence={documentSequence} data-page-origin={status?.origin}>
     {loadError && <p role="alert" data-navigation-error={loadError} style={{ userSelect: "text" }}>
       {loadError === "certificate"
         ? t("The certificate could not be verified. Check the address.", "无法验证网站证书，请检查地址。")
@@ -183,25 +219,22 @@ export function PageSurface({ port, active, t, onRevoked }: { port: PagePort; ac
           ? t("The proxy connection failed. Check your proxy settings.", "代理连接失败，请检查代理设置。")
           : t("The page could not load. Check your connection and try again.", "网页加载失败，请检查网络连接后重试。")}
     </p>}
-    <div className="tb-row">
-      <Button disabled={!status?.canBack} onClick={() => port.command("back")}>{t("Back", "后退")}</Button>
-      <Button disabled={!status?.canForward} onClick={() => port.command("forward")}>{t("Forward", "前进")}</Button>
-      <Button onClick={() => port.command(status?.loading ? "stop" : "reload")}>
-        {status?.loading ? t("Stop", "停止") : t("Reload", "刷新")}
-      </Button>
-      <bdi dir="ltr">{status?.origin}</bdi>
-      <input aria-label={t("Find in page", "页内查找")} maxLength={1024} value={query}
-        onChange={(e) => setQuery(e.target.value)} onKeyDown={(e) => {
+    {active && finding && <div className="tb-find">
+      <Search size={14} aria-hidden="true" />
+      <input ref={search} type="search" aria-label={t("Find in page", "页内查找")} maxLength={1024} value={query}
+        autoComplete="off" spellCheck={false} onChange={(e) => setQuery(e.target.value)}
+        onKeyDown={(e) => {
           if (e.nativeEvent.isComposing || e.keyCode === 229) return;
           if (e.key === "Enter" && query) port.command("find", query);
           if (e.key === "Escape") {
+            e.preventDefault();
             e.stopPropagation();
-            setQuery("");
-            port.command("endFind");
-            field.current?.focus();
+            if (query) { setQuery(""); port.command("endFind"); }
+            else dismissFind();
           }
         }} />
-    </div>
+      <IconButton label={t("Close find", "关闭查找")} onClick={dismissFind}><X size={14} /></IconButton>
+    </div>}
     <div className="tb-frame">
       <canvas ref={canvas} aria-hidden="true" />
       <textarea ref={field} aria-label={t("Page input", "网页输入")} spellCheck={false} autoComplete="off"

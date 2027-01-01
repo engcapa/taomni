@@ -40,7 +40,7 @@ class PublicWorkbench(unittest.TestCase):
                                             "value": "$" + "{fixture.public_" + name + "}"})
             self.assertEqual(submit["press"], {"selector": fill["fill"]["selector"], "key": "Enter"})
             self.assertEqual(visit, {"assert_browser_public": name})
-            self.assertEqual(close, {"click": '[data-testid="bv2-private"] + button'})
+            self.assertEqual(close, {"click": '[data-testid="bv2-close-tab"]'})
             self.assertEqual(closed, {"assert_browser_public": "closed"})
         self.assertEqual(case["steps"][-2:], [{"assert_browser_public": "complete"},
                                               {"assert_no_runtime_errors": None}])
@@ -59,7 +59,7 @@ class PublicWorkbench(unittest.TestCase):
             self.assertEqual(case["steps"][9]["fill"]["value"], "${fixture.public_" + key + "}")
             self.assertEqual(case["steps"][11:], [
                 {"assert_browser_public": key},
-                {"click": '[data-testid="bv2-private"] + button'},
+                {"click": '[data-testid="bv2-close-tab"]'},
                 {"assert_browser_public": "closed"},
                 {"assert_browser_public": "complete"},
                 {"assert_no_runtime_errors": None},

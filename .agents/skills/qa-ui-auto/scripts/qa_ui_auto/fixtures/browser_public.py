@@ -123,7 +123,7 @@ const row = {
   tabs: root.querySelectorAll("[role=tab]").length,
   surfaces: root.querySelectorAll("canvas").length,
   empty: root.querySelector("[data-testid=bv2-address]")?.value === "",
-  origin: surface?.querySelector("bdi")?.textContent || "",
+  origin: surface?.dataset.pageOrigin || "",
   document: Number(surface?.dataset.documentSequence || 0),
   loading: surface?.getAttribute("aria-busy") !== "false",
   pageError: root.querySelector("[data-page-failure]")?.dataset.pageFailure ||

@@ -1,4 +1,6 @@
 import { PageZoomPanel } from "../ui/PageZoomPanel";
+import { ExternalLink } from "lucide-react";
+import "./pluginTabPanels.css";
 import type { Tab } from "../../types";
 import { useEffect } from "react";
 import { usePluginFrontendRegistry } from "../../lib/usePluginFrontendRegistry";
@@ -52,10 +54,11 @@ export function PluginTabPanels({ tabs, activeTabId, onOpenSettings, onClose, on
         onOpenMailAccount={onOpenMailAccount}
         onEditMailSession={onEditMailSession}
       /> : <GenericPluginPanel slug={tab.plugin?.slug ?? ""}>
-        <div className="flex shrink-0 justify-end border-b border-[var(--taomni-divider)] p-1">
-          <button type="button" data-testid="plugin-tab-detach" className="taomni-btn px-2 py-1 text-ui-body" onClick={() => {
+        <div className="plugin-window-actions flex shrink-0 justify-end border-b border-[var(--taomni-divider)] p-1">
+          <button type="button" data-testid="plugin-tab-detach" data-taomni-tooltip={t("plugins.detach")}
+            className="taomni-btn px-2 py-1 text-ui-body" onClick={() => {
             void detachPluginTab(tab).catch((error) => useAppStore.getState().setStatusMessage(String(error)));
-          }}>{t("plugins.detach")}</button>
+          }}><ExternalLink size={14} aria-hidden="true" /><span>{t("plugins.detach")}</span></button>
         </div>
         <div className="min-h-0 flex-1"><PluginTabPane tab={tab} active={tab.id === activeTabId} onOpenSettings={() => {
           openSettingsSection("module-store");
@@ -69,5 +72,5 @@ export function PluginTabPanels({ tabs, activeTabId, onOpenSettings, onClose, on
 
 function GenericPluginPanel({ slug, children }: { slug: string; children: React.ReactNode }) {
   usePluginFrontendRegistry(slug);
-  return <div className="flex h-full min-h-0 flex-col">{children}</div>;
+  return <div className="plugin-window-frame flex h-full min-h-0 flex-col">{children}</div>;
 }

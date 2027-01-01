@@ -21892,6 +21892,63 @@ controls:
   - id: bv2-new-tab
     selector: '[data-testid="bv2-new-tab"]'
     kind: interactive
+  - id: bv2-home
+    selector: '[data-testid="bv2-home"]'
+    kind: display
+  - id: bv2-tab-strip
+    selector: '[data-testid="bv2-tab-strip"]'
+    kind: display
+  - id: bv2-navigation
+    selector: '[data-testid="bv2-navigation"]'
+    kind: display
+  - id: bv2-recent
+    selector: '[data-testid="bv2-recent"]'
+    kind: display
+  - id: bv2-bookmark-dialog
+    selector: '[data-testid="bv2-bookmark-dialog"]'
+    kind: display
+  - id: bv2-close-tab
+    selector: '[data-testid="bv2-close-tab"]'
+    kind: interactive
+  - id: bv2-all-tabs
+    selector: '[data-testid="bv2-all-tabs"]'
+    kind: interactive
+  - id: bv2-more
+    selector: '[data-testid="bv2-more"]'
+    kind: interactive
+  - id: bv2-open-network
+    selector: '[data-testid="bv2-open-network"]'
+    kind: interactive
+  - id: bv2-open-settings
+    selector: '[data-testid="bv2-open-settings"]'
+    kind: interactive
+  - id: bv2-pin
+    selector: '[data-testid="bv2-pin"]'
+    kind: interactive
+  - id: bv2-find
+    selector: '[data-testid="bv2-find"]'
+    kind: interactive
+  - id: bv2-bookmarks
+    selector: '[data-testid="bv2-bookmarks"]'
+    kind: interactive
+  - id: bv2-bookmark-close
+    selector: '[data-testid="bv2-bookmark-close"]'
+    kind: interactive
+  - id: bv2-downloads
+    selector: '[data-testid="bv2-downloads"]'
+    kind: interactive
+  - id: bv2-reload
+    selector: '[data-testid="bv2-reload"]'
+    kind: interactive
+  - id: bv2-back
+    selector: '[data-testid="bv2-back"]'
+    kind: interactive
+  - id: bv2-forward
+    selector: '[data-testid="bv2-forward"]'
+    kind: interactive
+  - id: bv2-star
+    selector: '[data-testid="bv2-star"]'
+    kind: interactive
   - id: bv2-resolve
     selector: '[data-testid="bv2-resolve"]'
     kind: interactive
@@ -23773,7 +23830,7 @@ TC-BROWSER-063 checks six remaining Browser groups, one offline HTML entry under
 TC-BV2-012 (F-BROWSER-1, F-Modules-1) pairs a signed offline surface in the QA workspace. Check invalid pairing, document address restrictions, visible canvas pixels, tab ownership and focus return on exit.
 The separately authorized Windows run sets `TAOMNI_QA_CEF_WINDOWS_OS_INPUT=1` to verify a guarded system click, English input, one trusted IME commit and the exact CEF notebook result. Standard WebView runs cannot satisfy the OS input check.
 
-TC-BV2-018 (F-BROWSER-1, F-Modules-1) checks the optional browser control renderer, direct identity defaults, private drafts, settings discovery and disable recovery without running CEF.
+TC-BV2-018 (F-BROWSER-1, F-Modules-1) opens the module from Settings and checks the compact tab strip, persistent navigation, keyboard selection, pinning, bookmark and private isolation, menu focus, identity-owned drafts, settings return and disable recovery. The preview never launches CEF. TC-BV2-WIN-005 checks the installed workspace, real page, tab lifecycle and exact input. TC-BV2-WIN-006/007 and TC-BV2-PUBLIC-001/002/003 close the selected tab using its own control.
 TC-BV2-021 and TC-UIC-DLG-bv2-proxy-editor cover the identity proxy editor, draft preservation, local reset, keyboard focus and direct-mode confirmation. Native route activation is still blocked.
 
 TC-BV2-WIN-001 (F-BROWSER-1, F-Modules-1) pairs a Windows Core-only restart with separately signed CEF OSR evidence. Require the isolated LPAC startup directory, one network and GPU process, D3D11 selection, the blank and document buffers, and a changed frame after a fixed CEF click and key. SDK-only resolver checks and standard AppContainer tokens cannot qualify. OS input and workbench embedding remain separate checks.

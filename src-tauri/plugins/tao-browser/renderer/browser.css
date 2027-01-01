@@ -1,55 +1,111 @@
 .tb-control {
   color: var(--taomni-text);
   font-size: var(--taomni-fs-body);
-  padding: 1rem;
-  overflow: auto;
   min-width: 0;
+  min-height: 0;
   overflow-wrap: anywhere;
 }
-.tb-control :is(fieldset, section) {
+.tb-control fieldset {
+  min-inline-size: 0;
+  margin: 0;
   padding: 0;
-  min-width: 0;
   border: 0;
 }
-.tb-control :is(section, header, label, .tb-row, h3, p) {
-  margin-block: .65rem;
+.tb-workspace, .tb-workspace > fieldset, .tb-browsing:not([hidden]), .tb-surface:not([hidden]) {
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 auto;
+  min-height: 0;
+  min-width: 0;
 }
-.tb-control :is(.tb-row, label, .tb-tabs) {
+.tb-workspace {
+  height: 100%;
+  width: 100%;
+  background: var(--taomni-bg);
+  overflow: hidden;
+  container-name: tao-browser;
+  container-type: inline-size;
+}
+.tb-workspace > fieldset {
+  display: block;
+  position: relative;
+  flex-basis: 0;
+}
+.tb-browsing:not([hidden]) {
+  position: absolute;
+  inset: 0;
+}
+.tb-notice, .tb-browsing [role="alert"] {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 12px;
+  font-size: var(--taomni-fs-small);
+  margin: 0;
+  user-select: text;
+}
+.tb-notice {
+  background: var(--taomni-info-bg);
+  color: var(--taomni-info-text);
+}
+.tb-workspace > .tb-offline {
+  order: 1;
+  border-top: 1px solid var(--taomni-info-border);
+}
+.tb-notice[role="alert"], .tb-browsing [role="alert"] {
+  color: var(--taomni-danger-text);
+  background: var(--taomni-danger-bg);
+}
+.tb-settings {
+  padding: 16px;
+  flex: 1;
+  height: 100%;
+  overflow: auto;
+}
+.tb-settings > fieldset, .tb-settings-heading, .tb-settings > .tb-notice {
+  max-width: 960px;
+  margin-inline: auto;
+}
+.tb-settings :is(section, header, label, .tb-row, h3, p) { margin-block: 12px; }
+.tb-settings :is(.tb-row, label, .tb-tabs) {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: .5rem;
+  gap: 8px;
 }
-.tb-control .tb-tabs {
+.tb-settings-heading > strong { margin-inline-end: auto; font-size: var(--taomni-fs-title); }
+.tb-settings .tb-tabs {
   border-bottom: 1px solid var(--taomni-divider);
-  padding-block: .5rem;
+  padding-block: 8px;
+  gap: 4px;
 }
-.tb-control :is(input, .taomni-btn) {
+.tb-settings :is(input, .taomni-btn) {
   min-width: 0;
   max-width: 100%;
-  padding: .375rem .65rem;
-  white-space: normal;
+  padding: 4px 8px;
 }
-.tb-control input {
+.tb-settings input {
   flex: 1 1 10rem;
   color: inherit;
-  border: 1px solid var(--taomni-card-border);
-  border-radius: .375rem;
-  background: var(--taomni-card-bg);
+  border: 1px solid var(--taomni-input-border);
+  border-radius: var(--taomni-radius-sm);
+  background: var(--taomni-input-bg);
 }
-.tb-control :is([aria-selected=true], input:focus-visible) {
+.tb-settings [aria-selected=true] {
+  background: var(--taomni-selected);
+  color: var(--taomni-text);
+  box-shadow: inset 0 -2px var(--taomni-accent);
+}
+.tb-control :is(input, button):focus-visible, .tb-sites button:focus-visible {
   outline: 2px solid var(--taomni-focus-ring);
-  outline-offset: 1px;
+  outline-offset: -2px;
 }
-.tb-control [role=status] {
-  border-inline-start: .2rem solid var(--taomni-focus-ring);
-  padding-inline: .75rem;
-  color: var(--taomni-text-muted);
-}
-.tb-control .tb-frame {
+.tb-surface { position: relative; overflow: hidden; }
+.tb-frame {
   position: relative;
   width: 100%;
-  height: clamp(15rem, 55vh, 58rem);
+  flex: 1 1 0;
+  min-height: 0;
   overflow: hidden;
 }
 .tb-control .tb-frame :is(canvas, textarea) {

@@ -25,7 +25,7 @@ steps:
 - fill: {selector: '[data-testid="bv2-address"]', value: '${fixture.public_aliyun}'}
 - press: {selector: '[data-testid="bv2-address"]', key: Enter}
 - assert_browser_public: aliyun
-- click: '[data-testid="bv2-private"] + button'
+- click: '[data-testid="bv2-close-tab"]'
 - assert_browser_public: closed
 - assert_browser_public: complete
 - assert_no_runtime_errors: null
