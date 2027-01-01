@@ -1,5 +1,6 @@
 //! Desktop admission, profile scope and background progress for shared storage.
 mod connection;
+mod datasets;
 mod files;
 mod jobs;
 pub(crate) use jobs::StorageJobs;
@@ -50,7 +51,11 @@ pub(crate) async fn storage_status(app: AppHandle, window: WebviewWindow) -> Res
         })
         .collect();
     // Keep local recovery reachable if the shared account was removed.
-    for space in &settings.spaces {
+    for space in settings
+        .spaces
+        .iter()
+        .chain(settings.datasets.iter().map(|d| &d.space))
+    {
         if !connections
             .iter()
             .any(|entry| entry["id"] == space.connection)
@@ -69,7 +74,19 @@ pub(crate) async fn storage_status(app: AppHandle, window: WebviewWindow) -> Res
             })
         })
         .collect();
-    Ok(json!({"spaces":spaces,"connections":connections,"proxy":settings.proxy,"active":active}))
+    let datasets: Vec<_> = settings
+        .datasets
+        .iter()
+        .map(|d| {
+            json!({
+                "id":d.space.id,"connection":d.space.connection,"kind":d.kind,
+                "available":config.connections.iter().any(|c|d.space.check(c).is_ok())
+            })
+        })
+        .collect();
+    Ok(
+        json!({"datasets":datasets,"spaces":spaces,"connections":connections,"proxy":settings.proxy,"active":active}),
+    )
 }
 
 #[tauri::command]
@@ -108,6 +125,9 @@ pub(crate) async fn storage_cancel(
 #[derive(Deserialize)]
 #[serde(tag = "kind", rename_all = "camelCase")]
 pub(crate) enum Request {
+    Dataset {
+        action: datasets::Command,
+    },
     Proxy {
         proxy: NetworkConfig,
     },
@@ -186,6 +206,9 @@ pub(crate) async fn storage_run(
             .ok_or("AUTH_REQUIRED")
     };
     match request {
+        Request::Dataset { action } => {
+            datasets::execute(&app, &mut settings, &config, writer, action, ctx).await
+        }
         Request::Proxy { proxy } => {
             crate::backup::network::client(&app.state::<crate::state::AppState>(), &proxy)
                 .map_err(|_| "PROXY")?;

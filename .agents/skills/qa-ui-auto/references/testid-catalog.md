@@ -5721,6 +5721,22 @@
 - `[data-testid="storage-space-dialog"]` — display — F-STORAGE-1.storage-space-dialog
 - `[data-testid="storage-space-mode"]` — interactive — F-STORAGE-1.storage-space-mode
 - `[data-testid="storage-up"]` — interactive — F-STORAGE-1.storage-up
+- `[data-testid="storage-dataset-apply"]` — interactive [optional] — F-STORAGE-1.storage-dataset-apply
+- `[data-testid="storage-dataset-bind"]` — interactive [optional] — F-STORAGE-1.storage-dataset-bind
+- `[data-testid="storage-dataset-cancel"]` — interactive [optional] — F-STORAGE-1.storage-dataset-cancel
+- `[data-testid="storage-dataset-code"]` — interactive [optional] — F-STORAGE-1.storage-dataset-code
+- `[data-testid="storage-dataset-create"]` — interactive [optional] — F-STORAGE-1.storage-dataset-create
+- `[data-testid="storage-dataset-dialog"]` — display [optional] — F-STORAGE-1.storage-dataset-dialog
+- `[data-testid="storage-dataset-join"]` — interactive [optional] — F-STORAGE-1.storage-dataset-join
+- `[data-testid="storage-dataset-kind"]` — interactive [optional] — F-STORAGE-1.storage-dataset-kind
+- `[data-testid="storage-dataset-later"]` — interactive [optional] — F-STORAGE-1.storage-dataset-later
+- `[data-testid="storage-dataset-leave"]` — interactive [optional] — F-STORAGE-1.storage-dataset-leave
+- `[data-testid="storage-dataset-password"]` — interactive [optional] — F-STORAGE-1.storage-dataset-password
+- `[data-testid="storage-dataset-review"]` — interactive [optional] — F-STORAGE-1.storage-dataset-review
+- `[data-testid="storage-dataset-review-dialog"]` — display [optional] — F-STORAGE-1.storage-dataset-review-dialog
+- `[data-testid="storage-dataset-saved"]` — interactive [optional] — F-STORAGE-1.storage-dataset-saved
+- `[data-testid="storage-dataset-summary"]` — display [optional] — F-STORAGE-1.storage-dataset-summary
+- `[data-testid="storage-datasets"]` — display [optional] — F-STORAGE-1.storage-datasets
 - `[data-testid="storage-versions"]` — display — F-STORAGE-1.storage-versions
 
 ## sftp (F7.2)

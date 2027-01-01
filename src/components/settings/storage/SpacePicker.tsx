@@ -4,16 +4,17 @@ import { storage, type Folder, type Protection } from "../../../lib/storage";
 import { Button } from "../../ui/Button";
 import { Modal } from "../../ui/Modal";
 import { backupInput } from "../backup/BackupRangeEditor";
+import { PairDataset, type SyncProps } from "./Datasets";
 import type { Task } from "./StoragePanel";
 
-interface Props {
+interface Props extends SyncProps {
   connection: string;
   disabled: boolean;
   run: Task;
   select: (id: string) => void;
 }
 
-export function SpacePicker({ connection, disabled, run, select }: Props) {
+export function SpacePicker({ connection, disabled, run, select, datasets, preview }: Props) {
   const t = useT();
   const [folders, setFolders] = useState<Folder[]>();
   const [path, setPath] = useState<Folder[]>([]);
@@ -55,6 +56,7 @@ export function SpacePicker({ connection, disabled, run, select }: Props) {
         }}>{t("centralStorage.useHere")}</Button>
         {parent && <Button data-testid="storage-join" disabled={disabled} onClick={(e) => { trigger.current = e.currentTarget; setMode("join"); }}>{t("centralStorage.joinHere")}</Button>}
       </div>
+      <PairDataset {...{ connection, parent, disabled, run, datasets, preview }} />
     </div>}
     {mode && <Modal title={t(mode === "join" ? "centralStorage.join" : "centralStorage.create")} testId="storage-space-dialog" initialFocus={mode === "join" ? "input" : "select"} returnFocus={trigger.current} onCancel={close}
       footer={<>

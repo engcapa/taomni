@@ -13661,14 +13661,26 @@ components:
 - StoragePanel
 - SpaceFiles
 - SpacePicker
+- PairDataset
+- DatasetList
 files:
 - src/components/settings/storage/SpaceFiles.tsx
 - src/components/settings/storage/SpacePicker.tsx
+- src/components/settings/storage/Datasets.tsx
 - src/components/settings/storage/StoragePanel.tsx
 - src/lib/storage.ts
 - src/stubs/storageStub.ts
 - src-tauri/src/commands/storage.rs
 - src-tauri/src/storage/connection.rs
+- src-tauri/src/storage/datasets.rs
+- src-tauri/src/storage/datasets/transport.rs
+- src-tauri/src/notes/sync.rs
+- src-tauri/src/notes/sync/tags.rs
+- src-tauri/plugins/mfa/src/sync.rs
+- src-tauri/crates/taomni-sync/src/lib.rs
+- src-tauri/crates/taomni-sync/src/merge.rs
+- src-tauri/crates/taomni-sync/src/journal.rs
+- src-tauri/crates/taomni-sync/src/key.rs
 - src-tauri/src/storage/files.rs
 - src-tauri/src/storage/jobs.rs
 - src-tauri/src/storage/mod.rs
@@ -13801,12 +13813,76 @@ controls:
 - id: storage-up
   selector: '[data-testid="storage-up"]'
   kind: interactive
+- id: storage-dataset-apply
+  selector: '[data-testid="storage-dataset-apply"]'
+  kind: interactive
+  optional: true
+- id: storage-dataset-bind
+  selector: '[data-testid="storage-dataset-bind"]'
+  kind: interactive
+  optional: true
+- id: storage-dataset-cancel
+  selector: '[data-testid="storage-dataset-cancel"]'
+  kind: interactive
+  optional: true
+- id: storage-dataset-code
+  selector: '[data-testid="storage-dataset-code"]'
+  kind: interactive
+  optional: true
+- id: storage-dataset-create
+  selector: '[data-testid="storage-dataset-create"]'
+  kind: interactive
+  optional: true
+- id: storage-dataset-dialog
+  selector: '[data-testid="storage-dataset-dialog"]'
+  kind: display
+  optional: true
+- id: storage-dataset-join
+  selector: '[data-testid="storage-dataset-join"]'
+  kind: interactive
+  optional: true
+- id: storage-dataset-kind
+  selector: '[data-testid="storage-dataset-kind"]'
+  kind: interactive
+  optional: true
+- id: storage-dataset-later
+  selector: '[data-testid="storage-dataset-later"]'
+  kind: interactive
+  optional: true
+- id: storage-dataset-leave
+  selector: '[data-testid="storage-dataset-leave"]'
+  kind: interactive
+  optional: true
+- id: storage-dataset-password
+  selector: '[data-testid="storage-dataset-password"]'
+  kind: interactive
+  optional: true
+- id: storage-dataset-review
+  selector: '[data-testid="storage-dataset-review"]'
+  kind: interactive
+  optional: true
+- id: storage-dataset-review-dialog
+  selector: '[data-testid="storage-dataset-review-dialog"]'
+  kind: display
+  optional: true
+- id: storage-dataset-saved
+  selector: '[data-testid="storage-dataset-saved"]'
+  kind: interactive
+  optional: true
+- id: storage-dataset-summary
+  selector: '[data-testid="storage-dataset-summary"]'
+  kind: display
+  optional: true
+- id: storage-datasets
+  selector: '[data-testid="storage-datasets"]'
+  kind: display
+  optional: true
 - id: storage-versions
   selector: '[data-testid="storage-versions"]'
   kind: display
 -->
 
-- TC-SYNC-008 验证无备份目标时独立设置的代理。TC-SYNC-009 验证文件空间创建、保护方式和恢复历史。TC-STORAGE-001 验证错误恢复码、重试与退出。创建与加入的键盘流程由两个 TC-UIC-DLG-storage 用例覆盖。TC-STORAGE-002 通过 Linux 调试版的本机回环服务检查系统凭据、文件对话框和还原字节。实盘授权、原件可见范围与历史保留需要测试租户验证。
+- TC-SYNC-008 验证无备份目标时独立设置的代理。TC-SYNC-009 验证文件空间创建、保护方式和恢复历史。TC-STORAGE-001 验证错误恢复码、重试与退出。创建与加入的键盘流程由两个 TC-UIC-DLG-storage 用例覆盖。TC-STORAGE-002 通过 Linux 调试版的本机回环服务检查系统凭据、文件对话框和还原字节。TC-STORAGE-003 覆盖 TOTP 配对、排除 HOTP 和手动确认。TC-STORAGE-004 覆盖本机 Notes 的原生加密迁移与重复预览。实盘授权、原件可见范围与历史保留需要测试租户验证。
 
 ### 27.4a 云端备份连接（开发中）
 

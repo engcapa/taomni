@@ -177,3 +177,81 @@ fn registered_mfa_survives_coordinated_rekey_lock_and_unlock_without_replacing_i
     h.state.registry.shutdown().unwrap();
     h.assert_data_released();
 }
+
+#[test]
+#[ignore = "two release-signed MFA processes with isolated profiles: GitHub only"]
+fn signed_mfa_sync_requires_native_consent_and_reseals_totp() {
+    use taomni_sync::{Key, Kind};
+    let a = InstalledMfa::new();
+    let b = InstalledMfa::new();
+    a.initialize();
+    b.initialize();
+    let source=a.call(OperationKind::WriteData,"mfa_add",json!({"inputs":[{"issuer":"QA-TOTP","accountName":"test","kind":"totp","secret":SECRET}],"skipDuplicates":false})).unwrap();
+    let original = source["added"][0]["id"].clone();
+    b.add();
+    let code = Key::generate(Kind::Totp).unwrap();
+    let id = Key::parse(Kind::Totp, &code).unwrap().id;
+    let pair = json!({"type":"pair","id":id,"code":code.as_str()});
+    assert!(
+        a.state
+            .registry
+            .invoke("mfa", "sync/replicate", pair.clone())
+            .is_err()
+    );
+    assert!(
+        a.state
+            .registry
+            .replicate_mfa(pair.clone(), Some("incorrect"), deadline())
+            .is_err()
+    );
+    let enroll = |h: &InstalledMfa| {
+        h.state
+            .registry
+            .replicate_mfa(pair.clone(), Some(test_services::PASSWORD), deadline())
+            .unwrap()
+    };
+    let first = enroll(&a);
+    let second = enroll(&b);
+    assert_ne!(first, second);
+    let run = |h: &InstalledMfa, wrapped: &serde_json::Value, action: serde_json::Value| {
+        let response = h
+            .state
+            .registry
+            .replicate_mfa(
+                json!({"type":"run","id":id,"wrapped":wrapped,"action":action}),
+                None,
+                deadline(),
+            )
+            .unwrap();
+        assert!(!response.to_string().contains(SECRET));
+        response
+    };
+    let review = run(&a, &first, json!({"action":"plan","listed":[]}));
+    let sent = run(
+        &a,
+        &first,
+        json!({"action":"plan","listed":[],"approval":{"proof":review["review"]["proof"],"choices":{}}}),
+    );
+    let received = run(
+        &b,
+        &second,
+        json!({"action":"receive","packet":sent["pending"]}),
+    );
+    let listed = &received["known"];
+    let preview = run(&b, &second, json!({"action":"plan","listed":listed}));
+    assert_eq!(preview["review"]["excluded"], 1);
+    assert_eq!(preview["review"]["additions"], 1);
+    run(
+        &b,
+        &second,
+        json!({"action":"plan","listed":listed,"approval":{"proof":preview["review"]["proof"],"choices":{}}}),
+    );
+    let accounts = b
+        .call(OperationKind::ReadData, "mfa_list", json!({}))
+        .unwrap();
+    let rows = accounts["accounts"].as_array().unwrap();
+    assert_eq!(rows.len(), 2);
+    let copied = rows.iter().find(|a| a["issuer"] == "QA-TOTP").unwrap();
+    assert_ne!(copied["id"], original);
+    assert_eq!(b.code()["code"], "755224");
+}

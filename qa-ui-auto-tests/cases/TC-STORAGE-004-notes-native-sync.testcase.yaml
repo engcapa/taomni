@@ -1,0 +1,82 @@
+id: TC-STORAGE-004
+title: Native Notes pairing commits an encrypted baseline and reopens the checkpoint
+description: The isolated loopback Drive returns an expired grant and a transient list failure. A fresh Notes database still needs an authenticated initial version.
+covers: [F-STORAGE-1, F-TAO-1]
+ui_standard: [UI-FRM-01, UI-FRM-06]
+tags: [storage, settings, notes, p1]
+modes: [native]
+native_platforms: [Linux]
+fixtures: [reset_db, backup_cloud]
+timeout_sec: 180
+steps:
+- open: ${cfg.app.base_url}
+- wait_for: {selector: '[data-testid="welcome-panel"]', timeout_sec: 60}
+- click: '[data-testid="ribbon-settings"]'
+- wait_for: '[data-testid="settings-panel"]'
+- click: '[data-testid="settings-group-toggle-general"]'
+- click: '[data-testid="settings-language-en"]'
+- click: '[data-testid="settings-group-toggle-general"]'
+- click: '[data-testid="settings-group-toggle-central-storage"]'
+- wait_for: '[data-testid="storage-proxy"]:enabled'
+- select_option: {selector: '[data-testid="storage-proxy"]', value: none}
+- wait_for: '[data-testid="storage-proxy"][data-mode="none"]:enabled'
+- click: '[data-testid="storage-browse"]:enabled'
+- wait_for: {selector: '[data-testid="storage-panel"] [role="alert"]', timeout_sec: 45}
+- assert_text: {selector: '[data-testid="storage-panel"] [role="alert"]', contains: Cannot reach Feishu}
+- assert_file_contains: {path: '${fixture.backup_service_events}', contains: refresh_ok}
+- assert_file_contains: {path: '${fixture.backup_service_events}', contains: transient_list_failure}
+- click: '[data-testid="storage-browse"]:enabled'
+- click: '[data-testid="storage-dataset-create"]:enabled'
+- wait_for: '[data-testid="storage-dataset-saved"]'
+- assert_disabled: '[data-testid="storage-dataset-bind"]'
+- click: '[data-testid="storage-dataset-saved"]'
+- click: '[data-testid="storage-dataset-bind"]:enabled'
+- wait_for: '[data-testid="storage-dataset-apply"]:enabled'
+- assert_text: {selector: '[data-testid="storage-dataset-summary"]', contains: Review existing data}
+- click: '[data-testid="storage-dataset-apply"]'
+- wait_for: '[data-testid="storage-dataset-later"]:enabled'
+- assert_text: {selector: '[data-testid="storage-dataset-summary"]', contains: Sync completed}
+- assert_file_contains: {path: '${fixture.backup_service_events}', contains: download_sha256=}
+- click: '[data-testid="storage-dataset-later"]'
+- click: '[data-testid="storage-dataset-review"]:enabled'
+- wait_for: '[data-testid="storage-dataset-apply"]:enabled'
+- assert_text: {selector: '[data-testid="storage-dataset-summary"]', contains: Review existing data}
+- click: '[data-testid="storage-dataset-later"]'
+- click: '[data-testid="storage-dataset-leave"]:enabled'
+- click: '[data-testid="confirm-dialog-confirm"]'
+- wait_for: '[data-testid="storage-dataset-create"]:enabled'
+- assert_count: {selector: '[data-testid="storage-dataset-review"]', equal: 0}
+- assert_no_runtime_errors: null
+verification:
+  review: reviewed
+  native:
+  - check: Native SQLite checkpoint, keyring and Drive transport
+    method: automated
+    reason: The fixture service sees readback of the encrypted baseline before re-opening.
+  visual:
+  - check: Review and connection error are visible.
+    method: automated
+    reason: Assert their text after each transition.
+  requirements:
+  - id: R1
+    ui_standard: [UI-FRM-06]
+    requirement: Errors remain actionable and recovery keys require explicit acknowledgement.
+    actions: [8, 10, 12, 17, 18]
+    checkpoints:
+    - {step: 14, expectation: Listing error is visible}
+    - {step: 15, expectation: Existing grant refreshed}
+    - {step: 16, expectation: Transient error observed}
+    - {step: 20, expectation: Pairing disabled until confirmation}
+    results: [14, 15, 16, 20]
+  - id: R2
+    ui_standard: [UI-FRM-01]
+    requirement: Only the reviewed snapshot commits and an existing pairing can be opened and detached.
+    actions: [21, 22, 25, 29, 30, 33, 34, 35]
+    checkpoints:
+    - {step: 24, expectation: Preview precedes upload}
+    - {step: 27, expectation: First upload completed}
+    - {step: 28, expectation: Server recorded readback}
+    - {step: 32, expectation: Second review works}
+    - {step: 37, expectation: Pairing removed}
+    - {step: 38, expectation: No runtime errors}
+    results: [24, 27, 28, 32, 37, 38]

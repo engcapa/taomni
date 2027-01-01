@@ -150,3 +150,54 @@ it("recovers a local draft after losing the shared grant without contacting anot
   expect(list).not.toHaveBeenCalled();
   expect(screen.queryByTestId("storage-save-as")).toBeNull();
 });
+
+it("requires a saved recovery code and a local master password before previewing TOTP", async () => {
+  render(<StoragePanel />);
+  await click("connect");
+  await click("browse");
+  await screen.findByTestId("storage-dataset-kind");
+  fireEvent.change(get("dataset-kind"), { target: { value: "totp" } });
+  await click("dataset-create");
+  await screen.findByTestId("storage-dataset-code");
+  await click("dataset-saved");
+  expect(get("dataset-bind")).toBeDisabled();
+  expect(get("dataset-password")).toHaveAttribute("type", "password");
+  fireEvent.change(get("dataset-password"), { target: { value: "dummy-password" } });
+  await click("dataset-bind");
+  await screen.findByTestId("storage-dataset-summary");
+  expect(get("dataset-review-dialog")).toHaveTextContent("HOTP remaining on this device");
+  expect(screen.queryByTestId("storage-dataset-code")).toBeNull();
+  await click("dataset-later");
+  const approvals = () => mocks.invoke.mock.calls.filter(([, args]) => args?.request?.action?.approval);
+  expect(approvals()).toHaveLength(0);
+  await click("dataset-review");
+  await click("dataset-apply");
+  await waitFor(() => expect(get("dataset-summary")).toHaveTextContent("Sync completed"));
+  expect(approvals()).toHaveLength(1);
+  expect(JSON.stringify(approvals())).not.toContain("dummy-password");
+  await click("dataset-later");
+  await click("dataset-leave");
+  await waitFor(() => expect(screen.queryByTestId("storage-dataset-review")).toBeNull());
+});
+
+it("keeps a conflict unresolved until a choice is made and rejects a stale approval", async () => {
+  render(<StoragePanel />);
+  await click("connect");
+  await click("browse");
+  await click("dataset-create");
+  await screen.findByTestId("storage-dataset-saved");
+  await click("dataset-saved");
+  vi.spyOn(storage, "pair").mockResolvedValueOnce({ id: "notes", review: {
+    proof: "review-a", local: 2, uploads: 1, excluded: 0, additions: 0, updates: 1, deletions: 0,
+    conflicts: [{ label: "Meeting", field: "body", options: ["Monday", "Tuesday"] }],
+  } });
+  const submit = vi.spyOn(storage, "review").mockRejectedValueOnce("STALE_REVIEW");
+  await click("dataset-bind");
+  await screen.findByTestId("storage-dataset-apply");
+  expect(get("dataset-apply")).toBeDisabled();
+  fireEvent.click(screen.getAllByRole("radio")[1]);
+  await click("dataset-apply");
+  expect(submit).toHaveBeenCalledWith("notes", { proof: "review-a", choices: { 0: 1 } });
+  await waitFor(() => expect(get("panel")).toHaveTextContent("Data changed after preview"));
+  expect(screen.queryByTestId("storage-dataset-review-dialog")).toBeNull();
+});

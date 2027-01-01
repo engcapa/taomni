@@ -1,0 +1,68 @@
+id: TC-STORAGE-003
+title: Pair TOTP, postpone migration, review HOTP exclusions and explicitly commit
+description: A synthetic browser connection has two TOTP accounts and a local counter account. No real Vault data or passwords are used.
+covers: [F-STORAGE-1, F-MFA-1]
+ui_standard: [UI-FRM-01, UI-BTN-03]
+tags: [settings, storage, mfa, p1]
+modes: [browser]
+fixtures: [reset_db]
+timeout_sec: 90
+steps:
+- open: ${cfg.app.base_url}
+- wait_for: '[data-testid="welcome-panel"]'
+- click: '[data-testid="ribbon-settings"]'
+- wait_for: '[data-testid="settings-panel"]'
+- click: '[data-testid="settings-group-toggle-central-storage"]'
+- click: '[data-testid="storage-connect"]:enabled'
+- click: '[data-testid="storage-browse"]:enabled'
+- select_option: {selector: '[data-testid="storage-dataset-kind"]', value: totp}
+- click: '[data-testid="storage-dataset-create"]:enabled'
+- wait_for: '[data-testid="storage-dataset-password"]'
+- assert_attribute: {selector: '[data-testid="storage-dataset-password"]', name: type, equals: password}
+- click: '[data-testid="storage-dataset-saved"]'
+- assert_disabled: '[data-testid="storage-dataset-bind"]'
+- fill: {selector: '[data-testid="storage-dataset-password"]', value: qa-only-master}
+- click: '[data-testid="storage-dataset-bind"]:enabled'
+- wait_for: '[data-testid="storage-dataset-review-dialog"]'
+- assert_text: {selector: '[data-testid="storage-dataset-review-dialog"]', contains: HOTP remaining on this device}
+- assert_count: {selector: '[data-testid="storage-dataset-password"]', equal: 0}
+- click: '[data-testid="storage-dataset-later"]'
+- click: '[data-testid="storage-dataset-review"]:enabled'
+- click: '[data-testid="storage-dataset-apply"]:enabled'
+- wait_for: '[data-testid="storage-dataset-summary"]'
+- assert_text: {selector: '[data-testid="storage-dataset-summary"]', contains: Sync completed}
+- click: '[data-testid="storage-dataset-later"]'
+- click: '[data-testid="storage-dataset-leave"]:enabled'
+- click: '[data-testid="confirm-dialog-confirm"]'
+- wait_for: '[data-testid="storage-dataset-create"]:enabled'
+- assert_count: {selector: '[data-testid="storage-dataset-review"]', equal: 0}
+- assert_no_runtime_errors: null
+verification:
+  review: reviewed
+  native:
+  - check: Signed MFA admission and Vault-bound migration
+    method: automated
+    reason: The signed installation workflow exercises separate real plugin hosts with synthetic data.
+  visual:
+  - check: Password masking and clearing
+    method: automated
+    reason: Steps 11 and 18 verify the native password field and its removal.
+  requirements:
+  - id: R1
+    requirement: Pairing requires a masked password and shows the HOTP exclusion.
+    ui_standard: [UI-FRM-01, UI-BTN-03]
+    actions: [6, 7, 8, 9, 12, 14, 15]
+    checkpoints:
+    - {step: 11, expectation: Master password is masked}
+    - {step: 13, expectation: Missing password blocks pairing}
+    - {step: 17, expectation: Preview distinguishes local HOTP}
+    - {step: 18, expectation: Password field removed after pairing}
+    results: [11, 13, 17, 18]
+  - id: R2
+    requirement: A postponed preview can be reopened, confirmed and detached.
+    actions: [19, 20, 21, 24, 25, 26]
+    checkpoints:
+    - {step: 23, expectation: Sync finished}
+    - {step: 28, expectation: Local pairing gone}
+    - {step: 29, expectation: No runtime errors}
+    results: [23, 28, 29]

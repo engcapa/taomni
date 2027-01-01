@@ -8,6 +8,7 @@ import { AppProxyPanel } from "../AppProxyPanel";
 import { BackupAuthorizationBanner } from "../backup/BackupAuthorizationBanner";
 import { backupInput } from "../backup/BackupRangeEditor";
 import { SpacePicker } from "./SpacePicker";
+import { DatasetList, useReview } from "./Datasets";
 import { SpaceFiles } from "./SpaceFiles";
 
 export type Task = (work: () => Promise<void>) => Promise<void>;
@@ -65,6 +66,8 @@ export function StoragePanel() {
     }
   }, [refresh]);
 
+  const review = useReview(run, blocked);
+
   function connect(restart = false) {
     void run(async () => {
       await storage.connect(restart ? null : connection || null, restart);
@@ -118,7 +121,10 @@ export function StoragePanel() {
         {current && <Button data-testid="storage-add-connection" disabled={blocked || custom} onClick={() => connect(true)}>{t("centralStorage.newAccount")}</Button>}
       </div>
       {(current?.registered || current?.detached || spaces.length > 0) && !custom && <>
-        {current?.registered && <SpacePicker key={connection} connection={connection} disabled={blocked} run={run} select={setSelected} />}
+        {current?.registered && <SpacePicker key={connection} connection={connection} disabled={blocked} run={run} select={setSelected}
+          datasets={status.datasets ?? []} preview={review.open} />}
+        <DatasetList datasets={(status.datasets ?? []).filter((d) => d.connection === connection)} disabled={blocked} run={run} preview={review.open} />
+        {review.dialog}
         {spaces.length > 0 && <label className={field}>{t("centralStorage.space")}
           <select data-testid="storage-space" className={backupInput} value={selected} disabled={blocked} onChange={(e) => { setSelected(e.target.value); setError(""); }}>
             <option value="">{t("centralStorage.choose")}</option>

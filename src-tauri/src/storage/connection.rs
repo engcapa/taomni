@@ -48,6 +48,8 @@ impl Binding {
 pub(super) struct Settings {
     pub proxy: NetworkConfig,
     pub spaces: Vec<Binding>,
+    #[serde(default)]
+    pub datasets: Vec<super::datasets::Dataset>,
 }
 
 pub(super) fn root(app: &AppHandle) -> Result<PathBuf, String> {
@@ -66,7 +68,12 @@ pub(super) fn root(app: &AppHandle) -> Result<PathBuf, String> {
 }
 impl Settings {
     pub(super) fn allow_reassignment(&self, connection: &str) -> Result<(), String> {
-        if self.spaces.iter().any(|s| s.connection == connection) {
+        if self
+            .spaces
+            .iter()
+            .chain(self.datasets.iter().map(|d| &d.space))
+            .any(|s| s.connection == connection)
+        {
             Err("Feishu connection is used by centralized storage. Use the original account or add another connection.".into())
         } else {
             Ok(())
@@ -211,11 +218,20 @@ pub(super) async fn credentials<T: Send + 'static>(
     id: Uuid,
     action: impl FnOnce(keyring::Entry) -> Result<T, String> + Send + 'static,
 ) -> Result<T, String> {
+    keychain("taomni.storage.v1", profile, id, action).await
+}
+
+pub(super) async fn keychain<T: Send + 'static>(
+    service: &'static str,
+    profile: Uuid,
+    id: Uuid,
+    action: impl FnOnce(keyring::Entry) -> Result<T, String> + Send + 'static,
+) -> Result<T, String> {
     // Secret Service can create a nested runtime. Run the entire transaction
     // off the async worker, exactly as the existing credential service does.
     tauri::async_runtime::spawn_blocking(move || {
         crate::backup::credentials::with_os_store(move || {
-            let entry = keyring::Entry::new("taomni.storage.v1", &format!("{profile}/{id}"))
+            let entry = keyring::Entry::new(service, &format!("{profile}/{id}"))
                 .map_err(|_| "KEY_REQUIRED")?;
             action(entry)
         })
@@ -256,6 +272,15 @@ mod tests {
             ..Default::default()
         };
         assert!(settings.allow_reassignment("c").is_err());
+        let only_notes = Settings {
+            datasets: vec![super::super::datasets::Dataset {
+                kind: taomni_sync::Kind::Notes,
+                space: b.clone(),
+                creating: false,
+            }],
+            ..Default::default()
+        };
+        assert!(only_notes.allow_reassignment("c").is_err());
         assert!(settings.allow_reassignment("other").is_ok());
         assert!(Settings::default().allow_reassignment("c").is_ok());
         assert!(

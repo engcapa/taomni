@@ -1,3 +1,4 @@
+import { isTauriRuntime } from "../lib/runtime";
 import { create } from "zustand";
 import { writeText } from "../lib/clipboard";
 import { errorText, mfaErrorCode, type MfaErrorCode } from "../lib/mfa/format";
@@ -74,14 +75,17 @@ function replaceAccount(accounts: MfaAccount[], next: MfaAccount): MfaAccount[] 
   return accounts.map((account) => (account.id === next.id ? next : account));
 }
 
+let syncEpoch = 0;
 let resetPending = false;
 interface MfaRequestOwner {
   vaultEpoch: number;
   activation: number;
+  syncEpoch: number;
 }
 
 function currentRequestOwner(): MfaRequestOwner {
   return {
+    syncEpoch,
     vaultEpoch: useVaultStore.getState().securityEpoch,
     activation: usePluginFrontendStore.getState().epochs.mfa ?? 0,
   };
@@ -89,7 +93,7 @@ function currentRequestOwner(): MfaRequestOwner {
 
 function requestIsCurrent(owner: MfaRequestOwner): boolean {
   const registry = usePluginFrontendStore.getState();
-  return !resetPending && vaultCurrent(owner.vaultEpoch) && !registry.pending.has("mfa")
+  return owner.syncEpoch === syncEpoch && !resetPending && vaultCurrent(owner.vaultEpoch) && !registry.pending.has("mfa")
     && owner.activation === (registry.epochs.mfa ?? 0);
 }
 
@@ -338,3 +342,14 @@ useVaultStore.subscribe((next, previous) => {
 usePluginFrontendStore.subscribe((next, previous) => {
   if (next.epochs.mfa !== previous.epochs.mfa) clearSensitiveMfaState();
 });
+
+// One store per WebView. Discard stale code replies even if the Vault and the
+// plugin stayed open during an import or removal on another surface.
+if (isTauriRuntime()) {
+  void import("@tauri-apps/api/event").then(({ listen }) => listen("taomni://mfa-changed", () => {
+    const active = useMfaStore.getState().status !== "idle";
+    syncEpoch++;
+    clearSensitiveMfaState();
+    if (active && useVaultStore.getState().state === "unlocked") void useMfaStore.getState().load();
+  })).catch(() => undefined);
+}

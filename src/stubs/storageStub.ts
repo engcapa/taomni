@@ -1,7 +1,32 @@
 // Browser-only renderer fixture. No access to disk, credentials or real Drive.
-import type { Revision, StorageStatus, Space, FileAction } from "../lib/storage";
+import type { Revision, StorageStatus, Space, FileAction, Dataset, SyncAction } from "../lib/storage";
 
 const spaces: Space[] = [];
+const datasets: Dataset[] = [];
+const applied = new Set<string>();
+
+function sync(action: SyncAction) {
+  if (action.op === "code") return "TS1-browser-" + crypto.randomUUID();
+  const id = action.op === "bind" ? crypto.randomUUID() : action.id;
+  if (action.op === "leave") {
+    const index = datasets.findIndex((item) => item.id === id);
+    if (index !== -1) datasets.splice(index, 1);
+    return;
+  }
+  if (action.op === "bind") {
+    if (!action.create && action.code !== "browser-fixture") throw "INVALID";
+    if (action.dataset === "totp" && !action.password) throw "VAULT_PASSWORD_REQUIRED";
+    datasets.push({ kind: action.dataset, connection: action.connection, available: true, id });
+  }
+  const d = datasets.find((item) => item.id === id);
+  if (!d) throw "NOT_FOUND";
+  const uploads = applied.has(id) ? 0 : 2;
+  if (action.op === "review" && action.approval) {
+    if (action.approval.proof !== id) throw "STALE_REVIEW";
+    applied.add(id);
+  }
+  return { id, review: { local: 2, excluded: d.kind === "totp" ? 1 : 0, additions: 0, updates: 0, deletions: 0, uploads, conflicts: [], proof: id } };
+}
 const catalog = new Map<string, Revision[]>();
 const connections: StorageStatus["connections"] = [];
 let proxy: StorageStatus["proxy"] = {
@@ -40,7 +65,7 @@ function file(id: string, action: Action) {
 }
 
 export function storageStub(command: string, args: Record<string, unknown>) {
-  if (command === "storage_status") return structuredClone({ connections, proxy, spaces, active: null });
+  if (command === "storage_status") return structuredClone({ connections, proxy, spaces, datasets, active: null });
   if (command === "storage_connect") {
     if (!connections.length || args.restart) {
       connections.push({ id: "preview-" + (connections.length + 1), label: "Feishu", account: "Browser preview", registered: true });
@@ -50,6 +75,7 @@ export function storageStub(command: string, args: Record<string, unknown>) {
   if (command === "storage_cancel") return;
   if (command === "storage_new_code") return "browser-preview-" + crypto.randomUUID();
   const req = args.request as { kind: string; connection: string; parent: string; proxy: StorageStatus["proxy"]; create: Space["protection"]; code: string; id: string; action: Action; folder: string };
+  if (req.kind === "dataset") return sync((args.request as { action: SyncAction }).action);
   if (req.kind === "proxy") { proxy = req.proxy; return; }
   if (req.kind === "folders") return req.folder || req.parent ? [] : [{ name: "Example", token: "sample" }];
   if (req.kind === "bind") {

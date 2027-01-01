@@ -169,6 +169,7 @@ jobs:
           set -eo pipefail
           git rev-parse HEAD > recovery.log
           cargo test -p taomni-storage --locked 2>&1 | tee -a recovery.log
+          cargo test --locked --lib -p taomni-sync -p taomni-plugin-mfa -p taomni-mfa-engine -p taomni-plugin-services 2>&1 | tee -a recovery.log
           cargo test -p taomni-storage --locked --lib -- --ignored --exact feishu::tests::restart::restart_after_exit --nocapture 2>&1 | tee -a recovery.log
           for phase in frozen part ack; do grep -F "recovered $phase exactly once" recovery.log; done
       - uses: actions/upload-artifact@v4

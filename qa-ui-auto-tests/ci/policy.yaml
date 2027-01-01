@@ -1022,6 +1022,8 @@ cases:
 - TC-SYNC-008
 - TC-STORAGE-001
 - TC-STORAGE-002
+- TC-STORAGE-003
+- TC-STORAGE-004
 - TC-SYNC-009
 - TC-UIC-DLG-storage-space-browser
 - TC-UIC-DLG-storage-join-browser
