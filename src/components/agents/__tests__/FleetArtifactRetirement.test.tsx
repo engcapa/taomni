@@ -2,7 +2,7 @@ import { act, cleanup, fireEvent, render, screen } from "@testing-library/react"
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { getLocale, setLocale } from "../../../lib/i18n";
 import {
-  applyRetirement, inspectArtifact, listArtifacts, type ArtifactReview,
+  applyRetirement, dismissArtifact, inspectArtifact, listArtifacts, type ArtifactReview,
 } from "../../../lib/orchestration/artifactRetirement";
 import { useOrchestrationStore as fleet } from "../../../stores/orchestrationStore";
 import { useVaultStore as vault } from "../../../stores/vaultStore";
@@ -108,7 +108,7 @@ it("submits one decision without any path or object override and rejects an unco
 it("requires a valid current page and matching review before exposing any server-supplied path", async () => {
   const page = await listArtifacts(binding);
   const row = page.items[0];
-  const review = await inspectArtifact(binding, row);
+  const review = await inspectArtifact(binding, row, page);
   for (const delta of [
     { extra: "private" }, { items: [{ ...row, raw: "unexpected" }, ...page.items.slice(1)] },
     { items: [row, row] }, { more: true, items: [] }, { runId: "other" }, { contentDays: 29 },
@@ -126,30 +126,35 @@ it("requires a valid current page and matching review before exposing any server
     { pending: true }, { dirty: false }, { preservedAtMs: row.preservedAtMs + 1 }, { generation: "replaced" },
   ]) {
     invoke.mockResolvedValueOnce({ ...view, ...delta });
-    await expect(inspectArtifact(binding, row)).rejects.toThrow();
+    await expect(inspectArtifact(binding, row, page)).rejects.toThrow();
   }
 });
 
 it("rejects cross-action receipts, expired reviews and a changed tree without claiming that Git removed it", async () => {
-  const page = await listArtifacts(binding);
   for (const [index, status] of ["removed", "absenceRecorded", "registered"].entries()) {
-    const view = await inspectArtifact(binding, page.items[index]) as ArtifactReview;
-    const { reference, treeOid, worktreeId, review } = view;
-    const receipt = { ...binding, status, reference, treeOid, worktreeId, review, backupsChanged: false, operationId: "10000000-0000-4000-8000-000000000001" };
+    const check = async (delta?: Record<string, unknown>) => {
+      const page = await listArtifacts(binding);
+      const item = page.items[index];
+      const view = await inspectArtifact(binding, item, page) as ArtifactReview;
+      const { reference, treeOid, worktreeId, review } = view;
+      const n = commands().length;
+      await expect(applyRetirement({ ...binding, runId: "other" }, view, page, item)).rejects.toThrow();
+      await expect(applyRetirement({ ...binding, generation: "other" }, view, page, item)).rejects.toThrow();
+      await expect(applyRetirement(binding, { ...view, expiresAtMs: 1 }, page, item)).rejects.toThrow();
+      expect(commands()).toHaveLength(n);
+      invoke.mockResolvedValueOnce({ ...binding, status, reference, treeOid, worktreeId, review, backupsChanged: false,
+        operationId: "10000000-0000-4000-8000-000000000001", ...delta });
+      const decision = applyRetirement(binding, view, page, item);
+      if (delta) await expect(decision).rejects.toThrow();
+      else await expect(decision).resolves.toBe(status);
+      expect(commands().slice(n)).toEqual([{ type: "apply", worktreeId, decision: view.decision, review, confirmed: true }]);
+    };
     for (const delta of [
       { review: "other" }, { status: index === 0 ? "registered" : "removed" }, { operationId: "unknown" },
       { repoRoot: "/private" }, { treeOid: "b".repeat(40) }, { backupsChanged: true }, { reference: "other" }, { runId: "foreign" },
-    ]) {
-      invoke.mockResolvedValueOnce({ ...receipt, ...delta });
-      await expect(applyRetirement(binding, view)).rejects.toThrow();
-    }
-    invoke.mockResolvedValueOnce(receipt);
-    await expect(applyRetirement(binding, view)).resolves.toBe(status);
-    const n = commands().length;
-    await expect(applyRetirement({ ...binding, runId: "other" }, view)).rejects.toThrow();
-    await expect(applyRetirement({ ...binding, generation: "other" }, view)).rejects.toThrow();
-    await expect(applyRetirement(binding, { ...view, expiresAtMs: 1 })).rejects.toThrow();
-    expect(commands()).toHaveLength(n);
+      { worktreeId: "wt-other" }, { generation: "other" },
+    ]) await check(delta);
+    await check();
   }
 });
 
@@ -173,4 +178,169 @@ it("clears private targets on Vault transition and suppresses replies after swit
   expect(query("open")).toBeNull();
   expect(query("notice")).toBeNull();
   expect(commands().some((c) => c.type === "apply")).toBe(false);
+});
+
+const day = 86_400_000;
+
+it("refuses a future archive or an altered source page before asking for its successor", async () => {
+  const page = await listArtifacts(binding);
+  invoke.mockResolvedValueOnce({ ...page, archivedAtMs: Date.now() + day });
+  await expect(listArtifacts(binding)).rejects.toThrow();
+  const n = commands().length;
+  for (const change of [
+    { generation: "other" }, { runId: "other" }, { backupsChanged: true }, { more: "yes" },
+    { status: "review" }, { items: page.items.slice(1) }, { contentDays: 31 },
+    { items: [page.items[1], ...page.items.slice(1)] },
+  ]) {
+    await expect(listArtifacts(binding, { ...page, ...change } as typeof page)).rejects.toThrow();
+  }
+  expect(commands()).toHaveLength(n);
+  const next = await listArtifacts(binding, page);
+  expect(commands().at(-1)).toEqual({ type: "list", after: page.items.at(-1)?.worktreeId });
+  expect(next.more).toBe(false);
+});
+
+it("never inspects a detached row, another run or a row remaining from the previous page", async () => {
+  const page = await listArtifacts(binding);
+  const row = page.items[0];
+  const n = commands().length;
+  await expect(inspectArtifact(binding, { ...row }, page)).rejects.toThrow();
+  await expect(inspectArtifact({ ...binding, runId: "other" }, row, page)).rejects.toThrow();
+  await expect(inspectArtifact({ ...binding, generation: "other" }, row, page)).rejects.toThrow();
+  expect(commands()).toHaveLength(n);
+  const next = await listArtifacts(binding, page);
+  await expect(inspectArtifact(binding, row, next)).rejects.toThrow();
+  await expect(inspectArtifact(binding, row, page)).rejects.toThrow();
+  expect(commands()).toHaveLength(n + 1);
+  await expect(inspectArtifact(binding, next.items[0], next)).resolves.toBe("unverified");
+});
+
+it.each(["archivedAtMs", "preservedAtMs"])("checks the %s retention boundary at issue time, even after a delayed reply", async (field) => {
+  const initial = await listArtifacts(binding);
+  const row = initial.items[0];
+  const ticket = await inspectArtifact(binding, row, initial) as ArtifactReview;
+  const issued = Date.now() - 2_000;
+  const cutoff = issued - initial.contentDays * day;
+  for (const late of [1, 0]) {
+    const item = { ...row, preservedAtMs: field === "preservedAtMs" ? cutoff + late : cutoff - 100 };
+    const archivedAtMs = field === "archivedAtMs" ? cutoff + late : cutoff - 100;
+    invoke.mockResolvedValueOnce({ ...initial, archivedAtMs, items: [item], more: false });
+    const page = await listArtifacts(binding);
+    const offer = { ...ticket, ...item, expiresAtMs: issued + 60_000 };
+    invoke.mockResolvedValueOnce(offer);
+    const selected = inspectArtifact(binding, page.items[0], page);
+    if (late) await expect(selected).rejects.toThrow();
+    else await expect(selected).resolves.toEqual(offer);
+    for (const status of ["protected", "unverified"]) {
+      invoke.mockResolvedValueOnce({ ...binding, status, worktreeId: item.worktreeId });
+      await expect(inspectArtifact(binding, page.items[0], page)).resolves.toBe(status);
+    }
+  }
+});
+
+it("rechecks the selected item, the exact page and the original reviewed tree before sending a decision", async () => {
+  const page = await listArtifacts(binding);
+  const item = page.items[0];
+  const view = await inspectArtifact(binding, item, page) as ArtifactReview;
+  const other = await listArtifacts(binding);
+  const n = commands().length;
+  await expect(applyRetirement(binding, view, other, other.items[0])).rejects.toThrow();
+  await expect(applyRetirement(binding, view, page, page.items[1])).rejects.toThrow();
+  await expect(applyRetirement(binding, { ...view, treeOid: "b".repeat(40) }, page, item)).rejects.toThrow();
+  expect(commands()).toHaveLength(n);
+  await expect(applyRetirement(binding, view, page, item)).rejects.toThrow();
+  expect(commands().at(-1)?.type).toBe("apply");
+  await expect(applyRetirement(binding, view, page, item)).rejects.toThrow();
+  expect(commands()).toHaveLength(n + 1);
+});
+
+it("withdraws an expired preview only from its original run and never transfers it to a new page", async () => {
+  const page = await listArtifacts(binding);
+  const item = page.items[0];
+  const view = await inspectArtifact(binding, item, page) as ArtifactReview;
+  const clock = vi.spyOn(Date, "now").mockReturnValue(view.expiresAtMs);
+  try {
+    const n = commands().length;
+    await expect(applyRetirement(binding, view, page, item)).rejects.toThrow();
+    await expect(dismissArtifact({ ...binding, runId: "other" }, view, page)).rejects.toThrow();
+    await expect(dismissArtifact({ ...binding, generation: "other" }, view, page)).rejects.toThrow();
+    await expect(dismissArtifact(binding, view, { ...page })).rejects.toThrow();
+    expect(commands()).toHaveLength(n);
+    await dismissArtifact(binding, view, page);
+    expect(commands().at(-1)).toEqual({ type: "dismiss", review: view.review });
+    await expect(dismissArtifact(binding, view, page)).rejects.toThrow();
+    expect(commands()).toHaveLength(n + 1);
+  } finally {
+    clock.mockRestore();
+  }
+});
+
+it("does not display a private target or offer consent for a premature review and supports reopening", async () => {
+  window.history.replaceState({}, "", "/?fleetFixture=archived-run&artifacts=1&artifactEarly=1");
+  await open();
+  select(1);
+  await click("check");
+  expect(query("target")).toBeNull();
+  expect(query("confirm")).toBeNull();
+  expect(query("modal")).toBeNull();
+  expect(id("notice")).toHaveTextContent("Reopen the archive");
+  expect(id("open")).toHaveFocus();
+  expect(commands().map((cmd) => cmd.type)).toEqual(["list", "inspect"]);
+  await click("open");
+  expect(query("notice")).toBeNull();
+  expect(id("check")).toBeDisabled();
+  select(4);
+  await click("check");
+  expect(id("protected")).toHaveTextContent("still in use");
+  await click("cancel");
+  expect(commands().some((cmd) => cmd.type === "apply")).toBe(false);
+});
+
+it("discards a late preview after moving pages and rejects a superseded decision", async () => {
+  const page = await listArtifacts(binding);
+  const item = page.items[0];
+  const first = await inspectArtifact(binding, item, page) as ArtifactReview;
+  const newer = await inspectArtifact(binding, item, page) as ArtifactReview;
+  const n = commands().length;
+  await expect(applyRetirement(binding, first, page, item)).rejects.toThrow();
+  await expect(dismissArtifact(binding, first, page)).rejects.toThrow();
+  expect(commands()).toHaveLength(n);
+  await dismissArtifact(binding, newer, page);
+  let release!: () => void;
+  invoke.mockImplementationOnce((cmd, args) => new Promise((resolve) => {
+    release = () => resolve(invokeOrchestration(cmd, args));
+  }));
+  const delayed = inspectArtifact(binding, item, page);
+  const next = await listArtifacts(binding, page);
+  release();
+  await expect(delayed).rejects.toThrow();
+  expect(commands().filter((cmd) => cmd.type === "apply")).toHaveLength(0);
+  await expect(inspectArtifact(binding, next.items[0], next)).resolves.toBe("unverified");
+});
+
+it("rejects substituted archive windows and cursors, but an empty final page remains valid", async () => {
+  for (const change of [{ contentDays: 60 }, { archivedAtMs: 1000 }, { overlap: true }, {}]) {
+    const page = await listArtifacts(binding);
+    const { overlap, ...delta } = change;
+    const data = { ...page, items: overlap ? [page.items[9]] : [], more: false, ...delta };
+    invoke.mockResolvedValueOnce(data);
+    const following = listArtifacts(binding, page);
+    if (overlap || Object.keys(delta).length) await expect(following).rejects.toThrow();
+    else await expect(following).resolves.toEqual(data);
+  }
+});
+
+it("keeps a surviving reference eligible for conditional removal after an interrupted operation", async () => {
+  const page = await listArtifacts(binding);
+  const item = page.items[1];
+  expect(item.pending).toBe(true);
+  const absence = await inspectArtifact(binding, item, page) as ArtifactReview;
+  await dismissArtifact(binding, absence, page);
+  const result = { ...absence, review: crypto.randomUUID(), decision: "remove", treeOid: "d".repeat(64) };
+  invoke.mockResolvedValueOnce(result);
+  const live = await inspectArtifact(binding, item, page) as ArtifactReview;
+  expect(live).toEqual(result);
+  invoke.mockResolvedValueOnce({ ...binding, status: "removed", worktreeId: item.worktreeId,
+    treeOid: live.treeOid, reference: live.reference, review: live.review, operationId: crypto.randomUUID(), backupsChanged: false });
+  await expect(applyRetirement(binding, live, page, item)).resolves.toBe("removed");
 });

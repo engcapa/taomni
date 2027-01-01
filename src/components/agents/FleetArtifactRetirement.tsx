@@ -23,6 +23,7 @@ const messages = {
   registered: "orchestration.artifactRegistered",
   removed: "orchestration.artifactRemoved",
   absenceRecorded: "orchestration.artifactRecorded",
+  unavailable: "orchestration.artifactReviewUnavailable",
   failed: "orchestration.artifactError",
 } as const;
 type Step = "open" | "next" | "inspect" | "back" | "close" | "apply";
@@ -43,6 +44,7 @@ function Retirement({ target, owned }: { target: ArchiveTarget; owned: () => boo
   const [busy, setBusy] = useState<Step>();
   const pending = useRef(false);
   const active = useRef(false);
+  const opener = useRef<HTMLButtonElement>(null);
   const cancel = useRef<HTMLButtonElement>(null);
   const expired = useDeadline(ticket?.expiresAtMs);
   const selected = page?.items.find((item) => item.worktreeId === chosen);
@@ -68,7 +70,7 @@ function Retirement({ target, owned }: { target: ArchiveTarget; owned: () => boo
 
   async function act(step: Step) {
     if (pending.current || !current()) return;
-    if (step === "apply" && (!ticket || !confirmed || expired || ticket.worktreeId !== chosen)) return;
+    if (step === "apply" && (!ticket || !page || !selected || !confirmed || expired || ticket.worktreeId !== chosen)) return;
     pending.current = true;
     setBusy(step);
     setConfirmed(false);
@@ -80,24 +82,24 @@ function Retirement({ target, owned }: { target: ArchiveTarget; owned: () => boo
         if (!current()) return;
         reset();
         setPage(list);
-      } else if (step === "inspect" && selected && !ticket) {
-        const view = await inspectArtifact(target, selected);
+      } else if (step === "inspect" && page && selected && !ticket) {
+        const view = await inspectArtifact(target, selected, page);
         if (!current()) return;
         if (typeof view === "string") setRefusal(view);
         else setTicket(view);
       } else if (step === "back" || step === "close") {
-        if (ticket) await dismissArtifact(target, ticket.review);
+        if (ticket && page) await dismissArtifact(target, ticket, page);
         if (!current()) return;
         setTicket(undefined);
         if (step === "close") reset();
-      } else if (step === "apply" && ticket) {
-        const status = await applyRetirement(target, ticket);
+      } else if (step === "apply" && ticket && page && selected) {
+        const status = await applyRetirement(target, ticket, page, selected);
         if (!current()) return;
         reset();
         setMessage(status);
       }
     } catch {
-      if (current()) { reset(); setMessage("failed"); }
+      if (current()) { reset(); setMessage(step === "apply" ? "failed" : "unavailable"); }
     } finally {
       pending.current = false;
       if (active.current) setBusy(undefined);
@@ -105,13 +107,13 @@ function Retirement({ target, owned }: { target: ArchiveTarget; owned: () => boo
   }
 
   return <>
-    <Button data-testid="fleet-artifact-open" busy={busy === "open"} disabled={!!page || !!busy}
+    <Button ref={opener} data-testid="fleet-artifact-open" busy={busy === "open"} disabled={!!page || !!busy}
       onClick={() => void act("open")}>{t("orchestration.artifactTitle")}</Button>
-    {message && <p role={message === "failed" ? "alert" : "status"} data-testid="fleet-artifact-notice">
+    {message && <p role={message === "failed" || message === "unavailable" ? "alert" : "status"} data-testid="fleet-artifact-notice">
       {t(messages[message])}
     </p>}
     {page && <Modal testId="fleet-artifact-modal" title={t("orchestration.artifactTitle")}
-      initialFocus='[data-testid="fleet-artifact-cancel"]' closeLabel={t("orchestration.settingsClose")}
+      initialFocus='[data-testid="fleet-artifact-cancel"]' returnFocus={opener.current} closeLabel={t("orchestration.settingsClose")}
       onCancel={() => void act("close")}
       footer={<div className="flex flex-wrap gap-2">
         <Button ref={cancel} data-testid="fleet-artifact-cancel" disabled={!!busy} busy={busy === "close"}

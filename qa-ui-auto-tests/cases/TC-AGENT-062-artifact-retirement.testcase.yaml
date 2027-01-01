@@ -128,6 +128,42 @@ steps:
 - click: '[data-testid="fleet-artifact-cancel"]'
 - assert_not_visible: '[data-testid="fleet-artifact-modal"]'
 - assert_no_runtime_errors: null
+- open: ${cfg.app.base_url}/?fleetFixture=archived-run&artifacts=1&artifactEarly=1
+- wait_for: '[data-testid="welcome-panel"]'
+- click: '[data-testid="home-open-agents"]'
+- wait_for: '[data-testid="fleet-task-item-T-143"]'
+- click: '[data-testid="fleet-task-item-T-143"]'
+- assert_enabled: '[data-testid="fleet-artifact-open"]'
+- click: '[data-testid="fleet-artifact-open"]'
+- wait_for: '[data-testid="fleet-artifact-modal"]'
+- select_option:
+    selector: '[data-testid="fleet-artifact-choice"]'
+    value: wt-d-01
+- assert_enabled: '[data-testid="fleet-artifact-check"]'
+- click: '[data-testid="fleet-artifact-check"]'
+- assert_text:
+    selector: '[data-testid="fleet-artifact-notice"]'
+    contains: The archive review could not be verified. Reopen the archive
+- assert_not_visible: '[data-testid="fleet-artifact-target"]'
+- assert_not_visible: '[data-testid="fleet-artifact-confirm"]'
+- assert_not_visible: '[data-testid="fleet-artifact-apply"]'
+- assert_not_visible: '[data-testid="fleet-artifact-modal"]'
+- assert_focus_on: '[data-testid="fleet-artifact-open"]'
+- click: '[data-testid="fleet-artifact-open"]'
+- assert_disabled: '[data-testid="fleet-artifact-check"]'
+- assert_not_visible: '[data-testid="fleet-artifact-notice"]'
+- select_option:
+    selector: '[data-testid="fleet-artifact-choice"]'
+    value: wt-d-04
+- assert_enabled: '[data-testid="fleet-artifact-check"]'
+- click: '[data-testid="fleet-artifact-check"]'
+- assert_text:
+    selector: '[data-testid="fleet-artifact-protected"]'
+    contains: still in use
+- assert_not_visible: '[data-testid="fleet-artifact-confirm"]'
+- click: '[data-testid="fleet-artifact-cancel"]'
+- assert_not_visible: '[data-testid="fleet-artifact-modal"]'
+- assert_no_runtime_errors: null
 verification:
   review: reviewed
   requirements:
@@ -319,6 +355,83 @@ verification:
     - 68
     - 70
     - 71
+  - id: R4
+    requirement: Refuse a removal review issued inside the retention period. Reopen the same run without carrying
+      forward a target or consent and keep a valid protection notice available.
+    ui_standard:
+    - UI-BTN-01
+    - UI-BTN-04
+    - UI-CHK-03
+    - UI-SEL-01
+    - UI-DLG-07
+    - UI-I18N-01
+    actions:
+    - 72
+    - 74
+    - 76
+    - 78
+    - 80
+    - 82
+    - 89
+    - 92
+    - 94
+    - 97
+    checkpoints:
+    - step: 73
+      expectation: The second archived fixture opens.
+    - step: 75
+      expectation: The owner can select the archived task.
+    - step: 77
+      expectation: The action is available in this run.
+    - step: 79
+      expectation: The inventory remains readable during the retention period.
+    - step: 81
+      expectation: The selected row can be checked for protection.
+    - step: 83
+      expectation: A premature review calls for a fresh inventory.
+    - step: 84
+      expectation: The private repository and tree are withheld.
+    - step: 85
+      expectation: There is no confirmation checkbox.
+    - step: 86
+      expectation: No decision can be submitted.
+    - step: 87
+      expectation: The rejected review closes.
+    - step: 88
+      expectation: Keyboard focus returns to the archive action.
+    - step: 90
+      expectation: The new page opens without a selection.
+    - step: 91
+      expectation: The old notice is cleared.
+    - step: 93
+      expectation: A different row can be checked.
+    - step: 95
+      expectation: A valid protection response stays readable.
+    - step: 96
+      expectation: Protection never offers removal.
+    - step: 98
+      expectation: Cancellation clears the inventory.
+    - step: 99
+      expectation: Rejection and reopening complete without runtime errors.
+    results:
+    - 73
+    - 75
+    - 77
+    - 79
+    - 81
+    - 83
+    - 84
+    - 85
+    - 86
+    - 87
+    - 88
+    - 90
+    - 91
+    - 93
+    - 95
+    - 96
+    - 98
+    - 99
   visual:
   - check: Review of one archived tree
     method: manual
@@ -330,6 +443,11 @@ verification:
     reason: On a disposable profile select a single entry, then hide the window or revoke its permission during review.
       Confirm the earlier action cannot be submitted after access returns. Compare the actual object and receipt before
       and after a late page response, including the case where the original run was replaced.
+  - check: Verify the original archive window and checkout removal
+    method: external
+    reason: On a disposable desktop profile, compare the Core timestamps at and just before expiry for the archive
+      and the later checkout removal. Reopen after a policy change or another page. Verify a late preview, a stale
+      decision and a repeated request cannot affect another task or leave an old confirmation available.
   - check: Real Git conditional retirement
     method: external
     reason: Use disposable archives only. Check publication, registration, exact ref lock, repository and object replacement, dependent

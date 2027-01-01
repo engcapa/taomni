@@ -1,5 +1,7 @@
 import { checkoutFixture } from "./orchestrationCheckouts";
 // Archive display only. A browser fixture has no Git authority.
+const recentArchive = Date.now() - 86_400_000;
+
 export function artifactFixture(args: Record<string, unknown>, generation: string) {
   const request = args.request as { generation: string; runId: string;
     command: { type: string; worktreeId?: string; after?: string; review?: string } };
@@ -14,7 +16,8 @@ export function artifactFixture(args: Record<string, unknown>, generation: strin
     dirty: n === 1, pending: n === 2, preservedAtMs: 1700000000000 + n,
   });
   if (command.type === "list" && (!command.after || command.after === item(10).worktreeId)) return {
-    ...target, status: "list", archivedAtMs: 1700000005000, contentDays: 30, backupsChanged: false,
+    ...target, status: "list", archivedAtMs: query.get("artifactEarly") === "1" ? recentArchive : 1700000005000,
+    contentDays: 30, backupsChanged: false,
     items: command.after ? [item(11)] : Array.from({ length: 10 }, (_, i) => item(i + 1)), more: !command.after,
   };
   if (command.type === "dismiss") return { ...target, status: "dismissed", review: command.review };

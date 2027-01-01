@@ -23,6 +23,7 @@ export const artifactEN = {
   artifactRecorded: "Recorded the missing reference. The cause of its absence remains unknown.",
   artifactExpired: "The review expired. Go back and check the reference again.",
   artifactDeadline: "Confirm before {time}.",
+  artifactReviewUnavailable: "The archive review could not be verified. Reopen the archive and select the reference again.",
   artifactError: "No verified receipt. Reopen the archive and check the reference before trying again.",
 };
 
@@ -51,5 +52,6 @@ export const artifactZHCN: typeof artifactEN = {
   artifactRecorded: "已登记引用缺失，缺失原因仍不确定。",
   artifactExpired: "本次核对已过期，请返回列表重新核对。",
   artifactDeadline: "请在 {time} 前确认。",
+  artifactReviewUnavailable: "无法核实本次归档检查。请重新打开归档并选择引用。",
   artifactError: "未取得有效回执。请重新打开归档，核对引用后再决定是否重试。",
 };
