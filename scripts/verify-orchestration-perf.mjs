@@ -182,12 +182,39 @@ function verifyDisk(samples, workers) {
   }
 }
 
+function verifyProcessTree(tree, workers, wallMs, serialMs) {
+  exact(tree, ["samples", "sampledPeakRssKb"]);
+  const phases = ["baseline", "blocked", "settled", "reopened"];
+  assert.ok(Array.isArray(tree.samples) && tree.samples.length === phases.length, "process phases");
+  let peak = 0;
+  for (const [i, sample] of tree.samples.entries()) {
+    exact(sample, ["phase", "workers", "descendants", "coreRssKb", "descendantRssKb", "totalRssKb", "walkUs", "attempts"]);
+    assert.equal(sample.phase, phases[i]);
+    assert.equal(sample.workers, workers);
+    for (const key of ["attempts", "coreRssKb", "totalRssKb", "walkUs"]) integer(sample[key], key);
+    assert.ok(sample.attempts <= 3);
+    const count = sample.descendants;
+    const rss = sample.descendantRssKb;
+    assert.ok(Number.isSafeInteger(count) && count >= 0 && count < 256);
+    assert.ok(Number.isSafeInteger(rss) && rss >= count && (count === 0) === (rss === 0));
+    assert.equal(sample.totalRssKb, sample.coreRssKb + rss);
+    if (sample.phase === "blocked") {
+      assert.ok(count >= workers, "incomplete process tree at the approval barrier");
+      assert.ok(serialMs + sample.walkUs / 1000 <= wallMs + 0.05, "process probe exceeds supervisor phase");
+    }
+    peak = Math.max(peak, sample.totalRssKb);
+  }
+  assert.equal(tree.sampledPeakRssKb, peak, "inconsistent process peak");
+}
+
 function verifyIdentity(context, source) {
+  assert.ok([3, 4, 5, 6].includes(context.version), "unsupported measurement version");
+  const paired = context.version === 4 || context.version === 6;
   exact(context, [
     "version", "source", "run", "attempt", "job", "platform", "architecture", "cliSha256", "workerSha256", "suiteSha256",
-    ...(context.version === 4 ? ["pairing"] : []),
+    ...(paired ? ["pairing"] : []),
   ]);
-  if (context.version === 4) {
+  if (paired) {
     const pair = context.pairing;
     exact(pair, ["id", "bootTag", "tree", "protocolSha256", "startUs", "endUs"]);
     assert.match(pair.id, /^(?!0{32}$)[0-9a-f]{32}$/);
@@ -197,8 +224,6 @@ function verifyIdentity(context, source) {
     integer(pair.startUs, "sample start");
     integer(pair.endUs, "sample end");
     assert.ok(pair.endUs > pair.startUs, "nonpositive observation interval");
-  } else {
-    assert.equal(context.version, 3);
   }
   assert.match(source, /^[0-9a-f]{40}$/);
   assert.equal(context.source, source);
@@ -220,7 +245,8 @@ export function extractMeasurements(log, source) {
     exact(row, [
       "workers", "driver", "provider", "peakSlots", "totalWallMs", "snapshotSamples", "cancelToCleanupMs",
       "shutdownMs", "leftoverWorktrees", "walPeakBytes", "rssKb", "baselineCoreRssKb", "sampledPeakCoreRssKb",
-      "questionCohort", "disk", ...distributions.flatMap((name) => [name + "Ms", name + "P50Ms", name + "P95Ms"]),
+      "questionCohort", "disk", ...(context.version >= 5 ? ["processTree"] : []),
+      ...distributions.flatMap((name) => [name + "Ms", name + "P50Ms", name + "P95Ms"]),
     ]);
     assert.equal(row.driver, "production_supervisor");
     assert.equal(row.provider, "isolated_fixture");
@@ -245,12 +271,14 @@ export function extractMeasurements(log, source) {
       && row.approvalToSettleMs.at(-1) <= row.totalWallMs, "worker time exceeds supervisor phase");
     verifyQuestionCohort(row.questionCohort, row.workers);
     verifyDisk(row.disk, row.workers);
+    if (context.version >= 5) verifyProcessTree(row.processTree, row.workers, row.totalWallMs, serialMs);
   }
-  if (context.version === 4) {
+  if (context.pairing) {
     // These phases run sequentially. Include a rounding allowance for totalWallMs.
     const elapsedMs = (context.pairing.endUs - context.pairing.startUs) / 1000;
     const floor = metrics.reduce((sum, row) => sum + row.totalWallMs - 0.05
-      + row.cancelToCleanupMs + row.shutdownMs + row.questionCohort.wallMs, 0);
+      + row.cancelToCleanupMs + row.shutdownMs + row.questionCohort.wallMs
+      + (row.processTree?.samples.reduce((ms, s) => ms + (s.phase === "blocked" ? 0 : s.walkUs / 1000), 0) ?? 0), 0);
     assert.ok(elapsedMs >= floor, "measurements exceed the paired interval");
   }
   return { source, context, metrics };
@@ -258,6 +286,7 @@ export function extractMeasurements(log, source) {
 
 export function verifyRunner(context, env, worker) {
   verifyIdentity(context, env.GITHUB_SHA);
+  assert.equal(env.TAOMNI_PERF_PROCESS_TREE, context.version >= 5 ? "1" : undefined, "process probe differs from runner");
   assert.equal(context.pairing?.id, env.TAOMNI_PERF_PAIR_ID, "pairing mode differs from the runner");
   for (const [key, variable] of [
     ["source", "GITHUB_SHA"], ["run", "GITHUB_RUN_ID"], ["attempt", "GITHUB_RUN_ATTEMPT"],

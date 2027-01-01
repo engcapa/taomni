@@ -364,3 +364,77 @@ test("the comparison command writes a fresh artifact and refuses a partial or un
   assert.notEqual(run().status, 0);
   assert.equal(readFileSync(out, "utf8"), "protected");
 });
+
+function treeFixture() {
+  return fixture().map((row) => {
+    const samples = ["baseline", "blocked", "settled", "reopened"].map((phase, i) => {
+      const descendants = i === 1 ? row.workers : 0;
+      const coreRssKb = 900 + i;
+      const descendantRssKb = 40 * descendants;
+      return { phase, workers: row.workers, descendants, coreRssKb, descendantRssKb,
+        totalRssKb: coreRssKb + descendantRssKb, walkUs: 87, attempts: 1 };
+    });
+    return { ...row, processTree: { samples, sampledPeakRssKb: samples[1].totalRssKb } };
+  });
+}
+
+test("opt-in process tree samples are mandatory for both the standalone and paired runner", () => {
+  for (const identity of [{ ...context, version: 5 }, { ...pairedIdentity, version: 6 }]) {
+    const runner = { ...env, ...(identity.pairing && { TAOMNI_PERF_PAIR_ID: pairId }) };
+    const measured = extractMeasurements(log(treeFixture(), identity), sha);
+    verifyRunner(measured.context, { ...runner, TAOMNI_PERF_PROCESS_TREE: "1" }, worker);
+    assert.throws(() => verifyRunner(measured.context, runner, worker));
+    assert.throws(() => extractMeasurements(log(fixture(), identity), sha));
+    assert.equal(measured.metrics[2].processTree.sampledPeakRssKb, 1101);
+  }
+  for (const mode of ["1", "", "false"]) {
+    assert.throws(() => verifyRunner(context, { ...env, TAOMNI_PERF_PROCESS_TREE: mode }, worker));
+  }
+  assert.throws(() => extractMeasurements(log(treeFixture(), context), sha));
+  assert.throws(() => extractMeasurements(log(treeFixture(), { ...context, version: 6 }), sha));
+});
+
+test("refuse unsafe process totals, hidden retries, partial cohorts and leaked identifiers", () => {
+  const identity = { ...context, version: 5 };
+  const accepted = treeFixture();
+  accepted[2].processTree.samples[1].attempts = 3;
+  extractMeasurements(log(accepted, identity), sha);
+  for (const change of [
+    { workers: 1 }, { phase: "baseline" }, { coreRssKb: 0 }, { descendantRssKb: -1 }, { totalRssKb: 1102 },
+    { walkUs: 0 }, { walkUs: 500000 }, { descendants: 4 }, { descendants: 256 }, { attempts: 0 }, { attempts: 4 },
+    { pid: 514 }, { group: "private" }, { coreRssKb: Number.MAX_SAFE_INTEGER, totalRssKb: 2 ** 53 },
+  ]) {
+    const rows = treeFixture();
+    Object.assign(rows[2].processTree.samples[1], change);
+    assert.throws(() => extractMeasurements(log(rows, identity), sha), JSON.stringify(change));
+  }
+  for (const mutate of [
+    (tree) => tree.samples.pop(), (tree) => tree.samples.reverse(), (tree) => tree.sampledPeakRssKb++,
+    (tree) => tree.samples[0].descendants++,
+    (tree) => Object.assign(tree.samples[0], { descendantRssKb: 1, totalRssKb: 901 }),
+    (tree) => tree.samples[0].task = 1, (tree) => tree.extra = 1,
+  ]) {
+    const rows = treeFixture();
+    mutate(rows[2].processTree);
+    assert.throws(() => extractMeasurements(log(rows, identity), sha));
+  }
+});
+
+test("compare process peaks and stage samples only with an equivalent complete probe", async () => {
+  const { compareMeasurements } = await import("./compare-orchestration-perf.mjs");
+  const before = pairedRun({ ...pairedIdentity, version: 6 }, treeFixture());
+  const rows = treeFixture();
+  const tree = rows[1].processTree;
+  tree.samples[1].descendantRssKb -= 10;
+  tree.samples[1].totalRssKb -= 10;
+  tree.sampledPeakRssKb -= 10;
+  const after = pairedRun({ ...nextIdentity, version: 6 }, rows);
+  const report = compareMeasurements(pairId, before, after);
+  assert.equal(report.schema, "taomni.orchestration.perf-comparison.v2");
+  const three = report.cohorts[1].processTree;
+  assert.equal(three.sampledPeakRssKb.delta, -10);
+  assert.equal(three.phases.blocked.descendantRssKb.delta, -10);
+  assert.equal(three.phases.settled.descendants.delta, 0);
+  assert.throws(() => compareMeasurements(pairId, pairedRun(pairedIdentity), after));
+  assert.throws(() => compareMeasurements(pairId, before, pairedRun(nextIdentity)));
+});

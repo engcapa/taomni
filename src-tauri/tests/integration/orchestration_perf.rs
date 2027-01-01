@@ -16,6 +16,8 @@ mod disk;
 mod latency;
 #[path = "orchestration_pair.rs"]
 mod pairing;
+#[path = "orchestration_process_tree.rs"]
+mod process_tree;
 
 fn write_bench_worker_script(dir: &Path) -> PathBuf {
     let p = dir.join("prod_bench_worker.py");
@@ -140,6 +142,7 @@ async fn orchestration_perf_benchmark_1_3_5_workers() {
     let suite_hash = binary_digest(&suite);
     let human = AuthenticatedPrincipal::desktop_human("main", now_ms());
 
+    let with_tree = process_tree::enabled();
     let pairing = pairing::begin(&repo);
     let start_us = latency::now() / 1000;
     let mut summary = Vec::new();
@@ -176,7 +179,11 @@ async fn orchestration_perf_benchmark_1_3_5_workers() {
         assert!(s_upd.ok);
 
         let mut disk = disk::Sampler::new(&repo, &data_dir, &wt_base, workers);
+        let mut tree = with_tree.then(|| process_tree::Sampler::new(workers));
         disk.observe("baseline").unwrap();
+        if let Some(probe) = &mut tree {
+            probe.observe("baseline").unwrap();
+        }
         let baseline_rss = read_rss_kb();
         let mut peak_rss = baseline_rss;
         let mut launches = std::collections::HashMap::new();
@@ -266,6 +273,9 @@ async fn orchestration_perf_benchmark_1_3_5_workers() {
                     workers
                 );
                 disk.observe("blocked").unwrap();
+                if let Some(probe) = &mut tree {
+                    probe.observe("blocked").unwrap();
+                }
                 reached_barrier = true;
             }
             for appr in approvals.iter().filter(|_| reached_barrier) {
@@ -326,6 +336,9 @@ async fn orchestration_perf_benchmark_1_3_5_workers() {
         assert!(wal_peak_bytes > 0);
         let total_ms = t_total.elapsed().as_secs_f64() * 1000.0;
         disk.observe("settled").unwrap();
+        if let Some(probe) = &mut tree {
+            probe.observe("settled").unwrap();
+        }
         let cancel_ms = cancellation_sample(&client, &human, &repo, &wt_base).await;
         let timing = latency::measure(&client, &human, &repo, &data_dir, &wt_base, workers).await;
         let shutdown = Instant::now();
@@ -344,6 +357,9 @@ async fn orchestration_perf_benchmark_1_3_5_workers() {
         .expect("the supervisor still owns the profile");
         let profile_timing = timing.reopen(&data_dir, workers);
         disk.observe("reopened").unwrap();
+        if let Some(probe) = &mut tree {
+            probe.observe("reopened").unwrap();
+        }
 
         let run_wt_dir = wt_base.join(&run_id);
         let leftover = remaining_worktrees(&wt_base, &run_id);
@@ -354,7 +370,7 @@ async fn orchestration_perf_benchmark_1_3_5_workers() {
             samples.sort_by(f64::total_cmp);
         }
         let rss_kb = read_rss_kb();
-        summary.push(json!({
+        let mut row = json!({
             "workers": workers,
             "questionCohort": profile_timing,
             "disk": disk.finish(),
@@ -382,7 +398,11 @@ async fn orchestration_perf_benchmark_1_3_5_workers() {
             "rssKb": rss_kb,
             "walPeakBytes": wal_peak_bytes,
             "leftoverWorktrees": leftover
-        }));
+        });
+        if let Some(probe) = tree {
+            row["processTree"] = probe.finish();
+        }
+        summary.push(row);
     }
     let end_us = latency::now() / 1000;
     assert_eq!(cli_hash, binary_digest(&cli_bin));
@@ -390,13 +410,13 @@ async fn orchestration_perf_benchmark_1_3_5_workers() {
     assert_eq!(suite_hash, binary_digest(&suite));
     let field = |name| std::env::var(name).unwrap_or_default();
     let mut context = json!({
-        "version": 3, "source": field("GITHUB_SHA"), "run": field("GITHUB_RUN_ID"),
+        "version": if with_tree { 5 } else { 3 }, "source": field("GITHUB_SHA"), "run": field("GITHUB_RUN_ID"),
         "attempt": field("GITHUB_RUN_ATTEMPT"), "job": field("GITHUB_JOB"),
         "platform": field("RUNNER_OS"), "architecture": field("RUNNER_ARCH"),
         "cliSha256":cli_hash, "workerSha256":worker_hash, "suiteSha256":suite_hash,
     });
     if let Some(pair) = pairing {
-        context["version"] = json!(4);
+        context["version"] = json!(if with_tree { 6 } else { 4 });
         context["pairing"] = pair.finish(&repo, start_us, end_us);
     }
     println!("ORCH_PERF_CONTEXT={context}");

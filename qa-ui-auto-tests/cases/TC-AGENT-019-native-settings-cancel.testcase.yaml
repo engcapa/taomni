@@ -164,6 +164,14 @@ verification:
       question delivery, approval to execution and reopen. Check CPU, RSS, disk, WAL, cancellation and cleanup.
       Reject truncated, mixed or contradictory results. The isolated fixture cannot prove real provider latency.
   - method: external
+    check: Record four stable process tree observations per Linux cohort in a separate sampling run.
+    reason: On a trusted Linux runner with per-thread children available, set TAOMNI_PERF_PROCESS_TREE=1 before
+      sampling. Preserve the original serial log and all failed attempts. For each of 1, 3 and 5 workers verify
+      baseline, approval barrier, settled state and reopening. Check root and descendant RSS separately, the sum,
+      elapsed observation time, retry count and the maximum of those four sums. Interrupt a child enumeration and
+      reject an incomplete tree. Preserve no process names or IDs in the report. Compare paired version 6 runs
+      only with the same measurement sources. Shared memory may be counted in multiple processes.
+  - method: external
     check: Compare two independently retained version 4 Linux runs on the same host and fixture.
     reason: Assign a fresh TAOMNI_PERF_PAIR_ID before either run. Retain both original integration logs and every failed
       attempt. Run scripts/compare-orchestration-perf.mjs with the assigned ID, both expected source revisions and raw

@@ -41,7 +41,18 @@ function cohort(left, right) {
     return [sample.phase, differences(sample, right.disk[index],
       ["checkouts", "walkUs", "logicalDeltaBytes", "allocatedDeltaBytes"])];
   }));
-  return { workers: left.workers, supervisor, questions, disk };
+  const result = { workers: left.workers, supervisor, questions, disk };
+  if (left.processTree) {
+    const tree = left.processTree;
+    result.processTree = {
+      ...differences(tree, right.processTree, ["sampledPeakRssKb"]),
+      phases: Object.fromEntries(tree.samples.map((sample, index) => [
+        sample.phase, differences(sample, right.processTree.samples[index],
+          ["coreRssKb", "descendantRssKb", "totalRssKb", "descendants", "walkUs", "attempts"]),
+      ])),
+    };
+  }
+  return result;
 }
 
 export function compareMeasurements(pairId, baseline, candidate) {
@@ -49,8 +60,8 @@ export function compareMeasurements(pairId, baseline, candidate) {
   const after = extractMeasurements(candidate.log, candidate.source);
   const a = before.context;
   const b = after.context;
-  assert.equal(a.version, 4, "missing paired baseline");
-  assert.equal(b.version, 4, "missing paired candidate");
+  assert.ok(a.pairing && b.pairing, "missing paired measurements");
+  assert.equal(a.version, b.version, "different probe versions");
   assert.equal(a.pairing.id, pairId, "unexpected pairing ID");
   assert.notEqual(a.source, b.source, "two revisions required");
   assert.notEqual(a.run, b.run, "two independent workflow runs required");
@@ -62,7 +73,7 @@ export function compareMeasurements(pairId, baseline, candidate) {
   }
   assert.ok(a.pairing.endUs < b.pairing.startUs, "overlapping or reversed measurements");
   return {
-    schema: "taomni.orchestration.perf-comparison.v1",
+    schema: a.version === 6 ? "taomni.orchestration.perf-comparison.v2" : "taomni.orchestration.perf-comparison.v1",
     baseline: { context: a, logSha256: digest(baseline.log) },
     candidate: { context: b, logSha256: digest(candidate.log) },
     cohorts: before.metrics.map((entry, index) => cohort(entry, after.metrics[index])),
