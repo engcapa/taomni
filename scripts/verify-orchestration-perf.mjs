@@ -134,11 +134,59 @@ function verifyQuestionCohort(probe, workers) {
   verifySamples(samplesMs, 3, p50Ms, p95Ms, "profile reopen");
 }
 
+function verifyDisk(samples, workers) {
+  const phases = ["baseline", "blocked", "settled", "reopened"];
+  assert.ok(Array.isArray(samples) && samples.length === phases.length, "disk phases");
+  let baseline;
+  for (const [index, sample] of samples.entries()) {
+    exact(sample, [
+      "phase", "workers", "walkUs", "checkouts", "repository", "profile", "worktrees", "logicalDeltaBytes", "allocatedDeltaBytes",
+    ]);
+    assert.equal(sample.phase, phases[index]);
+    assert.equal(sample.workers, workers);
+    integer(sample.walkUs, "disk observation duration");
+    assert.ok(Number.isSafeInteger(sample.checkouts) && sample.checkouts >= 0 && sample.checkouts <= workers);
+    if (sample.phase !== "settled") assert.equal(sample.checkouts, sample.phase === "blocked" ? workers : 0);
+    const total = { logicalBytes: 0, allocatedBytes: 0 };
+    let entries = 0;
+    for (const area of ["repository", "profile", "worktrees"]) {
+      const tree = sample[area];
+      exact(tree, ["inodes", "regularFiles", "duplicateLinks", "symlinks", "logicalBytes", "allocatedBytes"]);
+      for (const [key, value] of Object.entries(tree)) {
+        assert.ok(Number.isSafeInteger(value) && value >= 0, area + "." + key);
+      }
+      entries += tree.inodes + tree.duplicateLinks;
+      assert.ok(entries <= 200000, "disk traversal exceeds entry limit");
+      assert.equal(tree.allocatedBytes % 512, 0, "Linux st_blocks units");
+      if (tree.inodes === 0) {
+        assert.ok(Object.values(tree).every((value) => value === 0), "absent root is not empty");
+      } else {
+        assert.ok(tree.regularFiles + tree.symlinks < tree.inodes, "missing root directory");
+      }
+      if (tree.regularFiles === 0) assert.equal(tree.logicalBytes, 0);
+      if (area !== "worktrees") integer(tree.logicalBytes, area);
+      if (area === "worktrees" && sample.checkouts > 0) {
+        assert.ok(tree.inodes >= 2 + tree.regularFiles + tree.symlinks + sample.checkouts, "missing dispatch directories");
+      }
+      if (area === "worktrees" && sample.phase === "blocked") {
+        assert.ok(tree.regularFiles >= workers, "missing active worktrees");
+      }
+      for (const field of Object.keys(total)) {
+        total[field] += tree[field];
+        assert.ok(Number.isSafeInteger(total[field]), "unsafe disk total");
+      }
+    }
+    baseline ??= total;
+    assert.equal(sample.logicalDeltaBytes, total.logicalBytes - baseline.logicalBytes);
+    assert.equal(sample.allocatedDeltaBytes, total.allocatedBytes - baseline.allocatedBytes);
+  }
+}
+
 function verifyIdentity(context, source) {
   exact(context, [
     "version", "source", "run", "attempt", "job", "platform", "architecture", "cliSha256", "workerSha256", "suiteSha256",
   ]);
-  assert.equal(context.version, 2);
+  assert.equal(context.version, 3);
   assert.match(source, /^[0-9a-f]{40}$/);
   assert.equal(context.source, source);
   assert.equal(context.platform, "Linux");
@@ -159,7 +207,7 @@ export function extractMeasurements(log, source) {
     exact(row, [
       "workers", "driver", "provider", "peakSlots", "totalWallMs", "snapshotSamples", "cancelToCleanupMs",
       "shutdownMs", "leftoverWorktrees", "walPeakBytes", "rssKb", "baselineCoreRssKb", "sampledPeakCoreRssKb",
-      "questionCohort", ...distributions.flatMap((name) => [name + "Ms", name + "P50Ms", name + "P95Ms"]),
+      "questionCohort", "disk", ...distributions.flatMap((name) => [name + "Ms", name + "P50Ms", name + "P95Ms"]),
     ]);
     assert.equal(row.driver, "production_supervisor");
     assert.equal(row.provider, "isolated_fixture");
@@ -183,6 +231,7 @@ export function extractMeasurements(log, source) {
     assert.ok(row.startupToApprovalMs.at(-1) <= row.totalWallMs
       && row.approvalToSettleMs.at(-1) <= row.totalWallMs, "worker time exceeds supervisor phase");
     verifyQuestionCohort(row.questionCohort, row.workers);
+    verifyDisk(row.disk, row.workers);
   }
   return { source, context, metrics };
 }

@@ -318,6 +318,12 @@ verification:
       question delivery, approval to execution and reopen. Check CPU, RSS, disk, WAL, cancellation and cleanup.
       Reject truncated, mixed or contradictory results. The isolated fixture cannot prove real provider latency.
   - method: external
+    check: Reconcile the four version 3 Linux disk observations for every cohort with its disposable profile.
+    reason: Retain the baseline, simultaneous approval barrier, settled and reopened samples. Count each file identity
+      once across repository, profile and worktrees. Compare logical bytes, allocated blocks, signed deltas and time
+      spent sampling. Require one checkout per blocked Worker and none after reopen. Reject disclosure of paths and
+      content. Verify full volume usage and real provider processes independently.
+  - method: external
     check: Verify keyboard, Vault, scheduler and process restart separately.
     reason: Use TC-AGENT-019, TC-AGENT-013 and the hosted supervisor benchmark with an isolated profile. Verify OS Enter,
       Escape, Space and IME composition including AppKit menu conflict checks and no duplicate dispatch. Exercise another

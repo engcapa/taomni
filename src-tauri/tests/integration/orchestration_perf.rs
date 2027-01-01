@@ -10,6 +10,8 @@ use taomni_lib::orchestration::service::{OrchestrationClient, OrchestrationServi
 use taomni_lib::orchestration::store::now_ms;
 use taomni_lib::orchestration::supervisor::SupervisorConfig;
 
+#[path = "orchestration_disk.rs"]
+mod disk;
 #[path = "orchestration_latency.rs"]
 mod latency;
 
@@ -169,6 +171,8 @@ async fn orchestration_perf_benchmark_1_3_5_workers() {
         );
         assert!(s_upd.ok);
 
+        let mut disk = disk::Sampler::new(&repo, &data_dir, &wt_base, workers);
+        disk.observe("baseline").unwrap();
         let baseline_rss = read_rss_kb();
         let mut peak_rss = baseline_rss;
         let mut launches = std::collections::HashMap::new();
@@ -257,6 +261,7 @@ async fn orchestration_perf_benchmark_1_3_5_workers() {
                     approvals.iter().filter(|a| a["state"] == "open").count(),
                     workers
                 );
+                disk.observe("blocked").unwrap();
                 reached_barrier = true;
             }
             for appr in approvals.iter().filter(|_| reached_barrier) {
@@ -316,6 +321,7 @@ async fn orchestration_perf_benchmark_1_3_5_workers() {
         assert_eq!(peak_slots, workers);
         assert!(wal_peak_bytes > 0);
         let total_ms = t_total.elapsed().as_secs_f64() * 1000.0;
+        disk.observe("settled").unwrap();
         let cancel_ms = cancellation_sample(&client, &human, &repo, &wt_base).await;
         let timing = latency::measure(&client, &human, &repo, &data_dir, &wt_base, workers).await;
         let shutdown = Instant::now();
@@ -333,6 +339,7 @@ async fn orchestration_perf_benchmark_1_3_5_workers() {
         .await
         .expect("the supervisor still owns the profile");
         let profile_timing = timing.reopen(&data_dir, workers);
+        disk.observe("reopened").unwrap();
 
         let run_wt_dir = wt_base.join(&run_id);
         let leftover = remaining_worktrees(&wt_base, &run_id);
@@ -346,6 +353,7 @@ async fn orchestration_perf_benchmark_1_3_5_workers() {
         summary.push(json!({
             "workers": workers,
             "questionCohort": profile_timing,
+            "disk": disk.finish(),
             "driver": "production_supervisor",
             "provider": "isolated_fixture",
             "peakSlots": peak_slots,
@@ -377,7 +385,7 @@ async fn orchestration_perf_benchmark_1_3_5_workers() {
     assert_eq!(suite_hash, binary_digest(&suite));
     let field = |name| std::env::var(name).unwrap_or_default();
     let context = json!({
-        "version": 2, "source": field("GITHUB_SHA"), "run": field("GITHUB_RUN_ID"),
+        "version": 3, "source": field("GITHUB_SHA"), "run": field("GITHUB_RUN_ID"),
         "attempt": field("GITHUB_RUN_ATTEMPT"), "job": field("GITHUB_JOB"),
         "platform": field("RUNNER_OS"), "architecture": field("RUNNER_ARCH"),
         "cliSha256":cli_hash, "workerSha256":worker_hash, "suiteSha256":suite_hash,

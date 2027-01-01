@@ -6,7 +6,7 @@ import { extractMeasurements, verifyRunner } from "./verify-orchestration-perf.m
 const sha = "a".repeat(40);
 const worker = Buffer.from("test-only worker bytes");
 const context = {
-  version: 2, source: sha, run: "55100", attempt: "2", job: "orchestration",
+  version: 3, source: sha, run: "55100", attempt: "2", job: "orchestration",
   platform: "Linux", architecture: "X64", cliSha256: "b".repeat(64), suiteSha256: "c".repeat(64),
   workerSha256: createHash("sha256").update(worker).digest("hex"),
 };
@@ -32,6 +32,22 @@ function cohort(workers) {
   };
 }
 
+function disk(workers) {
+  const area = (files) => ({
+    inodes: files + 1, regularFiles: files, duplicateLinks: 0, symlinks: 0,
+    logicalBytes: 40 * files, allocatedBytes: 4096 * (files + 1),
+  });
+  return ["baseline", "blocked", "settled", "reopened"].map((phase) => {
+    const active = phase === "blocked" ? workers : 0;
+    const removed = phase === "reopened" ? 1 : 0;
+    return {
+      phase, workers, walkUs: 85, checkouts: active,
+      repository: area(10), profile: area(3 - removed), worktrees: { ...area(active), inodes: active ? 2 * active + 2 : 1 },
+      logicalDeltaBytes: 40 * (active - removed), allocatedDeltaBytes: 4096 * (active - removed),
+    };
+  });
+}
+
 const fixture = () => [1, 3, 5].map((workers) => ({
   workers, peakSlots: workers, driver: "production_supervisor", provider: "isolated_fixture",
   totalWallMs: 320, snapshotP95Ms: 19, snapshotP50Ms: 11, snapshotSamples: 20,
@@ -41,7 +57,7 @@ const fixture = () => [1, 3, 5].map((workers) => ({
   rssKb: 900, baselineCoreRssKb: 870, sampledPeakCoreRssKb: 940,
   startupToApprovalMs: Array(workers).fill(10), startupToApprovalP50Ms: 10, startupToApprovalP95Ms: 10,
   approvalToSettleMs: Array(workers).fill(15.048), approvalToSettleP50Ms: 15, approvalToSettleP95Ms: 15,
-  questionCohort: cohort(workers),
+  questionCohort: cohort(workers), disk: disk(workers),
 }));
 
 function log(rows, identity = context) {
@@ -100,7 +116,7 @@ test("a failure after the benchmark, omitted samples or duplicate output blocks 
 
 test("the worker bytes, Linux runner and job must belong to the same source and attempt", () => {
   for (const change of [
-    { version: 1 }, { source: "e".repeat(40) }, { job: "" }, { platform: "macOS" }, { attempt: "0" },
+    { version: 1 }, { version: 2 }, { source: "e".repeat(40) }, { job: "" }, { platform: "macOS" }, { attempt: "0" },
     { architecture: "unknown" }, { run: 22 }, { workerSha256: context.suiteSha256 }, { cliSha256: "?" },
   ]) assert.throws(() => extractMeasurements(log(fixture(), { ...context, ...change }), sha));
   for (const key of Object.keys(env)) assert.throws(() => verifyRunner(context, { ...env, [key]: "other" }, worker));
@@ -141,6 +157,41 @@ test("CPU, WAL, SQLite and footprint reports reject missing readings and impossi
     Object.assign(rows[0].questionCohort, change);
     assert.throws(() => extractMeasurements(log(rows), sha));
   }
+});
+
+test("disk observations bind four complete phases to the same cohort and recompute signed deltas", () => {
+  for (const change of [
+    (d) => d.pop(),
+    (d) => d.reverse(),
+    (d) => { d[1].workers = 1; },
+    (d) => { d[1].checkouts = 1; },
+    (d) => { d[3].checkouts = 1; },
+    (d) => { d[2].checkouts = -1; },
+    (d) => { d[1].worktrees.inodes -= 1; },
+    (d) => { d[2].phase = "blocked"; },
+    (d) => { delete d[1].worktrees; },
+    (d) => { d[1].worktrees.inodes = 0; },
+    (d) => { d[1].worktrees.regularFiles = 0; },
+    (d) => { d[1].profile.duplicateLinks = -1; },
+    (d) => { d[1].repository.symlinks = 900; },
+    (d) => { d[1].repository.path = "hidden"; },
+    (d) => { d[3].allocatedDeltaBytes = 0; },
+    (d) => { d[1].logicalDeltaBytes *= -1; },
+    (d) => { d[2].walkUs = -1; },
+    (d) => { d[1].profile.allocatedBytes += 1; d[1].allocatedDeltaBytes += 1; },
+    (d) => { d[3].profile.logicalBytes = Number.MAX_SAFE_INTEGER; },
+    (d) => { d[0].profile.inodes = 200001; },
+  ]) {
+    const rows = fixture();
+    change(rows[1].disk);
+    assert.throws(() => extractMeasurements(log(rows), sha));
+  }
+  const rows = fixture();
+  // An absent worktree root before launch counts as zero. Directory
+  // metadata after cleanup can keep blocks even without regular files.
+  Object.assign(rows[0].disk[0].worktrees, { inodes: 0, allocatedBytes: 0 });
+  for (const sample of rows[0].disk.slice(1)) sample.allocatedDeltaBytes += 4096;
+  assert.deepEqual(extractMeasurements(log(rows), sha).metrics, rows);
 });
 
 test("unrecognized receipt fields cannot smuggle additional private data into the report", () => {

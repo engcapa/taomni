@@ -76,11 +76,24 @@ verification:
     - UI-DLG-04
     - UI-INP-05
     actions:
+    - 1
+    - 2
+    - 4
+    - 5
+    - 7
     - 9
     - 11
     - 13
     - 15
     checkpoints:
+    - step: 3
+      expectation: The disposable profile reaches the welcome screen after Vault setup.
+    - step: 6
+      expectation: The sidebar exposes Agents after the platform shortcut.
+    - step: 8
+      expectation: The original window opens the Agents view.
+    - step: 10
+      expectation: The current slot limit is available for editing.
     - step: 12
       expectation: The preview reflects the proposed upper bound before cancellation.
     - step: 14
@@ -88,6 +101,10 @@ verification:
     - step: 16
       expectation: Cancel leaves the fresh profile at three slots.
     results:
+    - 3
+    - 6
+    - 8
+    - 10
     - 12
     - 14
     - 16
@@ -106,11 +123,14 @@ verification:
     - 28
     - 29
     - 30
+    - 32
     checkpoints:
     - step: 20
       expectation: The new proposal is ready for review before the original desktop command.
     - step: 22
       expectation: A successful save closes settings.
+    - step: 25
+      expectation: The input is visible again after refreshing and reopening settings.
     - step: 26
       expectation: Reopening after refresh preserves the two-slot setting.
     - step: 27
@@ -122,6 +142,7 @@ verification:
     results:
     - 20
     - 22
+    - 25
     - 26
     - 27
     - 31
@@ -142,6 +163,12 @@ verification:
       the same machine and repository. Retain failures and all worker observations, including startup, first status,
       question delivery, approval to execution and reopen. Check CPU, RSS, disk, WAL, cancellation and cleanup.
       Reject truncated, mixed or contradictory results. The isolated fixture cannot prove real provider latency.
+  - method: external
+    check: Reconcile the four version 3 Linux disk observations for every cohort with its disposable profile.
+    reason: Retain the baseline, simultaneous approval barrier, settled and reopened samples. Count each file identity
+      once across repository, profile and worktrees. Compare logical bytes, allocated blocks, signed deltas and time
+      spent sampling. Require one checkout per blocked Worker and none after reopen. Reject disclosure of paths and
+      content. Verify full volume usage and real provider processes independently.
   - check: Native runtime boundary
     method: automated
     reason: The refreshed snapshot must come from the desktop orchestration service.
