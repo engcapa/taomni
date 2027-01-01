@@ -93,6 +93,84 @@ test("Gemini API uses a distinct billing authority without granting general ACP 
   }
 });
 
+test("release billing provider names track the desktop account namespace and Core authority rules", () => {
+  const sourceText = (file) => readFileSync(new URL("../" + file, import.meta.url), "utf8");
+  const desktop = sourceText("src/lib/orchestration/billingProvider.ts");
+  const rust = sourceText("src-tauri/src/orchestration/billing_identity.rs");
+  const names = JSON.parse(desktop.match(/const providers = (\[[^\]]+\]) as const;/)?.[1] ?? "[]");
+  assert.ok(names.length > 0);
+  const reviewed = ["claude-code", "codex", "deepseek", "google-gemini"];
+  assert.deepEqual(names.toSorted(), reviewed);
+  for (const method of ["authority", "can_guarantee_charge"]) {
+    const body = rust.split("fn " + method + "(&self)")[1]?.split("\n    }")[0];
+    const providerMatch = body?.match(/matches!\(\s*self\.provider\.as_str\(\),\s*([^)]+)\)/);
+    assert.ok(providerMatch, "Check Core " + method + " before changing the provider set");
+    const providers = providerMatch[1].split("|").map((id) => JSON.parse(id.trim()));
+    assert.deepEqual(providers.toSorted(), reviewed);
+  }
+  for (const provider of names) {
+    const pin = { ...issuer, provider, canGuaranteeRequestCharge: true };
+    assert.deepEqual(prepare(format({ pricing: null, billing: [pin] }), {}).lines,
+      ["TAOMNI_BILLING_AUTHORITIES_JSON=" + JSON.stringify([pin])]);
+  }
+});
+
+const deepseek = {
+  ...issuer, provider: "deepseek", minimumGeneration: 3, canGuaranteeRequestCharge: true,
+};
+
+test("DeepSeek API uses the exact Core billing identity and keeps delivery a separate permission", () => {
+  const config = (overrides = {}) => format({ pricing: null, billing: [{ ...deepseek, ...overrides }] });
+  const plan = prepare(config(), {});
+  assert.deepEqual(plan.lines, ["TAOMNI_BILLING_AUTHORITIES_JSON=" + JSON.stringify([deepseek])]);
+  assert.equal(plan.billingActive, 1);
+  assert.equal(prepare(config({ revoked: true }), {}).billingActive, 0);
+  assert.notEqual(plan.digest, prepare(config({ canRequestDelivery: true }), {}).digest);
+  assert.notEqual(plan.digest, prepare(config({ canGuaranteeRequestCharge: false }), {}).digest);
+  for (const provider of ["DeepSeek API", "DeepSeek CLI", "deepseek-cli", "pty:deepseek", "deepseek-v4-pro",
+    "deepseek-coder", "pty:deepseek-coder", "deepseek-flash", "taomni.deepseek.chat.v1", "DeepSeek", "deepseek ", "deepseek\n"]) {
+    assert.throws(() => prepare(config({ provider }), {}));
+  }
+});
+
+test("the four provider identities coexist without sharing a grant, key rotation or revocation", () => {
+  const pins = [issuer, { ...issuer, provider: "claude-code", revoked: true },
+    { ...issuer, provider: "google-gemini", canRequestDelivery: true }, deepseek];
+  const encode = (billing) => format({ pricing: null, billing });
+  const plan = prepare(encode(pins), {});
+  assert.equal(plan.billingActive, 3);
+  assert.deepEqual(plan.lines, ["TAOMNI_BILLING_AUTHORITIES_JSON=" + JSON.stringify(pins)]);
+  assert.throws(() => prepare(encode([...pins, { ...deepseek, revoked: true }]), {}));
+  const rotated = { ...deepseek, keyId: "new", publicKeyHex: "ce".repeat(32), revokedInstances: ["old", "retired"] };
+  const next = prepare(encode([...pins.slice(0, 3), { ...deepseek, revoked: true }, rotated]), {});
+  assert.equal(next.billingActive, 3);
+  assert.notEqual(next.digest, plan.digest);
+});
+
+test("release rejects DeepSeek authority drift before exporting configuration to the builder", () => {
+  const config = (override) => format({ pricing: null, billing: [{ ...deepseek, ...override }] });
+  const writes = [];
+  const append = (...args) => writes.push(args);
+  release(config({}), "--plan", source, append);
+  const env = { ...source, EXPECTED_AUTHORITY_IDENTITY: writes[0][1].trim().split("=")[1] };
+  for (const patch of [{ provider: "codex" }, { minimumGeneration: 4 }, { revoked: true },
+    { revokedInstances: [] }, { canRequestDelivery: true }, { canGuaranteeRequestCharge: false }]) {
+    assert.throws(() => release(config(patch), "--build", env, append));
+  }
+  assert.equal(writes.length, 1);
+  release(config({}).replaceAll("\n", "\r\n"), "--build", env, append);
+  assert.deepEqual(writes[1], ["env", "TAOMNI_BILLING_AUTHORITIES_JSON=" + JSON.stringify([deepseek]) + "\n"]);
+});
+
+test("DeepSeek account material is never accepted as release authority data", () => {
+  for (const patch of [{ apiKey: "private-example" }, { model: "private-example" },
+    { account: "private-example" }, { endpoint: "private-example" }, { instance: "private-example" },
+    { canRequestDelivery: "private-example" }, { canGuaranteeRequestCharge: 1 }, { minimumGeneration: 0 }]) {
+    assert.throws(() => prepare(format({ pricing: null, billing: [{ ...deepseek, ...patch }] }), {}),
+      { message: "Invalid orchestration authority configuration" });
+  }
+});
+
 test("automatic challenge release requires a separate typed issuer permission", () => {
   const pin = (extra) => format({ pricing: null, billing: [{ ...issuer, ...extra }] });
   const request = prepare(pin({ canRequestDelivery: true }), {});

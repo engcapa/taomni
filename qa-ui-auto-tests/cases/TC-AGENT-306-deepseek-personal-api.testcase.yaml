@@ -458,6 +458,9 @@ verification:
     reason: At minimum and maximum font sizes in both themes, inspect keyboard reachability, literal markup, long text, IME input,
       modal ownership and focus return after Escape. Check a Vault lock while each modal is open.
   native:
+  - check: Verify release authority and the original account before approving the original single-response protocol
+    method: external
+    reason: Compare source and authority digest from the release plan with the actual builder and signed Linux binary. Use a separately authorized test issuer with the exact deepseek provider and explicit request-charge guarantee. Check no account is admitted with absent or revoked trust, a stale generation, a revoked instance, a model name or a CLI alias. Check the wrong transport fails and no delivery permission is implied by a charge guarantee. Record only redacted decisions and actual request counts.
   - check: Run the paired CLI with the Linux sandbox and deny the reviewed operation
     method: external
     reason: Use a matching isolated QA release and CLI. Verify ACP handshake, local socket, the original prompt and cap, no network

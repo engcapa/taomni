@@ -7,6 +7,10 @@ import { pathToFileURL } from "node:url";
 const pricingEnv = "TAOMNI_PRICING_AUTHORITY_JSON";
 const billingEnv = "TAOMNI_BILLING_AUTHORITIES_JSON";
 
+// Exact provider IDs accepted by billing_identity::Identity::authority.
+// Adapter names, model IDs and PTY programs are never billing identities.
+const billingProviders = new Set(["codex", "claude-code", "google-gemini", "deepseek"]);
+
 function requireValid(ok) {
   if (!ok) throw new Error("Invalid orchestration authority configuration");
 }
@@ -107,7 +111,7 @@ export function prepare(raw, env) {
       extras.push("canRequestDelivery");
     }
     authority(pin, "minimumGeneration", extras);
-    requireValid(["codex", "claude-code", "google-gemini"].includes(pin.provider));
+    requireValid(billingProviders.has(pin.provider));
     const instances = pin.revokedInstances;
     requireValid(Array.isArray(instances) && instances.every(token) &&
       new Set(instances).size === instances.length);

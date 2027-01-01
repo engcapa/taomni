@@ -359,6 +359,9 @@ verification:
     reason: Inspect light and dark themes and both font endpoints. Verify keyboard focus, IME handling, the original window, Escape
       and the return target after each approval or cancellation.
   native:
+  - check: Verify release authority and the original account before approving the separately approved stream protocol
+    method: external
+    reason: Compare source and authority digest from the release plan with the actual builder and signed Linux binary. Use a separately authorized test issuer with the exact deepseek provider and explicit request-charge guarantee. Check no account is admitted with absent or revoked trust, a stale generation, a revoked instance, a model name or a CLI alias. Check the wrong transport fails and no delivery permission is implied by a charge guarantee. Record only redacted decisions and actual request counts.
   - method: external
     check: Deny the exact streaming protocol through a paired Linux CLI.
     reason: Use a matching QA release in an isolated profile. Check the signed transport, sandbox, private socket, one approval,
