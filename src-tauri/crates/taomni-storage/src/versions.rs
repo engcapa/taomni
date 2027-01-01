@@ -1,3 +1,5 @@
+mod editor;
+mod recovery;
 use crate::{
     Catalog, Context, Error, Fingerprint, ObjectStore, Protection, Result, SpaceKey, Upload,
     Version,
@@ -5,6 +7,7 @@ use crate::{
     crypto::Transform,
     provider::scratch,
 };
+use editor::Source;
 use serde::{Deserialize, Serialize};
 use std::{
     collections::BTreeSet,
@@ -305,8 +308,19 @@ impl VersionedStore {
     pub async fn stage(
         &self,
         base: &Catalog,
-        mut change: Mutation,
+        change: Mutation,
         source: Option<&Path>,
+        ctx: &Context,
+    ) -> Result<Version> {
+        self.freeze(base, change, source.map(Source::File), ctx)
+            .await
+    }
+
+    async fn freeze(
+        &self,
+        base: &Catalog,
+        mut change: Mutation,
+        source: Option<Source<'_>>,
         ctx: &Context,
     ) -> Result<Version> {
         self.objects.require_write()?;
@@ -333,19 +347,10 @@ impl VersionedStore {
         base.validate_change(&version)?;
         version.content = match version.change {
             Change::Save => {
-                let source = source.ok_or(Error::Invalid)?;
-                if !fs::symlink_metadata(source)?.is_file() {
-                    return Err(Error::Invalid);
-                }
                 let file = scratch(&self.objects.work)?;
-                let mode = match self.protection() {
-                    Protection::Encrypted => Transform::Encrypt,
-                    Protection::Original => Transform::Plain,
-                };
-                let clear = self.key.transform(op, source, &file, mode, ctx).await?;
-                if Fingerprint::of_file(source, ctx).await? != clear {
-                    return Err(Error::Stale);
-                }
+                let clear = self
+                    .write_source(op, source.ok_or(Error::Invalid)?, &file, ctx)
+                    .await?;
                 let wire = Fingerprint::of_file(&file, ctx).await?;
                 file.persist_noclobber(self.local(op, "payload"))
                     .map_err(|_| Error::Local)?;
@@ -434,7 +439,7 @@ impl VersionedStore {
     /// Does not delete remote content, even if a previous upload was uncertain.
     pub fn discard(&self, op: Uuid) -> Result<()> {
         self.objects.require_write()?;
-        for ext in ["pending", "payload"] {
+        for ext in ["resume", "pending", "payload"] {
             if let Err(e) = fs::remove_file(self.local(op, ext))
                 && e.kind() != std::io::ErrorKind::NotFound
             {

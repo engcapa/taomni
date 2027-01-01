@@ -2,7 +2,10 @@ import { useState, useRef } from "react";
 import { storage, type Dataset, type DatasetKind, type SyncPlan } from "../../../lib/storage";
 import { useT } from "../../../lib/i18n";
 import { confirmAppDialog } from "../../../lib/appDialogs";
+import { CloudSync } from "lucide-react";
+import { SettingsSwitch } from "../../ui/SettingsSwitch";
 import { Button } from "../../ui/Button";
+import { BodyDiff } from "./BodyDiff";
 import { Modal } from "../../ui/Modal";
 import { backupInput } from "../backup/BackupRangeEditor";
 import type { Task } from "./StoragePanel";
@@ -88,7 +91,13 @@ export function DatasetList({ datasets, disabled, run, preview }: SyncProps) {
   const t = useT();
   return <>{datasets.map((d) => <div key={d.id} className="space-y-2 rounded-md border border-theme-border p-3">
     <strong>{t("centralStorage." + d.kind)} · {d.id.slice(0, 8)}</strong>
-    <p className="text-theme-muted">{t(d.available ? "centralStorage.manual" : "centralStorage.IDENTITY_CHANGED")}</p>
+    {!d.available && <p role="alert">{t("centralStorage.IDENTITY_CHANGED")}</p>}
+    {!d.automatic && <p className="text-theme-muted">{t("centralStorage.manual")}</p>}
+    {d.confirmed && d.available
+      ? <SettingsSwitch data-testid="storage-auto" icon={<CloudSync size={16} />} checked={!!d.automatic}
+        label={t("centralStorage.automatic")} description={t("centralStorage.autoHint")} saving={disabled}
+        onToggle={() => run(async () => { await storage.automatic(d.id, !d.automatic); })} />
+      : <p>{t("centralStorage.FIRST_REVIEW")}</p>}
     <div className="flex flex-wrap gap-2">
       <Button data-testid="storage-dataset-review" disabled={disabled || !d.available} onClick={(e) => {
         const target = e.currentTarget;
@@ -147,16 +156,23 @@ export function useReview(run: Task, disabled: boolean) {
       <dl className="grid grid-cols-[1fr_auto] gap-2">
         {metrics.map((key) => <div key={key} className="contents"><dt>{t("centralStorage.sync_" + key)}</dt><dd>{review[key]}</dd></div>)}
       </dl>
+      {!!review.mergedBodies && <p>{t("centralStorage.mergedBodies")} · {review.mergedBodies}</p>}
       {!success && <p>{t("centralStorage.deletionHint")}</p>}
       {!success && review.conflicts.map((c, i) => <fieldset key={i} className="space-y-2 rounded-md border border-theme-border p-2">
         <legend className="break-all">{c.label} · {t("centralStorage.conflict_" + c.field)}</legend>
+        {kind === "notes" && c.field === "body" && c.base != null && <details>
+          <summary>{t("centralStorage.commonBase")}</summary>
+          <p className="max-h-40 select-text overflow-auto whitespace-pre-wrap break-all">{c.base || t("centralStorage.blank")}</p>
+        </details>}
         {c.options.map((value, j) => <label key={j} className="flex items-start gap-2">
           <input type="radio" name={"sync-conflict-" + i} checked={choices[i] === j} disabled={disabled}
             onChange={() => setChoices((v) => ({ ...v, [i]: j }))} />
           <span className="max-h-40 overflow-auto whitespace-pre-wrap break-all"><strong>{c.sources[j]
             ? t("centralStorage.cloudOption") + " · " + c.sources[j]?.slice(0, 8)
             : t("centralStorage.localOption")}</strong>{" "}{c.field === "$live"
-            ? t(value === "1" ? "centralStorage.keepRecord" : "centralStorage.dropRecord") : value || t("centralStorage.blank")}</span>
+            ? t(value === "1" ? "centralStorage.keepRecord" : "centralStorage.dropRecord") : value || t("centralStorage.blank")}
+            {kind === "notes" && c.field === "body" && <BodyDiff original={c.base ?? c.options[0]} value={value} />}
+          </span>
         </label>)}
       </fieldset>)}
     </div>

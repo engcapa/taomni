@@ -5577,6 +5577,10 @@
 
 ## settings/backup (F-BACKUP-2)
 
+- `[data-testid="feishu-auth-copied"]` — display — F-BACKUP-2.feishu-auth-copied
+- `[data-testid="feishu-auth-copy"]` — interactive — F-BACKUP-2.feishu-auth-copy
+- `[data-testid="feishu-auth-open"]` — interactive — F-BACKUP-2.feishu-auth-open
+- `[data-testid="feishu-auth-qr"]` — display — F-BACKUP-2.feishu-auth-qr
 - `[data-testid="backup-cloud-include-mail"]` — interactive — F-BACKUP-2.backup-cloud-include-mail
   ↳ `[data-testid="backup-cloud-destination"]:nth-of-type(1) [data-testid="backup-cloud-include-mail"]` — alias
   ↳ `[data-testid="backup-cloud-destination"]:nth-of-type(2) [data-testid="backup-cloud-include-mail"]` — alias
@@ -5703,6 +5707,28 @@
 
 ## settings/storage (F-STORAGE-1)
 
+- `[data-testid="storage-new-text"]` — interactive — F-STORAGE-1.storage-new-text
+- `[data-testid="storage-edit-text"]` — interactive — F-STORAGE-1.storage-edit-text
+- `[data-testid="storage-view-version"]` — interactive — F-STORAGE-1.storage-view-version
+  ↳ `[data-testid="storage-versions"] > div:last-of-type [data-testid="storage-view-version"]` — alias
+- `[data-testid="storage-editor-space"]` — interactive — F-STORAGE-1.storage-editor-space
+- `[data-testid="storage-editor-path"]` — interactive — F-STORAGE-1.storage-editor-path
+- `[data-testid="storage-editor-copy"]` — interactive — F-STORAGE-1.storage-editor-copy
+- `[data-testid="storage-editor-close"]` — interactive — F-STORAGE-1.storage-editor-close
+- `[data-testid="storage-editor-cancel"]` — interactive — F-STORAGE-1.storage-editor-cancel
+- `[data-testid="storage-editor-save"]` — interactive — F-STORAGE-1.storage-editor-save
+- `[data-testid="storage-editor-discard"]` — interactive — F-STORAGE-1.storage-editor-discard
+- `[data-testid="storage-editor-keep"]` — interactive — F-STORAGE-1.storage-editor-keep
+- `[data-testid="storage-editor-status"]` — display — F-STORAGE-1.storage-editor-status
+- `[data-testid="storage-editor-pane"]` — interactive — F-STORAGE-1.storage-editor-pane
+  ↳ `[data-testid="storage-editor-pane"] .cm-content` — alias
+- `[data-testid="storage-editor"]` — display — F-STORAGE-1.storage-editor
+- `[data-testid="notepad-drive"]` — interactive — F-STORAGE-1.notepad-drive
+- `[data-testid="storage-auto"]` — interactive — F-STORAGE-1.storage-auto
+- `[data-testid="storage-indicator"]` — interactive — F-STORAGE-1.storage-indicator
+- `[data-testid="storage-resume"]` — interactive — F-STORAGE-1.storage-resume
+- `[data-testid="storage-stop-download"]` — interactive — F-STORAGE-1.storage-stop-download
+- `[data-testid="storage-body-diff"]` — display — F-STORAGE-1.storage-body-diff
 - `[data-testid="settings-group-toggle-central-storage"]` — interactive — F-STORAGE-1.settings-group-toggle-central-storage
 - `[data-testid="storage-add-connection"]` — interactive — F-STORAGE-1.storage-add-connection
 - `[data-testid="storage-bind"]` — interactive — F-STORAGE-1.storage-bind

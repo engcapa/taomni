@@ -1,4 +1,5 @@
 //! Desktop admission, profile scope and background progress for shared storage.
+mod background;
 mod connection;
 mod datasets;
 mod files;
@@ -42,6 +43,7 @@ pub(crate) async fn storage_status(app: AppHandle, window: WebviewWindow) -> Res
     let settings = Settings::load(&app)?;
     let config = control::load(&app)?;
     let active = app.state::<StorageJobs>().progress();
+    let health = app.state::<StorageJobs>().worker().snapshot();
     let mut connections: Vec<_> = config
         .connections
         .iter()
@@ -79,13 +81,13 @@ pub(crate) async fn storage_status(app: AppHandle, window: WebviewWindow) -> Res
         .iter()
         .map(|d| {
             json!({
-                "id":d.space.id,"connection":d.space.connection,"kind":d.kind,
+                "id":d.space.id,"connection":d.space.connection,"kind":d.kind,"confirmed":d.confirmed,"automatic":d.automatic,"recovering":d.recovering,
                 "available":config.connections.iter().any(|c|d.space.check(c).is_ok())
             })
         })
         .collect();
     Ok(
-        json!({"datasets":datasets,"spaces":spaces,"connections":connections,"proxy":settings.proxy,"active":active}),
+        json!({"health":health,"datasets":datasets,"spaces":spaces,"connections":connections,"proxy":settings.proxy,"active":active}),
     )
 }
 
@@ -125,6 +127,9 @@ pub(crate) async fn storage_cancel(
 #[derive(Deserialize)]
 #[serde(tag = "kind", rename_all = "camelCase")]
 pub(crate) enum Request {
+    Wake {
+        changed: Option<taomni_sync::Kind>,
+    },
     Dataset {
         action: datasets::Command,
     },
@@ -150,6 +155,22 @@ pub(crate) enum Request {
 #[derive(Deserialize)]
 #[serde(tag = "kind", rename_all = "camelCase")]
 pub(crate) enum Action {
+    ReadText {
+        object: Uuid,
+        version: Uuid,
+        task: Uuid,
+    },
+    SaveText {
+        object: Option<Uuid>,
+        base: Option<Uuid>,
+        path: String,
+        text: String,
+        task: Uuid,
+    },
+    Downloads,
+    StopDownload {
+        operation: Uuid,
+    },
     List,
     Pending,
     ExportPending {
@@ -193,7 +214,22 @@ pub(crate) async fn storage_run(
     request: Request,
 ) -> Result<Value, String> {
     admit(&app, &window)?;
-    let lease = StorageJobs::acquire(&app)?;
+    if let Request::Wake { changed } = request {
+        app.state::<StorageJobs>().worker().wake(&app, changed)?;
+        return Ok(Value::Null);
+    }
+    let task = match &request {
+        Request::Space {
+            action: Action::ReadText { task, .. } | Action::SaveText { task, .. },
+            ..
+        } => Some(*task),
+        _ => None,
+    };
+    // Admission happens before reading any binding, opening a native dialog or
+    // applying an approval. Never retry a command whose effects may have begun.
+    let jobs = app.state::<StorageJobs>();
+    let _foreground = jobs.worker().foreground().await?;
+    let lease = StorageJobs::acquire_for(&app, task)?;
     let ctx = &lease.ctx;
     let mut settings = Settings::load(&app)?;
     let config = control::load(&app)?;
@@ -206,6 +242,7 @@ pub(crate) async fn storage_run(
             .ok_or("AUTH_REQUIRED")
     };
     match request {
+        Request::Wake { .. } => unreachable!(),
         Request::Dataset { action } => {
             datasets::execute(&app, &mut settings, &config, writer, action, ctx).await
         }
@@ -305,7 +342,7 @@ pub(crate) async fn storage_run(
                             .map_err(|_| "LOCAL_IO")?
                             .path()
                             .extension()
-                            .is_some_and(|v| v == "pending")
+                            .is_some_and(|v| v == "pending" || v == "download")
                         {
                             return Err("PENDING_WRITES".into());
                         }
@@ -325,7 +362,11 @@ pub(crate) async fn storage_run(
             }
             if matches!(
                 action,
-                Action::Pending | Action::ExportPending { .. } | Action::Discard { .. }
+                Action::Downloads
+                    | Action::StopDownload { .. }
+                    | Action::Pending
+                    | Action::ExportPending { .. }
+                    | Action::Discard { .. }
             ) {
                 let local = connection::open(&app, None, binding, writer).await?;
                 return files::execute(&app, &window, &local, action, ctx)

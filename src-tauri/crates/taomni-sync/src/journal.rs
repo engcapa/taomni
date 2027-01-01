@@ -103,9 +103,13 @@ pub(super) fn execute(
         return Err("HISTORY_MISSING".into());
     }
     let commit = approval.is_some();
+    let prior = base.as_ref().map(|b| b.op);
     let (out, existing) = merge::plan(owner, db, key, base, incoming, approval)?;
     if !commit {
         return Ok(out);
+    }
+    if key.kind == Kind::Notes && prior.is_some() && prior != existing {
+        body::remember(db, &space)?;
     }
     if let Some(packet) = &out.pending {
         db.execute("DELETE FROM sync_heads_v1 WHERE space=?", [&space])

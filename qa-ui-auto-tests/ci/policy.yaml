@@ -1030,6 +1030,9 @@ cases:
 - TC-STORAGE-003
 - TC-STORAGE-004
 - TC-STORAGE-005
+- TC-STORAGE-006
+- TC-STORAGE-007
+- TC-UIC-DLG-storage-editor-browser
 - TC-SYNC-009
 - TC-UIC-DLG-storage-space-browser
 - TC-UIC-DLG-storage-join-browser

@@ -174,3 +174,31 @@ fn pending_replay_authentication_and_history_gaps() {
     );
     assert!(a.apply(&[]).is_none());
 }
+
+#[test]
+fn notes_merge_disjoint_hunks_before_and_after_offline_commits() {
+    for committed in [false, true] {
+        let code = Key::generate(Kind::Notes).unwrap();
+        let a = Client::new(&code);
+        let b = Client::new(&code);
+        a.change("body", "first\nsecond\nthird");
+        b.receive(&a.apply(&[]).unwrap());
+        b.apply(&[]);
+        a.change("body", "A\nsecond\nthird");
+        b.change("body", "first\nsecond\nB");
+        if committed {
+            b.apply(&[]);
+        }
+        b.receive(&a.apply(&[]).unwrap());
+        assert_eq!(b.plan(None).review.unwrap().merged_bodies, 1);
+        a.receive(&b.apply(&[]).unwrap());
+        a.apply(&[]);
+        assert_eq!(a.dev.0.borrow()["note"]["body"], "A\nsecond\nB");
+        a.change("body", "A\nleft\nB");
+        b.change("body", "A\nright\nB");
+        b.receive(&a.apply(&[]).unwrap());
+        let review = b.plan(None).review.unwrap();
+        assert_eq!(review.conflicts[0].base.as_deref(), Some("A\nsecond\nB"));
+        assert_eq!(b.dev.0.borrow()["note"]["body"], "A\nright\nB");
+    }
+}

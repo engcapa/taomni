@@ -47,6 +47,7 @@ fn overlay(head: &mut Snapshot, doc: &Document, rev: Uuid) -> usize {
 fn combine(
     owner: &dyn Replica,
     heads: &[Snapshot],
+    ancestor: Option<&Snapshot>,
     local: &Document,
     review: &mut Review,
     approval: Option<&Approval>,
@@ -62,6 +63,7 @@ fn combine(
         parents,
         ..Snapshot::default()
     };
+    let mut budget = 4_000_000;
     let ids: BTreeSet<_> = heads.iter().flat_map(|h| h.rows.keys()).collect();
     for id in ids {
         let rows: Vec<_> = heads
@@ -89,6 +91,23 @@ fn combine(
                 }
             }
             let index = if variants.len() > 1 {
+                let base = ancestor
+                    .filter(|_| name == "body")
+                    .and_then(|s| s.rows.get(id))
+                    .and_then(|r| r.get(name))
+                    .map(|c| &c.value);
+                if let Some(original) = base
+                    && let Some(value) = body::merge(
+                        original,
+                        &variants[0].0.value,
+                        &variants[1].0.value,
+                        &mut budget,
+                    )
+                {
+                    merged.insert(name.clone(), Cell { rev: op, value });
+                    review.merged_bodies += 1;
+                    continue;
+                }
                 let mut options = vec![];
                 let mut sources = vec![];
                 let mut label = String::new();
@@ -108,6 +127,7 @@ fn combine(
                 let i = review.conflicts.len();
                 review.conflicts.push(Conflict {
                     label,
+                    base: base.cloned(),
                     field: name.clone(),
                     options,
                     sources,
@@ -174,6 +194,11 @@ fn calculate(
         excluded,
         ..Default::default()
     };
+    let previous = if key.kind == Kind::Notes && !incoming.is_empty() {
+        base.clone()
+    } else {
+        None
+    };
     let mut own = base.unwrap_or_default();
     review.removals = own
         .rows
@@ -200,7 +225,15 @@ fn calculate(
     }
     let mut new = incoming.len() != 1 || review.uploads > 0;
     let mut merged = if new {
-        combine(owner, incoming, local, &mut review, approval.as_ref())?
+        let ancestor = body::ancestor(db, key, incoming, previous)?;
+        combine(
+            owner,
+            incoming,
+            ancestor.as_ref(),
+            local,
+            &mut review,
+            approval.as_ref(),
+        )?
     } else {
         incoming[0].clone()
     };

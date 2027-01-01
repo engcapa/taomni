@@ -2,7 +2,7 @@ id: TC-STORAGE-003
 title: Pair TOTP, postpone migration, review HOTP exclusions and explicitly commit
 description: A synthetic browser connection has two TOTP accounts and a local counter account. No real Vault data or passwords are used.
 covers: [F-STORAGE-1, F-MFA-1]
-ui_standard: [UI-FRM-01, UI-BTN-03]
+ui_standard: [UI-CHK-03, UI-A11Y-03, UI-FRM-01, UI-BTN-03]
 tags: [settings, storage, mfa, p1]
 modes: [browser]
 fixtures: [reset_db]
@@ -32,6 +32,12 @@ steps:
 - wait_for: '[data-testid="storage-dataset-summary"]'
 - assert_text: {selector: '[data-testid="storage-dataset-summary"]', contains: Sync completed}
 - click: '[data-testid="storage-dataset-later"]'
+- wait_for: '[data-testid="storage-indicator"]'
+- assert_attribute: {selector: '[data-testid="storage-auto"]', name: aria-checked, equals: 'false'}
+- click: '[data-testid="storage-auto"][aria-checked="false"]'
+- wait_for: '[data-testid="storage-auto"][aria-checked="true"]:not([aria-busy="true"])'
+- click: '[data-testid="storage-auto"]'
+- wait_for: '[data-testid="storage-auto"][aria-checked="false"]:not([aria-busy="true"])'
 - click: '[data-testid="storage-dataset-leave"]:enabled'
 - click: '[data-testid="confirm-dialog-confirm"]'
 - wait_for: '[data-testid="storage-dataset-create"]:enabled'
@@ -60,9 +66,19 @@ verification:
     results: [11, 13, 17, 18]
   - id: R2
     requirement: A postponed preview can be reopened, confirmed and detached.
-    actions: [19, 20, 21, 24, 25, 26]
+    actions: [19, 20, 21, 24, 31, 32]
     checkpoints:
     - {step: 23, expectation: Sync finished}
-    - {step: 28, expectation: Local pairing gone}
-    - {step: 29, expectation: No runtime errors}
-    results: [23, 28, 29]
+    - {step: 34, expectation: Local pairing gone}
+    - {step: 35, expectation: No runtime errors}
+    results: [23, 34, 35]
+  - id: R3
+    requirement: A paired space is visible globally, remains manual after migration and permits opting in and back out.
+    ui_standard: [UI-CHK-03, UI-A11Y-03]
+    actions: [24, 27, 29]
+    checkpoints:
+    - {step: 25, expectation: Status bar contains the storage indicator}
+    - {step: 26, expectation: Manual by default}
+    - {step: 28, expectation: Automatic mode persists}
+    - {step: 30, expectation: Manual mode restored}
+    results: [25, 26, 28, 30]

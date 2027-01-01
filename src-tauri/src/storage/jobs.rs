@@ -10,6 +10,7 @@ use uuid::Uuid;
 pub(super) struct Progress {
     id: Uuid,
     phase: &'static str,
+    task: Option<Uuid>,
     done: u64,
     total: Option<u64>,
 }
@@ -20,7 +21,7 @@ struct Active {
 }
 
 #[derive(Default, Clone)]
-pub(crate) struct StorageJobs(Arc<Mutex<Option<Active>>>);
+pub(crate) struct StorageJobs(Arc<Mutex<Option<Active>>>, Arc<super::background::Worker>);
 
 pub(super) struct Lease {
     jobs: StorageJobs,
@@ -38,6 +39,9 @@ impl Drop for Lease {
 }
 
 impl StorageJobs {
+    pub(super) fn worker(&self) -> &Arc<super::background::Worker> {
+        &self.1
+    }
     pub(super) fn progress(&self) -> Option<Progress> {
         self.0.lock().ok()?.as_ref().map(|a| a.progress.clone())
     }
@@ -66,6 +70,9 @@ impl StorageJobs {
         Ok(lock)
     }
     pub(super) fn acquire(app: &AppHandle) -> Result<Lease, String> {
+        Self::acquire_for(app, None)
+    }
+    pub(super) fn acquire_for(app: &AppHandle, task: Option<Uuid>) -> Result<Lease, String> {
         let lock = Self::lock_profile(app)?;
         let jobs = app.state::<StorageJobs>().inner().clone();
         let id = Uuid::new_v4();
@@ -79,6 +86,7 @@ impl StorageJobs {
                 progress: Progress {
                     id,
                     phase: "connecting",
+                    task,
                     done: 0,
                     total: None,
                 },
@@ -93,6 +101,7 @@ impl StorageJobs {
                 a.progress = Progress {
                     id,
                     phase,
+                    task,
                     done,
                     total,
                 };

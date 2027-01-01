@@ -1,6 +1,7 @@
 //! Causal, immutable snapshots for opt-in replication. Only the data owner calls
 //! run(), inside the SAME write transaction as the application tables. Network
 //! calls are always made after that transaction has committed.
+mod body;
 mod journal;
 mod key;
 mod merge;
@@ -89,6 +90,8 @@ pub struct Review {
     pub deletions: usize,
     pub removals: usize,
     pub uploads: usize,
+    #[serde(default)]
+    pub merged_bodies: usize,
     pub conflicts: Vec<Conflict>,
 }
 
@@ -96,6 +99,8 @@ pub struct Review {
 pub struct Conflict {
     pub label: String,
     pub field: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub base: Option<String>,
     pub options: Vec<String>,
     pub sources: Vec<Option<Uuid>>,
 }
