@@ -10,6 +10,7 @@ description: 'Issue #714 regression. Native uses production polling and locks ag
 covers:
 - F-BACKUP-1
 - F-BACKUP-2
+ui_standard: [UI-A11Y-02, UI-BTN-03]
 tags:
 - backup
 - settings
@@ -58,8 +59,12 @@ steps:
 - wait_for:
     selector: '[data-testid="backup-feishu-session"][data-phase="awaiting_authorization"]'
     timeout_sec: 30
+- wait_for: '[data-testid="feishu-auth-qr"]'
+- assert_visible: '[data-testid="feishu-auth-open"]'
+- assert_visible: '[data-testid="feishu-auth-copy"]'
 - click: '[data-testid="backup-authorization-cancel"]'
 - wait_for: '[data-testid="backup-feishu-session"][data-phase="cancelled"][data-cleanup-complete="true"]'
+- assert_count: {selector: '[data-testid="feishu-auth-qr"]', equal: 0}
 - click: '[data-testid="language-switcher"]'
 - click: '[data-testid="language-option-zh-CN"]'
 - assert_text:
@@ -121,3 +126,13 @@ verification:
       expectation: newSession
     results:
     - 27
+  - id: R4
+    requirement: The current QR and both link actions are available only while approval is live.
+    ui_standard: [UI-A11Y-02, UI-BTN-03]
+    actions: [26, 31]
+    checkpoints:
+    - {step: 28, expectation: Active challenge is rendered}
+    - {step: 29, expectation: Browser action is available}
+    - {step: 30, expectation: Copy action is available}
+    - {step: 33, expectation: Cancellation removes the code}
+    results: [28, 29, 30, 33]

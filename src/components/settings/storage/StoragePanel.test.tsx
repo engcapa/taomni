@@ -189,12 +189,14 @@ it("keeps a conflict unresolved until a choice is made and rejects a stale appro
   await click("dataset-saved");
   vi.spyOn(storage, "pair").mockResolvedValueOnce({ id: "notes", review: {
     proof: "review-a", local: 2, uploads: 1, excluded: 0, additions: 0, updates: 1, deletions: 0, removals: 0,
-    conflicts: [{ label: "Meeting", field: "body", options: ["Monday", "Tuesday"], sources: [null, "remote"] }],
+    conflicts: [{ label: "Meeting", field: "body", base: "Friday", options: ["Monday", "Tuesday"], sources: [null, "remote"] }],
   } });
   const submit = vi.spyOn(storage, "review").mockRejectedValueOnce("STALE_REVIEW");
   await click("dataset-bind");
   await screen.findByTestId("storage-dataset-apply");
   expect(get("dataset-apply")).toBeDisabled();
+  expect(screen.getAllByTestId("storage-body-diff")[0].querySelector("del")).toHaveTextContent("Fri");
+  expect(screen.getAllByTestId("storage-body-diff")[1].querySelector("ins")).toHaveTextContent("Tues");
   fireEvent.click(screen.getAllByRole("radio")[1]);
   await click("dataset-apply");
   expect(submit).toHaveBeenCalledWith("notes", { proof: "review-a", choices: { 0: 1 } });

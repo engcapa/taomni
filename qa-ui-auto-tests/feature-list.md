@@ -13695,7 +13695,12 @@ files:
 - src-tauri/crates/taomni-storage/src/objects.rs
 - src-tauri/crates/taomni-storage/src/provider.rs
 - src-tauri/crates/taomni-storage/src/versions.rs
+- src/components/settings/storage/BodyDiff.tsx
+- src-tauri/crates/taomni-sync/src/body.rs
 controls:
+- id: storage-body-diff
+  selector: '[data-testid="storage-body-diff"]'
+  kind: display
 - id: settings-group-toggle-central-storage
   selector: '[data-testid="settings-group-toggle-central-storage"]'
   kind: interactive
@@ -13910,7 +13915,17 @@ files:
 - src-tauri/src/backup/job_lifecycle.rs
 - src-tauri/src/backup/model.rs
 - src-tauri/src/backup/source.rs
+- src/components/settings/backup/FeishuChallenge.tsx
 controls:
+- id: feishu-auth-copy
+  selector: '[data-testid="feishu-auth-copy"]'
+  kind: interactive
+- id: feishu-auth-open
+  selector: '[data-testid="feishu-auth-open"]'
+  kind: interactive
+- id: feishu-auth-qr
+  selector: '[data-testid="feishu-auth-qr"]'
+  kind: display
 - id: backup-cloud-include-mail
   selector: '[data-testid="backup-cloud-include-mail"]'
   kind: interactive

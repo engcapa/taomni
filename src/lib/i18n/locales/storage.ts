@@ -1,4 +1,15 @@
 export const storageEn = {
+  copyLink: "Copy authorization URL",
+  copyDone: "Link copied. Keep it private.",
+  copyFailed: "Could not copy. Open the page instead.",
+  authQr: "Feishu authorization QR code",
+  scan: "Scan with Feishu or open the page. Keep this code and link private.",
+  qrFallback: "QR unavailable. Use the authorization link.",
+  badLink: "Unexpected authorization link. Reconnect to Feishu.",
+  mergedBodies: "Note bodies merged by line",
+  commonBase: "Common version",
+  before: "Removed",
+  after: "Added",
   dataset: "Encrypted sync",
   notes: "Notes",
   totp: "MFA · TOTP",
@@ -164,6 +175,17 @@ export const storageEn = {
 };
 
 export const storageZh = {
+  copyLink: "复制授权链接",
+  copyDone: "已复制链接，请勿分享。",
+  copyFailed: "复制失败，请打开授权网页。",
+  authQr: "飞书授权二维码",
+  scan: "用飞书扫码或打开授权网页。请勿分享二维码或链接。",
+  qrFallback: "二维码不可用，请使用授权链接。",
+  badLink: "授权链接异常，请重新连接飞书。",
+  mergedBodies: "已按行合并的便签正文",
+  commonBase: "共同版本",
+  before: "原内容",
+  after: "新内容",
   dataset: "加密同步",
   notes: "便签与任务",
   totp: "MFA · TOTP",

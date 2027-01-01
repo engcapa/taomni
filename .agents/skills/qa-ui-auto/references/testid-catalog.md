@@ -5556,6 +5556,9 @@
 
 ## settings/backup (F-BACKUP-2)
 
+- `[data-testid="feishu-auth-copy"]` — interactive — F-BACKUP-2.feishu-auth-copy
+- `[data-testid="feishu-auth-open"]` — interactive — F-BACKUP-2.feishu-auth-open
+- `[data-testid="feishu-auth-qr"]` — display — F-BACKUP-2.feishu-auth-qr
 - `[data-testid="backup-cloud-include-mail"]` — interactive — F-BACKUP-2.backup-cloud-include-mail
   ↳ `[data-testid="backup-cloud-destination"]:nth-of-type(1) [data-testid="backup-cloud-include-mail"]` — alias
   ↳ `[data-testid="backup-cloud-destination"]:nth-of-type(2) [data-testid="backup-cloud-include-mail"]` — alias
@@ -5682,6 +5685,7 @@
 
 ## settings/storage (F-STORAGE-1)
 
+- `[data-testid="storage-body-diff"]` — display — F-STORAGE-1.storage-body-diff
 - `[data-testid="settings-group-toggle-central-storage"]` — interactive — F-STORAGE-1.settings-group-toggle-central-storage
 - `[data-testid="storage-add-connection"]` — interactive — F-STORAGE-1.storage-add-connection
 - `[data-testid="storage-bind"]` — interactive — F-STORAGE-1.storage-bind

@@ -3,6 +3,7 @@ import { open } from "@tauri-apps/plugin-shell";
 import { useT } from "../../../lib/i18n";
 import { authBlocking, authClean, authTerminal, useBackupControlStore } from "../../../stores/backupControlStore";
 import { useBackupSettingsStore } from "../../../stores/backupSettingsStore";
+import { FeishuChallenge } from "./FeishuChallenge";
 import { BackupError } from "./BackupError";
 import { backupButton } from "./BackupRangeEditor";
 
@@ -25,7 +26,7 @@ export function BackupAuthorizationBanner({ storage = false }: { storage?: boole
       <p role="status">{t(session.cancelRequested && !authClean(session) ? "backupUnified.cancelling" : `remoteBackup.auth.${session.phase}`)}{session.userCode && !session.cancelRequested && ` · ${t("remoteBackup.verificationCode", { code: session.userCode })}`}</p>
       {session.error && <BackupError t={t} error={session.error} />}
       <div className="flex flex-wrap gap-2">
-        {session.verificationUrl && !session.cancelRequested && !authTerminal(session) && <button type="button" className={backupButton} onClick={() => void action(session.id, () => open(session.verificationUrl!))}>{t("remoteBackup.openAuthorization")}</button>}
+        {session.verificationUrl && !session.cancelRequested && !authTerminal(session) && <FeishuChallenge key={session.verificationUrl} url={session.verificationUrl} open={() => void action(session.id, () => open(session.verificationUrl!))} />}
         {authBlocking(session) && <button type="button" data-testid="backup-authorization-cancel" className={backupButton} disabled={busy === session.id || session.cancelRequested || authTerminal(session)} onClick={() => void action(session.id, () => cancelAuthorization(session.id))}>{t("remoteBackup.cancelConnection")}</button>}
         {authTerminal(session) && authClean(session) && <button type="button" data-testid="backup-authorization-forget" className={backupButton} disabled={busy === session.id} onClick={() => void action(session.id, () => forget(session.id))}>{t("backupUnified.dismissAuthorization")}</button>}
       </div>

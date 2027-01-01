@@ -3,6 +3,7 @@ import { storage, type Dataset, type DatasetKind, type SyncPlan } from "../../..
 import { useT } from "../../../lib/i18n";
 import { confirmAppDialog } from "../../../lib/appDialogs";
 import { Button } from "../../ui/Button";
+import { BodyDiff } from "./BodyDiff";
 import { Modal } from "../../ui/Modal";
 import { backupInput } from "../backup/BackupRangeEditor";
 import type { Task } from "./StoragePanel";
@@ -147,16 +148,23 @@ export function useReview(run: Task, disabled: boolean) {
       <dl className="grid grid-cols-[1fr_auto] gap-2">
         {metrics.map((key) => <div key={key} className="contents"><dt>{t("centralStorage.sync_" + key)}</dt><dd>{review[key]}</dd></div>)}
       </dl>
+      {!!review.mergedBodies && <p>{t("centralStorage.mergedBodies")} · {review.mergedBodies}</p>}
       {!success && <p>{t("centralStorage.deletionHint")}</p>}
       {!success && review.conflicts.map((c, i) => <fieldset key={i} className="space-y-2 rounded-md border border-theme-border p-2">
         <legend className="break-all">{c.label} · {t("centralStorage.conflict_" + c.field)}</legend>
+        {kind === "notes" && c.field === "body" && c.base != null && <details>
+          <summary>{t("centralStorage.commonBase")}</summary>
+          <p className="max-h-40 select-text overflow-auto whitespace-pre-wrap break-all">{c.base || t("centralStorage.blank")}</p>
+        </details>}
         {c.options.map((value, j) => <label key={j} className="flex items-start gap-2">
           <input type="radio" name={"sync-conflict-" + i} checked={choices[i] === j} disabled={disabled}
             onChange={() => setChoices((v) => ({ ...v, [i]: j }))} />
           <span className="max-h-40 overflow-auto whitespace-pre-wrap break-all"><strong>{c.sources[j]
             ? t("centralStorage.cloudOption") + " · " + c.sources[j]?.slice(0, 8)
             : t("centralStorage.localOption")}</strong>{" "}{c.field === "$live"
-            ? t(value === "1" ? "centralStorage.keepRecord" : "centralStorage.dropRecord") : value || t("centralStorage.blank")}</span>
+            ? t(value === "1" ? "centralStorage.keepRecord" : "centralStorage.dropRecord") : value || t("centralStorage.blank")}
+            {kind === "notes" && c.field === "body" && <BodyDiff original={c.base ?? c.options[0]} value={value} />}
+          </span>
         </label>)}
       </fieldset>)}
     </div>
