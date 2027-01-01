@@ -28,7 +28,7 @@ def compositor(stack, output, owned, query, await_ready):
     config = runtime / "comparison.sway"
     config.write_text("xwayland disable\nfocus_follows_mouse no\nmouse_warping none\n"
                       "default_border none\ndefault_floating_border none\n"
-                      "output * mode --custom 1800x960@60Hz\noutput * scale 1\n"
+                      "output * mode --custom 1800x960\noutput * scale 1\n"
                       "for_window [app_id=\".*\"] floating enable\n", encoding="utf-8")
     env = dict(os.environ, WLR_BACKENDS="x11", WLR_X11_OUTPUTS="1", WLR_RENDERER="pixman",
                WLR_LIBINPUT_NO_DEVICES="1", WLR_RENDERER_ALLOW_SOFTWARE="1",
@@ -87,5 +87,6 @@ def enter(kind, stack, output, owned, query, await_ready):
         os.environ.update(GDK_BACKEND="wayland",
                           TAOMNI_QA_BROWSER_INPUT_DISPLAY=os.environ.pop("DISPLAY"))
     subprocess.run(["dbus-update-activation-environment", "WAYLAND_DISPLAY", "XDG_SESSION_TYPE",
-                    "GDK_BACKEND", "XDG_CURRENT_DESKTOP"], timeout=5, check=True)
+                    "GDK_BACKEND", "XDG_CURRENT_DESKTOP", "DISPLAY=" + os.environ.get("DISPLAY", ""),
+                    "XAUTHORITY=" + os.environ.get("XAUTHORITY", "")], timeout=5, check=True)
     return monitors

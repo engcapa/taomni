@@ -211,6 +211,8 @@ def main():
     parser.add_argument("--namespace-kit", type=Path, help="Separate Linux namespace sandbox comparison")
     parser.add_argument("--kit-sha256", help="Expected local assembly receipt SHA-256")
     parser.add_argument("--iris", action="store_true", help="Select the independent Intel Iris comparison")
+    parser.add_argument("--ime", choices=("fcitx5", "ibus"), default="fcitx5",
+                        help="Choose a dedicated Linux IME for physical input checks")
     parser.add_argument("--display", choices=("x11", "xwayland", "wayland"), default="x11",
                         help="Repeat a local controlled comparison on this exact presentation backend")
     parser.add_argument("--reuse-stage", type=Path, help="Existing verified local stage at this exact commit")
@@ -223,7 +225,8 @@ def main():
             (not args.local and os.getenv("GITHUB_ACTIONS") == "true" and
              os.getenv("RUNNER_ENVIRONMENT") == "github-hosted" and not args.reuse_stage and not args.reference),
             "Keep the local and hosted campaigns separate")
-    require(args.display == "x11" or args.local and group in {"controlled", "media", "dock"},
+    require((args.display == "x11" and args.ime == "fcitx5") or
+            args.local and group in {"controlled", "media", "dock"},
             "Alternate local displays require a controlled native group")
     kit = None
     if args.namespace_kit or args.kit_sha256 or args.iris:
@@ -261,7 +264,7 @@ def main():
         run([sys.executable, SCRIPTS / "native_build.py", "--release"], env=env)
         if args.local:
             from local_session import execute
-            execute(group, ids, output, env, display=args.display)
+            execute(group, ids, output, env, display=args.display, ime=args.ime)
         else:
             hosted(group, ids, output, env)
 

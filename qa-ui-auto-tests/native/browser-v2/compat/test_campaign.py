@@ -85,13 +85,32 @@ class CampaignTest(unittest.TestCase):
                 "PATH": "/bin", "HOME": "personal", "DISPLAY": ":0", "WAYLAND_DISPLAY": "user",
                 "DBUS_SESSION_BUS_ADDRESS": "unix:path=host", "HTTP_PROXY": "private",
                 "GITHUB_TOKEN": "personal", "XAUTHORITY": "private", "SSH_AUTH_SOCK": "private",
+                "IBUS_ADDRESS": "unix:path=user", "TAOMNI_QA_BROWSER_IME": "ibus",
                 "TAOMNI_QA_BROWSER_DIAGNOSTIC": "1", "TAOMNI_QA_BROWSER_COMPAT_STAGE": "fixture",
             }, root)
             self.assertEqual(session["HOME"], str(root))
             self.assertEqual(session["TAOMNI_QA_BROWSER_DIAGNOSTIC"], "1")
             for forbidden in ("DISPLAY", "WAYLAND_DISPLAY", "DBUS_SESSION_BUS_ADDRESS", "HTTP_PROXY",
-                              "GITHUB_TOKEN", "XAUTHORITY", "SSH_AUTH_SOCK"):
+                              "GITHUB_TOKEN", "XAUTHORITY", "SSH_AUTH_SOCK", "IBUS_ADDRESS",
+                              "TAOMNI_QA_BROWSER_IME"):
                 self.assertNotIn(forbidden, session)
+
+    def test_ibus_must_use_the_owned_display_and_a_controlled_comparison(self):
+        with patch.object(local_session.platform, "system", return_value="Linux"), \
+                patch.object(local_session.os, "getuid", return_value=1000, create=True), \
+                patch.dict(os.environ, {}, clear=True), patch.object(local_session.subprocess, "run") as run:
+            for group in ("public", "diagnostic", "migration", "rollback"):
+                with self.assertRaisesRegex(RuntimeError, "IME"):
+                    local_session.execute(group, qa.GROUPS[group], Path("output"), {}, ime="ibus")
+            run.assert_not_called()
+            local_session.execute("controlled", qa.native(8), Path("output"),
+                                  {"IBUS_ADDRESS": "user"}, ime="ibus")
+            args = run.call_args.args[0]
+            self.assertLess(args.index("xvfb-run"), args.index("dbus-run-session"))
+            session = run.call_args.kwargs["env"]
+            self.assertNotIn("IBUS_ADDRESS", session)
+            self.assertEqual((session["GTK_IM_MODULE"], session["QT_IM_MODULE"], session["XMODIFIERS"]),
+                             ("ibus", "ibus", "@im=ibus"))
 
     def test_related_regressions_remain_separate_from_comparison_packages(self):
         import local_regression as local

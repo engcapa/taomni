@@ -94,18 +94,31 @@ class Backend:
         run("xdotool", "click", button)
 
     def ime(self, window, send):
-        before = run("fcitx5-remote", "-n")
-        check(before in ("keyboard-us", "pinyin"), "Missing the private test input profile")
+        if os.getenv("TAOMNI_QA_BROWSER_IME") == "ibus":
+            expected = "unix:path=" + str(Path(os.environ["XDG_RUNTIME_DIR"]) / "test-ibus")
+            check(os.getenv("IBUS_ADDRESS") == expected, "Unexpected input bus")
+            read_engine = ("ibus", "engine")
+            select_engine = ("gdbus", "call", "--address", expected, "--dest", "org.freedesktop.IBus",
+                             "--object-path", "/org/freedesktop/IBus", "--method",
+                             "org.freedesktop.IBus.SetGlobalEngine")
+            english, chinese = "xkb:us::eng", "libpinyin"
+        else:
+            read_engine, select_engine = ("fcitx5-remote", "-n"), ("fcitx5-remote", "-s")
+            english, chinese = "keyboard-us", "pinyin"
+        before = run(*read_engine)
+        check(before in (english, chinese), "Missing the private test input profile")
         try:
-            run("fcitx5-remote", "-s", "keyboard-us")
+            run(*select_engine, english)
+            until(lambda: run(*read_engine) == english, "English input did not activate", 2)
             send("x")
-            run("fcitx5-remote", "-s", "pinyin")
-            until(lambda: run("fcitx5-remote", "-n") == "pinyin", "Pinyin input did not activate", 2)
+            run(*select_engine, chinese)
+            until(lambda: run(*read_engine) == chinese, "Pinyin input did not activate", 2)
             for key in "nihao ":
                 send(key)
                 time.sleep(.09)
         finally:
-            run("fcitx5-remote", "-s", before)
+            run(*select_engine, before)
+            until(lambda: run(*read_engine) == before, "Original input method did not return", 2)
 
     def clipboard(self):
         result = subprocess.run(["xclip", "-selection", "clipboard", "-out", "-target", "UTF8_STRING"],

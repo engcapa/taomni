@@ -9,6 +9,8 @@ from pathlib import Path
 import platform
 import re
 import signal
+import socket
+import struct
 import subprocess
 import sys
 import tempfile
@@ -81,7 +83,30 @@ def await_ready(process, test):
     raise RuntimeError(f"Private desktop process {process.args[0]} not ready")
 
 
+def ibus_keyboard(stack, output):
+    endpoint = Path(os.environ["XDG_RUNTIME_DIR"]) / "test-ibus"
+    address = "unix:path=" + str(endpoint)
+    require(not endpoint.exists() and not endpoint.is_symlink(), "Unexpected IME socket")
+    os.environ["IBUS_ADDRESS"] = address
+    ime = owned(stack, output, "ibus-daemon", "--panel=disable", "--config=/usr/libexec/ibus-memconf",
+                "--cache=none", "--address=" + address)
+    await_ready(ime, endpoint.is_socket)
+    with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as client:
+        client.settimeout(3)
+        client.connect(str(endpoint))
+        pid, uid, _ = struct.unpack("3i", client.getsockopt(socket.SOL_SOCKET, socket.SO_PEERCRED, 12))
+    require(pid == ime.pid and uid == os.getuid(), "Unexpected IBus authority")
+    await_ready(ime, lambda: "libpinyin" in query("ibus", "list-engine", "--name-only").splitlines())
+    query("gdbus", "call", "--address", address, "--dest", "org.freedesktop.IBus",
+          "--object-path", "/org/freedesktop/IBus", "--method", "org.freedesktop.IBus.SetGlobalEngine",
+          "xkb:us::eng")
+    await_ready(ime, lambda: query("ibus", "engine") == "xkb:us::eng")
+    return ime
+
+
 def keyboard(stack, output):
+    if os.getenv("TAOMNI_QA_BROWSER_IME") == "ibus":
+        return ibus_keyboard(stack, output)
     root = Path(os.environ["XDG_CONFIG_HOME"]) / "fcitx5"
     root.mkdir(mode=0o700)
     (root / "profile").write_text(
@@ -166,7 +191,8 @@ def desktop(output, ids):
                  "display": os.getenv("DISPLAY") or os.environ["WAYLAND_DISPLAY"],
                  "server": {"x11": "Xvfb", "xwayland": "Xwayland", "wayland": "Sway"}[backend],
                  "wm": "Sway" if backend == "wayland" else "Openbox",
-                 "ime": "fcitx5-pinyin", "network": "private" if os.getenv("TAOMNI_QA_BROWSER_LAB") else "public",
+                 "ime": "ibus-libpinyin" if os.getenv("TAOMNI_QA_BROWSER_IME") == "ibus" else "fcitx5-pinyin",
+                 "network": "private" if os.getenv("TAOMNI_QA_BROWSER_LAB") else "public",
                  "runner": "local", "hosted": False, "cases": list(ids)}
         (output / "local-session.json").write_text(json.dumps(facts), encoding="utf-8")
         code = subprocess.run([sys.executable, "-B", "-m", "qa_ui_auto", "run",
@@ -178,7 +204,7 @@ def desktop(output, ids):
         verify_report(output, ids, build, code)
 
 
-def execute(group, ids, output, env, *, display="x11"):
+def execute(group, ids, output, env, *, display="x11", ime="fcitx5"):
     require(platform.system() == "Linux" and os.getuid() != 0 and not os.getenv("GITHUB_ACTIONS"),
             "Expected an unprivileged local Linux desktop")
     with tempfile.TemporaryDirectory(prefix="bv3-desktop-") as raw:
@@ -189,10 +215,17 @@ def execute(group, ids, output, env, *, display="x11"):
             session.update(environment(ids, env))
         require(display == "x11" or display in ("xwayland", "wayland") and group in ("controlled", "media", "dock"),
                 "Unrecognized local display or comparison group")
+        require(ime == "fcitx5" or ime == "ibus" and group in ("controlled", "media", "dock"),
+                "A separate IME is only permitted in local controlled groups")
         session["TAOMNI_QA_BROWSER_DISPLAY"] = display
-        command = ["dbus-run-session", "--", "xvfb-run", "-a", "-s",
+        session["TAOMNI_QA_BROWSER_IME"] = ime
+        if ime == "ibus":
+            session.update(GTK_IM_MODULE="ibus", QT_IM_MODULE="ibus", XMODIFIERS="@im=ibus")
+        # Give activated desktop services the same owned display as the app.
+        # Starting the session bus outside Xvfb leaves portals without a seat.
+        command = ["xvfb-run", "-a", "-s",
                    "-screen 0 1920x1080x24 -nolisten tcp +extension XTEST +extension RANDR",
-                   sys.executable, "-B", str(Path(__file__).resolve()), "--desktop", str(output), *ids]
+                   "dbus-run-session", "--", sys.executable, "-B", str(Path(__file__).resolve()), "--desktop", str(output), *ids]
         if group != "public":
             command = [sys.executable, "-B", str(HERE / "linux_lab.py"), "--", *command]
         subprocess.run(command, env=session, cwd=ROOT, check=True)
