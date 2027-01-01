@@ -240,12 +240,14 @@ ConvertTo-Json -InputObject @($owned) -Depth 5
         (directory / "mstsc-application-error.txt").write_text(result.stderr, encoding="utf-8")
     dumps = list((directory / "mstsc-crash").glob(f"mstsc.exe.{process.pid}.dmp"))
     dumps.extend((directory / "mstsc-crash" / f"owned-{process.pid}").glob("*.dmp"))
+    if not dumps:
+        return
     cdb = os.environ.get("QA_MSTSC_CDB") or shutil.which("cdb")
     if not cdb:
         candidate = Path(os.environ.get("ProgramFiles(x86)", r"C:\Program Files (x86)")) / "Windows Kits/10/Debuggers/x64/cdb.exe"
         if candidate.is_file():
             cdb = str(candidate)
-    if dumps and cdb:
+    if cdb:
         stacks = []
         for dump in sorted(dumps):
             result = subprocess.run([cdb, "-z", str(dump), "-c", ".symfix; .exr -1; .ecxr; k; q"],

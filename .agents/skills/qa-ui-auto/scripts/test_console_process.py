@@ -246,7 +246,9 @@ class ConsoleLaunchTests(unittest.TestCase):
         with patch("platform.system", return_value="Windows"), patch("subprocess.run", return_value=result) as run:
             mstsc.capture_window(owner.pid, path, expect_pattern=True)
             mstsc.diagnose(owner, self.root)
-            mstsc.crash_diagnostics(owner, self.root)
+            with patch.dict("os.environ", QA_MSTSC_CDB=""), patch.object(mstsc.shutil, "which") as lookup:
+                mstsc.crash_diagnostics(owner, self.root)
+                lookup.assert_not_called()
             self.assertIn("failed", host_screenshot(path))  # no file was produced
         capture, window, crash, desktop = run.call_args_list
         for call in (capture, window, crash):
@@ -255,6 +257,22 @@ class ConsoleLaunchTests(unittest.TestCase):
         self.assertEqual(capture.kwargs["env"]["QA_MSTSC_PATTERN"], "true")
         self.assertEqual(capture.kwargs["env"]["QA_MSTSC_CAPTURE"], str(path))
         self.assert_quiet(desktop)
+
+    def test_debugger_only_receives_owned_dumps(self):
+        folder = self.root / "mstsc-crash"
+        folder.mkdir()
+        owned = folder / "mstsc.exe.42.dmp"
+        owned.touch()
+        (folder / "mstsc.exe.43.dmp").touch()
+        result = subprocess.CompletedProcess([], 0, "{}", "")
+        with patch.dict("os.environ", QA_MSTSC_CDB=""), \
+                patch.object(mstsc.shutil, "which", return_value="fixture-cdb") as lookup, \
+                patch("subprocess.run", return_value=result) as run:
+            mstsc.crash_diagnostics(Mock(pid=42), self.root)
+        lookup.assert_called_once_with("cdb")
+        self.assertEqual(run.call_count, 2)
+        self.assertEqual(run.call_args.args[0][:3], ["fixture-cdb", "-z", str(owned)])
+        self.assert_quiet(run.call_args)
 
     def test_posix_calls_have_no_windows_options(self):
         for system, clipboard in (("darwin", "pbpaste"), ("linux", "xclip")):
