@@ -20,6 +20,7 @@ from pathlib import Path
 from urllib.parse import urlsplit
 from uuid import uuid4
 
+from ..console_process import console_kwargs
 from . import platform_workspace_root
 
 # All targets sit inside the first ~110px of the page so trusted pointer clicks
@@ -308,7 +309,8 @@ def _setup(ctx):
         except OSError as error:
             if os.name != "nt":
                 raise RuntimeError(f"HTML symlink fixture could not be created: {error}") from error
-            result = subprocess.run(["cmd.exe", "/c", "mklink", "/J", str(link), str(outside)], capture_output=True, text=True)
+            result = subprocess.run(["cmd.exe", "/c", "mklink", "/J", str(link), str(outside)], capture_output=True, text=True,
+                                    **console_kwargs())
             if result.returncode or not link.is_dir():
                 raise RuntimeError("Windows HTML boundary requires a real symlink or junction; setup failed, not skipped: " + result.stderr)
             symlink_kind = "windows-directory-junction"

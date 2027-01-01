@@ -19,6 +19,7 @@ import sqlite3
 import subprocess
 import zipfile
 
+from ..console_process import console_kwargs
 from native_build import QA_APP_ID
 from tauri_webdriver import native_isolation_env
 
@@ -90,13 +91,13 @@ def restore_package_source(ctx, core_source, slug):
         raise RuntimeError("A retained module is an input to local restore compatibility cases only")
     if not isinstance(retained, str) or not re.fullmatch(r"[0-9a-f]{40}", retained):
         raise RuntimeError("Specify the full commit of the retained signed module")
-    subprocess.run(["git", "merge-base", "--is-ancestor", retained, core_source], check=True)
+    subprocess.run(["git", "merge-base", "--is-ancestor", retained, core_source], check=True, **console_kwargs())
     # The module producer and its dependencies must still match this checkout.
     # The core's renderer/host is evaluated at its own source in the runner receipt.
     inputs = [f"src-tauri/plugins/{slug}", "src-tauri/crates", "src-tauri/Cargo.lock", "src-tauri/Cargo.toml",
               ".cargo", "rust-toolchain.toml", "src/lib/mfa", "package.json", "pnpm-lock.yaml",
               "scripts/plugin-package", ".github/workflows/qa-modular-packages.yml"]
-    subprocess.run(["git", "diff", "--quiet", retained, "--", *inputs], check=True)
+    subprocess.run(["git", "diff", "--quiet", retained, "--", *inputs], check=True, **console_kwargs())
     return retained
 
 
@@ -106,7 +107,7 @@ def setup(ctx):
     raw = os.environ.get("QA_SIGNED_MODULE_ROOT")
     if not raw:
         raise RuntimeError("QA_SIGNED_MODULE_ROOT is required; build official QA artifacts first")
-    source = subprocess.check_output(["git", "rev-parse", "HEAD"], text=True).strip()
+    source = subprocess.check_output(["git", "rev-parse", "HEAD"], text=True, **console_kwargs()).strip()
     package_source = restore_package_source(ctx, source, "hello-plugin")
     receipt, archive, signature, frontend = load_artifact(Path(raw), package_source, platform_key())
     if package_source != source:
@@ -144,7 +145,7 @@ def setup_mfa(ctx):
     raw = os.environ.get("QA_SIGNED_MFA_ROOT")
     if not raw:
         raise RuntimeError("QA_SIGNED_MFA_ROOT is required; build the signed MFA artifact first")
-    source = subprocess.check_output(["git", "rev-parse", "HEAD"], text=True).strip()
+    source = subprocess.check_output(["git", "rev-parse", "HEAD"], text=True, **console_kwargs()).strip()
     package_source = restore_package_source(ctx, source, "mfa")
     receipt, archive, signature, frontend = load_artifact(Path(raw), package_source, platform_key(), "mfa", version=None)
     if package_source != source:
@@ -264,7 +265,7 @@ def setup_mail(ctx):
     raw = os.environ.get("QA_SIGNED_MAIL_ROOT")
     if not raw:
         raise RuntimeError("QA_SIGNED_MAIL_ROOT is required to locate the signed artifact")
-    source = subprocess.check_output(["git", "rev-parse", "HEAD"], text=True).strip()
+    source = subprocess.check_output(["git", "rev-parse", "HEAD"], text=True, **console_kwargs()).strip()
     manifest = Path(__file__).resolve().parents[6] / "src-tauri/plugins/mail/module.json"
     expected = json.loads(manifest.read_text(encoding="utf-8"))
     version, frontend = expected["version"], expected["entry"]["frontend"]
@@ -305,7 +306,7 @@ def setup_screenshot(ctx):
     raw = os.environ.get(setting)
     if not raw:
         raise RuntimeError(f"{setting} is required to locate the signed artifact")
-    source = subprocess.check_output(["git", "rev-parse", "HEAD"], text=True).strip()
+    source = subprocess.check_output(["git", "rev-parse", "HEAD"], text=True, **console_kwargs()).strip()
     manifest = Path(__file__).resolve().parents[6] / "src-tauri/plugins/screenshot/module.json"
     expected = json.loads(manifest.read_text(encoding="utf-8"))
     version, frontend = expected["version"], expected["entry"]["frontend"]
@@ -349,7 +350,7 @@ def setup_vnc_server(ctx):
     raw = os.environ.get(setting)
     if not raw:
         raise RuntimeError(f"{setting} is required to locate the signed artifact")
-    source = subprocess.check_output(["git", "rev-parse", "HEAD"], text=True).strip()
+    source = subprocess.check_output(["git", "rev-parse", "HEAD"], text=True, **console_kwargs()).strip()
     info, archive, signature, frontend = load_artifact(
         Path(raw), source, platform_key(), "vnc-server", version=None,
     )
@@ -395,7 +396,7 @@ def setup_rdp_server(ctx):
     raw = os.environ.get("QA_SIGNED_RDP_SERVER_ROOT")
     if not raw:
         raise RuntimeError("QA_SIGNED_RDP_SERVER_ROOT is required to locate the signed artifact")
-    source = subprocess.check_output(["git", "rev-parse", "HEAD"], text=True).strip()
+    source = subprocess.check_output(["git", "rev-parse", "HEAD"], text=True, **console_kwargs()).strip()
     receipt, archive, signature, frontend = load_artifact(
         Path(raw), source, platform_key(), "rdp-server", version=None,
     )
@@ -445,7 +446,7 @@ def setup_servers(ctx):
     raw = os.environ.get("QA_SIGNED_SERVERS_ROOT")
     if not raw:
         raise RuntimeError("QA_SIGNED_SERVERS_ROOT is required to locate the signed artifact")
-    source = subprocess.check_output(["git", "rev-parse", "HEAD"], text=True).strip()
+    source = subprocess.check_output(["git", "rev-parse", "HEAD"], text=True, **console_kwargs()).strip()
     info, archive, signature, frontend = load_artifact(
         Path(raw), source, platform_key(), "servers", version=None,
     )
@@ -493,7 +494,7 @@ def setup_desktop_client(ctx, protocol):
     raw = os.environ.get(setting)
     if not raw:
         raise RuntimeError(f"{setting} is required to locate the signed artifact")
-    source = subprocess.check_output(["git", "rev-parse", "HEAD"], text=True).strip()
+    source = subprocess.check_output(["git", "rev-parse", "HEAD"], text=True, **console_kwargs()).strip()
     slug = f"{protocol}-client"
     manifest = Path(__file__).resolve().parents[6] / "src-tauri" / "plugins" / slug / "module.json"
     version = json.loads(manifest.read_text(encoding="utf-8"))["version"]

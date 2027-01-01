@@ -1,5 +1,5 @@
 // Browser-only renderer fixture. No access to disk, credentials or real Drive.
-import type { Revision, StorageStatus, Space, FileAction, Dataset, SyncAction } from "../lib/storage";
+import type { EditorQuery, Revision, StorageStatus, Space, FileAction, Dataset, SyncAction } from "../lib/storage";
 
 const spaces: Space[] = [];
 const datasets: Dataset[] = [];
@@ -20,10 +20,16 @@ function sync(action: SyncAction) {
   }
   const d = datasets.find((item) => item.id === id);
   if (!d) throw "NOT_FOUND";
+  if (action.op === "automatic") {
+    if (!d.confirmed) throw "FIRST_REVIEW";
+    d.automatic = action.enabled;
+    return;
+  }
   const uploads = applied.has(id) ? 0 : 2;
   if (action.op === "review" && action.approval) {
     if (action.approval.proof !== id) throw "STALE_REVIEW";
     applied.add(id);
+    d.confirmed = true;
   }
   return { id, review: { local: 2, excluded: d.kind === "totp" ? 1 : 0, additions: 0, updates: 0, deletions: 0, removals: 0, uploads, conflicts: [], proof: id } };
 }
@@ -39,12 +45,25 @@ function heads(records: Revision[]) {
   return records.filter((v) => !parents.has(v.id));
 }
 
-type Action = FileAction | { kind: "list" | "probe" | "pending" } | { kind: "history"; object: string; offset: number };
+const text = new Map<string, string>();
+type Action = FileAction | EditorQuery | { kind: "list" | "probe" | "pending" | "downloads" } | { kind: "history"; object: string; offset: number };
 
-function file(id: string, action: Action) {
+function file(id: string, action: Action): unknown {
   const records = catalog.get(id);
   if (!records) throw new Error("NOT_FOUND");
-  if (action.kind === "pending") return [];
+  if (action.kind === "readText") {
+    const record = records.find((r) => r.id === action.version && r.object === action.object);
+    if (!record || !text.has(record.id)) throw "UNSUPPORTED";
+    return text.get(record.id);
+  }
+  if (action.kind === "saveText") {
+    if (action.object && !heads(records).some((r) => r.object === action.object && r.id === action.base)) throw "STALE_BASE";
+    const next = file(id, { kind: "import", path: action.path, object: action.object, parents: action.base ? [action.base] : [] }) as Revision;
+    text.set(next.id, action.text);
+    next.size = new TextEncoder().encode(action.text).length;
+    return next;
+  }
+  if (action.kind === "pending" || action.kind === "downloads") return [];
   if (action.kind === "list") return { heads: heads(records), pending: [] };
   if (action.kind === "history") return { versions: records.filter((v) => v.object === action.object).reverse().slice(action.offset), more: false };
   if (action.kind === "probe") return { sameFile: true, distinctVersions: false, historicalBytes: false, currentUnchanged: true };
@@ -60,6 +79,8 @@ function file(id: string, action: Action) {
   const deleted = change.kind === "remove";
   const size = "from" in change ? records.find((v) => v.id === change.from)?.size : records.length + 256;
   const revision: Revision = { object, path, parents: action.parents, change, size: deleted ? null : size ?? 0, deleted, id: crypto.randomUUID(), created: Date.now(), writer: "browser-preview" };
+  if ("from" in change && text.has(change.from)) text.set(revision.id, text.get(change.from)!);
+  if (change.kind === "move" && text.has(action.parents[0])) text.set(revision.id, text.get(action.parents[0])!);
   records.push(revision);
   return revision;
 }
@@ -75,6 +96,7 @@ export function storageStub(command: string, args: Record<string, unknown>) {
   if (command === "storage_cancel") return;
   if (command === "storage_new_code") return "browser-preview-" + crypto.randomUUID();
   const req = args.request as { kind: string; connection: string; parent: string; proxy: StorageStatus["proxy"]; create: Space["protection"]; code: string; id: string; action: Action; folder: string };
+  if (req.kind === "wake") return;
   if (req.kind === "dataset") return sync((args.request as { action: SyncAction }).action);
   if (req.kind === "proxy") { proxy = req.proxy; return; }
   if (req.kind === "folders") return req.folder || req.parent ? [] : [{ name: "Example", token: "sample" }];

@@ -10,6 +10,7 @@ import shutil
 import subprocess
 import zipfile
 
+from ..console_process import console_kwargs
 from ..module_qa_versions import SOCKSCAP_LIFECYCLE_CASE
 from . import sockscap_redirector
 from .backup_policy import isolated_data_root
@@ -76,7 +77,7 @@ def setup(ctx):
 def setup_signed(ctx):
     if ctx.case_id not in SIGNED_CASES or (ctx.cfg.get("app") or {}).get("mode") != "native":
         raise RuntimeError("Signed SocksCap input requires its native case")
-    source = subprocess.check_output(["git", "rev-parse", "HEAD"], text=True).strip()
+    source = subprocess.check_output(["git", "rev-parse", "HEAD"], text=True, **console_kwargs()).strip()
     manifest = Path(__file__).resolve().parents[6] / "src-tauri/plugins/sockscap/module.json"
     expected = json.loads(manifest.read_text(encoding="utf-8"))
     version, frontend = expected["version"], expected["entry"]["frontend"]

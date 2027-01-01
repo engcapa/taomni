@@ -1,4 +1,5 @@
 import { invoke } from "@tauri-apps/api/core";
+import { MFA_COMMITTED } from "../storageSignals";
 import { parseLumaFrames } from "./frames";
 import type {
   MfaAccount,
@@ -19,13 +20,18 @@ export const mfaCodes = (ids?: string[]) => invoke<MfaCode[]>("mfa_codes", { ids
 export const mfaInspect = (inputs: MfaAccountInput[]) =>
   invoke<MfaInspectItem[]>("mfa_inspect", { inputs });
 
+function committed<T>(result: T): T {
+  window.dispatchEvent(new Event(MFA_COMMITTED));
+  return result;
+}
+
 export const mfaAdd = (inputs: MfaAccountInput[], skipDuplicates: boolean) =>
-  invoke<MfaAddResult>("mfa_add", { inputs, skipDuplicates });
+  invoke<MfaAddResult>("mfa_add", { inputs, skipDuplicates }).then(committed);
 
 export const mfaUpdate = (id: string, patch: MfaAccountPatch) =>
-  invoke<MfaAccount>("mfa_update", { id, patch });
+  invoke<MfaAccount>("mfa_update", { id, patch }).then(committed);
 
-export const mfaDelete = (id: string) => invoke<void>("mfa_delete", { id });
+export const mfaDelete = (id: string) => invoke<void>("mfa_delete", { id }).then(committed);
 
 export const mfaReorder = (ids: string[]) => invoke<void>("mfa_reorder", { ids });
 

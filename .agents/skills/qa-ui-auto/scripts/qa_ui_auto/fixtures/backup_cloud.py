@@ -145,6 +145,7 @@ def setup(ctx: Any) -> None:
     } if naming_case else {}
     state = {"files": legacy, "list_failures": 3 if naming_case else 0, "counter": 0, "archive_token": None}
     mutex = threading.Lock()
+    readback_batches: set[str] = set()
 
     class Handler(BaseHTTPRequestHandler):
         def log_message(self, *_: Any) -> None:
@@ -168,12 +169,21 @@ def setup(ctx: Any) -> None:
         def do_GET(self) -> None:
             with mutex:
                 path = urlsplit(self.path)
+                if mode_path.read_text().strip() == "storage-offline":
+                    self.event("storage_offline")
+                    return self.reply(503, {})
                 if mode_path.read_text().strip() == "revoked" or self.headers.get("Authorization") == "Bearer synthetic-qa-access":
                     return self.reply(401, {"code": 99991663})
                 if path.path.endswith("/download"):
                     token = path.path.split("/")[-2]
                     data = state["files"][token]["bytes"]
                     self.event("download_sha256=" + hashlib.sha256(data).hexdigest())
+                    # Re-reading the migration baseline must not count as a
+                    # successful upload of the next local edit.
+                    name = state["files"][token]["name"]
+                    if name.startswith("t1-") and "-s1-" in name:
+                        readback_batches.add(name)
+                        self.event(f"sync_distinct_readbacks={len(readback_batches)}")
                     return self.reply(200, data, True)
                 if state["list_failures"] < 3:
                     state["list_failures"] += 1

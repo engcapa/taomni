@@ -13701,7 +13701,81 @@ files:
 - src-tauri/crates/taomni-storage/src/objects.rs
 - src-tauri/crates/taomni-storage/src/provider.rs
 - src-tauri/crates/taomni-storage/src/versions.rs
+- src/components/settings/storage/BodyDiff.tsx
+- src-tauri/crates/taomni-sync/src/body.rs
+- src/lib/storageSignals.ts
+- src/components/statusbar/StorageIndicator.tsx
+- src-tauri/src/storage/background.rs
+- src-tauri/crates/taomni-storage/src/versions/recovery.rs
+- src/components/settings/storage/StorageTextEditor.tsx
+- src/components/settings/storage/editorText.ts
+- src/components/notepad/NotepadDriveButton.tsx
+- src-tauri/crates/taomni-storage/src/versions/editor.rs
 controls:
+- id: storage-new-text
+  selector: '[data-testid="storage-new-text"]'
+  kind: interactive
+- id: storage-edit-text
+  selector: '[data-testid="storage-edit-text"]'
+  kind: interactive
+- id: storage-view-version
+  aliases:
+  - '[data-testid="storage-versions"] > div:last-of-type [data-testid="storage-view-version"]'
+  selector: '[data-testid="storage-view-version"]'
+  kind: interactive
+- id: storage-editor-space
+  selector: '[data-testid="storage-editor-space"]'
+  kind: interactive
+- id: storage-editor-path
+  selector: '[data-testid="storage-editor-path"]'
+  kind: interactive
+- id: storage-editor-copy
+  selector: '[data-testid="storage-editor-copy"]'
+  kind: interactive
+- id: storage-editor-close
+  selector: '[data-testid="storage-editor-close"]'
+  kind: interactive
+- id: storage-editor-cancel
+  selector: '[data-testid="storage-editor-cancel"]'
+  kind: interactive
+- id: storage-editor-save
+  selector: '[data-testid="storage-editor-save"]'
+  kind: interactive
+- id: storage-editor-discard
+  selector: '[data-testid="storage-editor-discard"]'
+  kind: interactive
+- id: storage-editor-keep
+  selector: '[data-testid="storage-editor-keep"]'
+  kind: interactive
+- id: storage-editor-status
+  selector: '[data-testid="storage-editor-status"]'
+  kind: display
+- id: storage-editor-pane
+  aliases:
+  - '[data-testid="storage-editor-pane"] .cm-content'
+  selector: '[data-testid="storage-editor-pane"]'
+  kind: interactive
+- id: storage-editor
+  selector: '[data-testid="storage-editor"]'
+  kind: display
+- id: notepad-drive
+  selector: '[data-testid="notepad-drive"]'
+  kind: interactive
+- id: storage-auto
+  selector: '[data-testid="storage-auto"]'
+  kind: interactive
+- id: storage-indicator
+  selector: '[data-testid="storage-indicator"]'
+  kind: interactive
+- id: storage-resume
+  selector: '[data-testid="storage-resume"]'
+  kind: interactive
+- id: storage-stop-download
+  selector: '[data-testid="storage-stop-download"]'
+  kind: interactive
+- id: storage-body-diff
+  selector: '[data-testid="storage-body-diff"]'
+  kind: display
 - id: settings-group-toggle-central-storage
   selector: '[data-testid="settings-group-toggle-central-storage"]'
   kind: interactive
@@ -13916,7 +13990,20 @@ files:
 - src-tauri/src/backup/job_lifecycle.rs
 - src-tauri/src/backup/model.rs
 - src-tauri/src/backup/source.rs
+- src/components/settings/backup/FeishuChallenge.tsx
 controls:
+- id: feishu-auth-copied
+  selector: '[data-testid="feishu-auth-copied"]'
+  kind: display
+- id: feishu-auth-copy
+  selector: '[data-testid="feishu-auth-copy"]'
+  kind: interactive
+- id: feishu-auth-open
+  selector: '[data-testid="feishu-auth-open"]'
+  kind: interactive
+- id: feishu-auth-qr
+  selector: '[data-testid="feishu-auth-qr"]'
+  kind: display
 - id: backup-cloud-include-mail
   selector: '[data-testid="backup-cloud-include-mail"]'
   kind: interactive

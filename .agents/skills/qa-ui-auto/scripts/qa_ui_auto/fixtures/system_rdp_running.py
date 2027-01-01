@@ -23,6 +23,8 @@ import platform
 import subprocess
 from typing import Any
 
+from ..console_process import console_kwargs
+
 _SCRIPT = r"""
 $ErrorActionPreference = 'Stop'
 $ts = 'HKLM:\SYSTEM\CurrentControlSet\Control\Terminal Server'
@@ -48,7 +50,7 @@ def setup(ctx: Any) -> None:
         return
     result = subprocess.run(
         ["powershell", "-NoProfile", "-NonInteractive", "-Command", _SCRIPT],
-        capture_output=True, text=True, timeout=120,
+        capture_output=True, text=True, timeout=120, **console_kwargs(),
     )
     if result.returncode:
         raise FixtureSkip(

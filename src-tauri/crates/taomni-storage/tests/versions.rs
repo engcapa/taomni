@@ -420,3 +420,42 @@ async fn account_changes_never_redirect_drafts_to_another_drive() {
     assert!(detached.pending().unwrap().is_empty());
     assert_eq!(remote.files.lock().unwrap().len(), 1);
 }
+
+#[tokio::test]
+async fn editor_preserves_exact_text_history_and_refuses_stale_writers_and_binary() {
+    for mode in [Protection::Encrypted, Protection::Original] {
+        let ctx = Context::default();
+        let remote = Arc::new(Memory::default());
+        let dir = tempfile::tempdir().unwrap();
+        let key = SpaceKey::generate().unwrap();
+        let objects = remote.bind(key.namespace(), dir.path()).await;
+        let a = VersionedStore::create(objects, key, mode, Uuid::new_v4(), &ctx)
+            .await
+            .unwrap();
+        let catalog = a.catalog(&ctx).await.unwrap();
+        let request = Mutation::create("文档.md".into());
+        assert!(matches!(
+            a.stage_text(&catalog, request.clone(), "\0bin", &ctx).await,
+            Err(Error::Invalid)
+        ));
+        let first = "\u{feff}one\r\n中文\n";
+        let v = a.stage_text(&catalog, request, first, &ctx).await.unwrap();
+        let v = a.publish(v.id, &ctx).await.unwrap();
+        let old = a.catalog(&ctx).await.unwrap();
+        let second = a
+            .stage_text(&old, edit(&v, Change::Save), "two", &ctx)
+            .await
+            .unwrap();
+        let second = a.publish(second.id, &ctx).await.unwrap();
+        let current = a.catalog(&ctx).await.unwrap();
+        assert!(matches!(
+            a.stage_text(&current, edit(&v, Change::Save), "late", &ctx)
+                .await,
+            Err(Error::Stale)
+        ));
+        assert_eq!(a.read_text(&v, &ctx).await.unwrap(), first);
+        assert_eq!(a.read_text(&second, &ctx).await.unwrap(), "two");
+        assert_eq!(current.history(v.object_id, 0, 5).len(), 2);
+        assert!(a.pending().unwrap().is_empty());
+    }
+}

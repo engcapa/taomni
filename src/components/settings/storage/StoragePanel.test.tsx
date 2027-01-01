@@ -3,6 +3,8 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { backupHarness, deferred } from "../../../test/backupHarness";
 import { setLocale } from "../../../lib/i18n";
 import { storage, type StorageStatus } from "../../../lib/storage";
+import { storageActivity } from "../../../lib/storageSignals";
+import { SpaceFiles } from "./SpaceFiles";
 import { storageStub } from "../../../stubs/storageStub";
 import { StoragePanel } from "./StoragePanel";
 import { BackupAuthorizationBanner } from "../backup/BackupAuthorizationBanner";
@@ -189,12 +191,14 @@ it("keeps a conflict unresolved until a choice is made and rejects a stale appro
   await click("dataset-saved");
   vi.spyOn(storage, "pair").mockResolvedValueOnce({ id: "notes", review: {
     proof: "review-a", local: 2, uploads: 1, excluded: 0, additions: 0, updates: 1, deletions: 0, removals: 0,
-    conflicts: [{ label: "Meeting", field: "body", options: ["Monday", "Tuesday"], sources: [null, "remote"] }],
+    conflicts: [{ label: "Meeting", field: "body", base: "Friday", options: ["Monday", "Tuesday"], sources: [null, "remote"] }],
   } });
   const submit = vi.spyOn(storage, "review").mockRejectedValueOnce("STALE_REVIEW");
   await click("dataset-bind");
   await screen.findByTestId("storage-dataset-apply");
   expect(get("dataset-apply")).toBeDisabled();
+  expect(screen.getAllByTestId("storage-body-diff")[0].querySelector("del")).toHaveTextContent("Fri");
+  expect(screen.getAllByTestId("storage-body-diff")[1].querySelector("ins")).toHaveTextContent("Tues");
   fireEvent.click(screen.getAllByRole("radio")[1]);
   await click("dataset-apply");
   expect(submit).toHaveBeenCalledWith("notes", { proof: "review-a", choices: { 0: 1 } });
@@ -220,4 +224,78 @@ it("does not commit a propagated deletion when its second confirmation is cancel
   await waitFor(() => expect(mocks.confirm).toHaveBeenCalledWith(expect.objectContaining({ danger: true })));
   expect(submit).not.toHaveBeenCalled();
   expect(await screen.findByTestId("storage-dataset-summary")).toHaveTextContent("Review existing data");
+});
+
+it("requires the first approved baseline before opting into background sync", async () => {
+  render(<StoragePanel />);
+  await click("connect");
+  await click("browse");
+  await click("dataset-create");
+  await click("dataset-saved");
+  await click("dataset-bind");
+  await screen.findByTestId("storage-dataset-summary");
+  expect(screen.queryByTestId("storage-auto")).toBeNull();
+  await click("dataset-apply");
+  await waitFor(() => expect(get("dataset-summary")).toHaveTextContent("Sync completed"));
+  await click("dataset-later");
+  expect(get("auto")).toHaveAttribute("aria-checked", "false");
+  await click("auto");
+  await waitFor(() => expect(get("auto")).toHaveAttribute("aria-checked", "true"));
+  await click("auto");
+  await waitFor(() => expect(get("auto")).toHaveAttribute("aria-checked", "false"));
+});
+
+it("keeps the displayed list offline and waits for the active operation before fetching new heads", async () => {
+  const space = { available: true, id: "s", protection: "encrypted", connection: "f", folder: "dir" } as const;
+  const health = { heads: [] as string[], conflicts: 0, pending: 0, error: null };
+  const run = async (work: () => Promise<void>) => work();
+  vi.spyOn(storage, "downloads").mockResolvedValue([]);
+  const list = vi.spyOn(storage, "list").mockResolvedValue({ heads: [], pending: [] });
+  const props = { space, run, disabled: false, serial: 0 };
+  const view = render(<SpaceFiles {...props} />);
+  await waitFor(() => expect(get("save-as")).toBeEnabled());
+  view.rerender(<SpaceFiles {...props} health={{ ...health, error: "NETWORK" }} />);
+  view.rerender(<SpaceFiles {...props} health={health} />);
+  const updated = { ...health, heads: ["second"] };
+  view.rerender(<SpaceFiles {...props} disabled health={updated} />);
+  await act(async () => {});
+  expect(list).toHaveBeenCalledTimes(1);
+  view.rerender(<SpaceFiles {...props} health={updated} />);
+  await waitFor(() => expect(list).toHaveBeenCalledTimes(2));
+});
+
+it("accepts a toggle during a short background probe and issues one command", async () => {
+  const data: StorageStatus = {
+    ...await storage.status(), active: null, spaces: [],
+    connections: [{ id: "account", registered: true, label: "Feishu", account: "QA" }],
+    datasets: [{ id: "notes", kind: "notes", confirmed: true, automatic: false, connection: "account", available: true }],
+  };
+  const admission = deferred<void>();
+  let attempts = 0;
+  vi.spyOn(storage, "status").mockImplementation(async () => ({ ...data }));
+  mocks.invoke.mockImplementation(async (cmd, args) => {
+    if (cmd !== "storage_run") return harness.invoke(cmd, args);
+    expect(args.request.action).toEqual({ op: "automatic", id: "notes", enabled: true });
+    attempts++;
+    await admission.promise;
+    data.datasets![0].automatic = true;
+  });
+  render(<StoragePanel />);
+  const toggle = await screen.findByTestId("storage-auto");
+  data.active = { id: "poll", phase: "connecting", done: 0, total: null };
+  await act(async () => storageActivity(false));
+  expect(toggle).not.toHaveAttribute("aria-busy", "true");
+  fireEvent.click(toggle);
+  data.active = null;
+  admission.resolve();
+  await waitFor(() => expect(toggle).toHaveAttribute("aria-checked", "true"));
+  expect(attempts).toBe(1);
+  expect(screen.queryByRole("alert")).toBeNull();
+});
+
+it.each(["STORAGE_BUSY", "RESULT_UNKNOWN"])("does not replay a file dialog or approval after %s", async (error) => {
+  mocks.invoke.mockRejectedValue(error);
+  await expect(storage.file("space", { kind: "export", object: "file", version: "v1" })).rejects.toBe(error);
+  await expect(storage.review("notes", { proof: "proof", choices: {} })).rejects.toBe(error);
+  expect(mocks.invoke).toHaveBeenCalledTimes(2);
 });

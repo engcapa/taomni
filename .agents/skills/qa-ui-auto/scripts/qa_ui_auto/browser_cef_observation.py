@@ -6,6 +6,7 @@ import json
 import subprocess
 import sys
 
+from .console_process import console_kwargs
 from native_build import ROOT
 from .browser_core_linux import observe_linux_core
 from .deadline import remaining_timeout
@@ -29,6 +30,7 @@ def review(case, pins):
         [sys.executable, "-B", "-E", "-s", str(probe), case], cwd=ROOT,
         input=pins.encode("ascii"), capture_output=True, timeout=remaining_timeout(360),
         env={"PATH": "/usr/bin:/bin", "LC_ALL": "C.UTF-8"},
+        **console_kwargs(),
     )
     if process.returncode or not 0 < len(process.stdout) <= 16384:
         raise StepError("Linux CEF evidence did not reconcile. Check the pinned runs, inputs and private mounts")

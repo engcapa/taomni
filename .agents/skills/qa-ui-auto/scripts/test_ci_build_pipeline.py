@@ -276,6 +276,10 @@ class BuildPipelineTests(unittest.TestCase):
             step = next(s for s in steps if s.get('name') == contract_name)
             self.assertIn("inputs.operation == 'contracts'", step['if'])
             self.assertNotIn("inputs.operation == 'build'", step['if'])
+        session = next(s for s in steps if s.get('name') == 'Windows native session cleanup contracts')
+        self.assertIn("runner.os == 'Windows'", session['if'])
+        self.assertIn('QA_WINDOWS_CONSOLE_E2E=1', session['run'])
+        self.assertIn('test_background_job', session['run'].split())
         rust_contracts = next(s for s in steps if s.get('name') == 'Native Rust contracts')
         self.assertIn("runner.os == 'Linux'", rust_contracts['if'])
         sherpa_cache = next(s for s in steps if s.get('name') == 'Sherpa-ONNX prebuilt cache')
@@ -326,7 +330,8 @@ class BuildPipelineTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             binary = root / 'src-tauri/target/qa-ui-auto/release' / ('taomni.exe' if os.name == 'nt' else 'taomni')
-            def fake_run(cmd, cwd, env, check):
+            def fake_run(cmd, cwd, env, check, **options):
+                self.assertEqual(options, native_build.logged_console_kwargs())
                 self.assertIsNone(env.get('CARGO_PROFILE_RELEASE_CODEGEN_UNITS'))
                 binary.parent.mkdir(parents=True, exist_ok=True)
                 binary.write_bytes(b'release-qa-binary')

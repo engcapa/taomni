@@ -7,13 +7,16 @@ import platform
 import plistlib
 import subprocess
 
+from .console_process import ConsoleOptions, console_kwargs
 from .legacy_release import release_assets, RELEASE_VERSION, selected_asset, verify_asset
 
 
-def command(args, evidence, label, *, accepted=(0,), timeout=180, env=None):
+def command(args, evidence, label, *, accepted=(0,), timeout=180, env=None, console_helper=False):
     invocation = {"commandLine": args} if isinstance(args, str) else {"argv": [str(arg) for arg in args]}
+    # Do not change how the installers themselves are launched.
+    options: ConsoleOptions = console_kwargs() if console_helper else {}
     try:
-        result = subprocess.run(args, capture_output=True, timeout=timeout, env=env)
+        result = subprocess.run(args, capture_output=True, timeout=timeout, env=env, **options)
     except subprocess.TimeoutExpired as error:
         (evidence / (label + ".stdout.txt")).write_bytes(error.stdout or b"")
         (evidence / (label + ".stderr.txt")).write_bytes(error.stderr or b"")
@@ -66,10 +69,10 @@ $exe=Get-Item -LiteralPath $env:QA_LEGACY_INSTALLED_EXE
 """
     query = ["powershell.exe", "-NoProfile", "-NonInteractive", "-Command", script]
     try:
-        result = command(query, evidence, "installed-exe-query", env=env, timeout=30)
+        result = command(query, evidence, "installed-exe-query", env=env, timeout=30, console_helper=True)
     except subprocess.TimeoutExpired:
         # Retry the metadata query. The MSI installation has already committed.
-        result = command(query, evidence, "installed-exe-query-retry", env=env, timeout=90)
+        result = command(query, evidence, "installed-exe-query-retry", env=env, timeout=90, console_helper=True)
     (evidence / "installed-exe.json").write_bytes(result.stdout)
     details = json.loads(result.stdout.decode("utf-8-sig"))
     if details["productVersion"].split("+")[0] not in {version, f"{version}.0"}:

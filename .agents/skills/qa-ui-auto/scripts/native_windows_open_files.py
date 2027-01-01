@@ -17,6 +17,7 @@ import shutil
 import subprocess
 import tempfile
 
+from qa_ui_auto.console_process import console_kwargs
 from native_webdriver_transport import WebDriverError
 
 MANIFEST_SWITCH = "--qa-open-files-manifest="
@@ -218,6 +219,7 @@ def prepare_open_files_launcher(application: Path, open_files: list[str]) -> Win
             encoding="utf-8",
             errors="replace",
             timeout=60,
+            **console_kwargs(),
         )
         if result.returncode != 0 or not executable.is_file():
             detail = (result.stderr or result.stdout).strip()

@@ -61,6 +61,8 @@ class WindowsPosixSshTest(TestCase):
 
             def powershell(script):
                 self.assertNotIn("disposable-secret", script)
+                if "Start-Process" in script:
+                    self.assertIn("-WindowStyle Hidden", script)
                 if "Remove-LocalUser" in script:
                     events.append("account-remove")
                     return ""

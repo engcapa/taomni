@@ -41,7 +41,7 @@ def install(package, slot, evidence, version):
 def msi_registration(package, evidence, label):
     script = Path(__file__).with_name("modular_msi_registration.ps1")
     result = command(["powershell.exe", "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass",
-                      "-File", str(script), "-Package", str(package)], evidence, label)
+                      "-File", str(script), "-Package", str(package)], evidence, label, console_helper=True)
     return json.loads(result.stdout.decode("utf-8-sig"))
 
 

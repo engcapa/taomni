@@ -36,6 +36,8 @@ import sys
 from pathlib import Path
 from typing import Any
 
+from ..console_process import console_kwargs
+
 USERS = ("qa-rdp-base1", "qa-rdp-base2")
 WORK_DIR = Path(os.environ.get("PUBLIC", r"C:\Users\Public")) / "taomni-rdp-baseline"
 _CREATED: list[str] = []
@@ -44,7 +46,7 @@ _SESSION_POLICY: ExitStack | None = None
 
 def _ps(script: str, *, check: bool = True) -> subprocess.CompletedProcess:
     result = subprocess.run(["powershell", "-NoProfile", "-NonInteractive", "-Command", script],
-                            capture_output=True, text=True, timeout=180)
+                            capture_output=True, text=True, timeout=180, **console_kwargs())
     if check and result.returncode:
         raise RuntimeError((result.stderr or result.stdout)[-600:])
     return result
@@ -169,14 +171,14 @@ def _setup(ctx: Any) -> None:
         stale.unlink(missing_ok=True)
     # Everyone (S-1-1-0) may write the target state from the baseline sessions.
     subprocess.run(["icacls", str(WORK_DIR), "/grant", "*S-1-1-0:(OI)(CI)M"],
-                   capture_output=True, text=True, timeout=60, check=True)
+                   capture_output=True, text=True, timeout=60, check=True, **console_kwargs())
     executable = Path(sys.executable)
     windowed = executable.with_name("pythonw.exe")
     python = windowed if windowed.is_file() else executable
 
     result = subprocess.run(
         ["powershell", "-NoProfile", "-NonInteractive", "-Command", _HOST_SCRIPT],
-        capture_output=True, text=True, timeout=180,
+        capture_output=True, text=True, timeout=180, **console_kwargs(),
         env={**os.environ, "QA_BASELINE_PW": password, "QA_BASELINE_USERS": ",".join(USERS),
              "QA_BASELINE_RUN": f'"{python}" "{WORK_DIR / "launch_target.pyw"}"',
              "QA_BASELINE_MARKER": f'cmd.exe /c echo %USERNAME% %TIME%>>"{WORK_DIR / "run-key.log"}"'},
@@ -190,7 +192,7 @@ def _setup(ctx: Any) -> None:
         # The baseline accounts run the runner's Python; make sure plain
         # Users may read and execute it (CI only, never on a workstation).
         subprocess.run(["icacls", str(python.parent), "/grant", "*S-1-5-32-545:(OI)(CI)RX", "/T", "/C", "/Q"],
-                       capture_output=True, text=True, timeout=300)
+                       capture_output=True, text=True, timeout=300, **console_kwargs())
     if result.returncode:
         raise FixtureSkip("could not prepare the TermService baseline (elevation required?): "
                           + (result.stderr or result.stdout)[-500:])
@@ -224,17 +226,17 @@ def logoff_owned_session(user: str) -> list[int]:
     if (platform.system() != "Windows" or os.environ.get("GITHUB_ACTIONS") != "true"
             or user not in USERS or user not in _CREATED):
         raise RuntimeError("TermService logoff requires an owned hosted reference account")
-    result = subprocess.run(["quser"], capture_output=True, text=True, timeout=30, check=True)
+    result = subprocess.run(["quser"], capture_output=True, text=True, timeout=30, check=True, **console_kwargs())
     sessions = session_ids(result.stdout, user)
     for session in sessions:
         subprocess.run(["logoff", str(session)], capture_output=True, text=True,
-                       timeout=30, check=True)
+                       timeout=30, check=True, **console_kwargs())
     # logoff is asynchronous; ensure the owned slot is released before the
     # second reference account tries to sign in. Never log off runneradmin.
     from time import monotonic, sleep
     deadline = monotonic() + 30
     while sessions:
-        result = subprocess.run(["quser"], capture_output=True, text=True, timeout=30, check=True)
+        result = subprocess.run(["quser"], capture_output=True, text=True, timeout=30, check=True, **console_kwargs())
         if not session_ids(result.stdout, user):
             break
         if monotonic() >= deadline:
@@ -272,7 +274,7 @@ def disconnect_owned_session(user: str) -> list[int]:
         raise RuntimeError("TermService disconnect requires an owned hosted reference account")
     import ctypes
     from time import monotonic, sleep
-    result = subprocess.run(["quser"], capture_output=True, text=True, timeout=30, check=True)
+    result = subprocess.run(["quser"], capture_output=True, text=True, timeout=30, check=True, **console_kwargs())
     sessions = session_ids(result.stdout, user)
     if not sessions:
         raise RuntimeError("owned TermService reference session disappeared")

@@ -17,6 +17,7 @@ import subprocess
 import tempfile
 
 from candidate import (
+    NO_WINDOW,
     COMPARISON, PROJECT, QA_IMAGES, VENDOR, VERSION, WINDOWS_SDK, WORK, check_tree,
     compile_client, extract, file_digest, require, source_files, stage_payload,
 )
@@ -49,7 +50,8 @@ foreach ($file in Get-ChildItem -LiteralPath $env:TAOMNI_SDK_BLANK_IMAGES -File)
 $result | ConvertTo-Json -Compress
 """
     data = subprocess.check_output([str(powershell), "-NoProfile", "-NonInteractive", "-Command", command],
-                                   env={**os.environ, "TAOMNI_SDK_BLANK_IMAGES": str(runtime)}, timeout=120)
+                                   env={**os.environ, "TAOMNI_SDK_BLANK_IMAGES": str(runtime)},
+                                   timeout=120, creationflags=NO_WINDOW)
     images = json.loads(data)
     check_images(images)
     return images
@@ -103,7 +105,8 @@ def installation_comparison(package, runtime: Path, entries: dict) -> dict:
     check_tree(runtime, entries)
     tool = Path(os.environ["SystemRoot"]) / "System32/icacls.exe"
     subprocess.run([str(tool), str(runtime), "/grant", f"*{INSTALL_SID}:(OI)(CI)(RX)",
-                    f"*{current_user_sid()}:(OI)(CI)(RX)"], check=True, capture_output=True, timeout=60)
+                    f"*{current_user_sid()}:(OI)(CI)(RX)"], check=True, capture_output=True, timeout=60,
+                   creationflags=NO_WINDOW)
     check_permissions(runtime, files, applied=True)
     readers = compare_readers(runtime, control=False)
     expected = {name: True for name in (".", *ENGINE_FILES)}

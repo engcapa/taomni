@@ -15,6 +15,7 @@ import sys
 import tempfile
 import time
 
+from qa_ui_auto.console_process import console_kwargs, logged_console_kwargs
 from qa_ui_auto.provenance import fingerprint, source_identity
 
 ROOT = Path(__file__).resolve().parents[4]
@@ -217,15 +218,21 @@ def build_inputs(*, release: bool = False, env: dict[str, str] | None = None,
                  signed_mail: bool = False, modular_release: bool = False,
                  rdp_probe: bool = True) -> dict:
     effective_env = configured_environment(env)
+
+    def version(tool: str) -> str:
+        return subprocess.check_output(
+            [tool, "--version"], text=True, env=effective_env, **console_kwargs(),
+        ).strip()
+
     return {
         "source_sha256": source_identity(ROOT),
         "recipe_sha256": recipe_identity(signed_mail=signed_mail, modular_release=modular_release,
                                          rdp_probe=rdp_probe),
         "platform": stable_platform(),
         "profile": "release" if release else "debug",
-        "cargo": subprocess.check_output(["cargo", "--version"], text=True, env=effective_env).strip(),
-        "rustc": subprocess.check_output(["rustc", "--version"], text=True, env=effective_env).strip(),
-        "node": subprocess.check_output(["node", "--version"], text=True, env=effective_env).strip(),
+        "cargo": version("cargo"),
+        "rustc": version("rustc"),
+        "node": version("node"),
         "environment": {key: effective_env.get(key) for key in (
             "RUSTFLAGS", "CARGO_ENCODED_RUSTFLAGS", "CARGO_BUILD_TARGET", "RUSTUP_TOOLCHAIN",
             "CARGO_BUILD_JOBS", "CARGO_PROFILE_DEV_DEBUG", "CC", "CXX", "CFLAGS",
@@ -347,16 +354,16 @@ def build_qa(*, release: bool = False, force: bool = False, signed_mail: bool = 
         if not release:
             command.append("--debug")
         command.extend(["--", "--locked"])
-        subprocess.run(command, cwd=ROOT, env=env, check=True)
+        subprocess.run(command, cwd=ROOT, env=env, check=True, **logged_console_kwargs())
     if rdp_probe:
-        subprocess.run(probe, cwd=ROOT, env=env, check=True)
+        subprocess.run(probe, cwd=ROOT, env=env, check=True, **logged_console_kwargs())
     tool_hashes = {}
     for package, name, suffix, key in PLATFORM_HELPERS.get(platform.system(), ()):
         helper = ["cargo", "build", "--locked", "--manifest-path", "src-tauri/Cargo.toml",
                   "--package", package, "--bin", name]
         if release:
             helper.append("--release")
-        subprocess.run(helper, cwd=ROOT, env=env, check=True)
+        subprocess.run(helper, cwd=ROOT, env=env, check=True, **logged_console_kwargs())
         tool_hashes[key] = binary_digest(binary.with_name(f"{name}{suffix}"))
     if inputs != build_inputs(release=release, env=env, **module_options):
         raise ValueError("Build inputs changed during compilation; rebuild before collecting evidence")

@@ -44,7 +44,7 @@ def start(services, password):
                "New-LocalUser -Name $env:QA_POSIX_SSH_USER -Password $pw -PasswordNeverExpires | Out-Null; "
                "$cred=[PSCredential]::new($env:QA_POSIX_SSH_USER,$pw); "
                "Start-Process $env:WINDIR\\System32\\cmd.exe -Credential $cred -LoadUserProfile "
-               "-ArgumentList '/c exit 0' -Wait")
+               "-WindowStyle Hidden -ArgumentList '/c exit 0' -Wait")
     records = command([binary / "mkpasswd.exe", "-l", "-u", user])
     fields = next((line.split(":") for line in records.splitlines()
                    if line.split(":")[0].casefold() == user.casefold()), None)
@@ -91,7 +91,7 @@ LogLevel DEBUG3
         "$cred=[PSCredential]::new($env:QA_POSIX_SSH_USER,$pw); "
         "$env:PATH=$env:QA_POSIX_SSH_DLL_PATH+';'+$env:PATH; "
         "$p=Start-Process -FilePath $env:QA_POSIX_SSH_BIN -Credential $cred -LoadUserProfile "
-        "-ArgumentList @('-D','-e','-f',$env:QA_POSIX_SSH_CONFIG) "
+        "-WindowStyle Hidden -ArgumentList @('-D','-e','-f',$env:QA_POSIX_SSH_CONFIG) "
         "-RedirectStandardError $env:QA_POSIX_SSH_LOG -PassThru; $p.Id")
     pid = int(result.strip())
     services.cleanup_action("posix-sshd-stop", lambda: command(

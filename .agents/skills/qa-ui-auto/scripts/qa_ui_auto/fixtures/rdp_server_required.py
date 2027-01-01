@@ -27,6 +27,8 @@ import sys
 from pathlib import Path
 from typing import Any
 
+from ..console_process import console_kwargs
+
 # Ports below every platform's ephemeral range (Linux 32768-60999,
 # Windows/macOS 49152-65535). Asking the kernel for an ephemeral port and then
 # closing the probe socket lets any later client connection reuse that number
@@ -92,7 +94,7 @@ def setup(ctx: Any) -> None:
         # infrastructure failure, not an environment the case may skip.
         raise RuntimeError(f"rdp-probe binary missing next to the QA app: {probe}")
     tk = subprocess.run([sys.executable, "-c", "import tkinter; tkinter.Tcl()"],
-                        capture_output=True, text=True, timeout=30)
+                        capture_output=True, text=True, timeout=30, **console_kwargs())
     if tk.returncode:
         raise FixtureSkip(f"Python tkinter is unavailable for the RDP target helper: {tk.stderr[-300:]}")
 

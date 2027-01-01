@@ -13,6 +13,7 @@ import time
 import zipfile
 
 from ci_live_shards import GitHubArtifacts, expected_entries
+from qa_ui_auto.console_process import console_kwargs
 
 
 def restore(source, target):
@@ -110,7 +111,8 @@ def download(client, candidates, target, kind):
                 stage.mkdir()
                 endpoint = f"repos/{client.repository}/actions/artifacts/{int(artifact['id'])}/zip"
                 with path.open("wb") as stream:
-                    subprocess.run(["gh", "api", endpoint], stdout=stream, timeout=180, check=True)
+                    subprocess.run(["gh", "api", endpoint], stdout=stream, timeout=180, check=True,
+                                   **console_kwargs())
                 if path.stat().st_size != artifact["size_in_bytes"]:
                     raise ValueError("original archive size differs from GitHub")
                 extract(path, artifact["digest"], stage, kind)

@@ -8,6 +8,7 @@ import subprocess
 from urllib.parse import quote, urlencode
 
 from modular_bundle_inventory import write_json
+from qa_ui_auto.console_process import console_kwargs
 from qa_ui_auto.fixtures.module_legacy_mfa import ISSUER, PASSWORD, SECRET
 
 
@@ -55,7 +56,7 @@ def verify_mfa_controls(owner, phase, evidence):
              "-OwnerId", str(owner.pid), "-Phase", phase],
             input=json.dumps({"password": PASSWORD, "issuer": ISSUER, "uri": uri}),
             capture_output=True, text=True, encoding="utf-8", errors="replace",
-            timeout=85 if phase == "seed" else 315, check=False,
+            timeout=85 if phase == "seed" else 315, check=False, **console_kwargs(),
         )
         if observed.returncode:
             failure = f"PowerShell exit {observed.returncode}"

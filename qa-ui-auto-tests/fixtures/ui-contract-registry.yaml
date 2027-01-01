@@ -964,3 +964,30 @@ dialogs:
     - click: '[data-testid="home-open-agents"]'
     - wait_for: '[data-testid="fleet-note-timeline-open"]'
     - click: '[data-testid="fleet-note-timeline-open"]'
+
+  - slug: storage-editor-browser
+    title: New Drive editor pins focus and returns to the file space
+    covers: [F-STORAGE-1]
+    fixtures: [reset_db]
+    modes: [browser]
+    native_evidence: TC-STORAGE-007 verifies native save and reopen.
+    tags: [settings, storage]
+    panel: storage-editor
+    heading: Drive text editor
+    first: storage-editor-path
+    last: storage-editor-close
+    return_to: storage-new-text
+    open:
+      - open: ${cfg.app.base_url}
+      - wait_for: '[data-testid="welcome-panel"]'
+      - click: '[data-testid="ribbon-settings"]'
+      - wait_for: '[data-testid="settings-panel"]'
+      - click: '[data-testid="settings-group-toggle-central-storage"]'
+      - wait_for: '[data-testid="storage-connect"]:enabled'
+      - click: '[data-testid="storage-connect"]'
+      - click: '[data-testid="storage-browse"]:enabled'
+      - click: '[data-testid="storage-create"]:enabled'
+      - click: '[data-testid="storage-code-saved"]'
+      - click: '[data-testid="storage-bind"]:enabled'
+      - wait_for: '[data-testid="storage-new-text"]:enabled'
+      - click: '[data-testid="storage-new-text"]:enabled'
