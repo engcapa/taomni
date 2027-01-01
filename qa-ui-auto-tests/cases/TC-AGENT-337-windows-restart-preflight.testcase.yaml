@@ -162,6 +162,54 @@ steps:
     selector: '[data-testid="backup-restart-stop"]'
     contains: original bytes
 - assert_text:
+    selector: '[data-testid="backup-restart-stop"]'
+    contains: 'Never remove a journal, instruction or staging folder'
+- assert_not_visible: '[data-testid="backup-retained-comparison"]'
+- select_option:
+    selector: '[data-testid="backup-retained-controls"]'
+    value: 'present'
+- assert_text:
+    selector: '[data-testid="backup-restart-stop"]'
+    contains: 'Preserve the profile exactly as found'
+- assert_not_visible: '[data-testid="backup-retained-source"]'
+- assert_not_visible: '[data-testid="backup-retained-comparison"]'
+- select_option:
+    selector: '[data-testid="backup-retained-controls"]'
+    value: 'absent'
+- assert_text:
+    selector: '[data-testid="backup-restart-stop"]'
+    contains: '1–65,536 bytes'
+- select_option:
+    selector: '[data-testid="backup-retained-source"]'
+    value: 'derived'
+- assert_text:
+    selector: '[data-testid="backup-restart-stop"]'
+    contains: 'cannot establish the original commit'
+- assert_not_visible: '[data-testid="backup-retained-history"]'
+- assert_not_visible: '[data-testid="backup-retained-comparison"]'
+- select_option:
+    selector: '[data-testid="backup-retained-source"]'
+    value: 'independent'
+- select_option:
+    selector: '[data-testid="backup-retained-history"]'
+    value: 'writable'
+- assert_text:
+    selector: '[data-testid="backup-restart-stop"]'
+    contains: 'cannot prove the full access history'
+- assert_not_visible: '[data-testid="backup-retained-comparison"]'
+- select_option:
+    selector: '[data-testid="backup-retained-history"]'
+    value: 'verified'
+- assert_text:
+    selector: '[data-testid="backup-restart-stop"]'
+    contains: 'Redirect the unchanged bytes to standard input'
+- assert_text:
+    selector: '[data-testid="backup-restart-stop"]'
+    contains: 'exit code 0, ok=true, scope=agent-retained-members'
+- assert_text:
+    selector: '[data-testid="backup-restart-stop"]'
+    contains: 'current.movedFiles separately'
+- assert_text:
     selector: '[data-testid="backup-retained-comparison"]'
     contains: --agent-retained-members --original-journal-stdin
 - assert_text:
@@ -187,6 +235,103 @@ steps:
     contains: A number does not identify the original restore
 - press:
     selector: '[data-testid="backup-restart-problem"]'
+    key: Escape
+- assert_focus_on: '[data-testid="backup-journal-toggle"]'
+- assert_not_visible: '[data-testid="backup-journal-guide"]'
+- assert_no_runtime_errors: null
+- click: '[data-testid="backup-journal-toggle"]'
+- select_option:
+    selector: '[data-testid="backup-restart-problem"]'
+    value: 'retained'
+- assert_not_visible: '[data-testid="backup-retained-source"]'
+- select_option:
+    selector: '[data-testid="backup-retained-controls"]'
+    value: 'absent'
+- select_option:
+    selector: '[data-testid="backup-retained-source"]'
+    value: 'independent'
+- select_option:
+    selector: '[data-testid="backup-retained-history"]'
+    value: 'verified'
+- select_option:
+    selector: '[data-testid="backup-retained-result"]'
+    value: 'stream'
+- assert_text:
+    selector: '[data-testid="backup-retained-outcome"]'
+    contains: 'Never paste or re-encode'
+- assert_not_visible: '[data-testid="backup-retained-comparison"]'
+- select_option:
+    selector: '[data-testid="backup-retained-result"]'
+    value: 'blocked'
+- assert_text:
+    selector: '[data-testid="backup-retained-outcome"]'
+    contains: 'Do not switch to a repair command'
+- assert_not_visible: '[data-testid="backup-retained-members"]'
+- select_option:
+    selector: '[data-testid="backup-retained-result"]'
+    value: 'private'
+- assert_text:
+    selector: '[data-testid="backup-retained-outcome"]'
+    contains: 'Never assume a missing count is zero'
+- select_option:
+    selector: '[data-testid="backup-retained-members"]'
+    value: '1'
+- select_option:
+    selector: '[data-testid="backup-retained-published"]'
+    value: '2'
+- assert_text:
+    selector: '[data-testid="backup-retained-outcome"]'
+    contains: 'counts disagree'
+- select_option:
+    selector: '[data-testid="backup-retained-published"]'
+    value: '1'
+- select_option:
+    selector: '[data-testid="backup-retained-guarded"]'
+    value: '0'
+- select_option:
+    selector: '[data-testid="backup-retained-guarded-published"]'
+    value: '1'
+- assert_text:
+    selector: '[data-testid="backup-retained-outcome"]'
+    contains: 'counts disagree'
+- select_option:
+    selector: '[data-testid="backup-retained-guarded-published"]'
+    value: '0'
+- assert_text:
+    selector: '[data-testid="backup-retained-outcome"]'
+    contains: 'Only the counts have been compared'
+- select_option:
+    selector: '[data-testid="backup-retained-result"]'
+    value: 'shared'
+- assert_text:
+    selector: '[data-testid="backup-retained-outcome"]'
+    contains: 'Never assume a missing count is zero'
+- select_option:
+    selector: '[data-testid="backup-retained-members"]'
+    value: '2'
+- select_option:
+    selector: '[data-testid="backup-retained-published"]'
+    value: '2'
+- select_option:
+    selector: '[data-testid="backup-retained-guarded"]'
+    value: '1'
+- select_option:
+    selector: '[data-testid="backup-retained-guarded-published"]'
+    value: '1'
+- assert_text:
+    selector: '[data-testid="backup-retained-outcome"]'
+    contains: 'Keep it isolated'
+- assert_text:
+    selector: '[data-testid="backup-retained-outcome"]'
+    contains: 'no authority to change permissions, restore or clean up'
+- assert_not_visible: '[data-testid="backup-journal-apply"]'
+- select_option:
+    selector: '[data-testid="backup-retained-history"]'
+    value: 'unknown'
+- assert_not_visible: '[data-testid="backup-retained-outcome"]'
+- assert_not_visible: '[data-testid="backup-retained-comparison"]'
+- press:
+    selector: '[data-testid="backup-retained-history"]'
     key: Escape
 - assert_focus_on: '[data-testid="backup-journal-toggle"]'
 - assert_not_visible: '[data-testid="backup-journal-guide"]'
@@ -401,49 +546,179 @@ verification:
     - UI-PAT-06
     actions:
     - 71
-    - 80
-    - 83
+    - 75
+    - 79
+    - 81
+    - 85
+    - 86
+    - 89
+    - 100
+    - 103
     results:
     - 72
     - 73
     - 74
-    - 75
     - 76
     - 77
     - 78
-    - 79
-    - 81
+    - 80
     - 82
+    - 83
     - 84
-    - 85
-    - 86
+    - 87
+    - 88
+    - 90
+    - 91
+    - 92
+    - 93
+    - 94
+    - 95
+    - 96
+    - 97
+    - 98
+    - 99
+    - 101
+    - 102
+    - 104
+    - 105
+    - 106
     checkpoints:
     - step: 72
       expectation: Both retained inputs are required.
     - step: 73
-      expectation: The stream has a dedicated read-only mode.
+      expectation: Do not delete any remaining control to qualify.
     - step: 74
-      expectation: A separately verified commit record is mandatory.
-    - step: 75
-      expectation: Control absence must be checked again.
+      expectation: Having independent records alone cannot establish the three absences.
     - step: 76
-      expectation: No restore is authorized.
+      expectation: A surviving control requires preservation.
     - step: 77
-      expectation: A match cannot prove completion.
+      expectation: Stop before asking for a commit record.
     - step: 78
-      expectation: There is no permission approval.
-    - step: 79
-      expectation: The previous phase cannot be applied.
-    - step: 81
-      expectation: The comparison disappears without retained evidence.
+      expectation: No command may be shown with any control still present.
+    - step: 80
+      expectation: The manual names the byte limit and preserves original encoding.
     - step: 82
-      expectation: Unattributed copies must remain in place.
+      expectation: A digest made from the same file provides no independent evidence.
+    - step: 83
+      expectation: The history decision is unreachable with a replacement digest.
     - step: 84
+      expectation: The template cannot be offered with dependent evidence.
+    - step: 87
+      expectation: Current permissions alone cannot resolve prior write access.
+    - step: 88
+      expectation: An uncertain write history leaves the comparison unavailable.
+    - step: 90
+      expectation: The input must stay byte-for-byte identical.
+    - step: 91
+      expectation: Success requires both a zero exit and the dedicated reply.
+    - step: 92
+      expectation: Compare prior backups independently of the publication total.
+    - step: 93
+      expectation: The stream has a dedicated read-only mode.
+    - step: 94
+      expectation: A separately verified commit record is mandatory.
+    - step: 95
+      expectation: Control absence must be checked again.
+    - step: 96
+      expectation: No restore is authorized.
+    - step: 97
+      expectation: A match cannot prove completion.
+    - step: 98
+      expectation: There is no permission approval.
+    - step: 99
+      expectation: The previous phase cannot be applied.
+    - step: 101
+      expectation: The comparison disappears without retained evidence.
+    - step: 102
+      expectation: Unattributed copies must remain in place.
+    - step: 104
       expectation: Escape returns to the original opener.
-    - step: 85
+    - step: 105
       expectation: No record is retained in the view.
-    - step: 86
+    - step: 106
       expectation: No error or unhandled rejection appeared.
+  - id: R5
+    requirement: Distinguish failed input, incomplete replies and shared copies. Compare publication totals
+      from one retained reply without accepting a journal or granting repair authority.
+    ui_standard: *id002
+    actions:
+    - 107
+    - 108
+    - 110
+    - 111
+    - 112
+    - 113
+    - 116
+    - 119
+    - 121
+    - 122
+    - 124
+    - 125
+    - 126
+    - 128
+    - 130
+    - 132
+    - 133
+    - 134
+    - 135
+    - 139
+    - 142
+    results:
+    - 109
+    - 114
+    - 115
+    - 117
+    - 118
+    - 120
+    - 123
+    - 127
+    - 129
+    - 131
+    - 136
+    - 137
+    - 138
+    - 140
+    - 141
+    - 143
+    - 144
+    - 145
+    checkpoints:
+    - step: 109
+      expectation: Reopening the guide starts with no decisions about the profile.
+    - step: 114
+      expectation: A terminal is unsuitable for the original input bytes.
+    - step: 115
+      expectation: The previous command disappears after the terminal error.
+    - step: 117
+      expectation: A failed comparison cannot lead into permission repair.
+    - step: 118
+      expectation: A failure has no publication counts to verify.
+    - step: 120
+      expectation: Missing counts have no implicit values.
+    - step: 123
+      expectation: One member row cannot account for two Agent publications.
+    - step: 127
+      expectation: Each other database file needs its own published counterpart.
+    - step: 129
+      expectation: Zero other files is valid and a count match cannot prove identity.
+    - step: 131
+      expectation: A changed reply discards the previous counts.
+    - step: 136
+      expectation: A shared Agent copy still requires isolation after matching counts.
+    - step: 137
+      expectation: A count comparison cannot authorize any change.
+    - step: 138
+      expectation: The retained workflow cannot approve a repair.
+    - step: 140
+      expectation: Withdrawing the access history clears the result and its counts.
+    - step: 141
+      expectation: Uncertain history cannot expose a command.
+    - step: 143
+      expectation: Escape restores focus to the local opener.
+    - step: 144
+      expectation: The retained evidence guide closes.
+    - step: 145
+      expectation: The renderer reports no runtime errors.
   visual:
   - check: Read both languages in light and dark themes with 10 and 18 px text.
     method: manual

@@ -15355,6 +15355,42 @@ controls:
 - id: backup-restart-stop
   selector: '[data-testid="backup-restart-stop"]'
   kind: display
+- id: backup-retained-controls
+  selector: '[data-testid="backup-retained-controls"]'
+  kind: interactive
+  optional: true
+- id: backup-retained-source
+  selector: '[data-testid="backup-retained-source"]'
+  kind: interactive
+  optional: true
+- id: backup-retained-history
+  selector: '[data-testid="backup-retained-history"]'
+  kind: interactive
+  optional: true
+- id: backup-retained-result
+  selector: '[data-testid="backup-retained-result"]'
+  kind: interactive
+  optional: true
+- id: backup-retained-members
+  selector: '[data-testid="backup-retained-members"]'
+  kind: interactive
+  optional: true
+- id: backup-retained-published
+  selector: '[data-testid="backup-retained-published"]'
+  kind: interactive
+  optional: true
+- id: backup-retained-guarded
+  selector: '[data-testid="backup-retained-guarded"]'
+  kind: interactive
+  optional: true
+- id: backup-retained-guarded-published
+  selector: '[data-testid="backup-retained-guarded-published"]'
+  kind: interactive
+  optional: true
+- id: backup-retained-outcome
+  selector: '[data-testid="backup-retained-outcome"]'
+  kind: display
+  optional: true
 - id: backup-retained-comparison
   selector: '[data-testid="backup-retained-comparison"]'
   kind: display
@@ -27401,6 +27437,8 @@ R1821–R1825 的 TC-AGENT-353、354 在离线 ACP 工作区复核公开 JSON Li
 合并主线 0d67fa60f 后，TC-AGENT-ORACLE-03 和 TC-AGENT-HBASE-FLAGS-03 另核对服务令牌与共享存储设备密钥。通用凭据入口拒绝读取或替换两者，撤回指定服务令牌不应影响存储登记。真实验收另列。
 
 合入 d5c1c8f09 后，TC-AGENT-296、326、MODULE-01、02、03 只接受 TaOffice Image 0.2.5、PDF 0.3.47、Visio 0.4.11。历史轮次保留原版本。六个目标的原生证据分别采集。
+
+R2326–R2330 的 TC-AGENT-337 逐项核对 Windows 现场控制对象、独立来源、历史及发布计数，拒绝把只读检查当作修复授权。
 
 R2321–R2325 的 TC-AGENT-290 核对本机通知尝试从受理到刷新出现矛盾时的停用和查回，不能自动重发或恢复先前勾选。
 

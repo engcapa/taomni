@@ -8215,6 +8215,15 @@
 - `[data-testid="backup-restart-scope"]` — display — F-BACKUP-1.backup-restart-scope
 - `[data-testid="backup-restart-problem"]` — interactive — F-BACKUP-1.backup-restart-problem
 - `[data-testid="backup-restart-stop"]` — display — F-BACKUP-1.backup-restart-stop
+- `[data-testid="backup-retained-controls"]` — interactive [optional] — F-BACKUP-1.backup-retained-controls
+- `[data-testid="backup-retained-source"]` — interactive [optional] — F-BACKUP-1.backup-retained-source
+- `[data-testid="backup-retained-history"]` — interactive [optional] — F-BACKUP-1.backup-retained-history
+- `[data-testid="backup-retained-result"]` — interactive [optional] — F-BACKUP-1.backup-retained-result
+- `[data-testid="backup-retained-members"]` — interactive [optional] — F-BACKUP-1.backup-retained-members
+- `[data-testid="backup-retained-published"]` — interactive [optional] — F-BACKUP-1.backup-retained-published
+- `[data-testid="backup-retained-guarded"]` — interactive [optional] — F-BACKUP-1.backup-retained-guarded
+- `[data-testid="backup-retained-guarded-published"]` — interactive [optional] — F-BACKUP-1.backup-retained-guarded-published
+- `[data-testid="backup-retained-outcome"]` — display [optional] — F-BACKUP-1.backup-retained-outcome
 - `[data-testid="backup-retained-comparison"]` — display [optional] — F-BACKUP-1.backup-retained-comparison
 - `[data-testid="backup-journal-trust"]` — display [optional] — F-BACKUP-1.backup-journal-trust
 - `[data-testid="backup-journal-command"]` — display [optional] — F-BACKUP-1.backup-journal-command

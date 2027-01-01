@@ -456,6 +456,11 @@ it("limits a retained journal to comparison and withdraws it with either indepen
   fireEvent.change(problem, { target: { value: "retained" } });
   expect(problem).toHaveValue("retained");
   expect(screen.getByTestId("backup-restart-stop")).toHaveTextContent("original bytes");
+  expect(screen.queryByTestId("backup-retained-comparison")).toBeNull();
+  fireEvent.change(screen.getByTestId("backup-retained-controls"), { target: { value: "absent" } });
+  fireEvent.change(screen.getByTestId("backup-retained-source"), { target: { value: "independent" } });
+  fireEvent.change(screen.getByTestId("backup-retained-history"), { target: { value: "verified" } });
+  expect(guide()).toHaveTextContent("exit code 0, ok=true");
   expect(guide()).toHaveTextContent("controlsAbsent=true");
   expect(guide()).toHaveTextContent("restoreAuthorized=false");
   expect(guide()).toHaveTextContent("No permission change");

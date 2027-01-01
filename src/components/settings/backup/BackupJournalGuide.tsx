@@ -5,6 +5,7 @@ import { useT } from "../../../lib/i18n";
 import { Button } from "../../ui/Button";
 import { BackupClosedGuide } from "./BackupClosedGuide";
 import { BackupJournalMember } from "./BackupJournalMember";
+import { BackupRetainedGuide } from "./BackupRetainedGuide";
 import { BackupPublishedGuide } from "./BackupPublishedGuide";
 import { BackupReplacedGuide } from "./BackupReplacedGuide";
 import { BackupOriginalCopies } from "./BackupOriginalCopies";
@@ -90,14 +91,10 @@ export function BackupJournalGuide() {
             </select>
           </label>
           {failure ? (
-            <div role="status" className="space-y-2" data-testid="backup-restart-stop">
-              <p className="text-ui-warning">{t("orchestration.restartStop")}</p>
-              {Object.hasOwn(failures, failure) && <p>{t(failures[failure as keyof typeof failures][1])}</p>}
-              {failure === "retained" && <>
-                <code className="block select-text whitespace-pre-wrap break-all" data-testid="backup-retained-comparison">
-                  {'taomni-cli orchestration profile-privacy --agent-retained-members --original-journal-stdin --commit-sha256 "<independent-digest>" --verified-independent-record --profile-dir "<data-directory>" --json'}
-                </code>
-                <p>{t("orchestration.restartRetainedResult")}</p>
+            <div role={failure === "retained" ? undefined : "status"} className="space-y-2" data-testid="backup-restart-stop">
+              {failure === "retained" ? <BackupRetainedGuide /> : <>
+                <p className="text-ui-warning">{t("orchestration.restartStop")}</p>
+                {Object.hasOwn(failures, failure) && <p>{t(failures[failure as keyof typeof failures][1])}</p>}
               </>}
               <p>{t("orchestration.restartHistory")}</p>
             </div>
