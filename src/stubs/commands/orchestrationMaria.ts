@@ -1,6 +1,7 @@
 // Browser-only lifecycle. It never opens a connection, creates real grants
 // or produces a Worker response. The hosted fixture covers those boundaries.
 import type { DatabaseRecord, DatabaseRoute, MariaTarget } from "../../lib/orchestration/databaseSession";
+import { catalogHistoryExample } from "./orchestrationCatalogHistory";
 
 export const mariaExample: MariaTarget = {
   id: "maria_geometry", targetRef: "a".repeat(64), engine: "mariadb", environment: "development",
@@ -84,7 +85,7 @@ export async function mariaFixture(args: Record<string, unknown>, generation: st
       state.shifted = true;
       items[0].expiresAtMs--;
     }
-    return { ...binding, status: "history", items };
+    return { ...binding, status: "history", items: catalogHistoryExample(state, items, query) };
   }
   if (item && (item.state === "reading" || item.state === "ready")) {
     if (command.type !== "cancel" || item.operationId !== command.operationId) throw new Error();

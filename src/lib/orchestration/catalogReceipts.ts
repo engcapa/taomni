@@ -36,6 +36,17 @@ export function checkedCatalogHistory(binding: DatabaseBinding, rows: DatabaseRe
 
 type Cancellation = { operationId: string; status: "revoked" | "cancelling" };
 
+// Core can return a shorter history, including no rows. An absent terminal
+// receipt is still final if it reappears. Keep only the current dispatch's
+// latest twenty, preferring Core's latest row order on timestamp ties.
+function completedHistory(binding: DatabaseBinding, rows: DatabaseRecord[], earlier: DatabaseRecord[]) {
+  const completed = new Map<string, DatabaseRecord>();
+  for (const row of [...rows, ...earlier]) {
+    if (row.dispatchId === binding.dispatchId && !liveRecord(row)) completed.set(row.operationId, row);
+  }
+  return [...completed.values()].sort((a, b) => b.updatedAtMs - a.updatedAtMs).slice(0, 20);
+}
+
 // Construct once for the mounted task, original subscription and endpoint.
 // Keep the last verified metadata through failures. A late poll must never
 // change the baseline of a newer refresh, start or cancellation.
@@ -44,6 +55,7 @@ export function createCatalogReceipts(read: (binding: DatabaseBinding) => Promis
   let serial = 0;
   let owner: DatabaseBinding | undefined;
   let previous: DatabaseRecord[] = [];
+  let completed: DatabaseRecord[] = [];
   let opened: RemoteStart | undefined;
   let cancellation: Cancellation | undefined;
 
@@ -57,7 +69,8 @@ export function createCatalogReceipts(read: (binding: DatabaseBinding) => Promis
     const id = ++serial;
     const rows = await read(binding);
     if (id !== serial) throw new Error();
-    const verified = checkedCatalogHistory(binding, rows, previous, opened);
+    const missing = completed.filter((row) => !previous.some((item) => item.operationId === row.operationId));
+    const verified = checkedCatalogHistory(binding, rows, [...previous, ...missing], opened);
     if (cancellation) {
       const { operationId, status } = cancellation;
       const row = rows.find((item) => item.operationId === operationId && item.dispatchId === binding.dispatchId);
@@ -65,17 +78,17 @@ export function createCatalogReceipts(read: (binding: DatabaseBinding) => Promis
         || (status === "revoked" && row.state !== "revoked")) throw new Error();
     }
     owner = { ...binding };
-    // A terminal receipt remains immutable while in the twenty-row window.
     opened = verified?.observed && liveRecord(verified.observed) ? verified : undefined;
     cancellation = undefined;
     previous = rows.map((row) => ({ ...row }));
+    completed = completedHistory(binding, previous, completed);
     return rows;
   }
 
   async function start(send: (rows: DatabaseRecord[]) => Promise<RemoteStart>) {
     const id = ++serial;
-    const receipt = await send(previous);
-    if (id !== serial) throw new Error();
+    const receipt = await send(previous.map((row) => ({ ...row })));
+    if (id !== serial || completed.some((row) => row.operationId === receipt.operationId)) throw new Error();
     opened = receipt;
     return receipt.operationId;
   }

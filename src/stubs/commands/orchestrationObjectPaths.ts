@@ -1,6 +1,7 @@
 // Renderer examples only. Fixtures never contact storage or return JSON values.
 import type { DatabaseRecord, DatabaseRoute } from "../../lib/orchestration/databaseSession";
 import type { ObjectPathsTarget } from "../../lib/orchestration/storageSession";
+import { catalogHistoryExample } from "./orchestrationCatalogHistory";
 
 export const objectPathsExample: ObjectPathsTarget = {
   id: "public_release", engine: "s3", environment: "test", targetRef: "f".repeat(64),
@@ -116,7 +117,7 @@ export async function objectPathsFixture(args: Record<string, unknown>, generati
       if (items[0].state === "revoked") items[0].state = "consumed";
       else items[0].expiresAtMs--;
     }
-    return { ...binding, status: "history", items };
+    return { ...binding, status: "history", items: catalogHistoryExample(state, items, flags) };
   }
   if (item && (item.state === "reading" || item.state === "ready")) {
     if (command.type !== "cancel" || item.operationId !== command.operationId) throw new Error();

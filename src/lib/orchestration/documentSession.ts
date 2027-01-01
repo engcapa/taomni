@@ -1,5 +1,5 @@
 import catalog from "../../../src-tauri/src/orchestration/worker_sessions/web/pages.json";
-import { checkedCatalogHistory, createCatalogReceipts } from "./catalogReceipts";
+import { createCatalogReceipts } from "./catalogReceipts";
 import { liveRecord, readDatabaseHistory, type DatabaseRecord } from "./databaseSession";
 import { documentOutline, followChapter } from "./localPlan";
 import { validModelRoute, type ModelRoute } from "./modelReview";
@@ -114,31 +114,18 @@ export const withdrawDocument = api.cancel;
 // History covers both browser actions and earlier dispatches. A row alone
 // does not attest to the page, route or subscriber that approved it.
 export function createDocumentReceipts() {
-  // A short or empty history is allowed. It cannot undo an observed
-  // withdrawal or collection if the same operation reappears later.
-  let completed: DatabaseRecord[] = [];
-  const receipts = createCatalogReceipts(async (binding) => {
-    const rows = await documentHistory(binding);
-    if (completed.length) checkedCatalogHistory(binding, rows, completed);
-    return rows;
-  }, api.request);
+  const receipts = createCatalogReceipts(documentHistory, api.request);
   let approved: string | undefined;
   return {
     async history(binding: OperationBinding) {
       const rows = documents(await receipts.history(binding));
-      const known = new Map(completed.map((row) => [row.operationId, row]));
-      for (const row of rows) {
-        if (row.dispatchId !== binding.dispatchId || liveRecord(row)) continue;
-        known.set(row.operationId, { ...row });
-        if (row.operationId === approved) approved = undefined;
-      }
-      completed = [...known.values()].sort((a, b) => b.updatedAtMs - a.updatedAtMs).slice(0, 20);
+      if (rows.some((row) => row.operationId === approved && !liveRecord(row))) approved = undefined;
       return rows;
     },
     async decide(binding: OperationBinding, offer: PublicReview, allow: boolean) {
       if (!allow) return decideDocument(binding, offer, false);
       approved = undefined;
-      approved = await receipts.start((previous) => start(binding, offer, [...previous, ...completed]));
+      approved = await receipts.start((previous) => start(binding, offer, previous));
       return approved;
     },
     verified: (operationId: string) => approved === operationId,

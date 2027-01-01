@@ -1,6 +1,7 @@
 // Renderer-only. No Redis client, credential, network calls or score data.
 // Simulate loss of the start reply so browser QA checks against history.
 import type { PublicScoresTarget } from "../../lib/orchestration/databaseSession";
+import { catalogHistoryExample } from "./orchestrationCatalogHistory";
 
 export const scoreFixture: PublicScoresTarget = {
   id: "build_metrics", targetRef: "5".repeat(64), engine: "redis", environment: "test",
@@ -76,7 +77,7 @@ export function redisScoresFixture(args: Record<string, unknown>, generation: st
         state.delayed = true;
         return new Promise<typeof snapshot>((resolve) => window.setTimeout(() => resolve(snapshot), 8000));
       }
-      return snapshot;
+      return { ...snapshot, items: catalogHistoryExample(state, snapshot.items, query) };
     }
     if (command.type === "cancel" && command.operationId === operationId && active && now < expiresAtMs) {
       row.state = row.state === "ready" ? "revoked" : "unconfirmed";
