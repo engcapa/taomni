@@ -10,10 +10,12 @@ namespace tao_browser {
 // The prototype owns the original Browser from before the first navigation.
 class ViewsDock : public virtual CefBaseRefCounted {
  public:
+  static bool Armed(CefRefPtr<CefRequestContext> context);
   static CefRefPtr<ViewsDock> Create(CefRefPtr<CefClient> client,
       CefRefPtr<CefRequestContext> context, const CefBrowserSettings& settings);
   virtual CefRefPtr<CefBrowser> Target() = 0;
   virtual bool Contains(CefRefPtr<CefBrowser> tools) const = 0;
+  virtual void Visible(bool visible) = 0;
   virtual void CloseTools() = 0;
   virtual void CloseWindow() = 0;
 };

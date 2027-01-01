@@ -157,6 +157,12 @@ class Input:
         def recognize():
             data = io.BytesIO()
             image = self.capture(window).convert("RGB")
+            # OCR returns raster pixels. AppKit pointer events and the
+            # window bounds can be in points on a Retina display.
+            _, _, width, height = self.port.rect(window)
+            sx, sy = image.width / width, image.height / height
+            check(.75 <= sx <= 4 and .75 <= sy <= 4 and abs(sx-sy) < .02,
+                  "The capture no longer corresponds to this native window")
             image.resize((image.width * 2, image.height * 2)).save(data, format="PNG")
             result = subprocess.run(["tesseract", "stdin", "stdout", "-l", "eng", "--psm", "11", "tsv"],
                                     input=data.getvalue(), stdout=subprocess.PIPE, stderr=subprocess.PIPE,
@@ -166,7 +172,7 @@ class Input:
                 fields = line.split("\t", maxsplit=11)
                 if len(fields) == 12 and fields[11].strip():
                     x, y, w, h = map(int, fields[6:10])
-                    words.append((fields[11].casefold(), (x + w/2)/2, (y + h/2)/2))
+                    words.append((fields[11].casefold(), (x + w/2)/(2*sx), (y + h/2)/(2*sy)))
             if find:
                 result = find(words)
                 if not result:

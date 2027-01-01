@@ -1,7 +1,7 @@
 id: TC-BV2-COMPAT-009
 title: Check the native debugger owner, panel contents and real inspect point
 description: >-
-  V-C10. Use an ordinary signed browser on two synthetic sites. Drive Developer tools and Inspect
+  V-C10. Use an ordinary signed browser on three controlled pages. Drive Developer tools and Inspect
   element using the OS keyboard and pointer plus the visible browser menus. Check the debugger window,
   selected DOM node, Console, Network and page continuity.
 modes: [native]
@@ -62,6 +62,24 @@ steps:
 - browser_compat_action: close-window
 - wait_for: '[data-testid="bv2-surface"][data-devtools="closed"]'
 - assert_browser_compat: returned
+- browser_compat_action: presentation
+- click: '[data-testid="bv2-new-tab"]'
+- fill: {selector: '[data-testid="bv2-address"]', value: '${fixture.compat_tool_c}'}
+- press: {selector: '[data-testid="bv2-address"]', key: Enter}
+- wait_for: '[data-testid="bv2-surface"][data-sandbox="enabled"][data-transport="chromeDefault"]'
+- assert_browser_compat: third
+- click: '[data-testid="bv2-more"]'
+- click: '[data-testid="bv2-devtools"]'
+- wait_for: '[data-testid="bv2-surface"][data-devtools="open"]'
+- browser_compat_action: layout-input
+- assert_browser_compat: layout-result
+- click: '[data-testid="bv2-more"]'
+- click: '[data-testid="bv2-close-devtools"]'
+- wait_for: '[data-testid="bv2-surface"][data-devtools="closed"]'
+- browser_compat_action: after-layout
+- assert_browser_compat: layout-closed
+- click: '[data-testid="bv2-close-tab"]'
+- assert_browser_compat: layout-retired
 - click: '[data-testid="bv2-close-tab"]'
 - click: '[data-testid="bv2-close-tab"]'
 - assert_not_visible: '[data-testid="bv2-surface"]'
@@ -109,7 +127,7 @@ verification:
   - id: V-C10-switch
     requirement: The menu on B must target B alone. Native window closure leaves the page interactive.
     ui_standard: [UI-SRF-04, UI-A11Y-01, UI-BTN-04, UI-FBK-04]
-    actions: [39, 40, 41, 44, 45, 48, 51, 52]
+    actions: [39, 40, 41, 44, 45, 48]
     checkpoints:
     - {step: 42, expectation: An authenticated surface has an observed child sandbox and Chrome transport policy.}
     - {step: 43, expectation: B has a separate stable mount before its menu opens.}
@@ -117,9 +135,22 @@ verification:
     - {step: 47, expectation: The signed tool window displays B’s CINNAMON console message without repeating A’s request.}
     - {step: 49, expectation: The native close event reaches B.}
     - {step: 50, expectation: B accepts a physical click while the tools and listener counts remain zero.}
-    - {step: 53, expectation: Both inspected documents have closed.}
-    - {step: 54, expectation: The shell has no unhandled errors or crash boundary.}
-    results: [42, 43, 46, 47, 49, 50, 53, 54]
+    results: [42, 43, 46, 47, 49, 50]
+  - id: V-C10-layout
+    requirement: Open a third page once. Verify the separately signed Views dock prototype or the retained independent window, then return to the page.
+    ui_standard: [UI-SRF-04, UI-A11Y-01, UI-BTN-04, UI-FBK-04]
+    actions: [51, 52, 53, 54, 57, 58, 60, 62, 63, 65, 67, 69, 70]
+    checkpoints:
+    - {step: 55, expectation: An authenticated surface has an observed child sandbox and Chrome transport policy.}
+    - {step: 56, expectation: The new browser has one request and no debugger. The dock experiment owns an Alloy window before navigation.}
+    - {step: 59, expectation: A visible developer surface belongs to the third target.}
+    - {step: 61, expectation: 'Console displays SAPPHIRE. The dock build additionally proves the page is on the left, DevTools on the right and one trusted Chinese composition.'}
+    - {step: 64, expectation: The host acknowledged tool closure without losing the document.}
+    - {step: 66, expectation: The original page accepts a physical click and the native viewport regains its width after undocking.}
+    - {step: 68, expectation: 'The additional target disappeared, with no extra listener, debugger or load.'}
+    - {step: 71, expectation: All three inspected documents have closed.}
+    - {step: 72, expectation: The shell has no unhandled errors or crash boundary.}
+    results: [55, 56, 59, 61, 64, 66, 68, 71, 72]
   native:
   - {check: Desktop ownership and process evidence, method: automated, reason: 'Use owned native window enumeration, foreground checks and in-memory OCR of controlled panel markers. Check the actual request ledger, process tree and socket state without attaching a debugger.'}
   visual:

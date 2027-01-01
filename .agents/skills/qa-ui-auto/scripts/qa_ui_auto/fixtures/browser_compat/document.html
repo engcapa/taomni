@@ -59,7 +59,7 @@ window.onscroll = () => {
 if (!("chrome" in window && window.chrome?.taomni) && !("__TAURI_INTERNALS__" in window)
     && !("__TAURI__" in window) && !("taomni" in window)) emit("bridge-absent");
 if (task.startsWith("tool-")) {
-  const label = task === "tool-a" ? "ORCHID" : "CINNAMON";
+  const label = task === "tool-a" ? "ORCHID" : task === "tool-c" ? "SAPPHIRE" : "CINNAMON";
   const inspect = document.getElementById("inspect-" + task);
   inspect.textContent = "Select " + label;
   inspect.setAttribute("data-flower", label);
@@ -74,6 +74,33 @@ if (task.startsWith("tool-")) {
   };
   addEventListener("resize", placement);
   addEventListener("scroll", placement);
+}
+if (task === "tool-c") {
+  const control = document.getElementById("press-" + task);
+  const compose = document.createElement("button");
+  compose.textContent = "Compose";
+  compose.addEventListener("click", () => field.focus());
+  control.after(compose);
+  let starts = 0, ends = 0, updates = 0, untrusted = false;
+  field.addEventListener("compositionstart", e => { starts++; untrusted ||= !e.isTrusted; });
+  field.addEventListener("compositionupdate", e => { updates++; untrusted ||= !e.isTrusted; });
+  field.addEventListener("compositionend", e => {
+    ends++;
+    untrusted ||= !e.isTrusted;
+    setTimeout(() => emit(starts === 1 && ends === 1 && updates && !untrusted &&
+      field.value === "x你好" ? "composed" : "composition-error"), 300);
+  });
+  const original = innerWidth;
+  let compact = false;
+  addEventListener("resize", () => {
+    if (!compact && innerWidth < original * .8) {
+      compact = true;
+      emit("compact");
+    } else if (compact && Math.abs(innerWidth - original) < 3) {
+      compact = false;
+      emit("expanded");
+    }
+  });
 }
 if (p.entry) console.log(p.entry);
 if (p.redirect) fetch(p.base + "hold").then(() => location.replace(p.base + "replacement"));

@@ -45,7 +45,8 @@ class Client final : public Page,
       media_ = std::make_shared<MediaAccess>(services_->media_event);
     tools_ = std::make_shared<DevTools>(services_->tool_reply, services_->tool_flags & kPrivate);
 #ifdef TAO_VIEWS_DOCK_PROTOTYPE
-    if (services_->tool_flags & kDevTools) {
+    if ((services_->tool_flags & kDevTools) && !(services_->tool_flags & kPrivate) &&
+        !services_->first_renderer && ViewsDock::Armed(context)) {
       dock_ = ViewsDock::Create(this, context, settings);
       if (!dock_) return false;
     }
@@ -174,6 +175,7 @@ class Client final : public Page,
     displaying_ = source;
     auto host = browser_->GetHost();
     if (source_) source_->Viewport(source, width, height, focused);
+    if (dock_) dock_->Visible(!displaying_);
     if (displaying_) {
       host->SetFocus(false);
       if (!dock_) host->WasHidden(true);
@@ -196,12 +198,13 @@ class Client final : public Page,
     if (source_) source_->Viewport(0, width_, height_, false);
     if (!browser_) return;
     auto host = browser_->GetHost();
-    host->ImeCancelComposition();
+    if (dock_) dock_->Visible(false);
+    else host->ImeCancelComposition();
     host->SetFocus(false);
     if (!dock_) host->WasHidden(true);
   }
   void Key(const CefKeyEvent& event) override {
-    if (!Interactive() || !focused_) return;
+    if (!Interactive() || !focused_ || (dock_ && !displaying_)) return;
     if (displaying_) {
       // Only viewport navigation reaches the inert reader. Clipboard
       // actions require explicit, separate workbench gestures.
@@ -211,7 +214,7 @@ class Client final : public Page,
   }
   void Pointer(const CefMouseEvent& event, cef_mouse_button_type_t button,
                bool up, int clicks) override {
-    if (!Interactive() || !Inside(event) || clicks < 0 || clicks > 3) return;
+    if (!Interactive() || (dock_ && !displaying_) || !Inside(event) || clicks < 0 || clicks > 3) return;
     auto host = Target();
     if (!host || (displaying_ && button != MBT_LEFT)) return;
     if (!clicks) {
@@ -223,12 +226,12 @@ class Client final : public Page,
     }
   }
   void Wheel(const CefMouseEvent& event, int dx, int dy) override {
-    if (Interactive() && Inside(event)) {
+    if (Interactive() && (!dock_ || displaying_) && Inside(event)) {
       if (auto host = Target()) host->SendMouseWheelEvent(event, dx, dy);
     }
   }
   void Compose(const CefString& text, int from, int to, bool commit) override {
-    if (displaying_ || !Interactive() || !focused_ || text.size() > 8192 || from < 0 || to < from ||
+    if (dock_ || displaying_ || !Interactive() || !focused_ || text.size() > 8192 || from < 0 || to < from ||
         static_cast<size_t>(to) > text.size()) return;
     auto host = browser_->GetHost();
     if (commit) host->ImeCommitText(text, CefRange::InvalidRange(), 0);

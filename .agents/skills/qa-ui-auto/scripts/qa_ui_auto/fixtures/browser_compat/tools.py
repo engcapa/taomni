@@ -15,11 +15,12 @@ from .package import check
 def plan(_):
     return ("baseline", "!open-key", "elements", "!console", "logged", "!network", "request",
             "!inspect", "selected", "!repeat", "unique", "!toggle", "dismissed", "second", "other",
-            "!close-window", "returned")
+            "!close-window", "returned", "!presentation", "third", "!layout-input",
+            "layout-result", "!after-layout", "layout-closed", "layout-retired")
 
 
 def prepare(case):
-    Lab(case, secure=False, paths=("tool-a", "tool-b"))
+    Lab(case, secure=False, paths=("tool-a", "tool-b", "tool-c"))
     Input(case)
 
 
@@ -86,6 +87,9 @@ def inspect(case, ctx):
 
 def run(case, ctx, phase):
     lab, io = case.lab, case.input
+    if phase in {"presentation", "third", "layout-input", "layout-result", "after-layout", "layout-closed", "layout-retired"}:
+        from . import views
+        return views.run(case, ctx, phase)
     if phase == "baseline":
         case.base = painted(case, ctx, "tool-a")
         tree = sample(case.package)
@@ -97,7 +101,8 @@ def run(case, ctx, phase):
     if phase == "elements":
         case.tool, tree = visible(case)
         text(case, "elements")
-        check(not case.package.record["dock"], "The right-dock prototype requires a separate window-layout proof")
+        check(not case.package.record["dock"] or not getattr(case, "views_armed", False),
+              "The initial two pages must use their independent native windows")
         return {"window": redact(case.tool.handle), "visible": True, "checked": no_listener(tree)}
     if phase in ("console", "network"):
         io.focus(case.tool)
