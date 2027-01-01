@@ -27,6 +27,7 @@ const completed = new Map<string, { operationId: string; storedAtMs: number }>()
 let pending: Ticket | undefined;
 let proof: Proof | undefined;
 const pendingIds = new Map<string, string>();
+const interrupted = new Map<string, number>();
 function retire() {
   proof?.release?.();
   proof = undefined;
@@ -35,6 +36,7 @@ export function resetStageRecovery() {
   pending = undefined;
   retire();
   pendingIds.clear();
+  interrupted.clear();
   completed.clear();
 }
 export function interruptStageRecovery() { pending = undefined; retire(); }
@@ -60,10 +62,11 @@ export function stageFixture(owner: RecoveryOwner, action: Ordinary, side?: Conf
     const available = side ? [5, 9, 11].includes(n) && !(n === 9 && side === "ours") && !(n === 11 && side === "base")
       : [5, 7, 8].includes(n) && !(conflicts && n === 5);
     if (!available) return { ...owner, worktreeId, status: "unavailable" };
-    const stored = completed.get(entry(worktreeId))?.operationId ?? null;
-    if (!stored && params.get("stagePending") === "1") {
-      const operationId = params.get("copyReconciliation") === "1"
-        ? pendingIds.get(entry(worktreeId)) ?? crypto.randomUUID() : "d662e58d-0467-4bb5-bf7d-20a490669dcc";
+    const recorded = completed.get(entry(worktreeId))?.operationId ?? null;
+    const stored = recorded && params.has("stageOtherCopy") ? crypto.randomUUID() : recorded;
+    if (!stored && (params.get("stagePending") === "1" || interrupted.has(entry(worktreeId)))) {
+      const operationId = pendingIds.get(entry(worktreeId)) ?? (params.get("copyReconciliation") === "1"
+        ? crypto.randomUUID() : "d662e58d-0467-4bb5-bf7d-20a490669dcc");
       pendingIds.set(entry(worktreeId), operationId);
       return { ...owner, worktreeId, status: "uncertain", operationId };
     }
@@ -96,6 +99,11 @@ export function stageFixture(owner: RecoveryOwner, action: Ordinary, side?: Conf
   }
   if (!action.acknowledgePrivateCopy || !action.acknowledgePublic || !previous.operationId
     || action.operationId !== previous.operationId || completed.has(key)) throw new Error();
+  if (params.has("stageInterrupted")) {
+    pendingIds.set(key, previous.operationId);
+    interrupted.set(key, now);
+    throw new Error();
+  }
   const receipt = { operationId: previous.operationId, storedAtMs: now };
   completed.set(key, receipt);
   if (params.get("stageLost") === "1") throw new Error();
@@ -110,7 +118,7 @@ export async function receiptFixture(owner: RecoveryOwner, action: Reconcile, si
   const key = JSON.stringify([owner.generation, owner.runId, worktreeId, side ?? "ordinary"]);
   const now = Date.now();
   if (!owner.subscriptionId || query.get("stageRecovery") !== "1" || query.get("copyReconciliation") !== "1"
-    || query.get("stagePending") !== "1" || pendingIds.get(key) !== operationId || completed.has(key)
+    || (query.get("stagePending") !== "1" && !interrupted.has(key)) || pendingIds.get(key) !== operationId || completed.has(key)
     || (side && (query.get("conflictRecovery") !== "1" || query.get("retainedConflicts") !== "1"))) throw new Error();
   const source = { ...owner, operationId, worktreeId };
   if (decision.type === "inspect") {
@@ -119,7 +127,8 @@ export async function receiptFixture(owner: RecoveryOwner, action: Reconcile, si
     if (query.has("receiptUnproven")) return { ...source, status: "unproven", quarantined: true };
     const n = Number(worktreeId.slice(-2));
     const scope: ReceiptScope = {
-      ...source, status: "receiptScope", authorizedAtMs: now - 50000, flushedAtMs: now - 49000,
+      ...source, status: "receiptScope", authorizedAtMs: interrupted.get(key) ?? now - 50000,
+      flushedAtMs: interrupted.get(key) ?? now - 49000,
       expiresAtMs: now + 60000, review: crypto.randomUUID(), limitBytes: 8192, quarantined: true,
       taskId: "T-" + (140 + n), dispatchId: worktreeId.slice(3), preservedAtMs: side ? 1699999990000 : 1700000004000,
       position: side ? (n === 9 ? 3 : n === 11 ? 2 : 1) : n === 7 ? 2 : 1,

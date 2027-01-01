@@ -20871,6 +20871,10 @@ controls:
   selector: '[data-testid="fleet-conflict-preserve"]'
   kind: display
   optional: true
+- id: fleet-stage-copy-recheck
+  selector: '[data-testid="fleet-stage-copy-recheck"]'
+  kind: interactive
+  optional: true
 - id: fleet-stage-copy-open
   selector: '[data-testid="fleet-stage-copy-open"]'
   kind: interactive
@@ -27367,6 +27371,8 @@ R1821–R1825 的 TC-AGENT-353、354 在离线 ACP 工作区复核公开 JSON Li
 合并主线 0d67fa60f 后，TC-AGENT-ORACLE-03 和 TC-AGENT-HBASE-FLAGS-03 另核对服务令牌与共享存储设备密钥。通用凭据入口拒绝读取或替换两者，撤回指定服务令牌不应影响存储登记。真实验收另列。
 
 合入 d5c1c8f09 后，TC-AGENT-296、326、MODULE-01、02、03 只接受 TaOffice Image 0.2.5、PDF 0.3.47、Visio 0.4.11。历史轮次保留原版本。六个目标的原生证据分别采集。
+
+R2261–R2265 的 TC-AGENT-STAGE-01 覆盖原工作树及冲突侧保存中断后的主动回查，单独授权重读或补记。拒绝同号内容改变和异号替换。
 
 R2256–R2260 的 TC-AGENT-MODULE-02、03 分开核对签名原生安装和浏览器样例。主窗口逐次确认同一份已停用 Visio 0.4.10 的身份、摘要、权限、编辑器影响和启用回执。
 

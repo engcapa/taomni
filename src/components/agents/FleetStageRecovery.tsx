@@ -2,7 +2,7 @@ import { useLayoutEffect, useRef, useState } from "react";
 import { getLocale, useT } from "../../lib/i18n";
 import {
   conflictSides, dismissStage, inspectStage, isConflictSide, reviewStage, saveStage, type ConflictSide, type RecoveryOwner,
-  type StagePreview, type StageReceipt, type StageScope, type UnconfirmedStage,
+  stageReadback, type StagePreview, type StageReadback, type StageReceipt, type StageScope, type UnconfirmedStage,
 } from "../../lib/orchestration/stageRecovery";
 import { listCheckouts, type Inventory } from "../../lib/orchestration/worktreeRecovery";
 import { useOrchestrationStore as fleet } from "../../stores/orchestrationStore";
@@ -20,11 +20,12 @@ const stageLabels = {
   theirs: "orchestration.conflictCopyTheirs",
 } as const;
 const date = (ms: number) => new Date(ms).toLocaleString(getLocale());
-type Step = "open" | "next" | "inspect" | "review" | "save";
-type Failure = "changed" | "expired" | "blocked" | "unknown";
+type Step = "open" | "next" | "inspect" | "recheck" | "review" | "save";
+type Failure = "changed" | "expired" | "blocked" | "unknown" | "unmatched";
 const messages = {
   changed: "orchestration.stageCopyChanged", expired: "orchestration.stageCopyExpired",
   blocked: "orchestration.stageCopyBlocked", unknown: "orchestration.stageCopyUnknown",
+  unmatched: "orchestration.stageCopyUnmatched",
 } as const;
 
 function live({ generation, runId, subscription, epoch, owned }: CheckoutReviewProps, side?: ConflictSide) {
@@ -52,6 +53,7 @@ export function FleetStageRecovery(props: CheckoutReviewProps & { conflictCopy?:
   const [view, setView] = useState<StagePreview>();
   const [saved, setSaved] = useState<StageReceipt>();
   const [uncertain, setUncertain] = useState<string>();
+  const [check, setCheck] = useState<{ original: StageReadback; receiptEpoch?: number }>();
   const [interrupted, setInterrupted] = useState<UnconfirmedStage>();
   const canReconcile = fleet((s) => s.capabilities.includes("worktree.copyReconciliation"));
   const receiptSerial = useRef(0);
@@ -75,6 +77,7 @@ export function FleetStageRecovery(props: CheckoutReviewProps & { conflictCopy?:
   const completed = !!saved || !!failure;
   const receiptOnly = canReconcile && interrupted && live(props, side) ? interrupted : undefined;
   const location = saved?.operationId ?? uncertain ?? (view?.status === "opened" ? view.operationId : undefined);
+  const canCheck = !!check && !scope && !receiptOnly && !!failure && live(props, side);
 
   function discard(id?: string | null, target?: ConflictSide) {
     if (id) void dismissStage(owner, id, target).catch(() => {});
@@ -94,11 +97,23 @@ export function FleetStageRecovery(props: CheckoutReviewProps & { conflictCopy?:
     setView(undefined);
     setSaved(undefined);
     setUncertain(undefined);
+    setCheck(undefined);
     setInterrupted(undefined);
     setRead(false);
     setApproved(false);
     setPrivateCopy(false);
     setFailure(undefined);
+  }
+
+  // Back or a failed read returns only to the original unknown result.
+  // A new Save requires a separate recovery flow.
+  function resetCheck(reason: Failure) {
+    clear();
+    if (check) {
+      setCheck(check);
+      setUncertain(check.original.operationId);
+    }
+    setFailure(reason);
   }
 
   function lockReceipt() {
@@ -119,6 +134,10 @@ export function FleetStageRecovery(props: CheckoutReviewProps & { conflictCopy?:
     discard(token.current, heldSide.current);
     active.current = undefined;
     setBusy(undefined);
+    if (back && check) {
+      resetCheck("unknown");
+      return;
+    }
     clear();
     setSide(undefined);
     if (!back) {
@@ -155,8 +174,7 @@ export function FleetStageRecovery(props: CheckoutReviewProps & { conflictCopy?:
     discard(token.current, heldSide.current);
     active.current = undefined;
     setBusy(undefined);
-    clear();
-    setFailure("expired");
+    resetCheck("expired");
   }, [expired]);
 
   useLayoutEffect(() => {
@@ -170,6 +188,7 @@ export function FleetStageRecovery(props: CheckoutReviewProps & { conflictCopy?:
 
   async function act(step: Step) {
     if (active.current || disabled || !live(props, side)) return;
+    if (step === "recheck" && !canCheck) return;
     if (scope && (step === "review" || step === "save") && scope.expiresAtMs <= Date.now()) {
       leave(true);
       setFailure("expired");
@@ -191,18 +210,23 @@ export function FleetStageRecovery(props: CheckoutReviewProps & { conflictCopy?:
           clear();
           setPage(result);
         }
-      } else if (step === "inspect" && selected && page && !scope) {
-        const result = await inspectStage(owner, selected, page.archivedAtMs, side);
+      } else if ((step === "inspect" || step === "recheck") && page && !scope) {
+        const original = check?.original;
+        const entry = original ? page.items.find((item) => item.worktreeId === original.worktreeId) : selected;
+        if (!entry || (step === "recheck") !== !!original) throw new Error();
+        const result = await inspectStage(owner, entry, page.archivedAtMs, side, original);
         if (!current()) {
           if (result.status === "scope") discard(result.review, side);
           return;
         }
         clear();
         if (result.status === "scope") {
+          if (check) setCheck(check);
           token.current = result.review;
           heldSide.current = side;
           setScope(result);
         } else if (result.status === "uncertain") {
+          if (check && (check.receiptEpoch !== receiptVersion || !receiptLive())) throw new Error();
           setUncertain(result.operationId);
           if (receiptLive()) setInterrupted(result);
           setFailure("unknown");
@@ -218,7 +242,7 @@ export function FleetStageRecovery(props: CheckoutReviewProps & { conflictCopy?:
         setApproved(false);
         setPrivateCopy(false);
         setView(result);
-      } else if (step === "save" && view?.status === "preview" && view.review && scope && !expired
+      } else if (step === "save" && !check && view?.status === "preview" && view.review && scope && !expired
         && approved && privateCopy && token.current === view.review) {
         const result = await saveStage(owner, scope, view, side);
         if (current()) {
@@ -229,11 +253,16 @@ export function FleetStageRecovery(props: CheckoutReviewProps & { conflictCopy?:
     } catch {
       if (!current()) return;
       if (step !== "save") discard(token.current, heldSide.current);
-      clear();
       if (step === "save") {
+        const original = scope && view && stageReadback(scope, view, side);
+        clear();
+        if (original) setCheck({ original, receiptEpoch: receiptLive() ? receiptVersion : undefined });
         setUncertain(view?.operationId);
         setFailure("unknown");
+      } else if (check) {
+        resetCheck("unmatched");
       } else {
+        clear();
         setFailure("changed");
         if (step === "open") release();
       }
@@ -254,6 +283,8 @@ export function FleetStageRecovery(props: CheckoutReviewProps & { conflictCopy?:
       onCancel={() => leave(false)} footer={<div className="flex flex-wrap gap-2">
         <Button data-testid="fleet-stage-copy-cancel" ref={cancel} disabled={!canLeave}
           onClick={() => leave(false)}>{t("orchestration.recoveryCancel")}</Button>
+        {canCheck && <Button data-testid="fleet-stage-copy-recheck" disabled={!!busy}
+          busy={busy === "recheck"} onClick={() => void act("recheck")}>{t("orchestration.stageCopyRecheck")}</Button>}
         {scope && !completed && <Button data-testid="fleet-stage-copy-back" disabled={!canLeave}
           onClick={() => leave(true)}>{t("orchestration.recoveryBack")}</Button>}
         {!scope && !completed && page.more && <Button data-testid="fleet-stage-copy-next" disabled={!!busy}
@@ -262,13 +293,14 @@ export function FleetStageRecovery(props: CheckoutReviewProps & { conflictCopy?:
           busy={busy === "inspect"} onClick={() => void act("inspect")}>{t("orchestration.stageCopyInspect")}</Button>}
         {scope && !view && <Button data-testid="fleet-stage-copy-review" disabled={!!busy || !read || expired}
           busy={busy === "review"} onClick={() => void act("review")}>{t("orchestration.stageCopyReview")}</Button>}
-        {display && view && view.status === "preview" && <Button data-testid="fleet-stage-copy-save" variant="primary"
+        {display && !check && view && view.status === "preview" && <Button data-testid="fleet-stage-copy-save" variant="primary"
           disabled={!!busy || !approved || !privateCopy} busy={busy === "save"}
           onClick={() => void act("save")}>{t("orchestration.stageCopySave")}</Button>}
       </div>}>
       <div className="space-y-3 break-words text-xs leading-relaxed">
         <p data-testid="fleet-stage-copy-boundary">{t(
-          receiptOnly ? "orchestration.stageReceiptBoundary" : "orchestration.stageCopyBoundary", { run: runId },
+          receiptOnly ? "orchestration.stageReceiptBoundary" : check ? "orchestration.stageCopyCheckBoundary"
+            : "orchestration.stageCopyBoundary", { run: runId },
         )}</p>
         <p data-testid="fleet-stage-copy-limits">{t(side ? "orchestration.conflictCopyLimits" : "orchestration.stageCopyLimits")}</p>
         {props.conflictCopy && !scope && !completed && <label className="block">
@@ -342,8 +374,14 @@ export function FleetStageRecovery(props: CheckoutReviewProps & { conflictCopy?:
         {receiptOnly && <FleetCopyReceipt key={receiptOnly.operationId} owner={owner} prior={receiptOnly} side={side}
           live={receiptLive}
           focusCancel={() => cancel.current?.focus({ preventScroll: true })} lock={lockReceipt} />}
+        {check && !scope && <p>{t("orchestration.stageReceiptDetails", {
+          task: check.original.taskId, dispatch: check.original.dispatchId, checkout: check.original.worktreeId,
+          format: check.original.format, position: check.original.position,
+        })}</p>}
         {!receiptOnly && failure && <p data-testid="fleet-stage-copy-alert" role="alert">
-          {t(canReconcile && failure === "unknown" ? "orchestration.stageReceiptAfterSave"
+          {t(check && failure === "unknown" ? "orchestration.stageCopyCheckHint"
+            : check && failure === "expired" ? "orchestration.stageCopyCheckExpired"
+            : canReconcile && failure === "unknown" ? "orchestration.stageReceiptAfterSave"
             : side && failure === "blocked" ? "orchestration.conflictCopyBlocked" : messages[failure])}
         </p>}
         {location && <p data-testid="fleet-stage-copy-location" className="select-text break-all">

@@ -77,10 +77,61 @@ function same(owner: RecoveryOwner, reply: RecoveryOwner) {
   return owner.generation === reply.generation && owner.runId === reply.runId && owner.subscriptionId === reply.subscriptionId;
 }
 
+// A lost Save reply can only lead to a fresh inspection. Retain the
+// operation identity and a local digest, never the text or either ticket.
+export interface StageReadback extends Item {
+  taskId: string;
+  dispatchId: string;
+  preservedAtMs: number;
+  expiresAtMs: number;
+  side?: ConflictSide;
+}
+interface ReadbackDigests {
+  text: string;
+  inspection: string;
+  approval: string;
+}
+const signatures = new WeakMap<StageReadback, Promise<ReadbackDigests | null>>();
+const originalCopy = new WeakMap<StageScope | ReceiptScope, StageReadback>();
+
+export function stageReadback(source: StageScope, view: StagePreview, side?: ConflictSide) {
+  if (source.stored !== null || view.status !== "preview" || !view.review || view.inspection !== source.review
+    || !bound(source, view) || typeof globalThis.crypto?.subtle?.digest !== "function") return;
+  const { generation, runId, subscriptionId, taskId, dispatchId, worktreeId, position, format, preservedAtMs, expiresAtMs } = source;
+  const { operationId, bytes, onlyStaged } = view;
+  const item: StageReadback = Object.freeze({
+    generation, runId, subscriptionId, taskId, dispatchId, worktreeId, position, format, preservedAtMs, expiresAtMs,
+    operationId, bytes, onlyStaged, side, quarantined: true,
+  });
+  signatures.set(item, Promise.all([textDigest(view.text), textDigest(source.review), textDigest(view.review)])
+    .then(([text, inspection, approval]) => ({ text, inspection, approval })).catch(() => null));
+  return item;
+}
+
+async function requireFreshTicket(original: StageReadback, ticket: { review: string; expiresAtMs: number }) {
+  const [expected, id] = await Promise.all([signatures.get(original), textDigest(ticket.review)]);
+  if (!expected || id === expected.inspection || id === expected.approval || Date.now() >= ticket.expiresAtMs) {
+    throw new Error();
+  }
+}
+
+function matchingSource(original: StageReadback, fresh: StageScope | ReceiptScope) {
+  return same(original, fresh) && fresh.worktreeId === original.worktreeId && fresh.taskId === original.taskId
+    && fresh.dispatchId === original.dispatchId && fresh.format === original.format && fresh.position === original.position
+    && fresh.preservedAtMs === original.preservedAtMs && fresh.expiresAtMs >= original.expiresAtMs;
+}
+
+async function verifyReadback(original: StageReadback, view: StagePreview | ReceiptPreview) {
+  const expected = await signatures.get(original);
+  if (!expected || view.operationId !== original.operationId || view.onlyStaged !== original.onlyStaged
+    || view.bytes !== original.bytes || await textDigest(view.text) !== expected.text
+    || Date.now() >= view.expiresAtMs) throw new Error();
+}
+
 // Keep the wire shape of ordinary stages unchanged. A conflict decision is
 // bound to the original in-memory scope and consumed on its first attempt.
 const uncertain = new WeakMap<UnconfirmedStage, {
-  taskId: string; archivedAtMs: number; side?: ConflictSide;
+  taskId: string; archivedAtMs: number; side?: ConflictSide; original?: StageReadback;
 }>();
 const scopes = new WeakMap<StageScope, { side: ConflictSide; used: boolean }>();
 const previews = new WeakMap<StagePreview, { side: ConflictSide; scope: StageScope; used: boolean }>();
@@ -134,23 +185,35 @@ function validReview(scope: StageScope, v: StagePreview) {
     && time(v.storedAtMs) && v.storedAtMs >= scope.preservedAtMs && v.storedAtMs <= v.expiresAtMs - 60000;
 }
 
-export async function inspectStage(owner: RecoveryOwner, row: Checkout, archivedAtMs: number, side?: ConflictSide) {
+export async function inspectStage(
+  owner: RecoveryOwner, row: Checkout, archivedAtMs: number, side?: ConflictSide, original?: StageReadback,
+) {
+  if (original && (!signatures.has(original) || !same(owner, original) || original.side !== side
+    || original.worktreeId !== row.worktreeId || original.taskId !== row.taskId)) throw new Error();
   if (!validId(row.worktreeId) || !validId(row.taskId) || !row.quarantined || row.state !== "protected"
     || !time(archivedAtMs) || archivedAtMs > Date.now()) throw new Error();
   const response = await send<StageScope | UnavailableStage>(owner, side, { type: "inspect", worktreeId: row.worktreeId });
   if (response.worktreeId !== row.worktreeId) throw new Error();
-  if (response.status === "unavailable" && fields(response, 5)) return response;
+  if (response.status === "unavailable" && fields(response, 5) && !original) return response;
   if (response.status === "uncertain" && fields(response, 6) && uuid(response.operationId)) {
-    uncertain.set(response, { taskId: row.taskId, archivedAtMs, side });
+    if (original && response.operationId !== original.operationId) throw new Error();
+    uncertain.set(response, { taskId: row.taskId, archivedAtMs, side, original });
     Object.freeze(response);
     return response;
   }
   if (response.status !== "scope" || !validScope(owner, response) || response.taskId !== row.taskId
-    || response.preservedAtMs > archivedAtMs) throw new Error();
-  if (side) {
-    scopes.set(response, { side, used: false });
-    Object.freeze(response);
+    || response.preservedAtMs > archivedAtMs || archivedAtMs > response.expiresAtMs - 60000) throw new Error();
+  Object.freeze(response);
+  if (original) {
+    await requireFreshTicket(original, response);
+    if (response.stored !== original.operationId || !matchingSource(original, response)) {
+      // A new, writable scope is not evidence about this attempted save.
+      void dismissStage(owner, response.review, side).catch(() => undefined);
+      throw new Error();
+    }
+    originalCopy.set(response, original);
   }
+  if (side) scopes.set(response, { side, used: false });
   return response;
 }
 
@@ -163,11 +226,17 @@ export async function reviewStage(owner: RecoveryOwner, source: StageScope, side
     type: "review", worktreeId: source.worktreeId, review: source.review, position: source.position, confirmed: true,
   });
   if (!validReview(source, response)) throw new Error();
+  Object.freeze(response);
+  const original = originalCopy.get(source);
+  if (original) {
+    if (response.status !== "opened" || response.storedAtMs === null
+      || response.storedAtMs < original.expiresAtMs - 60000) throw new Error();
+    await verifyReadback(original, response);
+  }
   if (side) {
     if (/%pdf-|%%eof|data:|javascript:/i.test(response.text) || response.text.startsWith("MZ")
       || response.text.startsWith("#!")) throw new Error();
     if (response.status === "preview") previews.set(response, { side, scope: source, used: false });
-    Object.freeze(response);
   }
   return response;
 }
@@ -274,6 +343,15 @@ export async function inspectCopyReceipt(owner: RecoveryOwner, prior: Unconfirme
     || reply.limitBytes !== 8192) throw new Error();
   receiptScopes.set(reply, { side, used: false, dismissed: false });
   Object.freeze(reply);
+  if (binding.original) {
+    await requireFreshTicket(binding.original, reply);
+    if (!matchingSource(binding.original, reply) || reply.authorizedAtMs < binding.original.expiresAtMs - 60000
+      || reply.authorizedAtMs >= binding.original.expiresAtMs) {
+      void dismissCopyReceipt(owner, reply, side).catch(() => undefined);
+      throw new Error();
+    }
+    originalCopy.set(reply, binding.original);
+  }
   return reply;
 }
 
@@ -292,6 +370,17 @@ export async function reviewCopyReceipt(owner: RecoveryOwner, scope: ReceiptScop
     || /%pdf-|%%eof|data:|javascript:/i.test(result.text) || result.text.startsWith("MZ") || result.text.startsWith("#!")) throw new Error();
   readbacks.set(result, { side, scope, used: false, dismissed: false });
   Object.freeze(result);
+  const original = originalCopy.get(scope);
+  if (original) {
+    await requireFreshTicket(original, result);
+    try {
+      await verifyReadback(original, result);
+    } catch {
+      issued.dismissed = true;
+      void dismissCopyReceipt(owner, result, side).catch(() => undefined);
+      throw new Error();
+    }
+  }
   return result;
 }
 

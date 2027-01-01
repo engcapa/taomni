@@ -5017,6 +5017,7 @@
 - `[data-testid="fleet-conflict-range"]` — interactive [optional] — F-WS-6.fleet-conflict-range
 - `[data-testid="fleet-conflict-entries"]` — display [optional] — F-WS-6.fleet-conflict-entries
 - `[data-testid="fleet-conflict-preserve"]` — display [optional] — F-WS-6.fleet-conflict-preserve
+- `[data-testid="fleet-stage-copy-recheck"]` — interactive [optional] — F-WS-6.fleet-stage-copy-recheck
 - `[data-testid="fleet-stage-copy-open"]` — interactive [optional] — F-WS-6.fleet-stage-copy-open
 - `[data-testid="fleet-stage-copy-opened"]` — display [optional] — F-WS-6.fleet-stage-copy-opened
 - `[data-testid="fleet-stage-copy-outcome"]` — display [optional] — F-WS-6.fleet-stage-copy-outcome
