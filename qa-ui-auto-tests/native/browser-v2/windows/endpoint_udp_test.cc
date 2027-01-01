@@ -40,6 +40,19 @@ void Check(std::size_t width, unsigned version, std::uint32_t local, std::uint32
 }  // namespace
 
 int main() {
+  Buffer probe{23, 0, 1, 0xbb, 0, 0, 0, 0,
+               0x20, 1, 0x48, 0x60, 0x48, 0x60, 0, 0, 0, 0, 0, 0, 0, 0, 0x88, 0x88,
+               0, 0, 0, 0};
+  assert(RouteSockets::Matches(probe.data(), probe.size()));
+  assert(!RouteSockets::Matches(nullptr, probe.size()));
+  assert(!RouteSockets::Matches(probe.data(), probe.size() - 1));
+  for (auto& byte : probe) {
+    byte ^= 1;
+    assert(!RouteSockets::Matches(probe.data(), probe.size()));
+    byte ^= 1;
+  }
+  probe.push_back(0);
+  assert(!RouteSockets::Matches(probe.data(), probe.size()));
   RouteSockets routes;
   for (auto key : {RouteSockets::Key{1, 13}, RouteSockets::Key{2, 13}}) {
     routes.Created(key);

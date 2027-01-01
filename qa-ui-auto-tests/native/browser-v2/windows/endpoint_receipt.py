@@ -22,6 +22,8 @@ COUNTERS = {
 }
 UDP_OWNERS = {"udpOwnerMatched", "udpOwnerConflict"}
 ROUTES = {"routeClosedQuiet", "routeClosedSent", "routePending"}
+SERVICES = {"networkServices", "routeServices", "serviceChecks", "socketConnects", "socketSends"}
+CURRENT = COUNTERS | UDP_OWNERS | ROUTES | SERVICES
 
 
 def require(value, message):
@@ -40,7 +42,7 @@ def counters(lines, *, diagnostic=False):
     row, = rows
     # Keep old failed observations readable. Never infer payload ownership
     # from a previous observer that only recorded the ETW header.
-    require(set(row) in (COUNTERS, COUNTERS | UDP_OWNERS, COUNTERS | UDP_OWNERS | ROUTES),
+    require(set(row) in (COUNTERS, COUNTERS | UDP_OWNERS, COUNTERS | UDP_OWNERS | ROUTES, CURRENT),
             "Unexpected counter schema")
     for name, value in row.items():
         if name == "kernelNetwork" and diagnostic:
@@ -54,6 +56,12 @@ def counters(lines, *, diagnostic=False):
     if UDP_OWNERS <= row.keys():
         require(row["udpMessages"] == row["udpOwnerMatched"] + row["udpOwnerConflict"],
                 "Inconsistent UDP owner totals")
+    if SERVICES <= row.keys():
+        require(row["routeServices"] <= row["networkServices"] <= row["observedProcesses"]
+                and row["routeServices"] <= row["serviceChecks"] <= row["ipv6RouteChecks"]
+                and bool(row["routeServices"]) == bool(row["serviceChecks"])
+                and row["socketConnects"] >= row["ipv6RouteChecks"],
+                "Inconsistent network service totals")
     if not row["kernelNetwork"]:
         require(not any(row[k] for k in ("kernelConnects", "kernelSends", "kernelDatagrams")),
                 "Unexpected counters for missing kernel session")
@@ -91,6 +99,9 @@ def observation(text, number, *, diagnostic=False):
     if "routeClosedQuiet" in baseline:
         require(baseline["routeClosedQuiet"] == 1 and baseline["routeClosedSent"] == 1
                 and not baseline["routePending"], "Missing UDP socket lifetime controls")
+    if "networkServices" in baseline:
+        require(baseline["socketConnects"] >= 3 and baseline["socketSends"]
+                and not baseline["networkServices"], "Incomplete socket controls")
     _, _, host_status, engine_status = lines[end].split()
     require(host_status in {"0", "5"} and engine_status in {"0", "5"}, "Observer did not finish")
     return module, engine, [int(host_status), int(engine_status)]
@@ -129,6 +140,43 @@ def https_evidence(directory, files):
     return workers
 
 
+def connection_evidence(directory, files, case):
+    """Verify the complete timeline, including both sides of a local CONNECT."""
+    if case.endswith("005"):
+        stages = (("first", 1), ("second", 2), ("restored", 2), ("navigation", 3),
+                  ("input", 3), ("closed", 3), ("reopened", 4), ("finished", 4))
+        rows = [("workbench-" + phase, phase, ["1", "2", "3", "1"][:count]) for phase, count in stages]
+    else:
+        flow = (["invalid", "direct", "application", "independent", "refused", "recovery"]
+                if case.endswith("006") else ["trusted", "tunneled"])
+        rows, requests = [], []
+        for phase in flow:
+            requests.extend({"trusted": ["trusted", "trusted-result"],
+                             "tunneled": ["connect", "tunneled", "connect", "tunneled-result"]}.get(phase, [phase]))
+            for label in (phase, "end-" + phase):
+                rows.append(("network-" + label, label, list(requests)))
+    seen = []
+    for name, phase, events in rows:
+        path = directory / (name + ".json")
+        require(path in files, f"Missing connection evidence for {phase}")
+        state = json.loads(path.read_bytes())
+        workbench = name.startswith("workbench-")
+        require(state.get("phase") == phase and state.get("requests" if workbench else "events") == events,
+                f"Incorrect request order at {phase}")
+        # Older failed runs remain inspectable. Missing provenance never
+        # satisfies current observation requirements, even for a single step.
+        if "moduleConnections" not in state and "tunnelConnections" not in state:
+            seen.append(None)
+            continue
+        host = state.get("moduleConnections")
+        via = 0 if workbench else state.get("tunnelConnections")
+        require(type(host) is int and type(via) is int and via == events.count("connect")
+                and host + via == len(events), f"Incorrect socket ownership at {phase}")
+        seen.append({"module": host, "tunnel": via})
+    require(all(seen) or not any(seen), "Partial socket ownership evidence")
+    return seen[-1]
+
+
 def run_record(directory, plan):
     summary = directory / "summary.json"
     receipt = directory / "runner_receipt.json"
@@ -158,6 +206,7 @@ def run_record(directory, plan):
     require(summary in files, "Summary not covered by runner receipt")
     record = {"case": name, "desktop": binary["binary_sha256"], "caseDigest": case["case_sha256"],
               "summary": digest(summary), "receipt": digest(receipt), "artifacts": len(files)}
+    record["connections"] = connection_evidence(directory / name, files, name)
     if name.endswith("007"):
         record["secureWorkers"] = https_evidence(directory / name, files)
     return record
@@ -166,6 +215,19 @@ def run_record(directory, plan):
 def describe(record, module, engine, statuses):
     hosts, launches = TOTALS[record["case"]]
     reasons = []
+    if "connections" in record and not record["connections"]:
+        reasons.append("missing-socket-owners")
+    if record.get("connections"):
+        minimum = record["connections"]["module"]
+        if module["kernelConnects"] < minimum:
+            reasons.append("host-origin-coverage")
+        if "networkServices" not in module:
+            reasons.append("missing-service-controls")
+    if "networkServices" in module:
+        if module["networkServices"] or engine["networkServices"] != launches:
+            reasons.append("network-service-coverage")
+        if engine["serviceChecks"] != engine["ipv6RouteChecks"]:
+            reasons.append("unattributed-route-check")
     if "udpOwnerMatched" not in module:
         reasons.append("missing-udp-owner-control")
     if "routeClosedQuiet" not in module:
@@ -177,6 +239,9 @@ def describe(record, module, engine, statuses):
             reasons.append(role + "-process-coverage")
         if not row["kernelSends"] or not row["tcpPosted"]:
             reasons.append(role + "-no-transmit-evidence")
+        if "socketConnects" in row and (row["socketConnects"] <= row["ipv6RouteChecks"]
+                                       or not row["socketSends"]):
+            reasons.append(role + "-socket-coverage")
         if any(row[key] for key in ("dns", "kernelDatagrams", "connectedDatagrams",
                                     "udpMessages", "datagramEvents")):
             reasons.append(role + "-dns-or-udp")

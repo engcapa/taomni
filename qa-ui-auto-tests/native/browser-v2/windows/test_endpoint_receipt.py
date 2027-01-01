@@ -4,7 +4,9 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 from unittest import TestCase
 
-from endpoint_receipt import COUNTERS, ROUTES, UDP_OWNERS, describe, https_evidence, observation
+from endpoint_receipt import (
+    COUNTERS, ROUTES, SERVICES, UDP_OWNERS, connection_evidence, describe, https_evidence, observation,
+)
 
 
 def row(**fields):
@@ -29,6 +31,65 @@ def result(text):
 
 
 class EndpointReceipt(TestCase):
+    def test_per_stream_receipts_reject_retained_counts_and_incomplete_timelines(self):
+        with TemporaryDirectory() as tmp:
+            root, files = Path(tmp), set()
+            case = "TC-BV2-WIN-007"
+            events = ["trusted", "trusted-result"]
+            for phase in ("trusted", "tunneled"):
+                if phase == "tunneled":
+                    events.extend(["connect", "tunneled", "connect", "tunneled-result"])
+                for stage in (phase, "end-" + phase):
+                    path = root / f"network-{stage}.json"
+                    count = events.count("connect")
+                    path.write_text(json.dumps(dict(phase=stage, events=events, tunnelConnections=count,
+                                                    moduleConnections=len(events) - count)), encoding="utf8")
+                    files.add(path)
+            self.assertEqual(connection_evidence(root, files, case), {"module": 4, "tunnel": 2})
+            with self.assertRaisesRegex(ValueError, "Missing connection"):
+                connection_evidence(root, files - {path}, case)
+            good = json.loads(path.read_bytes())
+            for change in (dict(moduleConnections=3), dict(moduleConnections=6, tunnelConnections=0),
+                           dict(tunnelConnections=True), dict(events=events[:-1]), dict(phase="tunneled")):
+                path.write_text(json.dumps({**good, **change}), encoding="utf8")
+                with self.assertRaisesRegex(ValueError, "Incorrect"):
+                    connection_evidence(root, files, case)
+            path.write_text(json.dumps(dict(phase=stage, events=events)), encoding="utf8")
+            with self.assertRaisesRegex(ValueError, "Partial socket"):
+                connection_evidence(root, files, case)
+
+    def test_services_must_be_verified_and_counts_cannot_override_strict_veto(self):
+        raw = trace(row(observedProcesses=36, ipv6RouteChecks=7, outside=7,
+                        routeClosedQuiet=7)).splitlines()
+        for i in (0, 4, 6):
+            raw[i] = json.dumps({**json.loads(raw[i]), **dict.fromkeys(SERVICES, 0),
+                                 "socketConnects": 12, "socketSends": 10})
+        raw[6] = json.dumps({**json.loads(raw[6]), "networkServices": 6,
+                             "routeServices": 6, "serviceChecks": 7})
+        raw[-1] = "completed 12 0 5"
+        record = {"case": "TC-BV2-WIN-006", "connections": {"module": 6, "tunnel": 0}}
+        def check():
+            return describe(record, *observation("\n".join(raw), 12))
+        self.assertEqual(check()["gaps"], ["engine-ipv6-route-check", "strict-observer"])
+        self.assertFalse(check()["strict"])
+        original = raw.copy()
+        for index, field, value, gap in [(6, "networkServices", 7, "network-service-coverage"),
+                                         (6, "serviceChecks", 6, "unattributed-route-check"),
+                                         (6, "socketConnects", 7, "engine-socket-coverage"),
+                                         (4, "socketSends", 0, "host-socket-coverage"),
+                                         (4, "kernelConnects", 5, "host-origin-coverage")]:
+            raw[:] = original
+            raw[index] = json.dumps({**json.loads(raw[index]), field: value})
+            self.assertIn(gap, check()["gaps"])
+        raw[:] = original
+        raw[6] = json.dumps({**json.loads(raw[6]), "serviceChecks": 8})
+        with self.assertRaisesRegex(ValueError, "Inconsistent network service"):
+            check()
+        raw[:] = original
+        raw[0] = json.dumps({**json.loads(raw[0]), "socketConnects": 2})
+        with self.assertRaisesRegex(ValueError, "socket controls"):
+            check()
+
     def test_unprivileged_diagnostic_never_implies_zero_kernel_traffic(self):
         raw = trace(row(observedProcesses=36)).splitlines()
         original = raw.copy()

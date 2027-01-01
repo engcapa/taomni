@@ -28,6 +28,7 @@
 #include <thread>
 #include "endpoint_udp.h"
 #include "endpoint_routes.h"
+#include "endpoint_service.h"
 #pragma comment(lib, "advapi32.lib")
 #pragma comment(lib, "ws2_32.lib")
 #pragma comment(lib, "dnsapi.lib")
@@ -49,6 +50,8 @@ struct Counts {
   RouteSockets routes;
   bool control = false;
   std::set<DWORD> emitting;
+  std::set<DWORD> route_services;
+  unsigned long service_checks = 0;
 };
 
 bool CandidatePath(const std::wstring& file, const std::wstring& image, std::wstring_view report) {
@@ -110,8 +113,10 @@ class Selection {
       if (QueryFullProcessImageNameW(h,0,buffer,&len) && WaitForSingleObject(h,0)==WAIT_TIMEOUT) {
         const std::wstring file(buffer,len);
         if (CandidatePath(file, name, report)) {
+          const bool service = name == L"taomni_browser.exe" && endpoint_service::Network(h, file);
           std::lock_guard lock(mutex_);
           selected_.insert(entry.th32ProcessID);
+          if (service) services_.insert(entry.th32ProcessID);
           handles_.push_back(h);
           kept=true;
         }
@@ -125,6 +130,11 @@ class Selection {
     return selected_.contains(pid);
   }
   size_t Count() const { return selected_.size(); }  // Only after joining both threads.
+  size_t Services() const { return services_.size(); }
+  bool Service(DWORD pid) {
+    std::lock_guard lock(mutex_);
+    return services_.contains(pid);
+  }
   bool Retired() const {
     return std::all_of(handles_.begin(), handles_.end(), [](HANDLE h) {
       return WaitForSingleObject(h,0) == WAIT_OBJECT_0;
@@ -134,7 +144,7 @@ class Selection {
   ~Selection() { for (auto h : handles_) CloseHandle(h); }
  private:
   std::mutex mutex_;
-  std::set<DWORD> selected_;
+  std::set<DWORD> selected_, services_;
   std::vector<HANDLE> handles_;
 };
 
@@ -253,12 +263,13 @@ void WINAPI Record(PEVENT_RECORD record) {
           // Count Chromium's IPv6 source-address selection independently.
           // It still fails the strict non-loopback check. Never use this
           // address as a destination for a positive control or send probe.
-          constexpr unsigned char probe[16] = {0x20,1,0x48,0x60,0x48,0x60,0,0,0,0,0,0,0,0,0x88,0x88};
-          if (udp_endpoints.contains(key) && family == AF_INET6 && ntohs(port) == 443 &&
-              length >= sizeof(sockaddr_in6) &&
-              !std::memcmp(data + address + offsetof(sockaddr_in6, sin6_addr),probe,sizeof(probe))) {
+          if (udp_endpoints.contains(key) && RouteSockets::Matches(data + address, length)) {
             ++sample.route_checks;
             sample.routes.Connected(key, buffer_length != 0);
+            if (selection.Service(header.ProcessId)) {
+              ++sample.service_checks;
+              sample.route_services.insert(header.ProcessId);
+            }
           }
           std::printf("nonloopback pid=%lu family=%hu port=%hu datagramSocket=%u\n",
             header.ProcessId,family,ntohs(port),udp_endpoints.contains(key) ? 1u : 0u);
@@ -414,6 +425,8 @@ int Report(Selection& selection, bool ok, bool control) {
       "\"tcpPosted\":%lu,\"udpMessages\":%lu,\"datagramEvents\":%lu,"
       "\"udpOwnerMatched\":%lu,\"udpOwnerConflict\":%lu,"
       "\"routeClosedQuiet\":%lu,\"routeClosedSent\":%lu,\"routePending\":%lu,"
+      "\"networkServices\":%zu,\"routeServices\":%zu,\"serviceChecks\":%lu,"
+      "\"socketConnects\":%lu,\"socketSends\":%lu,"
       "\"tcp\":%lu,\"udp\":%lu,\"dns\":%lu,\"outside\":%lu,\"malformed\":%lu}\n",
       ok ? "true" : "false", sample.kernel ? "true" : "false", sample.route_checks.load(),
       selection.Count(), retired ? "true" : "false", sample.transport ? "true" : "false",
@@ -422,6 +435,8 @@ int Report(Selection& selection, bool ok, bool control) {
       sample.tcp_posted.load(), sample.udp_messages.load(),
       sample.datagrams.load(),sample.udp_owner_matched.load(),sample.udp_owner_conflict.load(),
       sample.routes.quiet,sample.routes.sent,sample.routes.Pending(),
+      selection.Services(),sample.route_services.size(),sample.service_checks,
+      sample.connects.load(),sample.sends.load(),
       sample.tcp.load(),sample.udp.load(),sample.queries.load(),
       sample.outside.load(),sample.malformed.load());
   return (ok && retired && sample.tcp && sample.connects && sample.sends && !sample.outside &&
