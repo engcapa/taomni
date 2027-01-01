@@ -35,6 +35,7 @@ const confirm = "confirm-dialog-confirm";
 beforeEach(() => {
   setLocale("en");
   fleet.setState(fleet.getInitialState(), true);
+  vault.setState({ ...vault.getInitialState(), state: "unlocked" }, true);
   resetOrchestrationStub();
   invoke.mockReset().mockImplementation(invokeOrchestration);
 });

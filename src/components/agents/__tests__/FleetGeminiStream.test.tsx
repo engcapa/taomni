@@ -29,6 +29,7 @@ const fixture = () => streamFixture({ request }, request.generation, {});
 beforeEach(() => {
   setLocale("en");
   fleet.setState(fleet.getInitialState(), true);
+  vault.setState({ ...vault.getInitialState(), state: "unlocked" }, true);
   resetOrchestrationStub();
   invoke.mockReset().mockImplementation(invokeOrchestration);
 });

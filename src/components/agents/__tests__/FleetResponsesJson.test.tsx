@@ -28,6 +28,7 @@ beforeEach(() => {
   window.history.replaceState({}, "", "/?fleetFixture=responses-review&responsesJson=1");
   setLocale("en");
   fleet.setState(fleet.getInitialState(), true);
+  vault.setState({ ...vault.getInitialState(), state: "unlocked" }, true);
   resetOrchestrationStub();
   invoke.mockReset().mockImplementation(invokeOrchestration);
 });

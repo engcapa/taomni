@@ -128,6 +128,7 @@ it("never clears a provider hold by timer and needs a matching source, revision 
 });
 
 it("identifies a separately chargeable availability check at the actual model review entry point", async () => {
+  vault.setState({ ...vault.getInitialState(), state: "unlocked" }, true);
   render(<AppDialogProvider><AgentsPlatformView /></AppDialogProvider>);
   fireEvent.click(await screen.findByTestId("fleet-task-item-T-141"));
   fireEvent.click(await screen.findByTestId("fleet-model-read"));

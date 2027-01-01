@@ -195,6 +195,40 @@ steps:
 - assert_not_visible: '[data-testid="fleet-request-model"]'
 - assert_enabled: '[data-testid="fleet-new-run-scope"]'
 - *id020
+- open: ${cfg.app.base_url}/?fleetFixture=responses-review&responsesJson=1&practice=1
+- vault_first_run: qa-agent-229
+- *id001
+- *id002
+- *id003
+- *id004
+- *id005
+- *id006
+- *id008
+- assert_disabled: '[data-testid="fleet-model-allow"]'
+- fill:
+    selector: '[data-testid="fleet-model-key"]'
+    value: review-qa-sample
+- click: '[data-testid="fleet-model-route-direct"]'
+- wait_for: '[data-testid="fleet-model-route-direct"]:checked'
+- click: '[data-testid="fleet-model-allow"]'
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: one complete JSON response
+- click: '[data-testid="confirm-dialog-cancel"]'
+- assert_focus_on: '[data-testid="fleet-model-allow"]'
+- wait_for: '[data-testid="fleet-model-route-direct"]:checked'
+- assert_enabled: '[data-testid="fleet-model-allow"]'
+- *id015
+- *id016
+- assert_not_visible: '[data-testid="fleet-model-key"]'
+- *id017
+- *id018
+- wait_for: '[data-testid="fleet-model-route-app"]:checked'
+- assert_disabled: '[data-testid="fleet-model-allow"]'
+- assert_text:
+    selector: '[data-testid="fleet-model-json"]'
+    contains: No automatic retry
+- *id020
 verification:
   review: reviewed
   requirements:
@@ -496,6 +530,29 @@ verification:
       expectation: Ordinary scope controls recover.
     - step: 103
       expectation: No runtime errors.
+  - id: R4
+    requirement: Cancelling a confirmation keeps the current draft. Declining the request discards the exercise input and pending route.
+    ui_standard: [UI-INP-04, UI-BTN-01, UI-BTN-04, UI-CHK-04, UI-DLG-06, UI-FOC-02, UI-PAT-06]
+    actions: [104, 105, 107, 109, 111, 114, 115, 117, 119, 123, 127]
+    results: [106, 108, 110, 112, 113, 116, 118, 120, 121, 122, 124, 125, 126, 128, 129, 130, 131]
+    checkpoints:
+    - {step: 106, expectation: The exercise window is ready.}
+    - {step: 108, expectation: The intended Codex worker is present.}
+    - {step: 110, expectation: Its model review is available.}
+    - {step: 112, expectation: This is the public Codex request.}
+    - {step: 113, expectation: The prior decision grants no approval.}
+    - {step: 116, expectation: Direct routing is explicitly selected.}
+    - {step: 118, expectation: The confirmation states which response is requested.}
+    - {step: 120, expectation: Focus returns to the initiating button.}
+    - {step: 121, expectation: The draft still uses the selected route.}
+    - {step: 122, expectation: The same exercise draft can be reviewed again.}
+    - {step: 124, expectation: The browser cannot certify a decline receipt.}
+    - {step: 125, expectation: Declining removes the input.}
+    - {step: 126, expectation: The old body is gone.}
+    - {step: 128, expectation: A fresh review starts with the fixture's original route.}
+    - {step: 129, expectation: The old phrase cannot enable the new review.}
+    - {step: 130, expectation: A complete response still requires separate review.}
+    - {step: 131, expectation: No runtime errors.}
   visual:
   - check: Inspect the JSON disclosure, original request, price and focus after closing the modal.
     method: manual
@@ -508,6 +565,9 @@ verification:
       malformed responses, proxy failure, changed approval, account rotation, loss of transport and revocation. Reject unsigned
       transport changes and duplicate tries. Run the independent denial case before using disposable live credentials. Keep request,
       answer and keys out of artifacts.
+  - check: Prevent reuse across a short interruption or a credential change
+    method: external
+    reason: For streaming and complete responses test a queued confirmation, a changed key or proxy, an expired request and a temporarily withdrawn capability. Check that only a fresh owner decision can proceed and that no transfer is retried.
 ui_standard:
 - UI-BTN-01
 - UI-BTN-04

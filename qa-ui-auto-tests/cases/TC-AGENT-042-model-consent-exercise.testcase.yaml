@@ -57,6 +57,40 @@ steps:
 - assert_not_visible: '[data-testid="fleet-model-key"]'
 - assert_not_visible: '[data-testid="fleet-model-body"]'
 - assert_no_runtime_errors: null
+- click: '[data-testid="fleet-model-read"]'
+- assert_text:
+    selector: '[data-testid="fleet-model-body"]'
+    contains: Disposable QA request
+- fill:
+    selector: '[data-testid="fleet-model-key"]'
+    value: review-qa
+- assert_disabled: '[data-testid="fleet-model-allow"]'
+- fill:
+    selector: '[data-testid="fleet-model-key"]'
+    value: review-qa-sample
+- click: '[data-testid="fleet-model-route-manual"]'
+- fill:
+    selector: '[data-testid="fleet-model-route-manual-url"]'
+    value: http://127.0.0.1:17900
+- click: '[data-testid="fleet-model-allow"]'
+- assert_focus_on: '[data-testid="confirm-dialog-cancel"]'
+- press:
+    selector: '[data-testid="confirm-dialog-cancel"]'
+    key: Escape
+- assert_not_visible: '[data-testid="confirm-dialog-confirm"]'
+- assert_focus_on: '[data-testid="fleet-model-allow"]'
+- assert_enabled: '[data-testid="fleet-model-allow"]'
+- click: '[data-testid="fleet-task-item-T-142"]'
+- assert_not_visible: '[data-testid="fleet-model-review"]'
+- click: '[data-testid="fleet-task-item-T-141"]'
+- assert_enabled: '[data-testid="fleet-model-read"]'
+- assert_not_visible: '[data-testid="fleet-model-body"]'
+- assert_not_visible: '[data-testid="fleet-model-key"]'
+- click: '[data-testid="fleet-model-read"]'
+- wait_for: '[data-testid="fleet-model-route-app"]:checked'
+- assert_not_visible: '[data-testid="fleet-model-route-manual-url"]'
+- assert_disabled: '[data-testid="fleet-model-allow"]'
+- assert_no_runtime_errors: null
 verification:
   review: reviewed
   requirements:
@@ -89,6 +123,26 @@ verification:
     - {step: 31, expectation: The payload cannot be submitted again.}
     - {step: 32, expectation: No runtime errors.}
     results: [24, 27, 29, 30, 31, 32]
+  - id: R3
+    requirement: Escape keeps the same draft. Changing the selected task withdraws the request and its unsaved route.
+    ui_standard: [UI-INP-01, UI-INP-04, UI-BTN-01, UI-CHK-04, UI-KEY-01, UI-DLG-06, UI-FOC-02]
+    actions: [33, 35, 37, 38, 39, 40, 42, 46, 48, 52]
+    checkpoints:
+    - {step: 34, expectation: Explicit review shows the public sample.}
+    - {step: 36, expectation: A partial phrase cannot authorize the exercise.}
+    - {step: 41, expectation: Cancel receives initial focus.}
+    - {step: 43, expectation: Escape closes the pending decision.}
+    - {step: 44, expectation: Focus returns to the initiating button.}
+    - {step: 45, expectation: The same draft can be reviewed again.}
+    - {step: 47, expectation: A different task cannot inherit the original review.}
+    - {step: 49, expectation: The original task can request another review.}
+    - {step: 50, expectation: The prior body stays absent until another read.}
+    - {step: 51, expectation: The earlier input is gone.}
+    - {step: 53, expectation: The default route is selected on the fresh sample.}
+    - {step: 54, expectation: The private proxy editor stays closed.}
+    - {step: 55, expectation: A fresh phrase is required.}
+    - {step: 56, expectation: No runtime errors.}
+    results: [34, 36, 41, 43, 44, 45, 47, 49, 50, 51, 53, 54, 55, 56]
   visual:
   - check: Confirmation and input method handling
     method: manual
@@ -97,4 +151,7 @@ verification:
   - check: One-time authorization and authority loss
     method: external
     reason: Use a dedicated QA account with the Linux signed provider fixture from TC-AGENT-041. Check single-use credential lifetime, proxy routing, duplicate submission, cancellation before release and in-flight interruption. Exercise mode must never provide native approval.
-ui_standard: [UI-BTN-01, UI-BTN-04, UI-INP-01, UI-INP-04, UI-CHK-04, UI-KEY-01, UI-DLG-06, UI-PAT-06]
+  - check: Active and queued decisions after a transient authority loss
+    method: external
+    reason: Hide and restore the main window during review. Repeat with a Vault transition and credential replacement. Verify that the old decision cannot send or dismiss a newer one. Inspect only redacted counts.
+ui_standard: [UI-BTN-01, UI-BTN-04, UI-INP-01, UI-INP-04, UI-CHK-04, UI-KEY-01, UI-DLG-06, UI-PAT-06, UI-FOC-02]

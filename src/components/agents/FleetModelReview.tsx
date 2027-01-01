@@ -3,20 +3,21 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react
 import { confirmAppDialog } from "../../lib/appDialogs";
 import { useT } from "../../lib/i18n";
 import {
-  accepted, canReviewModel, streamUpdate, validModelRoute, validReport,
-  type ModelReport, type ModelRoute, type ModelTarget,
+  accepted, streamUpdate, validModelRoute, validReport,
+  type ModelPreview, type ModelReport, type ModelRoute, type ModelTarget,
 } from "../../lib/orchestration/modelReview";
 import {
   geminiAgent, ownerDecision, ownerReceipt, nextPlan, nextReceipt, sameOwnerAnswer,
 } from "../../lib/orchestration/geminiReview";
 import { useOrchestrationStore } from "../../stores/orchestrationStore";
-import { useVaultStore } from "../../stores/vaultStore";
+import { modelReviewOwner } from "../../stores/modelReviewOwner";
 import { AcpProxyFields } from "../settings/AcpProxyFields";
 import { Button } from "../ui/Button";
 import { usd } from "./budgetPeriod";
 import { deepSeekAgent } from "../../lib/orchestration/deepSeekReview";
 import { FleetGeminiFollowup, type Followup } from "./FleetGeminiFollowup";
 import { useDeadline } from "./FleetApproval";
+import { useObservedOwner } from "./useObservedOwner";
 
 const command = "orchestration_model_review";
 const exerciseText = "review-qa-sample";
@@ -28,6 +29,7 @@ const states = {
   accepted: "orchestration.geminiAccepted",
   rejected: "orchestration.geminiRejected",
   expired: "orchestration.geminiExpired",
+  reviewExpired: "orchestration.modelExpired",
   uncertain: "orchestration.geminiUncertain",
   idle: "orchestration.modelIdle",
   confirmed: "orchestration.modelComplete",
@@ -39,36 +41,33 @@ const states = {
   invalid: "orchestration.modelInvalid",
 } as const;
 
-export function FleetModelReview(target: ModelTarget) {
-  const deepSeek = target.agentId === deepSeekAgent;
-  const personal = deepSeek || target.agentId === geminiAgent;
-  const owner = useOrchestrationStore((s) => deepSeek ? s.subscriptionId : undefined);
-  const epoch = useVaultStore((s) => s.securityEpoch);
-  const locked = useVaultStore((s) => s.state === "locked" || s.requiresUnlock || s.transitionPending
-    || (deepSeek && (s.state !== "unlocked" || !owner)));
-  const enabled = useOrchestrationStore((s) => s.connected && s.windowLabel === "main"
-    && s.generation === target.generation && canReviewModel(target.agentId, s.capabilities));
-  const jsonEnabled = useOrchestrationStore((s) => target.agentId === "Codex"
-    && s.capabilities.includes("model.responsesJson"));
-  const revision = useOrchestrationStore((s) => !personal && !jsonEnabled ? undefined
-    : s.tasks.find((task) => task.id === target.taskId && task.agentId === target.agentId
-      && task.activeDispatchId === target.dispatchId && task.dispatchState === "active"
-      && task.requestedScope?.includes("model.request"))?.revision);
-  if ((personal || jsonEnabled) && !revision) return null;
-  if (locked || !enabled) return null;
-  return <Review key={JSON.stringify([target.generation, target.taskId, target.dispatchId, target.agentId, epoch, revision, jsonEnabled, owner])}
-    {...target} owner={owner} epoch={epoch} revision={revision} jsonEnabled={jsonEnabled} />;
+function validInput(value: string, preview: ModelPreview) {
+  if (preview.previewOnly) return preview.exercise === true && value === exerciseText;
+  return value.length >= 16 && value.length <= 512 && !/[^\x21-\x7e]/.test(value)
+    && !preview.body.includes(value) && !preview.beta?.includes(value);
 }
 
-function Review({ epoch, revision, jsonEnabled, owner, ...target }: ModelTarget & {
-  owner?: string | null;
-  epoch: number;
-  revision?: string;
+export function FleetModelReview(target: ModelTarget) {
+  const owner = useObservedOwner(target.taskId, modelReviewOwner);
+  const task = useOrchestrationStore((s) => s.generation === target.generation
+    ? s.tasks.find((item) => item.id === target.taskId && item.agentId === target.agentId
+      && item.activeDispatchId === target.dispatchId) : undefined);
+  const jsonEnabled = useOrchestrationStore((s) => target.agentId === "Codex"
+    && s.capabilities.includes("model.responsesJson"));
+  if (!owner.binding || !task) return null;
+  return <Review key={owner.binding} {...target} currentOwner={owner.current} revision={task.revision}
+    slotHeld={!!task.slotHeld} jsonEnabled={jsonEnabled} />;
+}
+
+function Review({ currentOwner, revision, slotHeld, jsonEnabled, ...target }: ModelTarget & {
+  currentOwner: () => boolean;
+  revision: string;
+  slotHeld: boolean;
   jsonEnabled: boolean;
 }) {
   const t = useT();
   const [report, setReport] = useState<ModelReport>();
-  const [result, setResult] = useState<"invalid" | "cancelled" | "accepted" | "rejected" | "expired" | "uncertain">();
+  const [result, setResult] = useState<"invalid" | "cancelled" | "accepted" | "rejected" | "expired" | "reviewExpired" | "uncertain">();
   const [route, setRoute] = useState<ModelRoute>({ mode: "settings" });
   const [hasKey, setHasKey] = useState(false);
   const [staleStream, setStaleStream] = useState(false);
@@ -102,19 +101,14 @@ function Review({ epoch, revision, jsonEnabled, owner, ...target }: ModelTarget 
   const answer = report?.status === "geminiResult" || report?.status === "deepSeekResult" ? report : undefined;
   const expired = useDeadline(preview?.expiresAtMs ?? answer?.expiresAtMs);
   const status = result ?? (report && report.status !== "pending" ? report.status : undefined);
-  const live = () => {
-    const vault = useVaultStore.getState();
-    const fleet = useOrchestrationStore.getState();
-    return mounted.current && !vault.transitionPending && vault.state !== "locked" && !vault.requiresUnlock
-      && (!deepSeek || (!!owner && fleet.subscriptionId === owner && vault.state === "unlocked"))
-      && vault.securityEpoch === epoch && fleet.connected && fleet.generation === target.generation
-      && fleet.windowLabel === "main" && canReviewModel(target.agentId, fleet.capabilities)
-      && (target.agentId !== "Codex" || fleet.capabilities.includes("model.responsesJson") === jsonEnabled)
-      && fleet.tasks.some((task) => task.id === target.taskId && task.agentId === target.agentId
-        && task.activeDispatchId === target.dispatchId
-        && (revision === undefined || task.revision === revision)
-        && task.dispatchState === "active" && task.requestedScope?.includes("model.request"));
-  };
+  const live = () => mounted.current && currentOwner();
+
+  useLayoutEffect(() => {
+    if (!preview || !expired) return;
+    dialog.current?.abort();
+    clear();
+    setResult("reviewExpired");
+  }, [preview, expired]);
 
   useLayoutEffect(() => {
     if (dialogEnabled) return;
@@ -145,6 +139,7 @@ function Review({ epoch, revision, jsonEnabled, owner, ...target }: ModelTarget 
     }
     let closed = false;
     const check = async () => {
+      if (closed || !live()) return;
       try {
         const next = await invoke<ModelReport>(command, { request });
         if (validReport(next, target) && (next.status === "geminiResult" || next.status === "deepSeekResult")
@@ -188,9 +183,18 @@ function Review({ epoch, revision, jsonEnabled, owner, ...target }: ModelTarget 
     setStaleStream(false);
     if (secret.current) secret.current.value = "";
     setHasKey(false);
+    setRoute({ mode: "settings" });
     setReport(undefined);
     setResult(undefined);
     setPlanned(undefined);
+  }
+
+  function withdrawEditedDraft() {
+    if (!dialog.current) return false;
+    dialog.current.abort();
+    clear();
+    setResult("invalid");
+    return true;
   }
 
   async function refresh() {
@@ -201,12 +205,19 @@ function Review({ epoch, revision, jsonEnabled, owner, ...target }: ModelTarget 
     try {
       const reply = await invoke<ModelReport>(command, { request });
       if (!live()) return;
-      if (!validReport(reply, target) || ("codexTransport" in reply && !jsonEnabled)
+      if (!validReport(reply, target) || "key" in reply || ("codexTransport" in reply && !jsonEnabled)
+        || (reply.status === "pending" && (deepSeek || target.agentId === geminiAgent) && !slotHeld)
         || ((reply.status === "geminiResult" || reply.status === "deepSeekResult") && reply.revision !== revision)
         || (("contextReview" in reply || (reply.status === "geminiResult" && reply.dialog))
           && !useOrchestrationStore.getState().capabilities.includes("model.geminiDialog"))) throw new Error();
-      setReport(reply);
-      if (reply.status === "pending") setRoute(reply.route);
+      if (reply.status === "pending") {
+        // Keep a snapshot of the exact review and public route, with no
+        // extra route fields that could be forwarded on confirmation.
+        if (Object.keys(reply.route).length !== (reply.route.mode === "custom" ? 2 : 1)) throw new Error();
+        const route = { ...reply.route };
+        setReport({ ...reply, route, ceiling: reply.ceiling && { ...reply.ceiling } });
+        setRoute(route);
+      } else setReport(reply);
     } catch {
       if (live()) setResult("invalid");
     } finally {
@@ -217,17 +228,29 @@ function Review({ epoch, revision, jsonEnabled, owner, ...target }: ModelTarget 
 
   async function decide(allow: boolean) {
     if (pending.current || !ticket || !live()) return;
-    if (allow && (!preview || expired || (preview.previewOnly && !exercise) || !validModelRoute(route) || !hasKey)) return;
+    if (allow && (!preview || (preview.previewOnly && !exercise) || expired
+      || Date.now() >= ticket.expiresAtMs || !validModelRoute(route) || !hasKey)) return;
     pending.current = true;
     try {
+      let key: string | undefined;
       if (allow && preview) {
+        const field = secret.current;
+        key = field?.value;
+        if (!field || !key || !validInput(key, preview)) {
+          setHasKey(false);
+          field?.focus({ preventScroll: true });
+          return;
+        }
+        // Keep this reference local to the confirmation. Autofill can change
+        // a password field without dispatching an input event.
+        if (exercise) key = undefined;
         const via = route.mode === "custom" ? route.url
           : t(route.mode === "settings" ? "orchestration.usageProxySettings" : "orchestration.usageProxyDirect");
         const controller = new AbortController();
         dialog.current = controller;
         const confirmed = await confirmAppDialog({
           title: t("orchestration.modelSend"),
-          signal: deepSeek || target.agentId === geminiAgent || buffered ? controller.signal : undefined,
+          signal: controller.signal,
           message: (ticket.contextReview ? t("orchestration.geminiContext") + "\n" : "")
             + (deepSeek ? t("orchestration.deepSeekConsent") + "\n" : "")
             + (buffered ? t("orchestration.responsesJsonReview") + "\n" : "")
@@ -239,10 +262,9 @@ function Review({ epoch, revision, jsonEnabled, owner, ...target }: ModelTarget 
           confirmLabel: t("orchestration.modelSend"),
           danger: true,
         });
-        if (!confirmed || controller.signal.aborted || !live()
-          || (ticket.contextReview && !useOrchestrationStore.getState().capabilities.includes("model.geminiDialog"))) return;
-        if (!secret.current?.value || Date.now() >= ticket.expiresAtMs) return;
-        if (exercise && secret.current.value !== exerciseText) return;
+        if (controller.signal.aborted || !live()) return;
+        if (field !== secret.current || field.value !== (exercise ? exerciseText : key)) throw new Error();
+        if (!confirmed || Date.now() >= ticket.expiresAtMs) return;
       }
       const answer = { operationId: ticket.operationId, review: ticket.review, allow,
         ...(buffered && allow ? { approveBufferedResponse: true } : {}) };
@@ -251,8 +273,9 @@ function Review({ epoch, revision, jsonEnabled, owner, ...target }: ModelTarget 
         // Exercise mode never reads a credential into IPC. The extra field also
         // makes this an invalid native command even outside the browser stub.
         answer: !allow ? answer : exercise ? { ...answer, route, exercise: true }
-          : { ...answer, route, key: secret.current?.value },
+          : { ...answer, route, key },
       } });
+      key = undefined;
       clear();
       const reply = await sending;
       if (!live()) return;
@@ -267,6 +290,7 @@ function Review({ epoch, revision, jsonEnabled, owner, ...target }: ModelTarget 
     } catch {
       if (live()) { clear(); setResult("invalid"); }
     } finally {
+      dialog.current = null;
       pending.current = false;
       if (mounted.current) setBusy(false);
     }
@@ -331,6 +355,7 @@ function Review({ epoch, revision, jsonEnabled, owner, ...target }: ModelTarget 
     } catch {
       if (!controller.signal.aborted && live()) { setReport(undefined); setResult("uncertain"); }
     } finally {
+      if (dialog.current === controller) dialog.current = null;
       pending.current = false;
       if (mounted.current) setBusy(false);
     }
@@ -346,13 +371,12 @@ function Review({ epoch, revision, jsonEnabled, owner, ...target }: ModelTarget 
     <Button ref={read} data-testid="fleet-model-read" busy={busy} onClick={() => void refresh()}>
       {t("orchestration.modelRefresh")}
     </Button>
-    {status && <p role={["invalid", "unknown", "uncertain", "expired"].includes(status) ? "alert" : "status"}
+    {status && <p role={["invalid", "unknown", "uncertain", "expired", "reviewExpired"].includes(status) ? "alert" : "status"}
       data-testid="fleet-model-status">{t(status === "confirmed" && (target.agentId === geminiAgent || deepSeek)
         ? "orchestration.geminiUnavailable" : states[status])}</p>}
     {planned && <p role="status" className="break-all" data-testid="fleet-gemini-planned">
       {t("orchestration.geminiPrepared", { run: planned.runId, task: planned.taskId })}
     </p>}
-    {expired && !answer && <p role="alert">{t("orchestration.modelExpired")}</p>}
     {answer && !expired && <>
       <p className="break-all">{answer.model} · {answer.accountAlias}</p>
       <p>{t("orchestration.geminiResultHint", { time: new Date(answer.expiresAtMs).toLocaleTimeString() })}</p>
@@ -398,6 +422,7 @@ function Review({ epoch, revision, jsonEnabled, owner, ...target }: ModelTarget 
             mode={route.mode === "settings" ? "app" : route.mode === "custom" ? "manual" : "direct"}
             proxyUrl={route.mode === "custom" ? route.url : ""}
             onChange={(patch) => {
+              if (withdrawEditedDraft()) return;
               if (patch.proxy_mode === "app") setRoute({ mode: "settings" });
               else if (patch.proxy_mode === "direct") setRoute({ mode: "direct" });
               else setRoute({ mode: "custom", url: patch.proxy_url ?? "" });
@@ -407,9 +432,10 @@ function Review({ epoch, revision, jsonEnabled, owner, ...target }: ModelTarget 
             <input ref={bindSecret} data-testid="fleet-model-key" type="password" autoComplete="off"
               maxLength={512} spellCheck={false} className="taomni-input w-full"
               onChange={(event) => {
+                if (withdrawEditedDraft()) return;
                 const field = event.currentTarget;
                 if (exercise && !exerciseText.startsWith(field.value)) field.value = "";
-                setHasKey(exercise ? field.value === exerciseText : field.value.length >= 16);
+                setHasKey(validInput(field.value, preview));
               }} />
           </label>
         </>}
@@ -422,7 +448,7 @@ function Review({ epoch, revision, jsonEnabled, owner, ...target }: ModelTarget 
           disabled={!hasKey || !validModelRoute(route)} onClick={(event) => {
             // Some WebViews leave focus on the document for pointer clicks.
             // Let the window's modal remember the actual initiating control.
-            if (buffered) event.currentTarget.focus({ preventScroll: true });
+            event.currentTarget.focus({ preventScroll: true });
             void decide(true);
           }}>
           {t("orchestration.modelSend")}

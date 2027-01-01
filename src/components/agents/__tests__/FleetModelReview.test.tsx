@@ -26,6 +26,7 @@ beforeEach(() => {
   window.history.replaceState({}, "", "/?fleetFixture=model-review");
   setLocale("en");
   fleet.setState(fleet.getInitialState(), true);
+  vault.setState({ ...vault.getInitialState(), state: "unlocked" }, true);
   resetOrchestrationStub();
   invoke.mockReset().mockImplementation(invokeOrchestration);
 });
@@ -110,17 +111,19 @@ it("requires the original target and vault epoch after the confirmation dialog",
   await readNative();
   input("key", synthetic);
   fireEvent.click(el("allow"));
-  await screen.findByTestId("confirm-dialog-confirm");
+  const revoked = await screen.findByTestId("confirm-dialog-confirm");
   act(() => vault.setState({ securityEpoch: vault.getState().securityEpoch + 1 }));
-  fireEvent.click(screen.getByTestId("confirm-dialog-confirm"));
+  expect(screen.queryByTestId("confirm-dialog-confirm")).toBeNull();
+  fireEvent.click(revoked);
   expect(apiCalls()).toHaveLength(1);
   expect(screen.queryByTestId("fleet-model-body")).toBeNull();
   await readNative();
   input("key", synthetic);
   fireEvent.click(el("allow"));
-  await screen.findByTestId("confirm-dialog-confirm");
+  const stale = await screen.findByTestId("confirm-dialog-confirm");
   act(() => fleet.setState({ tasks: fleet.getState().tasks.map((t) => ({ ...t, activeDispatchId: "other" })) }));
-  fireEvent.click(screen.getByTestId("confirm-dialog-confirm"));
+  expect(screen.queryByTestId("confirm-dialog-confirm")).toBeNull();
+  fireEvent.click(stale);
   expect(apiCalls()).toHaveLength(2);
 });
 
@@ -240,8 +243,10 @@ it("withholds the credential field for a crossed provider, model, hosted action 
   fireEvent.click(el("allow"));
   expect(await screen.findByTestId("confirm-dialog-message")).toHaveTextContent("api.openai.com");
   const calls = apiCalls().length;
+  const stale = screen.getByTestId("confirm-dialog-confirm");
   act(() => fleet.setState({ tasks: fleet.getState().tasks.map((task) => ({ ...task, agentId: "Claude Code" })) }));
-  fireEvent.click(screen.getByTestId("confirm-dialog-confirm"));
+  expect(screen.queryByTestId("confirm-dialog-confirm")).toBeNull();
+  fireEvent.click(stale);
   expect(apiCalls()).toHaveLength(calls);
   expect(screen.queryByTestId("fleet-model-key")).toBeNull();
   expect(screen.queryByTestId("fleet-model-body")).toBeNull();
