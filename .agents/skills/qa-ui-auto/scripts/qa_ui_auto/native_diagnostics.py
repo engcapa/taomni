@@ -7,6 +7,20 @@ import subprocess
 import json
 
 
+def record_failure_process(driver, process, before, case_dir, artifacts):
+    """Preserve crash evidence before any fixture or driver can send a signal."""
+    if process is None:
+        return
+    path = case_dir / "native-process.json"
+    path.write_text(json.dumps({
+        "pid": process.pid, "platform": platform.system(),
+        "macos_lldb": driver.macos_lldb,
+        "exit_code_at_failure": before,
+        "exit_code_after_capture": process.poll(),
+    }, indent=2) + "\n", encoding="utf-8")
+    artifacts["process"] = str(path)
+
+
 def windows_startup_probe(binary: Path, report: Path):
     """Distinguish executable startup failures from WebView2 driver handshakes."""
     from native_build import verify_identity

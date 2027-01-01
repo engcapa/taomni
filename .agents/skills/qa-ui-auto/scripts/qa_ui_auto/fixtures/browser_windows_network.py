@@ -17,6 +17,7 @@ from native_build import ROOT
 from tauri_webdriver import native_binary
 from ..steps import StepError
 from . import browser_windows_secure as secure
+from .browser_windows_peer import owns_connection
 from .browser_windows_workbench import OBSERVE, install_snapshot
 
 ROUTES = "TC-BV2-WIN-006"
@@ -191,17 +192,7 @@ def tunnel(peer, port):
 
 
 def desktop_connection(peer, desktop):
-    # Match both endpoints of this live connection to the isolated desktop.
-    # A CEF process and the installed plugin host have distinct executable paths.
-    import psutil
-    local, remote = peer.getsockname(), peer.getpeername()
-    for item in psutil.net_connections(kind="tcp4"):
-        if item.laddr == remote and item.raddr == local and item.pid:
-            try:
-                return Path(psutil.Process(item.pid).exe()).resolve(strict=True) == desktop
-            except (OSError, psutil.Error):
-                return False
-    return False
+    return owns_connection(peer, desktop)
 
 
 class Request(socketserver.BaseRequestHandler):
@@ -213,6 +204,11 @@ class Request(socketserver.BaseRequestHandler):
                 self.tls(n, key, peer)
                 return
             first, host = read_request(peer)
+            if host in (n.site, n.authority):
+                if not owns_connection(peer, n.module):
+                    n.reject(key + "-unverified-peer")
+                    return
+                n.module_connections += 1
             if key == "site" and host == n.site:
                 for phase in ("direct", "recovery"):
                     if first == b"GET /" + phase.encode() + b" HTTP/1.1":
@@ -253,6 +249,19 @@ class Request(socketserver.BaseRequestHandler):
         if key == "tls" and not n.trusted:
             n.reject("tls-unexpected-direct")
             return
+        # The initial request can race ahead of the assertion step. The
+        # preceding close must already have committed both direct steps.
+        tunneled = key == "tls" and n.phase == FLOWS[TRUST].index("tunneled")
+        if tunneled:
+            if not owns_connection(peer, fixture=True):
+                n.reject("tls-wrong-tunnel-owner")
+                return
+            n.tunnel_connections += 1
+        else:
+            if not owns_connection(peer, n.module):
+                n.reject(key + "-unverified-peer")
+                return
+            n.module_connections += 1
         stream = SSL.Connection(n.contexts[key], peer)
         stream.set_accept_state()
         try:
@@ -298,6 +307,7 @@ class Network:
         self.rejected_updates = []
         self.workers, self.udp = {}, None
         self.events, self.expected = [], []
+        self.module_connections = self.tunnel_connections = 0
         self.phase = 0
         self.stack = ExitStack()
         self.control = exchange_dir() if trusted else None
@@ -339,6 +349,7 @@ def setup(owner):
     package = install_snapshot(owner)
     n = Network(package, owner.case_id == TRUST)
     n.desktop = Path(native_binary(owner.cfg)).resolve(strict=True)
+    n.module = owner.workbench_host
     owner.network_case = n
     try:
         if n.trusted:
@@ -354,11 +365,18 @@ def setup(owner):
     )
 
 
+def verified_connections(n):
+    # Each CONNECT is a host stream. The fixture opens one separate stream
+    # to the TLS origin for that tunnel. No direct engine stream is allowed.
+    return (n.tunnel_connections == n.expected.count("connect")
+            and n.module_connections + n.tunnel_connections == len(n.expected))
+
+
 def teardown(owner):
     n = getattr(owner, "network_case", None)
     if n:
         n.stack.close()
-        if n.failed.is_set() or n.events != n.expected:
+        if n.failed.is_set() or n.events != n.expected or not verified_connections(n):
             raise StepError("Unapproved, late or missing local network activity")
 
 
@@ -395,17 +413,19 @@ def run(ctx, phase):
                 and (not issue or (result.get("issue") == issue and result.get("selectable")
                                    and result.get("message") in MESSAGES[issue]))
                 and (issue or result["pixel"] == COLORS.get(phase))
-                and n.events == n.expected):
+                and n.events == n.expected and verified_connections(n)):
             stable = stable or time.monotonic()
             if time.monotonic() - stable >= (0.6 if closed or issue else 0.12):
                 break
         else:
             stable = None
         if time.monotonic() >= deadline:
-            raise StepError(f"Unmatched {phase}, events={n.events}, marker={marker}, state={result}")
+            raise StepError(f"Unmatched {phase}, events={n.events}, marker={marker}, "
+                            f"host={n.module_connections}, tunnel={n.tunnel_connections}, state={result}")
         time.sleep(0.08)
     publish(Path(ctx.case_dir) / f"network-{phase}.json",
             json.dumps(dict(phase=phase, events=n.events, engineLease=marker,
+                            moduleConnections=n.module_connections, tunnelConnections=n.tunnel_connections,
                             transportChecks=n.workers, udpControl=bool(n.udp),
                             refusedDesktopRequests=len(n.rejected_updates), **result)).encode())
     n.phase += 1

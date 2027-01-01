@@ -52,13 +52,13 @@ verification:
     - {step: 3, expectation: The disposable desktop is ready.}
     - {step: 7, expectation: Settings discovers the installed module.}
     - {step: 9, expectation: The installed workspace opens.}
-    - {step: 12, expectation: The pinned TLS origin receives the GET and both secure worker results through the local TCP bridge without an upstream CONNECT. Require the expected pixels and restricted RTC APIs. Fail on any UDP datagram including a full-size QUIC request.}
+    - {step: 12, expectation: The pinned TLS origin verifies the installed host owns both the GET and secure worker receipt streams without an upstream CONNECT. Require the expected pixels and restricted RTC APIs. Fail on any UDP datagram including a full-size QUIC request.}
     - {step: 14, expectation: The trusted surface and engine lease disappear without additional requests.}
     - {step: 16, expectation: The previously saved route is none.}
     - {step: 19, expectation: The new route is custom.}
     - {step: 24, expectation: The independent proxy editor closes after saving.}
     - {step: 26, expectation: The workspace returns.}
-    - {step: 29, expectation: Each TLS GET requires its own CONNECT including the two-worker receipt. Check secure RTC restrictions and exact pixels with no UDP traffic.}
+    - {step: 29, expectation: Each TLS GET requires its own CONNECT from the installed host including the two-worker receipt. Verify the fixture owns both tunneled origin streams. Check secure RTC restrictions and exact pixels with no UDP traffic.}
     - {step: 31, expectation: The tunneled surface and engine lease disappear without additional requests.}
     - {step: 32, expectation: No unexpected runtime errors occurred.}
     results: [3, 7, 9, 12, 14, 16, 19, 24, 26, 29, 31, 32]

@@ -115,6 +115,32 @@ class NativeFixtureCleanupTest(unittest.TestCase):
                 if failure:
                     self.assertEqual(result["failure"]["message"], "original step failure")
 
+    def test_failed_session_callback_precedes_driver_exit_and_keeps_the_step_failure(self):
+        for outcome in ("released", "failed"):
+            observed = []
+
+            def release(session):
+                observed.append("requested")
+                session.close.assert_not_called()
+                if outcome == "failed":
+                    raise OSError("observer unavailable")
+                return {"status": "released"}
+
+            def install(owner):
+                owner.on_native_failure = release
+
+            fixture = Fixture("second", install, lambda owner: observed.append("teardown"))
+            _, result = self.run_case(StepError("original error"), second_fixture=fixture)
+            self.assertEqual(observed, ["requested", "teardown"])
+            self.assertEqual(result["status"], "failed")
+            self.assertEqual(result["failure"]["message"], "original error")
+            self.assertEqual(result["failed_session_cleanup"],
+                             {"error": "OSError"} if outcome == "failed" else {"status": "released"})
+            observed.clear()
+            _, result = self.run_case(second_fixture=fixture)
+            self.assertEqual(result["status"], "passed")
+            self.assertEqual(observed, ["teardown"])
+
     def test_later_setup_failure_restores_already_created_fixtures(self):
         events, result = self.run_case(setup_failure=True)
         self.assertEqual(events, ["first-setup", "first-cleanup"])

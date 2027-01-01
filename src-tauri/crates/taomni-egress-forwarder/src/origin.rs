@@ -49,8 +49,12 @@ impl HttpOrigin {
         })
     }
 
-    pub(super) fn admits(&self, method: &str, raw: &str) -> bool {
-        let valid = if self.tunnel {
+    pub(super) fn admits(&self, method: &str, raw: &str, upgrade: bool) -> bool {
+        let valid = if upgrade {
+            // This scope admits a document or a TLS tunnel. Even a GET
+            // matching the origin cannot be turned into a WebSocket.
+            false
+        } else if self.tunnel {
             method == "CONNECT"
                 && forward::parse_connect_target(raw)
                     .is_some_and(|(host, port)| host == self.host && port == self.port)
@@ -180,17 +184,18 @@ mod tests {
     #[test]
     fn tunnel_is_exclusive_to_one_https_authority() {
         let guard = HttpOrigin::tunnel(&"https://127.0.0.1:39287/secure".parse().unwrap()).unwrap();
-        assert!(guard.admits("CONNECT", "127.0.0.1:39287"));
+        assert!(guard.admits("CONNECT", "127.0.0.1:39287", false));
         assert!(!guard.denied());
+        assert!(!guard.admits("CONNECT", "127.0.0.1:39287", true));
         for bad in [
             "127.0.0.1:443",
             "127.0.0.1:39287/",
             "other:39287",
             "user@127.0.0.1:39287",
         ] {
-            assert!(!guard.admits("CONNECT", bad));
+            assert!(!guard.admits("CONNECT", bad, false));
         }
-        assert!(!guard.admits("GET", "http://127.0.0.1:39287/"));
+        assert!(!guard.admits("GET", "http://127.0.0.1:39287/", false));
         assert!(guard.denied());
         for bad in [
             "https://user@other.test",

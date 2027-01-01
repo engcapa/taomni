@@ -222,6 +222,12 @@ async fn relay(client: TcpStream, upstream: TcpStream, mut shutdown: watch::Rece
     }
 }
 
+async fn connect_loopback(peer: std::net::SocketAddrV4) -> std::io::Result<TcpStream> {
+    tokio::time::timeout(super::CONNECT_TIMEOUT, TcpStream::connect(peer))
+        .await
+        .unwrap_or_else(|_| Err(std::io::ErrorKind::TimedOut.into()))
+}
+
 pub(super) async fn handle_client(
     mut client: TcpStream,
     upstream: Arc<Peer>,
@@ -233,12 +239,12 @@ pub(super) async fn handle_client(
         respond(&mut client, "400 Bad Request", &[]).await;
         return Ok(());
     };
-    let Some(parsed) = taomni_browser_http1::read_admission(&head) else {
+    let Some((parsed, upgrade)) = taomni_browser_http1::read_admission_with_upgrade(&head) else {
         respond(&mut client, "400 Bad Request", &[]).await;
         return Ok(());
     };
     if let Some(scope) = &restriction
-        && !scope.admits(&parsed.method, &parsed.target)
+        && !scope.admits(&parsed.method, &parsed.target, upgrade)
     {
         respond(&mut client, "403 Forbidden", &[]).await;
         return Ok(());
@@ -273,6 +279,10 @@ pub(super) async fn handle_client(
             return Ok(());
         }
         let result = match upstream.as_ref() {
+            Peer::LoopbackHttp(_) => {
+                respond(&mut client, "403 Forbidden", &[]).await;
+                return Ok(());
+            }
             Peer::LoopbackTls(peer) => {
                 if restriction.is_none() || host != "127.0.0.1" || port != peer.port() {
                     respond(&mut client, "403 Forbidden", &[]).await;
@@ -280,9 +290,8 @@ pub(super) async fn handle_client(
                 }
                 // The address was fixed before the listener opened. The
                 // client can neither pick the socket nor trigger a DNS lookup.
-                tokio::time::timeout(super::CONNECT_TIMEOUT, TcpStream::connect(*peer))
+                connect_loopback(*peer)
                     .await
-                    .unwrap_or_else(|_| Err(std::io::ErrorKind::TimedOut.into()))
                     .map(|stream| (stream, Vec::new()))
             }
             Peer::Proxy(proxy) => match proxy.kind {
@@ -348,12 +357,23 @@ pub(super) async fn handle_client(
         respond(&mut client, "403 Forbidden", &[]).await;
         return Ok(());
     }
-    let Peer::Proxy(upstream) = upstream.as_ref() else {
-        respond(&mut client, "403 Forbidden", &[]).await;
-        return Ok(());
-    };
-    let (stream, destination, auth) = match upstream.kind {
-        UpstreamKind::Http => {
+    let (stream, destination, auth) = match upstream.as_ref() {
+        Peer::LoopbackHttp(peer)
+            if restriction.is_some()
+                && target.host == super::LOOPBACK_DOCUMENT
+                && target.port == peer.port()
+                && !is_reserved_target("http", "127.0.0.1", target.port) =>
+        {
+            let Ok(stream) = connect_loopback(*peer).await else {
+                return Ok(());
+            };
+            (stream, target.path_and_query, None)
+        }
+        Peer::LoopbackHttp(_) | Peer::LoopbackTls(_) => {
+            respond(&mut client, "403 Forbidden", &[]).await;
+            return Ok(());
+        }
+        Peer::Proxy(upstream) if upstream.kind == UpstreamKind::Http => {
             let Ok(stream) = connect_upstream(upstream).await else {
                 return Ok(()); // native load failure; no alternate route or host-built document
             };
@@ -362,7 +382,7 @@ pub(super) async fn handle_client(
                 .then(|| basic_header(&upstream.username, &upstream.password));
             (stream, target.absolute, auth)
         }
-        UpstreamKind::Socks5 => {
+        Peer::Proxy(upstream) => {
             let Ok(stream) = socks5_open_tunnel(upstream, &target.host, target.port).await else {
                 return Ok(()); // native load failure; no alternate route or host-built document
             };

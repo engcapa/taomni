@@ -434,14 +434,21 @@ impl Supervisor for Installed {
         match route {
             // Chromium 158 workers can initiate WebTransport despite
             // --disable-quic. With a fixed HTTP proxy Chromium refuses that
-            // transport before opening UDP. For direct TLS the host connects
-            // only to the signed local origin, with no upstream proxy.
+            // transport before opening UDP. Both direct paths connect from
+            // this host to the signed numeric endpoint, without an upstream.
             super::Route::Direct if destination.scheme() == "https" => {
                 taomni_egress_forwarder::LocalProxyForwarder::for_loopback_https(route, destination)
                     .map(super::Egress::Relay)
                     .map_err(|_| failed())
             }
-            super::Route::Direct => Ok(super::Egress::Direct),
+            super::Route::Direct => {
+                taomni_egress_forwarder::LocalProxyForwarder::for_loopback_http_get(
+                    route,
+                    destination,
+                )
+                .map(super::Egress::Relay)
+                .map_err(|_| failed())
+            }
             super::Route::Proxy { .. } => {
                 let forwarder = if destination.scheme() == "https" {
                     taomni_egress_forwarder::LocalProxyForwarder::for_https_tunnel(
@@ -460,6 +467,21 @@ impl Supervisor for Installed {
             return Err(failed());
         }
         let origin_port = req.initial.port().ok_or_else(failed)?;
+        // Zero means unrestricted direct networking to the CEF bootstrap.
+        // Never encode that mode for a verified installed session.
+        let relay_port = req
+            .relay_port
+            .filter(|&p| {
+                p >= 1024
+                    && ![
+                        self.index.site,
+                        self.index.proxy,
+                        self.index.tls,
+                        self.index.reject,
+                    ]
+                    .contains(&p)
+            })
+            .ok_or_else(failed)?;
         let runtime = Arc::new(Runtime::create(&self.index, &self.install)?);
         job.hold(runtime.clone())?;
         #[cfg(test)]
@@ -480,7 +502,7 @@ impl Supervisor for Installed {
         for item in [
             15807u32,
             req.owner.route_revision.try_into().map_err(|_| failed())?,
-            req.relay_port.unwrap_or_default().into(),
+            relay_port.into(),
             origin_port.into(),
         ] {
             packet.extend_from_slice(&item.to_le_bytes());
@@ -497,7 +519,7 @@ impl Supervisor for Installed {
             census: Census::new(job.observation_handle()?, channels.pid),
             runtime: Some(runtime),
             profile: req.root_cache.to_owned(),
-            port: req.relay_port.unwrap_or(origin_port),
+            port: relay_port,
             pipe: channels.control.try_clone()?,
             reports: [0; 4],
             last: Instant::now(),

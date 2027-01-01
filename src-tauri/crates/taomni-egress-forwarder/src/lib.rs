@@ -39,6 +39,8 @@
 
 mod forward;
 mod limits;
+#[cfg(test)]
+mod loopback_http_tests;
 mod origin;
 mod upstream;
 
@@ -220,12 +222,15 @@ pub struct LocalProxyForwarder {
     done: Option<std::sync::mpsc::Receiver<()>>,
 }
 
-// A direct TLS bridge is constructed only with an already admitted numeric
+// A direct bridge is constructed only with an already admitted numeric
 // endpoint. No upstream error can be converted into a direct connection.
 enum Peer {
     Proxy(UpstreamProxy),
+    LoopbackHttp(std::net::SocketAddrV4),
     LoopbackTls(std::net::SocketAddrV4),
 }
+
+const LOOPBACK_DOCUMENT: &str = "document.taomni.test";
 
 impl LocalProxyForwarder {
     /// Start a forwarder for an explicit route. Returns `Ok(None)` for direct
@@ -240,6 +245,29 @@ impl LocalProxyForwarder {
         let guard = origin::HttpOrigin::new(origin)?;
         Self::start_restricted(route, Some(Arc::new(guard)))?
             .ok_or_else(|| proxy_failed("proxy-required"))
+    }
+
+    /// The isolated desktop's signed HTTP fixture has a virtual Host name.
+    /// Map it only here, without ever asking the OS or CEF to resolve it.
+    pub fn for_loopback_http_get(
+        route: &Route<'_>,
+        origin: &url::Url,
+    ) -> Result<Self, ForwardError> {
+        if !matches!(route, Route::Direct) || origin.host_str() != Some(LOOPBACK_DOCUMENT) {
+            return Err(proxy_failed("proxy-origin"));
+        }
+        let port = origin
+            .port()
+            .filter(|port| *port >= 1024)
+            .ok_or_else(|| proxy_failed("proxy-origin"))?;
+        if forward::is_reserved_target("http", "127.0.0.1", port) {
+            return Err(proxy_failed("proxy-origin"));
+        }
+        let mut document = origin.clone();
+        document.set_fragment(None);
+        let guard = origin::HttpOrigin::new(&document)?;
+        let peer = std::net::SocketAddrV4::new(Ipv4Addr::LOCALHOST, port);
+        Self::listen(Peer::LoopbackHttp(peer), Some(Arc::new(guard)))
     }
 
     /// Restrict CONNECT to the verified HTTPS authority. The browser retains
