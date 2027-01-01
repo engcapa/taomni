@@ -478,6 +478,12 @@ runnable case: no shard is provisioned for it, the summary reports it under
 runtime skip as a failure. Export the variables to plan and run those cases
 locally or in a dedicated job. Explicitly selecting an unmet opt-in case still
 fails planning, so a requested case can never silently turn into a gap.
+When the workflow adds the general `crash-regression` tag, a missing opt-in
+fixture remains a visible per-platform gap. Other regressions still run.
+Literal case IDs, feature selections and the `public-network` tag remain
+strict. The public [browser cases](../../docs-feature/tao-browser-v2/public-workbench.md)
+need explicit permission and a matching installation. The opt-in settings in
+planner unit tests never grant permission to an execution job.
 
 Reusable caller example (opt in from a separate business flow):
 

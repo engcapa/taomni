@@ -2,6 +2,8 @@
 schema: qa-ui-auto.ci-policy.v1
 smoke:
 - TC-BROWSER-008
+- TC-BV2-PUBLIC-002
+- TC-BV2-PUBLIC-003
 - TC-EXPLORER-013
 - TC-FILE-OPEN-041
 - TC-TAO-HOME-002
