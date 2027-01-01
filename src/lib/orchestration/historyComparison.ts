@@ -1,7 +1,7 @@
 import { invoke } from "@tauri-apps/api/core";
 import type { OrchestrationRun } from "./ipc";
 import {
-  allowedQuery, historyBinding, historySources, sameHistoryIndex, searchable, validHistoryReply,
+  allowedQuery, historyBinding, historyEventId, historySources, sameIndex, searchable, validHistoryReply,
   type HistoryContext, type HistoryHits, type HistoryIndex, type HistorySource,
 } from "./historySearch";
 import { fields, time, uuid } from "./workerOperation";
@@ -70,9 +70,7 @@ export function sameRun(a: ComparisonRun | undefined, b: ComparisonRun) {
   return !!a && a.runId === b.runId && a.createdAtMs === b.createdAtMs && a.state === b.state;
 }
 
-export function sameIndex(a: HistoryIndex, b: HistoryIndex) {
-  return sameHistoryIndex(a, b) && a.state === b.state && a.indexed === b.indexed && a.excluded === b.excluded;
-}
+export { sameIndex };
 
 export function validComparisonSelection(request: ComparisonRequest) {
   const { caller, selection, anchor, query } = request;
@@ -93,7 +91,7 @@ export function verifiedId(hit: HistoryHits, id: string, run: ComparisonRun) {
     case "objective": return id === run.runId;
     case "tasks": return generated(id, "task-");
     case "sessions": return generated(id, "sess-disp-");
-    case "events": return /^[1-9]\d{0,18}$/.test(id) && BigInt(id) <= 9223372036854775807n;
+    case "events": return historyEventId(id);
     default: return false;
   }
 }

@@ -1,7 +1,7 @@
 id: TC-AGENT-070
 title: Build, pause, search and delete a run history index with source-specific consent
-description: A browser-only fixture supplies scoped metadata and a delayed page. SQLite, disk, Vault and native window evidence
-  are separate.
+description: A browser-only fixture supplies scoped metadata, a delayed page and a second-source count mismatch. Check the
+  exact Han token limit and require a fresh selection after the mismatch. SQLite, disk, Vault and native window evidence are separate.
 modes:
 - browser
 covers:
@@ -168,7 +168,7 @@ steps:
     contains: session-141
 - assert_enabled: '[data-testid="fleet-index-select-tasks"]'
 - assert_no_runtime_errors: null
-- open: ${cfg.app.base_url}/?fleetFixture=history-index&historyChanges=1
+- open: ${cfg.app.base_url}/?fleetFixture=history-index&historyChanges=1&historyCounts=1
 - vault_first_run: qa-agent-070
 - wait_for: '[data-testid="welcome-panel"]'
 - click: '[data-testid="home-open-agents"]'
@@ -231,6 +231,59 @@ steps:
 - click: '[data-testid="fleet-index-select-objective"]'
 - assert_enabled: '[data-testid="fleet-index-submit"]'
 - assert_not_visible: '[data-testid="fleet-index-results"]'
+- assert_no_runtime_errors: null
+- select_option:
+    selector: '[data-testid="fleet-index-source"]'
+    value: tasks
+- click: '[data-testid="fleet-index-build"]'
+- assert_text:
+    selector: '[data-testid="confirm-dialog-message"]'
+    contains: Task titles and states
+- click: '[data-testid="confirm-dialog-confirm"]'
+- assert_text:
+    selector: '[data-testid="fleet-index-status"]'
+    contains: Ready · 3 indexed · 0 excluded
+- click: '[data-testid="fleet-index-select-tasks"]'
+- fill:
+    selector: '[data-testid="fleet-index-query"]'
+    value: 一二三四五六七八九十一二三四五六七八九十一二三四五六七八九十甲乙丙
+- assert_disabled: '[data-testid="fleet-index-submit"]'
+- press:
+    selector: '[data-testid="fleet-index-query"]'
+    key: Enter
+- assert_not_visible: '[data-testid="fleet-index-results"]'
+- fill:
+    selector: '[data-testid="fleet-index-query"]'
+    value: 一二三四五六七八九十一二三四五六七八九十一二三四五六七八九十甲乙
+- assert_enabled: '[data-testid="fleet-index-submit"]'
+- fill:
+    selector: '[data-testid="fleet-index-query"]'
+    value: payment
+- press:
+    selector: '[data-testid="fleet-index-query"]'
+    key: Enter
+- assert_text:
+    selector: '[data-testid="fleet-index-error"]'
+    contains: source or index changed
+- assert_not_visible: '[data-testid="fleet-index-results"]'
+- assert_not_visible: '[data-testid="fleet-index-query"]'
+- click: '[data-testid="fleet-index-open"]'
+- assert_text:
+    selector: '[data-testid="fleet-index-status"]'
+    contains: Ready · 3 indexed · 0 excluded
+- fill:
+    selector: '[data-testid="fleet-index-query"]'
+    value: payment
+- assert_disabled: '[data-testid="fleet-index-submit"]'
+- click: '[data-testid="fleet-index-select-objective"]'
+- click: '[data-testid="fleet-index-select-tasks"]'
+- click: '[data-testid="fleet-index-submit"]'
+- assert_text:
+    selector: '[data-testid="fleet-index-results"]'
+    contains: run-billing-1
+- assert_text:
+    selector: '[data-testid="fleet-index-results"]'
+    contains: T-141
 - assert_no_runtime_errors: null
 verification:
   review: reviewed
@@ -528,6 +581,25 @@ verification:
     - {step: 123, expectation: Choosing a source alone never runs the query.}
     - {step: 124, expectation: Stale-source handling and recovery finish without a runtime exception.}
     results: [114, 115, 117, 118, 120, 122, 123, 124]
+  - id: R7
+    requirement: Count Han tokens locally and withhold both sources when the second index changes its counts without a new revision.
+    ui_standard: [UI-BTN-01, UI-BTN-04, UI-CHK-01, UI-CHK-03, UI-SEL-01, UI-DLG-06, UI-INP-01, UI-INP-03, UI-INP-07]
+    actions: [125, 126, 128, 130, 131, 133, 135, 137, 138, 142, 144, 146, 147, 148]
+    checkpoints:
+    - {step: 127, expectation: Ask for the task source separately from the objective.}
+    - {step: 129, expectation: The approved task index starts with three included and no excluded records.}
+    - {step: 132, expectation: The thirty-third Han character exceeds the token limit.}
+    - {step: 134, expectation: Enter cannot release results for an invalid query.}
+    - {step: 136, expectation: The 32-token query fits both source indexes.}
+    - {step: 139, expectation: The fixture changes only the task exclusion count in the first two-source response.}
+    - {step: 140, expectation: Neither the objective hit nor the task hit is released.}
+    - {step: 141, expectation: Prior selection and query text are withdrawn.}
+    - {step: 143, expectation: An explicit refresh recovers the original task counts.}
+    - {step: 145, expectation: Reentering the words alone does not repeat the search.}
+    - {step: 149, expectation: A fresh two-source search now returns the original run.}
+    - {step: 150, expectation: The same search returns the selected task.}
+    - {step: 151, expectation: Recovery ends without runtime errors.}
+    results: [127, 129, 132, 134, 136, 139, 140, 141, 143, 145, 149, 150, 151]
   visual:
   - check: Search and progress in the primary modal
     method: manual
@@ -541,7 +613,9 @@ verification:
     reason: On an isolated hosted copy select two source revisions. Replace a visible reference in the second
       index with one owned by a different run. Repeat with a changed posting at offset twenty. Neither source
       may release results or a continuation flag. Recover with a reviewed rebuild and explicit reselection.
-      A valid legacy session label may appear only in its original run. Recheck the stricter comparison path.
+      A valid legacy session label may appear only in its original run. Recheck the stricter comparison path. Check event
+      sequence text at the signed 64-bit maximum and one above it. Verify legitimate page advances and stale invalidation
+      separately from count changes that reuse the same revision.
   - check: Interrupt owner access during confirmation, a claimed page and visible results.
     method: external
     reason: On the same native build change the subscription, hide the window or revoke run tools and restore access

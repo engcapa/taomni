@@ -47,15 +47,7 @@ export function sourceWords(value: string) {
     || /(^|[^a-z0-9])(?:gh[pousr]_|github_pat_|sk-|xox[baprs]-|AKIA|ASIA)[a-z0-9_-]{8,}/i.test(value)
     || /\b(?:bearer|basic) +[a-z0-9._-]{6,}/i.test(value)
     || /\beyJ[a-zA-Z0-9_-]{6,}\.[a-zA-Z0-9_-]{8,}\.[a-zA-Z0-9_-]{8,}/.test(value)) return false;
-  let count = 0;
-  let word = false;
-  for (const c of value.toLowerCase()) {
-    const han = /[\u3400-\u4dbf\u4e00-\u9fff\u{20000}-\u{323af}]/u.test(c);
-    const token = !han && /[\p{L}\p{N}]/u.test(c);
-    if (han || (token && !word)) count++;
-    word = token;
-  }
-  return count > 0 && count <= 32;
+  return true;
 }
 
 function verifiedIndex(index: HistoryIndex, run: ComparisonRun, caller: ComparisonContext) {

@@ -15,6 +15,7 @@ interface State {
 
 const views = new WeakMap<State, Map<string, HistoryIndex[]>>();
 const changed = new WeakSet<State>();
+const countsChanged = new WeakSet<State>();
 let sequence = 0;
 
 export async function indexFixture(args: Record<string, unknown>, state: State) {
@@ -51,8 +52,18 @@ export async function indexFixture(args: Record<string, unknown>, state: State) 
       }
       stale();
     }
+    const snapshot = response();
+    if (params.get("historyCounts") === "1" && command.indexes.length === 2 && !countsChanged.has(state)) {
+      // Contradict only the second source in this response. The fixture's
+      // original index remains intact for explicit status and reselection.
+      const last = snapshot.indexes.find((row) => row.source === command.indexes[1].source);
+      if (last) {
+        last.excluded++;
+        countsChanged.add(state);
+      }
+    }
     return {
-      ...response(),
+      ...snapshot,
       results: command.indexes.map((entry) => {
         const source = get(entry.source);
         if (!source || !searchable(source) || !sameHistoryIndex(source, entry)) stale();

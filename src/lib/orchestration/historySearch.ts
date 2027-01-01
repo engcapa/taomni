@@ -46,15 +46,64 @@ export function sameHistoryIndex(left: HistoryBinding | undefined, right: Histor
   return !!left && left.source === right.source && left.indexRef === right.indexRef && left.revision === right.revision;
 }
 
+export function sameIndex(a: HistoryIndex, b: HistoryIndex) {
+  return sameHistoryIndex(a, b) && a.state === b.state && a.indexed === b.indexed && a.excluded === b.excluded;
+}
+
+// Only a partial index can add pages. Invalidation consumes one revision
+// without changing either count. A rebuild always has a fresh reference.
+export function compatibleIndexes(previous: readonly HistoryIndex[], rows: readonly HistoryIndex[]) {
+  return rows.every((row) => {
+    const old = previous.find((item) => item.indexRef === row.indexRef);
+    if (!old) return true;
+    if (old.source !== row.source || row.revision < old.revision) return false;
+    if (old.revision === row.revision) return sameIndex(old, row);
+    if (old.state === "stale") return false;
+    const pages = row.revision - old.revision - (row.state === "stale" ? 1 : 0);
+    if (!pages) return row.indexed === old.indexed && row.excluded === old.excluded;
+    return old.state === "partial" && row.indexed >= old.indexed && row.excluded >= old.excluded;
+  });
+}
+
 export function searchable(index: HistoryIndex) {
   return index.state === "ready" || index.state === "limited";
 }
 
+// Mirror the public search exclusions for query text and legacy IDs.
+// Only Core has access to the current owner's registered secret values.
+function restricted(value: string) {
+  return /[\p{Cc}\p{Cs}\u202a-\u202e\u2066-\u2069]/u.test(value)
+    || /-----BEGIN [A-Z0-9 ]*(PRIVATE KEY|CERTIFICATE|PGP MESSAGE)-----/iu.test(value)
+    || /(^|[^a-z0-9])(?:gh[pousr]_|github_pat_|sk-|xox[baprs]-|AKIA|ASIA)[a-z0-9_-]{8,}/iu.test(value)
+    || /(?:^|[^\p{Alphabetic}\p{M}\p{Nd}\p{Pc}\u200c\u200d])(?:bearer|basic)\p{White_Space}+[a-z0-9+/_.~=-]{6,}/iu.test(value)
+    || /(?:password|passwd|secret|token|api[_-]?key|access[_-]?key|authorization|cookie)["']?\p{White_Space}*[:=]\p{White_Space}*\P{White_Space}/iu.test(value)
+    || /(?:vault:|[?&](?:sig|x-amz-signature|x-goog-signature|access_token)=)/iu.test(value)
+    || /[a-z][a-z0-9+.-]*:\/\/[^/\p{White_Space}@]+:[^/\p{White_Space}@]+@/iu.test(value)
+    || /(?:^|[^\p{Alphabetic}\p{M}\p{Nd}\p{Pc}\u200c\u200d])eyJ[a-zA-Z0-9_-]{6,}\.[a-zA-Z0-9_-]{8,}\.[a-zA-Z0-9_-]{8,}/u.test(value);
+}
+
 export function allowedQuery(input: string) {
-  const words = input.trim().split(/\s+/u);
-  const bytes = new TextEncoder().encode(input);
-  return words.length <= 8 && words.every((word) => /[\p{L}\p{N}]/u.test(word))
-    && bytes.length <= 256 && !bytes.some((byte) => byte < 32 || byte === 127);
+  if (typeof input !== "string" || input.length > 256 || new TextEncoder().encode(input).length > 256
+    || restricted(input)) return false;
+  const words = input.match(/\P{White_Space}+/gu);
+  if (!words || words.length > 8) return false;
+  let tokens = 0;
+  for (const word of words) {
+    const start = tokens;
+    let inWord = false;
+    for (const c of word.toLowerCase()) {
+      const han = /[\u3400-\u4dbf\u4e00-\u9fff\u{20000}-\u{323af}]/u.test(c);
+      const part = !han && /[\p{Alphabetic}\p{N}]/u.test(c);
+      if (han || (part && !inWord)) tokens++;
+      inWord = part;
+    }
+    if (tokens === start || tokens > 32) return false;
+  }
+  return true;
+}
+
+export function historyEventId(id: string) {
+  return /^[1-9]\d{0,18}$/.test(id) && BigInt(id) <= 9223372036854775807n;
 }
 
 function indexValid(index: HistoryIndex): boolean {
@@ -64,7 +113,9 @@ function indexValid(index: HistoryIndex): boolean {
     || !Number.isSafeInteger(index.excluded) || index.excluded < 0) return false;
   const total = index.indexed + index.excluded;
   const pages = index.revision - (index.state === "stale" ? 2 : 1);
-  if (pages < 1 || total > 8192 || total > pages * 32 || total < (pages - 1) * 32
+  // A page can stop on its first row at the term limit, but the 8,192
+  // record limit ends the 256th page even if more records remain.
+  if (pages < 1 || pages > 256 || total > 8192 || total > pages * 32 || total < (pages - 1) * 32
     || (index.source === "objective" && (total !== 1 || pages !== 1))) return false;
   if (index.state === "partial") return total === pages * 32 && total < 8192;
   if (index.state === "limited") return pages > 1;
@@ -85,9 +136,9 @@ function validHits(hits: HistoryHits, selected: HistoryBinding, snapshot: Histor
     || !Array.isArray(hits.entities) || hits.entities.length > Math.min(20, index.indexed)
     || new Set(hits.entities).size !== hits.entities.length || typeof hits.more !== "boolean"
     || (hits.more && (hits.entities.length !== 20 || index.indexed <= 20))) return false;
-  return hits.entities.every((id) => typeof id === "string" && /^[a-zA-Z0-9._:-]{1,128}$/.test(id)
+  return hits.entities.every((id) => typeof id === "string" && /^[a-zA-Z0-9._:-]{1,128}$/.test(id) && !restricted(id)
     && (hits.source !== "objective" || id === snapshot.runId)
-    && (hits.source !== "events" || /^[1-9]\d{0,18}$/.test(id)));
+    && (hits.source !== "events" || historyEventId(id)));
 }
 
 export function validHistoryReply(snapshot: HistorySnapshot, context: HistoryContext, command: HistoryCommand,
@@ -120,6 +171,7 @@ export function validHistoryReply(snapshot: HistorySnapshot, context: HistoryCon
 }
 
 export async function historyRequest(context: HistoryContext, command: HistoryCommand, before?: HistoryIndex) {
+  if (command.type === "query" && !allowedQuery(command.query)) throw "orch.error.invalidQuery";
   const { runId, generation } = context;
   const snapshot = await invoke<HistorySnapshot>("orchestration_history_search", { request: { runId, generation, command } });
   if (!validHistoryReply(snapshot, context, command, before)) throw new Error();

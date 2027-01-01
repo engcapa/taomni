@@ -320,6 +320,128 @@ it("requires fresh status and a new opt-in when the underlying source changes", 
   expect(id("query")).toHaveValue("");
 });
 
+it("R2226 discards every result on a same-revision count change and requires fresh status and selection", async () => {
+  window.history.replaceState({}, "", "/?fleetFixture=history-index&historyCounts=1");
+  await open();
+  await build("objective");
+  await build("tasks");
+  click("select-objective");
+  click("select-tasks");
+  change("query", "payment");
+  await act(async () => { click("submit"); });
+  expect(screen.queryByTestId("fleet-index-results")).toBeNull();
+  expect(id("error")).toHaveTextContent("source or index changed");
+  expect(screen.queryByTestId("fleet-index-query")).toBeNull();
+  expect(commands().filter((entry) => entry.type === "query")).toHaveLength(1);
+  await act(async () => { click("open"); });
+  expect(id("query")).toHaveValue("");
+  expect(id("select-tasks")).not.toBeChecked();
+  expect(id("select-objective")).not.toBeChecked();
+  change("query", "payment");
+  expect(id("submit")).toBeDisabled();
+  click("select-objective");
+  click("select-tasks");
+  await act(async () => { click("submit"); });
+  expect(id("results")).toHaveTextContent("run-billing-1");
+  expect(id("results")).toHaveTextContent("T-141");
+  const last = commands().at(-1)!;
+  expect(last.type).toBe("query");
+  if (last.type === "query") {
+    expect(last.indexes).toHaveLength(2);
+    for (const binding of last.indexes) expect(Object.keys(binding).sort()).toEqual(["indexRef", "revision", "source"]);
+  }
+});
+
+it("R2226 checks all query tokens before keyboard or button submission, including the 32-token boundary", async () => {
+  await open();
+  await build("objective");
+  click("select-objective");
+  for (const value of ["汉".repeat(33), "a.".repeat(33), "汉".repeat(31) + " A.B"]) {
+    change("query", value);
+    await act(async () => { fireEvent.keyDown(id("query"), { key: "Enter" }); });
+    expect(commands().filter((entry) => entry.type === "query")).toHaveLength(0);
+    expect(id("submit")).toBeDisabled();
+    expect(screen.queryByTestId("fleet-index-results")).toBeNull();
+  }
+  const text = "汉".repeat(30) + " 韩文";
+  change("query", text);
+  expect(id("submit")).toBeEnabled();
+  await act(async () => { fireEvent.keyDown(id("query"), { key: "Enter" }); });
+  expect(commands().at(-1)).toMatchObject({ type: "query", query: text });
+  expect(id("results")).toHaveTextContent("No matching records");
+});
+
+it("R2226 keeps Enter blocked after a private query rejection until the user edits it", async () => {
+  await open();
+  await build("objective");
+  click("select-objective");
+  change("query", "original terms");
+  invoke.mockRejectedValueOnce("orch.error.invalidQuery");
+  await act(async () => { click("submit"); });
+  expect(id("query")).toHaveAttribute("aria-invalid", "true");
+  expect(id("submit")).toBeDisabled();
+  await act(async () => { fireEvent.keyDown(id("query"), { key: "Enter" }); });
+  expect(commands().filter((entry) => entry.type === "query")).toHaveLength(1);
+  expect(screen.queryByTestId("fleet-index-results")).toBeNull();
+  change("query", "payment");
+  await act(async () => { fireEvent.keyDown(id("query"), { key: "Enter" }); });
+  expect(id("results")).toHaveTextContent("run-billing-1");
+});
+
+const currentEvents: HistoryIndex = {
+  source: "events", indexRef: "abbcccdd-e123-4234-83cd-123456789abc", revision: 3,
+  state: "ready", indexed: 40, excluded: 3,
+};
+
+it.each([
+  ["same total", { indexed: 39, excluded: 4 }],
+  ["new status", { state: "limited" }],
+  ["different source", { source: "sessions" }],
+  ["old page", { revision: 2, indexed: 30, excluded: 2 }],
+  ["new ready page", { revision: 4, indexed: 65 }],
+  ["stale with more records", { revision: 4, state: "stale", indexed: 41 }],
+] as const)("R2226 rejects a refresh that reuses an index with %s", async (_, patch) => {
+  await open();
+  let row = currentEvents;
+  invoke.mockImplementation(async (cmd, args) => cmd !== endpoint ? invokeOrchestration(cmd, args)
+    : { runId: args.request.runId, generation: args.request.generation, indexes: [{ ...row }], results: null });
+  await act(async () => { click("open"); });
+  click("select-events");
+  change("query", "payment");
+  row = { ...currentEvents, ...patch };
+  await act(async () => { click("open"); });
+  expect(screen.queryByTestId("fleet-index-source")).toBeNull();
+  expect(id("error")).toHaveTextContent("source or index changed");
+  expect(commands().every((entry) => entry.type === "status")).toBe(true);
+  row = currentEvents;
+  await act(async () => { click("open"); });
+  expect(id("query")).toHaveValue("");
+  expect(id("select-events")).not.toBeChecked();
+});
+
+it("R2226 accepts skipped progress snapshots, stale invalidation and a genuinely rebuilt source", async () => {
+  await open();
+  let row: HistoryIndex = { ...currentEvents, revision: 2, indexed: 31, excluded: 1, state: "partial" };
+  invoke.mockImplementation(async (cmd, args) => cmd !== endpoint ? invokeOrchestration(cmd, args)
+    : { runId: args.request.runId, generation: args.request.generation, indexes: [{ ...row }], results: null });
+  await act(async () => { click("open"); });
+  change("source", "events");
+  expect(id("status")).toHaveTextContent("31 indexed");
+  row = { ...currentEvents, revision: 4, indexed: 66, excluded: 3 };
+  await act(async () => { click("open"); });
+  click("select-events");
+  await act(async () => { click("open"); });
+  expect(id("select-events")).toBeChecked();
+  row = { ...row, revision: 5, state: "stale" };
+  await act(async () => { click("open"); });
+  expect(id("status")).toHaveTextContent("Rebuild");
+  expect(screen.queryByTestId("fleet-index-select-events")).toBeNull();
+  row = { ...currentEvents, indexRef: crypto.randomUUID() };
+  await act(async () => { click("open"); });
+  expect(id("select-events")).not.toBeChecked();
+  expect(screen.queryByTestId("fleet-index-error")).toBeNull();
+});
+
 it("rejects wrong owners, mixed sets, regressing counters, duplicate results and unexpected data", () => {
   const context = { generation: "current", runId: "run" };
   const index: HistoryIndex = {

@@ -2,7 +2,7 @@ import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { confirmAppDialog } from "../../lib/appDialogs";
 import { useT } from "../../lib/i18n";
 import {
-  allowedQuery, historyBinding, historyRequest, historySources, sameHistoryIndex, searchable,
+  allowedQuery, compatibleIndexes, historyBinding, historyRequest, historySources, sameHistoryIndex, searchable,
   type HistoryBinding, type HistoryHits, type HistoryIndex,
   type HistorySnapshot, type HistorySource,
 } from "../../lib/orchestration/historySearch";
@@ -58,6 +58,7 @@ export function FleetHistorySearch(target: HistoryTarget) {
 function IndexPanel({ runId, generation, epoch, signal }: HistoryTarget & { signal: AbortSignal }) {
   const t = useT();
   const [indexes, setIndexes] = useState<HistoryIndex[]>();
+  const verified = useRef<HistoryIndex[]>([]);
   const [source, setSource] = useState<HistorySource>("objective");
   const [selection, setSelection] = useState<HistoryBinding[]>([]);
   const [results, setResults] = useState<HistoryHits[]>();
@@ -105,15 +106,20 @@ function IndexPanel({ runId, generation, epoch, signal }: HistoryTarget & { sign
   }
 
   function accept(snapshot: HistorySnapshot) {
-    setIndexes(snapshot.indexes);
-    setSelection((old) => old.filter((entry) => snapshot.indexes.some((item) =>
+    // A loop can fetch another page before React renders the previous
+    // one. Check all sources against the last accepted metadata first.
+    if (!compatibleIndexes(verified.current, snapshot.indexes)) throw "orch.error.historyIndexChanged";
+    const rows = snapshot.indexes.map((row) => Object.freeze({ ...row }));
+    verified.current = rows;
+    setIndexes(rows);
+    setSelection((old) => old.filter((entry) => rows.some((item) =>
       searchable(item) && sameHistoryIndex(item, entry))));
     setResults(snapshot.results ?? undefined);
   }
 
   async function operate(action: Action, element: HTMLElement) {
     if (pending.current || !live()) return;
-    if (action === "query" && (!selected.length || !allowedQuery(query) || editing)) return;
+    if (action === "query" && (!selected.length || !allowedQuery(query) || editing || invalid)) return;
     if (action === "continue" && index?.state !== "partial") return;
     if (action === "forget" && !index) return;
     const context = { runId, generation };
