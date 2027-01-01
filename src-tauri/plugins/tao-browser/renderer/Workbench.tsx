@@ -286,7 +286,9 @@ export function Workbench({ api, active, t, identity, state, save, choose, busy,
       pages.current.set(selected, port);
       patch({ preview: result, draft: result.address, port });
     } catch (error) {
-      if (!controller.signal.aborted) patch({ error: failureStage(error) });
+      if (!controller.signal.aborted && error instanceof DOMException && error.name === "AbortError") {
+        input.current?.focus();
+      } else if (!controller.signal.aborted) patch({ error: failureStage(error) });
     } finally {
       if (pending.current === controller) cancel();
     }

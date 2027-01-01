@@ -297,6 +297,25 @@ impl Vault {
         self.resolve_reference(value, None)
     }
 
+    /// An opaque, rotation-sensitive revision for binding an approved
+    /// proxy configuration. Neither plaintext nor a digest of it is exposed.
+    pub(crate) fn proxy_revision(&self, reference: &str) -> Result<Vec<u8>, String> {
+        use sha2::{Digest, Sha256};
+        let id = reference
+            .strip_prefix(VAULT_REF_PREFIX)
+            .ok_or(ERR_VAULT_NOT_FOUND)?;
+        self.with_sensitive_data(OperationKind::ReadData, |inner| {
+            if inner.root_key.is_none() {
+                return Err(ERR_VAULT_LOCKED.into());
+            }
+            let entry = db::get_entry(&inner.conn, id)
+                .map_err(|_| ERR_VAULT_NOT_FOUND.to_string())?
+                .filter(|entry| entry.nonce.len() == crypto::NONCE_LEN && !is_protected_entry(id))
+                .ok_or_else(|| ERR_VAULT_NOT_FOUND.to_string())?;
+            Ok(Sha256::digest(entry.nonce).to_vec())
+        })
+    }
+
     pub(crate) fn resolve_for_kind(
         &self,
         value: &str,

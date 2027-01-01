@@ -116,7 +116,7 @@ impl State {
 }
 
 #[derive(Default)]
-pub(super) struct Ledger(Mutex<State>);
+pub(super) struct Ledger(Mutex<State>, pub(super) super::page::Launches);
 impl tauri::Resource for Ledger {}
 
 /// Kept inside the WebView's own table, including when several windows are

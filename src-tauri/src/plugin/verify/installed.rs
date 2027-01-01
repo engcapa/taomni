@@ -20,6 +20,7 @@ const MAX_ASSET_BYTES: u64 = 256 * 1024 * 1024;
 #[derive(Debug, Clone)]
 pub struct InstalledTrust {
     directory: PathBuf,
+    pub(crate) archive_sha256: String,
     manifest: ModuleManifest,
     checksums: TreeDigests,
 }
@@ -33,6 +34,7 @@ impl InstalledTrust {
         )?;
         Ok(Self {
             directory: directory.to_owned(),
+            archive_sha256: package.archive_sha256,
             manifest: package.manifest,
             checksums: package.checksums,
         })

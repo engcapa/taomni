@@ -17,7 +17,7 @@ export default function BrowserView({ api, active, settingsSection }: {
   const sections = groups(t);
   const [group, setGroup] = useState(settingsSection && Object.hasOwn(sections, settingsSection)
     ? settingsSection : settingsSection ? "browser-search" : "pages");
-  const { state, identity, busy, error, reload, save, choose } = useControl(api, active);
+  const { state, identity, busy, error, reload, refresh, save, choose } = useControl(api, active);
   const returnButton = useRef<HTMLButtonElement>(null);
   const enteringSettings = useRef(false);
   const pages = !settingsSection && group === "pages";
@@ -31,6 +31,12 @@ export default function BrowserView({ api, active, settingsSection }: {
       enteringSettings.current = false;
     }
   }, [active, pages]);
+  useEffect(() => {
+    if (!active || pages || !state?.networkStatus || state.engine !== "ready") return;
+    if (enteringSettings.current || !settingsSection) refresh();
+    const interval = window.setInterval(refresh, 2500);
+    return () => window.clearInterval(interval);
+  }, [active, pages, group, state?.hostInstance, state?.engine]);
   const [inbox, setInbox] = useState<Destination[]>([]);
   const [expired, setExpired] = useState(false);
   useEffect(() => {
@@ -52,9 +58,12 @@ export default function BrowserView({ api, active, settingsSection }: {
     }
   }, [destination, active, choose]);
   const panel = state && identity && { state, identity, t, save, choose, busy, reload,
+    requestDiagnostics: api.requestDiagnostics,
     downloads: state.engine === "ready" ? api.downloads : undefined };
   const message = error === "browser-stale" ? t("Settings changed in another window. Reload to review them.",
     "其他窗口已修改设置。请重新读取后再操作。") :
+    error === "browser-cleanup-pending" ? t("Temporary data is still locked or cannot be verified. Close diagnostics and retry.",
+      "临时资料仍被占用或无法核验，请关闭诊断后重试。") :
     error === "browser-write-failed" ? t("Could not save. Check available storage.", "无法保存，请检查存储空间。") :
       t("Check the settings or reload and try again.", "请检查设置，或重新读取后重试。");
   return <div className={pages ? "tb-control tb-workspace" : "tb-control tb-settings"} data-testid="bv2-control">

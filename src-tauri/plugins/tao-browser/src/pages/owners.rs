@@ -73,6 +73,14 @@ impl Owners {
         self.tickets.values().all(Ticket::available)
     }
 
+    pub(super) fn existing(&self, owner: &Owner) -> Option<Uuid> {
+        self.tickets
+            .get(&owner.identity)?
+            .active()?
+            .pool
+            .existing(owner)
+    }
+
     pub(super) fn acquire(
         &mut self,
         store: &Store,

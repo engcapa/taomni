@@ -75,6 +75,7 @@ struct Session {
     store: Store,
     local: local_policy::Local,
     routes: network_status::Routes,
+    launches: pages::launch::Book,
     inbox: links::Inbox,
     pages: pages::Pages,
 }
@@ -88,6 +89,7 @@ impl Session {
         Ok(Self {
             local: local_policy::Local::read(&store, &settings),
             routes: network_status::Routes::default(),
+            launches: Default::default(),
             store,
             inbox: links::Inbox::default(),
             pages: pages::Pages::blocked(generation),

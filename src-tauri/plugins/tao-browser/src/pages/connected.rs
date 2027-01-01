@@ -24,6 +24,7 @@ struct Slot {
 }
 
 struct Engine {
+    relay: Option<Arc<super::relay::Relay>>,
     first: Owner,
     network: taomni_browser_routing::portable::Network,
     driver: Option<Driver>,
@@ -38,6 +39,7 @@ impl Engine {
     fn accepts(&self, owner: &Owner) -> bool {
         !self.stopping
             && self.lease.current()
+            && self.relay.as_ref().is_none_or(|r| r.current())
             && self.first.host == owner.host
             && self.first.identity == owner.identity
             && self.first.generation == owner.generation
@@ -88,6 +90,9 @@ impl Engine {
     }
 
     fn reap(mut self, expect_shutdown: bool) -> io::Result<()> {
+        if let Some(relay) = self.relay.take() {
+            relay.revoke();
+        }
         let mut driver = self.driver.take().ok_or_else(refused)?;
         driver.revoke();
         self.lease.terminate_and_wait()?;
@@ -101,6 +106,12 @@ impl Engine {
 pub(super) struct Pool(Mutex<Option<Engine>>);
 
 impl Pool {
+    pub(super) fn existing(&self, owner: &Owner) -> Option<Uuid> {
+        let guard = self.0.try_lock().ok()?;
+        let engine = guard.as_ref()?;
+        (engine.paired && engine.accepts(owner)).then_some(engine.first.surface)
+    }
+
     fn lock(&self) -> MutexGuard<'_, Option<Engine>> {
         self.0.lock().unwrap_or_else(|e| e.into_inner())
     }
@@ -116,7 +127,7 @@ pub(super) struct Connection {
 impl Connection {
     pub(super) fn open(
         pool: Arc<Pool>,
-        context: contexts::Context,
+        mut context: contexts::Context,
         platform: &dyn Platform,
         page: &Admission,
         live: impl Fn() -> bool,
@@ -149,6 +160,17 @@ impl Connection {
         {
             return Err(refused());
         }
+        if let Some(start) = &page.start {
+            if start.expected != guard.as_ref().map(|engine| engine.first.surface) {
+                return Err(refused());
+            }
+            context.launch = start.launch;
+            context.relay = start
+                .relay
+                .as_ref()
+                .map(|offer| super::relay::Relay::claim(offer, start.launch).map(Arc::new))
+                .transpose()?;
+        }
         if let Some(engine) = guard.as_mut() {
             if !engine.accepts(owner) || !engine.paired || engine.network != page.network {
                 return Err(refused());
@@ -176,6 +198,7 @@ impl Connection {
             let (driver, lease) =
                 platform.start(owner, &page.destination, &page.network, &context)?;
             *guard = Some(Engine {
+                relay: context.relay.clone(),
                 first: owner.clone(),
                 network: page.network.clone(),
                 driver: Some(driver),
@@ -209,6 +232,7 @@ impl Connection {
         if self.detached
             || !self.context.current()
             || !engine.lease.current()
+            || engine.relay.as_ref().is_some_and(|r| !r.current())
             || engine
                 .slots
                 .get(&self.owner.surface)

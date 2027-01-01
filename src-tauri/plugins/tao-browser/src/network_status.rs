@@ -97,6 +97,7 @@ impl Session {
             return Err(stale());
         }
         if self.routes.app.as_ref().is_some_and(|old| old != &snapshot) {
+            self.launches.clear();
             for item in &self.settings.profile.identities {
                 if item.preferences.network == Network::Application {
                     self.pages.revoke_identity(&item.id);
@@ -140,13 +141,22 @@ impl Session {
             } else {
                 self.pages.last_failure(id)
             };
+            let diagnostic = if *selected == Network::Application
+                && self.routes.app.as_ref().is_some_and(|a| a.authenticated)
+            {
+                Some("authenticated-route")
+            } else if route == "blocked" {
+                Some("route-unavailable")
+            } else {
+                self.pages.diagnostic_reason(network)
+            };
             identities.insert(
                 id.clone(),
                 json!({
                     "routeRevision":self.routes.revision(id), "effectiveRoute":route,
                     "reviewRequired":review, "tabs":self.pages.count(id),
                     "downloads":self.pages.active_downloads(id), "reason":reason,
-                    "actualSandbox":self.pages.sandbox(id),
+                    "actualSandbox":self.pages.sandbox(id), "diagnosticBlocked":diagnostic,
                 }),
             );
         }
@@ -155,6 +165,7 @@ impl Session {
             "policyRevision":self.local.revision(),
             "repairRequired":self.local.repair_required,
             "sandboxPreference":self.local.prompt(),
+            "diagnostics":self.pages.diagnostics(self.store.data_path()),
             "diagnosticAvailable":capabilities["sandboxDiagnostic"]["state"] == "available",
             "applicationRevision":self.routes.app_revision(),
             "applicationRoute":self.routes.app.as_ref().and_then(|a| Risk::for_network(&a.network)),
@@ -260,6 +271,23 @@ impl Session {
             .ok_or_else(stale)?
             .preferences
             .network;
+        if matches!(
+            change.edit,
+            Edit::StopDiagnostic { .. } | Edit::RetryCleanup
+        ) {
+            if change.review.is_some() {
+                return Err(stale());
+            }
+            check()?;
+            if let Edit::StopDiagnostic { id } = change.edit {
+                self.pages.stop_diagnostic(id).map_err(|_| stale())?;
+            } else {
+                self.pages.cleanup(self.store.data_path()).map_err(|_| {
+                    RpcError::new(ErrorCode::InvalidState, "browser-cleanup-pending")
+                })?;
+            }
+            return Ok(self.state());
+        }
         if let Edit::SetSandboxPrompt {
             value,
             policy_revision,
@@ -270,6 +298,7 @@ impl Session {
             }
             self.local
                 .set_prompt(&self.store, policy_revision, value, check)?;
+            self.launches.clear();
             self.routes.reviews.clear();
             return Ok(self.state());
         }
@@ -316,6 +345,7 @@ impl Session {
         }
         self.settings = next;
         self.revision += 1;
+        self.launches.clear();
         self.routes.reviews.clear();
         if let Some((risk, binding)) = accepted {
             self.local.accept(&self.store, id, risk, binding)?;

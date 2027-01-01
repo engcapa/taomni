@@ -108,18 +108,25 @@ pub async fn vault_put(
 
 #[tauri::command]
 pub async fn vault_update(
+    app: tauri::AppHandle,
     id: String,
     plaintext: String,
     state: State<'_, AppState>,
 ) -> Result<(), String> {
+    let _publication = crate::links::page::before_credential_write(&state, &app, &id)?;
     state.core.vault.update(&id, &plaintext)
 }
 
 #[tauri::command]
-pub async fn vault_delete(id: String, state: State<'_, AppState>) -> Result<(), String> {
+pub async fn vault_delete(
+    id: String,
+    app: tauri::AppHandle,
+    state: State<'_, AppState>,
+) -> Result<(), String> {
     if is_protected_entry(&id) {
         return Err(ERR_VAULT_ENTRY_PROTECTED.to_string());
     }
+    let _publication = crate::links::page::before_credential_write(&state, &app, &id)?;
     state.core.vault.delete(&id)
 }
 

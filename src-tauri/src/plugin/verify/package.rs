@@ -56,6 +56,7 @@ pub struct VerifiedPackage {
 }
 
 pub(super) struct InstalledPackage {
+    pub(super) archive_sha256: String,
     pub(super) manifest: ModuleManifest,
     pub(super) checksums: TreeDigests,
 }
@@ -493,6 +494,7 @@ pub(super) fn inspect_installed_with(
     )?;
     archive::check_installed_tree(path, &inspection.checksums)?;
     Ok(InstalledPackage {
+        archive_sha256: verified.archive_sha256,
         manifest,
         checksums: inspection.checksums,
     })

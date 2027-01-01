@@ -30,6 +30,10 @@ pub(crate) struct Settings {
     deny_unknown_fields
 )]
 pub(crate) enum Edit {
+    StopDiagnostic {
+        id: uuid::Uuid,
+    },
+    RetryCleanup,
     SetSandboxPrompt {
         value: crate::local_policy::SandboxPrompt,
         policy_revision: u64,
@@ -237,7 +241,9 @@ impl Settings {
             .find(|i| i.id == id)
             .ok_or("unknown-identity")?;
         match edit {
-            Edit::SetSandboxPrompt { .. } => return Err("local-only"),
+            Edit::StopDiagnostic { .. } | Edit::RetryCleanup | Edit::SetSandboxPrompt { .. } => {
+                return Err("local-only");
+            }
             Edit::Create { name } => p.identities.push(identity(name.trim().to_owned())),
             Edit::Rename { name } => i.name = name.trim().to_owned(),
             Edit::Appearance { icon, color } => {

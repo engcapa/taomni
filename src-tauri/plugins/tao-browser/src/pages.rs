@@ -19,9 +19,12 @@ use uuid::Uuid;
 mod channel;
 mod connected;
 pub(super) mod contexts;
+mod diagnostics;
+pub(crate) mod launch;
 #[cfg(test)]
 mod lifecycle;
 mod owners;
+mod relay;
 mod temporary;
 #[cfg(test)]
 mod tests;
@@ -32,7 +35,7 @@ mod tests;
 ))]
 pub mod windows;
 
-#[derive(Deserialize)]
+#[derive(Clone, Deserialize, PartialEq)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 struct Principal {
     window_instance: String,
@@ -43,7 +46,7 @@ struct Principal {
     route_revision: u64,
 }
 
-#[derive(Deserialize)]
+#[derive(Clone, Deserialize, PartialEq)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub(super) struct Request {
     owner: Principal,
@@ -55,9 +58,11 @@ pub(super) struct Request {
     settings_revision: Option<u64>,
     app_snapshot: Option<crate::network_status::Application>,
     review_id: Option<Uuid>,
+    launch: Option<taomni_browser_routing::launch::Exchange>,
 }
 
 struct Admission {
+    start: Option<launch::Start>,
     owner: Owner,
     destination: url::Url,
     network: Network,
@@ -106,10 +111,25 @@ impl Request {
             // Each independent private page has a new, nonpersistent context.
             (Uuid::new_v4(), Network::Direct, url)
         } else {
-            let (chosen, url) = session
-                .settings
-                .resolve_page(&self.address, Some(&owner.identity_id))
-                .map_err(|_| rejected())?;
+            let (chosen, url) = if self.address == "about:blank" {
+                use taomni_browser_routing::launch::Exchange;
+                if !match &self.launch {
+                    Some(Exchange::ReviewBrowserLaunch(review)) => review.immediate,
+                    Some(Exchange::StartBrowser(grant)) => grant.proposal.review.immediate,
+                    None => false,
+                } {
+                    return Err(rejected());
+                }
+                (
+                    owner.identity_id.clone(),
+                    url::Url::parse("about:blank").map_err(|_| rejected())?,
+                )
+            } else {
+                session
+                    .settings
+                    .resolve_page(&self.address, Some(&owner.identity_id))
+                    .map_err(|_| rejected())?
+            };
             let entry = session
                 .settings
                 .profile
@@ -127,6 +147,7 @@ impl Request {
             return Err(rejected());
         }
         Ok(Admission {
+            start: None,
             owner: Owner {
                 host: id(&owner.host_instance)?,
                 generation,
@@ -170,6 +191,18 @@ pub(super) trait Platform: Send + Sync {
     fn reviewed_launch(&self) -> bool {
         false
     }
+    fn diagnostic_blocked(&self, _network: &Network) -> Option<&'static str> {
+        Some("platform-unavailable")
+    }
+    fn diagnose(
+        &self,
+        _owner: &Owner,
+        _network: &Network,
+        _context: &contexts::Context,
+        _control: &diagnostics::Control,
+    ) -> io::Result<()> {
+        Err(io::Error::other("diagnostic-unavailable"))
+    }
     fn transport(&self) -> &'static str {
         "restrictedFixture"
     }
@@ -201,6 +234,7 @@ pub(super) struct Pages {
     platform: Option<Arc<dyn Platform>>,
     workers: Vec<Worker>,
     owners: owners::Owners,
+    diagnostics: diagnostics::Windows,
     downloads: std::collections::HashMap<String, crate::downloads::Manager>,
 }
 
@@ -211,6 +245,7 @@ impl Pages {
             platform: None,
             workers: Vec::new(),
             owners: Default::default(),
+            diagnostics: Default::default(),
             downloads: Default::default(),
         }
     }
@@ -245,8 +280,8 @@ impl Pages {
         mut request: Request,
         check: impl FnOnce() -> Result<(), RpcError>,
     ) -> Result<Value, RpcError> {
-        session.observe_application(request.app_snapshot.take())?;
-        let page = request.resolve(session)?;
+        session.observe_application(request.app_snapshot.clone())?;
+        let mut page = request.resolve(session)?;
         let platform = session
             .pages
             .qualified()
@@ -294,6 +329,32 @@ impl Pages {
             if request.settings_revision.is_none() || request.application_route.is_some() {
                 return Err(rejected());
             }
+            if let Some(proposal) = launch::exchange(session, &mut request, &mut page, &selected)? {
+                return serde_json::to_value(proposal).map_err(|_| rejected());
+            }
+            if let Some(start) = &page.start
+                && start.mode == taomni_browser_routing::launch::Mode::Diagnostic
+            {
+                if session.local.repair_required
+                    || start.relay.is_some()
+                    || start.expected.is_some()
+                {
+                    return Err(denied());
+                }
+                let this = &mut session.pages;
+                return this
+                    .diagnostics
+                    .begin(diagnostics::Startup {
+                        store: &session.store,
+                        owners: &mut this.owners,
+                        platform,
+                        selected: request.owner.identity_id,
+                        requested: &page.owner,
+                        route: page.network,
+                        launch: start.launch,
+                    })
+                    .map_err(|_| denied());
+            }
             session.consume_review(
                 &request.owner.identity_id,
                 &request.address,
@@ -301,6 +362,13 @@ impl Pages {
                 request.review_id,
                 &selected,
             )?;
+        } else if request.launch.is_some()
+            || request
+                .app_snapshot
+                .as_ref()
+                .is_some_and(|s| s.authenticated)
+        {
+            return Err(denied());
         }
         let this = &mut session.pages;
         let root = this
@@ -409,7 +477,31 @@ impl Pages {
             .map_or_else(|| capabilities("G-CEF-01"), |p| p.capabilities())
     }
 
+    pub(super) fn diagnostics(&self, data: &std::path::Path) -> Value {
+        json!({"windows":self.diagnostics.state(),"pendingCleanup":temporary::retry(data,false).unwrap_or(1)})
+    }
+
+    pub(super) fn stop_diagnostic(&mut self, id: Uuid) -> io::Result<()> {
+        self.diagnostics.stop(id)
+    }
+
+    pub(super) fn cleanup(&mut self, data: &std::path::Path) -> io::Result<()> {
+        temporary::retry(data, true).and_then(|n| {
+            if n == 0 {
+                Ok(())
+            } else {
+                Err(io::Error::other("browser-cleanup-pending"))
+            }
+        })
+    }
+
+    pub(super) fn diagnostic_reason(&self, network: &Network) -> Option<&'static str> {
+        self.qualified()
+            .map_or(Some("G-CEF-01"), |p| p.diagnostic_blocked(network))
+    }
+
     pub(super) fn revoke_identity(&mut self, id: &str) {
+        self.diagnostics.revoke(Some(id));
         for worker in self.workers.iter().filter(|w| w.identity == id) {
             worker.revoked.store(true, Ordering::Release);
         }
@@ -419,6 +511,7 @@ impl Pages {
     }
 
     pub(super) fn revoke(&mut self) {
+        self.diagnostics.revoke(None);
         for worker in &self.workers {
             worker.revoked.store(true, Ordering::Release);
         }

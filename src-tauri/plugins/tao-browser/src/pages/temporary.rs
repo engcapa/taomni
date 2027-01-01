@@ -13,6 +13,7 @@ use uuid::Uuid;
 
 pub(super) const VOLATILE: &str = "volatile";
 const OWNER: &str = ".temporary-owner.json";
+const RETIRED: &str = ".closed-owner.json";
 
 fn denied() -> io::Error {
     io::Error::other("temporary-browser-profile-quarantined")
@@ -122,7 +123,11 @@ impl Temporary {
     }
 
     fn verify(path: PathBuf, generation: Uuid) -> io::Result<Self> {
-        let proof = path.join(OWNER);
+        let proof = path.join(if path.join(RETIRED).try_exists()? {
+            RETIRED
+        } else {
+            OWNER
+        });
         if !ordinary(&path)
             || !path
                 .parent()
@@ -159,9 +164,16 @@ impl Temporary {
         if check.proof != self.proof {
             return Err(denied());
         }
+        let retired = self.path.join(RETIRED);
+        if !retired.try_exists()? {
+            if self.path.join(".cef-owner").try_exists()? {
+                return Err(denied());
+            }
+            fs::rename(self.path.join(OWNER), &retired)?;
+        }
         for item in fs::read_dir(&self.path)? {
             let item = item?;
-            if item.file_name() != OWNER && item.file_name() != "cef" {
+            if item.file_name() != RETIRED && item.file_name() != "cef" {
                 return Err(denied());
             }
         }
@@ -173,9 +185,63 @@ impl Temporary {
             }
             fs::remove_dir_all(root)?;
         }
-        fs::remove_file(self.path.join(OWNER))?;
+        fs::remove_file(retired)?;
         fs::remove_dir(&self.path)
     }
+}
+
+// The retirement marker is published only after positive exit verification.
+// Never infer a dead owner from an unavailable PID, a broken pipe or age.
+pub(super) fn retry(data: &Path, clean: bool) -> io::Result<usize> {
+    let base = data.join(VOLATILE);
+    if !base.try_exists()? {
+        return Ok(0);
+    }
+    if !ordinary(&base) {
+        return Err(denied());
+    }
+    let mut pending = 0;
+    for entry in fs::read_dir(base)? {
+        let path = entry?.path();
+        if !ordinary(&path)
+            || super::id(
+                path.file_name()
+                    .and_then(|n| n.to_str())
+                    .unwrap_or_default(),
+            )
+            .is_err()
+        {
+            pending += 1;
+            continue;
+        }
+        let receipt = path.join(RETIRED);
+        if !receipt.try_exists()? {
+            if !path.join(".cef-owner").try_exists()? {
+                pending += 1;
+            }
+            continue;
+        }
+        let attempt = || -> io::Result<()> {
+            let meta = fs::symlink_metadata(&receipt)?;
+            if !meta.is_file()
+                || redirected(&meta)
+                || meta.len() > 1024
+                || receipt.canonicalize()? != receipt
+            {
+                return Err(denied());
+            }
+            let file = File::open(&receipt)?;
+            if !unique(&file) {
+                return Err(denied());
+            }
+            let proof: Proof = serde_json::from_reader(file).map_err(|_| denied())?;
+            Temporary::verify(path.clone(), proof.generation)?.clean()
+        };
+        if !clean || attempt().is_err() {
+            pending += 1;
+        }
+    }
+    Ok(pending)
 }
 
 #[cfg(test)]
@@ -209,8 +275,16 @@ mod tests {
             assert!(session.clean().is_err());
             fs::remove_file(root.join("redirect")).unwrap();
         }
-        session.clean().unwrap();
+        fs::write(other.path.join(".cef-owner"), "active").unwrap();
+        assert_eq!(retry(&data, false).unwrap(), 1);
+        assert_eq!(retry(&data, true).unwrap(), 0);
+        assert!(!session.path.exists());
         assert_eq!(fs::read(original).unwrap(), b"preserve");
+        assert_eq!(
+            fs::read_to_string(other.path.join(".cef-owner")).unwrap(),
+            "active"
+        );
+        fs::remove_file(other.path.join(".cef-owner")).unwrap();
         other.clean().unwrap();
     }
 }

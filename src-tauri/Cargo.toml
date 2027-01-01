@@ -398,6 +398,7 @@ windows = { version = "0.62", features = [
   # Screenshot startup: DwmFlush after excluding app windows from capture.
   "Win32_Graphics_Dwm",
   "Win32_UI_Input_KeyboardAndMouse",
+  "Win32_UI_Controls",
   "Win32_UI_WindowsAndMessaging",
   # RDP server: built-in Remote Desktop detection (TermService state and
   # administrator/UAC elevation type) and clipboard change sequence numbers.
@@ -434,6 +435,10 @@ objc2-foundation = { version = "0.3.2", features = [
 ] }
 objc2-app-kit = { version = "0.3.2", default-features = false, features = [
   "NSApplication",
+  "NSAlert",
+  "NSButton",
+  "NSControl",
+  "block2",
   "NSEvent",
   "NSGraphics",
   "NSPasteboard",

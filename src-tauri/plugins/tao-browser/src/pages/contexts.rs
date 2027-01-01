@@ -207,6 +207,8 @@ impl Root {
             Some(directory(&self.path, &owner.identity.to_string())?)
         };
         Ok(Context {
+            launch: Uuid::new_v4(),
+            relay: None,
             identity: owner.identity,
             root: self.clone(),
             cache,
@@ -235,6 +237,8 @@ impl Drop for Root {
 }
 
 pub(crate) struct Context {
+    pub(super) launch: Uuid,
+    pub(super) relay: Option<Arc<super::relay::Relay>>,
     identity: Uuid,
     root: Arc<Root>,
     cache: Option<PathBuf>,

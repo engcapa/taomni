@@ -1,6 +1,6 @@
 import * as React from "react";
 import { receiveBrowserLinks } from "./webLinks/browserHandoff";
-import { browserPages } from "./browserPage";
+import { browserDiagnostics, browserPages } from "./browserPage";
 import * as jsxRuntime from "react/jsx-runtime";
 import { createPortal, flushSync } from "react-dom";
 import { create, createStore, useStore } from "zustand";
@@ -34,6 +34,7 @@ export interface PluginFrontendApi {
   openBrowserLink?: (url: string) => Promise<void>;
   receiveBrowserLinks?: typeof receiveBrowserLinks;
   openPage?: ReturnType<typeof browserPages>;
+  requestDiagnostics?: ReturnType<typeof browserDiagnostics>;
   watchBrowserState?: (callback: () => void) => () => void;
   invoke: <T = unknown>(command: string, payload?: unknown, options?: { signal?: AbortSignal }) => Promise<T>;
   deferCleanup?: (command: string, payload?: unknown) => () => void;
@@ -133,7 +134,10 @@ export function createPluginFrontendApi(slug: string, isCurrent: () => boolean):
           void listener?.then((remove) => remove?.());
         };
       },
-      ...(native ? { openPage: browserPages(linkLifetime.signal, isCurrent) } : {}),
+      ...(native ? {
+        openPage: browserPages(linkLifetime.signal, isCurrent, getLocale),
+        requestDiagnostics: browserDiagnostics(linkLifetime.signal, isCurrent, getLocale),
+      } : {}),
     } : {}),
     openBrowserLink: async (url) => {
       if (disposed || !isCurrent()) throw new DOMException("Module activation changed", "AbortError");

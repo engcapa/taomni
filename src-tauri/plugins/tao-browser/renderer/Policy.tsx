@@ -75,10 +75,46 @@ export function RouteDialog({ review, name, t }: {
   </Modal>;
 }
 
-export function Sandbox({ state, save, busy, t, identity }: Panel) {
+export function Sandbox({ state, save, busy, t, identity, requestDiagnostics, reload }: Panel) {
   const status = state.networkStatus;
   const engine = status?.identities[identity.id]?.actualSandbox ?? "unknown";
   const capability = status?.capabilities.sandboxDiagnostic;
+  const route = status?.identities[identity.id];
+  const diagnostics = status?.diagnostics;
+  const [prompt, setPrompt] = useState(false);
+  const [failed, setFailed] = useState(false);
+  const pending = useRef<AbortController | null>(null);
+  const button = useRef<HTMLButtonElement>(null);
+  const canStart = !!requestDiagnostics && !!status && !!route && identity.enabled && !route.diagnosticBlocked &&
+    !status.repairRequired && status.diagnosticAvailable && capability?.state === "available";
+  useEffect(() => {
+    setPrompt(false);
+    setFailed(false);
+    return () => {
+      pending.current?.abort();
+      pending.current = null;
+    };
+  }, [identity.id, state.hostInstance, state.revision, status?.policyRevision, route?.routeRevision, canStart]);
+  async function start() {
+    if (!requestDiagnostics || !canStart || busy || pending.current || !route) return;
+    const request = new AbortController();
+    pending.current = request;
+    setPrompt(true);
+    setFailed(false);
+    try {
+      const opened = await requestDiagnostics({ identityId: identity.id, hostInstance: state.hostInstance,
+        revision: state.revision, routeRevision: route.routeRevision }, request.signal);
+      if (opened && !request.signal.aborted) reload?.();
+    } catch {
+      if (!request.signal.aborted) setFailed(true);
+    } finally {
+      if (pending.current === request) {
+        pending.current = null;
+        setPrompt(false);
+        requestAnimationFrame(() => button.current?.focus());
+      }
+    }
+  }
   return <>
     <h3>{t("Diagnostics", "诊断")}</h3>
     <ThemedSelect<SandboxPrompt> testId="bv2-sandbox-prompt" label={t("Chromium sandbox", "浏览器沙箱")}
@@ -101,7 +137,29 @@ export function Sandbox({ state, save, busy, t, identity }: Panel) {
       {t("Unsandboxed diagnostics", "无沙箱诊断")} · {capabilityName(capability?.state ?? "unknown", t)}
       {capability?.reason && " · " + capability.reason}
     </p>
-    <Button data-testid="bv2-diagnostic-start" disabled>{t("Start diagnostics now", "立即开始诊断")}</Button>
+    {route?.diagnosticBlocked && <p>{route.diagnosticBlocked === "authenticated-route"
+      ? t("Diagnostics cannot use a proxy requiring credentials.", "诊断不能使用需要凭据的代理。")
+      : route.diagnosticBlocked}</p>}
+    <Button ref={button} data-testid="bv2-diagnostic-start" busy={prompt} disabled={busy || !canStart}
+      onClick={() => void start()}>{t("Start diagnostics now", "立即开始诊断")}</Button>
+    {failed && <p role="alert">{t("The native dialog or diagnostic launch failed. Check the route and retry.",
+      "原生确认框或诊断启动失败，请检查出口后重试。")}</p>}
+    {diagnostics?.windows.map((item, index) => <div className="tb-row" key={item.id}>
+      <span role="status" data-testid="bv2-diagnostic-window">{index + 1} · {item.status === "verifying"
+        ? t("Verifying the diagnostic process…", "正在核实诊断进程…")
+        : item.status === "unsandboxed" ? t("Sandbox off · temporary diagnostics", "沙箱已关闭 · 临时诊断窗口")
+          : t("Diagnostics failed. Verify the runtime and retry.", "诊断失败，请检查运行环境后重试。")}</span>
+      <Button data-testid="bv2-diagnostic-stop" disabled={busy || prompt}
+        onClick={() => void save({ action: "stopDiagnostic", id: item.id })}>
+        {item.status === "failed" ? t("Dismiss", "关闭提示") : t("End diagnostics", "结束诊断")}
+      </Button>
+    </div>)}
+    {!!diagnostics?.pendingCleanup && <div className="tb-row">
+      <span role="alert">{t("Temporary profiles awaiting safe cleanup", "待安全清理的临时资料")} {diagnostics.pendingCleanup}</span>
+      <Button data-testid="bv2-cleanup-retry" disabled={busy || prompt} onClick={() => void save({ action: "retryCleanup" })}>
+        {t("Retry cleanup", "重试清理")}
+      </Button>
+    </div>}
   </>;
 }
 

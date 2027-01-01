@@ -21,6 +21,7 @@ url = "2"
 uuid = { version = "1", features = ["v4", "serde"] }
 tempfile = "3"
 sha2 = "0.10"
+zeroize = "1"
 tungstenite = "0.29"
 
 [target.'cfg(windows)'.dev-dependencies]
@@ -28,7 +29,6 @@ base64 = "0.22"
 
 [target.'cfg(windows)'.dependencies]
 sha1 = "0.10"
-zeroize = "1"
 windows-sys = { version = "0.61", features = [
     "Win32_Storage_FileSystem", "Win32_Foundation", "Win32_Security",
     "Win32_Security_Cryptography", "Win32_Security_WinTrust",

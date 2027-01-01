@@ -85,7 +85,7 @@ struct Lease {
     pid: u32,
     control: File,
     observer: Box<dyn Observer>,
-    egress: Egress,
+    egress: Option<Egress>,
 }
 
 impl EngineLease for Lease {
@@ -105,7 +105,7 @@ impl EngineLease for Lease {
     fn terminate_and_wait(&mut self) -> io::Result<()> {
         self.job.finish()?;
         self.observer.verify_exit(self.job.exit_code()?)?;
-        if matches!(&self.egress, Egress::Relay(proxy) if proxy.denied_origin()) {
+        if matches!(&self.egress, Some(Egress::Relay(proxy)) if proxy.denied_origin()) {
             return Err(io::Error::other("browser-unexpected-egress"));
         }
         Ok(())
@@ -116,7 +116,13 @@ fn approve(control: &mut impl Write, egress: &Egress) -> io::Result<()> {
     let Egress::Relay(proxy) = egress else {
         return control.write_all(b"G");
     };
-    let token = proxy.token();
+    approve_token(control, &proxy.token())
+}
+
+fn approve_token(
+    control: &mut impl Write,
+    token: &taomni_egress_forwarder::ProxyToken,
+) -> io::Result<()> {
     let realm = token
         .realm
         .strip_prefix(RELAY_REALM_PREFIX)
@@ -190,10 +196,18 @@ impl Platform for Windows {
         let root_cache = job::local_name(root_cache)?;
         let identity_cache = identity_cache.map(job::local_name).transpose()?;
         let route = egress::resolve(network, || self.0.application()).map_err(|_| failed())?;
-        let egress = self.0.egress(&route, destination)?;
-        let relay_port = match &egress {
-            Egress::Direct => None,
-            Egress::Relay(forwarder) => Some(forwarder.addr().port()),
+        let egress = context
+            .relay
+            .is_none()
+            .then(|| self.0.egress(&route, destination))
+            .transpose()?;
+        let relay_port = match (&egress, &context.relay) {
+            (Some(Egress::Direct), None) => None,
+            (Some(Egress::Relay(forwarder)), None) => Some(forwarder.addr().port()),
+            (None, Some(relay)) if relay.current() && matches!(route, Route::Proxy { .. }) => {
+                Some(relay.port)
+            }
+            _ => return Err(failed()),
         };
         let mut job = Job::new()?;
         job.owner_nonce = Some(context.runtime_nonce()?);
@@ -226,7 +240,14 @@ impl Platform for Windows {
                 return Err(failed());
             }
             let (reader, writer) = job::duplex(&job, channels.session)?;
-            approve(&mut lease.control, &lease.egress)?;
+            if let Some(relay) = &context.relay {
+                approve_token(&mut lease.control, &relay.token)?;
+            } else {
+                approve(
+                    &mut lease.control,
+                    lease.egress.as_ref().ok_or_else(failed)?,
+                )?;
+            }
             let driver = Driver::attach(owner.clone(), reader, writer, Instant::now())?;
             Ok((driver, Box::new(lease)))
         })();
