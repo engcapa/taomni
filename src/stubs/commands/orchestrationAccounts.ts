@@ -1,4 +1,5 @@
 import { deepSeekAccount, deepSeekView } from "./orchestrationDeepSeek";
+import { isolationTargetOS } from "../../lib/orchestration/isolationReport";
 import { catalogFixture } from "./catalogFixture";
 import { ptyCaptureSample } from "./orchestrationPtyCapture";
 import { geminiPlanPreview } from "./orchestrationGeminiPlan";
@@ -127,18 +128,25 @@ export function modelFixture(args: Record<string, unknown>, generation: string) 
 
 // Deliberately incomplete. Browser preview must never certify OS isolation.
 export function isolationFixture(command: string, requestId: string) {
-  const mode = new URLSearchParams(window.location.search).get("fleetFixture");
-  if (mode === "catalog-review" || mode === "pty-review") return catalogFixture(command, requestId);
-  const mac = mode === "sandbox-review";
-  if (!mac && mode !== "lpac-review") return;
+  const params = new URLSearchParams(window.location.search);
+  const mode = params.get("fleetFixture");
+  const platform = mode === "catalog-review" ? params.get("probeTarget") ?? ""
+    : mode === "lpac-review" ? "windows-x86_64" : mode === "sandbox-review" ? "macos" : "";
+  const os = isolationTargetOS(platform);
+  if (mode === "pty-review" || (mode === "catalog-review" && (!os || command !== "platform.probe"))) {
+    return catalogFixture(command, requestId);
+  }
+  if (!platform) return;
+  const passive = { platform, processTreeControl: "unverified", filesystemSandbox: "unverified", networkIsolation: "unverified" };
+  if (os === "linux") return { ok: true, requestId, result: { probe: { ...passive, evidenceVersion: "probe.v2" } } };
+  const mac = os === "macos" || mode === "sandbox-review";
   const kind = mac ? "macos.app-sandbox.v1" : "windows.lpac.v1";
   if (command === "agent.catalog") return { ok: true, requestId, result: { agents: [{
     id: "claude-code", name: "Claude Code", tier: "tier1", transport: "stream_json",
     support: "supported", executionBoundary: "managed_prerequisites",
   }] } };
   if (command === "platform.probe") return { ok: true, requestId, result: {
-    probe: { platform: mac ? "macos" : "windows-x86_64", evidenceVersion: kind,
-      processTreeControl: "unverified", filesystemSandbox: "unverified", networkIsolation: "unverified" },
+    probe: { ...passive, evidenceVersion: kind },
     helper: { kind, ...(mac ? { processGroup: false, sandbox: false } : { job: false, restrictedToken: false }),
       allowedRead: false,
       deniedRead: false, deniedWrite: false, deniedLoopback: false, cleaned: false, complete: false },

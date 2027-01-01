@@ -1,7 +1,7 @@
 import { useLayoutEffect, useRef, useState } from "react";
 import { useT } from "../../lib/i18n";
 import { orchestrationRequest } from "../../lib/orchestration/ipc";
-import { validIsolation, type IsolationReport } from "../../lib/orchestration/isolationReport";
+import { isolationTargetOS, validIsolation, type IsolationReport } from "../../lib/orchestration/isolationReport";
 import { useVaultStore } from "../../stores/vaultStore";
 import { useOrchestrationStore } from "../../stores/orchestrationStore";
 import { Button } from "../ui/Button";
@@ -134,8 +134,10 @@ export function FleetAgentCapabilities({ selected, programs, leads = [], held }:
       </p>}
       {generation.startsWith("browser-stub") && <p>{t("orchestration.catalogExample")}</p>}
       <p className="text-[var(--taomni-text-muted)]">{t("orchestration.catalogNote")}</p>
-      {probe && <dl className="grid grid-cols-[1fr_auto] gap-x-3 gap-y-1">
-        <dt>{probe.platform}</dt><dd>{probe.evidenceVersion}</dd>
+      {probe && <dl className="grid grid-cols-2 gap-x-3 gap-y-1 break-words">
+        <dt>{t(isolationTargetOS(probe.platform) ? "orchestration.catalogBuildTarget" : "orchestration.catalogPlatform")}</dt>
+        <dd>{probe.platform}</dd>
+        <dt>{t("orchestration.catalogCheckVersion")}</dt><dd>{probe.evidenceVersion}</dd>
         <dt>{t("orchestration.processTree")}</dt><dd>{level(probe.processTreeControl)}</dd>
         <dt>{t("orchestration.sandbox")}</dt><dd>{level(probe.filesystemSandbox)}</dd>
         <dt>{t("orchestration.networkIsolation")}</dt><dd>{level(probe.networkIsolation)}</dd>

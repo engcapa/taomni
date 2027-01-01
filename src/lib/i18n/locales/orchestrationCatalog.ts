@@ -1,5 +1,8 @@
 export const catalogEN = {
   catalogHostUnknown: "Could not verify host isolation. Reopen the list to retry.",
+  catalogBuildTarget: "Core build target",
+  catalogPlatform: "Reported platform",
+  catalogCheckVersion: "Isolation check version",
   catalogByTier: "Preset tier",
   catalogAllTiers: "All tiers",
   catalogTierOne: "Tier 1",
@@ -39,6 +42,9 @@ export const catalogEN = {
 
 export const catalogZHCN: typeof catalogEN = {
   catalogHostUnknown: "未能核实宿主隔离。重新打开目录可重试。",
+  catalogBuildTarget: "Core 构建目标",
+  catalogPlatform: "报告所列平台",
+  catalogCheckVersion: "隔离检查版本",
   catalogByTier: "预设层级",
   catalogAllTiers: "全部层级",
   catalogTierOne: "第 1 级",

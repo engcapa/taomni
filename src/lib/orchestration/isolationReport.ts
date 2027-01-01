@@ -25,6 +25,12 @@ type Helper = Controls & (
 );
 export interface IsolationReport { probe: Probe; helper?: Helper }
 
+// This is the OS of the running Core build, including under emulation.
+// Execution still requires the executor's independent capabilities.
+export function isolationTargetOS(platform: string) {
+  return /^(windows|macos|linux)-(?:x86_64|aarch64)$/.exec(platform)?.[1];
+}
+
 function exact(value: unknown, keys: string[]) {
   return !!value && typeof value === "object" && !Array.isArray(value)
     && Object.keys(value).length === keys.length && keys.every((key) => Object.hasOwn(value, key));
@@ -48,7 +54,7 @@ export function validIsolation(report?: IsolationReport): report is IsolationRep
     if (evidenceVersion === "probe.v2") return levels.every((value) => value === "unverified");
     if (evidenceVersion === "probe.linux-bwrap.v3" || evidenceVersion === "example-only") {
       const platformMatches = evidenceVersion === "example-only" ? !isTauriRuntime() && platform === "linux-x86_64"
-        : /^linux-[a-z0-9_]+$/.test(platform);
+        : isolationTargetOS(platform) === "linux";
       return platformMatches && processTreeControl === "unverified" && !levels.includes("unsupported");
     }
     return !levels.includes("supported");
@@ -61,10 +67,12 @@ export function validIsolation(report?: IsolationReport): report is IsolationRep
     "cleaned", "complete", ...controls])) return false;
   const checks = [helper.allowedRead, helper.deniedRead, helper.deniedWrite, helper.deniedLoopback, helper.cleaned];
   if (helper.kind === "windows.lpac.v1") {
-    if (platform !== "windows-x86_64" || "sandbox" in helper || "processGroup" in helper) return false;
+    if (isolationTargetOS(platform) !== "windows" || "sandbox" in helper || "processGroup" in helper) return false;
     checks.push(helper.job, helper.restrictedToken);
   } else {
-    if (platform !== "macos" || "job" in helper || "restrictedToken" in helper) return false;
+    // Earlier macOS reports omitted the architecture. Never infer one.
+    if ((platform !== "macos" && isolationTargetOS(platform) !== "macos")
+      || "job" in helper || "restrictedToken" in helper) return false;
     checks.push(helper.processGroup, helper.sandbox);
   }
   return checks.every((ok) => typeof ok === "boolean") && helper.complete === checks.every(Boolean);

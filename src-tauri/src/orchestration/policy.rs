@@ -34,16 +34,26 @@ pub struct PlatformIsolationProbe {
 }
 
 impl PlatformIsolationProbe {
+    fn passive(os: &str, arch: &str, notes: Vec<String>) -> Self {
+        Self {
+            platform: format!("{os}-{arch}"),
+            process_tree_control: CapabilityLevel::Unverified,
+            filesystem_sandbox: CapabilityLevel::Unverified,
+            network_isolation: CapabilityLevel::Unverified,
+            evidence_version: "probe.v2".into(),
+            notes,
+        }
+    }
+
     /// Probe current OS isolation primitives without making unproven security claims (§5.2).
     pub fn probe_current_host() -> Self {
         #[cfg(target_os = "linux")]
-        {
+        let notes = {
             let has_bwrap = std::path::Path::new(super::linux_sandbox::BWRAP).is_file();
             let user_ns = std::fs::read_to_string("/proc/sys/kernel/unprivileged_userns_clone")
                 .map(|s| s.trim() == "1")
                 .unwrap_or(false);
             // Installed tools alone do not prove that this process can enforce a sandbox.
-            let fs_level = CapabilityLevel::Unverified;
             let mut notes = Vec::new();
             if !has_bwrap {
                 notes
@@ -52,41 +62,19 @@ impl PlatformIsolationProbe {
             if !user_ns {
                 notes.push("unprivileged user namespaces disabled".into());
             }
-            Self {
-                platform: format!("linux-{}", std::env::consts::ARCH),
-                process_tree_control: CapabilityLevel::Unverified,
-                filesystem_sandbox: fs_level,
-                network_isolation: CapabilityLevel::Unverified,
-                evidence_version: "probe.v2".into(),
-                notes,
-            }
-        }
+            notes
+        };
         #[cfg(target_os = "macos")]
-        {
-            Self {
-                platform: "macos".into(),
-                process_tree_control: CapabilityLevel::Unverified,
-                filesystem_sandbox: CapabilityLevel::Unverified,
-                network_isolation: CapabilityLevel::Unverified,
-                evidence_version: "probe.v2".into(),
-                notes: vec![
-                    "macOS owned process groups and parent-death watchdog are not a full filesystem/network sandbox; managed external actors remain disabled".into(),
-                ],
-            }
-        }
+        let notes = vec![
+            "macOS owned process groups and parent-death watchdog are not a full filesystem/network sandbox; managed external actors remain disabled".into(),
+        ];
         #[cfg(target_os = "windows")]
-        {
-            Self {
-                platform: "windows-x86_64".into(),
-                process_tree_control: CapabilityLevel::Unverified,
-                filesystem_sandbox: CapabilityLevel::Unverified,
-                network_isolation: CapabilityLevel::Unverified,
-                evidence_version: "probe.v2".into(),
-                notes: vec![
-                    "Windows suspended Job Object assignment covers process ownership only; AppContainer/ACL/network enforcement must be verified".into(),
-                ],
-            }
-        }
+        let notes = vec![
+            "Windows suspended Job Object assignment covers process ownership only; AppContainer/ACL/network enforcement must be verified".into(),
+        ];
+        // Under emulation the report still belongs to the running Core binary.
+        // A target label alone proves no host isolation or executor capability.
+        Self::passive(std::env::consts::OS, std::env::consts::ARCH, notes)
     }
 }
 
@@ -236,6 +224,31 @@ pub fn path_within_root(root: &Path, candidate: &Path) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn r2281_passive_reports_identify_six_core_targets_without_granting_isolation() {
+        for (os, arch, target) in [
+            ("windows", "x86_64", "windows-x86_64"),
+            ("windows", "aarch64", "windows-aarch64"),
+            ("linux", "x86_64", "linux-x86_64"),
+            ("linux", "aarch64", "linux-aarch64"),
+            ("macos", "x86_64", "macos-x86_64"),
+            ("macos", "aarch64", "macos-aarch64"),
+        ] {
+            let probe = PlatformIsolationProbe::passive(os, arch, vec!["passive".into()]);
+            assert_eq!(
+                serde_json::to_value(probe).unwrap(),
+                serde_json::json!({
+                    "platform": target,
+                    "evidenceVersion": "probe.v2",
+                    "processTreeControl": "unverified",
+                    "filesystemSandbox": "unverified",
+                    "networkIsolation": "unverified",
+                    "notes": ["passive"]
+                })
+            );
+        }
+    }
 
     fn scope(
         actions: &[&str],

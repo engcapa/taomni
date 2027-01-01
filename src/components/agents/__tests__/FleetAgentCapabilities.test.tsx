@@ -159,9 +159,90 @@ it("does not mix a signed macOS helper, Windows checks or general provider suppo
     expect(message).toHaveTextContent("macOS helper checks incomplete");
     expect(message).toHaveTextContent("External providers remain disabled on macOS");
     expect(message).not.toHaveTextContent("Windows");
+    expect(screen.getByTestId("fleet-catalog")).toHaveTextContent("Reported platform");
+    expect(screen.getByTestId("fleet-catalog")).not.toHaveTextContent("Core build target");
   } finally {
     window.history.replaceState({}, "", previous);
   }
+});
+
+describe("R2281 Core targets and host evidence", () => {
+  const previous = { url: location.href, lang: getLocale(), vault: vault.getState() };
+  const base = { processTreeControl: "unverified", filesystemSandbox: "unverified", networkIsolation: "unverified" } as const;
+  const controls = { allowedRead: true, deniedRead: true, deniedWrite: true, deniedLoopback: true, cleaned: true, complete: true };
+  afterEach(() => {
+    cleanup();
+    setLocale(previous.lang);
+    vault.setState(previous.vault, true);
+    window.history.replaceState({}, "", previous.url);
+  });
+
+  it.each(["windows-x86_64", "windows-aarch64", "macos-x86_64", "macos-aarch64", "linux-x86_64", "linux-aarch64"])(
+    "keeps 42 preset boundaries separate from the %s target in the subscribed catalog", async (target) => {
+      setLocale("en");
+      window.history.replaceState({}, "", "/?fleetFixture=catalog-review&probeTarget=" + target);
+      vault.setState({ ...vault.getInitialState(), state: "unlocked" }, true);
+      const snap = await invokeOrchestration<OrchestrationSubscriptionSnapshot>("orchestration_subscribe");
+      expect(snap.capabilities).toContain("run.tools");
+      fleet.setState({ generation: snap.generation, connected: true, subscriptionId: snap.subscriptionId,
+        capabilities: snap.capabilities, windowLabel: snap.windowLabel, newRunOpen: true });
+      render(<FleetAgentCapabilities selected="Codex" />);
+      fireEvent.click(screen.getByTestId("fleet-catalog-check"));
+      const catalog = await screen.findByTestId("fleet-catalog");
+      expect(catalog).toHaveTextContent(target);
+      expect(catalog).toHaveTextContent("Core build target");
+      expect(catalog).toHaveTextContent("Isolation check version");
+      expect(screen.getByTestId("fleet-catalog-coverage")).toHaveTextContent("42 of 42 known presets listed");
+      expect(screen.getByTestId("fleet-catalog-coverage")).toHaveTextContent("3 managed · 1 local only · 38 unavailable");
+      if (target.startsWith("linux")) {
+        expect(catalog).toHaveTextContent("probe.v2");
+        expect(screen.queryByTestId("fleet-container-check")).toBeNull();
+      } else {
+        const helper = screen.getByTestId("fleet-container-check");
+        expect(helper).toHaveTextContent(target.startsWith("macos") ? "macOS helper checks incomplete" : "Windows helper checks incomplete");
+        expect(helper).toHaveTextContent("External providers remain disabled");
+      }
+      expect(screen.queryByTestId("fleet-cline-check")).toBeNull();
+      expect(invoke.mock.calls.map(([, args]) => (args?.request as Request).command)).toEqual(["agent.catalog", "platform.probe"]);
+      act(() => setLocale("zh-CN"));
+      expect(catalog).toHaveTextContent("Core 构建目标");
+      expect(catalog).toHaveTextContent("隔离检查版本");
+      expect(catalog).toHaveTextContent(target);
+      act(() => fleet.setState({ capabilities: (snap.capabilities ?? []).filter((name) => name !== "run.tools") }));
+      expect(screen.queryByTestId("fleet-catalog")).toBeNull();
+      expect(screen.getByTestId("fleet-catalog-check")).toBeDisabled();
+      expect(invoke).toHaveBeenCalledTimes(2);
+    });
+
+  it.each(["lpac-review", "sandbox-review"])("rejects an unsubscribed %s check before any read", async (mode) => {
+    window.history.replaceState({}, "", "/?fleetFixture=" + mode);
+    vault.setState({ ...vault.getInitialState(), state: "unlocked" }, true);
+    const snap = await invokeOrchestration<OrchestrationSubscriptionSnapshot>("orchestration_subscribe");
+    const capabilities = snap.capabilities ?? [];
+    expect(capabilities).not.toContain("run.tools");
+    fleet.setState({ generation: snap.generation, connected: true, subscriptionId: snap.subscriptionId,
+      capabilities, windowLabel: snap.windowLabel, newRunOpen: true });
+    render(<FleetAgentCapabilities selected="Codex" />);
+    const check = screen.getByTestId("fleet-catalog-check");
+    expect(check).toBeDisabled();
+    fireEvent.click(check);
+    expect(screen.queryByTestId("fleet-catalog")).toBeNull();
+    expect(invoke).not.toHaveBeenCalled();
+  });
+
+  it.each(["x86_64", "aarch64"])("keeps complete helper observations for %s local to the matching OS", (arch) => {
+    const windows = { kind: "windows.lpac.v1", ...controls, job: true, restrictedToken: true } as const;
+    const mac = { kind: "macos.app-sandbox.v1", ...controls, processGroup: true, sandbox: true } as const;
+    for (const [os, helper] of [["windows", windows], ["macos", mac]] as const) {
+      const probe = { ...base, platform: os + "-" + arch, evidenceVersion: helper.kind };
+      expect(validIsolation({ probe, helper })).toBe(true);
+      expect(validIsolation({ probe: { ...probe, networkIsolation: "supported" }, helper })).toBe(false);
+      expect(validIsolation({ probe, helper: { ...helper, cleaned: false } })).toBe(false);
+      for (const platform of ["linux-" + arch, (os === "windows" ? "macos-" : "windows-") + arch, os + "-arm64", os + "-x64"]) {
+        expect(validIsolation({ probe: { ...probe, platform }, helper })).toBe(false);
+      }
+    }
+  });
 });
 
 describe("the Linux host check and separate offline session", () => {
@@ -211,6 +292,23 @@ describe("the Linux host check and separate offline session", () => {
     "will not turn a positive %s claim into an active session", async (evidenceVersion) => {
       await show({ ...linux, evidenceVersion });
       expect(screen.getByRole("alert")).toHaveTextContent("Could not verify host isolation");
+      missing("cline-check");
+      expect(actions()).toEqual([]);
+    });
+
+  it("R2281 a supported Linux ARM64 sandbox cannot open an x86_64-only Cline check", async () => {
+    await show({ ...linux, platform: "linux-aarch64" });
+    expect(get("catalog")).toHaveTextContent("linux-aarch64");
+    expect(get("catalog")).toHaveTextContent(linux.evidenceVersion);
+    missing("cline-check");
+    expect(actions()).toEqual([]);
+  });
+
+  it.each(["linux-x64", "linux-arm64", "linux-aarch64_extra"])(
+    "R2281 rejects active bwrap evidence for an unrecognized %s target and retains the catalog", async (platform) => {
+      await show({ ...linux, platform });
+      expect(screen.getByRole("alert")).toHaveTextContent("Could not verify host isolation");
+      expect(get("catalog")).not.toHaveTextContent(linux.evidenceVersion);
       missing("cline-check");
       expect(actions()).toEqual([]);
     });

@@ -1,13 +1,13 @@
 id: TC-AGENT-043
 title: Keep isolated helper evidence separate from external provider admission
-description: A deliberately incomplete Windows or macOS check projection must never enable an adapter. A browser cannot attest OS behavior.
+description: Compare the running Core target, isolation evidence and all 42 preset limits across six simulated targets. A browser cannot attest OS behavior.
 modes: [browser]
 covers: [F-WS-6]
 fixtures: [reset_db]
 tags: [p0, agents, regression]
 timeout_sec: 90
 steps:
-- open: ${cfg.app.base_url}/?fleetFixture=lpac-review
+- open: ${cfg.app.base_url}/?fleetFixture=catalog-review&probeTarget=windows-x86_64
 - vault_first_run: qa-agent-043
 - wait_for: '[data-testid="welcome-panel"]'
 - click: '[data-testid="home-open-agents"]'
@@ -18,6 +18,15 @@ steps:
 - assert_text:
     selector: '[data-testid="fleet-container-check"]'
     contains: Windows helper checks incomplete
+- assert_text:
+    selector: '[data-testid="fleet-catalog"]'
+    contains: Core build target
+- assert_text:
+    selector: '[data-testid="fleet-catalog"]'
+    contains: windows-x86_64
+- assert_text:
+    selector: '[data-testid="fleet-catalog"]'
+    contains: Isolation check version
 - assert_text:
     selector: '[data-testid="fleet-container-check"]'
     contains: External providers remain disabled on Windows
@@ -36,7 +45,7 @@ steps:
     selector: '[data-testid="fleet-container-check"]'
     contains: Windows helper checks incomplete
 - assert_no_runtime_errors: null
-- open: ${cfg.app.base_url}/?fleetFixture=sandbox-review
+- open: ${cfg.app.base_url}/?fleetFixture=catalog-review&probeTarget=macos-x86_64
 - wait_for: '[data-testid="home-open-agents"]'
 - click: '[data-testid="home-open-agents"]'
 - wait_for: '[data-testid="fleet-task-item-T-141"]'
@@ -46,6 +55,9 @@ steps:
 - assert_text:
     selector: '[data-testid="fleet-container-check"]'
     contains: macOS helper checks incomplete
+- assert_text:
+    selector: '[data-testid="fleet-catalog"]'
+    contains: macos-x86_64
 - assert_text:
     selector: '[data-testid="fleet-container-check"]'
     contains: Signed App Sandbox helper and process group
@@ -69,7 +81,7 @@ steps:
     contains: External providers remain disabled on macOS
 - assert_not_visible: '[data-testid="fleet-cline-check"]'
 - assert_disabled: '[data-testid="fleet-new-run-submit"]'
-- open: ${cfg.app.base_url}/?fleetFixture=lpac-review
+- open: ${cfg.app.base_url}/?fleetFixture=catalog-review&probeTarget=windows-aarch64
 - wait_for: '[data-testid="home-open-agents"]'
 - click: '[data-testid="home-open-agents"]'
 - wait_for: '[data-testid="fleet-task-item-T-141"]'
@@ -81,10 +93,87 @@ steps:
 - wait_for: '[data-testid="fleet-container-check"]'
 - assert_text:
     selector: '[data-testid="fleet-catalog"]'
+    contains: windows-aarch64
+- assert_text:
+    selector: '[data-testid="fleet-catalog-coverage"]'
+    contains: 42 of 42 known presets listed
+- assert_text:
+    selector: '[data-testid="fleet-catalog"]'
     contains: windows.lpac.v1
 - assert_text:
     selector: '[data-testid="fleet-container-check"]'
     contains: External providers remain disabled on Windows
+- assert_not_visible: '[data-testid="fleet-cline-check"]'
+- assert_disabled: '[data-testid="fleet-new-run-submit"]'
+- assert_no_runtime_errors: null
+- open: ${cfg.app.base_url}/?fleetFixture=catalog-review&probeTarget=macos-aarch64
+- wait_for: '[data-testid="home-open-agents"]'
+- click: '[data-testid="home-open-agents"]'
+- wait_for: '[data-testid="fleet-task-item-T-141"]'
+- click: '[data-testid="agents-dispatch-open"]'
+- wait_for: '[data-testid="fleet-new-run-modal"]'
+- click: '[data-testid="fleet-catalog-check"]'
+- assert_text:
+    selector: '[data-testid="fleet-catalog"]'
+    contains: macos-aarch64
+- assert_text:
+    selector: '[data-testid="fleet-container-check"]'
+    contains: macOS helper checks incomplete
+- assert_text:
+    selector: '[data-testid="fleet-container-check"]'
+    contains: External providers remain disabled on macOS
+- assert_text:
+    selector: '[data-testid="fleet-catalog-coverage"]'
+    contains: 42 of 42 known presets listed
+- assert_text:
+    selector: '[data-testid="fleet-catalog-coverage"]'
+    contains: 3 managed · 1 local only · 38 unavailable
+- assert_not_visible: '[data-testid="fleet-cline-check"]'
+- assert_disabled: '[data-testid="fleet-new-run-submit"]'
+- assert_no_runtime_errors: null
+- open: ${cfg.app.base_url}/?fleetFixture=catalog-review&probeTarget=linux-x86_64
+- wait_for: '[data-testid="home-open-agents"]'
+- click: '[data-testid="home-open-agents"]'
+- wait_for: '[data-testid="fleet-task-item-T-141"]'
+- click: '[data-testid="agents-dispatch-open"]'
+- wait_for: '[data-testid="fleet-new-run-modal"]'
+- click: '[data-testid="fleet-catalog-check"]'
+- assert_text:
+    selector: '[data-testid="fleet-catalog"]'
+    contains: linux-x86_64
+- assert_text:
+    selector: '[data-testid="fleet-catalog"]'
+    contains: probe.v2
+- assert_not_visible: '[data-testid="fleet-container-check"]'
+- assert_text:
+    selector: '[data-testid="fleet-catalog-coverage"]'
+    contains: 42 of 42 known presets listed
+- assert_text:
+    selector: '[data-testid="fleet-catalog-coverage"]'
+    contains: 3 managed · 1 local only · 38 unavailable
+- assert_not_visible: '[data-testid="fleet-cline-check"]'
+- assert_disabled: '[data-testid="fleet-new-run-submit"]'
+- assert_no_runtime_errors: null
+- open: ${cfg.app.base_url}/?fleetFixture=catalog-review&probeTarget=linux-aarch64
+- wait_for: '[data-testid="home-open-agents"]'
+- click: '[data-testid="home-open-agents"]'
+- wait_for: '[data-testid="fleet-task-item-T-141"]'
+- click: '[data-testid="agents-dispatch-open"]'
+- wait_for: '[data-testid="fleet-new-run-modal"]'
+- click: '[data-testid="fleet-catalog-check"]'
+- assert_text:
+    selector: '[data-testid="fleet-catalog"]'
+    contains: linux-aarch64
+- assert_text:
+    selector: '[data-testid="fleet-catalog"]'
+    contains: probe.v2
+- assert_not_visible: '[data-testid="fleet-container-check"]'
+- assert_text:
+    selector: '[data-testid="fleet-catalog-coverage"]'
+    contains: 42 of 42 known presets listed
+- assert_text:
+    selector: '[data-testid="fleet-catalog-coverage"]'
+    contains: 3 managed · 1 local only · 38 unavailable
 - assert_not_visible: '[data-testid="fleet-cline-check"]'
 - assert_disabled: '[data-testid="fleet-new-run-submit"]'
 - assert_no_runtime_errors: null
@@ -100,53 +189,110 @@ verification:
     - {step: 5, expectation: Fleet is available.}
     - {step: 7, expectation: The real run dialog is open.}
     - {step: 9, expectation: An incomplete check remains visible.}
-    - {step: 10, expectation: External providers remain disabled.}
-    - {step: 11, expectation: The local network check is separate.}
-    - {step: 12, expectation: Protocol support cannot replace isolation prerequisites.}
-    results: [3, 5, 7, 9, 10, 11, 12]
+    - {step: 10, expectation: The report identifies the build target separately from the check.}
+    - {step: 11, expectation: The x86 build keeps its Windows architecture.}
+    - {step: 12, expectation: The helper version is labeled separately.}
+    - {step: 13, expectation: External providers remain disabled.}
+    - {step: 14, expectation: The local network check is separate.}
+    - {step: 15, expectation: Protocol support cannot replace isolation prerequisites.}
+    results: [3, 5, 7, 9, 10, 11, 12, 13, 14, 15]
   - id: R2
     requirement: Keyboard dismissal and manual retry retain the same trust boundary.
     ui_standard: [UI-BTN-01, UI-KEY-01, UI-PAT-06]
-    actions: [13, 15]
+    actions: [16, 18]
     checkpoints:
-    - {step: 14, expectation: Closing the catalog removes the previous evidence.}
-    - {step: 16, expectation: A fresh read still cannot claim native success.}
-    - {step: 17, expectation: No runtime errors.}
-    results: [14, 16, 17]
+    - {step: 17, expectation: Closing the catalog removes the previous evidence.}
+    - {step: 19, expectation: A fresh read still cannot claim native success.}
+    - {step: 20, expectation: No runtime errors.}
+    results: [17, 19, 20]
   - id: R3
     requirement: macOS evidence must show the signed helper boundary separately from all providers.
     ui_standard: [UI-BTN-01, UI-PAT-06, UI-I18N-01]
-    actions: [18, 20, 22, 24]
+    actions: [21, 23, 25, 27]
     checkpoints:
-    - {step: 19, expectation: The macOS fixture is open.}
-    - {step: 21, expectation: Fleet is ready.}
-    - {step: 23, expectation: A new plan is open.}
-    - {step: 25, expectation: Incomplete checks cannot establish native support.}
-    - {step: 26, expectation: The helper uses an App Sandbox and process group.}
-    - {step: 27, expectation: External providers cannot run.}
-    - {step: 28, expectation: No renderer errors.}
-    results: [19, 21, 23, 25, 26, 27, 28]
+    - {step: 22, expectation: The macOS fixture is open.}
+    - {step: 24, expectation: Fleet is ready.}
+    - {step: 26, expectation: A new plan is open.}
+    - {step: 28, expectation: Incomplete checks cannot establish native support.}
+    - {step: 29, expectation: The Intel macOS build is explicit.}
+    - {step: 30, expectation: The helper uses an App Sandbox and process group.}
+    - {step: 31, expectation: External providers cannot run.}
+    - {step: 32, expectation: No renderer errors.}
+    results: [22, 24, 26, 28, 29, 30, 31, 32]
   - id: R4
     requirement: Distinguish active helper versions from general isolation after closing or changing the host view.
     ui_standard: [UI-BTN-01, UI-KEY-01, UI-PAT-06, UI-I18N-01]
-    actions: [29, 31, 37, 39, 41, 43]
-    results: [30, 32, 33, 34, 35, 36, 38, 40, 42, 44, 45, 46, 47, 48, 49]
+    actions: [33, 35, 41, 43, 45, 47]
+    results: [34, 36, 37, 38, 39, 40, 42, 44, 46, 48, 49, 50, 51, 52, 53, 54, 55]
     checkpoints:
-    - {step: 30, expectation: The previous inspection panel is gone.}
-    - {step: 32, expectation: The macOS check is available again.}
-    - {step: 33, expectation: The report identifies the macOS helper version.}
-    - {step: 34, expectation: The helper check cannot enable macOS providers.}
-    - {step: 35, expectation: No Linux offline check is offered on macOS.}
-    - {step: 36, expectation: The report cannot submit the plan.}
-    - {step: 38, expectation: The new browser example is available.}
-    - {step: 40, expectation: The example Fleet panel is ready.}
-    - {step: 42, expectation: A new plan editor is open.}
-    - {step: 44, expectation: The Windows helper report is visible.}
-    - {step: 45, expectation: The new report identifies the Windows helper version.}
-    - {step: 46, expectation: A separate Windows helper check cannot enable a provider.}
-    - {step: 47, expectation: No Linux offline check is offered on Windows.}
-    - {step: 48, expectation: The new plan still needs explicit input.}
-    - {step: 49, expectation: No renderer errors were reported.}
+    - {step: 34, expectation: The previous inspection panel is gone.}
+    - {step: 36, expectation: The macOS check is available again.}
+    - {step: 37, expectation: The report identifies the macOS helper version.}
+    - {step: 38, expectation: The helper check cannot enable macOS providers.}
+    - {step: 39, expectation: No Linux offline check is offered on macOS.}
+    - {step: 40, expectation: The report cannot submit the plan.}
+    - {step: 42, expectation: The new browser example is available.}
+    - {step: 44, expectation: The example Fleet panel is ready.}
+    - {step: 46, expectation: A new plan editor is open.}
+    - {step: 48, expectation: The Windows helper report is visible.}
+    - {step: 49, expectation: The ARM build reports its own Windows architecture.}
+    - {step: 50, expectation: Every configured preset remains visible.}
+    - {step: 51, expectation: The new report identifies the Windows helper version.}
+    - {step: 52, expectation: A separate Windows helper check cannot enable a provider.}
+    - {step: 53, expectation: No Linux offline check is offered on Windows.}
+    - {step: 54, expectation: The new plan still needs explicit input.}
+    - {step: 55, expectation: No renderer errors were reported.}
+  - id: R5
+    requirement: Show macos-aarch64 independently of preset execution limits and subscription capabilities.
+    ui_standard: [UI-BTN-01, UI-PAT-06, UI-I18N-01]
+    actions: [56, 58, 60, 62]
+    checkpoints:
+    - {step: 57, expectation: The isolated sample is ready.}
+    - {step: 59, expectation: The Fleet panel is open.}
+    - {step: 61, expectation: A new plan is open.}
+    - {step: 63, expectation: The report shows the exact Core build target.}
+    - {step: 64, expectation: The helper has no native success evidence.}
+    - {step: 65, expectation: The helper cannot admit a macOS provider.}
+    - {step: 66, expectation: The entire set of presets remains visible.}
+    - {step: 67, expectation: All preset execution limits remain in force.}
+    - {step: 68, expectation: This subscription does not carry the separate Cline check capability.}
+    - {step: 69, expectation: A target description alone cannot submit an empty plan.}
+    - {step: 70, expectation: No runtime errors were recorded.}
+    results: [57, 59, 61, 63, 64, 65, 66, 67, 68, 69, 70]
+  - id: R6
+    requirement: Show linux-x86_64 independently of preset execution limits and subscription capabilities.
+    ui_standard: [UI-BTN-01, UI-PAT-06, UI-I18N-01]
+    actions: [71, 73, 75, 77]
+    checkpoints:
+    - {step: 72, expectation: The isolated sample is ready.}
+    - {step: 74, expectation: The Fleet panel is open.}
+    - {step: 76, expectation: A new plan is open.}
+    - {step: 78, expectation: The report shows the exact Core build target.}
+    - {step: 79, expectation: The passive Linux check makes no active isolation claim.}
+    - {step: 80, expectation: Windows and macOS helper details are absent.}
+    - {step: 81, expectation: The entire set of presets remains visible.}
+    - {step: 82, expectation: All preset execution limits remain in force.}
+    - {step: 83, expectation: This subscription does not carry the separate Cline check capability.}
+    - {step: 84, expectation: A target description alone cannot submit an empty plan.}
+    - {step: 85, expectation: No runtime errors were recorded.}
+    results: [72, 74, 76, 78, 79, 80, 81, 82, 83, 84, 85]
+  - id: R7
+    requirement: Show linux-aarch64 independently of preset execution limits and subscription capabilities.
+    ui_standard: [UI-BTN-01, UI-PAT-06, UI-I18N-01]
+    actions: [86, 88, 90, 92]
+    checkpoints:
+    - {step: 87, expectation: The isolated sample is ready.}
+    - {step: 89, expectation: The Fleet panel is open.}
+    - {step: 91, expectation: A new plan is open.}
+    - {step: 93, expectation: The report shows the exact Core build target.}
+    - {step: 94, expectation: The passive Linux check makes no active isolation claim.}
+    - {step: 95, expectation: Windows and macOS helper details are absent.}
+    - {step: 96, expectation: The entire set of presets remains visible.}
+    - {step: 97, expectation: All preset execution limits remain in force.}
+    - {step: 98, expectation: This subscription does not carry the separate Cline check capability.}
+    - {step: 99, expectation: A target description alone cannot submit an empty plan.}
+    - {step: 100, expectation: No runtime errors were recorded.}
+    results: [87, 89, 91, 93, 94, 95, 96, 97, 98, 99, 100]
   visual:
   - check: Independent evidence labels
     method: manual
@@ -160,5 +306,5 @@ verification:
     reason: Require the matching taomni-cli windows_isolation_check_denies_unrestricted_invocation_and_releases_temporary_resources test. Verify actual low-privilege token, paired version, negative samples, host listener, process job and deletion after timeout. Require separate provider evidence before activation. Run TC-AGENT-033 for the packaged main desktop.
   - check: Compare active and passive isolation reports
     method: external
-    reason: On matching builds compare probe.v2 and the active platform reports. Require unverified general isolation even for a complete Windows or macOS helper. Confirm mixed reports and unknown positive claims cannot enable a provider.
+    reason: Compare probe.v2 and the active platform reports on native Windows, Linux and macOS x86_64 and aarch64 builds. Under emulation verify the displayed architecture matches the running Core binary. Require separate evidence for any executable capability and retain the Linux x86_64 Cline restriction. Require unverified general isolation even for a complete Windows or macOS helper. Confirm mixed reports and unknown positive claims cannot enable a provider.
 ui_standard: [UI-BTN-01, UI-BTN-04, UI-KEY-01, UI-PAT-06, UI-I18N-01]
