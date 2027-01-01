@@ -40,6 +40,7 @@ export function NotepadCodeMirrorPane({
   testId,
   syntaxPath,
   content,
+  syncExternalContent = true,
   savedLines,
   readOnly,
   wrap,
@@ -70,6 +71,8 @@ export function NotepadCodeMirrorPane({
   testId: string;
   syntaxPath?: string | null;
   content: string;
+  /** Single-owner buffers only seed the initial document. Split panes still follow the shared store. */
+  syncExternalContent?: boolean;
   savedLines: string[];
   readOnly: boolean;
   wrap: boolean;
@@ -244,6 +247,7 @@ export function NotepadCodeMirrorPane({
   }, [syntaxPath, compartments, paneIndex]);
 
   useEffect(() => {
+    if (!syncExternalContent) return;
     // Fast native/WebDriver key streams can update CodeMirror between React
     // renders: the `content` prop arriving here may still be the previous
     // document, and rebuilding the view from it would reorder or duplicate the
@@ -262,7 +266,7 @@ export function NotepadCodeMirrorPane({
       }
     });
     return () => cancelAnimationFrame(frame);
-  }, [content]);
+  }, [content, syncExternalContent]);
 
   useEffect(() => {
     const view = viewRef.current;

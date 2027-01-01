@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import type { EditorView } from "@codemirror/view";
 import { useT } from "../../../lib/i18n";
 import { storage, type Revision, type Space, type StorageStatus } from "../../../lib/storage";
 import { openSettingsSection } from "../../../lib/settingsNavigation";
@@ -39,6 +40,7 @@ export function StorageTextEditor({ source, close }: {
   const [insert, setInsert] = useState(true);
   const [bookmarks, setBookmarks] = useState<number[]>([]);
   const [historical, setHistorical] = useState(!!source.cloud?.history);
+  const view = useRef<EditorView | null>(null);
   const busy = useRef(false);
   const changed = useRef(false);
   const dirty = text !== base.content;
@@ -107,7 +109,9 @@ export function StorageTextEditor({ source, close }: {
     setTask(id);
     setSaved(false);
     setError("");
-    const raw = encodeText(base, text);
+    // The single editor owns the working copy until close. Its transaction
+    // may be newer than the React render that supplied this save handler.
+    const raw = encodeText(base, view.current?.state.doc.toString() ?? text);
     try {
       const next = await storage.saveText(space.id, path, raw, version, id);
       setVersion(next);
@@ -166,13 +170,13 @@ export function StorageTextEditor({ source, close }: {
       </label>
       {loaded && space && <div className="flex h-[46vh] min-h-0 flex-col overflow-hidden border border-theme-border">
         <NotepadCodeMirrorPane testId="storage-editor-pane" paneIndex={0} syntaxPath={path}
-          content={text} savedLines={lines} readOnly={historical || confirm || !!task} wrap={prefs.wrap}
+          content={text} syncExternalContent={false} savedLines={lines} readOnly={historical || confirm || !!task} wrap={prefs.wrap}
           showLineNumbers={prefs.showLineNumbers} fontSizePx={prefs.fontSize} insertMode={insert}
           virtualSpace={false} showChangeHistory={false} symbols={rendering}
           bookmarks={bookmarks} marks={empty} activeMatch={null}
           onChange={(v) => { setText(v); setSaved(false); }}
           onCursorMetrics={nothing} onToggleBookmark={(n) => setBookmarks((v) => v.includes(n) ? v.filter((x) => x !== n) : [...v, n])}
-          onToggleInsertMode={setInsert} onViewReady={nothing} onFocusPane={nothing} />
+          onToggleInsertMode={setInsert} onViewReady={(_, current) => { view.current = current; }} onFocusPane={nothing} />
       </div>}
       <p role="status" data-testid="storage-editor-status">
         {task ? t("centralStorage.busy") : confirm ? t("centralStorage.unsaved") : historical ? t("centralStorage.oldVersion")

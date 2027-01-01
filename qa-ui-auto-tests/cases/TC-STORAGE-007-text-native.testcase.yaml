@@ -37,6 +37,7 @@ steps:
 - wait_for: '[data-testid="storage-editor-path"]'
 - fill: {selector: '[data-testid="storage-editor-path"]', value: archive/notes.md}
 - fill: {selector: '[data-testid="storage-editor-pane"] .cm-content', value: First}
+- assert_text: {selector: '[data-testid="storage-editor-pane"]', contains: First}
 - click: '[data-testid="storage-editor-save"]:enabled'
 - wait_for: {selector: '[data-testid="storage-editor-copy"]:enabled', timeout_sec: 45}
 - assert_text: {selector: '[data-testid="storage-editor-status"]', contains: Version saved}
@@ -70,12 +71,13 @@ verification:
   - id: R1
     requirement: Saves require an explicit action and a cancelled discard retains edits. Both versions remain accessible.
     ui_standard: [UI-DLG-04, UI-FRM-06, UI-BTN-03]
-    actions: [25, 27, 28, 29, 32, 33, 36, 37, 38, 40, 43, 44]
+    actions: [25, 27, 28, 30, 33, 34, 37, 38, 39, 41, 44, 45]
     checkpoints:
-    - {step: 31, expectation: First version saved}
-    - {step: 35, expectation: Original body loaded from storage}
-    - {step: 39, expectation: Edits survive cancelled discard}
-    - {step: 42, expectation: Next version saved}
-    - {step: 46, expectation: Two historical versions}
-    - {step: 47, expectation: No runtime errors}
-    results: [31, 35, 39, 42, 46, 47]
+    - {step: 29, expectation: All typed characters remain in CodeMirror before upload}
+    - {step: 32, expectation: First version saved}
+    - {step: 36, expectation: Original body loaded from storage}
+    - {step: 40, expectation: Edits survive cancelled discard}
+    - {step: 43, expectation: Next version saved}
+    - {step: 47, expectation: Two historical versions}
+    - {step: 48, expectation: No runtime errors}
+    results: [29, 32, 36, 40, 43, 47, 48]
