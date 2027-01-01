@@ -24,7 +24,7 @@ EVENTS = {"ready", "click", "scrolled", "exact", "typing", "focus", "blur", "ifr
           "no-track", "camera", "microphone", "display", "capture-error", "rtc", "transport",
           "iframe-transport", "worker-transport", "wt-error", "wt-unavailable", "rtc-failure", "via-relay",
           "via-host", "via-srflx", "via-prflx", "iframe-error", "worker-error", "fullscreen", "resized",
-          "udp-fallback", "http3", "tls-error", "script", "unsupported", "bridge-absent"}
+          "rejected-addresses", "unexpected-address", "udp-fallback", "http3", "tls-error", "script", "unsupported", "bridge-absent"}
 
 
 class Lab:

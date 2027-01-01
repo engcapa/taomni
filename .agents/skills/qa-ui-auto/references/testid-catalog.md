@@ -289,6 +289,8 @@
 - `[data-testid="bv2-stop-screen"]` — interactive — F-BROWSER-1.bv2-stop-screen
 - `[data-testid="bv2-surface"]` — display — F-BROWSER-1.bv2-surface
 - `[data-testid="bv2-tool-error"]` — display — F-BROWSER-1.bv2-tool-error
+- `[data-navigation-error]` — display — F-BROWSER-1.bv2-navigation-error
+- `[data-page-failure]` — display — F-BROWSER-1.bv2-page-failure
 - `[data-testid="bv2-transfer"]` — display — F-BROWSER-1.bv2-transfer
 - `[data-testid="bv2-transfer-cancel"]` — interactive — F-BROWSER-1.bv2-transfer-cancel
 - `[data-testid="bv2-transfer-pause"]` — interactive — F-BROWSER-1.bv2-transfer-pause

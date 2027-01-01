@@ -23,6 +23,7 @@ class Proxies:
         self.tunnels = {}
         self.listeners = []
         self.refuse = False
+        self.offline = False
         self.user = "probe"
         self.secret = secrets.token_hex(16)
         self.credentials = b"Basic " + base64.b64encode((self.user + ":" + self.secret).encode())
@@ -89,7 +90,16 @@ class Proxies:
         pending = []
         try:
             if kind == "system":
-                self.connects.append("system")
+                # Ignore unrelated background checks. Never forward or log
+                # any request line or proxy credential.
+                async with asyncio.timeout(4):
+                    first = (await reader.readuntil(b"\r\n")).lower()
+                if any(name.encode("ascii") in first for name in (self.lab.access.name, IP, V6)):
+                    self.connects.append("system")
+                return
+            if self.offline:
+                self.connects.append("offline")
+                writer.transport.abort()
                 return
             async with asyncio.timeout(8):
                 dest = await (self.socks(reader, writer) if kind == "socks"

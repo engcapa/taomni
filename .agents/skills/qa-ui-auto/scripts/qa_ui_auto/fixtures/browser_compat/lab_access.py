@@ -65,10 +65,10 @@ def scoped_aliases(stack: ExitStack, name):
                 stack.callback(powershell, f"Remove-NetIPAddress -InterfaceIndex 1 -IPAddress '{address}' "
                                "-PolicyStore ActiveStore -Confirm:$false")
             host_path = Path(os.environ["SystemRoot"]) / "System32/drivers/etc/hosts"
-        alias = f"\n{IP} {name}\n{V6} {name}\n"
+        alias = f"\n{IP} {name}\n{V6} {name}\n127.0.0.1 private-{name}\n::1 private-{name}\n"
         if SYSTEM_NAME == "Darwin":
             command("sudo", "-n", "tee", "-a", host_path, stdin=alias)
-            stack.callback(command, "sudo", "-n", "sed", "-i", "", "/ " + name.replace(".", r"\.") + "$/d", host_path)
+            stack.callback(command, "sudo", "-n", "sed", "-E", "-i", "", "/ (private-)*" + name.replace(".", r"\.") + "$/d", host_path)
         else:
             original = host_path.read_bytes()
             suffix = alias.encode("ascii")

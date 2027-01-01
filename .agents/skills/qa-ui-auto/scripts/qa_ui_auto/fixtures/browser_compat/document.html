@@ -78,6 +78,15 @@ if (p.entry) console.log(p.entry);
 if (p.redirect) fetch(p.base + "hold").then(() => location.replace(p.base + "replacement"));
 if (task === "source") frame(p.base + "child-source");
 if (task === "cross-media") frame(p.cross + p.base + "camera", "camera; microphone");
+if (p.artifact) document.querySelector("#download").href = p.base + p.artifact;
+if (p.blocked) {
+  const tasks = ["127.0.0.1", "[::1]", "private-" + location.hostname].map(host =>
+    fetch("https://" + host + ":" + location.port + p.base + "forbidden", {
+      mode:"no-cors", cache:"no-store", signal:AbortSignal.timeout(15000)
+    }).then(() => false, reason => reason.name === "TypeError")
+  );
+  Promise.all(tasks).then(answers => emit(answers.every(Boolean) ? "rejected-addresses" : "unexpected-address"));
+}
 if (p.route) {
   const worker = new Worker("worker-js");
   worker.onmessage = e => {

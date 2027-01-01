@@ -51,14 +51,19 @@ def receive(sock, stopping, path):
                 # Only fixture names resolve. Never forward queries or
                 # record unrelated names from the browser or desktop.
                 parts = name.split(".")
+                forbidden = parts[0].startswith("private-")
+                if forbidden:
+                    parts[0] = parts[0].removeprefix("private-")
                 owned = (len(parts) == 5 and parts[1:] == ["bv3", "example", "org", ""]
                          and len(parts[0]) == 16
                          and all(c in "0123456789abcdef" for c in parts[0]))
                 if owned:
                     if qtype in (QTYPE.A, QTYPE.AAAA):
-                        addr = A(ADDRESS) if qtype == QTYPE.A else AAAA(V6)
+                        addr = (A("127.0.0.1" if forbidden else ADDRESS) if qtype == QTYPE.A
+                                else AAAA("::1" if forbidden else V6))
                         reply.add_answer(RR(request.q.qname, qtype, rdata=addr, ttl=2))
-                        report.write(f"{parts[0]} {qtype}\n".encode("ascii"))
+                        label = ("private-" if forbidden else "") + parts[0]
+                        report.write(f"{label} {qtype}\n".encode("ascii"))
                 else:
                     reply.header.rcode = RCODE.NXDOMAIN
                 sock.sendto(reply.pack(), peer)

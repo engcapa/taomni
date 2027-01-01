@@ -8,6 +8,34 @@
 
 namespace tao_browser {
 namespace {
+// Preserve the distinction between peer certificate errors, the
+// configured proxy and an ordinary network failure. Fixed routes never
+// retry on another transport after any of these responses.
+constexpr int FailureCategory(int code) {
+  if (code <= -200 && code >= -299) return 1;
+  switch (code) {
+    case ERR_TUNNEL_CONNECTION_FAILED:
+    case ERR_PROXY_AUTH_UNSUPPORTED:
+    case ERR_SOCKS_CONNECTION_FAILED:
+    case ERR_SOCKS_CONNECTION_HOST_UNREACHABLE:
+    case ERR_PROXY_AUTH_REQUESTED:
+    case ERR_PROXY_CONNECTION_FAILED:
+    case ERR_MANDATORY_PROXY_CONFIGURATION_FAILED:
+    case ERR_PROXY_CERTIFICATE_INVALID:
+    case ERR_PROXY_UNABLE_TO_CONNECT_TO_DESTINATION:
+    case ERR_PROXY_AUTH_REQUESTED_WITH_NO_CONNECTION:
+    case ERR_NO_SUPPORTED_PROXIES:
+    case ERR_PROXY_HTTP_1_1_REQUIRED:
+      return 2;
+    default:
+      return 3;
+  }
+}
+static_assert(FailureCategory(ERR_CERT_AUTHORITY_INVALID) == 1);
+static_assert(FailureCategory(ERR_SOCKS_CONNECTION_FAILED) == 2);
+static_assert(FailureCategory(ERR_TUNNEL_CONNECTION_FAILED) == 2);
+static_assert(FailureCategory(ERR_INTERNET_DISCONNECTED) == 3);
+
 void Store(uint8_t* out, uint32_t value) {
   for (int i = 0; i < 4; ++i) out[i] = static_cast<uint8_t>(value >> (8 * i));
 }
@@ -81,8 +109,7 @@ std::shared_ptr<Channel> Channel::Attach(std::shared_ptr<Context> context,
   if (services.load_error) {
     services.load_error = [weak, notify = std::move(services.load_error)](int code) {
       notify(code);
-      const int category = code <= -200 && code >= -299 ? 1 :
-          code == -111 || code == -127 || code == -130 || code == -136 ? 2 : 3;
+      const int category = FailureCategory(code);
       if (auto self = weak.lock(); self && !self->closed_ &&
           !self->Emit(5, 0, category, 0, nullptr, 0)) self->Shutdown();
     };
