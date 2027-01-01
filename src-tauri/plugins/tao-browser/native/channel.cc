@@ -46,6 +46,12 @@ std::shared_ptr<Channel> Channel::Attach(std::shared_ptr<Context> context,
     if (auto self = weak.lock(); self && !self->closed_ &&
         !self->Emit(6, document, flags, kToolVersion, nullptr, 0)) self->Shutdown();
   };
+  services.media_event = [weak](int kind, int request, int document, int code,
+                                const std::string& origins) {
+    if (auto self = weak.lock(); self && !self->closed_ &&
+        !self->Emit(static_cast<uint8_t>(kind), request, code, document,
+                    origins.data(), origins.size())) self->Shutdown();
+  };
   services.tool_reply = [weak](ToolState state, int request, int document) {
     if (auto self = weak.lock(); self && !self->closed_ &&
         !self->Emit(7, request, static_cast<int>(state), document, nullptr, 0)) self->Shutdown();
@@ -176,6 +182,21 @@ bool Channel::Dispatch(Dict d) {
   if (kind == "pageTool") return DispatchTool(d, view);
   if (static_cast<uint32_t>(view) != viewport_) return false;
   if (kind == "sourceControl") return DispatchSource(d);
+  if (kind == "mediaDecision") {
+    const int request = Number(d, "request"), document = Number(d, "document");
+    if (!(tool_flags_ & kDevices) || d->GetSize() != 6 || request < 1 || document < 1) return false;
+    const auto action = d->GetString("action");
+    MediaChoice choice;
+    if (action == "deny") choice = MediaChoice::Deny;
+    else if (action == "block") choice = MediaChoice::Block;
+    else if (action == "allowOnce") choice = MediaChoice::AllowOnce;
+    else if (action == "allowSession") choice = MediaChoice::AllowSession;
+    else if (action == "shareDesktop") choice = MediaChoice::ShareDesktop;
+    else if (action == "revoke") choice = MediaChoice::Revoke;
+    else return false;
+    page_->MediaDecision(request, document, choice);
+    return true;
+  }
   if (kind == "ack") {
     const int frame = Number(d, "frame");
     if (frame <= 0) return false;

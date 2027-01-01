@@ -151,3 +151,24 @@
 }
 .tb-control .tb-frame textarea[readonly] { cursor: text; }
 .tb-frame[data-source-hidden="true"] { visibility: hidden; }
+
+.tb-devices {
+  flex: none;
+  max-block-size: 35%;
+  overflow: auto;
+  color: var(--taomni-danger-text);
+  background: var(--taomni-danger-bg);
+}
+.tb-device {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding: 4px 10px;
+  font-size: var(--taomni-fs-small);
+}
+.tb-device-origin {
+  flex: 1 1 12em;
+  overflow-wrap: anywhere;
+  user-select: text;
+}

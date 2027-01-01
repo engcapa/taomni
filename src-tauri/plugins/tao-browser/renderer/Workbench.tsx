@@ -1,6 +1,7 @@
 import { useEffect, useId, useRef, useState, type KeyboardEvent } from "react";
 import { ConfirmDialog } from "../../../crates/taomni-plugin-api/frontend/ui/ConfirmDialog";
 import { BookmarkDialog, BrowserHome } from "./BrowserHome";
+import { DeviceBar, activeTrack } from "./Devices";
 import { NavigationBar } from "./NavigationBar";
 import { TabStrip, reorder, togglePin, type Tab } from "./TabStrip";
 import type { Api, Panel, Preview, Destination } from "./control";
@@ -53,13 +54,23 @@ export function Workbench({ api, active, t, identity, state, save, choose, busy,
   }, [api, ready]);
   useEffect(() => {
     setTabs((all) => all.map((tab) => tab.port && !pages.current.has(tab.id)
-      ? { ...tab, port: undefined, status: undefined, tools: undefined, preview: undefined, error: true } : tab));
+      ? { ...tab, port: undefined, status: undefined, tools: undefined, media: undefined, preview: undefined, error: true } : tab));
   }, [api, ready]);
   const input = useRef<HTMLInputElement>(null);
   const pending = useRef<AbortController | null>(null);
   const latest = useRef({ tabs, selected, active });
   latest.current = { tabs, selected, active };
   const current = tabs.find((tab) => tab.id === selected)!;
+  const mediaPrompt = current.media?.tracks.some((track) => track.phase === "ask");
+  useEffect(() => {
+    if (active) return;
+    // Do not leave a hidden capture behind an identity switch or a lock.
+    for (const tab of tabs) {
+      for (const track of tab.media?.tracks ?? []) {
+        if (activeTrack(track) && track.phase !== "stopping") tab.port?.media?.(track, "revoke");
+      }
+    }
+  }, [active, tabs]);
   const source = current.source;
   const parent = source && tabs.find((tab) => tab.id === source.parent && tab.port?.owner === source.owner);
   const code = readerStatus(current, parent);
@@ -204,7 +215,7 @@ export function Workbench({ api, active, t, identity, state, save, choose, busy,
     }
     const action = toolShortcut(event.nativeEvent);
     const tools = current.tools;
-    if (!action || !tools || !active || !ready || !current.port || bookmarks || review.data ||
+    if (mediaPrompt || !action || !tools || !active || !ready || !current.port || bookmarks || review.data ||
         privateRevision !== undefined || !toolFocus(event.target, root.current) ||
         !(action === "viewSource" ? tools.source : tools.devTools)) return;
     event.preventDefault();
@@ -213,7 +224,7 @@ export function Workbench({ api, active, t, identity, state, save, choose, busy,
     if (!event.repeat && tools.document && !tools.pending) target(current)(action, tools.document);
   }
   function key(event: KeyboardEvent) {
-    if (!active || event.defaultPrevented || event.nativeEvent.isComposing || event.keyCode === 229
+    if (!active || mediaPrompt || event.defaultPrevented || event.nativeEvent.isComposing || event.keyCode === 229
       || event.altKey || event.repeat || copyRequest || privateRevision !== undefined || bookmarks) return;
     if (event.key === "Tab" && event.ctrlKey && !event.metaKey) {
       event.preventDefault();
@@ -344,6 +355,7 @@ export function Workbench({ api, active, t, identity, state, save, choose, busy,
         }}
         edit={(draft) => { cancel(); patch({ draft, editing: true, preview: undefined, error: false }); }}
         go={() => void resolve(current.draft)} cancel={cancel} />}
+      <DeviceBar tabs={tabs} selected={current} t={t} />
       {copyRequest && source === copyRequest && parent?.port && sourceReady(code) &&
         <ConfirmDialog danger title={t("Copy selected source?", "复制所选源码？")}
           message={t("The selection may contain private data. Copy it to the system clipboard this time?",
@@ -387,6 +399,9 @@ export function Workbench({ api, active, t, identity, state, save, choose, busy,
       active={active && (tab.id === selected || tab === parent) && ready} t={t}
       source={tab === parent ? source?.document : undefined} sourceReady={sourceReady(code)}
       finding={finding === (tab === parent ? selected : tab.id)}
+      onMedia={(media) => {
+        if (pages.current.get(tab.id) === tab.port) patch({ media }, tab.id);
+      }}
       tools={tab === parent ? undefined : tab.tools} dispatch={target(tab)} onTools={(tools) => {
         if (pages.current.get(tab.id) === tab.port) patch({ tools }, tab.id);
       }}
@@ -395,7 +410,7 @@ export function Workbench({ api, active, t, identity, state, save, choose, busy,
         if (pages.current.get(tab.id) !== tab.port) return;
         pages.current.delete(tab.id);
         setTabs((all) => all.map((item) => item.port === tab.port
-          ? { ...item, port: undefined, status: undefined, tools: undefined, preview: undefined, error: true } : item));
+          ? { ...item, port: undefined, status: undefined, tools: undefined, media: undefined, preview: undefined, error: true } : item));
       }} />)}
   </section>;
 }

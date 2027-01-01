@@ -9,6 +9,7 @@ use std::io;
 pub(super) struct Packets {
     sent: u32,
     tools: super::tools::Tools,
+    media: super::media::Requests,
     received: u32,
     viewport: u32,
     source: u32,
@@ -31,6 +32,7 @@ struct Command {
 #[serde(tag = "kind", rename_all = "camelCase", deny_unknown_fields)]
 enum Action {
     PageTool(super::tools::Command),
+    MediaDecision(super::media::Answer),
     SourceControl(super::tools::SourceControl),
     Visibility {
         #[serde(default)]
@@ -118,6 +120,10 @@ impl Packets {
             }
             _ if message.viewport != self.viewport => return Err(invalid()),
             Action::SourceControl(command) => self.tools.source_command(command, self.source)?,
+            Action::MediaDecision(answer) => {
+                self.media
+                    .command(answer, self.source == 0 && self.dimensions.is_some())?;
+            }
             Action::Ack { frame } if self.pending == Some(frame) => self.pending = None,
             Action::Close { .. } => {}
             _ if self.dimensions.is_none() => return Err(invalid()),
@@ -210,6 +216,8 @@ impl Packets {
             }
             6 if payload.is_empty() => self.tools.negotiate(width, height, frame)?,
             7 if payload.is_empty() => self.tools.receipt(width, height, frame)?,
+            8 if self.tools.devices(height) => self.media.issue(height, frame, width, payload)?,
+            9 if payload.is_empty() => self.media.outcome(frame, height, width)?,
             5 if frame == 0 && height == 0 && width <= 3 && payload.is_empty() => {}
             3 | 4 if frame == 0 && height == 0 && width == 0 && payload.is_empty() => {
                 self.ended = bytes[3] == 3;

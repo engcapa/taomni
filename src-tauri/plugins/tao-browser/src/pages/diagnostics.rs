@@ -19,7 +19,7 @@ fn denied() -> io::Error {
 }
 
 #[derive(Default)]
-pub(super) struct Control {
+pub(crate) struct Control {
     revoked: AtomicBool,
     verified: AtomicBool,
     failed: AtomicBool,

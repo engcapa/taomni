@@ -2,6 +2,7 @@ import { useState } from "react";
 import { Button } from "../../../crates/taomni-plugin-api/frontend/ui/Button";
 import { ConfirmDialog } from "../../../crates/taomni-plugin-api/frontend/ui/ConfirmDialog";
 import { ThemedSelect } from "../../../crates/taomni-plugin-api/frontend/ui/ThemedSelect";
+import { SiteDenials } from "./Devices";
 import { Downloads } from "./Downloads";
 import { Sandbox } from "./Policy";
 import { Network } from "./Network";
@@ -106,10 +107,11 @@ function Identities(props: Panel) {
   </>;
 }
 
-function Privacy({ identity, save, t }: Panel) {
+function Privacy(props: Panel) {
+  const { identity, save, t } = props;
   const [confirm, setConfirm] = useState(false);
   return <>
-    <p>{t("No site, pop-up or agent permissions have been granted.", "尚未授予站点、弹窗或 Agent 权限。")}</p>
+    <SiteDenials {...props} />
     <Button variant="danger" disabled={!identity.bookmarks.length} onClick={() => setConfirm(true)}>
       {t("Clear bookmarks", "清除书签")} ({identity.bookmarks.length})
     </Button>

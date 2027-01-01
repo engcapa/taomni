@@ -5,12 +5,14 @@ import { IconButton } from "../../../crates/taomni-plugin-api/frontend/ui/IconBu
 import { ModuleActionMenu } from "../../../crates/taomni-plugin-api/frontend/ui/ModuleActionMenu";
 import { SectionTabs, sectionTab } from "../../../crates/taomni-plugin-api/frontend/ui/SectionTabs";
 import type { Preview, Translate } from "./control";
+import type { MediaState } from "./media";
 import type { ToolStatus } from "./pageTools";
 import type { Binding, PagePort, Status } from "./PageSurface";
 
 export type Tab = {
   port?: PagePort;
   tools?: ToolStatus;
+  media?: MediaState;
   source?: { owner: Binding; parent: number; document: number; origin: string; snapshot: boolean; wrap: boolean };
   id: number;
   draft: string;
@@ -25,7 +27,8 @@ export type Tab = {
 export function tabName(tab: Tab, t: Translate) {
   const origin = tab.source?.origin || tab.status?.origin || tab.preview?.origin;
   const title = origin ? origin.replace(/^https?:\/\//, "").replace(/\/$/, "") : t("New tab", "新标签页");
-  return (tab.ephemeral ? t("Private · ", "无痕 · ") : "") +
+  return (tab.media?.tracks.some((track) => track.phase === "active") ? t("Capturing · ", "采集中 · ") : "") +
+    (tab.ephemeral ? t("Private · ", "无痕 · ") : "") +
     (tab.source ? t("Source · ", "源码 · ") : "") + title;
 }
 

@@ -17,6 +17,7 @@ struct EngineLease {
   Route route;
   // The installed owner opts in. Old candidates never see additional packets.
   bool tools = false;
+  bool devices = false;
   // The policy owner supplies one approved initial destination and services
   // for each handle. It cannot substitute the identity's request context.
   std::function<bool(uint32_t, Services&, std::string&,

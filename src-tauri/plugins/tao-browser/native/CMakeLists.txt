@@ -14,7 +14,8 @@ if(NOT TAO_CEF_API STREQUAL "15800" AND NOT (WIN32 AND TAO_CEF_API STREQUAL "156
 endif()
 add_library(tao_browser_page OBJECT
   page.cc context.cc channel.cc downloads.cc transport.cc session.cc engine.cc
-  devtools.cc views_dock.cc source_capture.cc source_text.cc source_view.cc page_source.cc)
+  devtools.cc views_dock.cc source_capture.cc source_text.cc source_view.cc page_source.cc
+  media_access.cc stop_capture.cc)
 option(TAO_VIEWS_DOCK_PROTOTYPE "Use a native Views opener in the dock qualification build" OFF)
 if(TAO_VIEWS_DOCK_PROTOTYPE)
   target_compile_definitions(tao_browser_page PRIVATE TAO_VIEWS_DOCK_PROTOTYPE)

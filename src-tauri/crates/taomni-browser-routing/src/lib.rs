@@ -2,6 +2,7 @@
 pub mod address_space;
 pub mod change_review;
 pub mod launch;
+pub mod media;
 pub mod module_grants;
 pub mod portable;
 pub mod portable_mapping;

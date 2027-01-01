@@ -74,6 +74,7 @@ struct Session {
     settings: Settings,
     store: Store,
     local: local_policy::Local,
+    denials: pages::media::Denials,
     routes: network_status::Routes,
     launches: pages::launch::Book,
     inbox: links::Inbox,
@@ -88,6 +89,7 @@ impl Session {
         let (store, settings) = Store::open(root)?;
         Ok(Self {
             local: local_policy::Local::read(&store, &settings),
+            denials: pages::media::Denials::open(&store),
             routes: network_status::Routes::default(),
             launches: Default::default(),
             store,

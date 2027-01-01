@@ -16,6 +16,7 @@ class Client final : public Page,
                      public CefRequestHandler,
                      public CefResourceRequestHandler,
                      public CefPermissionHandler,
+                     public CefDisplayHandler,
                      public CefDialogHandler,
                      public CefJSDialogHandler,
                      public CefContextMenuHandler,
@@ -40,6 +41,8 @@ class Client final : public Page,
       source_ = std::make_shared<PageSource>(!(services_->tool_flags & kPrivate), services_->tool_reply,
           [this](int w, int h, const void* pixels) { Deliver(w, h, pixels); });
     }
+    if ((services_->tool_flags & kDevices) && services_->media_event)
+      media_ = std::make_shared<MediaAccess>(services_->media_event);
     tools_ = std::make_shared<DevTools>(services_->tool_reply, services_->tool_flags & kPrivate);
 #ifdef TAO_VIEWS_DOCK_PROTOTYPE
     if (services_->tool_flags & kDevTools) {
@@ -65,6 +68,7 @@ class Client final : public Page,
   CefRefPtr<CefLifeSpanHandler> GetLifeSpanHandler() override { return this; }
   CefRefPtr<CefRenderHandler> GetRenderHandler() override { return this; }
   CefRefPtr<CefLoadHandler> GetLoadHandler() override { return this; }
+  CefRefPtr<CefDisplayHandler> GetDisplayHandler() override { return this; }
   CefRefPtr<CefPermissionHandler> GetPermissionHandler() override { return this; }
   CefRefPtr<CefDialogHandler> GetDialogHandler() override { return this; }
   CefRefPtr<CefJSDialogHandler> GetJSDialogHandler() override { return this; }
@@ -147,6 +151,7 @@ class Client final : public Page,
       find_.clear();
       dirty_ = false;
     }
+    if (source && media_) media_->Cancel();
     displaying_ = source;
     auto host = browser_->GetHost();
     if (source_) source_->Viewport(source, width, height, focused);
@@ -166,6 +171,7 @@ class Client final : public Page,
     return true;
   }
   void Hide() override {
+    if (media_) media_->Cancel();
     visible_ = focused_ = false;
     tools_->Background();
     if (source_) source_->Viewport(0, width_, height_, false);
@@ -253,6 +259,7 @@ class Client final : public Page,
                       CefRefPtr<CefRequest> request, bool, bool) override {
     if (!frame || !request || !Allowed(request->GetURL(), request->GetMethod(), true, frame->IsMain()))
       return true;
+    if (media_) media_->Cancel(frame);
     if (frame->IsMain()) {
       if (source_) source_->Capture().Begin(request->GetURL());
       ++navigation_;
@@ -349,10 +356,21 @@ class Client final : public Page,
     cb->Select(nullptr);
     return true;
   }
-  bool OnRequestMediaAccessPermission(CefRefPtr<CefBrowser>, CefRefPtr<CefFrame>,
-      const CefString&, uint32_t, CefRefPtr<CefMediaAccessCallback> cb) override {
-    cb->Cancel();
+  bool OnRequestMediaAccessPermission(CefRefPtr<CefBrowser> browser, CefRefPtr<CefFrame> frame,
+      const CefString& origin, uint32_t mask, CefRefPtr<CefMediaAccessCallback> cb) override {
+    if (media_ && Interactive() && !navigating_ && !displaying_ && browser_->IsSame(browser))
+      media_->Request(browser, frame, document_, origin, mask, cb);
+    else cb->Cancel();
     return true;
+  }
+  void MediaDecision(int request, int document, MediaChoice choice) override {
+    if (media_) media_->Decide(request, document, choice,
+        Interactive() && !displaying_ && !navigating_ && document == document_);
+  }
+  void OnMediaAccessChange(CefRefPtr<CefBrowser> browser, bool video, bool audio) override {
+    if (!browser_ || !browser_->IsSame(browser)) return;
+    if (media_ && Current() && media_->Owns(video, audio)) media_->Changed(video, audio);
+    else if (video || audio) Close(true);
   }
   bool OnShowPermissionPrompt(CefRefPtr<CefBrowser>, uint64_t, const CefString&, uint32_t,
                               CefRefPtr<CefPermissionPromptCallback> cb) override {
@@ -396,6 +414,7 @@ class Client final : public Page,
     Close(true);
   }
   void OnBeforeClose(CefRefPtr<CefBrowser>) override {
+    if (media_) media_->Retire();
     revoked_.store(true);
     browser_ = nullptr;
     downloads_.Revoke();
@@ -431,6 +450,7 @@ class Client final : public Page,
   const std::shared_ptr<const Services> services_;
   Downloads downloads_;
   std::shared_ptr<DevTools> tools_;
+  std::shared_ptr<MediaAccess> media_;
   std::shared_ptr<PageSource> source_;
   int displaying_ = 0;
   CefRefPtr<ViewsDock> dock_;

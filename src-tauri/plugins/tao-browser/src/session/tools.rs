@@ -67,6 +67,10 @@ pub(super) struct Tools {
 }
 
 impl Tools {
+    pub(super) fn devices(&self, document: u32) -> bool {
+        self.flags & 4 != 0 && document != 0 && self.document == document
+    }
+
     pub fn negotiate(&mut self, flags: u32, version: u32, document: u32) -> io::Result<()> {
         if version != 1
             || flags == 0

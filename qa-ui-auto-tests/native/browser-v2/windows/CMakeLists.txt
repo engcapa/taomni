@@ -32,7 +32,7 @@ if(TAO_SIGNED_ENGINE)
     "${native}/downloads.cc" "${native}/transport.cc" "${native}/session.cc"
     "${native}/engine.cc" "${native}/devtools.cc" "${native}/views_dock.cc"
     "${native}/source_capture.cc" "${native}/source_text.cc" "${native}/source_view.cc"
-    "${native}/page_source.cc")
+    "${native}/page_source.cc" "${native}/media_access.cc" "${native}/stop_capture.cc")
   target_include_directories(tao_signed_page PRIVATE "${CEF_ROOT}")
   target_compile_features(tao_signed_page PRIVATE cxx_std_20)
   target_compile_definitions(tao_signed_page PRIVATE CEF_USE_SANDBOX CEF_API_VERSION=15800

@@ -23,6 +23,7 @@ mod diagnostics;
 pub(crate) mod launch;
 #[cfg(test)]
 mod lifecycle;
+pub(crate) mod media;
 mod owners;
 mod relay;
 mod temporary;
@@ -62,6 +63,7 @@ pub(super) struct Request {
 }
 
 struct Admission {
+    denials: Option<media::Denials>,
     start: Option<launch::Start>,
     owner: Owner,
     destination: url::Url,
@@ -147,6 +149,7 @@ impl Request {
             return Err(rejected());
         }
         Ok(Admission {
+            denials: (!self.ephemeral).then(|| session.denials.clone()),
             start: None,
             owner: Owner {
                 host: id(&owner.host_instance)?,

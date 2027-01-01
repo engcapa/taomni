@@ -3,6 +3,7 @@ import { Search, X } from "lucide-react";
 import { IconButton } from "../../../crates/taomni-plugin-api/frontend/ui/IconButton";
 import { PageContextMenu, type Location } from "./PageContextMenu";
 import { isMac, type Hit, type SourceAction, type ToolDispatch, type ToolStatus } from "./pageTools";
+import type { MediaState, Reply } from "./media";
 import type { Translate } from "./control";
 
 // Only an authenticated native owner may supply a PagePort. The page receives
@@ -15,6 +16,7 @@ export type Status = { loading: boolean; canBack: boolean; canForward: boolean; 
 type Event = {
   owner: Binding; sequence: number;
 } & (
+  | { kind: "media"; media: MediaState }
   | { kind: "tools"; tools: ToolStatus }
   | { kind: "status"; status: Status }
   | { kind: "navigation"; outcome: "certificate" | "proxy" | "network" | null }
@@ -36,6 +38,7 @@ export type PagePort = {
   visible: (visible: boolean, width: number, height: number, source?: number) => void;
   source?: (action: SourceAction, doc: number, dark?: boolean) => boolean;
   tool?: ToolDispatch;
+  media?: Reply;
   hit?: (x: number, y: number, frame: number) => Hit | undefined;
   command: (action: "back" | "forward" | "stop" | "reload" | "find" | "findPrevious" | "endFind", text?: string) => void;
   close: (force: boolean) => Promise<boolean>;
@@ -59,7 +62,8 @@ export function pixels(width: number, height: number, bytes: Uint8Array) {
 }
 
 export function PageSurface({ port, active, t, onRevoked, onStatus, onVisit, finding, endFind,
-  tools, onTools, dispatch, source, sourceReady }: {
+  tools, onTools, dispatch, source, sourceReady, onMedia }: {
+  onMedia?: (media: MediaState) => void;
   source?: number;
   sourceReady?: boolean;
   port: PagePort;
@@ -147,7 +151,9 @@ export function PageSurface({ port, active, t, onRevoked, onStatus, onVisit, fin
       if (!live || !sameOwner(event.owner, port.owner)) return;
       if (event.sequence !== sequence + 1) { revoke(); return; }
       sequence = event.sequence;
-      if (event.kind === "tools") {
+      if (event.kind === "media") {
+        onMedia?.(event.media);
+      } else if (event.kind === "tools") {
         onTools?.(event.tools);
       } else if (event.kind === "status") {
         lastStatus = event.status;

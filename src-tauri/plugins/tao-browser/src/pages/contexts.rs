@@ -113,6 +113,7 @@ pub(super) struct Root {
     uncertain: AtomicBool,
     released: Arc<AtomicBool>,
     pub(super) pool: Arc<super::connected::Pool>,
+    pub(super) devices: Arc<std::sync::Mutex<taomni_browser_routing::media::Session>>,
 }
 
 impl Root {
@@ -151,6 +152,7 @@ impl Root {
             uncertain: AtomicBool::new(false),
             released: Arc::default(),
             pool: Arc::default(),
+            devices: Default::default(),
         }))
     }
 

@@ -156,6 +156,7 @@ impl Session {
                     "routeRevision":self.routes.revision(id), "effectiveRoute":route,
                     "reviewRequired":review, "tabs":self.pages.count(id),
                     "downloads":self.pages.active_downloads(id), "reason":reason,
+                    "denials":self.denials.summary(id),
                     "actualSandbox":self.pages.sandbox(id), "diagnosticBlocked":diagnostic,
                 }),
             );
@@ -271,6 +272,13 @@ impl Session {
             .ok_or_else(stale)?
             .preferences
             .network;
+        if let Edit::ForgetDenial { id: rule } = change.edit {
+            if change.review.is_some() {
+                return Err(stale());
+            }
+            self.denials.clear(id, rule, check)?;
+            return Ok(self.state());
+        }
         if matches!(
             change.edit,
             Edit::StopDiagnostic { .. } | Edit::RetryCleanup

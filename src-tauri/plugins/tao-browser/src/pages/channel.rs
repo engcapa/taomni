@@ -135,6 +135,7 @@ pub(super) fn serve(
     let live = || !stop.load(Ordering::Acquire) && platform.current(owner.generation);
     let mut socket = pair(listener, secrets.0, secrets.1, live)?;
     let context = root.context(owner, page.ephemeral)?;
+    let mut media = super::media::Binding::new(&root, owner.identity, page.denials.clone());
     if !live() {
         return Err(closed());
     }
@@ -167,7 +168,8 @@ pub(super) fn serve(
                     verified.store(engine.sandbox_verified(), Ordering::Release);
                     ready = true;
                 }
-                Event::Page(id, data) if &id == owner && ready => {
+                Event::Page(id, mut data) if &id == owner && ready => {
+                    media.event(&mut data)?;
                     if data[3] == 3 {
                         // The renderer drops its WebSocket on the close receipt.
                         // Retain the session through end and, on the last page, Q.
@@ -204,7 +206,8 @@ pub(super) fn serve(
         }
         match socket.read() {
             Ok(Message::Binary(bytes)) if ready && live() && engine.current() => {
-                engine.send(&bytes)?
+                let prepared = media.command(&bytes)?;
+                engine.send(prepared.as_deref().unwrap_or(&bytes))?
             }
             Err(e) if pending(&e) => {
                 if idle {

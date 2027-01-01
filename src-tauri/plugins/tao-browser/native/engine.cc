@@ -15,6 +15,8 @@ namespace {
 bool SafeFlags(CefRefPtr<CefCommandLine> args) {
   for (const auto* key : {"no-sandbox", "disable-gpu-sandbox", "no-zygote-sandbox",
                           "single-process", "in-process-gpu", "disable-web-security",
+                          "enable-media-stream", "use-fake-ui-for-media-stream",
+                          "auto-select-desktop-capture-source", "auto-select-screen-capture-source",
                           "allow-sandbox-debugging", "remote-debugging-port",
                           "remote-debugging-pipe", "enable-unsafe-swiftshader",
                           "ignore-certificate-errors", "disable-software-compositing-fallback",
@@ -248,7 +250,8 @@ class Engine final : public CefApp, public CefBrowserProcessHandler, public CefT
           !page.services.current) return false;
       page.context = context_;
       if (lease_.tools) {
-        page.services.tool_flags = kDevTools | kSource | (lease_.route.ephemeral ? kPrivate : 0);
+        page.services.tool_flags = kDevTools | kSource | (lease_.devices ? kDevices : 0) |
+                                   (lease_.route.ephemeral ? kPrivate : 0);
       }
       page.services.current = [active = std::move(page.services.current),
                                route = lease_.route.current, qualified = lease_.qualified] {

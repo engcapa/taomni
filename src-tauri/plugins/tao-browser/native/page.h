@@ -3,6 +3,7 @@
 #include "context.h"
 #include "downloads.h"
 #include "page_tools.h"
+#include "media_access.h"
 
 #include <cstdint>
 #include <functional>
@@ -30,6 +31,7 @@ struct Services {
   std::shared_ptr<const DownloadServices> downloads;
   int tool_flags = 0;
   ToolReply tool_reply;
+  MediaEvent media_event;
   Capabilities tool_capabilities;
 };
 
@@ -39,6 +41,7 @@ class Page : public CefClient {
  public:
   static CefRefPtr<Page> Open(std::shared_ptr<Context> context,
                               std::shared_ptr<const Services> services);
+  virtual void MediaDecision(int request, int document, MediaChoice choice) = 0;
   virtual void PageTool(const ToolRequest& request) = 0;
   virtual void SourceControl(const SourceCommand& command) = 0;
   virtual bool Navigate(const std::string& url) = 0;

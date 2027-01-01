@@ -44,6 +44,7 @@ fn invalid() -> io::Error {
     io::Error::other("browser-data-invalid")
 }
 
+#[derive(Clone)]
 pub(crate) struct Store(PathBuf);
 
 impl Store {

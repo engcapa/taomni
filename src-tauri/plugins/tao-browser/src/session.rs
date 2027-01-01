@@ -8,6 +8,7 @@ use std::{
 };
 use uuid::Uuid;
 pub mod driver;
+pub(crate) mod media;
 mod packets;
 mod tools;
 

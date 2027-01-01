@@ -1,3 +1,4 @@
+import { DeviceAccess } from "./media";
 import { PageTools } from "./pageTools";
 import type { Binding, PagePort } from "./PageSurface";
 
@@ -32,6 +33,7 @@ export function pagePort(stream: PageStream): PagePort {
   let visible = false;
   let source = 0;
   let lastPaint = 0;
+  const devices = new DeviceAccess(write, (media) => emit({ kind: "media", media } as Body));
   const tools = new PageTools((status) => emit({ kind: "tools", tools: status } as Body));
 
   function emit(body: Body) {
@@ -91,7 +93,14 @@ export function pagePort(stream: PageStream): PagePort {
         emit(event);
         return;
       }
-      if (bytes[3] === 6 && bytes.length === 28) return tools.capabilities(w, h, frame);
+      if (bytes[3] === 6 && bytes.length === 28) {
+        tools.capabilities(w, h, frame);
+        return devices.capabilities(w, frame);
+      }
+      if (bytes[3] === 8 && bytes.length <= 1053) {
+        return devices.request(frame, h, w, decoder.decode(bytes.subarray(28)), visible && !source && !stopping);
+      }
+      if (bytes[3] === 9 && bytes.length === 28) return devices.outcome(frame, h, w);
       if (bytes[3] === 7 && bytes.length === 28) return tools.receipt(w, h, frame);
       if (frame || h) throw Error("payload");
       if (bytes[3] === 5 && w <= 3 && bytes.length === 28) {
@@ -150,6 +159,9 @@ export function pagePort(stream: PageStream): PagePort {
           Number.isInteger(x) && Number.isInteger(y) && x >= 0 && y >= 0 && x < width && y < height) {
         return { x, y, frame, viewport };
       }
+    },
+    media(track, action) {
+      if (!ended && !stopping) devices.choose(track, action, visible && !source);
     },
     tool(action, doc, hit) {
       if (source || !visible || stopping || ended) return false;
