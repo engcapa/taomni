@@ -125,10 +125,29 @@ impl OrchestrationService {
         action(current)
     }
 
+    /// Start buffering before taking the snapshot. Otherwise a commit between
+    /// returning the snapshot and creating the receiver has no observer.
+    pub(crate) fn subscribe_with_events(
+        &self,
+        label: &str,
+    ) -> Result<
+        (
+            SubscriptionSnapshot,
+            broadcast::Receiver<OrchestrationEvent>,
+        ),
+        OrchestrationError,
+    > {
+        let receiver = self.event_receiver();
+        self.subscribe(label).map(|snapshot| (snapshot, receiver))
+    }
+
     pub fn subscribe(
         &self,
         window_label: impl Into<String>,
     ) -> Result<SubscriptionSnapshot, OrchestrationError> {
+        // Capture lock state and epoch together before inspecting modules or
+        // waiting on the store. Unlock alone does not increment the epoch.
+        let requested = self.request_authority.load(Ordering::Acquire);
         let label = window_label.into();
         if self.is_frozen() {
             return Err(startup::unavailable(&label, self.startup_error));
@@ -149,11 +168,11 @@ impl OrchestrationService {
         let store = self
             .store_guard()
             .map_err(|err| startup::subscription_failure(&label, err, cfg!(windows)))?;
-        let slot_epoch = self.vault_epoch();
+        let slot_epoch = requested & !VAULT_LOCKED_BIT;
         let mut snapshot = store.build_snapshot_for_window(
-            sub_id.clone(),
+            sub_id,
             &label,
-            !self.read_only && !self.is_vault_locked(),
+            !self.read_only && requested & VAULT_LOCKED_BIT == 0 && !self.is_vault_locked(),
         )?;
         if label == "main"
             && !self.read_only
@@ -245,21 +264,54 @@ impl OrchestrationService {
         snapshot.settings["interfaceSummary"] = json!(
             crate::orchestration::interface_inventory::advertised(self, &label)
         );
-        if let Ok(mut subs) = self.subscriptions.lock() {
-            subs.insert(
-                sub_id.clone(),
-                Active {
-                    handle: SubscriptionHandle {
-                        subscription_id: sub_id,
-                        window_label: label,
-                        generation: self.generation.clone(),
-                    },
-                    activation: Default::default(),
-                    serial: Default::default(),
-                    interface: Default::default(),
-                },
-            );
+        drop(store);
+        self.publish_subscription(requested, snapshot)
+    }
+
+    fn publish_subscription(
+        &self,
+        requested: u64,
+        snapshot: SubscriptionSnapshot,
+    ) -> Result<SubscriptionSnapshot, OrchestrationError> {
+        // Use the same short gate as lock, unlock and shutdown. No profile
+        // reads, store access or host calls while publishing the handle.
+        let _gate = self
+            .authority_gate
+            .lock()
+            .map_err(|_| owner_subscription_lost())?;
+        if self.is_frozen() {
+            return Err(startup::unavailable(
+                &snapshot.window_label,
+                self.startup_error,
+            ));
         }
+        if snapshot.window_label == "main"
+            && self.request_authority.load(Ordering::Acquire) != requested
+        {
+            return Err(OrchestrationError::new(
+                ErrorCode::VaultLocked,
+                true,
+                "orch.error.vaultEpochChanged",
+            ));
+        }
+        let handle = SubscriptionHandle {
+            subscription_id: snapshot.subscription_id.clone(),
+            window_label: snapshot.window_label.clone(),
+            generation: self.generation.clone(),
+        };
+        let mut subscriptions = self
+            .subscriptions
+            .lock()
+            .map_err(|_| owner_subscription_lost())?;
+        subscriptions.insert(
+            handle.subscription_id.clone(),
+            Active {
+                handle,
+                activation: Default::default(),
+                serial: Default::default(),
+                interface: Default::default(),
+            },
+        );
         Ok(snapshot)
     }
 
@@ -320,3 +372,13 @@ impl OrchestrationService {
         self.events_tx.subscribe()
     }
 }
+
+impl OrchestrationEvent {
+    pub(crate) fn follows_snapshot(&self, generation: &str, watermark: u64) -> bool {
+        self.generation == generation && self.seq.parse::<u64>().is_ok_and(|seq| seq > watermark)
+    }
+}
+
+#[cfg(test)]
+#[path = "subscription_publication_tests.rs"]
+mod publication_tests;

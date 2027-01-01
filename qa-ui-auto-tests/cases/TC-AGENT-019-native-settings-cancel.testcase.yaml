@@ -184,6 +184,16 @@ verification:
       once across repository, profile and worktrees. Compare logical bytes, allocated blocks, signed deltas and time
       spent sampling. Require one checkout per blocked Worker and none after reopen. Reject disclosure of paths and
       content. Verify full volume usage and real provider processes independently.
+  - method: external
+    check: Change the Vault state during native main subscription and stop Core during a second subscription.
+    reason: Exercise lock, unlock and a complete lock and unlock cycle while the initial snapshot is still pending.
+      No stale main snapshot or handle may survive. A fresh subscription while locked must retain public recovery
+      and stop controls without personal decisions. A detached observer stays public. Shutdown admits no late handles.
+  - method: external
+    check: Commit on both sides of the desktop snapshot watermark and before the first notification read.
+    reason: Match a same-generation commit after the watermark to a single invalidation, including decimal sequences
+      above 2^53. Do not replay earlier events or another generation. Verify lag forces resynchronization and
+      private actions do not disclose bodies or paths to other windows. Record only counts and redacted cursors.
   - check: Native runtime boundary
     method: automated
     reason: The refreshed snapshot must come from the desktop orchestration service.

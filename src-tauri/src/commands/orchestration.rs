@@ -120,15 +120,13 @@ pub async fn orchestration_subscribe(
     window: WebviewWindow,
     state: State<'_, AppState>,
 ) -> Result<SubscriptionSnapshot, String> {
-    let snapshot = state
-        .core
-        .orchestration
-        .subscribe(window.label())
-        .map_err(|e| serde_json::to_string(&e).unwrap_or(e.message_key))?;
     let service = state.core.orchestration.service().clone();
+    let (snapshot, mut rx) = service
+        .subscribe_with_events(window.label())
+        .map_err(|e| serde_json::to_string(&e).unwrap_or(e.message_key))?;
     let sub_id = snapshot.subscription_id.clone();
     let expected_gen = snapshot.generation.clone();
-    let mut rx = service.event_receiver();
+    let watermark = snapshot.watermark_seq.parse::<u64>().unwrap_or(0);
     tauri::async_runtime::spawn(async move {
         loop {
             match rx.recv().await {
@@ -136,7 +134,7 @@ pub async fn orchestration_subscribe(
                     if !service.has_subscription(&sub_id) {
                         break;
                     }
-                    if event.generation == expected_gen {
+                    if event.follows_snapshot(&expected_gen, watermark) {
                         // The window notification is an invalidation signal only.
                         // Do not disclose a main-only action type to detached windows.
                         let event_type = if (window.label() != "main"
