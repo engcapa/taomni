@@ -75,7 +75,9 @@ impl Vault {
         password: &str,
         permit: &CoreOperationPermit,
     ) -> Result<(), String> {
-        self.verify_export_password(password, permit.kind(), || permit.check_current())
+        self.verify_operation_password(password, permit.kind(), OperationKind::ExportSecret, || {
+            permit.check_current()
+        })
     }
 
     pub(crate) fn verify_mfa_host_export_password(
@@ -83,16 +85,29 @@ impl Vault {
         password: &str,
         permit: &OperationPermit,
     ) -> Result<(), String> {
-        self.verify_export_password(password, permit.kind(), || permit.check_current())
+        self.verify_operation_password(password, permit.kind(), OperationKind::ExportSecret, || {
+            permit.check_current()
+        })
     }
 
-    fn verify_export_password(
+    pub(crate) fn verify_mfa_sync_password(
+        &self,
+        password: &str,
+        permit: &OperationPermit,
+    ) -> Result<(), String> {
+        self.verify_operation_password(password, permit.kind(), OperationKind::DatasetSync, || {
+            permit.check_current()
+        })
+    }
+
+    fn verify_operation_password(
         &self,
         password: &str,
         kind: OperationKind,
+        expected: OperationKind,
         current: impl Fn() -> Result<(), taomni_plugin_api::services::CoreServiceError>,
     ) -> Result<(), String> {
-        if kind != OperationKind::ExportSecret {
+        if kind != expected {
             return Err("PERMISSION_DENIED".into());
         }
         current().map_err(|e| e.kind().to_string())?;

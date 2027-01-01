@@ -11762,8 +11762,9 @@ dependencies = [
 
 [[package]]
 name = "taomni-plugin-mfa"
-version = "0.1.3"
+version = "0.1.4"
 dependencies = [
+ "hex",
  "png 0.18.1",
  "quircs",
  "rusqlite",
@@ -11772,7 +11773,9 @@ dependencies = [
  "taomni-mfa-engine",
  "taomni-plugin-api",
  "taomni-plugin-sdk",
+ "taomni-sync",
  "tempfile",
+ "uuid",
  "zeroize",
 ]
 

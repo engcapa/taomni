@@ -1,4 +1,4 @@
-//! Native authorization for the two MFA operations that carry grants.
+//! Native-only permissions for MFA export, replication and reset.
 use std::{sync::Arc, time::Instant};
 
 use serde_json::{Value, json};
@@ -25,6 +25,35 @@ impl PluginRegistry {
             .map_err(|error| error.to_string())?;
         super::migration_commit::validate_manifest(&manifest)?;
         Ok(super::verify::installed_proof_paths(&directory))
+    }
+
+    pub(crate) fn replicate_mfa(
+        &self,
+        payload: Value,
+        password: Option<&str>,
+        deadline: Instant,
+    ) -> Result<Value, PluginError> {
+        let services = self.services.as_ref().ok_or_else(missing)?;
+        self.invoke_scoped_inner(
+            OWNER,
+            "sync/replicate",
+            &uuid::Uuid::new_v4().to_string(),
+            OperationKind::DatasetSync,
+            deadline,
+            |permit| {
+                // A fresh plain pairing code always needs the master password. Only
+                // an opaque, vault-bound local grant may be reused by the coordinator.
+                match payload["type"].as_str() {
+                    Some("pair") => services
+                        .vault
+                        .verify_mfa_sync_password(password.unwrap_or_default(), permit)
+                        .map_err(PluginError::HostRequest)?,
+                    Some("run") if password.is_none() => (),
+                    _ => return Err(service_error(CoreServiceError::PermissionDenied)),
+                }
+                Ok(payload)
+            },
+        )
     }
 
     pub(crate) fn export_mfa_uri(
