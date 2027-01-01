@@ -21,6 +21,7 @@ import { FleetInbox } from "./FleetFeedList";
 import { FleetNewRunModal } from "./FleetNewRunModal";
 import { FleetModelArtifacts } from "./FleetModelArtifacts";
 import { FleetSettingsModal } from "./FleetSettingsModal";
+import { useDispatchGate } from "./useDispatchGate";
 import { FleetTaskDetail } from "./FleetTaskDetail";
 import { FleetUsageView } from "./FleetUsageView";
 
@@ -119,6 +120,7 @@ export function AgentsPlatformView({ docked = false }: { docked?: boolean } = {}
   }, []);
 
   const selectedTask = store.tasks.find((item) => item.id === store.selectedTaskId);
+  const gate = useDispatchGate(automationOpen ? undefined : selectedTask?.id);
   const selectedApprovals = selectedTask
     ? store.approvals.filter((a) => a.taskId === selectedTask.id && a.runId === selectedTask.runId && a.dispatchId === selectedTask.activeDispatchId)
       .sort((a, b) => Number(b.state === "open") - Number(a.state === "open") || b.createdAtMs - a.createdAtMs || a.id.localeCompare(b.id))
@@ -271,6 +273,7 @@ export function AgentsPlatformView({ docked = false }: { docked?: boolean } = {}
             <FleetTaskDetail
               key={JSON.stringify([store.generation, selectedTask?.id, selectedTask?.activeDispatchId])}
               task={selectedTask}
+              dispatchGate={gate}
               approvals={selectedApprovals}
               question={selectedQuestion}
               annotations={store.annotations}

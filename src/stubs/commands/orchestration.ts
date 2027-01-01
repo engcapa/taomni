@@ -44,6 +44,7 @@ import { createSeedState, type StubState } from "./orchestrationSeed";
 import { phoneInvitationFixture } from "./orchestrationPhoneInvitation";
 import { handoffFixture } from "./orchestrationHandoff";
 import { prChecksFixture, refreshFixture, resetPrChecksFixture } from "./orchestrationPrChecks";
+import { gateFixture, withGateFixture } from "./orchestrationGate";
 import { raceFixture, withRaceFixture } from "./orchestrationRace";
 import { reviewFixture, withReviewFixture } from "./orchestrationReanchor";
 import { branchesFixture } from "./orchestrationBranches";
@@ -84,7 +85,7 @@ export async function invokeOrchestration<T>(cmd: string, args: Record<string, u
   }
   if (cmd === "orchestration_subscribe") {
     const snapshot = subscriptionFixture(state, SAMPLE_DIFF_LINES);
-    return withClineProbe(withReviewFixture(state, withRaceFixture(state, snapshot))) as T;
+    return withClineProbe(withReviewFixture(state, withRaceFixture(state, withGateFixture(state, snapshot)))) as T;
   }
   if (cmd === "orchestration_acp_background") {
     return (offlineOutputFixture(args, state) ?? acpControlFixture(args, state.generation)) as T;
@@ -149,6 +150,7 @@ export async function invokeOrchestration<T>(cmd: string, args: Record<string, u
     const params = req.params ?? {};
     state.seq += 1;
     const now = Date.now();
+    if (command === "gate.create" || command === "gate.resolve") return gateFixture(state, command, params, requestId) as T;
     if (command === "race.select") return raceFixture(state, params, requestId) as T;
     const reviewAction = reviewFixture(state, command, params, requestId);
     if (reviewAction) return reviewAction as T;

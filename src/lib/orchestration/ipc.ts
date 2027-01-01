@@ -39,6 +39,7 @@ export interface OrchestrationTask {
   id: string;
   runId: string;
   parentTaskId?: string | null;
+  dispatchGate?: import("./dispatchGate").DispatchGate | null;
   title: string;
   agentId: string;
   branch: string;

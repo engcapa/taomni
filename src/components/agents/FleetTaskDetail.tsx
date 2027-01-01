@@ -18,7 +18,7 @@ import { useBranchApproval } from "./FleetBranchPlan";
 import { useDelegateReview } from "./FleetDelegatePlan";
 import { blockedPlanPreset } from "../../lib/orchestration/planPreset";
 import { canReviewModel } from "../../lib/orchestration/modelReview";
-import { useEffect, useState, type KeyboardEvent } from "react";
+import { useEffect, useState, type KeyboardEvent, type ReactNode } from "react";
 import {
   AlertTriangle,
   GitBranch,
@@ -66,6 +66,7 @@ function submitChord(e: KeyboardEvent<HTMLTextAreaElement>, submit: () => void) 
 }
 
 interface FleetTaskDetailProps {
+  dispatchGate?: ReactNode;
   task: OrchestrationTask | undefined;
   approvals: OrchestrationApproval[];
   question: OrchestrationQuestion | undefined;
@@ -83,6 +84,7 @@ interface FleetTaskDetailProps {
 
 export function FleetTaskDetail({
   task,
+  dispatchGate,
   approvals,
   question,
   annotations,
@@ -339,6 +341,7 @@ export function FleetTaskDetail({
         </div>
       </div>
 
+      {dispatchGate}
       {!readOnly && !locked && label === "main" && <FleetTaskNotice task={task} />}
 
       {frozen && <p role="status" className="text-xs text-[var(--taomni-warning-text)]">

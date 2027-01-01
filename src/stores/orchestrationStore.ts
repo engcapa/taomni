@@ -229,7 +229,8 @@ export const useOrchestrationStore = create<OrchestrationUiState>((set, get, api
           ? prevSelected
           : (snap.tasks[0]?.id ?? null);
       const feedRegistry = readLinks(snap);
-      const capabilities = snap.capabilities?.filter((c) => (feedRegistry || c !== "feed.links") && (snap.windowLabel === "main" || c !== "race.select"));
+      const capabilities = snap.capabilities?.filter((c) => (feedRegistry || c !== "feed.links")
+        && (snap.windowLabel === "main" || (c !== "race.select" && c !== "gate.create")));
       set({
         loading: false,
         connected: true,

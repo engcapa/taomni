@@ -27700,6 +27700,22 @@ controls:
   - '[data-testid="fleet-flow-summary-T-145"]'
   - '[data-testid="fleet-flow-summary-T-147"]'
   - '[data-testid="fleet-flow-summary-T-149"]'
+- id: fleet-dispatch-gate
+  selector: '[data-testid="fleet-dispatch-gate"]'
+  kind: display
+  optional: true
+- id: fleet-dispatch-gate-pause
+  selector: '[data-testid="fleet-dispatch-gate-pause"]'
+  kind: interactive
+  optional: true
+- id: fleet-dispatch-gate-allow
+  selector: '[data-testid="fleet-dispatch-gate-allow"]'
+  kind: interactive
+  optional: true
+- id: fleet-dispatch-gate-result
+  selector: '[data-testid="fleet-dispatch-gate-result"]'
+  kind: display
+  optional: true
 - id: fleet-task-item
   selector: '[data-testid^="fleet-task-item-"]'
   kind: interactive
@@ -27833,6 +27849,8 @@ R1821–R1825 的 TC-AGENT-353、354 在离线 ACP 工作区复核公开 JSON Li
 合并主线 0d67fa60f 后，TC-AGENT-ORACLE-03 和 TC-AGENT-HBASE-FLAGS-03 另核对服务令牌与共享存储设备密钥。通用凭据入口拒绝读取或替换两者，撤回指定服务令牌不应影响存储登记。真实验收另列。
 
 合入 d5c1c8f09 后，TC-AGENT-296、326、MODULE-01、02、03 只接受 TaOffice Image 0.2.5、PDF 0.3.47、Visio 0.4.11。历史轮次保留原版本。六个目标的原生证据分别采集。
+
+R2611–R2615 的 TC-AGENT-GATE-01 核对明确确认、取消、原任务回查与失效撤回，放行不等于执行成功。
 
 R2606–R2610 的 TC-AGENT-006 分开核对问题回答与本人调度暂停，重启、过期或权限变更时重新核对原任务。
 

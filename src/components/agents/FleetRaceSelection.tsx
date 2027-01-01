@@ -3,6 +3,7 @@ import { confirmAppDialog } from "../../lib/appDialogs";
 import { useT } from "../../lib/i18n";
 import { orchestrationRequest } from "../../lib/orchestration/ipc";
 import { preservedCount, raceClosed, raceGroups, type Contest, type RaceChoice } from "../../lib/orchestration/raceSelection";
+import { watchTaskReadback } from "../../stores/taskReadback";
 import { observeOwner } from "../../stores/observedOwner";
 import { useOrchestrationStore as fleet, type OrchestrationUiState as State } from "../../stores/orchestrationStore";
 import { useVaultStore } from "../../stores/vaultStore";
@@ -33,30 +34,6 @@ function context(state: State, taskId: string) {
   if (!actor || state.loading) return null;
   const task = state.tasks.find((row) => row.id === taskId)!;
   return JSON.stringify([actor, state.subscriptionId, raceGroups(state.tasks, task.runId)]);
-}
-
-// A command may refresh once. Do not follow an unrelated subscription or
-// replace the contestant list while that refresh is still in flight.
-function watchReadback() {
-  const start = fleet.getState();
-  let invalid = false;
-  let started = false;
-  let renewed: State | undefined;
-  const stop = fleet.subscribe((state) => {
-    // Other listeners clear their own state inside the publication. A nested
-    // notification can arrive first, with both loading flags already false.
-    if (state.loading) started = true;
-    else if (started && !renewed) renewed = state;
-    const snapshot = renewed ?? start;
-    if ((renewed && state.loading) || state.subscriptionId !== snapshot.subscriptionId || state.tasks !== snapshot.tasks) {
-      invalid = true;
-    }
-  });
-  return {
-    stop,
-    current: () => !invalid,
-    renewed: () => !!renewed && renewed.subscriptionId !== start.subscriptionId,
-  };
 }
 
 type Props = {
@@ -115,7 +92,7 @@ export function FleetRaceSelection({ taskId, runId, pending, busy, setBusy, clea
     const params = { ...choice, generation: fleet.getState().generation, runId };
     const controller = new AbortController();
     let timer: number | undefined;
-    let readback: ReturnType<typeof watchReadback> | undefined;
+    let readback: ReturnType<typeof watchTaskReadback> | undefined;
     const flight: Flight = {
       current: owner.current,
       release(unmount = false) {
@@ -159,7 +136,7 @@ export function FleetRaceSelection({ taskId, runId, pending, busy, setBusy, clea
       if (count === undefined) return report();
       // Only this confirmed command may renew the subscription to read the closed group.
       // Keep watching the original actor, task, run and generation during renewal.
-      const snapshot = watchReadback();
+      const snapshot = watchTaskReadback();
       readback = snapshot;
       flight.current = () => actor.current() && snapshot.current();
       await fleet.getState().refresh();

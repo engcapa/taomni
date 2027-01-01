@@ -6726,6 +6726,10 @@
   ↳ `[data-testid="fleet-flow-summary-T-145"]` — alias
   ↳ `[data-testid="fleet-flow-summary-T-147"]` — alias
   ↳ `[data-testid="fleet-flow-summary-T-149"]` — alias
+- `[data-testid="fleet-dispatch-gate"]` — display [optional] — F-WS-6.fleet-dispatch-gate
+- `[data-testid="fleet-dispatch-gate-pause"]` — interactive [optional] — F-WS-6.fleet-dispatch-gate-pause
+- `[data-testid="fleet-dispatch-gate-allow"]` — interactive [optional] — F-WS-6.fleet-dispatch-gate-allow
+- `[data-testid="fleet-dispatch-gate-result"]` — display [optional] — F-WS-6.fleet-dispatch-gate-result
 - `[data-testid^="fleet-task-item-"]` — interactive — F-WS-6.fleet-task-item
   ↳ `[data-testid="fleet-task-item-T-141"]` — alias
   ↳ `[data-testid="fleet-task-item-T-142"]` — alias
