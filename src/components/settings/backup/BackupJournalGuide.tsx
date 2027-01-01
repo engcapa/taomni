@@ -22,6 +22,8 @@ const failures = {
   inventory: ["orchestration.restartInventory", "orchestration.restartInventoryHelp"],
   saved: ["orchestration.restartSaved", "orchestration.restartSavedHelp"],
   legacy: ["orchestration.restartLegacy", "orchestration.restartLegacyHelp"],
+  orphaned: ["orchestration.restartOrphaned", "orchestration.restartOrphanedHelp"],
+  primary: ["orchestration.restartPrimary", "orchestration.restartPrimaryHelp"],
   rotation: ["orchestration.restartRotation", "orchestration.restartRotationHelp"],
   cleanup: ["orchestration.restartCleanup", "orchestration.restartCleanupHelp"],
   changed: ["orchestration.restartChanged", "orchestration.restartChangedHelp"],
@@ -76,7 +78,8 @@ export function BackupJournalGuide() {
               value={failure} onChange={(event) => {
                 setPhase("before");
                 setResult("");
-                setFailure(event.target.value);
+                // Only the explicit no-failure option may restore the templates.
+                setFailure(event.currentTarget.selectedIndex < 0 ? "controls" : event.currentTarget.value);
               }}>
               <option value="">{t("orchestration.restartOther")}</option>
               {Object.entries(failures).map(([key, [label]]) => (
@@ -95,7 +98,10 @@ export function BackupJournalGuide() {
               <select className="taomni-input w-full" data-testid="backup-journal-phase"
                 value={phase} onChange={(event) => {
                   setResult("");
-                  setPhase(event.target.value);
+                  if (event.currentTarget.selectedIndex < 0) {
+                    setPhase("before");
+                    setFailure("controls");
+                  } else setPhase(event.currentTarget.value);
                 }}>
                 <option value="before">{t("orchestration.rotationBefore")}</option>
                 <option value="inputs">{t("orchestration.inputReviewPhase")}</option>

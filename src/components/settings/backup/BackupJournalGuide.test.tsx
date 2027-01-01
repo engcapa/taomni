@@ -291,3 +291,39 @@ it("reserves unmodified Escape for one guide dismissal and keeps held or modifie
   expect(outer).toHaveBeenCalledOnce();
   expect(controls.invoke).not.toHaveBeenCalled();
 });
+
+it.each([
+  ["orphaned", "A number does not identify the original restore", "编号不能证明文件属于哪一次还原"],
+  ["primary", "Never promote a sidecar", "不要把伴随文件改作主库"],
+])("separates %s evidence from repairable permissions and clears the old command", (reason, english, chinese) => {
+  render(<BackupPreviousAgents />);
+  open();
+  choose("eligible");
+  const problem = screen.getByTestId("backup-restart-problem");
+  fireEvent.change(problem, { target: { value: reason } });
+  expect(problem).toHaveValue(reason);
+  expect(screen.getByTestId("backup-restart-stop")).toHaveTextContent(english);
+  expect(guide().querySelector("code, input, textarea, button")).toBeNull();
+  expect(screen.queryByTestId("backup-journal-phase")).toBeNull();
+  expect(next()).toBeNull();
+  act(() => setLocale("zh-CN"));
+  expect(screen.getByTestId("backup-restart-stop")).toHaveTextContent(chinese);
+  fireEvent.change(problem, { target: { value: "" } });
+  expect(select()).toHaveValue("");
+  expect(next()).toBeNull();
+  expect(controls.invoke).not.toHaveBeenCalled();
+});
+
+it.each(["restart-problem", "journal-phase"])("withdraws templates if %s loses its selected option", (name) => {
+  render(<BackupPreviousAgents />);
+  open();
+  choose("eligible");
+  const picker = screen.getByTestId("backup-" + name);
+  fireEvent.change(picker, { target: { value: "missing-choice" } });
+  expect(screen.getByTestId("backup-restart-stop")).toHaveTextContent("Do not recreate an instruction");
+  expect(guide()).not.toHaveTextContent("taomni-cli");
+  expect(next()).toBeNull();
+  fireEvent.keyDown(screen.getByTestId("backup-restart-problem"), { key: "Escape" });
+  expect(toggle()).toHaveFocus();
+  expect(controls.invoke).not.toHaveBeenCalled();
+});

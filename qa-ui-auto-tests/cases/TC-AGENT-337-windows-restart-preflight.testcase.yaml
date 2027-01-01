@@ -1,7 +1,7 @@
 id: TC-AGENT-337
 title: Preserve original Windows restore inputs when restart checks fail
-description: The Settings guide withdraws permission commands and explains each stopped restart. Browser steps never
-  execute a restore or a CLI command.
+description: The Settings guide withdraws permission commands and explains each stopped restart. Browser steps never execute
+  a restore or a CLI command.
 modes:
 - browser
 covers:
@@ -75,6 +75,30 @@ steps:
 - assert_text:
     selector: '[data-testid="backup-restart-stop"]'
     contains: cannot prove the original contents
+- select_option:
+    selector: '[data-testid="backup-restart-problem"]'
+    value: orphaned
+- assert_text:
+    selector: '[data-testid="backup-restart-stop"]'
+    contains: A number does not identify the original restore
+- assert_text:
+    selector: '[data-testid="backup-restart-stop"]'
+    contains: A missing journal alone cannot show that publication finished
+- assert_not_visible: '[data-testid="backup-journal-command"]'
+- assert_not_visible: '[data-testid="backup-journal-phase"]'
+- assert_not_visible: '[data-testid="backup-journal-next"]'
+- select_option:
+    selector: '[data-testid="backup-restart-problem"]'
+    value: primary
+- assert_text:
+    selector: '[data-testid="backup-restart-stop"]'
+    contains: Never promote a sidecar
+- assert_text:
+    selector: '[data-testid="backup-restart-stop"]'
+    contains: distinguish an originally empty position from a missing database
+- assert_not_visible: '[data-testid="backup-journal-command"]'
+- assert_not_visible: '[data-testid="backup-journal-phase"]'
+- assert_not_visible: '[data-testid="backup-journal-next"]'
 - select_option:
     selector: '[data-testid="backup-restart-problem"]'
     value: changed
@@ -186,16 +210,17 @@ verification:
     - step: 22
       expectation: The renderer reports no runtime errors.
   - id: R2
-    requirement: Keep numbered gaps, older copies and interrupted rollback states distinct, then return to the initial
-      guide.
+    requirement: Keep numbered gaps, older copies and interrupted rollback states distinct, then return to the initial guide.
     ui_standard: *id002
     actions:
     - 23
     - 25
     - 27
     - 29
-    - 33
     - 35
+    - 41
+    - 45
+    - 47
     results:
     - 24
     - 26
@@ -203,11 +228,21 @@ verification:
     - 30
     - 31
     - 32
+    - 33
     - 34
     - 36
     - 37
     - 38
     - 39
+    - 40
+    - 42
+    - 43
+    - 44
+    - 46
+    - 48
+    - 49
+    - 50
+    - 51
     checkpoints:
     - step: 24
       expectation: The inventory includes original absences.
@@ -216,67 +251,96 @@ verification:
     - step: 28
       expectation: A digestless legacy input is not historical proof.
     - step: 30
-      expectation: A failure after initial checks does not guarantee rollback.
+      expectation: The guidance explains the evidence gap. It must say “A number does not identify the original restore”.
     - step: 31
-      expectation: Uncertain write history requires isolation.
+      expectation: The guidance explains the evidence gap. It must say “A missing journal alone cannot show that publication
+        finished”.
     - step: 32
-      expectation: The stop outcome offers no repair command.
+      expectation: There is no remaining journal-command action for this evidence gap.
+    - step: 33
+      expectation: There is no remaining journal-phase action for this evidence gap.
     - step: 34
-      expectation: Escape returns focus to the local toggle.
+      expectation: There is no remaining journal-next action for this evidence gap.
     - step: 36
-      expectation: The guide reopens at its original decision.
+      expectation: The guidance explains the evidence gap. It must say “Never promote a sidecar”.
     - step: 37
-      expectation: The prior failure is cleared.
+      expectation: The guidance explains the evidence gap. It must say “distinguish an originally empty position from a missing
+        database”.
     - step: 38
-      expectation: Previous approval advice cannot reappear.
+      expectation: There is no remaining journal-command action for this evidence gap.
     - step: 39
+      expectation: There is no remaining journal-phase action for this evidence gap.
+    - step: 40
+      expectation: There is no remaining journal-next action for this evidence gap.
+    - step: 42
+      expectation: A failure after initial checks does not guarantee rollback.
+    - step: 43
+      expectation: Uncertain write history requires isolation.
+    - step: 44
+      expectation: The stop outcome offers no repair command.
+    - step: 46
+      expectation: Escape returns focus to the local toggle.
+    - step: 48
+      expectation: The guide reopens at its original decision.
+    - step: 49
+      expectation: The prior failure is cleared.
+    - step: 50
+      expectation: Previous approval advice cannot reappear.
+    - step: 51
       expectation: The renderer reports no runtime errors.
   - id: R3
-    requirement: Only plain Escape dismisses the open journal guide. Keep Settings open and forget any prior guidance when returning.
+    requirement: Only plain Escape dismisses the open journal guide. Keep Settings open and forget any prior guidance when
+      returning.
     ui_standard: *id002
     actions:
-    - 40
-    - 42
-    - 44
-    - 47
+    - 52
+    - 54
+    - 56
+    - 59
     results:
-    - 41
-    - 43
-    - 45
-    - 46
-    - 48
-    - 49
-    - 50
+    - 53
+    - 55
+    - 57
+    - 58
+    - 60
+    - 61
+    - 62
     checkpoints:
-    - step: 41
+    - step: 53
       expectation: The reviewed outcome is visible before testing keyboard dismissal.
-    - step: 43
+    - step: 55
       expectation: Modified Escape cannot dismiss the journal or its parent window.
-    - step: 45
+    - step: 57
       expectation: Focus stays on the local opener after Escape on that button.
-    - step: 46
+    - step: 58
       expectation: Only the guide is closed.
-    - step: 48
+    - step: 60
       expectation: Opening again restores keyboard focus to the first decision.
-    - step: 49
+    - step: 61
       expectation: A previous outcome cannot restore its permission advice.
-    - step: 50
+    - step: 62
       expectation: The renderer reports no runtime errors.
   visual:
   - check: Read both languages in light and dark themes with 10 and 18 px text.
     method: manual
     reason: Check wrapping, keyboard focus, IME composition and visible status changes in the owning window.
   native:
-  - check: Briefly hide and restore the main window, then repeat with a Vault lock and unlock while the guide shows a permission template.
+  - check: Briefly hide and restore the main window, then repeat with a Vault lock and unlock while the guide shows a permission
+      template.
     method: external
-    reason: Verify no prior template or decision reappears, even during a transition shorter than a repaint.
-      Hold Escape and test IME composition separately. Never run a template or change any permission in this UI check.
+    reason: Verify no prior template or decision reappears, even during a transition shorter than a repaint. Hold Escape and
+      test IME composition separately. Never run a template or change any permission in this UI check.
   - check: Verify interrupted Windows rollback on NTFS against the actual generation and original files.
     method: external
     reason: Check damaged controls, substituted files, final-member digest mismatch, ordinal holes, concurrent replacement,
       partial rollback, ownership and a clean restart using isolated profiles.
   - check: Repeat the uncommitted and legacy mixed rollback controls with the committed cleanup guide available.
     method: external
-    reason: Confirm these transactions never use the committed staging procedure. Check the separate committed
-      interruption matrix in TC-AGENT-342 on a new profile.
+    reason: Confirm these transactions never use the committed staging procedure. Check the separate committed interruption
+      matrix in TC-AGENT-342 on a new profile.
+  - check: Compare separate Windows records for orphaned copies and a missing primary.
+    method: external
+    reason: On isolated Windows profiles with signed builds, preserve the original inventory and ACLs. Compare an originally
+      absent slot, an unexpected missing primary, an unassigned numbered copy and a documented completion. Confirm that the
+      guide does not start an inspection or modify a file. Verify the offline instructions separately.
 ui_standard: *id002
