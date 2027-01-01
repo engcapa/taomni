@@ -14,7 +14,7 @@ type Reply = (u64, Value, Option<&'static str>, String);
 
 // The namespace is assigned by the writer, never selected by a caller.
 // Older coordinator-resolvable gates keep their existing IDs and contract.
-const PREFIX: &str = "gate-main-";
+pub(in crate::orchestration) const PREFIX: &str = "gate-main-";
 
 fn stale() -> OrchestrationError {
     OrchestrationError::new(ErrorCode::PreviewStale, false, "orch.error.previewStale")

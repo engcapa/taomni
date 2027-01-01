@@ -438,7 +438,12 @@ fn r44_transport_admission_epoch_survives_blocking_pool_delay() {
 #[test]
 fn r44_state_commit_rolls_back_after_revocation_but_keeps_external_receipt() {
     use std::sync::mpsc;
-    for (command, receipt_survives) in [("settings.update", false), ("domain.execute", true)] {
+    for (command, receipt_survives) in [
+        ("settings.update", false),
+        ("domain.execute", true),
+        ("race.select", false),
+        ("race.create", true),
+    ] {
         let svc = Arc::new(OrchestrationService::open_in_memory("r44-commit").unwrap());
         let epoch = svc.capture_request_epoch(command).unwrap();
         let (ready_tx, ready_rx) = mpsc::channel();

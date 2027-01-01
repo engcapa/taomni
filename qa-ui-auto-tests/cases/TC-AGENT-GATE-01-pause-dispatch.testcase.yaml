@@ -247,6 +247,9 @@ verification:
   - check: Use separately authorized isolated records to change the writer, lock state, task, subscription or permission while a decision is pending.
     method: external
     reason: Earlier confirmations and late replies must not affect another context. Check IME composition, independent upstream blockers and immediate first dispatch after release.
+  - check: In an approved host fixture, open and resolve an owner dispatch hold and an ordinary gate. Compare the same event cursor from the unlocked main window, a detached window and a locked session.
+    method: external
+    reason: Only the unlocked owner sees the hold identity and decision. Other readers receive a neutral invalidation at each original hold sequence, retain ordinary gate events, and gain no power to release the owner hold. The scheduler still receives both original resolutions.
 ui_standard:
 - UI-A11Y-01
 - UI-A11Y-02

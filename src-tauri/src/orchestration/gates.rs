@@ -12,11 +12,18 @@ mod task_barriers;
 
 /// Durable marker set by Core, never supplied by an approval caller.
 pub(crate) fn is_main_only_event(event: &OrchestrationEvent) -> bool {
+    // Dispatch holds are private. Ordinary gates keep their existing
+    // coordinator-visible events and are still resolved with their own id.
+    let owner_hold = matches!(event.event_type.as_str(), "gate.opened" | "gate.resolved")
+        && event
+            .entity_id
+            .starts_with(super::dispatch_cmd::task_gate::PREFIX);
     matches!(
         event.event_type.as_str(),
         "domain.sqlite_metadata_read"
             | "checkpoint.captured"
             | "checkpoint.publication_aborted"
+            | "race.winner_selected"
             | "usage.bill_verified"
             | "document.recovered"
             | "provider.account_selected"
@@ -44,7 +51,8 @@ pub(crate) fn is_main_only_event(event: &OrchestrationEvent) -> bool {
             | "model.gemini_reviewed"
             | "model.deepseek_reviewed"
             | "dispatch.acp_text_reviewed"
-    ) || (event.event_type.starts_with("approval.") && event.projection["desktopOnly"] == true)
+    ) || owner_hold
+        || (event.event_type.starts_with("approval.") && event.projection["desktopOnly"] == true)
 }
 
 // Keep the wire fields explicit and independent. A non-owner snapshot must
@@ -631,7 +639,7 @@ impl OrchestrationStore {
                  'omittedCount', COALESCE(json_array_length(h.omitted_ranges_json), 0)
               ) FROM handoffs h WHERE h.source_task_id = t.id ORDER BY h.updated_at DESC, h.rowid DESC LIMIT 1),
              (SELECT race_id FROM races WHERE race_id=json_extract(t.spec_json,'$.raceId')
-                 AND run_id=t.run_id AND winner_task_id IS NULL),
+                 AND run_id=t.run_id AND winner_task_id IS NULL AND settled_at IS NULL),
              CASE WHEN d.slot_held=1 AND d.state='active' AND EXISTS(
                  SELECT 1 FROM sessions s WHERE s.dispatch_id=d.id AND s.context_generation=d.epoch
                     AND s.foreground_state='waiting_background' AND s.liveness='live'
@@ -686,11 +694,12 @@ impl OrchestrationStore {
                 "retryBlocked":r.get::<_,bool>(16)?
             }))
         };
-        let items = stmt
+        let mut items = stmt
             .query_map(params![run_id, self.generation()], map_row)
             .map_err(|e| store_err("list tasks", e))?
             .collect::<rusqlite::Result<Vec<_>>>()
             .map_err(|e| store_err("read task", e))?;
+        super::races::selection::retain_registered(self, &mut items);
         Ok(Value::Array(items))
     }
 

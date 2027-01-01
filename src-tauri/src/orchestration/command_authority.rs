@@ -117,10 +117,6 @@ pub(super) fn verify_live_mutation(
 pub(super) fn must_preserve_effect_receipt(command: &str) -> bool {
     matches!(
         command,
-        "domain.execute"
-            | "checkpoint.capture"
-            | "checkpoint.restore"
-            | "race.create"
-            | "race.select"
+        "domain.execute" | "checkpoint.capture" | "checkpoint.restore" | "race.create"
     )
 }

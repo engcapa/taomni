@@ -6,6 +6,7 @@ use super::super::store::OrchestrationStore;
 use super::{RaceContestant, RaceSelectionReceipt, load_race_contestants};
 use rusqlite::{OptionalExtension, params};
 use serde_json::{Value, json};
+use std::collections::HashMap;
 
 type Result<T> = std::result::Result<T, OrchestrationError>;
 
@@ -31,14 +32,18 @@ struct Candidate {
     contestants: Vec<RaceContestant>,
 }
 
-fn registered(
-    store: &OrchestrationStore,
-    race: &str,
-    run: &str,
-    winner: &str,
-    dispatch: &str,
-    members: &[RaceContestant],
-) -> Result<()> {
+// race.create requests exactly these two actions. mint_dispatch_grant copies
+// the scope at claim time. Both records must independently match the contract.
+fn race_scope(raw: &str) -> bool {
+    serde_json::from_str::<[String; 2]>(raw).is_ok_and(|[a, b]| {
+        matches!(
+            (a.as_str(), b.as_str()),
+            ("worktree:read", "worktree:write") | ("worktree:write", "worktree:read")
+        )
+    })
+}
+
+fn roster_prefix<'a>(race: &'a str, members: &[RaceContestant]) -> Result<&'a str> {
     let prefix = race
         .strip_prefix("race-")
         .and_then(|id| id.get(..6))
@@ -46,7 +51,6 @@ fn registered(
     if !(2..=3).contains(&members.len()) {
         return Err(corrupt());
     }
-    let mut origin = None;
     for (index, member) in members.iter().enumerate() {
         if members[..index].iter().any(|prior| {
             prior.task_id == member.task_id
@@ -57,7 +61,6 @@ fn registered(
             return Err(corrupt());
         }
         let tree = format!("wt-race-{prefix}-{}", index + 1);
-        let path = member.worktree_path.to_str().ok_or_else(corrupt)?;
         if member
             .worktree_path
             .file_name()
@@ -66,10 +69,65 @@ fn registered(
         {
             return Err(corrupt());
         }
+    }
+    Ok(prefix)
+}
+
+/// The task query already narrows a race to the same run and an open result.
+/// A spec can name any race, so expose the id only after matching the entire
+/// stored roster to these rows. Read each roster once, even with many claims.
+pub(in crate::orchestration) fn retain_registered(store: &OrchestrationStore, rows: &mut [Value]) {
+    let mut groups: HashMap<String, Vec<usize>> = HashMap::new();
+    for (index, row) in rows.iter_mut().enumerate() {
+        if let Value::String(race) = row["openRaceId"].take() {
+            groups.entry(race).or_default().push(index);
+        }
+    }
+    for (race, indices) in groups {
+        let Ok(members) = load_race_contestants(store, &race) else {
+            continue;
+        };
+        if roster_prefix(&race, &members).is_err() {
+            continue;
+        }
+        let confirmed = members
+            .iter()
+            .map(|member| {
+                indices.iter().copied().find(|&index| {
+                    let row = &rows[index];
+                    row["id"] == member.task_id
+                        && row["agentId"] == member.provider_instance
+                        && row["branch"] == member.branch
+                        && row["parentTaskId"].is_null()
+                        && row["planOnly"] == false
+                })
+            })
+            .collect::<Option<Vec<_>>>();
+        if let Some(confirmed) = confirmed {
+            for index in confirmed {
+                rows[index]["openRaceId"] = Value::String(race.clone());
+            }
+        }
+    }
+}
+
+fn registered(
+    store: &OrchestrationStore,
+    race: &str,
+    run: &str,
+    winner: &str,
+    dispatch: &str,
+    members: &[RaceContestant],
+) -> Result<()> {
+    let prefix = roster_prefix(race, members)?;
+    let mut origin = None;
+    for (index, member) in members.iter().enumerate() {
+        let tree = format!("wt-race-{prefix}-{}", index + 1);
+        let path = member.worktree_path.to_str().ok_or_else(corrupt)?;
         // The scheduler can complete a claim without adopting the original
         // checkout. Once adopted, only the exact winning dispatch may own it.
-        let root: (String,String) = store.conn.query_row(
-            "SELECT w.repo_root,w.base_commit FROM tasks t
+        let (root,scope): ((String,String),String) = store.conn.query_row(
+            "SELECT w.repo_root,w.base_commit,t.requested_scope_json FROM tasks t
              JOIN worktrees w ON w.task_id=t.id AND w.run_id=t.run_id AND w.branch=t.branch
              WHERE t.id=?1 AND t.run_id=?2 AND t.branch=?3 AND t.agent_id=?4
                AND t.role='worker' AND t.parent_task_id IS NULL
@@ -84,9 +142,9 @@ fn registered(
                AND NOT EXISTS (SELECT 1 FROM worktrees x WHERE x.id<>w.id AND x.worktree_path=w.worktree_path)",
              params![member.task_id,run,member.branch,member.provider_instance,race,
                  member.model_id,member.budget_scope_key,member.budget_limit_nano,tree,path,winner,dispatch],
-             |r| Ok((r.get(0)?,r.get(1)?)),
+             |r| Ok(((r.get(0)?,r.get(1)?),r.get(2)?)),
         ).optional().map_err(|e| store_err("verify race registration",e))?.ok_or_else(corrupt)?;
-        if origin.get_or_insert(root.clone()) != &root {
+        if !race_scope(&scope) || origin.get_or_insert(root.clone()) != &root {
             return Err(corrupt());
         }
     }
@@ -116,8 +174,8 @@ fn verify(store: &OrchestrationStore, race: &str, task: &str) -> Result<Candidat
         .ok_or_else(settled)?;
     // An expired grant does not invalidate completed work. Prove authority
     // at dispatch and settlement, without extending it or granting new use.
-    let dispatch: String = store.conn.query_row(
-        "SELECT d.id FROM tasks t JOIN dispatches d ON d.task_id=t.id AND d.attempt_seq=t.attempt_count
+    let (dispatch,actions): (String,String) = store.conn.query_row(
+        "SELECT d.id,g.actions_json FROM tasks t JOIN dispatches d ON d.task_id=t.id AND d.attempt_seq=t.attempt_count
           JOIN grants g ON g.id=d.grant_set_id AND g.dispatch_id=d.id AND g.run_id=t.run_id
           WHERE t.id=?1 AND t.run_id=?2 AND t.state='completed'
             AND t.attempt_count>0 AND t.active_dispatch_id IS NULL
@@ -129,8 +187,11 @@ fn verify(store: &OrchestrationStore, race: &str, task: &str) -> Result<Candidat
             AND (g.revoked_at IS NULL OR (typeof(g.revoked_at)='integer' AND g.revoked_at>d.settled_at))
             AND NOT EXISTS (SELECT 1 FROM dispatches x WHERE x.task_id=t.id
                  AND (x.attempt_seq>d.attempt_seq OR x.slot_held<>0 OR x.state IN ('active','starting','stopping')))",
-        params![task,run], |r|r.get(0),
+        params![task,run], |r|Ok((r.get(0)?,r.get(1)?)),
     ).optional().map_err(|e|store_err("verify latest race winner",e))?.ok_or_else(incomplete)?;
+    if !race_scope(&actions) {
+        return Err(incomplete());
+    }
     registered(store, race, &run, task, &dispatch, &contestants)?;
     let pending: bool = store.conn.query_row(
         "SELECT EXISTS(SELECT 1 FROM effects e LEFT JOIN dispatches d ON d.id=e.dispatch_id

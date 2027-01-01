@@ -216,6 +216,15 @@ verification:
   - check: In a separately approved isolated fixture, change the owner, task, generation, subscription or dispatch before confirming and while waiting.
     method: external
     reason: Earlier decisions must be withdrawn and late responses must not change another context. Verify IME handling and a window without human authority.
+  - check: In an approved host fixture, create an ordinary task that names an existing two-member race in the same run. Repeat with read-only and read-write tasks and refresh both task.list and the main subscription.
+    method: external
+    reason: The new task remains an ordinary task. Both original entrants remain visible and the preserved worktree count stays bound to the original roster. A separate race with an invalid roster offers no choice and leaves the valid group intact.
+  - check: With synthetic completed attempts, check a missing worktree permission on the task and then on the issued grant. Restore both permissions in reverse order and lock the Vault before the registration commits.
+    method: external
+    reason: Missing or duplicated permissions prevent selection. Reordering is harmless. Revocation before commit leaves no winner, success event or reusable receipt. After unlocking, refresh and confirm a new selection explicitly.
+  - check: Compare the committed winner event at the same cursor in the unlocked main window, a detached window and a locked session. Include a legacy event carrying private worktree paths.
+    method: external
+    reason: Only the unlocked owner can review the winner event. Other readers advance over a neutral invalidation without receiving race, task, dispatch or path details. No checkout is merged, published or removed.
 ui_standard:
 - UI-A11Y-01
 - UI-A11Y-02

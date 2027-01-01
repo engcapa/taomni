@@ -6,6 +6,11 @@ const RACE: &str = "race-123456abcdef";
 
 fn fixture() -> (OrchestrationStore, Vec<RaceContestant>) {
     let store = OrchestrationStore::open_in_memory("g").unwrap();
+    let members = seed(&store);
+    (store, members)
+}
+
+fn seed(store: &OrchestrationStore) -> Vec<RaceContestant> {
     let db = &store.conn;
     db.execute_batch(
         "INSERT INTO runs(id,project_id,base_ref,objective,coordinator_principal,lead_agent,policy_version,state,created_at)
@@ -51,9 +56,9 @@ fn fixture() -> (OrchestrationStore, Vec<RaceContestant>) {
          INSERT INTO dispatches(id,task_id,attempt_seq,agent_id,environment_id,worktree_id,grant_set_id,state,outcome,settled_at,created_at)
           VALUES ('d','winner',1,'Codex','local','wt','grant','settled','succeeded',9,3);
          INSERT INTO grants(id,run_id,dispatch_id,resource_version,actions_json,labels_json,destinations_json,expires_at,created_at)
-          VALUES ('grant','r','d','v1','[]','[]','[]',80,3);"
+          VALUES ('grant','r','d','v1','[\"worktree:read\",\"worktree:write\"]','[]','[]',80,3);"
     ).unwrap();
-    (store, members)
+    members
 }
 
 fn unchanged(store: &OrchestrationStore) {
@@ -236,6 +241,9 @@ fn r2585_current_grant_and_effect_changes_remove_offer_before_publication() {
         unchanged(&store);
     }
 }
+
+#[path = "race_projection_tests.rs"]
+mod projection;
 
 #[test]
 fn r2585_private_owner_and_vault_access_apply_before_cached_results() {
