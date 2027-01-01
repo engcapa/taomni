@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { type TranslateFn, useT } from "../../lib/i18n";
+import { columnLayout } from "../../lib/orchestration/acpTurnColumns";
 import { knownFiles, type AddedInput, type OfflineAnswer } from "../../lib/orchestration/acpOutput";
 import { dismissTurnFile, pickTurnFile, pickTurnGroup, type Selection, type TurnWorkspace } from "../../lib/orchestration/acpTurnFile";
 import { Button } from "../ui/Button";
@@ -10,6 +11,7 @@ export function batchSummary(t: TranslateFn, file: TurnWorkspace) {
     : file.added.ndjson ? "orchestration.turnNdjsonSummary"
     : file.added.jsonl ? "orchestration.turnJsonlSummary"
     : file.added.tsv ? "orchestration.turnTsvSummary"
+    : file.added.columns ? "orchestration.turnColumnsSummary"
     : file.added.objects ? "orchestration.turnObjectsSummary"
     : file.added.records ? "orchestration.turnRecordsSummary"
     : file.added.tables ? "orchestration.turnTablesSummary"
@@ -21,10 +23,18 @@ export function batchSummary(t: TranslateFn, file: TurnWorkspace) {
 // HTML normalizes CRLF and a final newline may be visually indistinguishable
 // from padding. Use the same verified text here and in the approval dialog.
 export function recordLayout(t: TranslateFn, added: AddedInput, text: string): string | undefined {
-  if (!added.ndjson && !added.jsonl && !added.quotedTables && !added.objects) return;
+  if (!added.ndjson && !added.jsonl && !added.quotedTables && !added.objects && !added.columns) return;
   const breaks = text.split("\n").length - 1;
   const final = text.endsWith("\n");
   const count = final ? breaks : breaks + 1;
+  if (added.columns) {
+    const shape = columnLayout(text);
+    if (!shape) return;
+    if (!breaks) return t("orchestration.turnColumnsSingle", shape);
+    const crlf = text.split("\r\n").length - 1;
+    const ending = crlf === 0 ? "LF" : crlf === breaks ? "CRLF" : "LF + CRLF";
+    return t(final ? "orchestration.turnColumnsClosed" : "orchestration.turnColumnsOpen", { count, ending, ...shape });
+  }
   if (added.objects) {
     // The verified flat object contains exactly one colon per field.
     const fields = text.split(":").length - 1;
@@ -66,6 +76,7 @@ type PickerAccess = {
   tables: boolean;
   quotedTables: boolean;
   records: boolean;
+  columns: boolean;
   objects: boolean;
   tsv: boolean;
   jsonl: boolean;
@@ -73,7 +84,7 @@ type PickerAccess = {
 };
 
 export function useTurnSelection(answer: OfflineAnswer, access: PickerAccess, revoke: () => void) {
-  const { enabled, series, workspace, sources, tables, quotedTables, records, objects, tsv, jsonl, ndjson } = access;
+  const { enabled, series, workspace, sources, tables, quotedTables, records, objects, columns, tsv, jsonl, ndjson } = access;
   const [preview, setPreview] = useState<Selection>();
   const [busy, setBusy] = useState(false);
   const [approved, setApproved] = useState(false);
@@ -86,9 +97,10 @@ export function useTurnSelection(answer: OfflineAnswer, access: PickerAccess, re
   const jsonlPicker = useRef<HTMLButtonElement>(null);
   const ndjsonPicker = useRef<HTMLButtonElement>(null);
   const tsvPicker = useRef<HTMLButtonElement>(null);
+  const columnsPicker = useRef<HTMLButtonElement>(null);
   const objectsPicker = useRef<HTMLButtonElement>(null);
   const recordsPicker = useRef<HTMLButtonElement>(null);
-  type Kind = "single" | "workspace" | "source" | "table" | "quotedTable" | "object" | "record" | "tsv" | "jsonl" | "ndjson";
+  type Kind = "single" | "workspace" | "source" | "table" | "quotedTable" | "object" | "column" | "record" | "tsv" | "jsonl" | "ndjson";
   const lastPicker = useRef<Kind>("single");
   const checks = useRef<(HTMLInputElement | null)[]>([]);
   const [approvedRows, setApprovedRows] = useState<boolean[]>([]);
@@ -120,13 +132,14 @@ export function useTurnSelection(answer: OfflineAnswer, access: PickerAccess, re
     if (!busy && !document.hidden && (!document.activeElement || document.activeElement === document.body
       || document.activeElement === button.current || document.activeElement === workspacePicker.current
       || document.activeElement === quotedTablesPicker.current || document.activeElement === objectsPicker.current
+      || document.activeElement === columnsPicker.current
       || document.activeElement === sourcesPicker.current || document.activeElement === tablesPicker.current
       || document.activeElement === recordsPicker.current || document.activeElement === tsvPicker.current
       || document.activeElement === jsonlPicker.current || document.activeElement === ndjsonPicker.current)) {
       if (preview && !expired) contents.current?.focus({ preventScroll: true });
       else if (status) {
         const picker = { single: button, workspace: workspacePicker, source: sourcesPicker,
-          table: tablesPicker, quotedTable: quotedTablesPicker, object: objectsPicker, record: recordsPicker, tsv: tsvPicker, jsonl: jsonlPicker, ndjson: ndjsonPicker }[lastPicker.current];
+          table: tablesPicker, quotedTable: quotedTablesPicker, object: objectsPicker, column: columnsPicker, record: recordsPicker, tsv: tsvPicker, jsonl: jsonlPicker, ndjson: ndjsonPicker }[lastPicker.current];
         picker.current?.focus({ preventScroll: true });
       }
     }
@@ -159,7 +172,7 @@ export function useTurnSelection(answer: OfflineAnswer, access: PickerAccess, re
     const multiple = kind !== "single";
     if (multiple && (!series || !workspace)) return;
     if ((kind === "source" && !sources) || (kind === "table" && !tables) || (kind === "record" && !records)
-      || (kind === "quotedTable" && !quotedTables) || (kind === "object" && !objects)
+      || (kind === "quotedTable" && !quotedTables) || (kind === "object" && !objects) || (kind === "column" && !columns)
       || (kind === "tsv" && !tsv) || (kind === "jsonl" && !jsonl) || (kind === "ndjson" && !ndjson)) return;
     if (!enabled || document.hidden || picking.current || slot.current || (prior && !series)) return;
     const id = ++sequence.current;
@@ -225,10 +238,11 @@ export function useTurnSelection(answer: OfflineAnswer, access: PickerAccess, re
   }
 
   return { workspace, workspacePicker, sources, sourcesPicker, tables, tablesPicker, records, recordsPicker, tsv, tsvPicker, jsonl, jsonlPicker,
-    objects, objectsPicker, quotedTables, quotedTablesPicker, ndjson, ndjsonPicker, agreeRow, approvedRows, checks, complete,
+    objects, objectsPicker, columns, columnsPicker, quotedTables, quotedTablesPicker, ndjson, ndjsonPicker, agreeRow, approvedRows, checks, complete,
     feedback: status === "refused" && lastPicker.current === "ndjson" ? "orchestration.turnNdjsonRefused" as const
       : status === "refused" && lastPicker.current === "jsonl" ? "orchestration.turnJsonlRefused" as const
       : status === "refused" && lastPicker.current === "tsv" ? "orchestration.turnTsvRefused" as const
+      : status === "refused" && lastPicker.current === "column" ? "orchestration.turnColumnsRefused" as const
       : status === "refused" && lastPicker.current === "object" ? "orchestration.turnObjectsRefused" as const
       : status === "refused" && lastPicker.current === "record" ? "orchestration.turnRecordsRefused" as const
       : status === "refused" && lastPicker.current === "quotedTable" ? "orchestration.turnQuotedTablesRefused" as const
@@ -272,6 +286,11 @@ export function FleetAcpTurnFile({ selection, valid }: {
           <Button ref={selection.tsvPicker} variant="ghost" disabled={busy} data-testid="fleet-turn-tsv-pick"
             onClick={() => void selection.choose("tsv")}>{t("orchestration.turnTsvPick")}</Button>
         </>}
+        {selection.columns && <>
+          <p data-testid="fleet-turn-column-hint">{t("orchestration.turnColumnsHint")}</p>
+          <Button ref={selection.columnsPicker} variant="ghost" disabled={busy} data-testid="fleet-turn-column-pick"
+            onClick={() => void selection.choose("column")}>{t("orchestration.turnColumnsPick")}</Button>
+        </>}
         {selection.objects && <>
           <p data-testid="fleet-turn-object-hint">{t("orchestration.turnObjectsHint")}</p>
           <Button ref={selection.objectsPicker} variant="ghost" disabled={busy} data-testid="fleet-turn-object-pick"
@@ -311,7 +330,7 @@ export function FleetAcpTurnFile({ selection, valid }: {
             time: new Date(preview.expiresAtMs).toLocaleTimeString(),
           })}</p>
           <code className="block break-all">SHA-256 {entry.digest}</code>
-          {(preview.added.ndjson || preview.added.jsonl || preview.added.quotedTables || preview.added.objects) && <p>{recordLayout(t, preview.added, entry.text)}</p>}
+          {(preview.added.ndjson || preview.added.jsonl || preview.added.quotedTables || preview.added.objects || preview.added.columns) && <p>{recordLayout(t, preview.added, entry.text)}</p>}
           <pre dir="auto" className="whitespace-pre-wrap break-all">{entry.text}</pre>
           <label className="flex min-h-6 items-start gap-2">
             <input ref={(input) => { selection.checks.current[i] = input; }}

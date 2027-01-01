@@ -1,7 +1,7 @@
 //! The original picker and its exact marker determine the only eligible format.
 use super::{
     JSONL_TYPES, Known, NDJSON_TYPES, PROSE_TYPES, RECORD_TYPES, Result, SOURCE_TYPES, TABLE_TYPES,
-    TSV_TYPES, denied, records, table,
+    TSV_TYPES, columns, denied, records, table,
 };
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -15,6 +15,7 @@ pub(super) enum Kind {
     QuotedTables,
     Records,
     Objects,
+    Columns,
 }
 
 impl Kind {
@@ -22,6 +23,7 @@ impl Kind {
         match self {
             Self::Records => records::valid(text),
             Self::Objects => records::valid_object(text),
+            Self::Columns => columns::valid(text),
             Self::Tsv => table::valid_tsv(text),
             Self::Jsonl => records::valid_lines(text),
             Self::Ndjson => records::valid_ndjson(text),
@@ -39,7 +41,7 @@ impl Kind {
             Self::Jsonl => JSONL_TYPES,
             Self::Ndjson => NDJSON_TYPES,
             Self::Tables | Self::QuotedTables => TABLE_TYPES,
-            Self::Records | Self::Objects => RECORD_TYPES,
+            Self::Records | Self::Objects | Self::Columns => RECORD_TYPES,
         }
     }
 }
@@ -51,6 +53,10 @@ impl Known {
 
     pub(in crate::orchestration) fn has_tables(&self) -> bool {
         self.tables == Some(true)
+    }
+
+    pub(in crate::orchestration) fn has_columns(&self) -> bool {
+        self.columns == Some(true)
     }
 
     pub(in crate::orchestration) fn has_objects(&self) -> bool {
@@ -83,6 +89,7 @@ impl Known {
             (self.has_tables(), Kind::Tables),
             (self.has_quoted_tables(), Kind::QuotedTables),
             (self.has_records(), Kind::Records),
+            (self.has_columns(), Kind::Columns),
             (self.has_objects(), Kind::Objects),
             (self.has_tsv(), Kind::Tsv),
             (self.has_jsonl(), Kind::Jsonl),

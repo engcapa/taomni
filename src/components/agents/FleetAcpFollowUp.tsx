@@ -5,9 +5,9 @@ import type { Selection } from "../../lib/orchestration/acpTurnFile";
 import { FleetAcpTurnFile, useTurnSelection } from "./FleetAcpTurnFile";
 import { Button } from "../ui/Button";
 
-export type FollowDraft = { text: string; current: () => boolean; submit: () => boolean; file?: Selection; reviewedSources?: boolean; reviewedTables?: boolean; reviewedQuotedTables?: boolean; reviewedRecords?: boolean; reviewedObjects?: boolean; reviewedTsv?: boolean; reviewedJsonl?: boolean; reviewedNdjson?: boolean };
+export type FollowDraft = { text: string; current: () => boolean; submit: () => boolean; file?: Selection; reviewedSources?: boolean; reviewedTables?: boolean; reviewedQuotedTables?: boolean; reviewedRecords?: boolean; reviewedObjects?: boolean; reviewedColumns?: boolean; reviewedTsv?: boolean; reviewedJsonl?: boolean; reviewedNdjson?: boolean };
 
-export function FleetAcpFollowUp({ decide, answer, allowFile, series, workspace, sources = false, tables = false, quotedTables = false, records = false, objects = false, tsv = false, jsonl = false, ndjson = false, cancel }: {
+export function FleetAcpFollowUp({ decide, answer, allowFile, series, workspace, sources = false, tables = false, quotedTables = false, records = false, objects = false, columns = false, tsv = false, jsonl = false, ndjson = false, cancel }: {
   decide: (draft: FollowDraft) => Promise<void>;
   answer: OfflineAnswer;
   allowFile: boolean;
@@ -17,6 +17,7 @@ export function FleetAcpFollowUp({ decide, answer, allowFile, series, workspace,
   tables?: boolean;
   quotedTables?: boolean;
   records?: boolean;
+  columns?: boolean;
   objects?: boolean;
   jsonl?: boolean;
   ndjson?: boolean;
@@ -35,7 +36,9 @@ export function FleetAcpFollowUp({ decide, answer, allowFile, series, workspace,
   const jsonlConsent = useRef<HTMLInputElement>(null);
   const ndjsonConsent = useRef<HTMLInputElement>(null);
   const tsvConsent = useRef<HTMLInputElement>(null);
+  const [columnOk, setColumnOk] = useState(false);
   const [objectOk, setObjectOk] = useState(false);
+  const columnConsent = useRef<HTMLInputElement>(null);
   const objectConsent = useRef<HTMLInputElement>(null);
   const [recordOk, setRecordOk] = useState(false);
   const recordConsent = useRef<HTMLInputElement>(null);
@@ -53,12 +56,13 @@ export function FleetAcpFollowUp({ decide, answer, allowFile, series, workspace,
   const valid = validFollowUp(text);
 
   const file = useTurnSelection(answer, {
-    enabled: allowFile, series, workspace, sources, tables, quotedTables, records, objects, tsv, jsonl, ndjson,
+    enabled: allowFile, series, workspace, sources, tables, quotedTables, records, objects, columns, tsv, jsonl, ndjson,
   }, () => {
     serial.current++;
     setJsonlOk(false);
     setNdjsonOk(false);
     setTsvOk(false);
+    setColumnOk(false);
     setObjectOk(false);
     setRecordOk(false);
     setSourceOk(false);
@@ -71,6 +75,7 @@ export function FleetAcpFollowUp({ decide, answer, allowFile, series, workspace,
   const code = !!file.preview?.added.sources || knownFiles(answer).some((item) => item.sources);
   const measurements = !!file.preview?.added.tables || knownFiles(answer).some((item) => item.tables);
   const quoted = !!file.preview?.added.quotedTables || knownFiles(answer).some((item) => item.quotedTables);
+  const byColumn = !!file.preview?.added.columns || knownFiles(answer).some((item) => item.columns);
   const singleRecords = !!file.preview?.added.objects || knownFiles(answer).some((item) => item.objects);
   const data = !!file.preview?.added.records || knownFiles(answer).some((item) => item.records);
   const usesJsonl = !!file.preview?.added.jsonl || knownFiles(answer).some((item) => item.jsonl);
@@ -78,6 +83,7 @@ export function FleetAcpFollowUp({ decide, answer, allowFile, series, workspace,
   const usesTsv = !!file.preview?.added.tsv || knownFiles(answer).some((item) => item.tsv);
   const blocked = (usesNdjson && (!ndjson || !ndjsonOk)) || (usesJsonl && (!jsonl || !jsonlOk)) || (usesTsv && (!tsv || !tsvOk))
     || (quoted && (!quotedTables || !quotedTableOk))
+    || (byColumn && (!columns || !columnOk))
     || (singleRecords && (!objects || !objectOk))
     || (data && (!records || !recordOk)) || (measurements && (!tables || !tableOk))
     || (code && (!sources || !sourceOk)) || !file.complete || file.busy || file.expired || !valid
@@ -90,6 +96,7 @@ export function FleetAcpFollowUp({ decide, answer, allowFile, series, workspace,
     setJsonlOk(false);
     setNdjsonOk(false);
     setTsvOk(false);
+    setColumnOk(false);
     setObjectOk(false);
     setRecordOk(false);
     setTableOk(false);
@@ -107,6 +114,7 @@ export function FleetAcpFollowUp({ decide, answer, allowFile, series, workspace,
       && (!usesJsonl || (jsonl && jsonlConsent.current?.checked === true))
       && (!usesNdjson || (ndjson && ndjsonConsent.current?.checked === true))
       && (!usesTsv || (tsv && tsvConsent.current?.checked === true))
+      && (!byColumn || (columns && columnConsent.current?.checked === true))
       && (!singleRecords || (objects && objectConsent.current?.checked === true))
       && (!data || (records && recordConsent.current?.checked === true))
       && (!measurements || (tables && tableConsent.current?.checked === true))
@@ -117,6 +125,7 @@ export function FleetAcpFollowUp({ decide, answer, allowFile, series, workspace,
       ...(usesJsonl ? { reviewedJsonl: true } : {}),
       ...(usesNdjson ? { reviewedNdjson: true } : {}),
       ...(usesTsv ? { reviewedTsv: true } : {}),
+      ...(byColumn ? { reviewedColumns: true } : {}),
       ...(singleRecords ? { reviewedObjects: true } : {}),
       ...(data ? { reviewedRecords: true } : {}),
       ...(quoted ? { reviewedQuotedTables: true } : {}),
@@ -154,6 +163,13 @@ export function FleetAcpFollowUp({ decide, answer, allowFile, series, workspace,
           || (file.needsRetention && !file.retained)}
         onChange={(e) => { serial.current++; setTsvOk(e.target.checked); }} />
       {t("orchestration.turnTsvConsent")}
+    </label>}
+    {byColumn && <label className="flex min-h-6 items-center gap-2">
+      <input ref={columnConsent} type="checkbox" className="taomni-checkbox" data-testid="fleet-turn-column-consent"
+        checked={columnOk} disabled={!columns || !valid || file.busy || !file.complete || !file.approved
+          || (file.needsRetention && !file.retained)}
+        onChange={(e) => { serial.current++; setColumnOk(e.target.checked); }} />
+      {t("orchestration.turnColumnsConsent")}
     </label>}
     {singleRecords && <label className="flex min-h-6 items-center gap-2">
       <input ref={objectConsent} type="checkbox" className="taomni-checkbox" data-testid="fleet-turn-object-consent"

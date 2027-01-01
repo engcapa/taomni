@@ -1,0 +1,358 @@
+id: TC-AGENT-COLUMNS-01
+title: Review public column-oriented JSON files in the original offline ACP workspace
+description: Use a browser fixture to review exact bytes, earlier disclosures and cancellation. No program receives the files.
+modes: [browser]
+covers: [F-WS-6]
+fixtures: [reset_db]
+tags: [p0, agents, regression]
+timeout_sec: 260
+steps:
+- open: ${cfg.app.base_url}/?fleetFixture=acp-linux-workspace&workspace=1&original=1&follow=1&turnSeries=1&output=1&turnWorkspace=choose&turnFile=known&turnColumns=pick&turnObjects=prior
+- vault_first_run: qa-agent-columns-01
+- wait_for: '[data-testid="welcome-panel"]'
+- click: '[data-testid="home-open-agents"]'
+- wait_for: '[data-testid="fleet-task-item-T-141"]'
+- press: {selector: '[data-testid="fleet-task-item-T-141"]', key: Enter}
+- wait_for: '[data-testid="fleet-output-read"]'
+- press: {selector: '[data-testid="fleet-output-read"]', key: Enter}
+- assert_text: {selector: '[data-testid="fleet-output-text"]', contains: "Two public entries matched."}
+- assert_text: {selector: '[data-testid="fleet-turn-file-prior"]', contains: "2 public JSON objects"}
+- assert_enabled: '[data-testid="fleet-turn-object-pick"]'
+- assert_enabled: '[data-testid="fleet-turn-column-pick"]'
+- assert_text: {selector: '[data-testid="fleet-turn-column-hint"]', contains: "2–16 distinct columns"}
+- assert_text: {selector: '[data-testid="fleet-turn-column-hint"]', contains: "1–128 values"}
+- assert_text: {selector: '[data-testid="fleet-turn-column-hint"]', contains: "24 KiB after encoding"}
+- press: {selector: '[data-testid="fleet-turn-column-pick"]', key: Enter}
+- wait_for: '[data-testid="fleet-turn-batch-contents"]'
+- assert_focus_on: '[data-testid="fleet-turn-batch-contents"]'
+- assert_text: {selector: '[data-testid="fleet-turn-batch-summary"]', contains: "2 public column-oriented JSON files (99 bytes)"}
+- assert_text: {selector: '[data-testid="fleet-turn-batch-contents"]', contains: "data/baseline.json"}
+- assert_text: {selector: '[data-testid="fleet-turn-batch-contents"]', contains: "ebd46ec6438dc1634897cbb4a6fecbb4229213bcbc4db25b86929cd206801e27"}
+- assert_text: {selector: '[data-testid="fleet-turn-batch-contents"]', contains: "Columns 3 · Measurements 2 · Lines 5 · CRLF · Final newline included"}
+- assert_text: {selector: '[data-testid="fleet-turn-batch-contents"]', contains: "\"ratio\":[-0.4000,-0]"}
+- assert_text: {selector: '[data-testid="fleet-turn-batch-contents"]', contains: "observed.json"}
+- assert_text: {selector: '[data-testid="fleet-turn-batch-contents"]', contains: "694870b4df9d0b88ef55a6fdf8718cd4bd5924759484b8536e94bbfeb50c6b64"}
+- assert_text: {selector: '[data-testid="fleet-turn-batch-contents"]', contains: "Columns 2 · Measurements 1 · No line break"}
+- fill: {selector: '[data-testid="fleet-follow-text"]', value: "Compare the earlier object and the column export"}
+- assert_disabled: '[data-testid="fleet-turn-column-consent"]'
+- press: {selector: '[data-testid="fleet-turn-batch-approve-1"]', key: Space}
+- assert_disabled: '[data-testid="fleet-turn-file-agree"]'
+- press: {selector: '[data-testid="fleet-turn-batch-approve-2"]', key: Space}
+- press: {selector: '[data-testid="fleet-turn-file-agree"]', key: Space}
+- assert_disabled: '[data-testid="fleet-turn-column-consent"]'
+- assert_disabled: '[data-testid="fleet-turn-object-consent"]'
+- press: {selector: '[data-testid="fleet-turn-file-retain"]', key: Space}
+- press: {selector: '[data-testid="fleet-follow-reuse"]', key: Space}
+- press: {selector: '[data-testid="fleet-follow-consent"]', key: Space}
+- press: {selector: '[data-testid="fleet-turn-column-consent"]', key: Space}
+- assert_disabled: '[data-testid="fleet-follow-review"]'
+- press: {selector: '[data-testid="fleet-turn-object-consent"]', key: Space}
+- assert_enabled: '[data-testid="fleet-follow-review"]'
+- press: {selector: '[data-testid="fleet-turn-column-consent"]', key: Space}
+- assert_disabled: '[data-testid="fleet-follow-review"]'
+- press: {selector: '[data-testid="fleet-turn-column-consent"]', key: Space}
+- press: {selector: '[data-testid="fleet-follow-review"]', key: Enter}
+- wait_for: '[data-testid="confirm-dialog-confirm"]'
+- assert_text: {selector: '[data-testid="confirm-dialog-message"]', contains: "all standalone JSON object values are public"}
+- assert_text: {selector: '[data-testid="confirm-dialog-message"]', contains: "all values in the column-oriented JSON files are public"}
+- assert_text: {selector: '[data-testid="confirm-dialog-message"]', contains: "Columns 3 · Measurements 2 · Lines 5 · CRLF · Final newline included"}
+- assert_text: {selector: '[data-testid="confirm-dialog-message"]', contains: "Columns 2 · Measurements 1 · No line break"}
+- assert_text: {selector: '[data-testid="confirm-dialog-message"]', contains: "\"ratio\":[-0.4000,-0]"}
+- press: {selector: '[data-testid="confirm-dialog-confirm"]', key: Escape}
+- assert_focus_on: '[data-testid="fleet-follow-review"]'
+- press: {selector: '[data-testid="fleet-turn-batch-remove"]', key: Enter}
+- assert_text: {selector: '[data-testid="fleet-turn-file-status"]', contains: "The group was removed"}
+- assert_not_visible: '[data-testid="fleet-turn-batch-contents"]'
+- assert_not_visible: '[data-testid="fleet-turn-column-consent"]'
+- assert_focus_on: '[data-testid="fleet-turn-column-pick"]'
+- assert_text: {selector: '[data-testid="fleet-turn-file-prior"]', contains: "2 public JSON objects"}
+- assert_disabled: '[data-testid="fleet-follow-review"]'
+- assert_no_runtime_errors: null
+- open: ${cfg.app.base_url}/?fleetFixture=acp-linux-workspace&workspace=1&original=1&follow=1&turnSeries=1&output=1&turnWorkspace=choose&turnFile=known&turnColumns=prior&turnObjects=pick
+- wait_for: '[data-testid="welcome-panel"]'
+- click: '[data-testid="home-open-agents"]'
+- wait_for: '[data-testid="fleet-task-item-T-141"]'
+- press: {selector: '[data-testid="fleet-task-item-T-141"]', key: Enter}
+- wait_for: '[data-testid="fleet-output-read"]'
+- press: {selector: '[data-testid="fleet-output-read"]', key: Enter}
+- assert_text: {selector: '[data-testid="fleet-output-text"]', contains: "Two public entries matched."}
+- assert_text: {selector: '[data-testid="fleet-turn-file-prior"]', contains: "2 public column-oriented JSON files"}
+- fill: {selector: '[data-testid="fleet-follow-text"]', value: "Check the retained measurements"}
+- press: {selector: '[data-testid="fleet-turn-file-agree"]', key: Space}
+- press: {selector: '[data-testid="fleet-follow-reuse"]', key: Space}
+- press: {selector: '[data-testid="fleet-follow-consent"]', key: Space}
+- assert_disabled: '[data-testid="fleet-follow-review"]'
+- press: {selector: '[data-testid="fleet-turn-column-consent"]', key: Space}
+- assert_enabled: '[data-testid="fleet-follow-review"]'
+- press: {selector: '[data-testid="fleet-follow-review"]', key: Enter}
+- wait_for: '[data-testid="confirm-dialog-confirm"]'
+- assert_text: {selector: '[data-testid="confirm-dialog-message"]', contains: "all values in the column-oriented JSON files are public"}
+- press: {selector: '[data-testid="confirm-dialog-confirm"]', key: Escape}
+- assert_focus_on: '[data-testid="fleet-follow-review"]'
+- fill: {selector: '[data-testid="fleet-follow-text"]', value: "Check only the public ratio"}
+- assert_disabled: '[data-testid="fleet-follow-review"]'
+- assert_no_runtime_errors: null
+- open: ${cfg.app.base_url}/?fleetFixture=acp-linux-workspace&workspace=1&original=1&follow=1&turnSeries=1&output=1&turnWorkspace=choose&turnFile=pick&turnObjects=pick&turnRecords=pick
+- wait_for: '[data-testid="welcome-panel"]'
+- click: '[data-testid="home-open-agents"]'
+- wait_for: '[data-testid="fleet-task-item-T-141"]'
+- press: {selector: '[data-testid="fleet-task-item-T-141"]', key: Enter}
+- wait_for: '[data-testid="fleet-output-read"]'
+- press: {selector: '[data-testid="fleet-output-read"]', key: Enter}
+- assert_text: {selector: '[data-testid="fleet-output-text"]', contains: "Two public entries matched."}
+- assert_enabled: '[data-testid="fleet-turn-object-pick"]'
+- assert_enabled: '[data-testid="fleet-turn-record-pick"]'
+- assert_not_visible: '[data-testid="fleet-turn-column-pick"]'
+- assert_not_visible: '[data-testid="fleet-turn-column-consent"]'
+- assert_no_runtime_errors: null
+- open: ${cfg.app.base_url}/?fleetFixture=acp-linux-workspace&workspace=1&original=1&follow=1&turnSeries=1&output=1&turnWorkspace=choose&turnFile=pick&turnColumns=ragged
+- wait_for: '[data-testid="welcome-panel"]'
+- click: '[data-testid="home-open-agents"]'
+- wait_for: '[data-testid="fleet-task-item-T-141"]'
+- press: {selector: '[data-testid="fleet-task-item-T-141"]', key: Enter}
+- wait_for: '[data-testid="fleet-output-read"]'
+- press: {selector: '[data-testid="fleet-output-read"]', key: Enter}
+- assert_text: {selector: '[data-testid="fleet-output-text"]', contains: "Two public entries matched."}
+- press: {selector: '[data-testid="fleet-turn-column-pick"]', key: Enter}
+- wait_for: '[data-testid="fleet-turn-file-status"]'
+- assert_text: {selector: '[data-testid="fleet-turn-file-status"]', contains: "Column review failed"}
+- assert_not_visible: '[data-testid="fleet-turn-batch-contents"]'
+- assert_not_visible: '[data-testid="fleet-turn-column-consent"]'
+- assert_focus_on: '[data-testid="fleet-turn-column-pick"]'
+- assert_no_runtime_errors: null
+- open: ${cfg.app.base_url}/?fleetFixture=acp-linux-workspace&workspace=1&original=1&follow=1&turnSeries=1&output=1&turnWorkspace=choose&turnFile=pick&turnColumns=duplicate
+- wait_for: '[data-testid="welcome-panel"]'
+- click: '[data-testid="home-open-agents"]'
+- wait_for: '[data-testid="fleet-task-item-T-141"]'
+- press: {selector: '[data-testid="fleet-task-item-T-141"]', key: Enter}
+- wait_for: '[data-testid="fleet-output-read"]'
+- press: {selector: '[data-testid="fleet-output-read"]', key: Enter}
+- assert_text: {selector: '[data-testid="fleet-output-text"]', contains: "Two public entries matched."}
+- press: {selector: '[data-testid="fleet-turn-column-pick"]', key: Enter}
+- wait_for: '[data-testid="fleet-turn-file-status"]'
+- assert_text: {selector: '[data-testid="fleet-turn-file-status"]', contains: "Column review failed"}
+- assert_not_visible: '[data-testid="fleet-turn-batch-contents"]'
+- assert_not_visible: '[data-testid="fleet-turn-column-consent"]'
+- assert_focus_on: '[data-testid="fleet-turn-column-pick"]'
+- assert_no_runtime_errors: null
+- open: ${cfg.app.base_url}/?fleetFixture=acp-linux-workspace&workspace=1&original=1&follow=1&turnSeries=1&output=1&turnWorkspace=choose&turnFile=pick&turnColumns=mixed
+- wait_for: '[data-testid="welcome-panel"]'
+- click: '[data-testid="home-open-agents"]'
+- wait_for: '[data-testid="fleet-task-item-T-141"]'
+- press: {selector: '[data-testid="fleet-task-item-T-141"]', key: Enter}
+- wait_for: '[data-testid="fleet-output-read"]'
+- press: {selector: '[data-testid="fleet-output-read"]', key: Enter}
+- assert_text: {selector: '[data-testid="fleet-output-text"]', contains: "Two public entries matched."}
+- press: {selector: '[data-testid="fleet-turn-column-pick"]', key: Enter}
+- wait_for: '[data-testid="fleet-turn-file-status"]'
+- assert_text: {selector: '[data-testid="fleet-turn-file-status"]', contains: "Column review failed"}
+- assert_not_visible: '[data-testid="fleet-turn-batch-contents"]'
+- assert_not_visible: '[data-testid="fleet-turn-column-consent"]'
+- assert_focus_on: '[data-testid="fleet-turn-column-pick"]'
+- assert_no_runtime_errors: null
+- open: ${cfg.app.base_url}/?fleetFixture=acp-linux-workspace&workspace=1&original=1&follow=1&turnSeries=1&output=1&turnWorkspace=choose&turnFile=pick&turnColumns=missing
+- wait_for: '[data-testid="welcome-panel"]'
+- click: '[data-testid="home-open-agents"]'
+- wait_for: '[data-testid="fleet-task-item-T-141"]'
+- press: {selector: '[data-testid="fleet-task-item-T-141"]', key: Enter}
+- wait_for: '[data-testid="fleet-output-read"]'
+- press: {selector: '[data-testid="fleet-output-read"]', key: Enter}
+- assert_text: {selector: '[data-testid="fleet-output-text"]', contains: "Two public entries matched."}
+- press: {selector: '[data-testid="fleet-turn-column-pick"]', key: Enter}
+- wait_for: '[data-testid="fleet-turn-file-status"]'
+- assert_text: {selector: '[data-testid="fleet-turn-file-status"]', contains: "Column review failed"}
+- assert_not_visible: '[data-testid="fleet-turn-batch-contents"]'
+- assert_not_visible: '[data-testid="fleet-turn-column-consent"]'
+- assert_focus_on: '[data-testid="fleet-turn-column-pick"]'
+- assert_no_runtime_errors: null
+- open: ${cfg.app.base_url}/?fleetFixture=acp-linux-workspace&workspace=1&original=1&follow=1&turnSeries=1&output=1&turnWorkspace=choose&turnFile=pick&turnColumns=bad
+- wait_for: '[data-testid="welcome-panel"]'
+- click: '[data-testid="home-open-agents"]'
+- wait_for: '[data-testid="fleet-task-item-T-141"]'
+- press: {selector: '[data-testid="fleet-task-item-T-141"]', key: Enter}
+- wait_for: '[data-testid="fleet-output-read"]'
+- press: {selector: '[data-testid="fleet-output-read"]', key: Enter}
+- assert_text: {selector: '[data-testid="fleet-output-text"]', contains: "Two public entries matched."}
+- press: {selector: '[data-testid="fleet-turn-column-pick"]', key: Enter}
+- wait_for: '[data-testid="fleet-turn-file-status"]'
+- assert_text: {selector: '[data-testid="fleet-turn-file-status"]', contains: "Column review failed"}
+- assert_not_visible: '[data-testid="fleet-turn-batch-contents"]'
+- assert_not_visible: '[data-testid="fleet-turn-column-consent"]'
+- assert_focus_on: '[data-testid="fleet-turn-column-pick"]'
+- assert_no_runtime_errors: null
+- open: ${cfg.app.base_url}/?fleetFixture=acp-linux-workspace&workspace=1&original=1&follow=1&turnSeries=1&output=1&turnWorkspace=choose&turnFile=pick&turnColumns=cancel
+- wait_for: '[data-testid="welcome-panel"]'
+- click: '[data-testid="home-open-agents"]'
+- wait_for: '[data-testid="fleet-task-item-T-141"]'
+- press: {selector: '[data-testid="fleet-task-item-T-141"]', key: Enter}
+- wait_for: '[data-testid="fleet-output-read"]'
+- press: {selector: '[data-testid="fleet-output-read"]', key: Enter}
+- assert_text: {selector: '[data-testid="fleet-output-text"]', contains: "Two public entries matched."}
+- press: {selector: '[data-testid="fleet-turn-column-pick"]', key: Enter}
+- wait_for: '[data-testid="fleet-turn-file-status"]'
+- assert_text: {selector: '[data-testid="fleet-turn-file-status"]', contains: "Selection cancelled"}
+- assert_not_visible: '[data-testid="fleet-turn-batch-contents"]'
+- assert_not_visible: '[data-testid="fleet-turn-column-consent"]'
+- assert_focus_on: '[data-testid="fleet-turn-column-pick"]'
+- assert_no_runtime_errors: null
+verification:
+  review: reviewed
+  requirements:
+  - id: R1
+    requirement: Review two column exports and separately authorize earlier JSON objects.
+    ui_standard: [UI-A11Y-02, UI-BTN-01, UI-FOC-02, UI-I18N-01, UI-KEY-01, UI-PAT-06, UI-CHK-01, UI-CHK-03, UI-DLG-06, UI-INP-01]
+    actions: [1, 2, 4, 6, 8, 16, 27, 29, 31, 32, 35, 36, 37, 38, 40, 42, 44, 45, 52, 54]
+    results: [3, 5, 7, 9, 10, 11, 12, 13, 14, 15, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 28, 30, 33, 34, 39, 41, 43, 46, 47, 48, 49, 50, 51, 53, 55, 56, 57, 58, 59, 60, 61]
+    checkpoints:
+    - {step: 3, expectation: "The main profile is ready."}
+    - {step: 5, expectation: "The original offline task is present."}
+    - {step: 7, expectation: "The owner can read the completed answer."}
+    - {step: 9, expectation: "The owner reviewed the previous answer."}
+    - {step: 10, expectation: "History identifies the earlier single objects."}
+    - {step: 11, expectation: "The existing object picker stays available."}
+    - {step: 12, expectation: "The column picker has its own capability."}
+    - {step: 13, expectation: "The allowed column count is stated."}
+    - {step: 14, expectation: "The per-column measurement limit is stated."}
+    - {step: 15, expectation: "The limit on the encoded group is visible."}
+    - {step: 17, expectation: "Both digests and file grammars have been checked."}
+    - {step: 18, expectation: "Focus moves to the complete preview."}
+    - {step: 19, expectation: "The group contains two source files."}
+    - {step: 20, expectation: "The first original relative name is shown."}
+    - {step: 21, expectation: "The first digest includes the final CRLF."}
+    - {step: 22, expectation: "Five lines carry exactly two measurements."}
+    - {step: 23, expectation: "The original values retain their zeroes."}
+    - {step: 24, expectation: "The second file has a separate identity."}
+    - {step: 25, expectation: "The second digest covers the single line."}
+    - {step: 26, expectation: "The second file holds one measurement."}
+    - {step: 28, expectation: "Selection alone cannot approve the data."}
+    - {step: 30, expectation: "The second file still needs approval."}
+    - {step: 33, expectation: "The earlier files still need a reuse decision."}
+    - {step: 34, expectation: "The original format remains unapproved."}
+    - {step: 39, expectation: "Column approval cannot authorize earlier objects."}
+    - {step: 41, expectation: "Both formats and the question have explicit decisions."}
+    - {step: 43, expectation: "Withdrawing one decision immediately blocks review."}
+    - {step: 46, expectation: "The owner receives a separate confirmation."}
+    - {step: 47, expectation: "The earlier object approval is explicit."}
+    - {step: 48, expectation: "The column approval is explicit."}
+    - {step: 49, expectation: "The dialog preserves the multiline layout."}
+    - {step: 50, expectation: "The one-line layout remains distinct."}
+    - {step: 51, expectation: "The dialog preserves decimal spelling."}
+    - {step: 53, expectation: "Cancelling returns to the question without sending it."}
+    - {step: 55, expectation: "The new group is withdrawn."}
+    - {step: 56, expectation: "No preview of a withdrawn file remains."}
+    - {step: 57, expectation: "The withdrawn group cannot be approved."}
+    - {step: 58, expectation: "Focus returns to the column picker."}
+    - {step: 59, expectation: "Previously disclosed objects remain in history."}
+    - {step: 60, expectation: "The question requires fresh consent."}
+    - {step: 61, expectation: "The renderer reports no uncaught error."}
+  - id: R2
+    requirement: Require a fresh column decision when reusing the existing measurement files.
+    ui_standard: [UI-A11Y-02, UI-BTN-01, UI-FOC-02, UI-I18N-01, UI-KEY-01, UI-PAT-06, UI-CHK-01, UI-CHK-03, UI-DLG-06, UI-INP-01]
+    actions: [62, 64, 66, 68, 71, 72, 73, 74, 76, 78, 81, 83]
+    results: [63, 65, 67, 69, 70, 75, 77, 79, 80, 82, 84, 85]
+    checkpoints:
+    - {step: 63, expectation: "The main profile is ready."}
+    - {step: 65, expectation: "The original offline task is present."}
+    - {step: 67, expectation: "The owner can read the completed answer."}
+    - {step: 69, expectation: "The owner reviewed the previous answer."}
+    - {step: 70, expectation: "Earlier column groups are named independently."}
+    - {step: 75, expectation: "Permission from an earlier question cannot authorize reuse."}
+    - {step: 77, expectation: "Current consent enables review without selecting a new file."}
+    - {step: 79, expectation: "The confirmation identifies the new question."}
+    - {step: 80, expectation: "The reuse approval is visible."}
+    - {step: 82, expectation: "Cancellation restores focus."}
+    - {step: 84, expectation: "An edited question invalidates every approval."}
+    - {step: 85, expectation: "The renderer reports no uncaught error."}
+  - id: R3
+    requirement: Retain earlier JSON pickers on a host without the new capability.
+    ui_standard: [UI-A11Y-02, UI-BTN-01, UI-FOC-02, UI-I18N-01, UI-KEY-01, UI-PAT-06]
+    actions: [86, 88, 90, 92]
+    results: [87, 89, 91, 93, 94, 95, 96, 97, 98]
+    checkpoints:
+    - {step: 87, expectation: "The main profile is ready."}
+    - {step: 89, expectation: "The original offline task is present."}
+    - {step: 91, expectation: "The owner can read the completed answer."}
+    - {step: 93, expectation: "The owner reviewed the previous answer."}
+    - {step: 94, expectation: "The scalar object picker is available."}
+    - {step: 95, expectation: "The record array picker remains available."}
+    - {step: 96, expectation: "The host cannot select column exports."}
+    - {step: 97, expectation: "No column approval can be recorded."}
+    - {step: 98, expectation: "The renderer reports no uncaught error."}
+  - id: R4
+    requirement: Reject inconsistent files, missing authorization and stale contents, and recover from cancellation.
+    ui_standard: [UI-A11Y-02, UI-BTN-01, UI-FOC-02, UI-I18N-01, UI-KEY-01, UI-PAT-06]
+    actions: [99, 101, 103, 105, 107, 114, 116, 118, 120, 122, 129, 131, 133, 135, 137, 144, 146, 148, 150, 152, 159, 161, 163, 165, 167, 174, 176, 178, 180, 182]
+    results: [100, 102, 104, 106, 108, 109, 110, 111, 112, 113, 115, 117, 119, 121, 123, 124, 125, 126, 127, 128, 130, 132, 134, 136, 138, 139, 140, 141, 142, 143, 145, 147, 149, 151, 153, 154, 155, 156, 157, 158, 160, 162, 164, 166, 168, 169, 170, 171, 172, 173, 175, 177, 179, 181, 183, 184, 185, 186, 187, 188]
+    checkpoints:
+    - {step: 100, expectation: "The main profile is ready."}
+    - {step: 102, expectation: "The original offline task is present."}
+    - {step: 104, expectation: "The owner can read the completed answer."}
+    - {step: 106, expectation: "The owner reviewed the previous answer."}
+    - {step: 108, expectation: "The selection returns to the original question."}
+    - {step: 109, expectation: "Different column lengths invalidate the entire group."}
+    - {step: 110, expectation: "Neither member can be reviewed."}
+    - {step: 111, expectation: "No format approval remains."}
+    - {step: 112, expectation: "The owner can retry from the same control."}
+    - {step: 113, expectation: "The renderer reports no uncaught error."}
+    - {step: 115, expectation: "The main profile is ready."}
+    - {step: 117, expectation: "The original offline task is present."}
+    - {step: 119, expectation: "The owner can read the completed answer."}
+    - {step: 121, expectation: "The owner reviewed the previous answer."}
+    - {step: 123, expectation: "The selection returns to the original question."}
+    - {step: 124, expectation: "A repeated field invalidates a matching digest."}
+    - {step: 125, expectation: "Neither member can be reviewed."}
+    - {step: 126, expectation: "No format approval remains."}
+    - {step: 127, expectation: "The owner can retry from the same control."}
+    - {step: 128, expectation: "The renderer reports no uncaught error."}
+    - {step: 130, expectation: "The main profile is ready."}
+    - {step: 132, expectation: "The original offline task is present."}
+    - {step: 134, expectation: "The owner can read the completed answer."}
+    - {step: 136, expectation: "The owner reviewed the previous answer."}
+    - {step: 138, expectation: "The selection returns to the original question."}
+    - {step: 139, expectation: "A scalar object cannot share the column picker."}
+    - {step: 140, expectation: "Neither member can be reviewed."}
+    - {step: 141, expectation: "No format approval remains."}
+    - {step: 142, expectation: "The owner can retry from the same control."}
+    - {step: 143, expectation: "The renderer reports no uncaught error."}
+    - {step: 145, expectation: "The main profile is ready."}
+    - {step: 147, expectation: "The original offline task is present."}
+    - {step: 149, expectation: "The owner can read the completed answer."}
+    - {step: 151, expectation: "The owner reviewed the previous answer."}
+    - {step: 153, expectation: "The selection returns to the original question."}
+    - {step: 154, expectation: "A response must include the column marker."}
+    - {step: 155, expectation: "Neither member can be reviewed."}
+    - {step: 156, expectation: "No format approval remains."}
+    - {step: 157, expectation: "The owner can retry from the same control."}
+    - {step: 158, expectation: "The renderer reports no uncaught error."}
+    - {step: 160, expectation: "The main profile is ready."}
+    - {step: 162, expectation: "The original offline task is present."}
+    - {step: 164, expectation: "The owner can read the completed answer."}
+    - {step: 166, expectation: "The owner reviewed the previous answer."}
+    - {step: 168, expectation: "The selection returns to the original question."}
+    - {step: 169, expectation: "A mismatched digest invalidates the whole group."}
+    - {step: 170, expectation: "Neither member can be reviewed."}
+    - {step: 171, expectation: "No format approval remains."}
+    - {step: 172, expectation: "The owner can retry from the same control."}
+    - {step: 173, expectation: "The renderer reports no uncaught error."}
+    - {step: 175, expectation: "The main profile is ready."}
+    - {step: 177, expectation: "The original offline task is present."}
+    - {step: 179, expectation: "The owner can read the completed answer."}
+    - {step: 181, expectation: "The owner reviewed the previous answer."}
+    - {step: 183, expectation: "The selection returns to the original question."}
+    - {step: 184, expectation: "Picker cancellation has a distinct status."}
+    - {step: 185, expectation: "Neither member can be reviewed."}
+    - {step: 186, expectation: "No format approval remains."}
+    - {step: 187, expectation: "The owner can retry from the same control."}
+    - {step: 188, expectation: "The renderer reports no uncaught error."}
+  visual:
+  - check: Inspect columns, previews and confirmations in both languages.
+    method: manual
+    reason: Verify keyboard focus, wrapping, IME input, font endpoints, contrast and native dialog ownership in a narrow pane.
+  native:
+  - check: Verify the same approved offline workspace process and per-turn permissions.
+    method: external
+    reason: In an isolated test profile compare original content and numbered deliveries, then reverse the order with an object group. Check that paths and previous bytes never enter the new prompt. Confirm actual receipt separately from queue acceptance.
+  - check: Withdraw or invalidate a pending approval.
+    method: external
+    reason: Replace a file or its ancestor, revoke the grant, switch the subscription or lock the Vault during review. A new decision must be required. Verify that an uncertain submission is never retried.
+ui_standard: [UI-A11Y-02, UI-BTN-01, UI-FOC-02, UI-I18N-01, UI-KEY-01, UI-PAT-06, UI-CHK-01, UI-CHK-03, UI-DLG-06, UI-INP-01]

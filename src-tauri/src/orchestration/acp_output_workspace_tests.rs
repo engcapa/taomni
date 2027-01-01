@@ -326,6 +326,9 @@ mod tsv;
 #[path = "acp_output_record_tests.rs"]
 mod records;
 
+#[path = "acp_output_column_tests.rs"]
+mod columns;
+
 #[path = "acp_output_object_tests.rs"]
 mod objects;
 

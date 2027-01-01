@@ -83,6 +83,10 @@ enum Action {
         review: String,
         known: turn::Prior<true>,
     },
+    PickTurnColumns {
+        review: String,
+        known: turn::Prior<true>,
+    },
     PickTurnObjects {
         review: String,
         known: turn::Prior<true>,
@@ -132,6 +136,33 @@ enum Action {
         #[serde(rename = "useOriginal")]
         use_original: bool,
         original: crate::orchestration::acp_document::Evidence,
+        #[serde(rename = "reviewedJsonl")]
+        reviewed_jsonl: bool,
+        #[serde(rename = "reviewedTsv")]
+        reviewed_tsv: bool,
+        #[serde(rename = "reviewedRecords")]
+        reviewed_records: bool,
+        #[serde(rename = "reviewedTables")]
+        reviewed_tables: bool,
+        #[serde(rename = "reviewedSources")]
+        reviewed_sources: bool,
+        approval: turn::Consent,
+    },
+    FollowTurnColumns {
+        review: String,
+        text: String,
+        confirmed: bool,
+        #[serde(rename = "useOriginal")]
+        use_original: bool,
+        original: crate::orchestration::acp_document::Evidence,
+        #[serde(rename = "reviewedColumns")]
+        reviewed_columns: bool,
+        #[serde(rename = "reviewedObjects")]
+        reviewed_objects: bool,
+        #[serde(rename = "reviewedQuotedTables")]
+        reviewed_quoted_tables: bool,
+        #[serde(rename = "reviewedNdjson")]
+        reviewed_ndjson: bool,
         #[serde(rename = "reviewedJsonl")]
         reviewed_jsonl: bool,
         #[serde(rename = "reviewedTsv")]
@@ -279,8 +310,30 @@ enum Action {
 impl Action {
     // Compare approvals with every format actually shared with this process.
     // A legacy action cannot acknowledge a newer disclosure.
-    fn reviewed_formats(&self) -> [bool; 8] {
+    fn reviewed_formats(&self) -> [bool; 9] {
         match self {
+            Self::FollowTurnColumns {
+                reviewed_sources,
+                reviewed_tables,
+                reviewed_records,
+                reviewed_tsv,
+                reviewed_jsonl,
+                reviewed_ndjson,
+                reviewed_quoted_tables,
+                reviewed_objects,
+                reviewed_columns,
+                ..
+            } => [
+                *reviewed_sources,
+                *reviewed_tables,
+                *reviewed_records,
+                *reviewed_tsv,
+                *reviewed_jsonl,
+                *reviewed_ndjson,
+                *reviewed_quoted_tables,
+                *reviewed_objects,
+                *reviewed_columns,
+            ],
             Self::FollowTurnObjects {
                 reviewed_sources,
                 reviewed_tables,
@@ -300,6 +353,7 @@ impl Action {
                 *reviewed_ndjson,
                 *reviewed_quoted_tables,
                 *reviewed_objects,
+                false,
             ],
             Self::FollowTurnQuotedTables {
                 reviewed_sources,
@@ -319,6 +373,7 @@ impl Action {
                 *reviewed_ndjson,
                 *reviewed_quoted_tables,
                 false,
+                false,
             ],
             Self::FollowTurnNdjson {
                 reviewed_sources,
@@ -335,6 +390,7 @@ impl Action {
                 *reviewed_tsv,
                 *reviewed_jsonl,
                 *reviewed_ndjson,
+                false,
                 false,
                 false,
             ],
@@ -354,6 +410,7 @@ impl Action {
                 false,
                 false,
                 false,
+                false,
             ],
             Self::FollowTurnTsv {
                 reviewed_sources,
@@ -366,6 +423,7 @@ impl Action {
                 *reviewed_tables,
                 *reviewed_records,
                 *reviewed_tsv,
+                false,
                 false,
                 false,
                 false,
@@ -385,6 +443,7 @@ impl Action {
                 false,
                 false,
                 false,
+                false,
             ],
             Self::FollowTurnTables {
                 reviewed_sources,
@@ -393,6 +452,7 @@ impl Action {
             } => [
                 *reviewed_sources,
                 *reviewed_tables,
+                false,
                 false,
                 false,
                 false,
@@ -411,8 +471,9 @@ impl Action {
                 false,
                 false,
                 false,
+                false,
             ],
-            _ => [false; 8],
+            _ => [false; 9],
         }
     }
 }
@@ -547,6 +608,7 @@ impl Source<'_> {
             | Action::PickTurnJsonl { review, known }
             | Action::PickTurnNdjson { review, known }
             | Action::PickTurnTsv { review, known }
+            | Action::PickTurnColumns { review, known }
             | Action::PickTurnObjects { review, known }
             | Action::PickTurnRecords { review, known }
                 if self.pin.workspace_snapshot()

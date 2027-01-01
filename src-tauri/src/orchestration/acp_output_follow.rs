@@ -447,6 +447,19 @@ impl Source<'_> {
             )
             | (
                 Some(initial),
+                Action::FollowTurnColumns {
+                    review,
+                    text,
+                    confirmed: true,
+                    use_original: true,
+                    reviewed_columns: true,
+                    original,
+                    approval,
+                    ..
+                },
+            )
+            | (
+                Some(initial),
                 Action::FollowTurnObjects {
                     review,
                     text,
@@ -541,6 +554,7 @@ impl Source<'_> {
             disclosed(turn::Known::has_ndjson),
             disclosed(turn::Known::has_quoted_tables),
             disclosed(turn::Known::has_objects),
+            disclosed(turn::Known::has_columns),
         ];
         let reviewed = request.action.reviewed_formats();
         if history != reviewed

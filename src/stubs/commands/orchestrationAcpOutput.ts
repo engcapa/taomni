@@ -32,6 +32,7 @@ export function offlineOutputFixture(args: Record<string, unknown>, state: StubS
   const sources = group ? query.get("turnSources") : null;
   const tables = group ? query.get("turnTables") : null;
   const quotedTables = group ? query.get("turnQuotedTables") : null;
+  const columns = group ? query.get("turnColumns") : null;
   const objects = group ? query.get("turnObjects") : null;
   const records = group ? query.get("turnRecords") : null;
   const jsonl = group ? query.get("turnJsonl") : null;
@@ -41,6 +42,7 @@ export function offlineOutputFixture(args: Record<string, unknown>, state: StubS
     : ndjson === "prior" ? { ...first, files: 2, ndjson: true }
     : jsonl === "prior" ? { ...first, files: 2, jsonl: true }
     : tsv === "prior" ? { ...first, files: 2, tsv: true }
+    : columns === "prior" ? { ...first, files: 2, columns: true }
     : objects === "prior" ? { ...first, files: 2, objects: true }
     : records === "prior" ? { ...first, files: 2, records: true }
     : tables === "prior" ? { ...first, files: 2, tables: true }
@@ -103,6 +105,27 @@ export function offlineOutputFixture(args: Record<string, unknown>, state: StubS
       return { ...target, status: "turnTsvReady", review: action.review, entries,
         added: { ...added, files: entries.length, bytes: entries.reduce((sum, item) => sum + item.bytes, 0),
           ...(tsv === "missing" ? {} : { tsv: true }) },
+        expiresAtMs: Math.min(expiresAtMs, Date.now() + 117_000) };
+    }
+    if (columns && action.type === "pickTurnColumns" && Object.keys(action).length === 3
+      && JSON.stringify(action.known) === JSON.stringify(earlier)) {
+      if (columns === "cancel") return Promise.resolve(null);
+      const entries = [
+        { ordinal: 1, relative: "data/baseline.json", text: "{\r\n  \"sample\":[1,2],\r\n  \"ratio\":[-0.4000,-0],\r\n  \"ok\":[true,false]\r\n}\r\n", bytes: 71,
+          digest: "ebd46ec6438dc1634897cbb4a6fecbb4229213bcbc4db25b86929cd206801e27" },
+        { ordinal: 2, relative: "observed.json", text: "{\"x\":[3.500],\"valid\":[true]}", bytes: 28,
+          digest: "694870b4df9d0b88ef55a6fdf8718cd4bd5924759484b8536e94bbfeb50c6b64" },
+      ];
+      if (columns === "bad") entries[1].digest = "0".repeat(64);
+      if (columns === "ragged") entries[1] = { ordinal: 2, relative: "observed.json", text: "{\"x\":[3,4],\"valid\":[true]}", bytes: 26,
+          digest: "d2a88dc519bf28396f84c500e00f7738189bd741311010f8fabe0ed43d73cab9" };
+      if (columns === "duplicate") entries[1] = { ordinal: 2, relative: "observed.json", text: "{\"x\":[3],\"valid\":[true],\"x\":[2]}", bytes: 32,
+          digest: "96687cb65184afb2a5c740453c07394ae83dd71caf96b76a25c360a137781341" };
+      if (columns === "mixed") entries[1] = { ordinal: 2, relative: "observed.json", text: "{\"x\":3,\"valid\":true}", bytes: 20,
+          digest: "1cdbc89754e32db653040a41e012deac2efd6c3af5515bccf143134683aa4de3" };
+      return { ...target, status: "turnColumnsReady", review: action.review, entries,
+        added: { ...added, files: entries.length, bytes: entries.reduce((sum, item) => sum + item.bytes, 0),
+          ...(columns === "missing" ? {} : { columns: true }) },
         expiresAtMs: Math.min(expiresAtMs, Date.now() + 117_000) };
     }
     if (objects && action.type === "pickTurnObjects" && Object.keys(action).length === 3

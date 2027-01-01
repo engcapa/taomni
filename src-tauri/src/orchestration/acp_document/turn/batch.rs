@@ -138,6 +138,14 @@ impl Permit {
         self.capture_group(owner, paths, Kind::QuotedTables)
     }
 
+    pub(in crate::orchestration) fn capture_columns(
+        &self,
+        owner: &OrchestrationService,
+        paths: &[PathBuf],
+    ) -> Result<Preview> {
+        self.capture_group(owner, paths, Kind::Columns)
+    }
+
     pub(in crate::orchestration) fn capture_objects(
         &self,
         owner: &OrchestrationService,
@@ -276,6 +284,8 @@ impl Record {
                 "turnJsonlReady"
             } else if self.known.has_tsv() {
                 "turnTsvReady"
+            } else if self.known.has_columns() {
+                "turnColumnsReady"
             } else if self.known.has_objects() {
                 "turnObjectsReady"
             } else if self.known.has_records() {

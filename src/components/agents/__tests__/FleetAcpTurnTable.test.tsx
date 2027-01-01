@@ -69,6 +69,15 @@ it("counts fields separately from the physical lines of a single JSON measuremen
   );
 });
 
+it("distinguishes measurements from line breaks in the column-oriented export", () => {
+  const added = { turn: 2, release: "b".repeat(64), bytes: 99, files: 2, columns: true as const };
+  const sample = '{\n "x":[-0,2],\r\n "ok":[true,false]\n}';
+  expect(recordLayout(t, added, sample)).toBe("Columns 2 · Measurements 2 · Lines 4 · LF + CRLF · No final newline");
+  expect(recordLayout(t, added, '{"x":[],"y":[]}')).toBeUndefined();
+  setLocale("zh-CN");
+  expect(recordLayout(t, added, sample + "\n")).toBe("2 列 · 2 次测量 · 共 4 行 · LF + CRLF · 末行已换行");
+});
+
 const families = [
   {
     label: "JSON Lines measurements", picker: "fleet-turn-jsonl-pick", consent: "fleet-turn-jsonl-consent",
@@ -115,6 +124,19 @@ const families = [
     hidden: /one\.csv|two\.csv|-0\.4000|0\.50/, invalid: "formula", sizes: [40, 26],
     marker: { quotedTables: true }, total: 66,
     decisions: { reviewedQuotedTables: true, reviewedNdjson: false, reviewedJsonl: false, reviewedTsv: false, reviewedRecords: false, reviewedTables: false },
+  },
+  {
+    label: "Column-oriented JSON measurements", picker: "fleet-turn-column-pick", consent: "fleet-turn-column-consent",
+    hint: "fleet-turn-column-hint", query: "turnColumns", pick: "pickTurnColumns", follow: "followTurnColumns",
+    summary: "2 public column-oriented JSON files (99 bytes)", priorText: "2 public column-oriented JSON files", refused: "Column review failed",
+    contents: ["data/baseline.json", "observed.json", '"ratio":[-0.4000,-0]', '"x":[3.500]',
+      "Columns 3 · Measurements 2 · Lines 5 · CRLF · Final newline included", "Columns 2 · Measurements 1 · No line break"],
+    review: ["data/baseline.json", '"x":[3.500]', '"ratio":[-0.4000,-0]', "all values in the column-oriented JSON files are public",
+      "Columns 3 · Measurements 2 · Lines 5 · CRLF · Final newline included", "Columns 2 · Measurements 1 · No line break"],
+    hidden: /baseline\.json|observed\.json|-0\.4000|3\.500/, invalid: "ragged", sizes: [71, 28],
+    marker: { columns: true }, total: 99,
+    decisions: { reviewedColumns: true, reviewedObjects: false, reviewedQuotedTables: false, reviewedNdjson: false,
+      reviewedJsonl: false, reviewedTsv: false, reviewedRecords: false, reviewedTables: false },
   },
   {
     label: "Standalone JSON objects", picker: "fleet-turn-object-pick", consent: "fleet-turn-object-consent",
@@ -220,7 +242,7 @@ describe.each(families)("$label", (family) => {
     expect(actions(follow === "followTurnTables" ? "followTurnRecords" : "followTurnTables")).toHaveLength(0);
   });
 
-  it.each(["cancel", "missing", family.invalid, "mixed", "bad", ...(family.query === "turnNdjson" ? ["unterminated"] : [])])("refuses %s and restores focus to the original picker", async (mode) => {
+  it.each(["cancel", "missing", family.invalid, "mixed", "bad", ...(family.query === "turnNdjson" ? ["unterminated"] : family.query === "turnColumns" ? ["duplicate"] : [])])("refuses %s and restores focus to the original picker", async (mode) => {
     await open(mode);
     el(picker).focus();
     click(picker);
@@ -435,7 +457,7 @@ describe.each(families)("$label", (family) => {
       });
     });
   }
-  if (family.query === "turnTsv" || family.query === "turnJsonl" || family.query === "turnNdjson" || family.query === "turnQuotedTables" || family.query === "turnObjects") {
+  if (family.query === "turnTsv" || family.query === "turnJsonl" || family.query === "turnNdjson" || family.query === "turnQuotedTables" || family.query === "turnObjects" || family.query === "turnColumns") {
     it.each(["retained", "withdrawn"])("tracks an in-flight delivery when control is %s", async (mode) => {
       await open("pick");
       await review();

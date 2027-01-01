@@ -391,3 +391,94 @@ it("discards a standalone JSON decision if the final check reports an array with
   expect(screen.getByTestId("fleet-turn-object-consent")).not.toBeChecked();
   expect(writes()).toHaveLength(0);
 });
+
+const columnConsent = "fleet-turn-column-consent";
+const objectConsent = "fleet-turn-object-consent";
+
+it.each([true, false])("reviews the column export and scalar object independently, columns first = %s", async (columnsFirst) => {
+  setLocale("zh-CN");
+  await open(columnsFirst ? "&turnColumns=prior&turnObjects=pick" : "&turnObjects=prior&turnColumns=pick");
+  expect(await screen.findByTestId(prior)).toHaveTextContent(columnsFirst ? "2 份公开列式 JSON 文件" : "2 份公开 JSON 单对象文件");
+  expect(screen.getByTestId("fleet-turn-column-hint")).toHaveTextContent("各列数组必须等长");
+  expect(screen.getByTestId("fleet-turn-column-hint")).toHaveTextContent("整组编码后最多 24 KiB");
+  expect(screen.getByTestId("fleet-turn-column-pick")).toHaveTextContent("选择公开列式 JSON 文件");
+  click(columnsFirst ? "fleet-turn-object-pick" : "fleet-turn-column-pick");
+  const contents = await screen.findByTestId(files, {}, { timeout: 6000 });
+  if (!columnsFirst) {
+    expect(contents).toHaveTextContent("3 列 · 2 次测量 · 共 5 行 · CRLF · 末行已换行");
+    expect(contents).toHaveTextContent("2 列 · 1 次测量 · 无换行");
+  }
+  fireEvent.change(screen.getByTestId("fleet-follow-text"), { target: { value: "Compare the public samples" } });
+  for (const id of ["fleet-turn-batch-approve-1", "fleet-turn-batch-approve-2", "fleet-turn-file-agree",
+    "fleet-follow-reuse", "fleet-follow-consent"]) click(id);
+  expect(screen.getByTestId(columnConsent)).toBeDisabled();
+  expect(screen.getByTestId(objectConsent)).toBeDisabled();
+  click("fleet-turn-file-retain");
+  for (const id of ["fleet-follow-reuse", "fleet-follow-consent"]) {
+    expect(screen.getByTestId(id)).not.toBeChecked();
+    click(id);
+  }
+  click(columnsFirst ? objectConsent : columnConsent);
+  expect(screen.getByTestId("fleet-follow-review")).toBeDisabled();
+  click(columnsFirst ? columnConsent : objectConsent);
+  expect(screen.getByTestId("fleet-follow-review")).toBeEnabled();
+  click("fleet-follow-review");
+  const message = await screen.findByTestId("confirm-dialog-message");
+  expect(message).toHaveTextContent("我已核实 JSON 单对象文件中所有值均可公开");
+  expect(message).toHaveTextContent("我已核实列式 JSON 文件中的所有值均可公开");
+  if (!columnsFirst) expect(message).toHaveTextContent("3 列 · 2 次测量 · 共 5 行 · CRLF · 末行已换行");
+  invoke.mockClear();
+  await act(async () => { click(submit); });
+  expect(actions().map(({ type }) => type)).toEqual(["readText", "followTurnColumns"]);
+  expect(writes()[0]).toMatchObject({ reviewedColumns: true, reviewedObjects: true, reviewedRecords: false,
+    reviewedSources: false, reviewedTables: false, reviewedQuotedTables: false, reviewedTsv: false, reviewedJsonl: false, reviewedNdjson: false,
+    approval: { kind: "workspace", known: [{ [columnsFirst ? "columns" : "objects"]: true, turn: 2 }],
+      added: { [columnsFirst ? "objects" : "columns"]: true, turn: 3 } } });
+  expect(JSON.stringify(writes())).not.toMatch(/\.json|-0\.4000|3\.500|"ratio":/);
+});
+
+it("keeps column review unavailable when the host only granted scalar and array formats", async () => {
+  await open("&turnObjects=prior&turnRecords=pick");
+  expect(await screen.findByTestId(prior)).toHaveTextContent("2 public JSON objects");
+  absent("fleet-turn-column-pick");
+  absent(columnConsent);
+  const before = fleet.getState();
+  act(() => {
+    fleet.setState({ subscriptionId: "changed" });
+    fleet.setState(before, true);
+  });
+  await waitFor(() => absent(prior));
+  invoke.mockImplementationOnce(async (cmd, args) => {
+    const reply = await invokeOrchestration<OfflineAnswer>(cmd, args);
+    reply.conversation!.added = { turn: 2, files: 2, bytes: 51, release: "f".repeat(64), columns: true };
+    return reply;
+  });
+  click(read);
+  expect(await screen.findByTestId(status)).toHaveTextContent("No verified answer is available");
+  absent("fleet-output-text");
+  absent("fleet-follow-review");
+  expect(writes()).toHaveLength(0);
+});
+
+it("drops a prior column approval when the last read replaces only its format marker", async () => {
+  await open("&turnColumns=prior&turnObjects=pick");
+  expect(await screen.findByTestId(prior)).toHaveTextContent("2 public column-oriented JSON files");
+  fireEvent.change(screen.getByTestId("fleet-follow-text"), { target: { value: "Check the public columns" } });
+  for (const id of ["fleet-turn-file-agree", columnConsent, "fleet-follow-reuse", "fleet-follow-consent", "fleet-follow-review"]) click(id);
+  await screen.findByTestId(submit);
+  invoke.mockClear();
+  invoke.mockImplementationOnce(async (cmd, args) => {
+    const reply = await invokeOrchestration<OfflineAnswer>(cmd, args);
+    reply.conversation!.added = { turn: 2, files: 2, bytes: 51, release: "f".repeat(64), objects: true };
+    return reply;
+  });
+  await act(async () => { click(submit); });
+  expect(await screen.findByTestId(status)).toHaveTextContent("Nothing was sent");
+  expect(actions()).toEqual([{ type: "readText" }]);
+  absent(prior);
+  absent(columnConsent);
+  click(read);
+  expect(await screen.findByTestId(prior)).toHaveTextContent("2 public column-oriented JSON files");
+  expect(screen.getByTestId(columnConsent)).not.toBeChecked();
+  expect(writes()).toHaveLength(0);
+});

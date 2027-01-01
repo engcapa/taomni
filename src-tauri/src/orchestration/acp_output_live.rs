@@ -40,6 +40,7 @@ pub(crate) fn execute(
             | Action::PickTurnTsv { .. }
             | Action::PickTurnTables { .. }
             | Action::PickTurnQuotedTables { .. }
+            | Action::PickTurnColumns { .. }
             | Action::PickTurnObjects { .. }
             | Action::PickTurnRecords { .. }
     ) {
@@ -51,7 +52,9 @@ pub(crate) fn execute(
             Action::PickTurnTables { .. } | Action::PickTurnQuotedTables { .. } => {
                 turn::TABLE_TYPES
             }
-            Action::PickTurnRecords { .. } | Action::PickTurnObjects { .. } => turn::RECORD_TYPES,
+            Action::PickTurnRecords { .. }
+            | Action::PickTurnObjects { .. }
+            | Action::PickTurnColumns { .. } => turn::RECORD_TYPES,
             _ => turn::PROSE_TYPES,
         };
         pick_workspace_live(owner, &runtime, window.label(), request, |root| {
@@ -129,6 +132,7 @@ pub(in crate::orchestration::acp_actor) fn pick_workspace_live(
         Action::PickTurnTables { .. } => turn::Permit::capture_tables,
         Action::PickTurnQuotedTables { .. } => turn::Permit::capture_quoted_tables,
         Action::PickTurnRecords { .. } => turn::Permit::capture_records,
+        Action::PickTurnColumns { .. } => turn::Permit::capture_columns,
         Action::PickTurnObjects { .. } => turn::Permit::capture_objects,
         _ => return Err(denied()),
     };
@@ -300,6 +304,7 @@ pub(in crate::orchestration::acp_actor) fn execute_live(
             | Action::PickTurnTsv { .. }
             | Action::PickTurnTables { .. }
             | Action::PickTurnQuotedTables { .. }
+            | Action::PickTurnColumns { .. }
             | Action::PickTurnObjects { .. }
             | Action::PickTurnRecords { .. } => return Err(denied()),
             Action::DismissTurnFile { release, .. } => {
@@ -321,6 +326,7 @@ pub(in crate::orchestration::acp_actor) fn execute_live(
             | Action::FollowTurnTsv { .. }
             | Action::FollowTurnTables { .. }
             | Action::FollowTurnQuotedTables { .. }
+            | Action::FollowTurnColumns { .. }
             | Action::FollowTurnObjects { .. }
             | Action::FollowTurnRecords { .. } => {
                 let (receipt, pending) = owner.commit_admitted(COMMAND, vault, |store| {

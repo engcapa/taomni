@@ -21861,6 +21861,18 @@ controls:
   selector: '[data-testid="fleet-turn-file-location"]'
   kind: display
   optional: true
+- id: fleet-turn-column-pick
+  selector: '[data-testid="fleet-turn-column-pick"]'
+  kind: interactive
+  optional: true
+- id: fleet-turn-column-consent
+  selector: '[data-testid="fleet-turn-column-consent"]'
+  kind: interactive
+  optional: true
+- id: fleet-turn-column-hint
+  selector: '[data-testid="fleet-turn-column-hint"]'
+  kind: display
+  optional: true
 - id: fleet-turn-file-pick
   selector: '[data-testid="fleet-turn-file-pick"]'
   kind: interactive
@@ -27764,6 +27776,8 @@ R1821–R1825 的 TC-AGENT-353、354 在离线 ACP 工作区复核公开 JSON Li
 合并主线 0d67fa60f 后，TC-AGENT-ORACLE-03 和 TC-AGENT-HBASE-FLAGS-03 另核对服务令牌与共享存储设备密钥。通用凭据入口拒绝读取或替换两者，撤回指定服务令牌不应影响存储登记。真实验收另列。
 
 合入 d5c1c8f09 后，TC-AGENT-296、326、MODULE-01、02、03 只接受 TaOffice Image 0.2.5、PDF 0.3.47、Visio 0.4.11。历史轮次保留原版本。六个目标的原生证据分别采集。
+
+R2566–R2570 的 TC-AGENT-COLUMNS-01 覆盖等长公开列、逐份核对、拒绝重复键与混合列，以及缺少本轮授权时阻止发送。
 
 R2561–R2565 的 TC-AGENT-270 补托管启动、常驻与休眠恢复、换传输和停止期间的隔离证据要求。
 
