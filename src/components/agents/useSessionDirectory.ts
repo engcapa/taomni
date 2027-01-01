@@ -1,9 +1,9 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { publicDirectory } from "../../lib/orchestration/localPlan";
 import {
-  authorizeDirectory, directoryHistory, directoryPage, dismissDirectory, isPurpose,
+  authorizeDirectory, directoryHistory, directoryPage, dismissDirectory, followDirectory, isPurpose,
   matchesSelection, reviewDirectory, revokeDirectory,
-  type DirectoryOffer, type DirectoryReceipt, type DirectoryTarget, type Purpose,
+  type DirectoryApproval, type DirectoryOffer, type DirectoryProgress, type DirectoryReceipt, type DirectoryTarget, type Purpose,
 } from "../../lib/orchestration/sessionDirectory";
 import {
   liveName, maxProfiles, verifyProfileChange, type Catalog, type ProfileAudience, type ProfileGrant, type Withdrawal,
@@ -32,6 +32,8 @@ export function useSessionDirectory(props: ProfileSessionProps) {
   const [busy, setBusy] = useState<Action>();
   const [notice, setNotice] = useState<Notice>();
   const [focus, setFocus] = useState<Focus>();
+  const progress = useRef<DirectoryProgress[]>([]);
+  const approval = useRef<DirectoryApproval | undefined>(undefined);
   const mounted = useRef(false);
   const serial = useRef(0);
   const pending = useRef<Action | undefined>(undefined);
@@ -50,6 +52,11 @@ export function useSessionDirectory(props: ProfileSessionProps) {
 
   function current(id: number, approving = false) {
     return mounted.current && serial.current === id && access(approving);
+  }
+
+  function acceptHistory(rows: DirectoryReceipt[]) {
+    progress.current = followDirectory(progress.current, rows, task.activeDispatchId ?? null, approval.current);
+    setHistory(rows);
   }
 
   function closeSelection() {
@@ -81,6 +88,8 @@ export function useSessionDirectory(props: ProfileSessionProps) {
   const access = useProfileAccess(props, publicDirectory, () => {
     serial.current++;
     closeSelection();
+    progress.current = [];
+    approval.current = undefined;
     setHistory(undefined);
     // A second mutation cannot start while the first may still commit.
     if (!sent.current) {
@@ -116,7 +125,7 @@ export function useSessionDirectory(props: ProfileSessionProps) {
       if (!current(id)) return;
       try {
         const rows = await directoryHistory(audience());
-        if (!stopped && current(id)) setHistory(rows);
+        if (!stopped && current(id)) acceptHistory(rows);
       } catch {
         if (!stopped && current(id)) {
           setNotice("lost");
@@ -211,12 +220,13 @@ export function useSessionDirectory(props: ProfileSessionProps) {
         withdrawal = await revokeDirectory(control, open.operationId);
       }
       if (!current(id)) return;
+      if (started) approval.current = { operationId: started.operationId, count: selected.length };
       const rows = await directoryHistory(control);
       if (!current(id)) return;
       if (started) verifyProfileChange(control, history, rows, { grant: started });
       if (withdrawal && open) verifyProfileChange(control, history, rows, { withdrawal, original: open });
+      acceptHistory(rows);
       closeSelection();
-      setHistory(rows);
       setFocus("refresh");
     } catch {
       if (!current(id)) return;

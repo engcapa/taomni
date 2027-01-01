@@ -488,3 +488,5 @@ async fn r1046_directory_status_and_prior_views_cannot_release_categories_or_cla
 mod hosted;
 #[path = "public_directory_lifecycle.rs"]
 mod lifecycle;
+#[path = "public_directory_progress.rs"]
+mod progress;

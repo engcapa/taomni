@@ -7,6 +7,7 @@ interface Plan {
   started: number;
   view?: DirectoryOffer;
   receipts: DirectoryReceipt[];
+  pageMismatch?: number;
 }
 interface Item {
   profileOperationId: string;
@@ -57,12 +58,18 @@ export async function sessionDirectoryFixture(args: Record<string, unknown>, sta
   }
   if (command.type === "history") {
     if (query.has("dirHistory")) throw new Error();
-    return { ...base, status: "history", items: structuredClone(plan.receipts) };
+    const items = structuredClone(plan.receipts);
+    if (items.length && plan.pageMismatch !== undefined) {
+      items[0].pagesReleased = plan.pageMismatch;
+      delete plan.pageMismatch;
+    }
+    return { ...base, status: "history", items };
   }
   if (command.type === "cancel") {
     if (active?.state !== "ready" || command.operationId !== active.operationId) throw new Error();
     active.state = "revoked";
     active.updatedAtMs = now;
+    if (query.has("dirPageRollback") && active.pagesReleased === 2) plan.pageMismatch = 1;
     if (query.has("dirRevokeLost")) throw new Error();
     return { ...base, status: query.has("dirAckDrift") ? "cancelling" : "revoked", operationId: active.operationId };
   }
@@ -111,8 +118,10 @@ export async function sessionDirectoryFixture(args: Record<string, unknown>, sta
   delete plan.view;
   const operationId = crypto.randomUUID();
   const consumed = query.has("dirConsumed");
+  const released = query.has("dirPageRollback") && choices.length >= 3 ? 2 : consumed || query.has("dirPage") ? 1 : 0;
   plan.receipts.unshift({ dispatchId, operationId, startedAtMs: now, updatedAtMs: now, expiresAtMs: view.expiresAtMs,
-    state: consumed ? "consumed" : "ready", pagesReleased: query.has("dirUnknownPages") ? null : consumed || query.has("dirPage") ? 1 : 0 });
+    state: consumed ? "consumed" : "ready", pagesReleased: query.has("dirUnknownPages") ? null : released });
+  if (query.has("dirPageOverrun")) plan.pageMismatch = Math.ceil(choices.length / 2) + 1;
   plan.receipts = plan.receipts.slice(0, 20);
   if (query.has("dirLost")) throw new Error();
   return { ...base, status: "started", operationId, review: view.review,

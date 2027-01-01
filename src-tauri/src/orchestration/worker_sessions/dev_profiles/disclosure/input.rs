@@ -335,6 +335,9 @@ impl Input {
         if !uuid(id) || expires > self.expires || expires <= at || at < self.opened {
             return Err(denied());
         }
+        if let Some(directory) = &self.directory {
+            directory.opened(s, id)?;
+        }
         self.receipt
             .set(Receipt {
                 operation: id.into(),
@@ -401,7 +404,7 @@ impl Input {
         ).map_err(|_|denied())?;
         if let Some(directory) = &self.directory {
             owner.with_owner_subscription(&self.subscription, || Ok(()))?;
-            directory.verify_journal(s, receipt)?;
+            directory.verify_journal(s, receipt, consumed)?;
         }
         if !exact {
             return Err(denied());

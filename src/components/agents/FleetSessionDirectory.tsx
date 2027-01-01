@@ -24,13 +24,21 @@ const states = {
   consumed: "orchestration.sessionDirectoryConsumed",
 } as const;
 
+function recordState(record: DirectoryReceipt) {
+  if (record.pagesReleased === null) {
+    if (record.state === "ready") return "orchestration.sessionDirectoryUnknownReady";
+    if (record.state === "consumed") return "orchestration.sessionDirectoryUnknownClaim";
+  }
+  return states[record.state];
+}
+
 function History({ records }: { records: DirectoryReceipt[] }) {
   const t = useT();
   return (
-    <ol className="space-y-2 break-words" data-testid="fleet-sessions-dir-history">
+    <ol className="space-y-2 break-words" data-testid="fleet-sessions-dir-history" aria-live="polite">
       {!records.length && <li>{t("orchestration.publicProfileNoHistory")}</li>}
       {records.map((record) => <li key={record.operationId}>
-        <p>{t(states[record.state])}</p>
+        <p>{t(recordState(record))}</p>
         <p>{record.pagesReleased === null ? t("orchestration.sessionDirectoryUnknownPages")
           : t("orchestration.sessionDirectoryPages", { count: record.pagesReleased })}</p>
         <p className="break-all text-[var(--taomni-text-muted)]">

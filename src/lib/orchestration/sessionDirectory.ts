@@ -33,6 +33,8 @@ export interface DirectoryReceipt extends ProfileReceipt {
   pagesReleased: number | null;
 }
 
+const perPage = 2;
+const maxPages = Math.ceil(maxProfiles / perPage);
 const gateway = profileGateway("shareDirectory");
 export const dismissDirectory = gateway.dismiss;
 export const revokeDirectory = gateway.revoke;
@@ -43,9 +45,13 @@ function record(row: unknown): row is DirectoryReceipt {
   }
   const { pagesReleased, ...body } = row;
   if (!receipt(body) || body.updatedAtMs > Date.now()) return false;
-  return pagesReleased === null || (typeof pagesReleased === "number" && Number.isInteger(pagesReleased)
-    && pagesReleased >= 0 && pagesReleased <= 4 && (body.state !== "reading" || pagesReleased === 0)
-    && (body.state !== "consumed" || pagesReleased >= 1));
+  if (pagesReleased === null) return true;
+  if (typeof pagesReleased !== "number" || !Number.isInteger(pagesReleased)
+    || pagesReleased < 0 || pagesReleased > maxPages) return false;
+  if (body.state === "ready" || body.state === "consumed") {
+    return body.updatedAtMs < body.expiresAtMs && (body.state !== "consumed" || pagesReleased > 0);
+  }
+  return pagesReleased === 0 || body.state === "revoked" || body.state === "expired";
 }
 
 export async function directoryHistory(context: ProfileAudience): Promise<DirectoryReceipt[]> {
@@ -56,6 +62,50 @@ export async function directoryHistory(context: ProfileAudience): Promise<Direct
     || rows.some((r, i) => i > 0 && r.updatedAtMs > rows[i - 1].updatedAtMs)
     || rows.filter((r) => r.dispatchId === context.dispatchId && liveName(r)).length > 1) return reject();
   return rows;
+}
+
+export interface DirectoryProgress {
+  receipt: DirectoryReceipt;
+  limit: number;
+  released: number;
+  finalCount: boolean;
+}
+export interface DirectoryApproval {
+  operationId: string;
+  count: number;
+}
+
+function compatible(before: DirectoryReceipt, row: DirectoryReceipt) {
+  if (row.dispatchId !== before.dispatchId || row.startedAtMs !== before.startedAtMs
+    || row.expiresAtMs !== before.expiresAtMs || row.updatedAtMs < before.updatedAtMs) return false;
+  // Page releases do not change the operation timestamp. Polling can skip
+  // intermediate states, but a terminal decision cannot be reopened.
+  if (row.state === before.state) return row.updatedAtMs === before.updatedAtMs;
+  if (before.state === "ready") return ["revoked", "expired", "consumed"].includes(row.state);
+  if (before.state === "cancelling") {
+    return ["revoked", "cancelled", "failed", "interrupted", "unconfirmed"].includes(row.state);
+  }
+  return before.state === "reading";
+}
+
+// Keep only the current owner's latest 20 receipt identities and page bounds.
+// An unverifiable count allows withdrawal without lowering an observed count.
+export function followDirectory(
+  prior: readonly DirectoryProgress[], rows: readonly DirectoryReceipt[], dispatchId: string | null,
+  approval?: DirectoryApproval,
+): DirectoryProgress[] {
+  const active = prior.find(({ receipt }) => receipt.dispatchId === dispatchId && liveName(receipt));
+  if (active && !rows.some((row) => row.operationId === active.receipt.operationId)) return reject();
+  return rows.map((row) => {
+    const before = prior.find(({ receipt }) => receipt.operationId === row.operationId);
+    if (before && !compatible(before.receipt, row)) return reject();
+    const limit = before?.limit ?? (approval?.operationId === row.operationId ? Math.ceil(approval.count / perPage) : maxPages);
+    const released = row.pagesReleased ?? before?.released ?? 0;
+    if (released > limit || (before && released < before.released)
+      || (before?.finalCount && released !== before.released)) return reject();
+    const finalCount = !!before?.finalCount || (!liveName(row) && row.pagesReleased !== null);
+    return { receipt: { ...row }, limit, released, finalCount };
+  });
 }
 
 function eligible(row: Available) {
@@ -116,7 +166,7 @@ export async function reviewDirectory(
 function content(view: DirectoryOffer) {
   return JSON.stringify([
     "public-development-directory-v1", view.generation, view.subscriptionId, view.runId, view.taskId,
-    view.dispatchId, view.agentId, view.context, view.review, view.expiresAtMs, 2, 1,
+    view.dispatchId, view.agentId, view.context, view.review, view.expiresAtMs, perPage, 1,
     view.profiles.map((p) => [p.profileOperationId, p.purpose, p.name, p.protocol, p.developmentOnly, p.hasCredentials]),
   ]);
 }

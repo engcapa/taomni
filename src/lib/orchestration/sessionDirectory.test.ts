@@ -3,9 +3,9 @@ import { listPublicProfiles } from "./publicProfile";
 import type { Available, ProfileAudience } from "./publicProfileWire";
 import { groupConsentDigest, groupPage } from "./publicProfiles";
 import {
-  authorizeDirectory, directoryDigest, directoryHistory, directoryPage, dismissDirectory, isPurpose,
+  authorizeDirectory, directoryDigest, directoryHistory, directoryPage, dismissDirectory, followDirectory, isPurpose,
   matchesSelection, purposes, reviewDirectory, revokeDirectory,
-  type DirectoryOffer, type DirectoryTarget, type Purpose,
+  type DirectoryOffer, type DirectoryReceipt, type DirectoryTarget, type Purpose,
 } from "./sessionDirectory";
 
 const invoke = vi.hoisted(() => vi.fn());
@@ -39,7 +39,7 @@ function example(count = 2) {
   const consent = new Map<string, Purpose>();
   for (const item of selected) consent.set(item.source.operationId, item.purpose);
   const started = { ...target, status: "started", review: offer.review, operationId: crypto.randomUUID(), expiresAtMs: offer.expiresAtMs };
-  const record = { operationId: started.operationId, dispatchId: target.dispatchId, state: "ready",
+  const record: DirectoryReceipt = { operationId: started.operationId, dispatchId: target.dispatchId, state: "ready",
     pagesReleased: 1, startedAtMs: now - 2000, updatedAtMs: now, expiresAtMs: offer.expiresAtMs };
   return { who, target, sources, selected, offer, consent, started, record };
 }
@@ -180,6 +180,8 @@ it("reads only bounded page counts, keeps unknown records withdrawable and rejec
   for (const extra of [
     { pagesReleased: -1 }, { pagesReleased: 5 }, { pagesReleased: 0.1 }, { pagesReleased: "2" },
     { state: "consumed", pagesReleased: 0 }, { state: "reading", pagesReleased: 1 }, { items: [] }, { state: "new" },
+    ...["cancelled", "cancelling", "interrupted", "failed", "unconfirmed"].map((state) => ({ state, pagesReleased: 1 })),
+    ...["consumed", "ready"].map((state) => ({ state, expiresAtMs: record.updatedAtMs })),
   ]) {
     invoke.mockResolvedValueOnce({ ...base, items: [{ ...record, ...extra }] });
     await expect(directoryHistory(who)).rejects.toThrow();
@@ -195,4 +197,61 @@ it("requires the matching withdrawal and dismissal target on the dedicated route
   invoke.mockResolvedValueOnce({ ...target, status: "dismissed", review: offer.review });
   await dismissDirectory(who, offer.review);
   expect(invoke.mock.calls.map(([, args]) => args.request.profile.type)).toEqual(["shareDirectory", "shareDirectory"]);
+});
+
+it("retains each grant's own page ceiling even when polls skip intermediate states", () => {
+  for (let count = 2; count <= 8; count++) {
+    const { record, who } = example(count);
+    const grant = { operationId: record.operationId, count };
+    const reviewing = followDirectory([], [{ ...record, state: "reading", pagesReleased: 0 }], who.dispatchId, grant);
+    const limit = Math.ceil(count / 2);
+    const selected: DirectoryReceipt = { ...record, state: "consumed", pagesReleased: limit };
+    expect(followDirectory(reviewing, [selected], who.dispatchId)[0].released).toBe(limit);
+    const tooMany = { ...selected, pagesReleased: limit + 1 };
+    expect(() => followDirectory([], [tooMany], who.dispatchId, grant)).toThrow();
+    expect(() => followDirectory(reviewing, [tooMany], who.dispatchId)).toThrow();
+  }
+});
+
+it("keeps a release count through an unknown observation and a concurrent final page", () => {
+  const { record, who } = example(7);
+  const live = followDirectory([], [{ ...record, pagesReleased: 3 }], who.dispatchId, { operationId: record.operationId, count: 7 });
+  const unknown = followDirectory(live, [{ ...record, pagesReleased: null }], who.dispatchId);
+  expect(unknown[0].receipt.pagesReleased).toBeNull();
+  for (const state of ["ready", "consumed", "expired", "revoked"] as const) {
+    expect(() => followDirectory(unknown, [{ ...record, state, pagesReleased: 2 }], who.dispatchId)).toThrow();
+    expect(followDirectory(unknown, [{ ...record, state, pagesReleased: 4 }], who.dispatchId)[0].released).toBe(4);
+  }
+  expect(followDirectory(unknown, [{ ...record, state: "revoked", pagesReleased: null }], who.dispatchId)[0].receipt)
+    .toMatchObject({ state: "revoked", pagesReleased: null });
+});
+
+it("rejects changed identities, backwards transitions and rewriting a closed grant after an unreadable count", () => {
+  const { record, who } = example(4);
+  const active = followDirectory([], [record], who.dispatchId);
+  for (const change of [
+    { operationId: crypto.randomUUID() }, { dispatchId: "other" }, { startedAtMs: record.startedAtMs + 1 },
+    { updatedAtMs: record.updatedAtMs + 1 }, { updatedAtMs: record.updatedAtMs - 1 },
+    { expiresAtMs: record.expiresAtMs - 1 }, { state: "reading" as const }, { state: "cancelling" as const },
+  ]) expect(() => followDirectory(active, [{ ...record, ...change }], who.dispatchId)).toThrow();
+  expect(() => followDirectory(active, [], who.dispatchId)).toThrow();
+  const closed: DirectoryReceipt = { ...record, state: "consumed" };
+  const terminal = followDirectory(active, [closed], who.dispatchId);
+  const unavailable = followDirectory(terminal, [{ ...closed, pagesReleased: null }], who.dispatchId);
+  expect(() => followDirectory(unavailable, [{ ...closed, pagesReleased: 2 }], who.dispatchId)).toThrow();
+  expect(() => followDirectory(terminal, [record], who.dispatchId)).toThrow();
+  expect(followDirectory(unavailable, [closed], who.dispatchId)).toEqual(terminal);
+  const next = { ...record, operationId: crypto.randomUUID(), pagesReleased: 0 };
+  expect(followDirectory(terminal, [next, closed], who.dispatchId).map((item) => item.released)).toEqual([0, 1]);
+});
+
+it("allows cancellation to finish without accepting a resumed or consumed grant", () => {
+  const { record, who } = example();
+  const waiting: DirectoryReceipt = { ...record, state: "cancelling", pagesReleased: 0 };
+  const previous = followDirectory([], [waiting], who.dispatchId);
+  for (const state of ["cancelled", "interrupted", "revoked"] as const) {
+    expect(followDirectory(previous, [{ ...waiting, state }], who.dispatchId)[0].receipt.state).toBe(state);
+  }
+  expect(() => followDirectory(previous, [record], who.dispatchId)).toThrow();
+  expect(() => followDirectory(previous, [{ ...record, state: "consumed" }], who.dispatchId)).toThrow();
 });

@@ -29,6 +29,8 @@ export const sessionDirectoryEN = {
   sessionDirectoryConsumed: "One name released. Delivery to the Worker is unconfirmed.",
   sessionDirectoryPages: "Page releases recorded for this decision · {count}",
   sessionDirectoryUnknownPages: "The page records could not be verified.",
+  sessionDirectoryUnknownReady: "You can still withdraw remaining access for this decision.",
+  sessionDirectoryUnknownClaim: "This decision is closed. The name release could not be verified.",
 };
 
 export const sessionDirectoryZHCN: typeof sessionDirectoryEN = {
@@ -62,4 +64,6 @@ export const sessionDirectoryZHCN: typeof sessionDirectoryEN = {
   sessionDirectoryConsumed: "已提供一个名称，尚不能确认 Worker 是否收到。",
   sessionDirectoryPages: "本次有记录的页面提供次数 · {count}",
   sessionDirectoryUnknownPages: "无法核对页面记录。",
+  sessionDirectoryUnknownReady: "仍可撤回本次授权的剩余访问权。",
+  sessionDirectoryUnknownClaim: "本次授权已结束，无法核实名称是否已提供。",
 };

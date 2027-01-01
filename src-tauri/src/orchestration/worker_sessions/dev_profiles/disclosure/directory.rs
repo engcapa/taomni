@@ -4,7 +4,12 @@
 use super::*;
 use std::collections::BTreeSet;
 
+#[path = "directory_progress.rs"]
+mod progress;
+
 const PAGE: usize = 2;
+const MAX_ITEMS: usize = 8;
+const MAX_PAGES: usize = MAX_ITEMS.div_ceil(PAGE);
 const VIEW: &str = "publicDevelopmentDirectory";
 const PAGE_POLICY: &str = "worker.session.public-directory.page.v1";
 const CAT: &str = "public-development-directory-v1";
@@ -43,7 +48,7 @@ struct Item {
     entry: String,
 }
 
-#[derive(Clone, PartialEq, Eq)]
+#[derive(Serialize, PartialEq, Eq)]
 struct Stamp {
     at: i64,
     result: String,
@@ -53,11 +58,12 @@ pub(super) struct Directory {
     items: Vec<Item>,
     cursors: Vec<String>,
     pages: Mutex<Vec<Stamp>>,
+    claimed: OnceLock<()>,
 }
 
 impl Directory {
     pub(super) fn new(grants: &[Grant], targets: &[Target]) -> Result<Self> {
-        if !(2..=8).contains(&grants.len()) || grants.len() != targets.len() {
+        if !(2..=MAX_ITEMS).contains(&grants.len()) || grants.len() != targets.len() {
             return Err(denied());
         }
         let mut purposes = BTreeSet::new();
@@ -89,6 +95,7 @@ impl Directory {
             items,
             cursors,
             pages: Mutex::default(),
+            claimed: OnceLock::new(),
         })
     }
 
@@ -120,11 +127,24 @@ impl Directory {
         Ok(Value::Array(rows))
     }
 
-    pub(super) fn verify_journal(&self, s: &OrchestrationStore, receipt: &Receipt) -> Result<()> {
+    fn page_limit(&self) -> usize {
+        self.items.len().div_ceil(PAGE)
+    }
+
+    pub(super) fn opened(&self, s: &OrchestrationStore, id: &str) -> Result<()> {
+        progress::open(s, id, self.page_limit())
+    }
+
+    pub(super) fn verify_journal(
+        &self,
+        s: &OrchestrationStore,
+        receipt: &Receipt,
+        consumed: bool,
+    ) -> Result<()> {
         let remembered = self.pages.lock().map_err(|_| denied())?;
-        if remembered.len() > self.items.len().div_ceil(PAGE)
+        if consumed != self.claimed.get().is_some()
             || remembered.as_slice()
-                != journal(s, &receipt.operation, receipt.created, receipt.expires)?.as_slice()
+                != progress::verified(s, &receipt.operation, Some(self.page_limit()))?.as_slice()
         {
             return Err(denied());
         }
@@ -185,8 +205,8 @@ impl Directory {
             return Err(denied());
         }
         pages.push(Stamp { at, result });
+        progress::advance(s, &op.id, self.page_limit(), &pages, false)?;
         drop(pages);
-        self.verify_journal(s, receipt)?;
         // The operation remains ready. The owner polls the durable page
         // journal. A duplicate ready event could replace its subscription.
         let seq = s.watermark_seq().map_err(|_| denied())?;
@@ -223,12 +243,16 @@ fn journal(s: &OrchestrationStore, id: &str, created: i64, expires: i64) -> Resu
         .prepare(
             "SELECT operation_id,created_at,result,
            actor='worker:cli' AND decision='released' AND policy=?2
-           AND length(result)=64 AND result NOT GLOB '*[^a-f0-9]*'
-           FROM audit_log WHERE operation_id GLOB ?1 ORDER BY operation_id LIMIT 5",
+           AND length(CAST(result AS BLOB))=64 AND length(result)=64 AND result NOT GLOB '*[^a-f0-9]*'
+           FROM audit_log WHERE operation_id GLOB ?1 ORDER BY operation_id LIMIT ?3",
         )
         .map_err(|_| denied())?;
     let mut rows = query
-        .query(rusqlite::params![format!("{prefix}*"), PAGE_POLICY])
+        .query(rusqlite::params![
+            format!("{prefix}*"),
+            PAGE_POLICY,
+            MAX_PAGES + 1
+        ])
         .map_err(|_| denied())?;
     let mut pages = Vec::new();
     let mut last = created;
@@ -237,7 +261,7 @@ fn journal(s: &OrchestrationStore, id: &str, created: i64, expires: i64) -> Resu
         let at: i64 = row.get(1).map_err(|_| denied())?;
         let ok: bool = row.get(3).map_err(|_| denied())?;
         if !ok
-            || pages.len() >= 4
+            || pages.len() >= MAX_PAGES
             || key != format!("{prefix}{}", pages.len())
             || at < last
             || at >= expires
@@ -260,11 +284,9 @@ pub(in crate::orchestration::worker_sessions::dev_profiles::disclosure) fn add_p
 ) -> Result<()> {
     for item in items {
         let operation = item["operationId"].as_str().ok_or_else(denied)?;
-        let start = item["startedAtMs"].as_i64().ok_or_else(denied)?;
-        let expires = item["expiresAtMs"].as_i64().ok_or_else(denied)?;
         // Even when historical metadata is inconsistent, an owner must
         // still be able to find and withdraw the operation.
-        let count = journal(s, operation, start, expires)
+        let count = progress::verified(s, operation, None)
             .ok()
             .map(|pages| pages.len());
         item["pagesReleased"] = json!(count);
@@ -348,7 +370,7 @@ impl Input {
             return Err(denied());
         }
         self.live()?;
-        directory.verify_journal(s, receipt)?;
+        directory.verify_journal(s, receipt, false)?;
         if params["action"] == "session.list" {
             return directory.page(s, op, receipt, params);
         }
@@ -357,7 +379,12 @@ impl Input {
         let name = self.names()?.into_iter().nth(index).ok_or_else(denied)?;
         let answer = json!({"action":PUBLIC_DIRECTORY,"operationId":op.id,"view":VIEW,
             "entry":item.entry,"purpose":item.purpose,"profile":projection(name)});
+        // As with a released page, a failed final write must never allow a
+        // second attempt to claim with the same in-memory authority.
+        directory.claimed.set(()).map_err(|_| denied())?;
         let seq = op.transition(s, "consumed")?;
+        let pages = directory.pages.lock().map_err(|_| denied())?;
+        progress::advance(s, &op.id, directory.page_limit(), &pages, true)?;
         Ok((seq, answer))
     }
 }

@@ -827,7 +827,7 @@ verification:
     reason: With a real disposable main-window task, hide and restore the window, revoke and restore its grant, switch
       subscriptions and lock the Vault while history, approval or withdrawal is in flight. Old page counts, operation IDs
       and controls must disappear. No delayed reply or stale click may restore a decision. Check a fresh owner read against
-      one durable operation with the same dispatch, start, expiry and terminal state. Do not repeat a lost command.
+      one operation with matching dispatch, start, expiry, page count and terminal state. Never repeat a lost command.
   - check: Confirm real owner authorization and source identity
     method: external
     reason: Use an isolated signed com.taomni.app.qa Linux build with disposable local development profiles approved through
@@ -838,7 +838,7 @@ verification:
     method: external
     reason: Run orchestration_native_directory_worker_pages_then_selects_one_authorized_name on Linux with the isolated socket
       and disposable data. Collect sanitized receipts for once-only pages, one matching name, stolen or stale cursors, crossed
-      leases, withdrawal, cancellation, lost replies, concurrent database edits, backup and restart. Inspect IPC, history
+      leases, withdrawal, cancellation, lost replies, concurrent edits, backup and restart. Check page continuity, IPC, history
       and logs for forbidden fields. Record exact runner, build and source SHA. Never archive names, purposes, addresses or
       tokens. The CLI fixture cannot verify native owner gestures.
 ui_standard:
