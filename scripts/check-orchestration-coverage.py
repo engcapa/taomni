@@ -3,6 +3,7 @@
 
 import argparse
 import contextlib
+import json
 from collections import Counter
 from functools import lru_cache
 from pathlib import Path
@@ -182,7 +183,7 @@ def review_matrix(root, review, audit, items, errors):
                     or not target.name.endswith(".testcase.yaml")):
                 errors.append("复核表用例编号与路径不一致 " + label)
     print(f"终审队列 {len(audit_rows)}，复核条目 {len(rows)}，复核表链接目标 {len(set(p for _, p in links))}")
-    return groups(review.split("## 预设逐项对照", 1)[-1], r"^\| \d+ \|")
+    return rows, groups(review.split("## 预设逐项对照", 1)[-1], r"^\| \d+ \|")
 
 
 def check_catalog(catalog, preset_rows, audit, reviewed, compare, errors):
@@ -264,7 +265,32 @@ def delivery_cases(root, read, errors):
     return cases
 
 
-def check(root, document, inspect_plan=None, case_ids=None):
+def review_index(review, draft, entries, evidence, catalog, read):
+    """Keep the two sources distinct. A case reference carries no execution status."""
+    review_lines = {line: n for n, line in enumerate(review.splitlines(), 1)}
+    evidence_lines = {line: n for n, line in enumerate(draft.splitlines(), 1)}
+    presets = {f"P{n:02}": item for n, item in enumerate(catalog, 1)}
+    result = []
+    for entry, row in zip(entries, evidence, strict=True):
+        key = row.split()[1]
+        preset = presets.get(key)
+        expected = str(int(key[1:])) if preset else key
+        if entry.split()[1] != expected:
+            raise ValueError("复核表与证据表行错位 " + key)
+        paths = re.findall(r"\[\d{3}\]\(\.\./\.\./(qa-ui-auto-tests/cases/TC-AGENT-[^)]+)\)", entry)
+        if not paths:
+            raise ValueError("复核表缺少可定位用例 " + key)
+        result.append({
+            "id": key,
+            "queue": None if preset else entry.split("|")[5].strip(),
+            "review": {"line": review_lines[entry], "cases": dict(case_header(read(p)) for p in paths)},
+            "evidence": {"line": evidence_lines[row], "cases": dict(CASE.findall(row))},
+            **({"preset": preset._asdict()} if preset else {}),
+        })
+    return result
+
+
+def check(root, document, inspect_plan=None, case_ids=None, index=None):
     errors = []
 
     @lru_cache(maxsize=None)
@@ -351,7 +377,7 @@ def check(root, document, inspect_plan=None, case_ids=None):
     items = (["TASK-" + key for key in tasks] + ["AC-" + key for key in ac]
              + ["D" + key for key in numbered(domains, "D")])
     review = read(DOC + "/review-1531-1575.md")
-    reviewed = review_matrix(root, review, audit, items, errors)
+    reviewed_items, reviewed = review_matrix(root, review, audit, items, errors)
     check_catalog(expected, preset_rows, audit, reviewed, compare, errors)
     db = re.findall(r'engine: "([\w_]+)"', read(ORCH + "/db_qualification.rs"))
     compare("引擎策略", sorted(db), sorted(numbered(groups(draft, r"^\| DB-"), "DB-")))
@@ -392,6 +418,9 @@ def check(root, document, inspect_plan=None, case_ids=None):
     for key in sorted(selected | registered):
         if key not in cases or policy[key] != 1 or dependencies[key] != 1:
             errors.append("实际用例缺失或登记不唯一 " + key)
+    if index is not None and not errors:
+        index.extend(review_index(review, draft, reviewed_items + reviewed,
+                                  task_rows + ac_rows + domains + preset_rows, expected, read))
     if case_ids is not None and not errors:
         case_ids.extend(sorted(selected))
     print(f"声明范围：{len(roots)} 主项、{len(tasks)} 子项、{len(ac)} AC、{len(domains)} 域、"
@@ -412,15 +441,19 @@ def main():
     output = parser.add_mutually_exclusive_group()
     output.add_argument("--case-ids", action="store_true", help="校验后仅向标准输出写入逗号分隔的交付用例 ID")
     output.add_argument("--inspect-plan", metavar="TC-ORCH-NNN", help="查看原计划的已登记入口和独立验证范围")
+    output.add_argument("--review-index", action="store_true", help="校验后导出任务、AC、业务域和预设的 JSON 索引")
     args = parser.parse_args()
     try:
-        if not args.case_ids:
+        if not args.case_ids and not args.review_index:
             return check(args.root.resolve(), args.document, args.inspect_plan)
         selected = []
         with contextlib.redirect_stdout(sys.stderr):
-            status = check(args.root.resolve(), args.document, case_ids=selected)
+            if args.review_index:
+                status = check(args.root.resolve(), args.document, index=selected)
+            else:
+                status = check(args.root.resolve(), args.document, case_ids=selected)
         if not status:
-            print(",".join(selected))
+            print(json.dumps(selected, ensure_ascii=False, indent=2) if args.review_index else ",".join(selected))
         return status
     except (OSError, ValueError, IndexError, KeyError) as error:
         print("请复核目录或声明格式变化", error, file=sys.stderr)

@@ -3,6 +3,7 @@
 import contextlib
 import importlib.util
 import io
+import json
 import sys
 from pathlib import Path
 import unittest
@@ -79,7 +80,7 @@ class ModeContract(unittest.TestCase):
 
 
 class SelectionContract(unittest.TestCase):
-    def selection(self, overlay=None):
+    def selection(self, overlay=None, option="--case-ids"):
         original = Path.read_text
         out, err = io.StringIO(), io.StringIO()
 
@@ -90,7 +91,7 @@ class SelectionContract(unittest.TestCase):
                 return text.replace(overlay[1], overlay[2], 1)
             return text
 
-        with patch.object(Path, "read_text", read), patch.object(sys, "argv", ["audit", "--case-ids"]), \
+        with patch.object(Path, "read_text", read), patch.object(sys, "argv", ["audit", option]), \
                 contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
             return COVERAGE.main(), out.getvalue(), err.getvalue()
 
@@ -109,6 +110,46 @@ class SelectionContract(unittest.TestCase):
         self.assertTrue({"TC-MOBILE-024", "TC-MOBILE-003", "TC-TAO-HOME-027",
                          "TC-AI-869-04-pending-owner-reattach-native", "TC-UIC-031-backup-restore-cancel"} <= extra)
         self.assertFalse(any(key.startswith(("TC-RDPS-PERF-", "TC-ORCH-")) for key in items))
+
+    def test_review_index_retains_leaf_ids_queues_and_independent_preset_evidence(self):
+        status, payload, _ = self.selection(option="--review-index")
+        self.assertEqual(status, 0)
+        rows = json.loads(payload)
+        items = {r["id"]: r for r in rows}
+        self.assertEqual(len(rows), len(items))
+        self.assertEqual(len(rows), 123)
+        self.assertEqual({k for k, r in items.items() if r["queue"] == "P3"},
+                         {"TASK-24a", "TASK-24b", "TASK-24c", "AC-16"})
+        self.assertEqual({k for k, r in items.items() if r["queue"] is None},
+                         {f"P{i:02}" for i in range(1, 43)})
+        self.assertEqual(items["P02"]["preset"]["key"], "codex")
+        self.assertEqual(items["P42"]["preset"]["transport"], "pty")
+        self.assertEqual(items["P42"]["preset"]["boundary"], "not_dispatchable")
+        self.assertEqual(items["P02"]["review"]["cases"]["TC-AGENT-338"], "B")
+        self.assertEqual(items["P02"]["evidence"]["cases"]["TC-AGENT-141"], "B")
+        self.assertNotIn("TC-AGENT-338", items["P02"]["evidence"]["cases"])
+        self.assertEqual(items["AC-16"]["evidence"]["cases"]["TC-AGENT-032"], "BN")
+        self.assertEqual(items["TASK-01"]["review"]["cases"]["TC-AGENT-013"], "N")
+        for source, file in [("review", "review-1531-1575.md"), ("evidence", "runtime-evidence-audit.md")]:
+            lines = (HERE.parent / COVERAGE.DOC / file).read_text(encoding="utf-8").splitlines()
+            for key, item in items.items():
+                number = str(int(key[1:])) if source == "review" and key.startswith("P") else key
+                self.assertEqual(lines[item[source]["line"] - 1].split()[1], number)
+                if source == "review":
+                    self.assertTrue(item[source]["cases"])
+
+    def test_broken_catalog_never_prints_a_partial_review_index(self):
+        for change in [
+            ("policy.yaml", "- TC-AGENT-338", "- TC-AGENT-338x"),
+            ("runtime-evidence-audit.md", "TC-AGENT-266(B)", "TC-AGENT-266(N)"),
+            ("review-1531-1575.md", "| P3 |", "| 6 |"),
+            ("review-1531-1575.md", "| 42 | custom-pty", "| 41 | custom-pty"),
+        ]:
+            with self.subTest(change=change):
+                status, payload, err = self.selection(change, "--review-index")
+                self.assertEqual(status, 1)
+                self.assertEqual(payload, "")
+                self.assertTrue(err)
 
     def test_incomplete_or_mismatched_inputs_never_emit_partial_lists(self):
         for change in [
