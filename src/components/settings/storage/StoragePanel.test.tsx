@@ -188,8 +188,8 @@ it("keeps a conflict unresolved until a choice is made and rejects a stale appro
   await screen.findByTestId("storage-dataset-saved");
   await click("dataset-saved");
   vi.spyOn(storage, "pair").mockResolvedValueOnce({ id: "notes", review: {
-    proof: "review-a", local: 2, uploads: 1, excluded: 0, additions: 0, updates: 1, deletions: 0,
-    conflicts: [{ label: "Meeting", field: "body", options: ["Monday", "Tuesday"] }],
+    proof: "review-a", local: 2, uploads: 1, excluded: 0, additions: 0, updates: 1, deletions: 0, removals: 0,
+    conflicts: [{ label: "Meeting", field: "body", options: ["Monday", "Tuesday"], sources: [null, "remote"] }],
   } });
   const submit = vi.spyOn(storage, "review").mockRejectedValueOnce("STALE_REVIEW");
   await click("dataset-bind");
@@ -200,4 +200,24 @@ it("keeps a conflict unresolved until a choice is made and rejects a stale appro
   expect(submit).toHaveBeenCalledWith("notes", { proof: "review-a", choices: { 0: 1 } });
   await waitFor(() => expect(get("panel")).toHaveTextContent("Data changed after preview"));
   expect(screen.queryByTestId("storage-dataset-review-dialog")).toBeNull();
+});
+
+it("does not commit a propagated deletion when its second confirmation is cancelled", async () => {
+  render(<StoragePanel />);
+  await click("connect");
+  await click("browse");
+  await click("dataset-create");
+  await screen.findByTestId("storage-dataset-saved");
+  await click("dataset-saved");
+  vi.spyOn(storage, "pair").mockResolvedValueOnce({ id: "notes", review: {
+    proof: "review-b", local: 2, uploads: 1, excluded: 0, additions: 0, updates: 0, deletions: 0, removals: 1, conflicts: [],
+  } });
+  mocks.confirm.mockResolvedValueOnce(false);
+  const submit = vi.spyOn(storage, "review");
+  await click("dataset-bind");
+  await screen.findByTestId("storage-dataset-apply");
+  await click("dataset-apply");
+  await waitFor(() => expect(mocks.confirm).toHaveBeenCalledWith(expect.objectContaining({ danger: true })));
+  expect(submit).not.toHaveBeenCalled();
+  expect(await screen.findByTestId("storage-dataset-summary")).toHaveTextContent("Review existing data");
 });

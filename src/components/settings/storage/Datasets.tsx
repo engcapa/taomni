@@ -117,11 +117,19 @@ export function useReview(run: Task, disabled: boolean) {
   const close = () => setPlan(undefined);
   if (!plan) return { open, dialog: null };
   const { review, kind, id, target } = plan;
-  const metrics = ["local", ...(kind === "totp" ? ["excluded" as const] : []), "uploads", "additions", "updates", "deletions"] as const;
+  const metrics = ["local", ...(kind === "totp" ? ["excluded" as const] : []), "uploads", "removals", "additions", "updates", "deletions"] as const;
   const ready = review.conflicts.every((_, i) => choices[i] !== undefined);
   function apply() {
     close();
     void run(async () => {
+      const deleting = review.deletions || review.removals || review.conflicts.some((c, i) =>
+        c.field === "$live" && c.options[choices[i]] === "0");
+      if (deleting && !await confirmAppDialog({
+        message: t("centralStorage.confirmDeletion"), danger: true, confirmLabel: t("centralStorage.acceptDeletion"),
+      })) {
+        setPlan({ id, kind, target, review });
+        return;
+      }
       const result = await storage.review(id, { proof: review.proof, choices });
       setSuccess(true);
       setPlan({ kind, target, ...result });
@@ -131,7 +139,7 @@ export function useReview(run: Task, disabled: boolean) {
     initialFocus="[data-testid=storage-dataset-later]" returnFocus={target} onCancel={close} footer={<>
       <Button data-testid="storage-dataset-later" onClick={close}>{t(success ? "centralStorage.close" : "centralStorage.later")}</Button>
       {!success && <Button variant="primary" data-testid="storage-dataset-apply" disabled={disabled || !ready} onClick={apply}>
-        {t("centralStorage.apply")}
+        {t("centralStorage.applySync")}
       </Button>}
     </>}>
     <div className="space-y-3 text-sm">
@@ -145,7 +153,9 @@ export function useReview(run: Task, disabled: boolean) {
         {c.options.map((value, j) => <label key={j} className="flex items-start gap-2">
           <input type="radio" name={"sync-conflict-" + i} checked={choices[i] === j} disabled={disabled}
             onChange={() => setChoices((v) => ({ ...v, [i]: j }))} />
-          <span className="max-h-40 overflow-auto whitespace-pre-wrap break-all">{j + 1}. {c.field === "$live"
+          <span className="max-h-40 overflow-auto whitespace-pre-wrap break-all"><strong>{c.sources[j]
+            ? t("centralStorage.cloudOption") + " · " + c.sources[j]?.slice(0, 8)
+            : t("centralStorage.localOption")}</strong>{" "}{c.field === "$live"
             ? t(value === "1" ? "centralStorage.keepRecord" : "centralStorage.dropRecord") : value || t("centralStorage.blank")}</span>
         </label>)}
       </fieldset>)}

@@ -197,6 +197,14 @@ impl PluginRegistry {
         deadline: Instant,
         prepare: impl FnOnce(&mut OperationPermit) -> Result<Value, PluginError>,
     ) -> Result<Value, PluginError> {
+        if (command.starts_with("sync/") || kind == OperationKind::DatasetSync)
+            && !(slug == "mfa" && command == "sync/replicate" && kind == OperationKind::DatasetSync)
+        {
+            return Err(PluginError::CommandDenied {
+                slug: slug.into(),
+                command: command.into(),
+            });
+        }
         let record = self.call_record(slug, command)?;
         let pending = self.begin_call(slug, request_id)?;
         if pending.cancelled() {

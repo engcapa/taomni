@@ -96,6 +96,8 @@ fn disconnected_edits_converge_and_conflicts_require_fresh_review() {
     b.receive(&a.apply(&[]).unwrap());
     let review = b.plan(None).review.unwrap();
     assert_eq!(review.conflicts[0].options, ["B", "A"]);
+    assert!(review.conflicts[0].sources[0].is_none());
+    assert!(review.conflicts[0].sources[1].is_some());
     let listed = b.run(Action::Status).known;
     b.change("body", "B+");
     let bad = Action::Plan {
@@ -114,6 +116,7 @@ fn disconnected_edits_converge_and_conflicts_require_fresh_review() {
     assert!(a.apply(&[]).is_none());
     assert_eq!(a.dev.0, b.dev.0);
     a.dev.0.borrow_mut().clear();
+    assert_eq!(a.plan(None).review.unwrap().removals, 1);
     b.change("body", "still here");
     b.receive(&a.apply(&[]).unwrap());
     assert_eq!(b.plan(None).review.unwrap().conflicts[0].field, LIVE);

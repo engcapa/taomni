@@ -47,6 +47,7 @@ fn overlay(head: &mut Snapshot, doc: &Document, rev: Uuid) -> usize {
 fn combine(
     owner: &dyn Replica,
     heads: &[Snapshot],
+    local: &Document,
     review: &mut Review,
     approval: Option<&Approval>,
 ) -> Result<Snapshot> {
@@ -89,12 +90,19 @@ fn combine(
             }
             let index = if variants.len() > 1 {
                 let mut options = vec![];
+                let mut sources = vec![];
                 let mut label = String::new();
                 for (cell, row) in &variants {
                     let (title, value) = owner.describe(id, &fields(row), name, &cell.value)?;
                     if !title.is_empty() {
                         label = title
                     }
+                    let from_local = if name == LIVE {
+                        local.contains_key(id) == (cell.value == "1")
+                    } else {
+                        local.get(id).and_then(|f| f.get(name)) == Some(&cell.value)
+                    };
+                    sources.push((!from_local).then_some(cell.rev));
                     options.push(value);
                 }
                 let i = review.conflicts.len();
@@ -102,6 +110,7 @@ fn combine(
                     label,
                     field: name.clone(),
                     options,
+                    sources,
                 });
                 match approval {
                     Some(answer) => *answer.choices.get(&i).ok_or("CONFLICT")?,
@@ -166,6 +175,11 @@ fn calculate(
         ..Default::default()
     };
     let mut own = base.unwrap_or_default();
+    review.removals = own
+        .rows
+        .iter()
+        .filter(|(id, row)| row[LIVE].value == "1" && !local.contains_key(*id))
+        .count();
     review.uploads = overlay(&mut own, local, Uuid::nil());
     if review.uploads > 0 {
         if !own.op.is_nil() {
@@ -186,7 +200,7 @@ fn calculate(
     }
     let mut new = incoming.len() != 1 || review.uploads > 0;
     let mut merged = if new {
-        combine(owner, incoming, &mut review, approval.as_ref())?
+        combine(owner, incoming, local, &mut review, approval.as_ref())?
     } else {
         incoming[0].clone()
     };

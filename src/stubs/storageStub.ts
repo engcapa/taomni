@@ -25,7 +25,7 @@ function sync(action: SyncAction) {
     if (action.approval.proof !== id) throw "STALE_REVIEW";
     applied.add(id);
   }
-  return { id, review: { local: 2, excluded: d.kind === "totp" ? 1 : 0, additions: 0, updates: 0, deletions: 0, uploads, conflicts: [], proof: id } };
+  return { id, review: { local: 2, excluded: d.kind === "totp" ? 1 : 0, additions: 0, updates: 0, deletions: 0, removals: 0, uploads, conflicts: [], proof: id } };
 }
 const catalog = new Map<string, Revision[]>();
 const connections: StorageStatus["connections"] = [];

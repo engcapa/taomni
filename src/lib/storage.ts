@@ -14,8 +14,9 @@ export interface SyncReview {
   additions: number;
   updates: number;
   deletions: number;
+  removals: number;
   uploads: number;
-  conflicts: { label: string; field: string; options: string[] }[];
+  conflicts: { label: string; field: string; options: string[]; sources: (string | null)[] }[];
 }
 export interface SyncPlan { id: string; review: SyncReview }
 export interface Approval { proof: string; choices: Record<number, number> }

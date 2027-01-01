@@ -85,6 +85,7 @@ pub struct Review {
     pub additions: usize,
     pub updates: usize,
     pub deletions: usize,
+    pub removals: usize,
     pub uploads: usize,
     pub conflicts: Vec<Conflict>,
 }
@@ -94,6 +95,7 @@ pub struct Conflict {
     pub label: String,
     pub field: String,
     pub options: Vec<String>,
+    pub sources: Vec<Option<Uuid>>,
 }
 
 pub trait Replica {
